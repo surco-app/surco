@@ -589,8 +589,8 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
   )
   const hotOf = (p: FlowPlan) => p.cues.filter((c) => c.place !== 'call')
   // Earlier versions drew the start cue on the grid's first beat, even where it lies in the
-  // silence before the music. That cue is the plan's start, not a second one: one Surco drew
-  // moves onto the first beat that sounds, and one the DJ placed by hand stays where he put it.
+  // silence before the music. Nothing on disk tells it from one the DJ placed there himself, so
+  // it is the track's start cue: it stays, and the plan draws no second one where sound starts.
   const firstBeat = firstBeatOf({ beats, soundFromMs })
   const startCue = hotOf(plan).find(
     (c) => flow.rules[c.rule].from === 'first-beat' && near(c.ms, firstBeat),
@@ -599,7 +599,6 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
     startCue && hot.every((h) => !near(h.ms, startCue.ms))
       ? hot.find((h) => near(h.ms, beats[0]))
       : undefined
-  const handStart = silentStart && input.kept?.includes(silentStart.id)
   const fits = hot.every(
     (h) =>
       h === silentStart ||
@@ -628,10 +627,9 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
   const start = flow.rules.find((r) => r.from === 'first-beat')
   const planned = [
     ...hotOf(plan).map((c) => ({
-      ms: c === startCue && handStart ? silentStart.ms : c.ms,
+      ms: c === startCue && silentStart ? silentStart.ms : c.ms,
       color: c.color,
       paired: c.place === 'both',
-      moves: c === startCue && !handStart ? silentStart : undefined,
     })),
     ...hot
       .filter(
@@ -641,7 +639,6 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
         ms: h.ms,
         color: start ? ruleColor(start, 1) : h.color,
         paired: start?.place === 'both',
-        moves: undefined,
       })),
   ].sort((a, b) => a.ms - b.ms)
   if (planned.length > letters.length) return { status: 'too-many', needed: planned.length }
@@ -650,29 +647,21 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
   const placed: WantedCue[] = []
   const drawn: DrawnHotCue[] = planned.map((w, i) => {
     const kind = letters[i]
-    const there = hot.find((h) => !used.has(h.id) && near(h.ms, w.ms)) ?? w.moves
-    const at = there && there !== w.moves ? there.ms : w.ms
+    const there = hot.find((h) => !used.has(h.id) && near(h.ms, w.ms))
     if (there) used.add(there.id)
     placed.push(
-      there ? { id: there.id, ms: at, kind, color: w.color } : { ms: at, kind, color: w.color },
+      there
+        ? { id: there.id, ms: there.ms, kind, color: w.color }
+        : { ms: w.ms, kind, color: w.color },
     )
-    const call =
-      there && there === w.moves
-        ? memory.find(
-            (m) => !m.loop && near(m.ms, there.ms) && !wantedDrops.some((d) => near(d, m.ms)),
-          )
-        : undefined
-    if (call) removed.add(call.id)
     if (
       w.paired &&
       slots.pairCalls &&
       !memory.some((m) => near(m.ms, w.ms)) &&
       ![...added, ...placed].some((c) => c.id === undefined && c.kind === 0 && near(c.ms, w.ms))
     )
-      placed.push(
-        call ? { id: call.id, ms: w.ms, kind: 0, color: null } : { ms: w.ms, kind: 0, color: null },
-      )
-    return { ms: at, kind, color: w.color }
+      placed.push({ ms: w.ms, kind: 0, color: null })
+    return { ms: there ? there.ms : w.ms, kind, color: w.color }
   })
   for (const h of hot) {
     if (used.has(h.id)) continue

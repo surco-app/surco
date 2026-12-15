@@ -985,6 +985,45 @@ describe('a cue the DJ deleted', () => {
     expect(hotOf(marked).map(([ms]) => ms)).toEqual([bar(1), bar(16), bar(32), bar(48)])
   })
 
+  // A track marked by an earlier version keeps its start cue on the silent first beat, since
+  // nothing tells it from one the DJ placed there. Recolouring it makes it the DJ's edit, which
+  // the editor puts back where it was: its CALL must stay there with it, not move on alone.
+  it.each([
+    ['as it came', [] as DraftAction[]],
+    ['after the DJ recolours it', [{ type: 'recolour', key: 'A', color: 5 }] as DraftAction[]],
+  ])(
+    'keeps the start cue on the silent first beat with its CALL beside it, %s, when the next point is marked',
+    (_, edits) => {
+      const pair = (id: string, ms: number, kind: number, color: number) => [
+        { id, ms, kind, color },
+        { id: `${id}-call`, ms, kind: 0, color: null },
+      ]
+      const loaded = startDraft(
+        [
+          ...pair('A', 0, 1, 32),
+          ...pair('B', bar(16), 2, 42),
+          ...pair('C', bar(32), 3, 22),
+          ...pair('D', bar(48), 5, 1),
+          { id: 'drop', ms: bar(64), kind: 0, color: null },
+        ],
+        'subidon',
+      )
+      const silentStart = { ...own, soundFromMs: bar(1) }
+      const s = [...edits, hand(bar(160))].reduce((d, a) => reduceDraft(d, a, silentStart), loaded)
+      expect(hotOf(s).map(([ms]) => ms)).toEqual([
+        0,
+        bar(16),
+        bar(32),
+        bar(48),
+        bar(112),
+        bar(128),
+        bar(144),
+      ])
+      expect(at(s, 0, false)).toBeDefined()
+      expect(at(s, bar(1), false)).toBeUndefined()
+    },
+  )
+
   it('leaves no gap in the letters where the deleted cue was', () => {
     const marked = first()
     const start = at(marked, 0, true)?.key as string

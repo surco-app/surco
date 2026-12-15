@@ -622,10 +622,11 @@ describe('flowOutcome on a grid that starts in silence', () => {
     })
   })
 
-  // An earlier version put the start cue on the first beat of the grid, which may lie in the
-  // silence before the music. Replanning moves that cue to the first beat that sounds: a second
-  // start beside it would leave the deck starting on nothing and push every letter after it on.
-  describe('with the start cue an earlier version left on the silent first beat', () => {
+  // Earlier versions put the start cue on the first beat of the grid, which may lie in the
+  // silence before the music. Nothing on disk says whether Surco or the DJ put it there, so it
+  // is the track's start cue: it stays, and the plan draws no second one on the first beat that
+  // sounds, which would also push every letter after it on.
+  describe('with a start cue on the silent first beat', () => {
     const opener: CueFlow = {
       id: 'opener',
       name: '',
@@ -643,7 +644,7 @@ describe('flowOutcome on a grid that starts in silence', () => {
         },
       ],
     }
-    const marked = (from: number, kept?: string[]) => {
+    const marked = (from: number, startBars: number | null = 0) => {
       const at = (bars: number) => from + beat(bars)
       const hotAndCall = (id: string, bars: number, kind: number, color: number): ExistingCue[] => [
         { id, ms: at(bars), kind, color },
@@ -651,7 +652,7 @@ describe('flowOutcome on a grid that starts in silence', () => {
       ]
       return flowOutcome({
         existing: [
-          ...hotAndCall('A', 0, 1, 32),
+          ...(startBars === null ? [] : hotAndCall('A', startBars, 1, 32)),
           ...hotAndCall('B', 16, 2, 42),
           ...hotAndCall('C', 32, 3, 22),
           ...hotAndCall('D', 48, 5, 1),
@@ -664,58 +665,62 @@ describe('flowOutcome on a grid that starts in silence', () => {
         phrases: [],
         flow: opener,
         soundFromMs: at(1),
-        kept,
       })
     }
     const callsOf = (out: ReturnType<typeof flowOutcome>) =>
       out.status === 'too-many'
         ? []
         : out.wanted.filter((c) => c.kind === 0).map((c) => [c.id, c.ms])
-
-    it.each([
+    const rest = (at: (bars: number) => number) => [
+      ['B', at(16), 2],
+      ['C', at(32), 3],
+      ['D', at(48), 5],
+      [undefined, at(80), 6],
+      [undefined, at(96), 7],
+      [undefined, at(112), 8],
+    ]
+    const grids = [
       [0, 'from the top of the file'],
       [4000, 'past the first seconds'],
-    ])(
-      'moves it with its CALL to the first beat that sounds, keeping every letter, on a grid starting %i ms in (%s)',
+    ] as const
+
+    it.each(grids)(
+      'keeps the start cue the DJ has and draws no second one, with every letter as it was and the new countdown, on a grid starting %i ms in (%s)',
       (from) => {
         const at = (bars: number) => from + beat(bars)
         const out = marked(from)
         expect(out.status).toBe('plan')
-        expect(hotOf(out).map((c) => [c.id, c.ms, c.kind])).toEqual([
-          ['A', at(1), 1],
-          ['B', at(16), 2],
-          ['C', at(32), 3],
-          ['D', at(48), 5],
-          [undefined, at(80), 6],
-          [undefined, at(96), 7],
-          [undefined, at(112), 8],
-        ])
-        expect(callsOf(out).filter(([, ms]) => (ms as number) <= at(1))).toEqual([
-          ['A-call', at(1)],
+        expect(hotOf(out).map((c) => [c.id, c.ms, c.kind])).toEqual([['A', from, 1], ...rest(at)])
+      },
+    )
+
+    it.each(grids)(
+      'keeps the CALL beside the start cue it pairs with, on a grid starting %i ms in (%s)',
+      (from) => {
+        const at = (bars: number) => from + beat(bars)
+        expect(callsOf(marked(from)).filter(([, ms]) => (ms as number) <= at(1))).toEqual([
+          ['A-call', from],
         ])
       },
     )
 
-    it.each([
-      [0, 'from the top of the file'],
-      [4000, 'past the first seconds'],
-    ])(
-      'leaves a start cue the DJ placed by hand on the silent first beat where he put it and draws no second one, on a grid starting %i ms in (%s)',
-      (from) => {
-        const at = (bars: number) => from + beat(bars)
-        const out = marked(from, ['A'])
-        expect(out.status).toBe('plan')
-        expect(hotOf(out).map((c) => [c.id, c.ms, c.kind])).toEqual([
-          ['A', from, 1],
-          ['B', at(16), 2],
-          ['C', at(32), 3],
-          ['D', at(48), 5],
-          [undefined, at(80), 6],
-          [undefined, at(96), 7],
-          [undefined, at(112), 8],
-        ])
-        expect(callsOf(out).filter(([, ms]) => (ms as number) <= at(1))).toEqual([['A-call', from]])
-      },
-    )
+    it('puts the start cue of a track that has none yet on the first beat that sounds', () => {
+      const at = (bars: number) => 4000 + beat(bars)
+      const out = marked(4000, null)
+      expect(out.status).toBe('plan')
+      expect(hotOf(out).map((c) => [c.id, c.ms, c.kind])).toEqual([
+        [undefined, at(1), 1],
+        ...rest(at),
+      ])
+      expect(callsOf(out).filter(([, ms]) => (ms as number) <= at(1))).toEqual([[undefined, at(1)]])
+    })
+
+    it('leaves a start cue already on the first beat that sounds as it is', () => {
+      const at = (bars: number) => 4000 + beat(bars)
+      const out = marked(4000, 1)
+      expect(out.status).toBe('plan')
+      expect(hotOf(out).map((c) => [c.id, c.ms, c.kind])).toEqual([['A', at(1), 1], ...rest(at)])
+      expect(callsOf(out).filter(([, ms]) => (ms as number) <= at(1))).toEqual([['A-call', at(1)]])
+    })
   })
 })
