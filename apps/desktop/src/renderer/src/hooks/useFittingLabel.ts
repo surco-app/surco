@@ -4,10 +4,12 @@ let context: OffscreenCanvasRenderingContext2D | null | undefined
 
 // The full text while it fits the slot's width, the short one once it would not. The slot is
 // a box whose width the layout fixes and the text never decides, so the answer cannot chase
-// the text it picks. Measured in the slot's own font, and kept whole when nothing can measure.
+// the text it picks. reservedPx is what the slot holds besides the text (padding, an icon).
+// Measured in the slot's own font, and kept whole when nothing can measure.
 export function useFittingLabel(
   full: string,
   short: string,
+  reservedPx = 0,
 ): { slotRef: (el: HTMLElement | null) => void; text: string; shortened: boolean } {
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   const [room, setRoom] = useState<{ width: number; font: string; spacing: string } | null>(null)
@@ -36,7 +38,7 @@ export function useFittingLabel(
     if (context) {
       context.font = room.font
       context.letterSpacing = room.spacing === 'normal' ? '0px' : room.spacing
-      shortened = context.measureText(full).width > room.width
+      shortened = context.measureText(full).width > room.width - reservedPx
     }
   }
   return { slotRef: setSlot, text: shortened ? short : full, shortened }

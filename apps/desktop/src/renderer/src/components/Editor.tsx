@@ -2926,7 +2926,11 @@ export const Editor = memo(function Editor({
                             testid="output-multi"
                             buttonTestid="regenerate-output-names-all"
                             title={tr('editor.outputName')}
-                            label={tr('editor.regenerateAll')}
+                            label={tr('editor.regenerateCount', {
+                              count: selectedTracks?.length ?? 0,
+                            })}
+                            verb={tr('editor.regenerateVerb')}
+                            tip={tr('editor.regenerateAll')}
                             icon={RefreshCw}
                             onClick={onRegenerateName}
                             done={bulkDone?.section === 'output' ? bulkDone : undefined}
@@ -2969,7 +2973,9 @@ export const Editor = memo(function Editor({
                             testid="trim-multi"
                             buttonTestid="trim-detect-all"
                             title={tr('trim.title')}
-                            label={tr('trim.applyAll')}
+                            label={tr('trim.applyCount', { count: selectedTracks?.length ?? 0 })}
+                            verb={tr('trim.applyVerb')}
+                            tip={tr('trim.applyAll')}
                             icon={Scissors}
                             onClick={onTrimDetectedAll}
                             done={bulkDone?.section === 'trim' ? bulkDone : undefined}

@@ -2374,16 +2374,13 @@ describe('Editor multi-select sequential edits', () => {
 })
 
 describe('Editor multi-select bulk actions', () => {
-  // The header already reads "Editing 2 tracks", so a button that counts them again only
-  // repeats the number a line above it.
-  it('names the bulk rename and trim without repeating the selection count', () => {
+  // With several tracks the long sentence wrapped onto two or three lines in the narrow
+  // editor, so the button says the action with its count on one line, as Convert does, and
+  // the sentence stays in the hover.
+  it('names the bulk rename and trim as the action with the selection count', () => {
     renderWithQuery(<MultiHarness />, { visibleFields: ['title'] })
-    expect(screen.getByTestId('regenerate-output-names-all')).toHaveTextContent(
-      'Regenerate file names from metadata',
-    )
-    expect(screen.getByTestId('trim-detect-all')).toHaveTextContent(
-      'Trim detected silence on every track',
-    )
+    expect(screen.getByTestId('regenerate-output-names-all')).toHaveTextContent(/^Rename 2 files$/)
+    expect(screen.getByTestId('trim-detect-all')).toHaveTextContent(/^Trim 2 tracks$/)
   })
 })
 
