@@ -146,8 +146,10 @@ const GRID_RECIPES: Recipe[] = [
     expect: { before: 'partial', ...FIXED },
   },
   // Blackhole: its master was spliced in a 23 s break, so the kicks after it sit 13 ms later and
-  // stay there. A correct app calls the grid partly off and steps it at the splice; bending
-  // through the break would leave the minute after it off the kick (gridEdit.test.ts).
+  // stay there. The 55 % after the splice is most of the track, and the verdict follows the
+  // median (gridVerdictOf, gridAudit.ts:118), so the grid reads shifted. Auto must step it at
+  // the splice; bending through the break would leave the minute after it off the kick
+  // (gridEdit.test.ts).
   {
     id: 'splice-in-gap',
     bpm: 140,
@@ -161,14 +163,14 @@ const GRID_RECIPES: Recipe[] = [
     ],
     tempo: [{ kind: 'splice', atBar: 39, ms: 13 }],
     programGrid: { kind: 'nominalTempo' },
-    expect: { before: 'partial', ...FIXED },
+    expect: { before: 'shifted', ...FIXED },
   },
   // Rachel Auburn "Bass Keeps Pumpin'": an analog master that wanders some 10 ms either side of
   // the tempo on the record, back and forth, and speeds up to ~142.17 in its outro, read by
   // rekordbox at one tempo and 24 ms off in parts. Ramps up and down a quarter BPM every twelve
   // bars make the wander; it starts at the fast end so the wander is centred on the printed
-  // tempo, as a ripple and not a drift. The printed tempo is right on the whole and off where the audio
-  // wanders: the grid is partly off, and Auto must follow the audio with zones.
+  // tempo, as a ripple and not a drift. The printed tempo is right on the whole and off where
+  // the audio wanders: the grid is partly off, and Auto must follow the audio with zones.
   {
     id: 'analog-drift',
     bpm: 142,
@@ -199,7 +201,9 @@ const GRID_RECIPES: Recipe[] = [
   // Eternity (Orphean Original Mix): a minute and a half at ~138.65 in a 138.93 track, so its
   // kicks fall 2 ms a second behind a one-tempo grid, some 200 ms by the end of it, and stay
   // there. Auto dropped every reading past an eighth of a beat and left that minute 13-30 ms off
-  // (gridEdit.ts, followed). Right before, partly off after: Auto must follow it with zones.
+  // (gridEdit.ts, followed). Off from bar 40 on, 69 % of the track, and the verdict follows the
+  // median (gridVerdictOf, gridAudit.ts:118), so the grid reads shifted; Auto must follow the
+  // stretch with zones.
   {
     id: 'long-stretch-other-tempo',
     bpm: 138.93,
@@ -216,7 +220,7 @@ const GRID_RECIPES: Recipe[] = [
       { kind: 'zone', fromBar: 95, bpm: 138.93 },
     ],
     programGrid: { kind: 'nominalTempo' },
-    expect: { before: 'partial', ...FIXED },
+    expect: { before: 'shifted', ...FIXED },
   },
   // Arnika: two minutes without a kick, the tempo ramping on both sides of it, so the kicks
   // after the gap miss a line carried through it by some 170 ms, where a steady track's reading
