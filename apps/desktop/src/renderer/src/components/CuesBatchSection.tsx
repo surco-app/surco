@@ -406,9 +406,8 @@ export function CuesBatchSection({
       const accepted = await acceptAutoMarks(queryClient, targets, settings, { onlySure })
       const result = await saveAcceptedMarks(queryClient, accepted, settings, savable)
       setUndoNote(null)
-      setSaveFailed(
-        result?.ok === false ? { program: result.program ?? 'unknown', forIds: idsKey } : null,
-      )
+      const refused = result?.ok === false ? (result.program ?? 'unknown') : result?.refused
+      setSaveFailed(refused ? { program: refused, forIds: idsKey } : null)
       if (!result?.ok) {
         // An earlier line would read as this accept's result.
         keepMarksDone(null)

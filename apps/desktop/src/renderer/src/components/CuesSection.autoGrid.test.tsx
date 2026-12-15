@@ -94,11 +94,22 @@ function setup(
     phrases: [],
     words: WORDS,
   }))
-  const save = vi.fn<Api['cues']['save']>(async () => {})
+  // A save the program took reads back with its cues: the editor looks there for whether the
+  // accepted suggestions entered.
+  let written: TrackCues['cues'] | null = null
+  const save = vi.fn<Api['cues']['save']>(async ([req]) => {
+    written = req.wanted.map(({ id, ms, kind, color }, at) => ({
+      id: id ?? `w${at}`,
+      ms,
+      kind,
+      color,
+    }))
+  })
   installApi({
     cues: {
       trackCues: vi.fn<Api['cues']['trackCues']>(async () => ({
         ...READ,
+        cues: written ?? READ.cues,
         grid,
         contentId,
         clockLeadMs: 0,

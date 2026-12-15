@@ -64,6 +64,8 @@ export type AcceptedMarksSaved =
       programs: DjProgram[]
       befores: MarksBefore[]
       done: Extract<CueDraftsSaved, { ok: true }>
+      // The program of a track whose save its program refused once it tried it.
+      refused?: DjProgram
     }
   | { ok: false; program?: DjProgram }
 
@@ -142,7 +144,28 @@ export async function saveAcceptedMarks(
     return held ? { ok: false, program: programOf(held.contentId) } : { ok: false }
   }
   if (!done.ok) return done.program ? { ok: false, program: done.program } : { ok: false }
-  const written = mine.filter((a) => done.mine.some((r) => r.contentId === a.contentId))
+  const taken = await Promise.all(done.mine.map((r) => saveEntered(client, r)))
+  const refused = done.mine.filter((_, at) => !taken[at])
+  // A refused save leaves the track as an up-front refusal does: its proposals, and the
+  // accepted cues as a draft for Guardar, on the read the program still holds. One the DJ
+  // edited while the save ran keeps their newer draft.
+  const editedMeanwhile = unsavedCueTracks()
+  for (const r of refused) {
+    const a = mine.find((m) => m.contentId === r.contentId)
+    if (!a?.after || editedMeanwhile.has(r.contentId)) continue
+    const { path, label, fingerprint, provisional } = r
+    keepDraft(
+      r.contentId,
+      cueDraftKey(r.contentId, fingerprint, null),
+      a.after,
+      { path, label, fingerprint, ...(provisional && { provisional }) },
+      null,
+    )
+  }
+  if (refused.length === done.mine.length)
+    return { ok: false, program: programOf(refused[0].contentId) }
+  const entered = done.mine.filter((_, at) => taken[at])
+  const written = mine.filter((a) => entered.some((r) => r.contentId === a.contentId))
   for (const a of written) keepAutoMark(a.contentId, a.mark)
   // One edited while the save ran keeps its draft: written, yet still pending for the DJ.
   const saved = written.filter((a) => !unsavedCueTracks().has(a.contentId))
@@ -165,7 +188,35 @@ export async function saveAcceptedMarks(
     pending: accepted.length - saved.length,
     programs: done.programs,
     befores: [...befores, ...twins],
-    done,
+    done: { ...done, mine: entered },
+    ...(refused.length > 0 && { refused: programOf(refused[0].contentId) }),
+  }
+}
+
+// What a program keeps of a save: the others leave out CALLs, and Traktor its last hot cue.
+function keeps(contentId: string, cue: WantedCue): boolean {
+  const program = cueProgramOf(contentId)
+  return cue.kind === 0 ? program.writesCalls : program.slots.kinds.includes(cue.kind)
+}
+
+// cues.save resolves once the program has the save, and a program may still refuse it when it
+// applies it (too many cues, or cues changed under it) with only a notice. So the program is
+// let finish, and the save entered if it still waits, as with the program open, or if the track
+// holds every cue it wrote. A track that cannot be read counts as entered: nobody saw it refused.
+export async function saveEntered(client: QueryClient, req: SaveCuesRequest): Promise<boolean> {
+  try {
+    await window.api.cues.settle(req.contentId)
+    const [read, queued] = await Promise.all([
+      client.fetchQuery({ ...trackCuesQuery(req.contentId), staleTime: 0 }),
+      client.fetchQuery({ ...queuedCuesQuery(req.contentId), staleTime: 0 }),
+    ])
+    if (queued !== null && sameSave(queued, req)) return true
+    if (!read) return true
+    return req.wanted
+      .filter((w) => keeps(req.contentId, w))
+      .every((w) => read.cues.some((c) => c.kind === w.kind && near(c.ms, w.ms)))
+  } catch {
+    return true
   }
 }
 

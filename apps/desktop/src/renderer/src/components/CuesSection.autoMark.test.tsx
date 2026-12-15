@@ -96,13 +96,27 @@ function setup({
   settings?: Partial<Settings>
   actionsRef?: { current: CueActions | null }
 } = {}) {
-  const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => {})
+  // A save the program took reads back with its cues: the editor looks there for whether the
+  // accepted suggestions entered.
+  let written: TrackCues['cues'] | null = null
+  const saveRekordboxCues = vi.fn<Api['cues']['save']>(async (reqs) => {
+    const mine = reqs.find((r) => r.contentId === '103')
+    if (mine)
+      written = mine.wanted.map(({ id, ms, kind, color }, at) => ({
+        id: id ?? `w${at}`,
+        ms,
+        kind,
+        color,
+      }))
+  })
+  const settle = vi.fn<Api['cues']['settle']>(async () => {})
   installApi({
     platform,
     cues: {
       trackCues: vi.fn<Api['cues']['trackCues']>(async (id) => ({
         ...read,
         contentId: id,
+        cues: written ?? read.cues,
       })),
       liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
         Object.fromEntries(
@@ -112,6 +126,7 @@ function setup({
       queued: vi.fn<Api['cues']['queued']>(async () => queued),
       waveDetail: vi.fn<Api['cues']['waveDetail']>(async () => words),
       save: saveRekordboxCues,
+      settle,
     },
     cueProfile: vi.fn<Api['cueProfile']>(async () => ({
       profile,
@@ -130,6 +145,7 @@ function setup({
   const { rerender } = render(tree())
   return {
     saveRekordboxCues,
+    settle,
     changeTrack: (cue: { contentId: string; path: string; label: string }) => rerender(tree(cue)),
   }
 }
@@ -1175,6 +1191,20 @@ describe('pending proposals', () => {
     fireEvent.click(screen.getByTestId('cues-auto-accept'))
     fireEvent.click(screen.getByTestId('cues-save'))
     await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalled())
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(autoMarkOf('103')?.kind).not.toBe('marked')
+  })
+
+  // rekordbox takes the save and refuses it only once it applies it, such as with too many
+  // cues: the track does not hold the CALLs, so it is not marked.
+  it('keeps the track unmarked when the program refuses the accepted suggestions once it applies them', async () => {
+    const { saveRekordboxCues, settle } = setup()
+    saveRekordboxCues.mockImplementationOnce(async () => {})
+    await ready()
+    await autoMark()
+    fireEvent.click(screen.getByTestId('cues-auto-accept'))
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(settle).toHaveBeenCalledWith('103'))
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(autoMarkOf('103')?.kind).not.toBe('marked')
   })

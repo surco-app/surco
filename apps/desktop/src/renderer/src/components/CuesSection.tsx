@@ -102,6 +102,7 @@ import {
   useSurcoGrid,
   useTrackCues,
 } from '../hooks/useTrackCues'
+import { saveEntered } from '../lib/acceptedMarks'
 import { askToApply } from '../lib/appliesLater'
 import { askTraktorCanSave } from '../lib/askTraktorCanSave'
 import {
@@ -1796,13 +1797,18 @@ function Editing({
     // Not so a grid Auto saved by itself: the DJ decided nothing about the cues there.
     if (answered) {
       for (const r of reqs) keepAutoMarkAnswered(r.contentId)
+      const mine = reqs.find((r) => r.contentId === cue.contentId)
+      // Marked only once the program applied the save and kept it: a refusal comes later, with
+      // only a notice. Not awaited, so the save is not held up by the program's queue.
       if (
-        reqs.some((r) => r.contentId === cue.contentId) &&
+        mine &&
         proposed &&
         proposed.length > 0 &&
         withoutCallInBar(carriedProposals, draft.cues, barGrid).length === 0
       )
-        keepAutoMark(cue.contentId, { kind: 'marked' })
+        void saveEntered(queryClient, mine).then((entered) => {
+          if (entered) keepAutoMark(mine.contentId, { kind: 'marked' })
+        })
     }
     // A track the DJ just fixed in a program stops being asked about there. Not awaited and
     // not surfaced: the cues are already saved, so a failure here must not read as a failed save.

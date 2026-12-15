@@ -9,7 +9,13 @@ import { type CueFlow, MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
 import { HOT_KINDS } from '../../../shared/cueRules'
 import type { GridCheck } from '../../../shared/gridAudit'
 import { type CommentMode, phrasedComment } from '../../../shared/phraseCount'
-import type { LibraryTracks, QueuedCues, Settings, TrackCues } from '../../../shared/types'
+import type {
+  LibraryTracks,
+  QueuedCues,
+  SaveCuesRequest,
+  Settings,
+  TrackCues,
+} from '../../../shared/types'
 import i18n from '../i18n'
 import { keepMarksDone } from '../lib/acceptedMarks'
 import { keepAutoMarkRun } from '../lib/cueAutoMark'
@@ -81,8 +87,19 @@ function setup(
     calls.push('askToApply')
     return {}
   })
-  const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => {
+  // A save the program took reads back with its cues: accept looks there for whether it entered.
+  const written = new Map<string, TrackCues['cues']>()
+  const cuesOf = (id: string) => written.get(id) ?? cues[id] ?? []
+  const takeSave = (reqs: SaveCuesRequest[]) => {
+    for (const r of reqs)
+      written.set(
+        r.contentId,
+        r.wanted.map(({ id, ms, kind, color }, at) => ({ id: id ?? `w${at}`, ms, kind, color })),
+      )
+  }
+  const saveRekordboxCues = vi.fn<Api['cues']['save']>(async (reqs) => {
     calls.push('save')
+    takeSave(reqs)
   })
   const saveComments = vi.fn<Api['cues']['saveComments']>(async () => {
     calls.push('saveComments')
@@ -101,11 +118,11 @@ function setup(
       trackCues: vi.fn<Api['cues']['trackCues']>(async (id) => ({
         ...READ,
         contentId: id,
-        cues: cues[id] ?? [],
+        cues: cuesOf(id),
       })),
       liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
         Object.fromEntries(
-          ids.map((id) => [id, { cues: cues[id] ?? [], fingerprint: READ.fingerprint }]),
+          ids.map((id) => [id, { cues: cuesOf(id), fingerprint: READ.fingerprint }]),
         ),
       ),
       queued: vi.fn<Api['cues']['queued']>(async () => null),
@@ -155,6 +172,7 @@ function setup(
   return {
     client,
     saveRekordboxCues,
+    takeSave,
     askToApply,
     calls,
     onMark,
@@ -1135,8 +1153,9 @@ describe('Cues over several selected tracks', () => {
   })
 
   it('counts a track edited while its save ran among the saved ones, since the program has its cues', async () => {
-    const { saveRekordboxCues } = setup()
-    saveRekordboxCues.mockImplementation(async () => {
+    const { saveRekordboxCues, takeSave } = setup()
+    saveRekordboxCues.mockImplementation(async (reqs) => {
+      takeSave(reqs)
       keepDraft(
         '103',
         cueDraftKey('103', 'f0', null),
@@ -1226,6 +1245,28 @@ describe('Cues over several selected tracks', () => {
     expect(await screen.findByTestId('cues-batch-save-failed')).toHaveTextContent(
       i18n.t('editor.cues.traktor.saveFailed'),
     )
+  })
+
+  // rekordbox takes a save and may refuse it only once it applies it, such as with too many
+  // cues: the line counts the tracks that entered, and the refused one is said apart.
+  it('counts only the tracks whose save the program took and says the refused one failed', async () => {
+    const { saveRekordboxCues, takeSave } = setup()
+    saveRekordboxCues.mockImplementation(async (reqs) =>
+      takeSave(reqs.filter((r) => r.contentId !== '104')),
+    )
+    proposeBoth()
+    fireEvent.click(screen.getByTestId('cues-batch-accept'))
+    expect(await screen.findByTestId('cues-marks-done')).toHaveTextContent(
+      i18n.t('editor.cues.marks.savedIn', {
+        cues: i18n.t('editor.cues.marks.saved', { count: 2 }),
+        count: 1,
+      }),
+    )
+    expect(screen.getByTestId('cues-batch-save-failed')).toHaveTextContent(
+      i18n.t('editor.cues.saveFailed'),
+    )
+    expect(screen.getByTestId('cues-marks-count-marked')).toHaveTextContent('1')
+    expect(screen.getByTestId('cues-marks-count-proposed')).toHaveTextContent('1')
   })
 
   it('names no program when the refused save went to several, since any of them may have refused', async () => {

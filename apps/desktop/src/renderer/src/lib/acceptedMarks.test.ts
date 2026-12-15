@@ -126,24 +126,29 @@ beforeEach(() => {
 })
 
 // The programs as a save leaves them: a written track reads back with the ids its program
-// gives, and a track whose program is open keeps the save waiting in its queue instead.
+// gives, and a track whose program is open keeps the save waiting in its queue instead. A
+// program that refuses a save, such as rekordbox with too many cues, takes it into its queue
+// and drops it there only once its apply ends.
 function setup({
   reads = {},
   queued = {},
   open = [],
   twins = {},
+  refused = [],
   duringSave = () => {},
 }: {
   reads?: Record<string, TrackCues>
   queued?: Record<string, QueuedCues>
   open?: string[]
   twins?: Record<string, LibraryTracks>
+  refused?: string[]
   duringSave?: (client: QueryClient) => void
 } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const library = new Map(Object.entries(reads))
   const queue = new Map(Object.entries(queued))
   const waiting = new Set(open)
+  const refusing = new Set(refused)
   let seq = 0
   let fingerprints = 0
   const readOf = (id: string): TrackCues => library.get(id) ?? { ...READ, contentId: id }
@@ -173,13 +178,16 @@ function setup({
       save: vi.fn<Api['cues']['save']>(async (reqs) => {
         duringSave(client)
         for (const r of reqs)
-          if (waiting.has(r.contentId))
+          if (waiting.has(r.contentId) || refusing.has(r.contentId))
             queue.set(r.contentId, {
               wanted: r.wanted,
               fingerprint: r.fingerprint,
               ...(r.grid && { grid: r.grid, gridFingerprint: r.gridFingerprint }),
             })
           else write(r.contentId, r.wanted)
+      }),
+      settle: vi.fn<Api['cues']['settle']>(async (id) => {
+        if (refusing.has(id)) queue.delete(id)
       }),
     },
   })
@@ -192,7 +200,7 @@ function setup({
     waiting.delete(id)
     write(id, op.wanted)
   }
-  return { api, client, library, queue, waiting, savedOf, applyQueue, write }
+  return { api, client, library, queue, waiting, refusing, savedOf, applyQueue, write }
 }
 
 const acceptAndSave = async (
@@ -287,6 +295,57 @@ describe('saving the marks accepted over a selection', () => {
     expect(savedOf(2, '103')?.wanted).toEqual([{ id: 'a', ms: bar(8), kind: 1, color: null }])
   })
 
+  // cues.save resolves once the program has the save, before it applies it: only what the
+  // program holds, or still has waiting, once it is done tells whether the accept entered.
+  it('marks only the tracks whose save the program took, and keeps a refused one proposed and pending', async () => {
+    const { client } = setup({ refused: ['104'] })
+    const { result } = await acceptAndSave(client, ['103', '104'])
+    expect(result).toMatchObject({ ok: true, pending: 1, refused: 'rekordbox' })
+    expect(result?.ok && result.saved.map((a) => a.contentId)).toEqual(['103'])
+    expect(result?.ok && result.done.mine.map((r) => r.contentId)).toEqual(['103'])
+    expect(beforesOf(result).map((b) => b.contentId)).toEqual(['103'])
+    expect(autoMarkOf('103')).toEqual({ kind: 'marked' })
+    expect(autoMarkOf('104')).toEqual({
+      kind: 'proposed',
+      proposals: found(bar(64), bar(128)),
+      grid: FOUND_ON,
+    })
+    expect([...unsavedCueTracks()]).toEqual(['104'])
+  })
+
+  it('says the save failed and keeps the drafts when the program refuses every accepted track', async () => {
+    const { client } = setup({ refused: ['103'] })
+    const { result } = await acceptAndSave(client, ['103'])
+    expect(result).toEqual({ ok: false, program: 'rekordbox' })
+    expect([...unsavedCueTracks()]).toEqual(['103'])
+    expect(autoMarkOf('103')).toMatchObject({ kind: 'proposed' })
+  })
+
+  it("saves on a retry the drafts a save the program refused left, with that accept's way back", async () => {
+    const { client, refusing, savedOf } = setup({
+      reads: { '103': { ...READ, cues: [hot('a', bar(8))] } },
+      refused: ['103'],
+    })
+    await acceptAndSave(client, ['103'])
+    refusing.clear()
+    const accepted = await acceptAutoMarks(client, [target('103')], settings)
+    expect(accepted[0].cues).toBe(2)
+    const result = await saveAcceptedMarks(client, accepted, settings, () => true)
+    expect(result).toMatchObject({ ok: true, pending: 0 })
+    expect(autoMarkOf('103')).toEqual({ kind: 'marked' })
+    const undone = await undoAcceptedMarks(client, beforesOf(result), settings, () => true)
+    expect(undone).toMatchObject({ ok: true, skipped: 0 })
+    expect(savedOf(2, '103')?.wanted).toEqual([{ id: 'a', ms: bar(8), kind: 1, color: null }])
+  })
+
+  it('counts as saved a track whose save still waits for its open program once it settled', async () => {
+    const { api, client } = setup({ open: ['103'] })
+    const { result } = await acceptAndSave(client, ['103'])
+    expect(api.cues.settle).toHaveBeenCalledWith('103')
+    expect(result).toMatchObject({ ok: true, pending: 0 })
+    expect(autoMarkOf('103')).toEqual({ kind: 'marked' })
+  })
+
   it('marks the saved tracks and leaves the proposals on one held back for its program', async () => {
     const { client } = setup()
     await acceptAndSave(client, ['103', '104'], (id) => id !== '104')
@@ -366,6 +425,18 @@ describe('saving the marks accepted over a selection', () => {
       { contentId: '103', outcome: 'changed' },
       { contentId: '104', outcome: 'back' },
     ])
+  })
+
+  // Their edit is newer than the accepted cues: a refusal must not put ours back over it.
+  it('keeps the draft the DJ edited while a save the program then refused ran', async () => {
+    const theirs = startDraft([], MIX_IN.id)
+    const { client } = setup({
+      refused: ['103'],
+      duringSave: () =>
+        keepDraft('103', 'theirs', theirs, { path: '/m/103.wav', label: '103', fingerprint: 'f0' }),
+    })
+    await acceptAndSave(client, ['103'])
+    expect(keptDraft('103', 'theirs')).toBe(theirs)
   })
 
   it('has nothing to save when the DJ changed every accepted draft since', async () => {

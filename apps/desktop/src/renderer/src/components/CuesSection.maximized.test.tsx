@@ -2495,9 +2495,23 @@ describe('CuesSection maximized grid', () => {
   ) => {
     dropProposals.mockReturnValueOnce(drops.map((ms) => ({ ms, sure: true, quietBars: 8 })))
     const words = new Uint16Array(3000).fill((7 << 13) | (20 << 2))
-    const save = vi.fn<Api['cues']['save']>(async () => {})
+    // A save the program took reads back with its cues: the editor looks there for whether the
+    // accepted suggestions entered.
+    let written: TrackCues['cues'] | null = null
+    const save = vi.fn<Api['cues']['save']>(async ([req]) => {
+      written = req.wanted.map(({ id, ms, kind, color }, at) => ({
+        id: id ?? `w${at}`,
+        ms,
+        kind,
+        color,
+      }))
+    })
     const view = setup(settings, READ, {
       cues: {
+        trackCues: vi.fn<Api['cues']['trackCues']>(async () => ({
+          ...READ,
+          cues: written ?? READ.cues,
+        })),
         gridFit: fit,
         save,
         waveDetail: vi.fn<Api['cues']['waveDetail']>(async () => words),
