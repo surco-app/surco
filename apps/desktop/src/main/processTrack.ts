@@ -642,28 +642,23 @@ export function planDestination(
     !musicReplaces &&
     (job.convertBesideOriginal ?? settings.convertBesideOriginal ?? false) &&
     !overwriteOriginal
-  // A loose track sent to the output folder goes there in its own format too. A file
-  // already inside it is edited where it is: the folder is often the DJ's collection, and
-  // a copy would land on the file itself or beside it as a duplicate.
-  const copiesToFolder =
+  // A loose track from outside the output folder that is written there. One guard for the
+  // copy and the source's removal, so a file the copy leaves where it is can never lose its
+  // source: the folder is often the DJ's collection.
+  const leavesForOutputFolder =
     !library &&
-    formatMatchesInput(format, job.inputPath) &&
     !overwriteOriginal &&
     !besideOriginal &&
     !shouldAddToAppleMusic(addToAppleMusic, platform, format) &&
     !insideFolder(job.inputPath, settings.outputDir) &&
     !inOutputFolder
+  // A loose track sent to the output folder goes there in its own format too. A file
+  // already inside it is edited where it is: a copy would land on the file itself or beside
+  // it as a duplicate.
+  const copiesToFolder = leavesForOutputFolder && formatMatchesInput(format, job.inputPath)
   // Only a loose source that lands in the output folder: a library track is used by the
   // programs, and a file Music may point at must stay where it is.
-  const retiresSource =
-    settings.removeSourceAfterOutput &&
-    !library &&
-    !musicReplaces &&
-    !overwriteOriginal &&
-    !besideOriginal &&
-    !shouldAddToAppleMusic(addToAppleMusic, platform, format) &&
-    !insideFolder(job.inputPath, settings.outputDir) &&
-    !inOutputFolder
+  const retiresSource = settings.removeSourceAfterOutput && leavesForOutputFolder && !musicReplaces
   // macOS writes file names decomposed (NFD): Finder does, and an SMB NAS hands them
   // back that way. The name built from the tags is composed (NFC), and on such a NAS
   // the two spellings are different files: the rename over the source failed with
@@ -799,17 +794,26 @@ async function libraryHoldOf(
 
 // The output folder reached through another spelling (a symlink, another mount) escapes
 // insideFolder: with a name pattern that renames the file, the copy landed beside it as a
-// second file in the folder it already lived in. Asked only for a loose copy to that folder,
-// by the folders' identity on disk, from the file's folder up.
+// second file in the folder it already lived in, and a format change removed the source from
+// the folder it was converted into. Asked only for a loose write to that folder that copies or
+// removes the source, by the folders' identity on disk, from the file's folder up.
 async function inOutputFolderOnDisk(
   job: ProcessJob,
   settings: Settings,
   deps: ProcessTrackDeps,
 ): Promise<boolean> {
-  if (markedLibrary(job) || !planDestination(job, settings, false, deps.platform).copiesToFolder)
-    return false
+  if (markedLibrary(job)) return false
+  const plan = planDestination(job, settings, false, deps.platform)
+  if (!plan.copiesToFolder && !plan.retiresSource) return false
+  // A format change lands in the output folder either way, and the answer only decides
+  // whether its source goes: a folder that cannot be told apart counts as that folder, so
+  // the source stays and the conversion still runs.
+  const same = (dir: string) =>
+    plan.copiesToFolder
+      ? deps.isSameFile(dir, settings.outputDir)
+      : deps.isSameFile(dir, settings.outputDir).catch(() => true)
   for (let dir = dirname(job.inputPath); ; dir = dirname(dir)) {
-    if (await deps.isSameFile(dir, settings.outputDir)) return true
+    if (await same(dir)) return true
     if (dirname(dir) === dir) return false
   }
 }

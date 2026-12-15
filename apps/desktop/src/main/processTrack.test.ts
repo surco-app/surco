@@ -6323,6 +6323,37 @@ describe('removes the loose source once it is in the output folder', () => {
     expect(result.sourceRetired).toBeUndefined()
   })
 
+  // A WAV in the DJ's collection folder, reached by a symlink or another mount of the output
+  // folder: with the literal spelling it stays, so under another spelling it must stay too.
+  it('keeps a converted source whose folder is the output folder under another spelling', async () => {
+    const deps = makeDeps({
+      settings: on,
+      isSameFile: vi.fn(async (a: string, b: string) =>
+        a === '/in' && b === '/out' ? true : a === b,
+      ),
+    })
+    const result = await runProcessTrack(job(), deps)
+
+    expect(result.outputPath).toBe('/out/Artist - Title.aiff')
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.sourceRetired).toBeUndefined()
+  })
+
+  it('keeps the source when the written file cannot be told apart from it', async () => {
+    const deps = makeDeps({
+      settings: on,
+      isSameFile: vi.fn(async (a: string, b: string) => {
+        if (b === '/out/Artist - Title.aiff') throw new Error('EIO')
+        return a === b
+      }),
+    })
+    const result = await runProcessTrack(job(), deps)
+
+    expect(result.outputPath).toBe('/out/Artist - Title.aiff')
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.sourceRetired).toBeUndefined()
+  })
+
   it('keeps the source when its identity cannot be read, since it may be the output itself', async () => {
     const deps = makeDeps({
       settings: on,
