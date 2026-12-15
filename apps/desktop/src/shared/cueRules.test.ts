@@ -658,6 +658,7 @@ describe('flowOutcome on a grid that starts in silence', () => {
       startBars: number | null = 0,
       letters: [number, number, number, number] = [1, 2, 3, 5],
       also: ExistingCue[] = [],
+      flow: CueFlow = opener,
     ) => {
       const at = (bars: number) => from + beat(bars)
       const hotAndCall = (id: string, bars: number, kind: number, color: number): ExistingCue[] => [
@@ -678,7 +679,7 @@ describe('flowOutcome on a grid that starts in silence', () => {
         beats: grid(400).map((ms) => from + ms),
         strong: [],
         phrases: [],
-        flow: opener,
+        flow,
         soundFromMs: at(1),
       })
     }
@@ -746,6 +747,28 @@ describe('flowOutcome on a grid that starts in silence', () => {
           [undefined, at(96), 8],
           [undefined, at(112), 9],
         ])
+      },
+    )
+
+    // A flow can draw the start's CALL by a rule of its own. That CALL belongs beside the
+    // track's start cue, so with the start kept on the silent first beat it is the CALL there,
+    // not a second one where the sound begins.
+    it.each(grids)(
+      'keeps the CALL of a separate first-beat rule beside the start cue on the silent first beat, on a grid starting %i ms in (%s)',
+      (from) => {
+        const at = (bars: number) => from + beat(bars)
+        const callFirst: CueFlow = {
+          ...opener,
+          rules: [
+            opener.rules[0],
+            { ...opener.rules[1], place: 'call', color: { fixed: 1 } },
+            { ...opener.rules[1], place: 'hot' },
+          ],
+        }
+        const out = marked(from, 0, undefined, [], callFirst)
+        expect(out.status).toBe('plan')
+        expect(hotOf(out).map((c) => [c.id, c.ms, c.kind])).toEqual([['A', from, 1], ...rest(at)])
+        expect(callsOf(out).filter(([, ms]) => (ms as number) <= at(1))).toEqual([['A-call', from]])
       },
     )
 

@@ -676,10 +676,11 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
   }
   for (const c of plan.cues) {
     if (c.place !== 'call') continue
-    const there = memory.find((m) => near(m.ms, c.ms))
+    const ms = onStart(c)
+    const there = memory.find((m) => near(m.ms, ms))
     if (there) removed.delete(there.id)
-    else if (![...added, ...placed].some((w) => w.kind === 0 && near(w.ms, c.ms)))
-      placed.push({ ms: c.ms, kind: 0, color: null })
+    else if (![...added, ...placed].some((w) => w.kind === 0 && near(w.ms, ms)))
+      placed.push({ ms, kind: 0, color: null })
   }
   return {
     status: 'plan',
