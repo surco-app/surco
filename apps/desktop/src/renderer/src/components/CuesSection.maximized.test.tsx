@@ -3461,6 +3461,15 @@ describe('CuesSection maximized grid', () => {
       expect(offset()).toBe(46)
     })
 
+    it('leaves the track as already marked once the cues are placed on the grid a jump landed on', async () => {
+      await suggested(null, fitAt(46))
+      doubleClick(200, true)
+      runFrames(3)
+      key('Enter')
+      await waitFor(() => expect(placed().length).toBeGreaterThan(0))
+      expect(autoMarkOf('103')).toEqual({ kind: 'marked' })
+    })
+
     // A jump moves the grid as a hand move does, and a hand move leaves what is off its beats
     // where it is: only a fit puts it on the nearest beat. Snapped to the beat that starts the
     // second half of its bar, a suggestion found on rekordbox's grid while the draft's grid was

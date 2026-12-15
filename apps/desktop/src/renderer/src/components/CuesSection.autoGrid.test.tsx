@@ -199,6 +199,7 @@ describe('the grid fix inside the Auto mark suggestions', () => {
     fireEvent.click(screen.getByTestId('cues-auto-accept'))
     await waitFor(() => expect(placed().length).toBeGreaterThan(0))
     expect(autoMarkOf('103')).toEqual({ kind: 'marked' })
+    expect(screen.queryByTestId('cues-auto-marked')).toBeNull()
   })
 
   it('takes two undos to go back, the cues first and then the grid', async () => {
