@@ -7787,7 +7787,12 @@ export default function App(): React.JSX.Element {
                                 <button
                                   type="button"
                                   data-testid="clear-filters"
-                                  onClick={() => setFilterSelection(EMPTY_FILTER)}
+                                  onClick={() => {
+                                    setFilterSelection(EMPTY_FILTER)
+                                    // The button leaves with the filter and would take the
+                                    // focus with it, and the row's keys with the focus.
+                                    focusList()
+                                  }}
                                   className={`${LIST_ACTION} mx-auto my-2 block`}
                                 >
                                   {tr('sidebar.filter.clear')}
