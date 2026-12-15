@@ -110,6 +110,16 @@ describe('createGridReviewStore', () => {
     expect(store.list().accepted).toEqual({ [key('rb:1')]: 'fp-3', [key('rb:2')]: 'fp-2' })
   })
 
+  // Set aside again, or put back by the Undo of a Reviewed, the grid is once more a question
+  // to the DJ: left as accepted it would be flagged in the list and waved through everywhere else.
+  it('stops holding as accepted the grid of a track that is put up for review again', async () => {
+    const store = createGridReviewStore(await fileIn())
+    store.accept(ref('rb:1'), 'fp-1')
+    store.accept(ref('rb:2'), 'fp-2')
+    store.add([entry()])
+    expect(store.list()).toEqual({ entries: [entry()], accepted: { [key('rb:2')]: 'fp-2' } })
+  })
+
   it('keeps what was accepted when entries come and go', async () => {
     const store = createGridReviewStore(await fileIn())
     store.accept(ref('rb:1'), 'fp-1')

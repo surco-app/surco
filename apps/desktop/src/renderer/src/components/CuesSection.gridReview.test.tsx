@@ -127,6 +127,7 @@ function setup({
     list: vi.fn<Api['gridReviews']['list']>(async () => structuredClone(reviews)),
     add: vi.fn<Api['gridReviews']['add']>(async (added) => {
       reviews.entries = [...without(added), ...added]
+      for (const entry of added) delete reviews.accepted[gridReviewKey(entry)]
     }),
     remove: vi.fn<Api['gridReviews']['remove']>(async (refs) => {
       reviews.entries = without(refs)
@@ -416,12 +417,13 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
     await ready()
     await notice()
     fireEvent.click(await screen.findByTestId('cues-reviewed'))
-    await waitFor(() => expect(gridReviews.remove).toHaveBeenCalledWith([REF]))
+    await waitFor(() => expect(gridReviews.accept).toHaveBeenCalledWith(REF, 'g-left'))
+    expect(gridReviews.remove).not.toHaveBeenCalled()
     await waitFor(() => expect(screen.queryByTestId('grid-review-notice')).toBeNull())
     fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'z', metaKey: true })
     await waitFor(() => expect(restoreReplaced).toHaveBeenCalledOnce())
     await waitFor(() => expect(gridReviews.add).toHaveBeenCalledWith([ASIDE]))
-    expect(reviews.entries).toEqual([ASIDE])
+    expect(reviews).toEqual({ entries: [ASIDE], accepted: {} })
   })
 
   // Either Reviewed is the DJ saying they have looked at the track. The grid's closed the

@@ -84,7 +84,15 @@ export function createGridReviewStore(file: string): GridReviewStore {
     add: (entries) => {
       // A track measured again starts its review over under the newest entry.
       const newest = [...new Map(entries.map((e) => [gridReviewKey(e), e])).values()]
-      mutate((all) => ({ ...all, entries: [...without(all.entries, newest), ...newest] }))
+      const keys = new Set(newest.map(gridReviewKey))
+      // Up for review again, its grid is no longer one the DJ took as it is: that is also
+      // what lets the Undo of a Reviewed take the acceptance back by adding the entry.
+      mutate((all) => ({
+        entries: [...without(all.entries, newest), ...newest],
+        accepted: Object.fromEntries(
+          Object.entries(all.accepted).filter(([key]) => !keys.has(key)),
+        ),
+      }))
     },
     remove: (refs) => {
       mutate((all) => ({ ...all, entries: without(all.entries, refs) }))
