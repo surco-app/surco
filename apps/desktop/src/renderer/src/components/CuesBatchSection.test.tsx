@@ -275,6 +275,16 @@ describe('Phrases over several selected tracks', () => {
       .getAllByRole('button')
       .filter((b) => b.dataset.boxed === 'true')
     expect(boxed.map((b) => b.dataset.testid)).toEqual(['cues-auto-mark-all'])
+    act(() =>
+      keepAutoMark('104', {
+        kind: 'proposed',
+        proposals: [{ ms: bar(32), sure: true, quietBars: 8 }],
+      }),
+    )
+    const boxedWithProposals = within(screen.getByTestId('cues-multi'))
+      .getAllByRole('button')
+      .filter((b) => b.dataset.boxed === 'true')
+    expect(boxedWithProposals.map((b) => b.dataset.testid)).toEqual(['cues-batch-accept'])
   })
 
   it('offers to save only the rekordbox counts after putting phrases, so a Traktor track is not promised a rekordbox write', async () => {
@@ -701,7 +711,7 @@ describe('Phrases over several selected tracks', () => {
     expect(screen.getByTestId('cues-batch-comments-discard')).toBeDisabled()
   })
 
-  it('clicking the filling button cancels, and the unwritten tracks stay pending without a warning', async () => {
+  it('clicking the word while it saves cancels, and the unwritten tracks stay pending without a warning', async () => {
     const { saveComments, cancelComments, onCommentsSaved, emitProgress } = setup(
       {},
       TARGETS,
@@ -722,13 +732,14 @@ describe('Phrases over several selected tracks', () => {
     expect(onCommentsSaved).toHaveBeenCalledWith([PHRASED[0]], true)
   })
 
-  it('shows no fill when only rekordbox is asked, since no file is written to count', async () => {
+  it('keeps the word disabled and not cancelable when only rekordbox is asked, since no file is written to cancel', async () => {
     const { saveComments, changeSettings } = setup({}, TARGETS, {}, PHRASED)
     changeSettings({ commentsToFile: false })
     holdSave(saveComments)
     fireEvent.click(await putPhrases())
     await waitFor(() => expect(saveComments).toHaveBeenCalledTimes(1))
     expect(screen.getByTestId('cues-batch-comments-save')).toBeDisabled()
+    expect(screen.getByTestId('cues-batch-comments-save')).not.toHaveAttribute('aria-label')
   })
 
   it('keeps the button at one width while saving, so the label swap never moves the controls beside it', async () => {
@@ -759,7 +770,7 @@ describe('Phrases over several selected tracks', () => {
     expect(save).not.toHaveAttribute('aria-label')
   })
 
-  it('keeps the button disabled with no fill while the close-rekordbox dialog is open, since nothing is running to cancel yet', async () => {
+  it('keeps the word disabled while the close-rekordbox dialog is open, since nothing is running to cancel yet', async () => {
     const { askToApply, saveComments } = setup({}, TARGETS, {}, PHRASED)
     askToApply.mockImplementationOnce(() => new Promise(() => {}))
     fireEvent.click(await putPhrases())
