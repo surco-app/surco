@@ -1329,8 +1329,32 @@ describe('App Engine DJ cues', () => {
     expect(autoMarkOf('engine:11')).toEqual({ kind: 'unanalysed' })
   })
 
-  it('turns on the bad grid filter from the grid block of the selection', async () => {
-    openEngine({ cues: { trackCues: vi.fn<Api['cues']['trackCues']>().mockResolvedValue(null) } })
+  it('turns on the bad grid filter from the row of the grids off the beats', async () => {
+    const grid = Array.from({ length: 400 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 }))
+    openEngine({
+      cues: {
+        trackCues: vi.fn<Api['cues']['trackCues']>(async (contentId) => ({
+          contentId,
+          analysed: true,
+          clockLeadMs: 0,
+          grid,
+          strong: [],
+          phrases: [],
+          cues: [],
+          wave: null,
+          durationMs: 200000,
+          fingerprint: 'f0',
+          gridFingerprint: 'g0',
+        })),
+        queued: vi.fn<Api['cues']['queued']>(async () => null),
+        gridAudit: vi.fn<Api['cues']['gridAudit']>(async (_id, beats) => ({
+          windows: beats.filter((_, i) => i % 8 === 0).map((ms) => ({ ms, offsetMs: 60 })),
+          total: Math.ceil(beats.length / 8),
+          periodMs: 500,
+          heardPerMinute: 30,
+        })),
+      },
+    })
     await openFriday()
     const rows = screen.getAllByTestId('track-row')
     fireEvent.click(rows[0])
@@ -1361,9 +1385,9 @@ describe('App Engine DJ cues', () => {
     fireEvent.click(rows[0])
     fireEvent.click(rows[1], { metaKey: true })
     expect(await screen.findByTestId('grid-batch-unmeasurable')).toHaveTextContent(
-      i18n.t('editor.cues.gridBatch.unmeasurable', { count: 2 }),
+      `${i18n.t('editor.cues.gridBatch.unmeasured')}2`,
     )
-    expect(screen.queryByTestId('grid-batch-summary')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('grid-batch-on')).not.toBeInTheDocument()
     expect(screen.queryByTestId('grid-batch-measuring')).not.toBeInTheDocument()
   })
 

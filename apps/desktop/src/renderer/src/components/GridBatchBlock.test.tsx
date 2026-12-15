@@ -94,14 +94,14 @@ describe('Grid over several selected tracks', () => {
   it('offers to adjust only the tracks that need it', () => {
     setup()
     expect(screen.getByTestId('grid-batch-adjust')).toHaveTextContent('Ajustar 1 pista')
-    expect(screen.getByTestId('grid-batch-summary')).toHaveTextContent(
-      '1 de 3 no va con los golpes. 2 ya van con los golpes y no se tocan.',
-    )
+    expect(screen.getByTestId('grid-batch-show')).toHaveTextContent('Fuera de los golpes1')
+    expect(screen.getByTestId('grid-batch-on')).toHaveTextContent('Con los golpes2')
   })
 
   it('says every track already sits on the beats and offers nothing to adjust', () => {
     setup({ checks: { '201': ON_BEATS, '202': ON_BEATS, '203': ON_BEATS } })
-    expect(screen.getByTestId('grid-batch-summary')).toHaveTextContent('Todas van con los golpes.')
+    expect(screen.getByTestId('grid-batch-on')).toHaveTextContent('Con los golpes3')
+    expect(screen.queryByTestId('grid-batch-show')).not.toBeInTheDocument()
     expect(screen.queryByTestId('grid-batch-adjust')).not.toBeInTheDocument()
   })
 
@@ -123,8 +123,23 @@ describe('Grid over several selected tracks', () => {
     const row = await screen.findByTestId('grid-batch-review-201')
     expect(row).toHaveTextContent('Club Robbers')
     expect(row).toHaveTextContent('Surco oye 137,9 BPM y rekordbox dice 145')
-    expect(screen.getByTestId('grid-batch-tally')).toHaveTextContent('Para revisar a mano1')
-    expect(screen.getByTestId('grid-batch-tally')).toHaveTextContent('Ya estaban bien2')
+    expect(screen.getByTestId('grid-batch-review')).toHaveTextContent('Para revisar a mano1')
+    expect(screen.getByTestId('grid-batch-on')).toHaveTextContent('Con los golpes2')
+  })
+
+  // 38 fine above and "7 were already fine" below: the count of a past run sat under the
+  // count of the grids as they are, and the two never agreed.
+  it('counts every track in one row only, so the rows add up to the selection', async () => {
+    setup({
+      results: {
+        '201': { kind: 'review', reason: { kind: 'noBetter', beforeMs: 40, afterMs: 45 } },
+      },
+    })
+    fireEvent.click(screen.getByTestId('grid-batch-adjust'))
+    await screen.findByTestId('grid-batch-review-201')
+    expect(screen.queryByTestId('grid-batch-show')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('grid-batch-adjust')).not.toBeInTheDocument()
+    expect(screen.getByTestId('grid-batch')).not.toHaveTextContent('Ya estaban bien')
   })
 
   it('names the cue jump and the fit that does not help as the reasons', async () => {
@@ -181,9 +196,9 @@ describe('Grid over several selected tracks', () => {
       checks: { '201': LATE, '202': LATE, '203': ON_BEATS },
     })
     fireEvent.click(screen.getByTestId('grid-batch-adjust'))
-    const tally = await screen.findByTestId('grid-batch-tally')
-    expect(tally).toHaveTextContent('Ajustadas y guardadas1')
-    expect(tally).toHaveTextContent('Ajustadas1')
+    const result = await screen.findByTestId('grid-batch-result')
+    expect(result).toHaveTextContent('1 ajustada y guardada')
+    expect(result).toHaveTextContent('1 ajustada sin guardar')
   })
 
   it('takes back the saved grids too when the adjustment is undone', async () => {
@@ -218,7 +233,7 @@ describe('Grid over several selected tracks', () => {
     fireEvent.click(screen.getByTestId('grid-batch-adjust'))
     fireEvent.click(await screen.findByTestId('grid-batch-undo'))
     await waitFor(() => expect(screen.queryByTestId('grid-batch-undo')).not.toBeInTheDocument())
-    expect(screen.queryByTestId('grid-batch-tally')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('grid-batch-result')).not.toBeInTheDocument()
   })
 
   it('drops the undo once the adjusted draft is saved, since there is nothing left to give back', async () => {
@@ -249,54 +264,24 @@ describe('Grid over several selected tracks', () => {
     expect(screen.queryByTestId('grid-batch-undo')).not.toBeInTheDocument()
   })
 
-  it('counts the tracks with no beats to measure apart from the ones already fine', () => {
+  it('counts the tracks with no beats to measure apart from the ones on the beats', () => {
     setup({ checks: { '201': LATE, '202': null, '203': ON_BEATS } })
-    expect(screen.getByTestId('grid-batch-summary')).toHaveTextContent(
-      '1 de 3 no va con los golpes. 1 ya va con los golpes y no se toca.',
-    )
-    expect(screen.getByTestId('grid-batch-unmeasurable')).toHaveTextContent(
-      '1 sin golpes que medir',
-    )
+    expect(screen.getByTestId('grid-batch-show')).toHaveTextContent('Fuera de los golpes1')
+    expect(screen.getByTestId('grid-batch-on')).toHaveTextContent('Con los golpes1')
+    expect(screen.getByTestId('grid-batch-unmeasurable')).toHaveTextContent('Sin golpes que medir1')
   })
 
-  it('never says every grid sits on the beats when some could not be measured', () => {
+  it('never counts as on the beats a track that could not be measured', () => {
     setup({ checks: { '201': ON_BEATS, '202': null, '203': ON_BEATS } })
-    expect(screen.getByTestId('grid-batch-summary')).not.toHaveTextContent(
-      'Todas van con los golpes.',
-    )
-    expect(screen.getByTestId('grid-batch-unmeasurable')).toHaveTextContent(
-      '1 sin golpes que medir',
-    )
+    expect(screen.getByTestId('grid-batch-on')).toHaveTextContent('Con los golpes2')
+    expect(screen.getByTestId('grid-batch-unmeasurable')).toHaveTextContent('Sin golpes que medir1')
     expect(screen.queryByTestId('grid-batch-adjust')).not.toBeInTheDocument()
   })
 
-  it('says on its own that the measured tracks are fine when others cannot be measured', () => {
-    setup({ checks: { '201': ON_BEATS, '202': null, '203': ON_BEATS } })
-    expect(screen.getByTestId('grid-batch-summary')).toHaveTextContent(
-      '2 ya van con los golpes y no se tocan.',
-    )
-    expect(screen.getByTestId('grid-batch-summary')).not.toHaveTextContent('Todas')
-    expect(screen.getByTestId('grid-batch-unmeasurable')).toHaveTextContent(
-      '1 sin golpes que medir',
-    )
-  })
-
-  it('shows only the unmeasurable line when no track could be measured', () => {
+  it('shows only the unmeasurable row when no track could be measured', () => {
     setup({ checks: { '201': null, '202': null, '203': null } })
-    expect(screen.queryByTestId('grid-batch-summary')).not.toBeInTheDocument()
-    expect(screen.getByTestId('grid-batch-unmeasurable')).toHaveTextContent(
-      '3 sin golpes que medir',
-    )
-  })
-
-  it('tells apart the tracks to adjust, the fine ones and the unmeasurable ones', () => {
-    setup({ checks: { '201': LATE, '202': null, '203': ON_BEATS } })
-    expect(screen.getByTestId('grid-batch-summary')).toHaveTextContent(
-      '1 de 3 no va con los golpes. 1 ya va con los golpes y no se toca.',
-    )
-    expect(screen.getByTestId('grid-batch-unmeasurable')).toHaveTextContent(
-      '1 sin golpes que medir',
-    )
+    expect(screen.queryByTestId('grid-batch-on')).not.toBeInTheDocument()
+    expect(screen.getByTestId('grid-batch-unmeasurable')).toHaveTextContent('Sin golpes que medir3')
   })
 
   it('stays out of a selection whose grids all come from Serato', () => {
