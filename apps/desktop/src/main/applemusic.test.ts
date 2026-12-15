@@ -2052,14 +2052,14 @@ describe('musicPlaysFile', () => {
     await expect(musicPlaysFile('/m/Café.wav', run)).resolves.toBe(true)
   })
 
-  // Neither the saved library nor the media folder can say by file whether a closed Music
-  // plays it, and opening Music would take the DJ to its window: the source stays.
-  it('rejects for a closed Music without opening it', async () => {
+  // A closed Music cannot say by file without being opened, which would take the DJ to its
+  // window: it says so, and the caller asks the way the in-place retire does.
+  it('says a closed Music is closed without opening it', async () => {
     const run = vi.fn(async (script: string) => {
       if (script === buildMusicRunningScript()) return 'false'
       throw new Error('Music was asked')
     })
-    await expect(musicPlaysFile('/m/a.wav', run)).rejects.toThrow()
+    await expect(musicPlaysFile('/m/a.wav', run)).resolves.toBe('closed')
     expect(run.mock.calls.every(([script]) => script === buildMusicRunningScript())).toBe(true)
   })
 

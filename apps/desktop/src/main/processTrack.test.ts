@@ -6527,13 +6527,12 @@ describe('removes the loose source once it is in the output folder', () => {
     expect(result.sourceRetired).toBeUndefined()
   })
 
-  // A closed Music cannot say by file whether it plays the source, and is not opened for it.
-  it('keeps the source when Apple Music cannot say whether it plays it', async () => {
+  it('keeps the source when a running Music cannot say whether it plays it', async () => {
     const deps = retiring({
       settings: on,
       platform: 'darwin',
       musicPlaysFile: vi.fn(async () => {
-        throw new Error('Music is closed')
+        throw new Error('AppleEvent timed out (-1712)')
       }),
     })
     const result = await runProcessTrack(job(), deps)
@@ -6544,13 +6543,16 @@ describe('removes the loose source once it is in the output folder', () => {
   })
 
   it('retires the source on macOS when Apple Music has no entry for it', async () => {
+    const findAppleMusicEntry = vi.fn(async () => undefined)
     const deps = retiring({
       settings: on,
       platform: 'darwin',
       musicPlaysFile: vi.fn(async () => false),
+      findAppleMusicEntry,
     })
     const result = await runProcessTrack(job(), deps)
 
+    expect(findAppleMusicEntry).not.toHaveBeenCalled()
     expect(deps.removeRenamedOriginal).toHaveBeenCalledWith(
       '/in/song.wav',
       '/out/Artist - Title.aiff',
@@ -6558,6 +6560,57 @@ describe('removes the loose source once it is in the output folder', () => {
       'moved',
     )
     expect(result.sourceRetired).toBe(true)
+  })
+
+  // A closed Music cannot answer by file without being opened, and opening it for every batch
+  // is what 'ifHeld' avoids: it is asked as the in-place retire asks it, opened only when its
+  // saved library has the title or the file is in its media folder.
+  describe('with Music closed', () => {
+    const closed = (findAppleMusicEntry?: ProcessTrackDeps['findAppleMusicEntry']) =>
+      retiring({
+        settings: on,
+        platform: 'darwin',
+        musicPlaysFile: vi.fn(async () => 'closed' as const),
+        findAppleMusicEntry,
+      })
+
+    it('retires the source Music does not hold', async () => {
+      const findAppleMusicEntry = vi.fn(async () => undefined)
+      const deps = closed(findAppleMusicEntry)
+      const result = await runProcessTrack(job(), deps)
+
+      expect(findAppleMusicEntry).toHaveBeenCalledWith('/in/song.wav', {}, 'ifHeld')
+      expect(result.sourceRetired).toBe(true)
+    })
+
+    it('keeps the source the ifHeld lookup finds an entry for', async () => {
+      const deps = closed(vi.fn(async () => ({ persistentId: 'P1', label: 'Song' })))
+      const result = await runProcessTrack(job(), deps)
+
+      expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+      expect(result.originalKept).toBe(true)
+      expect(result.sourceRetired).toBeUndefined()
+    })
+
+    it('keeps the source when the ifHeld lookup rejects', async () => {
+      const deps = closed(
+        vi.fn(async () => {
+          throw new Error('-1728')
+        }),
+      )
+      const result = await runProcessTrack(job(), deps)
+
+      expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+      expect(result.originalKept).toBe(true)
+    })
+
+    it('keeps the source when no ifHeld lookup is wired', async () => {
+      const deps = closed()
+      const result = await runProcessTrack(job(), deps)
+
+      expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+      expect(result.originalKept).toBe(true)
+    })
   })
 
   // Before the write a format change treats a library it cannot read as no library, which

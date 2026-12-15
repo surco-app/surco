@@ -154,9 +154,9 @@ export interface ProcessTrackDeps {
   // Whether a DJ program or Music uses the file, read on disk whatever the sync settings
   // say; Music is asked only when askMusic. A check that fails resolves 'unverified'.
   libraryHolds?: (path: string, meta: TrackMetadata, askMusic: boolean) => Promise<LibraryHold>
-  // Whether an entry in Music plays this file, found by its location (musicPlaysFile in
-  // applemusic.ts). Rejects when Music is closed or could not answer.
-  musicPlaysFile?: (path: string) => Promise<boolean>
+  // Whether an entry in a running Music plays this file, found by its location (musicPlaysFile
+  // in applemusic.ts); 'closed' when Music is not running. Rejects when it could not answer.
+  musicPlaysFile?: (path: string) => Promise<boolean | 'closed'>
   findAppleMusicEntry?: (
     path: string,
     meta: TrackMetadata,
@@ -1920,24 +1920,41 @@ export async function runProcessTrack(
           : undefined
         // Nothing before the write asked Music about a loose file it may hold, and the
         // libraries above do not include it: a source it plays stays, as on the in-place path.
-        // Asked by the file, not by title: an untagged WAV Music named after its file, or a
-        // track renamed in Music, was missed by title and its entry left broken. Unlike the
-        // in-place path, nothing else guards this removal, so a check that is not wired, a
-        // closed Music or a read that fails keeps the source.
+        // A running Music is asked by the file, not by title: an untagged WAV Music named after
+        // its file, or a track renamed in Music, was missed by title and its entry left broken.
+        // A closed Music cannot answer by file without being opened, and opening it for every
+        // batch is what 'ifHeld' exists to avoid, so it is asked as the in-place retire asks
+        // it: opened only when its saved library has the title or the file is in its media
+        // folder. Unlike the in-place path nothing else guards this removal, so a check that
+        // is not wired, an entry found or a lookup that fails keeps the source.
+        const musicUnreadable = (e: unknown) => {
+          log.warn(
+            'process:track Music could not say whether it plays the source after output',
+            job.inputPath,
+            e,
+          )
+          return 'unknown' as const
+        }
+        const askClosedMusic = () =>
+          deps.findAppleMusicEntry
+            ? deps
+                .findAppleMusicEntry(job.inputPath, job.meta, 'ifHeld')
+                .then((entry) => (entry ? ('plays' as const) : undefined), musicUnreadable)
+            : ('unknown' as const)
         const musicHolds =
           keeping?.length === 0 && deps.platform === 'darwin'
             ? deps.musicPlaysFile
-              ? await deps.musicPlaysFile(job.inputPath).then(
-                  (plays) => (plays ? 'plays' : undefined),
-                  (e) => {
-                    log.warn(
-                      'process:track Music could not say whether it plays the source after output',
-                      job.inputPath,
-                      e,
-                    )
-                    return 'unknown' as const
-                  },
-                )
+              ? await deps
+                  .musicPlaysFile(job.inputPath)
+                  .then(
+                    (plays) =>
+                      plays === 'closed'
+                        ? askClosedMusic()
+                        : plays
+                          ? ('plays' as const)
+                          : undefined,
+                    musicUnreadable,
+                  )
               : 'unknown'
             : undefined
         if (!keeping) {
