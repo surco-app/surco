@@ -1428,7 +1428,9 @@ export function batchMusicRunner(
         const drop = () => {
           if (dumps.get(script) === dump) dumps.delete(script)
         }
-        dump.then((out) => out.trim() === MUSIC_CLOSED && drop(), drop)
+        // Neither answer is the library: a Music that quit, and a library that changed while
+        // its locations were read, which the next file reads again.
+        dump.then((out) => [MUSIC_CLOSED, 'changed'].includes(out.trim()) && drop(), drop)
         return dump
       }
       await stillOpen()
