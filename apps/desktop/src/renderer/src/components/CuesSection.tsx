@@ -167,6 +167,7 @@ import {
 } from '../lib/focusHold'
 import { judgeFitted } from '../lib/gridAdjust'
 import { auditCheckOf } from '../lib/gridAuditCheck'
+import { gridRefIn } from '../lib/gridCollection'
 import { nextGridGesture, pendingShiftMs, springStep } from '../lib/gridDrag'
 import { gridGate } from '../lib/gridGate'
 import {
@@ -1912,6 +1913,7 @@ function Editing({
       draft: { ...state, grid: was },
       ctx,
       was: ctx.beats,
+      stored: programBeats,
       grid: next,
       before: gridCheck,
       otherTempo: Math.abs(gridFit.bpm - was.bpm) / was.bpm >= SAME_TEMPO_RATIO,
@@ -1920,7 +1922,20 @@ function Editing({
       toleranceMs: tolerance,
       checkOf: (beats) => auditCheckOf(fittedOn, beats, 'high', programBeats),
     })
-    if (verdict.kind !== 'adjusted' || shownTrack.current !== fittedOn) return
+    if (shownTrack.current !== fittedOn) return
+    // The fit is the grid the program already holds, to the millisecond it keeps: nothing to
+    // save. It goes off the screen, and the grid is taken as good as the batch takes it.
+    if (verdict.kind === 'same') {
+      if (sameGrid(latest.current.grid, next)) {
+        dispatch({ type: 'undo' })
+        keepAutoFittedGrid(fittedOn, was)
+      }
+      window.api.gridReviews
+        .accept(gridRefIn(settings, fittedOn), read.gridFingerprint)
+        .catch((error) => window.api.logError(String(error)))
+      return
+    }
+    if (verdict.kind !== 'adjusted') return
     // Touched again while Surco measured: what is on screen is no longer what was judged.
     const shown = latest.current
     if (

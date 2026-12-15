@@ -326,6 +326,29 @@ describe('Auto saving the grid it fitted', () => {
     expect(request.wanted.map((c) => Math.round(c.ms))).toEqual([32046])
   })
 
+  // rekordbox keeps each beat as a whole millisecond. A fit that is those very beats with
+  // their decimals wrote the same file again, and was told as saved with an undo to nothing.
+  it('saves nothing when the fit is the grid the program already holds, and takes it as good', async () => {
+    const save = vi.fn<Api['cues']['save']>(async () => {})
+    const accept = vi.fn<Api['gridReviews']['accept']>(async () => true)
+    setup({ bpm: 120, firstMs: 0.4 }, READ, save, null, {
+      list: async () => ({ entries: [], accepted: {} }),
+      add: async () => true,
+      remove: async () => true,
+      accept,
+      onChanged: () => () => {},
+    })
+    await ready()
+    await waitFor(() => expect(fitButton()).toBeEnabled())
+    fireEvent.click(fitButton())
+    await waitFor(() =>
+      expect(accept).toHaveBeenCalledWith({ collection: '', contentId: '103' }, 'g0'),
+    )
+    expect(save).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('cues-unsaved')).toBeNull()
+    expect([...unsavedCueTracks()]).toEqual([])
+  })
+
   it('leaves the grid unsaved on screen when the fitted one still reads off the kicks', async () => {
     const { save, gridAudit } = setup(LATE)
     await ready()
