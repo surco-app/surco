@@ -491,7 +491,7 @@ const CUE_RECIPES: Recipe[] = [
     expect: MARKED_RIGHT,
     knownGap: {
       cuesBasic:
-        'Marking the second drop redraws the start hot cue (src/shared/cueDraft.ts:298), so its CALL twin reads as a drop no longer marked and is removed (src/shared/cueRules.ts:551-554), and no new twin is placed while that CALL is still in the list (src/shared/cueRules.ts:637): the start cue is left without its CALL. It reaches only users still on My flow, the one shipped flow with a first-beat rule, and any start cue in the first 3 s (src/shared/cueRules.ts:13), with or without silence before it; the bench shows it only where it runs My flow, on recipes with lead silence.',
+        'Marking the second drop redraws the start hot cue (src/shared/cueDraft.ts:298), so its CALL twin reads as a drop no longer marked and is removed (src/shared/cueRules.ts:554-557), and no new twin is placed while that CALL is still in the list (src/shared/cueRules.ts:673): the start cue is left without its CALL. It reaches only users still on My flow, the one shipped flow with a first-beat rule, and any start cue in the first 3 s (src/shared/cueRules.ts:13), with or without silence before it; the bench shows it only where it runs My flow, on recipes with lead silence.',
     },
   },
   // An intro of pads that swells for half a minute before the first kick: the cues still belong
@@ -559,7 +559,7 @@ const CUE_RECIPES: Recipe[] = [
         "The public engine puts each drop on the program's downbeat nearest its chorus phrase " +
         '(src/shared/autoCue/basic.ts:14), two beats from the true 1 the program counts as ' +
         'its 3, and the flow steps whole bars of that grid from there ' +
-        '(src/shared/cueRules.ts:319), so no cue lands on the 1.',
+        '(src/shared/cueRules.ts:322), so no cue lands on the 1.',
     },
   },
   // Drops 8 and then 16 bars apart: closer than the public engine's MIN_BARS_APART and than the

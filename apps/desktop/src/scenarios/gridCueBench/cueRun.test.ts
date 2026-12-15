@@ -191,7 +191,7 @@ describe('runCues', () => {
 
   // The brief's own case at 128 BPM: the four bars before the first beat (7.5 s) do not fit in
   // the 5 s of silence, so the countdown falls before 0 ms and the flow's walk rejects it as
-  // 'start' (cueRules.ts:325). Only the drop's CALL is left, where the music plays.
+  // 'start' (cueRules.ts:333). Only the drop's CALL is left, where the music plays.
   it('finds no cue in silence when the countdown would fall before the track', () => {
     const early = recipe({
       leadSilenceMs: 5000,
