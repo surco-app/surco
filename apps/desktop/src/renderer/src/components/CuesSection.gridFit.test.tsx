@@ -355,6 +355,23 @@ describe('Auto saving the grid it fitted', () => {
     expect(save).not.toHaveBeenCalled()
   })
 
+  // Nobody saw the track without the grid: the program may well hold it. Told as failed, the
+  // grid went back on screen as unsaved and the way back to the one it replaced was never kept.
+  it('keeps the way back when it cannot tell whether the program took the grid', async () => {
+    const save = vi.fn<Api['cues']['save']>(async () => {})
+    setup(LATE, () => (save.mock.calls.length > 0 ? FITTED : READ), save)
+    window.api.cues.settle = vi.fn<Api['cues']['settle']>(async () => {
+      throw new Error('busy')
+    })
+    await ready()
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    fireEvent.click(fitButton())
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeEnabled())
+    expect(screen.queryByTestId('cues-save-failed')).toBeNull()
+    expect([...unsavedCueTracks()]).toEqual([])
+  })
+
   // rekordbox refuses some saves with a notice and no error (a track with more than 8 hot
   // cues). Surco said the grid was saved, and the track came back off the beats in the list.
   it('says the save failed and keeps the grid unsaved on screen when the program did not take it', async () => {
