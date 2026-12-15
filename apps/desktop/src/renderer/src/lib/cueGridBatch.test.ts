@@ -14,6 +14,7 @@ import type { SaveCuesRequest, TrackCues } from '../../../shared/types'
 import { installApi, testSettings } from '../test/api'
 import { adjustGrids, saveAdjustedGrids, undoAdjustedGrids } from './cueGridBatch'
 import {
+  autoMarkAnswered,
   cueDraftKey,
   gridAdjusts,
   keepDraft,
@@ -337,6 +338,50 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     )
     expect(gridAdjusts().has('201')).toBe(false)
     expect([...unsavedCueTracks()]).toEqual([])
+  })
+
+  // The DJ decided nothing about the cues of a track whose grid the batch moved by itself, so
+  // the suggested cues must still come when they open it.
+  it('does not count its save as the DJ answering the suggested cues', async () => {
+    const { client, save } = saving({ '201': readOn('201', LATE) })
+    await adjustGrids(client, [targetOf('201')], settings)
+    await saveAdjustedGrids(client, [targetOf('201')], settings)
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(autoMarkAnswered('201')).toBe(false)
+  })
+
+  // The program's queue keeps one save per track. Saved on top of a save of the DJ's that
+  // still waits there, the two become one, and taking the grid back would take their cues too.
+  it('leaves pending a track adjusted on top of a save of the DJ still waiting in the queue', async () => {
+    const read = readOn('201', LATE)
+    const { client, save } = saving({ '201': read })
+    window.api.cues.queued = vi.fn<Api['cues']['queued']>(async () => ({
+      wanted: read.cues.map(({ id, ms, kind, color }) => ({ id, ms, kind, color })),
+      fingerprint: read.fingerprint,
+    }))
+    await adjustGrids(client, [targetOf('201')], settings)
+    expect(gridAdjusts().get('201')?.kind).toBe('adjusted')
+    expect(await saveAdjustedGrids(client, [targetOf('201')], settings)).toBeNull()
+    expect(save).not.toHaveBeenCalled()
+    expect([...unsavedCueTracks()]).toEqual(['201'])
+  })
+
+  // Measured again, a grid already on the kicks reads as fine, and that verdict replaced the
+  // one holding the grid to go back to: the undo was gone after pressing Adjust twice.
+  it('keeps the way back of a track it already saved when the batch runs again', async () => {
+    const read = readOn('201', LATE)
+    const reads = { '201': read }
+    const { client, save } = saving(reads)
+    await adjustGrids(client, [targetOf('201')], settings)
+    await saveAdjustedGrids(client, [targetOf('201')], settings)
+    reads['201'] = tookIt(read, save.mock.calls[0][0][0])
+    await client.invalidateQueries()
+    const first = gridAdjusts().get('201')
+    await adjustGrids(client, [targetOf('201')], settings)
+    const second = gridAdjusts().get('201')
+    expect(second).toBe(first)
+    expect(second?.kind === 'adjusted' && second.saved).toBe(true)
+    expect(second?.kind === 'adjusted' && second.was?.grid).toEqual(editableGridOf(read.grid))
   })
 
   // A track the DJ changed after the batch is not put back, so its adjustment stays to be

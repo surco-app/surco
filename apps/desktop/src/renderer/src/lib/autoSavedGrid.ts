@@ -1,6 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { useSyncExternalStore } from 'react'
-import type { GridBefore } from './cueSession'
+import { type GridBefore, onCueSessionReset } from './cueSession'
 import type { TwinSettings } from './cueTwins'
 import { type PutBack, putGridsBack } from './putGridsBack'
 
@@ -34,6 +34,10 @@ export function useAutoSavedGrid(contentId: string): boolean {
     () => kept?.contentId === contentId,
   )
 }
+
+// What the session knew about this track goes with it: the id names another track in the
+// next collection.
+onCueSessionReset(() => forgetAutoSavedGrid())
 
 // The way back stays while the track did not go back, so a failed save can be tried again.
 export async function undoAutoSavedGrid(

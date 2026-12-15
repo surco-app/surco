@@ -61,7 +61,8 @@ function setup({
   adjustGrids.mockImplementation(async (_client, picked) => {
     for (const t of picked) {
       const result = results[t.contentId] ?? { kind: 'fine' }
-      if (result.kind === 'adjusted')
+      // A saved adjustment has no draft left: the save forgot it.
+      if (result.kind === 'adjusted' && !result.saved)
         keepDraft(t.contentId, `k${t.contentId}`, result.after, { ...t, fingerprint: 'f0' })
       keepGridAdjust(t.contentId, result)
     }
@@ -254,6 +255,26 @@ describe('Grid over several selected tracks', () => {
     fireEvent.click(await screen.findByTestId('grid-batch-undo'))
     expect(await screen.findByTestId('grid-batch-save-failed')).toBeInTheDocument()
     expect(screen.queryByTestId('grid-batch-not-back')).toBeNull()
+  })
+
+  // Saved from the editor or with Save all, an adjusted track is no longer waiting, and the
+  // line went on counting it as unsaved.
+  it('stops counting as unsaved an adjusted track once it is saved from somewhere else', async () => {
+    setup({
+      checks: { '201': LATE, '202': LATE, '203': ON_BEATS },
+      results: {
+        '201': { kind: 'adjusted', before: null, after: AFTER },
+        '202': { kind: 'adjusted', before: null, after: AFTER },
+      },
+    })
+    fireEvent.click(screen.getByTestId('grid-batch-adjust'))
+    expect(await screen.findByTestId('grid-batch-pending')).toHaveTextContent(
+      '2 ajustadas sin guardar',
+    )
+    act(() => forgetDraft('201'))
+    expect(screen.getByTestId('grid-batch-pending')).toHaveTextContent('1 ajustada sin guardar')
+    act(() => forgetDraft('202'))
+    expect(screen.queryByTestId('grid-batch-pending')).toBeNull()
   })
 
   it('opens a set-aside track in the editor', async () => {

@@ -171,6 +171,7 @@ import { ignoreDisabledClick, menuItems, menuStep } from '../lib/menuStep'
 import { formatFixed } from '../lib/numberFormat'
 import { handOverSavedCues, type SavedCues } from '../lib/phraseCountBatch'
 import { isMacOS } from '../lib/platform'
+import { gridTaken } from '../lib/putGridsBack'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { cueLetter } from '../lib/rowCues'
 import { useAppSettings } from '../lib/settingsContext'
@@ -1737,7 +1738,11 @@ function Editing({
   const { review } = useReviewReplaced()
   // A save mid jump lands it first, so what follows the save takes the landed draft and not
   // the one this render still holds.
-  const send = async (reqs: SaveCuesRequest[], draft: CueDraft): Promise<boolean> => {
+  const send = async (
+    reqs: SaveCuesRequest[],
+    draft: CueDraft,
+    answered = true,
+  ): Promise<boolean> => {
     await handingOver
     saveEcho.expectSave(reqs)
     const saved = await askToApply(programsOfSave(reqs))
@@ -1763,7 +1768,8 @@ function Editing({
     forgetDrafts(reqs.map((r) => r.contentId))
     // A saved track is the DJ's answer for it, even emptied: the save opens the editor again on
     // a track with no cues, and suggestions arriving then would undo what they just decided.
-    for (const r of reqs) keepAutoMarkAnswered(r.contentId)
+    // Not so a grid Auto saved by itself: the DJ decided nothing about the cues there.
+    if (answered) for (const r of reqs) keepAutoMarkAnswered(r.contentId)
     // A track the DJ just fixed in a program stops being asked about there. Not awaited and
     // not surfaced: the cues are already saved, so a failure here must not read as a failed save.
     const reviewed = reqs.map((r) =>
@@ -1798,7 +1804,7 @@ function Editing({
     await handingOver
     return true
   }
-  const saveDraft = async (draft: CueDraft) => {
+  const saveDraft = async (draft: CueDraft, answered = true) => {
     const saved = await send(
       [
         {
@@ -1813,6 +1819,7 @@ function Editing({
         ...(flowMarked ? await twinRequests([{ ...own, draft }]) : []),
       ],
       draft,
+      answered,
     )
     if (saved) setProposed(null)
     return saved
@@ -1857,9 +1864,11 @@ function Editing({
     fitGridByHand(next)
     if (next === was || !was || !gridFit) return
     // Suggestions still on screen are waiting for the grid: a save here would count as the DJ's
-    // answer for the track and take them away.
+    // answer for the track and take them away. A save of the DJ's still in the program's queue
+    // would become one with this one, and undoing the grid would take their cues with it.
     if (
       !unchanged ||
+      queued !== null ||
       proposals.length > 0 ||
       blocked ||
       savingRef.current ||
@@ -1892,10 +1901,19 @@ function Editing({
     const left = { grid: next, cues: shown.cues.map(({ ms, kind }) => ({ ms, kind })) }
     savingRef.current = true
     setSaving(true)
-    const saved = await saveDraft(shown)
+    // rekordbox refuses some saves with a notice and no error, so a save that resolved is
+    // checked on the track itself before it is told as saved and offered to undo.
+    const saved = await saveDraft(shown, false)
+    const taken = saved && (await gridTaken(queryClient, fittedOn, left).catch(() => false))
     savingRef.current = false
     setSaving(false)
-    if (saved)
+    if (saved && !taken && shownTrack.current === fittedOn) {
+      setSaveFailed(true)
+      // The save forgot the draft as written. It was not, so the grid on screen is still
+      // waiting to be saved, here and in the list.
+      if (latest.current === shown) keepDraft(fittedOn, draftKey, shown, ownTarget, ownBase)
+    }
+    if (taken)
       keepAutoSavedGrid({
         contentId: fittedOn,
         path: cue.path,

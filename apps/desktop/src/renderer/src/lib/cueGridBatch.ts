@@ -127,6 +127,10 @@ export async function adjustGrids(
   for (const [i, target] of targets.entries()) {
     if (i > 0) await new Promise((resolve) => setTimeout(resolve, 0))
     onTrack?.(i, target)
+    // Already adjusted and saved by an earlier run: measured again it would read as fine, and
+    // the way back to the grid it had would be lost.
+    const adjust = gridAdjusts().get(target.contentId)
+    if (adjust?.kind === 'adjusted' && adjust.saved) continue
     keepGridAdjust(target.contentId, await adjustOne(client, target, settings))
   }
 }
@@ -138,8 +142,9 @@ const savableOf = async (contentIds: string[]) => {
 }
 
 // Adjusting below and saving with a button of another section read as two unrelated things.
-// The batch saves what it adjusted, in one write. A track that already had changes waiting is
-// left as it was, pending: those are the DJ's to save. Null with nothing to save.
+// The batch saves what it adjusted, in one write. A track that already had changes waiting,
+// unsaved or in the program's queue, is left as it was, pending: those are the DJ's to save,
+// and the queue would make one save of theirs and this one. Null with nothing to save.
 export async function saveAdjustedGrids(
   client: QueryClient,
   targets: AutoMarkTarget[],
@@ -151,14 +156,18 @@ export async function saveAdjustedGrids(
     return adjust?.kind === 'adjusted' &&
       adjust.before === null &&
       !adjust.saved &&
-      kept?.draft === adjust.after
+      kept?.draft === adjust.after &&
+      !kept.onQueue
       ? [{ contentId, adjust }]
       : []
   })
   if (mine.length === 0) return null
   const ids = new Set(mine.map((m) => m.contentId))
   const savable = await savableOf([...ids])
-  const done = await saveCueDrafts(client, settings, (id) => ids.has(id) && savable(id), savable)
+  // The DJ decided nothing about these tracks' cues, so their suggestions must still come.
+  const done = await saveCueDrafts(client, settings, (id) => ids.has(id) && savable(id), savable, {
+    answered: false,
+  })
   if (!done?.ok) return false
   const written = new Set(done.mine.map((r) => r.contentId))
   for (const { contentId, adjust } of mine)

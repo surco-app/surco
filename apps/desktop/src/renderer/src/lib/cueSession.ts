@@ -234,12 +234,15 @@ export function keptDrafts(): {
   path: string
   label: string
   draft: CueDraft
+  // Built on a save still waiting in the program's queue.
+  onQueue: boolean
 }[] {
-  return [...drafts].map(([contentId, { value, target }]) => ({
+  return [...drafts].map(([contentId, { value, target, base }]) => ({
     contentId,
     path: target.path,
     label: target.label,
     draft: value,
+    onQueue: base !== null,
   }))
 }
 
@@ -347,6 +350,16 @@ export function savedGridAdjusts(contentIds: string[]): GridBefore[] {
   })
 }
 
+// An adjustment still waiting to be saved: its draft is the one the batch left. Saved or
+// discarded from anywhere else, it is no longer pending.
+export function pendingGridAdjusts(contentIds: string[]): string[] {
+  return contentIds.filter((contentId) => undoable(contentId) !== null)
+}
+
+export function usePendingGridAdjusts(contentIds: string[]): number {
+  return useSyncExternalStore(subscribeCueDrafts, () => pendingGridAdjusts(contentIds).length)
+}
+
 export function undoableGridAdjusts(contentIds: string[]): string[] {
   const saved = new Set(savedGridAdjusts(contentIds).map((s) => s.contentId))
   return contentIds.filter((contentId) => saved.has(contentId) || undoable(contentId) !== null)
@@ -394,7 +407,16 @@ export function settleCueFocus(): void {
   notify()
 }
 
+const resets = new Set<() => void>()
+
+// What a module keeps about tracks outside this one goes with the session too: a content id
+// names another track in the next collection.
+export function onCueSessionReset(reset: () => void): void {
+  resets.add(reset)
+}
+
 export function resetCueSession(): void {
+  for (const reset of resets) reset()
   drafts.clear()
   autoGridPressed.clear()
   autoFitted.clear()

@@ -8,7 +8,12 @@ import { type GridCheck, needsGridFix } from '../../../shared/gridAudit'
 import type { AutoMarkTarget } from '../lib/cueAutoMark'
 import { adjustGrids, saveAdjustedGrids, undoAdjustedGrids } from '../lib/cueGridBatch'
 import { cueProgramOf } from '../lib/cuePrograms'
-import { type GridAdjust, useGridAdjusts, useGridAdjustsUndoable } from '../lib/cueSession'
+import {
+  type GridAdjust,
+  useGridAdjusts,
+  useGridAdjustsUndoable,
+  usePendingGridAdjusts,
+} from '../lib/cueSession'
 import { formatUpTo } from '../lib/numberFormat'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { useAppSettings } from '../lib/settingsContext'
@@ -37,6 +42,9 @@ export function GridBatchBlock({
   const adjusts = useGridAdjusts()
   const ids = targets.map((t) => t.contentId)
   const undoable = useGridAdjustsUndoable(ids)
+  // Counted from the drafts and not from the batch's own result: an adjusted track saved from
+  // the editor or with Save all is no longer waiting.
+  const pending = usePendingGridAdjusts(ids)
   const [busy, setBusy] = useState(false)
   const [at, setAt] = useState<{ index: number; label: string } | null>(null)
   const [saveFailed, setSaveFailed] = useState(false)
@@ -61,7 +69,6 @@ export function GridBatchBlock({
     return adjust?.kind === 'adjusted' ? [adjust] : []
   })
   const saved = adjusted.filter((a) => a.saved).length
-  const pending = adjusted.length - saved
   const bpm = (value: number) => formatUpTo(value, 1, i18n.language)
   const reasonOf = (contentId: string, adjust: GridAdjust & { kind: 'review' }) => {
     const { reason } = adjust
@@ -238,7 +245,7 @@ export function GridBatchBlock({
             </span>
           )}
           {pending > 0 && (
-            <span className="text-fg-dim">
+            <span data-testid="grid-batch-pending" className="text-fg-dim">
               {tr('editor.cues.gridBatch.pendingLine', { count: pending })}
             </span>
           )}
