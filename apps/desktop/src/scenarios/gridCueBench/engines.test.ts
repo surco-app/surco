@@ -1,7 +1,7 @@
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import { basicEngine } from '../../shared/autoCue/basic'
 import { benchEngines } from './engines'
 
@@ -17,10 +17,21 @@ const ENGINE_SOURCE = `export default {
 }
 `
 
+const roots: string[] = []
+const freshRoot = (): string => {
+  const root = mkdtempSync(join(tmpdir(), 'bench-engines-'))
+  roots.push(root)
+  return root
+}
+
+afterAll(() => {
+  for (const root of roots) rmSync(root, { recursive: true, force: true })
+})
+
 describe('benchEngines', () => {
   // Review Focus 3: a checkout without the private engine still runs the bench on the public one.
   it('gives only the public engine where there is no brain', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'bench-engines-'))
+    const root = freshRoot()
 
     const engines = await benchEngines(root)
 
@@ -29,7 +40,7 @@ describe('benchEngines', () => {
   })
 
   it('loads the private engine from brain/index.ts when it is there', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'bench-engines-'))
+    const root = freshRoot()
     mkdirSync(join(root, 'brain'))
     writeFileSync(join(root, 'brain', 'index.ts'), ENGINE_SOURCE)
 

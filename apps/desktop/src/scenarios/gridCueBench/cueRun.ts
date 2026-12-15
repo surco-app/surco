@@ -104,6 +104,15 @@ function marked(reading: Reading, proposals: number[], flowId: string): DraftCue
 const within = (a: number, b: number, tolerance = TOLERANCE_MS): boolean =>
   Math.abs(a - b) <= tolerance
 
+// The length of the true bar around `ms`, from the gap between the true beats there.
+function barMsAt(truth: Truth, ms: number): number {
+  const trueBeats = truth.beats.map((b) => b.ms)
+  if (trueBeats.length < 2) return 0
+  const beatsPerBar = Math.max(1, ...truth.beats.map((b) => b.beat))
+  const at = Math.min(nearestBeat(trueBeats, ms), trueBeats.length - 2)
+  return (trueBeats[at + 1] - trueBeats[at]) * beatsPerBar
+}
+
 // On the true beats, so a countdown reads in the bars the DJ hears; a cue off the beats (in the
 // silence before the first) keeps its offset from the nearest one.
 function barsAway(trueBeats: number[], ms: number, bars: number, beatsPerBar: number) {
@@ -118,9 +127,7 @@ function cueMetrics(
   truth: Truth,
 ): Omit<CueMetrics['cues'], 'inSilence' | 'outside' | 'offDownbeat'> {
   const trueBeats = truth.beats.map((b) => b.ms)
-  const downbeats = truth.beats.filter((b) => b.beat === 1).map((b) => b.ms)
   const beatsPerBar = Math.max(1, ...truth.beats.map((b) => b.beat))
-  const barOf = (ms: number): number => downbeats.filter((d) => d <= ms + TOLERANCE_MS).length
   const sameKind = (a: DraftCue, b: DraftCue) => (a.kind === 0) === (b.kind === 0)
   const shiftedBy = (bars: number) => (want: number, got: number) =>
     [bars, -bars].some((b) => {
@@ -131,7 +138,9 @@ function cueMetrics(
   // another as a cue 16 bars away.
   const tiers: [string, (want: number, got: number) => boolean][] = [
     ['exact', (want, got) => within(want, got)],
-    ['otherBeat', (want, got) => barOf(want) === barOf(got)],
+    // Less than a bar either way: a cue two beats early is as wrong as one two beats late, though
+    // it falls in the bar before.
+    ['otherBeat', (want, got) => Math.abs(want - got) < barMsAt(truth, want)],
     ...BARS_OFF.map((bars): [string, (want: number, got: number) => boolean] => [
       String(bars),
       shiftedBy(bars),
@@ -161,22 +170,17 @@ function cueMetrics(
 }
 
 function dropMetrics(proposals: DropProposal[], truth: Truth): CueMetrics['drops'] {
-  const trueBeats = truth.beats.map((b) => b.ms)
-  const beatsPerBar = Math.max(1, ...truth.beats.map((b) => b.beat))
-  const barMsAt = (ms: number): number => {
-    const at = Math.min(nearestBeat(trueBeats, ms), trueBeats.length - 2)
-    return (trueBeats[at + 1] - trueBeats[at]) * beatsPerBar
-  }
   const heard = proposals.map((p) => ({ ...p, ms: onTruthClock(p.ms) }))
-  const near = (drop: number) => heard.some((p) => Math.abs(p.ms - drop) < barMsAt(drop))
-  const right = (ms: number) => truth.drops.some((drop) => within(drop, ms))
   const sure = heard.filter((p) => p.sure)
+  // Counted over the true drops, so two proposals on one break count it once.
+  const heardBy = (from: typeof heard, near: (ms: number, drop: number) => boolean) =>
+    truth.drops.filter((drop) => from.some((p) => near(p.ms, drop))).length
   return {
     expected: truth.drops.length,
-    found: truth.drops.filter(near).length,
-    right: truth.drops.filter((drop) => heard.some((p) => within(p.ms, drop))).length,
+    found: heardBy(heard, (ms, drop) => Math.abs(ms - drop) < barMsAt(truth, drop)),
+    right: heardBy(heard, within),
     sure: sure.length,
-    sureRight: sure.filter((p) => right(p.ms)).length,
+    sureRight: heardBy(sure, within),
   }
 }
 
@@ -232,10 +236,14 @@ export function runCues(
     },
     perfect: false,
   }
+  const { drops } = metrics
   metrics.perfect =
     cues.exact === cues.expected &&
     cues.extra === 0 &&
     cues.missing === 0 &&
-    (cues.expected > 0 || proposals.length === 0)
+    metrics.cues.inSilence === 0 &&
+    metrics.cues.outside === 0 &&
+    metrics.cues.offDownbeat === 0 &&
+    drops.right === drops.expected
   return metrics
 }

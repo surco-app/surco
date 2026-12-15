@@ -96,6 +96,32 @@ describe('runCues', () => {
 
     expect(metrics.cues.inSilence).toBe(1)
     expect(metrics.cues.outside).toBe(0)
+    expect(metrics.perfect).toBe(false)
+  })
+
+  // The brief's own case at 128 BPM: the four bars before the first beat (7.5 s) do not fit in
+  // the 5 s of silence, so the countdown falls before 0 ms and the flow's walk rejects it as
+  // 'start' (cueRules.ts:325). Only the drop's CALL is left, where the music plays.
+  it('finds no cue in silence when the countdown would fall before the track', () => {
+    const early = recipe({
+      leadSilenceMs: 5000,
+      sections: [
+        { kind: 'kicks', bars: 12 },
+        { kind: 'drop', bars: 16 },
+        { kind: 'outro', bars: 8 },
+      ],
+    })
+    const track = synthTrack(early)
+
+    const metrics = runCues(track, early, engineOf(sureDrops, track.truth), {
+      flowId: 'mix-in',
+      grid: 'truth',
+      accept: 'all',
+    })
+
+    expect(metrics.cues.inSilence).toBe(0)
+    expect(metrics.cues.expected).toBe(1)
+    expect(metrics.perfect).toBe(true)
   })
 
   // Carte Blanche: the program's 1 sits on the third beat, so a flow counting bars from it puts
@@ -110,7 +136,11 @@ describe('runCues', () => {
       accept: 'all',
     })
 
-    expect(metrics.cues.offDownbeat).toBeGreaterThan(0)
+    expect(metrics.cues.offDownbeat).toBe(4)
+    expect(metrics.cues.otherBeat).toBe(4)
+    expect(metrics.cues.extra).toBe(0)
+    expect(metrics.cues.missing).toBe(0)
+    expect(metrics.drops.right).toBe(2)
     expect(metrics.perfect).toBe(false)
   })
 
@@ -146,6 +176,19 @@ describe('runCues', () => {
     expect(sure.drops).toEqual(all.drops)
   })
 
+  // An engine may propose the same break twice; the drop is still one drop heard right.
+  it('counts each drop once however many proposals land on it', () => {
+    const twice = (truth: Truth) => [...sureDrops(truth), ...sureDrops(truth)]
+
+    const metrics = runCues(textbookTrack, textbook, engineOf(twice, textbookTrack.truth), {
+      flowId: 'mix-in',
+      grid: 'truth',
+      accept: 'all',
+    })
+
+    expect(metrics.drops).toEqual({ expected: 2, found: 2, right: 2, sure: 4, sureRight: 2 })
+  })
+
   // Review Focus 2: the public engine hears no audio, so with no rekordbox phrases it proposes
   // nothing. That is a track left unmarked, never a perfect one.
   it('counts nothing and no perfect track when the engine proposes nothing', () => {
@@ -163,7 +206,8 @@ describe('runCues', () => {
     expect(numbersOf(metrics).every(Number.isFinite)).toBe(true)
   })
 
-  // Review Focus 1: a track with no kick and no drop has nothing to mark, whatever the engine.
+  // Review Focus 1: a track with no kick and no drop has nothing to mark, whatever the engine,
+  // and leaving it unmarked is exactly right.
   it('expects and finds no cue on a track of pads alone', () => {
     const pads = recipe({ sections: [{ kind: 'pads', bars: 64 } satisfies Section] })
     const track = synthTrack(pads)
@@ -179,6 +223,7 @@ describe('runCues', () => {
       expect(nothingFound(metrics)).toBe(0)
       expect(metrics.cues.missing).toBe(0)
       expect(metrics.drops.expected).toBe(0)
+      expect(metrics.perfect).toBe(true)
       expect(numbersOf(metrics).every(Number.isFinite)).toBe(true)
     }
   })
@@ -205,6 +250,8 @@ describe('runCues', () => {
     expect(metrics.perfect).toBe(true)
   })
 
+  // The same track read on the true grid and on its program's grid must differ when the program
+  // is off, or every 'program' figure in the baseline would only repeat the 'truth' one.
   it('places the grid the recipe asks for', () => {
     const shifted: GridAlteration = { kind: 'shifted', ms: 40 }
     const late = recipe({ programGrid: shifted })
