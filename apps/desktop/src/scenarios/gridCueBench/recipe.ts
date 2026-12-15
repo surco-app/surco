@@ -25,6 +25,7 @@ export type GridAlteration =
   | { kind: 'barOn'; beat: 2 | 3 | 4 }
   | { kind: 'tempoTimes'; factor: 0.5 | 2 }
   | { kind: 'singleTempo' }
+  | { kind: 'nominalTempo' } // one tempo at the recipe's bpm, as printed on the record
 export interface Recipe {
   id: string
   bpm: number

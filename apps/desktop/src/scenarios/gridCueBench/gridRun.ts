@@ -371,7 +371,7 @@ export async function runGrid(
       : editorPass(heard, session, truth, zones, toleranceMs, atMs)
   // programGridOf lays the program on the true hits; the app's grids sit
   // REKORDBOX_BEAT_AFTER_RISE_MS after them, so an exact program reads exact to the app too.
-  const read = programGridOf(truth, recipe.programGrid).beats.map((b) => ({
+  const read = programGridOf(truth, recipe.programGrid, recipe.bpm).beats.map((b) => ({
     ms: b.ms + REKORDBOX_BEAT_AFTER_RISE_MS,
     beat: b.beat,
   }))

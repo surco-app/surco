@@ -43,7 +43,12 @@ function gridOfBeats(beats: Beat[]): EditableGrid {
 const renumbered = (beats: { ms: number }[], firstBeat: number): Beat[] =>
   beats.map((b, i) => ({ ms: b.ms, beat: ((firstBeat - 1 + i) % 4) + 1 }))
 
-function gridFor(truth: Truth, alteration: GridAlteration): EditableGrid {
+const oneTempoFrom = (first: Beat, period: number): EditableGrid => ({
+  bpm: 60000 / period,
+  anchorMs: first.ms - ((first.beat - 1) % 4) * period,
+})
+
+function gridFor(truth: Truth, alteration: GridAlteration, nominalBpm: number): EditableGrid {
   const beats = truth.beats
   switch (alteration.kind) {
     case 'exact':
@@ -71,18 +76,18 @@ function gridFor(truth: Truth, alteration: GridAlteration): EditableGrid {
       const doubled = beats.flatMap((b, i) => [b, { ms: b.ms + gaps[i] / 2 }])
       return gridOfBeats(renumbered(doubled, first))
     }
-    case 'singleTempo': {
-      const first = beats[0]
-      const period = (beats[beats.length - 1].ms - first.ms) / (beats.length - 1)
-      return {
-        bpm: 60000 / period,
-        anchorMs: first.ms - ((first.beat - 1) % 4) * period,
-      }
-    }
+    case 'singleTempo':
+      return oneTempoFrom(beats[0], (beats[beats.length - 1].ms - beats[0].ms) / (beats.length - 1))
+    case 'nominalTempo':
+      return oneTempoFrom(beats[0], 60000 / nominalBpm)
   }
 }
 
-export function programGridOf(truth: Truth, alteration: GridAlteration): ProgramGrid {
-  const grid = gridFor(truth, alteration)
+export function programGridOf(
+  truth: Truth,
+  alteration: GridAlteration,
+  nominalBpm: number,
+): ProgramGrid {
+  const grid = gridFor(truth, alteration, nominalBpm)
   return { grid, beats: gridBeats(grid, truth.durationMs) }
 }

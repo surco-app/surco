@@ -63,7 +63,10 @@ const onTruthClock = (ms: number): number => ms - REKORDBOX_BEAT_AFTER_RISE_MS
 
 function readGrid(truth: Truth, recipe: Recipe, grid: CueRunOptions['grid']): Beat[] {
   const alteration = grid === 'truth' ? { kind: 'exact' as const } : recipe.programGrid
-  return programGridOf(truth, alteration).beats.map((b) => ({ ms: onAppClock(b.ms), beat: b.beat }))
+  return programGridOf(truth, alteration, recipe.bpm).beats.map((b) => ({
+    ms: onAppClock(b.ms),
+    beat: b.beat,
+  }))
 }
 
 // rekordbox hears a phrase where the music changes and pins it to a line of its own grid.

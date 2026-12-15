@@ -25,7 +25,7 @@ const names = Object.keys(recipes)
 
 const build = (name: string, alteration: GridAlteration) => {
   const { truth } = synthTrack(recipes[name])
-  return { truth, program: programGridOf(truth, alteration) }
+  return { truth, program: programGridOf(truth, alteration, recipes[name].bpm) }
 }
 
 // The grid also extends backwards to the start of the file; those beats have no true
@@ -139,5 +139,29 @@ describe('programGridOf', () => {
     expect(Math.abs(beats[0].ms - truth.beats[0].ms)).toBeLessThanOrEqual(0.5)
     const at = Math.floor(beats.length * 0.6)
     expect(Math.abs(beats[at].ms - truth.beats[at].ms)).toBeGreaterThan(5)
+  })
+
+  // An analog master plays a hair off the tempo printed on the record, and the program's grid
+  // holds the printed one: right at the first beat, then the audio walks away from it.
+  it('nominalTempo on a drifting truth keeps the recipe tempo from the first true beat', () => {
+    const { truth, program } = build('drift', { kind: 'nominalTempo' })
+    expect(program.grid.zones ?? []).toHaveLength(0)
+    const beats = from(program.beats, truth.beats[0].ms)
+    const period = 60000 / recipes.drift.bpm
+    truth.beats.forEach((t, i) => {
+      expect(Math.abs(beats[i].ms - (truth.beats[0].ms + i * period))).toBeLessThanOrEqual(0.5)
+      expect(beats[i].beat).toBe(t.beat)
+    })
+    const last = truth.beats.length - 1
+    expect(Math.abs(beats[last].ms - truth.beats[last].ms)).toBeGreaterThan(5)
+  })
+
+  it('nominalTempo on a steady truth is the exact grid', () => {
+    const { truth, program } = build('steady', { kind: 'nominalTempo' })
+    const beats = from(program.beats, truth.beats[0].ms)
+    truth.beats.forEach((t, i) => {
+      expect(Math.abs(beats[i].ms - t.ms)).toBeLessThanOrEqual(0.5)
+      expect(beats[i].beat).toBe(t.beat)
+    })
   })
 })
