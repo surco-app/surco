@@ -1428,6 +1428,7 @@
         "tempo": "Surco には {{heard}} BPM に聞こえ、{{program}} では {{bpm}}",
         "cueJump": "キューが {{ms}} ms 動いてしまいます",
         "noBetter": "調整しても良くなりません",
+        "split": "調整すると区間に分かれます",
         "locked": "{{program}} でロックされています",
         "unsaved": "{{program}} は変更を保存しませんでした",
         "off": "拍からずれている",

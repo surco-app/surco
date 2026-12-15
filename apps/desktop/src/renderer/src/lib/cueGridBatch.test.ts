@@ -87,6 +87,25 @@ const targetOf = (contentId: string) => ({
 
 afterEach(resetCueSession)
 
+// Where the detector heard the beat near ms, for a fit that hears it move along the track.
+const nearestPhaseOf = (fit: GridFit, ms: number): number =>
+  (fit.phases ?? []).reduce<{ ms: number; firstMs: number } | null>(
+    (a, p) => (a && Math.abs(a.ms - ms) <= Math.abs(p.ms - ms) ? a : p),
+    null,
+  )?.firstMs ?? fit.firstMs
+
+// A rip that holds 142.1 BPM for three minutes and then speeds up: following the kicks takes a
+// second stretch of tempo from there on.
+const SPEEDS_UP: GridFit = {
+  bpm: 142.104,
+  firstMs: 244,
+  phases: Array.from({ length: Math.floor((DURATION_MS - 6800) / 6757) + 1 }, (_, i) => {
+    const ms = 6800 + i * 6757
+    return { ms, firstMs: 244 + (ms < 180000 ? 0 : (-(ms - 180000) * 50) / 108000) }
+  }),
+}
+const ONE_TEMPO_RIP = { bpm: 142.13, anchorMs: 270 }
+
 // The store of the main process, kept here for as long as a test runs.
 let reviews: GridReviews = { entries: [], accepted: {} }
 const entryOf = (contentId: string) => reviews.entries.find((e) => e.contentId === contentId)
@@ -137,7 +156,8 @@ function setup({
         const windows = beats
           .filter((_, i) => i % 8 === 0)
           .map((ms) => {
-            const off = fit.firstMs + Math.round((ms - fit.firstMs) / period) * period - ms
+            const first = nearestPhaseOf(fit, ms)
+            const off = first + Math.round((ms - first) / period) * period - ms
             return {
               ms,
               offsetMs: Math.abs(off) > period / 4 ? off - Math.sign(off) * (period / 2) : off,
@@ -375,8 +395,11 @@ describe('Ajustar rejilla saving what it adjusted', () => {
   })
 
   // rekordbox answers a save it refuses with a notice: the save resolves and nothing changed.
-  const saving = (reads: Record<string, TrackCues>, { refuses = false } = {}) => {
-    const client = setup({ reads })
+  const saving = (
+    reads: Record<string, TrackCues>,
+    { refuses = false, fits = {} }: { refuses?: boolean; fits?: Record<string, GridFit> } = {},
+  ) => {
+    const client = setup({ reads, fits })
     const save = vi.fn<Api['cues']['save']>(async (reqs) => {
       if (!refuses) for (const req of reqs) reads[req.contentId] = tookIt(reads[req.contentId], req)
     })
@@ -649,6 +672,19 @@ describe('Ajustar rejilla saving what it adjusted', () => {
       path: '/m/201.mp3',
       state: { kind: 'aside', reason: { kind: 'unsaved' } },
     })
+  })
+
+  // The DJ plays the track on the fixed grid the program gave it. Cut into stretches with
+  // nobody looking, a synced deck would move at each cut; the editor still offers the split.
+  it('leaves as it is, in To review, a grid of one tempo the fit would split', async () => {
+    const { client, save } = saving(
+      { '201': readOn('201', ONE_TEMPO_RIP) },
+      { fits: { '201': SPEEDS_UP } },
+    )
+    await runGridBatch(client, [targetOf('201')], settings)
+    expect(save).not.toHaveBeenCalled()
+    expect([...unsavedCueTracks()]).toEqual([])
+    expect(entryOf('201')).toMatchObject({ state: { kind: 'aside', reason: { kind: 'split' } } })
   })
 
   it('leaves an entry for each track the batch set aside, with its reason', async () => {

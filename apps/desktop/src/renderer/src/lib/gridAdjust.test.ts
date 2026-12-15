@@ -3,8 +3,8 @@ import { type CueDraft, type DraftContext, startDraft } from '../../../shared/cu
 import { MY_FLOW } from '../../../shared/cueFlows'
 import { HOT_KINDS } from '../../../shared/cueRules'
 import { checkOfAudit } from '../../../shared/gridAudit'
-import { type EditableGrid, type GridFit, gridBeats } from '../../../shared/gridEdit'
-import { adjustGrid, judgeFitted } from './gridAdjust'
+import { autoFitGrid, type EditableGrid, type GridFit, gridBeats } from '../../../shared/gridEdit'
+import { adjustGrid, judgeAuto, judgeFitted } from './gridAdjust'
 
 const BPM = 145
 const DURATION_MS = 300000
@@ -388,5 +388,68 @@ describe('adjustGrid', () => {
     })
     expect(beats.length).toBeLessThan(2)
     expect(result.kind).not.toBe('adjusted')
+  })
+})
+
+// A rip that holds 142.1 BPM for three minutes and then speeds up: following the kicks takes a
+// second stretch of tempo from there on.
+describe('a fit that would split the grid into stretches', () => {
+  const SPLIT_BPM = 142.104
+  const speedsUp: GridFit = {
+    bpm: SPLIT_BPM,
+    firstMs: 244,
+    phases: Array.from({ length: Math.floor((DURATION_MS - 6800) / 6757) + 1 }, (_, i) => {
+      const ms = 6800 + i * 6757
+      return { ms, firstMs: 244 + (ms < 180000 ? 0 : (-(ms - 180000) * 50) / 108000) }
+    }),
+  }
+  const single = { bpm: 142.13, anchorMs: 270 }
+  const period = 60000 / single.bpm
+  const twoStretches = {
+    ...single,
+    zones: [
+      {
+        fromMs: 100000,
+        bpm: single.bpm,
+        anchorMs: single.anchorMs + Math.round((100000 - single.anchorMs) / period) * period,
+      },
+    ],
+  }
+  const kicksOf = (grid: EditableGrid) => gridBeats(grid, DURATION_MS).map((b) => b.ms)
+
+  // The DJ plays many tracks on the fixed grid the program gave them. Saved with nobody
+  // looking, a grid cut into stretches of tempo moves a synced deck at each cut.
+  it('sets aside in the batch a grid of one tempo the fit would split', async () => {
+    const draft = draftOn(single, [32, 160, 400])
+    const result = await adjust(draft, speedsUp, kicksOf(single), true)
+    expect(result).toEqual({ kind: 'review', reason: { kind: 'split' } })
+  })
+
+  // In the editor the DJ is looking at the track and decides: Auto still lays the split.
+  it('still adjusts the same grid in the editor, splitting it', async () => {
+    const draft = draftOn(single, [32, 160, 400])
+    const kicks = kicksOf(single)
+    const result = await judgeAuto({
+      draft,
+      ctx: ctxOf(draft),
+      was: ctxOf(draft).beats,
+      fitted: async () => ({
+        grid: autoFitGrid(single, speedsUp, 0, kicks, true, single),
+        heardBpm: speedsUp.bpm,
+      }),
+      durationMs: DURATION_MS,
+      toleranceMs: TOLERANCE_MS,
+      checkOf: heardOn(speedsUp, kicks),
+    })
+    expect(result.kind).toBe('adjusted')
+    if (result.kind !== 'adjusted') return
+    expect(result.draft.grid?.zones?.length).toBeGreaterThan(0)
+  })
+
+  // A grid the program already had in stretches is not one the DJ plays as fixed.
+  it('still saves in the batch a grid that already had stretches', async () => {
+    const draft = draftOn(twoStretches, [32, 160, 400])
+    const result = await adjust(draft, speedsUp, kicksOf(twoStretches), true)
+    expect(result.kind).toBe('adjusted')
   })
 })

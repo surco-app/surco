@@ -47,6 +47,8 @@ const worstMsOf = (check: GridCheck | null): number | null =>
     ? Math.max(Math.abs(check.medianMs), Math.abs(check.sustainedMs))
     : null
 
+const stretchesOf = (grid: EditableGrid | null): number => (grid?.zones?.length ?? 0) + 1
+
 export async function adjustGrid(input: {
   draft: CueDraft & { grid: EditableGrid }
   ctx: DraftContext
@@ -61,7 +63,7 @@ export async function adjustGrid(input: {
   checkOf: (beats: number[]) => Promise<GridCheck | null>
 }): Promise<GridAdjustResult> {
   const { draft, beats, fitOf, kicks, zones, ...rest } = input
-  return judgeAuto({
+  const result = await judgeAuto({
     ...rest,
     draft,
     was: beats,
@@ -70,6 +72,18 @@ export async function adjustGrid(input: {
       return fit && { grid: autoFitGrid(draft.grid, fit, 0, kicks, zones), heardBpm: fit.bpm }
     },
   })
+  // The batch's own rule, which the editor's Auto does not follow: a DJ plays many tracks on
+  // the one tempo the program gave them, and a grid cut into stretches moves a synced deck at
+  // each cut. Saved with nobody looking, three-stretch grids landed on tracks played fixed, so
+  // the split is left for the DJ to take in the editor. A grid that had stretches already may
+  // get others.
+  if (
+    result.kind === 'adjusted' &&
+    stretchesOf(draft.grid) === 1 &&
+    stretchesOf(result.draft.grid) > 1
+  )
+    return { kind: 'review', reason: { kind: 'split' } }
+  return result
 }
 
 const hearsOtherTempo = (heardBpm: number, programBpm: number) =>

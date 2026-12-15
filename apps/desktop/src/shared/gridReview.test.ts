@@ -80,6 +80,12 @@ describe('isGridReviewEntry', () => {
     expect(isGridReviewEntry(aside({ kind: 'locked' }))).toBe(true)
   })
 
+  // Dropped by the store, a grid the batch left because it would cut it into stretches would
+  // be told nowhere, and the DJ would never open it to decide on the split.
+  it('takes a grid set aside because the adjustment would split it into stretches', () => {
+    expect(isGridReviewEntry(aside({ kind: 'split' }))).toBe(true)
+  })
+
   // Dropped by the validator, a grid Surco saved would have no entry and no way back.
   it('takes an entry whose figures were not measured', () => {
     const { state } = adjusted

@@ -251,6 +251,7 @@ export type Outcome =
   | 'tempo'
   | 'cueJump'
   | 'noBetter'
+  | 'split'
   | 'gate'
   | 'unmeasured'
 export type FailKind = 'noAnalysis' | 'noFile' | 'analysisRead' | 'audio' | 'timeout'
@@ -343,6 +344,7 @@ export function emptyTally(engine: string): Tally {
       tempo: 0,
       cueJump: 0,
       noBetter: 0,
+      split: 0,
       gate: 0,
       unmeasured: 0,
     },
@@ -460,6 +462,7 @@ export function reportOf(tally: Tally, inCopy: number): string[] {
     row('a revisar por otro tempo', t.outcome.tempo, gridded),
     row('a revisar porque un cue salta', t.outcome.cueJump, gridded),
     row('a revisar porque no mejora', t.outcome.noBetter, gridded),
+    row('a revisar porque la partiría en tramos', t.outcome.split, gridded),
     row('a revisar porque la rejilla no se puede editar', t.outcome.gate, gridded),
     row('sin medir', t.outcome.unmeasured, gridded),
     '',

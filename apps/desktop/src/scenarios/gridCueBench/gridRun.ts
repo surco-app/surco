@@ -42,7 +42,7 @@ export type Errors = { p50: number; p90: number; max: number }
 export interface GridMetrics {
   before: 'fine' | 'shifted' | 'partial' | 'tempo' | 'unmeasured'
   outcome: 'untouched' | 'saved' | 'review' | 'unmeasured'
-  review?: 'tempo' | 'cueJump' | 'noBetter'
+  review?: 'tempo' | 'cueJump' | 'noBetter' | 'split'
   kept: boolean // the app left the program's grid as it was
   errorBeforeMs: Errors | null // each grid line to its nearest true beat
   errorAfterMs: Errors | null

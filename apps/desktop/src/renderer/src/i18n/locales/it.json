@@ -1428,6 +1428,7 @@
         "tempo": "Surco sente {{heard}} BPM e {{program}} dice {{bpm}}",
         "cueJump": "Un cue si sposterebbe di {{ms}} ms",
         "noBetter": "La regolazione non lo migliora",
+        "split": "La regolazione lo divide in tratti",
         "locked": "Bloccata in {{program}}",
         "unsaved": "{{program}} non ha salvato la modifica",
         "off": "Fuori dai beat",

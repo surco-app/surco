@@ -5,6 +5,8 @@ export type GridReview =
   | { kind: 'cueJump'; ms: number }
   // Null where the grid could not be measured: there is no figure to tell.
   | { kind: 'noBetter'; beforeMs: number | null; afterMs: number | null }
+  // Only the batch's: the fit would cut a grid of one tempo into stretches.
+  | { kind: 'split' }
 
 export type GridAside =
   | GridReview
@@ -139,7 +141,7 @@ function isAside(v: unknown): boolean {
   if (v.kind === 'tempo') return areNumbers(v, ['heardBpm', 'programBpm'])
   if (v.kind === 'cueJump') return isNumber(v.ms)
   if (v.kind === 'noBetter') return areMeasures(v)
-  if (v.kind === 'unsaved' || v.kind === 'locked') return true
+  if (v.kind === 'unsaved' || v.kind === 'locked' || v.kind === 'split') return true
   return v.kind === 'gate' && isName(v.key)
 }
 
