@@ -130,6 +130,7 @@ describe('the real cases', () => {
       expect(off(bar)).toBeGreaterThan(-26)
     }
     expect(byId('splice-in-gap-and-late-outro').tempo?.some((c) => c.kind === 'splice')).toBe(false)
+    expect(byId('splice-in-gap-and-late-outro').expect.jumpAfterMaxMs).toBe(2)
   })
 
   // Blackhole: one instant step in the middle of a break, the kicks after it all 13 ms later.

@@ -143,7 +143,8 @@ const GRID_RECIPES: Recipe[] = [
       { kind: 'zone', fromBar: 108, bpm: 140 },
     ],
     programGrid: { kind: 'nominalTempo' },
-    expect: { before: 'partial', ...FIXED },
+    // The same bound the app's own tests of Symbol hold a bend to (gridEdit.test.ts).
+    expect: { before: 'partial', ...FIXED, jumpAfterMaxMs: 2 },
   },
   // Blackhole: its master was spliced in a 23 s break, so the kicks after it sit 13 ms later and
   // stay there. The 55 % after the splice is most of the track, and the verdict follows the

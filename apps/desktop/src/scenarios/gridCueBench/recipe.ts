@@ -50,6 +50,9 @@ export interface RecipeExpectation {
   // already rules out a cue in silence; it is stated apart because the spec names it as a fault
   // of its own, and a gap there reads as that fault and not as some cue off.
   cues?: { perfect: boolean; inSilence: number }
+  // Where the audio bends and never steps, the saved grid may not step more than this between
+  // two lines either, or a synced deck is yanked there.
+  jumpAfterMaxMs?: number
 }
 export interface Truth {
   beats: { ms: number; beat: number }[]
