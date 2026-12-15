@@ -3842,7 +3842,7 @@ describe('CuesSection maximized grid', () => {
     })
   })
 
-  it('opens a grid with two tempos as two zones, flagging where the second begins, so the DJ work is kept', async () => {
+  it('opens a grid with two tempos as two zones, with no line drawn where the second begins, so the DJ work is kept', async () => {
     const twoTempos = [
       ...Array.from({ length: 400 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 })),
       ...Array.from({ length: 400 }, (_, i) => ({ ms: 200000 + i * 450, beat: (i % 4) + 1 })),
@@ -3850,7 +3850,8 @@ describe('CuesSection maximized grid', () => {
     setup(null, { ...READ, grid: twoTempos })
     await maximize()
     expect(screen.getByTestId('cues-grid')).toHaveAttribute('aria-disabled', 'false')
-    expect(screen.getByTestId('cue-wave-anchor-200450')).toBeInTheDocument()
+    expect(document.querySelector('[data-testid^="cue-wave-anchor"]')).toBeNull()
+    expect(document.querySelector('[data-testid^="cue-detail-anchor"]')).toBeNull()
   })
 
   it('greys out the grid row with its reason on a grid too irregular for zones', async () => {
@@ -4643,13 +4644,11 @@ describe('CuesSection maximized grid', () => {
     expect(screen.queryByTestId('cues-offgrid-shift-grid')).toBeNull()
   })
 
-  it('opens a zone at the playhead and moves only that zone, flagging where it starts on both waves', async () => {
+  it('opens a zone at the playhead and moves only that zone', async () => {
     setup()
     await maximize()
     key('ArrowRight')
     fireEvent.click(screen.getByTestId('cues-grid-anchor'))
-    expect(screen.getByTestId('cue-wave-anchor-32000')).toBeInTheDocument()
-    expect(screen.getByTestId('cue-detail-anchor-32000')).toBeInTheDocument()
     key('ArrowRight', { altKey: true })
     expect(bars()).toContain(32005)
     key('ArrowLeft')

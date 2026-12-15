@@ -8,7 +8,6 @@ import {
   editAt,
   editableGridOf,
   fitGrid,
-  gridAnchors,
   gridBeats,
   gridFingerprint,
   gridOffsets,
@@ -397,7 +396,7 @@ describe('zones', () => {
   it('opens a zone at the beat nearest the playhead without moving any beat, and closes it again there', () => {
     const one = { bpm: 150, anchorMs: 46 }
     const two = toggleAnchor(one, 40010)
-    expect(gridAnchors(two)).toEqual([40046])
+    expect(two.zones?.map((z) => z.fromMs)).toEqual([40046])
     expect(gridBeats(two, 80000)).toEqual(gridBeats(one, 80000))
     expect(toggleAnchor(two, 40100)).toEqual(one)
   })

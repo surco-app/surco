@@ -35,6 +35,7 @@ const measureGridAudit = vi.hoisted(() => vi.fn())
 const measureBeatGrid = vi.hoisted(() => vi.fn())
 vi.mock('./ffmpeg', () => ({ measureGridAudit, measureBeatGrid }))
 
+import { activity } from './activity'
 import { storeAnalysis } from './analysisCache'
 import { GRID_DETECTOR } from './beatGrid'
 import { cachedBeatGrid, cachedGridAudit } from './beatGridCache'
@@ -46,6 +47,19 @@ function track(): string {
 }
 
 describe('cachedGridAudit', () => {
+  // Adjusting a playlist decodes every track, and the activity panel showed none of it.
+  it('shows the track in the activity panel while it is heard, and nothing for a reading already kept', async () => {
+    const file = track()
+    measureGridAudit.mockReset().mockResolvedValue(run)
+    const events: string[] = []
+    const stop = activity.subscribe((e) => events.push(`${e.phase} ${e.labelKey} ${e.groupLabel}`))
+    await cachedGridAudit(file, [0, 500, 1000], 0)
+    expect(events).toEqual(['start activity.probeGrid a.wav', 'done activity.probeGrid a.wav'])
+    await cachedGridAudit(file, [0, 500, 1000], 0)
+    stop()
+    expect(events).toHaveLength(2)
+  })
+
   it('reuses the fit already kept instead of fitting the beat again', async () => {
     const file = track()
     measureBeatGrid.mockReset().mockResolvedValue(fit)
