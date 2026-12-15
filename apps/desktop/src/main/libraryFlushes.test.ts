@@ -3464,6 +3464,27 @@ describe('librariesKeepingOriginal', () => {
     }
   })
 
+  // Traktor follows a conversion only in the source's own folder (the patch's newFile): into
+  // another folder its entry stays on the source, which then must not be removed. The rename in
+  // the same folder, the in-place retire's case, still follows.
+  it('keeps the original for a synced Traktor when the new file is in another folder', async () => {
+    const before = { ...SETTINGS }
+    Object.assign(SETTINGS, { syncRekordbox: true, syncTraktor: true })
+    FILE_USE.check.mockImplementation(async (path: string) => path === '/in/a.ogg')
+    try {
+      const deps = {
+        traktorRead: () => '/t/collection.nml',
+        rootLibraries: () => ({ serato: [], virtualdj: [] }),
+        isRunning: async () => false,
+      }
+      expect(await librariesKeepingOriginal('/in/a.ogg', '/out/a.aiff', deps)).toEqual(['traktor'])
+      expect(await librariesKeepingOriginal('/in/a.ogg', '/in/a.aiff', deps)).toEqual([])
+    } finally {
+      Object.assign(SETTINGS, before)
+      FILE_USE.check.mockImplementation(async () => false)
+    }
+  })
+
   it('lets a synced Traktor follow the rename when no entry holds the new name', async () => {
     const before = { ...SETTINGS }
     Object.assign(SETTINGS, { syncRekordbox: true, syncTraktor: true })
