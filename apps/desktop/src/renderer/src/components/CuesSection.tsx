@@ -1381,6 +1381,9 @@ function Editing({
           return
         }
         fitGridTo(fitted)
+        // Accept never saves, but the toggle starts pressed: the split is told as Auto tells it.
+        if (splitsOneTempo(was, fitted))
+          setAutoSaid({ contentId: fittedOn, grid: fitted, result: SPLIT })
         setFitThenAccept({ from: now, to: fitted, ms, fit: true })
         return
       }

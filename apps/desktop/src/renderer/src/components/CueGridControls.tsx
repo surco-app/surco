@@ -50,9 +50,9 @@ const SAID_MARK: Record<AutoSaidState['tone'], string> = {
   unmeasured: 'border border-[var(--color-fg-faint)]',
 }
 
-// Why the last Auto left the grid as it was, as the batch marks its rows: a dot in the
-// button's corner, laid over it so the button never changes size, and the words for a
-// screen reader and the tooltip.
+// Why the last Auto left the grid as it was, or left the split it laid unsaved, as the batch
+// marks its rows: a dot in the button's corner, laid over it so the button never changes
+// size, and the words for a screen reader and the tooltip.
 export function AutoSaid({
   testid,
   said,

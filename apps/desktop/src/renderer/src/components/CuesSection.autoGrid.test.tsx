@@ -797,5 +797,9 @@ describe('Accept with a fit that splits a grid of one tempo', () => {
     expect(verdict?.kind === 'adjusted' && verdict.draft.grid?.zones?.length).toBeGreaterThan(0)
     expect(save).not.toHaveBeenCalled()
     expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument()
+    // The toggle starts pressed, so the DJ may not know the grid was split before his Save.
+    expect(screen.getByTestId('cues-fit-grid-said')).toHaveTextContent(
+      'The adjustment splits it into stretches',
+    )
   })
 })

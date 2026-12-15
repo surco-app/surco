@@ -5,7 +5,8 @@ export type GridReview =
   | { kind: 'cueJump'; ms: number }
   // Null where the grid could not be measured: there is no figure to tell.
   | { kind: 'noBetter'; beforeMs: number | null; afterMs: number | null }
-  // Only the batch's: the fit would cut a grid of one tempo into stretches.
+  // The fit would cut a grid of one tempo into stretches, which only the DJ saves: the batch
+  // leaves the track as it is, and the editor lays the split unsaved.
   | { kind: 'split' }
 
 export type GridAside =

@@ -925,6 +925,25 @@ describe('Auto splitting a grid of one tempo', () => {
     expect(save.mock.calls[0][0][0].grid?.zones?.length).toBeGreaterThan(0)
   })
 
+  it('goes back to the grid of one tempo with one undo', async () => {
+    const { save } = setup(SPEEDS_UP)
+    await pressed()
+    expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('cues-step-back'))
+    await waitFor(() => expect(screen.queryByTestId('cues-unsaved')).toBeNull())
+    expect(screen.queryByTestId('cues-fit-grid-said')).toBeNull()
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  // One state on the button: the split on screen reads on the kicks, so Auto stops asking to
+  // be pressed and only the amber dot says it waits for the DJ.
+  it('drops the call to press Auto and keeps only the amber dot over the split', async () => {
+    setup(SPEEDS_UP)
+    await pressed()
+    await waitFor(() => expect(fitButton()).not.toHaveAttribute('data-needs-fix'))
+    expect(screen.getByTestId('cues-fit-grid-said')).toHaveAttribute('data-tone', 'aside')
+  })
+
   // A grid the program already had in stretches is not one played at a fixed tempo.
   it('saves at once, as any fit, on a grid that already had stretches', async () => {
     const zoned = GRID.map((b, i) => (i < 200 ? b : { ...b, ms: b.ms + 20 }))
