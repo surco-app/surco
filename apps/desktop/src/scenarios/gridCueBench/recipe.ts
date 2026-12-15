@@ -40,11 +40,20 @@ export interface Recipe {
   seed?: number
   programGrid: GridAlteration
   phrases?: { bar: number; kind: PhraseKind }[]
+  // What a DJ expects each flow to leave on this track, written by hand from the flow's own
+  // description and the true drops. Without it the expected cues come from the app's flow rules
+  // run on the truth, which cannot see a fault in those rules.
+  handCues?: Record<string, HandCue[]>
   expect: RecipeExpectation
   // Why the app misses the expectation today, one sentence with file:line, per side that misses:
   // the grid, or Auto mark with the public engine. The private engine's gaps live in its own
   // repo, in brain/bench-gaps.json: an object from recipe id to such a sentence.
   knownGap?: { grid?: string; cuesBasic?: string }
+}
+// A flow cue on the 1 of a true bar, counted from the track's first true bar as 0.
+export interface HandCue {
+  bar: number
+  place: 'hot' | 'call' | 'both'
 }
 export interface RecipeExpectation {
   before: 'fine' | 'shifted' | 'partial' | 'tempo' | 'unmeasured'

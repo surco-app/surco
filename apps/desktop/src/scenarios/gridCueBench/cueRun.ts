@@ -10,7 +10,7 @@ import { nearestBeat } from '../../shared/cueRules'
 import { CUE_SLOTS } from '../../shared/cueSlots'
 import { wordsOf } from './bandWords'
 import { programGridOf } from './programGrid'
-import type { Recipe, SynthTrack, Truth } from './recipe'
+import type { HandCue, Recipe, SynthTrack, Truth } from './recipe'
 
 export interface CueRunOptions {
   flowId: string
@@ -34,6 +34,8 @@ export interface CueMetrics {
 }
 
 type Beat = { ms: number; beat: number }
+// What the metrics read of a cue: where it is, and whether it is a CALL (kind 0) or a hot cue.
+type Placed = Pick<DraftCue, 'ms' | 'kind'>
 
 const TOLERANCE_MS = 10
 const BARS_OFF = [8, 16, 32] as const
@@ -125,13 +127,13 @@ function barsAway(trueBeats: number[], ms: number, bars: number, beatsPerBar: nu
 }
 
 function cueMetrics(
-  found: DraftCue[],
-  expected: DraftCue[],
+  found: Placed[],
+  expected: Placed[],
   truth: Truth,
 ): Omit<CueMetrics['cues'], 'inSilence' | 'outside' | 'offDownbeat'> {
   const trueBeats = truth.beats.map((b) => b.ms)
   const beatsPerBar = Math.max(1, ...truth.beats.map((b) => b.beat))
-  const sameKind = (a: DraftCue, b: DraftCue) => (a.kind === 0) === (b.kind === 0)
+  const sameKind = (a: Placed, b: Placed) => (a.kind === 0) === (b.kind === 0)
   const shiftedBy = (bars: number) => (want: number, got: number) =>
     [bars, -bars].some((b) => {
       const there = barsAway(trueBeats, want, b, beatsPerBar)
@@ -170,6 +172,18 @@ function cueMetrics(
     extra: free.size,
     missing: open.size,
   }
+}
+
+const HOT = 1
+const CALL = 0
+
+function handPlaced(cues: HandCue[], truth: Truth): Placed[] {
+  const downbeats = truth.beats.filter((b) => b.beat === 1)
+  return cues.flatMap(({ bar, place }) => {
+    const ms = onAppClock(downbeats[bar].ms)
+    const kinds = place === 'both' ? [HOT, CALL] : [place === 'hot' ? HOT : CALL]
+    return kinds.map((kind) => ({ ms, kind }))
+  })
 }
 
 function dropMetrics(proposals: DropProposal[], truth: Truth): CueMetrics['drops'] {
@@ -237,7 +251,10 @@ export function runCues(
   // silence, so the right answer is no cue at all, and leaving it out must not read as missing.
   const sounds = (c: DraftCue) =>
     onTruthClock(c.ms) >= truth.soundFromMs && onTruthClock(c.ms) <= truth.soundUntilMs
-  const expected = marked(truthReading, truth.drops.map(onAppClock), options.flowId).filter(sounds)
+  const hand = recipe.handCues?.[options.flowId]
+  const expected = hand
+    ? handPlaced(hand, truth)
+    : marked(truthReading, truth.drops.map(onAppClock), options.flowId).filter(sounds)
   const cues = cueMetrics(found, expected, truth)
 
   const downbeats = truth.beats.filter((b) => b.beat === 1).map((b) => b.ms)

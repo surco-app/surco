@@ -73,6 +73,43 @@ describe('runCues', () => {
     expect(metrics.drops).toEqual({ expected: 2, found: 2, right: 2, sure: 2, sureRight: 2 })
   })
 
+  // The hand-written list is the judge where there is one: a flow that puts its countdown 16
+  // bars back where the DJ wanted it 15 back is wrong, though the rules agree with themselves.
+  it('judges the cues against the hand-written list when the recipe has one', () => {
+    const engine = engineOf(sureDrops, textbookTrack.truth)
+    const run = (handCues: Recipe['handCues']) =>
+      runCues(textbookTrack, { ...textbook, handCues }, engine, {
+        flowId: 'mix-in',
+        grid: 'truth',
+        accept: 'all',
+      })
+    const asWritten = run({
+      'mix-in': [
+        { bar: 8, place: 'hot' },
+        { bar: 24, place: 'call' },
+        { bar: 48, place: 'hot' },
+        { bar: 64, place: 'call' },
+      ],
+    })
+    const otherwise = run({
+      'mix-in': [
+        { bar: 9, place: 'hot' },
+        { bar: 24, place: 'call' },
+        { bar: 49, place: 'hot' },
+        { bar: 64, place: 'call' },
+        { bar: 70, place: 'both' },
+      ],
+    })
+
+    expect(asWritten.perfect).toBe(true)
+    expect(otherwise.cues.expected).toBe(6)
+    expect(otherwise.cues.exact).toBe(2)
+    expect(otherwise.cues.barsOff[8]).toBe(0)
+    expect(otherwise.cues.missing).toBe(4)
+    expect(otherwise.cues.extra).toBe(2)
+    expect(otherwise.perfect).toBe(false)
+  })
+
   // A drop 12 bars in leaves the 16-bar countdown before the first kick: the deck would start
   // on nothing. The flow still places it today, so the bench must show it, not hide it.
   it('counts a cue before the sound as in silence', () => {

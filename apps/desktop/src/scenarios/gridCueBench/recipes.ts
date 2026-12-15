@@ -344,6 +344,34 @@ const CUE_RECIPES: Recipe[] = [
       { bar: 64, kind: 'chorus' },
       { bar: 80, kind: 'outro' },
     ],
+    // Drops at bars 24 and 64.
+    handCues: {
+      // Mix in 64: a hot cue 16 bars before each drop, stopping at the previous mark, and a CALL
+      // on the drop.
+      'mix-in': [
+        { bar: 8, place: 'hot' },
+        { bar: 24, place: 'call' },
+        { bar: 48, place: 'hot' },
+        { bar: 64, place: 'call' },
+      ],
+      // Mix in 32: the same, 8 bars before each drop.
+      'mix-in-32': [
+        { bar: 16, place: 'hot' },
+        { bar: 24, place: 'call' },
+        { bar: 56, place: 'hot' },
+        { bar: 64, place: 'call' },
+      ],
+      // Mix in 64 x3: a hot cue and a CALL 16, 32 and 48 bars before each drop, stopping at the
+      // previous mark and the start of the track; the first drop has room for one, the second
+      // stops at the first drop after two.
+      'mix-in-3x64': [
+        { bar: 8, place: 'both' },
+        { bar: 24, place: 'call' },
+        { bar: 32, place: 'both' },
+        { bar: 48, place: 'both' },
+        { bar: 64, place: 'call' },
+      ],
+    },
     expect: MARKED_RIGHT,
   },
   // Real tracks carried a cue before anything sounds. Five seconds of silence and a
@@ -367,6 +395,30 @@ const CUE_RECIPES: Recipe[] = [
       { bar: 52, kind: 'chorus' },
       { bar: 84, kind: 'outro' },
     ],
+    // Drops at bars 12 and 52; four bars before the first one is silence.
+    handCues: {
+      // Mix in 64: no countdown where nothing plays, so the first drop only gets its CALL.
+      'mix-in': [
+        { bar: 12, place: 'call' },
+        { bar: 36, place: 'hot' },
+        { bar: 52, place: 'call' },
+      ],
+      // Mix in 32: 8 bars before each drop, inside the music both times.
+      'mix-in-32': [
+        { bar: 4, place: 'hot' },
+        { bar: 12, place: 'call' },
+        { bar: 44, place: 'hot' },
+        { bar: 52, place: 'call' },
+      ],
+      // Mix in 64 x3: nothing before the first drop, and 16 and 32 bars before the second,
+      // where 48 would pass the first drop.
+      'mix-in-3x64': [
+        { bar: 12, place: 'call' },
+        { bar: 20, place: 'both' },
+        { bar: 36, place: 'both' },
+        { bar: 52, place: 'call' },
+      ],
+    },
     expect: MARKED_RIGHT,
     knownGap: {
       cuesBasic:
@@ -405,6 +457,36 @@ const CUE_RECIPES: Recipe[] = [
     ...clean('bar-on-beat-3', 142.06, 180, CARTE_BLANCHE),
     programGrid: { kind: 'barOn', beat: 3 },
     phrases: CARTE_BLANCHE_PHRASES,
+    // Drops at bars 12, 36 and 76, all on the true 1; the track starts 12 bars before the first.
+    handCues: {
+      // Mix in 64: 16 bars before the first drop is before the track, so it only gets its CALL.
+      'mix-in': [
+        { bar: 12, place: 'call' },
+        { bar: 20, place: 'hot' },
+        { bar: 36, place: 'call' },
+        { bar: 60, place: 'hot' },
+        { bar: 76, place: 'call' },
+      ],
+      // Mix in 32: 8 bars before each drop, all inside the track and after the previous drop.
+      'mix-in-32': [
+        { bar: 4, place: 'hot' },
+        { bar: 12, place: 'call' },
+        { bar: 28, place: 'hot' },
+        { bar: 36, place: 'call' },
+        { bar: 68, place: 'hot' },
+        { bar: 76, place: 'call' },
+      ],
+      // Mix in 64 x3: each countdown stops at the drop before it, so one before bar 36 and two
+      // before bar 76.
+      'mix-in-3x64': [
+        { bar: 12, place: 'call' },
+        { bar: 20, place: 'both' },
+        { bar: 36, place: 'call' },
+        { bar: 44, place: 'both' },
+        { bar: 60, place: 'both' },
+        { bar: 76, place: 'call' },
+      ],
+    },
     expect: MARKED_RIGHT,
     knownGap: {
       cuesBasic:
