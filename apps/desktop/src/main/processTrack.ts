@@ -1874,6 +1874,16 @@ export async function runProcessTrack(
         (await deps.looksLikeSameFile(job.inputPath, target).catch(() => true))
       )
         kept('it may be the output file')
+      // The output folder reached through another mount of the share escapes the folder check
+      // before the write (isSameFile tells the mounts apart), and a format change gives the
+      // output another name: a namesake of the source there, alike in size and time, is the
+      // source itself, already in the output folder.
+      else if (
+        await deps
+          .looksLikeSameFile(job.inputPath, join(dirname(target), basename(job.inputPath)))
+          .catch(() => true)
+      )
+        kept('it may already be in the output folder')
       // librariesKeepingOriginal skips a closed synced program, so the doubt read before the
       // write is the only sign one may still play the file.
       else if (holdDoubted) {

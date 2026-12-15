@@ -6381,6 +6381,32 @@ describe('removes the loose source once it is in the output folder', () => {
     expect(result.sourceRetired).toBeUndefined()
   })
 
+  // The output folder reached through another mount of the share: the source already lives in
+  // it, under the other mount's path, and a format change must not take it from there.
+  it('keeps a source the output folder already holds through another mount', async () => {
+    const looksLikeSameFile = vi.fn(async (_a: string, b: string) => b === '/out/song.wav')
+    const deps = retiring({ settings: on, looksLikeSameFile })
+    const result = await runProcessTrack(job(), deps)
+
+    expect(looksLikeSameFile).toHaveBeenCalledWith('/in/song.wav', '/out/song.wav')
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.sourceRetired).toBeUndefined()
+  })
+
+  it('keeps the source when its namesake in the output folder cannot be read', async () => {
+    const deps = retiring({
+      settings: on,
+      looksLikeSameFile: vi.fn(async (_a: string, b: string) => {
+        if (b === '/out/song.wav') throw new Error('EIO')
+        return false
+      }),
+    })
+    const result = await runProcessTrack(job(), deps)
+
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.sourceRetired).toBeUndefined()
+  })
+
   it('keeps the source when the look-alike check is not wired or fails', async () => {
     for (const looksLikeSameFile of [
       undefined,
