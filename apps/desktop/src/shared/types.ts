@@ -242,11 +242,14 @@ export interface Settings {
   // rewriting the source. Mutually exclusive with the other destinations (one radio).
   convertBesideOriginal: boolean
   // Removes a loose source once its copy is in the output folder. Never with Apple Music: Music
-  // may point at the source file, and removing it would leave its entry broken.
+  // may point at the source file, and removing it would leave its entry broken. Acts only while
+  // the destination in Settings is the output folder, where its checkbox is enabled.
   removeSourceAfterOutput: boolean
-  // How much of an in-place rewrite Surco keeps a copy of before replacing the file.
-  // Only the overwrite destination reaches it: every other destination writes a new
-  // file and leaves the source alone. See backupPolicy.ts for what the levels mean.
+  // How much of a source Surco keeps a copy of before the file is replaced or taken away: an
+  // in-place rewrite (Edit the original, a library track updated where it is) and a loose
+  // source that Remove the source file takes once its copy is in the output folder. Beside the
+  // original and a plain copy to the output folder leave the source alone. See backupPolicy.ts
+  // for what the levels mean.
   backupPolicy: BackupPolicy
   // How long an original is kept before the sweep drops it, and how much room the whole
   // store may take. Sanitized on save (see backupPolicy.ts): they come from text fields.
@@ -1604,12 +1607,15 @@ export interface ProcessResult {
   appleMusicFailed?: true
   // The stamped reason the Apple Music step failed, when it had one the user can act on.
   appleMusicErrorKey?: ErrorKey
-  // Set when the converted file landed but the original it replaced in a format change
-  // could not be retired, so both are in the folder.
+  // Set when the converted file landed but its original is still where it was: the original a
+  // format change replaced in its folder could not be retired, so both are there, or a loose
+  // source Remove the source file would take stayed, on purpose (Apple Music plays it, a library
+  // could not be read) or because it could not be removed.
   originalKept?: true
-  // The loose source was removed into Originals once its copy in the output folder checked out
-  // (Remove the source after output). The source path is gone from disk, so the renderer moves
-  // the row to outputPath as after an in-place rename.
+  // The loose source was removed into Backups, or the system Trash when Backups had no free
+  // room, once its copy in the output folder checked out (Remove the source file). The source
+  // path is gone from disk, so the renderer moves the row to outputPath as after an in-place
+  // rename.
   sourceRetired?: true
   // The job did not say the track was a library one, but main found a DJ program or Music
   // using the file ('listed') or could not read one ('unverified'), so it was updated where
