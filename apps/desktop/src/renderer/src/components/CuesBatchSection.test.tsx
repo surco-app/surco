@@ -910,6 +910,31 @@ describe('Cues over several selected tracks', () => {
     expect(screen.getByTestId('cues-marks-count-proposed')).toHaveTextContent('1')
   })
 
+  it('names only the cues when all of them are sure or none is, since a sure count equal to the total adds nothing', () => {
+    setup()
+    act(() =>
+      keepAutoMark('103', {
+        kind: 'proposed',
+        proposals: [
+          { ms: bar(64), sure: true, quietBars: 8 },
+          { ms: bar(96), sure: true, quietBars: 8 },
+        ],
+      }),
+    )
+    expect(screen.getByTestId('cues-marks-detail').textContent).toBe(
+      i18n.t('editor.cues.marks.cues', { count: 2 }),
+    )
+    act(() =>
+      keepAutoMark('103', {
+        kind: 'proposed',
+        proposals: [{ ms: bar(64), sure: false, quietBars: 1 }],
+      }),
+    )
+    expect(screen.getByTestId('cues-marks-detail').textContent).toBe(
+      i18n.t('editor.cues.marks.cues', { count: 1 }),
+    )
+  })
+
   it('opens in the list only the rows that need a look, so a row never shows tracks with nothing to do', () => {
     const { onShowMarked } = setup()
     act(() => {

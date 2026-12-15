@@ -8532,21 +8532,21 @@ describe('App source playlists', () => {
     await openFactory({
       cues: { trackCues: vi.fn<Api['cues']['trackCues']>().mockResolvedValue(null) },
     })
-    act(() => keepAutoMark('c-l1', { kind: 'marked' }))
+    act(() => keepAutoMark('c-l1', { kind: 'none' }))
     const rows = screen.getAllByTestId('track-row')
     fireEvent.click(rows[1])
     fireEvent.click(rows[2], { metaKey: true })
     act(() => {
-      keepAutoMark('c-l2', { kind: 'marked' })
-      keepAutoMark('c-l3', { kind: 'marked' })
+      keepAutoMark('c-l2', { kind: 'none' })
+      keepAutoMark('c-l3', { kind: 'none' })
     })
-    expect(await screen.findByTestId('cues-batch-tally-marked')).toHaveTextContent(/2$/)
-    fireEvent.click(screen.getByTestId('cues-batch-tally-marked'))
+    expect(await screen.findByTestId('cues-marks-count-none')).toHaveTextContent(/2$/)
+    fireEvent.click(screen.getByTestId('cues-marks-row-none'))
     await waitFor(() => expect(titles()).toHaveLength(2))
     expect(titles().join(' ')).not.toContain('Alpha')
     fireEvent.click(screen.getByTestId('quality-filter-trigger'))
     fireEvent.click(screen.getByTestId('quality-filter-section-attention'))
-    expect(await screen.findByTestId('quality-filter-autoMarkMarked')).toHaveTextContent(/2$/)
+    expect(await screen.findByTestId('quality-filter-autoMarkNone')).toHaveTextContent(/2$/)
   })
 
   describe('the batch of an Auto mark tally line', () => {
@@ -8557,17 +8557,17 @@ describe('App source playlists', () => {
       fireEvent.click(rows[1])
       fireEvent.click(rows[2], { metaKey: true })
       act(() => {
-        keepAutoMark('c-l2', { kind: 'marked' })
-        keepAutoMark('c-l3', { kind: 'marked' })
+        keepAutoMark('c-l2', { kind: 'none' })
+        keepAutoMark('c-l3', { kind: 'none' })
       })
-      fireEvent.click(await screen.findByTestId('cues-batch-tally-marked'))
+      fireEvent.click(await screen.findByTestId('cues-marks-row-none'))
       await waitFor(() => expect(titles()).toHaveLength(2))
     }
 
     function markedFilterOffered(): boolean {
       fireEvent.click(screen.getByTestId('quality-filter-trigger'))
       fireEvent.click(screen.getByTestId('quality-filter-section-attention'))
-      const offered = screen.queryByTestId('quality-filter-autoMarkMarked') !== null
+      const offered = screen.queryByTestId('quality-filter-autoMarkNone') !== null
       fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
       return offered
     }
@@ -8582,7 +8582,7 @@ describe('App source playlists', () => {
       expect(titles()[1]).toContain('Charlie')
       fireEvent.click(screen.getByTestId('quality-filter-trigger'))
       fireEvent.click(screen.getByTestId('quality-filter-section-attention'))
-      expect(screen.getByTestId('quality-filter-autoMarkMarked')).toHaveTextContent(/2$/)
+      expect(screen.getByTestId('quality-filter-autoMarkNone')).toHaveTextContent(/2$/)
     })
 
     it('drops the filter on opening another playlist, since its batch belongs to the playlist left', async () => {
@@ -8637,14 +8637,14 @@ describe('App source playlists', () => {
       await pressMarkedOfBravoAndCharlie()
       fireEvent.click(screen.getByTestId('quality-filter-trigger'))
       fireEvent.click(screen.getByTestId('quality-filter-section-attention'))
-      fireEvent.click(screen.getByTestId('quality-filter-autoMarkMarked'))
+      fireEvent.click(screen.getByTestId('quality-filter-autoMarkNone'))
       fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
       await waitFor(() => expect(titles()).toHaveLength(3))
       const rows = screen.getAllByTestId('track-row')
       fireEvent.click(rows[0])
       fireEvent.click(rows[1], { metaKey: true })
-      act(() => keepAutoMark('c-l1', { kind: 'marked' }))
-      fireEvent.click(await screen.findByTestId('cues-batch-tally-marked'))
+      act(() => keepAutoMark('c-l1', { kind: 'none' }))
+      fireEvent.click(await screen.findByTestId('cues-marks-row-none'))
       fireEvent.click(screen.getAllByTestId('track-row')[0])
       await waitFor(() => expect(titles()).toHaveLength(2))
       expect(titles()[0]).toContain('Alpha')
