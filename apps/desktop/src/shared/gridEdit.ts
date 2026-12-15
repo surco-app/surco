@@ -697,66 +697,61 @@ function splicesOf(points: readonly Stretch[]): Cut[] {
     .map(({ p, before }) => ({ ms: (p.ms + before.ms) / 2, step: true }))
 }
 
-// A tempo heard a little off walks every reading away at the same rate, and the fold to the
-// nearer of beat and off-beat leaves only parts of that walk, a whole number of half beats from
-// where the parts before point (a fixed-tempo track heard 0.15 % fast: three parts of 4 to 13
-// readings, 227 s unheard before the last, cut as a splice and its 12 s given a tempo of their
-// own). No cut can see through the fold, so before any is tried the parts are carried by half
-// beats onto one line. If that line leaves no two neighbouring levels a jump apart, which is all
-// a splice needs, nothing in the readings is a splice or a change of tempo, and the track has one
-// tempo. Where no part needs carrying the cuts read the readings as they are.
-function oneTempoOf(points: readonly Stretch[], fitPeriod: number): Stretch[] | null {
-  const half = fitPeriod / 2
-  const parts: Stretch[][] = []
-  for (const p of points) {
-    const last = parts.at(-1)
-    if (last && Math.abs(p.d - last[last.length - 1].d) <= JUMP_MS) last.push(p)
-    else parts.push([p])
-  }
-  const carried: Stretch[][] = []
-  let folded = false
-  for (const part of parts) {
-    const before = carried.flat()
-    const want = before.length > 0 ? lineOf(before).at(median(part.map((p) => p.ms))) : null
-    const by = want === null ? 0 : Math.round((want - median(part.map((p) => p.d))) / half) * half
-    folded ||= by !== 0
-    carried.push(part.map((p) => ({ ms: p.ms, d: p.d + by })))
-  }
-  if (!folded) return null
-  const { at } = lineOf(carried.flat())
-  const levelOf = (some: Stretch[]) => median(some.map((p) => p.d - at(p.ms)))
-  const levels = carried.flatMap((part) => [
-    levelOf(part.slice(0, EDGE_STRETCHES)),
-    levelOf(part.slice(-EDGE_STRETCHES)),
-  ])
-  return levels.every((l, i) => i === 0 || Math.abs(l - levels[i - 1]) <= JUMP_MS)
-    ? carried.flat()
-    : null
+// A cut gives the readings on each side a line of their own, and a line drawn through a few
+// seconds of readings is a guess carried over everything it reaches: a fixed-tempo track heard
+// 0.15 % fast gave 12 s of readings after a 227 s gap a tempo of their own. Each side of a cut
+// must be heard for as long as the audit takes to speak of a part of the track,
+// HELD_OUTRO_BEATS, or the cut is dropped. A step sets one line beside another, so each side is
+// every reading its line is drawn through, up to the next step: a bend keeps the line whole. A
+// bend turns the line where the readings turn, so each side is the run heard right beside it,
+// without a silence of more than HEARD_GAP_MS.
+const HEARD_GAP_MS = 10000
+
+function sideOf(
+  points: readonly Stretch[],
+  at: number,
+  way: 1 | -1,
+  until: number,
+  step: boolean,
+): number {
+  let i = at
+  while (
+    points[i + way] &&
+    way * (until - points[i + way].ms) > 0 &&
+    (step || Math.abs(points[i + way].ms - points[i].ms) <= HEARD_GAP_MS)
+  )
+    i += way
+  return Math.abs(points[i].ms - points[at].ms)
 }
 
-// A part heard for less than MAX_EXCURSION_MS may be a misreading, as withoutExcursions reads it.
-// With no part heard that long, with never MIN_HEARD_MS between two of its readings, a zone or a
-// splice between parts gives a tempo of its own to readings that could each be noise, and the
-// track keeps one tempo.
-function heardLongEnough(points: readonly Stretch[]): boolean {
-  let from = 0
-  for (let i = 1; i <= points.length; i++) {
-    const heard =
-      i < points.length &&
-      Math.abs(points[i].d - points[i - 1].d) <= JUMP_MS &&
-      points[i].ms - points[i - 1].ms <= MIN_HEARD_MS
-    if (heard) continue
-    if (points[i - 1].ms - points[from].ms >= MAX_EXCURSION_MS) return true
-    from = i
-  }
-  return false
+function supportedCuts(points: readonly Stretch[], cuts: Cut[], fitPeriod: number): Cut[] {
+  const reach = HELD_OUTRO_BEATS * fitPeriod
+  const steps = cuts.filter((c) => c.step).map((c) => c.ms)
+  const weak = cuts.findIndex(({ ms, step }) => {
+    const after = points.findIndex((p) => p.ms >= ms)
+    if (after <= 0) return true
+    const stepBefore = Math.max(Number.NEGATIVE_INFINITY, ...steps.filter((s) => s < ms))
+    const stepAfter = Math.min(Number.POSITIVE_INFINITY, ...steps.filter((s) => s > ms))
+    return (
+      sideOf(points, after - 1, -1, stepBefore, step) < reach ||
+      sideOf(points, after, 1, stepAfter, step) < reach
+    )
+  })
+  return weak < 0
+    ? cuts
+    : supportedCuts(
+        points,
+        cuts.filter((_, i) => i !== weak),
+        fitPeriod,
+      )
 }
 
+// A splice the readings ask for that has no support leaves Auto in doubt. A bend is only ever
+// tried where both its sides are supported, so the line rides through what it cannot follow.
 function bentFit(points: readonly Stretch[], fitPeriod: number) {
-  const one = oneTempoOf(points, fitPeriod)
-  if (one) return { cuts: [], line: bentLineOf(one, []), oneTempo: true }
-  if (!heardLongEnough(points)) return { cuts: [], line: bentLineOf(points, []), oneTempo: false }
-  let cuts = splicesOf(points)
+  const splices = splicesOf(points)
+  let cuts = supportedCuts(points, splices, fitPeriod)
+  const doubt = cuts.length < splices.length
   let line = bentLineOf(points, cuts)
   while (cuts.length < MAX_CUTS) {
     let best: { cuts: Cut[]; line: ReturnType<typeof bentLineOf> } | null = null
@@ -767,6 +762,7 @@ function bentFit(points: readonly Stretch[], fitPeriod: number) {
       for (let i = MIN_RUN_STRETCHES; i <= segment.length - MIN_RUN_STRETCHES; i++) {
         const ms = (segment[i - 1].ms + segment[i].ms) / 2
         const tried = [...cuts, { ms, step: false }].sort((a, b) => a.ms - b.ms)
+        if (supportedCuts(points, tried, fitPeriod).length < tried.length) continue
         const fitted = bentLineOf(points, tried)
         if (fitted.sse < (best?.line.sse ?? line.sse)) best = { cuts: tried, line: fitted }
       }
@@ -775,7 +771,19 @@ function bentFit(points: readonly Stretch[], fitPeriod: number) {
     cuts = best.cuts
     line = best.line
   }
-  return { ...withoutTwins(points, cuts, line, fitPeriod), oneTempo: false }
+  return { ...withoutTwins(points, cuts, line, fitPeriod), doubt }
+}
+
+// What Auto lays in doubt must still hold every reading it was given within a jump. One that
+// does not, as a tempo misheard and folded into parts, leaves the grid as it was.
+function holdsEvery(grid: EditableGrid, fit: GridFit, points: readonly Stretch[]): boolean {
+  const fitPeriod = periodOf(fit.bpm)
+  return points.every((p) => {
+    const heard = fit.firstMs + p.d + Math.round((p.ms - fit.firstMs - p.d) / fitPeriod) * fitPeriod
+    const zone = zoneAt(grid, heard)
+    const off = heard - nearestOn(heard, zone.anchorMs, periodOf(zone.bpm))
+    return Math.abs(offbeatFolded(off, fitPeriod)) <= JUMP_MS
+  })
 }
 
 // rekordbox keeps a hundredth of a BPM per beat, so two zones that round alike read back as
@@ -826,8 +834,23 @@ export function autoFitGrid(
   const base = { bpm, anchorMs }
   const steady = kin === 'same' ? zonedStretches(fit) : []
   const fitPeriod = periodOf(fit.bpm)
-  const { cuts, line, oneTempo } = bentFit(steady, fitPeriod)
-  if (cuts.length === 0 && !oneTempo) return fitGrid(base, fit, atMs, kicks, bars)
+  const { cuts, line, doubt } = bentFit(steady, fitPeriod)
+  const laid = layBent(base, fit, steady, cuts, line, kicks, bars, atMs)
+  return doubt && !holdsEvery(laid, fit, steady) ? grid : laid
+}
+
+function layBent(
+  base: EditableGrid,
+  fit: GridFit,
+  steady: readonly Stretch[],
+  cuts: Cut[],
+  line: ReturnType<typeof bentLineOf>,
+  kicks: number[],
+  bars: EditableGrid | null,
+  atMs: number,
+): EditableGrid {
+  const fitPeriod = periodOf(fit.bpm)
+  if (cuts.length === 0) return fitGrid(base, fit, atMs, kicks, bars)
   const lines = line.slopes.map((slope, segment) => ({
     period: fitPeriod * (1 + slope),
     phaseAt: (ms: number) => fit.firstMs + line.lineAt(segment, ms),
@@ -861,7 +884,7 @@ export function autoFitGrid(
     out.push(zone)
     previous = zone
   })
-  return out.length > 0 ? { ...first, zones: out } : first
+  return { ...first, zones: out }
 }
 
 export function gridOffsets(
