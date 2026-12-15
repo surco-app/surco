@@ -135,6 +135,168 @@ describe('readEngineTree', () => {
   })
 })
 
+const EXTENDED = `{"match":"all","rules":[{"col":"album","con":"LIKE","param":"'%Extended%'","v":"2.20.0"}],"rv":2}`
+const PEAK = `{"match":"one","rules":[{"col":"ROUND(bpmAnalyzed)","con":"BETWEEN","param":"120 AND 128","v":"2.20.0"},{"col":"album","con":"NOT LIKE","param":"'%Remix%'","v":"2.20.0"}],"rv":2}`
+const STEMS = `{"match":"all","rules":[{"col":"IFNULL(rating, 0)","con":">","param":"60","v":"2.20.0"},{"col":"stemsStatus","con":"=","param":"false","v":"2.20.0"},{"col":"year","con":"<","param":"2020","v":"2.20.0"},{"col":"length","con":"=","param":"330","v":"2.20.0"},{"col":"title","con":"LIKE","param":"'%Mix%'","v":"2.20.0"},{"col":"label","con":"IS","param":"'true'","v":"2.20.0"}],"rv":2}`
+const UNKNOWN = `{"match":"all","rules":[{"col":"playCount","con":">","param":"3","v":"2.20.0"}],"rv":2}`
+
+describe('readEngineTree with smart lists', () => {
+  it('shows a smart list Engine keeps in a folder inside that folder, after its playlists and in Engine’s chain order, as Engine’s own tree does', async () => {
+    const dir = await library({
+      tracks: TRACKS,
+      playlists: [
+        { id: 1, title: 'Bases', parentListId: 0, nextListId: 4 },
+        { id: 2, title: 'Sub', parentListId: 1, nextListId: 3 },
+        { id: 3, title: 'Deep', parentListId: 1, nextListId: 0 },
+        { id: 4, title: 'House', parentListId: 0, nextListId: 0 },
+      ],
+      entities: [],
+      smartlists: [
+        {
+          listUuid: 'a-alpha',
+          title: 'Alpha',
+          parentPlaylistPath: 'Bases;',
+          nextListUuid: '',
+          rules: PEAK,
+        },
+        {
+          listUuid: 'b-zeta',
+          title: 'Zeta',
+          parentPlaylistPath: 'Bases;',
+          nextListUuid: 'a-alpha',
+          rules: EXTENDED,
+        },
+        {
+          listUuid: 'c-nested',
+          title: 'Nested',
+          parentPlaylistPath: 'Bases;Sub;',
+          nextListUuid: '',
+          rules: EXTENDED,
+        },
+        {
+          listUuid: 'd-top',
+          title: 'Top',
+          parentPlaylistPath: '',
+          nextListUuid: '',
+          rules: EXTENDED,
+        },
+      ],
+    })
+    const db = opened(dir)
+    expect(readEngineTree(db)).toEqual([
+      {
+        id: '1',
+        name: 'Bases',
+        kind: 'folder',
+        count: 4,
+        children: [
+          {
+            id: '2',
+            name: 'Sub',
+            kind: 'folder',
+            count: 1,
+            children: [
+              { id: 'engine-smart:c-nested', name: 'Nested', kind: 'playlist', smart: true },
+            ],
+          },
+          { id: '3', name: 'Deep', kind: 'playlist', count: 0 },
+          { id: 'engine-smart:b-zeta', name: 'Zeta', kind: 'playlist', smart: true },
+          { id: 'engine-smart:a-alpha', name: 'Alpha', kind: 'playlist', smart: true },
+        ],
+      },
+      { id: '4', name: 'House', kind: 'playlist', count: 0 },
+      { id: 'engine-smart:d-top', name: 'Top', kind: 'playlist', smart: true },
+    ])
+    db.close()
+  })
+
+  it('flags a list that needs Engine’s stems so it can say why it stays empty, and hides one Surco cannot read rather than guess its tracks', async () => {
+    const dir = await library({
+      tracks: TRACKS,
+      playlists: [],
+      entities: [],
+      smartlists: [
+        {
+          listUuid: 'u-unknown',
+          title: 'Played',
+          parentPlaylistPath: '',
+          nextListUuid: 's-stems',
+          rules: UNKNOWN,
+        },
+        {
+          listUuid: 's-stems',
+          title: 'No stems',
+          parentPlaylistPath: '',
+          nextListUuid: 'j-json',
+          rules: STEMS,
+        },
+        {
+          listUuid: 'j-json',
+          title: 'Broken',
+          parentPlaylistPath: '',
+          nextListUuid: '',
+          rules: '{',
+        },
+      ],
+    })
+    const db = opened(dir)
+    expect(readEngineTree(db)).toEqual([
+      {
+        id: 'engine-smart:s-stems',
+        name: 'No stems',
+        kind: 'playlist',
+        smart: true,
+        unsupported: true,
+      },
+    ])
+    db.close()
+  })
+
+  it('leaves out a smart list whose folder is gone or unsaved, since Engine shows it nowhere', async () => {
+    const dir = await library({
+      tracks: TRACKS,
+      playlists: [
+        { id: 1, title: 'Draft', parentListId: 0, nextListId: 2, isPersisted: 0 },
+        { id: 2, title: 'House', parentListId: 0, nextListId: 0 },
+      ],
+      entities: [],
+      smartlists: [
+        {
+          listUuid: 'g-gone',
+          title: 'Gone',
+          parentPlaylistPath: 'Nowhere;',
+          nextListUuid: '',
+          rules: EXTENDED,
+        },
+        {
+          listUuid: 'd-draft',
+          title: 'In draft',
+          parentPlaylistPath: 'Draft;',
+          nextListUuid: '',
+          rules: EXTENDED,
+        },
+      ],
+    })
+    const db = opened(dir)
+    expect(readEngineTree(db)).toEqual([{ id: '2', name: 'House', kind: 'playlist', count: 0 }])
+    db.close()
+  })
+
+  it('reads the tree of a library from before Engine kept smart lists', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'surco-enginepl-'))
+    const raw = writeEngineLibraryFixture(dir, {
+      tracks: TRACKS,
+      playlists: [{ id: 1, title: 'House', parentListId: 0, nextListId: 0 }],
+      entities: [],
+    })
+    raw.exec('DROP TABLE Smartlist')
+    raw.close()
+    const db = opened(dir)
+    expect(readEngineTree(db)).toEqual([{ id: '1', name: 'House', kind: 'playlist', count: 0 }])
+    db.close()
+  })
+})
+
 describe('readEngineCollection', () => {
   it('reads the track length into durationSec', async () => {
     const dir = await library({ tracks: TRACKS, playlists: [], entities: [] })

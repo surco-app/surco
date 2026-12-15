@@ -1284,6 +1284,9 @@ export interface SourceNode {
   count?: number
   children?: SourceNode[]
   smart?: true
+  // A smart list whose rules need what only its program can compute (Engine's stems), so
+  // Surco shows it empty rather than with tracks the program would not put in it.
+  unsupported?: true
   waiting?: true
   // Music's playlist of every song, which keeps Music's own id rather than ALL_TRACKS_ID.
   library?: true
