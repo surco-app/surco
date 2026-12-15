@@ -5,6 +5,7 @@ import type { Api } from '../../../preload/api'
 import { startDraft } from '../../../shared/cueDraft'
 import { HOT_KINDS } from '../../../shared/cueRules'
 import {
+  autoFitGrid,
   type EditableGrid,
   editableGridOf,
   type GridFit,
@@ -264,6 +265,17 @@ describe('Ajustar rejilla over several tracks', () => {
     keepHandDraft(read, read.cues[0].ms + 40)
     await adjustGrids(client, [targetOf('201')], settings)
     expect(gridAdjusts().get('201')?.kind).toBe('adjusted')
+  })
+
+  // The DJ saved in the editor the split Auto laid there. On the kicks, the next batch leaves it.
+  it('leaves alone a split the DJ saved that reads on the kicks', async () => {
+    const kicks = gridBeats(ONE_TEMPO_RIP, DURATION_MS).map((b) => b.ms)
+    const split = autoFitGrid(ONE_TEMPO_RIP, SPEEDS_UP, 0, kicks, true)
+    expect(split.zones?.length).toBeGreaterThan(0)
+    const client = setup({ reads: { '201': readOn('201', split) }, fits: { '201': SPEEDS_UP } })
+    await adjustGrids(client, [targetOf('201')], settings)
+    expect(gridAdjusts().get('201')).toEqual({ kind: 'fine' })
+    expect([...unsavedCueTracks()]).toEqual([])
   })
 
   // The lock is the DJ's own word on the grid, the more telling reason to give.
