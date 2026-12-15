@@ -9,6 +9,13 @@ import type { GridCheck } from '../../../shared/gridAudit'
 import type { CommentMode } from '../../../shared/phraseCount'
 import type { CueLibrary, Settings, TrackCues } from '../../../shared/types'
 import { trackCuesQuery } from '../hooks/useTrackCues'
+import {
+  keepMarksDone,
+  type MarksDone,
+  saveAcceptedMarks,
+  undoAcceptedMarks,
+  useMarksDone,
+} from '../lib/acceptedMarks'
 import { askToApply } from '../lib/appliesLater'
 import { askTraktorCanSave } from '../lib/askTraktorCanSave'
 import {
@@ -36,9 +43,10 @@ import {
   recountedComments,
   type SavedCues,
 } from '../lib/phraseCountBatch'
-import { saveCueDrafts } from '../lib/saveCueDrafts'
+import { type CueDraftsSaved, saveCueDrafts } from '../lib/saveCueDrafts'
 import { useAppSettings } from '../lib/settingsContext'
 import type { AutoMarkKind } from '../lib/triage'
+import { BatchDoneLine } from './BatchDoneLine'
 import { BatchProgress } from './BatchProgress'
 import { ACTION, LINED, ROW } from './batchRows'
 import { saveAllKey } from './CuesSection'
@@ -68,9 +76,9 @@ const OPTIONS_MENU = `${MENU_SURFACE} animate-pop-flat absolute bottom-full left
 const OPTIONS_ITEM =
   'flex w-full items-center gap-2 whitespace-nowrap rounded px-3 py-1.5 text-left text-xs hover:bg-[var(--color-hover)] aria-disabled:hover:bg-transparent focus-visible:bg-[var(--color-hover)] focus-visible:shadow-none'
 
-// The cues slot with several tracks selected: pick the flow, Auto marcar them all, accept
-// every proposal at once and save, without opening each track. Accepting leaves the cues as
-// unsaved drafts, the same ones the single-track editor shows and can still adjust.
+// The cues slot with several tracks selected: pick the flow, Auto marcar them all and accept
+// every proposal at once, without opening each track. Accepting saves straight away, with
+// Deshacer beside the result, so there is no second step to save the same answer.
 export function CuesBatchSection({
   targets,
   onMark,
@@ -102,7 +110,7 @@ export function CuesBatchSection({
   onSaveSettings: (patch: Partial<Settings>) => void
   onSaved?: (saved: SavedCues[]) => void
 }): React.JSX.Element {
-  const { t: tr } = useTranslation()
+  const { t: tr, i18n } = useTranslation()
   const queryClient = useQueryClient()
   const settings = useAppSettings()
   const marks = useAutoMarks()
@@ -111,6 +119,7 @@ export function CuesBatchSection({
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [saveFailed, setSaveFailed] = useState(false)
+  const [undoSkipped, setUndoSkipped] = useState<{ count: number; forIds: string } | null>(null)
   const [phrasing, setPhrasing] = useState(false)
   const [cleared, setCleared] = useState<{ result: ClearedCues; forIds: string } | null>(null)
   const [phrased, setPhrased] = useState<{ done: number; skipped: number } | null>(null)
@@ -223,6 +232,7 @@ export function CuesBatchSection({
   const ids = targets.map((t) => t.contentId)
   const idsKey = [...ids].sort().join('\n')
   const shown = cleared?.forIds === idsKey ? cleared.result : null
+  const marksDone = useMarksDone(idsKey)
   const clearDiscardable = !!shown && shown.cleared.length > 0
   const gated = ids.some((id) => cueProgramOf(id).collectionGate !== null)
   const { data: canSave = true } = useQuery({
@@ -332,11 +342,65 @@ export function CuesBatchSection({
     { value: MANUAL_CUE_FLOW, label: tr('editor.cues.manualMode'), divided: true },
   ]
   const splitAccept = sureProposals > 0 && sureProposals < proposals
+  const programsReached = (programs: MarksDone['programs']) =>
+    programs.length > 2
+      ? tr('editor.cues.marks.programs', { count: programs.length })
+      : new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(
+          LIBRARIES.filter((l) => programs.includes(l)).map((l) => LIBRARY_NAME[l]),
+        )
+  const doneText = marksDone
+    ? [
+        tr('editor.cues.marks.savedIn', {
+          cues: tr('editor.cues.marks.saved', { count: marksDone.cues }),
+          count: marksDone.tracks,
+        }),
+        programsReached(marksDone.programs),
+        ...(marksDone.pending > 0
+          ? [tr('editor.cues.marks.pending', { count: marksDone.pending })]
+          : []),
+      ].join(' · ')
+    : ''
+  // In place of the boxed control once nothing is proposed. Proposals still waiting, such as the
+  // doubtful ones after Solo los seguros, keep the boxed Aceptar and the line goes under it.
+  const doneLine = marksDone && (
+    <BatchDoneLine
+      testid="cues-marks-done"
+      text={doneText}
+      undoLabel={tr('editor.cues.marks.undo')}
+      onUndo={() => void undo(marksDone)}
+      busy={busy}
+    />
+  )
   const accept = async (onlySure = false) => {
     acceptMenu.setOpen(false)
     setBusy(true)
     try {
-      await acceptAutoMarks(queryClient, targets, settings, { onlySure })
+      const accepted = await acceptAutoMarks(queryClient, targets, settings, { onlySure })
+      const result = await saveAcceptedMarks(queryClient, accepted, settings, savable)
+      if (!result) return
+      setSaveFailed(!result.ok)
+      if (!result.ok) return
+      setUndoSkipped(null)
+      keepMarksDone({
+        forIds: idsKey,
+        cues: result.saved.reduce((sum, a) => sum + a.cues, 0),
+        tracks: result.saved.length,
+        pending: result.pending,
+        programs: result.programs,
+        befores: result.befores,
+      })
+      await handOverSaved(result.done)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const undo = async (done: MarksDone) => {
+    setBusy(true)
+    try {
+      const back = await undoAcceptedMarks(queryClient, done.befores, settings, savable)
+      setUndoSkipped(back.skipped > 0 ? { count: back.skipped, forIds: idsKey } : null)
+      setSaveFailed(!back.ok)
+      if (back.ok) keepMarksDone(null)
     } finally {
       setBusy(false)
     }
@@ -387,38 +451,37 @@ export function CuesBatchSection({
       if (!done) return
       setSaveFailed(!done.ok)
       if (!done.ok) return
-      const { mine, draftOf } = done
-      setCleared(null)
-      // The selected tracks only, as the editor's own save does: a twin's comment belongs to
-      // no row of the open list. Cues on Surco's own grid wait for rekordbox to analyse. The
-      // batch's pending counts follow the saved cues whether or not the phrases are put after
-      // a save. A grid not at hand is read for a DJ who wants those, or for a track the DJ put
-      // phrases on here; nobody else pays a library read.
-      // The form is moved on with the new count first, so the phrases put after a save find
-      // it already there, in either mode.
-      const pendingOn = new Set(unsavedNow.current.map((c) => c.contentId))
-      const handOver = (saved: SavedCues[]) => {
-        const recounted = recountedComments(unsavedNow.current, saved)
-        if (recounted.length > 0) {
-          const moved = new Map(
-            onRecomposeComments(recounted, modeNow.current).map((c) => [c.id, c]),
-          )
-          setUnsavedComments((current) => current.map((c) => moved.get(c.id) ?? c))
-        }
-        onSaved?.(saved)
-      }
-      await queryClient.invalidateQueries({ queryKey: ['rekordbox-queued-cues'] })
-      await handOverSavedCues(
-        mine.filter((r) => !r.provisional),
-        draftOf,
-        (contentId) =>
-          queryClient.getQueryData<TrackCues | null>(trackCuesQuery(contentId).queryKey),
-        handOver,
-        (contentId) => !!onSaved || pendingOn.has(contentId),
-      ).catch((error) => window.api.logError(String(error)))
+      await handOverSaved(done)
     } finally {
       setBusy(false)
     }
+  }
+  const handOverSaved = async ({ mine, draftOf }: Extract<CueDraftsSaved, { ok: true }>) => {
+    setCleared(null)
+    // The selected tracks only, as the editor's own save does: a twin's comment belongs to
+    // no row of the open list. Cues on Surco's own grid wait for rekordbox to analyse. The
+    // batch's pending counts follow the saved cues whether or not the phrases are put after
+    // a save. A grid not at hand is read for a DJ who wants those, or for a track the DJ put
+    // phrases on here; nobody else pays a library read.
+    // The form is moved on with the new count first, so the phrases put after a save find
+    // it already there, in either mode.
+    const pendingOn = new Set(unsavedNow.current.map((c) => c.contentId))
+    const handOver = (saved: SavedCues[]) => {
+      const recounted = recountedComments(unsavedNow.current, saved)
+      if (recounted.length > 0) {
+        const moved = new Map(onRecomposeComments(recounted, modeNow.current).map((c) => [c.id, c]))
+        setUnsavedComments((current) => current.map((c) => moved.get(c.id) ?? c))
+      }
+      onSaved?.(saved)
+    }
+    await queryClient.invalidateQueries({ queryKey: ['rekordbox-queued-cues'] })
+    await handOverSavedCues(
+      mine.filter((r) => !r.provisional),
+      draftOf,
+      (contentId) => queryClient.getQueryData<TrackCues | null>(trackCuesQuery(contentId).queryKey),
+      handOver,
+      (contentId) => !!onSaved || pendingOn.has(contentId),
+    ).catch((error) => window.api.logError(String(error)))
   }
   return (
     <div
@@ -451,7 +514,7 @@ export function CuesBatchSection({
                     className={`h-1.5 w-1.5 shrink-0 rounded-full ${r.dot}`}
                   />
                   <span className="text-fg-dim">{r.label}</span>
-                  {r.kind === 'unmarked' && proposals > 0 && !run && (
+                  {r.kind === 'unmarked' && (proposals > 0 || marksDone) && !run && (
                     <button
                       type="button"
                       data-testid="cues-marks-mark-rest"
@@ -509,12 +572,14 @@ export function CuesBatchSection({
             track={targets.find((t) => t.contentId === run.contentId)?.label ?? ''}
           />
         )}
-        {(proposals > 0 || (!run && unmarkedIds.length > 0)) && (
+        {(proposals > 0 || marksDone || (!run && unmarkedIds.length > 0)) && (
           <div
             data-testid="cues-marks-footer"
             className="mt-3 flex min-h-7 flex-wrap items-center gap-3.5 text-xs"
           >
-            {proposals === 0 ? (
+            {proposals === 0 && doneLine ? (
+              doneLine
+            ) : proposals === 0 ? (
               <button
                 type="button"
                 data-testid="cues-auto-mark-all"
@@ -596,6 +661,12 @@ export function CuesBatchSection({
               </>
             )}
           </div>
+        )}
+        {proposals > 0 && doneLine && <div className="mt-2">{doneLine}</div>}
+        {undoSkipped?.forIds === idsKey && (
+          <p data-testid="cues-marks-undo-skipped" className="mt-2 text-xs text-warn">
+            {tr('editor.cues.marks.undoSkipped', { count: undoSkipped.count })}
+          </p>
         )}
       </div>
       {settings.cuePhrasesShown && (
@@ -817,12 +888,13 @@ export function CuesBatchSection({
               </button>
             )}
           </div>
-          {saveFailed && (
-            <p data-testid="cues-batch-save-failed" className="text-xs text-warn">
-              {tr('editor.cues.saveFailed')}
-            </p>
-          )}
         </div>
+      )}
+      {/* Outside the drafts row: a refused Deshacer leaves no draft behind to show it there. */}
+      {saveFailed && (
+        <p data-testid="cues-batch-save-failed" className="mt-2 text-xs text-warn">
+          {tr('editor.cues.saveFailed')}
+        </p>
       )}
     </div>
   )

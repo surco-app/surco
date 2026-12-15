@@ -1400,7 +1400,18 @@
         "acceptAll_other": "Accepter les {{count}}",
         "acceptSure_one": "Seulement le sûr",
         "acceptSure_other": "Seulement les {{count}} sûrs",
-        "acceptOptions": "Quels cues accepter"
+        "acceptOptions": "Quels cues accepter",
+        "saved_one": "{{count}} cue enregistré",
+        "saved_other": "{{count}} cues enregistrés",
+        "savedIn_one": "{{cues}} dans {{count}} morceau",
+        "savedIn_other": "{{cues}} dans {{count}} morceaux",
+        "pending_one": "{{count}} accepté sans enregistrer",
+        "pending_other": "{{count}} acceptés sans enregistrer",
+        "undo": "Annuler",
+        "undoSkipped_one": "{{count}} a changé depuis et reste tel quel",
+        "undoSkipped_other": "{{count}} ont changé depuis et restent tels quels",
+        "programs_one": "{{count}} logiciel",
+        "programs_other": "{{count}} logiciels"
       },
       "batch": {
         "withProposals": "Avec propositions",

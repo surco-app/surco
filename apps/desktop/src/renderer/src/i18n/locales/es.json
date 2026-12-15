@@ -1400,7 +1400,18 @@
         "acceptAll_other": "Aceptar los {{count}}",
         "acceptSure_one": "Solo el seguro",
         "acceptSure_other": "Solo los {{count}} seguros",
-        "acceptOptions": "Qué cues aceptar"
+        "acceptOptions": "Qué cues aceptar",
+        "saved_one": "{{count}} cue guardado",
+        "saved_other": "{{count}} cues guardados",
+        "savedIn_one": "{{cues}} en {{count}} pista",
+        "savedIn_other": "{{cues}} en {{count}} pistas",
+        "pending_one": "{{count}} aceptada sin guardar",
+        "pending_other": "{{count}} aceptadas sin guardar",
+        "undo": "Deshacer",
+        "undoSkipped_one": "{{count}} ha cambiado desde entonces y no se toca",
+        "undoSkipped_other": "{{count}} han cambiado desde entonces y no se tocan",
+        "programs_one": "{{count}} programa",
+        "programs_other": "{{count}} programas"
       },
       "batch": {
         "withProposals": "Con propuestas",

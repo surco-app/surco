@@ -1400,7 +1400,18 @@
         "acceptAll_other": "Accetta tutti e {{count}}",
         "acceptSure_one": "Solo quello sicuro",
         "acceptSure_other": "Solo i {{count}} sicuri",
-        "acceptOptions": "Quali cue accettare"
+        "acceptOptions": "Quali cue accettare",
+        "saved_one": "{{count}} cue salvato",
+        "saved_other": "{{count}} cue salvati",
+        "savedIn_one": "{{cues}} in {{count}} brano",
+        "savedIn_other": "{{cues}} in {{count}} brani",
+        "pending_one": "{{count}} accettato senza salvare",
+        "pending_other": "{{count}} accettati senza salvare",
+        "undo": "Annulla",
+        "undoSkipped_one": "{{count}} è cambiato da allora e resta com'è",
+        "undoSkipped_other": "{{count}} sono cambiati da allora e restano come sono",
+        "programs_one": "{{count}} programma",
+        "programs_other": "{{count}} programmi"
       },
       "batch": {
         "withProposals": "Con proposte",

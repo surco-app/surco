@@ -1400,7 +1400,18 @@
         "acceptAll_other": "{{count}} 件すべて採用",
         "acceptSure_one": "確実な {{count}} 件だけ",
         "acceptSure_other": "確実な {{count}} 件だけ",
-        "acceptOptions": "採用する cue"
+        "acceptOptions": "採用する cue",
+        "saved_one": "cue {{count}} 件を保存",
+        "saved_other": "cue {{count}} 件を保存",
+        "savedIn_one": "{{count}} トラックで{{cues}}",
+        "savedIn_other": "{{count}} トラックで{{cues}}",
+        "pending_one": "{{count}} 件は採用済み、未保存",
+        "pending_other": "{{count}} 件は採用済み、未保存",
+        "undo": "元に戻す",
+        "undoSkipped_one": "{{count}} 件はその後変わったため、そのままにします",
+        "undoSkipped_other": "{{count}} 件はその後変わったため、そのままにします",
+        "programs_one": "{{count}} 本のソフト",
+        "programs_other": "{{count}} 本のソフト"
       },
       "batch": {
         "withProposals": "提案あり",

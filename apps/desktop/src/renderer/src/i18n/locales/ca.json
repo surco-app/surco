@@ -1400,7 +1400,18 @@
         "acceptAll_other": "Acceptar els {{count}}",
         "acceptSure_one": "Només el segur",
         "acceptSure_other": "Només els {{count}} segurs",
-        "acceptOptions": "Quins cues acceptar"
+        "acceptOptions": "Quins cues acceptar",
+        "saved_one": "{{count}} cue desat",
+        "saved_other": "{{count}} cues desats",
+        "savedIn_one": "{{cues}} a {{count}} pista",
+        "savedIn_other": "{{cues}} a {{count}} pistes",
+        "pending_one": "{{count}} acceptada sense desar",
+        "pending_other": "{{count}} acceptades sense desar",
+        "undo": "Desfer",
+        "undoSkipped_one": "{{count}} ha canviat des d'aleshores i no es toca",
+        "undoSkipped_other": "{{count}} han canviat des d'aleshores i no es toquen",
+        "programs_one": "{{count}} programa",
+        "programs_other": "{{count}} programes"
       },
       "batch": {
         "withProposals": "Amb propostes",

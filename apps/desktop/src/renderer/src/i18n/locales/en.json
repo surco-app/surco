@@ -1400,7 +1400,18 @@
         "acceptAll_other": "Accept all {{count}}",
         "acceptSure_one": "Only the sure one",
         "acceptSure_other": "Only the {{count}} sure ones",
-        "acceptOptions": "Which cues to accept"
+        "acceptOptions": "Which cues to accept",
+        "saved_one": "{{count}} cue saved",
+        "saved_other": "{{count}} cues saved",
+        "savedIn_one": "{{cues}} in {{count}} track",
+        "savedIn_other": "{{cues}} in {{count}} tracks",
+        "pending_one": "{{count}} accepted, not saved",
+        "pending_other": "{{count}} accepted, not saved",
+        "undo": "Undo",
+        "undoSkipped_one": "{{count}} changed since and is left as it is",
+        "undoSkipped_other": "{{count}} changed since and are left as they are",
+        "programs_one": "{{count}} program",
+        "programs_other": "{{count}} programs"
       },
       "batch": {
         "withProposals": "With proposals",
