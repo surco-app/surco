@@ -583,10 +583,12 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
         strong,
         phrases,
         byHand,
+        soundFromMs,
       }),
       strong,
       phrases,
       byHand,
+      soundFromMs,
     },
     letters.length,
   )

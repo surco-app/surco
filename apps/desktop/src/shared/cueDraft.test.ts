@@ -1034,6 +1034,23 @@ describe('a start cue the flow no longer wants', () => {
     )
     expect(at(lateFirst, 0, true)).toBeUndefined()
   })
+
+  // The start cue already on the first beat that sounds must still be read as the one the flow
+  // drew for the earlier points, or the plan gives up and leaves it beside the new countdown.
+  it('goes away the same on a grid that starts in silence, where the start cue sits on the first beat that sounds', () => {
+    const silentStart = { ...own, soundFromMs: bar(2) }
+    const markOn = (...drops: number[]) =>
+      drops.reduce(
+        (s, ms) => reduceDraft(s, { type: 'mark-drop', ms }, silentStart),
+        startDraft([], 'roomy'),
+      )
+    expect(hotOf(markOn(bar(160))).map(([ms]) => ms)).toContain(bar(2))
+    const lateFirst = markOn(bar(160), bar(40))
+    expect(hotOf(lateFirst).map(([ms]) => ms)).toEqual(
+      hotOf(markOn(bar(40), bar(160))).map(([ms]) => ms),
+    )
+    expect(at(lateFirst, bar(2), true)).toBeUndefined()
+  })
 })
 
 describe('correcting a point', () => {
