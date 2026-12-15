@@ -111,6 +111,21 @@ describe('runCues', () => {
     expect(otherwise.perfect).toBe(false)
   })
 
+  // A bar past the end of the track is a typo in the list, and judged as written it would read
+  // as a cue the app missed.
+  it('names the recipe and the bar when a hand-written cue is outside the track', () => {
+    const engine = engineOf(sureDrops, textbookTrack.truth)
+    const handCues = { 'mix-in': [{ bar: 500, place: 'hot' as const }] }
+
+    expect(() =>
+      runCues(textbookTrack, { ...textbook, handCues }, engine, {
+        flowId: 'mix-in',
+        grid: 'truth',
+        accept: 'all',
+      }),
+    ).toThrow(/cue-run.*bar 500/)
+  })
+
   // My flow is the one shipped flow with a first-beat rule, kept for users who still use it, and
   // that rule is the only one that reads where the sound starts: it puts the start cue on the
   // first beat that sounds.

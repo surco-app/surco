@@ -179,10 +179,15 @@ function cueMetrics(
 const HOT = 1
 const CALL = 0
 
-function handPlaced(cues: HandCue[], truth: Truth): Placed[] {
+function handPlaced(recipeId: string, cues: HandCue[], truth: Truth): Placed[] {
   const downbeats = truth.beats.filter((b) => b.beat === 1)
   return cues.flatMap(({ bar, place }) => {
-    const ms = onAppClock(downbeats[bar].ms)
+    const downbeat = downbeats[bar]
+    if (!downbeat)
+      throw new Error(
+        `${recipeId}: hand-written cue at bar ${bar}, past the track's ${downbeats.length} bars`,
+      )
+    const ms = onAppClock(downbeat.ms)
     const kinds = place === 'both' ? [HOT, CALL] : [place === 'hot' ? HOT : CALL]
     return kinds.map((kind) => ({ ms, kind }))
   })
@@ -255,7 +260,7 @@ export function runCues(
     onTruthClock(c.ms) >= truth.soundFromMs && onTruthClock(c.ms) <= truth.soundUntilMs
   const hand = recipe.handCues?.[options.flowId]
   const expected = hand
-    ? handPlaced(hand, truth)
+    ? handPlaced(recipe.id, hand, truth)
     : marked(truthReading, truth.drops.map(onAppClock), options.flowId).filter(sounds)
   const cues = cueMetrics(found, expected, truth)
 
