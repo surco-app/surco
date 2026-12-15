@@ -238,6 +238,7 @@ function renderEditor(
   over: Partial<Omit<TrackItem, 'meta'>> & { id: string; meta?: Partial<TrackMetadata> },
   outputFormat: FormatSetting = 'wav',
   props: {
+    backToSelection?: React.ComponentProps<typeof Editor>['backToSelection']
     requiredFields?: string[]
     visibleFields?: string[]
     genrePresets?: string[]
@@ -360,6 +361,7 @@ function renderEditor(
         item={item(current)}
         libraryIndex={props.libraryIndex ?? null}
         libraryLoading={props.libraryLoading}
+        backToSelection={props.backToSelection}
         rekordboxCue={cue.rekordboxCue}
         searchInputRef={createRef<HTMLInputElement>()}
         onChange={onChange}
@@ -11284,5 +11286,23 @@ describe('Editor two buttons', () => {
       fireEvent.click(screen.getByTestId('process-format-toggle'))
       expect(screen.queryByTestId('process-destination-folder')).toBeNull()
     })
+  })
+})
+
+// A track opened from a batch's list replaced the selection the batch ran on, and the DJ in
+// the middle of fixing grids had no way back to it.
+describe('Editor on a track opened from a selection', () => {
+  it('offers the way back to the selection, by its count', () => {
+    const back = vi.fn()
+    renderEditor({ id: 'a' }, 'wav', { backToSelection: { count: 12, back } })
+    const button = screen.getByTestId('editor-back-to-selection')
+    expect(button).toHaveTextContent('12')
+    fireEvent.click(button)
+    expect(back).toHaveBeenCalledTimes(1)
+  })
+
+  it('offers no way back on a track selected by itself', () => {
+    renderEditor({ id: 'a' })
+    expect(screen.queryByTestId('editor-back-to-selection')).toBeNull()
   })
 })

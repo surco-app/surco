@@ -7,6 +7,7 @@ import { anlzSections } from './anlz'
 import { encodePqt2, encodePqtz, replaceSection } from './anlzWrite'
 import { backupOf } from './libraryBackups'
 import { insideShare } from './rekordboxArtwork'
+import { GRID_LOCK } from './rekordboxCues'
 import { rekordboxStamp, takeLocalUsn } from './rekordboxRows'
 import { writeBackup } from './rekordboxSessionBackup'
 import { replaceFile } from './replaceFile'
@@ -84,8 +85,6 @@ export async function restoreGridFiles(written: string[]): Promise<boolean> {
   }
   return restored
 }
-
-const GRID_LOCK = 0x80
 
 export function applyGridBpm(db: Db, contentId: string, bpm: number, ctx: { now: Date }): void {
   const stamp = rekordboxStamp(ctx.now)

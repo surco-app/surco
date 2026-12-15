@@ -6,7 +6,11 @@ export type GridReview =
   // Null where the grid could not be measured: there is no figure to tell.
   | { kind: 'noBetter'; beforeMs: number | null; afterMs: number | null }
 
-export type GridAside = GridReview | { kind: 'gate'; key: string } | { kind: 'unsaved' }
+export type GridAside =
+  | GridReview
+  | { kind: 'gate'; key: string }
+  | { kind: 'unsaved' }
+  | { kind: 'locked' }
 
 export interface GridWas {
   grid: EditableGrid
@@ -135,7 +139,7 @@ function isAside(v: unknown): boolean {
   if (v.kind === 'tempo') return areNumbers(v, ['heardBpm', 'programBpm'])
   if (v.kind === 'cueJump') return isNumber(v.ms)
   if (v.kind === 'noBetter') return areMeasures(v)
-  if (v.kind === 'unsaved') return true
+  if (v.kind === 'unsaved' || v.kind === 'locked') return true
   return v.kind === 'gate' && isName(v.key)
 }
 
