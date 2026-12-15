@@ -6323,6 +6323,122 @@ describe('removes the loose source once it is in the output folder', () => {
     expect(result.sourceRetired).toBeUndefined()
   })
 
+  it('keeps the source when its identity cannot be read, since it may be the output itself', async () => {
+    const deps = makeDeps({
+      settings: on,
+      isSameFile: vi.fn(async () => {
+        throw new Error('EIO')
+      }),
+    })
+    const result = await runProcessTrack(job(), deps)
+
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.sourceRetired).toBeUndefined()
+  })
+
+  // The in-place decision is taken before the write; a read after it that no longer knows the
+  // file must not send the source, which is the output, through a second retire.
+  it('leaves a copy that landed on the source itself to the in-place retire alone', async () => {
+    let wrote = false
+    const deps = makeDeps({
+      settings: on,
+      convertAudio: vi.fn<ProcessTrackDeps['convertAudio']>(async () => {
+        wrote = true
+        return { normalizeSkipped: false, written }
+      }),
+      isSameFile: vi.fn(async (a: string, b: string) =>
+        a === '/in/song.aiff' && b === '/out/Artist - Title.aiff' ? !wrote : a === b,
+      ),
+    })
+    const result = await runProcessTrack(job({ inputPath: '/in/song.aiff' }), deps)
+
+    expect(result.inPlace).toBe(true)
+    expect(deps.removeRenamedOriginal).toHaveBeenCalledTimes(1)
+    expect(result.sourceRetired).toBeUndefined()
+  })
+
+  // A loose file nobody marked may still be an Apple Music entry: Music was never asked before
+  // the write, and the libraries read at retire time do not include it.
+  it('keeps a source Apple Music still plays', async () => {
+    const info = vi.spyOn(log, 'info').mockImplementation(() => {})
+    const findAppleMusicEntry = vi.fn(async () => ({ persistentId: 'P1', label: 'Song' }))
+    const deps = makeDeps({ settings: on, platform: 'darwin', findAppleMusicEntry })
+    const result = await runProcessTrack(job(), deps)
+
+    expect(findAppleMusicEntry).toHaveBeenCalledWith('/in/song.wav', {}, 'ifHeld')
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.originalKept).toBe(true)
+    expect(result.sourceRetired).toBeUndefined()
+    expect(info).toHaveBeenCalledWith(expect.stringMatching(/^retire: kept \/in\/song\.wav: /))
+    info.mockRestore()
+  })
+
+  it('keeps the source when Apple Music cannot say whether it plays it', async () => {
+    const deps = makeDeps({
+      settings: on,
+      platform: 'darwin',
+      findAppleMusicEntry: vi.fn(async () => {
+        throw new Error('-1728')
+      }),
+    })
+    const result = await runProcessTrack(job(), deps)
+
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.originalKept).toBe(true)
+    expect(result.sourceRetired).toBeUndefined()
+  })
+
+  it('retires the source on macOS when Apple Music has no entry for it', async () => {
+    const deps = makeDeps({
+      settings: on,
+      platform: 'darwin',
+      findAppleMusicEntry: vi.fn(async () => undefined),
+    })
+    const result = await runProcessTrack(job(), deps)
+
+    expect(deps.removeRenamedOriginal).toHaveBeenCalledWith(
+      '/in/song.wav',
+      '/out/Artist - Title.aiff',
+    )
+    expect(result.sourceRetired).toBe(true)
+  })
+
+  // Before the write a format change treats a library it cannot read as no library, which
+  // was harmless while the source stayed. The read at retire time skips a closed synced
+  // program, so that doubt is the only trace that one may still play the file.
+  it('keeps a converted source when a library could not be read before the write', async () => {
+    const info = vi.spyOn(log, 'info').mockImplementation(() => {})
+    const deps = makeDeps({
+      settings: on,
+      libraryHolds: vi.fn(async () => 'unverified' as const),
+    })
+    const result = await runProcessTrack(job(), deps)
+
+    expect(result.outputPath).toBe('/out/Artist - Title.aiff')
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.originalKept).toBe(true)
+    expect(result.sourceRetired).toBeUndefined()
+    expect(info).toHaveBeenCalledWith(expect.stringMatching(/^retire: kept \/in\/song\.wav: /))
+    info.mockRestore()
+  })
+
+  // A same-format copy in doubt is already updated where it is, as a library track, so its
+  // source never reaches the output folder to be removed.
+  it('keeps a copied source when a library could not be read before the write', async () => {
+    const deps = makeDeps({
+      settings: on,
+      libraryHolds: vi.fn(async () => 'unverified' as const),
+    })
+    const result = await runProcessTrack(job({ inputPath: '/in/song.aiff' }), deps)
+
+    expect(result.keptInPlace).toBe('unverified')
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalledWith(
+      '/in/song.aiff',
+      expect.stringMatching(/^\/out\//),
+    )
+    expect(result.sourceRetired).toBeUndefined()
+  })
+
   it('removes the source only after the new file was checked', async () => {
     const deps = makeDeps({ settings: on })
     await runProcessTrack(job(), deps)

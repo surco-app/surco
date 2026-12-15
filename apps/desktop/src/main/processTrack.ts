@@ -766,14 +766,18 @@ async function libraryHoldOf(
   settings: Settings,
   deps: ProcessTrackDeps,
   inOutputFolder: boolean,
-): Promise<LibraryHold> {
-  if (!deps.libraryHolds || markedLibrary(job) || !hasFormatEquivalent(job.inputPath)) return false
+): Promise<{ hold: LibraryHold; doubted: boolean }> {
+  const none = { hold: false as const, doubted: false }
+  if (!deps.libraryHolds || markedLibrary(job) || !hasFormatEquivalent(job.inputPath)) return none
   const loose = planDestination(job, settings, false, deps.platform, inOutputFolder)
   // Music holds no FLAC: asked about one anyway, a closed Music's doubt by title kept a FLAC
   // that should have been copied edited where it was.
   if (loose.copiesToFolder) {
     const askMusic = (job.addToAppleMusic ?? settings.addToAppleMusic) && loose.format !== 'flac'
-    return deps.libraryHolds(job.inputPath, job.meta, askMusic).catch(() => 'unverified' as const)
+    const hold = await deps
+      .libraryHolds(job.inputPath, job.meta, askMusic)
+      .catch(() => 'unverified' as const)
+    return { hold, doubted: hold === 'unverified' }
   }
   const changesFormat = !formatMatchesInput(loose.format, job.inputPath)
   if (
@@ -781,15 +785,16 @@ async function libraryHoldOf(
     loose.inPlaceWrite ||
     sentToMusic(job, settings, deps.platform, loose.format)
   )
-    return false
+    return none
   // A format change leaves the download's original untouched in the output folder, so only a
   // DJ program that lists the file makes it a library track. Doubt proves nothing about a
   // download (an unreadable library, a closed Music whose saved library has a track of that
   // name, normal when buying the FLAC of something owned as an MP3), and Music is not asked.
+  // The doubt is still reported: a source the setting removes after output no longer stays.
   const hold = await deps
     .libraryHolds(job.inputPath, job.meta, false)
     .catch(() => 'unverified' as const)
-  return hold === 'listed' ? hold : false
+  return { hold: hold === 'listed' ? hold : false, doubted: hold === 'unverified' }
 }
 
 // The output folder reached through another spelling (a symlink, another mount) escapes
@@ -1282,7 +1287,12 @@ export async function runProcessTrack(
     const coverPath = prepared?.path
 
     const inOutputFolder = await inOutputFolderOnDisk(job, settings, deps)
-    const diskHold = await libraryHoldOf(job, settings, deps, inOutputFolder)
+    const { hold: diskHold, doubted: holdDoubted } = await libraryHoldOf(
+      job,
+      settings,
+      deps,
+      inOutputFolder,
+    )
     const {
       format,
       processing,
@@ -1834,7 +1844,12 @@ export async function runProcessTrack(
       if (fileCheck.state !== 'ok') kept(`the new file did not check out (${fileCheck.state})`)
       else if (await deps.isSameFile(job.inputPath, target).catch(() => true))
         kept('it is the output file')
-      else {
+      // librariesKeepingOriginal skips a closed synced program, so the doubt read before the
+      // write is the only sign one may still play the file.
+      else if (holdDoubted) {
+        kept('a library could not be read before the write')
+        originalKept = true
+      } else {
         const keeping = deps.librariesKeepingOriginal
           ? await deps
               .librariesKeepingOriginal(
@@ -1843,23 +1858,52 @@ export async function runProcessTrack(
                 !!written.seratoCarryFailed || !!job.replacesPath,
               )
               .catch((e) => {
-                log.warn('process:track could not read a library before retiring', job.inputPath, e)
+                log.warn(
+                  'process:track could not read a library before removing the source after output',
+                  job.inputPath,
+                  e,
+                )
                 return undefined
               })
           : []
+        // Nothing before the write asked Music about a loose file it may hold, and the
+        // libraries above do not include it: a source it plays stays, as on the in-place path.
+        const musicHolds =
+          keeping?.length === 0 && deps.platform === 'darwin' && deps.findAppleMusicEntry
+            ? await deps.findAppleMusicEntry(job.inputPath, job.meta, 'ifHeld').then(
+                (entry) => (entry ? 'plays' : undefined),
+                (e) => {
+                  log.warn(
+                    'process:track Music could not say whether it plays the source after output',
+                    job.inputPath,
+                    e,
+                  )
+                  return 'unknown' as const
+                },
+              )
+            : undefined
         if (!keeping) {
           kept('a library could not be read')
           originalKept = true
         } else if (keeping.length > 0) {
           kept(`${keeping.join(', ')} still play it`)
           originalHeldBy = keeping
+        } else if (musicHolds) {
+          kept(
+            musicHolds === 'plays' ? 'Apple Music still plays it' : 'Apple Music could not be read',
+          )
+          originalKept = true
         } else
           await deps.removeRenamedOriginal(job.inputPath, target).then(
             () => {
               sourceRetired = true
             },
             (e) => {
-              log.warn('process:track kept the original it could not retire', job.inputPath, e)
+              log.warn(
+                'process:track kept the source it could not remove after output',
+                job.inputPath,
+                e,
+              )
               kept('it could not be removed')
               originalKept = true
             },
