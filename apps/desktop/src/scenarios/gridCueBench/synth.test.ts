@@ -27,20 +27,52 @@ function riseMs(pcm: Float32Array, rate: number, aroundMs: number, windowMs = 5)
   return (best * 1000) / rate
 }
 
-// Energy below 150 Hz through four cascaded one-pole filters.
-function lowEnergy(pcm: Float32Array): number {
+// Four cascaded one-pole filters at 150 Hz: what a bass drum and a bass line leave behind.
+function lowBand(pcm: Float32Array): Float32Array {
   const a = 1 - Math.exp((-2 * Math.PI * 150) / 44100)
   const state = [0, 0, 0, 0]
-  let energy = 0
-  for (let i = 0; i < pcm.length; i++) {
-    let x = pcm[i]
+  return pcm.map((sample) => {
+    let x = sample
     for (let s = 0; s < 4; s++) {
       state[s] += a * (x - state[s])
       x = state[s]
     }
-    energy += x * x
-  }
-  return energy
+    return x
+  })
+}
+
+const energy = (pcm: Float32Array, fromMs = 0, toMs = Infinity): number => {
+  const from = Math.round((fromMs * 44100) / 1000)
+  const to = Math.min(pcm.length, Math.round((toMs * 44100) / 1000))
+  let sum = 0
+  for (let i = from; i < to; i++) sum += pcm[i] * pcm[i]
+  return sum
+}
+
+const lowEnergy = (pcm: Float32Array) => energy(lowBand(pcm))
+
+// Energy in the 20 ms after a moment minus the 20 ms before it.
+const energyRise = (pcm: Float32Array, ms: number) =>
+  energy(pcm, ms, ms + 20) - energy(pcm, ms - 20, ms)
+
+// Loudest sample in the 20 ms after a moment: how hard the bass line hits there.
+const peakWithin = (pcm: Float32Array, ms: number) => {
+  let peak = 0
+  for (let i = Math.round((ms * 44100) / 1000); i < ((ms + 20) * 44100) / 1000; i++)
+    peak = Math.max(peak, Math.abs(pcm[i]))
+  return peak
+}
+
+// The jump between consecutive samples at a moment: a struck instrument starts with one.
+const stepAt = (pcm: Float32Array, ms: number) => {
+  const i = Math.round((ms * 44100) / 1000)
+  return Math.abs(pcm[i] - pcm[i - 1])
+}
+
+function firstJumpMs(pcm: Float32Array, fromMs: number, toMs: number, threshold: number): number {
+  for (let i = Math.round((fromMs * 44100) / 1000); i < (toMs * 44100) / 1000; i++)
+    if (Math.abs(pcm[i] - pcm[i - 1]) > threshold) return (i * 1000) / 44100
+  throw new Error('no onset found')
 }
 
 const bytes = (pcm: Float32Array) => Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength)
@@ -76,6 +108,20 @@ describe('synthTrack', () => {
     const kicks = synthTrack(recipe({ sections: [{ kind: 'kicks', bars: 8 }] })).pcm
     const brk = synthTrack(recipe({ sections: [{ kind: 'break', bars: 8 }] })).pcm
     expect(lowEnergy(brk)).toBeLessThan(0.05 * lowEnergy(kicks))
+    const both = synthTrack(
+      recipe({
+        sections: [
+          { kind: 'kicks', bars: 4 },
+          { kind: 'break', bars: 4 },
+        ],
+      }),
+    )
+    const low = lowBand(both.pcm)
+    const rises = both.truth.beats.map((beat) => energyRise(low, beat.ms))
+    expect(Math.max(...rises.slice(16))).toBeLessThan(0.01 * Math.min(...rises.slice(1, 16)))
+    const breakFrom = both.truth.sections[1].fromMs
+    const padEnergy = energy(both.pcm, breakFrom, breakFrom + 1000)
+    expect(padEnergy).toBeGreaterThan(500)
     const mixed = synthTrack(
       recipe({
         sections: [
@@ -170,14 +216,171 @@ describe('synthTrack', () => {
     })
   })
 
-  it('reaches the last bar of a ramp at its target tempo', () => {
-    const r = recipe({
-      sections: [{ kind: 'kicks', bars: 16 }],
-      tempo: [{ kind: 'ramp', fromBar: 4, toBar: 8, toBpm: 160 }],
+  describe('keeps the truth in step with the audio', () => {
+    const period = (bpm: number) => 60000 / bpm
+    const gapsOf = (r: Recipe) => {
+      const { beats } = synthTrack(r).truth
+      return beats.slice(1).map((b, i) => b.ms - beats[i].ms)
+    }
+    const kicks = (bars: number) => [{ kind: 'kicks', bars }] satisfies Section[]
+
+    it('tightens every beat through a ramp and holds the target tempo after it', () => {
+      const r = recipe({
+        sections: kicks(16),
+        tempo: [{ kind: 'ramp', fromBar: 4, toBar: 8, toBpm: 160 }],
+      })
+      const gaps = gapsOf(r)
+      expect(gaps[15]).toBeCloseTo(period(140), 6)
+      expect(gaps[16]).toBeCloseTo(period(140), 6)
+      for (let i = 17; i < 32; i++) expect(gaps[i]).toBeLessThan(gaps[i - 1])
+      expect(gaps[31]).toBeGreaterThan(period(160))
+      for (let i = 32; i < 63; i++) expect(gaps[i]).toBeCloseTo(period(160), 6)
     })
-    const { beats } = synthTrack(r).truth
-    expect(beats[12].ms - beats[11].ms).toBeLessThan(60000 / 140)
-    expect(beats[40].ms - beats[39].ms).toBeCloseTo(60000 / 160, 6)
+
+    it('lists a zone for each bar of a ramp at the tempo that bar has', () => {
+      const r = recipe({
+        sections: kicks(16),
+        tempo: [{ kind: 'ramp', fromBar: 4, toBar: 8, toBpm: 160 }],
+      })
+      const { zones, beats } = synthTrack(r).truth
+      const ramp = zones.filter((z) => z.fromMs >= beats[16].ms)
+      expect(ramp.map((z) => z.bpm)).toEqual([140, 145, 150, 155, 160])
+      for (const [i, z] of ramp.entries()) expect(z.fromMs).toBeCloseTo(beats[16 + 4 * i].ms, 6)
+    })
+
+    it('numbers beats 1 to the bar length even when the pickup is longer than the bar', () => {
+      const numbers = synthTrack(recipe({ sections: kicks(2), pickupBeats: 5 })).truth.beats.map(
+        (b) => b.beat,
+      )
+      expect(numbers.slice(0, 6)).toEqual([4, 1, 2, 3, 4, 1])
+      expect(Math.min(...numbers)).toBe(1)
+    })
+
+    it('starts a new zone at a splice and reflects drift in the zone tempo', () => {
+      const spliced = synthTrack(
+        recipe({ sections: kicks(16), tempo: [{ kind: 'splice', atBar: 8, ms: 12 }] }),
+      ).truth
+      expect(spliced.zones).toHaveLength(2)
+      expect(spliced.zones[1].bpm).toBeCloseTo(140, 9)
+      expect(spliced.zones[1].fromMs).toBeCloseTo(spliced.beats[32].ms, 6)
+      const drifting = synthTrack(
+        recipe({ sections: kicks(16), tempo: [{ kind: 'drift', msPerMinute: 600 }] }),
+      ).truth
+      const real = 60000 / (drifting.beats[1].ms - drifting.beats[0].ms)
+      expect(drifting.zones[0].bpm).toBeCloseTo(real, 9)
+      expect(drifting.zones[0].bpm).toBeLessThan(140)
+    })
+
+    it('keeps a splice exactly its milliseconds when drift is on too', () => {
+      const drift = { kind: 'drift', msPerMinute: 600 } as const
+      const withoutSplice = synthTrack(recipe({ sections: kicks(16), tempo: [drift] })).truth.beats
+      const withSplice = synthTrack(
+        recipe({ sections: kicks(16), tempo: [drift, { kind: 'splice', atBar: 8, ms: 12 }] }),
+      ).truth.beats
+      expect(withSplice[31].ms).toBeCloseTo(withoutSplice[31].ms, 9)
+      expect(withSplice[32].ms - withoutSplice[32].ms).toBeCloseTo(12, 9)
+      expect(withSplice[63].ms - withoutSplice[63].ms).toBeCloseTo(12, 9)
+    })
+
+    it('composes a zone and a later splice instead of letting one override the other', () => {
+      const zone = { kind: 'zone', fromBar: 4, bpm: 150 } as const
+      const alone = synthTrack(recipe({ sections: kicks(16), tempo: [zone] })).truth.beats
+      const both = synthTrack(
+        recipe({ sections: kicks(16), tempo: [zone, { kind: 'splice', atBar: 8, ms: 10 }] }),
+      ).truth.beats
+      expect(both[20].ms - alone[20].ms).toBeCloseTo(0, 9)
+      expect(both[31].ms - alone[31].ms).toBeCloseTo(0, 9)
+      expect(both[32].ms - alone[32].ms).toBeCloseTo(10, 9)
+      expect(both[33].ms - both[32].ms).toBeCloseTo(period(150), 9)
+    })
+
+    it('starts a ramp from the tempo a zone before it left', () => {
+      const gaps = gapsOf(
+        recipe({
+          sections: kicks(16),
+          tempo: [
+            { kind: 'zone', fromBar: 2, bpm: 120 },
+            { kind: 'ramp', fromBar: 4, toBar: 8, toBpm: 160 },
+          ],
+        }),
+      )
+      expect(gaps[16]).toBeCloseTo(period(120), 6)
+    })
+
+    it('places the sixteenths of the beat before a splice without stretching them', () => {
+      const track = synthTrack(
+        recipe({
+          sections: kicks(4),
+          percussion: { denseOffKick: true },
+          tempo: [{ kind: 'splice', atBar: 2, ms: 40 }],
+        }),
+      )
+      const p = period(140)
+      const beforeSplice = track.truth.beats[7].ms
+      expect(stepAt(track.pcm, beforeSplice + p / 2)).toBeGreaterThan(0.25)
+      expect(track.truth.beats[8].ms - beforeSplice).toBeCloseTo(p + 40, 6)
+    })
+  })
+
+  it('never clips: the loudest sample of a drop-heavy track stays within full scale', () => {
+    const track = synthTrack(
+      recipe({
+        sections: [{ kind: 'drop', bars: 16 }],
+        percussion: { denseOffKick: true, sixteenthHats: true, offbeatBass: true },
+      }),
+    )
+    expect(track.pcm.reduce((peak, s) => Math.max(peak, Math.abs(s)), 0)).toBeLessThanOrEqual(1)
+  })
+
+  describe('percussion options', () => {
+    it('puts a bass line well above the kick a sixteenth after it for lateBassLouder', () => {
+      const track = synthTrack(
+        recipe({ sections: [{ kind: 'kicks', bars: 8 }], percussion: { lateBassLouder: true } }),
+      )
+      const sixteenth = 60000 / 140 / 4
+      for (const beat of track.truth.beats.slice(2)) {
+        expect(peakWithin(track.pcm, beat.ms + sixteenth)).toBeGreaterThan(
+          1.5 * peakWithin(track.pcm, beat.ms),
+        )
+      }
+    })
+
+    it('puts kick-shaped onsets off the beat and off the half beat for denseOffKick', () => {
+      const dense = synthTrack(
+        recipe({ sections: [{ kind: 'kicks', bars: 4 }], percussion: { denseOffKick: true } }),
+      )
+      const plain = synthTrack(recipe({ sections: [{ kind: 'kicks', bars: 4 }] }))
+      const p = 60000 / 140
+      for (const beat of dense.truth.beats.slice(1, 12)) {
+        for (const fraction of [0.25, 0.75]) {
+          const ms = beat.ms + fraction * p
+          expect(stepAt(dense.pcm, ms)).toBeGreaterThan(0.25)
+          expect(stepAt(plain.pcm, ms)).toBeLessThan(0.2)
+        }
+      }
+    })
+
+    it('delays the odd sixteenth hats by the given share of a sixteenth for shuffle', () => {
+      const build = {
+        bpm: 120,
+        firstBeatMs: 0,
+        sections: [{ kind: 'build', bars: 2 }] satisfies Section[],
+      }
+      const straight = synthTrack(recipe({ ...build }))
+      const swung = synthTrack(recipe({ ...build, percussion: { shuffle: 0.2 } }))
+      const sixteenth = 125
+      const lastBeat = straight.truth.beats[7].ms
+      const onset = (track: typeof straight, fraction: number) =>
+        firstJumpMs(
+          track.pcm,
+          lastBeat + fraction * sixteenth * 4 - 2,
+          lastBeat + fraction * sixteenth * 4 + 60,
+          0.04,
+        )
+      expect(onset(swung, 0.25) - onset(straight, 0.25)).toBeCloseTo(0.2 * sixteenth, 0)
+      expect(onset(swung, 0.5) - onset(straight, 0.5)).toBeCloseTo(0, 1)
+      expect(onset(swung, 0.75) - onset(straight, 0.75)).toBeCloseTo(0.2 * sixteenth, 0)
+    })
   })
 })
 

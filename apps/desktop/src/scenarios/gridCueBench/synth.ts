@@ -78,24 +78,37 @@ function addPad(out: Float32Array, from: number, to: number, gain: number): void
   }
 }
 
-function beatTimes(recipe: Recipe, beatsPerBar: number, total: number): number[] {
+interface BeatClock {
+  ms: number[]
+  // Beat times before any splice: sub-beat events interpolate on these so a splice never stretches
+  // the beat that ends at it.
+  unspliced: number[]
+  driftFactor: number
+  bpmAt: (beat: number) => number
+}
+
+function beatClock(recipe: Recipe, beatsPerBar: number, total: number): BeatClock {
   const pickup = recipe.pickupBeats ?? 0
   const changes = recipe.tempo ?? []
-  const drift = changes.find((c) => c.kind === 'drift')?.msPerMinute ?? 0
-  const bpmAt = (beat: number): number => {
-    const bar = Math.floor((beat - pickup) / beatsPerBar)
-    const barPosition = (beat - pickup) / beatsPerBar
+  const driftFactor = 1 + (changes.find((c) => c.kind === 'drift')?.msPerMinute ?? 0) / 60000
+  // Changes compose in the order they are listed: a ramp starts from the tempo the earlier
+  // changes left at its first bar.
+  const bpmWith = (count: number, barPosition: number): number => {
     let bpm = recipe.bpm
-    for (const change of changes) {
-      if (change.kind === 'zone' && bar >= change.fromBar) bpm = change.bpm
-      if (change.kind === 'ramp' && bar >= change.toBar) bpm = change.toBpm
-      if (change.kind === 'ramp' && bar < change.toBar && barPosition >= change.fromBar) {
-        const progress = (barPosition - change.fromBar) / (change.toBar - change.fromBar)
-        bpm = recipe.bpm + (change.toBpm - recipe.bpm) * progress
+    for (const [k, change] of changes.slice(0, count).entries()) {
+      if (change.kind === 'zone' && barPosition >= change.fromBar) bpm = change.bpm
+      if (change.kind === 'ramp') {
+        if (barPosition >= change.toBar) bpm = change.toBpm
+        else if (barPosition >= change.fromBar) {
+          const from = bpmWith(k, change.fromBar)
+          const progress = (barPosition - change.fromBar) / (change.toBar - change.fromBar)
+          bpm = from + (change.toBpm - from) * progress
+        }
       }
     }
     return bpm
   }
+  const bpmAt = (beat: number) => bpmWith(changes.length, (beat - pickup) / beatsPerBar)
   const spliceAt = (beat: number): number =>
     changes.reduce(
       (sum, c) =>
@@ -103,13 +116,52 @@ function beatTimes(recipe: Recipe, beatsPerBar: number, total: number): number[]
       0,
     )
   const origin = (recipe.leadSilenceMs ?? 0) + recipe.firstBeatMs
-  const times: number[] = []
+  const ms: number[] = []
+  const unspliced: number[] = []
   let elapsed = 0
   for (let beat = 0; beat <= total; beat++) {
-    times.push(origin + (elapsed + spliceAt(beat)) * (1 + drift / 60000))
+    unspliced.push(origin + elapsed * driftFactor)
+    ms.push(origin + elapsed * driftFactor + spliceAt(beat))
     elapsed += 60000 / bpmAt(beat)
   }
-  return times
+  return { ms, unspliced, driftFactor, bpmAt }
+}
+
+function zonesOf(
+  recipe: Recipe,
+  clock: BeatClock,
+  beatsPerBar: number,
+  pickup: number,
+): Truth['zones'] {
+  const bars = new Set<number>()
+  for (const change of recipe.tempo ?? []) {
+    if (change.kind === 'zone') bars.add(change.fromBar)
+    if (change.kind === 'splice') bars.add(change.atBar)
+    if (change.kind === 'ramp')
+      for (let bar = change.fromBar; bar <= change.toBar; bar++) bars.add(bar)
+  }
+  if (pickup > 0) bars.add(0)
+  const zoneAt = (beat: number) => ({
+    fromMs: clock.ms[beat],
+    bpm: clock.bpmAt(beat) / clock.driftFactor,
+  })
+  return [
+    zoneAt(0),
+    ...[...bars]
+      .filter((bar) => bar > 0 || pickup > 0)
+      .sort((x, y) => x - y)
+      .map((bar) => zoneAt(pickup + bar * beatsPerBar)),
+  ]
+}
+
+// A drop stacks kick, hat and pad on beat 1 and can pass full scale, which a 16-bit WAV would clip.
+// Only an overshooting track is scaled, and the scale depends on nothing but its own samples.
+function limitPeak(pcm: Float32Array): void {
+  let peak = 0
+  for (let i = 0; i < pcm.length; i++) peak = Math.max(peak, Math.abs(pcm[i]))
+  if (peak <= 1) return
+  const scale = 0.99 / peak
+  for (let i = 0; i < pcm.length; i++) pcm[i] *= scale
 }
 
 export function synthTrack(recipe: Recipe): SynthTrack {
@@ -118,16 +170,18 @@ export function synthTrack(recipe: Recipe): SynthTrack {
   const percussion = recipe.percussion ?? {}
   const barBeats = recipe.sections.reduce((sum, s) => sum + s.bars * beatsPerBar, 0)
   const total = pickup + barBeats
-  const ms = beatTimes(recipe, beatsPerBar, total)
+  const clock = beatClock(recipe, beatsPerBar, total)
+  const { ms } = clock
   const durationMs = ms[total] + (recipe.tailSilenceMs ?? 0)
   const pcm = new Float32Array(Math.ceil((durationMs * SR) / 1000))
   const rnd = noiseSource(recipe.seed ?? 1)
   const at = (beat: number, fraction: number) =>
-    sample(ms[beat] + fraction * (ms[beat + 1] - ms[beat]))
+    sample(ms[beat] + fraction * (clock.unspliced[beat + 1] - clock.unspliced[beat]))
 
   const sections: Truth['sections'] = []
   const kickMs: number[] = []
-  let sound = null as { from: number; until: number } | null
+  let soundFrom: number | undefined
+  let soundUntil: number | undefined
   let bar = 0
 
   for (const [index, section] of recipe.sections.entries()) {
@@ -137,7 +191,8 @@ export function synthTrack(recipe: Recipe): SynthTrack {
     sections.push({ kind: section.kind, fromMs: ms[barStart], bar })
     bar += section.bars
     if (section.kind === 'silence') continue
-    sound = { from: sound?.from ?? ms[from], until: ms[to] }
+    soundFrom ??= ms[from]
+    soundUntil = ms[to]
     const limit = sample(ms[to])
     if (HAS_PAD.has(section.kind)) addPad(pcm, sample(ms[from]), limit, PAD_GAIN[section.kind])
     const kicking = HAS_KICK.has(section.kind)
@@ -174,16 +229,11 @@ export function synthTrack(recipe: Recipe): SynthTrack {
 
   const beats = ms.slice(0, total).map((time, i) => ({
     ms: time,
-    beat: ((beatsPerBar - pickup + i) % beatsPerBar) + 1,
+    beat: ((((beatsPerBar - pickup + i) % beatsPerBar) + beatsPerBar) % beatsPerBar) + 1,
   }))
-  const zones = [{ fromMs: ms[0], bpm: recipe.bpm }]
-  for (const change of recipe.tempo ?? []) {
-    if (change.kind === 'zone')
-      zones.push({ fromMs: ms[pickup + change.fromBar * beatsPerBar], bpm: change.bpm })
-    if (change.kind === 'ramp')
-      zones.push({ fromMs: ms[pickup + change.toBar * beatsPerBar], bpm: change.toBpm })
-  }
-  zones.sort((a, b) => a.fromMs - b.fromMs)
+  const zones = zonesOf(recipe, clock, beatsPerBar, pickup)
+
+  limitPeak(pcm)
 
   return {
     pcm,
@@ -191,8 +241,8 @@ export function synthTrack(recipe: Recipe): SynthTrack {
     truth: {
       beats,
       zones,
-      soundFromMs: sound?.from ?? durationMs,
-      soundUntilMs: sound?.until ?? durationMs,
+      soundFromMs: soundFrom ?? durationMs,
+      soundUntilMs: soundUntil ?? durationMs,
       firstKickMs: kickMs[0] ?? null,
       lastKickMs: kickMs[kickMs.length - 1] ?? null,
       sections,
