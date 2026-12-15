@@ -1413,6 +1413,8 @@
         "undo": "Deshacer",
         "undoSkipped_one": "{{count}} ha cambiado desde entonces y no se toca",
         "undoSkipped_other": "{{count}} han cambiado desde entonces y no se tocan",
+        "undoUnknown_one": "{{count}} en otro programa no se puede deshacer",
+        "undoUnknown_other": "{{count}} en otros programas no se pueden deshacer",
         "undoFailed": "No se pudo deshacer. Los cues siguen guardados",
         "programs_one": "{{count}} programa",
         "programs_other": "{{count}} programas"

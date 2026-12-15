@@ -321,6 +321,30 @@ export interface MarksDone {
   befores: MarksBefore[]
 }
 
+// A second accept on the same selection, such as the doubtful ones after Solo los seguros,
+// joins the first instead of taking its Deshacer: undo puts each track back as it was before
+// the first, and knows the newest save as its own.
+export function joinMarksDone(earlier: MarksDone | null, next: MarksDone): MarksDone {
+  if (!earlier || earlier.forIds !== next.forIds) return next
+  const later = new Map(next.befores.map((b) => [b.contentId, b]))
+  const known = new Set(earlier.befores.map((b) => b.contentId))
+  const saved = { ...earlier.saved }
+  for (const [id, cues] of Object.entries(next.saved)) saved[id] = (saved[id] ?? 0) + cues
+  return {
+    forIds: next.forIds,
+    saved,
+    pending: next.pending,
+    programs: [...new Set([...earlier.programs, ...next.programs])],
+    befores: [
+      ...earlier.befores.map((b) => {
+        const newer = later.get(b.contentId)
+        return newer ? { ...b, wrote: newer.wrote } : b
+      }),
+      ...next.befores.filter((b) => !known.has(b.contentId)),
+    ],
+  }
+}
+
 // The line and its Deshacer belong to the selection they were made for, and come back with it.
 let marksDone: MarksDone | null = null
 const listeners = new Set<() => void>()

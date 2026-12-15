@@ -153,6 +153,7 @@ function setup(
   const changeSettings = (over: Partial<Settings>) => rerender(tree(over))
   const changeTargets = (shown: typeof TARGETS) => rerender(tree({}, shown))
   return {
+    client,
     saveRekordboxCues,
     askToApply,
     calls,
@@ -1108,6 +1109,25 @@ describe('Cues over several selected tracks', () => {
     )
   })
 
+  // Nothing happened to a twin whose earlier cues were never read: saying it changed since
+  // would send the DJ looking for an edit that was never made.
+  it('says apart a twin it cannot put back for not knowing what it had, instead of calling it changed', async () => {
+    const T1 = 'traktor:M/:m/:a.wav'
+    const cues: Record<string, TrackCues['cues']> = {}
+    const { saveRekordboxCues, client } = setup({ '/m/a.wav': { traktor: T1 } }, TARGETS, cues)
+    saveRekordboxCues.mockImplementation(async (reqs) => {
+      client.removeQueries({ queryKey: ['rekordbox-track-cues', T1] })
+      for (const r of reqs) cues[r.contentId] = r.wanted.map((w, i) => ({ ...w, id: `n${i}` }))
+    })
+    proposeBoth()
+    fireEvent.click(screen.getByTestId('cues-batch-accept'))
+    fireEvent.click(await screen.findByTestId('cues-marks-done-undo'))
+    expect(await screen.findByTestId('cues-marks-undo-unknown')).toHaveTextContent(
+      i18n.t('editor.cues.marks.undoUnknown', { count: 1 }),
+    )
+    expect(screen.queryByTestId('cues-marks-undo-skipped')).toBeNull()
+  })
+
   it('counts a track edited while its save ran among the saved ones, since the program has its cues', async () => {
     const { saveRekordboxCues } = setup()
     saveRekordboxCues.mockImplementation(async () => {
@@ -1323,6 +1343,74 @@ describe('Cues over several selected tracks', () => {
       kind: 'proposed',
       proposals: [{ ms: bar(128), sure: false, quietBars: 1 }],
     })
+  })
+
+  // The doubtful ones accepted after Solo los seguros: one Deshacer must still reach the sure
+  // ones saved first, or they could only be taken back one track at a time.
+  it('joins a second accept on the same selection to the first, so Deshacer puts back what the tracks had before both', async () => {
+    const cues: Record<string, TrackCues['cues']> = {}
+    const { saveRekordboxCues } = setup({}, TARGETS, cues)
+    readBackWrites(saveRekordboxCues, cues)
+    const all = [
+      { ms: bar(64), sure: true, quietBars: 8 },
+      { ms: bar(128), sure: false, quietBars: 1 },
+    ]
+    act(() => keepAutoMark('103', { kind: 'proposed', proposals: all }))
+    fireEvent.click(screen.getByTestId('cues-batch-accept-options'))
+    fireEvent.click(screen.getByTestId('cues-batch-accept-sure'))
+    await screen.findByTestId('cues-marks-done')
+    await waitFor(() => expect(screen.getByTestId('cues-batch-accept')).toBeEnabled())
+    fireEvent.click(screen.getByTestId('cues-batch-accept'))
+    await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalledTimes(2))
+    await waitFor(() =>
+      expect(screen.getByTestId('cues-marks-done')).toHaveTextContent(
+        i18n.t('editor.cues.marks.savedIn', {
+          cues: i18n.t('editor.cues.marks.saved', { count: 2 }),
+          count: 1,
+        }),
+      ),
+    )
+    fireEvent.click(screen.getByTestId('cues-marks-done-undo'))
+    await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalledTimes(3))
+    expect(saveRekordboxCues.mock.calls[2][0].map((r) => [r.contentId, r.wanted])).toEqual([
+      ['103', []],
+    ])
+    await waitFor(() => expect(autoMarkOf('103')).toEqual({ kind: 'proposed', proposals: all }))
+  })
+
+  // The ✓ line above would read as the result of the accept that just failed.
+  it('drops an earlier line when the next accept is refused', async () => {
+    const { saveRekordboxCues } = setup()
+    act(() =>
+      keepAutoMark('104', {
+        kind: 'proposed',
+        proposals: [{ ms: bar(32), sure: true, quietBars: 8 }],
+      }),
+    )
+    fireEvent.click(screen.getByTestId('cues-batch-accept'))
+    await screen.findByTestId('cues-marks-done')
+    saveRekordboxCues.mockRejectedValueOnce(new Error('closed'))
+    act(() =>
+      keepAutoMark('103', {
+        kind: 'proposed',
+        proposals: [{ ms: bar(64), sure: true, quietBars: 8 }],
+      }),
+    )
+    fireEvent.click(screen.getByTestId('cues-batch-accept'))
+    await screen.findByTestId('cues-batch-save-failed')
+    expect(screen.queryByTestId('cues-marks-done')).toBeNull()
+  })
+
+  it('says the save failed under the selection it ran on only, and again when that selection comes back', async () => {
+    const { saveRekordboxCues, changeTargets } = setup()
+    saveRekordboxCues.mockRejectedValueOnce(new Error('closed'))
+    proposeBoth()
+    fireEvent.click(screen.getByTestId('cues-batch-accept'))
+    await screen.findByTestId('cues-batch-save-failed')
+    changeTargets([TARGETS[0]])
+    expect(screen.queryByTestId('cues-batch-save-failed')).toBeNull()
+    changeTargets(TARGETS)
+    expect(screen.getByTestId('cues-batch-save-failed')).toBeInTheDocument()
   })
 
   it('accepts every proposal from the menu entry for all of them', async () => {

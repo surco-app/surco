@@ -1413,6 +1413,8 @@
         "undo": "Undo",
         "undoSkipped_one": "{{count}} changed since and is left as it is",
         "undoSkipped_other": "{{count}} changed since and are left as they are",
+        "undoUnknown_one": "{{count}} in another program can't be undone",
+        "undoUnknown_other": "{{count}} in other programs can't be undone",
         "undoFailed": "Could not undo. The cues are still saved",
         "programs_one": "{{count}} program",
         "programs_other": "{{count}} programs"

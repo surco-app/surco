@@ -1413,6 +1413,8 @@
         "undo": "Annulla",
         "undoSkipped_one": "{{count}} è cambiato da allora e resta com'è",
         "undoSkipped_other": "{{count}} sono cambiati da allora e restano come sono",
+        "undoUnknown_one": "{{count}} in un altro programma non si può annullare",
+        "undoUnknown_other": "{{count}} in altri programmi non si possono annullare",
         "undoFailed": "Impossibile annullare. I cue restano salvati",
         "programs_one": "{{count}} programma",
         "programs_other": "{{count}} programmi"
