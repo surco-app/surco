@@ -19264,6 +19264,41 @@ describe('App player mode', () => {
       expect(deckA.paused).toBe(true)
     })
 
+    // The DJ goes on browsing while a track plays: another playlist opens with no row picked
+    // and without the track heard. It is still what the DJ is hearing, so A takes it, or the
+    // decks opened empty with the small player sounding under them.
+    it('hands the small player over from a playlist opened after it started, with no row picked', async () => {
+      openTraktor(
+        vi.fn<Api['cues']['trackCues']>(analysed),
+        vi
+          .fn<ProgramReads['playlist']>()
+          .mockImplementation(async (id) =>
+            id === 'u2' ? [entry('/m/a.wav')] : [entry('/m/a.wav'), entry('/m/b.wav')],
+          ),
+        [
+          { id: 'u1', name: 'Saturday', kind: 'playlist', count: 2 },
+          { id: 'u2', name: 'Sunday', kind: 'playlist', count: 1 },
+        ],
+      )
+      Object.assign(window.api, { onCueProfileChanged: () => () => {} })
+      await openPlaylist()
+      fireEvent.click(screen.getAllByTestId('track-row')[1])
+      fireEvent.doubleClick(screen.getAllByTestId('track-row')[1])
+      const small = screen.getByTestId('app-root').querySelector('audio') as HTMLAudioElement
+      await waitFor(() => expect(small.paused).toBe(false))
+      fireEvent.click(screen.getByTestId('source-node-u2'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+      expect(small.paused).toBe(false)
+      toPlayer()
+      await waitFor(() => expect(elements.length).toBeGreaterThan(0))
+      await act(async () => {
+        await deckEngine.land()
+      })
+      await waitFor(() => expect(screen.queryByTestId('player')).toBeNull())
+      expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('b.wav')
+      expect(small.paused).toBe(true)
+    })
+
     // The small player started while A waits for its place stops the decks, as any start of it
     // does: that is no DJ pausing A, so A still takes the track over playing on with it.
     it('hands the small player over playing when it starts while A waits for its place', async () => {
