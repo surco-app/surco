@@ -208,10 +208,10 @@ function dropMetrics(proposals: DropProposal[], truth: Truth): CueMetrics['drops
   }
 }
 
-// Every expected cue exact and nothing else, the three properties that must always hold, and
-// every true drop heard right: a track with no drop left alone is perfect. A missing cue needs
-// no clause of its own: each expected cue is exact, off by a beat or bars, or missing, so one
-// missing leaves fewer exact than expected.
+// A track's cues are perfect when every expected cue is exact, none is extra, none sits in
+// silence, outside the track or off the 1, and every true drop was heard right. A track with no
+// drop and nothing proposed is perfect. Missing cues need no check of their own, because a
+// missing cue leaves fewer exact cues than expected.
 export function perfectOf(drops: CueMetrics['drops'], cues: CueMetrics['cues']): boolean {
   return (
     cues.exact === cues.expected &&

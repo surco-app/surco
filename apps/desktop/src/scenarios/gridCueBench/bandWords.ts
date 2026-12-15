@@ -65,10 +65,11 @@ class Stage {
   }
 }
 
-// The tracks the app reads are stereo, where the graph's pan returns the signal at gain 1, so the
-// mono pcm is modelled as a stereo file with L = R (a mono file would read 3 dB low).
 // The bench cannot launch ffmpeg for every synthetic track, so this twins the BANDS graph of
 // cueWaveWords.ts; the parity test in bandWords.test.ts runs both on the same track.
+//
+// The tracks the app reads are stereo, where the graph's pan returns the signal at gain 1, so the
+// mono pcm is modelled as a stereo file with L = R (a mono file would read 3 dB low).
 export function wordsOf(pcm: Float32Array, sampleRate: number): Uint16Array {
   const low = biquad('low', LOW_EDGE, sampleRate)
   const high = biquad('high', LOW_EDGE, sampleRate)
