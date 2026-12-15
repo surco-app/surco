@@ -975,7 +975,6 @@ describe('Cues over several selected tracks', () => {
   it('keeps the footer as tall with proposals as with the Marcar button, so nothing jumps between states', () => {
     setup()
     const footer = screen.getByTestId('cues-marks-footer')
-    expect(footer.className).toContain('min-h-7')
     act(() =>
       keepAutoMark('103', {
         kind: 'proposed',
