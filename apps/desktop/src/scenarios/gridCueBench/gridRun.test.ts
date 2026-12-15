@@ -131,6 +131,14 @@ describe('largestJump', () => {
     expect(largestJump(doubled, truth)).toBeCloseTo(0, 6)
   })
 
+  // The fold that hides half a beat also hides a real step of a quarter beat or more: below it a
+  // step reads whole, at half a beat it reads as none.
+  it('reads a 50 ms step whole and a step of exactly half a beat as none', () => {
+    const steppedBy = (ms: number) => truth.map((t, i) => (i < 32 ? t : t + ms))
+    expect(largestJump(steppedBy(50), truth)).toBeCloseTo(50, 6)
+    expect(largestJump(steppedBy(250), truth)).toBeCloseTo(0, 6)
+  })
+
   it('has nothing to say with fewer than two lines', () => {
     expect(largestJump([1000], truth)).toBeNull()
   })

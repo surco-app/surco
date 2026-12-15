@@ -146,7 +146,9 @@ export function beatErrors(beats: number[], truth: number[]): Errors | null {
 
 // A line near half a beat off flips its nearest true beat, and a double-tempo grid's every
 // other line sits half a beat off by construction, so the change from one line to the next is
-// taken modulo half the local true period: what is left is a step the audio does not take.
+// taken modulo half the local true period: what is left is a step the audio does not take. The
+// fold has a cost: a real step of about a quarter beat or more folds too, and a step of exactly
+// half a beat reads as none.
 export function largestJump(lines: number[], truth: number[]): number | null {
   if (lines.length < 2 || truth.length < 2) return null
   const halfPeriodAt = (i: number) => {
