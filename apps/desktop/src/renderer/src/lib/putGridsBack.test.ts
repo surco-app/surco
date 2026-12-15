@@ -264,6 +264,32 @@ describe('whether the program took the grid Surco saved', () => {
     expect(await gridTaken(client, '201', left)).toBe(false)
   })
 
+  // The save of track 209918178 resolved with rekordbox closed and about to refuse it for its
+  // hot cues. Read at once, the save was still in the queue and passed for one that waits.
+  it('lets the program be done with the save before taking one in the queue for one that waits', async () => {
+    const before = { ...leftRead('201'), grid: gridBeats(OLD, DURATION_MS) }
+    const queued: Record<string, QueuedCues> = { '201': queuedLeft }
+    const { client } = setup({ '201': before }, queued)
+    let refuse = (): void => {}
+    const settle = vi.fn<Api['cues']['settle']>(
+      () =>
+        new Promise((resolve) => {
+          refuse = () => {
+            delete queued['201']
+            resolve()
+          }
+        }),
+    )
+    window.api.cues.settle = settle
+    const taken = gridTaken(client, '201', left)
+    await Promise.resolve()
+    expect(settle).toHaveBeenCalledWith('201')
+    expect(window.api.cues.queued).not.toHaveBeenCalled()
+    expect(window.api.cues.trackCues).not.toHaveBeenCalled()
+    refuse()
+    expect(await taken).toBe(false)
+  })
+
   it('is not taken when the track is gone', async () => {
     const { client } = setup({})
     expect(await gridTaken(client, '201', left)).toBe(false)

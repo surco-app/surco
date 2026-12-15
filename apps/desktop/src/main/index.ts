@@ -2208,6 +2208,7 @@ function registerIpc(): void {
     twins: (file) =>
       libraryTracksOf(file, libraryLocations(), { realPath: (p: string) => realpathSync(p) }),
     sources: cueSources,
+    settle: (program) => programQueues[program].settle(),
   })
   commentsWriting = comments.commentsWriting
   stopComments = comments.stopComments

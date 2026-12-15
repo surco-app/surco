@@ -24,11 +24,14 @@ const queuedAsLeft = (queued: QueuedCues, left: GridLeft): boolean =>
 
 // rekordbox answers a save it refuses with a notice and not an error, so a save that resolved
 // says nothing: the grid reached the track only if the track reads as saved, or the save waits.
+// A save resolves with its apply only started, so the program is let finish first: until then
+// a save about to be refused is still in the queue.
 export async function gridTaken(
   client: QueryClient,
   contentId: string,
   left: GridLeft,
 ): Promise<boolean> {
+  await window.api.cues.settle(contentId)
   const [read, queued] = await Promise.all([
     client.fetchQuery({ ...trackCuesQuery(contentId), staleTime: 0 }),
     client.fetchQuery({ ...queuedCuesQuery(contentId), staleTime: 0 }),

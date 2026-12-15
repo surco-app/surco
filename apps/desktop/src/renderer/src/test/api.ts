@@ -326,6 +326,7 @@ const NO_CUES: CuesApi = {
   queued: async () => null,
   undo: async () => {},
   save: async () => {},
+  settle: async () => {},
   saveComments: async () => ({ failed: [], unwritten: [] }),
   cancelComments: async () => {},
   onCommentProgress: () => () => {},

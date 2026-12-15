@@ -115,6 +115,9 @@ export interface CuesApi {
   queued: (contentId: string) => Promise<QueuedCues | null>
   undo: (contentId: string) => Promise<void>
   save: (reqs: SaveCuesRequest[]) => Promise<void>
+  // Done once the program of this track is through applying what was saved so far. A save
+  // resolves before that, so what it left is only worth reading after this.
+  settle: (contentId: string) => Promise<void>
   saveComments: (
     items: SaveCommentRequest[],
     toFile: boolean,
