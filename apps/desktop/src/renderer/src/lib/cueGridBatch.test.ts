@@ -821,6 +821,25 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     expect(entryOf('201')?.state.kind).toBe('adjusted')
   })
 
+  // A track Surco set aside last week is still in doubt. Undoing today's batch on a selection
+  // that holds it took its entry out of To review, and nothing told the doubt was ever there.
+  it('leaves the entry of a track set aside by an earlier batch when this one is undone', async () => {
+    const read = readOn('201', LATE)
+    const reads = { '201': read, '203': readOn('203', CLUB_ROBBERS) }
+    const { client, save } = saving(reads)
+    window.api.cues.gridFit = vi.fn<Api['cues']['gridFit']>(async (id) =>
+      id === '203' ? { bpm: 137.9, firstMs: 0 } : ON_KICKS,
+    )
+    await runGridBatch(client, [targetOf('203')], settings)
+    expect(entryOf('203')?.state.kind).toBe('aside')
+    resetCueSession()
+    await new Promise((r) => setTimeout(r, 5))
+    await runGridBatch(client, [targetOf('201')], settings)
+    reads['201'] = tookIt(read, save.mock.calls[0][0][0])
+    expect((await undoAdjustedGrids(client, ['201', '203'], settings)).back).toEqual(['201'])
+    expect(reviews.entries.map((e) => e.contentId)).toEqual(['203'])
+  })
+
   // The way back lived in the session only, so closing Surco made every batch permanent.
   it('undoes from the entries alone, after a restart, and takes the set-aside ones out too', async () => {
     const read = readOn('201', LATE)

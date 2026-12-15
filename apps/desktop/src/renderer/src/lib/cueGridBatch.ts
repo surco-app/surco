@@ -182,22 +182,26 @@ const asideOf = (
   settings: CollectionSettings,
   target: AutoMarkTarget,
   reason: (GridAdjust & { kind: 'review' })['reason'],
+  at: number,
 ): GridReviewEntry => ({
   ...gridRefIn(settings, target.contentId),
   path: target.path,
   label: target.label,
-  at: Date.now(),
+  at,
   state: { kind: 'aside', reason },
 })
 
 // What the batch left for the DJ to look at by hand goes to To review, with the reason.
+// at is the moment of the batch, one for every entry it leaves: undoing the batch takes out
+// what it set aside by that moment, and nothing an earlier one did.
 export async function keepGridAsides(
   targets: AutoMarkTarget[],
   settings: CollectionSettings,
+  at = Date.now(),
 ): Promise<void> {
   const asides = targets.flatMap((target) => {
     const adjust = gridAdjusts().get(target.contentId)
-    return adjust?.kind === 'review' ? [asideOf(settings, target, adjust.reason)] : []
+    return adjust?.kind === 'review' ? [asideOf(settings, target, adjust.reason, at)] : []
   })
   if (asides.length > 0) await window.api.gridReviews.add(asides)
 }
@@ -229,6 +233,7 @@ export async function saveAdjustedGrids(
   targets: AutoMarkTarget[],
   settings: TwinSettings & CollectionSettings,
   which: 'untouched' | 'pending' = 'untouched',
+  at = Date.now(),
 ): Promise<GridSave> {
   const mine = targets.flatMap((target) => {
     const adjust = gridAdjusts().get(target.contentId)
@@ -273,7 +278,7 @@ export async function saveAdjustedGrids(
     if ((await gridTaken(client, contentId, was.left)) === false) {
       const reason = { kind: 'unsaved' } as const
       keepGridAdjust(contentId, { kind: 'review', reason })
-      entries.push(asideOf(settings, target, reason))
+      entries.push(asideOf(settings, target, reason, at))
       continue
     }
     keepGridAdjust(contentId, { ...adjust, saved: true })
@@ -282,7 +287,7 @@ export async function saveAdjustedGrids(
       ...gridRefIn(settings, contentId),
       path,
       label,
-      at: Date.now(),
+      at,
       state: { kind: 'adjusted', ...measured, was: { grid, cues, flowId }, left },
     })
   }
@@ -308,8 +313,14 @@ export async function undoAdjustedGrids(
       ? { back: [], skipped: [], failed: false }
       : await putGridsBack(client, settings, await savableOf(ids), saved)
   const done = contentIds.filter((id) => !ids.includes(id) || put.back.includes(id))
-  const stored = new Set(reviews.entries.map((e) => e.contentId))
-  const gone = done.filter((id) => stored.has(id))
+  // Of what was set aside, only what the batches now gone left: an entry from an earlier one
+  // tells a doubt that still stands.
+  const undone = new Set(
+    reviews.entries.filter((e) => isAdjusted(e) && put.back.includes(e.contentId)).map((e) => e.at),
+  )
+  const gone = reviews.entries
+    .filter((e) => done.includes(e.contentId) && (isAdjusted(e) || undone.has(e.at)))
+    .map((e) => e.contentId)
   if (gone.length > 0)
     await window.api.gridReviews.remove(gone.map((id) => gridRefIn(settings, id)))
   undoGridAdjusts(done)
