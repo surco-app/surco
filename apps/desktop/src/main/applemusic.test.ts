@@ -58,6 +58,7 @@ import {
   musicFileLocations,
   musicListsFiles,
   musicMayHoldFile,
+  musicPlaysFile,
   oneMusicLookup,
   parseFileLocations,
   parseFileNames,
@@ -2024,6 +2025,46 @@ describe('musicListsFiles', () => {
     const asked = (script: string) => run.mock.calls.filter(([s]) => s === script).length
     expect(asked(buildMusicRunningScript())).toBe(1)
     expect(asked(whileMusicOpen(buildFileNamesScript()))).toBe(1)
+  })
+})
+
+// Before a loose source is removed for good after output: an entry Music names after the file,
+// or one renamed inside Music, has no title to be found by, so every location is read.
+describe('musicPlaysFile', () => {
+  const RS = '\u001e'
+  const FS = '\u001f'
+  const PID = '6E592CFE07A6246A'
+  const open = (locations: string) =>
+    vi.fn(async (script: string): Promise<string> => {
+      if (script === buildMusicRunningScript()) return 'true'
+      if (script === buildFileLocationsAllScript()) return locations
+      throw new Error(`unexpected script: ${script.slice(0, 40)}`)
+    })
+
+  it('finds the entry by its file, whatever it is named', async () => {
+    const run = open([`${PID}${FS}/m/Untitled.wav`, `${PID}${FS}/m/b.wav`].join(RS))
+    await expect(musicPlaysFile('/m/Untitled.wav', run)).resolves.toBe(true)
+    await expect(musicPlaysFile('/m/other.wav', run)).resolves.toBe(false)
+  })
+
+  it('matches the spelling the key folds together', async () => {
+    const run = open(`${PID}${FS}/m/Cafe\u0301.wav`)
+    await expect(musicPlaysFile('/m/Café.wav', run)).resolves.toBe(true)
+  })
+
+  // Neither the saved library nor the media folder can say by file whether a closed Music
+  // plays it, and opening Music would take the DJ to its window: the source stays.
+  it('rejects for a closed Music without opening it', async () => {
+    const run = vi.fn(async (script: string) => {
+      if (script === buildMusicRunningScript()) return 'false'
+      throw new Error('Music was asked')
+    })
+    await expect(musicPlaysFile('/m/a.wav', run)).rejects.toThrow()
+    expect(run.mock.calls.every(([script]) => script === buildMusicRunningScript())).toBe(true)
+  })
+
+  it('rejects when the library changed during the read', async () => {
+    await expect(musicPlaysFile('/m/a.wav', open('changed'))).rejects.toThrow()
   })
 })
 

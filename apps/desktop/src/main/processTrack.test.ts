@@ -6449,11 +6449,11 @@ describe('removes the loose source once it is in the output folder', () => {
   // the write, and the libraries read at retire time do not include it.
   it('keeps a source Apple Music still plays', async () => {
     const info = vi.spyOn(log, 'info').mockImplementation(() => {})
-    const findAppleMusicEntry = vi.fn(async () => ({ persistentId: 'P1', label: 'Song' }))
-    const deps = retiring({ settings: on, platform: 'darwin', findAppleMusicEntry })
+    const musicPlaysFile = vi.fn(async () => true)
+    const deps = retiring({ settings: on, platform: 'darwin', musicPlaysFile })
     const result = await runProcessTrack(job(), deps)
 
-    expect(findAppleMusicEntry).toHaveBeenCalledWith('/in/song.wav', {}, 'ifHeld')
+    expect(musicPlaysFile).toHaveBeenCalledWith('/in/song.wav')
     expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
     expect(result.originalKept).toBe(true)
     expect(result.sourceRetired).toBeUndefined()
@@ -6473,7 +6473,11 @@ describe('removes the loose source once it is in the output folder', () => {
   })
 
   it('keeps the source on macOS when no Apple Music lookup is wired', async () => {
-    const deps = retiring({ settings: on, platform: 'darwin' })
+    const deps = retiring({
+      settings: on,
+      platform: 'darwin',
+      findAppleMusicEntry: vi.fn(async () => undefined),
+    })
     const result = await runProcessTrack(job(), deps)
 
     expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
@@ -6481,12 +6485,29 @@ describe('removes the loose source once it is in the output folder', () => {
     expect(result.sourceRetired).toBeUndefined()
   })
 
+  // An untagged WAV Music named after its file, a track renamed inside Music: a lookup by
+  // title misses them, so Music is asked by the file itself.
+  it('keeps a source Music plays under a name the title lookup does not find', async () => {
+    const deps = retiring({
+      settings: on,
+      platform: 'darwin',
+      findAppleMusicEntry: vi.fn(async () => undefined),
+      musicPlaysFile: vi.fn(async () => true),
+    })
+    const result = await runProcessTrack(job(), deps)
+
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.originalKept).toBe(true)
+    expect(result.sourceRetired).toBeUndefined()
+  })
+
+  // A closed Music cannot say by file whether it plays the source, and is not opened for it.
   it('keeps the source when Apple Music cannot say whether it plays it', async () => {
     const deps = retiring({
       settings: on,
       platform: 'darwin',
-      findAppleMusicEntry: vi.fn(async () => {
-        throw new Error('-1728')
+      musicPlaysFile: vi.fn(async () => {
+        throw new Error('Music is closed')
       }),
     })
     const result = await runProcessTrack(job(), deps)
@@ -6500,7 +6521,7 @@ describe('removes the loose source once it is in the output folder', () => {
     const deps = retiring({
       settings: on,
       platform: 'darwin',
-      findAppleMusicEntry: vi.fn(async () => undefined),
+      musicPlaysFile: vi.fn(async () => false),
     })
     const result = await runProcessTrack(job(), deps)
 

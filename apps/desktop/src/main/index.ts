@@ -100,6 +100,7 @@ import {
   musicEntryForFile,
   musicListsFiles,
   musicMayHoldFile,
+  musicPlaysFile,
   oneMusicLookup,
   readMusicEntryFacts,
   refreshAppleMusicEntry,
@@ -2731,6 +2732,13 @@ function registerIpc(): void {
         )
       },
       libraryHolds: (path, meta, askMusic) => libraryHoldsFile(path, meta, askMusic, musicBatch),
+      // Through the batch's runner: one read of every location serves the whole batch.
+      musicPlaysFile: (path) =>
+        musicPlaysFile(
+          path,
+          (script, options) => appleMusicLimiter.run(() => musicBatch.run(script, options)),
+          musicPathKey,
+        ),
       isEngineDjRunning: DJ_PROCESSES.engine.isRunning,
       // The library folder is read at add time (not captured with the job) so a queue of
       // conversions follows a mid-run settings change; addToEngineLibrary serializes the

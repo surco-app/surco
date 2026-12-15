@@ -455,6 +455,13 @@ function processTrackInMain(
         return appleMusic.musicEntryForFile(path, titles, launch !== false)
       },
       refreshAppleMusicEntry: (pid: string) => appleMusic.refreshAppleMusicEntry(pid),
+      musicPlaysFile: (path: string) =>
+        appleMusic.musicPlaysFile(
+          path,
+          (script, options) =>
+            appleMusic.appleMusicLimiter.run(() => musicBatchRunner.run(script, options)),
+          musicPathKey,
+        ),
     }),
     librariesKeepingOriginal: (path, target, seratoStays) =>
       librariesKeepingOriginal(

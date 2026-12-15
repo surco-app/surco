@@ -367,6 +367,7 @@ const optionalDeps: Record<OptionalDepKey, 'wired' | 'notNeeded'> = {
   libraryHolds: 'notNeeded',
   refreshAppleMusicEntry: 'notNeeded',
   looksLikeSameFile: 'notNeeded',
+  musicPlaysFile: 'notNeeded',
 }
 
 describe('the opt-in Music test deps', () => {

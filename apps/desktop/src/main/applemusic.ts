@@ -1552,6 +1552,26 @@ export async function musicFileLocations(
   return parseFileLocations(stdout)
 }
 
+// Whether an entry in Music plays this file, asked before a loose source is removed for good
+// after output. Found by its file, not by a title: Music names an untagged import after the
+// file, and a DJ renames tracks inside Music, so a title search missed exactly the entries
+// left broken. Every location is read; through the conversion batch's runner that read is
+// made once per batch (see batchMusicRunner). A closed Music is not opened (it would take the
+// DJ to its window), and neither its saved library nor its media folder can say by file, so
+// it rejects, like any read that fails: the caller keeps the source.
+export async function musicPlaysFile(
+  path: string,
+  run: typeof runOsascript = runOsascript,
+  keyOf: (path: string) => string = (p) => p.normalize('NFC'),
+): Promise<boolean> {
+  if ((await run(buildMusicRunningScript())).trim() !== 'true')
+    throw new Error('Music is closed and cannot say whether it plays the file')
+  const rows = await musicFileLocations((script, options) =>
+    run(script, { ...options, timeout: ALL_LOCATIONS_TIMEOUT_MS }),
+  )
+  return rows.some((row) => keyOf(row.path) === keyOf(path))
+}
+
 export type MusicSetResult = 'set' | 'held' | 'missing' | 'mismatch'
 
 const MUSIC_PROPERTY: Record<ReviewWriteField, string> = {

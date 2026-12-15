@@ -154,6 +154,9 @@ export interface ProcessTrackDeps {
   // Whether a DJ program or Music uses the file, read on disk whatever the sync settings
   // say; Music is asked only when askMusic. A check that fails resolves 'unverified'.
   libraryHolds?: (path: string, meta: TrackMetadata, askMusic: boolean) => Promise<LibraryHold>
+  // Whether an entry in Music plays this file, found by its location (musicPlaysFile in
+  // applemusic.ts). Rejects when Music is closed or could not answer.
+  musicPlaysFile?: (path: string) => Promise<boolean>
   findAppleMusicEntry?: (
     path: string,
     meta: TrackMetadata,
@@ -1895,13 +1898,15 @@ export async function runProcessTrack(
           : undefined
         // Nothing before the write asked Music about a loose file it may hold, and the
         // libraries above do not include it: a source it plays stays, as on the in-place path.
-        // Unlike there, nothing else guards this removal, so a check that is not wired keeps the
-        // source rather than say nobody holds it.
+        // Asked by the file, not by title: an untagged WAV Music named after its file, or a
+        // track renamed in Music, was missed by title and its entry left broken. Unlike the
+        // in-place path, nothing else guards this removal, so a check that is not wired, a
+        // closed Music or a read that fails keeps the source.
         const musicHolds =
           keeping?.length === 0 && deps.platform === 'darwin'
-            ? deps.findAppleMusicEntry
-              ? await deps.findAppleMusicEntry(job.inputPath, job.meta, 'ifHeld').then(
-                  (entry) => (entry ? 'plays' : undefined),
+            ? deps.musicPlaysFile
+              ? await deps.musicPlaysFile(job.inputPath).then(
+                  (plays) => (plays ? 'plays' : undefined),
                   (e) => {
                     log.warn(
                       'process:track Music could not say whether it plays the source after output',
