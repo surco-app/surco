@@ -39,6 +39,8 @@ import {
 import { saveCueDrafts } from '../lib/saveCueDrafts'
 import { useAppSettings } from '../lib/settingsContext'
 import type { AutoMarkKind } from '../lib/triage'
+import { BatchProgress } from './BatchProgress'
+import { LINED, ROW } from './batchRows'
 import { saveAllKey } from './CuesSection'
 import { GridBatchBlock } from './GridBatchBlock'
 import { Select } from './Select'
@@ -472,20 +474,19 @@ export function CuesBatchSection({
                   )}
                 </>
               )
-              const row = 'flex h-8 items-center gap-2.5'
               return (
-                <li key={r.kind} className="border-t border-[var(--color-line)] first:border-t-0">
+                <li key={r.kind} className={LINED}>
                   {r.opens ? (
                     <button
                       type="button"
                       data-testid={`cues-marks-row-${r.kind}`}
                       onClick={() => onShowMarked(r.kind as AutoMarkKind)}
-                      className={`press w-full text-left ${row}`}
+                      className={`press w-full text-left ${ROW}`}
                     >
                       {inner}
                     </button>
                   ) : (
-                    <p data-testid={`cues-marks-row-${r.kind}`} className={row}>
+                    <p data-testid={`cues-marks-row-${r.kind}`} className={ROW}>
                       {inner}
                     </p>
                   )}
@@ -494,28 +495,13 @@ export function CuesBatchSection({
             })}
         </ul>
         {run && (
-          <div data-testid="cues-marks-progress" className="mt-3 max-w-80">
-            <div
-              role="progressbar"
-              aria-valuemin={0}
-              aria-valuemax={run.total}
-              aria-valuenow={run.index}
-              className="h-0.5 overflow-hidden rounded-full bg-[var(--color-line)]"
-            >
-              <div
-                className="h-full origin-left bg-[var(--color-accent)] transition-transform duration-240 ease-standard motion-reduce:transition-none"
-                style={{ transform: `scaleX(${run.index / run.total})` }}
-              />
-            </div>
-            <p className="mt-1.5 flex items-baseline justify-between gap-3 text-xs text-fg-dim">
-              <span className="shrink-0 tabular-nums">
-                {tr('editor.cues.marks.progress', { done: run.index + 1, total: run.total })}
-              </span>
-              <span data-testid="cues-marks-progress-track" className="min-w-0 truncate text-fg">
-                {targets.find((t) => t.contentId === run.contentId)?.label ?? ''}
-              </span>
-            </p>
-          </div>
+          <BatchProgress
+            testid="cues-marks-progress"
+            done={run.index}
+            total={run.total}
+            text={tr('editor.cues.marks.progress', { done: run.index + 1, total: run.total })}
+            track={targets.find((t) => t.contentId === run.contentId)?.label ?? ''}
+          />
         )}
         {(proposals > 0 || (!run && unmarkedIds.length > 0)) && (
           <div
