@@ -13,91 +13,129 @@ const recipe = (over: Partial<Recipe> = {}): Recipe => ({
   ...over,
 })
 
-const twoTempos: Recipe = recipe({ tempo: [{ kind: 'zone', fromBar: 8, bpm: 124 }] })
-const drifting: Recipe = recipe({ tempo: [{ kind: 'drift', msPerMinute: 40 }] })
+const recipes: Record<string, Recipe> = {
+  steady: recipe(),
+  zone: recipe({ tempo: [{ kind: 'zone', fromBar: 8, bpm: 124 }] }),
+  ramp: recipe({ tempo: [{ kind: 'ramp', fromBar: 2, toBar: 10, toBpm: 140 }] }),
+  splice: recipe({ tempo: [{ kind: 'splice', atBar: 6, ms: 37 }] }),
+  drift: recipe({ tempo: [{ kind: 'drift', msPerMinute: 40 }] }),
+  pickup: recipe({ pickupBeats: 2 }),
+}
+const names = Object.keys(recipes)
 
-const gridFor = (r: Recipe, alteration: GridAlteration) => {
-  const { truth } = synthTrack(r)
+const build = (name: string, alteration: GridAlteration) => {
+  const { truth } = synthTrack(recipes[name])
   return { truth, program: programGridOf(truth, alteration) }
 }
 
-const nearest = <T extends { ms: number }>(beats: T[], ms: number): T =>
-  beats.reduce((best, b) => (Math.abs(b.ms - ms) < Math.abs(best.ms - ms) ? b : best))
+// The grid also extends backwards to the start of the file; those beats have no true
+// counterpart, so comparisons start at the first beat that does.
+const from = (beats: { ms: number; beat: number }[], ms: number) =>
+  beats.filter((b) => b.ms >= ms - 0.5)
+
+const localPeriod = (beats: { ms: number }[], i: number) =>
+  i + 1 < beats.length ? beats[i + 1].ms - beats[i].ms : beats[i].ms - beats[i - 1].ms
 
 describe('programGridOf', () => {
-  it.each([recipe(), twoTempos])(
-    'an exact grid sits on every true beat with the same number, so Auto has nothing to fix',
-    (r) => {
-      const { truth, program } = gridFor(r, { kind: 'exact' })
-      for (const beat of truth.beats) {
-        const found = nearest(program.beats, beat.ms)
-        expect(Math.abs(found.ms - beat.ms)).toBeLessThanOrEqual(0.5)
-        expect(found.beat).toBe(beat.beat)
-      }
+  it.each(names)(
+    'exact on %s lands on every true beat with its number and adds none, so Auto has nothing to fix',
+    (name) => {
+      const { truth, program } = build(name, { kind: 'exact' })
+      const beats = from(program.beats, truth.beats[0].ms)
+      expect(beats).toHaveLength(truth.beats.length)
+      truth.beats.forEach((t, i) => {
+        expect(beats[i].ms).toBeCloseTo(t.ms, 0)
+        expect(Math.abs(beats[i].ms - t.ms)).toBeLessThanOrEqual(0.5)
+        expect(beats[i].beat).toBe(t.beat)
+      })
     },
   )
 
-  it('keeps the true beat numbers after a pickup, since the first beat is not a downbeat', () => {
-    const { truth, program } = gridFor(recipe({ pickupBeats: 2 }), { kind: 'exact' })
-    expect(truth.beats[0].beat).toBe(3)
-    expect(nearest(program.beats, truth.beats[0].ms).beat).toBe(3)
-  })
+  it.each(names)(
+    'shifted on %s moves every beat by the stated amount and keeps the numbers',
+    (name) => {
+      const { truth, program } = build(name, { kind: 'shifted', ms: 15 })
+      const beats = from(program.beats, truth.beats[0].ms + 15)
+      expect(beats).toHaveLength(truth.beats.length)
+      truth.beats.forEach((t, i) => {
+        expect(Math.abs(beats[i].ms - (t.ms + 15))).toBeLessThanOrEqual(0.5)
+        expect(beats[i].beat).toBe(t.beat)
+      })
+    },
+  )
 
-  it('shifted moves every beat by the same amount, the error a late analysis leaves', () => {
-    const { truth, program } = gridFor(twoTempos, { kind: 'shifted', ms: 15 })
-    for (const beat of truth.beats) {
-      expect(nearest(program.beats, beat.ms + 15).ms - (beat.ms + 15)).toBeCloseTo(0, 0)
-    }
-    expect(nearest(program.beats, truth.beats[0].ms).ms - truth.beats[0].ms).toBeCloseTo(15, 0)
-  })
-
-  it('halfBeat puts every beat midway between true beats, the classic half-period error', () => {
-    const { truth, program } = gridFor(twoTempos, { kind: 'halfBeat' })
-    const first = program.beats.findIndex((b) => b.ms > truth.beats[0].ms)
-    const period = 60000 / 128
-    expect(program.beats[first].ms - truth.beats[0].ms).toBeCloseTo(period / 2, 0)
-    for (const beat of program.beats.slice(first, 20)) {
-      const gap = Math.abs(nearest(truth.beats, beat.ms).ms - beat.ms)
-      expect(gap).toBeGreaterThan(period / 2 - 3)
-    }
-  })
+  it.each(names)(
+    'halfBeat on %s sits half a local period after every true beat, in every zone',
+    (name) => {
+      const { truth, program } = build(name, { kind: 'halfBeat' })
+      const beats = from(program.beats, truth.beats[0].ms)
+      expect(beats).toHaveLength(truth.beats.length)
+      truth.beats.forEach((t, i) => {
+        expect(
+          Math.abs(beats[i].ms - (t.ms + localPeriod(truth.beats, i) / 2)),
+        ).toBeLessThanOrEqual(0.5)
+        expect(beats[i].beat).toBe(t.beat)
+      })
+    },
+  )
 
   it.each([2, 3, 4] as const)(
-    'barOn %i keeps the instants but counts the true downbeat as that beat of the bar',
+    'barOn %i keeps the instants and counts the true downbeat as that beat, all four numbers',
     (n) => {
-      const { truth, program } = gridFor(twoTempos, { kind: 'barOn', beat: n })
-      for (const beat of truth.beats) {
-        const found = nearest(program.beats, beat.ms)
-        expect(Math.abs(found.ms - beat.ms)).toBeLessThanOrEqual(0.5)
-        if (beat.beat === 1) expect(found.beat).toBe(n)
-      }
+      const { truth, program } = build('zone', { kind: 'barOn', beat: n })
+      const beats = from(program.beats, truth.beats[0].ms)
+      expect(beats).toHaveLength(truth.beats.length)
+      truth.beats.forEach((t, i) => {
+        expect(Math.abs(beats[i].ms - t.ms)).toBeLessThanOrEqual(0.5)
+        expect(beats[i].beat).toBe(((t.beat - 1 + n - 1) % 4) + 1)
+      })
     },
   )
 
-  it('tempoTimes 0.5 halves the beats and the survivors are true beats', () => {
-    const { truth, program } = gridFor(recipe(), { kind: 'tempoTimes', factor: 0.5 })
-    const all = programGridOf(truth, { kind: 'exact' }).beats
-    expect(Math.abs(program.beats.length - all.length / 2)).toBeLessThanOrEqual(1)
-    for (const beat of program.beats) {
-      expect(Math.abs(nearest(truth.beats, beat.ms).ms - beat.ms)).toBeLessThanOrEqual(0.5)
-    }
-  })
+  it.each(['zone', 'ramp', 'splice'])(
+    'tempoTimes 0.5 on %s keeps every second true beat and counts them as its own beats',
+    (name) => {
+      const { truth, program } = build(name, { kind: 'tempoTimes', factor: 0.5 })
+      const beats = from(program.beats, truth.beats[0].ms)
+      expect(beats).toHaveLength(Math.ceil(truth.beats.length / 2))
+      beats.forEach((b, j) => {
+        expect(Math.abs(b.ms - truth.beats[2 * j].ms)).toBeLessThanOrEqual(0.5)
+        expect(b.beat).toBe(((truth.beats[0].beat - 1 + j) % 4) + 1)
+      })
+    },
+  )
+
+  it.each(['zone', 'ramp', 'splice'])(
+    'tempoTimes 2 on %s keeps every true beat and puts one between each pair',
+    (name) => {
+      const { truth, program } = build(name, { kind: 'tempoTimes', factor: 2 })
+      const beats = from(program.beats, truth.beats[0].ms)
+      expect(beats.length).toBeGreaterThanOrEqual(2 * truth.beats.length - 1)
+      expect(beats.length).toBeLessThanOrEqual(2 * truth.beats.length)
+      truth.beats.forEach((t, i) => {
+        expect(Math.abs(beats[2 * i].ms - t.ms)).toBeLessThanOrEqual(0.5)
+        if (i + 1 < truth.beats.length)
+          expect(
+            Math.abs(beats[2 * i + 1].ms - (t.ms + truth.beats[i + 1].ms) / 2),
+          ).toBeLessThanOrEqual(0.5)
+      })
+      beats.forEach((b, j) => expect(b.beat).toBe(((truth.beats[0].beat - 1 + j) % 4) + 1))
+    },
+  )
 
   it('singleTempo on a drifting truth is one zone with the first beat in place', () => {
-    const { truth, program } = gridFor(drifting, { kind: 'singleTempo' })
+    const { truth, program } = build('drift', { kind: 'singleTempo' })
     expect(program.grid.zones ?? []).toHaveLength(0)
-    expect(
-      Math.abs(nearest(program.beats, truth.beats[0].ms).ms - truth.beats[0].ms),
-    ).toBeLessThanOrEqual(0.5)
+    const [first] = from(program.beats, truth.beats[0].ms)
+    expect(Math.abs(first.ms - truth.beats[0].ms)).toBeLessThanOrEqual(0.5)
   })
 
   it('singleTempo flattens a tempo change, so the beats far from the first stop matching', () => {
-    const { truth, program } = gridFor(twoTempos, { kind: 'singleTempo' })
+    const { truth, program } = build('zone', { kind: 'singleTempo' })
     expect(program.grid.zones ?? []).toHaveLength(0)
-    expect(
-      Math.abs(nearest(program.beats, truth.beats[0].ms).ms - truth.beats[0].ms),
-    ).toBeLessThanOrEqual(0.5)
-    const middle = program.beats[Math.floor(program.beats.length * 0.6)]
-    expect(Math.abs(nearest(truth.beats, middle.ms).ms - middle.ms)).toBeGreaterThan(5)
+    const beats = from(program.beats, truth.beats[0].ms)
+    expect(Math.abs(beats[0].ms - truth.beats[0].ms)).toBeLessThanOrEqual(0.5)
+    const at = Math.floor(beats.length * 0.6)
+    expect(Math.abs(beats[at].ms - truth.beats[at].ms)).toBeGreaterThan(5)
   })
 })

@@ -6,61 +6,74 @@ export interface ProgramGrid {
   beats: { ms: number; beat: number }[]
 }
 
-const periodOf = (bpm: number): number => 60000 / bpm
+type Beat = { ms: number; beat: number }
 
-// The app numbers beats 1 to 4 counting from each zone's anchor, so a zone is anchored on the
-// beat 1 at or before its first true beat; the true beat number carries over (3/4 included).
-function zonesFrom(
-  truth: Truth,
-  bpmOf: (bpm: number) => number,
-  anchorOf: (firstMs: number, beatsFromOne: number, period: number) => number,
-): GridZone[] {
-  return truth.zones.map((zone) => {
-    const first = truth.beats.reduce((best, b) =>
-      Math.abs(b.ms - zone.fromMs) < Math.abs(best.ms - zone.fromMs) ? b : best,
-    )
-    const bpm = bpmOf(zone.bpm)
-    return {
-      fromMs: zone.fromMs,
-      bpm,
-      anchorMs: anchorOf(first.ms, (first.beat - 1) % 4, periodOf(zone.bpm)),
-    }
-  })
+// Below this a change in the gap between beats is float noise, not a tempo change.
+const SAME_GAP_MS = 0.001
+
+const gapsOf = (beats: Beat[]): number[] => {
+  const gaps = beats.slice(1).map((b, i) => b.ms - beats[i].ms)
+  return [...gaps, gaps[gaps.length - 1]]
 }
 
-function gridOfZones(zones: GridZone[]): EditableGrid {
-  const [first, ...rest] = zones
+// A ramp changes tempo every beat and a splice stretches one gap, so the zones come from the
+// beats themselves: a new zone starts wherever the gap to the next beat changes. Each zone is
+// anchored on the beat 1 at or before its first beat, so the first beat keeps its number.
+function zonesFromBeats(beats: Beat[]): GridZone[] {
+  const gaps = gapsOf(beats)
+  const zones: GridZone[] = []
+  beats.forEach((beat, i) => {
+    if (i > 0 && Math.abs(gaps[i] - gaps[i - 1]) <= SAME_GAP_MS) return
+    zones.push({
+      fromMs: beat.ms,
+      bpm: 60000 / gaps[i],
+      anchorMs: beat.ms - ((beat.beat - 1) % 4) * gaps[i],
+    })
+  })
+  return zones
+}
+
+function gridOfBeats(beats: Beat[]): EditableGrid {
+  const [first, ...rest] = zonesFromBeats(beats)
   return rest.length === 0
     ? { bpm: first.bpm, anchorMs: first.anchorMs }
     : { bpm: first.bpm, anchorMs: first.anchorMs, zones: rest }
 }
 
+const renumbered = (beats: { ms: number }[], firstBeat: number): Beat[] =>
+  beats.map((b, i) => ({ ms: b.ms, beat: ((firstBeat - 1 + i) % 4) + 1 }))
+
 function gridFor(truth: Truth, alteration: GridAlteration): EditableGrid {
-  const same = (bpm: number) => bpm
-  const onOne = (firstMs: number, fromOne: number, period: number) => firstMs - fromOne * period
+  const beats = truth.beats
   switch (alteration.kind) {
     case 'exact':
-      return gridOfZones(zonesFrom(truth, same, onOne))
+      return gridOfBeats(beats)
     case 'shifted':
-      return gridOfZones(zonesFrom(truth, same, (f, n, p) => onOne(f, n, p) + alteration.ms))
-    case 'halfBeat':
-      return gridOfZones(zonesFrom(truth, same, (f, n, p) => onOne(f, n, p) + p / 2))
+      return gridOfBeats(beats.map((b) => ({ ...b, ms: b.ms + alteration.ms })))
+    case 'halfBeat': {
+      const gaps = gapsOf(beats)
+      return gridOfBeats(beats.map((b, i) => ({ ...b, ms: b.ms + gaps[i] / 2 })))
+    }
     case 'barOn':
-      return gridOfZones(
-        zonesFrom(truth, same, (f, n, p) => onOne(f, n, p) - (alteration.beat - 1) * p),
+      return gridOfBeats(
+        beats.map((b) => ({ ...b, beat: ((b.beat - 1 + alteration.beat - 1) % 4) + 1 })),
       )
-    case 'tempoTimes':
-      return gridOfZones(
-        zonesFrom(
-          truth,
-          (bpm) => bpm * alteration.factor,
-          (f, n, p) => onOne(f, n, p),
-        ),
-      )
+    case 'tempoTimes': {
+      const first = beats[0].beat
+      if (alteration.factor === 0.5)
+        return gridOfBeats(
+          renumbered(
+            beats.filter((_, i) => i % 2 === 0),
+            first,
+          ),
+        )
+      const gaps = gapsOf(beats)
+      const doubled = beats.flatMap((b, i) => [b, { ms: b.ms + gaps[i] / 2 }])
+      return gridOfBeats(renumbered(doubled, first))
+    }
     case 'singleTempo': {
-      const first = truth.beats[0]
-      const last = truth.beats[truth.beats.length - 1]
-      const period = (last.ms - first.ms) / (truth.beats.length - 1)
+      const first = beats[0]
+      const period = (beats[beats.length - 1].ms - first.ms) / (beats.length - 1)
       return {
         bpm: 60000 / period,
         anchorMs: first.ms - ((first.beat - 1) % 4) * period,
