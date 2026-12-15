@@ -121,7 +121,7 @@ Una receta que hoy no cumple lleva la marca en `recipes.ts`, por lado. `knownGap
 La prueba de los fallos conocidos salta en dos casos.
 
 - Una receta no cumple y no tiene marca. El mensaje dice qué condición falla y pide añadir la marca con su motivo.
-- Una receta marcada cumple. El mensaje pide quitar la marca. Cuando un arreglo hace pasar una receta marcada, en el mismo commit del arreglo se quita la marca, se corre `npm run bench:update` y se commitea la línea base nueva. Así el arreglo queda registrado y la receta pasa a proteger el comportamiento bueno.
+- Una receta marcada cumple. El mensaje pide quitar la marca. Cuando un arreglo hace pasar una receta marcada, justo después del commit del arreglo va otro que quita la marca y trae la línea base nueva de `npm run bench:update`, las dos cosas juntas. Entre los dos commits la puerta queda en rojo. Así el arreglo queda registrado y la receta pasa a proteger el comportamiento bueno.
 
 Hoy llevan marca de rejilla `clean-80`, `half-beat`, `half-tempo`, `dense-percussion`, `dense-sixteenth-hats`, `analog-drift`, `long-stretch-other-tempo`, `long-gap-with-noise` y `kickless-claps`, y llevan marca de cues con el motor público `bar-on-beat-3`, `two-breaks-8-and-16`, `break-labelled-chorus`, `grid-15-late` y `silent-beats-before-music`. El motivo de cada una está junto a la receta en `recipes.ts`.
 
