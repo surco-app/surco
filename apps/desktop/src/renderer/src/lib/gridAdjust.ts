@@ -60,31 +60,45 @@ export async function adjustGrid(input: {
   zones: boolean
   checkOf: (beats: number[]) => Promise<GridCheck | null>
 }): Promise<GridAdjustResult> {
-  const {
+  const { draft, beats, fitOf, kicks, zones, ...rest } = input
+  return judgeAuto({
+    ...rest,
     draft,
-    ctx,
-    beats: was,
-    stored,
-    fitOf,
-    kicks,
-    durationMs,
-    toleranceMs,
-    zones,
-    checkOf,
-  } = input
+    was: beats,
+    fitted: async () => {
+      const fit = await fitOf()
+      return fit && { grid: autoFitGrid(draft.grid, fit, 0, kicks, zones), heardBpm: fit.bpm }
+    },
+  })
+}
+
+// The one judgement of Auto, for the batch and for the editor's button, which lays its fit
+// its own way: a grid that reads on the kicks is never touched, and a fit is handed back to
+// be applied only when it is safe to save with nobody looking at it.
+export async function judgeAuto(input: {
+  draft: CueDraft & { grid: EditableGrid }
+  ctx: DraftContext
+  was: number[]
+  stored?: number[]
+  fitted: () => Promise<{ grid: EditableGrid; heardBpm: number } | null>
+  durationMs: number
+  toleranceMs: number
+  checkOf: (beats: number[]) => Promise<GridCheck | null>
+}): Promise<GridAdjustResult> {
+  const { draft, ctx, was, stored, fitted, durationMs, toleranceMs, checkOf } = input
   const before = await checkOf(was)
   if (before === null) return { kind: 'unmeasured' }
   if (!needsGridFix(before, toleranceMs)) return { kind: 'fine' }
   // Asked only now: the reading above heard the track and kept the fit of that same decode, so
   // a track that needs nothing is never decoded for its fit.
-  const fit = await fitOf()
+  const fit = await fitted()
   if (!fit) return { kind: 'unmeasured' }
-  const grid = autoFitGrid(draft.grid, fit, 0, kicks, zones)
+  const { grid, heardBpm } = fit
   const programBpm = draft.grid.bpm
-  const otherTempo = Math.abs(fit.bpm - programBpm) / programBpm >= SAME_TEMPO_RATIO
+  const otherTempo = Math.abs(heardBpm - programBpm) / programBpm >= SAME_TEMPO_RATIO
   // Auto hands back the grid it was given when the tempo heard has nothing to do with it.
   if (grid === draft.grid && otherTempo)
-    return { kind: 'review', reason: { kind: 'tempo', heardBpm: fit.bpm, programBpm } }
+    return { kind: 'review', reason: { kind: 'tempo', heardBpm, programBpm } }
   return judgeFitted({
     draft,
     ctx,
@@ -93,7 +107,7 @@ export async function adjustGrid(input: {
     grid,
     before,
     otherTempo,
-    heardBpm: fit.bpm,
+    heardBpm,
     durationMs,
     toleranceMs,
     checkOf,

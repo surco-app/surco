@@ -3966,7 +3966,9 @@ describe('CuesSection maximized grid', () => {
     expect(screen.getByTestId('cues-grid-end')).toHaveTextContent(/^\+46$/)
     expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('data-needs-fix', 'true')
     fireEvent.click(screen.getByTestId('cues-grid-auto'))
-    expect(screen.getByTestId('cues-grid-auto')).not.toHaveAttribute('data-needs-fix')
+    await waitFor(() =>
+      expect(screen.getByTestId('cues-grid-auto')).not.toHaveAttribute('data-needs-fix'),
+    )
     await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toHaveTextContent(/^0$/))
   })
 
@@ -3977,7 +3979,9 @@ describe('CuesSection maximized grid', () => {
     await maximize()
     await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toHaveTextContent(/^0$/))
     fireEvent.click(screen.getByTestId('cues-grid-auto'))
-    expect(screen.getByTestId('cues-grid-auto')).not.toHaveAttribute('data-needs-fix')
+    await waitFor(() =>
+      expect(screen.getByTestId('cues-grid-auto')).not.toHaveAttribute('data-needs-fix'),
+    )
     for (let i = 0; i < 6; i++) fireEvent.click(screen.getByTestId('cues-grid-right'))
     expect(screen.getByTestId('cues-grid-here')).toHaveTextContent(/^\+30$/)
     expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('data-needs-fix', 'true')
@@ -3991,7 +3995,7 @@ describe('CuesSection maximized grid', () => {
     expect(screen.getByTestId('cue-wave-call-32000')).toBeInTheDocument()
     await waitFor(() => expect(screen.getByTestId('cues-grid-auto')).toBeEnabled())
     fireEvent.click(screen.getByTestId('cues-grid-auto'))
-    expect(bars()).toContain(31954)
+    await waitFor(() => expect(bars()).toContain(31954))
     expect(screen.getByTestId('cue-wave-call-31954')).toBeInTheDocument()
     expect(screen.queryByTestId('cues-offgrid')).not.toBeInTheDocument()
     key('z', { metaKey: true })
@@ -4007,42 +4011,41 @@ describe('CuesSection maximized grid', () => {
     expect(screen.getByTestId('cues-grid-here').textContent).not.toMatch(/[.,]/)
   })
 
-  // Auto puts the grid on the kicks better than the program did even when the offsets read
-  // fine, and cues and CALLs go on that grid, so it asks to come first on a track that comes
-  // with cues too, until the grid is the one it left.
-  it('asks for Auto first on a track with cues, even on a grid within the tolerance', async () => {
+  // Pressed on a grid that reads within the tolerance, Auto leaves it as it is: a button that
+  // asks to be pressed and then does nothing is wrong, so it does not ask, with cues or without.
+  it('does not ask for Auto on a track with cues whose grid reads within the tolerance', async () => {
     setup(null, MARKED, { cues: { gridFit: fitAt(5) } })
     await maximize()
     await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toHaveTextContent(/^−5$/))
-    expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('data-needs-fix', 'true')
+    expect(screen.getByTestId('cues-grid-auto')).not.toHaveAttribute('data-needs-fix')
   })
 
-  it('asks for Auto first on a track with no cues, even on a grid within the tolerance', async () => {
-    setup(null, READ, { cues: { gridFit: fitAt(5) } })
+  it('does not ask for Auto on a track with no cues whose grid reads within the tolerance, so the DJ marks straight away', async () => {
+    setup({ cueLettersByTime: false }, READ, { cues: { gridFit: fitAt(5) } })
     await maximize()
     await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toHaveTextContent(/^−5$/))
-    expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('data-needs-fix', 'true')
-    fireEvent.click(screen.getByTestId('cues-grid-auto'))
     expect(screen.getByTestId('cues-grid-auto')).not.toHaveAttribute('data-needs-fix')
-    key('z', { metaKey: true })
-    expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('data-needs-fix', 'true')
+    key('ArrowRight')
+    key('m')
+    expect(screen.getByTestId('cue-wave-call-32000')).toBeInTheDocument()
   })
 
-  it('keeps asking for Auto on a track with no cues when the grid is moved onto the kicks by hand', async () => {
+  it('stops asking for Auto once the DJ moves the grid onto the kicks by hand', async () => {
     setup(null, READ, { cues: { gridFit: fitAt(485) } })
     await maximize()
     await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toHaveTextContent(/^\+15$/))
+    expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('data-needs-fix', 'true')
     for (let i = 0; i < 3; i++) fireEvent.click(screen.getByTestId('cues-grid-left'))
     expect(screen.getByTestId('cues-grid-here')).toHaveTextContent(/^0$/)
-    expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('data-needs-fix', 'true')
+    expect(screen.getByTestId('cues-grid-auto')).not.toHaveAttribute('data-needs-fix')
   })
 
   // Cues marked by hand before Auto are not a reason to stop asking: Auto carries them onto
   // the beats it fits, which is where they should fire.
-  it('keeps asking for Auto on a track with no cues after a cue is marked by hand', async () => {
-    setup({ cueLettersByTime: false }, READ, { cues: { gridFit: fitAt(5) } })
+  it('keeps asking for Auto on a grid off the kicks after a cue is marked by hand', async () => {
+    setup({ cueLettersByTime: false }, READ, { cues: { gridFit: fitAt(485) } })
     await maximize()
-    await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toHaveTextContent(/^−5$/))
+    await waitFor(() => expect(screen.getByTestId('cues-grid-here')).toHaveTextContent(/^\+15$/))
     key('ArrowRight')
     key('m')
     expect(screen.getByTestId('cue-wave-call-32000')).toBeInTheDocument()

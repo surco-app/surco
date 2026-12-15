@@ -23,7 +23,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { DropInput, DropProposal } from '../../../shared/autoCue'
 import { dropsOnGrid, withoutCallInBar } from '../../../shared/autoMarkAccept'
@@ -62,7 +62,6 @@ import {
   editableGridOf,
   gridBeats,
   pinGrid,
-  SAME_TEMPO_RATIO,
   sameGrid,
   shiftGrid,
   zoneAt,
@@ -166,7 +165,8 @@ import {
   takeHeldFocus,
 } from '../lib/focusHold'
 import { forgetGridReviews } from '../lib/forgetGridReviews'
-import { judgeFitted } from '../lib/gridAdjust'
+import { type GridAdjustResult, judgeAuto } from '../lib/gridAdjust'
+import { gridAsideReason } from '../lib/gridAsideReason'
 import { auditCheckOf } from '../lib/gridAuditCheck'
 import { gridRefIn } from '../lib/gridCollection'
 import { nextGridGesture, pendingShiftMs, springStep } from '../lib/gridDrag'
@@ -193,7 +193,7 @@ import { takeShortcutUndo } from '../lib/shortcutUndo'
 import { claimKeys } from '../lib/spaceClaim'
 import { replacedEntryOf, savedReviews, shiftShownIn } from '../lib/toReview'
 import { CueDeck, CueMoves, CuePlayButton, DeckDivider } from './CueDeck'
-import { CueGridControls } from './CueGridControls'
+import { AutoSaid, type AutoSaidState, CueGridControls } from './CueGridControls'
 import { CueGridStrip } from './CueGridStrip'
 import { CueOffGridBar } from './CueOffGridBar'
 import { CuePalette } from './CuePalette'
@@ -1003,24 +1003,13 @@ function Editing({
       beats: gridBeats(next, read.durationMs).map((b) => b.ms),
     })
   }
-  // The DJ fits the grid before marking cues or CALLs: Auto puts it on the kicks better than
-  // the program did even when the offsets read fine, so it asks to come first on every track
-  // until the grid is the one it left.
+  // The DJ fits the grid before marking cues or CALLs, so Auto asks to come first until the
+  // grid is the one it left. Not on a grid the check reads on the kicks: pressed there it
+  // leaves the grid as it is, and a button that asks for a press that does nothing is wrong.
+  const readsFine = gridCheck?.kind === 'measured' && !needsFix
   const asksForAuto =
-    needsFix || (gridFit !== null && !sameGrid(state.grid, autoFittedGrid(cue.contentId) ?? null))
-  const [, setLeftAlone] = useState(0)
-  const fitGridByHand = (next: EditableGrid) => {
-    // Auto hands back the very grid it was given when it leaves it alone: nothing to carry the
-    // cues onto, nothing to undo. It is still the grid Auto left, or the button would go on
-    // asking for a press that changes nothing.
-    if (next === state.grid) {
-      keepAutoFittedGrid(cue.contentId, next)
-      setLeftAlone((n) => n + 1)
-      return
-    }
-    setGridPressed(false)
-    fitGridTo(next)
-  }
+    needsFix ||
+    (gridFit !== null && !readsFine && !sameGrid(state.grid, autoFittedGrid(cue.contentId) ?? null))
   const [menu, setMenu] = useState<{ ms: number; x: number; y: number } | null>(null)
   const [markMenu, setMarkMenu] = useState<{
     key: string
@@ -1889,58 +1878,83 @@ function Editing({
     // so the keys would act on a list the DJ cannot see.
     if (maximized) requestAnimationFrame(() => focusEditor())
   }
-  // Auto and then Save was two presses on every track. Auto saves by itself only what the batch
-  // would have saved unseen: a grid measured on the kicks, closer to them than the one it
-  // replaces and with no cue off its beat, on a track with nothing else waiting to be saved.
-  // Anything short of that stays on screen unsaved, for the DJ to look at.
+  // A fit put on screen before it was judged stayed there unsaved whenever it fell short, and
+  // the DJ saved it believing it good: a 140 BPM grid already right came out with two zones and
+  // a 30 ms step. So Auto judges first, with the batch's own judgement, and the grid on screen
+  // changes only for a fit the batch would have adjusted. Anything else leaves the grid and the
+  // cues as they were, and the button says why.
+  // Auto and then Save was two presses on every track, so an adjusted fit is also saved at once
+  // when nothing else waits to be saved on the track and its old grid was measured on the kicks.
   const latest = useRef(state)
   latest.current = state
+  const [autoSaid, setAutoSaid] = useState<{
+    contentId: string
+    grid: EditableGrid
+    result: GridAdjustResult
+  } | null>(null)
+  // Said of the grid it judged: once the track or the grid changes it is about nothing on screen.
+  const said =
+    autoSaid?.contentId === cue.contentId && autoSaid.grid === state.grid ? autoSaid.result : null
+  const fitSaid: AutoSaidState | null =
+    said === null || said.kind === 'adjusted'
+      ? null
+      : said.kind === 'review'
+        ? {
+            tone: 'aside',
+            label: gridAsideReason(tr, i18n.language, cue.contentId, said.reason),
+          }
+        : said.kind === 'unmeasured'
+          ? { tone: 'unmeasured', label: tr('editor.cues.gridBatch.unmeasured') }
+          : { tone: 'on', label: tr('editor.cues.gridBatch.on') }
   const autoFit = async (next: EditableGrid) => {
     const was = state.grid
-    fitGridByHand(next)
-    if (next === was || !was || !gridFit) return
+    if (!was || !gridFit) return
+    const pressedOn = state
     // Suggestions still on screen are waiting for the grid: a save here would count as the DJ's
     // answer for the track and take them away. A save of the DJ's still in the program's queue
     // would become one with this one, and undoing the grid would take their cues with it.
-    if (
-      !unchanged ||
-      queued !== null ||
-      proposals.length > 0 ||
-      blocked ||
-      savingRef.current ||
-      gridCheck?.kind !== 'measured'
-    )
-      return
+    const alone =
+      unchanged && queued === null && proposals.length === 0 && !blocked && !savingRef.current
     const fittedOn = cue.contentId
     const adjustedBefore = gridReview && isAdjusted(gridReview) ? gridReview : null
-    const verdict = await judgeFitted({
+    const verdict = await judgeAuto({
       draft: { ...state, grid: was },
       ctx,
       was: ctx.beats,
-      stored: programBeats,
-      grid: next,
-      before: gridCheck,
-      otherTempo: Math.abs(gridFit.bpm - was.bpm) / was.bpm >= SAME_TEMPO_RATIO,
-      heardBpm: gridFit.bpm,
+      stored: sameGrid(was, programGrid) ? programBeats : undefined,
+      fitted: async () => ({ grid: next, heardBpm: gridFit.bpm }),
       durationMs: read.durationMs,
       toleranceMs: tolerance,
       checkOf: (beats) => auditCheckOf(fittedOn, beats, 'high', programBeats),
     })
     if (shownTrack.current !== fittedOn) return
     // The fit is the grid the program already holds, to the millisecond it keeps: nothing to
-    // save. It goes off the screen, and the grid is taken as good as the batch takes it.
-    if (verdict.kind === 'same') {
-      if (sameGrid(latest.current.grid, next)) {
-        dispatch({ type: 'undo' })
-        keepAutoFittedGrid(fittedOn, was)
-      }
+    // save, and the grid is taken as good as the batch takes it.
+    if (verdict.kind === 'same')
       window.api.gridReviews
         .accept(gridRefIn(settings, fittedOn), read.gridFingerprint)
         .catch((error) => window.api.logError(String(error)))
+    // Touched while Surco measured: what the DJ did is newer than the grid that was judged.
+    const now = latest.current
+    if (
+      now.grid !== was ||
+      JSON.stringify(wantedOfDraft(now.cues)) !== JSON.stringify(wantedOfDraft(pressedOn.cues))
+    )
+      return
+    if (verdict.kind !== 'adjusted') {
+      // Still the grid Auto left, or the button would go on asking for a press that changes
+      // nothing.
+      keepAutoFittedGrid(fittedOn, was)
+      setAutoSaid({ contentId: fittedOn, grid: was, result: verdict })
       return
     }
-    if (verdict.kind !== 'adjusted') return
-    // Touched again while Surco measured: what is on screen is no longer what was judged.
+    // Drawn at once, so the save below writes the draft on screen and not one a render behind.
+    flushSync(() => {
+      setGridPressed(false)
+      fitGridTo(next)
+    })
+    if (!alone || verdict.beforeMs === null) return
+    // Only the draft that was judged is saved unasked, cues and all.
     const shown = latest.current
     if (
       !sameGrid(shown.grid, next) ||
@@ -2480,7 +2494,7 @@ function Editing({
       }
       className={`press relative flex shrink-0 items-center gap-1.5 whitespace-nowrap border border-[var(--color-line-strong)] text-xs font-medium text-fg-muted hover:bg-[var(--color-hover)] disabled:opacity-40 data-[needs-fix=true]:border-[var(--color-accent)] data-[needs-fix=true]:bg-[var(--color-accent)] data-[needs-fix=true]:font-semibold data-[needs-fix=true]:text-[var(--color-on-accent)] ${autoHeight}`}
     >
-      <Tooltip label={gridOff ?? tr('editor.cues.grid.autoHint')} />
+      <Tooltip label={gridOff ?? fitSaid?.label ?? tr('editor.cues.grid.autoHint')} />
       {fitPending && (
         <Loader2
           data-testid="cues-fit-grid-spinner"
@@ -2494,6 +2508,7 @@ function Editing({
       >
         {tr('editor.cues.grid.fit')}
       </span>
+      {fitSaid && <AutoSaid testid="cues-fit-grid-said" said={fitSaid} />}
     </button>
   )
   const actions = (
@@ -3303,6 +3318,7 @@ function Editing({
                               fit={gridFit}
                               measuring={measuringFit}
                               needsFix={asksForAuto}
+                              said={fitSaid}
                               playheadMs={playheadMs}
                               livePlayheadMs={head.get}
                               onChange={setGrid}

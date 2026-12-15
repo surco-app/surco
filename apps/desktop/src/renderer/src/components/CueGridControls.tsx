@@ -42,6 +42,35 @@ function GridGroup({
     </fieldset>
   )
 }
+export type AutoSaidState = { tone: 'on' | 'aside' | 'unmeasured'; label: string }
+
+const SAID_MARK: Record<AutoSaidState['tone'], string> = {
+  on: 'bg-good',
+  aside: 'bg-warn',
+  unmeasured: 'border border-[var(--color-fg-faint)]',
+}
+
+// Why the last Auto left the grid as it was, as the batch marks its rows: a dot in the
+// button's corner, laid over it so the button never changes size, and the words for a
+// screen reader and the tooltip.
+export function AutoSaid({
+  testid,
+  said,
+}: {
+  testid: string
+  said: AutoSaidState
+}): React.JSX.Element {
+  return (
+    <span data-testid={testid} data-tone={said.tone}>
+      <span
+        aria-hidden="true"
+        className={`absolute top-1 right-1 h-1.5 w-1.5 rounded-full ${SAID_MARK[said.tone]}`}
+      />
+      <span className="sr-only">{said.label}</span>
+    </span>
+  )
+}
+
 const ICON =
   'press flex h-7 w-7 items-center justify-center rounded-md text-fg-dim transition-colors enabled:hover:bg-[var(--color-hover)] hover:text-fg disabled:opacity-40'
 const MENU_ITEM =
@@ -78,6 +107,7 @@ export function CueGridControls({
   measuredBpm,
   fit,
   needsFix,
+  said = null,
   playheadMs,
   livePlayheadMs,
   onChange,
@@ -100,6 +130,7 @@ export function CueGridControls({
   measuredBpm?: number
   fit: GridFit | null
   needsFix: boolean
+  said?: AutoSaidState | null
   playheadMs: number
   // Where the playhead is at a press. Playing, the controls are drawn again only when what they
   // show changes, so `playheadMs` can be seconds of playing old by then.
@@ -284,7 +315,7 @@ export function CueGridControls({
           // The margin keeps that fill off the BPM field, which it otherwise all but touches.
           className="press relative ml-1.5 flex h-7 items-center rounded-md px-2 text-xs font-semibold text-fg-muted transition-colors enabled:hover:bg-[var(--color-hover)] disabled:opacity-40 data-[needs-fix=true]:bg-[var(--color-accent)] data-[needs-fix=true]:enabled:hover:bg-[var(--color-accent)] data-[needs-fix=true]:text-[var(--color-on-accent)]"
         >
-          {!disabledReason && <Tooltip label={tr('editor.cues.grid.autoHint')} />}
+          {!disabledReason && <Tooltip label={said?.label ?? tr('editor.cues.grid.autoHint')} />}
           {measuring && (
             <Loader2
               data-testid="cues-grid-auto-spinner"
@@ -298,6 +329,7 @@ export function CueGridControls({
           >
             {tr('editor.cues.grid.auto')}
           </span>
+          {said && <AutoSaid testid="cues-grid-auto-said" said={said} />}
         </button>
       </GridGroup>
       {/* The whole deck line needs up to 1,209 px, in Japanese. Narrower, the fine

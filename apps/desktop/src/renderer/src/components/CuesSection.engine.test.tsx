@@ -18,6 +18,7 @@ import { autoMarkOf, keepDraft, resetCueSession } from '../lib/cueSession'
 import { SettingsProvider } from '../lib/settingsContext'
 import { type ApiOverrides, installApi } from '../test/api'
 import { saveAllItem } from '../test/cueSaveAll'
+import { auditHeard } from '../test/heardGrid'
 import { hoverTooltip } from '../test/tooltip'
 import { CuesSection } from './CuesSection'
 
@@ -536,13 +537,17 @@ describe('CuesSection on an Engine DJ track', () => {
       { ...READ, clockLeadMs: 0, cues },
       READ.contentId,
       async () => null,
-      { cues: { gridFit: rekordboxGridFit } },
+      {
+        cues: {
+          gridFit: rekordboxGridFit,
+          gridAudit: async (_id, beats) => auditHeard({ bpm: 120, firstMs: 454 }, beats),
+        },
+      },
     )
     await ready()
     fireEvent.click(screen.getByTestId('section-maximize'))
     await waitFor(() => expect(screen.getByTestId('cues-grid-auto')).toBeEnabled())
     fireEvent.click(screen.getByTestId('cues-grid-auto'))
-    fireEvent.click(screen.getByTestId('cues-save'))
     await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalled())
     const [[req]] = saveRekordboxCues.mock.calls[0]
     expect(req.wanted?.map((c) => c.ms)).toEqual([bar(16) - 46])
