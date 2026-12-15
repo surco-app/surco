@@ -28,6 +28,15 @@ const CARTE_BLANCHE: Section[] = [
   { kind: 'drop', bars: 16 },
   { kind: 'outro', bars: 8 },
 ]
+const CARTE_BLANCHE_PHRASES: Recipe['phrases'] = [
+  { bar: 0, kind: 'intro' },
+  { bar: 12, kind: 'chorus' },
+  { bar: 16, kind: 'down' },
+  { bar: 36, kind: 'chorus' },
+  { bar: 68, kind: 'down' },
+  { bar: 76, kind: 'chorus' },
+  { bar: 92, kind: 'outro' },
+]
 
 const clean = (id: string, bpm: number, firstBeatMs: number, sections = CLEAN): Recipe => ({
   id,
@@ -102,8 +111,15 @@ const GRID_RECIPES: Recipe[] = [
     percussion: { denseOffKick: true, sixteenthHats: true },
   },
   // Carte Blanche + Real: a right grid at 142.06 with a 30 s break without a kick, where the
-  // detector reads its noise as 50 ms off. The break says nothing of the grid: left alone.
-  clean('long-break', 142.06, 180, CARTE_BLANCHE),
+  // detector reads its noise as 50 ms off. The break says nothing of the grid: left alone. On
+  // that right grid its hot cue A and a memory cue still sat on beat 3, two beats before the bar
+  // where the music enters (the owner's notes; whether by hand or by Auto mark is unknown), so
+  // the cues must land on the 1 of each drop.
+  {
+    ...clean('long-break', 142.06, 180, CARTE_BLANCHE),
+    phrases: CARTE_BLANCHE_PHRASES,
+    expect: MARKED_RIGHT,
+  },
   // Symbol "Innocence": the tempo climbs for some ten seconds across the end of the last break
   // and into the outro, readings still on the climb after the break, then holds, so the outro,
   // where the DJ mixes out, sits ~22 ms ahead of a grid right for the rest of the track
@@ -313,15 +329,7 @@ const CUE_RECIPES: Recipe[] = [
   {
     ...clean('bar-on-beat-3', 142.06, 180, CARTE_BLANCHE),
     programGrid: { kind: 'barOn', beat: 3 },
-    phrases: [
-      { bar: 0, kind: 'intro' },
-      { bar: 12, kind: 'chorus' },
-      { bar: 16, kind: 'down' },
-      { bar: 36, kind: 'chorus' },
-      { bar: 68, kind: 'down' },
-      { bar: 76, kind: 'chorus' },
-      { bar: 92, kind: 'outro' },
-    ],
+    phrases: CARTE_BLANCHE_PHRASES,
     expect: MARKED_RIGHT,
   },
   // Drops 8 and then 16 bars apart: closer than the public engine's MIN_BARS_APART and than the

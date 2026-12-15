@@ -98,9 +98,11 @@ describe('recipes', () => {
     expect(SWEEP_RECIPES.map((r) => r.id).sort()).toEqual(['forty-minutes', 'pads-intro-5min'])
   })
 
-  // Each cue case says what Auto mark should leave, or the gate cannot tell it fixed.
+  // Each cue case says what Auto mark should leave, or the gate cannot tell it fixed. Carte
+  // Blanche's own cues went wrong on a right grid, so long-break carries them too.
   it('every cue recipe says what Auto mark should leave', () => {
-    for (const id of CUE_IDS) expect(ALL.find((r) => r.id === id)?.expect.cues, id).toBeDefined()
+    for (const id of [...CUE_IDS, 'long-break'])
+      expect(ALL.find((r) => r.id === id)?.expect.cues, id).toBeDefined()
   })
 })
 
