@@ -22,7 +22,7 @@ Todo se lanza desde `apps/desktop`.
 
 | Qué | Orden | Cuánto tarda | Qué hace |
 |---|---|---|---|
-| Puerta | `npx vitest run src/scenarios/gridCueBench/gridCueBench.test.ts` | unos 20 s | Pasa las 30 recetas del núcleo y compara con la línea base. Imprime el tiempo de CPU que tardó. También corre dentro de `npm test`. |
+| Puerta | `npx vitest run src/scenarios/gridCueBench/gridCueBench.test.ts` | unos 20 s | Pasa las 31 recetas del núcleo y compara con la línea base. Imprime el tiempo de CPU que tardó. También corre dentro de `npm test`. |
 | Barrido | `npm run bench:sweep` | unos 40 min | Cada receta del núcleo a 5 tempos, 3 desplazamientos del primer golpe y 3 semillas, más las dos recetas largas, con tolerancias de 5, 10 y 20 ms. Imprime una tabla resumen por tolerancia y motor. No tiene línea base ni falla por cifras. |
 | Actualizar | `npm run bench:update` | unos 20 s | Imprime cada cifra que va a aceptar, agrupada por receta, y reescribe `src/scenarios/gridCueBench/baseline.json` y, si está el motor privado, `brain/bench-baseline.json`. Se niega a escribir sin `SURCO_BENCH_ACCEPT=1` si se mueve algo más que una receta o una cifra nueva (ver Regla para actualizar). |
 
@@ -90,13 +90,13 @@ El resumen de cada motor se calcula sobre `zones-batch` y sobre la pasada de ref
 
 | Cifra del resumen | Qué es | Hoy, motor público |
 |---|---|---|
-| `gridP90Ms` | Media sobre las recetas del p90 de la rejilla final (la guardada si se guardó, la del programa si no). La media y no un percentil, para que una sola receta que se tuerce la mueva. | 9,68 |
+| `gridP90Ms` | Media sobre las recetas del p90 de la rejilla final (la guardada si se guardó, la del programa si no). La media y no un percentil, para que una sola receta que se tuerce la mueva. | 9,40 |
 | `barKeptShare` | De las rejillas guardadas, cuántas dejan el 1 en su sitio. | 1 |
 | `savedWorse` | Guardados peores, en todas las variantes. | 5 |
-| `wrongBefore`, `wrongOutcome` | Recetas cuyo veredicto o resultado no es el esperado. | 5 y 4 |
+| `wrongBefore`, `wrongOutcome` | Recetas cuyo veredicto o resultado no es el esperado. | 6 y 5 |
 | `cuesExactShare` | Cues exactos entre los esperados. | 0,33 |
 | `cuesInSilence`, `cuesExtra` | Cues en silencio y de sobra. | 1 y 2 |
-| `perfectTracks` | Pistas con todos sus cues perfectos. | 7 |
+| `perfectTracks` | Pistas con todos sus cues perfectos. | 8 |
 
 Las cifras del motor privado viven en `brain/bench-baseline.json` y no se copian aquí.
 
@@ -123,11 +123,11 @@ La prueba de los fallos conocidos salta en dos casos.
 - Una receta no cumple y no tiene marca. El mensaje dice qué condición falla y pide añadir la marca con su motivo.
 - Una receta marcada cumple. El mensaje pide quitar la marca. Cuando un arreglo hace pasar una receta marcada, en el mismo commit del arreglo se quita la marca, se corre `npm run bench:update` y se commitea la línea base nueva. Así el arreglo queda registrado y la receta pasa a proteger el comportamiento bueno.
 
-Hoy llevan marca de rejilla `clean-80`, `half-beat`, `half-tempo`, `dense-percussion`, `dense-sixteenth-hats`, `analog-drift`, `long-stretch-other-tempo` y `long-gap-with-noise`, y llevan marca de cues con el motor público `silence-then-early-drop`, `bar-on-beat-3`, `two-breaks-8-and-16`, `break-labelled-chorus`, `grid-15-late` y `silent-beats-before-music`. El motivo de cada una está junto a la receta en `recipes.ts`.
+Hoy llevan marca de rejilla `clean-80`, `half-beat`, `half-tempo`, `dense-percussion`, `dense-sixteenth-hats`, `analog-drift`, `long-stretch-other-tempo`, `long-gap-with-noise` y `kickless-claps`, y llevan marca de cues con el motor público `silence-then-early-drop`, `bar-on-beat-3`, `two-breaks-8-and-16`, `break-labelled-chorus`, `grid-15-late` y `silent-beats-before-music`. El motivo de cada una está junto a la receta en `recipes.ts`.
 
 ## Recetas
 
-Hay 30 recetas en el núcleo, que entra en la puerta, y 2 largas que solo corren en el barrido. Cada una dura menos de 4 minutos y el núcleo entero no pasa de 75 minutos de audio. La columna de hoy es la del motor público en `zones-batch`, con el p90 en ms antes y después de guardar.
+Hay 31 recetas en el núcleo, que entra en la puerta, y 2 largas que solo corren en el barrido. Cada una dura menos de 4 minutos y el núcleo entero no pasa de 75 minutos de audio. La columna de hoy es la del motor público en `zones-batch`, con el p90 en ms antes y después de guardar.
 
 ### Rejilla
 
@@ -149,7 +149,8 @@ Hay 30 recetas en el núcleo, que entra en la puerta, y 2 largas que solo corren
 | `long-gap-with-noise` | Arnika, dos minutos sin bombo con el tempo en rampa a los dos lados | Escalón o curva hasta los bombos de después | `partial`, guardada, pero a 10,8 ms con un escalón de 30,5 ms. Fallo conocido. |
 | `tempo-70`, `tempo-190` | Los extremos de tempo de un DJ | La deja como está | La deja. |
 | `three-four` | Compás de 3/4 | Deja las líneas, que están bien | Deja las líneas. El 1 no se juzga en esta receta. |
-| `no-kick` | Pista sin bombo | Dice que no puede medir | Dice que no puede medir. Cumple solo con los golpes en milisegundos enteros, ver Puntos ciegos. |
+| `no-kick` | Pista sin bombo | Dice que no puede medir | Dice que no puede medir. Cumple solo con los golpes en milisegundos enteros. Las variantes de un solo tempo siguen diciendo `fine`, ver Puntos ciegos. |
+| `kickless-claps` | Pista sin bombo con un hat en cada golpe y palmas en el 2 y el 4 | Dice que no puede medir | Dice `fine` y no la toca, porque la prueba del bombo mide contra la mediana de la propia pista. Fallo conocido. |
 | `pads-intro-5min` (barrido) | Cinco minutos de pads antes del primer bombo | Rejilla buena desde que entra el bombo | Solo en el barrido. |
 | `forty-minutes` (barrido) | Una sesión de 40 minutos en un fichero | Rejilla buena de principio a fin | Solo en el barrido. |
 
@@ -249,8 +250,9 @@ Es la lista de trabajo para el siguiente proyecto. Cada punto dice qué no vigil
 - Un motor público que separa poco los drops. Con `MIN_BARS_APART` a 8 o a 4 solo se ven mejoras. El motor público no oye el audio, así que entre `two-breaks-8-and-16` y una receta con un estribillo partido por un relleno siempre fallaría una de las dos. Es un compromiso del motor, no algo que una receta pueda pedir.
 - Las reglas de flujo fuera de las tres recetas con listas escritas a mano. En el resto los cues esperados salen de esas mismas reglas, así que un cambio en ellas mueve a la vez lo esperado y lo puesto, y la puerta lo ve solo como cifras movidas.
 - Las guardas débiles. Estas mutaciones solo mueven una cifra secundaria y ninguna receta cambia de veredicto. El pliegue de medio golpe de la auditoría (`src/main/beatGrid.ts:381`) y el de la comprobación (`src/shared/gridAudit.ts:48`), `JUMP_MS` de la comprobación (`src/shared/gridAudit.ts:24`), el seguimiento de Eternity (`src/shared/gridEdit.ts:331`) y `noBetter` con `>` (`src/renderer/src/lib/gridAdjust.ts:149`), que tampoco pillan las pruebas de la app.
-- La guarda del ajuste igual a lo guardado (`storesTheSame`, `src/renderer/src/lib/gridAdjust.ts:28-33`). El lote del banco le pasa lo que guarda el programa, pero ninguna receta llega a ella. Solo salta cuando la comprobación pide arreglar la rejilla guardada y lee bien un ajuste que, redondeado, es esa misma rejilla. Las dos lecturas son de casi los mismos golpes, así que solo pasa en el filo de un umbral de la auditoría, como en «I Believe In Dreams». Una receta que la alcance habría que afinarla hasta ese filo, y eso no se hace. Además rekordbox guarda cada golpe redondeado hacia abajo y la guarda compara con el redondeo al más cercano, así que con un tempo cuyo golpe no dura milisegundos enteros casi nunca coinciden. La vigila la prueba de `gridReading` en `corpus.test.ts`, con una auditoría de mentira.
-- Veredictos en el filo del milisegundo. Al pasar las variantes con zonas a golpes en milisegundos enteros, como los guarda rekordbox, cambiaron tres veredictos sin que cambiara la app. `no-kick` pasó de `fine` a `unmeasured` y cumple, `dense-sixteenth-hats` pasó de `shifted` a `unmeasured` y `long-stretch-other-tempo` de `shifted` a `partial`. Menos de un milisegundo por golpe basta para que la auditoría descarte o guarde ventanas enteras por ambiguas o por su bombo. Que `no-kick` cumpla no quiere decir que la app sepa ver una pista sin bombo, solo que con estos golpes descarta todas sus ventanas.
+- La guarda del ajuste igual a lo guardado (`storesTheSame`, `src/renderer/src/lib/gridAdjust.ts:28-33`). El lote del banco le pasa lo que guarda el programa, pero ninguna receta llega a ella. Solo salta cuando la comprobación pide arreglar la rejilla guardada y lee bien un ajuste que, redondeado, es esa misma rejilla. Las dos lecturas son de casi los mismos golpes, así que solo pasa en el filo de un umbral de la auditoría, como en «I Believe In Dreams». Una receta que la alcance habría que afinarla hasta ese filo, y eso no se hace. Además rekordbox guarda cada golpe redondeado hacia abajo y la guarda compara con el redondeo al más cercano, así que con un tempo cuyo golpe no dura milisegundos enteros casi nunca coinciden. Tampoco falla la puerta si el lote de `gridRun.ts` deja de pasar `stored`. La vigila la prueba de `gridReading` en `corpus.test.ts`, con una auditoría de mentira.
+- Veredictos en el filo del milisegundo. Al pasar las variantes con zonas a golpes en milisegundos enteros, como los guarda rekordbox, cambiaron tres veredictos sin que cambiara la app. `no-kick` pasó de `fine` a `unmeasured` y cumple, `dense-sixteenth-hats` pasó de `shifted` a `unmeasured` y `long-stretch-other-tempo` de `shifted` a `partial`. Menos de un milisegundo por golpe basta para que la auditoría descarte o guarde ventanas enteras por ambiguas o por su bombo. Que `no-kick` cumpla no quiere decir que la app sepa ver una pista sin bombo, solo que con estos golpes descarta todas sus ventanas. Sus variantes de un solo tempo, con decimales, siguen diciendo `fine`. El fallo de verdad, la prueba del bombo relativa a la mediana de la pista, lo juzga `kickless-claps`.
+- Tres fallos de la app que confirmó la revisión, para el proyecto de fiabilidad. El primero es que `storesTheSame` compara con el redondeo al milisegundo más cercano (`src/renderer/src/lib/gridAdjust.ts:31`) y rekordbox guarda cada golpe redondeado hacia abajo, que es lo único que lee la app (`src/main/anlz.ts:36-53`, `src/main/anlzWrite.ts:36-40`). Así la guarda solo salta en tempos cuyo golpe dura milisegundos enteros. El segundo es que la comprobación parte una deriva de unos 0,9 ms por golpe en trozos al llegar a `JUMP_MS` de 8 ms (`src/shared/gridAudit.ts:24`, `src/shared/gridAudit.ts:67-82`) y los tira, así que una rejilla desplazada en el 69 % de la pista sale `partial`. El tercero es que los veredictos de la auditoría cambian con menos de 1 ms de diferencia en los golpes, porque las ventanas se descartan en el filo de la prueba de ambigüedad y de la de mínimo de ventanas (`src/main/beatGrid.ts:378`, `src/shared/gridAudit.ts:42`).
 - El editor con una rejilla ya buena. En `clean-128`, `clean-140` y `clean-180` el editor guarda una rejilla que estaba bien movida 0,7 a 2,2 ms, y no cuenta como fallo porque `savedWorse` tiene 3 ms de holgura. Es la misma falta del editor que en `clean-80` sí se marca, donde la mueve 4,5 ms.
 - Mi flujo solo corre en las recetas con silencio delante. El fallo del CALL del cue de inicio, que no depende del silencio, y cualquier otro cambio de su regla de inicio sin silencio delante quedan fuera.
 - La seguridad de las propuestas. Ninguna expectativa mira `sure`. Si un motor da por segura una propuesta mala, la puerta lo ve como cifra movida y nada más.
