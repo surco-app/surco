@@ -3,11 +3,15 @@ import type React from 'react'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type EditorSection, useMaximizedSection } from '../hooks/useEditorSections'
+import { useFittingLabel } from '../hooks/useFittingLabel'
 import { useKeyedChange } from '../hooks/useKeyedChange'
 import { Tooltip } from './Tooltip'
 
 interface SectionHeaderProps {
   title: string
+  // What the title becomes when it would not fit the room the header's icons leave it, so
+  // it never ends in an ellipsis. The button's name stays the full title.
+  shortTitle?: string
   open: boolean
   onToggle: () => void
   // One-line digest of the section's state, shown only while folded — open, the
@@ -59,6 +63,7 @@ const STATUS_OFFSET_PX = 14
 
 export function SectionHeader({
   title,
+  shortTitle,
   open,
   onToggle,
   summary,
@@ -78,6 +83,7 @@ export function SectionHeader({
   const { maximized, setMaximized } = useMaximizedSection()
   const keyed = useKeyedChange(open)
   const isMaximized = sectionId !== undefined && maximized === sectionId
+  const fit = useFittingLabel(title, shortTitle ?? title)
   const leadRef = useRef<HTMLDivElement>(null)
   const titleRef = useRef<HTMLSpanElement>(null)
   // A title wider than the room the header's actions leave gives way with an ellipsis
@@ -190,15 +196,18 @@ export function SectionHeader({
                 className={`h-3 w-3 shrink-0 ${keyed ? '' : 'transition-transform'} ${open ? 'rotate-90' : ''}`}
               />
               <span
-                ref={titleRef}
+                ref={(el) => {
+                  titleRef.current = el
+                  fit.slotRef(el)
+                }}
                 id={isMaximized ? MAXIMIZED_TITLE_ID : undefined}
                 data-testid="section-title"
                 data-truncate="true"
-                className="min-w-0 truncate"
+                className={`min-w-0 truncate ${shortTitle ? 'flex-1' : ''}`}
               >
-                {title}
+                {fit.text}
               </span>
-              <Tooltip label={titleCut ? title : ''} />
+              <Tooltip label={titleCut || fit.shortened ? title : ''} />
               {!statusBelow && statusNode}
               {!statusAction && summaryNode}
             </button>

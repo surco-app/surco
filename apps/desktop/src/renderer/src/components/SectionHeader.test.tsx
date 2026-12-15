@@ -5,6 +5,7 @@ import type React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { clearMaximizedSection } from '../hooks/useEditorSections'
 import '../i18n'
+import { stubTextMeasure } from '../test/measureText'
 import { SectionGroupHeading } from './SectionGroupHeading'
 import { MAXIMIZED_TITLE_ID, SectionHeader } from './SectionHeader'
 import { SectionSubhead } from './SectionSubhead'
@@ -277,6 +278,31 @@ describe('SectionHeader title that does not fit', () => {
       vi.useRealTimers()
     },
   )
+})
+
+describe('SectionHeader short title', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('swaps in the short title when the full one does not fit beside the header icons', () => {
+    const fire = stubTextMeasure(80)
+    render(
+      <SectionHeader title="Editing 12 tracks" shortTitle="12 tracks" open onToggle={() => {}} />,
+    )
+    fire()
+
+    expect(screen.getByTestId('section-title')).toHaveTextContent(/^12 tracks$/)
+    expect(screen.getByRole('button', { name: 'Editing 12 tracks' })).toBeInTheDocument()
+  })
+
+  it('keeps the full title when it fits', () => {
+    const fire = stubTextMeasure(200)
+    render(
+      <SectionHeader title="Editing 12 tracks" shortTitle="12 tracks" open onToggle={() => {}} />,
+    )
+    fire()
+
+    expect(screen.getByTestId('section-title')).toHaveTextContent(/^Editing 12 tracks$/)
+  })
 })
 
 describe('SectionHeader description', () => {

@@ -2666,6 +2666,11 @@ export const Editor = memo(function Editor({
                   ? tr('editor.editingMultiple', { count: selectedTracks?.length ?? 0 })
                   : tr('editor.sectionForm')
               }
+              shortTitle={
+                isMulti
+                  ? tr('editor.editingMultipleShort', { count: selectedTracks?.length ?? 0 })
+                  : undefined
+              }
               open={formOpen}
               onToggle={() => setSectionOpen('form', !formOpen)}
               bodyId={formBodyId}
