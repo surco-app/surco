@@ -56,7 +56,7 @@ export interface AcceptedMarks {
   before: MarksBefore | null
 }
 
-export type AcceptedMarksSaved =
+type AcceptedMarksSaved =
   | {
       ok: true
       saved: AcceptedMarks[]
@@ -71,7 +71,7 @@ export type AcceptedMarksSaved =
 
 export type MarksBackOutcome = 'back' | 'dropped' | 'changed' | 'locked' | 'failed' | 'unknown'
 
-export interface MarksBack {
+interface MarksBack {
   ok: boolean
   skipped: number
   tracks: { contentId: string; outcome: MarksBackOutcome }[]
