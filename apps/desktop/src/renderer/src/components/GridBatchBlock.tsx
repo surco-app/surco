@@ -83,6 +83,8 @@ export function GridBatchBlock({
     if (reason.kind === 'cueJump')
       return tr('editor.cues.gridBatch.cueJump', { ms: Math.round(Math.abs(reason.ms)) })
     if (reason.kind === 'noBetter') return tr('editor.cues.gridBatch.noBetter')
+    if (reason.kind === 'unsaved')
+      return tr('editor.cues.gridBatch.unsaved', { program: LIBRARY_NAME[programOf(contentId)] })
     return tr(reason.key)
   }
   const review = targets.flatMap((target) => {

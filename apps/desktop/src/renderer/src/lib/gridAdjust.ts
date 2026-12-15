@@ -7,17 +7,14 @@ import {
   gridBeats,
   SAME_TEMPO_RATIO,
 } from '../../../shared/gridEdit'
+import type { GridReview } from '../../../shared/gridReview'
 
-export type GridReview =
-  | { kind: 'tempo'; heardBpm: number; programBpm: number }
-  | { kind: 'cueJump'; ms: number }
-  | { kind: 'noBetter'; beforeMs: number; afterMs: number }
-
-export type GridAdjustResult =
-  | { kind: 'fine' }
-  | { kind: 'unmeasured' }
-  | { kind: 'adjusted'; draft: CueDraft }
+type Fitted =
+  // How far off the beats the grid was and is now, in whole milliseconds.
+  | { kind: 'adjusted'; draft: CueDraft; beforeMs: number; afterMs: number }
   | { kind: 'review'; reason: GridReview }
+
+export type GridAdjustResult = { kind: 'fine' } | { kind: 'unmeasured' } | Fitted
 
 function halfBeatAt(beats: number[], ms: number): number {
   const after = beats.findIndex((b) => b > ms)
@@ -82,7 +79,7 @@ export async function judgeFitted(input: {
   durationMs: number
   toleranceMs: number
   checkOf: (beats: number[]) => Promise<GridCheck | null>
-}): Promise<{ kind: 'adjusted'; draft: CueDraft } | { kind: 'review'; reason: GridReview }> {
+}): Promise<Fitted> {
   const { draft, ctx, was, grid, before, otherTempo, heardBpm, durationMs, toleranceMs, checkOf } =
     input
   const programBpm = draft.grid.bpm
@@ -110,5 +107,10 @@ export async function judgeFitted(input: {
         afterMs: after === null ? Number.POSITIVE_INFINITY : worstMsOf(after),
       },
     }
-  return { kind: 'adjusted', draft: next }
+  return {
+    kind: 'adjusted',
+    draft: next,
+    beforeMs: Math.round(worstMsOf(before)),
+    afterMs: Math.round(worstMsOf(after)),
+  }
 }

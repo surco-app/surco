@@ -5,7 +5,7 @@ export type GridReview =
   | { kind: 'cueJump'; ms: number }
   | { kind: 'noBetter'; beforeMs: number; afterMs: number }
 
-export type GridAside = GridReview | { kind: 'gate'; key: string }
+export type GridAside = GridReview | { kind: 'gate'; key: string } | { kind: 'unsaved' }
 
 export interface GridWas {
   grid: EditableGrid
@@ -106,6 +106,7 @@ function isAside(v: unknown): boolean {
   if (v.kind === 'tempo') return areNumbers(v, ['heardBpm', 'programBpm'])
   if (v.kind === 'cueJump') return isNumber(v.ms)
   if (v.kind === 'noBetter') return areNumbers(v, ['beforeMs', 'afterMs'])
+  if (v.kind === 'unsaved') return true
   return v.kind === 'gate' && isName(v.key)
 }
 

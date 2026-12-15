@@ -3,6 +3,8 @@ import { quantizePoints, withCutFirstBeat } from '../../../shared/cueBeats'
 import { startDraft } from '../../../shared/cueDraft'
 import { programOf } from '../../../shared/djProgram'
 import { editableGridOf, gridBeats } from '../../../shared/gridEdit'
+import type { GridReviewEntry, GridReviews } from '../../../shared/gridReview'
+import { gridReviewsQuery } from '../hooks/useGridReviews'
 import { gridFitQuery, queuedCuesQuery, trackCuesQuery } from '../hooks/useTrackCues'
 import { appliedGrid } from './appliedGrid'
 import { askTraktorCanSave } from './askTraktorCanSave'
@@ -11,19 +13,19 @@ import { cueProgramOf } from './cuePrograms'
 import {
   cueDraftKey,
   type GridAdjust,
+  type GridBefore,
   gridAdjusts,
   keepDraft,
   keepGridAdjust,
   keptDrafts,
   keptOnSurcoGrid,
-  savedGridAdjusts,
   undoGridAdjusts,
 } from './cueSession'
 import type { TwinSettings } from './cueTwins'
 import { adjustGrid } from './gridAdjust'
 import { auditCheckOf } from './gridAuditCheck'
 import { gridGate } from './gridGate'
-import { type PutBack, putGridsBack } from './putGridsBack'
+import { gridTaken, type PutBack, putGridsBack } from './putGridsBack'
 import { saveCueDrafts } from './saveCueDrafts'
 
 export type GridBatchSettings = AutoMarkSettings & { cueGridTolerance: number }
@@ -99,10 +101,16 @@ async function adjustOne(
     { path: target.path, label: target.label, fingerprint: read.fingerprint },
     fresh ? queued : null,
   )
+  const left = result.draft.grid ?? gridded.grid
   return {
     kind: 'adjusted',
     before,
     after: result.draft,
+    measured: {
+      beforeMs: result.beforeMs,
+      afterMs: result.afterMs,
+      zones: (left.zones?.length ?? 0) + 1,
+    },
     was: {
       contentId,
       path: target.path,
@@ -111,7 +119,7 @@ async function adjustOne(
       grid: gridded.grid,
       cues: draft.cues.map(({ ms, kind, color }) => ({ ms, kind, color })),
       left: {
-        grid: result.draft.grid ?? gridded.grid,
+        grid: left,
         cues: result.draft.cues.map(({ ms, kind }) => ({ ms, kind })),
       },
     },
@@ -124,15 +132,63 @@ export async function adjustGrids(
   settings: GridBatchSettings,
   onTrack?: (index: number, target: AutoMarkTarget) => void,
 ): Promise<void> {
+  const reviews = await storedReviews(client)
+  const adjusted = adjustedIn(reviews)
   for (const [i, target] of targets.entries()) {
     if (i > 0) await new Promise((resolve) => setTimeout(resolve, 0))
     onTrack?.(i, target)
-    // Already adjusted and saved by an earlier run: measured again it would read as fine, and
-    // the way back to the grid it had would be lost.
-    const adjust = gridAdjusts().get(target.contentId)
-    if (adjust?.kind === 'adjusted' && adjust.saved) continue
-    keepGridAdjust(target.contentId, await adjustOne(client, target, settings))
+    const { contentId } = target
+    const before = adjusted.get(contentId)
+    if (before) {
+      // Already adjusted and saved by an earlier run: measured again it would read as fine,
+      // and the way back to the grid it had would be lost.
+      if (await gridTaken(client, contentId, before.left).catch(() => false)) continue
+      // Changed since, in the program or by the DJ: the entry no longer describes the track.
+      await window.api.gridReviews.remove([contentId])
+    }
+    const accepted = reviews.accepted[contentId]
+    if (accepted !== undefined) {
+      const read = await client.fetchQuery(trackCuesQuery(contentId)).catch(() => null)
+      if (read?.gridFingerprint === accepted) {
+        keepGridAdjust(contentId, { kind: 'fine' })
+        continue
+      }
+    }
+    keepGridAdjust(contentId, await adjustOne(client, target, settings))
   }
+}
+
+// Asked of the store every time: nothing here is mounted to hear that it changed.
+const storedReviews = (client: QueryClient): Promise<GridReviews> =>
+  client.fetchQuery({ ...gridReviewsQuery, staleTime: 0 })
+
+const adjustedIn = (reviews: GridReviews): Map<string, GridBefore> =>
+  new Map(
+    reviews.entries.flatMap(({ contentId, path, label, state }) =>
+      state.kind === 'adjusted'
+        ? [[contentId, { contentId, path, label, ...state.was, left: state.left }]]
+        : [],
+    ),
+  )
+
+const asideOf = (
+  target: AutoMarkTarget,
+  reason: (GridAdjust & { kind: 'review' })['reason'],
+): GridReviewEntry => ({
+  contentId: target.contentId,
+  path: target.path,
+  label: target.label,
+  at: Date.now(),
+  state: { kind: 'aside', reason },
+})
+
+// What the batch left for the DJ to look at by hand goes to To review, with the reason.
+export async function keepGridAsides(targets: AutoMarkTarget[]): Promise<void> {
+  const asides = targets.flatMap((target) => {
+    const adjust = gridAdjusts().get(target.contentId)
+    return adjust?.kind === 'review' ? [asideOf(target, adjust.reason)] : []
+  })
+  if (asides.length > 0) await window.api.gridReviews.add(asides)
 }
 
 const savableOf = async (contentIds: string[]) => {
@@ -145,24 +201,28 @@ const savableOf = async (contentIds: string[]) => {
 // The batch saves what it adjusted, in one write. A track that already had changes waiting,
 // unsaved or in the program's queue, is left as it was, pending: those are the DJ's to save,
 // and the queue would make one save of theirs and this one. Null with nothing to save.
+// rekordbox answers a save it refuses with a notice and not an error, so each written track
+// is read again: one that did not take the grid is set aside, never counted as saved.
 export async function saveAdjustedGrids(
   client: QueryClient,
   targets: AutoMarkTarget[],
   settings: TwinSettings,
 ): Promise<boolean | null> {
-  const mine = targets.flatMap(({ contentId }) => {
-    const adjust = gridAdjusts().get(contentId)
-    const kept = keptDrafts().find((d) => d.contentId === contentId)
+  const mine = targets.flatMap((target) => {
+    const adjust = gridAdjusts().get(target.contentId)
+    const kept = keptDrafts().find((d) => d.contentId === target.contentId)
     return adjust?.kind === 'adjusted' &&
       adjust.before === null &&
       !adjust.saved &&
+      adjust.was &&
+      adjust.measured &&
       kept?.draft === adjust.after &&
       !kept.onQueue
-      ? [{ contentId, adjust }]
+      ? [{ target, adjust, was: adjust.was, measured: adjust.measured }]
       : []
   })
   if (mine.length === 0) return null
-  const ids = new Set(mine.map((m) => m.contentId))
+  const ids = new Set(mine.map((m) => m.target.contentId))
   const savable = await savableOf([...ids])
   // The DJ decided nothing about these tracks' cues, so their suggestions must still come.
   const done = await saveCueDrafts(client, settings, (id) => ids.has(id) && savable(id), savable, {
@@ -170,29 +230,55 @@ export async function saveAdjustedGrids(
   })
   if (!done?.ok) return false
   const written = new Set(done.mine.map((r) => r.contentId))
-  for (const { contentId, adjust } of mine)
-    if (written.has(contentId)) keepGridAdjust(contentId, { ...adjust, saved: true })
   await client.invalidateQueries({ queryKey: ['rekordbox-queued-cues'] })
   await Promise.all(
     [...written].map((id) => client.invalidateQueries({ queryKey: trackCuesQuery(id).queryKey })),
   )
+  const entries: GridReviewEntry[] = []
+  for (const { target, adjust, was, measured } of mine) {
+    const { contentId, path, label } = target
+    if (!written.has(contentId)) continue
+    if (!(await gridTaken(client, contentId, was.left).catch(() => false))) {
+      const reason = { kind: 'unsaved' } as const
+      keepGridAdjust(contentId, { kind: 'review', reason })
+      entries.push(asideOf(target, reason))
+      continue
+    }
+    keepGridAdjust(contentId, { ...adjust, saved: true })
+    const { grid, cues, flowId, left } = was
+    entries.push({
+      contentId,
+      path,
+      label,
+      at: Date.now(),
+      state: { kind: 'adjusted', ...measured, was: { grid, cues, flowId }, left },
+    })
+  }
+  if (entries.length > 0) await window.api.gridReviews.add(entries)
   return true
 }
 
 // Takes back what the batch did: the grids it saved are put back and saved again, and the
 // ones still pending go back to the draft they had. A saved one that did not go back keeps
-// its adjustment, so it is still there to undo.
+// its entry and its adjustment, so it is still there to undo. The saved ones come from their
+// entries in To review and not from the session, so a batch can be undone after a restart.
 export async function undoAdjustedGrids(
   client: QueryClient,
   contentIds: string[],
   settings: TwinSettings,
 ): Promise<PutBack> {
-  const saved = savedGridAdjusts(contentIds)
+  const reviews = await storedReviews(client)
+  const adjusted = adjustedIn(reviews)
+  const saved = contentIds.flatMap((id) => adjusted.get(id) ?? [])
   const ids = saved.map((s) => s.contentId)
   const put: PutBack =
     saved.length === 0
       ? { back: [], skipped: [], failed: false }
       : await putGridsBack(client, settings, await savableOf(ids), saved)
-  undoGridAdjusts(contentIds.filter((id) => !ids.includes(id) || put.back.includes(id)))
+  const done = contentIds.filter((id) => !ids.includes(id) || put.back.includes(id))
+  const stored = new Set(reviews.entries.map((e) => e.contentId))
+  const gone = done.filter((id) => stored.has(id))
+  if (gone.length > 0) await window.api.gridReviews.remove(gone)
+  undoGridAdjusts(done)
   return put
 }

@@ -10,6 +10,7 @@ import {
   type GridFit,
   gridBeats,
 } from '../../../shared/gridEdit'
+import type { GridReviews } from '../../../shared/gridReview'
 import type { SaveCuesRequest, TrackCues } from '../../../shared/types'
 import { installApi, testSettings } from '../test/api'
 import { adjustGrids, saveAdjustedGrids, undoAdjustedGrids } from './cueGridBatch'
@@ -84,6 +85,10 @@ const targetOf = (contentId: string) => ({
 
 afterEach(resetCueSession)
 
+// The store of the main process, kept here for as long as a test runs.
+let reviews: GridReviews = { entries: [], accepted: {} }
+const entryOf = (contentId: string) => reviews.entries.find((e) => e.contentId === contentId)
+
 function setup({
   reads,
   fits = {},
@@ -91,7 +96,20 @@ function setup({
   reads: Record<string, TrackCues>
   fits?: Record<string, GridFit | null | Error>
 }) {
+  reviews = { entries: [], accepted: {} }
+  const without = (ids: string[]) => reviews.entries.filter((e) => !ids.includes(e.contentId))
   installApi({
+    gridReviews: {
+      list: async () => structuredClone(reviews),
+      add: vi.fn<Api['gridReviews']['add']>(async (entries) => {
+        reviews.entries = [...without(entries.map((e) => e.contentId)), ...entries]
+      }),
+      remove: vi.fn<Api['gridReviews']['remove']>(async (ids) => {
+        reviews.entries = without(ids)
+      }),
+      accept: async () => {},
+      onChanged: () => () => {},
+    },
     cues: {
       trackCues: vi.fn<Api['cues']['trackCues']>(async (id) => reads[id] ?? null),
       queued: vi.fn<Api['cues']['queued']>(async () => null),
@@ -275,9 +293,21 @@ describe('Ajustar rejilla over several tracks', () => {
 
 // Adjusting in one section and saving with a button of another read as two unrelated things.
 describe('Ajustar rejilla saving what it adjusted', () => {
-  const saving = (reads: Record<string, TrackCues>) => {
+  // The program now reads what was written, the cues under ids of its own.
+  const tookIt = (read: TrackCues, written: SaveCuesRequest): TrackCues => ({
+    ...read,
+    grid: gridBeats(written.grid as EditableGrid, read.durationMs),
+    cues: written.wanted.map((w, i) => ({ id: `n${i}`, ms: w.ms, kind: w.kind, color: w.color })),
+    fingerprint: 'f-after',
+    gridFingerprint: 'g-after',
+  })
+
+  // rekordbox answers a save it refuses with a notice: the save resolves and nothing changed.
+  const saving = (reads: Record<string, TrackCues>, { refuses = false } = {}) => {
     const client = setup({ reads })
-    const save = vi.fn<Api['cues']['save']>(async () => {})
+    const save = vi.fn<Api['cues']['save']>(async (reqs) => {
+      if (!refuses) for (const req of reqs) reads[req.contentId] = tookIt(reads[req.contentId], req)
+    })
     window.api.cues.save = save
     window.api.cues.liveCues = vi.fn<Api['cues']['liveCues']>(async (ids) =>
       Object.fromEntries(
@@ -321,15 +351,6 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     expect(await saveAdjustedGrids(client, [targetOf('201')], settings)).toBeNull()
     expect(save).not.toHaveBeenCalled()
     expect([...unsavedCueTracks()]).toEqual(['201'])
-  })
-
-  // The program now reads what was written, the cues under ids of its own.
-  const tookIt = (read: TrackCues, written: SaveCuesRequest): TrackCues => ({
-    ...read,
-    grid: gridBeats(written.grid as EditableGrid, read.durationMs),
-    cues: written.wanted.map((w, i) => ({ id: `n${i}`, ms: w.ms, kind: w.kind, color: w.color })),
-    fingerprint: 'f-after',
-    gridFingerprint: 'g-after',
   })
 
   it('puts the saved grid and its cues back and saves them when the adjustment is undone', async () => {
@@ -446,5 +467,135 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     })
     expect(gridAdjusts().get('201')?.kind).toBe('adjusted')
     expect([...unsavedCueTracks()]).toEqual([])
+  })
+
+  // Every grid Surco changed with nobody looking has to be findable afterwards, with what was
+  // measured and the grid to go back to.
+  it('leaves an entry for each grid it saved, with how far off it was and is, and none for one left pending', async () => {
+    const reads: Record<string, TrackCues> = {
+      '201': readOn('201', LATE),
+      '207': readOn('207', LATE),
+      '208': readOn('208', LATE),
+    }
+    const { client, save } = saving(reads)
+    const was = editableGridOf(reads['201'].grid)
+    keepHandDraft(reads['208'], reads['208'].cues[0].ms + 40)
+    const targets = ['201', '207', '208'].map(targetOf)
+    await adjustGrids(client, targets, settings)
+    expect(await saveAdjustedGrids(client, targets, settings)).toBe(true)
+    expect(reviews.entries.map((e) => e.contentId)).toEqual(['201', '207'])
+    const written = save.mock.calls[0][0][0]
+    expect(entryOf('201')).toMatchObject({
+      path: '/m/201.mp3',
+      label: '201',
+      state: {
+        kind: 'adjusted',
+        beforeMs: 102,
+        afterMs: 0,
+        zones: 1,
+        was: { grid: was, flowId: settings.activeCueFlow },
+        left: { grid: written.grid, cues: written.wanted.map(({ ms, kind }) => ({ ms, kind })) },
+      },
+    })
+    expect(entryOf('201')?.at).toBeGreaterThan(0)
+  })
+
+  it('leaves no entry when the save fails, since no grid was changed', async () => {
+    const { client, save } = saving({ '201': readOn('201', LATE) })
+    save.mockRejectedValueOnce(new Error('locked'))
+    await adjustGrids(client, [targetOf('201')], settings)
+    expect(await saveAdjustedGrids(client, [targetOf('201')], settings)).toBe(false)
+    expect(reviews.entries).toEqual([])
+    expect(window.api.gridReviews.add).not.toHaveBeenCalled()
+  })
+
+  // Track 209918178, 15/12: more than 8 hot cues, so rekordbox refused the write with a
+  // notice. The save resolved, the batch said «1 ajustada y guardada» and the row came back.
+  it('does not count as saved a grid the program did not take, and sets it aside saying so', async () => {
+    const { client, save } = saving({ '201': readOn('201', LATE) }, { refuses: true })
+    await adjustGrids(client, [targetOf('201')], settings)
+    await saveAdjustedGrids(client, [targetOf('201')], settings)
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(gridAdjusts().get('201')).toEqual({ kind: 'review', reason: { kind: 'unsaved' } })
+    expect(reviews.entries).toHaveLength(1)
+    expect(entryOf('201')).toMatchObject({
+      path: '/m/201.mp3',
+      state: { kind: 'aside', reason: { kind: 'unsaved' } },
+    })
+  })
+
+  it('leaves an entry for each track the batch set aside, with its reason', async () => {
+    const { client } = saving({ '201': readOn('201', LATE), '203': readOn('203', CLUB_ROBBERS) })
+    window.api.cues.gridFit = vi.fn<Api['cues']['gridFit']>(async (id) =>
+      id === '203' ? { bpm: 137.9, firstMs: 0 } : ON_KICKS,
+    )
+    await runGridBatch(client, ['201', '203'].map(targetOf), settings)
+    expect(entryOf('203')).toMatchObject({
+      path: '/m/203.mp3',
+      label: '203',
+      state: { kind: 'aside', reason: { kind: 'tempo', heardBpm: 137.9, programBpm: BPM } },
+    })
+    expect(entryOf('201')?.state.kind).toBe('adjusted')
+  })
+
+  // After a restart nothing is left in the session. Measured again, a grid Surco saved reads
+  // as fine, and its entry, the only way back to the grid it had, would be taken for stale.
+  it('leaves alone a track whose entry says Surco adjusted it and that still reads so', async () => {
+    const { client } = saving({ '201': readOn('201', LATE) })
+    await runGridBatch(client, [targetOf('201')], settings)
+    const entry = entryOf('201')
+    resetCueSession()
+    vi.mocked(window.api.cues.gridAudit).mockClear()
+    await adjustGrids(client, [targetOf('201')], settings)
+    expect(window.api.cues.gridAudit).not.toHaveBeenCalled()
+    expect(gridAdjusts().has('201')).toBe(false)
+    expect(entryOf('201')).toEqual(entry)
+  })
+
+  it('adjusts as new a track changed since Surco adjusted it, and retires the entry that no longer describes it', async () => {
+    const reads = { '201': readOn('201', LATE) }
+    const { client } = saving(reads)
+    await runGridBatch(client, [targetOf('201')], settings)
+    resetCueSession()
+    reads['201'] = { ...readOn('201', LATE), fingerprint: 'f-theirs', gridFingerprint: 'g-theirs' }
+    await adjustGrids(client, [targetOf('201')], settings)
+    expect(window.api.gridReviews.remove).toHaveBeenCalledWith(['201'])
+    expect(entryOf('201')).toBeUndefined()
+    expect(gridAdjusts().get('201')?.kind).toBe('adjusted')
+  })
+
+  // The DJ looked at a grid Surco set aside and said it is right as it is.
+  it('counts as fine a grid the DJ accepted as it is, until the grid changes', async () => {
+    const reads = { '201': readOn('201', LATE) }
+    const { client } = saving(reads)
+    reviews.accepted = { '201': 'g0' }
+    await adjustGrids(client, [targetOf('201')], settings)
+    expect(gridAdjusts().get('201')).toEqual({ kind: 'fine' })
+    expect(window.api.cues.gridAudit).not.toHaveBeenCalled()
+    reads['201'] = { ...reads['201'], gridFingerprint: 'g1' }
+    await client.invalidateQueries()
+    await adjustGrids(client, [targetOf('201')], settings)
+    expect(gridAdjusts().get('201')?.kind).toBe('adjusted')
+  })
+
+  // The way back lived in the session only, so closing Surco made every batch permanent.
+  it('undoes from the entries alone, after a restart, and takes the set-aside ones out too', async () => {
+    const read = readOn('201', LATE)
+    const { client, save } = saving({ '201': read, '203': readOn('203', CLUB_ROBBERS) })
+    window.api.cues.gridFit = vi.fn<Api['cues']['gridFit']>(async (id) =>
+      id === '203' ? { bpm: 137.9, firstMs: 0 } : ON_KICKS,
+    )
+    await runGridBatch(client, ['201', '203'].map(targetOf), settings)
+    expect(reviews.entries).toHaveLength(2)
+    resetCueSession()
+    expect(await undoAdjustedGrids(client, ['201', '203'], settings)).toEqual({
+      back: ['201'],
+      skipped: [],
+      failed: false,
+    })
+    const back = save.mock.calls[1][0][0]
+    expect(back.contentId).toBe('201')
+    expect(back.grid?.anchorMs).toBeCloseTo(editableGridOf(read.grid)?.anchorMs ?? Number.NaN, 3)
+    expect(reviews.entries).toEqual([])
   })
 })

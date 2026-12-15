@@ -26,7 +26,12 @@ import { GridBatchBlock } from './GridBatchBlock'
 const adjustGrids = vi.hoisted(() => vi.fn<typeof AdjustGrids>())
 const saveAdjustedGrids = vi.hoisted(() => vi.fn<typeof SaveAdjustedGrids>())
 const undoAdjustedGrids = vi.hoisted(() => vi.fn<typeof UndoAdjustedGrids>())
-vi.mock('../lib/cueGridBatch', () => ({ adjustGrids, saveAdjustedGrids, undoAdjustedGrids }))
+vi.mock('../lib/cueGridBatch', () => ({
+  adjustGrids,
+  keepGridAsides: async () => {},
+  saveAdjustedGrids,
+  undoAdjustedGrids,
+}))
 
 const ON_BEATS: GridCheck = { kind: 'measured', medianMs: 2, sustainedMs: -3 }
 const LATE: GridCheck = { kind: 'measured', medianMs: -102, sustainedMs: -101 }
@@ -164,6 +169,16 @@ describe('Grid over several selected tracks', () => {
       'Un cue se movería 812 ms',
     )
     expect(screen.getByTestId('grid-batch-review-202')).toHaveTextContent('El ajuste no la mejora')
+  })
+
+  // The batch said «1 ajustada y guardada» over a save rekordbox had refused, and the track
+  // came back as off the beats with nothing to say why.
+  it('names the program that did not save the grid as the reason', async () => {
+    setup({ results: { '201': { kind: 'review', reason: { kind: 'unsaved' } } } })
+    fireEvent.click(screen.getByTestId('grid-batch-adjust'))
+    expect(await screen.findByTestId('grid-batch-review-201')).toHaveTextContent(
+      'rekordbox no guardó el cambio',
+    )
   })
 
   // 257 tracks off a NAS take minutes, and the greyed button alone read as a press that did nothing.

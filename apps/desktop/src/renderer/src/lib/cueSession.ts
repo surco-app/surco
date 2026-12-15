@@ -8,9 +8,8 @@ import {
 } from '../../../shared/cueDraft'
 import { SAME_POSITION_MS, type WantedCue } from '../../../shared/cueRules'
 import type { EditableGrid } from '../../../shared/gridEdit'
-import type { GridLeft, GridWas } from '../../../shared/gridReview'
+import type { GridLeft, GridReview, GridWas } from '../../../shared/gridReview'
 import type { QueuedCues, SaveCuesRequest, TrackCueRow } from '../../../shared/types'
-import type { GridReview } from './gridAdjust'
 import type { GridGateKey } from './gridGate'
 
 export type AutoMark =
@@ -34,11 +33,17 @@ export type GridAdjust =
       before: CueDraft | null
       after: CueDraft
       was?: GridBefore
+      // What its entry in To review says of it: how far off the beats it was and is, in
+      // whole milliseconds, and how many stretches of tempo the grid has.
+      measured?: { beforeMs: number; afterMs: number; zones: number }
       // Written to the program by the batch itself, so undo has a save to take back.
       saved?: true
     }
   | { kind: 'fine' }
-  | { kind: 'review'; reason: GridReview | { kind: 'gate'; key: GridGateKey } }
+  | {
+      kind: 'review'
+      reason: GridReview | { kind: 'gate'; key: GridGateKey } | { kind: 'unsaved' }
+    }
   | { kind: 'unmeasured' }
 
 export interface CueSaveTarget {
@@ -343,7 +348,7 @@ function undoable(contentId: string) {
     : null
 }
 
-export function savedGridAdjusts(contentIds: string[]): GridBefore[] {
+function savedGridAdjusts(contentIds: string[]): GridBefore[] {
   return contentIds.flatMap((contentId) => {
     const adjust = adjusts.get(contentId)
     return adjust?.kind === 'adjusted' && adjust.saved && adjust.was ? [adjust.was] : []

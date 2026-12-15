@@ -1427,6 +1427,7 @@
         "tempo": "Surco oye {{heard}} BPM y {{program}} dice {{bpm}}",
         "cueJump": "Un cue se movería {{ms}} ms",
         "noBetter": "El ajuste no la mejora",
+        "unsaved": "{{program}} no guardó el cambio",
         "open": "Abrir",
         "off": "Fuera de los golpes",
         "on": "Con los golpes",

@@ -1,7 +1,12 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { useSyncExternalStore } from 'react'
 import type { AutoMarkTarget } from './cueAutoMark'
-import { adjustGrids, type GridBatchSettings, saveAdjustedGrids } from './cueGridBatch'
+import {
+  adjustGrids,
+  type GridBatchSettings,
+  keepGridAsides,
+  saveAdjustedGrids,
+} from './cueGridBatch'
 import type { TwinSettings } from './cueTwins'
 
 export interface GridBatchRun {
@@ -46,6 +51,7 @@ export function runGridBatch(
       await adjustGrids(client, targets, settings, (index, target) =>
         tell({ index, total, label: target.label }),
       )
+      await keepGridAsides(targets)
       return { saved: await saveAdjustedGrids(client, targets, settings) }
     } finally {
       running = null

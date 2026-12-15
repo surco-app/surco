@@ -44,6 +44,12 @@ describe('isGridReviewEntry', () => {
     expect(isGridReviewEntry(aside({ kind: 'gate', key: 'someGate' }))).toBe(true)
   })
 
+  // A save rekordbox refused left the grid as it was, off the beats. Dropped by the store,
+  // the track would be nowhere: not adjusted, and not in the list of grids to look at.
+  it('takes a grid set aside because the program did not save it', () => {
+    expect(isGridReviewEntry(aside({ kind: 'unsaved' }))).toBe(true)
+  })
+
   it('refuses an entry that names no track, since nothing could ever open or retire it', () => {
     expect(isGridReviewEntry({ ...adjusted, contentId: '' })).toBe(false)
     expect(isGridReviewEntry({ ...adjusted, path: '' })).toBe(false)
