@@ -158,7 +158,7 @@ export function detectBpm(samples: Float32Array, sampleRate: number): BpmResult 
   // lets in more teeth.
   const smoothAt = (lag: number): number => (acfAt(lag - 1) + 2 * acfAt(lag) + acfAt(lag + 1)) / 4
 
-  let period = interpolate(acfAt, bestLag, bestValue)
+  let period = interpolate(acfAt, bestLag, acfAt(bestLag))
   let k = 1
   while (4 * k * period < frames) {
     k *= 2
