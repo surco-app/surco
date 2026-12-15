@@ -671,6 +671,75 @@ describe('useTrackProcessing', () => {
     })
   })
 
+  describe('when the source was removed after the output was checked', () => {
+    async function run(
+      result: Awaited<ReturnType<Api['processTrack']>>,
+      rows = [track({ id: 'a' })],
+    ): Promise<{
+      updateTrack: ReturnType<typeof vi.fn>
+      reclaimFile: ReturnType<typeof vi.fn>
+      removeTracks: ReturnType<typeof vi.fn>
+    }> {
+      setApi({ processTrack: vi.fn<Api['processTrack']>(async () => result) })
+      const updateTrack = vi.fn()
+      const reclaimFile = vi.fn()
+      const removeTracks = vi.fn()
+      const hook = renderHook(
+        () =>
+          useTrackProcessing({
+            tracks: rows,
+            settings: null,
+            updateTrack,
+            refreshTrackFromDisk: async () => {},
+            releaseFile: async () => {},
+            reclaimFile,
+            removeTracks,
+          }),
+        { wrapper: withClient() },
+      )
+      await act(async () => {
+        await hook.result.current.processOne('a')
+      })
+      return { updateTrack, reclaimFile, removeTracks }
+    }
+
+    // The row's inputPath is what a later edit, playback or re-export reads: left on the
+    // path Originals now holds, every one of them would read a file that is gone.
+    it('points the row at the output file and does not hand back the old path', async () => {
+      const { updateTrack, reclaimFile } = await run({
+        outputPath: '/out/a.aiff',
+        inPlace: false,
+        sourceRetired: true,
+      })
+      expect(updateTrack).toHaveBeenCalledWith(
+        'a',
+        expect.objectContaining({ inputPath: '/out/a.aiff', movedFrom: ['/m/a.wav'] }),
+      )
+      expect(reclaimFile).not.toHaveBeenCalledWith('/m/a.wav')
+    })
+
+    it('removes the other rows that loaded the same source', async () => {
+      const { removeTracks } = await run(
+        { outputPath: '/out/a.aiff', inPlace: false, sourceRetired: true },
+        [track({ id: 'a' }), track({ id: 'b', inputPath: '/m/a.wav' }), track({ id: 'c' })],
+      )
+      expect(removeTracks).toHaveBeenCalledWith(['b'], true)
+    })
+
+    it('keeps the row on its source when the source stayed', async () => {
+      const { updateTrack, reclaimFile, removeTracks } = await run(
+        { outputPath: '/out/a.aiff', inPlace: false, originalKept: true },
+        [track({ id: 'a' }), track({ id: 'b', inputPath: '/m/a.wav' })],
+      )
+      expect(updateTrack).toHaveBeenCalledWith(
+        'a',
+        expect.not.objectContaining({ inputPath: expect.anything() }),
+      )
+      expect(reclaimFile).toHaveBeenCalledWith('/m/a.wav')
+      expect(removeTracks).not.toHaveBeenCalled()
+    })
+  })
+
   // The hook is wired through App, where the player may not exist yet on the first
   // render — an optional dep must not turn a conversion into a crash.
   it('converts normally when no player is wired up', async () => {

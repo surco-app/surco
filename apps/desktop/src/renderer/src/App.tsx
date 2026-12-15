@@ -2489,6 +2489,7 @@ export default function App(): React.JSX.Element {
     settings,
     updateTrack,
     refreshTrackFromDisk,
+    removeTracks,
     rememberedPick,
     releaseFile: (path) => releaseFileRef.current(path),
     reclaimFile: (path) => reclaimFileRef.current(path),
