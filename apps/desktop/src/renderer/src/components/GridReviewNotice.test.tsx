@@ -108,7 +108,7 @@ describe('GridReviewNotice', () => {
   it('says the grid did not go back when the track changed since Surco saved it', () => {
     show(adjusted(), { notBack: true })
     expect(screen.getByTestId('grid-review-not-back')).toHaveTextContent(
-      '1 could not be put back because you changed it since',
+      '1 could not be put back because it changed since',
     )
     expect(screen.queryByTestId('grid-review-line')).toBeNull()
   })

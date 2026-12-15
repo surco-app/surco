@@ -410,7 +410,7 @@ describe('Grid over several selected tracks', () => {
     fireEvent.click(screen.getByTestId('grid-batch-adjust'))
     fireEvent.click(await screen.findByTestId('grid-batch-undo'))
     expect(await screen.findByTestId('grid-batch-not-back')).toHaveTextContent(
-      '2 no se pudieron devolver porque las cambiaste después',
+      '2 no se pudieron devolver porque cambiaron después',
     )
     expect(screen.queryByTestId('grid-batch-save-failed')).toBeNull()
     undoAdjustedGrids.mockImplementation(async () => ({
@@ -421,7 +421,7 @@ describe('Grid over several selected tracks', () => {
     fireEvent.click(screen.getByTestId('grid-batch-undo'))
     await waitFor(() =>
       expect(screen.getByTestId('grid-batch-not-back')).toHaveTextContent(
-        '1 no se pudo devolver porque la cambiaste después',
+        '1 no se pudo devolver porque cambió después',
       ),
     )
   })
@@ -457,7 +457,7 @@ describe('Grid over several selected tracks', () => {
     await act(async () => release({ back: [], skipped: ['202'], failed: false }))
     await waitFor(() => expect(screen.getByTestId('grid-batch-undo')).toBeEnabled())
     expect(screen.getByTestId('grid-batch-not-back')).toHaveTextContent(
-      '1 no se pudo devolver porque la cambiaste después',
+      '1 no se pudo devolver porque cambió después',
     )
   })
 
@@ -783,7 +783,7 @@ describe('Grid over several tracks selected in To review', () => {
     expect(screen.getByTestId('grid-batch-done')).toBeDisabled()
     await act(async () => release({ back: [], skipped: ['201'], failed: false }))
     expect(await screen.findByTestId('grid-batch-not-back')).toHaveTextContent(
-      '1 no se pudo devolver porque la cambiaste después',
+      '1 no se pudo devolver porque cambió después',
     )
     expect(screen.getByTestId('grid-batch-back')).toBeEnabled()
   })

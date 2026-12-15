@@ -464,7 +464,7 @@ describe('undoing the grid Auto saved', () => {
     inProgram = () => ({ ...FITTED, cues: [{ id: 'c9', ms: 64046, kind: 1, color: 0 }] })
     fireEvent.click(screen.getByTestId('cues-step-back'))
     expect(await screen.findByTestId('cues-not-back')).toHaveTextContent(
-      '1 could not be put back because you changed it since',
+      '1 could not be put back because it changed since',
     )
     expect(save).toHaveBeenCalledTimes(1)
     expect(screen.getByTestId('cues-step-back')).toBeDisabled()
