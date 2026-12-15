@@ -106,7 +106,14 @@ async function adjustOne(
   if (result.kind !== 'adjusted') return result
   // A lock the DJ put is their word that the grid stays. The editor's Auto is pressed on one
   // track in front of them; the batch would write over it among many others.
-  if (read.gridLockedByDj) return { kind: 'review', reason: { kind: 'locked' } }
+  // What the DJ is changing on that track in Surco is their own work, lock or no lock. The
+  // reading is asked for again: Surco keeps the first one, and a lock put in rekordbox since
+  // moves neither the cues nor the grid that would tell it has changed.
+  const theirs = before !== null || applied.changed
+  const now = theirs
+    ? read
+    : await client.fetchQuery({ ...trackCuesQuery(contentId), staleTime: 0 }).catch(() => read)
+  if (!theirs && now?.gridLockedByDj) return { kind: 'review', reason: { kind: 'locked' } }
   keepDraft(
     contentId,
     cueDraftKey(contentId, read.fingerprint, queued),

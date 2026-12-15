@@ -12,6 +12,7 @@ import {
 } from '../../../shared/gridEdit'
 import { type GridRef, type GridReviews, gridReviewKey } from '../../../shared/gridReview'
 import type { SaveCuesRequest, TrackCues } from '../../../shared/types'
+import { trackCuesQuery } from '../hooks/useTrackCues'
 import { installApi, testSettings } from '../test/api'
 import { adjustGrids, saveAdjustedGrids, undoAdjustedGrids } from './cueGridBatch'
 import {
@@ -221,6 +222,28 @@ describe('Ajustar rejilla over several tracks', () => {
     await adjustGrids(client, [targetOf('201')], settings)
     expect(gridAdjusts().get('201')).toEqual({ kind: 'review', reason: { kind: 'locked' } })
     expect([...unsavedCueTracks()]).toEqual([])
+  })
+
+  // Surco reads each track once and keeps the reading. Locked in rekordbox after that, the
+  // grid still read as unlocked and the batch wrote over the lock the DJ had just put.
+  it('sets aside a grid the DJ locked after Surco first read the track', async () => {
+    const reads = { '201': readOn('201', LATE) }
+    const client = setup({ reads })
+    await client.fetchQuery(trackCuesQuery('201'))
+    reads['201'] = { ...reads['201'], gridLockedByDj: true }
+    await adjustGrids(client, [targetOf('201')], settings)
+    expect(gridAdjusts().get('201')).toEqual({ kind: 'review', reason: { kind: 'locked' } })
+    expect([...unsavedCueTracks()]).toEqual([])
+  })
+
+  // A change the DJ has made to that track in Surco, and not saved yet, is theirs: the lock
+  // does not turn their own work into something Surco left untouched.
+  it('goes on with a locked grid the DJ is changing in Surco', async () => {
+    const read = { ...readOn('201', LATE), gridLockedByDj: true as const }
+    const client = setup({ reads: { '201': read } })
+    keepHandDraft(read, read.cues[0].ms + 40)
+    await adjustGrids(client, [targetOf('201')], settings)
+    expect(gridAdjusts().get('201')?.kind).toBe('adjusted')
   })
 
   it('leaves alone a locked grid that is already on the beats', async () => {
