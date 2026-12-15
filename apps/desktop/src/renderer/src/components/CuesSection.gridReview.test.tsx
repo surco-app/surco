@@ -295,11 +295,17 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
 
   it('puts back the grid and the cues the track had and closes the entry, with both actions held while it saves', async () => {
     let taken: () => void = () => {}
+    // The program holds the old grid once it is done with the save.
+    let held = AS_LEFT
     const { gridReviews, save, reviews } = setup({
       entries: [ADJUSTED],
+      read: () => held,
       save: () =>
         new Promise<void>((resolve) => {
-          taken = resolve
+          taken = () => {
+            held = AS_BEFORE
+            resolve()
+          }
         }),
     })
     await ready()
