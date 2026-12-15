@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', async () => (await import('../electronFake')).electronFake())
@@ -62,9 +64,18 @@ describe.skipIf(process.platform !== 'darwin')('a matrix batch through the real 
     const loose = CELLS.find((c) => c.loose && c.origin !== c.target)
     if (!loose) throw new Error('no loose cell that converts')
     const cell = { ...loose, sabotage: 'fileTruncated', expectedKey: 'fileTruncated' as const }
-    const [outcome] = await runGroup({ key: cell.id, cells: [cell] })
+    let root = ''
+    const [outcome] = await runGroup(
+      { key: cell.id, cells: [cell] },
+      {
+        prepared: async (set) => {
+          root = set.root
+        },
+      },
+    )
     expect(outcome.verdict?.status).not.toBe('ok')
     expect(outcome.broken.filter((b) => b.detail.startsWith('origen:'))).toEqual([])
     expect(cellFailure(outcome)).toBeNull()
+    expect(existsSync(join(root, 'Origen', `${cell.id} Café Olé.wav`.normalize('NFD')))).toBe(true)
   }, 120_000)
 })

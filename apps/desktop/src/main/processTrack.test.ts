@@ -6542,9 +6542,13 @@ describe('removes the loose source once it is in the output folder', () => {
     const result = await runProcessTrack(job({ inputPath: '/in/song.aiff' }), deps)
 
     expect(result.keptInPlace).toBe('unverified')
+    expect(result.inPlace).toBe(true)
+    expect(result.outputPath).toBe('/in/Artist - Title.aiff')
     expect(deps.removeRenamedOriginal).not.toHaveBeenCalledWith(
       '/in/song.aiff',
-      expect.stringMatching(/^\/out\//),
+      expect.anything(),
+      false,
+      'moved',
     )
     expect(result.sourceRetired).toBeUndefined()
   })
