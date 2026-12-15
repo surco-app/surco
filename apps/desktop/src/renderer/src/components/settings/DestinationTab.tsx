@@ -217,6 +217,21 @@ function OutputSettings({
           searchId="clearListAfterConvert"
         />
       )}
+      {part === 'output' && (
+        <SettingsCheckboxField
+          testid="settings-remove-source"
+          checked={synced.removeSourceAfterOutput}
+          onChange={(v) => patch('removeSourceAfterOutput', v)}
+          label={tr('settings.removeSourceAfterOutput')}
+          hint={tr(
+            backupOff
+              ? 'settings.removeSourceAfterOutputNeverHint'
+              : 'settings.removeSourceAfterOutputHint',
+          )}
+          disabled={destination !== 'folder'}
+          searchId="removeSourceAfterOutput"
+        />
+      )}
       {part === 'programs' && (
         <>
           {/* Independent of the destination radio above: Traktor sync patches cue points

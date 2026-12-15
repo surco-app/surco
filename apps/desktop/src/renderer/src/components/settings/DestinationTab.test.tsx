@@ -1405,3 +1405,46 @@ describe('program explanations with the explanations off', () => {
     expect(screen.getByText(i18n.t('settings.engineLibraryDirHint'))).toBeInTheDocument()
   })
 })
+
+describe('DestinationTab remove source option', () => {
+  it('starts unchecked and enabled under the output folder, and stages the choice on click', () => {
+    const patch = renderTab()
+    const box = screen.getByTestId('settings-remove-source')
+    expect(box).not.toBeChecked()
+    expect(box).toBeEnabled()
+    fireEvent.click(box)
+    expect(patch).toHaveBeenCalledWith('removeSourceAfterOutput', true)
+  })
+
+  // Hiding it would read as the choice having been discarded; it stays so the DJ sees
+  // it is only paused until the output folder is the destination again.
+  it.each([
+    ['overwrite', { overwriteOriginal: true }],
+    ['beside the original', { convertBesideOriginal: true }],
+    ['Apple Music', { addToAppleMusic: true }],
+  ])('keeps it in the document but disabled under %s', (_name, over) => {
+    renderTab(over)
+    expect(screen.getByTestId('settings-remove-source')).toBeDisabled()
+  })
+
+  it('shows a stored choice as checked under another destination without rewriting it', () => {
+    const patch = renderTab({ removeSourceAfterOutput: true, overwriteOriginal: true })
+    expect(screen.getByTestId('settings-remove-source')).toBeChecked()
+    expect(patch).not.toHaveBeenCalled()
+  })
+
+  it('promises a move to Backups while backups are kept', () => {
+    renderTab()
+    expect(screen.getByText(i18n.t('settings.removeSourceAfterOutputHint'))).toBeInTheDocument()
+    expect(screen.queryByText(i18n.t('settings.removeSourceAfterOutputNeverHint'))).toBeNull()
+  })
+
+  // With backups off nothing is kept, so promising a backup would be false.
+  it('says it is deleted for good when backups are off', () => {
+    renderTab({ backupPolicy: 'never' })
+    expect(
+      screen.getByText(i18n.t('settings.removeSourceAfterOutputNeverHint')),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(i18n.t('settings.removeSourceAfterOutputHint'))).toBeNull()
+  })
+})

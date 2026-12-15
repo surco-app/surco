@@ -195,6 +195,14 @@ describe('buildSettingsPatch', () => {
     expect(patch.addToTraktor).toBe(true)
   })
 
+  // Save is the only way the checkbox's value reaches the stored settings, so a dropped
+  // key would look saved and silently keep the source file.
+  it('round-trips the remove-source switch, or Save would drop it', () => {
+    const draft = pickSynced({ ...settings, removeSourceAfterOutput: true })
+    expect(draft.removeSourceAfterOutput).toBe(true)
+    expect(buildSettingsPatch(draft, local).removeSourceAfterOutput).toBe(true)
+  })
+
   it('round-trips the Serato switches', () => {
     const patch = buildSettingsPatch(
       pickSynced({ ...settings, addToSerato: true, syncSerato: true }),
