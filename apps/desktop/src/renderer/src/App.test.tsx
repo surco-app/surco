@@ -15907,9 +15907,13 @@ describe('App multi-select convert', () => {
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
     expect(screen.getAllByTestId('track-row')).toHaveLength(1)
 
+    // A click focuses the button, which leaves with the filter: the focus goes back to the
+    // row, or Return and ⌫ would answer nothing until the next click.
+    screen.getByTestId('clear-filters').focus()
     fireEvent.click(screen.getByTestId('clear-filters'))
 
     expect(screen.queryByTestId('clear-filters')).toBeNull()
+    expect(screen.getByTestId('track-row')).toHaveFocus()
     expect(screen.getByTestId('quality-filter-trigger')).toHaveTextContent(/^All$/)
     expect(screen.getByTestId('track-search')).toHaveValue('T')
   })
