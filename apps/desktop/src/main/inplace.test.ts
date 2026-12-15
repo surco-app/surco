@@ -1,17 +1,31 @@
-import { access, link, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import {
+  access,
+  link,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  utimes,
+  writeFile,
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { errorWithKey } from '../shared/errorKeys'
 import { sanitizeOutputName } from '../shared/outputName'
 import {
   fileIdentity,
   isOutputConflict,
   isSameFile,
+  looksLikeSameFile,
   removeRenamedOriginal,
   resolveOutputTarget,
   uniqueOutputPath,
 } from './inplace'
-import { configureOriginalKeeper } from './originalKeeper'
+import { configureBackupStore, configureOriginalKeeper } from './originalKeeper'
+import { createSurcoTrash } from './surcoTrash'
 
 describe('sanitizeOutputName', () => {
   it('keeps "/" as a folder boundary while cleaning each segment on its own', () => {
@@ -322,6 +336,51 @@ describe('isSameFile', () => {
   })
 })
 
+// Two mounts of one share can give one file two device numbers, so isSameFile reads it as two.
+// Before a source is removed, a file in the output folder with its name, size and modification
+// time is taken for the source itself.
+describe('looksLikeSameFile', () => {
+  let dir: string
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true })
+  })
+
+  async function pair(nameB: string, bytesB: number, mtimeB: Date) {
+    dir = await mkdtemp(join(tmpdir(), 'surco-look-'))
+    await mkdir(join(dir, 'one'))
+    await mkdir(join(dir, 'two'))
+    const a = join(dir, 'one', 'song.aiff')
+    const b = join(dir, 'two', nameB)
+    await writeFile(a, Buffer.alloc(10))
+    await writeFile(b, Buffer.alloc(bytesB))
+    const when = new Date('2026-12-01T10:00:00.123Z')
+    await utimes(a, when, when)
+    await utimes(b, mtimeB, mtimeB)
+    return { a, b, when }
+  }
+
+  it('is true for the same name, size and modification time to the millisecond', async () => {
+    const { a, b } = await pair('song.aiff', 10, new Date('2026-12-01T10:00:00.123Z'))
+    expect(await looksLikeSameFile(a, b)).toBe(true)
+  })
+
+  it('is false when the name, the size or the time differs, or a side is missing', async () => {
+    const { a, b, when } = await pair('song.aiff', 11, new Date('2026-12-01T10:00:00.123Z'))
+    expect(await looksLikeSameFile(a, b)).toBe(false)
+    await writeFile(b, Buffer.alloc(10))
+    await utimes(b, new Date('2026-12-01T10:00:00.124Z'), new Date('2026-12-01T10:00:00.124Z'))
+    expect(await looksLikeSameFile(a, b)).toBe(false)
+    await utimes(b, when, when)
+    expect(await looksLikeSameFile(a, b)).toBe(true)
+    const other = join(dir, 'two', 'other.aiff')
+    await writeFile(other, Buffer.alloc(10))
+    await utimes(other, when, when)
+    expect(await looksLikeSameFile(a, other)).toBe(false)
+    expect(await looksLikeSameFile(a, join(dir, 'two', 'missing.aiff'))).toBe(false)
+  })
+})
+
 describe('fileIdentity', () => {
   let dir: string
 
@@ -425,6 +484,102 @@ describe('removeRenamedOriginal', () => {
     expect(kept).toEqual([])
     expect(await exists(oldPath)).toBe(false)
     expect(await exists(newPath)).toBe(true)
+  })
+
+  // Backups says what became of each original: a source removed once it reached the output
+  // folder was not renamed by a conversion, so it is kept under a reason of its own.
+  it('keeps the original under the reason it is given, renamed when none is', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'surco-rm-'))
+    const reasons: string[] = []
+    configureOriginalKeeper(async (_path, reason) => {
+      reasons.push(reason)
+      return null
+    })
+    try {
+      for (const [name, reason] of [
+        ['a', undefined],
+        ['b', 'moved'],
+      ] as const) {
+        const oldPath = join(dir, `${name}.wav`)
+        const newPath = join(dir, `${name}.aiff`)
+        await writeFile(oldPath, 'a')
+        await writeFile(newPath, 'b')
+        await removeRenamedOriginal(oldPath, newPath, false, reason)
+      }
+    } finally {
+      configureOriginalKeeper(null)
+    }
+
+    expect(reasons).toEqual(['renamed', 'moved'])
+  })
+
+  // Backups full of older copies and a batch of sources removed after output: the store
+  // evicts none of them, the source goes to the system Trash instead (mocked here), and on a
+  // disk with no Trash it stays where it is.
+  describe('a source removed after output with Backups short of room', () => {
+    async function setUp(sourceBytes: number) {
+      dir = await mkdtemp(join(tmpdir(), 'surco-rm-'))
+      const systemTrash = join(dir, 'system-trash')
+      await mkdir(systemTrash)
+      const store = createSurcoTrash(join(dir, 'backups'), { maxBytes: 1000 }, async () => 1e12)
+      const older = join(dir, 'older.mp3')
+      await writeFile(older, Buffer.alloc(600))
+      const kept = await store.stash(older, 'replaced')
+      const source = join(dir, 'source.aiff')
+      const output = join(dir, 'out.aiff')
+      await writeFile(source, Buffer.alloc(sourceBytes))
+      await writeFile(output, Buffer.alloc(sourceBytes))
+      return { store, kept, source, output, systemTrash }
+    }
+
+    afterEach(() => configureOriginalKeeper(null))
+
+    it('sends the source to the system trash and evicts no backup', async () => {
+      const { store, kept, source, output, systemTrash } = await setUp(600)
+      configureBackupStore(
+        store,
+        () => 'always',
+        (p) => rename(p, join(systemTrash, 'source.aiff')),
+      )
+
+      await removeRenamedOriginal(source, output, false, 'moved')
+
+      expect(await exists(source)).toBe(false)
+      expect(await readdir(systemTrash)).toEqual(['source.aiff'])
+      expect((await store.list()).map((e) => e.id)).toEqual([kept?.id])
+      expect(await exists(kept?.storedPath as string)).toBe(true)
+    })
+
+    it('keeps the source in Backups as moved when it fits', async () => {
+      const { store, source, output, systemTrash } = await setUp(300)
+      configureBackupStore(
+        store,
+        () => 'always',
+        (p) => rename(p, join(systemTrash, 'source.aiff')),
+      )
+
+      await removeRenamedOriginal(source, output, false, 'moved')
+
+      expect(await exists(source)).toBe(false)
+      expect(await readdir(systemTrash)).toEqual([])
+      expect((await store.list()).map((e) => e.reason).sort()).toEqual(['moved', 'replaced'])
+    })
+
+    it('leaves the source where it is on a disk with no trash and no room', async () => {
+      const { store, kept, source, output } = await setUp(600)
+      configureBackupStore(
+        store,
+        () => 'always',
+        async (p) => {
+          throw errorWithKey('noRoomForBackup', p)
+        },
+      )
+
+      await expect(removeRenamedOriginal(source, output, false, 'moved')).rejects.toThrow()
+
+      expect(await exists(source)).toBe(true)
+      expect((await store.list()).map((e) => e.id)).toEqual([kept?.id])
+    })
   })
 
   it('does nothing when input and output are the same path', async () => {

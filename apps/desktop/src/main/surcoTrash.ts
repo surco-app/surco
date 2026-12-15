@@ -4,6 +4,7 @@ import { copyFile, mkdir, readdir, rename, stat, statfs, unlink } from 'node:fs/
 import { basename, dirname, join } from 'node:path'
 import { TRASH_MAX_BYTES, TRASH_MIN_FREE_BYTES, TRASH_RETENTION_DAYS } from '../shared/trash'
 import type { TrashEntry, TrashReason } from '../shared/types'
+import type { StashExtra } from './originalKeeper'
 
 // Surco's own trash: the originals a conversion replaced, kept for a while so a bad
 // write is a restore rather than a loss. "Replace the original" was the one action the
@@ -20,14 +21,15 @@ export interface SurcoTrash {
   // path that no longer exists, and that is not an error) or when the file does not fit
   // the room the cap and the disk leave. A `held` copy (an original waiting for the
   // self-check under «Nunca») only takes room that is free: it evicts nothing, and nothing
-  // evicts it until it is released.
+  // evicts it until it is released. `extra.evictsNothing` takes only free room the same way,
+  // without pinning the copy.
   stash(
     path: string,
     reason: TrashReason,
     outputPath?: string,
     trashedAt?: number,
     held?: boolean,
-    extra?: Pick<TrashEntry, 'engine'>,
+    extra?: StashExtra,
   ): Promise<TrashEntry | null>
   release(id: string): void
   list(): Promise<TrashEntry[]>
@@ -232,11 +234,12 @@ export function createSurcoTrash(
     const entries = read()
     const held = entries.reduce((sum, entry) => sum + entry.bytes, 0)
     const budget = Math.min(limits().maxBytes, held + (await freeBytes()) - TRASH_MIN_FREE_BYTES)
-    const untouchable = hold
+    const freeOnly = hold || !!extra?.evictsNothing
+    const untouchable = freeOnly
       ? held
       : entries.filter((e) => pinned.has(e.id)).reduce((sum, e) => sum + e.bytes, 0)
     if (info.size + untouchable > budget) return null
-    if (!hold) await prune(Date.now(), budget - info.size)
+    if (!freeOnly) await prune(Date.now(), budget - info.size)
     const entry = await keep(path, reason, outputPath, trashedAt, hold, extra)
     if (entry && hold) pinned.add(entry.id)
     return entry

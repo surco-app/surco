@@ -5,7 +5,7 @@ import { sourceTrashedPatch } from '../lib/export'
 import { isMacOS, isWindows } from '../lib/platform'
 import type { TrackItem } from '../types'
 
-const sameFileKey = (path: string) => {
+export const sameFileKey = (path: string) => {
   const composed = path.normalize('NFC')
   return isMacOS() || isWindows() ? composed.toLowerCase() : composed
 }

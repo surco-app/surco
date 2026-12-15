@@ -2,7 +2,7 @@ import { stat, unlink } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import { errorWithKey } from '../shared/errorKeys'
 import { editsInPlace, fileNamePart, formatExtension } from '../shared/format'
-import type { OutputFormat } from '../shared/types'
+import type { OutputFormat, TrashReason } from '../shared/types'
 import { keepOriginal } from './originalKeeper'
 
 export interface OutputTarget {
@@ -113,6 +113,21 @@ export async function isSameFile(a: string, b: string): Promise<boolean> {
   return !!aStat && !!bStat && aStat.ino === bStat.ino && aStat.dev === bStat.dev
 }
 
+// One share mounted twice (a NAS reached as /Volumes/Music and /Volumes/Music-1) can give the
+// same file two device numbers, and isSameFile then reads it as two. Before a source is removed
+// for good from its folder, a file with its name, size and modification time to the millisecond
+// is taken for the source itself. Missing files are never alike.
+export async function looksLikeSameFile(a: string, b: string): Promise<boolean> {
+  if (basename(a).normalize('NFC') !== basename(b).normalize('NFC')) return false
+  const [aStat, bStat] = await Promise.all([stat(a).catch(() => null), stat(b).catch(() => null)])
+  return (
+    !!aStat &&
+    !!bStat &&
+    aStat.size === bStat.size &&
+    Math.floor(aStat.mtimeMs) === Math.floor(bStat.mtimeMs)
+  )
+}
+
 // What tells this track's previous output from another file written over it since: a
 // conversion lands by renaming its temp into place, so a file another track wrote there
 // is a new inode, while a tag edit in place (Traktor writing its cues) keeps it.
@@ -127,10 +142,13 @@ export async function fileIdentity(path: string): Promise<string | undefined> {
 // rename that only changes case (Song.WAV → Song.wav) is the *same* file on the
 // case-insensitive macOS/Windows volumes Surco runs on — unlinking the old path
 // there would delete the file we just wrote.
+// `reason` is what Backups says became of it: a loose source removed once its copy reached the
+// output folder is 'moved', since nothing renamed it.
 export async function removeRenamedOriginal(
   input: string,
   output: string,
   alreadyKept = false,
+  reason: TrashReason = 'renamed',
 ): Promise<void> {
   if (input === output) return
   const [inStat, outStat] = await Promise.all([
@@ -141,7 +159,13 @@ export async function removeRenamedOriginal(
     // Into Surco's trash when one is configured (see originalKeeper.ts), or the system
     // trash when that has no room for it, so the user can get the old file back; a plain
     // unlink only where the setting keeps no copy or no trash exists (unit tests).
-    if (alreadyKept || !(await keepOriginal(input, 'renamed', output, { untilChecked: true })))
+    if (
+      alreadyKept ||
+      !(await keepOriginal(input, reason, output, {
+        untilChecked: true,
+        ...(reason === 'moved' && { evictsNothing: true }),
+      }))
+    )
       await unlink(input).catch((err: NodeJS.ErrnoException) => {
         if (err.code !== 'ENOENT') throw err
       })

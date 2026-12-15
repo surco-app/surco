@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, extname, join } from 'node:path'
 import log from 'electron-log/main'
 import { type AudioProcessing, tagsOnly as tagsOnlyExport } from '../shared/audioProcessing'
+import { settingsDestination } from '../shared/destination'
 import {
   type DjProgram,
   REACH_PROGRAMS,
@@ -41,6 +42,7 @@ import type {
   Settings,
   TrackMetadata,
   TrashEntry,
+  TrashReason,
   TrimRange,
 } from '../shared/types'
 import {
@@ -130,7 +132,12 @@ export interface ProcessTrackDeps {
   trackTmp: (path: string) => void
   untrackTmp: (path: string) => void
   recordConversion: () => void
-  removeRenamedOriginal: (inputPath: string, target: string, alreadyKept?: boolean) => Promise<void>
+  removeRenamedOriginal: (
+    inputPath: string,
+    target: string,
+    alreadyKept?: boolean,
+    reason?: TrashReason,
+  ) => Promise<void>
   addToAppleMusic: (target: string, meta: TrackMetadata, coverPath?: string) => Promise<string>
   updateInAppleMusic: (
     persistentId: string,
@@ -147,6 +154,9 @@ export interface ProcessTrackDeps {
   // Whether a DJ program or Music uses the file, read on disk whatever the sync settings
   // say; Music is asked only when askMusic. A check that fails resolves 'unverified'.
   libraryHolds?: (path: string, meta: TrackMetadata, askMusic: boolean) => Promise<LibraryHold>
+  // Whether an entry in a running Music plays this file, found by its location (musicPlaysFile
+  // in applemusic.ts); 'closed' when Music is not running. Rejects when it could not answer.
+  musicPlaysFile?: (path: string) => Promise<boolean | 'closed'>
   findAppleMusicEntry?: (
     path: string,
     meta: TrackMetadata,
@@ -171,6 +181,10 @@ export interface ProcessTrackDeps {
   // Device+inode identity, so an in-place edit can tell "the target is the source
   // being rewritten" (fine) from "the target is an unrelated file" (a collision).
   isSameFile: (a: string, b: string) => Promise<boolean>
+  // Name, size and modification time alike: one file seen through two mounts of a share, which
+  // isSameFile can read as two (see looksLikeSameFile). Asked only before a source is removed
+  // after output; left unwired, that source stays.
+  looksLikeSameFile?: (a: string, b: string) => Promise<boolean>
   fileIdentity: (path: string) => Promise<string | undefined>
   noteWritten?: (path: string) => Promise<unknown>
   mkdir: (path: string, opts: { recursive: boolean }) => Promise<unknown>
@@ -642,17 +656,31 @@ export function planDestination(
     !musicReplaces &&
     (job.convertBesideOriginal ?? settings.convertBesideOriginal ?? false) &&
     !overwriteOriginal
-  // A loose track sent to the output folder goes there in its own format too. A file
-  // already inside it is edited where it is: the folder is often the DJ's collection, and
-  // a copy would land on the file itself or beside it as a duplicate.
-  const copiesToFolder =
+  // A loose track from outside the output folder that is written there. One guard for the
+  // copy and the source's removal, so a file the copy leaves where it is can never lose its
+  // source: the folder is often the DJ's collection.
+  const leavesForOutputFolder =
     !library &&
-    formatMatchesInput(format, job.inputPath) &&
     !overwriteOriginal &&
     !besideOriginal &&
     !shouldAddToAppleMusic(addToAppleMusic, platform, format) &&
     !insideFolder(job.inputPath, settings.outputDir) &&
     !inOutputFolder
+  // A loose track sent to the output folder goes there in its own format too. A file
+  // already inside it is edited where it is: a copy would land on the file itself or beside
+  // it as a duplicate.
+  const copiesToFolder = leavesForOutputFolder && formatMatchesInput(format, job.inputPath)
+  // Only a loose source that lands in the output folder: a library track is used by the
+  // programs, and a file Music may point at must stay where it is. Only under the output folder
+  // in Settings, where the checkbox is enabled: greyed out there, it must not act on a one-shot
+  // pick in the editor or on a FLAC that Music refuses. A row marked as a library track with no
+  // format of its own (.ogg, .opus) converts as a loose one, yet a program still lists its file.
+  const retiresSource =
+    settings.removeSourceAfterOutput &&
+    settingsDestination(settings, platform === 'darwin') === 'folder' &&
+    leavesForOutputFolder &&
+    !musicReplaces &&
+    !markedLibrary(job)
   // macOS writes file names decomposed (NFD): Finder does, and an SMB NAS hands them
   // back that way. The name built from the tags is composed (NFC), and on such a NAS
   // the two spellings are different files: the rename over the source failed with
@@ -696,6 +724,7 @@ export function planDestination(
     besideOriginal,
     overwriteOriginal,
     copiesToFolder,
+    retiresSource,
     inPlaceWrite,
     tagsOnly,
     outputName,
@@ -754,14 +783,29 @@ async function libraryHoldOf(
   settings: Settings,
   deps: ProcessTrackDeps,
   inOutputFolder: boolean,
-): Promise<LibraryHold> {
-  if (!deps.libraryHolds || markedLibrary(job) || !hasFormatEquivalent(job.inputPath)) return false
+): Promise<{ hold: LibraryHold; doubted: boolean }> {
+  const none = { hold: false as const, doubted: false }
+  if (!deps.libraryHolds || markedLibrary(job)) return none
+  // A file with no format of its own (.ogg, .opus) is never a library track here, so its source
+  // was left where it was and nobody asked. Removed after output, a program that lists it, or a
+  // library that cannot say, keeps it: the read at retire time skips a closed synced program.
+  if (!hasFormatEquivalent(job.inputPath)) {
+    if (!planDestination(job, settings, false, deps.platform, inOutputFolder).retiresSource)
+      return none
+    const hold = await deps
+      .libraryHolds(job.inputPath, job.meta, false)
+      .catch(() => 'unverified' as const)
+    return { hold: false, doubted: hold !== false }
+  }
   const loose = planDestination(job, settings, false, deps.platform, inOutputFolder)
   // Music holds no FLAC: asked about one anyway, a closed Music's doubt by title kept a FLAC
   // that should have been copied edited where it was.
   if (loose.copiesToFolder) {
     const askMusic = (job.addToAppleMusic ?? settings.addToAppleMusic) && loose.format !== 'flac'
-    return deps.libraryHolds(job.inputPath, job.meta, askMusic).catch(() => 'unverified' as const)
+    const hold = await deps
+      .libraryHolds(job.inputPath, job.meta, askMusic)
+      .catch(() => 'unverified' as const)
+    return { hold, doubted: hold === 'unverified' }
   }
   const changesFormat = !formatMatchesInput(loose.format, job.inputPath)
   if (
@@ -769,30 +813,40 @@ async function libraryHoldOf(
     loose.inPlaceWrite ||
     sentToMusic(job, settings, deps.platform, loose.format)
   )
-    return false
+    return none
   // A format change leaves the download's original untouched in the output folder, so only a
   // DJ program that lists the file makes it a library track. Doubt proves nothing about a
   // download (an unreadable library, a closed Music whose saved library has a track of that
   // name, normal when buying the FLAC of something owned as an MP3), and Music is not asked.
+  // The doubt is still reported: a source the setting removes after output no longer stays.
   const hold = await deps
     .libraryHolds(job.inputPath, job.meta, false)
     .catch(() => 'unverified' as const)
-  return hold === 'listed' ? hold : false
+  return { hold: hold === 'listed' ? hold : false, doubted: hold === 'unverified' }
 }
 
 // The output folder reached through another spelling (a symlink, another mount) escapes
 // insideFolder: with a name pattern that renames the file, the copy landed beside it as a
-// second file in the folder it already lived in. Asked only for a loose copy to that folder,
-// by the folders' identity on disk, from the file's folder up.
+// second file in the folder it already lived in, and a format change removed the source from
+// the folder it was converted into. Asked only for a loose write to that folder that copies or
+// removes the source, by the folders' identity on disk, from the file's folder up.
 async function inOutputFolderOnDisk(
   job: ProcessJob,
   settings: Settings,
   deps: ProcessTrackDeps,
 ): Promise<boolean> {
-  if (markedLibrary(job) || !planDestination(job, settings, false, deps.platform).copiesToFolder)
-    return false
+  if (markedLibrary(job)) return false
+  const plan = planDestination(job, settings, false, deps.platform)
+  if (!plan.copiesToFolder && !plan.retiresSource) return false
+  // A format change lands in the output folder either way, and the answer only decides
+  // whether its source goes: a folder that cannot be told apart counts as that folder, so
+  // the source stays and the conversion still runs.
+  const same = (dir: string) =>
+    plan.copiesToFolder
+      ? deps.isSameFile(dir, settings.outputDir)
+      : deps.isSameFile(dir, settings.outputDir).catch(() => true)
   for (let dir = dirname(job.inputPath); ; dir = dirname(dir)) {
-    if (await deps.isSameFile(dir, settings.outputDir)) return true
+    if (await same(dir)) return true
     if (dirname(dir) === dir) return false
   }
 }
@@ -1270,7 +1324,12 @@ export async function runProcessTrack(
     const coverPath = prepared?.path
 
     const inOutputFolder = await inOutputFolderOnDisk(job, settings, deps)
-    const diskHold = await libraryHoldOf(job, settings, deps, inOutputFolder)
+    const { hold: diskHold, doubted: holdDoubted } = await libraryHoldOf(
+      job,
+      settings,
+      deps,
+      inOutputFolder,
+    )
     const {
       format,
       processing,
@@ -1280,6 +1339,7 @@ export async function runProcessTrack(
       besideOriginal,
       overwriteOriginal,
       copiesToFolder,
+      retiresSource,
       tagsOnly,
       inPlaceWrite,
       outputName: plannedName,
@@ -1810,6 +1870,127 @@ export async function runProcessTrack(
     } finally {
       deps.unregisterActiveConversion(job.id)
     }
+    // With the source removed the copy in the output folder is the only one, so it must have
+    // read back right first and must not be the source itself under another spelling (a doubt
+    // counts as the same file). Before planVerification, which claims the hold
+    // removeRenamedOriginal leaves in Originals until the checks settle. A write in place
+    // already went through retireOriginal.
+    let sourceRetired: true | undefined
+    if (retiresSource && !inPlace) {
+      const kept = (reason: string) => log.info(`retire: kept ${job.inputPath}: ${reason}`)
+      if (fileCheck.state !== 'ok') kept(`the new file did not check out (${fileCheck.state})`)
+      else if (
+        (await deps.isSameFile(job.inputPath, target).catch(() => true)) ||
+        !deps.looksLikeSameFile ||
+        (await deps.looksLikeSameFile(job.inputPath, target).catch(() => true))
+      )
+        kept('it may be the output file')
+      // The output folder reached through another mount of the share escapes the folder check
+      // before the write (isSameFile tells the mounts apart), and a format change gives the
+      // output another name: a namesake of the source there, alike in size and time, is the
+      // source itself, already in the output folder.
+      else if (
+        await deps
+          .looksLikeSameFile(job.inputPath, join(dirname(target), basename(job.inputPath)))
+          .catch(() => true)
+      )
+        kept('it may already be in the output folder')
+      // librariesKeepingOriginal skips a closed synced program, so what was read before the
+      // write (a doubt, or a program listing a file with no format of its own) is the only sign
+      // one may still play the file.
+      else if (holdDoubted) {
+        kept('a library could not be read, or listed it, before the write')
+        originalKept = true
+      } else {
+        const keeping = deps.librariesKeepingOriginal
+          ? await deps
+              .librariesKeepingOriginal(
+                job.inputPath,
+                target,
+                !!written.seratoCarryFailed || !!job.replacesPath,
+              )
+              .catch((e) => {
+                log.warn(
+                  'process:track could not read a library before removing the source after output',
+                  job.inputPath,
+                  e,
+                )
+                return undefined
+              })
+          : undefined
+        // Nothing before the write asked Music about a loose file it may hold, and the
+        // libraries above do not include it: a source it plays stays, as on the in-place path.
+        // A running Music is asked by the file, not by title: an untagged WAV Music named after
+        // its file, or a track renamed in Music, was missed by title and its entry left broken.
+        // A closed Music cannot answer by file without being opened, and opening it for every
+        // batch is what 'ifHeld' exists to avoid, so it is asked as the in-place retire asks
+        // it: opened only when its saved library has the title or the file is in its media
+        // folder. Unlike the in-place path nothing else guards this removal, so a check that
+        // is not wired, an entry found or a lookup that fails keeps the source.
+        const musicUnreadable = (e: unknown) => {
+          log.warn(
+            'process:track Music could not say whether it plays the source after output',
+            job.inputPath,
+            e,
+          )
+          return 'unknown' as const
+        }
+        const askClosedMusic = () =>
+          deps.findAppleMusicEntry
+            ? deps
+                .findAppleMusicEntry(job.inputPath, job.meta, 'ifHeld')
+                .then((entry) => (entry ? ('plays' as const) : undefined), musicUnreadable)
+            : ('unknown' as const)
+        const musicHolds =
+          keeping?.length === 0 && deps.platform === 'darwin'
+            ? deps.musicPlaysFile
+              ? await deps
+                  .musicPlaysFile(job.inputPath)
+                  .then(
+                    (plays) =>
+                      plays === 'closed'
+                        ? askClosedMusic()
+                        : plays
+                          ? ('plays' as const)
+                          : undefined,
+                    musicUnreadable,
+                  )
+              : 'unknown'
+            : undefined
+        if (!keeping) {
+          kept('a library could not be read')
+          originalKept = true
+        } else if (keeping.length > 0) {
+          kept(`${keeping.join(', ')} still play it`)
+          originalHeldBy = keeping
+        } else if (musicHolds) {
+          kept(
+            musicHolds === 'plays' ? 'Apple Music still plays it' : 'Apple Music could not be read',
+          )
+          originalKept = true
+        } else
+          await deps.removeRenamedOriginal(job.inputPath, target, false, 'moved').then(
+            // It resolves without a word when it cannot read the source, and the row must not
+            // move to the output file while the source is still in its folder.
+            () => {
+              if (!deps.existsSync(job.inputPath)) sourceRetired = true
+              else {
+                kept('it is still in its folder')
+                originalKept = true
+              }
+            },
+            (e) => {
+              log.warn(
+                'process:track kept the source it could not remove after output',
+                job.inputPath,
+                e,
+              )
+              kept('it could not be removed')
+              originalKept = true
+            },
+          )
+      }
+    }
     const copyKeptAudio = !!job.tagsInPlace && written.samplesKept
     const { playlists, places, heldOriginal, verification } = planVerification({
       job,
@@ -1898,6 +2079,7 @@ export async function runProcessTrack(
       appleMusicErrorKey,
       originalKept,
       originalHeldBy,
+      ...(sourceRetired ? { sourceRetired } : {}),
       nameHeldBy,
       musicNameLeftMarked,
       verification,

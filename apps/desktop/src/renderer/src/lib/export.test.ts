@@ -132,6 +132,20 @@ describe('exportedPatch', () => {
     expect(patch.processedSignature).toBe(trackSignature(t))
   })
 
+  // A removed source leaves the row on the output, which already starts at the cut: a
+  // staged trim kept on it would cut the cut file again on the next Update.
+  it('clears the staged trim when the source was removed after the cut output was checked', () => {
+    const t = track({ trim: { startSec: 3, endSec: 200 } })
+    const patch = exportedPatch(t, {
+      outputPath: '/out/ATB - Till I Come.aiff',
+      inPlace: false,
+      sourceRetired: true,
+    })
+    expect('trim' in patch).toBe(true)
+    expect(patch.trim).toBeUndefined()
+    expect(patch.processedSignature).toBe(trackSignature({ ...t, trim: undefined }))
+  })
+
   // The in-place export baked the trim into the rewritten source, so the new
   // inputPath already starts at the cut. Leaving the trim staged would re-cut the
   // already-cut file on the next Update — swallowing the start of the track. The

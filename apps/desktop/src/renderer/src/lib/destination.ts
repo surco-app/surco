@@ -1,4 +1,5 @@
 import { tagsOnly } from '../../../shared/audioProcessing'
+import { type Destination, toDestination } from '../../../shared/destination'
 import {
   editsInPlace,
   formatMatchesInput,
@@ -18,32 +19,9 @@ import type { TrackItem } from '../types'
 import { jobAudio } from './reapply'
 import { fileHoldsTrack } from './upToDate'
 
-// Where a converted track ends up. Modeled as one choice rather than independent
-// toggles so "no copy anywhere" can't be expressed: every option keeps at least one copy.
-// 'beside' writes the conversion as a fresh file next to the source, original kept.
-// 'overwrite' rewrites the source file itself in place instead of producing a copy.
-// Shared by Settings and the onboarding wizard so the two can never map the choice apart.
-export type Destination = 'folder' | 'appleMusic' | 'beside' | 'overwrite'
+export { type Destination, settingsDestination, toDestination } from '../../../shared/destination'
 
 export const DESTINATIONS: Destination[] = ['folder', 'appleMusic', 'beside', 'overwrite']
-
-// Reads the stored booleans back as the single radio choice. Overwrite is its own axis
-// and wins outright, then beside-original, which is FLAC-proof (a fresh FLAC beside the
-// source is fine). FLAC can't go to Apple Music, so while it's the format the remaining
-// destination is pinned to the output folder. keepOutputCopy no longer forks the read:
-// the retired "output folder + Apple Music" choice collapses onto Apple Music here, and
-// the stored copy flag keeps honoring an old setting until the user next saves.
-export function toDestination(
-  addToAppleMusic: boolean,
-  flac: boolean,
-  overwriteOriginal: boolean,
-  convertBesideOriginal = false,
-): Destination {
-  if (overwriteOriginal) return 'overwrite'
-  if (convertBesideOriginal) return 'beside'
-  if (flac || !addToAppleMusic) return 'folder'
-  return 'appleMusic'
-}
 
 // Maps the radio choice onto the stored booleans: Apple Music keeps its own imported
 // copy, so choosing it drops the output-folder one. Beside-original writes its copy next

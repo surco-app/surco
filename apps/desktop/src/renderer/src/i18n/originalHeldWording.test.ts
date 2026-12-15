@@ -57,3 +57,26 @@ describe('notices.originalHeldRenamed', () => {
     })
   }
 })
+
+// The notice also follows a source kept on purpose (Apple Music plays it, a library could not
+// be read), so it never claims the original could not be removed.
+const couldNot: Record<string, RegExp> = {
+  es: /no se pudo/i,
+  ca: /no s'ha pogut/i,
+  en: /could not|couldn't/i,
+  fr: /n’a pas pu|n'a pas pu/i,
+  de: /konnte nicht|nicht entfernt werden/i,
+  it: /non è stato possibile/i,
+  'pt-BR': /não foi possível/i,
+  ja: /できず/,
+}
+
+describe('notices.originalKept', () => {
+  for (const [code, locale] of Object.entries(locales)) {
+    it(`${code} says only that the original is still in its folder`, () => {
+      const line = locale.notices.originalKept
+      expect(line).toContain('{{name}}')
+      expect(line).not.toMatch(couldNot[code])
+    })
+  }
+})

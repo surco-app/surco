@@ -327,6 +327,32 @@ describe('an original held for the self-check', () => {
   })
 })
 
+// A batch of 30 or 40 large sources removed after output went past the cap, and each one
+// evicted the oldest copies to fit: the first sources of the same batch and every older
+// backup were deleted for good minutes later. Such a source only takes room that is free.
+describe('a source removed after output', () => {
+  const moved = (name: string, bytes: number) =>
+    trash.stash(song(name, bytes), 'moved', `/out/${name}`, undefined, undefined, {
+      evictsNothing: true,
+    })
+
+  it('evicts no backup to make room for itself and leaves the source where it is', async () => {
+    const older = await trash.stash(song('older.mp3', 600), 'replaced')
+    expect(await moved('source.aiff', 600)).toBeNull()
+    expect((await trash.list()).map((e) => e.id)).toEqual([older?.id])
+    expect(existsSync(older?.storedPath as string)).toBe(true)
+    expect(existsSync(join(music, 'source.aiff'))).toBe(true)
+  })
+
+  it('is kept under its own reason when it fits in the free room', async () => {
+    const older = await trash.stash(song('older.mp3', 300), 'replaced')
+    const entry = await moved('source.aiff', 300)
+    expect(entry?.reason).toBe('moved')
+    expect((await trash.list()).map((e) => e.id).sort()).toEqual([older?.id, entry?.id].sort())
+    expect(existsSync(join(music, 'source.aiff'))).toBe(false)
+  })
+})
+
 describe('stashes that overlap', () => {
   it('keeps the entry of a copy taken while an earlier stash was still pruning', async () => {
     for (let i = 0; i < 9; i++)
