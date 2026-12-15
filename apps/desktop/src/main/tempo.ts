@@ -147,14 +147,15 @@ export function detectBpm(samples: Float32Array, sampleRate: number): BpmResult 
   }
 
   // The walk reads a [1, 2, 1] smoothing of the autocorrelation, not the raw lags. A sound
-  // whose loudness pulses near half the frame rate (a bass whose harmonics beat) makes the
-  // envelope flip from frame to frame, and its autocorrelation then alternates sign at every
-  // lag: teeth two lags apart beside every beat multiple. Where k periods land half-way
-  // between two lags the beat peak splits in two and a tooth a few lags off outgrows both
-  // halves; once the walk takes it, the next doubling predicts outside the window and the
-  // error compounds (a 140.000 track read as 140.2). The kernel cancels a lag-to-lag
-  // alternation, nearly all of one that drifts slowly off it, and only widens a beat peak, which already spans a few lags; being
-  // symmetric it moves no peak. A wider search window would not help: it lets in more teeth.
+  // whose loudness pulses near half the envelope's frame rate makes the envelope flip from
+  // frame to frame, and its autocorrelation then alternates sign at every lag: teeth two lags
+  // apart beside every beat multiple. Where k periods land half-way between two lags the beat
+  // peak splits in two and a tooth a few lags off outgrows both halves; once the walk takes
+  // it, the next doubling predicts outside the window and the error compounds (a 140.000
+  // track read as 140.2). The kernel cancels a lag-to-lag alternation, and nearly all of one
+  // that drifts slowly off it, and only widens a beat peak, which already spans a few lags;
+  // being symmetric, it moves no symmetric peak. A wider search window would not help: it
+  // lets in more teeth.
   const smoothAt = (lag: number): number => (acfAt(lag - 1) + 2 * acfAt(lag) + acfAt(lag + 1)) / 4
 
   let period = interpolate(acfAt, bestLag, bestValue)

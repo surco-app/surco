@@ -287,9 +287,9 @@ const GRID_RECIPES: Recipe[] = [
     expect: { before: 'partial', ...FIXED },
     knownGap: {
       grid:
-        'The coarse tempo reads 139.95, under both sides of the ramp: the far multiples of ' +
+        'The coarse tempo reads 139.95, under both sides of the ramp. The far multiples of ' +
         'the refinement pair sections with and without kick at different tempos and its last ' +
-        'step falls to one side by chance (src/main/tempo.ts:162-175), and Auto, which leans ' +
+        'step falls to one side by chance (src/main/tempo.ts:163-176), and Auto, which leans ' +
         'on that tempo, saves the grid 19.9 ms off at p90 with a 1.3 ms step.',
     },
   },

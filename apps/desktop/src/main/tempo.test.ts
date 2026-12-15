@@ -36,11 +36,10 @@ function noise(seconds: number): Float32Array {
 }
 
 // The click train under a sustained 300 Hz tone whose loudness pulses at `pulseHz`. Pulsing
-// just under half the envelope's frame rate (86.1 frames/s), as a bass whose harmonics beat
-// against each other can, the onset envelope flips up and down from frame to frame, so its
-// autocorrelation alternates sign at every lag: a comb of teeth two lags apart that stands
-// beside every multiple of the beat period. The figures are those of a real fixed-tempo
-// track whose 140.000 BPM the detector read as 140.2.
+// just under half the envelope's frame rate (86.1 frames/s), the onset envelope flips up and
+// down from frame to frame, so its autocorrelation alternates sign at every lag: a comb of
+// teeth two lags apart that stands beside every multiple of the beat period. It fails the way
+// a real fixed-tempo track did, whose 140.000 BPM the detector read as 140.2.
 function combedClickTrain(bpm: number, seconds: number, pulseHz = 42.3, depth = 0.12) {
   const samples = clickTrain(bpm, seconds)
   for (let i = 0; i < samples.length; i++) {
