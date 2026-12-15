@@ -130,6 +130,20 @@ describe('Auto marcar over several tracks', () => {
     expect(result.current).toBeNull()
   })
 
+  it('keeps the progress of a newer run when an older one finishes first', async () => {
+    const { client } = setup()
+    const { result } = renderHook(() => useAutoMarkRun())
+    let finishFirst: Promise<void> = Promise.resolve()
+    act(() => {
+      finishFirst = autoMarkTracks(client, ['103'])
+    })
+    await act(async () => {
+      void autoMarkTracks(client, ['104', '105', '106'])
+      await finishFirst
+    })
+    expect(result.current).toMatchObject({ total: 3 })
+  })
+
   it('reads each track’s grid, phrases and detailed wave, as the editor’s button does', async () => {
     const { client } = setup()
     await autoMarkTracks(client, ['103'])

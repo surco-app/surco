@@ -186,7 +186,7 @@ describe('Progress while marking', () => {
     expect(screen.getByTestId('cues-auto-mark-all')).toBeInTheDocument()
   })
 
-  it('names the track being marked even when the selection no longer holds it, with no name', () => {
+  it('shows the count with no track name when the selection no longer holds the track being marked', () => {
     setup()
     act(() => keepAutoMarkRun({ index: 3, total: 9, contentId: '999' }))
     expect(screen.getByTestId('cues-marks-progress')).toHaveTextContent(

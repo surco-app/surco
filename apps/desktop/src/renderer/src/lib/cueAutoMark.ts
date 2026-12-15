@@ -90,15 +90,19 @@ export function useAutoMarkRun(): AutoMarkRun | null {
   return useSyncExternalStore(subscribeAutoMarkRun, () => autoMarkRun)
 }
 
+let latestRun = 0
+
+// A newer run takes the progress over: an older one finishing must not wipe it.
 export async function autoMarkTracks(client: QueryClient, contentIds: string[]): Promise<void> {
+  const mine = ++latestRun
   try {
     for (const [i, contentId] of contentIds.entries()) {
       if (i > 0) await new Promise((resolve) => setTimeout(resolve, 0))
-      keepAutoMarkRun({ index: i, total: contentIds.length, contentId })
+      if (mine === latestRun) keepAutoMarkRun({ index: i, total: contentIds.length, contentId })
       keepAutoMark(contentId, await autoMarkOne(client, contentId))
     }
   } finally {
-    keepAutoMarkRun(null)
+    if (mine === latestRun) keepAutoMarkRun(null)
   }
 }
 
