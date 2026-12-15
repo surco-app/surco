@@ -53,6 +53,8 @@ const ROWS: Row[] = [
   { filename: 'next-day', dateAdded: NEXT_DAY + 10, key: 12, isAnalyzed: 0 },
   { filename: 'compatible', key: 10 },
   { filename: 'far-key', key: 5 },
+  { filename: 'percent', title: '50% off' },
+  { filename: 'plain', title: '500 off' },
 ]
 
 let db: Database.Database
@@ -157,7 +159,7 @@ describe('what each rule means', () => {
     expect(found(rule('label', 'IS', "'false'"))).toEqual(empty)
   })
 
-  it('IS NOT leaves out a NULL label and an empty one, as Engine did with its 16 labelled tracks', () => {
+  it('IS NOT leaves out a NULL label and an empty one, and returns only the tracks that have one', () => {
     const labelled = found(rule('label', 'IS NOT', "'false'"))
     expect(labelled).toEqual(['a-b', 'a-b-house'])
     expect(found(rule('label', 'IS NOT', "'true'"))).toEqual(labelled)
@@ -179,6 +181,10 @@ describe('what each rule means', () => {
     if (content === null || content === 'stems') throw new Error('not translated')
     expect(content.where).toContain("ESCAPE '\\'")
     expect(content.params).toEqual(['%50\\%%'])
+  })
+
+  it('treats a \\% in the pattern as a literal percent sign, so 50% off does not open 500 off', () => {
+    expect(found(rule('title', 'LIKE', "'%50\\%%'"))).toEqual(['percent'])
   })
 
   it('separates BPM 119, 120, 128 and 129 after rounding the analysed tempo', () => {
@@ -240,6 +246,15 @@ describe('stems', () => {
 })
 
 describe('what Surco does not understand', () => {
+  it('hides a list that mixes a stems rule with an unknown one, since unknown wins over stems', () => {
+    const rules = wrap(
+      'all',
+      { col: 'stemsStatus', con: '=', param: 'true' },
+      { col: 'nope', con: '=', param: '1' },
+    )
+    expect(engineSmartListContent(rules)).toBeNull()
+  })
+
   it('hides a list whose JSON is broken, so nothing is guessed from it', () => {
     expect(engineSmartListContent('{"match":"all","rules":[')).toBeNull()
     expect(engineSmartListContent('')).toBeNull()
@@ -253,6 +268,13 @@ describe('what Surco does not understand', () => {
   it('hides a list with a column Surco does not know, so it cannot show tracks Engine would not', () => {
     expect(engineSmartListContent(rule('playCount', '>', '3'))).toBeNull()
     expect(engineSmartListContent(rule('1; DROP TABLE Track', '>', '3'))).toBeNull()
+  })
+
+  it('hides a column or condition that is only an inherited property name of a plain object', () => {
+    expect(engineSmartListContent(rule('constructor', '=', '1'))).toBeNull()
+    expect(engineSmartListContent(rule('__proto__', '=', '1'))).toBeNull()
+    expect(engineSmartListContent(rule('year', 'toString', '1'))).toBeNull()
+    expect(engineSmartListContent(rule('album', 'constructor', "'x'"))).toBeNull()
   })
 
   it('hides a list with a condition Surco does not know', () => {
@@ -279,6 +301,7 @@ describe('what Surco does not understand', () => {
     expect(engineSmartListContent(rule('key', 'IN', '()'))).toBeNull()
     expect(engineSmartListContent(rule('key', 'IN', '(1,x)'))).toBeNull()
     expect(engineSmartListContent(rule('isAnalyzed', '=', 'maybe'))).toBeNull()
+    expect(engineSmartListContent(rule('year', '<', '99999999999999999999'))).toBeNull()
   })
 
   it('hides the whole list when only one of its rules is not understood', () => {

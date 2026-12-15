@@ -39,7 +39,9 @@ function quoted(param: string): string | null {
 }
 
 function integer(param: string): number | null {
-  return INTEGER.test(param) ? Number(param) : null
+  if (!INTEGER.test(param)) return null
+  const value = Number(param)
+  return Number.isSafeInteger(value) ? value : null
 }
 
 function integers(list: string[]): number[] | null {
@@ -51,7 +53,7 @@ function textRule(column: string, con: string, param: string): Where | null {
   const expression = `t.${column}`
   const text = quoted(param)
   if (text === null) return null
-  if (con in LIKE_OPERATORS)
+  if (Object.hasOwn(LIKE_OPERATORS, con))
     return { where: `${expression} ${LIKE_OPERATORS[con]} ? ESCAPE '\\'`, params: [text] }
   if (con === '=' || con === '!=') return { where: `${expression} ${con} ?`, params: [text] }
   // The quoted 'true' or 'false' Engine writes after IS and IS NOT carries no meaning.
@@ -91,7 +93,7 @@ function translate({ col, con, param }: Rule): Where | null {
   if (typeof col !== 'string' || typeof con !== 'string' || typeof param !== 'string') return null
   if (TEXT_COLUMNS.has(col)) return textRule(col, con, param)
   if (col === 'fileType') return con === 'LIKE' ? textRule(col, con, param) : null
-  if (col in NUMBER_COLUMNS) return numberRule(NUMBER_COLUMNS[col], con, param)
+  if (Object.hasOwn(NUMBER_COLUMNS, col)) return numberRule(NUMBER_COLUMNS[col], con, param)
   if (col === 'key') return keyRule(con, param)
   if (col === 'isAnalyzed') return analyzedRule(con, param)
   return null
@@ -117,13 +119,20 @@ export function engineSmartListContent(rules: string): Where | 'stems' | null {
   const parsed = parse(rules)
   if (!parsed || parsed.rules.length === 0) return null
   if (parsed.match !== 'all' && parsed.match !== 'one') return null
-  if (parsed.rules.some((rule) => isRule(rule) && rule.col === 'stemsStatus')) return 'stems'
   const parts: Where[] = []
+  let stems = false
   for (const rule of parsed.rules) {
-    const part = isRule(rule) ? translate(rule) : null
+    if (!isRule(rule)) return null
+    if (rule.col === 'stemsStatus') {
+      if (rule.con !== '=' || (rule.param !== 'true' && rule.param !== 'false')) return null
+      stems = true
+      continue
+    }
+    const part = translate(rule)
     if (!part) return null
     parts.push(part)
   }
+  if (stems) return 'stems'
   return {
     where: parts.map((part) => `(${part.where})`).join(parsed.match === 'all' ? ' AND ' : ' OR '),
     params: parts.flatMap((part) => part.params),
