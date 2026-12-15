@@ -653,7 +653,12 @@ describe('flowOutcome on a grid that starts in silence', () => {
         },
       ],
     }
-    const marked = (from: number, startBars: number | null = 0) => {
+    const marked = (
+      from: number,
+      startBars: number | null = 0,
+      letters: [number, number, number, number] = [1, 2, 3, 5],
+      also: ExistingCue[] = [],
+    ) => {
       const at = (bars: number) => from + beat(bars)
       const hotAndCall = (id: string, bars: number, kind: number, color: number): ExistingCue[] => [
         { id, ms: at(bars), kind, color },
@@ -661,11 +666,12 @@ describe('flowOutcome on a grid that starts in silence', () => {
       ]
       return flowOutcome({
         existing: [
-          ...(startBars === null ? [] : hotAndCall('A', startBars, 1, 32)),
-          ...hotAndCall('B', 16, 2, 42),
-          ...hotAndCall('C', 32, 3, 22),
-          ...hotAndCall('D', 48, 5, 1),
+          ...(startBars === null ? [] : hotAndCall('A', startBars, letters[0], 32)),
+          ...hotAndCall('B', 16, letters[1], 42),
+          ...hotAndCall('C', 32, letters[2], 22),
+          ...hotAndCall('D', 48, letters[3], 1),
           { id: 'drop', ms: at(64), kind: 0, color: null },
+          ...also,
         ],
         drops: [at(64), at(128)],
         previousDrops: [at(64)],
@@ -709,6 +715,36 @@ describe('flowOutcome on a grid that starts in silence', () => {
         const at = (bars: number) => from + beat(bars)
         expect(callsOf(marked(from)).filter(([, ms]) => (ms as number) <= at(1))).toEqual([
           ['A-call', from],
+        ])
+      },
+    )
+
+    // A track can hold a start cue on the silent first beat and another on the first beat that
+    // sounds. Both are the DJ's: neither goes, moves or changes letter, the one on the sounding
+    // beat serves as the plan's start, and the new point still gets its countdown.
+    it.each(grids)(
+      'keeps both start cues and their letters when one sits on the silent first beat and one where the sound begins, on a grid starting %i ms in (%s)',
+      (from) => {
+        const at = (bars: number) => from + beat(bars)
+        const out = marked(
+          from,
+          0,
+          [1, 3, 5, 6],
+          [
+            { id: 'S', ms: at(1), kind: 2, color: 32 },
+            { id: 'S-call', ms: at(1), kind: 0, color: null },
+          ],
+        )
+        expect(out.status).toBe('plan')
+        expect(hotOf(out).map((c) => [c.id, c.ms, c.kind])).toEqual([
+          ['A', from, 1],
+          ['S', at(1), 2],
+          ['B', at(16), 3],
+          ['C', at(32), 5],
+          ['D', at(48), 6],
+          [undefined, at(80), 7],
+          [undefined, at(96), 8],
+          [undefined, at(112), 9],
         ])
       },
     )

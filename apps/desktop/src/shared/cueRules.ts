@@ -590,15 +590,16 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
   const hotOf = (p: FlowPlan) => p.cues.filter((c) => c.place !== 'call')
   // Earlier versions drew the start cue on the grid's first beat, even where it lies in the
   // silence before the music. Nothing on disk tells it from one the DJ placed there himself, so
-  // it is the track's start cue: it stays, and the plan draws no second one where sound starts.
+  // it is a start cue of the track and stays. With none where the sound begins it is the start:
+  // what the flow draws on the first beat goes there, and no second start is drawn.
   const firstBeat = firstBeatOf({ beats, soundFromMs })
-  const startCue = hotOf(plan).find(
-    (c) => flow.rules[c.rule].from === 'first-beat' && near(c.ms, firstBeat),
-  )
-  const silentStart =
-    startCue && hot.every((h) => !near(h.ms, startCue.ms))
-      ? hot.find((h) => near(h.ms, beats[0]))
-      : undefined
+  const silentStart = near(beats[0], firstBeat) ? undefined : hot.find((h) => near(h.ms, beats[0]))
+  const startMs =
+    silentStart && hot.every((h) => !near(h.ms, firstBeat)) ? silentStart.ms : undefined
+  const onStart = (c: FlowCue): number =>
+    startMs !== undefined && flow.rules[c.rule].from === 'first-beat' && near(c.ms, firstBeat)
+      ? startMs
+      : c.ms
   const fits = hot.every(
     (h) =>
       h === silentStart ||
@@ -627,13 +628,15 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
   const start = flow.rules.find((r) => r.from === 'first-beat')
   const planned = [
     ...hotOf(plan).map((c) => ({
-      ms: c === startCue && silentStart ? silentStart.ms : c.ms,
+      ms: onStart(c),
       color: c.color,
       paired: c.place === 'both',
     })),
     ...hot
       .filter(
-        (h) => h !== silentStart && h.ms < START_MS && hotOf(plan).every((p) => !near(h.ms, p.ms)),
+        (h) =>
+          (h.ms < START_MS || h === silentStart) &&
+          hotOf(plan).every((p) => !near(h.ms, onStart(p))),
       )
       .map((h) => ({
         ms: h.ms,
