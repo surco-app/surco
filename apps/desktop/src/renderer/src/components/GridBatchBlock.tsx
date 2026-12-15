@@ -1,7 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Check, ChevronRight, Grid2x2Check } from 'lucide-react'
 import type React from 'react'
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type GridCheck, needsGridFix } from '../../../shared/gridAudit'
 import { gridFingerprintOf } from '../hooks/useGridChecks'
@@ -12,10 +11,11 @@ import { savableOf, saveAdjustedGrids, undoAdjustedGrids } from '../lib/cueGridB
 import { cueProgramOf } from '../lib/cuePrograms'
 import { usePendingGridAdjusts } from '../lib/cueSession'
 import {
+  runGridAction,
   runGridBatch,
-  tellGridNotListed,
-  tellGridSaveFailed,
+  useGridBatchBusy,
   useGridBatchRun,
+  useGridNotBack,
   useGridNotListed,
   useGridSaveFailed,
 } from '../lib/gridBatchRun'
@@ -106,9 +106,8 @@ export function GridBatchBlock({
   const saveFailed = useGridSaveFailed()
   const notListed = useGridNotListed()
   const reviews = useGridReviews(settings)
-  const [working, setWorking] = useState(false)
-  const busy = run !== null || working
-  const [notBack, setNotBack] = useState(0)
+  const busy = useGridBatchBusy()
+  const notBack = useGridNotBack()
   if (targets.every((t) => cueProgramOf(t.contentId).fixedGrid !== null)) return null
   const checks = targets.map((t) => checkOf(t.contentId))
   const done = checks.filter((c) => c !== undefined).length
@@ -135,37 +134,19 @@ export function GridBatchBlock({
   // undo is left for what has no entry there to act on.
   const undoable = pending.size > 0 || (inRow('adjusted') > 0 && !inReview)
   const selected = targets.flatMap((t) => entryOf.get(t.contentId) ?? [])
-  const act = async (action: () => Promise<{ failed: boolean; skipped: number }>) => {
-    setWorking(true)
-    try {
-      const { failed, skipped } = await action()
-      tellGridSaveFailed(failed)
-      setNotBack(skipped)
-    } catch (error) {
-      // Nobody waits for these: a rejection would be heard by no one, so it is told as failed.
-      window.api.logError(String(error))
-      tellGridSaveFailed(true)
-    } finally {
-      setWorking(false)
-    }
-  }
-  const adjust = () => {
-    setNotBack(0)
-    void runGridBatch(queryClient, targets, settings)
-  }
+  const adjust = () => void runGridBatch(queryClient, targets, settings)
   const save = () =>
-    act(async () => {
+    runGridAction(async () => {
       const done = await saveAdjustedGrids(queryClient, targets, settings, 'pending')
-      tellGridNotListed(done.notListed)
-      return { failed: done.saved === false, skipped: 0 }
+      return { failed: done.saved === false, notListed: done.notListed }
     })
   const undo = () =>
-    act(async () => {
+    runGridAction(async () => {
       const put = await undoAdjustedGrids(queryClient, ids, settings)
       return { failed: put.failed, skipped: put.skipped.length }
     })
   const back = () =>
-    act(async () => {
+    runGridAction(async () => {
       const put = await putGridBack(
         queryClient,
         settings,
@@ -175,7 +156,7 @@ export function GridBatchBlock({
       return { failed: put.failed, skipped: put.skipped.length }
     })
   const review = () =>
-    act(async () => {
+    runGridAction(async () => {
       for (const entry of selected) {
         const fingerprint =
           gridFingerprintOf(entry.contentId) ??
@@ -185,7 +166,7 @@ export function GridBatchBlock({
         if (fingerprint === undefined && !isAdjusted(entry)) continue
         await reviewGrid(queryClient, entry, fingerprint ?? '')
       }
-      return { failed: false, skipped: 0 }
+      return { failed: false }
     })
   return (
     <div data-testid="grid-batch" className="mt-5 border-t border-[var(--color-line)] pt-4">

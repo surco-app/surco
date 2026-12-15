@@ -7,6 +7,7 @@ import {
   keepGridAsides,
   saveAdjustedGrids,
 } from './cueGridBatch'
+import { onCueSessionReset } from './cueSession'
 import type { TwinSettings } from './cueTwins'
 
 export interface GridBatchRun {
@@ -15,15 +16,27 @@ export interface GridBatchRun {
   label: string
 }
 
+// What an action of the block answers with, for the lines under its rows.
+export interface GridActionResult {
+  failed: boolean
+  // Tracks left as they are because the DJ changed them since.
+  skipped?: number
+  // Grids saved in the program whose entry To review could not keep.
+  notListed?: number
+}
+
 // Kept here and not in the block: the block mounts anew every time the selection is left and
 // come back to, and a batch off a NAS goes on for minutes meanwhile.
 let run: GridBatchRun | null = null
 let running: Promise<{ saved: boolean | null }> | null = null
+// The block's other actions (undo, save, way back, reviewed) are kept here for the same
+// reason: told by the block alone, one mounted anew would start a second on top of the first.
+let acting: Promise<void> | null = null
 // Beside the run for the same reason: a save that fails after the block was left would be
 // told to a block that is no longer there.
 let saveFailed = false
-// Grids the last save left in the program with no entry kept in To review.
 let notListed = 0
+let notBack = 0
 const listeners = new Set<() => void>()
 
 function notify(): void {
@@ -35,35 +48,43 @@ function tell(next: GridBatchRun | null): void {
   notify()
 }
 
-export function tellGridSaveFailed(failed: boolean): void {
-  saveFailed = failed
-  notify()
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
 }
+
+// What the last run said is about tracks of the collection that was open.
+onCueSessionReset(() => {
+  saveFailed = false
+  notListed = 0
+  notBack = 0
+  notify()
+})
 
 export function useGridSaveFailed(): boolean {
   return useSyncExternalStore(subscribe, () => saveFailed)
-}
-
-export function tellGridNotListed(count: number): void {
-  notListed = count
-  notify()
 }
 
 export function useGridNotListed(): number {
   return useSyncExternalStore(subscribe, () => notListed)
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
+export function useGridNotBack(): number {
+  return useSyncExternalStore(subscribe, () => notBack)
 }
 
 export function useGridBatchRun(): GridBatchRun | null {
   return useSyncExternalStore(subscribe, () => run)
 }
 
-// Adjusts and then saves what it adjusted. Called while a run goes on, it answers with that
-// run: a second one would adjust and save the same tracks on top of the first.
+// True while a batch or any action of the block goes on: every control waits for it.
+export function useGridBatchBusy(): boolean {
+  return useSyncExternalStore(subscribe, () => run !== null || acting !== null)
+}
+
+// Adjusts and then saves what it adjusted. One thing at a time: called while a run or an
+// action goes on, it answers with that one, since a second would adjust and save the same
+// tracks on top of the first.
 // It never rejects: the block that started it may be gone, so a run that breaks is logged
 // and told as a save that failed.
 export function runGridBatch(
@@ -72,10 +93,12 @@ export function runGridBatch(
   settings: GridBatchSettings & TwinSettings,
 ): Promise<{ saved: boolean | null }> {
   if (running) return running
+  if (acting) return acting.then(() => ({ saved: null }))
   if (targets.length === 0) return Promise.resolve({ saved: null })
   const total = targets.length
   saveFailed = false
   notListed = 0
+  notBack = 0
   tell({ index: 0, total, label: targets[0].label })
   const mine = (async () => {
     try {
@@ -97,5 +120,29 @@ export function runGridBatch(
     }
   })()
   running = mine
+  return mine
+}
+
+// Runs one action of the block. While a batch or another action goes on it starts nothing
+// and answers with the one in flight. It never rejects, for the same reason as the batch.
+export function runGridAction(action: () => Promise<GridActionResult>): Promise<void> {
+  if (acting) return acting
+  if (running) return running.then(() => {})
+  const mine = (async () => {
+    try {
+      const done = await action()
+      saveFailed = done.failed
+      notBack = done.skipped ?? 0
+      if (done.notListed !== undefined) notListed = done.notListed
+    } catch (error) {
+      window.api.logError(String(error))
+      saveFailed = true
+    } finally {
+      acting = null
+      notify()
+    }
+  })()
+  acting = mine
+  notify()
   return mine
 }

@@ -22,7 +22,8 @@ import {
 } from '../lib/cueSession'
 import type { putGridBack as PutGridBack, reviewGrid as ReviewGrid } from '../lib/gridReviewActions'
 import { SettingsProvider } from '../lib/settingsContext'
-import { installApi } from '../test/api'
+import { runGridAction, runGridBatch } from '../lib/gridBatchRun'
+import { installApi, testSettings } from '../test/api'
 import { GridBatchBlock } from './GridBatchBlock'
 
 const adjustGrids = vi.hoisted(() => vi.fn<typeof AdjustGrids>())
@@ -423,6 +424,61 @@ describe('Grid over several selected tracks', () => {
         '1 no se pudo devolver porque la cambiaste después',
       ),
     )
+  })
+
+  // The block mounts anew whenever the selection is left and come back to. Its own word of
+  // being busy went with it, so the undo could be pressed again while the first one was
+  // still saving, or a batch started on top of it.
+  it('holds every control, and starts nothing twice, when mounted again while an undo goes on', async () => {
+    let release = (_: { back: string[]; skipped: string[]; failed: boolean }) => {}
+    const { remountBlock, keepPending } = setup({
+      checks: { '201': LATE, '202': LATE, '203': ON_BEATS },
+    })
+    act(() => keepPending(TARGETS[1]))
+    undoAdjustedGrids.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release = resolve
+        }),
+    )
+    fireEvent.click(await screen.findByTestId('grid-batch-undo'))
+    await waitFor(() => expect(undoAdjustedGrids).toHaveBeenCalledTimes(1))
+    remountBlock()
+    expect(screen.getByTestId('grid-batch-undo')).toBeDisabled()
+    expect(screen.getByTestId('grid-batch-save')).toBeDisabled()
+    expect(screen.getByTestId('grid-batch-adjust')).toBeDisabled()
+    const again = vi.fn(async () => ({ failed: false }))
+    await act(async () => {
+      void runGridAction(again)
+      void runGridBatch(new QueryClient(), TARGETS, testSettings)
+    })
+    expect(again).not.toHaveBeenCalled()
+    expect(adjustGrids).not.toHaveBeenCalled()
+    await act(async () => release({ back: [], skipped: ['202'], failed: false }))
+    await waitFor(() => expect(screen.getByTestId('grid-batch-undo')).toBeEnabled())
+    expect(screen.getByTestId('grid-batch-not-back')).toHaveTextContent(
+      '1 no se pudo devolver porque la cambiaste después',
+    )
+  })
+
+  it('starts no action of the block while a batch runs', async () => {
+    let release = () => {}
+    setup()
+    adjustGrids.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve
+        }),
+    )
+    fireEvent.click(screen.getByTestId('grid-batch-adjust'))
+    await screen.findByTestId('grid-batch-progress')
+    const action = vi.fn(async () => ({ failed: false }))
+    await act(async () => {
+      void runGridAction(action)
+    })
+    expect(action).not.toHaveBeenCalled()
+    await act(async () => release())
+    await waitFor(() => expect(screen.queryByTestId('grid-batch-progress')).toBeNull())
   })
 
   it('says nothing about tracks left as they are when every one went back', async () => {
