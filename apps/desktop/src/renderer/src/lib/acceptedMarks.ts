@@ -123,9 +123,14 @@ export async function saveAcceptedMarks(
   // One edited while the save ran keeps its draft: written, yet still pending for the DJ.
   const saved = written.filter((a) => !unsavedCueTracks().has(a.contentId))
   const befores = written.flatMap((a) => (a.before ? [a.before] : []))
-  const twins = done.twins.map((req) =>
-    twinBefore(client, req, befores.find((b) => b.path === req.path)?.flowId ?? ''),
-  )
+  // Every twin was planned from one of the written tracks, the first with its file.
+  const twins = befores
+    .filter((b, at) => befores.findIndex((o) => o.path === b.path) === at)
+    .flatMap((source) =>
+      done.twins
+        .filter((req) => req.path === source.path)
+        .map((req) => twinBefore(client, req, source.flowId)),
+    )
   await forgetWritten(
     client,
     [...done.mine, ...done.twins].map((r) => r.contentId),

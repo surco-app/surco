@@ -248,8 +248,6 @@ describe('saving the marks accepted over a selection', () => {
     expect([...unsavedCueTracks()]).toEqual(['103'])
   })
 
-  // A draft the DJ left on an older version of the track is still theirs: accept cannot build
-  // on it, and saving over it would throw their work away without them knowing.
   // Accept cannot build on a draft left on an older version of the track, and replacing it
   // would lose the DJ's unsaved work: the track is left as it was, proposals included.
   it('leaves untouched and pending a track with a draft of the DJ that accept could not build on', async () => {
