@@ -45,6 +45,8 @@ export interface ProgramQueue<
   watch: { poke: () => void; stop: () => void }
   applyQuietly: (serial?: Serial) => void
   applyNow: (serial?: Serial) => Promise<QueueApply | 'threw'>
+  // Done once every apply started so far has ended, written, refused or thrown. Starts none.
+  settle: () => Promise<void>
   announceApplied: (result: QueueApply) => void
 }
 
@@ -87,7 +89,7 @@ export function createProgramQueue<
     onClosed: spec.onClosed,
     onStillClosed: spec.onStillClosed,
   })
-  const applyNow = (serial = deps.serial): Promise<QueueApply | 'threw'> => {
+  const attemptNow = (serial: Serial): Promise<QueueApply | 'threw'> => {
     if (!collection()) {
       watch.poke()
       return Promise.resolve(
@@ -108,8 +110,26 @@ export function createProgramQueue<
       },
     )
   }
+  let attempts: Promise<void> = Promise.resolve()
+  const applyNow = (serial = deps.serial): Promise<QueueApply | 'threw'> => {
+    const attempt = attemptNow(serial)
+    const ended = attempt.then(
+      () => {},
+      () => {},
+    )
+    attempts = attempts.then(() => ended)
+    return attempt
+  }
   const applyQuietly = (serial = deps.serial): void => {
     void applyNow(serial)
   }
-  return { program, queue, watch, applyQuietly, applyNow, announceApplied }
+  return {
+    program,
+    queue,
+    watch,
+    applyQuietly,
+    applyNow,
+    settle: () => attempts,
+    announceApplied,
+  }
 }

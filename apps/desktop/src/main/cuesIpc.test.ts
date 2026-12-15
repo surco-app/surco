@@ -316,6 +316,37 @@ describe('registerCuesIpc', () => {
     expect(applyQuietly).toHaveBeenCalled()
   })
 
+  // rekordbox answers a save it refuses with a notice, after the save has resolved. Asked
+  // before the apply ends, the queue still holds the save and it reads as waiting.
+  it('holds a settle until the queue of the track’s program is done applying', async () => {
+    let done = (): void => {}
+    const settle = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          done = resolve
+        }),
+    )
+    registerCuesIpc({
+      collection: () => '',
+      flow: () => MY_FLOW,
+      provisional: { add: vi.fn() },
+      twins: async () => ({}),
+      writeCommentToFile: async () => true,
+      sources: { rekordbox: null, engine: null, traktor: null, serato: null, virtualdj: null },
+      settle,
+    })
+    let settled = false
+    const asked = Promise.resolve(handler('cues:settle')({}, 'traktor:/m/a.mp3')).then(() => {
+      settled = true
+    })
+    await Promise.resolve()
+    expect(settle).toHaveBeenCalledWith('traktor')
+    expect(settled).toBe(false)
+    done()
+    await asked
+    expect(settled).toBe(true)
+  })
+
   // Main waits for the cue writes queued when the DJ confirms quitting; a save the page was
   // still preparing then would start writing as the app exits, so it is turned away.
   it('turns away a cue save once quitting is confirmed, writing nothing', async () => {

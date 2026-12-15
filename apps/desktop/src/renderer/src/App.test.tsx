@@ -31,6 +31,7 @@ import { ALL_TRACKS_ID } from '../../shared/allTracks'
 import { startDraft } from '../../shared/cueDraft'
 import type { DjApi } from '../../shared/djApi'
 import type { DjProgram } from '../../shared/djProgram'
+import { gridReviewKey } from '../../shared/gridReview'
 import { DEFAULT_EDITOR_SECTIONS } from '../../shared/editorSections'
 import { MATCHING_ID } from '../../shared/matching'
 import { emptyMetadata } from '../../shared/metadata'
@@ -65,14 +66,7 @@ import { NEW_TRACKS_PROMPT_TIMEOUT_MS } from './hooks/useTrackLibrary'
 import i18n from './i18n'
 import { onAppliesLater } from './lib/appliesLater'
 import { resetAudioOutput } from './lib/audioOutput'
-import {
-  autoMarkOf,
-  forgetDraft,
-  keepAutoMark,
-  keepDraft,
-  keepGridAdjust,
-  resetCueSession,
-} from './lib/cueSession'
+import { autoMarkOf, forgetDraft, keepAutoMark, keepDraft, resetCueSession } from './lib/cueSession'
 import { resetEditorPlace } from './lib/editorPlace'
 import { headphonesOutput, resetHeadphones } from './lib/headphones'
 import { spellingGroups } from './lib/musicSpelling'
@@ -567,6 +561,13 @@ function setApi(over: Record<string, unknown> = {}): void {
     copiesStatus: vi.fn<Api['copiesStatus']>().mockResolvedValue([]),
     onCopiesChanged: vi.fn<Api['onCopiesChanged']>(() => () => {}),
     onReplacedChanged: () => () => {},
+    gridReviews: {
+      list: async () => ({ entries: [], accepted: {} }),
+      add: async () => {},
+      remove: async () => {},
+      accept: async () => {},
+      onChanged: () => () => {},
+    },
     traktorCanSave: vi.fn<Api['traktorCanSave']>().mockResolvedValue(true),
     onWindowFocus: () => () => {},
     usbVolumes: vi.fn<Api['usbVolumes']>().mockResolvedValue({ volumes: [], lastKey: null }),
@@ -864,6 +865,9 @@ describe('App unsaved cues', () => {
     await waitFor(() => expect(window.api.reportUnsavedCues).toHaveBeenLastCalledWith([]))
   })
 })
+
+// Where the settings of these tests keep the Engine library: its tracks' reviews are its own.
+const ENGINE_DIR = '/music/Engine Library'
 
 describe('App Engine DJ cues', () => {
   afterEach(() => {
@@ -1367,6 +1371,62 @@ describe('App Engine DJ cues', () => {
     )
   })
 
+  // Reviewed on a grid Surco set aside is the DJ taking it as it is. Flagged again in the
+  // block and in the filter it would be the same question asked for ever; but only that grid
+  // was accepted, so another one on the same track is judged like any other.
+  it('stops flagging a grid the DJ accepted, in the block and in the filter, while the track still has that grid', async () => {
+    const grid = Array.from({ length: 400 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 }))
+    openEngine({
+      gridReviews: {
+        list: vi.fn().mockResolvedValue({
+          entries: [],
+          accepted: {
+            [gridReviewKey({ collection: ENGINE_DIR, contentId: 'engine:11' })]: 'g-engine:11',
+            [gridReviewKey({ collection: ENGINE_DIR, contentId: 'engine:12' })]: 'g-another',
+          },
+        }),
+        add: vi.fn(),
+        remove: vi.fn(),
+        accept: vi.fn(),
+        onChanged: () => () => {},
+      },
+      cues: {
+        trackCues: vi.fn<Api['cues']['trackCues']>(async (contentId) => ({
+          contentId,
+          analysed: true,
+          clockLeadMs: 0,
+          grid,
+          strong: [],
+          phrases: [],
+          cues: [],
+          wave: null,
+          durationMs: 200000,
+          fingerprint: 'f0',
+          gridFingerprint: `g-${contentId}`,
+        })),
+        queued: vi.fn<Api['cues']['queued']>(async () => null),
+        gridAudit: vi.fn<Api['cues']['gridAudit']>(async (_id, beats) => ({
+          windows: beats.filter((_, i) => i % 8 === 0).map((ms) => ({ ms, offsetMs: 60 })),
+          total: Math.ceil(beats.length / 8),
+          periodMs: 500,
+          heardPerMinute: 30,
+        })),
+      },
+    })
+    await openFriday()
+    const rows = screen.getAllByTestId('track-row')
+    fireEvent.click(rows[0])
+    fireEvent.click(rows[1], { metaKey: true })
+    expect(await screen.findByTestId('grid-batch-show')).toHaveTextContent(
+      `${i18n.t('editor.cues.gridBatch.off')}1`,
+    )
+    expect(screen.getByTestId('grid-batch-on')).toHaveTextContent(
+      `${i18n.t('editor.cues.gridBatch.on')}1`,
+    )
+    fireEvent.click(screen.getByTestId('grid-batch-show'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+  })
+
   it('does not keep the grid block measuring tracks whose grid Surco never measures', async () => {
     openEngine({
       pickFiles: vi.fn().mockResolvedValue(['/m/a.mp3', '/m/b.mp3']),
@@ -1391,69 +1451,54 @@ describe('App Engine DJ cues', () => {
     expect(screen.queryByTestId('grid-batch-measuring')).not.toBeInTheDocument()
   })
 
-  it('opens a track the grid block set aside on its own, as clicking its row does', async () => {
-    openEngine({ cues: { trackCues: vi.fn<Api['cues']['trackCues']>().mockResolvedValue(null) } })
-    await openFriday()
-    const rows = screen.getAllByTestId('track-row')
-    fireEvent.click(rows[0])
-    fireEvent.click(rows[1], { metaKey: true })
-    act(() =>
-      keepGridAdjust('engine:12', {
-        kind: 'review',
-        reason: { kind: 'noBetter', beforeMs: 40, afterMs: 45 },
+  const setAsideByTheBatch = (): ApiOverrides => ({
+    cues: { trackCues: vi.fn<Api['cues']['trackCues']>().mockResolvedValue(null) },
+    gridReviews: {
+      list: vi.fn().mockResolvedValue({
+        entries: [
+          {
+            collection: ENGINE_DIR,
+            contentId: 'engine:12',
+            path: '/m/b.wav',
+            label: 'b',
+            at: 1,
+            state: { kind: 'aside', reason: { kind: 'noBetter', beforeMs: 40, afterMs: 45 } },
+          },
+        ],
+        accepted: {},
       }),
-    )
-    fireEvent.click(await screen.findByTestId('grid-batch-open-engine:12'))
-    expect(await screen.findByTestId('cues-section')).toBeInTheDocument()
-    expect(screen.queryByTestId('cues-multi')).not.toBeInTheDocument()
-    expect(rows[1]).toHaveAttribute('aria-selected', 'true')
-    expect(rows[0]).toHaveAttribute('aria-selected', 'false')
+      add: vi.fn(),
+      remove: vi.fn(),
+      accept: vi.fn(),
+      onChanged: () => () => {},
+    },
   })
 
-  // The DJ working through a batch of grids opens one it set aside. The selection the batch
-  // ran on was gone for good, and with it the list of the others still to look at.
-  it('goes back from a track the grid block opened to the selection it was opened from', async () => {
-    openEngine({ cues: { trackCues: vi.fn<Api['cues']['trackCues']>().mockResolvedValue(null) } })
+  // The block counts what a batch set aside and no longer lists it: the list is To review,
+  // and the DJ gets there from the count.
+  it('goes from the grid block to To review, where the track the batch set aside is', async () => {
+    openEngine(setAsideByTheBatch())
     await openFriday()
     const rows = screen.getAllByTestId('track-row')
     fireEvent.click(rows[0])
     fireEvent.click(rows[1], { metaKey: true })
-    act(() =>
-      keepGridAdjust('engine:12', {
-        kind: 'review',
-        reason: { kind: 'noBetter', beforeMs: 40, afterMs: 45 },
-      }),
-    )
-    fireEvent.click(await screen.findByTestId('grid-batch-open-engine:12'))
-    fireEvent.click(await screen.findByTestId('editor-back-to-selection'))
-    expect(await screen.findByTestId('cues-multi')).toBeInTheDocument()
-    expect(rows[0]).toHaveAttribute('aria-selected', 'true')
-    expect(rows[1]).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByTestId('grid-batch-open-engine:12')).toBeInTheDocument()
-    expect(screen.queryByTestId('editor-back-to-selection')).not.toBeInTheDocument()
+    fireEvent.click(await screen.findByTestId('grid-batch-in-review'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    expect(screen.getByTestId('grid-review-pill')).toBeInTheDocument()
   })
 
-  it('offers no way back once the DJ selects another track by hand', async () => {
-    openEngine({ cues: { trackCues: vi.fn<Api['cues']['trackCues']>().mockResolvedValue(null) } })
+  // Hidden in Settings, To review is in no sidebar: a link to it would open nothing.
+  it('counts what the batch set aside with no link to To review when the DJ has hidden that list', async () => {
+    openEngine({
+      ...setAsideByTheBatch(),
+      getSettings: vi.fn().mockResolvedValue(settings({ toReviewShown: false })),
+    })
     await openFriday()
     const rows = screen.getAllByTestId('track-row')
     fireEvent.click(rows[0])
     fireEvent.click(rows[1], { metaKey: true })
-    act(() =>
-      keepGridAdjust('engine:12', {
-        kind: 'review',
-        reason: { kind: 'noBetter', beforeMs: 40, afterMs: 45 },
-      }),
-    )
-    fireEvent.click(await screen.findByTestId('grid-batch-open-engine:12'))
-    expect(await screen.findByTestId('editor-back-to-selection')).toBeInTheDocument()
-    fireEvent.click(rows[0])
-    await waitFor(() =>
-      expect(screen.queryByTestId('editor-back-to-selection')).not.toBeInTheDocument(),
-    )
-    fireEvent.click(rows[1])
-    await act(async () => {})
-    expect(screen.queryByTestId('editor-back-to-selection')).not.toBeInTheDocument()
+    expect((await screen.findByTestId('grid-batch-aside')).tagName).toBe('DIV')
+    expect(screen.queryByTestId('grid-batch-in-review')).not.toBeInTheDocument()
   })
 
   it('shows on each row of an Engine DJ playlist what Auto marcar left for its Engine track', async () => {
@@ -10099,6 +10144,112 @@ describe('App source playlists', () => {
       fireEvent.click(screen.getByTestId('source-node-h'))
       await waitFor(() => expect(screen.getAllByTestId('track-row').length).toBeGreaterThan(0))
       expect(screen.queryByTestId('track-replaced')).not.toBeInTheDocument()
+    })
+
+    // A grid Surco saved on its own is in rekordbox with nobody having seen it change: the
+    // list is the only place that says which tracks, and it says so only where they are
+    // reviewed.
+    it('lists the grids Surco adjusted or set aside with their figures, on top of a conversion, and marks no row anywhere else', async () => {
+      const grid = { bpm: 120, anchorMs: 0 }
+      await openFactory({
+        replacedTracks: vi.fn().mockResolvedValue([REPLACED[0]]),
+        gridReviews: {
+          list: vi.fn().mockResolvedValue({
+            entries: [
+              {
+                collection: '',
+                contentId: 'r3',
+                path: '/m/c.wav',
+                label: 'Charlie',
+                at: 1,
+                state: {
+                  kind: 'adjusted',
+                  beforeMs: 38,
+                  afterMs: 3,
+                  zones: 1,
+                  was: { grid, cues: [], flowId: '' },
+                  left: { grid, cues: [] },
+                },
+              },
+              {
+                collection: '',
+                contentId: 'r1',
+                path: '/m/a.wav',
+                label: 'Alpha',
+                at: 1,
+                state: { kind: 'aside', reason: { kind: 'cueJump', ms: 41 } },
+              },
+            ],
+            accepted: {},
+          }),
+          add: vi.fn(),
+          remove: vi.fn(),
+          accept: vi.fn(),
+          onChanged: () => () => {},
+        },
+        dj: reviewReads(),
+      })
+      fireEvent.click(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`))
+      await waitFor(() =>
+        expect(titles()).toEqual([
+          expect.stringContaining('Alpha'),
+          expect.stringContaining('Charlie'),
+        ]),
+      )
+      const [alpha, charlie] = screen.getAllByTestId('track-row')
+      expect(within(alpha).getByTestId('grid-review-pill')).toHaveTextContent('41 ms')
+      expect(within(charlie).getByTestId('grid-review-pill')).toHaveTextContent('38 → 3 ms')
+      expect(within(charlie).getByTestId('track-replaced')).toHaveAttribute('data-state', 'moved')
+      fireEvent.click(screen.getByTestId('source-node-h'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row').length).toBeGreaterThan(0))
+      expect(screen.queryByTestId('grid-review-pill')).not.toBeInTheDocument()
+    })
+
+    // Inside To review the selected tracks are the ones Surco asks about: the block answers
+    // them, and offers no link to the list the DJ is already in.
+    it('answers several grids at once from To review, with no link back to it', async () => {
+      const grid = { bpm: 120, anchorMs: 0 }
+      const entry = (contentId: string, path: string, state: unknown) => ({
+        collection: '',
+        contentId,
+        path,
+        label: path,
+        at: 1,
+        state,
+      })
+      await openFactory({
+        gridReviews: {
+          list: vi.fn().mockResolvedValue({
+            entries: [
+              entry('r3', '/m/c.wav', {
+                kind: 'adjusted',
+                beforeMs: 38,
+                afterMs: 3,
+                zones: 1,
+                was: { grid, cues: [], flowId: '' },
+                left: { grid, cues: [] },
+              }),
+              entry('r1', '/m/a.wav', { kind: 'aside', reason: { kind: 'cueJump', ms: 41 } }),
+            ],
+            accepted: {},
+          }),
+          add: vi.fn(),
+          remove: vi.fn(),
+          accept: vi.fn(),
+          onChanged: () => () => {},
+        },
+        dj: reviewReads(),
+      })
+      fireEvent.click(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      const rows = screen.getAllByTestId('track-row')
+      fireEvent.click(rows[0])
+      fireEvent.click(rows[1], { metaKey: true })
+      expect(await screen.findByTestId('grid-batch-done')).toBeInTheDocument()
+      expect(screen.getByTestId('grid-batch-back')).toBeInTheDocument()
+      expect(screen.getByTestId('grid-batch-adjusted').tagName).toBe('DIV')
+      expect(screen.queryByTestId('grid-batch-in-review')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('grid-batch-undo')).not.toBeInTheDocument()
     })
 
     it('shows no shift on a To review row Surco marked in this program, since its cues there are Surco’s on the new file', async () => {

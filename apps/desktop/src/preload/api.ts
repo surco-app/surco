@@ -11,6 +11,7 @@ import type { CueProgram, LibraryProgram } from '../shared/djProgram'
 import type { FeedbackForm, FeedbackOutcome } from '../shared/feedback'
 import type { GridAudit } from '../shared/gridAudit'
 import type { GridFit } from '../shared/gridEdit'
+import type { GridRef, GridReviewEntry, GridReviews } from '../shared/gridReview'
 import type { QuitApi } from '../shared/quitApi'
 import type { FitSounds, SimilarStatus } from '../shared/similar'
 import type { ToReviewEntry } from '../shared/toReview'
@@ -114,12 +115,24 @@ export interface CuesApi {
   queued: (contentId: string) => Promise<QueuedCues | null>
   undo: (contentId: string) => Promise<void>
   save: (reqs: SaveCuesRequest[]) => Promise<void>
+  // Done once the program of this track is through applying what was saved so far. A save
+  // resolves before that, so what it left is only worth reading after this.
+  settle: (contentId: string) => Promise<void>
   saveComments: (
     items: SaveCommentRequest[],
     toFile: boolean,
   ) => Promise<{ failed: string[]; unwritten: string[] }>
   cancelComments: () => Promise<void>
   onCommentProgress: (cb: (p: { done: number; total: number }) => void) => () => void
+}
+
+export interface GridReviewsApi {
+  list: () => Promise<GridReviews>
+  // Each answers whether the change was written to the store.
+  add: (entries: GridReviewEntry[]) => Promise<boolean>
+  remove: (refs: GridRef[]) => Promise<boolean>
+  accept: (ref: GridRef, gridFingerprint: string) => Promise<boolean>
+  onChanged: (cb: () => void) => () => void
 }
 
 export interface SimilarApi {
@@ -327,6 +340,7 @@ export interface Api {
   onReplacedChanged: (cb: () => void) => () => void
   reviewReplaced: (path: string, programs?: DjProgram[]) => Promise<ToReviewEntry | null>
   restoreReplaced: (entry: ToReviewEntry) => Promise<void>
+  gridReviews: GridReviewsApi
   addMatchingPair: (a: string, b: string) => Promise<void>
   removeMatchingPair: (a: string, b: string) => Promise<void>
   removeMatchingPairs: (pairs: [string, string][]) => Promise<void>

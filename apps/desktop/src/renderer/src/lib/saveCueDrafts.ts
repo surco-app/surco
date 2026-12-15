@@ -23,11 +23,14 @@ export type CueDraftsSaved =
 // Saves the kept drafts `pick` chooses, with the flow carried onto their twins in the programs
 // that can take a save now. Null when nothing chosen is pending. A chosen draft its program
 // cannot take now fails the whole save before anything is written, so every draft stays.
+// `answered: false` for a save Surco makes by itself: the DJ decided nothing about the cues,
+// so the suggested ones must still come.
 export async function saveCueDrafts(
   client: QueryClient,
   settings: TwinSettings,
   pick: (contentId: string) => boolean,
   savable: (contentId: string) => boolean,
+  opts: { answered?: boolean } = {},
 ): Promise<CueDraftsSaved | null> {
   await forgetStaleDrafts(client)
   const mine = draftsToSave().filter((r) => pick(r.contentId))
@@ -67,7 +70,7 @@ export async function saveCueDrafts(
   const settled = reqs
     .map((r) => r.contentId)
     .filter((id) => !now.has(id) || now.get(id) === sent.get(id))
-  for (const id of settled) keepAutoMarkAnswered(id)
+  if (opts.answered !== false) for (const id of settled) keepAutoMarkAnswered(id)
   forgetDrafts(settled)
   return { ok: true, mine, draftOf: (contentId) => sent.get(contentId) }
 }

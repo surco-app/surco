@@ -26,6 +26,15 @@ export function useRetireSuperseded({
   const started = useRef(new Set<string>())
   // Logged once per row and reason: a check run again can still clear the original.
   const told = useRef(new Set<string>())
+  // The file is retired whatever happens to the window, but its answer has no list to update
+  // once the list is gone, and setting state then throws outside any handler.
+  const gone = useRef(false)
+  useEffect(
+    () => () => {
+      gone.current = true
+    },
+    [],
+  )
   useEffect(() => {
     for (const track of tracks) {
       const decision = retireDecision(track)
@@ -67,6 +76,7 @@ export function useRetireSuperseded({
       window.api
         .retireSuperseded(path, titles)
         .then((done) => {
+          if (gone.current) return
           if (done !== 'retired') kept('a DJ library or Apple Music uses it, or could not be asked')
           updateTrack(track.id, done === 'retired' ? patch : { supersededKept: true })
           if (done === 'retired' && onOldFile.length > 0)
@@ -76,6 +86,7 @@ export function useRetireSuperseded({
             )
         })
         .catch(() => {
+          if (gone.current) return
           updateTrack(track.id, { supersededKept: true })
           reportTrashFailure(baseName(path))
         })

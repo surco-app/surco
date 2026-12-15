@@ -18,6 +18,7 @@ export function createCuesApi(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 'removeLi
     queued: (contentId) => ipc.invoke('cues:queued', contentId),
     undo: (contentId) => ipc.invoke('cues:undo', contentId),
     save: (reqs) => ipc.invoke('cues:save', reqs),
+    settle: (contentId) => ipc.invoke('cues:settle', contentId),
     saveComments: (items, toFile) => ipc.invoke('cues:saveComments', items, toFile),
     cancelComments: () => ipc.invoke('cues:cancelComments'),
     onCommentProgress: (cb) => {

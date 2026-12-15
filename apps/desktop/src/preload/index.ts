@@ -4,6 +4,7 @@ import type { CueProfile, CueProfileRead, TasteTrack } from '../shared/cueProfil
 import type { WindowSnapshot } from '../shared/diagnostics'
 import type { LibraryProgram } from '../shared/djProgram'
 import type { FeedbackForm, FeedbackOutcome } from '../shared/feedback'
+import type { GridRef, GridReviewEntry, GridReviews } from '../shared/gridReview'
 import type { SimilarStatus } from '../shared/similar'
 import type { ToReviewEntry } from '../shared/toReview'
 import type {
@@ -262,6 +263,19 @@ const api: Api = {
     ipcRenderer.invoke('replaced:review', path, programs),
   restoreReplaced: (entry: ToReviewEntry): Promise<void> =>
     ipcRenderer.invoke('replaced:restore', entry),
+  gridReviews: {
+    list: (): Promise<GridReviews> => ipcRenderer.invoke('gridReviews:list'),
+    add: (entries: GridReviewEntry[]): Promise<boolean> =>
+      ipcRenderer.invoke('gridReviews:add', entries),
+    remove: (refs: GridRef[]): Promise<boolean> => ipcRenderer.invoke('gridReviews:remove', refs),
+    accept: (ref: GridRef, gridFingerprint: string): Promise<boolean> =>
+      ipcRenderer.invoke('gridReviews:accept', ref, gridFingerprint),
+    onChanged: (cb: () => void): (() => void) => {
+      const handler = () => cb()
+      ipcRenderer.on('gridReviews:changed', handler)
+      return () => ipcRenderer.removeListener('gridReviews:changed', handler)
+    },
+  },
   addMatchingPair: (a: string, b: string): Promise<void> =>
     ipcRenderer.invoke('matching:add', a, b),
   removeMatchingPair: (a: string, b: string): Promise<void> =>

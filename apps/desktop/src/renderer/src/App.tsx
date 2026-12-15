@@ -30,6 +30,7 @@ import {
 } from '../../shared/djProgram'
 import { EMBEDDING_TOTAL_MB } from '../../shared/embeddingAssets'
 import { SAME_CLOCK_FILE } from '../../shared/gridEdit'
+import type { GridReviewEntry } from '../../shared/gridReview'
 import { MATCHING_ID } from '../../shared/matching'
 import { pairsOfBlocks } from '../../shared/matchingBlocks'
 import { type PairSuggestion, pairKey } from '../../shared/matchingSuggestions'
@@ -139,7 +140,8 @@ import { LiveLabel, useEditorPicks } from './hooks/useEditorPicks'
 import { editorSectionOpen, useMaximizedSection } from './hooks/useEditorSections'
 import { useExitPresence } from './hooks/useExitPresence'
 import { type RowFit, useFitScores } from './hooks/useFitScores'
-import { useGridChecks } from './hooks/useGridChecks'
+import { gridFingerprintOf, useGridChecks } from './hooks/useGridChecks'
+import { useGridReviews } from './hooks/useGridReviews'
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts'
 import { useLaunchModals } from './hooks/useLaunchModals'
 import { useLibraryCheckToast } from './hooks/useLibraryCheckToast'
@@ -249,6 +251,8 @@ import { fitMovedBesides } from './lib/fitMovedBesides'
 import { type FitMode, referenceDeck } from './lib/fitReference'
 import { focusWhenMounted } from './lib/focusWhenMounted'
 import { gridNote } from './lib/gridNote'
+import type { GridReviewsHere } from './lib/gridCollection'
+import { acceptedGrid } from './lib/gridReviewActions'
 import { setHeadphones } from './lib/headphones'
 import { pushImportNotice } from './lib/importNotices'
 import { mainErrorMessage } from './lib/ipcError'
@@ -462,6 +466,7 @@ const filterFactsOf = (i: {
   contentOf: ReadonlyMap<string, string> | undefined
   unsavedCues: ReadonlySet<string>
   gridCheckOf: (contentId: string) => ReturnType<FilterFacts['gridCheck']>
+  gridReviews: GridReviewsHere
   libraryCopy: FilterFacts['libraryCopy']
   playedPaths: ReadonlySet<string>
   selection: ReadonlySet<string> | null
@@ -478,6 +483,15 @@ const filterFactsOf = (i: {
   gridCheck: (t) => {
     const contentId = i.contentOf?.get(t.id)
     return contentId === undefined ? undefined : i.gridCheckOf(contentId)
+  },
+  gridAccepted: (t) => {
+    const contentId = i.contentOf?.get(t.id)
+    const fingerprint = contentId === undefined ? undefined : gridFingerprintOf(contentId)
+    return (
+      contentId !== undefined &&
+      fingerprint !== undefined &&
+      acceptedGrid(i.gridReviews, contentId, fingerprint)
+    )
   },
   libraryCopy: i.libraryCopy,
   played: (t) => i.playedPaths.has(t.inputPath),
@@ -1166,6 +1180,7 @@ export default function App(): React.JSX.Element {
   const removalSeq = useRef(0)
   const heldCovers = () => [...metaUndo.heldCovers(), ...listUndoCovers.current.flat()]
   const replacedEntries = useReplacedTracks()
+  const gridReviews = useGridReviews(settings ?? undefined)
   const [selectedPaths, setSelectedPaths] = useState<ReadonlySet<string>>(NO_SELECTED_PATHS)
   // Declared before the source browser, which leaves To review out of the player.
   const [playerMode, setPlayerMode] = useState(false)
@@ -1173,6 +1188,7 @@ export default function App(): React.JSX.Element {
   const browser = useSourceBrowser({
     matchingPathPairs,
     replacedEntries,
+    gridReviews: gridReviews.entries,
     selectedPaths,
     hiddenSources,
     toReviewShown,
@@ -3496,6 +3512,7 @@ export default function App(): React.JSX.Element {
         contentOf: playlistContentOf,
         unsavedCues,
         gridCheckOf,
+        gridReviews,
         libraryCopy: libraryCopyVerdicts.verdictOf,
         playedPaths,
         selection: filteredSelection,
@@ -3506,6 +3523,7 @@ export default function App(): React.JSX.Element {
     [
       awaitingKeys,
       gridCheckOf,
+      gridReviews,
       libraryCopyVerdicts,
       requiredFields,
       settings?.customFields,
@@ -4540,32 +4558,13 @@ export default function App(): React.JSX.Element {
     setFilterSelection({ ...filterSelection, attention: AUTO_MARK_FILTERS[kind] })
     setAutoMarkBatch({ list: openList, ids: new Set(cueTargets.map((t) => t.contentId)) })
   })
-  // Opening a track set aside by a batch replaces the selection the batch ran on. It is kept
-  // while that one track stays selected, so the DJ goes back to the batch as they left it.
-  const [openedFrom, setOpenedFrom] = useState<{ selection: typeof selection; id: string } | null>(
-    null,
-  )
-  const openCueTrack = useStableCallback((contentId: string) => {
-    const track = selectedTracks.find((t) => playlistScope?.contentOf.get(t.id) === contentId)
-    if (!track) return
-    setOpenedFrom({ selection, id: track.id })
-    onSelectTrack(track.id, {})
+  // The node is in the tree only while To review is shown in Settings and this program has
+  // something in it: the grid block offers no way to a list that is not there.
+  const toReviewNode = browser.tree?.find((n) => n.id === TO_REVIEW_ID)
+  const inToReview = browser.playlist?.id === TO_REVIEW_ID
+  const showGridReview = useStableCallback(() => {
+    if (toReviewNode) selectPlaylist(toReviewNode, [])
   })
-  const onOpened =
-    openedFrom !== null && selection.ids.length === 1 && selection.ids[0] === openedFrom.id
-  // Any selection the DJ makes after that is their own: coming back to the same track by a
-  // click must not offer a batch they had already left.
-  if (openedFrom && !onOpened) setOpenedFrom(null)
-  const backToSelection =
-    openedFrom && onOpened
-      ? {
-          count: openedFrom.selection.ids.length,
-          back: () => {
-            setSelection(openedFrom.selection)
-            setOpenedFrom(null)
-          },
-        }
-      : undefined
   const autoMarkSelected = useStableCallback(() => {
     const ids = selectedTracks.flatMap((t) => {
       const contentId = playlistScope?.contentOf.get(t.id)
@@ -4849,6 +4848,16 @@ export default function App(): React.JSX.Element {
     }
     return shifts
   }, [browser.playlist?.id, sourceProgram, scopeTracks, replacedEntries, playlistScope])
+  const gridReviewStates = useMemo(() => {
+    const states = new Map<string, GridReviewEntry['state']>()
+    if (browser.playlist?.id !== TO_REVIEW_ID || sourceProgram === null) return states
+    const stateOf = new Map(gridReviews.entries.map((e) => [e.contentId, e.state]))
+    for (const t of scopeTracks) {
+      const state = stateOf.get(playlistScope?.contentOf.get(t.id) ?? '')
+      if (state) states.set(t.id, state)
+    }
+    return states
+  }, [browser.playlist?.id, sourceProgram, scopeTracks, gridReviews.entries, playlistScope])
   const editMatching = useMatchingEdit(notifyEdit)
   const runMatchingEdits = useMatchingSteps(notifyEdit)
   const editMatchings = useMatchingEdits(notifyEdit)
@@ -7729,6 +7738,7 @@ export default function App(): React.JSX.Element {
                               pendingCuePaths={pendingCuePaths}
                               matchingIds={matchingIds}
                               replacedShifts={replacedShifts}
+                              gridReviews={gridReviewStates}
                               unsavedCueIds={unsavedCueIds}
                               playedPaths={playedPaths}
                               autoMarkById={autoMarkById}
@@ -7849,8 +7859,10 @@ export default function App(): React.JSX.Element {
                               cueGridCheckOf={cueGridCheckOf}
                               onShowBadGrid={showBadGrid}
                               onShowMarked={showMarked}
-                              onOpenCueTrack={openCueTrack}
-                              backToSelection={backToSelection}
+                              onShowGridReview={
+                                toReviewNode && !inToReview ? showGridReview : undefined
+                              }
+                              cuesInReview={inToReview}
                               cueActionsRef={cueActionsRef}
                               libraryIndex={libraryIndex}
                               libraryLoading={libraryLoading}

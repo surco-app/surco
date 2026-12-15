@@ -1,0 +1,477 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Api } from '../../../preload/api'
+import { startDraft } from '../../../shared/cueDraft'
+import { type CueFlow, MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
+import { type EditableGrid, gridBeats } from '../../../shared/gridEdit'
+import {
+  type GridRef,
+  type GridReviewEntry,
+  type GridReviews,
+  gridReviewKey,
+} from '../../../shared/gridReview'
+import type { ReplacedEntry } from '../../../shared/toReview'
+import type { QueuedCues, SaveCuesRequest, TrackCues } from '../../../shared/types'
+import '../i18n'
+import { resetEditorSections } from '../hooks/useEditorSections'
+import { cueDraftKey, keepDraft, resetCueSession } from '../lib/cueSession'
+import { SettingsProvider } from '../lib/settingsContext'
+import { takeShortcutUndo } from '../lib/shortcutUndo'
+import { type ApiOverrides, installApi } from '../test/api'
+import { CuesSection } from './CuesSection'
+
+const KEPT: CueFlow[] = [MY_FLOW, ONE_AT_32]
+const DURATION_MS = 400000
+const OLD: EditableGrid = { bpm: 120, anchorMs: 40 }
+const NEW: EditableGrid = { bpm: 120, anchorMs: 0 }
+
+const readOn = (grid: EditableGrid, cueMs: number, fingerprint: string): TrackCues => ({
+  contentId: '103',
+  analysed: true,
+  grid: gridBeats(grid, DURATION_MS),
+  strong: [],
+  phrases: [],
+  cues: [{ id: 'c1', ms: cueMs, kind: 1, color: 0 }],
+  wave: null,
+  durationMs: DURATION_MS,
+  fingerprint,
+  gridFingerprint: `g-${fingerprint}`,
+})
+const AS_LEFT = readOn(NEW, 32000, 'left')
+const AS_BEFORE = readOn(OLD, 32040, 'before')
+
+const REF: GridRef = { collection: '', contentId: '103' }
+
+const ADJUSTED: GridReviewEntry = {
+  collection: '',
+  contentId: '103',
+  path: '/m/g.wav',
+  label: 'Gowan',
+  at: new Date(2026, 11, 15, 10).getTime(),
+  state: {
+    kind: 'adjusted',
+    beforeMs: 38,
+    afterMs: 3,
+    zones: 1,
+    was: { grid: OLD, cues: [{ ms: 32040, kind: 1, color: 0 }], flowId: 'mine' },
+    left: { grid: NEW, cues: [{ ms: 32000, kind: 1 }] },
+  },
+}
+const ASIDE: GridReviewEntry = {
+  collection: '',
+  contentId: '103',
+  path: '/m/g.wav',
+  label: 'Gowan',
+  at: 1,
+  state: { kind: 'aside', reason: { kind: 'cueJump', ms: 41 } },
+}
+const OF_ANOTHER: GridReviewEntry = { ...ASIDE, contentId: '999', path: '/m/other.wav' }
+
+afterEach(() => {
+  cleanup()
+  takeShortcutUndo()
+  resetCueSession()
+  resetEditorSections()
+})
+
+beforeEach(() => {
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+    left: 0,
+    top: 0,
+    width: 400,
+    height: 80,
+    right: 400,
+    bottom: 80,
+    x: 0,
+    y: 0,
+    toJSON: () => ({}),
+  })
+})
+
+function setup({
+  entries,
+  read = AS_LEFT,
+  queued = null,
+  save,
+  settle,
+  api = {},
+}: {
+  entries: GridReviewEntry[]
+  read?: TrackCues | (() => TrackCues)
+  queued?: QueuedCues | null
+  save?: Api['cues']['save']
+  settle?: Api['cues']['settle']
+  api?: ApiOverrides
+}) {
+  const reviews: GridReviews = { entries: [...entries], accepted: {} }
+  const without = (refs: GridRef[]) => {
+    const keys = refs.map(gridReviewKey)
+    return reviews.entries.filter((e) => !keys.includes(gridReviewKey(e)))
+  }
+  let now = typeof read === 'function' ? read() : read
+  const reading = () => {
+    if (typeof read === 'function') now = read()
+    return now
+  }
+  // The program takes the save: the track reads from then on as it was written.
+  const saved = vi.fn<Api['cues']['save']>(
+    save ??
+      (async (reqs: SaveCuesRequest[]) => {
+        if (reqs[0].grid?.anchorMs === OLD.anchorMs) now = AS_BEFORE
+      }),
+  )
+  const gridReviews = {
+    list: vi.fn<Api['gridReviews']['list']>(async () => structuredClone(reviews)),
+    add: vi.fn<Api['gridReviews']['add']>(async (added) => {
+      reviews.entries = [...without(added), ...added]
+      for (const entry of added) delete reviews.accepted[gridReviewKey(entry)]
+      return true
+    }),
+    remove: vi.fn<Api['gridReviews']['remove']>(async (refs) => {
+      reviews.entries = without(refs)
+      return true
+    }),
+    accept: vi.fn<Api['gridReviews']['accept']>(async (ref, gridFingerprint) => {
+      reviews.entries = without([ref])
+      reviews.accepted[gridReviewKey(ref)] = gridFingerprint
+      return true
+    }),
+    onChanged: () => () => {},
+  }
+  installApi({
+    ...api,
+    gridReviews,
+    cues: {
+      trackCues: vi.fn<Api['cues']['trackCues']>(async () => reading()),
+      queued: vi.fn<Api['cues']['queued']>(async () => queued),
+      liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
+        Object.fromEntries(ids.map((id) => [id, { cues: now.cues, fingerprint: now.fingerprint }])),
+      ),
+      save: saved,
+      ...(settle ? { settle } : {}),
+    },
+  })
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={client}>
+      <SettingsProvider settings={{ cueFlows: KEPT, activeCueFlow: 'mine' }}>
+        <CuesSection
+          cue={{ contentId: '103', path: '/m/g.wav', label: 'Gowan' }}
+          open
+          onToggle={vi.fn()}
+        />
+      </SettingsProvider>
+    </QueryClientProvider>,
+  )
+  return { reviews, gridReviews, save: saved }
+}
+
+const ready = () => waitFor(() => expect(screen.getByTestId('cue-wave')).toBeInTheDocument())
+const notice = () => screen.findByTestId('grid-review-notice')
+const settled = () => new Promise((resolve) => setTimeout(resolve, 20))
+
+describe('the grid Surco adjusted or set aside, on the open track', () => {
+  // Surco saved this grid with nobody watching. Open, the track itself has to say so.
+  it('says what Surco did above the folded editor', async () => {
+    const { gridReviews } = setup({ entries: [OF_ANOTHER, ADJUSTED] })
+    await ready()
+    expect(await notice()).toHaveAttribute('data-state', 'adjusted')
+    expect(screen.getByTestId('grid-review-pill')).toHaveTextContent('38 → 3 ms')
+    expect(screen.getByTestId('cues-bars-layer')).toContainElement(await notice())
+    await settled()
+    expect(gridReviews.remove).not.toHaveBeenCalled()
+  })
+
+  it('says it in the notices of the full editor too, where there is no header to hold it', async () => {
+    setup({ entries: [ASIDE] })
+    await ready()
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await waitFor(() =>
+      expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'true'),
+    )
+    expect(screen.getByTestId('cues-notices')).toContainElement(await notice())
+    expect(screen.getByTestId('grid-review-line')).toHaveTextContent('A cue would move 41 ms')
+  })
+
+  // Content id 103 of another rekordbox database is another track: its notice here would
+  // offer to write that track's old grid over this one.
+  it('shows nothing for the entry its content id has in another collection', async () => {
+    const { gridReviews } = setup({
+      entries: [{ ...ADJUSTED, collection: '/db/other/master.db' }],
+      read: readOn(OLD, 32000, 'x'),
+    })
+    await ready()
+    await settled()
+    expect(screen.queryByTestId('grid-review-notice')).toBeNull()
+    expect(gridReviews.remove).not.toHaveBeenCalled()
+  })
+
+  it('shows nothing on a track with no entry of its own', async () => {
+    setup({ entries: [OF_ANOTHER] })
+    await ready()
+    await settled()
+    expect(screen.queryByTestId('grid-review-notice')).toBeNull()
+  })
+
+  // The grid was changed since, in the program or by a save that never reached it: the entry
+  // no longer describes the track, and its way back would write a grid over somebody's work.
+  it('retires without a word the entry of a track that no longer reads as Surco left it', async () => {
+    const { gridReviews, reviews } = setup({ entries: [ADJUSTED], read: readOn(OLD, 32000, 'x') })
+    await ready()
+    await waitFor(() => expect(gridReviews.remove).toHaveBeenCalledWith([REF]))
+    expect(reviews.entries).toEqual([])
+    expect(screen.queryByTestId('grid-review-notice')).toBeNull()
+  })
+
+  it('offers no way back on such a track, not even while its entry is still stored', async () => {
+    const { gridReviews, reviews } = setup({ entries: [ADJUSTED], read: readOn(OLD, 32000, 'x') })
+    gridReviews.remove.mockImplementation(async () => true)
+    await ready()
+    await waitFor(() => expect(gridReviews.remove).toHaveBeenCalledWith([REF]))
+    await settled()
+    expect(reviews.entries).toEqual([ADJUSTED])
+    expect(screen.queryByTestId('grid-review-notice')).toBeNull()
+  })
+
+  // The editor can open on a read taken a moment before the program took Surco's save from
+  // its queue. Retiring the entry on that read would lose a grid Surco did save.
+  it('asks the track again before retiring, and keeps the entry of one that did take the grid', async () => {
+    let applied = false
+    const settle = vi.fn<Api['cues']['settle']>(async () => {
+      applied = true
+    })
+    const { gridReviews } = setup({
+      entries: [ADJUSTED],
+      read: () => (applied ? AS_LEFT : AS_BEFORE),
+      settle,
+    })
+    expect(await notice()).toBeInTheDocument()
+    expect(settle).toHaveBeenCalledWith('103')
+    await settled()
+    expect(gridReviews.remove).not.toHaveBeenCalled()
+    expect(screen.getByTestId('grid-review-back')).toBeEnabled()
+  })
+
+  // Changes of the DJ's still unsaved sit on the grid Surco left: the track reads otherwise
+  // only on screen, and the entry is still true of what the program holds.
+  it('keeps the entry while the DJ has unsaved changes on the track', async () => {
+    const read = readOn(OLD, 32000, 'x')
+    keepDraft(
+      '103',
+      cueDraftKey('103', read.fingerprint, null),
+      startDraft([{ id: 'c1', ms: 64000, kind: 1, color: 0 }], 'mine', [], OLD, 'g-x', OLD),
+      { path: '/m/g.wav', label: 'Gowan', fingerprint: read.fingerprint },
+    )
+    const { gridReviews } = setup({ entries: [ADJUSTED], read })
+    await ready()
+    expect(await notice()).toBeInTheDocument()
+    await settled()
+    expect(gridReviews.remove).not.toHaveBeenCalled()
+  })
+
+  // With the program open Surco's save waits in its queue: the track still reads as before,
+  // and the entry is what will be true once the program closes.
+  it('keeps the entry while a save waits in the queue, and tells the DJ when the way back is not theirs to take', async () => {
+    const queued: QueuedCues = {
+      wanted: [{ id: 'c1', ms: 48000, kind: 1, color: 0 }],
+      fingerprint: 'before',
+      grid: NEW,
+      gridFingerprint: 'g-before',
+    }
+    const { gridReviews, save } = setup({ entries: [ADJUSTED], read: AS_BEFORE, queued })
+    await ready()
+    expect(await notice()).toBeInTheDocument()
+    await settled()
+    expect(gridReviews.remove).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByTestId('grid-review-back'))
+    expect(await screen.findByTestId('grid-review-not-back')).toBeInTheDocument()
+    expect(save).not.toHaveBeenCalled()
+    expect(gridReviews.remove).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('cues-save-failed')).toBeNull()
+  })
+
+  it('puts back the grid and the cues the track had and closes the entry, with both actions held while it saves', async () => {
+    let taken: () => void = () => {}
+    // The program holds the old grid once it is done with the save.
+    let held = AS_LEFT
+    const { gridReviews, save, reviews } = setup({
+      entries: [ADJUSTED],
+      read: () => held,
+      save: () =>
+        new Promise<void>((resolve) => {
+          taken = () => {
+            held = AS_BEFORE
+            resolve()
+          }
+        }),
+    })
+    await ready()
+    await notice()
+    fireEvent.click(screen.getByTestId('grid-review-back'))
+    await waitFor(() => expect(save).toHaveBeenCalled())
+    expect(save.mock.calls[0][0][0]).toMatchObject({
+      contentId: '103',
+      grid: OLD,
+      wanted: [{ id: 'c1', ms: 32040, kind: 1 }],
+    })
+    expect(screen.getByTestId('grid-review-back')).toBeDisabled()
+    expect(screen.getByTestId('grid-review-done')).toBeDisabled()
+    taken()
+    await waitFor(() => expect(gridReviews.remove).toHaveBeenCalledWith([REF]))
+    expect(reviews.entries).toEqual([])
+    await waitFor(() => expect(screen.queryByTestId('grid-review-notice')).toBeNull())
+  })
+
+  // A way back that did not reach the program has to read as a failed save, and stay there
+  // to be tried again.
+  it('says the save failed and keeps the way back when the program refuses it', async () => {
+    const { gridReviews } = setup({
+      entries: [ADJUSTED],
+      save: async () => {
+        throw new Error('locked')
+      },
+    })
+    await ready()
+    await notice()
+    fireEvent.click(screen.getByTestId('grid-review-back'))
+    expect(await screen.findByTestId('cues-save-failed')).toBeInTheDocument()
+    expect(gridReviews.remove).not.toHaveBeenCalled()
+    expect(screen.getByTestId('grid-review-back')).toBeEnabled()
+    expect(screen.queryByTestId('grid-review-not-back')).toBeNull()
+  })
+
+  // Reviewed on a grid Surco would not touch is the DJ taking that grid as it is.
+  it('accepts the grid the track holds when a grid set aside is reviewed', async () => {
+    const { gridReviews } = setup({ entries: [ASIDE] })
+    await ready()
+    await notice()
+    screen.getByTestId('grid-review-done').focus()
+    fireEvent.click(screen.getByTestId('grid-review-done'))
+    await waitFor(() => expect(gridReviews.accept).toHaveBeenCalledWith(REF, 'g-left'))
+    await waitFor(() => expect(screen.queryByTestId('grid-review-notice')).toBeNull())
+    expect(document.activeElement).toBe(screen.getByTestId('cues-editor'))
+  })
+
+  it('only closes the entry when an adjusted grid is reviewed, and writes nothing to the track', async () => {
+    const { gridReviews, save } = setup({ entries: [ADJUSTED] })
+    await ready()
+    await notice()
+    fireEvent.click(screen.getByTestId('grid-review-done'))
+    await waitFor(() => expect(gridReviews.remove).toHaveBeenCalledWith([REF]))
+    await waitFor(() => expect(screen.queryByTestId('grid-review-notice')).toBeNull())
+    expect(gridReviews.accept).not.toHaveBeenCalled()
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  // A save from the editor is the DJ's own look at the track, grid included.
+  it('closes the entry when the DJ saves the track from the editor', async () => {
+    const { gridReviews, save } = setup({ entries: [OF_ANOTHER, ASIDE] })
+    await ready()
+    await notice()
+    fireEvent.mouseDown(screen.getByTestId('cue-wave'), { button: 0, clientX: 128 })
+    fireEvent.mouseUp(window, { clientX: 128 })
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'Enter' })
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(save).toHaveBeenCalled())
+    await waitFor(() => expect(gridReviews.remove).toHaveBeenCalledWith([REF]))
+    await waitFor(() => expect(screen.queryByTestId('grid-review-notice')).toBeNull())
+  })
+
+  it('leaves the entry alone when the save from the editor failed', async () => {
+    const { gridReviews, save } = setup({
+      entries: [ASIDE],
+      save: async () => {
+        throw new Error('locked')
+      },
+    })
+    await ready()
+    await notice()
+    fireEvent.mouseDown(screen.getByTestId('cue-wave'), { button: 0, clientX: 128 })
+    fireEvent.mouseUp(window, { clientX: 128 })
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'Enter' })
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(save).toHaveBeenCalled())
+    expect(await screen.findByTestId('cues-save-failed')).toBeInTheDocument()
+    expect(gridReviews.remove).not.toHaveBeenCalled()
+  })
+
+  // Reviewed on a converted track says the DJ has looked at it: both things Surco had to say
+  // about it are answered, and taking Reviewed back brings both again.
+  it('closes the grid entry with the Reviewed of a conversion, and its undo brings it back', async () => {
+    let listed: ReplacedEntry[] = [
+      {
+        newPath: '/m/g.wav',
+        oldPath: '/m/g.mp3',
+        replacedAt: 1,
+        shift: { moved: 120 },
+        pending: ['rekordbox'],
+      },
+    ]
+    const restoreReplaced = vi.fn<Api['restoreReplaced']>(async () => {})
+    const { gridReviews, reviews } = setup({
+      entries: [ASIDE],
+      api: {
+        replacedTracks: async () => listed,
+        reviewReplaced: async () => {
+          const [was] = listed
+          listed = []
+          return was
+        },
+        restoreReplaced,
+      },
+    })
+    await ready()
+    await notice()
+    fireEvent.click(await screen.findByTestId('cues-reviewed'))
+    await waitFor(() => expect(gridReviews.accept).toHaveBeenCalledWith(REF, 'g-left'))
+    expect(gridReviews.remove).not.toHaveBeenCalled()
+    await waitFor(() => expect(screen.queryByTestId('grid-review-notice')).toBeNull())
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'z', metaKey: true })
+    await waitFor(() => expect(restoreReplaced).toHaveBeenCalledOnce())
+    await waitFor(() => expect(gridReviews.add).toHaveBeenCalledWith([ASIDE]))
+    expect(reviews).toEqual({ entries: [ASIDE], accepted: {} })
+  })
+
+  // Either Reviewed is the DJ saying they have looked at the track. The grid's closed the
+  // grid alone, and the track stayed in To review for a conversion already looked at.
+  it('closes the conversion entry with the Reviewed of the grid notice', async () => {
+    let listed: ReplacedEntry[] = [
+      {
+        newPath: '/m/g.wav',
+        oldPath: '/m/g.mp3',
+        replacedAt: 1,
+        shift: { moved: 120 },
+        pending: ['rekordbox'],
+      },
+    ]
+    const reviewReplaced = vi.fn<Api['reviewReplaced']>(async () => {
+      const [was] = listed
+      listed = []
+      return was
+    })
+    const { gridReviews } = setup({
+      entries: [ASIDE],
+      api: { replacedTracks: async () => listed, reviewReplaced },
+    })
+    await ready()
+    await notice()
+    await screen.findByTestId('cues-reviewed')
+    fireEvent.click(screen.getByTestId('grid-review-done'))
+    await waitFor(() => expect(gridReviews.accept).toHaveBeenCalledWith(REF, 'g-left'))
+    await waitFor(() => expect(reviewReplaced).toHaveBeenCalledWith('/m/g.wav', undefined))
+    await waitFor(() => expect(screen.queryByTestId('cues-reviewed')).toBeNull())
+  })
+
+  it('reviews no conversion from the grid notice of a track that was not converted', async () => {
+    const reviewReplaced = vi.fn<Api['reviewReplaced']>(async () => null)
+    const { gridReviews } = setup({ entries: [ASIDE], api: { reviewReplaced } })
+    await ready()
+    await notice()
+    fireEvent.click(screen.getByTestId('grid-review-done'))
+    await waitFor(() => expect(gridReviews.accept).toHaveBeenCalled())
+    expect(reviewReplaced).not.toHaveBeenCalled()
+  })
+})

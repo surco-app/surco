@@ -7,17 +7,30 @@ import {
   gridBeats,
   SAME_TEMPO_RATIO,
 } from '../../../shared/gridEdit'
+import type { GridReview } from '../../../shared/gridReview'
 
-export type GridReview =
-  | { kind: 'tempo'; heardBpm: number; programBpm: number }
-  | { kind: 'cueJump'; ms: number }
-  | { kind: 'noBetter'; beforeMs: number; afterMs: number }
-
-export type GridAdjustResult =
-  | { kind: 'fine' }
-  | { kind: 'unmeasured' }
-  | { kind: 'adjusted'; draft: CueDraft }
+type Fitted =
+  // How far off the beats the grid was and is now, in whole milliseconds. Null where no
+  // distance was measured: as a number it would be a figure nobody heard.
+  | { kind: 'adjusted'; draft: CueDraft; beforeMs: number | null; afterMs: number | null }
   | { kind: 'review'; reason: GridReview }
+  // The fit is the grid the program already stores, and it reads on the kicks.
+  | { kind: 'same' }
+
+export type GridAdjustResult = { kind: 'fine' } | { kind: 'unmeasured' } | Fitted
+
+// The fit runs to the end of the audio, and the stored grid may stop a beat sooner or later.
+const TAIL_BEATS = 2
+
+// rekordbox stores a beat in whole milliseconds: a fit that rounds to the very beats it holds
+// would be written as the file the track has. A program that keeps the decimals stores every
+// fit as something new, so this never matches there.
+const storesTheSame = (stored: number[], beats: number[]): boolean => {
+  if (Math.abs(stored.length - beats.length) > TAIL_BEATS) return false
+  const shared = Math.min(stored.length, beats.length)
+  for (let i = 0; i < shared; i++) if (Math.round(beats[i]) !== stored[i]) return false
+  return shared > 0
+}
 
 function halfBeatAt(beats: number[], ms: number): number {
   const after = beats.findIndex((b) => b > ms)
@@ -25,15 +38,17 @@ function halfBeatAt(beats: number[], ms: number): number {
   return (beats[i] - beats[i - 1]) / 2
 }
 
-const worstMsOf = (check: GridCheck): number =>
-  check.kind === 'measured'
+const worstMsOf = (check: GridCheck | null): number | null =>
+  check?.kind === 'measured'
     ? Math.max(Math.abs(check.medianMs), Math.abs(check.sustainedMs))
-    : Number.POSITIVE_INFINITY
+    : null
 
 export async function adjustGrid(input: {
   draft: CueDraft & { grid: EditableGrid }
   ctx: DraftContext
   beats: number[]
+  // The beats the program holds, when the draft's grid is still that one.
+  stored?: number[]
   fitOf: () => Promise<GridFit | null>
   kicks: number[]
   durationMs: number
@@ -41,7 +56,18 @@ export async function adjustGrid(input: {
   zones: boolean
   checkOf: (beats: number[]) => Promise<GridCheck | null>
 }): Promise<GridAdjustResult> {
-  const { draft, ctx, beats: was, fitOf, kicks, durationMs, toleranceMs, zones, checkOf } = input
+  const {
+    draft,
+    ctx,
+    beats: was,
+    stored,
+    fitOf,
+    kicks,
+    durationMs,
+    toleranceMs,
+    zones,
+    checkOf,
+  } = input
   const before = await checkOf(was)
   if (before === null) return { kind: 'unmeasured' }
   if (!needsGridFix(before, toleranceMs)) return { kind: 'fine' }
@@ -59,6 +85,7 @@ export async function adjustGrid(input: {
     draft,
     ctx,
     was,
+    stored,
     grid,
     before,
     otherTempo,
@@ -75,6 +102,7 @@ export async function judgeFitted(input: {
   draft: CueDraft & { grid: EditableGrid }
   ctx: DraftContext
   was: number[]
+  stored?: number[]
   grid: EditableGrid
   before: GridCheck
   otherTempo: boolean
@@ -82,9 +110,20 @@ export async function judgeFitted(input: {
   durationMs: number
   toleranceMs: number
   checkOf: (beats: number[]) => Promise<GridCheck | null>
-}): Promise<{ kind: 'adjusted'; draft: CueDraft } | { kind: 'review'; reason: GridReview }> {
-  const { draft, ctx, was, grid, before, otherTempo, heardBpm, durationMs, toleranceMs, checkOf } =
-    input
+}): Promise<Fitted> {
+  const {
+    draft,
+    ctx,
+    was,
+    stored,
+    grid,
+    before,
+    otherTempo,
+    heardBpm,
+    durationMs,
+    toleranceMs,
+    checkOf,
+  } = input
   const programBpm = draft.grid.bpm
   const beats = gridBeats(grid, durationMs).map((b) => b.ms)
   const next = reduceDraft(draft, { type: 'fit-grid', grid, beats }, ctx)
@@ -101,14 +140,23 @@ export async function judgeFitted(input: {
     return { kind: 'review', reason: { kind: 'cueJump', ms: worst.ms } }
   }
   const after = await checkOf(beats)
-  if (after === null || needsGridFix(after, toleranceMs) || worstMsOf(after) >= worstMsOf(before))
-    return {
-      kind: 'review',
-      reason: {
-        kind: 'noBetter',
-        beforeMs: worstMsOf(before),
-        afterMs: after === null ? Number.POSITIVE_INFINITY : worstMsOf(after),
-      },
-    }
-  return { kind: 'adjusted', draft: next }
+  const beforeMs = worstMsOf(before)
+  const afterMs = worstMsOf(after)
+  if (
+    after === null ||
+    afterMs === null ||
+    needsGridFix(after, toleranceMs) ||
+    (beforeMs !== null && afterMs >= beforeMs)
+  )
+    return { kind: 'review', reason: { kind: 'noBetter', beforeMs, afterMs } }
+  // «I Believe In Dreams» read as off tempo on the stored beats and on the kicks on the fit,
+  // which was those beats with their decimals. Saved, nothing changed, and told as adjusted
+  // the track was adjusted again on every run.
+  if (stored && storesTheSame(stored, beats)) return { kind: 'same' }
+  return {
+    kind: 'adjusted',
+    draft: next,
+    beforeMs: beforeMs === null ? null : Math.round(beforeMs),
+    afterMs: Math.round(afterMs),
+  }
 }
