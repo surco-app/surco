@@ -31,8 +31,8 @@ import { ALL_TRACKS_ID } from '../../shared/allTracks'
 import { startDraft } from '../../shared/cueDraft'
 import type { DjApi } from '../../shared/djApi'
 import type { DjProgram } from '../../shared/djProgram'
-import { gridReviewKey } from '../../shared/gridReview'
 import { DEFAULT_EDITOR_SECTIONS } from '../../shared/editorSections'
+import { gridReviewKey } from '../../shared/gridReview'
 import { MATCHING_ID } from '../../shared/matching'
 import { emptyMetadata } from '../../shared/metadata'
 import { withPhraseCount } from '../../shared/phraseCount'
@@ -15884,6 +15884,36 @@ describe('App multi-select convert', () => {
     }
   })
 
+  // A filter that leaves rows gives no sign under them that the list is cut short, and the
+  // way back is a menu away. The search has its own ✕ in the field, so it brings no action.
+  it('offers to clear the filters under the rows a filter leaves, and not for a search', async () => {
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings()),
+      pickFiles: vi.fn().mockResolvedValueOnce(['/music/a.wav']),
+      readTags: vi.fn().mockResolvedValue({ title: 'T', artist: 'A' }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    expect(screen.queryByTestId('clear-filters')).toBeNull()
+
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'T' } })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    expect(screen.queryByTestId('clear-filters')).toBeNull()
+
+    fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-tags'))
+    fireEvent.click(screen.getByTestId('quality-filter-noBpm'))
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    expect(screen.getAllByTestId('track-row')).toHaveLength(1)
+
+    fireEvent.click(screen.getByTestId('clear-filters'))
+
+    expect(screen.queryByTestId('clear-filters')).toBeNull()
+    expect(screen.getByTestId('quality-filter-trigger')).toHaveTextContent(/^All$/)
+    expect(screen.getByTestId('track-search')).toHaveValue('T')
+  })
+
   // A file a program's playlist had already opened has its row before it is dropped: it
   // joins Tracks without being a new row, and went unjudged under the filter.
   it('drops a filter that would hide a dropped file a program playlist had already listed', async () => {
@@ -19262,6 +19292,41 @@ describe('App player mode', () => {
       const deckA = await handOver(false)
       expect(deckA.currentTime).toBeCloseTo(42.03, 6)
       expect(deckA.paused).toBe(true)
+    })
+
+    // The DJ goes on browsing while a track plays: another playlist opens with no row picked
+    // and without the track heard. It is still what the DJ is hearing, so A takes it, or the
+    // decks opened empty with the small player sounding under them.
+    it('hands the small player over from a playlist opened after it started, with no row picked', async () => {
+      openTraktor(
+        vi.fn<Api['cues']['trackCues']>(analysed),
+        vi
+          .fn<ProgramReads['playlist']>()
+          .mockImplementation(async (id) =>
+            id === 'u2' ? [entry('/m/a.wav')] : [entry('/m/a.wav'), entry('/m/b.wav')],
+          ),
+        [
+          { id: 'u1', name: 'Saturday', kind: 'playlist', count: 2 },
+          { id: 'u2', name: 'Sunday', kind: 'playlist', count: 1 },
+        ],
+      )
+      Object.assign(window.api, { onCueProfileChanged: () => () => {} })
+      await openPlaylist()
+      fireEvent.click(screen.getAllByTestId('track-row')[1])
+      fireEvent.doubleClick(screen.getAllByTestId('track-row')[1])
+      const small = screen.getByTestId('app-root').querySelector('audio') as HTMLAudioElement
+      await waitFor(() => expect(small.paused).toBe(false))
+      fireEvent.click(screen.getByTestId('source-node-u2'))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+      expect(small.paused).toBe(false)
+      toPlayer()
+      await waitFor(() => expect(elements.length).toBeGreaterThan(0))
+      await act(async () => {
+        await deckEngine.land()
+      })
+      await waitFor(() => expect(screen.queryByTestId('player')).toBeNull())
+      expect(screen.getByTestId('mix-deck-a')).toHaveTextContent('b.wav')
+      expect(small.paused).toBe(true)
     })
 
     // The small player started while A waits for its place stops the decks, as any start of it

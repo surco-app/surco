@@ -250,8 +250,8 @@ import { fillMeasuredPatches } from './lib/fillMeasured'
 import { fitMovedBesides } from './lib/fitMovedBesides'
 import { type FitMode, referenceDeck } from './lib/fitReference'
 import { focusWhenMounted } from './lib/focusWhenMounted'
-import { gridNote } from './lib/gridNote'
 import type { GridReviewsHere } from './lib/gridCollection'
+import { gridNote } from './lib/gridNote'
 import { acceptedGrid } from './lib/gridReviewActions'
 import { setHeadphones } from './lib/headphones'
 import { pushImportNotice } from './lib/importNotices'
@@ -621,6 +621,10 @@ interface ListRemoval {
   covers: (string | undefined)[]
   batches: { rows: TrackItem[]; positions: number[]; seq: number }[]
 }
+
+// The list's own actions are a loose word in the accent, as the secondary actions of Settings.
+const LIST_ACTION =
+  'press rounded-md px-2 py-1 text-xs text-[var(--color-accent)] hover:bg-[var(--color-hover)]'
 
 // How long a search left on in Tracks waits for the tags of the files just added before it is
 // judged on their names alone (decided with Vicent on 08/12).
@@ -5384,7 +5388,7 @@ export default function App(): React.JSX.Element {
   // Coming into the player, from the switch or back from a tab that cannot show it, the
   // picked track goes on an empty A; picking rows while in it loads nothing. The row picked on
   // arrival waits for the program's collection when it has not been read yet, or A stayed empty.
-  const arrivedOn = useRef<string | null>(null)
+  const arrivedOn = useRef<{ picked: string | null } | null>(null)
   const revealAfterRestore = useRef(false)
   // The rows change height with the mode and the player leaves the list about five of them,
   // so the picked row is brought back into view both ways. Leaving on the fit order, the DJ's
@@ -5392,7 +5396,7 @@ export default function App(): React.JSX.Element {
   // into view again then, or it stayed where the order shown on the way had put it.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only arriving in the player arms the load; the row is read as it is then.
   useEffect(() => {
-    arrivedOn.current = inPlayer ? selectedId : null
+    arrivedOn.current = inPlayer ? { picked: selectedId } : null
     if (!inPlayer && pickedSort === 'fit') {
       pendingRestoredReveal.current = selectedKey
       revealAfterRestore.current = true
@@ -5414,17 +5418,40 @@ export default function App(): React.JSX.Element {
   // A track the small player holds on arrival is the one the DJ was hearing: A takes it over,
   // where it was and playing on if it played, and the small player closes. Its card stayed
   // under the decks otherwise, across the whole list, sounding apart from them.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the decks are read as they are when the picked row's track resolves.
+  // The DJ may have gone on browsing since it started, to a playlist that does not list it and
+  // with no row picked: the program's collection still knows it by its file.
+  const cardTrack = useMemo((): DeckTrack | undefined => {
+    if (!playerTrack || !sourceProgram) return undefined
+    const listed = deckTrackOf(playerTrack)
+    if (listed) return listed
+    const path = playerTrack.inputPath.normalize('NFC')
+    if (sourceProgram === 'rekordbox') {
+      const known = collectionById.get(rekordboxIdOfPath.get(path) ?? '')
+      return known?.path ? { ...known, program: sourceProgram } : undefined
+    }
+    const known = programById.get(path)
+    const contentId = programEntryIds.get(path)
+    return known && contentId ? { ...known, contentId, program: sourceProgram } : undefined
+  }, [
+    playerTrack,
+    sourceProgram,
+    deckTrackOf,
+    collectionById,
+    rekordboxIdOfPath,
+    programById,
+    programEntryIds,
+  ])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the decks are read as they are when the picked row's or the card's track resolves.
   useEffect(() => {
     if (!inPlayer || arrivedOn.current === null) return
-    if (mix.a.track || arrivedOn.current !== selectedId) {
+    if (mix.a.track || arrivedOn.current.picked !== selectedId) {
       arrivedOn.current = null
       return
     }
     // The card names the selection while its track is being changed: only the file sounding
     // is handed over.
     const sounding = playbackPosition()?.path
-    const card = playerTrack ? deckTrackOf(playerTrack) : undefined
+    const card = cardTrack
     const heard =
       card?.path && sounding?.normalize('NFC') === card.path.normalize('NFC') ? card : undefined
     const seed = heard ?? mixSeed
@@ -5444,7 +5471,7 @@ export default function App(): React.JSX.Element {
       },
       closePlayer,
     )
-  }, [inPlayer, mixSeed, selectedId])
+  }, [inPlayer, mixSeed, cardTrack, selectedId])
   const togglePlayer = useStableCallback(() => (inPlayer ? leavePlayer() : enterPlayer()))
   const onPlayer = useStableCallback((on: boolean) => (on ? enterPlayer() : leavePlayer()))
   // The editor lives in Lista: a row or a deck goes there picked, and leaving the player ejects
@@ -7673,7 +7700,7 @@ export default function App(): React.JSX.Element {
                                     setSearch('')
                                     if (!inPlayer) setFilterSelection(EMPTY_FILTER)
                                   }}
-                                  className="press rounded-md border border-[var(--color-line)] bg-[var(--color-field)] px-2.5 py-1 text-xs text-fg-dim outline-none hover:text-fg focus:border-[var(--color-accent)]"
+                                  className={LIST_ACTION}
                                 >
                                   {tr('sidebar.search.reset')}
                                 </button>
@@ -7689,70 +7716,84 @@ export default function App(): React.JSX.Element {
                               </p>
                             ) : null
                           ) : (
-                            <TrackList
-                              showWaves={listWaves}
-                              columns={inPlayer}
-                              playerColumns={playerColumns}
-                              addedOf={playlistScope?.addedOf}
-                              tracks={visibleRows}
-                              selectedId={selectedKey}
-                              selectedIds={selectedKeySet}
-                              outputFormat={
-                                settings?.outputFormat === 'source'
-                                  ? 'aiff'
-                                  : (settings?.outputFormat ?? 'aiff')
-                              }
-                              bindings={bindings}
-                              onSelect={onSelectTrack}
-                              onActivate={toggleTrack}
-                              onPlayKey={playFromKey}
-                              onRemove={removeFromList}
-                              removesRows={removablePlaylist !== null}
-                              onSwipeRemove={sourceProgram === null ? removeOne : undefined}
-                              musicTab={browser.source === 'appleMusic'}
-                              fitsKey={similarTo?.key}
-                              onAcceptReview={acceptReviewRow}
-                              onPrefetch={handlePrefetch}
-                              renderMenu={renderTrackMenu}
-                              scrollRootRef={listScrollRef}
-                              separatorBefore={
-                                playlistScope && sortBy === 'import' ? shownSeparators : undefined
-                              }
-                              trailingSeparators={
-                                playlistScope && sortBy === 'import'
-                                  ? playlistScope.trailingSeparators
-                                  : undefined
-                              }
-                              positions={listPositions}
-                              reorder={reorder}
-                              onReorderBlocked={
-                                crateOpen && canEdit(sourceEdit, 'move') && !reorderEnabled
-                                  ? tellReorderBlocked
-                                  : undefined
-                              }
-                              outsideFilter={outsideFilterIds}
-                              noteOf={gridNoteOf}
-                              onVisible={onListRowVisible}
-                              rowRegistry={rowEls}
-                              revealRowRef={revealRowRef}
-                              backupAtByPath={backupAtByPath}
-                              pendingCuePaths={pendingCuePaths}
-                              matchingIds={matchingIds}
-                              replacedShifts={replacedShifts}
-                              gridReviews={gridReviewStates}
-                              unsavedCueIds={unsavedCueIds}
-                              playedPaths={playedPaths}
-                              autoMarkById={autoMarkById}
-                              onOpenBackup={onOpenBackup}
-                              duplicateRankById={duplicateRankById}
-                              onLoadA={inPlayer ? loadRowA : undefined}
-                              onLoadB={inPlayer ? loadRowB : undefined}
-                              onDeckA={onDeckA}
-                              onDeckB={onDeckB}
-                              offDeck={offDeck}
-                              reference={fitReference ?? undefined}
-                              fitOf={inPlayer ? fitScores : undefined}
-                            />
+                            <>
+                              <TrackList
+                                showWaves={listWaves}
+                                columns={inPlayer}
+                                playerColumns={playerColumns}
+                                addedOf={playlistScope?.addedOf}
+                                tracks={visibleRows}
+                                selectedId={selectedKey}
+                                selectedIds={selectedKeySet}
+                                outputFormat={
+                                  settings?.outputFormat === 'source'
+                                    ? 'aiff'
+                                    : (settings?.outputFormat ?? 'aiff')
+                                }
+                                bindings={bindings}
+                                onSelect={onSelectTrack}
+                                onActivate={toggleTrack}
+                                onPlayKey={playFromKey}
+                                onRemove={removeFromList}
+                                removesRows={removablePlaylist !== null}
+                                onSwipeRemove={sourceProgram === null ? removeOne : undefined}
+                                musicTab={browser.source === 'appleMusic'}
+                                fitsKey={similarTo?.key}
+                                onAcceptReview={acceptReviewRow}
+                                onPrefetch={handlePrefetch}
+                                renderMenu={renderTrackMenu}
+                                scrollRootRef={listScrollRef}
+                                separatorBefore={
+                                  playlistScope && sortBy === 'import' ? shownSeparators : undefined
+                                }
+                                trailingSeparators={
+                                  playlistScope && sortBy === 'import'
+                                    ? playlistScope.trailingSeparators
+                                    : undefined
+                                }
+                                positions={listPositions}
+                                reorder={reorder}
+                                onReorderBlocked={
+                                  crateOpen && canEdit(sourceEdit, 'move') && !reorderEnabled
+                                    ? tellReorderBlocked
+                                    : undefined
+                                }
+                                outsideFilter={outsideFilterIds}
+                                noteOf={gridNoteOf}
+                                onVisible={onListRowVisible}
+                                rowRegistry={rowEls}
+                                revealRowRef={revealRowRef}
+                                backupAtByPath={backupAtByPath}
+                                pendingCuePaths={pendingCuePaths}
+                                matchingIds={matchingIds}
+                                replacedShifts={replacedShifts}
+                                gridReviews={gridReviewStates}
+                                unsavedCueIds={unsavedCueIds}
+                                playedPaths={playedPaths}
+                                autoMarkById={autoMarkById}
+                                onOpenBackup={onOpenBackup}
+                                duplicateRankById={duplicateRankById}
+                                onLoadA={inPlayer ? loadRowA : undefined}
+                                onLoadB={inPlayer ? loadRowB : undefined}
+                                onDeckA={onDeckA}
+                                onDeckB={onDeckB}
+                                offDeck={offDeck}
+                                reference={fitReference ?? undefined}
+                                fitOf={inPlayer ? fitScores : undefined}
+                              />
+                              {filterActive && (
+                                // Under the last row, where a short list ends and the eye
+                                // asks where the rest went. The search clears from its field.
+                                <button
+                                  type="button"
+                                  data-testid="clear-filters"
+                                  onClick={() => setFilterSelection(EMPTY_FILTER)}
+                                  className={`${LIST_ACTION} mx-auto my-2 block`}
+                                >
+                                  {tr('sidebar.filter.clear')}
+                                </button>
+                              )}
+                            </>
                           )}
                         </div>
                       )}
