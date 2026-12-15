@@ -697,61 +697,8 @@ function splicesOf(points: readonly Stretch[]): Cut[] {
     .map(({ p, before }) => ({ ms: (p.ms + before.ms) / 2, step: true }))
 }
 
-// A cut gives the readings on each side a line of their own, and a line drawn through a few
-// seconds of readings is a guess carried over everything it reaches: a fixed-tempo track heard
-// 0.15 % fast gave 12 s of readings after a 227 s gap a tempo of their own. Each side of a cut
-// must be heard for as long as the audit takes to speak of a part of the track,
-// HELD_OUTRO_BEATS, or the cut is dropped. A step sets one line beside another, so each side is
-// every reading its line is drawn through, up to the next step: a bend keeps the line whole. A
-// bend turns the line where the readings turn, so each side is the run heard right beside it,
-// without a silence of more than HEARD_GAP_MS.
-const HEARD_GAP_MS = 10000
-
-function sideOf(
-  points: readonly Stretch[],
-  at: number,
-  way: 1 | -1,
-  until: number,
-  step: boolean,
-): number {
-  let i = at
-  while (
-    points[i + way] &&
-    way * (until - points[i + way].ms) > 0 &&
-    (step || Math.abs(points[i + way].ms - points[i].ms) <= HEARD_GAP_MS)
-  )
-    i += way
-  return Math.abs(points[i].ms - points[at].ms)
-}
-
-function supportedCuts(points: readonly Stretch[], cuts: Cut[], fitPeriod: number): Cut[] {
-  const reach = HELD_OUTRO_BEATS * fitPeriod
-  const steps = cuts.filter((c) => c.step).map((c) => c.ms)
-  const weak = cuts.findIndex(({ ms, step }) => {
-    const after = points.findIndex((p) => p.ms >= ms)
-    if (after <= 0) return true
-    const stepBefore = Math.max(Number.NEGATIVE_INFINITY, ...steps.filter((s) => s < ms))
-    const stepAfter = Math.min(Number.POSITIVE_INFINITY, ...steps.filter((s) => s > ms))
-    return (
-      sideOf(points, after - 1, -1, stepBefore, step) < reach ||
-      sideOf(points, after, 1, stepAfter, step) < reach
-    )
-  })
-  return weak < 0
-    ? cuts
-    : supportedCuts(
-        points,
-        cuts.filter((_, i) => i !== weak),
-        fitPeriod,
-      )
-}
-
-// A splice the readings ask for that has no support leaves Auto in doubt. A bend is only ever
-// tried where both its sides are supported, so the line rides through what it cannot follow.
 function bentFit(points: readonly Stretch[], fitPeriod: number) {
-  const splices = splicesOf(points)
-  let cuts = supportedCuts(points, splices, fitPeriod)
-  const doubt = cuts.length < splices.length
+  let cuts = splicesOf(points)
   let line = bentLineOf(points, cuts)
   while (cuts.length < MAX_CUTS) {
     let best: { cuts: Cut[]; line: ReturnType<typeof bentLineOf> } | null = null
@@ -762,7 +709,6 @@ function bentFit(points: readonly Stretch[], fitPeriod: number) {
       for (let i = MIN_RUN_STRETCHES; i <= segment.length - MIN_RUN_STRETCHES; i++) {
         const ms = (segment[i - 1].ms + segment[i].ms) / 2
         const tried = [...cuts, { ms, step: false }].sort((a, b) => a.ms - b.ms)
-        if (supportedCuts(points, tried, fitPeriod).length < tried.length) continue
         const fitted = bentLineOf(points, tried)
         if (fitted.sse < (best?.line.sse ?? line.sse)) best = { cuts: tried, line: fitted }
       }
@@ -771,11 +717,14 @@ function bentFit(points: readonly Stretch[], fitPeriod: number) {
     cuts = best.cuts
     line = best.line
   }
-  return { ...withoutTwins(points, cuts, line, fitPeriod), doubt }
+  return withoutTwins(points, cuts, line, fitPeriod)
 }
 
-// What Auto lays in doubt must still hold every reading it was given within a jump. One that
-// does not, as a tempo misheard and folded into parts, leaves the grid as it was.
+// One tempo laid where the readings asked for no cut must still hold every one of them within a
+// jump. A tempo heard 0.15 % fast folds its readings into short parts minutes apart, and the
+// single line through them landed half a beat off over the gaps; the grid the track had is the
+// better guess then. The readings are folded to a quarter beat, so this cannot see a grid half a
+// beat off everywhere (the bench's known gap `half-beat`).
 function holdsEvery(grid: EditableGrid, fit: GridFit, points: readonly Stretch[]): boolean {
   const fitPeriod = periodOf(fit.bpm)
   return points.every((p) => {
@@ -834,23 +783,11 @@ export function autoFitGrid(
   const base = { bpm, anchorMs }
   const steady = kin === 'same' ? zonedStretches(fit) : []
   const fitPeriod = periodOf(fit.bpm)
-  const { cuts, line, doubt } = bentFit(steady, fitPeriod)
-  const laid = layBent(base, fit, steady, cuts, line, kicks, bars, atMs)
-  return doubt && !holdsEvery(laid, fit, steady) ? grid : laid
-}
-
-function layBent(
-  base: EditableGrid,
-  fit: GridFit,
-  steady: readonly Stretch[],
-  cuts: Cut[],
-  line: ReturnType<typeof bentLineOf>,
-  kicks: number[],
-  bars: EditableGrid | null,
-  atMs: number,
-): EditableGrid {
-  const fitPeriod = periodOf(fit.bpm)
-  if (cuts.length === 0) return fitGrid(base, fit, atMs, kicks, bars)
+  const { cuts, line } = bentFit(steady, fitPeriod)
+  if (cuts.length === 0) {
+    const laid = fitGrid(base, fit, atMs, kicks, bars)
+    return holdsEvery(laid, fit, steady) ? laid : grid
+  }
   const lines = line.slopes.map((slope, segment) => ({
     period: fitPeriod * (1 + slope),
     phaseAt: (ms: number) => fit.firstMs + line.lineAt(segment, ms),
