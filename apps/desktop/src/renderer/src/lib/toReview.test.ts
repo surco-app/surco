@@ -236,7 +236,12 @@ describe('toReviewEntriesFor', () => {
 
 const GRID = { bpm: 120, anchorMs: 0 }
 
-function adjusted(path: string, beforeMs: number, afterMs: number, contentId = path) {
+function adjusted(
+  path: string,
+  beforeMs: number | null,
+  afterMs: number | null,
+  contentId = path,
+) {
   return {
     contentId,
     path,
@@ -284,6 +289,17 @@ describe('toReviewEntriesFor grids', () => {
       '/m/small.flac',
       '/m/conv.flac',
     ])
+  })
+
+  // A change nobody measured is not a big one nor a small one: it counts as none.
+  it('orders an adjusted grid with a figure missing as one that did not move', () => {
+    const rows = [row('/m/worse.flac'), row('/m/unknown.flac'), row('/m/big.flac')]
+    const list = toReviewEntriesFor(rows, [], 'rekordbox', [
+      adjusted('/m/worse.flac', 3, 5),
+      adjusted('/m/unknown.flac', null, 3),
+      adjusted('/m/big.flac', 38, 3),
+    ])
+    expect(list.map((r) => r.path)).toEqual(['/m/big.flac', '/m/unknown.flac', '/m/worse.flac'])
   })
 
   it('lists once a track that was converted and had its grid adjusted', () => {

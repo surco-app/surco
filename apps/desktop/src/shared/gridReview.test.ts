@@ -50,6 +50,16 @@ describe('isGridReviewEntry', () => {
     expect(isGridReviewEntry(aside({ kind: 'unsaved' }))).toBe(true)
   })
 
+  // Dropped by the validator, a grid Surco saved would have no entry and no way back.
+  it('takes an entry whose figures were not measured', () => {
+    const { state } = adjusted
+    expect(isGridReviewEntry({ ...adjusted, state: { ...state, beforeMs: null } })).toBe(true)
+    expect(isGridReviewEntry(aside({ kind: 'noBetter', beforeMs: null, afterMs: null }))).toBe(true)
+    expect(
+      isGridReviewEntry({ ...adjusted, state: { ...state, beforeMs: Number.POSITIVE_INFINITY } }),
+    ).toBe(false)
+  })
+
   it('refuses an entry that names no track, since nothing could ever open or retire it', () => {
     expect(isGridReviewEntry({ ...adjusted, contentId: '' })).toBe(false)
     expect(isGridReviewEntry({ ...adjusted, path: '' })).toBe(false)

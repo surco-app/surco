@@ -3,7 +3,8 @@ import { type EditableGrid, gridBeats } from './gridEdit'
 export type GridReview =
   | { kind: 'tempo'; heardBpm: number; programBpm: number }
   | { kind: 'cueJump'; ms: number }
-  | { kind: 'noBetter'; beforeMs: number; afterMs: number }
+  // Null where the grid could not be measured: there is no figure to tell.
+  | { kind: 'noBetter'; beforeMs: number | null; afterMs: number | null }
 
 export type GridAside = GridReview | { kind: 'gate'; key: string } | { kind: 'unsaved' }
 
@@ -58,8 +59,8 @@ export interface GridReviewEntry {
   state:
     | {
         kind: 'adjusted'
-        beforeMs: number
-        afterMs: number
+        beforeMs: number | null
+        afterMs: number | null
         zones: number
         was: GridWas
         left: GridLeft
@@ -78,6 +79,8 @@ const isObject = (v: unknown): v is Fields => typeof v === 'object' && v !== nul
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const isName = (v: unknown): v is string => typeof v === 'string' && v !== ''
 const areNumbers = (x: Fields, keys: string[]): boolean => keys.every((k) => isNumber(x[k]))
+const areMeasures = (x: Fields): boolean =>
+  [x.beforeMs, x.afterMs].every((ms) => ms === null || isNumber(ms))
 
 const isGrid = (v: unknown): boolean =>
   isObject(v) &&
@@ -105,7 +108,7 @@ function isAside(v: unknown): boolean {
   if (!isObject(v)) return false
   if (v.kind === 'tempo') return areNumbers(v, ['heardBpm', 'programBpm'])
   if (v.kind === 'cueJump') return isNumber(v.ms)
-  if (v.kind === 'noBetter') return areNumbers(v, ['beforeMs', 'afterMs'])
+  if (v.kind === 'noBetter') return areMeasures(v)
   if (v.kind === 'unsaved') return true
   return v.kind === 'gate' && isName(v.key)
 }
@@ -115,7 +118,8 @@ function isState(v: unknown): boolean {
   if (v.kind === 'aside') return isAside(v.reason)
   return (
     v.kind === 'adjusted' &&
-    areNumbers(v, ['beforeMs', 'afterMs', 'zones']) &&
+    areMeasures(v) &&
+    isNumber(v.zones) &&
     isWas(v.was) &&
     isLeft(v.left)
   )

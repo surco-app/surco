@@ -10,8 +10,9 @@ import {
 import type { GridReview } from '../../../shared/gridReview'
 
 type Fitted =
-  // How far off the beats the grid was and is now, in whole milliseconds.
-  | { kind: 'adjusted'; draft: CueDraft; beforeMs: number; afterMs: number }
+  // How far off the beats the grid was and is now, in whole milliseconds. Null where no
+  // distance was measured: as a number it would be a figure nobody heard.
+  | { kind: 'adjusted'; draft: CueDraft; beforeMs: number | null; afterMs: number | null }
   | { kind: 'review'; reason: GridReview }
 
 export type GridAdjustResult = { kind: 'fine' } | { kind: 'unmeasured' } | Fitted
@@ -22,10 +23,10 @@ function halfBeatAt(beats: number[], ms: number): number {
   return (beats[i] - beats[i - 1]) / 2
 }
 
-const worstMsOf = (check: GridCheck): number =>
-  check.kind === 'measured'
+const worstMsOf = (check: GridCheck | null): number | null =>
+  check?.kind === 'measured'
     ? Math.max(Math.abs(check.medianMs), Math.abs(check.sustainedMs))
-    : Number.POSITIVE_INFINITY
+    : null
 
 export async function adjustGrid(input: {
   draft: CueDraft & { grid: EditableGrid }
@@ -98,19 +99,19 @@ export async function judgeFitted(input: {
     return { kind: 'review', reason: { kind: 'cueJump', ms: worst.ms } }
   }
   const after = await checkOf(beats)
-  if (after === null || needsGridFix(after, toleranceMs) || worstMsOf(after) >= worstMsOf(before))
-    return {
-      kind: 'review',
-      reason: {
-        kind: 'noBetter',
-        beforeMs: worstMsOf(before),
-        afterMs: after === null ? Number.POSITIVE_INFINITY : worstMsOf(after),
-      },
-    }
+  const beforeMs = worstMsOf(before)
+  const afterMs = worstMsOf(after)
+  if (
+    after === null ||
+    afterMs === null ||
+    needsGridFix(after, toleranceMs) ||
+    (beforeMs !== null && afterMs >= beforeMs)
+  )
+    return { kind: 'review', reason: { kind: 'noBetter', beforeMs, afterMs } }
   return {
     kind: 'adjusted',
     draft: next,
-    beforeMs: Math.round(worstMsOf(before)),
-    afterMs: Math.round(worstMsOf(after)),
+    beforeMs: beforeMs === null ? null : Math.round(beforeMs),
+    afterMs: Math.round(afterMs),
   }
 }

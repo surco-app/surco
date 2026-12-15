@@ -35,7 +35,7 @@ export type GridAdjust =
       was?: GridBefore
       // What its entry in To review says of it: how far off the beats it was and is, in
       // whole milliseconds, and how many stretches of tempo the grid has.
-      measured?: { beforeMs: number; afterMs: number; zones: number }
+      measured?: { beforeMs: number | null; afterMs: number | null; zones: number }
       // Written to the program by the batch itself, so undo has a save to take back.
       saved?: true
     }

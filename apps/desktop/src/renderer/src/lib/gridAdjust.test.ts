@@ -96,6 +96,45 @@ describe('judgeFitted', () => {
     })
     expect(result).toMatchObject({ kind: 'adjusted', beforeMs: 38, afterMs: 3 })
   })
+
+  // A figure nobody measured cannot be told as a number: an Infinity there is refused by the
+  // store, and the grid Surco saved would have no entry in To review and no way back.
+  it('hands back no figure for a grid whose tempo was what was off, so its entry can be stored', async () => {
+    const draft = draftOn({ bpm: BPM, anchorMs: 38 }, [32, 160])
+    const result = await judgeFitted({
+      draft,
+      ctx: ctxOf(draft),
+      was: ctxOf(draft).beats,
+      grid: { bpm: BPM, anchorMs: 0 },
+      before: { kind: 'tempo' },
+      otherTempo: false,
+      heardBpm: BPM,
+      durationMs: DURATION_MS,
+      toleranceMs: TOLERANCE_MS,
+      checkOf: async () => ({ kind: 'measured', medianMs: 1.1, sustainedMs: -3.4 }),
+    })
+    expect(result).toMatchObject({ kind: 'adjusted', beforeMs: null, afterMs: 3 })
+  })
+
+  it('hands back no figure for a fitted grid that could not be measured', async () => {
+    const draft = draftOn({ bpm: BPM, anchorMs: 38 }, [32, 160])
+    const result = await judgeFitted({
+      draft,
+      ctx: ctxOf(draft),
+      was: ctxOf(draft).beats,
+      grid: { bpm: BPM, anchorMs: 0 },
+      before: { kind: 'measured', medianMs: -37.6, sustainedMs: 12.2 },
+      otherTempo: false,
+      heardBpm: BPM,
+      durationMs: DURATION_MS,
+      toleranceMs: TOLERANCE_MS,
+      checkOf: async () => null,
+    })
+    expect(result).toEqual({
+      kind: 'review',
+      reason: { kind: 'noBetter', beforeMs: 37.6, afterMs: null },
+    })
+  })
 })
 
 describe('adjustGrid', () => {

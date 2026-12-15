@@ -31,6 +31,24 @@ describe('GridReviewPill', () => {
     expect(pill).toHaveAttribute('data-state', 'adjusted')
   })
 
+  // «→ 3 ms» would read as a figure gone missing: with one figure the pill says that one.
+  it('shows only the figure Surco has when the grid before was not measured', () => {
+    render(<GridReviewPill state={{ ...adjusted, beforeMs: null }} />)
+    expect(screen.getByTestId('grid-review-pill')).toHaveTextContent(/^3 ms$/)
+  })
+
+  it('shows the mark alone when neither figure was measured', () => {
+    render(<GridReviewPill state={{ ...adjusted, beforeMs: null, afterMs: null }} />)
+    const pill = screen.getByTestId('grid-review-pill')
+    expect(pill).toHaveAttribute('data-state', 'adjusted')
+    expect(pill).toHaveTextContent('')
+  })
+
+  it('shows the mark alone for a grid no better whose figure was not measured', () => {
+    render(<GridReviewPill state={aside({ kind: 'noBetter', beforeMs: null, afterMs: null })} />)
+    expect(screen.getByTestId('grid-review-pill')).toHaveTextContent('')
+  })
+
   it('shows how far off a grid still is when the adjustment did not improve it', () => {
     render(<GridReviewPill state={aside({ kind: 'noBetter', beforeMs: 31, afterMs: 29 })} />)
     const pill = screen.getByTestId('grid-review-pill')

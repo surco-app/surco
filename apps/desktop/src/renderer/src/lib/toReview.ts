@@ -65,7 +65,9 @@ export function gridEntryOf(
 // adjusted, the further a grid moved the more there is to check.
 const adjustedLast = ({ state }: GridReviewEntry): number => (state.kind === 'aside' ? 0 : 1)
 const movedMs = ({ state }: GridReviewEntry): number =>
-  state.kind === 'aside' ? 0 : state.beforeMs - state.afterMs
+  state.kind === 'aside' || state.beforeMs === null || state.afterMs === null
+    ? 0
+    : state.beforeMs - state.afterMs
 
 export function toReviewEntriesFor(
   all: readonly SourcePlaylistEntry[],
