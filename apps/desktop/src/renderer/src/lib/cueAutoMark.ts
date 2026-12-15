@@ -136,9 +136,12 @@ async function acceptOne(
   const read = await client.fetchQuery(trackCuesQuery(target.contentId)).catch(() => null)
   if (!read?.analysed || read.grid.length === 0) return null
   const queued = await client.fetchQuery(queuedCuesQuery(target.contentId))
-  // Any draft is the DJ's, even one left on an older version of the track that accept cannot
-  // build on and replaces: saving it would write their changes away without them knowing.
-  const theirs = unsavedCueTracks().has(target.contentId)
+  const own = keptDraftOn(target.contentId, read, queued)
+  // A draft left on an older version of the track is the DJ's unsaved work, and accept cannot
+  // build on it: replacing it would lose that work, so the track is left as it is, proposals
+  // included, and counted as pending.
+  if (!own && unsavedCueTracks().has(target.contentId))
+    return { contentId: target.contentId, cues: 0, after: null, before: null }
   const fresh = queued !== null && queued.fingerprint === read.fingerprint
   const baseline = fresh
     ? queued.wanted
@@ -146,9 +149,7 @@ async function acceptOne(
   const draftKey = cueDraftKey(target.contentId, read.fingerprint, queued)
   const manual = settings.activeCueFlow === MANUAL_CUE_FLOW
   const loopIds = read.cues.filter((c) => c.loop).map((c) => c.id)
-  const kept =
-    keptDraftOn(target.contentId, read, queued) ??
-    startDraft(baseline, settings.activeCueFlow, loopIds)
+  const kept = own ?? startDraft(baseline, settings.activeCueFlow, loopIds)
   const grid = beatsOfDraft(kept, read)
   const ctx = {
     beats: grid.map((b) => b.ms),
@@ -189,7 +190,7 @@ async function acceptOne(
     contentId: target.contentId,
     cues: taken.length,
     after: accepted,
-    before: theirs
+    before: own
       ? null
       : {
           contentId: target.contentId,

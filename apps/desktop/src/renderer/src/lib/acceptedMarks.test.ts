@@ -24,7 +24,15 @@ import {
   useMarksDone,
 } from './acceptedMarks'
 import { acceptAutoMarks, autoMarkTracks } from './cueAutoMark'
-import { autoMarkOf, cueDraftKey, keepDraft, resetCueSession, unsavedCueTracks } from './cueSession'
+import {
+  autoMarkAnswered,
+  autoMarkOf,
+  cueDraftKey,
+  keepDraft,
+  keptDraft,
+  resetCueSession,
+  unsavedCueTracks,
+} from './cueSession'
 
 const dropProposals = vi.hoisted(() =>
   vi.fn<(input: DropInput, taste: DropTaste | null) => DropProposal[]>(),
@@ -242,16 +250,23 @@ describe('saving the marks accepted over a selection', () => {
 
   // A draft the DJ left on an older version of the track is still theirs: accept cannot build
   // on it, and saving over it would throw their work away without them knowing.
-  it('leaves pending a track with a draft of the DJ that accept could not build on', async () => {
-    keepDraft(
-      '103',
-      cueDraftKey('103', 'old', null),
-      startDraft([{ ms: bar(16), kind: 0, color: null }], MIX_IN.id),
-      { path: '/m/103.wav', label: '103', fingerprint: 'old' },
-    )
+  // Accept cannot build on a draft left on an older version of the track, and replacing it
+  // would lose the DJ's unsaved work: the track is left as it was, proposals included.
+  it('leaves untouched and pending a track with a draft of the DJ that accept could not build on', async () => {
+    const theirs = startDraft([{ ms: bar(16), kind: 0, color: null }], MIX_IN.id)
+    keepDraft('103', cueDraftKey('103', 'old', null), theirs, {
+      path: '/m/103.wav',
+      label: '103',
+      fingerprint: 'old',
+    })
     const { client, savedOf } = setup()
-    const { accepted, result } = await acceptAndSave(client, ['103', '104'])
-    expect(accepted.find((a) => a.contentId === '103')?.before).toBeNull()
+    await autoMarkTracks(client, ['103', '104'])
+    const accepted = await acceptAutoMarks(client, [target('103'), target('104')], settings)
+    expect(accepted.find((a) => a.contentId === '103')).toMatchObject({ cues: 0, before: null })
+    expect(keptDraft('103', cueDraftKey('103', 'old', null))).toBe(theirs)
+    expect(autoMarkOf('103')).toEqual({ kind: 'proposed', proposals: found(bar(64), bar(128)) })
+    expect(autoMarkAnswered('103')).toBe(false)
+    const result = await saveAcceptedMarks(client, accepted, settings, () => true)
     expect(result).toMatchObject({ ok: true, pending: 1 })
     expect(savedOf(0, '103')).toBeUndefined()
   })

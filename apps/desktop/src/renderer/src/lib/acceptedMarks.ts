@@ -37,8 +37,9 @@ export interface MarksBefore {
 export interface AcceptedMarks {
   contentId: string
   cues: number
-  // A draft edited after the accept is the DJ's, not ours to save.
-  after: CueDraft
+  // A draft edited after the accept is the DJ's, not ours to save. Null when accept left the
+  // track untouched for a draft of the DJ's it could not build on.
+  after: CueDraft | null
   // Null when the track had a draft of the DJ's: saving it would write their changes for them.
   before: MarksBefore | null
 }
