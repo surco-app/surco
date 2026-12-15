@@ -120,7 +120,7 @@ describe('judgeFitted', () => {
   // them and on the kicks on the fit, which was those same beats with their decimals. Saved,
   // the file did not change, and every run told the DJ it had adjusted and saved the grid.
   const storedOf = (anchorMs: number) =>
-    gridBeats({ bpm: BPM, anchorMs }, DURATION_MS).map((b) => Math.floor(b.ms))
+    gridBeats({ bpm: BPM, anchorMs }, DURATION_MS).map((b) => Math.round(b.ms))
 
   it('says the fit is the same grid when its beats fall on the very milliseconds the program stores', async () => {
     const draft = draftOn({ bpm: BPM, anchorMs: 15 }, [32, 160])
