@@ -263,6 +263,9 @@ function walkFlow(
   const { beats } = track
   if (beats.length === 0) return { cues: [], trimmed: [], rejected: [] }
   const drops = [...track.drops].sort((a, b) => a - b)
+  // The beats a grid draws in the silence before the music are off the track for a countdown:
+  // a hot cue there starts the deck on nothing.
+  const sounding = beats.indexOf(firstBeatOf(track))
   const placed: FlowCue[] = []
   const rejected: RejectedCue[] = []
   const freshCues = new Set<FlowCue>()
@@ -321,8 +324,8 @@ function walkFlow(
       const last = rule.repeat === 'edge' ? null : rule.repeat
       for (let k = 1; k <= times; k++) {
         const at = start + k * step
-        if (at < 0 || at >= beats.length) {
-          if (last !== null) reject(start, step, k, last, at < 0 ? 'start' : 'end')
+        if (at < sounding || at >= beats.length) {
+          if (last !== null) reject(start, step, k, last, at < sounding ? 'start' : 'end')
           break
         }
         const ms = beats[at]

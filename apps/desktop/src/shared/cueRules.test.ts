@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type CueFlow, MY_FLOW } from './cueFlows'
+import { type CueFlow, MIX_IN, MIX_IN_32, MY_FLOW } from './cueFlows'
 import {
   type CueSlots,
   callsFull,
@@ -903,6 +903,80 @@ describe('flowOutcome on a grid that starts in silence', () => {
       expect(out.status).toBe('plan')
       expect(hotOf(out).map((c) => [c.id, c.ms, c.kind])).toEqual([['A', at(1), 1], ...rest(at)])
       expect(callsOf(out).filter(([, ms]) => (ms as number) <= at(1))).toEqual([['A-call', at(1)]])
+    })
+
+    // A countdown that lands on the silent first beat would draw a second hot cue on top of the
+    // start cue kept there, in the silence. The start cue stays as it is and no cue joins it.
+    it('keeps the start cue on the silent first beat alone when a countdown would land on it', () => {
+      const at = (bars: number) => 4000 + beat(bars)
+      const out = flowOutcome({
+        existing: [
+          { id: 'A', ms: 4000, kind: 1, color: 32 },
+          { id: 'A-call', ms: 4000, kind: 0, color: null },
+          { id: 'drop', ms: at(16), kind: 0, color: null },
+        ],
+        drops: [at(16)],
+        previousDrops: [at(16)],
+        beats: grid(400).map((ms) => 4000 + ms),
+        strong: [],
+        phrases: [],
+        flow: { ...opener, rules: [opener.rules[1], MIX_IN.rules[0]] },
+        soundFromMs: at(1),
+      })
+      expect(out.status).toBe('plan')
+      expect(hotOf(out).map((c) => [c.id, c.ms, c.kind])).toEqual([['A', 4000, 1]])
+      expect(callsOf(out)).toEqual([
+        ['A-call', 4000],
+        ['drop', at(16)],
+      ])
+    })
+  })
+
+  // A countdown from an early drop can walk back past where the music starts onto beats the
+  // grid draws in the silence before it. A hot cue there starts the deck on nothing, so it is
+  // left out as one before the grid's first beat is, and the drop keeps its CALL.
+  describe('with a countdown from a drop near the start of the sound', () => {
+    const drop = beat(20)
+    const out = (flow: CueFlow, soundFromMs?: number) =>
+      flowOutcome({
+        existing: [],
+        drops: [drop],
+        previousDrops: [],
+        beats: grid(400),
+        strong: [],
+        phrases: [],
+        flow,
+        soundFromMs,
+      })
+    const cuesOf = (o: ReturnType<typeof flowOutcome>) =>
+      o.status === 'too-many' ? [] : o.wanted.map((c) => [c.ms, c.kind === 0 ? 'call' : 'hot'])
+
+    it('puts no hot cue where the countdown lands before the sound starts, and keeps the CALL of the drop', () => {
+      expect(cuesOf(out(MIX_IN, beat(8)))).toEqual([[drop, 'call']])
+    })
+
+    it('puts the hot cue where the countdown lands inside the music', () => {
+      expect(cuesOf(out(MIX_IN_32, beat(8)))).toEqual([
+        [drop, 'call'],
+        [beat(12), 'hot'],
+      ])
+    })
+
+    // The countdown reads where the sound starts as the start cue does: a beat whose kick sits a
+    // few ms before the sound's rise is a beat that sounds.
+    it('takes a countdown beat as sounding by the same reach the start cue uses', () => {
+      expect(cuesOf(out(MIX_IN, beat(4) + BEAT_MS / 8))).toEqual([
+        [drop, 'call'],
+        [beat(4), 'hot'],
+      ])
+      expect(cuesOf(out(MIX_IN, beat(4) + BEAT_MS / 2))).toEqual([[drop, 'call']])
+    })
+
+    it('walks the countdown back to the first beat of the grid when the track does not say where the sound starts', () => {
+      expect(cuesOf(out(MIX_IN))).toEqual([
+        [drop, 'call'],
+        [beat(4), 'hot'],
+      ])
     })
   })
 })
