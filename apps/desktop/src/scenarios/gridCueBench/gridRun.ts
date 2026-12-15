@@ -144,10 +144,24 @@ export function beatErrors(beats: number[], truth: number[]): Errors | null {
   return { p50: rankOf(errors, 0.5), p90: rankOf(errors, 0.9), max: errors[errors.length - 1] }
 }
 
+// A line near half a beat off flips its nearest true beat, and a double-tempo grid's every
+// other line sits half a beat off by construction, so the change from one line to the next is
+// taken modulo half the local true period: what is left is a step the audio does not take.
 export function largestJump(lines: number[], truth: number[]): number | null {
-  if (lines.length < 2 || truth.length === 0) return null
-  const signed = lines.map((ms) => ms - truth[nearestTruth(ms, truth)])
-  return Math.max(...signed.slice(1).map((e, i) => Math.abs(e - signed[i])))
+  if (lines.length < 2 || truth.length < 2) return null
+  const halfPeriodAt = (i: number) => {
+    const at = Math.min(i, truth.length - 2)
+    return (truth[at + 1] - truth[at]) / 2
+  }
+  const nearest = lines.map((ms) => nearestTruth(ms, truth))
+  const signed = lines.map((ms, i) => ms - truth[nearest[i]])
+  return Math.max(
+    ...signed.slice(1).map((e, i) => {
+      const half = halfPeriodAt(nearest[i])
+      const d = e - signed[i]
+      return Math.abs(d - Math.round(d / half) * half)
+    }),
+  )
 }
 
 // Every grid the app lays sits REKORDBOX_BEAT_AFTER_RISE_MS after the hit it means, so a line

@@ -108,6 +108,29 @@ describe('largestJump', () => {
     ).toBeCloseTo(0, 6)
   })
 
+  // A line crossing half a beat flips to the other true beat as its nearest; that is no step.
+  it('reads a grid half a beat off everywhere as no jump', () => {
+    expect(
+      largestJump(
+        truth.map((ms) => ms + 250),
+        truth,
+      ),
+    ).toBeCloseTo(0, 6)
+    expect(
+      largestJump(
+        truth.map((ms) => ms + 251),
+        truth,
+      ),
+    ).toBeCloseTo(0, 6)
+  })
+
+  it('reads a half-tempo and a double-tempo grid as no jump', () => {
+    const halved = truth.filter((_, i) => i % 2 === 0)
+    const doubled = truth.flatMap((ms) => [ms, ms + 250])
+    expect(largestJump(halved, truth)).toBeCloseTo(0, 6)
+    expect(largestJump(doubled, truth)).toBeCloseTo(0, 6)
+  })
+
   it('has nothing to say with fewer than two lines', () => {
     expect(largestJump([1000], truth)).toBeNull()
   })
