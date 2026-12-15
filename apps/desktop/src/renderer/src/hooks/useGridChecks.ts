@@ -6,7 +6,13 @@ import type { QueuedCues, TrackCueRow } from '../../../shared/types'
 import { appliedGrid } from '../lib/appliedGrid'
 import { cueProgramOf } from '../lib/cuePrograms'
 import { keptOnSurcoGrid, subscribeCueDrafts } from '../lib/cueSession'
-import { auditCheckOf, beatsKey, measuredCheckOf, onGridHeard } from '../lib/gridAuditCheck'
+import {
+  auditCheckOf,
+  beatsKey,
+  gridAuditOf,
+  measuredCheckOf,
+  onGridHeard,
+} from '../lib/gridAuditCheck'
 import { gridGate } from '../lib/gridGate'
 import { queuedCuesQuery, trackCuesQuery } from './useTrackCues'
 
@@ -106,7 +112,16 @@ async function audit(
 onGridHeard((contentId, beats, heard) => {
   const key = `${contentId}|${beatsKey(beats)}`
   const read = reads.get(contentId)
-  if (!read || !checks.has(key)) return
+  if (!read) return
+  if (!checks.has(key)) {
+    // The editor draws a track that starts mid-kick with one more beat at 0, so it heard
+    // another grid than the one judged here. That one is asked for again, which brings the
+    // reading of the detector the editor has just used.
+    const judged = `${contentId}|${beatsKey(read.kicks)}`
+    if (beats[0] === 0 && beatsKey(beats.slice(1)) === beatsKey(read.kicks) && checks.has(judged))
+      void gridAuditOf(contentId, read.kicks, 'high').catch(() => null)
+    return
+  }
   checks.set(key, measuredCheckOf(heard, read.kicks))
   noticeMeasured()
 })
@@ -154,7 +169,10 @@ async function measure(client: QueryClient, contentId: string): Promise<void> {
 }
 
 async function remeasure(client: QueryClient, contentId: string): Promise<void> {
-  if (stale.includes(contentId)) return
+  // The head of the queue is already being read, and may have read what this word says is
+  // gone: a save tells of itself when queued and again when the program has it. Only a turn
+  // still waiting behind the head covers a new word.
+  if (stale.includes(contentId, draining ? 1 : 0)) return
   stale.push(contentId)
   if (draining) return
   draining = true

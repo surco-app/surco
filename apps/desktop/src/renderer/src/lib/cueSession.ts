@@ -19,8 +19,26 @@ export type AutoMark =
   | { kind: 'marked' }
   | { kind: 'unanalysed' }
 
+// The grid and cues a track had before Surco saved a fitted grid over them with nobody
+// pressing Save: what is needed to put them back.
+export interface GridBefore {
+  contentId: string
+  path: string
+  label: string
+  flowId: string
+  grid: EditableGrid
+  cues: { ms: number; kind: number; color: number | null }[]
+}
+
 export type GridAdjust =
-  | { kind: 'adjusted'; before: CueDraft | null; after: CueDraft }
+  | {
+      kind: 'adjusted'
+      before: CueDraft | null
+      after: CueDraft
+      was?: GridBefore
+      // Written to the program by the batch itself, so undo has a save to take back.
+      saved?: true
+    }
   | { kind: 'fine' }
   | { kind: 'review'; reason: GridReview | { kind: 'gate'; key: GridGateKey } }
   | { kind: 'unmeasured' }
@@ -324,8 +342,16 @@ function undoable(contentId: string) {
     : null
 }
 
+export function savedGridAdjusts(contentIds: string[]): GridBefore[] {
+  return contentIds.flatMap((contentId) => {
+    const adjust = adjusts.get(contentId)
+    return adjust?.kind === 'adjusted' && adjust.saved && adjust.was ? [adjust.was] : []
+  })
+}
+
 export function undoableGridAdjusts(contentIds: string[]): string[] {
-  return contentIds.filter((contentId) => undoable(contentId) !== null)
+  const saved = new Set(savedGridAdjusts(contentIds).map((s) => s.contentId))
+  return contentIds.filter((contentId) => saved.has(contentId) || undoable(contentId) !== null)
 }
 
 export function useGridAdjustsUndoable(contentIds: string[]): boolean {

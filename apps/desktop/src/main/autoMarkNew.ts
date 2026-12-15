@@ -73,7 +73,13 @@ async function readingOf(
   // On Surco's own grid the bar is only guessed from the bass, so cues snap to beats rather
   // than to bars that may start on the wrong beat.
   return {
-    read: { cues: read.cues, grid, strong: read.strong, phrases: [] },
+    read: {
+      cues: read.cues,
+      grid,
+      strong: read.strong,
+      phrases: [],
+      soundFromMs: read.soundFromMs,
+    },
     input: { grid, phrases: [], words: surco.words },
     quantize: 'beat',
     provisional: true,

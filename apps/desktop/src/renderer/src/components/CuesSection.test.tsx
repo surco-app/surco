@@ -1363,21 +1363,26 @@ describe('CuesSection', () => {
     expect(screen.getByTestId('cues-flow-menu')).toHaveAttribute('data-wrap', 'true')
   })
 
-  it('draws dimmed and dashed what the flow drops with the point at the playhead and writes no count, folded or full screen, since the dashed marks already say it and a count beside the flow menu confused', async () => {
+  // Two points leave two letters. The ghost drew the third point's three hot cues, the ones that
+  // would not fit dimmed and dashed, and read as an offer to place three.
+  it('offers at the playhead only the hot cues the letters left can take, with none drawn as dropped and no count, folded or full screen', async () => {
     setup()
     await ready()
     markAt(bar(64))
     markAt(bar(128))
+    const hots = (ids: (string | undefined)[]) => ids.filter((id) => id?.startsWith('hot-')).length
+    const taken = hots(placed())
+    expect(taken).toBeLessThan(8)
     hoverAt(bar(192))
-    const dropped = screen.queryAllByTestId(/^cue-(wave|detail)-ghost-dropped-/)
-    expect(dropped.length).toBeGreaterThan(0)
-    for (const el of dropped) expect(el).toHaveStyle({ borderStyle: 'dashed', opacity: '0.3' })
+    expect(hots(previewed())).toBe(8 - taken)
+    expect(screen.queryAllByTestId(/^cue-(wave|detail)-ghost-dropped-/)).toHaveLength(0)
     expect(screen.queryByTestId('cues-rejected')).toBeNull()
     expect(screen.queryByTestId('cues-rejected-slot')).toBeNull()
     expect(screen.getByTestId('cues-flow-menu').previousElementSibling).toBeNull()
     await openFull()
     hoverAt(bar(192))
-    expect(screen.queryAllByTestId(/^cue-(wave|detail)-ghost-dropped-/).length).toBeGreaterThan(0)
+    expect(hots(previewed())).toBe(8 - taken)
+    expect(screen.queryAllByTestId(/^cue-(wave|detail)-ghost-dropped-/)).toHaveLength(0)
     expect(screen.queryByTestId('cues-rejected')).toBeNull()
     expect(screen.queryByTestId('cues-rejected-slot')).toBeNull()
   })

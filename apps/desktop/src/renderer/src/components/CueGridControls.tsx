@@ -302,7 +302,9 @@ export function CueGridControls({
       </GridGroup>
       {/* The whole deck line needs up to 1,209 px, in Japanese. Narrower, the fine
           tools fold behind one button and the same buttons open as a panel over it, so the
-          line never runs off the window at its smallest size. */}
+          line never runs off the window at its smallest size. Read from the window, 73 px
+          wider than the line in the full editor as measured in the app, and not from a container query,
+          which made Chromium drop the whole line when a notice appeared above it. */}
       <div className="relative flex items-center">
         <button
           ref={fineButton}
@@ -315,7 +317,7 @@ export function CueGridControls({
             setFineOpen((open) => !open)
             onDone?.()
           }}
-          className={`${ICON} aria-expanded:text-[var(--color-accent)] data-[armed=true]:text-[var(--color-accent)] @min-[1216px]:hidden`}
+          className={`${ICON} aria-expanded:text-[var(--color-accent)] data-[armed=true]:text-[var(--color-accent)] min-[1289px]:hidden`}
         >
           <Tooltip label={tr('editor.cues.grid.fine')} />
           <svg width="16" height="14" viewBox="0 0 16 14" aria-hidden="true">
@@ -332,7 +334,7 @@ export function CueGridControls({
         <div
           data-testid="cues-grid-fine-panel"
           data-open={fineOpen ? 'true' : 'false'}
-          className={`${FLOAT_SURFACE} ${fineOpen ? 'animate-pop-flat' : ''} absolute bottom-full left-1/2 z-20 mb-2 hidden origin-bottom -translate-x-1/2 items-center gap-x-3 p-1.5 data-[open=true]:flex @min-[1216px]:static @min-[1216px]:mb-0 @min-[1216px]:flex @min-[1216px]:translate-x-0 @min-[1216px]:bg-transparent @min-[1216px]:p-0 @min-[1216px]:shadow-none`}
+          className={`${FLOAT_SURFACE} ${fineOpen ? 'animate-pop-flat' : ''} absolute bottom-full left-1/2 z-20 mb-2 hidden origin-bottom -translate-x-1/2 items-center gap-x-3 p-1.5 data-[open=true]:flex min-[1289px]:static min-[1289px]:mb-0 min-[1289px]:flex min-[1289px]:translate-x-0 min-[1289px]:bg-transparent min-[1289px]:p-0 min-[1289px]:shadow-none`}
         >
           <GridGroup testid="cues-grid-move" label={tr('editor.cues.grid.groupMove')}>
             <button

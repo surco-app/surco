@@ -11,6 +11,7 @@ import {
   BEATS_PER_BAR,
   evaluateFlow,
   findDrops,
+  firstBeatOf,
   flowOutcome,
   nearestBeat,
   SAME_POSITION_MS,
@@ -39,6 +40,7 @@ export interface LearnTrack {
   cues: LearnCue[]
   strong: StrongPart[]
   phrases: FlowPhrase[]
+  soundFromMs?: number
 }
 
 export interface LearnedFlow {
@@ -120,7 +122,7 @@ function hotBefore(track: LearnTrack, drop: number, after: number): HotBefore[] 
         bars: whole >= 1 && Math.abs(bars - whole) < BAR_TOLERANCE ? whole : null,
         color: h.color,
         paired: memory.some((m) => near(m.ms, h.ms)),
-        firstBeat: near(h.ms, track.beats[0]),
+        firstBeat: near(h.ms, firstBeatOf(track)),
       }
     })
 }

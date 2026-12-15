@@ -161,7 +161,9 @@ export function CueDeck({
     <div
       data-testid="cues-deck"
       data-toast-lift
-      className="@container mt-3 flex shrink-0 items-center gap-x-1"
+      // No container query on this line: Chromium stops drawing every control in it when a
+      // notice is inserted above, and the DJ is left without Play, the pads and the grid tools.
+      className="mt-3 flex shrink-0 items-center gap-x-1"
     >
       <CuePlayButton
         playing={playing}

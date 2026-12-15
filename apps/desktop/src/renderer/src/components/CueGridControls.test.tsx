@@ -7,7 +7,6 @@ import {
   downbeatAt,
   type EditableGrid,
   fitGrid,
-  gridAnchors,
   gridBeats,
   toggleAnchor,
 } from '../../../shared/gridEdit'
@@ -55,10 +54,18 @@ const lastGrid = (onChange: ReturnType<typeof setup>) => onChange.mock.calls.at(
 describe('CueGridControls', () => {
   // Without ×2 and ×½ the whole deck line needs 1,209 px at most (Japanese), so the fine tools
   // fold only below 1,216 px: at the old 1,260 they hid behind a button in windows that fit them.
+  // Measured in the app the line is 73 px narrower than the window, so that is a 1,289 px window.
   it('folds the fine tools only when the deck line is narrower than the tools need', () => {
     setup()
-    expect(screen.getByTestId('cues-grid-fine')).toHaveClass('@min-[1216px]:hidden')
-    expect(screen.getByTestId('cues-grid-fine-panel')).toHaveClass('@min-[1216px]:flex')
+    expect(screen.getByTestId('cues-grid-fine')).toHaveClass('min-[1289px]:hidden')
+    expect(screen.getByTestId('cues-grid-fine-panel')).toHaveClass('min-[1289px]:flex')
+  })
+
+  // A container query on the deck line made Chromium stop drawing its controls when a notice
+  // was inserted above it: Play, the pads and the grid tools vanished from the full editor.
+  it('reads the width from the window and never from a container query', () => {
+    setup()
+    expect(document.body.innerHTML).not.toContain('@min-')
   })
 
   // The popover's entrance is a plain rule that beats the wide line's animate-none, so the
@@ -551,7 +558,7 @@ describe('CueGridControls', () => {
   it('opens a zone at the playhead with the anchor button, and closes it when pressed again there', () => {
     const onChange = setup({ playheadMs: 40010 })
     fireEvent.click(screen.getByTestId('cues-grid-anchor'))
-    expect(gridAnchors(lastGrid(onChange) as EditableGrid)).toEqual([40046])
+    expect((lastGrid(onChange) as EditableGrid).zones?.map((z) => z.fromMs)).toEqual([40046])
   })
 
   // Playing, the controls are drawn again only when what they show changes: a press reads where
@@ -559,7 +566,7 @@ describe('CueGridControls', () => {
   it('acts at the playhead as it is when pressed, though the controls were drawn earlier', () => {
     const onChange = setup({ playheadMs: 4046, livePlayheadMs: () => 40010 })
     fireEvent.click(screen.getByTestId('cues-grid-anchor'))
-    expect(gridAnchors(lastGrid(onChange) as EditableGrid)).toEqual([40046])
+    expect((lastGrid(onChange) as EditableGrid).zones?.map((z) => z.fromMs)).toEqual([40046])
   })
 
   it('names the anchor button for what it will do at the playhead', () => {

@@ -11,7 +11,15 @@ import {
 import { type CueChangeSet, type StrongPart, strongParts } from '../shared/cueRules'
 import { gridFingerprint } from '../shared/gridEdit'
 import type { CueWaveColumn, TrackCueRow, TrackCues } from '../shared/types'
-import { beatGrid, colorWave, colorWaveSpanMs, colorWaveWords, phrases, wavePreview } from './anlz'
+import {
+  beatGrid,
+  colorWave,
+  colorWaveSpanMs,
+  colorWaveWords,
+  phrases,
+  soundStartMs,
+  wavePreview,
+} from './anlz'
 import { insideShare } from './rekordboxDb'
 import { rekordboxStamp, statementOf, takeLocalUsn, unusedRowId } from './rekordboxRows'
 
@@ -74,6 +82,7 @@ interface Analysis {
   sections: PhraseSection[]
   wave: CueWaveColumn[] | null
   spanMs: number | null
+  soundFromMs?: number
 }
 
 function analyse(
@@ -113,7 +122,8 @@ function analyse(
       })
     : []
   const spanMs = ext ? colorWaveSpanMs(ext) : null
-  const found = { grid, strong, phrases: phraseList, sections: sectionList, spanMs }
+  const soundFromMs = (ext && soundStartMs(ext)) ?? undefined
+  const found = { grid, strong, phrases: phraseList, sections: sectionList, spanMs, soundFromMs }
   return { ...found, wave: withWave ? buildWave(dat, ext) : null }
 }
 

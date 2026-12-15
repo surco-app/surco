@@ -386,6 +386,7 @@ export function queuedWanted(op: CuesOp, read: TrackCues): WantedCue[] | null {
     beats: read.grid.map((b) => b.ms),
     strong: read.strong,
     phrases: read.phrases,
+    soundFromMs: read.soundFromMs,
     flow: MY_FLOW,
     slots: CUE_SLOTS.rekordbox,
   })

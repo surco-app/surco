@@ -90,6 +90,7 @@ export function trackOfCues(read: TrackCues): FlowTrack {
     ),
     strong: read.strong,
     phrases: read.phrases,
+    soundFromMs: read.soundFromMs,
   }
 }
 
@@ -99,6 +100,7 @@ export function learnTrackOf(read: TrackCues): LearnTrack {
     cues: read.cues.filter((c) => !c.loop).map(({ ms, kind, color }) => ({ ms, kind, color })),
     strong: read.strong,
     phrases: read.phrases,
+    soundFromMs: read.soundFromMs,
   }
 }
 

@@ -31,6 +31,7 @@ export async function readCollectionMarks(
       cues: read.cues.map(({ ms, kind, color }) => ({ ms, kind, color })),
       strong: read.strong,
       phrases: read.phrases,
+      soundFromMs: read.soundFromMs,
     })
     const drops = findDrops(
       read.cues.filter((c) => c.kind === 0).map((c) => c.ms),

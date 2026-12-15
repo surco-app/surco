@@ -42,7 +42,6 @@ export async function adjustGrid(input: {
   checkOf: (beats: number[]) => Promise<GridCheck | null>
 }): Promise<GridAdjustResult> {
   const { draft, ctx, beats: was, fitOf, kicks, durationMs, toleranceMs, zones, checkOf } = input
-  const beatsOf = (grid: EditableGrid) => gridBeats(grid, durationMs).map((b) => b.ms)
   const before = await checkOf(was)
   if (before === null) return { kind: 'unmeasured' }
   if (!needsGridFix(before, toleranceMs)) return { kind: 'fine' }
@@ -56,7 +55,38 @@ export async function adjustGrid(input: {
   // Auto hands back the grid it was given when the tempo heard has nothing to do with it.
   if (grid === draft.grid && otherTempo)
     return { kind: 'review', reason: { kind: 'tempo', heardBpm: fit.bpm, programBpm } }
-  const beats = beatsOf(grid)
+  return judgeFitted({
+    draft,
+    ctx,
+    was,
+    grid,
+    before,
+    otherTempo,
+    heardBpm: fit.bpm,
+    durationMs,
+    toleranceMs,
+    checkOf,
+  })
+}
+
+// Whether a fitted grid is safe to save with nobody looking at it: no cue leaves its beat, and
+// the grid reads on the kicks and closer to them than the one it replaces.
+export async function judgeFitted(input: {
+  draft: CueDraft & { grid: EditableGrid }
+  ctx: DraftContext
+  was: number[]
+  grid: EditableGrid
+  before: GridCheck
+  otherTempo: boolean
+  heardBpm: number
+  durationMs: number
+  toleranceMs: number
+  checkOf: (beats: number[]) => Promise<GridCheck | null>
+}): Promise<{ kind: 'adjusted'; draft: CueDraft } | { kind: 'review'; reason: GridReview }> {
+  const { draft, ctx, was, grid, before, otherTempo, heardBpm, durationMs, toleranceMs, checkOf } =
+    input
+  const programBpm = draft.grid.bpm
+  const beats = gridBeats(grid, durationMs).map((b) => b.ms)
   const next = reduceDraft(draft, { type: 'fit-grid', grid, beats }, ctx)
   const from = new Map(draft.cues.map((c) => [c.key, c.ms]))
   const jumps = next.cues
@@ -66,8 +96,7 @@ export async function adjustGrid(input: {
     })
     .filter((j) => !(Math.abs(j.ms) <= j.half))
   if (jumps.length > 0) {
-    if (otherTempo)
-      return { kind: 'review', reason: { kind: 'tempo', heardBpm: fit.bpm, programBpm } }
+    if (otherTempo) return { kind: 'review', reason: { kind: 'tempo', heardBpm, programBpm } }
     const worst = jumps.reduce((a, b) => (Math.abs(b.ms) > Math.abs(a.ms) ? b : a))
     return { kind: 'review', reason: { kind: 'cueJump', ms: worst.ms } }
   }

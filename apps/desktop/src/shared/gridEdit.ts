@@ -191,10 +191,6 @@ export function anchorNear(grid: EditableGrid, ms: number): boolean {
   return (grid.zones ?? []).some((z) => Math.abs(z.fromMs - ms) < periodOf(z.bpm) / 2)
 }
 
-export function gridAnchors(grid: EditableGrid): number[] {
-  return (grid.zones ?? []).map((z) => z.fromMs)
-}
-
 export function editAt(
   grid: EditableGrid,
   ms: number,

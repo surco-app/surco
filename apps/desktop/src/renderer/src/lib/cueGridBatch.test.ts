@@ -12,7 +12,7 @@ import {
 } from '../../../shared/gridEdit'
 import type { TrackCues } from '../../../shared/types'
 import { installApi, testSettings } from '../test/api'
-import { adjustGrids } from './cueGridBatch'
+import { adjustGrids, saveAdjustedGrids, undoAdjustedGrids } from './cueGridBatch'
 import {
   cueDraftKey,
   gridAdjusts,
@@ -67,6 +67,11 @@ const settings = {
   activeCueFlow: testSettings.activeCueFlow,
   cueQuantize: testSettings.cueQuantize,
   cueLettersByTime: testSettings.cueLettersByTime,
+  cueFlowToRekordbox: false,
+  cueFlowToTraktor: false,
+  cueFlowToEngine: false,
+  cueFlowToSerato: false,
+  cueFlowToVirtualdj: false,
 }
 
 const targetOf = (contentId: string) => ({
@@ -153,6 +158,16 @@ describe('Ajustar rejilla over several tracks', () => {
     expect([...unsavedCueTracks()]).toEqual(['201'])
     const adjusted = draftOf('201')
     expect(adjusted?.grid?.anchorMs).not.toBeCloseTo(102, 0)
+  })
+
+  it('names each track as it starts on it, so the panel can say how far along it is', async () => {
+    const client = setup({ reads: { '201': readOn('201', LATE), '202': readOn('202', ON_TIME) } })
+    const seen: string[] = []
+    await adjustGrids(client, ['201', '202'].map(targetOf), settings, (index, target) => {
+      // Told before the track is read: its adjustment is not in yet.
+      seen.push(`${index}:${target.contentId}:${gridAdjusts().has(target.contentId)}`)
+    })
+    expect(seen).toEqual(['0:201:false', '1:202:false'])
   })
 
   // The reading of the grid hears the track and keeps the fit of that same decode. Asking for the
@@ -253,5 +268,69 @@ describe('Ajustar rejilla over several tracks', () => {
     expect([...unsavedCueTracks()]).toEqual(['207'])
     expect(draftOf('207')).toBe(retouched)
     expect(gridAdjusts().size).toBe(0)
+  })
+})
+
+// Adjusting in one section and saving with a button of another read as two unrelated things.
+describe('Ajustar rejilla saving what it adjusted', () => {
+  const saving = (reads: Record<string, TrackCues>) => {
+    const client = setup({ reads })
+    const save = vi.fn<Api['cues']['save']>(async () => {})
+    window.api.cues.save = save
+    window.api.cues.liveCues = vi.fn<Api['cues']['liveCues']>(async (ids) =>
+      Object.fromEntries(
+        ids.map((id) => [id, { cues: reads[id].cues, fingerprint: reads[id].fingerprint }]),
+      ),
+    )
+    return { client, save }
+  }
+
+  it('writes the adjusted grids in one save and leaves nothing pending', async () => {
+    const { client, save } = saving({ '201': readOn('201', LATE), '202': readOn('202', ON_TIME) })
+    const targets = ['201', '202'].map(targetOf)
+    await adjustGrids(client, targets, settings)
+    expect(await saveAdjustedGrids(client, targets, settings)).toBe(true)
+    expect(save).toHaveBeenCalledTimes(1)
+    const reqs = save.mock.calls[0][0]
+    expect(reqs.map((r) => r.contentId)).toEqual(['201'])
+    expect(reqs[0].grid?.anchorMs).not.toBeCloseTo(102, 0)
+    expect([...unsavedCueTracks()]).toEqual([])
+  })
+
+  it('leaves a track that already had changes waiting as pending, which are the DJ to save', async () => {
+    const read = readOn('201', LATE)
+    const { client, save } = saving({ '201': read })
+    keepHandDraft(read, read.cues[0].ms + 40)
+    await adjustGrids(client, [targetOf('201')], settings)
+    expect(await saveAdjustedGrids(client, [targetOf('201')], settings)).toBeNull()
+    expect(save).not.toHaveBeenCalled()
+    expect([...unsavedCueTracks()]).toEqual(['201'])
+  })
+
+  it('puts the saved grid and its cues back and saves them when the adjustment is undone', async () => {
+    const read = readOn('201', LATE)
+    const reads = { '201': read }
+    const { client, save } = saving(reads)
+    await adjustGrids(client, [targetOf('201')], settings)
+    await saveAdjustedGrids(client, [targetOf('201')], settings)
+    const written = save.mock.calls[0][0][0]
+    // The program now reads what was written, the cues under ids of its own.
+    reads['201'] = {
+      ...read,
+      grid: gridBeats(written.grid as EditableGrid, read.durationMs),
+      cues: written.wanted.map((w, i) => ({ id: `n${i}`, ms: w.ms, kind: w.kind, color: w.color })),
+      fingerprint: 'f-after',
+      gridFingerprint: 'g-after',
+    }
+    expect(await undoAdjustedGrids(client, ['201'], settings)).toBe(true)
+    expect(save).toHaveBeenCalledTimes(2)
+    const back = save.mock.calls[1][0][0]
+    expect(back.grid?.anchorMs).toBeCloseTo(editableGridOf(read.grid)?.anchorMs ?? Number.NaN, 3)
+    expect(back.gridFingerprint).toBe('g-after')
+    expect(back.wanted.map((w) => [w.id, Math.round(w.ms)])).toEqual(
+      read.cues.map((c, i) => [`n${i}`, Math.round(c.ms)]),
+    )
+    expect(gridAdjusts().has('201')).toBe(false)
+    expect([...unsavedCueTracks()]).toEqual([])
   })
 })

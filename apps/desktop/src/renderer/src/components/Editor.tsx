@@ -1,6 +1,7 @@
 import { skipToken, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Braces,
+  ChevronLeft,
   ClipboardCopy,
   ClipboardPaste,
   Copy,
@@ -357,6 +358,8 @@ interface Props {
   onShowBadGrid?: () => void
   onShowMarked?: (kind: AutoMarkKind) => void
   onOpenCueTrack?: (contentId: string) => void
+  // The selection a track was opened from, to go back to it with its batch as it was left.
+  backToSelection?: { count: number; back: () => void }
   cueActionsRef?: { current: CueActions | null }
   onHideEditorHints: () => void
   // Switches "clear the list when a batch finishes"; absent where it does not apply.
@@ -534,6 +537,7 @@ export const Editor = memo(function Editor({
   onShowBadGrid,
   onShowMarked,
   onOpenCueTrack,
+  backToSelection,
   cueActionsRef,
   onHideEditorHints,
   onToggleClearList,
@@ -2616,6 +2620,21 @@ export const Editor = memo(function Editor({
         >
           {/* The pinned library section and metadata form open the "File" phase; the mapped
               sections below label "Audio" and "Output" as the group changes down the list. */}
+          {/* A track opened from a batch's list replaced the selection the DJ was working on,
+              with no way back to it. Pinned, so it is at hand from the cues at the bottom too. */}
+          {!isMulti && backToSelection && (
+            <div className="sticky -top-7 z-10 -mx-7 -mt-7 mb-4 bg-[var(--color-panel)] px-7 py-2">
+              <button
+                type="button"
+                data-testid="editor-back-to-selection"
+                onClick={backToSelection.back}
+                className="press -ml-1.5 flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg"
+              >
+                <ChevronLeft className="h-3 w-3" aria-hidden="true" />
+                {tr('editor.backToSelection', { count: backToSelection.count })}
+              </button>
+            </div>
+          )}
           {!isMulti && (
             <SectionGroupHeading
               label={tr('editor.groupMetadata')}

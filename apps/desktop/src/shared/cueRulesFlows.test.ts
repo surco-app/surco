@@ -85,6 +85,25 @@ describe('evaluateFlow', () => {
     ])
   })
 
+  // A grid can start in the silence before the music (Eternity: three beats of nothing, then
+  // the first kick). A hot cue there starts the deck on nothing and puts its phrases beats away
+  // from the ones the DJ hears.
+  it('puts the first-beat cue on the first beat that sounds, not on a beat of the grid in the silence before it', () => {
+    const first = flow(rule({ from: 'first-beat', bars: 0, when: 'always' }))
+    const cues = (soundFromMs?: number) =>
+      evaluateFlow(first, track({ soundFromMs })).cues.map((c) => c.ms)
+    expect(cues(1500)).toEqual([1500])
+    expect(cues(1510)).toEqual([1500])
+    expect(cues(1300)).toEqual([1500])
+    expect(cues(0)).toEqual([0])
+    expect(cues()).toEqual([0])
+  })
+
+  it('keeps the first beat of the grid when the sound is said to start after its last beat', () => {
+    const first = flow(rule({ from: 'first-beat', bars: 0, when: 'always' }))
+    expect(evaluateFlow(first, track({ soundFromMs: 9e9 })).cues.map((c) => c.ms)).toEqual([0])
+  })
+
   it('skips a cue that would share a bar with an earlier rule cue, with si no cuadra', () => {
     const clear = flow(
       rule({ bars: 16 }),

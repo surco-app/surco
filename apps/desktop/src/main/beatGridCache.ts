@@ -1,11 +1,22 @@
 import { createHash } from 'node:crypto'
+import { basename } from 'node:path'
 import type { GridAudit } from '../shared/gridAudit'
+import { activity } from './activity'
 import { BEAT_GRID_NAMESPACE, cachedAnalysis, peekAnalysis, storeAnalysis } from './analysisCache'
 import { analysisLimiter } from './analysisLimiter'
 import { type BeatGridFit, GRID_DETECTOR } from './beatGrid'
 import { measureBeatGrid, measureGridAudit } from './ffmpeg'
 
 const GRID_AUDIT_NAMESPACE = 'grid-audit-v1'
+
+// A track being heard shows in the activity panel under its file, as its quality probes do:
+// adjusting the grids of a playlist decodes each one, minutes of work with nothing to see.
+// Around the decode only, so a reading already kept says nothing.
+const shown = <T>(file: string, task: () => Promise<T>): Promise<T> =>
+  activity.track('analyze', 'activity.probeGrid', task, {
+    group: file,
+    groupLabel: basename(file),
+  })
 
 const heardNow = (kept: { detector?: number } | null): boolean =>
   kept === null || kept.detector === GRID_DETECTOR
@@ -32,7 +43,8 @@ export async function cachedBeatGrid(
   file: string,
   priority: 'high' | 'low' = 'high',
 ): Promise<BeatGridFit | null> {
-  const measure = () => analysisLimiter.run(() => measureBeatGrid(file), priority)
+  const measure = () =>
+    shown(file, () => analysisLimiter.run(() => measureBeatGrid(file), priority))
   const kept = await cachedAnalysis(BEAT_GRID_NAMESPACE, file, measure, () => true)
   return heardAgain(BEAT_GRID_NAMESPACE, file, priority, kept, measure)
 }
@@ -50,9 +62,8 @@ export async function cachedGridAudit(
   const measure = async () => {
     const known = await peekAnalysis<BeatGridFit>(BEAT_GRID_NAMESPACE, file)
     const refit = known === null || (priority === 'high' && !heardNow(known))
-    const measured = await analysisLimiter.run(
-      () => measureGridAudit(file, beats, leadMs, refit),
-      priority,
+    const measured = await shown(file, () =>
+      analysisLimiter.run(() => measureGridAudit(file, beats, leadMs, refit), priority),
     )
     if (!measured) return null
     const { windows, total, minutes, fit } = measured

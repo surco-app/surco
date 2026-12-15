@@ -243,6 +243,7 @@ const removalsAsSet = (o: CueOutcome): CueOutcome =>
 describe('Mi flujo through wanted sets against the frozen cueChanges', () => {
   it('changes exactly what cues.py completar changed in 3000 random collections', () => {
     const r = prng(19102026)
+    let compared = 0
     for (let i = 0; i < 3000; i++) {
       const { beats, drops: previousDrops, strong, pick } = randomTrack(r)
       const existing = randomExisting(r, beats, previousDrops, strong, pick)
@@ -250,10 +251,22 @@ describe('Mi flujo through wanted sets against the frozen cueChanges', () => {
         ...previousDrops.filter(() => r() < 0.7),
         ...Array.from({ length: Math.floor(r() * 3) }, pick),
       ]
+      // cues.py took a hot cue from an earlier point to fit a new one. Surco no longer does: a
+      // point just marked takes the letters left, so those cases are not cues.py's any more.
+      const marksNew = drops.some((d) => !previousDrops.some((p) => near(p, d)))
+      const wanted = evaluateFlow(
+        MY_FLOW,
+        { beats, drops, strong, phrases: [] },
+        Number.POSITIVE_INFINITY,
+      )
+      const overLimit = wanted.cues.filter((c) => c.place !== 'call').length > HOT_KINDS.length
+      if (marksNew && overLimit) continue
+      compared++
       expect(
         removalsAsSet(cueChanges(existing, drops, previousDrops, beats, strong)),
         `case ${i}`,
       ).toEqual(removalsAsSet(legacyCueChanges(existing, drops, previousDrops, beats, strong)))
     }
+    expect(compared).toBeGreaterThan(2600)
   })
 })
