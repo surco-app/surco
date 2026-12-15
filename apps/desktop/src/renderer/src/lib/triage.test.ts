@@ -372,6 +372,24 @@ describe('cues off the grid filter', () => {
     expect(qualityCounts(tracks).offGrid).toBe(2)
   })
 
+  // The same filter takes the two other ways a cue is in the wrong place: it would be one
+  // more list to walk for the same work.
+  it('takes too a track with a cue before its music, or on a beat that is not the 1 of its bar', () => {
+    const silent: FilterFacts = {
+      ...NO_FACTS,
+      cueSilence: (t) => (t.id === 'gridless' ? 900 : undefined),
+    }
+    expect(off(silent)).toEqual(['slightly', 'badly', 'gridless'])
+    const offBar = {
+      ...row('bar', 0),
+      sourcePreview: { ...row('bar', 0).sourcePreview, cueOffBar: 'some' },
+    }
+    expect(
+      matchesFilter(offBar as TrackItem, { ...EMPTY_FILTER, attention: 'offGrid' }, NO_FACTS),
+    ).toBe(true)
+    expect(qualityCounts([...tracks, offBar as TrackItem], silent).offGrid).toBe(4)
+  })
+
   it('follows the tolerance chosen in the Cues tab, so a DJ who does not hear 11 ms can leave those out', () => {
     expect(off(tolerance(20))).toEqual(['badly'])
     expect(qualityCounts(tracks, tolerance(20)).offGrid).toBe(1)
@@ -600,6 +618,7 @@ describe('filters that read what App knows about a row', () => {
     unsaved: (t) => t.id !== 'a',
     gridTolerance: 10,
     gridCheck: () => undefined,
+    cueSilence: () => undefined,
     gridAccepted: () => false,
     libraryCopy: () => undefined,
     played: () => false,
