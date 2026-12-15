@@ -3094,6 +3094,7 @@
     "pickPlaylist": "Choisis une playlist pour voir ses morceaux",
     "pickTrack": "Choisis un morceau pour le voir ici",
     "emptyPlaylist": "Cette playlist est vide",
+    "engineStems": "Cette liste utilise les Stems et seul Engine sait la calculer",
     "loadingPlaylist": "Lecture de la playlist…",
     "gone": {
       "appleMusic": "« {{name}} » n’est plus dans Music",
