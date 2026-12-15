@@ -7,6 +7,7 @@ import {
   readFile,
   rename,
   rm,
+  utimes,
   writeFile,
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -18,6 +19,7 @@ import {
   fileIdentity,
   isOutputConflict,
   isSameFile,
+  looksLikeSameFile,
   removeRenamedOriginal,
   resolveOutputTarget,
   uniqueOutputPath,
@@ -331,6 +333,51 @@ describe('isSameFile', () => {
     await writeFile(b, 'b')
     expect(await isSameFile(a, b)).toBe(false)
     expect(await isSameFile(a, join(dir, 'missing.wav'))).toBe(false)
+  })
+})
+
+// Two mounts of one share can give one file two device numbers, so isSameFile reads it as two.
+// Before a source is removed, a file in the output folder with its name, size and modification
+// time is taken for the source itself.
+describe('looksLikeSameFile', () => {
+  let dir: string
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true })
+  })
+
+  async function pair(nameB: string, bytesB: number, mtimeB: Date) {
+    dir = await mkdtemp(join(tmpdir(), 'surco-look-'))
+    await mkdir(join(dir, 'one'))
+    await mkdir(join(dir, 'two'))
+    const a = join(dir, 'one', 'song.aiff')
+    const b = join(dir, 'two', nameB)
+    await writeFile(a, Buffer.alloc(10))
+    await writeFile(b, Buffer.alloc(bytesB))
+    const when = new Date('2026-12-01T10:00:00.123Z')
+    await utimes(a, when, when)
+    await utimes(b, mtimeB, mtimeB)
+    return { a, b, when }
+  }
+
+  it('is true for the same name, size and modification time to the millisecond', async () => {
+    const { a, b } = await pair('song.aiff', 10, new Date('2026-12-01T10:00:00.123Z'))
+    expect(await looksLikeSameFile(a, b)).toBe(true)
+  })
+
+  it('is false when the name, the size or the time differs, or a side is missing', async () => {
+    const { a, b, when } = await pair('song.aiff', 11, new Date('2026-12-01T10:00:00.123Z'))
+    expect(await looksLikeSameFile(a, b)).toBe(false)
+    await writeFile(b, Buffer.alloc(10))
+    await utimes(b, new Date('2026-12-01T10:00:00.124Z'), new Date('2026-12-01T10:00:00.124Z'))
+    expect(await looksLikeSameFile(a, b)).toBe(false)
+    await utimes(b, when, when)
+    expect(await looksLikeSameFile(a, b)).toBe(true)
+    const other = join(dir, 'two', 'other.aiff')
+    await writeFile(other, Buffer.alloc(10))
+    await utimes(other, when, when)
+    expect(await looksLikeSameFile(a, other)).toBe(false)
+    expect(await looksLikeSameFile(a, join(dir, 'two', 'missing.aiff'))).toBe(false)
   })
 })
 

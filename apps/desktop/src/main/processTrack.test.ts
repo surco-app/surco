@@ -6223,7 +6223,11 @@ describe('removes the loose source once it is in the output folder', () => {
   const on = settings({ removeSourceAfterOutput: true })
   // Main always wires the library read; one left unwired keeps the source (see the test below).
   const retiring = (over: Partial<ProcessTrackDeps> = {}) =>
-    makeDeps({ librariesKeepingOriginal: vi.fn(async () => []), ...over })
+    makeDeps({
+      librariesKeepingOriginal: vi.fn(async () => []),
+      looksLikeSameFile: vi.fn(async () => false),
+      ...over,
+    })
 
   it('retires a WAV converted into the output folder once its copy checks out', async () => {
     const deps = retiring({ settings: on })
@@ -6365,6 +6369,33 @@ describe('removes the loose source once it is in the output folder', () => {
     expect(result.sourceRetired).toBeUndefined()
   })
 
+  // One share mounted twice gives one file two device numbers: the written file with the
+  // source's name, size and time to the millisecond is taken for the source itself.
+  it('keeps a source the output file looks like through another mount of the share', async () => {
+    const looksLikeSameFile = vi.fn(async () => true)
+    const deps = retiring({ settings: on, looksLikeSameFile })
+    const result = await runProcessTrack(job(), deps)
+
+    expect(looksLikeSameFile).toHaveBeenCalledWith('/in/song.wav', '/out/Artist - Title.aiff')
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(result.sourceRetired).toBeUndefined()
+  })
+
+  it('keeps the source when the look-alike check is not wired or fails', async () => {
+    for (const looksLikeSameFile of [
+      undefined,
+      vi.fn(async () => {
+        throw new Error('EIO')
+      }),
+    ]) {
+      const deps = retiring({ settings: on, looksLikeSameFile })
+      const result = await runProcessTrack(job(), deps)
+
+      expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+      expect(result.sourceRetired).toBeUndefined()
+    }
+  })
+
   it('keeps the source when the written file cannot be told apart from it', async () => {
     const deps = retiring({
       settings: on,
@@ -6433,7 +6464,7 @@ describe('removes the loose source once it is in the output folder', () => {
   // Unlike the in-place retire, nothing else stands between this source and its removal: a
   // check that is not wired cannot say nobody holds the file.
   it('keeps the source when no library read is wired', async () => {
-    const deps = makeDeps({ settings: on })
+    const deps = makeDeps({ settings: on, looksLikeSameFile: vi.fn(async () => false) })
     const result = await runProcessTrack(job(), deps)
 
     expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()

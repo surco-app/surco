@@ -29,7 +29,7 @@ import {
   readTags,
   toNmlLocation,
 } from '../main/ffmpeg'
-import { fileIdentity, isSameFile, removeRenamedOriginal } from '../main/inplace'
+import { fileIdentity, isSameFile, looksLikeSameFile, removeRenamedOriginal } from '../main/inplace'
 import {
   currentLibraryStatus,
   duplicateLibraryDeps,
@@ -488,6 +488,7 @@ function processTrackInMain(
     allowMedia: (path) => mediaAccess.allow(path),
     existsSync,
     isSameFile,
+    looksLikeSameFile,
     fileIdentity,
     mkdir,
     mkdtemp,

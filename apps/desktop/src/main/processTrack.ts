@@ -178,6 +178,10 @@ export interface ProcessTrackDeps {
   // Device+inode identity, so an in-place edit can tell "the target is the source
   // being rewritten" (fine) from "the target is an unrelated file" (a collision).
   isSameFile: (a: string, b: string) => Promise<boolean>
+  // Name, size and modification time alike: one file seen through two mounts of a share, which
+  // isSameFile can read as two (see looksLikeSameFile). Asked only before a source is removed
+  // after output; left unwired, that source stays.
+  looksLikeSameFile?: (a: string, b: string) => Promise<boolean>
   fileIdentity: (path: string) => Promise<string | undefined>
   noteWritten?: (path: string) => Promise<unknown>
   mkdir: (path: string, opts: { recursive: boolean }) => Promise<unknown>
@@ -1861,8 +1865,12 @@ export async function runProcessTrack(
     if (retiresSource && !inPlace) {
       const kept = (reason: string) => log.info(`retire: kept ${job.inputPath}: ${reason}`)
       if (fileCheck.state !== 'ok') kept(`the new file did not check out (${fileCheck.state})`)
-      else if (await deps.isSameFile(job.inputPath, target).catch(() => true))
-        kept('it is the output file')
+      else if (
+        (await deps.isSameFile(job.inputPath, target).catch(() => true)) ||
+        !deps.looksLikeSameFile ||
+        (await deps.looksLikeSameFile(job.inputPath, target).catch(() => true))
+      )
+        kept('it may be the output file')
       // librariesKeepingOriginal skips a closed synced program, so the doubt read before the
       // write is the only sign one may still play the file.
       else if (holdDoubted) {

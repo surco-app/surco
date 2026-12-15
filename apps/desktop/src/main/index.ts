@@ -183,7 +183,7 @@ import { createFileSignatures } from './fileSignatures'
 import { registerGridReviewIpc } from './gridReviewIpc'
 import { createGridReviewStore } from './gridReviewStore'
 import { createMenuT, resolveMenuLocale } from './i18n'
-import { fileIdentity, isSameFile, removeRenamedOriginal } from './inplace'
+import { fileIdentity, isSameFile, looksLikeSameFile, removeRenamedOriginal } from './inplace'
 import { createKeepAwake } from './keepAwake'
 import { setLibraryBackupRoot } from './libraryBackups'
 import {
@@ -2764,6 +2764,7 @@ function registerIpc(): void {
       attachPlaylists,
       existsSync,
       isSameFile,
+      looksLikeSameFile,
       fileIdentity,
       mkdir,
       mkdtemp,

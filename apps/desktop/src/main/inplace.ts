@@ -113,6 +113,21 @@ export async function isSameFile(a: string, b: string): Promise<boolean> {
   return !!aStat && !!bStat && aStat.ino === bStat.ino && aStat.dev === bStat.dev
 }
 
+// One share mounted twice (a NAS reached as /Volumes/Music and /Volumes/Music-1) can give the
+// same file two device numbers, and isSameFile then reads it as two. Before a source is removed
+// for good from its folder, a file with its name, size and modification time to the millisecond
+// is taken for the source itself. Missing files are never alike.
+export async function looksLikeSameFile(a: string, b: string): Promise<boolean> {
+  if (basename(a).normalize('NFC') !== basename(b).normalize('NFC')) return false
+  const [aStat, bStat] = await Promise.all([stat(a).catch(() => null), stat(b).catch(() => null)])
+  return (
+    !!aStat &&
+    !!bStat &&
+    aStat.size === bStat.size &&
+    Math.floor(aStat.mtimeMs) === Math.floor(bStat.mtimeMs)
+  )
+}
+
 // What tells this track's previous output from another file written over it since: a
 // conversion lands by renaming its temp into place, so a file another track wrote there
 // is a new inode, while a tag edit in place (Traktor writing its cues) keeps it.
