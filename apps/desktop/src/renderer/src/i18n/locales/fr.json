@@ -465,7 +465,7 @@
     "normalizeSkipped": "Impossible de mesurer le loudness de « {{name}} », il a été converti sans normalisation.",
     "normalizeSkippedMany": "Impossible de mesurer le loudness de {{count}} morceaux, ils ont été convertis sans normalisation.",
     "keptAsIs": "« {{name}} » reste tel quel car « Conserver les MP3 et M4A tels quels » est activé avec « À côté de l’original ».",
-    "originalKept": "« {{name}} » a été converti, mais l’original n’a pas pu être retiré et reste dans son dossier.",
+    "originalKept": "« {{name}} » a été converti et l’original reste dans son dossier.",
     "originalHeld": "« {{name}} » a été converti, mais l’original reste dans son dossier car {{programs}} l’utilise encore.",
     "originalHeldRenamed": "« {{name}} » a son nouveau nom, mais l’original reste dans son dossier car {{programs}} l’utilise encore.",
     "nameHeld": "« {{name}} » garde son nom car {{programs}} l’utilise et ne peut pas suivre un nouveau nom.",

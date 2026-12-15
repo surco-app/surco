@@ -465,7 +465,7 @@
     "normalizeSkipped": "Não foi possível medir o volume de “{{name}}”: convertida sem normalização.",
     "normalizeSkippedMany": "Não foi possível medir o volume de {{count}} faixas: convertidas sem normalização.",
     "keptAsIs": "“{{name}}” fica como está porque “Manter arquivos MP3 e M4A como estão” está ativo com “Ao lado do original”.",
-    "originalKept": "“{{name}}” foi convertida, mas não foi possível remover o original, que continua na pasta.",
+    "originalKept": "“{{name}}” foi convertida e o original continua na pasta.",
     "originalHeld": "“{{name}}” foi convertida, mas o original continua na pasta porque {{programs}} ainda o usa.",
     "originalHeldRenamed": "“{{name}}” já tem o nome novo, mas o original continua na pasta porque {{programs}} ainda o usa.",
     "nameHeld": "“{{name}}” mantém o nome porque {{programs}} a usa e não consegue seguir um novo.",
