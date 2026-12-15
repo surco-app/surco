@@ -61,6 +61,8 @@ export const MAXIMIZED_TITLE_ID = 'maximized-section-title'
 // status when they share a line. If those classes change, this changes with them.
 const STATUS_OFFSET_PX = 14
 
+const DIGEST_MIN_PX = 40
+
 export function SectionHeader({
   title,
   shortTitle,
@@ -144,19 +146,30 @@ export function SectionHeader({
       </span>
     </span>
   )
-  // Beside the title the digest gets at least a readable width; with less left it drops onto
-  // its own line under the title, which keeps its whole width, instead of being squeezed to a
-  // few letters. Not beside a status, whose own measure decides where that goes.
-  const summaryWraps = !status && !statusAction
+  const [digestEl, setDigestEl] = useState<HTMLSpanElement | null>(null)
+  const [digestRoom, setDigestRoom] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    if (!digestEl || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(([entry]) => setDigestRoom(entry.contentRect.width))
+    ro.observe(digestEl)
+    return () => ro.disconnect()
+  }, [digestEl])
+  // The digest is the secondary text: the title keeps its whole width and the digest cuts
+  // with an ellipsis in what is left, then steps out of sight when that is too little to
+  // read, instead of showing a few letters. It stays in the layout so the room is still measured.
   const summaryNode = !open && summary && (
     <span
+      ref={setDigestEl}
       data-testid={summaryTestId}
       data-muted={summaryMuted || undefined}
-      className={`w-0 ${summaryWraps ? 'min-w-20' : 'min-w-0'} flex-1 truncate pl-3 text-right text-xs font-normal tabular-nums ${
+      style={
+        digestRoom !== null && digestRoom < DIGEST_MIN_PX ? { visibility: 'hidden' } : undefined
+      }
+      className={`w-0 min-w-0 flex-1 overflow-hidden text-right text-xs font-normal tabular-nums ${
         summaryMuted ? 'text-fg-faint' : 'text-fg-dim'
       }`}
     >
-      {summary}
+      <span className="block truncate pl-3">{summary}</span>
     </span>
   )
   return (
@@ -193,7 +206,7 @@ export function SectionHeader({
               aria-describedby={describedBy}
               onPointerMove={measureTitle}
               onFocus={measureTitle}
-              className={`-my-1.5 flex min-w-0 flex-1 items-center gap-1.5 py-1.5 text-left text-section font-semibold text-fg-muted transition-colors hover:text-fg ${summaryWraps && summaryNode ? 'flex-wrap' : ''}`}
+              className="-my-1.5 flex min-w-0 flex-1 items-center gap-1.5 py-1.5 text-left text-section font-semibold text-fg-muted transition-colors hover:text-fg"
             >
               <ChevronRight
                 aria-hidden="true"

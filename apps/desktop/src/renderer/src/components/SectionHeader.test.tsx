@@ -280,6 +280,30 @@ describe('SectionHeader title that does not fit', () => {
   )
 })
 
+describe('SectionHeader folded digest room', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each([
+    [30, false],
+    [120, true],
+  ])('with %i px left beside the title, the digest is visible: %s', (room, visible) => {
+    const fire = stubTextMeasure(room)
+    render(
+      <SectionHeader
+        title="Volume"
+        open={false}
+        onToggle={() => {}}
+        summary="Original volume"
+        summaryTestId="s"
+      />,
+    )
+    fire()
+
+    if (visible) expect(screen.getByTestId('s')).toBeVisible()
+    else expect(screen.getByTestId('s')).not.toBeVisible()
+  })
+})
+
 describe('SectionHeader short title', () => {
   afterEach(() => vi.unstubAllGlobals())
 
