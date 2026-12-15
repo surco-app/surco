@@ -40,6 +40,8 @@ export function useAutoSavedGrid(contentId: string): boolean {
 onCueSessionReset(() => forgetAutoSavedGrid())
 
 // The way back stays while the track did not go back, so a failed save can be tried again.
+// Not so for a track skipped: it no longer holds what Auto saved, so this way back will never
+// apply, and kept it would leave the undo doing nothing for ever.
 export async function undoAutoSavedGrid(
   client: QueryClient,
   settings: TwinSettings,
@@ -48,6 +50,7 @@ export async function undoAutoSavedGrid(
   const saved = kept
   if (!saved) return { back: [], skipped: [], failed: false }
   const put = await putGridsBack(client, settings, savable, [saved])
-  if (put.back.includes(saved.contentId)) forgetAutoSavedGrid(saved.contentId)
+  if (put.back.includes(saved.contentId) || put.skipped.includes(saved.contentId))
+    forgetAutoSavedGrid(saved.contentId)
   return put
 }

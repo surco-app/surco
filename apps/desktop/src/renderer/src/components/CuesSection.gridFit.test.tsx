@@ -450,6 +450,26 @@ describe('undoing the grid Auto saved', () => {
     expect(save).toHaveBeenCalledTimes(1)
   })
 
+  // Changed in the program since, the grid Auto saved will never go back: with the way back
+  // still kept, the undo button and ⌘Z went on doing nothing, and said nothing.
+  it('says the grid could not go back once the track was changed, and leaves no undo that does nothing', async () => {
+    const save = vi.fn<Api['cues']['save']>(async () => {})
+    let inProgram = (): TrackCues => (save.mock.calls.length > 0 ? FITTED : READ)
+    setup(LATE, () => inProgram(), save)
+    await ready()
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    fireEvent.click(fitButton())
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeEnabled())
+    inProgram = () => ({ ...FITTED, cues: [{ id: 'c9', ms: 64046, kind: 1, color: 0 }] })
+    fireEvent.click(screen.getByTestId('cues-step-back'))
+    expect(await screen.findByTestId('cues-not-back')).toHaveTextContent(
+      '1 could not be put back because you changed it since',
+    )
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(screen.getByTestId('cues-step-back')).toBeDisabled()
+  })
+
   // The undo was spent before the save back was known to work, and the way back it had built
   // stayed behind as changes of the DJ's waiting to be saved.
   it('can be pressed again after the save back failed, and leaves nothing waiting to be saved', async () => {

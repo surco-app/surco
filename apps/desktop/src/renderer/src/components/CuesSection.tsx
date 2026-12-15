@@ -1971,6 +1971,7 @@ function Editing({
   // A save leaves the draft no step to go back: the editor opens again on what the program
   // holds. Undo right after Auto saved puts the grid and cues back as they were and saves them.
   const autoSaved = useAutoSavedGrid(cue.contentId)
+  const [autoNotBack, setAutoNotBack] = useState(false)
   const undoAutoSave = async () => {
     if (savingRef.current) return
     savingRef.current = true
@@ -1979,6 +1980,7 @@ function Editing({
     savingRef.current = false
     setSaving(false)
     setSaveFailed(put === null || put.failed)
+    setAutoNotBack(put !== null && put.skipped.length > 0)
   }
   const [gridNotBack, setGridNotBack] = useState(false)
   const putReviewedGridBack = async () => {
@@ -3111,6 +3113,11 @@ function Editing({
       {(saveFailed || saveRefused) && (
         <p data-testid="cues-save-failed" className="mt-2 text-xs text-warn">
           {tr(copy.saveFailed)}
+        </p>
+      )}
+      {autoNotBack && (
+        <p data-testid="cues-not-back" className="mt-2 text-xs text-warn">
+          {tr('editor.cues.gridBatch.notBack', { count: 1 })}
         </p>
       )}
       {blocked && (
