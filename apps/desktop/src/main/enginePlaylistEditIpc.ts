@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { DjEditMain } from '../shared/djApi'
 import type { RekordboxEditResult, RekordboxPlaylistEdit } from '../shared/types'
+import { touchesSmartList } from './engineEdits'
 import { engineDatabasePath } from './enginePlaylists'
 import { serialLibraryFlush } from './libraryTagSync'
 import { applyEditOps } from './playlistEditApply'
@@ -20,6 +21,7 @@ export function engineEdit(host: {
       serialLibraryFlush(async (): Promise<RekordboxEditResult> => {
         const dir = host.libraryDir()
         if (!dir) return { applied: false, reason: 'unreadable' }
+        if (touchesSmartList(edit)) return { applied: false, reason: 'read-only' }
         const op: EditOp = {
           id: randomUUID(),
           kind: 'edit',
