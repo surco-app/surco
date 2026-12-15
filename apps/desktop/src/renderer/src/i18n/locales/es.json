@@ -426,6 +426,7 @@
     "reason": {
       "replaced": "sustituido por una conversión",
       "renamed": "renombrado por una conversión",
+      "moved": "llevado a la carpeta de salida",
       "deleted": "borrado desde Surco",
       "restored-over": "apartado al restaurar otro"
     },
@@ -446,6 +447,7 @@
       "all": "Todo",
       "replaced": "Sustituidos",
       "renamed": "Renombrados",
+      "moved": "Llevados",
       "deleted": "Borrados",
       "restored-over": "Apartados"
     },
@@ -463,7 +465,7 @@
     "normalizeSkipped": "No se pudo medir la sonoridad de «{{name}}», así que se convirtió sin normalizar.",
     "normalizeSkippedMany": "No se pudo medir la sonoridad de {{count}} pistas, así que se convirtieron sin normalizar.",
     "keptAsIs": "«{{name}}» se queda como está porque «Mantener MP3 y M4A como están» está activo con «Junto al original».",
-    "originalKept": "«{{name}}» se convirtió, pero no se pudo quitar el original y sigue en su carpeta.",
+    "originalKept": "«{{name}}» se convirtió y el original sigue en su carpeta.",
     "originalHeld": "«{{name}}» se convirtió, pero el original sigue en su carpeta porque {{programs}} todavía lo usa.",
     "originalHeldRenamed": "«{{name}}» ya tiene su nombre nuevo, pero el original sigue en su carpeta porque {{programs}} todavía lo usa.",
     "nameHeld": "«{{name}}» conserva su nombre porque {{programs}} la usa y no puede seguir uno nuevo.",
@@ -2069,6 +2071,10 @@
     "outputFormatHint": "«Igual que el origen» mantiene cada archivo en su propio formato, así que un lote mixto nunca se reconvierte. AIFF/WAV/FLAC/ALAC sin pérdida (FLAC y ALAC comprimidos); MP3 ocupa menos. Un archivo ya en ese formato se copia sin recodificar.",
     "clearListAfterConvert": "Vaciar la lista al terminar un lote",
     "clearListAfterConvertHint": "Las pistas convertidas salen de la lista, con Deshacer. Las que fallen se quedan.",
+    "removeSourceAfterOutput": "Retirar el archivo de origen",
+    "removeSourceAfterOutputHint": "Con su copia comprobada, pasa a Copias o a la papelera.",
+    "removeSourceAfterOutputHintWin": "Con su copia comprobada, pasa a Copias o a la papelera de reciclaje.",
+    "removeSourceAfterOutputNeverHint": "Con su copia comprobada, se borra del todo.",
     "keepMp3Sources": "Mantener MP3 y M4A como están",
     "keepMp3SourcesHint": "Pasarlos a sin pérdida solo los hace más grandes.",
     "keepMp3SourcesInfo": "Con esto activo, los MP3 y M4A se quedan en su formato y Surco escribe sus etiquetas en el destino que tengas elegido. Con «Junto al original» no los toca. Si igualas el volumen, reparas clics o recortas, el audio sí se vuelve a codificar.",
@@ -3921,6 +3927,7 @@
       "hide": "Ocultar archivos",
       "expires": "Se borran solos a los {{days}} días, o antes si pasan de {{size}}.",
       "renamedTo": "Renombrado por una conversión a «{{name}}»",
+      "movedTo": "Llevado a la carpeta de salida como «{{name}}»",
       "replacedBy": "Sustituido por «{{name}}» en una conversión"
     },
     "footer": "De cada programa guardamos las últimas 5 copias. Los archivos de música, {{days}} días.",

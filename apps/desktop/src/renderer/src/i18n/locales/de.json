@@ -426,6 +426,7 @@
     "reason": {
       "replaced": "durch eine Konvertierung ersetzt",
       "renamed": "durch eine Konvertierung umbenannt",
+      "moved": "in den Ausgabeordner verschoben",
       "deleted": "aus Surco gelöscht",
       "restored-over": "beim Wiederherstellen eines anderen beiseitegelegt"
     },
@@ -446,6 +447,7 @@
       "all": "Alle",
       "replaced": "Ersetzt",
       "renamed": "Umbenannt",
+      "moved": "Verschoben",
       "deleted": "Gelöscht",
       "restored-over": "Beiseitegelegt"
     },
@@ -463,7 +465,7 @@
     "normalizeSkipped": "Die Lautheit von „{{name}}“ konnte nicht gemessen werden: ohne Normalisierung konvertiert.",
     "normalizeSkippedMany": "Die Lautheit von {{count}} Tracks konnte nicht gemessen werden: ohne Normalisierung konvertiert.",
     "keptAsIs": "„{{name}}“ bleibt, wie es ist, weil „MP3- und M4A-Dateien behalten“ mit „Neben dem Original“ aktiv ist.",
-    "originalKept": "„{{name}}“ wurde konvertiert, aber das Original konnte nicht entfernt werden und liegt noch in seinem Ordner.",
+    "originalKept": "„{{name}}“ wurde konvertiert und das Original liegt noch in seinem Ordner.",
     "originalHeld": "„{{name}}“ wurde konvertiert, aber das Original liegt noch in seinem Ordner, weil {{programs}} es noch verwendet.",
     "originalHeldRenamed": "„{{name}}“ hat seinen neuen Namen, aber das Original liegt noch in seinem Ordner, weil {{programs}} es noch verwendet.",
     "nameHeld": "„{{name}}“ behält seinen Namen, weil {{programs}} es verwendet und einem neuen nicht folgen kann.",
@@ -2069,6 +2071,10 @@
     "outputFormatHint": "„Wie die Quelle“ behält jede Datei in ihrem eigenen Format, sodass ein gemischter Stapel nie neu kodiert wird. AIFF/WAV/FLAC/ALAC sind verlustfrei (FLAC und ALAC komprimiert); MP3 ist kleiner. Eine Datei, die schon im Format vorliegt, wird ohne Neukodierung kopiert.",
     "clearListAfterConvert": "Liste leeren, wenn ein Stapel fertig ist",
     "clearListAfterConvertHint": "Die konvertierten Tracks verlassen die Liste, mit Rückgängig. Fehlgeschlagene bleiben.",
+    "removeSourceAfterOutput": "Quelldatei entfernen",
+    "removeSourceAfterOutputHint": "Ist die Kopie geprüft, wandert sie in Backups oder in den Papierkorb.",
+    "removeSourceAfterOutputHintWin": "Ist die Kopie geprüft, wandert sie in Backups oder in den Papierkorb.",
+    "removeSourceAfterOutputNeverHint": "Ist die Kopie geprüft, wird sie endgültig gelöscht.",
     "keepMp3Sources": "MP3- und M4A-Dateien behalten",
     "keepMp3SourcesHint": "Verlustfrei umgewandelt werden sie nur größer.",
     "keepMp3SourcesInfo": "Ist dies aktiv, behalten MP3 und M4A ihr Format und Surco schreibt ihre Tags an das gewählte Ziel. Mit „Neben dem Original“ bleiben sie unberührt. Wenn du die Lautheit angleichst, Knackser reparierst oder Stille kürzt, wird das Audio trotzdem neu kodiert.",
@@ -3921,6 +3927,7 @@
       "hide": "Dateien ausblenden",
       "expires": "Werden nach {{days}} Tagen von selbst gelöscht, oder früher, wenn sie {{size}} überschreiten.",
       "renamedTo": "Durch eine Konvertierung umbenannt in „{{name}}“",
+      "movedTo": "Als „{{name}}“ in den Ausgabeordner verschoben",
       "replacedBy": "Bei einer Konvertierung durch „{{name}}“ ersetzt"
     },
     "footer": "Von jedem Programm behalten wir die letzten 5 Backups. Musikdateien {{days}} Tage.",

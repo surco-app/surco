@@ -74,6 +74,7 @@ export const defaults: Settings = {
   // opts into overwriting it.
   overwriteOriginal: false,
   convertBesideOriginal: false,
+  removeSourceAfterOutput: false,
   // Every re-encode stays undoable unless the user says otherwise: four defects in one
   // week (17/09/2026) cost users the file instead of a redo. Not 'always': a tag edit
   // passes the audio through untouched, and a whole-file copy for each one filled a

@@ -4,8 +4,12 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../../preload/api'
+import { settingsDestination } from '../../../../shared/destination'
 import { DEFAULT_EDITOR_SECTIONS } from '../../../../shared/editorSections'
 import i18n from '../../i18n'
+import ca from '../../i18n/locales/ca.json'
+import en from '../../i18n/locales/en.json'
+import es from '../../i18n/locales/es.json'
 
 // DestinationTab reads window.api.platform at module scope (isMacOS), so the bridge
 // must exist before the module loads — hence the dynamic import below.
@@ -52,6 +56,7 @@ const synced: SyncedDraft = {
   keepOutputCopy: true,
   overwriteOriginal: false,
   convertBesideOriginal: false,
+  removeSourceAfterOutput: false,
   backupPolicy: 'always',
   backupRetentionDays: 30,
   backupMaxGb: 10,
@@ -1402,5 +1407,114 @@ describe('program explanations with the explanations off', () => {
     renderTab({}, {}, ProgramsTab, true)
     expect(screen.getByText(i18n.t('settings.completeCuesHint'))).toBeInTheDocument()
     expect(screen.getByText(i18n.t('settings.engineLibraryDirHint'))).toBeInTheDocument()
+  })
+})
+
+describe('DestinationTab remove source option', () => {
+  it('starts unchecked and enabled under the output folder, and stages the choice on click', () => {
+    const patch = renderTab()
+    const box = screen.getByTestId('settings-remove-source')
+    expect(box).not.toBeChecked()
+    expect(box).toBeEnabled()
+    fireEvent.click(box)
+    expect(patch).toHaveBeenCalledWith('removeSourceAfterOutput', true)
+  })
+
+  // Hiding it would read as the choice having been discarded; it stays so the DJ sees
+  // it is only paused until the output folder is the destination again.
+  it.each([
+    ['overwrite', { overwriteOriginal: true }],
+    ['beside the original', { convertBesideOriginal: true }],
+    ['Apple Music', { addToAppleMusic: true }],
+  ])('keeps it in the document but disabled under %s', (_name, over) => {
+    renderTab(over)
+    expect(screen.getByTestId('settings-remove-source')).toBeDisabled()
+  })
+
+  // Main removes the source only under the destination settingsDestination reads, so the box
+  // has to be enabled under exactly that one: a box that looks off must not act.
+  it('is enabled exactly where main reads the output folder from what is stored', () => {
+    const flags = [false, true]
+    for (const addToAppleMusic of flags)
+      for (const overwriteOriginal of flags)
+        for (const convertBesideOriginal of flags)
+          for (const outputFormat of ['aiff', 'flac'] as const) {
+            const over = { addToAppleMusic, overwriteOriginal, convertBesideOriginal, outputFormat }
+            renderTab(over)
+            expect(screen.getByTestId('settings-remove-source').hasAttribute('disabled')).toBe(
+              settingsDestination({ ...synced, ...over }, true) !== 'folder',
+            )
+            cleanup()
+          }
+  })
+
+  it('shows a stored choice as checked under another destination without rewriting it', () => {
+    const patch = renderTab({ removeSourceAfterOutput: true, overwriteOriginal: true })
+    expect(screen.getByTestId('settings-remove-source')).toBeChecked()
+    expect(patch).not.toHaveBeenCalled()
+  })
+
+  it('promises a move to Backups while backups are kept', () => {
+    renderTab()
+    expect(screen.getByText(i18n.t('settings.removeSourceAfterOutputHint'))).toBeInTheDocument()
+    expect(screen.queryByText(i18n.t('settings.removeSourceAfterOutputNeverHint'))).toBeNull()
+  })
+
+  // A retired source takes only the room Backups has free, so with Backups full it goes to the
+  // system trash: promising Backups alone would be false.
+  it('says the source goes to Backups or the Trash', () => {
+    expect(en.settings.removeSourceAfterOutputHint).toBe(
+      'Once its copy is checked, it moves to Backups or the Trash.',
+    )
+    expect(es.settings.removeSourceAfterOutputHint).toBe(
+      'Con su copia comprobada, pasa a Copias o a la papelera.',
+    )
+  })
+
+  // Its neighbours in the list are infinitives, as every Catalan option label is.
+  it('labels the option with an infinitive in Catalan', () => {
+    expect(ca.settings.removeSourceAfterOutput).toBe("Retirar el fitxer d'origen")
+    expect(ca.settings.clearListAfterConvert).toMatch(/^Buidar /)
+  })
+
+  it('names the Recycle Bin on Windows', () => {
+    const mac = window.api
+    ;(window as unknown as { api: Partial<Api> }).api = {
+      platform: 'win32',
+      dj: djReads({ serato: { available: async () => false } }),
+    }
+    try {
+      renderTab()
+      expect(
+        screen.getByText(i18n.t('settings.removeSourceAfterOutputHintWin')),
+      ).toBeInTheDocument()
+      expect(en.settings.removeSourceAfterOutputHintWin).toBe(
+        'Once its copy is checked, it moves to Backups or the Recycle Bin.',
+      )
+    } finally {
+      ;(window as unknown as { api: Api }).api = mac
+    }
+  })
+
+  // With backups off nothing is kept, so promising a backup would be false.
+  it('says it is deleted for good when backups are off', () => {
+    renderTab({ backupPolicy: 'never' })
+    expect(
+      screen.getByText(i18n.t('settings.removeSourceAfterOutputNeverHint')),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(i18n.t('settings.removeSourceAfterOutputHint'))).toBeNull()
+  })
+
+  // With Explanations off the box would carry no word that the removal cannot be undone.
+  it('still says it is deleted for good with the explanations off', () => {
+    renderTab({ backupPolicy: 'never' }, {}, DestinationTab, false)
+    expect(
+      screen.getByText(i18n.t('settings.removeSourceAfterOutputNeverHint')),
+    ).toBeInTheDocument()
+  })
+
+  it('hides the backup promise with the explanations off', () => {
+    renderTab({}, {}, DestinationTab, false)
+    expect(screen.queryByText(i18n.t('settings.removeSourceAfterOutputHint'))).toBeNull()
   })
 })

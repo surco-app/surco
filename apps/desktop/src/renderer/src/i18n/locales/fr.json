@@ -426,6 +426,7 @@
     "reason": {
       "replaced": "remplacé par une conversion",
       "renamed": "renommé par une conversion",
+      "moved": "déplacé dans le dossier de sortie",
       "deleted": "supprimé depuis Surco",
       "restored-over": "mis de côté en restaurant un autre"
     },
@@ -446,6 +447,7 @@
       "all": "Tout",
       "replaced": "Remplacés",
       "renamed": "Renommés",
+      "moved": "Déplacés",
       "deleted": "Supprimés",
       "restored-over": "Mis de côté"
     },
@@ -463,7 +465,7 @@
     "normalizeSkipped": "Impossible de mesurer le loudness de « {{name}} », il a été converti sans normalisation.",
     "normalizeSkippedMany": "Impossible de mesurer le loudness de {{count}} morceaux, ils ont été convertis sans normalisation.",
     "keptAsIs": "« {{name}} » reste tel quel car « Conserver les MP3 et M4A tels quels » est activé avec « À côté de l’original ».",
-    "originalKept": "« {{name}} » a été converti, mais l’original n’a pas pu être retiré et reste dans son dossier.",
+    "originalKept": "« {{name}} » a été converti et l’original reste dans son dossier.",
     "originalHeld": "« {{name}} » a été converti, mais l’original reste dans son dossier car {{programs}} l’utilise encore.",
     "originalHeldRenamed": "« {{name}} » a son nouveau nom, mais l’original reste dans son dossier car {{programs}} l’utilise encore.",
     "nameHeld": "« {{name}} » garde son nom car {{programs}} l’utilise et ne peut pas suivre un nouveau nom.",
@@ -2069,6 +2071,10 @@
     "outputFormatHint": "« Comme la source » garde chaque fichier dans son propre format, donc un lot mixte n’est jamais réencodé. AIFF/WAV/FLAC/ALAC sont sans perte (FLAC et ALAC compressés) ; le MP3 est plus léger. Un fichier déjà dans le format est copié sans réencodage.",
     "clearListAfterConvert": "Vider la liste à la fin d’un lot",
     "clearListAfterConvertHint": "Les morceaux convertis quittent la liste, avec Annuler. Ceux qui échouent restent.",
+    "removeSourceAfterOutput": "Retirer le fichier source",
+    "removeSourceAfterOutputHint": "Une fois la copie vérifiée, il passe dans Sauvegardes ou à la corbeille.",
+    "removeSourceAfterOutputHintWin": "Une fois la copie vérifiée, il passe dans Sauvegardes ou à la corbeille.",
+    "removeSourceAfterOutputNeverHint": "Une fois la copie vérifiée, il est supprimé définitivement.",
     "keepMp3Sources": "Conserver les MP3 et M4A tels quels",
     "keepMp3SourcesHint": "Les convertir en sans perte ne fait que les alourdir.",
     "keepMp3SourcesInfo": "Avec cette option, les MP3 et M4A gardent leur format et Surco écrit leurs tags vers la destination choisie. Avec « À côté de l’original », il n’y touche pas. Si tu égalises le volume, répares des clics ou coupes le silence, l’audio est quand même réencodé.",
@@ -3921,6 +3927,7 @@
       "hide": "Masquer les fichiers",
       "expires": "Ils s’effacent d’eux-mêmes après {{days}} jours, ou plus tôt s’ils dépassent {{size}}.",
       "renamedTo": "Renommé par une conversion en « {{name}} »",
+      "movedTo": "Déplacé dans le dossier de sortie sous « {{name}} »",
       "replacedBy": "Remplacé par « {{name}} » lors d’une conversion"
     },
     "footer": "Pour chaque logiciel, nous gardons les 5 dernières sauvegardes. Pour les fichiers de musique, {{days}} jours.",

@@ -23,6 +23,7 @@ export interface SyncedDraft extends Record<DjAddKey | DjSyncKey, boolean> {
   keepOutputCopy: boolean
   overwriteOriginal: boolean
   convertBesideOriginal: boolean
+  removeSourceAfterOutput: boolean
   backupPolicy: BackupPolicy
   backupRetentionDays: number
   backupMaxGb: number
@@ -152,6 +153,7 @@ export function pickSynced(s: Settings): SyncedDraft {
     keepOutputCopy: s.keepOutputCopy,
     overwriteOriginal: s.overwriteOriginal,
     convertBesideOriginal: s.convertBesideOriginal,
+    removeSourceAfterOutput: s.removeSourceAfterOutput,
     backupPolicy: s.backupPolicy,
     backupRetentionDays: s.backupRetentionDays,
     backupMaxGb: s.backupMaxGb,

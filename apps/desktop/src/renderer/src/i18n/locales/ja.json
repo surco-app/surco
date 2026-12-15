@@ -426,6 +426,7 @@
     "reason": {
       "replaced": "変換により置き換えられました",
       "renamed": "変換により名前が変更されました",
+      "moved": "出力フォルダーへ移動されました",
       "deleted": "Surcoから削除されました",
       "restored-over": "復元中に一時的に保留されています"
     },
@@ -446,6 +447,7 @@
       "all": "すべて",
       "replaced": "置き換え済み",
       "renamed": "名前変更済み",
+      "moved": "移動済み",
       "deleted": "削除済み",
       "restored-over": "保留中"
     },
@@ -463,7 +465,7 @@
     "normalizeSkipped": "「{{name}}」のラウドネスを測定できなかったため、正規化せずに変換しました。",
     "normalizeSkippedMany": "{{count}} 件のトラックのラウドネスを測定できなかったため、正規化せずに変換しました。",
     "keptAsIs": "「{{name}}」はそのままです。「MP3 と M4A ファイルはそのまま保持」と「元ファイルの横」が有効になっているためです。",
-    "originalKept": "「{{name}}」は変換されましたが、元ファイルを削除できず、元のフォルダーに残っています。",
+    "originalKept": "「{{name}}」は変換され、元ファイルは元のフォルダーに残っています。",
     "originalHeld": "「{{name}}」は変換されましたが、{{programs}} がまだ使用中のため、元ファイルはフォルダーに残っています。",
     "originalHeldRenamed": "「{{name}}」は新しい名前になりましたが、{{programs}} がまだ使用中のため、元ファイルはフォルダーに残っています。",
     "nameHeld": "「{{name}}」は {{programs}} が使用中で新しい名前に追従できないため、名前はそのままです。",
@@ -2069,6 +2071,10 @@
     "outputFormatHint": "「ソースと同じ」は各ファイルを元のフォーマットのまま保持するため、混在バッチが再エンコードされることはありません。AIFF/WAV/FLAC/ALACはロスレス（FLACとALACは圧縮）で、MP3はサイズが小さいです。すでにそのフォーマットのファイルは再エンコードせずにコピーされます。",
     "clearListAfterConvert": "バッチ完了後にリストを空にする",
     "clearListAfterConvertHint": "変換できたトラックはリストから外れ、取り消せます。失敗したものは残ります。",
+    "removeSourceAfterOutput": "元のファイルを取り除く",
+    "removeSourceAfterOutputHint": "コピーを確認できたら、元のファイルは「バックアップ」かゴミ箱へ移動します。",
+    "removeSourceAfterOutputHintWin": "コピーを確認できたら、元のファイルは「バックアップ」かごみ箱へ移動します。",
+    "removeSourceAfterOutputNeverHint": "コピーを確認できたら、元のファイルは完全に削除されます。",
     "keepMp3Sources": "MP3 と M4A ファイルはそのまま保持",
     "keepMp3SourcesHint": "ロスレスに変換してもファイルが大きくなるだけです。",
     "keepMp3SourcesInfo": "これをオンにすると MP3 と M4A は元のフォーマットを保持し、Surco が選択した保存先にタグを書き込みます。「元ファイルの横」の場合はそのままです。ラウドネス正規化、クリック修復、トリミングを行うと、音声は再エンコードされます。",
@@ -3921,6 +3927,7 @@
       "hide": "ファイルを隠す",
       "expires": "{{days}}日後、または{{size}}を超えるとそれより早く自動で削除されます。",
       "renamedTo": "変換により「{{name}}」に名前が変更されました",
+      "movedTo": "「{{name}}」として出力フォルダーへ移動されました",
       "replacedBy": "変換により「{{name}}」に置き換えられました"
     },
     "footer": "各ソフトにつき、直近5件のバックアップを保存します。音楽ファイルは{{days}}日間です。",

@@ -28,6 +28,7 @@ import {
   type Expected,
   fileInvariants,
   libraryInvariants,
+  looseSourceBroken,
   markerLagMs,
   originalBroken,
   pointingAt,
@@ -93,8 +94,9 @@ const sameFormat = (cell: Cell, source: string): boolean =>
 // Every cell's track is listed in the seeded libraries, so it is a library track and has no
 // destination: in its own format it is updated where it is, in another it is written in its
 // own folder and the old file retired, ALAC too. A conversion sent to Music lands where Music
-// files it, as before.
-const inPlace = (cell: Cell, source: string): boolean => sameFormat(cell, source) || !toMusic(cell)
+// files it, as before. A loose cell's track is in no library, so it goes to its destination.
+const inPlace = (cell: Cell, source: string): boolean =>
+  !cell.loose && (sameFormat(cell, source) || !toMusic(cell))
 
 function writtenPath(cell: Cell, source: string, outputDir: string): string {
   const ext = EXTENSION[cell.target]
@@ -268,7 +270,7 @@ export async function runGroup(group: CellGroup, hooks: RunHooks = {}): Promise<
   )
   const witnesses = witnessesOf(root, sources)
   startMusic(first, root)
-  const set = buildLibraries(root, first.programs, sources, {
+  const set = buildLibraries(root, first.programs, first.loose ? [] : sources, {
     ...LIBRARY_EXTRA[first.id],
     prefix: hooks.prefix,
   })
@@ -410,6 +412,14 @@ export async function runFixture(
           ...nameKeptInvariants(cell, source.path, surco.namesHeld),
           ...fileInvariants(cell, witness, finalPath, source.coverSha1),
           ...libraryInvariants(cell, set, track, expected),
+          ...(cell.loose
+            ? looseSourceBroken({
+                status: verdict?.status,
+                sourcePath: source.path,
+                removes: cellSettings(cell).removeSourceAfterOutput === true,
+                originals: await surco.trash.list(),
+              })
+            : []),
           ...originalBroken({
             status: verdict?.status,
             sourcePath: source.path,
