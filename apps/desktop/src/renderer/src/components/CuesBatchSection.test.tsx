@@ -134,7 +134,6 @@ function setup(
           gridCheckOf={(contentId) => (contentId === '103' ? LATE : ON_BEATS)}
           onShowBadGrid={onShowBadGrid}
           onShowMarked={onShowMarked}
-          onOpen={vi.fn()}
           onPhrases={onPhrases}
           onRestoreComments={onRestoreComments}
           onRecomposeComments={onRecomposeComments}
@@ -1344,7 +1343,6 @@ describe('Cues over several selected tracks', () => {
             gridCheckOf={() => ON_BEATS}
             onShowMarked={vi.fn()}
             onShowBadGrid={vi.fn()}
-            onOpen={vi.fn()}
             onPhrases={vi.fn()}
             onRestoreComments={vi.fn()}
             onRecomposeComments={vi.fn()}

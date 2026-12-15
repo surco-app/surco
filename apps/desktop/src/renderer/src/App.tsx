@@ -4557,32 +4557,12 @@ export default function App(): React.JSX.Element {
     setFilterSelection({ ...filterSelection, attention: AUTO_MARK_FILTERS[kind] })
     setAutoMarkBatch({ list: openList, ids: new Set(cueTargets.map((t) => t.contentId)) })
   })
-  // Opening a track set aside by a batch replaces the selection the batch ran on. It is kept
-  // while that one track stays selected, so the DJ goes back to the batch as they left it.
-  const [openedFrom, setOpenedFrom] = useState<{ selection: typeof selection; id: string } | null>(
-    null,
-  )
-  const openCueTrack = useStableCallback((contentId: string) => {
-    const track = selectedTracks.find((t) => playlistScope?.contentOf.get(t.id) === contentId)
-    if (!track) return
-    setOpenedFrom({ selection, id: track.id })
-    onSelectTrack(track.id, {})
+  // The node is in the tree only while To review is shown in Settings and this program has
+  // something in it: the grid block offers no way to a list that is not there.
+  const toReviewNode = browser.tree?.find((n) => n.id === TO_REVIEW_ID)
+  const showGridReview = useStableCallback(() => {
+    if (toReviewNode) selectPlaylist(toReviewNode, [])
   })
-  const onOpened =
-    openedFrom !== null && selection.ids.length === 1 && selection.ids[0] === openedFrom.id
-  // Any selection the DJ makes after that is their own: coming back to the same track by a
-  // click must not offer a batch they had already left.
-  if (openedFrom && !onOpened) setOpenedFrom(null)
-  const backToSelection =
-    openedFrom && onOpened
-      ? {
-          count: openedFrom.selection.ids.length,
-          back: () => {
-            setSelection(openedFrom.selection)
-            setOpenedFrom(null)
-          },
-        }
-      : undefined
   const autoMarkSelected = useStableCallback(() => {
     const ids = selectedTracks.flatMap((t) => {
       const contentId = playlistScope?.contentOf.get(t.id)
@@ -7877,8 +7857,7 @@ export default function App(): React.JSX.Element {
                               cueGridCheckOf={cueGridCheckOf}
                               onShowBadGrid={showBadGrid}
                               onShowMarked={showMarked}
-                              onOpenCueTrack={openCueTrack}
-                              backToSelection={backToSelection}
+                              onShowGridReview={toReviewNode ? showGridReview : undefined}
                               cueActionsRef={cueActionsRef}
                               libraryIndex={libraryIndex}
                               libraryLoading={libraryLoading}

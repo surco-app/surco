@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import type { DropProposal } from '../../../shared/autoCue'
 import {
   type CueDraft,
@@ -323,10 +323,6 @@ export function gridAdjusts(): ReadonlyMap<string, GridAdjust> {
   return adjusts
 }
 
-export function useGridAdjusts(): ReadonlyMap<string, GridAdjust> {
-  return useSyncExternalStore(subscribeCueDrafts, gridAdjusts)
-}
-
 export function keepGridAdjust(contentId: string, adjust: GridAdjust): void {
   adjusts = new Map(adjusts).set(contentId, adjust)
   notify()
@@ -348,30 +344,19 @@ function undoable(contentId: string) {
     : null
 }
 
-function savedGridAdjusts(contentIds: string[]): GridBefore[] {
-  return contentIds.flatMap((contentId) => {
-    const adjust = adjusts.get(contentId)
-    return adjust?.kind === 'adjusted' && adjust.saved && adjust.was ? [adjust.was] : []
-  })
-}
-
 // An adjustment still waiting to be saved: its draft is the one the batch left. Saved or
 // discarded from anywhere else, it is no longer pending.
 export function pendingGridAdjusts(contentIds: string[]): string[] {
   return contentIds.filter((contentId) => undoable(contentId) !== null)
 }
 
-export function usePendingGridAdjusts(contentIds: string[]): number {
-  return useSyncExternalStore(subscribeCueDrafts, () => pendingGridAdjusts(contentIds).length)
-}
-
-export function undoableGridAdjusts(contentIds: string[]): string[] {
-  const saved = new Set(savedGridAdjusts(contentIds).map((s) => s.contentId))
-  return contentIds.filter((contentId) => saved.has(contentId) || undoable(contentId) !== null)
-}
-
-export function useGridAdjustsUndoable(contentIds: string[]): boolean {
-  return useSyncExternalStore(subscribeCueDrafts, () => undoableGridAdjusts(contentIds).length > 0)
+// Read as text: a snapshot must be the same value while nothing changed, and a list made
+// anew on every read never is.
+export function usePendingGridAdjusts(contentIds: string[]): string[] {
+  const pending = useSyncExternalStore(subscribeCueDrafts, () =>
+    JSON.stringify(pendingGridAdjusts(contentIds)),
+  )
+  return useMemo<string[]>(() => JSON.parse(pending), [pending])
 }
 
 export function undoGridAdjusts(contentIds: string[]): void {

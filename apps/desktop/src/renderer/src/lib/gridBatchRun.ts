@@ -19,11 +19,27 @@ export interface GridBatchRun {
 // come back to, and a batch off a NAS goes on for minutes meanwhile.
 let run: GridBatchRun | null = null
 let running: Promise<{ saved: boolean | null }> | null = null
+// Beside the run for the same reason: a save that fails after the block was left would be
+// told to a block that is no longer there.
+let saveFailed = false
 const listeners = new Set<() => void>()
+
+function notify(): void {
+  for (const listener of listeners) listener()
+}
 
 function tell(next: GridBatchRun | null): void {
   run = next
-  for (const listener of listeners) listener()
+  notify()
+}
+
+export function tellGridSaveFailed(failed: boolean): void {
+  saveFailed = failed
+  notify()
+}
+
+export function useGridSaveFailed(): boolean {
+  return useSyncExternalStore(subscribe, () => saveFailed)
 }
 
 function subscribe(listener: () => void): () => void {
@@ -45,6 +61,7 @@ export function runGridBatch(
   if (running) return running
   if (targets.length === 0) return Promise.resolve({ saved: null })
   const total = targets.length
+  saveFailed = false
   tell({ index: 0, total, label: targets[0].label })
   const mine = (async () => {
     try {
@@ -52,7 +69,9 @@ export function runGridBatch(
         tell({ index, total, label: target.label }),
       )
       await keepGridAsides(targets)
-      return { saved: await saveAdjustedGrids(client, targets, settings) }
+      const saved = await saveAdjustedGrids(client, targets, settings)
+      saveFailed = saved === false
+      return { saved }
     } finally {
       running = null
       tell(null)

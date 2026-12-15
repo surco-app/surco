@@ -283,7 +283,6 @@ function renderEditor(
     filesOpen?: boolean
     libraryCopyAction?: React.ComponentProps<typeof Editor>['libraryCopyAction']
     selectedTracks?: TrackItem[]
-    backToSelection?: React.ComponentProps<typeof Editor>['backToSelection']
   } = {},
 ): {
   client: ReturnType<typeof createQueryClient>
@@ -378,7 +377,6 @@ function renderEditor(
         onDestinationChange={onDestinationChange}
         rememberedPick={props.rememberedPick}
         selectedTracks={props.selectedTracks}
-        backToSelection={props.backToSelection}
         onDeriveTags={onDeriveTags}
         onApplyTitleFormat={onApplyTitleFormat}
         onAddToAppleMusic={vi.fn()}
@@ -11286,23 +11284,5 @@ describe('Editor two buttons', () => {
       fireEvent.click(screen.getByTestId('process-format-toggle'))
       expect(screen.queryByTestId('process-destination-folder')).toBeNull()
     })
-  })
-})
-
-// A track opened from a batch's list replaced the selection the batch ran on, and the DJ in
-// the middle of fixing grids had no way back to it.
-describe('Editor on a track opened from a selection', () => {
-  it('offers the way back to the selection, by its count', () => {
-    const back = vi.fn()
-    renderEditor({ id: 'a' }, 'wav', { backToSelection: { count: 12, back } })
-    const button = screen.getByTestId('editor-back-to-selection')
-    expect(button).toHaveTextContent('12')
-    fireEvent.click(button)
-    expect(back).toHaveBeenCalledTimes(1)
-  })
-
-  it('offers no way back on a track selected by itself', () => {
-    renderEditor({ id: 'a' })
-    expect(screen.queryByTestId('editor-back-to-selection')).toBeNull()
   })
 })

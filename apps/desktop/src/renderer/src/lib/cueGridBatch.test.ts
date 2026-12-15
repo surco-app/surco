@@ -578,6 +578,53 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     expect(gridAdjusts().get('201')?.kind).toBe('adjusted')
   })
 
+  // The entry said «for you to review by hand» of a grid that has since been put right: the
+  // list went on asking the DJ to look at a track with nothing left to look at.
+  it('takes out of To review a track it had set aside and now finds on the beats or adjusts', async () => {
+    const reads = { '201': readOn('201', LATE), '202': readOn('202', ON_TIME) }
+    const { client } = saving(reads)
+    keepHandDraft(reads['201'], reads['201'].cues[0].ms + 40)
+    const aside = (contentId: string) => ({
+      ...targetOf(contentId),
+      at: 1,
+      state: { kind: 'aside' as const, reason: { kind: 'cueJump' as const, ms: 41 } },
+    })
+    reviews.entries = [aside('201'), aside('202')]
+    await adjustGrids(client, ['201', '202'].map(targetOf), settings)
+    expect(gridAdjusts().get('201')?.kind).toBe('adjusted')
+    expect(gridAdjusts().get('202')?.kind).toBe('fine')
+    expect(reviews.entries).toEqual([])
+  })
+
+  it('keeps in To review a track it sets aside again', async () => {
+    const { client } = saving({ '203': readOn('203', CLUB_ROBBERS) })
+    window.api.cues.gridFit = vi.fn<Api['cues']['gridFit']>(async () => ({
+      bpm: 137.9,
+      firstMs: 0,
+    }))
+    reviews.entries = [
+      { ...targetOf('203'), at: 1, state: { kind: 'aside', reason: { kind: 'cueJump', ms: 41 } } },
+    ]
+    await runGridBatch(client, [targetOf('203')], settings)
+    expect(entryOf('203')).toMatchObject({ state: { kind: 'aside', reason: { kind: 'tempo' } } })
+  })
+
+  // Left pending because the track had changes of the DJ waiting, the adjustment is theirs to
+  // save. Saved on their word it is a grid Surco moved all the same, so it gets its entry.
+  it('saves the pending ones when the DJ asks, and leaves each its entry with the way back', async () => {
+    const read = readOn('201', LATE)
+    const { client, save } = saving({ '201': read })
+    const hand = keepHandDraft(read, read.cues[0].ms + 40)
+    await adjustGrids(client, [targetOf('201')], settings)
+    expect(await saveAdjustedGrids(client, [targetOf('201')], settings)).toBeNull()
+    expect(await saveAdjustedGrids(client, [targetOf('201')], settings, 'pending')).toBe(true)
+    expect(save).toHaveBeenCalledTimes(1)
+    expect([...unsavedCueTracks()]).toEqual([])
+    const entry = entryOf('201')
+    expect(entry?.state.kind).toBe('adjusted')
+    expect(entry?.state.kind === 'adjusted' && entry.state.was.cues[0].ms).toBe(hand.cues[0].ms)
+  })
+
   // The way back lived in the session only, so closing Surco made every batch permanent.
   it('undoes from the entries alone, after a restart, and takes the set-aside ones out too', async () => {
     const read = readOn('201', LATE)

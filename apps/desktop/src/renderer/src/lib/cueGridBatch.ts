@@ -135,6 +135,7 @@ export async function adjustGrids(
 ): Promise<void> {
   const reviews = await storedReviews(client)
   const adjusted = adjustedIn(reviews)
+  const asides = new Set(reviews.entries.filter((e) => !isAdjusted(e)).map((e) => e.contentId))
   for (const [i, target] of targets.entries()) {
     if (i > 0) await new Promise((resolve) => setTimeout(resolve, 0))
     onTrack?.(i, target)
@@ -154,7 +155,12 @@ export async function adjustGrids(
         continue
       }
     }
-    keepGridAdjust(contentId, await adjustOne(client, target, settings))
+    const result = await adjustOne(client, target, settings)
+    keepGridAdjust(contentId, result)
+    // What it was set aside for is no longer so: left in To review, the entry would go on
+    // asking the DJ to look by hand at a grid that needs nothing.
+    if (asides.has(contentId) && (result.kind === 'fine' || result.kind === 'adjusted'))
+      await window.api.gridReviews.remove([contentId])
   }
 }
 
@@ -185,7 +191,7 @@ export async function keepGridAsides(targets: AutoMarkTarget[]): Promise<void> {
   if (asides.length > 0) await window.api.gridReviews.add(asides)
 }
 
-const savableOf = async (contentIds: string[]) => {
+export const savableOf = async (contentIds: string[]) => {
   const gated = contentIds.some((id) => cueProgramOf(id).collectionGate !== null)
   const canSave = !gated || (await askTraktorCanSave())
   return (contentId: string) => canSave || cueProgramOf(contentId).collectionGate === null
@@ -197,21 +203,22 @@ const savableOf = async (contentIds: string[]) => {
 // and the queue would make one save of theirs and this one. Null with nothing to save.
 // rekordbox answers a save it refuses with a notice and not an error, so each written track
 // is read again: one that did not take the grid is set aside, never counted as saved.
+// With 'pending' it is the DJ asking to save what was left waiting, so theirs go too.
 export async function saveAdjustedGrids(
   client: QueryClient,
   targets: AutoMarkTarget[],
   settings: TwinSettings,
+  which: 'untouched' | 'pending' = 'untouched',
 ): Promise<boolean | null> {
   const mine = targets.flatMap((target) => {
     const adjust = gridAdjusts().get(target.contentId)
     const kept = keptDrafts().find((d) => d.contentId === target.contentId)
     return adjust?.kind === 'adjusted' &&
-      adjust.before === null &&
       !adjust.saved &&
       adjust.was &&
       adjust.measured &&
       kept?.draft === adjust.after &&
-      !kept.onQueue
+      (which === 'pending' || (adjust.before === null && !kept.onQueue))
       ? [{ target, adjust, was: adjust.was, measured: adjust.measured }]
       : []
   })
