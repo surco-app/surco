@@ -943,58 +943,20 @@ describe('TrackContextMenu with several tracks selected', () => {
     for (const id of singleIds) expect(screen.getByTestId(id)).not.toHaveAttribute('aria-disabled')
   })
 
-  // A menu whose items come and go with the selection has to be read again every time; the
-  // items stay where they are and the ones that would touch only the clicked row grey out.
-  it('keeps the same entries over a selection and greys out the ones that act on one track', () => {
+  // Greyed items over a selection had to be read past every time; what is left acts on every
+  // selected track, so nothing in the menu needs explaining.
+  it('shows over a selection only what acts on every selected track, so nothing greyed has to be read past', () => {
     renderMenu({ ...everything, multi: true })
-    expect(shownIds()).toEqual(singleIds)
-    for (const id of [
-      'track-menu-play',
-      'track-menu-search',
-      'track-menu-search-web',
-      'track-menu-copy-meta',
-      'track-menu-startover',
-      'track-menu-start-session',
-      'track-menu-insert-separator',
-      'track-menu-remove-separator',
-      'track-menu-reveal',
-      'track-menu-open',
-      'track-menu-copy',
-      'track-menu-info',
-      'track-menu-backup',
-    ])
-      expect(screen.getByTestId(id)).toHaveAttribute('aria-disabled', 'true')
-    for (const id of [
+    const expected = [
       'track-menu-convert',
       'track-menu-paste-meta',
       'track-menu-add-to',
       'track-menu-unmatch',
       'track-menu-remove-from',
       'track-menu-trash',
-    ])
-      expect(screen.getByTestId(id)).not.toHaveAttribute('aria-disabled')
-  })
-
-  // Over a selection the reason is the selection itself, so the collection's hint would
-  // name the wrong one.
-  it('gives no collection hint for the separator over a selection', () => {
-    renderMenu({
-      ...everything,
-      playlist: { ...everything.playlist, canInsertSeparator: false },
-      multi: true,
-    })
-    expect(screen.getByTestId('track-menu-insert-separator')).not.toHaveTextContent(
-      'Your collection has no separator to copy',
-    )
-  })
-
-  it('never runs a greyed-out item over a selection', () => {
-    const props = renderMenu({ ...everything, multi: true })
-    fireEvent.click(screen.getByTestId('track-menu-search'))
-    fireEvent.click(screen.getByTestId('track-menu-play'))
-    expect(props.onSearch).not.toHaveBeenCalled()
-    expect(props.onPlay).not.toHaveBeenCalled()
-    expect(props.onClose).not.toHaveBeenCalled()
+    ]
+    expect(shownIds()).toEqual(expected)
+    for (const id of expected) expect(screen.getByTestId(id)).not.toHaveAttribute('aria-disabled')
   })
 
   it('keeps merging blocks, because it joins every selected block and not just the clicked row', () => {
@@ -1040,7 +1002,7 @@ describe('TrackContextMenu dividers', () => {
   it('never opens with a divider over a selection with nothing to paste or match', () => {
     renderMenu({ multi: true })
     expect(isDivider(menuChildren()[0])).toBe(false)
-    expect(screen.getAllByRole('separator')).toHaveLength(3)
+    expect(screen.getAllByRole('separator')).toHaveLength(1)
   })
 
   // A divider that opens, closes or doubles up a menu marks a group that is not there, so
@@ -1085,7 +1047,9 @@ describe('TrackContextMenu dividers', () => {
                 children.forEach((el, i) => {
                   expect(isDivider(el) && isDivider(children[i - 1]), `double ${label}`).toBe(false)
                 })
-                expect(screen.getAllByRole('separator'), `count ${label}`).toHaveLength(3)
+                expect(screen.getAllByRole('separator'), `count ${label}`).toHaveLength(
+                  multi ? (canPasteMeta || Object.keys(matching).length > 0 || pl ? 2 : 1) : 3,
+                )
                 combinations += 1
                 cleanup()
               }
@@ -1103,12 +1067,9 @@ describe('TrackContextMenu find similar', () => {
   })
 
   // The list is for one seed track; with several selected there is no single track to compare.
-  it('is disabled with several tracks selected', () => {
-    const onFindSimilar = vi.fn()
-    renderMenu({ onFindSimilar, multi: true })
-    fireEvent.click(screen.getByTestId('track-menu-similar'))
-    expect(screen.getByTestId('track-menu-similar')).toHaveAttribute('aria-disabled', 'true')
-    expect(onFindSimilar).not.toHaveBeenCalled()
+  it('is not offered with several tracks selected', () => {
+    renderMenu({ onFindSimilar: vi.fn(), multi: true })
+    expect(screen.queryByTestId('track-menu-similar')).not.toBeInTheDocument()
   })
 
   // While the engine downloads there is nothing to rank with, and nothing to ask either.

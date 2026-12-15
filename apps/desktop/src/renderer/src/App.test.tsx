@@ -7357,14 +7357,14 @@ describe('App source playlists', () => {
       )
     })
 
-    it('greys out the one-track items in the menu of a multi-selection, like copying a single path', async () => {
+    it('shows only the items that act on the whole selection in the menu of a multi-selection', async () => {
       await openFactory(matchingReads)
       fireEvent.click(rowTitled('Alpha'))
       fireEvent.click(rowTitled('Bravo'), { metaKey: true })
       fireEvent.contextMenu(rowTitled('Bravo'))
       await screen.findByTestId('track-menu-add-to')
-      expect(screen.getByTestId('track-menu-copy')).toHaveAttribute('aria-disabled', 'true')
-      expect(screen.getByTestId('track-menu-info')).toHaveAttribute('aria-disabled', 'true')
+      expect(screen.queryByTestId('track-menu-copy')).toBeNull()
+      expect(screen.queryByTestId('track-menu-info')).toBeNull()
     })
 
     it('offers no unpairing on a track that is not a partner of the chosen one', async () => {

@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { SourceNode } from '../../../shared/types'
@@ -504,6 +504,300 @@ export function TrackContextMenu({
     onClose()
   }
 
+  // Over a selection the items that act on one track are left out instead of greyed, so the
+  // menu reads only what the click does to every selected track.
+  const groups = [
+    !multi &&
+      decks && [
+        ...(['a', 'b'] as const).map((deck) => (
+          <MenuItem
+            key={`load-${deck}`}
+            onHover={leaveSub}
+            testid={`track-menu-load-${deck}`}
+            label={tr(deck === 'a' ? 'player.loadA' : 'player.loadB')}
+            shortcut={decks.keys[deck]}
+            disabled={decks.off !== undefined}
+            hint={decks.off}
+            onClick={() => run(() => decks.onLoad(deck))}
+          />
+        )),
+        <MenuItem
+          key="edit"
+          onHover={leaveSub}
+          testid="track-menu-edit"
+          label={tr('player.edit')}
+          shortcut={decks.keys.edit}
+          onClick={() => run(decks.onEdit)}
+        />,
+      ],
+    [
+      !multi && (
+        <MenuItem
+          key="play"
+          onHover={leaveSub}
+          testid="track-menu-play"
+          label={tr(playing ? 'player.pause' : 'player.play')}
+          onClick={() => run(() => onPlay(track))}
+        />
+      ),
+      <MenuItem
+        key="convert"
+        onHover={leaveSub}
+        testid="track-menu-convert"
+        label={convertLabel}
+        disabled={!canConvert}
+        onClick={() => run(onConvert)}
+      />,
+    ],
+    [
+      !multi && (
+        <MenuItem
+          key="search"
+          onHover={leaveSub}
+          testid="track-menu-search"
+          label={tr('trackList.context.search')}
+          onClick={() => run(() => onSearch(track.id))}
+        />
+      ),
+      !multi && (
+        <MenuItem
+          key="search-web"
+          onHover={leaveSub}
+          testid="track-menu-search-web"
+          label={tr('trackList.context.searchWeb')}
+          onClick={() => run(() => onSearchWeb(track))}
+        />
+      ),
+      !multi && (
+        <MenuItem
+          key="copy-meta"
+          onHover={leaveSub}
+          testid="track-menu-copy-meta"
+          label={tr('trackList.context.copyMeta')}
+          onClick={() => run(() => onCopyMeta(track))}
+        />
+      ),
+      canPasteMeta && (
+        <MenuItem
+          key="paste-meta"
+          onHover={leaveSub}
+          testid="track-menu-paste-meta"
+          label={tr('trackList.context.pasteMeta')}
+          onClick={() => run(() => onPasteMeta(track))}
+        />
+      ),
+      !multi && (
+        <MenuItem
+          key="startover"
+          onHover={leaveSub}
+          testid="track-menu-startover"
+          label={tr('trackList.context.startOver')}
+          onClick={() => run(() => onStartOver(track))}
+        />
+      ),
+      playlist && (
+        <div key="add-to" className="relative">
+          <MenuItem
+            testid="track-menu-add-to"
+            label={`${tr('sources.menu.addTo')} ›`}
+            expanded={openSub}
+            onHover={hoverSub}
+            onClick={hoverSub}
+          />
+          {openSub && (
+            <div
+              ref={subRef}
+              role="menu"
+              aria-label={tr('sources.menu.addTo')}
+              data-testid="track-menu-playlists"
+              data-playlist-list
+              onPointerEnter={keepSub}
+              data-side={sub.side}
+              style={{ top: sub.top, maxHeight: window.innerHeight - 2 * EDGE }}
+              className={`${MENU_SURFACE} absolute max-w-[320px] min-w-[220px] overflow-y-auto ${
+                sub.side === 'right' ? 'left-full ml-1' : 'right-full mr-1'
+              }`}
+            >
+              <PlaylistItems
+                targets={playlist.targets}
+                depth={0}
+                side={sub.side}
+                onPick={(node) => run(() => playlist.onAddTo(node))}
+              />
+            </div>
+          )}
+        </div>
+      ),
+      !multi && playlist && playlist.openName !== null && (
+        <MenuItem
+          key="insert-separator"
+          onHover={leaveSub}
+          testid="track-menu-insert-separator"
+          label={tr('sources.menu.insertSeparator')}
+          disabled={!playlist.canInsertSeparator}
+          hint={playlist.canInsertSeparator ? undefined : tr('sources.edit.refused.noSeparator')}
+          onClick={() => run(playlist.onInsertSeparator)}
+        />
+      ),
+      !multi && playlist && playlist.openName !== null && playlist.onRemoveSeparatorAbove && (
+        <MenuItem
+          key="remove-separator"
+          onHover={leaveSub}
+          testid="track-menu-remove-separator"
+          label={tr('sources.menu.removeSeparatorAbove')}
+          onClick={() => run(() => playlist.onRemoveSeparatorAbove?.())}
+        />
+      ),
+      !multi && onStartSession && (
+        <MenuItem
+          key="start-session"
+          onHover={leaveSub}
+          testid="track-menu-start-session"
+          label={tr('trackList.context.startSession')}
+          onClick={() => run(() => onStartSession(track))}
+        />
+      ),
+      onMatch && (
+        <MenuItem
+          key="matching"
+          onHover={leaveSub}
+          testid="track-menu-matching"
+          label={tr(
+            matchesBlock ? 'trackList.context.matchingBlock' : 'trackList.context.matching',
+          )}
+          onClick={() => run(onMatch)}
+        />
+      ),
+      !multi && onFindSimilar && (
+        <MenuItem
+          key="similar"
+          onHover={leaveSub}
+          testid="track-menu-similar"
+          label={tr('trackList.context.similar')}
+          disabled={findSimilarDisabled}
+          onClick={() => run(onFindSimilar)}
+        />
+      ),
+      onUnmatch && (
+        <MenuItem
+          key="unmatch"
+          onHover={leaveSub}
+          testid="track-menu-unmatch"
+          label={tr('trackList.context.unmatch')}
+          onClick={() => run(onUnmatch)}
+        />
+      ),
+      onReverseMatch && (
+        <MenuItem
+          key="reverse-match"
+          onHover={leaveSub}
+          testid="track-menu-reverse-match"
+          label={tr('trackList.context.reverseMatch')}
+          onClick={() => run(onReverseMatch)}
+        />
+      ),
+      onLeaveMatch && (
+        <MenuItem
+          key="leave-match"
+          onHover={leaveSub}
+          testid="track-menu-leave-match"
+          label={tr('trackList.context.leaveMatch')}
+          onClick={() => run(onLeaveMatch)}
+        />
+      ),
+      onMergeMatch && (
+        <MenuItem
+          key="merge-match"
+          onHover={leaveSub}
+          testid="track-menu-merge-match"
+          label={tr('trackList.context.mergeMatch')}
+          onClick={() => run(onMergeMatch)}
+        />
+      ),
+    ],
+    !multi && [
+      <MenuItem
+        key="reveal"
+        onHover={leaveSub}
+        testid="track-menu-reveal"
+        label={tr(isWin ? 'trackList.context.revealWin' : 'trackList.context.reveal')}
+        onClick={() => run(() => window.api.reveal(track.inputPath))}
+      />,
+      <MenuItem
+        key="open"
+        onHover={leaveSub}
+        testid="track-menu-open"
+        label={tr('trackList.context.open')}
+        onClick={() => run(() => window.api.openFile(track.inputPath))}
+      />,
+      <MenuItem
+        key="copy"
+        onHover={leaveSub}
+        testid="track-menu-copy"
+        label={tr('trackList.context.copyPath')}
+        onClick={() => run(() => onCopyPath(track))}
+      />,
+      <MenuItem
+        key="info"
+        onHover={leaveSub}
+        testid="track-menu-info"
+        label={tr('trackList.context.info')}
+        onClick={() => run(() => onInfo(track))}
+      />,
+      hasBackup && onOpenBackup && (
+        <MenuItem
+          key="backup"
+          onHover={leaveSub}
+          testid="track-menu-backup"
+          label={tr('trackList.context.backup')}
+          onClick={() => run(() => onOpenBackup(track))}
+        />
+      ),
+    ],
+    [
+      !musicTab && !(playlist && playlist.openName !== null) && (
+        <MenuItem
+          key="remove"
+          onHover={leaveSub}
+          testid="track-menu-remove"
+          label={removeLabel ?? tr('trackList.context.remove')}
+          onClick={() => run(() => onRemove(track.id))}
+        />
+      ),
+      playlist && playlist.openName !== null && (
+        <MenuItem
+          key="remove-from"
+          onHover={leaveSub}
+          testid="track-menu-remove-from"
+          danger
+          label={tr('sources.menu.removeFrom', { name: playlist.openName })}
+          onClick={() => run(playlist.onRemove)}
+        />
+      ),
+      musicTab ? (
+        <MenuItem
+          key="delete"
+          onHover={leaveSub}
+          testid="track-menu-delete"
+          danger
+          label={tr('trackList.context.delete')}
+          onClick={() => run(() => onTrash(track))}
+        />
+      ) : (
+        <MenuItem
+          key="trash"
+          onHover={leaveSub}
+          testid="track-menu-trash"
+          danger
+          label={tr(isWin ? 'trackList.context.trashWin' : 'trackList.context.trash')}
+          onClick={() => run(() => onTrash(track))}
+        />
+      ),
+    ],
+  ]
+    .map((group) => (group || []).filter(Boolean))
+    .filter((group) => group.length > 0)
+
   // On the body, out of the list's stacking context: inside it the panel divider beside the
   // list drew across the menu and took the clicks in its grip.
   return createPortal(
@@ -545,273 +839,13 @@ export function TrackContextMenu({
         style={{ top: pos.y, left: pos.x }}
         className={`${MENU_SURFACE} absolute min-w-[210px] max-w-[320px]`}
       >
-        {decks && (
-          <>
-            {(['a', 'b'] as const).map((deck) => (
-              <MenuItem
-                key={deck}
-                onHover={leaveSub}
-                testid={`track-menu-load-${deck}`}
-                label={tr(deck === 'a' ? 'player.loadA' : 'player.loadB')}
-                shortcut={decks.keys[deck]}
-                disabled={multi || decks.off !== undefined}
-                hint={decks.off}
-                onClick={() => run(() => decks.onLoad(deck))}
-              />
-            ))}
-            <MenuItem
-              onHover={leaveSub}
-              testid="track-menu-edit"
-              label={tr('player.edit')}
-              shortcut={decks.keys.edit}
-              disabled={multi}
-              onClick={() => run(decks.onEdit)}
-            />
-            <hr className="my-1 h-px border-0 bg-[var(--color-line)]" />
-          </>
-        )}
-        <MenuItem
-          onHover={leaveSub}
-          testid="track-menu-play"
-          label={tr(playing ? 'player.pause' : 'player.play')}
-          disabled={multi}
-          onClick={() => run(() => onPlay(track))}
-        />
-        <MenuItem
-          onHover={leaveSub}
-          testid="track-menu-convert"
-          label={convertLabel}
-          disabled={!canConvert}
-          onClick={() => run(onConvert)}
-        />
-        <hr className="my-1 h-px border-0 bg-[var(--color-line)]" />
-        <MenuItem
-          onHover={leaveSub}
-          testid="track-menu-search"
-          label={tr('trackList.context.search')}
-          disabled={multi}
-          onClick={() => run(() => onSearch(track.id))}
-        />
-        <MenuItem
-          onHover={leaveSub}
-          testid="track-menu-search-web"
-          label={tr('trackList.context.searchWeb')}
-          disabled={multi}
-          onClick={() => run(() => onSearchWeb(track))}
-        />
-        <MenuItem
-          onHover={leaveSub}
-          testid="track-menu-copy-meta"
-          label={tr('trackList.context.copyMeta')}
-          disabled={multi}
-          onClick={() => run(() => onCopyMeta(track))}
-        />
-        {canPasteMeta && (
-          <MenuItem
-            onHover={leaveSub}
-            testid="track-menu-paste-meta"
-            label={tr('trackList.context.pasteMeta')}
-            onClick={() => run(() => onPasteMeta(track))}
-          />
-        )}
-        <MenuItem
-          onHover={leaveSub}
-          testid="track-menu-startover"
-          label={tr('trackList.context.startOver')}
-          disabled={multi}
-          onClick={() => run(() => onStartOver(track))}
-        />
-        {playlist && (
-          <>
-            <div className="relative">
-              <MenuItem
-                testid="track-menu-add-to"
-                label={`${tr('sources.menu.addTo')} ›`}
-                expanded={openSub}
-                onHover={hoverSub}
-                onClick={hoverSub}
-              />
-              {openSub && (
-                <div
-                  ref={subRef}
-                  role="menu"
-                  aria-label={tr('sources.menu.addTo')}
-                  data-testid="track-menu-playlists"
-                  data-playlist-list
-                  onPointerEnter={keepSub}
-                  data-side={sub.side}
-                  style={{ top: sub.top, maxHeight: window.innerHeight - 2 * EDGE }}
-                  className={`${MENU_SURFACE} absolute max-w-[320px] min-w-[220px] overflow-y-auto ${
-                    sub.side === 'right' ? 'left-full ml-1' : 'right-full mr-1'
-                  }`}
-                >
-                  <PlaylistItems
-                    targets={playlist.targets}
-                    depth={0}
-                    side={sub.side}
-                    onPick={(node) => run(() => playlist.onAddTo(node))}
-                  />
-                </div>
-              )}
-            </div>
-            {playlist.openName !== null && (
-              <MenuItem
-                onHover={leaveSub}
-                testid="track-menu-insert-separator"
-                label={tr('sources.menu.insertSeparator')}
-                disabled={multi || !playlist.canInsertSeparator}
-                hint={
-                  multi || playlist.canInsertSeparator
-                    ? undefined
-                    : tr('sources.edit.refused.noSeparator')
-                }
-                onClick={() => run(playlist.onInsertSeparator)}
-              />
-            )}
-            {playlist.openName !== null && playlist.onRemoveSeparatorAbove && (
-              <MenuItem
-                onHover={leaveSub}
-                testid="track-menu-remove-separator"
-                label={tr('sources.menu.removeSeparatorAbove')}
-                disabled={multi}
-                onClick={() => run(() => playlist.onRemoveSeparatorAbove?.())}
-              />
-            )}
-          </>
-        )}
-        {onStartSession && (
-          <MenuItem
-            onHover={leaveSub}
-            testid="track-menu-start-session"
-            label={tr('trackList.context.startSession')}
-            disabled={multi}
-            onClick={() => run(() => onStartSession(track))}
-          />
-        )}
-        {onMatch && (
-          <MenuItem
-            onHover={leaveSub}
-            testid="track-menu-matching"
-            label={tr(
-              matchesBlock ? 'trackList.context.matchingBlock' : 'trackList.context.matching',
-            )}
-            onClick={() => run(onMatch)}
-          />
-        )}
-        {onFindSimilar && (
-          <MenuItem
-            onHover={leaveSub}
-            testid="track-menu-similar"
-            label={tr('trackList.context.similar')}
-            disabled={multi || findSimilarDisabled}
-            onClick={() => run(onFindSimilar)}
-          />
-        )}
-        {onUnmatch && (
-          <MenuItem
-            onHover={leaveSub}
-            testid="track-menu-unmatch"
-            label={tr('trackList.context.unmatch')}
-            onClick={() => run(onUnmatch)}
-          />
-        )}
-        {onReverseMatch && (
-          <MenuItem
-            onHover={leaveSub}
-            testid="track-menu-reverse-match"
-            label={tr('trackList.context.reverseMatch')}
-            onClick={() => run(onReverseMatch)}
-          />
-        )}
-        {onLeaveMatch && (
-          <MenuItem
-            onHover={leaveSub}
-            testid="track-menu-leave-match"
-            label={tr('trackList.context.leaveMatch')}
-            onClick={() => run(onLeaveMatch)}
-          />
-        )}
-        {onMergeMatch && (
-          <MenuItem
-            onHover={leaveSub}
-            testid="track-menu-merge-match"
-            label={tr('trackList.context.mergeMatch')}
-            onClick={() => run(onMergeMatch)}
-          />
-        )}
-        <hr className="my-1 h-px border-0 bg-[var(--color-line)]" />
-        <MenuItem
-          onHover={leaveSub}
-          testid="track-menu-reveal"
-          label={tr(isWin ? 'trackList.context.revealWin' : 'trackList.context.reveal')}
-          disabled={multi}
-          onClick={() => run(() => window.api.reveal(track.inputPath))}
-        />
-        <MenuItem
-          onHover={leaveSub}
-          testid="track-menu-open"
-          label={tr('trackList.context.open')}
-          disabled={multi}
-          onClick={() => run(() => window.api.openFile(track.inputPath))}
-        />
-        <MenuItem
-          onHover={leaveSub}
-          testid="track-menu-copy"
-          label={tr('trackList.context.copyPath')}
-          disabled={multi}
-          onClick={() => run(() => onCopyPath(track))}
-        />
-        <MenuItem
-          onHover={leaveSub}
-          testid="track-menu-info"
-          label={tr('trackList.context.info')}
-          disabled={multi}
-          onClick={() => run(() => onInfo(track))}
-        />
-        {hasBackup && onOpenBackup && (
-          <MenuItem
-            onHover={leaveSub}
-            testid="track-menu-backup"
-            label={tr('trackList.context.backup')}
-            disabled={multi}
-            onClick={() => run(() => onOpenBackup(track))}
-          />
-        )}
-        <hr className="my-1 h-px border-0 bg-[var(--color-line)]" />
-        {!musicTab && !(playlist && playlist.openName !== null) && (
-          <MenuItem
-            onHover={leaveSub}
-            testid="track-menu-remove"
-            label={removeLabel ?? tr('trackList.context.remove')}
-            onClick={() => run(() => onRemove(track.id))}
-          />
-        )}
-        {playlist && playlist.openName !== null && (
-          <MenuItem
-            onHover={leaveSub}
-            testid="track-menu-remove-from"
-            danger
-            label={tr('sources.menu.removeFrom', { name: playlist.openName })}
-            onClick={() => run(playlist.onRemove)}
-          />
-        )}
-        {musicTab ? (
-          <MenuItem
-            onHover={leaveSub}
-            testid="track-menu-delete"
-            danger
-            label={tr('trackList.context.delete')}
-            onClick={() => run(() => onTrash(track))}
-          />
-        ) : (
-          <MenuItem
-            onHover={leaveSub}
-            testid="track-menu-trash"
-            danger
-            label={tr(isWin ? 'trackList.context.trashWin' : 'trackList.context.trash')}
-            onClick={() => run(() => onTrash(track))}
-          />
-        )}
+        {groups.map((group, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: groups never reorder
+          <Fragment key={i}>
+            {i > 0 && <hr className="my-1 h-px border-0 bg-[var(--color-line)]" />}
+            {group}
+          </Fragment>
+        ))}
       </div>
     </div>,
     document.body,
