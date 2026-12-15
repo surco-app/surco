@@ -324,6 +324,11 @@ function walkFlow(
       const last = rule.repeat === 'edge' ? null : rule.repeat
       for (let k = 1; k <= times; k++) {
         const at = start + k * step
+        // Walking forward from an origin in the silence, the next repetitions reach the music.
+        if (step > 0 && at < sounding) {
+          rejected.push({ ...cueOf(beats[at], k), reason: 'start' })
+          continue
+        }
         if (at < sounding || at >= beats.length) {
           if (last !== null) reject(start, step, k, last, at < sounding ? 'start' : 'end')
           break
