@@ -11,8 +11,9 @@ export function BatchProgress({
   track: string
   testid: string
 }) {
+  // As tall as the footer it stands in for, so the block does not jump when a run starts or ends.
   return (
-    <div data-testid={testid} className="mt-3 text-xs text-fg-dim">
+    <div data-testid={testid} className="mt-3 min-h-7 text-xs text-fg-dim">
       <div
         role="progressbar"
         aria-valuemin={0}

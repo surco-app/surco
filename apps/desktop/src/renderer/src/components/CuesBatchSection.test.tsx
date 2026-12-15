@@ -188,6 +188,29 @@ describe('Progress while marking', () => {
     expect(screen.getByTestId('cues-auto-mark-all')).toBeInTheDocument()
   })
 
+  // The count of cues grows with every track the run finds breaks on, so a button naming it
+  // would change width on each one, and accepting halfway would leave the rest unanswered.
+  it('shows only the progress while marking, and the accept and Quitar once the run ends', () => {
+    setup()
+    act(() => {
+      keepMarksDone({ forIds: '103\n104', saved: { '103': 1 }, pending: 0, programs: [], befores: [] })
+      keepAutoMarkRun({ index: 0, total: 2, contentId: '104' })
+      keepAutoMark('103', {
+        kind: 'proposed',
+        proposals: [{ ms: bar(64), sure: true, quietBars: 8 }],
+      })
+    })
+    expect(screen.getByTestId('cues-marks-progress')).toBeInTheDocument()
+    expect(screen.queryByTestId('cues-marks-footer')).toBeNull()
+    expect(screen.queryByTestId('cues-batch-accept')).toBeNull()
+    expect(screen.queryByTestId('cues-batch-discard')).toBeNull()
+    expect(screen.queryByTestId('cues-marks-done')).toBeNull()
+    act(() => keepAutoMarkRun(null))
+    expect(screen.getByTestId('cues-batch-accept')).toBeInTheDocument()
+    expect(screen.getByTestId('cues-batch-discard')).toBeInTheDocument()
+    expect(screen.getByTestId('cues-marks-done')).toBeInTheDocument()
+  })
+
   it('shows the count with no track name when the selection no longer holds the track being marked', () => {
     setup()
     act(() => keepAutoMarkRun({ index: 3, total: 9, contentId: '999' }))
@@ -1105,6 +1128,19 @@ describe('Cues over several selected tracks', () => {
     )
   })
 
+  // Quitar pressed while the accept saves would set apart tracks whose cues are being written,
+  // and what each track ends up as would depend on which finished first.
+  it('turns Quitar off while the accept saves, as every other control of the block', async () => {
+    const { saveRekordboxCues } = setup()
+    let finish = () => {}
+    saveRekordboxCues.mockImplementation(() => new Promise<void>((done) => (finish = done)))
+    proposeBoth()
+    fireEvent.click(screen.getByTestId('cues-batch-accept'))
+    await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalled())
+    expect(screen.getByTestId('cues-batch-discard')).toBeDisabled()
+    await act(async () => finish())
+  })
+
   it('drops an earlier line when the next accept saves nothing, so the line never describes another accept', async () => {
     setup()
     act(() =>
@@ -1198,6 +1234,18 @@ describe('Cues over several selected tracks', () => {
     expect(screen.getByTestId('cues-batch-save')).toBeInTheDocument()
     expect([...unsavedCueTracks()].sort()).toEqual(['103', '104'])
     expect(screen.queryByTestId('cues-marks-done')).toBeNull()
+  })
+
+  // The cues are only in drafts after a refused save: counting the tracks as Ya marcadas would
+  // claim a CALL on every break that no program has, and Marcar would skip them.
+  it('counts no track as marked when the program refuses the accept, so the rows say what the programs hold', async () => {
+    const { saveRekordboxCues } = setup()
+    saveRekordboxCues.mockRejectedValueOnce(new Error('closed'))
+    proposeBoth()
+    fireEvent.click(screen.getByTestId('cues-batch-accept'))
+    await screen.findByTestId('cues-batch-save-failed')
+    expect(screen.getByTestId('cues-marks-count-marked')).toHaveTextContent('0')
+    expect(screen.getByTestId('cues-marks-count-proposed')).toHaveTextContent('2')
   })
 
   it('keeps Marcar for the tracks not marked yet beside the line, so the result does not hide the rest', async () => {

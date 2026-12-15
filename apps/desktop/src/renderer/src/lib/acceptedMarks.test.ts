@@ -248,6 +248,36 @@ describe('saving the marks accepted over a selection', () => {
     expect([...unsavedCueTracks()]).toEqual(['103'])
   })
 
+  // «Ya marcada» says the track has a CALL on every break. Cues only in a draft are not there
+  // yet: the track keeps its proposals until the program has them.
+  it('marks a track only once the program has its cues, so a refused save leaves the proposals', async () => {
+    const { api, client } = setup()
+    vi.mocked(api.cues.save).mockRejectedValueOnce(new Error('locked'))
+    await acceptAndSave(client, ['103'])
+    expect(autoMarkOf('103')).toEqual({ kind: 'proposed', proposals: found(bar(64), bar(128)) })
+  })
+
+  it('marks the saved tracks and leaves the proposals on one held back for its program', async () => {
+    const { client } = setup()
+    await acceptAndSave(client, ['103', '104'], (id) => id !== '104')
+    expect(autoMarkOf('103')).toEqual({ kind: 'marked' })
+    expect(autoMarkOf('104')).toEqual({ kind: 'proposed', proposals: found(bar(64), bar(128)) })
+  })
+
+  // rekordbox shows only the first ten CALLs: a proposal with no room for its CALL is not a cue
+  // saved, and stays waiting as it does in the editor.
+  it('counts only the cues it could place and leaves waiting the proposal the track had no room for', async () => {
+    const loops = Array.from({ length: 9 }, (_, i) => ({
+      ...hot(`l${i}`, bar(150 + i * 4), 0),
+      loop: true,
+    }))
+    const { client } = setup({ reads: { '103': { ...READ, cues: loops } } })
+    const { accepted, result } = await acceptAndSave(client, ['103'])
+    expect(accepted[0].cues).toBe(1)
+    expect(result).toMatchObject({ ok: true })
+    expect(autoMarkOf('103')).toEqual({ kind: 'proposed', proposals: found(bar(128)) })
+  })
+
   // Accept cannot build on a draft left on an older version of the track, and replacing it
   // would lose the DJ's unsaved work: the track is left as it was, proposals included.
   it('leaves untouched and pending a track with a draft of the DJ that accept could not build on', async () => {

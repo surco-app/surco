@@ -287,7 +287,8 @@ describe('accepting Auto marcar over several tracks', () => {
     expect(saved['103'].wanted).toEqual(editorAccept(MIX_IN.id, [bar(64)]))
     expect(saved['104'].wanted).toEqual(editorAccept(MIX_IN.id, [bar(32), bar(96)]))
     expect(saved['103']).toMatchObject({ path: '/m/103.wav', label: '103', fingerprint: 'f0' })
-    expect(autoMarkOf('103')).toEqual({ kind: 'marked' })
+    expect(autoMarkOf('103')).toEqual(proposed(bar(64)))
+    expect(accepted[0].mark).toEqual({ kind: 'marked' })
     expect(api.cues.save).not.toHaveBeenCalled()
   })
 
@@ -393,7 +394,7 @@ describe('accepting Auto marcar over several tracks', () => {
     expect(accepted).toHaveLength(1)
     expect(draftsToSave().map((r) => r.contentId)).toEqual(['103'])
     expect(draftsToSave()[0].wanted).toEqual(editorAccept(MIX_IN.id, [bar(64)]))
-    expect(autoMarkOf('103')).toEqual({ kind: 'proposed', proposals: [doubt(bar(128))] })
+    expect(accepted[0].mark).toEqual({ kind: 'proposed', proposals: [doubt(bar(128))] })
     expect(autoMarkOf('104')).toEqual({ kind: 'proposed', proposals: [doubt(bar(32))] })
   })
 

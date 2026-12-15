@@ -141,7 +141,7 @@ async function acceptOne(
   // build on it: replacing it would lose that work, so the track is left as it is, proposals
   // included, and counted as pending.
   if (!own && unsavedCueTracks().has(target.contentId))
-    return { contentId: target.contentId, cues: 0, after: null, before: null }
+    return { contentId: target.contentId, cues: 0, mark, after: null, before: null }
   const fresh = queued !== null && queued.fingerprint === read.fingerprint
   const baseline = fresh
     ? queued.wanted
@@ -173,12 +173,25 @@ async function acceptOne(
     settings.activeCueFlow,
     manual,
   )
-  if (left.length > 0)
-    keepAutoMark(target.contentId, { kind: 'proposed', proposals: left, grid: mark.grid })
-  else keepAutoMark(target.contentId, { kind: 'marked' })
-  keepAutoMarkAnswered(target.contentId)
+  // A proposal the draft refused (no slot or CALL left) stays waiting, as in the editor, and
+  // only the cues really placed are counted.
+  const refused = withoutCallInBar(carried, accepted.cues, grid)
+  const placed = withoutCallInBar(carried, kept.cues, grid).length - refused.length
+  const waiting = mark.proposals.filter(
+    (p) => left.includes(p) || refused.includes(carried[taken.indexOf(p)]),
+  )
+  const next: AutoMark =
+    waiting.length > 0
+      ? { kind: 'proposed', proposals: waiting, grid: mark.grid }
+      : { kind: 'marked' }
   const wrote = wantedOfDraft(accepted.cues)
-  if (JSON.stringify(wrote) === JSON.stringify(baseline)) return null
+  // Nothing placed: the track holds what the program has, so what it says of the proposals
+  // is already true.
+  if (JSON.stringify(wrote) === JSON.stringify(baseline)) {
+    keepAutoMark(target.contentId, next)
+    return null
+  }
+  keepAutoMarkAnswered(target.contentId)
   keepDraft(
     target.contentId,
     draftKey,
@@ -188,7 +201,8 @@ async function acceptOne(
   )
   return {
     contentId: target.contentId,
-    cues: taken.length,
+    cues: placed,
+    mark: next,
     after: accepted,
     before: own
       ? null

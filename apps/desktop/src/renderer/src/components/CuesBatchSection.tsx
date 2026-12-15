@@ -626,7 +626,10 @@ export function CuesBatchSection({
             track={targets.find((t) => t.contentId === run.contentId)?.label ?? ''}
           />
         )}
-        {(proposals > 0 || marksDone || (!run && unmarkedIds.length > 0)) && (
+        {/* While marking only the progress shows, as Marcar is hidden then: the accept would
+            grow with every track the run finds breaks on, and accepting halfway would leave the
+            rest unanswered. */}
+        {!run && (proposals > 0 || marksDone || unmarkedIds.length > 0) && (
           <div
             data-testid="cues-marks-footer"
             className="mt-3 flex min-h-7 flex-wrap items-center gap-3.5 text-xs"
@@ -707,8 +710,9 @@ export function CuesBatchSection({
                 <button
                   type="button"
                   data-testid="cues-batch-discard"
+                  disabled={busy}
                   onClick={discard}
-                  className="press text-xs text-fg-dim hover:text-fg"
+                  className="press text-xs text-fg-dim hover:text-fg disabled:opacity-40"
                 >
                   {tr('editor.cues.auto.drop')}
                 </button>
@@ -716,7 +720,7 @@ export function CuesBatchSection({
             )}
           </div>
         )}
-        {proposals > 0 && doneLine && <div className="mt-2">{doneLine}</div>}
+        {!run && proposals > 0 && doneLine && <div className="mt-2">{doneLine}</div>}
         {undoNote?.failed && (
           <p data-testid="cues-marks-undo-failed" className="mt-2 text-xs text-warn">
             {tr('editor.cues.marks.undoFailed')}

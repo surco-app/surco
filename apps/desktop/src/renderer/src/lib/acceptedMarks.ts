@@ -37,6 +37,9 @@ export interface MarksBefore {
 export interface AcceptedMarks {
   contentId: string
   cues: number
+  // What the track's mark becomes once the program has its cues. Until then it keeps its
+  // proposals: «Ya marcada» never stands for cues that are only in a draft.
+  mark: AutoMark
   // A draft edited after the accept is the DJ's, not ours to save. Null when accept left the
   // track untouched for a draft of the DJ's it could not build on.
   after: CueDraft | null
@@ -120,6 +123,7 @@ export async function saveAcceptedMarks(
   }
   if (!done.ok) return done.program ? { ok: false, program: done.program } : { ok: false }
   const written = mine.filter((a) => done.mine.some((r) => r.contentId === a.contentId))
+  for (const a of written) keepAutoMark(a.contentId, a.mark)
   // One edited while the save ran keeps its draft: written, yet still pending for the DJ.
   const saved = written.filter((a) => !unsavedCueTracks().has(a.contentId))
   const befores = written.flatMap((a) => (a.before ? [a.before] : []))
