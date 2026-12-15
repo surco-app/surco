@@ -258,6 +258,25 @@ describe('Phrases over several selected tracks', () => {
     return screen.findByTestId('cues-batch-comments-save')
   }
 
+  it('keeps one boxed control in the section, so the comments and the drafts save read as words', async () => {
+    setup({}, TARGETS, {}, PHRASED)
+    act(() =>
+      keepDraft(
+        '103',
+        cueDraftKey('103', 'f0', null),
+        startDraft([{ ms: bar(64), kind: 0, color: null }], 'mine'),
+        { path: '/m/103.wav', label: '103', fingerprint: 'f0' },
+      ),
+    )
+    fireEvent.click(screen.getByTestId('cues-batch-phrases'))
+    await screen.findByTestId('cues-batch-comments-save')
+    await screen.findByTestId('cues-batch-save')
+    const boxed = within(screen.getByTestId('cues-multi'))
+      .getAllByRole('button')
+      .filter((b) => b.dataset.boxed === 'true')
+    expect(boxed.map((b) => b.dataset.testid)).toEqual(['cues-auto-mark-all'])
+  })
+
   it('offers to save only the rekordbox counts after putting phrases, so a Traktor track is not promised a rekordbox write', async () => {
     setup({}, TARGETS, {}, PHRASED)
     expect(await putPhrases()).toHaveTextContent(
@@ -667,7 +686,7 @@ describe('Phrases over several selected tracks', () => {
     return (r: { failed: string[]; unwritten: string[] }) => act(async () => finish(r))
   }
 
-  it('fills the button and counts the files while they are written, so a long batch is not a dead button', async () => {
+  it('counts the files in the word while they are written, so a long batch is not a dead button', async () => {
     const { saveComments, emitProgress } = setup({}, TARGETS, {}, PHRASED)
     holdSave(saveComments)
     fireEvent.click(await putPhrases())
@@ -676,7 +695,7 @@ describe('Phrases over several selected tracks', () => {
     expect(screen.getByTestId('cues-batch-comments-progress')).toHaveTextContent(
       i18n.t('editor.cues.batch.savingComments', { done: 1, total: 2 }),
     )
-    expect(screen.getByTestId('cues-batch-comments-fill')).toHaveStyle({ transform: 'scaleX(0.5)' })
+    expect(screen.queryByTestId('cues-batch-comments-fill')).toBeNull()
     expect(screen.getByTestId('cues-batch-comments-save')).toBeEnabled()
     expect(screen.getByTestId('cues-batch-comments-options')).toBeDisabled()
     expect(screen.getByTestId('cues-batch-comments-discard')).toBeDisabled()
@@ -700,7 +719,6 @@ describe('Phrases over several selected tracks', () => {
       expect(screen.getByTestId('cues-batch-comments-save')).toHaveTextContent('Save 1 comment'),
     )
     expect(screen.queryByTestId('cues-batch-comments-failed')).toBeNull()
-    expect(screen.queryByTestId('cues-batch-comments-fill')).toBeNull()
     expect(onCommentsSaved).toHaveBeenCalledWith([PHRASED[0]], true)
   })
 
@@ -710,7 +728,6 @@ describe('Phrases over several selected tracks', () => {
     holdSave(saveComments)
     fireEvent.click(await putPhrases())
     await waitFor(() => expect(saveComments).toHaveBeenCalledTimes(1))
-    expect(screen.queryByTestId('cues-batch-comments-fill')).toBeNull()
     expect(screen.getByTestId('cues-batch-comments-save')).toBeDisabled()
   })
 
@@ -738,7 +755,6 @@ describe('Phrases over several selected tracks', () => {
     const { emitProgress } = setup({}, TARGETS, {}, PHRASED)
     const save = await putPhrases()
     await emitProgress({ done: 2, total: 2 })
-    expect(screen.queryByTestId('cues-batch-comments-fill')).toBeNull()
     expect(save).toHaveTextContent(i18n.t('editor.cues.batch.saveComments', { count: 2 }))
     expect(save).not.toHaveAttribute('aria-label')
   })
@@ -749,7 +765,6 @@ describe('Phrases over several selected tracks', () => {
     fireEvent.click(await putPhrases())
     await waitFor(() => expect(askToApply).toHaveBeenCalledTimes(1))
     expect(screen.getByTestId('cues-batch-comments-save')).toBeDisabled()
-    expect(screen.queryByTestId('cues-batch-comments-fill')).toBeNull()
     expect(saveComments).not.toHaveBeenCalled()
   })
 

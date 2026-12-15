@@ -56,14 +56,12 @@ const LIBRARY_NAME: Record<CueLibrary, string> = {
 }
 
 const HOLLOW_DOT = 'border border-[var(--color-fg-faint)]'
-const BUTTON =
-  'press inline-flex items-center gap-2 rounded-lg border border-[var(--color-line-strong)] px-3 py-1.5 text-xs text-fg-muted transition-colors hover:text-fg disabled:opacity-40'
+const WORD =
+  'press inline-flex items-center gap-1 text-xs text-[var(--color-accent)] hover:text-[var(--color-accent-hover)] disabled:opacity-40'
 const PRIMARY =
   'press inline-flex items-center gap-2 rounded-lg bg-[var(--color-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] disabled:opacity-40'
 const PRIMARY_BODY =
   'press -mr-px inline-flex items-center gap-2 rounded-l-lg bg-[var(--color-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] disabled:opacity-40'
-const PRIMARY_BODY_RUNNING =
-  'press group relative -mr-px inline-flex items-center gap-2 overflow-hidden rounded-l-lg bg-[var(--color-accent)]/40 px-3 py-1.5 text-xs font-semibold text-[var(--color-on-accent)]'
 const PRIMARY_TOGGLE =
   'press relative inline-flex items-center rounded-r-lg bg-[var(--color-accent)] px-1.5 text-[var(--color-on-accent)] before:absolute before:inset-y-1.5 before:left-0 before:w-px before:bg-[var(--color-on-accent)]/20 hover:bg-[var(--color-accent-hover)] disabled:opacity-40'
 const OPTIONS_MENU = `${MENU_SURFACE} animate-pop-flat absolute bottom-full left-0 z-50 mb-2 min-w-48 origin-bottom-left overflow-hidden`
@@ -520,6 +518,7 @@ export function CuesBatchSection({
               <button
                 type="button"
                 data-testid="cues-auto-mark-all"
+                data-boxed="true"
                 onClick={() => onMark(unmarkedIds)}
                 className={PRIMARY}
               >
@@ -532,6 +531,7 @@ export function CuesBatchSection({
                   <button
                     type="button"
                     data-testid="cues-batch-accept"
+                    data-boxed="true"
                     disabled={busy}
                     onClick={() => void accept()}
                     className={splitAccept ? PRIMARY_BODY : PRIMARY}
@@ -605,7 +605,7 @@ export function CuesBatchSection({
             data-testid="cues-batch-phrases"
             disabled={phrasing || busy}
             onClick={() => void putPhrases()}
-            className={BUTTON}
+            className={WORD}
           >
             {tr('editor.cues.batch.phrases')}
           </button>
@@ -629,7 +629,7 @@ export function CuesBatchSection({
       {unsavedComments.length > 0 && (
         <div className="mt-3 grid gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <div ref={commentsMenu.ref} className="relative flex">
+            <div ref={commentsMenu.ref} className="relative flex items-center gap-0.5">
               <button
                 type="button"
                 data-testid="cues-batch-comments-save"
@@ -639,21 +639,8 @@ export function CuesBatchSection({
                 onClick={() =>
                   progress ? void window.api.cues.cancelComments() : void saveComments()
                 }
-                className={progress ? PRIMARY_BODY_RUNNING : PRIMARY_BODY}
+                className={`${WORD} group`}
               >
-                {progress && (
-                  <>
-                    <span
-                      data-testid="cues-batch-comments-fill"
-                      aria-hidden="true"
-                      className="absolute inset-0 origin-left bg-[var(--color-accent)] transition-transform duration-240 ease-standard"
-                      style={{
-                        transform: `scaleX(${progress.total > 0 ? progress.done / progress.total : 0})`,
-                      }}
-                    />
-                    <span aria-hidden="true" className="progress-sweep absolute inset-0" />
-                  </>
-                )}
                 <span data-testid="cues-batch-comments-labels" className="relative grid">
                   <span
                     aria-hidden={!!progress}
@@ -700,9 +687,9 @@ export function CuesBatchSection({
                 aria-haspopup="menu"
                 aria-expanded={commentsMenu.open}
                 onClick={() => commentsMenu.setOpen((v) => !v)}
-                className={PRIMARY_TOGGLE}
+                className={WORD}
               >
-                <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                <ChevronDown className="h-3 w-3" aria-hidden="true" />
               </button>
               {commentsMenu.open && (
                 <div
@@ -812,7 +799,7 @@ export function CuesBatchSection({
                 data-testid="cues-batch-save"
                 disabled={busy}
                 onClick={() => void save()}
-                className={PRIMARY}
+                className={WORD}
               >
                 {tr(reachesOthers ? 'editor.cues.saveAllMixed' : saveAllKey(unsaved), {
                   count: unsaved.size,
