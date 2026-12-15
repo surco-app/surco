@@ -1372,6 +1372,68 @@ describe('App Engine DJ cues', () => {
     )
   })
 
+  // With To review hidden the tracks a batch set aside are named in the grid block. Opening
+  // one replaced the selection the batch ran on, and with it the list of the others.
+  function openWithAside() {
+    openEngine({
+      getSettings: vi.fn().mockResolvedValue(settings({ toReviewShown: false })),
+      cues: { trackCues: vi.fn<Api['cues']['trackCues']>().mockResolvedValue(null) },
+      gridReviews: {
+        list: vi.fn().mockResolvedValue({
+          entries: [
+            {
+              collection: ENGINE_DIR,
+              contentId: 'engine:12',
+              path: '/m/b.wav',
+              label: 'b',
+              at: 1,
+              state: { kind: 'aside', reason: { kind: 'noBetter', beforeMs: 40, afterMs: 45 } },
+            },
+          ],
+          accepted: {},
+        }),
+        add: vi.fn(),
+        remove: vi.fn(),
+        accept: vi.fn(),
+        onChanged: () => () => {},
+      },
+    })
+  }
+
+  async function openTheAside() {
+    await openFriday()
+    const rows = screen.getAllByTestId('track-row')
+    fireEvent.click(rows[0])
+    fireEvent.click(rows[1], { metaKey: true })
+    fireEvent.click(await screen.findByTestId('grid-batch-aside'))
+    fireEvent.click(await screen.findByTestId('grid-batch-aside-open'))
+    return rows
+  }
+
+  it('goes back from a track the grid block opened to the selection it was opened from', async () => {
+    openWithAside()
+    const rows = await openTheAside()
+    await waitFor(() => expect(rows[0]).toHaveAttribute('aria-selected', 'false'))
+    fireEvent.click(await screen.findByTestId('editor-back-to-selection'))
+    expect(await screen.findByTestId('cues-multi')).toBeInTheDocument()
+    expect(rows[0]).toHaveAttribute('aria-selected', 'true')
+    expect(rows[1]).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByTestId('editor-back-to-selection')).not.toBeInTheDocument()
+  })
+
+  it('offers no way back once the DJ selects another track by hand', async () => {
+    openWithAside()
+    const rows = await openTheAside()
+    expect(await screen.findByTestId('editor-back-to-selection')).toBeInTheDocument()
+    fireEvent.click(rows[0])
+    await waitFor(() =>
+      expect(screen.queryByTestId('editor-back-to-selection')).not.toBeInTheDocument(),
+    )
+    fireEvent.click(rows[1])
+    await act(async () => {})
+    expect(screen.queryByTestId('editor-back-to-selection')).not.toBeInTheDocument()
+  })
+
   // Reviewed on a grid Surco set aside is the DJ taking it as it is. Flagged again in the
   // block and in the filter it would be the same question asked for ever; but only that grid
   // was accepted, so another one on the same track is judged like any other.
@@ -1488,8 +1550,9 @@ describe('App Engine DJ cues', () => {
     expect(screen.getByTestId('grid-review-pill')).toBeInTheDocument()
   })
 
-  // Hidden in Settings, To review is in no sidebar: a link to it would open nothing.
-  it('counts what the batch set aside with no link to To review when the DJ has hidden that list', async () => {
+  // Hidden in Settings, To review is in no sidebar: a link to it would open nothing, so the
+  // block names the tracks itself.
+  it('lists what the batch set aside in the block, with no link to To review, when the DJ has hidden that list', async () => {
     openEngine({
       ...setAsideByTheBatch(),
       getSettings: vi.fn().mockResolvedValue(settings({ toReviewShown: false })),
@@ -1498,7 +1561,8 @@ describe('App Engine DJ cues', () => {
     const rows = screen.getAllByTestId('track-row')
     fireEvent.click(rows[0])
     fireEvent.click(rows[1], { metaKey: true })
-    expect((await screen.findByTestId('grid-batch-aside')).tagName).toBe('DIV')
+    fireEvent.click(await screen.findByTestId('grid-batch-aside'))
+    expect(screen.getByTestId('grid-batch-aside-list')).toBeInTheDocument()
     expect(screen.queryByTestId('grid-batch-in-review')).not.toBeInTheDocument()
   })
 

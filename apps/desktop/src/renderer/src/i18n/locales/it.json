@@ -1113,6 +1113,7 @@
     "libraryCheckFailed": "Non è stato possibile leggere la tua libreria di Apple Music, quindi i brani non vengono segnati come già presenti. Surco riprova quando torni alla finestra.",
     "libraryCheckFailedEngine": "Non è stato possibile leggere la tua libreria di Engine DJ, quindi i brani non vengono segnati come già presenti. Surco riprova quando torni alla finestra.",
     "editingMultiple": "Modifica di {{count}} brani",
+    "backToSelection": "Torna a {{count}} brani",
     "multipleValues": "Valori diversi",
     "numberTracks": "Numera 1–{{count}}",
     "perTrackOnly": "Si modifica brano per brano",

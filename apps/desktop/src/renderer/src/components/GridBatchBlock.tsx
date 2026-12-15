@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Check, ChevronRight, Grid2x2Check } from 'lucide-react'
 import type React from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type GridCheck, needsGridFix } from '../../../shared/gridAudit'
 import { gridFingerprintOf } from '../hooks/useGridChecks'
@@ -10,6 +11,7 @@ import type { AutoMarkTarget } from '../lib/cueAutoMark'
 import { savableOf, saveAdjustedGrids, undoAdjustedGrids } from '../lib/cueGridBatch'
 import { cueProgramOf } from '../lib/cuePrograms'
 import { usePendingGridAdjusts } from '../lib/cueSession'
+import { gridAsideReason } from '../lib/gridAsideReason'
 import {
   runGridAction,
   runGridBatch,
@@ -39,6 +41,7 @@ function Row({
   label,
   count,
   warn,
+  expanded,
   onClick,
   children,
 }: {
@@ -47,6 +50,8 @@ function Row({
   label: string
   count: number
   warn?: boolean
+  // Set on a row that unfolds its own list instead of leading somewhere else.
+  expanded?: boolean
   onClick?: () => void
   children?: React.ReactNode
 }): React.JSX.Element {
@@ -60,7 +65,10 @@ function Row({
         <span className={`tabular-nums ${warn ? '' : 'text-fg'}`}>{count}</span>
       </span>
       {onClick ? (
-        <ChevronRight className="h-3 w-3 shrink-0 text-fg-faint" aria-hidden="true" />
+        <ChevronRight
+          className={`h-3 w-3 shrink-0 text-fg-faint ${expanded ? 'rotate-90' : ''}`}
+          aria-hidden="true"
+        />
       ) : (
         <span className="w-3 shrink-0" />
       )}
@@ -70,6 +78,7 @@ function Row({
     <button
       type="button"
       data-testid={testid}
+      aria-expanded={expanded}
       onClick={onClick}
       className={`${ROW} ${LINED} press w-full text-left ${tone} hover:text-fg`}
     >
@@ -87,15 +96,18 @@ export function GridBatchBlock({
   checkOf,
   onShowInList,
   onShowReview,
+  onOpen,
   inReview,
 }: {
   targets: AutoMarkTarget[]
   checkOf: (contentId: string) => GridCheck | null | undefined
   onShowInList: () => void
   onShowReview?: () => void
+  onOpen?: (contentId: string) => void
   inReview: boolean
 }): React.JSX.Element | null {
-  const { t: tr } = useTranslation()
+  const { t: tr, i18n } = useTranslation()
+  const [asidesOpen, setAsidesOpen] = useState(false)
   const queryClient = useQueryClient()
   const settings = useAppSettings()
   const ids = targets.map((t) => t.contentId)
@@ -130,6 +142,13 @@ export function GridBatchBlock({
   const inRow = (row: ReturnType<typeof rowOf>) => rows.filter((r) => r === row).length
   const count = inRow('off')
   const listed = inRow('adjusted') + inRow('aside')
+  // With To review hidden in Settings there is no list to send the DJ to, so the row names
+  // the tracks itself: a count alone leaves them not knowing which ones Surco left.
+  const ownList = !onShowReview && !inReview
+  const asides = targets.flatMap((t, i) => {
+    const entry = entryOf.get(t.contentId)
+    return rows[i] === 'aside' && entry ? [entry] : []
+  })
   // In To review the grids Surco saved go back with the same word as on one track, so the
   // undo is left for what has no entry there to act on.
   const undoable = pending.size > 0 || (inRow('adjusted') > 0 && !inReview)
@@ -193,8 +212,38 @@ export function GridBatchBlock({
               label={tr('editor.cues.gridBatch.asideRow')}
               count={inRow('aside')}
               warn
-              onClick={onShowReview}
+              expanded={ownList ? asidesOpen : undefined}
+              onClick={ownList ? () => setAsidesOpen(!asidesOpen) : onShowReview}
             />
+          )}
+          {ownList && asidesOpen && (
+            <ul data-testid="grid-batch-aside-list">
+              {asides.map((entry) => (
+                <li
+                  key={entry.contentId}
+                  data-testid="grid-batch-aside-item"
+                  className={`${LINED} flex items-baseline gap-3 py-1.5 pr-5.5 pl-4`}
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-fg">{entry.label}</span>
+                    <span className="block truncate text-fg-dim">
+                      {entry.state.kind === 'aside' &&
+                        gridAsideReason(tr, i18n.language, entry.contentId, entry.state.reason)}
+                    </span>
+                  </span>
+                  {onOpen && (
+                    <button
+                      type="button"
+                      data-testid="grid-batch-aside-open"
+                      onClick={() => onOpen(entry.contentId)}
+                      className={ACTION}
+                    >
+                      {tr('editor.cues.gridBatch.seeThem', { count: 1 })}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
           )}
           {inRow('pending') > 0 && (
             <Row
