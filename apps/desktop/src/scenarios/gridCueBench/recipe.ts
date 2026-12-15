@@ -1,0 +1,64 @@
+import type { PhraseKind } from '../../shared/cueFlows'
+
+export type SectionKind = 'silence' | 'pads' | 'kicks' | 'break' | 'build' | 'drop' | 'outro'
+export interface Section {
+  kind: SectionKind
+  bars: number
+}
+export type Meter = '4/4' | '3/4' | '6/8'
+export interface Percussion {
+  offbeatBass?: boolean
+  lateBassLouder?: boolean // Jetlag: bass a sixteenth after the kick, louder than it
+  sixteenthHats?: boolean
+  denseOffKick?: boolean // the MDT-2 tracks that come out unmeasured
+  shuffle?: number // 0..0.3 of a sixteenth
+}
+export type TempoChange =
+  | { kind: 'drift'; msPerMinute: number }
+  | { kind: 'ramp'; fromBar: number; toBar: number; toBpm: number }
+  | { kind: 'zone'; fromBar: number; bpm: number }
+  | { kind: 'splice'; atBar: number; ms: number }
+export type GridAlteration =
+  | { kind: 'exact' }
+  | { kind: 'shifted'; ms: number }
+  | { kind: 'halfBeat' }
+  | { kind: 'barOn'; beat: 2 | 3 | 4 }
+  | { kind: 'tempoTimes'; factor: 0.5 | 2 }
+  | { kind: 'singleTempo' }
+export interface Recipe {
+  id: string
+  bpm: number
+  firstBeatMs: number
+  sections: Section[]
+  meter?: Meter
+  pickupBeats?: number
+  percussion?: Percussion
+  tempo?: TempoChange[]
+  leadSilenceMs?: number
+  tailSilenceMs?: number
+  seed?: number
+  programGrid: GridAlteration
+  phrases?: { bar: number; kind: PhraseKind }[]
+  expect: RecipeExpectation
+  knownGap?: string
+}
+export interface RecipeExpectation {
+  before: 'fine' | 'shifted' | 'partial' | 'tempo' | 'unmeasured'
+  outcome: 'untouched' | 'saved' | 'review' | 'unmeasured'
+}
+export interface Truth {
+  beats: { ms: number; beat: number }[]
+  zones: { fromMs: number; bpm: number }[]
+  soundFromMs: number
+  soundUntilMs: number
+  firstKickMs: number | null
+  lastKickMs: number | null
+  sections: { kind: SectionKind; fromMs: number; bar: number }[]
+  drops: number[] // ms of beat 1 of the first bar of each 'drop' section
+  durationMs: number
+}
+export interface SynthTrack {
+  pcm: Float32Array
+  sampleRate: 44100
+  truth: Truth
+}
