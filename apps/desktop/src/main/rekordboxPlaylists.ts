@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import path, { resolve } from 'node:path'
 import { ALL_TRACKS_ID } from '../shared/allTracks'
-import { cueGridDrift } from '../shared/cueGrid'
+import { cueGridDrift, cuesOffBar } from '../shared/cueGrid'
 import { MATCHING_ID } from '../shared/matching'
 import { withBlockSeparators } from '../shared/matchingBlocks'
 import { mediaUrl } from '../shared/media'
@@ -299,21 +299,30 @@ export function coverFileOf(
   return exists(full) ? full : null
 }
 
-function gridOf(analysisPath: string): number[] {
+function gridOf(analysisPath: string): { ms: number; beat: number }[] {
   try {
-    return beatGrid(readFileSync(analysisPath)).map((b) => b.ms)
+    return beatGrid(readFileSync(analysisPath))
   } catch {
     return []
   }
 }
 
-function gridDriftOf(analysis: string | null, cues: RowCue[]): { gridDriftMs?: number } {
+function gridDriftOf(
+  analysis: string | null,
+  cues: RowCue[],
+): Pick<SourcePreview, 'gridDriftMs' | 'cueOffBar'> {
   if (!analysis || cues.length === 0) return {}
+  const beats = gridOf(analysis)
+  const at = cues.map((c) => c.ms)
   const drift = cueGridDrift(
-    cues.map((c) => c.ms),
-    gridOf(analysis),
+    at,
+    beats.map((b) => b.ms),
   )
-  return drift === null ? {} : { gridDriftMs: drift }
+  const offBar = cuesOffBar(at, beats)
+  return {
+    ...(drift === null ? {} : { gridDriftMs: drift }),
+    ...(offBar === null ? {} : { cueOffBar: offBar }),
+  }
 }
 
 function inBlocks(rows: SourcePlaylistEntry[], blocks: string[][]): SourcePlaylistEntry[] {

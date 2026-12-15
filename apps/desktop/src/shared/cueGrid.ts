@@ -32,6 +32,25 @@ export function cueGridDrift(cues: number[], beats: number[]): number | null {
   return Math.max(...cues.map((ms) => distanceToBeat(ms, beats)))
 }
 
+// The widest tolerance the DJ can pick: a cue within it of a beat is a cue meant for that beat.
+const ON_BEAT_MS = Math.max(...CUE_GRID_TOLERANCE)
+
+export function cuesOffBar(
+  cues: number[],
+  beats: { ms: number; beat: number }[],
+): 'some' | 'all' | null {
+  if (beats.length < 2) return null
+  const times = beats.map((b) => b.ms)
+  const numbers = cues.flatMap((ms) => {
+    const at = nearestBeatMs(ms, times)
+    const beat = Math.abs(at - ms) <= ON_BEAT_MS ? beats.find((b) => b.ms === at) : undefined
+    return beat ? [beat.beat] : []
+  })
+  const off = numbers.filter((n) => n !== 1).length
+  if (off === 0) return null
+  return off === numbers.length ? 'all' : 'some'
+}
+
 export function nearestBeatMs(ms: number, beats: number[]): number {
   const last = beats.length - 1
   if (ms <= beats[0]) {
