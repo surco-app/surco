@@ -263,8 +263,11 @@ No guarda nada en la colección, en la música ni en Surco. Lee los ficheros de 
 
 Con rekordbox cerrado, se copian `master.db`, su `master.db-wal` si existe y la carpeta `share`, donde rekordbox guarda los análisis. El `master.db-wal` puede guardar cambios ya hechos que aún no han pasado a `master.db`, y sin él la copia sería una foto más vieja. El `master.db-shm` no se copia nunca. En un disco APFS `cp -c` hace un clon, que es instantáneo y no ocupa espacio. El script nunca lee la colección original, solo la copia.
 
+Antes de copiar, comprueba que rekordbox está cerrado (`pgrep -il rekordbox` no imprime nada). La carpeta se crea con `mkdir` sin `-p` para que falle si ya existe, porque reutilizar una copia vieja dejaría un `master.db-wal` de otra vez junto al `master.db` nuevo, que SQLite aplicaría sin avisar, o metería `share` dentro de `share`.
+
 ```bash
-mkdir -p /tmp/rb-copia
+pgrep -il rekordbox
+mkdir /tmp/rb-copia
 cp -c ~/Library/Pioneer/rekordbox/master.db /tmp/rb-copia/master.db
 test -f ~/Library/Pioneer/rekordbox/master.db-wal && cp -c ~/Library/Pioneer/rekordbox/master.db-wal /tmp/rb-copia/master.db-wal
 cp -Rc ~/Library/Pioneer/rekordbox/share /tmp/rb-copia/share
@@ -277,8 +280,12 @@ El script se niega a arrancar si la base de datos, la carpeta de análisis o la 
 Se lanza desde `apps/desktop`.
 
 ```bash
-node scripts/measure-grid-cues.mjs --db /tmp/rb-copia/master.db --share /tmp/rb-copia/share
+node scripts/measure-grid-cues.mjs --db /tmp/rb-copia/master.db --share /tmp/rb-copia/share --dry-run
+node scripts/measure-grid-cues.mjs --db /tmp/rb-copia/master.db --share /tmp/rb-copia/share --out ~/Desktop/informe-rejilla-cues.txt
+rm -rf /tmp/rb-copia
 ```
+
+El informe va fuera de la carpeta de la copia, que se tira al acabar. En cuanto el informe está impreso (y guardado, con `--out`) el script termina por su cuenta aunque quede trabajo abandonado de una pista que no respondió, y desde ese momento Ctrl-C es seguro.
 
 `--dry-run` no oye nada. Pasa las mismas comprobaciones, abre la copia y cuenta las pistas que mediría y cuántos de sus ficheros de audio están. Conviene lanzarlo primero. `--limit N` mide solo las N primeras pistas, en el orden de su ID. `--sample N --seed S` mide N pistas al azar, siempre las mismas con la misma semilla. `--concurrency N` mide N pistas a la vez, y por defecto es 1 porque la colección puede estar en un NAS. `--out <fichero>` guarda también el informe. `--help` lo explica. No hay opción para elegir una lista, porque una lista se elige por su nombre y el nombre dice lo que pincha el DJ.
 

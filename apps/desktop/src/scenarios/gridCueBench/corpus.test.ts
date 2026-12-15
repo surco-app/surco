@@ -27,6 +27,7 @@ import {
   type CorpusApp,
   diskProbe,
   emptyTally,
+  exitAfterDrain,
   measureTrack,
   type PathProbe,
   parseCorpusArgs,
@@ -597,6 +598,9 @@ describe('measure-grid-cues.mjs', () => {
     expect(sha(db)).toBe(before.bytes)
     const added = readdirSync(folder).filter((name) => !before.entries.includes(name))
     expect(added.sort()).toEqual(['master.db-shm', 'master.db-wal'])
+    // The process ends itself once the report is out; the pipe still gets every line of it.
+    expect(stdout.endsWith('\n')).toBe(true)
+    expect(stdout.trimEnd().split('\n').at(-1)).toMatch(/^ {2}segura y equivocada +\d+$/)
     const counts = countsOf(stdout)
     expect(counts.get('Pistas > en la copia')).toBe(2)
     expect(counts.get('Pistas > medidas')).toBe(2)
@@ -626,11 +630,13 @@ describe('measure-grid-cues.mjs', () => {
     const dir = scratch()
     const { db, share } = collectionOf(dir)
     rmSync(join(dir, `music ${PLANTED[2]}`, `${PLANTED[3]} 12.wav`))
+    const out = join(dir, 'informe.txt')
     const { stdout, stderr } = await run(
       process.execPath,
-      [SCRIPT, '--db', db, '--share', share, '--dry-run'],
+      [SCRIPT, '--db', db, '--share', share, '--dry-run', '--out', out],
       { cwd: DESKTOP },
     )
+    expect(readFileSync(out, 'utf8')).toBe(stdout)
     const counts = countsOf(stdout)
     expect(counts.get('Pistas > elegidas')).toBe(2)
     expect(counts.get('Pistas > con fichero de audio')).toBe(1)
@@ -684,6 +690,21 @@ describe('measureTrack', () => {
     } finally {
       db.close()
     }
+  })
+})
+
+describe('exitAfterDrain', () => {
+  // Ending the process while a pipe still holds part of the report would cut it short.
+  it('ends the process only after every stream has taken in what was written', () => {
+    const pending: (() => void)[] = []
+    const stream = { write: (_chunk: string, done: () => void) => pending.push(done) }
+    const exits: number[] = []
+    exitAfterDrain([stream, stream], (code) => exits.push(code), 3)
+    expect(exits).toEqual([])
+    pending[0]()
+    expect(exits).toEqual([])
+    pending[1]()
+    expect(exits).toEqual([3])
   })
 })
 

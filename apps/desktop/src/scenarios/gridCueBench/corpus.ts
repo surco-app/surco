@@ -49,13 +49,22 @@ export type ParsedArgs =
   | { kind: 'error'; message: string }
 
 const HOW_TO_COPY = `Cómo hacer las copias, con rekordbox cerrado
-  mkdir -p /tmp/rb-copia
+  pgrep -il rekordbox        (no tiene que imprimir nada; si imprime, rekordbox está abierto)
+  mkdir /tmp/rb-copia
   cp -c ~/Library/Pioneer/rekordbox/master.db /tmp/rb-copia/master.db
   test -f ~/Library/Pioneer/rekordbox/master.db-wal &&
     cp -c ~/Library/Pioneer/rekordbox/master.db-wal /tmp/rb-copia/master.db-wal
   cp -Rc ~/Library/Pioneer/rekordbox/share /tmp/rb-copia/share
 El fichero master.db-wal puede guardar cambios que aún no están en master.db, así que va con
-la copia si existe. El fichero master.db-shm no se copia nunca.`
+la copia si existe. El fichero master.db-shm no se copia nunca. La carpeta se crea sin -p
+para que mkdir falle si ya existe, porque una copia vieja dejaría un master.db-wal de otra vez
+junto al master.db nuevo, que SQLite aplicaría sin avisar, o un share dentro de share.
+
+Ejemplo, con el informe fuera de la carpeta de la copia, que se tira al acabar
+  node scripts/measure-grid-cues.mjs --db /tmp/rb-copia/master.db --share /tmp/rb-copia/share \\
+    --out ~/Desktop/informe-rejilla-cues.txt
+  rm -rf /tmp/rb-copia
+Una vez impreso el informe, Ctrl-C es seguro.`
 
 export const CORPUS_HELP = `Mide la rejilla y los cues de una colección real con las funciones de Surco.
 
@@ -846,6 +855,21 @@ async function dryRunOf(chosen: Row[], inCopy: number, io: CorpusIo): Promise<st
     row('el disco no respondió a tiempo', files.timeout, chosen.length),
     row('con la rejilla bloqueada por el DJ', chosen.filter((r) => r.Analysed === LOCKED).length),
   ]
+}
+
+// Work abandoned on a track that timed out can hold a decode or a file open and keep the process,
+// and the lock its wrapper holds, alive after the report. So the process is ended, but only once
+// every stream has taken in all that was written to it: ending sooner cuts a piped report short.
+export function exitAfterDrain(
+  streams: { write: (chunk: string, done: () => void) => unknown }[],
+  exit: (code: number) => void,
+  code: number,
+): void {
+  let left = streams.length
+  for (const stream of streams)
+    stream.write('', () => {
+      if (--left === 0) exit(code)
+    })
 }
 
 export interface CorpusIo {

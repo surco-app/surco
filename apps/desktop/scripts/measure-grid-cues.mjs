@@ -3,7 +3,7 @@
 // audio they point to, saves nothing, and prints counts, never a title or a path.
 //
 //   node scripts/measure-grid-cues.mjs --db <master.db copy> --share <share copy> [--help]
-import { writeFileSync } from 'node:fs'
+import { closeSync, fsyncSync, openSync, writeSync } from 'node:fs'
 import { createRequire, Module } from 'node:module'
 import { homedir, userInfo } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -81,7 +81,7 @@ const stand = {
 const app = await bundle(
   {
     contents: `
-export { runCorpus } from ${JSON.stringify(join(root, 'src/scenarios/gridCueBench/corpus.ts'))}
+export { exitAfterDrain, runCorpus } from ${JSON.stringify(join(root, 'src/scenarios/gridCueBench/corpus.ts'))}
 export { corpusApp } from ${JSON.stringify(join(root, 'src/scenarios/gridCueBench/corpusApp.ts'))}
 `,
   },
@@ -89,7 +89,7 @@ export { corpusApp } from ${JSON.stringify(join(root, 'src/scenarios/gridCueBenc
 )
 
 const shown = process.stderr.isTTY
-process.exitCode = await app.runCorpus(process.argv.slice(2), {
+const code = await app.runCorpus(process.argv.slice(2), {
   app: app.corpusApp(engine),
   // The account's own home, which $HOME cannot move, and $HOME's too when it says another.
   homes: [...new Set([userInfo().homedir, homedir()])],
@@ -98,5 +98,15 @@ process.exitCode = await app.runCorpus(process.argv.slice(2), {
   progress: (done, total) => {
     if (shown) process.stderr.write(`\r${done} / ${total}${done === total ? '\n' : ''}`)
   },
-  writeReport: (path, text) => writeFileSync(path, text, { flag: 'wx' }),
+  // Created here and nowhere else, and on disk before the run is declared over.
+  writeReport: (path, text) => {
+    const fd = openSync(path, 'wx')
+    try {
+      writeSync(fd, text)
+      fsyncSync(fd)
+    } finally {
+      closeSync(fd)
+    }
+  },
 })
+app.exitAfterDrain([process.stdout, process.stderr], (exit) => process.exit(exit), code)
