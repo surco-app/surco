@@ -431,6 +431,13 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
     onReplacedChanged: () => () => {},
     reviewReplaced: async () => null,
     restoreReplaced: async () => {},
+    gridReviews: {
+      list: async () => ({ entries: [], accepted: {} }),
+      add: async () => {},
+      remove: async () => {},
+      accept: async () => {},
+      onChanged: () => () => {},
+    },
     addMatchingPair: async () => {},
     removeMatchingPair: async () => {},
     removeMatchingPairs: async () => {},

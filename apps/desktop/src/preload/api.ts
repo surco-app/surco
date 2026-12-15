@@ -11,6 +11,7 @@ import type { CueProgram, LibraryProgram } from '../shared/djProgram'
 import type { FeedbackForm, FeedbackOutcome } from '../shared/feedback'
 import type { GridAudit } from '../shared/gridAudit'
 import type { GridFit } from '../shared/gridEdit'
+import type { GridReviewEntry, GridReviews } from '../shared/gridReview'
 import type { QuitApi } from '../shared/quitApi'
 import type { FitSounds, SimilarStatus } from '../shared/similar'
 import type { ToReviewEntry } from '../shared/toReview'
@@ -120,6 +121,14 @@ export interface CuesApi {
   ) => Promise<{ failed: string[]; unwritten: string[] }>
   cancelComments: () => Promise<void>
   onCommentProgress: (cb: (p: { done: number; total: number }) => void) => () => void
+}
+
+export interface GridReviewsApi {
+  list: () => Promise<GridReviews>
+  add: (entries: GridReviewEntry[]) => Promise<void>
+  remove: (contentIds: string[]) => Promise<void>
+  accept: (contentId: string, gridFingerprint: string) => Promise<void>
+  onChanged: (cb: () => void) => () => void
 }
 
 export interface SimilarApi {
@@ -327,6 +336,7 @@ export interface Api {
   onReplacedChanged: (cb: () => void) => () => void
   reviewReplaced: (path: string, programs?: DjProgram[]) => Promise<ToReviewEntry | null>
   restoreReplaced: (entry: ToReviewEntry) => Promise<void>
+  gridReviews: GridReviewsApi
   addMatchingPair: (a: string, b: string) => Promise<void>
   removeMatchingPair: (a: string, b: string) => Promise<void>
   removeMatchingPairs: (pairs: [string, string][]) => Promise<void>
