@@ -2632,7 +2632,7 @@ export const Editor = memo(function Editor({
                 onClick={backToSelection.back}
                 className="press -ml-1.5 flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg"
               >
-                <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                <ChevronLeft className="h-3 w-3" aria-hidden="true" />
                 {tr('editor.backToSelection', { count: backToSelection.count })}
               </button>
             </div>
