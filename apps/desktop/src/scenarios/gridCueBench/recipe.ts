@@ -68,11 +68,8 @@ export interface RecipeExpectation {
 }
 export interface Truth {
   beats: { ms: number; beat: number }[]
-  zones: { fromMs: number; bpm: number }[]
   soundFromMs: number
   soundUntilMs: number
-  firstKickMs: number | null
-  lastKickMs: number | null
   sections: { kind: SectionKind; fromMs: number; bar: number }[]
   drops: number[] // ms of beat 1 of the first bar of each 'drop' section
   durationMs: number

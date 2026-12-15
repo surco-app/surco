@@ -249,14 +249,12 @@ describe('synthTrack', () => {
       return beats.slice(1).map((b, i) => b.ms - beats[i].ms)
     }
 
-    it('changes the period from the bar of a zone and lists it', () => {
+    it('changes the period from the bar of a zone', () => {
       const r = recipe({ ...base, tempo: [{ kind: 'zone', fromBar: 16, bpm: 150 }] })
       const track = synthTrack(r)
       const g = gaps(r)
       expect(g[10]).toBeCloseTo(60000 / 140, 6)
       expect(g[16 * 4 + 4]).toBeCloseTo(60000 / 150, 6)
-      expect(track.truth.zones.map((z) => z.bpm)).toEqual([140, 150])
-      expect(track.truth.zones[1].fromMs).toBeCloseTo(track.truth.beats[64].ms, 6)
       const late = track.truth.beats[100]
       expect(Math.abs(riseMs(track.pcm, 44100, late.ms) - late.ms)).toBeLessThanOrEqual(1)
     })
@@ -304,38 +302,12 @@ describe('synthTrack', () => {
       for (let i = 32; i < 63; i++) expect(gaps[i]).toBeCloseTo(period(160), 6)
     })
 
-    it('lists a zone for each bar of a ramp at the tempo that bar has', () => {
-      const r = recipe({
-        sections: kicks(16),
-        tempo: [{ kind: 'ramp', fromBar: 4, toBar: 8, toBpm: 160 }],
-      })
-      const { zones, beats } = synthTrack(r).truth
-      const ramp = zones.filter((z) => z.fromMs >= beats[16].ms)
-      expect(ramp.map((z) => z.bpm)).toEqual([140, 145, 150, 155, 160])
-      for (const [i, z] of ramp.entries()) expect(z.fromMs).toBeCloseTo(beats[16 + 4 * i].ms, 6)
-    })
-
     it('numbers beats 1 to the bar length even when the pickup is longer than the bar', () => {
       const numbers = synthTrack(recipe({ sections: kicks(2), pickupBeats: 5 })).truth.beats.map(
         (b) => b.beat,
       )
       expect(numbers.slice(0, 6)).toEqual([4, 1, 2, 3, 4, 1])
       expect(Math.min(...numbers)).toBe(1)
-    })
-
-    it('starts a new zone at a splice and reflects drift in the zone tempo', () => {
-      const spliced = synthTrack(
-        recipe({ sections: kicks(16), tempo: [{ kind: 'splice', atBar: 8, ms: 12 }] }),
-      ).truth
-      expect(spliced.zones).toHaveLength(2)
-      expect(spliced.zones[1].bpm).toBeCloseTo(140, 9)
-      expect(spliced.zones[1].fromMs).toBeCloseTo(spliced.beats[32].ms, 6)
-      const drifting = synthTrack(
-        recipe({ sections: kicks(16), tempo: [{ kind: 'drift', msPerMinute: 600 }] }),
-      ).truth
-      const real = 60000 / (drifting.beats[1].ms - drifting.beats[0].ms)
-      expect(drifting.zones[0].bpm).toBeCloseTo(real, 9)
-      expect(drifting.zones[0].bpm).toBeLessThan(140)
     })
 
     it('keeps a splice exactly its milliseconds when drift is on too', () => {

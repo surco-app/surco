@@ -73,12 +73,8 @@ describe('recipes', () => {
   // A recipe with no beats measures nothing; one with no kick must still have beats to be
   // measured as unmeasured against them.
   it('every recipe synthesizes with a truth that has beats', () => {
-    for (const recipe of SWEEP ? ALL : CORE_RECIPES) {
-      const truth = truths.get(recipe.id)
-      expect(truth?.beats.length, recipe.id).toBeGreaterThan(0)
-      if (recipe.id === 'no-kick') expect(truth?.firstKickMs).toBeNull()
-      else expect(truth?.firstKickMs, recipe.id).not.toBeNull()
-    }
+    for (const recipe of SWEEP ? ALL : CORE_RECIPES)
+      expect(truths.get(recipe.id)?.beats.length, recipe.id).toBeGreaterThan(0)
   })
 
   // The core runs in npm test under 20 s; its audio is what it costs.

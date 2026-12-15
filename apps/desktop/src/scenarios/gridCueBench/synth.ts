@@ -116,8 +116,6 @@ interface BeatClock {
   // Beat times before any splice: sub-beat events interpolate on these so a splice never stretches
   // the beat that ends at it.
   unspliced: number[]
-  driftFactor: number
-  bpmAt: (beat: number) => number
 }
 
 function beatClock(recipe: Recipe, beatsPerBar: number, total: number): BeatClock {
@@ -157,34 +155,7 @@ function beatClock(recipe: Recipe, beatsPerBar: number, total: number): BeatCloc
     ms.push(origin + elapsed * driftFactor + spliceAt(beat))
     elapsed += 60000 / bpmAt(beat)
   }
-  return { ms, unspliced, driftFactor, bpmAt }
-}
-
-function zonesOf(
-  recipe: Recipe,
-  clock: BeatClock,
-  beatsPerBar: number,
-  pickup: number,
-): Truth['zones'] {
-  const bars = new Set<number>()
-  for (const change of recipe.tempo ?? []) {
-    if (change.kind === 'zone') bars.add(change.fromBar)
-    if (change.kind === 'splice') bars.add(change.atBar)
-    if (change.kind === 'ramp')
-      for (let bar = change.fromBar; bar <= change.toBar; bar++) bars.add(bar)
-  }
-  if (pickup > 0) bars.add(0)
-  const zoneAt = (beat: number) => ({
-    fromMs: clock.ms[beat],
-    bpm: clock.bpmAt(beat) / clock.driftFactor,
-  })
-  return [
-    zoneAt(0),
-    ...[...bars]
-      .filter((bar) => bar > 0 || pickup > 0)
-      .sort((x, y) => x - y)
-      .map((bar) => zoneAt(pickup + bar * beatsPerBar)),
-  ]
+  return { ms, unspliced }
 }
 
 // A drop stacks kick, hat and pad on beat 1 and can pass full scale, which a 16-bit WAV would clip.
@@ -212,7 +183,6 @@ export function synthTrack(recipe: Recipe): SynthTrack {
     sample(ms[beat] + fraction * (clock.unspliced[beat + 1] - clock.unspliced[beat]))
 
   const sections: Truth['sections'] = []
-  const kickMs: number[] = []
   let soundFrom: number | undefined
   let soundUntil: number | undefined
   let bar = 0
@@ -237,7 +207,6 @@ export function synthTrack(recipe: Recipe): SynthTrack {
     const growth = (beat: number) => 0.3 + (0.7 * (beat - from)) / (to - from)
     for (let beat = from; beat < to; beat++) {
       if (kicking) {
-        kickMs.push(ms[beat])
         addKick(pcm, at(beat, 0), limit, percussion.lateBassLouder ? 0.5 : 0.8)
         if (percussion.denseOffKick)
           for (const f of [0.25, 0.5, 0.75]) addKick(pcm, at(beat, f), limit, 0.4)
@@ -269,7 +238,6 @@ export function synthTrack(recipe: Recipe): SynthTrack {
     ms: time,
     beat: ((((beatsPerBar - pickup + i) % beatsPerBar) + beatsPerBar) % beatsPerBar) + 1,
   }))
-  const zones = zonesOf(recipe, clock, beatsPerBar, pickup)
 
   limitPeak(pcm)
 
@@ -278,11 +246,8 @@ export function synthTrack(recipe: Recipe): SynthTrack {
     sampleRate: 44100,
     truth: {
       beats,
-      zones,
       soundFromMs: soundFrom ?? durationMs,
       soundUntilMs: soundUntil ?? durationMs,
-      firstKickMs: kickMs[0] ?? null,
-      lastKickMs: kickMs[kickMs.length - 1] ?? null,
       sections,
       drops: sections.filter((s) => s.kind === 'drop').map((s) => s.fromMs),
       durationMs,
