@@ -54,7 +54,7 @@ export interface GridMetrics {
   jumpBeforeMs: number | null
   jumpAfterMs: number | null
   barKept: boolean | null
-  savedWorse: boolean // saved and worse than before by more than 1 ms in either direction
+  savedWorse: boolean // saved and worse than before by more than SLACK_MS in either direction
   secondPassMoves: boolean
   own: { p90: number; barRight: boolean; signals: GridSignals | null } | null
 }
