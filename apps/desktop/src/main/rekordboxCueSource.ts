@@ -62,8 +62,8 @@ export function rekordboxCueSource(host: {
         path,
         (db) =>
           readTrackCues(db, rekordboxShareDir(path), contentId, {
-            // Every grid save leaves its copy of the file it replaces, so a track with no
-            // copy holds a grid Surco never wrote.
+            // Asked only of an analysis too old to tell by itself: every grid save leaves a
+            // copy of the file it replaces, so with no copy Surco never wrote there.
             ownGrid: (dat) => existsSync(backupOf(dat, 'backup')),
           }),
         null,
