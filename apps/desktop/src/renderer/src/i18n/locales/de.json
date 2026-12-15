@@ -1258,7 +1258,7 @@
     "resultsCount_other": "{{count}} Ergebnisse",
     "suggestedStatus": "Vorgeschlagen: {{title}}",
     "playlists": {
-      "placeholder": "Zu einer Playlist hinzufügen",
+      "placeholder": "Zur Playlist hinzufügen",
       "count_one": "In {{count}} Playlist",
       "count_other": "In {{count}} Playlists",
       "search": "Playlist suchen oder erstellen",
