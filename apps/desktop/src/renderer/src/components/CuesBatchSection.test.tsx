@@ -194,7 +194,13 @@ describe('Progress while marking', () => {
   it('shows only the progress while marking, and the accept and Quitar once the run ends', () => {
     setup()
     act(() => {
-      keepMarksDone({ forIds: '103\n104', saved: { '103': 1 }, pending: 0, programs: [], befores: [] })
+      keepMarksDone({
+        forIds: '103\n104',
+        saved: { '103': 1 },
+        pending: 0,
+        programs: [],
+        befores: [],
+      })
       keepAutoMarkRun({ index: 0, total: 2, contentId: '104' })
       keepAutoMark('103', {
         kind: 'proposed',

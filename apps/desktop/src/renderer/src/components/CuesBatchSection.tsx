@@ -454,9 +454,7 @@ export function CuesBatchSection({
         locked: count('locked') > 0,
         forIds: idsKey,
       }
-      setUndoNote(
-        note.skipped > 0 || note.unknown > 0 || note.failed || note.locked ? note : null,
-      )
+      setUndoNote(note.skipped > 0 || note.unknown > 0 || note.failed || note.locked ? note : null)
       const kept = (id: string) => ['failed', 'locked'].includes(outcomes.get(id) ?? '')
       const left = done.befores.filter((b) => kept(b.contentId))
       keepMarksDone(

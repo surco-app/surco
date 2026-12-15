@@ -161,7 +161,9 @@ async function acceptOne(
       settings.activeCueFlow,
       loopIds,
       fresh && queued.grid ? queued.grid : programGrid,
-      fresh && queued.grid ? (queued.gridFingerprint ?? read.gridFingerprint) : read.gridFingerprint,
+      fresh && queued.grid
+        ? (queued.gridFingerprint ?? read.gridFingerprint)
+        : read.gridFingerprint,
       programGrid,
     )
   const grid = beatsOfDraft(kept, read)
