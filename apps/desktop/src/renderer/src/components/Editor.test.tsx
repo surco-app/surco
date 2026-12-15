@@ -26,6 +26,7 @@ import type {
   PairProbe,
   SaveCuesRequest,
   Settings,
+  TrackCues,
   TrackMetadata,
   TrackProperties,
 } from '../../../shared/types'
@@ -3053,7 +3054,7 @@ describe('Editor multi-select', () => {
   })
 
   it('hands the cues batch its way to leave a row in Actividad', async () => {
-    const written = new Map<string, unknown[]>()
+    const written = new Map<string, TrackCues['cues']>()
     const GRID = Array.from({ length: 800 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 }))
     installApi({
       cues: {
