@@ -1440,6 +1440,10 @@
         "undo": "Desfer"
       },
       "gridReview": {
+        "adjusted": "Surco va ajustar aquesta graella el {{date}}",
+        "stretches_one": "{{count}} tram",
+        "stretches_other": "{{count}} trams",
+        "back": "Tornar a l'anterior",
         "tempo": "tempo"
       },
       "engine": {

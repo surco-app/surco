@@ -25,6 +25,7 @@ import type { TwinSettings } from './cueTwins'
 import { adjustGrid } from './gridAdjust'
 import { auditCheckOf } from './gridAuditCheck'
 import { gridGate } from './gridGate'
+import { gridBeforeOf, isAdjusted } from './gridReviewActions'
 import { gridTaken, type PutBack, putGridsBack } from './putGridsBack'
 import { saveCueDrafts } from './saveCueDrafts'
 
@@ -163,13 +164,7 @@ const storedReviews = (client: QueryClient): Promise<GridReviews> =>
   client.fetchQuery({ ...gridReviewsQuery, staleTime: 0 })
 
 const adjustedIn = (reviews: GridReviews): Map<string, GridBefore> =>
-  new Map(
-    reviews.entries.flatMap(({ contentId, path, label, state }) =>
-      state.kind === 'adjusted'
-        ? [[contentId, { contentId, path, label, ...state.was, left: state.left }]]
-        : [],
-    ),
-  )
+  new Map(reviews.entries.filter(isAdjusted).map((e) => [e.contentId, gridBeforeOf(e)]))
 
 const asideOf = (
   target: AutoMarkTarget,

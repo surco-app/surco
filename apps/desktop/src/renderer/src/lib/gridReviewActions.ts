@@ -1,0 +1,79 @@
+import type { QueryClient } from '@tanstack/react-query'
+import type { GridReviewEntry } from '../../../shared/gridReview'
+import { gridReviewsQuery } from '../hooks/useGridReviews'
+import { type GridBefore, undoGridAdjusts } from './cueSession'
+import type { TwinSettings } from './cueTwins'
+import { gridTaken, type PutBack, putGridsBack } from './putGridsBack'
+
+type Adjusted = GridReviewEntry & { state: { kind: 'adjusted' } }
+
+export const isAdjusted = (entry: GridReviewEntry): entry is Adjusted =>
+  entry.state.kind === 'adjusted'
+
+export const gridBeforeOf = ({ contentId, path, label, state }: Adjusted): GridBefore => ({
+  contentId,
+  path,
+  label,
+  ...state.was,
+  left: state.left,
+})
+
+// The store tells its windows of a change, but whoever acts on it next reads the cache: it
+// is marked stale here so that read does not depend on the word having arrived.
+const changed = (client: QueryClient): Promise<void> =>
+  client.invalidateQueries({ queryKey: gridReviewsQuery.queryKey })
+
+// Reviewed on a grid Surco set aside is the DJ taking it as it is, so that grid is kept as
+// accepted. One Surco adjusted already measures fine: its entry is closed and nothing else.
+export async function reviewGrid(
+  client: QueryClient,
+  entry: GridReviewEntry,
+  gridFingerprint: string,
+): Promise<void> {
+  if (isAdjusted(entry)) await window.api.gridReviews.remove([entry.contentId])
+  else await window.api.gridReviews.accept(entry.contentId, gridFingerprint)
+  await changed(client)
+}
+
+// Only the tracks that went back lose their entry: one that was skipped or failed keeps its
+// way back.
+export async function putGridBack(
+  client: QueryClient,
+  settings: TwinSettings,
+  savable: (contentId: string) => boolean,
+  entries: GridReviewEntry[],
+): Promise<PutBack> {
+  const items = entries.filter(isAdjusted).map(gridBeforeOf)
+  if (items.length === 0) return { back: [], skipped: [], failed: false }
+  const put = await putGridsBack(client, settings, savable, items)
+  if (put.back.length > 0) {
+    await window.api.gridReviews.remove(put.back)
+    undoGridAdjusts(put.back)
+    await changed(client)
+  }
+  return put
+}
+
+export async function forgetGridReviews(client: QueryClient, contentIds: string[]): Promise<void> {
+  const { entries } = await client.fetchQuery(gridReviewsQuery)
+  const stored = new Set(entries.map((e) => e.contentId))
+  const gone = contentIds.filter((id) => stored.has(id))
+  if (gone.length === 0) return
+  await window.api.gridReviews.remove(gone)
+  await changed(client)
+}
+
+export async function restoreGridReview(
+  client: QueryClient,
+  entry: GridReviewEntry,
+): Promise<void> {
+  await window.api.gridReviews.add([entry])
+  await changed(client)
+}
+
+// The read the editor holds can be a moment behind a save the program has just taken from its
+// queue, so the track is asked once more before an entry that looks untrue is retired.
+export async function retireIfChanged(client: QueryClient, entry: Adjusted): Promise<void> {
+  if (await gridTaken(client, entry.contentId, entry.state.left)) return
+  await forgetGridReviews(client, [entry.contentId])
+}

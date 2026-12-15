@@ -1440,6 +1440,10 @@
         "undo": "Undo"
       },
       "gridReview": {
+        "adjusted": "Surco adjusted this grid on {{date}}",
+        "stretches_one": "{{count}} stretch",
+        "stretches_other": "{{count}} stretches",
+        "back": "Back to the previous one",
         "tempo": "tempo"
       },
       "engine": {

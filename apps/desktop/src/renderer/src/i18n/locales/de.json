@@ -1440,6 +1440,10 @@
         "undo": "Rückgängig"
       },
       "gridReview": {
+        "adjusted": "Surco hat dieses Raster am {{date}} angepasst",
+        "stretches_one": "{{count}} Abschnitt",
+        "stretches_other": "{{count}} Abschnitte",
+        "back": "Zurück zum vorherigen",
         "tempo": "Tempo"
       },
       "engine": {

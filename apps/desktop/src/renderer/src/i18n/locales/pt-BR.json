@@ -1440,6 +1440,10 @@
         "undo": "Desfazer"
       },
       "gridReview": {
+        "adjusted": "O Surco ajustou esta grade em {{date}}",
+        "stretches_one": "{{count}} trecho",
+        "stretches_other": "{{count}} trechos",
+        "back": "Voltar à anterior",
         "tempo": "tempo"
       },
       "engine": {

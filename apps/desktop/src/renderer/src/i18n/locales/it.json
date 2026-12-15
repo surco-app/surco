@@ -1440,6 +1440,10 @@
         "undo": "Annulla"
       },
       "gridReview": {
+        "adjusted": "Surco ha regolato questa griglia il {{date}}",
+        "stretches_one": "{{count}} tratto",
+        "stretches_other": "{{count}} tratti",
+        "back": "Torna alla precedente",
         "tempo": "tempo"
       },
       "engine": {

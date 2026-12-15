@@ -1440,6 +1440,10 @@
         "undo": "Deshacer"
       },
       "gridReview": {
+        "adjusted": "Surco ajustó esta rejilla el {{date}}",
+        "stretches_one": "{{count}} tramo",
+        "stretches_other": "{{count}} tramos",
+        "back": "Volver a la anterior",
         "tempo": "tempo"
       },
       "engine": {

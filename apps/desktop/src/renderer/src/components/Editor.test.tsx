@@ -143,6 +143,13 @@ beforeEach(() => {
     platform: 'win32',
     peekAnalysis: vi.fn().mockResolvedValue(null),
     clicks: vi.fn().mockResolvedValue(null),
+    gridReviews: {
+      list: async () => ({ entries: [], accepted: {} }),
+      add: async () => {},
+      remove: async () => {},
+      accept: async () => {},
+      onChanged: () => () => {},
+    },
     // The repair section subscribes to render progress on mount, so the bridge
     // must hand back an unsubscribe even in tests that never open it.
     onDeclickPreviewProgress: vi.fn().mockReturnValue(() => {}),

@@ -3,27 +3,20 @@ import { Check, ChevronRight, Grid2x2Check } from 'lucide-react'
 import type React from 'react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { programOf } from '../../../shared/djProgram'
 import { type GridCheck, needsGridFix } from '../../../shared/gridAudit'
 import type { AutoMarkTarget } from '../lib/cueAutoMark'
 import { undoAdjustedGrids } from '../lib/cueGridBatch'
 import { cueProgramOf } from '../lib/cuePrograms'
-import {
-  type GridAdjust,
-  useGridAdjusts,
-  useGridAdjustsUndoable,
-  usePendingGridAdjusts,
-} from '../lib/cueSession'
+import { useGridAdjusts, useGridAdjustsUndoable, usePendingGridAdjusts } from '../lib/cueSession'
+import { gridAsideReason } from '../lib/gridAsideReason'
 import { runGridBatch, useGridBatchRun } from '../lib/gridBatchRun'
-import { formatUpTo } from '../lib/numberFormat'
-import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { useAppSettings } from '../lib/settingsContext'
 
 const PRIMARY =
   'press inline-flex items-center gap-2 rounded-lg bg-[var(--color-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] disabled:opacity-40'
 const ROW = 'flex h-8 items-center gap-2.5'
 const LINED = 'border-t border-[var(--color-line)] first:border-t-0'
-const ACTION =
+export const ACTION =
   'press shrink-0 text-xs text-[var(--color-accent)] hover:text-[var(--color-accent-hover)] disabled:opacity-40'
 
 export function GridBatchBlock({
@@ -71,25 +64,11 @@ export function GridBatchBlock({
     return adjust?.kind === 'adjusted' ? [adjust] : []
   })
   const saved = adjusted.filter((a) => a.saved).length
-  const bpm = (value: number) => formatUpTo(value, 1, i18n.language)
-  const reasonOf = (contentId: string, adjust: GridAdjust & { kind: 'review' }) => {
-    const { reason } = adjust
-    if (reason.kind === 'tempo')
-      return tr('editor.cues.gridBatch.tempo', {
-        heard: bpm(reason.heardBpm),
-        program: LIBRARY_NAME[programOf(contentId)],
-        bpm: bpm(reason.programBpm),
-      })
-    if (reason.kind === 'cueJump')
-      return tr('editor.cues.gridBatch.cueJump', { ms: Math.round(Math.abs(reason.ms)) })
-    if (reason.kind === 'noBetter') return tr('editor.cues.gridBatch.noBetter')
-    if (reason.kind === 'unsaved')
-      return tr('editor.cues.gridBatch.unsaved', { program: LIBRARY_NAME[programOf(contentId)] })
-    return tr(reason.key)
-  }
   const review = targets.flatMap((target) => {
     const adjust = adjustOf(target.contentId)
-    return adjust?.kind === 'review' ? [{ target, reason: reasonOf(target.contentId, adjust) }] : []
+    return adjust?.kind === 'review'
+      ? [{ target, reason: gridAsideReason(tr, i18n.language, target.contentId, adjust.reason) }]
+      : []
   })
   const adjust = async () => {
     setNotBack(0)

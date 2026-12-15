@@ -1440,6 +1440,10 @@
         "undo": "Annuler"
       },
       "gridReview": {
+        "adjusted": "Surco a ajusté cette grille le {{date}}",
+        "stretches_one": "{{count}} tronçon",
+        "stretches_other": "{{count}} tronçons",
+        "back": "Revenir à la précédente",
         "tempo": "tempo"
       },
       "engine": {
