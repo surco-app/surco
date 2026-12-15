@@ -17,6 +17,7 @@ import type {
 } from '../../../shared/types'
 import { installApi } from '../test/api'
 import {
+  joinMarksDone,
   keepMarksDone,
   type MarksDone,
   saveAcceptedMarks,
@@ -682,6 +683,46 @@ describe('undoing the marks accepted over a selection', () => {
     })
     expect(api.cues.save).toHaveBeenCalledTimes(1)
     expect([...unsavedCueTracks()]).toEqual([])
+  })
+})
+
+describe('undoing two accepts joined on the same selection', () => {
+  const doneOf = (result: Awaited<ReturnType<typeof saveAcceptedMarks>>): MarksDone => ({
+    forIds: '103',
+    saved: {},
+    pending: 0,
+    programs: ['rekordbox'],
+    befores: beforesOf(result),
+  })
+  const acceptTwice = async (between: (s: ReturnType<typeof setup>) => void = () => {}) => {
+    const s = setup()
+    const first = await acceptAndSave(s.client, ['103'])
+    between(s)
+    dropProposals.mockReturnValue(found(bar(64), bar(128), bar(192)))
+    s.waiting.add('103')
+    const second = await acceptAndSave(s.client, ['103'])
+    return { ...s, joined: joinMarksDone(doneOf(first.result), doneOf(second.result)) }
+  }
+
+  // The first save is in the program and only the second waits: dropping the queue would undo
+  // the second alone and still say the track is back.
+  it('writes back what the track had over the waiting second save when the first is already written', async () => {
+    const { api, client, joined, savedOf } = await acceptTwice()
+    const undone = await undoAcceptedMarks(client, joined.befores, settings, () => true)
+    expect(api.cues.undo).not.toHaveBeenCalled()
+    expect(undone).toEqual({ ok: true, skipped: 0, tracks: [{ contentId: '103', outcome: 'back' }] })
+    expect(savedOf(2, '103')?.wanted).toEqual([])
+  })
+
+  it('leaves a track changed between the two accepts and says so, instead of undoing past the change', async () => {
+    const { api, client, joined } = await acceptTwice(({ library }) => {
+      const now = library.get('103') as TrackCues
+      library.set('103', { ...now, cues: [...now.cues, hot('dj', bar(150), 9)], fingerprint: 'dj' })
+    })
+    const undone = await undoAcceptedMarks(client, joined.befores, settings, () => true)
+    expect(api.cues.undo).not.toHaveBeenCalled()
+    expect(api.cues.save).toHaveBeenCalledTimes(2)
+    expect(undone).toMatchObject({ skipped: 1, tracks: [{ contentId: '103', outcome: 'changed' }] })
   })
 })
 

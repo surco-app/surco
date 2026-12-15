@@ -36,6 +36,10 @@ export interface MarksBefore {
   // whole save, grid included: a later save that kept our cues but moved the grid replaced
   // ours in the queue, and dropping it would lose that grid.
   wrote: QueuedCues
+  // Set when two accepts on the same selection were joined. 'written': the program had written
+  // the first before the second queued, so dropping the queue would leave the first in place.
+  // 'changed': the track changed between the two, so undo cannot go back past it.
+  joined?: 'written' | 'changed'
 }
 
 export interface AcceptedMarks {
@@ -71,6 +75,14 @@ export interface MarksBack {
 }
 
 const near = (a: number, b: number): boolean => Math.abs(a - b) <= SAME_POSITION_MS
+
+// The same cues read back from a program, which may give them other ids and order.
+function sameCues(a: WantedCue[], b: WantedCue[]): boolean {
+  const byTime = (cues: WantedCue[]) => [...cues].sort((x, y) => x.ms - y.ms || x.kind - y.kind)
+  const x = byTime(a)
+  const y = byTime(b)
+  return x.length === y.length && x.every((c, i) => c.kind === y[i].kind && near(c.ms, y[i].ms))
+}
 
 const sameSave = (a: QueuedCues, b: QueuedCues): boolean =>
   JSON.stringify([a.wanted, a.fingerprint, a.grid ?? null, a.gridFingerprint ?? null]) ===
@@ -223,7 +235,7 @@ export async function undoAcceptedMarks(
       outcomes.set(contentId, 'unknown')
       continue
     }
-    if (unsavedCueTracks().has(contentId)) {
+    if (unsavedCueTracks().has(contentId) || before.joined === 'changed') {
       outcomes.set(contentId, 'changed')
       continue
     }
@@ -236,7 +248,7 @@ export async function undoAcceptedMarks(
     // Taking a waiting save out drops the whole queued save of the track. When the accept was
     // built on an earlier waiting save, ours replaced it, so dropping would lose that one too:
     // it is written back instead.
-    if (ours && !before.fromQueue) {
+    if (ours && !before.fromQueue && before.joined !== 'written') {
       const dropped = await window.api.cues.undo(contentId).then(
         () => true,
         () => false,
@@ -339,9 +351,19 @@ export function joinMarksDone(earlier: MarksDone | null, next: MarksDone): Marks
     pending: next.pending,
     programs: [...new Set([...earlier.programs, ...next.programs])],
     befores: [
-      ...earlier.befores.map((b) => {
+      ...earlier.befores.map((b): MarksBefore => {
         const newer = later.get(b.contentId)
-        return newer ? { ...b, wrote: newer.wrote } : b
+        if (!newer) return b
+        // The second accept built on what the first left: waiting in the queue still, or
+        // already written by the program. Anything else came between the two.
+        const onQueue = newer.fromQueue !== null && sameSave(newer.fromQueue, b.wrote)
+        const onWritten =
+          newer.fromQueue === null && newer.cues !== null && sameCues(newer.cues, b.wrote.wanted)
+        return {
+          ...b,
+          wrote: newer.wrote,
+          ...(onQueue ? {} : { joined: onWritten ? 'written' : 'changed' }),
+        }
       }),
       ...next.befores.filter((b) => !known.has(b.contentId)),
     ],
