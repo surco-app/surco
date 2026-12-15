@@ -15,10 +15,10 @@ import type { SaveCuesRequest, TrackCues } from '../../../shared/types'
 import { gridReviewsQuery } from '../hooks/useGridReviews'
 import { installApi, testSettings } from '../test/api'
 import { gridAdjusts, keepGridAdjust, resetCueSession } from './cueSession'
+import { forgetGridReviews } from './forgetGridReviews'
 import { gridReviewsHere } from './gridCollection'
 import {
   acceptedGrid,
-  forgetGridReviews,
   leftAnew,
   putGridBack,
   retireIfChanged,

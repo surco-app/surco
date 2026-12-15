@@ -165,13 +165,13 @@ import {
   subscribeFocusHold,
   takeHeldFocus,
 } from '../lib/focusHold'
+import { forgetGridReviews } from '../lib/forgetGridReviews'
 import { judgeFitted } from '../lib/gridAdjust'
 import { auditCheckOf } from '../lib/gridAuditCheck'
 import { gridRefIn } from '../lib/gridCollection'
 import { nextGridGesture, pendingShiftMs, springStep } from '../lib/gridDrag'
 import { gridGate } from '../lib/gridGate'
 import {
-  forgetGridReviews,
   isAdjusted,
   leftAnew,
   putGridBack,
@@ -1798,16 +1798,20 @@ function Editing({
     const reviewed = reqs.map((r) =>
       r.contentId === cue.contentId && cue.programPath ? { ...r, path: cue.programPath } : r,
     )
-    for (const [path, programs] of savedReviews(reviewed)) {
-      review(path, programs).catch((error) => window.api.logError(String(error)))
-    }
+    // Not for a grid Auto saved by itself, which is nobody's look at the track's cues.
+    if (answered)
+      for (const [path, programs] of savedReviews(reviewed)) {
+        review(path, programs).catch((error) => window.api.logError(String(error)))
+      }
     // The DJ's own save is their look at these tracks, grid included: what Surco adjusted or
     // set aside there is answered. A grid Auto saved by itself is not their look: the entry
     // of a grid Surco adjusted before stays, with the way back to the one the DJ had.
+    // Only the tracks the DJ had changes on: a twin the flow was carried to in another
+    // program is written here with nobody having looked at its grid.
     forgetGridReviews(
       queryClient,
       settings,
-      reqs.map((r) => r.contentId),
+      reqs.map((r) => r.contentId).filter((id) => id === cue.contentId || kept.has(id)),
       answered ? {} : { keepAdjusted: cue.contentId },
     ).catch((error) => window.api.logError(String(error)))
     // The open track on the grid its cues were placed on, which a grid moved here has not
@@ -1953,9 +1957,12 @@ function Editing({
     // Until its entry in To review tells the grid saved here, the track does not read as that
     // entry says, and it must not be retired for it.
     const entryTold = surcoSavesGrid(fittedOn)
+    // What follows the write can fail too, and is then a save that failed: left to throw,
+    // the editor stayed saving for good, with no Save and no undo.
     const saved = await saveDraft(shown, false).catch((error) => {
-      entryTold()
-      throw error
+      window.api.logError(String(error))
+      setSaveFailed(true)
+      return false
     })
     // Only a track seen without the grid is a refused save. One that could not be read may
     // well hold it, and its way back is kept, as the batch keeps its entry.

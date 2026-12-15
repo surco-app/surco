@@ -326,6 +326,18 @@ describe('Auto saving the grid it fitted', () => {
     expect(request.wanted.map((c) => Math.round(c.ms))).toEqual([32046])
   })
 
+  // A converted track waits in To review for the DJ to look at its cues in the program. A
+  // grid Auto saved by itself is not that look.
+  it("leaves a converted track in To review when the save was Auto's own", async () => {
+    const { save } = setup(LATE)
+    const reviewReplaced = vi.fn<Api['reviewReplaced']>(async () => null)
+    window.api.reviewReplaced = reviewReplaced
+    await fitted()
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(reviewReplaced).not.toHaveBeenCalled()
+  })
+
   // rekordbox keeps each beat as a whole millisecond. A fit that is those very beats with
   // their decimals wrote the same file again, and was told as saved with an undo to nothing.
   it('saves nothing when the fit is the grid the program already holds, and takes it as good', async () => {

@@ -82,23 +82,6 @@ export async function putGridBack(
   return put
 }
 
-// keepAdjusted names a track whose save was Surco's own, with nobody looking: an adjusted
-// entry there holds the only way back to the grid the DJ had, and it is not answered.
-export async function forgetGridReviews(
-  client: QueryClient,
-  settings: CollectionSettings,
-  contentIds: string[],
-  { keepAdjusted }: { keepAdjusted?: string } = {},
-): Promise<void> {
-  const { entries } = gridReviewsHere(await client.fetchQuery(gridReviewsQuery), settings)
-  const gone = entries.filter(
-    (e) => contentIds.includes(e.contentId) && !(isAdjusted(e) && e.contentId === keepAdjusted),
-  )
-  if (gone.length === 0) return
-  await window.api.gridReviews.remove(gone.map(refOf))
-  await changed(client)
-}
-
 // Surco saved another grid on a track it had adjusted before. The entry goes on telling the
 // grid the DJ had, and what Surco left there becomes the grid just saved: the way back goes
 // ahead only on a track that reads as left. Written from the entry as it was before the save,

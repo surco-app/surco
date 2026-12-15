@@ -187,7 +187,13 @@ function QuitDialog({
     savingNow.current = true
     setSaving(true)
     setFailed(null)
-    const result = await saveAllCueDrafts(client, twinSettingsOf(settings))
+    const { rekordboxDbPath, engineLibraryDir, traktorNmlPath } = settings
+    const result = await saveAllCueDrafts(client, {
+      ...twinSettingsOf(settings),
+      rekordboxDbPath,
+      engineLibraryDir,
+      traktorNmlPath,
+    })
     if (result.ok) return answer(ask.id, true)
     savingNow.current = false
     setSaving(false)

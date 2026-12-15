@@ -15,6 +15,8 @@ import {
 } from './cueSession'
 import { recordCueEdits } from './cueTasteEdits'
 import { type TwinSettings, twinPlansOf } from './cueTwins'
+import { forgetGridReviews } from './forgetGridReviews'
+import type { CollectionSettings } from './gridCollection'
 
 export type CueDraftsSaved =
   | { ok: true; mine: SaveCuesRequest[]; draftOf: (contentId: string) => CueDraft | undefined }
@@ -27,7 +29,7 @@ export type CueDraftsSaved =
 // so the suggested ones must still come. Told track by track when one save carries both.
 export async function saveCueDrafts(
   client: QueryClient,
-  settings: TwinSettings,
+  settings: TwinSettings & CollectionSettings,
   pick: (contentId: string) => boolean,
   savable: (contentId: string) => boolean,
   opts: { answered?: boolean | ((contentId: string) => boolean) } = {},
@@ -71,8 +73,14 @@ export async function saveCueDrafts(
     .map((r) => r.contentId)
     .filter((id) => !now.has(id) || now.get(id) === sent.get(id))
   const { answered = true } = opts
-  for (const id of settled)
-    if (typeof answered === 'function' ? answered(id) : answered) keepAutoMarkAnswered(id)
+  const isAnswered = (id: string) => (typeof answered === 'function' ? answered(id) : answered)
+  for (const id of settled) if (isAnswered(id)) keepAutoMarkAnswered(id)
+  // The DJ's save of a track is their look at it, grid included: what Surco adjusted or set
+  // aside there is answered, as from the editor. Not a twin's, written with nobody looking.
+  // Not awaited: the cues are saved, and a failure here must not read as a failed save.
+  const looked = settled.filter((id) => mineIds.has(id) && isAnswered(id))
+  if (looked.length > 0)
+    forgetGridReviews(client, settings, looked).catch((error) => window.api.logError(String(error)))
   forgetDrafts(settled)
   return { ok: true, mine, draftOf: (contentId) => sent.get(contentId) }
 }
@@ -97,7 +105,7 @@ export async function quitSaveSettled(): Promise<CueDraftsSaveAll | null> {
 // and what the DJ edited after the running save chose its tracks is not left out.
 export async function saveAllCueDrafts(
   client: QueryClient,
-  settings: TwinSettings,
+  settings: TwinSettings & CollectionSettings,
 ): Promise<CueDraftsSaveAll> {
   while (running) await running
   const mine = saveAll(client, settings)
@@ -110,7 +118,10 @@ export async function saveAllCueDrafts(
 }
 
 // Traktor is asked only when a pending track is in it, as the editor does.
-async function saveAll(client: QueryClient, settings: TwinSettings): Promise<CueDraftsSaveAll> {
+async function saveAll(
+  client: QueryClient,
+  settings: TwinSettings & CollectionSettings,
+): Promise<CueDraftsSaveAll> {
   try {
     const gated = [...unsavedCueTracks()].some((id) => cueProgramOf(id).collectionGate !== null)
     const canSave = !gated || (await askTraktorCanSave())
