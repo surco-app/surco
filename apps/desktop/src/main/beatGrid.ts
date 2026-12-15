@@ -44,8 +44,9 @@ function hitStart(rises: number[], steepest: number): number {
 }
 
 // Which way of hearing the hit a kept fit or audit came from. 2 chooses it by the kick's click;
-// what was kept before carries none and is heard again when its DJ asks about the track.
-export const GRID_DETECTOR = 2
+// 3 also hears a grid of whole milliseconds on the line through its beats. What was kept by
+// an earlier one is heard again when its DJ asks about the track.
+export const GRID_DETECTOR = 3
 
 export interface BeatGridFit {
   bpm: number
@@ -327,71 +328,111 @@ function kickedWindows(
   let total = 0
   for (const l of levels) total += l
   const loud = (total / Math.max(1, levels.length)) * SILENT_WINDOW_RATIO
-  const heard: (KickedWindow & { kick: number })[] = []
-  let count = 0
-  for (let i = 0; i + AUDIT_WINDOW_BEATS < beatsMs.length; i += AUDIT_STEP_BEATS) {
-    count++
-    const sum = new Float64Array(FINE_BINS)
-    const lowSum = new Float64Array(FINE_BINS)
-    const clickSum = new Float64Array(FINE_BINS)
-    const hits = new Float64Array(FINE_BINS)
-    let level = 0
-    let frames = 0
-    for (let k = i; k < i + AUDIT_WINDOW_BEATS; k++) {
-      const beat = beatsMs[k]
-      const period = beatsMs[k + 1] - beat
-      const from = Math.max(0, Math.floor((beat - period / 2 - leadMs) / msPerFrame))
-      const to = Math.min(levels.length, Math.floor((beat + period / 2 - leadMs) / msPerFrame))
-      for (let f = from; f < to; f++) {
-        const bin = Math.floor(((f * msPerFrame + leadMs - beat) / period + 0.5) * FINE_BINS)
-        if (bin < 0 || bin >= FINE_BINS) continue
-        sum[bin] += levels[f]
-        lowSum[bin] += lows[f]
-        clickSum[bin] += clicks[f]
-        hits[bin]++
-        level += levels[f]
-        frames++
+  const heardOn = (beatsMs: number[]): { kicked: KickedWindow[]; total: number } => {
+    const heard: (KickedWindow & { kick: number })[] = []
+    let count = 0
+    for (let i = 0; i + AUDIT_WINDOW_BEATS < beatsMs.length; i += AUDIT_STEP_BEATS) {
+      count++
+      const sum = new Float64Array(FINE_BINS)
+      const lowSum = new Float64Array(FINE_BINS)
+      const clickSum = new Float64Array(FINE_BINS)
+      const hits = new Float64Array(FINE_BINS)
+      let level = 0
+      let frames = 0
+      for (let k = i; k < i + AUDIT_WINDOW_BEATS; k++) {
+        const beat = beatsMs[k]
+        const period = beatsMs[k + 1] - beat
+        const from = Math.max(0, Math.floor((beat - period / 2 - leadMs) / msPerFrame))
+        const to = Math.min(levels.length, Math.floor((beat + period / 2 - leadMs) / msPerFrame))
+        for (let f = from; f < to; f++) {
+          const bin = Math.floor(((f * msPerFrame + leadMs - beat) / period + 0.5) * FINE_BINS)
+          if (bin < 0 || bin >= FINE_BINS) continue
+          sum[bin] += levels[f]
+          lowSum[bin] += lows[f]
+          clickSum[bin] += clicks[f]
+          hits[bin]++
+          level += levels[f]
+          frames++
+        }
       }
-    }
-    if (frames === 0 || level / frames < loud) continue
-    const meanOf =
-      (sums: Float64Array) =>
-      (bin: number): number => {
-        const at = ((bin % FINE_BINS) + FINE_BINS) % FINE_BINS
-        return Math.log(sums[at] / (hits[at] || 1) + LEVEL_FLOOR)
-      }
-    const { best, chosen, steepest, scored } = hitBin(
-      risesOf(meanOf(sum), FINE_BINS),
-      risesOf(meanOf(clickSum), FINE_BINS),
-      meanOf(sum),
-      meanOf(lowSum),
-    )
-    const apart = apartIn(FINE_BINS)
-    const second = Math.max(
-      0,
-      ...scored.filter((_, b) =>
-        [chosen, chosen + FINE_BINS / 2, steepest, steepest + FINE_BINS / 2].every((at) =>
-          apart(b, at),
+      if (frames === 0 || level / frames < loud) continue
+      const meanOf =
+        (sums: Float64Array) =>
+        (bin: number): number => {
+          const at = ((bin % FINE_BINS) + FINE_BINS) % FINE_BINS
+          return Math.log(sums[at] / (hits[at] || 1) + LEVEL_FLOOR)
+        }
+      const { best, chosen, steepest, scored } = hitBin(
+        risesOf(meanOf(sum), FINE_BINS),
+        risesOf(meanOf(clickSum), FINE_BINS),
+        meanOf(sum),
+        meanOf(lowSum),
+      )
+      const apart = apartIn(FINE_BINS)
+      const second = Math.max(
+        0,
+        ...scored.filter((_, b) =>
+          [chosen, chosen + FINE_BINS / 2, steepest, steepest + FINE_BINS / 2].every((at) =>
+            apart(b, at),
+          ),
         ),
-      ),
-    )
-    if (second > 0 && scored[steepest] / second < FINE_SURE_RATIO) continue
-    const period = (beatsMs[i + AUDIT_WINDOW_BEATS] - beatsMs[i]) / AUDIT_WINDOW_BEATS
-    const phase = (best + 0.5) / FINE_BINS - 0.5
-    const folded = Math.abs(phase) > 0.25 ? phase - Math.sign(phase) * 0.5 : phase
-    heard.push({
-      ms: beatsMs[i + AUDIT_WINDOW_BEATS / 2],
-      offsetMs: folded * period + REKORDBOX_BEAT_AFTER_RISE_MS,
-      kick: Math.max(...risesOf(meanOf(lowSum), FINE_BINS)),
-    })
+      )
+      if (second > 0 && scored[steepest] / second < FINE_SURE_RATIO) continue
+      const period = (beatsMs[i + AUDIT_WINDOW_BEATS] - beatsMs[i]) / AUDIT_WINDOW_BEATS
+      const phase = (best + 0.5) / FINE_BINS - 0.5
+      const folded = Math.abs(phase) > 0.25 ? phase - Math.sign(phase) * 0.5 : phase
+      heard.push({
+        ms: beatsMs[i + AUDIT_WINDOW_BEATS / 2],
+        offsetMs: folded * period + REKORDBOX_BEAT_AFTER_RISE_MS,
+        kick: Math.max(...risesOf(meanOf(lowSum), FINE_BINS)),
+      })
+    }
+    const kicks = heard.map((w) => w.kick).sort((a, b) => a - b)
+    const typical = kicks[kicks.length >> 1] ?? 0
+    const kicked = heard.filter((w) => w.kick >= KICK_RISE_SHARE * typical)
+    return {
+      kicked: kicked.map(({ ms, offsetMs }) => ({ ms, offsetMs })),
+      total: count - (heard.length - kicked.length),
+    }
   }
-  const kicks = heard.map((w) => w.kick).sort((a, b) => a - b)
-  const typical = kicks[kicks.length >> 1] ?? 0
-  const kicked = heard.filter((w) => w.kick >= KICK_RISE_SHARE * typical)
-  return {
-    kicked: kicked.map(({ ms, offsetMs }) => ({ ms, offsetMs })),
-    total: count - (heard.length - kicked.length),
-  }
+  const stored = heardOn(beatsMs)
+  if (!beatsMs.every(Number.isInteger)) return stored
+  // rekordbox keeps a beat as a whole millisecond. Folded on those, a kick smears by up to
+  // half of one each way, and a mix where it barely stands out drops below what counts as
+  // heard. The line through them is the grid the program means, so it is heard too and the
+  // reading that heard more is kept: the stored one on a tie, as it always read.
+  const meant = heardOn(unrounded(beatsMs))
+  return meant.kicked.length > stored.kicked.length ? meant : stored
+}
+
+const UNROUND_REACH_BEATS = 8
+// A whole millisecond is at most half of one from its beat. Past this, with the slack a short
+// line takes, the beats do not sit on one line: a splice or a change of tempo, left as stored.
+const ROUNDED_WITHIN_MS = 0.75
+
+// Each whole-millisecond beat moved onto the line through its neighbours.
+export function unrounded(beatsMs: number[]): number[] {
+  return beatsMs.map((beat, i) => {
+    const from = Math.max(0, i - UNROUND_REACH_BEATS)
+    const to = Math.min(beatsMs.length - 1, i + UNROUND_REACH_BEATS)
+    const n = to - from + 1
+    if (n < 3) return beat
+    let sx = 0
+    let sy = 0
+    let sxx = 0
+    let sxy = 0
+    for (let k = from; k <= to; k++) {
+      sx += k
+      sy += beatsMs[k]
+      sxx += k * k
+      sxy += k * beatsMs[k]
+    }
+    const slope = (n * sxy - sx * sy) / (n * sxx - sx * sx)
+    const first = (sy - slope * sx) / n
+    for (let k = from; k <= to; k++)
+      if (Math.abs(first + slope * k - beatsMs[k]) > ROUNDED_WITHIN_MS) return beat
+    return first + slope * i
+  })
 }
 
 export function auditGrid(

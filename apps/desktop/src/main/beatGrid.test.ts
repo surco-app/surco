@@ -7,6 +7,7 @@ import {
   ownBeatGrid,
   provisionalGrid,
   REKORDBOX_BEAT_AFTER_RISE_MS,
+  unrounded,
 } from './beatGrid'
 import {
   addBass,
@@ -48,7 +49,13 @@ const phaseError = (fitMs: number, trueMs: number, bpm: number): number => {
 
 // Jetlag (Alphazone Remix): the kick clicks on the beat inside a full mix, and a bass a sixteenth
 // later rises more than the kick does.
-function kickThenBass(bpm: number, firstMs: number, seconds: number): Float32Array {
+function kickThenBass(
+  bpm: number,
+  firstMs: number,
+  seconds: number,
+  bassGain = 0.8,
+  bassAfter = 1 / 4,
+): Float32Array {
   const period = 60 / bpm
   const pcm = new Float32Array(SR * seconds)
   let noise = 1
@@ -64,11 +71,14 @@ function kickThenBass(bpm: number, firstMs: number, seconds: number): Float32Arr
     const inBeat = t % period
     const click = 0.5 * white * Math.exp(-inBeat * 400)
     const kick = 0.25 * Math.sin(2 * Math.PI * 60 * inBeat) * Math.exp(-inBeat * 20)
-    const late = inBeat - period / 4
+    const late = inBeat - period * bassAfter
     const bass =
       late < 0
         ? 0
-        : 0.8 * Math.sin(2 * Math.PI * 80 * late) * Math.min(1, late * 100) * Math.exp(-late * 10)
+        : bassGain *
+          Math.sin(2 * Math.PI * 80 * late) *
+          Math.min(1, late * 100) *
+          Math.exp(-late * 10)
     pcm[i] = pad + click + kick + bass
   }
   return pcm
@@ -256,6 +266,26 @@ describe('fine measurements along the track', () => {
   })
 })
 
+describe('unrounded', () => {
+  const PERIOD = 60000 / 136
+  const line = Array.from({ length: 200 }, (_, i) => 15.24 + i * PERIOD)
+
+  it('puts whole-millisecond beats back on the line they were rounded from', () => {
+    const back = unrounded(line.map(Math.round))
+    for (const [i, ms] of back.entries()) expect(Math.abs(ms - line[i])).toBeLessThan(0.2)
+  })
+
+  // A splice in the master is a real jump of the grid: drawn through, the beats either side
+  // would be dragged towards each other and the jump read as a drift.
+  it('leaves as stored the beats around a jump of the grid', () => {
+    const spliced = line.map((ms, i) => Math.round(i < 100 ? ms : ms + 12))
+    const back = unrounded(spliced)
+    for (let i = 92; i < 108; i++) expect(back[i]).toBe(spliced[i])
+    expect(Math.abs(back[50] - line[50])).toBeLessThan(0.2)
+    expect(Math.abs(back[150] - (line[150] + 12))).toBeLessThan(0.2)
+  })
+})
+
 describe('auditGrid', () => {
   const programGrid = (bpm: number, firstMs: number, seconds: number, offsetMs: number) => {
     const period = 60000 / bpm
@@ -264,6 +294,29 @@ describe('auditGrid', () => {
       beats.push(ms + REKORDBOX_BEAT_AFTER_RISE_MS + offsetMs)
     return beats
   }
+
+  // rekordbox keeps each beat as a whole millisecond. Folded on those, the kick of «I Believe
+  // In Dreams» smeared enough for 23 windows to be heard where the same grid with its decimals
+  // gave 47: too few to measure, the track read as off tempo and nothing Auto did changed it.
+  it('hears a grid stored in whole milliseconds as well as the same grid with its decimals', () => {
+    const pcm = kickThenBass(136, 190, 120, 1.2)
+    const exact = programGrid(136, 190, 120, 0)
+    const withDecimals = auditGrid(pcm, SR, exact, 0)
+    const stored = auditGrid(pcm, SR, exact.map(Math.round), 0)
+    expect(withDecimals.windows.length).toBeGreaterThan(8)
+    expect(stored.windows.length).toBe(withDecimals.windows.length)
+    expect(stored.total).toBe(withDecimals.total)
+    for (const [i, w] of stored.windows.entries())
+      expect(Math.abs(w.offsetMs - withDecimals.windows[i].offsetMs)).toBeLessThan(1)
+  })
+
+  // The whole milliseconds are heard as they are when they hear more: nothing that reads
+  // today is lost to the line drawn through them.
+  it('keeps the reading of the stored beats when the line through them hears no more', () => {
+    const pcm = kickThenBass(136, 190, 120, 0.8, 1 / 8)
+    const stored = programGrid(136, 190, 120, 0).map(Math.round)
+    expect(auditGrid(pcm, SR, stored, 0).windows.length).toBe(27)
+  })
 
   it('reads a grid on the kick as right when a bass a sixteenth later rises more, so Auto is never asked to move it there', () => {
     const period = 60000 / 140
