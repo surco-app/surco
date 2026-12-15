@@ -32,7 +32,8 @@ describe.skipIf(process.env.SURCO_BENCH_SWEEP !== '1')('bench sweep', () => {
           rows.push(
             `| ${toleranceMs} | ${run.engine} | ${run.recipes.length} | ${COLUMNS.map((c) => run.summary[c]).join(' | ')} |`,
           )
-      console.log(rows.join('\n'))
+      // console.log does not reach the terminal in this suite; stdout does.
+      process.stdout.write(`${rows.join('\n')}\n`)
     },
     4 * 3600_000,
   )
