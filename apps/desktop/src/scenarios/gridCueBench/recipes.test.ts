@@ -13,6 +13,7 @@ const GRID_IDS = [
   'half-tempo',
   'late-bass-louder',
   'dense-percussion',
+  'dense-sixteenth-hats',
   'long-break',
   'splice-in-gap-and-late-outro',
   'splice-in-gap',

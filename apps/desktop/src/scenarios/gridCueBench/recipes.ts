@@ -90,6 +90,17 @@ const GRID_RECIPES: Recipe[] = [
     ]),
     percussion: { denseOffKick: true },
   },
+  // The same busy percussion with sixteenth hats over it: the audit locks onto the sixteenth
+  // and calls a right grid 110 ms off, which may be a failure apart from MDT-2's. The grid is
+  // right and must be left alone.
+  {
+    ...clean('dense-sixteenth-hats', 135, 280, [
+      { kind: 'kicks', bars: 16 },
+      { kind: 'drop', bars: 48 },
+      { kind: 'outro', bars: 16 },
+    ]),
+    percussion: { denseOffKick: true, sixteenthHats: true },
+  },
   // Carte Blanche + Real: a right grid at 142.06 with a 30 s break without a kick, where the
   // detector reads its noise as 50 ms off. The break says nothing of the grid: left alone.
   clean('long-break', 142.06, 180, CARTE_BLANCHE),
