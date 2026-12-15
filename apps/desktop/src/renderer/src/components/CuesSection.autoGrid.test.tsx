@@ -12,7 +12,7 @@ import type { TrackCues } from '../../../shared/types'
 import '../i18n'
 import { resetEditorSections } from '../hooks/useEditorSections'
 import { acceptAutoMarks } from '../lib/cueAutoMark'
-import { resetCueSession } from '../lib/cueSession'
+import { autoMarkOf, resetCueSession } from '../lib/cueSession'
 import { SettingsProvider } from '../lib/settingsContext'
 import { installApi } from '../test/api'
 import { auditHeard } from '../test/heardGrid'
@@ -189,6 +189,16 @@ describe('the grid fix inside the Auto mark suggestions', () => {
     expect(screen.getByTestId('cues-fit-grid')).not.toHaveAttribute('data-needs-fix')
     expect(screen.queryByTestId('cues-auto-review')).toBeNull()
     expect(save).not.toHaveBeenCalled()
+  })
+
+  it('leaves the track as already marked once the fitted grid has taken its cues', async () => {
+    setup(LATE)
+    await ready()
+    await suggest()
+    await waitFor(() => expect(toggle()).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('cues-auto-accept'))
+    await waitFor(() => expect(placed().length).toBeGreaterThan(0))
+    expect(autoMarkOf('103')).toEqual({ kind: 'marked' })
   })
 
   it('takes two undos to go back, the cues first and then the grid', async () => {

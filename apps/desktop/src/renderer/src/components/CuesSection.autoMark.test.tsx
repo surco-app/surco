@@ -1110,12 +1110,25 @@ describe('pending proposals', () => {
     })
   })
 
-  it('leaves nothing pending once they are all accepted', async () => {
+    it('leaves the track as already marked once its suggestions are accepted, as accepting over a selection does', async () => {
     setup()
     await ready()
     await autoMark()
     fireEvent.click(screen.getByTestId('cues-auto-accept'))
-    expect(autoMarkOf('103')).toBeUndefined()
+    expect(autoMarkOf('103')).toEqual({ kind: 'marked' })
+    expect(screen.queryByTestId('cues-auto-marked')).toBeNull()
+  })
+
+  it('leaves the track as already marked when its last suggestion is accepted on its own', async () => {
+    setup()
+    await ready()
+    await autoMark()
+    seekStrip(bar(64))
+    fireEvent.click(screen.getByTestId(`cue-proposal-accept-${bar(64)}`))
+    expect(autoMarkOf('103')?.kind).toBe('proposed')
+    seekStrip(bar(128))
+    fireEvent.click(screen.getByTestId(`cue-proposal-accept-${bar(128)}`))
+    expect(autoMarkOf('103')).toEqual({ kind: 'marked' })
   })
 
   it('leaves nothing pending once Descartar throws them away', async () => {

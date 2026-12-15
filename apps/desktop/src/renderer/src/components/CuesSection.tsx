@@ -1257,6 +1257,7 @@ function Editing({
     setFitThenAccept(null)
     dispatch(batchOf(ms.map((at) => carriedMs(from, to, at, beats))))
     setProposed(null)
+    keepAutoMark(cue.contentId, { kind: 'marked' })
   })
   // Accepting is an answer too: undone, the track is empty again, yet the DJ has seen them.
   // Mid drag it waits: Escape puts back the draft from before the drag, cues and all.
@@ -1289,6 +1290,7 @@ function Editing({
     }
     dispatch(acceptAll)
     setProposed(null)
+    keepAutoMark(cue.contentId, { kind: 'marked' })
   }
   const dropProposal = (ms: number) => {
     setProposed((all) => (all ?? []).filter((p) => onDraftGrid(p).ms !== ms))
@@ -1308,6 +1310,7 @@ function Editing({
     }
     keepAutoMarkAnswered(cue.contentId)
     dispatch(action)
+    if (proposals.every((p) => p.ms === ms)) keepAutoMark(cue.contentId, { kind: 'marked' })
     dropProposal(ms)
   }
   const [pointDrag, setPointDrag] = useState(false)
