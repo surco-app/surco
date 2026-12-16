@@ -1,4 +1,3 @@
-import { Loader2 } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -69,6 +68,19 @@ export function AutoSaid({
     >
       <span className="sr-only">{said.label}</span>
     </span>
+  )
+}
+
+// Auto at work, in the corner its reason dot takes once it has decided: the word stays, so the
+// DJ still reads which button is busy, and nothing changes size. currentColor so it reads on the
+// accent fill and on the bare word alike.
+export function AutoWorking({ testid }: { testid: string }): React.JSX.Element {
+  return (
+    <span
+      data-testid={testid}
+      aria-hidden="true"
+      className="auto-working absolute top-1 right-0.5 h-1.5 w-1.5 rounded-full bg-current"
+    />
   )
 }
 
@@ -307,7 +319,7 @@ export function CueGridControls({
           data-testid="cues-grid-auto"
           data-needs-fix={needsFix && !off ? 'true' : undefined}
           aria-busy={measuring || undefined}
-          disabled={off || fit === null}
+          disabled={off || fit === null || measuring}
           onClick={() =>
             grid && fit && onFit(autoFitGrid(grid, fit, pressedAt(), kicks, zones, bars))
           }
@@ -316,22 +328,11 @@ export function CueGridControls({
           // The margin keeps that fill off the BPM field, which it otherwise all but touches.
           // The room kept after the label for the reason dot is 6 px on the right only, so the
           // padding leans the other way and the word sits in the middle, at the same width.
-          className="press relative ml-1.5 flex h-7 items-center gap-1.5 rounded-md pl-[11px] pr-[5px] text-xs font-semibold text-fg-muted transition-colors enabled:hover:bg-[var(--color-hover)] disabled:opacity-40 data-[needs-fix=true]:bg-[var(--color-accent)] data-[needs-fix=true]:enabled:hover:bg-[var(--color-accent)] data-[needs-fix=true]:text-[var(--color-on-accent)]"
+          // Busy, it takes no press and no hover but is not dimmed: dim says it cannot be used.
+          className="press relative ml-1.5 flex h-7 items-center gap-1.5 rounded-md pl-[11px] pr-[5px] text-xs font-semibold text-fg-muted transition-colors enabled:hover:bg-[var(--color-hover)] [&:disabled:not([aria-busy=true])]:opacity-40 data-[needs-fix=true]:bg-[var(--color-accent)] data-[needs-fix=true]:enabled:hover:bg-[var(--color-accent)] data-[needs-fix=true]:text-[var(--color-on-accent)]"
         >
           {!disabledReason && <Tooltip label={said?.label ?? tr('editor.cues.grid.autoHint')} />}
-          {measuring && (
-            <Loader2
-              data-testid="cues-grid-auto-spinner"
-              className="absolute inset-0 m-auto h-3 w-3 animate-spin text-fg-faint"
-              aria-hidden="true"
-            />
-          )}
-          <span
-            data-testid="cues-grid-auto-label"
-            style={measuring ? { visibility: 'hidden' } : undefined}
-          >
-            {tr('editor.cues.grid.auto')}
-          </span>
+          <span data-testid="cues-grid-auto-label">{tr('editor.cues.grid.auto')}</span>
           {/* The reason's dot sits in the corner over the gap this keeps after the label: laid
               over the label it covered its last glyph. Kept with no dot too, so Auto is as wide
               with a reason as without. */}
@@ -340,7 +341,11 @@ export function CueGridControls({
             aria-hidden="true"
             className="w-0 shrink-0"
           />
-          {said && <AutoSaid testid="cues-grid-auto-said" said={said} />}
+          {measuring ? (
+            <AutoWorking testid="cues-grid-auto-working" />
+          ) : (
+            said && <AutoSaid testid="cues-grid-auto-said" said={said} />
+          )}
         </button>
       </GridGroup>
       {/* The whole deck line needs 1,221 px, in Japanese, measured in the app; no part of it

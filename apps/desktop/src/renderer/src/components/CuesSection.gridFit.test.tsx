@@ -286,18 +286,18 @@ describe('Ajustar rejilla in the folded section', () => {
     expect(fitButton()).not.toHaveAttribute('data-needs-fix')
   })
 
-  it('spins over its hidden label while Surco still reads the file, so it reads as waiting and the button never changes width', async () => {
+  it('keeps its word and marks its corner as working while Surco still reads the file, so it reads as waiting and the button never changes width', async () => {
     let finish: (fit: GridFit | null) => void = () => {}
     setup(new Promise<GridFit | null>((resolve) => (finish = resolve)))
     await ready()
     expect(fitButton()).toBeDisabled()
     expect(fitButton()).toHaveAttribute('aria-busy', 'true')
-    expect(screen.getByTestId('cues-fit-grid-spinner')).toBeInTheDocument()
+    expect(screen.getByTestId('cues-fit-grid-working')).toBeInTheDocument()
     expect(screen.getByTestId('cues-fit-grid-label')).toHaveTextContent('Fit grid')
-    expect(screen.getByTestId('cues-fit-grid-label')).not.toBeVisible()
+    expect(screen.getByTestId('cues-fit-grid-label')).toBeVisible()
     finish(LATE)
     await waitFor(() => expect(fitButton()).toBeEnabled())
-    expect(screen.queryByTestId('cues-fit-grid-spinner')).toBeNull()
+    expect(screen.queryByTestId('cues-fit-grid-working')).toBeNull()
     expect(fitButton()).not.toHaveAttribute('aria-busy')
     expect(screen.getByTestId('cues-fit-grid-label')).toBeVisible()
   })
@@ -321,17 +321,17 @@ describe('Ajustar rejilla in the folded section', () => {
     gridFit.mockImplementation(() => new Promise((resolve) => (finish = resolve)))
     void client.refetchQueries({ queryKey: ['rekordbox-grid-fit', '103'] })
     await waitFor(() => expect(fitButton()).toHaveAttribute('aria-busy', 'true'))
-    expect(screen.getByTestId('cues-fit-grid-spinner')).toBeInTheDocument()
+    expect(screen.getByTestId('cues-fit-grid-working')).toBeInTheDocument()
     finish(ON_BEAT)
     await waitFor(() => expect(fitButton()).not.toHaveAttribute('aria-busy'))
-    expect(screen.queryByTestId('cues-fit-grid-spinner')).toBeNull()
+    expect(screen.queryByTestId('cues-fit-grid-working')).toBeNull()
   })
 
   it('stops spinning when the read finds no beats, so the wait never looks endless', async () => {
     const { gridFit } = setup(null)
     await ready()
     await waitFor(() => expect(gridFit).toHaveBeenCalledWith('103'))
-    await waitFor(() => expect(screen.queryByTestId('cues-fit-grid-spinner')).toBeNull())
+    await waitFor(() => expect(screen.queryByTestId('cues-fit-grid-working')).toBeNull())
     expect(fitButton()).toBeDisabled()
   })
 
@@ -351,10 +351,10 @@ describe('Ajustar rejilla in the folded section', () => {
     fireEvent.click(screen.getByTestId('section-maximize'))
     await waitFor(() => expect(screen.getByTestId('cues-grid-auto')).toBeInTheDocument())
     expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('aria-busy', 'true')
-    expect(screen.getByTestId('cues-grid-auto-spinner')).toBeInTheDocument()
+    expect(screen.getByTestId('cues-grid-auto-working')).toBeInTheDocument()
     finish(LATE)
     await waitFor(() => expect(screen.getByTestId('cues-grid-auto')).toBeEnabled())
-    expect(screen.queryByTestId('cues-grid-auto-spinner')).toBeNull()
+    expect(screen.queryByTestId('cues-grid-auto-working')).toBeNull()
   })
 
   it('stops spinning over Auto in full screen when the track has no beats to measure', async () => {
@@ -362,7 +362,7 @@ describe('Ajustar rejilla in the folded section', () => {
     await ready()
     fireEvent.click(screen.getByTestId('section-maximize'))
     await waitFor(() => expect(gridFit).toHaveBeenCalledWith('103'))
-    await waitFor(() => expect(screen.queryByTestId('cues-grid-auto-spinner')).toBeNull())
+    await waitFor(() => expect(screen.queryByTestId('cues-grid-auto-working')).toBeNull())
     expect(screen.getByTestId('cues-grid-auto')).toBeDisabled()
   })
 
@@ -818,7 +818,7 @@ describe('Auto while it judges', () => {
     }
   }
 
-  it('spins over its label while it judges, takes no second press, and settles on the verdict', async () => {
+  it('keeps its word and marks its corner while it judges, takes no second press, and settles on the verdict', async () => {
     const { gridAudit } = setup(LATE)
     await ready()
     await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
@@ -826,20 +826,21 @@ describe('Auto while it judges', () => {
     const release = holdAudit(gridAudit)
     fireEvent.click(fitButton())
     await waitFor(() => expect(fitButton()).toHaveAttribute('aria-busy', 'true'))
-    expect(screen.getByTestId('cues-fit-grid-spinner')).toBeInTheDocument()
-    expect(screen.getByTestId('cues-fit-grid-label')).not.toBeVisible()
+    expect(screen.getByTestId('cues-fit-grid-working')).toBeInTheDocument()
+    expect(screen.getByTestId('cues-fit-grid-label')).toBeVisible()
+    expect(fitButton()).toBeDisabled()
     fireEvent.click(fitButton())
     await release()
     await waitFor(() => expect(fitButton()).not.toHaveAttribute('aria-busy'))
     expect(vi.mocked(judgeAuto).mock.calls.length - judged).toBe(1)
-    expect(screen.queryByTestId('cues-fit-grid-spinner')).toBeNull()
+    expect(screen.queryByTestId('cues-fit-grid-working')).toBeNull()
   })
 
   // A judgement from the cache lands in a frame or two: a spinner shown at once flashed over the
   // label on every press, in both views. The second press is still taken at once as the same.
   it.each([
-    ['folded', 'cues-fit-grid', 'cues-fit-grid-spinner'],
-    ['full screen', 'cues-grid-auto', 'cues-grid-auto-spinner'],
+    ['folded', 'cues-fit-grid', 'cues-fit-grid-working'],
+    ['full screen', 'cues-grid-auto', 'cues-grid-auto-working'],
   ])(
     'shows nothing busy on a quick judgement %s, and still takes no second press',
     async (_view, button, spinner) => {
