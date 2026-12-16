@@ -153,6 +153,27 @@ describe('Ajustar rejilla in the folded section', () => {
     expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'false')
   })
 
+  // rekordbox writes each beat rounded to the millisecond. A fit that reads on the kicks only
+  // with its decimals was saved, and the track went on reading off the beats on what was written.
+  it('saves nothing and says why when the fit, rounded as rekordbox stores it, reads no closer', async () => {
+    const { gridAudit, save } = setup({ bpm: 120, firstMs: 46.4 })
+    gridAudit.mockImplementation(async (_id, beats) =>
+      beats.every(Number.isInteger)
+        ? auditHeard({ bpm: 120, firstMs: beats[0] + 12 }, beats)
+        : auditHeard({ bpm: 120, firstMs: 46.4 }, beats),
+    )
+    await ready()
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    fireEvent.click(fitButton())
+    await waitFor(() =>
+      expect(screen.getByTestId('cues-fit-grid-said')).toHaveTextContent(
+        'The adjustment does not improve it',
+      ),
+    )
+    expect(save).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('cues-unsaved')).toBeNull()
+  })
+
   // Love: the grid counts 120 and Surco hears 160, so Auto leaves the grid as it is. Pressing it
   // still pulled a cue laid off the beat onto the nearest line and left a step to undo.
   it('changes nothing when Auto leaves the grid alone, so a cue off the beat stays where the DJ put it', async () => {

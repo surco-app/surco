@@ -320,7 +320,8 @@ async function batchPass(
   toleranceMs: number,
 ): Promise<Pass> {
   const { draft, ctx, kicks } = session
-  const checkOf = async (beats: number[]) => measuredCheckOf(await auditOf(heard, beats), kicks)
+  const checkOf = async (beats: number[], on = kicks) =>
+    measuredCheckOf(await auditOf(heard, beats), on)
   const before = await checkOf(kicks)
   if (draft.grid === null) return { before, result: { kind: 'unmeasured' }, fitted: null }
   const gridded = { ...draft, grid: draft.grid }
@@ -337,6 +338,8 @@ async function batchPass(
     durationMs: truth.durationMs,
     toleranceMs,
     zones,
+    // The zones variants stand for rekordbox, which writes each beat to the millisecond.
+    wholeMs: zones,
     checkOf,
   })
   if (result.kind === 'adjusted') return { before, result, fitted: result.draft.grid }
@@ -362,7 +365,8 @@ async function editorPass(
   atMs: number,
 ): Promise<Pass> {
   const { draft, ctx, kicks, programGrid } = session
-  const checkOf = async (beats: number[]) => measuredCheckOf(await auditOf(heard, beats), kicks)
+  const checkOf = async (beats: number[], on = kicks) =>
+    measuredCheckOf(await auditOf(heard, beats), on)
   const audit = await auditOf(heard, ctx.beats)
   const before = audit ? checkOfAudit(audit, kicks) : null
   const was = draft.grid
@@ -379,6 +383,7 @@ async function editorPass(
     fitted: async () => ({ grid: next, heardBpm: fit.bpm }),
     durationMs: truth.durationMs,
     toleranceMs,
+    wholeMs: zones,
     checkOf,
   })
   // A split of a grid of one tempo waits on screen unsaved for the DJ, as the batch leaves it

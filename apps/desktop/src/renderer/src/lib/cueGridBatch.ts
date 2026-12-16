@@ -88,13 +88,9 @@ async function adjustOne(
     durationMs: read.durationMs,
     toleranceMs: settings.cueGridTolerance,
     zones: programOf(contentId) === 'rekordbox',
-    checkOf: (beats) =>
-      auditCheckOf(
-        contentId,
-        beats,
-        'high',
-        read.grid.map((b) => b.ms),
-      ),
+    wholeMs: programOf(contentId) === 'rekordbox',
+    checkOf: (beats, kicks = read.grid.map((b) => b.ms)) =>
+      auditCheckOf(contentId, beats, 'high', kicks),
   })
   if (result.kind === 'same') {
     // Surco judged this grid itself and found it on the kicks. Kept as accepted, like one the

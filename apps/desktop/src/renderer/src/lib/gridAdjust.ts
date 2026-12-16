@@ -6,6 +6,7 @@ import {
   type GridFit,
   gridBeats,
   SAME_TEMPO_RATIO,
+  sameGrid,
 } from '../../../shared/gridEdit'
 import type { GridReview } from '../../../shared/gridReview'
 
@@ -67,7 +68,8 @@ export async function adjustGrid(input: {
   durationMs: number
   toleranceMs: number
   zones: boolean
-  checkOf: (beats: number[]) => Promise<GridCheck | null>
+  wholeMs?: boolean
+  checkOf: (beats: number[], kicks?: number[]) => Promise<GridCheck | null>
 }): Promise<GridAdjustResult> {
   const { draft, beats, fitOf, kicks, zones, ...rest } = input
   const result = await judgeAuto({
@@ -110,9 +112,10 @@ export async function judgeAuto(input: {
   fitted: () => Promise<{ grid: EditableGrid; heardBpm: number } | null>
   durationMs: number
   toleranceMs: number
-  checkOf: (beats: number[]) => Promise<GridCheck | null>
+  wholeMs?: boolean
+  checkOf: (beats: number[], kicks?: number[]) => Promise<GridCheck | null>
 }): Promise<GridAdjustResult> {
-  const { draft, ctx, was, stored, fitted, durationMs, toleranceMs, checkOf } = input
+  const { draft, ctx, was, stored, fitted, durationMs, toleranceMs, wholeMs, checkOf } = input
   const before = await checkOf(was)
   if (before === null) return { kind: 'unmeasured' }
   if (!needsGridFix(before, toleranceMs)) return { kind: 'fine' }
@@ -135,6 +138,7 @@ export async function judgeAuto(input: {
     heardBpm,
     durationMs,
     toleranceMs,
+    wholeMs,
     checkOf,
   })
 }
@@ -152,7 +156,9 @@ export async function judgeFitted(input: {
   heardBpm: number
   durationMs: number
   toleranceMs: number
-  checkOf: (beats: number[]) => Promise<GridCheck | null>
+  // The program writes each beat rounded to the millisecond, as rekordbox does.
+  wholeMs?: boolean
+  checkOf: (beats: number[], kicks?: number[]) => Promise<GridCheck | null>
 }): Promise<Fitted> {
   const {
     draft,
@@ -165,6 +171,7 @@ export async function judgeFitted(input: {
     heardBpm,
     durationMs,
     toleranceMs,
+    wholeMs,
     checkOf,
   } = input
   const programBpm = draft.grid.bpm
@@ -182,24 +189,34 @@ export async function judgeFitted(input: {
     const worst = jumps.reduce((a, b) => (Math.abs(b.ms) > Math.abs(a.ms) ? b : a))
     return { kind: 'review', reason: { kind: 'cueJump', ms: worst.ms } }
   }
-  const after = await checkOf(beats)
   const beforeMs = worstMsOf(before)
-  const afterMs = worstMsOf(after)
-  if (
-    after === null ||
-    afterMs === null ||
-    needsGridFix(after, toleranceMs) ||
-    (beforeMs !== null && afterMs >= beforeMs)
-  )
-    return { kind: 'review', reason: { kind: 'noBetter', beforeMs, afterMs } }
+  // How far off a fitted grid reads, or why it is set aside when that is no adjustment.
+  const closerMs = (after: GridCheck | null) => {
+    const afterMs = worstMsOf(after)
+    return after === null ||
+      afterMs === null ||
+      needsGridFix(after, toleranceMs) ||
+      (beforeMs !== null && afterMs >= beforeMs)
+      ? { kind: 'review' as const, reason: { kind: 'noBetter' as const, beforeMs, afterMs } }
+      : afterMs
+  }
+  const fitted = closerMs(await checkOf(beats))
+  if (typeof fitted !== 'number') return fitted
   // «I Believe In Dreams» read as off tempo on the stored beats and on the kicks on the fit,
   // which was those beats with their decimals. Saved, nothing changed, and told as adjusted
   // the track was adjusted again on every run.
   if (stored && storesTheSame(stored, beats)) return { kind: 'same' }
+  // A grid read 5 ms off the kicks on its beats with their decimals and 11 on the same beats
+  // rounded to the millisecond, so what is judged is what the save leaves in the program, read
+  // as Surco reads it once saved: on its own beats. A fit that is the grid it was given writes
+  // no grid, and the program goes on holding the beats it was judged on.
+  const kept = sameGrid(grid, draft.grid) ? was : wholeMs ? beats.map(storedMs) : beats
+  const left = kept === beats ? fitted : closerMs(await checkOf(kept, kept))
+  if (typeof left !== 'number') return left
   return {
     kind: 'adjusted',
     draft: next,
     beforeMs: beforeMs === null ? null : Math.round(beforeMs),
-    afterMs: Math.round(afterMs),
+    afterMs: Math.round(left),
   }
 }

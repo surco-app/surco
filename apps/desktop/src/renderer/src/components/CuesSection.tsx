@@ -2108,7 +2108,8 @@ function Editing({
         fitted: async () => ({ grid: next, heardBpm }),
         durationMs: read.durationMs,
         toleranceMs: tolerance,
-        checkOf: (beats) => auditCheckOf(fittedOn, beats, 'high', programBeats),
+        wholeMs: rekordboxGrid,
+        checkOf: (beats, kicks = programBeats) => auditCheckOf(fittedOn, beats, 'high', kicks),
       })
       const now = latest.current
       if (

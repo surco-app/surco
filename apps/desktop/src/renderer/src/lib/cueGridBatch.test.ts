@@ -16,6 +16,7 @@ import { type GridRef, type GridReviews, gridReviewKey } from '../../../shared/g
 import type { SaveCuesRequest, TrackCues } from '../../../shared/types'
 import { trackCuesQuery } from '../hooks/useTrackCues'
 import { installApi, testSettings } from '../test/api'
+import { auditHeard } from '../test/heardGrid'
 import { adjustGrids, saveAdjustedGrids, undoAdjustedGrids } from './cueGridBatch'
 import {
   autoMarkAnswered,
@@ -235,6 +236,44 @@ describe('Ajustar rejilla over several tracks', () => {
     await adjustGrids(client, [targetOf('201')], settings)
     expect(gridAdjusts().get('201')).toEqual({ kind: 'fine' })
     expect(window.api.cues.gridFit).not.toHaveBeenCalled()
+  })
+
+  // rekordbox writes each beat rounded to the millisecond. A fit that reads on the kicks only
+  // with its decimals would be saved, unseen, as a grid that reads off them.
+  it('sets aside, with nothing written, a fit that rounded as rekordbox stores it reads off', async () => {
+    const stored = readOn('201', LATE)
+    stored.grid = stored.grid.map((b) => ({ ...b, ms: Math.floor(b.ms) }))
+    const client = setup({ reads: { '201': stored }, fits: { '201': { bpm: BPM, firstMs: 0.4 } } })
+    const heard = vi.mocked(window.api.cues.gridAudit).getMockImplementation()
+    vi.mocked(window.api.cues.gridAudit).mockImplementation(async (id, beats, priority) => {
+      const audit = await heard?.(id, beats, priority)
+      if (!audit || !beats.every(Number.isInteger) || beats[0] === stored.grid[0].ms)
+        return audit ?? null
+      return { ...audit, windows: audit.windows.map((w) => ({ ...w, offsetMs: 12 })) }
+    })
+    await adjustGrids(client, [targetOf('201')], settings)
+    expect(gridAdjusts().get('201')).toMatchObject({
+      kind: 'review',
+      reason: { kind: 'noBetter', afterMs: 12 },
+    })
+    expect([...unsavedCueTracks()]).toEqual([])
+  })
+
+  // Saved, the list reads the grid on the beats rekordbox then holds. Read on the old grid's
+  // beats instead, a fit to another tempo can read half a beat off and would never be saved.
+  it('reads the fit as rekordbox will store it on its own beats', async () => {
+    const fit = { bpm: 121, firstMs: 46 }
+    const stretched = {
+      ...readOn('201', ON_TIME),
+      grid: gridBeats({ bpm: 120, anchorMs: 0 }, DURATION_MS),
+      cues: [],
+    }
+    const client = setup({ reads: { '201': stretched }, fits: { '201': fit } })
+    vi.mocked(window.api.cues.gridAudit).mockImplementation(async (_id, beats) =>
+      auditHeard(fit, beats),
+    )
+    await adjustGrids(client, [targetOf('201')], settings)
+    expect(gridAdjusts().get('201')?.kind).toBe('adjusted')
   })
 
   // A grid the DJ locked in rekordbox is one they took as it is. The batch writes to every

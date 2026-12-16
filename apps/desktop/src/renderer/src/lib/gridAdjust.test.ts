@@ -234,6 +234,79 @@ describe('judgeFitted', () => {
     expect(result).toMatchObject({ kind: 'adjusted' })
   })
 
+  // rekordbox writes each beat rounded to the millisecond. A track read 11 ms off on its
+  // stored beats and 5 ms off on the fit with its decimals, yet the fit's beats rounded as the
+  // save writes them read 11 again: saved, the grid stayed off and the DJ was told adjusted.
+  const OFF = { kind: 'measured', medianMs: -1.1, sustainedMs: 11.4 } as const
+  const ON = { kind: 'measured', medianMs: -1.1, sustainedMs: -5.3 } as const
+
+  it('sets aside a fit whose beats, rounded as rekordbox stores them, read no better', async () => {
+    const draft = draftOn({ bpm: BPM, anchorMs: 15 }, [32, 160])
+    const result = await judgeFitted({
+      draft,
+      ctx: ctxOf(draft),
+      was: ctxOf(draft).beats.map(Math.floor),
+      grid: { bpm: BPM, anchorMs: 15.3 },
+      before: OFF,
+      otherTempo: false,
+      heardBpm: BPM,
+      durationMs: DURATION_MS,
+      toleranceMs: TOLERANCE_MS,
+      wholeMs: true,
+      checkOf: async (beats) => (beats.every(Number.isInteger) ? OFF : ON),
+    })
+    expect(result).toEqual({
+      kind: 'review',
+      reason: { kind: 'noBetter', beforeMs: 11.4, afterMs: 11.4 },
+    })
+  })
+
+  // Auto handed back the very grid the editor held. Its line read on the kicks and the beats
+  // rekordbox stores, the millisecond below it, read off: saving it writes no grid at all, so
+  // only the cues were written again and the DJ was told the grid was adjusted and saved.
+  it('sets aside a fit that is the grid it was given, since saving it moves no stored beat', async () => {
+    const draft = draftOn({ bpm: BPM, anchorMs: 15.3 }, [32, 160])
+    const stored = ctxOf(draft).beats.map(Math.floor)
+    const result = await judgeFitted({
+      draft,
+      ctx: ctxOf(draft),
+      was: stored,
+      grid: draft.grid,
+      before: OFF,
+      otherTempo: false,
+      heardBpm: BPM,
+      durationMs: DURATION_MS,
+      toleranceMs: TOLERANCE_MS,
+      wholeMs: true,
+      checkOf: async (beats) => (beats.every((b, i) => b === stored[i]) ? OFF : ON),
+    })
+    expect(result).toEqual({
+      kind: 'review',
+      reason: { kind: 'noBetter', beforeMs: 11.4, afterMs: 11.4 },
+    })
+  })
+
+  // Once saved, the editor and the list read the grid on the beats the program then holds, not
+  // on the ones it replaced: that reading is the one that tells whether the save helped.
+  it('reads the fit as stored on its own beats, as Surco reads it once saved', async () => {
+    const draft = draftOn({ bpm: BPM, anchorMs: 15 }, [32, 160])
+    const result = await judgeFitted({
+      draft,
+      ctx: ctxOf(draft),
+      was: ctxOf(draft).beats.map(Math.floor),
+      grid: { bpm: BPM, anchorMs: 15.3 },
+      before: OFF,
+      otherTempo: false,
+      heardBpm: BPM,
+      durationMs: DURATION_MS,
+      toleranceMs: TOLERANCE_MS,
+      wholeMs: true,
+      checkOf: async (beats, kicks) =>
+        !beats.every(Number.isInteger) || kicks === beats ? ON : OFF,
+    })
+    expect(result).toMatchObject({ kind: 'adjusted', afterMs: 5 })
+  })
+
   it('hands back no figure for a fitted grid that could not be measured', async () => {
     const draft = draftOn({ bpm: BPM, anchorMs: 38 }, [32, 160])
     const result = await judgeFitted({
@@ -362,6 +435,30 @@ describe('adjustGrid', () => {
     const stored = beatsOf(BPM, 0)
     const result = await adjust(draft, { bpm: BPM, firstMs: 0 }, stored, true, stored)
     expect(result).toEqual({ kind: 'fine' })
+  })
+
+  // The batch saves with nobody looking, so it judges the beats rekordbox will hold too.
+  it('sets aside in the batch a fit whose beats, rounded as rekordbox stores them, read off', async () => {
+    const draft = draftOn({ bpm: BPM, anchorMs: 102 }, [32, 160])
+    const fit = { bpm: BPM, firstMs: 0.3 }
+    const kicks = beatsOf(BPM, 0.3)
+    const onKicks = heardOn(fit, kicks)
+    const result = await adjustGrid({
+      draft,
+      ctx: ctxOf(draft),
+      beats: ctxOf(draft).beats,
+      fitOf: async () => fit,
+      kicks,
+      durationMs: DURATION_MS,
+      toleranceMs: TOLERANCE_MS,
+      zones: true,
+      wholeMs: true,
+      checkOf: async (beats) =>
+        beats.every(Number.isInteger)
+          ? { kind: 'measured', medianMs: 12, sustainedMs: 12 }
+          : onKicks(beats),
+    })
+    expect(result).toMatchObject({ kind: 'review', reason: { kind: 'noBetter', afterMs: 12 } })
   })
 
   it('sets a cue aside when the old grid has too few beats to size half a beat', async () => {

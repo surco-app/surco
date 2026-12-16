@@ -603,7 +603,8 @@ async function batchPass(
   fitted: EditableGrid | null
 }> {
   const kicks = grid.map((b) => b.ms)
-  const checkOf = async (beats: number[]) => measuredCheckOf(await heard.auditOf(beats), kicks)
+  const checkOf = async (beats: number[], on = kicks) =>
+    measuredCheckOf(await heard.auditOf(beats), on)
   const before = await checkOf(kicks)
   const verdict: Verdict =
     before === null ? 'unmeasured' : (gridVerdictOf(before, TOLERANCE_MS)?.kind ?? 'fine')
@@ -635,6 +636,7 @@ async function batchPass(
     durationMs: read.durationMs,
     toleranceMs: TOLERANCE_MS,
     zones: true,
+    wholeMs: true,
     checkOf,
   })
   if (result.kind === 'adjusted') return { before: verdict, result, fitted: result.draft.grid }
