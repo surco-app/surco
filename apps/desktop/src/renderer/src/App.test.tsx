@@ -10405,35 +10405,29 @@ describe('App source playlists', () => {
       expect(screen.queryByTestId('grid-review-pill')).not.toBeInTheDocument()
     })
 
-    // The batch set this track aside for its tempo before Surco told apart that rekordbox had
-    // analysed another audio. The row says what is true of the track now, before any batch.
-    it('marks a row set aside for its tempo as other audio once the track is told apart', async () => {
-      const read = (contentId: string, analysisMs: number) => ({
-        contentId,
-        analysed: true,
-        grid: [{ ms: 0, beat: 1 }],
-        strong: [],
-        phrases: [],
-        cues: [],
-        wave: null,
-        durationMs: 389_170,
-        analysisMs,
-        fileMs: 411_340,
-        fingerprint: 'f',
-        gridFingerprint: 'g',
-      })
-      const tempo = (contentId: string, path: string, label: string) => ({
+    // Opening a list reads nothing per row: what To review says of a track analysed on another
+    // audio is its stored entry, rewritten where the track is read anyway.
+    it('reads no track to open To review, its set aside rows saying what their entries say', async () => {
+      const entry = (contentId: string, path: string, label: string, reason: object) => ({
         collection: '',
         contentId,
         path,
         label,
         at: 1,
-        state: { kind: 'aside', reason: { kind: 'tempo', heardBpm: 138, programBpm: 146.2 } },
+        state: { kind: 'aside', reason },
       })
+      const trackCues = vi.fn(async () => null)
       await openFactory({
         gridReviews: {
           list: vi.fn().mockResolvedValue({
-            entries: [tempo('r1', '/m/a.wav', 'Alpha'), tempo('r3', '/m/c.wav', 'Charlie')],
+            entries: [
+              entry('r1', '/m/a.wav', 'Alpha', { kind: 'otherAudio' }),
+              entry('r3', '/m/c.wav', 'Charlie', {
+                kind: 'tempo',
+                heardBpm: 138,
+                programBpm: 146.2,
+              }),
+            ],
             accepted: {},
           }),
           add: vi.fn(),
@@ -10441,20 +10435,16 @@ describe('App source playlists', () => {
           accept: vi.fn(),
           onChanged: () => () => {},
         },
-        cues: {
-          trackCues: vi.fn(async (contentId: string) =>
-            read(contentId, contentId === 'r1' ? 389_170 : 411_000),
-          ),
-        },
+        cues: { trackCues },
         dj: reviewReads(),
       })
       fireEvent.click(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`))
       await waitFor(() => expect(screen.getAllByTestId('grid-review-pill')).toHaveLength(2))
       const [alpha, charlie] = screen.getAllByTestId('track-row')
-      await waitFor(() =>
-        expect(within(alpha).getByTestId('grid-review-pill')).toHaveTextContent('other audio'),
-      )
+      expect(within(alpha).getByTestId('grid-review-pill')).toHaveTextContent('other audio')
       expect(within(charlie).getByTestId('grid-review-pill')).toHaveTextContent('tempo')
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      expect(trackCues).not.toHaveBeenCalled()
     })
 
     // Inside To review the selected tracks are the ones Surco asks about: the block answers

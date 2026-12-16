@@ -5,7 +5,7 @@ import { createElement, type ReactNode, useMemo } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import { startDraft } from '../../../shared/cueDraft'
-import { type GridAudit, needsGridFix } from '../../../shared/gridAudit'
+import { type GridAudit, type GridCheck, needsGridFix } from '../../../shared/gridAudit'
 import { type EditableGrid, editableGridOf, gridBeats } from '../../../shared/gridEdit'
 import type { TrackCues } from '../../../shared/types'
 import { cueDraftKey, keepDraft, resetCueSession } from '../lib/cueSession'
@@ -183,6 +183,24 @@ describe('useGridChecks', () => {
     expect(result.current.checkOf('t2')).toEqual({ kind: 'otherAudio' })
     expect(needsFix(result.current.checkOf('t2'))).toBe(true)
     expect(gridAudit).toHaveBeenCalledTimes(2)
+  })
+
+  // An entry set aside before the track was told apart reads as other audio from then on: the
+  // sweep that tells it apart says so to To review, hearing nothing.
+  it('tells a track whose program analysed another audio as soon as it reads it', async () => {
+    const lengths = { analysisMs: DURATION_MS, fileMs: DURATION_MS * 1.06 }
+    const { wrapper } = setup(
+      vi.fn<Api['cues']['trackCues']>(async (id) => ({
+        ...readOn(id, ANCHORS[id]),
+        ...(id === '102' ? lengths : {}),
+      })),
+    )
+    const told: [string, GridCheck, unknown][] = []
+    const stop = onSweptGridCheck((id, check, read) => told.push([id, check, read]))
+    const { result } = renderHook(() => useGridChecks(ENTRIES, true), { wrapper })
+    await waitFor(() => expect(result.current.done).toBe(3))
+    stop()
+    expect(told.filter(([id]) => id === '102')).toEqual([['102', { kind: 'otherAudio' }, lengths]])
   })
 
   it('counts a track with no beat to hear as unmeasurable, never as a bad grid', async () => {

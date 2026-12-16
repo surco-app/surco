@@ -463,6 +463,21 @@ describe('rejudgeAside', () => {
     expect(api.gridReviews.replace).not.toHaveBeenCalled()
   })
 
+  // Set aside for its tempo, or for anything else, before Surco told the track apart: the one
+  // reason true now is the analysis of another audio, and To review says it from the entry.
+  it('turns an entry set aside for another reason into other audio once the track is told apart', async () => {
+    const { reviews } = setup([tempo])
+    await rejudgeAside(tempo, { kind: 'otherAudio' }, 10, { analysisMs: 389_170, fileMs: 411_340 })
+    expect(reviews.entries).toEqual([withReason({ kind: 'otherAudio' })])
+  })
+
+  it('leaves a grid Surco adjusted as it is when the track is told apart', async () => {
+    const entry = adjusted('9')
+    const { api } = setup([entry])
+    await rejudgeAside(entry, { kind: 'otherAudio' }, 10, { analysisMs: 389_170, fileMs: 411_340 })
+    expect(api.gridReviews.replace).not.toHaveBeenCalled()
+  })
+
   // The batch may judge the track while its reading is on the way: what it wrote stands.
   it('leaves an entry the store no longer holds as it was read', async () => {
     const newer = { ...noBetter, at: 2 }

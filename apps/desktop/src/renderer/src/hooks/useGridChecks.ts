@@ -226,6 +226,8 @@ async function measure(client: QueryClient, contentId: string): Promise<void> {
   const audited = read && auditedBeats(contentId, read)
   if (audited) await audit(contentId, audited.beats, audited.key, read)
   reads.set(contentId, read)
+  if (read && analysedOtherAudio(read))
+    for (const listener of swept) listener(contentId, OTHER_AUDIO, lengthsOf(read))
   noticeMeasured()
 }
 

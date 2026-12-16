@@ -86,7 +86,7 @@ beforeEach(() => {
 })
 
 function setup(
-  read: TrackCues = READ,
+  read: TrackCues | (() => TrackCues) = READ,
   own: 'read' | 'reading' = 'read',
   flow = 'mine',
   entries: GridReviewEntry[] = [],
@@ -94,6 +94,7 @@ function setup(
 ) {
   const accept = vi.fn<Api['gridReviews']['accept']>(async () => true)
   const remove = vi.fn<Api['gridReviews']['remove']>(async () => true)
+  const replace = vi.fn<Api['gridReviews']['replace']>(async () => true)
   const waveDetail = vi.fn<Api['cues']['waveDetail']>(async () => OWN_WORDS)
   const surcoGrid = vi.fn<Api['cues']['surcoGrid']>(() =>
     own === 'reading'
@@ -107,16 +108,18 @@ function setup(
       add: async () => true,
       remove,
       accept,
-      replace: async () => true,
+      replace,
       onChanged: () => () => {},
     },
     cues: {
-      trackCues: vi.fn<Api['cues']['trackCues']>(async () => read),
+      trackCues: vi.fn<Api['cues']['trackCues']>(async () =>
+        typeof read === 'function' ? read() : read,
+      ),
       waveDetail,
       surcoGrid,
       liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
         Object.fromEntries(
-          ids.map((id) => [id, { cues: read.cues, fingerprint: read.fingerprint }]),
+          ids.map((id) => [id, { cues: READ.cues, fingerprint: READ.fingerprint }]),
         ),
       ),
     },
@@ -133,7 +136,7 @@ function setup(
       </SettingsProvider>
     </QueryClientProvider>,
   )
-  return { waveDetail, surcoGrid, accept, remove }
+  return { waveDetail, surcoGrid, accept, remove, replace, client }
 }
 
 const ready = () => waitFor(() => expect(screen.getByTestId('cue-detail')).toBeInTheDocument())
@@ -324,5 +327,18 @@ describe('the editor on a track whose program analysed another audio', () => {
     await new Promise((r) => setTimeout(r, 30))
     expect(accept).not.toHaveBeenCalled()
     expect(remove).not.toHaveBeenCalled()
+  })
+
+  // The editor holds the read that tells the track apart: the stored entry says so from then on,
+  // so the list, the block and To review read the one entry.
+  it('rewrites an older entry of the track as other audio', async () => {
+    const { replace } = setup(READ, 'read', 'mine', [TEMPO])
+    await ready()
+    await waitFor(() =>
+      expect(replace).toHaveBeenCalledWith(TEMPO, {
+        ...TEMPO,
+        state: { kind: 'aside', reason: { kind: 'otherAudio' } },
+      }),
+    )
   })
 })

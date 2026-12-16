@@ -1,15 +1,8 @@
-import {
-  keepPreviousData,
-  type QueryClient,
-  useQueries,
-  useQuery,
-  useQueryClient,
-} from '@tanstack/react-query'
-import { useEffect, useMemo } from 'react'
+import { keepPreviousData, type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect } from 'react'
 import type { CueProfileRead } from '../../../shared/cueProfile'
 import type { GridAudit } from '../../../shared/gridAudit'
 import type { GridFit } from '../../../shared/gridEdit'
-import { analysedOtherAudio } from '../../../shared/otherAudio'
 import type { FineWave, QueuedCues, SurcoGrid, TrackCues } from '../../../shared/types'
 import { HEAVY_PROBE_GC_MS } from '../lib/analysisQueries'
 import { beatsKey, gridAuditOf } from '../lib/gridAuditCheck'
@@ -186,16 +179,4 @@ export function useGridAudit(
 export function useGridFit(contentId: string, enabled: boolean): GridFit | null {
   const { data } = useQuery({ ...gridFitQuery(contentId), enabled })
   return enabled ? (data ?? null) : null
-}
-
-// The tracks whose program analysed another audio among these, read as the editor reads them.
-export function useOtherAudioTracks(contentIds: readonly string[]): ReadonlySet<string> {
-  const reads = useQueries({ queries: contentIds.map((id) => trackCuesQuery(id)) })
-  const key = contentIds
-    .filter((_, i) => {
-      const read = reads[i]?.data
-      return !!read && analysedOtherAudio(read)
-    })
-    .join('\0')
-  return useMemo(() => new Set(key === '' ? [] : key.split('\0')), [key])
 }

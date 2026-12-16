@@ -175,6 +175,7 @@ import {
   isAdjusted,
   leftAnew,
   putGridBack,
+  rejudgeAside,
   retireIfChanged,
   reviewGrid,
   surcoSavesGrid,
@@ -3817,6 +3818,16 @@ export function CuesSection({
     if (!changedSince || !gridEntry || !isAdjusted(gridEntry)) return
     retireIfChanged(queryClient, gridEntry).catch((error) => window.api.logError(String(error)))
   }, [changedSince, gridEntry, queryClient])
+  // The editor holds the read that tells the track apart, so the stored entry says it from now
+  // on, for the list and To review as much as for this notice.
+  const analysisMs = read?.analysisMs
+  const fileMs = read?.fileMs
+  useEffect(() => {
+    if (!otherAudio || !gridEntry) return
+    rejudgeAside(gridEntry, { kind: 'otherAudio' }, 0, { analysisMs, fileMs }).catch((error) =>
+      window.api.logError(String(error)),
+    )
+  }, [otherAudio, analysisMs, fileMs, gridEntry])
   // What the editor says of a track analysed on another audio follows the track as it is now,
   // whatever an older entry says; and no Reviewed elsewhere may take that entry away.
   const gridReview = changedSince || otherAudio ? undefined : gridEntry

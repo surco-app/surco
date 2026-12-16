@@ -30,7 +30,7 @@ import {
 } from '../../shared/djProgram'
 import { EMBEDDING_TOTAL_MB } from '../../shared/embeddingAssets'
 import { SAME_CLOCK_FILE } from '../../shared/gridEdit'
-import { type GridReviewEntry, OTHER_AUDIO_ASIDE } from '../../shared/gridReview'
+import type { GridReviewEntry } from '../../shared/gridReview'
 import { MATCHING_ID } from '../../shared/matching'
 import { pairsOfBlocks } from '../../shared/matchingBlocks'
 import { type PairSuggestion, pairKey } from '../../shared/matchingSuggestions'
@@ -193,7 +193,6 @@ import { useSkeletonHandoff } from './hooks/useSkeletonHandoff'
 import { readAllTracksOf, readPlaylistAfresh, useSourceBrowser } from './hooks/useSourceBrowser'
 import { cachedSpectrumOf, spectrogramOptions } from './hooks/useSpectrogram'
 import { useStableCallback } from './hooks/useStableCallback'
-import { useOtherAudioTracks } from './hooks/useTrackCues'
 import { useTrackLibrary } from './hooks/useTrackLibrary'
 import { useTrackProcessing } from './hooks/useTrackProcessing'
 import { useTracksView, type ViewCacheEntry } from './hooks/useTracksView'
@@ -4929,36 +4928,16 @@ export default function App(): React.JSX.Element {
     }
     return shifts
   }, [browser.playlist?.id, sourceProgram, scopeTracks, replacedEntries, playlistScope])
-  const asideContentIds = useMemo(
-    () =>
-      browser.playlist?.id === TO_REVIEW_ID
-        ? gridReviews.entries
-            .filter((e) => e.state.kind === 'aside' && e.state.reason.kind !== 'otherAudio')
-            .map((e) => e.contentId)
-        : [],
-    [browser.playlist?.id, gridReviews.entries],
-  )
-  // An entry set aside before Surco told the track apart as analysed on another audio reads as
-  // that now: its old reason would send the DJ to look at a grid that is not of this audio.
-  const otherAudioTracks = useOtherAudioTracks(asideContentIds)
   const gridReviewStates = useMemo(() => {
     const states = new Map<string, GridReviewEntry['state']>()
     if (browser.playlist?.id !== TO_REVIEW_ID || sourceProgram === null) return states
     const stateOf = new Map(gridReviews.entries.map((e) => [e.contentId, e.state]))
     for (const t of scopeTracks) {
-      const contentId = playlistScope?.contentOf.get(t.id) ?? ''
-      const state = stateOf.get(contentId)
-      if (state) states.set(t.id, otherAudioTracks.has(contentId) ? OTHER_AUDIO_ASIDE : state)
+      const state = stateOf.get(playlistScope?.contentOf.get(t.id) ?? '')
+      if (state) states.set(t.id, state)
     }
     return states
-  }, [
-    browser.playlist?.id,
-    sourceProgram,
-    scopeTracks,
-    gridReviews.entries,
-    playlistScope,
-    otherAudioTracks,
-  ])
+  }, [browser.playlist?.id, sourceProgram, scopeTracks, gridReviews.entries, playlistScope])
   const editMatching = useMatchingEdit(notifyEdit)
   const runMatchingEdits = useMatchingSteps(notifyEdit)
   const editMatchings = useMatchingEdits(notifyEdit)

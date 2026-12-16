@@ -136,4 +136,12 @@ describe('useRejudgedGridAsides', () => {
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(replace).not.toHaveBeenCalled()
   })
+
+  it('turns a track set aside for another reason into other audio once the sweep tells it apart', async () => {
+    const { replace } = sweep(offBy(30), offBy(30), ENTRY, {
+      analysisMs: DURATION_MS,
+      fileMs: DURATION_MS * 1.06,
+    })
+    await waitFor(() => expect(replace).toHaveBeenCalledWith(ENTRY, OTHER))
+  })
 })

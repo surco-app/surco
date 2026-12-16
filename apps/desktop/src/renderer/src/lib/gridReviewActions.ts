@@ -6,6 +6,7 @@ import {
   type GridRef,
   type GridReviewEntry,
   gridReviewKey,
+  OTHER_AUDIO_ASIDE,
 } from '../../../shared/gridReview'
 import { type AudioLengths, analysedOtherAudio } from '../../../shared/otherAudio'
 import { gridReviewsQuery } from '../hooks/useGridReviews'
@@ -168,6 +169,12 @@ export async function rejudgeAside(
     const { analysisMs, fileMs } = lengths
     if (analysisMs && fileMs && !analysedOtherAudio(lengths))
       await window.api.gridReviews.replace(entry, null)
+    return
+  }
+  // Whatever it was set aside for was judged on a grid of another audio: what is true of the
+  // track now is that, and To review says it from this one entry.
+  if (check.kind === 'otherAudio') {
+    await window.api.gridReviews.replace(entry, { ...entry, state: OTHER_AUDIO_ASIDE })
     return
   }
   if (reason.kind !== 'tempo' && reason.kind !== 'noBetter') return
