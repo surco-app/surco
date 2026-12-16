@@ -31,6 +31,10 @@ const MAX_BPM = 180
 // null beats suggesting a confident-looking random number.
 const MIN_CONFIDENCE = 0.25
 
+// The share of the beat's correlation a far multiple must keep for the refinement to read it;
+// see the walk in detectBpm.
+const LEFT_OF_BEAT = 0.15
+
 // RMS energy per hop.
 function energyEnvelope(samples: Float32Array): Float32Array {
   const frames = Math.floor(samples.length / HOP)
@@ -158,6 +162,14 @@ export function detectBpm(samples: Float32Array, sampleRate: number): BpmResult 
   // lets in more teeth.
   const smoothAt = (lag: number): number => (acfAt(lag - 1) + 2 * acfAt(lag) + acfAt(lag + 1)) / 4
 
+  // The height of a multiple's peak against the beat's own, at one period, is the share of the
+  // kicked time that still meets a kick k beats later. Across a break of minutes the far
+  // multiples pair kicks on one side with the break on the other: no beat is left there, the
+  // window takes a noise wiggle near zero, and a 140 track read as 140.16. The walk stops at
+  // the last multiple still carried by the beat. Measured on the bench and on broken click
+  // trains, a multiple with no beat left stays at 0.09 or under and a steady track keeps 0.43
+  // or more; the 0.15 between them leaves a tempo change, at 0.22 or more, walking as before.
+  const beatPeak = smoothAt(bestLag)
   let period = interpolate(acfAt, bestLag, acfAt(bestLag))
   let k = 1
   while (4 * k * period < frames) {
@@ -172,6 +184,7 @@ export function detectBpm(samples: Float32Array, sampleRate: number): BpmResult 
         peakLag = lag
       }
     }
+    if (peakValue < LEFT_OF_BEAT * beatPeak) break
     period = interpolate(smoothAt, peakLag, peakValue) / k
   }
 
