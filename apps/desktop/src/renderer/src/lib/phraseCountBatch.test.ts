@@ -77,6 +77,43 @@ describe('one grid for every count', () => {
   })
 })
 
+// Counted on the grid of another master, a phrase count says nothing of the file that plays,
+// and it would go to the program's comments and to the file's tags.
+describe('a track whose program analysed another audio', () => {
+  const OTHER = { analysisMs: 389_170, fileMs: 411_340 }
+
+  it('is not counted for the comments', async () => {
+    const { client } = setup({
+      '1': read('1', calls(0, 64, 320)),
+      '2': { ...read('2', calls(0, 64, 320)), ...OTHER },
+    })
+    const counts = await phraseCountsOf(client, [
+      { id: 'a', contentId: '1' },
+      { id: 'b', contentId: '2' },
+    ])
+    expect([...counts.keys()]).toEqual(['a'])
+  })
+
+  it('is not handed over after a save', async () => {
+    const onSaved = vi.fn()
+    const saved = (contentId: string) => ({
+      contentId,
+      path: `/m/${contentId}.wav`,
+      label: contentId,
+      fingerprint: 'f',
+      wanted: calls(0, 64),
+    })
+    await handOverSavedCues(
+      [saved('1'), saved('2')],
+      () => undefined,
+      (id) => (id === '2' ? { ...read('2', calls(0, 64)), ...OTHER } : read(id, calls(0, 64))),
+      onSaved,
+      () => false,
+    )
+    expect(onSaved.mock.calls[0][0].map((s: { contentId: string }) => s.contentId)).toEqual(['1'])
+  })
+})
+
 describe('phraseCountsOf', () => {
   it('counts every selected track that has two CALLs and leaves out the rest, so those comments stay untouched', async () => {
     const { client } = setup({
