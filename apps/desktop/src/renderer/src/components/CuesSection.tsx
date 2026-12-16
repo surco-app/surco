@@ -66,7 +66,7 @@ import {
   shiftGrid,
   zoneAt,
 } from '../../../shared/gridEdit'
-import { type GridReviewEntry, readsAsLeft } from '../../../shared/gridReview'
+import { type GridReviewEntry, OTHER_AUDIO_ASIDE, readsAsLeft } from '../../../shared/gridReview'
 import { analysedOtherAudio } from '../../../shared/otherAudio'
 import { hotCueColor } from '../../../shared/rekordboxCueColors'
 import type { ToReviewEntry } from '../../../shared/toReview'
@@ -212,10 +212,6 @@ import { SPLIT_ITEM, SPLIT_MENU, SPLIT_MENU_DOWN, useSplitMenu } from './SplitBu
 import { Tooltip } from './Tooltip'
 
 const SAVE_MODES: CueSaveThen[] = ['stay', 'next']
-const OTHER_AUDIO_ASIDE: GridReviewEntry['state'] = {
-  kind: 'aside',
-  reason: { kind: 'otherAudio' },
-}
 
 // programPath is the file the program's row names: a Tracks item that converted into it
 // still has its own path, and To review only knows the program's file.

@@ -10405,6 +10405,58 @@ describe('App source playlists', () => {
       expect(screen.queryByTestId('grid-review-pill')).not.toBeInTheDocument()
     })
 
+    // The batch set this track aside for its tempo before Surco told apart that rekordbox had
+    // analysed another audio. The row says what is true of the track now, before any batch.
+    it('marks a row set aside for its tempo as other audio once the track is told apart', async () => {
+      const read = (contentId: string, analysisMs: number) => ({
+        contentId,
+        analysed: true,
+        grid: [{ ms: 0, beat: 1 }],
+        strong: [],
+        phrases: [],
+        cues: [],
+        wave: null,
+        durationMs: 389_170,
+        analysisMs,
+        fileMs: 411_340,
+        fingerprint: 'f',
+        gridFingerprint: 'g',
+      })
+      const tempo = (contentId: string, path: string, label: string) => ({
+        collection: '',
+        contentId,
+        path,
+        label,
+        at: 1,
+        state: { kind: 'aside', reason: { kind: 'tempo', heardBpm: 138, programBpm: 146.2 } },
+      })
+      await openFactory({
+        gridReviews: {
+          list: vi.fn().mockResolvedValue({
+            entries: [tempo('r1', '/m/a.wav', 'Alpha'), tempo('r3', '/m/c.wav', 'Charlie')],
+            accepted: {},
+          }),
+          add: vi.fn(),
+          remove: vi.fn(),
+          accept: vi.fn(),
+          onChanged: () => () => {},
+        },
+        cues: {
+          trackCues: vi.fn(async (contentId: string) =>
+            read(contentId, contentId === 'r1' ? 389_170 : 411_000),
+          ),
+        },
+        dj: reviewReads(),
+      })
+      fireEvent.click(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`))
+      await waitFor(() => expect(screen.getAllByTestId('grid-review-pill')).toHaveLength(2))
+      const [alpha, charlie] = screen.getAllByTestId('track-row')
+      await waitFor(() =>
+        expect(within(alpha).getByTestId('grid-review-pill')).toHaveTextContent('other audio'),
+      )
+      expect(within(charlie).getByTestId('grid-review-pill')).toHaveTextContent('tempo')
+    })
+
     // Inside To review the selected tracks are the ones Surco asks about: the block answers
     // them, and offers no link to the list the DJ is already in.
     it('answers several grids at once from To review, with no link back to it', async () => {

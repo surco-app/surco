@@ -97,6 +97,11 @@ export interface GridReviewEntry extends GridRef {
     | { kind: 'aside'; reason: GridAside }
 }
 
+export const OTHER_AUDIO_ASIDE: GridReviewEntry['state'] = {
+  kind: 'aside',
+  reason: { kind: 'otherAudio' },
+}
+
 export interface GridReviews {
   entries: GridReviewEntry[]
   // The fingerprint of the grid accepted for each track, by gridReviewKey.
