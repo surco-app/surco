@@ -282,8 +282,8 @@
             "d": "Hot cues de A a H e CALLs, sobre a onda e a grade do rekordbox. Arraste-os, eles se encaixam no compasso ou no tempo, e você pode desfazer. Ao ampliar a onda você vê cada batida em detalhe, medida no próprio áudio, e o Play começa na hora. Escolha um fluxo, como Mix in 64, Mix in 32 ou um seu, montado com blocos ou aprendido da sua coleção, e passar o mouse sobre a onda mostra uma sombra do que ele colocaria. Um clique o coloca e diz o que não cabe. O Marcar automático sugere onde cada faixa explode, em várias de uma vez também. Ele aprende seu jeito de marcar com os cues que você já colocou e os que você salva, e separa o que vê como certo do que é duvidoso. E se você marcar os CALLs no rekordbox, o Surco coloca os hot cues do seu fluxo quando você o fecha. Numa faixa que o rekordbox ainda não analisou você trabalha sobre a grade do Surco, e quando o rekordbox a analisa, seus cues passam para a grade dele. As letras seguem a ordem da faixa, e se cada letra for um pad fixo para você, desative isso em Ajustes. Se a mesma faixa estiver no Traktor, no Engine DJ, no Serato ou no VirtualDJ, salvar coloca o fluxo lá também, sobre a grade dele e em volta dos cues dele. Gravado no rekordbox depois de um backup."
           },
           {
-            "t": "Cues fora da grade",
-            "s": "Separa as faixas cujos cues não caem na batida da grade.",
+            "t": "Cues errados",
+            "s": "Mostra as faixas com algum cue fora da batida, fora do 1 do compasso ou num silêncio.",
             "d": "Ao abrir, o editor mostra quais cues estão fora e quanto, e “Na batida” leva todos para a batida de uma vez. No rekordbox, no Traktor e no Engine DJ, o Surco mede cada cue em relação à grade da faixa e diz quantas faixas passam do limite. A partir de quantos ms conta, você escolhe nos ajustes de cues, 5, 10 ou 20 ms. O padrão é 10."
           },
           {
@@ -1145,7 +1145,7 @@
           "Marcar automático sugere, não decide. As sugestões seguras têm linha contínua e as duvidosas, tracejada.",
           "Com várias faixas selecionadas, você marca e salva todas de uma vez.",
           "Engine DJ, Traktor, Serato e VirtualDJ recebem só os hot cues. No Traktor eles vão nos botões 2 a 8, porque o 1 é da grade.",
-          "O filtro “Cues fora da grade” mostra as faixas com algum cue fora da batida."
+          "O filtro “Cues errados” mostra as faixas com algum cue fora da batida, fora do 1 do compasso ou num silêncio."
         ],
         "shot": "rekordbox-pt-BR.webp",
         "shotCaption": "Marcar automático sugere onde a faixa explode, com o seu fluxo pronto para aceitar."
@@ -1498,7 +1498,7 @@
         "filters": {
           "silence": "Silêncio a cortar",
           "noCues": "Sem cues",
-          "offGrid": "Cues fora da grade"
+          "offGrid": "Cues errados"
         }
       }
     },

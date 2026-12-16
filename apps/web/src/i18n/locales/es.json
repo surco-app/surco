@@ -282,8 +282,8 @@
             "d": "Hot cues de la A a la H y CALL, sobre la onda y la rejilla de rekordbox. Los arrastras, se ajustan al compás o al golpe y puedes deshacer. Al ampliar la onda ves cada golpe con detalle, medido del propio audio, y Play suena al instante. Eliges un flujo, como Mix in 64, Mix in 32 o uno tuyo hecho por bloques o aprendido de tu colección, y al pasar el ratón por la onda ves en transparente lo que pondría. Un clic lo coloca y te dice lo que no cabe. Auto marcar te propone dónde rompe cada pista, también en varias a la vez. Aprende tu forma de marcar de los cues que ya pusiste y de los que guardas, y separa lo que ve seguro de lo dudoso. Y si marcas los CALL en rekordbox, Surco pone los hot cues de tu flujo al cerrarlo. En una pista que rekordbox aún no ha analizado trabajas sobre la rejilla de Surco, y cuando rekordbox la analiza, tus cues se ajustan a la suya. Las letras siguen el orden de la pista, y si cada letra es un pad fijo para ti, lo apagas en Ajustes. Si la misma pista está en Traktor, Engine DJ, Serato o VirtualDJ, al guardar el flujo llega también allí, puesto con su rejilla y sus cues. Se escriben en rekordbox con copia de seguridad antes."
           },
           {
-            "t": "Cues fuera de la rejilla",
-            "s": "Saca las pistas cuyos cues no caen en el golpe de la rejilla.",
+            "t": "Cues mal",
+            "s": "Saca las pistas con algún cue fuera del golpe, fuera del 1 del compás o en un silencio.",
             "d": "Al abrirlas, el editor te dice qué cues se salen y cuánto, y «Al golpe» los lleva a su golpe de una vez. En rekordbox, Traktor y Engine DJ, Surco mide cada cue contra la rejilla de la pista y te dice cuántas pistas se pasan. Desde cuántos ms cuenta lo eliges en los ajustes de cues, entre 5, 10 y 20 ms. Por defecto, 10."
           },
           {
@@ -1145,7 +1145,7 @@
           "Auto marcar propone y no decide. Las propuestas seguras salen con línea continua y las dudosas con discontinua.",
           "Con varias pistas seleccionadas las marcas y las guardas todas de una vez.",
           "Engine DJ, Traktor, Serato y VirtualDJ reciben solo los hot cues. En Traktor van en los botones 2 a 8, porque el 1 es su rejilla.",
-          "El filtro «Cues fuera de la rejilla» te saca las pistas con algún cue que no cae en el golpe."
+          "El filtro «Cues mal» saca las pistas con algún cue fuera del golpe, del 1 del compás o en silencio."
         ],
         "shot": "rekordbox-es.webp",
         "shotCaption": "Auto marcar propone dónde rompe la pista, con tu flujo listo para aceptar."
@@ -1498,7 +1498,7 @@
         "filters": {
           "silence": "Silencio por recortar",
           "noCues": "Sin cues",
-          "offGrid": "Cues fuera de la rejilla"
+          "offGrid": "Cues mal"
         }
       }
     },
