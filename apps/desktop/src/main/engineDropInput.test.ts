@@ -75,6 +75,35 @@ describe('engineDropInput', () => {
     expect(words).not.toHaveBeenCalled()
   })
 
+  // A row repointed or a file replaced in place keeps the analysis of the audio it had: its
+  // phrases and grid would put the DJ's hot cues where this file has no such moment.
+  it('leaves rekordbox’s analysis of another audio and detects on Engine’s grid over Surco’s words', async () => {
+    const { dir, file } = await engineLibrary()
+    const words = vi.fn(async () => SURCO_WORDS)
+    const fileMs = vi.fn(async (_file: string) => 60_000)
+    const input = await engineDropInput('engine:4', {
+      libraryDir: dir,
+      collection: await collection([{ folderPath: file }]),
+      words,
+      fileMs,
+    })
+    expect(fileMs).toHaveBeenCalledWith(file)
+    expect(input?.grid[1]).toEqual({ ms: 500, beat: 2 })
+    expect(input?.phrases).toEqual([])
+    expect(input?.words).toBe(SURCO_WORDS)
+  })
+
+  it('still detects on rekordbox’s analysis when its length is the file’s', async () => {
+    const { dir, file } = await engineLibrary()
+    const input = await engineDropInput('engine:4', {
+      libraryDir: dir,
+      collection: await collection([{ folderPath: file }]),
+      words: async () => SURCO_WORDS,
+      fileMs: async () => 20,
+    })
+    expect(input?.grid.map((b) => b.ms)).toEqual(RB_BEATS)
+  })
+
   it('finds the file in rekordbox by its resolved path, since each library may store it through a different link', async () => {
     const { dir, file } = await engineLibrary()
     const input = await engineDropInput('engine:4', {

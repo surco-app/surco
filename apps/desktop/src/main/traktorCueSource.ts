@@ -21,6 +21,7 @@ export function traktorCueSource(
     applyQuietly: () => void
     words: (file: string, priority?: 'high' | 'low') => Promise<Uint16Array | null>
     fine?: (file: string) => Promise<Uint8Array | null>
+    fileMs?: (file: string) => Promise<number | null>
   },
   collection: () => string,
   beatGrid: BeatGridOf,
@@ -123,6 +124,7 @@ export function traktorCueSource(
         key: path ? await keyOf(path) : undefined,
         realPath: (p) => realpathSync(p),
         words: (file) => shiftedWordsOf(file, priority),
+        fileMs: traktor.fileMs,
       })
     },
     auditionLead: async (contentId) => (await leadOf(await traktorFile(contentId))) ?? 0,
