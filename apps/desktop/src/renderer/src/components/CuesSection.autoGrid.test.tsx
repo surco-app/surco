@@ -908,23 +908,26 @@ const SPEEDS_UP: GridFit = {
 }
 
 describe('Accept with a fit that splits a grid of one tempo', () => {
-  // Accept never saves, so the suggestions and the split wait on screen for the DJ alike.
-  it('places the suggestions on the split grid and leaves both unsaved', async () => {
+  // A split saved by his routine Save would be written as his own reviewed grid, so Accept
+  // never lays it: the suggestions go on the grid as it is, and only Auto puts the split on
+  // screen, where he sees it and decides.
+  it('places the suggestions on the grid as it is and says the fit would split it', async () => {
     const { save } = setup(SPEEDS_UP)
     await ready()
     await suggest()
     await waitFor(() => expect(toggle()).toBeInTheDocument())
     fireEvent.click(screen.getByTestId('cues-auto-accept'))
     await waitFor(() => expect(placed().length).toBeGreaterThan(0))
-    expect(placed()[3]).toBeCloseTo(128020, 0)
-    expect(placed().at(-1)).toBeCloseTo(256016, 0)
+    expect(placed()).toEqual(expect.arrayContaining(DROPS))
+    expect(placed().every((ms) => ms % 500 === 0)).toBe(true)
     const verdict = await vi.mocked(judgeAuto).mock.results.at(-1)?.value
     expect(verdict?.kind === 'adjusted' && verdict.draft.grid?.zones?.length).toBeGreaterThan(0)
     expect(save).not.toHaveBeenCalled()
-    expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument()
-    // The toggle starts pressed, so the DJ may not know the grid was split before his Save.
     expect(screen.getByTestId('cues-fit-grid-said')).toHaveTextContent(
       'The adjustment splits it into stretches',
     )
+    undo()
+    expect(placed()).toEqual([])
+    expect(screen.queryByTestId('cues-unsaved')).toBeNull()
   })
 })

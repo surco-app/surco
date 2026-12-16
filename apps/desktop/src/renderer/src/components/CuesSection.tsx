@@ -1398,6 +1398,14 @@ function Editing({
       }
       // A grid the DJ is moving voids the fit, as any touch does.
       const moving = gridDragStart.current !== null || gridJump.current !== null
+      // A split of a grid the program had at one tempo is never laid by Accept: his routine Save
+      // would write it as his own reviewed grid. The suggestions go on the grid as it is, as for
+      // any fit that is not an adjustment, and only Auto puts the split on screen for him.
+      if (verdict?.kind === 'adjusted' && !moving && splitsOneTempo(was, fitted)) {
+        setAutoSaid({ contentId: fittedOn, grid: was, result: SPLIT })
+        placeAccepted.current(pressed)
+        return
+      }
       if (verdict?.kind === 'adjusted' && !moving) {
         const now = latest.current.grid
         const ms = stillOnBar(pressed)
@@ -1406,9 +1414,6 @@ function Editing({
           return
         }
         fitGridTo(fitted)
-        // Accept never saves, but the toggle starts pressed: the split is told as Auto tells it.
-        if (splitsOneTempo(was, fitted))
-          setAutoSaid({ contentId: fittedOn, grid: fitted, result: SPLIT })
         setFitThenAccept({ from: now, to: fitted, ms, fit: true })
         return
       }
