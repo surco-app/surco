@@ -5097,7 +5097,7 @@ describe('App source rail', () => {
   it('holds the list column with its placeholder rows while the library picks its starting playlist', async () => {
     rekordboxWithFactory({
       dj: djReads({
-        rekordbox: { recentCount: vi.fn<ProgramReads['recentCount']>(() => new Promise(() => {})) },
+        rekordbox: { trackCount: vi.fn<ProgramReads['trackCount']>(() => new Promise(() => {})) },
       }),
     })
     await renderApp()
