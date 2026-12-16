@@ -436,6 +436,23 @@ describe('rejudgeAside', () => {
     expect(api.gridReviews.replace).not.toHaveBeenCalled()
   })
 
+  // Heard at all, the track was no longer told apart as analysed on another audio: the DJ had
+  // the program analyse it again, and the one thing the entry asked for is done. Whatever its
+  // grid reads now is the list's and the batch's to say.
+  it('takes out an entry set aside for another audio once the track is heard', async () => {
+    const other = withReason({ kind: 'otherAudio' })
+    const { reviews } = setup([other])
+    await rejudgeAside(other, OFF, 10)
+    expect(reviews.entries).toEqual([])
+  })
+
+  it('keeps an entry set aside for another audio while the track still is', async () => {
+    const other = withReason({ kind: 'otherAudio' })
+    const { api } = setup([other])
+    await rejudgeAside(other, { kind: 'otherAudio' }, 10)
+    expect(api.gridReviews.replace).not.toHaveBeenCalled()
+  })
+
   // The batch may judge the track while its reading is on the way: what it wrote stands.
   it('leaves an entry the store no longer holds as it was read', async () => {
     const newer = { ...noBetter, at: 2 }

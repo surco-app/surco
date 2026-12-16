@@ -160,6 +160,12 @@ export async function rejudgeAside(
 ): Promise<void> {
   if (entry.state.kind !== 'aside') return
   const { reason } = entry.state
+  // The entry asked for one thing, a new analysis in the program; a track heard at all is no
+  // longer told apart as analysed on another audio, so that is done.
+  if (reason.kind === 'otherAudio') {
+    if (check.kind !== 'otherAudio') await window.api.gridReviews.replace(entry, null)
+    return
+  }
   if (reason.kind !== 'tempo' && reason.kind !== 'noBetter') return
   const next = !needsGridFix(check, toleranceMs)
     ? null
