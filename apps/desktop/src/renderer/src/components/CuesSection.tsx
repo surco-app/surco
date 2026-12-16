@@ -2324,20 +2324,21 @@ function Editing({
   // A save leaves the draft no step to go back: the editor opens again on what the program
   // holds. Undo right after Auto saved puts the grid and cues back as they were and saves them.
   const autoSaved = useAutoSavedGrid(cue.contentId)
+  // Putting back or undoing what Surco wrote restores what the program held, so the other
+  // audio's gate on saving does not hold it.
+  const puttable = (contentId: string) => canSave || cueProgramOf(contentId).collectionGate === null
   const [autoNotBack, setAutoNotBack] = useState(false)
   const undoAutoSave = async () => {
     if (savingRef.current) return
     savingRef.current = true
     setSaving(true)
-    const put = await undoAutoSavedGrid(queryClient, twinSettings, savable).catch(() => null)
+    const put = await undoAutoSavedGrid(queryClient, twinSettings, puttable).catch(() => null)
     savingRef.current = false
     setSaving(false)
     setSaveFailed(put === null || put.failed)
     setAutoNotBack(put !== null && put.skipped.length > 0)
   }
   const [gridNotBack, setGridNotBack] = useState(false)
-  // Putting back undoes what Surco wrote, so the other audio's gate on saving does not hold it.
-  const puttable = (contentId: string) => canSave || cueProgramOf(contentId).collectionGate === null
   const putReviewedGridBack = async () => {
     const entry = gridReview ?? otherAudioBack
     if (savingRef.current || !entry) return

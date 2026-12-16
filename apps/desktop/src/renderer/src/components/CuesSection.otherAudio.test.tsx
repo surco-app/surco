@@ -11,6 +11,7 @@ import type { TrackCues, WaveformResult } from '../../../shared/types'
 import '../i18n'
 import { resetEditorSections } from '../hooks/useEditorSections'
 import { waveformOptions } from '../hooks/useWaveform'
+import { forgetAutoSavedGrid, keepAutoSavedGrid } from '../lib/autoSavedGrid'
 import { keepAutoMark, resetCueSession, unsavedCueTracks } from '../lib/cueSession'
 import { SettingsProvider } from '../lib/settingsContext'
 import { type ApiOverrides, installApi } from '../test/api'
@@ -55,6 +56,7 @@ afterEach(() => {
   cleanup()
   resetEditorSections()
   resetCueSession()
+  forgetAutoSavedGrid()
   vi.unstubAllGlobals()
 })
 
@@ -428,6 +430,30 @@ describe('the editor on a track whose program analysed another audio', () => {
     expect(screen.getByTestId('grid-review-pill')).toHaveTextContent('other audio')
     expect(screen.queryByTestId('grid-review-done')).toBeNull()
     fireEvent.click(back)
+    await waitFor(() => expect(save).toHaveBeenCalled())
+    expect(save.mock.calls[0][0][0]).toMatchObject({ contentId: '103', grid: { anchorMs: 40 } })
+  })
+
+  // Auto saved a grid, and the track turned out to be analysed on another audio: taking that
+  // save back restores what the program held, so the undo stays offered and goes through.
+  it('takes back the grid Auto saved, from the undo button', async () => {
+    keepAutoSavedGrid({
+      contentId: '103',
+      path: '/m/g.wav',
+      label: 'Gowan',
+      grid: { bpm: 120, anchorMs: 40 },
+      cues: READ.cues.map(({ ms, kind, color }) => ({ ms, kind, color })),
+      flowId: 'mine',
+      left: {
+        grid: { bpm: 120, anchorMs: 0 },
+        cues: READ.cues.map(({ ms, kind }) => ({ ms, kind })),
+      },
+    })
+    const { save } = setup()
+    await ready()
+    const undo = screen.getByTestId('cues-step-back')
+    expect(undo).toBeEnabled()
+    fireEvent.click(undo)
     await waitFor(() => expect(save).toHaveBeenCalled())
     expect(save.mock.calls[0][0][0]).toMatchObject({ contentId: '103', grid: { anchorMs: 40 } })
   })
