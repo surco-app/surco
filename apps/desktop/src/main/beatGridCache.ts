@@ -74,10 +74,7 @@ export async function cachedGridAudit(
     const known = await peekAnalysis<BeatGridFit>(BEAT_GRID_NAMESPACE, file)
     const refit = known === null || !heardNow(known)
     const measured = await shown(file, () =>
-      analysisLimiter.run(
-        () => measureGridAudit(file, beats, leadMs, refit),
-        priority === 'high' ? 'high' : 'low',
-      ),
+      analysisLimiter.run(() => measureGridAudit(file, beats, leadMs, refit), priority),
     )
     if (!measured) return null
     const { windows, total, minutes, fit } = measured

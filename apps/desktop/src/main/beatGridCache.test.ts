@@ -200,7 +200,7 @@ describe('a track heard by an older detector', () => {
     measureBeatGrid.mockReset()
     const lanes = vi.spyOn(analysisLimiter, 'run')
     expect(await cachedGridAudit(file, [0, 500, 1000], 0, 'renew')).toEqual(measured)
-    expect(lanes).toHaveBeenCalledWith(expect.any(Function), 'low')
+    expect(lanes).toHaveBeenCalledWith(expect.any(Function), 'renew')
     lanes.mockRestore()
     expect(measureGridAudit).toHaveBeenCalledWith(file, [0, 500, 1000], 0, true)
     expect(await cachedBeatGrid(file, 'high')).toEqual(fit)
