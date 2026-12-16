@@ -79,8 +79,25 @@ describe('the reading of a grid', () => {
             off.push(`${bpm.toFixed(1)} BPM, ${lateMs.toFixed(2)} ms late: ${asRead.join(' / ')}`)
       }
     }
-    expect(read).toBeGreaterThan(30)
+    expect(read).toBeGreaterThanOrEqual(36)
     expect(off).toEqual([])
+  }, 60_000)
+
+  // What the tolerance means was set on the reading in whole 192nds of a beat, which on average
+  // over where the bins fall put this kick 1.12 ms before the line. A reading that follows the
+  // beats must keep that mean: read earlier, every grid slightly late would cross 10 ms sooner
+  // and Auto would save grids that were within it.
+  it('reads on average where the whole-bin reading did, so the tolerance keeps its meaning', () => {
+    const { pcm, truth } = heard(128, 210, CLEAN, {})
+    const residuals: number[] = []
+    for (let tenths = -50; tenths <= 50; tenths++) {
+      const lateMs = tenths / 10
+      const beats = truth.map((ms) => ms + REKORDBOX_BEAT_AFTER_RISE_MS + lateMs)
+      for (const w of auditGrid(pcm, TEMPO_SAMPLE_RATE, beats, 0).windows)
+        residuals.push(w.offsetMs + lateMs)
+    }
+    const mean = residuals.reduce((a, b) => a + b, 0) / residuals.length
+    expect(Math.abs(mean - -1.12)).toBeLessThan(0.3)
   }, 60_000)
 
   // The tolerance is 10 ms: a grid 9.6 ms late and the same grid 10.4 ms late must read 0.8 ms
@@ -122,8 +139,9 @@ describe('the reading of a grid', () => {
         ),
       )
       const reading = median === null ? null : median + lateMs
-      if (reading !== null) read++
-      if (reading !== null && previous !== null && Math.abs(reading - previous) >= 1)
+      if (reading === null) continue
+      read++
+      if (previous !== null && Math.abs(reading - previous) >= 1)
         jumps.push(`${lateMs.toFixed(1)} ms late: ${previous.toFixed(2)} -> ${reading.toFixed(2)}`)
       previous = reading
     }

@@ -277,7 +277,7 @@ describe('auditGrid', () => {
   it('finds the hit on a grid that is right, so a good grid is never flagged', () => {
     const audit = auditGrid(danceTrack(140, 250, 120), SR, programGrid(140, 250, 120, 0), 0)
     expect(audit.windows.length).toBeGreaterThan(audit.total * 0.8)
-    expect(audit.windows.every((w) => Math.abs(w.offsetMs) <= 2.5)).toBe(true)
+    expect(audit.windows.every((w) => Math.abs(w.offsetMs) <= 2)).toBe(true)
   })
 
   it("tells how far the hit sits before a grid laid late, measured on the program's own beats", () => {
@@ -288,7 +288,7 @@ describe('auditGrid', () => {
 
   it("reads the beats on the program's clock, which runs ahead of the decode by its lead", () => {
     const audit = auditGrid(danceTrack(140, 250, 120), SR, programGrid(140, 301, 120, 0), 51)
-    expect(audit.windows.every((w) => Math.abs(w.offsetMs) <= 2.5)).toBe(true)
+    expect(audit.windows.every((w) => Math.abs(w.offsetMs) <= 2)).toBe(true)
   })
 
   it('judges nothing where there is no beat to hear, so an a cappella is never blamed on its grid', () => {

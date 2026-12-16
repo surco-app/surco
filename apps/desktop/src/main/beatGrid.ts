@@ -289,13 +289,17 @@ export type GridAuditRun = Pick<GridAudit, 'windows' | 'total'> & {
 
 const AUDIT_WINDOW_BEATS = 16
 const AUDIT_STEP_BEATS = 8
-// Each frame is shared between the two bins either side of where it falls, so the folded
-// profile, and the reading taken from it, move with the beats instead of in whole bins: read in
-// whole 192nds of a beat, a grid floored to the millisecond tipped a step of 2.4 ms in one case
-// in six. Sharing blurs a frame over two bins, so the bins are narrower by as much: 288 shared
-// bins blur the hit as much as 192 whole ones did, which the sure ratio and the kick share were
-// set on.
-const AUDIT_BINS = 288
+// Read in whole 192nds of a beat, a window's reading moved in steps of 2.4 ms at 128 BPM: a grid
+// floored to the millisecond tipped a step in one case in six, and a hit between two rises
+// swung from one to the other. The window is read with its bins laid at fourteen offsets, a
+// fourteenth of a bin apart, and the readings averaged: each moves only when its own edges are
+// crossed, so together they move with the beats, and on average they read where the whole-bin
+// reading did over every place its bins could fall, which is what the tolerance and the sure
+// ratio were set on. A parabola through the peak, or bins shared between neighbours, read the
+// asymmetric rise of a kick 0.4 to 1.7 ms earlier than that. Fewer than fourteen left a step
+// past a millisecond over dense kicks; more cost time for nothing measured.
+const AUDIT_OFFSETS = 14
+const AUDIT_SUB_BINS = FINE_BINS * AUDIT_OFFSETS
 
 // An intro or outro with no kick still has hats, bass and percussion, often played a little
 // behind the beat: measured there, a grid that sits on the kick reads as laid early and Auto
@@ -323,18 +327,60 @@ interface KickedWindow {
   offsetMs: number
 }
 
-// Where between its neighbours the peak at best sits, from the parabola through the three, as
-// the tempo's autocorrelation places its peak (tempo.ts). The hit is mostly a peak of the whole
-// band's rise; where it is not, it is one of the rise with the click added.
-function withinBin(full: number[], scored: number[], best: number): number {
-  const bins = full.length
-  const peakOf = (rises: number[]) =>
-    rises[best] >= rises[(best + 1) % bins] && rises[best] >= rises[(best - 1 + bins) % bins]
-  const rises = peakOf(full) ? full : scored
-  const before = rises[(best - 1 + bins) % bins]
-  const after = rises[(best + 1) % bins]
-  const bend = before - 2 * rises[best] + after
-  return bend === 0 ? 0 : Math.max(-0.5, Math.min(0.5, (0.5 * (before - after)) / bend))
+// Running totals over the sub-bins, twice round, so a bin that wraps past the last sub-bin is
+// still one difference.
+function runningTotals(sub: Float64Array): Float64Array {
+  const out = new Float64Array(2 * AUDIT_SUB_BINS + 1)
+  for (let s = 0; s < 2 * AUDIT_SUB_BINS; s++) out[s + 1] = out[s] + sub[s % AUDIT_SUB_BINS]
+  return out
+}
+
+// One window read with its bins laid from an offset of a fraction of a bin: the sums of those bins, as the
+// whole-bin audit took them, from the sub-bins they cover.
+function readAtOffset(
+  totals: Float64Array[],
+  hitTotals: Float64Array,
+  offset: number,
+): { phase: number; sure: boolean; kick: number } {
+  const logMeans = totals.map(() => new Float64Array(FINE_BINS))
+  for (let b = 0; b < FINE_BINS; b++) {
+    const from = b * AUDIT_OFFSETS - offset + AUDIT_SUB_BINS
+    const to = from + AUDIT_OFFSETS
+    const hits = hitTotals[to] - hitTotals[from]
+    for (let band = 0; band < totals.length; band++)
+      logMeans[band][b] = Math.log(
+        (totals[band][to] - totals[band][from]) / (hits || 1) + LEVEL_FLOOR,
+      )
+  }
+  const meanOf = (band: number) => {
+    const means = logMeans[band]
+    return (bin: number): number =>
+      means[bin < 0 ? bin + FINE_BINS : bin < FINE_BINS ? bin : bin - FINE_BINS]
+  }
+  const [level, low, click] = [meanOf(0), meanOf(1), meanOf(2)]
+  const { best, chosen, steepest, scored } = hitBin(
+    risesOf(level, FINE_BINS),
+    risesOf(click, FINE_BINS),
+    level,
+    low,
+  )
+  const apart = apartIn(FINE_BINS)
+  const half = FINE_BINS / 2
+  let second = 0
+  for (let b = 0; b < FINE_BINS; b++)
+    if (
+      scored[b] > second &&
+      apart(b, chosen) &&
+      apart(b, chosen + half) &&
+      apart(b, steepest) &&
+      apart(b, steepest + half)
+    )
+      second = scored[b]
+  return {
+    phase: (best + 0.5 - offset / AUDIT_OFFSETS) / FINE_BINS - 0.5,
+    sure: !(second > 0 && scored[steepest] / second < FINE_SURE_RATIO),
+    kick: Math.max(...risesOf(low, FINE_BINS)),
+  }
 }
 
 function kickedWindows(
@@ -352,10 +398,8 @@ function kickedWindows(
   let count = 0
   for (let i = 0; i + AUDIT_WINDOW_BEATS < beatsMs.length; i += AUDIT_STEP_BEATS) {
     count++
-    const sum = new Float64Array(AUDIT_BINS)
-    const lowSum = new Float64Array(AUDIT_BINS)
-    const clickSum = new Float64Array(AUDIT_BINS)
-    const hits = new Float64Array(AUDIT_BINS)
+    const subSums = [levels, lows, clicks].map(() => new Float64Array(AUDIT_SUB_BINS))
+    const subHits = new Float64Array(AUDIT_SUB_BINS)
     let level = 0
     let frames = 0
     for (let k = i; k < i + AUDIT_WINDOW_BEATS; k++) {
@@ -364,55 +408,40 @@ function kickedWindows(
       const from = Math.max(0, Math.floor((beat - period / 2 - leadMs) / msPerFrame))
       const to = Math.min(levels.length, Math.floor((beat + period / 2 - leadMs) / msPerFrame))
       for (let f = from; f < to; f++) {
-        const at = ((f * msPerFrame + leadMs - beat) / period + 0.5) * AUDIT_BINS - 0.5
-        if (at < -0.5 || at >= AUDIT_BINS - 0.5) continue
-        const below = Math.floor(at)
-        const share = at - below
-        const lower = (below + AUDIT_BINS) % AUDIT_BINS
-        const upper = (below + 1) % AUDIT_BINS
-        sum[lower] += (1 - share) * levels[f]
-        lowSum[lower] += (1 - share) * lows[f]
-        clickSum[lower] += (1 - share) * clicks[f]
-        hits[lower] += 1 - share
-        sum[upper] += share * levels[f]
-        lowSum[upper] += share * lows[f]
-        clickSum[upper] += share * clicks[f]
-        hits[upper] += share
+        const sub = Math.floor(((f * msPerFrame + leadMs - beat) / period + 0.5) * AUDIT_SUB_BINS)
+        if (sub < 0 || sub >= AUDIT_SUB_BINS) continue
+        subSums[0][sub] += levels[f]
+        subSums[1][sub] += lows[f]
+        subSums[2][sub] += clicks[f]
+        subHits[sub]++
         level += levels[f]
         frames++
       }
     }
     if (frames === 0 || level / frames < loud) continue
-    const meanOf =
-      (sums: Float64Array) =>
-      (bin: number): number => {
-        const at = ((bin % AUDIT_BINS) + AUDIT_BINS) % AUDIT_BINS
-        return Math.log(sums[at] / (hits[at] || 1) + LEVEL_FLOOR)
-      }
-    const full = risesOf(meanOf(sum), AUDIT_BINS)
-    const { best, chosen, steepest, scored } = hitBin(
-      full,
-      risesOf(meanOf(clickSum), AUDIT_BINS),
-      meanOf(sum),
-      meanOf(lowSum),
+    const totals = subSums.map(runningTotals)
+    const hitTotals = runningTotals(subHits)
+    const reads = Array.from({ length: AUDIT_OFFSETS }, (_, offset) =>
+      readAtOffset(totals, hitTotals, offset),
     )
-    const apart = apartIn(AUDIT_BINS)
-    const second = Math.max(
-      0,
-      ...scored.filter((_, b) =>
-        [chosen, chosen + AUDIT_BINS / 2, steepest, steepest + AUDIT_BINS / 2].every((at) =>
-          apart(b, at),
-        ),
-      ),
-    )
-    if (second > 0 && scored[steepest] / second < FINE_SURE_RATIO) continue
+    // A window counts when most of its offsets are sure of the hit, as the whole-bin audit was
+    // sure of it at most of the places its bins could fall.
+    if (2 * reads.filter((r) => r.sure).length < AUDIT_OFFSETS) continue
     const period = (beatsMs[i + AUDIT_WINDOW_BEATS] - beatsMs[i]) / AUDIT_WINDOW_BEATS
-    const phase = (best + withinBin(full, scored, best) + 0.5) / AUDIT_BINS - 0.5
-    const folded = Math.abs(phase) > 0.25 ? phase - Math.sign(phase) * 0.5 : phase
+    const foldOf = (phase: number) =>
+      Math.abs(phase) > 0.25 ? phase - Math.sign(phase) * 0.5 : phase
+    // Offsets that fold either side of a quarter beat are brought to the side of the first, so
+    // a hit read there is averaged once and not as its mean with the other side.
+    const first = foldOf(reads[0].phase)
+    const folded =
+      reads.reduce((sum, r) => {
+        const phase = foldOf(r.phase)
+        return sum + phase - Math.round((phase - first) / 0.5) * 0.5
+      }, 0) / AUDIT_OFFSETS
     heard.push({
       ms: beatsMs[i + AUDIT_WINDOW_BEATS / 2],
       offsetMs: folded * period + REKORDBOX_BEAT_AFTER_RISE_MS,
-      kick: Math.max(...risesOf(meanOf(lowSum), AUDIT_BINS)),
+      kick: reads.reduce((sum, r) => sum + r.kick, 0) / AUDIT_OFFSETS,
     })
   }
   const kicks = heard.map((w) => w.kick).sort((a, b) => a - b)
