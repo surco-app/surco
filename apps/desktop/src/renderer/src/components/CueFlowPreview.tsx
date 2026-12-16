@@ -690,7 +690,7 @@ export function CueFlowTrackPreview({
     () =>
       unmarked && input.data
         ? withoutCallInBar(
-            dropsOnGrid(input.data, unmarked.grid, taste),
+            dropsOnGrid(input.data, unmarked.grid, taste, unmarked.soundFromMs),
             unmarked.cues,
             unmarked.grid,
           )

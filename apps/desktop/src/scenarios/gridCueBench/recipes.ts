@@ -25,8 +25,8 @@ const TEXTBOOK: Section[] = [
   { kind: 'drop', bars: 16 },
   { kind: 'outro', bars: 8 },
 ]
-// Carte Blanche + Real: the music enters at 20 s, then a break with no kick from 23 s to 53 s.
-const CARTE_BLANCHE: Section[] = [
+// A real track whose music enters at 20 s, then a break with no kick from 23 s to 53 s.
+const LONG_BREAK: Section[] = [
   { kind: 'kicks', bars: 12 },
   { kind: 'drop', bars: 4 },
   { kind: 'break', bars: 20 },
@@ -35,7 +35,7 @@ const CARTE_BLANCHE: Section[] = [
   { kind: 'drop', bars: 16 },
   { kind: 'outro', bars: 8 },
 ]
-const CARTE_BLANCHE_PHRASES: Recipe['phrases'] = [
+const LONG_BREAK_PHRASES: Recipe['phrases'] = [
   { bar: 0, kind: 'intro' },
   { bar: 12, kind: 'chorus' },
   { bar: 16, kind: 'down' },
@@ -103,9 +103,9 @@ const GRID_RECIPES: Recipe[] = [
         'grid still has a line on every other kick only.',
     },
   },
-  // Jetlag (Alphazone Remix), and I Try To Find and Talking: a bass a sixteenth after the kick
-  // rises more than the kick, and Auto moved 24 good rekordbox grids a quarter beat (70-110 ms)
-  // onto the bass (beatGrid.ts, CLICK_EDGE_HZ). The grid is right and must be left alone.
+  // Three real tracks where a bass a sixteenth after the kick rises more than the kick, and
+  // Auto moved 24 good rekordbox grids a quarter beat (70-110 ms) onto the bass (beatGrid.ts,
+  // CLICK_EDGE_HZ). The grid is right and must be left alone.
   {
     ...clean('late-bass-louder', 138, 320, [
       { kind: 'kicks', bars: 16 },
@@ -154,17 +154,17 @@ const GRID_RECIPES: Recipe[] = [
         'reads unmeasured (src/shared/gridAudit.ts:42, :90-91).',
     },
   },
-  // Carte Blanche + Real: a right grid at 142.06 with a 30 s break without a kick, where the
+  // A real track with a right grid at 142.06 with a 30 s break without a kick, where the
   // detector reads its noise as 50 ms off. The break says nothing of the grid: left alone. On
   // that right grid its hot cue A and a memory cue still sat on beat 3, two beats before the bar
   // where the music enters (the owner's notes; whether by hand or by Auto mark is unknown), so
   // the cues must land on the 1 of each drop.
   {
-    ...clean('long-break', 142.06, 180, CARTE_BLANCHE),
-    phrases: CARTE_BLANCHE_PHRASES,
+    ...clean('long-break', 142.06, 180, LONG_BREAK),
+    phrases: LONG_BREAK_PHRASES,
     expect: MARKED_RIGHT,
   },
-  // Symbol "Innocence": the tempo climbs for some ten seconds across the end of the last break
+  // A real track whose tempo climbs for some ten seconds across the end of the last break
   // and into the outro, readings still on the climb after the break, then holds, so the outro,
   // where the DJ mixes out, sits ~22 ms ahead of a grid right for the rest of the track
   // (gridEdit.test.ts). The audit dropped those forty seconds as another instrument (gridAudit.ts,
@@ -188,12 +188,12 @@ const GRID_RECIPES: Recipe[] = [
       { kind: 'zone', fromBar: 108, bpm: 140 },
     ],
     programGrid: { kind: 'nominalTempo' },
-    // The same bound the app's own tests of Symbol hold a bend to (gridEdit.test.ts), judged
+    // The same bound the app's own tests of that track hold a bend to (gridEdit.test.ts), judged
     // only on a saved grid.
     expect: { before: 'partial', ...SPLIT_ASIDE, jumpAfterMaxMs: 2 },
   },
-  // Blackhole: its master was spliced in a 23 s break, so the kicks after it sit 13 ms later and
-  // stay there. To a DJ a grid off over more than half the track, here the 55 % after the
+  // A real track whose master was spliced in a 23 s break, so the kicks after it sit 13 ms
+  // later and stay there. To a DJ a grid off over more than half the track, here the 55 % after the
   // splice, is a displaced grid, so a correct app calls it shifted (the verdict follows the
   // median, gridVerdictOf, gridAudit.ts:118). Stepping it at the splice takes a second stretch,
   // so the batch leaves it for the DJ; in the editor Auto steps it there, since bending through
@@ -265,7 +265,7 @@ const GRID_RECIPES: Recipe[] = [
         'saves it 59 ms off over the first 27 s.',
     },
   },
-  // Rachel Auburn "Bass Keeps Pumpin'": an analog master that wanders some 10 ms either side of
+  // A real track with an analog master that wanders some 10 ms either side of
   // the tempo on the record, back and forth, and speeds up to ~142.17 in its outro, read by
   // rekordbox at one tempo and 24 ms off in parts. Ramps up and down a quarter BPM every twelve
   // bars make the wander; it starts at the fast end so the wander is centred on the printed
@@ -307,7 +307,7 @@ const GRID_RECIPES: Recipe[] = [
         'fine and stays 22 ms off at the end.',
     },
   },
-  // Eternity (Orphean Original Mix): a minute and a half at ~138.65 in a 138.93 track, so its
+  // A real track at 138.93 with a minute and a half at ~138.65, so its
   // kicks fall 2 ms a second behind a one-tempo grid, some 200 ms by the end of it, and stay
   // there. Auto dropped every reading past an eighth of a beat and left that minute 13-30 ms off
   // (gridEdit.ts, followed). To a DJ a grid off over more than half the track, here from bar 40
@@ -347,11 +347,11 @@ const GRID_RECIPES: Recipe[] = [
         '(src/renderer/src/lib/gridAdjust.ts:197-206).',
     },
   },
-  // Arnika: two minutes without a kick, the tempo ramping on both sides of it, so the kicks
-  // after the gap miss a line carried through it by some 170 ms, where a steady track's reading
-  // noise misses by 26 ms (gridEdit.ts, LONG_GAP_MS). The grid holds the tempo before the gap;
-  // stepping or bending to the kicks after it takes stretches, so the batch leaves it to the
-  // DJ, who sees in the editor the split Auto lays there.
+  // A real track with two minutes without a kick, the tempo ramping on both sides of it, so
+  // the kicks after the gap miss a line carried through it by some 170 ms, where a steady
+  // track's reading noise misses by 26 ms (gridEdit.ts, LONG_GAP_MS). The grid holds the tempo
+  // before the gap; stepping or bending to the kicks after it takes stretches, so the batch
+  // leaves it to the DJ, who sees in the editor the split Auto lays there.
   {
     id: 'long-gap-with-noise',
     bpm: 140,
@@ -522,9 +522,9 @@ const CUE_RECIPES: Recipe[] = [
     },
     expect: MARKED_RIGHT,
   },
-  // Eternity: the grid starts three empty beats before the music (cueRules.ts, firstBeatOf). A
-  // flow with a start cue must put it on the first beat that sounds, never on the grid's first
-  // line, where the deck would start on nothing.
+  // A real track whose grid starts three empty beats before the music (cueRules.ts,
+  // firstBeatOf). A flow with a start cue must put it on the first beat that sounds, never on
+  // the grid's first line, where the deck would start on nothing.
   {
     ...clean('silent-beats-before-music', 138.93, 0, [
       { kind: 'kicks', bars: 8 },
@@ -555,10 +555,6 @@ const CUE_RECIPES: Recipe[] = [
       ],
     },
     expect: MARKED_RIGHT,
-    knownGap: {
-      cuesBasic:
-        'Marking the second drop redraws the start hot cue (src/shared/cueDraft.ts:298), so its CALL twin reads as a drop no longer marked and is removed (src/shared/cueRules.ts:554-557), and no new twin is placed while that CALL is still in the list (src/shared/cueRules.ts:690): the start cue is left without its CALL. It reaches only users still on My flow, the one shipped flow with a first-beat rule, and any start cue in the first 3 s (src/shared/cueRules.ts:13), with or without silence before it; the bench shows it only where it runs My flow, on recipes with lead silence.',
-    },
   },
   // An intro of pads that swells for half a minute before the first kick: the cues still belong
   // on the drops, not on the rise.
@@ -581,14 +577,14 @@ const CUE_RECIPES: Recipe[] = [
     ],
     expect: MARKED_RIGHT,
   },
-  // Carte Blanche + Real: hot cue A and a memory cue sat on beat 3, two beats before the bar
+  // A real track whose hot cue A and memory cue sat on beat 3, two beats before the bar
   // where the music enters, the only track of MDT-2 with cues off the 1. The program's grid
   // counts the true 1 as its 3; its lines are on the kicks. A correct app puts the cues on the 1
   // the music enters on.
   {
-    ...clean('bar-on-beat-3', 142.06, 180, CARTE_BLANCHE),
+    ...clean('bar-on-beat-3', 142.06, 180, LONG_BREAK),
     programGrid: { kind: 'barOn', beat: 3 },
-    phrases: CARTE_BLANCHE_PHRASES,
+    phrases: LONG_BREAK_PHRASES,
     // Drops at bars 12, 36 and 76, all on the true 1; the track starts 12 bars before the first.
     handCues: {
       // Mix in 64: 16 bars before the first drop is before the track, so it only gets its CALL.

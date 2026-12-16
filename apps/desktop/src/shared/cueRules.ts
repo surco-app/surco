@@ -505,6 +505,8 @@ export interface FlowInput {
   flow: CueFlow
   previousFlow?: CueFlow
   point?: number
+  // The cues the DJ placed by hand: a hot cue among them stays though no plan fits it, and a
+  // CALL among them is never deleted as a drop no longer marked.
   kept?: string[]
   slots?: CueSlots
   byHand?: number[]
@@ -552,8 +554,12 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
     soundFromMs,
   })
   const currentDrops = memory.filter((m) => !m.loop && hot.every((h) => !near(m.ms, h.ms)))
+  // A CALL the DJ placed by hand is never a drop the plan takes away: unmarking one removes
+  // the cue itself.
   const removed = new Set(
-    currentDrops.filter((m) => !markedDrops.some((d) => near(d, m.ms))).map((m) => m.id),
+    currentDrops
+      .filter((m) => !markedDrops.some((d) => near(d, m.ms)) && !input.kept?.includes(m.id))
+      .map((m) => m.id),
   )
   const unmarked = (ms: number): boolean =>
     !flow.markPoint && input.point !== undefined && near(ms, input.point)

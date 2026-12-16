@@ -720,7 +720,12 @@ function autoReading(db: Db, share: string, id: string, read: TrackCues): TrackR
   const words = readCueWaveDetail(db, share, id)
   if (!words) return { kind: 'noWave' }
   const grid = withCutFirstBeat(read.grid)
-  const found = dropsOnGrid({ grid: read.grid, phrases: read.phrases, words }, grid, null)
+  const found = dropsOnGrid(
+    { grid: read.grid, phrases: read.phrases, words },
+    grid,
+    null,
+    read.soundFromMs,
+  )
   const open = withoutCallInBar(found, read.cues, grid)
   if (open.length === 0) return { kind: 'none' }
   const baseline = read.cues.map(({ id: cueId, ms, kind, color }) => ({

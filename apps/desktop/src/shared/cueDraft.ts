@@ -294,9 +294,13 @@ function regenerate(
   // flowOutcome keeps any hot cue in the first seconds as the DJ's own start cue. One the
   // flow drew itself while fewer points were marked must instead face the new plan, or
   // marking the last break first leaves a start cue the full plan has no room for.
+  // Its CALL twin goes out with it: left in view alone it reads as a drop no longer marked, and
+  // the start cue the new plan draws again would come back without it.
   const mine = new Set([...state.edited, ...state.placed, ...state.locked])
+  const drawn = (c: DraftCue): boolean => !!state.origin[c.key] && !mine.has(c.key)
+  const staleHot = state.cues.filter((c) => isHot(c) && c.ms < START_MS && drawn(c))
   const stale = (c: DraftCue): boolean =>
-    isHot(c) && c.ms < START_MS && !!state.origin[c.key] && !mine.has(c.key)
+    staleHot.includes(c) || (!isHot(c) && drawn(c) && staleHot.some((h) => near(h.ms, c.ms)))
   const existing: ExistingCue[] = state.cues
     .filter((c) => !stale(c))
     .map((c) => ({

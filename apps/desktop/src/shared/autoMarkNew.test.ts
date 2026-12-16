@@ -46,6 +46,13 @@ describe('autoMarkNew', () => {
   })
 })
 
+// A grid can start beats before the music: a break heard there would leave a new track a CALL
+// that starts the deck on nothing.
+it('leaves a new track as it came when its only break was heard before the sound starts', () => {
+  dropProposals.mockReturnValue([{ ms: bar(1), sure: true, quietBars: 8 }])
+  expect(autoMarkNew(marking({ read: { ...marking().read, soundFromMs: bar(2) } }))).toBeNull()
+})
+
 // rekordbox shows only the first 10 CALLs of a track, and the drop's own CALL is what keeps the
 // drop: a countdown placed without it would point at a break the track no longer remembers.
 describe('autoMarkNew within rekordbox’s ten CALLs', () => {

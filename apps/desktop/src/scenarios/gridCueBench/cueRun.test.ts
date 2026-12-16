@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import { REKORDBOX_BEAT_AFTER_RISE_MS } from '../../main/beatGrid'
 import { basicEngine } from '../../shared/autoCue/basic'
 import type { AutoCueEngine } from '../../shared/autoCue/engine'
 import type { DropProposal } from '../../shared/autoCue/types'
 import { MY_FLOW_ID } from '../../shared/cueFlows'
-import { type CueMetrics, perfectOf, runCues } from './cueRun'
+import { type CueMetrics, cueCounts, perfectOf, runCues } from './cueRun'
 import type { GridAlteration, Recipe, Section, Truth } from './recipe'
 import { synthTrack } from './synth'
 
@@ -158,8 +159,8 @@ describe('runCues', () => {
     expect(metrics.perfect).toBe(true)
   })
 
-  // An engine that proposes a drop two bars before the first kick has the flow put its CALL in
-  // the silence, where the deck would start on nothing. The bench must show it, not hide it.
+  // The app no longer places a cue before the sound, so the bench is handed one directly: a CALL
+  // two bars before the first kick, where the deck would start on nothing. It must show it.
   it('counts a cue before the sound as in silence', () => {
     const early = recipe({
       bpm: 180,
@@ -171,26 +172,22 @@ describe('runCues', () => {
         { kind: 'outro', bars: 8 },
       ],
     })
-    const track = synthTrack(early)
-    const beforeTheSound = (truth: Truth): DropProposal[] => [
-      { ms: truth.soundFromMs - 2 * (240000 / early.bpm), sure: true, quietBars: 0 },
-      ...sureDrops(truth),
-    ]
+    const { truth } = synthTrack(early)
+    const onApp = (ms: number) => ms + REKORDBOX_BEAT_AFTER_RISE_MS
+    const expected = truth.drops.map((ms) => ({ ms: onApp(ms), kind: 0 }))
+    const beforeTheSound = { ms: onApp(truth.soundFromMs - 2 * (240000 / early.bpm)), kind: 0 }
+    const heardRight = { expected: 1, found: 1, right: 1, sure: 1, sureRight: 1 }
 
-    const metrics = runCues(track, early, engineOf(beforeTheSound, track.truth), {
-      flowId: 'mix-in',
-      grid: 'truth',
-      accept: 'all',
-    })
+    const counted = cueCounts([beforeTheSound, ...expected], expected, truth)
 
-    expect(metrics.cues.inSilence).toBe(1)
-    expect(metrics.cues.outside).toBe(0)
-    expect(metrics.perfect).toBe(false)
-    // No cue where nothing sounds is ever expected, so the one the flow put there is one nobody
-    // asked for, and every cue that was asked for is found where it should be.
-    expect(metrics.cues.exact).toBe(metrics.cues.expected)
-    expect(metrics.cues.missing).toBe(0)
-    expect(metrics.cues.extra).toBe(1)
+    expect(counted.inSilence).toBe(1)
+    expect(counted.outside).toBe(0)
+    expect(perfectOf(heardRight, counted)).toBe(false)
+    // No cue where nothing sounds is ever expected, so the one placed there is one nobody asked
+    // for, and every cue that was asked for is found where it should be.
+    expect(counted.exact).toBe(counted.expected)
+    expect(counted.missing).toBe(0)
+    expect(counted.extra).toBe(1)
   })
 
   // The brief's own case at 128 BPM: the four bars before the first beat (7.5 s) do not fit in

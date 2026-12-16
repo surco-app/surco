@@ -460,6 +460,31 @@ describe('flowOutcome on a deck with fewer buttons', () => {
   })
 })
 
+// The editor passes the cues the DJ placed by hand as kept. A CALL among them is one he put
+// there himself: taking it away is his to do, so the plan never deletes it as an unmarked drop.
+describe('flowOutcome with a CALL the DJ placed by hand', () => {
+  const own: ExistingCue = { id: 'own', ms: beat(100), kind: 0, color: null }
+  const plan = (kept?: string[]) =>
+    flowOutcome({
+      existing: [own],
+      drops: [beat(64)],
+      previousDrops: [],
+      beats: grid(400),
+      strong: [],
+      phrases: [],
+      flow: MY_FLOW,
+      ...(kept ? { kept } : {}),
+    })
+  const ids = (out: ReturnType<typeof plan>) =>
+    out.status === 'too-many' ? [] : out.wanted.map((c) => c.id)
+
+  it('keeps it though it is not among the marked drops, and deletes it as before when not kept', () => {
+    expect(plan(['own']).status).toBe('plan')
+    expect(ids(plan(['own']))).toContain('own')
+    expect(ids(plan())).not.toContain('own')
+  })
+})
+
 // rekordbox shows only the first 10 memory cues of a track and keeps the rest hidden in its
 // database, so a flow that adds an 11th CALL leaves the DJ a mark they never see on the deck.
 describe("flowOutcome within rekordbox's ten CALLs", () => {

@@ -1053,6 +1053,41 @@ describe('a start cue the flow no longer wants', () => {
   })
 })
 
+describe('a start cue the flow still wants', () => {
+  // The DJ loads the deck from the start cue on a CDJ's CALL list as often as from its pad, so
+  // marking the next break must leave both halves of it.
+  it('keeps its CALL beside its hot cue when a second drop is marked', () => {
+    const one = run(empty(), { type: 'mark-drop', ms: bar(8) })
+    expect(at(one, 0, true)).toBeDefined()
+    expect(at(one, 0, false)).toBeDefined()
+    const two = run(one, { type: 'mark-drop', ms: bar(48) })
+    expect(draftDrops(two.cues)).toEqual([bar(8), bar(48)])
+    expect(at(two, 0, true)).toBeDefined()
+    expect(at(two, 0, false)).toBeDefined()
+  })
+
+  it('keeps the CALL of a countdown in the first seconds when a second drop is marked, with a flow that has no start rule', () => {
+    const own = { ...ctx, flows: [MIX_IN_3X64] }
+    const mark = (s: CueDraft, ms: number) => reduceDraft(s, { type: 'mark-drop', ms }, own)
+    const two = mark(mark(startDraft([], MIX_IN_3X64.id), bar(49)), bar(100))
+    expect(at(two, bar(1), true)).toBeDefined()
+    expect(at(two, bar(1), false)).toBeDefined()
+  })
+
+  // Traktor draws no CALL under a hot cue, so a CALL on the start cue there is one the DJ placed
+  // himself: the flow redrawing its start cue must leave it as it is.
+  it('keeps a CALL the DJ placed on the start cue when a second drop is marked', () => {
+    const tk = { ...ctx, slots: TRAKTOR_SLOTS }
+    const go = (s: CueDraft, a: DraftAction) => reduceDraft(s, a, tk)
+    const one = go(go(empty(), { type: 'mark-drop', ms: bar(8) }), { type: 'add-call', ms: 0 })
+    const own = at(one, 0, false)?.key as string
+    expect(one.placed).toContain(own)
+    const two = go(one, { type: 'mark-drop', ms: bar(48) })
+    expect(at(two, 0, true)).toBeDefined()
+    expect(at(two, 0, false)?.key).toBe(own)
+  })
+})
+
 describe('correcting a point', () => {
   const shape = (s: CueDraft) =>
     s.cues

@@ -31,7 +31,7 @@ export interface NewTrackMarking {
 export function autoMarkNew(m: NewTrackMarking): WantedCue[] | null {
   const { read } = m
   const grid = withCutFirstBeat(read.grid)
-  const found = dropsOnGrid(m.input, grid, m.taste)
+  const found = dropsOnGrid(m.input, grid, m.taste, read.soundFromMs)
   if (found.length === 0) return null
   const baseline = read.cues.map(({ id, ms, kind, color }) => ({ id, ms, kind, color }))
   const kept = startDraft(

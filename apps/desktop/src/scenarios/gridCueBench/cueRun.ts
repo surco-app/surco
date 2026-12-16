@@ -245,6 +245,7 @@ export function runCues(
   const proposals = proposalsOnGrid(
     engine.dropProposals(input, null),
     withCutFirstBeat(reading.grid),
+    reading.soundFromMs,
   )
   // cueAutoMark.ts acceptOne: "accept the sure ones" takes only those.
   const taken = proposals.filter((p) => p.sure || options.accept === 'all')
@@ -262,8 +263,13 @@ export function runCues(
   const expected = hand
     ? handPlaced(recipe.id, hand, truth)
     : marked(truthReading, truth.drops.map(onAppClock), options.flowId).filter(sounds)
-  const cues = cueMetrics(found, expected, truth)
+  const drops = dropMetrics(proposals, truth)
+  const counted = cueCounts(found, expected, truth)
+  return { drops, cues: counted, perfect: perfectOf(drops, counted) }
+}
 
+// The cues placed against the ones expected, on the app's clock, as a run counts them.
+export function cueCounts(found: Placed[], expected: Placed[], truth: Truth): CueMetrics['cues'] {
   const downbeats = truth.beats.filter((b) => b.beat === 1).map((b) => b.ms)
   const firstBeat = truth.beats[0]?.ms ?? 0
   const lastBeat = truth.beats[truth.beats.length - 1]?.ms ?? 0
@@ -271,13 +277,10 @@ export function runCues(
   const amongBeats = heard.filter(
     (ms) => ms >= firstBeat - TOLERANCE_MS && ms <= lastBeat + TOLERANCE_MS,
   )
-
-  const drops = dropMetrics(proposals, truth)
-  const counted: CueMetrics['cues'] = {
-    ...cues,
+  return {
+    ...cueMetrics(found, expected, truth),
     inSilence: heard.filter((ms) => ms < truth.soundFromMs || ms > truth.soundUntilMs).length,
     offDownbeat: amongBeats.filter((ms) => !downbeats.some((d) => within(d, ms))).length,
     outside: found.filter((c) => c.ms < 0 || c.ms > truth.durationMs).length,
   }
-  return { drops, cues: counted, perfect: perfectOf(drops, counted) }
 }

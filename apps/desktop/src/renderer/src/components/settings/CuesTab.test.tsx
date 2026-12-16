@@ -1770,7 +1770,7 @@ describe('a track with no mark of its own in the preview', () => {
     ],
   })
   const pointsOf = (taste: Parameters<typeof dropsOnGrid>[2] = null) =>
-    dropsOnGrid(INPUT, EXAMPLE_GRID, taste)
+    dropsOnGrid(INPUT, EXAMPLE_GRID, taste, undefined)
       .map((p) => p.ms)
       .sort((a, b) => a - b)
   const inTraktor = (cues: Partial<Api['cues']>, more: Partial<Api> = {}) =>
@@ -1846,6 +1846,28 @@ describe('a track with no mark of its own in the preview', () => {
     await pickGlue()
     expect(pointsOf(taste).length).toBeGreaterThan(pointsOf().length)
     await waitFor(() => expect(rings()).toEqual(pointsOf(taste)))
+  })
+
+  // A grid can start beats before the music: the preview shows the points the editor's Auto
+  // mark would give, and that leaves out a break heard before the sound starts.
+  it('leaves out a point heard before the track starts to sound, as the Auto mark of the editor does', async () => {
+    const heard = dropProposals.getMockImplementation()
+    onTestFinished(() => {
+      dropProposals.mockImplementation(heard ?? (() => []))
+    })
+    dropProposals.mockImplementation(() =>
+      [exampleBar(1), exampleBar(97)].map((ms) => ({ ms, sure: true, quietBars: 8 })),
+    )
+    inTraktor({
+      dropInput: async () => INPUT,
+      trackCues: async (contentId: string) => ({
+        ...HOT_ONLY(contentId),
+        soundFromMs: exampleBar(2),
+      }),
+    })
+    render(<Harness flows={[MIX_IN]} active={MIX_IN.id} />)
+    await pickGlue()
+    await waitFor(() => expect(rings()).toEqual([exampleBar(97)]))
   })
 
   it('reads the wave rekordbox keeps, not the audio, for a rekordbox track with no mark, as the Auto mark of the editor does there', async () => {

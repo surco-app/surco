@@ -60,7 +60,7 @@ async function autoMarkOne(client: QueryClient, contentId: string): Promise<Auto
     keptDraftOn(contentId, read, queued)?.cues ??
     (queued && queued.fingerprint === read.fingerprint ? queued.wanted : read.cues)
   const grid = withCutFirstBeat(read.grid)
-  const found = dropsOnGrid(input, grid, await learnedTaste(client))
+  const found = dropsOnGrid(input, grid, await learnedTaste(client), read.soundFromMs)
   if (found.length === 0) return { kind: 'none' }
   const open = withoutCallInBar(found, cues, grid)
   return open.length === 0 ? { kind: 'marked' } : { kind: 'proposed', proposals: open }
