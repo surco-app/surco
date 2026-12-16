@@ -195,7 +195,7 @@ describe('useGridChecks', () => {
         ...(id === '102' ? lengths : {}),
       })),
     )
-    const told: [string, GridCheck, unknown][] = []
+    const told: [string, GridCheck | null, unknown][] = []
     const stop = onSweptGridCheck((id, check, read) => told.push([id, check, read]))
     const { result } = renderHook(() => useGridChecks(ENTRIES, true), { wrapper })
     await waitFor(() => expect(result.current.done).toBe(3))
@@ -559,7 +559,9 @@ describe('useGridChecks with readings an older detector left', () => {
   it('tells a reading of the grid the program holds once it is heard now, never before', async () => {
     const { wrapper } = staleSetup()
     const told: [string, boolean][] = []
-    const stop = onSweptGridCheck((id, check) => told.push([id, needsGridFix(check, 10)]))
+    const stop = onSweptGridCheck((id, check) =>
+      told.push([id, !!check && needsGridFix(check, 10)]),
+    )
     const { result } = renderHook(() => useGridChecks(ENTRIES, true), { wrapper })
     await waitFor(() => expect(result.current.done).toBe(3))
     expect(told.filter(([, off]) => off)).toEqual([])
@@ -618,6 +620,24 @@ describe('useGridChecks with readings an older detector left', () => {
         ['102', {}],
       ]),
     )
+  })
+
+  // Analysed again in the program, the track may have a grid the sweep hears nothing of (gated
+  // or with no kicks): the lengths agreeing are told anyway, so an entry for another audio leaves.
+  it('tells the agreeing lengths of a track whose grid it hears nothing of', async () => {
+    const lengths = { analysisMs: DURATION_MS, fileMs: DURATION_MS + 40 }
+    const { wrapper } = setup(
+      vi.fn<Api['cues']['trackCues']>(async (id) => ({
+        ...readOn(id, ANCHORS[id]),
+        ...(id === '101' ? { ...lengths, analysed: false } : {}),
+      })),
+    )
+    const told: [string, unknown, unknown][] = []
+    const stop = onSweptGridCheck((id, check, read) => told.push([id, check, read]))
+    const { result } = renderHook(() => useGridChecks(ENTRIES, true), { wrapper })
+    await waitFor(() => expect(result.current.done).toBe(3))
+    stop()
+    expect(told.filter(([id]) => id === '101')).toEqual([['101', null, lengths]])
   })
 
   // What To review judged is the grid the program holds, not one the DJ is still drafting.

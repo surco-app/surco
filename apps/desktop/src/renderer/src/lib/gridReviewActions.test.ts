@@ -447,6 +447,13 @@ describe('rejudgeAside', () => {
     expect(reviews.entries).toEqual([])
   })
 
+  // Nothing of the grid heard, only an entry for another audio can be judged, on its lengths.
+  it('leaves alone an entry set aside for another reason when nothing was heard', async () => {
+    const { api } = setup([tempo])
+    await rejudgeAside(tempo, null, 10, { analysisMs: 411_300, fileMs: 411_340 })
+    expect(api.gridReviews.replace).not.toHaveBeenCalled()
+  })
+
   // The file replaced in place has no wave of Surco's yet, or its cache was pruned: the track is
   // not told apart, and not because the program analysed it again.
   it('keeps an entry set aside for another audio while the length of the file is unknown', async () => {

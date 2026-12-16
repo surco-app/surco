@@ -345,6 +345,18 @@ describe('the editor on a track whose program analysed another audio', () => {
     )
   })
 
+  // Analysed again, the track reads as one audio: the entry asked for nothing else, so it goes
+  // as the editor reads it, whether or not any grid of it is heard.
+  it('takes out the entry for another audio once the lengths agree', async () => {
+    const other: GridReviewEntry = {
+      ...TEMPO,
+      state: { kind: 'aside', reason: { kind: 'otherAudio' } },
+    }
+    const { replace } = setup({ ...READ, analysisMs: READ_FILE_MS }, 'read', 'mine', [other])
+    await ready()
+    await waitFor(() => expect(replace).toHaveBeenCalledWith(other, null))
+  })
+
   // Read before Surco had the file's length, the track was not told apart; the read is kept for
   // the session, so the wave Surco draws of it reads the track again.
   it('reads the track again once Surco has drawn its wave, and tells it apart then', async () => {

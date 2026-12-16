@@ -83,7 +83,7 @@ export function resetGridChecks(): void {
   notify()
 }
 
-type Swept = (contentId: string, check: GridCheck, lengths: AudioLengths) => void
+type Swept = (contentId: string, check: GridCheck | null, lengths: AudioLengths) => void
 const swept = new Set<Swept>()
 
 // A reading of the grid the program holds, heard by the current detector, for whoever judged that
@@ -226,8 +226,12 @@ async function measure(client: QueryClient, contentId: string): Promise<void> {
   const audited = read && auditedBeats(contentId, read)
   if (audited) await audit(contentId, audited.beats, audited.key, read)
   reads.set(contentId, read)
+  // The lengths agreeing are told even when nothing of the grid is heard (a grid gated or with no
+  // kicks after the program analysed the track again): an entry for another audio asks no more.
   if (read && analysedOtherAudio(read))
     for (const listener of swept) listener(contentId, OTHER_AUDIO, lengthsOf(read))
+  else if (read?.analysisMs && read.fileMs)
+    for (const listener of swept) listener(contentId, null, lengthsOf(read))
   noticeMeasured()
 }
 
