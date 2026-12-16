@@ -154,7 +154,7 @@ export async function judgeFitted(input: {
   heardBpm: number
   durationMs: number
   toleranceMs: number
-  // The program writes each beat rounded to the millisecond, as rekordbox does.
+  // The program keeps each beat as a whole millisecond, rounded as Surco writes them for rekordbox.
   wholeMs?: boolean
   checkOf: (beats: number[], kicks?: number[]) => Promise<GridCheck | null>
 }): Promise<Fitted> {
