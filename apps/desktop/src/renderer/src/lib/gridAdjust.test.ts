@@ -540,6 +540,33 @@ describe('judgeFitted on a stretch that read on the kicks', () => {
     expect(result).toMatchObject({ kind: 'review', reason: { kind: 'noBetter' } })
   })
 
+  // A minute with no reading after, as where the kick test drops a drop's windows, keeps two
+  // stretches apart: two readings off here and two there are no run of four.
+  const unheardBetween = (check: ReturnType<typeof heardAs>, fromMs: number, toMs: number) => ({
+    ...check,
+    heard: check.heard && {
+      ...check.heard,
+      windows: check.heard.windows.filter((w) => w.ms < fromMs || w.ms > toMs),
+    },
+  })
+  const GAP_FROM_MS = 2.5 * WINDOW_MS
+  const GAP_TO_MS = GAP_FROM_MS + 60000
+  const aroundGap = (ms: number) => ms < GAP_TO_MS + 2 * WINDOW_MS
+
+  it('adjusts a fit that puts off two readings on each side of a minute with none', async () => {
+    const before = heardAs((ms) => (aroundGap(ms) ? 0 : 60), 60, 60)
+    const after = heardAs((ms) => (aroundGap(ms) ? 15 : 1), 1, 1)
+    const result = await judgeOn(before, unheardBetween(after, GAP_FROM_MS, GAP_TO_MS))
+    expect(result).toMatchObject({ kind: 'adjusted', beforeMs: 60, afterMs: 1 })
+  })
+
+  it('sets aside a fit that puts an intro of three readings 100 ms off before a minute with none', async () => {
+    const before = heardAs((ms) => (ms < THREE_MS || aroundGap(ms) ? 0 : 60), 60, 60)
+    const after = heardAs((ms) => (ms < THREE_MS ? 100 : aroundGap(ms) ? 15 : 1), 1, 1)
+    const result = await judgeOn(before, unheardBetween(after, THREE_MS, GAP_TO_MS))
+    expect(result).toMatchObject({ kind: 'review', reason: { kind: 'noBetter' } })
+  })
+
   it('adjusts a fit that puts only two readings that were on past an eighth of a beat', async () => {
     const two = 2.5 * WINDOW_MS
     const result = await judgeOn(

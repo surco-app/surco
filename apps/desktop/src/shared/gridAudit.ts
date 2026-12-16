@@ -48,6 +48,10 @@ const SUSTAINED_WINDOWS = 4
 const NEAR_THE_LINE_SHARE = 1 / 8
 // Fewer readings than a sustained run, but put that far off a DJ mixing in hears the grid wrong.
 const FAR_OFF_WINDOWS = 3
+// Readings more steps apart than this belong to two stretches, as on each side of a drop whose
+// windows the kick test drops: a run is not carried across them. One reading missed between
+// two leaves them two steps apart, still one stretch. Windows sit on whole steps of the grid.
+const RUN_GAP_STEPS = 2
 
 const median = (xs: number[]): number => {
   const sorted = [...xs].sort((a, b) => a - b)
@@ -150,13 +154,19 @@ export function putsOffWhatWasOn(
   const was = before.heard?.windows ?? []
   const now = after.heard
   if (was.length === 0 || !now) return false
-  const halfStepMs = (AUDIT_STEP_BEATS * now.periodMs) / 2
+  const stepMs = AUDIT_STEP_BEATS * now.periodMs
   const farMs = now.periodMs * NEAR_THE_LINE_SHARE
   let run = 0
   let far = 0
+  let lastMs: number | null = null
   for (const w of now.windows) {
     const then = nearestWindow(was, w.ms)
-    if (Math.abs(then.ms - w.ms) > halfStepMs) continue
+    if (Math.abs(then.ms - w.ms) > stepMs / 2) continue
+    if (lastMs !== null && Math.round((w.ms - lastMs) / stepMs) > RUN_GAP_STEPS) {
+      run = 0
+      far = 0
+    }
+    lastMs = w.ms
     const broken =
       withinTolerance(then.offsetMs, toleranceMs) && !withinTolerance(w.offsetMs, toleranceMs)
     run = broken ? run + 1 : 0
