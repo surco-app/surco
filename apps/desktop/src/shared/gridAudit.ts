@@ -144,6 +144,31 @@ const withinTolerance = (ms: number, toleranceMs: number): boolean =>
 const nearestWindow = (windows: GridAudit['windows'], ms: number) =>
   windows.reduce((a, b) => (Math.abs(b.ms - ms) < Math.abs(a.ms - ms) ? b : a))
 
+// The readings of the old grid that held on the kicks: a run of at least as many in a row as
+// a sustained reading takes, read the way a run of put-off readings is. A shorter run on the
+// line is as likely another instrument sitting there as the kicks.
+function heldOn(
+  windows: GridAudit['windows'],
+  periodMs: number,
+  toleranceMs: number,
+): Set<GridAudit['windows'][number]> {
+  const stepMs = AUDIT_STEP_BEATS * periodMs
+  const held = new Set<GridAudit['windows'][number]>()
+  let run: GridAudit['windows'] = []
+  const close = () => {
+    if (run.length >= SUSTAINED_WINDOWS) for (const w of run) held.add(w)
+    run = []
+  }
+  for (const w of windows) {
+    const last = run.at(-1)
+    if (last && Math.round((w.ms - last.ms) / stepMs) > RUN_GAP_STEPS) close()
+    if (withinTolerance(w.offsetMs, toleranceMs)) run.push(w)
+    else close()
+  }
+  close()
+  return held
+}
+
 // A fit can read closer over the track and still put off the kicks a stretch the grid it
 // replaces had on them: laid on the music after a jump in the recording, it leaves the intro
 // before the jump off, and that short run is dropped from its sustained reading. The intro is
@@ -157,9 +182,10 @@ export function putsOffWhatWasOn(
   toleranceMs: number,
 ): boolean {
   if (before.kind !== 'measured' || after.kind !== 'measured') return false
-  const was = before.heard?.windows ?? []
   const now = after.heard
-  if (was.length === 0 || !now) return false
+  if (!before.heard || before.heard.windows.length === 0 || !now) return false
+  const was = before.heard.windows
+  const wasOn = heldOn(was, before.heard.periodMs, toleranceMs)
   const stepMs = AUDIT_STEP_BEATS * now.periodMs
   const farMs = now.periodMs * NEAR_THE_LINE_SHARE
   let run = 0
@@ -180,7 +206,7 @@ export function putsOffWhatWasOn(
     }
     lastMs = w.ms
     const broken =
-      withinTolerance(then.offsetMs, toleranceMs) &&
+      wasOn.has(then) &&
       !withinTolerance(w.offsetMs, toleranceMs) &&
       Math.abs(w.offsetMs) - Math.abs(then.offsetMs) > WORSE_SAVE_SLACK_MS
     run = broken ? run + 1 : 0

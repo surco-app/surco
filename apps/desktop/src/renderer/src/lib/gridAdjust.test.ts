@@ -544,13 +544,69 @@ describe('judgeFitted on a stretch that read on the kicks', () => {
   })
 
   // Three readings are a short intro, but 100 ms is past an eighth of a beat, where the kick
-  // reads as another beat's: a DJ mixing in there hears the grid plainly wrong.
+  // reads as another beat's: a DJ mixing in there hears the grid plainly wrong. The old grid
+  // read on the kicks for 21 readings, and the fit puts the first three of them off.
   const THREE_MS = 3.5 * WINDOW_MS
-  const threeOn = heardAs((ms) => (ms < THREE_MS ? 0 : 60), 60, 60)
-  const threeOff = (offMs: number) => heardAs((ms) => (ms < THREE_MS ? offMs : 1), 1, 1)
+  const ON_RUN_MS = 21.5 * WINDOW_MS
+  const threeOn = heardAs((ms) => (ms < ON_RUN_MS ? 0 : 60), 60, 60)
+  const threeOff = (offMs: number) =>
+    heardAs((ms) => (ms < THREE_MS ? offMs : ms < ON_RUN_MS ? 0 : 1), 1, 1)
 
   it('sets aside a fit that puts three readings that were on past an eighth of a beat', async () => {
     const result = await judgeOn(threeOn, threeOff(100))
+    expect(result).toMatchObject({ kind: 'review', reason: { kind: 'noBetter' } })
+  })
+
+  // The program's grid sits 102 ms late on the kicks, and over a short passage a stab lying on
+  // its line is the steepest rise, so those readings read on it. The fit lays the grid on the
+  // kicks and the stab reads 100 ms off it: the grid was never on the kicks there.
+  const stabbed = (readings: number) => {
+    const stab = (ms: number) => ms > 40 * WINDOW_MS && ms < (40 + readings + 0.5) * WINDOW_MS
+    return {
+      before: heardAs((ms) => (stab(ms) ? 0 : 102), 102, 102),
+      after: heardAs((ms) => (stab(ms) ? -100 : 0), 0, 0),
+    }
+  }
+
+  it('adjusts a fit that puts off a passage of three readings the old grid read on', async () => {
+    const { before, after } = stabbed(3)
+    const result = await judgeOn(before, after)
+    expect(result).toMatchObject({ kind: 'adjusted', beforeMs: 102, afterMs: 0 })
+  })
+
+  // Four readings on in a row are what the sustained reading takes as the grid on the kicks, so
+  // such a passage is taken for a stretch that was on, whatever sits on the line there. The
+  // fix it blocks goes to To review and the track is left as it was: never worse.
+  it('sets aside a fit that puts off a passage of four readings the old grid read on', async () => {
+    const { before, after } = stabbed(4)
+    const result = await judgeOn(before, after)
+    expect(result).toMatchObject({ kind: 'review', reason: { kind: 'noBetter' } })
+  })
+
+  // Two readings on, a minute the old grid was not heard, then three more: two passages, neither
+  // as long as a sustained reading, not one run of five.
+  it('adjusts a fit that puts off three readings on that a minute unheard keeps from two more', async () => {
+    const passage = (ms: number) =>
+      ms < 2.5 * WINDOW_MS || (ms > GAP_TO_MS && ms < GAP_TO_MS + 3 * WINDOW_MS)
+    const heardBefore = heardAs((ms) => (passage(ms) ? 0 : 60), 60, 60)
+    const before = unheardBetween(heardBefore, 2.5 * WINDOW_MS, GAP_TO_MS)
+    const after = heardAs((ms) => (ms > GAP_TO_MS && passage(ms) ? 100 : 0), 0, 0)
+    const result = await judgeOn(before, after)
+    expect(result).toMatchObject({ kind: 'adjusted', beforeMs: 60, afterMs: 0 })
+  })
+
+  it('sets aside a fit that puts off seven readings that were on before 23 that were off', async () => {
+    const sevenOnly = (offsetAt: (ms: number) => number, median: number) => {
+      const check = heardAs(offsetAt, median, median)
+      return {
+        ...check,
+        heard: check.heard && { ...check.heard, windows: check.heard.windows.slice(0, 30) },
+      }
+    }
+    const result = await judgeOn(
+      sevenOnly((ms) => (ms < SEVEN_MS ? 0 : 59), 59),
+      sevenOnly((ms) => (ms < SEVEN_MS ? -59 : 0), 0),
+    )
     expect(result).toMatchObject({ kind: 'review', reason: { kind: 'noBetter' } })
   })
 

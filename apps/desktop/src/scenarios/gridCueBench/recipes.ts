@@ -265,7 +265,7 @@ const GRID_RECIPES: Recipe[] = [
         'dropped by withoutExcursions instead, as a part of 27 s, under MAX_EXCURSION_MS ' +
         '(:374, :393, :425). Auto lays one tempo on the side after the step, 59 ms off over ' +
         'the first 27 s where the program grid was on, so the judgement sets it aside as no ' +
-        'better (putsOffWhatWasOn, src/shared/gridAudit.ts:154; ' +
+        'better (putsOffWhatWasOn, src/shared/gridAudit.ts:179; ' +
         'src/renderer/src/lib/gridAdjust.ts:207): nothing is saved and no split is offered.',
     },
   },
@@ -347,7 +347,7 @@ const GRID_RECIPES: Recipe[] = [
         'at p90 where the grid was 191.87, but puts the three readings of the intro some ' +
         '100 ms off, past an eighth of a beat, where the program grid was on, so it is set ' +
         'aside as no better and nothing is saved (putsOffWhatWasOn, ' +
-        'src/shared/gridAudit.ts:154, :181-182).',
+        'src/shared/gridAudit.ts:179, :213-214).',
     },
   },
   // A real track with two minutes without a kick, the tempo ramping on both sides of it, so
