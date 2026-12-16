@@ -10,6 +10,7 @@ import { HOT_KINDS } from '../../../shared/cueRules'
 import type { GridCheck } from '../../../shared/gridAudit'
 import { type CommentMode, phrasedComment } from '../../../shared/phraseCount'
 import type { LibraryTracks, Settings, TrackCues } from '../../../shared/types'
+import { trackCuesQuery } from '../hooks/useTrackCues'
 import i18n from '../i18n'
 import {
   autoMarkAnswered,
@@ -73,6 +74,7 @@ function setup(
   cues: Record<string, TrackCues['cues']> = {},
   phrased: PhrasedComment[] = [],
   props: Partial<Parameters<typeof CuesBatchSection>[0]> = {},
+  reads: Record<string, Partial<TrackCues>> = {},
 ) {
   const calls: string[] = []
   const askToApply = vi.fn<Api['dj']['askToApply']>(async () => {
@@ -100,6 +102,7 @@ function setup(
         ...READ,
         contentId: id,
         cues: cues[id] ?? [],
+        ...reads[id],
       })),
       liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
         Object.fromEntries(
@@ -151,6 +154,7 @@ function setup(
   const changeSettings = (over: Partial<Settings>) => rerender(tree(over))
   const changeTargets = (shown: typeof TARGETS) => rerender(tree({}, shown))
   return {
+    client,
     saveRekordboxCues,
     askToApply,
     calls,
@@ -968,6 +972,33 @@ describe('Cues over several selected tracks', () => {
     await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalledTimes(1))
     expect(saveRekordboxCues.mock.calls[0][0].map((r) => r.contentId)).toEqual(['103'])
     await waitFor(() => expect([...unsavedCueTracks()]).toEqual(['999']))
+  })
+
+  // A draft kept from before the track was told apart sits on a grid and phrases of another
+  // audio: the batch's Save leaves it unsaved rather than write it into that analysis.
+  it('leaves unsaved the draft of a selected track whose program analysed another audio', async () => {
+    const { saveRekordboxCues, client } = setup({}, TARGETS, {}, [], {}, {})
+    const draft = (id: string) =>
+      keepDraft(
+        id,
+        cueDraftKey(id, 'f0', null),
+        startDraft([{ ms: bar(64), kind: 0, color: null }], 'mine'),
+        { path: `/m/${id}.wav`, label: id, fingerprint: 'f0' },
+      )
+    act(() => {
+      client.setQueryData(trackCuesQuery('104').queryKey, {
+        ...READ,
+        contentId: '104',
+        analysisMs: 389_170,
+        fileMs: 411_340,
+      })
+      draft('103')
+      draft('104')
+    })
+    fireEvent.click(screen.getByTestId('cues-batch-save'))
+    await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalledTimes(1))
+    expect(saveRekordboxCues.mock.calls[0][0].map((r) => r.contentId)).toEqual(['103'])
+    await waitFor(() => expect([...unsavedCueTracks()]).toEqual(['104']))
   })
 
   // A grid he moved in the editor and saves from the list is his review of it, as when saved

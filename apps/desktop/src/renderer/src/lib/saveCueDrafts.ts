@@ -1,7 +1,9 @@
 import type { QueryClient } from '@tanstack/react-query'
 import type { CueDraft } from '../../../shared/cueDraft'
 import { type DjProgram, programOf } from '../../../shared/djProgram'
+import { type AudioLengths, analysedOtherAudio } from '../../../shared/otherAudio'
 import type { SaveCuesRequest } from '../../../shared/types'
+import { trackCuesQuery } from '../hooks/useTrackCues'
 import { askToApply } from './appliesLater'
 import { askTraktorCanSave } from './askTraktorCanSave'
 import { forgetStaleDrafts } from './cueDrafts'
@@ -28,6 +30,15 @@ export type CueDraftsSaved =
 // cannot take now fails the whole save before anything is written, so every draft stays.
 // `answered: false` for a save Surco makes by itself: the DJ decided nothing about the cues,
 // so the suggested ones must still come. Told track by track when one save carries both.
+// A draft kept from before its track was told apart sits on the grid and phrases of another
+// audio: a save of everything pending leaves it unsaved rather than write it into that analysis.
+// Told by the reads already taken, the editor's and the list's, so it reads nothing.
+export function readsOtherAudio(client: QueryClient, contentId: string): boolean {
+  return client
+    .getQueriesData<AudioLengths | null>({ queryKey: trackCuesQuery(contentId).queryKey })
+    .some(([, read]) => !!read && analysedOtherAudio(read))
+}
+
 export async function saveCueDrafts(
   client: QueryClient,
   settings: TwinSettings & CollectionSettings,
@@ -133,8 +144,10 @@ async function saveAll(
     const saved = await saveCueDrafts(
       client,
       settings,
-      () => true,
-      (contentId) => canSave || cueProgramOf(contentId).collectionGate === null,
+      (contentId) => !readsOtherAudio(client, contentId),
+      (contentId) =>
+        (canSave || cueProgramOf(contentId).collectionGate === null) &&
+        !readsOtherAudio(client, contentId),
     )
     if (!saved || saved.ok) return { ok: true }
     return saved

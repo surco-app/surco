@@ -36,7 +36,7 @@ import {
   recountedComments,
   type SavedCues,
 } from '../lib/phraseCountBatch'
-import { saveCueDrafts } from '../lib/saveCueDrafts'
+import { readsOtherAudio, saveCueDrafts } from '../lib/saveCueDrafts'
 import { useAppSettings } from '../lib/settingsContext'
 import type { AutoMarkKind } from '../lib/triage'
 import { saveAllKey } from './CuesSection'
@@ -337,11 +337,13 @@ export function CuesBatchSection({
     setBusy(true)
     try {
       const wanted = new Set(ids)
+      const writable = (contentId: string) =>
+        savable(contentId) && !readsOtherAudio(queryClient, contentId)
       const done = await saveCueDrafts(
         queryClient,
         settings,
-        (contentId) => wanted.has(contentId) && savable(contentId),
-        savable,
+        (contentId) => wanted.has(contentId) && writable(contentId),
+        writable,
       )
       if (!done) return
       setSaveFailed(!done.ok)

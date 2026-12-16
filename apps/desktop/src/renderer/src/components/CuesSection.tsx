@@ -190,6 +190,7 @@ import { isMacOS } from '../lib/platform'
 import { gridTaken } from '../lib/putGridsBack'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { cueLetter } from '../lib/rowCues'
+import { readsOtherAudio } from '../lib/saveCueDrafts'
 import { useAppSettings } from '../lib/settingsContext'
 import { formatShortcut } from '../lib/shortcuts'
 import { takeShortcutUndo } from '../lib/shortcutUndo'
@@ -2364,7 +2365,9 @@ function Editing({
     )
   )
   const copy = copyOf(cue.contentId)
-  const unsavedTracks = [...unsavedSet].filter(savable).length
+  const savesInAll = (contentId: string) =>
+    savable(contentId) && !readsOtherAudio(queryClient, contentId)
+  const unsavedTracks = [...unsavedSet].filter(savesInAll).length
   const [savingAll, setSavingAll] = useState(false)
   const saveAll = async () => {
     if (acceptingRef.current) {
@@ -2375,9 +2378,9 @@ function Editing({
     setSavingAll(true)
     try {
       await forgetStaleDrafts(queryClient)
-      const mine = draftsToSave().filter((r) => savable(r.contentId))
+      const mine = draftsToSave().filter((r) => savesInAll(r.contentId))
       await send(
-        [...mine, ...(await twinRequests(keptDrafts().filter((d) => savable(d.contentId))))],
+        [...mine, ...(await twinRequests(keptDrafts().filter((d) => savesInAll(d.contentId))))],
         draft,
       )
     } finally {
@@ -2391,7 +2394,7 @@ function Editing({
     if (then === 'all') void saveAll()
     else if (!unchanged && !saveOff) void saveWith(then)
   })
-  const savableUnsaved = new Set([...unsavedSet].filter(savable))
+  const savableUnsaved = new Set([...unsavedSet].filter(savesInAll))
   const saveAllLabel = tr(saveAllKey(savableUnsaved), { count: unsavedTracks })
   // The body names only this track's program, so the menu line may drop the program only
   // when every pending track lands there too.

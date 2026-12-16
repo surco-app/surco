@@ -7,6 +7,7 @@ import { type DraftContext, reduceDraft, startDraft } from '../../../shared/cueD
 import { MIX_IN, normalizeCueFlows } from '../../../shared/cueFlows'
 import { ALL_SLOTS } from '../../../shared/cueRules'
 import type { LibraryTracks, TrackCues } from '../../../shared/types'
+import { trackCuesQuery } from '../hooks/useTrackCues'
 import { installApi } from '../test/api'
 import {
   autoMarkAnswered,
@@ -109,6 +110,23 @@ describe('saving every pending draft on quit, with no editor open', () => {
     expect(savedIds(save)).toEqual(['103', 'engine:7'])
     expect([...unsavedCueTracks()]).toEqual([])
     expect(recordCueEdits).toHaveBeenCalledOnce()
+  })
+
+  // A draft kept from before the track was told apart sits on a grid and phrases of another
+  // audio: quitting keeps it unsaved rather than write it into that analysis.
+  it('leaves unsaved the draft of a track whose program analysed another audio', async () => {
+    const { save, client } = setup()
+    keep('103', '/m/a.wav')
+    keep('engine:7', '/m/b.wav')
+    client.setQueryData(trackCuesQuery('103').queryKey, {
+      ...READ,
+      contentId: '103',
+      analysisMs: 389_170,
+      fileMs: 411_340,
+    })
+    await expect(saveAllCueDrafts(client, SETTINGS)).resolves.toEqual({ ok: true })
+    expect(savedIds(save)).toEqual(['engine:7'])
+    expect([...unsavedCueTracks()]).toEqual(['103'])
   })
 
   // Quitting with a grid he moved in the editor saves it as his review of it, as the editor

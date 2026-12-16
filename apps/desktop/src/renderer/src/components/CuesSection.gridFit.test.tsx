@@ -12,6 +12,7 @@ import type { GridReviewEntry } from '../../../shared/gridReview'
 import type { QueuedCues, TrackCues } from '../../../shared/types'
 import '../i18n'
 import { resetEditorSections } from '../hooks/useEditorSections'
+import { trackCuesQuery } from '../hooks/useTrackCues'
 import { forgetAutoSavedGrid } from '../lib/autoSavedGrid'
 import {
   autoMarkAnswered,
@@ -493,6 +494,26 @@ describe('Auto saving the grid it fitted', () => {
     fireEvent.click(await saveAllItem())
     await waitFor(() => expect(save).toHaveBeenCalled())
     expect(save.mock.calls[0][0].map((r) => r.contentId).sort()).toEqual(['104', '105'])
+  })
+
+  // A draft of another track kept from before it was told apart sits on that track's other
+  // audio: Save all from here leaves it unsaved, told by the read the app already took.
+  it('leaves out of Save all the draft of another track whose program analysed another audio', async () => {
+    const { save, client } = setup(LATE)
+    await ready()
+    const target = { path: '/m/x.wav', label: 'x', fingerprint: 'f0' }
+    client.setQueryData(trackCuesQuery('105').queryKey, {
+      ...READ,
+      contentId: '105',
+      analysisMs: 389_170,
+      fileMs: 411_340,
+    })
+    keepDraft('104', '104|f0|null', startDraft([], 'mine'), target)
+    keepDraft('105', '105|f0|null', startDraft([], 'mine'), target)
+    keepDraft('106', '106|f0|null', startDraft([], 'mine'), target)
+    fireEvent.click(await saveAllItem())
+    await waitFor(() => expect(save).toHaveBeenCalled())
+    expect(save.mock.calls[0][0].map((r) => r.contentId).sort()).toEqual(['104', '106'])
   })
 
   // Found before Surco had decoded the file, the breaks are the other audio's.
