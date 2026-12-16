@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
+import { startDraft } from '../../../shared/cueDraft'
 import { type CueFlow, MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
 import { checkOfAudit } from '../../../shared/gridAudit'
 import type { GridFit } from '../../../shared/gridEdit'
@@ -12,10 +13,17 @@ import type { QueuedCues, TrackCues } from '../../../shared/types'
 import '../i18n'
 import { resetEditorSections } from '../hooks/useEditorSections'
 import { forgetAutoSavedGrid } from '../lib/autoSavedGrid'
-import { autoMarkAnswered, resetCueSession, unsavedCueTracks } from '../lib/cueSession'
+import {
+  autoMarkAnswered,
+  keepAutoMark,
+  keepDraft,
+  resetCueSession,
+  unsavedCueTracks,
+} from '../lib/cueSession'
 import { judgeAuto } from '../lib/gridAdjust'
 import { SettingsProvider } from '../lib/settingsContext'
 import { installApi } from '../test/api'
+import { saveAllItem } from '../test/cueSaveAll'
 import { auditHeard } from '../test/heardGrid'
 import { CuesSection } from './CuesSection'
 
@@ -449,6 +457,58 @@ describe('Auto saving the grid it fitted', () => {
     expect(save).not.toHaveBeenCalled()
     expect(screen.queryByTestId('cues-unsaved')).toBeNull()
     expect([...unsavedCueTracks()]).toEqual([])
+  })
+
+  // Fitting the grid, finding breaks or writing cues all lean on rekordbox's grid and phrases,
+  // which are of another master: each control stays where it is, off, with the one reason.
+  it('closes Auto, Auto mark and Save on a track whose program analysed another audio, each saying why', async () => {
+    const other = { ...READ, analysisMs: 389_170, fileMs: 411_340 }
+    const { gridFit, save } = setup(LATE, other)
+    await ready()
+    fireEvent.click(screen.getByTestId('cues-clear-all'))
+    await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+    const why = 'rekordbox analysed other audio. Analyse it again there.'
+    for (const control of ['cues-fit-grid', 'cues-auto-mark', 'cues-save']) {
+      expect(screen.getByTestId(control)).toBeDisabled()
+      fireEvent.focusIn(screen.getByTestId(control))
+      expect(screen.getByRole('tooltip')).toHaveTextContent(why)
+      fireEvent.focusOut(screen.getByTestId(control))
+    }
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 's', metaKey: true })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(save).not.toHaveBeenCalled()
+    expect(gridFit).not.toHaveBeenCalled()
+  })
+
+  // Save all from this track still writes the others: only this one's changes wait.
+  it('leaves out of Save all a track whose program analysed another audio', async () => {
+    const other = { ...READ, analysisMs: 389_170, fileMs: 411_340 }
+    const { save } = setup(LATE, other)
+    await ready()
+    const target = { path: '/m/x.wav', label: 'x', fingerprint: 'f0' }
+    keepDraft('104', '104|f0|null', startDraft([], 'mine'), target)
+    keepDraft('105', '105|f0|null', startDraft([], 'mine'), target)
+    fireEvent.click(screen.getByTestId('cues-clear-all'))
+    fireEvent.click(await saveAllItem())
+    await waitFor(() => expect(save).toHaveBeenCalled())
+    expect(save.mock.calls[0][0].map((r) => r.contentId).sort()).toEqual(['104', '105'])
+  })
+
+  // Found before Surco had decoded the file, the breaks are the other audio's.
+  it('accepts no suggestion kept from before on a track whose program analysed another audio', async () => {
+    keepAutoMark('103', { kind: 'proposed', proposals: [{ ms: 64000, sure: true, quietBars: 8 }] })
+    setup(LATE, { ...READ, analysisMs: 389_170, fileMs: 411_340 })
+    await ready()
+    const accept = screen.getByTestId('cues-auto-accept')
+    expect(accept).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.focusIn(accept)
+    expect(screen.getByRole('tooltip')).toHaveTextContent(
+      'rekordbox analysed other audio. Analyse it again there.',
+    )
+    fireEvent.click(accept)
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'Enter' })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByTestId('cues-unsaved')).toBeNull()
   })
 
   it('saves nothing by itself on a track with other changes waiting, which are the DJ to save', async () => {

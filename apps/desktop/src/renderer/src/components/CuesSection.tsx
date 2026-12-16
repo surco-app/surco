@@ -863,11 +863,19 @@ function Editing({
   const replacedShift = replaced ? shiftShownIn(replaced, programOf(cue.contentId)) : null
   const gate = gridGate({
     contentId: cue.contentId,
-    read: { analysed: provisional === undefined, clockLeadMs: read.clockLeadMs },
+    read: {
+      analysed: provisional === undefined,
+      clockLeadMs: read.clockLeadMs,
+      analysisMs: read.analysisMs,
+      fileMs: read.fileMs,
+    },
     grid: state.grid,
     onSurcoGrid,
   })
-  const gridOff = gate === null ? null : tr(gate)
+  const gridOff =
+    gate === null ? null : tr(gate, { program: LIBRARY_NAME[programOf(cue.contentId)] })
+  // Cues found or saved here would sit on the grid and phrases of another audio.
+  const otherAudio = gate === 'editor.cues.grid.otherAudio'
   const fitRead = useQuery({ ...gridFitQuery(cue.contentId), enabled: false })
   const fitting = fitRead.isFetching
   const noKicks = fitRead.status !== 'pending' && !fitting && !fitRead.data
@@ -1107,8 +1115,11 @@ function Editing({
       collectionGate !== null ||
       [...unsavedSet].some((id) => cueProgramOf(id).collectionGate !== null),
   })
-  const savable = (contentId: string) => canSave || cueProgramOf(contentId).collectionGate === null
+  const savable = (contentId: string) =>
+    (canSave || cueProgramOf(contentId).collectionGate === null) &&
+    !(otherAudio && contentId === cue.contentId)
   const blocked = collectionGate === 'traktor' && !canSave
+  const saveOff = blocked || otherAudio
   const { data: otherCollection = null } = useQuery({
     queryKey: ['traktor-collection-in-use', settings.traktorNmlPath],
     queryFn: askCollectionInUse(settings.traktorNmlPath),
@@ -1240,7 +1251,7 @@ function Editing({
         setAutoNote('unanalysed')
       })
   }
-  const autoMarkEnabled = !blocked && (readsAudio ? !readingAudio : !!words)
+  const autoMarkEnabled = !saveOff && (readsAudio ? !readingAudio : !!words)
   // The audio is read after the DJ may have started: what lands then is only proposed while
   // the draft is still as it opened and nothing has answered the track, or their next Return
   // would accept it instead of marking, and suggestions they removed would come back. A draft
@@ -1340,7 +1351,14 @@ function Editing({
   // nothing leaves them waiting, and blocking them on reopening would lose them.
   // Mid drag it waits: Escape puts back the draft from before the drag, cues and all.
   const acceptProposals = () => {
-    if (fitThenAccept || acceptingRef.current || gridDragStart.current || judgingRef.current) return
+    if (
+      otherAudio ||
+      fitThenAccept ||
+      acceptingRef.current ||
+      gridDragStart.current ||
+      judgingRef.current
+    )
+      return
     if (reduceDraft(state, acceptAll, ctx).cues === state.cues) return
     // Any step stops a jump where it is, so one in flight lands on its kick first, as a save
     // does, and the suggestions go onto the grid the DJ asked for.
@@ -1752,7 +1770,7 @@ function Editing({
     )
   const lettersFull = state.cues.filter((c) => c.kind !== 0).length >= ctx.slots.kinds.length
   const noCallFits = callsFull(state.cues, ctx.slots)
-  const acceptFits = manual ? !noCallFits : dropFits(state, ctx)
+  const acceptFits = !otherAudio && (manual ? !noCallFits : dropFits(state, ctx))
   const cannotConvert =
     paired || (markTarget !== undefined && (markTarget.kind === 0 ? lettersFull : noCallFits))
   const convertOf = (cue: DraftCue): DraftAction => ({
@@ -1833,7 +1851,7 @@ function Editing({
     } else if (key.type === 'redo') dispatch({ type: 'redo' })
     else if (key.type === 'save') {
       // A drag still under the mouse is not a grid the DJ has chosen yet.
-      if (!nothingToSave && !blocked && !saving && !gridDragStart.current) void saveWith(saveThen)
+      if (!nothingToSave && !saveOff && !saving && !gridDragStart.current) void saveWith(saveThen)
     } else if (key.type === 'zoom') setZoom((z) => zoomStep(z, key.dir))
     else if (key.type === 'pin') pin(key.exact)
     else if (key.type === 'grid-shift' && state.grid && gridOff === null) {
@@ -2182,7 +2200,7 @@ function Editing({
   // answer for the track and take them away. A save of the DJ's still in the program's queue
   // would become one with this one, and undoing the grid would take their cues with it.
   const aloneNow = useLatest(
-    () => unchanged && queued === null && proposals.length === 0 && !blocked && !savingRef.current,
+    () => unchanged && queued === null && proposals.length === 0 && !saveOff && !savingRef.current,
   )
   const autoFit = async (next: EditableGrid) => {
     const was = state.grid
@@ -2349,7 +2367,7 @@ function Editing({
     if (accepting || then === null) return
     saveAfterAccept.current = null
     if (then === 'all') void saveAll()
-    else if (!unchanged && !blocked) void saveWith(then)
+    else if (!unchanged && !saveOff) void saveWith(then)
   })
   const savableUnsaved = new Set([...unsavedSet].filter(savable))
   const saveAllLabel = tr(saveAllKey(savableUnsaved), { count: unsavedTracks })
@@ -2413,7 +2431,7 @@ function Editing({
       <button
         type="button"
         data-testid="cues-save"
-        disabled={nothingToSave || blocked || saving}
+        disabled={nothingToSave || saveOff || saving}
         data-filled={!nothingToSave}
         aria-label={saveLabel}
         onClick={() => void saveWith(saveThen)}
@@ -2436,9 +2454,11 @@ function Editing({
         {/* The full-screen body already says where it saves, so its tooltip says only how. */}
         <Tooltip
           label={
-            maximized
-              ? tr(saveThen === 'next' ? 'editor.cues.saveNextShort' : 'editor.cues.saveShort')
-              : saveLabel
+            otherAudio && gridOff
+              ? gridOff
+              : maximized
+                ? tr(saveThen === 'next' ? 'editor.cues.saveNextShort' : 'editor.cues.saveShort')
+                : saveLabel
           }
           hint={formatShortcut(['mod', 's'], isMacOS())}
         />
@@ -2491,7 +2511,7 @@ function Editing({
               onClick={() => {
                 saveMenu.setOpen(false)
                 onSaveThen?.(mode)
-                if (!nothingToSave && !blocked && !saving) void saveWith(mode)
+                if (!nothingToSave && !saveOff && !saving) void saveWith(mode)
               }}
               className={`${SPLIT_ITEM} gap-3 whitespace-nowrap ${
                 mode === saveThen ? 'font-medium text-[var(--color-accent)]' : ''
@@ -2630,7 +2650,10 @@ function Editing({
       }}
       className="press relative flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-[var(--color-accent)] px-2.5 font-semibold text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] aria-disabled:opacity-40"
     >
-      <Tooltip label={acceptLabel} hint={formatShortcut(['enter'], isMacOS())} />
+      <Tooltip
+        label={otherAudio && gridOff ? gridOff : acceptLabel}
+        hint={formatShortcut(['enter'], isMacOS())}
+      />
       {accepting && (
         <Loader2
           data-testid="cues-auto-accept-spinner"
@@ -2734,7 +2757,9 @@ function Editing({
           : 'bg-[var(--color-accent-soft)] text-fg hover:bg-[var(--color-accent-soft-hover)] hover:text-[var(--color-on-row-selected)]'
       } ${autoHeight}`}
     >
-      {readingAudio ? (
+      {otherAudio && gridOff ? (
+        <Tooltip label={gridOff} />
+      ) : readingAudio ? (
         <Tooltip label={tr('editor.cues.engine.autoReading')} />
       ) : (
         !(readsAudio || words) && <Tooltip label={tr(copy.autoUnanalysed)} />
