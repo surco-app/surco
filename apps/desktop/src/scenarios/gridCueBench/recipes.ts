@@ -64,6 +64,13 @@ const GRID_RECIPES: Recipe[] = [
   clean('clean-128', 128, 250),
   clean('clean-140', 140, 320),
   clean('clean-180', 180, 137),
+  // Drum and bass at 170, where the coarse sweep of detectBpm hears half the tempo (85): the
+  // program's grid at 170 is right and must be left alone.
+  clean('clean-170', 170, 300, [
+    { kind: 'kicks', bars: 8 },
+    { kind: 'drop', bars: 16 },
+    { kind: 'outro', bars: 8 },
+  ]),
   // A program grid 15 ms late everywhere, past the default 10 ms tolerance: Auto must bring it
   // onto the kick.
   {
@@ -223,6 +230,15 @@ const GRID_RECIPES: Recipe[] = [
     tempo: [{ kind: 'splice', atBar: 39, ms: 60 }],
     programGrid: { kind: 'nominalTempo' },
     expect: { before: 'shifted', ...SPLIT_ASIDE },
+    knownGap: {
+      grid:
+        'With the tempo heard right the kicks after the break sit 60 ms off the line before ' +
+        'it, past the eighth of a beat, 54 ms at 140, within which followed takes a reading ' +
+        'with none before it to carry from (src/shared/gridEdit.ts:342-357), the same cause ' +
+        'as mid-drop-phase-jump. Auto drops them and lays one tempo on the side before the ' +
+        'break, the judgement finds it no better, and both the batch and the editor leave the ' +
+        'grid and offer no split. Nothing is saved.',
+    },
   },
   // The same step of 60 ms in the middle of a drop, with no break to hide it: the side before
   // it is shorter, and the batch should leave the grid for the DJ as above.
@@ -343,11 +359,11 @@ const GRID_RECIPES: Recipe[] = [
     expect: { before: 'partial', ...SPLIT_ASIDE },
     knownGap: {
       grid:
-        'The batch leaves the split for review, but the one the editor lays, which one Save ' +
-        'writes, misses the kicks by 19.9 ms at p90 with a 1.3 ms step. The coarse tempo ' +
-        'reads 139.95, under both sides of the ramp, because the far multiples of the ' +
-        'refinement pair sections with and without kick at different tempos ' +
-        '(src/main/tempo.ts:164-178), and Auto leans on that tempo.',
+        'The kicks after the gap sit 112 to 166 ms off the line carried through it at the ' +
+        'tempo heard before it, 139.998, past the eighth of a beat within which followed takes ' +
+        'a reading with none before it to carry from (src/shared/gridEdit.ts:342-357). Auto ' +
+        'drops them and lays one tempo through the gap that misses them, the judgement finds ' +
+        'it no better, and both the batch and the editor leave the grid and offer no split.',
     },
   },
   // The two ends of the tempos a DJ plays, where the detector may fold to double or half.

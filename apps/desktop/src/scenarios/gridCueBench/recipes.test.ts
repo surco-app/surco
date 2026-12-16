@@ -11,6 +11,7 @@ const GRID_IDS = [
   'clean-128',
   'clean-140',
   'clean-180',
+  'clean-170',
   'shifted-15',
   'half-beat',
   'half-tempo',
