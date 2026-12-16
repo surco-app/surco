@@ -49,6 +49,21 @@ describe('settleHalves', () => {
     const ds = [...repeat(200, 20), ...repeat(2, 20)]
     const settled = settleHalves(series(ds), P)
     expect(settled.slice(0, 20)).toEqual(repeat(200, 20))
+    expect(settled.slice(20)).toEqual(repeat(2, 20))
+  })
+
+  // Matching one side is enough to call it confusion; requiring every side would turn a hat-lock next to a real change into a false jump.
+  it('folds a run level with the side before even when the side after is far', () => {
+    const ds = [...repeat(3, 20), ...repeat(253, 20), ...repeat(100, 20)]
+    const settled = settleHalves(series(ds), P)
+    expect(settled.slice(20, 40)).toEqual(repeat(3, 20))
+  })
+
+  // With two sides at different levels the run belongs to the one it follows, or the jump would be drawn the wrong way round.
+  it('unfolds toward the side before when both sides differ', () => {
+    const ds = [...repeat(100, 20), ...repeat(245, 20), ...repeat(-100, 20)]
+    const settled = settleHalves(series(ds), P)
+    expect(settled.slice(20, 40)).toEqual(repeat(245, 20))
   })
 
   // Empty or tiny input must not throw in the audit.
