@@ -21,7 +21,7 @@ export function analysedOtherAudio(read: AudioLengths): boolean {
 }
 
 // The analysis has a length and the file's is not known yet (no wave of Surco's, no length in
-// its header): whether the analysis is of this audio cannot be told, and Auto does not touch.
+// its header): whether the analysis is of this audio cannot be told.
 export function audioUnproven(read: AudioLengths): boolean {
   return !!read.analysisMs && !read.fileMs
 }

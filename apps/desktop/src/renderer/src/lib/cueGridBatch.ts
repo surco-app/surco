@@ -43,6 +43,9 @@ async function adjustOne(
   if (!read?.analysed || cueProgramOf(contentId).fixedGrid) return { kind: 'unmeasured' }
   // Ahead of the gate, which says the same, so To review gives the reason with its own pill.
   if (analysedOtherAudio(read)) return { kind: 'review', reason: { kind: 'otherAudio' } }
+  // Unlike Auto marcar, which marks such a track (its marks read no audio that would ever tell
+  // the length, and a bad header must not stop a working feature), the grid sets it aside: a
+  // grid moved on another audio's timeline ruins a set, and an aside costs nothing.
   if (audioUnproven(read)) return { kind: 'unmeasured' }
   const queued = await client.fetchQuery(queuedCuesQuery(contentId))
   const programGrid = editableGridOf(read.grid)

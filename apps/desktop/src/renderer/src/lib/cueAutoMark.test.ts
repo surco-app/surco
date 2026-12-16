@@ -148,15 +148,16 @@ describe('Auto marcar over several tracks', () => {
     expect(dropProposals).not.toHaveBeenCalled()
   })
 
-  // An MP3 with no gapless header Surco has not drawn: its length is unknown, and whether the
-  // program's breaks are of this audio with it. In doubt Auto does not touch, as on the grid.
-  it('detects nothing on a track whose file length is not known against its analysis', async () => {
+  // A file whose header gives no length (a VBR MP3 with no frame count) is rare, and Auto
+  // marcar reads no audio that could tell it: refusing it would break a working feature on a
+  // bad header to guard a rarer miss.
+  it('marks a track whose file length is not known, as on any analysed track', async () => {
+    dropProposals.mockReturnValue(found(bar(64)))
     const { client } = setup({
       reads: { '104': { ...READ, contentId: '104', analysisMs: 389_170 } },
     })
     await autoMarkTracks(client, ['104'])
-    expect(autoMarkOf('104')).toEqual({ kind: 'unanalysed' })
-    expect(dropProposals).not.toHaveBeenCalled()
+    expect(autoMarkOf('104')).toEqual(proposed(bar(64)))
   })
 
   it('keeps whether each proposal is sure, so the list and the editor can show the doubtful apart', async () => {
@@ -403,15 +404,15 @@ describe('accepting Auto marcar over several tracks', () => {
     expect([...unsavedCueTracks()]).toEqual([])
   })
 
-  it('places nothing for a track whose file length is not known against its analysis', async () => {
-    const reads: Record<string, TrackCues> = { '104': { ...READ, contentId: '104' } }
-    const { client } = setup({ reads })
+  it('places the proposals of a track whose file length is not known', async () => {
+    dropProposals.mockReturnValue(found(bar(64)))
+    const { client } = setup({
+      reads: { '104': { ...READ, contentId: '104', analysisMs: 389_170 } },
+    })
     await autoMarkTracks(client, ['104'])
-    reads['104'] = { ...reads['104'], analysisMs: 389_170 }
-    await client.invalidateQueries()
 
-    expect(await acceptAutoMarks(client, [target('104')], settings(MIX_IN.id))).toBe(0)
-    expect([...unsavedCueTracks()]).toEqual([])
+    expect(await acceptAutoMarks(client, [target('104')], settings(MIX_IN.id))).toBe(1)
+    expect([...unsavedCueTracks()]).toEqual(['104'])
   })
 
   it('leaves alone the tracks with nothing proposed', async () => {

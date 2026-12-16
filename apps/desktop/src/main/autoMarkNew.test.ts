@@ -349,11 +349,12 @@ describe('markPending', () => {
     expect(pending.of('rekordbox')).toHaveLength(1)
   })
 
-  it('waits, writing nothing, while the length of the file is not known against its analysis', async () => {
-    const { deps, pending, queue } = setup('rekordbox', { read: read({ analysisMs: 389_170 }) })
+  // rekordbox's marks are read from its own wave, decoding nothing that could give the file's
+  // length; waiting on a header that gives none would never end.
+  it('marks a track whose file length is not known, rather than waiting on it forever', async () => {
+    const { deps, queue } = setup('rekordbox', { read: read({ analysisMs: 389_170 }) })
     await markPending('rekordbox', deps)
-    expect(queue.enqueue).not.toHaveBeenCalled()
-    expect(pending.of('rekordbox')).toHaveLength(1)
+    expect(queue.enqueue).toHaveBeenCalledOnce()
   })
 
   it('waits for Traktor to analyse, since there is no grid to mark on yet', async () => {
