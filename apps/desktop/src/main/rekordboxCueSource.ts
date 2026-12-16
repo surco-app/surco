@@ -9,6 +9,7 @@ import { backupOf } from './libraryBackups'
 import { rekordboxShareDir } from './rekordboxArtwork'
 import {
   cueFingerprint,
+  heardStoredGrid,
   liveCuesQuery,
   readCueWaveDetail,
   readTrackCues,
@@ -175,7 +176,14 @@ export function rekordboxCueSource(host: {
       const row = await audioRowOf(contentId)
       if (!row) return null
       const leadMs = await rekordboxShiftOfFile(row.FolderPath, row.SampleRate || 44100)
-      return sameClockAudit(row.FolderPath, beats, host.gridAudit, priority, leadMs)
+      const path = host.collection()
+      const heard = withCollection(
+        path,
+        (db) => heardStoredGrid(db, rekordboxShareDir(path), contentId, beats),
+        beats,
+        await keyOf(path),
+      )
+      return sameClockAudit(row.FolderPath, heard, host.gridAudit, priority, leadMs)
     },
     queuedWanted: async (contentId, op) => {
       const path = host.collection()

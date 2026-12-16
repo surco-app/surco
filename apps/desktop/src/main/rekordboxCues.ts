@@ -18,6 +18,7 @@ import {
   colorWave,
   colorWaveSpanMs,
   colorWaveWords,
+  heardBeats,
   phrases,
   soundStartMs,
   wavePreview,
@@ -119,6 +120,42 @@ export function silentCues(
 
 function read(path: string): Buffer | null {
   return existsSync(path) ? readFileSync(path) : null
+}
+
+// The grid rekordbox stores is heard on the beats it laid, PQTZ with the fractions of PQT2, but
+// only when the beats asked are that very grid, under the editor's cut first beat at 0 too. Any
+// other grid is one a save would write in whole milliseconds, and is heard as asked. What
+// identifies, compares or writes a grid never sees these beats.
+export function heardStoredGrid(
+  db: Db,
+  shareDir: string,
+  contentId: string,
+  beats: number[],
+): number[] {
+  const row = db
+    .prepare(
+      `SELECT AnalysisDataPath FROM djmdContent WHERE ID = ? AND coalesce(rb_local_deleted, 0) = 0`,
+    )
+    .get(contentId) as { AnalysisDataPath: string | null } | undefined
+  if (!row?.AnalysisDataPath) return beats
+  const datPath = resolve(shareDir, `.${row.AnalysisDataPath}`)
+  if (!insideShare(shareDir, datPath)) return beats
+  // A file rekordbox is writing while this reads can be cut short: the grid is heard as asked.
+  try {
+    const dat = read(datPath)
+    if (!dat) return beats
+    const stored = beatGrid(dat).map((b) => b.ms)
+    const cut = beats.length === stored.length + 1 && beats[0] === 0 ? 1 : 0
+    if (
+      stored.length === 0 ||
+      beats.length !== stored.length + cut ||
+      stored.some((ms, i) => beats[i + cut] !== ms)
+    )
+      return beats
+    return [...beats.slice(0, cut), ...heardBeats(dat, read(datPath.replace(/\.DAT$/, '.EXT')))]
+  } catch {
+    return beats
+  }
 }
 
 interface Analysis {
