@@ -329,6 +329,20 @@ describe('useGridChecks', () => {
     expect(gridAudit).toHaveBeenCalledTimes(4)
   })
 
+  // Opening a track on a volume not mounted hears nothing: that is no reading, and the track
+  // left Rejilla mal as if it had never been measured.
+  it('keeps the reading it has when the editor could not hear the track', async () => {
+    const { gridAudit, client, wrapper } = setup()
+    const { result } = renderHook(() => useGridChecks(ENTRIES, true), { wrapper })
+    await waitFor(() => expect(result.current.done).toBe(3))
+    const before = result.current.checkOf('t2')
+    expect(needsFix(before)).toBe(true)
+    const beats = readOn('102', ANCHORS['102']).grid.map((b) => b.ms)
+    gridAudit.mockResolvedValue(null)
+    await act(() => client.fetchQuery(gridAuditQuery('102', beats)))
+    expect(result.current.checkOf('t2')).toEqual(before)
+  })
+
   // A track that starts mid-kick is drawn in the editor with one more beat at 0, so what the
   // editor heard never matched the grid the list had judged: opening the track heard it with
   // the new detector and the list kept the old verdict, also after a restart.

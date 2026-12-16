@@ -158,7 +158,9 @@ export function useCueWaveFine(
 export const gridAuditQuery = (contentId: string, beats: number[]) => ({
   queryKey: ['grid-audit', contentId, beatsKey(beats)],
   queryFn: () => gridAuditOf(contentId, beats, 'high'),
-  staleTime: ({ state }: { state: { data?: GridAudit | null } }) => keptUnlessOld(state.data),
+  // A hearing that gave nothing is asked again too: it is no reading of the grid.
+  staleTime: ({ state }: { state: { data?: GridAudit | null } }) =>
+    state.data === null ? 0 : keptUnlessOld(state.data),
 })
 
 export function useGridAudit(

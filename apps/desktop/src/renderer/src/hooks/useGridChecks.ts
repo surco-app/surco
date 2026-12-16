@@ -150,7 +150,9 @@ function nextRenewal(): [string, { contentId: string; beats: number[]; kicks: nu
 
 // The sweep keeps the reading an older detector left, so a grid the editor or the batch has
 // just heard again would keep its old verdict in the list until the app was restarted.
+// A hearing that gave nothing (a volume not mounted) is no reading of the grid.
 onGridHeard((contentId, beats, heard) => {
+  if (heard === null) return
   const key = `${contentId}|${beatsKey(beats)}`
   const read = reads.get(contentId)
   if (!read) return

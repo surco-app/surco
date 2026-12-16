@@ -30,4 +30,17 @@ describe('the grid reading the cue editor shows', () => {
     await client.fetchQuery(gridAuditQuery('103', BEATS))
     expect(gridAudit).toHaveBeenCalledTimes(2)
   })
+
+  it('is asked again after a hearing that gave nothing', async () => {
+    const BEATS = [0, 500, 1000]
+    const heard = { windows: [], total: 1, periodMs: 500, heardPerMinute: 30 }
+    const gridAudit = vi
+      .fn<Api['cues']['gridAudit']>()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue(heard)
+    installApi({ cues: { gridAudit } })
+    const client = new QueryClient()
+    await client.fetchQuery(gridAuditQuery('103', BEATS))
+    expect(await client.fetchQuery(gridAuditQuery('103', BEATS))).toEqual(heard)
+  })
 })

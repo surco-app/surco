@@ -70,7 +70,7 @@ export async function cachedGridAudit(
   asked: number[] = beats,
 ): Promise<KeptAudit | null> {
   const namespace = auditNamespace(beats, leadMs)
-  const measure = async () => {
+  const measure = async (): Promise<KeptAudit | null> => {
     const known = await peekAnalysis<BeatGridFit>(BEAT_GRID_NAMESPACE, file)
     const refit = known === null || !heardNow(known)
     const measured = await shown(file, () =>
@@ -87,13 +87,27 @@ export async function cachedGridAudit(
       detector: GRID_DETECTOR,
     }
   }
+  const keptAsAsked = async (): Promise<KeptAudit | null> => {
+    const before = auditNamespace(asked, leadMs)
+    const kept = before === namespace ? null : await peekAnalysis<KeptAudit>(before, file)
+    return kept && { ...kept, stale: true }
+  }
   if (priority === 'low') {
     const kept = await peekAnalysis<KeptAudit>(namespace, file)
     if (kept) return stale(kept)
-    const before = auditNamespace(asked, leadMs)
-    const askedKept = before === namespace ? null : await peekAnalysis<KeptAudit>(before, file)
-    if (askedKept) return { ...askedKept, stale: true }
+    const askedKept = await keptAsAsked()
+    if (askedKept) return askedKept
   }
-  const kept = await cachedAnalysis(namespace, file, measure)
+  // A file that cannot be heard now (a volume not mounted) keeps the reading it had on the
+  // beats asked, as it did before the grid was heard with its fractions.
+  let kept: KeptAudit | null
+  try {
+    kept = await cachedAnalysis(namespace, file, measure)
+  } catch (error) {
+    const askedKept = await keptAsAsked()
+    if (askedKept) return askedKept
+    throw error
+  }
+  if (kept === null) return keptAsAsked()
   return stale(await heardAgain(namespace, file, priority, kept, measure))
 }

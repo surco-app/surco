@@ -271,6 +271,24 @@ describe('a stored grid heard with fractions it was never read with', () => {
     expect(measureGridAudit).toHaveBeenCalledWith(file, HEARD, 0, expect.any(Boolean))
   })
 
+  // A volume not mounted: the editor and the list kept showing this reading before the grid
+  // was heard with its fractions, and a track with no reading leaves Rejilla mal.
+  it('hands back the reading kept on whole milliseconds, as one to hear again, when the file cannot be heard', async () => {
+    const file = track()
+    await keptAsAsked(file)
+    measureGridAudit.mockReset().mockResolvedValue(null)
+    expect(await cachedGridAudit(file, HEARD, 0, 'high', ASKED)).toEqual({
+      ...auditBefore,
+      stale: true,
+    })
+    measureGridAudit.mockRejectedValue(new Error('ENOENT'))
+    expect(await cachedGridAudit(file, HEARD, 0, 'high', ASKED)).toEqual({
+      ...auditBefore,
+      stale: true,
+    })
+    await expect(cachedGridAudit(track(), HEARD, 0, 'high', ASKED)).rejects.toThrow('ENOENT')
+  })
+
   it('is heard with its fractions when the sweep renews it, and that reading is the one kept', async () => {
     const file = track()
     await keptAsAsked(file)
