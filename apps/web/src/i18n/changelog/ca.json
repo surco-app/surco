@@ -1,5 +1,48 @@
 [
   {
+    "version": "1.53",
+    "date": "December 16, 2026",
+    "title": "Una graella de fiar",
+    "items": [
+      {
+        "text": "Auto només ajusta la graella quan la deixa millor. Abans de tocar-la mesura com queda. Si no millora, si mouria un cue a un altre cop o si sent un altre tempo, la deixa com està i et diu per què.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Selecciona diverses pistes, prem «Ajustar N pistes» i Surco desa les graelles que milloren sense tocar les dubtoses. Totes queden a «Per revisar», on veus el motiu de cada dubtosa i tornes qualsevol ajust a com estava. Una graella que vas bloquejar a rekordbox, o una d'un sol tempo que caldria partir, es queda com està fins que la miris tu.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Surco mesura la graella amb més precisió, també en pistes amb breaks llargs, i llegeix la de rekordbox amb tot el detall. Quan actualitzes, torna a mesurar la teva col·lecció una vegada, en segon pla, mentre continues treballant.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "El filtre «Cues fora de la graella» ara es diu «Cues malament». Et treu les pistes amb un cue fora del cop i, a rekordbox, també les que tenen un cue abans que soni la música o fora de l'1 del compàs. Cada fila diu què li passa.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "A rekordbox, «Marcar automàticament» posa el cue d'inici al primer cop que sona, no al silenci d'abans, i ja no deixa comptes enrere on no sona res. Si Surco t'havia deixat el cue d'inici al silenci, el mou quan tornes a marcar la pista.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Preescolta per auriculars al Reproductor. A Configuració › General, tria a «Auriculars» la sortida dels teus auriculars i cada canal té el seu CUE, amb MIX i LEVEL entre els decks.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Les llistes intel·ligents d'Engine DJ apareixen al seu arbre amb les pistes que trien les seves regles. Són de només lectura i s'exporten a l'USB.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Amb «Retirar el fitxer d'origen», a Configuració, Surco treu l'original quan la seva còpia ja està comprovada a la carpeta de sortida. Passa a Còpies o a la paperera, o s'esborra del tot si a «Què es desa» tries «Mai». Una pista que fa servir un programa DJ o Apple Music no es retira mai.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Quan obres un programa DJ sense cap llista triada, Surco et mostra «Totes les pistes», que ara va primera al seu arbre.",
+        "in": "1.53.0"
+      }
+    ]
+  },
+  {
     "version": "1.52",
     "date": "December 14, 2026",
     "title": "Serato, com els altres",

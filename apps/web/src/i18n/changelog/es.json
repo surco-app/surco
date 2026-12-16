@@ -1,5 +1,48 @@
 [
   {
+    "version": "1.53",
+    "date": "December 16, 2026",
+    "title": "Una rejilla de fiar",
+    "items": [
+      {
+        "text": "Auto ajusta la rejilla solo cuando la deja mejor. Antes de tocarla mide cómo queda. Si no mejora, si movería un cue a otro golpe o si oye otro tempo, la deja como está y te dice por qué.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Selecciona varias pistas, pulsa «Ajustar N pistas» y Surco guarda las rejillas que mejoran sin tocar las dudosas. Todas quedan en «Para revisar», donde ves el motivo de cada dudosa y devuelves cualquier ajuste a como estaba. Una rejilla que bloqueaste en rekordbox, o una de un solo tempo que habría que partir, se queda como está hasta que la mires tú.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Surco mide la rejilla con más precisión, también en pistas con breaks largos, y lee la de rekordbox con todo su detalle. Al actualizar vuelve a medir tu colección una vez, en segundo plano, mientras sigues trabajando.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "El filtro «Cues fuera de la rejilla» pasa a llamarse «Cues mal». Saca las pistas con un cue fuera del golpe y, en rekordbox, también las que tienen un cue antes de que suene la música o fuera del 1 del compás. Cada fila dice qué le pasa.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "En rekordbox, «Auto marcar» pone el cue de inicio en el primer golpe que suena, no en el silencio de antes, y ya no deja cuentas atrás donde no suena nada. Si Surco te dejó el cue de inicio en el silencio, lo mueve cuando vuelves a marcar la pista.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Preescucha por auriculares en el Reproductor. En Ajustes › General, elige en «Auriculares» la salida de tus cascos y cada canal tiene su CUE, con MIX y LEVEL entre los decks.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Las listas inteligentes de Engine DJ aparecen en su árbol con las pistas que eligen sus reglas. Son de solo lectura y se exportan a USB.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Con «Retirar el archivo de origen», en Ajustes, Surco quita el original cuando su copia ya está comprobada en la carpeta de salida. Pasa a Copias o a la papelera, o se borra del todo si en «Qué se guarda» eliges «Nunca». Una pista que usa un programa DJ o Apple Music nunca se retira.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Al abrir un programa DJ sin una lista elegida, Surco te enseña «Todas las pistas», que ahora va primero en su árbol.",
+        "in": "1.53.0"
+      }
+    ]
+  },
+  {
     "version": "1.52",
     "date": "December 14, 2026",
     "title": "Serato, como los demás",

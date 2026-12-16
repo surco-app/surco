@@ -1,5 +1,48 @@
 [
   {
+    "version": "1.53",
+    "date": "December 16, 2026",
+    "title": "Una griglia di cui fidarti",
+    "items": [
+      {
+        "text": "Auto regola la griglia solo quando la migliora. Prima di toccarla misura il risultato. Se non migliora, se sposterebbe un cue su un altro beat o se sente un altro tempo, la lascia com'è e ti dice perché.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Seleziona più brani, premi «Regola N brani» e Surco salva le griglie che migliorano senza toccare quelle dubbie. Finiscono tutte in «Da rivedere», dove vedi il motivo di ogni dubbia e puoi annullare qualsiasi regolazione. Una griglia che hai bloccato in rekordbox, o una a tempo unico che andrebbe divisa, resta com'è finché non la guardi tu.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Surco misura la griglia con più precisione, anche nei brani con break lunghi, e legge quella di rekordbox in ogni dettaglio. Dopo l'aggiornamento misura di nuovo la tua collezione una volta, in background, mentre continui a lavorare.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Il filtro «Cue fuori griglia» ora si chiama «Cue sbagliati». Ti tira fuori i brani con un cue fuori dal beat e, in rekordbox, anche quelli con un cue prima che parta la musica o fuori dall'1 della battuta. Ogni riga dice cosa non va.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "In rekordbox, «Auto marca» mette il cue di inizio sul primo beat che suona, non nel silenzio prima, e non lascia più conti alla rovescia dove non suona niente. Se Surco aveva lasciato il cue di inizio nel silenzio, lo sposta quando marchi di nuovo il brano.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Preascolto in cuffia nel Player. In Impostazioni › Generali, scegli in «Cuffie» l'uscita delle tue cuffie e ogni canale ha il suo CUE, con MIX e LEVEL tra i deck.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Le playlist intelligenti di Engine DJ compaiono nel suo albero con i brani scelti dalle loro regole. Sono di sola lettura e si esportano su USB.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Con «Rimuovi il file di origine», nelle Impostazioni, Surco toglie l'originale quando la sua copia è già verificata nella cartella di uscita. Passa in Copie o nel cestino, oppure viene eliminato del tutto se in «Cosa viene salvato» scegli «Mai». Un brano che usa un programma DJ o Apple Music non viene mai rimosso.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Apri un programma DJ senza una lista scelta e Surco ti mostra «Tutti i brani», ora in cima al suo albero.",
+        "in": "1.53.0"
+      }
+    ]
+  },
+  {
     "version": "1.52",
     "date": "December 14, 2026",
     "title": "Serato come gli altri",

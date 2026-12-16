@@ -1,5 +1,48 @@
 [
   {
+    "version": "1.53",
+    "date": "December 16, 2026",
+    "title": "Une grille fiable",
+    "items": [
+      {
+        "text": "Auto n’ajuste la grille que si elle en sort meilleure. Avant d’y toucher, il mesure le résultat. Si elle n’est pas meilleure, si un cue changerait de temps ou s’il entend un autre tempo, il la laisse telle quelle et te dit pourquoi.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Sélectionne plusieurs morceaux, appuie sur « Ajuster N morceaux » et Surco enregistre les grilles qui s’améliorent sans toucher aux douteuses. Toutes vont dans « À vérifier », où tu vois la raison de chaque douteuse et peux annuler n’importe quel ajustement. Une grille que tu as verrouillée dans rekordbox, ou une grille à un seul tempo qu’il faudrait découper, reste telle quelle jusqu’à ce que tu la regardes.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Surco mesure la grille plus précisément, même sur les longs breaks, et lit celle de rekordbox dans tous ses détails. Après la mise à jour, il remesure ta collection une fois, en arrière-plan, pendant que tu continues à travailler.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Le filtre « Cues hors de la grille » s’appelle maintenant « Cues mal placés ». Il te sort les morceaux avec un cue hors du temps et, dans rekordbox, aussi ceux avec un cue avant que la musique commence ou hors du 1 de la mesure. Chaque ligne dit ce qui ne va pas.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Dans rekordbox, « Marquage auto » place le cue de départ sur le premier temps qui sonne, pas dans le silence d’avant, et ne laisse plus de comptes à rebours là où rien ne joue. Si Surco avait laissé ton cue de départ dans le silence, il le déplace quand tu marques à nouveau le morceau.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Pré-écoute au casque dans le Lecteur. Dans Réglages › Général, choisis dans « Casque » la sortie de ton casque et chaque voie a son CUE, avec MIX et LEVEL entre les decks.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Les playlists intelligentes d’Engine DJ apparaissent dans son arborescence avec les morceaux que leurs règles choisissent. Elles sont en lecture seule et s’exportent sur clé USB.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Avec « Retirer le fichier source », dans les Réglages, Surco retire l’original dès que sa copie est vérifiée dans le dossier de sortie. Il part dans Sauvegardes ou dans la corbeille, ou il est supprimé pour de bon si « Ce qui est conservé » est sur « Jamais ». Un morceau qu’utilise un logiciel DJ ou Apple Music n’est jamais retiré.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Ouvre un logiciel DJ sans liste choisie et Surco te montre « Tous les morceaux », désormais en tête de son arborescence.",
+        "in": "1.53.0"
+      }
+    ]
+  },
+  {
     "version": "1.52",
     "date": "December 14, 2026",
     "title": "Serato comme les autres",

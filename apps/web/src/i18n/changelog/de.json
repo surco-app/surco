@@ -1,5 +1,48 @@
 [
   {
+    "version": "1.53",
+    "date": "December 16, 2026",
+    "title": "Ein Raster, dem du trauen kannst",
+    "items": [
+      {
+        "text": "Auto passt das Raster nur an, wenn es danach besser sitzt. Vorher misst es, wie es aussehen würde. Wird es nicht besser, würde ein Cue auf einen anderen Beat rutschen oder hört Surco ein anderes Tempo, bleibt das Raster, wie es ist, und du erfährst, warum.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Wähle mehrere Tracks, drück „N Tracks anpassen“ und Surco speichert die Raster, die besser werden, ohne die zweifelhaften anzurühren. Alle landen in „Zu prüfen“, wo du bei jedem zweifelhaften den Grund siehst und jede Anpassung zurücknehmen kannst. Ein Raster, das du in rekordbox gesperrt hast, oder eines mit nur einem Tempo, das geteilt werden müsste, bleibt, wie es ist, bis du es dir ansiehst.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Surco misst das Raster genauer, auch bei langen Breaks, und liest das Raster von rekordbox mit allen Details. Nach dem Update misst es deine Sammlung einmal neu, im Hintergrund, während du weiterarbeitest.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Der Filter „Cues neben dem Raster“ heißt jetzt „Cues falsch“. Er zeigt dir die Tracks mit einem Cue neben dem Beat und in rekordbox auch die mit einem Cue, bevor die Musik einsetzt, oder neben der 1 des Takts. Jede Zeile sagt, was nicht stimmt.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "In rekordbox setzt „Auto-Markieren“ den Start-Cue auf den ersten Beat, der klingt, nicht in die Stille davor, und setzt keine Countdowns mehr, wo nichts spielt. Hat Surco deinen Start-Cue in die Stille gesetzt, verschiebt es ihn, wenn du den Track noch einmal markierst.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Vorhören über Kopfhörer im Player. Wähle unter Einstellungen › Allgemein bei „Kopfhörer“ den Ausgang deiner Kopfhörer, und jeder Kanal bekommt sein CUE, mit MIX und LEVEL zwischen den Decks.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Die intelligenten Playlists von Engine DJ erscheinen in seinem Baum mit den Tracks, die ihre Regeln auswählen. Sie sind schreibgeschützt und kommen beim Export mit auf den USB-Stick.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Mit „Quelldatei entfernen“ in den Einstellungen entfernt Surco das Original, sobald seine Kopie im Ausgabeordner geprüft ist. Es wandert in die Backups oder in den Papierkorb, oder es wird endgültig gelöscht, wenn „Was aufbewahrt wird“ auf „Nie“ steht. Einen Track, den ein DJ-Programm oder Apple Music nutzt, entfernt Surco nie.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Öffnest du ein DJ-Programm, ohne eine Liste gewählt zu haben, zeigt dir Surco „Alle Tracks“, das jetzt ganz oben in seinem Baum steht.",
+        "in": "1.53.0"
+      }
+    ]
+  },
+  {
     "version": "1.52",
     "date": "December 14, 2026",
     "title": "Serato wie die anderen",

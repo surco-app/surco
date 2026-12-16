@@ -1,5 +1,48 @@
 [
   {
+    "version": "1.53",
+    "date": "December 16, 2026",
+    "title": "Um grid confiável",
+    "items": [
+      {
+        "text": "O Auto só ajusta o grid quando ele fica melhor. Antes de mexer, mede como fica. Se não melhora, se moveria um cue para outra batida ou se ouve outro tempo, deixa o grid como está e diz por quê.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Selecione várias faixas, clique em “Ajustar N faixas” e o Surco salva os grids que melhoram sem mexer nos duvidosos. Todos ficam em “Para revisar”, onde você vê o motivo de cada duvidoso e desfaz qualquer ajuste. Um grid que você travou no rekordbox, ou um de um só tempo que precisaria ser dividido, fica como está até você olhar.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "O Surco mede o grid com mais precisão, inclusive em faixas com breaks longos, e lê o do rekordbox com todos os detalhes. Depois de atualizar, ele mede sua coleção de novo uma vez, em segundo plano, enquanto você continua trabalhando.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "O filtro “Cues fora da grade” agora se chama “Cues errados”. Ele separa as faixas com um cue fora da batida e, no rekordbox, também as com um cue antes de a música começar ou fora do 1 do compasso. Cada linha diz o que está errado.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "No rekordbox, “Marcar automático” põe o cue de início na primeira batida que soa, não no silêncio antes dela, e não deixa mais contagens regressivas onde nada toca. Se o Surco deixou seu cue de início no silêncio, ele o move quando você marca a faixa de novo.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Pré-escuta nos fones no Player. Em Ajustes › Geral, escolha em “Fones de ouvido” a saída dos seus fones e cada canal ganha seu CUE, com MIX e LEVEL entre os decks.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "As playlists inteligentes do Engine DJ aparecem na árvore dele com as faixas que suas regras escolhem. São só de leitura e vão para o USB na exportação.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Com “Retirar o arquivo de origem”, em Ajustes, o Surco tira o original quando a cópia dele já foi conferida na pasta de saída. Ele vai para Cópias ou para a lixeira, ou é apagado de vez se em “O que é guardado” você escolher “Nunca”. Uma faixa que um programa de DJ ou o Apple Music usa nunca é retirada.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Abra um programa de DJ sem uma lista escolhida e o Surco mostra “Todas as faixas”, agora no topo da árvore dele.",
+        "in": "1.53.0"
+      }
+    ]
+  },
+  {
     "version": "1.52",
     "date": "December 14, 2026",
     "title": "Serato como os outros",

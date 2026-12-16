@@ -1,5 +1,48 @@
 [
   {
+    "version": "1.53",
+    "date": "December 16, 2026",
+    "title": "A grid you can trust",
+    "items": [
+      {
+        "text": "Auto only fits the grid when that leaves it better. It measures the result before touching anything. If the fit is no better, would move a cue to another beat or hears another tempo, it leaves the grid alone and tells you why.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Select several tracks, press “Adjust N tracks” and Surco saves the grids that get better without touching the doubtful ones. They all go to “To review”, where you see why each doubtful one was left and can put any adjustment back. A grid you locked in rekordbox, or a single-tempo grid that would need splitting, stays as it is until you look at it.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Surco measures the grid more precisely, long breaks included, and reads rekordbox's grid in full detail. After updating it measures your collection again once, in the background, while you keep working.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "The “Cues off the grid” filter is now “Bad cues”. It pulls out the tracks with a cue off the beat and, in rekordbox, also those with a cue before the music starts or off the 1 of the bar. Each row says what is wrong.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "In rekordbox, “Auto mark” puts the start cue on the first beat that sounds, not in the silence before it, and no longer leaves countdown cues where nothing plays. If Surco left your start cue in the silence, marking the track again moves it.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Headphone pre-cueing in the Player. In Settings › General, pick your headphones' output under “Headphones” and each channel gets its CUE, with MIX and LEVEL between the decks.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Engine DJ smart lists show in its tree with the tracks their rules pick. They are read-only and export to USB.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "With “Remove the source file”, in Settings, Surco removes the original once its copy is checked in the output folder. It moves to Backups or the Trash, or is deleted for good if “What gets kept” is set to “Never”. A track a DJ program or Apple Music uses is never removed.",
+        "in": "1.53.0"
+      },
+      {
+        "text": "Open a DJ program with no list picked and Surco shows “All tracks”, now first in its tree.",
+        "in": "1.53.0"
+      }
+    ]
+  },
+  {
     "version": "1.52",
     "date": "December 14, 2026",
     "title": "Serato like the rest",
