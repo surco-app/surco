@@ -552,8 +552,12 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
     soundFromMs,
   })
   const currentDrops = memory.filter((m) => !m.loop && hot.every((h) => !near(m.ms, h.ms)))
+  // A CALL the DJ placed by hand is never a drop the plan takes away: unmarking one removes
+  // the cue itself.
   const removed = new Set(
-    currentDrops.filter((m) => !markedDrops.some((d) => near(d, m.ms))).map((m) => m.id),
+    currentDrops
+      .filter((m) => !markedDrops.some((d) => near(d, m.ms)) && !input.kept?.includes(m.id))
+      .map((m) => m.id),
   )
   const unmarked = (ms: number): boolean =>
     !flow.markPoint && input.point !== undefined && near(ms, input.point)
