@@ -1065,6 +1065,14 @@ describe('a start cue the flow still wants', () => {
     expect(at(two, 0, true)).toBeDefined()
     expect(at(two, 0, false)).toBeDefined()
   })
+
+  it('keeps the CALL of a countdown in the first seconds when a second drop is marked, with a flow that has no start rule', () => {
+    const own = { ...ctx, flows: [MIX_IN_3X64] }
+    const mark = (s: CueDraft, ms: number) => reduceDraft(s, { type: 'mark-drop', ms }, own)
+    const two = mark(mark(startDraft([], MIX_IN_3X64.id), bar(49)), bar(100))
+    expect(at(two, bar(1), true)).toBeDefined()
+    expect(at(two, bar(1), false)).toBeDefined()
+  })
 })
 
 describe('correcting a point', () => {
