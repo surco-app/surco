@@ -23,7 +23,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { DropInput, DropProposal } from '../../../shared/autoCue'
 import { dropsOnGrid, withoutCallInBar } from '../../../shared/autoMarkAccept'
@@ -62,7 +62,6 @@ import {
   editableGridOf,
   gridBeats,
   pinGrid,
-  SAME_TEMPO_RATIO,
   sameGrid,
   shiftGrid,
   zoneAt,
@@ -78,7 +77,7 @@ import type {
   TrackCues,
 } from '../../../shared/types'
 import { useAnalysisArrival } from '../hooks/useAnalysisArrival'
-import { type CueAudition, useCueAudition } from '../hooks/useCueAudition'
+import { type CueAudition, PLAY_SPINNER_DELAY_MS, useCueAudition } from '../hooks/useCueAudition'
 import { useMaximizedSection } from '../hooks/useEditorSections'
 import { useGridReviews } from '../hooks/useGridReviews'
 import { useLatest } from '../hooks/useLatest'
@@ -166,9 +165,9 @@ import {
   takeHeldFocus,
 } from '../lib/focusHold'
 import { forgetGridReviews } from '../lib/forgetGridReviews'
-import { judgeFitted } from '../lib/gridAdjust'
+import { type GridAdjustResult, judgeAuto, leftForTempo, splitsOneTempo } from '../lib/gridAdjust'
+import { gridAsideReason } from '../lib/gridAsideReason'
 import { auditCheckOf } from '../lib/gridAuditCheck'
-import { gridRefIn } from '../lib/gridCollection'
 import { nextGridGesture, pendingShiftMs, springStep } from '../lib/gridDrag'
 import { gridGate } from '../lib/gridGate'
 import {
@@ -179,6 +178,7 @@ import {
   reviewGrid,
   surcoSavesGrid,
 } from '../lib/gridReviewActions'
+import { markHandGrids } from '../lib/handGrid'
 import { ownsKeystroke } from '../lib/keymap'
 import { ignoreDisabledClick, menuItems, menuStep } from '../lib/menuStep'
 import { formatFixed } from '../lib/numberFormat'
@@ -193,7 +193,7 @@ import { takeShortcutUndo } from '../lib/shortcutUndo'
 import { claimKeys } from '../lib/spaceClaim'
 import { replacedEntryOf, savedReviews, shiftShownIn } from '../lib/toReview'
 import { CueDeck, CueMoves, CuePlayButton, DeckDivider } from './CueDeck'
-import { CueGridControls } from './CueGridControls'
+import { AutoSaid, type AutoSaidState, CueGridControls } from './CueGridControls'
 import { CueGridStrip } from './CueGridStrip'
 import { CueOffGridBar } from './CueOffGridBar'
 import { CuePalette } from './CuePalette'
@@ -369,6 +369,8 @@ const AUTO_MARK_SETTLE_MS = 400
 // arriving or leaving never moves the waves; its bars share one line no taller than this.
 const NOTICES_HEIGHT = '36px'
 const GRID_SETTLE_MS = 250
+// Said on Auto when it lays a split and does not save it, so the DJ knows why it waits.
+const SPLIT: GridAdjustResult = { kind: 'review', reason: { kind: 'split' } }
 // Below this a line is on its kick for any ear, and the jump has nothing to move or to undo.
 const JUMP_MIN_MS = 0.05
 // A frame that lasted longer (tab in the background, a stall) is stepped as 50 ms so the line
@@ -794,8 +796,15 @@ function Editing({
   )
   // Leaving the editor mid jump lands it on the kick the DJ asked for, as a save does, so the
   // kept draft never holds a grid part way that a later Save all would write.
-  const landGridJump = useRef<() => void>(() => {})
-  useEffect(() => () => landGridJump.current(), [])
+  const landGridJump = useRef<() => CueDraft | undefined>(() => undefined)
+  const leavingBeforeVerdict = useRef<(left: CueDraft) => void>(() => {})
+  useEffect(
+    () => () => {
+      const left = landGridJump.current()
+      if (left) leavingBeforeVerdict.current(left)
+    },
+    [],
+  )
   const grid = useMemo(() => beatsOfDraft(state, read), [state, read])
   const ctx = useMemo(
     () => ({
@@ -904,10 +913,17 @@ function Editing({
     pressed: boolean
   } | null>(null)
   const gridDragOn = maximized && gridOff === null && state.grid !== null
+  // A drag that goes with no end of its own is cancelled as an Escape cancels it: an Accept
+  // waiting for it lets go and its suggestions stay on the bar.
   useEffect(() => {
     if (gridDragOn) return
     landGridJump.current()
     gridDragStart.current = null
+    if (acceptAfterDrag.current) {
+      acceptAfterDrag.current = null
+      acceptingRef.current = false
+      setAccepting(false)
+    }
     setDragArmed(false)
   }, [gridDragOn])
   const gridDragOf = (grid: EditableGrid) => ({
@@ -976,6 +992,10 @@ function Editing({
     onEnd: (cancelled: boolean) => {
       const start = gridDragStart.current
       gridDragStart.current = null
+      const waiting = acceptAfterDrag.current
+      acceptAfterDrag.current = null
+      if (waiting && cancelled) settleAccept()
+      else if (waiting) placeAccepted.current(waiting)
       if (!cancelled || !start) return
       dispatch({ type: 'cancel-grid-gesture', depth: start.depth })
       setGridPressed(start.pressed)
@@ -1003,24 +1023,13 @@ function Editing({
       beats: gridBeats(next, read.durationMs).map((b) => b.ms),
     })
   }
-  // The DJ fits the grid before marking cues or CALLs: Auto puts it on the kicks better than
-  // the program did even when the offsets read fine, so it asks to come first on every track
-  // until the grid is the one it left.
+  // The DJ fits the grid before marking cues or CALLs, so Auto asks to come first until the
+  // grid is the one it left. Not on a grid the check reads on the kicks: pressed there it
+  // leaves the grid as it is, and a button that asks for a press that does nothing is wrong.
+  const readsFine = gridCheck?.kind === 'measured' && !needsFix
   const asksForAuto =
-    needsFix || (gridFit !== null && !sameGrid(state.grid, autoFittedGrid(cue.contentId) ?? null))
-  const [, setLeftAlone] = useState(0)
-  const fitGridByHand = (next: EditableGrid) => {
-    // Auto hands back the very grid it was given when it leaves it alone: nothing to carry the
-    // cues onto, nothing to undo. It is still the grid Auto left, or the button would go on
-    // asking for a press that changes nothing.
-    if (next === state.grid) {
-      keepAutoFittedGrid(cue.contentId, next)
-      setLeftAlone((n) => n + 1)
-      return
-    }
-    setGridPressed(false)
-    fitGridTo(next)
-  }
+    needsFix ||
+    (gridFit !== null && !readsFine && !sameGrid(state.grid, autoFittedGrid(cue.contentId) ?? null))
   const [menu, setMenu] = useState<{ ms: number; x: number; y: number } | null>(null)
   const [markMenu, setMarkMenu] = useState<{
     key: string
@@ -1154,6 +1163,8 @@ function Editing({
     [manual],
   )
   const acceptAll = useMemo(() => batchOf(proposals.map((p) => p.ms)), [proposals, batchOf])
+  const proposalsNow = useRef({ proposals, carriedProposals, proposed })
+  proposalsNow.current = { proposals, carriedProposals, proposed }
   const proposalGhost = useMemo<DraftGhost | null>(
     () => (proposals.length > 0 ? ghostOf(state, acceptAll, ctx) : null),
     [proposals, acceptAll, state, ctx],
@@ -1278,20 +1289,32 @@ function Editing({
     const { from, to, ms, fit } = fitThenAccept
     const beats = fit ? gridBeats(to, read.durationMs).map((b) => b.ms) : undefined
     setFitThenAccept(null)
+    keepAutoMarkAnswered(cue.contentId)
     dispatch(batchOf(ms.map((at) => carriedMs(from, to, at, beats))))
     setProposed(null)
+    settleAccept()
   })
+  // Accept that waits for the judgement stays taken until what it places is drawn: a Return
+  // in between runs the Accept of the last render, which knew of no judgement under way.
+  const acceptingRef = useRef(false)
+  const [accepting, setAccepting] = useState(false)
+  const settleAccept = () => {
+    if (!acceptingRef.current) return
+    acceptingRef.current = false
+    setAccepting(false)
+  }
   // Accepting is an answer too: undone, the track is empty again, yet the DJ has seen them.
+  // It is told where the suggestions are placed, not at the press: an Accept that places
+  // nothing leaves them waiting, and blocking them on reopening would lose them.
   // Mid drag it waits: Escape puts back the draft from before the drag, cues and all.
   const acceptProposals = () => {
-    if (fitThenAccept || gridDragStart.current) return
+    if (fitThenAccept || acceptingRef.current || gridDragStart.current || judgingRef.current) return
     if (reduceDraft(state, acceptAll, ctx).cues === state.cues) return
-    keepAutoMarkAnswered(cue.contentId)
     // Any step stops a jump where it is, so one in flight lands on its kick first, as a save
     // does, and the suggestions go onto the grid the DJ asked for.
     const landed = finishGridJump().grid
     const ms = proposals.map((p) => p.ms)
-    if (gridOffered && gridPressed && state.grid && landed && gridFit) {
+    if (gridOffered && gridPressed && state.grid && landed === state.grid && gridFit) {
       const fitted = autoFitGrid(
         landed,
         gridFit,
@@ -1300,18 +1323,122 @@ function Editing({
         rekordboxGrid,
         programGrid,
       )
+      // A fit that lands on the grid already there tries nothing, so nothing is judged. Only a
+      // tempo heard that has nothing to do with the grid's is told: it is why the toggle did nothing.
       if (!sameGrid(fitted, landed)) {
-        fitGridTo(fitted)
-        setFitThenAccept({ from: state.grid, to: fitted, ms, fit: true })
+        const pressed = proposals.flatMap((p) => proposed?.[carriedProposals.indexOf(p)] ?? [])
+        void acceptOnFit(landed, fitted, gridFit.bpm, new Set(pressed))
         return
       }
+      const left = leftForTempo(landed, fitted, gridFit.bpm)
+      if (left) setAutoSaid({ contentId: cue.contentId, grid: landed, result: left })
     }
+    // A jump in flight unpresses the toggle as it starts, so the toggle is pressed here only if
+    // the DJ pressed it again mid jump: the suggestions go onto the grid the jump lands on, with
+    // no fit, as judging a grid that has not landed yet would judge the wrong beats.
     if (state.grid && landed && landed !== state.grid) {
       setFitThenAccept({ from: state.grid, to: landed, ms, fit: false })
       return
     }
+    keepAutoMarkAnswered(cue.contentId)
     dispatch(acceptAll)
     setProposed(null)
+  }
+  // The fit Accept lays first goes through Auto's own judgement: the suggestions land on the
+  // fitted grid only when it is an adjustment. Otherwise Accept still accepts, on the grid on
+  // screen, and the Auto button says why the grid stayed.
+  // What is placed is what was on the bar at the press and still is once the verdict is in: a
+  // suggestion removed, a Discard or a save while Surco measured are answers given after the
+  // press, and suggestions found after it were never pressed.
+  // Told by what each was found as: a grid moved since carries it to another ms.
+  const stillOnBar = (pressed: Set<DropProposal>) => {
+    const now = proposalsNow.current
+    return now.proposals
+      .filter((p) => {
+        const found = now.proposed?.[now.carriedProposals.indexOf(p)]
+        return found !== undefined && pressed.has(found)
+      })
+      .map((p) => p.ms)
+  }
+  // The suggestions an Accept pressed while its verdict is still out. The editor can go before
+  // the verdict (another track, full screen left or closed), and what the DJ accepted is not
+  // lost with it: the track's draft holds them on the grid as it is, as Accept placed them
+  // before it judged the fit.
+  const [judgedAccept, setJudgedAccept] = useState<Set<DropProposal> | null>(null)
+  const acceptedAsItIs = (draft: CueDraft): CueDraft => {
+    if (!judgedAccept) return draft
+    const placed = reduceDraft(draft, batchOf(stillOnBar(judgedAccept)), ctx)
+    return placed.cues === draft.cues ? draft : placed
+  }
+  leavingBeforeVerdict.current = (left) => {
+    const accepted = acceptedAsItIs(left)
+    if (accepted === left) return
+    keepDraft(cue.contentId, draftKey, accepted, ownTarget, ownBase)
+    keepAutoMarkAnswered(cue.contentId)
+    if (autoMarkOf(cue.contentId)?.kind === 'proposed') forgetAutoMark(cue.contentId)
+  }
+  const acceptOnFit = async (
+    was: EditableGrid,
+    fitted: EditableGrid,
+    heardBpm: number,
+    pressed: Set<DropProposal>,
+  ) => {
+    const fittedOn = cue.contentId
+    acceptingRef.current = true
+    setAccepting(true)
+    setJudgedAccept(pressed)
+    const verdict = await judgeOnScreen(was, fitted, heardBpm)
+    setJudgedAccept(null)
+    // Left to throw, placing would leave Accept busy for good.
+    try {
+      if (shownTrack.current !== fittedOn) {
+        settleAccept()
+        return
+      }
+      // A grid the DJ is moving voids the fit, as any touch does.
+      const moving = gridDragStart.current !== null || gridJump.current !== null
+      // A split of a grid the program had at one tempo is never laid by Accept: his routine Save
+      // would write it as his own reviewed grid. The suggestions go on the grid as it is, as for
+      // any fit that is not an adjustment, and only Auto puts the split on screen for him.
+      if (verdict?.kind === 'adjusted' && !moving && splitsOneTempo(was, fitted)) {
+        setAutoSaid({ contentId: fittedOn, grid: was, result: SPLIT })
+        placeAccepted.current(pressed)
+        return
+      }
+      if (verdict?.kind === 'adjusted' && !moving) {
+        const now = latest.current.grid
+        const ms = stillOnBar(pressed)
+        if (!now || ms.length === 0) {
+          settleAccept()
+          return
+        }
+        fitGridTo(fitted)
+        setFitThenAccept({ from: now, to: fitted, ms, fit: true })
+        return
+      }
+      placeAccepted.current(pressed)
+    } catch (error) {
+      window.api.logError(String(error))
+      settleAccept()
+    }
+  }
+  // On the grid on screen once the DJ lets it be: a drag places when it ends on the grid it
+  // left, or not at all when Escape cancels it, and a jump lands on its kick first.
+  const acceptAfterDrag = useRef<Set<DropProposal> | null>(null)
+  const placeAccepted = useRef((_pressed: Set<DropProposal>) => {})
+  placeAccepted.current = (pressed) => {
+    if (gridDragStart.current) {
+      acceptAfterDrag.current = pressed
+      return
+    }
+    const from = latest.current.grid
+    const to = landGridJump.current()?.grid
+    const ms = stillOnBar(pressed)
+    if (!from || !to || ms.length === 0) {
+      settleAccept()
+      return
+    }
+    setFitThenAccept({ from, to, ms, fit: false })
   }
   const dropProposal = (ms: number) => {
     setProposed((all) => (all ?? []).filter((p) => onDraftGrid(p).ms !== ms))
@@ -1429,13 +1556,38 @@ function Editing({
   landGridJump.current = finishGridJump
   // While a jump runs the kept draft is the one it lands on, so the editor mounted anew on
   // minimising or maximising starts from the kick and not from a grid part way.
+  // So too while an Accept waits for its verdict: the editor mounted anew reads the kept draft
+  // before this one is gone, so it already holds what the DJ accepted.
+  // Worked out again only when what it rests on changes, so the effect below keeps it once.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: stillOnBar reads the suggestions from a ref, which proposals stands for
+  const keptAsAccepted = useMemo(
+    () => acceptedAsItIs(state),
+    [judgedAccept, state, ctx, batchOf, proposals],
+  )
   useEffect(() => {
     if (jumpTarget)
-      keepDraft(cue.contentId, draftKey, reduceDraft(state, jumpTarget, ctx), ownTarget, ownBase)
-    else if (unchanged) forgetDraft(cue.contentId)
-    else keepDraft(cue.contentId, draftKey, state, ownTarget, ownBase)
+      keepDraft(
+        cue.contentId,
+        draftKey,
+        reduceDraft(keptAsAccepted, jumpTarget, ctx),
+        ownTarget,
+        ownBase,
+      )
+    else if (unchanged && keptAsAccepted === state) forgetDraft(cue.contentId)
+    else keepDraft(cue.contentId, draftKey, keptAsAccepted, ownTarget, ownBase)
     if (jumpTarget || !unchanged) keepAutoGridPressed(cue.contentId, draftKey, gridPressed)
-  }, [cue.contentId, draftKey, state, unchanged, ownTarget, ownBase, jumpTarget, ctx, gridPressed])
+  }, [
+    cue.contentId,
+    draftKey,
+    state,
+    keptAsAccepted,
+    unchanged,
+    ownTarget,
+    ownBase,
+    jumpTarget,
+    ctx,
+    gridPressed,
+  ])
   // Back as opened, the draft is forgotten and with it Fit the grid too as the DJ left it, so the
   // editor mounted anew starts pressed: pressed again here, folding it does not change Return.
   useEffect(() => {
@@ -1649,7 +1801,7 @@ function Editing({
     } else if (key.type === 'redo') dispatch({ type: 'redo' })
     else if (key.type === 'save') {
       // A drag still under the mouse is not a grid the DJ has chosen yet.
-      if (!unchanged && !blocked && !saving && !gridDragStart.current) void saveWith(saveThen)
+      if (!nothingToSave && !blocked && !saving && !gridDragStart.current) void saveWith(saveThen)
     } else if (key.type === 'zoom') setZoom((z) => zoomStep(z, key.dir))
     else if (key.type === 'pin') pin(key.exact)
     else if (key.type === 'grid-shift' && state.grid && gridOff === null) {
@@ -1767,9 +1919,15 @@ function Editing({
   ): Promise<boolean> => {
     await handingOver
     onSaveTried()
-    saveEcho.expectSave(reqs)
-    const saved = await askToApply(programsOfSave(reqs))
-      .then(() => window.api.cues.save(reqs))
+    // A grid the DJ moved, on a track he answers with this save, is his review of it. Not a
+    // grid Auto saved by itself, nor a twin's, whose grid nobody looked at.
+    const keptNow = new Map(keptDrafts().map((d) => [d.contentId, d.draft]))
+    const sent = answered
+      ? markHandGrids(reqs, settings, (id) => (id === cue.contentId ? draft : keptNow.get(id)))
+      : reqs
+    saveEcho.expectSave(sent)
+    const saved = await askToApply(programsOfSave(sent))
+      .then(() => window.api.cues.save(sent))
       .then(
         () => true,
         () => false,
@@ -1875,7 +2033,15 @@ function Editing({
   // In "next" a second save of the same track would also step a second time.
   const savingRef = useRef(false)
   const [saving, setSaving] = useState(false)
+  // A save pressed while an Accept waits for its verdict is the DJ saving what he accepted, so
+  // it waits for the cues to be placed and writes them with the rest.
+  const saveAfterAccept = useRef<CueSaveThen | 'all' | null>(null)
+  const nothingToSave = unchanged && !accepting
   const saveWith = async (mode: CueSaveThen) => {
+    if (acceptingRef.current) {
+      saveAfterAccept.current = mode
+      return
+    }
     if (savingRef.current) return
     savingRef.current = true
     setSaving(true)
@@ -1889,58 +2055,122 @@ function Editing({
     // so the keys would act on a list the DJ cannot see.
     if (maximized) requestAnimationFrame(() => focusEditor())
   }
-  // Auto and then Save was two presses on every track. Auto saves by itself only what the batch
-  // would have saved unseen: a grid measured on the kicks, closer to them than the one it
-  // replaces and with no cue off its beat, on a track with nothing else waiting to be saved.
-  // Anything short of that stays on screen unsaved, for the DJ to look at.
+  // A fit put on screen before it was judged stayed there unsaved whenever it fell short, and
+  // the DJ saved it believing it good: a 140 BPM grid already right came out with two zones and
+  // a 30 ms step. So Auto judges first, with the batch's own judgement, and the grid on screen
+  // changes only for a fit the batch would have adjusted. Anything else leaves the grid and the
+  // cues as they were, and the button says why.
+  // Auto and then Save was two presses on every track, so an adjusted fit is also saved at once
+  // when nothing else waits to be saved on the track and its old grid was measured on the kicks.
   const latest = useRef(state)
   latest.current = state
-  const autoFit = async (next: EditableGrid) => {
-    const was = state.grid
-    fitGridByHand(next)
-    if (next === was || !was || !gridFit) return
-    // Suggestions still on screen are waiting for the grid: a save here would count as the DJ's
-    // answer for the track and take them away. A save of the DJ's still in the program's queue
-    // would become one with this one, and undoing the grid would take their cues with it.
-    if (
-      !unchanged ||
-      queued !== null ||
-      proposals.length > 0 ||
-      blocked ||
-      savingRef.current ||
-      gridCheck?.kind !== 'measured'
-    )
-      return
-    const fittedOn = cue.contentId
-    const adjustedBefore = gridReview && isAdjusted(gridReview) ? gridReview : null
-    const verdict = await judgeFitted({
-      draft: { ...state, grid: was },
-      ctx,
-      was: ctx.beats,
-      stored: programBeats,
-      grid: next,
-      before: gridCheck,
-      otherTempo: Math.abs(gridFit.bpm - was.bpm) / was.bpm >= SAME_TEMPO_RATIO,
-      heardBpm: gridFit.bpm,
-      durationMs: read.durationMs,
-      toleranceMs: tolerance,
-      checkOf: (beats) => auditCheckOf(fittedOn, beats, 'high', programBeats),
-    })
-    if (shownTrack.current !== fittedOn) return
-    // The fit is the grid the program already holds, to the millisecond it keeps: nothing to
-    // save. It goes off the screen, and the grid is taken as good as the batch takes it.
-    if (verdict.kind === 'same') {
-      if (sameGrid(latest.current.grid, next)) {
-        dispatch({ type: 'undo' })
-        keepAutoFittedGrid(fittedOn, was)
-      }
-      window.api.gridReviews
-        .accept(gridRefIn(settings, fittedOn), read.gridFingerprint)
-        .catch((error) => window.api.logError(String(error)))
+  const [autoSaid, setAutoSaid] = useState<{
+    contentId: string
+    grid: EditableGrid
+    result: GridAdjustResult
+  } | null>(null)
+  // Said of the grid it judged: once the track or the grid changes it is about nothing on screen.
+  const said =
+    autoSaid?.contentId === cue.contentId && autoSaid.grid === state.grid ? autoSaid.result : null
+  const fitSaid: AutoSaidState | null =
+    said === null || said.kind === 'adjusted'
+      ? null
+      : said.kind === 'review'
+        ? {
+            tone: 'aside',
+            label: gridAsideReason(tr, i18n.language, cue.contentId, said.reason),
+          }
+        : said.kind === 'unmeasured'
+          ? { tone: 'unmeasured', label: tr('editor.cues.gridBatch.unmeasured') }
+          : { tone: 'on', label: tr('editor.cues.gridBatch.on') }
+  // The judgement waits for a fresh reading of the grid, so the button shows it is working and
+  // a second press meanwhile starts no second judgement. The verdict comes back only while the
+  // grid and cues on screen are still the ones judged: what the DJ did while Surco measured is
+  // newer, and a grid they changed is not the one taken as good either.
+  const judgingRef = useRef(false)
+  const [judging, setJudging] = useState(false)
+  // A judgement off readings already heard lands in a frame or two, and a spinner shown at once
+  // flashed over the label on every press. It shows after the wait Play's spinner takes; the
+  // ref above still turns a second press away at once.
+  const [judgingShown, setJudgingShown] = useState(false)
+  useEffect(() => {
+    if (!judging) {
+      setJudgingShown(false)
       return
     }
-    if (verdict.kind !== 'adjusted') return
-    // Touched again while Surco measured: what is on screen is no longer what was judged.
+    const timer = setTimeout(() => setJudgingShown(true), PLAY_SPINNER_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [judging])
+  const judgeOnScreen = async (
+    was: EditableGrid,
+    next: EditableGrid,
+    heardBpm: number,
+  ): Promise<GridAdjustResult | null> => {
+    const pressedOn = state
+    const fittedOn = cue.contentId
+    judgingRef.current = true
+    setJudging(true)
+    try {
+      const verdict = await judgeAuto({
+        draft: { ...state, grid: was },
+        ctx,
+        was: ctx.beats,
+        stored: sameGrid(was, programGrid) ? programBeats : undefined,
+        fitted: async () => ({ grid: next, heardBpm }),
+        durationMs: read.durationMs,
+        toleranceMs: tolerance,
+        wholeMs: rekordboxGrid,
+        checkOf: (beats, kicks = programBeats) => auditCheckOf(fittedOn, beats, 'high', kicks),
+      })
+      const now = latest.current
+      if (
+        shownTrack.current !== fittedOn ||
+        now.grid !== was ||
+        JSON.stringify(wantedOfDraft(now.cues)) !== JSON.stringify(wantedOfDraft(pressedOn.cues))
+      )
+        return null
+      if (verdict.kind === 'adjusted') return verdict
+      // Still the grid Auto left, or the button would go on asking for a press that changes
+      // nothing.
+      keepAutoFittedGrid(fittedOn, was)
+      setAutoSaid({ contentId: fittedOn, grid: was, result: verdict })
+      return verdict
+    } catch (error) {
+      window.api.logError(String(error))
+      return null
+    } finally {
+      judgingRef.current = false
+      setJudging(false)
+    }
+  }
+  // Suggestions still on screen are waiting for the grid: a save here would count as the DJ's
+  // answer for the track and take them away. A save of the DJ's still in the program's queue
+  // would become one with this one, and undoing the grid would take their cues with it.
+  const aloneNow = useLatest(
+    () => unchanged && queued === null && proposals.length === 0 && !blocked && !savingRef.current,
+  )
+  const autoFit = async (next: EditableGrid) => {
+    const was = state.grid
+    if (!was || !gridFit || judgingRef.current) return
+    const aloneAtPress = aloneNow.current()
+    const fittedOn = cue.contentId
+    const adjustedBefore = gridReview && isAdjusted(gridReview) ? gridReview : null
+    const verdict = await judgeOnScreen(was, next, gridFit.bpm)
+    if (verdict?.kind !== 'adjusted') return
+    // Suggestions or a save that came while Surco measured are work in hand by now as much.
+    const alone = aloneAtPress && aloneNow.current()
+    // Drawn at once, so the save below writes the draft on screen and not one a render behind.
+    flushSync(() => {
+      setGridPressed(false)
+      fitGridTo(next)
+    })
+    // The DJ sees the split over the wave and saves it himself, or not.
+    if (splitsOneTempo(was, next)) {
+      setAutoSaid({ contentId: fittedOn, grid: next, result: SPLIT })
+      return
+    }
+    if (!alone || verdict.beforeMs === null) return
+    // Only the draft that was judged is saved unasked, cues and all.
     const shown = latest.current
     if (
       !sameGrid(shown.grid, next) ||
@@ -2062,6 +2292,10 @@ function Editing({
   const unsavedTracks = [...unsavedSet].filter(savable).length
   const [savingAll, setSavingAll] = useState(false)
   const saveAll = async () => {
+    if (acceptingRef.current) {
+      saveAfterAccept.current = 'all'
+      return
+    }
     const draft = finishGridJump()
     setSavingAll(true)
     try {
@@ -2075,6 +2309,13 @@ function Editing({
       setSavingAll(false)
     }
   }
+  useEffect(() => {
+    const then = saveAfterAccept.current
+    if (accepting || then === null) return
+    saveAfterAccept.current = null
+    if (then === 'all') void saveAll()
+    else if (!unchanged && !blocked) void saveWith(then)
+  })
   const savableUnsaved = new Set([...unsavedSet].filter(savable))
   const saveAllLabel = tr(saveAllKey(savableUnsaved), { count: unsavedTracks })
   // The body names only this track's program, so the menu line may drop the program only
@@ -2137,8 +2378,8 @@ function Editing({
       <button
         type="button"
         data-testid="cues-save"
-        disabled={unchanged || blocked || saving}
-        data-filled={!unchanged}
+        disabled={nothingToSave || blocked || saving}
+        data-filled={!nothingToSave}
         aria-label={saveLabel}
         onClick={() => void saveWith(saveThen)}
         // Full screen draws it as a bare word, as the mix decks draw Cue: faint with nothing to
@@ -2148,7 +2389,7 @@ function Editing({
         className={`press grid shrink-0 whitespace-nowrap text-xs font-semibold ${
           maximized ? 'h-8 rounded-l-lg px-3' : 'h-6 rounded-l-md px-2.5'
         } ${
-          unchanged
+          nothingToSave
             ? maximized
               ? 'text-fg-dim opacity-40'
               : 'text-fg-dim'
@@ -2184,10 +2425,10 @@ function Editing({
         className={`press flex shrink-0 items-center text-xs font-semibold tabular-nums disabled:opacity-40 ${
           maximized
             ? `h-8 gap-0.5 rounded-r-lg pr-2 pl-1.5 hover:bg-[var(--color-hover)] ${
-                unchanged ? 'text-fg-dim hover:text-fg' : 'text-[var(--color-accent)]'
+                nothingToSave ? 'text-fg-dim hover:text-fg' : 'text-[var(--color-accent)]'
               }`
             : `h-6 w-[18px] justify-center rounded-r-md border-l ${
-                unchanged
+                nothingToSave
                   ? 'border-[var(--color-line-strong)] text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg'
                   : 'border-[var(--color-accent)]/25 bg-[var(--color-accent-soft)] text-[var(--color-accent)] hover:bg-[var(--color-accent)]/25'
               }`
@@ -2215,7 +2456,7 @@ function Editing({
               onClick={() => {
                 saveMenu.setOpen(false)
                 onSaveThen?.(mode)
-                if (!unchanged && !blocked && !saving) void saveWith(mode)
+                if (!nothingToSave && !blocked && !saving) void saveWith(mode)
               }}
               className={`${SPLIT_ITEM} gap-3 whitespace-nowrap ${
                 mode === saveThen ? 'font-medium text-[var(--color-accent)]' : ''
@@ -2347,14 +2588,27 @@ function Editing({
       data-testid="cues-auto-accept"
       aria-label={acceptLabel}
       aria-disabled={!acceptFits || undefined}
+      aria-busy={accepting || undefined}
       onClick={() => {
         acceptProposals()
         focusEditor()
       }}
-      className="press flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-[var(--color-accent)] px-2.5 font-semibold text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] aria-disabled:opacity-40"
+      className="press relative flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-[var(--color-accent)] px-2.5 font-semibold text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] aria-disabled:opacity-40"
     >
       <Tooltip label={acceptLabel} hint={formatShortcut(['enter'], isMacOS())} />
-      {tr('editor.cues.auto.acceptOne')}
+      {accepting && (
+        <Loader2
+          data-testid="cues-auto-accept-spinner"
+          className="absolute inset-0 m-auto h-3 w-3 animate-spin"
+          aria-hidden="true"
+        />
+      )}
+      <span
+        data-testid="cues-auto-accept-label"
+        style={accepting ? { visibility: 'hidden' } : undefined}
+      >
+        {tr('editor.cues.auto.acceptOne')}
+      </span>
     </button>
   )
   const discardProposals = () => {
@@ -2431,7 +2685,12 @@ function Editing({
       data-testid="cues-auto-mark"
       aria-busy={readingAudio || undefined}
       disabled={!autoMarkEnabled}
-      onClick={() => autoMark()}
+      // Clicked, it would keep the focus and Return would press it again instead of accepting
+      // the suggestions, as the grid toggle beside Accept hands it back too.
+      onClick={() => {
+        autoMark()
+        focusEditor()
+      }}
       // Full screen draws it as a word in the accent with its icon, no fill, as the mix decks
       // draw their controls; the folded row keeps the fill.
       className={`press relative flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs font-semibold disabled:opacity-40 ${
@@ -2469,7 +2728,7 @@ function Editing({
       type="button"
       data-testid="cues-fit-grid"
       data-needs-fix={asksForAuto ? 'true' : undefined}
-      aria-busy={fitPending || undefined}
+      aria-busy={fitPending || judgingShown || undefined}
       disabled={!state.grid || !gridFit}
       onClick={() =>
         state.grid &&
@@ -2480,20 +2739,36 @@ function Editing({
       }
       className={`press relative flex shrink-0 items-center gap-1.5 whitespace-nowrap border border-[var(--color-line-strong)] text-xs font-medium text-fg-muted hover:bg-[var(--color-hover)] disabled:opacity-40 data-[needs-fix=true]:border-[var(--color-accent)] data-[needs-fix=true]:bg-[var(--color-accent)] data-[needs-fix=true]:font-semibold data-[needs-fix=true]:text-[var(--color-on-accent)] ${autoHeight}`}
     >
-      <Tooltip label={gridOff ?? tr('editor.cues.grid.autoHint')} />
-      {fitPending && (
+      <Tooltip label={gridOff ?? fitSaid?.label ?? tr('editor.cues.grid.autoHint')} />
+      {(fitPending || judgingShown) && (
         <Loader2
           data-testid="cues-fit-grid-spinner"
           className="absolute inset-0 m-auto h-3 w-3 animate-spin text-fg-faint"
           aria-hidden="true"
         />
       )}
+      {/* Lit, the label goes bold: its bold width is kept unlit too, so the button never
+          changes size when it lights up. */}
       <span
-        data-testid="cues-fit-grid-label"
-        style={fitPending ? { visibility: 'hidden' } : undefined}
+        className="grid"
+        style={fitPending || judgingShown ? { visibility: 'hidden' } : undefined}
       >
-        {tr('editor.cues.grid.fit')}
+        <span
+          data-testid="cues-fit-grid-sizer"
+          aria-hidden="true"
+          className="invisible col-start-1 row-start-1 font-semibold"
+        >
+          {tr('editor.cues.grid.fit')}
+        </span>
+        <span data-testid="cues-fit-grid-label" className="col-start-1 row-start-1">
+          {tr('editor.cues.grid.fit')}
+        </span>
       </span>
+      {/* The reason's dot sits in the corner over the gap this keeps after the label: laid
+          over the label it covered its last letter. Kept with no dot too, so the button is
+          as wide with a reason as without. */}
+      <span data-testid="cues-fit-grid-said-room" aria-hidden="true" className="w-0 shrink-0" />
+      {fitSaid && <AutoSaid testid="cues-fit-grid-said" said={fitSaid} />}
     </button>
   )
   const actions = (
@@ -3301,8 +3576,9 @@ function Editing({
                               disabledReason={gridOff}
                               measuredBpm={provisional?.bpm}
                               fit={gridFit}
-                              measuring={measuringFit}
+                              measuring={measuringFit || judgingShown}
                               needsFix={asksForAuto}
+                              said={fitSaid}
                               playheadMs={playheadMs}
                               livePlayheadMs={head.get}
                               onChange={setGrid}

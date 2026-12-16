@@ -244,13 +244,11 @@ export function sampleIds(
 export type Verdict = 'fine' | 'shifted' | 'partial' | 'tempo' | 'unmeasured'
 export type Outcome =
   | 'untouched'
-  // The fit is the grid rekordbox already stores: the batch saves nothing and takes the track as
-  // fine (cueGridBatch.ts:99-105), so it counts as left alone, and apart, to show how often.
-  | 'same'
   | 'saved'
   | 'tempo'
   | 'cueJump'
   | 'noBetter'
+  | 'split'
   | 'gate'
   | 'unmeasured'
 export type FailKind = 'noAnalysis' | 'noFile' | 'analysisRead' | 'audio' | 'timeout'
@@ -338,11 +336,11 @@ export function emptyTally(engine: string): Tally {
     before: { fine: 0, shifted: 0, partial: 0, tempo: 0, unmeasured: 0 },
     outcome: {
       untouched: 0,
-      same: 0,
       saved: 0,
       tempo: 0,
       cueJump: 0,
       noBetter: 0,
+      split: 0,
       gate: 0,
       unmeasured: 0,
     },
@@ -453,13 +451,13 @@ export function reportOf(tally: Tally, inCopy: number): string[] {
     row('sin medir', t.before.unmeasured, gridded),
     '',
     'Qué haría Auto',
-    row('la deja como está', t.outcome.untouched + t.outcome.same, gridded),
-    row('de ellas, ajuste igual a lo guardado', t.outcome.same, gridded),
+    row('la deja como está', t.outcome.untouched, gridded),
     row('la guarda', saved, gridded),
     row('la guarda sobre una rejilla bloqueada', t.savedLocked, gridded),
     row('a revisar por otro tempo', t.outcome.tempo, gridded),
     row('a revisar porque un cue salta', t.outcome.cueJump, gridded),
     row('a revisar porque no mejora', t.outcome.noBetter, gridded),
+    row('a revisar porque la partiría en tramos', t.outcome.split, gridded),
     row('a revisar porque la rejilla no se puede editar', t.outcome.gate, gridded),
     row('sin medir', t.outcome.unmeasured, gridded),
     '',
@@ -600,7 +598,8 @@ async function batchPass(
   fitted: EditableGrid | null
 }> {
   const kicks = grid.map((b) => b.ms)
-  const checkOf = async (beats: number[]) => measuredCheckOf(await heard.auditOf(beats), kicks)
+  const checkOf = async (beats: number[], on = kicks) =>
+    measuredCheckOf(await heard.auditOf(beats), on)
   const before = await checkOf(kicks)
   const verdict: Verdict =
     before === null ? 'unmeasured' : (gridVerdictOf(before, TOLERANCE_MS)?.kind ?? 'fine')
@@ -632,6 +631,7 @@ async function batchPass(
     durationMs: read.durationMs,
     toleranceMs: TOLERANCE_MS,
     zones: true,
+    wholeMs: true,
     checkOf,
   })
   if (result.kind === 'adjusted') return { before: verdict, result, fitted: result.draft.grid }
@@ -649,8 +649,6 @@ const outcomeOf = (result: GridAdjustResult | { kind: 'gate' }): Outcome => {
   switch (result.kind) {
     case 'fine':
       return 'untouched'
-    case 'same':
-      return 'same'
     case 'adjusted':
       return 'saved'
     case 'review':
@@ -680,7 +678,7 @@ export async function gridReading(
     // Saved, rekordbox holds the new grid, each beat floored to the millisecond
     // (src/main/anlzWrite.ts:36-40), and the cues as Auto moved them: the next press starts from
     // there as from any other grid. The batch itself skips a track it adjusted while it keeps that
-    // grid (cueGridBatch.ts:152-157), so this measures how stable the fit is.
+    // grid (cueGridBatch.ts:162-167), so this measures how stable the fit is.
     const held = after.map((b) => ({ ms: Math.floor(b.ms + 1e-6), beat: b.beat }))
     const again = await batchPass(heard, held, wantedOfDraft(first.result.draft.cues), loops, read)
     secondPassMoves =

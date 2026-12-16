@@ -52,6 +52,7 @@ import {
   type CueProgram,
   type DjProgram,
   exportsUsbOn,
+  programOf,
   type WritableProgram,
 } from '../shared/djProgram'
 import { errorWithKey } from '../shared/errorKeys'
@@ -184,6 +185,7 @@ import { createFileSignatures } from './fileSignatures'
 import { underTheOpenCollection } from './gridReviewCollection'
 import { registerGridReviewIpc } from './gridReviewIpc'
 import { createGridReviewStore } from './gridReviewStore'
+import { createHandGridReview } from './handGridReview'
 import { createMenuT, resolveMenuLocale } from './i18n'
 import { fileIdentity, isSameFile, looksLikeSameFile, removeRenamedOriginal } from './inplace'
 import { createKeepAwake } from './keepAwake'
@@ -829,6 +831,11 @@ const analyseRekordboxAdditions = analyseAdditions({
   writable: async (at) => readRekordbox(at, await keyOf(at), 'rekordbox7', undefined),
   rested: releaseOwnAnalysisThread,
 })
+const reviewHandGrids = createHandGridReview({
+  read: (contentId) => cueSources[programOf(contentId)].trackCues(contentId),
+  accept: (ref, gridFingerprint) => gridReviewStore.accept(ref, gridFingerprint),
+  changed: () => broadcast('gridReviews:changed', null),
+})
 const queueSettled: ProgramQueueDeps['settled'] = (program, result) => {
   queueChecks.settled(program, result)
   // Every write of the rekordbox queue ends here, the one a batch asks for at once and the
@@ -836,6 +843,9 @@ const queueSettled: ProgramQueueDeps['settled'] = (program, result) => {
   noteSettled(program, result, awaiting, rekordboxQueueWatch)
   void analyseRekordboxAdditions(settledAdditions(program, result))
   void autoMarker.settled(program, result)
+  reviewHandGrids(result).catch((err) =>
+    log.warn(`hand-saved grids could not be taken as reviewed: ${String(err)}`),
+  )
 }
 const queueDiscarded = (program: CueProgram): void => {
   queueChecks.discarded(program)

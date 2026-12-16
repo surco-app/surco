@@ -17,7 +17,7 @@ import type { ReplacedEntry } from '../../../shared/toReview'
 import type { QueuedCues, SaveCuesRequest, TrackCues } from '../../../shared/types'
 import '../i18n'
 import { resetEditorSections } from '../hooks/useEditorSections'
-import { cueDraftKey, keepDraft, resetCueSession } from '../lib/cueSession'
+import { cueDraftKey, keepDraft, keepGridAdjust, resetCueSession } from '../lib/cueSession'
 import { SettingsProvider } from '../lib/settingsContext'
 import { takeShortcutUndo } from '../lib/shortcutUndo'
 import { type ApiOverrides, installApi } from '../test/api'
@@ -473,5 +473,107 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
     fireEvent.click(screen.getByTestId('grid-review-done'))
     await waitFor(() => expect(gridReviews.accept).toHaveBeenCalled())
     expect(reviewReplaced).not.toHaveBeenCalled()
+  })
+})
+
+// A grid the DJ moved and saved himself is his look at it: the next batch must not lay its own
+// fit over it. The save carries the mark, and main takes the grid as reviewed once the program
+// has written it (handGridReview.ts), which with the program open is only after it closes.
+describe('a grid the DJ saved by hand', () => {
+  const SPLIT: GridReviewEntry = { ...ASIDE, state: { kind: 'aside', reason: { kind: 'split' } } }
+  const MOVED: EditableGrid = { bpm: 120, anchorMs: 5 }
+  const moveAndSave = async () => {
+    await ready()
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    fireEvent.click(await screen.findByTestId('cues-grid-right'))
+  }
+
+  // The store as the code before the mark left it after his Save is the reference: the entry
+  // of the track gone, every other entry kept, nothing accepted from here, one save. The mark
+  // on the request is all that may differ.
+  it.each([
+    ['no entry', []],
+    ['an adjusted entry', [ADJUSTED]],
+    ['an entry set aside', [ASIDE]],
+    ['an entry set aside for a split', [SPLIT]],
+  ])(
+    'marks his grid and loses nothing the save did not lose already on a track with %s',
+    async (_, own) => {
+      const { gridReviews, reviews, save } = setup({ entries: [OF_ANOTHER, ...own] })
+      await moveAndSave()
+      fireEvent.click(screen.getByTestId('cues-save'))
+      await waitFor(() => expect(save).toHaveBeenCalled())
+      await settled()
+      await settled()
+      expect(reviews.entries).toEqual([OF_ANOTHER])
+      expect(reviews.accepted).toEqual({})
+      expect(gridReviews.accept).not.toHaveBeenCalled()
+      expect(save).toHaveBeenCalledTimes(1)
+      expect(save.mock.calls[0][0]).toEqual([
+        expect.objectContaining({ contentId: '103', grid: MOVED, handGridIn: '' }),
+      ])
+    },
+  )
+
+  it('marks nothing on a save of cues alone', async () => {
+    const { save } = setup({ entries: [ASIDE] })
+    await ready()
+    fireEvent.mouseDown(screen.getByTestId('cue-wave'), { button: 0, clientX: 128 })
+    fireEvent.mouseUp(window, { clientX: 128 })
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'Enter' })
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(save).toHaveBeenCalled())
+    expect(save.mock.calls[0][0][0].grid).toBeUndefined()
+    expect(save.mock.calls[0][0][0].handGridIn).toBeUndefined()
+  })
+
+  // Save all writes the tracks he left changes on too: each grid he moved there is his.
+  // Save all writes the tracks he left changes on too: each grid he moved there is his. A
+  // fit the batch kept on a track, untouched since, is Surco's grid and nobody looked at it.
+  it('marks every grid he moved among the tracks Save all writes, and neither the batch fit nor a track of cues alone', async () => {
+    const kept = (id: string, grid: EditableGrid) => {
+      const draft = {
+        ...startDraft([{ id: 'c1', ms: 64000, kind: 1, color: 0 }], 'mine', [], NEW, 'g-f0', NEW),
+        grid,
+      }
+      keepDraft(id, cueDraftKey(id, AS_LEFT.fingerprint, null), draft, {
+        path: `/m/${id}.wav`,
+        label: id,
+        fingerprint: AS_LEFT.fingerprint,
+      })
+      return draft
+    }
+    kept('104', MOVED)
+    kept('105', NEW)
+    keepGridAdjust('106', { kind: 'adjusted', before: null, after: kept('106', MOVED) })
+    const { save } = setup({ entries: [] })
+    await moveAndSave()
+    fireEvent.click(screen.getByTestId('cues-save-more'))
+    fireEvent.click(screen.getByTestId('cues-save-all'))
+    await waitFor(() => expect(save).toHaveBeenCalled())
+    const marked = Object.fromEntries(
+      save.mock.calls[0][0].map((r) => [r.contentId, r.handGridIn ?? null]),
+    )
+    expect(marked).toEqual({ '103': '', '104': '', '105': null, '106': null })
+  })
+
+  // With rekordbox open, Auto's grid waits in the queue and the track opens on it. A save of
+  // his cues carries that grid, which is still Auto's.
+  it("marks nothing on a save of his cues over Auto's grid waiting in the queue", async () => {
+    const queued: QueuedCues = {
+      wanted: [{ id: 'c1', ms: 32000, kind: 1, color: 0 }],
+      fingerprint: AS_LEFT.fingerprint,
+      grid: MOVED,
+      gridFingerprint: 'g-left',
+    }
+    const { save } = setup({ entries: [], queued })
+    await ready()
+    fireEvent.mouseDown(screen.getByTestId('cue-wave'), { button: 0, clientX: 128 })
+    fireEvent.mouseUp(window, { clientX: 128 })
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'Enter' })
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(save).toHaveBeenCalled())
+    expect(save.mock.calls[0][0][0].grid).toEqual(MOVED)
+    expect(save.mock.calls[0][0][0].handGridIn).toBeUndefined()
   })
 })

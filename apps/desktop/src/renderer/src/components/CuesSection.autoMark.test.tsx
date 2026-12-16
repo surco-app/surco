@@ -914,6 +914,16 @@ describe('accepting Auto marcar', () => {
     expect(screen.getByTestId('cues-editor')).toHaveFocus()
   })
 
+  // Clicked with the mouse, Auto mark kept the focus, so Return pressed it again instead of
+  // accepting the suggestions it had just laid.
+  it('gives the focus back to the editor after Auto mark, so Return accepts what it laid', async () => {
+    setup()
+    await ready()
+    await wordsLoaded()
+    press('cues-auto-mark')
+    expect(screen.getByTestId('cues-editor')).toHaveFocus()
+  })
+
   // rekordbox shows only the first 10 CALLs of a track, and an accepted drop needs its own:
   // with no room the suggestions stay waiting for an answer rather than vanishing unplaced.
   it('greys out accepting at ten CALLs and keeps the suggestions when it is tried', async () => {

@@ -2195,6 +2195,10 @@ export interface SaveCuesRequest {
   provisional?: true
   grid?: EditableGrid
   gridFingerprint?: string
+  // A grid the DJ moved and saved himself, with the collection as the renderer names it: once
+  // the program has it, it is taken as reviewed there. Riding on the request, it waits in the
+  // queue with it and goes when a later save of the track replaces it.
+  handGridIn?: string
 }
 
 export interface SaveCommentRequest {

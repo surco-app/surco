@@ -1,6 +1,8 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import log from 'electron-log/main'
+import { type EditableGrid, sameGrid } from '../shared/gridEdit'
+import type { GridRef } from '../shared/gridReview'
 import type {
   RekordboxEditRefusal,
   RekordboxQueueItem,
@@ -109,7 +111,14 @@ export type QueueApply =
       // Of tracks, those only Surco's own analysis wrote; there whenever the batch held one.
       analysed?: number
       outcomes: OpOutcome[]
+      // The grids the DJ moved and saved himself that this write took (handGridIn).
+      handGrids?: HandGrid[]
     }
+
+export interface HandGrid {
+  ref: GridRef
+  grid: EditableGrid
+}
 
 export interface RekordboxQueue<R extends QueuedRepoint = RekordboxRepoint> {
   enqueue: (ops: QueueOp[], repoints?: R[]) => void
@@ -147,6 +156,20 @@ export const COLLECTION_WIDE: ReadonlySet<string> = new Set([
   'unreadable',
   'write-failed',
 ])
+
+// A later save of the same track replaces the earlier one whole. A save of his cues alone
+// over his queued grid carries that grid with no mark of its own, and he never took it back.
+function keptHandGrid(earlier: QueueOp, later: QueueOp): QueueOp {
+  return earlier.kind === 'cues' &&
+    later.kind === 'cues' &&
+    earlier.handGridIn !== undefined &&
+    later.handGridIn === undefined &&
+    later.grid !== undefined &&
+    earlier.grid !== undefined &&
+    sameGrid(earlier.grid, later.grid)
+    ? { ...later, handGridIn: earlier.handGridIn }
+    : later
+}
 
 export function keyOf(op: QueueOp): string {
   if (op.kind === 'track') return `track:${op.path}`
@@ -578,6 +601,11 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
         })
       : []
     const cues = appliedOps.flatMap((op) => (op?.kind === 'cues' ? [op.path] : []))
+    const handGrids = appliedOps.flatMap((op) =>
+      op?.kind === 'cues' && op.handGridIn !== undefined && op.grid
+        ? [{ ref: { collection: op.handGridIn, contentId: op.contentId }, grid: op.grid }]
+        : [],
+    )
     // From every outcome of the batch, not only the kept ones: an op discarded while the write
     // was in flight may already have had its row inserted.
     const added = result.outcomes.flatMap((o) => {
@@ -597,6 +625,7 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
       ...(unfiled.length > 0 && { unfiled }),
       ...(ops.some((op) => op.kind === 'analysis') && { analysed }),
       outcomes,
+      ...(handGrids.length > 0 && { handGrids }),
     }
   }
 
@@ -643,7 +672,7 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
         if (at === undefined) {
           placeOf.set(keyOf(op), q.ops.length)
           q.ops.push(op)
-        } else q.ops[at] = op
+        } else q.ops[at] = keptHandGrid(q.ops[at], op)
       }
       if (ops.length > 0) opsChanged(q)
       save()

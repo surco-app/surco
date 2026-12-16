@@ -51,6 +51,18 @@ const saved = (p90: number, over: Partial<GridMetrics> = {}): GridMetrics =>
     ...over,
   })
 
+// Left for review with the grid Auto would lay measured as if it were saved.
+const laid = (
+  review: NonNullable<GridMetrics['review']>,
+  p90 = 2,
+  over: Partial<GridMetrics> = {},
+): GridMetrics => saved(p90, { outcome: 'review', review, kept: true, ...over })
+
+const splitRun = (p90: number, over: Partial<GridMetrics> = {}): RecipeRun['grid'] => ({
+  'zones-batch': laid('split', p90),
+  'zones-editor': laid('split', p90, over),
+})
+
 const cues = (over: Partial<CueMetrics['cues']> = {}, perfect = true): CueMetrics => ({
   drops: { expected: 2, found: 2, right: 2, sure: 0, sureRight: 0 },
   cues: {
@@ -316,6 +328,36 @@ describe('meetsExpectation', () => {
     const verdict = meetsExpectation(recipe('a'), run, 'grid')
     expect(verdict.met).toBe(false)
     expect(verdict.why.join(' ')).toContain('single-editor-0')
+  })
+
+  // A recipe set aside for the split must not start going to review for another reason unseen.
+  it('misses a review for another reason than the one the recipe expects', () => {
+    const split = recipe('a', { expect: { before: 'shifted', outcome: 'review', review: 'split' } })
+    const run = recipeRun('a', {
+      grid: {
+        'zones-batch': laid('noBetter'),
+        'zones-editor': laid('split', 2),
+      },
+    })
+    const verdict = meetsExpectation(split, run, 'grid')
+    expect(verdict.met).toBe(false)
+    expect(verdict.why.join(' ')).toContain('noBetter')
+    expect(meetsExpectation(split, recipeRun('a', { grid: splitRun(2) }), 'grid').met).toBe(true)
+  })
+
+  // The batch leaves the split for the DJ, and one Save writes the grid the editor laid: that
+  // grid is held to the tolerance and the step a saved one is.
+  it('holds the split the editor lays to what a saved grid must meet', () => {
+    const split = recipe('a', {
+      expect: { before: 'shifted', outcome: 'review', review: 'split', jumpAfterMaxMs: 2 },
+    })
+    const far = meetsExpectation(split, recipeRun('a', { grid: splitRun(19.9) }), 'grid')
+    expect(far.met).toBe(false)
+    expect(far.why.join(' ')).toContain('19.9')
+    const stepped = recipeRun('a', { grid: splitRun(2, { jumpAfterMs: 30.5 }) })
+    expect(meetsExpectation(split, stepped, 'grid').met).toBe(false)
+    const missing = recipeRun('a', { grid: { 'zones-batch': laid('split', 2) } })
+    expect(meetsExpectation(split, missing, 'grid').met).toBe(false)
   })
 
   it('reads only the reference caller for the rest of the rule', () => {

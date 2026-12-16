@@ -42,6 +42,35 @@ function GridGroup({
     </fieldset>
   )
 }
+export type AutoSaidState = { tone: 'on' | 'aside' | 'unmeasured'; label: string }
+
+const SAID_MARK: Record<AutoSaidState['tone'], string> = {
+  on: 'bg-good',
+  aside: 'bg-warn',
+  unmeasured: 'border border-[var(--color-fg-faint)]',
+}
+
+// Why the last Auto left the grid as it was, or left the split it laid unsaved, as the batch
+// marks its rows: a dot in the button's corner, laid over it so the button never changes
+// size, and the words for a screen reader and the tooltip.
+export function AutoSaid({
+  testid,
+  said,
+}: {
+  testid: string
+  said: AutoSaidState
+}): React.JSX.Element {
+  return (
+    <span
+      data-testid={testid}
+      data-tone={said.tone}
+      className={`absolute top-1 right-1 h-1.5 w-1.5 rounded-full ${SAID_MARK[said.tone]}`}
+    >
+      <span className="sr-only">{said.label}</span>
+    </span>
+  )
+}
+
 const ICON =
   'press flex h-7 w-7 items-center justify-center rounded-md text-fg-dim transition-colors enabled:hover:bg-[var(--color-hover)] hover:text-fg disabled:opacity-40'
 const MENU_ITEM =
@@ -78,6 +107,7 @@ export function CueGridControls({
   measuredBpm,
   fit,
   needsFix,
+  said = null,
   playheadMs,
   livePlayheadMs,
   onChange,
@@ -100,6 +130,7 @@ export function CueGridControls({
   measuredBpm?: number
   fit: GridFit | null
   needsFix: boolean
+  said?: AutoSaidState | null
   playheadMs: number
   // Where the playhead is at a press. Playing, the controls are drawn again only when what they
   // show changes, so `playheadMs` can be seconds of playing old by then.
@@ -282,9 +313,9 @@ export function CueGridControls({
           // A bare word at rest, as the mix decks draw their controls; the accent fill is a warning
           // to act on. One weight in both states, so Auto keeps its width when the warning lights.
           // The margin keeps that fill off the BPM field, which it otherwise all but touches.
-          className="press relative ml-1.5 flex h-7 items-center rounded-md px-2 text-xs font-semibold text-fg-muted transition-colors enabled:hover:bg-[var(--color-hover)] disabled:opacity-40 data-[needs-fix=true]:bg-[var(--color-accent)] data-[needs-fix=true]:enabled:hover:bg-[var(--color-accent)] data-[needs-fix=true]:text-[var(--color-on-accent)]"
+          className="press relative ml-1.5 flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-semibold text-fg-muted transition-colors enabled:hover:bg-[var(--color-hover)] disabled:opacity-40 data-[needs-fix=true]:bg-[var(--color-accent)] data-[needs-fix=true]:enabled:hover:bg-[var(--color-accent)] data-[needs-fix=true]:text-[var(--color-on-accent)]"
         >
-          {!disabledReason && <Tooltip label={tr('editor.cues.grid.autoHint')} />}
+          {!disabledReason && <Tooltip label={said?.label ?? tr('editor.cues.grid.autoHint')} />}
           {measuring && (
             <Loader2
               data-testid="cues-grid-auto-spinner"
@@ -298,9 +329,20 @@ export function CueGridControls({
           >
             {tr('editor.cues.grid.auto')}
           </span>
+          {/* The reason's dot sits in the corner over the gap this keeps after the label: laid
+              over the label it covered its last glyph. Kept with no dot too, so Auto is as wide
+              with a reason as without. */}
+          <span
+            data-testid="cues-grid-auto-said-room"
+            aria-hidden="true"
+            className="w-0 shrink-0"
+          />
+          {said && <AutoSaid testid="cues-grid-auto-said" said={said} />}
         </button>
       </GridGroup>
-      {/* The whole deck line needs up to 1,209 px, in Japanese. Narrower, the fine
+      {/* The whole deck line needs 1,221 px, in Japanese, measured in the app; no part of it
+          changes width with its state (the offsets keep the width of −888, Auto of its reason
+          dot), so that is its widest. Narrower, the fine
           tools fold behind one button and the same buttons open as a panel over it, so the
           line never runs off the window at its smallest size. Read from the window, 73 px
           wider than the line in the full editor as measured in the app, and not from a container query,
@@ -317,7 +359,7 @@ export function CueGridControls({
             setFineOpen((open) => !open)
             onDone?.()
           }}
-          className={`${ICON} aria-expanded:text-[var(--color-accent)] data-[armed=true]:text-[var(--color-accent)] min-[1289px]:hidden`}
+          className={`${ICON} aria-expanded:text-[var(--color-accent)] data-[armed=true]:text-[var(--color-accent)] min-[1295px]:hidden`}
         >
           <Tooltip label={tr('editor.cues.grid.fine')} />
           <svg width="16" height="14" viewBox="0 0 16 14" aria-hidden="true">
@@ -334,7 +376,7 @@ export function CueGridControls({
         <div
           data-testid="cues-grid-fine-panel"
           data-open={fineOpen ? 'true' : 'false'}
-          className={`${FLOAT_SURFACE} ${fineOpen ? 'animate-pop-flat' : ''} absolute bottom-full left-1/2 z-20 mb-2 hidden origin-bottom -translate-x-1/2 items-center gap-x-3 p-1.5 data-[open=true]:flex min-[1289px]:static min-[1289px]:mb-0 min-[1289px]:flex min-[1289px]:translate-x-0 min-[1289px]:bg-transparent min-[1289px]:p-0 min-[1289px]:shadow-none`}
+          className={`${FLOAT_SURFACE} ${fineOpen ? 'animate-pop-flat' : ''} absolute bottom-full left-1/2 z-20 mb-2 hidden origin-bottom -translate-x-1/2 items-center gap-x-3 p-1.5 data-[open=true]:flex min-[1295px]:static min-[1295px]:mb-0 min-[1295px]:flex min-[1295px]:translate-x-0 min-[1295px]:bg-transparent min-[1295px]:p-0 min-[1295px]:shadow-none`}
         >
           <GridGroup testid="cues-grid-move" label={tr('editor.cues.grid.groupMove')}>
             <button

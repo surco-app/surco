@@ -100,6 +100,26 @@ describe('evaluateFlow', () => {
     expect(cues()).toEqual([0])
   })
 
+  // A rule can walk forward from a phrase the grid starts in the silence before the music. The
+  // repetitions in the silence start the deck on nothing and go, but the walk goes on into the
+  // music, where the ones that sound are the cues the DJ asked for.
+  it('skips the repetitions of a forward walk that fall before the sound starts and places the ones after', () => {
+    const fromIntro = flow(
+      rule({ from: 'intro', direction: 'forward', bars: 1, repeat: 4, when: 'always' }),
+    )
+    const silentIntro = track({ phrases: [{ ms: 0, kind: 'intro' }], soundFromMs: beat(2) })
+    expect(evaluateFlow(fromIntro, silentIntro).cues.map((c) => [c.ms, c.repetition])).toEqual([
+      [beat(2), 2],
+      [beat(3), 3],
+      [beat(4), 4],
+    ])
+    expect(
+      rejectedCues(fromIntro, silentIntro)
+        .filter((c) => c.ms < beat(8))
+        .map((c) => [c.ms, c.reason]),
+    ).toEqual([[beat(1), 'start']])
+  })
+
   it('keeps the first beat of the grid when the sound is said to start after its last beat', () => {
     const first = flow(rule({ from: 'first-beat', bars: 0, when: 'always' }))
     expect(evaluateFlow(first, track({ soundFromMs: 9e9 })).cues.map((c) => c.ms)).toEqual([0])

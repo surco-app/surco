@@ -263,6 +263,9 @@ function walkFlow(
   const { beats } = track
   if (beats.length === 0) return { cues: [], trimmed: [], rejected: [] }
   const drops = [...track.drops].sort((a, b) => a - b)
+  // The beats a grid draws in the silence before the music are off the track for a countdown:
+  // a hot cue there starts the deck on nothing.
+  const sounding = beats.indexOf(firstBeatOf(track))
   const placed: FlowCue[] = []
   const rejected: RejectedCue[] = []
   const freshCues = new Set<FlowCue>()
@@ -321,8 +324,13 @@ function walkFlow(
       const last = rule.repeat === 'edge' ? null : rule.repeat
       for (let k = 1; k <= times; k++) {
         const at = start + k * step
-        if (at < 0 || at >= beats.length) {
-          if (last !== null) reject(start, step, k, last, at < 0 ? 'start' : 'end')
+        // Walking forward from an origin in the silence, the next repetitions reach the music.
+        if (step > 0 && at < sounding) {
+          rejected.push({ ...cueOf(beats[at], k), reason: 'start' })
+          continue
+        }
+        if (at < sounding || at >= beats.length) {
+          if (last !== null) reject(start, step, k, last, at < sounding ? 'start' : 'end')
           break
         }
         const ms = beats[at]
@@ -481,11 +489,6 @@ export function validWantedSet(
   return { ok: true }
 }
 
-export type CueOutcome =
-  | { status: 'plan'; changes: CueChangeSet; hot: DrawnHotCue[] }
-  | { status: 'manual'; changes: CueChangeSet }
-  | { status: 'too-many'; needed: number }
-
 const near = (a: number, b: number): boolean => Math.abs(a - b) <= SAME_POSITION_MS
 
 export function isEmptyChange(changes: CueChangeSet): boolean {
@@ -603,17 +606,25 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
       fitsPlan([h.ms], hotOf(plan)) ||
       oldPlans.some((old) => fitsPlan([h.ms], hotOf(old))),
   )
+  // A drop the flow's own CALL lands on was left out of the marked drops as that CALL, so it is
+  // no drop the DJ took away: leaving every cue as it was keeps it, as the plan does.
+  const flowCall = (m: ExistingCue): boolean =>
+    plan.cues.some((c) => c.place === 'call' && near(c.ms, m.ms))
   if (!fits)
     return {
       status: 'manual',
       wanted: withinCalls(
-        [...memory.filter((m) => !removed.has(m.id)).map(keep), ...added, ...hot.map(keep)],
+        [
+          ...memory.filter((m) => !removed.has(m.id) || flowCall(m)).map(keep),
+          ...added,
+          ...hot.map(keep),
+        ],
         (c) => c.id === undefined,
         slots,
       ),
     }
 
-  const start = flow.rules.find((r) => r.from === 'first-beat')
+  const start = flow.rules.find((r) => r.from === 'first-beat' && r.place !== 'call')
   // The start cue Surco left on the first beat of the grid before it looked for the first one
   // that sounds. It is that same cue the plan now wants further in, so it is moved there: kept
   // where it was, the track would get a second start cue beside one that loads on silence.
@@ -728,27 +739,4 @@ export function diffCues(existing: ExistingCue[], wanted: WantedCue[]): CueChang
   }
   changes.remove = existing.filter((c) => !kept.has(c.id)).map((c) => c.id)
   return changes
-}
-
-export function cueChanges(
-  existing: ExistingCue[],
-  drops: number[],
-  previousDrops: number[],
-  beats: number[],
-  strong: StrongPart[],
-): CueOutcome {
-  const out = flowOutcome({
-    existing,
-    drops,
-    previousDrops,
-    beats,
-    strong,
-    phrases: [],
-    flow: MY_FLOW,
-  })
-  if (out.status === 'too-many') return out
-  const changes = diffCues(existing, out.wanted)
-  return out.status === 'manual'
-    ? { status: 'manual', changes }
-    : { status: 'plan', changes, hot: out.hot }
 }

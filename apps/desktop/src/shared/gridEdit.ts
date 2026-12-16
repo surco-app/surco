@@ -720,6 +720,21 @@ function bentFit(points: readonly Stretch[], fitPeriod: number) {
   return withoutTwins(points, cuts, line, fitPeriod)
 }
 
+// One tempo laid where the readings asked for no cut must still hold every one of them within a
+// jump. A tempo heard 0.15 % fast folds its readings into short parts minutes apart, and the
+// single line through them landed half a beat off over the gaps; the grid the track had is the
+// better guess then. The readings are folded to a quarter beat, so this cannot see a grid half a
+// beat off everywhere (the bench's known gap `half-beat`).
+function holdsEvery(grid: EditableGrid, fit: GridFit, points: readonly Stretch[]): boolean {
+  const fitPeriod = periodOf(fit.bpm)
+  return points.every((p) => {
+    const heard = fit.firstMs + p.d + Math.round((p.ms - fit.firstMs - p.d) / fitPeriod) * fitPeriod
+    const zone = zoneAt(grid, heard)
+    const off = heard - nearestOn(heard, zone.anchorMs, periodOf(zone.bpm))
+    return Math.abs(offbeatFolded(off, fitPeriod)) <= JUMP_MS
+  })
+}
+
 // rekordbox keeps a hundredth of a BPM per beat, so two zones that round alike read back as
 // one and the cut between them is lost on the next edit; they are fitted as one before saving.
 function withoutTwins(
@@ -769,7 +784,10 @@ export function autoFitGrid(
   const steady = kin === 'same' ? zonedStretches(fit) : []
   const fitPeriod = periodOf(fit.bpm)
   const { cuts, line } = bentFit(steady, fitPeriod)
-  if (cuts.length === 0) return fitGrid(base, fit, atMs, kicks, bars)
+  if (cuts.length === 0) {
+    const laid = fitGrid(base, fit, atMs, kicks, bars)
+    return holdsEvery(laid, fit, steady) ? laid : grid
+  }
   const lines = line.slopes.map((slope, segment) => ({
     period: fitPeriod * (1 + slope),
     phaseAt: (ms: number) => fit.firstMs + line.lineAt(segment, ms),

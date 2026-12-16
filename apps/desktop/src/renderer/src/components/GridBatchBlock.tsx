@@ -129,6 +129,8 @@ export function GridBatchBlock({
   // reconciles what the grids are with what a past run did. What Surco saved or set aside
   // is told by its entry in To review, so it reads the same after a restart.
   const rowOf = ({ contentId }: AutoMarkTarget, check: GridCheck | null | undefined) => {
+    // The run walks only tracks off the beats, and says what it did to each once it is over.
+    if (run?.ids.has(contentId)) return 'off'
     const entry = entryOf.get(contentId)
     if (entry) return isAdjusted(entry) ? 'adjusted' : 'aside'
     if (pending.has(contentId)) return 'pending'
@@ -140,7 +142,9 @@ export function GridBatchBlock({
   }
   const rows = targets.map((t, i) => rowOf(t, checks[i]))
   const inRow = (row: ReturnType<typeof rowOf>) => rows.filter((r) => r === row).length
-  const count = inRow('off')
+  // What the button announces and what the run walks: one list, so the two cannot drift.
+  const offTargets = targets.filter((_, i) => rows[i] === 'off')
+  const count = offTargets.length
   const listed = inRow('adjusted') + inRow('aside')
   // With To review hidden in Settings there is no list to send the DJ to, so the row names
   // the tracks itself: a count alone leaves them not knowing which ones Surco left.
@@ -153,7 +157,7 @@ export function GridBatchBlock({
   // undo is left for what has no entry there to act on.
   const undoable = pending.size > 0 || (inRow('adjusted') > 0 && !inReview)
   const selected = targets.flatMap((t) => entryOf.get(t.contentId) ?? [])
-  const adjust = () => void runGridBatch(queryClient, targets, settings)
+  const adjust = () => void runGridBatch(queryClient, offTargets, settings)
   const save = () =>
     runGridAction(async () => {
       const done = await saveAdjustedGrids(queryClient, targets, settings, 'pending')

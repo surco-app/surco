@@ -88,22 +88,13 @@ async function adjustOne(
     durationMs: read.durationMs,
     toleranceMs: settings.cueGridTolerance,
     zones: programOf(contentId) === 'rekordbox',
-    checkOf: (beats) =>
-      auditCheckOf(
-        contentId,
-        beats,
-        'high',
-        read.grid.map((b) => b.ms),
-      ),
+    wholeMs: programOf(contentId) === 'rekordbox',
+    checkOf: (beats, kicks = read.grid.map((b) => b.ms)) =>
+      auditCheckOf(contentId, beats, 'high', kicks),
   })
-  if (result.kind === 'same') {
-    // Surco judged this grid itself and found it on the kicks. Kept as accepted, like one the
-    // DJ takes as it is, the reading of the stored beats stops asking for a fix nobody can
-    // make, in the batch and in the list's filter, until the grid changes.
-    await window.api.gridReviews.accept(gridRefIn(settings, contentId), read.gridFingerprint)
-    return { kind: 'fine' }
-  }
-  if (result.kind !== 'adjusted') return result
+  // A split the batch leaves is still told as locked first: the lock is the DJ's own word.
+  const split = result.kind === 'review' && result.reason.kind === 'split'
+  if (result.kind !== 'adjusted' && !split) return result
   // A lock the DJ put is their word that the grid stays. The editor's Auto is pressed on one
   // track in front of them; the batch would write over it among many others.
   // What the DJ is changing on that track in Surco is their own work, lock or no lock. The
@@ -114,6 +105,7 @@ async function adjustOne(
     ? read
     : await client.fetchQuery({ ...trackCuesQuery(contentId), staleTime: 0 }).catch(() => read)
   if (!theirs && now?.gridLockedByDj) return { kind: 'review', reason: { kind: 'locked' } }
+  if (result.kind !== 'adjusted') return result
   keepDraft(
     contentId,
     cueDraftKey(contentId, read.fingerprint, queued),

@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { useSyncExternalStore } from 'react'
+import { gridReviewsQuery } from '../hooks/useGridReviews'
 import type { AutoMarkTarget } from './cueAutoMark'
 import {
   adjustGrids,
@@ -14,6 +15,9 @@ export interface GridBatchRun {
   index: number
   total: number
   label: string
+  // The tracks it walks: what it does to each is told once it is over, so none shows a
+  // state of the run on the way (a draft it is about to save, a save not yet in To review).
+  ids: ReadonlySet<string>
 }
 
 // What an action of the block answers with, for the lines under its rows.
@@ -96,14 +100,15 @@ export function runGridBatch(
   if (acting) return acting.then(() => ({ saved: null }))
   if (targets.length === 0) return Promise.resolve({ saved: null })
   const total = targets.length
+  const ids = new Set(targets.map((t) => t.contentId))
   saveFailed = false
   notListed = 0
   notBack = 0
-  tell({ index: 0, total, label: targets[0].label })
+  tell({ index: 0, total, label: targets[0].label, ids })
   const mine = (async () => {
     try {
       await adjustGrids(client, targets, settings, (index, target) =>
-        tell({ index, total, label: target.label }),
+        tell({ index, total, label: target.label, ids }),
       )
       const at = Date.now()
       await keepGridAsides(targets, settings, at)
@@ -116,6 +121,12 @@ export function runGridBatch(
       saveFailed = true
       return { saved: false }
     } finally {
+      // What it saved is told by its entries in To review, read again here before the run
+      // ends: the store's word that they changed comes later, and until then the tracks it
+      // saved read as off the beats again.
+      await client
+        .fetchQuery({ ...gridReviewsQuery, staleTime: 0 })
+        .catch((error) => window.api.logError(String(error)))
       running = null
       tell(null)
     }

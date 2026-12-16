@@ -9,7 +9,12 @@ import {
 import { rekordboxShiftMs } from '../../main/rekordboxTimeline'
 import { sameClockAudit, sameClockFit } from '../../main/sameClockGrid'
 import { TEMPO_SAMPLE_RATE } from '../../main/tempo'
-import { adjustGrid, type GridAdjustResult, judgeFitted } from '../../renderer/src/lib/gridAdjust'
+import {
+  adjustGrid,
+  type GridAdjustResult,
+  judgeAuto,
+  splitsOneTempo,
+} from '../../renderer/src/lib/gridAdjust'
 import { beatsKey, measuredCheckOf } from '../../renderer/src/lib/gridAuditCheck'
 import { quantizePoints, withCutFirstBeat } from '../../shared/cueBeats'
 import { type CueDraft, type DraftContext, startDraft } from '../../shared/cueDraft'
@@ -25,7 +30,6 @@ import {
   editableGridOf,
   type GridFit,
   gridBeats,
-  SAME_TEMPO_RATIO,
 } from '../../shared/gridEdit'
 import type { GridSignals } from '../../shared/gridSure'
 import { programGridOf } from './programGrid'
@@ -43,7 +47,7 @@ export type Errors = { p50: number; p90: number; max: number }
 export interface GridMetrics {
   before: 'fine' | 'shifted' | 'partial' | 'tempo' | 'unmeasured'
   outcome: 'untouched' | 'saved' | 'review' | 'unmeasured'
-  review?: 'tempo' | 'cueJump' | 'noBetter'
+  review?: 'tempo' | 'cueJump' | 'noBetter' | 'split'
   kept: boolean // the app left the program's grid as it was
   errorBeforeMs: Errors | null // each grid line to its nearest true beat
   errorAfterMs: Errors | null
@@ -57,7 +61,7 @@ export interface GridMetrics {
   savedWorse: boolean // saved and worse than before by more than WORSE_SAVE_SLACK_MS in either direction
   // For the editor this is real: the DJ may press Auto again on the grid it saved. The batch
   // skips a track it adjusted while the track keeps that grid
-  // (src/renderer/src/lib/cueGridBatch.ts:152-157), so for it this measures how stable the fit
+  // (src/renderer/src/lib/cueGridBatch.ts:162-167), so for it this measures how stable the fit
   // is, not anything the app does.
   secondPassMoves: boolean
   own: { p90: number; barRight: boolean; signals: GridSignals | null } | null
@@ -316,7 +320,8 @@ async function batchPass(
   toleranceMs: number,
 ): Promise<Pass> {
   const { draft, ctx, kicks } = session
-  const checkOf = async (beats: number[]) => measuredCheckOf(await auditOf(heard, beats), kicks)
+  const checkOf = async (beats: number[], on = kicks) =>
+    measuredCheckOf(await auditOf(heard, beats), on)
   const before = await checkOf(kicks)
   if (draft.grid === null) return { before, result: { kind: 'unmeasured' }, fitted: null }
   const gridded = { ...draft, grid: draft.grid }
@@ -333,6 +338,8 @@ async function batchPass(
     durationMs: truth.durationMs,
     toleranceMs,
     zones,
+    // The zones variants stand for rekordbox, which writes each beat to the millisecond.
+    wholeMs: zones,
     checkOf,
   })
   if (result.kind === 'adjusted') return { before, result, fitted: result.draft.grid }
@@ -342,9 +349,13 @@ async function batchPass(
   return { before, result, fitted: fitted === gridded.grid ? null : fitted }
 }
 
-// CuesSection.tsx: the Auto button fits at the playhead with the program's grid as bars, and
-// autoFit judges only when the check on screen is measured. Otherwise the grid moves on screen
-// and waits there, unsaved.
+// CuesSection.tsx autoFit: the Auto button fits at the playhead with the program's grid as bars
+// and judges that fit with the batch's own judgement (judgeAuto) before the screen changes. Only
+// an adjusted fit goes on screen; any other verdict leaves the program's grid there. With
+// nothing pending the adjusted fit is saved, unless the old grid read as no tempo at all
+// (beforeMs null) or the fit splits a grid of one tempo: then it waits on screen unsaved. The
+// grid it put up for review is kept, as the batch's is, so the report can say how far Auto
+// wanted to move it.
 async function editorPass(
   heard: Heard,
   session: Session,
@@ -354,27 +365,35 @@ async function editorPass(
   atMs: number,
 ): Promise<Pass> {
   const { draft, ctx, kicks, programGrid } = session
+  const checkOf = async (beats: number[], on = kicks) =>
+    measuredCheckOf(await auditOf(heard, beats), on)
   const audit = await auditOf(heard, ctx.beats)
   const before = audit ? checkOfAudit(audit, kicks) : null
   const was = draft.grid
   const fit = await appFitOf(heard)
   if (!was || !fit) return { before, result: { kind: 'unmeasured' }, fitted: null }
   const next = autoFitGrid(was, fit, atMs, kicks, zones, programGrid)
-  if (next === was) return { before, result: { kind: 'fine' }, fitted: null }
-  if (before?.kind !== 'measured') return { before, result: { kind: 'unjudged' }, fitted: next }
-  const result = await judgeFitted({
+  const result = await judgeAuto({
     draft: { ...draft, grid: was },
     ctx,
     was: ctx.beats,
-    grid: next,
-    before,
-    otherTempo: Math.abs(fit.bpm - was.bpm) / was.bpm >= SAME_TEMPO_RATIO,
-    heardBpm: fit.bpm,
+    // Nothing is pending, so the draft's grid is the program's and the editor hands over the
+    // beats it stores.
+    stored: kicks,
+    fitted: async () => ({ grid: next, heardBpm: fit.bpm }),
     durationMs: truth.durationMs,
     toleranceMs,
-    checkOf: async (beats) => measuredCheckOf(await auditOf(heard, beats), kicks),
+    wholeMs: zones,
+    checkOf,
   })
-  return { before, result, fitted: next }
+  // A split of a grid of one tempo waits on screen unsaved for the DJ, as the batch leaves it
+  // for review, and the button says why.
+  if (result.kind === 'adjusted' && splitsOneTempo(was, next))
+    return { before, result: { kind: 'review', reason: { kind: 'split' } }, fitted: next }
+  if (result.kind === 'adjusted' && result.beforeMs === null)
+    return { before, result: { kind: 'unjudged' }, fitted: next }
+  const shown = result.kind === 'adjusted' || result.kind === 'review'
+  return { before, result, fitted: shown && next !== was ? next : null }
 }
 
 function outcomeOf(pass: Pass): Pick<GridMetrics, 'outcome' | 'review'> {
@@ -382,19 +401,14 @@ function outcomeOf(pass: Pass): Pick<GridMetrics, 'outcome' | 'review'> {
   switch (result.kind) {
     case 'fine':
       return { outcome: 'untouched' }
-    // The fit is the grid the program already stores: the batch saves nothing and takes the
-    // track as fine (cueGridBatch.ts:99-105).
-    case 'same':
-      return { outcome: 'untouched' }
     case 'unmeasured':
       return { outcome: 'unmeasured' }
     case 'adjusted':
       return { outcome: 'saved' }
-    // In the editor a verdict short of 'adjusted' only means autoFit returns and leaves the
-    // fitted grid on screen unsaved; the bench names it with judgeFitted's reason so both callers
-    // read alike, and GridMetrics.kept says the program's grid stayed as it was.
     case 'review':
       return { outcome: 'review', review: result.reason.kind }
+    // An adjusted fit the editor leaves on screen unsaved, because the grid it replaces was
+    // not measured on the kicks.
     case 'unjudged':
       return before?.kind === 'tempo' ? { outcome: 'review' } : { outcome: 'unmeasured' }
   }
@@ -445,9 +459,9 @@ export async function runGrid(
     outcome === 'saved' && after
       ? await pass(sessionOf(asStored(after, zones), truth, zones))
       : null
-  // The batch moves a grid only by saving it; the editor's button moves it on screen at once.
+  // Both callers move a grid only for a fit judged adjusted.
   const secondGrid =
-    again?.fitted && (caller === 'editor' || again.result.kind === 'adjusted')
+    again?.fitted && again.result.kind === 'adjusted'
       ? gridBeats(again.fitted, truth.durationMs)
       : null
   return {

@@ -9,7 +9,7 @@ import { CALLS_ONLY, type CueFlow, MY_FLOW, ONE_AT_32 } from '../../../shared/cu
 const KEPT: CueFlow[] = [MY_FLOW, ONE_AT_32, CALLS_ONLY]
 
 import type React from 'react'
-import { cueChanges, validWantedSet, type WantedCue } from '../../../shared/cueRules'
+import { flowOutcome, validWantedSet, type WantedCue } from '../../../shared/cueRules'
 import type { DjProgram } from '../../../shared/djProgram'
 import { gridBeats } from '../../../shared/gridEdit'
 import type { ReplacedEntry } from '../../../shared/toReview'
@@ -145,15 +145,17 @@ const pick = (testId: string, ms: number) =>
   fireEvent.click(screen.getByTestId(testId), { clientX: ms / 1000 })
 
 const writtenPlan = (): WantedCue[] => {
-  const outcome = cueChanges(
-    [],
-    [bar(64)],
-    [],
-    GRID.map((g) => g.ms),
-    [],
-  )
+  const outcome = flowOutcome({
+    existing: [],
+    drops: [bar(64)],
+    previousDrops: [],
+    beats: GRID.map((g) => g.ms),
+    strong: [],
+    phrases: [],
+    flow: MY_FLOW,
+  })
   if (outcome.status !== 'plan') throw new Error('expected a plan')
-  return outcome.changes.insert
+  return outcome.wanted
 }
 
 function chooseFlow(id: string): void {

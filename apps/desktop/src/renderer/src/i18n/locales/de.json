@@ -1434,6 +1434,7 @@
         "tempo": "Surco hört {{heard}} BPM und {{program}} sagt {{bpm}}",
         "cueJump": "Ein Cue würde sich um {{ms}} ms verschieben",
         "noBetter": "Die Anpassung macht ihn nicht besser",
+        "split": "Die Anpassung teilt ihn in Abschnitte",
         "locked": "In {{program}} gesperrt",
         "unsaved": "{{program}} hat die Änderung nicht gespeichert",
         "off": "Neben den Beats",

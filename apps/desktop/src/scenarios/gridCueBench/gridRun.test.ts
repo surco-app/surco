@@ -192,21 +192,17 @@ describe('runGrid', () => {
     expect(single.errorBeforeMs?.max).toBeLessThan(0.01)
   })
 
-  // Pins what the app does today. The batch asks whether the grid needs a fix first; the
-  // editor's Auto has no such "already fine" guard, so on a grid that was right it fits anew and
-  // the judge saves the fit, about 1.9 ms off where the detector hears this synthetic kick. That
-  // is under anything audible and under the bench's slack, so it is not counted as worse.
-  it('saves a grid that was already right from the editor, where the batch leaves it', async () => {
+  // The editor's Auto judges with the batch's own judgement, which asks first whether the grid
+  // needs a fix: a grid that was right is left alone from both, never refitted and saved a
+  // little off.
+  it('leaves a grid that was already right alone from the editor, as the batch does', async () => {
     const batch = await runGrid(cleanTrack, clean, { zones: true, caller: 'batch' })
     const editor = await runGrid(cleanTrack, clean, { zones: true, caller: 'editor' })
     expect(batch.outcome).toBe('untouched')
     expect(editor.before).toBe('fine')
-    expect(editor.outcome).toBe('saved')
-    // Under a millisecond: rekordbox floors each beat it stores.
-    expect(editor.errorBeforeMs?.p90).toBeLessThan(1)
-    expect(editor.errorAfterMs?.p90).toBeGreaterThan(1)
-    expect(editor.errorAfterMs?.p90).toBeLessThan(3)
-    expect(editor.savedWorse).toBe(false)
+    expect(editor.outcome).toBe('untouched')
+    expect(editor.kept).toBe(true)
+    expect(editor.errorAfterMs).toBeNull()
   })
 
   it('saves a grid that was 15 ms late', async () => {
@@ -233,17 +229,14 @@ describe('runGrid', () => {
     expect(metrics.errorBeforeMs?.p90).toBeCloseTo(PERIOD_MS / 2, 1)
   })
 
-  // The editor's Auto keeps the program's half too (its kicks and bars are the program's own
-  // lines), so the grid it fits is still half a beat off, and the judge, whose check folds half a
-  // beat onto the beat, saves it. Neither direction calls it worse: it misses the truth by the
-  // same half beat both ways, before and after, so only the error after shows the save is wrong.
-  it('saves a half-beat grid in the editor without finding the beat', async () => {
+  // The editor's Auto reads the half-beat grid through the same folded check as the batch, so
+  // it leaves it alone too. Pins what the app does today: half a beat from the truth either way.
+  it('leaves a half-beat grid alone in the editor too, because the audit folds the off-beat', async () => {
     const metrics = await runGrid(halfBeatTrack, halfBeat, { zones: true, caller: 'editor' })
-    expect(metrics.outcome).toBe('saved')
-    expect(metrics.kept).toBe(false)
-    expect(metrics.errorAfterMs?.p90).toBeGreaterThan(PERIOD_MS / 2 - 5)
-    expect(metrics.missAfterMs?.p90).toBeGreaterThan(PERIOD_MS / 2 - 5)
-    expect(metrics.savedWorse).toBe(false)
+    expect(metrics.before).toBe('fine')
+    expect(metrics.outcome).toBe('untouched')
+    expect(metrics.kept).toBe(true)
+    expect(metrics.errorBeforeMs?.p90).toBeCloseTo(PERIOD_MS / 2, 1)
   })
 
   it('sees the beats a half-tempo grid leaves without a line', async () => {
@@ -289,17 +282,19 @@ describe('runGrid', () => {
     expect(numbersOf(metrics).every(Number.isFinite)).toBe(true)
   })
 
-  // A press of Auto that gives back the grid it was handed changes nothing on screen, whatever
-  // the check says, so it reads as untouched rather than unmeasured. Auto hands back a grid whose
-  // tempo is unrelated to the one it hears (autoFitGrid, kin 'none').
-  it('reads an editor press that moves nothing as untouched', async () => {
+  // Auto hands back a grid whose tempo is unrelated to the one it hears (autoFitGrid, kin
+  // 'none'): the press changes nothing on screen and says Surco hears another tempo, as the
+  // batch sets it aside.
+  it('reads an editor press on an unrelated tempo as a tempo review that moves nothing', async () => {
     const metrics = await runGrid(synthTrack(unrelated), unrelated, {
       zones: true,
       caller: 'editor',
     })
     expect(metrics.before).toBe('tempo')
-    expect(metrics.outcome).toBe('untouched')
+    expect(metrics.outcome).toBe('review')
+    expect(metrics.review).toBe('tempo')
     expect(metrics.kept).toBe(true)
+    expect(metrics.errorAfterMs).toBeNull()
   })
 
   // Pins what the app does today instead of 'unmeasured'. Twenty seconds give the audit four

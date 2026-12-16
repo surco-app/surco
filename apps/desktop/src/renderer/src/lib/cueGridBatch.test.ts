@@ -5,15 +5,18 @@ import type { Api } from '../../../preload/api'
 import { startDraft } from '../../../shared/cueDraft'
 import { HOT_KINDS } from '../../../shared/cueRules'
 import {
+  autoFitGrid,
   type EditableGrid,
   editableGridOf,
   type GridFit,
   gridBeats,
+  shiftGrid,
 } from '../../../shared/gridEdit'
 import { type GridRef, type GridReviews, gridReviewKey } from '../../../shared/gridReview'
 import type { SaveCuesRequest, TrackCues } from '../../../shared/types'
 import { trackCuesQuery } from '../hooks/useTrackCues'
 import { installApi, testSettings } from '../test/api'
+import { auditHeard } from '../test/heardGrid'
 import { adjustGrids, saveAdjustedGrids, undoAdjustedGrids } from './cueGridBatch'
 import {
   autoMarkAnswered,
@@ -87,6 +90,25 @@ const targetOf = (contentId: string) => ({
 
 afterEach(resetCueSession)
 
+// Where the detector heard the beat near ms, for a fit that hears it move along the track.
+const nearestPhaseOf = (fit: GridFit, ms: number): number =>
+  (fit.phases ?? []).reduce<{ ms: number; firstMs: number } | null>(
+    (a, p) => (a && Math.abs(a.ms - ms) <= Math.abs(p.ms - ms) ? a : p),
+    null,
+  )?.firstMs ?? fit.firstMs
+
+// A rip that holds 142.1 BPM for three minutes and then speeds up: following the kicks takes a
+// second stretch of tempo from there on.
+const SPEEDS_UP: GridFit = {
+  bpm: 142.104,
+  firstMs: 244,
+  phases: Array.from({ length: Math.floor((DURATION_MS - 6800) / 6757) + 1 }, (_, i) => {
+    const ms = 6800 + i * 6757
+    return { ms, firstMs: 244 + (ms < 180000 ? 0 : (-(ms - 180000) * 50) / 108000) }
+  }),
+}
+const ONE_TEMPO_RIP = { bpm: 142.13, anchorMs: 270 }
+
 // The store of the main process, kept here for as long as a test runs.
 let reviews: GridReviews = { entries: [], accepted: {} }
 const entryOf = (contentId: string) => reviews.entries.find((e) => e.contentId === contentId)
@@ -137,7 +159,8 @@ function setup({
         const windows = beats
           .filter((_, i) => i % 8 === 0)
           .map((ms) => {
-            const off = fit.firstMs + Math.round((ms - fit.firstMs) / period) * period - ms
+            const first = nearestPhaseOf(fit, ms)
+            const off = first + Math.round((ms - first) / period) * period - ms
             return {
               ms,
               offsetMs: Math.abs(off) > period / 4 ? off - Math.sign(off) * (period / 2) : off,
@@ -193,8 +216,9 @@ describe('Ajustar rejilla over several tracks', () => {
 
   // rekordbox keeps beats in whole milliseconds, and «I Believe In Dreams» read as off tempo
   // on them and fine on the fit, which rounded to those very beats. Every run said it had
-  // adjusted and saved a grid that never moved, and the track went on reading as off.
-  it('takes as good, with nothing to save, a grid the fit would store exactly as it is', async () => {
+  // adjusted and saved a grid that never moved. Taken as good instead, it counted as on the
+  // beats while the list read its stored beats off: it goes to To review, no better fit.
+  it('sets aside, with nothing to save, a grid the fit would store exactly as it is and that reads off', async () => {
     const stored = readOn('201', FITTED)
     stored.grid = stored.grid.map((b) => ({ ...b, ms: Math.round(b.ms) }))
     const client = setup({ reads: { '201': stored } })
@@ -205,14 +229,50 @@ describe('Ajustar rejilla over several tracks', () => {
       return { ...audit, windows: audit.windows.slice(0, 8) }
     })
     await adjustGrids(client, [targetOf('201')], settings)
-    expect(gridAdjusts().get('201')).toEqual({ kind: 'fine' })
+    expect(gridAdjusts().get('201')).toMatchObject({
+      kind: 'review',
+      reason: { kind: 'noBetter' },
+    })
     expect([...unsavedCueTracks()]).toEqual([])
-    expect(reviews.accepted).toEqual({ [gridReviewKey(ref('201'))]: 'g0' })
-    // Accepted, the next run does not even ask for its fit.
-    vi.mocked(window.api.cues.gridFit).mockClear()
+    expect(reviews.accepted).toEqual({})
+  })
+
+  // rekordbox writes each beat rounded to the millisecond. A fit that reads on the kicks only
+  // with its decimals would be saved, unseen, as a grid that reads off them.
+  it('sets aside, with nothing written, a fit that rounded as rekordbox stores it reads off', async () => {
+    const stored = readOn('201', LATE)
+    stored.grid = stored.grid.map((b) => ({ ...b, ms: Math.floor(b.ms) }))
+    const client = setup({ reads: { '201': stored }, fits: { '201': { bpm: BPM, firstMs: 0.4 } } })
+    const heard = vi.mocked(window.api.cues.gridAudit).getMockImplementation()
+    vi.mocked(window.api.cues.gridAudit).mockImplementation(async (id, beats, priority) => {
+      const audit = await heard?.(id, beats, priority)
+      if (!audit || !beats.every(Number.isInteger) || beats[0] === stored.grid[0].ms)
+        return audit ?? null
+      return { ...audit, windows: audit.windows.map((w) => ({ ...w, offsetMs: 12 })) }
+    })
     await adjustGrids(client, [targetOf('201')], settings)
-    expect(gridAdjusts().get('201')).toEqual({ kind: 'fine' })
-    expect(window.api.cues.gridFit).not.toHaveBeenCalled()
+    expect(gridAdjusts().get('201')).toMatchObject({
+      kind: 'review',
+      reason: { kind: 'noBetter', afterMs: 12 },
+    })
+    expect([...unsavedCueTracks()]).toEqual([])
+  })
+
+  // Saved, the list reads the grid on the beats rekordbox then holds. Read on the old grid's
+  // beats instead, a fit to another tempo can read half a beat off and would never be saved.
+  it('reads the fit as rekordbox will store it on its own beats', async () => {
+    const fit = { bpm: 121, firstMs: 46 }
+    const stretched = {
+      ...readOn('201', ON_TIME),
+      grid: gridBeats({ bpm: 120, anchorMs: 0 }, DURATION_MS),
+      cues: [],
+    }
+    const client = setup({ reads: { '201': stretched }, fits: { '201': fit } })
+    vi.mocked(window.api.cues.gridAudit).mockImplementation(async (_id, beats) =>
+      auditHeard(fit, beats),
+    )
+    await adjustGrids(client, [targetOf('201')], settings)
+    expect(gridAdjusts().get('201')?.kind).toBe('adjusted')
   })
 
   // A grid the DJ locked in rekordbox is one they took as it is. The batch writes to every
@@ -244,6 +304,43 @@ describe('Ajustar rejilla over several tracks', () => {
     keepHandDraft(read, read.cues[0].ms + 40)
     await adjustGrids(client, [targetOf('201')], settings)
     expect(gridAdjusts().get('201')?.kind).toBe('adjusted')
+  })
+
+  // The DJ saved in the editor the split Auto laid there. On the kicks, the next batch leaves it.
+  it('leaves alone a split the DJ saved that reads on the kicks', async () => {
+    const kicks = gridBeats(ONE_TEMPO_RIP, DURATION_MS).map((b) => b.ms)
+    const split = autoFitGrid(ONE_TEMPO_RIP, SPEEDS_UP, 0, kicks, true)
+    expect(split.zones?.length).toBeGreaterThan(0)
+    const client = setup({ reads: { '201': readOn('201', split) }, fits: { '201': SPEEDS_UP } })
+    await adjustGrids(client, [targetOf('201')], settings)
+    expect(gridAdjusts().get('201')).toEqual({ kind: 'fine' })
+    expect([...unsavedCueTracks()]).toEqual([])
+  })
+
+  // His Save is his review of that grid: off the kicks or not, the batch does not lay its own
+  // fit over it. The same grid nobody reviewed is adjusted.
+  it('leaves alone a split the DJ saved and reviewed though it reads off the kicks', async () => {
+    const kicks = gridBeats(ONE_TEMPO_RIP, DURATION_MS).map((b) => b.ms)
+    const off = shiftGrid(autoFitGrid(ONE_TEMPO_RIP, SPEEDS_UP, 0, kicks, true), 20)
+    const client = setup({
+      reads: { '201': readOn('201', off), '202': readOn('202', off) },
+      fits: { '201': SPEEDS_UP, '202': SPEEDS_UP },
+    })
+    reviews.accepted = { [gridReviewKey(ref('201'))]: 'g0' }
+    await adjustGrids(client, ['201', '202'].map(targetOf), settings)
+    expect(gridAdjusts().get('201')).toEqual({ kind: 'fine' })
+    expect(gridAdjusts().get('202')?.kind).toBe('adjusted')
+    expect([...unsavedCueTracks()]).toEqual(['202'])
+  })
+
+  // The lock is the DJ's own word on the grid, the more telling reason to give.
+  it('says the grid is locked when the batch would also split it', async () => {
+    const client = setup({
+      reads: { '201': { ...readOn('201', ONE_TEMPO_RIP), gridLockedByDj: true } },
+      fits: { '201': SPEEDS_UP },
+    })
+    await adjustGrids(client, [targetOf('201')], settings)
+    expect(gridAdjusts().get('201')).toEqual({ kind: 'review', reason: { kind: 'locked' } })
   })
 
   it('leaves alone a locked grid that is already on the beats', async () => {
@@ -375,8 +472,11 @@ describe('Ajustar rejilla saving what it adjusted', () => {
   })
 
   // rekordbox answers a save it refuses with a notice: the save resolves and nothing changed.
-  const saving = (reads: Record<string, TrackCues>, { refuses = false } = {}) => {
-    const client = setup({ reads })
+  const saving = (
+    reads: Record<string, TrackCues>,
+    { refuses = false, fits = {} }: { refuses?: boolean; fits?: Record<string, GridFit> } = {},
+  ) => {
+    const client = setup({ reads, fits })
     const save = vi.fn<Api['cues']['save']>(async (reqs) => {
       if (!refuses) for (const req of reqs) reads[req.contentId] = tookIt(reads[req.contentId], req)
     })
@@ -649,6 +749,19 @@ describe('Ajustar rejilla saving what it adjusted', () => {
       path: '/m/201.mp3',
       state: { kind: 'aside', reason: { kind: 'unsaved' } },
     })
+  })
+
+  // The DJ plays the track on the fixed grid the program gave it. Cut into stretches with
+  // nobody looking, a synced deck would move at each cut; the editor still offers the split.
+  it('leaves as it is, in To review, a grid of one tempo the fit would split', async () => {
+    const { client, save } = saving(
+      { '201': readOn('201', ONE_TEMPO_RIP) },
+      { fits: { '201': SPEEDS_UP } },
+    )
+    await runGridBatch(client, [targetOf('201')], settings)
+    expect(save).not.toHaveBeenCalled()
+    expect([...unsavedCueTracks()]).toEqual([])
+    expect(entryOf('201')).toMatchObject({ state: { kind: 'aside', reason: { kind: 'split' } } })
   })
 
   it('leaves an entry for each track the batch set aside, with its reason', async () => {

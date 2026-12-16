@@ -5,6 +5,9 @@ export type GridReview =
   | { kind: 'cueJump'; ms: number }
   // Null where the grid could not be measured: there is no figure to tell.
   | { kind: 'noBetter'; beforeMs: number | null; afterMs: number | null }
+  // The fit would cut a grid of one tempo into stretches, which only the DJ saves: the batch
+  // leaves the track as it is, and the editor lays the split unsaved.
+  | { kind: 'split' }
 
 export type GridAside =
   | GridReview
@@ -39,7 +42,7 @@ export function cuesAsLeft(cues: { ms: number; kind: number }[], left: GridLeft[
 
 // Told beat by beat and not by tempo and anchor: rekordbox keeps each beat as a whole
 // millisecond, and the line fitted through those is never the numbers Surco saved.
-function beatsAsLeft(beats: { ms: number; beat: number }[], grid: EditableGrid): boolean {
+export function beatsAsLeft(beats: { ms: number; beat: number }[], grid: EditableGrid): boolean {
   if (beats.length === 0) return false
   const drawn = gridBeats(grid, beats[beats.length - 1].ms + SAME_MS)
   // A beat a fraction before 0 is drawn at 0. Traktor and Engine DJ read from 0 on and hand
@@ -139,7 +142,7 @@ function isAside(v: unknown): boolean {
   if (v.kind === 'tempo') return areNumbers(v, ['heardBpm', 'programBpm'])
   if (v.kind === 'cueJump') return isNumber(v.ms)
   if (v.kind === 'noBetter') return areMeasures(v)
-  if (v.kind === 'unsaved' || v.kind === 'locked') return true
+  if (v.kind === 'unsaved' || v.kind === 'locked' || v.kind === 'split') return true
   return v.kind === 'gate' && isName(v.key)
 }
 

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DropInput, DropProposal, DropTaste } from '../shared/autoCue'
-import { MANUAL_CUE_FLOW, MIX_IN, normalizeCueFlows } from '../shared/cueFlows'
+import { type CueFlow, MANUAL_CUE_FLOW, MIX_IN, normalizeCueFlows } from '../shared/cueFlows'
 import type { DjProgram } from '../shared/djProgram'
 import type { RekordboxQueueState, SurcoGrid, TrackCues } from '../shared/types'
 import { type AutoMarkDeps, markPending, settleMarks } from './autoMarkNew'
@@ -64,6 +64,7 @@ function setup(
     unsaved?: string[]
     enabled?: boolean
     activeCueFlow?: string
+    cueFlows?: CueFlow[]
     state?: RekordboxQueueState
     ownAnalysed?: string[]
   } = {},
@@ -96,7 +97,7 @@ function setup(
     enabled: () => over.enabled ?? true,
     settings: () => ({
       activeCueFlow: over.activeCueFlow ?? MIX_IN.id,
-      cueFlows: normalizeCueFlows(undefined),
+      cueFlows: over.cueFlows ?? normalizeCueFlows(undefined),
       cueQuantize: 'bar',
       cueLettersByTime: false,
     }),
@@ -208,6 +209,35 @@ describe('markPending', () => {
     const [[ops]] = queue.enqueue.mock.calls as unknown as [[CuesOp[]]]
     expect(ops[0].provisional).toBeUndefined()
     expect(provisional.add).not.toHaveBeenCalled()
+  })
+
+  // Eternity: rekordbox's grid starts three beats before the music. Marked from the list the
+  // start cue lands on the first beat that sounds, so a new track must get the same.
+  it('puts the start cue of an analysed track on the first beat that sounds, as marking it from the list does', async () => {
+    const opener: CueFlow = {
+      id: 'opener',
+      name: 'Opener',
+      markPoint: true,
+      rules: [
+        {
+          from: 'first-beat',
+          direction: 'back',
+          bars: 0,
+          repeat: 1,
+          when: 'always',
+          place: 'hot',
+          color: { fixed: 32 },
+        },
+      ],
+    }
+    const { deps, queue } = setup('rekordbox', {
+      read: read({ soundFromMs: 1500 }),
+      activeCueFlow: opener.id,
+      cueFlows: [...normalizeCueFlows(undefined), opener],
+    })
+    await markPending('rekordbox', deps)
+    const [[ops]] = queue.enqueue.mock.calls as unknown as [[CuesOp[]]]
+    expect(ops[0].wanted?.filter((c) => c.kind !== 0).map((c) => c.ms)).toEqual([1500])
   })
 
   it('waits while the add is still queued, because the program has not got the track yet', async () => {

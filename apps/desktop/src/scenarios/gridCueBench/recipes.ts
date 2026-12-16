@@ -3,6 +3,13 @@ import type { Recipe, RecipeExpectation, Section, TempoChange } from './recipe'
 
 const LEFT_ALONE: RecipeExpectation = { before: 'fine', outcome: 'untouched' }
 const FIXED: Pick<RecipeExpectation, 'outcome'> = { outcome: 'saved' }
+// The batch never cuts into stretches a grid the program had at one tempo (adjustGrid,
+// src/renderer/src/lib/gridAdjust.ts): it leaves the track in To review, and the DJ takes the
+// split in the editor, where Auto still lays it.
+const SPLIT_ASIDE: Pick<RecipeExpectation, 'outcome' | 'review'> = {
+  outcome: 'review',
+  review: 'split',
+}
 const MARKED_RIGHT = { ...LEFT_ALONE, cues: { perfect: true, inSilence: 0 } }
 const CLEAN: Section[] = [
   { kind: 'kicks', bars: 16 },
@@ -49,25 +56,21 @@ const clean = (id: string, bpm: number, firstBeatMs: number, sections = CLEAN): 
 
 const GRID_RECIPES: Recipe[] = [
   // A grid already on every kick must be read as right and left exactly where it is.
-  {
-    ...clean('clean-80', 80, 410, [
-      { kind: 'kicks', bars: 8 },
-      { kind: 'drop', bars: 24 },
-      { kind: 'outro', bars: 8 },
-    ]),
-    knownGap: {
-      grid:
-        "The editor's Auto has no guard for a grid that is already fine " +
-        '(src/renderer/src/components/CuesSection.tsx:1889-1904), unlike the batch ' +
-        '(src/renderer/src/lib/gridAdjust.ts:73), so it hands the fit to judgeFitted, which ' +
-        'saves it because the audit reads it a little closer ' +
-        '(src/renderer/src/lib/gridAdjust.ts:142-151, saved at :156-161), and the grid that ' +
-        'was on every kick is saved 4.5 ms off at p90.',
-    },
-  },
+  clean('clean-80', 80, 410, [
+    { kind: 'kicks', bars: 8 },
+    { kind: 'drop', bars: 24 },
+    { kind: 'outro', bars: 8 },
+  ]),
   clean('clean-128', 128, 250),
   clean('clean-140', 140, 320),
   clean('clean-180', 180, 137),
+  // Drum and bass at 170, where the coarse sweep of detectBpm hears half the tempo (85): the
+  // program's grid at 170 is right and must be left alone.
+  clean('clean-170', 170, 300, [
+    { kind: 'kicks', bars: 8 },
+    { kind: 'drop', bars: 16 },
+    { kind: 'outro', bars: 8 },
+  ]),
   // A program grid 15 ms late everywhere, past the default 10 ms tolerance: Auto must bring it
   // onto the kick.
   {
@@ -165,7 +168,8 @@ const GRID_RECIPES: Recipe[] = [
   // where the DJ mixes out, sits ~22 ms ahead of a grid right for the rest of the track
   // (gridEdit.test.ts). The audit dropped those forty seconds as another instrument (gridAudit.ts,
   // KEPT_SHARE), and zones fitted each on their own jumped 12-16 ms where the audio bends. A
-  // correct app calls the grid partly off and bends it into the outro without a step.
+  // correct app calls the grid partly off; following the bend takes stretches, so the batch
+  // leaves the grid of one tempo for the DJ, and the editor bends it into the outro.
   {
     id: 'splice-in-gap-and-late-outro',
     bpm: 140,
@@ -183,13 +187,15 @@ const GRID_RECIPES: Recipe[] = [
       { kind: 'zone', fromBar: 108, bpm: 140 },
     ],
     programGrid: { kind: 'nominalTempo' },
-    // The same bound the app's own tests of Symbol hold a bend to (gridEdit.test.ts).
-    expect: { before: 'partial', ...FIXED, jumpAfterMaxMs: 2 },
+    // The same bound the app's own tests of Symbol hold a bend to (gridEdit.test.ts), judged
+    // only on a saved grid.
+    expect: { before: 'partial', ...SPLIT_ASIDE, jumpAfterMaxMs: 2 },
   },
   // Blackhole: its master was spliced in a 23 s break, so the kicks after it sit 13 ms later and
   // stay there. To a DJ a grid off over more than half the track, here the 55 % after the
   // splice, is a displaced grid, so a correct app calls it shifted (the verdict follows the
-  // median, gridVerdictOf, gridAudit.ts:118). Auto must step it at the splice; bending through
+  // median, gridVerdictOf, gridAudit.ts:118). Stepping it at the splice takes a second stretch,
+  // so the batch leaves it for the DJ; in the editor Auto steps it there, since bending through
   // the break would leave the minute after it off the kick (gridEdit.test.ts).
   {
     id: 'splice-in-gap',
@@ -204,14 +210,67 @@ const GRID_RECIPES: Recipe[] = [
     ],
     tempo: [{ kind: 'splice', atBar: 39, ms: 13 }],
     programGrid: { kind: 'nominalTempo' },
-    expect: { before: 'shifted', ...FIXED },
+    expect: { before: 'shifted', ...SPLIT_ASIDE },
+  },
+  // A track of one tempo whose music sits a fraction of a beat later after its break, as a
+  // master cut there would leave it: the grid fits one side and the 60 ms after it is a step,
+  // not a drift. Following both sides takes a second stretch, which the batch never lays on a
+  // grid of one tempo, so it leaves the track as it is for the DJ.
+  {
+    id: 'fixed-tempo-phase-jump',
+    bpm: 140,
+    firstBeatMs: 230,
+    sections: [
+      { kind: 'kicks', bars: 8 },
+      { kind: 'drop', bars: 24 },
+      { kind: 'break', bars: 14 },
+      { kind: 'drop', bars: 32 },
+      { kind: 'outro', bars: 8 },
+    ],
+    tempo: [{ kind: 'splice', atBar: 39, ms: 60 }],
+    programGrid: { kind: 'nominalTempo' },
+    expect: { before: 'shifted', ...SPLIT_ASIDE },
+    knownGap: {
+      grid:
+        'With the tempo heard right the kicks after the break sit 60 ms off the line before ' +
+        'it, past the eighth of a beat, 54 ms at 140, within which followed takes a reading ' +
+        'with none before it to carry from (src/shared/gridEdit.ts:342-357), the same cause ' +
+        'as mid-drop-phase-jump. Auto drops them and lays one tempo on the side before the ' +
+        'break, the judgement finds it no better, and both the batch and the editor leave the ' +
+        'grid and offer no split. Nothing is saved.',
+    },
+  },
+  // The same step of 60 ms in the middle of a drop, with no break to hide it: the side before
+  // it is shorter, and the batch should leave the grid for the DJ as above.
+  {
+    id: 'mid-drop-phase-jump',
+    bpm: 140,
+    firstBeatMs: 230,
+    sections: [
+      { kind: 'kicks', bars: 8 },
+      { kind: 'drop', bars: 48 },
+      { kind: 'outro', bars: 8 },
+    ],
+    tempo: [{ kind: 'splice', atBar: 16, ms: 60 }],
+    programGrid: { kind: 'nominalTempo' },
+    expect: { before: 'shifted', ...SPLIT_ASIDE },
+    knownGap: {
+      grid:
+        'The fit takes its phase from the longer side after the step (fitBeatGrid, ' +
+        'src/main/beatGrid.ts:224), so the readings before the step sit 59 ms off it. ' +
+        'followed keeps a reading with none before it to carry from only within an eighth ' +
+        'of a beat of that phase, 54 ms at 140 (src/shared/gridEdit.ts:351-354), so it ' +
+        'drops them all. Auto then lays one tempo on the side after the step, and the batch ' +
+        'saves it 59 ms off over the first 27 s.',
+    },
   },
   // Rachel Auburn "Bass Keeps Pumpin'": an analog master that wanders some 10 ms either side of
   // the tempo on the record, back and forth, and speeds up to ~142.17 in its outro, read by
   // rekordbox at one tempo and 24 ms off in parts. Ramps up and down a quarter BPM every twelve
   // bars make the wander; it starts at the fast end so the wander is centred on the printed
   // tempo, as a ripple and not a drift. The printed tempo is right on the whole and off where
-  // the audio wanders: the grid is partly off, and Auto must follow the audio with zones.
+  // the audio wanders: the grid is partly off, and following the audio takes zones, which the
+  // batch leaves to the DJ on a grid of one tempo.
   {
     id: 'analog-drift',
     bpm: 142,
@@ -237,18 +296,14 @@ const GRID_RECIPES: Recipe[] = [
       { kind: 'ramp', fromBar: 88, toBar: 92, toBpm: 142.17 },
     ],
     programGrid: { kind: 'nominalTempo' },
-    expect: { before: 'partial', ...FIXED },
+    expect: { before: 'partial', ...SPLIT_ASIDE },
     knownGap: {
       grid:
         'The audit hears the wander peak at 10.1 ms for four windows, which gridVerdictOf ' +
         'rounds to 10 and does not count over the 10 ms tolerance ' +
         '(src/shared/gridAudit.ts:119-120), and the outro running ahead reaches only the last ' +
         'two windows, fewer than SUSTAINED_WINDOWS (:31, :94-99), so the grid reads fine and ' +
-        "stays 22 ms off at the end; and the editor's Auto with one tempo, having no guard for " +
-        'a grid that reads fine (src/renderer/src/components/CuesSection.tsx:1889-1904, unlike ' +
-        'the batch at src/renderer/src/lib/gridAdjust.ts:73), saves a grid the audit reads ' +
-        'closer (src/renderer/src/lib/gridAdjust.ts:142-151, saved at :156-161) but 12.2 ms ' +
-        "off at p90 where the program's was 9.2.",
+        'stays 22 ms off at the end.',
     },
   },
   // Eternity (Orphean Original Mix): a minute and a half at ~138.65 in a 138.93 track, so its
@@ -256,7 +311,8 @@ const GRID_RECIPES: Recipe[] = [
   // there. Auto dropped every reading past an eighth of a beat and left that minute 13-30 ms off
   // (gridEdit.ts, followed). To a DJ a grid off over more than half the track, here from bar 40
   // on, 69 % of it, is a displaced grid, so a correct app calls it shifted (the verdict follows
-  // the median, gridVerdictOf, gridAudit.ts:118). Auto must follow the stretch with zones.
+  // the median, gridVerdictOf, gridAudit.ts:118). Following the stretch takes zones, which the
+  // batch leaves to the DJ on a grid of one tempo.
   {
     id: 'long-stretch-other-tempo',
     bpm: 138.93,
@@ -273,7 +329,7 @@ const GRID_RECIPES: Recipe[] = [
       { kind: 'zone', fromBar: 95, bpm: 138.93 },
     ],
     programGrid: { kind: 'nominalTempo' },
-    expect: { before: 'shifted', ...FIXED },
+    expect: { before: 'shifted', ...SPLIT_ASIDE },
     knownGap: {
       grid:
         'The stretch drifts 5-9 ms from one audit window to the next, which splits it into ' +
@@ -286,7 +342,8 @@ const GRID_RECIPES: Recipe[] = [
   // Arnika: two minutes without a kick, the tempo ramping on both sides of it, so the kicks
   // after the gap miss a line carried through it by some 170 ms, where a steady track's reading
   // noise misses by 26 ms (gridEdit.ts, LONG_GAP_MS). The grid holds the tempo before the gap;
-  // Auto must step or bend to the kicks after it.
+  // stepping or bending to the kicks after it takes stretches, so the batch leaves it to the
+  // DJ, who sees in the editor the split Auto lays there.
   {
     id: 'long-gap-with-noise',
     bpm: 140,
@@ -299,13 +356,14 @@ const GRID_RECIPES: Recipe[] = [
     ],
     tempo: [{ kind: 'ramp', fromBar: 28, toBar: 108, toBpm: 140.25 }],
     programGrid: { kind: 'nominalTempo' },
-    expect: { before: 'partial', ...FIXED },
+    expect: { before: 'partial', ...SPLIT_ASIDE },
     knownGap: {
       grid:
-        'Auto lays one straight zone through the two-minute break, where the tempo still ' +
-        'ramps, and meets the kicks after it with the step the long-gap branch of splicesOf ' +
-        'decides (src/shared/gridEdit.ts:686), so the lines in the break stray up to 25 ms and ' +
-        'the grid is saved 10.8 ms off at p90 with a 30.5 ms step.',
+        'The kicks after the gap sit 112 to 166 ms off the line carried through it at the ' +
+        'tempo heard before it, 139.998, past the eighth of a beat within which followed takes ' +
+        'a reading with none before it to carry from (src/shared/gridEdit.ts:342-357). Auto ' +
+        'drops them and lays one tempo through the gap that misses them, the judgement finds ' +
+        'it no better, and both the batch and the editor leave the grid and offer no split.',
     },
   },
   // The two ends of the tempos a DJ plays, where the detector may fold to double or half.
@@ -455,13 +513,6 @@ const CUE_RECIPES: Recipe[] = [
       ],
     },
     expect: MARKED_RIGHT,
-    knownGap: {
-      cuesBasic:
-        'The flow walks the countdown back from the first drop and only refuses a beat before ' +
-        "the grid's first (src/shared/cueRules.ts:324), while the start of the sound is read " +
-        'only by the first-beat rule (:137-142), so the countdown lands in the five seconds of ' +
-        'silence.',
-    },
   },
   // Eternity: the grid starts three empty beats before the music (cueRules.ts, firstBeatOf). A
   // flow with a start cue must put it on the first beat that sounds, never on the grid's first
@@ -498,7 +549,7 @@ const CUE_RECIPES: Recipe[] = [
     expect: MARKED_RIGHT,
     knownGap: {
       cuesBasic:
-        'Marking the second drop redraws the start hot cue (src/shared/cueDraft.ts:298), so its CALL twin reads as a drop no longer marked and is removed (src/shared/cueRules.ts:551-554), and no new twin is placed while that CALL is still in the list (src/shared/cueRules.ts:637): the start cue is left without its CALL. It reaches only users still on My flow, the one shipped flow with a first-beat rule, and any start cue in the first 3 s (src/shared/cueRules.ts:13), with or without silence before it; the bench shows it only where it runs My flow, on recipes with lead silence.',
+        'Marking the second drop redraws the start hot cue (src/shared/cueDraft.ts:298), so its CALL twin reads as a drop no longer marked and is removed (src/shared/cueRules.ts:554-557), and no new twin is placed while that CALL is still in the list (src/shared/cueRules.ts:690): the start cue is left without its CALL. It reaches only users still on My flow, the one shipped flow with a first-beat rule, and any start cue in the first 3 s (src/shared/cueRules.ts:13), with or without silence before it; the bench shows it only where it runs My flow, on recipes with lead silence.',
     },
   },
   // An intro of pads that swells for half a minute before the first kick: the cues still belong
@@ -566,7 +617,7 @@ const CUE_RECIPES: Recipe[] = [
         "The public engine puts each drop on the program's downbeat nearest its chorus phrase " +
         '(src/shared/autoCue/basic.ts:14), two beats from the true 1 the program counts as ' +
         'its 3, and the flow steps whole bars of that grid from there ' +
-        '(src/shared/cueRules.ts:319), so no cue lands on the 1.',
+        '(src/shared/cueRules.ts:322), so no cue lands on the 1.',
     },
   },
   // Drops 8 and then 16 bars apart: closer than the public engine's MIN_BARS_APART and than the

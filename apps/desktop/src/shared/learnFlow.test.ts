@@ -6,7 +6,7 @@ import { diagnoseLearnFlow, type LearnTrack, learnFlow } from './learnFlow'
 const BEATS = Array.from({ length: 1000 }, (_, i) => i * 500)
 const bar = (n: number): number => BEATS[n * 4]
 
-function track(dropBars: number[], flow: CueFlow = MY_FLOW): LearnTrack {
+function track(dropBars: number[], flow: CueFlow = MY_FLOW, soundFromMs?: number): LearnTrack {
   const out = flowOutcome({
     existing: [],
     drops: dropBars.map(bar),
@@ -15,6 +15,7 @@ function track(dropBars: number[], flow: CueFlow = MY_FLOW): LearnTrack {
     strong: [],
     phrases: [],
     flow,
+    soundFromMs,
   })
   if (out.status !== 'plan') throw new Error('the fixture flow must plan')
   return {
@@ -22,6 +23,7 @@ function track(dropBars: number[], flow: CueFlow = MY_FLOW): LearnTrack {
     cues: out.wanted.map(({ ms, kind, color }) => ({ ms, kind, color })),
     strong: [],
     phrases: [],
+    soundFromMs,
   }
 }
 
@@ -90,6 +92,20 @@ describe('learnFlow', () => {
       ...Array.from({ length: 5 }, () => track([8])),
     ]
     expect(learnFlow(tracks)?.flow.rules).toEqual(MY_FLOW.rules)
+  })
+
+  // Earlier versions put the start cue on the grid's first beat even in the silence before the
+  // music; now it goes on the first beat that sounds. A collection holds both, and both are the
+  // DJ's start cue.
+  it('learns the start cue from tracks marked on the silent first beat and on the first beat that sounds', () => {
+    const silence = BEATS[2]
+    const earlier = VICENT_DROPS.map((d) => ({ ...track(d), soundFromMs: silence }))
+    const now = VICENT_DROPS.map((d) => track(d, MY_FLOW, silence))
+    expect(learnFlow(earlier)?.flow.rules).toEqual(MY_FLOW.rules)
+    expect(learnFlow(now)?.flow.rules).toEqual(MY_FLOW.rules)
+    expect(learnFlow([...earlier.slice(0, 10), ...now.slice(10)])?.flow.rules).toEqual(
+      MY_FLOW.rules,
+    )
   })
 
   // A grid that starts three beats before the music: the start cue goes on the first beat

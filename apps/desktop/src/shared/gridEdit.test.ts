@@ -5,6 +5,7 @@ import {
   detectedBeatNear,
   downbeatAt,
   type EditableGrid,
+  type GridFit,
   editAt,
   editableGridOf,
   fitGrid,
@@ -1143,6 +1144,87 @@ describe('Auto on the fine measurements', () => {
     for (const ms of [5000, 20000, 195000, 215000])
       expect(offAt(once, ms, phaseAt(ms))).toBeLessThanOrEqual(12)
   })
+
+  // Bin noise as the detector reads it, a different draw for every seed, so a rule that only
+  // holds for one lucky pattern fails on another.
+  const binsOf = (seed: number) => {
+    let state = seed * 7919 + 17
+    return () => {
+      state = (state * 16807) % 2147483647
+      return [-2.2, -1.1, 0, 1.1, 2.2][state % 5]
+    }
+  }
+  const SEEDS = Array.from({ length: 32 }, (_, i) => i + 1)
+  const period = 60000 / BPM
+  const beatsOf = (from: number, to: number, count: number) =>
+    Array.from({ length: count }, (_, i) => from + Math.round(((to - from) * i) / (count - 1)))
+  const clusters = [...beatsOf(4, 60, 13), ...beatsOf(143, 173, 4), ...beatsOf(707, 735, 7)]
+
+  // A fixed-tempo track whose coarse tempo was misheard 0.15 % fast: every reading walks 1.5 ms
+  // a second, the fold keeps three short parts of the walk minutes apart, and the one tempo laid
+  // through them asking for no cut landed half a beat off over the gaps. The grid the track had
+  // was the better guess.
+  it('leaves the grid as it was when the one tempo it would lay misses readings it heard', () => {
+    const noise = [-2.2, -2.2, -1.1, 0, 1.1, 2.2, 2.2]
+    const fit = {
+      bpm: BPM * 1.0015,
+      firstMs: 200,
+      fine: clusters.map((n, i) => ({
+        ms: 100 + n * period,
+        firstMs: 100 + n * period + (i >= 17 ? noise[i - 17] : 0),
+      })),
+    }
+    const given = { bpm: BPM, anchorMs: 100 }
+    expect(autoFitGrid(given, fit, 0, [], true)).toBe(given)
+  })
+
+  // Whatever Auto does with zones on these, it either lays what it always laid or leaves the grid:
+  // the single tempo it lays is the one Auto without zones lays on the same grid, and a master
+  // that breathes keeps every zone it follows.
+  const sameGridAs = (a: EditableGrid, b: EditableGrid) => JSON.stringify(a) === JSON.stringify(b)
+  const laysOnlyWhatItAlwaysLaid = (fit: GridFit, anchorMs: number) => {
+    const given = { bpm: BPM, anchorMs }
+    const auto = autoFitGrid(given, fit, 0, [], true)
+    return (
+      auto === given ||
+      auto.zones !== undefined ||
+      sameGridAs(auto, autoFitGrid(given, fit, 0, [], false))
+    )
+  }
+
+  it('lays only what it always laid, or nothing, on three short parts of a walk whatever the noise and the tempo heard', () => {
+    for (const err of [0.0015, -0.0015])
+      for (const near of [false, true])
+        for (const seed of SEEDS) {
+          const bin = binsOf(seed)
+          const fit = {
+            bpm: BPM * (1 + err),
+            firstMs: near ? 100 + ((seed * 7) % 21) - 10 : 100 + ((seed * 37) % Math.round(period)),
+            fine: clusters.map((n) => ({
+              ms: 100 + n * period,
+              firstMs: 100 + n * period + bin(),
+            })),
+          }
+          expect(laysOnlyWhatItAlwaysLaid(fit, 100), `err ${err} near ${near} seed ${seed}`).toBe(
+            true,
+          )
+        }
+  })
+
+  it('follows a master whose tempo breathes through any draw of bin noise, heard all along or with windows unheard', () => {
+    for (const unheard of [false, true])
+      for (const seed of SEEDS) {
+        const bin = binsOf(seed)
+        const fit = fitOf(
+          fineEvery(1000, 378000, (ms) => 10 * Math.sin((2 * Math.PI * ms) / 60000) + bin()).filter(
+            (_, i) => !unheard || ![3, 4].includes(i % 7),
+          ),
+        )
+        const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fit, 0, [], true)
+        expect(auto.zones?.length, `unheard ${unheard} seed ${seed}`).toBeGreaterThan(8)
+        expect(laysOnlyWhatItAlwaysLaid(fit, 120), `unheard ${unheard} seed ${seed}`).toBe(true)
+      }
+  }, 60000)
 
   // Blackhole's master was spliced in a 23 s break: the kicks sit 13 ms later after it and
   // stay there. Bending through the break instead would leave the minute after it off the kick.
