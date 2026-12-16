@@ -96,6 +96,7 @@ function setup(
   const accept = vi.fn<Api['gridReviews']['accept']>(async () => true)
   const remove = vi.fn<Api['gridReviews']['remove']>(async () => true)
   const replace = vi.fn<Api['gridReviews']['replace']>(async () => true)
+  const save = vi.fn<Api['cues']['save']>(async () => {})
   const waveDetail = vi.fn<Api['cues']['waveDetail']>(async () => OWN_WORDS)
   const surcoGrid = vi.fn<Api['cues']['surcoGrid']>(() =>
     own === 'reading'
@@ -118,6 +119,7 @@ function setup(
       ),
       waveDetail,
       surcoGrid,
+      save,
       liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
         Object.fromEntries(
           ids.map((id) => [id, { cues: READ.cues, fingerprint: READ.fingerprint }]),
@@ -137,7 +139,7 @@ function setup(
       </SettingsProvider>
     </QueryClientProvider>,
   )
-  return { waveDetail, surcoGrid, accept, remove, replace, client }
+  return { waveDetail, surcoGrid, accept, remove, replace, client, save }
 }
 
 const ready = () => waitFor(() => expect(screen.getByTestId('cue-detail')).toBeInTheDocument())
@@ -381,5 +383,40 @@ describe('the editor on a track whose program analysed another audio', () => {
       fireEvent.keyDown(editor, key)
       expect(screen.getByTestId('cues-position').textContent).toBe(before)
     }
+  })
+
+  // Surco saved a grid inside the analysis of another audio before the track was told apart.
+  // Putting it back undoes what Surco wrote, as on several tracks in To review; it is no Reviewed.
+  it('offers to put back the grid Surco saved inside the other audio, and puts it back', async () => {
+    const adjusted: GridReviewEntry = {
+      collection: '',
+      contentId: '103',
+      path: '/m/g.wav',
+      label: 'Gowan',
+      at: 1,
+      state: {
+        kind: 'adjusted',
+        beforeMs: 38,
+        afterMs: 3,
+        zones: 1,
+        was: {
+          grid: { bpm: 120, anchorMs: 40 },
+          cues: READ.cues.map(({ ms, kind, color }) => ({ ms, kind, color })),
+          flowId: 'mine',
+        },
+        left: {
+          grid: { bpm: 120, anchorMs: 0 },
+          cues: READ.cues.map(({ ms, kind }) => ({ ms, kind })),
+        },
+      },
+    }
+    const { save } = setup(READ, 'read', 'mine', [adjusted])
+    await ready()
+    const back = await screen.findByTestId('grid-review-back')
+    expect(screen.getByTestId('grid-review-pill')).toHaveTextContent('other audio')
+    expect(screen.queryByTestId('grid-review-done')).toBeNull()
+    fireEvent.click(back)
+    await waitFor(() => expect(save).toHaveBeenCalled())
+    expect(save.mock.calls[0][0][0]).toMatchObject({ contentId: '103', grid: { anchorMs: 40 } })
   })
 })

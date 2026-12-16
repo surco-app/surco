@@ -12,12 +12,15 @@ export function GridReviewNotice({
   entry,
   busy,
   notBack,
+  canGoBack,
   onBack,
   onDone,
 }: {
   entry: Pick<GridReviewEntry, 'contentId' | 'at' | 'state'>
   busy: boolean
   notBack: boolean
+  // A grid Surco saved goes back from here even when the notice tells another reason.
+  canGoBack?: boolean
   onBack: () => void
   onDone: () => void
 }): React.JSX.Element {
@@ -63,7 +66,7 @@ export function GridReviewNotice({
         </span>
       )}
       <span className="flex-1" />
-      {adjusted && (
+      {(adjusted || canGoBack) && (
         <button
           type="button"
           data-testid="grid-review-back"

@@ -731,6 +731,7 @@ function Editing({
   ownWords,
   replaced,
   gridReview,
+  otherAudioBack,
   actionsRef,
   saveThen,
   onSaveThen,
@@ -763,6 +764,8 @@ function Editing({
   ownWords?: Uint16Array | null
   replaced?: ToReviewEntry
   gridReview?: GridReviewEntry
+  // A grid Surco saved inside the analysis of another audio, which can still be put back.
+  otherAudioBack?: GridReviewEntry
   actionsRef?: { current: CueActions | null }
   saveThen: CueSaveThen
   onSaveThen?: (mode: CueSaveThen) => void
@@ -2324,13 +2327,14 @@ function Editing({
     setAutoNotBack(put !== null && put.skipped.length > 0)
   }
   const [gridNotBack, setGridNotBack] = useState(false)
+  // Putting back undoes what Surco wrote, so the other audio's gate on saving does not hold it.
+  const puttable = (contentId: string) => canSave || cueProgramOf(contentId).collectionGate === null
   const putReviewedGridBack = async () => {
-    if (savingRef.current || !gridReview) return
+    const entry = gridReview ?? otherAudioBack
+    if (savingRef.current || !entry) return
     savingRef.current = true
     setSaving(true)
-    const put = await putGridBack(queryClient, twinSettings, savable, [gridReview]).catch(
-      () => null,
-    )
+    const put = await putGridBack(queryClient, twinSettings, puttable, [entry]).catch(() => null)
     savingRef.current = false
     setSaving(false)
     setSaveFailed(put === null || put.failed)
@@ -2341,8 +2345,12 @@ function Editing({
     <GridReviewNotice
       entry={{ contentId: cue.contentId, at: 0, state: OTHER_AUDIO_ASIDE }}
       busy={saving}
-      notBack={false}
-      onBack={() => {}}
+      notBack={gridNotBack}
+      canGoBack={otherAudioBack !== undefined}
+      onBack={() => {
+        focusEditor()
+        void putReviewedGridBack()
+      }}
       onDone={() => {}}
     />
   ) : (
@@ -3799,12 +3807,17 @@ export function CuesSection({
   const replacedShift = replaced ? shiftShownIn(replaced, programOf(cue.contentId)) : null
   // The program's wave and phrases are of another audio: the editor draws the file that plays,
   // on its own length, as Surco reads it.
-  const shown =
-    read && provisional
-      ? { ...read, analysed: true, grid: provisional.grid }
-      : read && otherAudio && read.fileMs
-        ? { ...read, durationMs: read.fileMs, wave: null, sections: [] }
-        : read
+  // Kept as one object while the read stands: a new one each render is a new reading to the
+  // editor, which then forgot a way back drafted for it as soon as it was kept.
+  const shown = useMemo(
+    () =>
+      read && provisional
+        ? { ...read, analysed: true, grid: provisional.grid }
+        : read && otherAudio && read.fileMs
+          ? { ...read, durationMs: read.fileMs, wave: null, sections: [] }
+          : read,
+    [read, provisional, otherAudio],
+  )
   const { maximized: whole, setMaximized } = useMaximizedSection()
   const maximized = open && whole === 'cues'
   const unsaved = useUnsavedCueTracks().has(cue.contentId)
@@ -3847,6 +3860,8 @@ export function CuesSection({
   // What the editor says of a track analysed on another audio follows the track as it is now,
   // whatever an older entry says; and no Reviewed elsewhere may take that entry away.
   const gridReview = changedSince || otherAudio ? undefined : gridEntry
+  const otherAudioBack =
+    otherAudio && !changedSince && gridEntry && isAdjusted(gridEntry) ? gridEntry : undefined
   const saveEcho = useCueSaveEcho(cue)
   const [round, setRound] = useState(0)
   // Kept here and not in the editor: a save Auto made by itself passes through the program's
@@ -3962,6 +3977,7 @@ export function CuesSection({
         ownWords={otherAudio ? (surco?.words ?? null) : undefined}
         replaced={replaced}
         gridReview={gridReview}
+        otherAudioBack={otherAudioBack}
         queued={queued}
         cue={cue}
         draftKey={draftKey}
