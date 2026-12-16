@@ -1,4 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query'
+import { type GridCheck, needsGridFix } from '../../../shared/gridAudit'
 import {
   type GridLeft,
   type GridRef,
@@ -8,6 +9,7 @@ import {
 import { gridReviewsQuery } from '../hooks/useGridReviews'
 import { forgetGridAdjust, type GridBefore, undoGridAdjusts } from './cueSession'
 import type { TwinSettings } from './cueTwins'
+import { worstMsOf } from './gridAdjust'
 import { type CollectionSettings, type GridReviewsHere, gridReviewsHere } from './gridCollection'
 import { gridTaken, type PutBack, putGridsBack } from './putGridsBack'
 
@@ -138,4 +140,35 @@ export async function retireIfChanged(client: QueryClient, entry: Adjusted): Pro
     return
   await window.api.gridReviews.remove([refOf(entry)])
   await changed(client)
+}
+
+// The library's grids were heard again once, after the reading was made continuous and
+// rekordbox's grid heard with its fractions: what Auto set aside for its tempo or for doing no
+// better was judged on a reading of before. Fine now, the entry goes. Still off, it stays with
+// the figures read now, never weighed against the old ones, which were heard otherwise.
+export async function rejudgeAside(
+  entry: GridReviewEntry,
+  check: GridCheck,
+  toleranceMs: number,
+): Promise<void> {
+  if (entry.state.kind !== 'aside') return
+  const { reason } = entry.state
+  if (reason.kind !== 'tempo' && reason.kind !== 'noBetter') return
+  const next = !needsGridFix(check, toleranceMs)
+    ? null
+    : reason.kind === 'noBetter'
+      ? { ...reason, beforeMs: worstMsOf(check) }
+      : {
+          ...reason,
+          heardBpm:
+            (await window.api.cues.gridFit(entry.contentId, 'low').catch(() => null))?.bpm ??
+            reason.heardBpm,
+        }
+  if (next !== null && JSON.stringify(next) === JSON.stringify(reason)) return
+  // The batch may have judged the track while this reading was on its way: what it wrote stands.
+  const { entries } = await window.api.gridReviews.list()
+  const now = entries.find((e) => gridReviewKey(e) === gridReviewKey(entry))
+  if (!now || JSON.stringify(now) !== JSON.stringify(entry)) return
+  if (next === null) await window.api.gridReviews.remove([refOf(entry)])
+  else await window.api.gridReviews.add([{ ...entry, state: { kind: 'aside', reason: next } }])
 }

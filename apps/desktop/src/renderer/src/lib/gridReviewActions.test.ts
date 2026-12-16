@@ -3,8 +3,10 @@ import { QueryClient } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import { startDraft } from '../../../shared/cueDraft'
+import type { GridCheck } from '../../../shared/gridAudit'
 import { type EditableGrid, gridBeats } from '../../../shared/gridEdit'
 import {
+  type GridAside,
   type GridRef,
   type GridReviewEntry,
   type GridReviews,
@@ -21,6 +23,7 @@ import {
   acceptedGrid,
   leftAnew,
   putGridBack,
+  rejudgeAside,
   retireIfChanged,
   reviewGrid,
   surcoSavesGrid,
@@ -338,5 +341,78 @@ describe('leftAnew', () => {
     await retireIfChanged(client, { ...entry, state: entry.state })
     expect(api.gridReviews.remove).not.toHaveBeenCalled()
     expect(reviews.entries).toHaveLength(1)
+  })
+})
+
+// After the reading was made continuous and rekordbox's grid heard with its fractions, the library
+// was heard again once: what Auto set aside for its tempo or for doing no better had been judged
+// on the readings of before.
+describe('rejudgeAside', () => {
+  const FINE: GridCheck = { kind: 'measured', medianMs: 2, sustainedMs: 3 }
+  const OFF: GridCheck = { kind: 'measured', medianMs: -6, sustainedMs: 14 }
+  const withReason = (reason: GridAside, contentId = '9'): GridReviewEntry => ({
+    ...aside(contentId),
+    state: { kind: 'aside', reason },
+  })
+  const noBetter = withReason({ kind: 'noBetter', beforeMs: 22, afterMs: 18 })
+  const tempo = withReason({ kind: 'tempo', heardBpm: 140.6, programBpm: 128 })
+
+  it('takes out an entry set aside for doing no better once its grid reads fine', async () => {
+    const { reviews } = setup([noBetter])
+    await rejudgeAside(noBetter, FINE, 10)
+    expect(reviews.entries).toEqual([])
+  })
+
+  it('takes out an entry set aside for its tempo once its grid reads fine', async () => {
+    const { reviews } = setup([tempo])
+    await rejudgeAside(tempo, FINE, 10)
+    expect(reviews.entries).toEqual([])
+  })
+
+  // The old figure was heard otherwise, on whole milliseconds or by the older detector: a
+  // smaller one now is no improvement, it is the same grid read better.
+  it('keeps an entry whose grid still reads off, with the figure read now', async () => {
+    const { reviews } = setup([noBetter])
+    await rejudgeAside(noBetter, OFF, 10)
+    expect(reviews.entries).toEqual([withReason({ kind: 'noBetter', beforeMs: 14, afterMs: 18 })])
+  })
+
+  it('keeps an entry set aside for its tempo with the tempo heard now', async () => {
+    const { api, reviews } = setup([tempo])
+    api.cues.gridFit = vi.fn<Api['cues']['gridFit']>(async () => ({ bpm: 141, firstMs: 0 }))
+    await rejudgeAside(tempo, OFF, 10)
+    expect(api.cues.gridFit).toHaveBeenCalledWith('9', 'low')
+    expect(reviews.entries).toEqual([withReason({ kind: 'tempo', heardBpm: 141, programBpm: 128 })])
+  })
+
+  it('writes nothing when the figures read now are the ones the entry has', async () => {
+    const same = withReason({ kind: 'noBetter', beforeMs: 14, afterMs: 18 })
+    const { api } = setup([same])
+    await rejudgeAside(same, OFF, 10)
+    expect(api.gridReviews.add).not.toHaveBeenCalled()
+    expect(api.gridReviews.remove).not.toHaveBeenCalled()
+  })
+
+  // A cue that would jump, a split, a gate, a save to undo: none was judged on the reading.
+  it('leaves every other entry as it is', async () => {
+    const others = [
+      aside('1'),
+      withReason({ kind: 'split' }, '2'),
+      withReason({ kind: 'unsaved' }, '3'),
+      adjusted('4'),
+    ]
+    const { api } = setup(others)
+    for (const entry of others) await rejudgeAside(entry, FINE, 10)
+    expect(api.gridReviews.add).not.toHaveBeenCalled()
+    expect(api.gridReviews.remove).not.toHaveBeenCalled()
+  })
+
+  // The batch may judge the track while its reading is on the way: what it wrote stands.
+  it('leaves an entry the store no longer holds as it was read', async () => {
+    const newer = { ...noBetter, at: 2 }
+    const { api, reviews } = setup([newer])
+    await rejudgeAside(noBetter, FINE, 10)
+    expect(api.gridReviews.remove).not.toHaveBeenCalled()
+    expect(reviews.entries).toEqual([newer])
   })
 })

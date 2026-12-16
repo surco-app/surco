@@ -10,7 +10,12 @@ import { type EditableGrid, editableGridOf, gridBeats } from '../../../shared/gr
 import type { TrackCues } from '../../../shared/types'
 import { cueDraftKey, keepDraft, resetCueSession } from '../lib/cueSession'
 import { installApi } from '../test/api'
-import { gridFingerprintOf, resetGridChecks, useGridChecks } from './useGridChecks'
+import {
+  gridFingerprintOf,
+  onSweptGridCheck,
+  resetGridChecks,
+  useGridChecks,
+} from './useGridChecks'
 import { gridAuditQuery, trackCuesQuery } from './useTrackCues'
 
 // A burst of measures is told at most once a second, so the counts land within two.
@@ -499,6 +504,71 @@ describe('useGridChecks with readings an older detector left', () => {
     // The other worker may still be reading the last row.
     expect(readAtRenewal[0]).toBeGreaterThanOrEqual(7)
     await waitFor(() => expect(result.current.done).toBe(8))
+  })
+
+  // To review judged some grids on readings an older detector took: they are judged again on
+  // the reading heard now, and never on one told stale.
+  it('tells a reading of the grid the program holds once it is heard now, never before', async () => {
+    const { wrapper } = staleSetup()
+    const told: [string, boolean][] = []
+    const stop = onSweptGridCheck((id, check) => told.push([id, needsGridFix(check, 10)]))
+    const { result } = renderHook(() => useGridChecks(ENTRIES, true), { wrapper })
+    await waitFor(() => expect(result.current.done).toBe(3))
+    expect(told.filter(([, off]) => off)).toEqual([])
+    await waitFor(() => expect(told).toHaveLength(3))
+    stop()
+    expect(told).toEqual(
+      expect.arrayContaining([
+        ['101', false],
+        ['102', false],
+        ['103', false],
+      ]),
+    )
+  })
+
+  // Main hands back the reading it had, told stale again, when the file cannot be decoded now.
+  it('tells nothing of a track it could not hear again', async () => {
+    const { gridAudit, wrapper } = staleSetup((beats) => ({ ...onTheBeat(beats), stale: true }))
+    const told: string[] = []
+    const stop = onSweptGridCheck((id) => told.push(id))
+    renderHook(() => useGridChecks(ENTRIES, true), { wrapper })
+    await waitFor(() =>
+      expect(gridAudit.mock.calls.filter((c) => c[2] === 'renew')).toHaveLength(3),
+    )
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    stop()
+    expect(told).toEqual([])
+  })
+
+  it('tells a reading already heard now as the sweep reads it', async () => {
+    const { wrapper } = setup()
+    const told: string[] = []
+    const stop = onSweptGridCheck((id) => told.push(id))
+    const { result } = renderHook(() => useGridChecks(ENTRIES, true), { wrapper })
+    await waitFor(() => expect(result.current.done).toBe(3))
+    stop()
+    expect(told.sort()).toEqual(['101', '102', '103'])
+  })
+
+  // What To review judged is the grid the program holds, not one the DJ is still drafting.
+  it('tells nothing of a reading of a grid still being drafted', async () => {
+    const { wrapper } = setup()
+    const { result } = renderHook(() => useGridChecks(ENTRIES, true), { wrapper })
+    await waitFor(() => expect(result.current.done).toBe(3))
+    const told: string[] = []
+    const stop = onSweptGridCheck((id) => told.push(id))
+    const programGrid = editableGridOf(readOn('102', 102).grid) as EditableGrid
+    const adjusted = startDraft([], 'f', [], { bpm: BPM, anchorMs: 0 }, 'g0', programGrid)
+    act(() => {
+      keepDraft('102', cueDraftKey('102', 'f0', null), adjusted, {
+        path: '/m/102.mp3',
+        label: '102',
+        fingerprint: 'f0',
+      })
+    })
+    await waitFor(() => expect(needsFix(result.current.checkOf('t2'))).toBe(false))
+    stop()
+    expect(told).toEqual([])
   })
 
   it('hears again only the readings told stale', async () => {

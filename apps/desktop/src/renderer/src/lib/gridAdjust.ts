@@ -41,7 +41,7 @@ function halfBeatAt(beats: number[], ms: number): number {
   return (beats[i] - beats[i - 1]) / 2
 }
 
-const worstMsOf = (check: GridCheck | null): number | null =>
+export const worstMsOf = (check: GridCheck | null): number | null =>
   check?.kind === 'measured'
     ? Math.max(Math.abs(check.medianMs), Math.abs(check.sustainedMs))
     : null

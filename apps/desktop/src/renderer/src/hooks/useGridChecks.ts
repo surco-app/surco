@@ -79,6 +79,22 @@ export function resetGridChecks(): void {
   notify()
 }
 
+type Swept = (contentId: string, check: GridCheck) => void
+const swept = new Set<Swept>()
+
+// A reading of the grid the program holds, heard by the current detector, for whoever judged that
+// grid on a reading an older one took: To review's entries set aside for their tempo or for Auto
+// doing no better.
+export function onSweptGridCheck(listener: Swept): () => void {
+  swept.add(listener)
+  return () => swept.delete(listener)
+}
+
+function tellSwept(contentId: string, key: string, kicks: number[], check: GridCheck | null): void {
+  if (check === null || key !== `${contentId}|${beatsKey(kicks)}`) return
+  for (const listener of swept) listener(contentId, check)
+}
+
 function auditedBeats(contentId: string, read: GridRead): { beats: number[]; key: string } | null {
   if (!read.analysed || cueProgramOf(contentId).fixedGrid) return null
   const { grid, changed } = appliedGrid(
@@ -102,8 +118,10 @@ async function audit(
   if (checks.has(key) || auditing.has(key)) return
   auditing.add(key)
   const heard = await gridAuditOf(contentId, beats, 'low').catch(() => null)
-  checks.set(key, measuredCheckOf(heard, kicks))
+  const check = measuredCheckOf(heard, kicks)
+  checks.set(key, check)
   if (heard?.stale) renewals.set(key, { contentId, beats, kicks })
+  else tellSwept(contentId, key, kicks, check)
   auditing.delete(key)
 }
 
@@ -114,7 +132,9 @@ async function renew(
 ): Promise<void> {
   const heard = await gridAuditOf(contentId, beats, 'renew').catch(() => null)
   if (!heard || heard.stale) return
-  checks.set(key, measuredCheckOf(heard, kicks))
+  const check = measuredCheckOf(heard, kicks)
+  checks.set(key, check)
+  tellSwept(contentId, key, kicks, check)
   noticeMeasured()
 }
 
