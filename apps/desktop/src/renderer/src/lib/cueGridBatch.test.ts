@@ -587,6 +587,22 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     await third
   })
 
+  // Told apart after the batch adjusted it (its wave drawn since): saving the pending grids
+  // leaves its grid unsaved, as it sits on the timeline of another audio.
+  it('saves no pending grid of a track told since as analysed on another audio', async () => {
+    const reads = { '201': readOn('201', LATE), '202': readOn('202', LATE) }
+    const { client, save } = saving(reads)
+    await adjustGrids(client, [targetOf('201'), targetOf('202')], settings)
+    client.setQueryData(trackCuesQuery('202').queryKey, {
+      ...reads['202'],
+      analysisMs: DURATION_MS,
+      fileMs: DURATION_MS * 1.06,
+    })
+    await saveAdjustedGrids(client, [targetOf('201'), targetOf('202')], settings)
+    const written = save.mock.calls.flatMap(([reqs]) => reqs.map((r) => r.contentId))
+    expect(written).toEqual(['201'])
+  })
+
   it('leaves a track that already had changes waiting as pending, which are the DJ to save', async () => {
     const read = readOn('201', LATE)
     const { client, save } = saving({ '201': read })

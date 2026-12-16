@@ -29,7 +29,7 @@ import { type CollectionSettings, type GridReviewsHere, gridRefIn } from './grid
 import { gridGate } from './gridGate'
 import { acceptedGrid, gridBeforeOf, isAdjusted, storedReviews } from './gridReviewActions'
 import { gridTaken, type PutBack, putGridsBack } from './putGridsBack'
-import { saveCueDrafts } from './saveCueDrafts'
+import { readsOtherAudio, saveCueDrafts } from './saveCueDrafts'
 
 export type GridBatchSettings = AutoMarkSettings & CollectionSettings & { cueGridTolerance: number }
 
@@ -278,7 +278,10 @@ export async function saveAdjustedGrids(
   })
   if (mine.length === 0) return { saved: null, notListed: 0 }
   const ids = new Set(mine.map((m) => m.target.contentId))
-  const savable = await savableOf([...ids])
+  const collectionOk = await savableOf([...ids])
+  // A track told since as analysed on another audio keeps its grid unsaved: it sits on the
+  // timeline of that audio.
+  const savable = (id: string) => collectionOk(id) && !readsOtherAudio(client, id)
   // The DJ decided nothing about the cues of a track Surco adjusted alone, so its suggestions
   // must still come. One that held changes of theirs is saved on their word, cues included.
   const theirs = new Set(mine.filter((m) => !m.surcoAlone).map((m) => m.target.contentId))
