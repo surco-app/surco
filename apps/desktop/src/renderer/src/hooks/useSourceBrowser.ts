@@ -274,14 +274,18 @@ export function useSourceBrowser({
       : otherCount && otherCount > 0
         ? otherCount
         : undefined
+  // A DJ program opens on All tracks, the first list of its tree. Music's tree starts with
+  // Recently added, its library playlist below it, so Music opens on that.
   const startingPlaylist = useMemo(
     () =>
-      (recent.data ?? 0) > 0
-        ? { id: RECENTLY_ADDED_ID, name: tr('sources.recentlyAdded'), folders: [] }
-        : (all.data ?? 0) > 0
+      program !== null
+        ? (all.data ?? 0) > 0
           ? { id: ALL_TRACKS_ID, name: tr('sources.allTracks'), folders: [] }
+          : null
+        : (recent.data ?? 0) > 0
+          ? { id: RECENTLY_ADDED_ID, name: tr('sources.recentlyAdded'), folders: [] }
           : null,
-    [recent.data, all.data, tr],
+    [program, recent.data, all.data, tr],
   )
   const playlist = source ? (playlists[source] ?? (hasRecent ? startingPlaylist : null)) : null
   const reviewOpen = program !== null && playlist?.id === TO_REVIEW_ID
@@ -466,7 +470,7 @@ export function useSourceBrowser({
     playlistPending:
       source !== null &&
       playlist === null &&
-      (recent.isPending || (program !== null && all.isPending)),
+      (program !== null ? all.isPending : recent.isPending),
     tree:
       source === 'appleMusic' && shownTree
         ? withReadCounts(shownTree, (id) => {

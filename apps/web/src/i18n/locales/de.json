@@ -283,8 +283,8 @@
           },
           {
             "t": "Cues falsch",
-            "s": "Zeigt dir die Tracks mit einem Cue neben dem Beat, vor dem Beginn der Musik oder neben der 1 des Takts.",
-            "d": "Jede Zeile sagt dir den Grund. Wenn du sie öffnest, zeigt dir der Editor, welche Cues danebenliegen und um wie viel, und „Auf den Beat“ setzt sie in einem Zug auf ihren Beat. In rekordbox, Traktor und Engine DJ misst Surco jeden Cue am Raster des Tracks und sagt dir, wie viele Tracks abweichen. Ab wie vielen ms es zählt, wählst du in den Cue-Einstellungen, 5, 10 oder 20 ms. Standard ist 10."
+            "s": "Zeigt die Tracks, bei denen ein Cue neben dem Beat, nicht auf der 1 des Takts oder in einer Stille liegt.",
+            "d": "Wenn du sie öffnest, zeigt dir der Editor, welche Cues danebenliegen und um wie viel, und „Auf den Beat“ setzt sie in einem Zug auf ihren Beat. In rekordbox, Traktor und Engine DJ misst Surco jeden Cue am Raster des Tracks und sagt dir, wie viele Tracks abweichen. Ab wie vielen ms es zählt, wählst du in den Cue-Einstellungen, 5, 10 oder 20 ms. Standard ist 10."
           },
           {
             "t": "Das Raster, wo es hingehört",
@@ -1147,7 +1147,7 @@
           "Auto-Markieren schlägt vor und entscheidet nicht. Sichere Vorschläge haben eine durchgezogene, unsichere eine gestrichelte Linie.",
           "Mit mehreren ausgewählten Tracks markierst und speicherst du alle auf einmal.",
           "Engine DJ, Traktor, Serato und VirtualDJ bekommen nur die Hot Cues. In Traktor liegen sie auf den Tasten 2 bis 8, weil die 1 sein Raster ist.",
-          "Der Filter „Cues falsch“ zeigt dir die Tracks mit einem Cue neben dem Beat, vor dem Beginn der Musik oder neben der 1 des Takts."
+          "Der Filter „Cues falsch“ zeigt dir die Tracks, bei denen ein Cue neben dem Beat, nicht auf der 1 des Takts oder in einer Stille liegt."
         ],
         "shot": "rekordbox-de.webp",
         "shotCaption": "Auto-Markieren schlägt vor, wo der Track droppt, mit deinem Ablauf bereit zum Annehmen."

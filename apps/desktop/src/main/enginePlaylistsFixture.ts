@@ -10,6 +10,7 @@ export interface EngineFixture {
     path: string | null
     title?: string
     artist?: string
+    album?: string
     length?: number
     bpm?: number
     bpmAnalyzed?: number
@@ -28,6 +29,13 @@ export interface EngineFixture {
     isPersisted?: 0 | 1
   }[]
   entities: { id: number; listId: number; trackId: number; nextEntityId: number; ref?: number }[]
+  smartlists?: {
+    listUuid: string
+    title: string
+    parentPlaylistPath: string
+    nextListUuid: string
+    rules: string
+  }[]
   performance?: EnginePerformanceRow[]
   wal?: boolean
 }
@@ -51,8 +59,9 @@ export function writeEngineLibraryFixture(
   const art = db.prepare('INSERT INTO AlbumArt (id, hash, albumArt) VALUES (?, ?, ?)')
   for (const a of data.art ?? []) art.run(a.id, `hash-${a.id}`, Buffer.from(a.bytes))
   for (const a of data.artHashes ?? []) art.run(a.id, Buffer.from(a.hash), null)
-  const track = db.prepare(`INSERT INTO Track (id, path, filename, title, artist, length, bpm,
-    bpmAnalyzed, rating, key, albumArtId, dateAdded) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+  const track = db.prepare(`INSERT INTO Track (id, path, filename, title, artist, album, length,
+    bpm, bpmAnalyzed, rating, key, albumArtId, dateAdded)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
   for (const t of data.tracks)
     track.run(
       t.id,
@@ -60,6 +69,7 @@ export function writeEngineLibraryFixture(
       t.path?.split('/').pop() ?? null,
       t.title ?? null,
       t.artist ?? null,
+      t.album ?? null,
       t.length ?? null,
       t.bpm ?? null,
       t.bpmAnalyzed ?? null,
@@ -85,5 +95,9 @@ export function writeEngineLibraryFixture(
   const entity = db.prepare(`INSERT INTO PlaylistEntity (id, listId, trackId, databaseUuid,
     nextEntityId, membershipReference) VALUES (?, ?, ?, 'fixture-uuid', ?, ?)`)
   for (const e of data.entities) entity.run(e.id, e.listId, e.trackId, e.nextEntityId, e.ref ?? 0)
+  const smart = db.prepare(`INSERT INTO Smartlist (listUuid, title, parentPlaylistPath,
+    nextPlaylistPath, nextListUuid, rules, lastEditTime) VALUES (?, ?, ?, '', ?, ?, NULL)`)
+  for (const s of data.smartlists ?? [])
+    smart.run(s.listUuid, s.title, s.parentPlaylistPath, s.nextListUuid, s.rules)
   return db
 }

@@ -961,6 +961,39 @@ describe('App Engine DJ cues', () => {
     expect(editPlaylist.mock.calls[0][0]).not.toHaveProperty('repeats')
   })
 
+  // A smart list with a Stems rule reads empty because only Engine knows which tracks have
+  // stems; calling it an empty playlist would tell the DJ their list lost its tracks.
+  it('says why an Engine smart list that needs stems is empty, in Lista and in the player', async () => {
+    openEngine({
+      dj: djReads({
+        engine: {
+          tree: vi.fn<ProgramReads['tree']>().mockResolvedValue([
+            {
+              id: 'engine-smart:abc',
+              name: 'With stems',
+              kind: 'playlist',
+              smart: true,
+              unsupported: true,
+            },
+          ]),
+          playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue([]),
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-engine'))
+    fireEvent.click(await screen.findByTestId('source-node-engine-smart:abc'))
+    expect(await screen.findByTestId('source-engine-stems')).toHaveTextContent(
+      i18n.t('sources.engineStems'),
+    )
+    expect(screen.queryByTestId('source-empty-playlist')).toBeNull()
+    fireEvent.click(screen.getByTestId('player-switch-player'))
+    expect(await screen.findByTestId('player-engine-stems')).toHaveTextContent(
+      i18n.t('sources.engineStems'),
+    )
+    expect(screen.queryByTestId('player-empty-playlist')).toBeNull()
+  })
+
   async function openFriday() {
     await renderApp()
     fireEvent.click(await screen.findByTestId('add-files'))
@@ -5064,7 +5097,7 @@ describe('App source rail', () => {
   it('holds the list column with its placeholder rows while the library picks its starting playlist', async () => {
     rekordboxWithFactory({
       dj: djReads({
-        rekordbox: { recentCount: vi.fn<ProgramReads['recentCount']>(() => new Promise(() => {})) },
+        rekordbox: { trackCount: vi.fn<ProgramReads['trackCount']>(() => new Promise(() => {})) },
       }),
     })
     await renderApp()

@@ -501,6 +501,7 @@ describe('useSourceBrowser', () => {
       )
       act(() => result.current.selectSource('rekordbox'))
       await waitFor(() => expect(result.current.tree?.[1]?.id).toBe(TO_REVIEW_ID))
+      act(() => result.current.selectPlaylist(result.current.tree?.[2] as SourceNode, []))
       const wholeReads = () => playlist.mock.calls.filter(([id]) => id === ALL_TRACKS_ID).length
       const treeReads = () =>
         vi.mocked(window.api.dj.tree).mock.calls.filter(([p]) => p === 'rekordbox').length
@@ -556,6 +557,7 @@ describe('useSourceBrowser', () => {
       )
       act(() => result.current.selectSource('rekordbox'))
       await waitFor(() => expect(result.current.tree?.[1]?.id).toBe(TO_REVIEW_ID))
+      act(() => result.current.selectPlaylist(result.current.tree?.[2] as SourceNode, []))
       const wholeReads = () => playlist.mock.calls.filter(([id]) => id === ALL_TRACKS_ID).length
       act(() => focus())
       await act(async () => {})
@@ -672,7 +674,7 @@ describe('useSourceBrowser', () => {
     await waitFor(() => expect(result.current.sources).toContain('serato'))
     act(() => result.current.selectSource('serato'))
     expect(result.current.playlistPending).toBe(true)
-    await waitFor(() => expect(result.current.playlist?.id).toBe(RECENTLY_ADDED_ID))
+    await waitFor(() => expect(result.current.playlist?.id).toBe(ALL_TRACKS_ID))
     expect(result.current.playlistPending).toBe(false)
   })
 
@@ -1479,23 +1481,36 @@ describe('useSourceBrowser palette jumps', () => {
   })
 })
 
-// Opening a DJ library with nothing picked showed an empty column; the tracks added last
-// are what a DJ opens the program for, so they are on screen by default. A playlist the
-// user picked there before still wins when they come back.
+// Opening a DJ library with nothing picked showed an empty column. All tracks heads the tree
+// as the whole collection every other list is cut from, so it is what the tab opens on, as a
+// DJ program opens on its collection. A playlist the user picked there before still wins
+// when they come back.
 describe('useSourceBrowser default playlist', () => {
-  it('opens Recently added when a library is entered with nothing picked', async () => {
-    const { result } = setup({ dj: { traktor: { available: vi.fn().mockResolvedValue(true) } } })
+  it('opens All tracks when a library is entered with nothing picked', async () => {
+    const { result } = setup({
+      dj: {
+        traktor: {
+          available: vi.fn().mockResolvedValue(true),
+          trackCount: vi.fn().mockResolvedValue(12),
+        },
+      },
+    })
     act(() => result.current.selectSource('traktor'))
-    await waitFor(() => expect(result.current.playlist?.id).toBe(RECENTLY_ADDED_ID))
+    await waitFor(() => expect(result.current.playlist?.id).toBe(ALL_TRACKS_ID))
     expect(result.current.playlist?.folders).toEqual([])
   })
 
-  it('hands back the same Recently added on every render, so the list it opens is not rebuilt in a loop', async () => {
+  it('hands back the same All tracks on every render, so the list it opens is not rebuilt in a loop', async () => {
     const { result, rerender } = setup({
-      dj: { traktor: { available: vi.fn().mockResolvedValue(true) } },
+      dj: {
+        traktor: {
+          available: vi.fn().mockResolvedValue(true),
+          trackCount: vi.fn().mockResolvedValue(12),
+        },
+      },
     })
     act(() => result.current.selectSource('traktor'))
-    await waitFor(() => expect(result.current.playlist?.id).toBe(RECENTLY_ADDED_ID))
+    await waitFor(() => expect(result.current.playlist?.id).toBe(ALL_TRACKS_ID))
     const opened = result.current.playlist
     rerender()
     expect(result.current.playlist).toBe(opened)
@@ -1513,27 +1528,21 @@ describe('useSourceBrowser default playlist', () => {
     expect(result.current.playlist?.id).toBe('u1')
   })
 
-  it('opens All tracks instead when Recently added is empty, and nothing when both are', async () => {
-    const open = (trackCount: number) =>
-      setup({
-        dj: {
-          traktor: {
-            available: vi.fn().mockResolvedValue(true),
-            recentCount: vi.fn().mockResolvedValue(0),
-            trackCount: vi.fn().mockResolvedValue(trackCount),
-          },
+  it('opens nothing when the collection is empty, since All tracks has no rows to show', async () => {
+    const { result } = setup({
+      dj: {
+        traktor: {
+          available: vi.fn().mockResolvedValue(true),
+          recentCount: vi.fn().mockResolvedValue(0),
+          trackCount: vi.fn().mockResolvedValue(0),
         },
-      })
-    const full = open(12)
-    act(() => full.result.current.selectSource('traktor'))
-    await waitFor(() => expect(full.result.current.playlist?.id).toBe(ALL_TRACKS_ID))
-    cleanup()
-    const empty = open(0)
-    act(() => empty.result.current.selectSource('traktor'))
+      },
+    })
+    act(() => result.current.selectSource('traktor'))
     await waitFor(() =>
-      expect(empty.result.current.tree?.[0]).toMatchObject({ id: ALL_TRACKS_ID, count: 0 }),
+      expect(result.current.tree?.[0]).toMatchObject({ id: ALL_TRACKS_ID, count: 0 }),
     )
-    expect(empty.result.current.playlist).toBeNull()
+    expect(result.current.playlist).toBeNull()
   })
 
   it('leaves Music with nothing picked, since it has no Recently added', async () => {

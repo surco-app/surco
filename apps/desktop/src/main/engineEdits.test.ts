@@ -22,6 +22,7 @@ const deps = () => ({
 })
 
 const dbFile = (dir: string) => join(dir, 'Database2', 'm.db')
+const SMART = 'engine-smart:x-ext'
 
 async function library(triggers: boolean): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'surco-engineedits-'))
@@ -489,6 +490,39 @@ describe('Engine DJ playlist edits', () => {
     expect(result).toMatchObject({ ok: true, wrote: false, outcomes: [{ applied: false, reason }] })
     expect(readFileSync(dbFile(dir)).equals(before)).toBe(true)
   })
+
+  it.each<[string, RekordboxPlaylistEdit]>([
+    [
+      'tracks added to it',
+      { kind: 'add', playlistId: SMART, tracks: [{ contentId: 'engine:1', paths: [] }] },
+    ],
+    ['a list created inside it', { kind: 'create', parentId: SMART, name: 'X', folder: false }],
+    ['its delete', { kind: 'delete', playlistId: SMART }],
+    ['its rename', { kind: 'rename', playlistId: SMART, name: 'X' }],
+    ['its move', { kind: 'moveNode', playlistId: SMART, parentId: 'root', beforeId: null }],
+    ['a row taken out of it', { kind: 'remove', playlistId: SMART, linkIds: ['1'] }],
+  ])(
+    'refuses %s on an Engine smart list as read-only, since Engine fills it from its rules',
+    async (_what, edit) => {
+      const dir = await library(true)
+      const db = new Database(dbFile(dir))
+      db.prepare(
+        `INSERT INTO Smartlist (listUuid, title, parentPlaylistPath, nextPlaylistPath, nextListUuid, rules)
+       VALUES ('x-ext', 'Extended', '', '', '', ?)`,
+      ).run(
+        `{"match":"all","rules":[{"col":"album","con":"LIKE","param":"'%Extended%'","v":"2.20.0"}],"rv":2}`,
+      )
+      db.close()
+      const before = readFileSync(dbFile(dir))
+      const result = await applyEngineCuesBatch(dir, [op(edit)], deps())
+      expect(result).toMatchObject({
+        ok: true,
+        wrote: false,
+        outcomes: [{ applied: false, reason: 'read-only' }],
+      })
+      expect(readFileSync(dbFile(dir)).equals(before)).toBe(true)
+    },
+  )
 
   it('keeps the edit waiting and the library untouched while Engine DJ is open', async () => {
     const dir = await library(true)

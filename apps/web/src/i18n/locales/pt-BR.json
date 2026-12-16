@@ -283,8 +283,8 @@
           },
           {
             "t": "Cues errados",
-            "s": "Separa as faixas com um cue fora da batida, antes de a música começar ou fora do 1 do compasso.",
-            "d": "Cada linha diz o motivo. Ao abrir, o editor mostra quais cues estão fora e quanto, e “Na batida” leva todos para a batida de uma vez. No rekordbox, no Traktor e no Engine DJ, o Surco mede cada cue em relação à grade da faixa e diz quantas faixas passam do limite. A partir de quantos ms conta, você escolhe nos ajustes de cues, 5, 10 ou 20 ms. O padrão é 10."
+            "s": "Mostra as faixas com algum cue fora da batida, fora do 1 do compasso ou num silêncio.",
+            "d": "Ao abrir, o editor mostra quais cues estão fora e quanto, e “Na batida” leva todos para a batida de uma vez. No rekordbox, no Traktor e no Engine DJ, o Surco mede cada cue em relação à grade da faixa e diz quantas faixas passam do limite. A partir de quantos ms conta, você escolhe nos ajustes de cues, 5, 10 ou 20 ms. O padrão é 10."
           },
           {
             "t": "A grade no lugar",
@@ -1145,7 +1145,7 @@
           "Marcar automático sugere, não decide. As sugestões seguras têm linha contínua e as duvidosas, tracejada.",
           "Com várias faixas selecionadas, você marca e salva todas de uma vez.",
           "Engine DJ, Traktor, Serato e VirtualDJ recebem só os hot cues. No Traktor eles vão nos botões 2 a 8, porque o 1 é da grade.",
-          "O filtro “Cues errados” mostra as faixas com algum cue fora da batida, antes de a música começar ou fora do 1 do compasso."
+          "O filtro “Cues errados” mostra as faixas com algum cue fora da batida, fora do 1 do compasso ou num silêncio."
         ],
         "shot": "rekordbox-pt-BR.webp",
         "shotCaption": "Marcar automático sugere onde a faixa explode, com o seu fluxo pronto para aceitar."

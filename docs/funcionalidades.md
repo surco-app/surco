@@ -1710,6 +1710,21 @@ cuentas cuadran con rekordbox en tres listas de prueba de una colección real (1
 pistas). Una lista cuyas reglas no se entienden no se muestra, en vez de mostrarse mal
 (`count === null`, `rekordboxPlaylists.ts:95`).
 
+**Listas inteligentes de Engine DJ**. Engine las guarda aparte de sus playlists, en la tabla
+`Smartlist`, y Surco las enseña en el árbol detrás de las playlists de su carpeta y en el orden
+de Engine (`smartListsByParent`, `enginePlaylists.ts:124`). Como en rekordbox, solo hay reglas,
+y Surco las traduce a una consulta sobre la colección (`engineSmartListContent`,
+`engineSmartList.ts:118`). Lee los 14 campos de Engine (álbum, artista, comentario, género,
+sello, título, tipo de fichero, BPM, año, duración, estrellas, fecha de alta, tonalidad y
+rejilla) y las abre con la pista más nueva primero (`readSmartRows`, `enginePlaylists.ts:358`).
+Son de solo lectura, sin renombrar, borrar, arrastrar, soltar ni pegar; su menú solo copia el
+tracklist (`smartEditable`, `SourceTree.tsx:476`), y el proceso principal rechaza cualquier
+cambio dirigido a una (`touchesSmartList`, `engineEdits.ts:213`). Se exportan a un USB con las
+pistas que cumplen las reglas (`engineUsbSource.ts:56`). Una lista con la regla de Stems sale
+en el árbol pero se abre vacía, porque solo Engine sabe qué pistas tienen stems, y lo dice en
+una línea (`sources.engineStems`, `openNeedsStems`, `App.tsx:3139`). Una lista con cualquier
+otra regla que no se entienda no se muestra.
+
 **Cada fila trae lo de rekordbox**, con título, artista, duración, carátula, una onda pequeña
 sacada de su análisis (o la de Surco en caché si el análisis está dañado) y las hot cues como
 muestras de color, o la marca de «no analizada». Las pistas sin fichero en el disco se
@@ -1718,9 +1733,10 @@ cuentan en un aviso (`sources.missing*`).
 **Añadidas recientemente** (nuevo en v1.10.0). Va la primera del árbol, con un reloj, y
 lista las pistas que entraron en la colección en los últimos 30 días, de la más nueva a la
 más antigua (`StockDate`, `RECENT`, `rekordboxPlaylists.ts:171`, `:194`). Es de solo lectura: no se
-renombra, no se borra, no se reordena y no se le añaden pistas. Desde v1.34.0, al abrir un
-programa de DJ sin playlist elegida se abre en «Añadidas recientemente», o en «Todas las
-pistas» si no entró nada en los últimos 30 días (`startingPlaylist`, `useSourceBrowser.ts:223`).
+renombra, no se borra, no se reordena y no se le añaden pistas. Al abrir un programa de DJ
+sin playlist elegida se abre en «Todas las pistas», la primera del árbol, y en nada si la
+colección está vacía. Apple Music se sigue abriendo en «Añadidas recientemente», que va
+encima de su biblioteca (`startingPlaylist`, `useSourceBrowser.ts:279`).
 
 **Todas las pistas** (nuevo en v1.16.0). En rekordbox, Engine DJ, Traktor y Serato va justo
 debajo de «Añadidas recientemente» y lista la colección entera, la pista más reciente primero, con el

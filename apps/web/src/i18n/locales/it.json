@@ -283,8 +283,8 @@
           },
           {
             "t": "Cue sbagliati",
-            "s": "Trova i brani con un cue fuori dal beat, prima che inizi la musica o fuori dall'1 della battuta.",
-            "d": "Ogni riga ti dice il perché. Quando li apri, l'editor ti dice quali cue sono fuori e di quanto, e «Sul beat» li riporta tutti sul loro beat in una volta. In rekordbox, Traktor ed Engine DJ, Surco misura ogni cue rispetto alla griglia del brano e ti dice quanti brani sforano. Da quanti ms contano lo scegli nelle impostazioni dei cue, tra 5, 10 e 20 ms. Di default, 10."
+            "s": "Tira fuori i brani con qualche cue fuori dal beat, fuori dall'1 della battuta o in un silenzio.",
+            "d": "Quando li apri, l'editor ti dice quali cue sono fuori e di quanto, e «Sul beat» li riporta tutti sul loro beat in una volta. In rekordbox, Traktor ed Engine DJ, Surco misura ogni cue rispetto alla griglia del brano e ti dice quanti brani sforano. Da quanti ms contano lo scegli nelle impostazioni dei cue, tra 5, 10 e 20 ms. Di default, 10."
           },
           {
             "t": "La griglia, al suo posto",
@@ -1145,7 +1145,7 @@
           "Segna in automatico propone, non decide. Le proposte sicure hanno una linea continua e quelle dubbie una tratteggiata.",
           "Con più brani selezionati li segni e li salvi tutti in una volta.",
           "Engine DJ, Traktor, Serato e VirtualDJ ricevono solo gli hot cue. In Traktor vanno sui pulsanti da 2 a 8, perché l'1 è la sua griglia.",
-          "Il filtro «Cue sbagliati» ti mostra i brani con qualche cue fuori dal beat, prima che inizi la musica o fuori dall'1 della battuta."
+          "Il filtro «Cue sbagliati» ti mostra i brani con qualche cue fuori dal beat, fuori dall'1 della battuta o in un silenzio."
         ],
         "shot": "rekordbox-it.webp",
         "shotCaption": "Segna in automatico propone dove parte il brano, con il tuo flusso pronto da accettare."

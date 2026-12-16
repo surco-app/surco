@@ -283,8 +283,8 @@
           },
           {
             "t": "Cues mal placés",
-            "s": "Sort les morceaux avec un cue à côté du temps, avant le début de la musique ou à côté du 1 de la mesure.",
-            "d": "Chaque ligne te dit pourquoi. Quand tu les ouvres, l’éditeur te dit quels cues sont à côté et de combien, et « Sur le temps » les ramène sur leur temps d’un coup. Dans rekordbox, Traktor et Engine DJ, Surco mesure chaque cue par rapport à la grille du morceau et te dit combien de morceaux s’en écartent. À partir de combien de ms ça compte, tu le choisis dans les réglages des cues, 5, 10 ou 20 ms. 10 par défaut."
+            "s": "Sort les morceaux avec un cue à côté du temps, hors du 1 de la mesure ou dans un silence.",
+            "d": "Quand tu les ouvres, l’éditeur te dit quels cues sont à côté et de combien, et « Sur le temps » les ramène sur leur temps d’un coup. Dans rekordbox, Traktor et Engine DJ, Surco mesure chaque cue par rapport à la grille du morceau et te dit combien de morceaux s’en écartent. À partir de combien de ms ça compte, tu le choisis dans les réglages des cues, 5, 10 ou 20 ms. 10 par défaut."
           },
           {
             "t": "La grille, à sa place",
@@ -1147,7 +1147,7 @@
           "Marquage auto propose, il ne décide pas. Les propositions sûres ont un trait plein et les douteuses un trait pointillé.",
           "Avec plusieurs morceaux sélectionnés, tu les marques et les enregistres tous d’un coup.",
           "Engine DJ, Traktor, Serato et VirtualDJ ne reçoivent que les hot cues. Dans Traktor, ils vont sur les boutons 2 à 8, car le 1 est sa grille.",
-          "Le filtre « Cues mal placés » sort les morceaux avec un cue à côté du temps, avant le début de la musique ou à côté du 1 de la mesure."
+          "Le filtre « Cues mal placés » sort les morceaux avec un cue à côté du temps, hors du 1 de la mesure ou dans un silence."
         ],
         "shot": "rekordbox-fr.webp",
         "shotCaption": "Marquage auto suggère où le morceau décolle, avec ton flux prêt à accepter."

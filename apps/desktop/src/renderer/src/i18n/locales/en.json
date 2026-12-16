@@ -3095,6 +3095,7 @@
     "pickPlaylist": "Pick a playlist to see its tracks",
     "pickTrack": "Pick a track to see it here",
     "emptyPlaylist": "This playlist is empty",
+    "engineStems": "This playlist uses Stems and only Engine DJ can work it out",
     "loadingPlaylist": "Reading the playlist…",
     "gone": {
       "appleMusic": "“{{name}}” is no longer in Music",

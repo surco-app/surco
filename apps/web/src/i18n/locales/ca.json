@@ -283,8 +283,8 @@
           },
           {
             "t": "Cues malament",
-            "s": "Troba les pistes amb un cue fora del cop, abans que soni la música o fora de l'1 del compàs.",
-            "d": "Cada fila et diu el motiu. Quan les obres, l'editor et diu quins cues se'n surten i quant, i «Al cop» els porta al seu cop d'una vegada. A rekordbox, Traktor i Engine DJ, Surco mesura cada cue respecte de la graella de la pista i et diu quantes pistes es passen. A partir de quants ms compta ho tries a la configuració de cues, entre 5, 10 i 20 ms. Per defecte, 10."
+            "s": "Treu les pistes amb algun cue fora del cop, fora de l'1 del compàs o en un silenci.",
+            "d": "Quan les obres, l'editor et diu quins cues se'n surten i quant, i «Al cop» els porta al seu cop d'una vegada. A rekordbox, Traktor i Engine DJ, Surco mesura cada cue respecte de la graella de la pista i et diu quantes pistes es passen. A partir de quants ms compta ho tries a la configuració de cues, entre 5, 10 i 20 ms. Per defecte, 10."
           },
           {
             "t": "La graella, al seu lloc",
@@ -1145,7 +1145,7 @@
           "«Marcar automàticament» proposa i no decideix. Les propostes segures surten amb línia contínua i les dubtoses amb línia discontínua.",
           "Amb diverses pistes seleccionades les marques i les deses totes de cop.",
           "Engine DJ, Traktor, Serato i VirtualDJ només reben els hot cues. A Traktor van als botons del 2 al 8, perquè l'1 és la seva graella.",
-          "El filtre «Cues malament» et mostra les pistes amb algun cue fora del cop, abans que soni la música o fora de l'1 del compàs."
+          "El filtre «Cues malament» et mostra les pistes amb algun cue fora del cop, fora de l'1 del compàs o en un silenci."
         ],
         "shot": "rekordbox-ca.webp",
         "shotCaption": "«Marcar automàticament» proposa on esclata la pista, amb el teu flux a punt per acceptar."

@@ -3134,6 +3134,15 @@ export default function App(): React.JSX.Element {
       ),
     [browser.tree, browser.playlist?.id],
   )
+  // An Engine smart list with a Stems rule reads empty: only Engine knows which tracks have
+  // stems, so the empty list says that rather than look like a list that lost its tracks.
+  const openNeedsStems = useMemo(
+    () =>
+      flattenPlaylists(browser.tree ?? []).some(
+        (h) => h.node.unsupported && h.node.id === browser.playlist?.id,
+      ),
+    [browser.tree, browser.playlist?.id],
+  )
   const repeatsShown = rowsRepeat(
     sourceProgram,
     browser.playlist?.id,
@@ -7727,10 +7736,14 @@ export default function App(): React.JSX.Element {
                               // Lista says it beside the list, in the editor's pane, which the
                               // player does not have: here it would be a blank under the columns.
                               <p
-                                data-testid="player-empty-playlist"
+                                data-testid={
+                                  openNeedsStems ? 'player-engine-stems' : 'player-empty-playlist'
+                                }
                                 className="p-6 text-center text-xs text-fg-faint"
                               >
-                                {tr('sources.emptyPlaylist')}
+                                {tr(
+                                  openNeedsStems ? 'sources.engineStems' : 'sources.emptyPlaylist',
+                                )}
                               </p>
                             ) : null
                           ) : (
@@ -8020,7 +8033,9 @@ export default function App(): React.JSX.Element {
                                 !browser.playlist
                                   ? 'source-pick-playlist'
                                   : browser.entries?.length === 0
-                                    ? 'source-empty-playlist'
+                                    ? openNeedsStems
+                                      ? 'source-engine-stems'
+                                      : 'source-empty-playlist'
                                     : 'source-pick-track'
                               }
                               className="empty-copy-in text-sm text-pretty text-fg-dim"
@@ -8030,7 +8045,9 @@ export default function App(): React.JSX.Element {
                                 !browser.playlist
                                   ? 'sources.pickPlaylist'
                                   : browser.entries?.length === 0
-                                    ? 'sources.emptyPlaylist'
+                                    ? openNeedsStems
+                                      ? 'sources.engineStems'
+                                      : 'sources.emptyPlaylist'
                                     : 'sources.pickTrack',
                               )}
                             </p>

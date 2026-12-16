@@ -1,5 +1,5 @@
 import type { Database, SqlValue } from 'sql.js'
-import { engineTrackId } from '../shared/engineContent'
+import { engineSmartListUuid, engineTrackId } from '../shared/engineContent'
 import { settleSeparators } from '../shared/separatorRefs'
 import type {
   PlaylistAddReport,
@@ -209,6 +209,15 @@ function remove(db: Database, edit: Extract<RekordboxPlaylistEdit, { kind: 'dele
   return { applied: true as const }
 }
 
+// Engine fills a smart list from its rules, so nothing Surco writes may land in one.
+export function touchesSmartList(edit: RekordboxPlaylistEdit): boolean {
+  const ids = [
+    'playlistId' in edit ? edit.playlistId : null,
+    'parentId' in edit ? edit.parentId : null,
+  ]
+  return ids.some((id) => id !== null && engineSmartListUuid(id) !== null)
+}
+
 export function applyEngineEdit(
   db: Database,
   edit: RekordboxPlaylistEdit,
@@ -216,6 +225,7 @@ export function applyEngineEdit(
   key: (path: string) => string,
   now: Date = new Date(),
 ): EngineEditDone {
+  if (touchesSmartList(edit)) return { applied: false, reason: 'read-only' }
   if (edit.kind === 'create') return create(db, edit, libraryDir, key, now)
   if (edit.kind === 'add') return add(db, edit, libraryDir, key)
   if (edit.kind === 'delete') return remove(db, edit)
