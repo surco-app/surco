@@ -111,10 +111,10 @@
               "8": 0
             },
             "exact": 0,
-            "expected": 7,
+            "expected": 8,
             "extra": 0,
             "inSilence": 0,
-            "missing": 7,
+            "missing": 8,
             "offDownbeat": 0,
             "otherBeat": 0,
             "outside": 0
@@ -136,10 +136,10 @@
               "8": 0
             },
             "exact": 0,
-            "expected": 7,
+            "expected": 8,
             "extra": 0,
             "inSilence": 0,
-            "missing": 7,
+            "missing": 8,
             "offDownbeat": 0,
             "otherBeat": 0,
             "outside": 0
@@ -161,10 +161,10 @@
               "8": 0
             },
             "exact": 0,
-            "expected": 7,
+            "expected": 8,
             "extra": 0,
             "inSilence": 0,
-            "missing": 7,
+            "missing": 8,
             "offDownbeat": 0,
             "otherBeat": 0,
             "outside": 0
@@ -186,10 +186,10 @@
               "8": 0
             },
             "exact": 0,
-            "expected": 7,
+            "expected": 8,
             "extra": 0,
             "inSilence": 0,
-            "missing": 7,
+            "missing": 8,
             "offDownbeat": 0,
             "otherBeat": 0,
             "outside": 0
@@ -8452,10 +8452,10 @@
               "8": 0
             },
             "exact": 0,
-            "expected": 9,
+            "expected": 10,
             "extra": 0,
             "inSilence": 0,
-            "missing": 9,
+            "missing": 10,
             "offDownbeat": 0,
             "otherBeat": 0,
             "outside": 0
@@ -8477,10 +8477,10 @@
               "8": 0
             },
             "exact": 0,
-            "expected": 9,
+            "expected": 10,
             "extra": 0,
             "inSilence": 0,
-            "missing": 9,
+            "missing": 10,
             "offDownbeat": 0,
             "otherBeat": 0,
             "outside": 0
@@ -8502,10 +8502,10 @@
               "8": 0
             },
             "exact": 0,
-            "expected": 9,
+            "expected": 10,
             "extra": 0,
             "inSilence": 0,
-            "missing": 9,
+            "missing": 10,
             "offDownbeat": 0,
             "otherBeat": 0,
             "outside": 0
@@ -8527,10 +8527,10 @@
               "8": 0
             },
             "exact": 0,
-            "expected": 9,
+            "expected": 10,
             "extra": 0,
             "inSilence": 0,
-            "missing": 9,
+            "missing": 10,
             "offDownbeat": 0,
             "otherBeat": 0,
             "outside": 0
@@ -12376,11 +12376,11 @@
               "32": 0,
               "8": 0
             },
-            "exact": 7,
+            "exact": 8,
             "expected": 8,
             "extra": 0,
             "inSilence": 0,
-            "missing": 1,
+            "missing": 0,
             "offDownbeat": 0,
             "otherBeat": 0,
             "outside": 0
@@ -12392,7 +12392,7 @@
             "sure": 0,
             "sureRight": 0
           },
-          "perfect": false
+          "perfect": true
         },
         "mix-in-32/program/all": {
           "cues": {
@@ -14005,10 +14005,10 @@
               "8": 0
             },
             "exact": 0,
-            "expected": 7,
+            "expected": 8,
             "extra": 0,
             "inSilence": 0,
-            "missing": 7,
+            "missing": 8,
             "offDownbeat": 0,
             "otherBeat": 0,
             "outside": 0
@@ -14030,10 +14030,10 @@
               "8": 0
             },
             "exact": 0,
-            "expected": 7,
+            "expected": 8,
             "extra": 0,
             "inSilence": 0,
-            "missing": 7,
+            "missing": 8,
             "offDownbeat": 0,
             "otherBeat": 0,
             "outside": 0
@@ -14055,10 +14055,10 @@
               "8": 0
             },
             "exact": 0,
-            "expected": 7,
+            "expected": 8,
             "extra": 0,
             "inSilence": 0,
-            "missing": 7,
+            "missing": 8,
             "offDownbeat": 0,
             "otherBeat": 0,
             "outside": 0
@@ -14080,10 +14080,10 @@
               "8": 0
             },
             "exact": 0,
-            "expected": 7,
+            "expected": 8,
             "extra": 0,
             "inSilence": 0,
-            "missing": 7,
+            "missing": 8,
             "offDownbeat": 0,
             "otherBeat": 0,
             "outside": 0
