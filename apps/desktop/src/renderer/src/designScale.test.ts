@@ -75,6 +75,7 @@ const NOT_A_RESPONSE = [
   'allow-discrete',
   '--progress',
   'marquee-dist',
+  'auto-working',
 ]
 
 describe('everything that answers the user moves on one curve and three durations, so the app feels of a piece', () => {
