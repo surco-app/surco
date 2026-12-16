@@ -489,7 +489,7 @@ describe('judgeFitted on a stretch that read on the kicks', () => {
     const short = 3 * WINDOW_MS + WINDOW_MS / 2
     const result = await judgeOn(
       STEPPED,
-      heardAs((ms) => (ms < short ? -59 : 1), 1, 1),
+      heardAs((ms) => (ms < short ? -20 : 1), 1, 1),
     )
     expect(result).toMatchObject({ kind: 'adjusted', beforeMs: 60, afterMs: 1 })
   })
@@ -527,6 +527,31 @@ describe('judgeFitted on a stretch that read on the kicks', () => {
   it('sets aside a fit that puts off a stretch it has one reading missing in', async () => {
     const result = await judgeOn(SEVEN_ON, without(sevenOff(-40), 4))
     expect(result).toMatchObject({ kind: 'review', reason: { kind: 'noBetter' } })
+  })
+
+  // Three readings are a short intro, but 100 ms is past an eighth of a beat, where the kick
+  // reads as another beat's: a DJ mixing in there hears the grid plainly wrong.
+  const THREE_MS = 3.5 * WINDOW_MS
+  const threeOn = heardAs((ms) => (ms < THREE_MS ? 0 : 60), 60, 60)
+  const threeOff = (offMs: number) => heardAs((ms) => (ms < THREE_MS ? offMs : 1), 1, 1)
+
+  it('sets aside a fit that puts three readings that were on past an eighth of a beat', async () => {
+    const result = await judgeOn(threeOn, threeOff(100))
+    expect(result).toMatchObject({ kind: 'review', reason: { kind: 'noBetter' } })
+  })
+
+  it('adjusts a fit that puts only two readings that were on past an eighth of a beat', async () => {
+    const two = 2.5 * WINDOW_MS
+    const result = await judgeOn(
+      threeOn,
+      heardAs((ms) => (ms < two ? 100 : 1), 1, 1),
+    )
+    expect(result).toMatchObject({ kind: 'adjusted', beforeMs: 60, afterMs: 1 })
+  })
+
+  it('adjusts a fit that puts three readings that were on off by less than an eighth of a beat', async () => {
+    const result = await judgeOn(threeOn, threeOff(15))
+    expect(result).toMatchObject({ kind: 'adjusted', beforeMs: 60, afterMs: 1 })
   })
 })
 

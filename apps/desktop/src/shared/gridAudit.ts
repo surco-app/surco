@@ -44,6 +44,10 @@ const STEADY_GAP_MS = 4000
 // the line, is the grid off where the mix out happens (Symbol "Innocence", 19 ms for 40 s).
 const KEPT_SHARE = 0.3
 const SUSTAINED_WINDOWS = 4
+// Within an eighth of a beat a kick still reads as on its own line; past it, as another beat's.
+const NEAR_THE_LINE_SHARE = 1 / 8
+// Fewer readings than a sustained run, but put that far off a DJ mixing in hears the grid wrong.
+const FAR_OFF_WINDOWS = 3
 
 const median = (xs: number[]): number => {
   const sorted = [...xs].sort((a, b) => a - b)
@@ -96,7 +100,7 @@ function steadyWindows(audit: GridAudit, kicks: number[]): GridAudit['windows'] 
   const outro = runs.length - 1
   const holdsNearTheLine = (run: GridAudit['windows']) =>
     run.length >= 2 * SUSTAINED_WINDOWS &&
-    Math.abs(median(run.map((w) => w.offsetMs))) <= audit.periodMs / 8
+    Math.abs(median(run.map((w) => w.offsetMs))) <= audit.periodMs * NEAR_THE_LINE_SHARE
   return runs
     .filter(
       (run, i) =>
@@ -147,14 +151,17 @@ export function putsOffWhatWasOn(
   const now = after.heard
   if (was.length === 0 || !now) return false
   const halfStepMs = (AUDIT_STEP_BEATS * now.periodMs) / 2
+  const farMs = now.periodMs * NEAR_THE_LINE_SHARE
   let run = 0
+  let far = 0
   for (const w of now.windows) {
     const then = nearestWindow(was, w.ms)
     if (Math.abs(then.ms - w.ms) > halfStepMs) continue
     const broken =
       withinTolerance(then.offsetMs, toleranceMs) && !withinTolerance(w.offsetMs, toleranceMs)
     run = broken ? run + 1 : 0
-    if (run >= SUSTAINED_WINDOWS) return true
+    far = broken && Math.abs(w.offsetMs) > farMs ? far + 1 : 0
+    if (run >= SUSTAINED_WINDOWS || far >= FAR_OFF_WINDOWS) return true
   }
   return false
 }
