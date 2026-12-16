@@ -1,6 +1,6 @@
 import type { GridAudit, GridAuditPriority } from '../shared/gridAudit'
 import type { GridFit } from '../shared/gridEdit'
-import { type BeatGridFit, REKORDBOX_BEAT_AFTER_RISE_MS } from './beatGrid'
+import { type BeatGridFit, GRID_DETECTOR, REKORDBOX_BEAT_AFTER_RISE_MS } from './beatGrid'
 
 export type BeatGridOf = (file: string, priority?: 'high' | 'low') => Promise<BeatGridFit | null>
 export type GridAuditOf = (
@@ -47,5 +47,6 @@ export function shiftedFit(fit: BeatGridFit, lead: number): GridFit {
     firstMs: fit.firstMs + lead,
     phases: fit.phases?.map(shift),
     fine: fit.fine?.map(shift),
+    ...(fit.detector === GRID_DETECTOR ? {} : { stale: true }),
   }
 }

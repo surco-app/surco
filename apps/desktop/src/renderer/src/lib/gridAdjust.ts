@@ -76,7 +76,10 @@ export async function adjustGrid(input: {
     was: beats,
     fitted: async () => {
       const fit = await fitOf()
-      return fit && { grid: autoFitGrid(draft.grid, fit, 0, kicks, zones), heardBpm: fit.bpm }
+      // A fit an older detector left is no fit to save on with nobody looking.
+      return fit && !fit.stale
+        ? { grid: autoFitGrid(draft.grid, fit, 0, kicks, zones), heardBpm: fit.bpm }
+        : null
     },
   })
   // The batch leaves the split for the DJ to see in the editor.

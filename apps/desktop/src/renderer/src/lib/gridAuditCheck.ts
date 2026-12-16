@@ -37,6 +37,8 @@ export function measuredCheckOf(audit: GridAudit | null, kicks: number[]): GridC
   return check.kind === 'unmeasured' ? null : check
 }
 
+// What Auto judges on. A reading an older detector left, handed back when the file cannot be
+// heard now, is no reading to save on with nobody looking.
 export async function auditCheckOf(
   contentId: string,
   beats: number[],
@@ -44,10 +46,8 @@ export async function auditCheckOf(
   kicks: number[],
   asWritten = false,
 ): Promise<GridCheck | null> {
-  return measuredCheckOf(
-    await gridAuditOf(contentId, beats, priority, asWritten).catch(() => null),
-    kicks,
-  )
+  const audit = await gridAuditOf(contentId, beats, priority, asWritten).catch(() => null)
+  return measuredCheckOf(audit?.stale ? null : audit, kicks)
 }
 
 export function beatsKey(beats: number[]): string {

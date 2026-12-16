@@ -512,6 +512,36 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     return { client, save }
   }
 
+  // A track whose file cannot be decoded now (a volume not mounted) is answered with the reading
+  // an older detector left. Auto saves with nobody looking, so it saves nothing on it and sets
+  // nothing aside on it either.
+  it('neither saves nor sets aside a track whose reading could only come from an older detector', async () => {
+    const { client, save } = saving({ '201': readOn('201', LATE), '207': readOn('207', LATE) })
+    const heard = vi.mocked(window.api.cues.gridAudit).getMockImplementation()
+    vi.mocked(window.api.cues.gridAudit).mockImplementation(async (...args) => {
+      const audit = (await heard?.(...args)) ?? null
+      return audit && { ...audit, stale: true }
+    })
+    expect(await runGridBatch(client, ['201', '207'].map(targetOf), settings)).toEqual({
+      saved: null,
+    })
+    expect(gridAdjusts().get('201')).toEqual({ kind: 'unmeasured' })
+    expect(save).not.toHaveBeenCalled()
+    expect(window.api.gridReviews.add).not.toHaveBeenCalled()
+  })
+
+  // The fit kept by an older detector, handed back when the file cannot be heard again.
+  it('neither saves nor sets aside a track whose fit could only come from an older detector', async () => {
+    const { client, save } = saving(
+      { '201': readOn('201', LATE) },
+      { fits: { '201': { ...ON_KICKS, stale: true } } },
+    )
+    expect(await runGridBatch(client, [targetOf('201')], settings)).toEqual({ saved: null })
+    expect(gridAdjusts().get('201')).toEqual({ kind: 'unmeasured' })
+    expect(save).not.toHaveBeenCalled()
+    expect(window.api.gridReviews.add).not.toHaveBeenCalled()
+  })
+
   it('writes the adjusted grids in one save and leaves nothing pending', async () => {
     const { client, save } = saving({ '201': readOn('201', LATE), '202': readOn('202', ON_TIME) })
     const targets = ['201', '202'].map(targetOf)

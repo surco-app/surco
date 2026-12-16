@@ -17,6 +17,8 @@ export interface GridFit {
   firstMs: number
   phases?: { ms: number; firstMs: number }[]
   fine?: { ms: number; firstMs: number }[]
+  // Heard by an older detector, handed back because the file could not be heard again now.
+  stale?: boolean
 }
 
 export const SAME_CLOCK_FILE = /\.(wav|aif|aiff|flac)$/i
