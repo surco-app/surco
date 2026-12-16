@@ -113,7 +113,8 @@ export function CuesBatchSection({
   const [busy, setBusy] = useState(false)
   // A grid run saves the tracks it adjusted at its end, and the block's own actions save or
   // undo them: saved from here meanwhile, a track would go to the program twice, and cues
-  // accepted or cleared here would be drafts on the very tracks the run is adjusting.
+  // marked, accepted, put aside, phrased or cleared here would change the very tracks the run
+  // is adjusting.
   const gridBusy = useGridBatchBusy()
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [saveFailed, setSaveFailed] = useState(false)
@@ -394,7 +395,13 @@ export function CuesBatchSection({
           onChange={onFlow}
           options={flowOptions}
         />
-        <button type="button" data-testid="cues-auto-mark-all" onClick={onMark} className={BUTTON}>
+        <button
+          type="button"
+          data-testid="cues-auto-mark-all"
+          disabled={gridBusy}
+          onClick={onMark}
+          className={BUTTON}
+        >
           <Sparkle className="h-3.5 w-3.5" aria-hidden="true" />
           {tr('editor.cues.batch.mark', { count: targets.length })}
         </button>
@@ -402,7 +409,7 @@ export function CuesBatchSection({
           <button
             type="button"
             data-testid="cues-batch-phrases"
-            disabled={phrasing || busy}
+            disabled={phrasing || busy || gridBusy}
             onClick={() => void putPhrases()}
             className={BUTTON}
           >
@@ -622,8 +629,9 @@ export function CuesBatchSection({
           <button
             type="button"
             data-testid="cues-batch-discard"
+            disabled={gridBusy}
             onClick={discard}
-            className="press px-2 py-1.5 text-xs text-fg-dim hover:text-fg"
+            className="press px-2 py-1.5 text-xs text-fg-dim hover:text-fg disabled:opacity-40 disabled:hover:text-fg-dim"
           >
             {tr('editor.cues.auto.discard', { count: proposals })}
           </button>
@@ -672,8 +680,9 @@ export function CuesBatchSection({
               <button
                 type="button"
                 data-testid="cues-batch-clear-discard"
+                disabled={gridBusy}
                 onClick={discardCleared}
-                className="press px-2 py-1.5 text-xs text-fg-dim hover:text-fg"
+                className="press px-2 py-1.5 text-xs text-fg-dim hover:text-fg disabled:opacity-40 disabled:hover:text-fg-dim"
               >
                 {tr('editor.cues.batch.clearDiscard')}
               </button>

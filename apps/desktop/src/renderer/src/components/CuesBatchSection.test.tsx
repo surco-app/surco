@@ -1428,37 +1428,41 @@ describe('Cues over several selected tracks', () => {
   })
   // Accepting or clearing writes drafts on the very tracks a grid run is adjusting: the run
   // would then save cues the DJ never saw on the grid it laid, or find them changed under it.
-  it.each(['cues-batch-accept', 'cues-batch-accept-sure', 'cues-batch-clear'])(
-    'keeps %s waiting while a grid run goes on',
-    async (testid) => {
-      setup()
-      act(() => {
-        keepAutoMark('103', {
-          kind: 'proposed',
-          proposals: [
-            { ms: bar(64), sure: true, quietBars: 8 },
-            { ms: bar(128), sure: false, quietBars: 1 },
-          ],
-        })
+  it.each([
+    'cues-batch-accept',
+    'cues-batch-accept-sure',
+    'cues-batch-clear',
+    'cues-batch-discard',
+    'cues-auto-mark-all',
+    'cues-batch-phrases',
+  ])('keeps %s waiting while a grid run goes on', async (testid) => {
+    setup()
+    act(() => {
+      keepAutoMark('103', {
+        kind: 'proposed',
+        proposals: [
+          { ms: bar(64), sure: true, quietBars: 8 },
+          { ms: bar(128), sure: false, quietBars: 1 },
+        ],
       })
-      await waitFor(() => expect(screen.getByTestId(testid)).toBeEnabled())
-      let release = () => {}
-      const gate = new Promise<void>((resolve) => {
-        release = resolve
-      })
-      window.api.gridReviews.list = () => gate.then(() => ({ entries: [], accepted: {} }))
-      let run: Promise<unknown> = Promise.resolve()
-      act(() => {
-        run = runGridBatch(new QueryClient(), [TARGETS[1]], testSettings)
-      })
-      await waitFor(() => expect(screen.getByTestId(testid)).toBeDisabled())
-      await act(async () => {
-        release()
-        await run
-      })
-      await waitFor(() => expect(screen.getByTestId(testid)).toBeEnabled())
-    },
-  )
+    })
+    await waitFor(() => expect(screen.getByTestId(testid)).toBeEnabled())
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    window.api.gridReviews.list = () => gate.then(() => ({ entries: [], accepted: {} }))
+    let run: Promise<unknown> = Promise.resolve()
+    act(() => {
+      run = runGridBatch(new QueryClient(), [TARGETS[1]], testSettings)
+    })
+    await waitFor(() => expect(screen.getByTestId(testid)).toBeDisabled())
+    await act(async () => {
+      release()
+      await run
+    })
+    await waitFor(() => expect(screen.getByTestId(testid)).toBeEnabled())
+  })
 })
 
 describe('Cues over several selected tracks of the programs Surco saves cues to', () => {
@@ -1514,6 +1518,29 @@ describe('Clearing the cues of several selected tracks', () => {
     await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalled())
     await waitFor(() => expect(autoMarkAnswered('103')).toBe(true))
     expect(autoMarkAnswered('104')).toBe(true)
+  })
+
+  // Discarding the cleared cues drops drafts of tracks a grid run may be adjusting, under it.
+  it('keeps Discard of the cleared cues waiting while a grid run goes on', async () => {
+    setup({}, TARGETS, CUES)
+    fireEvent.click(screen.getByTestId('cues-batch-clear'))
+    const discard = await screen.findByTestId('cues-batch-clear-discard')
+    expect(discard).toBeEnabled()
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    window.api.gridReviews.list = () => gate.then(() => ({ entries: [], accepted: {} }))
+    let run: Promise<unknown> = Promise.resolve()
+    act(() => {
+      run = runGridBatch(new QueryClient(), [TARGETS[1]], testSettings)
+    })
+    await waitFor(() => expect(screen.getByTestId('cues-batch-clear-discard')).toBeDisabled())
+    await act(async () => {
+      release()
+      await run
+    })
+    await waitFor(() => expect(screen.getByTestId('cues-batch-clear-discard')).toBeEnabled())
   })
 
   it('puts Save beside Discard and above the grid block, so the DJ sees it saves the cleared cues and not the grid or a conversion', async () => {
