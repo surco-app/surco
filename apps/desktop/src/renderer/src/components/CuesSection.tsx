@@ -1170,7 +1170,7 @@ function Editing({
     [proposals, acceptAll, state, ctx],
   )
   const proposeFrom = (input: DropInput, silent: boolean) => {
-    const found = dropsOnGrid(input, barGrid, taste)
+    const found = dropsOnGrid(input, barGrid, taste, read.soundFromMs)
     if (silent && found.length === 0) return
     const note =
       found.length === 0

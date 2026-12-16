@@ -1,6 +1,6 @@
 import { autoCue, type DropInput, type DropProposal, type DropTaste } from './autoCue'
 import { type CueDraft, type DraftAction, type DraftContext, reduceDraft } from './cueDraft'
-import { nearestBeat } from './cueRules'
+import { firstBeatOf, nearestBeat } from './cueRules'
 
 export function withoutCallInBar<T extends { ms: number }>(
   proposed: T[],
@@ -14,20 +14,28 @@ export function withoutCallInBar<T extends { ms: number }>(
   return proposed.filter((p) => !calls.includes(barAt(p.ms)))
 }
 
-export function proposalsOnGrid(proposals: DropProposal[], grid: { ms: number }[]): DropProposal[] {
+// An engine is not told where the sound starts, and a grid can begin beats before the music. A
+// break heard there would get a CALL a deck starts on nothing from, so it is not proposed at
+// all, as the DJ removes cues more often than adds them.
+export function proposalsOnGrid(
+  proposals: DropProposal[],
+  grid: { ms: number }[],
+  soundFromMs: number | undefined,
+): DropProposal[] {
   const beats = grid.map((b) => b.ms)
-  return proposals.map((p) => ({
-    ...p,
-    ms: beats[nearestBeat(beats, p.ms)],
-  }))
+  const sounding = firstBeatOf({ beats, soundFromMs })
+  return proposals
+    .map((p) => ({ ...p, ms: beats[nearestBeat(beats, p.ms)] }))
+    .filter((p) => p.ms >= sounding)
 }
 
 export function dropsOnGrid(
   input: DropInput,
   grid: { ms: number }[],
-  taste: DropTaste | null = null,
+  taste: DropTaste | null,
+  soundFromMs: number | undefined,
 ): DropProposal[] {
-  return proposalsOnGrid(autoCue.dropProposals(input, taste), grid)
+  return proposalsOnGrid(autoCue.dropProposals(input, taste), grid, soundFromMs)
 }
 
 export function acceptOnDraft(

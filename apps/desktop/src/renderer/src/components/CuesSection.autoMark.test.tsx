@@ -245,6 +245,15 @@ describe('Auto marcar', () => {
     expect(screen.queryByTestId(`cue-proposal-${bar(128)}`)).toBeNull()
   })
 
+  // A grid can start beats before the music, and a CALL there starts the deck on nothing.
+  it('proposes no break heard before the track starts to sound', async () => {
+    dropProposals.mockReturnValue(found(bar(1), bar(64)))
+    setup({ read: { ...READ, soundFromMs: bar(2) } })
+    await ready()
+    await autoMark()
+    await waitFor(() => expect(proposals()).toEqual([`cue-wave-proposal-${bar(64)}`]))
+  })
+
   it('shows what the active flow would place on every proposal as ghosts, and places nothing yet', async () => {
     setup()
     await ready()

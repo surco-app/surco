@@ -109,6 +109,14 @@ describe('Auto marcar over several tracks', () => {
     expect(api.cues.save).not.toHaveBeenCalled()
   })
 
+  // A grid can start beats before the music, and a CALL there starts the deck on nothing.
+  it('leaves out a break heard before the track starts to sound', async () => {
+    dropProposals.mockReturnValue(found(bar(1), bar(64)))
+    const { client } = setup({ reads: { '103': { ...READ, soundFromMs: bar(2) } } })
+    await autoMarkTracks(client, ['103'])
+    expect(autoMarkOf('103')).toEqual(proposed(bar(64)))
+  })
+
   it('reads each track’s grid, phrases and detailed wave, as the editor’s button does', async () => {
     const { client } = setup()
     await autoMarkTracks(client, ['103'])

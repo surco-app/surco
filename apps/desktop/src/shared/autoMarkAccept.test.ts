@@ -50,9 +50,22 @@ describe('snapping proposals to the grid', () => {
     }
     const offGrid = GRID.map((b) => ({ ms: b.ms + 40 }))
 
-    const snapped = proposalsOnGrid(basicEngine.dropProposals(input, null), offGrid)
+    const snapped = proposalsOnGrid(basicEngine.dropProposals(input, null), offGrid, undefined)
 
-    expect(snapped).toEqual(dropsOnGrid(input, offGrid))
+    expect(snapped).toEqual(dropsOnGrid(input, offGrid, null, undefined))
     expect(snapped.map((p) => p.ms)).toEqual([bar(32) + 40, bar(96) + 40])
+  })
+})
+
+describe('a drop proposed before the sound starts', () => {
+  // A deck loaded on a CALL where nothing plays starts on silence, and the DJ removes cues more
+  // often than adds them: a break heard before the music begins gets no cue at all, rather
+  // than one moved to where the engine did not hear it.
+  it('is left out, and the first beat that sounds is still proposed', () => {
+    const proposed = [bar(0), bar(1), bar(32)].map((ms) => ({ ms, sure: true, quietBars: 0 }))
+
+    const kept = proposalsOnGrid(proposed, GRID, bar(1) - 100)
+
+    expect(kept.map((p) => p.ms)).toEqual([bar(1), bar(32)])
   })
 })
