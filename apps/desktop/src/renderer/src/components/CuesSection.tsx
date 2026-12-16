@@ -361,6 +361,38 @@ function SavedMark(): React.JSX.Element {
   )
 }
 
+// The folded header's Saved and Unsaved as the list marks a track with unsaved cues and Auto
+// its reason: a dot, over the title's corner. In the row, before the flow and Auto, their words
+// pushed those buttons along and wrapped them under the pointer that had just pressed one;
+// after them they dropped onto a line of their own and the header grew.
+function HeaderSaveMark({
+  unsaved,
+  saved,
+}: {
+  unsaved: boolean
+  saved: boolean
+}): React.JSX.Element {
+  const { t: tr } = useTranslation()
+  return (
+    <span data-testid="cues-save-mark" role="status" className="flex">
+      {unsaved ? (
+        <span
+          data-testid="cues-unsaved"
+          className="h-1.5 w-1.5 rounded-full bg-[var(--color-warn)]"
+        >
+          <span className="sr-only">{tr('editor.cues.unsaved')}</span>
+        </span>
+      ) : (
+        saved && (
+          <span data-testid="cues-saved" className="h-1.5 w-1.5 rounded-full bg-good">
+            <span className="sr-only">{tr('editor.cues.saved')}</span>
+          </span>
+        )
+      )}
+    </span>
+  )
+}
+
 const SAVED_FEEDBACK_MS = 2000
 // A DJ stepping through tracks in full screen passes most of them in a moment; in a program
 // that reads audio, proposing on its own at once would queue a decode for every track passed.
@@ -3903,13 +3935,20 @@ export function CuesSection({
             ...(colourHelp ? [tr(colourHelp)] : []),
           ].join(' ')}
           status={
-            unsaved || provisional || replacedShift || saveEcho.saved ? (
+            provisional || replacedShift ? (
               <>
                 {provisional && <ProvisionalMark bpm={provisional.bpm} />}
                 {replacedShift && <ReplacedPill shift={replacedShift} />}
-                {unsaved ? <UnsavedMark /> : saveEcho.saved && <SavedMark />}
               </>
             ) : undefined
+          }
+          titleMark={<HeaderSaveMark unsaved={unsaved} saved={saveEcho.saved} />}
+          titleMarkLabel={
+            unsaved
+              ? tr('editor.cues.unsaved')
+              : saveEcho.saved
+                ? tr('editor.cues.saved')
+                : undefined
           }
           statusAction={<span ref={setHeaderSlot} className="flex min-w-0 items-center" />}
         />

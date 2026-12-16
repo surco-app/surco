@@ -47,6 +47,11 @@ interface SectionHeaderProps {
   // its numbers). It follows the status it qualifies, outside the fold button: nested there,
   // a click on it folded the section and the keyboard could not reach it.
   statusAction?: React.ReactNode
+  // A state that comes and goes with a press next to the header (the cue editor's Saved and
+  // Unsaved), drawn as a dot over the title's corner: in the row it pushed the section's own
+  // controls along under the pointer. Its words ride the title's tooltip.
+  titleMark?: React.ReactNode
+  titleMarkLabel?: string
   // Why a section is off, for the ones that stay in place without anything to show. The
   // button stays focusable, so the reason is reachable by keyboard and read as its
   // description instead of taking a line of visible text on every folded header.
@@ -75,6 +80,8 @@ export function SectionHeader({
   bodyId,
   status,
   statusAction,
+  titleMark,
+  titleMarkLabel,
   disabledReason,
 }: SectionHeaderProps): React.JSX.Element {
   const { t: tr } = useTranslation()
@@ -201,16 +208,31 @@ export function SectionHeader({
                 aria-hidden="true"
                 className={`h-3 w-3 shrink-0 ${keyed ? '' : 'transition-transform'} ${open ? 'rotate-90' : ''}`}
               />
-              <span
-                ref={titleRef}
-                id={isMaximized ? MAXIMIZED_TITLE_ID : undefined}
-                data-testid="section-title"
-                data-truncate="true"
-                className="min-w-0 truncate"
-              >
-                {title}
+              <span className="relative flex min-w-0">
+                <span
+                  ref={titleRef}
+                  id={isMaximized ? MAXIMIZED_TITLE_ID : undefined}
+                  data-testid="section-title"
+                  data-truncate="true"
+                  className="min-w-0 truncate"
+                >
+                  {title}
+                </span>
+                {titleMark && (
+                  <span
+                    data-testid="section-title-mark"
+                    className="absolute top-0.5 left-full ml-[3px] flex"
+                  >
+                    {titleMark}
+                  </span>
+                )}
               </span>
-              <Tooltip label={disabledReason ?? (titleCut ? title : '')} />
+              <Tooltip
+                label={
+                  disabledReason ??
+                  [titleCut ? title : '', titleMarkLabel ?? ''].filter(Boolean).join(' · ')
+                }
+              />
               {disabledReason && (
                 <span id={reasonId} className="sr-only">
                   {disabledReason}

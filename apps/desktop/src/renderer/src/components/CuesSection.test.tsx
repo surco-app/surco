@@ -1776,6 +1776,34 @@ describe('CuesSection', () => {
     await waitFor(() => expect(screen.queryByTestId('cues-unsaved')).toBeNull())
   })
 
+  // Auto saves or leaves a change in one press, and the words that said so sat in the folded
+  // header's row before the flow and Auto: their arrival pushed them along and wrapped them
+  // onto a second line, the button jumping away under the pointer that had just pressed it.
+  // Laid after them, the words dropped onto a line of their own and the header grew. Over the
+  // title's corner the mark takes no room in the row at all.
+  it('marks Sin guardar over the folded header title, out of the row of the flow and Auto', async () => {
+    setup()
+    await ready()
+    markAt(bar(64))
+    const unsaved = await screen.findByTestId('cues-unsaved')
+    expect(screen.getByTestId('section-title-mark')).toContainElement(unsaved)
+    expect(screen.getByTestId('cues-flow-menu')).not.toContainElement(unsaved)
+  })
+
+  // A live region mounted with its words is often not read: the place that says it is there
+  // from the start, empty, and only its content changes.
+  it('keeps the folded header mark in the place it held before there was anything to say', async () => {
+    setup()
+    await ready()
+    const place = screen.getByTestId('cues-save-mark')
+    expect(place).toBeEmptyDOMElement()
+    markAt(bar(64))
+    const unsaved = await screen.findByTestId('cues-unsaved')
+    expect(screen.getByTestId('cues-save-mark')).toBe(place)
+    expect(place).toContainElement(unsaved)
+    expect(place).toHaveTextContent('Not saved')
+  })
+
   it('offers no marking on a track rekordbox has not analysed', async () => {
     setup({ ...READ, analysed: false, grid: [] })
     await waitFor(() => expect(screen.getByTestId('cues-unanalysed')).toBeInTheDocument())
