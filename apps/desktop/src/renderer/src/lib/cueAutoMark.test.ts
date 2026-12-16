@@ -138,6 +138,16 @@ describe('Auto marcar over several tracks', () => {
     expect(dropProposals).not.toHaveBeenCalled()
   })
 
+  // Found on the phrases and grid of another master, the breaks would be the other audio's.
+  it('says a track has no analysis when its program analysed another audio, detecting nothing', async () => {
+    const { client } = setup({
+      reads: { '104': { ...READ, contentId: '104', analysisMs: 389_170, fileMs: 411_340 } },
+    })
+    await autoMarkTracks(client, ['104'])
+    expect(autoMarkOf('104')).toEqual({ kind: 'unanalysed' })
+    expect(dropProposals).not.toHaveBeenCalled()
+  })
+
   it('keeps whether each proposal is sure, so the list and the editor can show the doubtful apart', async () => {
     dropProposals.mockReturnValue([sure(bar(64)), doubt(bar(128))])
     const { client } = setup()
@@ -368,6 +378,18 @@ describe('accepting Auto marcar over several tracks', () => {
     expect(draftsToSave()[0].wanted).toEqual(editorAccept(MIX_IN.id, [bar(64)]))
     expect(autoMarkOf('103')).toEqual({ kind: 'proposed', proposals: [doubt(bar(128))] })
     expect(autoMarkOf('104')).toEqual({ kind: 'proposed', proposals: [doubt(bar(32))] })
+  })
+
+  // Proposed before Surco had decoded the file; known now to sit on another audio's timeline.
+  it('places nothing for a track whose program analysed another audio, whatever was proposed', async () => {
+    const reads: Record<string, TrackCues> = { '104': { ...READ, contentId: '104' } }
+    const { client } = setup({ reads })
+    await autoMarkTracks(client, ['104'])
+    reads['104'] = { ...reads['104'], analysisMs: 389_170, fileMs: 411_340 }
+    await client.invalidateQueries()
+
+    expect(await acceptAutoMarks(client, [target('104')], settings(MIX_IN.id))).toBe(0)
+    expect([...unsavedCueTracks()]).toEqual([])
   })
 
   it('leaves alone the tracks with nothing proposed', async () => {
