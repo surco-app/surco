@@ -99,6 +99,7 @@ export function CueDeck({
   loading,
   onPlay,
   onPad,
+  padsOff,
   onRecolour,
   onDelete,
   onMemory,
@@ -120,6 +121,8 @@ export function CueDeck({
   loading: boolean
   onPlay: () => void
   onPad: (kind: number) => void
+  // Why the pads are still, when their cues are not positions on the audio that plays.
+  padsOff?: string
   // Absent where the library keeps no colour of its own (Traktor), so no palette opens.
   onRecolour?: (key: string, color: number) => void
   onDelete?: (key: string) => void
@@ -188,6 +191,7 @@ export function CueDeck({
                 data-set={cue ? 'true' : 'false'}
                 aria-label={tr('editor.cues.selectedHot', { letter })}
                 aria-pressed={isSelected}
+                aria-disabled={padsOff !== undefined || undefined}
                 onClick={() => onPad(kind)}
                 onMouseEnter={() => setHovered(cue?.key ?? null)}
                 onMouseLeave={() => setHovered(null)}
@@ -211,8 +215,12 @@ export function CueDeck({
                     : 'text-fg-faint shadow-[inset_0_0_0_1px_var(--color-line)]'
                 } ${isSelected ? 'outline outline-2 outline-offset-2 outline-[var(--color-fg)]' : ''}`}
               >
-                {lands !== null && (
-                  <Tooltip label={tr('editor.cues.padLands', { letter: cueLetter(lands) })} />
+                {padsOff !== undefined ? (
+                  <Tooltip label={padsOff} />
+                ) : (
+                  lands !== null && (
+                    <Tooltip label={tr('editor.cues.padLands', { letter: cueLetter(lands) })} />
+                  )
                 )}
                 {cue ? (
                   <span

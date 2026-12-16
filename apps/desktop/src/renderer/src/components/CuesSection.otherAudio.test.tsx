@@ -8,7 +8,7 @@ import { type CueFlow, MY_FLOW } from '../../../shared/cueFlows'
 import type { TrackCues } from '../../../shared/types'
 import '../i18n'
 import { resetEditorSections } from '../hooks/useEditorSections'
-import { resetCueSession } from '../lib/cueSession'
+import { resetCueSession, unsavedCueTracks } from '../lib/cueSession'
 import { SettingsProvider } from '../lib/settingsContext'
 import { installApi } from '../test/api'
 import { CuesSection } from './CuesSection'
@@ -26,7 +26,10 @@ const READ: TrackCues = {
     { ms: 0, label: 'Intro', kind: 'intro' },
     { ms: 32000, label: 'Chorus', kind: 'chorus' },
   ],
-  cues: [{ id: 'c1', ms: 32000, kind: 1, color: 0 }],
+  cues: [
+    { id: 'c1', ms: 32000, kind: 1, color: 0 },
+    { id: 'm1', ms: 64000, kind: 0, color: 0 },
+  ],
   wave: Array.from({ length: 400 }, () => ({ h: 0.5, rgb: null })),
   durationMs: 389_170,
   analysisMs: 389_170,
@@ -34,6 +37,7 @@ const READ: TrackCues = {
   fingerprint: 'f0',
   gridFingerprint: 'g0',
 }
+const READ_FILE_MS = 411_340
 const OWN_WORDS = new Uint16Array(3000).fill((7 << 13) | (20 << 2))
 
 afterEach(() => {
@@ -71,7 +75,7 @@ beforeEach(() => {
   })
 })
 
-function setup(read: TrackCues = READ, own: 'read' | 'reading' = 'read') {
+function setup(read: TrackCues = READ, own: 'read' | 'reading' = 'read', flow = 'mine') {
   const waveDetail = vi.fn<Api['cues']['waveDetail']>(async () => OWN_WORDS)
   const surcoGrid = vi.fn<Api['cues']['surcoGrid']>(() =>
     own === 'reading'
@@ -93,7 +97,7 @@ function setup(read: TrackCues = READ, own: 'read' | 'reading' = 'read') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
-      <SettingsProvider settings={{ cueFlows: KEPT, activeCueFlow: 'mine' }}>
+      <SettingsProvider settings={{ cueFlows: KEPT, activeCueFlow: flow }}>
         <CuesSection
           cue={{ contentId: '103', path: '/m/g.wav', label: 'Gowan' }}
           open
@@ -160,5 +164,69 @@ describe('the editor on a track whose program analysed another audio', () => {
     setup()
     await maximize()
     expect(screen.queryByTestId('cues-provisional')).toBeNull()
+  })
+
+  it("draws none of the program's cues on the waves, as they are not positions on this audio", async () => {
+    setup()
+    await maximize()
+    expect(screen.getByTestId('cues-pad-A')).toHaveAttribute('data-set', 'true')
+    expect(screen.queryByTestId('cue-wave-hot-A')).toBeNull()
+    expect(screen.queryByTestId('cue-detail-hot-A')).toBeNull()
+  })
+
+  it('keeps the pads still, telling why, so a press neither jumps to nor edits a cue', async () => {
+    setup()
+    await maximize()
+    const before = screen.getByTestId('cues-position').textContent
+    const pad = screen.getByTestId('cues-pad-A')
+    fireEvent.click(pad)
+    expect(pad).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByTestId('cues-position').textContent).toBe(before)
+    fireEvent.click(screen.getByTestId('cues-pad-B'))
+    expect(screen.getByTestId('cues-pad-B')).toHaveAttribute('data-set', 'false')
+    fireEvent.contextMenu(pad)
+    expect(screen.queryByTestId('cues-pad-colours')).toBeNull()
+    fireEvent.mouseEnter(pad)
+    expect(screen.queryByTestId('cues-pad-A-delete')).toBeNull()
+    fireEvent.click(screen.getByTestId('cues-memory-next'))
+    expect(screen.getByTestId('cues-position').textContent).toBe(before)
+    expect(pad).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.focusIn(pad)
+    expect(screen.getByRole('tooltip')).toHaveTextContent(
+      'rekordbox analysed other audio. Analyse it again there.',
+    )
+  })
+
+  it('places no cue from the keys, the memory button or a right-click on the wave', async () => {
+    setup()
+    await maximize()
+    const editor = screen.getByTestId('cues-editor')
+    editor.focus()
+    fireEvent.keyDown(editor, { key: '2' })
+    fireEvent.keyDown(editor, { key: 'm' })
+    fireEvent.click(screen.getByTestId('cues-memory'))
+    expect(screen.getByTestId('cues-memory')).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByTestId('cues-pad-B')).toHaveAttribute('data-set', 'false')
+    expect(screen.queryAllByTestId(/^cue-detail-call-/)).toEqual([])
+    fireEvent.contextMenu(screen.getByTestId('cue-detail'), { clientX: 203, clientY: 40 })
+    expect(screen.queryByTestId('cues-menu-add-hot')).toBeNull()
+    expect([...unsavedCueTracks()]).toEqual([])
+  })
+
+  it('offers no clearing of the cues it keeps, nor removing the memory cue under the playhead', async () => {
+    setup()
+    await maximize()
+    const x = (64000 / READ_FILE_MS) * 400
+    fireEvent.mouseDown(screen.getByTestId('cue-wave'), { button: 0, clientX: x })
+    fireEvent.mouseUp(window, { clientX: x })
+    expect(screen.getByTestId('cues-position')).toHaveTextContent('1:04')
+    expect(screen.getByTestId('cues-clear-all')).toBeDisabled()
+    expect(screen.getByTestId('cues-memory-remove')).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  it('offers no adding of a memory cue in Manual', async () => {
+    setup(READ, 'read', 'manual')
+    await ready()
+    expect(screen.getByTestId('cues-add-call')).toHaveAttribute('aria-disabled', 'true')
   })
 })

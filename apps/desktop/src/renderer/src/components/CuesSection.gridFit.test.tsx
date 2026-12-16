@@ -463,9 +463,10 @@ describe('Auto saving the grid it fitted', () => {
   // which are of another master: each control stays where it is, off, with the one reason.
   it('closes Auto, Auto mark and Save on a track whose program analysed another audio, each saying why', async () => {
     const other = { ...READ, analysisMs: 389_170, fileMs: 411_340 }
+    const target = { path: '/m/x.wav', label: 'x', fingerprint: 'f0' }
+    keepDraft('103', '103|f0|null', startDraft([], 'mine'), target)
     const { gridFit, save } = setup(LATE, other)
     await ready()
-    fireEvent.click(screen.getByTestId('cues-clear-all'))
     await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
     const why = 'rekordbox analysed other audio. Analyse it again there.'
     for (const control of ['cues-fit-grid', 'cues-auto-mark', 'cues-save']) {

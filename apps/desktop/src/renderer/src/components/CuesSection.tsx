@@ -822,6 +822,8 @@ function Editing({
   // grid where it is, so the animation never drags it back to the kick over their action.
   const dispatch = useCallback(
     (action: DraftAction) => {
+      // The program's cues are of another audio: no step may move, add or pick one here.
+      if (otherAudio) return
       if (!jumping.current) stopGridJump()
       if (!['select', 'undo', 'cancel-grid-gesture'].includes(action.type)) {
         takeShortcutUndo()
@@ -830,7 +832,7 @@ function Editing({
       }
       stepDraft(action)
     },
-    [stopGridJump, cue.contentId],
+    [stopGridJump, cue.contentId, otherAudio],
   )
   // Leaving the editor mid jump lands it on the kick the DJ asked for, as a save does, so the
   // kept draft never holds a grid part way that a later Save all would write.
@@ -1743,6 +1745,7 @@ function Editing({
     clientX: number
     clientY: number
   }) => {
+    if (otherAudio) return
     const rect = editorRef.current?.getBoundingClientRect()
     setMarkMenu(null)
     setMenu({ ms, x: clientX - (rect?.left ?? 0), y: clientY - (rect?.top ?? 0) })
@@ -1794,6 +1797,7 @@ function Editing({
   })
   const seekTo = (ms: number) => onPlayhead(Math.min(Math.max(ms, 0), read.durationMs))
   const pad = (kind: number) => {
+    if (otherAudio) return
     const existing = state.cues.find((c) => c.kind === kind)
     if (!existing) {
       dispatch({ type: 'add-hot', ms: head.get(), kind })
@@ -1816,6 +1820,7 @@ function Editing({
     }
   }, [state, ctx, head])
   const memoryStep = (dir: 1 | -1) => {
+    if (otherAudio) return
     const to = adjacentCall(state.cues, head.get(), dir)
     if (to === null) return
     seekTo(to)
@@ -1957,7 +1962,7 @@ function Editing({
           c.kind !== 0 && !state.locked.includes(c.key) ? { ...c, color: fixedColour } : c,
         )
       : state.cues
-  const waveCues = shownCues.map((c) => ({
+  const waveCues = (otherAudio ? [] : shownCues).map((c) => ({
     ...c,
     pending: pending(c),
     locked: state.locked.includes(c.key),
@@ -2963,7 +2968,7 @@ function Editing({
     <button
       type="button"
       data-testid="cues-add-call"
-      aria-disabled={noCallFits || undefined}
+      aria-disabled={noCallFits || otherAudio || undefined}
       onClick={markHere}
       className="press h-6 shrink-0 whitespace-nowrap rounded-full bg-[var(--color-accent)] px-3 text-xs font-semibold text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] aria-disabled:opacity-40"
     >
@@ -3562,21 +3567,24 @@ function Editing({
                 loading={audition.loading}
                 onPlay={() => audition.toggle(head.get())}
                 onPad={pad}
+                padsOff={otherAudio ? (gridOff ?? undefined) : undefined}
                 onRecolour={
-                  fixedColour !== null
+                  fixedColour !== null || otherAudio
                     ? undefined
                     : (key, color) => dispatch({ type: 'recolour', key, color })
                 }
-                onDelete={(key) => dispatch(removeOf(key))}
+                onDelete={otherAudio ? undefined : (key) => dispatch(removeOf(key))}
                 onMemory={() => dispatch({ type: 'add-call', ms: head.get() })}
-                canAddMemory={!noCallFits}
+                canAddMemory={!noCallFits && !otherAudio}
                 onMemoryStep={memoryStep}
                 onMemoryRemove={memoryRemove}
                 canRemoveMemory={
-                  removableCall !== undefined && !state.locked.includes(removableCall.key)
+                  !otherAudio &&
+                  removableCall !== undefined &&
+                  !state.locked.includes(removableCall.key)
                 }
                 onClearAll={clearAll}
-                canClearAll={clearable}
+                canClearAll={clearable && !otherAudio}
                 landsAs={settings.cueLettersByTime ? landsAs : undefined}
                 onDone={focusEditor}
                 gridControls={
