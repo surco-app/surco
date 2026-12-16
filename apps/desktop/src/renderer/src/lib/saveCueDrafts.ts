@@ -64,7 +64,12 @@ export async function saveCueDrafts(
   const reqs = markHandGrids(
     [
       ...mine,
-      ...others.flatMap((p) => (p.status === 'planned' && savable(p.contentId) ? [p.request] : [])),
+      // A twin analysed on another audio would get the flow on that audio's breaks.
+      ...others.flatMap((p) =>
+        p.status === 'planned' && savable(p.contentId) && !readsOtherAudio(client, p.contentId)
+          ? [p.request]
+          : [],
+      ),
     ],
     settings,
     (id) => (mineIds.has(id) && isAnswered(id) ? sent.get(id) : undefined),

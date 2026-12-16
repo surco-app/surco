@@ -140,6 +140,24 @@ describe('saving every pending draft on quit, with no editor open', () => {
     expect([...unsavedCueTracks()]).toEqual(['103'])
   })
 
+  it('writes no flow onto a twin whose program analysed another audio', async () => {
+    const { save, client } = setup({ twins: { '/m/a.wav': { traktor: TRAKTOR } } })
+    client.setQueryData(trackCuesQuery(TRAKTOR).queryKey, {
+      ...READ,
+      contentId: TRAKTOR,
+      analysisMs: 389_170,
+      fileMs: 411_340,
+    })
+    keep('103', '/m/a.wav', flowPlaced())
+    await saveCueDrafts(
+      client,
+      SETTINGS,
+      () => true,
+      () => true,
+    )
+    expect(savedIds(save)).toEqual(['103'])
+  })
+
   // Quitting with a grid he moved in the editor saves it as his review of it, as the editor
   // would. A track of cues alone carries no grid to review.
   it('marks for review the grid he moved, and not a track of cues alone', async () => {

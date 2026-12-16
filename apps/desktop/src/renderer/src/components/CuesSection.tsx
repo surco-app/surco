@@ -1599,7 +1599,9 @@ function Editing({
   const overwriteTwin = (contentId: string) => setOverwrite(new Set([...overwrite, contentId]))
   const twinRequests = async (drafts: Parameters<typeof twinPlansOf>[1]) =>
     (await twinPlansOf(queryClient, drafts, settings, overwrite)).flatMap((p) =>
-      p.status === 'planned' && savable(p.contentId) ? [p.request] : [],
+      p.status === 'planned' && savable(p.contentId) && !readsOtherAudio(queryClient, p.contentId)
+        ? [p.request]
+        : [],
     )
   const ownTarget = useMemo(
     () => ({

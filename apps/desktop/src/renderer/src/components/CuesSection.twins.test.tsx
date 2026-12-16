@@ -150,6 +150,20 @@ describe('a flow placed in the cue editor reaches the other DJ programs', () => 
     expect(traktor.wanted.filter((c) => c.kind !== 0)).toHaveLength(3)
   })
 
+  // The same file in another program whose analysis is of another master: the flow's cues
+  // would sit on that audio's breaks, so the save writes only the track the DJ marked.
+  it('leaves out of the save a twin whose program analysed another audio', async () => {
+    const { saveRekordboxCues } = setup({}, undefined, {
+      [TRAKTOR]: { analysisMs: 389_170, fileMs: 411_340 },
+    })
+    await ready()
+    markAt(bar(64))
+    await screen.findByTestId('cues-twin-traktor')
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalled())
+    expect(savedIds(saveRekordboxCues)).toEqual(['103'])
+  })
+
   // Saving works the other program's cues out again with the flows as they are now, so the
   // row must too: a row still counting with the old rules promises cues the save won't write.
   it('takes the track out of To review in the twin programs the same save wrote to, so none keeps asking about a track already fixed', async () => {
