@@ -157,6 +157,13 @@ export function GridBatchBlock({
   // undo is left for what has no entry there to act on.
   const undoable = pending.size > 0 || (inRow('adjusted') > 0 && !inReview)
   const selected = targets.flatMap((t) => entryOf.get(t.contentId) ?? [])
+  // Only a new analysis in the program mends a track analysed on another audio: taken as it is,
+  // it would leave To review still wrong. The sweep may tell it apart before its entry says so.
+  const reviewable = selected.filter(
+    (e) =>
+      !(e.state.kind === 'aside' && e.state.reason.kind === 'otherAudio') &&
+      checkOf(e.contentId)?.kind !== 'otherAudio',
+  )
   const adjust = () => void runGridBatch(queryClient, offTargets, settings)
   const save = () =>
     runGridAction(async () => {
@@ -180,7 +187,7 @@ export function GridBatchBlock({
     })
   const review = () =>
     runGridAction(async () => {
-      for (const entry of selected) {
+      for (const entry of reviewable) {
         const fingerprint =
           gridFingerprintOf(entry.contentId) ??
           (await queryClient.fetchQuery(trackCuesQuery(entry.contentId)).catch(() => null))
@@ -329,15 +336,17 @@ export function GridBatchBlock({
               {tr('editor.cues.gridReview.back')}
             </button>
           )}
-          <button
-            type="button"
-            data-testid="grid-batch-done"
-            disabled={busy}
-            onClick={() => void review()}
-            className={ACTION}
-          >
-            {tr('editor.cues.gridBatch.done', { count: selected.length })}
-          </button>
+          {reviewable.length > 0 && (
+            <button
+              type="button"
+              data-testid="grid-batch-done"
+              disabled={busy}
+              onClick={() => void review()}
+              className={ACTION}
+            >
+              {tr('editor.cues.gridBatch.done', { count: reviewable.length })}
+            </button>
+          )}
         </div>
       )}
       {/* A playlist read off a NAS takes minutes a hundred tracks: the button alone, greyed, read

@@ -891,6 +891,35 @@ describe('Grid over several tracks selected in To review', () => {
     ])
   })
 
+  // Only a new analysis in the program mends a track analysed on another audio: taken as it is,
+  // it would leave To review still wrong. Its entry, or the sweep telling it apart before the
+  // entry says so, keeps it out of Reviewed.
+  it('reviews none of the selected tracks analysed on another audio, counting only the rest', async () => {
+    fingerprints.set('201', 'g-201')
+    fingerprints.set('202', 'g-202')
+    fingerprints.set('203', 'g-203')
+    setup({
+      inReview: true,
+      checks: { '201': ON_BEATS, '202': LATE, '203': { kind: 'otherAudio' } },
+      entries: [asideEntry('201', { kind: 'otherAudio' }), asideEntry('202'), asideEntry('203')],
+    })
+    expect(await screen.findByTestId('grid-batch-done')).toHaveTextContent(/^Revisada$/)
+    fireEvent.click(screen.getByTestId('grid-batch-done'))
+    await waitFor(() => expect(reviewGrid).toHaveBeenCalledTimes(1))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(reviewGrid.mock.calls.map(([, entry]) => entry)).toEqual([asideEntry('202')])
+  })
+
+  it('offers no Reviewed when every selected track is analysed on another audio', async () => {
+    setup({
+      inReview: true,
+      checks: { '201': ON_BEATS, '202': LATE, '203': { kind: 'otherAudio' } },
+      entries: [asideEntry('201', { kind: 'otherAudio' }), asideEntry('203')],
+    })
+    expect(await screen.findByTestId('grid-batch-aside')).toHaveTextContent('2')
+    expect(screen.queryByTestId('grid-batch-done')).not.toBeInTheDocument()
+  })
+
   it('reads the grid of a track nobody measured before taking it as it is', async () => {
     setup({ ...IN_REVIEW, entries: [asideEntry('202')], gridFingerprint: 'g-read' })
     fireEvent.click(await screen.findByTestId('grid-batch-done'))
