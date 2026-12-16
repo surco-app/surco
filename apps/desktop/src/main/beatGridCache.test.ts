@@ -225,6 +225,16 @@ describe('a track heard by an older detector', () => {
     expect(measureGridAudit).toHaveBeenCalledWith(file, [3, 503, 1003], 0, true)
     expect(await cachedBeatGrid(file, 'low')).toEqual(fit)
   })
+
+  // The detector before the reading was made continuous and rekordbox's grid heard with its
+  // fractions read some grids a whole step, or tens of ms, off what they read now.
+  it('counts a reading of the detector before the continuous reading as one to hear again', async () => {
+    const file = track()
+    const grid = createHash('sha1').update('0|0,500,1000').digest('hex')
+    await storeAnalysis(`grid-audit-v1-${grid}`, file, { ...auditBefore, detector: 2 })
+    measureGridAudit.mockReset().mockResolvedValue(run)
+    expect((await cachedGridAudit(file, [0, 500, 1000], 0, 'low'))?.stale).toBe(true)
+  })
 })
 
 // rekordbox's stored grid is heard with the fractions of PQT2, a grid whose readings were all

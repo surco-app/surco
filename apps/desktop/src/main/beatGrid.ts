@@ -44,8 +44,11 @@ function hitStart(rises: number[], steepest: number): number {
 }
 
 // Which way of hearing the hit a kept fit or audit came from. 2 chooses it by the kick's click;
-// what was kept before carries none and is heard again when its DJ asks about the track.
-export const GRID_DETECTOR = 2
+// what was kept before carries none and is heard again when its DJ asks about the track. 3 reads
+// the grid continuously, where 2 could move a whole step for under a millisecond, and hears
+// rekordbox's grid with its PQT2 fractions: the list shows what 2 read until its sweep hears the
+// track again, once.
+export const GRID_DETECTOR = 3
 
 export interface BeatGridFit {
   bpm: number
