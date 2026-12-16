@@ -538,8 +538,11 @@ const gridNoteReader =
   ) =>
   (t: TrackItem) => {
     const contentId = contentOf?.get(t.id)
-    const check = contentId === undefined ? undefined : gridCheckOf(contentId)
-    return check ? gridNote(check, toleranceMs, tr, language) : undefined
+    if (contentId === undefined) return undefined
+    const check = gridCheckOf(contentId)
+    return check
+      ? gridNote(check, toleranceMs, tr, language, LIBRARY_NAME[programOf(contentId)])
+      : undefined
   }
 
 // The query functions App hands React Query are built out here: the cache keeps a query's

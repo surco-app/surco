@@ -1460,7 +1460,8 @@
         "stretches_one": "{{count}} 区間",
         "stretches_other": "{{count}} 区間",
         "back": "元に戻す",
-        "tempo": "テンポ"
+        "tempo": "テンポ",
+        "otherAudio": "別の音声"
       },
       "engine": {
         "save": "Engine DJ に保存",
@@ -1572,6 +1573,7 @@
         "unmeasured": "このソフトのグリッドはまだSurcoで調整できません",
         "provisional": "rekordboxがまだこのトラックを解析していないため、調整するグリッドがありません",
         "varying": "複数のテンポを持つグリッドです。ソフト側で調整してください",
+        "otherAudio": "{{program}}は別の音声を解析しました。もう一度解析してください。",
         "surcoDraft": "これらのキューはSurcoのグリッド上に置かれました。グリッドを調整するには保存するか破棄してください",
         "anchorAdd": "再生位置にアンカー（ゾーンを開始）",
         "anchorRemove": "再生位置のアンカーを削除",

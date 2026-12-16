@@ -1460,7 +1460,8 @@
         "stretches_one": "{{count}} stretch",
         "stretches_other": "{{count}} stretches",
         "back": "Put back",
-        "tempo": "tempo"
+        "tempo": "tempo",
+        "otherAudio": "other audio"
       },
       "engine": {
         "save": "Save to Engine DJ",
@@ -1572,6 +1573,7 @@
         "unmeasured": "This program's grid can't be adjusted in Surco yet",
         "provisional": "rekordbox hasn't analysed this track yet, there is no grid to adjust",
         "varying": "Grid with several tempos, adjust it in the program",
+        "otherAudio": "{{program}} analysed other audio. Analyse it again there.",
         "surcoDraft": "These cues were set on the Surco grid. Save or discard them to adjust the grid",
         "anchorAdd": "Anchor at the playhead, starts a zone",
         "anchorRemove": "Remove the anchor at the playhead",

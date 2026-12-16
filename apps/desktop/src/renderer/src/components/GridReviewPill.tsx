@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next'
 import { CircleAlert, CircleCheck } from 'lucide-react'
 import type React from 'react'
 import { useTranslation } from 'react-i18next'
@@ -11,12 +12,13 @@ function figures(beforeMs: number | null, afterMs: number | null): string | null
 }
 
 // The figures stay in ms, untranslated: they are what Surco measured. A grid set aside with
-// nothing measured and no tempo at odds gets the mark alone, as any word there would be a
-// claim nobody measured.
-function asideFigure(reason: GridAside, tempo: string): string | null {
+// nothing measured, no tempo at odds and no analysis of another audio gets the mark alone, as
+// any word there would be a claim nobody measured.
+function asideFigure(reason: GridAside, tr: TFunction): string | null {
   if (reason.kind === 'noBetter') return figures(reason.beforeMs, null)
   if (reason.kind === 'cueJump') return `${Math.round(Math.abs(reason.ms))} ms`
-  return reason.kind === 'tempo' ? tempo : null
+  if (reason.kind === 'otherAudio') return tr('editor.cues.gridReview.otherAudio')
+  return reason.kind === 'tempo' ? tr('editor.cues.gridReview.tempo') : null
 }
 
 // The list's rows are 16 px lines, so the pill keeps to that height wherever it is drawn.
@@ -36,7 +38,7 @@ export function GridReviewPill({ state }: { state: GridReviewEntry['state'] }): 
       )}
       {state.kind === 'adjusted'
         ? figures(state.beforeMs, state.afterMs)
-        : asideFigure(state.reason, tr('editor.cues.gridReview.tempo'))}
+        : asideFigure(state.reason, tr)}
     </span>
   )
 }

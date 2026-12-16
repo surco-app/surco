@@ -3,6 +3,7 @@ import { quantizePoints, withCutFirstBeat } from '../../../shared/cueBeats'
 import { startDraft } from '../../../shared/cueDraft'
 import { programOf } from '../../../shared/djProgram'
 import { editableGridOf, gridBeats } from '../../../shared/gridEdit'
+import { analysedOtherAudio } from '../../../shared/otherAudio'
 import type { GridReviewEntry } from '../../../shared/gridReview'
 import { gridFitQuery, queuedCuesQuery, trackCuesQuery } from '../hooks/useTrackCues'
 import { appliedGrid } from './appliedGrid'
@@ -40,6 +41,8 @@ async function adjustOne(
   const { contentId } = target
   const read = await client.fetchQuery(trackCuesQuery(contentId)).catch(() => null)
   if (!read?.analysed || cueProgramOf(contentId).fixedGrid) return { kind: 'unmeasured' }
+  // Ahead of the gate, which says the same, so To review gives the reason with its own pill.
+  if (analysedOtherAudio(read)) return { kind: 'review', reason: { kind: 'otherAudio' } }
   const queued = await client.fetchQuery(queuedCuesQuery(contentId))
   const programGrid = editableGridOf(read.grid)
   const applied = appliedGrid(contentId, read, queued, programGrid)

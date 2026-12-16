@@ -17,4 +17,12 @@ describe('gridAsideReason', () => {
       'The adjustment splits it into stretches',
     )
   })
+
+  // The only thing that mends it is the program analysing the file again: the line names the
+  // program and asks for that, and not for a look at the grid.
+  it('says which program analysed another audio and that the track wants analysing there again', () => {
+    expect(gridAsideReason(i18n.getFixedT('en'), 'en', '201', { kind: 'otherAudio' })).toBe(
+      'rekordbox analysed other audio. Analyse it again there.',
+    )
+  })
 })

@@ -1460,7 +1460,8 @@
         "stretches_one": "{{count}} Abschnitt",
         "stretches_other": "{{count}} Abschnitte",
         "back": "Zurücksetzen",
-        "tempo": "Tempo"
+        "tempo": "Tempo",
+        "otherAudio": "anderes Audio"
       },
       "engine": {
         "save": "In Engine DJ speichern",
@@ -1572,6 +1573,7 @@
         "unmeasured": "Das Raster dieses Programms lässt sich in Surco noch nicht anpassen",
         "provisional": "rekordbox hat diesen Track noch nicht analysiert, es gibt kein Raster",
         "varying": "Raster mit mehreren Tempi, im Programm anpassen",
+        "otherAudio": "{{program}} hat anderes Audio analysiert. Analysiere ihn dort neu.",
         "surcoDraft": "Diese Cues wurden auf dem Surco-Raster gesetzt. Speichere oder verwirf sie, um das Raster anzupassen",
         "anchorAdd": "Anker am Abspielkopf, beginnt eine Zone",
         "anchorRemove": "Anker am Abspielkopf entfernen",

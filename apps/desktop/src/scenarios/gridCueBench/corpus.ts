@@ -241,7 +241,7 @@ export function sampleIds(
   return options.limit === undefined ? chosen : chosen.slice(0, options.limit)
 }
 
-export type Verdict = 'fine' | 'shifted' | 'partial' | 'tempo' | 'unmeasured'
+export type Verdict = 'fine' | 'shifted' | 'partial' | 'tempo' | 'otherAudio' | 'unmeasured'
 export type Outcome =
   | 'untouched'
   | 'saved'
@@ -333,7 +333,7 @@ export function emptyTally(engine: string): Tally {
     tracks: 0,
     locked: 0,
     failed: { noAnalysis: 0, noFile: 0, analysisRead: 0, audio: 0, timeout: 0 },
-    before: { fine: 0, shifted: 0, partial: 0, tempo: 0, unmeasured: 0 },
+    before: { fine: 0, shifted: 0, partial: 0, tempo: 0, otherAudio: 0, unmeasured: 0 },
     outcome: {
       untouched: 0,
       saved: 0,

@@ -17,11 +17,17 @@ export function gridNote(
   toleranceMs: number,
   tr: TFunction,
   language: string,
+  program: string,
 ): GridNote | undefined {
   const verdict = gridVerdictOf(check, toleranceMs)
   if (verdict === null) return undefined
   if (verdict.kind === 'tempo')
     return { text: tr('trackList.gridTempoShort'), title: tr('trackList.gridTempo') }
+  if (verdict.kind === 'otherAudio')
+    return {
+      text: tr('editor.cues.gridReview.otherAudio'),
+      title: tr('editor.cues.grid.otherAudio', { program }),
+    }
   const gridMs = -verdict.ms
   const early = gridMs < 0
   const key =

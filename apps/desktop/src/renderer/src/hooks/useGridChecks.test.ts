@@ -169,6 +169,22 @@ describe('useGridChecks', () => {
     expect(reads).toBeLessThan(size * 20)
   })
 
+  // Heard against the file that plays, its grid reads as a tempo at odds; the DJ must be told
+  // it is the analysis that is of another audio, and no decode is spent on a verdict known.
+  it('counts a track whose program analysed another audio as a bad grid for that reason, hearing nothing', async () => {
+    const { gridAudit, wrapper } = setup(
+      vi.fn<Api['cues']['trackCues']>(async (id) => ({
+        ...readOn(id, ANCHORS[id]),
+        ...(id === '102' ? { analysisMs: DURATION_MS, fileMs: DURATION_MS * 1.06 } : {}),
+      })),
+    )
+    const { result } = renderHook(() => useGridChecks(ENTRIES, true), { wrapper })
+    await waitFor(() => expect(result.current.done).toBe(3))
+    expect(result.current.checkOf('t2')).toEqual({ kind: 'otherAudio' })
+    expect(needsFix(result.current.checkOf('t2'))).toBe(true)
+    expect(gridAudit).toHaveBeenCalledTimes(2)
+  })
+
   it('counts a track with no beat to hear as unmeasurable, never as a bad grid', async () => {
     const { wrapper } = setup()
     installApi({

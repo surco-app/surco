@@ -2,6 +2,7 @@ import { type QueryClient, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import type { GridCheck } from '../../../shared/gridAudit'
 import { type EditableGrid, editableGridOf, gridBeats } from '../../../shared/gridEdit'
+import { analysedOtherAudio } from '../../../shared/otherAudio'
 import type { QueuedCues, TrackCueRow } from '../../../shared/types'
 import { appliedGrid } from '../lib/appliedGrid'
 import { cueProgramOf } from '../lib/cuePrograms'
@@ -11,10 +12,13 @@ import { gridGate } from '../lib/gridGate'
 import { queuedCuesQuery, trackCuesQuery } from './useTrackCues'
 
 const WORKERS = 2
+const OTHER_AUDIO: GridCheck = { kind: 'otherAudio' }
 
 interface GridRead {
   analysed: boolean
   clockLeadMs?: number | null
+  analysisMs?: number
+  fileMs?: number
   durationMs: number
   fingerprint: string
   gridFingerprint: string
@@ -173,6 +177,7 @@ function checkOfContent(contentId: string): GridCheck | null | undefined {
   const read = reads.get(contentId)
   if (read === undefined) return undefined
   if (!read) return null
+  if (analysedOtherAudio(read)) return OTHER_AUDIO
   const audited = auditedBeats(contentId, read)
   if (!audited) return null
   const check = checks.get(audited.key)
@@ -194,6 +199,8 @@ const gridReadQuery = (contentId: string) => ({
       read && {
         analysed: read.analysed,
         clockLeadMs: read.clockLeadMs,
+        analysisMs: read.analysisMs,
+        fileMs: read.fileMs,
         durationMs: read.durationMs,
         fingerprint: read.fingerprint,
         gridFingerprint: read.gridFingerprint,

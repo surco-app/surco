@@ -865,6 +865,18 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     expect(entryOf('201')?.state.kind).toBe('adjusted')
   })
 
+  // A row pointed at another master after rekordbox analysed it keeps the old grid: fitted to
+  // the file that plays, it would be saved inside an analysis of another audio.
+  it('sets aside, with nothing saved, a track whose program analysed another audio', async () => {
+    const other = { ...readOn('208', LATE), analysisMs: DURATION_MS, fileMs: DURATION_MS * 1.06 }
+    const { client, save } = saving({ '201': readOn('201', LATE), '208': other })
+    await runGridBatch(client, ['201', '208'].map(targetOf), settings)
+    expect(entryOf('208')?.state).toEqual({ kind: 'aside', reason: { kind: 'otherAudio' } })
+    expect(draftOf('208')).toBeUndefined()
+    const written = save.mock.calls.flatMap(([reqs]) => reqs.map((r) => r.contentId))
+    expect(written).toEqual(['201'])
+  })
+
   // After a restart nothing is left in the session. Measured again, a grid Surco saved reads
   // as fine, and its entry, the only way back to the grid it had, would be taken for stale.
   it('leaves alone a track whose entry says Surco adjusted it and that still reads so', async () => {

@@ -1460,7 +1460,8 @@
         "stretches_one": "{{count}} trecho",
         "stretches_other": "{{count}} trechos",
         "back": "Voltar atrás",
-        "tempo": "tempo"
+        "tempo": "tempo",
+        "otherAudio": "outro áudio"
       },
       "engine": {
         "save": "Salvar no Engine DJ",
@@ -1572,6 +1573,7 @@
         "unmeasured": "A grade deste programa ainda não pode ser ajustada no Surco",
         "provisional": "O rekordbox ainda não analisou esta faixa, não há grade para ajustar",
         "varying": "Grade com vários andamentos, ajuste no programa",
+        "otherAudio": "O {{program}} analisou outro áudio. Analise a faixa de novo lá.",
         "surcoDraft": "Estes cues foram colocados na grade do Surco. Salve ou descarte-os para ajustar a grade",
         "anchorAdd": "Âncora no cursor, começa uma zona",
         "anchorRemove": "Remover a âncora do cursor",

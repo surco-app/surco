@@ -86,6 +86,12 @@ describe('isGridReviewEntry', () => {
     expect(isGridReviewEntry(aside({ kind: 'split' }))).toBe(true)
   })
 
+  // Dropped by the store, a track whose program analysed another audio would leave To review
+  // and the DJ would never learn it has to be analysed again.
+  it('takes a grid set aside because the program analysed another audio', () => {
+    expect(isGridReviewEntry(aside({ kind: 'otherAudio' }))).toBe(true)
+  })
+
   // Dropped by the validator, a grid Surco saved would have no entry and no way back.
   it('takes an entry whose figures were not measured', () => {
     const { state } = adjusted
