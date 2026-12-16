@@ -289,6 +289,7 @@ Es la lista de trabajo para el siguiente proyecto. Cada punto dice qué no vigil
 - Mi flujo solo corre en las recetas con silencio delante. El fallo del CALL del cue de inicio, que no depende del silencio, y cualquier otro cambio de su regla de inicio sin silencio delante quedan fuera.
 - La seguridad de las propuestas. Ninguna expectativa mira `sure`. Si un motor da por segura una propuesta mala, la puerta lo ve como cifra movida y nada más.
 - Los borradores de una pasada del lote de rejilla se ven un momento mientras corre. El botón «Guardar N pistas en rekordbox» y las marcas de sin guardar de la lista los cuentan, y quitarlos pide mover dónde guarda la pasada su estado. Ese botón queda desactivado mientras corre, así que no puede pisar el guardado de la pasada.
+- La rejilla guardada de rekordbox se lee de PQTZ en milisegundos enteros truncados, y rekordbox guarda las fracciones en PQT2, un bloque que `src/main/rekordboxCues.ts:191-202` ya abre. Una pista con el análisis propio de rekordbox sin tocar puede leerse fuera en Surco y bien con decimales, y entonces Auto dice que no la puede mejorar. Queda por estudiar si leer PQT2 para la rejilla guardada.
 - Un ajuste que deja de leerse mejor al guardarse en milisegundos enteros. No hay receta, porque el fallo vive en cómo lee la app la rejilla guardada. Lo vigilan las pruebas de `src/renderer/src/lib/gridAdjust.test.ts`.
 
 ## Script de corpus real
