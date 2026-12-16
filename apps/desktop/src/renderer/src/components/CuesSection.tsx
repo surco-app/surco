@@ -2680,7 +2680,12 @@ function Editing({
       data-testid="cues-auto-mark"
       aria-busy={readingAudio || undefined}
       disabled={!autoMarkEnabled}
-      onClick={() => autoMark()}
+      // Clicked, it would keep the focus and Return would press it again instead of accepting
+      // the suggestions, as the grid toggle beside Accept hands it back too.
+      onClick={() => {
+        autoMark()
+        focusEditor()
+      }}
       // Full screen draws it as a word in the accent with its icon, no fill, as the mix decks
       // draw their controls; the folded row keeps the fill.
       className={`press relative flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs font-semibold disabled:opacity-40 ${
