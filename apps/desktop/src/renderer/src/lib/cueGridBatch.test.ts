@@ -361,6 +361,29 @@ describe('Ajustar rejilla over several tracks', () => {
 
   // The reading of the grid hears the track and keeps the fit of that same decode. Asking for the
   // fit first decoded every selected track twice after an update, the fine ones too.
+  // While the library is heard again after the reading changed, the list shows readings an older
+  // detector took. Auto saves with nobody looking: it judges each track on a reading heard now.
+  it('judges every track on a reading heard now while the list still shows old ones', async () => {
+    const client = setup({ reads: { '201': readOn('201', LATE), '202': readOn('202', ON_TIME) } })
+    const heardNow = vi.mocked(window.api.cues.gridAudit).getMockImplementation()
+    vi.mocked(window.api.cues.gridAudit).mockImplementation(async (id, beats, priority, ...rest) =>
+      priority === 'high'
+        ? (heardNow?.(id, beats, priority, ...rest) ?? null)
+        : {
+            windows: beats.filter((_, i) => i % 8 === 0).map((ms) => ({ ms, offsetMs: 0 })),
+            total: Math.ceil(beats.length / 8),
+            periodMs: 60000 / BPM,
+            heardPerMinute: 30,
+            stale: true,
+          },
+    )
+    await adjustGrids(client, ['201', '202'].map(targetOf), settings)
+    expect(gridAdjusts().get('201')?.kind).toBe('adjusted')
+    expect(gridAdjusts().get('202')).toEqual({ kind: 'fine' })
+    const priorities = vi.mocked(window.api.cues.gridAudit).mock.calls.map((c) => c[2])
+    expect(new Set(priorities)).toEqual(new Set(['high']))
+  })
+
   it('reads the grid before asking for the fit, and never asks for the fit of a track that needs nothing', async () => {
     const client = setup({ reads: { '201': readOn('201', LATE), '202': readOn('202', ON_TIME) } })
     const asked: string[] = []
