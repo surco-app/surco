@@ -455,11 +455,15 @@ function kickedWindows(
     // Offsets that fold either side of a quarter beat are brought to the side of the first, so
     // a hit read there is averaged once and not as its mean with the other side.
     const first = foldOf(reads[0].phase)
-    const folded =
-      reads.reduce((sum, r) => {
-        const phase = foldOf(r.phase)
-        return sum + phase - Math.round((phase - first) / 0.5) * 0.5
-      }, 0) / AUDIT_OFFSETS
+    const phases = reads.map((r) => {
+      const phase = foldOf(r.phase)
+      return phase - Math.round((phase - first) / 0.5) * 0.5
+    })
+    // Offsets that read the same hit sit within a bin and a half of each other. Further apart,
+    // some heard one hit and some another, each sure of it because the next rise is looked for
+    // only away from the chosen one, and their mean would be a sound that is not there.
+    if (Math.max(...phases) - Math.min(...phases) > 2 / FINE_BINS) continue
+    const folded = phases.reduce((sum, phase) => sum + phase, 0) / AUDIT_OFFSETS
     heard.push({
       ms: beatsMs[i + AUDIT_WINDOW_BEATS / 2],
       offsetMs: folded * period + REKORDBOX_BEAT_AFTER_RISE_MS,

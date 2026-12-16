@@ -194,4 +194,42 @@ describe('the reading of a grid', () => {
     expect(read).toBeGreaterThan(140)
     expect(jumps).toEqual([])
   }, 60_000)
+
+  // A kick and a low hit as strong 15 ms past the off-beat: some offsets take one and some the
+  // other, each of them sure, because the next rise is only looked for away from the chosen
+  // one and its half beat. Averaged, the window read 6 ms past the kick, where nothing sounds,
+  // and the track read 8 ms off: a grid on the kick shown as nearly wrong for a sound that is
+  // not there.
+  it('reads a kick and an equal hit past the off-beat as one of them, or not at all', () => {
+    const bpm = 128
+    const periodMs = 60_000 / bpm
+    const offbeatLateMs = 15
+    const pcm = new Float32Array(TEMPO_SAMPLE_RATE * 90)
+    const random = seeded(7)
+    const hit = (ms: number, hz: number) => {
+      const start = Math.round((ms / 1000) * TEMPO_SAMPLE_RATE)
+      for (let i = 0; i < TEMPO_SAMPLE_RATE * 0.2 && start + i < pcm.length; i++) {
+        const t = i / TEMPO_SAMPLE_RATE
+        pcm[start + i] +=
+          Math.sin(2 * Math.PI * hz * t) * Math.exp(-(t * 1000) / 60) +
+          0.3 * (random() * 2 - 1) * Math.exp(-(t * 1000) / 3)
+      }
+    }
+    const beats: number[] = []
+    for (let ms = 300.4; ms < pcm.length / (TEMPO_SAMPLE_RATE / 1000) - 300; ms += periodMs) {
+      beats.push(ms)
+      hit(ms, 60)
+      hit(ms + periodMs / 2 + offbeatLateMs + 1.5 * (random() * 2 - 1), 70)
+    }
+    for (let i = 0; i < pcm.length; i++) pcm[i] += 0.003 * (random() * 2 - 1)
+    const median = medianOf(
+      readingOf(
+        pcm,
+        beats.map((ms) => ms + REKORDBOX_BEAT_AFTER_RISE_MS),
+      ),
+    )
+    if (median === null) return
+    const fromNearestHit = Math.min(Math.abs(median), Math.abs(median - offbeatLateMs))
+    expect(fromNearestHit).toBeLessThan(3)
+  }, 60_000)
 })
