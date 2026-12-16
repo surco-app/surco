@@ -3094,6 +3094,7 @@
     "pickPlaylist": "Elige una playlist para ver sus pistas",
     "pickTrack": "Elige una pista para verla aquí",
     "emptyPlaylist": "Esta playlist está vacía",
+    "engineStems": "Esta playlist usa Stems y solo Engine DJ sabe calcularla",
     "loadingPlaylist": "Leyendo la playlist…",
     "gone": {
       "appleMusic": "«{{name}}» ya no está en Music",

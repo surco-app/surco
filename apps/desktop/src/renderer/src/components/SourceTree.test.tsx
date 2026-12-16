@@ -1731,6 +1731,26 @@ describe('SourceTree copy tracklist', () => {
     expect(screen.getByTestId('source-tree-copy-tracklist')).toBeInTheDocument()
   })
 
+  it('offers only Copy tracklist on an Engine DJ smart list, because Engine owns its rules and would refuse a rename or delete from Surco', () => {
+    const edit = {
+      onCreate: vi.fn(),
+      onDropTracks: vi.fn(),
+      onRename: vi.fn(),
+      onDelete: vi.fn(),
+      onPasteTracklist: vi.fn(),
+    }
+    tree({
+      source: 'engine',
+      edit,
+      nodes: [
+        { id: 'engine-smart:abc-123', name: 'Extended', kind: 'playlist', count: 5, smart: true },
+      ],
+    })
+    openMenu('engine-smart:abc-123')
+    const items = within(screen.getByTestId('source-tree-menu')).getAllByRole('menuitem')
+    expect(items.map((i) => i.getAttribute('data-testid'))).toEqual(['source-tree-copy-tracklist'])
+  })
+
   it('opens no menu on a folder or an empty playlist of a read-only tree', () => {
     tree({
       nodes: [

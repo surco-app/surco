@@ -14,6 +14,7 @@ import type React from 'react'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ALL_TRACKS_ID } from '../../../shared/allTracks'
+import { engineSmartListUuid } from '../../../shared/engineContent'
 import { MATCHING_ID } from '../../../shared/matching'
 import { RECENTLY_ADDED_ID } from '../../../shared/recentlyAdded'
 import { TO_REVIEW_ID } from '../../../shared/toReview'
@@ -470,7 +471,10 @@ export const SourceTree = memo(function SourceTree({
       !pendingNode &&
       renaming !== node.id
     const dropEdit = fixedAs === 'locked' ? undefined : nodeEdit
-    const menuEdit = fixedAs === null ? (smart ? edit : nodeEdit) : undefined
+    // rekordbox lets Surco rename and delete a smart playlist; Engine DJ keeps its smart lists
+    // to itself, so main refuses every edit there.
+    const smartEditable = smart && engineSmartListUuid(node.id) === null
+    const menuEdit = fixedAs === null ? (smartEditable ? edit : nodeEdit) : undefined
     const pasteOnly = fixedAs === 'tracks-only' && nodeEdit?.onPasteTracklist ? nodeEdit : undefined
     // Any set the DJ made, read-only or locked included, but none of Surco's own views over
     // the whole library.
