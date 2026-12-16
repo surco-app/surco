@@ -70,6 +70,7 @@ import type {
   SessionEdit,
   Settings,
   TrackMetadata,
+  WaveformResult,
 } from '../shared/types'
 import { WINDOW_MIN_SIZE } from '../shared/windowSize'
 import { createActiveConversions } from './activeConversions'
@@ -79,7 +80,9 @@ import {
   carryAnalysis,
   clearAnalysisCache,
   configureFileSignatures,
+  peekVerdict,
   pruneAnalysisCache,
+  WAVEFORM_NAMESPACE,
 } from './analysisCache'
 import { analysisLimiter } from './analysisLimiter'
 import { registerAppleMusicIpc } from './appleMusicIpc'
@@ -1183,6 +1186,15 @@ const cueSources = {
     queue: rekordboxQueue,
     applyQuietly: () => applyRekordboxQueueQuietly(),
     ownAnalysed: (collection, contentId) => ownAnalysedNow.has(collection, contentId),
+    // Only a wave Surco already drew: a miss decodes nothing, and the track goes unjudged.
+    fileMs: async (file) => {
+      const sec = await peekVerdict<WaveformResult, number>(
+        WAVEFORM_NAMESPACE,
+        file,
+        (wave) => wave.durationSec,
+      ).catch(() => null)
+      return sec ? sec * 1000 : null
+    },
   }),
   engine: engineCueSource(
     {

@@ -46,6 +46,7 @@ function registerWithSources(host: {
   gridAudit?: Parameters<typeof rekordboxCueSource>[0]['gridAudit']
   words: Parameters<typeof rekordboxCueSource>[0]['words']
   fine?: Parameters<typeof rekordboxCueSource>[0]['fine']
+  fileMs?: Parameters<typeof rekordboxCueSource>[0]['fileMs']
   ownAnalysed?: Parameters<typeof rekordboxCueSource>[0]['ownAnalysed']
   provisional: Parameters<typeof registerCuesIpc>[0]['provisional']
   twins: Parameters<typeof registerCuesIpc>[0]['twins']
@@ -221,6 +222,32 @@ describe('registerCuesIpc', () => {
     expect(vi.mocked(openRekordboxDb)).toHaveBeenCalled()
     expect(vi.mocked(openRekordboxDb).mock.calls.every(([, o]) => o?.readonly === true)).toBe(true)
     expect(readFileSync(path).equals(before)).toBe(true)
+  })
+
+  it('gives the length of the file Surco decoded beside the length rekordbox analysed, so the editor can tell an analysis of another audio', async () => {
+    const fileMs = vi.fn(async (_file: string) => 411_340)
+    const base = {
+      queue: queue(),
+      applyQuietly: quietly(),
+      flow: () => MY_FLOW,
+      beatGrid: async () => null,
+      words: async () => null,
+      provisional: { add: vi.fn() },
+      twins: async () => ({}),
+      fileMs,
+    }
+    const drawn = await detailCollection(true)
+    registerWithSources({ ...base, collection: () => drawn })
+    const read = (await handler('cues:trackCues')({}, '101')) as TrackCues
+    expect(read.fileMs).toBe(411_340)
+    expect(read.analysisMs).toBeCloseTo((2 * 1000) / 150, 6)
+    expect(fileMs).toHaveBeenCalledWith('/Volumes/Public/Music/Night Train.aiff')
+
+    fileMs.mockClear()
+    const bare = await detailCollection(false)
+    registerWithSources({ ...base, collection: () => bare })
+    expect(await handler('cues:trackCues')({}, '101')).not.toHaveProperty('fileMs')
+    expect(fileMs).not.toHaveBeenCalled()
   })
 
   it('reads nothing outside the share folder and survives an unreadable EXT', async () => {

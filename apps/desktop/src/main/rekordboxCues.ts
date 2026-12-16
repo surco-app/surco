@@ -287,6 +287,7 @@ export function readTrackCues(
   return {
     ...base,
     durationMs: spanMs ?? base.durationMs,
+    ...(spanMs !== null ? { analysisMs: spanMs } : {}),
     analysed: true,
     ...found,
     gridFingerprint: gridFingerprint(found.grid),

@@ -28,6 +28,7 @@ export function rekordboxCueSource(host: {
   gridAudit: GridAuditOf
   words: (file: string, priority?: 'high' | 'low') => Promise<Uint16Array | null>
   fine?: (file: string) => Promise<Uint8Array | null>
+  fileMs?: (file: string) => Promise<number | null>
   ownAnalysed: (collection: string, contentId: string) => boolean | Promise<boolean>
 }): CueSource {
   const audioRowOf = async (
@@ -89,9 +90,13 @@ export function rekordboxCueSource(host: {
         null,
         await keyOf(path),
       )
-      return read && (await host.ownAnalysed(path, contentId))
-        ? { ...read, ownAnalysed: true }
-        : read
+      if (!read) return read
+      const own = (await host.ownAnalysed(path, contentId)) ? { ownAnalysed: true as const } : {}
+      // Asked only where the analysis tells its own length: without it there is nothing to
+      // hold the file against.
+      const row = read.analysisMs !== undefined && host.fileMs ? await audioRowOf(contentId) : null
+      const fileMs = row && host.fileMs ? await host.fileMs(row.FolderPath) : null
+      return { ...read, ...own, ...(fileMs ? { fileMs } : {}) }
     },
     liveCues: async (contentIds) => {
       const path = host.collection()
