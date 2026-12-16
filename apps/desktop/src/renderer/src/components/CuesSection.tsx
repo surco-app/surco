@@ -1841,13 +1841,17 @@ function Editing({
     dispatch(removeOf(removableCall.key))
     focusEditor()
   }
+  // The program's beats are of another audio: the keys step by none, as on a track with no
+  // beats, rather than land on times that mean nothing in this file.
+  const keyBeats = otherAudio ? [] : ctx.beats
   const run = (key: CueKey) => {
     const playheadMs = head.get()
     if (key.type === 'play') audition.toggle(playheadMs)
     else if (key.type === 'jump')
-      seekTo(jumpBeats(ctx.beats, playheadMs, key.dir * settings.cueJumpBars * BEATS_PER_BAR))
-    else if (key.type === 'beat') seekTo(jumpBeats(ctx.beats, playheadMs, key.dir))
-    else if (key.type === 'centre') seekTo(ctx.snapTo[nearestBeat(ctx.snapTo, playheadMs)])
+      seekTo(jumpBeats(keyBeats, playheadMs, key.dir * settings.cueJumpBars * BEATS_PER_BAR))
+    else if (key.type === 'beat') seekTo(jumpBeats(keyBeats, playheadMs, key.dir))
+    else if (key.type === 'centre' && !otherAudio)
+      seekTo(ctx.snapTo[nearestBeat(ctx.snapTo, playheadMs)])
     else if (key.type === 'memory') dispatch({ type: 'add-call', ms: playheadMs })
     else if (key.type === 'mark' && proposals.length > 0) acceptProposals()
     else if (key.type === 'mark' && !manual) markHere()
@@ -2891,7 +2895,7 @@ function Editing({
             offGrid={offGridKeys}
             wave={read.wave}
             grid={grid}
-            ticks={!otherAudio}
+            foreignGrid={otherAudio}
             quantize={quantize}
             durationMs={read.durationMs}
             cues={waveCues}

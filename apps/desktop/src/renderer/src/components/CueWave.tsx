@@ -62,7 +62,7 @@ const shownOf = (view: { fromMs: number; toMs: number }, durationMs: number) => 
 export function CueWave({
   wave,
   grid,
-  ticks = true,
+  foreignGrid = false,
   quantize = 'beat',
   durationMs,
   cues,
@@ -92,8 +92,9 @@ export function CueWave({
 }: {
   wave: CueWaveColumn[] | null
   grid: { ms: number; beat: number }[]
-  // Off where the grid is not of the audio drawn: its phrase ticks would sit at the wrong times.
-  ticks?: boolean
+  // Set where the grid is not of the audio drawn: its phrase ticks and its beats would sit at
+  // the wrong times, so none is drawn nor snapped to.
+  foreignGrid?: boolean
   quantize?: CueQuantize
   durationMs: number
   cues: WaveCue[]
@@ -151,7 +152,7 @@ export function CueWave({
     const x = Math.min(Math.max(clientX - rect.left, 0), rect.width)
     return (x / Math.max(rect.width, 1)) * latest.current.durationMs
   }, [])
-  const beatsMs = useMemo(() => grid.map((b) => b.ms), [grid])
+  const beatsMs = useMemo(() => (foreignGrid ? [] : grid.map((b) => b.ms)), [foreignGrid, grid])
   const seekAt = useCallback(
     (clientX: number): number => snapToBeat(beatsMs, msAtX(clientX)),
     [beatsMs, msAtX],
@@ -241,7 +242,7 @@ export function CueWave({
   )
   const tickMarks = useMemo(
     () =>
-      (ticks ? barLines(grid) : [])
+      (foreignGrid ? [] : barLines(grid))
         .filter((_, i) => i % PHRASE_BARS === 0)
         .map((b, i) => (
           <span
@@ -257,7 +258,7 @@ export function CueWave({
             }`}
           />
         )),
-    [ticks, grid, durationMs],
+    [foreignGrid, grid, durationMs],
   )
   if (grid.length === 0) {
     return (

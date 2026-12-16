@@ -358,4 +358,28 @@ describe('the editor on a track whose program analysed another audio', () => {
     })
     expect(await screen.findByTestId('grid-review-notice')).toBeInTheDocument()
   })
+
+  // The keys step by the grid's beats and bars, and the grid is of the other audio: stepping
+  // by it would land on times that mean nothing in this file. They stay still, as on a track
+  // with no beats at all.
+  it('moves the playhead by no beat or bar of the program, from the keys or a click', async () => {
+    setup()
+    await maximize()
+    const x = (64_250 / READ_FILE_MS) * 400
+    fireEvent.mouseDown(screen.getByTestId('cue-wave'), { button: 0, clientX: x })
+    fireEvent.mouseUp(window, { clientX: x })
+    const before = screen.getByTestId('cues-position').textContent
+    expect(before).toContain('1:04.2')
+    const editor = screen.getByTestId('cues-editor')
+    editor.focus()
+    for (const key of [
+      { key: 'ArrowRight' },
+      { key: 'ArrowLeft' },
+      { key: 'ArrowRight', shiftKey: true },
+      { key: 'c' },
+    ]) {
+      fireEvent.keyDown(editor, key)
+      expect(screen.getByTestId('cues-position').textContent).toBe(before)
+    }
+  })
 })
