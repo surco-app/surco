@@ -254,7 +254,7 @@
           {
             "t": "Deine rekordbox-Playlists",
             "s": "Öffne und organisiere deine rekordbox-Playlists, ohne Surco zu verlassen.",
-            "d": "Öffne sie in Surco mit ihren Ordnern und in ihrer Reihenfolge, mit der Wellenform und den Cues von rekordbox bei jedem Track. Und organisiere sie von hier aus. Leg Playlists und Ordner an, benenne sie um und lösche sie, verschiebe sie per Drag-and-drop, füge Tracks hinzu, entferne und sortiere sie, und wähle im Editor, in welchen Playlists jeder Track steckt. Ist rekordbox offen, warten die Änderungen, bis du es schließt. „Zuletzt hinzugefügt“ steht ganz oben, mit dem, was du in den letzten 30 Tagen zur Sammlung hinzugefügt hast, danach „Alle Tracks“, mit deiner ganzen Sammlung, auch dem, was in keiner Playlist ist. Nutzt du rekordbox oder Apple Music nicht, blende diese Quelle aus. Und hast du die Tracklist eines Sets, fügst du sie mit „Tracklist einfügen…“ in eine Playlist ein, und Surco sucht jede Zeile in deiner Sammlung, zeigt dir, was es gefunden hat, und fügt die Tracks in der Reihenfolge des Sets hinzu. Auch in Traktor, Serato und VirtualDJ."
+            "d": "Öffne sie in Surco mit ihren Ordnern und in ihrer Reihenfolge, mit der Wellenform und den Cues von rekordbox bei jedem Track. Und organisiere sie von hier aus. Leg Playlists und Ordner an, benenne sie um und lösche sie, verschiebe sie per Drag-and-drop, füge Tracks hinzu, entferne und sortiere sie, und wähle im Editor, in welchen Playlists jeder Track steckt. Ist rekordbox offen, warten die Änderungen, bis du es schließt. „Alle Tracks“ steht ganz oben, mit deiner ganzen Sammlung, auch dem, was in keiner Playlist ist, und öffnet sich, wenn du keine andere Liste wählst. Danach kommt „Zuletzt hinzugefügt“, mit dem, was du in den letzten 30 Tagen zur Sammlung hinzugefügt hast. Nutzt du rekordbox oder Apple Music nicht, blende diese Quelle aus. Und hast du die Tracklist eines Sets, fügst du sie mit „Tracklist einfügen…“ in eine Playlist ein, und Surco sucht jede Zeile in deiner Sammlung, zeigt dir, was es gefunden hat, und fügt die Tracks in der Reihenfolge des Sets hinzu. Auch in Traktor, Serato und VirtualDJ."
           },
           {
             "t": "Reihenfolge neu nummerieren",
@@ -283,13 +283,13 @@
           },
           {
             "t": "Cues falsch",
-            "s": "Zeigt die Tracks, bei denen ein Cue neben dem Beat, nicht auf der 1 des Takts oder in einer Stille liegt.",
+            "s": "Zeigt Tracks mit einem Cue neben dem Beat und in rekordbox auch in der Stille oder neben der 1 des Takts.",
             "d": "Wenn du sie öffnest, zeigt dir der Editor, welche Cues danebenliegen und um wie viel, und „Auf den Beat“ setzt sie in einem Zug auf ihren Beat. In rekordbox, Traktor und Engine DJ misst Surco jeden Cue am Raster des Tracks und sagt dir, wie viele Tracks abweichen. Ab wie vielen ms es zählt, wählst du in den Cue-Einstellungen, 5, 10 oder 20 ms. Standard ist 10."
           },
           {
             "t": "Das Raster, wo es hingehört",
             "s": "Korrigiere das Beat-Raster von Hand oder mit Auto, der Filter „Raster falsch“ zeigt dir, welche.",
-            "d": "Mit maximiertem Cue-Abschnitt verschiebst du das Raster, änderst die BPM, setzt den ersten Beat an den Abspielkopf oder drückst „Auto“, das es an die Beats anpasst, und siehst, wie weit es hier und am Ende des Tracks danebenliegt. Du kannst es auch mit ⌥ auf der Wellenform ziehen, und mit „Am Kick einrasten“ bleibt es an der Kick hängen. „Anheften“ (G) setzt es auf den Schlag, der dem Abspielkopf am nächsten ist, mit ⇧ genau auf den Abspielkopf. Eine zweite Nadel weit von der ersten zählt die Schläge dazwischen und ergibt die genauen BPM, und in rekordbox öffnet eine dritte einen Abschnitt mit eigenem Tempo. Sechs Prüfpunkte unter der Wellenform des ganzen Tracks zeigen dir, ob es durch den ganzen Track auf der Kick bleibt, und ein Klick auf einen bringt den Abspielkopf zu diesem Schlag. Auto gibt von jeder Stelle im Track dieselbe Antwort und nimmt die Kick aus dem Raster, das dein Programm analysiert hat, verschiebt das Raster also nie um einen halben Schlag auf den Offbeat. Gespeichert wird in rekordbox, Traktor und Engine DJ, in rekordbox auch in Abschnitten mit eigenem Tempo. Der Filter „Raster falsch“ zeigt dir die Tracks, deren Raster die Beats verfehlt. In Traktor und Engine DJ vorerst für WAV, AIFF und FLAC, in Traktor auch für MP3s, die mit iTunes erstellt wurden. Surco lässt das Raster, das es speichert, gesperrt und speichert auch über ein Raster, das im Programm schon gesperrt war. Bei mehreren ausgewählten Tracks passt „Anpassen“ auf einmal die an, deren Raster danebenliegt, und „Raster anpassen“ gibt es auch im kleinen Cue-Editor."
+            "d": "Mit maximiertem Cue-Abschnitt verschiebst du das Raster, änderst die BPM, setzt den ersten Beat an den Abspielkopf oder drückst „Auto“, das es an die Beats anpasst, und siehst, wie weit es hier und am Ende des Tracks danebenliegt. Du kannst es auch mit ⌥ auf der Wellenform ziehen, und mit „Am Kick einrasten“ bleibt es an der Kick hängen. „Anheften“ (G) setzt es auf den Schlag, der dem Abspielkopf am nächsten ist, mit ⇧ genau auf den Abspielkopf. Eine zweite Nadel weit von der ersten zählt die Schläge dazwischen und ergibt die genauen BPM, und in rekordbox öffnet eine dritte einen Abschnitt mit eigenem Tempo. Sechs Prüfpunkte unter der Wellenform des ganzen Tracks zeigen dir, ob es durch den ganzen Track auf der Kick bleibt, und ein Klick auf einen bringt den Abspielkopf zu diesem Schlag. Auto gibt von jeder Stelle im Track dieselbe Antwort und nimmt die Kick aus dem Raster, das dein Programm analysiert hat, verschiebt das Raster also nie um einen halben Schlag auf den Offbeat. Gespeichert wird in rekordbox, Traktor und Engine DJ, in rekordbox auch in Abschnitten mit eigenem Tempo. Der Filter „Raster falsch“ zeigt dir die Tracks, deren Raster die Beats verfehlt. In Traktor und Engine DJ vorerst für WAV, AIFF und FLAC, in Traktor auch für MP3s, die mit iTunes erstellt wurden. Surco lässt das Raster, das es speichert, gesperrt und speichert auch über ein Raster, das im Programm schon gesperrt war. „Auto“ misst die Anpassung, bevor es das Raster anrührt, und ändert es nur, wenn es besser wird. Sonst lässt es das Raster und sagt dir, warum. Bei mehreren ausgewählten Tracks speichert „Anpassen“ auf einmal die Raster, die besser werden, und lässt die zweifelhaften unberührt. Alle landen in „Zu prüfen“, wo du jede Anpassung zurücknehmen kannst. „Raster anpassen“ gibt es auch im kleinen Cue-Editor."
           },
           {
             "t": "Deine rekordbox-Sammlung",
@@ -324,7 +324,7 @@
           {
             "t": "Deine Engine-DJ-Playlists",
             "s": "Öffne deine Engine-DJ-Playlists, setz Hot Cues und exportiere sie auf ein USB-Laufwerk.",
-            "d": "Öffne sie in Surco und setze Hot Cues auf ihren Tracks mit demselben Editor, Auto-Markieren inklusive. Keine CALL-Punkte, denn Engine DJ speichert nur Hot Cues. Und exportiere sie mit ihrer Engine-Bibliothek auf ein USB-Laufwerk, bereit für den Player. Im Editor wählst du, in welche Playlists jeder Track kommt, und fehlt er in Engine DJ, nimmt Surco ihn beim Konvertieren in deine Bibliothek auf."
+            "d": "Öffne sie in Surco und setze Hot Cues auf ihren Tracks mit demselben Editor, Auto-Markieren inklusive. Keine CALL-Punkte, denn Engine DJ speichert nur Hot Cues. Und exportiere sie mit ihrer Engine-Bibliothek auf ein USB-Laufwerk, bereit für den Player. Im Editor wählst du, in welche Playlists jeder Track kommt, und fehlt er in Engine DJ, nimmt Surco ihn beim Konvertieren in deine Bibliothek auf. Seine intelligenten Playlists erscheinen mit den Tracks, die ihre Regeln auswählen, schreibgeschützt, und kommen auch mit auf den USB-Stick."
           },
           {
             "t": "Engine DJ (Denon)",
@@ -465,7 +465,7 @@
           {
             "t": "Original-Audiodateien",
             "s": "Behält die Dateien, die es ersetzt oder umbenennt, damit du sie wiederherstellen kannst.",
-            "d": "Dateien, die Surco ersetzt oder umbenennt, liegen unter Backups › Musikdateien; du stellst sie dort oder über die Backup-Markierung am Track wieder her. Du wählst immer, nur wenn sich das Audio ändert, oder nie. Standardmäßig 7 Tage oder bis zu 2 GB. Fällt der freie Platz unter 5 GB, gehen die ältesten zuerst."
+            "d": "Dateien, die Surco ersetzt oder umbenennt, liegen unter Backups › Musikdateien; du stellst sie dort oder über die Backup-Markierung am Track wieder her. Du wählst immer, nur wenn sich das Audio ändert, oder nie. Standardmäßig 7 Tage oder bis zu 2 GB. Fällt der freie Platz unter 5 GB, gehen die ältesten zuerst. Mit „Quelldatei entfernen“ unter Einstellungen → Ausgabe kommt auch das Original eines losen Tracks dorthin, sobald seine Kopie im Ausgabeordner geprüft ist. Einen Track, den dein DJ-Programm oder Apple Music nutzt, entfernt Surco nie."
           },
           {
             "t": "Nichts wird ohne Warnung gelöscht",
@@ -1147,7 +1147,7 @@
           "Auto-Markieren schlägt vor und entscheidet nicht. Sichere Vorschläge haben eine durchgezogene, unsichere eine gestrichelte Linie.",
           "Mit mehreren ausgewählten Tracks markierst und speicherst du alle auf einmal.",
           "Engine DJ, Traktor, Serato und VirtualDJ bekommen nur die Hot Cues. In Traktor liegen sie auf den Tasten 2 bis 8, weil die 1 sein Raster ist.",
-          "Der Filter „Cues falsch“ zeigt dir die Tracks, bei denen ein Cue neben dem Beat, nicht auf der 1 des Takts oder in einer Stille liegt."
+          "Der Filter „Cues falsch“ zeigt dir die Tracks, bei denen ein Cue neben dem Beat liegt, und in rekordbox auch nicht auf der 1 des Takts oder in einer Stille."
         ],
         "shot": "rekordbox-de.webp",
         "shotCaption": "Auto-Markieren schlägt vor, wo der Track droppt, mit deinem Ablauf bereit zum Annehmen."

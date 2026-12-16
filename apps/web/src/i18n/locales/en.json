@@ -254,7 +254,7 @@
           {
             "t": "Your rekordbox playlists",
             "s": "Open and organise your rekordbox playlists without leaving Surco.",
-            "d": "Open them in Surco with their folders and in their order, with rekordbox's waveform and cues on every track. And organise them from here. Create, rename and delete playlists and folders, drag them to move them, add, remove and reorder tracks, and pick in the editor which playlists each track is in. If rekordbox is open, the changes wait for you to close it. «Recently added» comes first, with what you added to the collection in the last 30 days, then «All tracks», with your whole collection, including what is in no playlist. If you don't use rekordbox or Apple Music, hide that source. And if you have a set's tracklist, paste it onto a playlist with “Paste tracklist…” and Surco looks each line up in your collection, shows you what it found and adds the tracks in the set's order. In Traktor, Serato and VirtualDJ too."
+            "d": "Open them in Surco with their folders and in their order, with rekordbox's waveform and cues on every track. And organise them from here. Create, rename and delete playlists and folders, drag them to move them, add, remove and reorder tracks, and pick in the editor which playlists each track is in. If rekordbox is open, the changes wait for you to close it. «All tracks» comes first, with your whole collection, including what is in no playlist, and it opens when you pick no other list. Then comes «Recently added», with what you added to the collection in the last 30 days. If you don't use rekordbox or Apple Music, hide that source. And if you have a set's tracklist, paste it onto a playlist with “Paste tracklist…” and Surco looks each line up in your collection, shows you what it found and adds the tracks in the set's order. In Traktor, Serato and VirtualDJ too."
           },
           {
             "t": "Renumber track order",
@@ -283,13 +283,13 @@
           },
           {
             "t": "Bad cues",
-            "s": "Pulls out the tracks with a cue off the beat, off the first beat of the bar or in a silence.",
+            "s": "Pulls out tracks with a cue off the beat and, in rekordbox, in silence or off the bar’s first beat.",
             "d": "When you open them, the editor tells you which cues are off and by how much, and “Onto the beat” moves them onto their beat in one go. In rekordbox, Traktor and Engine DJ, Surco measures every cue against the track's grid and tells you how many tracks drift. You choose how many ms counts in the cue settings, 5, 10 or 20 ms. 10 by default."
           },
           {
             "t": "The grid, in place",
             "s": "Fix a track's beat grid by hand or with Auto, and the “Bad grid” filter tells you which ones.",
-            "d": "With the cues section maximized you move the grid, change the BPM, put the downbeat at the playhead or hit “Auto”, which fits it to the beats, and see how far it is off here and at the end of the track. You can also drag it on the wave with ⌥, and “Snap to the kick” sticks it to the kick. “Pin” (G) fixes it on the beat nearest the playhead, or right at the playhead with ⇧. A second pin far from the first counts the beats between them and gives the exact BPM, and in rekordbox a third one opens a stretch with its own tempo. Six checks under the whole-track wave tell you whether it stays on the kick all through the track, and clicking one takes the playhead to that beat. Auto gives the same answer from anywhere in the track and takes the kick from the grid your program analyzed, so it never shifts the grid half a beat onto the offbeat. It saves to rekordbox, Traktor and Engine DJ, and in rekordbox also in stretches with their own tempo. The “Bad grid” filter pulls out the tracks whose grid misses the beats. In Traktor and Engine DJ, for now, for WAV, AIFF and FLAC, and in Traktor also for MP3s made with iTunes. Surco leaves the grid it saves locked, and also saves over one that was already locked in the program. With several tracks selected, “Adjust” fixes at once the ones whose grid is off, and “Fit grid” is also in the small cue editor."
+            "d": "With the cues section maximized you move the grid, change the BPM, put the downbeat at the playhead or hit “Auto”, which fits it to the beats, and see how far it is off here and at the end of the track. You can also drag it on the wave with ⌥, and “Snap to the kick” sticks it to the kick. “Pin” (G) fixes it on the beat nearest the playhead, or right at the playhead with ⇧. A second pin far from the first counts the beats between them and gives the exact BPM, and in rekordbox a third one opens a stretch with its own tempo. Six checks under the whole-track wave tell you whether it stays on the kick all through the track, and clicking one takes the playhead to that beat. Auto gives the same answer from anywhere in the track and takes the kick from the grid your program analyzed, so it never shifts the grid half a beat onto the offbeat. It saves to rekordbox, Traktor and Engine DJ, and in rekordbox also in stretches with their own tempo. The “Bad grid” filter pulls out the tracks whose grid misses the beats. In Traktor and Engine DJ, for now, for WAV, AIFF and FLAC, and in Traktor also for MP3s made with iTunes. Surco leaves the grid it saves locked, and also saves over one that was already locked in the program. “Auto” measures the fit before touching the grid and only changes it when it gets better. If not, it leaves the grid and tells you why. With several tracks selected, “Adjust” saves at once the grids that get better and leaves the doubtful ones untouched. They all go to “To review”, where you can put any adjustment back. “Fit grid” is also in the small cue editor."
           },
           {
             "t": "Your rekordbox collection",
@@ -324,7 +324,7 @@
           {
             "t": "Your Engine DJ playlists",
             "s": "Open your Engine DJ playlists, set hot cues and export them to a USB drive.",
-            "d": "Open them in Surco and set hot cues on their tracks with the same editor, Auto mark included. Not CALL points, since Engine DJ keeps only hot cues. And export them to a USB drive with its Engine library, ready for the player. In the editor you pick which playlists each track goes in, and if Engine DJ didn't have it, Surco adds it to your library when you convert it."
+            "d": "Open them in Surco and set hot cues on their tracks with the same editor, Auto mark included. Not CALL points, since Engine DJ keeps only hot cues. And export them to a USB drive with its Engine library, ready for the player. In the editor you pick which playlists each track goes in, and if Engine DJ didn't have it, Surco adds it to your library when you convert it. Its smart lists show with the tracks their rules pick, read-only, and go to the USB too."
           },
           {
             "t": "Engine DJ (Denon)",
@@ -465,7 +465,7 @@
           {
             "t": "Original audio files",
             "s": "Keeps the files it replaces or renames so you can restore them.",
-            "d": "The files Surco replaces or renames are kept in Backups › Music files; restore them from there or from the track's backup mark. You choose always, only when the audio changes, or never. By default for 7 days or up to 2 GB. If the disk drops below 5 GB free, the oldest go first."
+            "d": "The files Surco replaces or renames are kept in Backups › Music files; restore them from there or from the track's backup mark. You choose always, only when the audio changes, or never. By default for 7 days or up to 2 GB. If the disk drops below 5 GB free, the oldest go first. With “Remove the source file”, in Settings → Output, the original of a loose track goes there too once its copy in the output folder is checked. A track your DJ program or Apple Music uses is never removed."
           },
           {
             "t": "Nothing deleted without warning",
@@ -1145,7 +1145,7 @@
           "Auto mark suggests, it doesn't decide. Sure suggestions show a solid line and doubtful ones a dashed line.",
           "With several tracks selected you mark and save them all at once.",
           "Engine DJ, Traktor, Serato and VirtualDJ get the hot cues only. In Traktor they go on buttons 2 to 8, since 1 is its grid.",
-          "The “Bad cues” filter pulls out tracks with a cue off the beat, off the bar’s first beat or in silence."
+          "“Bad cues” finds cues off the beat and, in rekordbox, in silence or off the bar’s first beat."
         ],
         "shot": "rekordbox-en.webp",
         "shotCaption": "Auto mark suggests where the track drops, with your flow ready to accept."

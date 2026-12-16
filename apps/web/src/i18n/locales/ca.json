@@ -254,7 +254,7 @@
           {
             "t": "Les teves playlists de rekordbox",
             "s": "Obre i organitza les teves playlists de rekordbox sense sortir de Surco.",
-            "d": "Les obres a Surco amb les seves carpetes i en el seu ordre, amb l'ona i els cues de rekordbox a cada pista. I les organitzes des d'aquí. Crees, canvies el nom i esborres playlists i carpetes, les mous arrossegant-les, afegeixes, treus i reordenes pistes, i a l'editor tries a quines playlists és cadascuna. Si rekordbox és obert, els canvis esperen que el tanquis. «Afegides recentment» va la primera, amb el que has posat a la col·lecció els últims 30 dies, i després «Totes les pistes», amb tota la col·lecció, també el que no és a cap playlist. Si no fas servir rekordbox o Apple Music, n'amagues la font. I si tens el tracklist d'una sessió, l'enganxes sobre una playlist amb «Enganxar tracklist…» i Surco cerca cada línia a la teva col·lecció, t'ensenya el que ha trobat i hi posa les pistes en l'ordre del set. També a Traktor, Serato i VirtualDJ."
+            "d": "Les obres a Surco amb les seves carpetes i en el seu ordre, amb l'ona i els cues de rekordbox a cada pista. I les organitzes des d'aquí. Crees, canvies el nom i esborres playlists i carpetes, les mous arrossegant-les, afegeixes, treus i reordenes pistes, i a l'editor tries a quines playlists és cadascuna. Si rekordbox és obert, els canvis esperen que el tanquis. «Totes les pistes» va la primera, amb tota la col·lecció, també el que no és a cap playlist, i és la que s'obre si no en tries cap altra. Després va «Afegides recentment», amb el que has posat a la col·lecció els últims 30 dies. Si no fas servir rekordbox o Apple Music, n'amagues la font. I si tens el tracklist d'una sessió, l'enganxes sobre una playlist amb «Enganxar tracklist…» i Surco cerca cada línia a la teva col·lecció, t'ensenya el que ha trobat i hi posa les pistes en l'ordre del set. També a Traktor, Serato i VirtualDJ."
           },
           {
             "t": "Renumera",
@@ -283,13 +283,13 @@
           },
           {
             "t": "Cues malament",
-            "s": "Treu les pistes amb algun cue fora del cop, fora de l'1 del compàs o en un silenci.",
+            "s": "Treu les pistes amb un cue fora del cop i, a rekordbox, en un silenci o fora de l'1 del compàs.",
             "d": "Quan les obres, l'editor et diu quins cues se'n surten i quant, i «Al cop» els porta al seu cop d'una vegada. A rekordbox, Traktor i Engine DJ, Surco mesura cada cue respecte de la graella de la pista i et diu quantes pistes es passen. A partir de quants ms compta ho tries a la configuració de cues, entre 5, 10 i 20 ms. Per defecte, 10."
           },
           {
             "t": "La graella, al seu lloc",
             "s": "Corregeix la graella d'una pista a mà o amb Auto, i el filtre «Graella malament» et diu quines.",
-            "d": "Amb la secció de cues maximitzada mous la graella, canvies el BPM, poses el primer temps al capçal o prems «Auto», que la quadra amb els cops, i veus quant es desvia aquí i al final de la pista. També l'arrossegues sobre l'ona amb ⌥, i amb «Imant al cop» s'enganxa al bombo. «Clavar» (G) la fixa al cop més proper al capçal, o just al capçal amb ⇧. Un segon clau lluny del primer compta els cops entre tots dos i en treu el BPM exacte, i a rekordbox un tercer obre un tram amb el seu propi tempo. Sis comprovacions sota l'ona de tota la pista et diuen si continua sobre el bombo al llarg del tema, i si en prems una el capçal va a aquell cop. Auto dona la mateixa resposta des de qualsevol punt de la pista i pren el bombo de la graella que va analitzar el teu programa, així que mai no la desplaça mig temps cap al contratemps. Es desa a rekordbox, Traktor i Engine DJ, i a rekordbox també per trams amb el seu propi tempo. El filtre «Graella malament» treu les pistes amb la graella fora dels cops. A Traktor i Engine DJ, de moment, per a WAV, AIFF i FLAC, i a Traktor també per als MP3 creats amb iTunes. Surco deixa bloquejada la graella que desa, i també desa sobre una que ja estigués bloquejada al programa. Amb diverses pistes seleccionades, «Ajustar» arregla d'una vegada les que tenen la graella desplaçada, i «Ajustar la graella» també és a l'editor de cues petit."
+            "d": "Amb la secció de cues maximitzada mous la graella, canvies el BPM, poses el primer temps al capçal o prems «Auto», que la quadra amb els cops, i veus quant es desvia aquí i al final de la pista. També l'arrossegues sobre l'ona amb ⌥, i amb «Imant al cop» s'enganxa al bombo. «Clavar» (G) la fixa al cop més proper al capçal, o just al capçal amb ⇧. Un segon clau lluny del primer compta els cops entre tots dos i en treu el BPM exacte, i a rekordbox un tercer obre un tram amb el seu propi tempo. Sis comprovacions sota l'ona de tota la pista et diuen si continua sobre el bombo al llarg del tema, i si en prems una el capçal va a aquell cop. Auto dona la mateixa resposta des de qualsevol punt de la pista i pren el bombo de la graella que va analitzar el teu programa, així que mai no la desplaça mig temps cap al contratemps. Es desa a rekordbox, Traktor i Engine DJ, i a rekordbox també per trams amb el seu propi tempo. El filtre «Graella malament» treu les pistes amb la graella fora dels cops. A Traktor i Engine DJ, de moment, per a WAV, AIFF i FLAC, i a Traktor també per als MP3 creats amb iTunes. Surco deixa bloquejada la graella que desa, i també desa sobre una que ja estigués bloquejada al programa. «Auto» mesura l'ajust abans de tocar la graella i només la canvia si queda millor. Si no, la deixa i et diu per què. Amb diverses pistes seleccionades, «Ajustar» desa d'una vegada les graelles que milloren i deixa sense tocar les dubtoses. Totes queden a «Per revisar», on tornes qualsevol ajust a com estava. «Ajustar la graella» també és a l'editor de cues petit."
           },
           {
             "t": "La teva col·lecció de rekordbox",
@@ -324,7 +324,7 @@
           {
             "t": "Les teves playlists d'Engine DJ",
             "s": "Obre les teves playlists d'Engine DJ, posa-hi hot cues i exporta-les a un USB.",
-            "d": "Les obres a Surco i poses hot cues a les seves pistes amb el mateix editor, «Marcar automàticament» inclòs. Els CALL no, perquè Engine DJ només desa hot cues. I les exportes a un USB amb la seva biblioteca d'Engine, a punt per al reproductor. A l'editor tries a quines playlists va cada pista, i si Engine DJ no la tenia, Surco l'afegeix a la teva biblioteca quan la converteixes."
+            "d": "Les obres a Surco i poses hot cues a les seves pistes amb el mateix editor, «Marcar automàticament» inclòs. Els CALL no, perquè Engine DJ només desa hot cues. I les exportes a un USB amb la seva biblioteca d'Engine, a punt per al reproductor. A l'editor tries a quines playlists va cada pista, i si Engine DJ no la tenia, Surco l'afegeix a la teva biblioteca quan la converteixes. Les seves llistes intel·ligents surten amb les pistes que trien les seves regles, de només lectura, i també van a l'USB."
           },
           {
             "t": "Engine DJ (Denon)",
@@ -465,7 +465,7 @@
           {
             "t": "Originals d'àudio",
             "s": "Desa els fitxers que substitueix o canvia de nom perquè els puguis recuperar.",
-            "d": "Els fitxers que Surco substitueix o canvia de nom es desen a Còpies › Fitxers de música; els restaures des d'allà o des de la marca de la pista. Tu tries si sempre, només quan canvia l'àudio o mai. Per defecte, 7 dies o fins a 2 GB. Si al disc li queden menys de 5 GB lliures, esborra primer els més antics."
+            "d": "Els fitxers que Surco substitueix o canvia de nom es desen a Còpies › Fitxers de música; els restaures des d'allà o des de la marca de la pista. Tu tries si sempre, només quan canvia l'àudio o mai. Per defecte, 7 dies o fins a 2 GB. Si al disc li queden menys de 5 GB lliures, esborra primer els més antics. Amb «Retirar el fitxer d'origen», a Configuració → Destinació, l'original d'una pista solta també hi va quan la seva còpia a la carpeta de sortida està comprovada. Una pista que fa servir el teu programa DJ o Apple Music no es retira mai."
           },
           {
             "t": "No s'esborra res sense avisar",
@@ -1145,7 +1145,7 @@
           "«Marcar automàticament» proposa i no decideix. Les propostes segures surten amb línia contínua i les dubtoses amb línia discontínua.",
           "Amb diverses pistes seleccionades les marques i les deses totes de cop.",
           "Engine DJ, Traktor, Serato i VirtualDJ només reben els hot cues. A Traktor van als botons del 2 al 8, perquè l'1 és la seva graella.",
-          "El filtre «Cues malament» et mostra les pistes amb algun cue fora del cop, fora de l'1 del compàs o en un silenci."
+          "El filtre «Cues malament» et mostra les pistes amb algun cue fora del cop i, a rekordbox, també fora de l'1 del compàs o en un silenci."
         ],
         "shot": "rekordbox-ca.webp",
         "shotCaption": "«Marcar automàticament» proposa on esclata la pista, amb el teu flux a punt per acceptar."

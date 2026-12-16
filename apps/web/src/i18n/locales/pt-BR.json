@@ -254,7 +254,7 @@
           {
             "t": "Suas playlists do rekordbox",
             "s": "Abra e organize suas playlists do rekordbox sem sair do Surco.",
-            "d": "Abra-as no Surco com suas pastas e na sua ordem, com a onda e os cues do rekordbox em cada faixa. E organize-as daqui. Crie, renomeie e apague playlists e pastas, mova-as arrastando, adicione, remova e reordene faixas, e escolha no editor em quais playlists cada faixa está. Se o rekordbox estiver aberto, as mudanças esperam você fechá-lo. “Adicionadas recentemente” vem primeiro, com o que você adicionou à coleção nos últimos 30 dias, e depois “Todas as faixas”, com a sua coleção inteira, inclusive o que não está em nenhuma playlist. Se você não usa rekordbox ou Apple Music, oculte essa fonte. E se você tem a tracklist de um set, cole-a numa playlist com “Colar tracklist…” e o Surco procura cada linha na sua coleção, mostra o que encontrou e adiciona as faixas na ordem do set. No Traktor, no Serato e no VirtualDJ também."
+            "d": "Abra-as no Surco com suas pastas e na sua ordem, com a onda e os cues do rekordbox em cada faixa. E organize-as daqui. Crie, renomeie e apague playlists e pastas, mova-as arrastando, adicione, remova e reordene faixas, e escolha no editor em quais playlists cada faixa está. Se o rekordbox estiver aberto, as mudanças esperam você fechá-lo. “Todas as faixas” vem primeiro, com a sua coleção inteira, inclusive o que não está em nenhuma playlist, e abre se você não escolher outra lista. Depois vem “Adicionadas recentemente”, com o que você adicionou à coleção nos últimos 30 dias. Se você não usa rekordbox ou Apple Music, oculte essa fonte. E se você tem a tracklist de um set, cole-a numa playlist com “Colar tracklist…” e o Surco procura cada linha na sua coleção, mostra o que encontrou e adiciona as faixas na ordem do set. No Traktor, no Serato e no VirtualDJ também."
           },
           {
             "t": "Renumerar",
@@ -283,13 +283,13 @@
           },
           {
             "t": "Cues errados",
-            "s": "Mostra as faixas com algum cue fora da batida, fora do 1 do compasso ou num silêncio.",
+            "s": "Mostra faixas com um cue fora da batida e, no rekordbox, num silêncio ou fora do 1 do compasso.",
             "d": "Ao abrir, o editor mostra quais cues estão fora e quanto, e “Na batida” leva todos para a batida de uma vez. No rekordbox, no Traktor e no Engine DJ, o Surco mede cada cue em relação à grade da faixa e diz quantas faixas passam do limite. A partir de quantos ms conta, você escolhe nos ajustes de cues, 5, 10 ou 20 ms. O padrão é 10."
           },
           {
             "t": "A grade no lugar",
             "s": "Corrija a grade de uma faixa à mão ou com Auto, e o filtro “Grade errada” mostra quais.",
-            "d": "Com a seção de cues maximizada, você move a grade, muda o BPM, põe o primeiro tempo no cursor ou clica em “Auto”, que a encaixa nas batidas, e vê quanto ela se desvia aqui e no fim da faixa. Você também arrasta a grade sobre a onda com ⌥, e “Ímã na batida” gruda ela no bumbo. “Fixar” (G) prende a grade na batida mais próxima do cursor, ou exatamente no cursor com ⇧. Um segundo alfinete longe do primeiro conta as batidas entre os dois e dá o BPM exato, e no rekordbox um terceiro abre um trecho com tempo próprio. Seis verificações embaixo da onda da faixa inteira dizem se ela continua sobre o bumbo ao longo da música, e clicar numa leva o cursor até essa batida. O Auto dá a mesma resposta de qualquer ponto da faixa e pega o bumbo da grade que o seu programa analisou, então nunca desloca a grade meio tempo para o contratempo. Ela é salva no rekordbox, no Traktor e no Engine DJ, e no rekordbox também em trechos com tempo próprio. O filtro “Grade errada” separa as faixas cuja grade não cai nas batidas. No Traktor e no Engine DJ, por enquanto, para WAV, AIFF e FLAC, e no Traktor também para MP3 criados com o iTunes. O Surco deixa travada a grade que salva e também salva por cima de uma que já estava travada no programa. Com várias faixas selecionadas, “Ajustar” corrige de uma vez as que estão com a grade fora, e “Ajustar grade” também está no editor de cues pequeno."
+            "d": "Com a seção de cues maximizada, você move a grade, muda o BPM, põe o primeiro tempo no cursor ou clica em “Auto”, que a encaixa nas batidas, e vê quanto ela se desvia aqui e no fim da faixa. Você também arrasta a grade sobre a onda com ⌥, e “Ímã na batida” gruda ela no bumbo. “Fixar” (G) prende a grade na batida mais próxima do cursor, ou exatamente no cursor com ⇧. Um segundo alfinete longe do primeiro conta as batidas entre os dois e dá o BPM exato, e no rekordbox um terceiro abre um trecho com tempo próprio. Seis verificações embaixo da onda da faixa inteira dizem se ela continua sobre o bumbo ao longo da música, e clicar numa leva o cursor até essa batida. O Auto dá a mesma resposta de qualquer ponto da faixa e pega o bumbo da grade que o seu programa analisou, então nunca desloca a grade meio tempo para o contratempo. Ela é salva no rekordbox, no Traktor e no Engine DJ, e no rekordbox também em trechos com tempo próprio. O filtro “Grade errada” separa as faixas cuja grade não cai nas batidas. No Traktor e no Engine DJ, por enquanto, para WAV, AIFF e FLAC, e no Traktor também para MP3 criados com o iTunes. O Surco deixa travada a grade que salva e também salva por cima de uma que já estava travada no programa. “Auto” mede o ajuste antes de mexer na grade e só a muda se ela ficar melhor. Se não, deixa como está e diz por quê. Com várias faixas selecionadas, “Ajustar” salva de uma vez as grades que melhoram e não mexe nas duvidosas. Todas ficam em “Para revisar”, onde você desfaz qualquer ajuste. “Ajustar grade” também está no editor de cues pequeno."
           },
           {
             "t": "Sua coleção do rekordbox",
@@ -324,7 +324,7 @@
           {
             "t": "Suas playlists do Engine DJ",
             "s": "Abra suas playlists do Engine DJ, coloque hot cues e exporte-as para um drive USB.",
-            "d": "Abra-as no Surco e coloque hot cues nas faixas delas com o mesmo editor, Marcar automático incluído. Pontos CALL não, porque o Engine DJ só guarda hot cues. E exporte-as para um drive USB com a biblioteca do Engine, prontas para o player. No editor você escolhe em quais playlists cada faixa entra, e se o Engine DJ não a tinha, o Surco a adiciona à sua biblioteca ao convertê-la."
+            "d": "Abra-as no Surco e coloque hot cues nas faixas delas com o mesmo editor, Marcar automático incluído. Pontos CALL não, porque o Engine DJ só guarda hot cues. E exporte-as para um drive USB com a biblioteca do Engine, prontas para o player. No editor você escolhe em quais playlists cada faixa entra, e se o Engine DJ não a tinha, o Surco a adiciona à sua biblioteca ao convertê-la. As playlists inteligentes dele aparecem com as faixas que suas regras escolhem, só de leitura, e também vão para o USB."
           },
           {
             "t": "Engine DJ (Denon)",
@@ -465,7 +465,7 @@
           {
             "t": "Arquivos de áudio originais",
             "s": "Guarda os arquivos que substitui ou renomeia para você poder recuperá-los.",
-            "d": "Os arquivos que o Surco substitui ou renomeia ficam em Cópias › Arquivos de música; você os restaura de lá ou pela marca de cópia da faixa. Você escolhe sempre, só se o áudio mudar ou nunca. Por padrão, 7 dias ou até 2 GB. Se o disco ficar com menos de 5 GB livres, os mais antigos saem primeiro."
+            "d": "Os arquivos que o Surco substitui ou renomeia ficam em Cópias › Arquivos de música; você os restaura de lá ou pela marca de cópia da faixa. Você escolhe sempre, só se o áudio mudar ou nunca. Por padrão, 7 dias ou até 2 GB. Se o disco ficar com menos de 5 GB livres, os mais antigos saem primeiro. Com “Retirar o arquivo de origem”, em Ajustes → Saída, o original de uma faixa solta também vai para lá assim que a cópia dela na pasta de saída é conferida. Uma faixa que seu programa de DJ ou o Apple Music usa nunca é retirada."
           },
           {
             "t": "Nada apagado sem aviso",
@@ -1145,7 +1145,7 @@
           "Marcar automático sugere, não decide. As sugestões seguras têm linha contínua e as duvidosas, tracejada.",
           "Com várias faixas selecionadas, você marca e salva todas de uma vez.",
           "Engine DJ, Traktor, Serato e VirtualDJ recebem só os hot cues. No Traktor eles vão nos botões 2 a 8, porque o 1 é da grade.",
-          "O filtro “Cues errados” mostra as faixas com algum cue fora da batida, fora do 1 do compasso ou num silêncio."
+          "O filtro “Cues errados” mostra as faixas com algum cue fora da batida e, no rekordbox, também fora do 1 do compasso ou num silêncio."
         ],
         "shot": "rekordbox-pt-BR.webp",
         "shotCaption": "Marcar automático sugere onde a faixa explode, com o seu fluxo pronto para aceitar."

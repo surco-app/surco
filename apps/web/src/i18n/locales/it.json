@@ -254,7 +254,7 @@
           {
             "t": "Le tue playlist di rekordbox",
             "s": "Apri e organizza le tue playlist di rekordbox senza uscire da Surco.",
-            "d": "Le apri in Surco con le loro cartelle e nel loro ordine, con la forma d'onda e i cue di rekordbox su ogni brano. E le organizzi da qui. Crei, rinomini ed elimini playlist e cartelle, le sposti trascinandole, aggiungi, togli e riordini i brani, e nell'editor scegli in quali playlist sta ognuno. Se rekordbox è aperto, le modifiche aspettano che tu lo chiuda. «Aggiunti di recente» è in cima, con quello che hai messo nella collezione negli ultimi 30 giorni, e poi «Tutti i brani», con tutta la tua collezione, anche quello che non è in nessuna playlist. Se non usi rekordbox o Apple Music, nascondi quella sorgente. E se hai la tracklist di un set, la incolli su una playlist con «Incolla tracklist…» e Surco cerca ogni riga nella tua collezione, ti mostra cosa ha trovato e mette i brani nell'ordine del set. Anche in Traktor, Serato e VirtualDJ."
+            "d": "Le apri in Surco con le loro cartelle e nel loro ordine, con la forma d'onda e i cue di rekordbox su ogni brano. E le organizzi da qui. Crei, rinomini ed elimini playlist e cartelle, le sposti trascinandole, aggiungi, togli e riordini i brani, e nell'editor scegli in quali playlist sta ognuno. Se rekordbox è aperto, le modifiche aspettano che tu lo chiuda. «Tutti i brani» è in cima, con tutta la tua collezione, anche quello che non è in nessuna playlist, e si apre se non scegli un'altra lista. Poi c'è «Aggiunti di recente», con quello che hai messo nella collezione negli ultimi 30 giorni. Se non usi rekordbox o Apple Music, nascondi quella sorgente. E se hai la tracklist di un set, la incolli su una playlist con «Incolla tracklist…» e Surco cerca ogni riga nella tua collezione, ti mostra cosa ha trovato e mette i brani nell'ordine del set. Anche in Traktor, Serato e VirtualDJ."
           },
           {
             "t": "Rinumera",
@@ -283,13 +283,13 @@
           },
           {
             "t": "Cue sbagliati",
-            "s": "Tira fuori i brani con qualche cue fuori dal beat, fuori dall'1 della battuta o in un silenzio.",
+            "s": "Tira fuori i brani con un cue fuori dal beat e, in rekordbox, in un silenzio o fuori dall'1 della battuta.",
             "d": "Quando li apri, l'editor ti dice quali cue sono fuori e di quanto, e «Sul beat» li riporta tutti sul loro beat in una volta. In rekordbox, Traktor ed Engine DJ, Surco misura ogni cue rispetto alla griglia del brano e ti dice quanti brani sforano. Da quanti ms contano lo scegli nelle impostazioni dei cue, tra 5, 10 e 20 ms. Di default, 10."
           },
           {
             "t": "La griglia, al suo posto",
             "s": "Correggi la griglia di un brano a mano o con Auto, e il filtro «Griglia sbagliata» ti dice quali.",
-            "d": "Con la sezione dei cue ingrandita sposti la griglia, cambi il BPM, metti il primo tempo sulla testina o premi «Auto», che la allinea ai beat, e vedi quanto devia qui e alla fine del brano. Puoi anche trascinarla sulla forma d'onda con ⌥, e con «Calamita sul colpo» si aggancia alla cassa. «Fissa» (G) la blocca sul beat più vicino alla testina, o proprio sulla testina con ⇧. Un secondo punto lontano dal primo conta i beat tra i due e ricava il BPM esatto, e in rekordbox un terzo apre un tratto con il suo tempo. Sei controlli sotto la forma d'onda dell'intero brano ti dicono se resta sulla cassa per tutto il pezzo, e premendone uno la testina va su quel beat. Auto dà la stessa risposta da qualsiasi punto del brano e prende la cassa dalla griglia analizzata dal tuo programma, quindi non la sposta mai di mezzo tempo sul controtempo. Viene salvata in rekordbox, Traktor ed Engine DJ, e in rekordbox anche a tratti con il loro tempo. Il filtro «Griglia sbagliata» trova i brani la cui griglia non cade sui beat. In Traktor ed Engine DJ, per ora, per WAV, AIFF e FLAC, e in Traktor anche per gli MP3 creati con iTunes. Surco blocca la griglia che salva, e salva anche sopra una griglia già bloccata nel programma. Con più brani selezionati, «Regola» sistema in una volta quelli con la griglia fuori posto, e «Adatta la griglia» c'è anche nell'editor dei cue piccolo."
+            "d": "Con la sezione dei cue ingrandita sposti la griglia, cambi il BPM, metti il primo tempo sulla testina o premi «Auto», che la allinea ai beat, e vedi quanto devia qui e alla fine del brano. Puoi anche trascinarla sulla forma d'onda con ⌥, e con «Calamita sul colpo» si aggancia alla cassa. «Fissa» (G) la blocca sul beat più vicino alla testina, o proprio sulla testina con ⇧. Un secondo punto lontano dal primo conta i beat tra i due e ricava il BPM esatto, e in rekordbox un terzo apre un tratto con il suo tempo. Sei controlli sotto la forma d'onda dell'intero brano ti dicono se resta sulla cassa per tutto il pezzo, e premendone uno la testina va su quel beat. Auto dà la stessa risposta da qualsiasi punto del brano e prende la cassa dalla griglia analizzata dal tuo programma, quindi non la sposta mai di mezzo tempo sul controtempo. Viene salvata in rekordbox, Traktor ed Engine DJ, e in rekordbox anche a tratti con il loro tempo. Il filtro «Griglia sbagliata» trova i brani la cui griglia non cade sui beat. In Traktor ed Engine DJ, per ora, per WAV, AIFF e FLAC, e in Traktor anche per gli MP3 creati con iTunes. Surco blocca la griglia che salva, e salva anche sopra una griglia già bloccata nel programma. «Auto» misura la regolazione prima di toccare la griglia e la cambia solo se migliora. Se no, la lascia e ti dice perché. Con più brani selezionati, «Regola» salva in una volta le griglie che migliorano e lascia intatte quelle dubbie. Finiscono tutte in «Da rivedere», dove puoi annullare qualsiasi regolazione. «Adatta la griglia» c'è anche nell'editor dei cue piccolo."
           },
           {
             "t": "La tua collezione di rekordbox",
@@ -324,7 +324,7 @@
           {
             "t": "Le tue playlist di Engine DJ",
             "s": "Apri le tue playlist di Engine DJ, mettici gli hot cue ed esportale su chiavetta USB.",
-            "d": "Le apri in Surco e metti gli hot cue ai loro brani con lo stesso editor, «Marcatura automatica» compresa. I CALL no, perché Engine DJ salva solo hot cue. E le esporti su una chiavetta USB con la loro libreria Engine, pronta per il lettore. Nell'editor scegli in quali playlist va ogni brano, e se Engine DJ non lo aveva, Surco lo aggiunge alla tua libreria quando lo converti."
+            "d": "Le apri in Surco e metti gli hot cue ai loro brani con lo stesso editor, «Marcatura automatica» compresa. I CALL no, perché Engine DJ salva solo hot cue. E le esporti su una chiavetta USB con la loro libreria Engine, pronta per il lettore. Nell'editor scegli in quali playlist va ogni brano, e se Engine DJ non lo aveva, Surco lo aggiunge alla tua libreria quando lo converti. Le sue playlist intelligenti compaiono con i brani scelti dalle loro regole, in sola lettura, e vanno anche su USB."
           },
           {
             "t": "Engine DJ (Denon)",
@@ -465,7 +465,7 @@
           {
             "t": "Originali audio",
             "s": "Salva i file che sostituisce o rinomina, così puoi recuperarli.",
-            "d": "I file che Surco sostituisce o rinomina vengono salvati in Copie › File musicali. Li ripristini da lì o dal segno sul brano. Scegli tu se sempre, solo quando cambia l'audio o mai. Di default 7 giorni o fino a 2 GB. Se sul disco restano meno di 5 GB liberi, elimina prima i più vecchi."
+            "d": "I file che Surco sostituisce o rinomina vengono salvati in Copie › File musicali. Li ripristini da lì o dal segno sul brano. Scegli tu se sempre, solo quando cambia l'audio o mai. Di default 7 giorni o fino a 2 GB. Se sul disco restano meno di 5 GB liberi, elimina prima i più vecchi. Con «Rimuovi il file di origine», in Impostazioni → Destinazione, anche l'originale di un brano sciolto finisce lì appena la sua copia nella cartella di uscita è verificata. Un brano che usa il tuo programma DJ o Apple Music non viene mai rimosso."
           },
           {
             "t": "Niente sparisce senza avviso",
@@ -1145,7 +1145,7 @@
           "Segna in automatico propone, non decide. Le proposte sicure hanno una linea continua e quelle dubbie una tratteggiata.",
           "Con più brani selezionati li segni e li salvi tutti in una volta.",
           "Engine DJ, Traktor, Serato e VirtualDJ ricevono solo gli hot cue. In Traktor vanno sui pulsanti da 2 a 8, perché l'1 è la sua griglia.",
-          "Il filtro «Cue sbagliati» ti mostra i brani con qualche cue fuori dal beat, fuori dall'1 della battuta o in un silenzio."
+          "Il filtro «Cue sbagliati» ti mostra i brani con qualche cue fuori dal beat e, in rekordbox, anche fuori dall'1 della battuta o in un silenzio."
         ],
         "shot": "rekordbox-it.webp",
         "shotCaption": "Segna in automatico propone dove parte il brano, con il tuo flusso pronto da accettare."

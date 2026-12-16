@@ -254,7 +254,7 @@
           {
             "t": "Tus playlists de rekordbox",
             "s": "Abre y organiza tus playlists de rekordbox sin salir de Surco.",
-            "d": "Las abres en Surco con sus carpetas y en su orden, con la onda y los cues de rekordbox en cada pista. Y las organizas desde aquí. Creas, renombras y borras playlists y carpetas, las mueves arrastrándolas, añades, quitas y reordenas pistas, y en el editor eliges en qué playlists está cada una. Si rekordbox está abierto, los cambios esperan a que lo cierres. «Añadidas recientemente» va la primera, con lo que metiste en la colección los últimos 30 días, y después «Todas las pistas», con tu colección entera, también lo que no está en ninguna playlist. Si no usas rekordbox o Apple Music, ocultas esa fuente. Y si tienes el tracklist de una sesión, lo pegas sobre una playlist con «Pegar tracklist…» y Surco busca cada línea en tu colección, te enseña lo que ha encontrado y mete las pistas en el orden del set. También en Traktor, Serato y VirtualDJ."
+            "d": "Las abres en Surco con sus carpetas y en su orden, con la onda y los cues de rekordbox en cada pista. Y las organizas desde aquí. Creas, renombras y borras playlists y carpetas, las mueves arrastrándolas, añades, quitas y reordenas pistas, y en el editor eliges en qué playlists está cada una. Si rekordbox está abierto, los cambios esperan a que lo cierres. «Todas las pistas» va la primera, con tu colección entera, también lo que no está en ninguna playlist, y es la que se abre si no eliges otra. Después va «Añadidas recientemente», con lo que metiste en la colección los últimos 30 días. Si no usas rekordbox o Apple Music, ocultas esa fuente. Y si tienes el tracklist de una sesión, lo pegas sobre una playlist con «Pegar tracklist…» y Surco busca cada línea en tu colección, te enseña lo que ha encontrado y mete las pistas en el orden del set. También en Traktor, Serato y VirtualDJ."
           },
           {
             "t": "Renumerar",
@@ -283,13 +283,13 @@
           },
           {
             "t": "Cues mal",
-            "s": "Saca las pistas con algún cue fuera del golpe, fuera del 1 del compás o en un silencio.",
+            "s": "Saca las pistas con un cue fuera del golpe y, en rekordbox, en silencio o fuera del 1 del compás.",
             "d": "Al abrirlas, el editor te dice qué cues se salen y cuánto, y «Al golpe» los lleva a su golpe de una vez. En rekordbox, Traktor y Engine DJ, Surco mide cada cue contra la rejilla de la pista y te dice cuántas pistas se pasan. Desde cuántos ms cuenta lo eliges en los ajustes de cues, entre 5, 10 y 20 ms. Por defecto, 10."
           },
           {
             "t": "La rejilla, en su sitio",
             "s": "Corrige la rejilla de una pista a mano o con Auto, y el filtro «Rejilla mal» te dice cuáles.",
-            "d": "Con la sección de cues maximizada mueves la rejilla, cambias el BPM, pones el primer tiempo en el cabezal o das a «Auto», que la cuadra con los golpes, y ves cuánto se desvía aquí y al final de la pista. También la arrastras sobre la onda con ⌥, y con «Imán al golpe» se pega al bombo. «Clavar» (G) la fija en el golpe más cercano al cabezal, o justo en el cabezal con ⇧. Un segundo clavo lejos del primero cuenta los golpes entre los dos y saca el BPM exacto, y en rekordbox un tercero abre un tramo con su propio tempo. Seis comprobaciones bajo la onda de toda la pista te dicen si sigue sobre el bombo a lo largo del tema, y al pulsar una el cabezal va a ese golpe. Auto da la misma respuesta desde cualquier punto de la pista y toma el bombo de la rejilla que analizó tu programa, así que nunca la corre medio tiempo hacia el contratiempo. Se guarda en rekordbox, Traktor y Engine DJ, y en rekordbox también por tramos con su propio tempo. El filtro «Rejilla mal» saca las pistas cuya rejilla no cae en los golpes. En Traktor y Engine DJ, de momento, para WAV, AIFF y FLAC, y en Traktor también para los MP3 creados con iTunes. Surco deja bloqueada la rejilla que guarda, y también guarda sobre una que ya estuviera bloqueada en el programa. Con varias pistas seleccionadas, «Ajustar» arregla de una vez las que tienen la rejilla fuera, y «Ajustar rejilla» también está en el editor de cues pequeño."
+            "d": "Con la sección de cues maximizada mueves la rejilla, cambias el BPM, pones el primer tiempo en el cabezal o das a «Auto», que la cuadra con los golpes, y ves cuánto se desvía aquí y al final de la pista. También la arrastras sobre la onda con ⌥, y con «Imán al golpe» se pega al bombo. «Clavar» (G) la fija en el golpe más cercano al cabezal, o justo en el cabezal con ⇧. Un segundo clavo lejos del primero cuenta los golpes entre los dos y saca el BPM exacto, y en rekordbox un tercero abre un tramo con su propio tempo. Seis comprobaciones bajo la onda de toda la pista te dicen si sigue sobre el bombo a lo largo del tema, y al pulsar una el cabezal va a ese golpe. Auto da la misma respuesta desde cualquier punto de la pista y toma el bombo de la rejilla que analizó tu programa, así que nunca la corre medio tiempo hacia el contratiempo. Se guarda en rekordbox, Traktor y Engine DJ, y en rekordbox también por tramos con su propio tempo. El filtro «Rejilla mal» saca las pistas cuya rejilla no cae en los golpes. En Traktor y Engine DJ, de momento, para WAV, AIFF y FLAC, y en Traktor también para los MP3 creados con iTunes. Surco deja bloqueada la rejilla que guarda, y también guarda sobre una que ya estuviera bloqueada en el programa. «Auto» mide el ajuste antes de tocar la rejilla y solo la cambia si queda mejor. Si no, la deja y te dice por qué. Con varias pistas seleccionadas, «Ajustar» guarda de una vez las rejillas que mejoran y deja sin tocar las dudosas. Todas quedan en «Para revisar», donde devuelves cualquier ajuste a como estaba. «Ajustar rejilla» también está en el editor de cues pequeño."
           },
           {
             "t": "Tu colección de rekordbox",
@@ -324,7 +324,7 @@
           {
             "t": "Tus playlists de Engine DJ",
             "s": "Abre tus playlists de Engine DJ, pon hot cues y expórtalas a un USB.",
-            "d": "Las abres en Surco y pones hot cues a sus pistas con el mismo editor, Auto marcar incluido. Los CALL no, porque Engine DJ solo guarda hot cues. Y las exportas a un USB con su biblioteca de Engine, lista para el reproductor. En el editor eliges en qué playlists va cada pista, y si Engine DJ no la tenía, Surco la añade a tu biblioteca al convertirla."
+            "d": "Las abres en Surco y pones hot cues a sus pistas con el mismo editor, Auto marcar incluido. Los CALL no, porque Engine DJ solo guarda hot cues. Y las exportas a un USB con su biblioteca de Engine, lista para el reproductor. En el editor eliges en qué playlists va cada pista, y si Engine DJ no la tenía, Surco la añade a tu biblioteca al convertirla. Sus listas inteligentes salen con las pistas que eligen sus reglas, de solo lectura, y también van al USB."
           },
           {
             "t": "Engine DJ (Denon)",
@@ -465,7 +465,7 @@
           {
             "t": "Originales de audio",
             "s": "Guarda los archivos que reemplaza o renombra para que puedas recuperarlos.",
-            "d": "Los archivos que Surco reemplaza o renombra se guardan en Copias › Archivos de música; los restauras desde ahí o desde la marca de la pista. Tú eliges si siempre, solo cuando cambia el audio o nunca. Por defecto 7 días o hasta 2 GB. Si el disco se queda con menos de 5 GB libres, borra primero los más antiguos."
+            "d": "Los archivos que Surco reemplaza o renombra se guardan en Copias › Archivos de música; los restauras desde ahí o desde la marca de la pista. Tú eliges si siempre, solo cuando cambia el audio o nunca. Por defecto 7 días o hasta 2 GB. Si el disco se queda con menos de 5 GB libres, borra primero los más antiguos. Con «Retirar el archivo de origen», en Ajustes → Destino, el original de una pista suelta también va ahí en cuanto su copia en la carpeta de salida está comprobada. Una pista que usa tu programa DJ o Apple Music nunca se retira."
           },
           {
             "t": "Nada se borra sin avisar",
@@ -1145,7 +1145,7 @@
           "Auto marcar propone y no decide. Las propuestas seguras salen con línea continua y las dudosas con discontinua.",
           "Con varias pistas seleccionadas las marcas y las guardas todas de una vez.",
           "Engine DJ, Traktor, Serato y VirtualDJ reciben solo los hot cues. En Traktor van en los botones 2 a 8, porque el 1 es su rejilla.",
-          "El filtro «Cues mal» saca las pistas con algún cue fuera del golpe, del 1 del compás o en silencio."
+          "«Cues mal» encuentra cues fuera del golpe y, en rekordbox, en silencio o fuera del 1 del compás."
         ],
         "shot": "rekordbox-es.webp",
         "shotCaption": "Auto marcar propone dónde rompe la pista, con tu flujo listo para aceptar."
