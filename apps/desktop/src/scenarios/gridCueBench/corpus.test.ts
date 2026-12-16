@@ -741,9 +741,10 @@ describe('exitAfterDrain', () => {
 
 describe('gridReading', () => {
   // «I Believe In Dreams»: rekordbox's whole milliseconds read as off tempo and the fit, which
-  // rounds to those very beats, reads on the kicks. The batch takes it as fine and saves
-  // nothing; told as saved, the report would count a grid that never moves, and a second pass.
-  it('counts a fit that rounds to the beats rekordbox stores as the same grid, not a save', async () => {
+  // rounds to those very beats, reads on the kicks. The batch saves nothing and sets it aside,
+  // since the beats it leaves read off; told as saved, the report would count a grid that never
+  // moves, and a second pass.
+  it('counts a fit that rounds to the beats rekordbox stores as no better, not a save', async () => {
     const durationMs = 60_000
     const grid = Array.from({ length: 120 }, (_, i) => ({ ms: 200 + i * 500, beat: (i % 4) + 1 }))
     const read: TrackCues = {
@@ -773,7 +774,7 @@ describe('gridReading', () => {
     }
     const reading = await gridReading(heard, read)
     expect(reading.before).toBe('tempo')
-    expect(reading.outcome).toBe('same')
+    expect(reading.outcome).toBe('noBetter')
     expect(reading.secondPassMoves).toBeNull()
   })
 })

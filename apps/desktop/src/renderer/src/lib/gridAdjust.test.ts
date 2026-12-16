@@ -140,6 +140,34 @@ describe('judgeFitted', () => {
     expect(result).toEqual({ kind: 'same' })
   })
 
+  // The fit would write the very beats the program holds, so what the DJ is left with is the
+  // reading of those beats. Off by the list's own reading, it is no grid to take as good: the
+  // batch, the filter and the editor all say Auto cannot make it better.
+  it('sets aside a fit stored as the program holds it when those held beats read off', async () => {
+    const draft = draftOn({ bpm: BPM, anchorMs: 15 }, [32, 160])
+    const stored = storedOf(15.2)
+    const result = await judgeFitted({
+      draft,
+      ctx: ctxOf(draft),
+      was: ctxOf(draft).beats,
+      stored,
+      grid: { bpm: BPM, anchorMs: 15.2 },
+      before: { kind: 'tempo' },
+      otherTempo: false,
+      heardBpm: BPM,
+      durationMs: DURATION_MS,
+      toleranceMs: TOLERANCE_MS,
+      checkOf: async (beats, kicks) =>
+        beats === stored && kicks === stored
+          ? { kind: 'measured', medianMs: 1.1, sustainedMs: 14 }
+          : { kind: 'measured', medianMs: 1.1, sustainedMs: -0.4 },
+    })
+    expect(result).toEqual({
+      kind: 'review',
+      reason: { kind: 'noBetter', beforeMs: null, afterMs: 14 },
+    })
+  })
+
   // Under a millisecond apart and still another file: some beat is stored a millisecond on.
   it('adjusts a grid when a single beat would be stored a millisecond away', async () => {
     const draft = draftOn({ bpm: BPM, anchorMs: 15 }, [32, 160])

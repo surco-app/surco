@@ -419,7 +419,11 @@ describe('Auto saving the grid it fitted', () => {
 
   // rekordbox keeps each beat as a whole millisecond. A fit that is those very beats with
   // their decimals wrote the same file again, and was told as saved with an undo to nothing.
-  it('saves nothing when the fit is the grid the program already holds, and takes it as good', async () => {
+  // «I Believe In Dreams»: the beats the program stores read off the kicks, and the fit,
+  // which is those very beats with their decimals, reads on them. Nothing to save leaves the
+  // DJ with the stored beats, which the list goes on reading off: taken as good, the editor
+  // would say on the beats what the list and the batch say is not.
+  it('takes nothing as good when the fit is the grid the program holds and that grid reads off', async () => {
     const save = vi.fn<Api['cues']['save']>(async () => {})
     const accept = vi.fn<Api['gridReviews']['accept']>(async () => true)
     const { gridAudit } = setup({ bpm: 120, firstMs: 0.4 }, READ, save, null, {
@@ -429,8 +433,6 @@ describe('Auto saving the grid it fitted', () => {
       accept,
       onChanged: () => () => {},
     })
-    // «I Believe In Dreams»: the beats the program stores read off the kicks, and the fit,
-    // which is those very beats with their decimals, reads on them.
     gridAudit.mockImplementation(async (_id, beats) =>
       auditHeard(beats[1] === 500 ? LATE : { bpm: 120, firstMs: 0.4 }, beats),
     )
@@ -438,10 +440,12 @@ describe('Auto saving the grid it fitted', () => {
     await waitFor(() => expect(fitButton()).toBeEnabled())
     fireEvent.click(fitButton())
     await waitFor(() =>
-      expect(accept).toHaveBeenCalledWith({ collection: '', contentId: '103' }, 'g0'),
+      expect(screen.getByTestId('cues-fit-grid-said')).toHaveTextContent(
+        'The adjustment does not improve it',
+      ),
     )
+    expect(accept).not.toHaveBeenCalled()
     expect(save).not.toHaveBeenCalled()
-    expect(screen.queryByTestId('cues-unsaved')).toBeNull()
     expect([...unsavedCueTracks()]).toEqual([])
   })
 
@@ -748,7 +752,8 @@ describe('Auto judging the fit before it touches the grid', () => {
       await new Promise((r) => setTimeout(r, 20))
     }
     await expect(vi.mocked(judgeAuto).mock.results.at(-1)?.value).resolves.toMatchObject({
-      kind: 'same',
+      kind: 'review',
+      reason: { kind: 'noBetter' },
     })
     await waitFor(() => expect(fitButton()).not.toHaveAttribute('aria-busy'))
     expect(accept).not.toHaveBeenCalled()

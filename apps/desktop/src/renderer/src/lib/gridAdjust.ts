@@ -204,8 +204,15 @@ export async function judgeFitted(input: {
   if (typeof fitted !== 'number') return fitted
   // «I Believe In Dreams» read as off tempo on the stored beats and on the kicks on the fit,
   // which was those beats with their decimals. Saved, nothing changed, and told as adjusted
-  // the track was adjusted again on every run.
-  if (stored && storesTheSame(stored, beats)) return { kind: 'same' }
+  // the track was adjusted again on every run. Nothing to save leaves the DJ with the beats
+  // the program holds, so those are read as the list reads them: off, Auto cannot make the
+  // grid better, and only on the kicks is it taken as good.
+  if (stored && storesTheSame(stored, beats)) {
+    const held = await checkOf(stored, stored)
+    if (held === null || needsGridFix(held, toleranceMs))
+      return { kind: 'review', reason: { kind: 'noBetter', beforeMs, afterMs: worstMsOf(held) } }
+    return { kind: 'same' }
+  }
   // A grid read 5 ms off the kicks on its beats with their decimals and 11 on the same beats
   // rounded to the millisecond, so what is judged is what the save leaves in the program, read
   // as Surco reads it once saved: on its own beats. A fit that is the grid it was given writes

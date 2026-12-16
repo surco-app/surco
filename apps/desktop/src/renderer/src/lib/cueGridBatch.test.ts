@@ -216,8 +216,9 @@ describe('Ajustar rejilla over several tracks', () => {
 
   // rekordbox keeps beats in whole milliseconds, and «I Believe In Dreams» read as off tempo
   // on them and fine on the fit, which rounded to those very beats. Every run said it had
-  // adjusted and saved a grid that never moved, and the track went on reading as off.
-  it('takes as good, with nothing to save, a grid the fit would store exactly as it is', async () => {
+  // adjusted and saved a grid that never moved. Taken as good instead, it counted as on the
+  // beats while the list read its stored beats off: it goes to To review, no better fit.
+  it('sets aside, with nothing to save, a grid the fit would store exactly as it is and that reads off', async () => {
     const stored = readOn('201', FITTED)
     stored.grid = stored.grid.map((b) => ({ ...b, ms: Math.round(b.ms) }))
     const client = setup({ reads: { '201': stored } })
@@ -228,14 +229,12 @@ describe('Ajustar rejilla over several tracks', () => {
       return { ...audit, windows: audit.windows.slice(0, 8) }
     })
     await adjustGrids(client, [targetOf('201')], settings)
-    expect(gridAdjusts().get('201')).toEqual({ kind: 'fine' })
+    expect(gridAdjusts().get('201')).toMatchObject({
+      kind: 'review',
+      reason: { kind: 'noBetter' },
+    })
     expect([...unsavedCueTracks()]).toEqual([])
-    expect(reviews.accepted).toEqual({ [gridReviewKey(ref('201'))]: 'g0' })
-    // Accepted, the next run does not even ask for its fit.
-    vi.mocked(window.api.cues.gridFit).mockClear()
-    await adjustGrids(client, [targetOf('201')], settings)
-    expect(gridAdjusts().get('201')).toEqual({ kind: 'fine' })
-    expect(window.api.cues.gridFit).not.toHaveBeenCalled()
+    expect(reviews.accepted).toEqual({})
   })
 
   // rekordbox writes each beat rounded to the millisecond. A fit that reads on the kicks only
