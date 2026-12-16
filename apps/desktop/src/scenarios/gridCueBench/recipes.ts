@@ -408,7 +408,7 @@ const GRID_RECIPES: Recipe[] = [
     knownGap: {
       grid:
         "The kick test keeps every window whose low rise reaches half the track's own median " +
-        '(src/main/beatGrid.ts:474-475), so in a track with no kick at all the windows of hats ' +
+        '(src/main/beatGrid.ts:470-471), so in a track with no kick at all the windows of hats ' +
         'and claps pass as kicked, and they are enough for the check to measure ' +
         '(src/shared/gridAudit.ts:42): the grid reads fine and is left as if a kick vouched for it.',
     },

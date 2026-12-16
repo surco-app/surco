@@ -195,41 +195,64 @@ describe('the reading of a grid', () => {
     expect(jumps).toEqual([])
   }, 60_000)
 
-  // A kick and a low hit as strong 15 ms past the off-beat: some offsets take one and some the
-  // other, each of them sure, because the next rise is only looked for away from the chosen
-  // one and its half beat. Averaged, the window read 6 ms past the kick, where nothing sounds,
-  // and the track read 8 ms off: a grid on the kick shown as nearly wrong for a sound that is
-  // not there.
-  it('reads a kick and an equal hit past the off-beat as one of them, or not at all', () => {
-    const bpm = 128
-    const periodMs = 60_000 / bpm
-    const offbeatLateMs = 15
+  // A 128 BPM kick on every beat, each followed by a second hit where `atMs` puts it, read on a
+  // grid on the kick.
+  const kickAnd = (
+    second: {
+      atMs: (beatMs: number, random: () => number) => number
+      hz: number
+      strength: number
+    } | null,
+  ) => {
+    const periodMs = 60_000 / 128
     const pcm = new Float32Array(TEMPO_SAMPLE_RATE * 90)
     const random = seeded(7)
-    const hit = (ms: number, hz: number) => {
+    const hit = (ms: number, hz: number, strength: number) => {
       const start = Math.round((ms / 1000) * TEMPO_SAMPLE_RATE)
       for (let i = 0; i < TEMPO_SAMPLE_RATE * 0.2 && start + i < pcm.length; i++) {
         const t = i / TEMPO_SAMPLE_RATE
         pcm[start + i] +=
-          Math.sin(2 * Math.PI * hz * t) * Math.exp(-(t * 1000) / 60) +
-          0.3 * (random() * 2 - 1) * Math.exp(-(t * 1000) / 3)
+          strength *
+          (Math.sin(2 * Math.PI * hz * t) * Math.exp(-(t * 1000) / 60) +
+            0.3 * (random() * 2 - 1) * Math.exp(-(t * 1000) / 3))
       }
     }
     const beats: number[] = []
     for (let ms = 300.4; ms < pcm.length / (TEMPO_SAMPLE_RATE / 1000) - 300; ms += periodMs) {
       beats.push(ms)
-      hit(ms, 60)
-      hit(ms + periodMs / 2 + offbeatLateMs + 1.5 * (random() * 2 - 1), 70)
+      hit(ms, 60, 1)
+      if (second) hit(second.atMs(ms, random), second.hz, second.strength)
     }
     for (let i = 0; i < pcm.length; i++) pcm[i] += 0.003 * (random() * 2 - 1)
-    const median = medianOf(
+    return medianOf(
       readingOf(
         pcm,
         beats.map((ms) => ms + REKORDBOX_BEAT_AFTER_RISE_MS),
       ),
     )
-    if (median === null) return
-    const fromNearestHit = Math.min(Math.abs(median), Math.abs(median - offbeatLateMs))
-    expect(fromNearestHit).toBeLessThan(3)
+  }
+  // A low hit past the off-beat, weaker than the kick: the offsets hear the kick, and the
+  // reading must stay where the kick alone reads, neither pulled toward the other hit nor
+  // dropped, or a right grid over a busy off-beat would read off or leave the list unmeasured.
+  it('reads the kick past a weaker hit after the off-beat', () => {
+    const alone = kickAnd(null)
+    expect(alone).not.toBeNull()
+    const median = kickAnd({
+      atMs: (beatMs, random) => beatMs + 60_000 / 128 / 2 + 15 + 1.5 * (random() * 2 - 1),
+      hz: 70,
+      strength: 0.6,
+    })
+    expect(median).not.toBeNull()
+    expect(Math.abs((median ?? 0) - (alone ?? 0))).toBeLessThan(1)
+  }, 60_000)
+
+  // A kick layered with a second attack 6 ms after it, as strong: a real track like that read
+  // fine and lost its measure to a rule that dropped every window whose offsets spread. Read on
+  // the grid of its first attack, it must stay measured and read there.
+  it('reads a layered kick on its first attack', () => {
+    const alone = kickAnd(null)
+    const median = kickAnd({ atMs: (beatMs) => beatMs + 6, hz: 60, strength: 1 })
+    expect(median).not.toBeNull()
+    expect(Math.abs((median ?? 0) - (alone ?? 0))).toBeLessThan(1)
   }, 60_000)
 })
