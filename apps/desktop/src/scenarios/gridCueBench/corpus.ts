@@ -553,7 +553,8 @@ function cueCounts(cues: { ms: number }[], grid: Beat[], read: TrackCues): CueCo
 
 // One file's readings as the app keeps them between presses (beatGridCache): the fit heard with
 // the first audit, and each audit by the beats it was asked on. Held for one track only. The
-// stored grid is heard with rekordbox's fractions, as rekordboxCueSource hears it.
+// stored grid is heard with rekordbox's fractions and a grid Surco would write as asked, as
+// rekordboxCueSource hears them.
 function hearing(
   app: CorpusApp,
   file: string,
@@ -573,11 +574,12 @@ function hearing(
       detector: GRID_DETECTOR,
     }
   }
-  const auditOf = (beats: number[]) => {
-    const key = beatsKey(beats)
+  const auditOf = (beats: number[], asWritten = false) => {
+    const key = `${asWritten}|${beatsKey(beats)}`
     const kept = audits.get(key)
     if (kept) return kept
-    const audit = sameClockAudit(file, heardAs(beats), measure, 'high', leadMs)
+    const asked = asWritten ? beats : heardAs(beats)
+    const audit = sameClockAudit(file, asked, measure, 'high', leadMs)
     audits.set(key, audit)
     return audit
   }
@@ -604,8 +606,8 @@ async function batchPass(
   fitted: EditableGrid | null
 }> {
   const kicks = grid.map((b) => b.ms)
-  const checkOf = async (beats: number[], on = kicks) =>
-    measuredCheckOf(await heard.auditOf(beats), on)
+  const checkOf = async (beats: number[], on = kicks, asWritten = false) =>
+    measuredCheckOf(await heard.auditOf(beats, asWritten), on)
   const before = await checkOf(kicks)
   const verdict: Verdict =
     before === null ? 'unmeasured' : (gridVerdictOf(before, TOLERANCE_MS)?.kind ?? 'fine')

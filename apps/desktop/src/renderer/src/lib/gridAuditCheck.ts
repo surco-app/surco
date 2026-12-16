@@ -10,13 +10,19 @@ export function onGridHeard(listener: Heard): () => void {
   return () => heard.delete(listener)
 }
 
+// asWritten hears the beats as Surco would save them. Such a reading is not told to the list,
+// which holds the grid as the program stores it: on the stored grid's very beats the two differ.
 export async function gridAuditOf(
   contentId: string,
   beats: number[],
   priority: 'high' | 'low',
+  asWritten = false,
 ): Promise<GridAudit | null> {
-  const audit = await window.api.cues.gridAudit(contentId, beats, priority)
-  if (priority === 'high') for (const listener of heard) listener(contentId, beats, audit)
+  const audit = asWritten
+    ? await window.api.cues.gridAudit(contentId, beats, priority, true)
+    : await window.api.cues.gridAudit(contentId, beats, priority)
+  if (priority === 'high' && !asWritten)
+    for (const listener of heard) listener(contentId, beats, audit)
   return audit
 }
 
@@ -31,8 +37,12 @@ export async function auditCheckOf(
   beats: number[],
   priority: 'high' | 'low',
   kicks: number[],
+  asWritten = false,
 ): Promise<GridCheck | null> {
-  return measuredCheckOf(await gridAuditOf(contentId, beats, priority).catch(() => null), kicks)
+  return measuredCheckOf(
+    await gridAuditOf(contentId, beats, priority, asWritten).catch(() => null),
+    kicks,
+  )
 }
 
 export function beatsKey(beats: number[]): string {

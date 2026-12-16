@@ -2120,7 +2120,8 @@ function Editing({
         durationMs: read.durationMs,
         toleranceMs: tolerance,
         wholeMs: rekordboxGrid,
-        checkOf: (beats, kicks = programBeats) => auditCheckOf(fittedOn, beats, 'high', kicks),
+        checkOf: (beats, kicks = programBeats, asWritten = false) =>
+          auditCheckOf(fittedOn, beats, 'high', kicks, asWritten),
       })
       const now = latest.current
       if (

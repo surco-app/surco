@@ -112,6 +112,7 @@ export interface CuesApi {
     contentId: string,
     beats: number[],
     priority?: 'high' | 'low',
+    asWritten?: boolean,
   ) => Promise<GridAudit | null>
   queued: (contentId: string) => Promise<QueuedCues | null>
   undo: (contentId: string) => Promise<void>

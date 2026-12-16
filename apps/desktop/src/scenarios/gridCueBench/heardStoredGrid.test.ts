@@ -62,9 +62,9 @@ function sourceOn(path: string, gridAudit: GridAuditOf) {
   })
 }
 
-async function heardOn(path: string, beats: number[]): Promise<number[]> {
+async function heardOn(path: string, beats: number[], asWritten = false): Promise<number[]> {
   const gridAudit = vi.fn<GridAuditOf>(async () => null)
-  await sourceOn(path, gridAudit).gridAudit('101', beats, 'low')
+  await sourceOn(path, gridAudit).gridAudit('101', beats, 'low', asWritten)
   return gridAudit.mock.lastCall?.[1] ?? []
 }
 
@@ -97,6 +97,12 @@ describe('hearing the grid rekordbox stores', () => {
     const longer = [...STORED, STORED[63] + PERIOD_MS]
     expect(await heardOn(path, longer)).toEqual(longer)
     expect(await heardOn(path, [5, ...STORED])).toEqual([5, ...STORED])
+  })
+
+  // A grid Surco would write is written with every fraction at zero, so a fit that rounds to the
+  // very milliseconds PQTZ keeps is heard on them, not on the fractions the save replaces.
+  it('hears a grid Surco would write on the beats asked, even the stored milliseconds', async () => {
+    expect(await heardOn(await rekordboxGrid(), STORED, true)).toEqual(STORED)
   })
 
   it('hears a grid Surco saved, all fractions zero, on the very milliseconds it stores', async () => {
@@ -132,8 +138,8 @@ async function autoOn(path: string, lateMs: number) {
     durationMs: DURATION_MS,
     toleranceMs: 10,
     wholeMs: true,
-    checkOf: async (beats, kicks = STORED) =>
-      measuredCheckOf(await source.gridAudit('101', beats, 'high'), kicks),
+    checkOf: async (beats, kicks = STORED, asWritten = false) =>
+      measuredCheckOf(await source.gridAudit('101', beats, 'high', asWritten), kicks),
   })
   return { result, fitted, fit }
 }
@@ -155,5 +161,27 @@ describe('Auto on a grid rekordbox stores with its fractions', () => {
     if (withFractions.result.kind !== 'adjusted' || onPqtz.result.kind !== 'adjusted') return
     expect(withFractions.result.draft.grid).toEqual(withFractions.fit)
     expect(onPqtz.result.draft.grid).toEqual(withFractions.fit)
+  })
+
+  // The DJ dragged the grid 30 ms late and Auto lays it back on PQTZ's very milliseconds. Saved, its
+  // PQT2 goes to zero, so it is judged on those whole milliseconds (9.7 ms off the kicks, within
+  // the tolerance) and not on the fractions it replaces (10.6 ms, off).
+  it('judges a fit that rounds to the stored milliseconds as it will be written', async () => {
+    const source = sourceOn(await rekordboxGrid(), kicksLate(-10.6))
+    const dragged = { bpm: 120, anchorMs: STORED[0] + 30 }
+    const draggedBeats = STORED.map((ms) => ms + 30)
+    const fit = { bpm: 120, anchorMs: STORED[0] + 0.2 }
+    const result = await judgeAuto({
+      draft: { ...startDraft([], MY_FLOW.id, [], dragged), grid: dragged },
+      ctx: { beats: draggedBeats, snapTo: draggedBeats, strong: [], phrases: [], flows: [MY_FLOW] },
+      was: draggedBeats,
+      fitted: async () => ({ grid: fit, heardBpm: 120 }),
+      durationMs: DURATION_MS,
+      toleranceMs: 10,
+      wholeMs: true,
+      checkOf: async (beats, kicks = STORED, asWritten = false) =>
+        measuredCheckOf(await source.gridAudit('101', beats, 'high', asWritten), kicks),
+    })
+    expect(result).toMatchObject({ kind: 'adjusted', afterMs: 10 })
   })
 })

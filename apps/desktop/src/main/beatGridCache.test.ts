@@ -85,6 +85,17 @@ describe('cachedGridAudit', () => {
     expect(measureGridAudit).toHaveBeenCalledTimes(2)
   })
 
+  // rekordbox's grid heard with its fractions and the same grid heard as Surco would write it
+  // differ by under a millisecond: one reading must never stand for the other.
+  it('keeps apart readings of beats that differ by less than a millisecond', async () => {
+    const file = track()
+    measureGridAudit.mockReset().mockResolvedValue(run)
+    await cachedGridAudit(file, [100, 600, 1100], 0)
+    await cachedGridAudit(file, [100.9, 600.9, 1100.9], 0)
+    await cachedGridAudit(file, [100, 600, 1100], 0)
+    expect(measureGridAudit).toHaveBeenCalledTimes(2)
+  })
+
   it('keeps the fit heard in the same decode, so Auto finds it ready without reading the file twice', async () => {
     const file = track()
     measureGridAudit.mockReset().mockResolvedValue(run)

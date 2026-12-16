@@ -89,8 +89,8 @@ async function adjustOne(
     toleranceMs: settings.cueGridTolerance,
     zones: programOf(contentId) === 'rekordbox',
     wholeMs: programOf(contentId) === 'rekordbox',
-    checkOf: (beats, kicks = read.grid.map((b) => b.ms)) =>
-      auditCheckOf(contentId, beats, 'high', kicks),
+    checkOf: (beats, kicks = read.grid.map((b) => b.ms), asWritten = false) =>
+      auditCheckOf(contentId, beats, 'high', kicks, asWritten),
   })
   // A split the batch leaves is still told as locked first: the lock is the DJ's own word.
   const split = result.kind === 'review' && result.reason.kind === 'split'

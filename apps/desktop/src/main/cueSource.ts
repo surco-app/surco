@@ -25,7 +25,13 @@ export interface CueReader {
   deckLead(contentId: string): Promise<number>
   surcoGrid(contentId: string, priority?: 'high' | 'low'): Promise<SurcoGrid | null>
   gridFit(contentId: string, priority: 'high' | 'low'): Promise<GridFit | null>
-  gridAudit(contentId: string, beats: number[], priority: 'high' | 'low'): Promise<GridAudit | null>
+  // asWritten: the beats are a grid Surco would save, heard as the save leaves them.
+  gridAudit(
+    contentId: string,
+    beats: number[],
+    priority: 'high' | 'low',
+    asWritten?: boolean,
+  ): Promise<GridAudit | null>
 }
 
 export interface CueSource extends CueReader {

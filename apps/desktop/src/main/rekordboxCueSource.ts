@@ -185,15 +185,15 @@ export function rekordboxCueSource(host: {
       }
     },
     gridFit: (contentId, priority) => gridFit(contentId, priority),
-    gridAudit: async (contentId, beats, priority) => {
+    gridAudit: async (contentId, beats, priority, asWritten = false) => {
       const row = await audioRowOf(contentId)
       if (!row) return null
       const leadMs = await rekordboxShiftOfFile(row.FolderPath, row.SampleRate || 44100)
-      const heard = heardStoredGrid(
-        rekordboxShareDir(host.collection()),
-        row.AnalysisDataPath,
-        beats,
-      )
+      // A grid Surco would write goes in with every fraction at zero, so it is heard as asked even
+      // where its beats are the stored milliseconds.
+      const heard = asWritten
+        ? beats
+        : heardStoredGrid(rekordboxShareDir(host.collection()), row.AnalysisDataPath, beats)
       return sameClockAudit(row.FolderPath, heard, host.gridAudit, priority, leadMs)
     },
     queuedWanted: async (contentId, op) => {

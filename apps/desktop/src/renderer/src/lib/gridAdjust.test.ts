@@ -340,6 +340,28 @@ describe('judgeFitted', () => {
     expect(result).toMatchObject({ kind: 'adjusted', afterMs: 5 })
   })
 
+  // rekordbox's stored grid is heard with the fractions of PQT2, and a save writes them as zero: a
+  // fit is read as it will be written, or one that rounds to the stored milliseconds would be
+  // judged on fractions the save throws away.
+  it('reads a fit as Surco would write it, and the grid it replaces as the program holds it', async () => {
+    const draft = draftOn({ bpm: BPM, anchorMs: 15 }, [32, 160])
+    const asked: { beats: number[]; asWritten: boolean | undefined }[] = []
+    await judgeAuto({
+      draft,
+      ctx: ctxOf(draft),
+      was: ctxOf(draft).beats.map(Math.floor),
+      fitted: async () => ({ grid: { bpm: BPM, anchorMs: 15.3 }, heardBpm: BPM }),
+      durationMs: DURATION_MS,
+      toleranceMs: TOLERANCE_MS,
+      wholeMs: true,
+      checkOf: async (beats, _kicks, asWritten) => {
+        asked.push({ beats, asWritten })
+        return asked.length === 1 ? OFF : ON
+      },
+    })
+    expect(asked.map((a) => a.asWritten ?? false)).toEqual([false, true, true])
+  })
+
   // Traktor and Engine keep the decimals, and the list still reads a saved grid on the beats
   // it then holds, not on the old grid's: a fit that reads on the kicks only measured on the
   // beats it replaces would be saved and go on reading off.

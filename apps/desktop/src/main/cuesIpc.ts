@@ -111,9 +111,10 @@ export function registerCuesIpc(host: {
       contentId: string,
       beats: number[],
       priority: 'high' | 'low' = 'high',
+      asWritten = false,
     ): Promise<GridAudit | null> => {
       const source = sourceOf(contentId)
-      return source ? source.gridAudit(contentId, beats, priority) : null
+      return source ? source.gridAudit(contentId, beats, priority, asWritten) : null
     },
   )
   ipcMain.handle('rekordbox:countCompletable', () => {
