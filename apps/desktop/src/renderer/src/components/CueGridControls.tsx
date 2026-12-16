@@ -313,7 +313,7 @@ export function CueGridControls({
           // A bare word at rest, as the mix decks draw their controls; the accent fill is a warning
           // to act on. One weight in both states, so Auto keeps its width when the warning lights.
           // The margin keeps that fill off the BPM field, which it otherwise all but touches.
-          className="press relative ml-1.5 flex h-7 items-center rounded-md px-2 text-xs font-semibold text-fg-muted transition-colors enabled:hover:bg-[var(--color-hover)] disabled:opacity-40 data-[needs-fix=true]:bg-[var(--color-accent)] data-[needs-fix=true]:enabled:hover:bg-[var(--color-accent)] data-[needs-fix=true]:text-[var(--color-on-accent)]"
+          className="press relative ml-1.5 flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-semibold text-fg-muted transition-colors enabled:hover:bg-[var(--color-hover)] disabled:opacity-40 data-[needs-fix=true]:bg-[var(--color-accent)] data-[needs-fix=true]:enabled:hover:bg-[var(--color-accent)] data-[needs-fix=true]:text-[var(--color-on-accent)]"
         >
           {!disabledReason && <Tooltip label={said?.label ?? tr('editor.cues.grid.autoHint')} />}
           {measuring && (
@@ -329,10 +329,18 @@ export function CueGridControls({
           >
             {tr('editor.cues.grid.auto')}
           </span>
+          {/* The reason's dot sits in the corner over the gap this keeps after the label: laid
+              over the label it covered its last glyph. Kept with no dot too, so Auto is as wide
+              with a reason as without. */}
+          <span
+            data-testid="cues-grid-auto-said-room"
+            aria-hidden="true"
+            className="w-0 shrink-0"
+          />
           {said && <AutoSaid testid="cues-grid-auto-said" said={said} />}
         </button>
       </GridGroup>
-      {/* The whole deck line needs up to 1,209 px, in Japanese. Narrower, the fine
+      {/* The whole deck line needs up to 1,215 px, in Japanese. Narrower, the fine
           tools fold behind one button and the same buttons open as a panel over it, so the
           line never runs off the window at its smallest size. Read from the window, 73 px
           wider than the line in the full editor as measured in the app, and not from a container query,

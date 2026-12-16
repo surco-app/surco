@@ -759,6 +759,26 @@ describe('Auto judging the fit before it touches the grid', () => {
     expect(accept).not.toHaveBeenCalled()
   })
 
+  // The full screen's Auto draws its reason dot in the same corner: laid over the label it
+  // covered its last glyph, as it did on the folded button.
+  it('keeps room for the reason dot after the label on the Auto of full screen too', async () => {
+    const { gridAudit } = setup(LATE)
+    await ready()
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await waitFor(() => expect(screen.getByTestId('cues-grid-auto')).toBeEnabled())
+    const room = () => screen.getByTestId('cues-grid-auto-said-room')
+    expect(room()).toHaveAttribute('aria-hidden', 'true')
+    expect(room().parentElement).toBe(screen.getByTestId('cues-grid-auto'))
+    expect(
+      screen.getByTestId('cues-grid-auto-label').compareDocumentPosition(room()) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    gridAudit.mockImplementation(async () => null)
+    fireEvent.click(screen.getByTestId('cues-grid-auto'))
+    await waitFor(() => expect(screen.getByTestId('cues-grid-auto-said')).toBeInTheDocument())
+    expect(room()).toBeInTheDocument()
+  })
+
   it('says it on the Auto of full screen too, and stops once the grid changes', async () => {
     setup({ bpm: 120, firstMs: 3 })
     await ready()
