@@ -446,6 +446,7 @@ describe('Auto saving the grid it fitted', () => {
     )
     expect(accept).not.toHaveBeenCalled()
     expect(save).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('cues-unsaved')).toBeNull()
     expect([...unsavedCueTracks()]).toEqual([])
   })
 
