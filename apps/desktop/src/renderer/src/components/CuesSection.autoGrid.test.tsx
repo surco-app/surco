@@ -16,6 +16,7 @@ import { resetCueSession } from '../lib/cueSession'
 import { judgeAuto } from '../lib/gridAdjust'
 import { SettingsProvider } from '../lib/settingsContext'
 import { installApi } from '../test/api'
+import { saveAllItem } from '../test/cueSaveAll'
 import { auditHeard } from '../test/heardGrid'
 import { CuesSection } from './CuesSection'
 
@@ -116,6 +117,9 @@ function setup(
       gridFit: vi.fn<Api['cues']['gridFit']>(async () => fit),
       gridAudit: vi.fn<Api['cues']['gridAudit']>(async (_id, beats) => auditHeard(heard, beats)),
       save,
+      liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
+        Object.fromEntries(ids.map((id) => [id, { cues, fingerprint: READ.fingerprint }])),
+      ),
     },
   })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -549,17 +553,59 @@ describe('Accept while it judges', () => {
     expect(screen.queryByTestId('cues-unsaved')).toBeNull()
   })
 
-  it('leaves the draft the DJ saved meanwhile as it was saved, with nothing placed on it', async () => {
-    const { release, judged, save } = await pressed([{ id: 'c1', ms: 300000, kind: 1, color: 0 }])
+  // A Save right after Accept is the DJ saving what he accepted: it waits for the verdict and
+  // writes the cues Accept places, never the draft without them.
+  const wantedMs = (save: ReturnType<typeof setup>['save'], id = '103') =>
+    (save.mock.calls[0]?.[0].find((r) => r.contentId === id)?.wanted ?? [])
+      .map((w) => w.ms)
+      .sort((a, b) => a - b)
+
+  it('saves what the DJ accepted along with the draft he saved meanwhile', async () => {
+    const { release, save } = await pressed([{ id: 'c1', ms: 300000, kind: 1, color: 0 }])
     fireEvent.click(screen.getByTestId('cues-clear-all'))
     fireEvent.click(screen.getByTestId('cues-save'))
-    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
-    await waitFor(() => expect(screen.queryByTestId('cues-unsaved')).toBeNull())
-    await release()
-    await judgedOnce(judged)
     await new Promise((r) => setTimeout(r, 20))
-    expect(placed()).toEqual([])
-    expect(screen.queryByTestId('cues-unsaved')).toBeNull()
+    expect(save).not.toHaveBeenCalled()
+    await release()
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    expect(wantedMs(save)).toEqual(expect.arrayContaining(DROPS))
+    expect(wantedMs(save)).not.toContain(300000)
+    await waitFor(() => expect(screen.queryByTestId('cues-unsaved')).toBeNull())
+  })
+
+  it('saves the cues Accept places on the fitted grid when ⌘S comes before the verdict', async () => {
+    const { release, save } = await pressed()
+    expect(screen.getByTestId('cues-save')).toBeEnabled()
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 's', metaKey: true })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(save).not.toHaveBeenCalled()
+    await release()
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    expect(wantedMs(save)).toEqual(expect.arrayContaining(DROPS.map((ms) => ms + 46)))
+    await waitFor(() => expect(screen.queryByTestId('cues-unsaved')).toBeNull())
+  })
+
+  it('saves what the DJ accepted with Save all pressed before the verdict', async () => {
+    const api = setup(LATE, '104', LATE, GRID, 'bar', [{ id: 'c1', ms: 300000, kind: 0, color: 0 }])
+    await ready()
+    await waitFor(() => expect(placed()).toEqual([300000]))
+    fireEvent.click(screen.getByTestId('cues-clear-all'))
+    api.show('103')
+    await waitFor(() => expect(placed()).toEqual([300000]))
+    fireEvent.click(screen.getByTestId('cues-clear-all'))
+    await suggest()
+    await waitFor(() => expect(toggle()).toBeInTheDocument())
+    const judged = vi.mocked(judgeAuto).mock.calls.length
+    const release = holdAudit(api.gridAudit)
+    fireEvent.click(accept())
+    await waitFor(() => expect(vi.mocked(judgeAuto).mock.calls.length).toBe(judged + 1))
+    fireEvent.click(await saveAllItem())
+    await new Promise((r) => setTimeout(r, 20))
+    expect(api.save).not.toHaveBeenCalled()
+    await release()
+    await waitFor(() => expect(api.save).toHaveBeenCalledTimes(1))
+    expect(wantedMs(api.save)).toEqual(expect.arrayContaining(DROPS.map((ms) => ms + 46)))
+    expect(api.save.mock.calls[0]?.[0].map((r) => r.contentId)).toContain('104')
   })
 
   it('places nothing and says nothing once the DJ moved to another track', async () => {

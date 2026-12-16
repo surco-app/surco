@@ -1748,7 +1748,7 @@ function Editing({
     } else if (key.type === 'redo') dispatch({ type: 'redo' })
     else if (key.type === 'save') {
       // A drag still under the mouse is not a grid the DJ has chosen yet.
-      if (!unchanged && !blocked && !saving && !gridDragStart.current) void saveWith(saveThen)
+      if (!nothingToSave && !blocked && !saving && !gridDragStart.current) void saveWith(saveThen)
     } else if (key.type === 'zoom') setZoom((z) => zoomStep(z, key.dir))
     else if (key.type === 'pin') pin(key.exact)
     else if (key.type === 'grid-shift' && state.grid && gridOff === null) {
@@ -1980,7 +1980,15 @@ function Editing({
   // In "next" a second save of the same track would also step a second time.
   const savingRef = useRef(false)
   const [saving, setSaving] = useState(false)
+  // A save pressed while an Accept waits for its verdict is the DJ saving what he accepted, so
+  // it waits for the cues to be placed and writes them with the rest.
+  const saveAfterAccept = useRef<CueSaveThen | 'all' | null>(null)
+  const nothingToSave = unchanged && !accepting
   const saveWith = async (mode: CueSaveThen) => {
+    if (acceptingRef.current) {
+      saveAfterAccept.current = mode
+      return
+    }
     if (savingRef.current) return
     savingRef.current = true
     setSaving(true)
@@ -2220,6 +2228,10 @@ function Editing({
   const unsavedTracks = [...unsavedSet].filter(savable).length
   const [savingAll, setSavingAll] = useState(false)
   const saveAll = async () => {
+    if (acceptingRef.current) {
+      saveAfterAccept.current = 'all'
+      return
+    }
     const draft = finishGridJump()
     setSavingAll(true)
     try {
@@ -2233,6 +2245,13 @@ function Editing({
       setSavingAll(false)
     }
   }
+  useEffect(() => {
+    const then = saveAfterAccept.current
+    if (accepting || then === null) return
+    saveAfterAccept.current = null
+    if (then === 'all') void saveAll()
+    else if (!unchanged && !blocked) void saveWith(then)
+  })
   const savableUnsaved = new Set([...unsavedSet].filter(savable))
   const saveAllLabel = tr(saveAllKey(savableUnsaved), { count: unsavedTracks })
   // The body names only this track's program, so the menu line may drop the program only
@@ -2295,8 +2314,8 @@ function Editing({
       <button
         type="button"
         data-testid="cues-save"
-        disabled={unchanged || blocked || saving}
-        data-filled={!unchanged}
+        disabled={nothingToSave || blocked || saving}
+        data-filled={!nothingToSave}
         aria-label={saveLabel}
         onClick={() => void saveWith(saveThen)}
         // Full screen draws it as a bare word, as the mix decks draw Cue: faint with nothing to
@@ -2306,7 +2325,7 @@ function Editing({
         className={`press grid shrink-0 whitespace-nowrap text-xs font-semibold ${
           maximized ? 'h-8 rounded-l-lg px-3' : 'h-6 rounded-l-md px-2.5'
         } ${
-          unchanged
+          nothingToSave
             ? maximized
               ? 'text-fg-dim opacity-40'
               : 'text-fg-dim'
@@ -2342,10 +2361,10 @@ function Editing({
         className={`press flex shrink-0 items-center text-xs font-semibold tabular-nums disabled:opacity-40 ${
           maximized
             ? `h-8 gap-0.5 rounded-r-lg pr-2 pl-1.5 hover:bg-[var(--color-hover)] ${
-                unchanged ? 'text-fg-dim hover:text-fg' : 'text-[var(--color-accent)]'
+                nothingToSave ? 'text-fg-dim hover:text-fg' : 'text-[var(--color-accent)]'
               }`
             : `h-6 w-[18px] justify-center rounded-r-md border-l ${
-                unchanged
+                nothingToSave
                   ? 'border-[var(--color-line-strong)] text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg'
                   : 'border-[var(--color-accent)]/25 bg-[var(--color-accent-soft)] text-[var(--color-accent)] hover:bg-[var(--color-accent)]/25'
               }`
@@ -2373,7 +2392,7 @@ function Editing({
               onClick={() => {
                 saveMenu.setOpen(false)
                 onSaveThen?.(mode)
-                if (!unchanged && !blocked && !saving) void saveWith(mode)
+                if (!nothingToSave && !blocked && !saving) void saveWith(mode)
               }}
               className={`${SPLIT_ITEM} gap-3 whitespace-nowrap ${
                 mode === saveThen ? 'font-medium text-[var(--color-accent)]' : ''
