@@ -77,7 +77,7 @@ import type {
   TrackCues,
 } from '../../../shared/types'
 import { useAnalysisArrival } from '../hooks/useAnalysisArrival'
-import { type CueAudition, useCueAudition } from '../hooks/useCueAudition'
+import { type CueAudition, PLAY_SPINNER_DELAY_MS, useCueAudition } from '../hooks/useCueAudition'
 import { useMaximizedSection } from '../hooks/useEditorSections'
 import { useGridReviews } from '../hooks/useGridReviews'
 import { useLatest } from '../hooks/useLatest'
@@ -2089,6 +2089,18 @@ function Editing({
   // newer, and a grid they changed is not the one taken as good either.
   const judgingRef = useRef(false)
   const [judging, setJudging] = useState(false)
+  // A judgement off readings already heard lands in a frame or two, and a spinner shown at once
+  // flashed over the label on every press. It shows after the wait Play's spinner takes; the
+  // ref above still turns a second press away at once.
+  const [judgingShown, setJudgingShown] = useState(false)
+  useEffect(() => {
+    if (!judging) {
+      setJudgingShown(false)
+      return
+    }
+    const timer = setTimeout(() => setJudgingShown(true), PLAY_SPINNER_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [judging])
   const judgeOnScreen = async (
     was: EditableGrid,
     next: EditableGrid,
@@ -2716,7 +2728,7 @@ function Editing({
       type="button"
       data-testid="cues-fit-grid"
       data-needs-fix={asksForAuto ? 'true' : undefined}
-      aria-busy={fitPending || judging || undefined}
+      aria-busy={fitPending || judgingShown || undefined}
       disabled={!state.grid || !gridFit}
       onClick={() =>
         state.grid &&
@@ -2728,7 +2740,7 @@ function Editing({
       className={`press relative flex shrink-0 items-center gap-1.5 whitespace-nowrap border border-[var(--color-line-strong)] text-xs font-medium text-fg-muted hover:bg-[var(--color-hover)] disabled:opacity-40 data-[needs-fix=true]:border-[var(--color-accent)] data-[needs-fix=true]:bg-[var(--color-accent)] data-[needs-fix=true]:font-semibold data-[needs-fix=true]:text-[var(--color-on-accent)] ${autoHeight}`}
     >
       <Tooltip label={gridOff ?? fitSaid?.label ?? tr('editor.cues.grid.autoHint')} />
-      {(fitPending || judging) && (
+      {(fitPending || judgingShown) && (
         <Loader2
           data-testid="cues-fit-grid-spinner"
           className="absolute inset-0 m-auto h-3 w-3 animate-spin text-fg-faint"
@@ -2737,7 +2749,10 @@ function Editing({
       )}
       {/* Lit, the label goes bold: its bold width is kept unlit too, so the button never
           changes size when it lights up. */}
-      <span className="grid" style={fitPending || judging ? { visibility: 'hidden' } : undefined}>
+      <span
+        className="grid"
+        style={fitPending || judgingShown ? { visibility: 'hidden' } : undefined}
+      >
         <span
           data-testid="cues-fit-grid-sizer"
           aria-hidden="true"
@@ -3561,7 +3576,7 @@ function Editing({
                               disabledReason={gridOff}
                               measuredBpm={provisional?.bpm}
                               fit={gridFit}
-                              measuring={measuringFit || judging}
+                              measuring={measuringFit || judgingShown}
                               needsFix={asksForAuto}
                               said={fitSaid}
                               playheadMs={playheadMs}

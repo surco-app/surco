@@ -832,6 +832,34 @@ describe('Auto while it judges', () => {
     expect(screen.queryByTestId('cues-fit-grid-spinner')).toBeNull()
   })
 
+  // A judgement from the cache lands in a frame or two: a spinner shown at once flashed over the
+  // label on every press, in both views. The second press is still taken at once as the same.
+  it.each([
+    ['folded', 'cues-fit-grid', 'cues-fit-grid-spinner'],
+    ['full screen', 'cues-grid-auto', 'cues-grid-auto-spinner'],
+  ])(
+    'shows nothing busy on a quick judgement %s, and still takes no second press',
+    async (_view, button, spinner) => {
+      const { gridAudit } = setup(LATE)
+      await ready()
+      if (button === 'cues-grid-auto') fireEvent.click(screen.getByTestId('section-maximize'))
+      await waitFor(() => expect(screen.getByTestId(button)).toBeEnabled())
+      const judged = vi.mocked(judgeAuto).mock.calls.length
+      const release = holdAudit(gridAudit)
+      fireEvent.click(screen.getByTestId(button))
+      fireEvent.click(screen.getByTestId(button))
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 100))
+      })
+      expect(screen.queryByTestId(spinner)).toBeNull()
+      expect(screen.getByTestId(button)).not.toHaveAttribute('aria-busy')
+      await waitFor(() => expect(screen.getByTestId(spinner)).toBeInTheDocument())
+      await release()
+      await waitFor(() => expect(screen.queryByTestId(spinner)).toBeNull())
+      expect(vi.mocked(judgeAuto).mock.calls.length - judged).toBe(1)
+    },
+  )
+
   it('settles when the DJ touched the track while it judged', async () => {
     const { gridAudit } = setup(LATE)
     await ready()
