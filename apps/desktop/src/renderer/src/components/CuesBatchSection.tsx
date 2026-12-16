@@ -112,7 +112,8 @@ export function CuesBatchSection({
   const unsavedAll = useUnsavedCueTracks()
   const [busy, setBusy] = useState(false)
   // A grid run saves the tracks it adjusted at its end, and the block's own actions save or
-  // undo them: saved from here meanwhile, a track would go to the program twice.
+  // undo them: saved from here meanwhile, a track would go to the program twice, and cues
+  // accepted or cleared here would be drafts on the very tracks the run is adjusting.
   const gridBusy = useGridBatchBusy()
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [saveFailed, setSaveFailed] = useState(false)
@@ -411,7 +412,7 @@ export function CuesBatchSection({
         <button
           type="button"
           data-testid="cues-batch-clear"
-          disabled={busy || (shown?.cleared.length ?? 0) > 0}
+          disabled={busy || gridBusy || (shown?.cleared.length ?? 0) > 0}
           onClick={() => void clear()}
           className="press px-2 py-1.5 text-xs text-fg-dim hover:text-fg disabled:opacity-40 disabled:hover:text-fg-dim"
         >
@@ -601,7 +602,7 @@ export function CuesBatchSection({
           <button
             type="button"
             data-testid="cues-batch-accept"
-            disabled={busy}
+            disabled={busy || gridBusy}
             onClick={() => void accept()}
             className={PRIMARY}
           >
@@ -611,7 +612,7 @@ export function CuesBatchSection({
             <button
               type="button"
               data-testid="cues-batch-accept-sure"
-              disabled={busy}
+              disabled={busy || gridBusy}
               onClick={() => void accept(true)}
               className="press rounded-lg border border-[var(--color-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--color-accent)] hover:bg-[var(--color-hover)] disabled:opacity-40"
             >
