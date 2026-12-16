@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { analysedOtherAudio } from './otherAudio'
+import { analysedOtherAudio, audioUnproven } from './otherAudio'
 
 describe('analysedOtherAudio', () => {
   it('tells an analysis of the same recording at another speed, whose grid, wave and phrases sit on another timeline than the file that plays', () => {
@@ -34,5 +34,20 @@ describe('analysedOtherAudio', () => {
     expect(analysedOtherAudio({ analysisMs: 389_170 })).toBe(false)
     expect(analysedOtherAudio({})).toBe(false)
     expect(analysedOtherAudio({ analysisMs: 389_170, fileMs: 0 })).toBe(false)
+  })
+})
+
+// Auto writes only on an analysis it knows is of the file: one of known length against a file
+// whose length is not known yet could be another audio's.
+describe('audioUnproven', () => {
+  it('holds while the analysis has a length and the file none known', () => {
+    expect(audioUnproven({ analysisMs: 389_170 })).toBe(true)
+    expect(audioUnproven({ analysisMs: 389_170, fileMs: 0 })).toBe(true)
+  })
+
+  it('does not hold once both are known, or when the program gives no length to compare', () => {
+    expect(audioUnproven({ analysisMs: 389_170, fileMs: 389_200 })).toBe(false)
+    expect(audioUnproven({ fileMs: 411_340 })).toBe(false)
+    expect(audioUnproven({})).toBe(false)
   })
 })

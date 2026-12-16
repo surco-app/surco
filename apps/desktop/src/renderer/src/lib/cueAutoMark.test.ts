@@ -148,6 +148,17 @@ describe('Auto marcar over several tracks', () => {
     expect(dropProposals).not.toHaveBeenCalled()
   })
 
+  // An MP3 with no gapless header Surco has not drawn: its length is unknown, and whether the
+  // program's breaks are of this audio with it. In doubt Auto does not touch, as on the grid.
+  it('detects nothing on a track whose file length is not known against its analysis', async () => {
+    const { client } = setup({
+      reads: { '104': { ...READ, contentId: '104', analysisMs: 389_170 } },
+    })
+    await autoMarkTracks(client, ['104'])
+    expect(autoMarkOf('104')).toEqual({ kind: 'unanalysed' })
+    expect(dropProposals).not.toHaveBeenCalled()
+  })
+
   it('keeps whether each proposal is sure, so the list and the editor can show the doubtful apart', async () => {
     dropProposals.mockReturnValue([sure(bar(64)), doubt(bar(128))])
     const { client } = setup()
@@ -386,6 +397,17 @@ describe('accepting Auto marcar over several tracks', () => {
     const { client } = setup({ reads })
     await autoMarkTracks(client, ['104'])
     reads['104'] = { ...reads['104'], analysisMs: 389_170, fileMs: 411_340 }
+    await client.invalidateQueries()
+
+    expect(await acceptAutoMarks(client, [target('104')], settings(MIX_IN.id))).toBe(0)
+    expect([...unsavedCueTracks()]).toEqual([])
+  })
+
+  it('places nothing for a track whose file length is not known against its analysis', async () => {
+    const reads: Record<string, TrackCues> = { '104': { ...READ, contentId: '104' } }
+    const { client } = setup({ reads })
+    await autoMarkTracks(client, ['104'])
+    reads['104'] = { ...reads['104'], analysisMs: 389_170 }
     await client.invalidateQueries()
 
     expect(await acceptAutoMarks(client, [target('104')], settings(MIX_IN.id))).toBe(0)

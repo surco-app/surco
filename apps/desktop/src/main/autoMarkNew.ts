@@ -9,7 +9,7 @@ import { type CueQuantize, quantizeOf } from '../shared/cueQuantize'
 import { CUE_SLOTS } from '../shared/cueSlots'
 import { hasDjCues } from '../shared/djCues'
 import type { DjProgram } from '../shared/djProgram'
-import { analysedOtherAudio } from '../shared/otherAudio'
+import { analysedOtherAudio, audioUnproven } from '../shared/otherAudio'
 import type { Settings, TrackCues } from '../shared/types'
 import type { AutoMarkPending, PendingMark } from './autoMarkPending'
 import type { CueSource } from './cueSource'
@@ -54,8 +54,9 @@ async function readingOf(
 ): Promise<Reading | null> {
   if (read.analysed && read.grid.length > 0) {
     // Its grid and phrases are of another audio: it waits, as an unanalysed track does, for
-    // the program to analyse the file that plays.
-    if (analysedOtherAudio(read)) return null
+    // the program to analyse the file that plays. With the file's length not known yet it
+    // waits too, until Surco draws its wave.
+    if (analysedOtherAudio(read) || audioUnproven(read)) return null
     const input =
       program === 'rekordbox'
         ? await source

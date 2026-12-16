@@ -12,7 +12,7 @@ import {
 import type { CueFlow } from '../../../shared/cueFlows'
 import { MANUAL_CUE_FLOW } from '../../../shared/cueFlows'
 import { type CueQuantize, quantizeOf } from '../../../shared/cueQuantize'
-import { analysedOtherAudio } from '../../../shared/otherAudio'
+import { analysedOtherAudio, audioUnproven } from '../../../shared/otherAudio'
 import {
   cueDropInputQuery,
   cueProfileQuery,
@@ -54,7 +54,7 @@ export async function dropInputOf(
 async function autoMarkOne(client: QueryClient, contentId: string): Promise<AutoMark> {
   const read = await client.fetchQuery(trackCuesQuery(contentId)).catch(() => null)
   // An analysis of another audio is none for this file: its breaks are the other audio's.
-  if (!read?.analysed || read.grid.length === 0 || analysedOtherAudio(read))
+  if (!read?.analysed || read.grid.length === 0 || analysedOtherAudio(read) || audioUnproven(read))
     return { kind: 'unanalysed' }
   const input = await dropInputOf(client, contentId, read)
   if (!input) return { kind: 'unanalysed' }
@@ -104,7 +104,8 @@ async function acceptOne(
   const left = mark.proposals.filter((p) => !taken.includes(p))
   if (taken.length === 0) return false
   const read = await client.fetchQuery(trackCuesQuery(target.contentId)).catch(() => null)
-  if (!read?.analysed || read.grid.length === 0 || analysedOtherAudio(read)) return false
+  if (!read?.analysed || read.grid.length === 0 || analysedOtherAudio(read) || audioUnproven(read))
+    return false
   const queued = await client.fetchQuery(queuedCuesQuery(target.contentId))
   const fresh = queued !== null && queued.fingerprint === read.fingerprint
   const baseline = fresh

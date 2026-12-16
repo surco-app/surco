@@ -19,3 +19,9 @@ export function analysedOtherAudio(read: AudioLengths): boolean {
   const apart = Math.abs(analysisMs - fileMs)
   return apart > OTHER_AUDIO_MIN_MS && apart / fileMs > OTHER_AUDIO_RATIO
 }
+
+// The analysis has a length and the file's is not known yet (no wave of Surco's, no length in
+// its header): whether the analysis is of this audio cannot be told, and Auto does not touch.
+export function audioUnproven(read: AudioLengths): boolean {
+  return !!read.analysisMs && !read.fileMs
+}
