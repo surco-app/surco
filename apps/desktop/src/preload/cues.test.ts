@@ -35,7 +35,7 @@ describe('createCuesApi', () => {
     ['queued', 'cues:queued', ['engine:4']],
     ['undo', 'cues:undo', ['engine:4']],
     ['settle', 'cues:settle', ['engine:4']],
-    ['save', 'cues:save', [REQUESTS]],
+    ['save', 'cues:save', [REQUESTS, { restores: true }]],
     ['saveComments', 'cues:saveComments', [COMMENTS, true]],
     ['cancelComments', 'cues:cancelComments', []],
   ] as const)(

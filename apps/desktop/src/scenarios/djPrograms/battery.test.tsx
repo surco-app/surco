@@ -297,7 +297,7 @@ describe.each(DJ_PROGRAMS)('%s, por la puerta común', (program) => {
       wanted: [{ ms: CUE_MS, kind: HOT_KINDS[0], color: null }],
       fingerprint: (before as TrackCues).fingerprint,
     }
-    await expect(invokeMain('cues:save', [request])).resolves.toBeUndefined()
+    await expect(invokeMain('cues:save', [request])).resolves.toEqual({ skipped: [] })
     await door.settled()
     const stored = TEST_LIBRARIES[program].storedCuesMs(settings, path)
     expect(stored).toHaveLength(1)
