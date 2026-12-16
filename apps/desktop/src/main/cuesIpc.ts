@@ -63,6 +63,15 @@ export function registerCuesIpc(host: {
     }
     return out
   })
+  ipcMain.handle('cues:silentCues', async (_e, contentIds: string[]) => {
+    const out: Record<string, number> = {}
+    for (const program of CUE_PROGRAMS) {
+      const mine = contentIds.filter((id) => programOf(id) === program)
+      const read = mine.length > 0 ? await host.sources[program]?.silentCues?.(mine) : undefined
+      Object.assign(out, read)
+    }
+    return out
+  })
   ipcMain.handle('cues:waveDetail', async (_e, contentId: string): Promise<Uint16Array | null> => {
     const source = sourceOf(contentId)
     return source ? source.waveDetail(contentId) : null

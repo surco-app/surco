@@ -184,6 +184,7 @@ import { useSessionRows } from './hooks/useSessionRows'
 import { type FillTarget, useSessionRun } from './hooks/useSessionRun'
 import { useSessionWrite } from './hooks/useSessionWrite'
 import { useSettings } from './hooks/useSettings'
+import { useSilentCues } from './hooks/useSilentCues'
 import { useSimilarIndex } from './hooks/useSimilarIndex'
 import { useSimilarStatus } from './hooks/useSimilarStatus'
 import { useSimilarTracks } from './hooks/useSimilarTracks'
@@ -233,6 +234,7 @@ import {
 import { revokeCoverUrlIfUnused, revokeDisplacedCovers } from './lib/coverUrl'
 import { autoMarkTracks } from './lib/cueAutoMark'
 import { forgetStaleDrafts } from './lib/cueDrafts'
+import { cueNotes } from './lib/cueNote'
 import {
   type AutoMark,
   focusCue,
@@ -466,6 +468,7 @@ const filterFactsOf = (i: {
   contentOf: ReadonlyMap<string, string> | undefined
   unsavedCues: ReadonlySet<string>
   gridCheckOf: (contentId: string) => ReturnType<FilterFacts['gridCheck']>
+  cueSilenceOf: (contentId: string) => number | undefined
   gridReviews: GridReviewsHere
   libraryCopy: FilterFacts['libraryCopy']
   playedPaths: ReadonlySet<string>
@@ -492,6 +495,10 @@ const filterFactsOf = (i: {
       fingerprint !== undefined &&
       acceptedGrid(i.gridReviews, contentId, fingerprint)
     )
+  },
+  cueSilence: (t) => {
+    const contentId = i.contentOf?.get(t.id)
+    return contentId === undefined ? undefined : i.cueSilenceOf(contentId)
   },
   libraryCopy: i.libraryCopy,
   played: (t) => i.playedPaths.has(t.inputPath),
@@ -3421,7 +3428,24 @@ export default function App(): React.JSX.Element {
     comparesLibraryCopy ? libraryIndex : null,
     measuringLibrary,
   )
+  const silentEntries = useMemo(
+    () => [...(playlistContentOf?.values() ?? [])].filter((id) => programOf(id) === 'rekordbox'),
+    [playlistContentOf],
+  )
+  const cueSilenceOf = useSilentCues(silentEntries, settings?.rekordboxDbPath)
   const gridNoteOf = useMemo(() => {
+    const tolerance = settings?.cueGridTolerance ?? DEFAULT_CUE_GRID_TOLERANCE
+    if (appliedFilter.attention === 'offGrid')
+      return (t: TrackItem) => {
+        const contentId = playlistContentOf?.get(t.id)
+        return cueNotes(
+          t.sourcePreview,
+          contentId === undefined ? undefined : cueSilenceOf(contentId),
+          tolerance,
+          tr,
+          i18n.language,
+        )
+      }
     if (appliedFilter.attention !== 'badGrid') return undefined
     return gridNoteReader(
       playlistContentOf,
@@ -3433,6 +3457,7 @@ export default function App(): React.JSX.Element {
   }, [
     appliedFilter.attention,
     gridCheckOf,
+    cueSilenceOf,
     playlistContentOf,
     settings?.cueGridTolerance,
     tr,
@@ -3517,6 +3542,7 @@ export default function App(): React.JSX.Element {
         contentOf: playlistContentOf,
         unsavedCues,
         gridCheckOf,
+        cueSilenceOf,
         gridReviews,
         libraryCopy: libraryCopyVerdicts.verdictOf,
         playedPaths,
@@ -3528,6 +3554,7 @@ export default function App(): React.JSX.Element {
     [
       awaitingKeys,
       gridCheckOf,
+      cueSilenceOf,
       gridReviews,
       libraryCopyVerdicts,
       requiredFields,

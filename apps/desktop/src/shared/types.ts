@@ -1303,6 +1303,9 @@ export interface SourcePreview {
   analysisPath?: string
   unanalysed?: true
   gridDriftMs?: number
+  // Cues that sit on a beat the program does not count as the 1 of its bar: some of the
+  // track's, or every one of them, which says the 1 of the grid is the shifted one.
+  cueOffBar?: 'some' | 'all'
   cues: RowCue[]
 }
 

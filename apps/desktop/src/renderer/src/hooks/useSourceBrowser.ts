@@ -298,13 +298,13 @@ export function useSourceBrowser({
     () =>
       hasRecent && tree.data
         ? [
-            ...(recent.data !== undefined
+            ...(all.data !== undefined
               ? [
                   {
-                    id: RECENTLY_ADDED_ID,
-                    name: tr('sources.recentlyAdded'),
+                    id: ALL_TRACKS_ID,
+                    name: tr('sources.allTracks'),
                     kind: 'playlist' as const,
-                    count: recent.data,
+                    count: all.data,
                   },
                 ]
               : []),
@@ -318,13 +318,13 @@ export function useSourceBrowser({
                   },
                 ]
               : []),
-            ...(all.data !== undefined
+            ...(recent.data !== undefined
               ? [
                   {
-                    id: ALL_TRACKS_ID,
-                    name: tr('sources.allTracks'),
+                    id: RECENTLY_ADDED_ID,
+                    name: tr('sources.recentlyAdded'),
                     kind: 'playlist' as const,
-                    count: all.data,
+                    count: recent.data,
                   },
                 ]
               : []),

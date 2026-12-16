@@ -5002,6 +5002,39 @@ describe('App source rail', () => {
     await waitFor(() => expect(selectedRowIndexes()).toEqual([1]))
   })
 
+  // Cues mal names the tracks whose cue loads the deck on silence, a reading main gives apart
+  // from the playlist's: without it reaching the filter and the row, the DJ would open every
+  // track to find the start cue Surco left before the music.
+  it('takes into Cues mal a track with a cue before its music, and says so on its row', async () => {
+    const silentCues = vi.fn<Api['cues']['silentCues']>(
+      async (ids): Promise<Record<string, number>> => (ids.includes('202') ? { '202': 1500 } : {}),
+    )
+    rekordboxWithFactory({
+      cues: { silentCues },
+      dj: djReads({
+        rekordbox: {
+          tree: vi
+            .fn<ProgramReads['tree']>()
+            .mockResolvedValue([{ id: 'f', name: 'Factory', kind: 'playlist', count: 2 }]),
+          playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue([
+            { path: '/m/a.wav', separator: false, meta: {}, contentId: '201' },
+            { path: '/m/b.wav', separator: false, meta: {}, contentId: '202' },
+          ]),
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+    fireEvent.click(await screen.findByTestId('source-node-f'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    await waitFor(() => expect(silentCues).toHaveBeenCalledWith(['201', '202']))
+    fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-attention'))
+    fireEvent.click(screen.getByTestId('quality-filter-offGrid'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    expect(screen.getByTestId('track-note')).toHaveTextContent('Silence')
+  })
+
   // The list's count is the size of the list on screen: inside a playlist that is its rows,
   // not every track the working list has gathered.
   it('counts the open playlist’s rows in the list header, not the whole working list', async () => {
@@ -9834,7 +9867,7 @@ describe('App source playlists', () => {
       ).not.toBeInTheDocument()
     })
 
-    it('shows Engine DJ’s first with the same clock, opening read-only rows like rekordbox’s', async () => {
+    it('shows Engine DJ’s right below All tracks with the same clock, opening read-only rows like rekordbox’s', async () => {
       setApi({
         readTags: vi.fn(async (path: string) => ({ title: TITLES[path], artist: 'DJ' })),
         dj: djReads({
@@ -9861,7 +9894,7 @@ describe('App source playlists', () => {
           .getAllByTestId(/^source-node-/)
           .filter((n) => n.tagName === 'BUTTON')
           .slice(0, 2),
-      ).toEqual([recent, all])
+      ).toEqual([all, recent])
       expect(within(recent).getByTestId('source-node-recent-icon')).toBeInTheDocument()
       fireEvent.click(recent)
       await waitFor(() =>

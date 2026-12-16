@@ -23,6 +23,7 @@ describe('createCuesApi', () => {
   it.each([
     ['trackCues', 'cues:trackCues', ['engine:4']],
     ['liveCues', 'cues:liveCues', [['engine:4', 'engine:5']]],
+    ['silentCues', 'cues:silentCues', [['103', '104']]],
     ['waveDetail', 'cues:waveDetail', ['engine:4']],
     ['waveFine', 'cues:waveFine', ['engine:4']],
     ['dropInput', 'cues:dropInput', ['engine:4']],

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import path, { resolve } from 'node:path'
 import { ALL_TRACKS_ID } from '../shared/allTracks'
-import { cueGridDrift } from '../shared/cueGrid'
+import { cueGridDrift, cuesOffBar } from '../shared/cueGrid'
 import { MATCHING_ID } from '../shared/matching'
 import { withBlockSeparators } from '../shared/matchingBlocks'
 import { mediaUrl } from '../shared/media'
@@ -274,6 +274,7 @@ interface PreviewRow {
 interface CueRow {
   contentId: string
   InMsec: number
+  OutMsec: number | null
   Kind: number
   ColorTableIndex: number | null
 }
@@ -299,21 +300,31 @@ export function coverFileOf(
   return exists(full) ? full : null
 }
 
-function gridOf(analysisPath: string): number[] {
+function gridOf(analysisPath: string): { ms: number; beat: number }[] {
   try {
-    return beatGrid(readFileSync(analysisPath)).map((b) => b.ms)
+    return beatGrid(readFileSync(analysisPath))
   } catch {
     return []
   }
 }
 
-function gridDriftOf(analysis: string | null, cues: RowCue[]): { gridDriftMs?: number } {
+function gridDriftOf(
+  analysis: string | null,
+  cues: RowCue[],
+  points: number[],
+): Pick<SourcePreview, 'gridDriftMs' | 'cueOffBar'> {
   if (!analysis || cues.length === 0) return {}
+  const beats = gridOf(analysis)
+  const at = cues.map((c) => c.ms)
   const drift = cueGridDrift(
-    cues.map((c) => c.ms),
-    gridOf(analysis),
+    at,
+    beats.map((b) => b.ms),
   )
-  return drift === null ? {} : { gridDriftMs: drift }
+  const offBar = cuesOffBar(points, beats)
+  return {
+    ...(drift === null ? {} : { gridDriftMs: drift }),
+    ...(offBar === null ? {} : { cueOffBar: offBar }),
+  }
 }
 
 function inBlocks(rows: SourcePlaylistEntry[], blocks: string[][]): SourcePlaylistEntry[] {
@@ -417,16 +428,22 @@ function previewsOf(
     .all(...params) as PreviewRow[]
   const cueRows = db
     .prepare(
-      `SELECT ContentID AS contentId, InMsec, Kind, ColorTableIndex FROM djmdCue
+      `SELECT ContentID AS contentId, InMsec, OutMsec, Kind, ColorTableIndex FROM djmdCue
         WHERE coalesce(rb_local_deleted, 0) = 0 AND ContentID IN (${contentIds})
         ORDER BY InMsec`,
     )
     .all(...params) as CueRow[]
   const cues = new Map<string, RowCue[]>()
+  // A loop is held from wherever the DJ wants it: it says nothing of the bar a cue starts.
+  const points = new Map<string, number[]>()
   for (const c of cueRows) {
-    const list = cues.get(String(c.contentId)) ?? []
-    list.push({ ms: c.InMsec, kind: c.Kind, color: c.ColorTableIndex })
-    cues.set(String(c.contentId), list)
+    const id = String(c.contentId)
+    cues.set(id, [
+      ...(cues.get(id) ?? []),
+      { ms: c.InMsec, kind: c.Kind, color: c.ColorTableIndex },
+    ])
+    if (c.OutMsec === null || c.OutMsec === -1)
+      points.set(id, [...(points.get(id) ?? []), c.InMsec])
   }
   const previews = new Map<string, SourcePreview>()
   for (const r of rows) {
@@ -439,7 +456,7 @@ function previewsOf(
       durationSec: r.Length ?? 0,
       ...(cover ? { coverUrl: mediaUrl(cover) } : {}),
       ...(analysis ? { analysisPath: analysis } : {}),
-      ...gridDriftOf(analysis, rowCues),
+      ...gridDriftOf(analysis, rowCues, points.get(String(r.contentId)) ?? []),
       cues: rowCues,
     })
   }

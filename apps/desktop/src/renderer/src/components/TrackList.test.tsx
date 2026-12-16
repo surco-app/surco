@@ -252,7 +252,7 @@ function renderList(
     addedOf?: ReadonlyMap<string, number>
     backupAtByPath?: ReadonlyMap<string, number>
     matchingIds?: ReadonlySet<string>
-    noteOf?: (t: TrackItem) => GridNote | undefined
+    noteOf?: (t: TrackItem) => GridNote | GridNote[] | undefined
   } = {},
 ) {
   const onSelect = vi.fn()
@@ -4806,6 +4806,38 @@ describe('TrackList row notes', () => {
     expect(hoverTooltip(note)).toEqual('Rejilla 92 ms adelantada')
     expect(within(first).getByTestId('track-artist')).toBeInTheDocument()
     expect(within(second).queryByTestId('track-note')).toBeNull()
+  })
+
+  // A track can be in Cues mal for several reasons at once; each is its own note, and the one
+  // that depends on a judgement reads quieter than what the DJ hears at the decks.
+  it('gives each reason its own note, the soft one in the quiet colour', () => {
+    render(
+      <TrackList
+        tracks={[track({ id: 'a' })]}
+        selectedId={null}
+        selectedIds={new Set()}
+        outputFormat="aiff"
+        bindings={bindings}
+        onSelect={vi.fn()}
+        onActivate={vi.fn()}
+        onPlayKey={vi.fn()}
+        onRemove={vi.fn()}
+        onSwipeRemove={vi.fn()}
+        onAcceptReview={vi.fn()}
+        onPrefetch={vi.fn()}
+        renderMenu={() => null}
+        noteOf={() => [
+          { text: 'Silencio', title: 'Hay un cue 1,5 s antes de que suene la pista' },
+          { text: 'Compás', title: 'Hay cues que no caen en el 1 del compás', soft: true },
+        ]}
+      />,
+    )
+    const [silence, bar] = screen.getAllByTestId('track-note')
+    expect(silence).toHaveTextContent('Silencio')
+    expect(silence).toHaveClass('text-warn')
+    expect(bar).toHaveTextContent('Compás')
+    expect(bar).toHaveClass('text-fg-muted')
+    expect(hoverTooltip(bar)).toEqual('Hay cues que no caen en el 1 del compás')
   })
 })
 

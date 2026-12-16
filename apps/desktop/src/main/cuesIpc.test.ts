@@ -1591,6 +1591,34 @@ describe('cues:liveCues', () => {
   })
 })
 
+describe('cues:silentCues', () => {
+  it('asks each program that can tell for its own tracks, and names none of a program that cannot', async () => {
+    const silentCues = vi.fn(async (ids: string[]) =>
+      Object.fromEntries(ids.map((id) => [id, 900])),
+    )
+    const source = (over: object) => ({ queue: queue(), applyQuietly: quietly(), ...over }) as never
+    registerCuesIpc({
+      collection: () => '',
+      flow: () => MY_FLOW,
+      provisional: { add: vi.fn() },
+      twins: async () => ({}),
+      writeCommentToFile: async () => true,
+      sources: {
+        rekordbox: source({ trackCues: vi.fn(), silentCues }),
+        engine: source({ trackCues: vi.fn() }),
+        traktor: null,
+        serato: null,
+        virtualdj: null,
+      },
+    })
+
+    const silent = await handler('cues:silentCues')({}, ['101', 'engine:4', 'traktor:/a.mp3'])
+
+    expect(silentCues).toHaveBeenCalledWith(['101'])
+    expect(silent).toEqual({ '101': 900 })
+  })
+})
+
 describe('registerCuesIpc for Engine DJ tracks', () => {
   async function engineLibrary(): Promise<string> {
     const dir = await mkdtemp(join(tmpdir(), 'surco-enginecuesipc-'))

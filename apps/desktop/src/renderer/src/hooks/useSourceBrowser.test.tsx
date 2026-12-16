@@ -325,7 +325,7 @@ describe('useSourceBrowser', () => {
     await waitFor(() => expect(result.current.sources).toContain('rekordbox'))
     act(() => result.current.selectSource('rekordbox'))
     await waitFor(() => expect(result.current.tree?.[2]?.id).toBe(MATCHING_ID))
-    expect(result.current.tree?.[1]).toMatchObject({ id: ALL_TRACKS_ID })
+    expect(result.current.tree?.[0]).toMatchObject({ id: ALL_TRACKS_ID })
     expect(result.current.tree?.[2]).toMatchObject({ name: 'sources.matching', count: 3 })
   })
 
@@ -414,9 +414,9 @@ describe('useSourceBrowser', () => {
       },
     })
 
-    // A replaced track lands where the DJ looks first; right under Recently added it sits
-    // with the other fresh arrivals instead of being buried among their playlists.
-    it('adds To review right below Recently added, counting the tracks still to review here', async () => {
+    // To review is the only row that asks the DJ to act, so it sits right under the whole
+    // collection instead of among the lists they only browse.
+    it('adds To review right below All tracks, counting the tracks still to review here', async () => {
       const { result } = setup(
         rekordbox(),
         'darwin',
@@ -428,9 +428,9 @@ describe('useSourceBrowser', () => {
       act(() => result.current.selectSource('rekordbox'))
       await waitFor(() => expect(result.current.tree?.[1]?.id).toBe(TO_REVIEW_ID))
       expect(result.current.tree?.map((n) => n.id).slice(0, 3)).toEqual([
-        RECENTLY_ADDED_ID,
-        TO_REVIEW_ID,
         ALL_TRACKS_ID,
+        TO_REVIEW_ID,
+        RECENTLY_ADDED_ID,
       ])
       expect(result.current.tree?.[1]).toEqual({
         id: TO_REVIEW_ID,
@@ -452,7 +452,7 @@ describe('useSourceBrowser', () => {
         [replaced('/m/a.flac', 1, { moved: 120 }, ['traktor'])],
       )
       act(() => result.current.selectSource('rekordbox'))
-      await waitFor(() => expect(result.current.tree?.[1]?.id).toBe(ALL_TRACKS_ID))
+      await waitFor(() => expect(result.current.tree?.[1]?.id).toBe(RECENTLY_ADDED_ID))
       await act(async () => {})
       expect(result.current.tree?.some((n) => n.id === TO_REVIEW_ID)).toBe(false)
     })
@@ -560,7 +560,7 @@ describe('useSourceBrowser', () => {
       act(() => focus())
       await act(async () => {})
       expect(wholeReads()).toBe(1)
-      act(() => result.current.selectPlaylist(result.current.tree?.[2] as SourceNode, []))
+      act(() => result.current.selectPlaylist(result.current.tree?.[0] as SourceNode, []))
       await waitFor(() => expect(wholeReads()).toBe(2))
     })
 
@@ -688,8 +688,8 @@ describe('useSourceBrowser', () => {
     await waitFor(() => expect(result.current.sources).toContain('serato'))
     act(() => result.current.selectSource('serato'))
     await waitFor(() => expect(result.current.tree).toHaveLength(3))
-    expect(result.current.tree?.[0]).toMatchObject({ id: RECENTLY_ADDED_ID, count: 4 })
-    expect(result.current.tree?.[1]).toMatchObject({ id: ALL_TRACKS_ID, count: 9 })
+    expect(result.current.tree?.[0]).toMatchObject({ id: ALL_TRACKS_ID, count: 9 })
+    expect(result.current.tree?.[1]).toMatchObject({ id: RECENTLY_ADDED_ID, count: 4 })
     expect(result.current.tree?.[2].name).toBe('Sets')
     act(() =>
       result.current.selectPlaylist({ id: 'Sets', name: 'Sets', kind: 'playlist', count: 1 }, []),
@@ -1192,7 +1192,7 @@ describe('useSourceBrowser', () => {
   })
 
   it.each(['rekordbox', 'engine', 'traktor'] as const)(
-    'puts Recently added first in %s, the list reached for most, with All tracks right below counting the whole collection',
+    'puts All tracks first in %s, the whole collection every other list is cut from, with Recently added right below',
     async (source) => {
       const dj: DjReads = {
         traktor: { available: vi.fn().mockResolvedValue(true) },
@@ -1203,14 +1203,14 @@ describe('useSourceBrowser', () => {
       const { result } = setup({ dj })
       act(() => result.current.selectSource(source))
       await waitFor(() => expect(result.current.tree).toHaveLength(3))
-      expect(result.current.tree?.[0].id).toBe(RECENTLY_ADDED_ID)
-      expect(result.current.tree?.[1]).toEqual({
+      expect(result.current.tree?.[0]).toEqual({
         id: ALL_TRACKS_ID,
         name: 'sources.allTracks',
         kind: 'playlist',
         count: 2078,
       })
-      act(() => result.current.selectPlaylist(result.current.tree?.[1] as SourceNode, []))
+      expect(result.current.tree?.[1].id).toBe(RECENTLY_ADDED_ID)
+      act(() => result.current.selectPlaylist(result.current.tree?.[0] as SourceNode, []))
       await waitFor(() => expect(result.current.entries).toHaveLength(1))
       expect(window.api.dj.playlist).toHaveBeenCalledWith(source, ALL_TRACKS_ID)
     },
@@ -1531,7 +1531,7 @@ describe('useSourceBrowser default playlist', () => {
     const empty = open(0)
     act(() => empty.result.current.selectSource('traktor'))
     await waitFor(() =>
-      expect(empty.result.current.tree?.[1]).toMatchObject({ id: ALL_TRACKS_ID, count: 0 }),
+      expect(empty.result.current.tree?.[0]).toMatchObject({ id: ALL_TRACKS_ID, count: 0 }),
     )
     expect(empty.result.current.playlist).toBeNull()
   })

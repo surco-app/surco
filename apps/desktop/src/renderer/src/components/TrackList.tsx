@@ -184,7 +184,7 @@ interface Props {
   // Rows kept on screen after the active filter stopped matching them (filterWithSticky),
   // drawn dimmed so they read as handled until the next filter refresh drops them.
   outsideFilter?: ReadonlySet<string>
-  noteOf?: (track: TrackItem) => GridNote | undefined
+  noteOf?: (track: TrackItem) => GridNote | GridNote[] | undefined
   // Rows a playlist breaks before (lib/playlistView), each separator under its own key and
   // drawn as a dashed line above the row. Only passed while the list shows a playlist in
   // its own order: under any other sort the breaks would land between unrelated rows.
@@ -465,7 +465,7 @@ interface RowProps {
   fits: boolean
   replaced?: ReplaceShift
   gridReview?: GridReviewEntry['state']
-  note?: GridNote
+  note?: GridNote | GridNote[]
   // Where a reorder drop would land on this row's edge, while a drag hovers.
   insertion?: 'top' | 'bottom'
   onLoadA?: (id: string) => void
@@ -956,12 +956,18 @@ const TrackRow = memo(function TrackRow({
         ))}
     </>
   )
-  const noteMark = note && (
-    <span data-testid="track-note" className="ml-auto shrink-0 tabular-nums text-xs text-warn">
-      <Tooltip label={note.title} />
-      {note.text}
+  const noteMark = [note ?? []].flat().map((n, i) => (
+    <span
+      key={n.text}
+      data-testid="track-note"
+      className={`shrink-0 tabular-nums text-xs ${i === 0 ? 'ml-auto' : ''} ${
+        n.soft ? 'text-fg-muted' : 'text-warn'
+      }`}
+    >
+      <Tooltip label={n.title} />
+      {n.text}
     </span>
-  )
+  ))
   const gridMark = gridReview && <GridReviewPill state={gridReview} />
   const fitSlot = columns && (
     <span className="flex w-1.5 shrink-0 items-center">
