@@ -21,7 +21,7 @@ import {
   writeFile,
 } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
-import { basename, extname, join } from 'node:path'
+import { basename, join } from 'node:path'
 import {
   app,
   autoUpdater,
@@ -243,7 +243,6 @@ import { releaseMediaFile, trackMediaStream } from './mediaStreams'
 import { mediaWriteSettled } from './mediaWrites'
 import { createMemoryWatch, processSamples } from './memoryWatch'
 import { createMoments } from './moments'
-import { mp3GaplessSeconds } from './mp3Head'
 import { isIssuedPair } from './musicDuplicates'
 import { rewriteTagFields } from './musicFieldWrite'
 import { musicReviewLog } from './musicReviewLog'
@@ -1183,15 +1182,12 @@ const cueSourceHost = {
   words: cachedCueWaveWords,
   fine: cachedCueWaveFine,
 }
-// A wave Surco already drew, or else the header, never a decode. WAV, AIFF and FLAC give their
-// sample count, M4A its container length (within its ~50 ms of priming); a FLAC encoded to a
-// pipe gives none. An MP3 is taken only by its gapless frame count, as ffprobe guesses a VBR
-// file with no Xing frame from its first bitrate, percents off; with none its length is unknown.
+// A wave Surco already drew (decoded from the file, so its length), or else the header, never
+// a decode.
 const fileLengthMs = createFileLength({
   peek: (path) =>
     peekVerdict<WaveformResult, number>(WAVEFORM_NAMESPACE, path, (wave) => wave.durationSec),
-  header: (path) =>
-    extname(path).toLowerCase() === '.mp3' ? mp3GaplessSeconds(path) : probeHeaderDuration(path),
+  header: probeHeaderDuration,
   limit: (task) => analysisLimiter.run(task, 'low'),
   mtimeOf: async (path) => (await stat(path)).mtimeMs,
 })

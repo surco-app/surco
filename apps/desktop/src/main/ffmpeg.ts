@@ -450,12 +450,16 @@ export async function probeDuration(input: string, signal?: AbortSignal): Promis
   }
 }
 
-async function headerSeconds(input: string, signal?: AbortSignal): Promise<number | null> {
-  const { stdout } = await run(
+async function headerSeconds(
+  input: string,
+  signal?: AbortSignal,
+  { estimated = true } = {},
+): Promise<number | null> {
+  const { stdout, stderr } = await run(
     ffprobePath,
     [
       '-v',
-      'error',
+      estimated ? 'error' : 'warning',
       '-show_entries',
       'format=duration',
       '-of',
@@ -465,14 +469,29 @@ async function headerSeconds(input: string, signal?: AbortSignal): Promise<numbe
     ],
     { timeout: ANALYSIS_TIMEOUT_MS, signal },
   )
+  if (!estimated && String(stderr).includes(BITRATE_ESTIMATE)) return null
   const seconds = Number(JSON.parse(stdout).format?.duration)
   return Number.isFinite(seconds) ? seconds : null
 }
 
-// The length the container's header gives, never decoding: null when it says none. For reads
-// made per track of a whole list, where decoding a file would stall the rest.
+// ffprobe's own word that it divided the file size by a bitrate, having no frame or sample
+// count: on a VBR MP3 with no Xing frame that is percents off (27.7 s for 30 s, measured).
+const BITRATE_ESTIMATE = 'Estimating duration from bitrate'
+
+// The length the header gives, never decoding: null when it gives none or ffprobe could only
+// estimate it. For reads made per track of a whole list, where a decode would stall the rest.
+// Within ~50 ms of the audio on every format it accepts (an MP3's Xing/VBRI count with LAME's
+// delay and padding, an M4A's priming; WAV, AIFF and FLAC exact).
 export async function probeHeaderDuration(input: string): Promise<number | null> {
-  return headerSeconds(input).catch(() => null)
+  try {
+    if (extname(input).toLowerCase() === '.mp3') {
+      const gapless = await mp3GaplessSeconds(input)
+      if (gapless !== null) return gapless
+    }
+    return await headerSeconds(input, undefined, { estimated: false })
+  } catch {
+    return null
+  }
 }
 
 // A container with no duration in its header: a FLAC encoded to a pipe (the encoder
