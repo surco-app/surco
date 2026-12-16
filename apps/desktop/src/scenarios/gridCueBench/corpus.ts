@@ -847,9 +847,14 @@ export async function measureTrack(
   }
   const heard = async () => {
     const leadMs = await app.shiftOfFile(file, row.SampleRate || 44100)
-    const { AnalysisDataPath: analysisPath } = db
-      .prepare('SELECT AnalysisDataPath FROM djmdContent WHERE ID = ?')
-      .get(id) as { AnalysisDataPath: string | null }
+    const analysisPath =
+      (
+        db
+          .prepare(
+            'SELECT AnalysisDataPath FROM djmdContent WHERE ID = ? AND coalesce(rb_local_deleted, 0) = 0',
+          )
+          .get(id) as { AnalysisDataPath: string | null } | undefined
+      )?.AnalysisDataPath ?? null
     const heardAs = (beats: number[]) => heardStoredGrid(share, analysisPath, beats)
     const grid = await gridReading(hearing(app, file, leadMs, heardAs), read)
     const own = locked ? await ownReading(app, file, read.grid) : undefined
