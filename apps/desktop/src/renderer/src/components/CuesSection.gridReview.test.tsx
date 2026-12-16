@@ -139,6 +139,7 @@ function setup({
       reviews.accepted[gridReviewKey(ref)] = gridFingerprint
       return true
     }),
+    replace: async () => true,
     onChanged: () => () => {},
   }
   installApi({

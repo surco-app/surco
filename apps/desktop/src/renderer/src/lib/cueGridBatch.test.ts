@@ -141,6 +141,7 @@ function setup({
         reviews.accepted = { ...reviews.accepted, [gridReviewKey(at)]: gridFingerprint }
         return true
       }),
+      replace: async () => true,
       onChanged: () => () => {},
     },
     cues: {

@@ -1170,6 +1170,7 @@ function scenarioApi(
       add: async () => true,
       remove: async () => true,
       accept: async () => true,
+      replace: async () => true,
       onChanged: () => () => {},
     },
     traktorCanSave: async () => false,

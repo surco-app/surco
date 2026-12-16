@@ -270,6 +270,8 @@ const api: Api = {
     remove: (refs: GridRef[]): Promise<boolean> => ipcRenderer.invoke('gridReviews:remove', refs),
     accept: (ref: GridRef, gridFingerprint: string): Promise<boolean> =>
       ipcRenderer.invoke('gridReviews:accept', ref, gridFingerprint),
+    replace: (expected: GridReviewEntry, next: GridReviewEntry | null): Promise<boolean> =>
+      ipcRenderer.invoke('gridReviews:replace', expected, next),
     onChanged: (cb: () => void): (() => void) => {
       const handler = () => cb()
       ipcRenderer.on('gridReviews:changed', handler)

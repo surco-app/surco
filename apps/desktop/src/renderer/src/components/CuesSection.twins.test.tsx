@@ -184,6 +184,7 @@ describe('a flow placed in the cue editor reaches the other DJ programs', () => 
         add: async () => true,
         remove,
         accept: async () => true,
+        replace: async () => true,
         onChanged: () => () => {},
       },
     )

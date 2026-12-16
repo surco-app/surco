@@ -1428,6 +1428,7 @@ describe('App Engine DJ cues', () => {
         add: vi.fn(),
         remove: vi.fn(),
         accept: vi.fn(),
+        replace: async () => true,
         onChanged: () => () => {},
       },
     })
@@ -1495,6 +1496,7 @@ describe('App Engine DJ cues', () => {
         add: vi.fn(),
         remove: vi.fn(),
         accept: vi.fn(),
+        replace: async () => true,
         onChanged: () => () => {},
       },
       cues: {
@@ -1577,6 +1579,7 @@ describe('App Engine DJ cues', () => {
       add: vi.fn(),
       remove: vi.fn(),
       accept: vi.fn(),
+      replace: async () => true,
       onChanged: () => () => {},
     },
   })

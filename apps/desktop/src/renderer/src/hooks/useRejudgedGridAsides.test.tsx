@@ -56,7 +56,7 @@ function sweep(old: (beats: number[]) => GridAudit, renewed: (beats: number[]) =
       ? new Promise((resolve) => renewing.push(() => resolve(renewed(beats))))
       : { ...old(beats), stale: true },
   )
-  const remove = vi.fn<Api['gridReviews']['remove']>(async () => true)
+  const replace = vi.fn<Api['gridReviews']['replace']>(async () => true)
   installApi({
     cues: {
       trackCues: async (id) => readOn(id),
@@ -66,8 +66,9 @@ function sweep(old: (beats: number[]) => GridAudit, renewed: (beats: number[]) =
     gridReviews: {
       list: async () => ({ entries: [structuredClone(ENTRY)], accepted: {} }),
       add: async () => true,
-      remove,
+      remove: async () => true,
       accept: async () => true,
+      replace,
       onChanged: () => () => {},
     },
   })
@@ -83,26 +84,26 @@ function sweep(old: (beats: number[]) => GridAudit, renewed: (beats: number[]) =
     },
     { wrapper },
   )
-  return { renewing, remove }
+  return { renewing, replace }
 }
 
 describe('useRejudgedGridAsides', () => {
   // The track was set aside on the reading of an older detector: heard now it reads on the
   // kicks, and To review stops asking the DJ to look at a grid that needs nothing.
   it('takes out of To review a track set aside on an old reading once the sweep hears it fine', async () => {
-    const { renewing, remove } = sweep(offBy(30), offBy(1))
+    const { renewing, replace } = sweep(offBy(30), offBy(1))
     await waitFor(() => expect(renewing).toHaveLength(1))
-    expect(remove).not.toHaveBeenCalled()
+    expect(replace).not.toHaveBeenCalled()
     renewing[0]()
-    await waitFor(() => expect(remove).toHaveBeenCalledWith([{ collection: '', contentId: '102' }]))
+    await waitFor(() => expect(replace).toHaveBeenCalledWith(ENTRY, null))
   })
 
   // The old reading may read fine where the new one does not: only the new one is judged.
   it('keeps it while the sweep hears it still off, whatever the old reading said', async () => {
-    const { renewing, remove } = sweep(offBy(1), offBy(30))
+    const { renewing, replace } = sweep(offBy(1), offBy(30))
     await waitFor(() => expect(renewing).toHaveLength(1))
     renewing[0]()
     await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(remove).not.toHaveBeenCalled()
+    expect(replace).not.toHaveBeenCalled()
   })
 })

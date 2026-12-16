@@ -148,6 +148,7 @@ function setup({
       add: async (added) => store([...without(added.map((e) => e.contentId)), ...added]),
       remove: async (refs) => store(without(refs.map((ref) => ref.contentId))),
       accept: async (ref) => store(without([ref.contentId])),
+      replace: async () => true,
       onChanged: (listener) => {
         heard.add(listener)
         return () => heard.delete(listener)

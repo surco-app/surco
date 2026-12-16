@@ -439,6 +439,7 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
       add: async () => true,
       remove: async () => true,
       accept: async () => true,
+      replace: async () => true,
       onChanged: () => () => {},
     },
     addMatchingPair: async () => {},

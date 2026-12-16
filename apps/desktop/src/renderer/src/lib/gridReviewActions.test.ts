@@ -110,6 +110,15 @@ function setup(entries: GridReviewEntry[], reads: Record<string, TrackCues> = {}
         reviews.accepted[gridReviewKey(ref)] = gridFingerprint
         return true
       }),
+      replace: vi.fn<Api['gridReviews']['replace']>(async (expected, next) => {
+        const at = reviews.entries.findIndex((e) => gridReviewKey(e) === gridReviewKey(expected))
+        if (at === -1 || JSON.stringify(reviews.entries[at]) !== JSON.stringify(expected))
+          return false
+        reviews.entries = next
+          ? reviews.entries.map((e, i) => (i === at ? next : e))
+          : without([expected])
+        return true
+      }),
       onChanged: () => () => {},
     },
     cues: {
@@ -390,7 +399,7 @@ describe('rejudgeAside', () => {
     const { api, reviews } = setup([tempo])
     api.cues.gridFit = vi.fn<Api['cues']['gridFit']>(async () => ({ bpm: 128.2, firstMs: 0 }))
     await rejudgeAside(tempo, OFF, 10)
-    expect(api.gridReviews.add).not.toHaveBeenCalled()
+    expect(api.gridReviews.replace).not.toHaveBeenCalled()
     expect(reviews.entries).toEqual([tempo])
   })
 
@@ -398,8 +407,7 @@ describe('rejudgeAside', () => {
     const same = withReason({ kind: 'noBetter', beforeMs: 14, afterMs: 18 })
     const { api } = setup([same])
     await rejudgeAside(same, OFF, 10)
-    expect(api.gridReviews.add).not.toHaveBeenCalled()
-    expect(api.gridReviews.remove).not.toHaveBeenCalled()
+    expect(api.gridReviews.replace).not.toHaveBeenCalled()
   })
 
   // A cue that would jump, a split, a gate, a save to undo: none was judged on the reading.
@@ -412,8 +420,7 @@ describe('rejudgeAside', () => {
     ]
     const { api } = setup(others)
     for (const entry of others) await rejudgeAside(entry, FINE, 10)
-    expect(api.gridReviews.add).not.toHaveBeenCalled()
-    expect(api.gridReviews.remove).not.toHaveBeenCalled()
+    expect(api.gridReviews.replace).not.toHaveBeenCalled()
   })
 
   // The batch may judge the track while its reading is on the way: what it wrote stands.
@@ -422,6 +429,7 @@ describe('rejudgeAside', () => {
     const { api, reviews } = setup([newer])
     await rejudgeAside(noBetter, FINE, 10)
     expect(api.gridReviews.remove).not.toHaveBeenCalled()
+    expect(api.gridReviews.add).not.toHaveBeenCalled()
     expect(reviews.entries).toEqual([newer])
   })
 })

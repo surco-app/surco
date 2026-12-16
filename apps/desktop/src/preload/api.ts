@@ -134,6 +134,8 @@ export interface GridReviewsApi {
   add: (entries: GridReviewEntry[]) => Promise<boolean>
   remove: (refs: GridRef[]) => Promise<boolean>
   accept: (ref: GridRef, gridFingerprint: string) => Promise<boolean>
+  // Writes next, or takes the entry out, only while expected is still the entry held.
+  replace: (expected: GridReviewEntry, next: GridReviewEntry | null) => Promise<boolean>
   onChanged: (cb: () => void) => () => void
 }
 

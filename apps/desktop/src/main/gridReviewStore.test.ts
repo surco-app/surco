@@ -215,3 +215,57 @@ describe('createGridReviewStore', () => {
     expect(await readdir(dirname(file))).toEqual([basename(file)])
   })
 })
+
+// To review is judged again on readings that arrive in the background, after a list() of the
+// store: a Reviewed or a batch landing in between must not be undone by that late write.
+describe('a grid review entry replaced on what it was', () => {
+  const was = entry({
+    state: { kind: 'aside', reason: { kind: 'noBetter', beforeMs: 22, afterMs: 18 } },
+  })
+  const now = entry({
+    state: { kind: 'aside', reason: { kind: 'noBetter', beforeMs: 14, afterMs: 18 } },
+  })
+
+  it('is replaced where it stands, or taken out, while it is still what was read', async () => {
+    const store = createGridReviewStore(await fileIn())
+    store.add([was, entry({ contentId: 'rb:2' })])
+    expect(store.replace(was, now)).toBe(true)
+    expect(store.list().entries).toEqual([now, entry({ contentId: 'rb:2' })])
+    expect(store.replace(now, null)).toBe(true)
+    expect(store.list().entries).toEqual([entry({ contentId: 'rb:2' })])
+  })
+
+  it('is left alone once the entry changed since it was read', async () => {
+    const store = createGridReviewStore(await fileIn())
+    const newer = { ...was, at: 2 }
+    store.add([newer])
+    expect(store.replace(was, now)).toBe(false)
+    expect(store.replace(was, null)).toBe(false)
+    expect(store.list().entries).toEqual([newer])
+  })
+
+  it('is left alone once the DJ pressed Reviewed, and the grid he accepted is kept', async () => {
+    const store = createGridReviewStore(await fileIn())
+    store.add([was])
+    store.accept(ref('rb:1'), 'fp-1')
+    expect(store.replace(was, now)).toBe(false)
+    expect(store.list()).toEqual({ entries: [], accepted: { [key('rb:1')]: 'fp-1' } })
+  })
+
+  // A file that holds both, as no change made here leaves it: the DJ's word still wins.
+  it('is left alone while its grid is one the DJ accepted', async () => {
+    const file = await fileIn()
+    const both = { version: 1, entries: [was], accepted: { [key('rb:1')]: 'fp-1' } }
+    await writeFile(file, JSON.stringify(both))
+    const store = createGridReviewStore(file)
+    expect(store.replace(was, null)).toBe(false)
+    expect(store.list()).toEqual({ entries: [was], accepted: { [key('rb:1')]: 'fp-1' } })
+  })
+
+  it('never takes the place of another track', async () => {
+    const store = createGridReviewStore(await fileIn())
+    store.add([was])
+    expect(store.replace(was, entry({ contentId: 'rb:2' }))).toBe(false)
+    expect(store.list().entries).toEqual([was])
+  })
+})

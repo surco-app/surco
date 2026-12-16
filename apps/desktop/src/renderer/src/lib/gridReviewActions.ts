@@ -173,10 +173,9 @@ export async function rejudgeAside(
     Math.abs(next.heardBpm - next.programBpm) / next.programBpm < SAME_TEMPO_RATIO
   )
     return
-  // The batch may have judged the track while this reading was on its way: what it wrote stands.
-  const { entries } = await window.api.gridReviews.list()
-  const now = entries.find((e) => gridReviewKey(e) === gridReviewKey(entry))
-  if (!now || JSON.stringify(now) !== JSON.stringify(entry)) return
-  if (next === null) await window.api.gridReviews.remove([refOf(entry)])
-  else await window.api.gridReviews.add([{ ...entry, state: { kind: 'aside', reason: next } }])
+  // The batch or a Reviewed may land while this reading is on its way: what they wrote stands.
+  await window.api.gridReviews.replace(
+    entry,
+    next === null ? null : { ...entry, state: { kind: 'aside', reason: next } },
+  )
 }
