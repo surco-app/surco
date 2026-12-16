@@ -96,3 +96,19 @@ Dos lecturas equivocadas del tempo grueso que quedan tras la Task 1, medidas el 
 - [ ] Franja de 164 a 176. Primero medir si la lectura a mitad llega a la rejilla o a lo que ve el DJ: qué hacen `fitBeatGrid`, la auditoría y Auto con una pista a 170 cuya rejilla de programa dice 170 (el parentesco de tempos puede absorberlo), y qué BPM enseña y escribe `audio:bpm`. Si no llega a nada visible, documentarlo como punto ciego cerrado con la medida y no tocar el barrido. Si llega, arreglar el barrido con test en rojo y receta `clean-170`.
 - [ ] El BPM que se enseña o se escribe en etiquetas no cambia en pistas donde ya estaba bien: tabla antes y después de cada receta del banco.
 - [ ] Puerta, línea base retenida y agrupada (cambios de estado, guardadas peor en más de 1 ms, resto), doc. Sin subir ningún namespace de caché.
+
+---
+
+### Task 5: El lote recorre las pistas que anuncia el botón
+
+Hallazgo del dueño con su colección (15/12/2026): el botón dice «Ajustar 121 pistas» y el lote recorre las 2.424 seleccionadas. A las que ya leen bien no les hace nada, pero tarda veinte veces más y la barra cuenta sobre 2.424.
+
+**Files:**
+- Modify: `apps/desktop/src/renderer/src/components/GridBatchBlock.tsx` (`adjust`, alrededor de :139-156), y `apps/desktop/src/renderer/src/lib/gridBatchRun.ts` solo si el total de la barra sale de ahí
+- Test: `GridBatchBlock.test.tsx` y el vecino de `gridBatchRun.ts`
+
+- [ ] Leer cómo se forman las filas (`rowOf`, `inRow('off')`), qué recibe `runGridBatch` y qué recorre `adjustGrids`, y qué usa `saveAdjustedGrids(…, 'pending')` de la selección entera.
+- [ ] Tests en rojo: con una selección de cinco pistas donde dos leen fuera, el lote recibe esas dos y la barra dice «de 2»; una pista ya ajustada en una pasada anterior, una apartada y una dada por revisada siguen fuera como hoy; una pista sin medir todavía (su fila no es «fuera») no entra; el guardado de pendientes sigue viendo la selección entera.
+- [ ] Implementar: el lote recibe las pistas de la fila que cuenta el botón, las mismas, por la misma regla. Una sola definición de «las que el botón anuncia» para el contador y para el recorrido.
+- [ ] Si el botón puede pulsarse mientras quedan pistas midiéndose, decir qué pasa con las que acaban de medir después (hoy entran porque se recorre todo): deben entrar en la siguiente pulsación, y el contador lo refleja. Test.
+- [ ] Sin texto nuevo. El ancho del botón y de la barra no cambia.
