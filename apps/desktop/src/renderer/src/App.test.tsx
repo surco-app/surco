@@ -1022,7 +1022,7 @@ describe('App Engine DJ cues', () => {
       cues: {
         trackCues: vi.fn<Api['cues']['trackCues']>(async (id) => cueRead(id)),
         queued: vi.fn<Api['cues']['queued']>(async () => null),
-        save: vi.fn<Api['cues']['save']>(async () => {}),
+        save: vi.fn<Api['cues']['save']>(async () => ({ skipped: [] })),
       },
     })
     await openFriday()
@@ -1072,7 +1072,7 @@ describe('App Engine DJ cues', () => {
       cues: {
         trackCues: vi.fn<Api['cues']['trackCues']>(async (id) => cueRead(id)),
         queued: vi.fn<Api['cues']['queued']>(async () => null),
-        save: vi.fn<Api['cues']['save']>(async () => {}),
+        save: vi.fn<Api['cues']['save']>(async () => ({ skipped: [] })),
       },
     })
     await openFriday()
@@ -1139,7 +1139,7 @@ describe('App Engine DJ cues', () => {
           Object.fromEntries(ids.map((id) => [id, { cues: [], fingerprint: 'f0' }])),
         ),
         queued: vi.fn<Api['cues']['queued']>(async () => null),
-        save: vi.fn<Api['cues']['save']>(async () => {}),
+        save: vi.fn<Api['cues']['save']>(async () => ({ skipped: [] })),
       },
     })
     await openFriday()
@@ -1197,7 +1197,7 @@ describe('App Engine DJ cues', () => {
           Object.fromEntries(ids.map((id) => [id, { cues: [], fingerprint: 'f0' }])),
         ),
         queued: vi.fn<Api['cues']['queued']>(async () => null),
-        save: vi.fn<Api['cues']['save']>(async () => {}),
+        save: vi.fn<Api['cues']['save']>(async () => ({ skipped: [] })),
       },
     })
     await openFriday()

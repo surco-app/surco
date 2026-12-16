@@ -503,6 +503,7 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     const client = setup({ reads, fits })
     const save = vi.fn<Api['cues']['save']>(async (reqs) => {
       if (!refuses) for (const req of reqs) reads[req.contentId] = tookIt(reads[req.contentId], req)
+      return { skipped: [] }
     })
     window.api.cues.save = save
     window.api.cues.liveCues = vi.fn<Api['cues']['liveCues']>(async (ids) =>
@@ -998,6 +999,7 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     await adjustGrids(client, [targetOf('201')], settings)
     save.mockImplementationOnce(async () => {
       window.api.cues.trackCues = vi.fn<Api['cues']['trackCues']>(async () => null)
+      return { skipped: [] }
     })
     expect(await saveAdjustedGrids(client, [targetOf('201')], settings)).toEqual({
       saved: true,

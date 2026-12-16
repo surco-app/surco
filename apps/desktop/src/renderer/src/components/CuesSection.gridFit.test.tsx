@@ -94,7 +94,7 @@ beforeEach(() => {
 function setup(
   fit: GridFit | null | Promise<GridFit | null>,
   read: TrackCues | (() => TrackCues) = READ,
-  save = vi.fn<Api['cues']['save']>(async () => {}),
+  save = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] })),
   queued: QueuedCues | null = null,
   gridReviews?: Api['gridReviews'],
 ) {
@@ -434,7 +434,7 @@ describe('Auto saving the grid it fitted', () => {
   // DJ with the stored beats, which the list goes on reading off: taken as good, the editor
   // would say on the beats what the list and the batch say is not.
   it('takes nothing as good when the fit is the grid the program holds and that grid reads off', async () => {
-    const save = vi.fn<Api['cues']['save']>(async () => {})
+    const save = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
     const accept = vi.fn<Api['gridReviews']['accept']>(async () => true)
     const { gridAudit } = setup({ bpm: 120, firstMs: 0.4 }, READ, save, null, {
       list: async () => ({ entries: [], accepted: {} }),
@@ -583,7 +583,7 @@ describe('Auto saving the grid it fitted', () => {
   // saving a closer one by itself is nobody's look at the track: with the entry closed, the
   // grid and cues of before Surco could not be recovered any more.
   it('keeps the entry of a grid Surco adjusted before, on the grid it has just saved', async () => {
-    const save = vi.fn<Api['cues']['save']>(async () => {})
+    const save = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
     const entry: GridReviewEntry = {
       collection: '',
       contentId: '103',
@@ -648,7 +648,7 @@ describe('Auto saving the grid it fitted', () => {
   // Nobody saw the track without the grid: the program may well hold it. Told as failed, the
   // grid went back on screen as unsaved and the way back to the one it replaced was never kept.
   it('keeps the way back when it cannot tell whether the program took the grid', async () => {
-    const save = vi.fn<Api['cues']['save']>(async () => {})
+    const save = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
     setup(LATE, () => (save.mock.calls.length > 0 ? FITTED : READ), save)
     window.api.cues.settle = vi.fn<Api['cues']['settle']>(async () => {
       throw new Error('busy')
@@ -687,6 +687,7 @@ describe('Auto saving the grid it fitted', () => {
         grid: req.grid,
         gridFingerprint: req.gridFingerprint,
       }
+      return { skipped: [] }
     })
     setup(LATE, READ, save)
     window.api.cues.queued = vi.fn<Api['cues']['queued']>(async () => waiting)
@@ -830,7 +831,7 @@ describe('Auto judging the fit before it touches the grid', () => {
   // The grid the DJ changed while Surco measured is not the one that was judged, so it is
   // not taken as good in To review either.
   it('takes nothing as good when the DJ touched the track while Surco measured', async () => {
-    const save = vi.fn<Api['cues']['save']>(async () => {})
+    const save = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
     const accept = vi.fn<Api['gridReviews']['accept']>(async () => true)
     const { gridAudit } = setup({ bpm: 120, firstMs: 0.4 }, READ, save, null, {
       list: async () => ({ entries: [], accepted: {} }),
@@ -1000,6 +1001,7 @@ describe('undoing the grid Auto saved', () => {
     let taken = 0
     const save = vi.fn<Api['cues']['save']>(async () => {
       taken++
+      return { skipped: [] }
     })
     setup(LATE, () => (taken % 2 === 1 ? FITTED : READ), save)
     await ready()
@@ -1042,7 +1044,7 @@ describe('undoing the grid Auto saved', () => {
   // Changed in the program since, the grid Auto saved will never go back: with the way back
   // still kept, the undo button and ⌘Z went on doing nothing, and said nothing.
   it('says the grid could not go back once the track was changed, and leaves no undo that does nothing', async () => {
-    const save = vi.fn<Api['cues']['save']>(async () => {})
+    const save = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
     let inProgram = (): TrackCues => (save.mock.calls.length > 0 ? FITTED : READ)
     setup(LATE, () => inProgram(), save)
     await ready()

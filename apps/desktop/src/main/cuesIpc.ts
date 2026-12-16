@@ -5,6 +5,7 @@ import type { CueFlow } from '../shared/cueFlows'
 import { CUE_PROGRAMS, type CueProgram, type LibraryProgram, programOf } from '../shared/djProgram'
 import type { GridAudit, GridAuditPriority } from '../shared/gridAudit'
 import type { GridFit } from '../shared/gridEdit'
+import { analysedOtherAudio } from '../shared/otherAudio'
 import type { CommentMode } from '../shared/phraseCount'
 import type {
   CopyReason,
@@ -42,6 +43,20 @@ export function registerCuesIpc(host: {
 } {
   const sourceOf = (contentId: string) => host.sources[programOf(contentId)]
   const queueOf = (contentId: string) => sourceOf(contentId)?.queue ?? null
+  // Every write to a program for a track passes here, whatever path in the page made it: one
+  // whose program analysed another audio, as main reads it now, is not written into that
+  // analysis. A length not known lets the write through, as nothing can be shown.
+  const otherAudioOf = async (contentIds: string[]): Promise<Set<string>> => {
+    const told = await Promise.all(
+      contentIds.map(async (id) => {
+        const read = await sourceOf(id)
+          ?.trackCues(id)
+          .catch(() => null)
+        return read && analysedOtherAudio(read) ? id : null
+      }),
+    )
+    return new Set(told.filter((id): id is string => id !== null))
+  }
   ipcMain.handle('cues:trackCues', async (_e, contentId: string): Promise<TrackCues | null> => {
     const source = sourceOf(contentId)
     return source ? source.trackCues(contentId) : null
@@ -147,45 +162,63 @@ export function registerCuesIpc(host: {
   ipcMain.handle('cues:settle', async (_e, contentId: string): Promise<void> => {
     await host.settle?.(programOf(contentId))
   })
-  ipcMain.handle('cues:save', async (_e, reqs: SaveCuesRequest[]) => {
-    if (host.closed?.()) throw new Error('Surco is quitting')
-    for (const req of reqs) {
-      const program = programOf(req.contentId)
-      if (!host.sources[program]) throw new Error(`${program} has no cue source`)
-    }
-    const targets = CUE_PROGRAMS.flatMap((program) => {
-      const target = host.sources[program]
-      const mine = reqs.filter((r) => programOf(r.contentId) === program)
-      return target && mine.length > 0 ? [{ ...target, program, mine }] : []
-    })
-    if (targets.length > 0)
-      host.beginMoment?.(
-        'cues',
-        targets.map((t) => t.program),
-      )
-    for (const t of targets) {
-      t.queue.enqueue(t.mine.map((req) => ({ ...req, id: randomUUID(), kind: 'cues' })))
-      for (const req of t.mine)
-        if (req.provisional && t.program === 'rekordbox')
-          host.provisional.add({ contentId: req.contentId, label: req.label, wanted: req.wanted })
-      t.applyQuietly()
-    }
-  })
+  // restores: putting back a grid or undoing the one Auto saved writes what the program held
+  // before, so it goes through even on another audio.
+  ipcMain.handle(
+    'cues:save',
+    async (
+      _e,
+      asked: SaveCuesRequest[],
+      { restores = false }: { restores?: boolean } = {},
+    ): Promise<{ skipped: string[] }> => {
+      if (host.closed?.()) throw new Error('Surco is quitting')
+      for (const req of asked) {
+        const program = programOf(req.contentId)
+        if (!host.sources[program]) throw new Error(`${program} has no cue source`)
+      }
+      const other = restores ? new Set<string>() : await otherAudioOf(asked.map((r) => r.contentId))
+      if (host.closed?.()) throw new Error('Surco is quitting')
+      const reqs = asked.filter((r) => !other.has(r.contentId))
+      const targets = CUE_PROGRAMS.flatMap((program) => {
+        const target = host.sources[program]
+        const mine = reqs.filter((r) => programOf(r.contentId) === program)
+        return target && mine.length > 0 ? [{ ...target, program, mine }] : []
+      })
+      if (targets.length > 0)
+        host.beginMoment?.(
+          'cues',
+          targets.map((t) => t.program),
+        )
+      for (const t of targets) {
+        t.queue.enqueue(t.mine.map((req) => ({ ...req, id: randomUUID(), kind: 'cues' })))
+        for (const req of t.mine)
+          if (req.provisional && t.program === 'rekordbox')
+            host.provisional.add({ contentId: req.contentId, label: req.label, wanted: req.wanted })
+        t.applyQuietly()
+      }
+      return { skipped: [...other] }
+    },
+  )
   const savingComments = new Set<{ cancelled: boolean; done: Promise<void> }>()
   ipcMain.handle(
     'cues:saveComments',
     async (e: IpcMainInvokeEvent, items: SaveCommentRequest[], toFile: boolean) => {
       if (host.closed?.()) throw new Error('Surco is quitting')
       const target = host.sources.rekordbox
-      const mine = items.filter((item) => programOf(item.contentId) === 'rekordbox')
+      const theirs = items.filter((item) => programOf(item.contentId) === 'rekordbox')
       if (!target) throw new Error('rekordbox has no cue source')
+      // Counted on the other audio's grid, a phrase count says nothing of the file that plays.
+      const other = await otherAudioOf(theirs.map((item) => item.contentId))
+      if (host.closed?.()) throw new Error('Surco is quitting')
+      const mine = theirs.filter((item) => !other.has(item.contentId))
+      const skipped = other.size > 0 ? { skipped: [...other] } : {}
       const failed: string[] = []
       const unwritten: string[] = []
-      if (mine.length === 0) return { failed, unwritten }
+      if (mine.length === 0) return { failed, unwritten, ...skipped }
       host.beginMoment?.('review', ['rekordbox'])
       target.queue.enqueue(mine.map((item) => ({ ...item, id: randomUUID(), kind: 'comment' })))
       target.applyQuietly()
-      if (!toFile) return { failed, unwritten }
+      if (!toFile) return { failed, unwritten, ...skipped }
       let finished = (): void => {}
       const run = { cancelled: false, done: new Promise<void>((r) => (finished = r)) }
       savingComments.add(run)
@@ -208,7 +241,7 @@ export function registerCuesIpc(host: {
         savingComments.delete(run)
         finished()
       }
-      return { failed, unwritten }
+      return { failed, unwritten, ...skipped }
     },
   )
   const cancelComments = (): void => {

@@ -93,6 +93,7 @@ function setup(entries: GridReviewEntry[], reads: Record<string, TrackCues> = {}
   }
   const save = vi.fn<Api['cues']['save']>(async (reqs: SaveCuesRequest[]) => {
     for (const r of reqs) reads[r.contentId] = readOn(r.contentId, OLD, OLD_CUES)
+    return { skipped: [] }
   })
   const api = installApi({
     gridReviews: {

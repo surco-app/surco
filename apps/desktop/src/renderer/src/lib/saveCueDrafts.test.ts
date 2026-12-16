@@ -79,7 +79,7 @@ function setup({
   twins?: Record<string, LibraryTracks>
   traktorCanSave?: boolean
 } = {}) {
-  const save = vi.fn<Api['cues']['save']>(async () => {})
+  const save = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
   const canSave = vi.fn<Api['traktorCanSave']>(async () => traktorCanSave)
   const api = installApi({
     cues: {
@@ -126,6 +126,17 @@ describe('saving every pending draft on quit, with no editor open', () => {
     })
     await expect(saveAllCueDrafts(client, SETTINGS)).resolves.toEqual({ ok: true })
     expect(savedIds(save)).toEqual(['engine:7'])
+    expect([...unsavedCueTracks()]).toEqual(['103'])
+  })
+
+  // Main refuses a write into an analysis of another audio whatever the page knew: the track
+  // it turned away keeps its draft, unsaved, and the others are taken as written.
+  it('keeps unsaved the draft of a track main turned away, the others saved', async () => {
+    const { save, client } = setup()
+    save.mockResolvedValue({ skipped: ['103'] })
+    keep('103', '/m/a.wav')
+    keep('engine:7', '/m/b.wav')
+    await saveAllCueDrafts(client, SETTINGS)
     expect([...unsavedCueTracks()]).toEqual(['103'])
   })
 
@@ -299,7 +310,7 @@ describe('saving every pending draft on quit, with no editor open', () => {
   it('waits for a save already running instead of writing the same drafts twice', async () => {
     const { save, client } = setup()
     let release = (): void => {}
-    save.mockImplementationOnce(() => new Promise<void>((r) => (release = r)))
+    save.mockImplementationOnce(() => new Promise((r) => (release = () => r({ skipped: [] }))))
     keep('103', '/m/a.wav')
     try {
       const first = saveAllCueDrafts(client, SETTINGS)
@@ -318,7 +329,7 @@ describe('saving every pending draft on quit, with no editor open', () => {
   it('saves what was edited after the running save began before saying the cues are safe', async () => {
     const { save, client } = setup()
     let release = (): void => {}
-    save.mockImplementationOnce(() => new Promise<void>((r) => (release = r)))
+    save.mockImplementationOnce(() => new Promise((r) => (release = () => r({ skipped: [] }))))
     keep('103', '/m/a.wav')
     try {
       const first = saveAllCueDrafts(client, SETTINGS)
@@ -337,7 +348,7 @@ describe('saving every pending draft on quit, with no editor open', () => {
   it('keeps a draft edited again while its save runs, so the newer cues are not lost', async () => {
     const { save, client } = setup()
     let release = (): void => {}
-    save.mockImplementationOnce(() => new Promise<void>((r) => (release = r)))
+    save.mockImplementationOnce(() => new Promise((r) => (release = () => r({ skipped: [] }))))
     keep('103', '/m/a.wav')
     try {
       const first = saveAllCueDrafts(client, SETTINGS)
@@ -355,7 +366,7 @@ describe('saving every pending draft on quit, with no editor open', () => {
   it('leaves a track edited again during its save unanswered', async () => {
     const { save, client } = setup()
     let release = (): void => {}
-    save.mockImplementationOnce(() => new Promise<void>((r) => (release = r)))
+    save.mockImplementationOnce(() => new Promise((r) => (release = () => r({ skipped: [] }))))
     keep('103', '/m/a.wav')
     try {
       const first = saveAllCueDrafts(client, SETTINGS)
@@ -374,7 +385,7 @@ describe('saving every pending draft on quit, with no editor open', () => {
   it('takes a track whose draft was discarded during its save as answered', async () => {
     const { save, client } = setup()
     let release = (): void => {}
-    save.mockImplementationOnce(() => new Promise<void>((r) => (release = r)))
+    save.mockImplementationOnce(() => new Promise((r) => (release = () => r({ skipped: [] }))))
     keep('103', '/m/a.wav')
     try {
       const first = saveAllCueDrafts(client, SETTINGS)
@@ -394,7 +405,10 @@ describe('saving every pending draft on quit, with no editor open', () => {
     const { save, client } = setup()
     let fail = (): void => {}
     save.mockImplementationOnce(
-      () => new Promise<void>((_, reject) => (fail = () => reject(new Error('locked')))),
+      () =>
+        new Promise<{ skipped: string[] }>(
+          (_, reject) => (fail = () => reject(new Error('locked'))),
+        ),
     )
     keep('103', '/m/a.wav')
     try {
@@ -440,7 +454,7 @@ describe('saving every pending draft on quit, with no editor open', () => {
   it('keeps a draft the DJ starts on a twin while the flow is written onto it', async () => {
     const { save, client } = setup({ twins: { '/m/a.wav': { traktor: TRAKTOR } } })
     let release = (): void => {}
-    save.mockImplementationOnce(() => new Promise<void>((r) => (release = r)))
+    save.mockImplementationOnce(() => new Promise((r) => (release = () => r({ skipped: [] }))))
     keep('103', '/m/a.wav', flowPlaced())
     try {
       const first = saveAllCueDrafts(client, SETTINGS)

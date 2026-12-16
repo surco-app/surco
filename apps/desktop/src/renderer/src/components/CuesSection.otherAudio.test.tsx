@@ -96,7 +96,7 @@ function setup(
   const accept = vi.fn<Api['gridReviews']['accept']>(async () => true)
   const remove = vi.fn<Api['gridReviews']['remove']>(async () => true)
   const replace = vi.fn<Api['gridReviews']['replace']>(async () => true)
-  const save = vi.fn<Api['cues']['save']>(async () => {})
+  const save = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
   const waveDetail = vi.fn<Api['cues']['waveDetail']>(async () => OWN_WORDS)
   const surcoGrid = vi.fn<Api['cues']['surcoGrid']>(() =>
     own === 'reading'

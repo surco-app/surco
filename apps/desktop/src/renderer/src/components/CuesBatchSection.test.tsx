@@ -83,6 +83,7 @@ function setup(
   })
   const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => {
     calls.push('save')
+    return { skipped: [] }
   })
   const saveComments = vi.fn<Api['cues']['saveComments']>(async () => {
     calls.push('saveComments')
@@ -1376,7 +1377,7 @@ describe('Cues over several selected tracks', () => {
         startDraft([{ ms: bar(8), kind: 1, color: 1 }], 'mine'),
         { path: t.path, label: t.label, fingerprint: 'f0' },
       )
-    const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => {})
+    const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
     installApi({
       cues: {
         twins: vi.fn<Api['cues']['twins']>(async () => ({})),

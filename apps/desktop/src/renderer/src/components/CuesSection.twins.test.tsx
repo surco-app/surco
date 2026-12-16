@@ -69,6 +69,7 @@ function setup(
   })
   const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => {
     calls.push('save')
+    return { skipped: [] }
   })
   const rekordboxCueTwins = vi.fn<Api['cues']['twins']>(async (file) => twins[file] ?? {})
   const api = installApi({

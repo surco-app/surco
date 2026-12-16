@@ -22,6 +22,7 @@ import { flowOutcome, HOT_KINDS } from '../shared/cueRules'
 import type { TrackCues } from '../shared/types'
 import { anlzFile, pqtzSection, pwv5Section } from './anlzFixture'
 import { GRID_DETECTOR } from './beatGrid'
+import type { CueSource } from './cueSource'
 import { registerCuesIpc } from './cuesIpc'
 import { engineCueSource } from './engineCueSource'
 import { analysedTrack } from './enginePerformanceFixture'
@@ -1331,7 +1332,7 @@ describe('registerCuesIpc', () => {
     expect(beatGrid).not.toHaveBeenCalled()
   })
 
-  it("remembers a save made on Surco's grid, so the cues can be moved onto rekordbox's once it analyses the track", () => {
+  it("remembers a save made on Surco's grid, so the cues can be moved onto rekordbox's once it analyses the track", async () => {
     const add = vi.fn()
     registerWithSources({
       collection: () => '/c/master.db',
@@ -1344,7 +1345,7 @@ describe('registerCuesIpc', () => {
       twins: async () => ({}),
     })
     const wanted = [{ ms: 1000, kind: 0, color: null }]
-    handler('cues:save')({}, [
+    await handler('cues:save')({}, [
       {
         contentId: '103',
         path: '/m/a.wav',
@@ -2105,3 +2106,80 @@ describe('registerCuesIpc for Serato tracks', () => {
     expect(queues.rekordbox.drop).not.toHaveBeenCalled()
   })
 })
+
+// Every write to a program passes here, whatever path in the page made it: a track main can
+// tell as analysed on another audio is never written into that analysis, as the page's own
+// checks could be missed by a path that forgot them.
+describe('writes for a track whose program analysed another audio', () => {
+  const OTHER = { analysisMs: 389_170, fileMs: 411_340 }
+  const SAME = { analysisMs: 389_170, fileMs: 389_200 }
+  const setupWrites = () => {
+    const enqueue = vi.fn<RekordboxQueue['enqueue']>(() => true)
+    const writeCommentToFile = vi.fn(async () => true)
+    const reads: Record<string, Partial<TrackCues> | null> = {
+      '104': SAME,
+      '105': OTHER,
+      '106': { analysisMs: 389_170 },
+    }
+    const source = {
+      trackCues: vi.fn(async (id: string) => reads[id] ?? null),
+      queue: queue({ enqueue }),
+      applyQuietly: quietly(),
+    } as unknown as CueSource
+    registerCuesIpc({
+      collection: () => '/c/master.db',
+      flow: () => MY_FLOW,
+      provisional: { add: vi.fn() },
+      twins: async () => ({}),
+      writeCommentToFile,
+      sources: { rekordbox: source, engine: null, traktor: null, serato: null, virtualdj: null },
+    })
+    return { enqueue, writeCommentToFile }
+  }
+  const req = (contentId: string) => ({
+    contentId,
+    path: `/m/${contentId}.wav`,
+    label: contentId,
+    wanted: [{ ms: 1000, kind: 0, color: null }],
+    fingerprint: 'f',
+  })
+  const written = (enqueue: ReturnType<typeof vi.fn>) =>
+    enqueue.mock.calls.flatMap(([ops]) => (ops as { contentId: string }[]).map((o) => o.contentId))
+
+  it('writes the others and tells the track skipped, its length known or not', async () => {
+    const { enqueue } = setupWrites()
+    const result = await handler('cues:save')({}, ['104', '105', '106'].map(req))
+    expect(written(enqueue)).toEqual(['104', '106'])
+    expect(result).toEqual({ skipped: ['105'] })
+  })
+
+  // Putting back a grid, or undoing the one Auto saved, writes what the program held before.
+  it('writes a grid put back, as it restores what was there', async () => {
+    const { enqueue } = setupWrites()
+    const result = await handler('cues:save')({}, [req('105')], { restores: true })
+    expect(written(enqueue)).toEqual(['105'])
+    expect(result).toEqual({ skipped: [] })
+  })
+
+  it('writes no phrase count of it, to the program or the file', async () => {
+    const { enqueue, writeCommentToFile } = setupWrites()
+    const item = (contentId: string) => ({
+      contentId,
+      path: `/m/${contentId}.wav`,
+      label: contentId,
+      count: '8',
+      mode: 'replace',
+    })
+    const result = await handler('cues:saveComments')(
+      fakeCommentEvent(),
+      ['104', '105'].map(item),
+      true,
+    )
+    expect(written(enqueue)).toEqual(['104'])
+    expect(writeCommentToFile).toHaveBeenCalledTimes(1)
+    expect(writeCommentToFile).toHaveBeenCalledWith('/m/104.wav', '8', 'replace')
+    expect(result).toMatchObject({ skipped: ['105'] })
+  })
+})
+
+const fakeCommentEvent = () => ({ sender: { isDestroyed: () => false, send: vi.fn() } })

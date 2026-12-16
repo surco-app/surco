@@ -44,7 +44,7 @@ export async function saveCueDrafts(
   settings: TwinSettings & CollectionSettings,
   pick: (contentId: string) => boolean,
   savable: (contentId: string) => boolean,
-  opts: { answered?: boolean | ((contentId: string) => boolean) } = {},
+  opts: { answered?: boolean | ((contentId: string) => boolean); restores?: boolean } = {},
 ): Promise<CueDraftsSaved | null> {
   await forgetStaleDrafts(client)
   const mine = draftsToSave().filter((r) => pick(r.contentId))
@@ -70,10 +70,15 @@ export async function saveCueDrafts(
     (id) => (mineIds.has(id) && isAnswered(id) ? sent.get(id) : undefined),
   )
   const programs = programsOfSave(reqs)
+  const restores = opts.restores ? { restores: true } : undefined
+  let skipped = new Set<string>()
   const saved = await askToApply(programs)
-    .then(() => window.api.cues.save(reqs))
+    .then(() => window.api.cues.save(reqs, restores))
     .then(
-      () => true,
+      (result) => {
+        skipped = new Set(result.skipped)
+        return true
+      },
       () => false,
     )
   if (!saved) return programs.length === 1 ? { ok: false, program: programs[0] } : { ok: false }
@@ -87,9 +92,10 @@ export async function saveCueDrafts(
   // keeps its draft and stays unanswered: its pending cues are not what was written. One
   // whose draft was discarded meanwhile has no other cues than the written ones.
   const now = new Map(keptDrafts().map((d) => [d.contentId, d.draft]))
+  // A track main turned away was not written, and keeps its draft.
   const settled = reqs
     .map((r) => r.contentId)
-    .filter((id) => !now.has(id) || now.get(id) === sent.get(id))
+    .filter((id) => !skipped.has(id) && (!now.has(id) || now.get(id) === sent.get(id)))
   for (const id of settled) if (isAnswered(id)) keepAutoMarkAnswered(id)
   // The DJ's save of a track is their look at it, grid included: what Surco adjusted or set
   // aside there is answered, as from the editor. Not a twin's, written with nobody looking.
@@ -98,7 +104,11 @@ export async function saveCueDrafts(
   if (looked.length > 0)
     forgetGridReviews(client, settings, looked).catch((error) => window.api.logError(String(error)))
   forgetDrafts(settled)
-  return { ok: true, mine, draftOf: (contentId) => sent.get(contentId) }
+  return {
+    ok: true,
+    mine: mine.filter((r) => !skipped.has(r.contentId)),
+    draftOf: (contentId) => sent.get(contentId),
+  }
 }
 
 export type CueDraftsSaveAll = { ok: true } | { ok: false; program?: DjProgram }

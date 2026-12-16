@@ -46,7 +46,7 @@ const READ: TrackCues = {
 // there answers the checkbox, not the cue editor around it.
 describe('CuesSection with focus on a checkbox', () => {
   it('marks no cue on Enter pressed on a checkbox inside the editor', async () => {
-    const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => {})
+    const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
     installApi({
       cues: {
         trackCues: vi.fn<Api['cues']['trackCues']>(async () => READ),
@@ -85,7 +85,7 @@ describe('CuesSection with focus on a checkbox', () => {
 
 describe('CuesSection drops', () => {
   it('keeps one drop when the same position is added twice', async () => {
-    const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => {})
+    const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
     installApi({
       cues: {
         trackCues: vi.fn<Api['cues']['trackCues']>(async () => READ),

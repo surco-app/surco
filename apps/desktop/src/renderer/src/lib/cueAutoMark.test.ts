@@ -86,7 +86,7 @@ function setup({
       queued: vi.fn<Api['cues']['queued']>(async (id) => queued[id] ?? null),
       waveDetail: vi.fn<Api['cues']['waveDetail']>(async (id) => (id in words ? words[id] : WORDS)),
       dropInput: vi.fn<Api['cues']['dropInput']>(async (id) => dropInputs[id] ?? null),
-      save: vi.fn<Api['cues']['save']>(async () => {}),
+      save: vi.fn<Api['cues']['save']>(async () => ({ skipped: [] })),
     },
     cueProfile: vi.fn<Api['cueProfile']>(async () => ({
       profile,
