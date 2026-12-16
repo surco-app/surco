@@ -291,14 +291,14 @@ const AUDIT_WINDOW_BEATS = 16
 const AUDIT_STEP_BEATS = 8
 // Read in whole 192nds of a beat, a window's reading moved in steps of 2.4 ms at 128 BPM: a grid
 // floored to the millisecond tipped a step in one case in six, and a hit between two rises
-// swung from one to the other. The window is read with its bins laid at fourteen offsets, a
-// fourteenth of a bin apart, and the readings averaged: each moves only when its own edges are
+// swung from one to the other. The window is read with its bins laid at twelve offsets, a
+// twelfth of a bin apart, and the readings averaged: each moves only when its own edges are
 // crossed, so together they move with the beats, and on average they read where the whole-bin
 // reading did over every place its bins could fall, which is what the tolerance and the sure
 // ratio were set on. A parabola through the peak, or bins shared between neighbours, read the
-// asymmetric rise of a kick 0.4 to 1.7 ms earlier than that. Fewer than fourteen left a step
-// past a millisecond over dense kicks; more cost time for nothing measured.
-const AUDIT_OFFSETS = 14
+// asymmetric rise of a kick 0.4 to 1.7 ms earlier than that. What is left is a step of a
+// twelfth of a bin, 0.2 ms at 128 BPM; each offset more costs some 0.65 ms of a 25 ms audit.
+const AUDIT_OFFSETS = 12
 const AUDIT_SUB_BINS = FINE_BINS * AUDIT_OFFSETS
 
 // An intro or outro with no kick still has hats, bass and percussion, often played a little
@@ -335,6 +335,25 @@ function runningTotals(sub: Float64Array): Float64Array {
   return out
 }
 
+// risesOf over means already taken, as an array: called through a closure for every bin, it
+// took a third of the audit's time across the offsets. The sums run in the same order, so the
+// rises are the same to the last bit.
+function risesIn(means: Float64Array): number[] {
+  const reach = (2 * FINE_BINS) / BINS
+  const rises = new Array<number>(FINE_BINS)
+  for (let b = 0; b < FINE_BINS; b++) {
+    let rise = 0
+    for (let k = 1; k <= reach; k++) {
+      const up = b + k
+      const down = b - k
+      rise +=
+        means[up < FINE_BINS ? up : up - FINE_BINS] - means[down < 0 ? down + FINE_BINS : down]
+    }
+    rises[b] = rise
+  }
+  return rises
+}
+
 // One window read with its bins laid from an offset of a fraction of a bin: the sums of those bins, as the
 // whole-bin audit took them, from the sub-bins they cover.
 function readAtOffset(
@@ -357,10 +376,10 @@ function readAtOffset(
     return (bin: number): number =>
       means[bin < 0 ? bin + FINE_BINS : bin < FINE_BINS ? bin : bin - FINE_BINS]
   }
-  const [level, low, click] = [meanOf(0), meanOf(1), meanOf(2)]
+  const [level, low] = [meanOf(0), meanOf(1)]
   const { best, chosen, steepest, scored } = hitBin(
-    risesOf(level, FINE_BINS),
-    risesOf(click, FINE_BINS),
+    risesIn(logMeans[0]),
+    risesIn(logMeans[2]),
     level,
     low,
   )
@@ -379,7 +398,7 @@ function readAtOffset(
   return {
     phase: (best + 0.5 - offset / AUDIT_OFFSETS) / FINE_BINS - 0.5,
     sure: !(second > 0 && scored[steepest] / second < FINE_SURE_RATIO),
-    kick: Math.max(...risesOf(low, FINE_BINS)),
+    kick: Math.max(...risesIn(logMeans[1])),
   }
 }
 
@@ -405,8 +424,11 @@ function kickedWindows(
     for (let k = i; k < i + AUDIT_WINDOW_BEATS; k++) {
       const beat = beatsMs[k]
       const period = beatsMs[k + 1] - beat
-      const from = Math.max(0, Math.floor((beat - period / 2 - leadMs) / msPerFrame))
-      const to = Math.min(levels.length, Math.floor((beat + period / 2 - leadMs) / msPerFrame))
+      // The frames from the first half beat on, up to the next: flooring started on the frame
+      // before it, which fell outside the beat and was skipped, and so one frame of every
+      // off-beat went unheard, a different one for every 1.45 ms the grid moved.
+      const from = Math.max(0, Math.ceil((beat - period / 2 - leadMs) / msPerFrame))
+      const to = Math.min(levels.length, Math.ceil((beat + period / 2 - leadMs) / msPerFrame))
       for (let f = from; f < to; f++) {
         const sub = Math.floor(((f * msPerFrame + leadMs - beat) / period + 0.5) * AUDIT_SUB_BINS)
         if (sub < 0 || sub >= AUDIT_SUB_BINS) continue

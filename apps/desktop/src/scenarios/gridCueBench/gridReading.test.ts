@@ -100,6 +100,30 @@ describe('the reading of a grid', () => {
     expect(Math.abs(mean - -1.12)).toBeLessThan(0.3)
   }, 60_000)
 
+  // A kick on the beat and a sixteenth of nearly its strength: the whole-bin audit was sure of
+  // which one is the beat in some windows and dropped the rest, about two in five kept over
+  // where its bins could fall. A window sure at only a few of the offsets is one the old audit
+  // mostly dropped; counting it would put readings of a coin toss into the median, and the
+  // «Rejilla mal» tolerance was set without them.
+  it('keeps a window where two hits compete as often as the whole-bin reading kept it', () => {
+    const { pcm, truth } = heard(128, 201.3, TEXTBOOK, { denseOffKick: true })
+    let kept = 0
+    let total = 0
+    for (let halves = 0; halves <= 30; halves++) {
+      const lateMs = halves / 2
+      const audit = auditGrid(
+        pcm,
+        TEMPO_SAMPLE_RATE,
+        truth.map((ms) => ms + REKORDBOX_BEAT_AFTER_RISE_MS + lateMs),
+        0,
+      )
+      kept += audit.windows.length
+      total += audit.total
+    }
+    expect(kept / total).toBeGreaterThan(0.34)
+    expect(kept / total).toBeLessThan(0.46)
+  }, 60_000)
+
   // The tolerance is 10 ms: a grid 9.6 ms late and the same grid 10.4 ms late must read 0.8 ms
   // apart, so the verdict changes there and only there.
   it('follows a grid moved by less than a millisecond near the tolerance by as much as it moved', () => {
@@ -120,6 +144,28 @@ describe('the reading of a grid', () => {
       expect((before ?? 0) - (after ?? 0)).toBeLessThan(1.1)
     }
   })
+
+  // A beat's frames were taken from the one at or before its first half beat, and that frame
+  // fell before the beat and was skipped, so one frame of each off-beat went unheard; which one
+  // changed with every 1.45 ms the grid moved. Where an off-beat sound competes with the kick,
+  // that hole tipped readings a whole bin and the median swayed by 0.9 ms while the grid moved
+  // by a few tenths, landing the reading either side of the tolerance by where the frames fell.
+  it('holds a clean kick still while the grid moves across the tolerance', () => {
+    const { pcm, truth } = heard(128, 250.37, CLEAN, {})
+    const residuals: number[] = []
+    for (let tenths = 60; tenths <= 130; tenths++) {
+      const lateMs = tenths / 10
+      const median = medianOf(
+        readingOf(
+          pcm,
+          truth.map((ms) => ms + REKORDBOX_BEAT_AFTER_RISE_MS + lateMs),
+        ),
+      )
+      if (median !== null) residuals.push(median + lateMs)
+    }
+    expect(residuals).toHaveLength(71)
+    expect(Math.max(...residuals) - Math.min(...residuals)).toBeLessThan(0.3)
+  }, 60_000)
 
   // Kicks on every sixteenth, the louder one on the beat: each window chose between two rises,
   // and hearing them in whole steps tipped the choice back and forth as the grid moved by a
