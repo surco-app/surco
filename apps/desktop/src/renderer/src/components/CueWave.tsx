@@ -62,6 +62,7 @@ const shownOf = (view: { fromMs: number; toMs: number }, durationMs: number) => 
 export function CueWave({
   wave,
   grid,
+  ticks = true,
   quantize = 'beat',
   durationMs,
   cues,
@@ -91,6 +92,8 @@ export function CueWave({
 }: {
   wave: CueWaveColumn[] | null
   grid: { ms: number; beat: number }[]
+  // Off where the grid is not of the audio drawn: its phrase ticks would sit at the wrong times.
+  ticks?: boolean
   quantize?: CueQuantize
   durationMs: number
   cues: WaveCue[]
@@ -236,9 +239,9 @@ export function CueWave({
       ),
     [wave, overviewBars, slim, detail],
   )
-  const ticks = useMemo(
+  const tickMarks = useMemo(
     () =>
-      barLines(grid)
+      (ticks ? barLines(grid) : [])
         .filter((_, i) => i % PHRASE_BARS === 0)
         .map((b, i) => (
           <span
@@ -254,7 +257,7 @@ export function CueWave({
             }`}
           />
         )),
-    [grid, durationMs],
+    [ticks, grid, durationMs],
   )
   if (grid.length === 0) {
     return (
@@ -340,7 +343,7 @@ export function CueWave({
           />
         )}
         {waveSvg}
-        {ticks}
+        {tickMarks}
         {cursorMs !== undefined && (
           <span
             data-testid="cue-wave-cursor"

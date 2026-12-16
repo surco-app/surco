@@ -67,6 +67,7 @@ import {
   zoneAt,
 } from '../../../shared/gridEdit'
 import { type GridReviewEntry, readsAsLeft } from '../../../shared/gridReview'
+import { analysedOtherAudio } from '../../../shared/otherAudio'
 import { hotCueColor } from '../../../shared/rekordboxCueColors'
 import type { ToReviewEntry } from '../../../shared/toReview'
 import type {
@@ -724,6 +725,7 @@ function Editing({
   headerSlot,
   saveEcho,
   provisional,
+  ownWords,
   replaced,
   gridReview,
   actionsRef,
@@ -754,6 +756,8 @@ function Editing({
   headerSlot: HTMLElement | null
   saveEcho: ReturnType<typeof useCueSaveEcho>
   provisional?: SurcoGrid
+  // Surco's own overview of the file, for a track whose program analysed another audio.
+  ownWords?: Uint16Array | null
   replaced?: ToReviewEntry
   gridReview?: GridReviewEntry
   actionsRef?: { current: CueActions | null }
@@ -772,6 +776,8 @@ function Editing({
   const flows = settings.cueFlows
   const active = activeCueFlow(settings)
   const quantize: CueQuantize = provisional ? 'beat' : quantizeOf(read, settings.cueQuantize)
+  // Cues found or saved here would sit on the grid and phrases of another audio.
+  const otherAudio = analysedOtherAudio(read)
   const programBeats = useMemo(() => read.grid.map((b) => b.ms), [read.grid])
   const programGrid = useMemo(
     () => (provisional ? null : editableGridOf(read.grid)),
@@ -874,8 +880,6 @@ function Editing({
   })
   const gridOff =
     gate === null ? null : tr(gate, { program: LIBRARY_NAME[programOf(cue.contentId)] })
-  // Cues found or saved here would sit on the grid and phrases of another audio.
-  const otherAudio = gate === 'editor.cues.grid.otherAudio'
   const fitRead = useQuery({ ...gridFitQuery(cue.contentId), enabled: false })
   const fitting = fitRead.isFetching
   const noKicks = fitRead.status !== 'pending' && !fitting && !fitRead.data
@@ -1101,8 +1105,8 @@ function Editing({
   useEffect(() => {
     if (menu === null) setHoverMs(null)
   }, [menu])
-  const { data: rekordboxWords } = useCueWaveDetail(cue.contentId, !provisional)
-  const words = provisional ? provisional.words : rekordboxWords
+  const { data: rekordboxWords } = useCueWaveDetail(cue.contentId, !provisional && !otherAudio)
+  const words = provisional ? provisional.words : otherAudio ? ownWords : rekordboxWords
   const { readsAudio, fixedColour, collectionGate, callsNote, runningNote } = cueProgramOf(
     cue.contentId,
   )
@@ -2866,6 +2870,7 @@ function Editing({
             offGrid={offGridKeys}
             wave={read.wave}
             grid={grid}
+            ticks={!otherAudio}
             quantize={quantize}
             durationMs={read.durationMs}
             cues={waveCues}
@@ -2894,7 +2899,7 @@ function Editing({
     <CueWaveDetail
       offGrid={offGridKeys}
       source={source}
-      grid={grid}
+      grid={otherAudio ? [] : grid}
       cues={waveCues}
       selected={state.selected}
       head={head}
@@ -3755,7 +3760,8 @@ export function CuesSection({
   const { data: queued } = useQueuedCues(cue.contentId)
   const wantsSurcoGrid = !!read && !read.analysed && cueProgramOf(cue.contentId).surcoGrid
   const { colourHelp, provisionalHelp } = cueProgramOf(cue.contentId)
-  const { data: surco } = useSurcoGrid(cue.contentId, wantsSurcoGrid)
+  const otherAudio = !!read && analysedOtherAudio(read)
+  const { data: surco } = useSurcoGrid(cue.contentId, wantsSurcoGrid || otherAudio)
   const provisional = wantsSurcoGrid && surco ? surco : undefined
   const replaced = replacedEntryOf(
     useReplacedTracks(),
@@ -3763,7 +3769,14 @@ export function CuesSection({
     programOf(cue.contentId),
   )
   const replacedShift = replaced ? shiftShownIn(replaced, programOf(cue.contentId)) : null
-  const shown = read && provisional ? { ...read, analysed: true, grid: provisional.grid } : read
+  // The program's wave and phrases are of another audio: the editor draws the file that plays,
+  // on its own length, as Surco reads it.
+  const shown =
+    read && provisional
+      ? { ...read, analysed: true, grid: provisional.grid }
+      : read && otherAudio && read.fileMs
+        ? { ...read, durationMs: read.fileMs, wave: null, sections: [] }
+        : read
   const { maximized: whole, setMaximized } = useMaximizedSection()
   const maximized = open && whole === 'cues'
   const unsaved = useUnsavedCueTracks().has(cue.contentId)
@@ -3898,6 +3911,7 @@ export function CuesSection({
         key={`${draftKey}|${round}|${refusedHere?.n ?? 0}`}
         read={shown}
         provisional={provisional}
+        ownWords={otherAudio ? (surco?.words ?? null) : undefined}
         replaced={replaced}
         gridReview={gridReview}
         queued={queued}
