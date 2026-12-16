@@ -1559,7 +1559,12 @@ function Editing({
   // minimising or maximising starts from the kick and not from a grid part way.
   // So too while an Accept waits for its verdict: the editor mounted anew reads the kept draft
   // before this one is gone, so it already holds what the DJ accepted.
-  const keptAsAccepted = acceptedAsItIs(state)
+  // Worked out again only when what it rests on changes, so the effect below keeps it once.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: stillOnBar reads the suggestions from a ref, which proposals stands for
+  const keptAsAccepted = useMemo(
+    () => acceptedAsItIs(state),
+    [judgedAccept, state, ctx, batchOf, proposals],
+  )
   useEffect(() => {
     if (jumpTarget)
       keepDraft(

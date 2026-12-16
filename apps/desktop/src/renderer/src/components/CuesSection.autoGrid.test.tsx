@@ -644,6 +644,24 @@ describe('Accept while it judges', () => {
     expect(save).not.toHaveBeenCalled()
   })
 
+  // A suggestion he removed after the press is an answer too: it does not come back in the draft.
+  it('keeps in the draft of the track he left only the suggestions still on the bar', async () => {
+    dropProposals.mockReturnValue(
+      [128000, 256000, 384000].map((ms) => ({ ms, sure: true, quietBars: 8 })),
+    )
+    const { release, judged, show } = await pressed()
+    fireEvent.mouseEnter(screen.getByTestId('cue-wave-suggestion-hit-256000'))
+    fireEvent.click(screen.getByTestId('cue-wave-suggestion-drop-256000'))
+    show('104')
+    await release()
+    await vi.mocked(judgeAuto).mock.results[judged]?.value
+    await new Promise((r) => setTimeout(r, 20))
+    expect(autoMarkAnswered('103')).toBe(true)
+    show('103')
+    await waitFor(() => expect(placed()).toEqual(expect.arrayContaining([128000, 384000])))
+    expect(placed()).not.toContain(256000)
+  })
+
   it('places what the DJ accepted on the grid as it is when he leaves full screen before the verdict', async () => {
     const { release } = await pressed([], true)
     fireEvent.click(screen.getByTestId('section-maximize'))
