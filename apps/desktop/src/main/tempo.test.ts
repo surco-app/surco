@@ -111,6 +111,17 @@ describe('detectBpm', () => {
     expect(offBy(result?.bpm, 140)).toBeLessThan(0.0001)
   })
 
+  it('keeps walking to a far multiple the beat still carries, though only in part', () => {
+    // A break from 80 to 175 s leaves the 128th multiple carried only by the kicks on both
+    // sides of it: its peak keeps 0.22 to 0.25 of the beat's height. It is still the beat, and
+    // reading it pins the tempo to 0.0002 %; stopping before it reads 0.002 to 0.004 % off,
+    // up to 10 ms by the end of four minutes.
+    for (const bpm of [140, 142.06]) {
+      const result = detectBpm(brokenClickTrain(bpm, 240, 80, 175, 4), SR)
+      expect(offBy(result?.bpm, bpm), `${bpm}`).toBeLessThan(0.00001)
+    }
+  })
+
   it('does not hop an octave while refining a combed tempo', () => {
     // A 200 BPM record folds to 100 at the coarse step and a half-time 87 stays 87; the
     // refinement only sharpens that period, it never trades it for half or double.

@@ -167,8 +167,10 @@ export function detectBpm(samples: Float32Array, sampleRate: number): BpmResult 
   // multiples pair kicks on one side with the break on the other: no beat is left there, the
   // window takes a noise wiggle near zero, and a 140 track read as 140.16. The walk stops at
   // the last multiple still carried by the beat. Measured on the bench and on broken click
-  // trains, a multiple with no beat left stays at 0.09 or under and a steady track keeps 0.43
-  // or more; the 0.15 between them leaves a tempo change, at 0.22 or more, walking as before.
+  // trains, a far peak with no beat behind it stays at 0.09 or under, a steady track keeps 0.42
+  // or more and the bench's tempo changes 0.22 or more. A real peak the beat barely covers, on
+  // a sparse track or a slow ramp, can also sit under 0.15; stopping before it costs under
+  // 0.003 %.
   const beatPeak = smoothAt(bestLag)
   let period = interpolate(acfAt, bestLag, acfAt(bestLag))
   let k = 1
