@@ -269,6 +269,35 @@ const GRID_RECIPES: Recipe[] = [
         'src/renderer/src/lib/gridAdjust.ts:207): nothing is saved and no split is offered.',
     },
   },
+  // A real track (Music After Death, Di Carlo Roller Mix, 151 BPM) whose music comes back 175 ms
+  // later after a pause before its chorus: 0.44 of a beat, so the off-beat hats after the pause
+  // land 24 ms from where the kicks were before it. Read as an off-beat, the step puts the
+  // grid after the pause on the hats, half a beat off the kicks. The batch leaves the grid
+  // of one tempo for the DJ, and the split the editor lays has to follow the kicks.
+  {
+    id: 'near-half-beat-phase-jump',
+    bpm: 151,
+    firstBeatMs: 75,
+    sections: [
+      { kind: 'kicks', bars: 8 },
+      { kind: 'drop', bars: 24 },
+      { kind: 'break', bars: 14 },
+      { kind: 'drop', bars: 32 },
+      { kind: 'outro', bars: 8 },
+    ],
+    tempo: [{ kind: 'splice', atBar: 39, ms: 175 }],
+    programGrid: { kind: 'nominalTempo' },
+    expect: { before: 'shifted', ...SPLIT_ASIDE },
+    knownGap: {
+      grid:
+        'Every reading past a quarter beat is folded half a beat: the fit readings in ' +
+        'measuredSteady (src/shared/gridEdit.ts:328), the audit windows in kickedWindows ' +
+        '(src/main/beatGrid.ts:455) and the check in heardWindows (src/shared/gridAudit.ts:78). ' +
+        'The 175 ms step reads as -24 ms, so the split the editor lays puts the kicks after the ' +
+        'pause half a beat off, and on one tempo the audit cannot see that the fit it saves is ' +
+        'worse.',
+    },
+  },
   // A real track with an analog master that wanders some 10 ms either side of
   // the tempo on the record, back and forth, and speeds up to ~142.17 in its outro, read by
   // rekordbox at one tempo and 24 ms off in parts. Ramps up and down a quarter BPM every twelve
