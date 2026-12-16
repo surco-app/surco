@@ -291,6 +291,10 @@ Es la lista de trabajo para el siguiente proyecto. Cada punto dice qué no vigil
 - Los borradores de una pasada del lote de rejilla se ven un momento mientras corre. El botón «Guardar N pistas en rekordbox» y las marcas de sin guardar de la lista los cuentan, y quitarlos pide mover dónde guarda la pasada su estado. Ese botón queda desactivado mientras corre, así que no puede pisar el guardado de la pasada.
 - La rejilla guardada de rekordbox se lee de PQTZ en milisegundos enteros truncados, y rekordbox guarda las fracciones en PQT2, un bloque que `src/main/rekordboxCues.ts:191-202` ya abre. Una pista con el análisis propio de rekordbox sin tocar puede leerse fuera en Surco y bien con decimales, y entonces Auto dice que no la puede mejorar. Queda por estudiar si leer PQT2 para la rejilla guardada.
 - Un ajuste que deja de leerse mejor al guardarse en milisegundos enteros. No hay receta, porque el fallo vive en cómo lee la app la rejilla guardada. Lo vigilan las pruebas de `src/renderer/src/lib/gridAdjust.test.ts`.
+- Con rejillas en milisegundos enteros cada golpe corta su tramo con su propio periodo (`src/main/beatGrid.ts:430-431`), así que en el filo entre dos golpes un frame puede quedar fuera o contarse dos veces. Medido, no mueve ninguna lectura.
+- Con bajo a contratiempo y semicorcheas a 136 BPM la auditoría que lee en continuo da por seguras 6 puntos menos de ventanas que la de bins enteros, 0,520 frente a 0,578.
+- El mínimo de ventanas oídas (`src/shared/gridAudit.ts:42`) salta con una sola ventana. En la colección real dos pistas pasaron a sin medir por una ventana. Suavizarlo pasaría por contar cada ventana como sus desplazamientos seguros entre 12, solo para ese mínimo.
+- La prueba que fija la media de la lectura («reads on average where the whole-bin reading did») distingue unos 0,3 ms y solo mira una alineación, la de su pista a 128 BPM.
 
 ## Script de corpus real
 
