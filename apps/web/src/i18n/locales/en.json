@@ -282,9 +282,9 @@
             "d": "Hot cues A to H and CALLs, on rekordbox's waveform and grid. Drag them, they snap to the bar or the beat, and you can undo. Zooming in shows every beat in detail, measured from the audio itself, and Play starts at once. Pick a flow, like Mix in 64, Mix in 32 or one of your own built from blocks or learned from your collection, and hovering over the waveform shows a ghost of what it would place. One click places it and tells you what doesn't fit. Auto mark suggests where each track drops, on several at once too. It learns how you mark from the cues you already placed and the ones you save, and sets what it's sure of apart from what it doubts. And if you mark the CALLs in rekordbox, Surco places your flow's hot cues when you close it. On a track rekordbox hasn't analyzed yet you work on Surco's grid, and once rekordbox analyzes it, your cues move onto its own. Letters follow track order, and if each letter is a fixed pad for you, turn it off in Settings. If the same track is in Traktor, Engine DJ, Serato or VirtualDJ, saving places the flow there too, on its grid and around its cues. Written to rekordbox after a backup."
           },
           {
-            "t": "Cues off the grid",
-            "s": "Pulls out the tracks whose cues don't land on the grid's beat.",
-            "d": "When you open them, the editor tells you which cues are off and by how much, and “Onto the beat” moves them onto their beat in one go. In rekordbox, Traktor and Engine DJ, Surco measures every cue against the track's grid and tells you how many tracks drift. You choose how many ms counts in the cue settings, 5, 10 or 20 ms. 10 by default."
+            "t": "Bad cues",
+            "s": "Pulls out the tracks with a cue off the beat, before the music starts or off the 1 of the bar.",
+            "d": "Each row tells you why. When you open them, the editor tells you which cues are off and by how much, and “Onto the beat” moves them onto their beat in one go. In rekordbox, Traktor and Engine DJ, Surco measures every cue against the track's grid and tells you how many tracks drift. You choose how many ms counts in the cue settings, 5, 10 or 20 ms. 10 by default."
           },
           {
             "t": "The grid, in place",
@@ -1145,7 +1145,7 @@
           "Auto mark suggests, it doesn't decide. Sure suggestions show a solid line and doubtful ones a dashed line.",
           "With several tracks selected you mark and save them all at once.",
           "Engine DJ, Traktor, Serato and VirtualDJ get the hot cues only. In Traktor they go on buttons 2 to 8, since 1 is its grid.",
-          "The “Cues off the grid” filter pulls out the tracks with a cue that misses the beat."
+          "The “Bad cues” filter pulls out the tracks with a cue off the beat, in the silence or off the 1 of the bar."
         ],
         "shot": "rekordbox-en.webp",
         "shotCaption": "Auto mark suggests where the track drops, with your flow ready to accept."
@@ -1498,7 +1498,7 @@
         "filters": {
           "silence": "Silence to trim",
           "noCues": "No cues",
-          "offGrid": "Cues off the grid"
+          "offGrid": "Bad cues"
         }
       }
     },
