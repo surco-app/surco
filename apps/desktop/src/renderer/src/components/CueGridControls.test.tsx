@@ -52,7 +52,7 @@ function setup(over: Partial<React.ComponentProps<typeof CueGridControls>> = {})
 const lastGrid = (onChange: ReturnType<typeof setup>) => onChange.mock.calls.at(-1)?.[0]
 
 describe('CueGridControls', () => {
-  // Without ×2 and ×½ the whole deck line needs 1,209 px at most (Japanese), so the fine tools
+  // Without ×2 and ×½ the whole deck line needs 1,215 px at most (Japanese), so the fine tools
   // fold only below 1,216 px: at the old 1,260 they hid behind a button in windows that fit them.
   // Measured in the app the line is 73 px narrower than the window, so that is a 1,289 px window.
   it('folds the fine tools only when the deck line is narrower than the tools need', () => {
