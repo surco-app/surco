@@ -3887,6 +3887,16 @@ export function CuesSection({
     otherAudio && !changedSince && gridEntry && isAdjusted(gridEntry) ? gridEntry : undefined
   const saveEcho = useCueSaveEcho(cue)
   const [round, setRound] = useState(0)
+  // A draft made before the track was told apart sits on the timeline of another audio, and
+  // nothing of it was written: it goes once the track is told, as a discard does, saying
+  // nothing, as the notice already says what is wrong with the track. Told once: the draft a
+  // grid put back makes afterwards is the way back, and stays.
+  const unsavedNow = useLatest(unsaved)
+  useEffect(() => {
+    if (!otherAudio || !unsavedNow.current) return
+    forgetDraft(cue.contentId)
+    setRound((n) => n + 1)
+  }, [otherAudio, cue.contentId, unsavedNow])
   // Kept here and not in the editor: a save Auto made by itself passes through the program's
   // queue, which mounts the editor anew, and the one that made the save is gone when the
   // program's answer is known. Each refusal mounts it once more, on the draft put back.

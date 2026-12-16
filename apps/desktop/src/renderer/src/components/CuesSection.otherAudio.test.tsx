@@ -434,6 +434,26 @@ describe('the editor on a track whose program analysed another audio', () => {
     expect(save.mock.calls[0][0][0]).toMatchObject({ contentId: '103', grid: { anchorMs: 40 } })
   })
 
+  // Made before the track was told apart, the draft sits on the timeline of another audio and
+  // nothing of it was written: it goes the moment the track is told, and the track is no longer
+  // unsaved. The notice already says what is wrong with the track.
+  it('forgets a draft made before the track was told apart, leaving it saved', async () => {
+    let told = false
+    const { client } = setup(() => (told ? READ : { ...READ, fileMs: undefined }))
+    await maximize()
+    fireEvent.click(screen.getByTestId('cues-pad-B'))
+    await waitFor(() => expect([...unsavedCueTracks()]).toEqual(['103']))
+    told = true
+    act(() => {
+      client.setQueryData(waveformOptions('/m/g.wav', 'urgent').queryKey, {
+        durationSec: 411.34,
+      } as WaveformResult)
+    })
+    expect(await screen.findByTestId('grid-review-notice')).toBeInTheDocument()
+    await waitFor(() => expect([...unsavedCueTracks()]).toEqual([]))
+    expect(screen.queryByTestId('cues-unsaved')).toBeNull()
+  })
+
   // Auto saved a grid, and the track turned out to be analysed on another audio: taking that
   // save back restores what the program held, so the undo stays offered and goes through.
   it('takes back the grid Auto saved, from the undo button', async () => {

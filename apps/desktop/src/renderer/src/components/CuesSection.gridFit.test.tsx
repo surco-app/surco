@@ -469,7 +469,7 @@ describe('Auto saving the grid it fitted', () => {
     keepDraft('103', '103|f0|null', startDraft([], 'mine'), target)
     const { gridFit, save } = setup(LATE, other)
     await ready()
-    await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByTestId('cues-unsaved')).toBeNull())
     const why = 'rekordbox analysed other audio. Analyse it again there.'
     for (const control of ['cues-fit-grid', 'cues-auto-mark', 'cues-save']) {
       expect(screen.getByTestId(control)).toBeDisabled()
