@@ -543,6 +543,20 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     expect(window.api.gridReviews.add).not.toHaveBeenCalled()
   })
 
+  // Once the volume is back the track is heard again: a fit of before kept for the session
+  // would leave Auto answering that there is nothing to measure until Surco is opened again.
+  it('judges a track again once its file is heard, after a run that only had an older fit', async () => {
+    const { client, save } = saving(
+      { '201': readOn('201', LATE) },
+      { fits: { '201': { ...ON_KICKS, stale: true } } },
+    )
+    await runGridBatch(client, [targetOf('201')], settings)
+    window.api.cues.gridFit = vi.fn<Api['cues']['gridFit']>(async () => ON_KICKS)
+    await runGridBatch(client, [targetOf('201')], settings)
+    expect(gridAdjusts().get('201')?.kind).toBe('adjusted')
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+
   it('writes the adjusted grids in one save and leaves nothing pending', async () => {
     const { client, save } = saving({ '201': readOn('201', LATE), '202': readOn('202', ON_TIME) })
     const targets = ['201', '202'].map(targetOf)

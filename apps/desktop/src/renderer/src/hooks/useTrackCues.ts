@@ -45,10 +45,15 @@ export const cueDropInputQuery = (contentId: string) => ({
   gcTime: HEAVY_PROBE_GC_MS,
 })
 
+// A fit or a reading an older detector left came back because the file could not be heard
+// (a volume not mounted): kept for the session, it would stand after the volume is back.
+const keptUnlessOld = (data: { stale?: boolean } | null | undefined): number =>
+  data?.stale ? 0 : Number.POSITIVE_INFINITY
+
 export const gridFitQuery = (contentId: string) => ({
   queryKey: ['rekordbox-grid-fit', contentId],
   queryFn: () => window.api.cues.gridFit(contentId),
-  staleTime: Number.POSITIVE_INFINITY,
+  staleTime: ({ state }: { state: { data?: GridFit | null } }) => keptUnlessOld(state.data),
 })
 
 // What the cue editor reads from the file a track points at and from the program's analysis
@@ -153,7 +158,7 @@ export function useCueWaveFine(
 export const gridAuditQuery = (contentId: string, beats: number[]) => ({
   queryKey: ['grid-audit', contentId, beatsKey(beats)],
   queryFn: () => gridAuditOf(contentId, beats, 'high'),
-  staleTime: Number.POSITIVE_INFINITY,
+  staleTime: ({ state }: { state: { data?: GridAudit | null } }) => keptUnlessOld(state.data),
 })
 
 export function useGridAudit(
