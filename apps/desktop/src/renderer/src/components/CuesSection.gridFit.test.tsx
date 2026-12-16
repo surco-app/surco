@@ -13,6 +13,7 @@ import type { QueuedCues, TrackCues } from '../../../shared/types'
 import '../i18n'
 import { resetEditorSections } from '../hooks/useEditorSections'
 import { trackCuesQuery } from '../hooks/useTrackCues'
+import { waveformOptions } from '../hooks/useWaveform'
 import { forgetAutoSavedGrid } from '../lib/autoSavedGrid'
 import {
   autoMarkAnswered,
@@ -487,6 +488,24 @@ describe('Auto saving the grid it fitted', () => {
     const other = { ...READ, analysisMs: 389_170, fileMs: 411_340 }
     const { save } = setup(LATE, other)
     await ready()
+    const target = { path: '/m/x.wav', label: 'x', fingerprint: 'f0' }
+    keepDraft('104', '104|f0|null', startDraft([], 'mine'), target)
+    keepDraft('105', '105|f0|null', startDraft([], 'mine'), target)
+    fireEvent.click(screen.getByTestId('cues-clear-all'))
+    fireEvent.click(await saveAllItem())
+    await waitFor(() => expect(save).toHaveBeenCalled())
+    expect(save.mock.calls[0][0].map((r) => r.contentId).sort()).toEqual(['104', '105'])
+  })
+
+  // Surco is still reading the length that tells this track's analysis apart: its changes wait
+  // as they do for its own Save, and the others are written.
+  it('leaves out of Save all the track whose file length Surco is still reading', async () => {
+    const { save, client } = setup(LATE, { ...READ, analysisMs: 389_170 })
+    window.api.waveform = () => new Promise(() => {})
+    await ready()
+    act(() => {
+      void client.prefetchQuery(waveformOptions('/m/g.wav', 'urgent'))
+    })
     const target = { path: '/m/x.wav', label: 'x', fingerprint: 'f0' }
     keepDraft('104', '104|f0|null', startDraft([], 'mine'), target)
     keepDraft('105', '105|f0|null', startDraft([], 'mine'), target)

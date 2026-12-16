@@ -2385,7 +2385,9 @@ function Editing({
   )
   const copy = copyOf(cue.contentId)
   const savesInAll = (contentId: string) =>
-    savable(contentId) && !readsOtherAudio(queryClient, contentId)
+    savable(contentId) &&
+    !readsOtherAudio(queryClient, contentId) &&
+    !(lengthPending && contentId === cue.contentId)
   const unsavedTracks = [...unsavedSet].filter(savesInAll).length
   const [savingAll, setSavingAll] = useState(false)
   const saveAll = async () => {
