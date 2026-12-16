@@ -8565,7 +8565,7 @@ describe('App source playlists', () => {
           liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
             Object.fromEntries(ids.map((id) => [id, { cues: [], fingerprint: 'f0' }])),
           ),
-          save: vi.fn(async () => {}),
+          save: vi.fn(async () => ({ skipped: [] })),
           saveComments,
         },
         onCueProfileChanged: () => () => {},
@@ -8630,7 +8630,7 @@ describe('App source playlists', () => {
           liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
             Object.fromEntries(ids.map((id) => [id, { cues: [], fingerprint: 'f0' }])),
           ),
-          save: vi.fn(async () => {}),
+          save: vi.fn(async () => ({ skipped: [] })),
           saveComments,
         },
         onCueProfileChanged: () => () => {},
@@ -8697,7 +8697,7 @@ describe('App source playlists', () => {
           liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
             Object.fromEntries(ids.map((id) => [id, { cues: [], fingerprint: 'f0' }])),
           ),
-          save: vi.fn(async () => {}),
+          save: vi.fn(async () => ({ skipped: [] })),
         },
         onCueProfileChanged: () => () => {},
         getSettings: vi
