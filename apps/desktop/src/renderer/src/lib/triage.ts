@@ -344,7 +344,10 @@ function isOffGrid(track: TrackItem, facts: FilterFacts): boolean {
 
 function hasBadGrid(track: TrackItem, facts: FilterFacts): boolean {
   const check = facts.gridCheck(track)
-  return Boolean(check && needsGridFix(check, facts.gridTolerance) && !facts.gridAccepted(track))
+  // A file replaced in place keeps the fingerprint the DJ accepted, on an analysis of another
+  // audio: what he accepted is not what the program holds now.
+  const accepted = facts.gridAccepted(track) && check?.kind !== 'otherAudio'
+  return Boolean(check && needsGridFix(check, facts.gridTolerance) && !accepted)
 }
 
 function hasNoCues(track: TrackItem): boolean {

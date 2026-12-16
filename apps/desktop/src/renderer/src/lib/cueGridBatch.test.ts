@@ -1022,6 +1022,16 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     expect(gridAdjusts().get('201')?.kind).toBe('adjusted')
   })
 
+  it('sets aside as other audio a grid the DJ accepted, once its analysis is of another audio', async () => {
+    const reads = {
+      '201': { ...readOn('201', LATE), analysisMs: DURATION_MS, fileMs: DURATION_MS * 1.06 },
+    }
+    const { client } = saving(reads)
+    reviews.accepted = { [gridReviewKey(ref('201'))]: 'g0' }
+    await adjustGrids(client, [targetOf('201')], settings)
+    expect(gridAdjusts().get('201')).toEqual({ kind: 'review', reason: { kind: 'otherAudio' } })
+  })
+
   // The entry said «for you to review by hand» of a grid that has since been put right: the
   // list went on asking the DJ to look at a track with nothing left to look at.
   it('takes out of To review a track it had set aside and now finds on the beats or adjusts', async () => {

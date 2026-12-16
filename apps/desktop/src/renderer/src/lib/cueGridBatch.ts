@@ -181,7 +181,12 @@ export async function adjustGrids(
     }
     if (reviews.accepted.has(contentId)) {
       const read = await client.fetchQuery(trackCuesQuery(contentId)).catch(() => null)
-      if (read && acceptedGrid(reviews, contentId, read.gridFingerprint)) {
+      // A file replaced in place keeps the fingerprint the DJ accepted, on another audio.
+      if (
+        read &&
+        !analysedOtherAudio(read) &&
+        acceptedGrid(reviews, contentId, read.gridFingerprint)
+      ) {
         keepGridAdjust(contentId, { kind: 'fine' })
         continue
       }
