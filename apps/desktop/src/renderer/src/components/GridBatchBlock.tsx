@@ -129,6 +129,8 @@ export function GridBatchBlock({
   // reconciles what the grids are with what a past run did. What Surco saved or set aside
   // is told by its entry in To review, so it reads the same after a restart.
   const rowOf = ({ contentId }: AutoMarkTarget, check: GridCheck | null | undefined) => {
+    // The run walks only tracks off the beats, and says what it did to each once it is over.
+    if (run?.ids.has(contentId)) return 'off'
     const entry = entryOf.get(contentId)
     if (entry) return isAdjusted(entry) ? 'adjusted' : 'aside'
     if (pending.has(contentId)) return 'pending'

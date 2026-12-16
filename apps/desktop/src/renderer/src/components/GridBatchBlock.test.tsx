@@ -334,6 +334,58 @@ describe('Grid over several selected tracks', () => {
     expect(await screen.findByTestId('grid-batch-save-failed')).toBeInTheDocument()
   })
 
+  // The run keeps each grid it adjusted as a draft and saves them all once the last track is
+  // done. Those drafts showed as adjusted and unsaved, with a Save greyed by the run, for the
+  // moment before its own save: a state nobody could act on.
+  it('shows the tracks it walks as they were until the run is over, never as pending', async () => {
+    let saveNow = () => {}
+    const { keepPending } = setup()
+    adjustGrids.mockImplementation(async (_client, picked) => keepPending(picked[0]))
+    saveAdjustedGrids.mockImplementation(async () => {
+      await new Promise<void>((resolve) => {
+        saveNow = resolve
+      })
+      forgetDraft('201')
+      await window.api.gridReviews.add([adjustedEntry('201')])
+      return { saved: true, notListed: 0 }
+    })
+    fireEvent.click(screen.getByTestId('grid-batch-adjust'))
+    await waitFor(() => expect(saveAdjustedGrids).toHaveBeenCalled())
+    expect(screen.queryByTestId('grid-batch-pending')).toBeNull()
+    expect(screen.getByTestId('grid-batch-show')).toHaveTextContent('Fuera de los golpes1')
+    await act(async () => saveNow())
+    expect(await screen.findByTestId('grid-batch-adjusted')).toHaveTextContent(
+      'Ajustadas y guardadas1',
+    )
+  })
+
+  // Saved, a grid is told by its entry in To review, which the block reads again only once the
+  // store says it changed. Between the end of the run and that reading the saved track showed
+  // as off the beats again.
+  it('ends the run only once it has read back the entries of what it saved', async () => {
+    let readNow = () => {}
+    setup()
+    saveAdjustedGrids.mockImplementation(async () => {
+      const list = window.api.gridReviews.list
+      window.api.gridReviews.list = async () => {
+        await new Promise<void>((resolve) => {
+          readNow = resolve
+        })
+        return list()
+      }
+      await window.api.gridReviews.add([adjustedEntry('201')])
+      return { saved: true, notListed: 0 }
+    })
+    fireEvent.click(screen.getByTestId('grid-batch-adjust'))
+    await waitFor(() => expect(saveAdjustedGrids).toHaveBeenCalled())
+    await act(async () => {})
+    expect(screen.getByTestId('grid-batch-progress')).toBeInTheDocument()
+    await act(async () => readNow())
+    await waitFor(() => expect(screen.queryByTestId('grid-batch-progress')).toBeNull())
+    expect(screen.getByTestId('grid-batch-adjusted')).toBeInTheDocument()
+    expect(screen.queryByTestId('grid-batch-show')).toBeNull()
+  })
+
   // The grids are saved in the program and To review knows nothing of them: the block is the
   // only place left to say so.
   it('says how many saved grids could not be written down in To review, until the next run', async () => {
