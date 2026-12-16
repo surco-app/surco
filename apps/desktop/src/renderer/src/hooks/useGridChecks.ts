@@ -6,13 +6,7 @@ import type { QueuedCues, TrackCueRow } from '../../../shared/types'
 import { appliedGrid } from '../lib/appliedGrid'
 import { cueProgramOf } from '../lib/cuePrograms'
 import { keptOnSurcoGrid, subscribeCueDrafts } from '../lib/cueSession'
-import {
-  auditCheckOf,
-  beatsKey,
-  gridAuditOf,
-  measuredCheckOf,
-  onGridHeard,
-} from '../lib/gridAuditCheck'
+import { beatsKey, gridAuditOf, measuredCheckOf, onGridHeard } from '../lib/gridAuditCheck'
 import { gridGate } from '../lib/gridGate'
 import { queuedCuesQuery, trackCuesQuery } from './useTrackCues'
 
@@ -33,6 +27,9 @@ const reads = new Map<string, GridRead | null>()
 const queues = new Map<string, QueuedCues | null>()
 const checks = new Map<string, GridCheck | null>()
 const auditing = new Set<string>()
+// Readings shown as the old detector left them, by check key, to be heard again once every row
+// of the list has its reading.
+const renewals = new Map<string, { contentId: string; beats: number[]; kicks: number[] }>()
 const pending = new Set<string>()
 const stale: string[] = []
 let draining = false
@@ -76,6 +73,7 @@ export function resetGridChecks(): void {
   queues.clear()
   checks.clear()
   auditing.clear()
+  renewals.clear()
   pending.clear()
   stale.length = 0
   notify()
@@ -103,8 +101,28 @@ async function audit(
 ): Promise<void> {
   if (checks.has(key) || auditing.has(key)) return
   auditing.add(key)
-  checks.set(key, await auditCheckOf(contentId, beats, 'low', kicks))
+  const heard = await gridAuditOf(contentId, beats, 'low').catch(() => null)
+  checks.set(key, measuredCheckOf(heard, kicks))
+  if (heard?.stale) renewals.set(key, { contentId, beats, kicks })
   auditing.delete(key)
+}
+
+// A track that cannot be heard now keeps the reading it had.
+async function renew(
+  key: string,
+  { contentId, beats, kicks }: { contentId: string; beats: number[]; kicks: number[] },
+): Promise<void> {
+  const heard = await gridAuditOf(contentId, beats, 'renew').catch(() => null)
+  if (!heard || heard.stale) return
+  checks.set(key, measuredCheckOf(heard, kicks))
+  noticeMeasured()
+}
+
+function nextRenewal(): [string, { contentId: string; beats: number[]; kicks: number[] }] | null {
+  const [first] = renewals
+  if (!first) return null
+  renewals.delete(first[0])
+  return first
 }
 
 // The sweep keeps the reading an older detector left, so a grid the editor or the batch has
@@ -229,7 +247,12 @@ export function useGridChecks(entries: [string, string][], active: boolean): Gri
       for (;;) {
         if (stopped) return
         const contentId = next()
-        if (contentId === undefined) return
+        if (contentId === undefined) {
+          const renewal = nextRenewal()
+          if (!renewal) return
+          await renew(...renewal)
+          continue
+        }
         pending.add(contentId)
         await measure(client, contentId)
         pending.delete(contentId)

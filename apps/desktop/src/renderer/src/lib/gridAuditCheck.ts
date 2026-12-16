@@ -1,4 +1,9 @@
-import { checkOfAudit, type GridAudit, type GridCheck } from '../../../shared/gridAudit'
+import {
+  checkOfAudit,
+  type GridAudit,
+  type GridAuditPriority,
+  type GridCheck,
+} from '../../../shared/gridAudit'
 
 type Heard = (contentId: string, beats: number[], audit: GridAudit | null) => void
 const heard = new Set<Heard>()
@@ -15,7 +20,7 @@ export function onGridHeard(listener: Heard): () => void {
 export async function gridAuditOf(
   contentId: string,
   beats: number[],
-  priority: 'high' | 'low',
+  priority: GridAuditPriority,
   asWritten = false,
 ): Promise<GridAudit | null> {
   const audit = asWritten
