@@ -65,10 +65,10 @@ See the sketches, page «Final». In words:
 | rekordbox | 8 (A to H) | yes | yes |
 | Traktor | 7 (pads 2 to 8; pad 1 is the grid marker) | no (decided 29/10: Traktor gets hot cues only) | yes |
 | Engine DJ | 8 | no | yes |
-| Serato DJ | 8 | no | yes |
-| VirtualDJ | 8 | no | yes |
+| Serato DJ | 8 | no | no (its writer refuses any grid) |
+| VirtualDJ | 8 | no | no (its writer refuses any grid) |
 
-The writers already drop CALLs and report `cues-calls-dropped` (`engineCuesWrite.ts`, `seratoCuesWrite.ts`, `virtualdjCuesWrite.ts`). What does not fit is counted in the plan and listed on the result, once per batch, never per track. Traktor cue types (Fade-in, Fade-out, Load) become plain hot cues elsewhere; this is not shown (it loses nothing the other program could hold). A Traktor loop becomes a loop where the destination has loops.
+The writers already drop CALLs and report `cues-calls-dropped` (`engineCuesWrite.ts`, `seratoCuesWrite.ts`, `virtualdjCuesWrite.ts`). What does not fit is counted in the plan and listed on the result, once per batch, never per track. Traktor cue types (Fade-in, Fade-out, Load) become plain hot cues elsewhere; this is not shown (it loses nothing the other program could hold). Loops do not travel: no cue writer takes a loop today (`WantedCue` has no length). Corrected 16/12 while planning; it was my line, not a decision of Vicent's.
 
 ## Approaches
 
@@ -86,9 +86,18 @@ Both on copies, never on Vicent's libraries (see memory: rekordbox only on a cop
 ## Builder questions settled (my calls, for Vicent to check)
 
 - **Which grid travels:** the source program's grid, because the source's cues sit on it. It replaces the destination's grid on a track already there, like the cues (decision 1, «todo igual»).
+- **Serato and VirtualDJ get no grid** and no warning about it: their writers refuse any grid, and the DJ cannot expect one there.
 - **A grid the destination cannot take** (Traktor refuses tempo changes and entries with more than one grid marker; a track the source never analysed has no grid): the cues still travel, the grid does not, and the plan counts it in a folded warning («N sin rejilla»).
 - **Cues without a slot:** a Traktor cue without a pad (`HOTCUE -1`) becomes a CALL in rekordbox and is dropped elsewhere (counted with the CALLs). 8 hot cues into Traktor's 7 pads: H is dropped, nothing is renumbered, as the sketch says.
 - **A file that is twice in the destination** (`libraryTracksIn` marks it ambiguous): neither «ya está» nor «nueva»; it is skipped and counted in a folded warning. Adding it would make a third entry, and rekordbox already refuses such files.
+
+## Two passes (found while planning)
+
+A cue write names the destination's track id and the fingerprint of its current cues (`SaveCuesRequest`), so cues for a track the destination does not have yet cannot be queued with its addition. The run is two passes through the destination's queue:
+1. Add the new tracks, and write cues and grid of the tracks already there.
+2. Once pass 1 is applied: re-read the new tracks' ids, write their cues and grid, and build the playlists (folders, playlists with their tracks; a same-name playlist is deleted and created again).
+
+If the destination is open, pass 1 waits for it to close as today, and pass 2 follows right after. What pass 2 needs is saved in userData, so quitting Surco in between does not lose it.
 
 ## Constraints that already hold
 
