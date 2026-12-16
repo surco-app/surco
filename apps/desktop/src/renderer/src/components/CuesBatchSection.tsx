@@ -29,6 +29,7 @@ import {
 } from '../lib/cueSession'
 import { planTwins, twinSettingsOf } from '../lib/cueTwins'
 import { MENU_SURFACE } from '../lib/floatSurface'
+import { useGridBatchBusy } from '../lib/gridBatchRun'
 import {
   handOverSavedCues,
   type PhrasedComment,
@@ -110,6 +111,9 @@ export function CuesBatchSection({
   const marks = useAutoMarks()
   const unsavedAll = useUnsavedCueTracks()
   const [busy, setBusy] = useState(false)
+  // A grid run saves the tracks it adjusted at its end, and the block's own actions save or
+  // undo them: saved from here meanwhile, a track would go to the program twice.
+  const gridBusy = useGridBatchBusy()
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [saveFailed, setSaveFailed] = useState(false)
   const [phrasing, setPhrasing] = useState(false)
@@ -654,7 +658,7 @@ export function CuesBatchSection({
               <button
                 type="button"
                 data-testid="cues-batch-save"
-                disabled={busy}
+                disabled={busy || gridBusy}
                 onClick={() => void save()}
                 className={PRIMARY}
               >

@@ -23,9 +23,10 @@ import {
   subscribeCueDrafts,
   unsavedCueTracks,
 } from '../lib/cueSession'
+import { runGridBatch } from '../lib/gridBatchRun'
 import type { PhrasedComment } from '../lib/phraseCountBatch'
 import { SettingsProvider } from '../lib/settingsContext'
-import { installApi } from '../test/api'
+import { installApi, testSettings } from '../test/api'
 import { CuesBatchSection } from './CuesBatchSection'
 
 const recordCueEdits = vi.hoisted(() => vi.fn())
@@ -1395,6 +1396,35 @@ describe('Cues over several selected tracks', () => {
       '103',
       'engine:2',
     ])
+  })
+
+  // A grid run saves the tracks it adjusted by itself at its end. Saved from here meanwhile,
+  // the same tracks would go to the program twice, one save on top of the other.
+  it('keeps Save waiting while a grid run goes on, which saves its own tracks', async () => {
+    keepDraft(
+      '103',
+      cueDraftKey('103', 'f0', null),
+      startDraft([{ ms: bar(8), kind: 1, color: 1 }], 'mine'),
+      { path: '/m/a.wav', label: 'Maniac', fingerprint: 'f0' },
+    )
+    const { saveRekordboxCues } = setup()
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    window.api.gridReviews.list = () => gate.then(() => ({ entries: [], accepted: {} }))
+    let run: Promise<unknown> = Promise.resolve()
+    act(() => {
+      run = runGridBatch(new QueryClient(), [TARGETS[1]], testSettings)
+    })
+    await waitFor(() => expect(screen.getByTestId('cues-batch-save')).toBeDisabled())
+    fireEvent.click(screen.getByTestId('cues-batch-save'))
+    expect(saveRekordboxCues).not.toHaveBeenCalled()
+    await act(async () => {
+      release()
+      await run
+    })
+    await waitFor(() => expect(screen.getByTestId('cues-batch-save')).toBeEnabled())
   })
 })
 
