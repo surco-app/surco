@@ -263,6 +263,9 @@ Es la lista de trabajo para el siguiente proyecto. Cada punto dice qué no vigil
   El arreglo es un registro de revisión que no borre la entrada (`src/renderer/src/lib/gridReviewActions.ts:52-62`, `src/renderer/src/lib/forgetGridReviews.ts`).
 - La rejilla que el DJ mueve y guarda él queda como revisada cuando el programa la escribe, aunque espere en la cola a que se cierre (`src/main/handGridReview.ts`). El banco no lo mide, porque su lote no se salta las pistas aceptadas. Lo vigilan `handGridReview.test.ts` y `CuesSection.gridReview.test.tsx`.
 
+- La entrada de una pista apartada cuya rejilla ya lee bien se queda en Para revisar tras el 16/12/2026, porque el lote solo recorre las pistas que el botón cuenta y la fila de una pista apartada no es «fuera». Nada fuera del lote concilia una entrada apartada con una lectura nueva, y solo la quita el DJ con Revisada (`src/renderer/src/components/GridBatchBlock.tsx`, `src/renderer/src/lib/cueGridBatch.ts:186`).
+- La entrada de una pista ajustada cuya rejilla cambió después sigue en la fila de ajustadas hasta que el DJ abre la pista, y entonces `retireIfChanged` la retira (`src/renderer/src/components/CuesSection.tsx:3622`). Antes la quitaba el lote al recorrer toda la selección.
+
 - La rejilla de Jetlag. `late-bass-louder` sigue cumpliendo con la banda de clic quitada de la puntuación (`src/main/beatGrid.ts:110`) y con `CLICK_EDGE_HZ` a 40 Hz. La receta no protege el arreglo que nombra.
 - La rejilla de Eternity. `long-stretch-other-tempo` mejora con el seguimiento desactivado (`src/shared/gridEdit.ts:331`). La receta no protege el arreglo que nombra.
 - `STEADY_GAP_MS` (`src/shared/gridEdit.ts:367`). Lo vigilaba `long-gap-with-noise`, y desde el arreglo del refinamiento del tempo esa receta ya no pasa por el escalón que decide, así que subirlo a 30000 no mueve nada. La vigilan dos pruebas de `gridEdit.test.ts`, que fallan con esa misma mutación.
