@@ -67,7 +67,7 @@ import {
   zoneAt,
 } from '../../../shared/gridEdit'
 import { type GridReviewEntry, OTHER_AUDIO_ASIDE, readsAsLeft } from '../../../shared/gridReview'
-import { analysedOtherAudio } from '../../../shared/otherAudio'
+import { analysedOtherAudio, audioUnproven } from '../../../shared/otherAudio'
 import { hotCueColor } from '../../../shared/rekordboxCueColors'
 import type { ToReviewEntry } from '../../../shared/toReview'
 import type {
@@ -732,6 +732,7 @@ function Editing({
   replaced,
   gridReview,
   otherAudioBack,
+  lengthPending = false,
   actionsRef,
   saveThen,
   onSaveThen,
@@ -766,6 +767,9 @@ function Editing({
   gridReview?: GridReviewEntry
   // A grid Surco saved inside the analysis of another audio, which can still be put back.
   otherAudioBack?: GridReviewEntry
+  // Surco is reading the file the program analysed, whose length tells whether that analysis
+  // is of this audio: Auto, Accept and Save wait for it as they wait on any reading.
+  lengthPending?: boolean
   actionsRef?: { current: CueActions | null }
   saveThen: CueSaveThen
   onSaveThen?: (mode: CueSaveThen) => void
@@ -1132,6 +1136,7 @@ function Editing({
     !(otherAudio && contentId === cue.contentId)
   const blocked = collectionGate === 'traktor' && !canSave
   const saveOff = blocked || otherAudio
+  const saveHeld = saveOff || lengthPending
   const { data: otherCollection = null } = useQuery({
     queryKey: ['traktor-collection-in-use', settings.traktorNmlPath],
     queryFn: askCollectionInUse(settings.traktorNmlPath),
@@ -1263,7 +1268,8 @@ function Editing({
         setAutoNote('unanalysed')
       })
   }
-  const autoMarkEnabled = !saveOff && (readsAudio ? !readingAudio : !!words)
+  const autoMarkEnabled = !saveOff && !lengthPending && (readsAudio ? !readingAudio : !!words)
+  const autoReading = readingAudio || lengthPending
   // The audio is read after the DJ may have started: what lands then is only proposed while
   // the draft is still as it opened and nothing has answered the track, or their next Return
   // would accept it instead of marking, and suggestions they removed would come back. A draft
@@ -1365,6 +1371,7 @@ function Editing({
   const acceptProposals = () => {
     if (
       otherAudio ||
+      lengthPending ||
       fitThenAccept ||
       acceptingRef.current ||
       gridDragStart.current ||
@@ -1870,7 +1877,7 @@ function Editing({
     } else if (key.type === 'redo') dispatch({ type: 'redo' })
     else if (key.type === 'save') {
       // A drag still under the mouse is not a grid the DJ has chosen yet.
-      if (!nothingToSave && !saveOff && !saving && !gridDragStart.current) void saveWith(saveThen)
+      if (!nothingToSave && !saveHeld && !saving && !gridDragStart.current) void saveWith(saveThen)
     } else if (key.type === 'zoom') setZoom((z) => zoomStep(z, key.dir))
     else if (key.type === 'pin') pin(key.exact)
     else if (key.type === 'grid-shift' && state.grid && gridOff === null) {
@@ -2404,7 +2411,7 @@ function Editing({
     if (accepting || then === null) return
     saveAfterAccept.current = null
     if (then === 'all') void saveAll()
-    else if (!unchanged && !saveOff) void saveWith(then)
+    else if (!unchanged && !saveHeld) void saveWith(then)
   })
   const savableUnsaved = new Set([...unsavedSet].filter(savesInAll))
   const saveAllLabel = tr(saveAllKey(savableUnsaved), { count: unsavedTracks })
@@ -2468,7 +2475,7 @@ function Editing({
       <button
         type="button"
         data-testid="cues-save"
-        disabled={nothingToSave || saveOff || saving}
+        disabled={nothingToSave || saveHeld || saving}
         data-filled={!nothingToSave}
         aria-label={saveLabel}
         onClick={() => void saveWith(saveThen)}
@@ -2548,7 +2555,7 @@ function Editing({
               onClick={() => {
                 saveMenu.setOpen(false)
                 onSaveThen?.(mode)
-                if (!nothingToSave && !saveOff && !saving) void saveWith(mode)
+                if (!nothingToSave && !saveHeld && !saving) void saveWith(mode)
               }}
               className={`${SPLIT_ITEM} gap-3 whitespace-nowrap ${
                 mode === saveThen ? 'font-medium text-[var(--color-accent)]' : ''
@@ -2680,7 +2687,7 @@ function Editing({
       data-testid="cues-auto-accept"
       aria-label={acceptLabel}
       aria-disabled={!acceptFits || undefined}
-      aria-busy={accepting || undefined}
+      aria-busy={accepting || lengthPending || undefined}
       onClick={() => {
         acceptProposals()
         focusEditor()
@@ -2691,7 +2698,7 @@ function Editing({
         label={otherAudio && gridOff ? gridOff : acceptLabel}
         hint={formatShortcut(['enter'], isMacOS())}
       />
-      {accepting && (
+      {(accepting || lengthPending) && (
         <Loader2
           data-testid="cues-auto-accept-spinner"
           className="absolute inset-0 m-auto h-3 w-3 animate-spin"
@@ -2700,7 +2707,7 @@ function Editing({
       )}
       <span
         data-testid="cues-auto-accept-label"
-        style={accepting ? { visibility: 'hidden' } : undefined}
+        style={accepting || lengthPending ? { visibility: 'hidden' } : undefined}
       >
         {tr('editor.cues.auto.acceptOne')}
       </span>
@@ -2778,7 +2785,7 @@ function Editing({
     <button
       type="button"
       data-testid="cues-auto-mark"
-      aria-busy={readingAudio || undefined}
+      aria-busy={autoReading || undefined}
       disabled={!autoMarkEnabled}
       // Clicked, it would keep the focus and Return would press it again instead of accepting
       // the suggestions, as the grid toggle beside Accept hands it back too.
@@ -2796,12 +2803,12 @@ function Editing({
     >
       {otherAudio && gridOff ? (
         <Tooltip label={gridOff} />
-      ) : readingAudio ? (
+      ) : autoReading ? (
         <Tooltip label={tr('editor.cues.engine.autoReading')} />
       ) : (
         !(readsAudio || words) && <Tooltip label={tr(copy.autoUnanalysed)} />
       )}
-      {readingAudio && (
+      {autoReading && (
         <Loader2
           data-testid="cues-auto-mark-spinner"
           className="absolute inset-0 m-auto h-3 w-3 animate-spin text-fg-faint"
@@ -2810,7 +2817,7 @@ function Editing({
       )}
       <span
         data-testid="cues-auto-mark-label"
-        style={readingAudio ? { visibility: 'hidden' } : undefined}
+        style={autoReading ? { visibility: 'hidden' } : undefined}
         className="flex items-center gap-1.5"
       >
         <svg viewBox="0 0 16 16" className="h-3 w-3 text-[var(--color-accent)]" aria-hidden="true">
@@ -3845,8 +3852,18 @@ export function CuesSection({
   const fileMs = read?.fileMs
   // The read is kept for the session, taken while Surco had no length of the file: the wave
   // Surco draws of it gives one, and the track is read again to be told apart or not.
-  const { data: ownWave } = useQuery({ ...waveformOptions(cue.path, 'urgent'), enabled: false })
-  const waitsForLength = analysisMs !== undefined && !fileMs
+  const { data: ownWave, isFetching: waveReading } = useQuery({
+    ...waveformOptions(cue.path, 'urgent'),
+    enabled: false,
+  })
+  const waitsForLength = audioUnproven({ analysisMs, fileMs })
+  // Held only while a reading that brings the length is under way: a wave Surco is not
+  // drawing, or one that failed, leaves the editor working as it always did.
+  const readingAgain = useQuery({
+    ...trackCuesQuery(cue.contentId),
+    enabled: false,
+  }).isFetching
+  const lengthPending = waitsForLength && (waveReading || readingAgain)
   useEffect(() => {
     if (!waitsForLength || !ownWave) return
     void queryClient.invalidateQueries({ queryKey: trackCuesQuery(cue.contentId).queryKey })
@@ -3978,6 +3995,7 @@ export function CuesSection({
         replaced={replaced}
         gridReview={gridReview}
         otherAudioBack={otherAudioBack}
+        lengthPending={lengthPending}
         queued={queued}
         cue={cue}
         draftKey={draftKey}

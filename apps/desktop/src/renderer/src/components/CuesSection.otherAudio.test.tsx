@@ -11,7 +11,7 @@ import type { TrackCues, WaveformResult } from '../../../shared/types'
 import '../i18n'
 import { resetEditorSections } from '../hooks/useEditorSections'
 import { waveformOptions } from '../hooks/useWaveform'
-import { resetCueSession, unsavedCueTracks } from '../lib/cueSession'
+import { keepAutoMark, resetCueSession, unsavedCueTracks } from '../lib/cueSession'
 import { SettingsProvider } from '../lib/settingsContext'
 import { type ApiOverrides, installApi } from '../test/api'
 import { CuesSection } from './CuesSection'
@@ -418,5 +418,82 @@ describe('the editor on a track whose program analysed another audio', () => {
     fireEvent.click(back)
     await waitFor(() => expect(save).toHaveBeenCalled())
     expect(save.mock.calls[0][0][0]).toMatchObject({ contentId: '103', grid: { anchorMs: 40 } })
+  })
+})
+
+// Surco draws the file's wave as the editor opens, and with it learns the length that tells
+// the program's analysis apart: until it lands, Auto, Accept and Save wait in the state they
+// show while reading a track, rather than write cues that may be on another audio.
+describe('the editor while Surco reads the length of the file', () => {
+  const UNPROVEN: TrackCues = { ...READ, fileMs: undefined }
+  const reading = (client: QueryClient) =>
+    act(() => {
+      void client.prefetchQuery(waveformOptions('/m/g.wav', 'urgent'))
+    })
+  const waveNever: ApiOverrides = { waveform: () => new Promise(() => {}) }
+
+  it('holds Auto mark as reading the track, proposing nothing', async () => {
+    const { client } = setup(UNPROVEN, 'read', 'mine', [], waveNever)
+    await ready()
+    reading(client)
+    const auto = await screen.findByTestId('cues-auto-mark')
+    await waitFor(() => expect(auto).toHaveAttribute('aria-busy', 'true'))
+    expect(auto).toBeDisabled()
+    expect(screen.getByTestId('cues-auto-mark-spinner')).toBeInTheDocument()
+    fireEvent.click(auto)
+    expect(screen.queryByTestId('cues-auto-review')).toBeNull()
+  })
+
+  it('holds Accept as busy, placing nothing', async () => {
+    keepAutoMark('103', {
+      kind: 'proposed',
+      proposals: [{ ms: 128_000, sure: true, quietBars: 8 }],
+    })
+    const { client } = setup(UNPROVEN, 'read', 'mine', [], waveNever)
+    await maximize()
+    reading(client)
+    const accept = await screen.findByTestId('cues-auto-accept')
+    await waitFor(() => expect(accept).toHaveAttribute('aria-busy', 'true'))
+    fireEvent.click(accept)
+    expect([...unsavedCueTracks()]).toEqual([])
+  })
+
+  it('holds Save, writing nothing from the button or the keys', async () => {
+    const { client, save } = setup(UNPROVEN, 'read', 'mine', [], waveNever)
+    await maximize()
+    reading(client)
+    fireEvent.click(screen.getByTestId('cues-pad-B'))
+    await waitFor(() => expect(screen.getByTestId('cues-save')).toBeDisabled())
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 's', metaKey: true })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  // The wave gives the length, and the track is read again with it: the seconds between are
+  // still not known, and a press then would write before the read tells the audio apart.
+  it('holds Auto mark from the wave landing until the track is read again', async () => {
+    let wave = false
+    const { client } = setup((() => (wave ? new Promise(() => {}) : UNPROVEN)) as () => TrackCues)
+    await ready()
+    expect(await screen.findByTestId('cues-auto-mark')).not.toHaveAttribute('aria-busy')
+    wave = true
+    act(() => {
+      client.setQueryData(waveformOptions('/m/g.wav', 'urgent').queryKey, {
+        durationSec: 411.34,
+      } as WaveformResult)
+    })
+    await waitFor(() =>
+      expect(screen.getByTestId('cues-auto-mark')).toHaveAttribute('aria-busy', 'true'),
+    )
+  })
+
+  // A wave Surco is not reading would hold the buttons for good: with no read under way the
+  // editor works as it always did.
+  it('holds nothing when Surco is not reading the file', async () => {
+    setup(UNPROVEN)
+    await ready()
+    const auto = await screen.findByTestId('cues-auto-mark')
+    await waitFor(() => expect(auto).toBeEnabled())
+    expect(auto).not.toHaveAttribute('aria-busy')
   })
 })
