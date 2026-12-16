@@ -1733,9 +1733,10 @@ cuentan en un aviso (`sources.missing*`).
 **Añadidas recientemente** (nuevo en v1.10.0). Va la primera del árbol, con un reloj, y
 lista las pistas que entraron en la colección en los últimos 30 días, de la más nueva a la
 más antigua (`StockDate`, `RECENT`, `rekordboxPlaylists.ts:171`, `:194`). Es de solo lectura: no se
-renombra, no se borra, no se reordena y no se le añaden pistas. Desde v1.34.0, al abrir un
-programa de DJ sin playlist elegida se abre en «Añadidas recientemente», o en «Todas las
-pistas» si no entró nada en los últimos 30 días (`startingPlaylist`, `useSourceBrowser.ts:223`).
+renombra, no se borra, no se reordena y no se le añaden pistas. Al abrir un programa de DJ
+sin playlist elegida se abre en «Todas las pistas», la primera del árbol, y en nada si la
+colección está vacía. Apple Music se sigue abriendo en «Añadidas recientemente», que va
+encima de su biblioteca (`startingPlaylist`, `useSourceBrowser.ts:279`).
 
 **Todas las pistas** (nuevo en v1.16.0). En rekordbox, Engine DJ, Traktor y Serato va justo
 debajo de «Añadidas recientemente» y lista la colección entera, la pista más reciente primero, con el
