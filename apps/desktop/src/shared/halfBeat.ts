@@ -1,0 +1,60 @@
+type Reading = { ms: number; d: number }
+type Run = { from: number; to: number; other: boolean }
+
+// 56 beats is 8 windows of the check: shorter than that, a stretch heard half a beat away is far
+// more likely the detector locking on the off-beat hat than a real phase jump.
+const MIN_RUN_BEATS = 56
+const MIN_SIDE_BEATS = 16
+// In a confusion the hat falls exactly half a beat away, so folded it sits level with its
+// surroundings; a real jump leaves it at another level.
+const SAME_LEVEL_MS = 10
+
+const median = (values: number[]): number => {
+  const sorted = [...values].sort((a, b) => a - b)
+  const mid = Math.floor(sorted.length / 2)
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
+}
+
+const folded = (d: number, period: number): number =>
+  Math.abs(d) > period / 4 ? d - Math.sign(d) * (period / 2) : d
+
+// Readings on either side of the wrap at plus or minus half a beat are the same phase, so the
+// run is "other half" regardless of sign.
+function runsOf(readings: readonly Reading[], period: number): Run[] {
+  const runs: Run[] = []
+  readings.forEach((r, i) => {
+    const other = Math.abs(r.d) > period / 4
+    const last = runs[runs.length - 1]
+    if (last && last.other === other) last.to = i
+    else runs.push({ from: i, to: i, other })
+  })
+  return runs
+}
+
+const beatsOf = (readings: readonly Reading[], run: Run, period: number): number =>
+  (readings[run.to].ms - readings[run.from].ms) / period
+
+export function settleHalves(readings: readonly Reading[], period: number): number[] {
+  const settled = readings.map((r) => folded(r.d, period))
+  const runs = runsOf(readings, period)
+  const levelOf = (run: Run, values: readonly number[]) =>
+    median(values.slice(run.from, run.to + 1))
+  const raw = readings.map((r) => r.d)
+
+  runs.forEach((run, index) => {
+    if (!run.other || beatsOf(readings, run, period) < MIN_RUN_BEATS) return
+    const isSide = (r: Run) => !r.other && beatsOf(readings, r, period) >= MIN_SIDE_BEATS
+    const before = runs.slice(0, index).reverse().find(isSide)
+    const after = runs.slice(index + 1).find(isSide)
+    const sides = [before, after].filter((r): r is Run => r !== undefined)
+    if (sides.length === 0) return
+    const level = levelOf(run, settled)
+    const sideLevels = sides.map((r) => levelOf(r, raw))
+    if (sideLevels.some((l) => Math.abs(level - l) <= SAME_LEVEL_MS)) return
+    const reference = sideLevels[0]
+    const sign =
+      Math.abs(level + period / 2 - reference) <= Math.abs(level - period / 2 - reference) ? 1 : -1
+    for (let i = run.from; i <= run.to; i++) settled[i] += sign * (period / 2)
+  })
+  return settled
+}

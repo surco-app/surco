@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest'
+import { settleHalves } from './halfBeat'
+
+const P = 500
+const BEATS_PER_READING = 4
+
+const at = (index: number, d: number) => ({ ms: index * BEATS_PER_READING * P, d })
+const series = (ds: number[]) => ds.map((d, i) => at(i, d))
+const repeat = (d: number, n: number) => Array.from({ length: n }, () => d)
+
+describe('settleHalves', () => {
+  // Without this a real 0.44 beat phase jump after a pause is folded into a 60 ms slip and the grid is shown as fine.
+  it('reads a sustained jump of 0.44 beat raw', () => {
+    const ds = [...repeat(2, 20), ...repeat(220, 20)]
+    const settled = settleHalves(series(ds), P)
+    expect(settled.slice(20)).toEqual(repeat(220, 20))
+    expect(settled.slice(0, 20)).toEqual(repeat(2, 20))
+  })
+
+  // The detector picking the hat for a stretch must not move the grid: folded, the run is level with its surroundings.
+  it('folds a confusion run that lands level with its surroundings', () => {
+    const ds = [...repeat(3, 20), ...repeat(253, 20), ...repeat(3, 20)]
+    const settled = settleHalves(series(ds), P)
+    expect(settled.slice(20, 40)).toEqual(repeat(3, 20))
+  })
+
+  // A short excursion is a glitch, not a phase jump; keeping it raw would draw a false jump for a few bars.
+  it('folds a short run at another level', () => {
+    const ds = [...repeat(3, 20), ...repeat(200, 5), ...repeat(3, 20)]
+    const settled = settleHalves(series(ds), P)
+    expect(settled.slice(20, 25)).toEqual(repeat(-50, 5))
+  })
+
+  // Readings wrapping between -P/2 and +P/2 are the same phase; splitting the run would shorten it below the threshold.
+  it('keeps readings that wrap around inside one run on the same side', () => {
+    const ds = [...repeat(100, 20), ...repeat(245, 10), ...repeat(-245, 10), ...repeat(100, 20)]
+    const settled = settleHalves(series(ds), P)
+    expect(settled.slice(20, 40)).toEqual([...repeat(245, 10), ...repeat(255, 10)])
+  })
+
+  // A whole track heard half a beat late has no side to compare to; it must be folded as before, not left raw.
+  it('folds when there is no long side of its own', () => {
+    const settled = settleHalves(series(repeat(240, 30)), P)
+    expect(settled).toEqual(repeat(-10, 30))
+  })
+
+  // A drifting tempo that only has a long side after the run still needs a reference to decide against.
+  it('decides by the side after when there is none before', () => {
+    const ds = [...repeat(200, 20), ...repeat(2, 20)]
+    const settled = settleHalves(series(ds), P)
+    expect(settled.slice(0, 20)).toEqual(repeat(200, 20))
+  })
+
+  // Empty or tiny input must not throw in the audit.
+  it('returns an empty list for no readings', () => {
+    expect(settleHalves([], P)).toEqual([])
+  })
+})
