@@ -351,6 +351,31 @@ describe('registerCuesIpc', () => {
     expect(await handler('rekordbox:countCompletable')({})).toBe(0)
   })
 
+  // The count says what closing rekordbox will write, and a track analysed on another audio
+  // gets nothing written.
+  it('counts no track whose analysis is of another audio', async () => {
+    const path = await completableCollection()
+    writeFileSync(
+      join(path, '../share', ANLZ.replace(/\.DAT$/, '.EXT')),
+      anlzFile(pwv5Section(Array.from({ length: 150 * 360 }, () => ({ r: 7, g: 0, b: 0, h: 31 })))),
+    )
+    const host = (fileMs: number) => ({
+      collection: () => path,
+      queue: queue(),
+      applyQuietly: quietly(),
+      flow: () => MY_FLOW,
+      beatGrid: async () => null,
+      words: async () => null,
+      provisional: { add: vi.fn() },
+      twins: async () => ({}),
+      fileMs: async () => fileMs,
+    })
+    registerWithSources(host(411_340))
+    expect(await handler('rekordbox:countCompletable')({})).toBe(0)
+    registerWithSources(host(360_000))
+    expect(await handler('rekordbox:countCompletable')({})).toBe(1)
+  })
+
   it('queues the cues and applies quietly, since "Guardar en rekordbox" never asks', async () => {
     const enqueue = vi.fn<RekordboxQueue['enqueue']>(() => true)
     const applyQuietly = quietly()
@@ -1403,7 +1428,7 @@ describe('registerCuesIpc', () => {
       twins: async () => ({}),
     })
     expect(await handler('cues:trackCues')({}, '103')).toBeNull()
-    expect(handler('rekordbox:countCompletable')({})).toBe(0)
+    expect(await handler('rekordbox:countCompletable')({})).toBe(0)
     expect(await handler('cues:auditionLead')({}, '103')).toBe(0)
   })
 

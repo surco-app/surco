@@ -141,13 +141,16 @@ export function registerCuesIpc(host: {
       return source ? source.gridAudit(contentId, beats, priority, asWritten) : null
     },
   )
-  ipcMain.handle('rekordbox:countCompletable', () => {
+  ipcMain.handle('rekordbox:countCompletable', async () => {
     const path = host.collection()
-    return withCollection(
+    const ops = withCollection(
       path,
-      (db) => completableOps(db, rekordboxShareDir(path), host.flow()).length,
-      0,
+      (db) => completableOps(db, rekordboxShareDir(path), host.flow()),
+      [],
     )
+    if (ops.length === 0) return 0
+    const other = await otherAudioOf(ops.map((op) => op.contentId))
+    return ops.filter((op) => !other.has(op.contentId)).length
   })
   ipcMain.handle('cues:queued', async (_e, contentId: string): Promise<QueuedCues | null> => {
     const source = sourceOf(contentId)

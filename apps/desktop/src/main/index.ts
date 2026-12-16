@@ -58,6 +58,7 @@ import {
 import { errorWithKey } from '../shared/errorKeys'
 import { insideFolder } from '../shared/format'
 import { MEDIA_SCHEME } from '../shared/media'
+import { analysedOtherAudio } from '../shared/otherAudio'
 import { resolveBindings } from '../shared/shortcutDefaults'
 import { chordToAccelerator } from '../shared/shortcuts'
 import type {
@@ -927,12 +928,16 @@ const programQueues = {
         awaiting.state().tracks > 0 ||
         autoMarker.waiting('rekordbox'),
       onClosed: () => {
-        completeOnClose({
+        void completeOnClose({
           enabled: () => getSettings().completeCuesOnClose,
           collection: rekordboxCollectionPath,
           flow: () => activeCueFlow(getSettings()),
           queue: rekordboxQueue,
           unsaved: () => unsavedCueTracks,
+          otherAudio: async (ids) => {
+            const lengths = (await cueSources.rekordbox.lengthsOf?.(ids)) ?? {}
+            return new Set(ids.filter((id) => analysedOtherAudio(lengths[id] ?? {})))
+          },
         })
         adjustProvisionalCues()
         void awaiting.settle()
