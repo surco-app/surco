@@ -401,10 +401,6 @@ function outcomeOf(pass: Pass): Pick<GridMetrics, 'outcome' | 'review'> {
   switch (result.kind) {
     case 'fine':
       return { outcome: 'untouched' }
-    // The fit is the grid the program already stores: the batch saves nothing and takes the
-    // track as fine (cueGridBatch.ts:99-105).
-    case 'same':
-      return { outcome: 'untouched' }
     case 'unmeasured':
       return { outcome: 'unmeasured' }
     case 'adjusted':

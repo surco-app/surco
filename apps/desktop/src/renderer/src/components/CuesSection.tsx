@@ -168,10 +168,8 @@ import { forgetGridReviews } from '../lib/forgetGridReviews'
 import { type GridAdjustResult, judgeAuto, leftForTempo, splitsOneTempo } from '../lib/gridAdjust'
 import { gridAsideReason } from '../lib/gridAsideReason'
 import { auditCheckOf } from '../lib/gridAuditCheck'
-import { gridRefIn } from '../lib/gridCollection'
 import { nextGridGesture, pendingShiftMs, springStep } from '../lib/gridDrag'
 import { gridGate } from '../lib/gridGate'
-import { markHandGrids } from '../lib/handGrid'
 import {
   isAdjusted,
   leftAnew,
@@ -180,6 +178,7 @@ import {
   reviewGrid,
   surcoSavesGrid,
 } from '../lib/gridReviewActions'
+import { markHandGrids } from '../lib/handGrid'
 import { ownsKeystroke } from '../lib/keymap'
 import { ignoreDisabledClick, menuItems, menuStep } from '../lib/menuStep'
 import { formatFixed } from '../lib/numberFormat'
@@ -2119,12 +2118,6 @@ function Editing({
       )
         return null
       if (verdict.kind === 'adjusted') return verdict
-      // The fit is the grid the program already holds, to the millisecond it keeps: nothing to
-      // save, and the grid is taken as good as the batch takes it.
-      if (verdict.kind === 'same')
-        window.api.gridReviews
-          .accept(gridRefIn(settings, fittedOn), read.gridFingerprint)
-          .catch((error) => window.api.logError(String(error)))
       // Still the grid Auto left, or the button would go on asking for a press that changes
       // nothing.
       keepAutoFittedGrid(fittedOn, was)

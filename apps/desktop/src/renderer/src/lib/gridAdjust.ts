@@ -15,8 +15,6 @@ type Fitted =
   // distance was measured: as a number it would be a figure nobody heard.
   | { kind: 'adjusted'; draft: CueDraft; beforeMs: number | null; afterMs: number | null }
   | { kind: 'review'; reason: GridReview }
-  // The fit is the grid the program already stores, and it reads on the kicks.
-  | { kind: 'same' }
 
 export type GridAdjustResult = { kind: 'fine' } | { kind: 'unmeasured' } | Fitted
 
@@ -205,14 +203,9 @@ export async function judgeFitted(input: {
   // «I Believe In Dreams» read as off tempo on the stored beats and on the kicks on the fit,
   // which was those beats with their decimals. Saved, nothing changed, and told as adjusted
   // the track was adjusted again on every run. Nothing to save leaves the DJ with the beats
-  // the program holds, so those are read as the list reads them: off, Auto cannot make the
-  // grid better, and only on the kicks is it taken as good.
-  if (stored && storesTheSame(stored, beats)) {
-    const held = await checkOf(stored, stored)
-    if (held === null || needsGridFix(held, toleranceMs))
-      return { kind: 'review', reason: { kind: 'noBetter', beforeMs, afterMs: worstMsOf(held) } }
-    return { kind: 'same' }
-  }
+  // the program holds, the very grid that read off before: Auto cannot make it better.
+  if (stored && storesTheSame(stored, beats))
+    return { kind: 'review', reason: { kind: 'noBetter', beforeMs, afterMs: beforeMs } }
   // A grid read 5 ms off the kicks on its beats with their decimals and 11 on the same beats
   // rounded to the millisecond, so what is judged is what the save leaves in the program, read
   // as Surco reads it once saved: on its own beats. A fit that is the grid it was given writes

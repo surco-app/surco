@@ -122,7 +122,10 @@ describe('judgeFitted', () => {
   const storedOf = (anchorMs: number) =>
     gridBeats({ bpm: BPM, anchorMs }, DURATION_MS).map((b) => Math.round(b.ms))
 
-  it('says the fit is the same grid when its beats fall on the very milliseconds the program stores', async () => {
+  // The fit would write the very beats the program holds, so what the DJ is left with is the
+  // grid that read off before. Nothing to save is no adjustment: the batch, the filter and the
+  // editor all say Auto cannot make it better, and how far off it still reads.
+  it('sets aside a fit whose beats fall on the very milliseconds the program stores', async () => {
     const draft = draftOn({ bpm: BPM, anchorMs: 15 }, [32, 160])
     const result = await judgeFitted({
       draft,
@@ -130,41 +133,16 @@ describe('judgeFitted', () => {
       was: ctxOf(draft).beats,
       stored: storedOf(15.2),
       grid: { bpm: BPM, anchorMs: 15.2 },
-      before: { kind: 'tempo' },
+      before: { kind: 'measured', medianMs: 9, sustainedMs: 14 },
       otherTempo: false,
       heardBpm: BPM,
       durationMs: DURATION_MS,
       toleranceMs: TOLERANCE_MS,
       checkOf: async () => ({ kind: 'measured', medianMs: 1.1, sustainedMs: -0.4 }),
     })
-    expect(result).toEqual({ kind: 'same' })
-  })
-
-  // The fit would write the very beats the program holds, so what the DJ is left with is the
-  // reading of those beats. Off by the list's own reading, it is no grid to take as good: the
-  // batch, the filter and the editor all say Auto cannot make it better.
-  it('sets aside a fit stored as the program holds it when those held beats read off', async () => {
-    const draft = draftOn({ bpm: BPM, anchorMs: 15 }, [32, 160])
-    const stored = storedOf(15.2)
-    const result = await judgeFitted({
-      draft,
-      ctx: ctxOf(draft),
-      was: ctxOf(draft).beats,
-      stored,
-      grid: { bpm: BPM, anchorMs: 15.2 },
-      before: { kind: 'tempo' },
-      otherTempo: false,
-      heardBpm: BPM,
-      durationMs: DURATION_MS,
-      toleranceMs: TOLERANCE_MS,
-      checkOf: async (beats, kicks) =>
-        beats === stored && kicks === stored
-          ? { kind: 'measured', medianMs: 1.1, sustainedMs: 14 }
-          : { kind: 'measured', medianMs: 1.1, sustainedMs: -0.4 },
-    })
     expect(result).toEqual({
       kind: 'review',
-      reason: { kind: 'noBetter', beforeMs: null, afterMs: 14 },
+      reason: { kind: 'noBetter', beforeMs: 14, afterMs: 14 },
     })
   })
 

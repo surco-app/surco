@@ -19,8 +19,8 @@ import { FILE_TYPES, openRekordboxDb } from '../../main/rekordboxDb'
 import { adjustGrid } from '../../renderer/src/lib/gridAdjust'
 import { startDraft } from '../../shared/cueDraft'
 import { BUNDLED_FLOWS, DEFAULT_CUE_FLOW_ID } from '../../shared/cueFlows'
-import { editableGridOf } from '../../shared/gridEdit'
 import type { GridAudit } from '../../shared/gridAudit'
+import { editableGridOf } from '../../shared/gridEdit'
 import type { TrackCues } from '../../shared/types'
 import { makeRekordbox } from '../rekordboxFixture'
 import { wordsOf } from './bandWords'
@@ -459,26 +459,6 @@ describe('reportOf', () => {
     expect(counts.get('Auto marcar > de ellos fuera del 1 del compás')).toBe(1)
     expect(counts.get('Auto marcar > cues de la pista que movería o quitaría')).toBe(1)
     expect(counts.get('Rejilla propia frente a la bloqueada > el 1 coincide')).toBe(1)
-  })
-
-  // The batch saves nothing for a fit that is the grid rekordbox already stores and takes the
-  // track as fine, so it is left as it is; its own line shows how often that guard fires.
-  it('counts a fit the program already stores as left alone, and apart', () => {
-    const tally = emptyTally('público')
-    for (const outcome of ['untouched', 'same'] as const)
-      addReading(tally, {
-        locked: false,
-        grid: {
-          before: 'tempo',
-          outcome,
-          moveP90Ms: 0.4,
-          otherTempo: false,
-          secondPassMoves: null,
-        },
-      })
-    const counts = countsOf(reportOf(tally, 2).join('\n'))
-    expect(counts.get('Qué haría Auto > la deja como está')).toBe(2)
-    expect(counts.get('Qué haría Auto > de ellas, ajuste igual a lo guardado')).toBe(1)
   })
 
   it('prints the share of each count over its heading with a decimal comma', () => {

@@ -92,13 +92,6 @@ async function adjustOne(
     checkOf: (beats, kicks = read.grid.map((b) => b.ms)) =>
       auditCheckOf(contentId, beats, 'high', kicks),
   })
-  if (result.kind === 'same') {
-    // Surco judged this grid itself and found it on the kicks. Kept as accepted, like one the
-    // DJ takes as it is, the reading of the stored beats stops asking for a fix nobody can
-    // make, in the batch and in the list's filter, until the grid changes.
-    await window.api.gridReviews.accept(gridRefIn(settings, contentId), read.gridFingerprint)
-    return { kind: 'fine' }
-  }
   // A split the batch leaves is still told as locked first: the lock is the DJ's own word.
   const split = result.kind === 'review' && result.reason.kind === 'split'
   if (result.kind !== 'adjusted' && !split) return result

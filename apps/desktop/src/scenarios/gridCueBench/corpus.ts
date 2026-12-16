@@ -244,9 +244,6 @@ export function sampleIds(
 export type Verdict = 'fine' | 'shifted' | 'partial' | 'tempo' | 'unmeasured'
 export type Outcome =
   | 'untouched'
-  // The fit is the grid rekordbox already stores: the batch saves nothing and takes the track as
-  // fine (cueGridBatch.ts:99-105), so it counts as left alone, and apart, to show how often.
-  | 'same'
   | 'saved'
   | 'tempo'
   | 'cueJump'
@@ -339,7 +336,6 @@ export function emptyTally(engine: string): Tally {
     before: { fine: 0, shifted: 0, partial: 0, tempo: 0, unmeasured: 0 },
     outcome: {
       untouched: 0,
-      same: 0,
       saved: 0,
       tempo: 0,
       cueJump: 0,
@@ -455,8 +451,7 @@ export function reportOf(tally: Tally, inCopy: number): string[] {
     row('sin medir', t.before.unmeasured, gridded),
     '',
     'Qué haría Auto',
-    row('la deja como está', t.outcome.untouched + t.outcome.same, gridded),
-    row('de ellas, ajuste igual a lo guardado', t.outcome.same, gridded),
+    row('la deja como está', t.outcome.untouched, gridded),
     row('la guarda', saved, gridded),
     row('la guarda sobre una rejilla bloqueada', t.savedLocked, gridded),
     row('a revisar por otro tempo', t.outcome.tempo, gridded),
@@ -654,8 +649,6 @@ const outcomeOf = (result: GridAdjustResult | { kind: 'gate' }): Outcome => {
   switch (result.kind) {
     case 'fine':
       return 'untouched'
-    case 'same':
-      return 'same'
     case 'adjusted':
       return 'saved'
     case 'review':
