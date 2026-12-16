@@ -136,8 +136,14 @@ export function GridBatchBlock({
     if (pending.has(contentId)) return 'pending'
     if (check === null) return 'unmeasured'
     const fingerprint = gridFingerprintOf(contentId)
-    // A grid the DJ reviewed and took as it is asks for nothing, however it measures.
-    if (fingerprint !== undefined && acceptedGrid(reviews, contentId, fingerprint)) return 'on'
+    // A grid the DJ reviewed and took as it is asks for nothing, however it measures, while its
+    // analysis is of this audio: a file replaced in place keeps the fingerprint.
+    if (
+      check?.kind !== 'otherAudio' &&
+      fingerprint !== undefined &&
+      acceptedGrid(reviews, contentId, fingerprint)
+    )
+      return 'on'
     return check && needsGridFix(check, settings.cueGridTolerance) ? 'off' : 'on'
   }
   const rows = targets.map((t, i) => rowOf(t, checks[i]))

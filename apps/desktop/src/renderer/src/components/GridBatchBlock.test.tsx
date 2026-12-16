@@ -254,6 +254,27 @@ describe('Grid over several selected tracks', () => {
     expect(screen.getByTestId('grid-batch-adjust')).toHaveTextContent('Ajustar 1 pista')
   })
 
+  // Accepted once, the grid was of the audio the row had then: a file replaced in place keeps
+  // that fingerprint, and the DJ's answer said nothing about the audio that plays now.
+  it('sets aside a grid the DJ accepted once its analysis is told of another audio', async () => {
+    fingerprints.set('201', 'g-201')
+    fingerprints.set('202', 'g-202')
+    setup({
+      checks: { '201': { kind: 'otherAudio' }, '202': LATE, '203': ON_BEATS },
+      accepted: { '201': 'g-201', '202': 'g-202' },
+      results: { '201': { kind: 'otherAudio' } },
+    })
+    await waitFor(() =>
+      expect(screen.getByTestId('grid-batch-on')).toHaveTextContent('Con los golpes2'),
+    )
+    expect(screen.getByTestId('grid-batch-show')).toHaveTextContent('Fuera de los golpes1')
+    fireEvent.click(screen.getByTestId('grid-batch-adjust'))
+    expect(await screen.findByTestId('grid-batch-aside')).toHaveTextContent(
+      'Sin tocar, para revisar a mano1',
+    )
+    expect(adjustGrids.mock.calls[0][1].map((t: AutoMarkTarget) => t.contentId)).toEqual(['201'])
+  })
+
   it('says every track already sits on the beats and offers nothing to adjust', () => {
     setup({ checks: { '201': ON_BEATS, '202': ON_BEATS, '203': ON_BEATS } })
     expect(screen.getByTestId('grid-batch-on')).toHaveTextContent('Con los golpes3')
