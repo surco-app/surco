@@ -416,10 +416,20 @@ describe('judgeFitted on a stretch that read on the kicks', () => {
     kind: 'measured',
     medianMs,
     sustainedMs,
-    windows: Array.from({ length: Math.floor(DURATION_MS / WINDOW_MS) }, (_, i) => {
-      const ms = (i + 1) * WINDOW_MS
-      return { ms, offsetMs: offsetAt(ms) }
-    }),
+    heard: {
+      periodMs: 60000 / BPM,
+      windows: Array.from({ length: Math.floor(DURATION_MS / WINDOW_MS) }, (_, i) => {
+        const ms = (i + 1) * WINDOW_MS
+        return { ms, offsetMs: offsetAt(ms) }
+      }),
+    },
+  })
+  const without = (check: ReturnType<typeof heardAs>, nth: number) => ({
+    ...check,
+    heard: check.heard && {
+      ...check.heard,
+      windows: check.heard.windows.filter((_, i) => i !== nth - 1),
+    },
   })
   // The recording jumps 60 ms late 27 s in: the program's grid is on the kicks before it.
   const STEPPED = heardAs((ms) => (ms < STEP_MS ? 0 : 60), 60, 60)
@@ -488,12 +498,35 @@ describe('judgeFitted on a stretch that read on the kicks', () => {
   // reading on the kicks just after it speaks for itself alone.
   it('adjusts a fit that puts off a stretch where the grid it replaces was not heard', async () => {
     const stepped = heardAs((ms) => (ms < 40000 ? 0 : 60), 60, 60)
-    const before = { ...stepped, windows: stepped.windows?.filter((w) => w.ms > STEP_MS) }
+    const before = {
+      ...stepped,
+      heard: stepped.heard && {
+        ...stepped.heard,
+        windows: stepped.heard.windows.filter((w) => w.ms > STEP_MS),
+      },
+    }
     const result = await judgeOn(
       before,
       heardAs((ms) => (ms < STEP_MS ? -59 : 1), 1, 1),
     )
     expect(result).toMatchObject({ kind: 'adjusted', beforeMs: 60, afterMs: 1 })
+  })
+
+  // Seven readings on the kicks, then 40 ms off: past the tolerance and short of another beat.
+  const SEVEN_MS = 7.5 * WINDOW_MS
+  const sevenOff = (offMs: number) => heardAs((ms) => (ms < SEVEN_MS ? offMs : 1), 1, 1)
+  const SEVEN_ON = heardAs((ms) => (ms < SEVEN_MS ? 0 : 60), 60, 60)
+
+  // A reading the old grid missed in the middle of the stretch says nothing about it: the
+  // stretch around it was on, and the fit puts all of it off.
+  it('sets aside a fit that puts off a stretch the old grid has one reading missing in', async () => {
+    const result = await judgeOn(without(SEVEN_ON, 4), sevenOff(-40))
+    expect(result).toMatchObject({ kind: 'review', reason: { kind: 'noBetter' } })
+  })
+
+  it('sets aside a fit that puts off a stretch it has one reading missing in', async () => {
+    const result = await judgeOn(SEVEN_ON, without(sevenOff(-40), 4))
+    expect(result).toMatchObject({ kind: 'review', reason: { kind: 'noBetter' } })
   })
 })
 

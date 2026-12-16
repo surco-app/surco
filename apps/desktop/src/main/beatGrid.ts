@@ -1,4 +1,4 @@
-import type { GridAudit } from '../shared/gridAudit'
+import { AUDIT_STEP_BEATS, type GridAudit } from '../shared/gridAudit'
 import { START_SLACK_MS } from '../shared/gridEdit'
 import type { GridSignals } from '../shared/gridSure'
 import { detectBpm } from './tempo'
@@ -291,7 +291,6 @@ export type GridAuditRun = Pick<GridAudit, 'windows' | 'total'> & {
 }
 
 const AUDIT_WINDOW_BEATS = 16
-const AUDIT_STEP_BEATS = 8
 // Read in whole 192nds of a beat, a window's reading moved in steps of 2.4 ms at 128 BPM: a grid
 // floored to the millisecond tipped a step in one case in six, and a hit between two rises
 // swung from one to the other. The window is read with its bins laid at twelve offsets, a

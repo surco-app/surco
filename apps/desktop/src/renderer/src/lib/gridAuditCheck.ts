@@ -43,7 +43,10 @@ export function measuredCheckOf(audit: GridAudit | null, kicks: number[]): GridC
 export function judgedCheckOf(audit: GridAudit | null, kicks: number[]): GridCheck | null {
   const check = measuredCheckOf(audit, kicks)
   if (!audit || check?.kind !== 'measured') return check
-  return { ...check, windows: heardWindows(audit, kicks) ?? [] }
+  return {
+    ...check,
+    heard: { periodMs: audit.periodMs, windows: heardWindows(audit, kicks) ?? [] },
+  }
 }
 
 // What Auto judges on. A reading an older detector left, handed back when the file cannot be

@@ -17,15 +17,22 @@ export type GridAuditPriority = 'high' | 'low' | 'renew'
 export type GridCheck =
   | { kind: 'unmeasured' }
   | { kind: 'tempo' }
-  // windows: every reading the check heard, on the line it was read against, kept for Auto to
+  // heard: every reading the check heard, on the line it was read against, kept for Auto to
   // tell where along the track a fit moves the grid on or off the kicks.
-  | { kind: 'measured'; medianMs: number; sustainedMs: number; windows?: GridAudit['windows'] }
+  | {
+      kind: 'measured'
+      medianMs: number
+      sustainedMs: number
+      heard?: { periodMs: number; windows: GridAudit['windows'] }
+    }
 
 export type GridVerdict =
   | { kind: 'shifted'; ms: number }
   | { kind: 'partial'; ms: number }
   | { kind: 'tempo' }
 
+// The audit reads a window every this many beats (kickedWindows, src/main/beatGrid.ts).
+export const AUDIT_STEP_BEATS = 8
 const MIN_WINDOWS = 6
 const MIN_HEARD_SHARE = 0.25
 const HEARD_PER_MINUTE = 10
@@ -126,26 +133,26 @@ const nearestWindow = (windows: GridAudit['windows'], ms: number) =>
 // A fit can read closer over the track and still put off the kicks a stretch the grid it
 // replaces had on them: laid on the music after a jump in the recording, it leaves the intro
 // before the jump off, and that short run is dropped from its sustained reading. The intro is
-// where a DJ mixes in. Each reading after is set against the reading before nearest it, and
-// only when that one has no nearer reading after, so a stretch with no reading before is never
-// taken as one that was on.
+// where a DJ mixes in. Each reading after is set against the reading before within half a step
+// of it. One with none that close says nothing either way: a stretch with no reading before is
+// never taken as one that was on, and a reading the old grid missed inside a stretch does not
+// cut it in two.
 export function putsOffWhatWasOn(
   before: GridCheck,
   after: GridCheck,
   toleranceMs: number,
 ): boolean {
   if (before.kind !== 'measured' || after.kind !== 'measured') return false
-  const was = before.windows ?? []
-  const now = after.windows ?? []
-  if (was.length === 0) return false
+  const was = before.heard?.windows ?? []
+  const now = after.heard
+  if (was.length === 0 || !now) return false
+  const halfStepMs = (AUDIT_STEP_BEATS * now.periodMs) / 2
   let run = 0
-  for (const w of now) {
+  for (const w of now.windows) {
     const then = nearestWindow(was, w.ms)
-    const paired = nearestWindow(now, then.ms) === w
+    if (Math.abs(then.ms - w.ms) > halfStepMs) continue
     const broken =
-      paired &&
-      withinTolerance(then.offsetMs, toleranceMs) &&
-      !withinTolerance(w.offsetMs, toleranceMs)
+      withinTolerance(then.offsetMs, toleranceMs) && !withinTolerance(w.offsetMs, toleranceMs)
     run = broken ? run + 1 : 0
     if (run >= SUSTAINED_WINDOWS) return true
   }
