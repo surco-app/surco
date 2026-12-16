@@ -877,6 +877,18 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     expect(written).toEqual(['201'])
   })
 
+  // The program's analysis has a length and the file's is unknown: whether it is of this audio
+  // cannot be told, and in doubt Auto does not touch the grid.
+  it('touches nothing on a track whose file length is unknown while its analysis has one', async () => {
+    const unknown = { ...readOn('209', LATE), analysisMs: DURATION_MS }
+    const { client, save } = saving({ '201': readOn('201', LATE), '209': unknown })
+    await runGridBatch(client, ['201', '209'].map(targetOf), settings)
+    expect(entryOf('209')).toBeUndefined()
+    expect(draftOf('209')).toBeUndefined()
+    const written = save.mock.calls.flatMap(([reqs]) => reqs.map((r) => r.contentId))
+    expect(written).toEqual(['201'])
+  })
+
   // After a restart nothing is left in the session. Measured again, a grid Surco saved reads
   // as fine, and its entry, the only way back to the grid it had, would be taken for stale.
   it('leaves alone a track whose entry says Surco adjusted it and that still reads so', async () => {

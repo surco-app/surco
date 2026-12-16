@@ -3,8 +3,8 @@ import { quantizePoints, withCutFirstBeat } from '../../../shared/cueBeats'
 import { startDraft } from '../../../shared/cueDraft'
 import { programOf } from '../../../shared/djProgram'
 import { editableGridOf, gridBeats } from '../../../shared/gridEdit'
-import { analysedOtherAudio } from '../../../shared/otherAudio'
 import type { GridReviewEntry } from '../../../shared/gridReview'
+import { analysedOtherAudio } from '../../../shared/otherAudio'
 import { gridFitQuery, queuedCuesQuery, trackCuesQuery } from '../hooks/useTrackCues'
 import { appliedGrid } from './appliedGrid'
 import { askTraktorCanSave } from './askTraktorCanSave'
@@ -43,6 +43,9 @@ async function adjustOne(
   if (!read?.analysed || cueProgramOf(contentId).fixedGrid) return { kind: 'unmeasured' }
   // Ahead of the gate, which says the same, so To review gives the reason with its own pill.
   if (analysedOtherAudio(read)) return { kind: 'review', reason: { kind: 'otherAudio' } }
+  // The analysis has a length and the file none known: whether it is of this audio cannot be
+  // told, and in doubt Auto does not touch the grid.
+  if (read.analysisMs && !read.fileMs) return { kind: 'unmeasured' }
   const queued = await client.fetchQuery(queuedCuesQuery(contentId))
   const programGrid = editableGridOf(read.grid)
   const applied = appliedGrid(contentId, read, queued, programGrid)

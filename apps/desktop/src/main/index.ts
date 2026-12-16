@@ -21,7 +21,7 @@ import {
   writeFile,
 } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, extname, join } from 'node:path'
 import {
   app,
   autoUpdater,
@@ -184,6 +184,7 @@ import {
   readTags,
   toNmlLocation,
 } from './ffmpeg'
+import { fileLengthMs } from './fileLength'
 import { createFileSignatures } from './fileSignatures'
 import { underTheOpenCollection } from './gridReviewCollection'
 import { registerGridReviewIpc } from './gridReviewIpc'
@@ -241,6 +242,7 @@ import { releaseMediaFile, trackMediaStream } from './mediaStreams'
 import { mediaWriteSettled } from './mediaWrites'
 import { createMemoryWatch, processSamples } from './memoryWatch'
 import { createMoments } from './moments'
+import { mp3GaplessSeconds } from './mp3Head'
 import { isIssuedPair } from './musicDuplicates'
 import { rewriteTagFields } from './musicFieldWrite'
 import { musicReviewLog } from './musicReviewLog'
@@ -1186,15 +1188,17 @@ const cueSources = {
     queue: rekordboxQueue,
     applyQuietly: () => applyRekordboxQueueQuietly(),
     ownAnalysed: (collection, contentId) => ownAnalysedNow.has(collection, contentId),
-    // Only a wave Surco already drew: a miss decodes nothing, and the track goes unjudged.
-    fileMs: async (file) => {
-      const sec = await peekVerdict<WaveformResult, number>(
-        WAVEFORM_NAMESPACE,
-        file,
-        (wave) => wave.durationSec,
-      ).catch(() => null)
-      return sec ? sec * 1000 : null
-    },
+    // A wave Surco already drew, or else the header. WAV, AIFF and FLAC give their sample
+    // count, M4A its container length (within its ~50 ms of priming). An MP3 is taken only by
+    // its gapless frame count, as ffprobe guesses a VBR file with no Xing frame from its first
+    // bitrate, percents off; with none its length stays unknown.
+    fileMs: (file) =>
+      fileLengthMs(file, {
+        peek: (path) =>
+          peekVerdict<WaveformResult, number>(WAVEFORM_NAMESPACE, path, (wave) => wave.durationSec),
+        probe: (path) =>
+          extname(path).toLowerCase() === '.mp3' ? mp3GaplessSeconds(path) : probeDuration(path),
+      }),
   }),
   engine: engineCueSource(
     {

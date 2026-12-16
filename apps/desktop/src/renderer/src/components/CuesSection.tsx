@@ -102,6 +102,7 @@ import {
   useSurcoGrid,
   useTrackCues,
 } from '../hooks/useTrackCues'
+import { waveformOptions } from '../hooks/useWaveform'
 import { askToApply } from '../lib/appliesLater'
 import { askTraktorCanSave } from '../lib/askTraktorCanSave'
 import {
@@ -3822,6 +3823,14 @@ export function CuesSection({
   // on, for the list and To review as much as for this notice.
   const analysisMs = read?.analysisMs
   const fileMs = read?.fileMs
+  // The read is kept for the session, taken while Surco had no length of the file: the wave
+  // Surco draws of it gives one, and the track is read again to be told apart or not.
+  const { data: ownWave } = useQuery({ ...waveformOptions(cue.path, 'urgent'), enabled: false })
+  const waitsForLength = analysisMs !== undefined && !fileMs
+  useEffect(() => {
+    if (!waitsForLength || !ownWave) return
+    void queryClient.invalidateQueries({ queryKey: trackCuesQuery(cue.contentId).queryKey })
+  }, [waitsForLength, ownWave, queryClient, cue.contentId])
   useEffect(() => {
     if (!otherAudio || !gridEntry) return
     rejudgeAside(gridEntry, { kind: 'otherAudio' }, 0, { analysisMs, fileMs }).catch((error) =>

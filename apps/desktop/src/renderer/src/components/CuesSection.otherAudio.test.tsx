@@ -1,15 +1,16 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import { type CueFlow, MY_FLOW } from '../../../shared/cueFlows'
 import type { GridReviewEntry } from '../../../shared/gridReview'
 import type { ReplacedEntry } from '../../../shared/toReview'
-import type { TrackCues } from '../../../shared/types'
+import type { TrackCues, WaveformResult } from '../../../shared/types'
 import '../i18n'
 import { resetEditorSections } from '../hooks/useEditorSections'
+import { waveformOptions } from '../hooks/useWaveform'
 import { resetCueSession, unsavedCueTracks } from '../lib/cueSession'
 import { SettingsProvider } from '../lib/settingsContext'
 import { type ApiOverrides, installApi } from '../test/api'
@@ -340,5 +341,21 @@ describe('the editor on a track whose program analysed another audio', () => {
         state: { kind: 'aside', reason: { kind: 'otherAudio' } },
       }),
     )
+  })
+
+  // Read before Surco had the file's length, the track was not told apart; the read is kept for
+  // the session, so the wave Surco draws of it reads the track again.
+  it('reads the track again once Surco has drawn its wave, and tells it apart then', async () => {
+    let wave = false
+    const { client } = setup(() => (wave ? READ : { ...READ, fileMs: undefined }))
+    await ready()
+    expect(screen.queryByTestId('grid-review-notice')).toBeNull()
+    wave = true
+    act(() => {
+      client.setQueryData(waveformOptions('/m/g.wav', 'urgent').queryKey, {
+        durationSec: 411.34,
+      } as WaveformResult)
+    })
+    expect(await screen.findByTestId('grid-review-notice')).toBeInTheDocument()
   })
 })
