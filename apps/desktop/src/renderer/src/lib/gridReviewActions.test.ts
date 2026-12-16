@@ -442,14 +442,24 @@ describe('rejudgeAside', () => {
   it('takes out an entry set aside for another audio once the track is heard', async () => {
     const other = withReason({ kind: 'otherAudio' })
     const { reviews } = setup([other])
-    await rejudgeAside(other, OFF, 10)
+    await rejudgeAside(other, OFF, 10, { analysisMs: 411_300, fileMs: 411_340 })
     expect(reviews.entries).toEqual([])
+  })
+
+  // The file replaced in place has no wave of Surco's yet, or its cache was pruned: the track is
+  // not told apart, and not because the program analysed it again.
+  it('keeps an entry set aside for another audio while the length of the file is unknown', async () => {
+    const other = withReason({ kind: 'otherAudio' })
+    const { api } = setup([other])
+    await rejudgeAside(other, OFF, 10, { analysisMs: 389_170 })
+    await rejudgeAside(other, OFF, 10)
+    expect(api.gridReviews.replace).not.toHaveBeenCalled()
   })
 
   it('keeps an entry set aside for another audio while the track still is', async () => {
     const other = withReason({ kind: 'otherAudio' })
     const { api } = setup([other])
-    await rejudgeAside(other, { kind: 'otherAudio' }, 10)
+    await rejudgeAside(other, { kind: 'otherAudio' }, 10, { analysisMs: 389_170, fileMs: 411_340 })
     expect(api.gridReviews.replace).not.toHaveBeenCalled()
   })
 

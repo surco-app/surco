@@ -580,6 +580,28 @@ describe('useGridChecks with readings an older detector left', () => {
     expect(told.sort()).toEqual(['101', '102', '103'])
   })
 
+  // An entry set aside for another audio leaves only once both lengths are known to agree: the
+  // reading is told with the lengths it was judged on.
+  it('tells a reading with the two lengths of the track as read', async () => {
+    const { wrapper } = setup(
+      vi.fn<Api['cues']['trackCues']>(async (id) => ({
+        ...readOn(id, ANCHORS[id]),
+        ...(id === '101' ? { analysisMs: DURATION_MS, fileMs: DURATION_MS + 40 } : {}),
+      })),
+    )
+    const told: [string, unknown][] = []
+    const stop = onSweptGridCheck((id, _check, lengths) => told.push([id, lengths]))
+    const { result } = renderHook(() => useGridChecks(ENTRIES, true), { wrapper })
+    await waitFor(() => expect(result.current.done).toBe(3))
+    stop()
+    expect(told).toEqual(
+      expect.arrayContaining([
+        ['101', { analysisMs: DURATION_MS, fileMs: DURATION_MS + 40 }],
+        ['102', {}],
+      ]),
+    )
+  })
+
   // What To review judged is the grid the program holds, not one the DJ is still drafting.
   it('tells nothing of a reading of a grid still being drafted', async () => {
     const { wrapper } = setup()

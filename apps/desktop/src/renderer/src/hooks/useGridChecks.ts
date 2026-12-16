@@ -2,7 +2,7 @@ import { type QueryClient, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import type { GridCheck } from '../../../shared/gridAudit'
 import { type EditableGrid, editableGridOf, gridBeats } from '../../../shared/gridEdit'
-import { analysedOtherAudio } from '../../../shared/otherAudio'
+import { type AudioLengths, analysedOtherAudio } from '../../../shared/otherAudio'
 import type { QueuedCues, TrackCueRow } from '../../../shared/types'
 import { appliedGrid } from '../lib/appliedGrid'
 import { cueProgramOf } from '../lib/cuePrograms'
@@ -83,7 +83,7 @@ export function resetGridChecks(): void {
   notify()
 }
 
-type Swept = (contentId: string, check: GridCheck) => void
+type Swept = (contentId: string, check: GridCheck, lengths: AudioLengths) => void
 const swept = new Set<Swept>()
 
 // A reading of the grid the program holds, heard by the current detector, for whoever judged that
@@ -94,9 +94,14 @@ export function onSweptGridCheck(listener: Swept): () => void {
   return () => swept.delete(listener)
 }
 
-function tellSwept(contentId: string, key: string, kicks: number[], check: GridCheck | null): void {
-  if (check === null || key !== `${contentId}|${beatsKey(kicks)}`) return
-  for (const listener of swept) listener(contentId, check)
+const lengthsOf = ({ analysisMs, fileMs }: AudioLengths): AudioLengths => ({
+  ...(analysisMs !== undefined ? { analysisMs } : {}),
+  ...(fileMs !== undefined ? { fileMs } : {}),
+})
+
+function tellSwept(contentId: string, key: string, read: GridRead, check: GridCheck | null): void {
+  if (check === null || key !== `${contentId}|${beatsKey(read.kicks)}`) return
+  for (const listener of swept) listener(contentId, check, lengthsOf(read))
 }
 
 function auditedBeats(contentId: string, read: GridRead): { beats: number[]; key: string } | null {
@@ -117,15 +122,16 @@ async function audit(
   contentId: string,
   beats: number[],
   key: string,
-  kicks: number[],
+  read: GridRead,
 ): Promise<void> {
   if (checks.has(key) || auditing.has(key)) return
   auditing.add(key)
+  const { kicks } = read
   const heard = await gridAuditOf(contentId, beats, 'low').catch(() => null)
   const check = measuredCheckOf(heard, kicks)
   checks.set(key, check)
   if (heard?.stale) renewals.set(key, { contentId, beats, kicks })
-  else tellSwept(contentId, key, kicks, check)
+  else tellSwept(contentId, key, read, check)
   auditing.delete(key)
 }
 
@@ -141,7 +147,7 @@ async function renew(
   if (!heard || heard.stale) return
   const check = measuredCheckOf(heard, kicks)
   checks.set(key, check)
-  tellSwept(contentId, key, kicks, check)
+  tellSwept(contentId, key, read, check)
   noticeMeasured()
 }
 
@@ -182,7 +188,7 @@ function checkOfContent(contentId: string): GridCheck | null | undefined {
   if (!audited) return null
   const check = checks.get(audited.key)
   if (check === undefined)
-    void audit(contentId, audited.beats, audited.key, read.kicks).then(noticeMeasured)
+    void audit(contentId, audited.beats, audited.key, read).then(noticeMeasured)
   return check
 }
 
@@ -218,7 +224,7 @@ async function measure(client: QueryClient, contentId: string): Promise<void> {
   const queued = read ? await client.fetchQuery(queuedCuesQuery(contentId)) : null
   queues.set(contentId, queued)
   const audited = read && auditedBeats(contentId, read)
-  if (audited) await audit(contentId, audited.beats, audited.key, read.kicks)
+  if (audited) await audit(contentId, audited.beats, audited.key, read)
   reads.set(contentId, read)
   noticeMeasured()
 }

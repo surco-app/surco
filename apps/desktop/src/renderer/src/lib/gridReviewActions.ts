@@ -7,6 +7,7 @@ import {
   type GridReviewEntry,
   gridReviewKey,
 } from '../../../shared/gridReview'
+import { type AudioLengths, analysedOtherAudio } from '../../../shared/otherAudio'
 import { gridReviewsQuery } from '../hooks/useGridReviews'
 import { forgetGridAdjust, type GridBefore, undoGridAdjusts } from './cueSession'
 import type { TwinSettings } from './cueTwins'
@@ -157,13 +158,16 @@ export async function rejudgeAside(
   entry: GridReviewEntry,
   check: GridCheck,
   toleranceMs: number,
+  lengths: AudioLengths = {},
 ): Promise<void> {
   if (entry.state.kind !== 'aside') return
   const { reason } = entry.state
-  // The entry asked for one thing, a new analysis in the program; a track heard at all is no
-  // longer told apart as analysed on another audio, so that is done.
+  // The entry asked for one thing, a new analysis in the program. It is done only when both
+  // lengths are known and agree: a file with no length of Surco's yet is merely not told apart.
   if (reason.kind === 'otherAudio') {
-    if (check.kind !== 'otherAudio') await window.api.gridReviews.replace(entry, null)
+    const { analysisMs, fileMs } = lengths
+    if (analysisMs && fileMs && !analysedOtherAudio(lengths))
+      await window.api.gridReviews.replace(entry, null)
     return
   }
   if (reason.kind !== 'tempo' && reason.kind !== 'noBetter') return

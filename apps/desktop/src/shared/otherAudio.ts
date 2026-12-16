@@ -8,7 +8,12 @@ const OTHER_AUDIO_RATIO = 0.02
 // 50 ms on M4A) is over 2 % of a file of a few seconds: a second apart is no codec's.
 const OTHER_AUDIO_MIN_MS = 1000
 
-export function analysedOtherAudio(read: { analysisMs?: number; fileMs?: number }): boolean {
+export interface AudioLengths {
+  analysisMs?: number
+  fileMs?: number
+}
+
+export function analysedOtherAudio(read: AudioLengths): boolean {
   const { analysisMs, fileMs } = read
   if (!analysisMs || !fileMs) return false
   const apart = Math.abs(analysisMs - fileMs)
