@@ -2127,18 +2127,22 @@ function Editing({
       setJudging(false)
     }
   }
+  // Suggestions still on screen are waiting for the grid: a save here would count as the DJ's
+  // answer for the track and take them away. A save of the DJ's still in the program's queue
+  // would become one with this one, and undoing the grid would take their cues with it.
+  const aloneNow = useLatest(
+    () => unchanged && queued === null && proposals.length === 0 && !blocked && !savingRef.current,
+  )
   const autoFit = async (next: EditableGrid) => {
     const was = state.grid
     if (!was || !gridFit || judgingRef.current) return
-    // Suggestions still on screen are waiting for the grid: a save here would count as the DJ's
-    // answer for the track and take them away. A save of the DJ's still in the program's queue
-    // would become one with this one, and undoing the grid would take their cues with it.
-    const alone =
-      unchanged && queued === null && proposals.length === 0 && !blocked && !savingRef.current
+    const aloneAtPress = aloneNow.current()
     const fittedOn = cue.contentId
     const adjustedBefore = gridReview && isAdjusted(gridReview) ? gridReview : null
     const verdict = await judgeOnScreen(was, next, gridFit.bpm)
     if (verdict?.kind !== 'adjusted') return
+    // Suggestions or a save that came while Surco measured are work in hand by now as much.
+    const alone = aloneAtPress && aloneNow.current()
     // Drawn at once, so the save below writes the draft on screen and not one a render behind.
     flushSync(() => {
       setGridPressed(false)

@@ -851,6 +851,51 @@ describe('Auto with suggestions on screen', () => {
   })
 })
 
+// Suggestions that land while Auto judges are work the DJ has in hand by the verdict, as much
+// as ones there at the press: an unasked save would take them away as his answer.
+describe('Auto with suggestions arriving while it judges', () => {
+  const judging = async (gridAudit: ReturnType<typeof setup>['gridAudit']) => {
+    await waitFor(() => expect(screen.getByTestId('cues-fit-grid')).toBeEnabled())
+    const held: (() => void)[] = []
+    gridAudit.mockImplementation(
+      (_id, beats) => new Promise((resolve) => held.push(() => resolve(auditHeard(LATE, beats)))),
+    )
+    const judged = vi.mocked(judgeAuto).mock.calls.length
+    fireEvent.click(screen.getByTestId('cues-fit-grid'))
+    await waitFor(() => expect(vi.mocked(judgeAuto).mock.calls.length).toBe(judged + 1))
+    return async () => {
+      gridAudit.mockImplementation(async (_id, beats) => auditHeard(LATE, beats))
+      for (const release of held.splice(0)) release()
+      await vi.mocked(judgeAuto).mock.results[judged]?.value
+    }
+  }
+
+  it('leaves the fit on screen unsaved and the suggestions on the bar', async () => {
+    const { save, gridAudit } = setup(LATE)
+    await ready()
+    const verdict = await judging(gridAudit)
+    await suggest()
+    await verdict()
+    await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+    await new Promise((r) => setTimeout(r, 50))
+    expect(save).not.toHaveBeenCalled()
+    expect(screen.getByTestId('cues-auto-review')).toBeInTheDocument()
+  })
+
+  // Discarded meanwhile, the suggestions were still work in hand when the DJ pressed Auto.
+  it('saves nothing unasked when suggestions on screen at the press are discarded meanwhile', async () => {
+    const { save, gridAudit } = setup(LATE)
+    await ready()
+    await suggest()
+    const verdict = await judging(gridAudit)
+    fireEvent.click(screen.getByTestId('cues-auto-discard'))
+    await verdict()
+    await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+    await new Promise((r) => setTimeout(r, 50))
+    expect(save).not.toHaveBeenCalled()
+  })
+})
+
 // Holds 120 BPM until 250 s and then speeds up: following the kicks takes a second stretch of
 // tempo from there on.
 const SPEEDS_UP: GridFit = {
