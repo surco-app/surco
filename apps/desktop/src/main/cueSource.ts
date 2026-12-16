@@ -1,6 +1,6 @@
 import type { DropInput } from '../shared/autoCue'
 import type { WantedCue } from '../shared/cueRules'
-import type { GridAudit } from '../shared/gridAudit'
+import type { GridAudit, GridAuditPriority } from '../shared/gridAudit'
 import type { GridFit } from '../shared/gridEdit'
 import type { FineWave, LiveCues, SurcoGrid, TrackCues } from '../shared/types'
 import type { RekordboxQueue } from './rekordboxQueue'
@@ -25,7 +25,13 @@ export interface CueReader {
   deckLead(contentId: string): Promise<number>
   surcoGrid(contentId: string, priority?: 'high' | 'low'): Promise<SurcoGrid | null>
   gridFit(contentId: string, priority: 'high' | 'low'): Promise<GridFit | null>
-  gridAudit(contentId: string, beats: number[], priority: 'high' | 'low'): Promise<GridAudit | null>
+  // asWritten: the beats are a grid Surco would save, heard as the save leaves them.
+  gridAudit(
+    contentId: string,
+    beats: number[],
+    priority: GridAuditPriority,
+    asWritten?: boolean,
+  ): Promise<GridAudit | null>
 }
 
 export interface CueSource extends CueReader {

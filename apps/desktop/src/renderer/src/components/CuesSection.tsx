@@ -2116,11 +2116,14 @@ function Editing({
         ctx,
         was: ctx.beats,
         stored: sameGrid(was, programGrid) ? programBeats : undefined,
-        fitted: async () => ({ grid: next, heardBpm }),
+        // A fit an older detector left, handed back when the file cannot be heard now, is shown
+        // and never saved on.
+        fitted: async () => (gridFit?.stale ? null : { grid: next, heardBpm }),
         durationMs: read.durationMs,
         toleranceMs: tolerance,
         wholeMs: rekordboxGrid,
-        checkOf: (beats, kicks = programBeats) => auditCheckOf(fittedOn, beats, 'high', kicks),
+        checkOf: (beats, kicks = programBeats, asWritten = false) =>
+          auditCheckOf(fittedOn, beats, 'high', kicks, asWritten),
       })
       const now = latest.current
       if (

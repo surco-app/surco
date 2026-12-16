@@ -37,6 +37,7 @@ vi.mock('./ffmpeg', () => ({ measureGridAudit, measureBeatGrid }))
 
 import { activity } from './activity'
 import { storeAnalysis } from './analysisCache'
+import { analysisLimiter } from './analysisLimiter'
 import { GRID_DETECTOR } from './beatGrid'
 import { cachedBeatGrid, cachedGridAudit } from './beatGridCache'
 
@@ -82,6 +83,17 @@ describe('cachedGridAudit', () => {
     measureGridAudit.mockReset().mockResolvedValue(run)
     await cachedGridAudit(file, [0, 500, 1000], 0)
     await cachedGridAudit(file, [10, 510, 1010], 0)
+    expect(measureGridAudit).toHaveBeenCalledTimes(2)
+  })
+
+  // rekordbox's grid heard with its fractions and the same grid heard as Surco would write it
+  // differ by under a millisecond: one reading must never stand for the other.
+  it('keeps apart readings of beats that differ by less than a millisecond', async () => {
+    const file = track()
+    measureGridAudit.mockReset().mockResolvedValue(run)
+    await cachedGridAudit(file, [100, 600, 1100], 0)
+    await cachedGridAudit(file, [100.9, 600.9, 1100.9], 0)
+    await cachedGridAudit(file, [100, 600, 1100], 0)
     expect(measureGridAudit).toHaveBeenCalledTimes(2)
   })
 
@@ -160,7 +172,129 @@ describe('a track heard by an older detector', () => {
     const file = track()
     await auditKeptBefore(file)
     measureGridAudit.mockReset().mockResolvedValue(run)
-    expect(await cachedGridAudit(file, [0, 500, 1000], 0, 'low')).toEqual(auditBefore)
+    expect(await cachedGridAudit(file, [0, 500, 1000], 0, 'low')).toEqual({
+      ...auditBefore,
+      stale: true,
+    })
     expect(measureGridAudit).not.toHaveBeenCalled()
+  })
+
+  // The list shows the old reading at once and asks for the new one behind everything else: a
+  // reading told as current would never be heard again, and one not told at all leaves the
+  // track measuring for minutes.
+  it('tells the reading it keeps for the background as one to hear again, and a current one as current', async () => {
+    const file = track()
+    await auditKeptBefore(file)
+    measureGridAudit.mockReset().mockResolvedValue(run)
+    expect((await cachedGridAudit(file, [0, 500, 1000], 0, 'low'))?.stale).toBe(true)
+    await cachedGridAudit(file, [0, 500, 1000], 0, 'renew')
+    expect((await cachedGridAudit(file, [0, 500, 1000], 0, 'low'))?.stale).toBeUndefined()
+  })
+
+  // The re-measure the DJ agreed to once: the whole library, behind the player, the open track
+  // and every analysis he asks for, and with the fit heard in that same decode.
+  it('is heard again in the background when the sweep renews it, at low priority', async () => {
+    const file = track()
+    await auditKeptBefore(file)
+    measureGridAudit.mockReset().mockResolvedValue(run)
+    measureBeatGrid.mockReset()
+    const lanes = vi.spyOn(analysisLimiter, 'run')
+    expect(await cachedGridAudit(file, [0, 500, 1000], 0, 'renew')).toEqual(measured)
+    expect(lanes).toHaveBeenCalledWith(expect.any(Function), 'renew')
+    lanes.mockRestore()
+    expect(measureGridAudit).toHaveBeenCalledWith(file, [0, 500, 1000], 0, true)
+    expect(await cachedBeatGrid(file, 'high')).toEqual(fit)
+    expect(measureBeatGrid).not.toHaveBeenCalled()
+  })
+
+  it('is not heard again when renewed once it is current', async () => {
+    const file = track()
+    measureGridAudit.mockReset().mockResolvedValue(run)
+    await cachedGridAudit(file, [0, 500, 1000], 0, 'low')
+    expect(await cachedGridAudit(file, [0, 500, 1000], 0, 'renew')).toEqual(measured)
+    expect(measureGridAudit).toHaveBeenCalledTimes(1)
+  })
+
+  // A reading stamped with the current detector counts the beats heard per minute on a fit of
+  // that detector too, or a later renewal would never come to hear the fit again.
+  it('hears its fit again in the decode of a grid read for the first time', async () => {
+    const file = track()
+    await keptBefore(file)
+    measureGridAudit.mockReset().mockResolvedValue(run)
+    await cachedGridAudit(file, [3, 503, 1003], 0, 'low')
+    expect(measureGridAudit).toHaveBeenCalledWith(file, [3, 503, 1003], 0, true)
+    expect(await cachedBeatGrid(file, 'low')).toEqual(fit)
+  })
+
+  // The detector before the reading was made continuous and rekordbox's grid heard with its
+  // fractions read some grids a whole step, or tens of ms, off what they read now.
+  it('counts a reading of the detector before the continuous reading as one to hear again', async () => {
+    const file = track()
+    const grid = createHash('sha1').update('0|0,500,1000').digest('hex')
+    await storeAnalysis(`grid-audit-v1-${grid}`, file, { ...auditBefore, detector: 2 })
+    measureGridAudit.mockReset().mockResolvedValue(run)
+    expect((await cachedGridAudit(file, [0, 500, 1000], 0, 'low'))?.stale).toBe(true)
+  })
+})
+
+// rekordbox's stored grid is heard with the fractions of PQT2, a grid whose readings were all
+// kept under its whole milliseconds: until the sweep hears it again, that reading is the one the
+// list has, or more than half a rekordbox library would show as measuring for half an hour.
+describe('a stored grid heard with fractions it was never read with', () => {
+  const ASKED = [100, 600, 1100]
+  const HEARD = [100.9, 600.9, 1100.9]
+  const keptAsAsked = async (file: string) => {
+    const grid = createHash('sha1')
+      .update(`0|${ASKED.join(',')}`)
+      .digest('hex')
+    await storeAnalysis(`grid-audit-v1-${grid}`, file, auditBefore)
+  }
+
+  it('shows the sweep the reading of its whole milliseconds, to be heard again', async () => {
+    const file = track()
+    await keptAsAsked(file)
+    measureGridAudit.mockReset().mockResolvedValue(run)
+    expect(await cachedGridAudit(file, HEARD, 0, 'low', ASKED)).toEqual({
+      ...auditBefore,
+      stale: true,
+    })
+    expect(measureGridAudit).not.toHaveBeenCalled()
+  })
+
+  // What the reading says is a judgement Auto may save on: the whole milliseconds are another
+  // grid than the one heard.
+  it('is heard with its fractions when the editor or Auto asks', async () => {
+    const file = track()
+    await keptAsAsked(file)
+    measureGridAudit.mockReset().mockResolvedValue(run)
+    expect(await cachedGridAudit(file, HEARD, 0, 'high', ASKED)).toEqual(measured)
+    expect(measureGridAudit).toHaveBeenCalledWith(file, HEARD, 0, expect.any(Boolean))
+  })
+
+  // A volume not mounted: the editor and the list kept showing this reading before the grid
+  // was heard with its fractions, and a track with no reading leaves Rejilla mal.
+  it('hands back the reading kept on whole milliseconds, as one to hear again, when the file cannot be heard', async () => {
+    const file = track()
+    await keptAsAsked(file)
+    measureGridAudit.mockReset().mockResolvedValue(null)
+    expect(await cachedGridAudit(file, HEARD, 0, 'high', ASKED)).toEqual({
+      ...auditBefore,
+      stale: true,
+    })
+    measureGridAudit.mockRejectedValue(new Error('ENOENT'))
+    expect(await cachedGridAudit(file, HEARD, 0, 'high', ASKED)).toEqual({
+      ...auditBefore,
+      stale: true,
+    })
+    await expect(cachedGridAudit(track(), HEARD, 0, 'high', ASKED)).rejects.toThrow('ENOENT')
+  })
+
+  it('is heard with its fractions when the sweep renews it, and that reading is the one kept', async () => {
+    const file = track()
+    await keptAsAsked(file)
+    measureGridAudit.mockReset().mockResolvedValue(run)
+    expect(await cachedGridAudit(file, HEARD, 0, 'renew', ASKED)).toEqual(measured)
+    expect(await cachedGridAudit(file, HEARD, 0, 'low', ASKED)).toEqual(measured)
+    expect(measureGridAudit).toHaveBeenCalledTimes(1)
   })
 })

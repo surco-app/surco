@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { basename } from 'node:path'
-import type { GridAudit } from '../shared/gridAudit'
+import type { GridAudit, GridAuditPriority } from '../shared/gridAudit'
 import { activity } from './activity'
 import { BEAT_GRID_NAMESPACE, cachedAnalysis, peekAnalysis, storeAnalysis } from './analysisCache'
 import { analysisLimiter } from './analysisLimiter'
@@ -21,13 +21,13 @@ const shown = <T>(file: string, task: () => Promise<T>): Promise<T> =>
 const heardNow = (kept: { detector?: number } | null): boolean =>
   kept === null || kept.detector === GRID_DETECTOR
 
-// A fit or an audit heard by an older detector is measured again only on 'high', when the DJ
-// opens the track or presses Auto on it: the sweep in the background keeps what there is, so an
-// update never decodes a whole library again.
+// A fit or an audit heard by an older detector is measured again on 'high', when the DJ opens
+// the track or presses Auto on it, and on 'renew', the list's sweep hearing the library again
+// behind everything else. On 'low' the sweep keeps what there is.
 async function heardAgain<T extends { detector?: number }>(
   namespace: string,
   file: string,
-  priority: 'high' | 'low',
+  priority: GridAuditPriority,
   kept: T | null,
   measure: () => Promise<T | null>,
 ): Promise<T | null> {
@@ -49,19 +49,30 @@ export async function cachedBeatGrid(
   return heardAgain(BEAT_GRID_NAMESPACE, file, priority, kept, measure)
 }
 
+type KeptAudit = Omit<GridAudit, 'periodMs'>
+
+const auditNamespace = (beats: number[], leadMs: number): string =>
+  `${GRID_AUDIT_NAMESPACE}-${createHash('sha1')
+    .update(`${leadMs}|${beats.join(',')}`)
+    .digest('hex')}`
+
+const stale = (audit: KeptAudit | null): KeptAudit | null =>
+  audit && !heardNow(audit) ? { ...audit, stale: true } : audit
+
+// asked: the beats the grid was asked about, when they are heard as other beats (rekordbox's
+// stored grid with its PQT2 fractions). Every reading of such a grid before was kept under the
+// beats asked, and the sweep shows it until the grid is heard as it is.
 export async function cachedGridAudit(
   file: string,
   beats: number[],
   leadMs: number,
-  priority: 'high' | 'low' = 'high',
-): Promise<Omit<GridAudit, 'periodMs'> | null> {
-  const grid = createHash('sha1')
-    .update(`${leadMs}|${beats.join(',')}`)
-    .digest('hex')
-  const namespace = `${GRID_AUDIT_NAMESPACE}-${grid}`
-  const measure = async () => {
+  priority: GridAuditPriority = 'high',
+  asked: number[] = beats,
+): Promise<KeptAudit | null> {
+  const namespace = auditNamespace(beats, leadMs)
+  const measure = async (): Promise<KeptAudit | null> => {
     const known = await peekAnalysis<BeatGridFit>(BEAT_GRID_NAMESPACE, file)
-    const refit = known === null || (priority === 'high' && !heardNow(known))
+    const refit = known === null || !heardNow(known)
     const measured = await shown(file, () =>
       analysisLimiter.run(() => measureGridAudit(file, beats, leadMs, refit), priority),
     )
@@ -76,6 +87,27 @@ export async function cachedGridAudit(
       detector: GRID_DETECTOR,
     }
   }
-  const kept = await cachedAnalysis(namespace, file, measure)
-  return heardAgain(namespace, file, priority, kept, measure)
+  const keptAsAsked = async (): Promise<KeptAudit | null> => {
+    const before = auditNamespace(asked, leadMs)
+    const kept = before === namespace ? null : await peekAnalysis<KeptAudit>(before, file)
+    return kept && { ...kept, stale: true }
+  }
+  if (priority === 'low') {
+    const kept = await peekAnalysis<KeptAudit>(namespace, file)
+    if (kept) return stale(kept)
+    const askedKept = await keptAsAsked()
+    if (askedKept) return askedKept
+  }
+  // A file that cannot be heard now (a volume not mounted) keeps the reading it had on the
+  // beats asked, as it did before the grid was heard with its fractions.
+  let kept: KeptAudit | null
+  try {
+    kept = await cachedAnalysis(namespace, file, measure)
+  } catch (error) {
+    const askedKept = await keptAsAsked()
+    if (askedKept) return askedKept
+    throw error
+  }
+  if (kept === null) return keptAsAsked()
+  return stale(await heardAgain(namespace, file, priority, kept, measure))
 }

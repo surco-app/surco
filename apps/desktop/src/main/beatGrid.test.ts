@@ -7,6 +7,8 @@ import {
   ownBeatGrid,
   provisionalGrid,
   REKORDBOX_BEAT_AFTER_RISE_MS,
+  risesIn,
+  risesOf,
 } from './beatGrid'
 import {
   addBass,
@@ -253,6 +255,22 @@ describe('fine measurements along the track', () => {
     if (!fit?.fine) throw new Error('a clear kick must give fine measurements')
     expect(fit.fine.filter((p) => p.ms > 52000 && p.ms < 68000)).toEqual([])
     expect(fit.fine.filter((p) => p.ms < 48000).length).toBeGreaterThan(15)
+  })
+})
+
+// The audit reads its rises from arrays for speed; any difference from the rises the fit reads
+// through a function would move readings by a bin where two rises nearly tie.
+describe('risesIn', () => {
+  it('gives the same rises, to the bit, as risesOf over the same means', () => {
+    let state = 11
+    const random = () => {
+      state = (state * 1664525 + 1013904223) >>> 0
+      return state / 2 ** 32
+    }
+    for (let trial = 0; trial < 20; trial++) {
+      const means = Float64Array.from({ length: 192 }, () => Math.log(random() + 1e-6))
+      expect(risesIn(means)).toEqual(risesOf((b) => means[((b % 192) + 192) % 192], 192))
+    }
   })
 })
 

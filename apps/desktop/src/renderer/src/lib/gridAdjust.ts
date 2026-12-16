@@ -41,7 +41,7 @@ function halfBeatAt(beats: number[], ms: number): number {
   return (beats[i] - beats[i - 1]) / 2
 }
 
-const worstMsOf = (check: GridCheck | null): number | null =>
+export const worstMsOf = (check: GridCheck | null): number | null =>
   check?.kind === 'measured'
     ? Math.max(Math.abs(check.medianMs), Math.abs(check.sustainedMs))
     : null
@@ -67,7 +67,7 @@ export async function adjustGrid(input: {
   toleranceMs: number
   zones: boolean
   wholeMs?: boolean
-  checkOf: (beats: number[], kicks?: number[]) => Promise<GridCheck | null>
+  checkOf: (beats: number[], kicks?: number[], asWritten?: boolean) => Promise<GridCheck | null>
 }): Promise<GridAdjustResult> {
   const { draft, beats, fitOf, kicks, zones, ...rest } = input
   const result = await judgeAuto({
@@ -76,7 +76,10 @@ export async function adjustGrid(input: {
     was: beats,
     fitted: async () => {
       const fit = await fitOf()
-      return fit && { grid: autoFitGrid(draft.grid, fit, 0, kicks, zones), heardBpm: fit.bpm }
+      // A fit an older detector left is no fit to save on with nobody looking.
+      return fit && !fit.stale
+        ? { grid: autoFitGrid(draft.grid, fit, 0, kicks, zones), heardBpm: fit.bpm }
+        : null
     },
   })
   // The batch leaves the split for the DJ to see in the editor.
@@ -111,7 +114,7 @@ export async function judgeAuto(input: {
   durationMs: number
   toleranceMs: number
   wholeMs?: boolean
-  checkOf: (beats: number[], kicks?: number[]) => Promise<GridCheck | null>
+  checkOf: (beats: number[], kicks?: number[], asWritten?: boolean) => Promise<GridCheck | null>
 }): Promise<GridAdjustResult> {
   const { draft, ctx, was, stored, fitted, durationMs, toleranceMs, wholeMs, checkOf } = input
   const before = await checkOf(was)
@@ -156,7 +159,7 @@ export async function judgeFitted(input: {
   toleranceMs: number
   // The program keeps each beat as a whole millisecond, rounded as Surco writes them for rekordbox.
   wholeMs?: boolean
-  checkOf: (beats: number[], kicks?: number[]) => Promise<GridCheck | null>
+  checkOf: (beats: number[], kicks?: number[], asWritten?: boolean) => Promise<GridCheck | null>
 }): Promise<Fitted> {
   const {
     draft,
@@ -203,7 +206,9 @@ export async function judgeFitted(input: {
       ? { kind: 'review' as const, reason: { kind: 'noBetter' as const, beforeMs, afterMs } }
       : afterMs
   }
-  const fitted = closerMs(await checkOf(beats))
+  // A fit is heard as Surco would write it: rekordbox's stored grid is heard with the fractions of
+  // PQT2, which a save sets to zero, so a fit on the stored milliseconds must not borrow them.
+  const fitted = closerMs(await checkOf(beats, undefined, true))
   if (typeof fitted !== 'number') return fitted
   // «I Believe In Dreams» read as off tempo on the stored beats and on the kicks on the fit,
   // which was those beats with their decimals. Saved, nothing changed, and told as adjusted
@@ -215,7 +220,7 @@ export async function judgeFitted(input: {
   // rounded to the millisecond, so what is judged is what the save leaves in the program, read
   // as Surco reads it once saved: on its own beats.
   const kept = wholeMs ? beats.map(storedMs) : beats
-  const left = closerMs(await checkOf(kept, kept))
+  const left = closerMs(await checkOf(kept, kept, true))
   if (typeof left !== 'number') return left
   return {
     kind: 'adjusted',

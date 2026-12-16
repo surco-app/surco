@@ -11,7 +11,9 @@ import { inAnalysisLane } from './analysisLane'
 // the actively-selected track, 'low' for background/sweep work. 'urgent' exists
 // because selecting a track fires spectrum/shelf/loudness as 'high' too — the waveform
 // used to wait behind its own track's background passes even though it was 'high'.
-type Priority = 'urgent' | 'high' | 'low'
+// 'renew' is the library heard again once, for half an hour: after everything else, and
+// never in the last free slot, so opening a track never waits for one of its decodes.
+type Priority = 'urgent' | 'high' | 'low' | 'renew'
 type Waiter = { resolve: () => void; signal?: AbortSignal }
 
 function abortError(): Error {
@@ -27,19 +29,26 @@ export function createConcurrencyLimiter(max: number): {
   const urgent: Waiter[] = []
   const high: Waiter[] = []
   const low: Waiter[] = []
+  const renew: Waiter[] = []
+  const next = (): Waiter | undefined =>
+    urgent.shift() ??
+    high.shift() ??
+    low.shift() ??
+    (active < Math.max(1, max - 1) ? renew.shift() : undefined)
 
   // One waiter per call, so the invariant "a queue is non-empty only while every slot
-  // is busy" holds and a single dispatch per event keeps concurrency at the cap.
+  // is busy" holds (for 'renew', every slot but the last) and a single dispatch per event
+  // keeps concurrency at the cap.
   // Waiters whose signal aborted while queued are skimmed off here rather than
   // eagerly removed on abort: their run() already rejected, so all a stale entry
   // could do is waste a shift, never a slot.
   function pump(): void {
     if (active >= max) return
-    let next = urgent.shift() ?? high.shift() ?? low.shift()
-    while (next?.signal?.aborted) next = urgent.shift() ?? high.shift() ?? low.shift()
-    if (!next) return
+    let waiter = next()
+    while (waiter?.signal?.aborted) waiter = next()
+    if (!waiter) return
     active++
-    next.resolve()
+    waiter.resolve()
   }
 
   // The signal only governs the wait: aborted before a slot frees (or on entry) the
@@ -55,7 +64,7 @@ export function createConcurrencyLimiter(max: number): {
     await new Promise<void>((resolve, reject) => {
       const waiter: Waiter = { resolve, signal }
       signal?.addEventListener('abort', () => reject(abortError()), { once: true })
-      const queue = priority === 'urgent' ? urgent : priority === 'high' ? high : low
+      const queue = { urgent, high, low, renew }[priority]
       queue.push(waiter)
       pump()
     })
@@ -83,5 +92,9 @@ const sharedLimiter = createConcurrencyLimiter(MAX_CONCURRENT_ANALYSES)
 
 export const analysisLimiter = {
   run: <T>(task: () => Promise<T>, priority: Priority = 'low', signal?: AbortSignal): Promise<T> =>
-    sharedLimiter.run(() => inAnalysisLane(priority, task), priority, signal),
+    sharedLimiter.run(
+      () => inAnalysisLane(priority === 'renew' ? 'low' : priority, task),
+      priority,
+      signal,
+    ),
 }

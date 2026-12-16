@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { GRID_DETECTOR } from './beatGrid'
 import { sameClockFit, shiftedFit } from './sameClockGrid'
 
 describe('sameClockFit', () => {
@@ -21,6 +22,7 @@ describe('shiftedFit', () => {
       firstMs: 10,
       phases: [{ ms: 5000, firstMs: 10 }],
       fine: [{ ms: 2000, firstMs: 11 }],
+      detector: GRID_DETECTOR,
     }
     expect(shiftedFit(fit, 7)).toEqual({
       bpm: 128,
@@ -28,5 +30,13 @@ describe('shiftedFit', () => {
       phases: [{ ms: 5007, firstMs: 17 }],
       fine: [{ ms: 2007, firstMs: 18 }],
     })
+  })
+
+  // main hands back the fit it had when the file cannot be heard again: the editor may show it,
+  // Auto must not save on it.
+  it('tells a fit an older detector heard as stale, and a current one as not', () => {
+    expect(shiftedFit({ bpm: 128, firstMs: 10 }, 7).stale).toBe(true)
+    expect(shiftedFit({ bpm: 128, firstMs: 10, detector: 2 }, 7).stale).toBe(true)
+    expect(shiftedFit({ bpm: 128, firstMs: 10, detector: GRID_DETECTOR }, 7).stale).toBeUndefined()
   })
 })

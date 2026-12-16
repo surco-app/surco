@@ -45,5 +45,6 @@ export function underTheOpenCollection(
     add: (entries) => store.add(entries.map(toKeep)),
     remove: (refs) => store.remove(refs.map(toKeep)),
     accept: (ref, gridFingerprint) => store.accept(toKeep(ref), gridFingerprint),
+    replace: (expected, next) => store.replace(toKeep(expected), next && toKeep(next)),
   }
 }

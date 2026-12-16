@@ -9,6 +9,7 @@ import { backupOf } from './libraryBackups'
 import { rekordboxShareDir } from './rekordboxArtwork'
 import {
   cueFingerprint,
+  heardStoredGrid,
   liveCuesQuery,
   readCueWaveDetail,
   readTrackCues,
@@ -31,18 +32,31 @@ export function rekordboxCueSource(host: {
 }): CueSource {
   const audioRowOf = async (
     contentId: string,
-  ): Promise<{ FolderPath: string; SampleRate: number | null; Length: number } | undefined> => {
+  ): Promise<
+    | {
+        FolderPath: string
+        SampleRate: number | null
+        Length: number
+        AnalysisDataPath: string | null
+      }
+    | undefined
+  > => {
     const path = host.collection()
     return withCollection(
       path,
       (db) =>
         db
           .prepare(
-            `SELECT FolderPath, SampleRate, Length FROM djmdContent
+            `SELECT FolderPath, SampleRate, Length, AnalysisDataPath FROM djmdContent
                 WHERE ID = ? AND coalesce(rb_local_deleted, 0) = 0`,
           )
           .get(contentId) as
-          | { FolderPath: string; SampleRate: number | null; Length: number }
+          | {
+              FolderPath: string
+              SampleRate: number | null
+              Length: number
+              AnalysisDataPath: string | null
+            }
           | undefined,
       undefined,
       await keyOf(path),
@@ -171,11 +185,16 @@ export function rekordboxCueSource(host: {
       }
     },
     gridFit: (contentId, priority) => gridFit(contentId, priority),
-    gridAudit: async (contentId, beats, priority) => {
+    gridAudit: async (contentId, beats, priority, asWritten = false) => {
       const row = await audioRowOf(contentId)
       if (!row) return null
       const leadMs = await rekordboxShiftOfFile(row.FolderPath, row.SampleRate || 44100)
-      return sameClockAudit(row.FolderPath, beats, host.gridAudit, priority, leadMs)
+      // A grid Surco would write goes in with every fraction at zero, so it is heard as asked even
+      // where its beats are the stored milliseconds.
+      const heard = asWritten
+        ? beats
+        : heardStoredGrid(rekordboxShareDir(host.collection()), row.AnalysisDataPath, beats)
+      return sameClockAudit(row.FolderPath, heard, host.gridAudit, priority, leadMs, beats)
     },
     queuedWanted: async (contentId, op) => {
       const path = host.collection()

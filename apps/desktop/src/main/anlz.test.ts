@@ -4,12 +4,22 @@ import {
   beatGrid,
   colorWave,
   colorWaveWords,
+  heardBeats,
   maskVocals,
   phrases,
   soundStartMs,
   wavePreview,
 } from './anlz'
-import { anlzFile, pqtzSection, pssiSection, pwv5Section, section, u32 } from './anlzFixture'
+import {
+  anlzFile,
+  pqt2Section,
+  pqtzSection,
+  pssiSection,
+  pwv5Section,
+  section,
+  u32,
+} from './anlzFixture'
+import { encodePqt2 } from './anlzWrite'
 
 const ppth = section('PPTH', u32(4), Buffer.from('?/a\0', 'latin1'))
 
@@ -41,6 +51,102 @@ describe('beatGrid', () => {
 
   it('has no grid without a PQTZ', () => {
     expect(beatGrid(anlzFile(ppth))).toEqual([])
+  })
+})
+
+describe('heardBeats', () => {
+  const exact = [100.5, 600.25, 1100.999]
+  const stored = exact.map(Math.floor)
+  const dat = anlzFile(ppth, pqtzSection(stored, 120))
+
+  // rekordbox floors each beat to the millisecond in PQTZ and keeps the rest in PQT2: heard on
+  // PQTZ alone, its grid sits up to a millisecond early, which moves the audit's reading as much.
+  it('hears each beat with the microseconds rekordbox keeps below its millisecond', () => {
+    const ext = anlzFile(
+      encodePqt2(
+        exact.map((ms) => ({ ms, beat: 1 })),
+        120,
+      ),
+    )
+    const heard = heardBeats(dat, ext)
+    expect(heard).toHaveLength(3)
+    heard.forEach((ms, i) => {
+      expect(ms).toBeCloseTo(exact[i], 6)
+    })
+  })
+
+  // A grid Surco saved keeps every fraction at zero: it must be heard exactly as before, or every
+  // reading taken on it would change for nothing.
+  it('hears a grid Surco saved, all fractions zero, on the very milliseconds of PQTZ', () => {
+    const ext = anlzFile(
+      encodePqt2(
+        stored.map((ms) => ({ ms, beat: 1 })),
+        120,
+      ),
+    )
+    expect(heardBeats(dat, ext)).toEqual(stored)
+  })
+
+  // Ten real tracks keep a PQT2 of another beat count: its fractions belong to no beat of PQTZ,
+  // even where its first and last beats are PQTZ's.
+  it('hears PQTZ alone when PQT2 counts other beats', () => {
+    const pqt2 = (beats: number[]) =>
+      anlzFile(
+        encodePqt2(
+          beats.map((ms) => ({ ms, beat: 1 })),
+          120,
+        ),
+      )
+    expect(heardBeats(dat, pqt2([exact[0], exact[1], 850.1, exact[2]]))).toEqual(stored)
+    expect(heardBeats(dat, pqt2([exact[0], exact[1]]))).toEqual(stored)
+  })
+
+  it('hears PQTZ alone when PQT2 starts or ends on another beat', () => {
+    const later = (shift: number[]) =>
+      anlzFile(
+        encodePqt2(
+          exact.map((ms, i) => ({ ms: ms + shift[i], beat: 1 })),
+          120,
+        ),
+      )
+    expect(heardBeats(dat, later([1, 0, 0]))).toEqual(stored)
+    expect(heardBeats(dat, later([0, 0, 1]))).toEqual(stored)
+  })
+
+  // rekordbox empties PQT2 on a grid the DJ locks (797 of the 812 empty ones in a real collection).
+  it('hears PQTZ alone when PQT2 keeps no beats or the file has none', () => {
+    expect(heardBeats(dat, anlzFile(encodePqt2([], 120)))).toEqual(stored)
+    expect(heardBeats(dat, anlzFile(ppth))).toEqual(stored)
+    expect(heardBeats(dat, null)).toEqual(stored)
+  })
+
+  // A PQT2 that declares more beats than its section holds must not read the bytes behind it,
+  // here two more fractions that would pass for microseconds.
+  it('hears PQTZ alone when PQT2 counts more beats than its section holds', () => {
+    const pqt2 = Buffer.from(
+      encodePqt2(
+        exact.map((ms) => ({ ms, beat: 1 })),
+        120,
+      ),
+    )
+    pqt2.writeUInt32BE(56 + 2, 8)
+    expect(heardBeats(dat, anlzFile(pqt2))).toEqual(stored)
+  })
+
+  it('hears PQTZ alone when PQT2 is a header too short to hold its beat count', () => {
+    const header = Buffer.from(
+      encodePqt2(
+        exact.map((ms) => ({ ms, beat: 1 })),
+        120,
+      ),
+    ).subarray(0, 40)
+    header.writeUInt32BE(40, 4)
+    header.writeUInt32BE(40, 8)
+    expect(heardBeats(dat, anlzFile(header))).toEqual(stored)
+  })
+
+  it('hears PQTZ alone when a fraction is no microsecond count below a millisecond', () => {
+    expect(heardBeats(dat, anlzFile(pqt2Section(stored, 120)))).toEqual(stored)
   })
 })
 

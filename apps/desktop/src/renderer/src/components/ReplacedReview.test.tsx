@@ -70,6 +70,7 @@ function setup(grid?: GridReviewEntry, read: TrackCues | null = READ) {
     add: vi.fn<Api['gridReviews']['add']>(async () => true),
     remove: vi.fn<Api['gridReviews']['remove']>(async () => true),
     accept: vi.fn<Api['gridReviews']['accept']>(async () => true),
+    replace: async () => true,
     onChanged: () => () => {},
   }
   installApi({

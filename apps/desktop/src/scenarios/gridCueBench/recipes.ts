@@ -86,7 +86,7 @@ const GRID_RECIPES: Recipe[] = [
     knownGap: {
       grid:
         'The audit folds every kick phase past a quarter beat back by half a beat ' +
-        '(src/main/beatGrid.ts:381), so lines on the offbeat read 1.7 ms from the kick, the ' +
+        '(src/main/beatGrid.ts:454), so lines on the offbeat read 1.7 ms from the kick, the ' +
         'check says fine and Auto leaves the grid half a beat off.',
     },
   },
@@ -127,8 +127,9 @@ const GRID_RECIPES: Recipe[] = [
     knownGap: {
       grid:
         'The off-kick hits a quarter beat either side leave the steepest rise of 30 of the 38 ' +
-        'audit windows under FINE_SURE_RATIO times the next and they are dropped as ambiguous ' +
-        '(src/main/beatGrid.ts:378), and with eight left, under a quarter of the windows, and ' +
+        'audit windows under FINE_SURE_RATIO times the next at most of the offsets the audit ' +
+        'reads (src/main/beatGrid.ts:400) and they are dropped as ambiguous (:451), and with ' +
+        'eight left, under a quarter of the windows, and ' +
         'the fit hearing six beats a minute the check reads unmeasured ' +
         '(src/shared/gridAudit.ts:42, :90-91).',
     },
@@ -147,7 +148,7 @@ const GRID_RECIPES: Recipe[] = [
       grid:
         'The off-kick hits and the sixteenths leave the steepest rise of 31 of the 38 audit ' +
         'windows under FINE_SURE_RATIO times the next and they are dropped as ambiguous ' +
-        '(src/main/beatGrid.ts:378); the seven left, under a quarter of the windows, would ' +
+        '(src/main/beatGrid.ts:451); the seven left, under a quarter of the windows, would ' +
         'read a right grid 110 ms shifted because the rise they pick is the hit a sixteenth ' +
         'after the kick (src/main/beatGrid.ts:111), and with the fit hearing no beat the check ' +
         'reads unmeasured (src/shared/gridAudit.ts:42, :90-91).',
@@ -299,11 +300,11 @@ const GRID_RECIPES: Recipe[] = [
     expect: { before: 'partial', ...SPLIT_ASIDE },
     knownGap: {
       grid:
-        'The audit hears the wander peak at 10.1 ms for four windows, which gridVerdictOf ' +
-        'rounds to 10 and does not count over the 10 ms tolerance ' +
-        '(src/shared/gridAudit.ts:119-120), and the outro running ahead reaches only the last ' +
-        'two windows, fewer than SUSTAINED_WINDOWS (:31, :94-99), so the grid reads fine and ' +
-        'stays 22 ms off at the end.',
+        'The audit hears the wander peak at 9.5 ms over four windows on whole milliseconds ' +
+        '(9.8 on the decimals), which gridVerdictOf rounds to no more than the 10 ms tolerance ' +
+        '(src/shared/gridAudit.ts:119-120), and the outro running ahead passes 10 ms only in ' +
+        'the last three windows, fewer than SUSTAINED_WINDOWS (:31, :94-99), so the grid reads ' +
+        'fine and stays 22 ms off at the end.',
     },
   },
   // Eternity (Orphean Original Mix): a minute and a half at ~138.65 in a 138.93 track, so its
@@ -332,11 +333,18 @@ const GRID_RECIPES: Recipe[] = [
     expect: { before: 'shifted', ...SPLIT_ASIDE },
     knownGap: {
       grid:
-        'The stretch drifts 5-9 ms from one audit window to the next, which splits it into ' +
-        'runs at JUMP_MS (src/shared/gridAudit.ts:67-69) too short to keep ' +
-        '(src/shared/gridAudit.ts:71-82), so the check reads only the start on the grid and ' +
-        'the end held 26 ms off, its median is on the grid and the grid that is off for 69 % ' +
-        'of the track reads partial, not shifted (src/shared/gridAudit.ts:117-120).',
+        'The stretch drifts 6.2-7.7 ms from one audit window to the next, within JUMP_MS ' +
+        '(src/shared/gridAudit.ts:67-68), so the check follows it as one run out to 173 ms, ' +
+        'and the step of 8.5 ms where it ends opens a run held 26 ms off that is kept as the ' +
+        'outro (:73-75, :81). With 21 windows on the grid before the stretch the median reads ' +
+        '-0.7 ms (:117-118), and the far end of the run makes the grid that is off for 69 % of ' +
+        'the track partial at 146 ms (152 on the decimals), not shifted (:93-99, :119-120). ' +
+        'The editor at mid-track then saves the one tempo it lays at the playhead, 79.2 ms off ' +
+        'at p90 where the grid was 191.87: on that grid the kick test drops the 29 windows of ' +
+        'the two drops (src/main/beatGrid.ts:470-471), the first three and last two windows ' +
+        'are short runs (src/shared/gridAudit.ts:76-82), and the 28 left on the stretch read ' +
+        'at most 10.3 ms, which rounds to the tolerance (:119-120) and reads closer than 152 ' +
+        '(src/renderer/src/lib/gridAdjust.ts:197-206).',
     },
   },
   // Arnika: two minutes without a kick, the tempo ramping on both sides of it, so the kicks
@@ -384,9 +392,9 @@ const GRID_RECIPES: Recipe[] = [
     meter: '3/4',
   },
   // Nothing in the track says where a beat is: a correct app says it cannot measure, never that
-  // the grid is perfect. It meets that only on rekordbox's whole-millisecond beats, which leave
-  // every window of the pad ambiguous; on the decimals of the single-tempo variants the same
-  // pad still reads fine, and the kick test that lets it through is judged by kickless-claps.
+  // the grid is perfect. Every window of the pad is ambiguous at most of the audit's offsets,
+  // on rekordbox's whole-millisecond beats and on the decimals of the single-tempo variants
+  // alike; the kick test that lets a kickless track through is judged by kickless-claps.
   {
     ...clean('no-kick', 128, 250, [
       { kind: 'pads', bars: 32 },
@@ -408,7 +416,7 @@ const GRID_RECIPES: Recipe[] = [
     knownGap: {
       grid:
         "The kick test keeps every window whose low rise reaches half the track's own median " +
-        '(src/main/beatGrid.ts:389-390), so in a track with no kick at all the windows of hats ' +
+        '(src/main/beatGrid.ts:470-471), so in a track with no kick at all the windows of hats ' +
         'and claps pass as kicked, and they are enough for the check to measure ' +
         '(src/shared/gridAudit.ts:42): the grid reads fine and is left as if a kick vouched for it.',
     },

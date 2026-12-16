@@ -199,6 +199,12 @@ Deep Symmetry da la cabecera con el primer y el último golpe, pero el u32 de 44
 
 El primer golpe está en la muestra 4388 en WAV, 6644 en MP3 y 5412 en M4A. El bombo empieza en la muestra 4410 del audio; rekordbox lo marca 22 muestras antes en WAV y M4A (4410 + 1024 − 22) y 23 antes en MP3 (4410 + 2257 − 23), redondeado a su rejilla de 4 muestras.
 
+**Qué lee Surco para oír la rejilla guardada.** `heardBeats` de `anlz.ts` suma a cada golpe de PQTZ sus microsegundos de PQT2, y `heardStoredGrid` de `rekordboxCues.ts` se los da a la auditoría solo cuando los golpes que se piden son esa misma rejilla (también con el golpe cortado en 0 que dibuja el editor). Usa PQTZ solo si PQT2 no tiene el mismo número de golpes, si su primer o último golpe de la cabecera no es el de PQTZ, o si algún valor pasa de 999. La huella, las revisiones aceptadas, las comparaciones y lo que se escribe siguen con los milisegundos enteros de PQTZ. En una colección real de 2.432 pistas (17/12/2026) 1.591 tienen PQT2 con cuerpo, 1.581 cuadran con PQTZ y 10 no.
+
+**rekordbox vacía PQT2 al fijar una rejilla.** En esa misma colección 812 pistas tienen PQT2 sin cuerpo (cabecera de 56 bytes y 0 golpes) y 797 de ellas llevan el candado. En lo que el DJ fija a mano rekordbox solo conserva milisegundos truncados y no hay fracciones que leer, así que esas rejillas se oyen con PQTZ solo.
+
+**El análisis propio de Surco parece «de rekordbox» para la señal del candado.** El lote distingue una rejilla con candado que guardó Surco porque su PQT2 va todo a cero (`wholeMilliseconds` de `rekordboxCues.ts`). El análisis propio escribe fracciones como rekordbox (`numberedGrid` de `beatGrid.ts`), y una pista suya con candado se toma por una rejilla fijada por el DJ. La señal no cambia con la lectura de fracciones, y por eso Surco sigue guardando las rejillas editadas con PQT2 a cero.
+
 **derivable: con cada golpe en una muestra entera `s` de la línea de tiempo de rekordbox a la frecuencia `sr`, PQTZ lleva `ms = floor(s × 1000 / sr)` y PQT2 lleva `floor(s × 1 000 000 / sr) mod 1000` por golpe, en aritmética entera; el u32 de 44 es la suma de número de tiempo + BPM × 100 + ms de todas las entradas de PQTZ.** Lo que no se deriva de la rejilla de 128,00 BPM son las muestras exactas que eligió el detector de rekordbox (la rejilla de 4 muestras y dónde reparte las correcciones). Surco escribe sus propios tiempos y no necesita reproducirlas.
 
 ## PWV5, onda de detalle en color (EXT)

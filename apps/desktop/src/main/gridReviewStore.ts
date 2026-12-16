@@ -15,6 +15,9 @@ export interface GridReviewStore {
   add(entries: GridReviewEntry[]): boolean
   remove(refs: GridRef[]): boolean
   accept(ref: GridRef, gridFingerprint: string): boolean
+  // Puts next (or nothing) where expected stands, only while it stands there unchanged and its
+  // grid is not one the DJ accepted.
+  replace(expected: GridReviewEntry, next: GridReviewEntry | null): boolean
 }
 
 interface StoreFile extends GridReviews {
@@ -103,6 +106,21 @@ export function createGridReviewStore(file: string): GridReviewStore {
       }))
     },
     remove: (refs) => mutate((all) => ({ ...all, entries: without(all.entries, refs) })),
+    replace: (expected, next) => {
+      const key = gridReviewKey(expected)
+      if (next !== null && gridReviewKey(next) !== key) return false
+      const { entries, accepted } = read()
+      const held = entries.find((e) => gridReviewKey(e) === key)
+      if (!held || key in accepted || JSON.stringify(held) !== JSON.stringify(expected))
+        return false
+      return mutate((all) => ({
+        ...all,
+        entries:
+          next === null
+            ? without(all.entries, [expected])
+            : all.entries.map((e) => (gridReviewKey(e) === key ? next : e)),
+      }))
+    },
     accept: (ref, gridFingerprint) =>
       mutate((all) => ({
         entries: without(all.entries, [ref]),

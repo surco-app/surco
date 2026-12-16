@@ -21,6 +21,7 @@ import { CALLS_ONLY, MY_FLOW } from '../shared/cueFlows'
 import { flowOutcome, HOT_KINDS } from '../shared/cueRules'
 import type { TrackCues } from '../shared/types'
 import { anlzFile, pqtzSection, pwv5Section } from './anlzFixture'
+import { GRID_DETECTOR } from './beatGrid'
 import { registerCuesIpc } from './cuesIpc'
 import { engineCueSource } from './engineCueSource'
 import { analysedTrack } from './enginePerformanceFixture'
@@ -1123,7 +1124,7 @@ describe('registerCuesIpc', () => {
       queue: queue(),
       applyQuietly: quietly(),
       flow: () => MY_FLOW,
-      beatGrid: async () => ({ bpm: 150, firstMs: 10 }),
+      beatGrid: async () => ({ bpm: 150, firstMs: 10, detector: GRID_DETECTOR }),
       words: async () => null,
       provisional: { add: vi.fn() },
       twins: async () => ({}),
@@ -1906,6 +1907,7 @@ describe('registerCuesIpc for Traktor tracks', () => {
         [100, 600],
         0,
         'low',
+        [100, 600],
       )
     })
 

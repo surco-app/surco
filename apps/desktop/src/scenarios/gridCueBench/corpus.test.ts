@@ -13,7 +13,9 @@ import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { afterAll, describe, expect, it } from 'vitest'
+import { beatGrid } from '../../main/anlz'
 import { anlzFile, pqtzSection, section, u32 } from '../../main/anlzFixture'
+import { encodePqt2 } from '../../main/anlzWrite'
 import { REKORDBOX_BEAT_AFTER_RISE_MS } from '../../main/beatGrid'
 import { FILE_TYPES, openRekordboxDb } from '../../main/rekordboxDb'
 import { adjustGrid } from '../../renderer/src/lib/gridAdjust'
@@ -698,6 +700,48 @@ describe('measureTrack', () => {
     try {
       const reading = await measureTrack(app, db, share, row, { fileMs: 1000, trackMs: 50 })
       expect(reading).toEqual({ locked: false, failed: 'timeout' })
+    } finally {
+      db.close()
+    }
+  })
+
+  // What the collection measure reports is what the app tells the DJ, so it hears rekordbox's grid
+  // as rekordboxCueSource does, with the microseconds PQT2 keeps below each millisecond.
+  it('hears the stored grid with the fractions rekordbox keeps beside it', async () => {
+    const dir = scratch()
+    const { db: path, share } = collectionOf(dir)
+    const db = openRekordboxDb(path, { readonly: true })
+    if (!db) throw new Error('fixture database did not open')
+    const row = db
+      .prepare('SELECT ID, FolderPath, SampleRate, Analysed FROM djmdContent WHERE ID = ?')
+      .get('12') as Parameters<typeof measureTrack>[3]
+    const { AnalysisDataPath: anlz } = db
+      .prepare('SELECT AnalysisDataPath FROM djmdContent WHERE ID = ?')
+      .get('12') as { AnalysisDataPath: string }
+    const stored = beatGrid(readFileSync(join(share, `.${anlz}`))).map((b) => b.ms)
+    writeFileSync(
+      join(share, `.${anlz.replace(/\.DAT$/, '.EXT')}`),
+      anlzFile(
+        encodePqt2(
+          stored.map((ms) => ({ ms: ms + 0.5, beat: 1 })),
+          124,
+        ),
+      ),
+    )
+    const asked: number[][] = []
+    const app: CorpusApp = {
+      openDb: () => db,
+      measureGridAudit: async (_file, beats) => {
+        asked.push(beats)
+        return null
+      },
+      shiftOfFile: async () => 0,
+      ownGrid: async () => null,
+      engine: 'público',
+    }
+    try {
+      await measureTrack(app, db, share, row)
+      expect(asked[0]).toEqual(stored.map((ms) => ms + 0.5))
     } finally {
       db.close()
     }

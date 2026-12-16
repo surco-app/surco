@@ -141,6 +141,7 @@ function setup({
         reviews.accepted = { ...reviews.accepted, [gridReviewKey(at)]: gridFingerprint }
         return true
       }),
+      replace: async () => true,
       onChanged: () => () => {},
     },
     cues: {
@@ -361,6 +362,29 @@ describe('Ajustar rejilla over several tracks', () => {
 
   // The reading of the grid hears the track and keeps the fit of that same decode. Asking for the
   // fit first decoded every selected track twice after an update, the fine ones too.
+  // While the library is heard again after the reading changed, the list shows readings an older
+  // detector took. Auto saves with nobody looking: it judges each track on a reading heard now.
+  it('judges every track on a reading heard now while the list still shows old ones', async () => {
+    const client = setup({ reads: { '201': readOn('201', LATE), '202': readOn('202', ON_TIME) } })
+    const heardNow = vi.mocked(window.api.cues.gridAudit).getMockImplementation()
+    vi.mocked(window.api.cues.gridAudit).mockImplementation(async (id, beats, priority, ...rest) =>
+      priority === 'high'
+        ? (heardNow?.(id, beats, priority, ...rest) ?? null)
+        : {
+            windows: beats.filter((_, i) => i % 8 === 0).map((ms) => ({ ms, offsetMs: 0 })),
+            total: Math.ceil(beats.length / 8),
+            periodMs: 60000 / BPM,
+            heardPerMinute: 30,
+            stale: true,
+          },
+    )
+    await adjustGrids(client, ['201', '202'].map(targetOf), settings)
+    expect(gridAdjusts().get('201')?.kind).toBe('adjusted')
+    expect(gridAdjusts().get('202')).toEqual({ kind: 'fine' })
+    const priorities = vi.mocked(window.api.cues.gridAudit).mock.calls.map((c) => c[2])
+    expect(new Set(priorities)).toEqual(new Set(['high']))
+  })
+
   it('reads the grid before asking for the fit, and never asks for the fit of a track that needs nothing', async () => {
     const client = setup({ reads: { '201': readOn('201', LATE), '202': readOn('202', ON_TIME) } })
     const asked: string[] = []
@@ -488,6 +512,50 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     )
     return { client, save }
   }
+
+  // A track whose file cannot be decoded now (a volume not mounted) is answered with the reading
+  // an older detector left. Auto saves with nobody looking, so it saves nothing on it and sets
+  // nothing aside on it either.
+  it('neither saves nor sets aside a track whose reading could only come from an older detector', async () => {
+    const { client, save } = saving({ '201': readOn('201', LATE), '207': readOn('207', LATE) })
+    const heard = vi.mocked(window.api.cues.gridAudit).getMockImplementation()
+    vi.mocked(window.api.cues.gridAudit).mockImplementation(async (...args) => {
+      const audit = (await heard?.(...args)) ?? null
+      return audit && { ...audit, stale: true }
+    })
+    expect(await runGridBatch(client, ['201', '207'].map(targetOf), settings)).toEqual({
+      saved: null,
+    })
+    expect(gridAdjusts().get('201')).toEqual({ kind: 'unmeasured' })
+    expect(save).not.toHaveBeenCalled()
+    expect(window.api.gridReviews.add).not.toHaveBeenCalled()
+  })
+
+  // The fit kept by an older detector, handed back when the file cannot be heard again.
+  it('neither saves nor sets aside a track whose fit could only come from an older detector', async () => {
+    const { client, save } = saving(
+      { '201': readOn('201', LATE) },
+      { fits: { '201': { ...ON_KICKS, stale: true } } },
+    )
+    expect(await runGridBatch(client, [targetOf('201')], settings)).toEqual({ saved: null })
+    expect(gridAdjusts().get('201')).toEqual({ kind: 'unmeasured' })
+    expect(save).not.toHaveBeenCalled()
+    expect(window.api.gridReviews.add).not.toHaveBeenCalled()
+  })
+
+  // Once the volume is back the track is heard again: a fit of before kept for the session
+  // would leave Auto answering that there is nothing to measure until Surco is opened again.
+  it('judges a track again once its file is heard, after a run that only had an older fit', async () => {
+    const { client, save } = saving(
+      { '201': readOn('201', LATE) },
+      { fits: { '201': { ...ON_KICKS, stale: true } } },
+    )
+    await runGridBatch(client, [targetOf('201')], settings)
+    window.api.cues.gridFit = vi.fn<Api['cues']['gridFit']>(async () => ON_KICKS)
+    await runGridBatch(client, [targetOf('201')], settings)
+    expect(gridAdjusts().get('201')?.kind).toBe('adjusted')
+    expect(save).toHaveBeenCalledTimes(1)
+  })
 
   it('writes the adjusted grids in one save and leaves nothing pending', async () => {
     const { client, save } = saving({ '201': readOn('201', LATE), '202': readOn('202', ON_TIME) })

@@ -446,6 +446,36 @@ describe('Accept judging the grid fit it lays first', () => {
     expect(save).not.toHaveBeenCalled()
   })
 
+  // The file cannot be heard now, and main hands back what an older detector read of it.
+  it('places the suggestions on the grid as it is when the only reading is an older detector’s', async () => {
+    const { save, gridAudit } = setup(LATE)
+    await ready()
+    await suggest()
+    await waitFor(() => expect(toggle()).toBeInTheDocument())
+    const heard = gridAudit.getMockImplementation()
+    gridAudit.mockImplementation(async (...args) => {
+      const audit = (await heard?.(...args)) ?? null
+      return audit && { ...audit, stale: true }
+    })
+    fireEvent.click(screen.getByTestId('cues-auto-accept'))
+    await waitFor(() => expect(placed().length).toBeGreaterThan(0))
+    expect(placed()).toEqual(expect.arrayContaining(DROPS))
+    expect(said()).toHaveTextContent('No beats to measure')
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('places the suggestions on the grid as it is when the only fit is an older detector’s', async () => {
+    const { save } = setup({ ...LATE, stale: true }, '103', LATE)
+    await ready()
+    await suggest()
+    await waitFor(() => expect(toggle()).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('cues-auto-accept'))
+    await waitFor(() => expect(placed().length).toBeGreaterThan(0))
+    expect(placed()).toEqual(expect.arrayContaining(DROPS))
+    expect(said()).toHaveTextContent('No beats to measure')
+    expect(save).not.toHaveBeenCalled()
+  })
+
   it('places the suggestions on the grid as it is when the fresh reading hears it on the beats', async () => {
     const { save, gridAudit } = setup(LATE)
     await ready()

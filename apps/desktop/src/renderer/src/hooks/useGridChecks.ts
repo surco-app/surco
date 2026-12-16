@@ -6,13 +6,7 @@ import type { QueuedCues, TrackCueRow } from '../../../shared/types'
 import { appliedGrid } from '../lib/appliedGrid'
 import { cueProgramOf } from '../lib/cuePrograms'
 import { keptOnSurcoGrid, subscribeCueDrafts } from '../lib/cueSession'
-import {
-  auditCheckOf,
-  beatsKey,
-  gridAuditOf,
-  measuredCheckOf,
-  onGridHeard,
-} from '../lib/gridAuditCheck'
+import { beatsKey, gridAuditOf, measuredCheckOf, onGridHeard } from '../lib/gridAuditCheck'
 import { gridGate } from '../lib/gridGate'
 import { queuedCuesQuery, trackCuesQuery } from './useTrackCues'
 
@@ -33,6 +27,9 @@ const reads = new Map<string, GridRead | null>()
 const queues = new Map<string, QueuedCues | null>()
 const checks = new Map<string, GridCheck | null>()
 const auditing = new Set<string>()
+// Readings shown as the old detector left them, by check key, to be heard again once every row
+// of the list has its reading.
+const renewals = new Map<string, { contentId: string; beats: number[]; kicks: number[] }>()
 const pending = new Set<string>()
 const stale: string[] = []
 let draining = false
@@ -76,9 +73,26 @@ export function resetGridChecks(): void {
   queues.clear()
   checks.clear()
   auditing.clear()
+  renewals.clear()
   pending.clear()
   stale.length = 0
   notify()
+}
+
+type Swept = (contentId: string, check: GridCheck) => void
+const swept = new Set<Swept>()
+
+// A reading of the grid the program holds, heard by the current detector, for whoever judged that
+// grid on a reading an older one took: To review's entries set aside for their tempo or for Auto
+// doing no better.
+export function onSweptGridCheck(listener: Swept): () => void {
+  swept.add(listener)
+  return () => swept.delete(listener)
+}
+
+function tellSwept(contentId: string, key: string, kicks: number[], check: GridCheck | null): void {
+  if (check === null || key !== `${contentId}|${beatsKey(kicks)}`) return
+  for (const listener of swept) listener(contentId, check)
 }
 
 function auditedBeats(contentId: string, read: GridRead): { beats: number[]; key: string } | null {
@@ -103,13 +117,42 @@ async function audit(
 ): Promise<void> {
   if (checks.has(key) || auditing.has(key)) return
   auditing.add(key)
-  checks.set(key, await auditCheckOf(contentId, beats, 'low', kicks))
+  const heard = await gridAuditOf(contentId, beats, 'low').catch(() => null)
+  const check = measuredCheckOf(heard, kicks)
+  checks.set(key, check)
+  if (heard?.stale) renewals.set(key, { contentId, beats, kicks })
+  else tellSwept(contentId, key, kicks, check)
   auditing.delete(key)
+}
+
+// A track that cannot be heard now keeps the reading it had. A grid the program no longer holds
+// (saved by hand, or analysed again, while the renewal waited) is not heard at all.
+async function renew(
+  key: string,
+  { contentId, beats, kicks }: { contentId: string; beats: number[]; kicks: number[] },
+): Promise<void> {
+  const read = reads.get(contentId)
+  if (!read || auditedBeats(contentId, read)?.key !== key) return
+  const heard = await gridAuditOf(contentId, beats, 'renew').catch(() => null)
+  if (!heard || heard.stale) return
+  const check = measuredCheckOf(heard, kicks)
+  checks.set(key, check)
+  tellSwept(contentId, key, kicks, check)
+  noticeMeasured()
+}
+
+function nextRenewal(): [string, { contentId: string; beats: number[]; kicks: number[] }] | null {
+  const [first] = renewals
+  if (!first) return null
+  renewals.delete(first[0])
+  return first
 }
 
 // The sweep keeps the reading an older detector left, so a grid the editor or the batch has
 // just heard again would keep its old verdict in the list until the app was restarted.
+// A hearing that gave nothing (a volume not mounted) is no reading of the grid.
 onGridHeard((contentId, beats, heard) => {
+  if (heard === null) return
   const key = `${contentId}|${beatsKey(beats)}`
   const read = reads.get(contentId)
   if (!read) return
@@ -229,7 +272,12 @@ export function useGridChecks(entries: [string, string][], active: boolean): Gri
       for (;;) {
         if (stopped) return
         const contentId = next()
-        if (contentId === undefined) return
+        if (contentId === undefined) {
+          const renewal = nextRenewal()
+          if (!renewal) return
+          await renew(...renewal)
+          continue
+        }
         pending.add(contentId)
         await measure(client, contentId)
         pending.delete(contentId)

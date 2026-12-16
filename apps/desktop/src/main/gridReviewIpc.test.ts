@@ -85,7 +85,13 @@ describe('registerGridReviewIpc', () => {
     expect(await handler('gridReviews:accept')({}, ref('rb:2'), 'fp-2')).toBe(true)
     expect(await handler('gridReviews:remove')({}, [ref('rb:1')])).toBe(true)
     expect(changed).toHaveBeenCalledTimes(3)
-    const refusing = { list: vi.fn(), add: () => false, remove: () => false, accept: () => false }
+    const refusing = {
+      list: vi.fn(),
+      add: () => false,
+      remove: () => false,
+      accept: () => false,
+      replace: () => false,
+    }
     const unheard = vi.fn()
     registerGridReviewIpc(refusing, unheard)
     expect(await handler('gridReviews:add')({}, [entry()])).toBe(false)
@@ -136,5 +142,20 @@ describe('registerGridReviewIpc', () => {
     await handler('gridReviews:accept')({}, ref('rb:1'), { fp: 1 })
     expect(store.list()).toEqual({ entries: [entry()], accepted: {} })
     expect(changed).not.toHaveBeenCalled()
+  })
+})
+
+describe('gridReviews:replace', () => {
+  it('replaces an entry still as the renderer read it, tells the windows, and refuses anything malformed', async () => {
+    const { store, changed } = await setup()
+    store.add([entry()])
+    const next = { ...entry(), at: 2 }
+    expect(handler('gridReviews:replace')({}, null, next)).toBe(false)
+    expect(handler('gridReviews:replace')({}, entry(), { ...entry(), at: 'now' })).toBe(false)
+    expect(changed).not.toHaveBeenCalled()
+    expect(handler('gridReviews:replace')({}, entry(), next)).toBe(true)
+    expect(changed).toHaveBeenCalledTimes(1)
+    expect(handler('gridReviews:replace')({}, next, null)).toBe(true)
+    expect(store.list().entries).toEqual([])
   })
 })

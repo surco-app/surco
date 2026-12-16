@@ -10,7 +10,12 @@ import { type EditableGrid, editableGridOf, gridBeats } from '../../../shared/gr
 import type { TrackCues } from '../../../shared/types'
 import { cueDraftKey, keepDraft, resetCueSession } from '../lib/cueSession'
 import { installApi } from '../test/api'
-import { gridFingerprintOf, resetGridChecks, useGridChecks } from './useGridChecks'
+import {
+  gridFingerprintOf,
+  onSweptGridCheck,
+  resetGridChecks,
+  useGridChecks,
+} from './useGridChecks'
 import { gridAuditQuery, trackCuesQuery } from './useTrackCues'
 
 // A burst of measures is told at most once a second, so the counts land within two.
@@ -324,6 +329,20 @@ describe('useGridChecks', () => {
     expect(gridAudit).toHaveBeenCalledTimes(4)
   })
 
+  // Opening a track on a volume not mounted hears nothing: that is no reading, and the track
+  // left Rejilla mal as if it had never been measured.
+  it('keeps the reading it has when the editor could not hear the track', async () => {
+    const { gridAudit, client, wrapper } = setup()
+    const { result } = renderHook(() => useGridChecks(ENTRIES, true), { wrapper })
+    await waitFor(() => expect(result.current.done).toBe(3))
+    const before = result.current.checkOf('t2')
+    expect(needsFix(before)).toBe(true)
+    const beats = readOn('102', ANCHORS['102']).grid.map((b) => b.ms)
+    gridAudit.mockResolvedValue(null)
+    await act(() => client.fetchQuery(gridAuditQuery('102', beats)))
+    expect(result.current.checkOf('t2')).toEqual(before)
+  })
+
   // A track that starts mid-kick is drawn in the editor with one more beat at 0, so what the
   // editor heard never matched the grid the list had judged: opening the track heard it with
   // the new detector and the list kept the old verdict, also after a restart.
@@ -436,6 +455,193 @@ describe('useGridChecks', () => {
 // With every import analysed, the grid of each of 8,000 Traktor rows is measured, and each
 // measure re-rendered the whole App and recounted every filter over the list: 130 renders a
 // second, the list's read starved behind them. A burst of measures is told in batches.
+// The re-measure the DJ agreed to once, after the reading was made continuous: the list keeps
+// what it had read until the new reading arrives, so the counts never drop to zero and Adjust is
+// never disabled for a track that had a reading.
+describe('useGridChecks with readings an older detector left', () => {
+  const onTheBeat = (beats: number[]): GridAudit => ({
+    windows: beats.filter((_, i) => i % 8 === 0).map((ms) => ({ ms, offsetMs: 0 })),
+    total: Math.ceil(beats.length / 8),
+    periodMs: PERIOD,
+    heardPerMinute: 30,
+  })
+
+  function staleSetup(renewed: (beats: number[]) => GridAudit | null = onTheBeat) {
+    const setUp = setup()
+    setUp.gridAudit.mockImplementation(async (_id, beats, priority) =>
+      priority === 'renew' ? renewed(beats) : { ...auditOnKicks(beats), stale: true },
+    )
+    return setUp
+  }
+
+  it('shows the old reading at once, counted as done, and replaces it with the one heard again', async () => {
+    const { gridAudit, wrapper } = staleSetup()
+    const { result } = renderHook(() => useGridChecks(ENTRIES, true), { wrapper })
+    await waitFor(() => expect(result.current.done).toBe(3))
+    const lows = gridAudit.mock.calls.filter((c) => c[2] === 'low')
+    expect(lows).toHaveLength(3)
+    await waitFor(() => expect(needsFix(result.current.checkOf('t2'))).toBe(false))
+    expect(gridAudit.mock.calls.filter((c) => c[2] === 'renew').map((c) => c[0])).toEqual(
+      expect.arrayContaining(['101', '102', '103']),
+    )
+  })
+
+  it('has a reading for every track that had one while it hears them again, never measuring', async () => {
+    const { gridAudit, wrapper } = staleSetup()
+    const renewing: (() => void)[] = []
+    gridAudit.mockImplementation(async (_id, beats, priority) =>
+      priority === 'renew'
+        ? new Promise((resolve) => renewing.push(() => resolve(onTheBeat(beats))))
+        : { ...auditOnKicks(beats), stale: true },
+    )
+    const { result } = renderHook(() => useGridChecks(ENTRIES, true), { wrapper })
+    await waitFor(() => expect(renewing.length).toBeGreaterThan(0))
+    for (const id of ['t1', 't2', 't3']) expect(result.current.checkOf(id)).toBeTruthy()
+    expect(needsFix(result.current.checkOf('t2'))).toBe(true)
+  })
+
+  // Hearing a track again decodes it: the list first reads every row, quick from what is kept,
+  // and only then spends the sweep's workers on hearing them again.
+  it('hears a track again only once every row of the list is read or being read', async () => {
+    const entries = Array.from({ length: 8 }, (_, i): [string, string] => [`t${i}`, `${300 + i}`])
+    const { gridAudit, wrapper } = staleSetup()
+    const trackCues = vi.fn<Api['cues']['trackCues']>(async (id) => readOn(id, 7))
+    installApi({ cues: { trackCues, gridAudit, queued: async () => null } })
+    const readAtRenewal: number[] = []
+    gridAudit.mockImplementation(async (_id, beats, priority) => {
+      if (priority !== 'renew') return { ...auditOnKicks(beats), stale: true }
+      readAtRenewal.push(trackCues.mock.calls.length)
+      return onTheBeat(beats)
+    })
+    const { result } = renderHook(() => useGridChecks(entries, true), { wrapper })
+    await waitFor(() => expect(readAtRenewal).toHaveLength(8))
+    // The other worker may still be reading the last row.
+    expect(readAtRenewal[0]).toBeGreaterThanOrEqual(7)
+    await waitFor(() => expect(result.current.done).toBe(8))
+  })
+
+  // To review judged some grids on readings an older detector took: they are judged again on
+  // the reading heard now, and never on one told stale.
+  it('tells a reading of the grid the program holds once it is heard now, never before', async () => {
+    const { wrapper } = staleSetup()
+    const told: [string, boolean][] = []
+    const stop = onSweptGridCheck((id, check) => told.push([id, needsGridFix(check, 10)]))
+    const { result } = renderHook(() => useGridChecks(ENTRIES, true), { wrapper })
+    await waitFor(() => expect(result.current.done).toBe(3))
+    expect(told.filter(([, off]) => off)).toEqual([])
+    await waitFor(() => expect(told).toHaveLength(3))
+    stop()
+    expect(told).toEqual(
+      expect.arrayContaining([
+        ['101', false],
+        ['102', false],
+        ['103', false],
+      ]),
+    )
+  })
+
+  // Main hands back the reading it had, told stale again, when the file cannot be decoded now.
+  it('tells nothing of a track it could not hear again', async () => {
+    const { gridAudit, wrapper } = staleSetup((beats) => ({ ...onTheBeat(beats), stale: true }))
+    const told: string[] = []
+    const stop = onSweptGridCheck((id) => told.push(id))
+    renderHook(() => useGridChecks(ENTRIES, true), { wrapper })
+    await waitFor(() =>
+      expect(gridAudit.mock.calls.filter((c) => c[2] === 'renew')).toHaveLength(3),
+    )
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    stop()
+    expect(told).toEqual([])
+  })
+
+  it('tells a reading already heard now as the sweep reads it', async () => {
+    const { wrapper } = setup()
+    const told: string[] = []
+    const stop = onSweptGridCheck((id) => told.push(id))
+    const { result } = renderHook(() => useGridChecks(ENTRIES, true), { wrapper })
+    await waitFor(() => expect(result.current.done).toBe(3))
+    stop()
+    expect(told.sort()).toEqual(['101', '102', '103'])
+  })
+
+  // What To review judged is the grid the program holds, not one the DJ is still drafting.
+  it('tells nothing of a reading of a grid still being drafted', async () => {
+    const { wrapper } = setup()
+    const { result } = renderHook(() => useGridChecks(ENTRIES, true), { wrapper })
+    await waitFor(() => expect(result.current.done).toBe(3))
+    const told: string[] = []
+    const stop = onSweptGridCheck((id) => told.push(id))
+    const programGrid = editableGridOf(readOn('102', 102).grid) as EditableGrid
+    const adjusted = startDraft([], 'f', [], { bpm: BPM, anchorMs: 0 }, 'g0', programGrid)
+    act(() => {
+      keepDraft('102', cueDraftKey('102', 'f0', null), adjusted, {
+        path: '/m/102.mp3',
+        label: '102',
+        fingerprint: 'f0',
+      })
+    })
+    await waitFor(() => expect(needsFix(result.current.checkOf('t2'))).toBe(false))
+    stop()
+    expect(told).toEqual([])
+  })
+
+  // The DJ saved a grid by hand, or rekordbox analysed the track again, while its renewal waited:
+  // hearing the old beats would decode for a grid nobody holds, and To review would be judged on it.
+  it('drops a renewal of a grid the program no longer holds', async () => {
+    const reads: Record<string, TrackCues> = {
+      '101': readOn('101', 7),
+      '102': readOn('102', 102),
+      '103': readOn('103', 15),
+    }
+    const oldBeats = reads['103'].grid.map((b) => b.ms)
+    const { gridAudit, client, wrapper } = setup(
+      vi.fn<Api['cues']['trackCues']>(async (id) => reads[id]),
+    )
+    const held: (() => void)[] = []
+    gridAudit.mockImplementation(async (_id, beats, priority) => {
+      if (priority !== 'renew') return { ...auditOnKicks(beats), stale: true }
+      if (held.length < 2)
+        return new Promise((resolve) => held.push(() => resolve(onTheBeat(beats))))
+      return { ...onTheBeat(beats), stale: true }
+    })
+    const told: string[] = []
+    const stop = onSweptGridCheck((id) => told.push(id))
+    const { result } = renderHook(() => useGridChecks(ENTRIES, true), { wrapper })
+    await waitFor(() => expect(held).toHaveLength(2))
+    reads['103'] = readOn('103', 40)
+    await act(() => client.invalidateQueries({ queryKey: trackCuesQuery('103').queryKey }))
+    await waitFor(() => expect(result.current.checkOf('t3')).toBeTruthy())
+    await act(async () => {
+      for (const release of held) release()
+    })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    stop()
+    const renewed103 = gridAudit.mock.calls.filter((c) => c[0] === '103' && c[2] === 'renew')
+    expect(renewed103.map((c) => c[1])).not.toContainEqual(oldBeats)
+    expect(told).not.toContain('103')
+  })
+
+  it('hears again only the readings told stale', async () => {
+    const { gridAudit, wrapper } = setup()
+    const { result } = renderHook(() => useGridChecks(ENTRIES, true), { wrapper })
+    await waitFor(() => expect(result.current.done).toBe(3))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(gridAudit.mock.calls.filter((c) => c[2] === 'renew')).toEqual([])
+  })
+
+  // A volume not mounted: the track cannot be heard now, and the reading it had is still the
+  // best there is.
+  it('keeps the old reading when the track cannot be heard again', async () => {
+    const { gridAudit, wrapper } = staleSetup(() => null)
+    const { result } = renderHook(() => useGridChecks(ENTRIES, true), { wrapper })
+    await waitFor(() =>
+      expect(gridAudit.mock.calls.filter((c) => c[2] === 'renew')).toHaveLength(3),
+    )
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(needsFix(result.current.checkOf('t2'))).toBe(true)
+  })
+})
+
 describe('useGridChecks telling a burst of measures', () => {
   it('re-renders about once a second while measures keep landing, and ends with all of them', async () => {
     const entries = Array.from({ length: 30 }, (_, i): [string, string] => [`t${i}`, `${200 + i}`])

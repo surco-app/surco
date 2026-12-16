@@ -57,6 +57,16 @@ describe('underTheOpenCollection', () => {
     expect(store.list().entries).toEqual([])
   })
 
+  // The re-judgement of To review hands back the entry as list() showed it, under today's name.
+  it('replaces an entry shown under the setting of now', async () => {
+    const { store, setting } = await setup()
+    store.add([entry('')])
+    setting.configured = FOUND
+    const [shown] = store.list().entries
+    expect(store.replace(shown, { ...shown, at: 2 })).toBe(true)
+    expect(store.list().entries).toEqual([{ ...entry(FOUND), at: 2 }])
+  })
+
   // Track 103 of another database is another track.
   it('keeps apart what belongs to a collection kept elsewhere', async () => {
     const { store, setting } = await setup(OTHER)

@@ -431,6 +431,7 @@ describe('Auto saving the grid it fitted', () => {
       add: async () => true,
       remove: async () => true,
       accept,
+      replace: async () => true,
       onChanged: () => () => {},
     })
     gridAudit.mockImplementation(async (_id, beats) =>
@@ -514,6 +515,7 @@ describe('Auto saving the grid it fitted', () => {
         return true
       },
       accept,
+      replace: async () => true,
       onChanged: () => () => {},
     })
     await screen.findByTestId('grid-review-notice')
@@ -734,6 +736,7 @@ describe('Auto judging the fit before it touches the grid', () => {
       add: async () => true,
       remove: async () => true,
       accept,
+      replace: async () => true,
       onChanged: () => () => {},
     })
     const heard = (beats: number[]) =>
@@ -1016,6 +1019,7 @@ describe('Auto splitting a grid of one tempo', () => {
     add: vi.fn<Api['gridReviews']['add']>(async () => true),
     remove: vi.fn<Api['gridReviews']['remove']>(async () => true),
     accept: vi.fn<Api['gridReviews']['accept']>(async () => true),
+    replace: async () => true,
     onChanged: () => () => {},
   })
 
