@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { analysisLimiter } from './analysisLimiter'
 import { createFileLength } from './fileLength'
 
 const setup = (peek: number | null, header: number | null, mtime = () => 1) => {
@@ -25,7 +26,7 @@ describe('fileLengthMs', () => {
 
   // A file replaced in place has no wave of Surco's under its new key: without its length the
   // track is never told apart for the whole session, the very case the check is for.
-  it("reads the file's header when Surco has drawn no wave of it, in the analyses' queue", async () => {
+  it("reads the file's header when Surco has drawn no wave of it, in its own queue", async () => {
     const { fileLengthMs, limit } = setup(null, 411.34)
     expect(await fileLengthMs('/m/a.mp3')).toBe(411_340)
     expect(limit).toHaveBeenCalledOnce()
@@ -57,5 +58,20 @@ describe('fileLengthMs', () => {
       },
     })
     expect(await gone('/m/a.flac')).toBeNull()
+  })
+})
+
+// Opening a track reads its length: behind the sweep's decodes it waited seconds to minutes.
+// A header read is one short ffprobe, queued only behind other header reads.
+describe('fileLengthMs behind a full analysis queue', () => {
+  it('reads the header without waiting for the decodes queued for the sweep', async () => {
+    const hold = new Promise<void>(() => {})
+    for (let i = 0; i < 64; i++) void analysisLimiter.run(() => hold, 'low')
+    const fileLengthMs = createFileLength({
+      peek: async () => null,
+      header: async () => 411.34,
+      mtimeOf: async () => 1,
+    })
+    expect(await fileLengthMs('/m/a.flac')).toBe(411_340)
   })
 })

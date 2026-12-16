@@ -1,16 +1,23 @@
+import { createConcurrencyLimiter } from './analysisLimiter'
+
+// A header read is one short ffprobe. Opening a track reads its length, so it never waits
+// behind the sweep's decodes in the analyses' queue; «Rejilla mal» asks it of every track in
+// the list, so a few run at once and the rest wait behind them, never one per row.
+const HEADER_READS = 4
+const headerReads = createConcurrencyLimiter(HEADER_READS)
+
 // The length of the file that plays, to tell a program's analysis of another audio. The wave
 // Surco drew was decoded from the file, so its length is the file's; a file replaced in place
-// has none under its new key, and its header says it instead. «Rejilla mal» asks this of every
-// track in the list, so a header is read in the analyses' queue, once per file as it is.
+// has none under its new key, and its header says it instead, once per file as it is.
 export function createFileLength({
   peek,
   header,
-  limit,
+  limit = (task) => headerReads.run(task),
   mtimeOf,
 }: {
   peek: (file: string) => Promise<number | null>
   header: (file: string) => Promise<number | null>
-  limit: <T>(task: () => Promise<T>) => Promise<T>
+  limit?: <T>(task: () => Promise<T>) => Promise<T>
   mtimeOf: (file: string) => Promise<number>
 }): (file: string) => Promise<number | null> {
   const headers = new Map<string, Promise<number | null>>()

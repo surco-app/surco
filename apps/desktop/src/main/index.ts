@@ -1188,7 +1188,6 @@ const fileLengthMs = createFileLength({
   peek: (path) =>
     peekVerdict<WaveformResult, number>(WAVEFORM_NAMESPACE, path, (wave) => wave.durationSec),
   header: probeHeaderDuration,
-  limit: (task) => analysisLimiter.run(task, 'low'),
   mtimeOf: async (path) => (await stat(path)).mtimeMs,
 })
 const cueSources = {
