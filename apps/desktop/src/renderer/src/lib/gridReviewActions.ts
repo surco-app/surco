@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { type GridCheck, needsGridFix } from '../../../shared/gridAudit'
+import { SAME_TEMPO_RATIO } from '../../../shared/gridEdit'
 import {
   type GridLeft,
   type GridRef,
@@ -165,6 +166,13 @@ export async function rejudgeAside(
             reason.heardBpm,
         }
   if (next !== null && JSON.stringify(next) === JSON.stringify(reason)) return
+  // Heard now on the grid's own tempo, the entry would give as its reason two equal tempos: it
+  // stays as it was.
+  if (
+    next?.kind === 'tempo' &&
+    Math.abs(next.heardBpm - next.programBpm) / next.programBpm < SAME_TEMPO_RATIO
+  )
+    return
   // The batch may have judged the track while this reading was on its way: what it wrote stands.
   const { entries } = await window.api.gridReviews.list()
   const now = entries.find((e) => gridReviewKey(e) === gridReviewKey(entry))

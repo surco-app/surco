@@ -385,6 +385,15 @@ describe('rejudgeAside', () => {
     expect(reviews.entries).toEqual([withReason({ kind: 'tempo', heardBpm: 141, programBpm: 128 })])
   })
 
+  // Written, it would say rekordbox and Surco hear the same tempo as the reason to look at it.
+  it('leaves a tempo entry as it was when the tempo heard now is the grid’s', async () => {
+    const { api, reviews } = setup([tempo])
+    api.cues.gridFit = vi.fn<Api['cues']['gridFit']>(async () => ({ bpm: 128.2, firstMs: 0 }))
+    await rejudgeAside(tempo, OFF, 10)
+    expect(api.gridReviews.add).not.toHaveBeenCalled()
+    expect(reviews.entries).toEqual([tempo])
+  })
+
   it('writes nothing when the figures read now are the ones the entry has', async () => {
     const same = withReason({ kind: 'noBetter', beforeMs: 14, afterMs: 18 })
     const { api } = setup([same])
