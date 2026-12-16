@@ -1053,6 +1053,20 @@ describe('a start cue the flow no longer wants', () => {
   })
 })
 
+describe('a start cue the flow still wants', () => {
+  // The DJ loads the deck from the start cue on a CDJ's CALL list as often as from its pad, so
+  // marking the next break must leave both halves of it.
+  it('keeps its CALL beside its hot cue when a second drop is marked', () => {
+    const one = run(empty(), { type: 'mark-drop', ms: bar(8) })
+    expect(at(one, 0, true)).toBeDefined()
+    expect(at(one, 0, false)).toBeDefined()
+    const two = run(one, { type: 'mark-drop', ms: bar(48) })
+    expect(draftDrops(two.cues)).toEqual([bar(8), bar(48)])
+    expect(at(two, 0, true)).toBeDefined()
+    expect(at(two, 0, false)).toBeDefined()
+  })
+})
+
 describe('correcting a point', () => {
   const shape = (s: CueDraft) =>
     s.cues
