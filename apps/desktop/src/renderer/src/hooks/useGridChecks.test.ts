@@ -571,6 +571,42 @@ describe('useGridChecks with readings an older detector left', () => {
     expect(told).toEqual([])
   })
 
+  // The DJ saved a grid by hand, or rekordbox analysed the track again, while its renewal waited:
+  // hearing the old beats would decode for a grid nobody holds, and To review would be judged on it.
+  it('drops a renewal of a grid the program no longer holds', async () => {
+    const reads: Record<string, TrackCues> = {
+      '101': readOn('101', 7),
+      '102': readOn('102', 102),
+      '103': readOn('103', 15),
+    }
+    const oldBeats = reads['103'].grid.map((b) => b.ms)
+    const { gridAudit, client, wrapper } = setup(
+      vi.fn<Api['cues']['trackCues']>(async (id) => reads[id]),
+    )
+    const held: (() => void)[] = []
+    gridAudit.mockImplementation(async (_id, beats, priority) => {
+      if (priority !== 'renew') return { ...auditOnKicks(beats), stale: true }
+      if (held.length < 2)
+        return new Promise((resolve) => held.push(() => resolve(onTheBeat(beats))))
+      return { ...onTheBeat(beats), stale: true }
+    })
+    const told: string[] = []
+    const stop = onSweptGridCheck((id) => told.push(id))
+    const { result } = renderHook(() => useGridChecks(ENTRIES, true), { wrapper })
+    await waitFor(() => expect(held).toHaveLength(2))
+    reads['103'] = readOn('103', 40)
+    await act(() => client.invalidateQueries({ queryKey: trackCuesQuery('103').queryKey }))
+    await waitFor(() => expect(result.current.checkOf('t3')).toBeTruthy())
+    await act(async () => {
+      for (const release of held) release()
+    })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    stop()
+    const renewed103 = gridAudit.mock.calls.filter((c) => c[0] === '103' && c[2] === 'renew')
+    expect(renewed103.map((c) => c[1])).not.toContainEqual(oldBeats)
+    expect(told).not.toContain('103')
+  })
+
   it('hears again only the readings told stale', async () => {
     const { gridAudit, wrapper } = setup()
     const { result } = renderHook(() => useGridChecks(ENTRIES, true), { wrapper })

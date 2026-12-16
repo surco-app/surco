@@ -125,11 +125,14 @@ async function audit(
   auditing.delete(key)
 }
 
-// A track that cannot be heard now keeps the reading it had.
+// A track that cannot be heard now keeps the reading it had. A grid the program no longer holds
+// (saved by hand, or analysed again, while the renewal waited) is not heard at all.
 async function renew(
   key: string,
   { contentId, beats, kicks }: { contentId: string; beats: number[]; kicks: number[] },
 ): Promise<void> {
+  const read = reads.get(contentId)
+  if (!read || auditedBeats(contentId, read)?.key !== key) return
   const heard = await gridAuditOf(contentId, beats, 'renew').catch(() => null)
   if (!heard || heard.stale) return
   const check = measuredCheckOf(heard, kicks)
