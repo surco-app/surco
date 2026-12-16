@@ -11,10 +11,22 @@ describe('analysedOtherAudio', () => {
     expect(analysedOtherAudio({ analysisMs: 411_300, fileMs: 411_340 })).toBe(false)
   })
 
-  it('draws the line at 2 % of the file, under the gap of a pitched master and over any decode difference', () => {
+  it('draws the line at 2 % of the file, under the gap of a pitched master', () => {
     expect(analysedOtherAudio({ analysisMs: 102_000, fileMs: 100_000 })).toBe(false)
     expect(analysedOtherAudio({ analysisMs: 102_100, fileMs: 100_000 })).toBe(true)
     expect(analysedOtherAudio({ analysisMs: 97_900, fileMs: 100_000 })).toBe(true)
+  })
+
+  // MP3 carries 64 ms of encoder delay (130 ms at 8 kHz) and M4A about 50 ms that the program
+  // does not trim: on a file of a few seconds that alone is over 2 %, and the file is its own.
+  it('takes a short file as its own when the two lengths are a codec delay apart', () => {
+    expect(analysedOtherAudio({ analysisMs: 1_330, fileMs: 1_200 })).toBe(false)
+    expect(analysedOtherAudio({ analysisMs: 3_064, fileMs: 3_000 })).toBe(false)
+    expect(analysedOtherAudio({ analysisMs: 3_054, fileMs: 3_000 })).toBe(false)
+  })
+
+  it('tells another audio on a short track once the lengths are over a second apart', () => {
+    expect(analysedOtherAudio({ analysisMs: 31_500, fileMs: 30_000 })).toBe(true)
   })
 
   it('says nothing when either length is unknown, so a track with no wave of its own read or not yet decoded behaves as before', () => {

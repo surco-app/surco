@@ -4,9 +4,13 @@
 // wave and Surco's decode of one file differ by a few frames. Each length must be its own
 // side's: the row's Length is written with the analysis and goes stale with it.
 const OTHER_AUDIO_RATIO = 0.02
+// The codec delay the program keeps and Surco trims (64 ms on MP3, up to 130 ms at 8 kHz, about
+// 50 ms on M4A) is over 2 % of a file of a few seconds: a second apart is no codec's.
+const OTHER_AUDIO_MIN_MS = 1000
 
 export function analysedOtherAudio(read: { analysisMs?: number; fileMs?: number }): boolean {
   const { analysisMs, fileMs } = read
   if (!analysisMs || !fileMs) return false
-  return Math.abs(analysisMs - fileMs) / fileMs > OTHER_AUDIO_RATIO
+  const apart = Math.abs(analysisMs - fileMs)
+  return apart > OTHER_AUDIO_MIN_MS && apart / fileMs > OTHER_AUDIO_RATIO
 }
