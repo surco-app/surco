@@ -87,7 +87,7 @@ function foldedMeans(
   }
 }
 
-function risesOf(mean: (bin: number) => number, bins: number): number[] {
+export function risesOf(mean: (bin: number) => number, bins: number): number[] {
   const reach = (2 * bins) / BINS
   return Array.from({ length: bins }, (_, b) => {
     let rise = 0
@@ -338,7 +338,7 @@ function runningTotals(sub: Float64Array): Float64Array {
 // risesOf over means already taken, as an array: called through a closure for every bin, it
 // took a third of the audit's time across the offsets. The sums run in the same order, so the
 // rises are the same to the last bit.
-function risesIn(means: Float64Array): number[] {
+export function risesIn(means: Float64Array): number[] {
   const reach = (2 * FINE_BINS) / BINS
   const rises = new Array<number>(FINE_BINS)
   for (let b = 0; b < FINE_BINS; b++) {
