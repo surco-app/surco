@@ -23,7 +23,13 @@ import { DEFAULT_CUE_GRID_TOLERANCE } from '../../shared/cueGrid'
 import { DEFAULT_CUE_QUANTIZE } from '../../shared/cueQuantize'
 import { HOT_KINDS, type WantedCue } from '../../shared/cueRules'
 import { CUE_SLOTS } from '../../shared/cueSlots'
-import { checkOfAudit, type GridAudit, type GridCheck, gridVerdictOf } from '../../shared/gridAudit'
+import {
+  checkOfAudit,
+  type GridAudit,
+  type GridCheck,
+  gridVerdictOf,
+  WORSE_SAVE_SLACK_MS,
+} from '../../shared/gridAudit'
 import {
   autoFitGrid,
   type EditableGrid,
@@ -79,11 +85,6 @@ type Beat = { ms: number; beat: number }
 // lays its beat after the rise, as rekordboxCueSource does for any file.
 const BENCH_FILE = 'bench.wav'
 const WAV_LEAD_MS = rekordboxShiftMs('.wav', Buffer.alloc(0), 44100)
-// A saved grid that misses the truth by more than this beyond the one it replaced is worse, and
-// a second pass that lays a line more than this from the saved one moved it. It sits under the
-// app's finest grid tolerance (5 ms) and above the ~2 ms the detector moves a perfect synthetic
-// grid, which comes from where it hears a one-sample step and is nothing anyone hears.
-export const WORSE_SAVE_SLACK_MS = 3
 
 // What the app keeps per file between presses: the decode at the detector's rate, the fit
 // (BEAT_GRID_NAMESPACE) and each audit by the beats it was asked on (grid-audit-v1-<hash>).

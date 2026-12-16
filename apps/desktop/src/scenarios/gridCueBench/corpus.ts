@@ -15,7 +15,7 @@ import { DEFAULT_CUE_GRID_TOLERANCE } from '../../shared/cueGrid'
 import { DEFAULT_CUE_QUANTIZE, quantizeOf } from '../../shared/cueQuantize'
 import { nearestBeat, type WantedCue } from '../../shared/cueRules'
 import { CUE_SLOTS } from '../../shared/cueSlots'
-import { type GridAudit, gridVerdictOf } from '../../shared/gridAudit'
+import { type GridAudit, gridVerdictOf, WORSE_SAVE_SLACK_MS } from '../../shared/gridAudit'
 import {
   autoFitGrid,
   type EditableGrid,
@@ -26,7 +26,7 @@ import {
 } from '../../shared/gridEdit'
 import { type GridSignals, gridIsSure } from '../../shared/gridSure'
 import type { TrackCues } from '../../shared/types'
-import { beatErrors, WORSE_SAVE_SLACK_MS } from './gridRun'
+import { beatErrors } from './gridRun'
 
 // The script behind scripts/measure-grid-cues.mjs: what the app says of a real collection,
 // read through a copy of its rekordbox database. There is no truth on real audio, so it counts

@@ -48,6 +48,12 @@ const SUSTAINED_WINDOWS = 4
 const NEAR_THE_LINE_SHARE = 1 / 8
 // Fewer readings than a sustained run, but put that far off a DJ mixing in hears the grid wrong.
 const FAR_OFF_WINDOWS = 3
+// A grid that misses the beats by more than this beyond the one it replaced is worse, and a
+// second pass that lays a line more than this from the saved one moved it. It sits under the
+// app's finest grid tolerance (5 ms) and above the ~2 ms the detector moves a perfect synthetic
+// grid, which comes from where it hears a one-sample step and is nothing anyone hears. The bench
+// judges saved grids with it, and Auto a reading put off the kicks.
+export const WORSE_SAVE_SLACK_MS = 3
 // Readings more steps apart than this belong to two stretches, as on each side of a drop whose
 // windows the kick test drops: a run is not carried across them. One reading missed between
 // two leaves them two steps apart, still one stretch. Windows sit on whole steps of the grid.
@@ -168,7 +174,9 @@ export function putsOffWhatWasOn(
     }
     lastMs = w.ms
     const broken =
-      withinTolerance(then.offsetMs, toleranceMs) && !withinTolerance(w.offsetMs, toleranceMs)
+      withinTolerance(then.offsetMs, toleranceMs) &&
+      !withinTolerance(w.offsetMs, toleranceMs) &&
+      Math.abs(w.offsetMs) - Math.abs(then.offsetMs) > WORSE_SAVE_SLACK_MS
     run = broken ? run + 1 : 0
     far = broken && Math.abs(w.offsetMs) > farMs ? far + 1 : 0
     if (run >= SUSTAINED_WINDOWS || far >= FAR_OFF_WINDOWS) return true

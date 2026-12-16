@@ -567,6 +567,22 @@ describe('judgeFitted on a stretch that read on the kicks', () => {
     expect(result).toMatchObject({ kind: 'review', reason: { kind: 'noBetter' } })
   })
 
+  // The detector moves a reading by a few milliseconds from one grid to the next: a stretch on
+  // the edge of the tolerance that crosses it by less than that is the same stretch.
+  const FOUR_MS = 4.5 * WINDOW_MS
+  const fourAt = (offMs: number, restMs: number, median: number) =>
+    heardAs((ms) => (ms < FOUR_MS ? offMs : restMs), median, median)
+
+  it('adjusts a fit that moves four readings on the edge of the tolerance just past it', async () => {
+    const result = await judgeOn(fourAt(10.4, 60, 60), fourAt(10.6, 1, 1))
+    expect(result).toMatchObject({ kind: 'adjusted', beforeMs: 60, afterMs: 1 })
+  })
+
+  it('sets aside a fit that puts four readings from 8 ms to 14 ms', async () => {
+    const result = await judgeOn(fourAt(8, 60, 60), fourAt(14, 1, 1))
+    expect(result).toMatchObject({ kind: 'review', reason: { kind: 'noBetter' } })
+  })
+
   it('adjusts a fit that puts only two readings that were on past an eighth of a beat', async () => {
     const two = 2.5 * WINDOW_MS
     const result = await judgeOn(
