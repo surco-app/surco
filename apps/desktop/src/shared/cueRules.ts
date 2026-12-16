@@ -505,6 +505,8 @@ export interface FlowInput {
   flow: CueFlow
   previousFlow?: CueFlow
   point?: number
+  // The cues the DJ placed by hand: a hot cue among them stays though no plan fits it, and a
+  // CALL among them is never deleted as a drop no longer marked.
   kept?: string[]
   slots?: CueSlots
   byHand?: number[]
