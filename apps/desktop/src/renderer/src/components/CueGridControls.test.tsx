@@ -52,13 +52,15 @@ function setup(over: Partial<React.ComponentProps<typeof CueGridControls>> = {})
 const lastGrid = (onChange: ReturnType<typeof setup>) => onChange.mock.calls.at(-1)?.[0]
 
 describe('CueGridControls', () => {
-  // Without ×2 and ×½ the whole deck line needs 1,215 px at most (Japanese), so the fine tools
-  // fold only below 1,216 px: at the old 1,260 they hid behind a button in windows that fit them.
-  // Measured in the app the line is 73 px narrower than the window, so that is a 1,289 px window.
+  // Without ×2 and ×½ the whole deck line needs 1,221 px (Japanese), measured in the app with
+  // the grid offsets shown. No part of it changes width with its state, so that is also its
+  // widest: the fine tools fold only below 1,222 px. Folded at 1,216, the clear-all button stuck
+  // 4.5 px out past the wave in windows of 1,289 to 1,293 px. The line is 73 px narrower than the
+  // window, so that is a 1,295 px window.
   it('folds the fine tools only when the deck line is narrower than the tools need', () => {
     setup()
-    expect(screen.getByTestId('cues-grid-fine')).toHaveClass('min-[1289px]:hidden')
-    expect(screen.getByTestId('cues-grid-fine-panel')).toHaveClass('min-[1289px]:flex')
+    expect(screen.getByTestId('cues-grid-fine')).toHaveClass('min-[1295px]:hidden')
+    expect(screen.getByTestId('cues-grid-fine-panel')).toHaveClass('min-[1295px]:flex')
   })
 
   // A container query on the deck line made Chromium stop drawing its controls when a notice
