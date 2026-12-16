@@ -292,6 +292,33 @@ describe('judgeFitted', () => {
     })
   })
 
+  // A fit that is the grid it was given writes nothing, whatever a reading says: the beats the
+  // editor hands over may carry a cut first beat the program's do not, and read better there.
+  it('sets aside a fit that is the grid it was given without reading it again', async () => {
+    const draft = draftOn({ bpm: BPM, anchorMs: 15.3 }, [32, 160])
+    let asked = 0
+    const result = await judgeFitted({
+      draft,
+      ctx: ctxOf(draft),
+      was: ctxOf(draft).beats,
+      grid: draft.grid,
+      before: OFF,
+      otherTempo: false,
+      heardBpm: BPM,
+      durationMs: DURATION_MS,
+      toleranceMs: TOLERANCE_MS,
+      checkOf: async () => {
+        asked++
+        return ON
+      },
+    })
+    expect(result).toEqual({
+      kind: 'review',
+      reason: { kind: 'noBetter', beforeMs: 11.4, afterMs: 11.4 },
+    })
+    expect(asked).toBe(0)
+  })
+
   // Once saved, the editor and the list read the grid on the beats the program then holds, not
   // on the ones it replaced: that reading is the one that tells whether the save helped.
   it('reads the fit as stored on its own beats, as Surco reads it once saved', async () => {

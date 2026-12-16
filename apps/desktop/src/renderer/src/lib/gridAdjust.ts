@@ -188,6 +188,11 @@ export async function judgeFitted(input: {
     return { kind: 'review', reason: { kind: 'cueJump', ms: worst.ms } }
   }
   const beforeMs = worstMsOf(before)
+  // A fit that is the grid it was given writes no grid, and the program goes on holding the
+  // beats that read off. No reading can change that, and the beats the editor hands over may
+  // carry a cut first beat the program's lack, which could read better than what is held.
+  if (sameGrid(grid, draft.grid))
+    return { kind: 'review', reason: { kind: 'noBetter', beforeMs, afterMs: beforeMs } }
   // How far off a fitted grid reads, or why it is set aside when that is no adjustment.
   const closerMs = (after: GridCheck | null) => {
     const afterMs = worstMsOf(after)
@@ -208,9 +213,8 @@ export async function judgeFitted(input: {
     return { kind: 'review', reason: { kind: 'noBetter', beforeMs, afterMs: beforeMs } }
   // A grid read 5 ms off the kicks on its beats with their decimals and 11 on the same beats
   // rounded to the millisecond, so what is judged is what the save leaves in the program, read
-  // as Surco reads it once saved: on its own beats. A fit that is the grid it was given writes
-  // no grid, and the program goes on holding the beats it was judged on.
-  const kept = sameGrid(grid, draft.grid) ? was : wholeMs ? beats.map(storedMs) : beats
+  // as Surco reads it once saved: on its own beats.
+  const kept = wholeMs ? beats.map(storedMs) : beats
   const left = closerMs(await checkOf(kept, kept))
   if (typeof left !== 'number') return left
   return {
