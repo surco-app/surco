@@ -284,7 +284,7 @@ describe('Grid over several selected tracks', () => {
   // 257 tracks off a NAS take minutes, and the greyed button alone read as a press that did nothing.
   it('says which track it is on and how far along while it adjusts, and clears it when done', async () => {
     let release = () => {}
-    setup()
+    setup({ checks: { '201': LATE, '202': LATE, '203': LATE } })
     adjustGrids.mockImplementation(async (_client, picked, _settings, onTrack) => {
       onTrack?.(1, picked[1])
       await new Promise<void>((resolve) => {
@@ -305,7 +305,7 @@ describe('Grid over several selected tracks', () => {
   // block, it came back idle over a batch still going, and a second press ran it twice.
   it('still says how far along it is, with the button off, when mounted again mid-run', async () => {
     let release = () => {}
-    const { remountBlock } = setup()
+    const { remountBlock } = setup({ checks: { '201': LATE, '202': LATE, '203': LATE } })
     adjustGrids.mockImplementation(async (_client, picked, _settings, onTrack) => {
       onTrack?.(1, picked[1])
       await new Promise<void>((resolve) => {
@@ -330,7 +330,7 @@ describe('Grid over several selected tracks', () => {
     saveAdjustedGrids.mockImplementation(async () => ({ saved: false, notListed: 0 }))
     fireEvent.click(screen.getByTestId('grid-batch-adjust'))
     await waitFor(() => expect(saveAdjustedGrids).toHaveBeenCalledTimes(1))
-    expect(saveAdjustedGrids.mock.calls[0][1]).toEqual(TARGETS)
+    expect(saveAdjustedGrids.mock.calls[0][1]).toEqual([TARGETS[0]])
     expect(await screen.findByTestId('grid-batch-save-failed')).toBeInTheDocument()
   })
 
@@ -853,5 +853,108 @@ describe('Grid over several tracks selected in To review', () => {
     await waitFor(() => expect(done).toBeDisabled())
     await waitFor(() => expect(done).toBeEnabled())
     expect(reviewGrid).not.toHaveBeenCalled()
+  })
+
+  // 2,424 tracks selected and «Adjust 121»: the run walked all of them, twenty times longer,
+  // with the bar counting over the whole selection.
+  describe('the tracks the run receives', () => {
+    const OFF_AT_TWO_AND_FOUR = {
+      '201': ON_BEATS,
+      '202': LATE,
+      '203': ON_BEATS,
+      '204': LATE,
+      '205': ON_BEATS,
+    }
+    const FIVE = SIX.slice(0, 5)
+
+    it('walks only the tracks the button counts, and the bar counts over them', async () => {
+      let release = () => {}
+      setup({ targets: FIVE, checks: OFF_AT_TWO_AND_FOUR })
+      adjustGrids.mockImplementation(async (_client, picked, _settings, onTrack) => {
+        onTrack?.(0, picked[0])
+        await new Promise<void>((resolve) => {
+          release = resolve
+        })
+      })
+      expect(screen.getByTestId('grid-batch-adjust')).toHaveTextContent('Ajustar 2 pistas')
+      fireEvent.click(screen.getByTestId('grid-batch-adjust'))
+      await waitFor(() =>
+        expect(screen.getByTestId('grid-batch-progress')).toHaveTextContent('1 de 2'),
+      )
+      expect(adjustGrids.mock.calls[0][1].map((t) => t.contentId)).toEqual(['202', '204'])
+      expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuemax', '2')
+      await act(async () => release())
+      await waitFor(() => expect(screen.queryByTestId('grid-batch-progress')).toBeNull())
+    })
+
+    it('leaves out what an earlier pass adjusted, set aside or the DJ took as it is', async () => {
+      fingerprints.set('205', 'g-205')
+      setup({
+        targets: FIVE,
+        checks: { '201': LATE, '202': LATE, '203': LATE, '204': LATE, '205': LATE },
+        entries: [adjustedEntry('201'), asideEntry('202')],
+        accepted: { '205': 'g-205' },
+      })
+      await screen.findByTestId('grid-batch-aside')
+      fireEvent.click(screen.getByTestId('grid-batch-adjust'))
+      await waitFor(() => expect(adjustGrids).toHaveBeenCalledTimes(1))
+      expect(adjustGrids.mock.calls[0][1].map((t) => t.contentId)).toEqual(['203', '204'])
+    })
+
+    it('takes a track still being measured on the next press, once it reads off', async () => {
+      const checks: Record<string, GridCheck | null | undefined> = {
+        ...OFF_AT_TWO_AND_FOUR,
+        '204': undefined,
+      }
+      const { rerenderBlock } = setup({ targets: FIVE, checks })
+      expect(screen.getByTestId('grid-batch-adjust')).toBeDisabled()
+      checks['204'] = ON_BEATS
+      rerenderBlock()
+      fireEvent.click(screen.getByTestId('grid-batch-adjust'))
+      await waitFor(() => expect(adjustGrids).toHaveBeenCalledTimes(1))
+      await waitFor(() => expect(screen.queryByTestId('grid-batch-progress')).toBeNull())
+      expect(adjustGrids.mock.calls[0][1].map((t) => t.contentId)).toEqual(['202'])
+      checks['204'] = LATE
+      rerenderBlock()
+      expect(screen.getByTestId('grid-batch-adjust')).toHaveTextContent('Ajustar 2 pistas')
+      fireEvent.click(screen.getByTestId('grid-batch-adjust'))
+      await waitFor(() => expect(adjustGrids).toHaveBeenCalledTimes(2))
+      expect(adjustGrids.mock.calls[1][1].map((t) => t.contentId)).toEqual(['202', '204'])
+    })
+
+    it('walks exactly the tracks the button counts, whatever mix the selection holds', async () => {
+      fingerprints.set('206', 'g-206')
+      setup({
+        targets: SIX,
+        checks: {
+          '201': LATE,
+          '202': LATE,
+          '203': LATE,
+          '204': ON_BEATS,
+          '205': null,
+          '206': LATE,
+        },
+        entries: [asideEntry('202')],
+        accepted: { '206': 'g-206' },
+      })
+      await screen.findByTestId('grid-batch-aside')
+      const counted = Number(
+        screen.getByTestId('grid-batch-show').textContent?.match(/(\d+)$/)?.[1],
+      )
+      fireEvent.click(screen.getByTestId('grid-batch-adjust'))
+      await waitFor(() => expect(adjustGrids).toHaveBeenCalledTimes(1))
+      const walked = adjustGrids.mock.calls[0][1].map((t) => t.contentId)
+      expect(walked).toEqual(['201', '203'])
+      expect(walked).toHaveLength(counted)
+    })
+
+    it('still saves the pending ones over the whole selection', async () => {
+      const { keepPending } = setup({ targets: FIVE, checks: OFF_AT_TWO_AND_FOUR })
+      act(() => keepPending(FIVE[0]))
+      fireEvent.click(await screen.findByTestId('grid-batch-save'))
+      await waitFor(() => expect(saveAdjustedGrids).toHaveBeenCalledTimes(1))
+      expect(saveAdjustedGrids.mock.calls[0][1]).toEqual(FIVE)
+      expect(saveAdjustedGrids.mock.calls[0][3]).toBe('pending')
+    })
   })
 })
