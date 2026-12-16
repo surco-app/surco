@@ -1,5 +1,5 @@
 import { type CueDraft, type DraftContext, reduceDraft } from '../../../shared/cueDraft'
-import { type GridCheck, needsGridFix } from '../../../shared/gridAudit'
+import { type GridCheck, needsGridFix, putsOffWhatWasOn } from '../../../shared/gridAudit'
 import {
   autoFitGrid,
   type EditableGrid,
@@ -196,13 +196,15 @@ export async function judgeFitted(input: {
   // carry a cut first beat the program's lack, which could read better than what is held.
   if (sameGrid(grid, draft.grid))
     return { kind: 'review', reason: { kind: 'noBetter', beforeMs, afterMs: beforeMs } }
-  // How far off a fitted grid reads, or why it is set aside when that is no adjustment.
+  // How far off a fitted grid reads, or why it is set aside when that is no adjustment. Closer
+  // on the whole is no adjustment where it puts off the kicks a stretch that was on them.
   const closerMs = (after: GridCheck | null) => {
     const afterMs = worstMsOf(after)
     return after === null ||
       afterMs === null ||
       needsGridFix(after, toleranceMs) ||
-      (beforeMs !== null && afterMs >= beforeMs)
+      (beforeMs !== null && afterMs >= beforeMs) ||
+      putsOffWhatWasOn(before, after, toleranceMs)
       ? { kind: 'review' as const, reason: { kind: 'noBetter' as const, beforeMs, afterMs } }
       : afterMs
   }

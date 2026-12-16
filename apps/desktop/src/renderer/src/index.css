@@ -1078,6 +1078,20 @@ button:hover > .process-fill {
     0 0 0 4px var(--color-accent);
 }
 
+/* Auto at work: the dot in its corner breathes, opacity only so the compositor carries it.
+   Reduced motion leaves it steady, still there, still saying it works. */
+.auto-working {
+  animation: auto-working 1s ease-in-out infinite alternate;
+}
+@keyframes auto-working {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 .press {
   transition-property:
     transform, color, background-color, border-color, outline-color, text-decoration-color, fill,
@@ -1302,7 +1316,8 @@ button:hover > .process-fill {
   .spectrum-scan,
   .animate-top-progress,
   .animate-spin,
-  .animate-pulse {
+  .animate-pulse,
+  .auto-working {
     animation: none;
   }
 

@@ -193,7 +193,7 @@ import { takeShortcutUndo } from '../lib/shortcutUndo'
 import { claimKeys } from '../lib/spaceClaim'
 import { replacedEntryOf, savedReviews, shiftShownIn } from '../lib/toReview'
 import { CueDeck, CueMoves, CuePlayButton, DeckDivider } from './CueDeck'
-import { AutoSaid, type AutoSaidState, CueGridControls } from './CueGridControls'
+import { AutoSaid, type AutoSaidState, AutoWorking, CueGridControls } from './CueGridControls'
 import { CueGridStrip } from './CueGridStrip'
 import { CueOffGridBar } from './CueOffGridBar'
 import { CuePalette } from './CuePalette'
@@ -357,6 +357,38 @@ function SavedMark(): React.JSX.Element {
     >
       <Check className="h-3 w-3 text-good" aria-hidden="true" />
       {tr('editor.cues.saved')}
+    </span>
+  )
+}
+
+// The folded header's Saved and Unsaved as the list marks a track with unsaved cues and Auto
+// its reason: a dot, over the title's corner. In the row, before the flow and Auto, their words
+// pushed those buttons along and wrapped them under the pointer that had just pressed one;
+// after them they dropped onto a line of their own and the header grew.
+function HeaderSaveMark({
+  unsaved,
+  saved,
+}: {
+  unsaved: boolean
+  saved: boolean
+}): React.JSX.Element {
+  const { t: tr } = useTranslation()
+  return (
+    <span data-testid="cues-save-mark" role="status" className="flex">
+      {unsaved ? (
+        <span
+          data-testid="cues-unsaved"
+          className="h-1.5 w-1.5 rounded-full bg-[var(--color-warn)]"
+        >
+          <span className="sr-only">{tr('editor.cues.unsaved')}</span>
+        </span>
+      ) : (
+        saved && (
+          <span data-testid="cues-saved" className="h-1.5 w-1.5 rounded-full bg-good">
+            <span className="sr-only">{tr('editor.cues.saved')}</span>
+          </span>
+        )
+      )}
     </span>
   )
 }
@@ -2726,13 +2758,17 @@ function Editing({
       </span>
     </button>
   )
+  // A fit not read yet is work under way, not a button that cannot be used: the editor a save
+  // mounts anew waits a frame for its audit before it asks for the fit, and dimmed for that
+  // frame it faded back in under the DJ's pointer.
+  const fitBusy = fitPending || measuringFit || judgingShown
   const fitGridControl = (
     <button
       type="button"
       data-testid="cues-fit-grid"
       data-needs-fix={asksForAuto ? 'true' : undefined}
-      aria-busy={fitPending || judgingShown || undefined}
-      disabled={!state.grid || !gridFit}
+      aria-busy={fitBusy || undefined}
+      disabled={!state.grid || !gridFit || fitBusy}
       onClick={() =>
         state.grid &&
         gridFit &&
@@ -2740,22 +2776,15 @@ function Editing({
           autoFitGrid(state.grid, gridFit, head.get(), programBeats, rekordboxGrid, programGrid),
         )
       }
-      className={`press relative flex shrink-0 items-center gap-1.5 whitespace-nowrap border border-[var(--color-line-strong)] text-xs font-medium text-fg-muted hover:bg-[var(--color-hover)] disabled:opacity-40 data-[needs-fix=true]:border-[var(--color-accent)] data-[needs-fix=true]:bg-[var(--color-accent)] data-[needs-fix=true]:font-semibold data-[needs-fix=true]:text-[var(--color-on-accent)] ${autoHeight}`}
+      // The room kept after the label for the reason dot is 6 px on the right only, so the
+      // padding leans the other way and the word sits in the middle, at the same width.
+      // Busy, it takes no press and no hover but is not dimmed: dim says it cannot be used.
+      className="press relative flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-[var(--color-line-strong)] pl-[11px] pr-[5px] text-xs font-medium text-fg-muted enabled:hover:bg-[var(--color-hover)] [&:disabled:not([aria-busy=true])]:opacity-40 data-[needs-fix=true]:border-[var(--color-accent)] data-[needs-fix=true]:bg-[var(--color-accent)] data-[needs-fix=true]:font-semibold data-[needs-fix=true]:text-[var(--color-on-accent)]"
     >
       <Tooltip label={gridOff ?? fitSaid?.label ?? tr('editor.cues.grid.autoHint')} />
-      {(fitPending || judgingShown) && (
-        <Loader2
-          data-testid="cues-fit-grid-spinner"
-          className="absolute inset-0 m-auto h-3 w-3 animate-spin text-fg-faint"
-          aria-hidden="true"
-        />
-      )}
       {/* Lit, the label goes bold: its bold width is kept unlit too, so the button never
           changes size when it lights up. */}
-      <span
-        className="grid"
-        style={fitPending || judgingShown ? { visibility: 'hidden' } : undefined}
-      >
+      <span className="grid">
         <span
           data-testid="cues-fit-grid-sizer"
           aria-hidden="true"
@@ -2771,7 +2800,11 @@ function Editing({
           over the label it covered its last letter. Kept with no dot too, so the button is
           as wide with a reason as without. */}
       <span data-testid="cues-fit-grid-said-room" aria-hidden="true" className="w-0 shrink-0" />
-      {fitSaid && <AutoSaid testid="cues-fit-grid-said" said={fitSaid} />}
+      {fitBusy ? (
+        <AutoWorking testid="cues-fit-grid-working" />
+      ) : (
+        fitSaid && <AutoSaid testid="cues-fit-grid-said" said={fitSaid} />
+      )}
     </button>
   )
   const actions = (
@@ -3901,13 +3934,20 @@ export function CuesSection({
             ...(colourHelp ? [tr(colourHelp)] : []),
           ].join(' ')}
           status={
-            unsaved || provisional || replacedShift || saveEcho.saved ? (
+            provisional || replacedShift ? (
               <>
                 {provisional && <ProvisionalMark bpm={provisional.bpm} />}
                 {replacedShift && <ReplacedPill shift={replacedShift} />}
-                {unsaved ? <UnsavedMark /> : saveEcho.saved && <SavedMark />}
               </>
             ) : undefined
+          }
+          titleMark={<HeaderSaveMark unsaved={unsaved} saved={saveEcho.saved} />}
+          titleMarkLabel={
+            unsaved
+              ? tr('editor.cues.unsaved')
+              : saveEcho.saved
+                ? tr('editor.cues.saved')
+                : undefined
           }
           statusAction={<span ref={setHeaderSlot} className="flex min-w-0 items-center" />}
         />

@@ -383,15 +383,16 @@ describe('CueGridControls', () => {
     expect(screen.getByTestId('cues-grid-auto')).toBeDisabled()
   })
 
-  // Measuring a track takes seconds, and a dimmed Auto with nothing turning read as broken.
-  // The spinner sits over the hidden word so Auto keeps its width when the measure lands.
-  it('turns a spinner over Auto while the audio is being measured, keeping its width', () => {
+  // Measuring a track takes seconds, and a dimmed Auto with nothing moving read as broken; a
+  // spinner over a hidden word left a dim box nobody could name. The word stays and the corner
+  // the reason dot later takes says it is working, so nothing changes size when it lands.
+  it('keeps the word and marks its corner as working while the audio is measured', () => {
     const view = setup({ measuring: true })
     expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('aria-busy', 'true')
-    expect(screen.getByTestId('cues-grid-auto-spinner')).toBeInTheDocument()
-    expect(screen.getByTestId('cues-grid-auto-label')).toHaveStyle({ visibility: 'hidden' })
+    expect(screen.getByTestId('cues-grid-auto-working')).toBeInTheDocument()
+    expect(screen.getByTestId('cues-grid-auto-label')).toBeVisible()
     view.rerender({ measuring: false, fit: { bpm: 150, firstMs: 10 } })
-    expect(screen.queryByTestId('cues-grid-auto-spinner')).toBeNull()
+    expect(screen.queryByTestId('cues-grid-auto-working')).toBeNull()
     expect(screen.getByTestId('cues-grid-auto-label')).toBeVisible()
   })
 
