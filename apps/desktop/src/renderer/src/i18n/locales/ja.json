@@ -1432,6 +1432,7 @@
         "adjust_other": "{{count}} トラックを調整",
         "unmeasured": "測定できる拍なし",
         "tempo": "Surco には {{heard}} BPM に聞こえ、{{program}} では {{bpm}}",
+        "otherAudio": "{{program}} でもう一度解析してください",
         "cueJump": "キューが {{ms}} ms 動いてしまいます",
         "noBetter": "調整しても良くなりません",
         "split": "調整すると区間に分かれます",

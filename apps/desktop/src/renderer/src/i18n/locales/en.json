@@ -1432,6 +1432,7 @@
         "adjust_other": "Adjust {{count}} tracks",
         "unmeasured": "No beats to measure",
         "tempo": "Surco hears {{heard}} BPM and {{program}} says {{bpm}}",
+        "otherAudio": "Analyse it again in {{program}}",
         "cueJump": "A cue would move {{ms}} ms",
         "noBetter": "The adjustment does not improve it",
         "split": "The adjustment splits it into stretches",

@@ -1432,6 +1432,7 @@
         "adjust_other": "Ajustar {{count}} pistes",
         "unmeasured": "Sense cops per mesurar",
         "tempo": "Surco sent {{heard}} BPM i {{program}} diu {{bpm}}",
+        "otherAudio": "Torna-la a analitzar a {{program}}",
         "cueJump": "Un cue es mouria {{ms}} ms",
         "noBetter": "L'ajust no la millora",
         "split": "L'ajust la parteix en trams",

@@ -1432,6 +1432,7 @@
         "adjust_other": "Regola {{count}} brani",
         "unmeasured": "Nessun beat da misurare",
         "tempo": "Surco sente {{heard}} BPM e {{program}} dice {{bpm}}",
+        "otherAudio": "Analizzalo di nuovo in {{program}}",
         "cueJump": "Un cue si sposterebbe di {{ms}} ms",
         "noBetter": "La regolazione non lo migliora",
         "split": "La regolazione lo divide in tratti",

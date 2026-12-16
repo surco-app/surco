@@ -18,11 +18,11 @@ describe('gridAsideReason', () => {
     )
   })
 
-  // The only thing that mends it is the program analysing the file again: the line names the
-  // program and asks for that, and not for a look at the grid.
-  it('says which program analysed another audio and that the track wants analysing there again', () => {
+  // The only thing that mends it is the program analysing the file again. The pill beside it
+  // already says other audio, so the line only asks for that, in the program it names.
+  it('asks for the track to be analysed again in the program, the pill naming the reason', () => {
     expect(gridAsideReason(i18n.getFixedT('en'), 'en', '201', { kind: 'otherAudio' })).toBe(
-      'rekordbox analysed other audio. Analyse it again there.',
+      'Analyse it again in rekordbox',
     )
   })
 })

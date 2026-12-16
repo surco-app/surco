@@ -1432,6 +1432,7 @@
         "adjust_other": "Ajustar {{count}} pistas",
         "unmeasured": "Sin golpes que medir",
         "tempo": "Surco oye {{heard}} BPM y {{program}} dice {{bpm}}",
+        "otherAudio": "Vuelve a analizarla en {{program}}",
         "cueJump": "Un cue se movería {{ms}} ms",
         "noBetter": "El ajuste no la mejora",
         "split": "El ajuste la parte en tramos",
