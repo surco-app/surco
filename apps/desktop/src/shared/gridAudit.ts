@@ -148,9 +148,9 @@ const nearestWindow = (windows: GridAudit['windows'], ms: number) =>
 // replaces had on them: laid on the music after a jump in the recording, it leaves the intro
 // before the jump off, and that short run is dropped from its sustained reading. The intro is
 // where a DJ mixes in. Each reading after is set against the reading before within half a step
-// of it. One with none that close says nothing either way: a stretch with no reading before is
-// never taken as one that was on, and a reading the old grid missed inside a stretch does not
-// cut it in two.
+// of it. One with none that close is never taken as put off, and a reading the old grid missed
+// inside a stretch the fit reads off does not cut it in two; where the fit reads on the kicks
+// there, the stretch ends.
 export function putsOffWhatWasOn(
   before: GridCheck,
   after: GridCheck,
@@ -167,7 +167,13 @@ export function putsOffWhatWasOn(
   let lastMs: number | null = null
   for (const w of now.windows) {
     const then = nearestWindow(was, w.ms)
-    if (Math.abs(then.ms - w.ms) > stepMs / 2) continue
+    if (Math.abs(then.ms - w.ms) > stepMs / 2) {
+      if (withinTolerance(w.offsetMs, toleranceMs)) {
+        run = 0
+        far = 0
+      }
+      continue
+    }
     if (lastMs !== null && Math.round((w.ms - lastMs) / stepMs) > RUN_GAP_STEPS) {
       run = 0
       far = 0

@@ -529,6 +529,20 @@ describe('judgeFitted on a stretch that read on the kicks', () => {
     expect(result).toMatchObject({ kind: 'review', reason: { kind: 'noBetter' } })
   })
 
+  // Where the old grid has no reading the fit's own reading still counts when it is on the
+  // kicks: off on either side of it is two stretches of two, never four off in a row.
+  it('adjusts a fit on the kicks where the old grid has no reading, between two readings off', async () => {
+    const fiveMs = 5.5 * WINDOW_MS
+    const third = (ms: number) => ms > 2.5 * WINDOW_MS && ms < 3.5 * WINDOW_MS
+    const before = without(
+      heardAs((ms) => (ms < fiveMs ? 0 : 60), 60, 60),
+      3,
+    )
+    const after = heardAs((ms) => (third(ms) ? 0 : ms < fiveMs ? 15 : 1), 1, 1)
+    const result = await judgeOn(before, after)
+    expect(result).toMatchObject({ kind: 'adjusted', beforeMs: 60, afterMs: 1 })
+  })
+
   // Three readings are a short intro, but 100 ms is past an eighth of a beat, where the kick
   // reads as another beat's: a DJ mixing in there hears the grid plainly wrong.
   const THREE_MS = 3.5 * WINDOW_MS
