@@ -12,7 +12,7 @@ import type { TrackCues } from '../../../shared/types'
 import '../i18n'
 import { resetEditorSections } from '../hooks/useEditorSections'
 import { acceptAutoMarks } from '../lib/cueAutoMark'
-import { resetCueSession } from '../lib/cueSession'
+import { autoMarkAnswered, resetCueSession } from '../lib/cueSession'
 import { judgeAuto } from '../lib/gridAdjust'
 import { SettingsProvider } from '../lib/settingsContext'
 import { installApi } from '../test/api'
@@ -206,6 +206,7 @@ describe('the grid fix inside the Auto mark suggestions', () => {
     expect(screen.getByTestId('cues-fit-grid')).not.toHaveAttribute('data-needs-fix')
     expect(screen.queryByTestId('cues-auto-review')).toBeNull()
     expect(save).not.toHaveBeenCalled()
+    expect(autoMarkAnswered('103')).toBe(true)
   })
 
   it('takes two undos to go back, the cues first and then the grid', async () => {
@@ -259,6 +260,7 @@ describe('the grid fix inside the Auto mark suggestions', () => {
     expect(placed()).toEqual(expect.arrayContaining(DROPS))
     expect(placed().every((ms) => ms % 500 === 0)).toBe(true)
     expect(screen.getByTestId('cues-fit-grid')).toHaveAttribute('data-needs-fix', 'true')
+    expect(autoMarkAnswered('103')).toBe(true)
   })
 
   it('places only the suggestions still on the bar, so one the DJ removed does not come back', async () => {
@@ -624,6 +626,37 @@ describe('Accept while it judges', () => {
     expect(screen.queryByTestId('cues-unsaved')).toBeNull()
   })
 
+  // What the DJ accepted is his answer even when he leaves before the verdict: it waits for him
+  // in the track's draft on the grid as it is, as Accept placed it before it judged the fit.
+  it('keeps what the DJ accepted in the draft of the track he left before the verdict, on the grid as it is', async () => {
+    const { release, judged, show, save } = await pressed()
+    expect(autoMarkAnswered('103')).toBe(false)
+    show('104')
+    await release()
+    await vi.mocked(judgeAuto).mock.results[judged]?.value
+    await new Promise((r) => setTimeout(r, 20))
+    expect(autoMarkAnswered('103')).toBe(true)
+    show('103')
+    await waitFor(() => expect(placed()).toEqual(expect.arrayContaining(DROPS)))
+    expect(placed().every((ms) => ms % 500 === 0)).toBe(true)
+    expect(screen.queryByTestId('cues-auto-review')).toBeNull()
+    expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument()
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('places what the DJ accepted on the grid as it is when he leaves full screen before the verdict', async () => {
+    const { release } = await pressed([], true)
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await waitFor(() => expect(placed()).toEqual(expect.arrayContaining(DROPS)))
+    const asItIs = placed()
+    expect(asItIs.every((ms) => ms % 500 === 0)).toBe(true)
+    await release()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(placed()).toEqual(asItIs)
+    expect(screen.queryByTestId('cues-auto-review')).toBeNull()
+    expect(autoMarkAnswered('103')).toBe(true)
+  })
+
   it('places the suggestions on the fitted grid after a cue marked by hand and undone', async () => {
     const api = setup(LATE)
     await ready()
@@ -746,6 +779,7 @@ describe('Accept while it judges', () => {
       expect(placed()).toEqual([])
       expect(screen.getByTestId('cues-auto-review')).toBeInTheDocument()
       expect(accept()).not.toHaveAttribute('aria-busy')
+      expect(autoMarkAnswered('103')).toBe(false)
     })
 
     // Leaving full screen mid drag mounts the editor anew, so the waiting Accept goes with it:

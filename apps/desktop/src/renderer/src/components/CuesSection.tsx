@@ -798,9 +798,11 @@ function Editing({
   // Leaving the editor mid jump lands it on the kick the DJ asked for, as a save does, so the
   // kept draft never holds a grid part way that a later Save all would write.
   const landGridJump = useRef<() => CueDraft | undefined>(() => undefined)
+  const leavingBeforeVerdict = useRef<(left: CueDraft) => void>(() => {})
   useEffect(
     () => () => {
-      landGridJump.current()
+      const left = landGridJump.current()
+      if (left) leavingBeforeVerdict.current(left)
     },
     [],
   )
@@ -1288,6 +1290,7 @@ function Editing({
     const { from, to, ms, fit } = fitThenAccept
     const beats = fit ? gridBeats(to, read.durationMs).map((b) => b.ms) : undefined
     setFitThenAccept(null)
+    keepAutoMarkAnswered(cue.contentId)
     dispatch(batchOf(ms.map((at) => carriedMs(from, to, at, beats))))
     setProposed(null)
     settleAccept()
@@ -1302,11 +1305,12 @@ function Editing({
     setAccepting(false)
   }
   // Accepting is an answer too: undone, the track is empty again, yet the DJ has seen them.
+  // It is told where the suggestions are placed, not at the press: an Accept that places
+  // nothing leaves them waiting, and blocking them on reopening would lose them.
   // Mid drag it waits: Escape puts back the draft from before the drag, cues and all.
   const acceptProposals = () => {
     if (fitThenAccept || acceptingRef.current || gridDragStart.current || judgingRef.current) return
     if (reduceDraft(state, acceptAll, ctx).cues === state.cues) return
-    keepAutoMarkAnswered(cue.contentId)
     // Any step stops a jump where it is, so one in flight lands on its kick first, as a save
     // does, and the suggestions go onto the grid the DJ asked for.
     const landed = finishGridJump().grid
@@ -1337,6 +1341,7 @@ function Editing({
       setFitThenAccept({ from: state.grid, to: landed, ms, fit: false })
       return
     }
+    keepAutoMarkAnswered(cue.contentId)
     dispatch(acceptAll)
     setProposed(null)
   }
@@ -1356,6 +1361,23 @@ function Editing({
       })
       .map((p) => p.ms)
   }
+  // The suggestions an Accept pressed while its verdict is still out. The editor can go before
+  // the verdict (another track, full screen left or closed), and what the DJ accepted is not
+  // lost with it: the track's draft holds them on the grid as it is, as Accept placed them
+  // before it judged the fit.
+  const [judgedAccept, setJudgedAccept] = useState<Set<DropProposal> | null>(null)
+  const acceptedAsItIs = (draft: CueDraft): CueDraft => {
+    if (!judgedAccept) return draft
+    const placed = reduceDraft(draft, batchOf(stillOnBar(judgedAccept)), ctx)
+    return placed.cues === draft.cues ? draft : placed
+  }
+  leavingBeforeVerdict.current = (left) => {
+    const accepted = acceptedAsItIs(left)
+    if (accepted === left) return
+    keepDraft(cue.contentId, draftKey, accepted, ownTarget, ownBase)
+    keepAutoMarkAnswered(cue.contentId)
+    if (autoMarkOf(cue.contentId)?.kind === 'proposed') forgetAutoMark(cue.contentId)
+  }
   const acceptOnFit = async (
     was: EditableGrid,
     fitted: EditableGrid,
@@ -1365,7 +1387,9 @@ function Editing({
     const fittedOn = cue.contentId
     acceptingRef.current = true
     setAccepting(true)
+    setJudgedAccept(pressed)
     const verdict = await judgeOnScreen(was, fitted, heardBpm)
+    setJudgedAccept(null)
     // Left to throw, placing would leave Accept busy for good.
     try {
       if (shownTrack.current !== fittedOn) {
@@ -1528,13 +1552,33 @@ function Editing({
   landGridJump.current = finishGridJump
   // While a jump runs the kept draft is the one it lands on, so the editor mounted anew on
   // minimising or maximising starts from the kick and not from a grid part way.
+  // So too while an Accept waits for its verdict: the editor mounted anew reads the kept draft
+  // before this one is gone, so it already holds what the DJ accepted.
+  const keptAsAccepted = acceptedAsItIs(state)
   useEffect(() => {
     if (jumpTarget)
-      keepDraft(cue.contentId, draftKey, reduceDraft(state, jumpTarget, ctx), ownTarget, ownBase)
-    else if (unchanged) forgetDraft(cue.contentId)
-    else keepDraft(cue.contentId, draftKey, state, ownTarget, ownBase)
+      keepDraft(
+        cue.contentId,
+        draftKey,
+        reduceDraft(keptAsAccepted, jumpTarget, ctx),
+        ownTarget,
+        ownBase,
+      )
+    else if (unchanged && keptAsAccepted === state) forgetDraft(cue.contentId)
+    else keepDraft(cue.contentId, draftKey, keptAsAccepted, ownTarget, ownBase)
     if (jumpTarget || !unchanged) keepAutoGridPressed(cue.contentId, draftKey, gridPressed)
-  }, [cue.contentId, draftKey, state, unchanged, ownTarget, ownBase, jumpTarget, ctx, gridPressed])
+  }, [
+    cue.contentId,
+    draftKey,
+    state,
+    keptAsAccepted,
+    unchanged,
+    ownTarget,
+    ownBase,
+    jumpTarget,
+    ctx,
+    gridPressed,
+  ])
   // Back as opened, the draft is forgotten and with it Fit the grid too as the DJ left it, so the
   // editor mounted anew starts pressed: pressed again here, folding it does not change Return.
   useEffect(() => {
