@@ -153,6 +153,23 @@ describe('Ajustar rejilla in the folded section', () => {
     expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'false')
   })
 
+  // The label goes bold when the button lights up: without the bold width kept, the button
+  // grew by two pixels and pushed everything after it in the row.
+  it.each([
+    ['lit', LATE],
+    ['not lit', ON_BEAT],
+  ])('keeps the width of the bold label on the button %s', async (_state, fit) => {
+    setup(fit)
+    await ready()
+    await waitFor(() => expect(fitButton()).toBeEnabled())
+    if (fit === LATE)
+      await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    const sizer = screen.getByTestId('cues-fit-grid-sizer')
+    expect(sizer).toHaveTextContent('Fit grid')
+    expect(sizer).toHaveAttribute('aria-hidden', 'true')
+    expect(fitButton()).toContainElement(sizer)
+  })
+
   // The reason's dot sits in the button's corner. Laid over the label it covered the end of
   // its last letter, so the room for it is kept in every state, dot or no dot.
   it('keeps room for the reason dot after the label, with or without a reason', async () => {

@@ -2737,11 +2737,19 @@ function Editing({
           aria-hidden="true"
         />
       )}
-      <span
-        data-testid="cues-fit-grid-label"
-        style={fitPending || judging ? { visibility: 'hidden' } : undefined}
-      >
-        {tr('editor.cues.grid.fit')}
+      {/* Lit, the label goes bold: its bold width is kept unlit too, so the button never
+          changes size when it lights up. */}
+      <span className="grid" style={fitPending || judging ? { visibility: 'hidden' } : undefined}>
+        <span
+          data-testid="cues-fit-grid-sizer"
+          aria-hidden="true"
+          className="invisible col-start-1 row-start-1 font-semibold"
+        >
+          {tr('editor.cues.grid.fit')}
+        </span>
+        <span data-testid="cues-fit-grid-label" className="col-start-1 row-start-1">
+          {tr('editor.cues.grid.fit')}
+        </span>
       </span>
       {/* The reason's dot sits in the corner over the gap this keeps after the label: laid
           over the label it covered its last letter. Kept with no dot too, so the button is
