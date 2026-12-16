@@ -87,10 +87,12 @@ export async function saveCueDrafts(
       () => false,
     )
   if (!saved) return programs.length === 1 ? { ok: false, program: programs[0] } : { ok: false }
+  // Read again, a track main turned away shows the notice that says why it was not written.
+  for (const id of skipped) void client.invalidateQueries({ queryKey: trackCuesQuery(id).queryKey })
   void recordCueEdits(
     client,
     [...sent]
-      .filter(([contentId]) => mineIds.has(contentId))
+      .filter(([contentId]) => mineIds.has(contentId) && !skipped.has(contentId))
       .map(([contentId, draft]) => ({ contentId, draft })),
   )
   // A track edited again while the save ran, or a twin the DJ started editing meanwhile,

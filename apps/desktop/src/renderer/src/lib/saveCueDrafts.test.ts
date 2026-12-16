@@ -140,6 +140,20 @@ describe('saving every pending draft on quit, with no editor open', () => {
     expect([...unsavedCueTracks()]).toEqual(['103'])
   })
 
+  // Nothing of it was written: it teaches no taste, and read again the track shows why.
+  it('records no edit of a track main turned away, and reads it again', async () => {
+    const { save, client } = setup()
+    save.mockResolvedValue({ skipped: ['103'] })
+    client.setQueryData(trackCuesQuery('103').queryKey, { ...READ, contentId: '103' })
+    keep('103', '/m/a.wav')
+    keep('engine:7', '/m/b.wav')
+    await saveAllCueDrafts(client, SETTINGS)
+    expect(recordCueEdits.mock.calls[0][1].map((e: { contentId: string }) => e.contentId)).toEqual([
+      'engine:7',
+    ])
+    expect(client.getQueryState(trackCuesQuery('103').queryKey)?.isInvalidated).toBe(true)
+  })
+
   it('writes no flow onto a twin whose program analysed another audio', async () => {
     const { save, client } = setup({ twins: { '/m/a.wav': { traktor: TRAKTOR } } })
     client.setQueryData(trackCuesQuery(TRAKTOR).queryKey, {

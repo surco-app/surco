@@ -1991,7 +1991,7 @@ function Editing({
   // A save mid jump lands it first, so what follows the save takes the landed draft and not
   // the one this render still holds.
   const send = async (
-    reqs: SaveCuesRequest[],
+    asked: SaveCuesRequest[],
     draft: CueDraft,
     answered = true,
   ): Promise<boolean> => {
@@ -2001,20 +2001,25 @@ function Editing({
     // grid Auto saved by itself, nor a twin's, whose grid nobody looked at.
     const keptNow = new Map(keptDrafts().map((d) => [d.contentId, d.draft]))
     const sent = answered
-      ? markHandGrids(reqs, settings, (id) => (id === cue.contentId ? draft : keptNow.get(id)))
-      : reqs
+      ? markHandGrids(asked, settings, (id) => (id === cue.contentId ? draft : keptNow.get(id)))
+      : asked
     saveEcho.expectSave(sent)
-    const saved = await askToApply(programsOfSave(sent))
+    const result = await askToApply(programsOfSave(sent))
       .then(() => window.api.cues.save(sent))
-      .then(
-        () => true,
-        () => false,
-      )
-    setSaveFailed(!saved)
-    if (!saved) {
+      .catch(() => null)
+    setSaveFailed(result === null)
+    if (result === null) {
       saveEcho.forgetSaves()
       return false
     }
+    // Main wrote nothing for a track it told as analysed on another audio: nothing of it is
+    // answered or saved, and read again, the track shows the notice that says why.
+    const refused = new Set(result.skipped)
+    for (const r of sent)
+      if (refused.has(r.contentId)) forgetCueSave(programOf(r.contentId), [r.path])
+    for (const id of refused)
+      void queryClient.invalidateQueries({ queryKey: trackCuesQuery(id).queryKey })
+    const reqs = asked.filter((r) => !refused.has(r.contentId))
     setOverwrite(new Set())
     const kept = new Map(keptDrafts().map((d) => [d.contentId, d.draft]))
     void recordCueEdits(
@@ -2074,7 +2079,7 @@ function Editing({
       }
     })()
     await handingOver
-    return true
+    return !refused.has(cue.contentId)
   }
   const saveDraft = async (draft: CueDraft, answered = true) => {
     const saved = await send(

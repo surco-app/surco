@@ -479,6 +479,38 @@ describe('the editor on a track whose program analysed another audio', () => {
   })
 })
 
+// Main can tell the audio apart before the editor does (the header read lands there first): a
+// save it refuses wrote nothing, so the editor must not act as if the track were saved.
+describe('the editor when main refuses a save on another audio', () => {
+  it('keeps the entry and the track unanswered, and reads it again so the notice takes over', async () => {
+    let told = false
+    const { save, remove } = setup(
+      () => (told ? READ : { ...READ, fileMs: undefined }),
+      'read',
+      'mine',
+      [TEMPO],
+    )
+    save.mockImplementation(async () => {
+      told = true
+      return { skipped: ['103'] }
+    })
+    await maximize()
+    await waitFor(() => expect(screen.getByTestId('cues-auto-mark')).toBeEnabled())
+    await new Promise((r) => setTimeout(r, 20))
+    fireEvent.click(screen.getByTestId('cues-pad-B'))
+    await waitFor(() => expect([...unsavedCueTracks()]).toEqual(['103']))
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(save).toHaveBeenCalled())
+    await waitFor(() =>
+      expect(screen.getByTestId('grid-review-line')).toHaveTextContent(
+        'Analyse it again in rekordbox',
+      ),
+    )
+    expect(remove).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('cues-save-failed')).toBeNull()
+  })
+})
+
 // Surco draws the file's wave as the editor opens, and with it learns the length that tells
 // the program's analysis apart: until it lands, Auto, Accept and Save wait in the state they
 // show while reading a track, rather than write cues that may be on another audio.
