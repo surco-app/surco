@@ -62,7 +62,12 @@ describe('a drop proposed before the sound starts', () => {
   // often than adds them: a break heard before the music begins gets no cue at all, rather
   // than one moved to where the engine did not hear it.
   it('is left out, and the first beat that sounds is still proposed', () => {
-    const proposed = [bar(0), bar(1), bar(32)].map((ms) => ({ ms, sure: true, quietBars: 0 }))
+    const beatBefore = bar(1) - 500
+    const proposed = [bar(0), beatBefore, bar(1), bar(32)].map((ms) => ({
+      ms,
+      sure: true,
+      quietBars: 0,
+    }))
 
     const kept = proposalsOnGrid(proposed, GRID, bar(1) - 100)
 
