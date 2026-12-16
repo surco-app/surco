@@ -120,6 +120,31 @@ describe('heardBeats', () => {
     expect(heardBeats(dat, null)).toEqual(stored)
   })
 
+  // A PQT2 that declares more beats than its section holds must not read the bytes behind it,
+  // here two more fractions that would pass for microseconds.
+  it('hears PQTZ alone when PQT2 counts more beats than its section holds', () => {
+    const pqt2 = Buffer.from(
+      encodePqt2(
+        exact.map((ms) => ({ ms, beat: 1 })),
+        120,
+      ),
+    )
+    pqt2.writeUInt32BE(56 + 2, 8)
+    expect(heardBeats(dat, anlzFile(pqt2))).toEqual(stored)
+  })
+
+  it('hears PQTZ alone when PQT2 is a header too short to hold its beat count', () => {
+    const header = Buffer.from(
+      encodePqt2(
+        exact.map((ms) => ({ ms, beat: 1 })),
+        120,
+      ),
+    ).subarray(0, 40)
+    header.writeUInt32BE(40, 4)
+    header.writeUInt32BE(40, 8)
+    expect(heardBeats(dat, anlzFile(header))).toEqual(stored)
+  })
+
   it('hears PQTZ alone when a fraction is no microsecond count below a millisecond', () => {
     expect(heardBeats(dat, anlzFile(pqt2Section(stored, 120)))).toEqual(stored)
   })
