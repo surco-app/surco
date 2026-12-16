@@ -312,16 +312,6 @@ export function useSourceBrowser({
                   },
                 ]
               : []),
-            ...(toReviewShown && (reviewRows?.length ?? 0) > 0
-              ? [
-                  {
-                    id: TO_REVIEW_ID,
-                    name: tr('sources.toReview'),
-                    kind: 'playlist' as const,
-                    count: reviewCount,
-                  },
-                ]
-              : []),
             ...(recent.data !== undefined
               ? [
                   {
@@ -329,6 +319,16 @@ export function useSourceBrowser({
                     name: tr('sources.recentlyAdded'),
                     kind: 'playlist' as const,
                     count: recent.data,
+                  },
+                ]
+              : []),
+            ...(toReviewShown && (reviewRows?.length ?? 0) > 0
+              ? [
+                  {
+                    id: TO_REVIEW_ID,
+                    name: tr('sources.toReview'),
+                    kind: 'playlist' as const,
+                    count: reviewCount,
                   },
                 ]
               : []),
