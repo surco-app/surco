@@ -28,6 +28,7 @@ const measured = {
   windows: [{ ms: 6000, offsetMs: 2 }],
   total: 1,
   heardPerMinute: 30,
+  fileMs: 120_000,
   detector: GRID_DETECTOR,
 }
 const auditBefore = { windows: [{ ms: 6000, offsetMs: 105 }], total: 1, heardPerMinute: 15 }
@@ -59,6 +60,14 @@ describe('cachedGridAudit', () => {
     await cachedGridAudit(file, [0, 500, 1000], 0)
     stop()
     expect(events).toHaveLength(2)
+  })
+
+  // The decode heard the whole file: its length tells the grid batch whether the program's
+  // analysis is of this audio when the file's header could not, with no second decode.
+  it('keeps the length of the file it decoded', async () => {
+    const file = track()
+    measureGridAudit.mockReset().mockResolvedValue({ ...run, minutes: 6.8556 })
+    expect((await cachedGridAudit(file, [0, 500, 1000], 0))?.fileMs).toBe(411_336)
   })
 
   it('reuses the fit already kept instead of fitting the beat again', async () => {

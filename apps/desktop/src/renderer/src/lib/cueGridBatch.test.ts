@@ -889,6 +889,39 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     expect(written).toEqual(['201'])
   })
 
+  // A CBR MP3 with no Info frame has no length in its header, yet the batch decodes it to hear
+  // its beats: that decode tells the length, and the track is judged in the same pass.
+  describe('on a track whose length only the decode of its audit tells', () => {
+    const toldBy = (fileMs: number) => {
+      const heard = vi.mocked(window.api.cues.gridAudit).getMockImplementation()
+      vi.mocked(window.api.cues.gridAudit).mockImplementation(async (...args) => {
+        const audit = await heard?.(...args)
+        return audit && args[0] === '209' ? { ...audit, fileMs } : (audit ?? null)
+      })
+    }
+
+    it('sets it aside as other audio, saving nothing, when the decode is of another length', async () => {
+      const unknown = { ...readOn('209', LATE), analysisMs: DURATION_MS }
+      const { client, save } = saving({ '201': readOn('201', LATE), '209': unknown })
+      toldBy(DURATION_MS * 1.06)
+      await runGridBatch(client, ['201', '209'].map(targetOf), settings)
+      expect(entryOf('209')?.state).toEqual({ kind: 'aside', reason: { kind: 'otherAudio' } })
+      expect(draftOf('209')).toBeUndefined()
+      const written = save.mock.calls.flatMap(([reqs]) => reqs.map((r) => r.contentId))
+      expect(written).toEqual(['201'])
+    })
+
+    it('adjusts it as any track when the decode is of the same length', async () => {
+      const unknown = { ...readOn('209', LATE), analysisMs: DURATION_MS }
+      const { client, save } = saving({ '201': readOn('201', LATE), '209': unknown })
+      toldBy(DURATION_MS)
+      await runGridBatch(client, ['201', '209'].map(targetOf), settings)
+      expect(entryOf('209')?.state.kind).toBe('adjusted')
+      const written = save.mock.calls.flatMap(([reqs]) => reqs.map((r) => r.contentId))
+      expect(written).toEqual(['201', '209'])
+    })
+  })
+
   // After a restart nothing is left in the session. Measured again, a grid Surco saved reads
   // as fine, and its entry, the only way back to the grid it had, would be taken for stale.
   it('leaves alone a track whose entry says Surco adjusted it and that still reads so', async () => {

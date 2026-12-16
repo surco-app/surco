@@ -24,7 +24,7 @@ import {
 } from './cueSession'
 import type { TwinSettings } from './cueTwins'
 import { adjustGrid } from './gridAdjust'
-import { auditCheckOf } from './gridAuditCheck'
+import { auditCheckOf, gridAuditOf } from './gridAuditCheck'
 import { type CollectionSettings, type GridReviewsHere, gridRefIn } from './gridCollection'
 import { gridGate } from './gridGate'
 import { acceptedGrid, gridBeforeOf, isAdjusted, storedReviews } from './gridReviewActions'
@@ -43,10 +43,6 @@ async function adjustOne(
   if (!read?.analysed || cueProgramOf(contentId).fixedGrid) return { kind: 'unmeasured' }
   // Ahead of the gate, which says the same, so To review gives the reason with its own pill.
   if (analysedOtherAudio(read)) return { kind: 'review', reason: { kind: 'otherAudio' } }
-  // Unlike Auto marcar, which marks such a track (its marks read no audio that would ever tell
-  // the length, and a bad header must not stop a working feature), the grid sets it aside: a
-  // grid moved on another audio's timeline ruins a set, and an aside costs nothing.
-  if (audioUnproven(read)) return { kind: 'unmeasured' }
   const queued = await client.fetchQuery(queuedCuesQuery(contentId))
   const programGrid = editableGridOf(read.grid)
   const applied = appliedGrid(contentId, read, queued, programGrid)
@@ -73,6 +69,21 @@ async function adjustOne(
   })
   if (key !== null) return { kind: 'review', reason: { kind: 'gate', key } }
   if (draft.grid === null) return { kind: 'unmeasured' }
+  // With no length from Surco's wave or the file's header (a CBR MP3 with no Info frame), the
+  // audit the batch hears the grid with decodes the whole file anyway and tells it. Unlike Auto
+  // marcar, which marks such a track (its marks read no audio that would ever tell the length),
+  // a grid with no length from either is set aside: a grid moved on another audio's timeline
+  // ruins a set, and an aside costs nothing.
+  if (audioUnproven(read)) {
+    const audit = await gridAuditOf(
+      contentId,
+      read.grid.map((b) => b.ms),
+      'high',
+    ).catch(() => null)
+    const lengths = { analysisMs: read.analysisMs, fileMs: audit?.fileMs }
+    if (analysedOtherAudio(lengths)) return { kind: 'review', reason: { kind: 'otherAudio' } }
+    if (audioUnproven(lengths)) return { kind: 'unmeasured' }
+  }
   const gridded = { ...draft, grid: draft.grid }
   const grid = applied.changed ? gridBeats(gridded.grid, read.durationMs) : read.grid
   const placed = withCutFirstBeat(grid)

@@ -84,6 +84,7 @@ export async function cachedGridAudit(
       windows,
       total,
       heardPerMinute: minutes > 0 ? heard / minutes : 0,
+      fileMs: Math.round(minutes * 60_000),
       detector: GRID_DETECTOR,
     }
   }

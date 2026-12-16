@@ -5,6 +5,8 @@ export interface GridAudit {
   total: number
   periodMs: number
   heardPerMinute: number
+  // The length of the file the audit decoded; readings kept before it was recorded have none.
+  fileMs?: number
   detector?: number
   // Heard by an older detector, or on other beats than the grid asked: the list shows it until
   // its sweep hears the grid again.
