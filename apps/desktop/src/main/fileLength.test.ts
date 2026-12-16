@@ -1,26 +1,61 @@
 import { describe, expect, it, vi } from 'vitest'
-import { fileLengthMs } from './fileLength'
+import { createFileLength } from './fileLength'
+
+const setup = (peek: number | null, header: number | null, mtime = () => 1) => {
+  const headerOf = vi.fn(async () => header)
+  const limit = vi.fn()
+  const fileLengthMs = createFileLength({
+    peek: async () => peek,
+    header: headerOf,
+    limit: <T>(task: () => Promise<T>) => {
+      limit()
+      return task()
+    },
+    mtimeOf: async () => mtime(),
+  })
+  return { fileLengthMs, headerOf, limit }
+}
 
 describe('fileLengthMs', () => {
   it('takes the length of the wave Surco already drew, reading no header', async () => {
-    const probe = vi.fn(async () => 300)
-    expect(await fileLengthMs('/m/a.mp3', { peek: async () => 411.34, probe })).toBe(411_340)
-    expect(probe).not.toHaveBeenCalled()
+    const { fileLengthMs, headerOf } = setup(411.34, 300)
+    expect(await fileLengthMs('/m/a.mp3')).toBe(411_340)
+    expect(headerOf).not.toHaveBeenCalled()
   })
 
   // A file replaced in place has no wave of Surco's under its new key: without its length the
   // track is never told apart for the whole session, the very case the check is for.
-  it("reads the file's header when Surco has drawn no wave of it", async () => {
-    expect(
-      await fileLengthMs('/m/a.mp3', { peek: async () => null, probe: async () => 411.34 }),
-    ).toBe(411_340)
+  it("reads the file's header when Surco has drawn no wave of it, in the analyses' queue", async () => {
+    const { fileLengthMs, limit } = setup(null, 411.34)
+    expect(await fileLengthMs('/m/a.mp3')).toBe(411_340)
+    expect(limit).toHaveBeenCalledOnce()
   })
 
-  it('knows no length when neither has one', async () => {
-    const failing = async (): Promise<number | null> => {
-      throw new Error('gone')
-    }
-    expect(await fileLengthMs('/m/a.mp3', { peek: failing, probe: async () => null })).toBeNull()
-    expect(await fileLengthMs('/m/a.mp3', { peek: async () => null, probe: failing })).toBeNull()
+  // «Rejilla mal» reads every track of the list: each file's header is read once a session,
+  // and again only once the file has changed.
+  it('reads the header of one file once until the file changes', async () => {
+    let mtime = 1
+    const { fileLengthMs, headerOf } = setup(null, null, () => mtime)
+    await Promise.all([fileLengthMs('/m/a.flac'), fileLengthMs('/m/a.flac')])
+    expect(await fileLengthMs('/m/a.flac')).toBeNull()
+    expect(headerOf).toHaveBeenCalledOnce()
+    mtime = 2
+    await fileLengthMs('/m/a.flac')
+    expect(headerOf).toHaveBeenCalledTimes(2)
+  })
+
+  it('knows no length when neither the wave nor the header has one, or the file is gone', async () => {
+    expect(await setup(null, null).fileLengthMs('/m/a.flac')).toBeNull()
+    const gone = createFileLength({
+      peek: async () => {
+        throw new Error('gone')
+      },
+      header: async () => 300,
+      limit: (task) => task(),
+      mtimeOf: async () => {
+        throw new Error('gone')
+      },
+    })
+    expect(await gone('/m/a.flac')).toBeNull()
   })
 })

@@ -444,25 +444,35 @@ export async function probeDuration(input: string, signal?: AbortSignal): Promis
       const gapless = await mp3GaplessSeconds(input)
       if (gapless !== null) return gapless
     }
-    const { stdout } = await run(
-      ffprobePath,
-      [
-        '-v',
-        'error',
-        '-show_entries',
-        'format=duration',
-        '-of',
-        'json',
-        ...forcedInputArgs(input),
-        input,
-      ],
-      { timeout: ANALYSIS_TIMEOUT_MS, signal },
-    )
-    const seconds = Number(JSON.parse(stdout).format?.duration)
-    return Number.isFinite(seconds) ? seconds : await measureDurationByDecoding(input, signal)
+    return (await headerSeconds(input, signal)) ?? (await measureDurationByDecoding(input, signal))
   } catch {
     return null
   }
+}
+
+async function headerSeconds(input: string, signal?: AbortSignal): Promise<number | null> {
+  const { stdout } = await run(
+    ffprobePath,
+    [
+      '-v',
+      'error',
+      '-show_entries',
+      'format=duration',
+      '-of',
+      'json',
+      ...forcedInputArgs(input),
+      input,
+    ],
+    { timeout: ANALYSIS_TIMEOUT_MS, signal },
+  )
+  const seconds = Number(JSON.parse(stdout).format?.duration)
+  return Number.isFinite(seconds) ? seconds : null
+}
+
+// The length the container's header gives, never decoding: null when it says none. For reads
+// made per track of a whole list, where decoding a file would stall the rest.
+export async function probeHeaderDuration(input: string): Promise<number | null> {
+  return headerSeconds(input).catch(() => null)
 }
 
 // A container with no duration in its header: a FLAC encoded to a pipe (the encoder
