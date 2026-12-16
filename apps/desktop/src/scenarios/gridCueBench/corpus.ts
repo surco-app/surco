@@ -2,7 +2,7 @@ import { existsSync, readdirSync, realpathSync, statSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { type BeatGridFit, GRID_DETECTOR, type GridAuditRun } from '../../main/beatGrid'
-import { readCueWaveDetail, readTrackCues } from '../../main/rekordboxCues'
+import { heardStoredGrid, readCueWaveDetail, readTrackCues } from '../../main/rekordboxCues'
 import type { openRekordboxDb } from '../../main/rekordboxDb'
 import { sameClockAudit, sameClockFit } from '../../main/sameClockGrid'
 import { adjustGrid, type GridAdjustResult } from '../../renderer/src/lib/gridAdjust'
@@ -552,8 +552,14 @@ function cueCounts(cues: { ms: number }[], grid: Beat[], read: TrackCues): CueCo
 }
 
 // One file's readings as the app keeps them between presses (beatGridCache): the fit heard with
-// the first audit, and each audit by the beats it was asked on. Held for one track only.
-function hearing(app: CorpusApp, file: string, leadMs: number) {
+// the first audit, and each audit by the beats it was asked on. Held for one track only. The
+// stored grid is heard with rekordbox's fractions, as rekordboxCueSource hears it.
+function hearing(
+  app: CorpusApp,
+  file: string,
+  leadMs: number,
+  heardAs: (beats: number[]) => number[],
+) {
   let fit: BeatGridFit | null | undefined
   const audits = new Map<string, Promise<GridAudit | null>>()
   const measure = async (asked: string, beats: number[], lead: number) => {
@@ -571,7 +577,7 @@ function hearing(app: CorpusApp, file: string, leadMs: number) {
     const key = beatsKey(beats)
     const kept = audits.get(key)
     if (kept) return kept
-    const audit = sameClockAudit(file, beats, measure, 'high', leadMs)
+    const audit = sameClockAudit(file, heardAs(beats), measure, 'high', leadMs)
     audits.set(key, audit)
     return audit
   }
@@ -839,7 +845,8 @@ export async function measureTrack(
   }
   const heard = async () => {
     const leadMs = await app.shiftOfFile(file, row.SampleRate || 44100)
-    const grid = await gridReading(hearing(app, file, leadMs), read)
+    const heardAs = (beats: number[]) => heardStoredGrid(db, share, id, beats)
+    const grid = await gridReading(hearing(app, file, leadMs, heardAs), read)
     const own = locked ? await ownReading(app, file, read.grid) : undefined
     return { grid, own }
   }
