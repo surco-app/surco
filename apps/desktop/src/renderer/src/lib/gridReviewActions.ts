@@ -143,6 +143,12 @@ export async function retireIfChanged(client: QueryClient, entry: Adjusted): Pro
   await changed(client)
 }
 
+// A fit the older detector left is what was heard before, not now.
+async function heardBpmNow(contentId: string, before: number): Promise<number> {
+  const fit = await window.api.cues.gridFit(contentId, 'low').catch(() => null)
+  return fit && !fit.stale ? fit.bpm : before
+}
+
 // The library's grids were heard again once, after the reading was made continuous and
 // rekordbox's grid heard with its fractions: what Auto set aside for its tempo or for doing no
 // better was judged on a reading of before. Fine now, the entry goes. Still off, it stays with
@@ -159,12 +165,7 @@ export async function rejudgeAside(
     ? null
     : reason.kind === 'noBetter'
       ? { ...reason, beforeMs: worstMsOf(check) }
-      : {
-          ...reason,
-          heardBpm:
-            (await window.api.cues.gridFit(entry.contentId, 'low').catch(() => null))?.bpm ??
-            reason.heardBpm,
-        }
+      : { ...reason, heardBpm: await heardBpmNow(entry.contentId, reason.heardBpm) }
   if (next !== null && JSON.stringify(next) === JSON.stringify(reason)) return
   // Heard now on the grid's own tempo, the entry would give as its reason two equal tempos: it
   // stays as it was.

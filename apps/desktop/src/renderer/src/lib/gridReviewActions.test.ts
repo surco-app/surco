@@ -394,6 +394,19 @@ describe('rejudgeAside', () => {
     expect(reviews.entries).toEqual([withReason({ kind: 'tempo', heardBpm: 141, programBpm: 128 })])
   })
 
+  // A fit the older detector left (the file cannot be heard now) is no tempo heard now.
+  it('keeps the tempo an entry has while only an older detector’s fit is there', async () => {
+    const { api, reviews } = setup([tempo])
+    api.cues.gridFit = vi.fn<Api['cues']['gridFit']>(async () => ({
+      bpm: 141,
+      firstMs: 0,
+      stale: true,
+    }))
+    await rejudgeAside(tempo, OFF, 10)
+    expect(api.gridReviews.replace).not.toHaveBeenCalled()
+    expect(reviews.entries).toEqual([tempo])
+  })
+
   // Written, it would say rekordbox and Surco hear the same tempo as the reason to look at it.
   it('leaves a tempo entry as it was when the tempo heard now is the grid’s', async () => {
     const { api, reviews } = setup([tempo])
