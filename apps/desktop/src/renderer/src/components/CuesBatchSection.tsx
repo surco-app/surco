@@ -182,12 +182,17 @@ export function CuesBatchSection({
         )
       setCommentsFailed(!result ? 'rekordbox' : result.failed.length || null)
       if (!result) return
+      // failed and unwritten name files; skipped names the tracks main told as analysed on
+      // another audio, of which nothing was written.
       const pending = new Set([...result.failed, ...result.unwritten])
+      const refused = new Set(result.skipped)
+      const stays = (c: { path: string; contentId: string }) =>
+        pending.has(c.path) || refused.has(c.contentId)
       onCommentsSaved(
-        unsavedComments.filter((c) => !pending.has(c.path)),
+        unsavedComments.filter((c) => !stays(c)),
         toFile,
       )
-      setUnsavedComments(unsavedComments.filter((c) => pending.has(c.path)))
+      setUnsavedComments(unsavedComments.filter(stays))
     } finally {
       savingNow.current = false
       setProgress(null)

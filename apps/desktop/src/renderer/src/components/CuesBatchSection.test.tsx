@@ -641,6 +641,18 @@ describe('Phrases over several selected tracks', () => {
     expect(onCommentsSaved).toHaveBeenCalledWith([PHRASED[0]], true)
   })
 
+  // Main wrote nothing for a track it told as analysed on another audio: its count stays
+  // pending rather than read as saved. Told by content id, not by file.
+  it('keeps pending the count main refused for another audio, the others saved', async () => {
+    const { saveComments, onCommentsSaved } = setup({}, TARGETS, {}, PHRASED)
+    saveComments.mockResolvedValueOnce({ failed: [], unwritten: [], skipped: ['104'] })
+    fireEvent.click(await putPhrases())
+    await waitFor(() =>
+      expect(screen.getByTestId('cues-batch-comments-save')).toHaveTextContent('Save 1 comment'),
+    )
+    expect(onCommentsSaved).toHaveBeenCalledWith([PHRASED[0]], true)
+  })
+
   const holdSave = (saveComments: ReturnType<typeof setup>['saveComments']) => {
     let finish: (r: { failed: string[]; unwritten: string[] }) => void = () => {}
     saveComments.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
