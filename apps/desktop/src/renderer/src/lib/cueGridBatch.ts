@@ -70,19 +70,19 @@ async function adjustOne(
   if (key !== null) return { kind: 'review', reason: { kind: 'gate', key } }
   if (draft.grid === null) return { kind: 'unmeasured' }
   // With no length from Surco's wave or the file's header (a CBR MP3 with no Info frame), the
-  // audit the batch hears the grid with decodes the whole file anyway and tells it. Unlike Auto
-  // marcar, which marks such a track (its marks read no audio that would ever tell the length),
-  // a grid with no length from either is set aside: a grid moved on another audio's timeline
-  // ruins a set, and an aside costs nothing.
+  // audit the batch hears the grid with decodes the whole file anyway and tells it. A reading
+  // kept before it carried a length tells none either: then, as Auto marcar does, the batch
+  // carries on as before, since another audio cannot be shown and skipping old MP3s would be
+  // worse; the tempo check and the no-worse rule still judge the fit, and the editor tells the
+  // track apart once opened.
   if (audioUnproven(read)) {
     const audit = await gridAuditOf(
       contentId,
       read.grid.map((b) => b.ms),
       'high',
     ).catch(() => null)
-    const lengths = { analysisMs: read.analysisMs, fileMs: audit?.fileMs }
-    if (analysedOtherAudio(lengths)) return { kind: 'review', reason: { kind: 'otherAudio' } }
-    if (audioUnproven(lengths)) return { kind: 'unmeasured' }
+    if (analysedOtherAudio({ analysisMs: read.analysisMs, fileMs: audit?.fileMs }))
+      return { kind: 'review', reason: { kind: 'otherAudio' } }
   }
   const gridded = { ...draft, grid: draft.grid }
   const grid = applied.changed ? gridBeats(gridded.grid, read.durationMs) : read.grid

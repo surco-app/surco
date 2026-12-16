@@ -877,16 +877,16 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     expect(written).toEqual(['201'])
   })
 
-  // The program's analysis has a length and the file's is unknown: whether it is of this audio
-  // cannot be told, and in doubt Auto does not touch the grid.
-  it('touches nothing on a track whose file length is unknown while its analysis has one', async () => {
+  // No length anywhere (a reading kept before lengths were, a header with none, no wave of
+  // Surco's): another audio cannot be shown, and a batch that skipped such files would leave
+  // old MP3s untouched. It adjusts as before; the editor still tells it once opened.
+  it('adjusts as any track one whose file length nothing tells', async () => {
     const unknown = { ...readOn('209', LATE), analysisMs: DURATION_MS }
     const { client, save } = saving({ '201': readOn('201', LATE), '209': unknown })
     await runGridBatch(client, ['201', '209'].map(targetOf), settings)
-    expect(entryOf('209')).toBeUndefined()
-    expect(draftOf('209')).toBeUndefined()
+    expect(entryOf('209')?.state.kind).toBe('adjusted')
     const written = save.mock.calls.flatMap(([reqs]) => reqs.map((r) => r.contentId))
-    expect(written).toEqual(['201'])
+    expect(written).toEqual(['201', '209'])
   })
 
   // A CBR MP3 with no Info frame has no length in its header, yet the batch decodes it to hear
