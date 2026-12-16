@@ -32,18 +32,31 @@ export function rekordboxCueSource(host: {
 }): CueSource {
   const audioRowOf = async (
     contentId: string,
-  ): Promise<{ FolderPath: string; SampleRate: number | null; Length: number } | undefined> => {
+  ): Promise<
+    | {
+        FolderPath: string
+        SampleRate: number | null
+        Length: number
+        AnalysisDataPath: string | null
+      }
+    | undefined
+  > => {
     const path = host.collection()
     return withCollection(
       path,
       (db) =>
         db
           .prepare(
-            `SELECT FolderPath, SampleRate, Length FROM djmdContent
+            `SELECT FolderPath, SampleRate, Length, AnalysisDataPath FROM djmdContent
                 WHERE ID = ? AND coalesce(rb_local_deleted, 0) = 0`,
           )
           .get(contentId) as
-          | { FolderPath: string; SampleRate: number | null; Length: number }
+          | {
+              FolderPath: string
+              SampleRate: number | null
+              Length: number
+              AnalysisDataPath: string | null
+            }
           | undefined,
       undefined,
       await keyOf(path),
@@ -176,12 +189,10 @@ export function rekordboxCueSource(host: {
       const row = await audioRowOf(contentId)
       if (!row) return null
       const leadMs = await rekordboxShiftOfFile(row.FolderPath, row.SampleRate || 44100)
-      const path = host.collection()
-      const heard = withCollection(
-        path,
-        (db) => heardStoredGrid(db, rekordboxShareDir(path), contentId, beats),
+      const heard = heardStoredGrid(
+        rekordboxShareDir(host.collection()),
+        row.AnalysisDataPath,
         beats,
-        await keyOf(path),
       )
       return sameClockAudit(row.FolderPath, heard, host.gridAudit, priority, leadMs)
     },

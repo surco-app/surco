@@ -96,6 +96,7 @@ describe('hearing the grid rekordbox stores', () => {
     expect(await heardOn(path, STORED.slice(1))).toEqual(STORED.slice(1))
     const longer = [...STORED, STORED[63] + PERIOD_MS]
     expect(await heardOn(path, longer)).toEqual(longer)
+    expect(await heardOn(path, [5, ...STORED])).toEqual([5, ...STORED])
   })
 
   it('hears a grid Surco saved, all fractions zero, on the very milliseconds it stores', async () => {

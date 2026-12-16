@@ -127,20 +127,15 @@ function read(path: string): Buffer | null {
 // other grid is one a save would write in whole milliseconds, and is heard as asked. What
 // identifies, compares or writes a grid never sees these beats.
 export function heardStoredGrid(
-  db: Db,
   shareDir: string,
-  contentId: string,
+  analysisPath: string | null,
   beats: number[],
 ): number[] {
-  const row = db
-    .prepare(
-      `SELECT AnalysisDataPath FROM djmdContent WHERE ID = ? AND coalesce(rb_local_deleted, 0) = 0`,
-    )
-    .get(contentId) as { AnalysisDataPath: string | null } | undefined
-  if (!row?.AnalysisDataPath) return beats
-  const datPath = resolve(shareDir, `.${row.AnalysisDataPath}`)
+  if (!analysisPath) return beats
+  const datPath = resolve(shareDir, `.${analysisPath}`)
   if (!insideShare(shareDir, datPath)) return beats
-  // A file rekordbox is writing while this reads can be cut short: the grid is heard as asked.
+  // A file rekordbox removes or replaces between the check and the read fails to read: the grid is
+  // heard as asked. One cut short reads as fewer beats than were asked, and is heard as asked too.
   try {
     const dat = read(datPath)
     if (!dat) return beats
