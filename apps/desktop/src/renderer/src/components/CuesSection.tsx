@@ -212,6 +212,10 @@ import { SPLIT_ITEM, SPLIT_MENU, SPLIT_MENU_DOWN, useSplitMenu } from './SplitBu
 import { Tooltip } from './Tooltip'
 
 const SAVE_MODES: CueSaveThen[] = ['stay', 'next']
+const OTHER_AUDIO_ASIDE: GridReviewEntry['state'] = {
+  kind: 'aside',
+  reason: { kind: 'otherAudio' },
+}
 
 // programPath is the file the program's row names: a Tracks item that converted into it
 // still has its own path, and To review only knows the program's file.
@@ -2330,25 +2334,36 @@ function Editing({
     setGridNotBack(put !== null && put.skipped.length > 0)
   }
   // The notice goes with its entry, so the editor takes the focus back while it still can.
-  const gridNotice = gridReview && (
+  const gridNotice = otherAudio ? (
     <GridReviewNotice
-      entry={gridReview}
+      entry={{ contentId: cue.contentId, at: 0, state: OTHER_AUDIO_ASIDE }}
       busy={saving}
-      notBack={gridNotBack}
-      onBack={() => {
-        focusEditor()
-        void putReviewedGridBack()
-      }}
-      onDone={() => {
-        focusEditor()
-        reviewGrid(queryClient, gridReview, read.gridFingerprint).catch((error) =>
-          window.api.logError(String(error)),
-        )
-        // The DJ has looked at the track, so what Surco had to say of its conversion is
-        // answered with it, as the Reviewed of that notice answers this one.
-        if (replaced) review(replaced.newPath).catch((error) => window.api.logError(String(error)))
-      }}
+      notBack={false}
+      onBack={() => {}}
+      onDone={() => {}}
     />
+  ) : (
+    gridReview && (
+      <GridReviewNotice
+        entry={gridReview}
+        busy={saving}
+        notBack={gridNotBack}
+        onBack={() => {
+          focusEditor()
+          void putReviewedGridBack()
+        }}
+        onDone={() => {
+          focusEditor()
+          reviewGrid(queryClient, gridReview, read.gridFingerprint).catch((error) =>
+            window.api.logError(String(error)),
+          )
+          // The DJ has looked at the track, so what Surco had to say of its conversion is
+          // answered with it, as the Reviewed of that notice answers this one.
+          if (replaced)
+            review(replaced.newPath).catch((error) => window.api.logError(String(error)))
+        }}
+      />
+    )
   )
   const copy = copyOf(cue.contentId)
   const unsavedTracks = [...unsavedSet].filter(savable).length
@@ -3806,7 +3821,9 @@ export function CuesSection({
     if (!changedSince || !gridEntry || !isAdjusted(gridEntry)) return
     retireIfChanged(queryClient, gridEntry).catch((error) => window.api.logError(String(error)))
   }, [changedSince, gridEntry, queryClient])
-  const gridReview = changedSince ? undefined : gridEntry
+  // What the editor says of a track analysed on another audio follows the track as it is now,
+  // whatever an older entry says; and no Reviewed elsewhere may take that entry away.
+  const gridReview = changedSince || otherAudio ? undefined : gridEntry
   const saveEcho = useCueSaveEcho(cue)
   const [round, setRound] = useState(0)
   // Kept here and not in the editor: a save Auto made by itself passes through the program's

@@ -15,7 +15,7 @@ export function GridReviewNotice({
   onBack,
   onDone,
 }: {
-  entry: GridReviewEntry
+  entry: Pick<GridReviewEntry, 'contentId' | 'at' | 'state'>
   busy: boolean
   notBack: boolean
   onBack: () => void
@@ -24,6 +24,9 @@ export function GridReviewNotice({
   const { t: tr, i18n } = useTranslation()
   const { state } = entry
   const adjusted = state.kind === 'adjusted'
+  // Only the program analysing the file again mends it: a Reviewed would take a track still
+  // wrong out of To review.
+  const reviewable = state.kind === 'adjusted' || state.reason.kind !== 'otherAudio'
   const date = new Intl.DateTimeFormat(i18n.language, { day: 'numeric', month: 'short' }).format(
     entry.at,
   )
@@ -71,15 +74,17 @@ export function GridReviewNotice({
           {tr('editor.cues.gridReview.back')}
         </button>
       )}
-      <button
-        type="button"
-        data-testid="grid-review-done"
-        disabled={busy}
-        onClick={onDone}
-        className={ACTION}
-      >
-        {tr('editor.cues.replaced.reviewed')}
-      </button>
+      {reviewable && (
+        <button
+          type="button"
+          data-testid="grid-review-done"
+          disabled={busy}
+          onClick={onDone}
+          className={ACTION}
+        >
+          {tr('editor.cues.replaced.reviewed')}
+        </button>
+      )}
     </div>
   )
 }

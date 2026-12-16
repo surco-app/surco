@@ -5,12 +5,14 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import { type CueFlow, MY_FLOW } from '../../../shared/cueFlows'
+import type { GridReviewEntry } from '../../../shared/gridReview'
+import type { ReplacedEntry } from '../../../shared/toReview'
 import type { TrackCues } from '../../../shared/types'
 import '../i18n'
 import { resetEditorSections } from '../hooks/useEditorSections'
 import { resetCueSession, unsavedCueTracks } from '../lib/cueSession'
 import { SettingsProvider } from '../lib/settingsContext'
-import { installApi } from '../test/api'
+import { type ApiOverrides, installApi } from '../test/api'
 import { CuesSection } from './CuesSection'
 
 const KEPT: CueFlow[] = [MY_FLOW]
@@ -38,6 +40,14 @@ const READ: TrackCues = {
   gridFingerprint: 'g0',
 }
 const READ_FILE_MS = 411_340
+const TEMPO: GridReviewEntry = {
+  collection: '',
+  contentId: '103',
+  path: '/m/g.wav',
+  label: 'Gowan',
+  at: 1,
+  state: { kind: 'aside', reason: { kind: 'tempo', heardBpm: 138, programBpm: 146.2 } },
+}
 const OWN_WORDS = new Uint16Array(3000).fill((7 << 13) | (20 << 2))
 
 afterEach(() => {
@@ -75,7 +85,15 @@ beforeEach(() => {
   })
 })
 
-function setup(read: TrackCues = READ, own: 'read' | 'reading' = 'read', flow = 'mine') {
+function setup(
+  read: TrackCues = READ,
+  own: 'read' | 'reading' = 'read',
+  flow = 'mine',
+  entries: GridReviewEntry[] = [],
+  api: ApiOverrides = {},
+) {
+  const accept = vi.fn<Api['gridReviews']['accept']>(async () => true)
+  const remove = vi.fn<Api['gridReviews']['remove']>(async () => true)
   const waveDetail = vi.fn<Api['cues']['waveDetail']>(async () => OWN_WORDS)
   const surcoGrid = vi.fn<Api['cues']['surcoGrid']>(() =>
     own === 'reading'
@@ -83,6 +101,15 @@ function setup(read: TrackCues = READ, own: 'read' | 'reading' = 'read', flow = 
       : Promise.resolve({ bpm: 138, grid: GRID, words: OWN_WORDS }),
   )
   installApi({
+    ...api,
+    gridReviews: {
+      list: async () => ({ entries, accepted: {} }),
+      add: async () => true,
+      remove,
+      accept,
+      replace: async () => true,
+      onChanged: () => () => {},
+    },
     cues: {
       trackCues: vi.fn<Api['cues']['trackCues']>(async () => read),
       waveDetail,
@@ -106,7 +133,7 @@ function setup(read: TrackCues = READ, own: 'read' | 'reading' = 'read', flow = 
       </SettingsProvider>
     </QueryClientProvider>,
   )
-  return { waveDetail, surcoGrid }
+  return { waveDetail, surcoGrid, accept, remove }
 }
 
 const ready = () => waitFor(() => expect(screen.getByTestId('cue-detail')).toBeInTheDocument())
@@ -228,5 +255,74 @@ describe('the editor on a track whose program analysed another audio', () => {
     setup(READ, 'read', 'manual')
     await ready()
     expect(screen.getByTestId('cues-add-call')).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  // The pill names the reason and the line asks for the one thing that mends it. It is no
+  // judgement the DJ can accept: a Reviewed would take a track still analysed on another audio
+  // out of To review.
+  it('tells the DJ to analyse the track again in the program, with no entry and no Reviewed', async () => {
+    setup()
+    await ready()
+    const notice = await screen.findByTestId('grid-review-notice')
+    expect(screen.getByTestId('cues-bars-layer')).toContainElement(notice)
+    expect(screen.getByTestId('grid-review-pill')).toHaveTextContent('other audio')
+    expect(screen.getByTestId('grid-review-line')).toHaveTextContent(
+      'Analyse it again in rekordbox',
+    )
+    expect(screen.queryByTestId('grid-review-done')).toBeNull()
+  })
+
+  it('tells it in the notices of the full editor too', async () => {
+    setup()
+    await maximize()
+    expect(screen.getByTestId('cues-notices')).toContainElement(
+      await screen.findByTestId('grid-review-notice'),
+    )
+    expect(screen.queryByTestId('grid-review-done')).toBeNull()
+  })
+
+  // An entry the batch wrote before the track was told apart still says tempo: what the
+  // editor says follows what is true of the track now.
+  it('reads an older tempo entry of the track as other audio', async () => {
+    setup(READ, 'read', 'mine', [TEMPO])
+    await ready()
+    await waitFor(() =>
+      expect(screen.getByTestId('grid-review-line')).toHaveTextContent(
+        'Analyse it again in rekordbox',
+      ),
+    )
+    await new Promise((r) => setTimeout(r, 30))
+    expect(screen.getAllByTestId('grid-review-notice')).toHaveLength(1)
+    expect(screen.getByTestId('grid-review-pill')).toHaveTextContent('other audio')
+    expect(screen.queryByTestId('grid-review-done')).toBeNull()
+  })
+
+  // The Reviewed of a conversion answers the grid entry too, on any other track. Here the
+  // track is still analysed on another audio: it stays in To review.
+  it('keeps the grid entry when the DJ marks the conversion reviewed', async () => {
+    let listed: ReplacedEntry[] = [
+      {
+        newPath: '/m/g.wav',
+        oldPath: '/m/g.mp3',
+        replacedAt: 1,
+        shift: { moved: 120 },
+        pending: ['rekordbox'],
+      },
+    ]
+    const reviewReplaced = vi.fn<Api['reviewReplaced']>(async () => {
+      const [was] = listed
+      listed = []
+      return was
+    })
+    const { accept, remove } = setup(READ, 'read', 'mine', [TEMPO], {
+      replacedTracks: async () => listed,
+      reviewReplaced,
+    })
+    await ready()
+    fireEvent.click(await screen.findByTestId('cues-reviewed'))
+    await waitFor(() => expect(reviewReplaced).toHaveBeenCalled())
+    await new Promise((r) => setTimeout(r, 30))
+    expect(accept).not.toHaveBeenCalled()
+    expect(remove).not.toHaveBeenCalled()
   })
 })
