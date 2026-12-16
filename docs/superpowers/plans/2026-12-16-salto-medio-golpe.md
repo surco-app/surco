@@ -32,7 +32,7 @@ Con L = 56 golpes y 10 ms, de 189 rejillas buenas solo 2 cambian de lectura, y l
 
 Toda suite entera, `tsc --build` o build va con `lockf /tmp/surco-heavy.lock`. Los tests de un solo fichero no lo necesitan. Comandos desde `apps/desktop`. Nunca filtrar vitest por ruta desde la raíz.
 
-### 1. `settleHalves` en `src/shared/halfBeat.ts`
+### Task 1: `settleHalves` en `src/shared/halfBeat.ts`
 
 Función pura con la regla de arriba y sus constantes. Tests en `src/shared/halfBeat.test.ts`, que digan por qué importa cada caso.
 
@@ -42,26 +42,26 @@ Función pura con la regla de arriba y sus constantes. Tests en `src/shared/half
 - Las lecturas que dan la vuelta entre −P/2 y +P/2 dentro de una racha quedan del mismo lado.
 - Sin lado propio largo (toda la pista en el otro medio, como Number One) decide el nivel del lado que haya, y si no hay ninguno se pliega.
 
-### 2. Comprobación y chequeo
+### Task 2: Comprobación y chequeo
 
 - `kickedWindows`: promediar las 12 lecturas por ventana módulo un golpe entero en vez de medio, sin `foldOf`, y pasar las ventanas que pasan la prueba del bombo por `settleHalves` antes de devolverlas.
 - `heardWindows`: el mismo criterio frente a los golpes del programa, en lugar del pliegue por ventana. El envoltorio a ±medio golpe entre vecinas tiene que seguir funcionando.
 - `GRID_DETECTOR` de 3 a 4, con su sí del 16/12 noche (volver a medir una vez en segundo plano con `renew`).
 - Tests en `beatGrid.test.ts` y `gridAudit.test.ts`: con audio sintético, una rejilla puesta a medio golpe de un tramo largo se lee a medio golpe, y una confusión al mismo nivel sigue leyéndose bien.
 
-### 3. Lecturas del ajuste
+### Task 3: Lecturas del ajuste
 
 - `measuredSteady`: desfases crudos respecto a la línea del ajuste y `settleHalves` en vez de `offbeatFolded`.
 - `followed` (solo con zonas): una racha de lecturas que no se arrastra desde las anteriores, pero que se sostiene entre sí (vecinas a menos de `JUMP_MS`) durante al menos 56 golpes, abre un nivel nuevo aunque esté a más de P/8 de la línea.
 - Con un solo tempo nada cambia: se siguen tomando las lecturas a menos de P/8, y la segunda mitad desplegada se queda fuera.
 - Puerta: `near-half-beat-phase-jump` cumple lo que espera sin marca de fallo conocido. Si `fixed-tempo-phase-jump` o `mid-drop-phase-jump` pasan también, se les quita la marca. Si no, se actualiza el texto de la marca.
 
-### 4. Línea base y medida real
+### Task 4: Línea base y medida real
 
 - `npm run bench:update`, leer cada línea y aceptar con `SURCO_BENCH_ACCEPT=1` nombrando el commit que explica cada cifra.
 - `scripts/measure-grid-cues.mjs` sobre una copia de master.db y del share, antes (main) y después, con la misma muestra. Ninguna rejilla buena puede pasar a guardarse peor.
 - Pasar Music After Death por el camino del lote y del editor con el script de la scratchpad.
 
-### 5. Aviso de análisis de otro audio
+### Task 5: Aviso de análisis de otro audio
 
 Se diseña aparte con boceto. No entra en este plan.
