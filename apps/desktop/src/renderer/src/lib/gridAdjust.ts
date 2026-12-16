@@ -211,7 +211,7 @@ export async function judgeFitted(input: {
   // as Surco reads it once saved: on its own beats. A fit that is the grid it was given writes
   // no grid, and the program goes on holding the beats it was judged on.
   const kept = sameGrid(grid, draft.grid) ? was : wholeMs ? beats.map(storedMs) : beats
-  const left = kept === beats ? fitted : closerMs(await checkOf(kept, kept))
+  const left = closerMs(await checkOf(kept, kept))
   if (typeof left !== 'number') return left
   return {
     kind: 'adjusted',

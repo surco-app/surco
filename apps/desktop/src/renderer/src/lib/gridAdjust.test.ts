@@ -313,6 +313,27 @@ describe('judgeFitted', () => {
     expect(result).toMatchObject({ kind: 'adjusted', afterMs: 5 })
   })
 
+  // Traktor and Engine keep the decimals, and the list still reads a saved grid on the beats
+  // it then holds, not on the old grid's: a fit that reads on the kicks only measured on the
+  // beats it replaces would be saved and go on reading off.
+  it('reads the fit on its own beats in a program that keeps the decimals too', async () => {
+    const draft = draftOn({ bpm: BPM, anchorMs: 15 }, [32, 160])
+    const result = await judgeFitted({
+      draft,
+      ctx: ctxOf(draft),
+      was: ctxOf(draft).beats,
+      grid: { bpm: BPM, anchorMs: 15.3 },
+      before: OFF,
+      otherTempo: false,
+      heardBpm: BPM,
+      durationMs: DURATION_MS,
+      toleranceMs: TOLERANCE_MS,
+      wholeMs: false,
+      checkOf: async (beats, kicks) => (kicks === beats ? OFF : ON),
+    })
+    expect(result).toMatchObject({ kind: 'review', reason: { kind: 'noBetter' } })
+  })
+
   it('hands back no figure for a fitted grid that could not be measured', async () => {
     const draft = draftOn({ bpm: BPM, anchorMs: 38 }, [32, 160])
     const result = await judgeFitted({
