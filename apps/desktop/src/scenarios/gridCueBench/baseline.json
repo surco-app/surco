@@ -326,16 +326,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 11.64,
+            "p90": 11.67,
             "signals": {
               "heardShare": 0.94,
               "kickReturns": [1, 0, 0, 0],
               "kickWindows": 47,
               "phaseScore": 11.11,
-              "slopeMsPerMin": -2.98,
-              "spreadMaxMs": 13.2,
-              "spreadP50Ms": 6.6,
-              "spreadP90Ms": 11
+              "slopeMsPerMin": -2.82,
+              "spreadMaxMs": 14.12,
+              "spreadP50Ms": 5.87,
+              "spreadP90Ms": 9.72
             }
           },
           "savedWorse": false,
@@ -362,16 +362,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 11.64,
+            "p90": 11.67,
             "signals": {
               "heardShare": 0.94,
               "kickReturns": [1, 0, 0, 0],
               "kickWindows": 47,
               "phaseScore": 11.11,
-              "slopeMsPerMin": -2.98,
-              "spreadMaxMs": 13.2,
-              "spreadP50Ms": 6.6,
-              "spreadP90Ms": 11
+              "slopeMsPerMin": -2.82,
+              "spreadMaxMs": 14.12,
+              "spreadP50Ms": 5.87,
+              "spreadP90Ms": 9.72
             }
           },
           "savedWorse": false,
@@ -398,16 +398,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 11.64,
+            "p90": 11.67,
             "signals": {
               "heardShare": 0.94,
               "kickReturns": [1, 0, 0, 0],
               "kickWindows": 47,
               "phaseScore": 11.11,
-              "slopeMsPerMin": -2.98,
-              "spreadMaxMs": 13.2,
-              "spreadP50Ms": 6.6,
-              "spreadP90Ms": 11
+              "slopeMsPerMin": -2.82,
+              "spreadMaxMs": 14.12,
+              "spreadP50Ms": 5.87,
+              "spreadP90Ms": 9.72
             }
           },
           "savedWorse": false,
@@ -434,16 +434,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 11.64,
+            "p90": 11.67,
             "signals": {
               "heardShare": 0.94,
               "kickReturns": [1, 0, 0, 0],
               "kickWindows": 47,
               "phaseScore": 11.11,
-              "slopeMsPerMin": -2.98,
-              "spreadMaxMs": 13.2,
-              "spreadP50Ms": 6.6,
-              "spreadP90Ms": 11
+              "slopeMsPerMin": -2.82,
+              "spreadMaxMs": 14.12,
+              "spreadP50Ms": 5.87,
+              "spreadP90Ms": 9.72
             }
           },
           "savedWorse": false,
@@ -470,16 +470,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 11.64,
+            "p90": 11.67,
             "signals": {
               "heardShare": 0.94,
               "kickReturns": [1, 0, 0, 0],
               "kickWindows": 47,
               "phaseScore": 11.11,
-              "slopeMsPerMin": -2.98,
-              "spreadMaxMs": 13.2,
-              "spreadP50Ms": 6.6,
-              "spreadP90Ms": 11
+              "slopeMsPerMin": -2.82,
+              "spreadMaxMs": 14.12,
+              "spreadP50Ms": 5.87,
+              "spreadP90Ms": 9.72
             }
           },
           "savedWorse": false,
@@ -813,16 +813,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 0.91,
+            "p90": 1.45,
             "signals": {
               "heardShare": 0.77,
               "kickReturns": [2, 0, 0, 0],
               "kickWindows": 36,
-              "phaseScore": 8.25,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 2.2,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 2.2
+              "phaseScore": 8.27,
+              "slopeMsPerMin": 0.13,
+              "spreadMaxMs": 1.1,
+              "spreadP50Ms": 0.18,
+              "spreadP90Ms": 0.73
             }
           },
           "savedWorse": false,
@@ -849,16 +849,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 0.91,
+            "p90": 1.45,
             "signals": {
               "heardShare": 0.77,
               "kickReturns": [2, 0, 0, 0],
               "kickWindows": 36,
-              "phaseScore": 8.25,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 2.2,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 2.2
+              "phaseScore": 8.27,
+              "slopeMsPerMin": 0.13,
+              "spreadMaxMs": 1.1,
+              "spreadP50Ms": 0.18,
+              "spreadP90Ms": 0.73
             }
           },
           "savedWorse": false,
@@ -885,16 +885,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 0.91,
+            "p90": 1.45,
             "signals": {
               "heardShare": 0.77,
               "kickReturns": [2, 0, 0, 0],
               "kickWindows": 36,
-              "phaseScore": 8.25,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 2.2,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 2.2
+              "phaseScore": 8.27,
+              "slopeMsPerMin": 0.13,
+              "spreadMaxMs": 1.1,
+              "spreadP50Ms": 0.18,
+              "spreadP90Ms": 0.73
             }
           },
           "savedWorse": false,
@@ -921,16 +921,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 0.91,
+            "p90": 1.45,
             "signals": {
               "heardShare": 0.77,
               "kickReturns": [2, 0, 0, 0],
               "kickWindows": 36,
-              "phaseScore": 8.25,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 2.2,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 2.2
+              "phaseScore": 8.27,
+              "slopeMsPerMin": 0.13,
+              "spreadMaxMs": 1.1,
+              "spreadP50Ms": 0.18,
+              "spreadP90Ms": 0.73
             }
           },
           "savedWorse": false,
@@ -957,16 +957,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 0.91,
+            "p90": 1.45,
             "signals": {
               "heardShare": 0.77,
               "kickReturns": [2, 0, 0, 0],
               "kickWindows": 36,
-              "phaseScore": 8.25,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 2.2,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 2.2
+              "phaseScore": 8.27,
+              "slopeMsPerMin": 0.13,
+              "spreadMaxMs": 1.1,
+              "spreadP50Ms": 0.18,
+              "spreadP90Ms": 0.73
             }
           },
           "savedWorse": false,
@@ -1300,16 +1300,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 3.03,
+            "p90": 1.79,
             "signals": {
-              "heardShare": 0.85,
+              "heardShare": 0.86,
               "kickReturns": [2, 0, 0, 0],
-              "kickWindows": 35,
-              "phaseScore": 11.07,
-              "slopeMsPerMin": 0.84,
-              "spreadMaxMs": 2.44,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "kickWindows": 36,
+              "phaseScore": 11.22,
+              "slopeMsPerMin": 0.16,
+              "spreadMaxMs": 1.22,
+              "spreadP50Ms": 0.2,
+              "spreadP90Ms": 0.41
             }
           },
           "savedWorse": false,
@@ -1336,16 +1336,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 3.03,
+            "p90": 1.79,
             "signals": {
-              "heardShare": 0.85,
+              "heardShare": 0.86,
               "kickReturns": [2, 0, 0, 0],
-              "kickWindows": 35,
-              "phaseScore": 11.07,
-              "slopeMsPerMin": 0.84,
-              "spreadMaxMs": 2.44,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "kickWindows": 36,
+              "phaseScore": 11.22,
+              "slopeMsPerMin": 0.16,
+              "spreadMaxMs": 1.22,
+              "spreadP50Ms": 0.2,
+              "spreadP90Ms": 0.41
             }
           },
           "savedWorse": false,
@@ -1372,16 +1372,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 3.03,
+            "p90": 1.79,
             "signals": {
-              "heardShare": 0.85,
+              "heardShare": 0.86,
               "kickReturns": [2, 0, 0, 0],
-              "kickWindows": 35,
-              "phaseScore": 11.07,
-              "slopeMsPerMin": 0.84,
-              "spreadMaxMs": 2.44,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "kickWindows": 36,
+              "phaseScore": 11.22,
+              "slopeMsPerMin": 0.16,
+              "spreadMaxMs": 1.22,
+              "spreadP50Ms": 0.2,
+              "spreadP90Ms": 0.41
             }
           },
           "savedWorse": false,
@@ -1408,16 +1408,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 3.03,
+            "p90": 1.79,
             "signals": {
-              "heardShare": 0.85,
+              "heardShare": 0.86,
               "kickReturns": [2, 0, 0, 0],
-              "kickWindows": 35,
-              "phaseScore": 11.07,
-              "slopeMsPerMin": 0.84,
-              "spreadMaxMs": 2.44,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "kickWindows": 36,
+              "phaseScore": 11.22,
+              "slopeMsPerMin": 0.16,
+              "spreadMaxMs": 1.22,
+              "spreadP50Ms": 0.2,
+              "spreadP90Ms": 0.41
             }
           },
           "savedWorse": false,
@@ -1444,16 +1444,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 3.03,
+            "p90": 1.79,
             "signals": {
-              "heardShare": 0.85,
+              "heardShare": 0.86,
               "kickReturns": [2, 0, 0, 0],
-              "kickWindows": 35,
-              "phaseScore": 11.07,
-              "slopeMsPerMin": 0.84,
-              "spreadMaxMs": 2.44,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "kickWindows": 36,
+              "phaseScore": 11.22,
+              "slopeMsPerMin": 0.16,
+              "spreadMaxMs": 1.22,
+              "spreadP50Ms": 0.2,
+              "spreadP90Ms": 0.41
             }
           },
           "savedWorse": false,
@@ -1787,16 +1787,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.61,
+            "p90": 1.74,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
-              "kickWindows": 31,
-              "phaseScore": 18.8,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 2.44,
+              "kickWindows": 30,
+              "phaseScore": 19.05,
+              "slopeMsPerMin": 0.19,
+              "spreadMaxMs": 1.02,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "spreadP90Ms": 0.61
             }
           },
           "savedWorse": false,
@@ -1823,16 +1823,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.61,
+            "p90": 1.74,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
-              "kickWindows": 31,
-              "phaseScore": 18.8,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 2.44,
+              "kickWindows": 30,
+              "phaseScore": 19.05,
+              "slopeMsPerMin": 0.19,
+              "spreadMaxMs": 1.02,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "spreadP90Ms": 0.61
             }
           },
           "savedWorse": false,
@@ -1859,16 +1859,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.61,
+            "p90": 1.74,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
-              "kickWindows": 31,
-              "phaseScore": 18.8,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 2.44,
+              "kickWindows": 30,
+              "phaseScore": 19.05,
+              "slopeMsPerMin": 0.19,
+              "spreadMaxMs": 1.02,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "spreadP90Ms": 0.61
             }
           },
           "savedWorse": false,
@@ -1895,16 +1895,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.61,
+            "p90": 1.74,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
-              "kickWindows": 31,
-              "phaseScore": 18.8,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 2.44,
+              "kickWindows": 30,
+              "phaseScore": 19.05,
+              "slopeMsPerMin": 0.19,
+              "spreadMaxMs": 1.02,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "spreadP90Ms": 0.61
             }
           },
           "savedWorse": false,
@@ -1931,16 +1931,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.61,
+            "p90": 1.74,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
-              "kickWindows": 31,
-              "phaseScore": 18.8,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 2.44,
+              "kickWindows": 30,
+              "phaseScore": 19.05,
+              "slopeMsPerMin": 0.19,
+              "spreadMaxMs": 1.02,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "spreadP90Ms": 0.61
             }
           },
           "savedWorse": false,
@@ -2274,16 +2274,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.22,
+            "p90": 1.74,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
-              "kickWindows": 31,
-              "phaseScore": 17.62,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 0,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "kickWindows": 30,
+              "phaseScore": 17.74,
+              "slopeMsPerMin": 0.25,
+              "spreadMaxMs": 0.74,
+              "spreadP50Ms": 0.19,
+              "spreadP90Ms": 0.74
             }
           },
           "savedWorse": false,
@@ -2310,16 +2310,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.22,
+            "p90": 1.74,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
-              "kickWindows": 31,
-              "phaseScore": 17.62,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 0,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "kickWindows": 30,
+              "phaseScore": 17.74,
+              "slopeMsPerMin": 0.25,
+              "spreadMaxMs": 0.74,
+              "spreadP50Ms": 0.19,
+              "spreadP90Ms": 0.74
             }
           },
           "savedWorse": false,
@@ -2346,16 +2346,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.22,
+            "p90": 1.74,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
-              "kickWindows": 31,
-              "phaseScore": 17.62,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 0,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "kickWindows": 30,
+              "phaseScore": 17.74,
+              "slopeMsPerMin": 0.25,
+              "spreadMaxMs": 0.74,
+              "spreadP50Ms": 0.19,
+              "spreadP90Ms": 0.74
             }
           },
           "savedWorse": false,
@@ -2382,16 +2382,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.22,
+            "p90": 1.74,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
-              "kickWindows": 31,
-              "phaseScore": 17.62,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 0,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "kickWindows": 30,
+              "phaseScore": 17.74,
+              "slopeMsPerMin": 0.25,
+              "spreadMaxMs": 0.74,
+              "spreadP50Ms": 0.19,
+              "spreadP90Ms": 0.74
             }
           },
           "savedWorse": false,
@@ -2418,16 +2418,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.22,
+            "p90": 1.74,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
-              "kickWindows": 31,
-              "phaseScore": 17.62,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 0,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "kickWindows": 30,
+              "phaseScore": 17.74,
+              "slopeMsPerMin": 0.25,
+              "spreadMaxMs": 0.74,
+              "spreadP50Ms": 0.19,
+              "spreadP90Ms": 0.74
             }
           },
           "savedWorse": false,
@@ -3203,16 +3203,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.18,
+            "p90": 1.63,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
-              "kickWindows": 31,
-              "phaseScore": 16.81,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 1.74,
+              "kickWindows": 30,
+              "phaseScore": 16.87,
+              "slopeMsPerMin": 0.02,
+              "spreadMaxMs": 0.72,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 1.74
+              "spreadP90Ms": 0.72
             }
           },
           "savedWorse": false,
@@ -3239,16 +3239,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.18,
+            "p90": 1.63,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
-              "kickWindows": 31,
-              "phaseScore": 16.81,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 1.74,
+              "kickWindows": 30,
+              "phaseScore": 16.87,
+              "slopeMsPerMin": 0.02,
+              "spreadMaxMs": 0.72,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 1.74
+              "spreadP90Ms": 0.72
             }
           },
           "savedWorse": false,
@@ -3275,16 +3275,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.18,
+            "p90": 1.63,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
-              "kickWindows": 31,
-              "phaseScore": 16.81,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 1.74,
+              "kickWindows": 30,
+              "phaseScore": 16.87,
+              "slopeMsPerMin": 0.02,
+              "spreadMaxMs": 0.72,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 1.74
+              "spreadP90Ms": 0.72
             }
           },
           "savedWorse": false,
@@ -3311,16 +3311,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.18,
+            "p90": 1.63,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
-              "kickWindows": 31,
-              "phaseScore": 16.81,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 1.74,
+              "kickWindows": 30,
+              "phaseScore": 16.87,
+              "slopeMsPerMin": 0.02,
+              "spreadMaxMs": 0.72,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 1.74
+              "spreadP90Ms": 0.72
             }
           },
           "savedWorse": false,
@@ -3347,16 +3347,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.18,
+            "p90": 1.63,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
-              "kickWindows": 31,
-              "phaseScore": 16.81,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 1.74,
+              "kickWindows": 30,
+              "phaseScore": 16.87,
+              "slopeMsPerMin": 0.02,
+              "spreadMaxMs": 0.72,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 1.74
+              "spreadP90Ms": 0.72
             }
           },
           "savedWorse": false,
@@ -3690,16 +3690,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.41,
+            "p90": 2.08,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
-              "kickWindows": 18,
-              "phaseScore": 9.13,
-              "slopeMsPerMin": 1.89,
-              "spreadMaxMs": 3.91,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "kickWindows": 19,
+              "phaseScore": 9.11,
+              "slopeMsPerMin": 0.38,
+              "spreadMaxMs": 0.65,
+              "spreadP50Ms": 0.33,
+              "spreadP90Ms": 0.65
             }
           },
           "savedWorse": false,
@@ -3726,16 +3726,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.41,
+            "p90": 2.08,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
-              "kickWindows": 18,
-              "phaseScore": 9.13,
-              "slopeMsPerMin": 1.89,
-              "spreadMaxMs": 3.91,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "kickWindows": 19,
+              "phaseScore": 9.11,
+              "slopeMsPerMin": 0.38,
+              "spreadMaxMs": 0.65,
+              "spreadP50Ms": 0.33,
+              "spreadP90Ms": 0.65
             }
           },
           "savedWorse": false,
@@ -3762,16 +3762,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.41,
+            "p90": 2.08,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
-              "kickWindows": 18,
-              "phaseScore": 9.13,
-              "slopeMsPerMin": 1.89,
-              "spreadMaxMs": 3.91,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "kickWindows": 19,
+              "phaseScore": 9.11,
+              "slopeMsPerMin": 0.38,
+              "spreadMaxMs": 0.65,
+              "spreadP50Ms": 0.33,
+              "spreadP90Ms": 0.65
             }
           },
           "savedWorse": false,
@@ -3798,16 +3798,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.41,
+            "p90": 2.08,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
-              "kickWindows": 18,
-              "phaseScore": 9.13,
-              "slopeMsPerMin": 1.89,
-              "spreadMaxMs": 3.91,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "kickWindows": 19,
+              "phaseScore": 9.11,
+              "slopeMsPerMin": 0.38,
+              "spreadMaxMs": 0.65,
+              "spreadP50Ms": 0.33,
+              "spreadP90Ms": 0.65
             }
           },
           "savedWorse": false,
@@ -3834,16 +3834,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.41,
+            "p90": 2.08,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
-              "kickWindows": 18,
-              "phaseScore": 9.13,
-              "slopeMsPerMin": 1.89,
-              "spreadMaxMs": 3.91,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "kickWindows": 19,
+              "phaseScore": 9.11,
+              "slopeMsPerMin": 0.38,
+              "spreadMaxMs": 0.65,
+              "spreadP50Ms": 0.33,
+              "spreadP90Ms": 0.65
             }
           },
           "savedWorse": false,
@@ -4177,8 +4177,17 @@
           "outcome": "unmeasured",
           "own": {
             "barRight": true,
-            "p90": 4.53,
-            "signals": null
+            "p90": 1.08,
+            "signals": {
+              "heardShare": 0.21,
+              "kickReturns": [0, 0, 0, 0],
+              "kickWindows": 8,
+              "phaseScore": 1.53,
+              "slopeMsPerMin": 0,
+              "spreadMaxMs": 0.19,
+              "spreadP50Ms": 0,
+              "spreadP90Ms": 0.19
+            }
           },
           "savedWorse": false,
           "secondPassMoves": false
@@ -4204,8 +4213,17 @@
           "outcome": "unmeasured",
           "own": {
             "barRight": true,
-            "p90": 4.53,
-            "signals": null
+            "p90": 1.08,
+            "signals": {
+              "heardShare": 0.21,
+              "kickReturns": [0, 0, 0, 0],
+              "kickWindows": 8,
+              "phaseScore": 1.53,
+              "slopeMsPerMin": 0,
+              "spreadMaxMs": 0.19,
+              "spreadP50Ms": 0,
+              "spreadP90Ms": 0.19
+            }
           },
           "savedWorse": false,
           "secondPassMoves": false
@@ -4231,8 +4249,17 @@
           "outcome": "unmeasured",
           "own": {
             "barRight": true,
-            "p90": 4.53,
-            "signals": null
+            "p90": 1.08,
+            "signals": {
+              "heardShare": 0.21,
+              "kickReturns": [0, 0, 0, 0],
+              "kickWindows": 8,
+              "phaseScore": 1.53,
+              "slopeMsPerMin": 0,
+              "spreadMaxMs": 0.19,
+              "spreadP50Ms": 0,
+              "spreadP90Ms": 0.19
+            }
           },
           "savedWorse": false,
           "secondPassMoves": false
@@ -4258,8 +4285,17 @@
           "outcome": "unmeasured",
           "own": {
             "barRight": true,
-            "p90": 4.53,
-            "signals": null
+            "p90": 1.08,
+            "signals": {
+              "heardShare": 0.21,
+              "kickReturns": [0, 0, 0, 0],
+              "kickWindows": 8,
+              "phaseScore": 1.53,
+              "slopeMsPerMin": 0,
+              "spreadMaxMs": 0.19,
+              "spreadP50Ms": 0,
+              "spreadP90Ms": 0.19
+            }
           },
           "savedWorse": false,
           "secondPassMoves": false
@@ -4285,8 +4321,17 @@
           "outcome": "unmeasured",
           "own": {
             "barRight": true,
-            "p90": 4.53,
-            "signals": null
+            "p90": 1.08,
+            "signals": {
+              "heardShare": 0.21,
+              "kickReturns": [0, 0, 0, 0],
+              "kickWindows": 8,
+              "phaseScore": 1.53,
+              "slopeMsPerMin": 0,
+              "spreadMaxMs": 0.19,
+              "spreadP50Ms": 0,
+              "spreadP90Ms": 0.19
+            }
           },
           "savedWorse": false,
           "secondPassMoves": false
@@ -4626,18 +4671,9 @@
           },
           "outcome": "review",
           "own": {
-            "barRight": true,
-            "p90": 112.49,
-            "signals": {
-              "heardShare": 0.28,
-              "kickReturns": [0, 1, 0, 0],
-              "kickWindows": 11,
-              "phaseScore": 0.75,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 0,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 0
-            }
+            "barRight": false,
+            "p90": 130.35,
+            "signals": null
           },
           "review": "noBetter",
           "savedWorse": false,
@@ -4671,18 +4707,9 @@
           },
           "outcome": "review",
           "own": {
-            "barRight": true,
-            "p90": 112.49,
-            "signals": {
-              "heardShare": 0.28,
-              "kickReturns": [0, 1, 0, 0],
-              "kickWindows": 11,
-              "phaseScore": 0.75,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 0,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 0
-            }
+            "barRight": false,
+            "p90": 130.35,
+            "signals": null
           },
           "review": "noBetter",
           "savedWorse": false,
@@ -4716,18 +4743,9 @@
           },
           "outcome": "review",
           "own": {
-            "barRight": true,
-            "p90": 112.49,
-            "signals": {
-              "heardShare": 0.28,
-              "kickReturns": [0, 1, 0, 0],
-              "kickWindows": 11,
-              "phaseScore": 0.75,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 0,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 0
-            }
+            "barRight": false,
+            "p90": 130.35,
+            "signals": null
           },
           "review": "noBetter",
           "savedWorse": false,
@@ -4753,18 +4771,9 @@
           },
           "outcome": "unmeasured",
           "own": {
-            "barRight": true,
-            "p90": 112.49,
-            "signals": {
-              "heardShare": 0.28,
-              "kickReturns": [0, 1, 0, 0],
-              "kickWindows": 11,
-              "phaseScore": 0.75,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 0,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 0
-            }
+            "barRight": false,
+            "p90": 130.35,
+            "signals": null
           },
           "savedWorse": false,
           "secondPassMoves": false
@@ -4789,18 +4798,9 @@
           },
           "outcome": "unmeasured",
           "own": {
-            "barRight": true,
-            "p90": 112.49,
-            "signals": {
-              "heardShare": 0.28,
-              "kickReturns": [0, 1, 0, 0],
-              "kickWindows": 11,
-              "phaseScore": 0.75,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 0,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 0
-            }
+            "barRight": false,
+            "p90": 130.35,
+            "signals": null
           },
           "savedWorse": false,
           "secondPassMoves": false
@@ -5141,16 +5141,16 @@
           "outcome": "review",
           "own": {
             "barRight": true,
-            "p90": 25.48,
+            "p90": 25.49,
             "signals": {
               "heardShare": 0.85,
               "kickReturns": [1, 0, 0, 0],
               "kickWindows": 35,
               "phaseScore": 7.05,
-              "slopeMsPerMin": 36.48,
-              "spreadMaxMs": 24.57,
+              "slopeMsPerMin": 36.42,
+              "spreadMaxMs": 24.01,
               "spreadP50Ms": 8.93,
-              "spreadP90Ms": 17.87
+              "spreadP90Ms": 18.98
             }
           },
           "review": "noBetter",
@@ -5186,16 +5186,16 @@
           "outcome": "review",
           "own": {
             "barRight": true,
-            "p90": 25.48,
+            "p90": 25.49,
             "signals": {
               "heardShare": 0.85,
               "kickReturns": [1, 0, 0, 0],
               "kickWindows": 35,
               "phaseScore": 7.05,
-              "slopeMsPerMin": 36.48,
-              "spreadMaxMs": 24.57,
+              "slopeMsPerMin": 36.42,
+              "spreadMaxMs": 24.01,
               "spreadP50Ms": 8.93,
-              "spreadP90Ms": 17.87
+              "spreadP90Ms": 18.98
             }
           },
           "review": "noBetter",
@@ -5231,16 +5231,16 @@
           "outcome": "review",
           "own": {
             "barRight": true,
-            "p90": 25.48,
+            "p90": 25.49,
             "signals": {
               "heardShare": 0.85,
               "kickReturns": [1, 0, 0, 0],
               "kickWindows": 35,
               "phaseScore": 7.05,
-              "slopeMsPerMin": 36.48,
-              "spreadMaxMs": 24.57,
+              "slopeMsPerMin": 36.42,
+              "spreadMaxMs": 24.01,
               "spreadP50Ms": 8.93,
-              "spreadP90Ms": 17.87
+              "spreadP90Ms": 18.98
             }
           },
           "review": "noBetter",
@@ -5276,16 +5276,16 @@
           "outcome": "review",
           "own": {
             "barRight": true,
-            "p90": 25.48,
+            "p90": 25.49,
             "signals": {
               "heardShare": 0.85,
               "kickReturns": [1, 0, 0, 0],
               "kickWindows": 35,
               "phaseScore": 7.05,
-              "slopeMsPerMin": 36.48,
-              "spreadMaxMs": 24.57,
+              "slopeMsPerMin": 36.42,
+              "spreadMaxMs": 24.01,
               "spreadP50Ms": 8.93,
-              "spreadP90Ms": 17.87
+              "spreadP90Ms": 18.98
             }
           },
           "review": "noBetter",
@@ -5321,16 +5321,16 @@
           "outcome": "review",
           "own": {
             "barRight": true,
-            "p90": 25.48,
+            "p90": 25.49,
             "signals": {
               "heardShare": 0.85,
               "kickReturns": [1, 0, 0, 0],
               "kickWindows": 35,
               "phaseScore": 7.05,
-              "slopeMsPerMin": 36.48,
-              "spreadMaxMs": 24.57,
+              "slopeMsPerMin": 36.42,
+              "spreadMaxMs": 24.01,
               "spreadP50Ms": 8.93,
-              "spreadP90Ms": 17.87
+              "spreadP90Ms": 18.98
             }
           },
           "review": "noBetter",
@@ -5673,16 +5673,16 @@
           "outcome": "saved",
           "own": {
             "barRight": true,
-            "p90": 3.03,
+            "p90": 1.79,
             "signals": {
-              "heardShare": 0.85,
+              "heardShare": 0.86,
               "kickReturns": [2, 0, 0, 0],
-              "kickWindows": 35,
-              "phaseScore": 11.07,
-              "slopeMsPerMin": 0.84,
-              "spreadMaxMs": 2.44,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "kickWindows": 36,
+              "phaseScore": 11.22,
+              "slopeMsPerMin": 0.16,
+              "spreadMaxMs": 1.22,
+              "spreadP50Ms": 0.2,
+              "spreadP90Ms": 0.41
             }
           },
           "savedWorse": false,
@@ -5717,16 +5717,16 @@
           "outcome": "saved",
           "own": {
             "barRight": true,
-            "p90": 3.03,
+            "p90": 1.79,
             "signals": {
-              "heardShare": 0.85,
+              "heardShare": 0.86,
               "kickReturns": [2, 0, 0, 0],
-              "kickWindows": 35,
-              "phaseScore": 11.07,
-              "slopeMsPerMin": 0.84,
-              "spreadMaxMs": 2.44,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "kickWindows": 36,
+              "phaseScore": 11.22,
+              "slopeMsPerMin": 0.16,
+              "spreadMaxMs": 1.22,
+              "spreadP50Ms": 0.2,
+              "spreadP90Ms": 0.41
             }
           },
           "savedWorse": false,
@@ -5761,16 +5761,16 @@
           "outcome": "saved",
           "own": {
             "barRight": true,
-            "p90": 3.03,
+            "p90": 1.79,
             "signals": {
-              "heardShare": 0.85,
+              "heardShare": 0.86,
               "kickReturns": [2, 0, 0, 0],
-              "kickWindows": 35,
-              "phaseScore": 11.07,
-              "slopeMsPerMin": 0.84,
-              "spreadMaxMs": 2.44,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "kickWindows": 36,
+              "phaseScore": 11.22,
+              "slopeMsPerMin": 0.16,
+              "spreadMaxMs": 1.22,
+              "spreadP50Ms": 0.2,
+              "spreadP90Ms": 0.41
             }
           },
           "savedWorse": false,
@@ -5805,16 +5805,16 @@
           "outcome": "saved",
           "own": {
             "barRight": true,
-            "p90": 3.03,
+            "p90": 1.79,
             "signals": {
-              "heardShare": 0.85,
+              "heardShare": 0.86,
               "kickReturns": [2, 0, 0, 0],
-              "kickWindows": 35,
-              "phaseScore": 11.07,
-              "slopeMsPerMin": 0.84,
-              "spreadMaxMs": 2.44,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "kickWindows": 36,
+              "phaseScore": 11.22,
+              "slopeMsPerMin": 0.16,
+              "spreadMaxMs": 1.22,
+              "spreadP50Ms": 0.2,
+              "spreadP90Ms": 0.41
             }
           },
           "savedWorse": false,
@@ -5849,16 +5849,16 @@
           "outcome": "saved",
           "own": {
             "barRight": true,
-            "p90": 3.03,
+            "p90": 1.79,
             "signals": {
-              "heardShare": 0.85,
+              "heardShare": 0.86,
               "kickReturns": [2, 0, 0, 0],
-              "kickWindows": 35,
-              "phaseScore": 11.07,
-              "slopeMsPerMin": 0.84,
-              "spreadMaxMs": 2.44,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "kickWindows": 36,
+              "phaseScore": 11.22,
+              "slopeMsPerMin": 0.16,
+              "spreadMaxMs": 1.22,
+              "spreadP50Ms": 0.2,
+              "spreadP90Ms": 0.41
             }
           },
           "savedWorse": false,
@@ -6192,16 +6192,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.61,
+            "p90": 1.74,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
-              "kickWindows": 31,
-              "phaseScore": 18.8,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 2.44,
+              "kickWindows": 30,
+              "phaseScore": 19.05,
+              "slopeMsPerMin": 0.19,
+              "spreadMaxMs": 1.02,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "spreadP90Ms": 0.61
             }
           },
           "savedWorse": false,
@@ -6228,16 +6228,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.61,
+            "p90": 1.74,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
-              "kickWindows": 31,
-              "phaseScore": 18.8,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 2.44,
+              "kickWindows": 30,
+              "phaseScore": 19.05,
+              "slopeMsPerMin": 0.19,
+              "spreadMaxMs": 1.02,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "spreadP90Ms": 0.61
             }
           },
           "savedWorse": false,
@@ -6264,16 +6264,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.61,
+            "p90": 1.74,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
-              "kickWindows": 31,
-              "phaseScore": 18.8,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 2.44,
+              "kickWindows": 30,
+              "phaseScore": 19.05,
+              "slopeMsPerMin": 0.19,
+              "spreadMaxMs": 1.02,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "spreadP90Ms": 0.61
             }
           },
           "savedWorse": false,
@@ -6300,16 +6300,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.61,
+            "p90": 1.74,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
-              "kickWindows": 31,
-              "phaseScore": 18.8,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 2.44,
+              "kickWindows": 30,
+              "phaseScore": 19.05,
+              "slopeMsPerMin": 0.19,
+              "spreadMaxMs": 1.02,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "spreadP90Ms": 0.61
             }
           },
           "savedWorse": false,
@@ -6336,16 +6336,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.61,
+            "p90": 1.74,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
-              "kickWindows": 31,
-              "phaseScore": 18.8,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 2.44,
+              "kickWindows": 30,
+              "phaseScore": 19.05,
+              "slopeMsPerMin": 0.19,
+              "spreadMaxMs": 1.02,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "spreadP90Ms": 0.61
             }
           },
           "savedWorse": false,
@@ -6687,16 +6687,16 @@
           "outcome": "saved",
           "own": {
             "barRight": true,
-            "p90": 2.61,
+            "p90": 1.74,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
-              "kickWindows": 31,
-              "phaseScore": 18.8,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 2.44,
+              "kickWindows": 30,
+              "phaseScore": 19.05,
+              "slopeMsPerMin": 0.19,
+              "spreadMaxMs": 1.02,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "spreadP90Ms": 0.61
             }
           },
           "savedWorse": false,
@@ -6731,16 +6731,16 @@
           "outcome": "review",
           "own": {
             "barRight": true,
-            "p90": 2.61,
+            "p90": 1.74,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
-              "kickWindows": 31,
-              "phaseScore": 18.8,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 2.44,
+              "kickWindows": 30,
+              "phaseScore": 19.05,
+              "slopeMsPerMin": 0.19,
+              "spreadMaxMs": 1.02,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "spreadP90Ms": 0.61
             }
           },
           "savedWorse": false,
@@ -6775,16 +6775,16 @@
           "outcome": "review",
           "own": {
             "barRight": true,
-            "p90": 2.61,
+            "p90": 1.74,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
-              "kickWindows": 31,
-              "phaseScore": 18.8,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 2.44,
+              "kickWindows": 30,
+              "phaseScore": 19.05,
+              "slopeMsPerMin": 0.19,
+              "spreadMaxMs": 1.02,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "spreadP90Ms": 0.61
             }
           },
           "savedWorse": false,
@@ -6819,16 +6819,16 @@
           "outcome": "saved",
           "own": {
             "barRight": true,
-            "p90": 2.61,
+            "p90": 1.74,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
-              "kickWindows": 31,
-              "phaseScore": 18.8,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 2.44,
+              "kickWindows": 30,
+              "phaseScore": 19.05,
+              "slopeMsPerMin": 0.19,
+              "spreadMaxMs": 1.02,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "spreadP90Ms": 0.61
             }
           },
           "savedWorse": false,
@@ -6863,16 +6863,16 @@
           "outcome": "review",
           "own": {
             "barRight": true,
-            "p90": 2.61,
+            "p90": 1.74,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
-              "kickWindows": 31,
-              "phaseScore": 18.8,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 2.44,
+              "kickWindows": 30,
+              "phaseScore": 19.05,
+              "slopeMsPerMin": 0.19,
+              "spreadMaxMs": 1.02,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "spreadP90Ms": 0.61
             }
           },
           "savedWorse": false,
@@ -7206,16 +7206,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.32,
+            "p90": 1.99,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
               "kickWindows": 26,
               "phaseScore": 6.34,
-              "slopeMsPerMin": 2.15,
-              "spreadMaxMs": 2.52,
+              "slopeMsPerMin": 1.49,
+              "spreadMaxMs": 0.21,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 2.52
+              "spreadP90Ms": 0
             }
           },
           "savedWorse": false,
@@ -7242,16 +7242,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.32,
+            "p90": 1.99,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
               "kickWindows": 26,
               "phaseScore": 6.34,
-              "slopeMsPerMin": 2.15,
-              "spreadMaxMs": 2.52,
+              "slopeMsPerMin": 1.49,
+              "spreadMaxMs": 0.21,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 2.52
+              "spreadP90Ms": 0
             }
           },
           "savedWorse": false,
@@ -7278,16 +7278,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.32,
+            "p90": 1.99,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
               "kickWindows": 26,
               "phaseScore": 6.34,
-              "slopeMsPerMin": 2.15,
-              "spreadMaxMs": 2.52,
+              "slopeMsPerMin": 1.49,
+              "spreadMaxMs": 0.21,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 2.52
+              "spreadP90Ms": 0
             }
           },
           "savedWorse": false,
@@ -7314,16 +7314,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.32,
+            "p90": 1.99,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
               "kickWindows": 26,
               "phaseScore": 6.34,
-              "slopeMsPerMin": 2.15,
-              "spreadMaxMs": 2.52,
+              "slopeMsPerMin": 1.49,
+              "spreadMaxMs": 0.21,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 2.52
+              "spreadP90Ms": 0
             }
           },
           "savedWorse": false,
@@ -7350,16 +7350,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.32,
+            "p90": 1.99,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
               "kickWindows": 26,
               "phaseScore": 6.34,
-              "slopeMsPerMin": 2.15,
-              "spreadMaxMs": 2.52,
+              "slopeMsPerMin": 1.49,
+              "spreadMaxMs": 0.21,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 2.52
+              "spreadP90Ms": 0
             }
           },
           "savedWorse": false,
@@ -7693,16 +7693,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.55,
+            "p90": 1.98,
             "signals": {
-              "heardShare": 0.33,
+              "heardShare": 0.32,
               "kickReturns": [0, 0, 0, 0],
-              "kickWindows": 13,
-              "phaseScore": 12.15,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 0,
+              "kickWindows": 12,
+              "phaseScore": 12.24,
+              "slopeMsPerMin": 0.22,
+              "spreadMaxMs": 0.19,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "spreadP90Ms": 0.19
             }
           },
           "savedWorse": false,
@@ -7729,16 +7729,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.55,
+            "p90": 1.98,
             "signals": {
-              "heardShare": 0.33,
+              "heardShare": 0.32,
               "kickReturns": [0, 0, 0, 0],
-              "kickWindows": 13,
-              "phaseScore": 12.15,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 0,
+              "kickWindows": 12,
+              "phaseScore": 12.24,
+              "slopeMsPerMin": 0.22,
+              "spreadMaxMs": 0.19,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "spreadP90Ms": 0.19
             }
           },
           "savedWorse": false,
@@ -7765,16 +7765,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.55,
+            "p90": 1.98,
             "signals": {
-              "heardShare": 0.33,
+              "heardShare": 0.32,
               "kickReturns": [0, 0, 0, 0],
-              "kickWindows": 13,
-              "phaseScore": 12.15,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 0,
+              "kickWindows": 12,
+              "phaseScore": 12.24,
+              "slopeMsPerMin": 0.22,
+              "spreadMaxMs": 0.19,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "spreadP90Ms": 0.19
             }
           },
           "savedWorse": false,
@@ -7801,16 +7801,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.55,
+            "p90": 1.98,
             "signals": {
-              "heardShare": 0.33,
+              "heardShare": 0.32,
               "kickReturns": [0, 0, 0, 0],
-              "kickWindows": 13,
-              "phaseScore": 12.15,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 0,
+              "kickWindows": 12,
+              "phaseScore": 12.24,
+              "slopeMsPerMin": 0.22,
+              "spreadMaxMs": 0.19,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "spreadP90Ms": 0.19
             }
           },
           "savedWorse": false,
@@ -7837,16 +7837,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.55,
+            "p90": 1.98,
             "signals": {
-              "heardShare": 0.33,
+              "heardShare": 0.32,
               "kickReturns": [0, 0, 0, 0],
-              "kickWindows": 13,
-              "phaseScore": 12.15,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 0,
+              "kickWindows": 12,
+              "phaseScore": 12.24,
+              "slopeMsPerMin": 0.22,
+              "spreadMaxMs": 0.19,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "spreadP90Ms": 0.19
             }
           },
           "savedWorse": false,
@@ -8180,16 +8180,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 0.91,
+            "p90": 1.45,
             "signals": {
               "heardShare": 0.77,
               "kickReturns": [2, 0, 0, 0],
               "kickWindows": 36,
-              "phaseScore": 8.25,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 2.2,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 2.2
+              "phaseScore": 8.27,
+              "slopeMsPerMin": 0.13,
+              "spreadMaxMs": 1.1,
+              "spreadP50Ms": 0.18,
+              "spreadP90Ms": 0.73
             }
           },
           "savedWorse": false,
@@ -8216,16 +8216,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 0.91,
+            "p90": 1.45,
             "signals": {
               "heardShare": 0.77,
               "kickReturns": [2, 0, 0, 0],
               "kickWindows": 36,
-              "phaseScore": 8.25,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 2.2,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 2.2
+              "phaseScore": 8.27,
+              "slopeMsPerMin": 0.13,
+              "spreadMaxMs": 1.1,
+              "spreadP50Ms": 0.18,
+              "spreadP90Ms": 0.73
             }
           },
           "savedWorse": false,
@@ -8252,16 +8252,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 0.91,
+            "p90": 1.45,
             "signals": {
               "heardShare": 0.77,
               "kickReturns": [2, 0, 0, 0],
               "kickWindows": 36,
-              "phaseScore": 8.25,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 2.2,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 2.2
+              "phaseScore": 8.27,
+              "slopeMsPerMin": 0.13,
+              "spreadMaxMs": 1.1,
+              "spreadP50Ms": 0.18,
+              "spreadP90Ms": 0.73
             }
           },
           "savedWorse": false,
@@ -8288,16 +8288,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 0.91,
+            "p90": 1.45,
             "signals": {
               "heardShare": 0.77,
               "kickReturns": [2, 0, 0, 0],
               "kickWindows": 36,
-              "phaseScore": 8.25,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 2.2,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 2.2
+              "phaseScore": 8.27,
+              "slopeMsPerMin": 0.13,
+              "spreadMaxMs": 1.1,
+              "spreadP50Ms": 0.18,
+              "spreadP90Ms": 0.73
             }
           },
           "savedWorse": false,
@@ -8324,16 +8324,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 0.91,
+            "p90": 1.45,
             "signals": {
               "heardShare": 0.77,
               "kickReturns": [2, 0, 0, 0],
               "kickWindows": 36,
-              "phaseScore": 8.25,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 2.2,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 2.2
+              "phaseScore": 8.27,
+              "slopeMsPerMin": 0.13,
+              "spreadMaxMs": 1.1,
+              "spreadP50Ms": 0.18,
+              "spreadP90Ms": 0.73
             }
           },
           "savedWorse": false,
@@ -8675,16 +8675,16 @@
           "outcome": "review",
           "own": {
             "barRight": false,
-            "p90": 189.56,
+            "p90": 189.85,
             "signals": {
               "heardShare": 0.44,
-              "kickReturns": [3, 6, 4, 7],
+              "kickReturns": [5, 9, 3, 4],
               "kickWindows": 27,
-              "phaseScore": 3.83,
-              "slopeMsPerMin": 26.68,
-              "spreadMaxMs": 40.2,
-              "spreadP50Ms": 8.93,
-              "spreadP90Ms": 33.5
+              "phaseScore": 3.84,
+              "slopeMsPerMin": 25.32,
+              "spreadMaxMs": 41.87,
+              "spreadP50Ms": 8.37,
+              "spreadP90Ms": 32.75
             }
           },
           "review": "noBetter",
@@ -8720,16 +8720,16 @@
           "outcome": "review",
           "own": {
             "barRight": false,
-            "p90": 189.56,
+            "p90": 189.85,
             "signals": {
               "heardShare": 0.44,
-              "kickReturns": [3, 6, 4, 7],
+              "kickReturns": [5, 9, 3, 4],
               "kickWindows": 27,
-              "phaseScore": 3.83,
-              "slopeMsPerMin": 26.68,
-              "spreadMaxMs": 40.2,
-              "spreadP50Ms": 8.93,
-              "spreadP90Ms": 33.5
+              "phaseScore": 3.84,
+              "slopeMsPerMin": 25.32,
+              "spreadMaxMs": 41.87,
+              "spreadP50Ms": 8.37,
+              "spreadP90Ms": 32.75
             }
           },
           "review": "noBetter",
@@ -8765,16 +8765,16 @@
           "outcome": "review",
           "own": {
             "barRight": false,
-            "p90": 189.56,
+            "p90": 189.85,
             "signals": {
               "heardShare": 0.44,
-              "kickReturns": [3, 6, 4, 7],
+              "kickReturns": [5, 9, 3, 4],
               "kickWindows": 27,
-              "phaseScore": 3.83,
-              "slopeMsPerMin": 26.68,
-              "spreadMaxMs": 40.2,
-              "spreadP50Ms": 8.93,
-              "spreadP90Ms": 33.5
+              "phaseScore": 3.84,
+              "slopeMsPerMin": 25.32,
+              "spreadMaxMs": 41.87,
+              "spreadP50Ms": 8.37,
+              "spreadP90Ms": 32.75
             }
           },
           "review": "noBetter",
@@ -8810,16 +8810,16 @@
           "outcome": "review",
           "own": {
             "barRight": false,
-            "p90": 189.56,
+            "p90": 189.85,
             "signals": {
               "heardShare": 0.44,
-              "kickReturns": [3, 6, 4, 7],
+              "kickReturns": [5, 9, 3, 4],
               "kickWindows": 27,
-              "phaseScore": 3.83,
-              "slopeMsPerMin": 26.68,
-              "spreadMaxMs": 40.2,
-              "spreadP50Ms": 8.93,
-              "spreadP90Ms": 33.5
+              "phaseScore": 3.84,
+              "slopeMsPerMin": 25.32,
+              "spreadMaxMs": 41.87,
+              "spreadP50Ms": 8.37,
+              "spreadP90Ms": 32.75
             }
           },
           "review": "noBetter",
@@ -8855,16 +8855,16 @@
           "outcome": "review",
           "own": {
             "barRight": false,
-            "p90": 189.56,
+            "p90": 189.85,
             "signals": {
               "heardShare": 0.44,
-              "kickReturns": [3, 6, 4, 7],
+              "kickReturns": [5, 9, 3, 4],
               "kickWindows": 27,
-              "phaseScore": 3.83,
-              "slopeMsPerMin": 26.68,
-              "spreadMaxMs": 40.2,
-              "spreadP50Ms": 8.93,
-              "spreadP90Ms": 33.5
+              "phaseScore": 3.84,
+              "slopeMsPerMin": 25.32,
+              "spreadMaxMs": 41.87,
+              "spreadP50Ms": 8.37,
+              "spreadP90Ms": 32.75
             }
           },
           "review": "noBetter",
@@ -9180,7 +9180,7 @@
       "grid": {
         "single-batch": {
           "barKept": false,
-          "before": "shifted",
+          "before": "partial",
           "errorAfterMs": {
             "max": 216.35,
             "p50": 205.4,
@@ -9207,16 +9207,16 @@
           "outcome": "review",
           "own": {
             "barRight": true,
-            "p90": 103.82,
+            "p90": 102.96,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 1, 0, 0],
               "kickWindows": 33,
-              "phaseScore": 15.17,
-              "slopeMsPerMin": 3.4,
-              "spreadMaxMs": 108.19,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 96.92
+              "phaseScore": 15.21,
+              "slopeMsPerMin": 2.88,
+              "spreadMaxMs": 105.56,
+              "spreadP50Ms": 0.19,
+              "spreadP90Ms": 96.54
             }
           },
           "review": "cueJump",
@@ -9225,7 +9225,7 @@
         },
         "single-editor-0": {
           "barKept": false,
-          "before": "shifted",
+          "before": "partial",
           "errorAfterMs": {
             "max": 216.35,
             "p50": 205.4,
@@ -9252,16 +9252,16 @@
           "outcome": "review",
           "own": {
             "barRight": true,
-            "p90": 103.82,
+            "p90": 102.96,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 1, 0, 0],
               "kickWindows": 33,
-              "phaseScore": 15.17,
-              "slopeMsPerMin": 3.4,
-              "spreadMaxMs": 108.19,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 96.92
+              "phaseScore": 15.21,
+              "slopeMsPerMin": 2.88,
+              "spreadMaxMs": 105.56,
+              "spreadP50Ms": 0.19,
+              "spreadP90Ms": 96.54
             }
           },
           "review": "cueJump",
@@ -9270,7 +9270,7 @@
         },
         "single-editor-mid": {
           "barKept": true,
-          "before": "shifted",
+          "before": "partial",
           "errorAfterMs": {
             "max": 112.09,
             "p50": 10.9,
@@ -9283,7 +9283,7 @@
           },
           "jumpAfterMs": 0.77,
           "jumpBeforeMs": 0.87,
-          "kept": true,
+          "kept": false,
           "missAfterMs": {
             "max": 112.09,
             "p50": 10.9,
@@ -9294,22 +9294,21 @@
             "p50": 81.11,
             "p90": 191.87
           },
-          "outcome": "review",
+          "outcome": "saved",
           "own": {
             "barRight": true,
-            "p90": 103.82,
+            "p90": 102.96,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 1, 0, 0],
               "kickWindows": 33,
-              "phaseScore": 15.17,
-              "slopeMsPerMin": 3.4,
-              "spreadMaxMs": 108.19,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 96.92
+              "phaseScore": 15.21,
+              "slopeMsPerMin": 2.88,
+              "spreadMaxMs": 105.56,
+              "spreadP50Ms": 0.19,
+              "spreadP90Ms": 96.54
             }
           },
-          "review": "noBetter",
           "savedWorse": false,
           "secondPassMoves": false
         },
@@ -9342,16 +9341,16 @@
           "outcome": "review",
           "own": {
             "barRight": true,
-            "p90": 103.82,
+            "p90": 102.96,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 1, 0, 0],
               "kickWindows": 33,
-              "phaseScore": 15.17,
-              "slopeMsPerMin": 3.4,
-              "spreadMaxMs": 108.19,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 96.92
+              "phaseScore": 15.21,
+              "slopeMsPerMin": 2.88,
+              "spreadMaxMs": 105.56,
+              "spreadP50Ms": 0.19,
+              "spreadP90Ms": 96.54
             }
           },
           "review": "split",
@@ -9387,16 +9386,16 @@
           "outcome": "review",
           "own": {
             "barRight": true,
-            "p90": 103.82,
+            "p90": 102.96,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 1, 0, 0],
               "kickWindows": 33,
-              "phaseScore": 15.17,
-              "slopeMsPerMin": 3.4,
-              "spreadMaxMs": 108.19,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 96.92
+              "phaseScore": 15.21,
+              "slopeMsPerMin": 2.88,
+              "spreadMaxMs": 105.56,
+              "spreadP50Ms": 0.19,
+              "spreadP90Ms": 96.54
             }
           },
           "review": "split",
@@ -9739,16 +9738,16 @@
           "outcome": "saved",
           "own": {
             "barRight": true,
-            "p90": 26.56,
+            "p90": 26.61,
             "signals": {
               "heardShare": 0.97,
               "kickReturns": [0, 1, 0, 0],
               "kickWindows": 29,
-              "phaseScore": 9.08,
-              "slopeMsPerMin": 37.52,
-              "spreadMaxMs": 31.27,
-              "spreadP50Ms": 15.63,
-              "spreadP90Ms": 26.8
+              "phaseScore": 9.14,
+              "slopeMsPerMin": 37.36,
+              "spreadMaxMs": 29.78,
+              "spreadP50Ms": 14.89,
+              "spreadP90Ms": 26.06
             }
           },
           "savedWorse": false,
@@ -9783,16 +9782,16 @@
           "outcome": "saved",
           "own": {
             "barRight": true,
-            "p90": 26.56,
+            "p90": 26.61,
             "signals": {
               "heardShare": 0.97,
               "kickReturns": [0, 1, 0, 0],
               "kickWindows": 29,
-              "phaseScore": 9.08,
-              "slopeMsPerMin": 37.52,
-              "spreadMaxMs": 31.27,
-              "spreadP50Ms": 15.63,
-              "spreadP90Ms": 26.8
+              "phaseScore": 9.14,
+              "slopeMsPerMin": 37.36,
+              "spreadMaxMs": 29.78,
+              "spreadP50Ms": 14.89,
+              "spreadP90Ms": 26.06
             }
           },
           "savedWorse": false,
@@ -9827,16 +9826,16 @@
           "outcome": "saved",
           "own": {
             "barRight": true,
-            "p90": 26.56,
+            "p90": 26.61,
             "signals": {
               "heardShare": 0.97,
               "kickReturns": [0, 1, 0, 0],
               "kickWindows": 29,
-              "phaseScore": 9.08,
-              "slopeMsPerMin": 37.52,
-              "spreadMaxMs": 31.27,
-              "spreadP50Ms": 15.63,
-              "spreadP90Ms": 26.8
+              "phaseScore": 9.14,
+              "slopeMsPerMin": 37.36,
+              "spreadMaxMs": 29.78,
+              "spreadP50Ms": 14.89,
+              "spreadP90Ms": 26.06
             }
           },
           "savedWorse": false,
@@ -9871,16 +9870,16 @@
           "outcome": "saved",
           "own": {
             "barRight": true,
-            "p90": 26.56,
+            "p90": 26.61,
             "signals": {
               "heardShare": 0.97,
               "kickReturns": [0, 1, 0, 0],
               "kickWindows": 29,
-              "phaseScore": 9.08,
-              "slopeMsPerMin": 37.52,
-              "spreadMaxMs": 31.27,
-              "spreadP50Ms": 15.63,
-              "spreadP90Ms": 26.8
+              "phaseScore": 9.14,
+              "slopeMsPerMin": 37.36,
+              "spreadMaxMs": 29.78,
+              "spreadP50Ms": 14.89,
+              "spreadP90Ms": 26.06
             }
           },
           "savedWorse": false,
@@ -9915,16 +9914,16 @@
           "outcome": "saved",
           "own": {
             "barRight": true,
-            "p90": 26.56,
+            "p90": 26.61,
             "signals": {
               "heardShare": 0.97,
               "kickReturns": [0, 1, 0, 0],
               "kickWindows": 29,
-              "phaseScore": 9.08,
-              "slopeMsPerMin": 37.52,
-              "spreadMaxMs": 31.27,
-              "spreadP50Ms": 15.63,
-              "spreadP90Ms": 26.8
+              "phaseScore": 9.14,
+              "slopeMsPerMin": 37.36,
+              "spreadMaxMs": 29.78,
+              "spreadP50Ms": 14.89,
+              "spreadP90Ms": 26.06
             }
           },
           "savedWorse": false,
@@ -10258,16 +10257,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.66,
+            "p90": 1.74,
             "signals": {
-              "heardShare": 1,
+              "heardShare": 0.92,
               "kickReturns": [1, 0, 0, 0],
               "kickWindows": 36,
-              "phaseScore": 35.02,
-              "slopeMsPerMin": 1.31,
-              "spreadMaxMs": 2.44,
+              "phaseScore": 35.28,
+              "slopeMsPerMin": 0.32,
+              "spreadMaxMs": 0,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 2.44
+              "spreadP90Ms": 0
             }
           },
           "savedWorse": false,
@@ -10294,16 +10293,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.66,
+            "p90": 1.74,
             "signals": {
-              "heardShare": 1,
+              "heardShare": 0.92,
               "kickReturns": [1, 0, 0, 0],
               "kickWindows": 36,
-              "phaseScore": 35.02,
-              "slopeMsPerMin": 1.31,
-              "spreadMaxMs": 2.44,
+              "phaseScore": 35.28,
+              "slopeMsPerMin": 0.32,
+              "spreadMaxMs": 0,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 2.44
+              "spreadP90Ms": 0
             }
           },
           "savedWorse": false,
@@ -10330,16 +10329,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.66,
+            "p90": 1.74,
             "signals": {
-              "heardShare": 1,
+              "heardShare": 0.92,
               "kickReturns": [1, 0, 0, 0],
               "kickWindows": 36,
-              "phaseScore": 35.02,
-              "slopeMsPerMin": 1.31,
-              "spreadMaxMs": 2.44,
+              "phaseScore": 35.28,
+              "slopeMsPerMin": 0.32,
+              "spreadMaxMs": 0,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 2.44
+              "spreadP90Ms": 0
             }
           },
           "savedWorse": false,
@@ -10366,16 +10365,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.66,
+            "p90": 1.74,
             "signals": {
-              "heardShare": 1,
+              "heardShare": 0.92,
               "kickReturns": [1, 0, 0, 0],
               "kickWindows": 36,
-              "phaseScore": 35.02,
-              "slopeMsPerMin": 1.31,
-              "spreadMaxMs": 2.44,
+              "phaseScore": 35.28,
+              "slopeMsPerMin": 0.32,
+              "spreadMaxMs": 0,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 2.44
+              "spreadP90Ms": 0
             }
           },
           "savedWorse": false,
@@ -10402,16 +10401,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.66,
+            "p90": 1.74,
             "signals": {
-              "heardShare": 1,
+              "heardShare": 0.92,
               "kickReturns": [1, 0, 0, 0],
               "kickWindows": 36,
-              "phaseScore": 35.02,
-              "slopeMsPerMin": 1.31,
-              "spreadMaxMs": 2.44,
+              "phaseScore": 35.28,
+              "slopeMsPerMin": 0.32,
+              "spreadMaxMs": 0,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 2.44
+              "spreadP90Ms": 0
             }
           },
           "savedWorse": false,
@@ -10726,7 +10725,7 @@
       "grid": {
         "single-batch": {
           "barKept": null,
-          "before": "fine",
+          "before": "unmeasured",
           "errorAfterMs": null,
           "errorBeforeMs": {
             "max": 0,
@@ -10742,14 +10741,14 @@
             "p50": 0,
             "p90": 0
           },
-          "outcome": "untouched",
+          "outcome": "unmeasured",
           "own": null,
           "savedWorse": false,
           "secondPassMoves": false
         },
         "single-editor-0": {
           "barKept": null,
-          "before": "fine",
+          "before": "unmeasured",
           "errorAfterMs": null,
           "errorBeforeMs": {
             "max": 0,
@@ -10772,7 +10771,7 @@
         },
         "single-editor-mid": {
           "barKept": null,
-          "before": "fine",
+          "before": "unmeasured",
           "errorAfterMs": null,
           "errorBeforeMs": {
             "max": 0,
@@ -11175,16 +11174,16 @@
           "outcome": "saved",
           "own": {
             "barRight": true,
-            "p90": 2.61,
+            "p90": 1.74,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
-              "kickWindows": 31,
-              "phaseScore": 18.8,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 2.44,
+              "kickWindows": 30,
+              "phaseScore": 19.05,
+              "slopeMsPerMin": 0.19,
+              "spreadMaxMs": 1.02,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "spreadP90Ms": 0.61
             }
           },
           "savedWorse": false,
@@ -11219,16 +11218,16 @@
           "outcome": "saved",
           "own": {
             "barRight": true,
-            "p90": 2.61,
+            "p90": 1.74,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
-              "kickWindows": 31,
-              "phaseScore": 18.8,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 2.44,
+              "kickWindows": 30,
+              "phaseScore": 19.05,
+              "slopeMsPerMin": 0.19,
+              "spreadMaxMs": 1.02,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "spreadP90Ms": 0.61
             }
           },
           "savedWorse": false,
@@ -11263,16 +11262,16 @@
           "outcome": "saved",
           "own": {
             "barRight": true,
-            "p90": 2.61,
+            "p90": 1.74,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
-              "kickWindows": 31,
-              "phaseScore": 18.8,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 2.44,
+              "kickWindows": 30,
+              "phaseScore": 19.05,
+              "slopeMsPerMin": 0.19,
+              "spreadMaxMs": 1.02,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "spreadP90Ms": 0.61
             }
           },
           "savedWorse": false,
@@ -11307,16 +11306,16 @@
           "outcome": "saved",
           "own": {
             "barRight": true,
-            "p90": 2.61,
+            "p90": 1.74,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
-              "kickWindows": 31,
-              "phaseScore": 18.8,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 2.44,
+              "kickWindows": 30,
+              "phaseScore": 19.05,
+              "slopeMsPerMin": 0.19,
+              "spreadMaxMs": 1.02,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "spreadP90Ms": 0.61
             }
           },
           "savedWorse": false,
@@ -11351,16 +11350,16 @@
           "outcome": "saved",
           "own": {
             "barRight": true,
-            "p90": 2.61,
+            "p90": 1.74,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
-              "kickWindows": 31,
-              "phaseScore": 18.8,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 2.44,
+              "kickWindows": 30,
+              "phaseScore": 19.05,
+              "slopeMsPerMin": 0.19,
+              "spreadMaxMs": 1.02,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "spreadP90Ms": 0.61
             }
           },
           "savedWorse": false,
@@ -11694,16 +11693,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.49,
+            "p90": 1.69,
             "signals": {
-              "heardShare": 0.98,
+              "heardShare": 0.93,
               "kickReturns": [1, 0, 0, 0],
-              "kickWindows": 41,
-              "phaseScore": 8.32,
-              "slopeMsPerMin": 0.73,
-              "spreadMaxMs": 2.44,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 2.44
+              "kickWindows": 39,
+              "phaseScore": 8.46,
+              "slopeMsPerMin": 0.13,
+              "spreadMaxMs": 1.02,
+              "spreadP50Ms": 0.2,
+              "spreadP90Ms": 0.81
             }
           },
           "savedWorse": false,
@@ -11730,16 +11729,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.49,
+            "p90": 1.69,
             "signals": {
-              "heardShare": 0.98,
+              "heardShare": 0.93,
               "kickReturns": [1, 0, 0, 0],
-              "kickWindows": 41,
-              "phaseScore": 8.32,
-              "slopeMsPerMin": 0.73,
-              "spreadMaxMs": 2.44,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 2.44
+              "kickWindows": 39,
+              "phaseScore": 8.46,
+              "slopeMsPerMin": 0.13,
+              "spreadMaxMs": 1.02,
+              "spreadP50Ms": 0.2,
+              "spreadP90Ms": 0.81
             }
           },
           "savedWorse": false,
@@ -11766,16 +11765,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.49,
+            "p90": 1.69,
             "signals": {
-              "heardShare": 0.98,
+              "heardShare": 0.93,
               "kickReturns": [1, 0, 0, 0],
-              "kickWindows": 41,
-              "phaseScore": 8.32,
-              "slopeMsPerMin": 0.73,
-              "spreadMaxMs": 2.44,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 2.44
+              "kickWindows": 39,
+              "phaseScore": 8.46,
+              "slopeMsPerMin": 0.13,
+              "spreadMaxMs": 1.02,
+              "spreadP50Ms": 0.2,
+              "spreadP90Ms": 0.81
             }
           },
           "savedWorse": false,
@@ -11802,16 +11801,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.49,
+            "p90": 1.69,
             "signals": {
-              "heardShare": 0.98,
+              "heardShare": 0.93,
               "kickReturns": [1, 0, 0, 0],
-              "kickWindows": 41,
-              "phaseScore": 8.32,
-              "slopeMsPerMin": 0.73,
-              "spreadMaxMs": 2.44,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 2.44
+              "kickWindows": 39,
+              "phaseScore": 8.46,
+              "slopeMsPerMin": 0.13,
+              "spreadMaxMs": 1.02,
+              "spreadP50Ms": 0.2,
+              "spreadP90Ms": 0.81
             }
           },
           "savedWorse": false,
@@ -11838,16 +11837,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.49,
+            "p90": 1.69,
             "signals": {
-              "heardShare": 0.98,
+              "heardShare": 0.93,
               "kickReturns": [1, 0, 0, 0],
-              "kickWindows": 41,
-              "phaseScore": 8.32,
-              "slopeMsPerMin": 0.73,
-              "spreadMaxMs": 2.44,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 2.44
+              "kickWindows": 39,
+              "phaseScore": 8.46,
+              "slopeMsPerMin": 0.13,
+              "spreadMaxMs": 1.02,
+              "spreadP50Ms": 0.2,
+              "spreadP90Ms": 0.81
             }
           },
           "savedWorse": false,
@@ -12206,16 +12205,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 1.12,
+            "p90": 1.5,
             "signals": {
               "heardShare": 0.92,
               "kickReturns": [2, 0, 0, 0],
               "kickWindows": 46,
-              "phaseScore": 10.29,
+              "phaseScore": 10.38,
               "slopeMsPerMin": 0.07,
-              "spreadMaxMs": 0,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "spreadMaxMs": 0.72,
+              "spreadP50Ms": 0.14,
+              "spreadP90Ms": 0.72
             }
           },
           "savedWorse": false,
@@ -12242,16 +12241,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 1.12,
+            "p90": 1.5,
             "signals": {
               "heardShare": 0.92,
               "kickReturns": [2, 0, 0, 0],
               "kickWindows": 46,
-              "phaseScore": 10.29,
+              "phaseScore": 10.38,
               "slopeMsPerMin": 0.07,
-              "spreadMaxMs": 0,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "spreadMaxMs": 0.72,
+              "spreadP50Ms": 0.14,
+              "spreadP90Ms": 0.72
             }
           },
           "savedWorse": false,
@@ -12278,16 +12277,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 1.12,
+            "p90": 1.5,
             "signals": {
               "heardShare": 0.92,
               "kickReturns": [2, 0, 0, 0],
               "kickWindows": 46,
-              "phaseScore": 10.29,
+              "phaseScore": 10.38,
               "slopeMsPerMin": 0.07,
-              "spreadMaxMs": 0,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "spreadMaxMs": 0.72,
+              "spreadP50Ms": 0.14,
+              "spreadP90Ms": 0.72
             }
           },
           "savedWorse": false,
@@ -12314,16 +12313,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 1.12,
+            "p90": 1.5,
             "signals": {
               "heardShare": 0.92,
               "kickReturns": [2, 0, 0, 0],
               "kickWindows": 46,
-              "phaseScore": 10.29,
+              "phaseScore": 10.38,
               "slopeMsPerMin": 0.07,
-              "spreadMaxMs": 0,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "spreadMaxMs": 0.72,
+              "spreadP50Ms": 0.14,
+              "spreadP90Ms": 0.72
             }
           },
           "savedWorse": false,
@@ -12350,16 +12349,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 1.12,
+            "p90": 1.5,
             "signals": {
               "heardShare": 0.92,
               "kickReturns": [2, 0, 0, 0],
               "kickWindows": 46,
-              "phaseScore": 10.29,
+              "phaseScore": 10.38,
               "slopeMsPerMin": 0.07,
-              "spreadMaxMs": 0,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "spreadMaxMs": 0.72,
+              "spreadP50Ms": 0.14,
+              "spreadP90Ms": 0.72
             }
           },
           "savedWorse": false,
@@ -12718,16 +12717,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.37,
+            "p90": 1.4,
             "signals": {
               "heardShare": 0.94,
               "kickReturns": [1, 0, 0, 0],
               "kickWindows": 31,
-              "phaseScore": 9.16,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 2.25,
+              "phaseScore": 9.23,
+              "slopeMsPerMin": 0.67,
+              "spreadMaxMs": 0.75,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "spreadP90Ms": 0.56
             }
           },
           "savedWorse": false,
@@ -12754,16 +12753,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.37,
+            "p90": 1.4,
             "signals": {
               "heardShare": 0.94,
               "kickReturns": [1, 0, 0, 0],
               "kickWindows": 31,
-              "phaseScore": 9.16,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 2.25,
+              "phaseScore": 9.23,
+              "slopeMsPerMin": 0.67,
+              "spreadMaxMs": 0.75,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "spreadP90Ms": 0.56
             }
           },
           "savedWorse": false,
@@ -12790,16 +12789,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.37,
+            "p90": 1.4,
             "signals": {
               "heardShare": 0.94,
               "kickReturns": [1, 0, 0, 0],
               "kickWindows": 31,
-              "phaseScore": 9.16,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 2.25,
+              "phaseScore": 9.23,
+              "slopeMsPerMin": 0.67,
+              "spreadMaxMs": 0.75,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "spreadP90Ms": 0.56
             }
           },
           "savedWorse": false,
@@ -12826,16 +12825,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.37,
+            "p90": 1.4,
             "signals": {
               "heardShare": 0.94,
               "kickReturns": [1, 0, 0, 0],
               "kickWindows": 31,
-              "phaseScore": 9.16,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 2.25,
+              "phaseScore": 9.23,
+              "slopeMsPerMin": 0.67,
+              "spreadMaxMs": 0.75,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "spreadP90Ms": 0.56
             }
           },
           "savedWorse": false,
@@ -12862,16 +12861,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.37,
+            "p90": 1.4,
             "signals": {
               "heardShare": 0.94,
               "kickReturns": [1, 0, 0, 0],
               "kickWindows": 31,
-              "phaseScore": 9.16,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 2.25,
+              "phaseScore": 9.23,
+              "slopeMsPerMin": 0.67,
+              "spreadMaxMs": 0.75,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "spreadP90Ms": 0.56
             }
           },
           "savedWorse": false,
@@ -13205,16 +13204,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 1.47,
+            "p90": 1.89,
             "signals": {
-              "heardShare": 0.7,
+              "heardShare": 0.63,
               "kickReturns": [2, 0, 0, 0],
-              "kickWindows": 21,
-              "phaseScore": 5.63,
-              "slopeMsPerMin": 0.31,
-              "spreadMaxMs": 2.44,
+              "kickWindows": 19,
+              "phaseScore": 5.66,
+              "slopeMsPerMin": 0.42,
+              "spreadMaxMs": 0.61,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 2.44
+              "spreadP90Ms": 0.61
             }
           },
           "savedWorse": false,
@@ -13241,16 +13240,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 1.47,
+            "p90": 1.89,
             "signals": {
-              "heardShare": 0.7,
+              "heardShare": 0.63,
               "kickReturns": [2, 0, 0, 0],
-              "kickWindows": 21,
-              "phaseScore": 5.63,
-              "slopeMsPerMin": 0.31,
-              "spreadMaxMs": 2.44,
+              "kickWindows": 19,
+              "phaseScore": 5.66,
+              "slopeMsPerMin": 0.42,
+              "spreadMaxMs": 0.61,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 2.44
+              "spreadP90Ms": 0.61
             }
           },
           "savedWorse": false,
@@ -13277,16 +13276,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 1.47,
+            "p90": 1.89,
             "signals": {
-              "heardShare": 0.7,
+              "heardShare": 0.63,
               "kickReturns": [2, 0, 0, 0],
-              "kickWindows": 21,
-              "phaseScore": 5.63,
-              "slopeMsPerMin": 0.31,
-              "spreadMaxMs": 2.44,
+              "kickWindows": 19,
+              "phaseScore": 5.66,
+              "slopeMsPerMin": 0.42,
+              "spreadMaxMs": 0.61,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 2.44
+              "spreadP90Ms": 0.61
             }
           },
           "savedWorse": false,
@@ -13313,16 +13312,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 1.47,
+            "p90": 1.89,
             "signals": {
-              "heardShare": 0.7,
+              "heardShare": 0.63,
               "kickReturns": [2, 0, 0, 0],
-              "kickWindows": 21,
-              "phaseScore": 5.63,
-              "slopeMsPerMin": 0.31,
-              "spreadMaxMs": 2.44,
+              "kickWindows": 19,
+              "phaseScore": 5.66,
+              "slopeMsPerMin": 0.42,
+              "spreadMaxMs": 0.61,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 2.44
+              "spreadP90Ms": 0.61
             }
           },
           "savedWorse": false,
@@ -13349,16 +13348,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 1.47,
+            "p90": 1.89,
             "signals": {
-              "heardShare": 0.7,
+              "heardShare": 0.63,
               "kickReturns": [2, 0, 0, 0],
-              "kickWindows": 21,
-              "phaseScore": 5.63,
-              "slopeMsPerMin": 0.31,
-              "spreadMaxMs": 2.44,
+              "kickWindows": 19,
+              "phaseScore": 5.66,
+              "slopeMsPerMin": 0.42,
+              "spreadMaxMs": 0.61,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 2.44
+              "spreadP90Ms": 0.61
             }
           },
           "savedWorse": false,
@@ -13700,16 +13699,16 @@
           "outcome": "saved",
           "own": {
             "barRight": true,
-            "p90": 6.41,
+            "p90": 6.26,
             "signals": {
               "heardShare": 0.85,
               "kickReturns": [1, 0, 0, 0],
               "kickWindows": 35,
               "phaseScore": 7.79,
-              "slopeMsPerMin": -2.41,
-              "spreadMaxMs": 4.46,
-              "spreadP50Ms": 2.23,
-              "spreadP90Ms": 4.46
+              "slopeMsPerMin": -2.38,
+              "spreadMaxMs": 5.02,
+              "spreadP50Ms": 1.86,
+              "spreadP90Ms": 4.28
             }
           },
           "savedWorse": false,
@@ -13744,16 +13743,16 @@
           "outcome": "saved",
           "own": {
             "barRight": true,
-            "p90": 6.41,
+            "p90": 6.26,
             "signals": {
               "heardShare": 0.85,
               "kickReturns": [1, 0, 0, 0],
               "kickWindows": 35,
               "phaseScore": 7.79,
-              "slopeMsPerMin": -2.41,
-              "spreadMaxMs": 4.46,
-              "spreadP50Ms": 2.23,
-              "spreadP90Ms": 4.46
+              "slopeMsPerMin": -2.38,
+              "spreadMaxMs": 5.02,
+              "spreadP50Ms": 1.86,
+              "spreadP90Ms": 4.28
             }
           },
           "savedWorse": false,
@@ -13788,16 +13787,16 @@
           "outcome": "saved",
           "own": {
             "barRight": true,
-            "p90": 6.41,
+            "p90": 6.26,
             "signals": {
               "heardShare": 0.85,
               "kickReturns": [1, 0, 0, 0],
               "kickWindows": 35,
               "phaseScore": 7.79,
-              "slopeMsPerMin": -2.41,
-              "spreadMaxMs": 4.46,
-              "spreadP50Ms": 2.23,
-              "spreadP90Ms": 4.46
+              "slopeMsPerMin": -2.38,
+              "spreadMaxMs": 5.02,
+              "spreadP50Ms": 1.86,
+              "spreadP90Ms": 4.28
             }
           },
           "savedWorse": false,
@@ -13832,16 +13831,16 @@
           "outcome": "review",
           "own": {
             "barRight": true,
-            "p90": 6.41,
+            "p90": 6.26,
             "signals": {
               "heardShare": 0.85,
               "kickReturns": [1, 0, 0, 0],
               "kickWindows": 35,
               "phaseScore": 7.79,
-              "slopeMsPerMin": -2.41,
-              "spreadMaxMs": 4.46,
-              "spreadP50Ms": 2.23,
-              "spreadP90Ms": 4.46
+              "slopeMsPerMin": -2.38,
+              "spreadMaxMs": 5.02,
+              "spreadP50Ms": 1.86,
+              "spreadP90Ms": 4.28
             }
           },
           "review": "split",
@@ -13877,16 +13876,16 @@
           "outcome": "review",
           "own": {
             "barRight": true,
-            "p90": 6.41,
+            "p90": 6.26,
             "signals": {
               "heardShare": 0.85,
               "kickReturns": [1, 0, 0, 0],
               "kickWindows": 35,
               "phaseScore": 7.79,
-              "slopeMsPerMin": -2.41,
-              "spreadMaxMs": 4.46,
-              "spreadP50Ms": 2.23,
-              "spreadP90Ms": 4.46
+              "slopeMsPerMin": -2.38,
+              "spreadMaxMs": 5.02,
+              "spreadP50Ms": 1.86,
+              "spreadP90Ms": 4.28
             }
           },
           "review": "split",
@@ -14229,16 +14228,16 @@
           "outcome": "review",
           "own": {
             "barRight": true,
-            "p90": 10.74,
+            "p90": 10.99,
             "signals": {
               "heardShare": 0.84,
               "kickReturns": [2, 0, 0, 0],
               "kickWindows": 52,
               "phaseScore": 11.44,
-              "slopeMsPerMin": -3.64,
-              "spreadMaxMs": 11.16,
-              "spreadP50Ms": 4.46,
-              "spreadP90Ms": 8.93
+              "slopeMsPerMin": -3.98,
+              "spreadMaxMs": 9.49,
+              "spreadP50Ms": 5.21,
+              "spreadP90Ms": 8.37
             }
           },
           "review": "noBetter",
@@ -14274,16 +14273,16 @@
           "outcome": "review",
           "own": {
             "barRight": true,
-            "p90": 10.74,
+            "p90": 10.99,
             "signals": {
               "heardShare": 0.84,
               "kickReturns": [2, 0, 0, 0],
               "kickWindows": 52,
               "phaseScore": 11.44,
-              "slopeMsPerMin": -3.64,
-              "spreadMaxMs": 11.16,
-              "spreadP50Ms": 4.46,
-              "spreadP90Ms": 8.93
+              "slopeMsPerMin": -3.98,
+              "spreadMaxMs": 9.49,
+              "spreadP50Ms": 5.21,
+              "spreadP90Ms": 8.37
             }
           },
           "review": "noBetter",
@@ -14319,16 +14318,16 @@
           "outcome": "review",
           "own": {
             "barRight": true,
-            "p90": 10.74,
+            "p90": 10.99,
             "signals": {
               "heardShare": 0.84,
               "kickReturns": [2, 0, 0, 0],
               "kickWindows": 52,
               "phaseScore": 11.44,
-              "slopeMsPerMin": -3.64,
-              "spreadMaxMs": 11.16,
-              "spreadP50Ms": 4.46,
-              "spreadP90Ms": 8.93
+              "slopeMsPerMin": -3.98,
+              "spreadMaxMs": 9.49,
+              "spreadP50Ms": 5.21,
+              "spreadP90Ms": 8.37
             }
           },
           "review": "noBetter",
@@ -14364,16 +14363,16 @@
           "outcome": "review",
           "own": {
             "barRight": true,
-            "p90": 10.74,
+            "p90": 10.99,
             "signals": {
               "heardShare": 0.84,
               "kickReturns": [2, 0, 0, 0],
               "kickWindows": 52,
               "phaseScore": 11.44,
-              "slopeMsPerMin": -3.64,
-              "spreadMaxMs": 11.16,
-              "spreadP50Ms": 4.46,
-              "spreadP90Ms": 8.93
+              "slopeMsPerMin": -3.98,
+              "spreadMaxMs": 9.49,
+              "spreadP50Ms": 5.21,
+              "spreadP90Ms": 8.37
             }
           },
           "review": "split",
@@ -14409,16 +14408,16 @@
           "outcome": "review",
           "own": {
             "barRight": true,
-            "p90": 10.74,
+            "p90": 10.99,
             "signals": {
               "heardShare": 0.84,
               "kickReturns": [2, 0, 0, 0],
               "kickWindows": 52,
               "phaseScore": 11.44,
-              "slopeMsPerMin": -3.64,
-              "spreadMaxMs": 11.16,
-              "spreadP50Ms": 4.46,
-              "spreadP90Ms": 8.93
+              "slopeMsPerMin": -3.98,
+              "spreadMaxMs": 9.49,
+              "spreadP50Ms": 5.21,
+              "spreadP90Ms": 8.37
             }
           },
           "review": "split",
@@ -15195,16 +15194,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": false,
-            "p90": 426.74,
+            "p90": 427.15,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
               "kickWindows": 30,
-              "phaseScore": 19.42,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 0,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "phaseScore": 19.47,
+              "slopeMsPerMin": 0.15,
+              "spreadMaxMs": 0.74,
+              "spreadP50Ms": 0.37,
+              "spreadP90Ms": 0.74
             }
           },
           "savedWorse": false,
@@ -15231,16 +15230,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": false,
-            "p90": 426.74,
+            "p90": 427.15,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
               "kickWindows": 30,
-              "phaseScore": 19.42,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 0,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "phaseScore": 19.47,
+              "slopeMsPerMin": 0.15,
+              "spreadMaxMs": 0.74,
+              "spreadP50Ms": 0.37,
+              "spreadP90Ms": 0.74
             }
           },
           "savedWorse": false,
@@ -15267,16 +15266,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": false,
-            "p90": 426.74,
+            "p90": 427.15,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
               "kickWindows": 30,
-              "phaseScore": 19.42,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 0,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "phaseScore": 19.47,
+              "slopeMsPerMin": 0.15,
+              "spreadMaxMs": 0.74,
+              "spreadP50Ms": 0.37,
+              "spreadP90Ms": 0.74
             }
           },
           "savedWorse": false,
@@ -15303,16 +15302,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": false,
-            "p90": 426.74,
+            "p90": 427.15,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
               "kickWindows": 30,
-              "phaseScore": 19.42,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 0,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "phaseScore": 19.47,
+              "slopeMsPerMin": 0.15,
+              "spreadMaxMs": 0.74,
+              "spreadP50Ms": 0.37,
+              "spreadP90Ms": 0.74
             }
           },
           "savedWorse": false,
@@ -15339,16 +15338,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": false,
-            "p90": 426.74,
+            "p90": 427.15,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
               "kickWindows": 30,
-              "phaseScore": 19.42,
-              "slopeMsPerMin": 0,
-              "spreadMaxMs": 0,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "phaseScore": 19.47,
+              "slopeMsPerMin": 0.15,
+              "spreadMaxMs": 0.74,
+              "spreadP50Ms": 0.37,
+              "spreadP90Ms": 0.74
             }
           },
           "savedWorse": false,
@@ -15682,16 +15681,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 3.03,
+            "p90": 1.79,
             "signals": {
-              "heardShare": 0.85,
+              "heardShare": 0.86,
               "kickReturns": [2, 0, 0, 0],
-              "kickWindows": 35,
-              "phaseScore": 11.07,
-              "slopeMsPerMin": 0.84,
-              "spreadMaxMs": 2.44,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "kickWindows": 36,
+              "phaseScore": 11.22,
+              "slopeMsPerMin": 0.16,
+              "spreadMaxMs": 1.22,
+              "spreadP50Ms": 0.2,
+              "spreadP90Ms": 0.41
             }
           },
           "savedWorse": false,
@@ -15718,16 +15717,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 3.03,
+            "p90": 1.79,
             "signals": {
-              "heardShare": 0.85,
+              "heardShare": 0.86,
               "kickReturns": [2, 0, 0, 0],
-              "kickWindows": 35,
-              "phaseScore": 11.07,
-              "slopeMsPerMin": 0.84,
-              "spreadMaxMs": 2.44,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "kickWindows": 36,
+              "phaseScore": 11.22,
+              "slopeMsPerMin": 0.16,
+              "spreadMaxMs": 1.22,
+              "spreadP50Ms": 0.2,
+              "spreadP90Ms": 0.41
             }
           },
           "savedWorse": false,
@@ -15754,16 +15753,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 3.03,
+            "p90": 1.79,
             "signals": {
-              "heardShare": 0.85,
+              "heardShare": 0.86,
               "kickReturns": [2, 0, 0, 0],
-              "kickWindows": 35,
-              "phaseScore": 11.07,
-              "slopeMsPerMin": 0.84,
-              "spreadMaxMs": 2.44,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "kickWindows": 36,
+              "phaseScore": 11.22,
+              "slopeMsPerMin": 0.16,
+              "spreadMaxMs": 1.22,
+              "spreadP50Ms": 0.2,
+              "spreadP90Ms": 0.41
             }
           },
           "savedWorse": false,
@@ -15790,16 +15789,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 3.03,
+            "p90": 1.79,
             "signals": {
-              "heardShare": 0.85,
+              "heardShare": 0.86,
               "kickReturns": [2, 0, 0, 0],
-              "kickWindows": 35,
-              "phaseScore": 11.07,
-              "slopeMsPerMin": 0.84,
-              "spreadMaxMs": 2.44,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "kickWindows": 36,
+              "phaseScore": 11.22,
+              "slopeMsPerMin": 0.16,
+              "spreadMaxMs": 1.22,
+              "spreadP50Ms": 0.2,
+              "spreadP90Ms": 0.41
             }
           },
           "savedWorse": false,
@@ -15826,16 +15825,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 3.03,
+            "p90": 1.79,
             "signals": {
-              "heardShare": 0.85,
+              "heardShare": 0.86,
               "kickReturns": [2, 0, 0, 0],
-              "kickWindows": 35,
-              "phaseScore": 11.07,
-              "slopeMsPerMin": 0.84,
-              "spreadMaxMs": 2.44,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 0
+              "kickWindows": 36,
+              "phaseScore": 11.22,
+              "slopeMsPerMin": 0.16,
+              "spreadMaxMs": 1.22,
+              "spreadP50Ms": 0.2,
+              "spreadP90Ms": 0.41
             }
           },
           "savedWorse": false,
@@ -16169,16 +16168,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": false,
-            "p90": 3.14,
+            "p90": 1.76,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
               "kickWindows": 34,
-              "phaseScore": 18.72,
-              "slopeMsPerMin": 1.27,
-              "spreadMaxMs": 2.44,
+              "phaseScore": 19.05,
+              "slopeMsPerMin": 0.25,
+              "spreadMaxMs": 1.02,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 2.44
+              "spreadP90Ms": 0.61
             }
           },
           "savedWorse": false,
@@ -16205,16 +16204,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": false,
-            "p90": 3.14,
+            "p90": 1.76,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
               "kickWindows": 34,
-              "phaseScore": 18.72,
-              "slopeMsPerMin": 1.27,
-              "spreadMaxMs": 2.44,
+              "phaseScore": 19.05,
+              "slopeMsPerMin": 0.25,
+              "spreadMaxMs": 1.02,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 2.44
+              "spreadP90Ms": 0.61
             }
           },
           "savedWorse": false,
@@ -16241,16 +16240,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": false,
-            "p90": 3.14,
+            "p90": 1.76,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
               "kickWindows": 34,
-              "phaseScore": 18.72,
-              "slopeMsPerMin": 1.27,
-              "spreadMaxMs": 2.44,
+              "phaseScore": 19.05,
+              "slopeMsPerMin": 0.25,
+              "spreadMaxMs": 1.02,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 2.44
+              "spreadP90Ms": 0.61
             }
           },
           "savedWorse": false,
@@ -16277,16 +16276,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": false,
-            "p90": 3.14,
+            "p90": 1.76,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
               "kickWindows": 34,
-              "phaseScore": 18.72,
-              "slopeMsPerMin": 1.27,
-              "spreadMaxMs": 2.44,
+              "phaseScore": 19.05,
+              "slopeMsPerMin": 0.25,
+              "spreadMaxMs": 1.02,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 2.44
+              "spreadP90Ms": 0.61
             }
           },
           "savedWorse": false,
@@ -16313,16 +16312,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": false,
-            "p90": 3.14,
+            "p90": 1.76,
             "signals": {
               "heardShare": 1,
               "kickReturns": [0, 0, 0, 0],
               "kickWindows": 34,
-              "phaseScore": 18.72,
-              "slopeMsPerMin": 1.27,
-              "spreadMaxMs": 2.44,
+              "phaseScore": 19.05,
+              "slopeMsPerMin": 0.25,
+              "spreadMaxMs": 1.02,
               "spreadP50Ms": 0,
-              "spreadP90Ms": 2.44
+              "spreadP90Ms": 0.61
             }
           },
           "savedWorse": false,
@@ -16656,16 +16655,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.85,
+            "p90": 1.78,
             "signals": {
-              "heardShare": 0.81,
+              "heardShare": 0.83,
               "kickReturns": [3, 0, 0, 0],
-              "kickWindows": 30,
-              "phaseScore": 10.96,
-              "slopeMsPerMin": 0.73,
-              "spreadMaxMs": 2.44,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 2.44
+              "kickWindows": 35,
+              "phaseScore": 11.11,
+              "slopeMsPerMin": 0.11,
+              "spreadMaxMs": 1.02,
+              "spreadP50Ms": 0.2,
+              "spreadP90Ms": 0.61
             }
           },
           "savedWorse": false,
@@ -16692,16 +16691,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.85,
+            "p90": 1.78,
             "signals": {
-              "heardShare": 0.81,
+              "heardShare": 0.83,
               "kickReturns": [3, 0, 0, 0],
-              "kickWindows": 30,
-              "phaseScore": 10.96,
-              "slopeMsPerMin": 0.73,
-              "spreadMaxMs": 2.44,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 2.44
+              "kickWindows": 35,
+              "phaseScore": 11.11,
+              "slopeMsPerMin": 0.11,
+              "spreadMaxMs": 1.02,
+              "spreadP50Ms": 0.2,
+              "spreadP90Ms": 0.61
             }
           },
           "savedWorse": false,
@@ -16728,16 +16727,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.85,
+            "p90": 1.78,
             "signals": {
-              "heardShare": 0.81,
+              "heardShare": 0.83,
               "kickReturns": [3, 0, 0, 0],
-              "kickWindows": 30,
-              "phaseScore": 10.96,
-              "slopeMsPerMin": 0.73,
-              "spreadMaxMs": 2.44,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 2.44
+              "kickWindows": 35,
+              "phaseScore": 11.11,
+              "slopeMsPerMin": 0.11,
+              "spreadMaxMs": 1.02,
+              "spreadP50Ms": 0.2,
+              "spreadP90Ms": 0.61
             }
           },
           "savedWorse": false,
@@ -16764,16 +16763,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.85,
+            "p90": 1.78,
             "signals": {
-              "heardShare": 0.81,
+              "heardShare": 0.83,
               "kickReturns": [3, 0, 0, 0],
-              "kickWindows": 30,
-              "phaseScore": 10.96,
-              "slopeMsPerMin": 0.73,
-              "spreadMaxMs": 2.44,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 2.44
+              "kickWindows": 35,
+              "phaseScore": 11.11,
+              "slopeMsPerMin": 0.11,
+              "spreadMaxMs": 1.02,
+              "spreadP50Ms": 0.2,
+              "spreadP90Ms": 0.61
             }
           },
           "savedWorse": false,
@@ -16800,16 +16799,16 @@
           "outcome": "untouched",
           "own": {
             "barRight": true,
-            "p90": 2.85,
+            "p90": 1.78,
             "signals": {
-              "heardShare": 0.81,
+              "heardShare": 0.83,
               "kickReturns": [3, 0, 0, 0],
-              "kickWindows": 30,
-              "phaseScore": 10.96,
-              "slopeMsPerMin": 0.73,
-              "spreadMaxMs": 2.44,
-              "spreadP50Ms": 0,
-              "spreadP90Ms": 2.44
+              "kickWindows": 35,
+              "phaseScore": 11.11,
+              "slopeMsPerMin": 0.11,
+              "spreadMaxMs": 1.02,
+              "spreadP50Ms": 0.2,
+              "spreadP90Ms": 0.61
             }
           },
           "savedWorse": false,
