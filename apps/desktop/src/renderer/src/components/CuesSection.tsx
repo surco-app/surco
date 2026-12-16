@@ -2743,6 +2743,10 @@ function Editing({
       >
         {tr('editor.cues.grid.fit')}
       </span>
+      {/* The reason's dot sits in the corner over the gap this keeps after the label: laid
+          over the label it covered its last letter. Kept with no dot too, so the button is
+          as wide with a reason as without. */}
+      <span data-testid="cues-fit-grid-said-room" aria-hidden="true" className="w-0 shrink-0" />
       {fitSaid && <AutoSaid testid="cues-fit-grid-said" said={fitSaid} />}
     </button>
   )

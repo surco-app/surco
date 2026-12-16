@@ -153,6 +153,24 @@ describe('Ajustar rejilla in the folded section', () => {
     expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'false')
   })
 
+  // The reason's dot sits in the button's corner. Laid over the label it covered the end of
+  // its last letter, so the room for it is kept in every state, dot or no dot.
+  it('keeps room for the reason dot after the label, with or without a reason', async () => {
+    const { gridAudit } = setup(LATE)
+    await ready()
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    const room = () => screen.getByTestId('cues-fit-grid-said-room')
+    expect(room()).toHaveAttribute('aria-hidden', 'true')
+    expect(
+      screen.getByTestId('cues-fit-grid-label').compareDocumentPosition(room()) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    gridAudit.mockImplementation(async () => null)
+    fireEvent.click(fitButton())
+    await waitFor(() => expect(screen.getByTestId('cues-fit-grid-said')).toBeInTheDocument())
+    expect(room()).toBeInTheDocument()
+  })
+
   // rekordbox writes each beat rounded to the millisecond. A fit that reads on the kicks only
   // with its decimals was saved, and the track went on reading off the beats on what was written.
   it('saves nothing and says why when the fit, rounded as rekordbox stores it, reads no closer', async () => {
