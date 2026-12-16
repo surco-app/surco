@@ -194,7 +194,7 @@ export function rekordboxCueSource(host: {
       const heard = asWritten
         ? beats
         : heardStoredGrid(rekordboxShareDir(host.collection()), row.AnalysisDataPath, beats)
-      return sameClockAudit(row.FolderPath, heard, host.gridAudit, priority, leadMs)
+      return sameClockAudit(row.FolderPath, heard, host.gridAudit, priority, leadMs, beats)
     },
     queuedWanted: async (contentId, op) => {
       const path = host.collection()

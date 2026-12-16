@@ -3,7 +3,7 @@ import { type IpcMainInvokeEvent, ipcMain } from 'electron'
 import type { DropInput } from '../shared/autoCue'
 import type { CueFlow } from '../shared/cueFlows'
 import { CUE_PROGRAMS, type CueProgram, type LibraryProgram, programOf } from '../shared/djProgram'
-import type { GridAudit } from '../shared/gridAudit'
+import type { GridAudit, GridAuditPriority } from '../shared/gridAudit'
 import type { GridFit } from '../shared/gridEdit'
 import type { CommentMode } from '../shared/phraseCount'
 import type {
@@ -110,7 +110,7 @@ export function registerCuesIpc(host: {
       _e,
       contentId: string,
       beats: number[],
-      priority: 'high' | 'low' = 'high',
+      priority: GridAuditPriority = 'high',
       asWritten = false,
     ): Promise<GridAudit | null> => {
       const source = sourceOf(contentId)

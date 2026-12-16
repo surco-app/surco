@@ -6,7 +6,13 @@ export interface GridAudit {
   periodMs: number
   heardPerMinute: number
   detector?: number
+  // Heard by an older detector, or on other beats than the grid asked: the list shows it until
+  // its sweep hears the grid again.
+  stale?: boolean
 }
+
+// 'renew' is the list's sweep hearing again a reading told stale, behind everything else.
+export type GridAuditPriority = 'high' | 'low' | 'renew'
 
 export type GridCheck =
   | { kind: 'unmeasured' }

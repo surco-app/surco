@@ -1906,6 +1906,7 @@ describe('registerCuesIpc for Traktor tracks', () => {
         [100, 600],
         0,
         'low',
+        [100, 600],
       )
     })
 

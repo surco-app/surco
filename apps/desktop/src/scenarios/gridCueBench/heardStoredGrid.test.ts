@@ -105,6 +105,14 @@ describe('hearing the grid rekordbox stores', () => {
     expect(await heardOn(await rekordboxGrid(), STORED, true)).toEqual(STORED)
   })
 
+  // Every reading of the stored grid before was kept under its whole milliseconds, and the list
+  // shows that one until the grid is heard with its fractions.
+  it('hands over the beats asked beside the beats heard, so the reading kept under them is found', async () => {
+    const gridAudit = vi.fn<GridAuditOf>(async () => null)
+    await sourceOn(await rekordboxGrid(), gridAudit).gridAudit('101', STORED, 'low')
+    expect(gridAudit.mock.lastCall?.[4]).toEqual(STORED)
+  })
+
   it('hears a grid Surco saved, all fractions zero, on the very milliseconds it stores', async () => {
     expect(await heardOn(await surcoGrid(), STORED)).toEqual(STORED)
     expect(await heardOn(await collectionWith(null), STORED)).toEqual(STORED)

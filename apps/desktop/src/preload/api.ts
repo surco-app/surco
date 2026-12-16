@@ -9,7 +9,7 @@ import type { WindowSnapshot } from '../shared/diagnostics'
 import type { DjApi } from '../shared/djApi'
 import type { CueProgram, LibraryProgram } from '../shared/djProgram'
 import type { FeedbackForm, FeedbackOutcome } from '../shared/feedback'
-import type { GridAudit } from '../shared/gridAudit'
+import type { GridAudit, GridAuditPriority } from '../shared/gridAudit'
 import type { GridFit } from '../shared/gridEdit'
 import type { GridRef, GridReviewEntry, GridReviews } from '../shared/gridReview'
 import type { QuitApi } from '../shared/quitApi'
@@ -111,7 +111,7 @@ export interface CuesApi {
   gridAudit: (
     contentId: string,
     beats: number[],
-    priority?: 'high' | 'low',
+    priority?: GridAuditPriority,
     asWritten?: boolean,
   ) => Promise<GridAudit | null>
   queued: (contentId: string) => Promise<QueuedCues | null>

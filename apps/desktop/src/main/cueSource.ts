@@ -1,6 +1,6 @@
 import type { DropInput } from '../shared/autoCue'
 import type { WantedCue } from '../shared/cueRules'
-import type { GridAudit } from '../shared/gridAudit'
+import type { GridAudit, GridAuditPriority } from '../shared/gridAudit'
 import type { GridFit } from '../shared/gridEdit'
 import type { FineWave, LiveCues, SurcoGrid, TrackCues } from '../shared/types'
 import type { RekordboxQueue } from './rekordboxQueue'
@@ -29,7 +29,7 @@ export interface CueReader {
   gridAudit(
     contentId: string,
     beats: number[],
-    priority: 'high' | 'low',
+    priority: GridAuditPriority,
     asWritten?: boolean,
   ): Promise<GridAudit | null>
 }
