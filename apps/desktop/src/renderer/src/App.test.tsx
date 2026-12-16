@@ -1405,6 +1405,61 @@ describe('App Engine DJ cues', () => {
     )
   })
 
+  // The library was heard again once after the reading changed: what To review set aside on a
+  // reading of before leaves once the list's sweep hears the track fine, with nobody pressing.
+  it('takes out of To review a track set aside on an old reading once the sweep hears it fine', async () => {
+    const grid = Array.from({ length: 400 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 }))
+    const aside = {
+      collection: ENGINE_DIR,
+      contentId: 'engine:12',
+      path: '/m/b.wav',
+      label: 'b',
+      at: 1,
+      state: { kind: 'aside', reason: { kind: 'noBetter', beforeMs: 40, afterMs: 45 } },
+    } as const
+    const replace = vi.fn<Api['gridReviews']['replace']>(async () => true)
+    const offBy = (offsetMs: number, beats: number[]) => ({
+      windows: beats.filter((_, i) => i % 8 === 0).map((ms) => ({ ms, offsetMs })),
+      total: Math.ceil(beats.length / 8),
+      periodMs: 500,
+      heardPerMinute: 30,
+    })
+    openEngine({
+      cues: {
+        trackCues: vi.fn<Api['cues']['trackCues']>(async (contentId) => ({
+          contentId,
+          analysed: true,
+          clockLeadMs: 0,
+          grid,
+          strong: [],
+          phrases: [],
+          cues: [],
+          wave: null,
+          durationMs: 200000,
+          fingerprint: 'f0',
+          gridFingerprint: 'g0',
+        })),
+        queued: vi.fn<Api['cues']['queued']>(async () => null),
+        gridAudit: vi.fn<Api['cues']['gridAudit']>(async (_id, beats, priority) =>
+          priority === 'renew' ? offBy(1, beats) : { ...offBy(60, beats), stale: true },
+        ),
+      },
+      gridReviews: {
+        list: vi.fn().mockResolvedValue({ entries: [aside], accepted: {} }),
+        add: vi.fn(),
+        remove: vi.fn(),
+        accept: vi.fn(),
+        replace,
+        onChanged: () => () => {},
+      },
+    })
+    await openFriday()
+    fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-attention'))
+    fireEvent.click(await screen.findByTestId('quality-filter-badGrid'))
+    await waitFor(() => expect(replace).toHaveBeenCalledWith(aside, null))
+  })
+
   // With To review hidden the tracks a batch set aside are named in the grid block. Opening
   // one replaced the selection the batch ran on, and with it the list of the others.
   function openWithAside() {
