@@ -86,7 +86,7 @@ const GRID_RECIPES: Recipe[] = [
     knownGap: {
       grid:
         'The audit folds every kick phase past a quarter beat back by half a beat ' +
-        '(src/main/beatGrid.ts:381), so lines on the offbeat read 1.7 ms from the kick, the ' +
+        '(src/main/beatGrid.ts:411), so lines on the offbeat read 1.7 ms from the kick, the ' +
         'check says fine and Auto leaves the grid half a beat off.',
     },
   },
@@ -128,7 +128,7 @@ const GRID_RECIPES: Recipe[] = [
       grid:
         'The off-kick hits a quarter beat either side leave the steepest rise of 30 of the 38 ' +
         'audit windows under FINE_SURE_RATIO times the next and they are dropped as ambiguous ' +
-        '(src/main/beatGrid.ts:378), and with eight left, under a quarter of the windows, and ' +
+        '(src/main/beatGrid.ts:408), and with eight left, under a quarter of the windows, and ' +
         'the fit hearing six beats a minute the check reads unmeasured ' +
         '(src/shared/gridAudit.ts:42, :90-91).',
     },
@@ -147,7 +147,7 @@ const GRID_RECIPES: Recipe[] = [
       grid:
         'The off-kick hits and the sixteenths leave the steepest rise of 31 of the 38 audit ' +
         'windows under FINE_SURE_RATIO times the next and they are dropped as ambiguous ' +
-        '(src/main/beatGrid.ts:378); the seven left, under a quarter of the windows, would ' +
+        '(src/main/beatGrid.ts:408); the seven left, under a quarter of the windows, would ' +
         'read a right grid 110 ms shifted because the rise they pick is the hit a sixteenth ' +
         'after the kick (src/main/beatGrid.ts:111), and with the fit hearing no beat the check ' +
         'reads unmeasured (src/shared/gridAudit.ts:42, :90-91).',
@@ -408,7 +408,7 @@ const GRID_RECIPES: Recipe[] = [
     knownGap: {
       grid:
         "The kick test keeps every window whose low rise reaches half the track's own median " +
-        '(src/main/beatGrid.ts:389-390), so in a track with no kick at all the windows of hats ' +
+        '(src/main/beatGrid.ts:419-420), so in a track with no kick at all the windows of hats ' +
         'and claps pass as kicked, and they are enough for the check to measure ' +
         '(src/shared/gridAudit.ts:42): the grid reads fine and is left as if a kick vouched for it.',
     },
