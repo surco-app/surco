@@ -251,6 +251,37 @@ describe('registerCuesIpc', () => {
     expect(fileMs).not.toHaveBeenCalled()
   })
 
+  // A save of a crate must not open the collection once per track before writing.
+  it('opens the collection once to tell which saved tracks rekordbox analysed on another audio', async () => {
+    const fileMs = vi.fn(async (_file: string) => 411_340)
+    const enqueue = vi.fn<RekordboxQueue['enqueue']>(() => true)
+    const path = await detailCollection(true)
+    registerWithSources({
+      collection: () => path,
+      queue: queue({ enqueue }),
+      applyQuietly: quietly(),
+      flow: () => MY_FLOW,
+      beatGrid: async () => null,
+      words: async () => null,
+      provisional: { add: vi.fn() },
+      twins: async () => ({}),
+      fileMs,
+    })
+    vi.mocked(openRekordboxDb).mockClear()
+    const asked = ['101', '102', '103'].map((contentId) => ({
+      contentId,
+      path: `/m/${contentId}.wav`,
+      label: contentId,
+      wanted: [],
+      fingerprint: 'f',
+    }))
+    const result = await handler('cues:save')({}, asked)
+    expect(result).toEqual({ skipped: ['101'] })
+    expect(vi.mocked(openRekordboxDb)).toHaveBeenCalledTimes(1)
+    expect(fileMs).toHaveBeenCalledTimes(1)
+    expect(fileMs).toHaveBeenCalledWith('/Volumes/Public/Music/Night Train.aiff')
+  })
+
   it('reads nothing outside the share folder and survives an unreadable EXT', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'surco-rbescape-'))
     const path = join(dir, 'master.db')
@@ -2121,9 +2152,21 @@ describe('writes for a track whose program analysed another audio', () => {
       '105': OTHER,
       '106': { analysisMs: 389_170 },
     }
+    const lengthsOf = vi.fn(async (ids: string[]) =>
+      Object.fromEntries(ids.flatMap((id) => (reads[id] ? [[id, reads[id]]] : []))),
+    )
+    const trackCues = vi.fn(async () => null)
     const source = {
-      trackCues: vi.fn(async (id: string) => reads[id] ?? null),
+      trackCues,
+      lengthsOf,
       queue: queue({ enqueue }),
+      applyQuietly: quietly(),
+    } as unknown as CueSource
+    const engineEnqueue = vi.fn<RekordboxQueue['enqueue']>(() => true)
+    const engineRead = vi.fn(async () => null)
+    const engine = {
+      trackCues: engineRead,
+      queue: queue({ enqueue: engineEnqueue }),
       applyQuietly: quietly(),
     } as unknown as CueSource
     registerCuesIpc({
@@ -2132,9 +2175,9 @@ describe('writes for a track whose program analysed another audio', () => {
       provisional: { add: vi.fn() },
       twins: async () => ({}),
       writeCommentToFile,
-      sources: { rekordbox: source, engine: null, traktor: null, serato: null, virtualdj: null },
+      sources: { rekordbox: source, engine, traktor: null, serato: null, virtualdj: null },
     })
-    return { enqueue, writeCommentToFile }
+    return { enqueue, writeCommentToFile, lengthsOf, trackCues, engineEnqueue, engineRead }
   }
   const req = (contentId: string) => ({
     contentId,
@@ -2151,6 +2194,39 @@ describe('writes for a track whose program analysed another audio', () => {
     const result = await handler('cues:save')({}, ['104', '105', '106'].map(req))
     expect(written(enqueue)).toEqual(['104', '106'])
     expect(result).toEqual({ skipped: ['105'] })
+  })
+
+  // A save is on the DJ's click: the check must not cost a full read of each track.
+  it('asks the program only for the two lengths, all its tracks in one call', async () => {
+    const { lengthsOf, trackCues } = setupWrites()
+    await handler('cues:save')({}, ['104', '105', '106'].map(req))
+    expect(lengthsOf).toHaveBeenCalledTimes(1)
+    expect(lengthsOf).toHaveBeenCalledWith(['104', '105', '106'])
+    expect(trackCues).not.toHaveBeenCalled()
+  })
+
+  // Only rekordbox can tell another audio today, so a save to any other program reads nothing.
+  it('reads nothing for a program that cannot tell another audio', async () => {
+    const { engineEnqueue, engineRead, lengthsOf } = setupWrites()
+    const result = await handler('cues:save')({}, ['engine:1', 'engine:2', 'engine:3'].map(req))
+    expect(engineRead).not.toHaveBeenCalled()
+    expect(lengthsOf).not.toHaveBeenCalled()
+    expect(written(engineEnqueue)).toEqual(['engine:1', 'engine:2', 'engine:3'])
+    expect(result).toEqual({ skipped: [] })
+  })
+
+  // The check waits on reads, and a later save must not overtake an earlier one in the queue:
+  // the program would end with the older cues.
+  it('queues the saves in the order they were asked, whatever each check takes', async () => {
+    const { enqueue, lengthsOf } = setupWrites()
+    let release = (): void => {}
+    lengthsOf.mockImplementationOnce(() => new Promise((r) => (release = () => r({ '104': SAME }))))
+    const first = handler('cues:save')({}, [req('104')])
+    const second = handler('cues:save')({}, [req('106')])
+    await new Promise((r) => setTimeout(r, 0))
+    release()
+    await Promise.all([first, second])
+    expect(written(enqueue)).toEqual(['104', '106'])
   })
 
   // Putting back a grid, or undoing the one Auto saved, writes what the program held before.

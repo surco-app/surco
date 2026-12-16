@@ -2,6 +2,7 @@ import type { DropInput } from '../shared/autoCue'
 import type { WantedCue } from '../shared/cueRules'
 import type { GridAudit, GridAuditPriority } from '../shared/gridAudit'
 import type { GridFit } from '../shared/gridEdit'
+import type { AudioLengths } from '../shared/otherAudio'
 import type { FineWave, LiveCues, SurcoGrid, TrackCues } from '../shared/types'
 import type { RekordboxQueue } from './rekordboxQueue'
 import type { CuesOp, QueueOp } from './rekordboxQueueOps'
@@ -16,6 +17,9 @@ export interface CueReader {
   liveCues?(contentIds: string[]): Promise<Record<string, LiveCues>>
   // The tracks with a cue before their music starts, and by how many ms.
   silentCues?(contentIds: string[]): Promise<Record<string, number>>
+  // The length each track's analysis was made on and the length of its file, only where the
+  // program can tell both: what a write needs to tell an analysis of another audio.
+  lengthsOf?(contentIds: string[]): Promise<Record<string, AudioLengths>>
   waveDetail(contentId: string): Promise<Uint16Array | null>
   fineWave(contentId: string): Promise<FineWave | null>
   dropInput(contentId: string, priority?: 'high' | 'low'): Promise<DropInput | null>

@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
 import type { GridFit } from '../shared/gridEdit'
+import type { AudioLengths } from '../shared/otherAudio'
 import type { LiveCues } from '../shared/types'
 import { type BeatGridFit, provisionalGrid, REKORDBOX_BEAT_AFTER_RISE_MS } from './beatGrid'
 import type { CueQueue, CueSource } from './cueSource'
@@ -8,6 +9,7 @@ import { shiftedWords } from './cueWords'
 import { backupOf } from './libraryBackups'
 import { rekordboxShareDir } from './rekordboxArtwork'
 import {
+  analysisSpanMs,
   cueFingerprint,
   heardStoredGrid,
   liveCuesQuery,
@@ -97,6 +99,38 @@ export function rekordboxCueSource(host: {
       const row = read.analysisMs !== undefined && host.fileMs ? await audioRowOf(contentId) : null
       const fileMs = row && host.fileMs ? await host.fileMs(row.FolderPath) : null
       return { ...read, ...own, ...(fileMs ? { fileMs } : {}) }
+    },
+    lengthsOf: async (contentIds) => {
+      const path = host.collection()
+      const fileMs = host.fileMs
+      if (!fileMs) return {}
+      const spans = withCollection(
+        path,
+        (db) => {
+          const row = db.prepare(
+            `SELECT FolderPath, AnalysisDataPath FROM djmdContent
+                WHERE ID = ? AND coalesce(rb_local_deleted, 0) = 0`,
+          )
+          const share = rekordboxShareDir(path)
+          return contentIds.flatMap((id) => {
+            const found = row.get(id) as
+              | { FolderPath: string; AnalysisDataPath: string | null }
+              | undefined
+            const analysisMs = found ? analysisSpanMs(share, found.AnalysisDataPath) : null
+            return found && analysisMs !== null ? [{ id, file: found.FolderPath, analysisMs }] : []
+          })
+        },
+        [],
+        await keyOf(path),
+      )
+      // fileMs reads headers through its own short queue, so a crate does not run them at once.
+      const lengths = await Promise.all(
+        spans.map(async ({ id, file, analysisMs }): Promise<[string, AudioLengths]> => {
+          const ms = await fileMs(file).catch(() => null)
+          return [id, { analysisMs, ...(ms ? { fileMs: ms } : {}) }]
+        }),
+      )
+      return Object.fromEntries(lengths)
     },
     liveCues: async (contentIds) => {
       const path = host.collection()
