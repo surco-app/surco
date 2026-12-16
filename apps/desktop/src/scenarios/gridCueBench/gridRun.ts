@@ -15,7 +15,7 @@ import {
   judgeAuto,
   splitsOneTempo,
 } from '../../renderer/src/lib/gridAdjust'
-import { beatsKey, measuredCheckOf } from '../../renderer/src/lib/gridAuditCheck'
+import { beatsKey, judgedCheckOf } from '../../renderer/src/lib/gridAuditCheck'
 import { quantizePoints, withCutFirstBeat } from '../../shared/cueBeats'
 import { type CueDraft, type DraftContext, startDraft } from '../../shared/cueDraft'
 import { BUNDLED_FLOWS, DEFAULT_CUE_FLOW_ID } from '../../shared/cueFlows'
@@ -321,7 +321,7 @@ async function batchPass(
 ): Promise<Pass> {
   const { draft, ctx, kicks } = session
   const checkOf = async (beats: number[], on = kicks) =>
-    measuredCheckOf(await auditOf(heard, beats), on)
+    judgedCheckOf(await auditOf(heard, beats), on)
   const before = await checkOf(kicks)
   if (draft.grid === null) return { before, result: { kind: 'unmeasured' }, fitted: null }
   const gridded = { ...draft, grid: draft.grid }
@@ -366,7 +366,7 @@ async function editorPass(
 ): Promise<Pass> {
   const { draft, ctx, kicks, programGrid } = session
   const checkOf = async (beats: number[], on = kicks) =>
-    measuredCheckOf(await auditOf(heard, beats), on)
+    judgedCheckOf(await auditOf(heard, beats), on)
   const audit = await auditOf(heard, ctx.beats)
   const before = audit ? checkOfAudit(audit, kicks) : null
   const was = draft.grid

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { type CueDraft, type DraftContext, startDraft } from '../../../shared/cueDraft'
 import { MY_FLOW } from '../../../shared/cueFlows'
 import { HOT_KINDS } from '../../../shared/cueRules'
-import { checkOfAudit } from '../../../shared/gridAudit'
+import { checkOfAudit, type GridCheck } from '../../../shared/gridAudit'
 import { autoFitGrid, type EditableGrid, type GridFit, gridBeats } from '../../../shared/gridEdit'
 import { adjustGrid, judgeAuto, judgeFitted } from './gridAdjust'
 
@@ -401,6 +401,99 @@ describe('judgeFitted', () => {
       kind: 'review',
       reason: { kind: 'noBetter', beforeMs: 37.6, afterMs: null },
     })
+  })
+})
+
+describe('judgeFitted on a stretch that read on the kicks', () => {
+  const WINDOW_MS = (8 * 60000) / BPM
+  const STEP_MS = 27000
+  // One reading every eight beats, as the audit takes them, each offset by what offsetAt says.
+  const heardAs = (
+    offsetAt: (ms: number) => number,
+    medianMs: number,
+    sustainedMs: number,
+  ): Extract<GridCheck, { kind: 'measured' }> => ({
+    kind: 'measured',
+    medianMs,
+    sustainedMs,
+    windows: Array.from({ length: Math.floor(DURATION_MS / WINDOW_MS) }, (_, i) => {
+      const ms = (i + 1) * WINDOW_MS
+      return { ms, offsetMs: offsetAt(ms) }
+    }),
+  })
+  // The recording jumps 60 ms late 27 s in: the program's grid is on the kicks before it.
+  const STEPPED = heardAs((ms) => (ms < STEP_MS ? 0 : 60), 60, 60)
+
+  const judgeOn = (before: GridCheck, after: GridCheck) => {
+    const draft = draftOn({ bpm: BPM, anchorMs: 0 }, [32, 160])
+    return judgeFitted({
+      draft,
+      ctx: ctxOf(draft),
+      was: ctxOf(draft).beats,
+      grid: { bpm: BPM, anchorMs: 59 },
+      before,
+      otherTempo: false,
+      heardBpm: BPM,
+      durationMs: DURATION_MS,
+      toleranceMs: TOLERANCE_MS,
+      checkOf: async () => after,
+    })
+  }
+
+  // The fit lines up with the music after the jump and reads on the kicks over most of the
+  // track, so it reads closer than the grid it replaces. Saved, the 27 s a DJ mixes in on,
+  // right before, would sit 59 ms off: a grid Auto made worse where it was good.
+  it('sets aside a fit that puts off the kicks a stretch the grid it replaces had on them', async () => {
+    const result = await judgeOn(
+      STEPPED,
+      heardAs((ms) => (ms < STEP_MS ? -59 : 1), 1, 1),
+    )
+    expect(result).toEqual({
+      kind: 'review',
+      reason: { kind: 'noBetter', beforeMs: 60, afterMs: 1 },
+    })
+  })
+
+  it('adjusts a fit that reads on the kicks over the whole track', async () => {
+    const result = await judgeOn(
+      STEPPED,
+      heardAs(() => 1, 1, 1),
+    )
+    expect(result).toMatchObject({ kind: 'adjusted', beforeMs: 60, afterMs: 1 })
+  })
+
+  // That stretch was already off: the fit leaves it off, but less, and puts nothing off that
+  // was on. Auto adjusts it as it did.
+  it('adjusts a fit that leaves a stretch off that already read off before', async () => {
+    const before = heardAs((ms) => (ms < STEP_MS ? 40 : 60), 60, 60)
+    const result = await judgeOn(
+      before,
+      heardAs((ms) => (ms < STEP_MS ? 20 : 1), 1, 1),
+    )
+    expect(result).toMatchObject({ kind: 'adjusted', beforeMs: 60, afterMs: 1 })
+  })
+
+  // Under four readings in a row is another instrument taking over for a while, which the
+  // sustained reading drops too.
+  it('adjusts a fit that puts off fewer readings in a row than a sustained reading takes', async () => {
+    const short = 3 * WINDOW_MS + WINDOW_MS / 2
+    const result = await judgeOn(
+      STEPPED,
+      heardAs((ms) => (ms < short ? -59 : 1), 1, 1),
+    )
+    expect(result).toMatchObject({ kind: 'adjusted', beforeMs: 60, afterMs: 1 })
+  })
+
+  // Nothing was heard on the old grid over the intro, so nobody knows it was on there: the
+  // reading on the kicks just after it speaks for itself alone.
+  it('adjusts a fit that puts off a stretch where the grid it replaces was not heard', async () => {
+    const stepped = heardAs((ms) => (ms < 40000 ? 0 : 60), 60, 60)
+    const before = { ...stepped, windows: stepped.windows?.filter((w) => w.ms > STEP_MS) }
+    const result = await judgeOn(
+      before,
+      heardAs((ms) => (ms < STEP_MS ? -59 : 1), 1, 1),
+    )
+    expect(result).toMatchObject({ kind: 'adjusted', beforeMs: 60, afterMs: 1 })
   })
 })
 

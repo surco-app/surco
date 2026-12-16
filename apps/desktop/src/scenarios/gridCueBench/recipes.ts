@@ -258,11 +258,15 @@ const GRID_RECIPES: Recipe[] = [
     knownGap: {
       grid:
         'The fit takes its phase from the longer side after the step (fitBeatGrid, ' +
-        'src/main/beatGrid.ts:224), so the readings before the step sit 59 ms off it. ' +
+        'src/main/beatGrid.ts:226), so the readings before the step sit 59.2 ms off it. ' +
         'followed keeps a reading with none before it to carry from only within an eighth ' +
-        'of a beat of that phase, 54 ms at 140 (src/shared/gridEdit.ts:351-354), so it ' +
-        'drops them all. Auto then lays one tempo on the side after the step, and the batch ' +
-        'saves it 59 ms off over the first 27 s.',
+        'of a beat of that phase, 53.6 ms at 140 (src/shared/gridEdit.ts:356, and :333 on ' +
+        'one tempo), so it drops them all; a step under an eighth passes there and is ' +
+        'dropped by withoutExcursions instead, as a part of 27 s, under MAX_EXCURSION_MS ' +
+        '(:374, :393, :425). Auto lays one tempo on the side after the step, 59 ms off over ' +
+        'the first 27 s where the program grid was on, so the judgement sets it aside as no ' +
+        'better (putsOffWhatWasOn, src/shared/gridAudit.ts:132; ' +
+        'src/renderer/src/lib/gridAdjust.ts:207): nothing is saved and no split is offered.',
     },
   },
   // A real track with an analog master that wanders some 10 ms either side of
@@ -339,12 +343,10 @@ const GRID_RECIPES: Recipe[] = [
         'outro (:73-75, :81). With 21 windows on the grid before the stretch the median reads ' +
         '-0.7 ms (:117-118), and the far end of the run makes the grid that is off for 69 % of ' +
         'the track partial at 146 ms (152 on the decimals), not shifted (:93-99, :119-120). ' +
-        'The editor at mid-track then saves the one tempo it lays at the playhead, 79.2 ms off ' +
-        'at p90 where the grid was 191.87: on that grid the kick test drops the 29 windows of ' +
-        'the two drops (src/main/beatGrid.ts:470-471), the first three and last two windows ' +
-        'are short runs (src/shared/gridAudit.ts:76-82), and the 28 left on the stretch read ' +
-        'at most 10.3 ms, which rounds to the tolerance (:119-120) and reads closer than 152 ' +
-        '(src/renderer/src/lib/gridAdjust.ts:197-206).',
+        'The one tempo the editor lays at the playhead at mid-track reads closer, 79.2 ms off ' +
+        'at p90 where the grid was 191.87, but puts the intro some 100 ms off where the ' +
+        'program grid was on, so it is set aside as no better and nothing is saved ' +
+        '(putsOffWhatWasOn, src/shared/gridAudit.ts:132).',
     },
   },
   // A real track with two minutes without a kick, the tempo ramping on both sides of it, so

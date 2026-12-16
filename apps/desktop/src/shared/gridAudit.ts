@@ -17,7 +17,9 @@ export type GridAuditPriority = 'high' | 'low' | 'renew'
 export type GridCheck =
   | { kind: 'unmeasured' }
   | { kind: 'tempo' }
-  | { kind: 'measured'; medianMs: number; sustainedMs: number }
+  // windows: every reading the check heard, on the line it was read against, kept for Auto to
+  // tell where along the track a fit moves the grid on or off the kicks.
+  | { kind: 'measured'; medianMs: number; sustainedMs: number; windows?: GridAudit['windows'] }
 
 export type GridVerdict =
   | { kind: 'shifted'; ms: number }
@@ -43,7 +45,8 @@ const median = (xs: number[]): number => {
 
 const folded = (ms: number, span: number): number => ms - Math.round(ms / span) * span
 
-function steadyWindows(audit: GridAudit, kicks: number[]): GridAudit['windows'] | null {
+// Each window's offset from the line it was read against, short runs and all.
+export function heardWindows(audit: GridAudit, kicks: number[]): GridAudit['windows'] | null {
   const { windows, total, periodMs } = audit
   if (windows.length < MIN_WINDOWS || windows.length < MIN_HEARD_SHARE * total) return null
   const half = periodMs / 2
@@ -64,9 +67,17 @@ function steadyWindows(audit: GridAudit, kicks: number[]): GridAudit['windows'] 
     offsets.push(wrapped)
   }
   const centre = Math.round(median(offsets) / half) * half
+  return windows.map(({ ms }, i) => ({
+    ms,
+    offsetMs: folded(anchors[i] + offsets[i] - centre - ms, periodMs),
+  }))
+}
+
+function steadyWindows(audit: GridAudit, kicks: number[]): GridAudit['windows'] | null {
+  const heard = heardWindows(audit, kicks)
+  if (heard === null) return null
   const runs: GridAudit['windows'][] = []
-  windows.forEach(({ ms }, i) => {
-    const offsetMs = folded(anchors[i] + offsets[i] - centre - ms, periodMs)
+  heard.forEach(({ ms, offsetMs }) => {
     const run = runs.at(-1)
     const last = run?.at(-1)
     const gapMs = last === undefined ? 0 : Math.max(0, ms - last.ms - STEADY_GAP_MS)
@@ -78,12 +89,12 @@ function steadyWindows(audit: GridAudit, kicks: number[]): GridAudit['windows'] 
   const outro = runs.length - 1
   const holdsNearTheLine = (run: GridAudit['windows']) =>
     run.length >= 2 * SUSTAINED_WINDOWS &&
-    Math.abs(median(run.map((w) => w.offsetMs))) <= periodMs / 8
+    Math.abs(median(run.map((w) => w.offsetMs))) <= audit.periodMs / 8
   return runs
     .filter(
       (run, i) =>
         run.length === longest ||
-        run.length >= KEPT_SHARE * windows.length ||
+        run.length >= KEPT_SHARE * heard.length ||
         (i === outro && holdsNearTheLine(run)),
     )
     .flat()
@@ -104,6 +115,41 @@ export function checkOfAudit(audit: GridAudit, kicks: number[], shiftMs = 0): Gr
     if (Math.abs(nearest) > Math.abs(sustainedMs)) sustainedMs = nearest
   }
   return { kind: 'measured', medianMs: median(kept), sustainedMs }
+}
+
+const withinTolerance = (ms: number, toleranceMs: number): boolean =>
+  Math.abs(Math.round(ms)) <= toleranceMs
+
+const nearestWindow = (windows: GridAudit['windows'], ms: number) =>
+  windows.reduce((a, b) => (Math.abs(b.ms - ms) < Math.abs(a.ms - ms) ? b : a))
+
+// A fit can read closer over the track and still put off the kicks a stretch the grid it
+// replaces had on them: laid on the music after a jump in the recording, it leaves the intro
+// before the jump off, and that short run is dropped from its sustained reading. The intro is
+// where a DJ mixes in. Each reading after is set against the reading before nearest it, and
+// only when that one has no nearer reading after, so a stretch with no reading before is never
+// taken as one that was on.
+export function putsOffWhatWasOn(
+  before: GridCheck,
+  after: GridCheck,
+  toleranceMs: number,
+): boolean {
+  if (before.kind !== 'measured' || after.kind !== 'measured') return false
+  const was = before.windows ?? []
+  const now = after.windows ?? []
+  if (was.length === 0) return false
+  let run = 0
+  for (const w of now) {
+    const then = nearestWindow(was, w.ms)
+    const paired = nearestWindow(now, then.ms) === w
+    const broken =
+      paired &&
+      withinTolerance(then.offsetMs, toleranceMs) &&
+      !withinTolerance(w.offsetMs, toleranceMs)
+    run = broken ? run + 1 : 0
+    if (run >= SUSTAINED_WINDOWS) return true
+  }
+  return false
 }
 
 export function auditNear(

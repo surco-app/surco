@@ -6,7 +6,7 @@ import { heardStoredGrid, readCueWaveDetail, readTrackCues } from '../../main/re
 import type { openRekordboxDb } from '../../main/rekordboxDb'
 import { sameClockAudit, sameClockFit } from '../../main/sameClockGrid'
 import { adjustGrid, type GridAdjustResult } from '../../renderer/src/lib/gridAdjust'
-import { beatsKey, measuredCheckOf } from '../../renderer/src/lib/gridAuditCheck'
+import { beatsKey, judgedCheckOf } from '../../renderer/src/lib/gridAuditCheck'
 import { acceptOnDraft, dropsOnGrid, withoutCallInBar } from '../../shared/autoMarkAccept'
 import { quantizePoints, withCutFirstBeat } from '../../shared/cueBeats'
 import { beatsOfDraft, startDraft, wantedOfDraft } from '../../shared/cueDraft'
@@ -607,7 +607,7 @@ async function batchPass(
 }> {
   const kicks = grid.map((b) => b.ms)
   const checkOf = async (beats: number[], on = kicks, asWritten = false) =>
-    measuredCheckOf(await heard.auditOf(beats, asWritten), on)
+    judgedCheckOf(await heard.auditOf(beats, asWritten), on)
   const before = await checkOf(kicks)
   const verdict: Verdict =
     before === null ? 'unmeasured' : (gridVerdictOf(before, TOLERANCE_MS)?.kind ?? 'fine')

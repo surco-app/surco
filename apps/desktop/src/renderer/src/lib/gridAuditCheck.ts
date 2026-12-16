@@ -3,6 +3,7 @@ import {
   type GridAudit,
   type GridAuditPriority,
   type GridCheck,
+  heardWindows,
 } from '../../../shared/gridAudit'
 
 type Heard = (contentId: string, beats: number[], audit: GridAudit | null) => void
@@ -37,6 +38,14 @@ export function measuredCheckOf(audit: GridAudit | null, kicks: number[]): GridC
   return check.kind === 'unmeasured' ? null : check
 }
 
+// The check with each window it heard, to tell where along the track a fit moves the grid. The
+// list keeps a check for every track and needs no windows.
+export function judgedCheckOf(audit: GridAudit | null, kicks: number[]): GridCheck | null {
+  const check = measuredCheckOf(audit, kicks)
+  if (!audit || check?.kind !== 'measured') return check
+  return { ...check, windows: heardWindows(audit, kicks) ?? [] }
+}
+
 // What Auto judges on. A reading an older detector left, handed back when the file cannot be
 // heard now, is no reading to save on with nobody looking.
 export async function auditCheckOf(
@@ -47,7 +56,7 @@ export async function auditCheckOf(
   asWritten = false,
 ): Promise<GridCheck | null> {
   const audit = await gridAuditOf(contentId, beats, priority, asWritten).catch(() => null)
-  return measuredCheckOf(audit?.stale ? null : audit, kicks)
+  return judgedCheckOf(audit?.stale ? null : audit, kicks)
 }
 
 export function beatsKey(beats: number[]): string {

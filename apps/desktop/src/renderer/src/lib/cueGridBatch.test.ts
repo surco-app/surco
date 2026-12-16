@@ -832,6 +832,25 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     expect(entryOf('201')).toMatchObject({ state: { kind: 'aside', reason: { kind: 'split' } } })
   })
 
+  // The recording jumps 60 ms late 27 s in, and the program's grid is on the kicks before it.
+  // The fit follows the music after the jump: saved, the intro a DJ mixes in on, right before,
+  // would sit 60 ms off.
+  it('leaves as it is, in To review, a grid the fit would put off the kicks where it was on them', async () => {
+    const jumped: GridFit = {
+      bpm: BPM,
+      firstMs: 60,
+      phases: Array.from({ length: 45 }, (_, i) => {
+        const ms = 3300 + i * 6600
+        return { ms, firstMs: ms < 27000 ? 0 : 60 }
+      }),
+    }
+    const { client, save } = saving({ '201': readOn('201', FITTED) }, { fits: { '201': jumped } })
+    await runGridBatch(client, [targetOf('201')], settings)
+    expect(save).not.toHaveBeenCalled()
+    expect([...unsavedCueTracks()]).toEqual([])
+    expect(entryOf('201')).toMatchObject({ state: { kind: 'aside', reason: { kind: 'noBetter' } } })
+  })
+
   it('leaves an entry for each track the batch set aside, with its reason', async () => {
     const { client } = saving({ '201': readOn('201', LATE), '203': readOn('203', CLUB_ROBBERS) })
     window.api.cues.gridFit = vi.fn<Api['cues']['gridFit']>(async (id) =>
