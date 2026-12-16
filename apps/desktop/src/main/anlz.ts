@@ -51,6 +51,35 @@ export function beatGrid(dat: Buffer): Beat[] {
   return beats
 }
 
+// rekordbox lays each beat on a whole sample and keeps its time in two places: the millisecond
+// floored in PQTZ, and the microseconds below it in PQT2 of the EXT file, one u16 per beat. These
+// are the beats to hear a stored grid on; PQTZ alone still says which grid it is. A PQT2 whose
+// count, first or last beat is not PQTZ's (10 real tracks of 1,591) belongs to another grid, and
+// rekordbox empties it on a grid the DJ locks: PQTZ is heard alone then.
+export function heardBeats(dat: Buffer, ext: Buffer | null): number[] {
+  const stored = beatGrid(dat).map((b) => b.ms)
+  const micros = ext ? beatMicros(ext, stored) : null
+  return micros ? stored.map((ms, i) => ms + micros[i] / 1000) : stored
+}
+
+function beatMicros(ext: Buffer, stored: number[]): number[] | null {
+  const s = anlzSections(ext).find((x) => x.tag === 'PQT2')
+  if (!s || s.length < 44 || stored.length === 0) return null
+  const from = ext.readUInt32BE(s.start + 4)
+  const count = ext.readUInt32BE(s.start + 40)
+  if (count !== stored.length || from + count * 2 > s.length) return null
+  const firstMs = ext.readUInt32BE(s.start + 28)
+  const lastMs = ext.readUInt32BE(s.start + 36)
+  if (firstMs !== stored[0] || lastMs !== stored[count - 1]) return null
+  const micros: number[] = []
+  for (let i = 0; i < count; i++) {
+    const us = ext.readUInt16BE(s.start + from + i * 2)
+    if (us > 999) return null
+    micros.push(us)
+  }
+  return micros
+}
+
 // The tiny preview rekordbox draws in its browser (PWAV: 400 columns, height in the low five
 // bits). Reduced by maximum so a short peak survives at the export list's size.
 export function wavePreview(dat: Buffer, bars = 100): number[] | null {
