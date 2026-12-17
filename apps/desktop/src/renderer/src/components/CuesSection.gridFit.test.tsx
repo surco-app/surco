@@ -981,6 +981,24 @@ describe('Auto judging the fit before it touches the grid', () => {
     said('cueJump', /A cue would move \d+ ms/)
   })
 
+  // A grid moved 45 ms late by hand and saved has its first beat at 43.4 ms; the line Auto puts
+  // back before it falls at -1.6 ms. The press showed «Cuadrada» while rekordbox refused the
+  // save of the cue it carried before 0:00. Nothing is laid or saved, and the slot says why.
+  it('leaves the grid as it is when the fit would carry a cue before the start of the track', async () => {
+    const period = 60000 / 128
+    const grid = Array.from({ length: 760 }, (_, i) => ({
+      ms: Math.round(43.4 + i * period),
+      beat: (i % 4) + 1,
+    }))
+    const { save } = setup(
+      { bpm: 128, firstMs: -1.6 },
+      { ...READ, grid, cues: [{ id: 'c1', ms: grid[0].ms, kind: 1, color: 0 }] },
+    )
+    await pressed()
+    await untouched(save)
+    said('cueJump', /A cue would move \d+ ms/)
+  })
+
   it('leaves the grid as it is when Surco hears another tempo, and says which', async () => {
     const { save } = setup({ bpm: 160, firstMs: 46 })
     await pressed()
