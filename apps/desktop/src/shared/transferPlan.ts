@@ -51,7 +51,10 @@ export interface TransferInput {
   to: DjProgram
   tracks: TransferSourceTrack[]
   playlists: TransferPlaylist[]
-  inDestination: Map<string, { contentId: string; fingerprint: string; gridFingerprint: string }>
+  inDestination: Map<
+    string,
+    { contentId: string; fingerprint: string; gridFingerprint: string; analysed: boolean }
+  >
   ambiguous: Set<string>
   existingPlaylists: Set<string>
 }
@@ -60,6 +63,20 @@ export interface CarriedTrack {
   path: string
   wanted: WantedCue[]
   grid?: EditableGrid
+  // Added to the destination's collection only: nothing of it can be written there yet.
+  bare?: true
+}
+
+// What each writer takes on a track its program has not analysed, which every track Surco
+// has just added is. Engine refuses any cue there (engineCuesWrite); rekordbox refuses a grid,
+// which goes into the analysis files only its analysis makes (planCuesOp). Serato's and
+// VirtualDJ's writers take no grid on any track.
+export const ON_UNANALYSED: Record<DjProgram, { cues: boolean; grid: boolean }> = {
+  rekordbox: { cues: true, grid: false },
+  traktor: { cues: true, grid: true },
+  engine: { cues: false, grid: false },
+  serato: { cues: true, grid: false },
+  virtualdj: { cues: true, grid: false },
 }
 
 export interface TransferPlan {
@@ -72,6 +89,8 @@ export interface TransferPlan {
     unreadable: string[]
     ambiguous: string[]
     noGrid: string[]
+    // Travel without cues until the destination analyses them.
+    unanalysed: string[]
     calls: number
     slots: number
   }
@@ -137,7 +156,15 @@ export function transferPlanner(input: TransferInput): {
     added: [],
     playlists: [],
     counts: { tracks: 0, existing: 0, added: 0, playlists: input.playlists.length },
-    warnings: { missing: [], unreadable: [], ambiguous: [], noGrid: [], calls: 0, slots: 0 },
+    warnings: {
+      missing: [],
+      unreadable: [],
+      ambiguous: [],
+      noGrid: [],
+      unanalysed: [],
+      calls: 0,
+      slots: 0,
+    },
   }
   const seen = new Set<string>()
   const add = (source: TransferSourceTrack): void => {
@@ -158,19 +185,32 @@ export function transferPlanner(input: TransferInput): {
     // Named, so the DJ is told which program's clock is still to be measured.
     if (source.leadFrom === null || source.leadTo === null)
       throw new Error(`unmeasured-clock:${source.leadFrom === null ? input.from : input.to}`)
+    const there = input.inDestination.get(source.path)
+    const takes = there?.analysed ? { cues: true, grid: true } : ON_UNANALYSED[to]
+    if (!takes.cues) {
+      plan.warnings.unanalysed.push(source.path)
+      if (!there) plan.added.push({ path: source.path, wanted: [], bare: true })
+      return
+    }
     const shiftMs = source.leadTo - source.leadFrom
     const { wanted, calls, slots } = carryCues(source.cues.cues, to, shiftMs)
     plan.warnings.calls += calls
     plan.warnings.slots += slots
-    const { grid, warn } = carryGrid(source.path, source.cues, to, shiftMs)
-    if (warn) plan.warnings.noGrid.push(source.path)
+    const carriedGrid = carryGrid(source.path, source.cues, to, shiftMs)
+    const grid = takes.grid ? carriedGrid.grid : undefined
+    if (carriedGrid.warn || (carriedGrid.grid && !grid)) plan.warnings.noGrid.push(source.path)
     const carried: CarriedTrack = { path: source.path, wanted, ...(grid ? { grid } : {}) }
-    const there = input.inDestination.get(source.path)
-    if (there) plan.existing.push({ ...carried, ...there })
-    else plan.added.push(carried)
+    if (there) {
+      const { contentId, fingerprint, gridFingerprint } = there
+      plan.existing.push({ ...carried, contentId, fingerprint, gridFingerprint })
+    } else plan.added.push(carried)
   }
   const done = (): TransferPlan => {
-    const carried = new Set([...plan.existing, ...plan.added].map((t) => t.path))
+    // A track the destination holds unanalysed is not written, but it is there to be listed.
+    const carried = new Set([
+      ...[...plan.existing, ...plan.added].map((t) => t.path),
+      ...plan.warnings.unanalysed,
+    ])
     plan.playlists = input.playlists.map((p) => ({
       path: p.path,
       tracks: p.tracks.filter((path) => carried.has(path)),
@@ -178,7 +218,7 @@ export function transferPlanner(input: TransferInput): {
     }))
     plan.counts.existing = plan.existing.length
     plan.counts.added = plan.added.length
-    plan.counts.tracks = plan.existing.length + plan.added.length
+    plan.counts.tracks = carried.size
     return plan
   }
   return { add, done }

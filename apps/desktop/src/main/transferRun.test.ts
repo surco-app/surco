@@ -54,7 +54,15 @@ const plan = (over: Partial<TransferPlan> = {}): TransferPlan => ({
   added: [{ path: '/m/b.mp3', wanted: [{ ms: 2000, kind: 2, color: null }], grid: GRID }],
   playlists: [],
   counts: { tracks: 2, existing: 1, added: 1, playlists: 0 },
-  warnings: { missing: [], unreadable: [], ambiguous: [], noGrid: [], calls: 0, slots: 0 },
+  warnings: {
+    missing: [],
+    unreadable: [],
+    ambiguous: [],
+    noGrid: [],
+    unanalysed: [],
+    calls: 0,
+    slots: 0,
+  },
   ...over,
 })
 
@@ -259,25 +267,6 @@ describe('createTransferRunner', () => {
     ])
   })
 
-  it('tells which tracks it brings with their grid, only into its own program and while it runs', async () => {
-    const { runner, apply } = setup()
-    await runner.start(
-      plan({
-        added: [
-          { path: '/m/b.mp3', wanted: [], grid: GRID },
-          { path: '/m/c.mp3', wanted: [] },
-        ],
-      }),
-      'rekordbox',
-    )
-    expect(runner.carriesGrid('rekordbox', '/m/b.mp3')).toBe(true)
-    expect(runner.carriesGrid('rekordbox', '/m/c.mp3')).toBe(false)
-    expect(runner.carriesGrid('traktor', '/m/b.mp3')).toBe(false)
-    await apply('rekordbox')
-    await apply('rekordbox')
-    expect(runner.carriesGrid('rekordbox', '/m/b.mp3')).toBe(false)
-  })
-
   it('adds through the libraryTrackOps shape, without rekordbox facts, in the other programs', async () => {
     const { runner, enqueued } = setup()
     await runner.start(plan(), 'traktor')
@@ -334,6 +323,18 @@ describe('createTransferRunner', () => {
       refused: [],
       refusedPlaylists: [],
     })
+  })
+
+  // Engine refuses cues on a track it has not analysed, so one added bare gets no cue write.
+  it('queues no cues in pass 2 for a track added bare, and finishes', async () => {
+    const { runner, enqueued, apply, events } = setup()
+    await runner.start(
+      plan({ existing: [], added: [{ path: '/m/b.flac', wanted: [], bare: true }] }),
+      'engine',
+    )
+    await apply('engine')
+    expect(enqueued).toHaveLength(1)
+    expect(events.at(-1)).toMatchObject({ phase: 'done', notFound: [], refused: [] })
   })
 
   it('lists a new track the program does not hold after pass 1 as not found', async () => {
@@ -596,15 +597,6 @@ describe('createTransferRunner', () => {
     next.queued.push(...first.queued)
     await next.runner.resume()
     expect(next.events).toEqual([{ phase: 'waiting', to: 'rekordbox', tracks: 2, copied: false }])
-  })
-
-  // Main asks before resume() has run, as the queue settles at launch.
-  it('tells the grids a pending transfer carries before it is resumed', async () => {
-    const saved = { text: null as string | null }
-    const first = setup({ running: true }, saved)
-    await first.runner.start(plan(), 'rekordbox')
-    const next = setup({ running: true }, saved)
-    expect(next.runner.carriesGrid('rekordbox', '/m/b.mp3')).toBe(true)
   })
 
   it('on the next start waits for pass 2 when its ops were queued before the quit', async () => {

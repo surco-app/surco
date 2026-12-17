@@ -52,6 +52,10 @@ const input = (over: Partial<TransferInput>): TransferInput => ({
   ...over,
 })
 
+// A track the destination holds and has analysed, so its cues and grid can be replaced.
+const held = (path: string, analysed = true) =>
+  new Map([[path, { contentId: 'dst-1', fingerprint: 'f', gridFingerprint: 'g', analysed }]])
+
 describe('carryCues', () => {
   it('drops CALLs into a program that has none and counts them', () => {
     const out = carryCues([row(1000, 0), row(2000, 0), row(3000, 0), row(4000, 1)], 'traktor', 0)
@@ -92,10 +96,13 @@ describe('carryCues', () => {
 describe('planTransfer', () => {
   it("carries a Traktor cue to rekordbox on rekordbox's clock", () => {
     const plan = planTransfer(
-      input({ tracks: [track('/m/a.mp3', { leadFrom: 0, leadTo: 51.18 })] }),
+      input({
+        tracks: [track('/m/a.mp3', { leadFrom: 0, leadTo: 51.18 })],
+        inDestination: held('/m/a.mp3'),
+      }),
     )
-    expect(plan.added[0].wanted).toEqual([{ ms: 30051, kind: 1, color: 3 }])
-    expect(plan.added[0].grid?.anchorMs).toBeCloseTo(151.18, 2)
+    expect(plan.existing[0].wanted).toEqual([{ ms: 30051, kind: 1, color: 3 }])
+    expect(plan.existing[0].grid?.anchorMs).toBeCloseTo(151.18, 2)
   })
 
   it('a track in five selected playlists is added once and listed in all five', () => {
@@ -133,7 +140,10 @@ describe('planTransfer', () => {
       input({
         tracks: [track('/m/a.mp3')],
         inDestination: new Map([
-          ['/m/a.mp3', { contentId: 'rb-9', fingerprint: 'f9', gridFingerprint: 'g9' }],
+          [
+            '/m/a.mp3',
+            { contentId: 'rb-9', fingerprint: 'f9', gridFingerprint: 'g9', analysed: true },
+          ],
         ]),
       }),
     )
@@ -205,8 +215,15 @@ describe('planTransfer', () => {
 
   it('a grid with tempo changes still travels to rekordbox, which takes zones', () => {
     const changing = track('/m/a.mp3', { cues: cuesOf([], { grid: changingBeats() }) })
-    const plan = planTransfer(input({ from: 'traktor', to: 'rekordbox', tracks: [changing] }))
-    expect(plan.added[0].grid?.zones).toHaveLength(1)
+    const plan = planTransfer(
+      input({
+        from: 'traktor',
+        to: 'rekordbox',
+        tracks: [changing],
+        inDestination: held('/m/a.mp3'),
+      }),
+    )
+    expect(plan.existing[0].grid?.zones).toHaveLength(1)
     expect(plan.warnings.noGrid).toEqual([])
   })
 
@@ -220,9 +237,13 @@ describe('planTransfer', () => {
 
   it('Engine takes a grid only on files whose clock it knows', () => {
     const plan = planTransfer(
-      input({ to: 'engine', tracks: [track('/m/a.mp3'), track('/m/b.flac')] }),
+      input({
+        to: 'engine',
+        tracks: [track('/m/a.mp3'), track('/m/b.flac')],
+        inDestination: new Map([...held('/m/a.mp3'), ...held('/m/b.flac')]),
+      }),
     )
-    expect(plan.added.map((t) => t.grid !== undefined)).toEqual([false, true])
+    expect(plan.existing.map((t) => t.grid !== undefined)).toEqual([false, true])
     expect(plan.warnings.noGrid).toEqual(['/m/a.mp3'])
   })
 
@@ -254,10 +275,68 @@ describe('planTransfer', () => {
     const changing = track('/m/a.flac', {
       cues: cuesOf([row(30000, 1)], { grid: changingBeats() }),
     })
-    const plan = planTransfer(input({ from: 'rekordbox', to: 'engine', tracks: [changing] }))
-    expect(plan.added[0].grid).toBeUndefined()
-    expect(plan.added[0].wanted).toEqual([{ ms: 30000, kind: 1, color: 3 }])
+    const plan = planTransfer(
+      input({
+        from: 'rekordbox',
+        to: 'engine',
+        tracks: [changing],
+        inDestination: held('/m/a.flac'),
+      }),
+    )
+    expect(plan.existing[0].grid).toBeUndefined()
+    expect(plan.existing[0].wanted).toEqual([{ ms: 30000, kind: 1, color: 3 }])
     expect(plan.warnings.noGrid).toEqual(['/m/a.flac'])
+  })
+
+  // Engine refuses any cue on a track it has not analysed, and every track Surco has just
+  // added is one: queued, its cues would only come back refused as changed.
+  it('a new track goes into Engine without cues and is listed until Engine analyses it', () => {
+    const plan = planTransfer(
+      input({
+        to: 'engine',
+        tracks: [track('/m/a.flac', { cues: cuesOf([row(1000, 0), row(2000, 9)]) })],
+        playlists: [{ path: ['Set'], tracks: ['/m/a.flac'] }],
+      }),
+    )
+    expect(plan.added).toEqual([{ path: '/m/a.flac', wanted: [], bare: true }])
+    expect(plan.warnings.unanalysed).toEqual(['/m/a.flac'])
+    expect(plan.counts).toMatchObject({ tracks: 1, added: 1 })
+    expect(plan.playlists[0].tracks).toEqual(['/m/a.flac'])
+    expect(plan.warnings).toMatchObject({ calls: 0, slots: 0, noGrid: [] })
+  })
+
+  it('a track Engine holds but never analysed is not written, only listed and kept in its playlists', () => {
+    const plan = planTransfer(
+      input({
+        to: 'engine',
+        tracks: [track('/m/a.flac')],
+        inDestination: held('/m/a.flac', false),
+        playlists: [{ path: ['Set'], tracks: ['/m/a.flac'] }],
+      }),
+    )
+    expect(plan.existing).toEqual([])
+    expect(plan.added).toEqual([])
+    expect(plan.warnings.unanalysed).toEqual(['/m/a.flac'])
+    expect(plan.counts).toMatchObject({ tracks: 1, existing: 0, added: 0 })
+    expect(plan.playlists[0].tracks).toEqual(['/m/a.flac'])
+  })
+
+  // rekordbox writes a grid into the track's analysis files, which only its analysis makes.
+  it('a new track goes into rekordbox with its cues but without its grid, which is listed', () => {
+    const plan = planTransfer(input({ to: 'rekordbox', tracks: [track('/m/a.mp3')] }))
+    expect(plan.added[0].wanted).toHaveLength(1)
+    expect(plan.added[0].grid).toBeUndefined()
+    expect(plan.warnings.noGrid).toEqual(['/m/a.mp3'])
+    expect(plan.warnings.unanalysed).toEqual([])
+  })
+
+  it('a new track goes into Traktor with its cues and its grid', () => {
+    const plan = planTransfer(
+      input({ from: 'rekordbox', to: 'traktor', tracks: [track('/m/a.mp3')] }),
+    )
+    expect(plan.added[0].wanted).toHaveLength(1)
+    expect(plan.added[0].grid).toBeDefined()
+    expect(plan.warnings.noGrid).toEqual([])
   })
 
   it('a skipped twin needs no measured clock, since nothing of it is written', () => {

@@ -237,6 +237,7 @@ export async function readTransfer(
         contentId,
         fingerprint: there.fingerprint,
         gridFingerprint: there.gridFingerprint,
+        analysed: there.analysed,
       })
     }
     await turn()

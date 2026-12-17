@@ -63,8 +63,6 @@ export interface TransferRunner {
   // The DJ discarded a program's queue or put back one of its copies, even with none of the
   // transfer's ops waiting at that moment.
   cleared(program: DjProgram): Promise<void>
-  // A track this transfer adds with its grid, which Surco's own analysis must leave alone.
-  carriesGrid(program: DjProgram, path: string): boolean
 }
 
 type Role =
@@ -168,15 +166,6 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     deps.moments.hold([to], false)
     held = false
   }
-  const gridded = new WeakMap<CarriedTrack[], Set<string>>()
-  const griddedIn = (r: Run): Set<string> => {
-    let paths = gridded.get(r.added)
-    if (!paths) {
-      paths = new Set(r.added.flatMap((t) => (t.grid ? [t.path] : [])))
-      gridded.set(r.added, paths)
-    }
-    return paths
-  }
   let turns: Promise<unknown> = Promise.resolve()
   const turn = <T>(task: () => Promise<T>): Promise<T> => {
     const next = turns.then(task)
@@ -184,24 +173,16 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     return next
   }
 
-  // Only this runner writes the file, so what it last read or wrote is what the file holds:
-  // carriesGrid asks once per added track and must not read the file each time.
-  let stored: { run: Run | null } | undefined
-  const save = (r: Run | null): void => {
-    deps.store.write(JSON.stringify({ version: 1, run: r }))
-    stored = { run: r }
-  }
+  const save = (r: Run | null): void => deps.store.write(JSON.stringify({ version: 1, run: r }))
 
   const load = (): Run | null => {
-    if (stored) return stored.run
     try {
       const text = deps.store.read()
-      stored = { run: text ? ((JSON.parse(text) as { run?: Run | null }).run ?? null) : null }
+      return text ? ((JSON.parse(text) as { run?: Run | null }).run ?? null) : null
     } catch (err) {
       log.warn(`transfer pending file unreadable, nothing resumed: ${String(err)}`)
-      stored = { run: null }
+      return null
     }
-    return stored.run
   }
 
   const cuesOp = (
@@ -265,6 +246,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
         r.notFound.push(track.path)
         continue
       }
+      if (track.bare) continue
       const cues = await deps.cues[r.to].trackCues(contentId)
       if (!cues) {
         unread(r, track.path)
@@ -703,10 +685,6 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
       }),
     discarded: (program, ops) => left(program, ops, true),
     dropped: (program, op) => left(program, [op], false),
-    carriesGrid: (program, path) => {
-      const r = run ?? load()
-      return r?.to === program && griddedIn(r).has(path)
-    },
     cleared: (program) =>
       turn(async () => {
         const r = run

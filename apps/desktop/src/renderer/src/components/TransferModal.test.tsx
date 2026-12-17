@@ -39,7 +39,15 @@ const plan = (over: Partial<TransferPlan> = {}): TransferPlan => ({
   added: [],
   playlists: [],
   counts: { tracks: 8012, existing: 7796, added: 216, playlists: 31 },
-  warnings: { missing: [], unreadable: [], ambiguous: [], noGrid: [], calls: 0, slots: 0 },
+  warnings: {
+    missing: [],
+    unreadable: [],
+    ambiguous: [],
+    noGrid: [],
+    unanalysed: [],
+    calls: 0,
+    slots: 0,
+  },
   ...over,
 })
 
@@ -158,6 +166,7 @@ describe('TransferModal choosing', () => {
           unreadable: ['/m/Locked.mp3'],
           ambiguous: ['/m/Twin.mp3', '/m/Twin2.mp3'],
           noGrid: [],
+          unanalysed: [],
           calls: 312,
           slots: 9,
         },

@@ -203,6 +203,28 @@ describe('readTransfer', () => {
     ])
   })
 
+  it('a track the destination holds but never analysed is planned as one it cannot write yet', async () => {
+    const engine: Library = {
+      tree: [],
+      playlists: {},
+      ids: { '/m/a.mp3': 'engine:7', '/m/b.mp3': 'engine:8' },
+    }
+    const deps = fakeDeps({ traktor, engine })
+    const read = deps.cues.engine.trackCues
+    deps.cues.engine = {
+      trackCues: async (id) => {
+        const cues = await read(id)
+        return cues && { ...cues, analysed: id === 'engine:8' }
+      },
+    }
+    const plan = await readTransfer(
+      { from: 'traktor', to: 'engine', paths: ['/m/a.mp3', '/m/b.mp3'] },
+      deps,
+    )
+    expect(plan.existing.map((t) => t.path)).toEqual(['/m/b.mp3'])
+    expect(plan.warnings.unanalysed).toEqual(['/m/a.mp3'])
+  })
+
   it('a file the source holds twice is reported ambiguous', async () => {
     const plan = await readTransfer(
       { from: 'traktor', to: 'rekordbox', paths: ['/m/a.mp3', '/m/b.mp3'] },
