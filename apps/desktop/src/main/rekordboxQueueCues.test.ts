@@ -420,12 +420,35 @@ describe('a batch over many tracks', () => {
       }),
     )
     const pause = vi.fn(async () => {})
-    const result = await applyRekordboxBatch(path, ops, { ...deps(), pause })
+    const result = await applyRekordboxBatch(path, ops, { ...deps(), pause, perWrite: 10_000 })
     expect(result.ok && result.wrote).toBe(true)
     expect(result.ok && result.outcomes.every((o) => o.applied)).toBe(true)
     expect(result.ok && result.outcomes.map((o) => o.id)).toEqual(ops.map((o) => o.id))
     expect([...before.values()].every((cues) => cues.length === 1)).toBe(true)
     expect([...liveOfAll(path).values()].every((cues) => cues.length === 0)).toBe(true)
     expect(pause).toHaveBeenCalledTimes(4)
+  })
+
+  // A cue save rewrites rows all over the table, and committing 400 of them alone took over
+  // 100 ms: a batch of saves goes in smaller writes than one of new tracks.
+  it('writes fewer cue saves at a time than new tracks', async () => {
+    const path = await bigCollection()
+    const before = liveOfAll(path)
+    const ops = Array.from(
+      { length: 4 },
+      (_, i): CuesOp => ({
+        id: `c${i}`,
+        kind: 'cues',
+        contentId: idOf(i),
+        path: `/Volumes/Public/Music/Big ${i}.wav`,
+        label: `Big ${i}`,
+        wanted: [],
+        fingerprint: cueFingerprint(before.get(idOf(i)) ?? []),
+      }),
+    )
+    const writes = vi.fn()
+    const result = await applyRekordboxBatch(path, ops, { ...deps(), perWrite: 6, onWrite: writes })
+    expect(result.ok && result.outcomes.every((o) => o.applied)).toBe(true)
+    expect(writes).toHaveBeenCalledTimes(2)
   })
 })

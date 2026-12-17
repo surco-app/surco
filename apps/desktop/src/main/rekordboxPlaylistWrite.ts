@@ -918,13 +918,18 @@ function needsNode(planned: Planned): boolean {
   return planned.op.edit.kind === 'create'
 }
 
-// Measured at 8.000 tracks: a write takes about 0,11 ms per new track, 0,17 ms per cue save
-// and 13 ms per playlist of 300, so 400 keeps each write under 100 ms of the main process.
+// Measured with the transfer scenario: 400 new tracks take about 40 ms of SQLite, and a
+// playlist of 300 about 15 ms plus 25 ms to close; 400 cue saves take 65 ms and their commit
+// another 115 ms, since each rewrites rows all over the table. Weighed so, each write stays
+// under 100 ms of the main process.
 const PER_WRITE = 400
+const CUES_WEIGHT = 3
 
 // What an op weighs in a write: one row, and one more per track a playlist edit links.
-const weightOf = (op: QueueOp): number =>
-  1 + (op.kind === 'edit' && 'tracks' in op.edit ? (op.edit.tracks?.length ?? 0) : 0)
+const weightOf = (op: QueueOp): number => {
+  if (op.kind === 'cues') return CUES_WEIGHT
+  return 1 + (op.kind === 'edit' && 'tracks' in op.edit ? (op.edit.tracks?.length ?? 0) : 0)
+}
 
 // The write is one synchronous SQLite transaction: over a transfer's thousands of ops it held
 // Surco still for over a second. A bigger batch goes in several writes, each whole and each
