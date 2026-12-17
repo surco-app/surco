@@ -1312,6 +1312,31 @@ describe('createTransferRunner', () => {
     expect(next.restore).not.toHaveBeenCalled()
   })
 
+  // A copy listed only after the transfer ended was taken for a later write: restoring it would
+  // say undone and leave the transfer's tracks and playlists in the program.
+  it('never takes a copy listed after it ended for the one its first write took', async () => {
+    const { runner, apply, w, restore, events } = setup()
+    await runner.start(plan(), 'rekordbox')
+    await apply('rekordbox')
+    await apply('rekordbox')
+    expect(events.at(-1)).toMatchObject({ phase: 'done' })
+    w.copies = [copyAt('later', 5000)]
+    await expect(runner.undo()).resolves.toEqual({ ok: false, reason: 'not-found' })
+    expect(restore).not.toHaveBeenCalled()
+  })
+
+  it('never takes a copy listed after it failed for the one its first write took', async () => {
+    const { runner, apply, w, restore } = setup({ treeFails: true })
+    await runner.start(
+      plan({ playlists: [{ path: ['Peak'], tracks: ['/m/a.mp3'], replaces: false }] }),
+      'rekordbox',
+    )
+    await apply('rekordbox')
+    w.copies = [copyAt('later', 5000)]
+    await expect(runner.undo()).resolves.toEqual({ ok: false, reason: 'not-found' })
+    expect(restore).not.toHaveBeenCalled()
+  })
+
   // Its copy pruned by later ones, a transfer that wrote cannot be undone, nor called cancelled.
   it('answers not-found, not cancelled, for a transfer that wrote once its copy is gone', async () => {
     const { runner, apply, queued } = setup()

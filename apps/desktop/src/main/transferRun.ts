@@ -122,7 +122,8 @@ interface Run {
   wrote?: true
 }
 
-type Undoable = Pick<Run, 'to' | 'startedAt' | 'copyId'>
+// sealed: the run ended, so a copy listed after it was taken for some later write.
+type Undoable = Pick<Run, 'to' | 'startedAt' | 'copyId'> & { sealed?: true }
 
 const keyOf = (path: string[]): string => path.join('\u0000')
 
@@ -374,7 +375,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
   // Whatever moment took it, as the queue pill or a cue save open their own: the oldest copy
   // since the start predates every write of the transfer.
   const pin = async (r: Undoable): Promise<void> => {
-    if (r.copyId) return
+    if (r.copyId || r.sealed) return
     const copies = await deps.copies(r.to).catch((err) => {
       log.warn(`transfer could not list the copies of ${r.to}: ${String(err)}`)
       return []
@@ -391,9 +392,10 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     ...(r.copyId ? { copyId: r.copyId } : {}),
   })
 
-  const finish = (r: Run): void => {
+  const finish = async (r: Run): Promise<void> => {
+    await pin(r)
     run = null
-    last = undoable(r)
+    last = { ...undoable(r), sealed: true }
     save(null)
     release(r.to)
     deps.emit({
@@ -464,7 +466,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     const back = reason === 'discarded' ? [] : stillReplaced(r)
     end(r)
     if (back.length > 0) deps.queue(r.to).enqueue(back)
-    if (!wrote) last = null
+    last = wrote ? { ...undoable(r), sealed: true } : null
     const landed = r.tracks + (r.step === 0 ? (r.arrived ?? 0) : 0)
     deps.emit({
       phase: 'failed',
@@ -541,7 +543,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
       await fail(r, 'unreadable')
       return
     }
-    finish(r)
+    await finish(r)
   }
 
   const hear = async (r: Run, roles: Role[]): Promise<void> => {
