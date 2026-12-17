@@ -1428,6 +1428,20 @@ describe('the beat grid in the draft', () => {
     expect(back.past).toEqual(start.past)
   })
 
+  it('leaves the cue the DJ placed before a fit that lands on the grid already there, since that fit is still its own step', () => {
+    const grid = { bpm: 120, anchorMs: 0 }
+    const start = startDraft([], 'mine', [], grid)
+    const placed = run(start, { type: 'mark-drop', ms: bar(32) })
+    const accepted = run(
+      placed,
+      { type: 'fit-grid', grid, beats: beats.map((b) => b) },
+      { type: 'batch', actions: [{ type: 'mark-drop', ms: bar(64) }], joinLast: true },
+    )
+    const back = run(accepted, { type: 'undo' })
+    expect(back.cues).toBe(placed.cues)
+    expect(draftDrops(back.cues)).toEqual([bar(32)])
+  })
+
   it('carries the cues that sat on the old grid to the same beat of the new one, since a flow placed them on that grid', () => {
     const moved = run(onBeats(OPEN_UP, [0, 64, 128]), {
       type: 'set-grid',
