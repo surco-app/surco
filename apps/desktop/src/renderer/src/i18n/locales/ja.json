@@ -3884,7 +3884,7 @@
     },
     "description": {
       "solo-drops": "各ドロップに CALL",
-      "frases-rekordbox": "さらにアウトロの始まりに CALL",
+      "frases-rekordbox": "各ドロップに CALL、アウトロの始まりにホットキュー",
       "mix-in-32": "8 小節前にホットキュー",
       "mix-in": "16 小節前にホットキュー",
       "despues-del-drop": "16 小節後にホットキュー",

@@ -182,10 +182,10 @@ function originsOf(rule: CueRule, track: FlowTrack, drops: number[]): number[] {
     const bar = lastBarOf(track)
     return bar === null ? [] : [bar]
   }
-  return track.phrases
-    .filter((p) => p.kind === rule.from)
+  const phrases = [...track.phrases].sort((a, b) => a.ms - b.ms)
+  return phrases
+    .filter((p, i) => p.kind === rule.from && !(rule.firstOfRun && phrases[i - 1]?.kind === p.kind))
     .map((p) => p.ms)
-    .sort((a, b) => a - b)
 }
 
 function startsStrongRun(strong: StrongPart[], ms: number): boolean {

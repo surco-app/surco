@@ -27,6 +27,8 @@ export interface CueRule {
   // Opt-in, so a rule saved before it places what it always did: no cue after the last beat
   // that sounds, where the program tells it.
   inMusic?: true
+  // Opt-in too: rekordbox may split one outro into phrases in a row, and only the first starts it.
+  firstOfRun?: true
 }
 
 export interface ForeignRule {
@@ -174,7 +176,9 @@ export const CALLS_ONLY: CueFlow = { id: 'calls-only', name: '', markPoint: true
 export const DROPS_ONLY: CueFlow = { id: 'solo-drops', name: '', markPoint: true, rules: [] }
 
 // Only rekordbox analyses phrases: on a track without them the rule finds no outro and the
-// drops keep their CALLs, with nothing to say it failed.
+// drops keep their CALLs, with nothing to say it failed. The outro gets the red hot cue of the
+// way out and not a CALL, since Surco reads a lone CALL as a drop and another flow would count a
+// mix-in cue back from it.
 export const REKORDBOX_PHRASES: CueFlow = {
   id: 'frases-rekordbox',
   name: '',
@@ -186,9 +190,10 @@ export const REKORDBOX_PHRASES: CueFlow = {
       bars: 0,
       repeat: 1,
       when: 'always',
-      place: 'call',
-      color: { fixed: 22 },
+      place: 'hot',
+      color: { fixed: 42 },
       inMusic: true,
+      firstOfRun: true,
     },
   ],
 }
@@ -477,6 +482,7 @@ function ruleOf(value: unknown): CueRule | null {
     ...(gap === undefined ? {} : { gap }),
     ...(whenEach.length === 0 ? {} : { whenEach }),
     ...(r.inMusic === true ? { inMusic: true as const } : {}),
+    ...(r.firstOfRun === true ? { firstOfRun: true as const } : {}),
   }
 }
 

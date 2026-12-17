@@ -6,6 +6,7 @@ import {
   type CueFlow,
   type CueRule,
   DROPS_ONLY,
+  MIX_IN,
   MY_FLOW,
   ONE_AT_32,
   REKORDBOX_PHRASES,
@@ -583,8 +584,48 @@ describe('the shipped flows on the example track', () => {
     expect(marks(DROPS_ONLY)).toEqual([call(DROPS[0]), call(DROPS[1])])
   })
 
-  it('adds a CALL where rekordbox says the outro starts with Frases de rekordbox', () => {
-    expect(marks(REKORDBOX_PHRASES)).toEqual([call(DROPS[0]), call(DROPS[1]), call(OUTRO)])
+  // A hot cue, not a CALL: Surco reads a lone CALL as a drop, and another flow would count a
+  // mix-in cue back from the outro.
+  it('adds a red hot cue where rekordbox says the outro starts with Frases de rekordbox', () => {
+    expect(marks(REKORDBOX_PHRASES)).toEqual([call(DROPS[0]), call(DROPS[1]), hot(OUTRO, 1, 42)])
+  })
+
+  it('marks only where the outro starts when rekordbox splits it into two phrases in a row', () => {
+    const split = [...phrases, { ms: OUTRO + 16 * BAR_MS, kind: 'outro' as const }]
+    expect(marks(REKORDBOX_PHRASES, split)).toEqual([
+      call(DROPS[0]),
+      call(DROPS[1]),
+      hot(OUTRO, 1, 42),
+    ])
+  })
+
+  it('still counts from every phrase of a run for a flow of the DJ, as it did before', () => {
+    const each = flow(rule({ from: 'outro', bars: 0, when: 'always', place: 'call' }))
+    const split = [...phrases, { ms: OUTRO + 16 * BAR_MS, kind: 'outro' as const }]
+    expect(evaluateFlow(each, { beats, drops: [], strong: [], phrases: split }).cues).toHaveLength(
+      2,
+    )
+  })
+
+  it('leaves another flow nothing to add before the outro on a track marked with Frases de rekordbox', () => {
+    const existing = marks(REKORDBOX_PHRASES).map((c, i) => ({ id: `c${i}`, ...c }))
+    const drops = findDrops(
+      existing.filter((c) => c.kind === 0).map((c) => c.ms),
+      existing.filter((c) => c.kind !== 0).map((c) => c.ms),
+    )
+    const out = flowOutcome({
+      existing,
+      drops,
+      previousDrops: drops,
+      beats,
+      strong: [],
+      phrases,
+      flow: MIX_IN,
+      previousFlow: REKORDBOX_PHRASES,
+      soundFromMs: 0,
+    })
+    if (out.status !== 'plan') throw new Error(out.status)
+    expect(out.wanted.filter((c) => c.ms > DROPS[1] && c.ms < OUTRO)).toEqual([])
   })
 
   it('still puts the drop CALLs with Frases de rekordbox on a track rekordbox has no phrases for', () => {

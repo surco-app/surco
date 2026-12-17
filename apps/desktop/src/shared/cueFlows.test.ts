@@ -291,6 +291,21 @@ describe('normalizeCueFlows', () => {
     )
   })
 
+  it('keeps a phrase rule that counts a run of phrases once only when it says so with true', () => {
+    const base = { ...ONE_AT_32.rules[0], from: 'outro' }
+    const flows = normalizeCueFlows([
+      {
+        id: 'x',
+        name: 'A',
+        rules: [
+          { ...base, firstOfRun: true },
+          { ...base, firstOfRun: 1 },
+        ],
+      },
+    ])
+    expect(flows.find((f) => f.id === 'x')?.rules).toEqual([{ ...base, firstOfRun: true }, base])
+  })
+
   it('keeps a rule that stays inside the music only when it says so with true', () => {
     const base = ONE_AT_32.rules[0]
     const flows = normalizeCueFlows([

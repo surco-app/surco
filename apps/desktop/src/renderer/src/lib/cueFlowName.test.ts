@@ -59,7 +59,7 @@ describe('flowDescription', () => {
     await i18n.changeLanguage('en')
     expect(BUNDLED_FLOWS.map((f) => flowDescription(f, es))).toEqual([
       'Un CALL en cada drop',
-      'Y un CALL donde empieza el outro',
+      'Un CALL en cada drop y un hot cue donde empieza el outro',
       'Hot cue 8 compases antes',
       'Hot cue 16 compases antes',
       'Hot cue 16 compases después',
