@@ -57,7 +57,7 @@ describe('ReplacedPill', () => {
     expect(screen.getByTestId('cues-replaced-pill')).toHaveTextContent('not moved')
     // The DJ is told why the cues are missing: they stayed in the removed copy, not that Surco
     // could not compare the two files, which it did.
-    const why = "Serato's cues stayed in the copy you removed. Set them again."
+    const why = "Serato's cues stayed in the removed copy."
     expect(screen.getByTestId('cues-replaced-reason')).toHaveTextContent(why)
     expect(screen.getByTestId('cues-replaced-notice')).toHaveTextContent(why)
     expect(screen.getByTestId('cues-replaced-reason')).not.toHaveTextContent(

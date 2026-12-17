@@ -1528,7 +1528,7 @@
         "noMatch": "O Surco não conseguiu comparar os dois arquivos. Ouça os cues.",
         "drift": "O início e o fim se moveram de forma diferente. Ouça os cues.",
         "unreadable": "Não foi possível ler o arquivo antigo. Ouça os cues.",
-        "cuesLeftBehind": "Os cues do Serato ficaram na cópia que você removeu. Coloque-os de novo.",
+        "cuesLeftBehind": "Os cues do Serato ficaram na cópia removida.",
         "lined": "alinhados",
         "linedNotice": "O arquivo novo está alinhado com o antigo.",
         "offByLater": "O áudio novo começa {{ms}} ms depois. Ouça os cues.",
