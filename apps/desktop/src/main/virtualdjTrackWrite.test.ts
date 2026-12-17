@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
@@ -394,6 +395,21 @@ describe('applyVirtualdjBatch with a converted track', () => {
       applied: false,
       notices: [{ code: 'disk-unknown', track: 'Plastic Dreams' }],
     })
+  })
+
+  // No database where VirtualDJ keeps the boot disk's tracks: VirtualDJ has no library there
+  // yet, and the file, which reads fine, is not the reason.
+  it('refuses a track at home with no home database for its disk, not for its file', () => {
+    const lib = library()
+    const file = lib.track('Pray.flac')
+    rmSync(join(lib.dir, 'database.xml'))
+    const outcome = applyVirtualdjTrack(
+      createVirtualdjDraft(),
+      added(file),
+      lib.roots(),
+      lib.volumes,
+    )
+    expect(outcome).toMatchObject({ applied: false, notices: [{ code: 'disk-unknown' }] })
   })
 
   it('says a track whose file is gone was not found, not that it could not be read', async () => {

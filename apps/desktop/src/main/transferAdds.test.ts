@@ -22,6 +22,7 @@ const deps = (over: Partial<Parameters<typeof addsOnFor>[0]> = {}) => ({
   volumes: join(tmpdir(), 'surco-transfer-adds-no-volumes'),
   seratoRoots: () => [],
   volumeName: async (mount: string) => mount,
+  bootVolume: () => 'Macintosh HD',
   traktorNml: () => nmlWith(['C:', '68d949fd']),
   engineLibraryDir: () => 'C:\\Users\\dj\\Music\\Engine Library',
   virtualdjRoots: () => [
@@ -30,6 +31,36 @@ const deps = (over: Partial<Parameters<typeof addsOnFor>[0]> = {}) => ({
   ],
   ...over,
 })
+
+// A Mac whose home holds a Serato library and a VirtualDJ database, both as the writers read
+// them, with drives mounted in a folder of its own.
+function mac(over: Partial<Parameters<typeof addsOnFor>[0]> = {}) {
+  const base = mkdtempSync(join(tmpdir(), 'surco-transfer-adds-mac-'))
+  const volumes = join(base, 'Volumes')
+  mkdirSync(volumes)
+  const serato = join(base, 'Music', '_Serato_')
+  mkdirSync(serato, { recursive: true })
+  writeFileSync(join(serato, 'database V2'), '')
+  const virtualdj = join(base, 'VirtualDJ')
+  mkdirSync(virtualdj)
+  writeFileSync(
+    join(virtualdj, 'database.xml'),
+    '<?xml version="1.0" encoding="UTF-8"?>\r\n<VirtualDJ_Database Version="2026">\r\n</VirtualDJ_Database>\r\n',
+  )
+  return {
+    base,
+    volumes,
+    virtualdj,
+    deps: deps({
+      platform: 'darwin',
+      volumes,
+      seratoRoots: () => [{ dir: serato, root: '/' }],
+      virtualdjRoots: () => [{ dir: virtualdj, root: '/' }],
+      bootVolume: () => 'Macintosh HD',
+      ...over,
+    }),
+  }
+}
 
 describe('addsOnFor', () => {
   // Traktor names a drive by an id only Traktor works out: a drive the collection already
@@ -75,30 +106,53 @@ describe('addsOnFor', () => {
 
   // Serato takes only the formats it plays: the plan tells the others before Llevar.
   it('tells the tracks in a format Serato does not take', async () => {
-    const adds = await addsOnFor(deps({ platform: 'darwin' }))('serato', [])
+    const { deps: onMac } = mac()
+    const adds = await addsOnFor(onMac)('serato', [])
     expect(adds('/Users/dj/a.opus')).toBe('formatRefused')
     expect(adds('/Users/dj/a.aiff')).toBeNull()
-    expect(
-      (await addsOnFor(deps({ platform: 'darwin' }))('virtualdj', []))('/Users/dj/a.opus'),
-    ).toBeNull()
+    expect((await addsOnFor(onMac)('virtualdj', []))('/Users/dj/a.opus')).toBeNull()
+  })
+
+  // The writers refuse these for their disk: the plan tells them the same, before Llevar.
+  it('tells on a Mac a track at home when the destination keeps no library there', async () => {
+    const { deps: onMac } = mac({
+      seratoRoots: () => [],
+      virtualdjRoots: () => [],
+      bootVolume: () => '',
+    })
+    for (const to of ['serato', 'virtualdj', 'traktor'] as const)
+      expect((await addsOnFor(onMac)(to, []))('/Users/dj/a.mp3'), to).toBe('unknownDisk')
+    const { deps: withHome } = mac()
+    for (const to of ['serato', 'virtualdj', 'traktor'] as const)
+      expect((await addsOnFor(withHome)(to, []))('/Users/dj/a.mp3'), to).toBeNull()
+  })
+
+  it('tells on a Mac a track on a new drive when the home VirtualDJ database has no header to copy', async () => {
+    const { deps: onMac, volumes, virtualdj } = mac()
+    mkdirSync(join(volumes, 'USB'))
+    const adds = await addsOnFor(onMac)('virtualdj', [])
+    expect(adds(join(volumes, 'USB', 'a.mp3'))).toBeNull()
+    writeFileSync(join(virtualdj, 'database.xml'), '')
+    expect((await addsOnFor(onMac)('virtualdj', []))(join(volumes, 'USB', 'a.mp3'))).toBe(
+      'unknownDisk',
+    )
   })
 
   // A disk macOS mounts read-only (NTFS, a locked card, a read-only share) takes no library:
   // Serato and VirtualDJ keep a drive's tracks on the drive, the others at home.
   it('tells on a Mac the tracks on a drive Surco cannot write on, for the programs that write there', async () => {
-    const volumes = mkdtempSync(join(tmpdir(), 'surco-transfer-adds-volumes-'))
+    const { deps: onMac, volumes } = mac()
     for (const name of ['NTFS', 'USB']) mkdirSync(join(volumes, name))
     chmodSync(join(volumes, 'NTFS'), 0o555)
     onTestFinished(() => chmodSync(join(volumes, 'NTFS'), 0o755))
-    const mac = deps({ platform: 'darwin', volumes })
     for (const to of ['serato', 'virtualdj'] as const) {
-      const adds = await addsOnFor(mac)(to, [])
+      const adds = await addsOnFor(onMac)(to, [])
       expect(adds(join(volumes, 'NTFS', 'a.mp3')), to).toBe('readOnlyDisk')
       expect(adds(join(volumes, 'USB', 'a.mp3')), to).toBeNull()
     }
     for (const to of ['rekordbox', 'traktor', 'engine'] as const)
       expect(
-        (await addsOnFor(mac)(to, [join(volumes, 'NTFS', 'a.mp3')]))(
+        (await addsOnFor(onMac)(to, [join(volumes, 'NTFS', 'a.mp3')]))(
           join(volumes, 'NTFS', 'a.mp3'),
         ),
         to,

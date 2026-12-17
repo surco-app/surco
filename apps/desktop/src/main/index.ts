@@ -3222,6 +3222,7 @@ function registerIpc(): void {
         volumes: '/Volumes',
         seratoRoots,
         volumeName: (mount) => macVolumeName(join('/Volumes', mount)),
+        bootVolume: bootVolumeName,
         traktorNml: () => getSettings().traktorNmlPath,
         engineLibraryDir: () => getSettings().engineLibraryDir,
         virtualdjRoots,
