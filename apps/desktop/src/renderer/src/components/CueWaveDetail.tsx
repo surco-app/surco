@@ -53,6 +53,8 @@ const BAR_LINE_OPACITY = 0.9
 const BEAT_LINE_OPACITY = 0.6
 const NOTCH_PX = 7
 const NOTCH_OPACITY = 0.75
+// Dimmer than the notches, so the grid Cuadrar replaced never reads as the one in force.
+const GRID_BEFORE_OPACITY = 0.5
 // How much the mix dims what has played, so what is still to come stands out.
 const PLAYED_DIM = 0.45
 const MIN_BEAT_GAP_PX = 8
@@ -196,6 +198,7 @@ export function CueWaveDetail({
   barNumbers,
   exactWhenPaused,
   loop,
+  gridBefore,
 }: {
   source: DetailSource | null
   grid: { ms: number; beat: number }[]
@@ -242,6 +245,9 @@ export function CueWaveDetail({
   exactWhenPaused?: boolean
   // A loop going round, tinted in its deck's colour.
   loop?: { startMs: number; endMs: number; color: string }
+  // The grid Cuadrar replaced, as it was drawn, to judge the new lines against by eye. Only to
+  // look at: placing, snapping and grabbing go by `grid`.
+  gridBefore?: { ms: number; beat: number }[]
 }): React.JSX.Element {
   const { t } = useTranslation()
   const stageRef = useRef<HTMLDivElement>(null)
@@ -722,6 +728,23 @@ export function CueWaveDetail({
     String(barNumberOf.size).length * BAR_NUMBER_DIGIT_PX + 2 * BAR_NUMBER_INSET_PX
   let numberEvery = barEvery
   while (beatGapPx * 4 * numberEvery < widestNumberPx) numberEvery *= 2
+  // Each old line is drawn only where it stands apart from the new ones: within half a device
+  // pixel it would only thicken a new line on a track that barely moved.
+  const newShown = beatsShown ? drawn.map((b) => b.ms) : lines.filter((_, i) => i % barEvery === 0)
+  const apartPx = 0.5 / (globalThis.devicePixelRatio || 1)
+  const beforeShown = (
+    !gridBefore
+      ? []
+      : beatsShown
+        ? gridBefore.map((b) => b.ms)
+        : barLines(gridBefore)
+            .map((b) => b.ms)
+            .filter((_, i) => i % barEvery === 0)
+  ).filter((ms) => {
+    if (ms < lo || ms > hi) return false
+    const near = newShown[nearestBeat(newShown, ms)]
+    return near === undefined || (Math.abs(ms - near) / span) * stageWidth > apartPx
+  })
   const syncLatest = useRef(sync)
   syncLatest.current = sync
   useLayoutEffect(() => syncLatest.current(false))
@@ -1017,6 +1040,21 @@ export function CueWaveDetail({
                 className="pointer-events-none absolute bottom-0 border-x border-[var(--loop)] bg-[color-mix(in_srgb,var(--loop)_16%,transparent)]"
               />
             )}
+            {beforeShown.map((ms) => (
+              <span
+                key={`g${ms}`}
+                data-testid="cue-detail-grid-before"
+                data-ms={ms}
+                aria-hidden="true"
+                style={{
+                  left: pct(ms),
+                  top: `${WAVE_MARK_LANE_PX}px`,
+                  borderColor: 'var(--color-fg-dim)',
+                  opacity: GRID_BEFORE_OPACITY,
+                }}
+                className="pointer-events-none absolute bottom-0 border-l border-dashed"
+              />
+            ))}
             {beatsShown &&
               drawn
                 .filter((b) => b.beat !== 1 && b.ms >= lo && b.ms <= hi)

@@ -1882,6 +1882,91 @@ describe('CueWaveDetail bar numbers', () => {
   })
 })
 
+// Cuadrar moved the grid: the DJ judges by eye on the kicks whether the new lines are right
+// before saving, so the grid it had before stays drawn, dashed and dim, under the new one.
+describe('CueWaveDetail grid before Cuadrar', () => {
+  const shifted = (ms: number) => GRID.map((b) => ({ ...b, ms: b.ms + ms }))
+  const oldLines = () => screen.queryAllByTestId('cue-detail-grid-before')
+  const beforeMs = () => oldLines().map((l) => Number(l.dataset.ms))
+
+  it('draws every line of the grid it had dashed and dim, where that grid had them', () => {
+    setup({ bars: 8, gridBefore: shifted(46) })
+    const inWindow = shifted(46).filter((b) => b.ms >= bar(28) && b.ms <= bar(36))
+    expect(beforeMs()).toEqual(inWindow.map((b) => b.ms))
+    expect(beforeMs()).toContain(bar(32) + 46)
+    expect(beforeMs()).toContain(bar(32) + 546)
+    for (const line of oldLines()) {
+      expect(line).toHaveClass('border-dashed')
+      expect(line.style.borderColor).toBe('var(--color-fg-dim)')
+      expect(Number(line.style.opacity)).toBeLessThan(0.75)
+      expect(line).toHaveClass('pointer-events-none')
+    }
+  })
+
+  it('draws the lines under the new grid, so the red downbeats stay what the DJ reads first', () => {
+    setup({ bars: 8, gridBefore: shifted(46) })
+    const firstBar = screen.getAllByTestId('cue-detail-bar')[0]
+    expect(
+      oldLines()[0].compareDocumentPosition(firstBar) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
+  // At 40 ms a pixel a 12 ms move is a third of a pixel: a second line there doubled or
+  // thickened the new one on a track that barely moved.
+  it('leaves out a line within half a device pixel of a new one, which would only thicken it', () => {
+    const { unmount } = setup({ bars: 8, gridBefore: shifted(12) })
+    expect(oldLines()).toHaveLength(0)
+    unmount()
+    vi.stubGlobal('devicePixelRatio', 2)
+    setup({ bars: 8, gridBefore: shifted(12) })
+    expect(oldLines().length).toBeGreaterThan(0)
+    vi.unstubAllGlobals()
+  })
+
+  // A fit that changed the tempo lays beats that drift from the old ones: the old grid is drawn
+  // on its own beats, not as the new one shifted.
+  it('draws the beats the old grid had, at its own tempo', () => {
+    const slower = GRID.map((b, i) => ({ ...b, ms: i * 510 }))
+    setup({ bars: 8, gridBefore: slower })
+    const near = beforeMs().filter((ms) => ms > bar(30) && ms < bar(34))
+    expect(near.length).toBeGreaterThan(0)
+    for (const ms of near) expect(ms % 510).toBe(0)
+  })
+
+  it('keeps to the bars it draws when a far zoom leaves the beats out', () => {
+    setup({ bars: 64, gridBefore: shifted(400) })
+    expect(oldLines().length).toBeGreaterThan(0)
+    for (const ms of beforeMs()) expect(((ms - 400) / 2000) % 4).toBe(0)
+  })
+
+  it('draws nothing of a grid before when there is none', () => {
+    setup({ bars: 8 })
+    expect(oldLines()).toHaveLength(0)
+  })
+
+  // The old grid is only to look at: a cue placed, a line grabbed or a wave scrubbed goes by
+  // the grid the track has now.
+  it('places on the new grid and grabs its lines, never the old ones', () => {
+    const onPlace = vi.fn<(ms: number) => void>()
+    const onMove = vi.fn<(lineMs: number, deltaMs: number) => void>()
+    setup({
+      bars: 8,
+      gridBefore: shifted(200),
+      onPlace,
+      gridDrag: { armed: false, onMove, onEnd: vi.fn() },
+    })
+    const stage = screen.getByTestId('cue-detail')
+    const x = 200 + 200 / 40
+    fireEvent.mouseDown(stage, { button: 0, clientX: x })
+    fireEvent.mouseUp(window, { clientX: x })
+    expect(onPlace).toHaveBeenCalledWith(bar(32))
+    fireEvent.mouseDown(stage, { button: 0, clientX: x, altKey: true })
+    fireEvent.mouseMove(window, { clientX: x + 20, altKey: true })
+    expect(onMove.mock.calls[0][0]).toBe(bar(32))
+    fireEvent.mouseUp(window, { clientX: x + 20 })
+  })
+})
+
 // A deck playing moves its playhead sixty times a second. Each of those ticks used to render
 // the whole strip, and those renders starved every deferred update of the app: a search took 5 s.
 describe('CueWaveDetail following a playhead', () => {
@@ -2069,6 +2154,19 @@ describe('CueWaveDetail following a playhead', () => {
     for (let i = 1; i <= 60; i++) tick(bar(32) + i * 16)
     expect(renders).not.toHaveBeenCalled()
     expect(shift()).toBeLessThan(0)
+  })
+
+  // The grid before Cuadrar holds still between grid changes: it slides in the layer the lines
+  // already slide in, and a frame of playing draws it no more than it draws them.
+  it('slides the grid before Cuadrar with the lines, drawing nothing in React while it plays', () => {
+    const gridBefore = GRID.map((b) => ({ ...b, ms: b.ms + 46 }))
+    const { renders, tick, layers } = follow({ exactWhenPaused: true, playing: true, gridBefore })
+    const lines = screen.getAllByTestId('cue-detail-grid-before')
+    expect(lines.length).toBeGreaterThan(0)
+    for (const line of lines) expect(layers()[0]).toContainElement(line)
+    for (let i = 1; i <= 60; i++) tick(bar(32) + i * 16)
+    expect(renders).not.toHaveBeenCalled()
+    expect(screen.getAllByTestId('cue-detail-grid-before')).toEqual(lines)
   })
 
   // Slid, the window drawn is the one the playhead had when it was last drawn: a click read
