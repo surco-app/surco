@@ -412,11 +412,13 @@ describe('replaceDuplicates in To review', () => {
     },
   )
 
-  // Engine DJ and VirtualDJ move the row by the same measure: the DJ checks the cues there too,
-  // in the one entry, since a second entry on the kept file would drop the first one's programs.
+  // Engine DJ, VirtualDJ and Traktor move the row by the same measure: the DJ checks the cues
+  // there too, in the one entry, since a second entry on the kept file would drop the first
+  // one's programs.
   it.each([
     ['Engine DJ', { engine: moving('repointed') }, ['engine']],
     ['VirtualDJ', { virtualdj: moving('repointed') }, ['virtualdj']],
+    ['Traktor', { traktor: moving('repointed') }, ['traktor']],
     [
       'rekordbox and Engine DJ',
       { rekordbox: moving('repointed'), engine: moving('repointed') },
@@ -485,12 +487,11 @@ describe('replaceDuplicates in To review', () => {
     ])
   })
 
-  // Both copies were there: the kept row has its own cues and analysis, nothing to check.
-  // A library that still moves the row blindly says nothing a measure could vouch for, and an
+  // Both copies were there: the kept row has its own cues and analysis, nothing to check. An
   // entry speaks only of a measure some library took.
   it.each([
     ['rekordbox kept both rows', { rekordbox: moving('replaced') }],
-    ['the library moves rows without the measure', { traktor: moving('repointed') }],
+    ['Traktor moved the row without taking the measure', { traktor: step('repointed') }],
     ['no library took the measure', { rekordbox: step('repointed') }],
   ])('leaves nothing in To review when %s', async (_, libraries) => {
     const review = await store()

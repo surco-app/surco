@@ -93,7 +93,7 @@ const FATE: Record<FileFate['fate'], { detailKey: string; status?: 'warn' | 'err
 const SETTLED: ReadonlySet<LibraryReplaceOutcome> = new Set(['repointed', 'replaced', 'none'])
 // The libraries whose step moves a lone removed copy's row by the measure, as Replace does. A
 // library that only changes the row's path has nothing the DJ could check against a shift.
-const MOVES_AS_REPLACE: ReadonlySet<Library> = new Set(['rekordbox', 'engine', 'virtualdj'])
+const MOVES_AS_REPLACE: ReadonlySet<Library> = new Set(['rekordbox', 'engine', 'virtualdj', 'traktor'])
 const RUNNING_REASON: Record<LibraryProgram, string> = {
   rekordbox: 'rekordbox-running',
   engine: 'engine-running',
