@@ -119,6 +119,33 @@ describe('registerTransferIpc', () => {
     })
   })
 
+  // Two clicks on Llevar must not read both libraries twice before one of them is refused.
+  it('refuses a start that comes while another is still reading', async () => {
+    setup()
+    let answer = (_plan: TransferPlan) => {}
+    reads.plan.mockReturnValueOnce(
+      new Promise<TransferPlan>((resolve) => {
+        answer = resolve
+      }),
+    )
+    const first = handlerFor('transfer:start')({}, REQ)
+    await expect(handlerFor('transfer:start')({}, REQ)).resolves.toEqual({
+      ok: false,
+      reason: 'busy',
+    })
+    expect(reads.plan).toHaveBeenCalledTimes(1)
+    answer(planOf('a1'))
+    await expect(first).resolves.toEqual({ ok: true })
+  })
+
+  it('lets a start through once one that could not read has answered', async () => {
+    setup()
+    reads.plan.mockRejectedValueOnce(new Error('destination-unreadable'))
+    await handlerFor('transfer:start')({}, REQ)
+    reads.plan.mockResolvedValueOnce(planOf('a1'))
+    await expect(handlerFor('transfer:start')({}, REQ)).resolves.toEqual({ ok: true })
+  })
+
   it('answers what the libraries could not tell as an error, not a plan', async () => {
     setup()
     reads.plan.mockRejectedValue(new Error('unmeasured-clock'))

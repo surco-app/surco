@@ -27,6 +27,7 @@ const messageOf = (err: unknown): string => (err instanceof Error ? err.message 
 // a transfer a quit left halfway.
 export function registerTransferIpc(host: TransferIpcHost): TransferRunner {
   let asking: BrowserWindow | null = null
+  let starting = false
   const runner = createTransferRunner({
     ...host.run,
     restore: (program, copyId) => host.restore(program, copyId, asking),
@@ -40,16 +41,22 @@ export function registerTransferIpc(host: TransferIpcHost): TransferRunner {
   ipcMain.handle(
     TRANSFER_START,
     async (_e, req: TransferRequest): ReturnType<TransferApi['start']> => {
-      if (runner.running()) return { ok: false, reason: 'busy' }
-      let plan: TransferPlan
+      // Marked before the read, so a second click while it reads is refused without one.
+      if (starting || runner.running()) return { ok: false, reason: 'busy' }
+      starting = true
       try {
-        plan = await readTransfer(req, host.read)
-      } catch (err) {
-        return { ok: false, reason: messageOf(err) }
+        let plan: TransferPlan
+        try {
+          plan = await readTransfer(req, host.read)
+        } catch (err) {
+          return { ok: false, reason: messageOf(err) }
+        }
+        return (await runner.start(plan, req.to, req.from)) === 'busy'
+          ? { ok: false, reason: 'busy' }
+          : { ok: true }
+      } finally {
+        starting = false
       }
-      return (await runner.start(plan, req.to, req.from)) === 'busy'
-        ? { ok: false, reason: 'busy' }
-        : { ok: true }
     },
   )
   ipcMain.handle(TRANSFER_UNDO, (e): Promise<TransferUndo> => {
