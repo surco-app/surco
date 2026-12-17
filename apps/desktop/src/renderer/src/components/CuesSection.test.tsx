@@ -290,8 +290,9 @@ describe('CuesSection', () => {
   })
 
   // Save all forgot every draft it sent as written, and a track the program refused lost its
-  // cues for good, as the DJ's own save did on a track rekordbox would not take.
-  it('keeps unsaved the track of Save all the program refused and forgets the one it took', async () => {
+  // cues for good, as the DJ's own save did on a track rekordbox would not take. The open track
+  // was taken, so telling it its cues were not saved would be false.
+  it('keeps unsaved the track of Save all the program refused and forgets the one it took, without a word on the one taken', async () => {
     keepDraft('104', '104|f0|null', startDraft([{ ms: bar(32), kind: 0, color: null }], 'mine'), {
       path: '/m/h.wav',
       label: 'Other',
@@ -317,11 +318,37 @@ describe('CuesSection', () => {
       '103',
       '104',
     ])
-    expect(await screen.findByTestId('cues-save-failed')).toBeInTheDocument()
-    expect([...unsavedCueTracks()]).toEqual(['104'])
+    await waitFor(() => expect([...unsavedCueTracks()]).toEqual(['104']))
+    await waitFor(() => expect(screen.getByTestId('cues-save-more')).toBeEnabled())
+    expect(screen.queryByTestId('cues-save-failed')).toBeNull()
     expect(keptDrafts().find((d) => d.contentId === '104')?.draft.cues).toEqual([
       expect.objectContaining({ ms: bar(32), kind: 0 }),
     ])
+  })
+
+  it('tells the open track when the program refused it in Save all and took the others', async () => {
+    keepDraft('104', '104|f0|null', startDraft([{ ms: bar(32), kind: 0, color: null }], 'mine'), {
+      path: '/m/h.wav',
+      label: 'Other',
+      fingerprint: 'f0',
+    })
+    const { client, refuse } = setup(READ, null, undefined, {
+      cues: {
+        liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
+          Object.fromEntries(
+            ids.map((id) => [id, { cues: READ.cues, fingerprint: READ.fingerprint }]),
+          ),
+        ),
+      },
+    })
+    refuse('103')
+    client.setQueryData(['rekordbox-track-cues', '104'], { ...READ, contentId: '104' })
+    await ready()
+    markAt(bar(64))
+    fireEvent.click(screen.getByTestId('cues-save-more'))
+    fireEvent.click(screen.getByTestId('cues-save-all'))
+    expect(await screen.findByTestId('cues-save-failed')).toBeInTheDocument()
+    await waitFor(() => expect([...unsavedCueTracks()]).toEqual(['103']))
   })
 
   // The list only marked the refused track unsaved, and opened, it read as cues not yet saved
@@ -347,7 +374,7 @@ describe('CuesSection', () => {
     markAt(bar(64))
     fireEvent.click(screen.getByTestId('cues-save-more'))
     fireEvent.click(screen.getByTestId('cues-save-all'))
-    await screen.findByTestId('cues-save-failed')
+    await waitFor(() => expect([...unsavedCueTracks()]).toEqual(['104']))
     await waitFor(() => expect(screen.getByTestId('cues-save-more')).toBeEnabled())
     changeTrack({ contentId: '104', path: '/m/h.wav', label: 'Other' })
     await ready()
@@ -725,8 +752,7 @@ describe('CuesSection', () => {
     await ready()
     saveAll()
     await waitFor(() => expect(settle).toHaveBeenCalledWith('105'))
-    expect(await screen.findByTestId('cues-save-failed')).toBeInTheDocument()
-    expect([...unsavedCueTracks()]).toEqual(['104'])
+    await waitFor(() => expect([...unsavedCueTracks()]).toEqual(['104']))
     await act(async () => release())
     await waitFor(() => expect(screen.getByTestId('cues-save-more')).toBeEnabled())
     expect([...unsavedCueTracks()]).toEqual(['104'])

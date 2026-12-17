@@ -748,7 +748,6 @@ function Editing({
   handoff,
   saveRefused,
   onSaveRefused,
-  onLotRefused,
   onSaveTried,
 }: {
   read: TrackCues
@@ -786,7 +785,6 @@ function Editing({
   handoff: ReturnType<typeof useSkeletonHandoff>
   saveRefused: boolean
   onSaveRefused: (contentId: string) => void
-  onLotRefused: () => void
   onSaveTried: () => void
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
@@ -2491,9 +2489,9 @@ function Editing({
       // save left unsaved anyway.
       const unsaved = unsavedCueTracks()
       const sent = mine.filter((r) => !r.provisional && !unsaved.has(r.contentId))
-      // Each check waits for its own track's writes only, so a track turned down is told at
-      // once and not after the slowest of the lot. Told on the open track too, which the save
-      // may have mounted anew: Save all is pressed there.
+      // Each check waits for its own track's writes only, so a track turned down is kept and
+      // told at once and not after the slowest of the lot. Told on that track alone: the open
+      // one, taken, would read as not saved.
       await Promise.all(
         sent.map(async (r) => {
           const left = {
@@ -2509,7 +2507,6 @@ function Editing({
           if (taken !== false) return
           const shown = r.contentId === cue.contentId ? draft : kept.get(r.contentId)
           if (shown) keepRefused(r.contentId, shown, r)
-          onLotRefused()
         }),
       )
     } finally {
@@ -4146,13 +4143,6 @@ export function CuesSection({
         saveRefused={refusedHere?.standing ?? false}
         onSaveRefused={(contentId) =>
           setRefusal((was) => ({ contentId, n: (was?.n ?? 0) + 1, standing: true }))
-        }
-        onLotRefused={() =>
-          setRefusal((was) => ({
-            contentId: cue.contentId,
-            n: was?.contentId === cue.contentId ? was.n : 0,
-            standing: true,
-          }))
         }
         onSaveTried={() => setRefusal((was) => (was?.standing ? { ...was, standing: false } : was))}
         onDiscard={() => {
