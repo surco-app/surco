@@ -106,4 +106,13 @@ describe('flowTimeline', () => {
       needsPhrases: false,
     })
   })
+
+  // Settings hands the editor a fresh copy of every flow on any change it saves, and planning
+  // runs the rule engine twice a flow: a copy with the same rules is the same plan.
+  it('plans a flow once for its rules, whatever copy of it comes', () => {
+    expect(flowTimeline(structuredClone(START_AND_END))).toBe(flowTimeline(START_AND_END))
+    expect(flowTimeline({ ...START_AND_END, id: 'renamed', name: 'Salida' })).toBe(
+      flowTimeline(START_AND_END),
+    )
+  })
 })

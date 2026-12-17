@@ -50,18 +50,19 @@ function marksOf(flow: CueFlow, phrases: FlowPhrase[]): Omit<FlowTimeline, 'need
   }
 }
 
-// The editor builds its flow picker on every render, playing included, and a flow is the same
-// object until Settings changes it, so each one is planned once.
-const planned = new WeakMap<CueFlow, FlowTimeline>()
+// Settings hands out a fresh copy of every flow on any change it saves, so a plan is kept for
+// the rules it was drawn from, which are all the engine reads of a flow.
+const planned = new Map<string, FlowTimeline>()
 
 // Whatever the flow hangs on rekordbox's phrases is gone on a track without them, as in any
 // program but rekordbox, so the picker says which flows lose marks there.
 export function flowTimeline(flow: CueFlow): FlowTimeline {
-  const known = planned.get(flow)
+  const key = JSON.stringify([flow.markPoint, flow.rules, flow.foreign])
+  const known = planned.get(key)
   if (known) return known
   const marks = marksOf(flow, TIMELINE_PHRASES)
   const bare = marksOf(flow, [])
   const plan = { ...marks, needsPhrases: JSON.stringify(marks) !== JSON.stringify(bare) }
-  planned.set(flow, plan)
+  planned.set(key, plan)
   return plan
 }
