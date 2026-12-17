@@ -2399,7 +2399,6 @@
         "drop": "Depuis là où tu marques",
         "first-beat": "Depuis le premier temps du morceau",
         "last-beat": "Depuis le dernier temps du morceau",
-        "last-bar": "Depuis la dernière mesure qui sonne",
         "intro": "Depuis chaque intro",
         "up": "Depuis chaque montée",
         "down": "Depuis chaque descente",

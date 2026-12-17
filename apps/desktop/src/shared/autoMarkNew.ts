@@ -4,7 +4,7 @@ import { quantizePoints, withCutFirstBeat } from './cueBeats'
 import { startDraft, wantedOfDraft } from './cueDraft'
 import type { CueFlow, FlowPhrase } from './cueFlows'
 import type { CueQuantize } from './cueQuantize'
-import { type CueSlots, musicEndOf, type StrongPart, type WantedCue } from './cueRules'
+import type { CueSlots, StrongPart, WantedCue } from './cueRules'
 import type { TrackCueRow } from './types'
 
 export interface NewTrackRead {
@@ -14,7 +14,6 @@ export interface NewTrackRead {
   phrases: FlowPhrase[]
   soundFromMs?: number
   soundToMs?: number
-  musicEndMs?: number
 }
 
 export interface NewTrackMarking {
@@ -51,7 +50,7 @@ export function autoMarkNew(m: NewTrackMarking): WantedCue[] | null {
       strong: read.strong,
       phrases: read.phrases,
       soundFromMs: read.soundFromMs,
-      ...musicEndOf(read),
+      soundToMs: read.soundToMs,
       flows: m.flows,
       lettersByTime: m.lettersByTime,
       slots: m.slots,

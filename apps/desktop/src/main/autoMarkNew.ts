@@ -9,7 +9,6 @@ import { type CueQuantize, quantizeOf } from '../shared/cueQuantize'
 import { CUE_SLOTS } from '../shared/cueSlots'
 import { hasDjCues } from '../shared/djCues'
 import type { DjProgram } from '../shared/djProgram'
-import { endOfMusic } from '../shared/musicEnd'
 import { analysedOtherAudio } from '../shared/otherAudio'
 import type { Settings, TrackCues } from '../shared/types'
 import type { AutoMarkPending, PendingMark } from './autoMarkPending'
@@ -65,16 +64,9 @@ async function readingOf(
             .then((words) => (words ? { grid: read.grid, phrases: read.phrases, words } : null))
         : await source.dropInput(contentId, 'low')
     if (!input) return null
-    const { cues, grid, strong, phrases, soundFromMs } = read
+    const { cues, grid, strong, phrases, soundFromMs, soundToMs } = read
     return {
-      read: {
-        cues,
-        grid,
-        strong,
-        phrases,
-        soundFromMs,
-        ...endOfMusic(read, input.words, grid, !!read.ownAnalysed),
-      },
+      read: { cues, grid, strong, phrases, soundFromMs, soundToMs },
       input,
       quantize: null,
       provisional: false,
@@ -92,7 +84,7 @@ async function readingOf(
       strong: read.strong,
       phrases: [],
       soundFromMs: read.soundFromMs,
-      ...endOfMusic(read, surco.words, grid, true),
+      soundToMs: read.soundToMs,
     },
     input: { grid, phrases: [], words: surco.words },
     quantize: 'beat',

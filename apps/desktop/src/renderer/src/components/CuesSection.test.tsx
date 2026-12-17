@@ -4,13 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
-import {
-  CALLS_ONLY,
-  type CueFlow,
-  MY_FLOW,
-  ONE_AT_32,
-  START_AND_END,
-} from '../../../shared/cueFlows'
+import { CALLS_ONLY, type CueFlow, MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
 
 const KEPT: CueFlow[] = [MY_FLOW, ONE_AT_32, CALLS_ONLY]
 
@@ -1903,27 +1897,6 @@ describe('CuesSection on a track rekordbox has not analysed', () => {
     const [[reqs]] = saveRekordboxCues.mock.calls
     expect(reqs[0].wanted?.some((c) => c.kind === 0 && c.ms === 128037)).toBe(true)
     expect(reqs[0].provisional).toBe(true)
-  })
-
-  // Surco's bars are only guessed and may start on the wrong beat: a way out counted from them
-  // could land off the phrase, so none is placed, even with the wave telling where the music ends.
-  it("places no way out on Surco's own grid", async () => {
-    const words = Uint16Array.from([
-      ...Array(54000).fill((7 << 13) | (20 << 2)),
-      ...Array(6000).fill(0),
-    ])
-    const { saveRekordboxCues } = setup(
-      UNANALYSED,
-      null,
-      { cueFlows: [START_AND_END], activeCueFlow: START_AND_END.id },
-      { cues: { surcoGrid: surcoGrid({ ...SURCO, words }) } },
-    )
-    await ready()
-    markAt(bar(64))
-    fireEvent.click(screen.getByTestId('cues-save'))
-    await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalled())
-    const [[reqs]] = saveRekordboxCues.mock.calls
-    expect(reqs[0].wanted?.filter((c) => c.kind !== 0 && c.ms > bar(64))).toEqual([])
   })
 
   it("hands nothing over for cues saved on Surco's own grid, because rekordbox will move them onto its beats", async () => {

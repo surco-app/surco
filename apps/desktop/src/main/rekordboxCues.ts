@@ -11,7 +11,6 @@ import {
 import { CUE_GRID_TOLERANCE } from '../shared/cueGrid'
 import { type CueChangeSet, firstBeatOf, type StrongPart, strongParts } from '../shared/cueRules'
 import { gridFingerprint } from '../shared/gridEdit'
-import { musicEndMs as musicEndMsOf } from '../shared/musicEnd'
 import type { CueWaveColumn, TrackCueRow, TrackCues } from '../shared/types'
 import {
   anlzSections,
@@ -178,7 +177,6 @@ interface Analysis {
   spanMs: number | null
   soundFromMs?: number
   soundToMs?: number
-  musicEndMs?: number
 }
 
 function analyse(
@@ -220,8 +218,6 @@ function analyse(
   const spanMs = ext ? colorWaveSpanMs(ext) : null
   const soundFromMs = (ext && soundStartMs(ext)) ?? undefined
   const soundToMs = (ext && soundEndMs(ext)) ?? undefined
-  const words = ext ? colorWaveWords(ext) : null
-  const musicEndMs = words ? musicEndMsOf(words, grid) : undefined
   const found = {
     grid,
     strong,
@@ -230,7 +226,6 @@ function analyse(
     spanMs,
     soundFromMs,
     soundToMs,
-    musicEndMs,
   }
   return { ...found, wave: withWave ? buildWave(dat, ext) : null }
 }

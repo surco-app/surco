@@ -1,5 +1,5 @@
 export type PhraseKind = 'intro' | 'up' | 'down' | 'chorus' | 'outro'
-export type FlowOrigin = 'drop' | 'first-beat' | 'last-beat' | 'last-bar' | PhraseKind
+export type FlowOrigin = 'drop' | 'first-beat' | 'last-beat' | PhraseKind
 export type FlowDirection = 'back' | 'forward'
 export type FlowRepeat = number | 'edge'
 export type FlowCondition = 'always' | 'fits' | 'previous' | 'room' | 'clear' | 'first'
@@ -66,7 +66,6 @@ export const FLOW_ORIGINS: FlowOrigin[] = [
   'drop',
   'first-beat',
   'last-beat',
-  'last-bar',
   'intro',
   'up',
   'down',

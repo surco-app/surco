@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type Database from 'better-sqlite3-multiple-ciphers'
 import log from 'electron-log/main'
 import type { CueFlow } from '../shared/cueFlows'
-import { diffCues, findDrops, flowOutcome, isEmptyChange, musicEndOf } from '../shared/cueRules'
+import { diffCues, findDrops, flowOutcome, isEmptyChange } from '../shared/cueRules'
 import { CUE_SLOTS } from '../shared/cueSlots'
 import { rekordboxShareDir } from './rekordboxArtwork'
 import { readTrackCues } from './rekordboxCues'
@@ -48,7 +48,7 @@ export function completableOps(
         strong: read.strong,
         phrases: read.phrases,
         soundFromMs: read.soundFromMs,
-        ...musicEndOf(read),
+        soundToMs: read.soundToMs,
         flow: { ...flow, rules },
         slots: CUE_SLOTS.rekordbox,
       })

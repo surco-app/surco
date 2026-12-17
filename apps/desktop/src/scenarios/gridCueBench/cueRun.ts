@@ -8,7 +8,6 @@ import { BUNDLED_FLOWS, type FlowPhrase, MY_FLOW } from '../../shared/cueFlows'
 import { DEFAULT_CUE_QUANTIZE } from '../../shared/cueQuantize'
 import { diffCues, findDrops, flowOutcome, nearestBeat } from '../../shared/cueRules'
 import { CUE_SLOTS } from '../../shared/cueSlots'
-import { musicEndMs } from '../../shared/musicEnd'
 import { wordsOf } from './bandWords'
 import { programGridOf } from './programGrid'
 import type { HandCue, Recipe, SynthTrack, Truth } from './recipe'
@@ -96,7 +95,6 @@ interface Reading {
   phrases: FlowPhrase[]
   soundFromMs?: number
   soundToMs?: number
-  musicEndMs?: number
 }
 
 // autoMarkNew (shared/autoMarkNew.ts) on a track with no cues, with the settings a fresh install
@@ -111,7 +109,6 @@ function contextOf(reading: Reading): { grid: Beat[]; ctx: DraftContext } {
     phrases: reading.phrases,
     soundFromMs: reading.soundFromMs,
     soundToMs: reading.soundToMs,
-    musicEndMs: reading.musicEndMs,
     // My flow beside the bundled ones: the one shipped flow with a first-beat rule, kept for
     // users who still use it.
     flows: [...BUNDLED_FLOWS, MY_FLOW],
@@ -150,7 +147,6 @@ function secondPassChanges(reading: Reading, flowId: string, first: DraftCue[]):
     phrases: ctx.phrases,
     soundFromMs: ctx.soundFromMs,
     soundToMs: ctx.soundToMs,
-    musicEndMs: ctx.musicEndMs,
     flow,
     previousFlow: flow,
     slots: ctx.slots,
@@ -290,7 +286,6 @@ export function runCues(
     phrases: phrasesOn(grid, truth, recipe),
     soundFromMs,
     soundToMs,
-    musicEndMs: musicEndMs(words, grid),
   })
   const truthReading = readingOf(readGrid(truth, recipe, 'truth'))
   const reading = readingOf(readGrid(truth, recipe, options.grid))

@@ -9,7 +9,7 @@ import {
   wantedOfDraft,
 } from '../../../shared/cueDraft'
 import type { CueFlow } from '../../../shared/cueFlows'
-import { HOT_KINDS, musicEndOf, SAME_POSITION_MS, type WantedCue } from '../../../shared/cueRules'
+import { HOT_KINDS, SAME_POSITION_MS, type WantedCue } from '../../../shared/cueRules'
 import { DJ_PROGRAMS, type DjProgram, programOf } from '../../../shared/djProgram'
 import type { CueLibrary, LibraryTracks, SaveCuesRequest, TrackCues } from '../../../shared/types'
 import { queuedCuesQuery, surcoGridQuery, trackCuesQuery } from '../hooks/useTrackCues'
@@ -114,7 +114,7 @@ function contextOf(read: TrackCues, library: CueLibrary, settings: TwinSettings)
     strong: read.strong,
     phrases: read.phrases,
     soundFromMs: read.soundFromMs,
-    ...musicEndOf(read),
+    soundToMs: read.soundToMs,
     flows: settings.cueFlows,
     lettersByTime: settings.cueLettersByTime,
     slots: CUE_PROGRAMS[library].slots,

@@ -5,7 +5,6 @@ import {
   type FlowTrack,
   findDrops,
   flowOutcome,
-  musicEndOf,
   SAME_POSITION_MS,
   type StrongPart,
 } from '../../../shared/cueRules'
@@ -93,7 +92,7 @@ export function trackOfCues(read: TrackCues): FlowTrack {
     strong: read.strong,
     phrases: read.phrases,
     soundFromMs: read.soundFromMs,
-    ...musicEndOf(read),
+    soundToMs: read.soundToMs,
   }
 }
 
@@ -138,7 +137,6 @@ export function trackPlan(flow: CueFlow, track: FlowTrack): FlowOutcome {
     flow,
     soundFromMs: track.soundFromMs,
     soundToMs: track.soundToMs,
-    musicEndMs: track.musicEndMs,
   })
 }
 

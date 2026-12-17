@@ -12,7 +12,6 @@ import {
 import type { CueFlow } from '../../../shared/cueFlows'
 import { MANUAL_CUE_FLOW } from '../../../shared/cueFlows'
 import { type CueQuantize, quantizeOf } from '../../../shared/cueQuantize'
-import { endOfMusic } from '../../../shared/musicEnd'
 import { analysedOtherAudio } from '../../../shared/otherAudio'
 import {
   cueDropInputQuery,
@@ -121,16 +120,13 @@ async function acceptOne(
       read.cues.filter((c) => c.loop).map((c) => c.id),
     )
   const grid = beatsOfDraft(kept, read)
-  // The wave the batch read to detect, already cached: where the music ends is measured on it
-  // over the draft's bars, which the DJ may have put right since the program measured its own.
-  const heard = await dropInputOf(client, target.contentId, read)
   const ctx = {
     beats: grid.map((b) => b.ms),
     snapTo: quantizePoints(grid, quantizeOf(read, settings.cueQuantize)),
     strong: read.strong,
     phrases: read.phrases,
     soundFromMs: read.soundFromMs,
-    ...endOfMusic(read, heard?.words, grid, !!read.ownAnalysed),
+    soundToMs: read.soundToMs,
     flows: settings.cueFlows,
     lettersByTime: settings.cueLettersByTime,
     slots: cueProgramOf(target.contentId).slots,

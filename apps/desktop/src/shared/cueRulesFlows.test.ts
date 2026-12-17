@@ -20,7 +20,6 @@ import {
   type FlowTrack,
   findDrops,
   flowOutcome,
-  musicEndOf,
   rejectedCues,
   validWantedSet,
 } from './cueRules'
@@ -570,7 +569,6 @@ describe('the shipped flows on the example track', () => {
       flow: f,
       soundFromMs: 0,
       soundToMs: 360000,
-      musicEndMs: 360000,
       ...over,
     })
     if (out.status !== 'plan') throw new Error(out.status)
@@ -743,7 +741,7 @@ describe('the shipped flows on the example track', () => {
   // The music stops at 5:37.5 and the last drop is at 5:15: 16 bars after it is past the end.
   it('places no hot cue after a drop whose 16 bars run past the music with Después del drop', () => {
     const late = [DROPS[0], 315000]
-    const end = { drops: late, soundToMs: 340000, musicEndMs: 337500 }
+    const end = { drops: late, soundToMs: 340000 }
     expect(marks(AFTER_THE_DROP, phrases, end)).toEqual([
       call(DROPS[0]),
       hot(DROPS[0] + 16 * BAR_MS, 1, 35),
@@ -768,10 +766,7 @@ describe('the shipped flows on the example track', () => {
   // The way out is where rekordbox says the outro starts, the same red hot cue Frases de
   // rekordbox places: it stands on rekordbox's own phrase line, measured by nothing new.
   it('adds a red hot cue where rekordbox says the outro starts to mix out with Entrada y salida', () => {
-    expect(marks(START_AND_END, phrases, { musicEndMs: undefined })).toEqual([
-      ...startAndDrops,
-      hot(OUTRO, 5, 42),
-    ])
+    expect(marks(START_AND_END)).toEqual([...startAndDrops, hot(OUTRO, 5, 42)])
   })
 
   it('takes the way out of Entrada y salida from the rule Frases de rekordbox uses', () => {
@@ -780,30 +775,10 @@ describe('the shipped flows on the example track', () => {
 
   it('marks only where the outro starts with Entrada y salida when rekordbox splits it in two', () => {
     const split = [...phrases, { ms: OUTRO + 16 * BAR_MS, kind: 'outro' as const }]
-    expect(marks(START_AND_END, split, { musicEndMs: undefined })).toEqual([
-      ...startAndDrops,
-      hot(OUTRO, 5, 42),
-    ])
+    expect(marks(START_AND_END, split)).toEqual([...startAndDrops, hot(OUTRO, 5, 42)])
   })
 
   it('places no way out on a track rekordbox has no phrases for, and says nothing of it', () => {
     expect(marks(START_AND_END, [])).toEqual(startAndDrops)
-  })
-})
-
-// rekordbox measured where the music ends on the bars it stored; on a track Surco analysed itself
-// those bars are Surco's guess, which may start on the wrong beat, so no way out counts from them.
-describe('musicEndOf', () => {
-  it('takes where the music ends from a reading of bars rekordbox found', () => {
-    expect(musicEndOf({ soundToMs: 9000, musicEndMs: 8000 })).toEqual({
-      soundToMs: 9000,
-      musicEndMs: 8000,
-    })
-  })
-
-  it('tells no end of the music on a track Surco analysed itself', () => {
-    expect(musicEndOf({ soundToMs: 9000, musicEndMs: 8000, ownAnalysed: true })).toEqual({
-      soundToMs: 9000,
-    })
   })
 })

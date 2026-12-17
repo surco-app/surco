@@ -1,12 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DropInput, DropProposal, DropTaste } from '../shared/autoCue'
-import {
-  type CueFlow,
-  MANUAL_CUE_FLOW,
-  MIX_IN,
-  normalizeCueFlows,
-  START_AND_END,
-} from '../shared/cueFlows'
+import { type CueFlow, MANUAL_CUE_FLOW, MIX_IN, normalizeCueFlows } from '../shared/cueFlows'
 import type { DjProgram } from '../shared/djProgram'
 import type { RekordboxQueueState, SurcoGrid, TrackCues } from '../shared/types'
 import { type AutoMarkDeps, markPending, settleMarks } from './autoMarkNew'
@@ -215,32 +209,6 @@ describe('markPending', () => {
     const [[ops]] = queue.enqueue.mock.calls as unknown as [[CuesOp[]]]
     expect(ops[0].provisional).toBeUndefined()
     expect(provisional.add).not.toHaveBeenCalled()
-  })
-
-  // Surco's bars are only guessed and may start on the wrong beat, and a new track is written
-  // with no one looking: a way out counted from them could land off the phrase, so none is placed.
-  it('places no way out on an unanalysed track marked on Surco’s grid', async () => {
-    const words = Uint16Array.from([...Array(54000).fill(20 << 2), ...Array(6000).fill(0)])
-    const { deps, queue } = setup('rekordbox', {
-      read: read({ analysed: false, grid: [] }),
-      surco: { bpm: 120, grid: GRID, words },
-      activeCueFlow: START_AND_END.id,
-    })
-    await markPending('rekordbox', deps)
-    const [[ops]] = queue.enqueue.mock.calls as unknown as [[CuesOp[]]]
-    expect(ops[0].wanted?.filter((c) => c.kind !== 0 && c.ms > bar(64))).toEqual([])
-  })
-
-  it('places no way out on a track Surco analysed itself in rekordbox, whose bars it guessed', async () => {
-    const words = Uint16Array.from([...Array(54000).fill(20 << 2), ...Array(6000).fill(0)])
-    const { deps, queue, source } = setup('rekordbox', {
-      ownAnalysed: ['101'],
-      activeCueFlow: START_AND_END.id,
-    })
-    vi.mocked(source.waveDetail).mockResolvedValue(words)
-    await markPending('rekordbox', deps)
-    const [[ops]] = queue.enqueue.mock.calls as unknown as [[CuesOp[]]]
-    expect(ops[0].wanted?.filter((c) => c.kind !== 0 && c.ms > bar(64))).toEqual([])
   })
 
   // Eternity: rekordbox's grid starts three beats before the music. Marked from the list the

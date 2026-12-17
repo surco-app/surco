@@ -70,7 +70,6 @@ export interface DraftContext {
   phrases: FlowPhrase[]
   soundFromMs?: number
   soundToMs?: number
-  musicEndMs?: number
   flows: CueFlow[]
   lettersByTime?: boolean
   slots?: CueSlots
@@ -174,7 +173,6 @@ export function draftPoints(
     phrases: ctx.phrases,
     soundFromMs: ctx.soundFromMs,
     soundToMs: ctx.soundToMs,
-    musicEndMs: ctx.musicEndMs,
     drops: draftDrops(state.cues, state.locked),
     byHand: handPoints(state),
   })
@@ -259,7 +257,6 @@ function withoutPoint(state: CueDraft, ctx: DraftContext, key: string): DraftCue
     phrases: ctx.phrases,
     soundFromMs: ctx.soundFromMs,
     soundToMs: ctx.soundToMs,
-    musicEndMs: ctx.musicEndMs,
     byHand: handPoints(state),
   }
   const flow = flowById(ctx, flowId)
@@ -325,7 +322,6 @@ function regenerate(
     phrases: ctx.phrases,
     soundFromMs: ctx.soundFromMs,
     soundToMs: ctx.soundToMs,
-    musicEndMs: ctx.musicEndMs,
     flow,
     kept: state.placed,
     slots: ctx.slots,
@@ -379,7 +375,6 @@ function deletedFlowCues(
     phrases: ctx.phrases,
     soundFromMs: ctx.soundFromMs,
     soundToMs: ctx.soundToMs,
-    musicEndMs: ctx.musicEndMs,
     byHand: handPoints(state),
   }
   const drops = flowDrops(flow, { ...track, drops: draftDrops(state.cues, state.locked) })
@@ -418,7 +413,6 @@ function fillMissing(
       phrases: ctx.phrases,
       soundFromMs: ctx.soundFromMs,
       soundToMs: ctx.soundToMs,
-      musicEndMs: ctx.musicEndMs,
       flow,
       slots: ctx.slots,
       byHand,
@@ -504,7 +498,6 @@ function placeOnce(
     phrases: ctx.phrases,
     soundFromMs: ctx.soundFromMs,
     soundToMs: ctx.soundToMs,
-    musicEndMs: ctx.musicEndMs,
     flow,
     point: ms,
     slots: ctx.slots,
@@ -847,7 +840,6 @@ function rejectsOf(state: CueDraft, action: DraftAction, ctx: DraftContext): Rej
     phrases: ctx.phrases,
     soundFromMs: ctx.soundFromMs,
     soundToMs: ctx.soundToMs,
-    musicEndMs: ctx.musicEndMs,
     byHand: action.byHand ? [...handPoints(state), ms] : handPoints(state),
   }
   const drops = draftDrops(state.cues, state.locked)

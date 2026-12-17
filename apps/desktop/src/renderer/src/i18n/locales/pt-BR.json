@@ -2399,7 +2399,6 @@
         "drop": "A partir de onde você marca",
         "first-beat": "A partir do primeiro tempo da faixa",
         "last-beat": "A partir do último tempo da faixa",
-        "last-bar": "A partir do último compasso que soa",
         "intro": "A partir de cada intro",
         "up": "A partir de cada subida",
         "down": "A partir de cada breakdown",
