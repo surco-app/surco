@@ -290,6 +290,20 @@ export function CueWave({
     e.stopPropagation()
     onSelect?.(key)
   }
+  // On the player's strip a mark is taken on the press, before the strip seeks to the pixel
+  // pressed, and over 24 px and the strip's height: its 12 px square was missed by a few pixels
+  // and the deck jumped to where the press fell instead. The click is left to the keyboard.
+  const pick = (key: string) =>
+    strip
+      ? {
+          onMouseDown: (e: React.MouseEvent) => {
+            if (e.button === 0 && !e.ctrlKey) selectMark(key, e)
+          },
+          onClick: (e: React.MouseEvent) => {
+            if (e.detail === 0) selectMark(key, e)
+          },
+        }
+      : { onClick: (e: React.MouseEvent) => selectMark(key, e) }
   const markMenu = (key: string, e: React.MouseEvent) => {
     e.preventDefault()
     e.stopPropagation()
@@ -450,7 +464,9 @@ export function CueWave({
             ...(gone.has(c.key) ? { opacity: GONE_OPACITY } : {}),
             ...rest,
           },
-          className: `absolute z-10 h-0 w-0 border-x-4 border-x-transparent after:absolute after:-left-1 after:h-6 after:w-2 after:content-[''] ${
+          className: `absolute z-10 h-0 w-0 border-x-4 border-x-transparent after:absolute after:content-[''] ${
+            strip ? 'after:-left-3 after:h-7 after:w-6' : 'after:-left-1 after:h-6 after:w-2'
+          } ${
             isSelected ? 'border-t-[9px] after:-top-[9px]' : 'border-t-[6px] after:-top-[6px]'
           }${fade}`,
         }
@@ -461,7 +477,7 @@ export function CueWave({
             key={`c${c.key}`}
             type="button"
             aria-label={t('cueWave.call', { time: formatTime(c.ms / 1000) })}
-            onClick={(e) => selectMark(c.key, e)}
+            {...pick(c.key)}
             onContextMenu={(e) => markMenu(c.key, e)}
             {...common}
           />
@@ -484,7 +500,9 @@ export function CueWave({
             ...(gone.has(h.key) ? { opacity: GONE_OPACITY } : {}),
             ...(isFresh ? { boxShadow: DIFF_RING } : rest),
           },
-          className: `absolute z-10 h-3 w-3 rounded-[3px] text-center text-label font-semibold leading-3 after:absolute after:left-0 after:top-0 after:h-6 after:w-full after:content-[''] ${
+          className: `absolute z-10 h-3 w-3 rounded-[3px] text-center text-label font-semibold leading-3 after:absolute after:top-0 after:content-[''] ${
+            strip ? 'after:-left-1.5 after:h-7 after:w-6' : 'after:left-0 after:h-6 after:w-full'
+          } ${
             isSelected
               ? 'ring-2 ring-[var(--color-fg)]'
               : offGrid?.includes(h.key)
@@ -512,7 +530,7 @@ export function CueWave({
             key={`h${h.key}`}
             type="button"
             aria-label={t('cueWave.hotCue', { letter: h.letter })}
-            onClick={(e) => selectMark(h.key, e)}
+            {...pick(h.key)}
             onContextMenu={(e) => markMenu(h.key, e)}
             {...common}
           >
