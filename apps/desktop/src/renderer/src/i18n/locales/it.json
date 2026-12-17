@@ -4300,6 +4300,8 @@
       "unreadable": "Impossibile leggere {{program}}",
       "other": "Impossibile portare in {{program}}"
     },
-    "undoFailed": "Impossibile annullare"
+    "undoFailed": "Impossibile annullare",
+    "kept_one": "{{count}} resta in coda con le tue modifiche",
+    "kept_other": "{{count}} restano in coda con le tue modifiche"
   }
 }

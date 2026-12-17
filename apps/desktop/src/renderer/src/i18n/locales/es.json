@@ -4300,6 +4300,8 @@
       "unreadable": "No se pudo leer {{program}}",
       "other": "No se pudo llevar a {{program}}"
     },
-    "undoFailed": "No se pudo deshacer"
+    "undoFailed": "No se pudo deshacer",
+    "kept_one": "{{count}} se queda en la cola con tus cambios",
+    "kept_other": "{{count}} se quedan en la cola con tus cambios"
   }
 }

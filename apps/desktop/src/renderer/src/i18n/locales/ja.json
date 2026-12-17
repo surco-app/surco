@@ -4300,6 +4300,8 @@
       "unreadable": "{{program}} を読み込めませんでした",
       "other": "{{program}} へ移せませんでした"
     },
-    "undoFailed": "元に戻せませんでした"
+    "undoFailed": "元に戻せませんでした",
+    "kept_one": "{{count}} 件はあなたの変更とともにキューに残ります",
+    "kept_other": "{{count}} 件はあなたの変更とともにキューに残ります"
   }
 }

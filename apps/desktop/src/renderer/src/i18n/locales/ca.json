@@ -4300,6 +4300,8 @@
       "unreadable": "No s'ha pogut llegir {{program}}",
       "other": "No s'ha pogut portar a {{program}}"
     },
-    "undoFailed": "No s'ha pogut desfer"
+    "undoFailed": "No s'ha pogut desfer",
+    "kept_one": "{{count}} es queda a la cua amb els teus canvis",
+    "kept_other": "{{count}} es queden a la cua amb els teus canvis"
   }
 }

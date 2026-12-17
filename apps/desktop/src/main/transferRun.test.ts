@@ -95,9 +95,16 @@ function setup(world: Partial<World> = {}, saved: { text: string | null } = { te
   }
   const deps: TransferRunDeps = {
     queue: () => ({
+      // As the real queue, a later save of a track's cues takes the place of the earlier one.
       enqueue: (ops) => {
         enqueued.push(ops)
-        queued.push(...ops)
+        for (const op of ops) {
+          const at = queued.findIndex(
+            (q) => op.kind === 'cues' && q.kind === 'cues' && q.contentId === op.contentId,
+          )
+          if (at === -1) queued.push(op)
+          else queued[at] = op
+        }
       },
       queuedOps: () => [...queued],
       dropMany: (ids) => {
@@ -641,7 +648,9 @@ describe('createTransferRunner', () => {
     expect(restore).toHaveBeenCalledWith('rekordbox', 'first')
   })
 
-  it("does not cancel when an op of the transfer took the place of the DJ's own queued change", async () => {
+  // The op that took the place of the DJ's carries the DJ's wish for that track too: it stays,
+  // and the rest of the transfer goes.
+  it("cancels all but the ops that took the place of the DJ's own queued change", async () => {
     const dj: QueueOp = {
       id: 'dj',
       kind: 'cues',
@@ -654,10 +663,29 @@ describe('createTransferRunner', () => {
     const { runner, queued, restore } = setup({ running: true })
     queued.push(dj)
     await runner.start(plan(), 'rekordbox')
-    await expect(runner.undo()).resolves.toEqual({ ok: false, reason: 'not-found' })
+    expect(queued).toHaveLength(2)
+    const [merged] = queued
+    await expect(runner.undo()).resolves.toEqual({ ok: true, cancelled: true, kept: 1 })
     expect(restore).not.toHaveBeenCalled()
-    expect(queued.map((op) => op.id)).toContain('dj')
-    expect(queued).toHaveLength(3)
+    expect(queued).toEqual([merged])
+    expect(runner.running()).toBe(false)
+  })
+
+  it('tells nothing was kept when no op took the place of one of the DJ', async () => {
+    const dj: QueueOp = {
+      id: 'dj',
+      kind: 'cues',
+      contentId: 'z9',
+      path: '/m/z.mp3',
+      label: 'z',
+      wanted: [],
+      fingerprint: 'fp-z',
+    }
+    const { runner, queued } = setup({ running: true })
+    queued.push(dj)
+    await runner.start(plan(), 'rekordbox')
+    await expect(runner.undo()).resolves.toEqual({ ok: true, cancelled: true })
+    expect(queued).toEqual([dj])
   })
 
   it('ends a transfer whose pass 1 the DJ discarded from the queue, and undo then tells it was cancelled', async () => {
@@ -935,8 +963,8 @@ describe('createTransferRunner', () => {
     )
     await runner.start(plan(), 'rekordbox')
     await apply('rekordbox')
-    restore.mockResolvedValueOnce({ ok: false, reason: 'cancelled' })
-    await expect(runner.undo()).resolves.toEqual({ ok: false, reason: 'cancelled' })
+    restore.mockResolvedValueOnce({ ok: false, reason: 'running' })
+    await expect(runner.undo()).resolves.toEqual({ ok: false, reason: 'running' })
     expect(queued).toHaveLength(1)
     expect(runner.running()).toBe(true)
     await apply('rekordbox')

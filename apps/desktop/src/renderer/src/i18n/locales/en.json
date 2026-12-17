@@ -4300,6 +4300,8 @@
       "unreadable": "Couldn't read {{program}}",
       "other": "Couldn't take to {{program}}"
     },
-    "undoFailed": "Couldn't undo"
+    "undoFailed": "Couldn't undo",
+    "kept_one": "{{count}} stays in the queue with your changes",
+    "kept_other": "{{count}} stay in the queue with your changes"
   }
 }

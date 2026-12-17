@@ -4300,6 +4300,8 @@
       "unreadable": "{{program}} konnte nicht gelesen werden",
       "other": "Übernehmen in {{program}} fehlgeschlagen"
     },
-    "undoFailed": "Rückgängig machen fehlgeschlagen"
+    "undoFailed": "Rückgängig machen fehlgeschlagen",
+    "kept_one": "{{count}} bleibt mit deinen Änderungen in der Warteschlange",
+    "kept_other": "{{count}} bleiben mit deinen Änderungen in der Warteschlange"
   }
 }

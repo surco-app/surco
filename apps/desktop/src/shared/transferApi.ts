@@ -23,7 +23,8 @@ export type TransferEvent =
   | { phase: 'failed'; reason: string; wrote?: true }
 
 // cancelled: nothing had been written yet, so the transfer was taken out of the queue instead.
-export type TransferUndo = RestoreResult | { ok: true; cancelled: true }
+// kept: its ops that took the place of the DJ's own queued changes, left in the queue.
+export type TransferUndo = RestoreResult | { ok: true; cancelled: true; kept?: number }
 
 export interface TransferApi {
   plan(req: TransferRequest): Promise<TransferPlan | { error: string }>

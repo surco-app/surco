@@ -91,9 +91,9 @@ interface Run {
   // Ops of pass 1 known to have left the queue unwritten: discarded, taken out by the DJ, or
   // answered cancelled by the writer.
   gone?: string[]
-  // An op of the transfer took the place of one already queued for the same track, so
-  // dropping it would drop the DJ's own change too.
-  merged?: true
+  // Ops of the transfer that took the place of one already queued for the same track, so
+  // dropping them would drop the DJ's own change too.
+  merged?: string[]
   // Travelling playlists the destination already held with nothing to replace them, so one
   // found there afterwards is not taken as made.
   there?: string[]
@@ -332,11 +332,11 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
 
   // The pending file goes first, so a quit while the ops are taken out cannot resume a run
   // already ended; the ops go before anything else, so what waits cannot land on a copy put back.
-  const end = (r: Run): void => {
+  const end = (r: Run, keep: ReadonlySet<string> = new Set()): void => {
     run = null
     last = undoable(r)
     save(null)
-    deps.queue(r.to).dropMany(Object.keys(r.ops))
+    deps.queue(r.to).dropMany(Object.keys(r.ops).filter((id) => !keep.has(id)))
     release(r.to)
   }
 
@@ -405,9 +405,13 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     save(r)
     holdFor(r.to)
     const queue = deps.queue(r.to)
-    const waiting = new Set(queue.queuedOps().map(queueKeyOf))
-    if (ops.some((op) => waiting.has(queueKeyOf(op)))) r.merged = true
+    const waiting = new Map(queue.queuedOps().map((op) => [queueKeyOf(op), op.id]))
+    const alike = ops.filter((op) => waiting.has(queueKeyOf(op)))
     queue.enqueue(ops)
+    // Ordered queues keep the earlier op beside the new one: only one gone was replaced.
+    const still = new Set(queue.queuedOps().map((op) => op.id))
+    const merged = alike.filter((op) => !still.has(waiting.get(queueKeyOf(op)) ?? ''))
+    if (merged.length > 0) r.merged = [...(r.merged ?? []), ...merged.map((op) => op.id)]
     await tell(r.to)
     queue.applyQuietly()
   }
@@ -588,10 +592,15 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
         // A batch being written still lists its ops as queued: wait for it to land or be
         // refused, so a write under way is never taken for one that has not begun.
         if (pending) await deps.queue(pending.to).settled()
-        if (pending && !pending.merged && unwritten(pending)) {
-          end(pending)
+        if (pending && unwritten(pending)) {
+          const merged = new Set(pending.merged)
+          const kept = deps
+            .queue(pending.to)
+            .queuedOps()
+            .filter((op) => merged.has(op.id)).length
+          end(pending, merged)
           last = null
-          return { ok: true, cancelled: true }
+          return kept > 0 ? { ok: true, cancelled: true, kept } : { ok: true, cancelled: true }
         }
         const of = pending ?? last
         if (!of) return { ok: false, reason: 'not-found' }

@@ -4300,6 +4300,8 @@
       "unreadable": "Impossible de lire {{program}}",
       "other": "Impossible de transférer vers {{program}}"
     },
-    "undoFailed": "Impossible d’annuler"
+    "undoFailed": "Impossible d’annuler",
+    "kept_one": "{{count}} reste dans la file d’attente avec tes modifications",
+    "kept_other": "{{count}} restent dans la file d’attente avec tes modifications"
   }
 }

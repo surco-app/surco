@@ -4300,6 +4300,8 @@
       "unreadable": "Não foi possível ler {{program}}",
       "other": "Não foi possível levar para {{program}}"
     },
-    "undoFailed": "Não foi possível desfazer"
+    "undoFailed": "Não foi possível desfazer",
+    "kept_one": "{{count}} fica na fila com suas alterações",
+    "kept_other": "{{count}} ficam na fila com suas alterações"
   }
 }
