@@ -1592,7 +1592,7 @@
             "adjustedBare": "Calée",
             "noBetter": "Pas mieux",
             "tempo": "Sonne à {{heard}}, pas {{bpm}}",
-            "cueJump": "Bougerait un cue de {{ms}} ms",
+            "cueJump": "Bougerait un cue {{ms}} ms",
             "split": "Demande des tronçons",
             "unmeasured": "Aucun temps",
             "otherAudio": "Autre audio",

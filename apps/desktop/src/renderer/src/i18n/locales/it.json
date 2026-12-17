@@ -1592,7 +1592,7 @@
             "adjustedBare": "Allineata",
             "noBetter": "Non migliora",
             "tempo": "Suona a {{heard}}, non {{bpm}}",
-            "cueJump": "Sposterebbe cue di {{ms}} ms",
+            "cueJump": "Sposterebbe cue {{ms}} ms",
             "split": "Richiede tratti",
             "unmeasured": "Nessun beat",
             "otherAudio": "Altro audio",
