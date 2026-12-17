@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { settleSeparators } from '../shared/separatorRefs'
-import { buildSeratoCrate } from '../shared/serato'
+import { buildSeratoCrate, textFrame } from '../shared/serato'
 import type {
   PlaylistAddReport,
   RekordboxEditRefusal,
@@ -541,18 +541,41 @@ function fileInCrates(
   return notices
 }
 
+// The database Serato leaves on a drive with no tracks yet: its version header alone.
+const EMPTY_DATABASE = textFrame('vrsn', '2.0/Serato Scratch LIVE Database')
+
+// Serato keeps a drive's tracks in _Serato_ at the drive's root and takes one another program
+// made there (USB spike of 11/12), so a Mac drive without one gets the empty database, in the
+// draft, for every track of the batch on that drive.
+function seratoDriveRoot(
+  draft: SeratoDraft,
+  path: string,
+  roots: SeratoLibraryRoot[],
+  volumes: string,
+): SeratoLibraryRoot | null {
+  const name = path.startsWith(`${volumes}/`) ? path.slice(volumes.length + 1).split('/')[0] : ''
+  if (!name) return null
+  const drive = join(volumes, name)
+  const root = roots.find((r) => r.root === drive) ?? { dir: join(drive, '_Serato_'), root: drive }
+  const database = join(root.dir, DATABASE)
+  if (!draft.exists(database)) draft.write(database, EMPTY_DATABASE)
+  return root
+}
+
 export function applySeratoTrack(
   draft: SeratoDraft,
   op: TrackOp,
   roots: SeratoLibraryRoot[],
   now: Date,
+  volumes = '/Volumes',
 ): OpOutcome {
   const notAdded: OpOutcome = {
     id: op.id,
     applied: false,
     notices: [{ code: 'not-added', track: op.label }],
   }
-  const root = seratoRootOf(op.path, roots)
+  const root =
+    (op.add && seratoDriveRoot(draft, op.path, roots, volumes)) || seratoRootOf(op.path, roots)
   if (!root && !op.add && op.wanted.length > 0)
     return {
       id: op.id,

@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import log from 'electron-log/main'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -811,13 +811,13 @@ function seratoWith(
     gig: ['OnlyGig'],
   },
 ) {
-  const { roots, deps, bytes } = twoRoots(crates)
+  const { base, roots, deps, bytes } = twoRoots(crates)
   for (const r of roots)
     writeFileSync(
       dbOf(r),
       concat([VRSN, ...(r === roots[0] ? paths : []).map((pfil) => track({ ttyp: 'mp3', pfil }))]),
     )
-  return { roots, deps, bytes, draft: createSeratoDraft() }
+  return { base, roots, deps, bytes, draft: createSeratoDraft() }
 }
 
 let nextTrack = 0
@@ -1216,6 +1216,101 @@ describe('a converted track in Serato', () => {
     expect(crateTrackPaths(readFileSync(crateFileOf(roots[0], 'Fresh')))).toEqual([
       'Users/dj/a.mp3',
     ])
+  })
+})
+
+// Serato keeps a drive's tracks in _Serato_ at the drive's root and reads one another program
+// made there (the USB SURCO spike of 11/12). A drive it has never seen has none, so the add
+// makes the one Serato leaves on an empty drive: its version header alone, 72 bytes.
+describe('a new track on a Mac drive with no Serato library', () => {
+  const drive = (name: string) => {
+    const { base, roots, deps } = seratoWith(['Users/dj/a.mp3'])
+    const volumes = join(base, 'Volumes')
+    const volume = join(volumes, name)
+    mkdirSync(join(volume, 'Music'), { recursive: true })
+    return { roots, deps, volumes, volume, file: join(volume, 'Music', 'new.aiff') }
+  }
+
+  it('makes the drive its library with the empty database and adds the track there, relative to the drive', async () => {
+    const { roots, deps, volumes, volume, file } = drive('USB')
+    const home = readFileSync(dbOf(roots[0]))
+    const result = await applySeratoLibraryOps([trackOp({ path: file, add: true, meta: META })], {
+      ...deps,
+      volumes,
+      ensureClosed: async () => true,
+    })
+    expect(result).toMatchObject({ ok: true, outcomes: [{ applied: true, notices: [] }] })
+    const database = readFileSync(join(volume, '_Serato_', 'database V2'))
+    expect(database.subarray(0, 72)).toEqual(Buffer.from(VRSN))
+    expect(VRSN.length).toBe(72)
+    expect(parseSeratoDatabase(database)).toMatchObject([{ path: 'Music/new.aiff' }])
+    expect(existsSync(join(volume, '_Serato_', 'Subcrates'))).toBe(true)
+    expect(readFileSync(dbOf(roots[0]))).toEqual(home)
+  })
+
+  it('adds a track on a NAS share the same way, into the share’s own library', () => {
+    const { roots, volumes, volume } = drive('Public')
+    const draft = createSeratoDraft()
+    const file = join(volume, 'Music', 'Media.localized', 'new.aiff')
+    const outcome = applySeratoTrack(
+      draft,
+      trackOp({ path: file, add: true, meta: META }),
+      roots,
+      NOW,
+      volumes,
+    )
+    expect(outcome.applied).toBe(true)
+    expect(
+      parseSeratoDatabase(draft.read(join(volume, '_Serato_', 'database V2')) ?? new Uint8Array()),
+    ).toMatchObject([{ path: 'Music/Media.localized/new.aiff' }])
+  })
+
+  it('makes the database once for every new track of a batch on that drive', () => {
+    const { roots, volumes, volume } = drive('USB')
+    const draft = createSeratoDraft()
+    for (const name of ['a.aiff', 'b.aiff'])
+      applySeratoTrack(
+        draft,
+        trackOp({ path: join(volume, name), add: true, meta: META }),
+        roots,
+        NOW,
+        volumes,
+      )
+    expect(
+      parseSeratoDatabase(
+        draft.read(join(volume, '_Serato_', 'database V2')) ?? new Uint8Array(),
+      ).map((t) => t.path),
+    ).toEqual(['a.aiff', 'b.aiff'])
+  })
+
+  // A _Serato_ folder with crates but no database is still a drive Serato has no tracks on.
+  it('makes the database of a drive whose _Serato_ folder has none yet', () => {
+    const { roots, draft } = seratoWith(['Users/dj/a.mp3'])
+    rmSync(dbOf(roots[1]))
+    const file = join(roots[1].root, 'new.aiff')
+    const outcome = applySeratoTrack(
+      draft,
+      trackOp({ path: file, add: true, meta: META }),
+      roots,
+      NOW,
+      dirname(roots[1].root),
+    )
+    expect(outcome.applied).toBe(true)
+    expect(parseSeratoDatabase(draft.read(dbOf(roots[1])) ?? new Uint8Array())).toMatchObject([
+      { path: 'new.aiff' },
+    ])
+  })
+
+  it('adds a track on the boot disk to the home library and makes no other', () => {
+    const { roots, volumes, draft } = { ...drive('USB'), draft: createSeratoDraft() }
+    applySeratoTrack(
+      draft,
+      trackOp({ path: '/Users/dj/new.aiff', add: true, meta: META }),
+      roots,
+      NOW,
+      volumes,
+    )
+    expect(draft.changes().writes.map((w) => w.file)).toEqual([dbOf(roots[0])])
   })
 })
 

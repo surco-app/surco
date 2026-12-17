@@ -310,6 +310,9 @@ export async function commitSeratoDraft(
         .map(({ file, bytes }): [() => void, Undo, string[]] => [
           () => {
             mkdirSync(dirname(file), { recursive: true })
+            // A drive's library Serato makes holds its crates folder from the start.
+            if (fresh && basename(file) === 'database V2')
+              mkdirSync(join(dirname(file), 'Subcrates'), { recursive: true })
             temps.add(`${file}${WRITING}`)
             writeFileSync(`${file}${WRITING}`, bytes)
             renameSync(`${file}${WRITING}`, file)

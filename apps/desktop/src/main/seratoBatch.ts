@@ -18,6 +18,8 @@ export async function applySeratoLibraryOps(
     ensureClosed: () => Promise<boolean>
     stillQueued?: (id: string) => boolean
     pause?: () => Promise<void>
+    // Where the Mac mounts drives, for a drive with no Serato library yet.
+    volumes?: string
   },
 ): Promise<BatchResult> {
   if (!(await deps.ensureClosed())) return { ok: false, reason: 'cancelled' }
@@ -37,7 +39,8 @@ export async function applySeratoLibraryOps(
       const { breaksLeftOut: leftOut, ...outcome } = applySeratoEdit(draft, op, roots)
       if (leftOut) breaksLeftOut++
       outcomes.set(op.id, outcome)
-    } else if (op.kind === 'track') outcomes.set(op.id, applySeratoTrack(draft, op, roots, now))
+    } else if (op.kind === 'track')
+      outcomes.set(op.id, applySeratoTrack(draft, op, roots, now, deps.volumes))
     else if (op.kind === 'tags') outcomes.set(op.id, applySeratoTags(draft, op, roots))
     else outcomes.set(op.id, { id: op.id, applied: false, reason: 'write-failed', notices: [] })
   }
