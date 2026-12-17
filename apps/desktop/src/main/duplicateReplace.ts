@@ -12,7 +12,7 @@ import type {
 import type { Activity } from './activity'
 import { toNmlLocation } from './ffmpeg'
 import type { DuplicateReplaceResult } from './rekordboxDuplicates'
-import { type ReplacedStore, recordReplacement } from './replacedStore'
+import { type ReplacedStore, recordDuplicateMove } from './replacedStore'
 import type { NmlLocation } from './traktorNml'
 import type { DuplicateCollectionResult } from './traktorNmlLibrary'
 import { logKeptOpen, TRAKTOR_SYNC_SKIP_KEYS } from './traktorSyncFlush'
@@ -60,7 +60,7 @@ export interface ReplaceDuplicatesDeps {
   // Decodes both files, so it runs one pair at a time while the removed file is still there.
   measure?: (pair: DuplicatePair) => Promise<PairMeasure>
   // To review, where a Replace leaves the track for the DJ to check its cues.
-  review?: Pick<ReplacedStore, 'add'>
+  review?: Pick<ReplacedStore, 'add' | 'list'>
   // The Activity row each removed copy opened, for its file's fate to join.
   log?: {
     track: Activity['track']
@@ -369,13 +369,7 @@ async function reviewPair(
   if (!deps.review || !taken || moved.length === 0) return
   const { shift } = await taken
   try {
-    recordReplacement(
-      deps.review,
-      { replacesPath: pair.from },
-      { outputPath: pair.to, replaceShift: shift },
-      moved,
-      Date.now(),
-    )
+    recordDuplicateMove(deps.review, { from: pair.from, to: pair.to, shift }, moved, Date.now())
   } catch (error) {
     deps.warn('library:replaceDuplicates To review not recorded', error)
   }

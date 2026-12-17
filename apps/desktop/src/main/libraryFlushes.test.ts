@@ -230,7 +230,7 @@ function host(overrides: Partial<Closers & LibraryHost> = {}) {
     reportIssue: vi.fn(),
     rekordboxHeld: () => false,
     provisional: { add: vi.fn() },
-    review: { add: vi.fn() },
+    review: { add: vi.fn(), list: () => [] },
     ...rest,
     ensureTraktorClosed,
     ensureRekordboxClosed,
@@ -819,7 +819,7 @@ describe('duplicateLibraryDeps', () => {
   })
 
   it("measures each pair with a Replace's measure and leaves the track in the host's To review", () => {
-    const review = { add: vi.fn() }
+    const review = { add: vi.fn(), list: () => [] }
     const deps = duplicateLibraryDeps(host({ review }), sessions, () => ({
       serato: [],
       virtualdj: [],
@@ -2827,7 +2827,7 @@ function recordingHost() {
     },
     rekordboxHeld: () => false,
     provisional: { add: () => {} },
-    review: { add: () => {} },
+    review: { add: () => {}, list: () => [] },
   }
   return { libraryHost, closed, blocked, channels }
 }

@@ -62,6 +62,16 @@ const withPathsOnly = (e: ToReviewEntry): ToReviewEntry =>
 
 type Read = { entries: ToReviewEntry[]; state: 'ok' | 'absent' | 'corrupt' | 'unreadable' }
 
+// The same track replaced again: from its new copy, or from the old file or an earlier path a
+// queued repoint still shows. Its review starts over under the newest entry. An old file the new
+// one lands on is another track's, so it stays. Both entries are normalized.
+const supersededBy = (next: ToReviewEntry, e: ToReviewEntry): boolean =>
+  e.newPath === next.newPath ||
+  (!isMarked(next) &&
+    (e.newPath === next.oldPath ||
+      (!isMarked(e) && e.oldPath === next.oldPath) ||
+      formerPathsOf(e).includes(next.oldPath)))
+
 export function createReplacedStore(file: string): ReplacedStore {
   const read = (): Read => {
     let text: string
@@ -111,20 +121,7 @@ export function createReplacedStore(file: string): ReplacedStore {
       const next = normalized(entry)
       mutate(
         (all) => ({
-          // The same track replaced again: from its new copy, or from the old file or an
-          // earlier path a queued repoint still shows. Its review starts over under the
-          // newest entry. An old file the new one lands on is another track's, so it stays.
-          entries: [
-            ...all.filter(
-              (e) =>
-                e.newPath !== next.newPath &&
-                (isMarked(next) ||
-                  (e.newPath !== next.oldPath &&
-                    (isMarked(e) || e.oldPath !== next.oldPath) &&
-                    !formerPathsOf(e).includes(next.oldPath))),
-            ),
-            next,
-          ],
+          entries: [...all.filter((e) => !supersededBy(next, e)), next],
           out: undefined,
         }),
         undefined,
@@ -251,6 +248,33 @@ export function recordReplacement(
       result.replaceShift ??
       (job.replacesPath ? { unmoved: 'unreadable' } : { unmoved: 'noMatch' }),
     pending: repointed,
+  })
+}
+
+// A removed duplicate moved only some programs' rows as a Replace, while the entries its own
+// supersedes may still wait for the DJ in other programs, or hold cues Surco marked there:
+// those carry over to the kept file instead of leaving To review unseen.
+export function recordDuplicateMove(
+  store: Pick<ReplacedStore, 'add' | 'list'>,
+  move: { from: string; to: string; shift: ReplaceShift },
+  programs: DjProgram[],
+  now: number,
+): void {
+  const next: ToReviewEntry = {
+    newPath: nfc(move.to),
+    oldPath: nfc(move.from),
+    replacedAt: now,
+    shift: move.shift,
+    pending: programs,
+  }
+  const dropped = store.list().filter((e) => supersededBy(next, normalized(e)))
+  const carried = new Set(dropped.flatMap((e) => e.pending).filter((p) => !programs.includes(p)))
+  const marked = new Set(dropped.flatMap((e) => (isMarked(e) ? e.pending : (e.markedIn ?? []))))
+  const markedIn = DJ_PROGRAMS.filter((p) => carried.has(p) && marked.has(p))
+  store.add({
+    ...next,
+    pending: DJ_PROGRAMS.filter((p) => programs.includes(p) || carried.has(p)),
+    ...(markedIn.length > 0 ? { markedIn } : {}),
   })
 }
 

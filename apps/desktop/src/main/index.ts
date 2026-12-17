@@ -2358,6 +2358,7 @@ function registerIpc(): void {
     rekordboxHeld: () => rekordboxQueue.state().halted === true,
     provisional: provisionalCues,
     review: {
+      list: () => replacedStore.list(),
       add: (entry) => {
         replacedStore.add(entry)
         broadcast('replaced:changed', null)

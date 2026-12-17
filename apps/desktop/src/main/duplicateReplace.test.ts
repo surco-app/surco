@@ -412,6 +412,60 @@ describe('replaceDuplicates in To review', () => {
     },
   )
 
+  // The removed file was itself a Replace still waiting for the DJ in Traktor: Traktor's row
+  // moved to the kept file too, so its check follows instead of leaving To review unseen.
+  it('keeps what an earlier entry of the removed file still had pending', async () => {
+    const review = await store()
+    review.add({
+      newPath: PAIR.from,
+      oldPath: '/m/older.mp3',
+      replacedAt: 1,
+      shift: { moved: 30 },
+      pending: ['rekordbox', 'traktor'],
+    })
+    await replaceDuplicates(
+      [PAIR],
+      deps({
+        libraries: { rekordbox: moving('repointed') },
+        measure: measured({ moved: 120 }),
+        review,
+      }),
+    )
+    expect(review.list()).toEqual([
+      expect.objectContaining({
+        newPath: PAIR.to,
+        oldPath: PAIR.from,
+        shift: { moved: 120 },
+        pending: ['rekordbox', 'traktor'],
+      }),
+    ])
+    review.review(PAIR.to, ['rekordbox'])
+    expect(review.list()).toEqual([expect.objectContaining({ pending: ['traktor'] })])
+  })
+
+  // Surco marked the kept track in Engine DJ with the DJ's cue flow: those cues are Surco's and
+  // still wait for the DJ, whatever rekordbox's move says.
+  it('keeps a mark Surco left on the kept track', async () => {
+    const review = await store()
+    review.markedFor(PAIR.to, 'engine')
+    await replaceDuplicates(
+      [PAIR],
+      deps({
+        libraries: { rekordbox: moving('repointed') },
+        measure: measured({ moved: 120 }),
+        review,
+      }),
+    )
+    expect(review.list()).toEqual([
+      expect.objectContaining({
+        newPath: PAIR.to,
+        oldPath: PAIR.from,
+        pending: ['rekordbox', 'engine'],
+        markedIn: ['engine'],
+      }),
+    ])
+  })
+
   // Both copies were there: the kept row has its own cues and analysis, nothing to check.
   // A library that still moves the row blindly says nothing a measure could vouch for, and an
   // entry speaks only of a measure some library took.
@@ -433,7 +487,7 @@ describe('replaceDuplicates in To review', () => {
     const d = deps({
       libraries: { rekordbox: moving('repointed') },
       measure: measured({ moved: 0 }),
-      review: { add },
+      review: { add, list: () => [] },
     })
     const [r] = await replaceDuplicates([PAIR], d)
     expect(add).toHaveBeenCalled()

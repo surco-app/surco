@@ -146,7 +146,7 @@ export interface LibraryHost {
   rekordboxHeld: () => boolean
   provisional: Pick<ProvisionalList, 'add'>
   // To review, where a duplicate moved like a Replace is left for the DJ to check.
-  review: Pick<ReplacedStore, 'add'>
+  review: Pick<ReplacedStore, 'add' | 'list'>
 }
 
 type SessionBackup = ReturnType<typeof createSessionBackup>
