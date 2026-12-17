@@ -25,8 +25,14 @@ export type TransferEvent =
       notFound: string[]
       // The file's tags, or its cues in the destination, could not be read.
       unreadable: string[]
+      // Changed in the destination since it was read, so left as the DJ has it there.
       refused: string[]
       refusedPlaylists: string[]
+      // Refused by the destination's writer for any other reason.
+      failed: string[]
+      failedPlaylists: string[]
+      // The plan's, so the result lists again what did not fit.
+      warnings: TransferPlan['warnings']
     }
   // wrote: something may have reached the destination, so Deshacer is offered.
   | { phase: 'failed'; reason: string; wrote?: true }

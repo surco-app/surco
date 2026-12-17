@@ -15,6 +15,18 @@ const DONE: TransferEvent = {
   unreadable: [],
   refused: [],
   refusedPlaylists: [],
+  failed: [],
+  failedPlaylists: [],
+  warnings: {
+    missing: [],
+    unreadable: [],
+    ambiguous: [],
+    noGrid: [],
+    unanalysed: [],
+    unmeasured: [],
+    calls: 0,
+    slots: 0,
+  },
 }
 
 describe('transferStore', () => {

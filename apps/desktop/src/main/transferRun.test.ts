@@ -323,6 +323,9 @@ describe('createTransferRunner', () => {
       unreadable: [],
       refused: [],
       refusedPlaylists: [],
+      failed: [],
+      failedPlaylists: [],
+      warnings: plan().warnings,
     })
   })
 
@@ -335,7 +338,7 @@ describe('createTransferRunner', () => {
     )
     await apply('engine')
     expect(enqueued).toHaveLength(1)
-    expect(events.at(-1)).toMatchObject({ phase: 'done', notFound: [], refused: [] })
+    expect(events.at(-1)).toMatchObject({ phase: 'done', tracks: 1, notFound: [], refused: [] })
   })
 
   it('lists a new track the program does not hold after pass 1 as not found', async () => {
@@ -412,7 +415,8 @@ describe('createTransferRunner', () => {
     expect(next.events).toEqual([])
   })
 
-  it('lists a new track the writer refused to add as refused only', async () => {
+  // Nothing changed in the program: telling the DJ so would send him looking for an edit.
+  it('lists a new track the writer refused to add as not written, not as changed', async () => {
     const { runner, apply, events } = setup()
     await runner.start(plan(), 'serato')
     await apply('serato', (op) => (op.kind === 'track' ? { applied: false } : {}))
@@ -420,8 +424,93 @@ describe('createTransferRunner', () => {
       phase: 'done',
       tracks: 1,
       notFound: [],
-      refused: ['/m/b.mp3'],
+      refused: [],
+      failed: ['/m/b.mp3'],
     })
+  })
+
+  it('lists a new track the writer could not read as unreadable', async () => {
+    const { runner, apply, events } = setup()
+    await runner.start(plan(), 'engine')
+    await apply('engine', (op) =>
+      op.kind === 'track'
+        ? { applied: false, notices: [{ code: 'not-added', track: 'b' }] as OpOutcome['notices'] }
+        : {},
+    )
+    expect(events.at(-1)).toMatchObject({ unreadable: ['/m/b.mp3'], refused: [], failed: [] })
+  })
+
+  it('tells cues refused as changed apart from cues the writer could not take', async () => {
+    const { runner, apply, events } = setup()
+    await runner.start(
+      plan({
+        existing: [
+          { ...plan().existing[0], path: '/m/a.mp3', contentId: 'a1' },
+          { ...plan().existing[0], path: '/m/c.mp3', contentId: 'c1' },
+        ],
+        added: [],
+      }),
+      'rekordbox',
+    )
+    await apply('rekordbox', (op) =>
+      op.kind === 'cues'
+        ? {
+            applied: false,
+            notices: [
+              { code: op.contentId === 'a1' ? 'cues-changed' : 'cues-invalid', track: 'x' },
+            ] as OpOutcome['notices'],
+          }
+        : {},
+    )
+    expect(events.at(-1)).toMatchObject({
+      tracks: 0,
+      refused: ['/m/a.mp3'],
+      failed: ['/m/c.mp3'],
+    })
+  })
+
+  // The headline counts what is in the program now, so a new track counts once it is there,
+  // whether or not its cues could follow.
+  it('counts a new track once it is in the program, even with its cues refused', async () => {
+    const { runner, apply, events } = setup()
+    await runner.start(plan({ existing: [] }), 'rekordbox')
+    await apply('rekordbox')
+    await apply('rekordbox', () => ({
+      applied: false,
+      notices: [{ code: 'cues-changed', track: 'b' }] as OpOutcome['notices'],
+    }))
+    expect(events.at(-1)).toMatchObject({ tracks: 1, refused: ['/m/b.mp3'] })
+  })
+
+  it('tells a playlist the program changed meanwhile apart from one it could not make', async () => {
+    const { runner, apply, events } = setup()
+    await runner.start(
+      plan({
+        playlists: [
+          { path: ['Peak'], tracks: ['/m/a.mp3'], replaces: false },
+          { path: ['Warm'], tracks: ['/m/a.mp3'], replaces: false },
+        ],
+      }),
+      'engine',
+    )
+    await apply('engine')
+    await apply('engine')
+    await apply('engine', (op) =>
+      op.kind === 'edit' && op.edit.kind === 'create'
+        ? { applied: false, reason: op.edit.name === 'Peak' ? 'stale' : 'bad-name' }
+        : {},
+    )
+    expect(events.at(-1)).toMatchObject({ refusedPlaylists: ['Peak'], failedPlaylists: ['Warm'] })
+  })
+
+  // What did not fit was counted in the plan and is listed again on the result.
+  it('hands the plan\'s warnings on to the result', async () => {
+    const { runner, apply, events } = setup()
+    const warnings = { ...plan().warnings, noGrid: ['/m/a.mp3'], slots: 1 }
+    await runner.start(plan({ warnings }), 'traktor')
+    await apply('traktor')
+    await apply('traktor')
+    expect(events.at(-1)).toMatchObject({ phase: 'done', warnings })
   })
 
   it('builds folders before the playlists in them, under the ids the program gave', async () => {
@@ -486,7 +575,7 @@ describe('createTransferRunner', () => {
       { kind: 'delete', playlistId: 'p9' },
       { kind: 'create', name: 'Peak', tracks: [{ paths: ['/m/a.mp3'] }] },
     ])
-    expect(events.at(-1)).toMatchObject({ phase: 'done', playlists: 1, refusedPlaylists: ['Peak'] })
+    expect(events.at(-1)).toMatchObject({ phase: 'done', playlists: 1, failedPlaylists: ['Peak'] })
   })
 
   it('lists a playlist that has the name of a folder made at the same place', async () => {
@@ -504,7 +593,7 @@ describe('createTransferRunner', () => {
     await apply('traktor')
     await apply('traktor')
     await apply('traktor')
-    expect(events.at(-1)).toMatchObject({ phase: 'done', playlists: 1, refusedPlaylists: ['Club'] })
+    expect(events.at(-1)).toMatchObject({ phase: 'done', playlists: 1, failedPlaylists: ['Club'] })
   })
 
   it('a replaced playlist is deleted before it is created again', async () => {
@@ -545,7 +634,7 @@ describe('createTransferRunner', () => {
       phase: 'done',
       playlists: 0,
       refused: [],
-      refusedPlaylists: ['Peak'],
+      failedPlaylists: ['Peak'],
     })
   })
 
@@ -615,7 +704,7 @@ describe('createTransferRunner', () => {
     expect(next.events.at(-1)).toMatchObject({ phase: 'done', tracks: 2, refused: [] })
   })
 
-  it('reads again the new tracks of a pass that left the queue unheard, and lists its cues as refused', async () => {
+  it('reads again the new tracks of a pass that left the queue unheard, and lists its cues as not written', async () => {
     const saved = { text: null as string | null }
     const first = setup({}, saved)
     await first.runner.start(plan(), 'rekordbox')
@@ -627,7 +716,7 @@ describe('createTransferRunner', () => {
       expect.objectContaining({ kind: 'cues', contentId: 'b7', path: '/m/b.mp3' }),
     ])
     await next.apply('rekordbox')
-    expect(next.events.at(-1)).toMatchObject({ phase: 'done', tracks: 1, refused: ['/m/a.mp3'] })
+    expect(next.events.at(-1)).toMatchObject({ phase: 'done', tracks: 1, failed: ['/m/a.mp3'] })
   })
 
   it('cues the DJ changed in the program meanwhile are refused and listed, not reported done', async () => {
@@ -651,6 +740,9 @@ describe('createTransferRunner', () => {
       unreadable: [],
       refused: ['/m/a.mp3'],
       refusedPlaylists: [],
+      failed: [],
+      failedPlaylists: [],
+      warnings: plan().warnings,
     })
   })
 
@@ -1037,7 +1129,7 @@ describe('createTransferRunner', () => {
     await apply('rekordbox')
     const [cues] = queued.splice(0)
     await runner.dropped('rekordbox', cues)
-    expect(events.at(-1)).toMatchObject({ phase: 'done', tracks: 1, refused: ['/m/b.mp3'] })
+    expect(events.at(-1)).toMatchObject({ phase: 'done', tracks: 2, failed: ['/m/b.mp3'] })
   })
 
   // A batch under way may have written the op before it was taken out; its outcome tells.
@@ -1193,7 +1285,7 @@ describe('createTransferRunner', () => {
     expect(next.events.at(-1)).toMatchObject({
       phase: 'done',
       playlists: 1,
-      refusedPlaylists: ['Preparation'],
+      failedPlaylists: ['Preparation'],
     })
   })
 
@@ -1243,7 +1335,7 @@ describe('createTransferRunner', () => {
           : [],
       )
       if (!landed)
-        expect(next.events.at(-1)).toMatchObject({ phase: 'done', refusedPlaylists: ['Peak'] })
+        expect(next.events.at(-1)).toMatchObject({ phase: 'done', failedPlaylists: ['Peak'] })
     }
   })
 

@@ -65,9 +65,10 @@ export interface TransferRunner {
   cleared(program: DjProgram): Promise<void>
 }
 
+// added: the cues of a track this transfer added, counted once it was found there.
 type Role =
   | { kind: 'track'; path: string }
-  | { kind: 'cues'; path: string }
+  | { kind: 'cues'; path: string; added?: true }
   | { kind: 'delete' | 'create'; playlist: string[]; folder: boolean }
 
 // What a transfer still has to do, kept in userData so a quit between passes loses nothing.
@@ -89,8 +90,14 @@ interface Run {
   notFound: string[]
   // Tracks whose tags, facts or destination cues could not be read; nothing changed there.
   unreadable?: string[]
+  // Refused as changed in the destination since it was read.
   refused: string[]
   refusedPlaylists: string[]
+  // Refused by the writer for any other reason.
+  failed?: string[]
+  failedPlaylists?: string[]
+  // The plan's, for the result to list again.
+  warnings?: TransferPlan['warnings']
   // Playlist ops that left the queue with no outcome heard: the tree tells what they did.
   unheard?: Role[]
   // The ops pass 1 queued: while all of them still wait, nothing has been written. One gone
@@ -116,6 +123,17 @@ interface Run {
 type Undoable = Pick<Run, 'to' | 'startedAt' | 'copyId'>
 
 const keyOf = (path: string[]): string => path.join('\u0000')
+
+const NO_WARNINGS: TransferPlan['warnings'] = {
+  missing: [],
+  unreadable: [],
+  ambiguous: [],
+  noGrid: [],
+  unanalysed: [],
+  unmeasured: [],
+  calls: 0,
+  slots: 0,
+}
 
 const labelOf = (path: string): string => basename(path, extname(path))
 
@@ -238,7 +256,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     const paths = r.added.map((t) => t.path)
     const there = paths.length > 0 ? await deps.tracksIn(r.to, paths) : null
     // Not added in pass 1, so not there to take cues.
-    const notAdded = new Set([...r.refused, ...(r.unreadable ?? [])])
+    const notAdded = new Set([...r.refused, ...(r.failed ?? []), ...(r.unreadable ?? [])])
     for (const track of r.added) {
       if (notAdded.has(track.path)) continue
       const contentId = there?.found.get(track.path)
@@ -246,6 +264,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
         r.notFound.push(track.path)
         continue
       }
+      r.tracks += 1
       if (track.bare) continue
       const cues = await deps.cues[r.to].trackCues(contentId)
       if (!cues) {
@@ -253,7 +272,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
         continue
       }
       const op = cuesOp(track, contentId, cues.fingerprint, cues.gridFingerprint)
-      r.ops[op.id] = { kind: 'cues', path: track.path }
+      r.ops[op.id] = { kind: 'cues', path: track.path, added: true }
       ops.push(op)
     }
     if (r.playlists.length === 0) return ops
@@ -278,7 +297,13 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
   }
 
   const refuse = (r: Run, name: string): void => {
-    if (!r.refusedPlaylists.includes(name)) r.refusedPlaylists.push(name)
+    if (!r.failedPlaylists) r.failedPlaylists = []
+    if (!r.failedPlaylists.includes(name)) r.failedPlaylists.push(name)
+  }
+
+  const fails = (r: Run, path: string): void => {
+    if (!r.failed) r.failed = []
+    r.failed.push(path)
   }
 
   // Creates one level of the tree: a folder's id is only known once the program made it, so
@@ -369,6 +394,9 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
       unreadable: r.unreadable ?? [],
       refused: r.refused,
       refusedPlaylists: r.refusedPlaylists,
+      failed: r.failed ?? [],
+      failedPlaylists: r.failedPlaylists ?? [],
+      warnings: r.warnings ?? NO_WARNINGS,
     })
   }
 
@@ -509,17 +537,24 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
       r.unheard = [...(r.unheard ?? []), role]
       return
     }
+    const changed =
+      outcome?.reason === 'stale' || outcome?.notices.some((n) => n.code === 'cues-changed')
     if (role.kind === 'track') {
-      if (outcome && !applied) r.refused.push(role.path)
+      if (!outcome || applied) return
+      if (outcome.notices.some((n) => n.code === 'not-added')) unread(r, role.path)
+      else if (changed) r.refused.push(role.path)
+      else fails(r, role.path)
       return
     }
     if (role.kind === 'cues') {
-      if (applied) r.tracks += 1
-      else r.refused.push(role.path)
+      if (applied && !role.added) r.tracks += 1
+      else if (!applied && changed) r.refused.push(role.path)
+      else if (!applied) fails(r, role.path)
       return
     }
     if (!applied) {
-      r.refusedPlaylists.push(role.playlist.join('/'))
+      if (changed) r.refusedPlaylists.push(role.playlist.join('/'))
+      else refuse(r, role.playlist.join('/'))
       // Refused, the old one stays: making it again would leave two.
       if (role.kind === 'delete')
         r.playlists = r.playlists.filter((p) => keyOf(p.path) !== keyOf(role.playlist))
@@ -594,7 +629,9 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
           made: 0,
           notFound: [],
           refused: [],
-          refusedPlaylists: twice,
+          refusedPlaylists: [],
+          failedPlaylists: twice,
+          warnings: plan.warnings,
         }
         const ops: QueueOp[] = []
         for (const track of plan.added) {

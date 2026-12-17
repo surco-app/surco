@@ -2585,6 +2585,18 @@ describe('App Traktor cues', () => {
       unreadable: [],
       refused: [],
       refusedPlaylists: [],
+      failed: [],
+      failedPlaylists: [],
+      warnings: {
+        missing: [],
+        unreadable: [],
+        ambiguous: [],
+        noGrid: [],
+        unanalysed: [],
+        unmeasured: [],
+        calls: 0,
+        slots: 0,
+      },
     })
     try {
       await renderApp()

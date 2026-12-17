@@ -370,6 +370,9 @@ describe('TransferModal after Llevar', () => {
       unreadable: [],
       refused: [],
       refusedPlaylists: [],
+      failed: [],
+      failedPlaylists: [],
+      warnings: plan().warnings,
       ...over,
     })
   }
