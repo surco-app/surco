@@ -203,6 +203,50 @@ describe('saving every pending draft on quit, with no editor open', () => {
       expect(savedIds(save)).toEqual(['104', 'engine:7'])
     })
 
+    // The save writes no wave yet, so the lengths still disagree once it is taken: the track is
+    // answered on the audio it was relocated on, or the editor would offer to relocate it again.
+    it('answers a relocated track the program took on its file and analysis, and no other', async () => {
+      const { api, client } = setup()
+      const reviewAudio = vi.fn<Api['gridReviews']['reviewAudio']>(async () => true)
+      api.gridReviews.reviewAudio = reviewAudio
+      api.cues.trackCues = vi.fn<Api['cues']['trackCues']>(async (id) =>
+        id === '104'
+          ? { ...shifted, cues: [{ id: 'x', ms: 1000, kind: 1, color: 22 }] }
+          : { ...READ, contentId: id },
+      )
+      client.setQueryData(trackCuesQuery('104').queryKey, shifted)
+      client.setQueryData(trackCuesQuery('105').queryKey, { ...shifted, contentId: '105' })
+      keep('104', '/m/a.wav', { ...handPlaced(), relocated: [{ fromMs: 0, shiftMs: 132 }] })
+      keep('105', '/m/b.wav', { ...handPlaced(), relocated: [{ fromMs: 0, shiftMs: 132 }] })
+      keep('engine:7', '/m/c.wav')
+      // Answered before the save resolves: on quit the app goes as soon as it does.
+      await saveAllCueDrafts(client, SETTINGS)
+      expect(reviewAudio).toHaveBeenCalledWith(
+        { collection: '', contentId: '104' },
+        reviewedAudioOf(shifted),
+      )
+      expect(reviewAudio).toHaveBeenCalledOnce()
+    })
+
+    // Without the read it was relocated on, which audio to answer is not known: the track is
+    // left unanswered, and that leaves a trace.
+    it('logs a relocated track saved with no read to answer it on', async () => {
+      const { api, client } = setup()
+      const reviewAudio = vi.fn<Api['gridReviews']['reviewAudio']>(async () => true)
+      const logError = vi.fn<Api['logError']>()
+      api.gridReviews.reviewAudio = reviewAudio
+      api.logError = logError
+      api.cues.trackCues = vi.fn<Api['cues']['trackCues']>(async (id) => ({
+        ...READ,
+        contentId: id,
+        cues: [{ id: 'x', ms: 1000, kind: 1, color: 22 }],
+      }))
+      keep('106', '/m/a.wav', { ...handPlaced(), relocated: [{ fromMs: 0, shiftMs: 132 }] })
+      await saveAllCueDrafts(client, SETTINGS)
+      expect(reviewAudio).not.toHaveBeenCalled()
+      expect(logError).toHaveBeenCalledWith(expect.stringContaining('106'))
+    })
+
     it('leaves unsaved a relocated draft of a track analysed on another audio altogether', async () => {
       const { save, client } = setup()
       keep('104', '/m/a.wav', { ...handPlaced(), relocated: [{ fromMs: 0, shiftMs: 132 }] })

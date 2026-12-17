@@ -418,7 +418,7 @@ describe('the editor on a track whose program analysed another audio', () => {
     const off = { ...READ, analysisMs: READ_FILE_MS - 132, format: 'lossless' as const }
     const { reviewAudio, accept } = setup(off, 'read', 'mine', [shifted])
     await ready()
-    fireEvent.click(await screen.findByTestId('grid-review-done'))
+    fireEvent.click(await screen.findByTestId('cues-analysis-shift-reviewed'))
     await waitFor(() =>
       expect(reviewAudio).toHaveBeenCalledWith(
         { collection: '', contentId: '103' },

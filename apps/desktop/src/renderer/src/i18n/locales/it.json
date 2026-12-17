@@ -1458,6 +1458,11 @@
         "done_one": "Rivisto",
         "done_other": "Rivisti"
       },
+      "analysisShift": {
+        "relocate": "Riallinea",
+        "relocated": "Riallineato sull'audio attuale",
+        "from": "{{shift}} da {{time}}"
+      },
       "gridReview": {
         "adjusted": "Surco ha regolato questa griglia il {{date}}",
         "stretches_one": "{{count}} tratto",

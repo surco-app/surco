@@ -1458,6 +1458,11 @@
         "done_one": "確認済み",
         "done_other": "確認済み"
       },
+      "analysisShift": {
+        "relocate": "再配置",
+        "relocated": "今の音声に再配置しました",
+        "from": "{{time}}から{{shift}}"
+      },
       "gridReview": {
         "adjusted": "Surco が {{date}} にこのグリッドを調整しました",
         "stretches_one": "{{count}} 区間",

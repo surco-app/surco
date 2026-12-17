@@ -16,7 +16,7 @@ import type { TwinSettings } from './cueTwins'
 import { worstMsOf } from './gridAdjust'
 import { type CollectionSettings, type GridReviewsHere, gridReviewsHere } from './gridCollection'
 import { gridTaken, type PutBack, putGridsBack } from './putGridsBack'
-import { reviewedAudioOf, type ShiftedRead } from './shiftedAudioHeld'
+import { reviewShiftedAudio, type ShiftedRead } from './shiftedAudioHeld'
 
 export type Adjusted = GridReviewEntry & { state: { kind: 'adjusted' } }
 
@@ -63,13 +63,14 @@ export async function reviewGrid(
   entry: GridReviewEntry,
   gridFingerprint: string,
 ): Promise<void> {
-  if (isAdjusted(entry)) await window.api.gridReviews.remove([refOf(entry)])
-  else if (entry.state.kind === 'aside' && entry.state.reason.kind === 'shiftedAudio') {
+  if (entry.state.kind === 'aside' && entry.state.reason.kind === 'shiftedAudio') {
     const read = await client.fetchQuery(trackCuesQuery(entry.contentId)).catch(() => null)
     // Which audio was reviewed has to be known: unread, the track stays to review.
     if (!read?.analysisMs || !read.fileMs) return
-    await window.api.gridReviews.reviewAudio(refOf(entry), reviewedAudioOf(read))
-  } else await window.api.gridReviews.accept(refOf(entry), gridFingerprint)
+    return reviewShiftedAudio(client, entry, read)
+  }
+  if (isAdjusted(entry)) await window.api.gridReviews.remove([refOf(entry)])
+  else await window.api.gridReviews.accept(refOf(entry), gridFingerprint)
   // Nor is it waiting any longer among what the batch of this session left to look at.
   forgetGridAdjust(entry.contentId)
   await changed(client)

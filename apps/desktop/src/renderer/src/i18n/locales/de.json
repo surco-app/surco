@@ -1458,6 +1458,11 @@
         "done_one": "Geprüft",
         "done_other": "Geprüft"
       },
+      "analysisShift": {
+        "relocate": "Neu ausrichten",
+        "relocated": "Auf das heutige Audio ausgerichtet",
+        "from": "{{shift}} ab {{time}}"
+      },
       "gridReview": {
         "adjusted": "Surco hat dieses Raster am {{date}} angepasst",
         "stretches_one": "{{count}} Abschnitt",

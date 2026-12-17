@@ -1458,6 +1458,11 @@
         "done_one": "Revisada",
         "done_other": "Revisadas"
       },
+      "analysisShift": {
+        "relocate": "Realinhar",
+        "relocated": "Realinhada no áudio atual",
+        "from": "{{shift}} desde {{time}}"
+      },
       "gridReview": {
         "adjusted": "O Surco ajustou esta grade em {{date}}",
         "stretches_one": "{{count}} trecho",

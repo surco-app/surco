@@ -1458,6 +1458,11 @@
         "done_one": "Vérifié",
         "done_other": "Vérifiés"
       },
+      "analysisShift": {
+        "relocate": "Recaler",
+        "relocated": "Recalé sur l'audio actuel",
+        "from": "{{shift}} dès {{time}}"
+      },
       "gridReview": {
         "adjusted": "Surco a ajusté cette grille le {{date}}",
         "stretches_one": "{{count}} tronçon",
