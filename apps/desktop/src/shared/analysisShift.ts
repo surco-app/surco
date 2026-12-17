@@ -295,7 +295,11 @@ export function shiftAt(ms: number, pieces: OtherAudioPiece[]): number {
 // the zone before still ends half a beat before that one.
 export function relocatedGrid(grid: EditableGrid, pieces: OtherAudioPiece[]): EditableGrid {
   const periodOf = (zone: { bpm: number }): number => 60000 / zone.bpm
-  const pieceOf = (ms: number): number => pieces.findLastIndex((p) => p.fromMs <= ms)
+  // A loop and not findLastIndex: the web build compiles this file against an older lib.
+  const pieceOf = (ms: number): number => {
+    for (let i = pieces.length - 1; i >= 0; i--) if (pieces[i].fromMs <= ms) return i
+    return -1
+  }
   const moved = (zone: GridZone, piece: number): GridZone => ({
     ...zone,
     fromMs: zone.fromMs + (pieces[piece]?.shiftMs ?? 0),
