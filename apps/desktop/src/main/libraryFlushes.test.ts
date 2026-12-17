@@ -931,6 +931,31 @@ describe('duplicateLibraryDeps', () => {
     }
   })
 
+  // A song moved by a measure drops the cues past the kept file's end, as a Replace does, so the
+  // writer needs the measure the pair carries and a way to read that length.
+  it("hands VirtualDJ's writer each pair's measure and the kept file's length", async () => {
+    const roots = [{ dir: '/Users/v/Library/Application Support/VirtualDJ', root: '/' }]
+    const settings = { ...SETTINGS }
+    try {
+      Object.assign(SETTINGS, { syncVirtualdj: true })
+      const measure = vi.fn()
+      await duplicateLibraryDeps(host(), sessions, () => ({
+        serato: [],
+        virtualdj: roots,
+      })).libraries.virtualdj?.([{ from: '/m/a.mp3', to: '/m/b.flac', measure }])
+      const [pairs, deps] = VIRTUALDJ_DUPLICATES.replaceVirtualdjDuplicates.mock
+        .lastCall as unknown as [
+        { measure?: unknown }[],
+        { lengthOf?: (path: string) => Promise<number | undefined> },
+      ]
+      expect(pairs[0].measure).toBe(measure)
+      expect(await deps.lengthOf?.('/nowhere/missing.flac')).toBeUndefined()
+      expect(deps.lengthOf).toBeTypeOf('function')
+    } finally {
+      Object.assign(SETTINGS, settings)
+    }
+  })
+
   // Serato has no prompt to quit it; its commit refuses while it is open, so the step never
   // asks to close it.
   it('moves Serato to the kept copy when its sync is on, with its own copies folder', async () => {

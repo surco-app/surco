@@ -1676,6 +1676,7 @@ export function duplicateLibraryDeps(
                   audioOf: async (path) => ({
                     bitrateKbps: virtualdjBitrateKbps(await probeAudio(path)),
                   }),
+                  lengthOf: async (path) => (await probeDuration(path)) ?? undefined,
                 }),
             })
         : undefined,

@@ -1,7 +1,8 @@
 import { statSync } from 'node:fs'
 import log from 'electron-log/main'
-import type { DuplicatePair } from '../shared/types'
+import type { MeasuredPair } from './duplicateReplace'
 import type { DuplicateReplaceResult } from './rekordboxDuplicates'
+import { asReplace } from './rekordboxRepointFor'
 import { songIn } from './virtualdjCuesWrite'
 import { withVirtualdjSongMoved, withVirtualdjSongRemoved } from './virtualdjDatabaseWrite'
 import { readVirtualdjLibrary, type VirtualdjRoot, virtualdjStoredPath } from './virtualdjLibrary'
@@ -27,13 +28,19 @@ function sizeOf(path: string): number | null {
   }
 }
 
-function replacedSong(
+type DuplicateDeps = VirtualdjCommitDeps & {
+  audioOf?: (path: string) => Promise<VirtualdjAudio>
+  lengthOf?: (path: string) => Promise<number | undefined>
+}
+
+async function replacedSong(
   draft: VirtualdjDraft,
-  pair: DuplicatePair,
+  pair: MeasuredPair,
   roots: VirtualdjRoot[],
   size: number | null,
   bitrateKbps: number | undefined,
-): DuplicateReplaceResult | null {
+  lengthOf: DuplicateDeps['lengthOf'],
+): Promise<DuplicateReplaceResult | null> {
   const found = songIn(draft, roots, pair.from)
   if (!found) return null
   const { root, file, xml, song } = found
@@ -47,12 +54,18 @@ function replacedSong(
   }
   if (virtualdjRootFor(pair.to, roots) !== root) return { written: false, reason: 'other-volume' }
   if (size === null) return { written: false, reason: 'output-missing' }
+  // Taken once the database says the song moves: a pair VirtualDJ does not hold, or holds on
+  // both files, costs no decode. The commit checks again that VirtualDJ is closed. As in a
+  // Replace, a shifted cue past the kept file's end is dropped.
+  const { engineShift: shift, reanalyse } = await asReplace(pair)
+  const end = shift ? await lengthOf?.(pair.to).catch(() => undefined) : undefined
   const moved = withVirtualdjSongMoved(
     xml,
     song.path,
     { path: virtualdjStoredPath(root, pair.to, xml), size, bitrateKbps: bitrateKbps ?? null },
-    0,
-    null,
+    -(shift?.trimmedMs ?? 0) / 1000,
+    shift ? (end ?? null) : null,
+    reanalyse === true,
   )
   if (moved === null) return { written: false, reason: 'unwritable' }
   draft.write(file, moved)
@@ -60,8 +73,8 @@ function replacedSong(
 }
 
 export async function replaceVirtualdjDuplicates(
-  pairs: DuplicatePair[],
-  deps: VirtualdjCommitDeps & { audioOf?: (path: string) => Promise<VirtualdjAudio> },
+  pairs: MeasuredPair[],
+  deps: DuplicateDeps,
 ): Promise<DuplicateReplaceResult[]> {
   const all = (reason: string): DuplicateReplaceResult[] =>
     pairs.map(() => ({ written: false, reason }))
@@ -79,7 +92,9 @@ export async function replaceVirtualdjDuplicates(
           : (n.children ?? []).flatMap(paths)
       }),
     )
-    const songs = pairs.map((p, i) => replacedSong(draft, p, roots, sizes[i], bitrates[i]))
+    const songs: (DuplicateReplaceResult | null)[] = []
+    for (const [i, p] of pairs.entries())
+      songs.push(await replacedSong(draft, p, roots, sizes[i], bitrates[i], deps.lengthOf))
     const written = await commitVirtualdjDraft(draft, deps)
     if (written === 'changed') continue
     if (written === 'cancelled') return all(RUNNING)

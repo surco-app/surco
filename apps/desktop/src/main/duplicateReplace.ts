@@ -183,11 +183,11 @@ export const VIRTUALDJ_SKIP_KEYS: Record<string, string> = {
 }
 
 export async function virtualdjDuplicateStep(
-  pairs: DuplicatePair[],
+  pairs: MeasuredPair[],
   deps: {
     ensureClosed: () => Promise<boolean>
     track: Activity['track']
-    replace: (pairs: DuplicatePair[]) => Promise<DuplicateReplaceResult[]>
+    replace: (pairs: MeasuredPair[]) => Promise<DuplicateReplaceResult[]>
   },
 ): Promise<LibraryReplaceOutcome[]> {
   const running = { detailKey: VIRTUALDJ_SKIP_KEYS['virtualdj-running'], status: 'warn' as const }
