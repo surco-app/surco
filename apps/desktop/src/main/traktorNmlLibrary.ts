@@ -2,9 +2,11 @@ import { type Dirent, existsSync, readdirSync, readlinkSync } from 'node:fs'
 import { readFile, stat, unlink, utimes, writeFile } from 'node:fs/promises'
 import log from 'electron-log/main'
 import type { LibraryRemoveOutcome } from '../shared/types'
+import type { MeasuredPair } from './duplicateReplace'
 import { backupOf } from './libraryBackups'
 import { type SessionBackup, writeBackup } from './rekordboxSessionBackup'
 import { renameWithRetry } from './renameRetry'
+import { replacedCueShift, traktorReplaceShift } from './replaceCueShift'
 import { readEmbeddedCover } from './tags'
 import { refreshCachedCoverArt } from './traktorCoverCache'
 import {
@@ -266,7 +268,7 @@ export function bootVolumeName(fs: VolumesFs = volumesFs): string {
 // they kept (see replaceDuplicateInNml), in one write with the same guards as a sync.
 export async function replaceDuplicatesInCollection(
   nmlPath: string,
-  pairs: { from: NmlLocation; to: NmlLocation }[],
+  pairs: { from: NmlLocation; to: NmlLocation; measure?: MeasuredPair['measure'] }[],
   session: SessionBackup,
 ): Promise<DuplicateCollectionResult> {
   const skipped = (reason: SyncResult['reason']): DuplicateCollectionResult => ({
@@ -283,11 +285,19 @@ export async function replaceDuplicatesInCollection(
   }
   let patched = original
   const bootVolume = bootVolumeName()
-  const outcomes = pairs.map((pair) => {
-    const result = replaceDuplicateInNml(patched, pair, bootVolume)
+  const outcomes: NmlReplaceOutcome[] = []
+  for (const { from, to, measure } of pairs) {
+    let result = replaceDuplicateInNml(patched, { from, to }, bootVolume)
+    // Taken once the collection says the entry moves: a pair Traktor does not hold, or holds on
+    // both files, costs no decode. The write checks again that Traktor is closed.
+    if (result.outcome === 'repointed' && measure) {
+      const { shift, traktorCodecMs } = await measure()
+      const cueShift = replacedCueShift(traktorReplaceShift(shift, traktorCodecMs ?? 0))
+      result = replaceDuplicateInNml(patched, { from, to, asReplace: { cueShift } }, bootVolume)
+    }
     patched = result.nml
-    return result.outcome
-  })
+    outcomes.push(result.outcome)
+  }
   if (patched === original) return { written: false, outcomes }
   const failure = await writeCollection(nmlPath, patched, session)
   if (!failure) return { written: true, outcomes }

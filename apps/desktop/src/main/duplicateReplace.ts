@@ -140,12 +140,12 @@ export interface TraktorDuplicateDeps {
   track: Activity['track']
   replace: (
     nmlPath: string,
-    pairs: { from: NmlLocation; to: NmlLocation }[],
+    pairs: { from: NmlLocation; to: NmlLocation; measure?: MeasuredPair['measure'] }[],
   ) => Promise<DuplicateCollectionResult>
 }
 
 export async function traktorDuplicateStep(
-  pairs: DuplicatePair[],
+  pairs: MeasuredPair[],
   deps: TraktorDuplicateDeps,
 ): Promise<LibraryReplaceOutcome[]> {
   if (!(await deps.ensureTraktorClosed())) {
@@ -159,7 +159,11 @@ export async function traktorDuplicateStep(
     () =>
       deps.replace(
         deps.nmlPath,
-        pairs.map((p) => ({ from: toNmlLocation(p.from), to: toNmlLocation(p.to) })),
+        pairs.map((p) => ({
+          from: toNmlLocation(p.from),
+          to: toNmlLocation(p.to),
+          ...(p.measure ? { measure: p.measure } : {}),
+        })),
       ),
     {
       summary: (r: DuplicateCollectionResult) => {

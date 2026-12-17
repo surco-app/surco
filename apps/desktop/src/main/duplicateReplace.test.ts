@@ -614,6 +614,20 @@ describe('traktorDuplicateStep', () => {
       },
     ])
   })
+
+  // The collection moves a lone removed copy's entry by its measure, so the step hands it on.
+  it("hands the collection writer each pair's measure", async () => {
+    const replace = vi.fn().mockResolvedValue({ written: true, outcomes: ['repointed'] })
+    const measure = vi.fn(async () => MEASURE)
+    await traktorDuplicateStep([{ ...PAIR, measure }], {
+      nmlPath: '/c.nml',
+      ensureTraktorClosed: async () => true,
+      showBlockedDialog: vi.fn(),
+      track: vi.fn((_kind, _key, run) => run()),
+      replace,
+    })
+    expect(replace.mock.calls[0][1][0].measure).toBe(measure)
+  })
 })
 
 // The second half of a removed copy's Activity row: what became of its file, under the
