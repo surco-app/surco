@@ -122,7 +122,7 @@ describe('GridReviewNotice', () => {
   // words the line gives way, and the pill stays to name what Reviewed answers. Where the slot
   // keeps only its icon, the line is still the only words for the reason, so it stays there.
   it.each([
-    ['full screen', false, ['min-[1268px]:max-[1295px]:hidden', 'min-[1528px]:hidden']],
+    ['full screen', false, ['min-[1270px]:max-[1362px]:hidden', 'min-[1530px]:hidden']],
     ['folded', true, ['@[732px]:hidden']],
   ])('lets the line give way where the slot beside Cuadrar tells it, %s', (_name, folded, gone) => {
     show(aside, { told: true, folded })
@@ -144,8 +144,8 @@ describe('GridReviewNotice', () => {
   it('lets the other-audio pill give way where the slot says it, and keeps what mends it', () => {
     show({ ...aside, state: { kind: 'aside', reason: { kind: 'otherAudio' } } }, { told: true })
     expect(screen.getByTestId('grid-review-pill')).toHaveClass(
-      'min-[1268px]:max-[1295px]:hidden',
-      'min-[1528px]:hidden',
+      'min-[1270px]:max-[1362px]:hidden',
+      'min-[1530px]:hidden',
     )
     expect(screen.getByTestId('grid-review-line').className).not.toMatch(/:hidden/)
     expect(screen.getByTestId('grid-review-line')).toHaveTextContent(

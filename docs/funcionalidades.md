@@ -3387,10 +3387,11 @@ lectores de pantalla la dice una vez cuando llega el resultado (`gridResultView`
 `lib/gridResultView.ts`; `GridFitControl.tsx`). Con el botón apagado el hueco dice por qué, atenuado
 («Se cambia en Serato», «Sin analizar», «Varios tempos», «Guarda o descarta», «Aún no se puede»,
 «Sin golpes»). Donde la línea no tiene sitio para los 176 px el hueco se queda en su icono, con el
-mismo color y la frase en el tooltip: a pantalla completa por el ancho de la ventana, de 1.268 a
-1.294 px y desde 1.528 px con palabras, porque «Ajuste fino» se pliega donde siempre, por debajo de
-1.295 px; plegado por el ancho de la cabecera, con palabras desde 732 px, y el hueco va el último
-del grupo (`SLOT_ROOM`). El botón no se enciende junto a «Ya cuadra». El resultado sigue tras
+mismo color y la frase en el tooltip, y el botón deja su icono y se queda en su palabra: a pantalla
+completa por el ancho de la ventana, con palabras de 1.270 a 1.361 px y desde 1.530 px; «Ajuste
+fino» se pliega por debajo de 1.362 px (antes 1.295), donde la línea en japonés, sin el icono del
+botón, aún deja 14 px; plegado por el ancho de la cabecera, con palabras desde 732 px, y el hueco
+va el último del grupo (`DECK_LINE`, `SLOT_ROOM`). El botón no se enciende junto a «Ya cuadra». El resultado sigue tras
 guardar aunque rekordbox redondee los golpes al milisegundo (`storesTheSame`). Los avisos de «Para
 revisar» no repiten lo que ya dice el hueco: la línea del motivo se esconde donde el hueco lo dice
 en palabras y se quedan la pastilla y «Revisado»; en otro audio se esconde la pastilla y queda «Vuelve

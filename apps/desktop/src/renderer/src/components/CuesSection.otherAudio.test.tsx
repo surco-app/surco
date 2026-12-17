@@ -326,7 +326,7 @@ describe('the editor on a track whose program analysed another audio', () => {
     expect(screen.getByTestId('grid-review-line').className).not.toMatch(/:hidden/)
     await maximize()
     await screen.findByTestId('grid-review-notice')
-    expect(screen.getByTestId('grid-review-pill')).toHaveClass('min-[1528px]:hidden')
+    expect(screen.getByTestId('grid-review-pill')).toHaveClass('min-[1530px]:hidden')
   })
 
   it('tells it in the notices of the full editor too', async () => {

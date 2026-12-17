@@ -170,6 +170,7 @@ describe('Ajustar rejilla in the folded section', () => {
     expect(screen.getByTestId('cues-fit-grid-slot')).toHaveClass('w-3', '@[732px]:w-[176px]')
     await waitFor(() => expect(screen.getByTestId('cues-fit-grid-slot-words')).toBeInTheDocument())
     expect(screen.getByTestId('cues-fit-grid-slot-words')).toHaveClass('hidden', '@[732px]:inline')
+    expect(screen.getByTestId('cues-fit-grid-glyph')).toHaveClass('hidden', '@[732px]:block')
   })
 
   it('lights up when the grid sits off the kicks and fixes it without opening full screen', async () => {

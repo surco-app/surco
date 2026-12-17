@@ -292,12 +292,12 @@ export function CueGridControls({
           />
         </span>
       </GridGroup>
-      {/* The whole deck line needs 1,221 px, in Japanese, measured in the app; no part of it
-          changes width with its state (the offsets keep the width of −888, Cuadrar's slot its
-          width), so that is its widest. Narrower, the fine
+      {/* The whole deck line needed 1,221 px with Auto, in Japanese, measured in the app; no
+          part of it changes width with its state (the offsets keep the width of −888, Cuadrar
+          its width at each window), so that is its widest. Narrower than 1,362 px, the fine
           tools fold behind one button and the same buttons open as a panel over it, so the
-          line never runs off the window at its smallest size. Cuadrar's slot gives way to them
-          (SLOT_ROOM). Read from the window, 73 px
+          line never runs off the window at its smallest size. Cuadrar gives way first, to its
+          word and the slot's icon (DECK_LINE, SLOT_ROOM). Read from the window, 73 px
           wider than the line in the full editor as measured in the app, and not from a container query,
           which made Chromium drop the whole line when a notice appeared above it. */}
       <div className="relative flex items-center">
@@ -312,7 +312,7 @@ export function CueGridControls({
             setFineOpen((open) => !open)
             onDone?.()
           }}
-          className={`${ICON} aria-expanded:text-[var(--color-accent)] data-[armed=true]:text-[var(--color-accent)] min-[1295px]:hidden`}
+          className={`${ICON} aria-expanded:text-[var(--color-accent)] data-[armed=true]:text-[var(--color-accent)] min-[1362px]:hidden`}
         >
           <Tooltip label={tr('editor.cues.grid.fine')} />
           <svg width="16" height="14" viewBox="0 0 16 14" aria-hidden="true">
@@ -329,7 +329,7 @@ export function CueGridControls({
         <div
           data-testid="cues-grid-fine-panel"
           data-open={fineOpen ? 'true' : 'false'}
-          className={`${FLOAT_SURFACE} ${fineOpen ? 'animate-pop-flat' : ''} absolute bottom-full left-1/2 z-20 mb-2 hidden origin-bottom -translate-x-1/2 items-center gap-x-3 p-1.5 data-[open=true]:flex min-[1295px]:static min-[1295px]:mb-0 min-[1295px]:flex min-[1295px]:translate-x-0 min-[1295px]:bg-transparent min-[1295px]:p-0 min-[1295px]:shadow-none`}
+          className={`${FLOAT_SURFACE} ${fineOpen ? 'animate-pop-flat' : ''} absolute bottom-full left-1/2 z-20 mb-2 hidden origin-bottom -translate-x-1/2 items-center gap-x-3 p-1.5 data-[open=true]:flex min-[1362px]:static min-[1362px]:mb-0 min-[1362px]:flex min-[1362px]:translate-x-0 min-[1362px]:bg-transparent min-[1362px]:p-0 min-[1362px]:shadow-none`}
         >
           <GridGroup testid="cues-grid-move" label={tr('editor.cues.grid.groupMove')}>
             <button

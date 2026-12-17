@@ -63,13 +63,14 @@ const lastGrid = (onChange: ReturnType<typeof setup>) => onChange.mock.calls.at(
 describe('CueGridControls', () => {
   // Without ×2 and ×½ the whole deck line needs 1,221 px (Japanese), measured in the app with
   // the grid offsets shown. No part of it changes width with its state, so that is also its
-  // widest: the fine tools fold only below 1,222 px. Folded at 1,216, the clear-all button stuck
-  // 4.5 px out past the wave in windows of 1,289 to 1,293 px. The line is 73 px narrower than the
-  // window, so that is a 1,295 px window.
+  // widest. Folded at 1,216, the clear-all button stuck 4.5 px out past the wave in windows of
+  // 1,289 to 1,293 px. The line is 73 px narrower than the window. Cuadrar at its most compact
+  // takes up to 54 px more than Auto did in Japanese (German's word on that line), and the line keeps 14 px to spare,
+  // so a 1,362 px window (DECK_LINE.fineFold).
   it('folds the fine tools only when the deck line is narrower than the tools need', () => {
     setup()
-    expect(screen.getByTestId('cues-grid-fine')).toHaveClass('min-[1295px]:hidden')
-    expect(screen.getByTestId('cues-grid-fine-panel')).toHaveClass('min-[1295px]:flex')
+    expect(screen.getByTestId('cues-grid-fine')).toHaveClass('min-[1362px]:hidden')
+    expect(screen.getByTestId('cues-grid-fine-panel')).toHaveClass('min-[1362px]:flex')
   })
 
   // The fine tools never give way to Cuadrar's slot: the slot does. Where the line has no room
@@ -87,10 +88,13 @@ describe('CueGridControls', () => {
       }),
     })
     const slot = screen.getByTestId('cues-grid-auto-slot')
-    expect(slot).toHaveClass('w-3', 'min-[1268px]:max-[1295px]:w-[176px]', 'min-[1528px]:w-[176px]')
+    expect(slot).toHaveClass('w-3', 'min-[1270px]:max-[1362px]:w-[176px]', 'min-[1530px]:w-[176px]')
     const words = screen.getByTestId('cues-grid-auto-slot-words')
-    expect(words).toHaveClass('hidden', 'min-[1268px]:max-[1295px]:inline', 'min-[1528px]:inline')
+    expect(words).toHaveClass('hidden', 'min-[1270px]:max-[1362px]:inline', 'min-[1530px]:inline')
     expect(screen.getByTestId('cues-grid-auto-slot-icon')).not.toHaveClass('hidden')
+    // Compact: the button's glyph goes exactly where the words go, and comes back with them.
+    const glyph = screen.getByTestId('cues-grid-auto-glyph')
+    expect(glyph).toHaveClass('hidden', 'min-[1270px]:max-[1362px]:block', 'min-[1530px]:block')
   })
 
   // A container query on the deck line made Chromium stop drawing its controls when a notice
