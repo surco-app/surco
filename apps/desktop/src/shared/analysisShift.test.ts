@@ -351,6 +351,35 @@ describe('relocatedGrid', () => {
     expect(zone?.bpm).toBe(151)
   })
 
+  // A grid is continuous: through audio a jump added it keeps beating at its tempo, and where a
+  // jump cut audio out it can keep only one of two beats that now sound closer than half a beat.
+  // So around any jump the measure allows, neighbouring beats are never closer than half a beat
+  // (a beat counted twice) nor further than a beat and a half (a beat lost), and every beat of
+  // the music either side sits where it sounds today. Only a beat before a cut that would sound
+  // within a beat of the first one after it may give way.
+  it.each([300, -300, 1000, -1000, 199, -199, 145, -145])(
+    'gives one beat per beat around a jump of %i ms',
+    (jump) => {
+      const jumped = [
+        { fromMs: 0, shiftMs: -75 },
+        { fromMs: 159000, shiftMs: -75 + jump },
+      ]
+      const now = gridBeats(relocatedGrid(grid, jumped), 240000).map((b) => b.ms)
+      for (let i = 1; i < now.length; i++) {
+        expect(now[i] - now[i - 1]).toBeGreaterThanOrEqual(PERIOD / 2)
+        expect(now[i] - now[i - 1]).toBeLessThanOrEqual(1.5 * PERIOD)
+      }
+      const was = gridBeats(grid, 240000).map((b) => b.ms)
+      const pastJump = (b: number) => b >= 159000
+      const clear = (b: number) => pastJump(b) || b - 75 < 159000 - 75 + jump - PERIOD
+      for (const b of was.filter(clear)) {
+        const at = b + (pastJump(b) ? -75 + jump : -75)
+        if (at > 0 && at < 240000)
+          expect(now.filter((n) => Math.abs(n - at) < 1e-6)).toHaveLength(1)
+      }
+    },
+  )
+
   it('moves a zone the grid already had with the piece it starts in, keeping its tempo', () => {
     const zoned = { ...grid, zones: [{ fromMs: 200200, bpm: 150, anchorMs: 200200 }] }
     const moved = relocatedGrid(zoned, pieces)
