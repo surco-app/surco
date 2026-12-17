@@ -1679,11 +1679,14 @@ const TrackRow = memo(function TrackRow({
                       {duration}
                     </span>
                   </span>
-                  <span data-testid="track-detail-line" className="flex h-4 items-center gap-2">
-                    {/* Beside a filter's note the artist gives way down to 4ch, the most a
-                        «−15 ms» row leaves it, so the note and the format chip stay whole. */}
+                  {/* With a filter's note the line's gaps close by 2 px and the artist keeps
+                      5ch, so a «−15 ms» row with the widest chips stays whole inside the row. */}
+                  <span
+                    data-testid="track-detail-line"
+                    className={`flex h-4 items-center ${note ? 'gap-1.5' : 'gap-2'}`}
+                  >
                     <span
-                      className={ROW_DETAIL.replace('min-w-0', note ? 'min-w-[4ch]' : 'min-w-12')}
+                      className={ROW_DETAIL.replace('min-w-0', note ? 'min-w-[5ch]' : 'min-w-12')}
                     >
                       {artistText}
                     </span>
