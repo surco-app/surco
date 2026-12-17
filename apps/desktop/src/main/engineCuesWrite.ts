@@ -35,7 +35,11 @@ export interface EngineCuesWriteDeps {
   ensureClosed: () => Promise<boolean>
   sessionBackup: (dbPath: string) => Promise<void>
   stillQueued?: (id: string) => boolean
+  pause?: () => Promise<void>
 }
+
+const OPS_PER_PAUSE = 100
+const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
 
 function currentQuickCues(blob: Uint8Array | null): EngineQuickCues {
   const empty = (): EngineQuickCues => ({
@@ -243,6 +247,7 @@ export function applyEngineCuesBatch(
 async function openPlanned(
   dbPath: string,
   ops: QueueOp[],
+  pause: () => Promise<void>,
 ): Promise<{ db: Database; outcomes: Map<string, OpOutcome>; planned: Planned[] } | null> {
   let db: Database
   try {
@@ -255,7 +260,11 @@ async function openPlanned(
   }
   const outcomes = new Map<string, OpOutcome>()
   const planned: Planned[] = []
-  for (const op of ops) {
+  // The library is a copy in memory until one rename replaces the file, and Surco's Engine
+  // writers take turns, so the rest of the app runs between groups of ops: a batch of
+  // thousands held Surco still for seconds.
+  for (const [i, op] of ops.entries()) {
+    if (i > 0 && i % OPS_PER_PAUSE === 0) await pause()
     const p = plan(db, op, dirname(dirname(dbPath)))
     if ('outcome' in p) outcomes.set(op.id, p.outcome)
     else planned.push(p)
@@ -277,7 +286,8 @@ async function writeEngineCuesBatch(
       (op) =>
         outcomes.get(op.id) ?? { id: op.id, applied: false, reason: 'cancelled', notices: [] },
     )
-  const first = await openPlanned(dbPath, queuedNow())
+  const pause = deps.pause ?? nextTurn
+  const first = await openPlanned(dbPath, queuedNow(), pause)
   if (!first) return { ok: false, reason: 'unreadable' }
   first.db.close()
   if (first.planned.length === 0)
@@ -293,7 +303,7 @@ async function writeEngineCuesBatch(
   // Engine DJ saves the library on its way out, so what was read above is out of date once
   // it quits: the batch is worked out again on what it left, which also catches pads the
   // DJ changed in Engine meanwhile.
-  const fresh = await openPlanned(dbPath, queuedNow())
+  const fresh = await openPlanned(dbPath, queuedNow(), pause)
   if (!fresh) return { ok: false, reason: 'unreadable' }
   const { db, outcomes, planned } = fresh
   try {
@@ -305,7 +315,11 @@ async function writeEngineCuesBatch(
       log.warn(`Engine DJ cues: backup failed: ${(e as Error).message}`)
       return { ok: false, reason: 'backup-failed' }
     }
-    const done = new Map(planned.map((p) => [p.op.id, p.write(db)]))
+    const done = new Map<string, EngineEditDone | undefined>()
+    for (const [i, p] of planned.entries()) {
+      if (i > 0 && i % OPS_PER_PAUSE === 0) await pause()
+      done.set(p.op.id, p.write(db))
+    }
     try {
       await assertEngineClosed(dbPath)
     } catch {

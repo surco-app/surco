@@ -672,6 +672,23 @@ describe('playlists chosen in the editor for a track, written to Engine DJ', () 
     db?.close()
   })
 
+  // The library is a copy in memory until it replaces the file in one rename, so the rest of
+  // the app can run between groups of ops: a batch of thousands held Surco still for seconds.
+  it('lets the rest of the app run between groups of tracks, while working them out and while writing them, and still writes them all at once', async () => {
+    const dir = await crates()
+    const meta = rekordboxMetaFrom({ ...emptyMetadata(), artist: 'Danny Gibson', title: 'Love Ya' })
+    const ops = Array.from({ length: 250 }, (_, i) =>
+      track(dir, { id: `t${i}`, path: resolve(dir, `../Music/new ${i}.flac`), meta, add: true }),
+    )
+    const pause = vi.fn(async () => {})
+    const result = await applyEngineCuesBatch(dir, ops, { ...deps(), pause })
+    expect(result.ok && result.outcomes.every((o) => o.applied)).toBe(true)
+    const db = openEngineDb(dir)
+    expect(db?.prepare('SELECT count(*) AS n FROM Track').get()).toEqual({ n: 252 })
+    db?.close()
+    expect(pause).toHaveBeenCalledTimes(6)
+  })
+
   it('adds an Engine track for an add op with no playlists, so a conversion made while Engine was open still lands in its collection', async () => {
     const dir = await crates()
     vi.mocked(readEmbeddedCover).mockReturnValue(Buffer.from('cover'))
