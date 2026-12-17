@@ -2809,8 +2809,8 @@ function Editing({
       // draw their controls; the folded row keeps the fill.
       className={`press relative flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs font-semibold disabled:opacity-40 ${
         maximized
-          ? 'text-[var(--color-accent)] enabled:hover:bg-[var(--color-hover)]'
-          : 'bg-[var(--color-accent-soft)] text-fg enabled:hover:bg-[var(--color-accent-soft-hover)] enabled:hover:text-[var(--color-on-row-selected)]'
+          ? 'text-[var(--color-accent)] hover:bg-[var(--color-hover)] disabled:hover:bg-transparent'
+          : 'bg-[var(--color-accent-soft)] text-fg hover:bg-[var(--color-accent-soft-hover)] hover:text-[var(--color-on-row-selected)] disabled:hover:bg-[var(--color-accent-soft)] disabled:hover:text-fg'
       } ${autoHeight}`}
     >
       {otherAudio && gridOff ? (
