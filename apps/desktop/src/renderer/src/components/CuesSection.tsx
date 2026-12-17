@@ -2453,7 +2453,7 @@ function Editing({
   const discardable = !unchanged || queued !== null
   const severalUnsaved = unsavedTracks > 1
   const flowOptions = [
-    ...flows.map((f) => flowOption(f, tr, 'cues-flow')),
+    ...flows.map((f) => flowOption(f, tr, 'cues-flow', ctx.slots)),
     { value: MANUAL_CUE_FLOW, label: tr('editor.cues.manualMode'), divided: true },
   ]
   const discardButton =

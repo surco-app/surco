@@ -1,5 +1,5 @@
 import type { CueFlow, FlowPhrase } from '../../../shared/cueFlows'
-import { flowOutcome } from '../../../shared/cueRules'
+import { type CueSlots, flowOutcome } from '../../../shared/cueRules'
 
 // The track the flow picker draws every flow on, the one the shipped flows' own tests pin:
 // 6 minutes at 128 BPM, sound from the first beat, drops at 2:00 and 4:15 and rekordbox's
@@ -29,7 +29,11 @@ export interface FlowTimeline {
   needsPhrases: boolean
 }
 
-function marksOf(flow: CueFlow, phrases: FlowPhrase[]): Omit<FlowTimeline, 'needsPhrases'> {
+function marksOf(
+  flow: CueFlow,
+  phrases: FlowPhrase[],
+  slots: CueSlots,
+): Omit<FlowTimeline, 'needsPhrases'> {
   const out = flowOutcome({
     existing: [],
     drops: TIMELINE_DROPS,
@@ -40,6 +44,7 @@ function marksOf(flow: CueFlow, phrases: FlowPhrase[]): Omit<FlowTimeline, 'need
     flow,
     soundFromMs: 0,
     soundToMs: TIMELINE_MS,
+    slots,
   })
   const wanted = out.status === 'plan' ? [...out.wanted].sort((a, b) => a.ms - b.ms) : []
   return {
@@ -51,17 +56,19 @@ function marksOf(flow: CueFlow, phrases: FlowPhrase[]): Omit<FlowTimeline, 'need
 }
 
 // Settings hands out a fresh copy of every flow on any change it saves, so a plan is kept for
-// the rules it was drawn from, which are all the engine reads of a flow.
+// the rules it was drawn from, which are all the engine reads of a flow, and the program's slots.
 const planned = new Map<string, FlowTimeline>()
 
-// Whatever the flow hangs on rekordbox's phrases is gone on a track without them, as in any
-// program but rekordbox, so the picker says which flows lose marks there.
-export function flowTimeline(flow: CueFlow): FlowTimeline {
-  const key = JSON.stringify([flow.markPoint, flow.rules, flow.foreign])
+// Planned with the slots of the program the track is in, as Auto marcar plans it there, so the
+// picker draws and counts what would be placed. Whatever the flow hangs on rekordbox's phrases
+// is gone on a track without them, as in any program but rekordbox, so the picker says which
+// flows lose marks there.
+export function flowTimeline(flow: CueFlow, slots: CueSlots): FlowTimeline {
+  const key = JSON.stringify([flow.markPoint, flow.rules, flow.foreign, slots])
   const known = planned.get(key)
   if (known) return known
-  const marks = marksOf(flow, TIMELINE_PHRASES)
-  const bare = marksOf(flow, [])
+  const marks = marksOf(flow, TIMELINE_PHRASES, slots)
+  const bare = marksOf(flow, [], slots)
   const plan = { ...marks, needsPhrases: JSON.stringify(marks) !== JSON.stringify(bare) }
   planned.set(key, plan)
   return plan

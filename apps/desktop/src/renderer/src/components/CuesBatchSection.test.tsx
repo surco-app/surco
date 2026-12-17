@@ -814,6 +814,15 @@ describe('Cues over several selected tracks', () => {
     )
   })
 
+  it('draws and counts in the several-track picker what the flow places in the selection’s program', () => {
+    setup({}, [
+      { contentId: 'serato:/m/a.wav', path: '/m/a.wav', label: 'Maniac' },
+      { contentId: 'serato:/m/b.wav', path: '/m/b.wav', label: 'Summer Sky' },
+    ])
+    fireEvent.click(screen.getByTestId('cues-batch-flow'))
+    expect(screen.getByTestId('cues-batch-flow-option-mix-in-3x64-calls')).toHaveTextContent('2')
+  })
+
   // Going through the tracks one by one to accept was the chore: one click accepts every
   // proposal, as cues waiting to be saved, so any of them can still be opened and adjusted.
   it('accepts every proposal of the selection at once and leaves the cues unsaved', async () => {

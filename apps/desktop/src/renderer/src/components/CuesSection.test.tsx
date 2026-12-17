@@ -16,6 +16,7 @@ const KEPT: CueFlow[] = [MY_FLOW, ONE_AT_32, CALLS_ONLY]
 
 import type React from 'react'
 import { flowOutcome, validWantedSet, type WantedCue } from '../../../shared/cueRules'
+import { CUE_SLOTS } from '../../../shared/cueSlots'
 import type { DjProgram } from '../../../shared/djProgram'
 import { gridBeats } from '../../../shared/gridEdit'
 import { hotCueColor, MEMORY_CUE_COLOR } from '../../../shared/rekordboxCueColors'
@@ -1244,7 +1245,7 @@ describe('CuesSection', () => {
           ['D', 300000, hotCueColor(42)],
         ])
         for (const f of BUNDLED_FLOWS) {
-          const plan = flowTimeline(f)
+          const plan = flowTimeline(f, CUE_SLOTS.rekordbox)
           expect(calls(f.id), f.id).toEqual(plan.calls)
           expect(
             hots(f.id).map(([letter, ms]) => [letter, ms]),
@@ -1282,6 +1283,26 @@ describe('CuesSection', () => {
       expect(screen.getByTestId('cues-flow-option-entrada-y-salida-timeline')).toHaveAttribute(
         'aria-hidden',
         'true',
+      )
+    })
+
+    // Serato takes no CALL beside a hot cue: the countdown of Mix in 64 ×3 places its six hot
+    // cues and only the CALLs on the drops there, and the picker says so.
+    it('draws and counts what the flow places in the program of the track being edited', async () => {
+      const SERATO = 'serato:/m/g.wav'
+      setup(
+        { ...READ, contentId: SERATO },
+        null,
+        { cueFlows: undefined, activeCueFlow: undefined },
+        {},
+        { cue: { contentId: SERATO, path: '/m/g.wav', label: 'Gowan' } },
+      )
+      await ready()
+      fireEvent.click(screen.getByTestId('cues-flow'))
+      expect(screen.getByTestId('cues-flow-option-mix-in-3x64-calls')).toHaveTextContent('2')
+      expect(screen.getByTestId('cues-flow-option-mix-in-3x64-hots')).toHaveTextContent('6')
+      expect(row('mix-in-3x64')).toHaveAccessibleName(
+        'Mix in 64 ×3. 16, 32 and 48 bars before. 2 CALLs, 6 hot cues',
       )
     })
 

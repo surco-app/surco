@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next'
 import type React from 'react'
 import type { CueFlow, PhraseKind } from '../../../shared/cueFlows'
+import type { CueSlots } from '../../../shared/cueRules'
 import { hotCueColor, MEMORY_CUE_COLOR, padLetterColor } from '../../../shared/rekordboxCueColors'
 import { flowDescription, flowName } from '../lib/cueFlowName'
 import {
@@ -119,9 +120,14 @@ function Tag({
 
 // One row of the flow picker: the name and its line, what the flow places on the example track
 // and how many CALLs and hot cues that is. Its box is fixed, so no language or flow moves it.
-export function flowOption(flow: CueFlow, tr: TFunction, testid: string): SelectOption {
+export function flowOption(
+  flow: CueFlow,
+  tr: TFunction,
+  testid: string,
+  slots: CueSlots,
+): SelectOption {
   const id = `${testid}-option-${flow.id}`
-  const plan = flowTimeline(flow)
+  const plan = flowTimeline(flow, slots)
   const name = flowName(flow, tr)
   const description = flowDescription(flow, tr)
   const calls = tr('editor.cues.twins.calls', { count: plan.calls.length })
