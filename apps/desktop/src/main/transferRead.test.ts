@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ALL_TRACKS_ID } from '../shared/allTracks'
 import type { DjProgram } from '../shared/djProgram'
-import { planTransfer, type TransferInput } from '../shared/transferPlan'
+import { type TransferInput, transferPlanner } from '../shared/transferPlan'
 import type { SourceNode, SourcePlaylistEntry, TrackCues } from '../shared/types'
 import { planInTurns, readTransfer, sessionReads, type TransferReadDeps } from './transferRead'
 
@@ -377,7 +377,7 @@ describe('readTransfer', () => {
 
 // Fitting the grid of thousands of tracks in one go would hold main, and every window with it.
 describe('planInTurns', () => {
-  it('gives way between tracks and plans what planTransfer plans', async () => {
+  it('gives way between tracks and plans what the planner plans in one go', async () => {
     const input: TransferInput = {
       from: 'traktor',
       to: 'rekordbox',
@@ -393,7 +393,9 @@ describe('planInTurns', () => {
       existingPlaylists: new Set(),
     }
     const turn = vi.fn(async () => {})
-    await expect(planInTurns(input, turn)).resolves.toEqual(planTransfer(input))
+    const planner = transferPlanner(input)
+    for (const source of input.tracks) planner.add(source)
+    await expect(planInTurns(input, turn)).resolves.toEqual(planner.done())
     expect(turn.mock.calls.length).toBeGreaterThanOrEqual(5)
   })
 })

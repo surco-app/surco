@@ -7,8 +7,6 @@ import type { TraktorBatchPlan } from './traktorBatchPlan'
 import { bootVolumeName, markNewerThanCollection, writeCollection } from './traktorNmlLibrary'
 import { runTraktorBatchPlan } from './worker'
 
-export { withTraktorCues, withTraktorGrid } from './traktorBatchPlan'
-
 export interface TraktorCuesWriteDeps {
   ensureClosed: () => Promise<boolean>
   session: SessionBackup

@@ -17,7 +17,7 @@ import type { CuesOp, EditOp, TagsOp, TrackOp } from './rekordboxQueueOps'
 import { applyVirtualdjBatch } from './virtualdjBatch'
 import { virtualdjCueRows } from './virtualdjCueSource'
 import { parseVirtualdjDatabase } from './virtualdjDatabase'
-import { withVirtualdjSongAdded } from './virtualdjDatabaseWrite'
+import { virtualdjSongBlock, withVirtualdjSongs } from './virtualdjDatabaseWrite'
 import { readVirtualdjLibrary, virtualdjLibraryRoots, virtualdjPlaylist } from './virtualdjLibrary'
 import { virtualdjEditFiles } from './virtualdjListsWrite'
 import { virtualdjLibraryHas, virtualdjRootFor } from './virtualdjTrackWrite'
@@ -208,7 +208,7 @@ describe('applyVirtualdjBatch with a converted track', () => {
     const result = await applyVirtualdjBatch(ops, lib.deps)
     const song = (path: string) => ({ path, size: 5, ...META, genre: 'House' })
     const oneByOne = files.reduce(
-      (xml, path) => withVirtualdjSongAdded(xml, song(path)) ?? xml,
+      (xml, path) => withVirtualdjSongs(xml, [virtualdjSongBlock(song(path))]),
       FIXTURE_XML,
     )
     expect(lib.database()).toBe(oneByOne)

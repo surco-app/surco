@@ -153,8 +153,7 @@ function carryGrid(
   return { grid, warn: false }
 }
 
-// One track at a time, so main can give way between them (planInTurns); planTransfer runs it
-// in one go.
+// One track at a time, so main can give way between them (planInTurns).
 export function transferPlanner(input: TransferInput): {
   add: (source: TransferSourceTrack) => void
   done: () => TransferPlan
@@ -250,10 +249,4 @@ export function transferPlanner(input: TransferInput): {
     return plan
   }
   return { add, done }
-}
-
-export function planTransfer(input: TransferInput): TransferPlan {
-  const planner = transferPlanner(input)
-  for (const source of input.tracks) planner.add(source)
-  return planner.done()
 }

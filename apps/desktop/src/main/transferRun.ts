@@ -110,8 +110,6 @@ interface Run {
   // Ops of pass 1 known to have left the queue unwritten: discarded, taken out by the DJ, or
   // answered cancelled by the writer.
   gone?: string[]
-  // Ops of the transfer that took the place of one already queued for the same track, so
-  // dropping them would drop the DJ's own change too.
   // The DJ's own queued ops the transfer's took the place of, whole, for a cancel to put back.
   replaced?: QueueOp[]
   // Travelling playlists the destination already held with nothing to replace them, so one

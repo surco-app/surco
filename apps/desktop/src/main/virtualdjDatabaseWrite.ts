@@ -297,8 +297,3 @@ export function withVirtualdjSongs(xml: string, blocks: string[]): string {
   const at = xml.lastIndexOf(DATABASE_CLOSE)
   return `${xml.slice(0, at)}${blocks.join('')}${xml.slice(at)}`
 }
-
-export function withVirtualdjSongAdded(xml: string, song: NewVirtualdjSong): string | null {
-  if (!virtualdjTakesSongs(xml) || hasSong(xml, song.path)) return null
-  return withVirtualdjSongs(xml, [virtualdjSongBlock(song)])
-}

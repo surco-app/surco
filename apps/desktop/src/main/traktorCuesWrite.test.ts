@@ -9,8 +9,9 @@ import { traktorContentId } from '../shared/traktorContent'
 import { rekordboxMetaFrom } from './rekordboxMetadata'
 import type { CuesOp, EditOp, TrackOp } from './rekordboxQueueOps'
 import { createSessionBackup } from './rekordboxSessionBackup'
+import { withTraktorCues, withTraktorGrid } from './traktorBatchPlan'
 import { readTraktorTrackCues, traktorEntryBlock } from './traktorCues'
-import { applyTraktorBatch, withTraktorCues, withTraktorGrid } from './traktorCuesWrite'
+import { applyTraktorBatch } from './traktorCuesWrite'
 import { runTraktorBatchPlan } from './worker'
 
 // The write checks for a running Traktor with a real pgrep, so on a machine with Traktor

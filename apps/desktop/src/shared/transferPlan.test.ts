@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import {
   carryCues,
-  planTransfer,
   type TransferInput,
   type TransferSourceTrack,
+  transferPlanner,
 } from './transferPlan'
 import type { TrackCueRow, TrackCues } from './types'
+
+const planTransfer = (input: TransferInput) => {
+  const planner = transferPlanner(input)
+  for (const source of input.tracks) planner.add(source)
+  return planner.done()
+}
 
 const row = (ms: number, kind: number): TrackCueRow => ({ id: `c${ms}`, ms, kind, color: 3 })
 
@@ -93,7 +99,7 @@ describe('carryCues', () => {
   })
 })
 
-describe('planTransfer', () => {
+describe('transferPlanner', () => {
   it("carries a Traktor cue to rekordbox on rekordbox's clock", () => {
     const plan = planTransfer(
       input({
