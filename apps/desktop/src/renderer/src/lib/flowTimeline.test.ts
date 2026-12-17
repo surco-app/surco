@@ -117,6 +117,8 @@ describe('flowTimeline', () => {
     expect(onRekordbox({ ...START_AND_END, id: 'renamed', name: 'Salida' })).toBe(
       onRekordbox(START_AND_END),
     )
+    const kept = { at: 0, rule: { from: 'energy' } }
+    expect(onRekordbox({ ...START_AND_END, foreign: [kept] })).toBe(onRekordbox(START_AND_END))
   })
 
   // The picker shows what Auto marcar would place on a track of the program being edited:

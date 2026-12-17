@@ -56,7 +56,8 @@ function marksOf(
 }
 
 // Settings hands out a fresh copy of every flow on any change it saves, so a plan is kept for
-// the rules it was drawn from, which are all the engine reads of a flow, and the program's slots.
+// the rules it was drawn from and the program's slots, all the engine reads. Rules a newer Surco
+// wrote and this one cannot read are set aside and never planned, so they change nothing.
 const planned = new Map<string, FlowTimeline>()
 
 // Planned with the slots of the program the track is in, as Auto marcar plans it there, so the
@@ -64,7 +65,7 @@ const planned = new Map<string, FlowTimeline>()
 // is gone on a track without them, as in any program but rekordbox, so the picker says which
 // flows lose marks there.
 export function flowTimeline(flow: CueFlow, slots: CueSlots): FlowTimeline {
-  const key = JSON.stringify([flow.markPoint, flow.rules, flow.foreign, slots])
+  const key = JSON.stringify([flow.markPoint, flow.rules, slots])
   const known = planned.get(key)
   if (known) return known
   const marks = marksOf(flow, TIMELINE_PHRASES, slots)
