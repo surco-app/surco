@@ -1427,6 +1427,7 @@
       "gridBatch": {
         "title": "Raster",
         "measuring": "Raster wird gemessen… {{done}} von {{total}}",
+        "checkAgain": "Erneut prüfen",
         "progress": "{{done}} von {{total}}",
         "adjust_one": "{{count}} Track anpassen",
         "adjust_other": "{{count}} Tracks anpassen",

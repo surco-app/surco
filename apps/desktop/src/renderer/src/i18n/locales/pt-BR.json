@@ -1427,6 +1427,7 @@
       "gridBatch": {
         "title": "Grade",
         "measuring": "Medindo a grade… {{done}} de {{total}}",
+        "checkAgain": "Verificar de novo",
         "progress": "{{done}} de {{total}}",
         "adjust_one": "Ajustar {{count}} faixa",
         "adjust_other": "Ajustar {{count}} faixas",

@@ -13,6 +13,7 @@ import { installApi } from '../test/api'
 import {
   gridFingerprintOf,
   onSweptGridCheck,
+  readGridsAgain,
   resetGridChecks,
   useGridChecks,
 } from './useGridChecks'
@@ -448,6 +449,37 @@ describe('useGridChecks', () => {
       await client.invalidateQueries({ queryKey: trackCuesQuery('102').queryKey.slice(0, 1) })
     })
     await waitFor(() => expect(gridFingerprintOf('102')).toBe('g-fixed'))
+  })
+
+  // The DJ analysed or moved grids in rekordbox with Surco open, and asks the batch to check
+  // again: the list must reflect what the program holds now, not what it read at first.
+  it('reads again the grid the program holds now for the tracks asked, telling each one done', async () => {
+    const reads: Record<string, TrackCues> = {
+      '101': readOn('101', 0),
+      '102': readOn('102', 0),
+      '103': readOn('103', 0),
+    }
+    const { client, wrapper } = setup(vi.fn<Api['cues']['trackCues']>(async (id) => reads[id]))
+    const { result } = renderHook(() => useGridChecks(ENTRIES, true), { wrapper })
+    await waitFor(() => expect(result.current.done).toBe(3))
+    expect(needsFix(result.current.checkOf('t2'))).toBe(false)
+    reads['102'] = { ...readOn('102', 102), gridFingerprint: 'g-moved' }
+    const steps: number[] = []
+    await act(() => readGridsAgain(client, ['101', '102'], (done) => steps.push(done)))
+    expect(steps).toEqual([1, 2])
+    expect(gridFingerprintOf('102')).toBe('g-moved')
+    await waitFor(() => expect(needsFix(result.current.checkOf('t2'))).toBe(true))
+  })
+
+  // Hearing the same beats again gives the same reading, and decoding a whole playlist takes
+  // minutes: checking again costs a read of the library unless a grid changed.
+  it('hears no grid again that the program still holds as it was', async () => {
+    const { client, gridAudit, trackCues, wrapper } = setup()
+    const { result } = renderHook(() => useGridChecks(ENTRIES, true), { wrapper })
+    await waitFor(() => expect(result.current.done).toBe(3))
+    await act(() => readGridsAgain(client, ['101', '102', '103'], () => {}))
+    expect(trackCues).toHaveBeenCalledTimes(6)
+    expect(gridAudit).toHaveBeenCalledTimes(3)
   })
 
   // A save tells the list twice: when it is queued and when the program has it. The second

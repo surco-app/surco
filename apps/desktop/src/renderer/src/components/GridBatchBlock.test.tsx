@@ -6,6 +6,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { startDraft } from '../../../shared/cueDraft'
 import type { GridCheck } from '../../../shared/gridAudit'
 import { type GridAside, type GridReviewEntry, gridReviewKey } from '../../../shared/gridReview'
+import type { readGridsAgain as ReadGridsAgain } from '../hooks/useGridChecks'
 import i18n from '../i18n'
 import type { AutoMarkTarget } from '../lib/cueAutoMark'
 import type {
@@ -50,8 +51,10 @@ vi.mock('../lib/gridReviewActions', async (original) => ({
 type Outcome = 'saved' | 'pending' | GridAside
 
 const fingerprints = vi.hoisted(() => new Map<string, string>())
+const readGridsAgain = vi.hoisted(() => vi.fn<typeof ReadGridsAgain>())
 vi.mock('../hooks/useGridChecks', () => ({
   gridFingerprintOf: (contentId: string) => fingerprints.get(contentId),
+  readGridsAgain,
 }))
 
 const ON_BEATS: GridCheck = { kind: 'measured', medianMs: 2, sustainedMs: -3 }
@@ -98,6 +101,7 @@ beforeAll(() => i18n.changeLanguage('es'))
 afterEach(() => {
   cleanup()
   resetCueSession()
+  readGridsAgain.mockReset()
   adjustGrids.mockReset()
   saveAdjustedGrids.mockReset()
   undoAdjustedGrids.mockReset()
@@ -288,6 +292,46 @@ describe('Grid over several selected tracks', () => {
     expect(screen.getByTestId('grid-batch-on')).toHaveTextContent('Con los golpes3')
     expect(screen.queryByTestId('grid-batch-show')).not.toBeInTheDocument()
     expect(screen.queryByTestId('grid-batch-adjust')).not.toBeInTheDocument()
+  })
+
+  // After analysing or moving grids in rekordbox with Surco open, the DJ wants to be sure the
+  // counts are of the grids the program holds now.
+  it('checks every selected track again, saying how far along it is in place of the word', async () => {
+    let step: (done: number) => void = () => {}
+    let finish: () => void = () => {}
+    readGridsAgain.mockImplementation(async (_client, _ids, onStep) => {
+      step = onStep
+      await new Promise<void>((resolve) => {
+        finish = resolve
+      })
+    })
+    setup()
+    fireEvent.click(screen.getByTestId('grid-batch-check-again'))
+    expect(readGridsAgain.mock.calls[0][1]).toEqual(['201', '202', '203'])
+    expect(screen.queryByTestId('grid-batch-check-again')).not.toBeInTheDocument()
+    expect(screen.getByTestId('grid-batch-checking')).toHaveTextContent('1 de 3')
+    act(() => step(1))
+    expect(screen.getByTestId('grid-batch-checking')).toHaveTextContent('2 de 3')
+    await act(async () => finish())
+    expect(screen.queryByTestId('grid-batch-checking')).not.toBeInTheDocument()
+    expect(screen.getByTestId('grid-batch-check-again')).toBeEnabled()
+  })
+
+  // A check that broke halfway must not leave the block counting forever, with Adjust off.
+  it('gives the word back, and logs why, when checking again breaks', async () => {
+    const logError = vi.fn()
+    readGridsAgain.mockRejectedValueOnce(new Error('library gone'))
+    setup()
+    window.api.logError = logError
+    fireEvent.click(screen.getByTestId('grid-batch-check-again'))
+    expect(await screen.findByTestId('grid-batch-check-again')).toBeEnabled()
+    expect(logError).toHaveBeenCalledWith(expect.stringContaining('library gone'))
+    expect(screen.getByTestId('grid-batch-adjust')).toBeEnabled()
+  })
+
+  it('checks nothing again while measuring or while a batch runs, so two readings never cross', () => {
+    setup({ checks: { '201': LATE, '202': undefined, '203': ON_BEATS } })
+    expect(screen.getByTestId('grid-batch-check-again')).toBeDisabled()
   })
 
   it('waits while measuring so nobody adjusts half a playlist', () => {
