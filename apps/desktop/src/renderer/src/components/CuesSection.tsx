@@ -50,13 +50,7 @@ import { activeCueFlow, DEFAULT_CUE_FLOW_ID, MANUAL_CUE_FLOW } from '../../../sh
 import { offGridCues } from '../../../shared/cueGrid'
 import type { CueJumpBars } from '../../../shared/cueJump'
 import { type CueQuantize, quantizeOf } from '../../../shared/cueQuantize'
-import {
-  BEATS_PER_BAR,
-  callsFull,
-  musicEndOf,
-  nearestBeat,
-  SAME_POSITION_MS,
-} from '../../../shared/cueRules'
+import { BEATS_PER_BAR, callsFull, nearestBeat, SAME_POSITION_MS } from '../../../shared/cueRules'
 import { type DjProgram, programOf } from '../../../shared/djProgram'
 import { auditNear, checkOfAudit, needsGridFix } from '../../../shared/gridAudit'
 import {
@@ -73,6 +67,7 @@ import {
   zoneAt,
 } from '../../../shared/gridEdit'
 import { type GridReviewEntry, OTHER_AUDIO_ASIDE, readsAsLeft } from '../../../shared/gridReview'
+import { endOfMusic } from '../../../shared/musicEnd'
 import { analysedOtherAudio, audioUnproven } from '../../../shared/otherAudio'
 import { hotCueColor } from '../../../shared/rekordboxCueColors'
 import type { ToReviewEntry } from '../../../shared/toReview'
@@ -861,7 +856,16 @@ function Editing({
     },
     [],
   )
+  const { data: rekordboxWords } = useCueWaveDetail(cue.contentId, !provisional && !otherAudio)
+  const words = provisional ? provisional.words : otherAudio ? ownWords : rekordboxWords
   const grid = useMemo(() => beatsOfDraft(state, read), [state, read])
+  // Where the program tells nothing of the end of the music, the wave the editor draws does. An
+  // analysis of another audio has a grid of that audio, which the file's wave does not fit. Only
+  // the two figures reach the context, so a wave landing that changes neither keeps the context.
+  const { soundToMs, musicEndMs } = useMemo(
+    () => endOfMusic(read, otherAudio ? null : words, grid),
+    [read, otherAudio, words, grid],
+  )
   const ctx = useMemo(
     () => ({
       beats: grid.map((b) => b.ms),
@@ -869,12 +873,13 @@ function Editing({
       strong: read.strong,
       phrases: read.phrases,
       soundFromMs: read.soundFromMs,
-      ...musicEndOf(read),
+      soundToMs,
+      musicEndMs,
       flows,
       lettersByTime: settings.cueLettersByTime,
       slots: cueProgramOf(cue.contentId).slots,
     }),
-    [grid, read, flows, quantize, settings.cueLettersByTime, cue.contentId],
+    [grid, read, soundToMs, musicEndMs, flows, quantize, settings.cueLettersByTime, cue.contentId],
   )
   ctxRef.current = ctx
   // A draft set on Surco's grid stays on it when rekordbox analyses the track meanwhile, so
@@ -1124,8 +1129,6 @@ function Editing({
   useEffect(() => {
     if (menu === null) setHoverMs(null)
   }, [menu])
-  const { data: rekordboxWords } = useCueWaveDetail(cue.contentId, !provisional && !otherAudio)
-  const words = provisional ? provisional.words : otherAudio ? ownWords : rekordboxWords
   const { readsAudio, fixedColour, collectionGate, callsNote, runningNote } = cueProgramOf(
     cue.contentId,
   )
