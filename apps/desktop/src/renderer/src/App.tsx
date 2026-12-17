@@ -87,7 +87,6 @@ import type {
 import { WINDOW_MIN_SIZE } from '../../shared/windowSize'
 import { LiveActivityPanel } from './components/ActivityPanel'
 import { BatchRun } from './components/BatchRun'
-import { playlistIdsUnder } from './components/CheckTree'
 import { Confetti } from './components/Confetti'
 import { DjCloseConfirm } from './components/DjCloseConfirm'
 import { EmptyDisc } from './components/EmptyDisc'
@@ -312,7 +311,7 @@ import {
 } from './lib/phraseCountBatch'
 import { isMacOS, isWindows } from './lib/platform'
 import type { PlayerColumnId, PlayerColumns } from './lib/playerColumns'
-import { moveBefore, reopenedPlaylist, stepBefore } from './lib/playlistEdits'
+import { moveBefore, playlistIdsUnder, reopenedPlaylist, stepBefore } from './lib/playlistEdits'
 import {
   blockGroupsOf,
   blocksWith,

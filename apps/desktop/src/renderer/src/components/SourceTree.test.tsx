@@ -2279,6 +2279,17 @@ describe('Llevar a', () => {
     expect(screen.getByTestId('source-tree-menu')).toBeInTheDocument()
   })
 
+  // The pointer may have opened the programs already; the arrow still takes the focus in.
+  it('takes the focus into programs the pointer already opened', () => {
+    setupTake(['rekordbox', 'engine'])
+    fireEvent.contextMenu(screen.getByTestId('source-node-house'))
+    const item = screen.getByTestId('source-tree-take-to')
+    fireEvent.pointerEnter(item)
+    item.focus()
+    fireEvent.keyDown(screen.getByTestId('source-tree-menu'), { key: 'ArrowRight' })
+    expect(screen.getByTestId('source-tree-take-to-rekordbox')).toHaveFocus()
+  })
+
   // A separator, or a folder holding nothing that can travel, has nothing to take.
   it('offers no Llevar a on a separator or a folder with nothing that travels', () => {
     render(
@@ -2295,6 +2306,13 @@ describe('Llevar a', () => {
             count: 1,
             children: [SMART_IN],
           },
+          {
+            id: 'lines',
+            name: 'Lines',
+            kind: 'folder',
+            count: 1,
+            children: [{ id: 'sep2', name: '---', kind: 'playlist', count: 0 }],
+          },
           { id: 'house', name: 'House', kind: 'playlist', count: 32 },
         ]}
         failed={false}
@@ -2305,7 +2323,7 @@ describe('Llevar a', () => {
         onCopyTracklist={vi.fn()}
       />,
     )
-    for (const id of ['sep', 'auto']) {
+    for (const id of ['sep', 'auto', 'lines']) {
       fireEvent.contextMenu(screen.getByTestId(`source-node-${id}`))
       expect(screen.queryByTestId('source-tree-take-to')).not.toBeInTheDocument()
       const menu = screen.queryByTestId('source-tree-menu')

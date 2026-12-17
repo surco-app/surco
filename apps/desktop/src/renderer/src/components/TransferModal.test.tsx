@@ -277,6 +277,19 @@ describe('TransferModal after Llevar', () => {
     expect(store.getState().phase).toBe('idle')
   })
 
+  // Leaving mid-cancel would hide whether the transfer came out of the queue.
+  it('En segundo plano waits while Cancelar runs', async () => {
+    transfer.undo.mockImplementation(() => new Promise(() => {}))
+    const store = createTransferStore()
+    store.dispatch({ phase: 'reading', from: 'traktor', to: 'rekordbox', tracks: 3 })
+    store.dispatch({ phase: 'waiting', to: 'rekordbox' })
+    const { onClose } = await show(PLAYLISTS, store)
+    fireEvent.click(screen.getByTestId('transfer-cancel'))
+    expect(screen.getByTestId('transfer-background')).toBeDisabled()
+    fireEvent.click(screen.getByTestId('transfer-background'))
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
   const done = (store: TransferStore, over: Record<string, unknown> = {}) => {
     store.dispatch({ phase: 'reading', from: 'traktor', to: 'rekordbox', tracks: 3 })
     store.dispatch({

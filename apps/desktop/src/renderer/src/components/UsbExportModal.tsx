@@ -17,11 +17,12 @@ import type {
   UsbWarning,
 } from '../../../shared/types'
 import { useUsbPlan } from '../hooks/useUsbPlan'
+import { playlistIdsUnder } from '../lib/playlistEdits'
 import { formatFileSize } from '../lib/properties'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { holderText } from '../lib/usbExport'
 import { type UsbExportStore, usbExportStore, useUsbExportState } from '../lib/usbExportStore'
-import { CheckTree, playlistIdsUnder } from './CheckTree'
+import { CheckTree } from './CheckTree'
 import { ModalShell } from './ModalShell'
 import { UsbExportProgress } from './UsbExportProgress'
 

@@ -4,7 +4,8 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { SourceNode } from '../../../shared/types'
 import i18n from '../i18n'
-import { CheckTree, folderState, foldersHolding, playlistIdsUnder } from './CheckTree'
+import { playlistIdsUnder } from '../lib/playlistEdits'
+import { CheckTree, folderState, foldersHolding } from './CheckTree'
 
 beforeAll(async () => {
   await i18n.changeLanguage('es')

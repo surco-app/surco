@@ -310,6 +310,7 @@ export function TransferModal({
         <button
           type="button"
           data-testid="transfer-background"
+          disabled={undoing}
           onClick={onClose}
           className={`${BUTTON} bg-[var(--color-hover)]`}
         >

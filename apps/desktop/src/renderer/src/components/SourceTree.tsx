@@ -288,7 +288,14 @@ export const SourceTree = memo(function SourceTree({
   // item that opens them. After the render, as the menu's own ref focuses its first item then.
   const takeFocus = useRef<'in' | 'back' | null>(null)
   const openTake = (focusIn: boolean): void => {
-    if (focusIn) takeFocus.current = 'in'
+    const first = takeRef.current?.querySelector<HTMLElement>('[role="menuitem"]')
+    // Already open, from the pointer: no render comes to move the focus, so it moves now.
+    if (takeOpen && first) {
+      takeFocus.current = null
+      if (focusIn) first.focus()
+      return
+    }
+    takeFocus.current = focusIn ? 'in' : null
     setTakeOpen(true)
   }
   const closeTake = (): void => {
@@ -662,7 +669,9 @@ export const SourceTree = memo(function SourceTree({
               const takes =
                 takeable &&
                 (!isFolder ||
-                  flattenPlaylists(travellingTree(source, node.children ?? [], false)).length > 0)
+                  flattenPlaylists(travellingTree(source, node.children ?? [], false)).some(
+                    (h) => !isSeparatorPlaylist(h.node),
+                  ))
               if (copyOnly && !copyable && !takes) return
               e.preventDefault()
               menuOpener.current = e.currentTarget

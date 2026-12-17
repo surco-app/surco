@@ -3,19 +3,13 @@ import type React from 'react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SourceNode } from '../../../shared/types'
+import { playlistIdsUnder } from '../lib/playlistEdits'
 import { isSeparatorPlaylist } from '../lib/separatorPlaylist'
 import { flattenPlaylists } from './SourceTree'
 
 // The rekordbox tree with a checkbox per playlist and per folder, for choosing what goes on
 // the stick. Only playlist IDs are held: a folder is a shortcut for everything under it, so
 // a playlist later added to the folder in rekordbox is never exported without being ticked.
-
-export function playlistIdsUnder(node: SourceNode): string[] {
-  return [
-    ...(node.kind === 'playlist' ? [node.id] : []),
-    ...(node.children ?? []).flatMap(playlistIdsUnder),
-  ]
-}
 
 const hasFamily = (node: SourceNode): boolean =>
   node.kind === 'folder' || (node.children?.length ?? 0) > 0

@@ -7,7 +7,7 @@ import type {
 } from '../../../shared/types'
 import type { EditMessagePrefix } from './sourcePrograms'
 
-export { movedEntries, moveBefore, reorderedEntries } from '../../../shared/playlistOrder'
+export { moveBefore, movedEntries, reorderedEntries } from '../../../shared/playlistOrder'
 export {
   editedTree,
   isPendingNode,
@@ -15,6 +15,14 @@ export {
   PENDING_NODE,
   subtreeIds,
 } from '../../../shared/playlistTree'
+
+// Every playlist id at or under a node: a folder stands for all it holds.
+export function playlistIdsUnder(node: SourceNode): string[] {
+  return [
+    ...(node.kind === 'playlist' ? [node.id] : []),
+    ...(node.children ?? []).flatMap(playlistIdsUnder),
+  ]
+}
 
 // The drop target that moves `moving` one line up or down, so ⌥⌘↑/↓ writes what a drag
 // would: null for the end, undefined when the block already sits at that edge. Down lands
