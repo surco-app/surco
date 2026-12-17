@@ -440,6 +440,36 @@ describe('useSourceBrowser', () => {
       })
     })
 
+    // The grid block of the editor keeps the place of its line to To review while the whole
+    // collection is read, and lets it go once the list is there to show.
+    it('tells that To review is being read until the whole collection is in', async () => {
+      let readAll: (rows: typeof allTracks) => void = () => {}
+      const playlist = vi.fn((id: string) =>
+        id === ALL_TRACKS_ID
+          ? new Promise<typeof allTracks>((resolve) => {
+              readAll = resolve
+            })
+          : Promise.resolve([]),
+      )
+      const { result } = setup(
+        rekordbox(playlist),
+        'darwin',
+        () => {},
+        [],
+        [],
+        [replaced('/m/a.flac', 1, { moved: 120 })],
+      )
+      expect(result.current.toReviewReading).toBe(false)
+      act(() => result.current.selectSource('rekordbox'))
+      await waitFor(() => expect(result.current.toReviewReading).toBe(true))
+      expect(result.current.tree?.some((n) => n.id === TO_REVIEW_ID) ?? false).toBe(false)
+
+      act(() => readAll(allTracks))
+
+      await waitFor(() => expect(result.current.tree?.[2]?.id).toBe(TO_REVIEW_ID))
+      expect(result.current.toReviewReading).toBe(false)
+    })
+
     // A track reviewed or never replaced for this program has nothing to check here, and
     // an empty node would only ask the DJ to open a list with nothing in it.
     it('hides To review when nothing is left to review in this program', async () => {

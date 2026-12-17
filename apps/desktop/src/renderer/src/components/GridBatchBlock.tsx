@@ -96,6 +96,7 @@ export function GridBatchBlock({
   checkOf,
   onShowInList,
   onShowReview,
+  reviewComing = false,
   onOpen,
   inReview,
 }: {
@@ -103,6 +104,9 @@ export function GridBatchBlock({
   checkOf: (contentId: string) => GridCheck | null | undefined
   onShowInList: () => void
   onShowReview?: () => void
+  // To review is still being read: its link is on its way, and there is no list of the block's
+  // own to unfold meanwhile.
+  reviewComing?: boolean
   onOpen?: (contentId: string) => void
   inReview: boolean
 }): React.JSX.Element | null {
@@ -154,7 +158,9 @@ export function GridBatchBlock({
   const listed = inRow('adjusted') + inRow('aside')
   // With To review hidden in Settings there is no list to send the DJ to, so the row names
   // the tracks itself: a count alone leaves them not knowing which ones Surco left.
-  const ownList = !onShowReview && !inReview
+  const ownList = !onShowReview && !reviewComing && !inReview
+  // The line keeps its place while To review is read, so its arrival pushes nothing down.
+  const reviewLine = (onShowReview !== undefined || reviewComing) && listed > 0
   const asides = targets.flatMap((t, i) => {
     const entry = entryOf.get(t.contentId)
     return rows[i] === 'aside' && entry ? [entry] : []
@@ -396,14 +402,16 @@ export function GridBatchBlock({
           {tr('editor.cues.gridBatch.notBack', { count: notBack })}
         </p>
       )}
-      {((onShowReview && listed > 0) || undoable) && (
+      {(reviewLine || undoable) && (
         <div className="mt-3 flex items-center gap-3 text-xs">
-          {onShowReview && listed > 0 && (
+          {reviewLine && (
             <button
               type="button"
               data-testid="grid-batch-in-review"
+              disabled={!onShowReview}
+              aria-hidden={onShowReview ? undefined : true}
               onClick={onShowReview}
-              className="press flex min-w-0 items-center gap-3 text-fg-dim"
+              className={`press flex min-w-0 items-center gap-3 text-fg-dim ${onShowReview ? '' : 'invisible'}`}
             >
               <span className="min-w-0 truncate">
                 {tr('editor.cues.gridBatch.inReview', { count: listed })}

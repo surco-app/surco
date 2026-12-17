@@ -52,16 +52,18 @@ const MEASURE_NOTICE_MS = 1000
 let lastMeasureNotice = Number.NEGATIVE_INFINITY
 let measureNoticeTimer: ReturnType<typeof setTimeout> | null = null
 
+function tellMeasured(): void {
+  if (measureNoticeTimer) clearTimeout(measureNoticeTimer)
+  measureNoticeTimer = null
+  lastMeasureNotice = performance.now()
+  notify()
+}
+
 function noticeMeasured(): void {
   if (measureNoticeTimer) return
-  const tell = (): void => {
-    measureNoticeTimer = null
-    lastMeasureNotice = performance.now()
-    notify()
-  }
   const wait = lastMeasureNotice + MEASURE_NOTICE_MS - performance.now()
-  if (wait <= 0) tell()
-  else measureNoticeTimer = setTimeout(tell, wait)
+  if (wait <= 0) tellMeasured()
+  else measureNoticeTimer = setTimeout(tellMeasured, wait)
 }
 
 function subscribe(listener: () => void): () => void {
@@ -279,6 +281,8 @@ export function useGridChecks(entries: [string, string][], active: boolean): Gri
     if (!active || ids === '') return
     let stopped = false
     let from = 0
+    let measuring = 0
+    let measured = false
     const next = (): string | undefined => {
       const list = latest.current
       for (; from < list.length; from++) {
@@ -292,13 +296,23 @@ export function useGridChecks(entries: [string, string][], active: boolean): Gri
         if (stopped) return
         const contentId = next()
         if (contentId === undefined) {
+          // Readings already kept land within a moment, and the batch editor shows the tracks
+          // as measuring until it is told: the last one of the list is told at once, not up to
+          // a second later with the burst.
+          if (measuring === 0 && measured) {
+            measured = false
+            tellMeasured()
+          }
           const renewal = nextRenewal()
           if (!renewal) return
           await renew(...renewal)
           continue
         }
         pending.add(contentId)
+        measuring++
         await measure(client, contentId)
+        measuring--
+        measured = true
         pending.delete(contentId)
       }
     }

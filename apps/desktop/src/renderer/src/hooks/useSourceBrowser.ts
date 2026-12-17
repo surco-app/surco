@@ -37,6 +37,8 @@ export interface SourceBrowser {
   playlistPending: boolean
   tree: SourceNode[] | undefined
   treeFailed: boolean
+  // To review's node waits on the whole collection, read about a second after the library.
+  toReviewReading: boolean
   libraryMissing: boolean
   entries: SourcePlaylistEntry[] | undefined
   entriesLoading: boolean
@@ -468,9 +470,7 @@ export function useSourceBrowser({
     source,
     playlist,
     playlistPending:
-      source !== null &&
-      playlist === null &&
-      (program !== null ? all.isPending : recent.isPending),
+      source !== null && playlist === null && (program !== null ? all.isPending : recent.isPending),
     tree:
       source === 'appleMusic' && shownTree
         ? withReadCounts(shownTree, (id) => {
@@ -481,6 +481,7 @@ export function useSourceBrowser({
           })
         : shownTree,
     treeFailed: tree.isError,
+    toReviewReading: reviewHere && allForMatching.isLoading,
     libraryMissing:
       program !== null && SOURCE_PROGRAMS[program].missingLibraryCheck && found[program] === false,
     entries: shownEntries,
