@@ -193,11 +193,23 @@ export async function markNewerThanCollection(nmlPath: string, files: string[]):
 
 // The backup, the second check that Traktor is closed and the write-then-rename every
 // collection write goes through.
+export function writeCollection(
+  nmlPath: string,
+  patched: string,
+  session: SessionBackup,
+): Promise<SyncResult['reason'] | null>
+export function writeCollection(
+  nmlPath: string,
+  patched: string,
+  session: SessionBackup,
+  stillAsRead: () => Promise<boolean>,
+): Promise<SyncResult['reason'] | 'changed' | null>
 export async function writeCollection(
   nmlPath: string,
   patched: string,
   session: SessionBackup,
-): Promise<SyncResult['reason'] | null> {
+  stillAsRead?: () => Promise<boolean>,
+): Promise<SyncResult['reason'] | 'changed' | null> {
   try {
     await session.ensure(nmlPath)
     await writeBackup(nmlPath, backupOf(nmlPath, 'backup'))
@@ -221,6 +233,12 @@ export async function writeCollection(
   const tmp = `${nmlPath}.surco-tmp`
   try {
     await writeFile(tmp, patched)
+    // What was patched was worked out off the main process; a save that landed meanwhile is
+    // left in place rather than overwritten.
+    if (stillAsRead && !(await stillAsRead())) {
+      await unlink(tmp).catch(() => {})
+      return 'changed'
+    }
     await renameWithRetry(tmp, nmlPath)
   } catch (e) {
     log.warn(`Traktor collection: write of ${nmlPath} failed: ${(e as Error).message}`)

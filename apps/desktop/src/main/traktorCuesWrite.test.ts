@@ -592,6 +592,44 @@ describe('working a Traktor batch out', () => {
   })
 })
 
+// The batch is worked out on the collection thread, so time passes between reading the
+// collection and replacing it. A save landing in that gap (Traktor, another Surco write) must
+// never be overwritten with a collection worked out on what was there before it.
+describe('a save landing while the batch is worked out', () => {
+  it('works the batch out again on what was saved, and keeps both', async () => {
+    const doc = nml([GRID, AUTOGRID, LOAD, BLUE])
+    const file = await onDisk(doc)
+    const savedMeanwhile = doc.replace('<STEMS STEMS="x">', '<STEMS STEMS="saved meanwhile">')
+    const plans = vi.mocked(runTraktorBatchPlan)
+    const real = plans.getMockImplementation()
+    if (!real) throw new Error('no plan')
+    let calls = 0
+    plans.mockImplementation(async (...args) => {
+      const planned = await real(...args)
+      if (++calls === 2) await writeFile(file, savedMeanwhile)
+      return planned
+    })
+    try {
+      const result = await applyTraktorBatch(
+        file,
+        [
+          op(
+            doc,
+            asWanted(doc).filter((c) => c.id !== '3'),
+          ),
+        ],
+        { session, ensureClosed: async () => true },
+      )
+      expect(result).toMatchObject({ ok: true, wrote: true })
+      const written = await readFile(file, 'utf8')
+      expect(written).toContain('STEMS="saved meanwhile"')
+      expect(read(written)?.cues.map((c) => c.id)).not.toContain('3')
+    } finally {
+      plans.mockImplementation(real)
+    }
+  })
+})
+
 describe('saving an edited grid to Traktor', () => {
   const NOW = new Date(2026, 10, 8, 18, 5, 9)
   const doc = nml([GRID, AUTOGRID, LOAD, BLUE])

@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import log from 'electron-log/main'
 import type { RekordboxEditRefusal } from '../shared/types'
 import type { BatchResult, OpOutcome, QueueOp } from './rekordboxQueueOps'
@@ -17,6 +17,14 @@ export interface TraktorCuesWriteDeps {
   now?: () => Date
   stillQueued?: (id: string) => boolean
 }
+
+const ATTEMPTS = 3
+
+const stampOf = (path: string): Promise<string | null> =>
+  stat(path).then(
+    (s) => `${s.mtimeMs}:${s.size}`,
+    () => null,
+  )
 
 function refusalOf(reason: string): RekordboxEditRefusal {
   if (reason === 'traktor-running') return 'rekordbox-running'
@@ -59,13 +67,27 @@ export async function applyTraktorBatch(
   // is out of date the moment it quits: the batch is worked out again on what it saved,
   // which is also what catches a set the DJ changed in Traktor meanwhile.
   if (!(await deps.ensureClosed())) return { ok: false, reason: 'cancelled' }
-  const fresh = await read()
-  if (fresh === null) return { ok: false, reason: 'unreadable' }
-  const { nml, outcomes, added, warnings } = await plan(fresh)
-  if (nml === fresh) return { ok: true, wrote: false, outcomes }
-  const failure = await (deps.write ?? writeCollection)(nmlPath, nml, deps.session)
-  if (failure) return { ok: false, reason: refusalOf(failure) }
-  for (const warning of warnings) log.warn(warning)
-  await markNewerThanCollection(nmlPath, added)
-  return { ok: true, wrote: true, outcomes }
+  // The batch is worked out on the collection thread, so a save can land between the read and
+  // the rename: the stamp taken before the read is checked again right before the rename, and
+  // a changed collection is read and worked out again, never overwritten.
+  for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+    const stamp = await stampOf(nmlPath)
+    const fresh = await read()
+    if (fresh === null) return { ok: false, reason: 'unreadable' }
+    const { nml, outcomes, added, warnings } = await plan(fresh)
+    if (nml === fresh) return { ok: true, wrote: false, outcomes }
+    const failure = await (deps.write ?? writeCollection)(
+      nmlPath,
+      nml,
+      deps.session,
+      async () => stamp !== null && (await stampOf(nmlPath)) === stamp,
+    )
+    if (failure === 'changed') continue
+    if (failure) return { ok: false, reason: refusalOf(failure) }
+    for (const warning of warnings) log.warn(warning)
+    await markNewerThanCollection(nmlPath, added)
+    return { ok: true, wrote: true, outcomes }
+  }
+  // Still changing under it: the ops stay queued for the next try.
+  return { ok: false, reason: 'rekordbox-running' }
 }
