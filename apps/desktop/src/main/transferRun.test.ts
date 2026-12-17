@@ -1225,7 +1225,27 @@ describe('createTransferRunner', () => {
     await apply('rekordbox')
     const [cues] = queued.splice(0)
     await runner.dropped('rekordbox', cues)
-    expect(events.at(-1)).toMatchObject({ phase: 'done', tracks: 2, failed: ['/m/b.mp3'] })
+    expect(events.at(-1)).toMatchObject({ phase: 'done', tracks: 2, failed: [] })
+  })
+
+  // The DJ took them out on purpose: «could not be written» would blame the program for it.
+  it('does not list as not written the ops the writer answered cancelled', async () => {
+    const { runner, apply, events } = setup()
+    await runner.start(plan(), 'rekordbox')
+    await apply('rekordbox', (op) =>
+      op.kind === 'cues' ? { applied: false, reason: 'cancelled' } : {},
+    )
+    await apply('rekordbox')
+    expect(events.at(-1)).toMatchObject({ phase: 'done', tracks: 1, failed: [], notFound: [] })
+  })
+
+  it('does not look for a new track whose add the writer answered cancelled', async () => {
+    const { runner, apply, events } = setup()
+    await runner.start(plan(), 'rekordbox')
+    await apply('rekordbox', (op) =>
+      op.kind === 'track' ? { applied: false, reason: 'cancelled' } : {},
+    )
+    expect(events.at(-1)).toMatchObject({ phase: 'done', tracks: 1, failed: [], notFound: [] })
   })
 
   // A batch under way may have written the op before it was taken out; its outcome tells.

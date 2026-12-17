@@ -95,6 +95,8 @@ interface Run {
   refusedPlaylists: string[]
   // Refused by the writer for any other reason.
   failed?: string[]
+  // New tracks whose add the DJ took out of the queue: nothing more is asked of them, nor told.
+  taken?: string[]
   failedPlaylists?: string[]
   // The plan's, for the result to list again.
   warnings?: TransferPlan['warnings']
@@ -267,7 +269,12 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     const paths = r.added.map((t) => t.path)
     const there = paths.length > 0 ? await deps.tracksIn(r.to, paths) : null
     // Not added in pass 1, so not there to take cues.
-    const notAdded = new Set([...r.refused, ...(r.failed ?? []), ...(r.unreadable ?? [])])
+    const notAdded = new Set([
+      ...r.refused,
+      ...(r.failed ?? []),
+      ...(r.unreadable ?? []),
+      ...(r.taken ?? []),
+    ])
     for (const track of r.added) {
       if (notAdded.has(track.path)) continue
       const contentId = there?.found.get(track.path)
@@ -501,8 +508,11 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
         return fail(r, 'discarded', writing)
       }
       if (writing) return
-      goneFrom(r, ids)
-      await settle(r, [])
+      // Told as the writer tells an op taken out while its batch is written.
+      await settle(
+        r,
+        ids.map((id) => ({ id, applied: false, reason: 'cancelled', notices: [] })),
+      )
     })
   }
 
@@ -571,6 +581,14 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     // Whether a new track landed is read again in pass 2, and a playlist op in the tree.
     if (!outcome && (role.kind === 'delete' || role.kind === 'create')) {
       r.unheard = [...(r.unheard ?? []), role]
+      return
+    }
+    // The DJ took it out of the queue on purpose, so it is neither done nor refused.
+    if (!applied && outcome?.reason === 'cancelled') {
+      if (role.kind === 'track') r.taken = [...(r.taken ?? []), role.path]
+      // The old playlist stays: making it again would leave two.
+      if (role.kind === 'delete')
+        r.playlists = r.playlists.filter((p) => keyOf(p.path) !== keyOf(role.playlist))
       return
     }
     const changed =
