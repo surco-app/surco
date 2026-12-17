@@ -27,7 +27,6 @@ import {
   type LibraryProgram,
   PROGRAM_CAN,
   programOf,
-  RAIL_PROGRAMS,
 } from '../../shared/djProgram'
 import { EMBEDDING_TOTAL_MB } from '../../shared/embeddingAssets'
 import { SAME_CLOCK_FILE } from '../../shared/gridEdit'
@@ -394,6 +393,7 @@ import {
   SOURCE_PROGRAMS,
   SOURCE_READ,
   sourceCollectionOptions,
+  takeTargetsOf,
 } from './lib/sourcePrograms'
 import { matchStatKey } from './lib/stats'
 import { titleMarksOf } from './lib/titleMarks'
@@ -6390,11 +6390,9 @@ export default function App(): React.JSX.Element {
       testid: 'reorder-hint',
     })
   })
-  // Llevar a offers every other program Surco reads here, in the rail's order. Held by its
-  // names, since programsAvailable is a new object on every render and the tree is memoized.
-  const takeKey = sourceProgram
-    ? RAIL_PROGRAMS.filter((p) => p !== sourceProgram && programsAvailable[p] === true).join(' ')
-    : ''
+  // Llevar a offers the other programs the rail draws. Held by its names, since the rail's
+  // list is a new array whenever Settings change and the tree is memoized.
+  const takeKey = sourceProgram ? takeTargetsOf(sourceProgram, browser.sources).join(' ') : ''
   const takeTargets = useMemo(
     () => (takeKey === '' ? [] : (takeKey.split(' ') as DjProgram[])),
     [takeKey],
