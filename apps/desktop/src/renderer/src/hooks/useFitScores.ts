@@ -34,6 +34,13 @@ export interface SettledScope {
   rowPathOf: ReadonlyMap<string, string>
 }
 
+interface RiseAsk {
+  requests: RiseRequest[]
+  analysisPath: string | undefined
+  bpm: number
+  files: string
+}
+
 const SETTLE_MS = 150
 const GC_MS = 30_000
 
@@ -83,15 +90,21 @@ export function useFitScores(
     // reference when only the playlist's files changed, never for another reference.
     placeholderData: (previous, query) => (query?.queryKey[1] === seed ? previous : undefined),
   })
+  const risesBefore = useRef<RiseAsk | undefined>(undefined)
   const riseRequests = useMemo(() => {
-    if (!scored || !rowPathOf || !scope || !Number.isFinite(reference?.bpm)) return undefined
+    const referenceBpm = reference?.bpm
+    if (!scored || !rowPathOf || !scope || settledPath === undefined) return undefined
+    if (referenceBpm === undefined || !Number.isFinite(referenceBpm) || referenceBpm <= 0) {
+      return undefined
+    }
+    const settled = settledPath.normalize('NFC')
     const requests: RiseRequest[] = []
     let analysisPath: string | undefined
     for (const track of scope.tracks) {
       const path = rowPathOf.get(track.id)
       if (path === undefined) continue
       const own = track.sourcePreview?.analysisPath
-      if (path === settledPath) {
+      if (path.normalize('NFC') === settled) {
         analysisPath = own
         continue
       }
@@ -99,27 +112,44 @@ export function useFitScores(
       if (bpm === null || !Number.isFinite(bpm) || bpm <= 0) continue
       requests.push({ path, ...(own === undefined ? {} : { analysisPath: own }), bpm })
     }
-    return { requests, analysisPath }
+    // Every settled edit makes a new scope over mostly the same rows: the hash is only paid for
+    // when a path, an analysis file or a tempo (the rise depends on it) really differs.
+    const before = risesBefore.current
+    if (
+      before &&
+      before.analysisPath === analysisPath &&
+      before.bpm === referenceBpm &&
+      before.requests.length === requests.length &&
+      before.requests.every((r, i) => {
+        const next = requests[i]
+        return r.path === next.path && r.analysisPath === next.analysisPath && r.bpm === next.bpm
+      })
+    ) {
+      return before
+    }
+    const content = requests.map((r) => `${r.path}\t${r.analysisPath ?? ''}\t${r.bpm}`)
+    content.push(`${analysisPath ?? ''}\t${referenceBpm}`)
+    const asked = {
+      requests,
+      analysisPath,
+      bpm: referenceBpm,
+      files: `${requests.length}:${hashOf(content.join('\n')).toString(36)}`,
+    }
+    risesBefore.current = asked
+    return asked
   }, [scored, rowPathOf, scope, reference?.bpm, settledPath])
-  const riseFiles = useMemo(
-    () =>
-      riseRequests
-        ? `${riseRequests.requests.length}:${hashOf(riseRequests.requests.map((r) => r.analysisPath ?? r.path).join('\n')).toString(36)}`
-        : undefined,
-    [riseRequests],
-  )
   const { data: riseData } = useQuery({
-    queryKey: ['fitRises', settledPath, riseFiles],
+    queryKey: ['fitRises', settledPath, riseRequests?.files],
     queryFn: () => {
-      const { requests, analysisPath } = riseRequests as NonNullable<typeof riseRequests>
+      const { requests, analysisPath, bpm } = riseRequests as RiseAsk
       const own: RiseRequest = {
         path: settledPath as string,
         ...(analysisPath === undefined ? {} : { analysisPath }),
-        bpm: reference?.bpm as number,
+        bpm,
       }
       return window.api.rises([...requests, own])
     },
-    enabled: riseRequests !== undefined && settledPath !== undefined,
+    enabled: riseRequests !== undefined,
     gcTime: GC_MS,
     placeholderData: (previous, query) =>
       query?.queryKey[1] === settledPath ? previous : undefined,

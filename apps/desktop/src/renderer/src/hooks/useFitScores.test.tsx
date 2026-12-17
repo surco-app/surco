@@ -440,6 +440,62 @@ describe('useFitScores', () => {
       expect(result.current?.get('flat')?.score).toBe(73)
     })
 
+    // The rise is read at the track's tempo, so an edited tempo must ask again.
+    it('asks again for the rises when the tempo of a row changes', async () => {
+      const { wrapper, rises } = risesOf({})
+      let tempo = '144'
+      const { rerender } = renderHook(
+        () => useFitScores(REFERENCE, scopeOf([row('a', { bpm: tempo })]), undefined),
+        { wrapper },
+      )
+      await settle()
+      await waitFor(() => expect(rises).toHaveBeenCalledTimes(1))
+      tempo = '150'
+      rerender()
+      await settle()
+      await waitFor(() => expect(rises).toHaveBeenCalledTimes(2))
+    })
+
+    it('asks again for the rises when the tempo of the reference changes', async () => {
+      const { wrapper, rises } = risesOf({})
+      let reference = REFERENCE
+      const { rerender } = renderHook(() => useFitScores(reference, scope, undefined), { wrapper })
+      await settle()
+      await waitFor(() => expect(rises).toHaveBeenCalledTimes(1))
+      reference = { ...REFERENCE, bpm: 150 }
+      rerender()
+      await settle()
+      await waitFor(() => expect(rises).toHaveBeenCalledTimes(2))
+    })
+
+    it('does not ask for the rises of a reference without a tempo', async () => {
+      const { wrapper, rises } = risesOf({})
+      renderHook(() => useFitScores({ ...REFERENCE, bpm: 0 }, scope, undefined), { wrapper })
+      await settle()
+      expect(rises).not.toHaveBeenCalled()
+    })
+
+    // The scores compare paths as NFC, so the reference row must be found the same way.
+    it('finds the reference row whatever the Unicode form of its path', async () => {
+      const { wrapper, rises } = risesOf({})
+      const nfd = 'ré'.normalize('NFD')
+      const reference = { ...REFERENCE, path: `/m/${nfd}.mp3` }
+      const refRow = {
+        ...row('ré', { bpm: '144' }),
+        sourcePreview: { analysisPath: '/a/ref.wav' },
+      } as unknown as TrackItem
+      const inScope = {
+        tracks: [refRow],
+        rowPathOf: new Map([['ré', '/m/ré.mp3'.normalize('NFC')]]),
+      }
+      renderHook(() => useFitScores(reference, inScope, undefined), { wrapper })
+      await settle()
+      await waitFor(() => expect(rises).toHaveBeenCalled())
+      expect(rises.mock.calls[0][0]).toEqual([
+        { path: reference.path, analysisPath: '/a/ref.wav', bpm: 144 },
+      ])
+    })
+
     it('never scores with the rises of the previous reference', async () => {
       const { wrapper, rises } = risesOf({
         '/m/ref.mp3': 30,
