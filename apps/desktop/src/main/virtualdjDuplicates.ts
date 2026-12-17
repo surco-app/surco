@@ -4,7 +4,11 @@ import type { MeasuredPair } from './duplicateReplace'
 import type { DuplicateReplaceResult } from './rekordboxDuplicates'
 import { asReplace } from './rekordboxRepointFor'
 import { songIn } from './virtualdjCuesWrite'
-import { withVirtualdjSongMoved, withVirtualdjSongRemoved } from './virtualdjDatabaseWrite'
+import {
+  virtualdjLengthWritable,
+  withVirtualdjSongMoved,
+  withVirtualdjSongRemoved,
+} from './virtualdjDatabaseWrite'
 import { readVirtualdjLibrary, type VirtualdjRoot, virtualdjStoredPath } from './virtualdjLibrary'
 import {
   commitVirtualdjDraft,
@@ -56,13 +60,26 @@ async function replacedSong(
   if (size === null) return { written: false, reason: 'output-missing' }
   // Taken once the database says the song moves: a pair VirtualDJ does not hold, or holds on
   // both files, costs no decode. The commit checks again that VirtualDJ is closed. As in a
-  // Replace, a shifted cue past the kept file's end is dropped.
+  // Replace (movedSong), the kept file's counted length is written, a length VirtualDJ cannot
+  // hold refuses the move, and a shifted cue past the kept file's end is dropped.
   const { engineShift: shift, reanalyse } = await asReplace(pair)
-  const end = shift ? await lengthOf?.(pair.to).catch(() => undefined) : undefined
+  const samples = shift?.sampleCount
+  const rate = shift?.sampleRateHz
+  const lengthSeconds = samples && rate ? samples / rate : undefined
+  const end = pair.measure
+    ? (lengthSeconds ?? (await lengthOf?.(pair.to).catch(() => undefined)))
+    : undefined
+  if (end !== undefined && !virtualdjLengthWritable(end))
+    return { written: false, reason: 'unwritable' }
   const moved = withVirtualdjSongMoved(
     xml,
     song.path,
-    { path: virtualdjStoredPath(root, pair.to, xml), size, bitrateKbps: bitrateKbps ?? null },
+    {
+      path: virtualdjStoredPath(root, pair.to, xml),
+      size,
+      lengthSeconds,
+      bitrateKbps: bitrateKbps ?? null,
+    },
     -(shift?.trimmedMs ?? 0) / 1000,
     shift ? (end ?? null) : null,
     reanalyse === true,

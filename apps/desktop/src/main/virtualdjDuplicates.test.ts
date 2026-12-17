@@ -233,6 +233,39 @@ describe('replaceVirtualdjDuplicates moving a lone removed copy by its measure',
     expect(song).not.toContain('<Scan ')
   })
 
+  // VirtualDJ shows the song's length from its database: the kept file's own, counted in
+  // samples, as a Replace writes it.
+  it('writes the kept file’s length from its counted samples', async () => {
+    const lib = library()
+    const measure = vi.fn(
+      async (): Promise<PairMeasure> => ({
+        shift: { moved: 120 },
+        replaceAudio: {
+          oldShiftMs: 0,
+          newShiftMs: 0,
+          sampleRateHz: 44100,
+          sampleCount: 44100 * 400,
+        },
+      }),
+    )
+    await replaceVirtualdjDuplicates([{ from: FROM, to: lib.kept, measure }], lib.deps)
+    const song = songBlock(lib.database(), lib.kept)
+    expect(song).toContain('SongLength="400.0"')
+    expect(song).not.toContain('Point="realEnd"')
+  })
+
+  // A length VirtualDJ cannot hold leaves the song where it was, as a Replace refuses it.
+  it('refuses a kept file whose length cannot be written', async () => {
+    const lib = library()
+    expect(
+      await replaceVirtualdjDuplicates(
+        [{ from: FROM, to: lib.kept, measure: measured({ moved: 120 }) }],
+        { ...lib.deps, lengthOf: async () => Number.POSITIVE_INFINITY },
+      ),
+    ).toEqual([{ written: false, reason: 'unwritable' }])
+    expect(lib.database()).toBe(FIXTURE_XML)
+  })
+
   // A shifted cue past the kept file's end would sit on nothing, as a Replace drops it.
   it('drops a cue the shift puts past the kept file’s end', async () => {
     const lib = library()
