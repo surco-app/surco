@@ -105,6 +105,39 @@ describe('placing a flow in the other DJ programs', () => {
     )
   })
 
+  // The program's queue keeps one save per track, so the twin's save replaces a save of the
+  // DJ still waiting there: the grid they queued is the one the track will have.
+  it('places the flow on the grid the DJ queued for the twin and keeps that grid in its save', async () => {
+    const { client } = setup({ rekordbox: '103', traktor: TRAKTOR })
+    const grid = { bpm: 120, anchorMs: 200 }
+    const relocated = [{ fromMs: 0, shiftMs: -75 }]
+    window.api.cues.queued = vi.fn<Api['cues']['queued']>(async (id) =>
+      id === TRAKTOR
+        ? { wanted: [], fingerprint: 'f0', grid, gridFingerprint: 'g1', relocated }
+        : null,
+    )
+    const [traktor] = await twinPlans(client, SOURCE, settings())
+    if (traktor.status !== 'planned') throw new Error('the twin must be planned')
+    expect(traktor.request).toMatchObject({ grid, gridFingerprint: 'g1', relocated })
+    expect(traktor.request.wanted.length).toBeGreaterThan(0)
+    for (const c of traktor.request.wanted) expect((c.ms - 200) % 500).toBe(0)
+  })
+
+  it('keeps the twin’s save as it was when the DJ queued no grid for it', async () => {
+    const { client } = setup({ rekordbox: '103', traktor: TRAKTOR })
+    window.api.cues.queued = vi.fn<Api['cues']['queued']>(async (id) =>
+      id === TRAKTOR ? { wanted: [], fingerprint: 'f0' } : null,
+    )
+    const [traktor] = await twinPlans(client, SOURCE, settings())
+    expect(traktor.status === 'planned' && traktor.request).toEqual({
+      contentId: TRAKTOR,
+      path: '/m/a.wav',
+      label: 'a',
+      fingerprint: 'f0',
+      wanted: wantedOfDraft(placed([bar(64)], TRAKTOR_SLOTS).cues),
+    })
+  })
+
   it('counts what the flow adds there, with CALLs only where the program has them', async () => {
     const { client } = setup()
     const plans = await twinPlans(client, { ...SOURCE, contentId: TRAKTOR }, settings())

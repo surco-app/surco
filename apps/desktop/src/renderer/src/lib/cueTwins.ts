@@ -11,6 +11,7 @@ import {
 import type { CueFlow } from '../../../shared/cueFlows'
 import { HOT_KINDS, SAME_POSITION_MS, type WantedCue } from '../../../shared/cueRules'
 import { DJ_PROGRAMS, type DjProgram, programOf } from '../../../shared/djProgram'
+import { gridBeats } from '../../../shared/gridEdit'
 import type { CueLibrary, LibraryTracks, SaveCuesRequest, TrackCues } from '../../../shared/types'
 import { queuedCuesQuery, surcoGridQuery, trackCuesQuery } from '../hooks/useTrackCues'
 import { CUE_PROGRAMS } from './cuePrograms'
@@ -159,13 +160,30 @@ async function planOne(
   contentId: string,
   settings: TwinSettings,
 ): Promise<TwinPlan | null> {
-  const read = await gridded(client, library, contentId)
-  if (!read) return null
+  const gridRead = await gridded(client, library, contentId)
+  if (!gridRead) return null
   const queued = await client.fetchQuery(queuedCuesQuery(contentId))
-  const baseline =
-    queued && queued.fingerprint === read.fingerprint
-      ? queued.wanted
-      : read.cues.map(({ id, ms, kind, color }) => ({ id, ms, kind, color }))
+  const fresh = queued !== null && queued.fingerprint === gridRead.fingerprint
+  const baseline = fresh
+    ? queued.wanted
+    : gridRead.cues.map(({ id, ms, kind, color }) => ({ id, ms, kind, color }))
+  // The twin's save replaces a save of the DJ still waiting in the queue, so a grid they queued
+  // is the one the track will have: the flow lands on its beats and the save keeps it.
+  const queuedGrid = fresh && queued.grid ? queued.grid : null
+  const read = queuedGrid
+    ? { ...gridRead, grid: gridBeats(queuedGrid, gridRead.durationMs) }
+    : gridRead
+  const kept = fresh
+    ? {
+        ...(queuedGrid
+          ? {
+              grid: queuedGrid,
+              gridFingerprint: queued.gridFingerprint ?? gridRead.gridFingerprint,
+            }
+          : {}),
+        ...(queued.relocated ? { relocated: queued.relocated } : {}),
+      }
+    : {}
   const ctx = contextOf(read, library, settings)
   const start = startDraft(
     baseline,
@@ -205,6 +223,7 @@ async function planOne(
       label: source.label,
       fingerprint: read.fingerprint,
       wanted: result,
+      ...kept,
     },
   }
 }
