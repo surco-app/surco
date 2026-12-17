@@ -11,10 +11,15 @@ import type { CuesOp, EditOp, TrackOp } from './rekordboxQueueOps'
 import { createSessionBackup } from './rekordboxSessionBackup'
 import { readTraktorTrackCues, traktorEntryBlock } from './traktorCues'
 import { applyTraktorBatch, withTraktorCues, withTraktorGrid } from './traktorCuesWrite'
+import { runTraktorBatchPlan } from './worker'
 
 // The write checks for a running Traktor with a real pgrep, so on a machine with Traktor
 // open every write here was refused and the suite failed for a reason outside the code.
 vi.mock('./traktorProcess', () => ({ isTraktorRunning: vi.fn().mockResolvedValue(false) }))
+vi.mock('./worker', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./worker')>()
+  return { ...real, runTraktorBatchPlan: vi.fn(real.runTraktorBatchPlan) }
+})
 
 const session = createSessionBackup({})
 
@@ -550,6 +555,40 @@ describe('applyTraktorBatch', () => {
     const after = await readFile(file, 'utf8')
     expect(after).toContain('<STEMS STEMS="y">')
     expect(after).not.toContain('START="92674.606740"')
+  })
+})
+
+describe('working a Traktor batch out', () => {
+  // On the main process, working out a batch of 8.000 new tracks over the collection froze
+  // Surco for minutes; the collection thread does it while the app stays responsive.
+  it('hands the collection thread what it read and again what Traktor saved on quitting', async () => {
+    const doc = nml([GRID, AUTOGRID, LOAD, BLUE])
+    const file = await onDisk(doc)
+    const savedByTraktor = doc.replace('<STEMS STEMS="x">', '<STEMS STEMS="y">')
+    const plans = vi.mocked(runTraktorBatchPlan)
+    plans.mockClear()
+    const result = await applyTraktorBatch(
+      file,
+      [
+        op(
+          doc,
+          asWanted(doc).filter((c) => c.id !== '3'),
+        ),
+      ],
+      {
+        session,
+        ensureClosed: async () => {
+          await writeFile(file, savedByTraktor)
+          return true
+        },
+        write: async (path, text) => {
+          await writeFile(path, text)
+          return null
+        },
+      },
+    )
+    expect(result).toMatchObject({ ok: true, wrote: true })
+    expect(plans.mock.calls.map(([text]) => text)).toEqual([doc, savedByTraktor])
   })
 })
 

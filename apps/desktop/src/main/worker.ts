@@ -11,6 +11,7 @@ import type { PathMatchOptions } from './libraryPathKey'
 import type { OwnAnalysisJob, OwnAnalysisRun } from './ownAnalysis'
 import { createOwnAnalysisThread } from './ownAnalysisThread'
 import type { AmbiguousMatch, FindOptions, RekordboxTrack } from './rekordboxDb'
+import type { QueueOp } from './rekordboxQueueOps'
 import {
   emptyRekordboxRead,
   type RekordboxReadAnswer,
@@ -21,6 +22,7 @@ import {
 import type { SeratoLibraryRoot } from './seratoLibrary'
 import type { SeratoReadAnswer, SeratoReadArg, SeratoReadName } from './seratoReads'
 import { type ThreadLogMessage, threadLog } from './threadLog'
+import type { TraktorBatchPlan } from './traktorBatchPlan'
 import {
   emptyTraktorRead,
   type TraktorReadAnswer,
@@ -169,6 +171,16 @@ export async function readTraktor<N extends TraktorReadName>(
     ? await client.run(job)
     : await (await import('./workerJobs')).runWorkerJob(job)
   return answer as unknown as TraktorReadAnswer<N>
+}
+
+export async function runTraktorBatchPlan(
+  nml: string,
+  ops: QueueOp[],
+  bootVolume: string,
+  now: Date,
+): Promise<TraktorBatchPlan> {
+  const plan = await onCollectionThread({ type: 'traktorBatchPlan', nml, ops, bootVolume, now })
+  return plan as TraktorBatchPlan
 }
 
 export async function traktorHoldsFile(

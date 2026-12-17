@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { emptyMetadata } from '../shared/metadata'
 import { RECENTLY_ADDED_ID } from '../shared/recentlyAdded'
 import type { RekordboxPlaylistEdit } from '../shared/types'
 import type { ContentFacts } from './rekordboxContentAdd'
 import { rekordboxMetaFrom } from './rekordboxMetadata'
 import type { EditOp, TrackOp } from './rekordboxQueueOps'
+import { findEntries, volumeOf } from './traktorNml'
 import { applyTraktorEdits } from './traktorPlaylistEdit'
 import { PLAYLISTS_SAMPLE, playlistRow } from './traktorPlaylistFixture'
 import {
@@ -16,6 +17,15 @@ import {
   traktorSubtreeStamps,
 } from './traktorPlaylistModel'
 import { readTraktorPlaylist, readTraktorTree } from './traktorPlaylists'
+
+vi.mock('./traktorNml', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./traktorNml')>()
+  return { ...real, findEntries: vi.fn(real.findEntries), volumeOf: vi.fn(real.volumeOf) }
+})
+vi.mock('./traktorPlaylistModel', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./traktorPlaylistModel')>()
+  return { ...real, parsePlaylists: vi.fn(real.parsePlaylists) }
+})
 
 const track = (file: string, title: string, playtime = '200') =>
   `<ENTRY TITLE="${title}"><LOCATION DIR="/:m/:" FILE="${file}" VOLUME="HD" VOLUMEID="v"></LOCATION><INFO PLAYTIME="${playtime}"></INFO></ENTRY>`
@@ -585,6 +595,33 @@ describe('playlists chosen in the editor for a track', () => {
       '<LOCATION DIR="/:m/:" FILE="z.flac" VOLUME="HD" VOLUMEID="v"></LOCATION>',
     )
     expect(outcome(outcomes)).toMatchObject({ applied: true, notices: [] })
+  })
+
+  const adds = (count: number) =>
+    Array.from({ length: count }, (_, i) =>
+      track({ path: `/m/new ${i}.flac`, meta: loveYa, wanted: [], known: [], add: true }),
+    )
+
+  // A transfer adds thousands of tracks in one batch: reading the whole collection again for
+  // each one made 8.000 take minutes with Surco frozen.
+  it('reads the collection the same number of times for forty new tracks as for two', () => {
+    const spies = [vi.mocked(findEntries), vi.mocked(volumeOf), vi.mocked(parsePlaylists)]
+    const passes = (count: number): number => {
+      for (const spy of spies) spy.mockClear()
+      applyTraktorEdits(DOC, adds(count), 'HD', now)
+      return spies.reduce((sum, spy) => sum + spy.mock.calls.length, 0)
+    }
+    expect(passes(40)).toBe(passes(2))
+  })
+
+  it('adds a batch of new tracks exactly as it adds them one at a time, a file named twice only once', () => {
+    const ops = [...adds(2), track({ path: '/m/new 0.flac', meta: loveYa, add: true })]
+    const together = applyTraktorEdits(DOC, ops, 'HD', now)
+    const oneByOne = ops.reduce((doc, op) => applyTraktorEdits(doc, [op], 'HD', now).nml, DOC)
+    expect(together.nml).toBe(oneByOne)
+    expect(together.nml).toContain('<COLLECTION ENTRIES="6">')
+    expect(together.added).toEqual(['/m/new 0.flac', '/m/new 1.flac'])
+    expect([...together.outcomes.values()].every((o) => o.applied)).toBe(true)
   })
 
   it('leaves a track Traktor already has untouched for an add op, so none of its playlists are lost', () => {
