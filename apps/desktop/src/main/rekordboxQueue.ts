@@ -334,6 +334,7 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
   // its own, measured from what that write leaves, instead of stacking onto it.
   const writing = new Set<R>()
   const beingWritten = new Set<string>()
+  let writingNow = false
   // Every writer asks per op whether it is still queued: a set per ops array keeps a batch of
   // thousands linear. Each change of the ops assigns a new array.
   const idsOf = new WeakMap<QueueOp[], Set<string>>()
@@ -370,7 +371,10 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
     const waiting = stateOf(told, elsewhere, deps.addsTracks ?? true, ordered)
     const unplugged =
       !deps.collection() && !!deps.configured?.() && waiting.tracks + waiting.changes > 0
-    return unplugged ? { ...waiting, unplugged: true } : waiting
+    if (unplugged) return { ...waiting, unplugged: true }
+    return writingNow && waiting.tracks + waiting.changes > 0
+      ? { ...waiting, writing: true }
+      : waiting
   }
 
   const opsChanged = (q: CollectionQueue<R> | undefined): void => {
@@ -425,7 +429,30 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
     return { status: 'refused', reason, quiet: true }
   }
 
+  // Once the program is found closed what waits for it to close is being written, and the
+  // pill says so until the write ends.
   const run = async (
+    ensureClosed: () => Promise<boolean>,
+    manual: boolean,
+  ): Promise<QueueApply> => {
+    try {
+      return await runOrdered(async () => {
+        const closed = await ensureClosed()
+        if (closed && !writingNow) {
+          writingNow = true
+          deps.onChange(state())
+        }
+        return closed
+      }, manual)
+    } finally {
+      if (writingNow) {
+        writingNow = false
+        deps.onChange(state())
+      }
+    }
+  }
+
+  const runOrdered = async (
     ensureClosed: () => Promise<boolean>,
     manual: boolean,
   ): Promise<QueueApply> => {

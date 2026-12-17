@@ -4176,6 +4176,12 @@
     "sidebar": "Show Sidebar",
     "hideSidebar": "Hide Sidebar"
   },
+  "queuePill": {
+    "writingTracks_one": "Writing {{count}} track to {{program}}",
+    "writingTracks_other": "Writing {{count}} tracks to {{program}}",
+    "writingChanges_one": "Writing {{count}} change to {{program}}",
+    "writingChanges_other": "Writing {{count}} changes to {{program}}"
+  },
   "queueNotice": {
     "notAdded_one": "{{count}} track not added to {{program}}",
     "notAdded_other": "{{count}} tracks not added to {{program}}",

@@ -2100,6 +2100,8 @@ export interface RekordboxQueueState {
   elsewhere?: number
   // What waits is for the collection the settings name, on a drive that is not connected.
   unplugged?: true
+  // The program was found closed and what waits is being written now.
+  writing?: true
   filed?: RekordboxQueueWritten[]
 }
 

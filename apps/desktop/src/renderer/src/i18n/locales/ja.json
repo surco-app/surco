@@ -4176,6 +4176,12 @@
     "sidebar": "サイドバーを表示",
     "hideSidebar": "サイドバーを隠す"
   },
+  "queuePill": {
+    "writingTracks_one": "{{program}} に {{count}} トラックを書き込み中",
+    "writingTracks_other": "{{program}} に {{count}} トラックを書き込み中",
+    "writingChanges_one": "{{program}} に {{count}} 件の変更を書き込み中",
+    "writingChanges_other": "{{program}} に {{count}} 件の変更を書き込み中"
+  },
   "queueNotice": {
     "notAdded_one": "{{count}} トラックを {{program}} に追加できませんでした",
     "notAdded_other": "{{count}} トラックを {{program}} に追加できませんでした",

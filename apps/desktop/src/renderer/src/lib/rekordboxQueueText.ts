@@ -189,6 +189,11 @@ export function pillText(
   words: QueueWords = REKORDBOX_QUEUE_WORDS,
 ): string | null {
   if (state.halted) return tr(words.pillHalted)
+  if (state.writing) {
+    const program = words.program
+    if (state.tracks > 0) return tr('queuePill.writingTracks', { count: state.tracks, program })
+    return tr('queuePill.writingChanges', { count: state.changes, program })
+  }
   const tracks = state.unplugged ? words.pillTracksUnplugged : words.pillTracks
   const changes = state.unplugged ? words.pillChangesUnplugged : words.pillChanges
   if (state.tracks > 0) return tr(tracks, { count: state.tracks })

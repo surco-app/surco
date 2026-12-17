@@ -64,6 +64,27 @@ describe('rekordbox queue text', () => {
     ).toBe('1 track waits for you to connect the Traktor drive')
   })
 
+  // rekordbox was closed and the pill still asked to close it: what waited is being written.
+  it('says what waits is going in once the program is closed and it is being written', () => {
+    expect(pillText(tr, { tracks: 310, changes: 0, items: [], writing: true })).toBe(
+      'Writing 310 tracks to rekordbox',
+    )
+    expect(pillText(tr, { tracks: 0, changes: 1, items: [], writing: true })).toBe(
+      'Writing 1 change to rekordbox',
+    )
+    expect(
+      pillText(tr, { tracks: 2, changes: 0, items: [], writing: true }, ENGINE_QUEUE_WORDS),
+    ).toBe('Writing 2 tracks to Engine DJ')
+    const es = fixedT('es', LOCALES.es)
+    expect(pillText(es, { tracks: 310, changes: 0, items: [], writing: true })).toBe(
+      'Escribiendo 310 pistas en rekordbox',
+    )
+    const de = fixedT('de', LOCALES.de)
+    expect(pillText(de, { tracks: 310, changes: 0, items: [], writing: true })).toBe(
+      '310 Tracks werden in rekordbox geschrieben',
+    )
+  })
+
   it('says the queue is on hold after a write left the collection unknown, whatever waits', () => {
     expect(pillText(tr, { tracks: 3, changes: 0, items: [], halted: true })).toBe(
       'rekordbox changes on hold',

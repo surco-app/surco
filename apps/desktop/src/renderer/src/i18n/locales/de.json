@@ -4176,6 +4176,12 @@
     "sidebar": "Seitenleiste zeigen",
     "hideSidebar": "Seitenleiste ausblenden"
   },
+  "queuePill": {
+    "writingTracks_one": "{{count}} Track wird in {{program}} geschrieben",
+    "writingTracks_other": "{{count}} Tracks werden in {{program}} geschrieben",
+    "writingChanges_one": "{{count}} Änderung wird in {{program}} geschrieben",
+    "writingChanges_other": "{{count}} Änderungen werden in {{program}} geschrieben"
+  },
   "queueNotice": {
     "notAdded_one": "{{count}} Track nicht zu {{program}} hinzugefügt",
     "notAdded_other": "{{count}} Tracks nicht zu {{program}} hinzugefügt",

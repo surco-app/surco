@@ -4176,6 +4176,12 @@
     "sidebar": "Mostrar la barra lateral",
     "hideSidebar": "Amagar la barra lateral"
   },
+  "queuePill": {
+    "writingTracks_one": "Escrivint {{count}} pista a {{program}}",
+    "writingTracks_other": "Escrivint {{count}} pistes a {{program}}",
+    "writingChanges_one": "Escrivint {{count}} canvi a {{program}}",
+    "writingChanges_other": "Escrivint {{count}} canvis a {{program}}"
+  },
   "queueNotice": {
     "notAdded_one": "{{count}} pista no s'ha afegit a {{program}}",
     "notAdded_other": "{{count}} pistes no s'han afegit a {{program}}",

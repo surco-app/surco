@@ -4176,6 +4176,12 @@
     "sidebar": "Mostra barra laterale",
     "hideSidebar": "Nascondi barra laterale"
   },
+  "queuePill": {
+    "writingTracks_one": "Scrittura di {{count}} brano in {{program}}",
+    "writingTracks_other": "Scrittura di {{count}} brani in {{program}}",
+    "writingChanges_one": "Scrittura di {{count}} modifica in {{program}}",
+    "writingChanges_other": "Scrittura di {{count}} modifiche in {{program}}"
+  },
   "queueNotice": {
     "notAdded_one": "{{count}} brano non aggiunto a {{program}}",
     "notAdded_other": "{{count}} brani non aggiunti a {{program}}",

@@ -128,6 +128,28 @@ describe('rekordbox queue', () => {
     expect(q.state().items[0].parts).toEqual([{ kind: 'collection' }])
   })
 
+  // The pill says the tracks wait for rekordbox to close: once it is closed and they are being
+  // written, that is no longer true, and the pill says they are going in.
+  it('says what it holds is being written from the moment rekordbox is found closed until the write ends', async () => {
+    let during: RekordboxQueueState | undefined
+    const d = deps({
+      applyBatch: vi.fn<QueueDeps['applyBatch']>(async (_c, ops, ensureClosed) => {
+        if (!(await ensureClosed())) return { ok: false, reason: 'cancelled' }
+        during = q.state()
+        return applied(ops)
+      }),
+    })
+    const q = createRekordboxQueue(d)
+    q.enqueue([track('a', '/m/a.wav')])
+    expect(q.state().writing).toBeUndefined()
+    await q.apply(async () => false)
+    expect(q.state().writing).toBeUndefined()
+    await q.apply(closed)
+    expect(during).toMatchObject({ tracks: 1, writing: true })
+    expect(d.onChange.mock.calls.some(([s]) => s.writing)).toBe(true)
+    expect(d.onChange.mock.lastCall?.[0].writing).toBeUndefined()
+  })
+
   it('counts tracks apart from tree changes, and names what happens to each', () => {
     const q = createRekordboxQueue(deps())
     const repoint: RekordboxRepoint = { from: '/m/b.mp3', to: '/m/b.wav' }

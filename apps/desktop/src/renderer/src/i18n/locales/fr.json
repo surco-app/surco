@@ -4176,6 +4176,12 @@
     "sidebar": "Afficher la barre latérale",
     "hideSidebar": "Masquer la barre latérale"
   },
+  "queuePill": {
+    "writingTracks_one": "Écriture de {{count}} morceau dans {{program}}",
+    "writingTracks_other": "Écriture de {{count}} morceaux dans {{program}}",
+    "writingChanges_one": "Écriture de {{count}} changement dans {{program}}",
+    "writingChanges_other": "Écriture de {{count}} changements dans {{program}}"
+  },
   "queueNotice": {
     "notAdded_one": "{{count}} morceau non ajouté à {{program}}",
     "notAdded_other": "{{count}} morceaux non ajoutés à {{program}}",
