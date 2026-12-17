@@ -94,7 +94,12 @@ interface Run {
   // Travelling playlists the destination already held with nothing to replace them, so one
   // found there afterwards is not taken as made.
   there?: string[]
+  // The copy undo puts back, noted once the first write settled: Copias keeps only the last
+  // few, so looking for it later could find a newer one in its place.
+  copyId?: string
 }
+
+type Undoable = Pick<Run, 'to' | 'startedAt' | 'copyId'>
 
 const keyOf = (path: string[]): string => path.join('\u0000')
 
@@ -129,7 +134,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
   const now = deps.now ?? Date.now
   const newId = deps.newId ?? randomUUID
   let run: Run | null = null
-  let last: { to: DjProgram; startedAt: number } | null = null
+  let last: Undoable | null = null
   // The DJ discarded pass 1 before any of it was written: undo has nothing to restore.
   let dropped = false
   // The hold keeps every pass under the one moment the transfer opened. It is let go while a
@@ -290,9 +295,29 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
   const tell = async (to: DjProgram): Promise<void> =>
     deps.emit({ phase: (await deps.isRunning(to)) ? 'waiting' : 'writing', to })
 
+  // Whatever moment took it, as the queue pill or a cue save open their own: the oldest copy
+  // since the start predates every write of the transfer.
+  const pin = async (r: Undoable): Promise<void> => {
+    if (r.copyId) return
+    const copies = await deps.copies(r.to).catch((err) => {
+      log.warn(`transfer could not list the copies of ${r.to}: ${String(err)}`)
+      return []
+    })
+    const [copy] = copies
+      .filter((c) => c.takenAt >= r.startedAt)
+      .sort((a, b) => a.takenAt - b.takenAt)
+    if (copy) r.copyId = copy.id
+  }
+
+  const undoable = (r: Run): Undoable => ({
+    to: r.to,
+    startedAt: r.startedAt,
+    ...(r.copyId ? { copyId: r.copyId } : {}),
+  })
+
   const finish = (r: Run): void => {
     run = null
-    last = { to: r.to, startedAt: r.startedAt }
+    last = undoable(r)
     save(null)
     release(r.to)
     deps.emit({
@@ -310,7 +335,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
   // already ended; the ops go before anything else, so what waits cannot land on a copy put back.
   const end = (r: Run): void => {
     run = null
-    last = { to: r.to, startedAt: r.startedAt }
+    last = undoable(r)
     save(null)
     deps.queue(r.to).dropMany(Object.keys(r.ops))
     release(r.to)
@@ -522,6 +547,8 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
         if (!r) return
         run = r
         holdFor(r.to)
+        // A write while Surco was closed took the copy; it is noted before later ones prune it.
+        await pin(r)
         const queued = new Set(
           deps
             .queue(r.to)
@@ -552,19 +579,19 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
         }
         const of = pending ?? last
         if (!of) return { ok: false, reason: 'not-found' }
-        // Whatever moment took it, as the queue pill or a cue save open their own: the oldest
-        // copy since the start predates every write of the transfer.
-        const [copy] = (await deps.copies(of.to))
-          .filter((c) => c.takenAt >= of.startedAt)
-          .sort((a, b) => a.takenAt - b.takenAt)
-        if (!copy) return { ok: false, reason: 'not-found' }
+        await pin(of)
+        const copyId = of.copyId
+        if (!copyId || !(await deps.copies(of.to)).some((c) => c.id === copyId))
+          return { ok: false, reason: 'not-found' }
         if (pending) end(pending)
-        return deps.restore(of.to, copy.id)
+        return deps.restore(of.to, copyId)
       }),
     settled: (program, result) =>
       turn(async () => {
         const r = run
         if (!r || program !== r.to) return
+        if (result === 'threw' || result.status === 'applied' || !stillWaiting(result))
+          await pin(r)
         if (result === 'threw') {
           fail(r.to, 'write-failed')
           return

@@ -1060,6 +1060,28 @@ describe('createTransferRunner', () => {
     expect(restore).toHaveBeenCalledWith('rekordbox', 'first')
   })
 
+  // Copias keeps only the last few: once the transfer's own copy is pruned, the oldest left
+  // since the start is a later one, and putting it back would keep what the transfer wrote.
+  it('undo puts back the copy the first write took, and nothing else once it is pruned', async () => {
+    const { runner, apply, restore, w } = setup({ copies: [copyAt('first', 2000)] })
+    await runner.start(plan(), 'rekordbox')
+    await apply('rekordbox')
+    w.copies = [copyAt('later', 3000), copyAt('latest', 4000)]
+    await apply('rekordbox')
+    await expect(runner.undo()).resolves.toEqual({ ok: false, reason: 'not-found' })
+    expect(restore).not.toHaveBeenCalled()
+  })
+
+  it('undo puts back the copy the first write took while it is still kept', async () => {
+    const { runner, apply, restore, w } = setup({ copies: [copyAt('first', 2000)] })
+    await runner.start(plan(), 'rekordbox')
+    await apply('rekordbox')
+    w.copies = [copyAt('later', 3000), copyAt('first', 2000)]
+    await apply('rekordbox')
+    await expect(runner.undo()).resolves.toEqual({ ok: true })
+    expect(restore).toHaveBeenCalledWith('rekordbox', 'first')
+  })
+
   it('has nothing to undo when the transfer wrote nothing', async () => {
     const { runner, restore } = setup()
     await expect(runner.undo()).resolves.toEqual({ ok: false, reason: 'not-found' })
