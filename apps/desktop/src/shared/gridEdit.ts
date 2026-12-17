@@ -375,10 +375,14 @@ function followed(points: Stretch[], period: number): Stretch[] {
       (!before || jumpsBetween(before, points[i]))
     )
   }
+  // A reading settleHalves left on the other half is a jump of the music it already weighed by
+  // run: carried half a beat onto a reading before the pause it lands near the hats (Music
+  // After Death, 6 ms from the last kick before the pause), so it only carries at its own half.
   const carriedFrom = (back: number, p: Stretch) => {
     const before = out.at(-back)
     if (!before) return null
-    const d = p.d + Math.round((before.d - p.d) / half) * half
+    const turns = Math.abs(p.d) > period / 4 ? 0 : Math.round((before.d - p.d) / half)
+    const d = p.d + turns * half
     return Math.abs(d - before.d) <= back * JUMP_MS ? d : null
   }
   points.forEach((p, i) => {

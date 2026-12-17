@@ -1376,3 +1376,89 @@ describe('autoFitGrid keeps the bar of the program grid', () => {
     ).toBeCloseTo(1200, 3)
   })
 })
+
+describe('Auto on a track whose kicks come back 0.45 of a beat late after a pause', () => {
+  // Music After Death (Di Carlo Roller Mix): the fine readings of the real file, every four beats,
+  // as [first reading, readings in a row, ms from the line of one tempo]. The kicks sit 13-22 ms
+  // after the line until the pause at 2:25 and come back 180 ms later at 2:45, so they read near
+  // half a beat either side of the line; the hats are heard instead at 3:01-3:09.
+  const BPM = 150.98375194454513
+  const LINE_MS = 382.9054401909019
+  const P = 60000 / BPM
+  const READ: [number, number, number][] = [
+    [1, 14, 13.5],
+    [15, 13, 15.5],
+    [28, 5, 17.6],
+    [33, 1, 19.7],
+    [34, 1, 17.6],
+    [35, 5, 19.7],
+    [40, 4, -179],
+    [47, 2, 17.6],
+    [49, 23, 19.7],
+    [72, 1, 21.7],
+    [73, 1, 19.7],
+    [74, 3, 21.7],
+    [77, 2, 19.7],
+    [79, 10, 21.7],
+    [90, 1, 15.5],
+    [91, 1, 13.5],
+    [104, 1, -191.5],
+    [105, 2, -197.7],
+    [107, 1, 197.7],
+    [108, 5, -197.7],
+    [113, 1, -193.5],
+    [114, 6, 1],
+    [120, 2, -195.6],
+    [122, 2, 5.2],
+    [124, 1, -193.5],
+    [127, 1, -187.3],
+    [128, 1, -197.7],
+    [129, 3, -193.5],
+    [132, 6, -191.5],
+    [138, 3, -193.5],
+    [141, 1, -195.6],
+    [142, 6, -193.5],
+    [148, 10, -195.6],
+    [158, 1, -197.7],
+    [159, 1, -195.6],
+    [160, 3, -197.7],
+    [163, 3, 197.7],
+    [166, 1, -197.7],
+    [167, 2, 197.7],
+    [169, 2, -1],
+    [175, 1, 195.6],
+    [176, 2, 197.7],
+    [178, 2, 195.6],
+    [180, 2, 197.7],
+    [182, 6, 195.6],
+    [188, 5, 193.5],
+    [193, 7, 191.5],
+    [200, 5, 189.4],
+    [205, 4, 187.3],
+  ]
+  const fine = READ.flatMap(([from, count, d]) =>
+    Array.from({ length: count }, (_, i) => ({ ms: (from + i) * 4 * P, firstMs: LINE_MS + d })),
+  )
+  const fit = { bpm: BPM, firstMs: LINE_MS, fine }
+  const program = { bpm: 150.96, anchorMs: 75 }
+  const kicks = drawn(program, 335000)
+  const offKick = (grid: EditableGrid, ms: number, d: number) => {
+    const kick = LINE_MS + d + Math.round((ms - LINE_MS - d) / P) * P
+    return Math.min(...drawn(grid, 335000).map((b) => Math.abs(b - kick)))
+  }
+
+  // Auto laid the whole part after the pause on the hats, half a beat off the kicks, with
+  // zones at 1:31, 2:12, 2:54 and 3:33 and none where the kicks jump.
+  it('lays the part after the pause on its kicks and the part before on its own', () => {
+    const auto = autoFitGrid(program, fit, 0, kicks, true, program)
+    for (const [ms, d] of [
+      [30000, 15.5],
+      [120000, 21.7],
+      [175000, -197.7],
+      [230000, -193.5],
+      [300000, 193.5],
+      [325000, 189.4],
+    ])
+      expect(offKick(auto, ms, d), `at ${ms}`).toBeLessThanOrEqual(5)
+  })
+})
