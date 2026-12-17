@@ -26,6 +26,8 @@ const DONE: TransferEvent = {
     unmeasured: [],
     calls: 0,
     slots: 0,
+    callsIn: [],
+    slotsIn: [],
   },
 }
 

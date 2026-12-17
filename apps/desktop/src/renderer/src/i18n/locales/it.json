@@ -4277,7 +4277,9 @@
       "unreadable_one": "{{count}} non leggibile",
       "unreadable_other": "{{count}} non leggibili",
       "unmeasured_one": "{{count}} senza misura dell'orologio di {{program}}",
-      "unmeasured_other": "{{count}} senza misura dell'orologio di {{program}}"
+      "unmeasured_other": "{{count}} senza misura dell'orologio di {{program}}",
+      "unanalysed_one": "{{count}} in {{program}} senza cue finché non lo analizza",
+      "unanalysed_other": "{{count}} in {{program}} senza cue finché non li analizza"
     },
     "cancel": "Annulla",
     "start": "Porta",
@@ -4297,7 +4299,9 @@
       "notFound_one": "{{count}} non trovato",
       "notFound_other": "{{count}} non trovati",
       "refused_one": "{{count}} non scritto perché è cambiato in {{program}}",
-      "refused_other": "{{count}} non scritti perché sono cambiati in {{program}}"
+      "refused_other": "{{count}} non scritti perché sono cambiati in {{program}}",
+      "failed_one": "{{count}} non si è potuto scrivere in {{program}}",
+      "failed_other": "{{count}} non si sono potuti scrivere in {{program}}"
     },
     "failed": {
       "busy": "Si sta già portando un'altra selezione",

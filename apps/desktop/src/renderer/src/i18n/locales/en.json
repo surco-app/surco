@@ -4277,7 +4277,9 @@
       "unreadable_one": "{{count}} couldn't be read",
       "unreadable_other": "{{count}} couldn't be read",
       "unmeasured_one": "{{count}} not measured on {{program}}'s clock yet",
-      "unmeasured_other": "{{count}} not measured on {{program}}'s clock yet"
+      "unmeasured_other": "{{count}} not measured on {{program}}'s clock yet",
+      "unanalysed_one": "{{count}} in {{program}} without cues until it analyses it",
+      "unanalysed_other": "{{count}} in {{program}} without cues until it analyses them"
     },
     "cancel": "Cancel",
     "start": "Take",
@@ -4297,7 +4299,9 @@
       "notFound_one": "{{count}} not found",
       "notFound_other": "{{count}} not found",
       "refused_one": "{{count}} not written because it changed in {{program}}",
-      "refused_other": "{{count}} not written because they changed in {{program}}"
+      "refused_other": "{{count}} not written because they changed in {{program}}",
+      "failed_one": "{{count}} couldn't be written to {{program}}",
+      "failed_other": "{{count}} couldn't be written to {{program}}"
     },
     "failed": {
       "busy": "Another selection is already being taken",

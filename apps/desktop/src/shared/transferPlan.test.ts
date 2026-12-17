@@ -254,6 +254,8 @@ describe('planTransfer', () => {
     const plan = planTransfer(input({ from: 'rekordbox', to: 'traktor', tracks }))
     expect(plan.warnings.calls).toBe(2)
     expect(plan.warnings.slots).toBe(2)
+    expect(plan.warnings.callsIn).toEqual(['/m/a.mp3', '/m/b.mp3'])
+    expect(plan.warnings.slotsIn).toEqual(['/m/a.mp3', '/m/b.mp3'])
   })
 
   it('a playlist never lists a track that was skipped', () => {

@@ -4277,7 +4277,9 @@
       "unreadable_one": "{{count}} illisible",
       "unreadable_other": "{{count}} illisibles",
       "unmeasured_one": "{{count}} sans mesure de l’horloge de {{program}}",
-      "unmeasured_other": "{{count}} sans mesure de l’horloge de {{program}}"
+      "unmeasured_other": "{{count}} sans mesure de l’horloge de {{program}}",
+      "unanalysed_one": "{{count}} dans {{program}} sans cues jusqu’à son analyse",
+      "unanalysed_other": "{{count}} dans {{program}} sans cues jusqu’à leur analyse"
     },
     "cancel": "Annuler",
     "start": "Transférer",
@@ -4297,7 +4299,9 @@
       "notFound_one": "{{count}} introuvable",
       "notFound_other": "{{count}} introuvables",
       "refused_one": "{{count}} non écrit car modifié dans {{program}}",
-      "refused_other": "{{count}} non écrits car modifiés dans {{program}}"
+      "refused_other": "{{count}} non écrits car modifiés dans {{program}}",
+      "failed_one": "{{count}} n’a pas pu être écrit dans {{program}}",
+      "failed_other": "{{count}} n’ont pas pu être écrits dans {{program}}"
     },
     "failed": {
       "busy": "Une autre sélection est déjà en cours de transfert",

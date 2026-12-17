@@ -4277,7 +4277,9 @@
       "unreadable_one": "{{count}} no s'ha pogut llegir",
       "unreadable_other": "{{count}} no s'han pogut llegir",
       "unmeasured_one": "{{count}} sense mesurar el rellotge de {{program}}",
-      "unmeasured_other": "{{count}} sense mesurar el rellotge de {{program}}"
+      "unmeasured_other": "{{count}} sense mesurar el rellotge de {{program}}",
+      "unanalysed_one": "{{count}} a {{program}} sense cues fins que l'analitzi",
+      "unanalysed_other": "{{count}} a {{program}} sense cues fins que les analitzi"
     },
     "cancel": "Cancel·lar",
     "start": "Portar",
@@ -4297,7 +4299,9 @@
       "notFound_one": "{{count}} no s'ha trobat",
       "notFound_other": "{{count}} no s'han trobat",
       "refused_one": "{{count}} no s'ha escrit perquè ha canviat a {{program}}",
-      "refused_other": "{{count}} no s'han escrit perquè han canviat a {{program}}"
+      "refused_other": "{{count}} no s'han escrit perquè han canviat a {{program}}",
+      "failed_one": "{{count}} no s'ha pogut escriure a {{program}}",
+      "failed_other": "{{count}} no s'han pogut escriure a {{program}}"
     },
     "failed": {
       "busy": "Ja s'està portant una altra selecció",

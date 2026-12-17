@@ -2596,6 +2596,8 @@ describe('App Traktor cues', () => {
         unmeasured: [],
         calls: 0,
         slots: 0,
+        callsIn: [],
+        slotsIn: [],
       },
     })
     try {

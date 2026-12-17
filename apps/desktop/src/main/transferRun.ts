@@ -133,6 +133,8 @@ const NO_WARNINGS: TransferPlan['warnings'] = {
   unmeasured: [],
   calls: 0,
   slots: 0,
+  callsIn: [],
+  slotsIn: [],
 }
 
 const labelOf = (path: string): string => basename(path, extname(path))

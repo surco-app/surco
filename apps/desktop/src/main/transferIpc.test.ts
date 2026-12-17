@@ -45,6 +45,8 @@ const planOf = (contentId: string): TransferPlan => ({
     unmeasured: [],
     calls: 0,
     slots: 0,
+    callsIn: [],
+    slotsIn: [],
   },
 })
 

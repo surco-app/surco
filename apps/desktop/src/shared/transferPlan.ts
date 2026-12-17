@@ -97,6 +97,9 @@ export interface TransferPlan {
     unmeasuredClock?: DjProgram
     calls: number
     slots: number
+    // The tracks the CALLs and the hot cues that do not fit belong to.
+    callsIn: string[]
+    slotsIn: string[]
   }
 }
 
@@ -169,6 +172,8 @@ export function transferPlanner(input: TransferInput): {
       unmeasured: [],
       calls: 0,
       slots: 0,
+      callsIn: [],
+      slotsIn: [],
     },
   }
   const seen = new Set<string>()
@@ -204,6 +209,8 @@ export function transferPlanner(input: TransferInput): {
     const { wanted, calls, slots } = carryCues(source.cues.cues, to, shiftMs)
     plan.warnings.calls += calls
     plan.warnings.slots += slots
+    if (calls > 0) plan.warnings.callsIn.push(source.path)
+    if (slots > 0) plan.warnings.slotsIn.push(source.path)
     const carriedGrid = carryGrid(source.path, source.cues, to, shiftMs)
     const grid = takes.grid ? carriedGrid.grid : undefined
     if (carriedGrid.warn || (carriedGrid.grid && !grid)) plan.warnings.noGrid.push(source.path)

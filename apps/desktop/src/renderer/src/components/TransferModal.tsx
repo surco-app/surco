@@ -2,7 +2,9 @@ import type { TFunction } from 'i18next'
 import {
   ArrowRightLeft,
   Check,
+  ChevronRight,
   Circle,
+  CircleAlert,
   CirclePause,
   ListMusic,
   Loader2,
@@ -81,7 +83,12 @@ function failureText(reason: string, to: DjProgram, tr: TFunction): string {
 }
 
 const LISTED = ['missing', 'unreadable', 'ambiguous', 'unmeasured', 'noGrid'] as const
-const COUNTED = ['calls', 'slots'] as const
+const COUNTED = [
+  ['calls', 'callsIn'],
+  ['slots', 'slotsIn'],
+] as const
+
+type Warnings = TransferPlan['warnings']
 
 function Line({
   icon: Icon,
@@ -100,24 +107,96 @@ function Line({
   )
 }
 
+// Every list the plan or the result holds back folds the same way: the chevron sits where the
+// plan's line icons sit, and the names line up with the text.
 function Folded({
   summary,
   names,
   open = false,
+  tone = 'text-fg-faint',
+  testId,
 }: {
   summary: string
   names: string[]
   open?: boolean
+  tone?: string
+  testId?: string
 }): React.JSX.Element {
   return (
-    <details open={open}>
-      <summary className="cursor-pointer">{summary}</summary>
-      <ul className="mt-1 pl-3.5">
+    <details open={open} data-testid={testId} className="group">
+      <summary className="flex cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden">
+        <ChevronRight
+          size={14}
+          aria-hidden="true"
+          className={`shrink-0 transition-transform group-open:rotate-90 motion-reduce:transition-none ${tone}`}
+        />
+        {summary}
+      </summary>
+      <ul className="mt-1 pl-[22px]">
         {names.map((n) => (
           <li key={n}>{n}</li>
         ))}
       </ul>
     </details>
+  )
+}
+
+// The tracks the destination has not analysed arrive without cues: amber, as the replacement
+// line, since it is the other line where the DJ does not get all he took.
+function Unanalysed({ paths, program }: { paths: string[]; program: string }) {
+  const { t: tr } = useTranslation()
+  if (paths.length === 0) return null
+  return (
+    <div className="text-section tabular-nums text-fg-muted">
+      <Folded
+        testId="transfer-warning-unanalysed"
+        tone="text-warn"
+        summary={tr('transfer.warnings.unanalysed', { count: paths.length, program })}
+        names={paths.map(baseName)}
+      />
+    </div>
+  )
+}
+
+function WarningList({
+  warnings,
+  to,
+  children,
+}: {
+  warnings: Warnings
+  to: DjProgram
+  children?: React.ReactNode
+}): React.JSX.Element {
+  const { t: tr } = useTranslation()
+  const program = LIBRARY_NAME[to]
+  return (
+    <ul className="mt-4 flex flex-col gap-1.5 text-xs text-fg-faint">
+      {children}
+      {LISTED.filter((kind) => warnings[kind].length > 0).map((kind) => (
+        <li key={kind}>
+          <Folded
+            testId={`transfer-warning-${kind}`}
+            summary={tr(`transfer.warnings.${kind}`, {
+              count: warnings[kind].length,
+              program:
+                kind === 'unmeasured' && warnings.unmeasuredClock
+                  ? LIBRARY_NAME[warnings.unmeasuredClock]
+                  : program,
+            })}
+            names={warnings[kind].map(baseName)}
+          />
+        </li>
+      ))}
+      {COUNTED.filter(([kind]) => warnings[kind] > 0).map(([kind, tracks]) => (
+        <li key={kind}>
+          <Folded
+            testId={`transfer-warning-${kind}`}
+            summary={tr(`transfer.warnings.${kind}`, { count: warnings[kind], program })}
+            names={warnings[tracks].map(baseName)}
+          />
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -149,33 +228,14 @@ function Summary({
             {tr('transfer.added', { count: counts.added, program })}
           </Line>
         )}
+        <Unanalysed paths={warnings.unanalysed} program={program} />
         {playlists && counts.playlists > 0 && (
           <Line icon={ListMusic} tone="text-fg-faint">
             {tr('transfer.playlists', { count: counts.playlists })}
           </Line>
         )}
       </div>
-      <ul className="mt-4 flex flex-col gap-1.5 text-xs text-fg-faint">
-        {LISTED.filter((kind) => warnings[kind].length > 0).map((kind) => (
-          <li key={kind} data-testid={`transfer-warning-${kind}`}>
-            <Folded
-              summary={tr(`transfer.warnings.${kind}`, {
-                count: warnings[kind].length,
-                program:
-                  kind === 'unmeasured' && warnings.unmeasuredClock
-                    ? LIBRARY_NAME[warnings.unmeasuredClock]
-                    : program,
-              })}
-              names={warnings[kind].map(baseName)}
-            />
-          </li>
-        ))}
-        {COUNTED.filter((kind) => warnings[kind] > 0).map((kind) => (
-          <li key={kind} data-testid={`transfer-warning-${kind}`}>
-            {tr(`transfer.warnings.${kind}`, { count: warnings[kind], program })}
-          </li>
-        ))}
-      </ul>
+      <WarningList warnings={warnings} to={to} />
     </>
   )
 }
@@ -359,43 +419,72 @@ export function TransferModal({
     const d = state.done
     if (!d) return null
     const program = LIBRARY_NAME[d.to]
-    const refused = [...d.refused.map(baseName), ...d.refusedPlaylists]
+    const changed = [...d.refused.map(baseName), ...d.refusedPlaylists]
+    const failed = [...d.failed.map(baseName), ...d.failedPlaylists]
+    const landed = d.tracks > 0 || d.playlists > 0
+    // A track whose file or cues could not be read while planning is as unread as one the run
+    // could not read.
+    const warnings = {
+      ...d.warnings,
+      unreadable: [...new Set([...d.warnings.unreadable, ...d.unreadable])],
+    }
     return frame(
       <div className="flex flex-col gap-3.5">
-        <p className="flex items-center gap-2.5 text-xl tabular-nums">
-          <Check size={20} aria-hidden="true" className="shrink-0 text-good" />
+        <p
+          data-testid="transfer-done-tracks"
+          className="flex items-center gap-2.5 text-xl tabular-nums"
+        >
+          {landed ? (
+            <Check
+              data-testid="transfer-done-check"
+              size={20}
+              aria-hidden="true"
+              className="shrink-0 text-good"
+            />
+          ) : (
+            <CircleAlert size={20} aria-hidden="true" className="shrink-0 text-warn" />
+          )}
           {tr('transfer.done.tracks', { count: d.tracks, program })}
         </p>
         {d.playlists > 0 && (
-          <p className="text-section tabular-nums text-fg-muted">
+          <p
+            data-testid="transfer-done-playlists"
+            className="text-section tabular-nums text-fg-muted"
+          >
             {tr('transfer.playlists', { count: d.playlists })}
           </p>
         )}
-        {d.notFound.length > 0 && (
-          <div className="text-xs text-fg-faint">
-            <Folded
-              open
-              summary={tr('transfer.done.notFound', { count: d.notFound.length })}
-              names={d.notFound.map(baseName)}
-            />
-          </div>
-        )}
-        {d.unreadable.length > 0 && (
-          <div className="text-xs text-fg-faint">
-            <Folded
-              summary={tr('transfer.warnings.unreadable', { count: d.unreadable.length })}
-              names={d.unreadable.map(baseName)}
-            />
-          </div>
-        )}
-        {refused.length > 0 && (
-          <div className="text-xs text-fg-faint">
-            <Folded
-              summary={tr('transfer.done.refused', { count: refused.length, program })}
-              names={refused}
-            />
-          </div>
-        )}
+        <Unanalysed paths={warnings.unanalysed} program={program} />
+        <WarningList warnings={warnings} to={d.to}>
+          {d.notFound.length > 0 && (
+            <li>
+              <Folded
+                open
+                testId="transfer-done-notFound"
+                summary={tr('transfer.done.notFound', { count: d.notFound.length })}
+                names={d.notFound.map(baseName)}
+              />
+            </li>
+          )}
+          {changed.length > 0 && (
+            <li>
+              <Folded
+                testId="transfer-done-refused"
+                summary={tr('transfer.done.refused', { count: changed.length, program })}
+                names={changed}
+              />
+            </li>
+          )}
+          {failed.length > 0 && (
+            <li>
+              <Folded
+                testId="transfer-done-failed"
+                summary={tr('transfer.done.failed', { count: failed.length, program })}
+                names={failed}
+              />
+            </li>
+          )}
+        </WarningList>
         {undoError}
       </div>,
       <>
@@ -424,8 +513,10 @@ export function TransferModal({
   const failed = (): React.JSX.Element =>
     frame(
       <div className="flex flex-col gap-3.5">
-        <p className="text-xl tabular-nums">{tr('transfer.tracks', { count: state.tracks })}</p>
-        <p role="alert" className="text-section text-danger">
+        <p data-testid="transfer-failed-tracks" className="text-xl tabular-nums">
+          {tr('transfer.tracks', { count: state.tracks })}
+        </p>
+        <p data-testid="transfer-failed-reason" role="alert" className="text-section text-danger">
           {failureText(state.reason ?? '', to, tr)}
         </p>
         {undoError}

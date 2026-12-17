@@ -48,6 +48,8 @@ const plan = (over: Partial<TransferPlan> = {}): TransferPlan => ({
     unmeasured: [],
     calls: 0,
     slots: 0,
+    callsIn: [],
+    slotsIn: [],
   },
   ...over,
 })
@@ -171,6 +173,8 @@ describe('TransferModal choosing', () => {
           unmeasured: [],
           calls: 312,
           slots: 9,
+          callsIn: ['/m/Calls.mp3'],
+          slotsIn: ['/m/Slots.mp3'],
         },
       }),
     )
@@ -190,6 +194,44 @@ describe('TransferModal choosing', () => {
     )
     expect(screen.queryByTestId('transfer-warning-noGrid')).toBeNull()
     expect(screen.getByTestId('transfer-warning-missing')).toHaveTextContent('Gone.mp3')
+  })
+
+  // A warning hides its files the same way whatever it counts, so none reads as a plain line.
+  it('folds every warning the same way, counted ones with the tracks they belong to', async () => {
+    transfer.plan.mockResolvedValue(
+      plan({
+        warnings: {
+          ...plan().warnings,
+          missing: ['/m/Gone.mp3'],
+          calls: 3,
+          callsIn: ['/m/Calls.mp3'],
+          slots: 1,
+          slotsIn: ['/m/Slots.mp3'],
+        },
+      }),
+    )
+    await show()
+    for (const kind of ['missing', 'calls', 'slots'])
+      expect(screen.getByTestId(`transfer-warning-${kind}`).tagName).toBe('DETAILS')
+    expect(screen.getByTestId('transfer-warning-calls')).toHaveTextContent('Calls.mp3')
+    expect(screen.getByTestId('transfer-warning-slots')).toHaveTextContent('Slots.mp3')
+  })
+
+  // Engine refuses cues on a track it has not analysed: the DJ must know before Llevar that
+  // these arrive bare, and that analysing them in Engine and taking them again fixes it.
+  it('says which tracks reach Engine DJ without cues until it analyses them', async () => {
+    transfer.plan.mockResolvedValue(
+      plan({
+        counts: { tracks: 3, existing: 0, added: 3, playlists: 0 },
+        warnings: { ...plan().warnings, unanalysed: ['/m/Alba.wav', '/m/Bruma.wav'] },
+      }),
+    )
+    await show({ ...PLAYLISTS, to: 'engine' })
+    const line = screen.getByTestId('transfer-warning-unanalysed')
+    expect(line).toHaveTextContent('2 en Engine DJ sin cues hasta que las analice')
+    expect(line).toHaveTextContent('Alba.wav')
+    const text = summary().textContent ?? ''
+    expect(text.indexOf('nuevas')).toBeLessThan(text.indexOf('sin cues'))
   })
 
   // One file on a clock still to measure stays behind; the rest of the selection goes.
@@ -418,6 +460,59 @@ describe('TransferModal after Llevar', () => {
     expect(modal).toHaveTextContent('Bolos/Fabrik')
   })
 
+  // Only a change in the program is reported as one; anything else the writer refused is
+  // said as not written, with how many.
+  it('tells what changed in the program apart from what could not be written', async () => {
+    const store = createTransferStore()
+    done(store, { refused: ['/m/a.mp3'], failed: ['/m/b.mp3'], failedPlaylists: ['Sets'] })
+    await show(PLAYLISTS, store)
+    expect(screen.getByTestId('transfer-done-refused')).toHaveTextContent(
+      '1 no se escribió porque cambió en rekordbox',
+    )
+    const failed = screen.getByTestId('transfer-done-failed')
+    expect(failed).toHaveTextContent('2 no se pudieron escribir en rekordbox')
+    expect(failed).toHaveTextContent('b.mp3')
+    expect(failed).toHaveTextContent('Sets')
+    expect(failed).not.toHaveTextContent('cambi')
+  })
+
+  // A green check over nothing reads as success.
+  it('leads with a check only when something reached the program', async () => {
+    const store = createTransferStore()
+    done(store)
+    await show(PLAYLISTS, store)
+    expect(screen.getByTestId('transfer-done-tracks')).toHaveTextContent(
+      '8.000 pistas en rekordbox',
+    )
+    expect(screen.getByTestId('transfer-done-check')).toBeInTheDocument()
+    cleanup()
+    const none = createTransferStore()
+    done(none, { tracks: 0, playlists: 0 })
+    await show(PLAYLISTS, none)
+    expect(screen.queryByTestId('transfer-done-check')).toBeNull()
+  })
+
+  // What did not fit was counted in the plan; the result lists it again.
+  it('repeats on the result what the plan said did not fit', async () => {
+    const store = createTransferStore()
+    done(store, {
+      to: 'traktor',
+      warnings: {
+        ...plan().warnings,
+        slots: 1,
+        slotsIn: ['/m/Alba.wav'],
+        noGrid: ['/m/Cierzo.flac'],
+        unanalysed: ['/m/Eco.wav'],
+      },
+    })
+    await show(PLAYLISTS, store)
+    expect(screen.getByTestId('transfer-warning-slots')).toHaveTextContent(
+      '1 hot cue no cabe en Traktor',
+    )
+    expect(screen.getByTestId('transfer-warning-noGrid')).toHaveTextContent('Cierzo.flac')
+    expect(screen.getByTestId('transfer-warning-unanalysed')).toHaveTextContent('Eco.wav')
+  })
+
   // Closing mid-restore would hide whether the way back worked.
   it('Cerrar waits while Deshacer runs', async () => {
     transfer.undo.mockImplementation(() => new Promise(() => {}))
@@ -456,7 +551,9 @@ describe('TransferModal after Llevar', () => {
     store.dispatch({ phase: 'reading', from: 'traktor', to: 'rekordbox', tracks: 3 })
     store.dispatch({ phase: 'failed', reason: 'discarded' })
     await show(PLAYLISTS, store)
-    expect(screen.getByTestId('transfer-modal')).toHaveTextContent('Se descartó desde la cola')
+    expect(screen.getByTestId('transfer-failed-reason')).toHaveTextContent(
+      'Se descartó desde la cola',
+    )
     expect(screen.queryByTestId('transfer-undo')).toBeNull()
   })
 

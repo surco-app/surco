@@ -63,6 +63,8 @@ const plan = (over: Partial<TransferPlan> = {}): TransferPlan => ({
     unmeasured: [],
     calls: 0,
     slots: 0,
+    callsIn: [],
+    slotsIn: [],
   },
   ...over,
 })
@@ -504,7 +506,7 @@ describe('createTransferRunner', () => {
   })
 
   // What did not fit was counted in the plan and is listed again on the result.
-  it('hands the plan\'s warnings on to the result', async () => {
+  it("hands the plan's warnings on to the result", async () => {
     const { runner, apply, events } = setup()
     const warnings = { ...plan().warnings, noGrid: ['/m/a.mp3'], slots: 1 }
     await runner.start(plan({ warnings }), 'traktor')
