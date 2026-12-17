@@ -144,11 +144,6 @@ export function seratoDatabasePaths(bytes: Uint8Array): Set<string> | null {
   return paths
 }
 
-export function withSeratoTrackAdded(bytes: Uint8Array, track: NewSeratoTrack): Uint8Array | null {
-  if (!rawFramesOf(bytes)) return null
-  return concat([bytes, seratoTrackEntry(track)])
-}
-
 // The entry of a track Serato does not have yet, to go at the end of its database.
 export function seratoTrackEntry(track: NewSeratoTrack): Uint8Array {
   const texts: [string, string][] = [
