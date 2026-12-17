@@ -3355,14 +3355,14 @@ por el mismo juicio que el lote (`judgeAuto`, `lib/gridAdjust.ts:108`; `judgeOnS
 y el botón dice por qué cuando el ajuste movería algún cue más de medio golpe («Un cue se movería
 N ms», o el motivo de tempo si además Surco oye otro tempo), cuando oye un tempo que no tiene que
 ver con el del programa y el ajuste se queda en la rejilla dada («Surco oye N BPM y rekordbox dice
-M»), cuando el ajuste no la acerca a los golpes o la deja igual («El ajuste no la mejora»), o
+M»), cuando el ajuste no la acerca a los golpes o la deja igual («Cuadrarla no la mejora»), o
 cuando no hay golpes que medir (`judgeFitted`, `lib/gridAdjust.ts:149-233`; `leftForTempo`, `:96`;
 `gridAsideReason`, `lib/gridAsideReason.ts:7`). El ajuste se juzga sobre los golpes tal como el
 programa los guardará, en rekordbox redondeados al milisegundo (`wholeMs`, `:222`). Si pasa el
 juicio y en la pista no espera nada más por guardar, Auto guarda en el acto y la pista lleva el
-aviso «Surco ajustó esta rejilla el …» con «Volver a la anterior» (`autoFit`,
+aviso «Surco cuadró esta rejilla el …» con «Volver a la anterior» (`autoFit`,
 `CuesSection.tsx:2155-2190`; `GridReviewNotice.tsx:71`; `40f56decc`). Un ajuste que partiría en
-tramos una rejilla de un solo tempo se pinta sin guardar, con el motivo «El ajuste la parte en
+tramos una rejilla de un solo tempo se pinta sin guardar, con el motivo «Cuadrarla la parte en
 tramos», y el DJ decide si lo guarda (`splitsOneTempo`, `lib/gridAdjust.ts:55`;
 `CuesSection.tsx:2171-2174`).
 
@@ -3375,15 +3375,26 @@ ms cuánto se separa la rejilla del bombo medido, en verde dentro de la toleranc
 Cues y en ámbar fuera, con un clic que lleva allí el cabezal (`CueGridStrip.tsx`, `CHECKS = 6`).
 
 **«Ajustar rejilla» en el editor pequeño** (v1.33.0). Con la sección de cues sin maximizar, la
-cabecera plegada lleva «Ajustar rejilla» antes de «Auto marcar» (`cues-fit-grid`,
+cabecera plegada lleva «Ajustar rejilla», hoy «Cuadrar», tras «Auto marcar» (`cues-fit-grid`,
 `CuesSection.tsx:2160-2175`). Hace lo mismo que «Auto». Los dos se llaman ahora «Cuadrar», en el
 editor plegado y a pantalla completa, y el lote «Cuadrar N pistas» (`editor.cues.grid.fit`,
 `editor.cues.gridBatch.adjust`). El resultado ya no es un punto en la esquina del botón. A su lado hay un hueco
 de 176 px reservado siempre, vacío en reposo, que dice con un icono y dos o tres palabras cuánto va
 fuera antes de pulsar, que está midiendo, que ya cuadra, cuánto la ha movido, que no mejora, los
 dos tempos, cuánto movería un cue, que pide tramos, que no hay golpes u otro audio; la frase entera
-va en el tooltip y en el nombre del botón (`gridResultView`, `lib/gridResultView.ts`;
-`GridFitControl.tsx`). Hasta v1.48.0 iba en acento solo cuando la
+va en el tooltip y en la descripción del botón, que se llama siempre «Cuadrar», y un aviso para
+lectores de pantalla la dice una vez cuando llega el resultado (`gridResultView`,
+`lib/gridResultView.ts`; `GridFitControl.tsx`). Con el botón apagado el hueco dice por qué, atenuado
+(«Se cambia en Serato», «Sin analizar», «Varios tempos», «Guarda o descarta», «Aún no se puede»,
+«Sin golpes»). Donde la línea no tiene sitio para los 176 px el hueco se queda en su icono, con el
+mismo color y la frase en el tooltip: a pantalla completa por el ancho de la ventana, de 1.268 a
+1.294 px y desde 1.528 px con palabras, porque «Ajuste fino» se pliega donde siempre, por debajo de
+1.295 px; plegado por el ancho de la cabecera, con palabras desde 732 px, y el hueco va el último
+del grupo (`SLOT_ROOM`). El botón no se enciende junto a «Ya cuadra». El resultado sigue tras
+guardar aunque rekordbox redondee los golpes al milisegundo (`storesTheSame`). Los avisos de «Para
+revisar» no repiten lo que ya dice el hueco: la línea del motivo se esconde donde el hueco lo dice
+en palabras y se quedan la pastilla y «Revisado»; en otro audio se esconde la pastilla y queda «Vuelve
+a analizarla en …» (`GridReviewNotice.tsx`). Hasta v1.48.0 iba en acento solo cuando la
 pista lo necesitaba según el criterio de «Rejilla mal» (`needsFix`). Mientras falta la medida de los
 golpes queda deshabilitado.
 
@@ -3417,14 +3428,14 @@ el ajuste no la mejora o si la fila de la rejilla no se puede editar en esa pist
 medir, pista sin analizar, varias zonas fuera de rekordbox; `gridGate`, `lib/gridGate.ts`).
 Desde v1.53.0 también se apartan una rejilla que el DJ bloqueó en rekordbox y Surco nunca escribió
 («Bloqueada en rekordbox», leída de nuevo antes de decidir, `cueGridBatch.ts:95-107`) y un ajuste
-que partiría en tramos una rejilla de un solo tempo («El ajuste la parte en tramos»,
+que partiría en tramos una rejilla de un solo tempo («Cuadrarla la parte en tramos»,
 `adjustGrid`, `gridAdjust.ts:85-87`), que el DJ ve en el editor.
 
 **El lote guarda** (v1.53.0). Hasta v1.52.x cada ajuste quedaba como borrador hasta «Guardar».
 Ahora el lote guarda de una vez lo que ajustó en las pistas donde no esperaba nada del DJ, y relee
 cada una para no contar como guardada una que rekordbox no aceptó («rekordbox no guardó el
 cambio»); una pista con cambios del DJ sin guardar o en cola se queda ajustada sin guardar, en
-«Ajustadas sin guardar», hasta que el DJ la guarda (`saveAdjustedGrids`,
+«Cuadradas sin guardar», hasta que el DJ la guarda (`saveAdjustedGrids`,
 `lib/cueGridBatch.ts:233-300`). Las ajustadas y las apartadas, con su motivo, quedan en «Para
 revisar» del programa (`keepGridAsides`, `:199`; `toReviewEntriesFor`, `lib/toReview.ts:74`;
 almacén en `main/gridReviewIpc.ts`), también tras reiniciar. Desde allí, con una o varias
@@ -3767,7 +3778,7 @@ llegaron, estas propuestas no cuentan en los filtros de Auto marcar ni en el lot
 (`cameOnTheirOwn`, `CuesSection.tsx:968-987`); al quitar una o mover la rejilla bajo ellas pasan a
 contar como las pedidas.
 
-**«Ajustar también la rejilla»** (v1.47.0). Cuando la rejilla no va con los golpes según el
+**«Cuadrar también la rejilla»** (v1.47.0, antes «Ajustar también la rejilla»). Cuando la rejilla no va con los golpes según el
 criterio de «Rejilla mal», la barra de propuestas lleva este botón, pulsado de entrada
 (`cues-auto-grid`, `CuesSection.tsx:1953-1977`, `gridOffered`, `:1103-1104`). Pulsado, Aceptar
 ajusta antes la rejilla como «Auto» y lleva las propuestas a la rejilla ajustada
