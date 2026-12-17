@@ -332,7 +332,7 @@ export function CueGridControls({
           className="press relative ml-1.5 flex h-7 items-center gap-1.5 rounded-md pl-[11px] pr-[5px] text-xs font-semibold text-fg-muted transition-colors enabled:hover:bg-[var(--color-hover)] [&:disabled:not([aria-busy=true])]:opacity-40 data-[needs-fix=true]:bg-[var(--color-accent)] data-[needs-fix=true]:enabled:hover:bg-[var(--color-accent)] data-[needs-fix=true]:text-[var(--color-on-accent)]"
         >
           {!disabledReason && <Tooltip label={said?.label ?? tr('editor.cues.grid.autoHint')} />}
-          <span data-testid="cues-grid-auto-label">{tr('editor.cues.grid.auto')}</span>
+          <span data-testid="cues-grid-auto-label">{tr('editor.cues.grid.fit')}</span>
           {/* The reason's dot sits in the corner over the gap this keeps after the label: laid
               over the label it covered its last glyph. Kept with no dot too, so Auto is as wide
               with a reason as without. */}

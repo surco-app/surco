@@ -150,7 +150,7 @@ describe('Ajustar rejilla in the folded section', () => {
       fitButton().compareDocumentPosition(screen.getByTestId('cues-auto-mark')) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
-    expect(fitButton()).toHaveTextContent('Fit grid')
+    expect(fitButton()).toHaveTextContent('Align')
   })
 
   it('lights up when the grid sits off the kicks and fixes it without opening full screen', async () => {
@@ -175,7 +175,7 @@ describe('Ajustar rejilla in the folded section', () => {
     if (fit === LATE)
       await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
     const sizer = screen.getByTestId('cues-fit-grid-sizer')
-    expect(sizer).toHaveTextContent('Fit grid')
+    expect(sizer).toHaveTextContent('Align')
     expect(sizer).toHaveAttribute('aria-hidden', 'true')
     expect(fitButton()).toContainElement(sizer)
   })
@@ -303,7 +303,7 @@ describe('Ajustar rejilla in the folded section', () => {
     expect(fitButton()).toBeDisabled()
     expect(fitButton()).toHaveAttribute('aria-busy', 'true')
     expect(screen.getByTestId('cues-fit-grid-working')).toBeInTheDocument()
-    expect(screen.getByTestId('cues-fit-grid-label')).toHaveTextContent('Fit grid')
+    expect(screen.getByTestId('cues-fit-grid-label')).toHaveTextContent('Align')
     expect(screen.getByTestId('cues-fit-grid-label')).toBeVisible()
     finish(LATE)
     await waitFor(() => expect(fitButton()).toBeEnabled())

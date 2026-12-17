@@ -241,7 +241,7 @@ function setup({
 describe('Grid over several selected tracks', () => {
   it('offers to adjust only the tracks that need it', () => {
     setup()
-    expect(screen.getByTestId('grid-batch-adjust')).toHaveTextContent('Ajustar 1 pista')
+    expect(screen.getByTestId('grid-batch-adjust')).toHaveTextContent('Cuadrar 1 pista')
     expect(screen.getByTestId('grid-batch-show')).toHaveTextContent('Fuera de los golpes1')
     expect(screen.getByTestId('grid-batch-on')).toHaveTextContent('Con los golpes2')
   })
@@ -259,7 +259,7 @@ describe('Grid over several selected tracks', () => {
       expect(screen.getByTestId('grid-batch-show')).toHaveTextContent('Fuera de los golpes1'),
     )
     expect(screen.getByTestId('grid-batch-on')).toHaveTextContent('Con los golpes2')
-    expect(screen.getByTestId('grid-batch-adjust')).toHaveTextContent('Ajustar 1 pista')
+    expect(screen.getByTestId('grid-batch-adjust')).toHaveTextContent('Cuadrar 1 pista')
   })
 
   // Accepted once, the grid was of the audio the row had then: a file replaced in place keeps
@@ -713,7 +713,7 @@ describe('Grid over several selected tracks', () => {
     expect(screen.getByTestId('grid-batch-show')).toHaveTextContent('Fuera de los golpes1')
     expect(screen.getByTestId('grid-batch-on')).toHaveTextContent('Ya iban con los golpes1')
     expect(screen.getByTestId('grid-batch-unmeasurable')).toHaveTextContent('Sin golpes que medir1')
-    expect(screen.getByTestId('grid-batch-adjust')).toHaveTextContent('Ajustar 1 pista')
+    expect(screen.getByTestId('grid-batch-adjust')).toHaveTextContent('Cuadrar 1 pista')
   })
 
   // A track set aside still measures off the beats. Counted there too, the button offered
@@ -868,7 +868,7 @@ describe('Grid over several tracks selected in To review', () => {
     setup(IN_REVIEW)
     await screen.findByTestId('grid-batch-done')
     expect(screen.getByTestId('grid-batch-show')).toHaveTextContent('Fuera de los golpes1')
-    expect(screen.getByTestId('grid-batch-adjust')).toHaveTextContent('Ajustar 1 pista')
+    expect(screen.getByTestId('grid-batch-adjust')).toHaveTextContent('Cuadrar 1 pista')
     fireEvent.click(screen.getByTestId('grid-batch-adjust'))
     await waitFor(() => expect(adjustGrids).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(screen.queryByTestId('grid-batch-progress')).toBeNull())
@@ -1007,7 +1007,7 @@ describe('Grid over several tracks selected in To review', () => {
           release = resolve
         })
       })
-      expect(screen.getByTestId('grid-batch-adjust')).toHaveTextContent('Ajustar 2 pistas')
+      expect(screen.getByTestId('grid-batch-adjust')).toHaveTextContent('Cuadrar 2 pistas')
       fireEvent.click(screen.getByTestId('grid-batch-adjust'))
       await waitFor(() =>
         expect(screen.getByTestId('grid-batch-progress')).toHaveTextContent('1 de 2'),
@@ -1047,7 +1047,7 @@ describe('Grid over several tracks selected in To review', () => {
       expect(adjustGrids.mock.calls[0][1].map((t) => t.contentId)).toEqual(['202'])
       checks['204'] = LATE
       rerenderBlock()
-      expect(screen.getByTestId('grid-batch-adjust')).toHaveTextContent('Ajustar 2 pistas')
+      expect(screen.getByTestId('grid-batch-adjust')).toHaveTextContent('Cuadrar 2 pistas')
       fireEvent.click(screen.getByTestId('grid-batch-adjust'))
       await waitFor(() => expect(adjustGrids).toHaveBeenCalledTimes(2))
       expect(adjustGrids.mock.calls[1][1].map((t) => t.contentId)).toEqual(['202', '204'])

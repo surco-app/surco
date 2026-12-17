@@ -3307,7 +3307,7 @@ Nuevo en v1.22.0. Con la sección de cues maximizada aparece, en la misma fila q
 la fila de la rejilla (`CueGridControls.tsx:198`): el BPM (con menú para escribirlo, ×2 y ½
 conservando el compás), mover a izquierda y derecha 5 ms por pulsación (1 ms con ⇧; ⌥← ⌥→
 desde el teclado), estrechar y ensanchar ±0,01 BPM, primer tiempo en el cabezal, ancla en el
-cabezal (solo rekordbox) y «Auto». Junto al tiempo se ve «Rejilla aquí» y «al final»: cuánto
+cabezal (solo rekordbox) y «Cuadrar» (antes «Auto»). Junto al tiempo se ve «Rejilla aquí» y «al final»: cuánto
 se desvían las líneas pintadas de los golpes medidos cerca del cabezal y al final
 (`gridOffsets`, `shared/gridEdit.ts:534`). La rejilla va en el borrador, así que ⌘Z la deshace
 y no se guarda hasta «Guardar», salvo la que deja Auto desde v1.53.0 (abajo).
@@ -3376,7 +3376,9 @@ Cues y en ámbar fuera, con un clic que lleva allí el cabezal (`CueGridStrip.ts
 
 **«Ajustar rejilla» en el editor pequeño** (v1.33.0). Con la sección de cues sin maximizar, la
 cabecera plegada lleva «Ajustar rejilla» antes de «Auto marcar» (`cues-fit-grid`,
-`CuesSection.tsx:2160-2175`). Hace lo mismo que «Auto». Hasta v1.48.0 iba en acento solo cuando la
+`CuesSection.tsx:2160-2175`). Hace lo mismo que «Auto». Los dos se llaman ahora «Cuadrar», en el
+editor plegado y a pantalla completa, y el lote «Cuadrar N pistas» (`editor.cues.grid.fit`,
+`editor.cues.gridBatch.adjust`). Hasta v1.48.0 iba en acento solo cuando la
 pista lo necesitaba según el criterio de «Rejilla mal» (`needsFix`). Mientras falta la medida de los
 golpes queda deshabilitado.
 
@@ -3391,7 +3393,7 @@ ajustada y guardada. Sin medida de los golpes (`gridFit` nulo) no se pide salvo 
 diga.
 
 **Barra del deck y «Ajuste fino»** (v1.49.0). En el editor maximizado, la fila de la rejilla deja
-siempre a la vista el grupo Tempo, con el BPM y «Auto»; Desplazar, Abrir y cerrar y Marcar caben al
+siempre a la vista el grupo Tempo, con el BPM y «Cuadrar»; Desplazar, Abrir y cerrar y Marcar caben al
 lado si el panel mide 1.260 px o más, y si no se pliegan tras un botón «Ajuste fino» que los abre en
 un panel sobre la fila, con el botón en acento mientras el arrastre de la rejilla está armado
 (`cues-grid-fine`, `cues-grid-fine-panel`, `CueGridControls.tsx:296-330`; `9a8ead804`). La línea
@@ -3401,7 +3403,7 @@ reloj de la pista se lee antes que los compases hasta el CALL (`9a8ead804`).
 **Ajustar en lote** (v1.33.0). Con varias pistas seleccionadas en una playlist de un programa
 de DJ, el panel de Cues lleva un bloque «Rejilla» (`GridBatchBlock.tsx:195`, dentro de
 `CuesBatchSection.tsx`) que mide las seleccionadas y dice cuántas no van con los golpes, cuántas
-ya van y cuántas no tienen golpes que medir; «Verlas» lleva a ellas. «Ajustar N pistas»
+ya van y cuántas no tienen golpes que medir; «Verlas» lleva a ellas. «Cuadrar N pistas»
 (`grid-batch-adjust`, `GridBatchBlock.tsx:306-315`) recorre solo las que cuenta el botón
 (`adjustGrids`, `lib/cueGridBatch.ts:141`) con el mismo juicio que Auto en el editor (`adjustGrid`,
 `lib/gridAdjust.ts:58`), y los cues y CALL se mueven con la rejilla (`fit-grid`). Una pista se

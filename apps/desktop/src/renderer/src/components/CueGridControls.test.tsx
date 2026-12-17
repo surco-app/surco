@@ -243,6 +243,13 @@ describe('CueGridControls', () => {
     expect(tempo).toContainElement(screen.getByTestId('cues-grid-auto'))
   })
 
+  // One action had two names, Auto here and Ajustar rejilla in the folded editor, and the DJ
+  // could not tell they were the same. Both now say Cuadrar, as the batch does.
+  it('names the fit Cuadrar, as the folded editor and the batch name it', () => {
+    setup()
+    expect(screen.getByTestId('cues-grid-auto-label')).toHaveTextContent(/^Cuadrar$/)
+  })
+
   it('shows the BPM with two decimals in the app language, like rekordbox does', async () => {
     setup()
     expect(screen.getByTestId('cues-grid-bpm')).toHaveTextContent('150,00')
