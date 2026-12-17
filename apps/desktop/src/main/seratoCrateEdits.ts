@@ -465,6 +465,14 @@ function heldPaths(draft: SeratoDraft, database: string): Set<string> | null {
   return paths
 }
 
+function draftHolds(draft: SeratoDraft, roots: SeratoLibraryRoot[], path: string): boolean {
+  const root = seratoRootOf(path, roots)
+  if (!root) return false
+  const database = join(root.dir, DATABASE)
+  if (!draft.exists(database)) return false
+  return !!heldPaths(draft, database)?.has(seratoPathOn(path, root).normalize('NFC'))
+}
+
 type Pick = { file: string } | { missing: 'other-volume' | 'playlist-gone' }
 
 function pickedCrate(
@@ -560,7 +568,7 @@ export function applySeratoTrack(
   const path = seratoPathOn(op.path, root)
   const paths = heldPaths(draft, database)
   if (!paths?.has(path.normalize('NFC')) && (op.add || op.wanted.length > 0)) {
-    if (op.from && databaseHolds((file) => draft.read(file), roots, op.from))
+    if (op.from && draftHolds(draft, roots, op.from))
       return {
         id: op.id,
         applied: op.wanted.length > 0,

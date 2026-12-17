@@ -868,6 +868,29 @@ describe('a converted track in Serato', () => {
     expect(parses(40)).toBe(parses(2))
   })
 
+  // A transfer's converted copies name the original they came from: asking whether Serato
+  // holds that original must not read the whole database again after every track added.
+  it('reads the database the same number of times for forty converted tracks as for two', () => {
+    const parses = (count: number): number => {
+      const { roots, draft } = seratoWith(['Users/dj/a.mp3'])
+      vi.mocked(rawFramesOf).mockClear()
+      for (let i = 0; i < count; i++)
+        applySeratoTrack(
+          draft,
+          trackOp({
+            path: `/Users/dj/new ${i}.aiff`,
+            from: `/Users/dj/old ${i}.mp3`,
+            add: true,
+            meta: META,
+          }),
+          roots,
+          NOW,
+        )
+      return vi.mocked(rawFramesOf).mock.calls.length
+    }
+    expect(parses(40)).toBe(parses(2))
+  })
+
   it('lets the rest of the app run between groups of tracks, and still writes them all at once', async () => {
     const { roots, deps } = seratoWith([])
     const ops = Array.from({ length: 250 }, (_, i) =>
