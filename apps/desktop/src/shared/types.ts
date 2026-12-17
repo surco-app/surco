@@ -2219,6 +2219,7 @@ export type CopyReason =
   | 'restore'
   | 'tracks'
   | 'lists'
+  | 'transfer'
 
 export interface LibraryCopy {
   id: string

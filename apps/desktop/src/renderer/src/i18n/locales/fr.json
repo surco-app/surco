@@ -3899,7 +3899,8 @@
       "playlists": "Avant tes changements de playlists d’aujourd’hui",
       "restore": "Avant la restauration",
       "tracks": "Avant la modification des morceaux ou des cues",
-      "lists": "Avant la modification des listes"
+      "lists": "Avant la modification des listes",
+      "transfer": "Transférer vers un autre logiciel"
     },
     "show": "Voir les sauvegardes",
     "hide": "Masquer les sauvegardes",

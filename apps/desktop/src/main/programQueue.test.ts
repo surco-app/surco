@@ -139,6 +139,21 @@ describe('createProgramQueue', () => {
     expect(order).toEqual(['serial', 'serial', 'begin', 'repoint'])
   })
 
+  // A transfer writes in several applies; each opening its own moment would leave Deshacer
+  // only the copy from before the last pass.
+  it('keeps the moment a caller opened while it holds the queue, and opens its own again once released', async () => {
+    const { pq, deps, running } = setup()
+    running.now = false
+    pq.hold(true)
+    pq.queue.enqueue([], [REPOINT])
+    await pq.applyNow()
+    expect(deps.moments.begin).not.toHaveBeenCalled()
+    pq.hold(false)
+    pq.queue.enqueue([], [REPOINT])
+    await pq.applyNow()
+    expect(deps.moments.begin).toHaveBeenCalledWith('queue', ['engine'])
+  })
+
   it('runs a quiet apply through the serial it is given, so a run flush can hold it behind its own writes', async () => {
     const { pq, serialCalls, running } = setup()
     running.now = false

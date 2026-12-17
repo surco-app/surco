@@ -85,42 +85,57 @@ export function registerCopiesIpc(
   ipcMain.handle(
     'copies:restore',
     (e: IpcMainInvokeEvent, program: LibraryProgram, copyId: string): Promise<RestoreResult> =>
-      serialLibraryFlush(async () => {
-        const deps = programs[program]
-        const collectionPath = deps?.collectionPath()
-        if (!deps || !collectionPath) return { ok: false, reason: 'not-found' }
-        if (converting()) return { ok: false, reason: 'busy' }
-        const win = BrowserWindow.fromWebContents(e.sender)
-        const discardQueue = () => {
-          deps.queue.discardCurrent()
-          deps.onDiscarded?.()
-        }
-        const history = deps.history
-        try {
-          if (history)
-            return await deps.exclusive(collectionPath, () =>
-              history.restore(copyId, {
-                ensureClosed: () => deps.ensureClosed(win),
-                isRunning: deps.isRunning,
-                discardQueue,
-                busy: converting,
-              }),
-            )
-          return await restoreCopy(
-            { collectionPath, copyId },
-            {
-              ensureClosed: () => deps.ensureClosed(win),
-              isRunning: deps.isRunning,
-              pendingLog: deps.pendingLog,
-              foldLog: deps.foldLog,
-              discardQueue,
-              busy: converting,
-              exclusive: (task) => deps.exclusive(collectionPath, task),
-            },
-          )
-        } finally {
-          broadcast('copies:changed', null)
-        }
-      }),
+      restoreProgramCopy(
+        programs[program],
+        copyId,
+        BrowserWindow.fromWebContents(e.sender),
+        converting,
+        broadcast,
+      ),
   )
+}
+
+// Copias and the transfer's Deshacer put a copy back the same way.
+export function restoreProgramCopy(
+  deps: CopiesProgram | undefined,
+  copyId: string,
+  win: BrowserWindow | null,
+  converting: () => boolean,
+  broadcast: (channel: string, payload: unknown) => void,
+): Promise<RestoreResult> {
+  return serialLibraryFlush(async () => {
+    const collectionPath = deps?.collectionPath()
+    if (!deps || !collectionPath) return { ok: false, reason: 'not-found' }
+    if (converting()) return { ok: false, reason: 'busy' }
+    const discardQueue = () => {
+      deps.queue.discardCurrent()
+      deps.onDiscarded?.()
+    }
+    const history = deps.history
+    try {
+      if (history)
+        return await deps.exclusive(collectionPath, () =>
+          history.restore(copyId, {
+            ensureClosed: () => deps.ensureClosed(win),
+            isRunning: deps.isRunning,
+            discardQueue,
+            busy: converting,
+          }),
+        )
+      return await restoreCopy(
+        { collectionPath, copyId },
+        {
+          ensureClosed: () => deps.ensureClosed(win),
+          isRunning: deps.isRunning,
+          pendingLog: deps.pendingLog,
+          foldLog: deps.foldLog,
+          discardQueue,
+          busy: converting,
+          exclusive: (task) => deps.exclusive(collectionPath, task),
+        },
+      )
+    } finally {
+      broadcast('copies:changed', null)
+    }
+  })
 }

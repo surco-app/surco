@@ -48,6 +48,8 @@ export interface ProgramQueue<
   // Done once every apply started so far has ended, written, refused or thrown. Starts none.
   settle: () => Promise<void>
   announceApplied: (result: QueueApply) => void
+  // While held, applies write under the moment the holder opened instead of each opening its own.
+  hold: (on: boolean) => void
 }
 
 export function createProgramQueue<
@@ -73,8 +75,9 @@ export function createProgramQueue<
   }
   // Its own moment, opened inside the serial turn, so the write gets a dated copy of the
   // collection from just before it rather than reusing one taken long ago.
+  let held = false
   const applyInMoment = (ensureClosed: () => Promise<boolean>): Promise<QueueApply> => {
-    if (!queue.isEmpty()) deps.moments.begin('queue', [program])
+    if (!queue.isEmpty() && !held) deps.moments.begin('queue', [program])
     return queue.apply(ensureClosed)
   }
   // Every apply going on, whoever started it: a cue save is checked on the track only once
@@ -135,5 +138,8 @@ export function createProgramQueue<
     applyNow,
     settle: () => attempts,
     announceApplied,
+    hold: (on) => {
+      held = on
+    },
   }
 }
