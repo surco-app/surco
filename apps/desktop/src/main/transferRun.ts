@@ -376,7 +376,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
   }
 
   // The pending file goes first, so a quit while the ops are taken out cannot resume a run
-  // already ended; the ops go before anything else, so what waits cannot land on a copy put back.
+  // already ended.
   const end = (r: Run, keep: ReadonlySet<string> = new Set()): void => {
     run = null
     last = undoable(r)
@@ -461,8 +461,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     queue.applyQuietly()
   }
 
-  // Worked on a copy, so a library that cannot be read leaves the saved step as it was, for
-  // the next start to try again.
+  // Worked on a copy, so a step that stops halfway leaves nothing of itself in the run.
   const advance = async (from: Run): Promise<void> => {
     const r: Run = structuredClone(from)
     try {
@@ -613,7 +612,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
         r.first = ops.map((op) => op.id)
         if (ops.length > 0) await send(r, ops)
         else {
-          // Kept before pass 2 is built, so a library unreadable then leaves it for the next start.
+          // Kept before pass 2 is built, so a quit while it reads carries on at the next start.
           run = r
           save(r)
           await advance(r)
