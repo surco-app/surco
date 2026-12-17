@@ -599,8 +599,11 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
         const copyId = of.copyId
         if (!copyId || !(await deps.copies(of.to)).some((c) => c.id === copyId))
           return { ok: false, reason: 'not-found' }
-        if (pending) end(pending)
-        return deps.restore(of.to, copyId)
+        // The restore discards the queue in its own turn. Ended only once the copy is back, a
+        // restore the DJ refused leaves the transfer going rather than waiting on nothing.
+        const restored = await deps.restore(of.to, copyId)
+        if (restored.ok && pending && run === pending) end(pending)
+        return restored
       }),
     settled: (program, result) =>
       turn(async () => {

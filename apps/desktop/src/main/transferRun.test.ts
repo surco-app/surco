@@ -908,7 +908,9 @@ describe('createTransferRunner', () => {
     expect(queued).toHaveLength(1)
   })
 
-  it('takes the waiting ops of a transfer under way out of the queue before restoring', async () => {
+  // The restore discards the queue itself, inside the same turn as its write; the run ends once
+  // the copy is back.
+  it('ends a transfer under way once its copy is put back', async () => {
     const saved = { text: null as string | null }
     const { runner, apply, queued, restore, hold } = setup(
       { copies: [copyAt('first', 2000)] },
@@ -917,15 +919,28 @@ describe('createTransferRunner', () => {
     await runner.start(plan(), 'rekordbox')
     await apply('rekordbox')
     expect(queued).toHaveLength(1)
-    let left = -1
-    restore.mockImplementation(async () => {
-      left = queued.length
-      return { ok: true }
-    })
     await expect(runner.undo()).resolves.toEqual({ ok: true })
-    expect(left).toBe(0)
+    expect(restore).toHaveBeenCalledWith('rekordbox', 'first')
+    expect(queued).toEqual([])
     expect(hold).toHaveBeenLastCalledWith(false)
     expect(JSON.parse(saved.text ?? '{}').run).toBeNull()
+  })
+
+  // Ended before a restore the DJ refused, the transfer would sit at waiting forever.
+  it('keeps a transfer under way going when its copy could not be put back', async () => {
+    const saved = { text: null as string | null }
+    const { runner, apply, queued, restore, events } = setup(
+      { copies: [copyAt('first', 2000)] },
+      saved,
+    )
+    await runner.start(plan(), 'rekordbox')
+    await apply('rekordbox')
+    restore.mockResolvedValueOnce({ ok: false, reason: 'cancelled' })
+    await expect(runner.undo()).resolves.toEqual({ ok: false, reason: 'cancelled' })
+    expect(queued).toHaveLength(1)
+    expect(runner.running()).toBe(true)
+    await apply('rekordbox')
+    expect(events.at(-1)).toMatchObject({ phase: 'done', tracks: 2 })
   })
 
   // Traktor's built-ins are never replaced, so one of the same name stays beside the new one.

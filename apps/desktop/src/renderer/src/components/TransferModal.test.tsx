@@ -277,6 +277,19 @@ describe('TransferModal after Llevar', () => {
     expect(store.getState().phase).toBe('idle')
   })
 
+  // main keeps the transfer going when the restore is refused, so the view stays on it.
+  it('Cancelar that could not undo says so and keeps showing the transfer', async () => {
+    transfer.undo.mockResolvedValue({ ok: false, reason: 'cancelled' })
+    const store = createTransferStore()
+    store.dispatch({ phase: 'reading', from: 'traktor', to: 'rekordbox', tracks: 3 })
+    store.dispatch({ phase: 'waiting', to: 'rekordbox' })
+    const { onClose } = await show(PLAYLISTS, store)
+    await act(async () => fireEvent.click(screen.getByTestId('transfer-cancel')))
+    expect(onClose).not.toHaveBeenCalled()
+    expect(store.getState().phase).toBe('waiting')
+    expect(screen.getByTestId('transfer-modal')).toHaveTextContent('No se pudo deshacer')
+  })
+
   // Leaving mid-cancel would hide whether the transfer came out of the queue.
   it('En segundo plano waits while Cancelar runs', async () => {
     transfer.undo.mockImplementation(() => new Promise(() => {}))
