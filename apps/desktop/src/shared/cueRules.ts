@@ -622,19 +622,19 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
   // no drop the DJ took away: leaving every cue as it was keeps it, as the plan does.
   const flowCall = (m: ExistingCue): boolean =>
     plan.cues.some((c) => c.place === 'call' && near(c.ms, m.ms))
-  if (!fits)
-    return {
-      status: 'manual',
-      wanted: withinCalls(
-        [
-          ...memory.filter((m) => !removed.has(m.id) || flowCall(m)).map(keep),
-          ...added,
-          ...hot.map(keep),
-        ],
-        (c) => c.id === undefined,
-        slots,
-      ),
-    }
+  const manual = (): FlowOutcome => ({
+    status: 'manual',
+    wanted: withinCalls(
+      [
+        ...memory.filter((m) => !removed.has(m.id) || flowCall(m)).map(keep),
+        ...added,
+        ...hot.map(keep),
+      ],
+      (c) => c.id === undefined,
+      slots,
+    ),
+  })
+  if (!fits) return manual()
 
   const start = flow.rules.find((r) => r.from === 'first-beat' && r.place !== 'call')
   // The start cue Surco left on the first beat of the grid before it looked for the first one
@@ -677,7 +677,12 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
         paired: start?.place === 'both',
       })),
   ].sort((a, b) => a.ms - b.ms)
-  if (planned.length > letters.length) return { status: 'too-many', needed: planned.length }
+  // More hot cues than letters is only too many when Surco would add one: the DJ's own past H
+  // stay as they are, with the letters he gave them, as rekordbox itself keeps them.
+  if (planned.length > letters.length)
+    return planned.every((p) => hot.some((h) => near(h.ms, p.ms)))
+      ? manual()
+      : { status: 'too-many', needed: planned.length }
 
   const used = new Set<string>()
   const carried = new Set<string>()

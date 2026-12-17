@@ -6,6 +6,7 @@ import {
   classify,
   diffCues,
   type ExistingCue,
+  evaluateFlow,
   findDrops,
   fitsPlan,
   flowOutcome,
@@ -417,6 +418,36 @@ describe('changes to write for Mi flujo', () => {
     ]
     const out = cueChanges(existing, [beat(64)], [beat(64)], grid(200), [])
     expect(out.status === 'plan' && isEmptyChange(out.changes)).toBe(true)
+  })
+
+  // Ten drops ask Mi flujo for ten hot cues, more than the 8 letters it draws with. A DJ who set
+  // those ten himself in rekordbox (I and J past H) has nothing for Surco to add: the flow
+  // leaves them as they are instead of telling him to remove a mark.
+  const tenDrops = Array.from({ length: 10 }, (_, i) => beat(32 + 32 * i))
+  const tenPlanned = evaluateFlow(MY_FLOW, {
+    beats: grid(400),
+    drops: tenDrops,
+    strong: [],
+    phrases: [],
+  }).cues.filter((c) => c.place !== 'call')
+  const djOwn = (count: number): ExistingCue[] => [
+    ...tenDrops.map(memAt),
+    ...tenPlanned
+      .slice(0, count)
+      .map((c, i) => hotAt(c.ms, [...HOT_KINDS, 10, 11][i], c.color ?? 1)),
+  ]
+
+  it("leaves the DJ's own hot cues past H as they are when the flow asks for no other", () => {
+    expect(tenPlanned).toHaveLength(10)
+    const existing = djOwn(10)
+    const out = cueChanges(existing, tenDrops, tenDrops, grid(400), [])
+    expect(out.status).toBe('manual')
+    expect(out.status === 'manual' && isEmptyChange(out.changes)).toBe(true)
+  })
+
+  it("still says too many when the flow would add a hot cue to the DJ's nine", () => {
+    const out = cueChanges(djOwn(9), tenDrops, tenDrops, grid(400), [])
+    expect(out).toEqual({ status: 'too-many', needed: 10 })
   })
 })
 
