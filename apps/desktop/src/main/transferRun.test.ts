@@ -281,6 +281,27 @@ describe('createTransferRunner', () => {
     })
   })
 
+  // With no track to write, «0 pistas» while it waits reads as nothing to take: the window
+  // leads with the playlists, and after a relaunch only this event tells it how many.
+  it('tells how many playlists it takes along with the tracks', async () => {
+    const { runner, events } = setup({ running: true })
+    await runner.start(
+      plan({
+        existing: [],
+        added: [],
+        playlists: [
+          { path: ['Peak'], tracks: ['/m/a.mp3'], replaces: false },
+          { path: ['Warm up'], tracks: ['/m/a.mp3'], replaces: false },
+        ],
+        counts: { tracks: 0, existing: 0, added: 0, playlists: 2 },
+      }),
+      'engine',
+    )
+    expect(events).toEqual([
+      { phase: 'waiting', to: 'engine', tracks: 0, playlists: 2, copied: false },
+    ])
+  })
+
   it('pass 2 waits for pass 1 to be applied', async () => {
     const { runner, enqueued, apply, events, w } = setup({ running: true })
     await runner.start(plan(), 'engine')

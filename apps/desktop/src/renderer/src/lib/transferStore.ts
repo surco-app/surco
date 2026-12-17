@@ -11,6 +11,7 @@ export interface TransferState {
   from: DjProgram | null
   to: DjProgram | null
   tracks: number
+  playlists: number
   done: TransferDone | null
   reason: string | null
   // The failure came after something reached the destination, so Deshacer is offered.
@@ -24,7 +25,7 @@ export interface TransferState {
 // main sends no reading event: the modal marks it while start plans again.
 export type TransferAction =
   | TransferEvent
-  | { phase: 'reading'; from: DjProgram; to: DjProgram; tracks: number }
+  | { phase: 'reading'; from: DjProgram; to: DjProgram; tracks: number; playlists?: number }
   | { phase: 'idle' }
   | { phase: 'undoing'; on: boolean }
 
@@ -33,6 +34,7 @@ const IDLE_TRANSFER: TransferState = {
   from: null,
   to: null,
   tracks: 0,
+  playlists: 0,
   done: null,
   reason: null,
   wrote: false,
@@ -45,7 +47,14 @@ function transferReducer(s: TransferState, a: TransferAction): TransferState {
     case 'idle':
       return IDLE_TRANSFER
     case 'reading':
-      return { ...IDLE_TRANSFER, phase: 'reading', from: a.from, to: a.to, tracks: a.tracks }
+      return {
+        ...IDLE_TRANSFER,
+        phase: 'reading',
+        from: a.from,
+        to: a.to,
+        tracks: a.tracks,
+        playlists: a.playlists ?? 0,
+      }
     case 'waiting':
     case 'writing':
       return {
@@ -54,6 +63,7 @@ function transferReducer(s: TransferState, a: TransferAction): TransferState {
         to: a.to,
         from: a.from ?? s.from,
         tracks: a.tracks,
+        playlists: a.playlists ?? 0,
         copied: a.copied,
       }
     case 'done':

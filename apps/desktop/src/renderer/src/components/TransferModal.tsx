@@ -325,6 +325,7 @@ export function TransferModal({
       from: request.from,
       to: request.to,
       tracks: plan.counts.tracks,
+      playlists: tree ? plan.counts.playlists : 0,
     })
     void window.api.transfer.start(req).then(
       (r) => {
@@ -404,13 +405,19 @@ export function TransferModal({
     )
   }
 
+  // With no track to write, the playlists lead, as in the plan and the result.
+  const headline =
+    state.tracks === 0 && state.playlists > 0
+      ? tr('transfer.playlists', { count: state.playlists })
+      : tr('transfer.tracks', { count: state.tracks })
+
   const progress = (): React.JSX.Element => {
     const reading = state.phase === 'reading'
     const fromName = LIBRARY_NAME[from]
     const toName = LIBRARY_NAME[to]
     return frame(
       <div className="flex flex-col gap-3.5">
-        <p className="text-xl tabular-nums">{tr('transfer.tracks', { count: state.tracks })}</p>
+        <p className="text-xl tabular-nums">{headline}</p>
         {reading
           ? step(
               Loader2,
@@ -563,7 +570,7 @@ export function TransferModal({
     frame(
       <div className="flex flex-col gap-3.5">
         <p data-testid="transfer-failed-tracks" className="text-xl tabular-nums">
-          {tr('transfer.tracks', { count: state.tracks })}
+          {headline}
         </p>
         <p data-testid="transfer-failed-reason" role="alert" className="text-section text-danger">
           {failureText(state.reason ?? '', to, tr)}

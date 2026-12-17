@@ -15,6 +15,8 @@ export type TransferEvent =
       to: DjProgram
       from?: DjProgram
       tracks: number
+      // Sent only when there are some: with no track to write the window leads with them.
+      playlists?: number
       copied: boolean
     }
   | {

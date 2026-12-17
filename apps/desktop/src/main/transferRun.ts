@@ -360,6 +360,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
       to: r.to,
       ...(r.from ? { from: r.from } : {}),
       tracks: r.total ?? planned(r),
+      ...(r.playlists.length > 0 ? { playlists: r.playlists.length } : {}),
       copied: r.copyId !== undefined,
     })
 

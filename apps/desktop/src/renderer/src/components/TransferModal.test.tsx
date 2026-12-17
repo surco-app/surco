@@ -8,7 +8,7 @@ import type { TransferApi } from '../../../shared/transferApi'
 import type { TransferPlan, TransferRequest } from '../../../shared/transferPlan'
 import type { SourceNode } from '../../../shared/types'
 import i18n from '../i18n'
-import { createTransferStore, type TransferStore } from '../lib/transferStore'
+import { createTransferStore, type TransferAction, type TransferStore } from '../lib/transferStore'
 import { stubApi } from '../test/api'
 import { TransferModal } from './TransferModal'
 
@@ -649,6 +649,41 @@ describe('TransferModal after Llevar', () => {
     await settle()
     expect(transfer.plan).not.toHaveBeenCalled()
   })
+
+  // A run that only takes playlists writes no track: «0 pistas» would read as nothing to take.
+  it.each([
+    ['reading', [{ phase: 'reading', from: 'traktor', to: 'rekordbox', tracks: 0, playlists: 2 }]],
+    [
+      'waiting',
+      [
+        {
+          phase: 'waiting',
+          to: 'rekordbox',
+          from: 'traktor',
+          tracks: 0,
+          playlists: 2,
+          copied: false,
+        },
+      ],
+    ],
+    [
+      'failed',
+      [
+        { phase: 'reading', from: 'traktor', to: 'rekordbox', tracks: 0, playlists: 2 },
+        { phase: 'failed', reason: 'discarded' },
+      ],
+    ],
+  ] as [string, TransferAction[]][])(
+    'leads the %s view with the playlists when no track is written',
+    async (_label, actions) => {
+      const store = createTransferStore()
+      for (const a of actions) store.dispatch(a)
+      await show(PLAYLISTS, store)
+      const modal = screen.getByTestId('transfer-modal')
+      expect(modal).toHaveTextContent('2 playlists')
+      expect(modal).not.toHaveTextContent('0 pistas')
+    },
+  )
 
   it('names why a transfer failed', async () => {
     const store = createTransferStore()
