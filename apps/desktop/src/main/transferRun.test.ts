@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { DjProgram } from '../shared/djProgram'
+import type { TransferEvent } from '../shared/transferApi'
 import type { TransferPlan } from '../shared/transferPlan'
 import type { LibraryCopy, RekordboxPlaylistEdit, SourceNode, TrackCues } from '../shared/types'
 import type { QueueApply } from './rekordboxQueue'
 import type { OpOutcome, QueueOp } from './rekordboxQueueOps'
-import { createTransferRunner, type TransferEvent, type TransferRunDeps } from './transferRun'
+import { createTransferRunner, type TransferRunDeps } from './transferRun'
 
 vi.mock('electron-log/main', () => ({ default: { warn: vi.fn(), info: vi.fn(), error: vi.fn() } }))
 

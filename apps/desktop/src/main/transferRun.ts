@@ -3,6 +3,7 @@ import { basename, extname } from 'node:path'
 import log from 'electron-log/main'
 import type { DjReadMain } from '../shared/djApi'
 import type { DjProgram, LibraryProgram } from '../shared/djProgram'
+import type { TransferEvent, TransferUndo } from '../shared/transferApi'
 import type { CarriedTrack, TransferPlan } from '../shared/transferPlan'
 import type { CopyReason, LibraryCopy, RestoreResult, SourceNode } from '../shared/types'
 import type { CueReader } from './cueSource'
@@ -17,24 +18,6 @@ import {
 } from './rekordboxQueue'
 import type { CuesOp, EditOp, OpOutcome, QueueOp, TrackOp } from './rekordboxQueueOps'
 import { stillWaiting } from './rekordboxQueueWatch'
-
-export type TransferEvent =
-  | { phase: 'reading' }
-  | { phase: 'waiting'; to: DjProgram }
-  | { phase: 'writing'; to: DjProgram }
-  | {
-      phase: 'done'
-      to: DjProgram
-      tracks: number
-      playlists: number
-      notFound: string[]
-      refused: string[]
-      refusedPlaylists: string[]
-    }
-  | { phase: 'failed'; reason: string }
-
-// cancelled: nothing had been written yet, so the transfer was taken out of the queue instead.
-export type TransferUndo = RestoreResult | { ok: true; cancelled: true }
 
 export interface TransferRunDeps {
   queue: (program: DjProgram) => Pick<
