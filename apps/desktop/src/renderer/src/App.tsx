@@ -8261,6 +8261,14 @@ export default function App(): React.JSX.Element {
                     onUndone={() => {
                       for (const toast of store.getState().toasts)
                         if (toast.key === 'rekordbox-edit') dismissToast(store, toast.id)
+                      // The copy put back is announced by no queue apply, and the window keeps
+                      // its focus, so the tabs would still offer what the transfer wrote.
+                      void queryClient.invalidateQueries({ queryKey: ['source-tree'] })
+                      void queryClient.invalidateQueries({ queryKey: ['source-playlist'] })
+                      for (const program of LIBRARY_PROGRAMS)
+                        void queryClient.invalidateQueries({
+                          queryKey: [SOURCE_PROGRAMS[program].membershipKey],
+                        })
                     }}
                   />
                 )}

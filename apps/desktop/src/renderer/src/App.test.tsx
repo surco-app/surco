@@ -2683,6 +2683,66 @@ describe('App Traktor cues', () => {
     }
   })
 
+  // Deshacer puts a copy back with no queue apply to announce it, and the window keeps its
+  // focus; a tree left as it was offers lists the program no longer holds to the next Llevar.
+  it('reads the DJ libraries again once the transfer is undone', async () => {
+    const tree = vi
+      .fn<ProgramReads['tree']>()
+      .mockResolvedValue([{ id: 'u1', name: 'Saturday', kind: 'playlist', count: 2 }])
+    const undo = vi.fn<Api['transfer']['undo']>().mockResolvedValue({ ok: true })
+    openTraktor({
+      transfer: {
+        plan: vi.fn<Api['transfer']['plan']>().mockResolvedValue({ error: 'unavailable' }),
+        start: vi.fn(),
+        undo,
+        forget: vi.fn(),
+        onEvent: () => () => {},
+      },
+      dj: djReads({
+        traktor: { tree },
+        rekordbox: { available: vi.fn<ProgramReads['available']>().mockResolvedValue(true) },
+      }),
+    })
+    transferStore.dispatch({ phase: 'reading', from: 'traktor', to: 'rekordbox', tracks: 2 })
+    transferStore.dispatch({
+      phase: 'done',
+      to: 'rekordbox',
+      tracks: 2,
+      playlists: 0,
+      notFound: [],
+      unreadable: [],
+      refused: [],
+      refusedPlaylists: [],
+      failed: [],
+      failedPlaylists: [],
+      warnings: {
+        missing: [],
+        unreadable: [],
+        ambiguous: [],
+        noGrid: [],
+        unanalysed: [],
+        unmeasured: [],
+        calls: 0,
+        slots: 0,
+        callsIn: [],
+        slotsIn: [],
+      },
+    })
+    try {
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('source-rail-traktor'))
+      fireEvent.contextMenu(await screen.findByTestId('source-node-u1'))
+      fireEvent.click(screen.getByTestId('source-tree-take-to'))
+      fireEvent.click(screen.getByTestId('source-tree-take-to-rekordbox'))
+      const reads = tree.mock.calls.length
+      fireEvent.click(await screen.findByTestId('transfer-undo'))
+      await waitFor(() => expect(undo).toHaveBeenCalled())
+      await waitFor(() => expect(tree.mock.calls.length).toBeGreaterThan(reads))
+    } finally {
+      transferStore.dispatch({ phase: 'idle' })
+    }
+  })
+
   it('offers no playlist editing in Traktor without a confirmed collection', async () => {
     openTraktor({ traktorCanSave: vi.fn<Api['traktorCanSave']>().mockResolvedValue(false) })
     await renderApp()
