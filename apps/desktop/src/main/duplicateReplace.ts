@@ -1,6 +1,7 @@
 import type { LibraryProgram } from '../shared/djProgram'
 import { programsInOrder } from '../shared/djProgram'
 import { KEEPS_REPLACED } from '../shared/keepsReplaced'
+import type { ReplaceShift } from '../shared/replaceShift'
 import type {
   ActivityKind,
   DuplicatePair,
@@ -31,8 +32,19 @@ export const LIBRARY_ORDER = programsInOrder([
 
 export type ReplacePair = DuplicatePair & { shared: boolean }
 
+// What a Replace measures between the file it supersedes and the new one, here between the
+// removed copy and the kept one: the shift of the audio, and where rekordbox places the first
+// sample of each with the kept file's rate (see rekordboxRepointFor).
+export interface PairMeasure {
+  shift: ReplaceShift
+  replaceAudio: { oldShiftMs: number; newShiftMs: number; sampleRateHz?: number }
+}
+
+// A pair with no measure is moved as it always was: only its path changes.
+export type MeasuredPair = DuplicatePair & Partial<PairMeasure>
+
 type Library = LibraryProgram
-type LibraryStep = (pairs: DuplicatePair[]) => Promise<LibraryReplaceOutcome[]>
+type LibraryStep = (pairs: MeasuredPair[]) => Promise<LibraryReplaceOutcome[]>
 
 export interface ReplaceDuplicatesDeps {
   libraries: Partial<Record<Library, LibraryStep>>
@@ -41,6 +53,8 @@ export interface ReplaceDuplicatesDeps {
   trash: (path: string) => Promise<'trash' | 'surco'>
   serial: <T>(task: () => Promise<T>) => Promise<T>
   warn: (message: string, error: unknown) => void
+  // Decodes both files, so it runs one pair at a time while the removed file is still there.
+  measure?: (pair: DuplicatePair) => Promise<PairMeasure>
   // The Activity row each removed copy opened, for its file's fate to join.
   log?: {
     track: Activity['track']
@@ -232,12 +246,13 @@ export function replaceDuplicates(
 ): Promise<DuplicateReplaceOutcome[]> {
   return deps.serial(async () => {
     const active = pairs.filter((p) => !p.shared)
+    const measured = await measurePairs(active, deps)
     const byLibrary: Partial<Record<Library, LibraryReplaceOutcome[]>> = {}
     for (const library of LIBRARY_ORDER) {
       const step = deps.libraries[library]
       if (!step || active.length === 0) continue
       try {
-        byLibrary[library] = await step(active.map(({ from, to }) => ({ from, to })))
+        byLibrary[library] = await step(measured)
       } catch (error) {
         deps.warn(`library:replaceDuplicates ${library} failed`, error)
         byLibrary[library] = active.map(() => 'failed')
@@ -293,6 +308,25 @@ export function replaceDuplicates(
     }
     return results
   })
+}
+
+// A pair that cannot be measured is what a Replace calls unreadable: its row still moves, its
+// cues stay where they are and the program analyses the kept file again.
+async function measurePairs(active: ReplacePair[], deps: ReplaceDuplicatesDeps) {
+  const measured: MeasuredPair[] = []
+  const measure = Object.values(deps.libraries).some(Boolean) ? deps.measure : undefined
+  for (const { from, to } of active) {
+    if (!measure) {
+      measured.push({ from, to })
+      continue
+    }
+    const found = await measure({ from, to }).catch((error): PairMeasure => {
+      deps.warn('library:replaceDuplicates measure failed', error)
+      return { shift: { unmoved: 'unreadable' }, replaceAudio: { oldShiftMs: 0, newShiftMs: 0 } }
+    })
+    measured.push({ from, to, ...found })
+  }
+  return measured
 }
 
 // What keeps the file before Music is even asked: the kept copy's own file, or a DJ library.
