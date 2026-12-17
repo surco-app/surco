@@ -8,7 +8,7 @@ import type {
   RekordboxPlaylistEdit,
   RekordboxQueueNotice,
 } from '../shared/types'
-import { macDriveOf, throughBootLink } from './macDrive'
+import { DRIVE_NOTICE, type DriveAccess, macDriveOf, throughBootLink } from './macDrive'
 import type { CrateStamp, EditOp, OpOutcome, TagsOp, TrackOp } from './rekordboxQueueOps'
 import {
   type CrateTrack,
@@ -553,14 +553,14 @@ function seratoDriveRoot(
   path: string,
   roots: SeratoLibraryRoot[],
   volumes: string,
-): { root: SeratoLibraryRoot; path: string; writable: boolean } | null {
+): { root: SeratoLibraryRoot; path: string; access: DriveAccess } | null {
   const on = macDriveOf(path, volumes, roots, draft)
   if (!on) return null
   const root = roots.find((r) => r.root === on.drive) ?? {
     dir: join(on.drive, '_Serato_'),
     root: on.drive,
   }
-  return { root, path: on.path, writable: on.writable }
+  return { root, path: on.path, access: on.access }
 }
 
 export function applySeratoTrack(
@@ -579,9 +579,6 @@ export function applySeratoTrack(
   if (op.add && !op.path.startsWith('/'))
     return { ...notAdded, notices: [{ code: 'disk-unknown', track: op.label }] }
   const onDrive = op.add ? seratoDriveRoot(draft, op.path, roots, volumes) : null
-  // Writing there would fail the whole batch, the other disks' tracks with it.
-  if (onDrive && !onDrive.writable)
-    return { ...notAdded, notices: [{ code: 'disk-read-only', track: op.label }] }
   const file = onDrive?.path ?? (op.add ? throughBootLink(op.path, volumes, draft) : op.path)
   const root = onDrive?.root ?? seratoRootOf(file, roots)
   if (!root && !op.add && op.wanted.length > 0)
@@ -600,6 +597,14 @@ export function applySeratoTrack(
     return { ...notAdded, notices: [{ code: 'disk-unknown', track: op.label }] }
   const path = seratoPathOn(file, root)
   const paths = fresh ? new Set<string>() : heldPaths(draft, database)
+  // Writing there would fail the whole batch, the other disks' tracks with it; a track the
+  // drive already holds, with no crate to write there, needs no write.
+  if (
+    onDrive &&
+    onDrive.access !== 'writable' &&
+    (!paths?.has(path.normalize('NFC')) || op.wanted.length > 0)
+  )
+    return { ...notAdded, notices: [{ code: DRIVE_NOTICE[onDrive.access], track: op.label }] }
   if (!paths?.has(path.normalize('NFC')) && (op.add || op.wanted.length > 0)) {
     if (op.from && draftHolds(draft, roots, op.from))
       return {

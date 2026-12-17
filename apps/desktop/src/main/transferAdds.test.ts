@@ -142,6 +142,14 @@ describe('addsOnFor', () => {
     )
   })
 
+  // An unplugged disk is told as missing, as the writers tell it, not as one Surco cannot write on.
+  it('tells on a Mac a track on a disk no longer plugged in as missing', async () => {
+    const { deps: onMac, volumes } = mac()
+    const path = join(volumes, 'Gone', 'a.mp3')
+    for (const to of ['serato', 'virtualdj'] as const)
+      expect((await addsOnFor(onMac)(to, [path]))(path), to).toBe('missing')
+  })
+
   // A disk macOS mounts read-only (NTFS, a locked card, a read-only share) takes no library:
   // Serato and VirtualDJ keep a drive's tracks on the drive, the others at home.
   it('tells on a Mac the tracks on a drive Surco cannot write on, for the programs that write there', async () => {

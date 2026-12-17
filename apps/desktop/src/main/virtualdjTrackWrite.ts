@@ -2,7 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { posix } from 'node:path'
 import log from 'electron-log/main'
 import type { LibraryRepointResult } from './libraryRepointFlush'
-import { macDriveOf, throughBootLink } from './macDrive'
+import { DRIVE_NOTICE, type DriveAccess, macDriveOf, throughBootLink } from './macDrive'
 import type { RekordboxRepoint } from './rekordboxBatch'
 import type { OpOutcome, TagsOp, TrackOp } from './rekordboxQueueOps'
 import type { SeratoTagField } from './seratoDatabaseWrite'
@@ -169,11 +169,11 @@ function newDriveRoot(
   path: string,
   roots: VirtualdjRoot[],
   volumes: string,
-): { root: VirtualdjRoot; path: string; writable: boolean; empty?: string } | null {
+): { root: VirtualdjRoot; path: string; access: DriveAccess; empty?: string } | null {
   const on = macDriveOf(path, volumes, roots, draft)
   const home = roots.find(isVirtualdjHome)
   if (!on || !home || home.root !== '/') return null
-  const found = { path: on.path, writable: on.writable }
+  const found = { path: on.path, access: on.access }
   const known = roots.find((r) => r.root === on.drive)
   if (known) return { ...found, root: known }
   const root: VirtualdjRoot = { dir: posix.join(on.drive, 'VirtualDJ'), root: on.drive }
@@ -212,9 +212,6 @@ export function applyVirtualdjTrack(
   if (/^[\\/]{2}/.test(op.path))
     return { ...notAdded, notices: [{ code: 'disk-unknown', track: op.label }] }
   const onDrive = newDriveRoot(draft, op.path, roots, volumes)
-  // Writing there would fail the whole batch, the other disks' tracks with it.
-  if (onDrive && !onDrive.writable)
-    return { ...notAdded, notices: [{ code: 'disk-read-only', track: op.label }] }
   const file = onDrive?.path ?? throughBootLink(op.path, volumes, draft)
   const root = onDrive?.root ?? virtualdjRootFor(file, roots)
   if (!root) return { ...notAdded, notices: [{ code: 'disk-unknown', track: op.label }] }
@@ -229,6 +226,9 @@ export function applyVirtualdjTrack(
   const path = virtualdjStoredPath(root, file, held.xml)
   // Held under another spelling of the drive's name: already there.
   if (held.stored.has(path)) return done
+  // Writing there would fail the whole batch, the other disks' tracks with it.
+  if (onDrive && onDrive.access !== 'writable')
+    return { ...notAdded, notices: [{ code: DRIVE_NOTICE[onDrive.access], track: op.label }] }
   if (!virtualdjTakesSongs(held.xml))
     return { ...notAdded, notices: [{ code: 'library-unwritable', track: op.label }] }
   if (empty !== undefined) draft.write(virtualdjDatabaseOf(root), empty)

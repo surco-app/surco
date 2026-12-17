@@ -1,10 +1,26 @@
 import { accessSync, constants, lstatSync, readlinkSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
+// missing: the disk is not mounted (unplugged since). silent: it did not answer.
+export type DriveAccess = 'writable' | 'read-only' | 'missing' | 'silent'
+
 interface DriveFacts {
   // Where the entry links to: macOS lists the boot disk in volumes as a link to /.
   link: string | null
-  writable: boolean
+  access: DriveAccess
+}
+
+// What a writer tells a track on a drive it cannot write on, by why.
+export const DRIVE_NOTICE = {
+  'read-only': 'disk-read-only',
+  missing: 'file-missing',
+  silent: 'disk-not-answering',
+} as const
+
+// Only these mean the disk is there and takes no write; any other failure is told as is.
+export function accessOf(code: unknown): DriveAccess {
+  if (code === 'EROFS' || code === 'EACCES' || code === 'EPERM') return 'read-only'
+  return code === 'ENOENT' || code === 'ENOTDIR' ? 'missing' : 'silent'
 }
 
 // Asked once per drive for each batch or plan (scope), not once per track: on a NAS every
@@ -21,16 +37,16 @@ function factsOf(drive: string, scope: object): DriveFacts {
   }
   const known = drives.get(drive)
   if (known) return known
-  const facts = {
+  const facts: DriveFacts = {
     link: lstatSync(drive, { throwIfNoEntry: false })?.isSymbolicLink()
       ? resolve(volumesOf(drive), readlinkSync(drive))
       : null,
-    writable: (() => {
+    access: (() => {
       try {
         accessSync(drive, constants.W_OK)
-        return true
-      } catch {
-        return false
+        return 'writable'
+      } catch (e) {
+        return accessOf((e as NodeJS.ErrnoException).code)
       }
     })(),
   }
@@ -42,14 +58,14 @@ function factsOf(drive: string, scope: object): DriveFacts {
 // disk's name in any case and Unicode form, and two spellings of one library file in a write
 // would either cancel it or overwrite each other. path is the file spelled on that drive. The
 // boot disk's entry in volumes is a link to /, no drive: its tracks belong to the home library.
-// writable is false on a disk macOS mounts read-only (NTFS, a locked card, a read-only share),
-// where no library can take a track.
+// access is read-only on a disk macOS mounts read-only (NTFS, a locked card, a read-only
+// share), where no library can take a track.
 export function macDriveOf(
   path: string,
   volumes: string,
   roots: readonly { root: string }[],
   scope: object,
-): { drive: string; path: string; writable: boolean } | null {
+): { drive: string; path: string; access: DriveAccess } | null {
   if (!path.startsWith(`${volumes}/`)) return null
   const name = path.slice(volumes.length + 1).split('/')[0]
   if (!name) return null
@@ -61,7 +77,7 @@ export function macDriveOf(
   return {
     drive,
     path: drive + path.slice(spelled.length),
-    writable: facts.writable,
+    access: facts.access,
   }
 }
 

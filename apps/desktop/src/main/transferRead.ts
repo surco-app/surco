@@ -2,7 +2,7 @@ import { ALL_TRACKS_ID } from '../shared/allTracks'
 import type { DjReadMain } from '../shared/djApi'
 import type { DjProgram } from '../shared/djProgram'
 import {
-  type AddRefusal,
+  type PlanRefusal,
   type TransferInput,
   type TransferPlan,
   type TransferPlaylist,
@@ -23,7 +23,7 @@ export interface TransferReadDeps {
   leadOf: (program: DjProgram, file: string) => Promise<number | null>
   stat: (path: string) => Promise<unknown>
   // Whether the destination can add a file it does not hold yet, asked once per plan.
-  addsOn: (to: DjProgram, paths: string[]) => Promise<(path: string) => AddRefusal | null>
+  addsOn: (to: DjProgram, paths: string[]) => Promise<(path: string) => PlanRefusal | null>
   platform: string
 }
 

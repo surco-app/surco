@@ -40,6 +40,9 @@ export type AddRefusal =
   | 'formatRefused'
   | 'silentDisk'
 
+// A track on a disk no longer plugged in is not found, told among the missing files.
+export type PlanRefusal = AddRefusal | 'missing'
+
 // drives: the letters, upper case, the destination already keeps tracks or its library on.
 // On a Mac every writer takes any disk it can write on: rekordbox and Engine store the path,
 // and Traktor, Serato and VirtualDJ name the disk or make its library there; whether the disk
@@ -65,7 +68,7 @@ export interface TransferSourceTrack {
   path: string
   cues: TrackCues | null
   // The destination does not hold the file and cannot add it.
-  cannotAdd?: AddRefusal
+  cannotAdd?: PlanRefusal
   // The source holds the file but its cues could not be read.
   unreadable?: true
   // The destination holds the file but its cues could not be read, so none are written over.

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { DjProgram } from '../shared/djProgram'
-import { type AddRefusal, addRefusal } from '../shared/transferPlan'
+import { addRefusal, type PlanRefusal } from '../shared/transferPlan'
 import { macDriveOf, throughBootLink } from './macDrive'
 import type { VolumeNames } from './macVolumeName'
 import { seratoRootOf } from './seratoCrateFile'
@@ -44,12 +44,19 @@ async function drivesOf(to: DjProgram, deps: AddsOnDeps): Promise<Set<string>> {
   return new Set()
 }
 
+// The plan's words for a drive the writers refuse, told as they tell it.
+const PLAN_REFUSAL = {
+  'read-only': 'readOnlyDisk',
+  missing: 'missing',
+  silent: 'silentDisk',
+} as const
+
 const collectionDisks = (deps: AddsOnDeps) =>
   deps.traktorDisks().catch(() => ({ letters: [] as string[], volumes: [] as string[] }))
 
 export function addsOnFor(
   deps: AddsOnDeps,
-): (to: DjProgram, paths: string[]) => Promise<(path: string) => AddRefusal | null> {
+): (to: DjProgram, paths: string[]) => Promise<(path: string) => PlanRefusal | null> {
   return async (to, paths) => {
     if (deps.platform === 'win32') {
       const drives = await drivesOf(to, deps)
@@ -78,13 +85,13 @@ export function addsOnFor(
 
 // The Mac Serato writer's refusals, told the same: it makes a drive's library on the drive,
 // and takes a track at home into the home library only when its database is there.
-function seratoAdds(deps: AddsOnDeps): (path: string) => AddRefusal | null {
+function seratoAdds(deps: AddsOnDeps): (path: string) => PlanRefusal | null {
   const roots = deps.seratoRoots()
   const scope = {}
   return (path) => {
     if (!seratoFileType(path)) return 'formatRefused'
     const on = macDriveOf(path, deps.volumes, roots, scope)
-    if (on) return on.writable ? null : 'readOnlyDisk'
+    if (on) return on.access === 'writable' ? null : PLAN_REFUSAL[on.access]
     const root = seratoRootOf(throughBootLink(path, deps.volumes, scope), roots)
     return root && existsSync(join(root.dir, 'database V2')) ? null : 'unknownDisk'
   }
@@ -92,7 +99,7 @@ function seratoAdds(deps: AddsOnDeps): (path: string) => AddRefusal | null {
 
 // The Mac VirtualDJ writer's refusals, told the same: a new drive's database copies the home
 // one's header, and a track at home goes into the home database.
-function virtualdjAdds(deps: AddsOnDeps): (path: string) => AddRefusal | null {
+function virtualdjAdds(deps: AddsOnDeps): (path: string) => PlanRefusal | null {
   const roots = deps.virtualdjRoots()
   const home = roots.find((r) => r.root === '/')
   const scope = {}
@@ -106,7 +113,7 @@ function virtualdjAdds(deps: AddsOnDeps): (path: string) => AddRefusal | null {
   }
   return (path) => {
     const on = macDriveOf(path, deps.volumes, roots, scope)
-    if (on && !on.writable) return 'readOnlyDisk'
+    if (on && on.access !== 'writable') return PLAN_REFUSAL[on.access]
     if (on) return roots.some((r) => r.root === on.drive) || homeHeader() ? null : 'unknownDisk'
     const root = virtualdjRootFor(throughBootLink(path, deps.volumes, scope), roots)
     return root && existsSync(virtualdjDatabaseOf(root)) ? null : 'unknownDisk'

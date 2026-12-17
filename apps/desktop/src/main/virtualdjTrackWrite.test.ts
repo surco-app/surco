@@ -365,6 +365,18 @@ describe('applyVirtualdjBatch with a converted track', () => {
     expect(parseVirtualdjDatabase(lib.database()).at(-1)?.path).toBe(home)
   })
 
+  // A disk unplugged between the plan and the write is not one Surco cannot write on.
+  it('tells a track on a drive no longer plugged in as not found', () => {
+    const lib = library()
+    const outcome = applyVirtualdjTrack(
+      createVirtualdjDraft(),
+      added(join(lib.volumes, 'Gone', 'a.flac')),
+      lib.roots(),
+      lib.volumes,
+    )
+    expect(outcome).toMatchObject({ applied: false, notices: [{ code: 'file-missing' }] })
+  })
+
   // A database made for a write that did not land would leave a library of nothing behind.
   it('takes away the database it made when the write cannot land', async () => {
     const lib = library()

@@ -1337,6 +1337,34 @@ describe('a new track on a Mac drive with no Serato library', () => {
     })
   })
 
+  // A disk that became read-only after Serato took the track still holds it: carrying it again
+  // writes nothing there, so it is not refused.
+  it('takes again a track a drive Surco cannot write on already holds', async () => {
+    const { deps, volumes, volume, file } = drive('NTFS')
+    const ops = [trackOp({ path: file, add: true, meta: META })]
+    const run = { ...deps, volumes, ensureClosed: async () => true }
+    expect(await applySeratoLibraryOps(ops, run)).toMatchObject({ ok: true })
+    chmodSync(volume, 0o555)
+    onTestFinished(() => chmodSync(volume, 0o755))
+    expect(await applySeratoLibraryOps(ops, run)).toMatchObject({
+      ok: true,
+      outcomes: [{ applied: true, notices: [] }],
+    })
+  })
+
+  // A disk unplugged between the plan and the write is not one Surco cannot write on.
+  it('tells a track on a drive no longer plugged in as not found', () => {
+    const { roots, volumes } = drive('USB')
+    const outcome = applySeratoTrack(
+      createSeratoDraft(),
+      trackOp({ path: join(volumes, 'Gone', 'new.aiff'), add: true, meta: META }),
+      roots,
+      NOW,
+      volumes,
+    )
+    expect(outcome).toMatchObject({ applied: false, notices: [{ code: 'file-missing' }] })
+  })
+
   // Serato shows any _Serato_ it finds as a library, so a write that did not land takes away
   // the folders it made along with its files.
   it('takes away the library folders it made when the write cannot land', async () => {

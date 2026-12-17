@@ -473,6 +473,15 @@ describe('a track the destination cannot take', () => {
     expect(plan.existing.map((t) => t.path)).toEqual(['/m/a.mp3'])
     expect(plan.warnings.networkPath).toEqual([])
   })
+
+  // An unplugged disk is not one Surco cannot write on: its tracks are not found.
+  it('tells a new track on a disk no longer plugged in among the files not found', () => {
+    const plan = planTransfer(
+      input({ tracks: [track('/Volumes/Gone/a.mp3', { cannotAdd: 'missing' })] }),
+    )
+    expect(plan.warnings.missing).toEqual(['/Volumes/Gone/a.mp3'])
+    expect(plan.added).toEqual([])
+  })
 })
 
 describe('addRefusal', () => {
