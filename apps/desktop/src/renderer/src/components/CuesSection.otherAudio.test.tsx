@@ -274,6 +274,25 @@ describe('the editor on a track whose program analysed another audio', () => {
     expect(screen.getByTestId('cues-save-more')).toBeDisabled()
   })
 
+  // A distance in bars of the program's grid and the program's tempo are of the other audio:
+  // the editor shows what it shows on a track with no analysis.
+  it('tells no bars to the CALL, folded or full', async () => {
+    setup()
+    await ready()
+    expect(screen.queryByTestId('cue-detail-to-call')).toBeNull()
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await waitFor(() =>
+      expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'true'),
+    )
+    expect(screen.queryByTestId('cue-to-call-slot')).toBeNull()
+  })
+
+  it("shows no tempo of the program's grid in the grid controls", async () => {
+    setup()
+    await maximize()
+    expect(screen.getByTestId('cues-grid-bpm')).toHaveTextContent('–')
+  })
+
   it('offers no adding of a memory cue in Manual', async () => {
     setup(READ, 'read', 'manual')
     await ready()

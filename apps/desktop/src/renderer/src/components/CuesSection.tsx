@@ -2981,7 +2981,10 @@ function Editing({
       gridDrag={maximized && gridOff === null && state.grid ? gridDragOf(state.grid) : undefined}
     />
   )
-  const toCallAt = (ms: number) => barsToNextCall(ctx.beats, pointMs, ms)
+  // Bars of the program's grid to cues placed on another audio say nothing of the file that
+  // plays: none are told, as on a track with no analysis.
+  const callPoints = otherAudio ? [] : pointMs
+  const toCallAt = (ms: number) => barsToNextCall(ctx.beats, callPoints, ms)
   // Keyed on the text they show, tenths and whole bars: drawn on every frame of playing, the
   // clocks changed six times out of seven for nothing.
   const clockAt = (ms: number) => {
@@ -3170,7 +3173,7 @@ function Editing({
               >
                 {clock}
               </span>
-              {pointMs.length > 0 && (
+              {callPoints.length > 0 && (
                 <span
                   data-testid="cue-to-call-slot"
                   style={{ textAlign: 'left', fontVariantNumeric: 'tabular-nums' }}
@@ -3691,7 +3694,7 @@ function Editing({
                               </span>
                             )}
                             <CueGridControls
-                              grid={state.grid}
+                              grid={otherAudio ? null : state.grid}
                               disabledReason={gridOff}
                               measuredBpm={provisional?.bpm}
                               fit={gridFit}
