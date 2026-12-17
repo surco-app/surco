@@ -25,8 +25,8 @@ const RATE = 8000
 // Today's file: 30.5 s, where the fixture's analysis spans the spike's 106.1 s, another audio.
 const TODAY_MS = 30_500
 
-function todayPcm(): Float32Array {
-  const pcm = new Float32Array((TODAY_MS * RATE) / 1000)
+function todayPcm(ms = TODAY_MS): Float32Array {
+  const pcm = new Float32Array((ms * RATE) / 1000)
   let seed = 7
   for (let i = 0; i < pcm.length; i++) {
     seed = (seed * 1664525 + 1013904223) >>> 0
@@ -35,8 +35,8 @@ function todayPcm(): Float32Array {
   return pcm
 }
 
-const todayWaves = (): AnalysisWaves => {
-  const pcm = todayPcm()
+const todayWaves = (ms = TODAY_MS): AnalysisWaves => {
+  const pcm = todayPcm(ms)
   return { mono: monoWaves(pcm, RATE), colour: colourWaves(pcm, RATE) }
 }
 
@@ -291,6 +291,34 @@ describe("saving a relocated track writes today's waveform with it", () => {
     )
     expect(result.ok && result.outcomes[0]).toMatchObject({ applied: false })
     expect(loopOf(path)).toEqual({ InMsec: 158_000, OutMsec: 166_000 })
+  })
+
+  // The grid is laid to the end of the audio it is saved on: the old analysis's span would
+  // leave the end of a longer file without beats, or beats past the end of a shorter one.
+  it("lays the grid of a relocated save up to the end of today's audio", async () => {
+    const beatsTo = async (ms: number) => {
+      const { path, gridFingerprint } = await collection()
+      const result = await applyRekordboxBatch(
+        path,
+        [op({ grid: { bpm: 128, anchorMs: 25 }, gridFingerprint })],
+        deps({ waves: vi.fn(async () => todayWaves(ms)) }),
+      )
+      expect(result.ok && result.outcomes[0]).toMatchObject({ applied: true })
+      const db = openRekordboxDb(path, { readonly: true })
+      if (!db) throw new Error('no collection')
+      try {
+        return readTrackCues(db, join(path, '../share'), '103')?.grid.map((b) => b.ms) ?? []
+      } finally {
+        db.close()
+      }
+    }
+    const beat = 60_000 / 128
+    const longer = await beatsTo(130_000)
+    expect(longer.at(-1)).toBeGreaterThan(130_000 - beat)
+    expect(longer.at(-1)).toBeLessThanOrEqual(130_000)
+    const shorter = await beatsTo(TODAY_MS)
+    expect(shorter.at(-1)).toBeGreaterThan(TODAY_MS - beat)
+    expect(shorter.at(-1)).toBeLessThanOrEqual(TODAY_MS)
   })
 
   it('puts the three analysis files back exactly when the collection write fails, grid and waveform alike', async () => {

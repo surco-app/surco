@@ -105,7 +105,7 @@ import {
 } from './rekordboxQueueOps'
 import { rekordboxStamp, takeLocalUsn } from './rekordboxRows'
 import { checkpointCollection, restoreCollection, writeBackup } from './rekordboxSessionBackup'
-import { type AnalysisWaves, writeWaveFiles } from './rekordboxWaveWrite'
+import { type AnalysisWaves, waveSpanMs, writeWaveFiles } from './rekordboxWaveWrite'
 import { replaceFile } from './replaceFile'
 
 // Writes a batch of organising operations into the user's rekordbox collection, the one
@@ -440,7 +440,10 @@ function withLoopEnds(db: Db, op: CuesOp, cues: CueChangeSet): CueChangeSet {
   }
 }
 
-function planCuesOp(probe: Db, op: CuesOp, shareDir: string): Plan {
+// spanMs: the length of today's audio a relocated save writes its wave for, known once the
+// wave is drawn. The grid is laid to its end: the old analysis's span would leave the end of a
+// longer file without beats, or put beats past the end of a shorter one.
+function planCuesOp(probe: Db, op: CuesOp, shareDir: string, spanMs?: number): Plan {
   const changed = (code: 'cues-changed' | 'cues-too-many' | 'cues-invalid'): Plan => ({
     outcome: { id: op.id, applied: false, notices: [{ code, track: op.label }] },
   })
@@ -480,11 +483,12 @@ function planCuesOp(probe: Db, op: CuesOp, shareDir: string): Plan {
     Number.isFinite(z.anchorMs) &&
     (z.fromMs === undefined || Number.isFinite(z.fromMs))
   if (!zones.every(sane)) return changed('cues-invalid')
-  const tempos = gridTempos(op.grid, read.durationMs)
+  const durationMs = spanMs ?? read.durationMs
+  const tempos = gridTempos(op.grid, durationMs)
   // The editor reads PQTZ's whole milliseconds back and fits a line through them, so a floored
   // save would come back about half a millisecond early and creep on every edit; rounded, it
   // reads back where it was saved.
-  const beats = gridBeats(op.grid, read.durationMs).map((b, i) => ({
+  const beats = gridBeats(op.grid, durationMs).map((b, i) => ({
     ms: Math.round(b.ms),
     beat: b.beat,
     bpm: tempos[i],
@@ -501,9 +505,10 @@ function planOp(
   shareDir: string,
   dependent: boolean,
   finder: () => TrackFinder,
+  spanMs?: number,
 ): Plan {
   if (op.kind === 'track') return planTrack(probe, xml, op, find, dependent, finder)
-  if (op.kind === 'cues') return planCuesOp(probe, op, shareDir)
+  if (op.kind === 'cues') return planCuesOp(probe, op, shareDir, spanMs)
   if (op.kind === 'tags')
     return { outcome: { id: op.id, applied: false, reason: 'write-failed', notices: [] } }
   if (op.kind === 'match') return planMatch(probe, op)
@@ -1128,7 +1133,16 @@ async function applyRekordboxWrite(
       continue
     }
     if (p.op.kind !== 'edit') {
-      const again = planOp(db, xml, p.op, deps, shareDir, dependent.has(p.op.id), finder)
+      const again = planOp(
+        db,
+        xml,
+        p.op,
+        deps,
+        shareDir,
+        dependent.has(p.op.id),
+        finder,
+        p.waves && waveSpanMs(p.waves),
+      )
       if ('outcome' in again) outcomes.set(p.op.id, again.outcome)
       else stillPlanned.push(p.waves ? { ...again, waves: p.waves } : again)
       continue

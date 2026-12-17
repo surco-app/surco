@@ -16,6 +16,15 @@ export interface AnalysisWaves {
   colour: Sections<ReturnType<typeof colourWaves>>
 }
 
+// The length of audio the waves were drawn for, as rekordbox reads it off PWV5: 150 columns a
+// second (colorWaveSpanMs).
+export function waveSpanMs(waves: AnalysisWaves): number | undefined {
+  const s = Buffer.from(waves.colour.pwv5)
+  if (s.length < 20) return undefined
+  const count = Math.min(s.readUInt32BE(16), Math.floor((s.length - s.readUInt32BE(4)) / 2))
+  return count > 0 ? (count * 1000) / 150 : undefined
+}
+
 // Where rekordbox keeps each wave (docs/anlz-secciones.md), the same files Surco's own analysis
 // writes them to.
 const placed = (waves: AnalysisWaves) => ({
