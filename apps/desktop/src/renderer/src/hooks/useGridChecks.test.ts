@@ -735,4 +735,13 @@ describe('useGridChecks telling a burst of measures', () => {
 
     expect(renders).toBeLessThanOrEqual(5)
   })
+
+  it('tells the last reading of the list at once, since readings already kept land in a moment and the batch editor showed them measuring for a whole second', async () => {
+    const { wrapper } = setup()
+    const { result } = renderHook(() => useGridChecks(ENTRIES, true), { wrapper })
+
+    await waitFor(() => expect(result.current.done).toBe(3), { timeout: 300 })
+
+    expect(ENTRIES.every(([trackId]) => result.current.checkOf(trackId) !== undefined)).toBe(true)
+  })
 })
