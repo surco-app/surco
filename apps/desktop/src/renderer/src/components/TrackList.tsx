@@ -1680,10 +1680,10 @@ const TrackRow = memo(function TrackRow({
                     </span>
                   </span>
                   <span data-testid="track-detail-line" className="flex h-4 items-center gap-2">
-                    {/* Beside a filter's note the artist keeps a few letters, the note cedes
-                        after it, and the format chip at the end is never cut. */}
+                    {/* Beside a filter's note the artist gives way down to 4ch, the most a
+                        «−15 ms» row leaves it, so the note and the format chip stay whole. */}
                     <span
-                      className={ROW_DETAIL.replace('min-w-0', note ? 'min-w-[5ch]' : 'min-w-12')}
+                      className={ROW_DETAIL.replace('min-w-0', note ? 'min-w-[4ch]' : 'min-w-12')}
                     >
                       {artistText}
                     </span>
