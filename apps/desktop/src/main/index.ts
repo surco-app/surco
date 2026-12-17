@@ -319,7 +319,7 @@ import { rekordboxQueueSection } from './rekordboxQueueIpc'
 import type { QueueOp } from './rekordboxQueueOps'
 import { createSessionBackup } from './rekordboxSessionBackup'
 import { rekordboxShiftOfFile } from './rekordboxTimeline'
-import { type AnalysisWaves, todayWavesRunner } from './rekordboxWaveWrite'
+import { todayWavesRunner } from './rekordboxWaveWrite'
 import { takeBackAnswers, takeBackUnapplied } from './relocatedAnswers'
 import { entryStillAt } from './removeEverywhere'
 import { statBumpOf, windowSnapshotOf } from './rendererInput'
@@ -448,7 +448,13 @@ import { onWatchedFilesChanged } from './watchedFiles'
 import { dirRoots, FolderWatcher } from './watcher'
 import { createWindowConfirm } from './windowConfirm'
 import { loadWindowState, resolveWindowBounds, saveWindowState } from './windowState'
-import { ownAnalysisInThread, readRekordbox, releaseOwnAnalysisThread, runInWorker } from './worker'
+import {
+  analysisWavesInThread,
+  ownAnalysisInThread,
+  readRekordbox,
+  releaseOwnAnalysisThread,
+  runInWorker,
+} from './worker'
 import { zoomFit } from './zoomFit'
 
 // At module load so even a throw during startup leaves a trace in the log file.
@@ -831,7 +837,7 @@ const todayWaves = todayWavesRunner({
   duration: (path) => probeDuration(path),
   shift: rekordboxShiftOfFile,
   limit: (task) => analysisLimiter.run(task, 'high'),
-  work: (job) => runInWorker<AnalysisWaves | null>({ type: 'analysisWaves', ...job }),
+  work: analysisWavesInThread,
 })
 const ownAnalysisFolders = {
   queued: (): QueueOp[] => rekordboxQueue.everyQueuedOp(),
