@@ -701,7 +701,11 @@ function solved(augmented: number[][]): number[] {
 // unheard a tempo may have bent far (Arnika, two minutes, ramping on both sides), so there the
 // kicks need not settle nor hold a level, only jump and miss. A line carried a minute into a
 // break strays with the noise of its readings, so the miss allowed there grows with the break:
-// Arnika misses by 168 ms, a steady track's noise by some 26 ms over 72 s. A master is spliced
+// Arnika misses by 168 ms, a steady track's noise by some 26 ms over 72 s. Music After Death
+// comes back 180 ms off after 20 s with its first reading 6 ms past the rest, and bending
+// through the pause left the last kicks before it 25-37 ms off: kicks that settle from the
+// second reading on step too, unless that first reading sits on the way from the level before
+// to the one after, as a ramp's do (Symbol). A master is spliced
 // once in a place: jumps a few readings apart are a tempo on the move, which the bends follow.
 const LONG_GAP_MS = 60000
 const MAX_CUTS = 48
@@ -712,6 +716,15 @@ function splicesOf(points: readonly Stretch[]): Cut[] {
   const settles = (i: number) => {
     const after = points.slice(i, i + EDGE_STRETCHES).map((p) => p.d)
     return Math.max(...after) - Math.min(...after) <= JUMP_MS
+  }
+  const settlesAfterOne = (i: number) => {
+    if (!settles(i + 1)) return false
+    const first = points[i].d
+    const from = levelOf(i - EDGE_STRETCHES, i)
+    const to = levelOf(i + 1, i + 1 + EDGE_STRETCHES)
+    const onTheWay =
+      Math.abs(first - to) > JUMP_MS && first >= Math.min(from, to) && first <= Math.max(from, to)
+    return !onTheWay
   }
   return points
     .slice(1)
@@ -727,7 +740,7 @@ function splicesOf(points: readonly Stretch[]): Cut[] {
       if (gap >= LONG_GAP_MS) return missed(JUMP_MS + (DRIFT_MS_PER_SECOND * gap) / 1000)
       return (
         Math.abs(levelOf(i, i + EDGE_STRETCHES) - levelOf(i - EDGE_STRETCHES, i)) > JUMP_MS &&
-        (gap <= STEADY_GAP_MS || (settles(i) && missed(JUMP_MS)))
+        (gap <= STEADY_GAP_MS || ((settles(i) || settlesAfterOne(i)) && missed(JUMP_MS)))
       )
     })
     .filter(({ i }, at, found) => {

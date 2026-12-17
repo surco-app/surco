@@ -1304,6 +1304,23 @@ describe('Auto on the fine measurements', () => {
       expect(offAt(auto, ms, phaseAt(ms)), `at ${ms}`).toBeLessThanOrEqual(3)
   })
 
+  // Music After Death comes back after a 20 s pause 180 ms off, its first reading 6 ms past the
+  // rest. A step waited for the kicks to settle from that first reading, and the line bent
+  // through the pause instead, 25-37 ms off the last kicks before it. A first reading off the
+  // way a ramp takes is no ramp.
+  it('steps across a pause when only the first reading after it is still settling, off the way a ramp takes', () => {
+    const phaseAt = (ms: number) => (ms < 130000 ? 0 : 60)
+    const settling = [6, 0, 0, -2]
+    const after = fineEvery(140000, 378000, phaseAt).map((p, i) => ({
+      ...p,
+      firstMs: p.firstMs + (settling[i] ?? 0),
+    }))
+    const fit = fitOf([...fineEvery(1000, 120000, phaseAt), ...after])
+    const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fit, 0, [], true)
+    for (const ms of [100000, 116000, 119000, 150000, 250000])
+      expect(offAt(auto, ms, phaseAt(ms)), `at ${ms}`).toBeLessThanOrEqual(3)
+  })
+
   // Blackhole's master was spliced in a 23 s break: the kicks sit 13 ms later after it and
   // stay there. Bending through the break instead would leave the minute after it off the kick.
   it('steps at a splice hidden in a break when the kicks settle right after it', () => {
@@ -1448,12 +1465,14 @@ describe('Auto on a track whose kicks come back 0.45 of a beat late after a paus
   }
 
   // Auto laid the whole part after the pause on the hats, half a beat off the kicks, with
-  // zones at 1:31, 2:12, 2:54 and 3:33 and none where the kicks jump.
+  // zones at 1:31, 2:12, 2:54 and 3:33 and none where the kicks jump; followed onto the kicks, it
+  // still bent through the pause and left the kicks before it 16 ms off at 2:17.
   it('lays the part after the pause on its kicks and the part before on its own', () => {
     const auto = autoFitGrid(program, fit, 0, kicks, true, program)
     for (const [ms, d] of [
       [30000, 15.5],
       [120000, 21.7],
+      [136700, 21.7],
       [175000, -197.7],
       [230000, -193.5],
       [300000, 193.5],
