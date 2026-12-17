@@ -1942,6 +1942,33 @@ describe('CueWaveDetail grid before Cuadrar', () => {
   it('draws nothing of a grid before when there is none', () => {
     setup({ bars: 8 })
     expect(oldLines()).toHaveLength(0)
+    expect(screen.queryByTestId('cue-detail-grid-shift')).toBeNull()
+  })
+
+  const shiftSaid = () => screen.getByTestId('cue-detail-grid-shift').textContent
+
+  // The lines show where the grid went; the figure says by how much, signed as the grid moves:
+  // minus is earlier. It says it even where the lines are too close to tell apart.
+  it('says how far the grid moved, with its sign, in a corner of the wave out of the layout', () => {
+    const { unmount } = setup({ bars: 8, gridBefore: shifted(46) })
+    expect(shiftSaid()).toBe('−46 ms')
+    const label = screen.getByTestId('cue-detail-grid-shift')
+    expect(label).toHaveAttribute('aria-hidden', 'true')
+    expect(label).toHaveClass('absolute', 'bottom-1', 'right-1', 'pointer-events-none')
+    unmount()
+    setup({ bars: 8, gridBefore: shifted(-12) })
+    expect(oldLines()).toHaveLength(0)
+    expect(shiftSaid()).toBe('+12 ms')
+  })
+
+  // With another tempo or other stretches the move differs along the track: the figure is the
+  // one of the beat at the centre, where the DJ is looking.
+  it('says the move of the beat nearest the centre when it differs along the track', () => {
+    const slower = GRID.map((b, i) => ({ ...b, ms: i * 510 }))
+    const { rerender } = setup({ bars: 8, gridBefore: slower })
+    expect(shiftSaid()).toBe('+250 ms')
+    rerender({ playheadMs: bar(10) })
+    expect(shiftSaid()).toBe('+110 ms')
   })
 
   // The old grid is only to look at: a cue placed, a line grabbed or a wave scrubbed goes by
@@ -2167,6 +2194,14 @@ describe('CueWaveDetail following a playhead', () => {
     for (let i = 1; i <= 60; i++) tick(bar(32) + i * 16)
     expect(renders).not.toHaveBeenCalled()
     expect(screen.getAllByTestId('cue-detail-grid-before')).toEqual(lines)
+  })
+
+  // The figure stays put in its corner as the wave slides under it, so no tick moves it.
+  it('keeps the figure of the move out of the sliding layers', () => {
+    const gridBefore = GRID.map((b) => ({ ...b, ms: b.ms + 46 }))
+    const { layers } = follow({ exactWhenPaused: true, playing: true, gridBefore })
+    const label = screen.getByTestId('cue-detail-grid-shift')
+    for (const layer of layers()) expect(layer).not.toContainElement(label)
   })
 
   // Slid, the window drawn is the one the playhead had when it was last drawn: a click read

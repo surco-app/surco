@@ -745,6 +745,14 @@ export function CueWaveDetail({
     const near = newShown[nearestBeat(newShown, ms)]
     return near === undefined || (Math.abs(ms - near) / span) * stageWidth > apartPx
   })
+  // The move of the beat at the centre, where the DJ looks: with another tempo or other
+  // stretches it differs along the track.
+  const oldBeats = gridBefore?.map((b) => b.ms) ?? []
+  const centreBeat = beats[nearestBeat(beats, viewMs)]
+  const shiftMs =
+    oldBeats.length === 0 || centreBeat === undefined
+      ? null
+      : centreBeat - oldBeats[nearestBeat(oldBeats, centreBeat)]
   const syncLatest = useRef(sync)
   syncLatest.current = sync
   useLayoutEffect(() => syncLatest.current(false))
@@ -1295,6 +1303,17 @@ export function CueWaveDetail({
               ))}
           </Layer>
           {head && marks}
+          {/* In the corner no cue, suggestion or loupe ever takes, and still while the wave
+              slides: the mark lane above has no room a cue could not pass through. */}
+          {shiftMs !== null && (
+            <span
+              data-testid="cue-detail-grid-shift"
+              aria-hidden="true"
+              className="pointer-events-none absolute right-1 bottom-1 z-20 whitespace-nowrap rounded-md bg-[var(--color-panel)] px-1.5 py-0.5 text-label font-semibold text-[var(--color-accent)] tabular-nums"
+            >
+              {signedMs(shiftMs)}
+            </span>
+          )}
           {gridMoved !== null && gridGrab !== null && (
             <span
               data-testid="cue-detail-grid-delta"
