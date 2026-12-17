@@ -964,18 +964,33 @@ const TrackRow = memo(function TrackRow({
         ))}
     </>
   )
-  const noteMark = [note ?? []].flat().map((n, i) => (
-    <span
-      key={n.text}
-      data-testid="track-note"
-      className={`min-w-0 truncate tabular-nums text-xs ${i === 0 ? 'ml-auto' : ''} ${
-        n.soft ? 'text-fg-muted' : 'text-warn'
-      }`}
-    >
-      <Tooltip label={n.title} />
-      {n.text}
-    </span>
-  ))
+  const noteMark = [note ?? []].flat().map((n, i) =>
+    n.icon ? (
+      <span
+        key={n.text}
+        data-testid="track-note"
+        role="img"
+        aria-label={n.text}
+        className={`group/dot relative flex shrink-0 items-center ${i === 0 ? 'ml-auto' : ''} ${
+          n.soft ? 'text-fg-muted' : 'text-warn'
+        }`}
+      >
+        <CircleAlert className="h-3 w-3" aria-hidden="true" />
+        <Tooltip label={n.title} align="end" scope="dot" />
+      </span>
+    ) : (
+      <span
+        key={n.text}
+        data-testid="track-note"
+        className={`shrink-0 tabular-nums text-xs ${i === 0 ? 'ml-auto' : ''} ${
+          n.soft ? 'text-fg-muted' : 'text-warn'
+        }`}
+      >
+        <Tooltip label={n.title} />
+        {n.text}
+      </span>
+    ),
+  )
   const gridMark = gridReview && <GridReviewPill state={gridReview} />
   const fitSlot = columns && (
     <span className="flex w-1.5 shrink-0 items-center">

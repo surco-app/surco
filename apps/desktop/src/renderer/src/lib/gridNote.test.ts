@@ -45,11 +45,14 @@ describe('gridNote', () => {
     })
   })
 
-  // Not a tempo at odds: no fit mends it, only the program analysing the file again.
-  it('says the program analysed another audio, naming it and what to do', () => {
+  // Not a tempo at odds: no fit mends it, only the program analysing the file again. No word
+  // fits the row's slot in every language, so it is a mark with the sentence as its name.
+  it('says the program analysed another audio as a mark, naming it and what to do', () => {
+    const sentence = 'rekordbox analizó otro audio. Vuelve a analizarla allí.'
     expect(gridNote({ kind: 'otherAudio' }, 10, tr, 'es', 'rekordbox')).toEqual({
-      text: 'otro audio',
-      title: 'rekordbox analizó otro audio. Vuelve a analizarla allí.',
+      text: sentence,
+      title: sentence,
+      icon: true,
     })
   })
 })

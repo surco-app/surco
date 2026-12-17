@@ -1225,6 +1225,18 @@ describe('TrackList', () => {
 
   // The program's cues of a track analysed on another audio sit on that audio's timeline: drawn
   // on the row's wave of this file, they show moments the file does not have.
+  // The words of a state do not fit the row's slot in every language: the state is a mark,
+  // named in full for the screen reader and the tooltip, and the numbers of other notes stay.
+  it('draws a note given as a mark as its icon alone, named by its sentence', () => {
+    const sentence = 'rekordbox analysed other audio. Analyse it again there.'
+    renderList([track({ id: 'a', inputPath: '/music/a.mp3', fileName: 'a' })], null, [], {
+      noteOf: () => [{ text: sentence, title: sentence, icon: true }],
+    })
+    const note = screen.getByTestId('track-note')
+    expect(note).toHaveAccessibleName(sentence)
+    expect(note).not.toHaveTextContent(sentence)
+  })
+
   it('draws no cue flags on the wave of a row whose program analysed another audio', () => {
     const cued = (id: string) =>
       track({
