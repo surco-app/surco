@@ -553,7 +553,27 @@ describe('Auto marcar', () => {
     expect(picker).not.toHaveClass('shrink-0')
     expect(screen.getByTestId('cues-auto-box')).toHaveClass('shrink-0')
     expect(screen.getByTestId('cues-fit-grid-control')).toHaveClass('shrink-0')
-    expect(line.children).toHaveLength(3)
+    expect(line.children).toHaveLength(2)
+    expect(screen.getByTestId('cues-flow-pair').children).toHaveLength(2)
+  })
+
+  // Under the header where the line holds, the flow and Auto marcar keep a row together and
+  // only Cuadrar goes to the next one, from a header each language's Auto marcar sets.
+  it('keeps the flow and Auto mark together on the folded line, by the language', async () => {
+    setup()
+    await ready()
+    const pair = () => screen.getByTestId('cues-flow-pair')
+    expect(pair()).toContainElement(screen.getByTestId('cues-flow-box'))
+    expect(pair()).toContainElement(screen.getByTestId('cues-auto-box'))
+    expect(pair()).not.toContainElement(screen.getByTestId('cues-fit-grid'))
+    expect(screen.getByTestId('cues-flow-menu')).toHaveClass('max-w-full')
+    expect(pair()).toHaveClass('max-w-full', 'flex-wrap', '@[245px]:flex-nowrap')
+    try {
+      await act(() => i18n.changeLanguage('de'))
+      expect(pair()).toHaveClass('@[251px]:flex-nowrap')
+    } finally {
+      await act(() => i18n.changeLanguage('en'))
+    }
   })
 
   // Each language gets the room its own Auto marcar and Cuadrar leave on the folded line, not

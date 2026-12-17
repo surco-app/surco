@@ -232,7 +232,7 @@ import { CuesSkeleton, STRIP_ROW_HEIGHT } from './CuesSkeleton'
 import { CueWave } from './CueWave'
 import { CueWaveDetail, CueZoom } from './CueWaveDetail'
 import { flowOption } from './FlowRow'
-import { AUTO_BOX, FLOW_LINE, FLOW_PICKER_ROOM, flowPickerWhole } from './flowPickerRoom'
+import { AUTO_BOX, FLOW_LINE, FLOW_PICKER_ROOM, flowPair, flowPickerWhole } from './flowPickerRoom'
 import { GridFitControl } from './GridFitControl'
 import { GridReviewNotice } from './GridReviewNotice'
 import { ReplacedNotice, ReplacedPill, ReplacedReason } from './ReplacedPill'
@@ -3307,17 +3307,24 @@ function Editing({
     </span>
   )
   // In the folded header the flow, Auto mark and Cuadrar hold one line from the header where
-  // they fit at all (FLOW_LINE), the picker giving way; under it, as at the window's minimum
-  // width, they wrap rather than run past the panel. Neither depends on the state.
-  // Cuadrar's slot comes last, so at rest its empty room is no gap between two controls.
+  // they fit at all (FLOW_LINE), the picker giving way; under it the flow and Auto mark keep a
+  // row together (FLOW_PAIR) and Cuadrar takes the next, and only where even that does not fit,
+  // as at the window's minimum width, do they wrap further rather than run past the panel.
+  // Neither depends on the state. Cuadrar's slot comes last, so at rest its empty room is no
+  // gap between two controls.
   const flowControl = (
     <span
       data-testid="cues-flow-menu"
       data-wrap={!maximized || undefined}
       className={`flex min-w-0 items-center gap-2 ${maximized ? '' : FLOW_LINE.folded}`}
     >
-      {flowPicker(FLOW_PICKER_ROOM.folded, false)}
-      {autoBox}
+      <span
+        data-testid="cues-flow-pair"
+        className={`flex min-w-0 items-center gap-2 ${flowPair(i18n.language)}`}
+      >
+        {flowPicker(FLOW_PICKER_ROOM.folded, false)}
+        {autoBox}
+      </span>
       {fitGridControl}
     </span>
   )

@@ -10,9 +10,11 @@ import ptBR from '../i18n/locales/pt-BR.json'
 import {
   AUTO_BOX,
   FLOW_LINE,
+  FLOW_PAIR,
   FLOW_PICKER,
   FLOW_PICKER_ROOM,
   FLOW_PICKER_WHOLE,
+  flowPair,
   flowPickerWhole,
 } from './flowPickerRoom'
 import { SLOT_ROOM } from './GridFitControl'
@@ -159,6 +161,73 @@ describe('the flow picker keeps one width in each language that its folded line 
     expect(SLOT_ROOM.folded.slot).toBe(`w-3 @[${from}px]:w-[176px]`)
   })
 
+  // The section header folds on a click anywhere its row is free: a button after the flow's line
+  // that takes the line's gap back with its own margin (gap-x-3, -ml-3) and has no width of its
+  // own. It wraps when the line's width before shrinking, the picker as wide as its longest name,
+  // is more than the header leaves; then it took a third row 12 px high plus the gap and the wave
+  // sat 8.2 px lower, at every header up to where the picker no longer gives way (1,440 in ca, de
+  // and ja). Held to the header's width, the line always leaves the fold button its zero.
+  const LEAD_GAP = 12
+  const FOLD_MARGIN = -12
+  const clamped = (cls: string, wanted: number, room: number) =>
+    cls.split(' ').includes('max-w-full') ? Math.min(wanted, room) : wanted
+  const foldWraps = (lang: Lang, header: number) => {
+    const room = header - RIGHT
+    const line = clamped(FLOW_LINE.folded, compactLine(lang, FLOW_PICKER_WHOLE[lang]), room)
+    return line + LEAD_GAP + FOLD_MARGIN > room
+  }
+
+  // Under the header where the line holds, it wraps. The flow and Auto marcar stay together, the
+  // picker giving way down to its floor, so Cuadrar is the one that goes to a second row: alone,
+  // Auto marcar took a row of its own and German stacked three where two would do. Narrower than
+  // the floor and Auto marcar, they wrap too, rather than run past the panel.
+  const MINIMUM = 197
+  const pairFrom = (lang: Lang) => Number(/@\[(\d+)px\]:flex-nowrap/.exec(flowPair(lang))?.[1])
+  const pairFits = (lang: Lang, header: number) =>
+    FLOW_PICKER.floor + GAP + auto(lang) <= header - RIGHT
+  const rowsUnder = (lang: Lang, header: number) => {
+    const room = header - RIGHT
+    const pair = header >= pairFrom(lang) ? 1 : 2
+    const pairWide = clamped(flowPair(lang), FLOW_PICKER_WHOLE[lang] + GAP + auto(lang), room)
+    const cuadrar = cuadrarCompact(lang) + GAP + SLOT_ICON
+    return pair + (pair === 1 && pairWide + GAP + cuadrar <= room ? 0 : 1)
+  }
+  const UNDER = Array.from({ length: NARROWEST - MINIMUM }, (_, i) => MINIMUM + i)
+
+  describe('the folded header keeps its rows', () => {
+    it.each(LANGS)('leaves the fold button on the flow’s line from 393 px in %s', (lang) => {
+      expect(HEADERS.filter((h) => foldWraps(lang, h))).toEqual([])
+    })
+
+    it.each(LANGS)('wraps the line under 393 px to two rows wherever two hold it in %s', (lang) => {
+      for (const h of UNDER) {
+        expect(foldWraps(lang, h), `${h} px`).toBe(false)
+        if (pairFits(lang, h)) expect(rowsUnder(lang, h), `${h} px`).toBeLessThanOrEqual(2)
+      }
+      expect(pairFrom(lang)).toBe(Math.ceil(RIGHT + FLOW_PICKER.floor + GAP + auto(lang)))
+    })
+
+    // The headers the app was looked at under the one line: a 1,180 px window (297) and the
+    // window's minimum, 1,080 (197), where no picker and Auto marcar share a row.
+    it.each([
+      ['es', [2, 3]],
+      ['en', [2, 3]],
+      ['ca', [3, 3]],
+      ['de', [2, 3]],
+      ['fr', [2, 3]],
+      ['it', [2, 3]],
+      ['pt-BR', [2, 3]],
+      ['ja', [2, 3]],
+    ] as [Lang, number[]][])('wraps %s’s line to these rows at 297 and 197 px', (lang, rows) => {
+      expect([297, 197].map((h) => rowsUnder(lang, h))).toEqual(rows)
+    })
+
+    it('writes the pair’s classes for a language it does not know as English’s', () => {
+      expect(flowPair('xx')).toBe(flowPair('en'))
+      expect(FLOW_PAIR.de).toBe('max-w-full flex-wrap @[251px]:flex-nowrap')
+    })
+  })
+
   // An unknown language is drawn in English, the fallback.
   it('sizes the picker of a language it does not know as English’s', () => {
     expect(flowPickerWhole('pt-BR')).toBe(FLOW_PICKER_WHOLE['pt-BR'])
@@ -171,7 +240,7 @@ describe('the flow picker keeps one width in each language that its folded line 
     const { full, floor } = FLOW_PICKER
     expect(FLOW_PICKER_ROOM.folded).toBe(`shrink min-w-[${floor}px] w-[var(--flow-picker)]`)
     expect(FLOW_PICKER_ROOM.full).toBe(`shrink-0 w-[${full}px]`)
-    expect(FLOW_LINE.folded).toBe(`flex-wrap @[${NARROWEST}px]:flex-nowrap`)
+    expect(FLOW_LINE.folded).toBe(`max-w-full flex-wrap @[${NARROWEST}px]:flex-nowrap`)
   })
 
   // Full screen has the room: the widest shipped name in each language, semibold after the

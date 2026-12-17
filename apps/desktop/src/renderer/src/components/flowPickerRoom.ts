@@ -29,7 +29,26 @@ export const FLOW_PICKER_ROOM = {
   folded: 'shrink min-w-[52px] w-[var(--flow-picker)]',
   full: 'shrink-0 w-[218px]',
 }
-export const FLOW_LINE = { folded: 'flex-wrap @[393px]:flex-nowrap' }
+// Held to the header's width, the line leaves the section's fold button, which has no width of
+// its own, its place at the line's end: sized by the picker's longest name instead, it went to a
+// row of its own and pushed the wave 8 px down wherever the picker gave way.
+export const FLOW_LINE = { folded: 'max-w-full flex-wrap @[393px]:flex-nowrap' }
+// Under that header the flow and Auto marcar keep a row together, the picker giving way, from
+// the header where its floor and that language's Auto marcar fit (64 px of help and maximize,
+// the floor, a gap, the box), so only Cuadrar goes to the next row and the line takes two rows.
+// Narrower, they wrap too, rather than run past the panel.
+export const FLOW_PAIR = {
+  es: 'max-w-full flex-wrap @[245px]:flex-nowrap',
+  en: 'max-w-full flex-wrap @[245px]:flex-nowrap',
+  ca: 'max-w-full flex-wrap @[299px]:flex-nowrap',
+  de: 'max-w-full flex-wrap @[251px]:flex-nowrap',
+  fr: 'max-w-full flex-wrap @[247px]:flex-nowrap',
+  it: 'max-w-full flex-wrap @[245px]:flex-nowrap',
+  'pt-BR': 'max-w-full flex-wrap @[269px]:flex-nowrap',
+  ja: 'max-w-full flex-wrap @[245px]:flex-nowrap',
+}
+export const flowPair = (lang: string): string =>
+  FLOW_PAIR[lang as keyof typeof FLOW_PAIR] ?? FLOW_PAIR.en
 
 // Auto marcar's box keeps, from the first paint, the width of its widest state: the word (an
 // invisible sizer as long as each language makes it) or the suggestions, whose least width is
