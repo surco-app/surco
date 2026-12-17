@@ -550,6 +550,17 @@ describe('createTransferRunner', () => {
     expect(next.enqueued).toHaveLength(0)
   })
 
+  it('tells a transfer is under way while one is held or saved, and none once it ends', async () => {
+    const saved = { text: null as string | null }
+    const { runner } = setup({ running: true }, saved)
+    expect(runner.running()).toBe(false)
+    await runner.start(plan(), 'rekordbox')
+    expect(runner.running()).toBe(true)
+    expect(setup({}, saved).runner.running()).toBe(true)
+    await runner.undo()
+    expect(runner.running()).toBe(false)
+  })
+
   it('takes a transfer that wrote nothing yet out of the queue instead of restoring a copy', async () => {
     const saved = { text: null as string | null }
     const { runner, queued, hold, restore, events } = setup({ running: true }, saved)

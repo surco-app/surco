@@ -45,6 +45,8 @@ export interface TransferRunDeps {
 export interface TransferRunner {
   // busy: another transfer has not finished, and starting would lose its pass 2.
   start(plan: TransferPlan, to: DjProgram): Promise<'started' | 'busy'>
+  // What start would answer busy to, told without waiting for a turn.
+  running(): boolean
   // On app start: carries on with a transfer a quit left halfway.
   resume(): Promise<void>
   // Puts back the copy of the destination taken before the transfer's first write.
@@ -469,6 +471,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
   }
 
   return {
+    running: () => (run ?? load()) !== null,
     start: (plan, to) =>
       turn(async () => {
         if (run ?? load()) return 'busy'

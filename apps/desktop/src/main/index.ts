@@ -52,9 +52,11 @@ import {
   DJ_REKORDBOX_AWAITING_CHANGED,
   DJ_SYNC_ISSUE,
   type DjMainTable,
+  type DjReadMain,
 } from '../shared/djApi'
 import {
   type CueProgram,
+  DJ_PROGRAMS,
   type DjProgram,
   exportsUsbOn,
   programOf,
@@ -856,7 +858,9 @@ const queueSettled: ProgramQueueDeps['settled'] = (program, result) => {
   noteSettled(program, result, awaiting, rekordboxQueueWatch)
   void analyseRekordboxAdditions(settledAdditions(program, result))
   void autoMarker.settled(program, result)
-  void transferRunner?.settled(program, result)
+  transferRunner
+    ?.settled(program, result)
+    .catch((err) => log.warn(`transfer did not hear a queue apply: ${String(err)}`))
   reviewHandGrids(result).catch((err) =>
     log.warn(`hand-saved grids could not be taken as reviewed: ${String(err)}`),
   )
@@ -873,9 +877,15 @@ const programQueueDeps: ProgramQueueDeps = {
       ops.map((op) => op.id),
     )
     if (program === 'rekordbox') void discardAnalyses(ops, ownAnalysisFolders)
-    void transferRunner?.discarded(program, ops)
+    transferRunner
+      ?.discarded(program, ops)
+      .catch((err) => log.warn(`transfer did not hear a queue discard: ${String(err)}`))
   },
-  dropped: (program, op) => void transferRunner?.dropped(program, op),
+  dropped: (program, op) => {
+    transferRunner
+      ?.dropped(program, op)
+      .catch((err) => log.warn(`transfer did not hear an op taken out: ${String(err)}`))
+  },
   moments,
   serial: serialLibraryFlush,
   processes: DJ_PROCESSES,
@@ -3142,13 +3152,9 @@ function registerIpc(): void {
     libraryTracksIn(program, libraryLocations(), paths, {
       realPath: (p: string) => realpathSync(p),
     })
-  const reads = {
-    rekordbox: djTable.rekordbox.read,
-    engine: djTable.engine.read,
-    traktor: djTable.traktor.read,
-    serato: djTable.serato.read,
-    virtualdj: djTable.virtualdj.read,
-  }
+  const reads = Object.fromEntries(
+    DJ_PROGRAMS.map((program) => [program, djTable[program].read]),
+  ) as Record<DjProgram, DjReadMain>
   transferRunner = registerTransferIpc({
     read: {
       read: reads,

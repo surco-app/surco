@@ -40,6 +40,7 @@ export function registerTransferIpc(host: TransferIpcHost): TransferRunner {
   ipcMain.handle(
     TRANSFER_START,
     async (_e, req: TransferRequest): ReturnType<TransferApi['start']> => {
+      if (runner.running()) return { ok: false, reason: 'busy' }
       let plan: TransferPlan
       try {
         plan = await readTransfer(req, host.read)

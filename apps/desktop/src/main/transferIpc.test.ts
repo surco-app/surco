@@ -95,6 +95,18 @@ describe('registerTransferIpc', () => {
     expect(queued).toHaveLength(1)
   })
 
+  // Reading a whole collection takes seconds, wasted on a start that is refused anyway.
+  it('refuses a second start before reading the libraries again', async () => {
+    setup()
+    reads.plan.mockResolvedValue(planOf('a1'))
+    await handlerFor('transfer:start')({}, REQ)
+    await expect(handlerFor('transfer:start')({}, REQ)).resolves.toEqual({
+      ok: false,
+      reason: 'busy',
+    })
+    expect(reads.plan).toHaveBeenCalledTimes(1)
+  })
+
   it('events reach the renderer', async () => {
     const { broadcast } = setup()
     reads.plan.mockResolvedValue(planOf('a1'))
