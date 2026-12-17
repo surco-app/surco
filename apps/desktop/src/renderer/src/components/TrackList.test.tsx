@@ -1750,8 +1750,10 @@ describe('TrackList', () => {
   })
 
   // Walking a playlist the DJ has to see which rows are already up, so the one on B is not
-  // tried again.
-  it('marks the rows on each deck', () => {
+  // tried again. A word at the far end of the row sat away from where the eye scans, so the
+  // whole row takes its deck's colour, blue for A and amber for B as on the decks, and the
+  // word stays only for a screen reader.
+  it('tints the rows on each deck in its colour', () => {
     renderList(
       [track({ id: 'a' }), track({ id: 'b' }), track({ id: 'c', metaFileMissing: true })],
       null,
@@ -1762,8 +1764,13 @@ describe('TrackList', () => {
     expect(rows[0]).toHaveAttribute('data-on-deck', 'a')
     expect(rows[1]).toHaveAttribute('data-on-deck', 'b')
     expect(rows[2]).not.toHaveAttribute('data-on-deck')
+    expect(rows[0].className).toContain('bg-[var(--color-accent)]/15')
+    expect(rows[1].className).toContain('bg-[var(--color-warn)]/15')
+    expect(rows[2].className).not.toMatch(/color-(accent|warn)\)\/15/)
     expect(within(rows[1]).getByTestId('row-on-b')).toHaveTextContent(i18n.t('player.onB'))
+    expect(within(rows[1]).getByTestId('row-on-b')).toHaveClass('sr-only')
     expect(within(rows[0]).queryByTestId('row-on-b')).toBeNull()
+    expect(screen.queryByTestId('row-col-deck')).toBeNull()
   })
 
   // Vicent found the three buttons ate the title on a narrow list: a row loads by dragging, by
@@ -1964,7 +1971,7 @@ describe('TrackList in columns', () => {
     new Map(Object.entries(rows))
 
   // The tempo shift rides beside the BPM, small and muted, and the key pill itself says whether it
-  // mixes, both against the reference deck; the deck mark stays last.
+  // mixes, both against the reference deck; the row on B wears its deck's tint.
   it('shows the shift beside the BPM and the fit on the key pill', () => {
     renderList(
       [
@@ -1981,9 +1988,7 @@ describe('TrackList in columns', () => {
     )
     expect(cell(fast, 'bpm')).toHaveTextContent('148')
     expect(within(cell(fast, 'key')).getByTestId('track-key')).toHaveAttribute('data-fit', 'fits')
-    expect(within(cell(onb, 'deck')).getByTestId('row-on-b')).toHaveTextContent(
-      i18n.t('player.onB'),
-    )
+    expect(onb).toHaveAttribute('data-on-deck', 'b')
   })
 
   // A DJ scanning for the next track hunts the keys that mix with the one playing. A small dot on
@@ -2284,7 +2289,6 @@ describe('TrackList in columns', () => {
         'row-col-key',
         'row-col-type',
         'row-col-fit',
-        'row-col-deck',
       ])
       const grid = [...row.children].map((n) => n.getAttribute('data-testid'))
       expect(grid.indexOf('list-position')).toBeLessThan(grid.indexOf('track-status'))

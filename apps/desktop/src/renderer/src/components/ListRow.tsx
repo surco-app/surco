@@ -37,11 +37,19 @@ export function estimatedRowPx(waves: boolean, compact: boolean, columns = false
 
 export const ROW_WAVE_HEIGHT = 'h-5 compact:h-[15px]'
 
+// The rows loaded on a deck wear its colour, blue for A and amber for B as on the decks, so the
+// DJ walking a playlist sees what is already up without reading a word at the row's far end.
+const DECK_TINT = {
+  a: 'bg-[var(--color-accent)]/15 hover:bg-[var(--color-accent)]/25',
+  b: 'bg-[var(--color-warn)]/15 hover:bg-[var(--color-warn)]/25',
+}
+
 export function listRowClass(
   primary: boolean,
   selected: boolean,
   tight = false,
   columns = false,
+  deck?: 'a' | 'b',
 ): string {
   return `group/row relative ${columns ? COLUMN_ROW : rowBox(tight)} w-full rounded-lg text-left transition-[transform] duration-200 ease-standard ${
     // The primary row (the one open in the editor) takes the selection fill, the way
@@ -53,7 +61,9 @@ export function listRowClass(
       ? 'is-primary bg-[var(--color-row-selected)] focus-visible:outline-[var(--color-on-row-selected)]'
       : selected
         ? 'bg-[var(--color-accent-soft)]/85 focus-visible:outline-[var(--color-accent)]'
-        : 'hover:bg-[var(--color-hover)]/85 focus-visible:outline-[var(--color-accent)]'
+        : deck
+          ? `${DECK_TINT[deck]} focus-visible:outline-[var(--color-accent)]`
+          : 'hover:bg-[var(--color-hover)]/85 focus-visible:outline-[var(--color-accent)]'
   } focus-visible:outline-1 focus-visible:-outline-offset-1`
 }
 

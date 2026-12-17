@@ -1038,10 +1038,7 @@ const TrackRow = memo(function TrackRow({
     </span>
   )
   const onB = onDeck === 'b' && (
-    <span
-      data-testid="row-on-b"
-      className="shrink-0 text-xs font-semibold text-[var(--color-warn-label)]"
-    >
+    <span data-testid="row-on-b" className="sr-only">
       {tr('player.onB')}
     </span>
   )
@@ -1305,6 +1302,7 @@ const TrackRow = memo(function TrackRow({
             {/* Sized by the cell, not by the title: the middle cut measures this box, and one
                 that hugged its cut shrank and cut again for good. */}
             <span className="relative block min-w-0 flex-1 truncate">{titleText}</span>
+            {onB}
             {lineMarks}
             {/* The marks end the title's cell, and the review spark's room ends them, so
                 the spark laid over the row lands on the cell's end (see below). They take
@@ -1418,12 +1416,6 @@ const TrackRow = memo(function TrackRow({
         return (
           <span key={id} data-testid="row-col-fit" className="flex justify-end">
             <FitMark fit={fit} />
-          </span>
-        )
-      case 'deck':
-        return (
-          <span key={id} data-testid="row-col-deck" className="min-w-0 truncate text-right">
-            {onB}
           </span>
         )
     }
@@ -1617,7 +1609,7 @@ const TrackRow = memo(function TrackRow({
           // settle to Remove or back to 0: while a swipe's wheel events arrive the row follows
           // the fingers with no easing (inline transition: none).
           data-waves={showWaves ? 'true' : 'false'}
-          className={`${listRowClass(primary, selected, !showWaves, columns)}${(outsideFilter || t.metaFileMissing) && !selected ? ' opacity-50' : ''}`}
+          className={`${listRowClass(primary, selected, !showWaves, columns, onDeck)}${(outsideFilter || t.metaFileMissing) && !selected ? ' opacity-50' : ''}`}
         >
           {/* Severity stripe at the left edge: ambient, scannable — a page of rows shows which
               ones want attention before you read a single glyph. Hidden on the primary row,
