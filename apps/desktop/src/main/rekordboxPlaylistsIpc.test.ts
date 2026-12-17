@@ -46,8 +46,8 @@ import {
   withCollection,
 } from './rekordboxPlaylistsIpc'
 import { applyRekordboxBatch } from './rekordboxPlaylistWrite'
-import type { EditOp } from './rekordboxQueueOps'
 import { createRekordboxQueue, type QueueApply, type RekordboxQueue } from './rekordboxQueue'
+import type { EditOp } from './rekordboxQueueOps'
 import { readRekordbox } from './worker'
 
 describe('withCollection', () => {

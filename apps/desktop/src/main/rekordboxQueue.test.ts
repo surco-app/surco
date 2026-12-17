@@ -1,9 +1,9 @@
 import log from 'electron-log/main'
 import { describe, expect, it, vi } from 'vitest'
 import type { RekordboxQueueState } from '../shared/types'
-import type { ContentFacts } from './rekordboxContentAdd'
 import type { LibraryRepointResult } from './libraryRepointFlush'
 import { type RekordboxRepoint, stackRepoint } from './rekordboxBatch'
+import type { ContentFacts } from './rekordboxContentAdd'
 import { createRekordboxQueue, type QueueDeps, type QueueStore } from './rekordboxQueue'
 import { appliedNotice } from './rekordboxQueueIpc'
 import type {

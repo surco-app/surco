@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
-import { isRekordbox7 } from './rekordboxVersion'
+import { freePlaylistIds } from './queueMade'
+import { createQueueView, type QueueViewAnswer, type QueueViewArg } from './queueView'
 import { collectionMemo, withCollection } from './rekordboxCollection'
 import {
   type AmbiguousMatch,
@@ -9,10 +10,8 @@ import {
   rekordboxShareDir,
   trackFinder,
 } from './rekordboxDb'
-import { freePlaylistIds } from './queueMade'
-import { createQueueView, type QueueViewAnswer, type QueueViewArg } from './queueView'
-import { readMatchingPairs, readPlayedSequences } from './rekordboxMatching'
 import { playlistXmlPath, xmlNodeIds } from './rekordboxMasterXml'
+import { readMatchingPairs, readPlayedSequences } from './rekordboxMatching'
 import { membershipFrom, membershipSnapshot } from './rekordboxMembership'
 import { separatorContent } from './rekordboxPlaylistEdit'
 import {
@@ -22,6 +21,7 @@ import {
   readRekordboxTrackCount,
   readRekordboxTree,
 } from './rekordboxPlaylists'
+import { isRekordbox7 } from './rekordboxVersion'
 
 type Db = NonNullable<ReturnType<typeof openRekordboxDb>>
 

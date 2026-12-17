@@ -20,6 +20,7 @@ import {
   rekordboxShareDir,
 } from './rekordboxDb'
 import { hexId, nodeTimestamps, playlistXmlPath, xmlNodeIds } from './rekordboxMasterXml'
+import { type MembershipSnapshot, membershipSnapshot } from './rekordboxMembership'
 import {
   linksOf,
   type Resolution,
@@ -27,7 +28,6 @@ import {
   separatorUses,
   surcoSeparatorAt,
 } from './rekordboxPlaylistEdit'
-import { type MembershipSnapshot, membershipSnapshot } from './rekordboxMembership'
 import {
   CLOUD_SYNCED,
   IS_SEPARATOR,
