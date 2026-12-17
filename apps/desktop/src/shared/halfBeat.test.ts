@@ -77,6 +77,32 @@ describe('settleHalves', () => {
     expect(settled.slice(38)).toEqual(repeat(3, 20))
   })
 
+  // Music After Death: after the jump the detector heard the hats for twenty beats, a stretch
+  // long enough to count as a side. Taken as the side before the rest of the jumped part, it sat
+  // level with it and folded two minutes of kicks onto the hats.
+  it("settles a hat stretch at the run's folded level with the run when it is shorter than the run on either side", () => {
+    const ds = [...repeat(20, 20), ...repeat(252, 9), ...repeat(3, 5), ...repeat(252, 30)]
+    const settled = settleHalves(series(ds), P)
+    expect(settled.slice(20)).toEqual([...repeat(252, 9), ...repeat(253, 5), ...repeat(252, 30)])
+    expect(settled.slice(0, 20)).toEqual(repeat(20, 20))
+  })
+
+  // The same stretch of kicks between two hat stretches longer than it is the music the hats
+  // confuse: it keeps its own half and the hats around it fold onto it.
+  it('keeps a stretch on its own half when the runs on the other half around it are shorter', () => {
+    const ds = [
+      ...repeat(3, 20),
+      ...repeat(252, 4),
+      ...repeat(3, 15),
+      ...repeat(252, 4),
+      ...repeat(3, 20),
+    ]
+    const settled = settleHalves(series(ds), P)
+    expect(settled).toEqual(
+      repeat(3, 20).concat(repeat(2, 4), repeat(3, 15), repeat(2, 4), repeat(3, 20)),
+    )
+  })
+
   // A short stretch back on the kicks' own level is the music, not the hat: it still parts the
   // run, and pieces too short to be a jump fold as glitches.
   it('lets a short stretch at another level part the run', () => {

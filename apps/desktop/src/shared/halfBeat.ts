@@ -36,7 +36,12 @@ const beatsOf = (readings: readonly Reading[], run: Run, period: number): number
 
 // The hat heard for a window or two inside a run on the other half sits at the run's folded
 // level, as a confusion does: it belongs to the run and must not cut it into pieces too short to
-// count as a jump. A short stretch at another level is the music and still parts the run.
+// count as a jump. So does a longer hat stretch shorter than the run on either side of it (Music
+// After Death, twenty beats of hats after the jump): taken as a side it sat level with the run
+// and folded the whole jumped part onto the hats. The longer of the two halves is the one heard
+// on the kicks. A stretch at another level is the music and still parts the run. Joined until
+// nothing more joins, so a run broken by one blip counts whole when it is weighed against a
+// longer stretch beside it.
 function joinBlips(
   runs: Run[],
   readings: readonly Reading[],
@@ -52,7 +57,9 @@ function joinBlips(
       last?.other &&
       !blip.other &&
       next?.other &&
-      beatsOf(readings, blip, period) < MIN_SIDE_BEATS &&
+      (beatsOf(readings, blip, period) < MIN_SIDE_BEATS ||
+        beatsOf(readings, blip, period) <
+          Math.min(beatsOf(readings, last, period), beatsOf(readings, next, period))) &&
       Math.abs(
         median(settled.slice(blip.from, blip.to + 1)) -
           median([
@@ -70,7 +77,11 @@ function joinBlips(
 
 export function settleHalves(readings: readonly Reading[], period: number): number[] {
   const settled = readings.map((r) => folded(r.d, period))
-  const runs = joinBlips(runsOf(readings, period), readings, settled, period)
+  let runs = runsOf(readings, period)
+  for (let count = Number.POSITIVE_INFINITY; runs.length < count; ) {
+    count = runs.length
+    runs = joinBlips(runs, readings, settled, period)
+  }
   const levelOf = (run: Run, values: readonly number[]) =>
     median(values.slice(run.from, run.to + 1))
   const raw = readings.map((r) => r.d)
