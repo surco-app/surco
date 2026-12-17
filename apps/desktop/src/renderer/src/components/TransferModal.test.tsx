@@ -49,6 +49,7 @@ beforeEach(() => {
     plan: vi.fn<TransferApi['plan']>(async () => plan()),
     start: vi.fn<TransferApi['start']>(async () => ({ ok: true })),
     undo: vi.fn<TransferApi['undo']>(async () => ({ ok: true })),
+    forget: vi.fn<TransferApi['forget']>(async () => {}),
     onEvent: vi.fn<TransferApi['onEvent']>(() => () => {}),
   }
   ;(window as unknown as { api: Api }).api = stubApi({ transfer })
@@ -184,6 +185,14 @@ describe('TransferModal choosing', () => {
     transfer.plan.mockResolvedValue({ error: 'unmeasured-clock:engine' })
     await show()
     expect(summary()).toHaveTextContent('Falta medir el reloj de Engine DJ con estos ficheros')
+  })
+
+  // main keeps what this modal's plans read only while it is open.
+  it('lets main forget its reads once it closes', async () => {
+    await show()
+    expect(transfer.forget).not.toHaveBeenCalled()
+    cleanup()
+    expect(transfer.forget).toHaveBeenCalledTimes(1)
   })
 
   it('names why a plan could not be worked out', async () => {

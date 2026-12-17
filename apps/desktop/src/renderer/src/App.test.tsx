@@ -2465,6 +2465,7 @@ describe('App Traktor cues', () => {
         plan,
         start: vi.fn(),
         undo: vi.fn(),
+        forget: vi.fn(),
         onEvent: () => () => {},
       },
       dj: djReads({
@@ -2567,6 +2568,7 @@ describe('App Traktor cues', () => {
         plan: vi.fn<Api['transfer']['plan']>().mockResolvedValue({ error: 'unavailable' }),
         start: vi.fn(),
         undo,
+        forget: vi.fn(),
         onEvent: () => () => {},
       },
       dj: djReads({

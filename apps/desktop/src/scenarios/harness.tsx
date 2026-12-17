@@ -1149,6 +1149,7 @@ function scenarioApi(
       plan: () => notWiredTransfer('plan'),
       start: () => notWiredTransfer('start'),
       undo: () => notWiredTransfer('undo'),
+      forget: () => notWiredTransfer('forget'),
       onEvent: () => () => {},
     },
     rowWaves: async () => ({}),

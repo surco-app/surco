@@ -851,6 +851,8 @@ const reviewHandGrids = createHandGridReview({
 })
 // Registered with the IPC, inside whenReady; every queue tells it of its applies and discards.
 let transferRunner: TransferRunner | null = null
+// What the open Llevar a modal read of a library is stale once that library's queue wrote.
+let forgetTransferReads: ((program: DjProgram) => void) | null = null
 const queueSettled: ProgramQueueDeps['settled'] = (program, result) => {
   queueChecks.settled(program, result)
   // Every write of the rekordbox queue ends here, the one a batch asks for at once and the
@@ -860,6 +862,7 @@ const queueSettled: ProgramQueueDeps['settled'] = (program, result) => {
     settledAdditions(program, result, (path) => !!transferRunner?.carriesGrid(program, path)),
   )
   void autoMarker.settled(program, result)
+  forgetTransferReads?.(program)
   transferRunner
     ?.settled(program, result)
     .catch((err) => log.warn(`transfer did not hear a queue apply: ${String(err)}`))
@@ -3161,7 +3164,7 @@ function registerIpc(): void {
   const reads = Object.fromEntries(
     DJ_PROGRAMS.map((program) => [program, djTable[program].read]),
   ) as Record<DjProgram, DjReadMain>
-  transferRunner = registerTransferIpc({
+  const transfer = registerTransferIpc({
     read: {
       read: reads,
       cues: cueSources,
@@ -3206,6 +3209,8 @@ function registerIpc(): void {
       restoreProgramCopy(copiesPrograms[program], copyId, win, rekordboxBatchOpen, broadcast),
     broadcast,
   })
+  transferRunner = transfer.runner
+  forgetTransferReads = transfer.forget
   registerTrashIpc(surcoTrash, mediaAccess, { followEngineSize, followVirtualdjSize })
   registerFeedbackIpc()
 

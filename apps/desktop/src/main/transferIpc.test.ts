@@ -6,8 +6,8 @@ vi.mock('electron', () => ({
 }))
 vi.mock('electron-log/main', () => ({ default: { warn: vi.fn(), info: vi.fn() } }))
 
-const reads = vi.hoisted(() => ({ plan: vi.fn() }))
-vi.mock('./transferRead', () => ({ readTransfer: reads.plan }))
+const reads = vi.hoisted(() => ({ plan: vi.fn(), session: vi.fn(), fresh: vi.fn() }))
+vi.mock('./transferRead', () => ({ readTransfer: reads.plan, sessionReads: reads.session }))
 
 import { ipcMain } from 'electron'
 import type { TransferPlan, TransferRequest } from '../shared/transferPlan'
@@ -62,14 +62,21 @@ function setup() {
     restore: vi.fn(async () => ({ ok: true as const })),
     broadcast,
   }
-  registerTransferIpc(host)
-  return { queued, broadcast }
+  const transfer = registerTransferIpc(host)
+  return { queued, broadcast, transfer }
 }
 
 describe('registerTransferIpc', () => {
   beforeEach(() => {
     vi.mocked(ipcMain.handle).mockClear()
     reads.plan.mockReset()
+    reads.fresh.mockReset()
+    reads.fresh.mockImplementation((to: string) => ({ fresh: to }))
+    reads.session.mockReset()
+    reads.session.mockImplementation(() => ({
+      reads: { session: reads.session.mock.calls.length },
+      fresh: reads.fresh,
+    }))
   })
 
   // The renderer only ever sends what the DJ picked: a plan it held may be stale, since the
@@ -167,5 +174,54 @@ describe('registerTransferIpc', () => {
       ok: true,
       cancelled: true,
     })
+  })
+
+  // Ticking fast asks plan after plan: only the last one is worth reading on.
+  it('a newer plan stops the one still reading', async () => {
+    setup()
+    reads.plan.mockResolvedValue(planOf('a1'))
+    await handlerFor('transfer:plan')({}, REQ)
+    await handlerFor('transfer:plan')({}, REQ)
+    const [first, second] = reads.plan.mock.calls.map((call) => call[2] as () => boolean)
+    expect(first()).toBe(true)
+    expect(second()).toBe(false)
+  })
+
+  it("keeps one modal's reads until it closes", async () => {
+    setup()
+    reads.plan.mockResolvedValue(planOf('a1'))
+    await handlerFor('transfer:plan')({}, REQ)
+    await handlerFor('transfer:plan')({}, REQ)
+    expect(reads.session).toHaveBeenCalledTimes(1)
+    expect(reads.plan.mock.calls[1][1]).toEqual({ session: 1 })
+    const pending = reads.plan.mock.calls[1][2] as () => boolean
+    await handlerFor('transfer:forget')({})
+    expect(pending()).toBe(true)
+    await handlerFor('transfer:plan')({}, REQ)
+    expect(reads.session).toHaveBeenCalledTimes(2)
+  })
+
+  // The fingerprints start carries are those the writer will compare.
+  it("start reads the destination again, and leaves the modal's reads behind", async () => {
+    setup()
+    reads.plan.mockResolvedValue(planOf('a1'))
+    await handlerFor('transfer:plan')({}, REQ)
+    await handlerFor('transfer:start')({}, REQ)
+    expect(reads.fresh).toHaveBeenCalledWith('rekordbox')
+    expect(reads.plan).toHaveBeenLastCalledWith(REQ, { fresh: 'rekordbox' })
+    await handlerFor('transfer:plan')({}, REQ)
+    expect(reads.session).toHaveBeenCalledTimes(2)
+  })
+
+  it('a write to either library of the modal leaves its reads behind', async () => {
+    const { transfer } = setup()
+    reads.plan.mockResolvedValue(planOf('a1'))
+    await handlerFor('transfer:plan')({}, REQ)
+    transfer.forget('serato')
+    await handlerFor('transfer:plan')({}, REQ)
+    expect(reads.session).toHaveBeenCalledTimes(1)
+    transfer.forget('rekordbox')
+    await handlerFor('transfer:plan')({}, REQ)
+    expect(reads.session).toHaveBeenCalledTimes(2)
   })
 })

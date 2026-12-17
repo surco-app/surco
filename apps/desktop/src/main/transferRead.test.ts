@@ -3,7 +3,7 @@ import { ALL_TRACKS_ID } from '../shared/allTracks'
 import type { DjProgram } from '../shared/djProgram'
 import { planTransfer, type TransferInput } from '../shared/transferPlan'
 import type { SourceNode, SourcePlaylistEntry, TrackCues } from '../shared/types'
-import { planInTurns, readTransfer, type TransferReadDeps } from './transferRead'
+import { planInTurns, readTransfer, sessionReads, type TransferReadDeps } from './transferRead'
 
 const cuesOf = (contentId: string, fingerprint = `fp-${contentId}`): TrackCues => ({
   contentId,
@@ -366,5 +366,64 @@ describe('planInTurns', () => {
     const turn = vi.fn(async () => {})
     await expect(planInTurns(input, turn)).resolves.toEqual(planTransfer(input))
     expect(turn.mock.calls.length).toBeGreaterThanOrEqual(5)
+  })
+})
+
+// Every tick in the modal plans again: what the previous plan read of a track is not read twice.
+describe('sessionReads', () => {
+  const spied = () => {
+    const rekordbox: Library = { tree: [], playlists: {}, ids: { '/m/a.mp3': '42' } }
+    const deps = fakeDeps({ traktor, rekordbox })
+    const stat = vi.fn(deps.stat)
+    const leadOf = vi.fn(deps.leadOf)
+    const tracksIn = vi.fn(deps.tracksIn)
+    const sourceCues = vi.fn(deps.cues.traktor.trackCues)
+    const destinationCues = vi.fn(deps.cues.rekordbox.trackCues)
+    deps.stat = stat
+    deps.leadOf = leadOf
+    deps.tracksIn = tracksIn
+    deps.cues.traktor = { trackCues: sourceCues }
+    deps.cues.rekordbox = { trackCues: destinationCues }
+    return { deps, stat, leadOf, tracksIn, sourceCues, destinationCues }
+  }
+
+  it('reads a track once across the plans of one modal', async () => {
+    const { deps, stat, leadOf, sourceCues, destinationCues } = spied()
+    const { reads } = sessionReads(deps)
+    await readTransfer({ from: 'traktor', to: 'rekordbox', paths: ['/m/a.mp3'] }, reads)
+    await readTransfer({ from: 'traktor', to: 'rekordbox', paths: ['/m/a.mp3', '/m/b.mp3'] }, reads)
+    expect(stat).toHaveBeenCalledTimes(2)
+    expect(sourceCues).toHaveBeenCalledTimes(2)
+    expect(destinationCues).toHaveBeenCalledTimes(1)
+    expect(leadOf).toHaveBeenCalledTimes(4)
+  })
+
+  // The writer refuses a set whose fingerprint moved: start must carry the destination as it is.
+  it('reads the destination again for the start', async () => {
+    const { deps } = spied()
+    const session = sessionReads(deps)
+    const req = { from: 'traktor' as const, to: 'rekordbox' as const, paths: ['/m/a.mp3'] }
+    await readTransfer(req, session.reads)
+    deps.cues.rekordbox = { trackCues: async (id) => cuesOf(id, 'moved') }
+    const plan = await readTransfer(req, session.fresh('rekordbox'))
+    expect(plan.existing).toMatchObject([{ fingerprint: 'moved' }])
+  })
+})
+
+describe('readTransfer superseded', () => {
+  // A newer tick answers first; the older read stops instead of reading the whole library.
+  it('stops between tracks once a newer plan was asked', async () => {
+    const deps = fakeDeps({ traktor })
+    const sourceCues = vi.fn(deps.cues.traktor.trackCues)
+    deps.cues.traktor = { trackCues: sourceCues }
+    let newer = false
+    const read = readTransfer(
+      { from: 'traktor', to: 'rekordbox', paths: ['/m/a.mp3', '/m/b.mp3', '/m/c.mp3'] },
+      deps,
+      () => newer,
+    )
+    newer = true
+    await expect(read).rejects.toThrow('superseded')
+    expect(sourceCues).not.toHaveBeenCalled()
   })
 })

@@ -346,6 +346,7 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
       plan: async () => ({ error: 'unavailable' }),
       start: async () => ({ ok: false, reason: 'unavailable' }),
       undo: async () => ({ ok: false, reason: 'not-found' }),
+      forget: async () => {},
       onEvent: unsubscribe,
     },
     similar: {

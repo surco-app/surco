@@ -6,6 +6,7 @@ export const TRANSFER_PLAN = 'transfer:plan'
 export const TRANSFER_START = 'transfer:start'
 export const TRANSFER_UNDO = 'transfer:undo'
 export const TRANSFER_EVENT = 'transfer:event'
+export const TRANSFER_FORGET = 'transfer:forget'
 
 export type TransferEvent =
   // copied: the backup undo puts back exists, known once the first write settled.
@@ -39,5 +40,7 @@ export interface TransferApi {
   // Plans again in main: a plan the window held may be stale by the time the DJ presses Llevar.
   start(req: TransferRequest): Promise<{ ok: true } | { ok: false; reason: string }>
   undo(): Promise<TransferUndo>
+  // The modal closed: what its plans read is let go, and a plan still reading stops.
+  forget(): Promise<void>
   onEvent(cb: (event: TransferEvent) => void): () => void
 }

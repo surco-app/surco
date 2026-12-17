@@ -15,6 +15,7 @@ describe('createTransferApi', () => {
     ['plan', 'transfer:plan', [REQ]],
     ['start', 'transfer:start', [REQ]],
     ['undo', 'transfer:undo', []],
+    ['forget', 'transfer:forget', []],
   ] as const)(
     'invokes its own channel with the same arguments for %s',
     async (op, channel, args) => {

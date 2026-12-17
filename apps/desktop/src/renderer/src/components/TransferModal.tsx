@@ -213,6 +213,13 @@ export function TransferModal({
   const { plan, error, loading } = useTransferPlan(state.phase === 'idle' ? req : null)
   const from = state.from ?? request.from
   const to = state.to ?? request.to
+  // main keeps what this modal's plans read only while it is open.
+  useEffect(
+    () => () => {
+      void window.api.transfer.forget()
+    },
+    [],
+  )
 
   const start = (): void => {
     if (!req || !plan) return
