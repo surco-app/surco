@@ -1887,7 +1887,7 @@ describe('CueWaveDetail bar numbers', () => {
 describe('CueWaveDetail grid before Cuadrar', () => {
   afterEach(() => vi.unstubAllGlobals())
   const shifted = (ms: number) => GRID.map((b) => ({ ...b, ms: b.ms + ms }))
-  const before = (beats: { ms: number; beat: number }[], moveMs: number | null = null) => ({
+  const oldGrid = (beats: { ms: number; beat: number }[], moveMs: number | null = null) => ({
     beats,
     moveMs,
   })
@@ -1896,7 +1896,7 @@ describe('CueWaveDetail grid before Cuadrar', () => {
   const oldAt = (ms: number) => oldLines().find((l) => Number(l.dataset.ms) === ms)
 
   it('draws each line of the grid it had where that grid had it, dashed and dim', () => {
-    setup({ bars: 8, gridBefore: before(shifted(46)) })
+    setup({ bars: 8, gridBefore: oldGrid(shifted(46)) })
     const inWindow = shifted(46).filter((b) => b.ms >= bar(28) && b.ms <= bar(36))
     expect(beforeMs()).toEqual(inWindow.map((b) => b.ms))
     for (const line of oldLines()) {
@@ -1909,7 +1909,7 @@ describe('CueWaveDetail grid before Cuadrar', () => {
   // same two short notches a live beat is, only dashed and dimmer, and a full line is drawn only
   // where the grid it had drew a full line, on its downbeats.
   it('draws an old beat as the notches a live beat has and an old downbeat as a full line', () => {
-    setup({ bars: 8, gridBefore: before(shifted(46)) })
+    setup({ bars: 8, gridBefore: oldGrid(shifted(46)) })
     const plain = oldAt(bar(32) + 546) as HTMLElement
     const live = within(screen.getAllByTestId('cue-detail-beat')[0]).getAllByTestId(
       'cue-detail-notch',
@@ -1929,7 +1929,7 @@ describe('CueWaveDetail grid before Cuadrar', () => {
   })
 
   it('draws the lines under the new grid, so the red downbeats stay what the DJ reads first', () => {
-    setup({ bars: 8, gridBefore: before(shifted(46)) })
+    setup({ bars: 8, gridBefore: oldGrid(shifted(46)) })
     const firstBar = screen.getAllByTestId('cue-detail-bar')[0]
     expect(
       oldLines()[0].compareDocumentPosition(firstBar) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -1939,11 +1939,11 @@ describe('CueWaveDetail grid before Cuadrar', () => {
   // At 40 ms a pixel a 12 ms move is a third of a pixel: a second line there doubled or
   // thickened the new one on a track that barely moved.
   it('leaves out a line within half a device pixel of a new one, which would only thicken it', () => {
-    const { unmount } = setup({ bars: 8, gridBefore: before(shifted(12)) })
+    const { unmount } = setup({ bars: 8, gridBefore: oldGrid(shifted(12)) })
     expect(oldLines()).toHaveLength(0)
     unmount()
     vi.stubGlobal('devicePixelRatio', 2)
-    setup({ bars: 8, gridBefore: before(shifted(12)) })
+    setup({ bars: 8, gridBefore: oldGrid(shifted(12)) })
     expect(oldLines().length).toBeGreaterThan(0)
   })
 
@@ -1951,7 +1951,7 @@ describe('CueWaveDetail grid before Cuadrar', () => {
   // lines, the bar that moved shows, where the notches alone would read as nothing moved.
   it('keeps an old downbeat that lands on a new plain beat, so a bar moved by a beat shows', () => {
     const byOneBeat = GRID.map((b, i) => ({ ms: b.ms, beat: ((i + 3) % 4) + 1 }))
-    setup({ bars: 8, gridBefore: before(byOneBeat) })
+    setup({ bars: 8, gridBefore: oldGrid(byOneBeat) })
     expect(beforeMs()).toContain(bar(32) + 500)
     for (const line of oldLines()) expect(line.dataset.beat).toBe('1')
   })
@@ -1960,14 +1960,14 @@ describe('CueWaveDetail grid before Cuadrar', () => {
   // on its own beats, not as the new one shifted.
   it('draws the beats the old grid had, at its own tempo', () => {
     const slower = GRID.map((b, i) => ({ ...b, ms: i * 510 }))
-    setup({ bars: 8, gridBefore: before(slower) })
+    setup({ bars: 8, gridBefore: oldGrid(slower) })
     const near = beforeMs().filter((ms) => ms > bar(30) && ms < bar(34))
     expect(near.length).toBeGreaterThan(0)
     for (const ms of near) expect(ms % 510).toBe(0)
   })
 
   it('draws only the old bars where the zoom leaves the beats out', () => {
-    setup({ bars: 24, gridBefore: before(shifted(400)) })
+    setup({ bars: 24, gridBefore: oldGrid(shifted(400)) })
     expect(screen.queryAllByTestId('cue-detail-beat')).toHaveLength(0)
     expect(oldLines().length).toBeGreaterThan(0)
     for (const line of oldLines()) expect(line.dataset.beat).toBe('1')
@@ -1976,7 +1976,7 @@ describe('CueWaveDetail grid before Cuadrar', () => {
   // Thinned to one bar in four, each grid counts its phrases from its own first bar, and the old
   // phrase lines could sit a bar off the new ones and read as a move of a whole bar.
   it('draws no old lines where the zoom thins the bars to phrases', () => {
-    setup({ bars: 64, gridBefore: before(shifted(400)) })
+    setup({ bars: 64, gridBefore: oldGrid(shifted(400)) })
     expect(oldLines()).toHaveLength(0)
   })
 
@@ -1985,7 +1985,7 @@ describe('CueWaveDetail grid before Cuadrar', () => {
   it('draws no old lines while a grid line is in hand', () => {
     setup({
       bars: 32,
-      gridBefore: before(shifted(-200), 200),
+      gridBefore: oldGrid(shifted(-200), 200),
       gridDrag: { armed: false, onMove: vi.fn(), onEnd: vi.fn() },
     })
     expect(oldLines().length).toBeGreaterThan(0)
@@ -2011,18 +2011,18 @@ describe('CueWaveDetail grid before Cuadrar', () => {
   it('says the move the fit made, with its sign, however far, in a corner out of the layout', () => {
     const at130 = (ms: number) =>
       Array.from({ length: 800 }, (_, i) => ({ ms: ms + (i * 60000) / 130, beat: (i % 4) + 1 }))
-    const { unmount } = setup({ bars: 8, grid: at130(300), gridBefore: before(at130(0), 300) })
+    const { unmount } = setup({ bars: 8, grid: at130(300), gridBefore: oldGrid(at130(0), 300) })
     expect(shiftSaid()).toBe('+300 ms')
     const label = screen.getByTestId('cue-detail-grid-shift')
     expect(label).toHaveAttribute('aria-hidden', 'true')
     expect(label).toHaveClass('absolute', 'bottom-1', 'right-1', 'pointer-events-none')
     unmount()
-    setup({ bars: 8, grid: at130(0), gridBefore: before(at130(300), -300) })
+    setup({ bars: 8, grid: at130(0), gridBefore: oldGrid(at130(300), -300) })
     expect(shiftSaid()).toBe('−300 ms')
   })
 
   it('says the move even where the lines are too close to tell apart', () => {
-    setup({ bars: 8, gridBefore: before(shifted(-12), 12) })
+    setup({ bars: 8, gridBefore: oldGrid(shifted(-12), 12) })
     expect(oldLines()).toHaveLength(0)
     expect(shiftSaid()).toBe('+12 ms')
   })
@@ -2032,7 +2032,7 @@ describe('CueWaveDetail grid before Cuadrar', () => {
   // came and went as the DJ scrubbed past a quarter of a beat. The lines tell it there.
   it('says no figure where the tempo or the stretches differ, wherever the playhead is', () => {
     const slower = GRID.map((b, i) => ({ ...b, ms: i * 510 }))
-    const { rerender } = setup({ bars: 8, playheadMs: bar(10), gridBefore: before(slower) })
+    const { rerender } = setup({ bars: 8, playheadMs: bar(10), gridBefore: oldGrid(slower) })
     expect(oldLines().length).toBeGreaterThan(0)
     expect(shiftSaid()).toBeNull()
     rerender({ playheadMs: bar(32) })
@@ -2046,7 +2046,7 @@ describe('CueWaveDetail grid before Cuadrar', () => {
     const onMove = vi.fn<(lineMs: number, deltaMs: number) => void>()
     setup({
       bars: 8,
-      gridBefore: before(shifted(200)),
+      gridBefore: oldGrid(shifted(200)),
       onPlace,
       gridDrag: { armed: false, onMove, onEnd: vi.fn() },
     })
