@@ -112,6 +112,7 @@ import {
   useAutoSavedGrid,
 } from '../lib/autoSavedGrid'
 import type { CueActions } from '../lib/commands'
+import { mapWithConcurrency } from '../lib/concurrency'
 import { type DetailSource, detailSourceOf } from '../lib/cueDetail'
 import { forgetStaleDrafts } from '../lib/cueDrafts'
 import { flowName } from '../lib/cueFlowName'
@@ -136,6 +137,7 @@ import {
   autoMarkAnswered,
   autoMarkOf,
   cueDraftKey,
+  cueSessionGeneration,
   draftsToSave,
   forgetAutoMark,
   forgetDraft,
@@ -144,16 +146,22 @@ import {
   keepAutoGridPressed,
   keepAutoMark,
   keepAutoMarkAnswered,
+  keepCueSaveRefused,
   keepDraft,
   keepPlayhead,
+  keepSavingAll,
   keptAutoGridPressed,
   keptDraftKey,
   keptDraftOn,
   keptDrafts,
   keptOnSurcoGrid,
   keptPlayhead,
+  savingAllNow,
   settleCueFocus,
+  unsavedCueTracks,
   useCueFocus,
+  useCueSaveRefused,
+  useSavingAll,
   useUnsavedCueTracks,
 } from '../lib/cueSession'
 import { recordCueEdits } from '../lib/cueTasteEdits'
@@ -417,6 +425,7 @@ const MAX_JUMP_FRAME_S = 0.05
 // mounted anew on folding or opening full screen knows nothing of a Save all still handing
 // over, and its own save handed over first, so the older counts landed after it.
 let handingOver: Promise<void> = Promise.resolve()
+const CHECKS_AT_ONCE = 4
 
 function useCueSaveEcho(cue: { contentId: string; path: string }): {
   saved: boolean
@@ -2015,6 +2024,9 @@ function Editing({
     locked: state.locked.includes(c.key),
   }))
   const [saveFailed, setSaveFailed] = useState(false)
+  // A save the program turned down for this track, Save all's included, told whenever the
+  // track is opened until its draft is saved or discarded.
+  const refusedKept = useCueSaveRefused(cue.contentId)
   const { review } = useReviewReplaced()
   // A save mid jump lands it first, so what follows the save takes the landed draft and not
   // the one this render still holds.
@@ -2139,7 +2151,11 @@ function Editing({
   }, [cue.contentId])
   // A save the program refused was forgotten as written. It was not, so the draft is still
   // waiting to be saved, here and in the list.
-  const keepRefused = (savedOn: string, shown: CueDraft) => {
+  const keepRefused = (
+    savedOn: string,
+    shown: CueDraft,
+    { path, label, provisional }: { path: string; label: string; provisional?: true } = ownTarget,
+  ) => {
     const now = queryClient.getQueryData<TrackCues | null>(trackCuesQuery(savedOn).queryKey)
     const waiting = queryClient.getQueryData<QueuedCues | null>(queuedCuesQuery(savedOn).queryKey)
     const fingerprint = now?.fingerprint ?? read.fingerprint
@@ -2154,6 +2170,7 @@ function Editing({
         JSON.stringify(wantedOfDraft(current.cues)) === JSON.stringify(wantedOfDraft(shown.cues))
       )
         keepDraft(savedOn, draftKey, shown, ownTarget, ownBase)
+      keepCueSaveRefused(savedOn)
       return
     }
     // The track changed under the editor, by a save that went through the program's queue or
@@ -2165,8 +2182,17 @@ function Editing({
     // moves onto what it wrote instead of being dropped.
     const kept = keptDrafts().find((d) => d.contentId === savedOn)
     if (!kept || keptDraftKey(savedOn) !== key)
-      keepDraft(savedOn, key, kept?.draft ?? shown, { ...ownTarget, fingerprint }, waiting ?? null)
-    onSaveRefused(savedOn)
+      keepDraft(
+        savedOn,
+        key,
+        kept?.draft ?? shown,
+        // Where the draft goes and nothing of the request it went out in: a grid or cues of
+        // that send would ride along on the next save after the draft moved on.
+        { path, label, fingerprint, ...(provisional ? { provisional } : {}) },
+        waiting ?? null,
+      )
+    keepCueSaveRefused(savedOn)
+    if (savedOn === cue.contentId) onSaveRefused(savedOn)
   }
   // A failed save keeps the track in view, so its unsaved cues and the warning stay with it.
   // A save that lands after the DJ already moved to another track must not step again, or
@@ -2183,7 +2209,7 @@ function Editing({
       saveAfterAccept.current = mode
       return
     }
-    if (savingRef.current) return
+    if (savingRef.current || savingAllNow()) return
     savingRef.current = true
     setSaving(true)
     const savedOn = cue.contentId
@@ -2451,28 +2477,64 @@ function Editing({
     !readsOtherAudio(queryClient, contentId) &&
     !(lengthPending && contentId === cue.contentId)
   const unsavedTracks = [...unsavedSet].filter(savesInAll).length
-  const [savingAll, setSavingAll] = useState(false)
+  const savingAll = useSavingAll()
   const saveAll = async () => {
     if (acceptingRef.current) {
       saveAfterAccept.current = 'all'
       return
     }
+    if (savingAllNow()) return
     const draft = finishGridJump()
-    setSavingAll(true)
+    // A session reset meanwhile, for another collection, gets none of this Save all's refused
+    // drafts nor its end, which would free a Save all of the new session.
+    const session = cueSessionGeneration()
+    keepSavingAll(true)
     try {
       await forgetStaleDrafts(queryClient)
       const mine = draftsToSave().filter((r) => savesInAll(r.contentId))
+      const kept = new Map(keptDrafts().map((d) => [d.contentId, d.draft]))
       await send(
         [...mine, ...(await twinRequests(keptDrafts().filter((d) => savesInAll(d.contentId))))],
         draft,
       )
+      // The program refuses some saves with a notice and no error, as it does the DJ's own save
+      // of one track, so each track of the lot counts only once it reads as saved. Not one on
+      // Surco's own grid, whose cues rekordbox moves onto its beats once it analyses, nor one the
+      // save left unsaved anyway.
+      const unsaved = unsavedCueTracks()
+      const sent = mine.filter((r) => !r.provisional && !unsaved.has(r.contentId))
+      // Each check waits for its own track's writes only, so a track turned down is kept and
+      // told at once and not after the slowest of the lot. Told on that track alone: the open
+      // one, taken, would read as not saved. Four at a time: each reads the whole track in the
+      // main process. One that fails is logged and leaves the rest to finish their own.
+      await mapWithConcurrency(sent, CHECKS_AT_ONCE, async (r) => {
+        try {
+          const left = {
+            grid: r.grid ?? null,
+            cues: r.wanted.map(({ ms, kind }) => ({ ms, kind })),
+          }
+          const taken = await saveTaken(
+            queryClient,
+            r.contentId,
+            left,
+            storedBy(cueProgramOf(r.contentId)),
+          ).catch(() => null)
+          if (taken !== false || cueSessionGeneration() !== session) return
+          const shown = r.contentId === cue.contentId ? draft : kept.get(r.contentId)
+          if (shown) keepRefused(r.contentId, shown, r)
+        } catch (error) {
+          window.api.logError(String(error))
+        }
+      })
     } finally {
-      setSavingAll(false)
+      if (cueSessionGeneration() === session) keepSavingAll(false)
     }
   }
   useEffect(() => {
+    // A Save all still running holds it too: no save starts meanwhile, and clearing it then
+    // would lose the DJ's save.
     const then = saveAfterAccept.current
-    if (accepting || then === null) return
+    if (accepting || savingAll || then === null) return
     saveAfterAccept.current = null
     if (then === 'all') void saveAll()
     else if (!unchanged && !saveHeld) void saveWith(then)
@@ -2539,7 +2601,7 @@ function Editing({
       <button
         type="button"
         data-testid="cues-save"
-        disabled={nothingToSave || saveHeld || saving}
+        disabled={nothingToSave || saveHeld || saving || savingAll}
         data-filled={!nothingToSave}
         aria-label={saveLabel}
         onClick={() => void saveWith(saveThen)}
@@ -2621,7 +2683,7 @@ function Editing({
               onClick={() => {
                 saveMenu.setOpen(false)
                 onSaveThen?.(mode)
-                if (!nothingToSave && !saveHeld && !saving) void saveWith(mode)
+                if (!nothingToSave && !saveHeld && !saving && !savingAll) void saveWith(mode)
               }}
               className={`${SPLIT_ITEM} gap-3 whitespace-nowrap ${
                 mode === saveThen ? 'font-medium text-[var(--color-accent)]' : ''
@@ -3602,7 +3664,7 @@ function Editing({
           {tr(copy.queuedStale)}
         </p>
       )}
-      {(saveFailed || saveRefused) && (
+      {(saveFailed || saveRefused || refusedKept) && (
         <p data-testid="cues-save-failed" className="mt-2 text-xs text-warn">
           {tr(copy.saveFailed)}
         </p>

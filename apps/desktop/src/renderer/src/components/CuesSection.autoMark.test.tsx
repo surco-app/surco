@@ -23,6 +23,7 @@ import {
 import { SettingsProvider } from '../lib/settingsContext'
 import { installApi } from '../test/api'
 import { saveAllItem } from '../test/cueSaveAll'
+import { savedRead } from '../test/savedRead'
 import { hoverTooltip } from '../test/tooltip'
 import { CuesSection } from './CuesSection'
 
@@ -94,14 +95,18 @@ function setup({
   settings?: Partial<Settings>
   actionsRef?: { current: CueActions | null }
 } = {}) {
-  const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
+  // The program takes each save: the editor counts one only once the track reads as saved.
+  const saved = new Map<string, TrackCues>()
+  const saveRekordboxCues = vi.fn<Api['cues']['save']>(async (reqs) => {
+    for (const r of reqs) saved.set(r.contentId, savedRead({ ...read, contentId: r.contentId }, r))
+    return { skipped: [] }
+  })
   installApi({
     platform,
     cues: {
-      trackCues: vi.fn<Api['cues']['trackCues']>(async (id) => ({
-        ...read,
-        contentId: id,
-      })),
+      trackCues: vi.fn<Api['cues']['trackCues']>(
+        async (id) => saved.get(id) ?? { ...read, contentId: id },
+      ),
       liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
         Object.fromEntries(
           ids.map((id) => [id, { cues: read.cues, fingerprint: read.fingerprint }]),
