@@ -575,6 +575,9 @@ export function applySeratoTrack(
     applied: false,
     notices: [{ code: 'not-added', track: op.label }],
   }
+  // How Serato stores a Windows or network path is not measured: no library takes one new.
+  if (op.add && !op.path.startsWith('/'))
+    return { ...notAdded, notices: [{ code: 'disk-unknown', track: op.label }] }
   const onDrive = op.add ? seratoDriveRoot(draft, op.path, roots, volumes) : null
   // Writing there would fail the whole batch, the other disks' tracks with it.
   if (onDrive && !onDrive.writable)
