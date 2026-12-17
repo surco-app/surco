@@ -3383,7 +3383,8 @@ de 176 px reservado siempre, vacío en reposo, que dice con un icono y dos o tre
 fuera antes de pulsar, que está midiendo, que ya cuadra, cuánto la ha movido, que no mejora, los
 dos tempos, cuánto movería un cue, que pide tramos, que no hay golpes u otro audio; la frase entera
 va en el tooltip y en la descripción del botón, que se llama siempre «Cuadrar», y un aviso para
-lectores de pantalla la dice una vez cuando llega el resultado (`gridResultView`,
+lectores de pantalla la dice una vez por cada pulsación que da un resultado, haya medido o no, y
+nada al abrir la pista o volver a ella (`gridResultView`,
 `lib/gridResultView.ts`; `GridFitControl.tsx`). «Cuadrar» se ilumina solo cuando la lectura
 tomada al abrir la pista dice cuántos ms va fuera, y entonces el hueco lo dice; antes también se
 iluminaba, con el hueco vacío, en pistas que la lectura no podía medir u oía en otro tempo, y al

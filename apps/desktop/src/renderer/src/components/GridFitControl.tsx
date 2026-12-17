@@ -73,21 +73,23 @@ const VERDICTS: ReadonlySet<GridResultKind> = new Set([
   'unmeasured',
 ])
 
-// The slot is not read aloud, so a verdict that lands after a press is announced once. Only one
-// that follows the measuring: a track opened, or the editor opening again on what it said, is
-// not news.
-function useAnnounced(view: GridResultView): string {
+// The slot is not read aloud, so each press that comes back with a verdict is announced once.
+// It keys on the presses answered and not on a «Midiendo» shown first: a fit already read on
+// opening answers in a frame, and fourteen presses in the app announced nothing that way. A
+// track opened, or the editor opening again on what it said, is not news. The same sentence
+// twice in a row is said again with a different invisible end, as a live region reads changes.
+function useAnnounced(view: GridResultView, answered: number): string {
   const [said, setSaid] = useState('')
-  const measuring = useRef(false)
+  const heard = useRef(answered)
   useEffect(() => {
     if (view.kind === 'measuring') {
-      measuring.current = true
       setSaid('')
       return
     }
-    if (measuring.current && VERDICTS.has(view.kind)) setSaid(view.sentence)
-    measuring.current = false
-  }, [view.kind, view.sentence])
+    if (heard.current === answered || !VERDICTS.has(view.kind)) return
+    heard.current = answered
+    setSaid(view.sentence + (answered % 2 ? '' : '\u00a0'))
+  }, [view.kind, view.sentence, answered])
   return said
 }
 
@@ -170,6 +172,7 @@ export function GridFitControl({
   disabled,
   label,
   tooltip = true,
+  answered,
   onPress,
 }: {
   testid: string
@@ -181,13 +184,15 @@ export function GridFitControl({
   label: string
   // Off where the button sits in a group whose own tooltip already says why it is off.
   tooltip?: boolean
+  // How many presses have come back with a verdict on this editor. Each new one is announced.
+  answered: number
   onPress: () => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const height = folded ? 'h-6' : 'h-7'
   const room = SLOT_ROOM[folded ? 'folded' : 'full']
   const described = useId()
-  const announced = useAnnounced(view)
+  const announced = useAnnounced(view, answered)
   return (
     <span data-testid={`${testid}-control`} className="flex shrink-0 items-center gap-2">
       {/* On the pair and not in the button: a disabled button takes no pointer, and the words

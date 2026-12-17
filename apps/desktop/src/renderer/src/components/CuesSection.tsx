@@ -2202,6 +2202,9 @@ function Editing({
   // flashed over the label on every press. It shows after the wait Play's spinner takes; the
   // ref above still turns a second press away at once.
   const [judgingShown, setJudgingShown] = useState(false)
+  // The presses of Cuadrar that came back with a verdict, for its live region to say each once.
+  // Counted beside what it says, in the same render, so the region reads the press's verdict.
+  const [pressesAnswered, setPressesAnswered] = useState(0)
   useEffect(() => {
     if (!judging) {
       setJudgingShown(false)
@@ -2214,6 +2217,7 @@ function Editing({
     was: EditableGrid,
     next: EditableGrid,
     heardBpm: number,
+    pressed = false,
   ): Promise<GridAdjustResult | null> => {
     const pressedOn = state
     const fittedOn = cue.contentId
@@ -2243,6 +2247,7 @@ function Editing({
         return null
       if (verdict.kind === 'adjusted') return verdict
       setAutoSaid({ contentId: fittedOn, grid: was, result: verdict })
+      if (pressed) setPressesAnswered((n) => n + 1)
       return verdict
     } catch (error) {
       window.api.logError(String(error))
@@ -2264,7 +2269,7 @@ function Editing({
     const aloneAtPress = aloneNow.current()
     const fittedOn = cue.contentId
     const adjustedBefore = gridReview && isAdjusted(gridReview) ? gridReview : null
-    const verdict = await judgeOnScreen(was, next, gridFit.bpm)
+    const verdict = await judgeOnScreen(was, next, gridFit.bpm, true)
     if (verdict?.kind !== 'adjusted') return
     // Suggestions or a save that came while Surco measured are work in hand by now as much.
     const alone = aloneAtPress && aloneNow.current()
@@ -2276,9 +2281,11 @@ function Editing({
     // The DJ sees the split over the wave and saves it himself, or not.
     if (splitsOneTempo(was, next)) {
       setAutoSaid({ contentId: fittedOn, grid: next, result: SPLIT })
+      setPressesAnswered((n) => n + 1)
       return
     }
     setAutoSaid({ contentId: fittedOn, grid: next, result: verdict })
+    setPressesAnswered((n) => n + 1)
     if (!alone || verdict.beforeMs === null) return
     // Only the draft that was judged is saved unasked, cues and all.
     const shown = latest.current
@@ -2888,6 +2895,7 @@ function Editing({
       busy={fitBusy}
       disabled={gridOff !== null || !state.grid || !gridFit}
       label={gridOff ?? foldedView.sentence}
+      answered={pressesAnswered}
       onPress={() =>
         state.grid &&
         gridFit &&
@@ -3714,6 +3722,7 @@ function Editing({
                               measuring={measuringFit || judgingShown}
                               needsFix={asksForAuto}
                               view={gridViewWhile(measuringFit || judgingShown)}
+                              answered={pressesAnswered}
                               playheadMs={playheadMs}
                               livePlayheadMs={head.get}
                               onChange={setGrid}

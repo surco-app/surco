@@ -54,6 +54,7 @@ function show(at: Partial<At>, folded: boolean, over: (typeof STATES)[number][2]
       busy={over.busy ?? false}
       disabled={over.disabled ?? false}
       label={view.sentence}
+      answered={0}
       onPress={onPress}
     />
   )
@@ -143,10 +144,12 @@ describe('GridFitControl', () => {
     expect(hoverTooltip(control)).toBe(view.sentence)
   })
 
-  // The slot is not read aloud, so a verdict that lands after the press is announced, once. A
-  // track opened, or the editor opening again on what it said, announces nothing.
-  it('announces a verdict once when it lands after the press, and nothing on opening', () => {
-    const control = (at: Partial<At>) => {
+  // The slot is not read aloud, so each press of Cuadrar that comes back with a verdict is
+  // announced once, whether Surco measured or the fit was already in hand on opening, when no
+  // «Midiendo» shows in between. A track opened, the editor opening again on what it said, or a
+  // render for anything else announces nothing.
+  it('announces the verdict once per press that answers, measured or not, and nothing on opening', () => {
+    const control = (at: Partial<At>, answered: number) => {
       const view = gridResultView(i18n.getFixedT('es'), 'es', '201', { ...AT, ...at })
       return (
         <GridFitControl
@@ -157,20 +160,32 @@ describe('GridFitControl', () => {
           busy={at.measuring ?? false}
           disabled={false}
           label={view.sentence}
+          answered={answered}
           onPress={vi.fn()}
         />
       )
     }
-    const shown = render(control({ measuring: true }))
+    const ON = 'La rejilla ya iba con los golpes. No se ha tocado'
+    const shown = render(control({ result: { kind: 'fine' } }, 4))
     const said = screen.getByTestId('fit-announce')
     expect(said).toHaveAttribute('aria-live', 'polite')
     expect(said).toHaveTextContent(/^$/)
-    shown.rerender(control({ result: { kind: 'fine' } }))
-    expect(said).toHaveTextContent('La rejilla ya iba con los golpes. No se ha tocado')
-    shown.rerender(control({ result: { kind: 'fine' }, offMs: 3 }))
-    expect(said).toHaveTextContent('La rejilla ya iba con los golpes. No se ha tocado')
+    shown.rerender(control({ result: { kind: 'fine' }, offMs: 3 }, 4))
+    expect(said).toHaveTextContent(/^$/)
+    shown.rerender(control({ result: { kind: 'fine' } }, 5))
+    expect(said).toHaveTextContent(ON)
+    const first = said.textContent
+    shown.rerender(control({ result: { kind: 'fine' }, offMs: 3 }, 5))
+    expect(said.textContent).toBe(first)
+    shown.rerender(control({ result: { kind: 'fine' } }, 6))
+    expect(said).toHaveTextContent(ON)
+    expect(said.textContent).not.toBe(first)
+    shown.rerender(control({ measuring: true }, 6))
+    expect(said).toHaveTextContent(/^$/)
+    shown.rerender(control({ result: { kind: 'unmeasured' } }, 7))
+    expect(said).toHaveTextContent('Sin golpes que medir')
     shown.unmount()
-    render(control({ result: { kind: 'fine' } }))
+    render(control({ result: { kind: 'fine' } }, 7))
     expect(screen.getByTestId('fit-announce')).toHaveTextContent(/^$/)
   })
 

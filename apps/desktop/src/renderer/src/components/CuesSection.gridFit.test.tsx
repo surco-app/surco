@@ -972,6 +972,89 @@ describe('Auto judging the fit before it touches the grid', () => {
   })
 })
 
+// The live region spoke only after a «Midiendo» it had shown, and a press with the fit already
+// read on opening answers with none: fourteen presses in the app announced nothing.
+describe('Cuadrar telling a screen reader what a press answered', () => {
+  // What the region says over time, and whether the slot ever said it was measuring.
+  const listen = (button: string) => {
+    const said: string[] = []
+    const kinds: string[] = []
+    const region = screen.getByTestId(`${button}-announce`)
+    const slot = screen.getByTestId(`${button}-slot`)
+    const watch = new MutationObserver(() => {
+      const now = region.textContent ?? ''
+      if (now.trim() && now !== said.at(-1)) said.push(now)
+      kinds.push(slot.getAttribute('data-kind') ?? '')
+    })
+    watch.observe(region, { childList: true, characterData: true, subtree: true })
+    watch.observe(slot, { attributes: true })
+    return { said, kinds, stop: () => watch.disconnect() }
+  }
+
+  it.each([
+    ['folded', 'cues-fit-grid', false],
+    ['full screen', 'cues-grid-auto', true],
+  ])(
+    'announces the verdict once per press %s with the fit already in hand, and nothing on opening',
+    async (_layout, button, maximize) => {
+      setup({ bpm: 120, firstMs: 3 })
+      await ready()
+      if (maximize) fireEvent.click(screen.getByTestId('section-maximize'))
+      await waitFor(() => expect(screen.getByTestId(button)).toBeEnabled())
+      await waitFor(() => expect(vi.mocked(checkOfAudit)).toHaveBeenCalled())
+      const heard = listen(button)
+      await new Promise((r) => setTimeout(r, 50))
+      expect(heard.said).toEqual([])
+      fireEvent.click(screen.getByTestId(button))
+      await waitFor(() => expect(toldBy(button)).toBe('on'))
+      await new Promise((r) => setTimeout(r, 50))
+      expect(heard.kinds).not.toContain('measuring')
+      expect(heard.said.map((s) => s.trim())).toEqual([
+        'The grid was already on the beats. Nothing was changed',
+      ])
+      fireEvent.click(screen.getByTestId(button))
+      await waitFor(() => expect(heard.said).toHaveLength(2))
+      await new Promise((r) => setTimeout(r, 50))
+      expect(heard.said).toHaveLength(2)
+      heard.stop()
+    },
+  )
+
+  it('announces once a press that moves the grid onto the beats', async () => {
+    setup(LATE)
+    await ready()
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    const heard = listen('cues-fit-grid')
+    fireEvent.click(fitButton())
+    await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('adjusted'))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(heard.said).toHaveLength(1)
+    expect(heard.said[0]).toMatch(/46 ms/)
+    heard.stop()
+  })
+
+  // The editor opens again on what Cuadrar said, folding or opening full screen or coming back
+  // to the track: what it says beside the button is not news then.
+  it('announces nothing when the editor opens again on what a press said', async () => {
+    setup({ bpm: 120, firstMs: 3 })
+    await ready()
+    await waitFor(() => expect(fitButton()).toBeEnabled())
+    fireEvent.click(fitButton())
+    await waitFor(() =>
+      expect(screen.getByTestId('cues-fit-grid-announce')).not.toBeEmptyDOMElement(),
+    )
+    cleanup()
+    setup({ bpm: 120, firstMs: 3 })
+    await ready()
+    await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('on'))
+    const heard = listen('cues-fit-grid')
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.getByTestId('cues-fit-grid-announce')).toBeEmptyDOMElement()
+    expect(heard.said).toEqual([])
+    heard.stop()
+  })
+})
+
 // The press waits for a fresh reading of the grid: it shows it is working, and a second press
 // meanwhile starts no second judgement.
 describe('Auto while it judges', () => {

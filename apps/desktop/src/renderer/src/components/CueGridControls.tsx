@@ -81,6 +81,7 @@ export function CueGridControls({
   fit,
   needsFix,
   view,
+  answered = 0,
   playheadMs,
   livePlayheadMs,
   onChange,
@@ -104,6 +105,8 @@ export function CueGridControls({
   fit: GridFit | null
   needsFix: boolean
   view: GridResultView
+  // The presses of Cuadrar that came back with a verdict, each announced once.
+  answered?: number
   playheadMs: number
   // Where the playhead is at a press. Playing, the controls are drawn again only when what they
   // show changes, so `playheadMs` can be seconds of playing old by then.
@@ -286,6 +289,7 @@ export function CueGridControls({
             disabled={off || fit === null}
             label={disabledReason ?? view.sentence}
             tooltip={!disabledReason}
+            answered={answered}
             onPress={() =>
               grid && fit && onFit(autoFitGrid(grid, fit, pressedAt(), kicks, zones, bars))
             }
