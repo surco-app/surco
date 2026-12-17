@@ -3897,9 +3897,7 @@
     "hots_other": "{{count}} hot cues",
     "tag": {
       "rekordbox": "rekordbox",
-      "rekordboxHint": "Les marques sur les phrases, comme celle de l’outro, ont besoin de l’analyse des phrases de rekordbox",
-      "factory": "D’origine",
-      "factoryHint": "Une nouvelle installation commence avec ce flux"
+      "rekordboxHint": "Les marques sur les phrases, comme celle de l’outro, ont besoin de l’analyse des phrases de rekordbox"
     }
   },
   "copies": {

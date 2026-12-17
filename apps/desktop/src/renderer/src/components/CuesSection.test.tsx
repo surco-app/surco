@@ -1312,19 +1312,6 @@ describe('CuesSection', () => {
       expect(row('mix-in')).not.toHaveAccessibleDescription(/rekordbox/)
     })
 
-    it('tags the flow a new install starts on', async () => {
-      await openBundled()
-      const tagged = BUNDLED_FLOWS.filter(
-        (f) => screen.queryByTestId(`cues-flow-option-${f.id}-tag-factory`) !== null,
-      ).map((f) => f.id)
-      expect(tagged).toEqual(['entrada-y-drop'])
-      expect(row('entrada-y-drop')).toHaveAccessibleDescription(
-        'A new install starts with this flow',
-      )
-    })
-
-    // A row that grew with its words would move the rows under it as the picker scrolls,
-    // and a wider one would widen the picker with the language.
     it('draws every flow row in the same box', async () => {
       await openBundled()
       const boxes = BUNDLED_FLOWS.map(

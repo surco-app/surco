@@ -3897,9 +3897,7 @@
     "hots_other": "{{count}} hot cues",
     "tag": {
       "rekordbox": "rekordbox",
-      "rekordboxHint": "Las marcas de las frases, como la del outro, necesitan el análisis de frases de rekordbox",
-      "factory": "De serie",
-      "factoryHint": "Con este flujo empieza una instalación nueva"
+      "rekordboxHint": "Las marcas de las frases, como la del outro, necesitan el análisis de frases de rekordbox"
     }
   },
   "copies": {

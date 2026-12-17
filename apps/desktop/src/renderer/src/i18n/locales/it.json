@@ -3897,9 +3897,7 @@
     "hots_other": "{{count}} hot cue",
     "tag": {
       "rekordbox": "rekordbox",
-      "rekordboxHint": "Le marche sulle frasi, come quella dell'outro, hanno bisogno dell'analisi delle frasi di rekordbox",
-      "factory": "Di serie",
-      "factoryHint": "Una nuova installazione parte con questo flusso"
+      "rekordboxHint": "Le marche sulle frasi, come quella dell'outro, hanno bisogno dell'analisi delle frasi di rekordbox"
     }
   },
   "copies": {

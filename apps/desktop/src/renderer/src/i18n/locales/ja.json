@@ -3897,9 +3897,7 @@
     "hots_other": "ホットキュー {{count}} 個",
     "tag": {
       "rekordbox": "rekordbox",
-      "rekordboxHint": "アウトロなどフレーズに付くマークには rekordbox のフレーズ解析が必要です",
-      "factory": "初期設定",
-      "factoryHint": "新しくインストールするとこのフローで始まります"
+      "rekordboxHint": "アウトロなどフレーズに付くマークには rekordbox のフレーズ解析が必要です"
     }
   },
   "copies": {

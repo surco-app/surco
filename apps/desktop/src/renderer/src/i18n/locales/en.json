@@ -3897,9 +3897,7 @@
     "hots_other": "{{count}} hot cues",
     "tag": {
       "rekordbox": "rekordbox",
-      "rekordboxHint": "Marks on phrases, like the outro's, need rekordbox's phrase analysis",
-      "factory": "Factory",
-      "factoryHint": "A new install starts with this flow"
+      "rekordboxHint": "Marks on phrases, like the outro's, need rekordbox's phrase analysis"
     }
   },
   "copies": {

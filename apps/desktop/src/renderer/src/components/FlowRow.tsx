@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next'
 import type React from 'react'
-import { type CueFlow, NEW_INSTALL_CUE_FLOW_ID, type PhraseKind } from '../../../shared/cueFlows'
+import type { CueFlow, PhraseKind } from '../../../shared/cueFlows'
 import { hotCueColor, MEMORY_CUE_COLOR, padLetterColor } from '../../../shared/rekordboxCueColors'
 import { flowDescription, flowName } from '../lib/cueFlowName'
 import {
@@ -100,22 +100,16 @@ function Tag({
   testid,
   label,
   hint,
-  accent,
 }: {
   testid: string
   label: string
   hint: string
-  accent: boolean
 }): React.JSX.Element {
   return (
     <span
       data-testid={testid}
       aria-hidden="true"
-      className={`shrink-0 rounded px-[5px] text-label leading-4 ${
-        accent
-          ? 'bg-[var(--color-accent)] text-[var(--color-on-accent)]'
-          : 'text-fg-faint shadow-[inset_0_0_0_1px_var(--color-line-strong)]'
-      }`}
+      className="shrink-0 rounded px-[5px] text-label leading-4 text-fg-faint shadow-[inset_0_0_0_1px_var(--color-line-strong)]"
     >
       <Tooltip label={hint} />
       {label}
@@ -132,16 +126,11 @@ export function flowOption(flow: CueFlow, tr: TFunction, testid: string): Select
   const description = flowDescription(flow, tr)
   const calls = tr('cueFlows.calls', { count: plan.calls.length })
   const hots = tr('cueFlows.hots', { count: plan.hots.length })
-  const factory = flow.id === NEW_INSTALL_CUE_FLOW_ID
-  const hints = [
-    ...(factory ? [tr('cueFlows.tag.factoryHint')] : []),
-    ...(plan.needsPhrases ? [tr('cueFlows.tag.rekordboxHint')] : []),
-  ]
   return {
     value: flow.id,
     label: name,
     ariaLabel: [name, description, `${calls}, ${hots}`].filter(Boolean).join('. '),
-    note: hints.length > 0 ? hints.join('. ') : undefined,
+    note: plan.needsPhrases ? tr('cueFlows.tag.rekordboxHint') : undefined,
     row: (
       <span
         data-testid={`${id}-row`}
@@ -152,20 +141,11 @@ export function flowOption(flow: CueFlow, tr: TFunction, testid: string): Select
             <span data-testid={`${id}-name`} className="truncate text-xs text-fg">
               {name}
             </span>
-            {factory && (
-              <Tag
-                testid={`${id}-tag-factory`}
-                label={tr('cueFlows.tag.factory')}
-                hint={tr('cueFlows.tag.factoryHint')}
-                accent
-              />
-            )}
             {plan.needsPhrases && (
               <Tag
                 testid={`${id}-tag-rekordbox`}
                 label={tr('cueFlows.tag.rekordbox')}
                 hint={tr('cueFlows.tag.rekordboxHint')}
-                accent={false}
               />
             )}
           </span>

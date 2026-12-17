@@ -3897,9 +3897,7 @@
     "hots_other": "{{count}} hot cues",
     "tag": {
       "rekordbox": "rekordbox",
-      "rekordboxHint": "Les marques de les frases, com la de l'outro, necessiten l'anàlisi de frases de rekordbox",
-      "factory": "De sèrie",
-      "factoryHint": "Una instal·lació nova comença amb aquest flux"
+      "rekordboxHint": "Les marques de les frases, com la de l'outro, necessiten l'anàlisi de frases de rekordbox"
     }
   },
   "copies": {
