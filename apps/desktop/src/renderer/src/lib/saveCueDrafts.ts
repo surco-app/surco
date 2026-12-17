@@ -131,10 +131,14 @@ export async function saveCueDrafts(
   const looked = settled.filter((id) => mineIds.has(id) && isAnswered(id))
   if (looked.length > 0)
     forgetGridReviews(client, settings, looked).catch((error) => window.api.logError(String(error)))
-  for (const r of mine)
-    if (r.relocated && settled.includes(r.contentId))
-      void answerTaken(client, settings, r, readBefore.get(r.contentId))
   forgetDrafts(settled)
+  // Awaited, unlike the rest: on quit the app goes as soon as this resolves, and a relocation
+  // left unanswered would be offered again on a track already moved.
+  await Promise.all(
+    mine
+      .filter((r) => r.relocated && settled.includes(r.contentId))
+      .map((r) => answerTaken(client, settings, r, readBefore.get(r.contentId))),
+  )
   return {
     ok: true,
     mine: mine.filter((r) => !skipped.has(r.contentId)),
@@ -143,7 +147,7 @@ export async function saveCueDrafts(
 }
 
 // rekordbox refuses some saves with a notice and no error: a relocation counts once the track
-// reads as saved, or the save waits. Not awaited, as the cues are saved either way.
+// reads as saved, or the save waits. Its failure is only logged: the cues are saved either way.
 async function answerTaken(
   client: QueryClient,
   settings: CollectionSettings,

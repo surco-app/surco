@@ -70,6 +70,10 @@ export async function answerRelocated(
   req: Pick<SaveCuesRequest, 'contentId' | 'relocated'>,
   read: AudioLengths | null | undefined,
 ): Promise<void> {
-  if (!req.relocated || !read?.analysisMs || !read.fileMs) return
+  if (!req.relocated) return
+  if (!read?.analysisMs || !read.fileMs) {
+    window.api.logError(`relocated save of ${req.contentId} left unanswered: no read of its audio`)
+    return
+  }
   await reviewShiftedAudio(client, gridRefIn(settings, req.contentId), read)
 }

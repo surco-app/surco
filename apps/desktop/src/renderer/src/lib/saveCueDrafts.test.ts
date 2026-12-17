@@ -219,15 +219,32 @@ describe('saving every pending draft on quit, with no editor open', () => {
       keep('104', '/m/a.wav', { ...handPlaced(), relocated: [{ fromMs: 0, shiftMs: 132 }] })
       keep('105', '/m/b.wav', { ...handPlaced(), relocated: [{ fromMs: 0, shiftMs: 132 }] })
       keep('engine:7', '/m/c.wav')
+      // Answered before the save resolves: on quit the app goes as soon as it does.
       await saveAllCueDrafts(client, SETTINGS)
-      await vi.waitFor(() =>
-        expect(reviewAudio).toHaveBeenCalledWith(
-          { collection: '', contentId: '104' },
-          reviewedAudioOf(shifted),
-        ),
+      expect(reviewAudio).toHaveBeenCalledWith(
+        { collection: '', contentId: '104' },
+        reviewedAudioOf(shifted),
       )
-      await new Promise((r) => setTimeout(r, 20))
       expect(reviewAudio).toHaveBeenCalledOnce()
+    })
+
+    // Without the read it was relocated on, which audio to answer is not known: the track is
+    // left unanswered, and that leaves a trace.
+    it('logs a relocated track saved with no read to answer it on', async () => {
+      const { api, client } = setup()
+      const reviewAudio = vi.fn<Api['gridReviews']['reviewAudio']>(async () => true)
+      const logError = vi.fn<Api['logError']>()
+      api.gridReviews.reviewAudio = reviewAudio
+      api.logError = logError
+      api.cues.trackCues = vi.fn<Api['cues']['trackCues']>(async (id) => ({
+        ...READ,
+        contentId: id,
+        cues: [{ id: 'x', ms: 1000, kind: 1, color: 22 }],
+      }))
+      keep('106', '/m/a.wav', { ...handPlaced(), relocated: [{ fromMs: 0, shiftMs: 132 }] })
+      await saveAllCueDrafts(client, SETTINGS)
+      expect(reviewAudio).not.toHaveBeenCalled()
+      expect(logError).toHaveBeenCalledWith(expect.stringContaining('106'))
     })
 
     it('leaves unsaved a relocated draft of a track analysed on another audio altogether', async () => {
