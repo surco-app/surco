@@ -48,6 +48,7 @@ const plan = (over: Partial<TransferPlan> = {}): TransferPlan => ({
     unknownDisk: [],
     networkPath: [],
     readOnlyDisk: [],
+    formatRefused: [],
     unmeasuredFrom: [],
     unmeasuredTo: [],
     calls: 0,
@@ -177,6 +178,7 @@ describe('TransferModal choosing', () => {
           unknownDisk: [],
           networkPath: [],
           readOnlyDisk: [],
+          formatRefused: [],
           unmeasuredFrom: [],
           unmeasuredTo: [],
           calls: 312,
@@ -590,6 +592,15 @@ describe('TransferModal after Llevar', () => {
     expect(disk).toHaveTextContent('1 en un disco donde Surco no puede escribir')
     expect(disk).toHaveTextContent('Eco.mp3')
     expect(screen.queryByTestId('transfer-done-failed')).not.toBeInTheDocument()
+  })
+
+  it('says a track refused for its format was refused for its format', async () => {
+    const store = createTransferStore()
+    done(store, { to: 'serato', cannotAdd: { formatRefused: ['/m/Eco.opus'] } })
+    await show({ ...PLAYLISTS, to: 'serato' }, store)
+    const format = screen.getByTestId('transfer-warning-formatRefused')
+    expect(format).toHaveTextContent('1 en un formato que Serato no acepta')
+    expect(format).toHaveTextContent('Eco.opus')
   })
 
   // A green check over nothing reads as success.

@@ -57,6 +57,16 @@ describe('addsOnFor', () => {
       expect((await addsOnFor(deps())(to))('\\\\nas\\music\\a.mp3')).toBe('networkPath')
   })
 
+  // Serato takes only the formats it plays: the plan tells the others before Llevar.
+  it('tells the tracks in a format Serato does not take', async () => {
+    const adds = await addsOnFor(deps({ platform: 'darwin' }))('serato')
+    expect(adds('/Users/dj/a.opus')).toBe('formatRefused')
+    expect(adds('/Users/dj/a.aiff')).toBeNull()
+    expect(
+      (await addsOnFor(deps({ platform: 'darwin' }))('virtualdj'))('/Users/dj/a.opus'),
+    ).toBeNull()
+  })
+
   // A disk macOS mounts read-only (NTFS, a locked card, a read-only share) takes no library:
   // Serato and VirtualDJ keep a drive's tracks on the drive, the others at home.
   it('tells on a Mac the tracks on a drive Surco cannot write on, for the programs that write there', async () => {

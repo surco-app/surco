@@ -139,6 +139,7 @@ const keyOf = (path: string[]): string => path.join('\u0000')
 const CANNOT_ADD = {
   'disk-unknown': 'unknownDisk',
   'disk-read-only': 'readOnlyDisk',
+  'format-refused': 'formatRefused',
 } as const satisfies Partial<Record<RekordboxQueueNotice['code'], AddRefusal>>
 
 const NO_WARNINGS: TransferPlan['warnings'] = {
@@ -150,6 +151,7 @@ const NO_WARNINGS: TransferPlan['warnings'] = {
   unknownDisk: [],
   networkPath: [],
   readOnlyDisk: [],
+  formatRefused: [],
   unmeasuredFrom: [],
   unmeasuredTo: [],
   calls: 0,

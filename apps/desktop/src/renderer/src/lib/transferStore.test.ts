@@ -27,6 +27,7 @@ const DONE: TransferEvent = {
     unknownDisk: [],
     networkPath: [],
     readOnlyDisk: [],
+    formatRefused: [],
     unmeasuredFrom: [],
     unmeasuredTo: [],
     calls: 0,

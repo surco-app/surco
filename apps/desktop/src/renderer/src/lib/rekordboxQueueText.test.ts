@@ -610,6 +610,24 @@ describe('Serato queue text', () => {
     }
   })
 
+  it('says a track was not added to Serato for its format', () => {
+    expect(
+      rows([{ code: 'format-refused', track: 'Tengo' }], SERATO_QUEUE_WORDS)?.[0],
+    ).toMatchObject({
+      title: '1 track not added to Serato',
+      sub: "Serato doesn't take that format · Tengo",
+    })
+  })
+
+  it('says a track was not written when the database cannot take it', () => {
+    expect(
+      rows([{ code: 'library-unwritable', track: 'Tengo' }], VIRTUALDJ_QUEUE_WORDS)?.[0],
+    ).toMatchObject({
+      title: '1 track not added to VirtualDJ',
+      sub: "Couldn't write to VirtualDJ · Tengo",
+    })
+  })
+
   it('says only that a track was not added to Serato, since Serato gives no reason', () => {
     expect(rows([{ code: 'not-added', track: 'Tengo' }], SERATO_QUEUE_WORDS)?.[0]).toMatchObject({
       title: '1 track not added to Serato',

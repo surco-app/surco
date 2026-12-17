@@ -17,7 +17,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ALL_TRACKS_ID } from '../../../shared/allTracks'
 import type { DjProgram } from '../../../shared/djProgram'
-import type { TransferPlan, TransferRequest } from '../../../shared/transferPlan'
+import type { AddRefusal, TransferPlan, TransferRequest } from '../../../shared/transferPlan'
 import type { SourceNode } from '../../../shared/types'
 import { baseName } from '../lib/baseName'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
@@ -87,6 +87,8 @@ function failureText(reason: string, to: DjProgram, tr: TFunction, landed = 0): 
   }
 }
 
+const REFUSALS: AddRefusal[] = ['unknownDisk', 'networkPath', 'readOnlyDisk', 'formatRefused']
+
 const LISTED = [
   'missing',
   'unreadable',
@@ -94,6 +96,7 @@ const LISTED = [
   'unknownDisk',
   'networkPath',
   'readOnlyDisk',
+  'formatRefused',
   'unmeasuredFrom',
   'unmeasuredTo',
   'noGrid',
@@ -493,9 +496,9 @@ export function TransferModal({
     const warnings = {
       ...d.warnings,
       unreadable: [...new Set([...d.warnings.unreadable, ...d.unreadable])],
-      unknownDisk: [...new Set([...d.warnings.unknownDisk, ...(d.cannotAdd.unknownDisk ?? [])])],
-      readOnlyDisk: [...new Set([...d.warnings.readOnlyDisk, ...(d.cannotAdd.readOnlyDisk ?? [])])],
     }
+    for (const kind of REFUSALS)
+      warnings[kind] = [...new Set([...d.warnings[kind], ...(d.cannotAdd[kind] ?? [])])]
     // Laid out as the plan, so the lines both show stay where they were when Llevar was pressed.
     return frame(
       <div className="flex flex-col gap-3.5">

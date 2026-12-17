@@ -4230,6 +4230,7 @@
       "otherDrive": "Auf einem anderen Laufwerk",
       "diskUnknown": "{{program}} kennt dieses Laufwerk noch nicht",
       "diskReadOnly": "Surco kann nicht auf dieses Laufwerk schreiben",
+      "formatRefused": "{{program}} nimmt dieses Format nicht an",
       "originalKept": "{{program}} behält die Originaldatei",
       "markAgain": "In {{program}} geändert. Markiere sie erneut",
       "tooMany": "Mehr als 8 Hot Cues. Entferne eine Marke",
@@ -4308,6 +4309,8 @@
       "unknownDisk_other": "{{count}} auf einem Laufwerk, das {{program}} noch nicht kennt",
       "readOnlyDisk_one": "{{count}} auf einem Laufwerk, auf das Surco nicht schreiben kann",
       "readOnlyDisk_other": "{{count}} auf einem Laufwerk, auf das Surco nicht schreiben kann",
+      "formatRefused_one": "{{count}} in einem Format, das {{program}} nicht annimmt",
+      "formatRefused_other": "{{count}} in einem Format, das {{program}} nicht annimmt",
       "networkPath_one": "{{count}} auf einem Netzwerkpfad, den Surco noch nicht in {{program}} schreiben kann",
       "networkPath_other": "{{count}} auf einem Netzwerkpfad, den Surco noch nicht in {{program}} schreiben kann"
     },

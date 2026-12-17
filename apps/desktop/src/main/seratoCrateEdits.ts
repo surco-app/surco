@@ -623,7 +623,8 @@ export function applySeratoTrack(
         ),
       }
     const type = seratoFileType(op.path)
-    if (!op.meta || !type || !paths) return notAdded
+    if (!type) return { ...notAdded, notices: [{ code: 'format-refused', track: op.label }] }
+    if (!op.meta || !paths) return notAdded
     if (fresh) draft.write(database, EMPTY_DATABASE)
     draft.append(
       database,

@@ -495,6 +495,7 @@ function planOf(to: DjProgram, files: string[]): TransferPlan {
       unknownDisk: [],
       networkPath: [],
       readOnlyDisk: [],
+      formatRefused: [],
       unmeasuredFrom: [],
       unmeasuredTo: [],
       calls: 0,

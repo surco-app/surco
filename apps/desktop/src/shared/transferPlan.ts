@@ -33,7 +33,7 @@ export function travellingTree(
 }
 
 // Why a destination cannot take a file it does not hold yet, told before Llevar.
-export type AddRefusal = 'unknownDisk' | 'networkPath' | 'readOnlyDisk'
+export type AddRefusal = 'unknownDisk' | 'networkPath' | 'readOnlyDisk' | 'formatRefused'
 
 // drives: the letters, upper case, the destination already keeps tracks or its library on.
 // On a Mac every writer takes any disk it can write on: rekordbox and Engine store the path,
@@ -123,6 +123,7 @@ export interface TransferPlan {
     unknownDisk: string[]
     networkPath: string[]
     readOnlyDisk: string[]
+    formatRefused: string[]
     // Travel without cues or grid: the source's clock, then the destination's, is still to be
     // measured for these files; a file missing both is the source's.
     unmeasuredFrom: string[]
@@ -203,6 +204,7 @@ export function transferPlanner(input: TransferInput): {
       unknownDisk: [],
       networkPath: [],
       readOnlyDisk: [],
+      formatRefused: [],
       unmeasuredFrom: [],
       unmeasuredTo: [],
       calls: 0,

@@ -63,6 +63,7 @@ const plan = (over: Partial<TransferPlan> = {}): TransferPlan => ({
     unknownDisk: [],
     networkPath: [],
     readOnlyDisk: [],
+    formatRefused: [],
     unmeasuredFrom: [],
     unmeasuredTo: [],
     calls: 0,
@@ -535,6 +536,25 @@ describe('createTransferRunner', () => {
     })
   })
 
+  it('lists a new track refused for its format under that reason', async () => {
+    const { runner, apply, events } = setup()
+    await runner.start(plan(), 'serato')
+    await apply('serato', (op) =>
+      op.kind === 'track'
+        ? {
+            applied: false,
+            notices: [{ code: 'format-refused', track: 'b' }] as OpOutcome['notices'],
+          }
+        : {},
+    )
+    await apply('serato')
+    expect(events.at(-1)).toMatchObject({
+      cannotAdd: { formatRefused: ['/m/b.mp3'] },
+      unreadable: [],
+      failed: [],
+    })
+  })
+
   it('lists a new track whose file went missing before the write as not found, once', async () => {
     const { runner, apply, events } = setup()
     await runner.start(plan(), 'virtualdj')
@@ -779,7 +799,7 @@ describe('createTransferRunner', () => {
     const first = setup({ running: true }, saved)
     await first.runner.start(plan(), 'rekordbox')
     const stored = JSON.parse(saved.text ?? '{}')
-    for (const kind of ['unknownDisk', 'networkPath', 'readOnlyDisk'])
+    for (const kind of ['unknownDisk', 'networkPath', 'readOnlyDisk', 'formatRefused'])
       delete stored.run.warnings[kind]
     saved.text = JSON.stringify(stored)
     const next = setup({ library: first.w.library }, saved)
@@ -789,7 +809,7 @@ describe('createTransferRunner', () => {
     await next.apply('rekordbox')
     expect(next.events.at(-1)).toMatchObject({
       phase: 'done',
-      warnings: { unknownDisk: [], networkPath: [], readOnlyDisk: [] },
+      warnings: { unknownDisk: [], networkPath: [], readOnlyDisk: [], formatRefused: [] },
     })
   })
 

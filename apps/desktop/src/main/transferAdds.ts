@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import type { DjProgram } from '../shared/djProgram'
 import { type AddRefusal, addRefusal } from '../shared/transferPlan'
 import { macDriveOf } from './macDrive'
+import { seratoFileType } from './seratoDatabaseWrite'
 import type { SeratoLibraryRoot } from './seratoLibrary'
 import { traktorDriveLetters } from './traktorNml'
 import type { VirtualdjRoot } from './virtualdjLibrary'
@@ -46,6 +47,7 @@ export function addsOnFor(
     const roots = to === 'serato' ? deps.seratoRoots() : deps.virtualdjRoots()
     const scope = {}
     return (path) => {
+      if (to === 'serato' && !seratoFileType(path)) return 'formatRefused'
       const on = macDriveOf(path, deps.volumes, roots, scope)
       return on && !on.writable ? 'readOnlyDisk' : null
     }

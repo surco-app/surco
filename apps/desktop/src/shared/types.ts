@@ -1438,6 +1438,10 @@ export type RekordboxQueueNotice =
         | 'disk-unknown'
         // The file's disk is mounted read-only, so no library there can take it.
         | 'disk-read-only'
+        // The program does not play the file's format.
+        | 'format-refused'
+        // The library there is laid out in a way Surco cannot add to safely.
+        | 'library-unwritable'
         | 'cues-changed'
         | 'cues-too-many'
         | 'cues-invalid'

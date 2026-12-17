@@ -1081,7 +1081,9 @@ describe('a converted track in Serato', () => {
     expect(draft.changes().writes).toEqual([])
   })
 
-  it('skips a format Serato does not take', () => {
+  // «Could not read» sent the DJ to a file that reads fine: Serato takes only the formats it
+  // plays, and the DJ is told it is the format.
+  it('skips a format Serato does not take, for its format', () => {
     const { roots, draft } = seratoWith(['Users/dj/a.mp3'])
     expect(
       applySeratoTrack(
@@ -1091,7 +1093,7 @@ describe('a converted track in Serato', () => {
         NOW,
         NO_VOLUMES,
       ).notices[0].code,
-    ).toBe('not-added')
+    ).toBe('format-refused')
   })
 
   it('adds a file Serato does not have when the conversion chose crates for it, since a crate row needs its database entry', () => {

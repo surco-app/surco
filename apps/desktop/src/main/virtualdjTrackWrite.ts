@@ -224,7 +224,10 @@ export function applyVirtualdjTrack(
   // The songs added before this one spell their paths after the ones held, so the database
   // as read spells this one the same.
   const path = virtualdjStoredPath(root, file, held.xml)
-  if (!virtualdjTakesSongs(held.xml) || held.stored.has(path)) return notAdded
+  // Held under another spelling of the drive's name: already there.
+  if (held.stored.has(path)) return done
+  if (!virtualdjTakesSongs(held.xml))
+    return { ...notAdded, notices: [{ code: 'library-unwritable', track: op.label }] }
   if (empty !== undefined) draft.write(virtualdjDatabaseOf(root), empty)
   draft.append(
     virtualdjDatabaseOf(root),

@@ -299,6 +299,47 @@ describe('applyVirtualdjBatch with a converted track', () => {
     ).toEqual(['D:/a.flac', 'D:/b.flac'])
   })
 
+  // «Could not read» sent the DJ to a file that reads fine: the database already holds the
+  // track under the drive's spelling, so there is nothing left to add.
+  it('takes a track the drive database already holds under another spelling of the drive as there', () => {
+    const lib = library()
+    const volume = lib.drive(
+      'USB',
+      `<?xml version="1.0" encoding="UTF-8"?>\r\n<VirtualDJ_Database Version="2026">\r\n <Song FilePath="D:/a.flac" FileSize="3" Flag="268435456">\r\n </Song>\r\n${CLOSE}`,
+    )
+    writeFileSync(join(volume, 'a.flac'), 'abc')
+    const draft = createVirtualdjDraft()
+    const outcome = applyVirtualdjTrack(
+      draft,
+      added(join(lib.volumes, 'usb', 'a.flac')),
+      lib.roots(),
+      lib.volumes,
+    )
+    expect(outcome).toMatchObject({ applied: true, notices: [] })
+    expect(draft.changes()).toEqual([])
+  })
+
+  // A database Surco cannot add to safely (no closing tag, or not in VirtualDJ's CRLF) is no
+  // fault of the file: the DJ is told the write did not happen, not that the file is unreadable.
+  it('says a track was not written when its database cannot take a song, not that it was unreadable', () => {
+    const lib = library()
+    const volume = lib.drive(
+      'USB',
+      '<?xml version="1.0" encoding="UTF-8"?>\n<VirtualDJ_Database Version="2026">\n',
+    )
+    writeFileSync(join(volume, 'a.flac'), 'abc')
+    const outcome = applyVirtualdjTrack(
+      createVirtualdjDraft(),
+      added(join(volume, 'a.flac')),
+      lib.roots(),
+      lib.volumes,
+    )
+    expect(outcome).toMatchObject({
+      applied: false,
+      notices: [{ code: 'library-unwritable' }],
+    })
+  })
+
   // A disk macOS mounts read-only (NTFS, a locked card, a read-only share) failed the write of
   // the whole batch, the boot disk's tracks with it: only its own tracks are refused.
   it('refuses only the tracks on a drive Surco cannot write on, for that drive', async () => {

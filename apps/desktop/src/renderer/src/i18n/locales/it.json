@@ -4230,6 +4230,7 @@
       "otherDrive": "Su un altro disco",
       "diskUnknown": "{{program}} non conosce ancora questo disco",
       "diskReadOnly": "Surco non può scrivere su questo disco",
+      "formatRefused": "{{program}} non accetta questo formato",
       "originalKept": "{{program}} tiene il file originale",
       "markAgain": "Cambiati in {{program}}. Rimettili",
       "tooMany": "Più di 8 hot cue. Togli un segno",
@@ -4308,6 +4309,8 @@
       "unknownDisk_other": "{{count}} su un disco che {{program}} non conosce ancora",
       "readOnlyDisk_one": "{{count}} su un disco dove Surco non può scrivere",
       "readOnlyDisk_other": "{{count}} su un disco dove Surco non può scrivere",
+      "formatRefused_one": "{{count}} in un formato che {{program}} non accetta",
+      "formatRefused_other": "{{count}} in un formato che {{program}} non accetta",
       "networkPath_one": "{{count}} su un percorso di rete che Surco non sa ancora scrivere in {{program}}",
       "networkPath_other": "{{count}} su un percorso di rete che Surco non sa ancora scrivere in {{program}}"
     },
