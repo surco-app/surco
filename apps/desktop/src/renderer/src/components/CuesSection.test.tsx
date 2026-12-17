@@ -1306,6 +1306,30 @@ describe('CuesSection', () => {
       )
     })
 
+    // Traktor has seven hot cue letters: a flow asking for eight places seven there, and the
+    // row draws and counts the seven, never the eight it asked for.
+    it('counts only the hot cues the program holds for a flow that asks for more', async () => {
+      const TRAKTOR = 'traktor:HD/:m/:e.wav'
+      const eight: CueFlow = {
+        ...ONE_AT_32,
+        id: 'eight',
+        name: 'Ocho',
+        rules: [{ ...ONE_AT_32.rules[0], bars: 8, repeat: 4, when: 'always' }],
+      }
+      setup(
+        { ...READ, contentId: TRAKTOR },
+        null,
+        { cueFlows: [eight], activeCueFlow: 'eight' },
+        {},
+        { cue: { contentId: TRAKTOR, path: '/m/e.wav', label: 'Gowan' } },
+      )
+      await ready()
+      fireEvent.click(screen.getByTestId('cues-flow'))
+      expect(screen.getByTestId('cues-flow-option-eight-hots')).toHaveTextContent('7')
+      expect(screen.getAllByTestId(/^cues-flow-option-eight-hot-/)).toHaveLength(7)
+      expect(row('eight')).toHaveAccessibleName('Ocho. 2 CALLs, 7 hot cues')
+    })
+
     it('names a flow of the DJ by its name and counts, with no line it could not keep', async () => {
       setup(READ, null, {
         cueFlows: [{ ...ONE_AT_32, id: 'own', name: 'Subidón' }],
