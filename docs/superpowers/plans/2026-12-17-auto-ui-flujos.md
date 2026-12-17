@@ -76,6 +76,7 @@
 
 **Files:** `CuesSection.tsx` and the proposal rendering on the waves.
 
+- [ ] The button that opens the flow picker has one fixed width whatever the flow's name (the name truncates inside it, full name in its aria-label), and the toolbar never wraps to a second line when the flow changes. Measured in the compiled app on 17/12: the button went from 75 to 149 px with the name and four of the eight flows pushed Auto mark to a second line, moving the wave 40 px; the picker was also seen closing by itself right after such a shift, check it is gone.
 - [ ] The Auto mark button keeps one width in idle, working and proposals («N · accept · remove» in the same box); no extra bar pushes the wave in the folded layout.
 - [ ] Proposals are outlined, own cues filled; an unsure one is dashed with its time between «¿?»; each carries one reason line; remove comes first and is the larger target; one tap removes it and the count updates.
 - [ ] Tests for each, and that accepting or discarding leaves the layout's boxes unchanged.
