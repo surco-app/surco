@@ -211,6 +211,15 @@ export function isUsbProgram(program: DjProgram): program is UsbProgram {
   return SOURCE_PROGRAMS[program].usb
 }
 
+// The rail's own list is the rule: a program turned off in Settings or not found is not drawn
+// there, so it is not offered as a destination either.
+export function takeTargetsOf(
+  from: DjProgram,
+  railSources: readonly PlaylistSource[],
+): DjProgram[] {
+  return railSources.filter((s): s is DjProgram => s !== 'appleMusic' && s !== from)
+}
+
 export function canEdit(
   sourceEdit: SourceEdit | null,
   kind: RekordboxPlaylistEdit['kind'],

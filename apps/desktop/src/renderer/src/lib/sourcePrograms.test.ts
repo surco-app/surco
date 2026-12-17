@@ -13,6 +13,7 @@ import {
   programEditsOf,
   SOURCE_PROGRAMS,
   SOURCE_READ,
+  takeTargetsOf,
 } from './sourcePrograms'
 
 describe('SOURCE_READ reads each DJ program’s tab through window.api.dj, naming the program', () => {
@@ -520,5 +521,23 @@ describe('programEditsOf', () => {
       expect(programEditsOf(ctx('rekordbox', { browser: none })).treeUsbProgram).toBeNull()
       expect(programEditsOf(ctx('serato', { browser: none })).treeUsbProgram).toBeNull()
     })
+  })
+})
+
+describe('takeTargetsOf', () => {
+  it('does not offer a program turned off in Settings as a destination, as the rail does not draw it', () => {
+    const railSources = ['appleMusic', 'rekordbox', 'traktor'] as const
+    expect(takeTargetsOf('rekordbox', railSources)).toEqual(['traktor'])
+  })
+
+  it('offers nothing when the program is the only one on the rail', () => {
+    expect(takeTargetsOf('rekordbox', ['rekordbox'])).toEqual([])
+  })
+
+  it('keeps the rail order and leaves Music out, which cannot receive a library', () => {
+    expect(takeTargetsOf('traktor', ['appleMusic', 'rekordbox', 'traktor', 'serato'])).toEqual([
+      'rekordbox',
+      'serato',
+    ])
   })
 })
