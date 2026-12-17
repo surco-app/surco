@@ -28,7 +28,7 @@ const TAIL_BEATS = 2
 // decimals stores every fit as something new, so this never matches there.
 const storedMs = (ms: number): number => Math.round(ms)
 
-const storesTheSame = (stored: number[], beats: number[]): boolean => {
+export const storesTheSame = (stored: number[], beats: number[]): boolean => {
   if (Math.abs(stored.length - beats.length) > TAIL_BEATS) return false
   const shared = Math.min(stored.length, beats.length)
   for (let i = 0; i < shared; i++) if (storedMs(beats[i]) !== stored[i]) return false

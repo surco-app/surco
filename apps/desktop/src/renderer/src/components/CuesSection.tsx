@@ -173,6 +173,7 @@ import {
   judgeAuto,
   leftForTempo,
   splitsOneTempo,
+  storesTheSame,
   worstMsOf,
 } from '../lib/gridAdjust'
 import { auditCheckOf } from '../lib/gridAuditCheck'
@@ -2170,9 +2171,19 @@ function Editing({
     keepSaid(told)
   }
   // Said of the grid it judged: once the track or the grid changes it is about nothing on screen.
-  // Told by value, as the grid the editor opens on after a save is that grid read back.
+  // Told by value, as the grid the editor opens on after a save is that grid read back. rekordbox
+  // keeps each beat as a whole millisecond, so what it read back is the grid judged when it
+  // stores the very beats that grid rounds to, as the judgement weighs a save.
+  const readBackOf = (told: EditableGrid) =>
+    rekordboxGrid &&
+    sameGrid(state.grid, programGrid) &&
+    storesTheSame(
+      programBeats,
+      gridBeats(told, read.durationMs).map((b) => b.ms),
+    )
   const said =
-    autoSaid?.contentId === cue.contentId && sameGrid(autoSaid.grid, state.grid)
+    autoSaid?.contentId === cue.contentId &&
+    (sameGrid(autoSaid.grid, state.grid) || readBackOf(autoSaid.grid))
       ? autoSaid.result
       : null
   // What Cuadrar says beside it. How far off the beats the grid reads is the check already

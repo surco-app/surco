@@ -414,13 +414,15 @@ describe('Auto saving the grid it fitted', () => {
 
   // The DJ needs to see that the grid changed and by how much. The save opens the editor again
   // on what the program holds, and the slot still says it while that is the grid Cuadrar left.
-  it('tells the adjustment beside Cuadrar, and still once the editor opens on what was saved', async () => {
+  it('tells the adjustment beside Cuadrar, and still once the editor opens on what rekordbox saved', async () => {
     let taken = 0
     const save = vi.fn<Api['cues']['save']>(async () => {
       taken++
       return { skipped: [] }
     })
-    setup(LATE, () => (taken > 0 ? FITTED : READ), save)
+    // The fit lands between milliseconds and rekordbox keeps each beat as a whole one, so the
+    // grid the editor reads back is the fit rounded, not the fit.
+    setup({ bpm: 120, firstMs: 46.4 }, () => (taken > 0 ? FITTED : READ), save)
     await fitted()
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeEnabled())
