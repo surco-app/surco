@@ -112,6 +112,7 @@ import {
   useAutoSavedGrid,
 } from '../lib/autoSavedGrid'
 import type { CueActions } from '../lib/commands'
+import { mapWithConcurrency } from '../lib/concurrency'
 import { type DetailSource, detailSourceOf } from '../lib/cueDetail'
 import { forgetStaleDrafts } from '../lib/cueDrafts'
 import { flowName } from '../lib/cueFlowName'
@@ -423,6 +424,7 @@ const MAX_JUMP_FRAME_S = 0.05
 // mounted anew on folding or opening full screen knows nothing of a Save all still handing
 // over, and its own save handed over first, so the older counts landed after it.
 let handingOver: Promise<void> = Promise.resolve()
+const CHECKS_AT_ONCE = 4
 
 function useCueSaveEcho(cue: { contentId: string; path: string }): {
   saved: boolean
@@ -2499,9 +2501,10 @@ function Editing({
       const sent = mine.filter((r) => !r.provisional && !unsaved.has(r.contentId))
       // Each check waits for its own track's writes only, so a track turned down is kept and
       // told at once and not after the slowest of the lot. Told on that track alone: the open
-      // one, taken, would read as not saved.
-      await Promise.all(
-        sent.map(async (r) => {
+      // one, taken, would read as not saved. Four at a time: each reads the whole track in the
+      // main process. One that fails is logged and leaves the rest to finish their own.
+      await mapWithConcurrency(sent, CHECKS_AT_ONCE, async (r) => {
+        try {
           const left = {
             grid: r.grid ?? null,
             cues: r.wanted.map(({ ms, kind }) => ({ ms, kind })),
@@ -2515,8 +2518,10 @@ function Editing({
           if (taken !== false) return
           const shown = r.contentId === cue.contentId ? draft : kept.get(r.contentId)
           if (shown) keepRefused(r.contentId, shown, r)
-        }),
-      )
+        } catch (error) {
+          window.api.logError(String(error))
+        }
+      })
     } finally {
       keepSavingAll(false)
     }

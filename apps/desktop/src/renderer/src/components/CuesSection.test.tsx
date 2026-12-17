@@ -742,6 +742,35 @@ describe('CuesSection', () => {
     expect(onSaved.mock.calls[0][0].map((x: { contentId: string }) => x.contentId)).toEqual(['103'])
   })
 
+  // Each check reads the whole track in the main process, rekordbox's database and analysis
+  // files included, so a large lot checked all at once would stall the app.
+  it('checks at most four tracks of Save all at a time', async () => {
+    keepUnopened(['104', '105', '106', '107', '108'])
+    const held: (() => void)[] = []
+    const settle = vi.fn<Api['cues']['settle']>(
+      () =>
+        new Promise<void>((resolve) => {
+          held.push(resolve)
+        }),
+    )
+    setup(READ, null, undefined, { cues: { ...liveCuesOfRead().cues, settle } })
+    await ready()
+    saveAll()
+    await waitFor(() => expect(settle).toHaveBeenCalledTimes(4))
+    await act(() => new Promise((r) => setTimeout(r, 20)))
+    expect(settle).toHaveBeenCalledTimes(4)
+    await act(async () => held[0]())
+    await waitFor(() => expect(settle).toHaveBeenCalledTimes(5))
+    await act(async () => {
+      for (const resolve of held) resolve()
+    })
+    await waitFor(() => expect(settle).toHaveBeenCalledTimes(6))
+    await act(async () => {
+      for (const resolve of held) resolve()
+    })
+    await waitFor(() => expect(screen.getByTestId('cues-save-more')).toBeEnabled())
+  })
+
   // The open track is mounted anew once its read shows the save, and that editor knew nothing
   // of the checks still running: Save all opened again there and wrote the lot a second time.
   it('keeps Save all busy until every track is checked, even in the editor mounted anew on the saved track', async () => {
