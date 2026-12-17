@@ -357,8 +357,9 @@ describe('transferPlanner', () => {
     expect(plan.warnings.ambiguous).toEqual(['/m/twice.m4a'])
   })
 
-  // One file with a clock still to measure must not hold back the rest of the selection.
-  it('a track on a clock still to measure is skipped and listed, and the rest goes', () => {
+  // A cue on a clock still to measure could land off the beat, but the track itself belongs in
+  // the set: leaving it out of the playlist broke the DJ's order for one missing measurement.
+  it('a new track on a clock still to measure travels without cues or grid and keeps its place in the playlist', () => {
     const plan = planTransfer(
       input({
         tracks: [track('/m/a.m4a', { leadTo: null }), track('/m/b.wav')],
@@ -366,9 +367,13 @@ describe('transferPlanner', () => {
       }),
     )
     expect(plan.warnings.unmeasuredTo).toEqual(['/m/a.m4a'])
-    expect(plan.added.map((t) => t.path)).toEqual(['/m/b.wav'])
-    expect(plan.counts.tracks).toBe(1)
-    expect(plan.playlists[0].tracks).toEqual(['/m/b.wav'])
+    expect(plan.added).toEqual([
+      { path: '/m/a.m4a', wanted: [], bare: true },
+      expect.objectContaining({ path: '/m/b.wav' }),
+    ])
+    expect(plan.counts.tracks).toBe(2)
+    expect(plan.playlists[0].tracks).toEqual(['/m/a.m4a', '/m/b.wav'])
+    expect(plan.warnings.noGrid).not.toContain('/m/a.m4a')
   })
 
   // Replacing a playlist without a track the program already holds would take it out of the set.

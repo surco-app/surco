@@ -4298,8 +4298,8 @@
       "slots_other": "{{count}} hot cue non entrano in {{program}}",
       "unreadable_one": "{{count}} non leggibile",
       "unreadable_other": "{{count}} non leggibili",
-      "unmeasured_one": "{{count}} senza misura dell'orologio di {{program}}",
-      "unmeasured_other": "{{count}} senza misura dell'orologio di {{program}}",
+      "unmeasured_one": "{{count}} senza cue · orologio di {{program}} non misurato",
+      "unmeasured_other": "{{count}} senza cue · orologio di {{program}} non misurato",
       "unanalysed_one": "{{count}} in {{program}} senza cue finché non lo analizza",
       "unanalysed_other": "{{count}} in {{program}} senza cue finché non li analizza"
     },

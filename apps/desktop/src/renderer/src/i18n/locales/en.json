@@ -4298,8 +4298,8 @@
       "slots_other": "{{count}} hot cues don't fit in {{program}}",
       "unreadable_one": "{{count}} couldn't be read",
       "unreadable_other": "{{count}} couldn't be read",
-      "unmeasured_one": "{{count}} not measured on {{program}}'s clock yet",
-      "unmeasured_other": "{{count}} not measured on {{program}}'s clock yet",
+      "unmeasured_one": "{{count}} without cues · {{program}}'s clock not measured yet",
+      "unmeasured_other": "{{count}} without cues · {{program}}'s clock not measured yet",
       "unanalysed_one": "{{count}} in {{program}} without cues until it analyses it",
       "unanalysed_other": "{{count}} in {{program}} without cues until it analyses them"
     },

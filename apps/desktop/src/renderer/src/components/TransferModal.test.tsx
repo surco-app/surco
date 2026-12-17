@@ -236,9 +236,10 @@ describe('TransferModal choosing', () => {
     expect(text.indexOf('nuevas')).toBeLessThan(text.indexOf('sin cues'))
   })
 
-  // One file on a clock still to measure stays behind; the rest of the selection goes. Each
-  // program missing a clock is named for its own files.
-  it('lists the files whose clock is not measured yet, per program, and still lets the rest go', async () => {
+  // A file on a clock still to measure travels without its cues, and the line says so before
+  // Llevar: the DJ must not find it in the set expecting the cues he set. Each program missing
+  // a clock is named for its own files.
+  it('says the files whose clock is not measured yet travel without cues, per program, and still lets them go', async () => {
     transfer.plan.mockResolvedValue(
       plan({
         warnings: {
@@ -250,10 +251,10 @@ describe('TransferModal choosing', () => {
     )
     await show({ ...PLAYLISTS, to: 'engine' })
     const from = screen.getByTestId('transfer-warning-unmeasuredFrom')
-    expect(from).toHaveTextContent('1 sin medir el reloj de Traktor')
+    expect(from).toHaveTextContent('1 sin cues · reloj de Traktor sin medir')
     expect(from).toHaveTextContent('Eco.m4a')
     const to = screen.getByTestId('transfer-warning-unmeasuredTo')
-    expect(to).toHaveTextContent('1 sin medir el reloj de Engine DJ')
+    expect(to).toHaveTextContent('1 sin cues · reloj de Engine DJ sin medir')
     expect(to).toHaveTextContent('Duna.mp3')
     expect(screen.getByTestId('transfer-start')).toBeEnabled()
   })

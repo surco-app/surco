@@ -93,8 +93,8 @@ export interface TransferPlan {
     noGrid: string[]
     // Travel without cues until the destination analyses them.
     unanalysed: string[]
-    // Stay behind: the source's clock, then the destination's, is still to be measured for
-    // these files; a file missing both is the source's.
+    // Travel without cues or grid: the source's clock, then the destination's, is still to be
+    // measured for these files; a file missing both is the source's.
     unmeasuredFrom: string[]
     unmeasuredTo: string[]
     calls: number
@@ -211,6 +211,7 @@ export function transferPlanner(input: TransferInput): {
       if (source.leadFrom === null) plan.warnings.unmeasuredFrom.push(source.path)
       else plan.warnings.unmeasuredTo.push(source.path)
       if (there) held.push(source.path)
+      else plan.added.push({ path: source.path, wanted: [], bare: true })
       return
     }
     const shiftMs = source.leadTo - source.leadFrom

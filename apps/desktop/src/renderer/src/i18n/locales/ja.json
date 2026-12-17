@@ -4298,8 +4298,8 @@
       "slots_other": "{{count}} 件のホットキューは {{program}} に入りきりません",
       "unreadable_one": "{{count}} 件を読み込めませんでした",
       "unreadable_other": "{{count}} 件を読み込めませんでした",
-      "unmeasured_one": "{{count}} 件は {{program}} のクロックが未測定",
-      "unmeasured_other": "{{count}} 件は {{program}} のクロックが未測定",
+      "unmeasured_one": "{{count}} 件はキューなし · {{program}} のクロックが未測定",
+      "unmeasured_other": "{{count}} 件はキューなし · {{program}} のクロックが未測定",
       "unanalysed_one": "{{count}} 件は {{program}} で解析されるまでキューなし",
       "unanalysed_other": "{{count}} 件は {{program}} で解析されるまでキューなし"
     },
