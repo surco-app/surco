@@ -15,7 +15,7 @@ La rejilla automática y Auto marcar son lo que distingue a Surco. El dueño tuv
 
 ## Lo que no se hace
 
-- Detección nueva (salida por energía, voz, bucles). El motor de reglas solo gana las piezas opcionales que piden los flujos nuevos, el último compás que suena, ningún cue después de que acabe la música, una racha de frases iguales contada una vez y un cue de inicio que deja como está el que ya tiene la pista.
+- Detección nueva (salida por energía, voz, bucles). El motor de reglas solo gana las piezas opcionales que piden los flujos nuevos, ningún cue después del último golpe que suena, una racha de frases iguales contada una vez y un cue de inicio que deja como está el que ya tiene la pista. Surco no mide dónde acaba la música.
 - Cambiar lo que miden o deciden la rejilla y el lote. Solo cambia cómo se enseña, salvo la regla del lote de cues de abajo.
 - Cambiar el flujo activo de quien ya tiene Surco instalado.
 
@@ -39,6 +39,7 @@ La rejilla automática y Auto marcar son lo que distingue a Surco. El dueño tuv
 - «Frases de rekordbox» pone también el CALL de cada drop.
 - En «Frases de rekordbox» la marca del outro es un hot cue, el rojo de la salida, y no un CALL.
 - En «Entrada y salida» el cue anterior al drop es el de 16 compases.
+- La salida de «Entrada y salida» es el hot cue rojo donde empieza el outro de rekordbox, con la misma regla que «Frases de rekordbox». Sin frases de rekordbox, o en otro programa, no hay salida y nada lo avisa.
 - Auto marcar: botón de ancho fijo que pasa a «N · aceptar · quitar» en el mismo sitio, propuestas en contorno y cues propios rellenos, quitar primero y más grande, un motivo por propuesta, dudosa con línea discontinua y la hora entre «¿?».
 - Los textos nuevos van en los ocho idiomas, con tuteo.
 
