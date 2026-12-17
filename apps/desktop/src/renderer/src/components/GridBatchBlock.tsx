@@ -180,8 +180,13 @@ export function GridBatchBlock({
   const adjust = () => void runGridBatch(queryClient, offTargets, settings)
   const checkAgain = async () => {
     setChecked(0)
-    await readGridsAgain(queryClient, ids, setChecked)
-    setChecked(null)
+    try {
+      await readGridsAgain(queryClient, ids, setChecked)
+    } catch (error) {
+      window.api.logError(String(error))
+    } finally {
+      setChecked(null)
+    }
   }
   const save = () =>
     runGridAction(async () => {

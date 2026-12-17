@@ -317,6 +317,18 @@ describe('Grid over several selected tracks', () => {
     expect(screen.getByTestId('grid-batch-check-again')).toBeEnabled()
   })
 
+  // A check that broke halfway must not leave the block counting forever, with Adjust off.
+  it('gives the word back, and logs why, when checking again breaks', async () => {
+    const logError = vi.fn()
+    readGridsAgain.mockRejectedValueOnce(new Error('library gone'))
+    setup()
+    window.api.logError = logError
+    fireEvent.click(screen.getByTestId('grid-batch-check-again'))
+    expect(await screen.findByTestId('grid-batch-check-again')).toBeEnabled()
+    expect(logError).toHaveBeenCalledWith(expect.stringContaining('library gone'))
+    expect(screen.getByTestId('grid-batch-adjust')).toBeEnabled()
+  })
+
   it('checks nothing again while measuring or while a batch runs, so two readings never cross', () => {
     setup({ checks: { '201': LATE, '202': undefined, '203': ON_BEATS } })
     expect(screen.getByTestId('grid-batch-check-again')).toBeDisabled()
