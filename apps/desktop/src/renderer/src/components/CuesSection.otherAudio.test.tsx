@@ -314,6 +314,21 @@ describe('the editor on a track whose program analysed another audio', () => {
     expect(screen.queryByTestId('grid-review-done')).toBeNull()
   })
 
+  // Cuadrar's slot says «Other audio» in words wherever it has room, read from the same width
+  // as the notice's, so there the pill gives way and the line that mends it stays.
+  it('lets the pill give way to the slot beside Cuadrar, in both editors', async () => {
+    setup()
+    await ready()
+    await screen.findByTestId('grid-review-notice')
+    expect(screen.getByTestId('cues-fit-grid-slot')).toHaveAttribute('data-kind', 'otherAudio')
+    expect(screen.getByTestId('grid-review-notice').parentElement).toHaveClass('@container')
+    expect(screen.getByTestId('grid-review-pill')).toHaveClass('@[732px]:hidden')
+    expect(screen.getByTestId('grid-review-line').className).not.toMatch(/:hidden/)
+    await maximize()
+    await screen.findByTestId('grid-review-notice')
+    expect(screen.getByTestId('grid-review-pill')).toHaveClass('min-[1528px]:hidden')
+  })
+
   it('tells it in the notices of the full editor too', async () => {
     setup()
     await maximize()

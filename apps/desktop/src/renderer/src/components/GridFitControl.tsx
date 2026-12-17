@@ -126,12 +126,19 @@ function Glyph({ icon, testid }: { icon: GridResultIcon; testid?: string }): Rea
 // 176 and the gaps 24, after the title's 50 and its gap of 12, and the help and maximize with
 // their gaps taking 64 off the right: a 732 px header. A flow the DJ named longer wraps as in
 // main.
+// `told`: what gives way wherever the slot says it in words, as a notice's line that would say
+// it again.
 export const SLOT_ROOM = {
   full: {
     slot: 'w-3 min-[1268px]:max-[1295px]:w-[176px] min-[1528px]:w-[176px]',
     words: 'hidden min-[1268px]:max-[1295px]:inline min-[1528px]:inline',
+    told: 'min-[1268px]:max-[1295px]:hidden min-[1528px]:hidden',
   },
-  folded: { slot: 'w-3 @[732px]:w-[176px]', words: 'hidden @[732px]:inline' },
+  folded: {
+    slot: 'w-3 @[732px]:w-[176px]',
+    words: 'hidden @[732px]:inline',
+    told: '@[732px]:hidden',
+  },
 }
 
 // Cuadrar and the slot beside it that says what came of it, the same in both editors. Neither

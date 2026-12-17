@@ -39,7 +39,10 @@ const aside: GridReviewEntry = {
   state: { kind: 'aside', reason: { kind: 'tempo', heardBpm: 126, programBpm: 63 } },
 }
 
-function show(entry: GridReviewEntry, over: { busy?: boolean; notBack?: boolean } = {}) {
+function show(
+  entry: GridReviewEntry,
+  over: { busy?: boolean; notBack?: boolean; told?: boolean; folded?: boolean } = {},
+) {
   const onBack = vi.fn()
   const onDone = vi.fn()
   render(
@@ -47,6 +50,8 @@ function show(entry: GridReviewEntry, over: { busy?: boolean; notBack?: boolean 
       entry={entry}
       busy={over.busy ?? false}
       notBack={over.notBack ?? false}
+      told={over.told ?? false}
+      folded={over.folded ?? false}
       onBack={onBack}
       onDone={onDone}
     />,
@@ -111,5 +116,40 @@ describe('GridReviewNotice', () => {
       '1 could not be put back because it changed since',
     )
     expect(screen.queryByTestId('grid-review-line')).toBeNull()
+  })
+
+  // Said twice on screen is said once too many. Where Cuadrar's slot tells the same reason in
+  // words the line gives way, and the pill stays to name what Reviewed answers. Where the slot
+  // keeps only its icon, the line is still the only words for the reason, so it stays there.
+  it.each([
+    ['full screen', false, ['min-[1268px]:max-[1295px]:hidden', 'min-[1528px]:hidden']],
+    ['folded', true, ['@[732px]:hidden']],
+  ])('lets the line give way where the slot beside Cuadrar tells it, %s', (_name, folded, gone) => {
+    show(aside, { told: true, folded })
+    expect(screen.getByTestId('grid-review-line')).toHaveClass(...gone)
+    expect(screen.getByTestId('grid-review-pill')).not.toHaveClass(...gone)
+    expect(screen.getByTestId('grid-review-done')).toBeEnabled()
+    expect(screen.getByTestId('grid-review-notice')).toHaveAccessibleName(
+      'Surco hears 126 BPM and rekordbox says 63',
+    )
+  })
+
+  it('keeps the line where the slot tells something else', () => {
+    show(aside)
+    expect(screen.getByTestId('grid-review-line').className).not.toMatch(/:hidden/)
+  })
+
+  // The slot says «Other audio» in words wherever it has room, so there the pill would say it a
+  // second time; what mends it, analysing again in the program, is only in the line.
+  it('lets the other-audio pill give way where the slot says it, and keeps what mends it', () => {
+    show({ ...aside, state: { kind: 'aside', reason: { kind: 'otherAudio' } } }, { told: true })
+    expect(screen.getByTestId('grid-review-pill')).toHaveClass(
+      'min-[1268px]:max-[1295px]:hidden',
+      'min-[1528px]:hidden',
+    )
+    expect(screen.getByTestId('grid-review-line').className).not.toMatch(/:hidden/)
+    expect(screen.getByTestId('grid-review-line')).toHaveTextContent(
+      'Analyse it again in rekordbox',
+    )
   })
 })

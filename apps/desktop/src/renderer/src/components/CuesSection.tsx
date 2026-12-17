@@ -2387,12 +2387,18 @@ function Editing({
     setSaveFailed(put === null || put.failed)
     setGridNotBack(put !== null && put.skipped.length > 0)
   }
+  // What Cuadrar's slot says in this layout, so the notice leaves out what it would say again.
+  const slotKind = gridViewWhile(
+    maximized ? measuringFit || judgingShown : fitPending || measuringFit || judgingShown,
+  ).kind
   // The notice goes with its entry, so the editor takes the focus back while it still can.
   const gridNotice = otherAudio ? (
     <GridReviewNotice
       entry={{ contentId: cue.contentId, at: 0, state: OTHER_AUDIO_ASIDE }}
       busy={saving}
       notBack={gridNotBack}
+      told
+      folded={!maximized}
       canGoBack={otherAudioBack !== undefined}
       onBack={() => {
         focusEditor()
@@ -2406,6 +2412,8 @@ function Editing({
         entry={gridReview}
         busy={saving}
         notBack={gridNotBack}
+        told={gridReview.state.kind === 'aside' && gridReview.state.reason.kind === slotKind}
+        folded={!maximized}
         onBack={() => {
           focusEditor()
           void putReviewedGridBack()
@@ -3315,7 +3323,8 @@ function Editing({
       ) : (
         <>
           <div data-testid="cues-bars-layer" {...handoff}>
-            {gridNotice && <div className="mb-2">{gridNotice}</div>}
+            {/* Its own width tells where Cuadrar's slot has room for its words (SLOT_ROOM). */}
+            {gridNotice && <div className="@container mb-2">{gridNotice}</div>}
             {reviewBar}
             {offGridBar}
           </div>
