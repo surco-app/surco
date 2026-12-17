@@ -826,6 +826,41 @@ describe('Cues over several selected tracks', () => {
     expect(screen.getByTestId('cues-batch-flow-option-mix-in-3x64-calls')).toHaveTextContent('2')
   })
 
+  // A selection mixing programs is marked with each track's own slots, and one drawing cannot
+  // show them all: it never draws a mark some track of the selection would not get.
+  describe('on a selection that mixes rekordbox and Traktor', () => {
+    const MIXED = [
+      { contentId: '103', path: '/m/a.wav', label: 'Maniac' },
+      { contentId: 'traktor:HD/:m/:b.wav', path: '/m/b.wav', label: 'Summer Sky' },
+    ]
+    const eight: CueFlow = {
+      ...ONE_AT_32,
+      id: 'eight',
+      name: 'Ocho',
+      rules: [{ ...ONE_AT_32.rules[0], bars: 8, repeat: 4, when: 'always' }],
+    }
+
+    it('draws no CALL beside the hot cues, as Traktor places none', () => {
+      setup({}, MIXED)
+      fireEvent.click(screen.getByTestId('cues-batch-flow'))
+      expect(screen.getByTestId('cues-batch-flow-option-mix-in-3x64-calls')).toHaveTextContent('2')
+      expect(screen.getByTestId('cues-batch-flow-option-mix-in-3x64-hots')).toHaveTextContent('6')
+    })
+
+    it('draws only the seven hot cues Traktor holds of a flow asking for eight', () => {
+      setup({}, MIXED).changeSettings({ cueFlows: [...KEPT, eight] })
+      fireEvent.click(screen.getByTestId('cues-batch-flow'))
+      expect(screen.getByTestId('cues-batch-flow-option-eight-hots')).toHaveTextContent('7')
+      expect(screen.queryByTestId('cues-batch-flow-option-eight-hot-H')).toBeNull()
+    })
+
+    it('leaves a selection only in rekordbox as rekordbox places it', () => {
+      setup()
+      fireEvent.click(screen.getByTestId('cues-batch-flow'))
+      expect(screen.getByTestId('cues-batch-flow-option-mix-in-3x64-calls')).toHaveTextContent('8')
+    })
+  })
+
   // Going through the tracks one by one to accept was the chore: one click accepts every
   // proposal, as cues waiting to be saved, so any of them can still be opened and adjusted.
   it('accepts every proposal of the selection at once and leaves the cues unsaved', async () => {
