@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type Database from 'better-sqlite3-multiple-ciphers'
 import log from 'electron-log/main'
 import type { CueFlow } from '../shared/cueFlows'
-import { diffCues, findDrops, flowOutcome, isEmptyChange } from '../shared/cueRules'
+import { BEATS_PER_BAR, diffCues, findDrops, flowOutcome, isEmptyChange } from '../shared/cueRules'
 import { CUE_SLOTS } from '../shared/cueSlots'
 import { rekordboxShareDir } from './rekordboxArtwork'
 import { readTrackCues } from './rekordboxCues'
@@ -29,12 +29,18 @@ export function completableOps(
   const info = db.prepare(
     `SELECT FolderPath, Title FROM djmdContent WHERE ID = ? AND coalesce(rb_local_deleted, 0) = 0`,
   )
+  const newFlow = flow.rules.some((r) => r.inMusic || r.firstOfRun || r.keepsCue)
   const ops: CuesOp[] = []
   for (const contentId of ids) {
     const row = info.get(contentId) as { FolderPath: string; Title: string | null } | undefined
     if (!row) continue
     const read = readTrackCues(db, shareDir, contentId, { wave: false })
     if (!read?.analysed) continue
+    // rekordbox leaves a CALL in the first bar of every track it analyses. The new flows place
+    // cues that need no drop (a start, the outro, a cue after the first beat taken as a drop), so
+    // that CALL alone would have them write to every analysed track of the library on close.
+    const firstBarEnd = read.grid[BEATS_PER_BAR]?.ms ?? Number.POSITIVE_INFINITY
+    if (newFlow && read.cues.every((c) => c.loop || c.ms < firstBarEnd)) continue
     const drops = findDrops(
       read.cues.filter((c) => !c.loop).map((c) => c.ms),
       [],
