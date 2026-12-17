@@ -2,7 +2,9 @@ import { useQuery } from '@tanstack/react-query'
 import { useMemo, useRef } from 'react'
 import { hashOf } from '../../../shared/autoCue/tasteTracks'
 import { fitScore } from '../../../shared/fit'
+import { riseFit } from '../../../shared/rise'
 import type { FitSounds } from '../../../shared/similar'
+import type { RiseRequest } from '../../../shared/types'
 import { bpmShift, keyHint } from '../lib/mixTest'
 import { bpmOf } from '../lib/triage'
 import type { TrackItem } from '../types'
@@ -81,6 +83,48 @@ export function useFitScores(
     // reference when only the playlist's files changed, never for another reference.
     placeholderData: (previous, query) => (query?.queryKey[1] === seed ? previous : undefined),
   })
+  const riseRequests = useMemo(() => {
+    if (!scored || !rowPathOf || !scope || !Number.isFinite(reference?.bpm)) return undefined
+    const requests: RiseRequest[] = []
+    let analysisPath: string | undefined
+    for (const track of scope.tracks) {
+      const path = rowPathOf.get(track.id)
+      if (path === undefined) continue
+      const own = track.sourcePreview?.analysisPath
+      if (path === settledPath) {
+        analysisPath = own
+        continue
+      }
+      const bpm = bpmOf(track)
+      if (bpm === null || !Number.isFinite(bpm) || bpm <= 0) continue
+      requests.push({ path, ...(own === undefined ? {} : { analysisPath: own }), bpm })
+    }
+    return { requests, analysisPath }
+  }, [scored, rowPathOf, scope, reference?.bpm, settledPath])
+  const riseFiles = useMemo(
+    () =>
+      riseRequests
+        ? `${riseRequests.requests.length}:${hashOf(riseRequests.requests.map((r) => r.analysisPath ?? r.path).join('\n')).toString(36)}`
+        : undefined,
+    [riseRequests],
+  )
+  const { data: riseData } = useQuery({
+    queryKey: ['fitRises', settledPath, riseFiles],
+    queryFn: () => {
+      const { requests, analysisPath } = riseRequests as NonNullable<typeof riseRequests>
+      const own: RiseRequest = {
+        path: settledPath as string,
+        ...(analysisPath === undefined ? {} : { analysisPath }),
+        bpm: reference?.bpm as number,
+      }
+      return window.api.rises([...requests, own])
+    },
+    enabled: riseRequests !== undefined && settledPath !== undefined,
+    gcTime: GC_MS,
+    placeholderData: (previous, query) =>
+      query?.queryKey[1] === settledPath ? previous : undefined,
+  })
+  const rises = reference && riseData && settledPath === reference.path ? riseData : undefined
   const rowsOfBefore = useRef(new Map<string, RowFit>())
   const sounds: FitSounds | undefined =
     reference && data && seed === reference.path ? data : undefined
@@ -91,6 +135,7 @@ export function useFitScores(
     const saved = new Set((pairs?.saved ?? []).map((p) => p.normalize('NFC')))
     const played = new Set((pairs?.played ?? []).map((p) => p.normalize('NFC')))
     const soundOf = new Map(sounds?.rows.map((r) => [r.id, r]))
+    const referenceRise = rises?.[riseRequests?.analysisPath ?? reference.path]
     const fits = new Map<string, RowFit>()
     const before = rowsOfBefore.current
     for (const track of scope.tracks) {
@@ -129,6 +174,10 @@ export function useFitScores(
             tempoShift: shift ?? undefined,
             sound: heard?.sound,
             history,
+            rise: riseFit(
+              referenceRise,
+              path === undefined ? undefined : rises?.[track.sourcePreview?.analysisPath ?? path],
+            ),
           })
       const row: RowFit = {
         score,
@@ -143,5 +192,5 @@ export function useFitScores(
     }
     rowsOfBefore.current = fits
     return fits
-  }, [reference, scope, pairs, sounds, scored])
+  }, [reference, scope, pairs, sounds, scored, rises, riseRequests])
 }
