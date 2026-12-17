@@ -269,7 +269,10 @@ describe('Auto marcar', () => {
     await waitFor(() => expect(proposals()).toEqual([]))
     changeTrack({ contentId: '103', path: '/m/g.wav', label: 'Gowan' })
     await waitFor(() =>
-      expect(proposals()).toEqual([`cue-wave-proposal-${bar(64)}`, `cue-wave-proposal-${bar(128)}`]),
+      expect(proposals()).toEqual([
+        `cue-wave-proposal-${bar(64)}`,
+        `cue-wave-proposal-${bar(128)}`,
+      ]),
     )
   })
 
