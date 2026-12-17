@@ -2445,12 +2445,10 @@ describe("CuesSection maximized on Surco's grid", () => {
     expect(screen.getByTestId('cues-auto-mark')).toBeEnabled()
     expect(screen.getByTestId('cues-auto-mark')).not.toHaveAttribute('title')
     fireEvent.click(screen.getByTestId('cues-auto-mark'))
-    await waitFor(() => expect(autoMarkOf('103')?.kind).toBe('proposed'))
+    expect(await screen.findByTestId(`cue-wave-call-${beatAt(130)}`)).toBeInTheDocument()
     const [input] = dropProposals.mock.lastCall ?? []
     expect(input?.grid.map((b) => b.ms)).toEqual(SURCO.grid.map((b) => b.ms))
     expect(input?.words).toEqual(words)
-    const kept = autoMarkOf('103')
-    expect(kept?.kind === 'proposed' && kept.proposals.map((p) => p.ms)).toEqual([beatAt(130)])
   })
 
   // A dash read as an unknown tempo, yet Surco measured it: the field shows that tempo, off
@@ -2493,7 +2491,10 @@ describe('CuesSection maximized grid', () => {
     fit = fitAt(46, 121),
     drops = DROPS,
   ) => {
-    dropProposals.mockReturnValueOnce(drops.map((ms) => ({ ms, sure: true, quietBars: 8 })))
+    // A track opened with suggestions kept for it gets none on its own: queued anyway, they
+    // would be what the next detection in another test finds.
+    if (autoMarkOf('103') === undefined)
+      dropProposals.mockReturnValueOnce(drops.map((ms) => ({ ms, sure: true, quietBars: 8 })))
     const words = new Uint16Array(3000).fill((7 << 13) | (20 << 2))
     const save = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
     const view = setup(settings, READ, {
@@ -2508,13 +2509,13 @@ describe('CuesSection maximized grid', () => {
     if (drops.length > 0) await screen.findByTestId('cues-auto-review')
     return { ...view, save }
   }
-  // Asked for with the button, the suggestions are kept in the session, unlike the ones that
+  // Left for the track by a batch, the suggestions are kept in the session, unlike the ones that
   // came on their own, so they are still on the bar after the editor mounts anew.
-  const askFor = async (drops = DROPS) => {
-    dropProposals.mockReturnValueOnce(drops.map((ms) => ({ ms, sure: true, quietBars: 8 })))
-    fireEvent.click(screen.getByTestId('cues-auto-mark'))
-    await screen.findByTestId('cues-auto-review')
-  }
+  const keptFor = (drops = DROPS) =>
+    keepAutoMark('103', {
+      kind: 'proposed',
+      proposals: drops.map((ms) => ({ ms, sure: true, quietBars: 8 })),
+    })
 
   it('moves the drawn grid with the grid row and carries the cues on its beats along', async () => {
     setup({ cueLettersByTime: false })
@@ -3580,8 +3581,9 @@ describe('CuesSection maximized grid', () => {
     })
 
     const askedFor = async () => {
+      keptFor()
       await suggested({ cueGridMagnet: false }, fitAt(46, 121), [])
-      await askFor()
+      await screen.findByTestId('cues-auto-review')
       await waitFor(() => expect(toggle()).toHaveAttribute('aria-pressed', 'true'))
     }
     const foldAndOpen = async () => {
@@ -3761,11 +3763,12 @@ describe('CuesSection maximized grid', () => {
       expect(chip(128000)).toBeInTheDocument()
     })
 
-    // Only the suggestions the DJ asked for are kept for the next mount; those that came on their
-    // own are worked out again on the grid the track then has.
+    // Only the suggestions kept for the track are there for the next mount; those that came on
+    // their own are worked out again on the grid the track then has.
     it('stay on the moved grid when the editor is restored and maximized again', async () => {
+      keptFor()
       await suggested(null, fitAt(46, 121), [])
-      await askFor()
+      await screen.findByTestId('cues-auto-review')
       key('ArrowRight', { altKey: true })
       fireEvent.click(screen.getByTestId('section-maximize'))
       await waitFor(() => expect(editor()).toHaveAttribute('data-maximized', 'false'))
@@ -3775,7 +3778,7 @@ describe('CuesSection maximized grid', () => {
       expect(chip(128000)).toBeNull()
     })
 
-    it('follow from the grid they were found on when the grid had already been moved', async () => {
+    it('places what Auto mark finds on the grid already moved, and the cues then follow it', async () => {
       await suggested({ cueGridMagnet: false }, fitAt(46, 121), [])
       fireEvent.mouseDown(screen.getByTestId('cue-detail'), {
         button: 0,
@@ -3784,10 +3787,13 @@ describe('CuesSection maximized grid', () => {
       })
       fireEvent.mouseMove(window, { clientX: 105 })
       fireEvent.mouseUp(window)
-      await askFor()
-      expect(chip(127900)).toBeInTheDocument()
+      dropProposals.mockReturnValueOnce(DROPS.map((ms) => ({ ms, sure: true, quietBars: 8 })))
+      fireEvent.click(screen.getByTestId('cues-auto-mark'))
+      await waitFor(() => expect(placed().length).toBeGreaterThan(0))
+      const onMoved = placed()
+      expect(onMoved.every((ms) => ms % 500 === 400)).toBe(true)
       key('ArrowRight', { altKey: true })
-      expect(chip(127905)).toBeInTheDocument()
+      expect(placed()).toEqual(onMoved.map((ms) => ms + 5))
     })
 
     it('can still be removed one by one with their ✕', async () => {
@@ -3816,8 +3822,9 @@ describe('CuesSection maximized grid', () => {
     // already causes on every mouse move, nor tell the whole app on every move.
     it('add no render to a drag and tell the app nothing more while it moves', async () => {
       const rendersOver = async (drops: number[]) => {
+        if (drops.length > 0) keptFor(drops)
         await suggested({ cueGridMagnet: false }, fitAt(46, 121), [])
-        if (drops.length > 0) await askFor(drops)
+        if (drops.length > 0) await screen.findByTestId('cues-auto-review')
         fireEvent.mouseDown(screen.getByTestId('cue-detail'), {
           button: 0,
           clientX: 100,

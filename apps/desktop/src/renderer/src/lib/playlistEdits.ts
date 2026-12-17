@@ -7,7 +7,7 @@ import type {
 } from '../../../shared/types'
 import type { EditMessagePrefix } from './sourcePrograms'
 
-export { movedEntries, moveBefore, reorderedEntries } from '../../../shared/playlistOrder'
+export { moveBefore, movedEntries, reorderedEntries } from '../../../shared/playlistOrder'
 export {
   editedTree,
   isPendingNode,
