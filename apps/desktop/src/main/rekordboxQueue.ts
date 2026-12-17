@@ -95,6 +95,10 @@ export interface QueueDeps<R extends QueuedRepoint = RekordboxRepoint> {
   // The repoints and ops a discard or a restore dropped: those are never written.
   onDiscard?: (repoints: R[], ops: QueueOp[]) => void
   onDrop?: (op: QueueOp) => void
+  // The ops a batch takes out of the queue, written or not, with what it told of them, called
+  // as they leave: whatever hangs on an op waiting goes with it then, not once the batch's
+  // later steps are done.
+  onSettled?: (ops: QueueOp[], outcomes: OpOutcome[]) => void
 }
 
 export type QueueApply =
@@ -571,6 +575,7 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
       const given = new Set((whole ? ops : done).map((o) => o.id))
       const mine = ops.filter((op) => given.has(op.id))
       q.ops = q.ops.filter((o) => !given.has(o.id))
+      deps.onSettled?.(mine, done)
       opsChanged(q)
       if (whole) delete q.halted
       save()

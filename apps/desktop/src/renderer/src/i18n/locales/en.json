@@ -4236,6 +4236,7 @@
       "notCues": "Surco could not read them as cues",
       "notWritten": "Surco could not write the file",
       "oldBlock": "{{program}} keeps an older copy. Move a cue there and save again",
+      "noWave": "Surco could not draw this file’s waveform",
       "hotCuesOnly": "{{program}} only keeps hot cues",
       "sevenButtons": "{{program}} has 7 buttons for Surco's cues",
       "furthest": "The furthest {{maxMs}} ms",

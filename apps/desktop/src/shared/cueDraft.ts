@@ -15,6 +15,7 @@ import {
   nearestBeat,
   type RejectedCue,
   rejectedCues,
+  relocatedMs,
   SAME_POSITION_MS,
   START_MS,
   type StrongPart,
@@ -154,7 +155,9 @@ export function gridRequestOf(
   state: CueDraft,
 ): Pick<SaveCuesRequest, 'grid' | 'gridFingerprint' | 'relocated'> {
   const relocated = state.relocated ? { relocated: state.relocated } : {}
-  if (!state.grid || !draftGridChanged(state)) return relocated
+  // A relocated save carries its grid even where it reads as the base one: main reindexes
+  // rekordbox's phrases onto the grid it writes and refuses a relocated save with none.
+  if (!state.grid || (!state.relocated && !draftGridChanged(state))) return relocated
   return { grid: state.grid, gridFingerprint: state.baseGridFingerprint, ...relocated }
 }
 
@@ -616,12 +619,13 @@ function step(state: CueDraft, action: DraftAction, ctx: DraftContext): CueDraft
   }
   // The grid comes from the program, not the draft: one Auto or a hand edit already moved is
   // replaced, never moved twice. A cue on a beat of the draft's grid goes back to that beat of
-  // the program's grid first, since Auto may have carried it onto today's audio already. Loops
-  // stay, since a save that moves one is refused whole.
+  // the program's grid first, since Auto may have carried it onto today's audio already. A loop
+  // is never moved in the draft, so it moves from where the program has it; its end moves in
+  // the save, with its own piece.
   if (action.type === 'relocate') {
     if (state.relocated) return state
     const moved = state.cues.map((c) => {
-      if (state.locked.includes(c.key)) return c
+      if (state.locked.includes(c.key)) return { ...c, ms: relocatedMs(c.ms, action.pieces) }
       const stored = (state.grid && storedBeatOf(state.grid, action.grid, c.ms)) ?? c.ms
       return { ...c, ms: Math.max(0, stored + shiftAt(stored, action.pieces)) }
     })

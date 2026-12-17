@@ -19,6 +19,7 @@ import {
   type RekordboxReadName,
   trackOfCollection,
 } from './rekordboxReads'
+import type { AnalysisWaves } from './rekordboxWaveWrite'
 import type { SeratoLibraryRoot } from './seratoLibrary'
 import type { SeratoReadAnswer, SeratoReadArg, SeratoReadName } from './seratoReads'
 import { type ThreadLogMessage, threadLog } from './threadLog'
@@ -103,6 +104,9 @@ const ownAnalysisThread = createOwnAnalysisThread(
 
 export const ownAnalysisInThread = (job: OwnAnalysisJob): Promise<OwnAnalysisRun | null> =>
   ownAnalysisThread.run(job)
+
+export const analysisWavesInThread = (job: OwnAnalysisJob): Promise<AnalysisWaves | null> =>
+  ownAnalysisThread.waves(job)
 
 export const releaseOwnAnalysisThread = (): void => ownAnalysisThread.release()
 

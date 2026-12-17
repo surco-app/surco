@@ -390,6 +390,11 @@ function changedEntries(
         e.InFrame = frameOf(u.ms)
         for (const k of ['InMpegFrame', 'InMpegAbs']) if (k in e) e[k] = 0
       }
+      if (u.outMs !== undefined) {
+        e.OutMsec = u.outMs
+        e.OutFrame = frameOf(u.outMs)
+        for (const k of ['OutMpegFrame', 'OutMpegAbs']) if (k in e) e[k] = 0
+      }
       e.updated_at = iso
     }
   }
@@ -544,9 +549,14 @@ export function applyCueChanges(
     db,
     'UPDATE djmdCue SET InMsec = ?, InFrame = ?, InMpegFrame = 0, InMpegAbs = 0 WHERE ID = ? AND ContentID = ?',
   )
+  const moveOut = statementOf(
+    db,
+    'UPDATE djmdCue SET OutMsec = ?, OutFrame = ?, OutMpegFrame = 0, OutMpegAbs = 0 WHERE ID = ? AND ContentID = ?',
+  )
   for (const u of changes.update) {
     update.run(u.kind, u.color, takeLocalUsn(db, stamp), stamp, u.id, contentId)
     if (u.ms !== undefined) move.run(u.ms, frameOf(u.ms), u.id, contentId)
+    if (u.outMs !== undefined) moveOut.run(u.outMs, frameOf(u.outMs), u.id, contentId)
   }
   const remove = statementOf(db, 'DELETE FROM djmdCue WHERE ID = ? AND ContentID = ?')
   for (const id of changes.remove) remove.run(id, contentId)

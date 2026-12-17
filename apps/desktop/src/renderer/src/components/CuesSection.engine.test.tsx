@@ -189,7 +189,7 @@ describe('CuesSection on an Engine DJ track', () => {
     fireEvent.click(screen.getByTestId('section-maximize'))
     // The proposal waits AUTO_MARK_SETTLE_MS before reading the audio; under a full suite the
     // default 1 s left too little after it.
-    expect(await screen.findByTestId('cues-auto-review', {}, { timeout: 2000 })).toBeInTheDocument()
+    expect(await screen.findByTestId('cues-auto-review', {}, { timeout: 3000 })).toBeInTheDocument()
   })
 
   it('says nothing in full screen when the audio cannot be read, leaving the button to answer', async () => {

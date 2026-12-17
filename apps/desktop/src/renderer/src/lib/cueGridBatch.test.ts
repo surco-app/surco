@@ -12,7 +12,12 @@ import {
   gridBeats,
   shiftGrid,
 } from '../../../shared/gridEdit'
-import { type GridRef, type GridReviews, gridReviewKey } from '../../../shared/gridReview'
+import {
+  type GridRef,
+  type GridReviews,
+  gridReviewKey,
+  reviewedAudioOf,
+} from '../../../shared/gridReview'
 import type { SaveCuesRequest, TrackCues } from '../../../shared/types'
 import { trackCuesQuery } from '../hooks/useTrackCues'
 import { installApi, testSettings } from '../test/api'
@@ -30,7 +35,6 @@ import {
 } from './cueSession'
 import { runGridBatch } from './gridBatchRun'
 import { reviewGrid } from './gridReviewActions'
-import { reviewedAudioOf } from './shiftedAudioHeld'
 
 const BPM = 145
 const DURATION_MS = 300000

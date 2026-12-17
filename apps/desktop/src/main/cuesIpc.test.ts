@@ -19,6 +19,7 @@ vi.mock('./rekordboxDb', async (actual) => {
 import type { DropInput } from '../shared/autoCue'
 import { CALLS_ONLY, MY_FLOW } from '../shared/cueFlows'
 import { flowOutcome, HOT_KINDS } from '../shared/cueRules'
+import { gridReviewKey } from '../shared/gridReview'
 import type { TrackCues } from '../shared/types'
 import { anlzFile, pqtzSection, pwv5Section } from './anlzFixture'
 import { GRID_DETECTOR } from './beatGrid'
@@ -270,6 +271,28 @@ describe('registerCuesIpc', () => {
     expect(read.format).toBe('lossless')
   })
 
+  // What Surco does by itself in main reads the lengths alone, and holds them to the file's own
+  // band as the editor does.
+  it('says the format of the file beside the two lengths it gives for a crate', async () => {
+    const path = await detailCollection(true)
+    const source = rekordboxCueSource({
+      collection: () => path,
+      queue: queue(),
+      applyQuietly: quietly(),
+      beatGrid: async () => null,
+      gridAudit: async () => null,
+      words: async () => null,
+      ownAnalysed: () => false,
+      fileMs: async () => 145,
+    })
+    const lengths = await source.lengthsOf?.(['101'])
+    expect(lengths?.['101']).toEqual({
+      analysisMs: (2 * 1000) / 150,
+      fileMs: 145,
+      format: 'lossless',
+    })
+  })
+
   it('measures on request how far the audio of a rekordbox track moved from the wave it analysed', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'surco-rbshift-'))
     const path = join(dir, 'master.db')
@@ -314,6 +337,60 @@ describe('registerCuesIpc', () => {
     expect(words).toHaveBeenCalledWith(file, 'high')
     expect(await handler('cues:analysisShift')({}, '999')).toBeNull()
     expect(await handler('cues:analysisShift')({}, 'engine:4')).toBeNull()
+  })
+
+  // Recolocar writes today's wave under the moved cues; a file whose wave Surco cannot draw (a
+  // format the own analysis does not read, past 20 minutes) is told so with the measure, and
+  // the editor offers Revisada instead of a relocation its save would refuse.
+  it('says a measured track cannot be relocated when its wave cannot be drawn', async () => {
+    const measureOf = async (name: string, fileMs: number) => {
+      const dir = await mkdtemp(join(tmpdir(), 'surco-rbshift-'))
+      const path = join(dir, 'master.db')
+      const file = join(dir, name)
+      writeFileSync(file, 'audio')
+      writeRekordboxPlaylistFixture(path, {
+        ...ORGANISE_FIXTURE,
+        content: ORGANISE_FIXTURE.content.map((c) =>
+          c.ID === '101' ? { ...c, FolderPath: file, AnalysisDataPath: ANLZ } : c,
+        ),
+      })
+      mkdirSync(join(dir, 'share/PIONEER/USBANLZ/1/a'), { recursive: true })
+      writeFileSync(join(dir, 'share', ANLZ), anlzFile(pqtzSection(BEATS)))
+      let seed = 3
+      const heights = Array.from({ length: 150 * 40 }, (_, i) => {
+        if (i % 60 === 0) seed = (seed * 1103515245 + 12345) % 2147483648
+        return 4 + Math.round((seed / 2147483648) * 26 * Math.exp(-(i % 60) / 9))
+      })
+      writeFileSync(
+        join(dir, 'share', ANLZ.replace(/\.DAT$/, '.EXT')),
+        anlzFile(pwv5Section(heights.map((h) => ({ r: 0, g: 0, b: 0, h })))),
+      )
+      const today = Uint16Array.from(
+        [...Array.from({ length: 15 }, () => 4), ...heights],
+        (h) => h << 2,
+      )
+      registerWithSources({
+        collection: () => path,
+        queue: queue(),
+        applyQuietly: quietly(),
+        flow: () => MY_FLOW,
+        beatGrid: async () => null,
+        words: async () => Uint16Array.from(today),
+        provisional: { add: vi.fn() },
+        twins: async () => ({}),
+        fileMs: async () => fileMs,
+      })
+      return (await handler('cues:analysisShift')({}, '101')) as {
+        sure: boolean
+        relocatable?: boolean
+      }
+    }
+    expect(await measureOf('a.aiff', 40_100)).not.toHaveProperty('relocatable')
+    expect(await measureOf('a.ogg', 40_100)).toMatchObject({ sure: true, relocatable: false })
+    expect(await measureOf('b.aiff', 20 * 60_000 + 1)).toMatchObject({
+      sure: true,
+      relocatable: false,
+    })
   })
 
   // A save of a crate must not open the collection once per track before writing.
@@ -2280,6 +2357,8 @@ describe('writes for a track whose program analysed another audio', () => {
     const engineRead = vi.fn(async () => null)
     const engine = {
       trackCues: engineRead,
+      lengthsOf: async (ids: string[]) =>
+        Object.fromEntries(ids.filter((id) => id === 'engine:5').map((id) => [id, OTHER])),
       queue: queue({ enqueue: engineEnqueue }),
       applyQuietly: quietly(),
     } as unknown as CueSource
@@ -2343,6 +2422,31 @@ describe('writes for a track whose program analysed another audio', () => {
     expect(written(enqueue)).toEqual(['104', '106'])
   })
 
+  // Relocated, the draft sits on today's audio and the save writes today's wave under it, so
+  // the analysis is of the file again. A save of the DJ's on that analysis without relocating it
+  // is still turned away (above).
+  it("writes a save relocated onto today's audio", async () => {
+    const { enqueue } = setupWrites()
+    const relocated = { ...req('105'), relocated: [{ fromMs: 0, shiftMs: 22_170 }] }
+    const result = await handler('cues:save')({}, [relocated, req('104')])
+    expect(written(enqueue)).toEqual(['105', '104'])
+    expect(enqueue.mock.calls[0][0][0]).toMatchObject({ relocated: relocated.relocated })
+    expect(result).toEqual({ skipped: [] })
+  })
+
+  // Only rekordbox's save writes today's wave under a relocation; relocated by nothing, a save
+  // writes none either.
+  it('holds to the analysis of another audio a save relocated by nothing, or not into rekordbox', async () => {
+    const { enqueue } = setupWrites()
+    const result = await handler('cues:save')({}, [{ ...req('105'), relocated: [] }])
+    expect(written(enqueue)).toEqual([])
+    expect(result).toEqual({ skipped: ['105'] })
+    const engine = await handler('cues:save')({}, [
+      { ...req('engine:5'), relocated: [{ fromMs: 0, shiftMs: 22_170 }] },
+    ])
+    expect(engine).toEqual({ skipped: ['engine:5'] })
+  })
+
   // Putting back a grid, or undoing the one Auto saved, writes what the program held before.
   it('writes a grid put back, as it restores what was there', async () => {
     const { enqueue } = setupWrites()
@@ -2373,3 +2477,122 @@ describe('writes for a track whose program analysed another audio', () => {
 })
 
 const fakeCommentEvent = () => ({ sender: { isDestroyed: () => false, send: vi.fn() } })
+
+// The undo of a relocated save, its discard or its refusal takes back the answer the save gave
+// its track (relocatedAnswers.ts): the op carries what the track was answered on before it.
+describe('a relocated save remembers what its track was answered on before it', () => {
+  const C = '/c/master.db'
+  const KEY = gridReviewKey({ collection: C, contentId: '105' })
+  const setup = (audioReviewed: Record<string, string>, queued?: CuesOp) => {
+    const enqueue = vi.fn<RekordboxQueue['enqueue']>(() => true)
+    const reviews = {
+      list: () => ({ entries: [], accepted: {}, audioReviewed: { ...audioReviewed } }),
+      reviewAudio: () => true,
+    }
+    const source = {
+      trackCues: async () => null,
+      lengthsOf: async () => ({}),
+      queue: queue({ enqueue, cuesOp: (id) => (id === queued?.contentId ? queued : undefined) }),
+      applyQuietly: quietly(),
+    } as unknown as CueSource
+    registerCuesIpc({
+      collection: () => C,
+      flow: () => MY_FLOW,
+      provisional: { add: vi.fn() },
+      twins: async () => ({}),
+      writeCommentToFile: async () => true,
+      reviews,
+      sources: { rekordbox: source, engine: null, traktor: null, serato: null, virtualdj: null },
+    })
+    return enqueue
+  }
+  const req = (relocated: boolean) => ({
+    contentId: '105',
+    path: '/m/105.wav',
+    label: '105',
+    wanted: [{ ms: 1000, kind: 0, color: null }],
+    fingerprint: 'f',
+    ...(relocated ? { relocated: [{ fromMs: 0, shiftMs: 132 }] } : {}),
+  })
+  const sent = (enqueue: ReturnType<typeof setup>, call = 0) =>
+    enqueue.mock.calls[call][0][0] as CuesOp
+
+  it('keeps on the queued save the answers its track had', async () => {
+    const enqueue = setup({ [KEY]: 'old' })
+    await handler('cues:save')({}, [req(true)])
+    expect(sent(enqueue).answeredBefore).toEqual({ [KEY]: 'old' })
+  })
+
+  // The answer the first save gave is in the store by the second: taken as the track's own,
+  // an undo of the second would leave it answered without a relocation.
+  it('keeps the answers from before the first of two relocated saves', async () => {
+    const first: CuesOp = { ...req(true), id: 'a', kind: 'cues', answeredBefore: {} }
+    const enqueue = setup({ [KEY]: 'given-by-first' }, first)
+    await handler('cues:save')({}, [req(true)])
+    expect(sent(enqueue).answeredBefore).toEqual({})
+  })
+
+  it('remembers nothing for a save that was not relocated, or relocated by nothing', async () => {
+    const enqueue = setup({ [KEY]: 'old' })
+    await handler('cues:save')({}, [req(false)])
+    expect(sent(enqueue)).not.toHaveProperty('answeredBefore')
+    await handler('cues:save')({}, [{ ...req(true), relocated: [] }])
+    expect(sent(enqueue, 1)).not.toHaveProperty('answeredBefore')
+  })
+})
+
+// The page answers a relocated save once it reads as taken; by then the save may have left the
+// queue. Applied, it wrote today's wave and the two lengths agree; refused, there is nothing to
+// keep. Kept only while the relocated save still waits, an answer can never outlive it.
+describe('the answer a relocated save gives its track', () => {
+  const C = '/c/master.db'
+  const REF = { collection: C, contentId: '105' }
+  const setup = (queued?: Partial<CuesOp>) => {
+    const reviewAudio = vi.fn(() => true)
+    const changed = vi.fn()
+    const op: CuesOp | undefined = queued && {
+      id: 'a',
+      kind: 'cues',
+      contentId: '105',
+      path: '/m/105.wav',
+      label: '105',
+      fingerprint: 'f',
+      ...queued,
+    }
+    const source = {
+      trackCues: async () => null,
+      queue: queue({ cuesOp: (id) => (id === op?.contentId ? op : undefined) }),
+      applyQuietly: quietly(),
+    } as unknown as CueSource
+    registerCuesIpc({
+      collection: () => C,
+      flow: () => MY_FLOW,
+      provisional: { add: vi.fn() },
+      twins: async () => ({}),
+      writeCommentToFile: async () => true,
+      reviews: { list: () => ({ entries: [], accepted: {} }), reviewAudio },
+      reviewsChanged: changed,
+      sources: { rekordbox: source, engine: null, traktor: null, serato: null, virtualdj: null },
+    })
+    return { reviewAudio, changed }
+  }
+
+  it('is kept while the relocated save waits in the queue', async () => {
+    const { reviewAudio, changed } = setup({ relocated: [{ fromMs: 0, shiftMs: 132 }] })
+    expect(await handler('cues:answerRelocated')({}, REF, '389170:389302')).toBe(true)
+    expect(reviewAudio).toHaveBeenCalledWith(REF, '389170:389302')
+    expect(changed).toHaveBeenCalledOnce()
+  })
+
+  it('is not kept once the save left the queue, applied or refused', async () => {
+    const { reviewAudio } = setup()
+    expect(await handler('cues:answerRelocated')({}, REF, '389170:389302')).toBe(false)
+    expect(reviewAudio).not.toHaveBeenCalled()
+  })
+
+  it('is not kept for a save waiting that was not relocated', async () => {
+    const { reviewAudio } = setup({ relocated: [] })
+    expect(await handler('cues:answerRelocated')({}, REF, '389170:389302')).toBe(false)
+    expect(reviewAudio).not.toHaveBeenCalled()
+  })
+})

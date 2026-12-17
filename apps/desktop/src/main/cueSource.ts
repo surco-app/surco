@@ -1,4 +1,4 @@
-import type { OtherAudioShift } from '../shared/analysisShift'
+import type { OtherAudioFormat, OtherAudioShift } from '../shared/analysisShift'
 import type { DropInput } from '../shared/autoCue'
 import type { WantedCue } from '../shared/cueRules'
 import type { GridAudit, GridAuditPriority } from '../shared/gridAudit'
@@ -20,8 +20,11 @@ export interface CueReader {
   // The tracks with a cue before their music starts, and by how many ms.
   silentCues?(contentIds: string[]): Promise<Record<string, number>>
   // The length each track's analysis was made on and the length of its file, only where the
-  // program can tell both: what a write needs to tell an analysis of another audio.
-  lengthsOf?(contentIds: string[]): Promise<Record<string, AudioLengths>>
+  // program can tell both: what a write needs to tell an analysis of another audio. With both,
+  // the file's format, which holds the two to its own band.
+  lengthsOf?(
+    contentIds: string[],
+  ): Promise<Record<string, AudioLengths & { format?: OtherAudioFormat }>>
   // How far the file moved its audio from the one the program analysed, where the program keeps
   // a wave of that audio to hold it against.
   analysisShift?(

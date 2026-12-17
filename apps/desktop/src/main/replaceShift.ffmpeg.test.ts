@@ -282,11 +282,15 @@ describe('measureDuplicatePair', () => {
   it('gives up counting a decode that never ends, as a Replace does', async () => {
     const fifo = join(mkdtempSync(join(tmpdir(), 'surco-stalled-')), 'kept.wav')
     execFileSync('mkfifo', [fifo])
+    // One endless writer, no shell loop around it: a writer the loop restarted between tries
+    // could outlive the test, blocked on the fifo, once per suite run. Killed and waited for, it
+    // is gone when the test ends.
     const feed = spawn(
-      'sh',
-      ['-c', `while :; do "${FF}" -v error -f lavfi -i sine=r=44100 -f wav -y "${fifo}"; done`],
-      { detached: true },
+      FF,
+      ['-v', 'error', '-f', 'lavfi', '-i', 'sine=r=44100', '-f', 'wav', '-y', fifo],
+      { stdio: 'ignore' },
     )
+    const ended = new Promise((resolve) => feed.once('exit', resolve))
     decodeBound.ms = 1500
     try {
       const started = Date.now()
@@ -294,8 +298,10 @@ describe('measureDuplicatePair', () => {
       expect(Date.now() - started).toBeLessThan(20_000)
     } finally {
       decodeBound.ms = undefined
-      if (feed.pid) process.kill(-feed.pid, 'SIGKILL')
+      feed.kill('SIGKILL')
+      await ended
     }
+    expect(feed.signalCode ?? feed.exitCode).not.toBeNull()
   }, 30_000)
 
   // A Replace whose measure fails still reads the new file's rate, which Engine DJ needs to keep

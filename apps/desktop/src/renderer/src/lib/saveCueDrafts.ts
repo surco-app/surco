@@ -13,6 +13,7 @@ import {
   forgetDrafts,
   keepAutoMarkAnswered,
   keptDrafts,
+  keptRelocated,
   unsavedCueTracks,
 } from './cueSession'
 import { recordCueEdits } from './cueTasteEdits'
@@ -36,6 +37,9 @@ export type CueDraftsSaved =
 // audio: a save of everything pending leaves it unsaved rather than write it into that analysis.
 // Told by the reads already taken, the editor's and the list's, so it reads nothing.
 export function readsOtherAudio(client: QueryClient, contentId: string): boolean {
+  // Relocated onto today's audio, its save writes today's wave under the draft, and the
+  // analysis is of the file again.
+  if (keptRelocated(contentId)) return false
   return client
     .getQueriesData<ShiftedRead | null>({ queryKey: trackCuesQuery(contentId).queryKey })
     .some(([, read]) => !!read && analysedOtherAudio(read))

@@ -323,6 +323,23 @@ describe('a track reviewed as analysed a few frames off its file', () => {
     })
   })
 
+  // A relocated save taken back from the queue takes back the answer it gave the track, and
+  // only that: the grid accepted and what else waits in To review are the DJ's.
+  it('forgets the audio of the tracks it is told, and nothing else', async () => {
+    const file = await fileIn()
+    const store = createGridReviewStore(file)
+    store.add([entry({ contentId: 'rb:3' })])
+    store.accept(ref('rb:1'), 'fp-1')
+    store.reviewAudio(ref('rb:1'), 'audio-1')
+    store.reviewAudio(ref('rb:2'), 'audio-2')
+    expect(store.forgetAudio([ref('rb:1')])).toBe(true)
+    expect(createGridReviewStore(file).list()).toEqual({
+      entries: [entry({ contentId: 'rb:3' })],
+      accepted: { [key('rb:1')]: 'fp-1' },
+      audioReviewed: { [key('rb:2')]: 'audio-2' },
+    })
+  })
+
   it('drops a remembered audio the file holds in a shape nothing could read', async () => {
     const file = await fileIn()
     await writeFile(

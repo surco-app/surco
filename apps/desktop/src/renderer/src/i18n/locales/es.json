@@ -4236,6 +4236,7 @@
       "notCues": "Surco no pudo leerlos como cues",
       "notWritten": "Surco no pudo escribir el archivo",
       "oldBlock": "{{program}} guarda una copia antigua. Mueve un cue allí y vuelve a guardar",
+      "noWave": "Surco no pudo dibujar la onda de este archivo",
       "hotCuesOnly": "{{program}} solo guarda hot cues",
       "sevenButtons": "{{program}} tiene 7 botones para los cues de Surco",
       "furthest": "El que más, {{maxMs}} ms",

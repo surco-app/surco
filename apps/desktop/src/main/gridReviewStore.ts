@@ -16,6 +16,7 @@ export interface GridReviewStore {
   remove(refs: GridRef[]): boolean
   accept(ref: GridRef, gridFingerprint: string): boolean
   reviewAudio(ref: GridRef, audio: string): boolean
+  forgetAudio(refs: GridRef[]): boolean
   // Puts next (or nothing) where expected stands, only while it stands there unchanged and its
   // grid is not one the DJ accepted.
   replace(expected: GridReviewEntry, next: GridReviewEntry | null): boolean
@@ -154,5 +155,14 @@ export function createGridReviewStore(file: string): GridReviewStore {
         entries: without(all.entries, [ref]),
         audioReviewed: { ...all.audioReviewed, [gridReviewKey(ref)]: audio },
       })),
+    forgetAudio: (refs) => {
+      const keys = new Set(refs.map(gridReviewKey))
+      return mutate((all) => ({
+        ...all,
+        audioReviewed: Object.fromEntries(
+          Object.entries(all.audioReviewed ?? {}).filter(([key]) => !keys.has(key)),
+        ),
+      }))
+    },
   }
 }
