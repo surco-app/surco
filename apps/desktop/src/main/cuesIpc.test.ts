@@ -1476,6 +1476,30 @@ describe('registerCuesIpc', () => {
     })
   })
 
+  it('reports that the queued save was relocated onto today’s audio, so reopening it never offers to relocate again', async () => {
+    const wanted = [{ ms: 1000, kind: 0, color: null }]
+    const grid = { bpm: 120.5, anchorMs: 40 }
+    const relocated = [{ fromMs: 0, shiftMs: -75 }]
+    const queued = savedOp({ wanted, grid, gridFingerprint: 'g0', relocated })
+    registerWithSources({
+      collection: () => '/c/master.db',
+      queue: queue({ cuesOp: (id) => (id === '103' ? queued : undefined) }),
+      applyQuietly: quietly(),
+      flow: () => MY_FLOW,
+      beatGrid: async () => null,
+      words: async () => null,
+      provisional: { add: vi.fn() },
+      twins: async () => ({}),
+    })
+    expect(await handler('cues:queued')({}, '103')).toEqual({
+      wanted,
+      fingerprint: 'F1',
+      grid,
+      gridFingerprint: 'g0',
+      relocated,
+    })
+  })
+
   it('shows a save queued before wanted sets as the set it would write, so the section can see and discard it', async () => {
     const path = await completableCollection()
     const host = (cuesOp: RekordboxQueue['cuesOp']) => ({

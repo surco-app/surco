@@ -150,9 +150,12 @@ export function draftGridEdited(state: CueDraft): boolean {
   return !sameGrid(state.grid, state.startGrid)
 }
 
-export function gridRequestOf(state: CueDraft): Pick<SaveCuesRequest, 'grid' | 'gridFingerprint'> {
-  if (!state.grid || !draftGridChanged(state)) return {}
-  return { grid: state.grid, gridFingerprint: state.baseGridFingerprint }
+export function gridRequestOf(
+  state: CueDraft,
+): Pick<SaveCuesRequest, 'grid' | 'gridFingerprint' | 'relocated'> {
+  const relocated = state.relocated ? { relocated: state.relocated } : {}
+  if (!state.grid || !draftGridChanged(state)) return relocated
+  return { grid: state.grid, gridFingerprint: state.baseGridFingerprint, ...relocated }
 }
 
 export function draftDrops(cues: DraftCue[], locked: string[] = []): number[] {

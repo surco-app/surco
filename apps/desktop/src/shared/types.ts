@@ -1,3 +1,4 @@
+import type { OtherAudioPiece } from './analysisShift'
 import type { BackupPolicy } from './backupPolicy'
 import type { CueFlow, FlowPhrase, PhraseSection } from './cueFlows'
 import type { CueGridTolerance } from './cueGrid'
@@ -2192,6 +2193,7 @@ export interface QueuedCues {
   fingerprint: string
   grid?: EditableGrid
   gridFingerprint?: string
+  relocated?: OtherAudioPiece[]
 }
 
 export interface SaveCuesRequest {
@@ -2207,6 +2209,8 @@ export interface SaveCuesRequest {
   // the program has it, it is taken as reviewed there. Riding on the request, it waits in the
   // queue with it and goes when a later save of the track replaces it.
   handGridIn?: string
+  // The draft was moved onto today's audio from an analysis of another one.
+  relocated?: OtherAudioPiece[]
 }
 
 export interface SaveCommentRequest {

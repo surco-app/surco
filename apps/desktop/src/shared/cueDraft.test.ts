@@ -2067,6 +2067,16 @@ describe('relocate', () => {
     expect(run(once, { type: 'relocate', pieces, grid: stored })).toBe(once)
   })
 
+  it('sends the relocation with the save, so the queued draft reopens knowing it was relocated', () => {
+    const s = run(startDraft(cues, 'mine', ['l'], stored), {
+      type: 'relocate',
+      pieces,
+      grid: stored,
+    })
+    expect(gridRequestOf(s).relocated).toEqual(pieces)
+    expect(gridRequestOf(startDraft(cues, 'mine', ['l'], stored)).relocated).toBeUndefined()
+  })
+
   it('takes cues, grid and the relocation back with one undo, like any edit', () => {
     const start = startDraft(cues, 'mine', ['l'], stored)
     const relocated = run(start, { type: 'relocate', pieces, grid: stored })

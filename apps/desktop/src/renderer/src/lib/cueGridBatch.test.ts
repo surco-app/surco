@@ -668,6 +668,22 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     expect([...unsavedCueTracks()]).toEqual(['201'])
   })
 
+  // A save the DJ relocated onto today's audio is still relocated after the batch adjusts it,
+  // so the editor never offers to move it again.
+  it('keeps a queued save relocated when it adjusts the grid on top of it', async () => {
+    const read = readOn('201', LATE)
+    const { client } = saving({ '201': read })
+    const relocated = [{ fromMs: 0, shiftMs: -75 }]
+    window.api.cues.queued = vi.fn<Api['cues']['queued']>(async () => ({
+      wanted: read.cues.map(({ id, ms, kind, color }) => ({ id, ms, kind, color })),
+      fingerprint: read.fingerprint,
+      relocated,
+    }))
+    await adjustGrids(client, [targetOf('201')], settings)
+    const adjusted = gridAdjusts().get('201')
+    expect(adjusted?.kind === 'adjusted' && adjusted.after.relocated).toEqual(relocated)
+  })
+
   // Measured again, a grid already on the kicks reads as fine, and that verdict replaced the
   // one holding the grid to go back to: the undo was gone after pressing Adjust twice.
   it('keeps the way back of a track it already saved when the batch runs again', async () => {
