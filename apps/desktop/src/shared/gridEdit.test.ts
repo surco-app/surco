@@ -5,10 +5,10 @@ import {
   detectedBeatNear,
   downbeatAt,
   type EditableGrid,
-  type GridFit,
   editAt,
   editableGridOf,
   fitGrid,
+  type GridFit,
   gridBeats,
   gridFingerprint,
   gridOffsets,
@@ -1225,6 +1225,51 @@ describe('Auto on the fine measurements', () => {
         expect(laysOnlyWhatItAlwaysLaid(fit, 120), `unheard ${unheard} seed ${seed}`).toBe(true)
       }
   }, 60000)
+
+  // Music After Death comes back 0.44 of a beat late after a pause: folded, the kicks after it
+  // read 26 ms before the line, and the zone Auto laid there sat on the off-beat hats.
+  it('lays the part after a jump of nearly half a beat on its kicks, whichever side the fit heard', () => {
+    const jump = 0.44 * (60000 / BPM)
+    for (const lineAfter of [false, true]) {
+      const phaseAt = (ms: number) => (ms < 130000 ? 0 : jump) - (lineAfter ? jump : 0)
+      const fit = fitOf([
+        ...fineEvery(1000, 120000, phaseAt),
+        ...fineEvery(140000, 378000, phaseAt),
+      ])
+      const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 + phaseAt(0) }, fit, 0, [], true)
+      for (const ms of [30000, 110000, 145000, 250000, 370000])
+        expect(
+          offAt(auto, ms, phaseAt(ms)),
+          `line after ${lineAfter} at ${ms}`,
+        ).toBeLessThanOrEqual(3)
+    }
+  })
+
+  // One tempo cannot follow both sides of that jump. Folded, the side 0.44 of a beat away read
+  // 26 ms off the line and leaned the tempo towards it, sliding the side it lays off its kicks
+  // towards the hats; it has to be left out, as any part a single tempo cannot follow.
+  it('keeps a one-tempo Auto on the kicks of the side it lays, never leaning it towards the side a jump of nearly half a beat away', () => {
+    const jump = 0.44 * (60000 / BPM)
+    const wobble = (ms: number) => (Math.round(ms / 1714) % 3) - 1
+    const phaseAt = (ms: number) => (ms < 130000 ? -jump : 0)
+    const fit = fitOf([
+      ...fineEvery(1000, 120000, (ms) => phaseAt(ms) + wobble(ms)),
+      ...fineEvery(140000, 378000, (ms) => phaseAt(ms) + wobble(ms) / 2),
+    ])
+    const once = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fit, 0, [], false)
+    for (const ms of [145000, 250000, 370000])
+      expect(offAt(once, ms, phaseAt(ms)), `at ${ms}`).toBeLessThanOrEqual(3)
+  })
+
+  // A step past an eighth of a beat after a break: no reading after it carries on from one
+  // before, yet two minutes of readings that hold together are the music, not a misreading.
+  it('lays the part after a step past an eighth of a beat on its kicks when it holds for minutes', () => {
+    const phaseAt = (ms: number) => (ms < 130000 ? 0 : 60)
+    const fit = fitOf([...fineEvery(1000, 120000, phaseAt), ...fineEvery(140000, 378000, phaseAt)])
+    const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fit, 0, [], true)
+    for (const ms of [30000, 110000, 145000, 250000, 370000])
+      expect(offAt(auto, ms, phaseAt(ms)), `at ${ms}`).toBeLessThanOrEqual(3)
+  })
 
   // Blackhole's master was spliced in a 23 s break: the kicks sit 13 ms later after it and
   // stay there. Bending through the break instead would leave the minute after it off the kick.

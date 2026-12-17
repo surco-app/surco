@@ -1,4 +1,5 @@
 import { nearestBeatMs } from './cueGrid'
+import { settleHalves } from './halfBeat'
 
 export interface GridZone {
   fromMs: number
@@ -325,10 +326,15 @@ function measuredSteady(fit: GridFit, follow: boolean): Stretch[] {
     ...fine,
     ...(fit.phases ?? []).filter((p) => !fine.some((f) => Math.abs(f.ms - p.ms) < reach)),
   ].sort((a, b) => a.ms - b.ms)
-  const read = measured.map((p) => ({
+  const raw = measured.map((p) => ({
     ms: p.ms,
-    d: offbeatFolded(p.firstMs - nearestOn(p.firstMs, fit.firstMs, period), period),
+    d: p.firstMs - nearestOn(p.firstMs, fit.firstMs, period),
   }))
+  // Folded one by one, kicks that come back 0.44 of a beat late after a pause read as the
+  // off-beat hats a few ms from the line, and Auto laid the part after the pause on the hats
+  // (Music After Death); settled by run, only a run level with its surroundings folds.
+  const settled = settleHalves(raw, period)
+  const read = raw.map((p, i) => ({ ms: p.ms, d: settled[i] }))
   return withoutExcursions(
     follow ? followed(read, period) : read.filter((p) => Math.abs(p.d) <= period / 8),
     HELD_OUTRO_BEATS * period,
@@ -340,21 +346,38 @@ function measuredSteady(fit: GridFit, follow: boolean): Stretch[] {
 // A reading is taken on, half a beat at a time, from either of the two heard just before it
 // while it lands within a jump of one, so one stray reading never breaks the drift. One that
 // lands nowhere near, as after a break where half a beat either way fits as well, is read on
-// its own and kept only near the line.
+// its own and kept only near the line, unless it opens a run that holds a new level (below).
 function followed(points: Stretch[], period: number): Stretch[] {
   const half = period / 2
   const out: Stretch[] = []
+  const heldUntil: number[] = []
+  for (let i = points.length - 1; i >= 0; i--)
+    heldUntil[i] =
+      i + 1 < points.length && Math.abs(points[i + 1].d - points[i].d) <= JUMP_MS
+        ? heldUntil[i + 1]
+        : points[i].ms
+  // Kicks that come back after a pause 60 ms or 0.44 of a beat away carry on from nothing heard
+  // before, yet readings that hold that level among themselves for as long as the audit takes to
+  // warn of a displaced part are the music, not a misreading. A step no larger than a line
+  // carried across the gap strays by proves nothing, so then the run stays dropped.
+  const opensLevel = (i: number) => {
+    const before = out.at(-1)
+    return (
+      heldUntil[i] - points[i].ms >= HELD_OUTRO_BEATS * period &&
+      (!before || jumpsBetween(before, points[i]))
+    )
+  }
   const carriedFrom = (back: number, p: Stretch) => {
     const before = out.at(-back)
     if (!before) return null
     const d = p.d + Math.round((before.d - p.d) / half) * half
     return Math.abs(d - before.d) <= back * JUMP_MS ? d : null
   }
-  for (const p of points) {
+  points.forEach((p, i) => {
     const d = carriedFrom(1, p) ?? carriedFrom(2, p)
     if (d !== null) out.push({ ms: p.ms, d })
-    else if (Math.abs(p.d) <= period / 8) out.push(p)
-  }
+    else if (Math.abs(p.d) <= period / 8 || opensLevel(i)) out.push(p)
+  })
   return out
 }
 
@@ -725,8 +748,8 @@ function bentFit(points: readonly Stretch[], fitPeriod: number) {
 // One tempo laid where the readings asked for no cut must still hold every one of them within a
 // jump. A tempo heard 0.15 % fast folds its readings into short parts minutes apart, and the
 // single line through them landed half a beat off over the gaps; the grid the track had is the
-// better guess then. The readings are folded to a quarter beat, so this cannot see a grid half a
-// beat off everywhere (the bench's known gap `half-beat`).
+// better guess then. Each reading's offset from the grid is folded to a quarter beat, so this
+// cannot see a grid half a beat off everywhere (the bench's known gap `half-beat`).
 function holdsEvery(grid: EditableGrid, fit: GridFit, points: readonly Stretch[]): boolean {
   const fitPeriod = periodOf(fit.bpm)
   return points.every((p) => {
@@ -802,6 +825,7 @@ export function autoFitGrid(
       ? nearestBeatMs(heard, kicks)
       : nearestOn(heard, base.anchorMs, periodOf(base.bpm)))
   const beatAt = heard - off + offbeatFolded(off, fitPeriod)
+  const flip = beatAt - heard
   const first = {
     bpm: 60000 / lines[0].period,
     anchorMs: nearestOn(barFrom(bars, base, beatAt), beatAt, lines[0].period),
@@ -813,8 +837,10 @@ export function autoFitGrid(
     const period = periodOf(previous.bpm)
     const k = Math.round((startMs - previous.anchorMs) / period)
     const beatMs = previous.anchorMs + k * period
-    const near = nearestOn(beatMs, line.phaseAt(beatMs), fitPeriod)
-    const fromMs = beatMs + offbeatFolded(near - beatMs, fitPeriod)
+    // Each zone keeps the half the first one was put on against the kicks, and steps as far
+    // as its line does: the readings are settled by run, so a step past a quarter beat is a
+    // jump of the music (Music After Death, 0.44 of a beat) and folding it lays the hats.
+    const fromMs = nearestOn(beatMs, line.phaseAt(beatMs) + flip, fitPeriod)
     const zone = {
       fromMs,
       bpm: 60000 / line.period,
