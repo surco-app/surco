@@ -1583,7 +1583,28 @@
         "virtualdj": "La griglia di VirtualDJ viene da VirtualDJ e non si può cambiare qui",
         "pin": "Fissa",
         "pinHint": "Fissa il beat più vicino alla testina (G). Con ⇧, esattamente sulla testina",
-        "window": "{{time}}, griglia {{ms}}"
+        "window": "{{time}}, griglia {{ms}}",
+        "result": {
+          "words": {
+            "off": "{{ms}} ms fuori",
+            "measuring": "Misurazione",
+            "on": "Già allineata",
+            "adjusted": "Allineata, {{ms}}",
+            "noBetter": "Non migliora",
+            "tempo": "Suona a {{heard}}, non {{bpm}}",
+            "cueJump": "Sposterebbe cue di {{ms}} ms",
+            "split": "Richiede tratti",
+            "unmeasured": "Nessun beat",
+            "otherAudio": "Altro audio"
+          },
+          "sentence": {
+            "off": "La griglia è a {{ms}} ms dai beat. Premi per allinearla",
+            "measuring": "Misurazione dei beat del brano",
+            "on": "La griglia era già sui beat. Non è stata toccata",
+            "adjusted": "Griglia allineata. Era a {{before}} ms dai beat e ora a {{after}} ms",
+            "adjustedNow": "Griglia allineata. Ora è a {{after}} ms dai beat"
+          }
+        }
       },
       "offGrid": {
         "before": "{{ms}} ms prima",

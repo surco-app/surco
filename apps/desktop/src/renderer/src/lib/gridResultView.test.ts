@@ -1,0 +1,168 @@
+import { beforeAll, describe, expect, it } from 'vitest'
+import i18n from '../i18n'
+import type { GridAdjustResult } from './gridAdjust'
+import { gridResultView } from './gridResultView'
+
+const REKORDBOX = '201'
+
+beforeAll(async () => {
+  await i18n.changeLanguage('es')
+})
+
+const viewOf = (over: Partial<Parameters<typeof gridResultView>[3]> = {}, language = 'es') =>
+  gridResultView(i18n.getFixedT(language), language, REKORDBOX, {
+    result: null,
+    measuring: false,
+    otherAudio: false,
+    offMs: null,
+    ...over,
+  })
+
+const review = (reason: Extract<GridAdjustResult, { kind: 'review' }>['reason']) => ({
+  result: { kind: 'review' as const, reason },
+})
+
+describe('gridResultView', () => {
+  // The slot stays on screen with nothing in it: the button beside it is the whole message,
+  // and its sentence says what a press does.
+  it('says nothing in the slot at rest, while the button still says what it does', () => {
+    expect(viewOf()).toEqual({
+      kind: 'idle',
+      tone: 'muted',
+      icon: 'grid',
+      words: '',
+      sentence: i18n.getFixedT('es')('editor.cues.grid.autoHint'),
+    })
+  })
+
+  // The owner had to ask what the dot meant. The grid check already read on opening says how
+  // far off it is, so the slot says it before any press, with the figure heard.
+  it('tells how far off the beats the grid reads before any press', () => {
+    expect(viewOf({ offMs: 18.4 })).toMatchObject({
+      kind: 'off',
+      tone: 'warn',
+      icon: 'dot',
+      words: '18 ms fuera',
+      sentence: 'La rejilla va 18 ms fuera de los golpes. Pulsa para cuadrarla',
+    })
+  })
+
+  // Pressed, the word on the button stays and the slot says Surco is at it: a dimmed button
+  // reads as one that cannot be used.
+  it('says it is measuring while the judgement is out, over any earlier word', () => {
+    expect(viewOf({ measuring: true, offMs: 18, result: { kind: 'fine' } })).toMatchObject({
+      kind: 'measuring',
+      tone: 'faint',
+      icon: 'working',
+      words: 'Midiendo',
+      sentence: 'Midiendo los golpes de la pista',
+    })
+  })
+
+  // Green only for what the judgement verified: a grid it read on the kicks.
+  it('tells a grid already on the beats in green, and that nothing was touched', () => {
+    expect(viewOf({ result: { kind: 'fine' } })).toMatchObject({
+      kind: 'on',
+      tone: 'good',
+      icon: 'check',
+      words: 'Ya cuadra',
+      sentence: 'La rejilla ya iba con los golpes. No se ha tocado',
+    })
+  })
+
+  // The DJ needs to know the grid changed and by how much, with only the figures measured.
+  it('tells an adjusted grid with how far off it read before and after', () => {
+    const adjusted = (beforeMs: number | null): GridAdjustResult => ({
+      kind: 'adjusted',
+      draft: {} as never,
+      beforeMs,
+      afterMs: 2,
+    })
+    expect(viewOf({ result: adjusted(18) })).toMatchObject({
+      kind: 'adjusted',
+      tone: 'accent',
+      icon: 'check',
+      words: 'Cuadrada, 18 → 2 ms',
+      sentence: 'Rejilla cuadrada. Iba a 18 ms de los golpes y ahora a 2 ms',
+    })
+    expect(viewOf({ result: adjusted(null) })).toMatchObject({
+      words: 'Cuadrada, 2 ms',
+      sentence: 'Rejilla cuadrada. Ahora va a 2 ms de los golpes',
+    })
+  })
+
+  it('tells a fit that is no better, in the words the batch already uses for the reason', () => {
+    expect(viewOf(review({ kind: 'noBetter', beforeMs: 30, afterMs: 31 }))).toMatchObject({
+      kind: 'noBetter',
+      tone: 'faint',
+      icon: 'equal',
+      words: 'No mejora',
+      sentence: 'El ajuste no la mejora',
+    })
+  })
+
+  // Both tempos, written as the app writes a BPM in the DJ's language.
+  it('tells a tempo heard apart from the program with both tempos in the decimals of the language', () => {
+    const tempo = review({ kind: 'tempo', heardBpm: 138, programBpm: 146.2 })
+    expect(viewOf(tempo)).toMatchObject({
+      kind: 'tempo',
+      tone: 'warn',
+      icon: 'notEqual',
+      words: 'Suena a 138, no a 146,2',
+      sentence: 'Surco oye 138 BPM y rekordbox dice 146,2',
+    })
+    expect(viewOf(tempo, 'en').words).toBe('Sounds 138, not 146.2')
+  })
+
+  it('tells a fit that would move a cue, with how far', () => {
+    expect(viewOf(review({ kind: 'cueJump', ms: -40.4 }))).toMatchObject({
+      kind: 'cueJump',
+      tone: 'warn',
+      icon: 'cue',
+      words: 'Movería un cue 40 ms',
+      sentence: 'Un cue se movería 40 ms',
+    })
+  })
+
+  it('tells a fit that would cut a one-tempo grid into stretches', () => {
+    expect(viewOf(review({ kind: 'split' }))).toMatchObject({
+      kind: 'split',
+      tone: 'warn',
+      icon: 'split',
+      words: 'Pide tramos',
+      sentence: 'El ajuste la parte en tramos',
+    })
+  })
+
+  // Not a warning: nothing is wrong with the grid, there is only nothing to measure.
+  it('tells a track with no beats to measure in a quiet tone', () => {
+    expect(viewOf({ result: { kind: 'unmeasured' } })).toMatchObject({
+      kind: 'unmeasured',
+      tone: 'faint',
+      icon: 'ring',
+      words: 'Sin golpes',
+      sentence: 'Sin golpes que medir',
+    })
+  })
+
+  // The program's grid is of another file: no verdict or reading of it means anything, and the
+  // only way out is analysing it again in the program, which the sentence asks for.
+  it('tells other audio over any verdict or reading, with what mends it', () => {
+    expect(
+      viewOf({ otherAudio: true, measuring: true, offMs: 18, result: { kind: 'fine' } }),
+    ).toMatchObject({
+      kind: 'otherAudio',
+      tone: 'warn',
+      icon: 'other',
+      words: 'Otro audio',
+      sentence: 'rekordbox analizó otro audio. Vuelve a analizarla allí.',
+    })
+  })
+
+  // What the press said wins over the reading taken before it: the slot answers the press.
+  it('tells the verdict over the reading taken before the press', () => {
+    expect(
+      viewOf({ offMs: 18, ...review({ kind: 'noBetter', beforeMs: 18, afterMs: 18 }) }).kind,
+    ).toBe('noBetter')
+  })
+})

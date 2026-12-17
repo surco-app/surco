@@ -1583,7 +1583,28 @@
         "virtualdj": "VirtualDJ's beat grid comes from VirtualDJ and can't be changed here",
         "pin": "Pin",
         "pinHint": "Pin the beat nearest the playhead (G). With ⇧, right at the playhead",
-        "window": "{{time}}, grid {{ms}}"
+        "window": "{{time}}, grid {{ms}}",
+        "result": {
+          "words": {
+            "off": "{{ms}} ms off",
+            "measuring": "Measuring",
+            "on": "Already on",
+            "adjusted": "Aligned, {{ms}}",
+            "noBetter": "No better",
+            "tempo": "Sounds {{heard}}, not {{bpm}}",
+            "cueJump": "Would move a cue {{ms}} ms",
+            "split": "Needs stretches",
+            "unmeasured": "No beats",
+            "otherAudio": "Other audio"
+          },
+          "sentence": {
+            "off": "The grid is {{ms}} ms off the beats. Press to align it",
+            "measuring": "Measuring the track's beats",
+            "on": "The grid was already on the beats. Nothing was changed",
+            "adjusted": "Grid aligned. It was {{before}} ms off the beats and is now {{after}} ms",
+            "adjustedNow": "Grid aligned. It is now {{after}} ms off the beats"
+          }
+        }
       },
       "offGrid": {
         "before": "{{ms}} ms early",

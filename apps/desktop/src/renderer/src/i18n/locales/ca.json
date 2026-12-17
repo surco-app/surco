@@ -1583,7 +1583,28 @@
         "virtualdj": "La graella de VirtualDJ ve de VirtualDJ i no es pot canviar aquí",
         "pin": "Clavar",
         "pinHint": "Clavar el cop més proper al capçal (G). Amb ⇧, just al capçal",
-        "window": "{{time}}, graella {{ms}}"
+        "window": "{{time}}, graella {{ms}}",
+        "result": {
+          "words": {
+            "off": "{{ms}} ms fora",
+            "measuring": "Mesurant",
+            "on": "Ja quadra",
+            "adjusted": "Quadrada, {{ms}}",
+            "noBetter": "No millora",
+            "tempo": "Sona a {{heard}}, no a {{bpm}}",
+            "cueJump": "Mouria un cue {{ms}} ms",
+            "split": "Demana trams",
+            "unmeasured": "Sense cops",
+            "otherAudio": "Un altre àudio"
+          },
+          "sentence": {
+            "off": "La graella va {{ms}} ms fora dels cops. Prem per quadrar-la",
+            "measuring": "Mesurant els cops de la pista",
+            "on": "La graella ja anava amb els cops. No s'ha tocat",
+            "adjusted": "Graella quadrada. Anava a {{before}} ms dels cops i ara a {{after}} ms",
+            "adjustedNow": "Graella quadrada. Ara va a {{after}} ms dels cops"
+          }
+        }
       },
       "offGrid": {
         "before": "{{ms}} ms abans",

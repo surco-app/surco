@@ -1583,7 +1583,28 @@
         "virtualdj": "VirtualDJ のビートグリッドは VirtualDJ のもので、ここでは変更できません",
         "pin": "固定",
         "pinHint": "再生位置に最も近い拍に固定 (G)。⇧ で再生位置ちょうどに",
-        "window": "{{time}}、グリッド {{ms}}"
+        "window": "{{time}}、グリッド {{ms}}",
+        "result": {
+          "words": {
+            "off": "{{ms}} ms ずれ",
+            "measuring": "測定中",
+            "on": "もう合っている",
+            "adjusted": "合わせた、{{ms}}",
+            "noBetter": "良くならない",
+            "tempo": "鳴りは{{heard}}、表記は{{bpm}}",
+            "cueJump": "キューが {{ms}} ms 動く",
+            "split": "区間が必要",
+            "unmeasured": "拍なし",
+            "otherAudio": "別の音声"
+          },
+          "sentence": {
+            "off": "グリッドが拍から {{ms}} ms ずれています。押すと合わせます",
+            "measuring": "トラックの拍を測定中",
+            "on": "グリッドはすでに拍に合っていました。変更していません",
+            "adjusted": "グリッドを合わせました。拍から {{before}} ms ずれていたのが、今は {{after}} ms です",
+            "adjustedNow": "グリッドを合わせました。今は拍から {{after}} ms です"
+          }
+        }
       },
       "offGrid": {
         "before": "{{ms}} ms 早い",

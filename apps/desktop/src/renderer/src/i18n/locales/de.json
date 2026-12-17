@@ -1583,7 +1583,28 @@
         "virtualdj": "Das Raster von VirtualDJ kommt aus VirtualDJ und lässt sich hier nicht ändern",
         "pin": "Anheften",
         "pinHint": "Den Schlag am nächsten zum Abspielkopf anheften (G). Mit ⇧ genau am Abspielkopf",
-        "window": "{{time}}, Raster {{ms}}"
+        "window": "{{time}}, Raster {{ms}}",
+        "result": {
+          "words": {
+            "off": "{{ms}} ms daneben",
+            "measuring": "Misst",
+            "on": "Sitzt schon",
+            "adjusted": "Sitzt jetzt, {{ms}}",
+            "noBetter": "Nicht besser",
+            "tempo": "Klingt {{heard}}, nicht {{bpm}}",
+            "cueJump": "Cue würde {{ms}} ms rücken",
+            "split": "Braucht Abschnitte",
+            "unmeasured": "Keine Beats",
+            "otherAudio": "Anderes Audio"
+          },
+          "sentence": {
+            "off": "Das Raster liegt {{ms}} ms neben den Beats. Drück, um es auszurichten",
+            "measuring": "Die Beats des Tracks werden gemessen",
+            "on": "Das Raster saß schon auf den Beats. Nichts wurde geändert",
+            "adjusted": "Raster ausgerichtet. Es lag {{before}} ms neben den Beats, jetzt {{after}} ms",
+            "adjustedNow": "Raster ausgerichtet. Es liegt jetzt {{after}} ms neben den Beats"
+          }
+        }
       },
       "offGrid": {
         "before": "{{ms}} ms zu früh",

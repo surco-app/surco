@@ -1583,7 +1583,28 @@
         "virtualdj": "La rejilla de VirtualDJ viene de VirtualDJ y no se puede cambiar aquí",
         "pin": "Clavar",
         "pinHint": "Clavar el golpe más cercano al cabezal (G). Con ⇧, justo en el cabezal",
-        "window": "{{time}}, rejilla {{ms}}"
+        "window": "{{time}}, rejilla {{ms}}",
+        "result": {
+          "words": {
+            "off": "{{ms}} ms fuera",
+            "measuring": "Midiendo",
+            "on": "Ya cuadra",
+            "adjusted": "Cuadrada, {{ms}}",
+            "noBetter": "No mejora",
+            "tempo": "Suena a {{heard}}, no a {{bpm}}",
+            "cueJump": "Movería un cue {{ms}} ms",
+            "split": "Pide tramos",
+            "unmeasured": "Sin golpes",
+            "otherAudio": "Otro audio"
+          },
+          "sentence": {
+            "off": "La rejilla va {{ms}} ms fuera de los golpes. Pulsa para cuadrarla",
+            "measuring": "Midiendo los golpes de la pista",
+            "on": "La rejilla ya iba con los golpes. No se ha tocado",
+            "adjusted": "Rejilla cuadrada. Iba a {{before}} ms de los golpes y ahora a {{after}} ms",
+            "adjustedNow": "Rejilla cuadrada. Ahora va a {{after}} ms de los golpes"
+          }
+        }
       },
       "offGrid": {
         "before": "{{ms}} ms antes",
