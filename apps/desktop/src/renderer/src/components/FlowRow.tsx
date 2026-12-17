@@ -126,18 +126,26 @@ export function flowOption(
   testid: string,
   slots: CueSlots,
 ): SelectOption {
+  const name = flowName(flow, tr)
+  return { value: flow.id, label: name, row: () => flowRow(flow, name, tr, testid, slots) }
+}
+
+function flowRow(
+  flow: CueFlow,
+  name: string,
+  tr: TFunction,
+  testid: string,
+  slots: CueSlots,
+): { node: React.ReactNode; label: string; note?: string } {
   const id = `${testid}-option-${flow.id}`
   const plan = flowTimeline(flow, slots)
-  const name = flowName(flow, tr)
   const description = flowDescription(flow, tr)
   const calls = tr('editor.cues.twins.calls', { count: plan.calls.length })
   const hots = tr('editor.cues.twins.hot', { count: plan.hots.length })
   return {
-    value: flow.id,
-    label: name,
-    ariaLabel: [name, description, `${calls}, ${hots}`].filter(Boolean).join('. '),
+    label: [name, description, `${calls}, ${hots}`].filter(Boolean).join('. '),
     note: plan.needsPhrases ? tr('cueFlows.tag.rekordboxHint') : undefined,
-    row: (
+    node: (
       <span
         data-testid={`${id}-row`}
         className="grid h-11 grid-cols-[216px_304px_28px] items-center gap-3"

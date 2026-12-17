@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, ChevronDown, Sparkle } from 'lucide-react'
 import type React from 'react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { activeCueFlow, MANUAL_CUE_FLOW } from '../../../shared/cueFlows'
 import { ALL_SLOTS } from '../../../shared/cueRules'
@@ -291,10 +291,13 @@ export function CuesBatchSection({
   // Each track is marked with its own program's slots. The picker draws one plan, so it uses
   // that program's when the whole selection is in one, and the engine's own when it mixes them.
   const flowSlots = new Set(ids.map(programOf)).size === 1 ? cueProgramOf(ids[0]).slots : ALL_SLOTS
-  const flowOptions = [
-    ...settings.cueFlows.map((f) => flowOption(f, tr, 'cues-batch-flow', flowSlots)),
-    { value: MANUAL_CUE_FLOW, label: tr('editor.cues.manualMode'), divided: true },
-  ]
+  const flowOptions = useMemo(
+    () => [
+      ...settings.cueFlows.map((f) => flowOption(f, tr, 'cues-batch-flow', flowSlots)),
+      { value: MANUAL_CUE_FLOW, label: tr('editor.cues.manualMode'), divided: true },
+    ],
+    [settings.cueFlows, tr, flowSlots],
+  )
   const confidence = ids.reduce(
     (sum, id) => {
       const mark = marks.get(id)
