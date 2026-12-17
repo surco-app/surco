@@ -19,7 +19,13 @@ import { withCutFirstBeat } from '../../../shared/cueBeats'
 import { startDraft } from '../../../shared/cueDraft'
 import { resetEditorSections } from '../hooks/useEditorSections'
 import { claimCueSave } from '../lib/cueSaveEcho'
-import { focusCue, keepDraft, resetCueSession, unsavedCueTracks } from '../lib/cueSession'
+import {
+  focusCue,
+  keepDraft,
+  keptDrafts,
+  resetCueSession,
+  unsavedCueTracks,
+} from '../lib/cueSession'
 import { SettingsProvider } from '../lib/settingsContext'
 import { offerShortcutUndo, takeShortcutUndo } from '../lib/shortcutUndo'
 import { type ApiOverrides, installApi } from '../test/api'
@@ -72,17 +78,20 @@ function setup(
 ) {
   const logError = vi.fn<Api['logError']>()
   const onFlow = vi.fn<(id: string) => void>()
-  // rekordbox takes the save: the editor counts it only once the track reads as saved.
-  let saved: TrackCues | null = null
+  // rekordbox takes each save, but for the tracks a test has it refuse: the editor counts a
+  // save only once the track reads as saved.
+  const saved = new Map<string, TrackCues>()
+  const refusing = new Set<string>()
   const saveRekordboxCues = vi.fn<Api['cues']['save']>(async (reqs) => {
-    const mine = reqs.find((r) => r.contentId === '103')
-    if (mine && read && !(read instanceof Error)) saved = savedRead(read, mine)
+    for (const r of reqs)
+      if (read && !(read instanceof Error) && !refusing.has(r.contentId))
+        saved.set(r.contentId, savedRead({ ...read, contentId: r.contentId }, r))
     return { skipped: [] }
   })
   const undoRekordboxCues = vi.fn<Api['cues']['undo']>(async () => {})
   const rekordboxTrackCues = vi.fn<Api['cues']['trackCues']>(async (id) => {
     if (read instanceof Error) throw read
-    return id === '103' && saved ? saved : read
+    return saved.get(id) ?? read
   })
   const rekordboxQueuedCues = vi.fn<Api['cues']['queued']>(async () => {
     if (queued instanceof Error) throw queued
@@ -126,6 +135,7 @@ function setup(
     rekordboxTrackCues,
     rekordboxQueuedCues,
     client,
+    refuse: (contentId: string) => refusing.add(contentId),
   }
 }
 
@@ -276,6 +286,41 @@ describe('CuesSection', () => {
     fireEvent.click(screen.getByTestId('cues-save'))
     expect(await screen.findByTestId('cues-save-failed')).toBeInTheDocument()
     expect(onSaved).not.toHaveBeenCalled()
+  })
+
+  // Save all forgot every draft it sent as written, and a track the program refused lost its
+  // cues for good, as the DJ's own save did on a track rekordbox would not take.
+  it('keeps unsaved the track of Save all the program refused and forgets the one it took', async () => {
+    keepDraft('104', '104|f0|null', startDraft([{ ms: bar(32), kind: 0, color: null }], 'mine'), {
+      path: '/m/h.wav',
+      label: 'Other',
+      fingerprint: 'f0',
+    })
+    const { saveRekordboxCues, client, refuse } = setup(READ, null, undefined, {
+      cues: {
+        liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
+          Object.fromEntries(
+            ids.map((id) => [id, { cues: READ.cues, fingerprint: READ.fingerprint }]),
+          ),
+        ),
+      },
+    })
+    refuse('104')
+    client.setQueryData(['rekordbox-track-cues', '104'], { ...READ, contentId: '104' })
+    await ready()
+    markAt(bar(64))
+    fireEvent.click(screen.getByTestId('cues-save-more'))
+    fireEvent.click(screen.getByTestId('cues-save-all'))
+    await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalledTimes(1))
+    expect(saveRekordboxCues.mock.calls[0][0].map((r) => r.contentId).sort()).toEqual([
+      '103',
+      '104',
+    ])
+    expect(await screen.findByTestId('cues-save-failed')).toBeInTheDocument()
+    expect([...unsavedCueTracks()]).toEqual(['104'])
+    expect(keptDrafts().find((d) => d.contentId === '104')?.draft.cues).toEqual([
+      expect.objectContaining({ ms: bar(32), kind: 0 }),
+    ])
   })
 
   it('hands over every track of Save all that it has read, so none of the lot is left behind', async () => {
@@ -473,8 +518,12 @@ describe('CuesSection', () => {
     expect(screen.getByTestId('cues-save-more')).toBeDisabled()
     expect(onSaved).not.toHaveBeenCalled()
     await act(async () => release())
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
+    await waitFor(() =>
+      expect(rekordboxTrackCues.mock.calls.filter(([id]) => id === '104')).toHaveLength(2),
+    )
+    await act(async () => release())
     await waitFor(() => expect(screen.getByTestId('cues-save-more')).toBeEnabled())
-    expect(onSaved).toHaveBeenCalledTimes(1)
     expect(onSaved.mock.calls[0][0].map((x: { contentId: string }) => x.contentId).sort()).toEqual([
       '103',
       '104',
@@ -586,7 +635,9 @@ describe('CuesSection', () => {
     expect(onSaved.mock.calls[0][0].map((x: { contentId: string }) => x.contentId)).toEqual(['103'])
   })
 
-  it('reads no grid after Save all when nobody asked for the phrases, so a DJ who does not use them pays nothing', async () => {
+  // The one read left is the check that the program took the save, which a refused track
+  // needs so its cues are not forgotten as written.
+  it('reads each track of Save all only to check its save when nobody asked for the phrases, so a DJ who does not use them pays nothing more', async () => {
     keepUnopened(['104'])
     const { rekordboxTrackCues, saveRekordboxCues } = setup(READ, null, undefined, liveCuesOfRead())
     await ready()
@@ -597,7 +648,7 @@ describe('CuesSection', () => {
       '103',
       '104',
     ])
-    expect(rekordboxTrackCues.mock.calls.map(([id]) => id)).not.toContain('104')
+    expect(rekordboxTrackCues.mock.calls.filter(([id]) => id === '104')).toHaveLength(1)
   })
 
   it('saves and stays on the track by default, so editing cue by cue never jumps away', async () => {

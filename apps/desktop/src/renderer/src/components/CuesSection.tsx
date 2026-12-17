@@ -153,6 +153,7 @@ import {
   keptOnSurcoGrid,
   keptPlayhead,
   settleCueFocus,
+  unsavedCueTracks,
   useCueFocus,
   useUnsavedCueTracks,
 } from '../lib/cueSession'
@@ -742,6 +743,7 @@ function Editing({
   handoff,
   saveRefused,
   onSaveRefused,
+  onLotRefused,
   onSaveTried,
 }: {
   read: TrackCues
@@ -779,6 +781,7 @@ function Editing({
   handoff: ReturnType<typeof useSkeletonHandoff>
   saveRefused: boolean
   onSaveRefused: (contentId: string) => void
+  onLotRefused: () => void
   onSaveTried: () => void
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
@@ -2139,7 +2142,11 @@ function Editing({
   }, [cue.contentId])
   // A save the program refused was forgotten as written. It was not, so the draft is still
   // waiting to be saved, here and in the list.
-  const keepRefused = (savedOn: string, shown: CueDraft) => {
+  const keepRefused = (
+    savedOn: string,
+    shown: CueDraft,
+    target: { path: string; label: string } = ownTarget,
+  ) => {
     const now = queryClient.getQueryData<TrackCues | null>(trackCuesQuery(savedOn).queryKey)
     const waiting = queryClient.getQueryData<QueuedCues | null>(queuedCuesQuery(savedOn).queryKey)
     const fingerprint = now?.fingerprint ?? read.fingerprint
@@ -2165,8 +2172,8 @@ function Editing({
     // moves onto what it wrote instead of being dropped.
     const kept = keptDrafts().find((d) => d.contentId === savedOn)
     if (!kept || keptDraftKey(savedOn) !== key)
-      keepDraft(savedOn, key, kept?.draft ?? shown, { ...ownTarget, fingerprint }, waiting ?? null)
-    onSaveRefused(savedOn)
+      keepDraft(savedOn, key, kept?.draft ?? shown, { ...target, fingerprint }, waiting ?? null)
+    if (savedOn === cue.contentId) onSaveRefused(savedOn)
   }
   // A failed save keeps the track in view, so its unsaved cues and the warning stay with it.
   // A save that lands after the DJ already moved to another track must not step again, or
@@ -2462,10 +2469,36 @@ function Editing({
     try {
       await forgetStaleDrafts(queryClient)
       const mine = draftsToSave().filter((r) => savesInAll(r.contentId))
+      const kept = new Map(keptDrafts().map((d) => [d.contentId, d.draft]))
       await send(
         [...mine, ...(await twinRequests(keptDrafts().filter((d) => savesInAll(d.contentId))))],
         draft,
       )
+      // The program refuses some saves with a notice and no error, as it does the DJ's own save
+      // of one track, so each track of the lot counts only once it reads as saved. Not one on
+      // Surco's own grid, whose cues rekordbox moves onto its beats once it analyses, nor one the
+      // save left unsaved anyway.
+      const unsaved = unsavedCueTracks()
+      const sent = mine.filter((r) => !r.provisional && !unsaved.has(r.contentId))
+      // One after another, so a large lot does not flood the library with reads.
+      const refused: SaveCuesRequest[] = []
+      for (const r of sent) {
+        const left = { grid: r.grid ?? null, cues: r.wanted.map(({ ms, kind }) => ({ ms, kind })) }
+        const taken = await saveTaken(
+          queryClient,
+          r.contentId,
+          left,
+          storedBy(cueProgramOf(r.contentId)),
+        ).catch(() => null)
+        if (taken === false) refused.push(r)
+      }
+      for (const r of refused) {
+        const shown = r.contentId === cue.contentId ? draft : kept.get(r.contentId)
+        if (shown) keepRefused(r.contentId, shown, r)
+      }
+      // Told on the open track, which the save may have mounted anew: Save all is pressed there,
+      // and the other tracks are only rows in the list.
+      if (refused.length > 0) onLotRefused()
     } finally {
       setSavingAll(false)
     }
@@ -4100,6 +4133,13 @@ export function CuesSection({
         saveRefused={refusedHere?.standing ?? false}
         onSaveRefused={(contentId) =>
           setRefusal((was) => ({ contentId, n: (was?.n ?? 0) + 1, standing: true }))
+        }
+        onLotRefused={() =>
+          setRefusal((was) => ({
+            contentId: cue.contentId,
+            n: was?.contentId === cue.contentId ? was.n : 0,
+            standing: true,
+          }))
         }
         onSaveTried={() => setRefusal((was) => (was?.standing ? { ...was, standing: false } : was))}
         onDiscard={() => {

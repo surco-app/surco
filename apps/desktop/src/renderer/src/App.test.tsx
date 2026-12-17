@@ -1139,7 +1139,9 @@ describe('App Engine DJ cues', () => {
     expect(await commentOfFirstRow()).toBe(before)
   })
 
-  it('reads no grid of a track never opened on Save all while the automatic phrases are off, so a DJ who does not use them pays no library read', async () => {
+  // The one read left is the check that the program took the save, which a refused track
+  // needs so its cues are not forgotten as written.
+  it('reads a track never opened on Save all only to check its save while the automatic phrases are off, so a DJ who does not use them pays no more library reads', async () => {
     const trackCues = vi.fn<Api['cues']['trackCues']>(async (id) => cueRead(id))
     openEngine({
       getSettings: vi.fn().mockResolvedValue(settings({ cuePhrasesAuto: false })),
@@ -1180,7 +1182,7 @@ describe('App Engine DJ cues', () => {
     expect(vi.mocked(window.api.cues.save).mock.calls[0][0].map((r) => r.contentId)).toContain(
       'engine:12',
     )
-    expect(trackCues).not.toHaveBeenCalledWith('engine:12')
+    expect(trackCues.mock.calls.filter(([id]) => id === 'engine:12')).toHaveLength(1)
   })
 
   it('puts no phrases once the DJ turned them off while the save was still reading a grid, since the count lands after the choice', async () => {

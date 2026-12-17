@@ -20,6 +20,7 @@ import {
 import { SettingsProvider } from '../lib/settingsContext'
 import { installApi } from '../test/api'
 import { saveAllItem } from '../test/cueSaveAll'
+import { savedRead } from '../test/savedRead'
 import { CuesSection } from './CuesSection'
 
 afterEach(cleanup)
@@ -67,18 +68,23 @@ function setup(
     calls.push('askToApply')
     return {}
   })
-  const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => {
+  // The program takes each save: the editor counts one only once the track reads as saved.
+  const saved = new Map<string, TrackCues>()
+  const saveRekordboxCues = vi.fn<Api['cues']['save']>(async (reqs) => {
     calls.push('save')
+    for (const r of reqs)
+      saved.set(
+        r.contentId,
+        savedRead({ ...READ, contentId: r.contentId, ...reads[r.contentId] }, r),
+      )
     return { skipped: [] }
   })
   const rekordboxCueTwins = vi.fn<Api['cues']['twins']>(async (file) => twins[file] ?? {})
   const api = installApi({
     cues: {
-      trackCues: vi.fn<Api['cues']['trackCues']>(async (id) => ({
-        ...READ,
-        contentId: id,
-        ...reads[id],
-      })),
+      trackCues: vi.fn<Api['cues']['trackCues']>(
+        async (id) => saved.get(id) ?? { ...READ, contentId: id, ...reads[id] },
+      ),
       liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
         Object.fromEntries(
           ids.map((id) => [
