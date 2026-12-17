@@ -101,7 +101,7 @@ const GRID_RECIPES: Recipe[] = [
     knownGap: {
       grid:
         "With the tempo heard at double the grid's, Auto keeps the zone's own tempo and only " +
-        'moves its phase (src/shared/gridEdit.ts:572, reached through autoFitGrid, :796-801), ' +
+        'moves its phase (src/shared/gridEdit.ts:579, reached through autoFitGrid, :803-808), ' +
         'so the saved grid still has a line on every other kick only.',
     },
   },
@@ -254,9 +254,9 @@ const GRID_RECIPES: Recipe[] = [
         'src/main/beatGrid.ts:229), so the readings before the step sit 59.2 ms off it, past ' +
         'the eighth of a beat, 53.6 ms at 140, within which followed keeps a reading with none ' +
         'before it to carry from. They hold their level for 24 s, just under the 56 beats a ' +
-        'run needs to open a level of its own (src/shared/gridEdit.ts:371), so followed drops ' +
+        'run needs to open a level of its own (src/shared/gridEdit.ts:374), so followed drops ' +
         'them; held longer, withoutExcursions would still drop them as a part under ' +
-        'MAX_EXCURSION_MS that agrees with no trusted edge (:402, :421, :453). Auto lays one ' +
+        'MAX_EXCURSION_MS that agrees with no trusted edge (:408, :428, :460). Auto lays one ' +
         'tempo on the side after the step, 59 ms off over the first 27 s where the program ' +
         'grid was on, so the judgement sets it aside as no better (putsOffWhatWasOn, ' +
         'src/shared/gridAudit.ts:195; src/renderer/src/lib/gridAdjust.ts:207): nothing is ' +
@@ -371,9 +371,9 @@ const GRID_RECIPES: Recipe[] = [
     knownGap: {
       grid:
         'The kicks after the gap hold their own level for 39 s, so followed takes them on ' +
-        '(src/shared/gridEdit.ts:371) and the split Auto lays puts them within 3 ms. Nothing is ' +
+        '(src/shared/gridEdit.ts:374) and the split Auto lays puts them within 3 ms. Nothing is ' +
         'heard through the 70 bars of the gap, so the bent line holds the tempo before it to a ' +
-        'cut in the middle of the gap (bentFit, :730) and the beats there sit up to 28 ms off ' +
+        'cut in the middle of the gap (bentFit, :737) and the beats there sit up to 28 ms off ' +
         'the ramp they ride: error p90 19.4 ms over the whole track, past the tolerance.',
     },
   },

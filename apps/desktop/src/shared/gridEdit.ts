@@ -351,20 +351,23 @@ function followed(points: Stretch[], period: number): Stretch[] {
   const half = period / 2
   const out: Stretch[] = []
   // A level holds only while it is heard: two scraps of misreadings at one level with a silence
-  // between them span the beats from first to last without anything holding it in between.
+  // between them span the beats from first to last without anything holding it in between. The
+  // audit reads every eight beats and drops a window it is not sure of, so up to two readings
+  // missing in a row are no silence.
   const heldUntil: number[] = []
   for (let i = points.length - 1; i >= 0; i--) {
     const next = points[i + 1]
     heldUntil[i] =
-      next && Math.abs(next.d - points[i].d) <= JUMP_MS && next.ms - points[i].ms <= STEADY_GAP_MS
+      next &&
+      Math.abs(next.d - points[i].d) <= JUMP_MS &&
+      next.ms - points[i].ms <= HELD_GAP_BEATS * period
         ? heldUntil[i + 1]
         : points[i].ms
   }
   // Kicks that come back after a pause 60 ms or 0.44 of a beat away carry on from nothing heard
   // before, yet readings that hold that level among themselves for as long as the audit takes to
-  // warn of a displaced part are the music, not a misreading. Across a long break a step no
-  // larger than a line carried through it strays by proves nothing, and the drift before the
-  // break must never be carried into it (14/12), so then the run stays dropped.
+  // warn of a displaced part are the music, not a misreading, unless the step to them is one
+  // jumpsBetween does not call a jump (below).
   const opensLevel = (i: number) => {
     const before = out.at(-1)
     return (
@@ -396,6 +399,9 @@ const JUMP_MS = 7
 const DRIFT_MS_PER_SECOND = 0.4
 const STEADY_GAP_MS = 4000
 
+// Across a long break a step no larger than a line carried through it strays by proves nothing:
+// it never opens a level in followed, so a drift before the break is never carried into
+// readings past an eighth of a beat after it (the owner's rule of 14/12).
 const jumpsBetween = (before: Stretch, after: Stretch): boolean =>
   Math.abs(after.d - before.d) >
   JUMP_MS + (DRIFT_MS_PER_SECOND * Math.max(0, after.ms - before.ms - STEADY_GAP_MS)) / 1000
@@ -406,6 +412,7 @@ const EDGE_STRETCHES = 5
 // The span of the eight windows the audit takes to warn of a displaced ending: what the list
 // lights up for, Auto has to be able to follow, or the warning never goes out.
 const HELD_OUTRO_BEATS = 56
+const HELD_GAP_BEATS = 24
 
 function withoutExcursions(points: Stretch[], heldOutroMs: number): Stretch[] {
   if (points.length === 0) return points

@@ -1263,6 +1263,20 @@ describe('Auto on the fine measurements', () => {
 
   // Two scraps of misreadings at one level with a silence between them span the 56 beats from
   // first to last, but nothing was heard holding that level in between, so they open no zone.
+  // The audit reads every eight beats and drops a window it is not sure of, so a run held for
+  // minutes after a jump often misses a reading; one missing reading is no silence.
+  it('opens the level a jump leaves though a reading of it is missing every few', () => {
+    const step = (8 * 60000) / BPM
+    const phaseAt = (ms: number) => (ms < 130000 ? 0 : 60)
+    const fine = Array.from({ length: Math.floor(377000 / step) }, (_, i) => 1000 + i * step)
+      .filter((ms) => ms < 120000 || ms > 140000)
+      .filter((ms, i) => ms < 130000 || i % 4 !== 3)
+      .map((ms) => ({ ms, firstMs: 100 + phaseAt(ms) }))
+    const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fitOf(fine), 0, [], true)
+    for (const ms of [30000, 110000, 145000, 250000, 370000])
+      expect(offAt(auto, ms, phaseAt(ms)), `at ${ms}`).toBeLessThanOrEqual(3)
+  })
+
   it('opens no level for two scraps of stray readings at one level a silence apart', () => {
     const at = (ms: number, phase: number) => ({ ms, firstMs: 100 + phase })
     const fit = fitOf([
