@@ -14,7 +14,7 @@ Qué recorre cada receta.
 - La rejilla propia de Surco (`ownBeatGrid`), solo como cifra, sin veredicto.
 - Auto marcar con los tres flujos Mix in (`mix-in`, `mix-in-32`, `mix-in-3x64`), sobre la rejilla verdadera y sobre la rejilla del programa, aceptando solo las propuestas seguras o todas. Son doce pasadas por receta y por motor.
 - En las recetas con silencio antes de la música, una pasada más con Mi flujo (`mine`, `MY_FLOW`). Una instalación nueva no lo trae. Su regla de cue de inicio mira dónde empieza a sonar la pista, y solo se nota con silencio delante.
-- Los otros cinco flujos de serie («Solo drops», «Frases de rekordbox», «Después del drop», «Entrada y drop» y «Entrada y salida») pasan por el banco solo con el motor público. Corren en las recetas con frases de rekordbox, sobre las dos rejillas y aceptando todas las propuestas, y cada pasada repite Auto marcar sobre lo que dejó. Sus marcas se fijan además una a una en `src/shared/cueRulesFlows.test.ts`.
+- Los otros cinco flujos de serie («Solo drops», «Frases de rekordbox», «Después del drop», «Entrada y drop» y «Entrada y salida») pasan por el banco solo con el motor público. Corren en las recetas con frases de rekordbox, sobre las dos rejillas y aceptando todas las propuestas, y cada pasada vuelve a planear el flujo sobre lo que dejó. Sus marcas se fijan además una a una en `src/shared/cueRulesFlows.test.ts`.
 - Dos motores de drops. El público (`src/shared/autoCue/basic.ts`) no oye el audio, solo propone desde las frases `chorus` de rekordbox y nunca da una propuesta por segura. El privado vive en `apps/desktop/brain`, un repo aparte, y el banco lo usa solo cuando esa carpeta existe.
 
 ## Cómo se lanza
@@ -79,7 +79,7 @@ Todas las cifras de rejilla se miden en el reloj de la verdad. Las rejillas de l
 | `otherBeat` | Cues a menos de un compás del esperado, en otro golpe. |
 | `barsOff` 8, 16 y 32 | Cues desplazados justo esos compases. |
 | `missing` | Cues esperados que no aparecen en ningún nivel. |
-| `secondPassChanges` | Solo en las pasadas de los cinco flujos nuevos. Cuántos cues añade, mueve o quita un segundo Auto marcar sobre la pista ya marcada. Lo correcto es 0. |
+| `secondPassChanges` | Solo en las pasadas de los cinco flujos nuevos. Cuántos cues añade, mueve o quita el flujo al planear otra vez sobre la pista ya marcada, como al marcar otro drop o al completar cuando se cierra rekordbox. Una pista que la primera pasada dejó vacía no cuenta. Lo correcto es 0. |
 | `extra` | Cues puestos que no corresponden a ningún esperado. |
 | `inSilence` | Cues antes de que empiece a sonar o después de que acabe. |
 | `offDownbeat` | Cues entre el primer y el último golpe que no caen en un 1 verdadero. |

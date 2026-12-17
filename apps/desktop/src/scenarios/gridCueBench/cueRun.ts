@@ -6,7 +6,7 @@ import { quantizePoints, withCutFirstBeat } from '../../shared/cueBeats'
 import { type DraftContext, type DraftCue, startDraft } from '../../shared/cueDraft'
 import { BUNDLED_FLOWS, type FlowPhrase, MY_FLOW } from '../../shared/cueFlows'
 import { DEFAULT_CUE_QUANTIZE } from '../../shared/cueQuantize'
-import { diffCues, nearestBeat } from '../../shared/cueRules'
+import { diffCues, findDrops, flowOutcome, nearestBeat } from '../../shared/cueRules'
 import { CUE_SLOTS } from '../../shared/cueSlots'
 import { musicEndMs } from '../../shared/musicEnd'
 import { wordsOf } from './bandWords'
@@ -127,20 +127,36 @@ function marked(reading: Reading, proposals: number[], flowId: string): DraftCue
   return acceptOnDraft(startDraft([], flowId, []), proposals, grid, ctx, flowId, false).cues
 }
 
-// Auto mark again on the track as the first pass left it, with the same flow and proposals.
-function secondPassChanges(
-  reading: Reading,
-  proposals: number[],
-  flowId: string,
-  first: DraftCue[],
-): number {
-  const existing = first.map(({ key, ...c }) => ({ ...c, id: key }))
-  const { grid, ctx } = contextOf(reading)
-  const again = acceptOnDraft(startDraft(existing, flowId, []), proposals, grid, ctx, flowId, false)
-  const { insert, update, remove } = diffCues(
-    existing,
-    again.cues.map(({ key, ...c }) => ({ ...c, id: c.id ?? key })),
+// The flow planned again over the track as the first pass left it, as a drop marked later or the
+// completion when rekordbox closes plan an already marked track. A batch's second Auto mark
+// never gets this far: a break that already has its CALL is not proposed again. A track the first
+// pass left empty, with no drop proposed, is no marked track and has no second pass.
+function secondPassChanges(reading: Reading, flowId: string, first: DraftCue[]): number {
+  if (first.length === 0) return 0
+  const existing = first.map((c) => ({ id: c.key, ms: c.ms, kind: c.kind, color: c.color }))
+  const { ctx } = contextOf(reading)
+  const flow = ctx.flows.find((f) => f.id === flowId)
+  if (!flow) throw new Error(`no flow ${flowId}`)
+  const drops = findDrops(
+    existing.filter((c) => c.kind === 0).map((c) => c.ms),
+    existing.filter((c) => c.kind !== 0).map((c) => c.ms),
   )
+  const out = flowOutcome({
+    existing,
+    drops,
+    previousDrops: drops,
+    beats: ctx.beats,
+    strong: ctx.strong,
+    phrases: ctx.phrases,
+    soundFromMs: ctx.soundFromMs,
+    soundToMs: ctx.soundToMs,
+    musicEndMs: ctx.musicEndMs,
+    flow,
+    previousFlow: flow,
+    slots: ctx.slots,
+  })
+  if (out.status === 'too-many') return existing.length
+  const { insert, update, remove } = diffCues(existing, out.wanted)
   return insert.length + update.length + remove.length
 }
 
@@ -306,7 +322,7 @@ export function runCues(
     cues: counted,
     perfect: perfectOf(drops, counted),
     ...(options.secondPass
-      ? { secondPassChanges: secondPassChanges(reading, takenMs, options.flowId, found) }
+      ? { secondPassChanges: secondPassChanges(reading, options.flowId, found) }
       : {}),
   }
 }
