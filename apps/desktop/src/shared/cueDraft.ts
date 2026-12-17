@@ -21,7 +21,7 @@ import {
   type WantedCue,
   withinCalls,
 } from './cueRules'
-import { carryOntoGrid, type EditableGrid, gridBeats, sameGrid } from './gridEdit'
+import { carryOntoGrid, type EditableGrid, gridBeats, sameGrid, zoneAt } from './gridEdit'
 import { HOT_CUE_DEFAULT_INDEX } from './rekordboxCueColors'
 import type { SaveCuesRequest, TrackCues } from './types'
 
@@ -574,6 +574,18 @@ export function carriedMs(
   )
 }
 
+// Where a cue on a beat of the draft's grid sits on the program's. Auto at twice the stored
+// tempo has a beat between every two of the program's, which no beat of it carries onto: it
+// sits halfway between where the beats either side of it carry.
+function storedBeatOf(draft: EditableGrid, stored: EditableGrid, ms: number): number | null {
+  const carried = carryOntoGrid(draft, stored, ms, SAME_POSITION_MS)
+  if (carried !== null) return carried
+  const period = 60000 / zoneAt(draft, ms).bpm
+  const before = carryOntoGrid(draft, stored, ms - period, SAME_POSITION_MS)
+  const after = carryOntoGrid(draft, stored, ms + period, SAME_POSITION_MS)
+  return before !== null && after !== null ? (before + after) / 2 : null
+}
+
 export function reduceDraft(state: CueDraft, action: DraftAction, ctx: DraftContext): CueDraft {
   const stepped = step(state, action, ctx)
   const next =
@@ -610,8 +622,7 @@ function step(state: CueDraft, action: DraftAction, ctx: DraftContext): CueDraft
     if (state.relocated) return state
     const moved = state.cues.map((c) => {
       if (state.locked.includes(c.key)) return c
-      const stored =
-        (state.grid && carryOntoGrid(state.grid, action.grid, c.ms, SAME_POSITION_MS)) ?? c.ms
+      const stored = (state.grid && storedBeatOf(state.grid, action.grid, c.ms)) ?? c.ms
       return { ...c, ms: Math.max(0, stored + shiftAt(stored, action.pieces)) }
     })
     const keys = moved.filter((c, i) => c.ms !== state.cues[i].ms).map((c) => c.key)

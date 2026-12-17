@@ -2058,6 +2058,27 @@ describe('relocate', () => {
     expect(s.cues[0].ms).toBeCloseTo(onBeat - 75, 6)
   })
 
+  it('relocates a cue on a beat Auto added at twice the stored tempo once, from between its stored beats', () => {
+    const half = { bpm: 120, anchorMs: 0 }
+    const double = { bpm: 240, anchorMs: -75 }
+    const doubleBeats = gridBeats(double, 240000).map((b) => b.ms)
+    const onDouble = { ...ctx, beats: doubleBeats, snapTo: doubleBeats }
+    const autoed = reduceDraft(
+      startDraft([], 'mine', [], half),
+      { type: 'fit-grid', grid: double, beats: doubleBeats },
+      onDouble,
+    )
+    const offBeat = -75 + 401 * 250
+    const placed = reduceDraft(autoed, { type: 'add-hot', ms: offBeat }, onDouble)
+    expect(placed.cues.map((c) => c.ms)).toEqual([offBeat])
+    const s = reduceDraft(
+      placed,
+      { type: 'relocate', pieces: [{ fromMs: 0, shiftMs: -75 }], grid: half },
+      onDouble,
+    )
+    expect(s.cues[0].ms).toBeCloseTo(offBeat, 6)
+  })
+
   it('does nothing when the draft is already relocated, since a second press would move everything again', () => {
     const once = run(startDraft(cues, 'mine', ['l'], stored), {
       type: 'relocate',
