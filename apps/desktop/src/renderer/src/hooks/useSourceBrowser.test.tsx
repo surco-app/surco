@@ -414,9 +414,9 @@ describe('useSourceBrowser', () => {
       },
     })
 
-    // To review is the only row that asks the DJ to act, so it sits right under the whole
-    // collection instead of among the lists they only browse.
-    it('adds To review right below All tracks, counting the tracks still to review here', async () => {
+    // To review sits below the two lists the DJ reaches for most, the whole collection and
+    // what just came in, so opening the library never lands on a chore first.
+    it('adds To review right below Recently added, counting the tracks still to review here', async () => {
       const { result } = setup(
         rekordbox(),
         'darwin',
@@ -426,13 +426,13 @@ describe('useSourceBrowser', () => {
         [replaced('/m/a.flac', 1, { moved: 120 }), replaced('/m/b.flac', 2, { moved: -40 })],
       )
       act(() => result.current.selectSource('rekordbox'))
-      await waitFor(() => expect(result.current.tree?.[1]?.id).toBe(TO_REVIEW_ID))
+      await waitFor(() => expect(result.current.tree?.[2]?.id).toBe(TO_REVIEW_ID))
       expect(result.current.tree?.map((n) => n.id).slice(0, 3)).toEqual([
         ALL_TRACKS_ID,
-        TO_REVIEW_ID,
         RECENTLY_ADDED_ID,
+        TO_REVIEW_ID,
       ])
-      expect(result.current.tree?.[1]).toEqual({
+      expect(result.current.tree?.[2]).toEqual({
         id: TO_REVIEW_ID,
         name: 'sources.toReview',
         kind: 'playlist',
@@ -474,8 +474,8 @@ describe('useSourceBrowser', () => {
         ],
       )
       act(() => result.current.selectSource('rekordbox'))
-      await waitFor(() => expect(result.current.tree?.[1]?.id).toBe(TO_REVIEW_ID))
-      act(() => result.current.selectPlaylist(result.current.tree?.[1] as SourceNode, []))
+      await waitFor(() => expect(result.current.tree?.[2]?.id).toBe(TO_REVIEW_ID))
+      act(() => result.current.selectPlaylist(result.current.tree?.[2] as SourceNode, []))
       await waitFor(() =>
         expect(result.current.entries?.map((e) => e.path)).toEqual([
           '/m/b.flac',
@@ -500,8 +500,8 @@ describe('useSourceBrowser', () => {
         [replaced('/m/a.flac', 1, { moved: 120 })],
       )
       act(() => result.current.selectSource('rekordbox'))
-      await waitFor(() => expect(result.current.tree?.[1]?.id).toBe(TO_REVIEW_ID))
-      act(() => result.current.selectPlaylist(result.current.tree?.[2] as SourceNode, []))
+      await waitFor(() => expect(result.current.tree?.[2]?.id).toBe(TO_REVIEW_ID))
+      act(() => result.current.selectPlaylist(result.current.tree?.[1] as SourceNode, []))
       const wholeReads = () => playlist.mock.calls.filter(([id]) => id === ALL_TRACKS_ID).length
       const treeReads = () =>
         vi.mocked(window.api.dj.tree).mock.calls.filter(([p]) => p === 'rekordbox').length
@@ -511,7 +511,7 @@ describe('useSourceBrowser', () => {
       await waitFor(() => expect(treeReads()).toBeGreaterThan(trees))
       await act(async () => {})
       expect(wholeReads()).toBe(1)
-      act(() => result.current.selectPlaylist(result.current.tree?.[1] as SourceNode, []))
+      act(() => result.current.selectPlaylist(result.current.tree?.[2] as SourceNode, []))
       await waitFor(() => expect(wholeReads()).toBe(2))
       act(() => focus())
       await waitFor(() => expect(wholeReads()).toBe(3))
@@ -530,7 +530,7 @@ describe('useSourceBrowser', () => {
         [replaced('/m/a.flac', 1, { moved: 120 })],
       )
       act(() => result.current.selectSource('rekordbox'))
-      await waitFor(() => expect(result.current.tree?.[1]?.id).toBe(TO_REVIEW_ID))
+      await waitFor(() => expect(result.current.tree?.[2]?.id).toBe(TO_REVIEW_ID))
       const wholeReads = () => playlist.mock.calls.filter(([id]) => id === ALL_TRACKS_ID).length
       const preview = new QueryObserver(client, {
         queryKey: ['source-playlist', 'rekordbox', ALL_TRACKS_ID],
@@ -556,8 +556,8 @@ describe('useSourceBrowser', () => {
         [replaced('/m/a.flac', 1, { moved: 120 })],
       )
       act(() => result.current.selectSource('rekordbox'))
-      await waitFor(() => expect(result.current.tree?.[1]?.id).toBe(TO_REVIEW_ID))
-      act(() => result.current.selectPlaylist(result.current.tree?.[2] as SourceNode, []))
+      await waitFor(() => expect(result.current.tree?.[2]?.id).toBe(TO_REVIEW_ID))
+      act(() => result.current.selectPlaylist(result.current.tree?.[1] as SourceNode, []))
       const wholeReads = () => playlist.mock.calls.filter(([id]) => id === ALL_TRACKS_ID).length
       act(() => focus())
       await act(async () => {})
@@ -610,9 +610,9 @@ describe('useSourceBrowser', () => {
         [adjusted, aside],
       )
       act(() => result.current.selectSource('rekordbox'))
-      await waitFor(() => expect(result.current.tree?.[1]?.id).toBe(TO_REVIEW_ID))
-      expect(result.current.tree?.[1]?.count).toBe(2)
-      act(() => result.current.selectPlaylist(result.current.tree?.[1] as SourceNode, []))
+      await waitFor(() => expect(result.current.tree?.[2]?.id).toBe(TO_REVIEW_ID))
+      expect(result.current.tree?.[2]?.count).toBe(2)
+      act(() => result.current.selectPlaylist(result.current.tree?.[2] as SourceNode, []))
       await waitFor(() =>
         expect(result.current.entries?.map((e) => e.path)).toEqual(['/m/c.flac', '/out/a.aiff']),
       )
@@ -631,8 +631,8 @@ describe('useSourceBrowser', () => {
         [replaced('/m/a.flac', 1, { moved: 120 })],
       )
       act(() => result.current.selectSource('rekordbox'))
-      await waitFor(() => expect(result.current.tree?.[1]?.id).toBe(TO_REVIEW_ID))
-      act(() => result.current.selectPlaylist(result.current.tree?.[1] as SourceNode, []))
+      await waitFor(() => expect(result.current.tree?.[2]?.id).toBe(TO_REVIEW_ID))
+      act(() => result.current.selectPlaylist(result.current.tree?.[2] as SourceNode, []))
       await waitFor(() => expect(result.current.entries).toHaveLength(1))
       replace([])
       await waitFor(() => expect(result.current.playlist?.id).not.toBe(TO_REVIEW_ID))
