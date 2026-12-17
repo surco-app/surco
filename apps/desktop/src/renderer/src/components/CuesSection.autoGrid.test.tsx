@@ -391,7 +391,7 @@ describe('accepting from several tracks after the DJ moved the grid by hand', ()
 describe('Accept judging the grid fit it lays first', () => {
   const said = (kind: string, sentence: string | RegExp) => {
     expect(toldBy('cues-fit-grid')).toBe(kind)
-    expect(screen.getByTestId('cues-fit-grid')).toHaveAccessibleName(sentence)
+    expect(screen.getByTestId('cues-fit-grid')).toHaveAccessibleDescription(sentence)
   }
   const accepted = async () => {
     await ready()
@@ -893,7 +893,7 @@ describe('Auto with suggestions on screen', () => {
     await waitFor(() => expect(screen.getByTestId('cues-fit-grid')).toBeEnabled())
     fireEvent.click(screen.getByTestId('cues-fit-grid'))
     await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('noBetter'))
-    expect(screen.getByTestId('cues-fit-grid')).toHaveAccessibleName(
+    expect(screen.getByTestId('cues-fit-grid')).toHaveAccessibleDescription(
       'Aligning it does not improve it',
     )
     expect(screen.queryByTestId('cues-unsaved')).toBeNull()
@@ -975,7 +975,7 @@ describe('Accept with a fit that splits a grid of one tempo', () => {
     expect(verdict?.kind === 'adjusted' && verdict.draft.grid?.zones?.length).toBeGreaterThan(0)
     expect(save).not.toHaveBeenCalled()
     expect(toldBy('cues-fit-grid')).toBe('split')
-    expect(screen.getByTestId('cues-fit-grid')).toHaveAccessibleName(
+    expect(screen.getByTestId('cues-fit-grid')).toHaveAccessibleDescription(
       'Aligning it splits it into stretches',
     )
     undo()

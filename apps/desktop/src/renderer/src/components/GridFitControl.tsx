@@ -1,6 +1,12 @@
 import type React from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { GridResultIcon, GridResultTone, GridResultView } from '../lib/gridResultView'
+import type {
+  GridResultIcon,
+  GridResultKind,
+  GridResultTone,
+  GridResultView,
+} from '../lib/gridResultView'
 import { Tooltip } from './Tooltip'
 
 const TONE: Record<GridResultTone, string> = {
@@ -56,6 +62,35 @@ const PATHS: Record<GridResultIcon, React.ReactNode> = {
   ),
 }
 
+// What a press can answer, as against a reading on opening or a reason the button is off.
+const VERDICTS: ReadonlySet<GridResultKind> = new Set([
+  'on',
+  'adjusted',
+  'noBetter',
+  'tempo',
+  'cueJump',
+  'split',
+  'unmeasured',
+])
+
+// The slot is not read aloud, so a verdict that lands after a press is announced once. Only one
+// that follows the measuring: a track opened, or the editor opening again on what it said, is
+// not news.
+function useAnnounced(view: GridResultView): string {
+  const [said, setSaid] = useState('')
+  const measuring = useRef(false)
+  useEffect(() => {
+    if (view.kind === 'measuring') {
+      measuring.current = true
+      setSaid('')
+      return
+    }
+    if (measuring.current && VERDICTS.has(view.kind)) setSaid(view.sentence)
+    measuring.current = false
+  }, [view.kind, view.sentence])
+  return said
+}
+
 function Glyph({ icon, testid }: { icon: GridResultIcon; testid?: string }): React.JSX.Element {
   return (
     <svg
@@ -75,8 +110,8 @@ function Glyph({ icon, testid }: { icon: GridResultIcon; testid?: string }): Rea
 // Cuadrar and the slot beside it that says what came of it, the same in both editors. Neither
 // box changes with the result: the button keeps its word and its weight in every state, busy
 // it takes no press but is not dimmed (dim says it cannot be used), and the slot keeps its
-// width empty or full. The slot is what a sighted DJ reads; the button's name carries the whole
-// sentence for the tooltip and a screen reader.
+// width empty or full. The slot is what a sighted DJ reads; the button is named by its word, so
+// voice control finds it, and described by the whole sentence the tooltip shows.
 export function GridFitControl({
   testid,
   view,
@@ -101,6 +136,8 @@ export function GridFitControl({
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const height = folded ? 'h-6' : 'h-7'
+  const described = useId()
+  const announced = useAnnounced(view)
   return (
     <span data-testid={`${testid}-control`} className="flex shrink-0 items-center gap-2">
       {/* On the pair and not in the button: a disabled button takes no pointer, and the words
@@ -111,7 +148,7 @@ export function GridFitControl({
         data-testid={testid}
         data-needs-fix={lit ? 'true' : undefined}
         aria-busy={busy || undefined}
-        aria-label={label}
+        aria-describedby={described}
         disabled={disabled || busy}
         onClick={onPress}
         // A bare word at rest, as the mix decks draw their controls; the accent fill is a
@@ -121,6 +158,12 @@ export function GridFitControl({
         <Glyph icon="grid" />
         <span data-testid={`${testid}-label`}>{tr('editor.cues.grid.fit')}</span>
       </button>
+      <span id={described} className="sr-only">
+        {label}
+      </span>
+      <span data-testid={`${testid}-announce`} role="status" aria-live="polite" className="sr-only">
+        {announced}
+      </span>
       {/* 176 px holds the longest words in every language with three-digit figures, the widest
           (Japanese tempo, German adjusted) about 145 px in the system font, so the words are
           kept short rather than the slot widened. Held empty at rest so nothing beside it moves. */}

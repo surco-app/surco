@@ -58,7 +58,7 @@ function show(at: Partial<At>, folded: boolean, over: (typeof STATES)[number][2]
     />
   )
   const shown = render(tree)
-  return { view, onPress, unmount: shown.unmount }
+  return { view, onPress, unmount: shown.unmount, rerender: shown.rerender }
 }
 
 describe('GridFitControl', () => {
@@ -85,12 +85,14 @@ describe('GridFitControl', () => {
   // A state told in the button instead of beside it would change its width, so the button holds
   // its icon and its word and nothing else, whatever happened.
   it.each(STATES)(
-    'tells %s only inside the slot, and the whole sentence in the name',
+    'tells %s only inside the slot, named Cuadrar and described by the whole sentence',
     (kind, at, over) => {
       const { view } = show(at, false, over)
       const button = screen.getByTestId('fit')
       expect(button).toHaveTextContent(/^Cuadrar$/)
-      expect(button).toHaveAccessibleName(view.sentence)
+      // Voice control finds the button by the word it shows; the sentence is its description.
+      expect(button).toHaveAccessibleName('Cuadrar')
+      expect(button).toHaveAccessibleDescription(view.sentence)
       expect(screen.getByTestId('fit-slot')).toHaveAttribute('data-kind', kind)
       if (kind === 'idle') {
         expect(screen.queryByTestId('fit-slot-said')).toBeNull()
@@ -139,5 +141,36 @@ describe('GridFitControl', () => {
     const control = screen.getByTestId('fit-control')
     expect(control).toContainElement(screen.getByTestId(over))
     expect(hoverTooltip(control)).toBe(view.sentence)
+  })
+
+  // The slot is not read aloud, so a verdict that lands after the press is announced, once. A
+  // track opened, or the editor opening again on what it said, announces nothing.
+  it('announces a verdict once when it lands after the press, and nothing on opening', () => {
+    const control = (at: Partial<At>) => {
+      const view = gridResultView(i18n.getFixedT('es'), 'es', '201', { ...AT, ...at })
+      return (
+        <GridFitControl
+          testid="fit"
+          view={view}
+          folded
+          lit={false}
+          busy={at.measuring ?? false}
+          disabled={false}
+          label={view.sentence}
+          onPress={vi.fn()}
+        />
+      )
+    }
+    const shown = render(control({ measuring: true }))
+    const said = screen.getByTestId('fit-announce')
+    expect(said).toHaveAttribute('aria-live', 'polite')
+    expect(said).toHaveTextContent(/^$/)
+    shown.rerender(control({ result: { kind: 'fine' } }))
+    expect(said).toHaveTextContent('La rejilla ya iba con los golpes. No se ha tocado')
+    shown.rerender(control({ result: { kind: 'fine' }, offMs: 3 }))
+    expect(said).toHaveTextContent('La rejilla ya iba con los golpes. No se ha tocado')
+    shown.unmount()
+    render(control({ result: { kind: 'fine' } }))
+    expect(screen.getByTestId('fit-announce')).toHaveTextContent(/^$/)
   })
 })

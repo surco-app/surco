@@ -211,7 +211,7 @@ describe('Ajustar rejilla in the folded section', () => {
     await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
     fireEvent.click(fitButton())
     await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('noBetter'))
-    expect(fitButton()).toHaveAccessibleName('Aligning it does not improve it')
+    expect(fitButton()).toHaveAccessibleDescription('Aligning it does not improve it')
     expect(save).not.toHaveBeenCalled()
     expect(screen.queryByTestId('cues-unsaved')).toBeNull()
   })
@@ -429,7 +429,7 @@ describe('Auto saving the grid it fitted', () => {
     expect(screen.getByTestId('cues-fit-grid-slot-words')).toHaveTextContent(
       /^Aligned, \d+ → \d+ ms$/,
     )
-    expect(fitButton()).toHaveAccessibleName(/^Grid aligned\. It was \d+ ms off the beats/)
+    expect(fitButton()).toHaveAccessibleDescription(/^Grid aligned\. It was \d+ ms off the beats/)
   })
 
   // A converted track waits in To review for the DJ to look at its cues in the program. A
@@ -468,7 +468,7 @@ describe('Auto saving the grid it fitted', () => {
     await waitFor(() => expect(fitButton()).toBeEnabled())
     fireEvent.click(fitButton())
     await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('noBetter'))
-    expect(fitButton()).toHaveAccessibleName('Aligning it does not improve it')
+    expect(fitButton()).toHaveAccessibleDescription('Aligning it does not improve it')
     expect(accept).not.toHaveBeenCalled()
     expect(save).not.toHaveBeenCalled()
     expect(screen.queryByTestId('cues-unsaved')).toBeNull()
@@ -729,7 +729,7 @@ describe('Auto saving the grid it fitted', () => {
 describe('Auto judging the fit before it touches the grid', () => {
   const said = (kind: string, sentence: string | RegExp) => {
     expect(toldBy('cues-fit-grid')).toBe(kind)
-    expect(fitButton()).toHaveAccessibleName(sentence)
+    expect(fitButton()).toHaveAccessibleDescription(sentence)
   }
   const pressed = async () => {
     await ready()
@@ -908,7 +908,7 @@ describe('Auto judging the fit before it touches the grid', () => {
     await waitFor(() => expect(screen.getByTestId('cues-grid-auto')).toBeEnabled())
     fireEvent.click(screen.getByTestId('cues-grid-auto'))
     await waitFor(() => expect(toldBy('cues-grid-auto')).toBe('on'))
-    expect(screen.getByTestId('cues-grid-auto')).toHaveAccessibleName(
+    expect(screen.getByTestId('cues-grid-auto')).toHaveAccessibleDescription(
       'The grid was already on the beats. Nothing was changed',
     )
     expect(screen.getByTestId('cues-grid-auto')).not.toContainElement(
@@ -1158,7 +1158,7 @@ describe('Auto splitting a grid of one tempo', () => {
     expect(gridReviews.add).not.toHaveBeenCalled()
     expect(gridReviews.accept).not.toHaveBeenCalled()
     expect(toldBy('cues-fit-grid')).toBe('split')
-    expect(fitButton()).toHaveAccessibleName('Aligning it splits it into stretches')
+    expect(fitButton()).toHaveAccessibleDescription('Aligning it splits it into stretches')
     fireEvent.click(screen.getByTestId('cues-save'))
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
     expect(save.mock.calls[0][0][0].grid?.zones?.length).toBeGreaterThan(0)
