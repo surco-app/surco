@@ -264,6 +264,8 @@ export function CueWaveDetail({
   gridBefore?: { beats: { ms: number; beat: number }[]; moveMs: number | null }
 }): React.JSX.Element {
   const { t } = useTranslation()
+  const whyOf = (quietBars: number) =>
+    quietBars > 0 ? t('editor.cues.auto.why', { count: quietBars }) : t('editor.cues.auto.whyNone')
   const stageRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const beats = useMemo(() => grid.map((b) => b.ms), [grid])
@@ -1278,8 +1280,10 @@ export function CueWaveDetail({
                   />
                   {/* Remove first and the larger target, since the DJ removes more than they
                       accept; its zone stops short of the lane where their own cues are pressed.
-                      The reason hangs under the pill over the wave, shown for the one pointed at
-                      or reached by keyboard, so nothing moves when it shows. */}
+                      Full screen has the room for the reason in every label, after the time, as
+                      the DJ always read it there; the short folded wave hangs it under the pill
+                      over the wave, for the one pointed at or reached by keyboard, so nothing
+                      moves when it shows. */}
                   <span
                     role="toolbar"
                     aria-label={t(sure ? 'editor.cues.auto.sure' : 'editor.cues.auto.ask', {
@@ -1319,6 +1323,14 @@ export function CueWaveDetail({
                         ? formatTime(ms / 1000)
                         : t('editor.cues.auto.askTime', { time: formatTime(ms / 1000) })}
                     </span>
+                    {!compact && (
+                      <span
+                        data-testid={`cue-proposal-why-${ms}`}
+                        className="font-normal text-fg-dim"
+                      >
+                        · {whyOf(quietBars)}
+                      </span>
+                    )}
                     <button
                       type="button"
                       data-testid={`cue-proposal-accept-${ms}`}
@@ -1330,16 +1342,16 @@ export function CueWaveDetail({
                       <Tooltip label={t('editor.cues.auto.acceptOne')} />
                       <Check className="h-2.5 w-2.5" strokeWidth={3} aria-hidden="true" />
                     </button>
-                    <span
-                      data-testid={`cue-proposal-why-${ms}`}
-                      className={`pointer-events-none invisible absolute top-full mt-1 whitespace-nowrap rounded-md bg-[var(--color-panel)] px-1.5 py-0.5 font-normal text-fg-dim group-hover:visible group-focus-within:visible ${
-                        ms - fromMs > span / 2 ? 'right-0' : 'left-0'
-                      }`}
-                    >
-                      {quietBars > 0
-                        ? t('editor.cues.auto.why', { count: quietBars })
-                        : t('editor.cues.auto.whyNone')}
-                    </span>
+                    {compact && (
+                      <span
+                        data-testid={`cue-proposal-why-${ms}`}
+                        className={`pointer-events-none invisible absolute top-full mt-1 whitespace-nowrap rounded-md bg-[var(--color-panel)] px-1.5 py-0.5 font-normal text-fg-dim group-hover:visible group-focus-within:visible ${
+                          ms - fromMs > span / 2 ? 'right-0' : 'left-0'
+                        }`}
+                      >
+                        {whyOf(quietBars)}
+                      </span>
+                    )}
                   </span>
                 </Fragment>
               ))}

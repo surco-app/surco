@@ -225,16 +225,13 @@ describe('Auto marcar', () => {
     )
   })
 
-  // One line under the proposal saying what was heard before it, in both editors, shown for
-  // the one the pointer or the keyboard is on and laid over the wave, so it pushes nothing.
-  it.each([
-    ['folded', async () => {}],
-    ['full screen', async () => openFull()],
-  ])('says under the proposal pointed at what it heard before it, %s', async (_, layout) => {
+  // Folded, the zoomed wave is short and its labels close together: the line saying what was
+  // heard before a proposal hangs under the one the pointer or the keyboard is on, laid over the
+  // wave, so it pushes nothing.
+  it('says under the proposal pointed at what it heard before it, folded', async () => {
     dropProposals.mockReturnValue([sure(bar(64), 8), doubt(bar(96), 0)])
     setup()
     await ready()
-    await layout()
     await autoMark()
     seekStrip(bar(64))
     const why = screen.getByTestId(`cue-proposal-why-${bar(64)}`)
@@ -251,6 +248,25 @@ describe('Auto marcar', () => {
     seekStrip(bar(96))
     expect(screen.getByTestId(`cue-proposal-why-${bar(96)}`)).toHaveTextContent(
       /^no bass break before$/,
+    )
+  })
+
+  // Full screen has the room, and the DJ reviewing there reads every reason at a glance, as
+  // they always could: it sits in each label, after the time, and needs no pointer.
+  it('says in full screen what it heard before each proposal, always, inside its label', async () => {
+    dropProposals.mockReturnValue([sure(bar(64), 8), doubt(bar(96), 0)])
+    setup()
+    await ready()
+    await openFull()
+    await autoMark()
+    seekStrip(bar(64))
+    const why = screen.getByTestId(`cue-proposal-why-${bar(64)}`)
+    expect(why).toHaveTextContent(/^· after 8 bars of weak bass$/)
+    expect(screen.getByTestId(`cue-proposal-time-${bar(64)}`).nextElementSibling).toBe(why)
+    expect(why.className).not.toMatch(/(^|\s)(invisible|absolute)(\s|$)/)
+    seekStrip(bar(96))
+    expect(screen.getByTestId(`cue-proposal-why-${bar(96)}`)).toHaveTextContent(
+      /^· no bass break before$/,
     )
   })
 
