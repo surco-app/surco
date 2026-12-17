@@ -1067,6 +1067,23 @@ describe('withOwnAnalyses', () => {
     expect(list.all(path)).toEqual([])
   })
 
+  // A big batch goes in several writes: when a later one fails, what the earlier ones wrote is
+  // out of the queue and in the collection, Surco's own as if the batch had gone through.
+  it('remembers what the earlier writes of a failed batch put in, and keeps the rest queued', async () => {
+    const { c, path, list, batch } = await wrapped({
+      result: (ops) => ({ ok: false, reason: 'write-failed', written: [written(ops[0])] }),
+    })
+    await folders(c, ['abc', 'def'])
+    await batch(
+      path,
+      [analysis('a', '103', join(c.root, 'abc')), analysis('b', '104', join(c.root, 'def'))],
+      async () => true,
+      () => true,
+    )
+    expect(list.all(path).map((e) => e.contentId)).toEqual(['103'])
+    await vi.waitFor(() => expect(entries(c.root)).toEqual(['def']))
+  })
+
   it('keeps a folder another queued analysis still needs', async () => {
     const dir = { at: '' }
     const { c, path, batch } = await wrapped({
@@ -1183,6 +1200,21 @@ describe('withOwnAnalyses', () => {
     await batch(
       path,
       [cuesOn('a', '103', true), cuesOn('b', '104', false)],
+      async () => true,
+      () => true,
+    )
+    expect(list.all(path).map((e) => e.contentId)).toEqual(['104'])
+  })
+
+  it('forgets a track whose grid an earlier write of a failed batch put in', async () => {
+    const { path, list, batch } = await wrapped({
+      result: (ops) => ({ ok: false, reason: 'write-failed', written: [written(ops[0])] }),
+    })
+    list.add(path, ours('103'))
+    list.add(path, ours('104'))
+    await batch(
+      path,
+      [cuesOn('a', '103', true), cuesOn('b', '104', true)],
       async () => true,
       () => true,
     )
