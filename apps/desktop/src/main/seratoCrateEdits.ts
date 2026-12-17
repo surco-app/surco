@@ -547,9 +547,8 @@ const EMPTY_DATABASE = textFrame('vrsn', '2.0/Serato Scratch LIVE Database')
 
 // Serato keeps a drive's tracks in _Serato_ at the drive's root and takes one another program
 // made there (USB spike of 11/12), so a Mac drive without one gets the empty database, in the
-// draft, for every track of the batch on that drive.
+// draft, once a track of the batch is going in on that drive.
 function seratoDriveRoot(
-  draft: SeratoDraft,
   path: string,
   roots: SeratoLibraryRoot[],
   volumes: string,
@@ -560,8 +559,6 @@ function seratoDriveRoot(
     dir: join(on.drive, '_Serato_'),
     root: on.drive,
   }
-  const database = join(root.dir, DATABASE)
-  if (!draft.exists(database)) draft.write(database, EMPTY_DATABASE)
   return { root, path: on.path }
 }
 
@@ -577,7 +574,7 @@ export function applySeratoTrack(
     applied: false,
     notices: [{ code: 'not-added', track: op.label }],
   }
-  const onDrive = op.add ? seratoDriveRoot(draft, op.path, roots, volumes) : null
+  const onDrive = op.add ? seratoDriveRoot(op.path, roots, volumes) : null
   const file = onDrive?.path ?? op.path
   const root = onDrive?.root ?? seratoRootOf(op.path, roots)
   if (!root && !op.add && op.wanted.length > 0)
@@ -591,10 +588,11 @@ export function applySeratoTrack(
       })),
     }
   const database = root && join(root.dir, DATABASE)
-  if (!root || !database || !draft.exists(database))
+  const fresh = !!onDrive && !!database && !draft.exists(database)
+  if (!root || !database || (!fresh && !draft.exists(database)))
     return { ...notAdded, notices: [{ code: 'disk-unknown', track: op.label }] }
   const path = seratoPathOn(file, root)
-  const paths = heldPaths(draft, database)
+  const paths = fresh ? new Set<string>() : heldPaths(draft, database)
   if (!paths?.has(path.normalize('NFC')) && (op.add || op.wanted.length > 0)) {
     if (op.from && draftHolds(draft, roots, op.from))
       return {
@@ -622,6 +620,7 @@ export function applySeratoTrack(
       }
     const type = seratoFileType(op.path)
     if (!op.meta || !type || !paths) return notAdded
+    if (fresh) draft.write(database, EMPTY_DATABASE)
     draft.append(
       database,
       seratoTrackEntry({
@@ -634,7 +633,7 @@ export function applySeratoTrack(
         addedAt: Math.floor(now.getTime() / 1000),
       }),
     )
-    paths.add(path.normalize('NFC'))
+    heldPaths(draft, database)?.add(path.normalize('NFC'))
   }
   if (op.wanted.length === 0 && op.known.length === 0)
     return { id: op.id, applied: true, notices: [] }

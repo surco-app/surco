@@ -163,26 +163,24 @@ const heldAnywhere = (draft: VirtualdjDraft, roots: VirtualdjRoot[], path: strin
   roots.some((root) => heldBy(draft, root)?.keys.has(virtualdjPathKey(path)))
 
 // A Mac drive with no VirtualDJ database yet gets the one VirtualDJ would make there, in the
-// draft, so every track of the batch on that drive goes into it.
+// draft, once a track of the batch is going in on that drive: empty is that database.
 function newDriveRoot(
   draft: VirtualdjDraft,
   path: string,
   roots: VirtualdjRoot[],
   volumes: string,
-): { root: VirtualdjRoot; path: string } | null {
+): { root: VirtualdjRoot; path: string; empty?: string } | null {
   const on = macDriveOf(path, volumes, roots)
   const home = roots.find(isVirtualdjHome)
   if (!on || !home || home.root !== '/') return null
   const known = roots.find((r) => r.root === on.drive)
   if (known) return { root: known, path: on.path }
   const root: VirtualdjRoot = { dir: posix.join(on.drive, 'VirtualDJ'), root: on.drive }
-  const file = virtualdjDatabaseOf(root)
-  if (draft.read(file) !== null) return { root, path: on.path }
+  if (draft.read(virtualdjDatabaseOf(root)) !== null) return { root, path: on.path }
   const homeXml = draft.read(virtualdjDatabaseOf(home))
   const empty = homeXml === null ? null : virtualdjEmptyDatabase(homeXml)
   if (empty === null) return null
-  draft.write(file, empty)
-  return { root, path: on.path }
+  return { root, path: on.path, empty }
 }
 
 export function applyVirtualdjTrack(
@@ -214,7 +212,9 @@ export function applyVirtualdjTrack(
   const root = onDrive?.root ?? found
   const file = onDrive?.path ?? op.path
   if (!root) return { ...notAdded, notices: [{ code: 'disk-unknown', track: op.label }] }
-  const held = heldBy(draft, root)
+  const empty = onDrive?.empty
+  const held =
+    empty === undefined ? heldBy(draft, root) : { xml: empty, keys: new Set(), stored: new Set() }
   const size = sizeOf(file)
   if (size === null) return { ...notAdded, notices: [{ code: 'file-missing', track: op.label }] }
   if (!held || !op.meta) return notAdded
@@ -222,6 +222,7 @@ export function applyVirtualdjTrack(
   // as read spells this one the same.
   const path = virtualdjStoredPath(root, file, held.xml)
   if (!virtualdjTakesSongs(held.xml) || held.stored.has(path)) return notAdded
+  if (empty !== undefined) draft.write(virtualdjDatabaseOf(root), empty)
   draft.append(
     virtualdjDatabaseOf(root),
     virtualdjSongBlock({
@@ -233,8 +234,9 @@ export function applyVirtualdjTrack(
       genre: op.meta.genre,
     }),
   )
-  held.stored.add(path)
-  held.keys.add(virtualdjPathKey(virtualdjPathOf(root, path)))
+  const heldNow = heldBy(draft, root) ?? held
+  heldNow.stored.add(path)
+  heldNow.keys.add(virtualdjPathKey(virtualdjPathOf(root, path)))
   return done
 }
 

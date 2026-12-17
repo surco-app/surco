@@ -1286,6 +1286,21 @@ describe('a new track on a Mac drive with no Serato library', () => {
     ).toMatchObject([{ path: 'Music/Media.localized/new.aiff' }])
   })
 
+  // Serato shows any _Serato_ it finds as a library: one left on a pen drive for a track that
+  // never went in is a library of nothing the DJ did not ask for.
+  it('leaves a drive without a library when its track is not going in', () => {
+    const { roots, volumes, volume } = drive('USB')
+    for (const op of [
+      trackOp({ path: join(volume, 'new.aiff'), add: true }),
+      trackOp({ path: join(volume, 'new.txt'), add: true, meta: META }),
+      trackOp({ path: join(volume, 'new.aiff'), add: true, meta: META, from: '/Users/dj/a.mp3' }),
+    ]) {
+      const draft = createSeratoDraft()
+      expect(applySeratoTrack(draft, op, roots, NOW, volumes).applied).toBe(false)
+      expect(draft.changes().writes).toEqual([])
+    }
+  })
+
   it('makes the database once for every new track of a batch on that drive', () => {
     const { roots, volumes, volume } = drive('USB')
     const draft = createSeratoDraft()

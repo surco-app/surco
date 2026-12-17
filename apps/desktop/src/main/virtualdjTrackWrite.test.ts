@@ -261,6 +261,23 @@ describe('applyVirtualdjBatch with a converted track', () => {
     expect(lib.roots().map((r) => r.root)).toContain(volume)
   })
 
+  // VirtualDJ shows any database it finds on a drive: one left there for a track that never
+  // went in is a library of nothing the DJ did not ask for.
+  it('leaves a drive without a database when its track is not going in', () => {
+    const lib = library()
+    const volume = join(lib.volumes, 'USB')
+    mkdirSync(volume)
+    writeFileSync(join(volume, 'here.flac'), 'abc')
+    for (const op of [
+      added(join(volume, 'gone.flac')),
+      added(join(volume, 'here.flac'), { meta: undefined }),
+    ]) {
+      const draft = createVirtualdjDraft()
+      expect(applyVirtualdjTrack(draft, op, lib.roots(), lib.volumes).applied).toBe(false)
+      expect(draft.changes()).toEqual([])
+    }
+  })
+
   it('makes one database for every new track of a batch on the same new drive', async () => {
     const lib = library()
     const volume = join(lib.volumes, 'USB')
