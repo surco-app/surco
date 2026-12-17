@@ -536,6 +536,24 @@ describe('useFitScores', () => {
       expect(vi.mocked(tasteTracks.hashOf).mock.calls.length).toBe(hashed)
     })
 
+    // The rise was measured at the old tempo, so once the deck track loses its tempo it no longer
+    // describes the track being mixed.
+    it('drops the rises once the deck track loses its tempo', async () => {
+      const { wrapper } = risesOf({ '/m/ref.mp3': 30, '/m/climbs.mp3': 30, '/m/flat.mp3': 0 })
+      let reference = REFERENCE
+      const { result, rerender } = renderHook(() => useFitScores(reference, scope, undefined), {
+        wrapper,
+      })
+      await settle()
+      await waitFor(() =>
+        expect(result.current?.get('climbs')?.score).not.toBe(result.current?.get('flat')?.score),
+      )
+      reference = { ...REFERENCE, bpm: 0 }
+      rerender()
+      await settle()
+      expect(result.current?.get('climbs')?.score).toBe(result.current?.get('flat')?.score)
+    })
+
     it('never scores with the rises of the previous reference', async () => {
       const { wrapper, rises } = risesOf({
         '/m/ref.mp3': 30,

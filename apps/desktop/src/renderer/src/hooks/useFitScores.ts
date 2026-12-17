@@ -155,7 +155,10 @@ export function useFitScores(
     placeholderData: (previous, query) =>
       query?.queryKey[1] === settledPath ? previous : undefined,
   })
-  const rises = reference && riseData && settledPath === reference.path ? riseData : undefined
+  // Without an ask (the deck track lost its tempo) the placeholder still holds the answer for
+  // the old tempo, which no longer describes the track being mixed.
+  const rises =
+    reference && riseData && riseRequests && settledPath === reference.path ? riseData : undefined
   const rowsOfBefore = useRef(new Map<string, RowFit>())
   const sounds: FitSounds | undefined =
     reference && data && seed === reference.path ? data : undefined
