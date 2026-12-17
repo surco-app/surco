@@ -1241,6 +1241,7 @@ function Editing({
           : null
     if (note) keepAutoMark(cue.contentId, { kind: note })
     setAutoNote(note)
+    if (note) acceptWhenFound.current = false
     if (silent) cameOnTheirOwn.current = found
     setProposed(found)
     setProposedOn(state.grid)
@@ -1248,7 +1249,12 @@ function Editing({
   // The audio lands several renders after the read began: what it finds is snapped to the grid
   // the track has then, where Accept places it, never to the one the read began on.
   const proposeNow = useLatest(proposeFrom)
+  // Pressing Auto mark is already asking for the marks, so what it finds is placed the way
+  // Accept places it. Only suggestions that come on their own, on opening or left by a batch,
+  // wait for the DJ's answer.
+  const acceptWhenFound = useRef(false)
   const autoMark = (silent = false) => {
+    acceptWhenFound.current = !silent
     if (!readsAudio || provisional) {
       if (words) proposeFrom({ grid: barGrid, phrases: read.phrases, words }, silent)
       return
@@ -1265,6 +1271,7 @@ function Editing({
           return
         }
         if (silent) return
+        acceptWhenFound.current = false
         keepAutoMark(cue.contentId, { kind: 'unanalysed' })
         setAutoNote('unanalysed')
       })
@@ -1419,6 +1426,15 @@ function Editing({
     dispatch(acceptAll)
     setProposed(null)
   }
+  // Accept reads the suggestions of the render that shows them, so what a press found is placed
+  // once it is on the bar. Where Accept cannot place it (other audio, a drag, no CALL free) it
+  // stays there to answer, and nothing tries again behind the DJ's back.
+  const acceptNow = useLatest(acceptProposals)
+  useEffect(() => {
+    if (!acceptWhenFound.current || proposals.length === 0) return
+    acceptWhenFound.current = false
+    acceptNow.current()
+  }, [proposals, acceptNow])
   // The fit Accept lays first goes through Auto's own judgement: the suggestions land on the
   // fitted grid only when it is an adjustment. Otherwise Accept still accepts, on the grid on
   // screen, and the Auto button says why the grid stayed.

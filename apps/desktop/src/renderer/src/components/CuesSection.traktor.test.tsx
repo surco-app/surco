@@ -12,7 +12,7 @@ import type { TrackCues } from '../../../shared/types'
 import '../i18n'
 import { startDraft } from '../../../shared/cueDraft'
 import { resetEditorSections } from '../hooks/useEditorSections'
-import { cueDraftKey, keepDraft, resetCueSession } from '../lib/cueSession'
+import { cueDraftKey, keepAutoMark, keepDraft, resetCueSession } from '../lib/cueSession'
 import { SettingsProvider } from '../lib/settingsContext'
 import { type ApiOverrides, installApi } from '../test/api'
 import { saveAllItem } from '../test/cueSaveAll'
@@ -286,12 +286,13 @@ describe('CuesSection on a Traktor track', () => {
     return probe.style.backgroundColor
   })()
 
-  it('previews Auto mark in Traktor blue, not in the flow colours', async () => {
-    dropProposals.mockReset().mockReturnValue([{ ms: bar(64), sure: true, quietBars: 8 }])
-    const input: DropInput = { grid: GRID, phrases: [], words: new Uint16Array(3000) }
-    setup(READ, 'traktor:HD/:m/:e.wav', async () => input)
+  it('previews the Auto mark suggestions in Traktor blue, not in the flow colours', async () => {
+    keepAutoMark('traktor:HD/:m/:e.wav', {
+      kind: 'proposed',
+      proposals: [{ ms: bar(64), sure: true, quietBars: 8 }],
+    })
+    setup(READ, 'traktor:HD/:m/:e.wav')
     await ready()
-    fireEvent.click(screen.getByTestId('cues-auto-mark'))
     await waitFor(() =>
       expect(screen.getAllByTestId(/^cue-wave-ghost-hot-/).length).toBeGreaterThan(0),
     )

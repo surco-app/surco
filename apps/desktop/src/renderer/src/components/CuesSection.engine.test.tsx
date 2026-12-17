@@ -128,7 +128,7 @@ describe('CuesSection on an Engine DJ track', () => {
     expect(dropInput).not.toHaveBeenCalled()
   })
 
-  it('proposes on Engine’s own beats, where the cues get saved, from what main gives it to detect on', async () => {
+  it('marks on Engine’s own beats, where the cues get saved, from what main gives it to detect on', async () => {
     const input: DropInput = {
       grid: GRID.map((b) => ({ ms: b.ms - 30, beat: b.beat })),
       phrases: [{ ms: bar(56) - 30, kind: 'up' }],
@@ -138,13 +138,7 @@ describe('CuesSection on an Engine DJ track', () => {
     setup(READ, 'engine:4', async () => input)
     await ready()
     fireEvent.click(screen.getByTestId('cues-auto-mark'))
-    await waitFor(() =>
-      expect(autoMarkOf('engine:4')).toEqual({
-        kind: 'proposed',
-        proposals: [{ ms: bar(64), sure: true, quietBars: 8 }],
-        grid: expect.anything(),
-      }),
-    )
+    expect(await screen.findByTestId(`cue-wave-call-${bar(64)}`)).toBeInTheDocument()
     expect(dropProposals).toHaveBeenCalledWith(input, null)
   })
 
@@ -212,9 +206,9 @@ describe('CuesSection on an Engine DJ track', () => {
     expect(dropInput).toHaveBeenCalledTimes(1)
   })
 
-  // The DJ's own answer wins over a run still waiting: suggestions they asked for and removed
-  // must not come back from the wait, and leaving full screen leaves nothing to read.
-  it('brings nothing on its own once the DJ asked for the suggestions and removed them while it waited', async () => {
+  // The DJ's own answer wins over a run still waiting: marks they asked for and took back
+  // must not come back as suggestions from the wait, and leaving full screen leaves nothing to read.
+  it('brings nothing on its own once the DJ asked for the marks and undid them while it waited', async () => {
     const input: DropInput = { grid: GRID, phrases: [], words: new Uint16Array(3000) }
     dropProposals.mockReset().mockReturnValue([{ ms: bar(64), sure: true, quietBars: 8 }])
     setup(READ, 'engine:4', async () => input)
@@ -222,12 +216,13 @@ describe('CuesSection on an Engine DJ track', () => {
     fireEvent.click(screen.getByTestId('section-maximize'))
     await waitFor(() => expect(screen.getByTestId('cues-auto-mark')).toBeEnabled())
     fireEvent.click(screen.getByTestId('cues-auto-mark'))
-    fireEvent.click(await screen.findByTestId('cues-auto-discard'))
+    await screen.findByTestId(`cue-wave-call-${bar(64)}`)
+    fireEvent.click(screen.getByTestId('cues-step-back'))
     await new Promise((r) => setTimeout(r, 600))
     expect(screen.queryByTestId('cues-auto-review')).toBeNull()
   })
 
-  it('leaves the suggestions the DJ asked for as they left them while it waited', async () => {
+  it('leaves the marks the DJ asked for while it waited, with no suggestions over them', async () => {
     const input: DropInput = { grid: GRID, phrases: [], words: new Uint16Array(3000) }
     dropProposals.mockReset().mockReturnValue([
       { ms: bar(64), sure: true, quietBars: 8 },
@@ -238,11 +233,11 @@ describe('CuesSection on an Engine DJ track', () => {
     fireEvent.click(screen.getByTestId('section-maximize'))
     await waitFor(() => expect(screen.getByTestId('cues-auto-mark')).toBeEnabled())
     fireEvent.click(screen.getByTestId('cues-auto-mark'))
-    fireEvent.mouseEnter(await screen.findByTestId(`cue-wave-suggestion-hit-${bar(128)}`))
-    fireEvent.click(screen.getByTestId(`cue-wave-suggestion-drop-${bar(128)}`))
+    await screen.findByTestId(`cue-wave-call-${bar(128)}`)
     await new Promise((r) => setTimeout(r, 600))
-    expect(screen.queryByTestId(`cue-wave-proposal-${bar(128)}`)).toBeNull()
-    expect(screen.getByTestId(`cue-wave-proposal-${bar(64)}`)).toBeInTheDocument()
+    expect(screen.queryByTestId('cues-auto-review')).toBeNull()
+    expect(screen.getByTestId(`cue-wave-call-${bar(64)}`)).toBeInTheDocument()
+    expect(screen.getByTestId(`cue-wave-call-${bar(128)}`)).toBeInTheDocument()
   })
 
   it('reads nothing when the DJ turns the suggestions on their own off while it waits', async () => {
