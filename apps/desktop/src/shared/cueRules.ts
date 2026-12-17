@@ -160,9 +160,11 @@ function originsOf(rule: CueRule, track: FlowTrack, drops: number[]): number[] {
   if (rule.from === 'first-beat') return [firstBeatOf(track)]
   if (rule.from === 'last-beat') return [track.beats[track.beats.length - 1]]
   const phrases = [...track.phrases].sort((a, b) => a.ms - b.ms)
-  return phrases
-    .filter((p, i) => p.kind === rule.from && !(rule.firstOfRun && phrases[i - 1]?.kind === p.kind))
-    .map((p) => p.ms)
+  const of = phrases.filter((p) => p.kind === rule.from).map((p) => p.ms)
+  if (!rule.lastRun) return of
+  const last = phrases.findLast((p, i) => p.kind === rule.from && phrases[i - 1]?.kind !== p.kind)
+  const lastDrop = drops.at(-1)
+  return last && (lastDrop === undefined || last.ms > lastDrop + SAME_POSITION_MS) ? [last.ms] : []
 }
 
 function startsStrongRun(strong: StrongPart[], ms: number): boolean {

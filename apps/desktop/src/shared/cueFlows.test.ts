@@ -298,12 +298,12 @@ describe('normalizeCueFlows', () => {
         id: 'x',
         name: 'A',
         rules: [
-          { ...base, firstOfRun: true },
-          { ...base, firstOfRun: 1 },
+          { ...base, lastRun: true },
+          { ...base, lastRun: 1 },
         ],
       },
     ])
-    expect(flows.find((f) => f.id === 'x')?.rules).toEqual([{ ...base, firstOfRun: true }, base])
+    expect(flows.find((f) => f.id === 'x')?.rules).toEqual([{ ...base, lastRun: true }, base])
   })
 
   it('keeps a start rule that takes a cue already there as it is only when it says so with true', () => {
@@ -335,7 +335,7 @@ describe('normalizeCueFlows', () => {
     const shipped = BUNDLED_FLOWS.filter((f) => NEW.includes(f.id))
     const stripped = shipped.map((f) => ({
       ...f,
-      rules: f.rules.map(({ inMusic, firstOfRun, keepsCue, ...r }) => r),
+      rules: f.rules.map(({ inMusic, lastRun, keepsCue, ...r }) => r),
     }))
     const read = normalizeCueFlows(JSON.parse(JSON.stringify(stripped)))
     expect(read.filter((f) => NEW.includes(f.id))).toEqual(shipped)

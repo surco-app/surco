@@ -29,7 +29,7 @@ export function completableOps(
   const info = db.prepare(
     `SELECT FolderPath, Title FROM djmdContent WHERE ID = ? AND coalesce(rb_local_deleted, 0) = 0`,
   )
-  const newFlow = flow.rules.some((r) => r.inMusic || r.firstOfRun || r.keepsCue)
+  const newFlow = flow.rules.some((r) => r.inMusic || r.lastRun || r.keepsCue)
   const ops: CuesOp[] = []
   for (const contentId of ids) {
     const row = info.get(contentId) as { FolderPath: string; Title: string | null } | undefined

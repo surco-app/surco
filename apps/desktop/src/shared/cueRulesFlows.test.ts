@@ -794,4 +794,49 @@ describe('the shipped flows on the example track', () => {
   it('places no way out on a track rekordbox has no phrases for, and says nothing of it', () => {
     expect(marks(START_AND_END, [])).toEqual(startAndDrops)
   })
+
+  // The way out is the outro that ends the track. rekordbox may call a stretch mid-track an
+  // outro, or break the outro with another phrase and resume it: a cue there cuts the last drop
+  // or mixes out before the track does, so only the last run counts, and only after the last drop.
+  describe('the way out of Entrada y salida and Frases de rekordbox', () => {
+    const MID_OUTRO = 480 * BEAT_MS
+    const before = [
+      ...phrases.slice(0, 4),
+      { ms: MID_OUTRO, kind: 'outro' as const },
+      { ms: DROPS[1], kind: 'chorus' as const },
+    ]
+
+    it('places none at an outro rekordbox labels before the last drop, with none after it', () => {
+      expect(marks(START_AND_END, before)).toEqual(startAndDrops)
+      expect(marks(REKORDBOX_PHRASES, before)).toEqual([call(DROPS[0]), call(DROPS[1])])
+    })
+
+    it('places it at the start of the last run when the outro is broken and resumed after the last drop', () => {
+      const resumed = [
+        ...phrases.slice(0, 5),
+        { ms: 280000, kind: 'outro' as const },
+        { ms: 290000, kind: 'up' as const },
+        { ms: OUTRO, kind: 'outro' as const },
+      ]
+      expect(marks(START_AND_END, resumed)).toEqual([...startAndDrops, hot(OUTRO, 5, 42)])
+      expect(marks(REKORDBOX_PHRASES, resumed)).toEqual([
+        call(DROPS[0]),
+        call(DROPS[1]),
+        hot(OUTRO, 1, 42),
+      ])
+    })
+
+    it('places it on a track with no drops, at the last run of the outro', () => {
+      const out = marks(REKORDBOX_PHRASES, [...before, { ms: OUTRO, kind: 'outro' as const }], {
+        drops: [],
+      })
+      expect(out).toEqual([hot(OUTRO, 1, 42)])
+    })
+
+    it('still counts from every outro phrase for a flow of the DJ, as it did before', () => {
+      const each = flow(rule({ from: 'outro', bars: 0, when: 'always', place: 'call' }))
+      const track = { beats, drops: DROPS, strong: [], phrases: [...before, phrases[5]] }
+      expect(evaluateFlow(each, track).cues.map((c) => c.ms)).toEqual([MID_OUTRO, OUTRO])
+    })
+  })
 })
