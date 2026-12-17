@@ -563,6 +563,74 @@ describe('replaceDuplicates in To review', () => {
     expect(review.list()).toEqual([expect.objectContaining({ pending: ['traktor'] })])
   })
 
+  // rekordbox still waits on the kept file for a Replace it never verified, and a duplicate then
+  // moves only Traktor's row: rekordbox took none of this pair's measure, so it must not show
+  // Traktor's green shift over cues nobody checked.
+  it('shows a program carried from an earlier entry with no shift, and the mover with its own', async () => {
+    const review = await store()
+    review.add({
+      newPath: PAIR.to,
+      oldPath: '/m/older.mp3',
+      replacedAt: 1,
+      shift: { unmoved: 'drift' },
+      pending: ['rekordbox'],
+    })
+    await replaceDuplicates(
+      [PAIR],
+      deps({
+        libraries: { traktor: moving('repointed') },
+        measure: measured({ moved: 0 }),
+        review,
+      }),
+    )
+    // markedIn is how To review shows a program with no shift (shiftShownIn).
+    expect(review.list()).toEqual([
+      expect.objectContaining({
+        shift: { moved: 0 },
+        pending: ['rekordbox', 'traktor'],
+        markedIn: ['rekordbox'],
+      }),
+    ])
+  })
+
+  // Two removed copies of one kept file, the first moved in rekordbox and the second in
+  // Traktor: the second's measure says nothing of the row rekordbox moved by the first.
+  it('does not repaint the first copy’s program with the second copy’s shift', async () => {
+    const review = await store()
+    const second: ReplacePair = { from: '/m/old2.aiff', to: PAIR.to, shared: false }
+    const shifts = new Map([
+      [PAIR.from, { moved: 30 }],
+      [second.from, { moved: 120 }],
+    ])
+    await replaceDuplicates(
+      [PAIR, second],
+      deps({
+        libraries: {
+          rekordbox: vi.fn(async (pairs: MeasuredPair[]) => {
+            await pairs[0].measure?.()
+            return ['repointed' as const, 'none' as const]
+          }),
+          traktor: vi.fn(async (pairs: MeasuredPair[]) => {
+            await pairs[1].measure?.()
+            return ['none' as const, 'repointed' as const]
+          }),
+        },
+        measure: vi.fn(async ({ from }) => ({
+          ...MEASURE,
+          shift: shifts.get(from) ?? MEASURE.shift,
+        })),
+        review,
+      }),
+    )
+    expect(review.list()).toEqual([
+      expect.objectContaining({
+        shift: { moved: 120 },
+        pending: ['rekordbox', 'traktor'],
+        markedIn: ['rekordbox'],
+      }),
+    ])
+  })
+
   // Surco marked the kept track in Engine DJ with the DJ's cue flow: those cues are Surco's and
   // still wait for the DJ, whatever rekordbox's move says.
   it('keeps a mark Surco left on the kept track', async () => {

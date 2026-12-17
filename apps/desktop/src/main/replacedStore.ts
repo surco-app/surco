@@ -255,7 +255,7 @@ export function recordReplacement(
 // A removed duplicate moved only some programs' rows as a Replace, while the entries its own
 // supersedes may still wait for the DJ in other programs, or hold cues Surco marked there or
 // left behind in the old file: those carry over to the kept file instead of leaving To review
-// unseen. cuesLeftIn names the programs among these whose row moved without its cues.
+// unseen. cuesLeftIn names the programs among the movers whose row moved without its cues.
 export function recordDuplicateMove(
   store: Pick<ReplacedStore, 'add' | 'list'>,
   move: { from: string; to: string; shift: ReplaceShift },
@@ -272,12 +272,14 @@ export function recordDuplicateMove(
   }
   const dropped = store.list().filter((e) => supersededBy(next, normalized(e)))
   const carried = new Set(dropped.flatMap((e) => e.pending).filter((p) => !programs.includes(p)))
-  const marked = new Set(dropped.flatMap((e) => (isMarked(e) ? e.pending : (e.markedIn ?? []))))
-  const markedIn = DJ_PROGRAMS.filter((p) => carried.has(p) && marked.has(p))
   const left = new Set(dropped.flatMap((e) => (isMarked(e) ? [] : (e.cuesLeftIn ?? []))))
   const leftIn = DJ_PROGRAMS.filter(
     (p) => (programs.includes(p) && cuesLeftIn.includes(p)) || (carried.has(p) && left.has(p)),
   )
+  // A carried program took none of this pair's measure: its cues were never checked against
+  // this shift, so it shows none, as a track Surco marked shows none. One whose cues stayed in
+  // the old file keeps saying so.
+  const markedIn = DJ_PROGRAMS.filter((p) => carried.has(p) && !leftIn.includes(p))
   store.add({
     ...next,
     pending: DJ_PROGRAMS.filter((p) => programs.includes(p) || carried.has(p)),
