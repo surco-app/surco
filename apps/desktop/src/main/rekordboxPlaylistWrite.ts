@@ -129,6 +129,15 @@ export interface PlaylistWriteDeps extends FindOptions {
 }
 
 const OPS_PER_PAUSE = 100
+
+// An op only adds to the draft's sets, and they keep their order, so undoing a failed op
+// drops what came after the size it started at. Copying them before every op made a batch of
+// 8.000 new tracks quadratic.
+function keepFirst(entries: Set<string> | Map<string, string>, size: number): void {
+  if (entries.size === size) return
+  const later = [...entries.keys()].slice(size)
+  for (const key of later) entries.delete(key)
+}
 const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
 
 export { replaceFile }
@@ -1048,9 +1057,9 @@ export async function applyRekordboxBatch(
       }
       const saved = {
         xml: draft.xml,
-        taken: new Set(draft.taken),
-        unmade: new Set(draft.unmade),
-        inserted: new Map(draft.inserted),
+        taken: draft.taken.size,
+        unmade: draft.unmade.size,
+        inserted: draft.inserted.size,
       }
       db.exec('SAVEPOINT surco_op')
       try {
@@ -1064,7 +1073,10 @@ export async function applyRekordboxBatch(
         if (!refused && p.op.kind !== 'analysis') throw err
         db.exec('ROLLBACK TO surco_op')
         db.exec('RELEASE surco_op')
-        Object.assign(draft, saved)
+        draft.xml = saved.xml
+        keepFirst(draft.taken, saved.taken)
+        keepFirst(draft.unmade, saved.unmade)
+        keepFirst(draft.inserted, saved.inserted)
         for (const id of madePlaylistIds(p.op)) draft.unmade.add(id)
         if (p.op.kind === 'analysis') {
           if (!refused) log.warn(`rekordbox analysis row ${p.op.contentId} failed: ${String(err)}`)

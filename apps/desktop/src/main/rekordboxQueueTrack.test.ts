@@ -520,6 +520,42 @@ describe('track operations', () => {
     expect(contentsOf(path, '3000')).not.toContain(entry)
   })
 
+  // The failed op's entry was rolled back with it: a later pick filed into it would link the
+  // playlist to a track the collection does not have.
+  it('forgets the entry a failed op of the batch inserted, so a later pick for its file is refused', async () => {
+    const path = await collection()
+    const xmlPath = join(dir, 'masterPlaylists6.xml')
+    const xml = await readFile(xmlPath, 'utf8')
+    await writeFile(
+      xmlPath,
+      xml.replace(
+        '</PLAYLISTS>',
+        '    <NODE Id="ABCDEF" ParentId="0" Attribute="0" Timestamp="1767225600000" Lib_Type="0" CheckType="0"/>\n</PLAYLISTS>',
+      ),
+    )
+    const file = await newFile('Bam Bam.wav')
+    const before = read(path, 'SELECT ID FROM djmdContent').length
+    const result = await applyRekordboxBatch(
+      path,
+      [
+        op({
+          id: 't1',
+          path: file,
+          facts: facts(file),
+          wanted: [{ name: 'Bolos' }],
+          made: { playlistIds: [String(0xabcdef)], linkIds: ['l1'] },
+        }),
+        op({ id: 't2', path: file, wanted: [{ id: '2000', name: 'Factory' }] }),
+      ],
+      deps(),
+    )
+    expect(result.ok && result.outcomes.map((o) => [o.id, o.applied])).toEqual([
+      ['t1', false],
+      ['t2', false],
+    ])
+    expect(read(path, 'SELECT ID FROM djmdContent')).toHaveLength(before)
+  })
+
   it('still refuses a pick without facts when the earlier op for its file inserted nothing', async () => {
     const path = await collection()
     const file = await newFile('Bam Bam.wav')
