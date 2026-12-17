@@ -48,6 +48,12 @@ const PATHS: Record<GridResultIcon, React.ReactNode> = {
       <path d="M1 8.5q1.25-2.5 2.5 0t2.5 0 2.5 0 2.5 0" opacity=".55" {...STROKE} />
     </>
   ),
+  lock: (
+    <>
+      <rect x="2.6" y="5.4" width="6.8" height="4.8" rx="1" {...STROKE} />
+      <path d="M4.2 5.4V4a1.8 1.8 0 0 1 3.6 0v1.4" {...STROKE} />
+    </>
+  ),
 }
 
 function Glyph({ icon, testid }: { icon: GridResultIcon; testid?: string }): React.JSX.Element {

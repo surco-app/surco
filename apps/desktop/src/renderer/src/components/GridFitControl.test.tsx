@@ -15,7 +15,14 @@ beforeAll(async () => {
 afterEach(cleanup)
 
 type At = Parameters<typeof gridResultView>[3]
-const AT: At = { result: null, measuring: false, otherAudio: false, offMs: null }
+const AT: At = {
+  result: null,
+  measuring: false,
+  otherAudio: false,
+  gate: null,
+  noKicks: false,
+  offMs: null,
+}
 const review = (reason: Extract<GridAdjustResult, { kind: 'review' }>['reason']): Partial<At> => ({
   result: { kind: 'review', reason },
 })

@@ -1595,7 +1595,12 @@
             "cueJump": "Mouria un cue {{ms}} ms",
             "split": "Demana trams",
             "unmeasured": "Sense cops",
-            "otherAudio": "Un altre àudio"
+            "otherAudio": "Un altre àudio",
+            "fixed": "Es canvia a {{program}}",
+            "notYet": "Encara no es pot",
+            "provisional": "Sense analitzar",
+            "draft": "Desa o descarta",
+            "varying": "Diversos tempos"
           },
           "sentence": {
             "off": "La graella va {{ms}} ms fora dels cops. Prem per quadrar-la",

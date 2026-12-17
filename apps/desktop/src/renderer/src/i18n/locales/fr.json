@@ -1595,7 +1595,12 @@
             "cueJump": "Bougerait un cue de {{ms}} ms",
             "split": "Demande des tronçons",
             "unmeasured": "Aucun temps",
-            "otherAudio": "Autre audio"
+            "otherAudio": "Autre audio",
+            "fixed": "Se règle dans {{program}}",
+            "notYet": "Pas encore possible",
+            "provisional": "Pas analysé",
+            "draft": "Enregistre ou annule",
+            "varying": "Plusieurs tempos"
           },
           "sentence": {
             "off": "La grille est à {{ms}} ms des temps. Appuie pour la caler",

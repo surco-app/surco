@@ -9,11 +9,17 @@ beforeAll(async () => {
   await i18n.changeLanguage('es')
 })
 
-const viewOf = (over: Partial<Parameters<typeof gridResultView>[3]> = {}, language = 'es') =>
-  gridResultView(i18n.getFixedT(language), language, REKORDBOX, {
+const viewOf = (
+  over: Partial<Parameters<typeof gridResultView>[3]> = {},
+  language = 'es',
+  contentId = REKORDBOX,
+) =>
+  gridResultView(i18n.getFixedT(language), language, contentId, {
     result: null,
     measuring: false,
     otherAudio: false,
+    gate: null,
+    noKicks: false,
     offMs: null,
     ...over,
   })
@@ -169,5 +175,38 @@ describe('gridResultView', () => {
     expect(
       viewOf({ offMs: 18, ...review({ kind: 'noBetter', beforeMs: 18, afterMs: 18 }) }).kind,
     ).toBe('noBetter')
+  })
+
+  // An off button with an empty slot left the reason to a tooltip nobody hovers. Each reason
+  // the editor turns Cuadrar off for is told beside it, quiet, as the sketch's «Bloqueada».
+  it.each([
+    ['fixed', 'editor.cues.grid.serato', 'serato:/m/a.mp3', 'Se cambia en Serato'],
+    ['fixed', 'editor.cues.grid.virtualdj', 'virtualdj:/m/a.mp3', 'Se cambia en VirtualDJ'],
+    ['notYet', 'editor.cues.grid.unmeasured', REKORDBOX, 'Aún no se puede'],
+    ['provisional', 'editor.cues.grid.provisional', REKORDBOX, 'Sin analizar'],
+    ['draft', 'editor.cues.grid.surcoDraft', REKORDBOX, 'Guarda o descarta'],
+    ['varying', 'editor.cues.grid.varying', REKORDBOX, 'Varios tempos'],
+  ] as const)('tells why Cuadrar is off, %s, beside it', (kind, gate, contentId, words) => {
+    const tr = i18n.getFixedT('es')
+    expect(
+      viewOf({ gate, measuring: true, offMs: 18, result: { kind: 'fine' } }, 'es', contentId),
+    ).toEqual({
+      kind,
+      tone: 'faint',
+      icon: 'lock',
+      words,
+      sentence: tr(gate, {
+        program: contentId === REKORDBOX ? 'rekordbox' : words.split(' ').at(-1),
+      }),
+    })
+  })
+
+  // With no kicks there is nothing to fit to, and the button is off for it.
+  it('tells a track with no kicks before any press, as the judgement tells it after one', () => {
+    expect(viewOf({ noKicks: true, offMs: 18 })).toMatchObject({
+      kind: 'unmeasured',
+      words: 'Sin golpes',
+      sentence: 'Sin golpes que medir',
+    })
   })
 })

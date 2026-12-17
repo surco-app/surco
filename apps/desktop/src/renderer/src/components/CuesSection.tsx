@@ -2182,6 +2182,8 @@ function Editing({
       result: said,
       measuring: measuringNow,
       otherAudio,
+      gate,
+      noKicks,
       offMs: needsFix ? worstMsOf(gridCheck) : null,
     })
   // The judgement waits for a fresh reading of the grid, so the button shows it is working and

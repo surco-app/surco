@@ -1595,7 +1595,12 @@
             "cueJump": "Moveria um cue {{ms}} ms",
             "split": "Pede trechos",
             "unmeasured": "Sem batidas",
-            "otherAudio": "Outro áudio"
+            "otherAudio": "Outro áudio",
+            "fixed": "Mude no {{program}}",
+            "notYet": "Ainda não dá",
+            "provisional": "Sem análise",
+            "draft": "Salve ou descarte",
+            "varying": "Vários andamentos"
           },
           "sentence": {
             "off": "A grade está {{ms}} ms fora das batidas. Aperte para alinhá-la",

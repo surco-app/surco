@@ -1595,7 +1595,12 @@
             "cueJump": "キューが {{ms}} ms 動く",
             "split": "区間が必要",
             "unmeasured": "拍なし",
-            "otherAudio": "別の音声"
+            "otherAudio": "別の音声",
+            "fixed": "{{program}}で変更",
+            "notYet": "まだできない",
+            "provisional": "未解析",
+            "draft": "保存か破棄",
+            "varying": "複数のテンポ"
           },
           "sentence": {
             "off": "グリッドが拍から {{ms}} ms ずれています。押すと合わせます",

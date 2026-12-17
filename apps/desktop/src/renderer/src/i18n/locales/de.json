@@ -1595,7 +1595,12 @@
             "cueJump": "Cue würde {{ms}} ms rücken",
             "split": "Braucht Abschnitte",
             "unmeasured": "Keine Beats",
-            "otherAudio": "Anderes Audio"
+            "otherAudio": "Anderes Audio",
+            "fixed": "In {{program}} ändern",
+            "notYet": "Noch nicht möglich",
+            "provisional": "Nicht analysiert",
+            "draft": "Erst speichern",
+            "varying": "Mehrere Tempi"
           },
           "sentence": {
             "off": "Das Raster liegt {{ms}} ms neben den Beats. Drück, um es auszurichten",

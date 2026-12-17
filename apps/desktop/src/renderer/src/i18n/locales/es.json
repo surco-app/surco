@@ -1595,7 +1595,12 @@
             "cueJump": "Movería un cue {{ms}} ms",
             "split": "Pide tramos",
             "unmeasured": "Sin golpes",
-            "otherAudio": "Otro audio"
+            "otherAudio": "Otro audio",
+            "fixed": "Se cambia en {{program}}",
+            "notYet": "Aún no se puede",
+            "provisional": "Sin analizar",
+            "draft": "Guarda o descarta",
+            "varying": "Varios tempos"
           },
           "sentence": {
             "off": "La rejilla va {{ms}} ms fuera de los golpes. Pulsa para cuadrarla",

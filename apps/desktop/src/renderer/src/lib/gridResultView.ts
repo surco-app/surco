@@ -2,6 +2,7 @@ import type { TFunction } from 'i18next'
 import { programOf } from '../../../shared/djProgram'
 import type { GridAdjustResult } from './gridAdjust'
 import { gridAsideReason } from './gridAsideReason'
+import type { GridGateKey } from './gridGate'
 import { formatUpTo } from './numberFormat'
 import { LIBRARY_NAME } from './reviewLibraries'
 
@@ -17,6 +18,11 @@ export type GridResultKind =
   | 'split'
   | 'unmeasured'
   | 'otherAudio'
+  | 'fixed'
+  | 'notYet'
+  | 'provisional'
+  | 'draft'
+  | 'varying'
 
 export type GridResultTone = 'muted' | 'warn' | 'faint' | 'good' | 'accent'
 
@@ -31,6 +37,7 @@ export type GridResultIcon =
   | 'split'
   | 'ring'
   | 'other'
+  | 'lock'
 
 export interface GridResultView {
   kind: GridResultKind
@@ -42,9 +49,19 @@ export interface GridResultView {
   sentence: string
 }
 
+// Why the editor turns Cuadrar off, by the sentence its tooltip gives. Other audio is told apart.
+const CLOSED: Record<Exclude<GridGateKey, 'editor.cues.grid.otherAudio'>, GridResultKind> = {
+  'editor.cues.grid.serato': 'fixed',
+  'editor.cues.grid.virtualdj': 'fixed',
+  'editor.cues.grid.unmeasured': 'notYet',
+  'editor.cues.grid.provisional': 'provisional',
+  'editor.cues.grid.surcoDraft': 'draft',
+  'editor.cues.grid.varying': 'varying',
+}
+
 // What Cuadrar has to say on the track on screen. Other audio comes first: nothing measured on
-// the program's grid is about the file that plays. Then the press under way, then what the
-// press answered, then what the grid check read before any press.
+// the program's grid is about the file that plays. Then why the button is off, the press under
+// way, what the press answered, and what the grid check read before any press.
 export function gridResultView(
   tr: TFunction,
   language: string,
@@ -53,6 +70,8 @@ export function gridResultView(
     result: GridAdjustResult | null
     measuring: boolean
     otherAudio: boolean
+    gate: GridGateKey | null
+    noKicks: boolean
     offMs: number | null
   },
 ): GridResultView {
@@ -61,16 +80,25 @@ export function gridResultView(
   const sentence = (key: string, values?: Record<string, unknown>) =>
     tr(`editor.cues.grid.result.sentence.${key}`, values)
   const { result } = at
+  const program = LIBRARY_NAME[programOf(contentId)]
   if (at.otherAudio)
     return {
       kind: 'otherAudio',
       tone: 'warn',
       icon: 'other',
       words: words('otherAudio'),
-      sentence: tr('editor.cues.grid.otherAudio', {
-        program: LIBRARY_NAME[programOf(contentId)],
-      }),
+      sentence: tr('editor.cues.grid.otherAudio', { program }),
     }
+  if (at.gate !== null && at.gate !== 'editor.cues.grid.otherAudio') {
+    const kind = CLOSED[at.gate]
+    return {
+      kind,
+      tone: 'faint',
+      icon: 'lock',
+      words: words(kind, { program }),
+      sentence: tr(at.gate, { program }),
+    }
+  }
   if (at.measuring)
     return {
       kind: 'measuring',
@@ -81,7 +109,7 @@ export function gridResultView(
     }
   if (result?.kind === 'fine')
     return { kind: 'on', tone: 'good', icon: 'check', words: words('on'), sentence: sentence('on') }
-  if (result?.kind === 'unmeasured')
+  if (result?.kind === 'unmeasured' || (result === null && at.noKicks))
     return {
       kind: 'unmeasured',
       tone: 'faint',

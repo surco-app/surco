@@ -35,6 +35,8 @@ function setup(over: Partial<React.ComponentProps<typeof CueGridControls>> = {})
         result: null,
         measuring: false,
         otherAudio: false,
+        gate: null,
+        noKicks: false,
         offMs: null,
       })}
       playheadMs={4046}
@@ -406,6 +408,8 @@ describe('CueGridControls', () => {
         result: null,
         measuring,
         otherAudio: false,
+        gate: null,
+        noKicks: false,
         offMs: null,
       })
     const view = setup({ measuring: true, view: viewWith(true) })
