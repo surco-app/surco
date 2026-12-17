@@ -1,3 +1,6 @@
+import { mkdtemp } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { ActivityEvent, LibraryReplaceOutcome } from '../shared/types'
 import { createActivity } from './activity'
@@ -16,6 +19,7 @@ import {
   traktorDuplicateStep,
   virtualdjDuplicateStep,
 } from './duplicateReplace'
+import { createReplacedStore } from './replacedStore'
 
 const PAIR: ReplacePair = { from: '/m/old.aiff', to: '/m/keep.aiff', shared: false }
 const SHARED: ReplacePair = { from: '/m/same.aiff', to: '/m/same2.aiff', shared: true }
@@ -358,6 +362,60 @@ describe('replaceDuplicates', () => {
       fileTrashed: false,
       trashFailed: true,
     })
+  })
+})
+
+// The kept file may be another download, rip or master, and a Replace onto it would leave the
+// track in To review: removing the copy leaves it there the same way, so the DJ checks the cues.
+describe('replaceDuplicates in To review', () => {
+  async function store() {
+    return createReplacedStore(join(await mkdtemp(join(tmpdir(), 'surco-dupreview-')), 'r.json'))
+  }
+  const measured = (shift: PairMeasure['shift']) => vi.fn(async () => ({ ...MEASURE, shift }))
+
+  it.each([
+    ['a measured shift', { moved: 120 }],
+    ['no match', { unmoved: 'noMatch' }],
+  ] as const)(
+    'leaves a moved rekordbox row in To review with %s, as a Replace does',
+    async (_, shift) => {
+      const review = await store()
+      await replaceDuplicates([PAIR], deps({ measure: measured(shift), review }))
+      expect(review.list()).toEqual([
+        {
+          newPath: PAIR.to,
+          oldPath: PAIR.from,
+          replacedAt: expect.any(Number),
+          shift,
+          pending: ['rekordbox'],
+        },
+      ])
+      expect(review.review(PAIR.to, ['rekordbox'])).not.toBeNull()
+      expect(review.list()).toEqual([])
+    },
+  )
+
+  // Both copies were there: the kept row has its own cues and analysis, nothing to check.
+  // A library that still moves the row blindly says nothing a measure could vouch for.
+  it.each([
+    ['rekordbox kept both rows', { rekordbox: step('replaced') }],
+    ['the library moves rows without the measure', { traktor: step('repointed') }],
+  ])('leaves nothing in To review when %s', async (_, libraries) => {
+    const review = await store()
+    await replaceDuplicates([PAIR], deps({ libraries, measure: measured({ moved: 0 }), review }))
+    expect(review.list()).toEqual([])
+  })
+
+  // The libraries have moved: a store that cannot be written costs the entry, never the run.
+  it('still trashes the removed copy when To review cannot be written', async () => {
+    const add = vi.fn(() => {
+      throw new Error('disk full')
+    })
+    const d = deps({ measure: measured({ moved: 0 }), review: { add } })
+    const [r] = await replaceDuplicates([PAIR], d)
+    expect(add).toHaveBeenCalled()
+    expect(r).toMatchObject({ rekordbox: 'repointed', fileTrashed: true })
+    expect(d.warn).toHaveBeenCalled()
   })
 })
 

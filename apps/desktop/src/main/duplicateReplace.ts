@@ -12,6 +12,7 @@ import type {
 import type { Activity } from './activity'
 import { toNmlLocation } from './ffmpeg'
 import type { DuplicateReplaceResult } from './rekordboxDuplicates'
+import { type ReplacedStore, recordReplacement } from './replacedStore'
 import type { NmlLocation } from './traktorNml'
 import type { DuplicateCollectionResult } from './traktorNmlLibrary'
 import { logKeptOpen, TRAKTOR_SYNC_SKIP_KEYS } from './traktorSyncFlush'
@@ -55,6 +56,8 @@ export interface ReplaceDuplicatesDeps {
   warn: (message: string, error: unknown) => void
   // Decodes both files, so it runs one pair at a time while the removed file is still there.
   measure?: (pair: DuplicatePair) => Promise<PairMeasure>
+  // To review, where a Replace leaves the track for the DJ to check its cues.
+  review?: Pick<ReplacedStore, 'add'>
   // The Activity row each removed copy opened, for its file's fate to join.
   log?: {
     track: Activity['track']
@@ -83,6 +86,9 @@ const FATE: Record<FileFate['fate'], { detailKey: string; status?: 'warn' | 'err
 }
 
 const SETTLED: ReadonlySet<LibraryReplaceOutcome> = new Set(['repointed', 'replaced', 'none'])
+// The libraries whose step moves a lone removed copy's row by the measure, as Replace does. A
+// library that only changes the row's path has nothing the DJ could check against a shift.
+const MOVES_AS_REPLACE: ReadonlySet<Library> = new Set(['rekordbox'])
 const RUNNING_REASON: Record<LibraryProgram, string> = {
   rekordbox: 'rekordbox-running',
   engine: 'engine-running',
@@ -258,6 +264,7 @@ export function replaceDuplicates(
         byLibrary[library] = active.map(() => 'failed')
       }
     }
+    for (const [index, pair] of measured.entries()) reviewPair(pair, index, byLibrary, deps)
     const results: DuplicateReplaceOutcome[] = []
     for (const pair of pairs) {
       const result: DuplicateReplaceOutcome = {
@@ -327,6 +334,30 @@ async function measurePairs(active: ReplacePair[], deps: ReplaceDuplicatesDeps) 
     measured.push({ from, to, ...found })
   }
   return measured
+}
+
+// The libraries have moved by then: a store that cannot be written costs the entry, not the run.
+function reviewPair(
+  pair: MeasuredPair,
+  index: number,
+  byLibrary: Partial<Record<Library, LibraryReplaceOutcome[]>>,
+  deps: ReplaceDuplicatesDeps,
+): void {
+  const moved = LIBRARY_ORDER.filter(
+    (library) => MOVES_AS_REPLACE.has(library) && byLibrary[library]?.[index] === 'repointed',
+  )
+  if (!deps.review || !pair.shift || moved.length === 0) return
+  try {
+    recordReplacement(
+      deps.review,
+      { replacesPath: pair.from },
+      { outputPath: pair.to, replaceShift: pair.shift },
+      moved,
+      Date.now(),
+    )
+  } catch (error) {
+    deps.warn('library:replaceDuplicates To review not recorded', error)
+  }
 }
 
 // What keeps the file before Music is even asked: the kept copy's own file, or a DJ library.

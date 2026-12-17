@@ -225,7 +225,7 @@ export function followingPrograms(settings: FollowSettings): DjProgram[] {
 }
 
 export function recordReplacement(
-  store: ReplacedStore,
+  store: Pick<ReplacedStore, 'add'>,
   job: { inputPath?: string; replacesPath?: string; reviewAgainst?: string },
   result: {
     outputPath: string
