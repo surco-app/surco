@@ -2357,6 +2357,12 @@ function registerIpc(): void {
     },
     rekordboxHeld: () => rekordboxQueue.state().halted === true,
     provisional: provisionalCues,
+    review: {
+      add: (entry) => {
+        replacedStore.add(entry)
+        broadcast('replaced:changed', null)
+      },
+    },
   })
 
   // Queued behind any review sync still writing, and the other way round.

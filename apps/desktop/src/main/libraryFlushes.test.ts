@@ -171,7 +171,7 @@ vi.mock('./rekordboxProcess', async (importOriginal) => ({
 
 import { activity } from './activity'
 import { writeEngineLibraryFixture } from './enginePlaylistsFixture'
-import { probeProperties } from './ffmpeg'
+import { measureDuplicatePair, probeProperties } from './ffmpeg'
 import {
   conversionPrograms,
   discardLeftBehind,
@@ -230,6 +230,7 @@ function host(overrides: Partial<Closers & LibraryHost> = {}) {
     reportIssue: vi.fn(),
     rekordboxHeld: () => false,
     provisional: { add: vi.fn() },
+    review: { add: vi.fn() },
     ...rest,
     ensureTraktorClosed,
     ensureRekordboxClosed,
@@ -774,6 +775,42 @@ describe('rekordbox writes while the queue is held after a write left the collec
 })
 
 describe('duplicateLibraryDeps', () => {
+  // A removed copy's row moves to the kept file the way a Replace moves it: the conversions'
+  // own repoint reads the kept file's length, and another master's cues wait in the
+  // provisional list for the grid rekordbox draws.
+  it("moves the rekordbox row through the conversions' repoint, provisional list included", async () => {
+    WRITERS.replaceRekordboxDuplicates.mockClear()
+    WRITERS.repointTracks.mockClear()
+    WRITERS.repointTracks.mockResolvedValueOnce([
+      { written: true, id: '1', settleOnGrid: { '1': { wanted: [] } } },
+    ] as never)
+    const h = host({ ensureRekordboxClosed: vi.fn(async () => true) })
+    const deps = duplicateLibraryDeps(h, sessions, () => ({ serato: [], virtualdj: [] }))
+    await deps.libraries.rekordbox?.([{ from: '/m/a.mp3', to: '/m/b.flac' }])
+    const [, , options] = WRITERS.replaceRekordboxDuplicates.mock.calls[0] as unknown as [
+      string,
+      unknown,
+      { repoint: (path: string, list: { from: string; to: string }[]) => Promise<unknown> },
+    ]
+    await options.repoint('/c/master.db', [{ from: '/m/a.mp3', to: '/m/b.flac' }])
+    expect(WRITERS.repointTracks).toHaveBeenCalledWith(
+      '/c/master.db',
+      [expect.objectContaining({ from: '/m/a.mp3', to: '/m/b.flac' })],
+      expect.objectContaining({ probe: expect.anything() }),
+    )
+    expect(h.provisional.add).toHaveBeenCalledWith(expect.objectContaining({ contentId: '1' }))
+  })
+
+  it("measures each pair with a Replace's measure and leaves the track in the host's To review", () => {
+    const review = { add: vi.fn() }
+    const deps = duplicateLibraryDeps(host({ review }), sessions, () => ({
+      serato: [],
+      virtualdj: [],
+    }))
+    expect(deps.measure).toBe(measureDuplicatePair)
+    expect(deps.review).toBe(review)
+  })
+
   // The check runs once per removed copy; opening the libraries afresh for each one
   // re-read Engine's database and the whole collection.nml every time.
   it('checks every removed copy against the libraries loaded once for the run', async () => {
@@ -2773,6 +2810,7 @@ function recordingHost() {
     },
     rekordboxHeld: () => false,
     provisional: { add: () => {} },
+    review: { add: () => {} },
   }
   return { libraryHost, closed, blocked, channels }
 }

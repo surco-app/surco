@@ -36,7 +36,13 @@ import { engineBitrateKbps, engineRowFinder, repointEngineTracks } from './engin
 import { ENGINE_KEYS, flushEngineSync } from './engineSyncFlush'
 import { updateEngineTags } from './engineTags'
 import { unlistEngineReports } from './engineUnlist'
-import { probeAudio, probeDuration, probeProperties, toNmlLocation } from './ffmpeg'
+import {
+  measureDuplicatePair,
+  probeAudio,
+  probeDuration,
+  probeProperties,
+  toNmlLocation,
+} from './ffmpeg'
 import {
   djLibraryFileUse,
   type LibraryLocations,
@@ -73,6 +79,7 @@ import {
   virtualdjRemovalStep,
 } from './removalSteps'
 import type { RemovalStep } from './removeEverywhere'
+import type { ReplacedStore } from './replacedStore'
 import { seratoCopyKey } from './seratoCopies'
 import { seratoLibraryHas } from './seratoCrateEdits'
 import { cratesReadable, seratoRootOf } from './seratoCrateFile'
@@ -138,6 +145,8 @@ export interface LibraryHost {
   reportIssue: (program: WritableProgram, issue: RekordboxSyncIssue) => void
   rekordboxHeld: () => boolean
   provisional: Pick<ProvisionalList, 'add'>
+  // To review, where a duplicate moved like a Replace is left for the DJ to check.
+  review: Pick<ReplacedStore, 'add'>
 }
 
 type SessionBackup = ReturnType<typeof createSessionBackup>
@@ -1591,6 +1600,8 @@ export function duplicateLibraryDeps(
                   realPath,
                   sessionBackup: (db) => sessions.rekordbox.ensure(db),
                   held: host.rekordboxHeld,
+                  repoint: (db, repoints) =>
+                    repointRekordbox(db, repoints, sessions, host.provisional),
                 }),
             )
         : undefined,
@@ -1679,6 +1690,8 @@ export function duplicateLibraryDeps(
     ),
     serial: serialLibraryFlush,
     warn: (message, error) => log.warn(message, error),
+    measure: measureDuplicatePair,
+    review: host.review,
   }
 }
 
