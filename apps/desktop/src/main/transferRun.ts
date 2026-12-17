@@ -176,7 +176,10 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
   // under: one heard while a start still read its tracks, or before an earlier run ended, is
   // about what the queue held then.
   let runs = 0
-  const heardUnder = (): number | null => (run ? runs : null)
+  // Between the call to resume and its turn, an event is news of the run it resumes: that turn
+  // counts one run whether or not it finds one, so a later start never takes it.
+  let resuming = false
+  const heardUnder = (): number | null => (run ? runs : resuming ? runs + 1 : null)
   let last: Undoable | null = null
   // The DJ discarded pass 1 before any of it was written: undo has nothing to restore.
   let dropped = false
@@ -500,8 +503,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
   // the run, since what comes next would be built on a library the DJ just put back.
   const left = (program: DjProgram, ops: QueueOp[], discard: boolean): Promise<void> => {
     const writing = deps.queue(program).busy()
-    const under = heardUnder()
-    return turn(async () => {
+    return news(async (under) => {
       const r = run
       if (!r || program !== r.to || under !== runs) return
       const ids = ops.map((op) => op.id).filter((id) => r.ops[id])
@@ -519,6 +521,39 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
         ids.map((id) => ({ id, applied: false, reason: 'cancelled', notices: [] })),
       )
     })
+  }
+
+  // A queue event, taken in its turn as news of the run it was heard under. One heard while a
+  // resume waited for its turn may tell what became of the ops the resumed run finds gone, so
+  // that run settles them unheard only once every such event was heard.
+  let resumeNews = 0
+  let settleOnceHeard = false
+  const news = (task: (under: number | null) => Promise<void>): Promise<void> => {
+    const under = heardUnder()
+    const early = resuming
+    if (early) resumeNews += 1
+    return turn(async () => {
+      try {
+        await task(under)
+      } finally {
+        if (early) resumeNews -= 1
+        if (early && resumeNews === 0 && settleOnceHeard) {
+          settleOnceHeard = false
+          const r = run
+          if (r && !waitingOps(r)) await settle(r, [])
+        }
+      }
+    })
+  }
+
+  const waitingOps = (r: Run): boolean => {
+    const queued = new Set(
+      deps
+        .queue(r.to)
+        .queuedOps()
+        .map((op) => op.id),
+    )
+    return Object.keys(r.ops).some((id) => queued.has(id))
   }
 
   const send = async (r: Run, ops: QueueOp[]): Promise<void> => {
@@ -723,28 +758,29 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
         }
         return 'started'
       }),
-    resume: () =>
-      turn(async () => {
+    resume: () => {
+      resuming = true
+      return turn(async () => {
+        resuming = false
+        runs += 1
         const r = load()
         if (!r) return
-        runs += 1
         run = r
         holdFor(r.to)
         // A write while Surco was closed took the copy; it is noted before later ones prune it.
         await pin(r)
-        const queued = new Set(
-          deps
-            .queue(r.to)
-            .queuedOps()
-            .map((op) => op.id),
-        )
-        if (Object.keys(r.ops).some((id) => queued.has(id))) {
+        if (waitingOps(r)) {
           await tell(r)
           deps.queue(r.to).applyQuietly()
           return
         }
+        if (resumeNews > 0) {
+          settleOnceHeard = true
+          return
+        }
         await settle(r, [])
-      }),
+      })
+    },
     undo: () =>
       turn(async (): Promise<TransferUndo> => {
         const pending = run
@@ -774,9 +810,8 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
         if (restored.ok && pending && run === pending) end(pending)
         return restored
       }),
-    settled: (program, result) => {
-      const under = heardUnder()
-      return turn(async () => {
+    settled: (program, result) =>
+      news(async (under) => {
         const r = run
         if (!r || program !== r.to || under !== runs) return
         if (result === 'threw' || result.status === 'applied' || !stillWaiting(result)) await pin(r)
@@ -788,16 +823,13 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
           return
         }
         await settle(r, result.status === 'applied' ? result.outcomes : [])
-      })
-    },
+      }),
     discarded: (program, ops) => left(program, ops, true),
     dropped: (program, op) => left(program, [op], false),
-    cleared: (program) => {
-      const under = heardUnder()
-      return turn(async () => {
+    cleared: (program) =>
+      news(async (under) => {
         const r = run
         if (r && program === r.to && under === runs) await fail(r, 'discarded')
-      })
-    },
+      }),
   }
 }

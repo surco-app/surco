@@ -708,6 +708,46 @@ describe('createTransferRunner', () => {
   })
 
   // Reopened after a relaunch, the window has no reading of its own to take the numbers from.
+  // The queue can answer as Surco opens, before the resumed run's turn: what it answered is
+  // still the resumed run's news.
+  it('hears an apply told between the call to resume and its turn', async () => {
+    const saved = { text: null as string | null }
+    const first = setup({}, saved)
+    await first.runner.start(plan(), 'rekordbox')
+    const next = setup({}, saved)
+    const ops = first.queued.splice(0)
+    next.w.library['/m/b.mp3'] = 'b9'
+    const resumed = next.runner.resume()
+    const heard = next.runner.settled('rekordbox', {
+      status: 'applied',
+      tracks: 1,
+      changes: 0,
+      notices: [],
+      written: [],
+      outcomes: ops.map((op) =>
+        op.kind === 'cues'
+          ? { id: op.id, applied: false, reason: 'stale' as const, notices: [] }
+          : { id: op.id, applied: true, notices: [] },
+      ),
+    })
+    await resumed
+    await heard
+    await next.apply('rekordbox')
+    expect(next.events.at(-1)).toMatchObject({ phase: 'done', refused: ['/m/a.mp3'], failed: [] })
+  })
+
+  it('does not take an event heard before a resume that found nothing as news of a later start', async () => {
+    const { runner, events } = setup()
+    const resumed = runner.resume()
+    const cleared = runner.cleared('rekordbox')
+    const started = runner.start(plan(), 'rekordbox')
+    await resumed
+    await cleared
+    await started
+    expect(events).not.toContainEqual({ phase: 'failed', reason: 'discarded' })
+    expect(runner.running()).toBe(true)
+  })
+
   it('tells where it goes from and how many tracks on the next start', async () => {
     const saved = { text: null as string | null }
     const first = setup({ running: true }, saved)
