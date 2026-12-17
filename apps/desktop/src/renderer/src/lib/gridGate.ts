@@ -16,12 +16,14 @@ export function gridGate(input: {
   read: { analysed: boolean; clockLeadMs?: number | null; analysisMs?: number; fileMs?: number }
   grid: EditableGrid | null
   onSurcoGrid: boolean
+  // The draft was moved onto today's audio: its grid is of the file that plays.
+  relocated?: boolean
 }): GridGateKey | null {
   const { contentId, read, grid, onSurcoGrid } = input
   const rekordboxGrid = programOf(contentId) === 'rekordbox'
   const { fixedGrid } = cueProgramOf(contentId)
   // First: whatever else holds of the grid, it is not of the audio that plays.
-  if (analysedOtherAudio(read)) return 'editor.cues.grid.otherAudio'
+  if (analysedOtherAudio(read) && !input.relocated) return 'editor.cues.grid.otherAudio'
   if (fixedGrid) return fixedGrid
   if (!rekordboxGrid && (read.clockLeadMs === undefined || read.clockLeadMs === null))
     return 'editor.cues.grid.unmeasured'

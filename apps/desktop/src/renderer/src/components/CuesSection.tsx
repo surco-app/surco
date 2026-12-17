@@ -156,6 +156,7 @@ import {
   keptDrafts,
   keptOnSurcoGrid,
   keptPlayhead,
+  keptRelocated,
   savingAllNow,
   settleCueFocus,
   unsavedCueTracks,
@@ -799,8 +800,8 @@ function Editing({
   const flows = settings.cueFlows
   const active = activeCueFlow(settings)
   const quantize: CueQuantize = provisional ? 'beat' : quantizeOf(read, settings.cueQuantize)
-  // Cues found or saved here would sit on the grid and phrases of another audio.
-  const otherAudio = analysedOtherAudio(read)
+  // The program analysed another audio: its wave is not of this file.
+  const coarse = analysedOtherAudio(read)
   const programBeats = useMemo(() => read.grid.map((b) => b.ms), [read.grid])
   const programGrid = useMemo(
     () => (provisional ? null : editableGridOf(read.grid)),
@@ -831,6 +832,9 @@ function Editing({
         ...(fresh && queued.relocated ? { relocated: queued.relocated } : {}),
       },
   )
+  // Cues found or saved here would sit on the grid and phrases of another audio, unless the
+  // draft was relocated onto today's: then they are on the file that plays.
+  const otherAudio = coarse && state.relocated === undefined
   // A cue step is the DJ's newest action, so it takes ⌘Z away from an older Reviewed whose
   // card keeps its own Undo. Selecting or stepping back changes no cue.
   const gridJump = useRef<{ frame: number; stopped: boolean; target: DraftAction } | null>(null)
@@ -847,8 +851,9 @@ function Editing({
   // grid where it is, so the animation never drags it back to the kick over their action.
   const dispatch = useCallback(
     (action: DraftAction) => {
-      // The program's cues are of another audio: no step may move, add or pick one here.
-      if (otherAudio) return
+      // The program's cues are of another audio: no step may move, add or pick one here, but
+      // the one that moves them all onto today's.
+      if (otherAudio && action.type !== 'relocate') return
       if (!jumping.current) stopGridJump()
       if (!['select', 'undo', 'cancel-grid-gesture'].includes(action.type)) {
         takeShortcutUndo()
@@ -904,6 +909,7 @@ function Editing({
     },
     grid: state.grid,
     onSurcoGrid,
+    relocated: state.relocated !== undefined,
   })
   const gridOff =
     gate === null ? null : tr(gate, { program: LIBRARY_NAME[programOf(cue.contentId)] })
@@ -1132,8 +1138,8 @@ function Editing({
   useEffect(() => {
     if (menu === null) setHoverMs(null)
   }, [menu])
-  const { data: rekordboxWords } = useCueWaveDetail(cue.contentId, !provisional && !otherAudio)
-  const words = provisional ? provisional.words : otherAudio ? ownWords : rekordboxWords
+  const { data: rekordboxWords } = useCueWaveDetail(cue.contentId, !provisional && !coarse)
+  const words = provisional ? provisional.words : coarse ? ownWords : rekordboxWords
   const { readsAudio, fixedColour, collectionGate, callsNote, runningNote } = cueProgramOf(
     cue.contentId,
   )
@@ -2456,6 +2462,10 @@ function Editing({
     shiftedAudio({ analysisMs: read.analysisMs, fileMs: read.fileMs, format: read.format }) &&
     reviews !== undefined &&
     !audioReviewedIn(reviews, cue.contentId, read)
+  // A track analysed on another audio altogether may be the same music moved piece by piece,
+  // and a sure measure relocates it the same way. Not over a grid Surco saved there: fitted on
+  // today's audio, not stored on the old one, relocating it would move it off.
+  const coarseMeasured = coarse && otherAudioBack === undefined
   const shiftMeasure = useQuery({
     queryKey: ['analysis-shift', cue.contentId, read.analysisMs, read.fileMs],
     // A measure that failed is not taken again by every editor mounted on the track, so it is
@@ -2465,21 +2475,28 @@ function Editing({
         window.api.logError(String(error))
         throw error
       }),
-    enabled: shiftedHere && !state.relocated,
+    enabled: (shiftedHere || coarseMeasured) && !state.relocated,
     staleTime: Number.POSITIVE_INFINITY,
     retry: false,
     retryOnMount: false,
   })
-  // Without a stored grid to start from, Relocate would move nothing.
-  const shiftState: AnalysisShiftState | null = !shiftedHere
-    ? null
-    : state.relocated
+  // Without a stored grid to start from, Relocate would move nothing. Short of a sure measure
+  // a track of another audio keeps the notice it had, with nothing to review.
+  const shiftState: AnalysisShiftState | null = coarse
+    ? state.relocated
       ? 'relocated'
-      : shiftMeasure.data === undefined && !shiftMeasure.isError
-        ? 'measuring'
-        : shiftMeasure.data?.sure && programGrid
-          ? 'measured'
-          : 'unsure'
+      : coarseMeasured && shiftMeasure.data?.sure && programGrid
+        ? 'measured'
+        : null
+    : !shiftedHere
+      ? null
+      : state.relocated
+        ? 'relocated'
+        : shiftMeasure.data === undefined && !shiftMeasure.isError
+          ? 'measuring'
+          : shiftMeasure.data?.sure && programGrid
+            ? 'measured'
+            : 'unsure'
   const shiftNotice = shiftState && (
     <AnalysisShiftNotice
       state={shiftState}
@@ -2503,7 +2520,9 @@ function Editing({
     />
   )
   // The notice goes with its entry, so the editor takes the focus back while it still can.
-  const gridNotice = otherAudio ? (
+  const gridNotice = shiftNotice ? (
+    shiftNotice
+  ) : coarse ? (
     <GridReviewNotice
       entry={{ contentId: cue.contentId, at: 0, state: OTHER_AUDIO_ASIDE }}
       busy={saving}
@@ -2516,8 +2535,7 @@ function Editing({
       onDone={() => {}}
     />
   ) : (
-    shiftNotice ||
-    (gridReview && (
+    gridReview && (
       <GridReviewNotice
         entry={gridReview}
         busy={saving}
@@ -2537,7 +2555,7 @@ function Editing({
             review(replaced.newPath).catch((error) => window.api.logError(String(error)))
         }}
       />
-    ))
+    )
   )
   const copy = copyOf(cue.contentId)
   const savesInAll = (contentId: string) =>
@@ -4097,7 +4115,8 @@ export function CuesSection({
   // grid put back makes afterwards is the way back, and stays.
   const unsavedNow = useLatest(unsaved)
   useEffect(() => {
-    if (!otherAudio || !unsavedNow.current) return
+    // A draft relocated onto today's audio is not of the other audio: it stays to be saved.
+    if (!otherAudio || !unsavedNow.current || keptRelocated(cue.contentId)) return
     forgetDraft(cue.contentId)
     setRound((n) => n + 1)
   }, [otherAudio, cue.contentId, unsavedNow])

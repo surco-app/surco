@@ -46,4 +46,10 @@ describe('gridGate', () => {
     )
     expect(gridGate({ ...open, read: { ...other, fileMs: 389_200 } })).toBeNull()
   })
+
+  // Relocated, the draft's grid is on today's audio, and its save writes today's wave too.
+  it("opens the grid of such a track once its draft is relocated onto today's audio", () => {
+    const other = { analysed: true, clockLeadMs: null, analysisMs: 389_170, fileMs: 411_340 }
+    expect(gridGate({ ...open, read: other, relocated: true })).toBeNull()
+  })
 })
