@@ -365,6 +365,21 @@ describe('planTransfer', () => {
     expect(plan.playlists[0].tracks).toEqual(['/m/b.wav'])
   })
 
+  // Replacing a playlist without a track the program already holds would take it out of the set.
+  it('a track on a clock still to measure stays in its playlists when the destination holds it', () => {
+    const plan = planTransfer(
+      input({
+        tracks: [track('/m/a.mp3', { leadTo: null })],
+        playlists: [{ path: ['MP3'], tracks: ['/m/a.mp3'] }],
+        inDestination: held('/m/a.mp3'),
+        existingPlaylists: new Set(['MP3']),
+      }),
+    )
+    expect(plan.warnings.unmeasured).toEqual(['/m/a.mp3'])
+    expect(plan.existing).toEqual([])
+    expect(plan.playlists[0].tracks).toEqual(['/m/a.mp3'])
+  })
+
   // Nothing of a track Engine has not analysed is written, so no clock is needed to add it.
   it('a new track into Engine needs no measured clock, since only the file is added', () => {
     const plan = planTransfer(

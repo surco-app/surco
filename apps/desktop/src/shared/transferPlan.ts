@@ -177,6 +177,7 @@ export function transferPlanner(input: TransferInput): {
     },
   }
   const seen = new Set<string>()
+  const held: string[] = []
   const add = (source: TransferSourceTrack): void => {
     if (seen.has(source.path)) return
     seen.add(source.path)
@@ -203,6 +204,7 @@ export function transferPlanner(input: TransferInput): {
       plan.warnings.unmeasured.push(source.path)
       if (source.leadFrom === null) plan.warnings.unmeasuredClock = input.from
       else plan.warnings.unmeasuredClock ??= to
+      if (there) held.push(source.path)
       return
     }
     const shiftMs = source.leadTo - source.leadFrom
@@ -221,10 +223,12 @@ export function transferPlanner(input: TransferInput): {
     } else plan.added.push(carried)
   }
   const done = (): TransferPlan => {
-    // A track the destination holds unanalysed is not written, but it is there to be listed.
+    // A track the destination holds unanalysed or on a clock still to measure is not written,
+    // but it is there to be listed.
     const carried = new Set([
       ...[...plan.existing, ...plan.added].map((t) => t.path),
       ...plan.warnings.unanalysed,
+      ...held,
     ])
     plan.playlists = input.playlists.map((p) => ({
       path: p.path,
