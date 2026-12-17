@@ -133,6 +133,26 @@ describe('rises', () => {
     expect(s.analysesOf).toHaveBeenCalledTimes(2)
   })
 
+  // A lookup still running when rekordbox changes the collection answers for the old one, so a
+  // newer ask must look its paths up again rather than trust it.
+  it('keeps a lookup of the old collection out of the analyses of the new one', async () => {
+    let stamp = 'old'
+    let answerOld: (answer: Map<string, string | null>) => void = () => {}
+    const analysesOf = vi
+      .fn<RiseSources['analysesOf']>()
+      .mockImplementationOnce(() => new Promise((resolve) => (answerOld = resolve)))
+      .mockImplementation(async (paths) => new Map(paths.map((p) => [p, null])))
+    const s = sources({ analysesOf, collectionStamp: () => stamp })
+    const old = rises([{ path: '/m/q.wav', bpm: 140 }], s)
+    stamp = 'new'
+    await rises([{ path: '/m/r.wav', bpm: 140 }], s)
+    answerOld(new Map([['/m/q.wav', dat]]))
+    await old
+    await rises([{ path: '/m/q.wav', bpm: 140 }], s)
+    expect(analysesOf).toHaveBeenLastCalledWith(['/m/q.wav'])
+    expect(analysesOf).toHaveBeenCalledTimes(3)
+  })
+
   it('asks again for a path the collection did not answer', async () => {
     const s = sources({ analysesOf: vi.fn(async () => new Map<string, string | null>()) })
     await rises([{ path: '/m/p.wav', bpm: 140 }], s)

@@ -18,26 +18,32 @@ const found: { stamp: string; byPath: Map<string, string | null> } = {
   byPath: new Map(),
 }
 
-async function lookUpAnalyses(requests: RiseRequest[], sources: RiseSources): Promise<void> {
-  if (!sources.share) return
+// The map is taken before the read: a newer ask that finds the collection changed meanwhile
+// starts a new one, and this read's rows, of the old collection, must not land in it.
+async function lookUpAnalyses(
+  requests: RiseRequest[],
+  sources: RiseSources,
+): Promise<ReadonlyMap<string, string | null>> {
+  if (!sources.share) return new Map()
   const stamp = sources.collectionStamp()
   if (stamp !== found.stamp) {
     found.stamp = stamp
     found.byPath = new Map()
   }
+  const byPath = found.byPath
   const unknown = [
     ...new Set(
       requests
-        .filter((r) => r.analysisPath === undefined && !found.byPath.has(r.path))
+        .filter((r) => r.analysisPath === undefined && !byPath.has(r.path))
         .map((r) => r.path),
     ),
   ]
-  if (unknown.length === 0) return
+  if (unknown.length === 0) return byPath
   for (const [path, analysis] of await sources.analysesOf(unknown)) {
-    found.byPath.set(path, analysis)
-    if (found.byPath.size > ANALYSES_LIMIT)
-      found.byPath.delete(found.byPath.keys().next().value as string)
+    byPath.set(path, analysis)
+    if (byPath.size > ANALYSES_LIMIT) byPath.delete(byPath.keys().next().value as string)
   }
+  return byPath
 }
 
 // Measuring one track takes well under a millisecond, but a long playlist adds up and a slow
@@ -98,11 +104,12 @@ async function measure(
 
 async function riseFromRekordbox(
   request: RiseRequest,
+  analyses: ReadonlyMap<string, string | null>,
   sources: RiseSources,
 ): Promise<number | null> {
   // A deck track loaded from another playlist comes without its row's analysis file, and
   // Surco's own wave is rare for a track rekordbox analysed: rekordbox is asked by path.
-  const file = request.analysisPath ?? found.byPath.get(request.path) ?? null
+  const file = request.analysisPath ?? analyses.get(request.path) ?? null
   if (!file || !sources.share || !insideShare(sources.share, file)) return null
   const ext = file.replace(/\.DAT$/, '.EXT')
   const date = await sources.extDate(ext)
@@ -130,7 +137,7 @@ export async function rises(
   requests: RiseRequest[],
   sources: RiseSources,
 ): Promise<Record<string, number>> {
-  await lookUpAnalyses(requests, sources)
+  const analyses = await lookUpAnalyses(requests, sources)
   const rose: Record<string, number> = {}
   let lastYield = performance.now()
   for (const request of requests) {
@@ -139,7 +146,8 @@ export async function rises(
       lastYield = performance.now()
     }
     const bars =
-      (await riseFromRekordbox(request, sources)) ?? (await riseFromSurco(request, sources))
+      (await riseFromRekordbox(request, analyses, sources)) ??
+      (await riseFromSurco(request, sources))
     if (bars !== null) rose[request.analysisPath ?? request.path] = bars
   }
   return rose
