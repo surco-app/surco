@@ -138,7 +138,7 @@ async function writeEngineDuplicates(
   if (repoints.length > 0) {
     // Taken once the library says the row moves: a pair Engine does not hold, or holds twice,
     // costs no decode. The repoint checks again that Engine is closed before it swaps the file.
-    const moves = await Promise.all(repoints.map((i) => asReplace(pairs[i])))
+    const moves = await Promise.all(repoints.map((i) => asReplace(pairs[i], true)))
     const repointed = await writeEngineRepoints(
       libraryDir,
       moves.map(({ from, to, engineShift, reanalyse }) => ({

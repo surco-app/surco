@@ -118,15 +118,20 @@ export function rekordboxRepointFor(
 }
 
 // A removed duplicate's lone row moves onto the kept copy as a Replace would move it, for every
-// library whose writer takes a RekordboxRepoint's shift and re-analysis.
-export async function asReplace({ from, to, measure }: MeasuredPair): Promise<RekordboxRepoint> {
+// library whose writer takes a RekordboxRepoint's shift and re-analysis. A library that stores
+// the kept file's length in samples (Engine DJ, VirtualDJ) asks for its count.
+export async function asReplace(
+  { from, to, measure, samples }: MeasuredPair,
+  counted = false,
+): Promise<RekordboxRepoint> {
   if (!measure) return { from, to }
   const { shift, replaceAudio } = await measure()
+  const sampleCount = counted ? await samples?.() : undefined
   // Never null: that is a conversion onto its own path, and a lone removed copy is never on the
   // kept file's path (the same row would have matched both and been no-match).
   return rekordboxRepointFor(from, to, {
     replaces: from,
     replaceShift: shift,
-    replaceAudio,
+    replaceAudio: { ...replaceAudio, ...(sampleCount ? { sampleCount } : {}) },
   }) as RekordboxRepoint
 }

@@ -15,7 +15,7 @@ vi.mock('./worker', async (importOriginal) => {
 
 import { isAbortError } from './analysisCancel'
 import { replacedCueOffsetOfFiles } from './cueCalibration'
-import { measureDuplicatePair, measureReplaceShift } from './ffmpeg'
+import { countKeptSamples, measureDuplicatePair, measureReplaceShift } from './ffmpeg'
 import { rekordboxShiftOfFile } from './rekordboxTimeline'
 import { runInWorker } from './worker'
 
@@ -247,7 +247,6 @@ describe('measureDuplicatePair', () => {
       oldShiftMs: await rekordboxShiftOfFile(mp3, 44100),
       newShiftMs: 0,
       sampleRateHz: 44100,
-      sampleCount: 200 * 44100,
     })
     expect(measure.replaceAudio.oldShiftMs).toBeGreaterThan(0)
   })
@@ -264,8 +263,7 @@ describe('measureDuplicatePair', () => {
   // Engine DJ keeps a track's length in samples and VirtualDJ in seconds: a Replace hands them
   // the new file's exact count, and so does a duplicate's move, not the old length shifted.
   it("counts the kept file's samples, as a Replace counts its output's", async () => {
-    const measure = await measureDuplicatePair({ from: mp3, to: flac })
-    expect(measure.replaceAudio.sampleCount).toBe(200 * 44100)
+    expect(await countKeptSamples(flac)).toBe(200 * 44100)
   })
 
   // A Replace whose measure fails still reads the new file's rate, which Engine DJ needs to keep

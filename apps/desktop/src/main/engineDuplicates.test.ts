@@ -369,13 +369,10 @@ describe('replaceEngineDuplicates moving a lone removed copy by its measure', ()
   // The kept file is 61 s long: Engine's list shows that, not the old 60 s moved by the shift.
   it("stores the kept file's own length", async () => {
     const lib = await analysed()
-    const measure = vi.fn(
-      async (): Promise<PairMeasure> => ({
-        shift: { moved: 120 },
-        replaceAudio: { oldShiftMs: 0, newShiftMs: 0, sampleRateHz: RATE, sampleCount: RATE * 61 },
-      }),
-    )
-    await replaceEngineDuplicates(lib.dir, [{ from: lib.from, to: lib.to, measure }])
+    const samples = vi.fn(async () => RATE * 61)
+    await replaceEngineDuplicates(lib.dir, [
+      { from: lib.from, to: lib.to, measure: measured({ moved: 120 }), samples },
+    ])
     const [[length, trackData]] = await rows(
       lib.dbPath,
       'SELECT length, trackData FROM Track JOIN PerformanceData ON trackId = Track.id WHERE Track.id = 1',

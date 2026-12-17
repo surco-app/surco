@@ -38,12 +38,7 @@ export type ReplacePair = DuplicatePair & { shared: boolean }
 // sample of each with the kept file's rate (see rekordboxRepointFor), and Traktor's codec offset.
 export interface PairMeasure {
   shift: ReplaceShift
-  replaceAudio: {
-    oldShiftMs: number
-    newShiftMs: number
-    sampleRateHz?: number
-    sampleCount?: number
-  }
+  replaceAudio: { oldShiftMs: number; newShiftMs: number; sampleRateHz?: number }
   // The codec offset Traktor adds to a Replace's shift (traktorReplaceShift), none when unread.
   traktorCodecMs?: number
 }
@@ -52,7 +47,13 @@ export interface PairMeasure {
 // that it moves a pair as a Replace: it takes the measure then. However many writers take it,
 // the pair is decoded once. A pair with no measure is moved as it always was: only its path
 // changes.
-export type MeasuredPair = DuplicatePair & { measure?: () => Promise<PairMeasure> }
+// The kept file's exact length in samples costs a whole decode more, and only Engine DJ and
+// VirtualDJ store it: samples() counts it for those, once per pair, in the same one-at-a-time
+// line as the measures.
+export type MeasuredPair = DuplicatePair & {
+  measure?: () => Promise<PairMeasure>
+  samples?: () => Promise<number | undefined>
+}
 
 type Library = LibraryProgram
 type LibraryStep = (pairs: MeasuredPair[]) => Promise<LibraryReplaceOutcome[]>
@@ -66,6 +67,8 @@ export interface ReplaceDuplicatesDeps {
   warn: (message: string, error: unknown) => void
   // Decodes both files, so it runs one pair at a time while the removed file is still there.
   measure?: (pair: DuplicatePair) => Promise<PairMeasure>
+  // A whole decode of the kept file, counting its samples as a Replace counts its output's.
+  countSamples?: (path: string) => Promise<number | undefined>
   // To review, where a Replace leaves the track for the DJ to check its cues.
   review?: Pick<ReplacedStore, 'add' | 'list'>
   // The Activity row each removed copy opened, for its file's fate to join.
@@ -350,29 +353,52 @@ export function replaceDuplicates(
 // copies never starves the analyses.
 function lazyMeasures(active: ReplacePair[], deps: ReplaceDuplicatesDeps) {
   const taken = new Map<number, Promise<PairMeasure>>()
+  const counted = new Map<number, Promise<number | undefined>>()
   let last: Promise<unknown> = Promise.resolve()
+  // Each decode waits for the one before it, whichever pair or kind it was.
+  const queued = <T>(run: () => Promise<T>, failed: (error: unknown) => T): Promise<T> => {
+    const next = last.then(run).catch(failed)
+    last = next
+    return next
+  }
   const measured = active.map(({ from, to }, index): MeasuredPair => {
-    const measure = deps.measure
+    const { measure, countSamples } = deps
     if (!measure) return { from, to }
+    const once = <T>(memo: Map<number, Promise<T>>, run: () => Promise<T>) => {
+      const known = memo.get(index)
+      if (known) return known
+      const next = run()
+      memo.set(index, next)
+      return next
+    }
     return {
       from,
       to,
-      measure: () => {
-        const known = taken.get(index)
-        if (known) return known
-        const next = last
-          .then(() => measure({ from, to }))
-          .catch((error): PairMeasure => {
-            deps.warn('library:replaceDuplicates measure failed', error)
-            return {
-              shift: { unmoved: 'unreadable' },
-              replaceAudio: { oldShiftMs: 0, newShiftMs: 0 },
-            }
-          })
-        taken.set(index, next)
-        last = next
-        return next
-      },
+      measure: () =>
+        once(taken, () =>
+          queued(
+            () => measure({ from, to }),
+            (error): PairMeasure => {
+              deps.warn('library:replaceDuplicates measure failed', error)
+              return {
+                shift: { unmoved: 'unreadable' },
+                replaceAudio: { oldShiftMs: 0, newShiftMs: 0 },
+              }
+            },
+          ),
+        ),
+      ...(countSamples && {
+        samples: () =>
+          once(counted, () =>
+            queued(
+              () => countSamples(to),
+              (error) => {
+                deps.warn('library:replaceDuplicates samples not counted', error)
+                return undefined
+              },
+            ),
+          ),
+      }),
     }
   })
   return { measured, taken }

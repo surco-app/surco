@@ -171,7 +171,7 @@ vi.mock('./rekordboxProcess', async (importOriginal) => ({
 
 import { activity } from './activity'
 import { writeEngineLibraryFixture } from './enginePlaylistsFixture'
-import { measureDuplicatePair, probeProperties } from './ffmpeg'
+import { countKeptSamples, measureDuplicatePair, probeProperties } from './ffmpeg'
 import {
   conversionPrograms,
   discardLeftBehind,
@@ -849,6 +849,7 @@ describe('duplicateLibraryDeps', () => {
       virtualdj: [],
     }))
     expect(deps.measure).toBe(measureDuplicatePair)
+    expect(deps.countSamples).toBe(countKeptSamples)
     expect(deps.review).toBe(review)
   })
 

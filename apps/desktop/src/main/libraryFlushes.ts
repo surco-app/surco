@@ -37,6 +37,7 @@ import { ENGINE_KEYS, flushEngineSync } from './engineSyncFlush'
 import { updateEngineTags } from './engineTags'
 import { unlistEngineReports } from './engineUnlist'
 import {
+  countKeptSamples,
   measureDuplicatePair,
   probeAudio,
   probeDuration,
@@ -1697,6 +1698,7 @@ export function duplicateLibraryDeps(
     serial: serialLibraryFlush,
     warn: (message, error) => log.warn(message, error),
     measure: measureDuplicatePair,
+    countSamples: countKeptSamples,
     review: host.review,
   }
 }

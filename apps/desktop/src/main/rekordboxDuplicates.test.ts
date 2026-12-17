@@ -264,11 +264,15 @@ describe('replaceRekordboxDuplicates taking the measure', () => {
       }),
     )
 
-  it('measures the lone removed copy it moves', async () => {
+  // rekordbox reads the kept file's length from its probe: counting its samples would be a
+  // whole decode for nothing.
+  it('measures the lone removed copy it moves, without counting its samples', async () => {
     dbPath = await makeDb(false)
     const taken = measure()
-    await replaceRekordboxDuplicates(dbPath, [{ from: FROM, to: TO, measure: taken }])
+    const samples = vi.fn(async () => 1)
+    await replaceRekordboxDuplicates(dbPath, [{ from: FROM, to: TO, measure: taken, samples }])
     expect(taken).toHaveBeenCalledTimes(1)
+    expect(samples).not.toHaveBeenCalled()
   })
 
   it('measures nothing when both copies are in the collection', async () => {

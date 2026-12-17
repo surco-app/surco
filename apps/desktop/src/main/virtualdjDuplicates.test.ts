@@ -237,18 +237,11 @@ describe('replaceVirtualdjDuplicates moving a lone removed copy by its measure',
   // samples, as a Replace writes it.
   it('writes the kept file’s length from its counted samples', async () => {
     const lib = library()
-    const measure = vi.fn(
-      async (): Promise<PairMeasure> => ({
-        shift: { moved: 120 },
-        replaceAudio: {
-          oldShiftMs: 0,
-          newShiftMs: 0,
-          sampleRateHz: 44100,
-          sampleCount: 44100 * 400,
-        },
-      }),
+    const samples = vi.fn(async () => 44100 * 400)
+    await replaceVirtualdjDuplicates(
+      [{ from: FROM, to: lib.kept, measure: measured({ moved: 120 }), samples }],
+      lib.deps,
     )
-    await replaceVirtualdjDuplicates([{ from: FROM, to: lib.kept, measure }], lib.deps)
     const song = songBlock(lib.database(), lib.kept)
     expect(song).toContain('SongLength="400.0"')
     expect(song).not.toContain('Point="realEnd"')

@@ -62,7 +62,7 @@ async function replacedSong(
   // both files, costs no decode. The commit checks again that VirtualDJ is closed. As in a
   // Replace (movedSong), the kept file's counted length is written, a length VirtualDJ cannot
   // hold refuses the move, and a shifted cue past the kept file's end is dropped.
-  const { engineShift: shift, reanalyse } = await asReplace(pair)
+  const { engineShift: shift, reanalyse } = await asReplace(pair, true)
   const samples = shift?.sampleCount
   const rate = shift?.sampleRateHz
   const lengthSeconds = samples && rate ? samples / rate : undefined

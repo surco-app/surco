@@ -131,6 +131,47 @@ describe('replaceDuplicates', () => {
     expect(seen).toEqual([MEASURE, MEASURE, MEASURE, MEASURE])
   })
 
+  // Counting the kept file's samples decodes it whole, and only Engine DJ and VirtualDJ store
+  // the count: it is taken when such a library asks, once per pair, never beside another decode.
+  it("counts the kept file's samples only when a library asks, once, one decode at a time", async () => {
+    let running = 0
+    let most = 0
+    const decode = <T>(value: T) =>
+      vi.fn(async () => {
+        running += 1
+        most = Math.max(most, running)
+        await new Promise((resolve) => setTimeout(resolve, 5))
+        running -= 1
+        return value
+      })
+    const measure = decode(MEASURE)
+    const countSamples = decode(44100 * 61)
+    const counting = vi.fn(async (pairs: MeasuredPair[]) => {
+      await Promise.all(pairs.map((p) => Promise.all([p.measure?.(), p.samples?.()])))
+      return pairs.map(() => 'repointed' as const)
+    })
+    const other: ReplacePair = { from: '/m/old2.aiff', to: '/m/keep2.aiff', shared: false }
+    await replaceDuplicates(
+      [PAIR, other],
+      deps({ measure, countSamples, libraries: { engine: counting, virtualdj: counting } }),
+    )
+    expect(countSamples.mock.calls).toEqual([[PAIR.to], [other.to]])
+    expect(most).toBe(1)
+  })
+
+  it('counts no samples when only libraries that do not store them move the pair', async () => {
+    const countSamples = vi.fn(async () => 1)
+    await replaceDuplicates(
+      [PAIR],
+      deps({
+        measure: vi.fn(async () => MEASURE),
+        countSamples,
+        libraries: { rekordbox: moving('repointed'), traktor: moving('repointed') },
+      }),
+    )
+    expect(countSamples).not.toHaveBeenCalled()
+  })
+
   // A file that cannot be decoded is a Replace's unreadable measure: the row still moves, with
   // its analysis cleared and no cue moved, and the DJ is told.
   it('hands on a measure that failed as unreadable', async () => {
