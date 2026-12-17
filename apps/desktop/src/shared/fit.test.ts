@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type FitWeights, fitScore } from './fit'
+import { type FitParts, type FitWeights, fitScore } from './fit'
 
 describe('fitScore', () => {
   it('reads 100 when every part is perfect and 0 when every part is the worst', () => {
@@ -58,16 +58,17 @@ describe('fitScore', () => {
   })
 
   it('scores exactly as before when the track on the deck has no long rise', () => {
-    const cases = [
-      { complementary: true, keyFits: true, tempoShift: 0, sound: 1 },
-      { keyFits: true, tempoShift: 0 },
-      { tempoShift: 3 },
-      { complementary: false, sound: 0.4 },
+    const cases: { parts: FitParts; expected: number }[] = [
+      { parts: { complementary: true, keyFits: true, tempoShift: 0, sound: 1 }, expected: 100 },
+      { parts: { keyFits: true, tempoShift: 0 }, expected: 73 },
+      { parts: { tempoShift: 3 }, expected: 50 },
+      { parts: { complementary: true, tempoShift: 6 }, expected: 60 },
+      { parts: { sound: 0 }, expected: 45 },
     ]
-    for (const parts of cases) {
-      expect(fitScore({ ...parts, rise: undefined })).toBe(fitScore(parts))
+    for (const { parts, expected } of cases) {
+      expect(fitScore({ ...parts, rise: undefined })).toBe(expected)
+      expect(fitScore(parts)).toBe(expected)
     }
-    expect(fitScore({ keyFits: true, tempoShift: 0, rise: undefined })).toBe(73)
   })
 
   it('ranks a candidate with a like rise above one without when the deck track has a long rise', () => {
