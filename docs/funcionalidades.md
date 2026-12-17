@@ -3400,15 +3400,23 @@ completa por el ancho de la ventana, con palabras de 1.270 a 1.361 px y desde 1.
 fino» se pliega por debajo de 1.362 px (antes 1.295), donde la línea en japonés, sin el icono del
 botón, aún deja 14 px; plegado por el ancho de la cabecera, con palabras desde 734 px, y el hueco
 va el último del grupo (`DECK_LINE`, `SLOT_ROOM`). El botón no se enciende junto a «Ya cuadra». El resultado sigue tras
-guardar aunque rekordbox redondee los golpes al milisegundo (`storesTheSame`). Cuando
+guardar aunque rekordbox redondee los golpes al milisegundo (`storesTheSame`). Si el programa
+rechaza el guardado de la rejilla cuadrada, o falla, el hueco no dice «Cuadrada» con el visto: dice
+«Sin guardar» en aviso, con la frase de guardado fallido en el tooltip, y el lector de pantalla lo
+dice una vez. No cuadra una rejilla cuyo ajuste llevaría un cue antes del inicio de la pista (una
+rejilla movida a mano unos ms tarde deja su primera línea justo por debajo de 0): rekordbox no
+guarda un cue ahí, así que dice «Movería un cue» y la deja como estaba (`judgeFitted`). Cuando
 «Cuadrar» pone él mismo una rejilla en pantalla, cuadrada o partida en tramos, la onda ampliada,
 plegada y a pantalla completa, dibuja debajo la rejilla que tenía tal como se veía al pulsar, en
 discontinuo y atenuada y con la forma de la rejilla viva, con las muescas cortas en cada golpe y la
 línea entera solo en el primer golpe del compás, así que un compás movido un golpe se ve. No se
 dibuja la línea vieja que cae a menos de medio píxel de su línea nueva, ni con el zoom que deja
 solo una línea cada cuatro compases, ni con una línea de la rejilla en la mano. En la esquina de
-abajo a la derecha dice cuánto la movió («+46 ms»), solo con un mismo tempo antes y después, lo que
-se movió el ancla dentro del compás. Con otro tempo o tramos no hay cifra, porque el movimiento
+abajo a la derecha dice cuánto la movió («+46 ms»), lo que se movió la rejilla dentro del compás
+en el primer golpe, solo si sin tramos ese movimiento cambia menos de 1 ms del primer golpe al
+último. Antes pedía el mismo tempo exacto y la cifra no salía nunca, porque el ajuste deja el tempo
+con decimales: 130 contra 130,0017 en 6 minutos se separan 4,7 ms y no hay cifra, 130,0001 se
+separa 0,3 ms y sí. Con tramos o un tempo que se separa más no hay cifra, porque el movimiento
 cambia a lo largo de la pista y lo cuentan las líneas. Sigue igual tras el guardado y la relectura de
 rekordbox, se va y vuelve con lo que dice el hueco (deshacer, rehacer, mover la rejilla a mano,
 Descartar, otra pista) y no cuenta para colocar cues ni para coger líneas (`gridBefore`,
