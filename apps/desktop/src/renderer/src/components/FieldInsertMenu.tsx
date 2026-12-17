@@ -69,7 +69,7 @@ export function FieldInsertMenu({
   // Portaled out of the field's scrolling pane, which clipped a long menu (Settings >
   // Naming lists 35 fields), and placed in the window under the field, right-aligned to it.
   const [pos, setPos] = useState<MenuPlacement | null>(null)
-  useCloseOnMove(open, menuRef, setOpen)
+  useCloseOnMove(open, menuRef, setOpen, () => triggerRef.current?.parentElement)
   useKeepInWindow(open, pos, menuRef, setPos)
   const caretRef = useRef<{ start: number; end: number } | null>(null)
   const fromMouseRef = useRef(false)

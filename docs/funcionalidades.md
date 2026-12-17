@@ -3658,6 +3658,10 @@ en portugués y 128 en japonés (`FLOW_PICKER_NARROW`), y 150 px en todos desde 
 490 px; a pantalla completa, 218 px, donde caben
 enteros todos los nombres de serie en los ocho idiomas. Antes medía lo que el nombre, de 75 a
 149 px, y cambiar de flujo pasaba «Auto marcar» o «Cuadrar» a otra línea y bajaba la onda 40 px.
+Este menú y todos los menús colocados de la app (`useCloseOnMove`, `components/menuPlacement.ts`)
+se cierran al desplazar algo solo si su botón se movió en pantalla; un desplazamiento en otro
+sitio, o el del navegador que mantiene la vista mientras algo carga encima, ya no los cierra.
+Cambiar el tamaño de la ventana los sigue cerrando siempre.
 
 **Dos condiciones más** (v1.26.0). «hasta la marca anterior», solo en reglas que cuentan hacia
 atrás desde el punto, deja que la cuenta atrás cruce los estribillos que no tienen marca y la

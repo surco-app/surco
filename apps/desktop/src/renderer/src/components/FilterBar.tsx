@@ -511,7 +511,7 @@ export function FilterBar({
   // trigger, so it gets the room the window has under it instead of what the list leaves
   // above the player. Focus never scrolls anything but the menu itself.
   const [pos, setPos] = useState<MenuPlacement | null>(null)
-  useCloseOnMove(open, listRef, setOpen)
+  useCloseOnMove(open, listRef, setOpen, () => triggerRef.current)
   useKeepInWindow(open, pos, listRef, setPos)
   useLayoutEffect(() => {
     if (!open || !focusTestId) return

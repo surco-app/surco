@@ -136,7 +136,7 @@ export function Select({
   }, [open, pos])
 
   // An inline menu hangs from its trigger and moves with it, so it has nothing to dismiss.
-  useCloseOnMove(open && portaled, listRef, setOpen)
+  useCloseOnMove(open && portaled, listRef, setOpen, () => triggerRef.current)
 
   function toggle(): void {
     if (open) {

@@ -68,7 +68,7 @@ export function VerifiedPopover({ checks }: { checks: PlaceCheck[] }): React.JSX
   const { t: tr, i18n } = useTranslation()
   const { open, setOpen, ref, toggleRef, menuRef, onMenuKeyDown, keyed } = useSplitMenu()
   const [pos, setPos] = useState<MenuPlacement | null>(null)
-  useCloseOnMove(open, menuRef, setOpen)
+  useCloseOnMove(open, menuRef, setOpen, () => toggleRef.current)
   useKeepInWindow(open, pos, menuRef, setPos)
   useEffect(() => {
     if (open) menuRef.current?.focus()

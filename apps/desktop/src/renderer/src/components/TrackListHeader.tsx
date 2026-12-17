@@ -511,7 +511,7 @@ export function TrackListHeader({
   // Portaled out of the sticky header, whose layer would hold it under the activity panel
   // and anything else layered over the list, and placed from its toggle in the window.
   const [menuPos, setMenuPos] = useState<MenuPlacement | null>(null)
-  useCloseOnMove(open, menuRef, setOpen)
+  useCloseOnMove(open, menuRef, setOpen, () => toggleRef.current)
   useKeepInWindow(open, menuPos, menuRef, setMenuPos)
   const [scrolled, setScrolled] = useState(false)
   const [viewMenu, setViewMenu] = useState<{ x: number; y: number } | null>(null)
