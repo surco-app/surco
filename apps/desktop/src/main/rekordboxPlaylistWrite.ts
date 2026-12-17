@@ -958,12 +958,16 @@ export async function applyRekordboxBatch(
   if (parts.length === 1) return applyRekordboxWrite(collectionPath, ops, deps)
   const outcomes: OpOutcome[] = []
   let wrote = false
+  // A make one write refused binds what a later write names by its id, as inside one write.
+  const unmade = new Set<string>()
   for (const [i, part] of parts.entries()) {
     if (i > 0) await (deps.pause ?? nextTurn)()
-    const result = await applyRekordboxWrite(collectionPath, part, deps)
+    const result = await applyRekordboxWrite(collectionPath, part, deps, unmade)
     if (!result.ok) return outcomes.length > 0 ? { ...result, written: outcomes } : result
     outcomes.push(...result.outcomes)
     wrote ||= result.wrote
+    for (const [k, op] of part.entries())
+      if (!result.outcomes[k].applied) for (const id of madePlaylistIds(op)) unmade.add(id)
   }
   return { ok: true, wrote, outcomes }
 }
@@ -972,6 +976,7 @@ async function applyRekordboxWrite(
   collectionPath: string,
   ops: QueueOp[],
   deps: PlaylistWriteDeps,
+  unmade: ReadonlySet<string> = new Set(),
 ): Promise<BatchResult> {
   if (!collectionPath) return { ok: false, reason: 'unreadable' }
   const xmlPath = playlistXmlPath(collectionPath)
@@ -1068,7 +1073,7 @@ async function applyRekordboxWrite(
     xml,
     taken: xml === null ? new Set<string>() : xmlNodeIds(xml),
     now: now.getTime(),
-    unmade: new Set<string>(),
+    unmade: new Set(unmade),
     inserted: new Map<string, string>(),
   }
   let xmlWritten = false

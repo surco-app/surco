@@ -203,6 +203,28 @@ describe('queued operations written under the ids they recorded', () => {
     expect(contentsOf(path, '3000')).toEqual(['102', '110'])
   })
 
+  // A big batch goes in several writes: a create refused in one still binds what a later
+  // write files under its id, as it does inside one write.
+  it('says the playlist is gone for a track a later write files under the id of a refused create', async () => {
+    const path = await collection()
+    const outcomes = await run(
+      path,
+      [
+        edit(
+          'c1',
+          { kind: 'create', parentId: 'root', name: 'Bolo', folder: false },
+          { playlistId: '3000' },
+        ),
+        trackOp({ path: NIGHT.paths[0], wanted: [{ id: '3000', name: 'House' }] }),
+      ],
+      { perWrite: 1 },
+    )
+    expect(outcomes[1].notices).toEqual([
+      { code: 'playlist-gone', track: 'Bam Bam', playlist: 'House' },
+    ])
+    expect(contentsOf(path, '3000')).toEqual(['102', '110'])
+  })
+
   it('still files a track into its other playlist when one target is an id a refused create left to something else', async () => {
     const path = await collection()
     const outcomes = await run(path, [
