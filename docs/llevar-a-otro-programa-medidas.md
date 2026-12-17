@@ -270,3 +270,24 @@ principal. Tandas más pequeñas no lo quitan. Quitarlo pide sacar la conexión 
   una copia aparte con un análisis falso puesto a mano.
 - Que cada programa abra su copia es el paso 2, pendiente de Vicent. Las copias y cómo abrirlas están
   en el README de la carpeta de la medida.
+
+## Serato
+
+Medido el 17/12 en Serato DJ Pro 5.0.0 con las mismas pistas de clics (primer clic en 1,000 s en la
+decodificación de ffmpeg). Primer pulso del `Serato Tempo Map` menos el primer clic de ffmpeg, tras
+quitar el sesgo de 1,73 ms del detector que tienen todos los ficheros PCM.
+
+| fichero | medido (ms) | antes del cambio (ms) |
+|---|---|---|
+| WAV/AIFF/FLAC 44k | 0 | 0 |
+| MP3 LAME 44k | +51,28 | +51,18 |
+| MP3 LAME 48k | +46,19 | +47,02 |
+| MP3 sin etiqueta 44k | +0,15 | 0 |
+| MP3 sin etiqueta 48k | −0,48 | 0 |
+| M4A 44k (aac_at, priming 2112) | −47,89 | −23,22 |
+| M4A 48k (aac_at, priming 2112) | −44,00 | −21,33 |
+
+Regla: en un M4A de AAC, Serato = ffmpeg − priming. La medida del 03/11 (AAC de ffmpeg, priming 1024)
+dio −1024 muestras y esta, −2112, así que los dos puntos caben en la misma regla. El adelanto de un M4A
+es `-m4aPrimingMs`, y ALAC, sin priming, da 0. El resto de la tabla confirma las reglas que ya había
+(el adelanto de 51 ms del MP3 de LAME es correcto; los 26 ms de VirtualDJ no son el reloj de Serato).

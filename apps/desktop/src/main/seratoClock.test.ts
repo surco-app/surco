@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync } from 'node:fs'
+import { readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import ffmpegStatic from 'ffmpeg-static'
@@ -42,12 +43,12 @@ describe('seratoLeadMs', () => {
     expect(seratoLeadMs('.mp3', Buffer.alloc(4096), 44100)).toBe(0)
   })
 
-  it('puts Serato 1024 samples before Surco on an M4A, the opposite sign of the MP3 lead', () => {
-    expect(seratoLeadMs('.m4a', Buffer.alloc(0), 44100)).toBeCloseTo(-23.22, 2)
+  it('puts Serato one priming before Surco on an M4A, the opposite sign of the MP3 lead', () => {
+    expect(seratoLeadMs('.m4a', Buffer.alloc(0), 44100)).toBeCloseTo(-47.89, 2)
   })
 
   it('scales the M4A lead by the sample rate', () => {
-    expect(seratoLeadMs('.m4a', Buffer.alloc(0), 48000)).toBeCloseTo(-21.33, 2)
+    expect(seratoLeadMs('.m4a', Buffer.alloc(0), 48000)).toBeCloseTo(-44, 2)
   })
 
   it('agrees with Surco on FLAC, WAV and AIFF', () => {
@@ -85,7 +86,7 @@ describe('seratoLeadOfFile', () => {
     expect(head && rekordboxShiftMs('.mp3', head, 44100)).toBeCloseTo((1152 / 44100) * 1000, 3)
   })
 
-  function m4a(name: string, codec: string): string {
+  function m4a(name: string, codec: string, extra: string[] = []): string {
     const file = join(dir, name)
     execFileSync(ffmpegStatic as unknown as string, [
       '-y',
@@ -97,6 +98,7 @@ describe('seratoLeadOfFile', () => {
       'sine=frequency=440:duration=2',
       '-c:a',
       codec,
+      ...extra,
       file,
     ])
     return file
@@ -106,12 +108,26 @@ describe('seratoLeadOfFile', () => {
     expect(await seratoLeadOfFile(m4a('lossless.m4a', 'alac'), 44100)).toBe(0)
   })
 
-  it('keeps the 1024-sample lead on an AAC M4A read from disk', async () => {
-    expect(await seratoLeadOfFile(m4a('lossy.m4a', 'aac'), 44100)).toBeCloseTo(-23.22, 2)
+  async function m4aWithPriming(name: string, sampleRate: number, priming: number): Promise<string> {
+    const file = m4a(name, 'aac', ['-ar', String(sampleRate)])
+    const bytes = await readFile(file)
+    const mediaTimeAt = bytes.indexOf('elst', 0, 'latin1') + 16
+    bytes.writeUInt32BE(priming, mediaTimeAt)
+    await writeFile(file, bytes)
+    return file
+  }
+
+  it('puts Serato 2112 samples before Surco on an AAC M4A, the priming of the measured aac_at files', async () => {
+    expect(await seratoLeadOfFile(await m4aWithPriming('p2112.m4a', 44100, 2112), 44100)).toBeCloseTo(-47.89, 2)
+    expect(await seratoLeadOfFile(await m4aWithPriming('p2112-48.m4a', 48000, 2112), 48000)).toBeCloseTo(-44, 2)
   })
 
-  it('is zero for a missing MP3 and fixed for an M4A it cannot read', async () => {
+  it('puts Serato 1024 samples before Surco on an AAC M4A primed 1024, the 03/11 measurement', async () => {
+    expect(await seratoLeadOfFile(await m4aWithPriming('p1024.m4a', 44100, 1024), 44100)).toBeCloseTo(-23.22, 2)
+  })
+
+  it('is zero for a missing MP3 and follows the default priming for an M4A it cannot read', async () => {
     expect(await seratoLeadOfFile(join(dir, 'gone.mp3'), 44100)).toBe(0)
-    expect(await seratoLeadOfFile(join(dir, 'gone.m4a'), 44100)).toBeCloseTo(-23.22, 2)
+    expect(await seratoLeadOfFile(join(dir, 'gone.m4a'), 44100)).toBeCloseTo(-47.89, 2)
   })
 })
