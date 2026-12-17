@@ -65,9 +65,10 @@ export async function writeWaveFiles(
   }
 }
 
-// Kept for the few saves the queue may try more than once while rekordbox stays open, so the
-// file is decoded once and not on every try.
-const KEPT = 4
+// Kept for the saves the queue may try more than once while rekordbox stays open, so each file
+// is decoded once and not on every try. Every try asks for all the relocated saves queued, a
+// crate's worth at times; the waves of a track take some hundreds of KB.
+const KEPT = 64
 
 // Today's waveforms of a track's file, drawn off the main thread on rekordbox's timeline like
 // its own analysis. Null when the file cannot give them; that is not kept, a NAS that failed to

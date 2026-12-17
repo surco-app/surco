@@ -442,6 +442,15 @@ describe("today's waveform of a relocated save", () => {
     expect(d.work).toHaveBeenCalledTimes(1)
   })
 
+  // Each try of the queue asks for every relocated save in it, while rekordbox stays open.
+  it('decodes each of a crate of relocated tracks once across tries', async () => {
+    const files = await Promise.all(Array.from({ length: 12 }, () => audioFile()))
+    const d = runnerDeps()
+    const waves = todayWavesRunner(d)
+    for (let tryAgain = 0; tryAgain < 3; tryAgain++) for (const f of files) await waves(f)
+    expect(d.work).toHaveBeenCalledTimes(12)
+  })
+
   it('decodes the file again once it changed, since the waveform is of the audio that plays', async () => {
     const file = await audioFile()
     const d = runnerDeps()
