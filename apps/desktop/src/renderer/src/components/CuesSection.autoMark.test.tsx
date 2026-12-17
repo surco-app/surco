@@ -253,6 +253,26 @@ describe('Auto marcar', () => {
     expect(screen.getByTestId('cues-auto-accept')).toHaveAttribute('aria-disabled', 'true')
   })
 
+  it('keeps what it could not place for the track when the DJ moves to another and comes back', async () => {
+    const loops = Array.from({ length: 10 }, (_, i) => ({
+      id: `l${i}`,
+      ms: bar(150 + i * 4),
+      kind: 0,
+      color: null,
+      loop: true,
+    }))
+    const { changeTrack } = setup({ read: { ...READ, cues: loops } })
+    await ready()
+    await pressAutoMark()
+    await screen.findByTestId('cues-auto-review')
+    changeTrack({ contentId: '104', path: '/m/h.wav', label: 'Other' })
+    await waitFor(() => expect(proposals()).toEqual([]))
+    changeTrack({ contentId: '103', path: '/m/g.wav', label: 'Gowan' })
+    await waitFor(() =>
+      expect(proposals()).toEqual([`cue-wave-proposal-${bar(64)}`, `cue-wave-proposal-${bar(128)}`]),
+    )
+  })
+
   it('places CALLs in Manual', async () => {
     setup({ settings: { activeCueFlow: 'manual' } })
     await ready()

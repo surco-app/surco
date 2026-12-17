@@ -222,6 +222,27 @@ describe('CuesSection on an Engine DJ track', () => {
     expect(screen.queryByTestId('cues-auto-review')).toBeNull()
   })
 
+  // Pressed before the wait for suggestions on their own ends, the press reads the audio and
+  // the wait must not read it again and land its suggestions over what the press found.
+  it('places what the press finds when the wait for suggestions on their own would end during its read', async () => {
+    const input: DropInput = { grid: GRID, phrases: [], words: new Uint16Array(3000) }
+    dropProposals.mockReset().mockReturnValue([{ ms: bar(64), sure: true, quietBars: 8 }])
+    const dropInput = vi.fn<Api['cues']['dropInput']>(
+      () => new Promise((done) => setTimeout(() => done(input), 700)),
+    )
+    setup(READ, 'engine:4', dropInput)
+    await ready()
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await waitFor(() => expect(screen.getByTestId('cues-auto-mark')).toBeEnabled())
+    fireEvent.click(screen.getByTestId('cues-auto-mark'))
+    expect(
+      await screen.findByTestId(`cue-wave-call-${bar(64)}`, {}, { timeout: 2000 }),
+    ).toBeInTheDocument()
+    await new Promise((r) => setTimeout(r, 100))
+    expect(screen.queryByTestId('cues-auto-review')).toBeNull()
+    expect(dropInput).toHaveBeenCalledTimes(1)
+  })
+
   it('leaves the marks the DJ asked for while it waited, with no suggestions over them', async () => {
     const input: DropInput = { grid: GRID, phrases: [], words: new Uint16Array(3000) }
     dropProposals.mockReset().mockReturnValue([

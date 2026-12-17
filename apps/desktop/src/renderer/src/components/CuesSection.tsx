@@ -1241,7 +1241,7 @@ function Editing({
           : null
     if (note) keepAutoMark(cue.contentId, { kind: note })
     setAutoNote(note)
-    if (note) acceptWhenFound.current = false
+    if (!silent) pressFound.current = note ? null : found
     if (silent) cameOnTheirOwn.current = found
     setProposed(found)
     setProposedOn(state.grid)
@@ -1251,10 +1251,16 @@ function Editing({
   const proposeNow = useLatest(proposeFrom)
   // Pressing Auto mark is already asking for the marks, so what it finds is placed the way
   // Accept places it. Only suggestions that come on their own, on opening or left by a batch,
-  // wait for the DJ's answer.
-  const acceptWhenFound = useRef(false)
+  // wait for the DJ's answer. Held as the very list the press found, so nothing else that
+  // changes the bar while the audio is read (a ✓ on a batch's, a grid move) is placed in its stead.
+  const pressFound = useRef<DropProposal[] | null>(null)
   const autoMark = (silent = false) => {
-    acceptWhenFound.current = !silent
+    // The press answers the track: a run on its own still waiting would read it a second time
+    // and land its suggestions over what the press found.
+    if (!silent && autoTimer.current !== undefined) {
+      clearTimeout(autoTimer.current)
+      autoTimer.current = undefined
+    }
     if (!readsAudio || provisional) {
       if (words) proposeFrom({ grid: barGrid, phrases: read.phrases, words }, silent)
       return
@@ -1271,7 +1277,6 @@ function Editing({
           return
         }
         if (silent) return
-        acceptWhenFound.current = false
         keepAutoMark(cue.contentId, { kind: 'unanalysed' })
         setAutoNote('unanalysed')
       })
@@ -1431,10 +1436,10 @@ function Editing({
   // stays there to answer, and nothing tries again behind the DJ's back.
   const acceptNow = useLatest(acceptProposals)
   useEffect(() => {
-    if (!acceptWhenFound.current || proposals.length === 0) return
-    acceptWhenFound.current = false
+    if (proposed === null || proposed !== pressFound.current || proposals.length === 0) return
+    pressFound.current = null
     acceptNow.current()
-  }, [proposals, acceptNow])
+  }, [proposed, proposals.length, acceptNow])
   // The fit Accept lays first goes through Auto's own judgement: the suggestions land on the
   // fitted grid only when it is an adjustment. Otherwise Accept still accepts, on the grid on
   // screen, and the Auto button says why the grid stayed.

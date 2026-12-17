@@ -263,6 +263,32 @@ describe('the grid fix inside the Auto mark suggestions', () => {
     expect(screen.queryByTestId('cues-auto-review')).toBeNull()
   })
 
+  // While the press reads the audio, the DJ can still answer what a batch left on the bar:
+  // that is not what the press found, and only that is placed when it lands.
+  it('places only what the press found, not the suggestions a batch left that change while it reads', async () => {
+    suggested(undefined, 'engine:4')
+    const { dropInput } = setup(ON_BEAT, 'engine:4')
+    let land = () => {}
+    dropInput.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          land = () => resolve({ grid: GRID, phrases: [], words: WORDS })
+        }),
+    )
+    dropProposals.mockReturnValue([sure(64000)])
+    await ready()
+    await suggest()
+    await pressAutoMark()
+    await waitFor(() => expect(dropInput).toHaveBeenCalled())
+    fireEvent.mouseEnter(screen.getByTestId('cue-wave-suggestion-hit-128000'))
+    fireEvent.click(screen.getByTestId('cue-wave-suggestion-drop-128000'))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(placed()).toEqual([])
+    land()
+    await waitFor(() => expect(placed()).toContain(64000))
+    expect(placed()).not.toContain(256000)
+  })
+
   it('takes one undo to go back, cues and grid together, as one Accept laid both', async () => {
     suggested()
     setup(LATE)
