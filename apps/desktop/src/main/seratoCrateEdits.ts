@@ -583,6 +583,9 @@ export function applySeratoTrack(
         { code: /^[\\/]{2}/.test(op.path) ? 'network-path' : 'disk-unknown', track: op.label },
       ],
     }
+  // A disk that did not answer is not read either: reading it would hang the batch.
+  if (op.add && macDriveOf(op.path, volumes, roots, draft)?.access === 'silent')
+    return { ...notAdded, notices: [{ code: 'disk-not-answering', track: op.label }] }
   const onDrive = op.add ? seratoDriveRoot(draft, op.path, roots, volumes) : null
   const file = onDrive?.path ?? (op.add ? throughBootLink(op.path, volumes, draft) : op.path)
   const root = onDrive?.root ?? seratoRootOf(file, roots)

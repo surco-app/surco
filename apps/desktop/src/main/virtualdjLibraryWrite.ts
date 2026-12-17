@@ -255,11 +255,14 @@ export async function applyVirtualdjDraftOps(
     pause?: () => Promise<void>
   },
   apply: (draft: VirtualdjDraft, op: QueueOp, roots: VirtualdjRoot[]) => OpOutcome,
+  // Asked before the ops, off the main thread, for what apply would otherwise ask a disk.
+  prepare?: (draft: VirtualdjDraft, roots: VirtualdjRoot[]) => Promise<void>,
 ): Promise<BatchResult> {
   for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
     if (!(await deps.ensureClosed())) return { ok: false, reason: 'cancelled' }
     const draft = createVirtualdjDraft()
     const roots = deps.roots()
+    await prepare?.(draft, roots)
     // The draft lives in memory and the commit refuses a database changed on disk meanwhile,
     // so the rest of the app runs between groups of ops: a batch of thousands held Surco
     // still, and each new track asks the disk for its size.

@@ -1352,6 +1352,35 @@ describe('a new track on a Mac drive with no Serato library', () => {
     })
   })
 
+  // A NAS that hangs at write time froze Surco on the main thread: the batch asks each disk
+  // off it for a short while, refuses that disk's tracks for not answering, and writes the rest.
+  it('refuses only the tracks on a disk that does not answer in time, and writes the others', async () => {
+    const { roots, deps, volumes } = drive('USB')
+    const probe = {
+      lstat: () => new Promise<never>(() => {}),
+      readlink: async () => '/',
+      access: () => new Promise<never>(() => {}),
+      timeoutMs: 20,
+    }
+    const result = await applySeratoLibraryOps(
+      [
+        trackOp({ path: join(volumes, 'Sleepy', 'new.aiff'), add: true, meta: META }),
+        trackOp({ path: '/Users/dj/new.aiff', add: true, meta: META }),
+      ],
+      { ...deps, volumes, probe, ensureClosed: async () => true },
+    )
+    expect(result).toMatchObject({
+      ok: true,
+      outcomes: [
+        { applied: false, notices: [{ code: 'disk-not-answering', track: 'new.aiff' }] },
+        { applied: true },
+      ],
+    })
+    expect(parseSeratoDatabase(readFileSync(dbOf(roots[0]))).at(-1)).toMatchObject({
+      path: 'Users/dj/new.aiff',
+    })
+  })
+
   // A disk unplugged between the plan and the write is not one Surco cannot write on.
   it('tells a track on a drive no longer plugged in as not found', () => {
     const { roots, volumes } = drive('USB')

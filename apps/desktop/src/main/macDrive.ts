@@ -1,6 +1,7 @@
 import { accessSync, constants, lstatSync, readlinkSync } from 'node:fs'
 import { access, lstat, readlink } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
+import type { QueueOp } from './rekordboxQueueOps'
 
 // missing: the disk is not mounted (unplugged since). silent: it did not answer.
 export type DriveAccess = 'writable' | 'read-only' | 'missing' | 'silent'
@@ -135,6 +136,10 @@ export async function askDrives(
     }),
   )
 }
+
+// The paths a batch adds, whose disks it asks before writing.
+export const addedPaths = (ops: readonly QueueOp[]): string[] =>
+  ops.flatMap((op) => (op.kind === 'track' && op.add ? [op.path] : []))
 
 export function macDriveOf(
   path: string,

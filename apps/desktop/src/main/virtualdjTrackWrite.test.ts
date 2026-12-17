@@ -365,6 +365,31 @@ describe('applyVirtualdjBatch with a converted track', () => {
     expect(parseVirtualdjDatabase(lib.database()).at(-1)?.path).toBe(home)
   })
 
+  // A NAS that hangs at write time froze Surco on the main thread: the batch asks each disk
+  // off it for a short while, refuses that disk's tracks for not answering, and writes the rest.
+  it('refuses only the tracks on a disk that does not answer in time, and writes the others', async () => {
+    const lib = library()
+    const probe = {
+      lstat: () => new Promise<never>(() => {}),
+      readlink: async () => '/',
+      access: () => new Promise<never>(() => {}),
+      timeoutMs: 20,
+    }
+    const home = lib.track('Plastic Dreams.flac')
+    const result = await applyVirtualdjBatch(
+      [added(join(lib.volumes, 'Sleepy', 'a.flac'), { id: 'nas' }), added(home, { id: 'home' })],
+      { ...lib.deps, probe },
+    )
+    expect(result).toMatchObject({
+      ok: true,
+      outcomes: [
+        { id: 'nas', applied: false, notices: [{ code: 'disk-not-answering' }] },
+        { id: 'home', applied: true },
+      ],
+    })
+    expect(parseVirtualdjDatabase(lib.database()).at(-1)?.path).toBe(home)
+  })
+
   // A disk unplugged between the plan and the write is not one Surco cannot write on.
   it('tells a track on a drive no longer plugged in as not found', () => {
     const lib = library()
