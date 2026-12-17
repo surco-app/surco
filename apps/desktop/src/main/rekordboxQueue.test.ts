@@ -187,13 +187,16 @@ describe('rekordbox queue', () => {
   })
 
   it('says the change waits once rekordbox turned out to be open, so the DJ knows it is not saved yet', async () => {
+    const onSettled = vi.fn()
     const d = deps({
       applyBatch: vi.fn<QueueDeps['applyBatch']>(async () => ({ ok: false, reason: 'cancelled' })),
+      onSettled,
     })
     const q = createRekordboxQueue(d)
     await q.applyNew([rename], async () => false)
     expect(d.onChange.mock.lastCall?.[0].changes).toBe(1)
     expect(q.state().changes).toBe(1)
+    expect(onSettled).not.toHaveBeenCalled()
   })
 
   // A batch split in several writes can fail after some of them: what they put in must leave
@@ -301,15 +304,18 @@ describe('rekordbox queue', () => {
   })
 
   it('holds every automatic apply after a write left the collection unknown, so the only good backup is never overwritten', async () => {
+    const onSettled = vi.fn()
     const d = deps({
       applyBatch: vi.fn<QueueDeps['applyBatch']>(async () => ({
         ok: false,
         reason: 'write-unknown',
       })),
+      onSettled,
     })
     const q = createRekordboxQueue(d)
     q.enqueue([rename], [{ from: '/m/b.mp3', to: '/m/b.wav' }])
     expect(await q.apply(closed)).toEqual({ status: 'refused', reason: 'write-unknown' })
+    expect(onSettled).not.toHaveBeenCalled()
     d.repoint.mockClear()
     d.applyBatch.mockClear()
     const again = createRekordboxQueue({ ...d, onChange: vi.fn() })
@@ -604,6 +610,30 @@ describe('rekordbox queue', () => {
     await q.apply(closed)
     expect(settled).toEqual([[['a'], ['a']]])
     expect(stillQueued).toEqual(['b'])
+  })
+
+  // A save undone while the batch writes left the queue then, and was told then: a save queued
+  // after it for the same track is not, and its answer must not go with the batch's close.
+  it('tells only the ops the batch takes out, not one undone while it wrote', async () => {
+    const settled: string[][] = []
+    let q: ReturnType<typeof createRekordboxQueue> | undefined
+    const d = deps({
+      applyBatch: vi.fn<QueueDeps['applyBatch']>(async (_c, ops) => {
+        q?.drop('a')
+        q?.enqueue([track('b', '/m/a.wav')])
+        return {
+          ok: true,
+          wrote: true,
+          outcomes: ops.map((o) => ({ id: o.id, applied: false, notices: [] })),
+        }
+      }),
+      onSettled: (ops) => settled.push(ops.map((op) => op.id)),
+    })
+    q = createRekordboxQueue(d)
+    q.enqueue([track('a', '/m/a.wav'), rename])
+    await q.apply(closed)
+    expect(settled).toEqual([['e1']])
+    expect(q.queuedOps().map((op) => op.id)).toEqual(['b'])
   })
 
   // A cancelled transfer of thousands of tracks takes them all out at once: one save and one
