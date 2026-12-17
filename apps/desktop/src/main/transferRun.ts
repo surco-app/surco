@@ -437,12 +437,28 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     if (gone.size > 0) r.gone = [...gone]
   }
 
+  // The DJ's own changes whose place the run's ops still waiting took: without the transfer the
+  // queue would have kept them to try again.
+  const stillReplaced = (r: Run): QueueOp[] => {
+    const waiting = new Set(
+      deps
+        .queue(r.to)
+        .queuedOps()
+        .filter((op) => r.ops[op.id])
+        .map(queueKeyOf),
+    )
+    return (r.replaced ?? []).filter((op) => waiting.has(queueKeyOf(op)))
+  }
+
   // A failed run is ended, so it never answers busy to the next transfer. One that may have
-  // written stays undoable; one that wrote nothing leaves nothing behind.
+  // written stays undoable; one that wrote nothing leaves nothing behind. A discard took the
+  // DJ's own changes along with the run's.
   const fail = async (r: Run, reason: string, unknown = false): Promise<void> => {
     const wrote = unknown || r.wrote === true || (r.step === 0 && !unwritten(r))
     if (wrote) await pin(r)
+    const back = reason === 'discarded' ? [] : stillReplaced(r)
     end(r)
+    if (back.length > 0) deps.queue(r.to).enqueue(back)
     if (!wrote) last = null
     const landed = r.tracks + (r.step === 0 ? (r.arrived ?? 0) : 0)
     deps.emit({

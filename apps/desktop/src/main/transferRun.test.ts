@@ -1564,6 +1564,53 @@ describe('createTransferRunner', () => {
     await expect(runner.start(plan(), 'rekordbox')).resolves.toBe('started')
   })
 
+  // Without the transfer the queue would have kept the DJ's save to try again; a transfer that
+  // took its place and then could not write must not lose it.
+  describe("the DJ's own queued change a failed transfer took the place of", () => {
+    const dj: QueueOp = {
+      id: 'dj',
+      kind: 'cues',
+      contentId: 'a1',
+      path: '/m/a.mp3',
+      label: 'a',
+      wanted: [],
+      fingerprint: 'fp-a',
+    }
+
+    it('waits in the queue again once the write was refused', async () => {
+      const { runner, queued } = setup()
+      queued.push(dj)
+      await runner.start(plan(), 'rekordbox')
+      await runner.settled('rekordbox', { status: 'refused', reason: 'backup-failed' })
+      expect(queued).toEqual([dj])
+    })
+
+    it('waits in the queue again once the write threw', async () => {
+      const { runner, queued } = setup()
+      queued.push(dj)
+      await runner.start(plan(), 'rekordbox')
+      await runner.settled('rekordbox', 'threw')
+      expect(queued).toEqual([dj])
+    })
+
+    it('stays out once the transfer wrote in its place', async () => {
+      const { runner, queued, apply } = setup()
+      queued.push(dj)
+      await runner.start(plan(), 'rekordbox')
+      await apply('rekordbox')
+      await runner.settled('rekordbox', { status: 'refused', reason: 'backup-failed' })
+      expect(queued).toEqual([])
+    })
+
+    it('stays out once the DJ discarded the queue', async () => {
+      const { runner, queued } = setup()
+      queued.push(dj)
+      await runner.start(plan(), 'rekordbox')
+      await runner.cleared('rekordbox')
+      expect(queued).toEqual([])
+    })
+  })
+
   it('takes a write that threw as one that may have written', async () => {
     const { runner, events } = setup({ copies: [copyAt('first', 2000)] })
     await runner.start(plan(), 'rekordbox')
