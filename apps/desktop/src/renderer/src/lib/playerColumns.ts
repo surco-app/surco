@@ -23,7 +23,6 @@ export type PlayerColumnId =
   | 'dateAdded'
   | 'type'
   | 'fit'
-  | 'deck'
 
 export const MENU_GROUPS: PlayerColumnId[][] = [
   ['preview', 'cover'],
@@ -60,7 +59,6 @@ const ROW_ORDER: PlayerColumnId[] = [
   'sampleRate',
   'dateAdded',
   'fit',
-  'deck',
 ]
 
 export const DEFAULT_COLUMNS: PlayerColumnId[] = [
@@ -75,7 +73,6 @@ export const DEFAULT_COLUMNS: PlayerColumnId[] = [
   'key',
   'type',
   'fit',
-  'deck',
 ]
 
 export interface PlayerColumns {
@@ -92,7 +89,7 @@ export function shownColumns(saved: readonly string[] | undefined): PlayerColumn
   const picked = new Set(saved.filter((id) => MENU_IDS.has(id)))
   for (const id of LOCKED) picked.add(id)
   return ROW_ORDER.filter(
-    (id) => id === 'order' || id === 'deck' || (id === 'type' ? picked.has('key') : picked.has(id)),
+    (id) => id === 'order' || (id === 'type' ? picked.has('key') : picked.has(id)),
   )
 }
 
@@ -113,7 +110,6 @@ const FIXED_WIDTH: Partial<Record<PlayerColumnId, string>> = {
   key: '4.5rem',
   type: '1.5rem',
   fit: '7rem',
-  deck: '3rem',
 }
 
 // The optional figure columns are only as wide as this when there is room. With every column on

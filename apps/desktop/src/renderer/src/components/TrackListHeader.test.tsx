@@ -1496,8 +1496,7 @@ describe('TrackListHeader columns menu', () => {
     expect(columns.children).toHaveLength(shown.length)
     shown.forEach((id, i) => {
       const cell = columns.children[i]
-      if (id === 'cover' || id === 'type' || id === 'deck')
-        expect(cell).toHaveAttribute('aria-hidden', 'true')
+      if (id === 'cover' || id === 'type') expect(cell).toHaveAttribute('aria-hidden', 'true')
       else expect(cell).toHaveAttribute('data-testid', `list-column-${id}`)
     })
   })

@@ -19164,11 +19164,15 @@ describe('App player mode', () => {
 
     it('compares every row with A and lists the best ones first without hiding any', async () => {
       await loadedOnA()
-      await waitFor(() => expect(screen.getAllByTestId('row-key-fit')).toHaveLength(3))
+      await waitFor(() =>
+        expect(screen.getAllByTestId('track-key').filter((pill) => pill.dataset.fit)).toHaveLength(
+          3,
+        ),
+      )
       expect(screen.queryByTestId('filter-key-fits')).toBeNull()
       expect(screen.queryByTestId('filter-bpm-near')).toBeNull()
       await waitFor(() => expect(titles()).toEqual(['c', 'b', 'a']))
-      expect(screen.getAllByTestId('row-key-fit').map((dot) => dot.dataset.fit)).toEqual([
+      expect(screen.getAllByTestId('track-key').map((pill) => pill.dataset.fit)).toEqual([
         'fits',
         'clashes',
         'fits',
@@ -19385,7 +19389,11 @@ describe('App player mode', () => {
       fireEvent.click(screen.getByTestId('list-column-title'))
       await waitFor(() => expect(titles()).toEqual(['a', 'b', 'c']))
       fireEvent.click(rowMenuItem(1, 'load-a'))
-      await waitFor(() => expect(screen.getAllByTestId('row-key-fit')).toHaveLength(3))
+      await waitFor(() =>
+        expect(screen.getAllByTestId('track-key').filter((pill) => pill.dataset.fit)).toHaveLength(
+          3,
+        ),
+      )
       expect(screen.getByTestId('list-column-title')).toHaveAttribute('aria-sort', 'ascending')
       expect(titles()).toEqual(['a', 'b', 'c'])
     })
