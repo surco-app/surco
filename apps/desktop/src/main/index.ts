@@ -244,7 +244,7 @@ import { followingAll, librarySizeFollower } from './librarySizeFollow'
 import { serialLibraryFlush } from './libraryTagSync'
 import { registerListReviewIpc } from './listReviewIpc'
 import { listReviewDeps } from './listReviewWiring'
-import { macVolumeName } from './macVolumeName'
+import { macVolumeNames } from './macVolumeName'
 import { registerMatchingIpc } from './matchingIpc'
 import { createMatchingStore, followConversion } from './matchingStore'
 import { createMediaAccess } from './mediaAccess'
@@ -578,6 +578,9 @@ const seratoCopies = () => ({
   backupDir: join(app.getPath('userData'), 'serato-backups'),
   roots: seratoRoots,
 })
+// What Traktor names each disk mounted in /Volumes, every disk asked at once.
+const traktorVolumeNames = (mounts: string[]) => macVolumeNames('/Volumes', mounts)
+
 function seratoRoots() {
   try {
     const volumes = readdirSync('/Volumes').map((name) => join('/Volumes', name))
@@ -1028,7 +1031,7 @@ const programQueues = {
             ensureClosed,
             stillQueued,
             session: sessions.traktor,
-            volumeName: (mount) => macVolumeName(join('/Volumes', mount)),
+            volumeNames: traktorVolumeNames,
           }),
         repoint: async (nml, patches) => {
           let write: TraktorWrite = 'failed'
@@ -3208,14 +3211,7 @@ function registerIpc(): void {
       libraryTracksIn(program, libraryLocations(), paths, {
         realPath: (p: string) => realpathSync(p),
       }),
-    async (mounts) =>
-      Object.fromEntries(
-        (
-          await Promise.all(
-            mounts.map(async (m) => [m, await macVolumeName(join('/Volumes', m))] as const),
-          )
-        ).filter((pair): pair is readonly [string, string] => pair[1] !== null),
-      ),
+    traktorVolumeNames,
     bootVolumeName,
   )
   const reads = Object.fromEntries(
@@ -3233,7 +3229,7 @@ function registerIpc(): void {
         platform: process.platform,
         volumes: '/Volumes',
         seratoRoots,
-        volumeName: (mount) => macVolumeName(join('/Volumes', mount)),
+        volumeNames: traktorVolumeNames,
         bootVolume: bootVolumeName,
         traktorNml: () => getSettings().traktorNmlPath,
         engineLibraryDir: () => getSettings().engineLibraryDir,

@@ -44,6 +44,7 @@ const NOTICES: Record<RekordboxQueueNotice['code'], NoticeWords> = {
   'disk-unknown': { title: 'queueNotice.notAdded', why: 'queueNotice.why.diskUnknown' },
   'disk-read-only': { title: 'queueNotice.notAdded', why: 'queueNotice.why.diskReadOnly' },
   'format-refused': { title: 'queueNotice.notAdded', why: 'queueNotice.why.formatRefused' },
+  'disk-not-answering': { title: 'queueNotice.notAdded', why: 'queueNotice.why.diskSilent' },
   'library-unwritable': { title: 'queueNotice.notAdded', why: 'queueNotice.why.notWrittenIn' },
   'playlist-changed': { title: 'queueNotice.notChangedIn', why: 'queueNotice.why.listChanged' },
   'playlist-gone': { title: 'queueNotice.notAddedToList', why: 'queueNotice.why.listGone' },

@@ -28,6 +28,7 @@ const DONE: TransferEvent = {
     networkPath: [],
     readOnlyDisk: [],
     formatRefused: [],
+    silentDisk: [],
     unmeasuredFrom: [],
     unmeasuredTo: [],
     calls: 0,

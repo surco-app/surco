@@ -4231,6 +4231,7 @@
       "diskUnknown": "{{program}} ne connaît pas encore ce disque",
       "diskReadOnly": "Surco ne peut pas écrire sur ce disque",
       "formatRefused": "{{program}} n’accepte pas ce format",
+      "diskSilent": "Ce disque ne répond pas",
       "originalKept": "{{program}} garde le fichier d’origine",
       "markAgain": "Modifiés dans {{program}}. Marque-les à nouveau",
       "tooMany": "Plus de 8 hot cues. Retire une marque",
@@ -4311,6 +4312,8 @@
       "readOnlyDisk_other": "{{count}} sur un disque où Surco ne peut pas écrire",
       "formatRefused_one": "{{count}} dans un format que {{program}} n’accepte pas",
       "formatRefused_other": "{{count}} dans un format que {{program}} n’accepte pas",
+      "silentDisk_one": "{{count}} sur un disque qui ne répond pas",
+      "silentDisk_other": "{{count}} sur un disque qui ne répond pas",
       "networkPath_one": "{{count}} sur un chemin réseau que Surco ne sait pas encore écrire dans {{program}}",
       "networkPath_other": "{{count}} sur un chemin réseau que Surco ne sait pas encore écrire dans {{program}}"
     },

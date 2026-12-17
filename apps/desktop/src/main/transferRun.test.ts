@@ -64,6 +64,7 @@ const plan = (over: Partial<TransferPlan> = {}): TransferPlan => ({
     networkPath: [],
     readOnlyDisk: [],
     formatRefused: [],
+    silentDisk: [],
     unmeasuredFrom: [],
     unmeasuredTo: [],
     calls: 0,
@@ -536,6 +537,21 @@ describe('createTransferRunner', () => {
     })
   })
 
+  it('lists a new track on a disk that did not answer under that reason', async () => {
+    const { runner, apply, events } = setup()
+    await runner.start(plan(), 'traktor')
+    await apply('traktor', (op) =>
+      op.kind === 'track'
+        ? {
+            applied: false,
+            notices: [{ code: 'disk-not-answering', track: 'b' }] as OpOutcome['notices'],
+          }
+        : {},
+    )
+    await apply('traktor')
+    expect(events.at(-1)).toMatchObject({ cannotAdd: { silentDisk: ['/m/b.mp3'] }, failed: [] })
+  })
+
   it('lists a new track refused for its format under that reason', async () => {
     const { runner, apply, events } = setup()
     await runner.start(plan(), 'serato')
@@ -799,7 +815,13 @@ describe('createTransferRunner', () => {
     const first = setup({ running: true }, saved)
     await first.runner.start(plan(), 'rekordbox')
     const stored = JSON.parse(saved.text ?? '{}')
-    for (const kind of ['unknownDisk', 'networkPath', 'readOnlyDisk', 'formatRefused'])
+    for (const kind of [
+      'unknownDisk',
+      'networkPath',
+      'readOnlyDisk',
+      'formatRefused',
+      'silentDisk',
+    ])
       delete stored.run.warnings[kind]
     saved.text = JSON.stringify(stored)
     const next = setup({ library: first.w.library }, saved)
@@ -809,7 +831,13 @@ describe('createTransferRunner', () => {
     await next.apply('rekordbox')
     expect(next.events.at(-1)).toMatchObject({
       phase: 'done',
-      warnings: { unknownDisk: [], networkPath: [], readOnlyDisk: [], formatRefused: [] },
+      warnings: {
+        unknownDisk: [],
+        networkPath: [],
+        readOnlyDisk: [],
+        formatRefused: [],
+        silentDisk: [],
+      },
     })
   })
 

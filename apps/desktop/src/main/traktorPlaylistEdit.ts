@@ -113,8 +113,8 @@ interface Sources {
   // Logged by the caller at the real write: the batch is also worked out while planning.
   warnings: string[]
   eol: string
-  // Tracks not added since the collection names their disk nowhere and Traktor alone can.
-  diskless: Set<string>
+  // Tracks not added since their disk has no name Traktor knows or did not answer in time.
+  diskless: Map<string, 'disk-unknown' | 'disk-not-answering'>
 }
 
 // A separator ref is never a track: it becomes `separator` in place, as often as it comes,
@@ -292,8 +292,9 @@ function playlistsOf(model: PlaylistModel | null): ModelNode[] {
 
 function applyTrack(op: TrackOp, model: PlaylistModel | null, src: Sources): OpOutcome {
   const key = keyOfTrack(op, src.index)
-  if (!key && src.diskless.has(op.id))
-    return { id: op.id, applied: false, notices: [{ code: 'disk-unknown', track: op.label }] }
+  const diskless = src.diskless.get(op.id)
+  if (!key && diskless)
+    return { id: op.id, applied: false, notices: [{ code: diskless, track: op.label }] }
   if (!key || !model)
     return { id: op.id, applied: false, notices: [{ code: 'not-in-library', track: op.label }] }
   if (op.add && op.wanted.length === 0) return { id: op.id, applied: true, notices: [] }
@@ -545,6 +546,7 @@ export function applyTraktorEdits(
   bootVolume: string,
   now: Date = new Date(),
   volumeNames: Readonly<Record<string, string>> = {},
+  silentMounts: readonly string[] = [],
 ): { nml: string; outcomes: Map<string, OpOutcome>; added: string[]; warnings: string[] } {
   const asked = new Map(askedOps.map((op) => [op.id, op]))
   const allOps = askedOps.map((op) =>
@@ -558,7 +560,7 @@ export function applyTraktorEdits(
   const takesTracks = read.includes('</COLLECTION>') && parsePlaylists(read) !== null
   const eol = eolOf(read)
   const blocks: string[] = []
-  const diskless = new Set<string>()
+  const diskless: Sources['diskless'] = new Map()
   for (const op of allOps) {
     if (op.kind !== 'track' || !op.meta || !takesTracks) continue
     if (keyOfTrack(op, index)) continue
@@ -569,7 +571,11 @@ export function applyTraktorEdits(
     if (!disks.has(at))
       disks.set(at, diskOf(read, volume, bootVolume, mount === null ? null : volumeNames[mount]))
     const disk = disks.get(at)
-    if (!disk) diskless.add(op.id)
+    if (!disk)
+      diskless.set(
+        op.id,
+        mount !== null && silentMounts.includes(mount) ? 'disk-not-answering' : 'disk-unknown',
+      )
     const entry = disk && collectionEntry(op.path, op.meta, disk, eol, now)
     if (!entry) continue
     blocks.push(entry.block)

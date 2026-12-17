@@ -8,6 +8,7 @@ import {
   emptyEngineRead,
 } from './engineReads'
 import type { PathMatchOptions } from './libraryPathKey'
+import type { VolumeNames } from './macVolumeName'
 import type { OwnAnalysisJob, OwnAnalysisRun } from './ownAnalysis'
 import { createOwnAnalysisThread } from './ownAnalysisThread'
 import type { AmbiguousMatch, FindOptions, RekordboxTrack } from './rekordboxDb'
@@ -178,7 +179,7 @@ export async function runTraktorBatchPlan(
   ops: QueueOp[],
   bootVolume: string,
   now: Date,
-  volumeNames: Record<string, string>,
+  disks: VolumeNames,
 ): Promise<TraktorBatchPlan> {
   const plan = await onCollectionThread({
     type: 'traktorBatchPlan',
@@ -186,7 +187,7 @@ export async function runTraktorBatchPlan(
     ops,
     bootVolume,
     now,
-    volumeNames,
+    disks,
   })
   return plan as TraktorBatchPlan
 }

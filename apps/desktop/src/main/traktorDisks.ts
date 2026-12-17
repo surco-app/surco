@@ -1,5 +1,6 @@
 import type { DjProgram } from '../shared/djProgram'
 import type { TracksIn } from './libraryFileUse'
+import type { VolumeNames } from './macVolumeName'
 import { traktorMountOf, traktorPathOn } from './traktorPlaylistEdit'
 
 type ReadTracksIn = (program: DjProgram, paths: string[]) => Promise<TracksIn>
@@ -9,13 +10,13 @@ type ReadTracksIn = (program: DjProgram, paths: string[]) => Promise<TracksIn>
 // names «USB», and the boot disk's link in /Volumes is the boot disk.
 export function onTraktorDisks(
   tracksIn: ReadTracksIn,
-  volumeNames: (mounts: string[]) => Promise<Record<string, string>>,
+  volumeNames: (mounts: string[]) => Promise<VolumeNames>,
   bootVolume: () => string,
 ): ReadTracksIn {
   return async (program, paths) => {
     if (program !== 'traktor') return tracksIn(program, paths)
     const mounts = [...new Set(paths.map(traktorMountOf).filter((m) => m !== null))]
-    const names = await volumeNames(mounts)
+    const { names } = await volumeNames(mounts)
     const boot = bootVolume()
     const asTraktor = paths.map((path) => traktorPathOn(path, names, boot))
     const read = await tracksIn(program, asTraktor)

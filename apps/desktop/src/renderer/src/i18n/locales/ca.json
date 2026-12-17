@@ -4231,6 +4231,7 @@
       "diskUnknown": "{{program}} encara no coneix aquest disc",
       "diskReadOnly": "Surco no pot escriure en aquest disc",
       "formatRefused": "{{program}} no accepta aquest format",
+      "diskSilent": "Aquest disc no respon",
       "originalKept": "{{program}} es queda el fitxer original",
       "markAgain": "Han canviat a {{program}}. Torna a marcar-los",
       "tooMany": "Més de 8 hot cues. Treu una marca",
@@ -4311,6 +4312,8 @@
       "readOnlyDisk_other": "{{count}} en un disc on Surco no pot escriure",
       "formatRefused_one": "{{count}} en un format que {{program}} no accepta",
       "formatRefused_other": "{{count}} en un format que {{program}} no accepta",
+      "silentDisk_one": "{{count}} en un disc que no respon",
+      "silentDisk_other": "{{count}} en un disc que no respon",
       "networkPath_one": "{{count}} en una ruta de xarxa que Surco encara no sap escriure a {{program}}",
       "networkPath_other": "{{count}} en una ruta de xarxa que Surco encara no sap escriure a {{program}}"
     },

@@ -12,6 +12,7 @@ import { type BandSpec, sliceLevels } from './fftLevels'
 import { prependFlacId3 } from './flacFinderCover'
 import { readGenreFrame, setGenreFrame } from './genreFrame'
 import { bandEnergiesDb } from './hfShelf'
+import type { VolumeNames } from './macVolumeName'
 import { detectKey } from './musicalKey'
 import { type OwnAnalysisJob, type OwnAnalysisRun, runOwnAnalysis } from './ownAnalysis'
 import { versionMatch } from './pairLag'
@@ -70,7 +71,7 @@ export type WorkerJob =
       ops: QueueOp[]
       bootVolume: string
       now: Date
-      volumeNames: Record<string, string>
+      disks: VolumeNames
     }
   | { type: 'fftBands'; slices: Uint8Array[]; specs: BandSpec[]; sampleRateHz: number }
   | { type: 'rekordboxRead'; path: string; key?: string; name: RekordboxReadName; arg: unknown }
@@ -256,7 +257,7 @@ export function runWorkerJob(job: WorkerJob): WorkerJobResult | Promise<WorkerJo
         job.arg as never,
       ) as unknown as WorkerJobResult
     case 'traktorBatchPlan':
-      return planTraktorBatch(job.nml, job.ops, job.bootVolume, job.now, job.volumeNames)
+      return planTraktorBatch(job.nml, job.ops, job.bootVolume, job.now, job.disks)
     case 'fftBands':
       return sliceLevels(job.slices, job.specs, job.sampleRateHz)
     case 'rekordboxRead':

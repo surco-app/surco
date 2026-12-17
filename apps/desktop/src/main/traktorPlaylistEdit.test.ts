@@ -653,6 +653,24 @@ describe('playlists chosen in the editor for a track', () => {
     expect(nml).toBe(DOC)
   })
 
+  // A disk that did not say its name in time is neither unknown nor guessed: the DJ is told
+  // it did not answer, in the plan's words.
+  it('refuses a track on a disk that did not answer, for that', () => {
+    const { nml, outcomes } = applyTraktorEdits(
+      DOC,
+      [track({ path: '/Volumes/NAS/z.flac', meta: loveYa, add: true })],
+      'HD',
+      now,
+      {},
+      ['NAS'],
+    )
+    expect(outcome(outcomes)).toMatchObject({
+      applied: false,
+      notices: [{ code: 'disk-not-answering' }],
+    })
+    expect(nml).toBe(DOC)
+  })
+
   it('keeps copying the id of a disk the collection already names', () => {
     const doc = DOC.replace(
       'FILE="c.mp3" VOLUME="HD" VOLUMEID="v"',

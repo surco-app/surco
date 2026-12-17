@@ -465,14 +465,17 @@ describe('applyTraktorBatch', () => {
 
   // macOS mounts a second disk named USB as «USB 1»: Traktor names the disk by its own name,
   // read once per disk before the collection is worked out on its thread.
-  it('names a new track’s disk by its volume name, asking once per disk', async () => {
+  it('names a new track’s disk by its volume name, asking every disk once, and tells a disk that does not answer', async () => {
     const file = await onDisk(
       doc.replace(
         '</COLLECTION></NML>',
         '</COLLECTION><PLAYLISTS><NODE TYPE="FOLDER" NAME="$ROOT"><SUBNODES COUNT="0"></SUBNODES></NODE></PLAYLISTS></NML>',
       ),
     )
-    const volumeName = vi.fn(async (mount: string) => (mount === 'USB 1' ? 'USB' : null))
+    const volumeNames = vi.fn(async (_mounts: string[]) => ({
+      names: { 'USB 1': 'USB' },
+      silent: ['Gone'],
+    }))
     let written = ''
     const track = (id: string, path: string): TrackOp => ({
       id,
@@ -498,7 +501,7 @@ describe('applyTraktorBatch', () => {
         session,
         ensureClosed: async () => true,
         bootVolume: 'Macintosh HD',
-        volumeName,
+        volumeNames,
         write: async (_path, text) => {
           written = text
           return 'write-failed' as const
@@ -509,12 +512,13 @@ describe('applyTraktorBatch', () => {
     expect(written).toContain('FILE="b.flac" VOLUME="USB" VOLUMEID="USB"')
     expect(written).not.toContain('c.flac')
     const planned = await vi.mocked(runTraktorBatchPlan).mock.results.at(-1)?.value
-    expect(
-      Object.fromEntries(
-        planned.outcomes.map((o: { id: string; applied: boolean }) => [o.id, o.applied]),
-      ),
-    ).toEqual({ a: true, b: true, c: false })
-    expect(volumeName.mock.calls.map(([mount]) => mount).sort()).toEqual(['Gone', 'USB 1'])
+    expect(planned.outcomes).toEqual([
+      { id: 'a', applied: true, notices: [] },
+      { id: 'b', applied: true, notices: [] },
+      { id: 'c', applied: false, notices: [{ code: 'disk-not-answering', track: 'c' }] },
+    ])
+    expect(volumeNames).toHaveBeenCalledTimes(1)
+    expect(volumeNames.mock.calls[0][0].sort()).toEqual(['Gone', 'USB 1'])
   })
 
   // Measured 29/10/2026 with Traktor Play 4.5.1: a track Surco added to the collection

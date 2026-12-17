@@ -4231,6 +4231,7 @@
       "diskUnknown": "{{program}} doesn't know that drive yet",
       "diskReadOnly": "Surco can't write to that drive",
       "formatRefused": "{{program}} doesn't take that format",
+      "diskSilent": "That drive isn't answering",
       "originalKept": "{{program}} keeps the original file",
       "markAgain": "Changed in {{program}}. Mark them again",
       "tooMany": "More than 8 hot cues. Remove a mark",
@@ -4311,6 +4312,8 @@
       "readOnlyDisk_other": "{{count}} on a drive Surco can't write to",
       "formatRefused_one": "{{count}} in a format {{program}} doesn't take",
       "formatRefused_other": "{{count}} in a format {{program}} doesn't take",
+      "silentDisk_one": "{{count}} on a drive that isn't answering",
+      "silentDisk_other": "{{count}} on a drive that isn't answering",
       "networkPath_one": "{{count}} on a network path Surco can't write to {{program}} yet",
       "networkPath_other": "{{count}} on a network path Surco can't write to {{program}} yet"
     },

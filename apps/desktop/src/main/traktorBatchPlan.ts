@@ -2,6 +2,7 @@ import { HOT_KINDS, validWantedSet, type WantedCue } from '../shared/cueRules'
 import { type EditableGrid, GRID_BPM_MAX, GRID_BPM_MIN } from '../shared/gridEdit'
 import { TRAKTOR_HOT_OFFSET, traktorKey } from '../shared/traktorContent'
 import type { RekordboxQueueNotice } from '../shared/types'
+import type { VolumeNames } from './macVolumeName'
 import type {
   AnalysisOp,
   CommentOp,
@@ -144,7 +145,7 @@ export function planTraktorBatch(
   ops: QueueOp[],
   bootVolume: string,
   now: Date,
-  volumeNames: Record<string, string>,
+  disks: VolumeNames,
 ): TraktorBatchPlan {
   const edits = applyTraktorEdits(
     text,
@@ -158,7 +159,8 @@ export function planTraktorBatch(
     ),
     bootVolume,
     now,
-    volumeNames,
+    disks.names,
+    disks.silent,
   )
   const blocks = new Map<string, { start: number; end: number; block: string }>()
   for (const e of findEntries(edits.nml)) {

@@ -21,7 +21,10 @@ const deps = (over: Partial<Parameters<typeof addsOnFor>[0]> = {}) => ({
   platform: 'win32',
   volumes: join(tmpdir(), 'surco-transfer-adds-no-volumes'),
   seratoRoots: () => [],
-  volumeName: async (mount: string) => mount,
+  volumeNames: async (mounts: string[]) => ({
+    names: Object.fromEntries(mounts.map((m) => [m, m])),
+    silent: [] as string[],
+  }),
   bootVolume: () => 'Macintosh HD',
   traktorNml: () => nmlWith(['C:', '68d949fd']),
   engineLibraryDir: () => 'C:\\Users\\dj\\Music\\Engine Library',
@@ -91,17 +94,22 @@ describe('addsOnFor', () => {
 
   // Traktor names a Mac disk by its volume name, which a mount folder like «USB 1» is not: a
   // disk whose name cannot be read is told before Llevar, as the writer refuses it.
-  it('tells on a Mac the tracks on a disk whose volume name Traktor needs and cannot be read', async () => {
-    const volumeName = vi.fn(async (mount: string) => (mount === 'USB 1' ? 'USB' : null))
+  it('tells on a Mac the tracks on a disk whose volume name Traktor needs and cannot be read, or that did not answer', async () => {
+    const volumeNames = vi.fn(async (_mounts: string[]) => ({
+      names: { 'USB 1': 'USB' },
+      silent: ['Sleepy'],
+    }))
     const paths = [
       '/Volumes/USB 1/a.mp3',
       '/Volumes/USB 1/b.mp3',
       '/Volumes/Gone/c.mp3',
+      '/Volumes/Sleepy/e.mp3',
       '/Users/dj/d.mp3',
     ]
-    const adds = await addsOnFor(deps({ platform: 'darwin', volumeName }))('traktor', paths)
-    expect(paths.map(adds)).toEqual([null, null, 'unknownDisk', null])
-    expect(volumeName.mock.calls.map(([m]) => m).sort()).toEqual(['Gone', 'USB 1'])
+    const adds = await addsOnFor(deps({ platform: 'darwin', volumeNames }))('traktor', paths)
+    expect(paths.map(adds)).toEqual([null, null, 'unknownDisk', 'silentDisk', null])
+    expect(volumeNames).toHaveBeenCalledTimes(1)
+    expect(volumeNames.mock.calls[0][0].sort()).toEqual(['Gone', 'Sleepy', 'USB 1'])
   })
 
   // Serato takes only the formats it plays: the plan tells the others before Llevar.

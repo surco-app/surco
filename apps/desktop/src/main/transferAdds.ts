@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import type { DjProgram } from '../shared/djProgram'
 import { type AddRefusal, addRefusal } from '../shared/transferPlan'
 import { macDriveOf, throughBootLink } from './macDrive'
+import type { VolumeNames } from './macVolumeName'
 import { seratoRootOf } from './seratoCrateFile'
 import { seratoFileType } from './seratoDatabaseWrite'
 import type { SeratoLibraryRoot } from './seratoLibrary'
@@ -19,8 +20,8 @@ export interface AddsOnDeps {
   // Where the Mac mounts drives.
   volumes: string
   seratoRoots: () => SeratoLibraryRoot[]
-  // The volume name of the disk mounted at <volumes>/<mount>, or null when it cannot be read.
-  volumeName: (mount: string) => Promise<string | null>
+  // The volume names of the disks mounted at <volumes>/<mount>, every disk asked at once.
+  volumeNames: (mounts: string[]) => Promise<VolumeNames>
   traktorNml: () => string
   engineLibraryDir: () => string
   virtualdjRoots: () => VirtualdjRoot[]
@@ -55,12 +56,14 @@ export function addsOnFor(
     // Traktor names a Mac disk by its volume name, read once per disk as its writer reads it.
     if (to === 'traktor') {
       const mounts = [...new Set(paths.map(traktorMountOf).filter((m) => m !== null))]
-      const named = new Set<string>()
-      for (const mount of mounts) if (await deps.volumeName(mount)) named.add(mount)
+      const { names, silent } =
+        mounts.length > 0 ? await deps.volumeNames(mounts) : { names: {}, silent: [] }
       const boot = deps.bootVolume()
       return (path) => {
         const mount = traktorMountOf(path)
-        return (mount === null ? boot : named.has(mount)) ? null : 'unknownDisk'
+        if (mount === null) return boot ? null : 'unknownDisk'
+        if (names[mount]) return null
+        return silent.includes(mount) ? 'silentDisk' : 'unknownDisk'
       }
     }
     if (to === 'serato') return seratoAdds(deps)

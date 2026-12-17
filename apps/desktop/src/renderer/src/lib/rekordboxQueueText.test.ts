@@ -610,6 +610,15 @@ describe('Serato queue text', () => {
     }
   })
 
+  it('says a track was not added because its drive did not answer', () => {
+    expect(
+      rows([{ code: 'disk-not-answering', track: 'Tengo' }], VIRTUALDJ_QUEUE_WORDS)?.[0],
+    ).toMatchObject({
+      title: '1 track not added to VirtualDJ',
+      sub: "That drive isn't answering · Tengo",
+    })
+  })
+
   it('says a track was not added to Serato for its format', () => {
     expect(
       rows([{ code: 'format-refused', track: 'Tengo' }], SERATO_QUEUE_WORDS)?.[0],

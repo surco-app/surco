@@ -1,6 +1,7 @@
 import { readFile, stat } from 'node:fs/promises'
 import log from 'electron-log/main'
 import type { RekordboxEditRefusal } from '../shared/types'
+import type { VolumeNames } from './macVolumeName'
 import type { BatchResult, OpOutcome, QueueOp } from './rekordboxQueueOps'
 import type { SessionBackup } from './rekordboxSessionBackup'
 import type { TraktorBatchPlan } from './traktorBatchPlan'
@@ -13,8 +14,8 @@ export interface TraktorCuesWriteDeps {
   session: SessionBackup
   write?: typeof writeCollection
   bootVolume?: string
-  // The volume name of the disk mounted at /Volumes/<mount>, or null when it cannot be read.
-  volumeName?: (mount: string) => Promise<string | null>
+  // The volume names of the disks mounted at /Volumes/<mount>, every disk asked at once.
+  volumeNames?: (mounts: string[]) => Promise<VolumeNames>
   now?: () => Date
   stillQueued?: (id: string) => boolean
 }
@@ -51,17 +52,16 @@ export async function applyTraktorBatch(
   const original = await read()
   if (original === null) return { ok: false, reason: 'unreadable' }
   const now = deps.now?.() ?? new Date()
-  const volumeName = deps.volumeName ?? (async () => null)
-  const volumeNames: Record<string, string> = {}
-  for (const mount of traktorMountsOf(ops)) {
-    const name = await volumeName(mount)
-    if (name) volumeNames[mount] = name
-  }
+  const mounts = traktorMountsOf(ops)
+  const disks: VolumeNames =
+    deps.volumeNames && mounts.length > 0
+      ? await deps.volumeNames(mounts)
+      : { names: {}, silent: [] }
   // An op taken out of the queue after the queue handed it over (an undo) is left out, both
   // before asking Traktor to close and again once it has.
   const plan = async (nml: string): Promise<TraktorBatchPlan> => {
     const kept = ops.filter((op) => !deps.stillQueued || deps.stillQueued(op.id))
-    const planned = await runTraktorBatchPlan(nml, kept, bootVolume, now, volumeNames)
+    const planned = await runTraktorBatchPlan(nml, kept, bootVolume, now, disks)
     const keptIds = new Set(kept.map((op) => op.id))
     const cancelled = ops
       .filter((op) => !keptIds.has(op.id))

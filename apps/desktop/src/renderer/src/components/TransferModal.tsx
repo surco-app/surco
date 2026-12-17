@@ -87,7 +87,13 @@ function failureText(reason: string, to: DjProgram, tr: TFunction, landed = 0): 
   }
 }
 
-const REFUSALS: AddRefusal[] = ['unknownDisk', 'networkPath', 'readOnlyDisk', 'formatRefused']
+const REFUSALS: AddRefusal[] = [
+  'unknownDisk',
+  'networkPath',
+  'readOnlyDisk',
+  'formatRefused',
+  'silentDisk',
+]
 
 const LISTED = [
   'missing',
@@ -97,6 +103,7 @@ const LISTED = [
   'networkPath',
   'readOnlyDisk',
   'formatRefused',
+  'silentDisk',
   'unmeasuredFrom',
   'unmeasuredTo',
   'noGrid',

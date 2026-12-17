@@ -46,6 +46,7 @@ const planOf = (contentId: string): TransferPlan => ({
     networkPath: [],
     readOnlyDisk: [],
     formatRefused: [],
+    silentDisk: [],
     unmeasuredFrom: [],
     unmeasuredTo: [],
     calls: 0,

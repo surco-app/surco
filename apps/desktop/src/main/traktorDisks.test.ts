@@ -15,9 +15,10 @@ describe('onTraktorDisks', () => {
         ambiguous: new Set(),
       }),
     )
-    const names = vi.fn(async (mounts: string[]) =>
-      Object.fromEntries(mounts.map((m) => [m, m === 'USB 1' ? 'USB' : m])),
-    )
+    const names = vi.fn(async (mounts: string[]) => ({
+      names: Object.fromEntries(mounts.map((m) => [m, m === 'USB 1' ? 'USB' : m])),
+      silent: [],
+    }))
     const tracksIn = onTraktorDisks(read, names, () => 'HD')
     const asked = ['/Volumes/USB 1/a.mp3', '/Volumes/HD/m/b.mp3', '/Volumes/Gone/c.mp3']
     const found = await tracksIn('traktor', asked)
@@ -32,7 +33,7 @@ describe('onTraktorDisks', () => {
 
   it('asks every other program by the paths as they are', async () => {
     const read = vi.fn(async (): Promise<TracksIn> => ({ found: new Map(), ambiguous: new Set() }))
-    const names = vi.fn(async () => ({}))
+    const names = vi.fn(async () => ({ names: {}, silent: [] }))
     await onTraktorDisks(read, names, () => 'HD')('serato', ['/Volumes/USB 1/a.mp3'])
     expect(read).toHaveBeenCalledWith('serato', ['/Volumes/USB 1/a.mp3'])
     expect(names).not.toHaveBeenCalled()
