@@ -178,7 +178,7 @@ function flowRow(
           {description && (
             <span
               data-testid={`${id}-description`}
-              className="line-clamp-2 whitespace-normal text-label leading-[14px] text-fg-faint"
+              className="line-clamp-2 whitespace-normal text-balance text-label leading-[14px] text-fg-faint"
             >
               {description}
             </span>

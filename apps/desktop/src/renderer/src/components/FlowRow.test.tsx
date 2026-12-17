@@ -73,7 +73,7 @@ describe('a flow row', () => {
     const id = `flow-option-${long.id}`
     expect(screen.getByTestId(`${id}-row`)).toHaveClass('h-11', 'grid-cols-[216px_304px_28px]')
     expect(screen.getByTestId(`${id}-name`)).toHaveClass('truncate')
-    expect(screen.getByTestId(`${id}-description`)).toHaveClass('line-clamp-2')
+    expect(screen.getByTestId(`${id}-description`)).toHaveClass('line-clamp-2', 'text-balance')
   })
 })
 
