@@ -1373,6 +1373,7 @@
         "discard_one": "Treure la proposta",
         "discard_other": "Treure les propostes",
         "ask": "Trenca aquí? {{time}}",
+        "askTime": "{{time}}?",
         "acceptOne": "Acceptar",
         "grid": "Quadra també la graella",
         "drop": "Treure",

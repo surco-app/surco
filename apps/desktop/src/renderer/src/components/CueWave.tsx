@@ -18,7 +18,6 @@ import {
   DIFF_STRIKE,
   DROPPED_OPACITY,
   droppedStyle,
-  GHOST_OPACITY,
   GONE_EDGE_SHARE,
   GONE_OPACITY,
   GONE_ROW_TOP_PX,
@@ -32,6 +31,7 @@ import { barLines, peakBars } from '../lib/cueWave'
 import { formatTime } from '../lib/duration'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { CueDeleteBadge } from './CueDeleteBadge'
+import { GhostCall } from './GhostCall'
 import { Tooltip } from './Tooltip'
 import { WaveBars } from './WaveBars'
 
@@ -569,10 +569,13 @@ export function CueWave({
         <span
           key={`gc${c.key}`}
           data-testid={`cue-wave-ghost-call-${c.ms}`}
+          data-outline="true"
           aria-hidden="true"
-          style={{ ...markStyle(c.at), borderTopColor: MEMORY_CUE_COLOR, opacity: GHOST_OPACITY }}
-          className="pointer-events-none absolute z-10 h-0 w-0 border-x-4 border-x-transparent border-t-[6px]"
-        />
+          style={markStyle(c.at)}
+          className="pointer-events-none absolute z-10 flex h-[6px] w-2"
+        >
+          <GhostCall width={8} height={6} />
+        </span>
       ))}
       {ghostMarks?.hot.map((h) => (
         <span

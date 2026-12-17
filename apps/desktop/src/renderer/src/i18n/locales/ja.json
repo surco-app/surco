@@ -1373,6 +1373,7 @@
         "discard_one": "提案を取り消す",
         "discard_other": "提案を取り消す",
         "ask": "ここでブレイクしますか？ {{time}}",
+        "askTime": "{{time}}？",
         "acceptOne": "採用",
         "grid": "グリッドも合わせる",
         "drop": "削除",

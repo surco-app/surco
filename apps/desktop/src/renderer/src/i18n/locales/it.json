@@ -1373,6 +1373,7 @@
         "discard_one": "Togli la proposta",
         "discard_other": "Togli le proposte",
         "ask": "Parte qui? {{time}}",
+        "askTime": "{{time}}?",
         "acceptOne": "Accetta",
         "grid": "Allinea anche la griglia",
         "drop": "Togli",

@@ -1373,6 +1373,7 @@
         "discard_one": "Remove the suggestion",
         "discard_other": "Remove suggestions",
         "ask": "Does it break here? {{time}}",
+        "askTime": "{{time}}?",
         "acceptOne": "Accept",
         "grid": "Align the grid too",
         "drop": "Remove",

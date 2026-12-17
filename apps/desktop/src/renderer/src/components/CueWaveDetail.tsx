@@ -12,7 +12,6 @@ import { type DetailSource, paintWave, waveColumns } from '../lib/cueDetail'
 import {
   type CueGhost,
   droppedStyle,
-  GHOST_OPACITY,
   GONE_OPACITY,
   HOT_MARK_PX,
   MARK_HALF_PX,
@@ -34,6 +33,7 @@ import { formatTime, signedMs } from '../lib/duration'
 import { lineWithin, magnetDelta } from '../lib/gridDrag'
 import { CueGridLoupe, LOUPE_HALF_SPAN_MS, LOUPE_WIDTH_PX } from './CueGridLoupe'
 import type { WaveCue } from './CueWave'
+import { GhostCall } from './GhostCall'
 import { Tooltip } from './Tooltip'
 
 const STAGE_MIN_HEIGHT = '160px'
@@ -1221,14 +1221,13 @@ export function CueWaveDetail({
               <span
                 key={`gc${c.key}`}
                 data-testid={`cue-detail-ghost-call-${c.ms + fromMs}`}
+                data-outline="true"
                 aria-hidden="true"
-                style={{
-                  ...markAt(c.at),
-                  borderTopColor: MEMORY_CUE_COLOR,
-                  opacity: GHOST_OPACITY,
-                }}
-                className="pointer-events-none absolute z-10 h-0 w-0 border-x-[5px] border-x-transparent border-t-[7px]"
-              />
+                style={markAt(c.at)}
+                className="pointer-events-none absolute z-10 flex h-[7px] w-[10px]"
+              >
+                <GhostCall width={10} height={7} />
+              </span>
             ))}
             {ghostMarks?.hot.map((h) => (
               <span
@@ -1277,8 +1276,15 @@ export function CueWaveDetail({
                       sure ? '' : 'border-dashed'
                     }`}
                   />
+                  {/* Remove first and the larger target, since the DJ removes more than they
+                      accept; its zone stops short of the lane where their own cues are pressed.
+                      The reason hangs under the pill over the wave, shown for the one pointed at
+                      or reached by keyboard, so nothing moves when it shows. */}
                   <span
                     role="toolbar"
+                    aria-label={t(sure ? 'editor.cues.auto.sure' : 'editor.cues.auto.ask', {
+                      time: formatTime(ms / 1000),
+                    })}
                     data-testid={`cue-proposal-${ms}`}
                     data-sure={sure ? 'true' : 'false'}
                     onMouseDown={(e) => e.stopPropagation()}
@@ -1290,45 +1296,50 @@ export function CueWaveDetail({
                         : { left: pct(ms) }),
                       top: `${WAVE_MARK_LANE_PX + 4}px`,
                     }}
-                    className={`absolute z-20 flex cursor-default items-center gap-1 whitespace-nowrap rounded-full border border-[var(--color-accent)] bg-[var(--color-panel)] py-0.5 pr-0.5 pl-2 text-label font-semibold text-[var(--color-accent)] ${
+                    className={`group absolute z-20 flex cursor-default items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--color-accent)] bg-[var(--color-panel)] py-0.5 pr-1 pl-0.5 text-label font-semibold text-[var(--color-accent)] ${
                       sure ? '' : 'border-dashed'
                     } ${ms - fromMs > span / 2 ? 'mr-1.5' : 'ml-1.5'}`}
                   >
-                    {t(sure ? 'editor.cues.auto.sure' : 'editor.cues.auto.ask', {
-                      time: formatTime(ms / 1000),
-                    })}
-                    {!compact && (
-                      <span
-                        data-testid={`cue-proposal-why-${ms}`}
-                        className="font-normal text-fg-dim"
-                      >
-                        ·{' '}
-                        {quietBars > 0
-                          ? t('editor.cues.auto.why', { count: quietBars })
-                          : t('editor.cues.auto.whyNone')}
-                      </span>
-                    )}
+                    <button
+                      type="button"
+                      data-testid={`cue-proposal-drop-${ms}`}
+                      aria-label={t('editor.cues.auto.drop')}
+                      onClick={() => onDropProposal?.(ms)}
+                      className="press relative flex h-5 w-5 items-center justify-center rounded-full bg-[var(--color-panel-2)] text-fg after:absolute after:-inset-1 after:content-[''] hover:bg-[var(--color-hover)]"
+                    >
+                      <Tooltip label={t('editor.cues.auto.drop')} />
+                      <X className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                    <span
+                      data-testid={`cue-proposal-time-${ms}`}
+                      aria-hidden="true"
+                      className="tabular-nums"
+                    >
+                      {sure
+                        ? formatTime(ms / 1000)
+                        : t('editor.cues.auto.askTime', { time: formatTime(ms / 1000) })}
+                    </span>
                     <button
                       type="button"
                       data-testid={`cue-proposal-accept-${ms}`}
                       aria-label={t('editor.cues.auto.acceptOne')}
                       aria-disabled={!canAcceptProposals || undefined}
                       onClick={() => onAcceptProposal?.(ms)}
-                      className="press relative flex h-4 w-4 items-center justify-center rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent)] after:absolute after:-inset-1 after:content-[''] aria-disabled:opacity-40"
+                      className="press relative flex h-4 w-4 items-center justify-center rounded-full text-fg-dim shadow-[inset_0_0_0_1px_var(--color-line-strong)] after:absolute after:-inset-0.5 after:content-[''] hover:text-fg aria-disabled:opacity-40"
                     >
                       <Tooltip label={t('editor.cues.auto.acceptOne')} />
-                      <Check className="h-3 w-3" strokeWidth={3} aria-hidden="true" />
+                      <Check className="h-2.5 w-2.5" strokeWidth={3} aria-hidden="true" />
                     </button>
-                    <button
-                      type="button"
-                      data-testid={`cue-proposal-drop-${ms}`}
-                      aria-label={t('editor.cues.auto.drop')}
-                      onClick={() => onDropProposal?.(ms)}
-                      className="press relative flex h-4 w-4 items-center justify-center rounded-full text-fg-dim after:absolute after:-inset-1 after:content-[''] hover:text-fg"
+                    <span
+                      data-testid={`cue-proposal-why-${ms}`}
+                      className={`pointer-events-none invisible absolute top-full mt-1 whitespace-nowrap rounded-md bg-[var(--color-panel)] px-1.5 py-0.5 font-normal text-fg-dim group-hover:visible group-focus-within:visible ${
+                        ms - fromMs > span / 2 ? 'right-0' : 'left-0'
+                      }`}
                     >
-                      <Tooltip label={t('editor.cues.auto.drop')} />
-                      <X className="h-3 w-3" aria-hidden="true" />
-                    </button>
+                      {quietBars > 0
+                        ? t('editor.cues.auto.why', { count: quietBars })
+                        : t('editor.cues.auto.whyNone')}
+                    </span>
                   </span>
                 </Fragment>
               ))}

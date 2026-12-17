@@ -1373,6 +1373,7 @@
         "discard_one": "Retirer la proposition",
         "discard_other": "Retirer les propositions",
         "ask": "Ça décolle ici ? {{time}}",
+        "askTime": "{{time}} ?",
         "acceptOne": "Accepter",
         "grid": "Caler aussi la grille",
         "drop": "Retirer",

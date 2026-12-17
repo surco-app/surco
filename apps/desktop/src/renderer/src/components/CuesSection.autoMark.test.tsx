@@ -203,6 +203,8 @@ describe('Auto marcar', () => {
     await waitFor(() => expect(dropProposals.mock.calls.at(-1)?.[1]).toEqual(taste))
   })
 
+  // The line says «it breaks here» already: a sure one shows its time alone, a doubtful one its
+  // time between question marks, and the whole question is still what a screen reader hears.
   it('draws a sure proposal with a solid line and a doubtful one dashed, asking only about the doubtful', async () => {
     dropProposals.mockReturnValue([sure(bar(64)), doubt(bar(96))])
     setup()
@@ -212,27 +214,59 @@ describe('Auto marcar', () => {
     expect(screen.getByTestId(`cue-wave-proposal-${bar(96)}`)).toHaveAttribute('data-sure', 'false')
     seekStrip(bar(64))
     expect(screen.getByTestId(`cue-proposal-${bar(64)}`)).toHaveAttribute('data-sure', 'true')
-    expect(screen.getByTestId(`cue-proposal-${bar(64)}`)).toHaveTextContent('Breaks here 2:08')
+    expect(screen.getByTestId(`cue-proposal-${bar(64)}`)).not.toHaveClass('border-dashed')
+    expect(screen.getByTestId(`cue-proposal-time-${bar(64)}`)).toHaveTextContent(/^2:08$/)
+    expect(screen.getByTestId(`cue-proposal-${bar(64)}`)).toHaveAccessibleName('Breaks here 2:08')
     seekStrip(bar(96))
-    expect(screen.getByTestId(`cue-proposal-${bar(96)}`)).toHaveTextContent(
+    expect(screen.getByTestId(`cue-proposal-${bar(96)}`)).toHaveClass('border-dashed')
+    expect(screen.getByTestId(`cue-proposal-time-${bar(96)}`)).toHaveTextContent(/^3:12\?$/)
+    expect(screen.getByTestId(`cue-proposal-${bar(96)}`)).toHaveAccessibleName(
       'Does it break here? 3:12',
     )
   })
 
-  it('says in full screen what it heard before each proposal, so the DJ knows why it doubts', async () => {
+  // One line under the proposal saying what was heard before it, in both editors, shown for
+  // the one the pointer or the keyboard is on and laid over the wave, so it pushes nothing.
+  it.each([
+    ['folded', async () => {}],
+    ['full screen', async () => openFull()],
+  ])('says under the proposal pointed at what it heard before it, %s', async (_, layout) => {
     dropProposals.mockReturnValue([sure(bar(64), 8), doubt(bar(96), 0)])
     setup()
     await ready()
-    await openFull()
+    await layout()
     await autoMark()
     seekStrip(bar(64))
-    expect(screen.getByTestId(`cue-proposal-why-${bar(64)}`)).toHaveTextContent(
-      'after 8 bars of weak bass',
+    const why = screen.getByTestId(`cue-proposal-why-${bar(64)}`)
+    expect(why).toHaveTextContent(/^after 8 bars of weak bass$/)
+    expect(screen.getByTestId(`cue-proposal-${bar(64)}`)).toContainElement(why)
+    expect(why).toHaveClass(
+      'absolute',
+      'top-full',
+      'invisible',
+      'group-hover:visible',
+      'group-focus-within:visible',
     )
+    expect(screen.getByTestId(`cue-proposal-${bar(64)}`)).toHaveClass('group')
     seekStrip(bar(96))
     expect(screen.getByTestId(`cue-proposal-why-${bar(96)}`)).toHaveTextContent(
-      'no bass break before',
+      /^no bass break before$/,
     )
+  })
+
+  // Removing is what the DJ does most: its ✕ comes first and is the larger target, its zone
+  // reaching no higher than the lane where the DJ's own cues are pressed.
+  it('puts remove before accept on each proposal and makes it the larger target', async () => {
+    setup()
+    await ready()
+    await autoMark()
+    seekStrip(bar(64))
+    const remove = screen.getByTestId(`cue-proposal-drop-${bar(64)}`)
+    const accept = screen.getByTestId(`cue-proposal-accept-${bar(64)}`)
+    expect(remove.compareDocumentPosition(accept) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(remove).toHaveClass('h-5', 'w-5', 'after:-inset-1')
+    expect(accept).toHaveClass('h-4', 'w-4', 'after:-inset-0.5')
+    expect(remove).toHaveAccessibleName('Remove')
   })
 
   it('draws each proposal over both waves and asks with its time where the zoomed wave shows it', async () => {
@@ -242,7 +276,7 @@ describe('Auto marcar', () => {
     expect(proposals()).toEqual([`cue-wave-proposal-${bar(64)}`, `cue-wave-proposal-${bar(128)}`])
     seekStrip(bar(64))
     expect(screen.getByTestId(`cue-detail-proposal-${bar(64)}`)).toBeInTheDocument()
-    expect(screen.getByTestId(`cue-proposal-${bar(64)}`)).toHaveTextContent('Breaks here 2:08')
+    expect(screen.getByTestId(`cue-proposal-${bar(64)}`)).toHaveAccessibleName('Breaks here 2:08')
     expect(screen.queryByTestId(`cue-proposal-${bar(128)}`)).toBeNull()
   })
 

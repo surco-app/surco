@@ -1373,6 +1373,7 @@
         "discard_one": "Vorschlag entfernen",
         "discard_other": "Vorschläge entfernen",
         "ask": "Drop hier? {{time}}",
+        "askTime": "{{time}}?",
         "acceptOne": "Übernehmen",
         "grid": "Raster auch ausrichten",
         "drop": "Entfernen",

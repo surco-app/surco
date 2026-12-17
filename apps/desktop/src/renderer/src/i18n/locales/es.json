@@ -1373,6 +1373,7 @@
         "discard_one": "Quitar la propuesta",
         "discard_other": "Quitar propuestas",
         "ask": "¿Rompe aquí? {{time}}",
+        "askTime": "¿{{time}}?",
         "acceptOne": "Aceptar",
         "grid": "Cuadrar también la rejilla",
         "drop": "Quitar",

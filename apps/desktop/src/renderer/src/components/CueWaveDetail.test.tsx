@@ -382,9 +382,11 @@ describe('CueWaveDetail', () => {
     expect(ghost).toHaveStyle({ borderStyle: 'solid', borderColor: hotCueColor(42) })
     expect(ghost.style.opacity).toBe('')
     expect(ghost.style.backgroundColor).not.toBe('')
-    expect(screen.getByTestId(`cue-detail-ghost-call-${bar(36)}`)).toHaveStyle({
-      opacity: '0.5',
-    })
+    expect(screen.getByTestId(`cue-detail-ghost-call-${bar(36)}`).style.opacity).toBe('')
+    expect(screen.getByTestId(`cue-detail-ghost-call-${bar(36)}`)).toHaveAttribute(
+      'data-outline',
+      'true',
+    )
     expect(screen.getByTestId('cue-detail-hot-B')).toHaveAttribute('data-gone', 'true')
     expect(screen.getByTestId('cue-detail-hot-B')).toHaveStyle({ opacity: '0.3' })
   })

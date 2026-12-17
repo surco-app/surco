@@ -1373,6 +1373,7 @@
         "discard_one": "Remover a sugestão",
         "discard_other": "Remover sugestões",
         "ask": "Explode aqui? {{time}}",
+        "askTime": "{{time}}?",
         "acceptOne": "Aceitar",
         "grid": "Alinhar também a grade",
         "drop": "Remover",

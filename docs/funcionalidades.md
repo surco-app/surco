@@ -3823,9 +3823,15 @@ el DJ (`:749-752`, `:780`, `:859-862`).
 
 **Seguras y dudosas** (nuevo en v1.15.0). Cada propuesta es segura o dudosa según lo
 seguro que esté el detector: las seguras se dibujan con
-línea continua y las dudosas discontinuas y con «¿Rompe aquí?». A pantalla completa cada una
-dice cuántos compases con poco grave había antes; es lo que se oyó, no la razón de la
-seguridad. Con varias pistas, «Aceptar las N seguras» acepta
+línea continua y las dudosas discontinuas. En la onda ampliada la etiqueta de cada una lleva
+primero el ✕ para quitarla, el más grande (20 px con 28 px de zona, que no sube hasta la franja
+de los cues del DJ), luego la hora, sola en una segura y entre «¿?» en una dudosa, y el ✓ para
+aceptarla; el lector de pantalla sigue oyendo «Rompe aquí 2:08» o «¿Rompe aquí? 3:12»
+(`cue-proposal-*`, `CueWaveDetail.tsx`). Lo que el flujo pondría se dibuja en contorno, como un
+pad vacío, CALL incluidos, y los cues del DJ rellenos (`GhostCall.tsx`). Bajo la etiqueta a la que
+apunta el ratón o llega el teclado, plegado y a pantalla completa, una línea dice cuántos compases
+con poco grave había antes o que no hubo parón de grave; es lo que se oyó, no la razón de la
+seguridad, y va encima de la onda sin mover nada. Con varias pistas, «Aceptar las N seguras» acepta
 solo esas y deja las dudosas propuestas (`acceptAutoMarks`, `lib/cueAutoMark.ts:111`).
 
 **Tu forma de marcar** (nuevo en v1.15.0). En Ajustes → Cues, una tarjeta
