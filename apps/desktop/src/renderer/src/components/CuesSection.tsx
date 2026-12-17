@@ -129,7 +129,7 @@ import {
   wholeBars,
   zoomStep,
 } from '../lib/cuePlayhead'
-import { CUE_PROGRAMS, cueProgramOf, programsOfSave } from '../lib/cuePrograms'
+import { CUE_PROGRAMS, cueProgramOf, programsOfSave, storedBy } from '../lib/cuePrograms'
 import { expectCueSave, forgetCueSave, onCueSaveEchoed } from '../lib/cueSaveEcho'
 import {
   autoFittedGrid,
@@ -147,6 +147,7 @@ import {
   keepDraft,
   keepPlayhead,
   keptAutoGridPressed,
+  keptDraftKey,
   keptDraftOn,
   keptDrafts,
   keptOnSurcoGrid,
@@ -187,7 +188,7 @@ import { ignoreDisabledClick, menuItems, menuStep } from '../lib/menuStep'
 import { formatFixed } from '../lib/numberFormat'
 import { handOverSavedCues, type SavedCues } from '../lib/phraseCountBatch'
 import { isMacOS } from '../lib/platform'
-import { gridTaken } from '../lib/putGridsBack'
+import { saveTaken } from '../lib/putGridsBack'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { cueLetter } from '../lib/rowCues'
 import { readsOtherAudio } from '../lib/saveCueDrafts'
@@ -2128,7 +2129,6 @@ function Editing({
     if (saved) setProposed(null)
     return saved
   }
-  const save = () => saveDraft(finishGridJump())
   // Null once this editor is gone, so a save that lands after the DJ moved on knows it.
   const shownTrack = useRef<string | null>(cue.contentId)
   useEffect(() => {
@@ -2137,6 +2137,37 @@ function Editing({
       shownTrack.current = null
     }
   }, [cue.contentId])
+  // A save the program refused was forgotten as written. It was not, so the draft is still
+  // waiting to be saved, here and in the list.
+  const keepRefused = (savedOn: string, shown: CueDraft) => {
+    const now = queryClient.getQueryData<TrackCues | null>(trackCuesQuery(savedOn).queryKey)
+    const waiting = queryClient.getQueryData<QueuedCues | null>(queuedCuesQuery(savedOn).queryKey)
+    const fingerprint = now?.fingerprint ?? read.fingerprint
+    const key = cueDraftKey(savedOn, fingerprint, waiting ?? null)
+    if (shownTrack.current === savedOn && key === draftKey) {
+      setSaveFailed(true)
+      // A save pressed mid jump wrote the draft the jump landed on, which the editor holds as
+      // another object: only an edit made after the save keeps it from coming back.
+      const current = latest.current
+      if (
+        sameGrid(current.grid, shown.grid) &&
+        JSON.stringify(wantedOfDraft(current.cues)) === JSON.stringify(wantedOfDraft(shown.cues))
+      )
+        keepDraft(savedOn, draftKey, shown, ownTarget, ownBase)
+      return
+    }
+    // The track changed under the editor, by a save that went through the program's queue or
+    // one the program wrote only part of, and the editor is mounted anew on it: the draft goes
+    // back under the key the track has now and the section is told, for the editor that is
+    // there to show both. One the DJ edited on meanwhile was kept under the key the track had,
+    // which the editor mounted anew no longer reads, so that one is moved over instead. It rests
+    // on what waits in the queue now, which is part of the key: once that save lands, the draft
+    // moves onto what it wrote instead of being dropped.
+    const kept = keptDrafts().find((d) => d.contentId === savedOn)
+    if (!kept || keptDraftKey(savedOn) !== key)
+      keepDraft(savedOn, key, kept?.draft ?? shown, { ...ownTarget, fingerprint }, waiting ?? null)
+    onSaveRefused(savedOn)
+  }
   // A failed save keeps the track in view, so its unsaved cues and the warning stay with it.
   // A save that lands after the DJ already moved to another track must not step again, or
   // the list would skip a track they never saw.
@@ -2156,10 +2187,25 @@ function Editing({
     savingRef.current = true
     setSaving(true)
     const savedOn = cue.contentId
-    const saved = await save()
+    const draft = finishGridJump()
+    const left = {
+      grid: gridRequestOf(draft).grid ?? null,
+      cues: draft.cues.map(({ ms, kind }) => ({ ms, kind })),
+    }
+    const saved = await saveDraft(draft)
+    // rekordbox refuses some saves with a notice and no error, so the DJ's save counts only
+    // once the track reads as saved, or the save waits. Not one on Surco's own grid, whose cues
+    // rekordbox moves onto its beats once it analyses the track.
+    const taken =
+      saved &&
+      (onSurcoGrid ||
+        (await saveTaken(queryClient, savedOn, left, storedBy(cueProgramOf(savedOn))).catch(
+          () => null,
+        )) !== false)
     savingRef.current = false
     setSaving(false)
-    if (!saved || mode !== 'next' || shownTrack.current !== savedOn) return
+    if (saved && !taken) keepRefused(savedOn, draft)
+    if (!taken || mode !== 'next' || shownTrack.current !== savedOn) return
     onStepTrack?.()
     // Stepping focuses the list row, which on the last row stays put behind the full editor,
     // so the keys would act on a list the DJ cannot see.
@@ -2310,7 +2356,10 @@ function Editing({
     // Only a track seen without the grid is a refused save. One that could not be read may
     // well hold it, and its way back is kept, as the batch keeps its entry.
     const taken =
-      saved && (await gridTaken(queryClient, fittedOn, left).catch(() => null)) !== false
+      saved &&
+      (await saveTaken(queryClient, fittedOn, left, storedBy(cueProgramOf(fittedOn))).catch(
+        () => null,
+      )) !== false
     if (taken && adjustedBefore)
       await leftAnew(queryClient, adjustedBefore, left, verdict.afterMs).catch((error) =>
         window.api.logError(String(error)),
@@ -2318,29 +2367,7 @@ function Editing({
     entryTold()
     savingRef.current = false
     setSaving(false)
-    if (saved && !taken) {
-      // The save forgot the draft as written. It was not, so the grid on screen is still
-      // waiting to be saved, here and in the list.
-      if (shownTrack.current === fittedOn) {
-        setSaveFailed(true)
-        if (latest.current === shown) keepDraft(fittedOn, draftKey, shown, ownTarget, ownBase)
-      } else {
-        // The save passed through the program's queue, and every change of the queue mounts
-        // the editor anew: this one is gone, so the draft goes back under the key the track
-        // has now and the section is told, for the editor that is there to show both.
-        const now = queryClient.getQueryData<TrackCues | null>(trackCuesQuery(fittedOn).queryKey)
-        const waiting = queryClient.getQueryData<QueuedCues | null>(
-          queuedCuesQuery(fittedOn).queryKey,
-        )
-        const fingerprint = now?.fingerprint ?? read.fingerprint
-        if (!keptDrafts().some((d) => d.contentId === fittedOn))
-          keepDraft(fittedOn, cueDraftKey(fittedOn, fingerprint, waiting ?? null), shown, {
-            ...ownTarget,
-            fingerprint,
-          })
-        onSaveRefused(fittedOn)
-      }
-    }
+    if (saved && !taken) keepRefused(fittedOn, shown)
     if (taken)
       keepAutoSavedGrid({
         contentId: fittedOn,

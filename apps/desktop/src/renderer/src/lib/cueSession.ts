@@ -126,6 +126,10 @@ export function cueDraftKey(
   return `${contentId}|${fingerprint}|${JSON.stringify(queued)}`
 }
 
+// The key a track's kept draft was kept under, whatever the track holds now.
+export const keptDraftKey = (contentId: string): string | undefined =>
+  drafts.get(contentId)?.draftKey
+
 export function keptDraft(contentId: string, draftKey: string): CueDraft | undefined {
   const kept = drafts.get(contentId)
   return kept?.draftKey === draftKey ? kept.value : undefined

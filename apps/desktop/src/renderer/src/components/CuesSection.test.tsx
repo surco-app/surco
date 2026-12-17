@@ -19,10 +19,11 @@ import { withCutFirstBeat } from '../../../shared/cueBeats'
 import { startDraft } from '../../../shared/cueDraft'
 import { resetEditorSections } from '../hooks/useEditorSections'
 import { claimCueSave } from '../lib/cueSaveEcho'
-import { focusCue, keepDraft, resetCueSession } from '../lib/cueSession'
+import { focusCue, keepDraft, resetCueSession, unsavedCueTracks } from '../lib/cueSession'
 import { SettingsProvider } from '../lib/settingsContext'
 import { offerShortcutUndo, takeShortcutUndo } from '../lib/shortcutUndo'
 import { type ApiOverrides, installApi } from '../test/api'
+import { savedRead } from '../test/savedRead'
 import { hoverTooltip } from '../test/tooltip'
 import { CuesSection } from './CuesSection'
 
@@ -71,11 +72,17 @@ function setup(
 ) {
   const logError = vi.fn<Api['logError']>()
   const onFlow = vi.fn<(id: string) => void>()
-  const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
+  // rekordbox takes the save: the editor counts it only once the track reads as saved.
+  let saved: TrackCues | null = null
+  const saveRekordboxCues = vi.fn<Api['cues']['save']>(async (reqs) => {
+    const mine = reqs.find((r) => r.contentId === '103')
+    if (mine && read && !(read instanceof Error)) saved = savedRead(read, mine)
+    return { skipped: [] }
+  })
   const undoRekordboxCues = vi.fn<Api['cues']['undo']>(async () => {})
-  const rekordboxTrackCues = vi.fn<Api['cues']['trackCues']>(async () => {
+  const rekordboxTrackCues = vi.fn<Api['cues']['trackCues']>(async (id) => {
     if (read instanceof Error) throw read
-    return read
+    return id === '103' && saved ? saved : read
   })
   const rekordboxQueuedCues = vi.fn<Api['cues']['queued']>(async () => {
     if (queued instanceof Error) throw queued
@@ -1751,6 +1758,10 @@ describe('CuesSection', () => {
     expect(screen.queryByTestId('cue-wave-hot-A')).toBeNull()
   })
 
+  // A save the program takes always changes the track's fingerprint, and the editor mounted
+  // anew on it drops a draft equal to what it reads: for the open track that, and not the
+  // save's forgetDrafts, is what keeps the draft from coming back. forgetDrafts is what Save
+  // all relies on for the tracks not open, and its tests pin it there.
   it('forgets the draft of a track once it is saved', async () => {
     const { changeTrack, client, saveRekordboxCues } = setup()
     client.setQueryData(['rekordbox-track-cues', '104'], { ...READ, contentId: '104' })
@@ -1763,7 +1774,8 @@ describe('CuesSection', () => {
     await waitFor(() => expect(screen.queryByTestId('cue-wave-hot-A')).toBeNull())
     changeTrack({ contentId: '103', path: '/m/g.wav', label: 'Gowan' })
     await ready()
-    expect(screen.queryByTestId('cue-wave-hot-A')).toBeNull()
+    expect(screen.queryByTestId('cues-unsaved')).toBeNull()
+    expect([...unsavedCueTracks()]).toEqual([])
   })
 
   it('says Sin guardar in the header while the track has changes, folded or full, and stops after Descartar', async () => {

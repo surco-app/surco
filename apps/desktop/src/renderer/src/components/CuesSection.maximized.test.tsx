@@ -36,6 +36,7 @@ import {
   keptDrafts,
   resetCueSession,
   subscribeCueDrafts,
+  unsavedCueTracks,
 } from '../lib/cueSession'
 import { recordCueEdits } from '../lib/cueTasteEdits'
 import { gridGate } from '../lib/gridGate'
@@ -45,6 +46,7 @@ import { takeShortcutUndo } from '../lib/shortcutUndo'
 import { claimKeys, runKeyClaim } from '../lib/spaceClaim'
 import { type ApiOverrides, installApi } from '../test/api'
 import { auditHeard } from '../test/heardGrid'
+import { savedRead } from '../test/savedRead'
 import { hoverTooltip } from '../test/tooltip'
 import { CuesSection } from './CuesSection'
 import { MAXIMIZED_TITLE_ID } from './SectionHeader'
@@ -159,10 +161,12 @@ function setup(
 ) {
   const rekordboxCueWaveDetail = vi.fn<Api['cues']['waveDetail']>(async () => null)
   const gridFit = api.cues?.gridFit
+  const save = api.cues?.save
+  let taken: TrackCues | null = null
   installApi({
     ...api,
     cues: {
-      trackCues: vi.fn<Api['cues']['trackCues']>(async () => read),
+      trackCues: vi.fn<Api['cues']['trackCues']>(async () => taken ?? read),
       queued: vi.fn<Api['cues']['queued']>(async () => null),
       waveDetail: rekordboxCueWaveDetail,
       gridAudit: vi.fn<Api['cues']['gridAudit']>(async (id, beats) => {
@@ -170,6 +174,14 @@ function setup(
         return fit ? auditHeard(fit, beats) : null
       }),
       ...api.cues,
+      ...(save && {
+        save: async (reqs, opts) => {
+          const result = await save(reqs, opts)
+          const mine = reqs.find((r) => r.contentId === '103')
+          if (mine) taken = savedRead(read, mine)
+          return result
+        },
+      }),
     },
   })
   const onJumpBars = vi.fn<(bars: CueJumpBars) => void>()
@@ -3208,6 +3220,28 @@ describe('CuesSection maximized grid', () => {
       expect(offset()).toBe(46)
       settle()
       expect(offset()).toBe(46)
+    })
+
+    // The landed draft is another object than the one the editor holds after the jump, and a
+    // refused save took it out of the list for good.
+    it('keeps the landed draft unsaved in the list when the program refuses a save mid jump', async () => {
+      const save = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
+      const read = { ...READ, gridFingerprint: 'g0' }
+      setup({ activeCueFlow: 'manual' }, read, {
+        cues: {
+          gridFit: fitAt(46),
+          save,
+          trackCues: vi.fn<Api['cues']['trackCues']>(async () => read),
+        },
+      })
+      await maximize()
+      await waitFor(() => expect(screen.getByTestId('cues-grid-magnet')).toBeEnabled())
+      doubleClick()
+      runFrames(3)
+      fireEvent.click(screen.getByTestId('cues-save'))
+      await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+      expect(await screen.findByTestId('cues-save-failed')).toBeInTheDocument()
+      expect([...unsavedCueTracks()]).toEqual(['103'])
     })
 
     // The phrases put after a save and the taste learnt from it must follow the grid that was
