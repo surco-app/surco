@@ -119,6 +119,25 @@ describe('gridResultView', () => {
     })
   })
 
+  // rekordbox refused the save of a grid Cuadrar adjusted, and the slot went on saying
+  // «Cuadrada» with a tick: the grid on screen is the adjusted one, but it is not in the
+  // program. The slot says it is not saved, in the editor's own words for that.
+  it('tells an adjusted grid whose save failed as not saved, never as done', () => {
+    const failed = 'No se pudo guardar en rekordbox. Los cues siguen sin guardar'
+    const adjusted = { kind: 'adjusted' as const, draft: {} as never, beforeMs: 47, afterMs: 2 }
+    expect(viewOf({ result: adjusted, saveFailed: failed })).toEqual({
+      kind: 'unsaved',
+      tone: 'warn',
+      icon: 'dot',
+      words: 'Sin guardar',
+      sentence: failed,
+    })
+    expect(viewOf({ result: adjusted }).kind).toBe('adjusted')
+    expect(
+      viewOf({ saveFailed: failed, ...review({ kind: 'noBetter', beforeMs: 1, afterMs: 1 }) }).kind,
+    ).toBe('noBetter')
+  })
+
   it('tells a fit that is no better, in the words the batch already uses for the reason', () => {
     expect(viewOf(review({ kind: 'noBetter', beforeMs: 30, afterMs: 31 }))).toMatchObject({
       kind: 'noBetter',

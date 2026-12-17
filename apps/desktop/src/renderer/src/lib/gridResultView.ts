@@ -14,6 +14,7 @@ export type GridResultKind =
   | 'measuring'
   | 'on'
   | 'adjusted'
+  | 'unsaved'
   | 'noBetter'
   | 'tempo'
   | 'cueJump'
@@ -77,6 +78,8 @@ export function gridResultView(
     // What the check taken on opening says is wrong with the grid: how many ms off the beats,
     // or that it hears another tempo, a fact with no figure.
     off: number | 'tempo' | null
+    // The editor's sentence for a save the program refused or that failed, while one stands.
+    saveFailed?: string | null
   },
 ): GridResultView {
   const words = (key: string, values?: Record<string, unknown>) =>
@@ -120,6 +123,15 @@ export function gridResultView(
       icon: 'ring',
       words: words('unmeasured'),
       sentence: tr('editor.cues.gridBatch.unmeasured'),
+    }
+  // The adjusted grid is on screen but not in the program: told as done, the tick read as saved.
+  if (result?.kind === 'adjusted' && at.saveFailed)
+    return {
+      kind: 'unsaved',
+      tone: 'warn',
+      icon: 'dot',
+      words: tr('editor.cues.unsaved'),
+      sentence: at.saveFailed,
     }
   if (result?.kind === 'adjusted') {
     const { beforeMs, afterMs } = result

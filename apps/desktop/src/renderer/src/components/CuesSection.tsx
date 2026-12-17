@@ -2316,6 +2316,16 @@ function Editing({
     said?.kind === 'unmeasured' ||
     (said?.kind === 'review' && said.reason.kind === 'noBetter')
   const litForAuto = asksForAuto && !pressedForNothing
+  const saveFailedSays =
+    saveFailed || saveRefused || refusedKept ? tr(copyOf(cue.contentId).saveFailed) : null
+  // The program answers the save after the press was told as adjusted, so the slot turning to
+  // «not saved» is news of its own for the live region. Opened already so, it is not.
+  const unsavedShown = said?.kind === 'adjusted' && saveFailedSays !== null
+  const unsavedBefore = useRef(unsavedShown)
+  useEffect(() => {
+    if (unsavedShown && !unsavedBefore.current) setPressesAnswered((n) => n + 1)
+    unsavedBefore.current = unsavedShown
+  }, [unsavedShown])
   // What Cuadrar says beside it. How far off the beats the grid reads is the check already
   // taken on opening the track, so it is told before any press without measuring anything more.
   const gridViewWhile = (measuringNow: boolean) =>
@@ -2326,6 +2336,7 @@ function Editing({
       gate,
       noKicks,
       off,
+      saveFailed: saveFailedSays,
     })
   // The judgement waits for a fresh reading of the grid, so the button shows it is working and
   // a second press meanwhile starts no second judgement. The verdict comes back only while the

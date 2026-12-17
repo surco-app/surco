@@ -755,6 +755,28 @@ describe('Auto saving the grid it fitted', () => {
     await new Promise((r) => setTimeout(r, 50))
     expect(save).toHaveBeenCalledTimes(1)
   })
+  // rekordbox refused the save of the grid Cuadrar adjusted, and the slot went on saying
+  // «Cuadrada» with a tick beside «save failed». It says the grid is not saved, and a screen
+  // reader hears that once after the verdict it heard first.
+  it('tells a refused save beside Cuadrar instead of the tick, and announces it once', async () => {
+    const { save } = setup(LATE)
+    await fitted()
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    await screen.findByTestId('cues-save-failed')
+    await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('unsaved'))
+    expect(screen.getByTestId('cues-fit-grid-slot-said')).toHaveAttribute('data-tone', 'warn')
+    expect(fitButton()).toHaveAccessibleDescription(
+      'Could not save to rekordbox. The cues are still not saved',
+    )
+    const region = screen.getByTestId('cues-fit-grid-announce')
+    await waitFor(() =>
+      expect(region).toHaveTextContent('Could not save to rekordbox. The cues are still not saved'),
+    )
+    const said = region.textContent
+    await new Promise((r) => setTimeout(r, 50))
+    expect(region.textContent).toBe(said)
+  })
+
   // In the app the save sits in the program's queue until the program answers, and the
   // editor is mounted anew for every change of that queue. The editor that made the save is
   // gone by the time rekordbox refuses it, and with it went the notice and the unsaved grid.
@@ -1369,7 +1391,8 @@ describe('Cuadrar telling a screen reader what a press answered', () => {
   )
 
   it('announces once a press that moves the grid onto the beats', async () => {
-    setup(LATE)
+    const save = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
+    setup(LATE, () => (save.mock.calls.length > 0 ? FITTED : READ), save)
     await ready()
     await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
     const heard = listen('cues-fit-grid')

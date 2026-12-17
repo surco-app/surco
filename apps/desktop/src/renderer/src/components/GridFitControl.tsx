@@ -66,6 +66,7 @@ const PATHS: Record<GridResultIcon, React.ReactNode> = {
 const VERDICTS: ReadonlySet<GridResultKind> = new Set([
   'on',
   'adjusted',
+  'unsaved',
   'noBetter',
   'tempo',
   'cueJump',
