@@ -115,8 +115,9 @@ export function GridFitControl({
         <Glyph icon="grid" />
         <span data-testid={`${testid}-label`}>{tr('editor.cues.grid.fit')}</span>
       </button>
-      {/* 176 px holds the longest words in every language, measured on German, French and
-          Japanese with three-digit figures; held empty at rest so nothing beside it moves. */}
+      {/* 176 px holds the longest words in every language with three-digit figures, the widest
+          (Japanese tempo, German adjusted) about 145 px in the system font, so the words are
+          kept short rather than the slot widened. Held empty at rest so nothing beside it moves. */}
       <span
         data-testid={`${testid}-slot`}
         data-kind={view.kind}
