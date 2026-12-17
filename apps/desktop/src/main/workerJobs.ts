@@ -64,7 +64,14 @@ export type WorkerJob =
   | { type: 'virtualdjRead'; roots: VirtualdjRoot[]; name: VirtualdjReadName; arg: unknown }
   | { type: 'engineRead'; dir: string; name: EngineReadName; arg: unknown }
   | { type: 'traktorRead'; file: string; bootVolume: string; name: TraktorReadName; arg: unknown }
-  | { type: 'traktorBatchPlan'; nml: string; ops: QueueOp[]; bootVolume: string; now: Date }
+  | {
+      type: 'traktorBatchPlan'
+      nml: string
+      ops: QueueOp[]
+      bootVolume: string
+      now: Date
+      volumeNames: Record<string, string>
+    }
   | { type: 'fftBands'; slices: Uint8Array[]; specs: BandSpec[]; sampleRateHz: number }
   | { type: 'rekordboxRead'; path: string; key?: string; name: RekordboxReadName; arg: unknown }
   | { type: 'bpm'; pcm: Float32Array; sampleRate: number }
@@ -249,7 +256,7 @@ export function runWorkerJob(job: WorkerJob): WorkerJobResult | Promise<WorkerJo
         job.arg as never,
       ) as unknown as WorkerJobResult
     case 'traktorBatchPlan':
-      return planTraktorBatch(job.nml, job.ops, job.bootVolume, job.now)
+      return planTraktorBatch(job.nml, job.ops, job.bootVolume, job.now, job.volumeNames)
     case 'fftBands':
       return sliceLevels(job.slices, job.specs, job.sampleRateHz)
     case 'rekordboxRead':

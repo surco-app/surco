@@ -333,6 +333,20 @@ function applyTrack(op: TrackOp, model: PlaylistModel | null, src: Sources): OpO
   return { id: op.id, applied: true, notices }
 }
 
+// The mount folders, under /Volumes, of the files the ops would add: the disks whose volume
+// names the edit needs read before it.
+export function traktorMountsOf(ops: readonly { kind: string; path?: string }[]): string[] {
+  const mounts = ops.flatMap((op) =>
+    op.kind === 'track' && op.path ? [traktorMountOf(op.path) ?? ''] : [],
+  )
+  return [...new Set(mounts.filter(Boolean))]
+}
+
+export function traktorMountOf(path: string): string | null {
+  const volume = locationOf(path).volume
+  return volume && !/^[A-Za-z]:$/.test(volume) ? volume : null
+}
+
 function locationOf(path: string): { volume: string | null; dir: string; file: string } {
   const drive = path.match(/^([A-Za-z]:)[\\/]/)
   const mounted = path.match(/^\/Volumes\/([^/]+)\//)
@@ -423,17 +437,21 @@ function withCollectionEntries(nml: string, blocks: string[]): string {
 
 // A disk the collection already names lends its id. Traktor on a Mac names a disk by its name,
 // VOLUMEID too (a real Mac collection with five disks does so for all of them), so a disk the
-// collection names nowhere yet is named that way, composed as the collection spells names. On
+// collection names nowhere yet is named that way, composed as the collection spells names. The
+// name is the volume's own, read before (volumeNames, by mount folder): macOS mounts a second
+// disk of one name as «USB 1», and a disk whose name was not read is refused, not guessed. On
 // Windows a drive's id is one only Traktor works out, and a network path names no drive.
 function diskOf(
   nml: string,
   volume: string | null,
   bootVolume: string,
+  volumeNames: Readonly<Record<string, string>>,
 ): { volume: string; id: string } | null {
   const known = volumeOf(nml, volume, bootVolume)
   if (known || (volume !== null && /^[A-Za-z]:$/.test(volume))) return known
-  const name = (volume ?? bootVolume).normalize('NFC')
-  return name ? { volume: name, id: name } : null
+  const name = (volume === null ? bootVolume : (volumeNames[volume] ?? '')).normalize('NFC')
+  if (!name) return null
+  return volumeOf(nml, name, bootVolume) ?? { volume: name, id: name }
 }
 
 function withCollectionEntry(
@@ -501,6 +519,7 @@ export function applyTraktorEdits(
   allOps: (EditOp | TrackOp)[],
   bootVolume: string,
   now: Date = new Date(),
+  volumeNames: Readonly<Record<string, string>> = {},
 ): { nml: string; outcomes: Map<string, OpOutcome>; added: string[]; warnings: string[] } {
   const added: string[] = []
   const index = traktorCollectionIndex(read, bootVolume)
@@ -515,7 +534,7 @@ export function applyTraktorEdits(
     if (op.kind !== 'track' || !op.meta || !takesTracks) continue
     if (keyOfTrack(op, index)) continue
     const volume = locationOf(op.path).volume
-    if (!disks.has(volume)) disks.set(volume, diskOf(read, volume, bootVolume))
+    if (!disks.has(volume)) disks.set(volume, diskOf(read, volume, bootVolume, volumeNames))
     const disk = disks.get(volume)
     if (!disk) diskless.add(op.id)
     const entry = disk && collectionEntry(op.path, op.meta, disk, eol, now)

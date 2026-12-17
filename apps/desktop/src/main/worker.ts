@@ -178,8 +178,16 @@ export async function runTraktorBatchPlan(
   ops: QueueOp[],
   bootVolume: string,
   now: Date,
+  volumeNames: Record<string, string>,
 ): Promise<TraktorBatchPlan> {
-  const plan = await onCollectionThread({ type: 'traktorBatchPlan', nml, ops, bootVolume, now })
+  const plan = await onCollectionThread({
+    type: 'traktorBatchPlan',
+    nml,
+    ops,
+    bootVolume,
+    now,
+    volumeNames,
+  })
   return plan as TraktorBatchPlan
 }
 

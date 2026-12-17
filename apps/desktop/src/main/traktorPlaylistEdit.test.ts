@@ -514,6 +514,7 @@ describe('playlists chosen in the editor for a track', () => {
       ],
       'HD',
       now,
+      { USB: 'USB' },
     )
     expect(outcome(outcomes)).toMatchObject({ applied: true, notices: [] })
     expect(nml).toContain(
@@ -530,6 +531,7 @@ describe('playlists chosen in the editor for a track', () => {
       [track({ path: '/Volumes/Public/Music/z.flac', meta: loveYa, add: true })],
       'HD',
       now,
+      { Public: 'Public' },
     )
     expect(nml).toContain(
       '<LOCATION DIR="/:Music/:" FILE="z.flac" VOLUME="Public" VOLUMEID="Public"></LOCATION>',
@@ -543,6 +545,7 @@ describe('playlists chosen in the editor for a track', () => {
       [track({ path: '/Volumes/Cafe\u0301/z.flac', meta: loveYa, add: true })],
       'HD',
       now,
+      { 'Cafe\u0301': 'Cafe\u0301' },
     )
     expect(nml).toContain('VOLUME="Caf\u00e9" VOLUMEID="Caf\u00e9"')
   })
@@ -558,6 +561,40 @@ describe('playlists chosen in the editor for a track', () => {
     expect(nml).toContain(
       '<LOCATION DIR="/:Users/:dj/:" FILE="z.flac" VOLUME="Macintosh HD" VOLUMEID="Macintosh HD"></LOCATION>',
     )
+  })
+
+  // macOS mounts a second disk named USB, or one behind a stale folder, as «USB 1»: an entry
+  // under the mount's name is lost in Traktor when the disk mounts as /Volumes/USB again.
+  it('names a disk mounted under another folder name by its volume name, with the id the collection gives it', () => {
+    const doc = DOC.replace(
+      'FILE="c.mp3" VOLUME="HD" VOLUMEID="v"',
+      'FILE="c.mp3" VOLUME="USB" VOLUMEID="a1b2"',
+    )
+    const { nml } = applyTraktorEdits(
+      doc,
+      [track({ path: '/Volumes/USB 1/z.flac', meta: loveYa, add: true })],
+      'HD',
+      now,
+      { 'USB 1': 'USB' },
+    )
+    expect(nml).toContain('FILE="z.flac" VOLUME="USB" VOLUMEID="a1b2"')
+    expect(nml).not.toContain('USB 1')
+  })
+
+  // A guessed name is a disk Traktor does not know: the track is refused for its disk.
+  it('refuses a track on a disk whose volume name could not be read, for its disk', () => {
+    const { nml, outcomes } = applyTraktorEdits(
+      DOC,
+      [track({ path: '/Volumes/USB 1/z.flac', meta: loveYa, add: true })],
+      'HD',
+      now,
+      {},
+    )
+    expect(outcome(outcomes)).toMatchObject({
+      applied: false,
+      notices: [{ code: 'disk-unknown' }],
+    })
+    expect(nml).toBe(DOC)
   })
 
   it('keeps copying the id of a disk the collection already names', () => {

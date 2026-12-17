@@ -244,6 +244,7 @@ import { followingAll, librarySizeFollower } from './librarySizeFollow'
 import { serialLibraryFlush } from './libraryTagSync'
 import { registerListReviewIpc } from './listReviewIpc'
 import { listReviewDeps } from './listReviewWiring'
+import { macVolumeName } from './macVolumeName'
 import { registerMatchingIpc } from './matchingIpc'
 import { createMatchingStore, followConversion } from './matchingStore'
 import { createMediaAccess } from './mediaAccess'
@@ -1022,7 +1023,12 @@ const programQueues = {
         collection: traktorWritePath,
         configured: () => getSettings().traktorNmlPath,
         applyBatch: (nml, ops, ensureClosed, stillQueued) =>
-          applyTraktorBatch(nml, ops, { ensureClosed, stillQueued, session: sessions.traktor }),
+          applyTraktorBatch(nml, ops, {
+            ensureClosed,
+            stillQueued,
+            session: sessions.traktor,
+            volumeName: (mount) => macVolumeName(join('/Volumes', mount)),
+          }),
         repoint: async (nml, patches) => {
           let write: TraktorWrite = 'failed'
           const results = await syncQueuedPatches(
@@ -3215,6 +3221,7 @@ function registerIpc(): void {
         platform: process.platform,
         volumes: '/Volumes',
         seratoRoots,
+        volumeName: (mount) => macVolumeName(join('/Volumes', mount)),
         traktorNml: () => getSettings().traktorNmlPath,
         engineLibraryDir: () => getSettings().engineLibraryDir,
         virtualdjRoots,

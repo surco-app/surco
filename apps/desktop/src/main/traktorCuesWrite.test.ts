@@ -463,6 +463,54 @@ describe('applyTraktorBatch', () => {
     expect(await readFile(file, 'utf8')).toContain(`KEY="${KEY}"`)
   })
 
+  // macOS mounts a second disk named USB as «USB 1»: Traktor names the disk by its own name,
+  // read once per disk before the collection is worked out on its thread.
+  it('names a new track’s disk by its volume name, asking once per disk', async () => {
+    const file = await onDisk(
+      doc.replace(
+        '</COLLECTION></NML>',
+        '</COLLECTION><PLAYLISTS><NODE TYPE="FOLDER" NAME="$ROOT"><SUBNODES COUNT="0"></SUBNODES></NODE></PLAYLISTS></NML>',
+      ),
+    )
+    const volumeName = vi.fn(async (mount: string) => (mount === 'USB 1' ? 'USB' : null))
+    let written = ''
+    const track = (id: string, path: string): TrackOp => ({
+      id,
+      kind: 'track',
+      path,
+      label: id,
+      facts: null,
+      meta: rekordboxMetaFrom({ ...emptyMetadata(), artist: 'Danny Gibson', title: id }),
+      add: true,
+      wanted: [],
+      known: [],
+      stamps: {},
+    })
+    // The write is refused so nothing touches the audio files, which name a real mount.
+    await applyTraktorBatch(
+      file,
+      [
+        track('a', '/Volumes/USB 1/a.flac'),
+        track('b', '/Volumes/USB 1/b.flac'),
+        track('c', '/Volumes/Gone/c.flac'),
+      ],
+      {
+        session,
+        ensureClosed: async () => true,
+        bootVolume: 'Macintosh HD',
+        volumeName,
+        write: async (_path, text) => {
+          written = text
+          return 'write-failed' as const
+        },
+      },
+    )
+    expect(written).toContain('FILE="a.flac" VOLUME="USB" VOLUMEID="USB"')
+    expect(written).toContain('FILE="b.flac" VOLUME="USB" VOLUMEID="USB"')
+    expect(written).not.toContain('c.flac')
+    expect(volumeName.mock.calls.map(([mount]) => mount).sort()).toEqual(['Gone', 'USB 1'])
+  })
+
   // Measured 29/10/2026 with Traktor Play 4.5.1: a track Surco added to the collection
   // showed no cover, loaded and analysed or not, while the same file imported by Traktor
   // did. Traktor only builds a cover for a file it finds newer than the collection it

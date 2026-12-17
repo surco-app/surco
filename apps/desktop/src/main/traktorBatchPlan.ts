@@ -144,6 +144,7 @@ export function planTraktorBatch(
   ops: QueueOp[],
   bootVolume: string,
   now: Date,
+  volumeNames: Record<string, string>,
 ): TraktorBatchPlan {
   const edits = applyTraktorEdits(
     text,
@@ -156,6 +157,8 @@ export function planTraktorBatch(
         op.kind !== 'analysis',
     ),
     bootVolume,
+    now,
+    volumeNames,
   )
   const blocks = new Map<string, { start: number; end: number; block: string }>()
   for (const e of findEntries(edits.nml)) {

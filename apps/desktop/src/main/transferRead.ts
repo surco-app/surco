@@ -23,7 +23,7 @@ export interface TransferReadDeps {
   leadOf: (program: DjProgram, file: string) => Promise<number | null>
   stat: (path: string) => Promise<unknown>
   // Whether the destination can add a file it does not hold yet, asked once per plan.
-  addsOn: (to: DjProgram) => Promise<(path: string) => AddRefusal | null>
+  addsOn: (to: DjProgram, paths: string[]) => Promise<(path: string) => AddRefusal | null>
   platform: string
 }
 
@@ -224,7 +224,7 @@ export async function readTransfer(
   ])
   const tracks: TransferSourceTrack[] = []
   const inDestination: TransferInput['inDestination'] = new Map()
-  const refusal = await deps.addsOn(to)
+  const refusal = await deps.addsOn(to, paths)
   for (const path of paths) {
     const sourceId = source.found.get(path)
     const cues = sourceId ? await deps.cues[from].trackCues(sourceId) : null
