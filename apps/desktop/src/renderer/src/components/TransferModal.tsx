@@ -243,6 +243,8 @@ function Summary({
 const BUTTON = 'press rounded-md px-3 py-1.5 text-section disabled:opacity-40'
 const PLAIN = `${BUTTON} hover:bg-[var(--color-hover)]`
 const PRIMARY = `${BUTTON} bg-[var(--color-accent)] px-4 text-[var(--color-on-accent)]`
+// The bottom-right button of every view, in the one place they take turns.
+const RIGHT_LABELS = ['transfer.start', 'transfer.background', 'transfer.close'] as const
 
 export function TransferModal({
   request,
@@ -259,7 +261,15 @@ export function TransferModal({
   store?: TransferStore
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
-  const state = useTransferState((s) => s, store)
+  const live = useTransferState((s) => s, store)
+  // Idle after a transfer only comes as the modal closes (Cerrar, Deshacer): it keeps showing
+  // that transfer while it fades out instead of flashing the choice back.
+  const [shown, setShown] = useState(live)
+  if (live !== shown && live.phase !== 'idle') setShown(live)
+  const state = live.phase === 'idle' && shown.phase !== 'idle' ? shown : live
+  // Started here, the tree stays beside the steps; reopened on a transfer under way, it shows
+  // nothing of that transfer's choice.
+  const [startedHere, setStartedHere] = useState(false)
   const [checked, setChecked] = useState<Set<string>>(
     () => new Set('playlistIds' in request ? request.playlistIds : []),
   )
@@ -287,6 +297,7 @@ export function TransferModal({
 
   const start = (): void => {
     if (!req || !plan) return
+    setStartedHere(true)
     store.dispatch({
       phase: 'reading',
       from: request.from,
@@ -319,6 +330,18 @@ export function TransferModal({
     onUndone?.()
     onClose()
   }
+
+  // Every label the place may hold sizes it, so the button beside it never moves.
+  const rightLabel = (key: (typeof RIGHT_LABELS)[number]): React.JSX.Element => (
+    <span data-testid="transfer-button-slot" className="grid justify-items-center">
+      {RIGHT_LABELS.filter((k) => k !== key).map((k) => (
+        <span key={k} aria-hidden="true" className="invisible col-start-1 row-start-1">
+          {tr(k)}
+        </span>
+      ))}
+      <span className="col-start-1 row-start-1">{tr(key)}</span>
+    </span>
+  )
 
   const undoError = undoFailed && (
     <p role="alert" className="text-xs text-danger">
@@ -411,9 +434,9 @@ export function TransferModal({
           data-testid="transfer-background"
           disabled={undoing}
           onClick={onClose}
-          className={`${BUTTON} bg-[var(--color-hover)]`}
+          className={`${BUTTON} bg-[var(--color-hover)] px-4`}
         >
-          {tr('transfer.background')}
+          {rightLabel('transfer.background')}
         </button>
       </>,
     )
@@ -508,7 +531,7 @@ export function TransferModal({
           onClick={close}
           className={PRIMARY}
         >
-          {tr('transfer.close')}
+          {rightLabel('transfer.close')}
         </button>
       </>,
     )
@@ -544,7 +567,7 @@ export function TransferModal({
           onClick={close}
           className={PRIMARY}
         >
-          {tr('transfer.close')}
+          {rightLabel('transfer.close')}
         </button>
       </>,
     )
@@ -579,7 +602,7 @@ export function TransferModal({
           onClick={start}
           className={PRIMARY}
         >
-          {tr('transfer.start')}
+          {rightLabel('transfer.start')}
         </button>
       </>,
     )
@@ -605,11 +628,14 @@ export function TransferModal({
         <ArrowRightLeft size={16} aria-hidden="true" />
         {tr('transfer.title', { program: LIBRARY_NAME[to] })}
       </h2>
-      {tree && state.phase === 'idle' ? (
+      {tree && (state.phase === 'idle' || startedHere) ? (
         <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-6 p-4">
           <div
             data-testid="transfer-tree"
-            className="flex min-h-0 flex-col rounded-lg bg-[var(--color-field)] px-3 py-2"
+            inert={state.phase !== 'idle'}
+            className={`flex min-h-0 flex-col rounded-lg bg-[var(--color-field)] px-3 py-2 ${
+              state.phase === 'idle' ? '' : 'opacity-60'
+            }`}
           >
             <CheckTree
               nodes={nodes}
@@ -618,7 +644,9 @@ export function TransferModal({
               wholeId={ALL_TRACKS_ID}
             />
           </div>
-          <div className="flex min-h-0 flex-col">{body}</div>
+          <div data-testid="transfer-column" className="flex min-h-0 flex-col">
+            {body}
+          </div>
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col px-4 pt-5 pb-4">{body}</div>

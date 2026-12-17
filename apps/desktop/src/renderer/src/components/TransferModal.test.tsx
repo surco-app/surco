@@ -306,6 +306,31 @@ describe('TransferModal choosing', () => {
     await act(async () => accept({ ok: true }))
   })
 
+  // The summary stays where the DJ read it: the steps take its place in the right column and
+  // the tree stays beside them, no longer to be ticked.
+  it('keeps the tree beside the steps after Llevar, locked', async () => {
+    transfer.start.mockImplementation(() => new Promise(() => {}))
+    const { store } = await show()
+    fireEvent.click(screen.getByTestId('transfer-start'))
+    act(() => store.dispatch({ phase: 'waiting', to: 'rekordbox', tracks: 3, copied: false }))
+    expect(screen.getByTestId('transfer-tree')).toHaveAttribute('inert')
+    expect(screen.getByTestId('transfer-column')).toContainElement(
+      screen.getByTestId('transfer-background'),
+    )
+  })
+
+  // Llevar, En segundo plano and Cerrar take turns in one place: the button keeps the width of
+  // the longest so the one beside it never moves.
+  it('reserves the longest of its labels in the bottom-right button', async () => {
+    await show()
+    const slot = within(screen.getByTestId('transfer-start')).getByTestId('transfer-button-slot')
+    for (const label of ['Llevar', 'En segundo plano', 'Cerrar'])
+      expect(slot).toHaveTextContent(label)
+    expect(screen.getByRole('button', { name: 'Llevar' })).toBe(
+      screen.getByTestId('transfer-start'),
+    )
+  })
+
   it('shows why main refused to start', async () => {
     transfer.start.mockResolvedValue({ ok: false, reason: 'busy' })
     await show()
@@ -544,6 +569,32 @@ describe('TransferModal after Llevar', () => {
     fireEvent.click(screen.getByTestId('transfer-close'))
     expect(onClose).toHaveBeenCalled()
     expect(store.getState().phase).toBe('idle')
+  })
+
+  // Reopened from the menu on a transfer under way, there is no choice of its own to show.
+  it('shows a transfer it did not start without a tree', async () => {
+    const store = createTransferStore()
+    store.dispatch({ phase: 'reading', from: 'traktor', to: 'rekordbox', tracks: 3 })
+    store.dispatch({ phase: 'waiting', to: 'rekordbox', tracks: 3, copied: false })
+    await show(PLAYLISTS, store)
+    expect(screen.queryByTestId('transfer-tree')).toBeNull()
+  })
+
+  // The modal fades out after it is told to close: the choice must not flash back meanwhile.
+  it.each([
+    ['Deshacer', 'transfer-undo'],
+    ['Cerrar', 'transfer-close'],
+  ])('keeps showing the result while it closes after %s', async (_label, button) => {
+    const store = createTransferStore()
+    done(store)
+    const { onClose } = await show(PLAYLISTS, store)
+    await act(async () => fireEvent.click(screen.getByTestId(button)))
+    expect(onClose).toHaveBeenCalled()
+    expect(store.getState().phase).toBe('idle')
+    expect(screen.getByTestId('transfer-done-tracks')).toBeInTheDocument()
+    expect(screen.queryByTestId('transfer-start')).toBeNull()
+    await settle()
+    expect(transfer.plan).not.toHaveBeenCalled()
   })
 
   it('names why a transfer failed', async () => {
