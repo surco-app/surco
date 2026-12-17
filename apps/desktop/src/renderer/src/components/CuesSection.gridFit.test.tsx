@@ -1474,7 +1474,14 @@ describe('Auto splitting a grid of one tempo', () => {
     setup(SPEEDS_UP)
     await pressed()
     expect(toldBy('cues-fit-grid')).toBe('split')
-    expect(screen.getByTestId('cue-detail-grid-shift')).toHaveTextContent('+20 ms')
+    // Zoomed in until the 20 ms the first stretch moved stands apart from the new lines.
+    while (screen.getByTestId('cue-zoom-in').hasAttribute('disabled') === false)
+      fireEvent.click(screen.getByTestId('cue-zoom-in'))
+    const old = screen.getAllByTestId('cue-detail-grid-before').map((l) => Number(l.dataset.ms))
+    expect(old.length).toBeGreaterThan(0)
+    for (const ms of old) expect(ms % 500).toBe(0)
+    // The stretches move it by different amounts along the track: no one figure is true.
+    expect(screen.queryByTestId('cue-detail-grid-shift')).toBeNull()
   })
 
   it('goes back to the grid of one tempo with one undo', async () => {

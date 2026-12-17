@@ -260,7 +260,7 @@ export function CueWaveDetail({
   // The grid Cuadrar replaced, as it was drawn, to judge the new lines against by eye. Only to
   // look at: placing, snapping and grabbing go by `grid`.
   // `moveMs`: the one move of a grid of one tempo kept at its tempo, null where it differs along
-  // the track.
+  // the track and no figure is told.
   gridBefore?: { beats: { ms: number; beat: number }[]; moveMs: number | null }
 }): React.JSX.Element {
   const { t } = useTranslation()
@@ -764,24 +764,9 @@ export function CueWaveDetail({
     }
     return shown
   }, [ghostOn, gridBefore, lo, hi, beatsShown, lines, drawnMs, span, stageWidth, apartPx])
-  // One figure where the fit moved a grid of one tempo, handed over with the grid. Otherwise the
-  // move differs along the track and no position pairs the beats for sure: the beat at the
-  // centre against its nearest old one, only while that is under a quarter of a beat.
-  const moveMs = (() => {
-    if (!gridBefore || gridGrab !== null) return null
-    if (gridBefore.moveMs !== null) return gridBefore.moveMs
-    const old = gridBefore.beats
-    const c = nearestBeat(beats, viewMs)
-    const centre = beats[c]
-    if (centre === undefined || old.length === 0 || beats.length < 2) return null
-    const period = c + 1 < beats.length ? beats[c + 1] - centre : centre - beats[c - 1]
-    const j = firstFrom(old, centre)
-    const near = [old[j - 1], old[j]]
-      .filter((b) => b !== undefined)
-      .reduce((x, y) => (Math.abs(y.ms - centre) < Math.abs(x.ms - centre) ? y : x))
-    const move = centre - near.ms
-    return Math.abs(move) < period / 4 ? move : null
-  })()
+  // A figure only where the fit moved a grid of one tempo and kept it, handed over with the grid.
+  // With another tempo or stretches the move differs along the track and the lines tell it.
+  const moveMs = gridBefore && gridGrab === null ? gridBefore.moveMs : null
   const syncLatest = useRef(sync)
   syncLatest.current = sync
   useLayoutEffect(() => syncLatest.current(false))

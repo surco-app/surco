@@ -3406,9 +3406,9 @@ discontinuo y atenuada y con la forma de la rejilla viva, con las muescas cortas
 línea entera solo en el primer golpe del compás, así que un compás movido un golpe se ve. No se
 dibuja la línea vieja que cae a menos de medio píxel de su línea nueva, ni con el zoom que deja
 solo una línea cada cuatro compases, ni con una línea de la rejilla en la mano. En la esquina de
-abajo a la derecha dice cuánto la movió («+46 ms»). Con un solo tempo igual antes y después, lo que
-se movió el ancla dentro del compás. Con otro tempo o tramos, lo del golpe del centro solo si es
-menos de un cuarto de golpe, y si no, nada. Sigue igual tras el guardado y la relectura de
+abajo a la derecha dice cuánto la movió («+46 ms»), solo con un mismo tempo antes y después, lo que
+se movió el ancla dentro del compás. Con otro tempo o tramos no hay cifra, porque el movimiento
+cambia a lo largo de la pista y lo cuentan las líneas. Sigue igual tras el guardado y la relectura de
 rekordbox, se va y vuelve con lo que dice el hueco (deshacer, rehacer, mover la rejilla a mano,
 Descartar, otra pista) y no cuenta para colocar cues ni para coger líneas (`gridBefore`,
 `CueWaveDetail.tsx`; `gridMoveMs`). Con «Otro tempo» o «Movería un cue» no se dibuja nada, porque

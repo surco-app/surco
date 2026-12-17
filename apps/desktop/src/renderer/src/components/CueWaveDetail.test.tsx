@@ -1985,13 +1985,17 @@ describe('CueWaveDetail grid before Cuadrar', () => {
   it('draws no old lines while a grid line is in hand', () => {
     setup({
       bars: 32,
-      gridBefore: before(shifted(200)),
+      gridBefore: before(shifted(-200), 200),
       gridDrag: { armed: false, onMove: vi.fn(), onEnd: vi.fn() },
     })
     expect(oldLines().length).toBeGreaterThan(0)
+    const shown = beforeMs()
     fireEvent.mouseDown(screen.getByTestId('cue-detail'), { button: 0, clientX: 200, altKey: true })
     expect(oldLines()).toHaveLength(0)
+    expect(shiftSaid()).toBeNull()
     fireEvent.mouseUp(window, { clientX: 200 })
+    expect(beforeMs()).toEqual(shown)
+    expect(shiftSaid()).toBe('+200 ms')
   })
 
   it('draws nothing of a grid before when there is none', () => {
@@ -2023,13 +2027,14 @@ describe('CueWaveDetail grid before Cuadrar', () => {
     expect(shiftSaid()).toBe('+12 ms')
   })
 
-  // With another tempo or other stretches the move differs along the track and no position
-  // pairs the beats for sure: the beat at the centre is told against its nearest old one only
-  // while that is under a quarter of a beat, and nothing past it, where it could be any beat.
-  it('says the move at the centre beat only while it is under a quarter of a beat', () => {
+  // With another tempo or other stretches the move differs along the track: a figure for the
+  // centre beat alone could read «+40 ms» where the lines stand a beat and 40 ms apart, and it
+  // came and went as the DJ scrubbed past a quarter of a beat. The lines tell it there.
+  it('says no figure where the tempo or the stretches differ, wherever the playhead is', () => {
     const slower = GRID.map((b, i) => ({ ...b, ms: i * 510 }))
     const { rerender } = setup({ bars: 8, playheadMs: bar(10), gridBefore: before(slower) })
-    expect(shiftSaid()).toBe('+110 ms')
+    expect(oldLines().length).toBeGreaterThan(0)
+    expect(shiftSaid()).toBeNull()
     rerender({ playheadMs: bar(32) })
     expect(shiftSaid()).toBeNull()
   })
