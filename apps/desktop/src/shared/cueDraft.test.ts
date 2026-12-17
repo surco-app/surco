@@ -20,6 +20,7 @@ import {
 import { CALLS_ONLY, type CueFlow, MIX_IN_3X64, MY_FLOW, ONE_AT_32 } from './cueFlows'
 import { callsFull, type ExistingCue, HOT_KINDS, validWantedSet } from './cueRules'
 import { CUE_SLOTS } from './cueSlots'
+import { gridBeats } from './gridEdit'
 import { TRAKTOR_SLOTS } from './traktorContent'
 
 const beats = Array.from({ length: 800 }, (_, i) => i * 500)
@@ -2038,6 +2039,32 @@ describe('relocate', () => {
       grid: stored,
     })
     expect(s.grid).toEqual(relocatedGrid(stored, pieces))
+  })
+
+  it('relocates a cue Auto already carried onto today’s audio from its stored beat, so it lands on its beat and moves once', () => {
+    const period = 60000 / 151
+    const onBeat = 200 + 251 * period
+    const today = { bpm: 151, anchorMs: 125 }
+    const autoed = run(
+      startDraft([{ id: 'a', ms: onBeat, kind: 1, color: 1 }], 'mine', [], stored),
+      {
+        type: 'fit-grid',
+        grid: today,
+        beats: gridBeats(today, 240000).map((b) => b.ms),
+      },
+    )
+    expect(autoed.cues[0].ms).toBeCloseTo(onBeat - 75, 6)
+    const s = run(autoed, { type: 'relocate', pieces, grid: stored })
+    expect(s.cues[0].ms).toBeCloseTo(onBeat - 75, 6)
+  })
+
+  it('does nothing when the draft is already relocated, since a second press would move everything again', () => {
+    const once = run(startDraft(cues, 'mine', ['l'], stored), {
+      type: 'relocate',
+      pieces,
+      grid: stored,
+    })
+    expect(run(once, { type: 'relocate', pieces, grid: stored })).toBe(once)
   })
 
   it('takes cues, grid and the relocation back with one undo, like any edit', () => {

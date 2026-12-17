@@ -600,13 +600,17 @@ function step(state: CueDraft, action: DraftAction, ctx: DraftContext): CueDraft
     return commit(state, moved, { edited: [...state.edited, ...keys] })
   }
   // The grid comes from the program, not the draft: one Auto or a hand edit already moved is
-  // replaced, never moved twice. Loops stay, since a save that moves one is refused whole.
+  // replaced, never moved twice. A cue on a beat of the draft's grid goes back to that beat of
+  // the program's grid first, since Auto may have carried it onto today's audio already. Loops
+  // stay, since a save that moves one is refused whole.
   if (action.type === 'relocate') {
-    const moved = state.cues.map((c) =>
-      state.locked.includes(c.key)
-        ? c
-        : { ...c, ms: Math.max(0, c.ms + shiftAt(c.ms, action.pieces)) },
-    )
+    if (state.relocated) return state
+    const moved = state.cues.map((c) => {
+      if (state.locked.includes(c.key)) return c
+      const stored =
+        (state.grid && carryOntoGrid(state.grid, action.grid, c.ms, SAME_POSITION_MS)) ?? c.ms
+      return { ...c, ms: Math.max(0, stored + shiftAt(stored, action.pieces)) }
+    })
     const keys = moved.filter((c, i) => c.ms !== state.cues[i].ms).map((c) => c.key)
     return commit(state, moved, {
       grid: relocatedGrid(action.grid, action.pieces),
