@@ -569,6 +569,29 @@ describe('libraryTracksIn', () => {
     expect(reads.filter((p) => p.endsWith('m.db'))).toHaveLength(1)
   })
 
+  // A transfer looks up thousands of new tracks at once, and resolving each file's real path
+  // in one go held Surco still: the rest of the app gets turns while they are looked up.
+  it('lets the rest of the app run while it looks up a long run of files', async () => {
+    const paths = Array.from({ length: 3000 }, (_, i) => `/Volumes/M/Music/new ${i}.mp3`)
+    const dir = await engine(...paths)
+    let turns = 0
+    let waiting = true
+    const tick = (): void => {
+      turns++
+      if (waiting) setImmediate(tick)
+    }
+    setImmediate(tick)
+    const seen: number[] = []
+    await libraryTracksIn('engine', { ...OFF, engine: dir }, paths, {
+      realPath: (p) => {
+        seen.push(turns)
+        return p
+      },
+    })
+    waiting = false
+    expect(seen.at(-1)).toBeGreaterThan(seen[0] + 1)
+  })
+
   it('reads only the program asked for, so marking a track in one program does not read the other four', async () => {
     const collection = await rekordbox('/Volumes/M/Music/a.mp3')
     const nml = await traktor('M', '/:Music/:', 'a.mp3')

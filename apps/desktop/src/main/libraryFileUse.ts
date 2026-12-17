@@ -405,6 +405,19 @@ type TracksOf = {
 // for the whole run of files. rekordbox and Traktor are asked once per file on the collection
 // thread, which keeps the parsed library while its file is unchanged, so only the first file
 // reads it.
+const PATHS_PER_TURN = 500
+
+// Each lookup resolves the file's real path on disk, so a transfer's thousands of new tracks
+// looked up in one go held Surco still: the rest of the app runs between groups of them.
+async function inTurns<T>(paths: string[], look: (path: string) => T): Promise<T[]> {
+  const out: T[] = []
+  for (const [i, path] of paths.entries()) {
+    if (i > 0 && i % PATHS_PER_TURN === 0) await new Promise((resolve) => setImmediate(resolve))
+    out.push(look(path))
+  }
+  return out
+}
+
 const TRACKS_OF: TracksOf = {
   rekordbox: async (collection, paths, options) => {
     const key = await rekordboxRawKey(collection)
@@ -425,7 +438,7 @@ const TRACKS_OF: TracksOf = {
       }))
       const find = engineRowFinder(libraryDir, rows)
       const key = pathKey(options)
-      return paths.map((path) => {
+      return await inTurns(paths, (path): Lookup => {
         const found = find(path, key)
         if (found.length > 1) return HELD_TWICE
         return found.length === 1 ? engineContentId(found[0].id) : undefined
@@ -442,7 +455,7 @@ const TRACKS_OF: TracksOf = {
   },
   serato: async (roots, paths, options) => {
     const find = fileFinder(await readSerato(roots, 'files', undefined), options)
-    return paths.map((path) => {
+    return inTurns(paths, (path) => {
       const found = find(path)
       return found ? `serato:${found}` : undefined
     })
@@ -452,7 +465,7 @@ const TRACKS_OF: TracksOf = {
       readVirtualdjLibrary(roots).songs.map((s) => s.path),
       options,
     )
-    return paths.map((path) => {
+    return inTurns(paths, (path) => {
       const found = find(path)
       return found ? `virtualdj:${found}` : undefined
     })
