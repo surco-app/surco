@@ -185,6 +185,26 @@ describe('applyTraktorBatch', () => {
     expect(write).not.toHaveBeenCalled()
   })
 
+  it('does not ask Traktor to close for a batch whose every op was taken out of the queue', async () => {
+    const file = await onDisk(doc)
+    const ensureClosed = vi.fn(async () => true)
+    const write = vi.fn(async () => null)
+    const wanted = [...asWanted(doc), { ms: 60000, kind: HOT_KINDS[2], color: 5 }]
+    const result = await applyTraktorBatch(file, [op(doc, wanted)], {
+      session,
+      ensureClosed,
+      stillQueued: () => false,
+      write,
+    })
+    expect(result).toMatchObject({
+      ok: true,
+      wrote: false,
+      outcomes: [{ id: 'op1', applied: false, reason: 'cancelled' }],
+    })
+    expect(ensureClosed).not.toHaveBeenCalled()
+    expect(write).not.toHaveBeenCalled()
+  })
+
   it('drops cue H, which has no Traktor button, and says so', async () => {
     const file = await onDisk(doc)
     const wanted = [...asWanted(doc), { ms: 60000, kind: HOT_KINDS[7], color: 5 }]

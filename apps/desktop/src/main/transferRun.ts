@@ -39,7 +39,7 @@ export type TransferUndo = RestoreResult | { ok: true; cancelled: true }
 export interface TransferRunDeps {
   queue: (program: DjProgram) => Pick<
     RekordboxQueue,
-    'enqueue' | 'queuedOps' | 'drop' | 'settled'
+    'enqueue' | 'queuedOps' | 'drop' | 'settled' | 'busy'
   > & {
     applyQuietly: () => void
     hold: (on: boolean) => void
@@ -68,6 +68,8 @@ export interface TransferRunner {
   undo(): Promise<TransferUndo>
   // Every apply of every program's queue, as queueSettled hears it.
   settled(program: DjProgram, result: QueueApply | 'threw'): Promise<void>
+  // Ops a discard of a program's queue dropped unwritten, as programQueue's discarded hears it.
+  discarded(program: DjProgram, ops: QueueOp[]): Promise<void>
 }
 
 type Role =
@@ -138,6 +140,8 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
   const newId = deps.newId ?? randomUUID
   let run: Run | null = null
   let last: { to: DjProgram; startedAt: number } | null = null
+  // The DJ discarded pass 1 before any of it was written: undo has nothing to restore.
+  let dropped = false
   // The hold keeps every pass under the one moment the transfer opened. It is let go while a
   // run is stuck, so the DJ's own writes meanwhile get their own copy, and taken again when it
   // goes on.
@@ -312,6 +316,28 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     })
   }
 
+  // Taken out of the queue first, so what waits cannot land on a copy put back.
+  const end = (r: Run): void => {
+    const queue = deps.queue(r.to)
+    for (const id of Object.keys(r.ops)) queue.drop(id)
+    run = null
+    last = { to: r.to, startedAt: r.startedAt }
+    save(null)
+    release(r.to)
+  }
+
+  // While every op of pass 1 is either still queued or just discarded, none of it was written.
+  const unwritten = (r: Run, gone: ReadonlySet<string> = new Set()): boolean => {
+    if (r.step !== 0 || !r.first) return false
+    const queued = new Set(
+      deps
+        .queue(r.to)
+        .queuedOps()
+        .map((op) => op.id),
+    )
+    return r.first.every((id) => queued.has(id) || gone.has(id))
+  }
+
   const send = async (r: Run, ops: QueueOp[]): Promise<void> => {
     run = r
     save(r)
@@ -421,6 +447,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     start: (plan, to) =>
       turn(async () => {
         if (run ?? load()) return 'busy'
+        dropped = false
         holdFor(to)
         const r: Run = {
           to,
@@ -483,31 +510,17 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     undo: () =>
       turn(async (): Promise<TransferUndo> => {
         const pending = run
+        if (!pending && dropped) {
+          dropped = false
+          return { ok: true, cancelled: true }
+        }
         // A batch being written still lists its ops as queued: wait for it to land or be
         // refused, so a write under way is never taken for one that has not begun.
         if (pending) await deps.queue(pending.to).settled()
-        // Taken out of the queue first, so what waits cannot land on the copy put back.
-        const end = (r: Run): void => {
-          const queue = deps.queue(r.to)
-          for (const id of Object.keys(r.ops)) queue.drop(id)
-          run = null
-          last = { to: r.to, startedAt: r.startedAt }
-          save(null)
-          release(r.to)
-        }
-        const cancel = (r: Run): TransferUndo => {
-          end(r)
+        if (pending && !pending.merged && unwritten(pending)) {
+          end(pending)
           last = null
           return { ok: true, cancelled: true }
-        }
-        if (pending?.step === 0 && pending.first && !pending.merged) {
-          const queued = new Set(
-            deps
-              .queue(pending.to)
-              .queuedOps()
-              .map((op) => op.id),
-          )
-          if (pending.first.every((id) => queued.has(id))) return cancel(pending)
         }
         const of = pending ?? last
         if (!of) return { ok: false, reason: 'not-found' }
@@ -534,5 +547,20 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
         }
         await settle(r, result.status === 'applied' ? result.outcomes : [])
       }),
+    discarded: (program, ops) => {
+      // Read when the discard happens: a batch being written then may have written some of
+      // what the discard took, so the run goes on and its outcomes tell.
+      const writing = deps.queue(program).busy()
+      return turn(async () => {
+        const r = run
+        if (!r || program !== r.to || writing) return
+        const gone = new Set(ops.map((op) => op.id))
+        if (!r.first?.some((id) => gone.has(id)) || !unwritten(r, gone)) return
+        end(r)
+        last = null
+        dropped = true
+        deps.emit({ phase: 'failed', reason: 'discarded' })
+      })
+    },
   }
 }

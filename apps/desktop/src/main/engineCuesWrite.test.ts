@@ -293,6 +293,24 @@ describe('applyEngineCuesBatch', () => {
     expect(slotsOf(dir)).toEqual(before)
   })
 
+  it('does not ask Engine DJ to close for a batch whose every op was taken out of the queue', async () => {
+    const dir = await library()
+    const before = slotsOf(dir)
+    const ensureClosed = vi.fn(async () => true)
+    const result = await applyEngineCuesBatch(
+      dir,
+      [op(dir, [UNTOUCHED, { ms: 24000, kind: 2, color: 42 }])],
+      deps({ ensureClosed, stillQueued: () => false }),
+    )
+    expect(result).toMatchObject({
+      ok: true,
+      wrote: false,
+      outcomes: [{ id: 'op1', applied: false, reason: 'cancelled' }],
+    })
+    expect(ensureClosed).not.toHaveBeenCalled()
+    expect(slotsOf(dir)).toEqual(before)
+  })
+
   it('reads the library again after Engine DJ quits, so what Engine saved on quitting is kept', async () => {
     const dir = await library()
     const savedOnQuit = () => {

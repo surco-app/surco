@@ -87,7 +87,10 @@ function setup(world: Partial<World> = {}, saved: { text: string | null } = { te
   const restore = vi.fn<TransferRunDeps['restore']>(async () => ({ ok: true }))
   let ids = 0
   let made = 0
-  const batch: { writing: Promise<void> } = { writing: Promise.resolve() }
+  const batch: { writing: Promise<void>; busy: boolean } = {
+    writing: Promise.resolve(),
+    busy: false,
+  }
   const deps: TransferRunDeps = {
     queue: () => ({
       enqueue: (ops) => {
@@ -100,6 +103,7 @@ function setup(world: Partial<World> = {}, saved: { text: string | null } = { te
         if (at !== -1) queued.splice(at, 1)
       },
       settled: () => batch.writing,
+      busy: () => batch.busy,
       applyQuietly,
       hold,
     }),
@@ -643,6 +647,79 @@ describe('createTransferRunner', () => {
     expect(restore).not.toHaveBeenCalled()
     expect(queued.map((op) => op.id)).toContain('dj')
     expect(queued).toHaveLength(3)
+  })
+
+  it('ends a transfer whose pass 1 the DJ discarded from the queue, and undo then tells it was cancelled', async () => {
+    const saved = { text: null as string | null }
+    const { runner, queued, hold, restore, events } = setup({ running: true }, saved)
+    await runner.start(plan(), 'rekordbox')
+    const dropped = queued.splice(0)
+    await runner.discarded('rekordbox', dropped)
+    expect(events.at(-1)).toEqual({ phase: 'failed', reason: 'discarded' })
+    expect(hold).toHaveBeenLastCalledWith(false)
+    expect(JSON.parse(saved.text ?? '{}').run).toBeNull()
+    await expect(runner.undo()).resolves.toEqual({ ok: true, cancelled: true })
+    expect(restore).not.toHaveBeenCalled()
+    await expect(runner.start(plan(), 'rekordbox')).resolves.toBe('started')
+  })
+
+  it('takes the rest of pass 1 out of the queue when the DJ discarded part of it', async () => {
+    const { runner, queued, events } = setup({ running: true })
+    await runner.start(plan(), 'rekordbox')
+    const [first] = queued.splice(0, 1)
+    await runner.discarded('rekordbox', [first])
+    expect(events.at(-1)).toEqual({ phase: 'failed', reason: 'discarded' })
+    expect(queued).toEqual([])
+  })
+
+  it('goes on with a transfer when a discard comes after part of pass 1 was written', async () => {
+    const saved = { text: null as string | null }
+    const { runner, queued, events } = setup({ copies: [copyAt('first', 2000)] }, saved)
+    await runner.start(plan(), 'rekordbox')
+    const [written, ...rest] = queued.splice(0)
+    queued.push(...rest)
+    await runner.settled('rekordbox', {
+      status: 'applied',
+      tracks: 1,
+      changes: 0,
+      notices: [],
+      written: [],
+      outcomes: [{ id: written.id, applied: true, notices: [] }],
+    })
+    await runner.discarded('rekordbox', queued.splice(0))
+    expect(events).not.toContainEqual({ phase: 'failed', reason: 'discarded' })
+    expect(JSON.parse(saved.text ?? '{}').run).not.toBeNull()
+  })
+
+  // A batch under way may have written some of what the discard took.
+  it('goes on with a transfer discarded while a batch was being written', async () => {
+    const saved = { text: null as string | null }
+    const { runner, queued, events, batch } = setup({}, saved)
+    await runner.start(plan(), 'rekordbox')
+    batch.busy = true
+    await runner.discarded('rekordbox', queued.splice(0))
+    expect(events).not.toContainEqual({ phase: 'failed', reason: 'discarded' })
+    expect(JSON.parse(saved.text ?? '{}').run).not.toBeNull()
+  })
+
+  it('ignores a discard of another program or of ops that are not its own', async () => {
+    const saved = { text: null as string | null }
+    const { runner, queued, events } = setup({ running: true }, saved)
+    await runner.start(plan(), 'rekordbox')
+    await runner.discarded('traktor', [...queued])
+    const dj: QueueOp = {
+      id: 'dj',
+      kind: 'cues',
+      contentId: 'z',
+      path: '/m/z.mp3',
+      label: 'z',
+      wanted: [],
+      fingerprint: 'f',
+    }
+    await runner.discarded('rekordbox', [dj])
+    expect(events).not.toContainEqual({ phase: 'failed', reason: 'discarded' })
+    expect(queued).toHaveLength(2)
+    expect(JSON.parse(saved.text ?? '{}').run).not.toBeNull()
   })
 
   // Ops gone from the queue may have been written with the outcome not heard yet, so a

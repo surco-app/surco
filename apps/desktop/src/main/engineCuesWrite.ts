@@ -268,9 +268,16 @@ async function writeEngineCuesBatch(
   ops: QueueOp[],
   deps: EngineCuesWriteDeps,
 ): Promise<BatchResult> {
+  // An op taken out of the queue after the queue handed it over (an undo) is left out, both
+  // before asking Engine DJ to close and again once it has.
+  const queuedNow = (): QueueOp[] =>
+    ops.filter((op) => !deps.stillQueued || deps.stillQueued(op.id))
   const inOrder = (outcomes: Map<string, OpOutcome>): OpOutcome[] =>
-    ops.map((op) => outcomes.get(op.id) as OpOutcome)
-  const first = await openPlanned(dbPath, ops)
+    ops.map(
+      (op) =>
+        outcomes.get(op.id) ?? { id: op.id, applied: false, reason: 'cancelled', notices: [] },
+    )
+  const first = await openPlanned(dbPath, queuedNow())
   if (!first) return { ok: false, reason: 'unreadable' }
   first.db.close()
   if (first.planned.length === 0)
@@ -285,17 +292,10 @@ async function writeEngineCuesBatch(
   }
   // Engine DJ saves the library on its way out, so what was read above is out of date once
   // it quits: the batch is worked out again on what it left, which also catches pads the
-  // DJ changed in Engine meanwhile. An op taken out of the queue while Engine closed (an undo)
-  // is left out.
-  const dropped = ops.filter((op) => deps.stillQueued && !deps.stillQueued(op.id))
-  const fresh = await openPlanned(
-    dbPath,
-    ops.filter((op) => !dropped.includes(op)),
-  )
+  // DJ changed in Engine meanwhile.
+  const fresh = await openPlanned(dbPath, queuedNow())
   if (!fresh) return { ok: false, reason: 'unreadable' }
   const { db, outcomes, planned } = fresh
-  for (const op of dropped)
-    outcomes.set(op.id, { id: op.id, applied: false, reason: 'cancelled', notices: [] })
   try {
     if (planned.length === 0) return { ok: true, wrote: false, outcomes: inOrder(outcomes) }
     try {
