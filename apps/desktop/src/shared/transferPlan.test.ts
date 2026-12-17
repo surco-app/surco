@@ -166,6 +166,19 @@ describe('planTransfer', () => {
     expect(plan.warnings.missing).toEqual([])
   })
 
+  // The file is there and the source holds it; sending the DJ to look for it on disk would be
+  // wrong.
+  it('a track whose cues could not be read is listed as unreadable, not missing', () => {
+    const plan = planTransfer(
+      input({
+        tracks: [track('/m/a.mp3', { cues: null, unreadable: true, leadFrom: null, leadTo: null })],
+      }),
+    )
+    expect(plan.warnings.unreadable).toEqual(['/m/a.mp3'])
+    expect(plan.warnings.missing).toEqual([])
+    expect(plan.counts.tracks).toBe(0)
+  })
+
   it('a missing file is listed and not planned', () => {
     const plan = planTransfer(
       input({ tracks: [track('/m/gone.mp3', { cues: null, leadFrom: null, leadTo: null })] }),

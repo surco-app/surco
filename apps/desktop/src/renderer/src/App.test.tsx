@@ -2580,6 +2580,7 @@ describe('App Traktor cues', () => {
       tracks: 2,
       playlists: 1,
       notFound: [],
+      unreadable: [],
       refused: [],
       refusedPlaylists: [],
     })

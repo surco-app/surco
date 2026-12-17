@@ -4273,7 +4273,9 @@
       "calls_one": "{{count}} CALL es queda fora",
       "calls_other": "{{count}} CALL es queden fora",
       "slots_one": "{{count}} hot cue no hi cap a {{program}}",
-      "slots_other": "{{count}} hot cues no hi caben a {{program}}"
+      "slots_other": "{{count}} hot cues no hi caben a {{program}}",
+      "unreadable_one": "{{count}} no s'ha pogut llegir",
+      "unreadable_other": "{{count}} no s'han pogut llegir"
     },
     "cancel": "Cancel·lar",
     "start": "Portar",
@@ -4284,7 +4286,8 @@
       "read": "Llegit de {{program}}",
       "reading": "Llegint {{program}}",
       "backup": "Còpia de seguretat de {{program}}",
-      "write": "S'escriu en tancar {{program}}"
+      "write": "S'escriu en tancar {{program}}",
+      "writing": "Escrivint a {{program}}"
     },
     "done": {
       "tracks_one": "{{count}} pista a {{program}}",

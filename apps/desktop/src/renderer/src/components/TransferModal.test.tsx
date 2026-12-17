@@ -39,7 +39,7 @@ const plan = (over: Partial<TransferPlan> = {}): TransferPlan => ({
   added: [],
   playlists: [],
   counts: { tracks: 8012, existing: 7796, added: 216, playlists: 31 },
-  warnings: { missing: [], ambiguous: [], noGrid: [], calls: 0, slots: 0 },
+  warnings: { missing: [], unreadable: [], ambiguous: [], noGrid: [], calls: 0, slots: 0 },
   ...over,
 })
 
@@ -154,6 +154,7 @@ describe('TransferModal choosing', () => {
       plan({
         warnings: {
           missing: ['/m/Gone.mp3'],
+          unreadable: ['/m/Locked.mp3'],
           ambiguous: ['/m/Twin.mp3', '/m/Twin2.mp3'],
           noGrid: [],
           calls: 312,
@@ -165,6 +166,7 @@ describe('TransferModal choosing', () => {
     expect(screen.getByTestId('transfer-warning-missing')).toHaveTextContent(
       '1 no se encuentra en el disco',
     )
+    expect(screen.getByTestId('transfer-warning-unreadable')).toHaveTextContent('1 no se pudo leer')
     expect(screen.getByTestId('transfer-warning-ambiguous')).toHaveTextContent(
       '2 repetidas en rekordbox',
     )
@@ -239,7 +241,7 @@ describe('TransferModal after Llevar', () => {
   it('waiting shows no progress bar', async () => {
     const store = createTransferStore()
     store.dispatch({ phase: 'reading', from: 'traktor', to: 'rekordbox', tracks: 8012 })
-    store.dispatch({ phase: 'waiting', to: 'rekordbox', tracks: 8012 })
+    store.dispatch({ phase: 'waiting', to: 'rekordbox', tracks: 8012, copied: false })
     const { onClose } = await show(PLAYLISTS, store)
     expect(transfer.plan).not.toHaveBeenCalled()
     const modal = screen.getByTestId('transfer-modal')
@@ -252,11 +254,27 @@ describe('TransferModal after Llevar', () => {
     expect(store.getState().phase).toBe('waiting')
   })
 
+  // Ticked before the first write settled, the backup would promise a way back that may not
+  // exist yet; while writing, «al cerrar» would tell the DJ to close what is already closed.
+  it('ticks the backup only once it exists, and says it is writing while it writes', async () => {
+    const store = createTransferStore()
+    store.dispatch({ phase: 'reading', from: 'traktor', to: 'rekordbox', tracks: 3 })
+    store.dispatch({ phase: 'writing', to: 'rekordbox', tracks: 3, copied: false })
+    await show(PLAYLISTS, store)
+    const modal = screen.getByTestId('transfer-modal')
+    expect(screen.getByTestId('transfer-step-backup')).toHaveAttribute('data-done', 'false')
+    expect(modal).toHaveTextContent('Escribiendo en rekordbox')
+    expect(modal).not.toHaveTextContent('Se escribe al cerrar')
+    act(() => store.dispatch({ phase: 'waiting', to: 'rekordbox', tracks: 3, copied: true }))
+    expect(screen.getByTestId('transfer-step-backup')).toHaveAttribute('data-done', 'true')
+    expect(modal).toHaveTextContent('Se escribe al cerrar rekordbox')
+  })
+
   // Closing by Esc or the backdrop while waiting is the same as En segundo plano.
   it('the backdrop while waiting leaves the transfer going', async () => {
     const store = createTransferStore()
     store.dispatch({ phase: 'reading', from: 'traktor', to: 'rekordbox', tracks: 3 })
-    store.dispatch({ phase: 'waiting', to: 'rekordbox', tracks: 3 })
+    store.dispatch({ phase: 'waiting', to: 'rekordbox', tracks: 3, copied: false })
     const { onClose } = await show(PLAYLISTS, store)
     fireEvent.click(screen.getByTestId('transfer-backdrop'))
     fireEvent.keyDown(document, { key: 'Escape' })
@@ -269,7 +287,7 @@ describe('TransferModal after Llevar', () => {
     transfer.undo.mockResolvedValue({ ok: true, cancelled: true })
     const store = createTransferStore()
     store.dispatch({ phase: 'reading', from: 'traktor', to: 'rekordbox', tracks: 3 })
-    store.dispatch({ phase: 'waiting', to: 'rekordbox', tracks: 3 })
+    store.dispatch({ phase: 'waiting', to: 'rekordbox', tracks: 3, copied: false })
     const { onClose } = await show(PLAYLISTS, store)
     await act(async () => fireEvent.click(screen.getByTestId('transfer-cancel')))
     expect(transfer.undo).toHaveBeenCalled()
@@ -282,7 +300,7 @@ describe('TransferModal after Llevar', () => {
     transfer.undo.mockResolvedValue({ ok: true, cancelled: true, kept: 2 })
     const store = createTransferStore()
     store.dispatch({ phase: 'reading', from: 'traktor', to: 'rekordbox', tracks: 3 })
-    store.dispatch({ phase: 'waiting', to: 'rekordbox', tracks: 3 })
+    store.dispatch({ phase: 'waiting', to: 'rekordbox', tracks: 3, copied: false })
     const { onClose } = await show(PLAYLISTS, store)
     await act(async () => fireEvent.click(screen.getByTestId('transfer-cancel')))
     expect(onClose).not.toHaveBeenCalled()
@@ -299,7 +317,7 @@ describe('TransferModal after Llevar', () => {
     transfer.undo.mockResolvedValue({ ok: false, reason: 'running' })
     const store = createTransferStore()
     store.dispatch({ phase: 'reading', from: 'traktor', to: 'rekordbox', tracks: 3 })
-    store.dispatch({ phase: 'waiting', to: 'rekordbox', tracks: 3 })
+    store.dispatch({ phase: 'waiting', to: 'rekordbox', tracks: 3, copied: false })
     const { onClose } = await show(PLAYLISTS, store)
     await act(async () => fireEvent.click(screen.getByTestId('transfer-cancel')))
     expect(onClose).not.toHaveBeenCalled()
@@ -312,7 +330,7 @@ describe('TransferModal after Llevar', () => {
     transfer.undo.mockImplementation(() => new Promise(() => {}))
     const store = createTransferStore()
     store.dispatch({ phase: 'reading', from: 'traktor', to: 'rekordbox', tracks: 3 })
-    store.dispatch({ phase: 'waiting', to: 'rekordbox', tracks: 3 })
+    store.dispatch({ phase: 'waiting', to: 'rekordbox', tracks: 3, copied: false })
     const { onClose } = await show(PLAYLISTS, store)
     fireEvent.click(screen.getByTestId('transfer-cancel'))
     expect(screen.getByTestId('transfer-background')).toBeDisabled()
@@ -328,6 +346,7 @@ describe('TransferModal after Llevar', () => {
       tracks: 8000,
       playlists: 31,
       notFound: ['/m/Spastik.mp3'],
+      unreadable: [],
       refused: [],
       refusedPlaylists: [],
       ...over,
@@ -353,6 +372,15 @@ describe('TransferModal after Llevar', () => {
     await act(async () => fireEvent.click(screen.getByTestId('transfer-undo')))
     expect(transfer.undo).toHaveBeenCalled()
     expect(onClose).toHaveBeenCalled()
+  })
+
+  it('tells apart the tracks it could not read from those that changed', async () => {
+    const store = createTransferStore()
+    done(store, { unreadable: ['/m/x.mp3', '/m/y.mp3'] })
+    await show(PLAYLISTS, store)
+    const modal = screen.getByTestId('transfer-modal')
+    expect(modal).toHaveTextContent('2 no se pudieron leer')
+    expect(modal).not.toHaveTextContent('cambiaron')
   })
 
   it('says what the destination changed meanwhile and kept', async () => {

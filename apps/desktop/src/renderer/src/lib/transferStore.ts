@@ -15,6 +15,8 @@ export interface TransferState {
   reason: string | null
   // The failure came after something reached the destination, so Deshacer is offered.
   wrote: boolean
+  // The backup undo puts back exists.
+  copied: boolean
   // Cancelled, the transfer's ops that took the place of the DJ's own queued changes stayed.
   kept: number
   // Here rather than in the modal, so App's Escape refuses to close it as the modal does.
@@ -37,6 +39,7 @@ const IDLE_TRANSFER: TransferState = {
   done: null,
   reason: null,
   wrote: false,
+  copied: false,
   kept: 0,
   undoing: false,
 }
@@ -49,7 +52,14 @@ function transferReducer(s: TransferState, a: TransferAction): TransferState {
       return { ...IDLE_TRANSFER, phase: 'reading', from: a.from, to: a.to, tracks: a.tracks }
     case 'waiting':
     case 'writing':
-      return { ...s, phase: a.phase, to: a.to, from: a.from ?? s.from, tracks: a.tracks }
+      return {
+        ...s,
+        phase: a.phase,
+        to: a.to,
+        from: a.from ?? s.from,
+        tracks: a.tracks,
+        copied: a.copied,
+      }
     case 'done':
       return { ...s, phase: 'done', to: a.to, done: a }
     case 'failed':

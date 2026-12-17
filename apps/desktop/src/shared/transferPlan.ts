@@ -35,6 +35,8 @@ export function travellingTree(
 export interface TransferSourceTrack {
   path: string
   cues: TrackCues | null
+  // The source holds the file but its cues could not be read.
+  unreadable?: true
   leadFrom: number | null
   leadTo: number | null
 }
@@ -67,6 +69,7 @@ export interface TransferPlan {
   counts: { tracks: number; existing: number; added: number; playlists: number }
   warnings: {
     missing: string[]
+    unreadable: string[]
     ambiguous: string[]
     noGrid: string[]
     calls: number
@@ -129,7 +132,7 @@ export function planTransfer(input: TransferInput): TransferPlan {
     added: [],
     playlists: [],
     counts: { tracks: 0, existing: 0, added: 0, playlists: input.playlists.length },
-    warnings: { missing: [], ambiguous: [], noGrid: [], calls: 0, slots: 0 },
+    warnings: { missing: [], unreadable: [], ambiguous: [], noGrid: [], calls: 0, slots: 0 },
   }
   const seen = new Set<string>()
   for (const source of input.tracks) {
@@ -137,6 +140,10 @@ export function planTransfer(input: TransferInput): TransferPlan {
     seen.add(source.path)
     if (input.ambiguous.has(source.path)) {
       plan.warnings.ambiguous.push(source.path)
+      continue
+    }
+    if (source.unreadable) {
+      plan.warnings.unreadable.push(source.path)
       continue
     }
     if (!source.cues) {

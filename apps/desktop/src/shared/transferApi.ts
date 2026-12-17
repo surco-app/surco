@@ -8,13 +8,22 @@ export const TRANSFER_UNDO = 'transfer:undo'
 export const TRANSFER_EVENT = 'transfer:event'
 
 export type TransferEvent =
-  | { phase: 'waiting' | 'writing'; to: DjProgram; from?: DjProgram; tracks: number }
+  // copied: the backup undo puts back exists, known once the first write settled.
+  | {
+      phase: 'waiting' | 'writing'
+      to: DjProgram
+      from?: DjProgram
+      tracks: number
+      copied: boolean
+    }
   | {
       phase: 'done'
       to: DjProgram
       tracks: number
       playlists: number
       notFound: string[]
+      // The file's tags, or its cues in the destination, could not be read.
+      unreadable: string[]
       refused: string[]
       refusedPlaylists: string[]
     }

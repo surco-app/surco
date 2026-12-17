@@ -54,7 +54,7 @@ const plan = (over: Partial<TransferPlan> = {}): TransferPlan => ({
   added: [{ path: '/m/b.mp3', wanted: [{ ms: 2000, kind: 2, color: null }], grid: GRID }],
   playlists: [],
   counts: { tracks: 2, existing: 1, added: 1, playlists: 0 },
-  warnings: { missing: [], ambiguous: [], noGrid: [], calls: 0, slots: 0 },
+  warnings: { missing: [], unreadable: [], ambiguous: [], noGrid: [], calls: 0, slots: 0 },
   ...over,
 })
 
@@ -236,7 +236,7 @@ describe('createTransferRunner', () => {
       gridFingerprint: 'grid-a',
     })
     expect(applyQuietly).toHaveBeenCalled()
-    expect(events).toEqual([{ phase: 'writing', to: 'rekordbox', tracks: 2 }])
+    expect(events).toEqual([{ phase: 'writing', to: 'rekordbox', tracks: 2, copied: false }])
   })
 
   // A playlist edit while the transfer waits writes its ops too, and must not do it under the
@@ -285,7 +285,7 @@ describe('createTransferRunner', () => {
   it('pass 2 waits for pass 1 to be applied', async () => {
     const { runner, enqueued, apply, events, w } = setup({ running: true })
     await runner.start(plan(), 'engine')
-    expect(events).toEqual([{ phase: 'waiting', to: 'engine', tracks: 2 }])
+    expect(events).toEqual([{ phase: 'waiting', to: 'engine', tracks: 2, copied: false }])
     await runner.settled('engine', { status: 'refused', reason: 'rekordbox-running' })
     await runner.settled('rekordbox', {
       status: 'applied',
@@ -296,7 +296,7 @@ describe('createTransferRunner', () => {
       outcomes: [],
     })
     expect(enqueued).toHaveLength(1)
-    expect(events).toEqual([{ phase: 'waiting', to: 'engine', tracks: 2 }])
+    expect(events).toEqual([{ phase: 'waiting', to: 'engine', tracks: 2, copied: false }])
     w.running = false
     await apply('engine')
     expect(enqueued).toHaveLength(2)
@@ -324,6 +324,7 @@ describe('createTransferRunner', () => {
       tracks: 2,
       playlists: 0,
       notFound: [],
+      unreadable: [],
       refused: [],
       refusedPlaylists: [],
     })
@@ -336,11 +337,41 @@ describe('createTransferRunner', () => {
     expect(events.at(-1)).toMatchObject({ phase: 'done', notFound: ['/m/b.mp3'], refused: [] })
   })
 
-  it('lists a new track whose cues the program cannot read as not found', async () => {
+  // The program holds the track: it is there, its cues just could not be read.
+  it('lists a new track whose cues the program cannot read as unreadable, not as not found', async () => {
     const { runner, apply, events } = setup({ noCues: ['new-/m/b.mp3'] })
     await runner.start(plan(), 'serato')
     await apply('serato')
-    expect(events.at(-1)).toMatchObject({ phase: 'done', notFound: ['/m/b.mp3'] })
+    expect(events.at(-1)).toMatchObject({
+      phase: 'done',
+      notFound: [],
+      unreadable: ['/m/b.mp3'],
+      refused: [],
+    })
+  })
+
+  // Nothing changed in the destination: the file's own tags could not be read.
+  it('lists a new track whose tags cannot be read as unreadable, not as changed', async () => {
+    const { runner, apply, events, deps } = setup()
+    deps.meta = async (path) => (path === '/m/b.mp3' ? null : META)
+    await runner.start(plan(), 'rekordbox')
+    await apply('rekordbox')
+    expect(events.at(-1)).toMatchObject({ phase: 'done', refused: [], unreadable: ['/m/b.mp3'] })
+  })
+
+  // The backup is only there once the first write settled; ticked before, it would promise a
+  // way back that may not exist.
+  it('tells the copy was taken only once the first write settled', async () => {
+    const { runner, apply, events } = setup({
+      copies: [copyAt('first', 2000)],
+    })
+    await runner.start(
+      plan({ playlists: [{ path: ['Peak'], tracks: ['/m/a.mp3'], replaces: false }] }),
+      'rekordbox',
+    )
+    expect(events.at(-1)).toMatchObject({ phase: 'writing', copied: false })
+    await apply('rekordbox')
+    expect(events.at(-1)).toMatchObject({ phase: 'writing', copied: true })
   })
 
   it('does not end pass 1 on an apply that began before its ops joined the queue', async () => {
@@ -355,7 +386,7 @@ describe('createTransferRunner', () => {
       outcomes: [],
     })
     expect(enqueued).toHaveLength(1)
-    expect(events).toEqual([{ phase: 'writing', to: 'rekordbox', tracks: 2 }])
+    expect(events).toEqual([{ phase: 'writing', to: 'rekordbox', tracks: 2, copied: false }])
   })
 
   it('leaves nothing to carry on at the next start once pass 2 could not read the library', async () => {
@@ -520,7 +551,7 @@ describe('createTransferRunner', () => {
     expect(next.hold).toHaveBeenCalledWith(true)
     expect(next.begin).toHaveBeenCalledWith('transfer', ['rekordbox'])
     expect(next.applyQuietly).toHaveBeenCalled()
-    expect(next.events).toEqual([{ phase: 'writing', to: 'rekordbox', tracks: 2 }])
+    expect(next.events).toEqual([{ phase: 'writing', to: 'rekordbox', tracks: 2, copied: false }])
     await next.apply('rekordbox')
     expect(next.enqueued[0]).toEqual([
       expect.objectContaining({ kind: 'cues', contentId: 'new-/m/b.mp3', path: '/m/b.mp3' }),
@@ -542,7 +573,9 @@ describe('createTransferRunner', () => {
     const next = setup({ library: first.w.library, running: true }, saved)
     next.queued.push(...first.queued)
     await next.runner.resume()
-    expect(next.events).toEqual([{ phase: 'waiting', to: 'rekordbox', from: 'traktor', tracks: 2 }])
+    expect(next.events).toEqual([
+      { phase: 'waiting', to: 'rekordbox', from: 'traktor', tracks: 2, copied: false },
+    ])
   })
 
   it('on the next start waits for pass 2 when its ops were queued before the quit', async () => {
@@ -554,7 +587,7 @@ describe('createTransferRunner', () => {
     next.queued.push(...first.queued)
     await next.runner.resume()
     expect(next.enqueued).toHaveLength(0)
-    expect(next.events).toEqual([{ phase: 'waiting', to: 'rekordbox', tracks: 2 }])
+    expect(next.events).toEqual([{ phase: 'waiting', to: 'rekordbox', tracks: 2, copied: false }])
     next.w.running = false
     await next.apply('rekordbox')
     expect(next.events.at(-1)).toMatchObject({ phase: 'done', tracks: 2, refused: [] })
@@ -593,6 +626,7 @@ describe('createTransferRunner', () => {
       tracks: 1,
       playlists: 0,
       notFound: [],
+      unreadable: [],
       refused: ['/m/a.mp3'],
       refusedPlaylists: [],
     })
@@ -649,7 +683,7 @@ describe('createTransferRunner', () => {
     expect(hold).toHaveBeenLastCalledWith(false)
     expect(JSON.parse(saved.text ?? '{}').run).toBeNull()
     await expect(runner.start(plan(), 'rekordbox')).resolves.toBe('started')
-    expect(events.at(-1)).toEqual({ phase: 'waiting', to: 'rekordbox', tracks: 2 })
+    expect(events.at(-1)).toEqual({ phase: 'waiting', to: 'rekordbox', tracks: 2, copied: false })
   })
 
   // One save and one broadcast for thousands of ops, and a force-quit while they go cannot

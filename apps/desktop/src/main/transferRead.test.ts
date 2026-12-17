@@ -323,6 +323,19 @@ describe('readTransfer', () => {
     expect(plan.added.map((t) => t.path)).toEqual(['/m/a.mp3'])
   })
 
+  it('a file the source holds but whose cues it cannot read is reported unreadable', async () => {
+    const deps = fakeDeps({ traktor })
+    deps.cues.traktor = {
+      trackCues: async (contentId) => (contentId === 'traktor:b' ? null : cuesOf(contentId)),
+    }
+    const plan = await readTransfer(
+      { from: 'traktor', to: 'rekordbox', paths: ['/m/a.mp3', '/m/b.mp3'] },
+      deps,
+    )
+    expect(plan.warnings.unreadable).toEqual(['/m/b.mp3'])
+    expect(plan.warnings.missing).toEqual([])
+  })
+
   it('a path selected twice is read once', async () => {
     const deps = fakeDeps({ traktor })
     const stat = vi.fn(deps.stat)

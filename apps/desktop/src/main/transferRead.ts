@@ -131,6 +131,7 @@ export async function readTransfer(
     tracks.push({
       path,
       cues,
+      ...(sourceId && !cues ? { unreadable: true as const } : {}),
       leadFrom: writes ? await deps.leadOf(from, path) : null,
       leadTo: writes ? await deps.leadOf(to, path) : null,
     })

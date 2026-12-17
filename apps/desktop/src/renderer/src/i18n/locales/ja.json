@@ -4273,7 +4273,9 @@
       "calls_one": "{{count}} 件の CALL は移せません",
       "calls_other": "{{count}} 件の CALL は移せません",
       "slots_one": "{{count}} 件のホットキューは {{program}} に入りきりません",
-      "slots_other": "{{count}} 件のホットキューは {{program}} に入りきりません"
+      "slots_other": "{{count}} 件のホットキューは {{program}} に入りきりません",
+      "unreadable_one": "{{count}} 件を読み込めませんでした",
+      "unreadable_other": "{{count}} 件を読み込めませんでした"
     },
     "cancel": "キャンセル",
     "start": "移す",
@@ -4284,7 +4286,8 @@
       "read": "{{program}} から読み込み済み",
       "reading": "{{program}} を読み込み中",
       "backup": "{{program}} のバックアップ",
-      "write": "{{program}} を閉じると書き込みます"
+      "write": "{{program}} を閉じると書き込みます",
+      "writing": "{{program}} に書き込み中"
     },
     "done": {
       "tracks_one": "{{program}} に {{count}} トラック",

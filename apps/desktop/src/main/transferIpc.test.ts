@@ -36,7 +36,7 @@ const planOf = (contentId: string): TransferPlan => ({
   added: [],
   playlists: [],
   counts: { tracks: 1, existing: 1, added: 0, playlists: 0 },
-  warnings: { missing: [], ambiguous: [], noGrid: [], calls: 0, slots: 0 },
+  warnings: { missing: [], unreadable: [], ambiguous: [], noGrid: [], calls: 0, slots: 0 },
 })
 
 function setup() {
@@ -116,6 +116,7 @@ describe('registerTransferIpc', () => {
       to: 'rekordbox',
       from: REQ.from,
       tracks: 1,
+      copied: false,
     })
   })
 

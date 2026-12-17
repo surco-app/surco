@@ -4273,7 +4273,9 @@
       "calls_one": "{{count}} CALL reste de côté",
       "calls_other": "{{count}} CALL restent de côté",
       "slots_one": "{{count}} hot cue ne rentre pas dans {{program}}",
-      "slots_other": "{{count}} hot cues ne rentrent pas dans {{program}}"
+      "slots_other": "{{count}} hot cues ne rentrent pas dans {{program}}",
+      "unreadable_one": "{{count}} illisible",
+      "unreadable_other": "{{count}} illisibles"
     },
     "cancel": "Annuler",
     "start": "Transférer",
@@ -4284,7 +4286,8 @@
       "read": "Lu depuis {{program}}",
       "reading": "Lecture de {{program}}",
       "backup": "Sauvegarde de {{program}}",
-      "write": "Écrit quand tu fermes {{program}}"
+      "write": "Écrit quand tu fermes {{program}}",
+      "writing": "Écriture dans {{program}}"
     },
     "done": {
       "tracks_one": "{{count}} morceau dans {{program}}",

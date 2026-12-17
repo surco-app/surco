@@ -89,6 +89,8 @@ interface Run {
   tracks: number
   made: number
   notFound: string[]
+  // Tracks whose tags, facts or destination cues could not be read; nothing changed there.
+  unreadable?: string[]
   refused: string[]
   refusedPlaylists: string[]
   // Playlist ops that left the queue with no outcome heard: the tree tells what they did.
@@ -245,12 +247,18 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     const ops: QueueOp[] = []
     const paths = r.added.map((t) => t.path)
     const there = paths.length > 0 ? await deps.tracksIn(r.to, paths) : null
+    // Not added in pass 1, so not there to take cues.
+    const notAdded = new Set([...r.refused, ...(r.unreadable ?? [])])
     for (const track of r.added) {
-      if (r.refused.includes(track.path)) continue
+      if (notAdded.has(track.path)) continue
       const contentId = there?.found.get(track.path)
-      const cues = contentId ? await deps.cues[r.to].trackCues(contentId) : null
-      if (!contentId || !cues) {
+      if (!contentId) {
         r.notFound.push(track.path)
+        continue
+      }
+      const cues = await deps.cues[r.to].trackCues(contentId)
+      if (!cues) {
+        unread(r, track.path)
         continue
       }
       const op = cuesOp(track, contentId, cues.fingerprint, cues.gridFingerprint)
@@ -271,6 +279,11 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
       ops.push(op)
     }
     return ops
+  }
+
+  const unread = (r: Run, path: string): void => {
+    if (!r.unreadable) r.unreadable = []
+    r.unreadable.push(path)
   }
 
   const refuse = (r: Run, name: string): void => {
@@ -321,6 +334,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
       to: r.to,
       ...(r.from ? { from: r.from } : {}),
       tracks: r.total ?? 0,
+      copied: r.copyId !== undefined,
     })
 
   // Whatever moment took it, as the queue pill or a cue save open their own: the oldest copy
@@ -354,6 +368,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
       tracks: r.tracks,
       playlists: r.made,
       notFound: r.notFound,
+      unreadable: r.unreadable ?? [],
       refused: r.refused,
       refusedPlaylists: r.refusedPlaylists,
     })
@@ -583,7 +598,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
         for (const track of plan.added) {
           const op = await trackOp(to, track.path)
           if (!op) {
-            r.refused.push(track.path)
+            unread(r, track.path)
             continue
           }
           r.ops[op.id] = { kind: 'track', path: track.path }

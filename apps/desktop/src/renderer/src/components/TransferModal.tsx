@@ -80,7 +80,7 @@ function failureText(reason: string, to: DjProgram, tr: TFunction): string {
   }
 }
 
-const LISTED = ['missing', 'ambiguous', 'noGrid'] as const
+const LISTED = ['missing', 'unreadable', 'ambiguous', 'noGrid'] as const
 const COUNTED = ['calls', 'slots'] as const
 
 function Line({
@@ -262,10 +262,20 @@ export function TransferModal({
     </>
   )
 
-  const step = (icon: LucideIcon, tone: string, text: string, spin = false): React.JSX.Element => {
+  const step = (
+    icon: LucideIcon,
+    tone: string,
+    text: string,
+    spin = false,
+    testId?: string,
+  ): React.JSX.Element => {
     const Icon = icon
     return (
-      <p className="flex items-center gap-2 text-section text-fg-muted">
+      <p
+        data-testid={testId}
+        data-done={testId ? String(icon === Check) : undefined}
+        className="flex items-center gap-2 text-section text-fg-muted"
+      >
         <Icon
           size={14}
           aria-hidden="true"
@@ -291,13 +301,25 @@ export function TransferModal({
               true,
             )
           : step(Check, 'text-good', tr('transfer.steps.read', { program: fromName }))}
-        {reading
-          ? step(Circle, 'text-fg-faint', tr('transfer.steps.backup', { program: toName }))
-          : step(Check, 'text-good', tr('transfer.steps.backup', { program: toName }))}
+        {state.copied
+          ? step(
+              Check,
+              'text-good',
+              tr('transfer.steps.backup', { program: toName }),
+              false,
+              'transfer-step-backup',
+            )
+          : step(
+              Circle,
+              'text-fg-faint',
+              tr('transfer.steps.backup', { program: toName }),
+              false,
+              'transfer-step-backup',
+            )}
         {state.phase === 'waiting'
           ? step(CirclePause, 'text-warn', tr('transfer.steps.write', { program: toName }))
           : state.phase === 'writing'
-            ? step(Loader2, 'text-accent', tr('transfer.steps.write', { program: toName }), true)
+            ? step(Loader2, 'text-accent', tr('transfer.steps.writing', { program: toName }), true)
             : step(Circle, 'text-fg-faint', tr('transfer.steps.write', { program: toName }))}
         {undoError}
       </div>,
@@ -346,6 +368,14 @@ export function TransferModal({
               open
               summary={tr('transfer.done.notFound', { count: d.notFound.length })}
               names={d.notFound.map(baseName)}
+            />
+          </div>
+        )}
+        {d.unreadable.length > 0 && (
+          <div className="text-xs text-fg-faint">
+            <Folded
+              summary={tr('transfer.warnings.unreadable', { count: d.unreadable.length })}
+              names={d.unreadable.map(baseName)}
             />
           </div>
         )}

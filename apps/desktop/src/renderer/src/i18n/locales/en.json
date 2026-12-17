@@ -4273,7 +4273,9 @@
       "calls_one": "{{count}} CALL left out",
       "calls_other": "{{count}} CALLs left out",
       "slots_one": "{{count}} hot cue doesn't fit in {{program}}",
-      "slots_other": "{{count}} hot cues don't fit in {{program}}"
+      "slots_other": "{{count}} hot cues don't fit in {{program}}",
+      "unreadable_one": "{{count}} couldn't be read",
+      "unreadable_other": "{{count}} couldn't be read"
     },
     "cancel": "Cancel",
     "start": "Take",
@@ -4284,7 +4286,8 @@
       "read": "Read from {{program}}",
       "reading": "Reading {{program}}",
       "backup": "Backup of {{program}}",
-      "write": "Written when you close {{program}}"
+      "write": "Written when you close {{program}}",
+      "writing": "Writing to {{program}}"
     },
     "done": {
       "tracks_one": "{{count}} track in {{program}}",
