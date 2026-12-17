@@ -97,6 +97,9 @@ export function GridFitControl({
   const height = folded ? 'h-6' : 'h-7'
   return (
     <span data-testid={`${testid}-control`} className="flex shrink-0 items-center gap-2">
+      {/* On the pair and not in the button: a disabled button takes no pointer, and the words
+          beside it are what the sentence explains. */}
+      {tooltip && <Tooltip label={label} />}
       <button
         type="button"
         data-testid={testid}
@@ -109,7 +112,6 @@ export function GridFitControl({
         // warning to act on, at the same weight, so the button keeps its width when it lights.
         className={`press relative flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-xs font-semibold text-fg-muted transition-colors enabled:hover:bg-[var(--color-hover)] [&:disabled:not([aria-busy=true])]:opacity-40 data-[needs-fix=true]:bg-[var(--color-accent)] data-[needs-fix=true]:enabled:hover:bg-[var(--color-accent)] data-[needs-fix=true]:text-[var(--color-on-accent)] ${height}`}
       >
-        {tooltip && <Tooltip label={label} />}
         <Glyph icon="grid" />
         <span data-testid={`${testid}-label`}>{tr('editor.cues.grid.fit')}</span>
       </button>

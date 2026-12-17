@@ -5,6 +5,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import i18n from '../i18n'
 import type { GridAdjustResult } from '../lib/gridAdjust'
 import { gridResultView } from '../lib/gridResultView'
+import { hoverTooltip } from '../test/tooltip'
 import { GridFitControl } from './GridFitControl'
 
 beforeAll(async () => {
@@ -118,5 +119,18 @@ describe('GridFitControl', () => {
     expect(screen.getByTestId('fit')).toBeDisabled()
     expect(screen.getByTestId('fit')).not.toHaveAttribute('aria-busy')
     expect(screen.getByTestId('fit-slot-words')).toHaveTextContent('Otro audio')
+  })
+
+  // A disabled button takes no pointer, so a tooltip inside it never shows. Other audio's way
+  // out, analysing the file again in the program, is in the sentence: it shows over the button
+  // and over the words beside it.
+  it.each([
+    ['button', 'fit'],
+    ['slot', 'fit-slot'],
+  ])('shows the whole sentence over the %s, also while the button is off', (_name, over) => {
+    const { view } = show({ otherAudio: true }, true, { disabled: true })
+    const control = screen.getByTestId('fit-control')
+    expect(control).toContainElement(screen.getByTestId(over))
+    expect(hoverTooltip(control)).toBe(view.sentence)
   })
 })
