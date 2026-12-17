@@ -144,6 +144,7 @@ import {
   keepAutoGridPressed,
   keepAutoMark,
   keepAutoMarkAnswered,
+  keepCueSaveRefused,
   keepDraft,
   keepPlayhead,
   keptAutoGridPressed,
@@ -155,6 +156,7 @@ import {
   settleCueFocus,
   unsavedCueTracks,
   useCueFocus,
+  useCueSaveRefused,
   useUnsavedCueTracks,
 } from '../lib/cueSession'
 import { recordCueEdits } from '../lib/cueTasteEdits'
@@ -2018,6 +2020,9 @@ function Editing({
     locked: state.locked.includes(c.key),
   }))
   const [saveFailed, setSaveFailed] = useState(false)
+  // A save the program turned down for this track, Save all's included, told whenever the
+  // track is opened until its draft is saved or discarded.
+  const refusedKept = useCueSaveRefused(cue.contentId)
   const { review } = useReviewReplaced()
   // A save mid jump lands it first, so what follows the save takes the landed draft and not
   // the one this render still holds.
@@ -2161,6 +2166,7 @@ function Editing({
         JSON.stringify(wantedOfDraft(current.cues)) === JSON.stringify(wantedOfDraft(shown.cues))
       )
         keepDraft(savedOn, draftKey, shown, ownTarget, ownBase)
+      keepCueSaveRefused(savedOn)
       return
     }
     // The track changed under the editor, by a save that went through the program's queue or
@@ -2173,6 +2179,7 @@ function Editing({
     const kept = keptDrafts().find((d) => d.contentId === savedOn)
     if (!kept || keptDraftKey(savedOn) !== key)
       keepDraft(savedOn, key, kept?.draft ?? shown, { ...target, fingerprint }, waiting ?? null)
+    keepCueSaveRefused(savedOn)
     if (savedOn === cue.contentId) onSaveRefused(savedOn)
   }
   // A failed save keeps the track in view, so its unsaved cues and the warning stay with it.
@@ -3635,7 +3642,7 @@ function Editing({
           {tr(copy.queuedStale)}
         </p>
       )}
-      {(saveFailed || saveRefused) && (
+      {(saveFailed || saveRefused || refusedKept) && (
         <p data-testid="cues-save-failed" className="mt-2 text-xs text-warn">
           {tr(copy.saveFailed)}
         </p>

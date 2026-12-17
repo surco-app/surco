@@ -10,6 +10,7 @@ import {
   forgetDraft,
   forgetDrafts,
   keepAutoMark,
+  keepCueSaveRefused,
   keepDraft,
   keepDrafts,
   keepPlayhead,
@@ -18,6 +19,7 @@ import {
   resetCueSession,
   subscribeCueDrafts,
   unsavedCueTracks,
+  useCueSaveRefused,
   useCueSessionFor,
 } from './cueSession'
 
@@ -26,6 +28,31 @@ const TARGET = { path: '/m/g.wav', label: 'Gowan', fingerprint: 'f0' }
 afterEach(resetCueSession)
 
 describe('cue session', () => {
+  // Discarded, the cues the program turned down are gone, and a draft started afresh was never
+  // sent: telling it as refused would send the DJ looking for a failure that is not there.
+  it('stops telling a refused save once its draft is discarded or saved', () => {
+    const draft = startDraft([{ ms: 1000, kind: 1, color: 22 }], 'mine')
+    keepDraft('103', 'k', draft, TARGET)
+    keepDraft('104', 'k', draft, TARGET)
+    keepCueSaveRefused('103')
+    keepCueSaveRefused('104')
+    const { result, rerender } = renderHook(({ id }) => useCueSaveRefused(id), {
+      initialProps: { id: '103' },
+    })
+    expect(result.current).toBe(true)
+    forgetDraft('103')
+    rerender({ id: '103' })
+    expect(result.current).toBe(false)
+    keepDraft('103', 'k', draft, TARGET)
+    rerender({ id: '103' })
+    expect(result.current).toBe(false)
+    rerender({ id: '104' })
+    expect(result.current).toBe(true)
+    forgetDrafts(['104'])
+    rerender({ id: '104' })
+    expect(result.current).toBe(false)
+  })
+
   it('gives back the draft kept for the same track and read, and none for another', () => {
     const draft = startDraft([{ ms: 1000, kind: 1, color: 22 }], 'mine')
     keepDraft('103', '103|f0|null', draft, TARGET)

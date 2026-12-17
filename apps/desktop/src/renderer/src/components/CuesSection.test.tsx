@@ -91,7 +91,7 @@ function setup(
   const undoRekordboxCues = vi.fn<Api['cues']['undo']>(async () => {})
   const rekordboxTrackCues = vi.fn<Api['cues']['trackCues']>(async (id) => {
     if (read instanceof Error) throw read
-    return saved.get(id) ?? read
+    return saved.get(id) ?? (read && { ...read, contentId: id })
   })
   const rekordboxQueuedCues = vi.fn<Api['cues']['queued']>(async () => {
     if (queued instanceof Error) throw queued
@@ -136,6 +136,7 @@ function setup(
     rekordboxQueuedCues,
     client,
     refuse: (contentId: string) => refusing.add(contentId),
+    take: (contentId: string) => refusing.delete(contentId),
   }
 }
 
@@ -321,6 +322,41 @@ describe('CuesSection', () => {
     expect(keptDrafts().find((d) => d.contentId === '104')?.draft.cues).toEqual([
       expect.objectContaining({ ms: bar(32), kind: 0 }),
     ])
+  })
+
+  // The list only marked the refused track unsaved, and opened, it read as cues not yet saved
+  // with no word that the program had turned them down.
+  it('tells a track of Save all the program refused once the DJ opens it, until it is saved', async () => {
+    keepDraft('104', '104|f0|null', startDraft([{ ms: bar(32), kind: 0, color: null }], 'mine'), {
+      path: '/m/h.wav',
+      label: 'Other',
+      fingerprint: 'f0',
+    })
+    const { saveRekordboxCues, client, refuse, take, changeTrack } = setup(READ, null, undefined, {
+      cues: {
+        liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
+          Object.fromEntries(
+            ids.map((id) => [id, { cues: READ.cues, fingerprint: READ.fingerprint }]),
+          ),
+        ),
+      },
+    })
+    refuse('104')
+    client.setQueryData(['rekordbox-track-cues', '104'], { ...READ, contentId: '104' })
+    await ready()
+    markAt(bar(64))
+    fireEvent.click(screen.getByTestId('cues-save-more'))
+    fireEvent.click(screen.getByTestId('cues-save-all'))
+    await screen.findByTestId('cues-save-failed')
+    await waitFor(() => expect(screen.getByTestId('cues-save-more')).toBeEnabled())
+    changeTrack({ contentId: '104', path: '/m/h.wav', label: 'Other' })
+    await ready()
+    expect(await screen.findByTestId('cues-save-failed')).toBeInTheDocument()
+    take('104')
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.queryByTestId('cues-save-failed')).toBeNull())
+    expect([...unsavedCueTracks()]).toEqual([])
   })
 
   it('hands over every track of Save all that it has read, so none of the lot is left behind', async () => {

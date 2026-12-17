@@ -62,6 +62,9 @@ const drafts = new Map<
   string,
   { draftKey: string; value: CueDraft; target: CueSaveTarget; base: QueuedCues | null }
 >()
+// Tracks whose kept draft the program refused to save. It lasts as long as the draft: saved
+// or discarded, there is nothing left that it turned down.
+const refusedSaves = new Set<string>()
 let marks: ReadonlyMap<string, AutoMark> = new Map()
 const answeredAutoMarks = new Set<string>()
 let adjusts: ReadonlyMap<string, GridAdjust> = new Map()
@@ -277,8 +280,22 @@ export function keepAutoFittedGrid(contentId: string, grid: EditableGrid): void 
   autoFitted.set(contentId, grid)
 }
 
+export function keepCueSaveRefused(contentId: string): void {
+  if (refusedSaves.has(contentId)) return
+  refusedSaves.add(contentId)
+  notify()
+}
+
+export function useCueSaveRefused(contentId: string): boolean {
+  return useSyncExternalStore(
+    subscribeCueDrafts,
+    () => refusedSaves.has(contentId) && drafts.has(contentId),
+  )
+}
+
 export function forgetDraft(contentId: string): void {
   autoGridPressed.delete(contentId)
+  refusedSaves.delete(contentId)
   if (drafts.delete(contentId)) changed()
 }
 
@@ -286,6 +303,7 @@ export function forgetDrafts(contentIds: string[]): void {
   let removed = false
   for (const contentId of contentIds) {
     autoGridPressed.delete(contentId)
+    refusedSaves.delete(contentId)
     if (drafts.delete(contentId)) removed = true
   }
   if (removed) changed()
@@ -417,6 +435,7 @@ export function onCueSessionReset(reset: () => void): void {
 export function resetCueSession(): void {
   for (const reset of resets) reset()
   drafts.clear()
+  refusedSaves.clear()
   autoGridPressed.clear()
   autoFitted.clear()
   playheads.clear()
