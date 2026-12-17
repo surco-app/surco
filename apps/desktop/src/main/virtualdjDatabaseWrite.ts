@@ -260,13 +260,19 @@ export function withVirtualdjSongRemoved(xml: string, path: string): string | nu
   return `${xml.slice(0, line + NL.length)}${xml.slice(end)}`
 }
 
-export function withVirtualdjSongAdded(
-  xml: string,
-  song: { path: string; size: number; title: string; artist: string; album: string; genre: string },
-): string | null {
-  if (!xml.includes(NL) || hasSong(xml, song.path)) return null
-  const at = xml.lastIndexOf(DATABASE_CLOSE)
-  if (at < 0) return null
+export interface NewVirtualdjSong {
+  path: string
+  size: number
+  title: string
+  artist: string
+  album: string
+  genre: string
+}
+
+export const virtualdjTakesSongs = (xml: string): boolean =>
+  xml.includes(NL) && xml.lastIndexOf(DATABASE_CLOSE) >= 0
+
+export function virtualdjSongBlock(song: NewVirtualdjSong): string {
   const tags = (
     [
       ['Author', song.artist],
@@ -278,11 +284,16 @@ export function withVirtualdjSongAdded(
     .filter(([, value]) => value !== '')
     .map(([name, value]) => ` ${name}="${escapeXml(value)}"`)
     .join('')
-  const block = [
+  return [
     ` <Song FilePath="${escapeXml(song.path)}" FileSize="${song.size}" Flag="268435456">`,
     `  <Tags${tags} />`,
     ` ${SONG_CLOSE}`,
     '',
   ].join(NL)
-  return `${xml.slice(0, at)}${block}${xml.slice(at)}`
+}
+
+// Songs go in at the end of the database, in the order given.
+export function withVirtualdjSongs(xml: string, blocks: string[]): string {
+  const at = xml.lastIndexOf(DATABASE_CLOSE)
+  return `${xml.slice(0, at)}${blocks.join('')}${xml.slice(at)}`
 }

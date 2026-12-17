@@ -3224,6 +3224,7 @@
     },
     "menu": {
       "addTo": "Añadir a playlist",
+      "takeTo": "Llevar a",
       "insertSeparator": "Insertar separador encima",
       "removeFrom": "Quitar de «{{name}}»",
       "removeSeparatorAbove": "Quitar el separador de encima"
@@ -3735,6 +3736,10 @@
     "applied_other": "Listo en rekordbox · {{count}} pistas",
     "appliedChanges_one": "Listo en rekordbox · {{count}} cambio",
     "appliedChanges_other": "Listo en rekordbox · {{count}} cambios",
+    "appliedPartly_one": "{{count}} pista en rekordbox. El resto no se pudo guardar",
+    "appliedPartly_other": "{{count}} pistas en rekordbox. El resto no se pudo guardar",
+    "appliedChangesPartly_one": "{{count}} cambio en rekordbox. El resto no se pudo guardar",
+    "appliedChangesPartly_other": "{{count}} cambios en rekordbox. El resto no se pudo guardar",
     "backupFailed": "No se pudo hacer la copia de rekordbox. Se volverá a intentar cuando lo cierres",
     "part": {
       "repoint": "nueva ruta",
@@ -3905,7 +3910,8 @@
       "playlists": "Antes de tus cambios de playlists de hoy",
       "restore": "Antes de restaurar",
       "tracks": "Antes de cambiar sus pistas o cues",
-      "lists": "Antes de cambiar sus listas"
+      "lists": "Antes de cambiar sus listas",
+      "transfer": "Antes de llevar a otro programa"
     },
     "show": "Ver copias",
     "hide": "Ocultar copias",
@@ -4176,6 +4182,12 @@
     "sidebar": "Mostrar barra lateral",
     "hideSidebar": "Ocultar barra lateral"
   },
+  "queuePill": {
+    "writingTracks_one": "Escribiendo {{count}} pista en {{program}}",
+    "writingTracks_other": "Escribiendo {{count}} pistas en {{program}}",
+    "writingChanges_one": "Escribiendo {{count}} cambio en {{program}}",
+    "writingChanges_other": "Escribiendo {{count}} cambios en {{program}}"
+  },
   "queueNotice": {
     "notAdded_one": "{{count}} pista no se añadió a {{program}}",
     "notAdded_other": "{{count}} pistas no se añadieron a {{program}}",
@@ -4208,6 +4220,7 @@
       "fileGone": "El archivo ya no está",
       "unreadable": "No se pudo leer el archivo",
       "listChanged": "Cambió en {{program}}",
+      "notWrittenIn": "No se pudo escribir en {{program}}",
       "listGone": "Ya no está en {{program}}",
       "otherDrive": "En otro disco",
       "originalKept": "{{program}} se queda el archivo original",
@@ -4256,5 +4269,65 @@
     "keepConverting": "Seguir convirtiendo",
     "keepExporting": "Seguir exportando",
     "saveFailed": "No se pudo guardar. Los cues siguen sin guardar"
+  },
+  "transfer": {
+    "title": "Llevar a {{program}}",
+    "tracks_one": "{{count}} pista",
+    "tracks_other": "{{count}} pistas",
+    "existing_one": "{{count}} ya está, sus cues se sustituyen",
+    "existing_other": "{{count}} ya están, sus cues se sustituyen",
+    "added_one": "{{count}} nueva en {{program}}",
+    "added_other": "{{count}} nuevas en {{program}}",
+    "playlists_one": "{{count}} playlist",
+    "playlists_other": "{{count}} playlists",
+    "warnings": {
+      "missing_one": "{{count}} no se encuentra en el disco",
+      "missing_other": "{{count}} no se encuentran en el disco",
+      "ambiguous_one": "{{count}} repetida en {{program}}",
+      "ambiguous_other": "{{count}} repetidas en {{program}}",
+      "noGrid_one": "{{count}} sin rejilla",
+      "noGrid_other": "{{count}} sin rejilla",
+      "calls_one": "{{count}} CALL se queda fuera",
+      "calls_other": "{{count}} CALL se quedan fuera",
+      "slots_one": "{{count}} hot cue no cabe en {{program}}",
+      "slots_other": "{{count}} hot cues no caben en {{program}}",
+      "unreadable_one": "{{count}} no se pudo leer",
+      "unreadable_other": "{{count}} no se pudieron leer",
+      "unmeasured_one": "{{count}} sin medir el reloj de {{program}}",
+      "unmeasured_other": "{{count}} sin medir el reloj de {{program}}",
+      "unanalysed_one": "{{count}} en {{program}} sin cues hasta que la analice",
+      "unanalysed_other": "{{count}} en {{program}} sin cues hasta que las analice"
+    },
+    "cancel": "Cancelar",
+    "start": "Llevar",
+    "background": "En segundo plano",
+    "undo": "Deshacer",
+    "close": "Cerrar",
+    "steps": {
+      "read": "Leído de {{program}}",
+      "reading": "Leyendo {{program}}",
+      "backup": "Copia de seguridad de {{program}}",
+      "toWrite": "Escribir en {{program}}",
+      "write": "Se escribe al cerrar {{program}}",
+      "writing": "Escribiendo en {{program}}"
+    },
+    "done": {
+      "tracks_one": "{{count}} pista en {{program}}",
+      "tracks_other": "{{count}} pistas en {{program}}",
+      "notFound_one": "{{count}} no se encontró",
+      "notFound_other": "{{count}} no se encontraron",
+      "refused_one": "{{count}} no se escribió porque cambió en {{program}}",
+      "refused_other": "{{count}} no se escribieron porque cambiaron en {{program}}",
+      "failed_one": "{{count}} no se pudo escribir en {{program}}",
+      "failed_other": "{{count}} no se pudieron escribir en {{program}}"
+    },
+    "failed": {
+      "busy": "Ya se está llevando otra selección",
+      "discarded": "Se descartó desde la cola",
+      "unreadable": "No se pudo leer {{program}}",
+      "other": "No se pudo llevar a {{program}}",
+      "rest": "El resto no se pudo guardar"
+    },
+    "undoFailed": "No se pudo deshacer"
   }
 }

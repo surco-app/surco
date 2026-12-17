@@ -298,7 +298,7 @@ describe('the awaiting list in the main process', () => {
 
   it('notes the additions of every settled queue write, after the verification took the result', () => {
     expect(source).toMatch(
-      /queueChecks\.settled\(program, result\)(?:\s+[/]{2}[^\n]*)*\s+noteSettled\(program, result, awaiting, rekordboxQueueWatch\)/,
+      /queueChecks\.settled\(program, result\)\s+const done = appliedPart\(result\)(?:\s+[/]{2}[^\n]*)*\s+noteSettled\(program, done, awaiting, rekordboxQueueWatch\)/,
     )
   })
 
@@ -316,6 +316,14 @@ describe('the awaiting list in the main process', () => {
 
   it('keeps watching rekordbox while tracks wait, so the close is seen with an empty queue', () => {
     expect(source).toMatch(/alwaysWatch: \(\) =>[^}]*?awaiting\.state\(\)\.tracks > 0/)
+  })
+
+  // A restored copy may no longer hold the tracks that were waiting, as after Deshacer of a
+  // transfer: rekordbox is closed then, so nothing else would read them again.
+  it('settles the list once a rekordbox copy is restored', () => {
+    expect(source).toMatch(
+      /rekordbox: \{\s+collectionPath: \(\) => rekordboxCollectionPath\(\) \|\| null,[\s\S]*?onRestored: \(\) => \{\s+void awaiting\.settle\(\)[\s\S]*?\},\s+\},\s+traktor:/,
+    )
   })
 
   it('tries a failed settle again while rekordbox stays closed', () => {

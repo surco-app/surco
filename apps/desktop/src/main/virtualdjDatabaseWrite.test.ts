@@ -3,9 +3,11 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parseVirtualdjDatabase } from './virtualdjDatabase'
 import {
+  virtualdjSongBlock,
+  virtualdjTakesSongs,
   withVirtualdjCues,
-  withVirtualdjSongAdded,
   withVirtualdjSongMoved,
+  withVirtualdjSongs,
   withVirtualdjTags,
 } from './virtualdjDatabaseWrite'
 
@@ -230,7 +232,7 @@ describe('withVirtualdjTags', () => {
   })
 })
 
-describe('withVirtualdjSongAdded', () => {
+describe('virtualdjSongBlock', () => {
   const song = {
     path: '/Music/New & Old.mp3',
     size: 42,
@@ -241,7 +243,7 @@ describe('withVirtualdjSongAdded', () => {
   }
 
   it('appends a CRLF song with its tags before the end of the database, in VirtualDJ indentation', () => {
-    const out = withVirtualdjSongAdded(fixture, song) ?? ''
+    const out = withVirtualdjSongs(fixture, [virtualdjSongBlock(song)])
     expect(out.slice(0, fixture.length - '</VirtualDJ_Database>\r\n'.length)).toBe(
       fixture.slice(0, fixture.length - '</VirtualDJ_Database>\r\n'.length),
     )
@@ -259,10 +261,6 @@ describe('withVirtualdjSongAdded', () => {
       title: 'Title',
       genre: 'House',
     })
-  })
-
-  it('answers null when the song is already there, so it is never listed twice', () => {
-    expect(withVirtualdjSongAdded(fixture, { ...song, path: FLAC })).toBeNull()
   })
 })
 
@@ -333,31 +331,20 @@ describe('values VirtualDJ could not read back', () => {
     expect(out).toContain(' Phase="0.0" ')
   })
 
-  it('refuses to move onto a song written as a self-closing tag, the same test adding uses', () => {
+  it('refuses to move onto a song written as a self-closing tag', () => {
     const xml = fixture.replace(
       '</VirtualDJ_Database>',
       ' <Song FilePath="/self.mp3" FileSize="1" />\r\n</VirtualDJ_Database>',
     )
-    expect(
-      withVirtualdjSongAdded(xml, {
-        path: '/self.mp3',
-        size: 1,
-        title: '',
-        artist: '',
-        album: '',
-        genre: '',
-      }),
-    ).toBeNull()
     expect(withVirtualdjSongMoved(xml, FLAC, { path: '/self.mp3', size: 1 }, 0, null)).toBeNull()
   })
 
   it('refuses every write on a database without CRLF, which VirtualDJ would take as corrupted', () => {
     const lf = fixture.replace(/\r\n/g, '\n')
-    const song = { path: '/n.mp3', size: 1, title: 't', artist: '', album: '', genre: '' }
     expect(withVirtualdjCues(lf, FLAC, flacCues)).toBeNull()
     expect(withVirtualdjSongMoved(lf, FLAC, { path: '/x.flac', size: 1 }, 0, null)).toBeNull()
     expect(withVirtualdjTags(lf, FLAC, { Title: 'x' })).toBeNull()
-    expect(withVirtualdjSongAdded(lf, song)).toBeNull()
+    expect(virtualdjTakesSongs(lf)).toBe(false)
   })
 
   it('writes the converted file length when it is given, so VirtualDJ shows the new duration', () => {

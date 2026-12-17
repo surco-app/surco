@@ -1418,7 +1418,9 @@ export interface PlaylistAddReport {
 
 export type RekordboxEditResult =
   | { applied: true; createdId?: string; report?: PlaylistAddReport }
-  | { applied: false; reason: RekordboxEditRefusal; report?: PlaylistAddReport }
+  // told: the refusal reached the window in the queue's notice of what earlier writes of the
+  // same batch put in, so the edit says nothing of its own.
+  | { applied: false; reason: RekordboxEditRefusal; report?: PlaylistAddReport; told?: true }
   | { applied: false; queued: true; opId: string }
 
 export interface QueuedCreate {
@@ -1458,7 +1460,8 @@ export type RekordboxQueueNotice =
       track: string
       playlist: string
     }
-  | { code: 'edit-changed'; playlist: string }
+  // edit-changed: the playlist changed in the program; edit-refused: refused for another reason.
+  | { code: 'edit-changed' | 'edit-refused'; playlist: string }
   | { code: 'cues-calls-dropped'; track: string; calls: number[] }
   | { code: 'cues-adjusted'; track: string; moved: number; maxMs: number }
   | { code: 'cues-unfit'; track: string; count: number; contentId: string; ms: number }
@@ -2102,6 +2105,8 @@ export interface RekordboxQueueState {
   elsewhere?: number
   // What waits is for the collection the settings name, on a drive that is not connected.
   unplugged?: true
+  // The program was found closed and what waits is being written now.
+  writing?: true
   filed?: RekordboxQueueWritten[]
 }
 
@@ -2131,6 +2136,9 @@ export type RekordboxQueueApplied =
       cues?: string[]
       created?: QueuedCreate[]
       unfiled?: RekordboxQueueUnfiled[]
+      // A big rekordbox batch goes in several writes: what the earlier ones put in, told
+      // with the refusal of the later one that failed.
+      rest?: RekordboxEditRefusal
     }
   | { refused: RekordboxEditRefusal }
 
@@ -2235,6 +2243,7 @@ export type CopyReason =
   | 'restore'
   | 'tracks'
   | 'lists'
+  | 'transfer'
 
 export interface LibraryCopy {
   id: string

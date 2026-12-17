@@ -50,6 +50,49 @@ describe('createSessionBackup', () => {
     expect(take).toHaveBeenCalledWith('/dj/master.db', [], 'playlists')
   })
 
+  // A playlist edit while a transfer waits writes the transfer's ops in the same batch: under
+  // the loose moment's old copy, Deshacer would find none taken since the transfer began.
+  it('a held moment takes its own copy even when a loose playlist edit already has one', async () => {
+    const take = vi.fn(async () => ({}) as never)
+    const backup = createSessionBackup({ take })
+    backup.beginLoose('/dj/master.db')
+    await backup.ensure('/dj/master.db')
+    backup.begin('transfer')
+    backup.hold(true)
+    backup.beginLoose('/dj/master.db')
+    await backup.ensure('/dj/master.db')
+    expect(take).toHaveBeenCalledTimes(2)
+    expect(take).toHaveBeenLastCalledWith('/dj/master.db', [], 'transfer')
+    await backup.ensure('/dj/master.db')
+    expect(take).toHaveBeenCalledTimes(2)
+  })
+
+  // A conversion whose copy predates the transfer can write the transfer's ops in its own
+  // flush: under that copy Deshacer would find none taken since the transfer began.
+  it('a held moment takes its own copy inside the flush of a run that copied before it', async () => {
+    const take = vi.fn(async () => ({}) as never)
+    const backup = createSessionBackup({ take })
+    backup.begin('run')
+    backup.inRunFlush(true)
+    await backup.ensure('/dj/master.db')
+    backup.begin('transfer')
+    backup.hold(true)
+    await backup.ensure('/dj/master.db')
+    expect(take).toHaveBeenCalledTimes(2)
+    expect(take).toHaveBeenLastCalledWith('/dj/master.db', [], 'transfer')
+  })
+
+  it('a loose playlist edit goes back to its own copy once the hold is let go', async () => {
+    const take = vi.fn(async () => ({}) as never)
+    const backup = createSessionBackup({ take })
+    backup.begin('transfer')
+    backup.hold(true)
+    backup.hold(false)
+    backup.beginLoose('/dj/master.db')
+    await backup.ensure('/dj/master.db')
+    expect(take).toHaveBeenLastCalledWith('/dj/master.db', [], 'playlists')
+  })
+
   it('a playlist edit on one collection does not relabel another collection copy', async () => {
     const take = vi.fn(async () => ({}) as never)
     const backup = createSessionBackup({ take })

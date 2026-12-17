@@ -343,6 +343,13 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
     dj: djReads(),
     cues: { ...NO_CUES, ...cues },
     quit: { onAsk: unsubscribe, onWithdrawn: unsubscribe, seen: noop, answer: noop },
+    transfer: {
+      plan: async () => ({ error: 'unavailable' }),
+      start: async () => ({ ok: false, reason: 'unavailable' }),
+      undo: async () => ({ ok: false, reason: 'not-found' }),
+      forget: async () => {},
+      onEvent: unsubscribe,
+    },
     similar: {
       status: async () => ({ state: 'off' }),
       onStatus: () => () => {},

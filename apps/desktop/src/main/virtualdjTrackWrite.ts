@@ -8,7 +8,8 @@ import { songIn } from './virtualdjCuesWrite'
 import { parseVirtualdjDatabase } from './virtualdjDatabase'
 import {
   virtualdjLengthWritable,
-  withVirtualdjSongAdded,
+  virtualdjSongBlock,
+  virtualdjTakesSongs,
   withVirtualdjSongMoved,
   withVirtualdjTags,
 } from './virtualdjDatabaseWrite'
@@ -116,6 +117,43 @@ function sizeOf(path: string): number | null {
   }
 }
 
+interface Held {
+  xml: string
+  keys: Set<string>
+  stored: Set<string>
+}
+
+const heldIn = new WeakMap<VirtualdjDraft, Map<string, { rewrites: number; held: Held | null }>>()
+
+// What a database of the draft holds, read once while only songs are added: a transfer adds
+// thousands of tracks in one batch, and reading the whole database again for each one made
+// 8.000 take a minute and a half.
+function heldBy(draft: VirtualdjDraft, root: VirtualdjRoot): Held | null {
+  const file = virtualdjDatabaseOf(root)
+  let files = heldIn.get(draft)
+  if (!files) {
+    files = new Map()
+    heldIn.set(draft, files)
+  }
+  const known = files.get(file)
+  if (known && known.rewrites === draft.rewrites(file)) return known.held
+  const xml = draft.read(file)
+  const songs = xml === null ? null : draft.songsOf(file)
+  const held =
+    xml === null || songs === null
+      ? null
+      : {
+          xml,
+          keys: new Set(songs.map((s) => virtualdjPathKey(virtualdjPathOf(root, s.path)))),
+          stored: new Set(songs.map((s) => s.path)),
+        }
+  files.set(file, { rewrites: draft.rewrites(file), held })
+  return held
+}
+
+const heldAnywhere = (draft: VirtualdjDraft, roots: VirtualdjRoot[], path: string): boolean =>
+  roots.some((root) => heldBy(draft, root)?.keys.has(virtualdjPathKey(path)))
+
 export function applyVirtualdjTrack(
   draft: VirtualdjDraft,
   op: TrackOp,
@@ -127,8 +165,8 @@ export function applyVirtualdjTrack(
     applied: false,
     notices: [{ code: 'not-added', track: op.label }],
   }
-  if (songIn(draft, roots, op.path) || (!op.add && op.wanted.length === 0)) return done
-  if (op.from && songIn(draft, roots, op.from))
+  if (heldAnywhere(draft, roots, op.path) || (!op.add && op.wanted.length === 0)) return done
+  if (op.from && heldAnywhere(draft, roots, op.from))
     return {
       id: op.id,
       applied: op.wanted.length > 0,
@@ -140,20 +178,26 @@ export function applyVirtualdjTrack(
       })),
     }
   const root = virtualdjRootFor(op.path, roots)
-  const file = root && virtualdjDatabaseOf(root)
-  const xml = file && draft.read(file)
+  const held = root && heldBy(draft, root)
   const size = sizeOf(op.path)
-  if (!root || !file || !xml || !op.meta || size === null) return notAdded
-  const next = withVirtualdjSongAdded(xml, {
-    path: virtualdjStoredPath(root, op.path, xml),
-    size,
-    title: op.meta.title,
-    artist: op.meta.artist,
-    album: op.meta.album,
-    genre: op.meta.genre,
-  })
-  if (!next) return notAdded
-  draft.write(file, next)
+  if (!root || !held || !op.meta || size === null) return notAdded
+  // The songs added before this one spell their paths after the ones held, so the database
+  // as read spells this one the same.
+  const path = virtualdjStoredPath(root, op.path, held.xml)
+  if (!virtualdjTakesSongs(held.xml) || held.stored.has(path)) return notAdded
+  draft.append(
+    virtualdjDatabaseOf(root),
+    virtualdjSongBlock({
+      path,
+      size,
+      title: op.meta.title,
+      artist: op.meta.artist,
+      album: op.meta.album,
+      genre: op.meta.genre,
+    }),
+  )
+  held.stored.add(path)
+  held.keys.add(virtualdjPathKey(virtualdjPathOf(root, path)))
   return done
 }
 

@@ -76,6 +76,7 @@ import { createQueryClient } from './lib/queryClient'
 import { clearDraggedRows, draggedRows, TREE_NODE_TYPE } from './lib/reorderDrag'
 import { offerShortcutUndo, takeShortcutUndo } from './lib/shortcutUndo'
 import { formatCount } from './lib/stats'
+import { transferStore } from './lib/transferStore'
 import { EMPTY_FILTER } from './lib/triage'
 import { usbExportStore } from './lib/usbExportStore'
 import {
@@ -501,6 +502,12 @@ function setApi(over: Record<string, unknown> = {}): void {
     similar: {
       status: async () => ({ state: 'off' }),
       onStatus: () => () => {},
+    },
+    transfer: {
+      plan: async () => ({ error: 'unavailable' }),
+      start: async () => ({ ok: false, reason: 'unavailable' }),
+      undo: async () => ({ ok: false, reason: 'not-found' }),
+      onEvent: () => () => {},
     },
     releasePlayingFile: vi.fn<Api['releasePlayingFile']>().mockResolvedValue(undefined),
     prewarmPlayback: vi.fn<Api['prewarmPlayback']>(),
@@ -2464,6 +2471,297 @@ describe('App Traktor cues', () => {
         expect.objectContaining({ playlistIds: ['u1'], source: 'traktor' }),
       ),
     )
+  })
+
+  // What the DJ right-clicked is what travels, to the program picked, so the modal must open on
+  // exactly that: the playlist ticked, the tracks chosen, and smart lists left out of the tree
+  // since they cannot be rebuilt as fixed lists elsewhere.
+  it('choosing a program opens the modal with that selection and destination', async () => {
+    const plan = vi.fn<Api['transfer']['plan']>().mockResolvedValue({ error: 'unavailable' })
+    openTraktor({
+      transfer: {
+        plan,
+        start: vi.fn(),
+        undo: vi.fn(),
+        forget: vi.fn(),
+        onEvent: () => () => {},
+      },
+      dj: djReads({
+        rekordbox: { available: vi.fn<ProgramReads['available']>().mockResolvedValue(true) },
+        traktor: {
+          tree: vi.fn<ProgramReads['tree']>().mockResolvedValue([
+            { id: 'u1', name: 'Saturday', kind: 'playlist', count: 2 },
+            { id: 'peak', name: 'Peak', kind: 'playlist', count: 4, smart: true },
+            { id: 'hist', name: 'HISTORY', kind: 'playlist', count: 0 },
+            {
+              id: 'sets',
+              name: 'Sets',
+              kind: 'folder',
+              count: 2,
+              children: [
+                { id: 'u3', name: 'Sunday', kind: 'playlist', count: 1 },
+                { id: 'auto', name: 'Auto', kind: 'playlist', count: 1, smart: true },
+              ],
+            },
+          ]),
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-traktor'))
+    fireEvent.contextMenu(await screen.findByTestId('source-node-u1'))
+    fireEvent.click(screen.getByTestId('source-tree-take-to'))
+    fireEvent.click(screen.getByTestId('source-tree-take-to-rekordbox'))
+    expect(await screen.findByTestId('transfer-modal')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(plan).toHaveBeenLastCalledWith({
+        from: 'traktor',
+        to: 'rekordbox',
+        playlistIds: ['u1'],
+      }),
+    )
+    expect(screen.getByTestId('check-node-u1')).toBeInTheDocument()
+    expect(screen.queryByTestId('check-node-peak')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('check-node-hist')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('transfer-backdrop'))
+    await waitFor(() => expect(screen.queryByTestId('transfer-modal')).not.toBeInTheDocument())
+
+    fireEvent.contextMenu(screen.getByTestId('source-node-sets'))
+    fireEvent.click(screen.getByTestId('source-tree-take-to'))
+    fireEvent.click(screen.getByTestId('source-tree-take-to-rekordbox'))
+    await waitFor(() =>
+      expect(plan).toHaveBeenLastCalledWith({
+        from: 'traktor',
+        to: 'rekordbox',
+        playlistIds: ['u3'],
+      }),
+    )
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByTestId('transfer-modal')).not.toBeInTheDocument())
+
+    fireEvent.contextMenu(screen.getByTestId(`source-node-${ALL_TRACKS_ID}`))
+    fireEvent.click(screen.getByTestId('source-tree-take-to'))
+    fireEvent.click(screen.getByTestId('source-tree-take-to-rekordbox'))
+    await waitFor(() =>
+      expect(plan).toHaveBeenLastCalledWith({
+        from: 'traktor',
+        to: 'rekordbox',
+        playlistIds: [ALL_TRACKS_ID],
+      }),
+    )
+    fireEvent.click(screen.getByTestId('transfer-backdrop'))
+    await waitFor(() => expect(screen.queryByTestId('transfer-modal')).not.toBeInTheDocument())
+
+    fireEvent.click(screen.getByTestId('source-node-u1'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    fireEvent.click(screen.getAllByTestId('track-row')[1], { metaKey: true })
+    fireEvent.contextMenu(screen.getAllByTestId('track-row')[1])
+    fireEvent.click(await screen.findByTestId('track-menu-take-to'))
+    fireEvent.click(screen.getByTestId('track-menu-take-to-rekordbox'))
+    expect(await screen.findByTestId('transfer-modal')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(plan).toHaveBeenLastCalledWith({
+        from: 'traktor',
+        to: 'rekordbox',
+        paths: ['/m/a.wav', '/m/b.wav'],
+      }),
+    )
+    fireEvent.click(screen.getByTestId('transfer-backdrop'))
+    await waitFor(() => expect(screen.queryByTestId('transfer-modal')).not.toBeInTheDocument())
+
+    // The player reuses the list for loading decks: taking tracks elsewhere is Lista's job.
+    fireEvent.click(screen.getByTestId('player-switch-player'))
+    fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+    expect(await screen.findByTestId('track-menu-load-a')).toBeInTheDocument()
+    expect(screen.queryByTestId('track-menu-take-to')).not.toBeInTheDocument()
+  })
+
+  // Closing mid-restore would hide whether the way back worked, and Escape reaches App, not
+  // the modal: it must hold as the modal's own Cerrar does.
+  it('keeps the transfer open on Escape while its undo runs', async () => {
+    const undo = vi.fn<Api['transfer']['undo']>(() => new Promise(() => {}))
+    openTraktor({
+      transfer: {
+        plan: vi.fn<Api['transfer']['plan']>().mockResolvedValue({ error: 'unavailable' }),
+        start: vi.fn(),
+        undo,
+        forget: vi.fn(),
+        onEvent: () => () => {},
+      },
+      dj: djReads({
+        rekordbox: { available: vi.fn<ProgramReads['available']>().mockResolvedValue(true) },
+      }),
+    })
+    transferStore.dispatch({ phase: 'reading', from: 'traktor', to: 'rekordbox', tracks: 2 })
+    transferStore.dispatch({
+      phase: 'done',
+      to: 'rekordbox',
+      tracks: 2,
+      playlists: 1,
+      notFound: [],
+      unreadable: [],
+      refused: [],
+      refusedPlaylists: [],
+      failed: [],
+      failedPlaylists: [],
+      warnings: {
+        missing: [],
+        unreadable: [],
+        ambiguous: [],
+        noGrid: [],
+        unanalysed: [],
+        unmeasuredFrom: [],
+        unmeasuredTo: [],
+        calls: 0,
+        slots: 0,
+        callsIn: [],
+        slotsIn: [],
+      },
+    })
+    try {
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('source-rail-traktor'))
+      fireEvent.contextMenu(await screen.findByTestId('source-node-u1'))
+      fireEvent.click(screen.getByTestId('source-tree-take-to'))
+      fireEvent.click(screen.getByTestId('source-tree-take-to-rekordbox'))
+      fireEvent.click(await screen.findByTestId('transfer-undo'))
+      expect(undo).toHaveBeenCalled()
+      fireEvent.keyDown(window, { key: 'Escape' })
+      await act(async () => {})
+      expect(screen.getByTestId('transfer-modal')).toBeInTheDocument()
+      expect(transferStore.getState().phase).toBe('done')
+    } finally {
+      transferStore.dispatch({ phase: 'idle' })
+    }
+  })
+
+  // Deshacer puts the library back as it was, so a queue notice of what the transfer wrote
+  // would tell of changes that are gone.
+  it('takes away the queue notice once the transfer is undone', async () => {
+    let applied: (a: RekordboxQueueApplied) => void = () => {}
+    const undo = vi.fn<Api['transfer']['undo']>().mockResolvedValue({ ok: true })
+    openTraktor({
+      transfer: {
+        plan: vi.fn<Api['transfer']['plan']>().mockResolvedValue({ error: 'unavailable' }),
+        start: vi.fn(),
+        undo,
+        forget: vi.fn(),
+        onEvent: () => () => {},
+      },
+      dj: djReads({
+        rekordbox: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          onCueQueueApplied: (cb) => {
+            applied = cb
+            return () => {}
+          },
+        },
+      }),
+    })
+    transferStore.dispatch({ phase: 'reading', from: 'traktor', to: 'rekordbox', tracks: 2 })
+    transferStore.dispatch({
+      phase: 'done',
+      to: 'rekordbox',
+      tracks: 2,
+      playlists: 0,
+      notFound: [],
+      unreadable: [],
+      refused: [],
+      refusedPlaylists: [],
+      failed: [],
+      failedPlaylists: [],
+      warnings: {
+        missing: [],
+        unreadable: [],
+        ambiguous: [],
+        noGrid: [],
+        unanalysed: [],
+        unmeasuredFrom: [],
+        unmeasuredTo: [],
+        calls: 0,
+        slots: 0,
+        callsIn: [],
+        slotsIn: [],
+      },
+    })
+    try {
+      await renderApp()
+      act(() => applied({ tracks: 2, changes: 0, notices: [], written: [] }))
+      expect(await screen.findByTestId('rekordbox-edit-notice')).toBeInTheDocument()
+      fireEvent.click(await screen.findByTestId('source-rail-traktor'))
+      fireEvent.contextMenu(await screen.findByTestId('source-node-u1'))
+      fireEvent.click(screen.getByTestId('source-tree-take-to'))
+      fireEvent.click(screen.getByTestId('source-tree-take-to-rekordbox'))
+      fireEvent.click(await screen.findByTestId('transfer-undo'))
+      await waitFor(() => expect(undo).toHaveBeenCalled())
+      await waitFor(() =>
+        expect(screen.queryByTestId('rekordbox-edit-notice')).not.toBeInTheDocument(),
+      )
+    } finally {
+      transferStore.dispatch({ phase: 'idle' })
+    }
+  })
+
+  // Deshacer puts a copy back with no queue apply to announce it, and the window keeps its
+  // focus; a tree left as it was offers lists the program no longer holds to the next Llevar.
+  it('reads the DJ libraries again once the transfer is undone', async () => {
+    const tree = vi
+      .fn<ProgramReads['tree']>()
+      .mockResolvedValue([{ id: 'u1', name: 'Saturday', kind: 'playlist', count: 2 }])
+    const undo = vi.fn<Api['transfer']['undo']>().mockResolvedValue({ ok: true })
+    openTraktor({
+      transfer: {
+        plan: vi.fn<Api['transfer']['plan']>().mockResolvedValue({ error: 'unavailable' }),
+        start: vi.fn(),
+        undo,
+        forget: vi.fn(),
+        onEvent: () => () => {},
+      },
+      dj: djReads({
+        traktor: { tree },
+        rekordbox: { available: vi.fn<ProgramReads['available']>().mockResolvedValue(true) },
+      }),
+    })
+    transferStore.dispatch({ phase: 'reading', from: 'traktor', to: 'rekordbox', tracks: 2 })
+    transferStore.dispatch({
+      phase: 'done',
+      to: 'rekordbox',
+      tracks: 2,
+      playlists: 0,
+      notFound: [],
+      unreadable: [],
+      refused: [],
+      refusedPlaylists: [],
+      failed: [],
+      failedPlaylists: [],
+      warnings: {
+        missing: [],
+        unreadable: [],
+        ambiguous: [],
+        noGrid: [],
+        unanalysed: [],
+        unmeasuredFrom: [],
+        unmeasuredTo: [],
+        calls: 0,
+        slots: 0,
+        callsIn: [],
+        slotsIn: [],
+      },
+    })
+    try {
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('source-rail-traktor'))
+      fireEvent.contextMenu(await screen.findByTestId('source-node-u1'))
+      fireEvent.click(screen.getByTestId('source-tree-take-to'))
+      fireEvent.click(screen.getByTestId('source-tree-take-to-rekordbox'))
+      const reads = tree.mock.calls.length
+      fireEvent.click(await screen.findByTestId('transfer-undo'))
+      await waitFor(() => expect(undo).toHaveBeenCalled())
+      await waitFor(() => expect(tree.mock.calls.length).toBeGreaterThan(reads))
+    } finally {
+      transferStore.dispatch({ phase: 'idle' })
+    }
   })
 
   it('offers no playlist editing in Traktor without a confirmed collection', async () => {

@@ -1068,6 +1068,10 @@ function notWiredCues(op: string): never {
   throw new Error(`scenario: window.api.cues.${op} is not wired`)
 }
 
+function notWiredTransfer(op: string): never {
+  throw new Error(`scenario: window.api.transfer.${op} is not wired`)
+}
+
 function wiredCues(): CuesApi {
   return {
     trackCues: async () => null,
@@ -1142,6 +1146,14 @@ function scenarioApi(
       heard: async () => 0,
       rank: async () => [],
       fit: async () => ({ seedVocal: null, rows: [] }),
+    },
+    // App listens for transfer events on mount; no scenario takes tracks to another program.
+    transfer: {
+      plan: () => notWiredTransfer('plan'),
+      start: () => notWiredTransfer('start'),
+      undo: () => notWiredTransfer('undo'),
+      forget: () => notWiredTransfer('forget'),
+      onEvent: () => () => {},
     },
     rowWaves: async () => ({}),
     prewarmPlayback: () => {},

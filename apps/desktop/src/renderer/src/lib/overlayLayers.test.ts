@@ -14,6 +14,7 @@ const closed: OverlayLayers = {
   usbModal: null,
   pasteTracklist: null,
   sessionWizard: null,
+  transferModal: null,
 }
 
 describe('overlayOpenOf', () => {
@@ -32,6 +33,12 @@ describe('overlayOpenOf', () => {
       { usbModal: { preselect: null, source: 'rekordbox' } },
       { pasteTracklist: { node: { id: 'p', name: 'Set', kind: 'playlist' }, create: false } },
       { sessionWizard: { parentId: 'root', adjust: false } },
+      {
+        transferModal: {
+          request: { from: 'traktor', to: 'rekordbox', paths: ['/m/a.wav'] },
+          nodes: [],
+        },
+      },
     ]
     for (const layer of layers)
       expect(overlayOpenOf({ ...closed, ...layer }).overlayOpen).toBe(true)

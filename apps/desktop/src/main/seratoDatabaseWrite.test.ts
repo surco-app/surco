@@ -5,8 +5,9 @@ import { concat, frame, track, utf16be } from './seratoDatabaseFixture'
 import {
   type NewSeratoTrack,
   seratoDatabaseHas,
+  seratoDatabasePaths,
   seratoFileType,
-  withSeratoTrackAdded,
+  seratoTrackEntry,
   withSeratoTrackFields,
   withSeratoTrackRemoved,
   withSeratoTrackRepointed,
@@ -150,13 +151,13 @@ describe('withSeratoTrackFields', () => {
     expect(withSeratoTrackFields(concat([VRSN, REAL_ENTRY]), 'nope.mp3', { tsng: 'x' })).toBeNull()
     const cut = concat([VRSN, REAL_ENTRY]).subarray(0, -2)
     expect(withSeratoTrackFields(cut, PRAY_PFIL, { tsng: 'x' })).toBeNull()
-    expect(withSeratoTrackAdded(cut, NEW)).toBeNull()
+    expect(seratoDatabasePaths(cut)).toBeNull()
   })
 })
 
-describe('withSeratoTrackAdded', () => {
-  it('appends a new entry Serato reads, with the added time as text and as u32', () => {
-    const out = present(withSeratoTrackAdded(concat([VRSN, REAL_ENTRY]), NEW))
+describe('seratoTrackEntry', () => {
+  it('makes an entry Serato reads at the end of its database, with the added time as text and as u32', () => {
+    const out = concat([VRSN, REAL_ENTRY, seratoTrackEntry(NEW)])
     expect(out.subarray(0, VRSN.length + REAL_ENTRY.length)).toEqual(concat([VRSN, REAL_ENTRY]))
     expect(parseSeratoDatabase(out)[1]).toMatchObject({
       path: NEW.pfil,
@@ -178,7 +179,7 @@ describe('withSeratoTrackAdded', () => {
 
   it('leaves out empty text fields of a new entry', () => {
     expect(
-      subframeTags(present(withSeratoTrackAdded(VRSN, { ...NEW, album: '', genre: '' }))),
+      subframeTags(concat([VRSN, seratoTrackEntry({ ...NEW, album: '', genre: '' })])),
     ).toEqual(['ttyp', 'pfil', 'tsng', 'tart', 'tadd', 'uadd'])
   })
 })

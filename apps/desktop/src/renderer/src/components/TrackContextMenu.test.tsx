@@ -1185,3 +1185,31 @@ describe('TrackContextMenu in the player', () => {
     expect(screen.queryByTestId('track-menu-edit')).toBeNull()
   })
 })
+
+describe('TrackContextMenu Llevar a', () => {
+  // One track or a selection goes the same way, so the DJ never meets two menus for one job.
+  it('one track and several tracks get the same item', () => {
+    for (const multi of [false, true]) {
+      const onTake = vi.fn()
+      const props = renderMenu({ multi, takeTo: { targets: ['rekordbox', 'engine'], onTake } })
+      const item = screen.getByTestId('track-menu-take-to')
+      expect(item).not.toHaveAttribute('aria-disabled')
+      fireEvent.click(item)
+      expect(
+        screen
+          .getAllByRole('menuitem')
+          .map((el) => el.getAttribute('data-testid'))
+          .filter((id) => id?.startsWith('track-menu-take-to-')),
+      ).toEqual(['track-menu-take-to-rekordbox', 'track-menu-take-to-engine'])
+      fireEvent.click(screen.getByTestId('track-menu-take-to-engine'))
+      expect(onTake).toHaveBeenCalledWith('engine')
+      expect(props.onClose).toHaveBeenCalled()
+      cleanup()
+    }
+  })
+
+  it('offers no Llevar a without a program to take to', () => {
+    renderMenu()
+    expect(screen.queryByTestId('track-menu-take-to')).not.toBeInTheDocument()
+  })
+})

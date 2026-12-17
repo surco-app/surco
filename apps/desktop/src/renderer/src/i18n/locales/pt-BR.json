@@ -3224,6 +3224,7 @@
     },
     "menu": {
       "addTo": "Adicionar à playlist",
+      "takeTo": "Levar para",
       "insertSeparator": "Inserir separador acima",
       "removeFrom": "Remover de “{{name}}”",
       "removeSeparatorAbove": "Remover o separador acima"
@@ -3735,6 +3736,10 @@
     "applied_other": "Pronto no rekordbox · {{count}} faixas",
     "appliedChanges_one": "Pronto no rekordbox · {{count}} mudança",
     "appliedChanges_other": "Pronto no rekordbox · {{count}} mudanças",
+    "appliedPartly_one": "{{count}} faixa no rekordbox. O resto não pôde ser salvo",
+    "appliedPartly_other": "{{count}} faixas no rekordbox. O resto não pôde ser salvo",
+    "appliedChangesPartly_one": "{{count}} mudança no rekordbox. O resto não pôde ser salvo",
+    "appliedChangesPartly_other": "{{count}} mudanças no rekordbox. O resto não pôde ser salvo",
     "backupFailed": "Não foi possível fazer o backup do rekordbox. O Surco tentará de novo ao fechá-lo",
     "part": {
       "repoint": "novo caminho",
@@ -3905,7 +3910,8 @@
       "playlists": "Antes das suas alterações de playlists de hoje",
       "restore": "Antes de restaurar",
       "tracks": "Antes de mudar as faixas ou os cues",
-      "lists": "Antes de mudar as listas"
+      "lists": "Antes de mudar as listas",
+      "transfer": "Antes de levar para outro programa"
     },
     "show": "Ver cópias",
     "hide": "Ocultar cópias",
@@ -4176,6 +4182,12 @@
     "sidebar": "Mostrar barra lateral",
     "hideSidebar": "Ocultar barra lateral"
   },
+  "queuePill": {
+    "writingTracks_one": "Escrevendo {{count}} faixa em {{program}}",
+    "writingTracks_other": "Escrevendo {{count}} faixas em {{program}}",
+    "writingChanges_one": "Escrevendo {{count}} mudança em {{program}}",
+    "writingChanges_other": "Escrevendo {{count}} mudanças em {{program}}"
+  },
   "queueNotice": {
     "notAdded_one": "{{count}} faixa não adicionada ao {{program}}",
     "notAdded_other": "{{count}} faixas não adicionadas ao {{program}}",
@@ -4208,6 +4220,7 @@
       "fileGone": "O arquivo não está mais lá",
       "unreadable": "Não foi possível ler o arquivo",
       "listChanged": "Ela mudou no {{program}}",
+      "notWrittenIn": "Não foi possível escrever em {{program}}",
       "listGone": "Ela não está mais no {{program}}",
       "otherDrive": "Em outro disco",
       "originalKept": "O {{program}} fica com o arquivo original",
@@ -4256,5 +4269,65 @@
     "keepConverting": "Continuar convertendo",
     "keepExporting": "Continuar exportando",
     "saveFailed": "Não foi possível salvar. Os cues continuam sem salvar"
+  },
+  "transfer": {
+    "title": "Levar para {{program}}",
+    "tracks_one": "{{count}} faixa",
+    "tracks_other": "{{count}} faixas",
+    "existing_one": "{{count}} já está lá, os cues dela são substituídos",
+    "existing_other": "{{count}} já estão lá, os cues delas são substituídos",
+    "added_one": "{{count}} nova em {{program}}",
+    "added_other": "{{count}} novas em {{program}}",
+    "playlists_one": "{{count}} playlist",
+    "playlists_other": "{{count}} playlists",
+    "warnings": {
+      "missing_one": "{{count}} não está no disco",
+      "missing_other": "{{count}} não estão no disco",
+      "ambiguous_one": "{{count}} repetida em {{program}}",
+      "ambiguous_other": "{{count}} repetidas em {{program}}",
+      "noGrid_one": "{{count}} sem grade",
+      "noGrid_other": "{{count}} sem grade",
+      "calls_one": "{{count}} CALL fica de fora",
+      "calls_other": "{{count}} CALL ficam de fora",
+      "slots_one": "{{count}} hot cue não cabe no {{program}}",
+      "slots_other": "{{count}} hot cues não cabem no {{program}}",
+      "unreadable_one": "{{count}} não pôde ser lida",
+      "unreadable_other": "{{count}} não puderam ser lidas",
+      "unmeasured_one": "{{count}} sem medir o relógio de {{program}}",
+      "unmeasured_other": "{{count}} sem medir o relógio de {{program}}",
+      "unanalysed_one": "{{count}} em {{program}} sem cues até ser analisada",
+      "unanalysed_other": "{{count}} em {{program}} sem cues até serem analisadas"
+    },
+    "cancel": "Cancelar",
+    "start": "Levar",
+    "background": "Em segundo plano",
+    "undo": "Desfazer",
+    "close": "Fechar",
+    "steps": {
+      "read": "Lido de {{program}}",
+      "reading": "Lendo {{program}}",
+      "backup": "Backup de {{program}}",
+      "toWrite": "Escrever em {{program}}",
+      "write": "Escrito quando você fechar {{program}}",
+      "writing": "Escrevendo em {{program}}"
+    },
+    "done": {
+      "tracks_one": "{{count}} faixa em {{program}}",
+      "tracks_other": "{{count}} faixas em {{program}}",
+      "notFound_one": "{{count}} não encontrada",
+      "notFound_other": "{{count}} não encontradas",
+      "refused_one": "{{count}} não foi escrita porque mudou em {{program}}",
+      "refused_other": "{{count}} não foram escritas porque mudaram em {{program}}",
+      "failed_one": "{{count}} não pôde ser escrita em {{program}}",
+      "failed_other": "{{count}} não puderam ser escritas em {{program}}"
+    },
+    "failed": {
+      "busy": "Outra seleção já está sendo levada",
+      "discarded": "Descartada na fila",
+      "unreadable": "Não foi possível ler {{program}}",
+      "other": "Não foi possível levar para {{program}}",
+      "rest": "O resto não pôde ser salvo"
+    },
+    "undoFailed": "Não foi possível desfazer"
   }
 }

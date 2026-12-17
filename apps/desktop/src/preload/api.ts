@@ -16,6 +16,7 @@ import type { GridRef, GridReviewEntry, GridReviews } from '../shared/gridReview
 import type { QuitApi } from '../shared/quitApi'
 import type { FitSounds, SimilarStatus } from '../shared/similar'
 import type { ToReviewEntry } from '../shared/toReview'
+import type { TransferApi } from '../shared/transferApi'
 import type {
   ActivityEvent,
   AppleMusicAddJob,
@@ -347,6 +348,7 @@ export interface Api {
   dj: DjApi
   quit: QuitApi
   cues: CuesApi
+  transfer: TransferApi
   similar: SimilarApi
   djAppRunning: () => Promise<boolean>
   matchingPairs: () => Promise<[string, string][]>

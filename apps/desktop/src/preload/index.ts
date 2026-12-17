@@ -57,6 +57,7 @@ import type { Api } from './api'
 import { createCuesApi } from './cues'
 import { createDjApi } from './dj'
 import { createQuitApi } from './quit'
+import { createTransferApi } from './transfer'
 
 // The renderer half of shared/audioIpcContract.ts: every analysis invoke goes
 // through here, so its channel name, arguments and promised result stay welded
@@ -236,6 +237,7 @@ const api: Api = {
   dj: createDjApi(ipcRenderer),
   quit: createQuitApi(ipcRenderer),
   cues: createCuesApi(ipcRenderer),
+  transfer: createTransferApi(ipcRenderer),
   similar: {
     status: () => ipcRenderer.invoke('similar:status'),
     onStatus: (cb: (status: SimilarStatus) => void): (() => void) => {

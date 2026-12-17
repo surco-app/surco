@@ -22,6 +22,8 @@ export interface CopiesProgram {
   exclusive: <T>(collectionPath: string, task: () => Promise<T>) => Promise<T>
   // The waiting queue a restore discarded, for the tracks held pending on it.
   onDiscarded?: () => void
+  // The collection is the copy now: what Surco keeps about it is read again.
+  onRestored?: () => void
   history?: {
     list: () => { copies: LibraryCopy[]; restore: LibraryCopy | null }
     restore: (
@@ -85,28 +87,44 @@ export function registerCopiesIpc(
   ipcMain.handle(
     'copies:restore',
     (e: IpcMainInvokeEvent, program: LibraryProgram, copyId: string): Promise<RestoreResult> =>
-      serialLibraryFlush(async () => {
-        const deps = programs[program]
-        const collectionPath = deps?.collectionPath()
-        if (!deps || !collectionPath) return { ok: false, reason: 'not-found' }
-        if (converting()) return { ok: false, reason: 'busy' }
-        const win = BrowserWindow.fromWebContents(e.sender)
-        const discardQueue = () => {
-          deps.queue.discardCurrent()
-          deps.onDiscarded?.()
-        }
-        const history = deps.history
-        try {
-          if (history)
-            return await deps.exclusive(collectionPath, () =>
-              history.restore(copyId, {
-                ensureClosed: () => deps.ensureClosed(win),
-                isRunning: deps.isRunning,
-                discardQueue,
-                busy: converting,
-              }),
-            )
-          return await restoreCopy(
+      restoreProgramCopy(
+        programs[program],
+        copyId,
+        BrowserWindow.fromWebContents(e.sender),
+        converting,
+        broadcast,
+      ),
+  )
+}
+
+// Copias and the transfer's Deshacer put a copy back the same way.
+export function restoreProgramCopy(
+  deps: CopiesProgram | undefined,
+  copyId: string,
+  win: BrowserWindow | null,
+  converting: () => boolean,
+  broadcast: (channel: string, payload: unknown) => void,
+): Promise<RestoreResult> {
+  return serialLibraryFlush(async () => {
+    const collectionPath = deps?.collectionPath()
+    if (!deps || !collectionPath) return { ok: false, reason: 'not-found' }
+    if (converting()) return { ok: false, reason: 'busy' }
+    const discardQueue = () => {
+      deps.queue.discardCurrent()
+      deps.onDiscarded?.()
+    }
+    const history = deps.history
+    try {
+      const result = history
+        ? await deps.exclusive(collectionPath, () =>
+            history.restore(copyId, {
+              ensureClosed: () => deps.ensureClosed(win),
+              isRunning: deps.isRunning,
+              discardQueue,
+              busy: converting,
+            }),
+          )
+        : await restoreCopy(
             { collectionPath, copyId },
             {
               ensureClosed: () => deps.ensureClosed(win),
@@ -118,9 +136,10 @@ export function registerCopiesIpc(
               exclusive: (task) => deps.exclusive(collectionPath, task),
             },
           )
-        } finally {
-          broadcast('copies:changed', null)
-        }
-      }),
-  )
+      if (result.ok) deps.onRestored?.()
+      return result
+    } finally {
+      broadcast('copies:changed', null)
+    }
+  })
 }

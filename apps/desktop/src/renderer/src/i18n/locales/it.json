@@ -3224,6 +3224,7 @@
     },
     "menu": {
       "addTo": "Aggiungi alla playlist",
+      "takeTo": "Porta in",
       "insertSeparator": "Inserisci separatore sopra",
       "removeFrom": "Togli da «{{name}}»",
       "removeSeparatorAbove": "Togli il separatore sopra"
@@ -3735,6 +3736,10 @@
     "applied_other": "Fatto in rekordbox · {{count}} brani",
     "appliedChanges_one": "Fatto in rekordbox · {{count}} modifica",
     "appliedChanges_other": "Fatto in rekordbox · {{count}} modifiche",
+    "appliedPartly_one": "{{count}} brano in rekordbox. Il resto non è stato salvato",
+    "appliedPartly_other": "{{count}} brani in rekordbox. Il resto non è stato salvato",
+    "appliedChangesPartly_one": "{{count}} modifica in rekordbox. Il resto non è stato salvato",
+    "appliedChangesPartly_other": "{{count}} modifiche in rekordbox. Il resto non è stato salvato",
     "backupFailed": "Non è stato possibile fare la copia di rekordbox. Si riproverà quando lo chiudi",
     "part": {
       "repoint": "nuovo percorso",
@@ -3905,7 +3910,8 @@
       "playlists": "Prima delle modifiche di oggi alle playlist",
       "restore": "Prima di ripristinare",
       "tracks": "Prima di cambiare i suoi brani o cue",
-      "lists": "Prima di cambiare le sue liste"
+      "lists": "Prima di cambiare le sue liste",
+      "transfer": "Prima di portare in un altro programma"
     },
     "show": "Mostra copie",
     "hide": "Nascondi copie",
@@ -4176,6 +4182,12 @@
     "sidebar": "Mostra barra laterale",
     "hideSidebar": "Nascondi barra laterale"
   },
+  "queuePill": {
+    "writingTracks_one": "Scrittura di {{count}} brano in {{program}}",
+    "writingTracks_other": "Scrittura di {{count}} brani in {{program}}",
+    "writingChanges_one": "Scrittura di {{count}} modifica in {{program}}",
+    "writingChanges_other": "Scrittura di {{count}} modifiche in {{program}}"
+  },
   "queueNotice": {
     "notAdded_one": "{{count}} brano non aggiunto a {{program}}",
     "notAdded_other": "{{count}} brani non aggiunti a {{program}}",
@@ -4208,6 +4220,7 @@
       "fileGone": "Il file non c'è più",
       "unreadable": "Il file non si è potuto leggere",
       "listChanged": "È cambiata in {{program}}",
+      "notWrittenIn": "Impossibile scrivere in {{program}}",
       "listGone": "Non c'è più in {{program}}",
       "otherDrive": "Su un altro disco",
       "originalKept": "{{program}} tiene il file originale",
@@ -4256,5 +4269,65 @@
     "keepConverting": "Continua a convertire",
     "keepExporting": "Continua a esportare",
     "saveFailed": "Impossibile salvare. I cue restano non salvati"
+  },
+  "transfer": {
+    "title": "Porta in {{program}}",
+    "tracks_one": "{{count}} brano",
+    "tracks_other": "{{count}} brani",
+    "existing_one": "{{count}} c'è già, i suoi cue vengono sostituiti",
+    "existing_other": "{{count}} ci sono già, i loro cue vengono sostituiti",
+    "added_one": "{{count}} nuovo in {{program}}",
+    "added_other": "{{count}} nuovi in {{program}}",
+    "playlists_one": "{{count}} playlist",
+    "playlists_other": "{{count}} playlist",
+    "warnings": {
+      "missing_one": "{{count}} non si trova sul disco",
+      "missing_other": "{{count}} non si trovano sul disco",
+      "ambiguous_one": "{{count}} ripetuto in {{program}}",
+      "ambiguous_other": "{{count}} ripetuti in {{program}}",
+      "noGrid_one": "{{count}} senza griglia",
+      "noGrid_other": "{{count}} senza griglia",
+      "calls_one": "{{count}} CALL resta fuori",
+      "calls_other": "{{count}} CALL restano fuori",
+      "slots_one": "{{count}} hot cue non entra in {{program}}",
+      "slots_other": "{{count}} hot cue non entrano in {{program}}",
+      "unreadable_one": "{{count}} non leggibile",
+      "unreadable_other": "{{count}} non leggibili",
+      "unmeasured_one": "{{count}} senza misura dell'orologio di {{program}}",
+      "unmeasured_other": "{{count}} senza misura dell'orologio di {{program}}",
+      "unanalysed_one": "{{count}} in {{program}} senza cue finché non lo analizza",
+      "unanalysed_other": "{{count}} in {{program}} senza cue finché non li analizza"
+    },
+    "cancel": "Annulla",
+    "start": "Porta",
+    "background": "In background",
+    "undo": "Annulla",
+    "close": "Chiudi",
+    "steps": {
+      "read": "Letto da {{program}}",
+      "reading": "Lettura di {{program}}",
+      "backup": "Copia di sicurezza di {{program}}",
+      "toWrite": "Scrivere in {{program}}",
+      "write": "Si scrive quando chiudi {{program}}",
+      "writing": "Scrittura in {{program}}"
+    },
+    "done": {
+      "tracks_one": "{{count}} brano in {{program}}",
+      "tracks_other": "{{count}} brani in {{program}}",
+      "notFound_one": "{{count}} non trovato",
+      "notFound_other": "{{count}} non trovati",
+      "refused_one": "{{count}} non scritto perché è cambiato in {{program}}",
+      "refused_other": "{{count}} non scritti perché sono cambiati in {{program}}",
+      "failed_one": "{{count}} non si è potuto scrivere in {{program}}",
+      "failed_other": "{{count}} non si sono potuti scrivere in {{program}}"
+    },
+    "failed": {
+      "busy": "Si sta già portando un'altra selezione",
+      "discarded": "Scartato dalla coda",
+      "unreadable": "Impossibile leggere {{program}}",
+      "other": "Impossibile portare in {{program}}",
+      "rest": "Il resto non è stato salvato"
+    },
+    "undoFailed": "Impossibile annullare"
   }
 }

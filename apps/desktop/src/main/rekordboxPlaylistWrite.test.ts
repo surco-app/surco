@@ -37,7 +37,12 @@ vi.mock('./rekordboxPlaylistEdit', async (importOriginal) => {
 import { backupOf } from './libraryBackups'
 import { copyFolder, listCopies } from './libraryHistory'
 import { randomPlaylistId } from './rekordboxPlaylistEdit'
-import { applyRekordboxBatch, editRekordboxPlaylist, replaceFile } from './rekordboxPlaylistWrite'
+import {
+  applyRekordboxBatch,
+  editRekordboxPlaylist,
+  keepFirst,
+  replaceFile,
+} from './rekordboxPlaylistWrite'
 import { isRekordboxRunning } from './rekordboxProcess'
 import { createRekordboxQueue } from './rekordboxQueue'
 import type { CommentOp, QueueOp } from './rekordboxQueueOps'
@@ -768,6 +773,30 @@ describe('editRekordboxPlaylist', () => {
       reason: 'unreadable',
     })
     expect(d.ensureClosed).not.toHaveBeenCalled()
+  })
+})
+
+// Undoing a failed op of a batch of thousands trims what the op added to the draft; the
+// entries from before it must all stay, in their order, or a later op would miss a playlist
+// the batch already made or an entry it already inserted.
+describe('keepFirst', () => {
+  it('keeps the entries a set and a map had and drops every one added after', () => {
+    const taken = new Set(['a', 'b', 'c', 'd', 'e'])
+    keepFirst(taken, 2)
+    expect([...taken]).toEqual(['a', 'b'])
+    const inserted = new Map([
+      ['/m/a.wav', '1'],
+      ['/m/b.wav', '2'],
+      ['/m/c.wav', '3'],
+    ])
+    keepFirst(inserted, 1)
+    expect([...inserted]).toEqual([['/m/a.wav', '1']])
+  })
+
+  it('leaves the draft alone when the op added nothing', () => {
+    const taken = new Set(['a', 'b'])
+    keepFirst(taken, 2)
+    expect([...taken]).toEqual(['a', 'b'])
   })
 })
 

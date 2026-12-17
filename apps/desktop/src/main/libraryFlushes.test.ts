@@ -246,6 +246,7 @@ const fakeSession = () => ({
   inRunFlush: vi.fn(),
   ensureForRun: vi.fn(async () => {}),
   endRun: vi.fn(),
+  hold: vi.fn(),
   failed: () => new Set<string>(),
 })
 
@@ -258,6 +259,7 @@ const sessions = {
     inRunFlush: vi.fn(),
     ensureForRun: vi.fn(async () => {}),
     endRun: vi.fn(),
+    hold: vi.fn(),
     failed: () => new Set<string>(),
   },
   engine: {
@@ -267,6 +269,7 @@ const sessions = {
     inRunFlush: vi.fn(),
     ensureForRun: vi.fn(async () => {}),
     endRun: vi.fn(),
+    hold: vi.fn(),
     failed: () => new Set<string>(),
   },
   serato: fakeSession(),

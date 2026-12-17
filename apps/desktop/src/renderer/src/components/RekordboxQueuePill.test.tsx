@@ -30,6 +30,24 @@ function setup(state = STATE) {
 }
 
 describe('RekordboxQueuePill', () => {
+  // Once the program is found closed the queue is being written: a clock would say it waits.
+  it('spins a wheel in place of its clock while it writes', () => {
+    setup({ ...STATE, writing: true })
+    expect(screen.getByTestId('rekordbox-queue-pill-writing')).toBeInTheDocument()
+    expect(screen.queryByTestId('rekordbox-queue-pill-waiting')).toBeNull()
+  })
+
+  it('keeps its clock while what it holds waits for the program to close', () => {
+    setup()
+    expect(screen.getByTestId('rekordbox-queue-pill-waiting')).toBeInTheDocument()
+    expect(screen.queryByTestId('rekordbox-queue-pill-writing')).toBeNull()
+  })
+
+  it('keeps its clock on a queue on hold, which writes nothing until the DJ chooses', () => {
+    setup({ ...STATE, writing: true, halted: true })
+    expect(screen.getByTestId('rekordbox-queue-pill-waiting')).toBeInTheDocument()
+  })
+
   it('is not there when nothing waits', () => {
     setup({ tracks: 0, changes: 0, items: [] })
     expect(screen.queryByTestId('rekordbox-queue-pill')).toBeNull()

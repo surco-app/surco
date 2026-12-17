@@ -27,6 +27,7 @@ import {
   type LibraryProgram,
   PROGRAM_CAN,
   programOf,
+  RAIL_PROGRAMS,
 } from '../../shared/djProgram'
 import { EMBEDDING_TOTAL_MB } from '../../shared/embeddingAssets'
 import { SAME_CLOCK_FILE } from '../../shared/gridEdit'
@@ -53,6 +54,7 @@ import {
 } from '../../shared/sessionSettings'
 import { resolveBindings } from '../../shared/shortcutDefaults'
 import { TO_REVIEW_ID } from '../../shared/toReview'
+import { travellingTree } from '../../shared/transferPlan'
 import { TRASH_MAX_BYTES, TRASH_RETENTION_DAYS } from '../../shared/trash'
 import type {
   BpmResult,
@@ -295,6 +297,7 @@ import {
   type PasteTracklistOpening,
   type SessionWizardOpening,
   showListOf,
+  type TransferOpening,
   type UsbOpening,
 } from './lib/overlayLayers'
 import { clampPanelGeometry, type PanelAnchor } from './lib/panelGeometry'
@@ -308,7 +311,7 @@ import {
 } from './lib/phraseCountBatch'
 import { isMacOS, isWindows } from './lib/platform'
 import type { PlayerColumnId, PlayerColumns } from './lib/playerColumns'
-import { moveBefore, reopenedPlaylist, stepBefore } from './lib/playlistEdits'
+import { moveBefore, playlistIdsUnder, reopenedPlaylist, stepBefore } from './lib/playlistEdits'
 import {
   blockGroupsOf,
   blocksWith,
@@ -398,6 +401,7 @@ import { ToastProvider, type ToastReporter } from './lib/toastContext'
 import { dismissToast, dismissToastByExpiry, dismissToastByUser, pushToast } from './lib/toastQueue'
 import { replacedEntryOf, shiftShownIn } from './lib/toReview'
 import { tracklistText } from './lib/tracklistText'
+import { closeTransfer, connectTransferFeed } from './lib/transferStore'
 import { latestBackupByPath } from './lib/trashView'
 import {
   AUTO_MARK_FILTERS,
@@ -567,6 +571,9 @@ const CopiesScreen = lazyChunk(() =>
 )
 const UsbExportModal = lazyChunk(() =>
   import('./components/UsbExportModal').then((m) => ({ default: m.UsbExportModal })),
+)
+const TransferModal = lazyChunk(() =>
+  import('./components/TransferModal').then((m) => ({ default: m.TransferModal })),
 )
 const PasteTracklistModal = lazyChunk(() =>
   import('./components/PasteTracklistModal').then((m) => ({ default: m.PasteTracklistModal })),
@@ -1685,6 +1692,10 @@ export default function App(): React.JSX.Element {
   // Its state lives in usbExportStore, outside React; App reads only the phase (for
   // the notices), so a byte tick never re-renders the app.
   useEffect(() => connectUsbExportFeed(), [])
+  // Kept outside React like the USB export's, so En segundo plano can close the modal while
+  // main goes on reporting.
+  useEffect(() => connectTransferFeed(), [])
+  const [transferModal, setTransferModal] = useState<TransferOpening | null>(null)
   const usbPhase = useUsbExportState((s) => s.phase)
   const usbRunning = useUsbExportState(isRunning)
   const [usbModal, setUsbModal] = useState<UsbOpening | null>(null)
@@ -6379,6 +6390,33 @@ export default function App(): React.JSX.Element {
       testid: 'reorder-hint',
     })
   })
+  // Llevar a offers every other program Surco reads here, in the rail's order. Held by its
+  // names, since programsAvailable is a new object on every render and the tree is memoized.
+  const takeKey = sourceProgram
+    ? RAIL_PROGRAMS.filter((p) => p !== sourceProgram && programsAvailable[p] === true).join(' ')
+    : ''
+  const takeTargets = useMemo(
+    () => (takeKey === '' ? [] : (takeKey.split(' ') as DjProgram[])),
+    [takeKey],
+  )
+  // The modal ticks what was right-clicked in a tree without Surco's own views or anything
+  // that cannot travel. A folder is ticked as the playlists under it, as the modal's tree
+  // holds only playlist ids; the collection is ALL_TRACKS_ID, which main reads as everything.
+  const takeFromTree = useStableCallback((node: SourceNode, to: DjProgram): void => {
+    if (!sourceProgram) return
+    const nodes = travellingTree(
+      sourceProgram,
+      (browser.tree ?? []).filter(
+        (n) => n.id !== RECENTLY_ADDED_ID && n.id !== TO_REVIEW_ID && n.id !== MATCHING_ID,
+      ),
+    )
+    const travelling = (of: SourceNode[]): SourceNode | undefined =>
+      of.find((n) => n.id === node.id) ??
+      of.map((n) => travelling(n.children ?? [])).find((n) => n !== undefined)
+    const folder = node.kind === 'folder' ? travelling(nodes) : undefined
+    const playlistIds = folder ? playlistIdsUnder(folder) : [node.id]
+    setTransferModal({ request: { from: sourceProgram, to, playlistIds }, nodes })
+  })
   // The right-clicked row acts with the selection it belongs to through App's existing
   // menuTargets (the one remove and trash use). Added tracks therefore go in working-list
   // order, which is the order they were loaded in.
@@ -6492,6 +6530,22 @@ export default function App(): React.JSX.Element {
           hasBackup={backupAtByPath.has(menu.track.inputPath)}
           onOpenBackup={onOpenBackup}
           playlist={trackMenuPlaylist(menu.track, menu.rowKey)}
+          takeTo={
+            sourceProgram && !inPlayer
+              ? {
+                  targets: takeTargets,
+                  onTake: (to) =>
+                    setTransferModal({
+                      request: {
+                        from: sourceProgram,
+                        to,
+                        paths: targets.map((t) => t.inputPath),
+                      },
+                      nodes: [],
+                    }),
+                }
+              : undefined
+          }
           decks={
             inPlayer
               ? {
@@ -7069,6 +7123,10 @@ export default function App(): React.JSX.Element {
       closeUsbExport()
       return
     }
+    if (transferModal) {
+      if (closeTransfer()) setTransferModal(null)
+      return
+    }
     if (pasteTracklist) {
       setPasteTracklist(null)
       return
@@ -7109,6 +7167,7 @@ export default function App(): React.JSX.Element {
     usbModal,
     pasteTracklist,
     sessionWizard,
+    transferModal,
   })
   overlayOpenRef.current = overlayOpen
 
@@ -7398,6 +7457,8 @@ export default function App(): React.JSX.Element {
                   missingFiles={missingFiles}
                   hideToReview={hideToReview}
                   copyTracklist={copyTracklist}
+                  takeTo={takeFromTree}
+                  takeTargets={takeTargets}
                   player={
                     inPlayer
                       ? {
@@ -8204,6 +8265,29 @@ export default function App(): React.JSX.Element {
                     onStart={(req) => window.api.usbExport(req)}
                     onCancelExport={() => void window.api.usbCancel()}
                     onClose={closeUsbExport}
+                  />
+                )}
+              </ModalExit>
+              <ModalExit>
+                {/* Keyed so a modal opened while the last one leaves starts on its own ticks. */}
+                {transferModal && (
+                  <TransferModal
+                    key={JSON.stringify(transferModal.request)}
+                    request={transferModal.request}
+                    nodes={transferModal.nodes}
+                    onClose={() => setTransferModal(null)}
+                    onUndone={() => {
+                      for (const toast of store.getState().toasts)
+                        if (toast.key === 'rekordbox-edit') dismissToast(store, toast.id)
+                      // The copy put back is announced by no queue apply, and the window keeps
+                      // its focus, so the tabs would still offer what the transfer wrote.
+                      void queryClient.invalidateQueries({ queryKey: ['source-tree'] })
+                      void queryClient.invalidateQueries({ queryKey: ['source-playlist'] })
+                      for (const program of LIBRARY_PROGRAMS)
+                        void queryClient.invalidateQueries({
+                          queryKey: [SOURCE_PROGRAMS[program].membershipKey],
+                        })
+                    }}
                   />
                 )}
               </ModalExit>

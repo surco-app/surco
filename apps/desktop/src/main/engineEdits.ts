@@ -36,6 +36,10 @@ function hasChildren(db: Database, id: number): boolean {
   return rows(db, 'SELECT 1 FROM Playlist WHERE parentListId = ? LIMIT 1', [id]).length > 0
 }
 
+function holdsTracks(db: Database, id: number): boolean {
+  return rows(db, 'SELECT 1 FROM PlaylistEntity WHERE listId = ? LIMIT 1', [id]).length > 0
+}
+
 function uuidOf(db: Database): string {
   return String(rows(db, 'SELECT uuid FROM Information')[0][0])
 }
@@ -128,12 +132,15 @@ function create(
   key: (path: string) => string,
   now: Date,
 ): EngineEditDone {
-  if (edit.folder) return { applied: false, reason: 'read-only' }
+  // Engine has no folder of its own: a list holding other lists is one, so a folder is made as
+  // an empty list. A list inside one that holds tracks would turn them into a folder's; an
+  // empty one is a folder still waiting for what goes in it.
   let parent = 0
   if (edit.parentId !== 'root') {
     const list = listOf(db, edit.parentId)
     if (!list) return { applied: false, reason: 'stale' }
-    if (!hasChildren(db, list.id)) return { applied: false, reason: 'read-only' }
+    if (!hasChildren(db, list.id) && holdsTracks(db, list.id))
+      return { applied: false, reason: 'read-only' }
     parent = list.id
   }
   const name = edit.name.trim()

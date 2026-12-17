@@ -3,6 +3,7 @@ import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { RekordboxPlaylistTarget, SourceNode } from '../../../shared/types'
+import { playlistIdsUnder } from '../lib/playlistEdits'
 import {
   canCreate,
   matchingOptions,
@@ -11,7 +12,7 @@ import {
 } from '../lib/rekordboxPlaylists'
 import { isSeparatorPlaylist } from '../lib/separatorPlaylist'
 import { formatCount } from '../lib/stats'
-import { foldersHolding, playlistIdsUnder } from './CheckTree'
+import { foldersHolding } from './CheckTree'
 import { Tooltip } from './Tooltip'
 
 export interface Token {

@@ -38,7 +38,7 @@ import {
 import { rekordboxShareDir } from './rekordboxArtwork'
 import { type ContentFacts, insertContent, insertSeparatorContent } from './rekordboxContentAdd'
 import { applyCueChanges, readLiveCues, readTrackCues } from './rekordboxCues'
-import { type FindOptions, openRekordboxDb, rekordboxRawKey } from './rekordboxDb'
+import { type FindOptions, openRekordboxDb, rekordboxRawKey, type TrackFinder } from './rekordboxDb'
 import {
   type AnlzPaths,
   anlzPathsOf,
@@ -50,6 +50,7 @@ import {
 import {
   hexId,
   nodeTimestamp,
+  nodeTimestamps,
   playlistXmlPath,
   withNodeParent,
   withoutNodes,
@@ -65,6 +66,7 @@ import {
   EditRefused,
   editProblem,
   insertSeparator,
+  lazyTrackFinder,
   moveChangesOrder,
   moveInPlaylist,
   moveNode,
@@ -95,6 +97,7 @@ import {
   editResultOfOutcome,
   type MatchOp,
   type OpOutcome,
+  type OwnStamp,
   type QueueOp,
   type TrackOp,
   type XmlDraft,
@@ -121,10 +124,20 @@ export interface PlaylistWriteDeps extends FindOptions {
   now?: () => Date
   // Seams for the tests to fail the write after it has really changed something.
   onWrite?: () => void
+  // How much one write takes; overridable so tests need no thousands of files.
+  perWrite?: number
   onRollback?: () => void
   writeXml?: (path: string, text: string) => Promise<void>
   stillQueued?: (id: string) => boolean
   pause?: () => Promise<void>
+}
+
+// An op only adds to the draft's sets, and they keep their order, so undoing a failed op
+// drops what came after the size it started at. Copying them before every op made a batch of
+// 8.000 new tracks quadratic.
+export function keepFirst(entries: Set<string> | Map<string, string>, size: number): void {
+  let at = 0
+  for (const key of entries.keys()) if (at++ >= size) entries.delete(key)
 }
 
 const OPS_PER_PAUSE = 100
@@ -271,6 +284,7 @@ function planEdit(
   op: EditOp,
   find: FindOptions,
   dependent: boolean,
+  finder: () => TrackFinder,
 ): Plan {
   const { edit } = op
   // The stamp first, as at the edit's place: the view decides every edit there and must name
@@ -280,7 +294,7 @@ function planEdit(
   const decided = dependent ? null : editDecided(probe, op, edit)
   if (decided) return { outcome: decided }
   const tracks = edit.kind === 'add' || edit.kind === 'create' ? edit.tracks : undefined
-  const each = tracks && resolveEach(probe, tracks, find, editSlot(edit))
+  const each = tracks && resolveEach(probe, tracks, find, editSlot(edit), finder)
   if (edit.kind === 'add' && each && !dependent) {
     const settled = settledTracks(each, edit.tracks, undefined, edit.repeats)
     const none = nothingToAdd(probe, op, edit.playlistId, settled, edit.repeats)
@@ -353,10 +367,18 @@ function planTrack(
   op: TrackOp,
   find: FindOptions,
   dependent: boolean,
+  finder: () => TrackFinder,
 ): Plan {
   const notices: RekordboxQueueNotice[] = []
   const finish = (applied: boolean): Plan => ({ outcome: { id: op.id, applied, notices } })
-  const resolved = resolveTracks(probe, [{ contentId: op.contentId, paths: [op.path] }], find)
+  const resolved = resolveTracks(
+    probe,
+    [{ contentId: op.contentId, paths: [op.path] }],
+    find,
+    undefined,
+    false,
+    finder,
+  )
   if (resolved.ambiguous > 0) {
     notices.push({ code: 'ambiguous', track: op.label })
     return finish(false)
@@ -449,8 +471,9 @@ function planOp(
   find: FindOptions,
   shareDir: string,
   dependent: boolean,
+  finder: () => TrackFinder,
 ): Plan {
-  if (op.kind === 'track') return planTrack(probe, xml, op, find, dependent)
+  if (op.kind === 'track') return planTrack(probe, xml, op, find, dependent, finder)
   if (op.kind === 'cues') return planCuesOp(probe, op, shareDir)
   if (op.kind === 'tags')
     return { outcome: { id: op.id, applied: false, reason: 'write-failed', notices: [] } }
@@ -460,7 +483,7 @@ function planOp(
     const plan = planAnalysis(probe, op, shareDir)
     return 'outcome' in plan ? plan : { op, analysis: plan }
   }
-  return planEdit(probe, xml, op, find, dependent)
+  return planEdit(probe, xml, op, find, dependent, finder)
 }
 
 function planMatch(probe: Db, op: MatchOp): Plan {
@@ -897,10 +920,93 @@ function needsNode(planned: Planned): boolean {
   return planned.op.edit.kind === 'create'
 }
 
+// Measured with the transfer scenario at 8.000 tracks: 300 new tracks take about 45 ms of
+// SQLite and 30 ms more to commit and close, and a playlist of 300 about the same. A cue save
+// takes 0,3 ms and its commit up to 1 ms more as the table grows, since the collection is
+// encrypted page by page and the saves touch pages all over it. Weighed so, each write stays
+// under 100 ms of the main process.
+const PER_WRITE = 300
+const CUES_WEIGHT = 6
+
+// What an op weighs in a write: one row, and one more per track a playlist edit links.
+const weightOf = (op: QueueOp): number => {
+  if (op.kind === 'cues') return CUES_WEIGHT
+  return 1 + (op.kind === 'edit' && 'tracks' in op.edit ? (op.edit.tracks?.length ?? 0) : 0)
+}
+
+// The write is one synchronous SQLite transaction: over a transfer's thousands of ops it held
+// Surco still for over a second. A bigger batch goes in several writes, each whole and each
+// with every guard of its own, and the app runs between them; another of Surco's rekordbox
+// writes may land there, and the next write is worked out on the collection as it then is. A
+// write that fails keeps what the earlier ones put in, and says so, for the queue to take
+// those ops out; the session copy taken before the first still puts the whole batch back.
 export async function applyRekordboxBatch(
   collectionPath: string,
   ops: QueueOp[],
   deps: PlaylistWriteDeps,
+): Promise<BatchResult> {
+  const limit = deps.perWrite ?? PER_WRITE
+  const parts: QueueOp[][] = [[]]
+  let weight = 0
+  for (const op of ops) {
+    const w = weightOf(op)
+    if (weight > 0 && weight + w > limit) {
+      parts.push([])
+      weight = 0
+    }
+    parts[parts.length - 1].push(op)
+    weight += w
+  }
+  if (parts.length === 1) return applyRekordboxWrite(collectionPath, ops, deps)
+  const outcomes: OpOutcome[] = []
+  let wrote = false
+  // What one write leaves for the next, as inside one write: the ids of the makes it refused,
+  // and the stamps it put on playlists, so a later op does not take them for rekordbox's. Only
+  // the very stamps a write put on: a change the DJ made in rekordbox before closing it for a
+  // later write is his, and that op must still see it.
+  const unmade = new Set<string>()
+  const own = new Map<string, OwnStamp>()
+  const stamped = (id: string, from: number, to: number) => {
+    const last = own.get(id)
+    own.set(id, { from: last?.to === from ? [...last.from, from] : [from], to })
+  }
+  for (const [i, part] of parts.entries()) {
+    if (i > 0) await (deps.pause ?? nextTurn)()
+    const result = await applyRekordboxWrite(
+      collectionPath,
+      part.map((op) => withOwnStamps(op, own)),
+      deps,
+      unmade,
+      stamped,
+    )
+    if (!result.ok)
+      return outcomes.length > 0
+        ? { ...result, written: outcomes, stamped: Object.fromEntries(own) }
+        : result
+    outcomes.push(...result.outcomes)
+    wrote ||= result.wrote
+    for (const [k, op] of part.entries())
+      if (!result.outcomes[k].applied) for (const id of madePlaylistIds(op)) unmade.add(id)
+  }
+  return { ok: true, wrote, outcomes, stamped: Object.fromEntries(own) }
+}
+
+const withOwnStamps = (op: QueueOp, own: Map<string, OwnStamp>): QueueOp => {
+  if (own.size === 0 || !('stamps' in op)) return op
+  const stamps = { ...op.stamps }
+  for (const [id, stamp] of Object.entries(stamps)) {
+    const moved = own.get(id)
+    if (moved?.from.includes(stamp)) stamps[id] = moved.to
+  }
+  return { ...op, stamps }
+}
+
+async function applyRekordboxWrite(
+  collectionPath: string,
+  ops: QueueOp[],
+  deps: PlaylistWriteDeps,
+  unmade: ReadonlySet<string> = new Set(),
+  stamped?: (id: string, from: number, to: number) => void,
 ): Promise<BatchResult> {
   if (!collectionPath) return { ok: false, reason: 'unreadable' }
   const xmlPath = playlistXmlPath(collectionPath)
@@ -913,6 +1019,7 @@ export async function applyRekordboxBatch(
   const key = await rekordboxRawKey(collectionPath).catch(() => undefined)
   const probe = openRekordboxDb(collectionPath, { readonly: true, key })
   if (!probe) return { ok: false, reason: 'unreadable' }
+  const probeFinder = lazyTrackFinder(probe)
   try {
     const current = hasXml ? await readFile(xmlPath, 'utf8') : null
     // An op refused before the write changes nothing a later op names, so what waited only for
@@ -929,7 +1036,7 @@ export async function applyRekordboxBatch(
       planned.length = 0
       for (const [i, op] of ops.entries()) {
         if (i > 0 && i % OPS_PER_PAUSE === 0) await pause()
-        const plan = planOp(probe, current, op, deps, shareDir, dependent.has(op.id))
+        const plan = planOp(probe, current, op, deps, shareDir, dependent.has(op.id), probeFinder)
         if ('outcome' in plan) outcomes.set(op.id, plan.outcome)
         else planned.push(plan)
       }
@@ -970,6 +1077,7 @@ export async function applyRekordboxBatch(
   const db = openRekordboxDb(collectionPath, { key })
   if (!db) return { ok: false, reason: 'unreadable' }
   const stillPlanned: Planned[] = []
+  const finder = lazyTrackFinder(db)
   for (const [i, p] of planned.entries()) {
     if (i > 0 && i % OPS_PER_PAUSE === 0) await pause()
     if (deps.stillQueued && !deps.stillQueued(p.op.id)) {
@@ -977,7 +1085,7 @@ export async function applyRekordboxBatch(
       continue
     }
     if (p.op.kind !== 'edit') {
-      const again = planOp(db, xml, p.op, deps, shareDir, dependent.has(p.op.id))
+      const again = planOp(db, xml, p.op, deps, shareDir, dependent.has(p.op.id), finder)
       if ('outcome' in again) outcomes.set(p.op.id, again.outcome)
       else stillPlanned.push(again)
       continue
@@ -995,7 +1103,7 @@ export async function applyRekordboxBatch(
     xml,
     taken: xml === null ? new Set<string>() : xmlNodeIds(xml),
     now: now.getTime(),
-    unmade: new Set<string>(),
+    unmade: new Set(unmade),
     inserted: new Map<string, string>(),
   }
   let xmlWritten = false
@@ -1035,9 +1143,9 @@ export async function applyRekordboxBatch(
       }
       const saved = {
         xml: draft.xml,
-        taken: new Set(draft.taken),
-        unmade: new Set(draft.unmade),
-        inserted: new Map(draft.inserted),
+        taken: draft.taken.size,
+        unmade: draft.unmade.size,
+        inserted: draft.inserted.size,
       }
       db.exec('SAVEPOINT surco_op')
       try {
@@ -1051,7 +1159,10 @@ export async function applyRekordboxBatch(
         if (!refused && p.op.kind !== 'analysis') throw err
         db.exec('ROLLBACK TO surco_op')
         db.exec('RELEASE surco_op')
-        Object.assign(draft, saved)
+        draft.xml = saved.xml
+        keepFirst(draft.taken, saved.taken)
+        keepFirst(draft.unmade, saved.unmade)
+        keepFirst(draft.inserted, saved.inserted)
         for (const id of madePlaylistIds(p.op)) draft.unmade.add(id)
         if (p.op.kind === 'analysis') {
           if (!refused) log.warn(`rekordbox analysis row ${p.op.contentId} failed: ${String(err)}`)
@@ -1080,6 +1191,11 @@ export async function applyRekordboxBatch(
     return { ok: false, reason: 'write-failed' }
   }
   db.close()
+  if (stamped && xmlWritten && xml !== null && draft.xml !== null) {
+    const was = nodeTimestamps(xml)
+    for (const [id, stamp] of Object.entries(nodeTimestamps(draft.xml)))
+      if (was[id] !== undefined && was[id] !== stamp) stamped(id, was[id], stamp)
+  }
   return { ok: true, wrote: anyApplied, outcomes: inOrder() }
 }
 

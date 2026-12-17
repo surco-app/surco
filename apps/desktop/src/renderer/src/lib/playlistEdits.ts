@@ -16,6 +16,14 @@ export {
   subtreeIds,
 } from '../../../shared/playlistTree'
 
+// Every playlist id at or under a node: a folder stands for all it holds.
+export function playlistIdsUnder(node: SourceNode): string[] {
+  return [
+    ...(node.kind === 'playlist' ? [node.id] : []),
+    ...(node.children ?? []).flatMap(playlistIdsUnder),
+  ]
+}
+
 // The drop target that moves `moving` one line up or down, so ⌥⌘↑/↓ writes what a drag
 // would: null for the end, undefined when the block already sits at that edge. Down lands
 // before the line two past the block's last one, skipping lines of the block itself.
@@ -66,6 +74,22 @@ export function refusalKey(reason: Exclude<RekordboxEditRefusal, 'nothing-to-add
   return REFUSED[reason]
 }
 
+// The line a refused edit says, or null when there is none of its own: an add that found
+// nothing to add reports elsewhere, and a refusal told in the queue's notice of what earlier
+// writes of the batch put in would only cover that notice and say nothing changed.
+export function refusalMessage(
+  tr: TFunction | ((key: string) => string),
+  result: RekordboxEditResult,
+  messagePrefix: EditMessagePrefix = 'sources.edit.',
+): { text: string; tone: 'neutral' | 'danger' } | null {
+  if (result.applied || 'queued' in result || result.reason === 'nothing-to-add' || result.told)
+    return null
+  return {
+    text: tr(REFUSED[result.reason].replace('sources.edit.', messagePrefix)),
+    tone: WAITING.has(result.reason) ? 'neutral' : 'danger',
+  }
+}
+
 // The line the user reads after an edit, or null when the list itself already shows what
 // happened. An add always reports, because tracks it could not add vanish from the gesture
 // with no other trace. A queued edit has its own notice, which can close the program.
@@ -79,10 +103,7 @@ export function editMessage(
   const own = (key: string): string => key.replace('sources.edit.', messagePrefix)
   if (!result.applied && 'queued' in result) return null
   if (!result.applied && result.reason !== 'nothing-to-add')
-    return {
-      text: tr(own(REFUSED[result.reason])),
-      tone: WAITING.has(result.reason) ? 'neutral' : 'danger',
-    }
+    return refusalMessage(tr, result, messagePrefix)
   if ((edit.kind !== 'add' && edit.kind !== 'create') || !result.report) return null
   const r = result.report
   const parts = [
