@@ -10,7 +10,7 @@ vi.mock('./settings', () => ({ getSettings: () => ({ traktorNmlPath: '' }) }))
 
 import type { DjProgram } from '../shared/djProgram'
 import { programLeadOfFile } from './programClock'
-import { rekordboxLeadOfFile } from './rekordboxTimeline'
+import { rekordboxShiftOfFile } from './rekordboxTimeline'
 import { traktorLeadOfFile } from './traktorTimeline'
 
 const PROGRAMS: DjProgram[] = ['rekordbox', 'traktor', 'engine', 'serato', 'virtualdj']
@@ -37,6 +37,17 @@ const untaggedMp3 = () => encoded('a.mp3', ['-write_xing', '0', '-id3v2_version'
 const vbrMp3 = () => encoded('a.mp3', ['-q:a', '4'])
 const alacM4a = () => encoded('a.m4a', ['-c:a', 'alac'])
 const ffmpegAacM4a48k = () => encoded('a.m4a', ['-ar', '48000', '-c:a', 'aac'])
+
+// ffmpeg signs its Info tag Lavc; rekordbox adds the encoder delay only under LAME's name.
+async function lameSignedMp3(): Promise<string> {
+  const file = await lameMp3()
+  const bytes = await readFile(file)
+  const signedAt = bytes.indexOf('Lavc', bytes.indexOf('Info', 0, 'latin1'), 'latin1')
+  expect(signedAt).toBeGreaterThan(0)
+  bytes.write('LAME', signedAt, 'latin1')
+  await writeFile(file, bytes)
+  return file
+}
 
 async function vbriMp3(): Promise<string> {
   const file = await untaggedMp3()
@@ -65,10 +76,31 @@ describe('programLeadOfFile', () => {
 
   it('gives each program its own lead on a LAME MP3 so cues can be shifted between clocks', async () => {
     const file = await lameMp3()
-    expect(await programLeadOfFile('rekordbox', file)).toBe(await rekordboxLeadOfFile(file))
+    expect(await programLeadOfFile('rekordbox', file)).toBe(await rekordboxShiftOfFile(file, 44100))
     expect(await programLeadOfFile('traktor', file)).toBe(await traktorLeadOfFile(file))
     expect(await programLeadOfFile('serato', file)).toBe(0)
     expect(await programLeadOfFile('engine', file)).toBe(0)
+  })
+
+  // rekordbox put the first beat of one audio at 99 ms in WAV, 150 ms in a LAME MP3 and 122 ms
+  // in an ffmpeg AAC (docs/anlz-secciones.md); ffmpeg decodes all three on the WAV's clock, so the
+  // lead is rekordbox's against ffmpeg, the frame every program's lead is taken in. Chromium's
+  // one frame (rekordboxLeadOfFile) would put every cue carried from Traktor 25 ms early.
+  it('puts rekordbox on the clock of Traktor on a LAME MP3, both a frame and the delays ahead of ffmpeg', async () => {
+    const file = await lameSignedMp3()
+    expect(await programLeadOfFile('rekordbox', file)).toBeCloseTo(51.18, 2)
+    expect(await programLeadOfFile('rekordbox', file)).toBeCloseTo(
+      (await traktorLeadOfFile(file)) ?? Number.NaN,
+      6,
+    )
+  })
+
+  it('puts rekordbox the frame it plays as silence ahead of ffmpeg on an ffmpeg MP3', async () => {
+    expect(await programLeadOfFile('rekordbox', await lameMp3())).toBeCloseTo(26.12, 2)
+  })
+
+  it('puts rekordbox the AAC priming ahead of ffmpeg, which ffmpeg trims and rekordbox plays', async () => {
+    expect(await programLeadOfFile('rekordbox', await aacAtM4a48k())).toBeCloseTo(44, 6)
   })
 
   it('reads a LAME MP3 in Engine and VirtualDJ on the clock of its WAV, as their grids measured', async () => {

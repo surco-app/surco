@@ -2,10 +2,17 @@ import type { DjProgram } from '../shared/djProgram'
 import { SAME_CLOCK_FILE } from '../shared/gridEdit'
 import { probeAudio } from './ffmpeg'
 import { firstFramePair, leadingTags } from './mp3Head'
-import { m4aMoov, m4aPrimingMs, mp3Head, rekordboxLeadOfFile, xingTagAt } from './rekordboxTimeline'
+import {
+  m4aMoov,
+  m4aPrimingMs,
+  mp3Head,
+  rekordboxShiftOfFile,
+  xingTagAt,
+} from './rekordboxTimeline'
 import { traktorLeadOfFile } from './traktorTimeline'
 
 const AAC_PRIMING_SAMPLES = 2112
+const UNPROBED_SAMPLE_RATE = 44100
 const VBRI_AT = 36
 const MP3 = /\.mp3$/i
 const MP4 = /\.(m4a|mp4)$/i
@@ -51,10 +58,21 @@ async function measuredLeadOfFile(
   return MP3.test(file) && (await measuredMp3(file)) ? 0 : null
 }
 
+// rekordbox's clock against ffmpeg's, not against Chromium's (rekordboxLeadOfFile): its analysis
+// of one audio put the first beat 51 ms later in a LAME MP3 and the priming later in an AAC
+// than in the WAV (docs/anlz-secciones.md). The sample rate only counts an M4A's priming when
+// its moov has no edit list in its own timescale.
+async function rekordboxLeadOf(file: string): Promise<number> {
+  const sampleRate = MP4.test(file)
+    ? Number((await probeAudio(file).catch(() => null))?.sampleRate) || UNPROBED_SAMPLE_RATE
+    : UNPROBED_SAMPLE_RATE
+  return rekordboxShiftOfFile(file, sampleRate)
+}
+
 export async function programLeadOfFile(program: DjProgram, file: string): Promise<number | null> {
   switch (program) {
     case 'rekordbox':
-      return rekordboxLeadOfFile(file)
+      return rekordboxLeadOf(file)
     case 'serato':
       return 0
     default:

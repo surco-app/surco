@@ -100,6 +100,14 @@ algún día hiciera falta afinar más, este es el único hueco abierto.
   44,1 kHz) venía de cómo VirtualDJ importa los cues de las etiquetas de Serato, no de su reloj, y la
   rejilla del MP3 de LAME cae en el mismo microsegundo que la del WAV.
 
+- **rekordbox.** No se midió en esta tarea. Su adelanto frente a ffmpeg ya estaba medido y es el de
+  `rekordboxShiftOfFile`. Su análisis de la misma pista sintética puso el primer golpe en 99 ms en WAV,
+  150 ms en MP3 de LAME (una trama de 1152 que decodifica como silencio más 576 + 529 de retardo, 51,18
+  ms) y 122 ms en el M4A de ffmpeg (1024 muestras de priming), `docs/anlz-secciones.md`. El AAC de 2112
+  muestras dio +48 ms en rekordbox 7 el 31/10 y un MP3 de ffmpeg (Lavc) unos 26 ms. Hasta el 17/12
+  `programLeadOfFile` daba `rekordboxLeadOfFile`, que es el desfase frente a Chromium (26,12 ms en MP3
+  de LAME, 0 en M4A), y de Traktor a rekordbox cada cue de un MP3 de LAME caía 25 ms antes.
+
 ## Sin medir
 
 Lo que no se midió devuelve `null` en `programLeadOfFile` y la transferencia lo salta como «sin medir».
