@@ -99,10 +99,14 @@ describe('rises', () => {
       path: `/m/${n}.wav`,
       bpm: 140,
     }))
-    await rises(requests, sources({ peekWords: vi.fn(async () => risingWords(140)) }))
-    const yields = later.mock.calls.length
-    clock.mockRestore()
-    later.mockRestore()
+    let yields = 0
+    try {
+      await rises(requests, sources({ peekWords: vi.fn(async () => risingWords(140)) }))
+      yields = later.mock.calls.length
+    } finally {
+      clock.mockRestore()
+      later.mockRestore()
+    }
     expect(yields).toBeGreaterThanOrEqual(2)
   })
 })
