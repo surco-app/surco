@@ -1201,6 +1201,37 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     expect(gridAdjusts().has('201')).toBe(false)
   })
 
+  // Told since to sit a few frames off its file: what the DJ asks the block to save is his,
+  // and goes as Save all would take it; what Surco adjusted alone waits for his Revisada.
+  describe('on a track told since to sit a few frames off its file', () => {
+    const shiftedNow = (client: QueryClient, read: TrackCues) =>
+      client.setQueryData(trackCuesQuery(read.contentId).queryKey, {
+        ...read,
+        analysisMs: DURATION_MS,
+        fileMs: DURATION_MS + 132,
+        format: 'lossless' as const,
+      })
+
+    it('saves the pending ones when the DJ asks', async () => {
+      const read = readOn('201', LATE)
+      const { client, save } = saving({ '201': read })
+      keepHandDraft(read, read.cues[0].ms + 40)
+      await adjustGrids(client, [targetOf('201')], settings)
+      shiftedNow(client, read)
+      await saveAdjustedGrids(client, [targetOf('201')], settings, 'pending')
+      expect(save.mock.calls.flatMap(([reqs]) => reqs.map((r) => r.contentId))).toEqual(['201'])
+    })
+
+    it('saves nothing of its own', async () => {
+      const read = readOn('201', LATE)
+      const { client, save } = saving({ '201': read })
+      await adjustGrids(client, [targetOf('201')], settings)
+      shiftedNow(client, read)
+      await saveAdjustedGrids(client, [targetOf('201')], settings)
+      expect(save).not.toHaveBeenCalled()
+    })
+  })
+
   // Saved from the block on the DJ's word, a track with cues they had changed is their answer
   // for it: held as nobody's, the suggestions came back over what they had just decided. A
   // grid Surco adjusted alone, saved in the same press, is still no answer about its cues.

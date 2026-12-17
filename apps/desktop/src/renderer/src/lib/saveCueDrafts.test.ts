@@ -187,6 +187,22 @@ describe('saving every pending draft on quit, with no editor open', () => {
       expect(await flowOnto()).toEqual(['104', 'engine:7'])
     })
 
+    // Relocated onto today's audio, the DJ's flow on it is his own and goes on to its twins, each
+    // placed on that twin's own breaks. A twin that holds a draft of its own, relocated or not,
+    // never takes a flow from another: it is listed as unsaved, so no relocated twin is reached.
+    it('carries the flow of a relocated draft onto its twins', async () => {
+      const { save, client } = setup({ twins: { '/m/a.wav': { engine: 'engine:7' } } })
+      client.setQueryData(trackCuesQuery('104').queryKey, shifted)
+      keep('104', '/m/a.wav', { ...flowPlaced(), relocated: [{ fromMs: 0, shiftMs: 132 }] })
+      await saveCueDrafts(
+        client,
+        SETTINGS,
+        (id) => id === '104',
+        () => true,
+      )
+      expect(savedIds(save)).toEqual(['104', 'engine:7'])
+    })
+
     it('leaves unsaved a relocated draft of a track analysed on another audio altogether', async () => {
       const { save, client } = setup()
       keep('104', '/m/a.wav', { ...handPlaced(), relocated: [{ fromMs: 0, shiftMs: 132 }] })
