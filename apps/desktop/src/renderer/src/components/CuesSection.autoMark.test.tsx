@@ -662,7 +662,8 @@ describe('Auto marcar', () => {
 
   // Taking a suggestion away takes its flow marks with it and nothing else: the marks of the
   // rest stay where they were, and the letters go in order to what is left, as the ✕ always did,
-  // so Accept places exactly the ghosts on screen.
+  // so Accept places the ghosts on screen. With «Cuadrar también la rejilla» pressed it fits the
+  // grid first and the cues land on the fitted grid instead, as they always did.
   it('places what is left after a removal where it was, lettered in order, as its ghosts show', async () => {
     setup()
     await ready()
