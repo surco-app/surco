@@ -335,7 +335,7 @@ describe('normalizeCueFlows', () => {
     const shipped = BUNDLED_FLOWS.filter((f) => NEW.includes(f.id))
     const stripped = shipped.map((f) => ({
       ...f,
-      rules: f.rules.map(({ inMusic, lastRun, keepsCue, ...r }) => r),
+      rules: f.rules.map(({ inMusic, lastRun, pastFirstBar, keepsCue, ...r }) => r),
     }))
     const read = normalizeCueFlows(JSON.parse(JSON.stringify(stripped)))
     expect(read.filter((f) => NEW.includes(f.id))).toEqual(shipped)
@@ -345,7 +345,7 @@ describe('normalizeCueFlows', () => {
     const shipped = BUNDLED_FLOWS.find((f) => f.id === 'despues-del-drop') as CueFlow
     const edited = {
       ...shipped,
-      rules: shipped.rules.map(({ inMusic, ...r }) => ({ ...r, bars: 8 })),
+      rules: shipped.rules.map(({ inMusic, pastFirstBar, ...r }) => ({ ...r, bars: 8 })),
     }
     expect(normalizeCueFlows([edited]).find((f) => f.id === shipped.id)).toEqual(edited)
   })

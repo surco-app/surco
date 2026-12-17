@@ -156,7 +156,8 @@ function lastBeatOf(track: { beats: number[]; soundToMs?: number }): number | nu
 }
 
 function originsOf(rule: CueRule, track: FlowTrack, drops: number[]): number[] {
-  if (rule.from === 'drop') return drops
+  if (rule.from === 'drop')
+    return rule.pastFirstBar ? drops.filter((d) => d >= (track.beats[BEATS_PER_BAR] ?? 0)) : drops
   if (rule.from === 'first-beat') return [firstBeatOf(track)]
   if (rule.from === 'last-beat') return [track.beats[track.beats.length - 1]]
   const phrases = [...track.phrases].sort((a, b) => a.ms - b.ms)

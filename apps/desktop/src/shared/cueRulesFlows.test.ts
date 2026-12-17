@@ -638,6 +638,33 @@ describe('the shipped flows on the example track', () => {
     ])
   })
 
+  // rekordbox leaves a CALL in the first bar of every track it analyses. It is no drop: a hot cue
+  // 16 bars into the intro is no cue a DJ asked for. The CALL itself stays as it is.
+  describe('with rekordbox’s CALL in the first bar', () => {
+    const auto = { id: 'auto', ms: BEAT_MS, kind: 0, color: null }
+    const withAuto = { existing: [auto], drops: [BEAT_MS, ...DROPS], previousDrops: [BEAT_MS] }
+
+    it('counts nothing from it with Después del drop', () => {
+      expect(marks(AFTER_THE_DROP, phrases, withAuto)).toEqual([
+        auto,
+        call(DROPS[0]),
+        hot(DROPS[0] + 16 * BAR_MS, 1, 35),
+        call(DROPS[1]),
+        hot(DROPS[1] + 16 * BAR_MS, 2, 35),
+      ])
+    })
+
+    it('still lets Mix in 64 treat it as before', () => {
+      expect(marks(MIX_IN, phrases, withAuto)).toEqual([
+        auto,
+        hot(DROPS[0] - 16 * BAR_MS, 1, 22),
+        call(DROPS[0]),
+        hot(DROPS[1] - 16 * BAR_MS, 2, 22),
+        call(DROPS[1]),
+      ])
+    })
+  })
+
   it('starts the track on a yellow A and mixes in 16 bars before each drop with Entrada y drop', () => {
     expect(marks(START_AND_DROP)).toEqual([
       hot(0, 1, 32),

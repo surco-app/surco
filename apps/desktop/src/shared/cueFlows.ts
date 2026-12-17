@@ -31,6 +31,9 @@ export interface CueRule {
   // only after the last drop. rekordbox may split one outro into phrases in a row, break it with
   // another and resume it, or call a stretch mid-track an outro.
   lastRun?: true
+  // Opt-in for a rule that counts from drops: rekordbox leaves a CALL in the first bar of every
+  // track it analyses, and that CALL is no drop to count from.
+  pastFirstBar?: true
   // Opt-in for a start rule: a hot cue the track already has at the start is taken as the start
   // cue as it is, colour and letter, instead of being restyled or getting a second one beside it.
   keepsCue?: true
@@ -216,6 +219,7 @@ export const AFTER_THE_DROP: CueFlow = {
       place: 'hot',
       color: { fixed: 35 },
       inMusic: true,
+      pastFirstBar: true,
     },
   ],
 }
@@ -238,7 +242,7 @@ export const START_AND_DROP: CueFlow = {
   id: 'entrada-y-drop',
   name: '',
   markPoint: true,
-  rules: [START_CUE, { ...structuredClone(MIX_IN.rules[0]), inMusic: true }],
+  rules: [START_CUE, { ...structuredClone(MIX_IN.rules[0]), inMusic: true, pastFirstBar: true }],
 }
 
 export const START_AND_END: CueFlow = {
@@ -473,6 +477,7 @@ function ruleOf(value: unknown): CueRule | null {
     ...(whenEach.length === 0 ? {} : { whenEach }),
     ...(r.inMusic === true ? { inMusic: true as const } : {}),
     ...(r.lastRun === true ? { lastRun: true as const } : {}),
+    ...(r.pastFirstBar === true ? { pastFirstBar: true as const } : {}),
     ...(r.keepsCue === true ? { keepsCue: true as const } : {}),
   }
 }
@@ -555,7 +560,7 @@ const sameFlow = (a: CueFlow, b: CueFlow): boolean => JSON.stringify(a) === JSON
 // the DJ edited differs in something else and stays as stored.
 const withoutOptIns = (f: CueFlow): CueFlow => ({
   ...f,
-  rules: f.rules.map(({ inMusic, lastRun, keepsCue, ...r }) => r),
+  rules: f.rules.map(({ inMusic, lastRun, pastFirstBar, keepsCue, ...r }) => r),
 })
 
 const MIX_IN_AT_64: CueFlow = { ...MIX_IN, rules: [{ ...MIX_IN.rules[0], bars: 64 }] }

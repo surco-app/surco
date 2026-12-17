@@ -256,6 +256,33 @@ describe('completableOps', () => {
     ])
   })
 
+  // rekordbox's own CALL in the first bar is no drop under the new flows: Después del drop
+  // counts 16 bars after the real drop only, and the CALL stays as it is.
+  it('places the hot cue after the real drop only with Después del drop, not after rekordbox’s first-bar CALL', async () => {
+    const path = await callsCollection([
+      { ID: '10', ContentID: '101', InMsec: 1000, Kind: 0, ColorTableIndex: null },
+      { ID: '11', ContentID: '101', InMsec: 64000, Kind: 0, ColorTableIndex: null },
+    ])
+    const [op] = opsOf(path, AFTER_THE_DROP)
+    expect(op.wanted).toEqual([
+      { id: '10', ms: 1000, kind: 0, color: null },
+      { id: '11', ms: 64000, kind: 0, color: null },
+      { ms: 96000, kind: 1, color: 35 },
+    ])
+  })
+
+  it('writes with Mix in 64 what it always wrote on a track with rekordbox’s first-bar CALL', async () => {
+    const path = await callsCollection([
+      { ID: '10', ContentID: '101', InMsec: 1000, Kind: 0, ColorTableIndex: null },
+      { ID: '11', ContentID: '101', InMsec: 64000, Kind: 0, ColorTableIndex: null },
+    ])
+    expect(opsOf(path, MIX_IN)[0].wanted).toEqual([
+      { id: '10', ms: 1000, kind: 0, color: null },
+      { id: '11', ms: 64000, kind: 0, color: null },
+      { ms: 32000, kind: 1, color: 22 },
+    ])
+  })
+
   it('writes the start cue along with the countdown to a drop', async () => {
     const path = await callsCollection([
       { ID: '11', ContentID: '101', InMsec: 128000, Kind: 0, ColorTableIndex: null },
