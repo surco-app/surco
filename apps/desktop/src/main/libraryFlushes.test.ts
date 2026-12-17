@@ -231,6 +231,7 @@ function host(overrides: Partial<Closers & LibraryHost> = {}) {
     rekordboxHeld: () => false,
     provisional: { add: vi.fn() },
     review: { add: vi.fn(), list: () => [] },
+    rekordboxWitnessed: vi.fn(),
     ...rest,
     ensureTraktorClosed,
     ensureRekordboxClosed,
@@ -799,6 +800,29 @@ describe('duplicateLibraryDeps', () => {
       expect.objectContaining({ probe: expect.anything() }),
     )
     expect(h.provisional.add).toHaveBeenCalledWith(expect.objectContaining({ contentId: '1' }))
+  })
+
+  // The write judges its own cues and playlists inside its transaction; the verdict goes where
+  // a Replace's goes, as cues moved by a shift can now land wrong.
+  it("hands the self-check rekordbox's verdict on the duplicate's move", async () => {
+    WRITERS.replaceRekordboxDuplicates.mockClear()
+    const results = [{ written: true, id: '1', witnessed: { '1': 'ok' } }]
+    WRITERS.repointTracks.mockResolvedValueOnce(results as never)
+    const rekordboxWitnessed = vi.fn()
+    const deps = duplicateLibraryDeps(
+      host({ ensureRekordboxClosed: vi.fn(async () => true), rekordboxWitnessed }),
+      sessions,
+      () => ({ serato: [], virtualdj: [] }),
+    )
+    await deps.libraries.rekordbox?.([{ from: '/m/a.mp3', to: '/m/b.flac' }])
+    const [, , options] = WRITERS.replaceRekordboxDuplicates.mock.calls[0] as unknown as [
+      string,
+      unknown,
+      { repoint: (path: string, list: { from: string; to: string }[]) => Promise<unknown> },
+    ]
+    const list = [{ from: '/m/a.mp3', to: '/m/b.flac' }]
+    await options.repoint('/c/master.db', list)
+    expect(rekordboxWitnessed).toHaveBeenCalledWith(list, results)
   })
 
   // A step that rebuilt the pairs from their paths would move every row blindly again.
@@ -2828,6 +2852,7 @@ function recordingHost() {
     rekordboxHeld: () => false,
     provisional: { add: () => {} },
     review: { add: () => {}, list: () => [] },
+    rekordboxWitnessed: () => {},
   }
   return { libraryHost, closed, blocked, channels }
 }

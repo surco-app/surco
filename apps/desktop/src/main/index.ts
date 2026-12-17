@@ -2357,6 +2357,7 @@ function registerIpc(): void {
     },
     rekordboxHeld: () => rekordboxQueue.state().halted === true,
     provisional: provisionalCues,
+    rekordboxWitnessed: verifyRegistry.rekordboxWritten,
     review: {
       list: () => replacedStore.list(),
       add: (entry) => {

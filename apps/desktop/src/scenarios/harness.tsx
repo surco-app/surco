@@ -594,6 +594,7 @@ function libraryHost(errors: string[]): LibraryHost {
     rekordboxHeld: () => false,
     provisional: { add: () => {} },
     review: { add: () => {}, list: () => [] },
+    rekordboxWitnessed: () => {},
   }
 }
 

@@ -147,6 +147,8 @@ export interface LibraryHost {
   provisional: Pick<ProvisionalList, 'add'>
   // To review, where a duplicate moved like a Replace is left for the DJ to check.
   review: Pick<ReplacedStore, 'add' | 'list'>
+  // The self-check, for the verdict a rekordbox write judged on its own rows.
+  rekordboxWitnessed: (list: RekordboxRepoint[], results: RepointResult[]) => void
 }
 
 type SessionBackup = ReturnType<typeof createSessionBackup>
@@ -1600,8 +1602,11 @@ export function duplicateLibraryDeps(
                   realPath,
                   sessionBackup: (db) => sessions.rekordbox.ensure(db),
                   held: host.rekordboxHeld,
-                  repoint: (db, repoints) =>
-                    repointRekordbox(db, repoints, sessions, host.provisional),
+                  repoint: async (db, repoints) => {
+                    const results = await repointRekordbox(db, repoints, sessions, host.provisional)
+                    host.rekordboxWitnessed(repoints, results)
+                    return results
+                  },
                 }),
             )
         : undefined,
