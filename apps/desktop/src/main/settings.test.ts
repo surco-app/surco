@@ -144,14 +144,14 @@ describe('defaults for a fresh install', () => {
 
   // Both stage edits on every track that loads, so a user who never asked for them must not
   // find their tags changed.
-  // Approved on 17/12: a start cue, then the mix-in cue and the CALL of each drop.
-  it('starts on Entrada y drop', () => {
-    expect(defaults.activeCueFlow).toBe('entrada-y-drop')
-  })
-
   it('leaves the load-time clean-ups off', () => {
     expect(defaults.autoCleanSpacing).toBe(false)
     expect(defaults.autoCleanCase).toBe(false)
+  })
+
+  // Approved on 17/12: a start cue, then the mix-in cue and the CALL of each drop.
+  it('starts on Entrada y drop', () => {
+    expect(defaults.activeCueFlow).toBe('entrada-y-drop')
   })
 })
 
