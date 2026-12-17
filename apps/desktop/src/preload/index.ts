@@ -32,6 +32,7 @@ import type {
   RememberedAutoMatch,
   RestoreResult,
   ReviewWriteField,
+  RiseRequest,
   RowWaveRequest,
   SearchHints,
   SearchPriority,
@@ -286,6 +287,8 @@ const api: Api = {
     ipcRenderer.invoke('matching:removeAll', pairs),
   rowWaves: (requests: RowWaveRequest[]): Promise<Record<string, number[]>> =>
     ipcRenderer.invoke('list:rowWaves', requests),
+  rises: (requests: RiseRequest[]): Promise<Record<string, number>> =>
+    ipcRenderer.invoke('list:rises', requests),
   rekordboxCountCompletable: (): Promise<number> =>
     ipcRenderer.invoke('rekordbox:countCompletable'),
   cueProfile: (): Promise<CueProfileRead> => ipcRenderer.invoke('cues:profile'),
