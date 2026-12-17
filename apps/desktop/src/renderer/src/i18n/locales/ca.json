@@ -1528,6 +1528,7 @@
         "noMatch": "Surco no ha pogut comparar els dos fitxers. Escolta els cues.",
         "drift": "El principi i el final s'han mogut de manera diferent. Escolta els cues.",
         "unreadable": "No s'ha pogut llegir el fitxer vell. Escolta els cues.",
+        "cuesLeftBehind": "Els cues de Serato s'han quedat a la còpia que has tret. Torna a posar-los.",
         "lined": "quadren",
         "linedNotice": "El fitxer nou quadra amb el vell.",
         "offByLater": "L'àudio nou comença {{ms}} ms després. Escolta els cues.",

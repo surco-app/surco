@@ -14,7 +14,7 @@ function pendingHere(entry: ToReviewEntry, program: DjProgram): boolean {
 // so the measure the other programs moved by says nothing there.
 export function shiftShownIn(entry: ToReviewEntry, program: DjProgram): ReplaceShift | null {
   if (isMarked(entry) || entry.markedIn?.includes(program)) return null
-  return entry.cuesLeftIn?.includes(program) ? { unmoved: 'noMatch' } : entry.shift
+  return entry.cuesLeftIn?.includes(program) ? { unmoved: 'cuesLeftBehind' } : entry.shift
 }
 
 export function replacedEntryOf(

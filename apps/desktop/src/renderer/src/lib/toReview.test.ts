@@ -110,7 +110,7 @@ describe('toReviewEntriesFor marked tracks', () => {
       pending: ['rekordbox', 'serato'],
       cuesLeftIn: ['serato'],
     })
-    expect(shiftShownIn(entry, 'serato')).toEqual({ unmoved: 'noMatch' })
+    expect(shiftShownIn(entry, 'serato')).toEqual({ unmoved: 'cuesLeftBehind' })
     expect(shiftShownIn(entry, 'rekordbox')).toEqual({ moved: 120 })
     expect(
       toReviewEntriesFor(

@@ -1528,6 +1528,7 @@
         "noMatch": "Surco konnte die beiden Dateien nicht vergleichen. Hör dir die Cues an.",
         "drift": "Anfang und Ende haben sich unterschiedlich verschoben. Hör dir die Cues an.",
         "unreadable": "Die alte Datei konnte nicht gelesen werden. Hör dir die Cues an.",
+        "cuesLeftBehind": "Die Serato-Cues sind in der Kopie geblieben, die du entfernt hast. Setz sie neu.",
         "lined": "deckungsgleich",
         "linedNotice": "Die neue Datei ist deckungsgleich mit der alten.",
         "offByLater": "Das neue Audio beginnt {{ms}} ms später. Hör dir die Cues an.",

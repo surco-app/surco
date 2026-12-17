@@ -1528,6 +1528,7 @@
         "noMatch": "Surco couldn't compare the two files. Listen to the cues.",
         "drift": "The start and the end moved differently. Listen to the cues.",
         "unreadable": "The old file couldn't be read. Listen to the cues.",
+        "cuesLeftBehind": "Serato's cues stayed in the copy you removed. Set them again.",
         "lined": "in line",
         "linedNotice": "The new file lines up with the old one.",
         "offByLater": "The new audio starts {{ms}} ms later. Listen to the cues.",
