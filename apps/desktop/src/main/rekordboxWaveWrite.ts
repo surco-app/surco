@@ -27,23 +27,30 @@ export function waveSpanMs(waves: AnalysisWaves): number | undefined {
 
 // Where rekordbox keeps each wave (docs/anlz-secciones.md), the same files Surco's own analysis
 // writes them to.
-const placed = (waves: AnalysisWaves) => ({
+const placed = (waves: AnalysisWaves, phrases?: Buffer) => ({
   dat: { PWAV: waves.mono.pwav, PWV2: waves.mono.pwv2 },
-  ext: { PWV3: waves.mono.pwv3, PWV5: waves.colour.pwv5, PWV4: waves.colour.pwv4 },
+  ext: {
+    PWV3: waves.mono.pwv3,
+    PWV5: waves.colour.pwv5,
+    PWV4: waves.colour.pwv4,
+    ...(phrases ? { PSSI: phrases } : {}),
+  },
   twoEx: { PWV7: waves.colour.pwv7, PWV6: waves.colour.pwv6, PWVC: waves.colour.pwvc },
 })
 
-// Only the waves are swapped, each whole in its own place: the grid, the cues, the phrases and
-// whatever else rekordbox keeps stay byte for byte. A wave the analysis does not have is not
+// Only the waves are swapped, each whole in its own place, and the phrases when the save moved
+// them onto other beats: the grid, the cues and whatever else rekordbox keeps stay byte for
+// byte. A wave the analysis does not have is not
 // added, nor is a file it does not have made: rekordbox did not draw it, and Surco does not
 // know what it would make of one it did not write.
 export async function writeWaveFiles(
   paths: AnlzPaths,
   waves: AnalysisWaves,
   written: string[],
+  phrases?: Buffer,
 ): Promise<void> {
   const files = { ...paths, twoEx: paths.dat.replace(/\.DAT$/, '.2EX') }
-  for (const [part, sections] of Object.entries(placed(waves)) as [
+  for (const [part, sections] of Object.entries(placed(waves, phrases)) as [
     keyof typeof files,
     Record<string, Uint8Array>,
   ][]) {

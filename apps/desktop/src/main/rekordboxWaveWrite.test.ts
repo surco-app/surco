@@ -3,7 +3,7 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { anlzSections, colorWaveSpanMs } from './anlz'
+import { anlzSections, colorWaveSpanMs, phrases } from './anlz'
 import { colourWaves, monoWaves } from './anlzWaves'
 import { backupOf } from './libraryBackups'
 import { readTrackCues } from './rekordboxCues'
@@ -319,6 +319,68 @@ describe("saving a relocated track writes today's waveform with it", () => {
     const shorter = await beatsTo(TODAY_MS)
     expect(shorter.at(-1)).toBeGreaterThan(TODAY_MS - beat)
     expect(shorter.at(-1)).toBeLessThanOrEqual(TODAY_MS)
+  })
+
+  // rekordbox's phrases name beats of its grid by number: moved a whole 22 s with today's
+  // audio, each must name the beat of the saved grid at the same music, or every phrase starts
+  // 47 beats early.
+  it('puts each phrase on the beat of the saved grid at the same music', async () => {
+    const { path, files, gridFingerprint } = await collection()
+    const share = join(path, '../share')
+    const gridNow = () => {
+      const db = openRekordboxDb(path, { readonly: true })
+      if (!db) throw new Error('no collection')
+      try {
+        return readTrackCues(db, share, '103')?.grid.map((b) => b.ms) ?? []
+      } finally {
+        db.close()
+      }
+    }
+    const old = gridNow()
+    const before = phrases(readFileSync(files.ext))?.entries ?? []
+    const shift = 22_170
+    const bpm = 60_000 / ((old[old.length - 1] - old[0]) / (old.length - 1))
+    const result = await applyRekordboxBatch(
+      path,
+      [
+        op({
+          relocated: [{ fromMs: 0, shiftMs: shift }],
+          grid: { bpm, anchorMs: old[0] + shift },
+          gridFingerprint,
+          wanted: [{ ...KEPT_LOOP, ms: 158_000 + shift }],
+        }),
+      ],
+      deps({ waves: vi.fn(async () => todayWaves(130_000)) }),
+    )
+    expect(result.ok && result.outcomes[0]).toMatchObject({ applied: true })
+    const now = gridNow()
+    const after = phrases(readFileSync(files.ext))?.entries ?? []
+    expect(after.length).toBe(before.length)
+    for (const [i, p] of after.entries()) {
+      expect(p.beat).not.toBe(before[i].beat)
+      expect(Math.abs(now[p.beat - 1] - (old[before[i].beat - 1] + shift))).toBeLessThan(
+        30_000 / bpm,
+      )
+    }
+  })
+
+  it('leaves the phrases byte for byte when no piece moves by half a beat', async () => {
+    const { path, files } = await collection()
+    const pssi = Buffer.from(sectionOf(readFileSync(files.ext), 'PSSI'))
+    const result = await applyRekordboxBatch(
+      path,
+      [
+        op({
+          relocated: [
+            { fromMs: 0, shiftMs: -76 },
+            { fromMs: 60_000, shiftMs: 69 },
+          ],
+        }),
+      ],
+      deps(),
+    )
+    expect(result.ok && result.outcomes[0]).toMatchObject({ applied: true })
+    expect(sectionOf(readFileSync(files.ext), 'PSSI').equals(pssi)).toBe(true)
   })
 
   it('puts the three analysis files back exactly when the collection write fails, grid and waveform alike', async () => {

@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import log from 'electron-log/main'
 import { MY_FLOW } from '../shared/cueFlows'
@@ -26,6 +26,7 @@ import type {
   TrackCues,
 } from '../shared/types'
 import { backupOf } from './libraryBackups'
+import { reindexedPhrases } from './phraseReindex'
 import { idsNamedBy, madePlaylistIds, touchedBy } from './queueMade'
 import {
   type AnalysisPlan,
@@ -210,6 +211,8 @@ interface Planned {
   grid?: GridWrite
   anlz?: AnlzPaths
   waves?: AnalysisWaves
+  // A relocated save's phrases, on the beats of the grid it leaves (phraseReindex.ts).
+  phrases?: Buffer
   comment?: string
   analysis?: AnalysisPlan
 }
@@ -468,8 +471,25 @@ function planCuesOp(probe: Db, op: CuesOp, shareDir: string, spanMs?: number): P
   }
   if (!hotCuesFit(wanted, live.cues)) return changed('cues-too-many')
   const cues = withLoopEnds(probe, op, diffCues(live.cues, wanted))
+  const relocatedPhrases = (beatsMs: number[]): { phrases?: Buffer } => {
+    if (!op.relocated?.length || !anlz || !read) return {}
+    let ext: Buffer
+    try {
+      ext = readFileSync(anlz.ext)
+    } catch {
+      return {}
+    }
+    const moved = reindexedPhrases(
+      ext,
+      read.grid.map((b) => b.ms),
+      beatsMs,
+      op.relocated,
+    )
+    return moved ? { phrases: moved } : {}
+  }
   if (!op.grid || !anlz || !read) {
-    if (op.relocated && anlz) return { op, cues, anlz }
+    if (op.relocated && anlz)
+      return { op, cues, anlz, ...relocatedPhrases((read?.grid ?? []).map((b) => b.ms)) }
     if (isEmptyChange(cues))
       return { outcome: { id: op.id, applied: true, notices: op.notices ?? [] } }
     return { op, cues }
@@ -494,7 +514,13 @@ function planCuesOp(probe: Db, op: CuesOp, shareDir: string, spanMs?: number): P
     bpm: tempos[i],
   }))
   if (beats.length < 2) return changed('cues-invalid')
-  return { op, cues, grid: { beats, bpm }, anlz }
+  return {
+    op,
+    cues,
+    grid: { beats, bpm },
+    anlz,
+    ...relocatedPhrases(beats.map((b) => b.ms)),
+  }
 }
 
 function planOp(
@@ -1188,7 +1214,7 @@ async function applyRekordboxWrite(
   try {
     for (const p of toWrite.values()) {
       if (p.grid && p.anlz) await writeGridFiles(p.anlz, p.grid, anlzFiles)
-      if (p.waves && p.anlz) await writeWaveFiles(p.anlz, p.waves, anlzFiles)
+      if (p.waves && p.anlz) await writeWaveFiles(p.anlz, p.waves, anlzFiles, p.phrases)
     }
     db.exec('BEGIN')
     for (const op of ops) {
