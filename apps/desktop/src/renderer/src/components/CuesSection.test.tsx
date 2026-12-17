@@ -567,7 +567,8 @@ describe('CuesSection', () => {
   })
 
   // Opening full screen mounts the editor anew, which knew nothing of the Save all still handing
-  // over: its own save handed over first and Save all's older counts landed after it.
+  // over: its own save handed over first and Save all's older counts landed after it. It cannot
+  // save until Save all is done, and its save then hands over after the lot's.
   it('holds a save from the editor mounted anew until the Save all before it has handed over', async () => {
     keepUnopened(['104'])
     const onSaved = vi.fn()
@@ -592,11 +593,19 @@ describe('CuesSection', () => {
     await openFull()
     await ready()
     markAt(bar(96))
-    fireEvent.click(screen.getByTestId('cues-save'))
+    expect(screen.getByTestId('cues-save')).toBeDisabled()
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 's', metaKey: true })
     await act(() => new Promise((r) => setTimeout(r, 20)))
     expect(saveRekordboxCues).toHaveBeenCalledTimes(1)
     expect(onSaved).not.toHaveBeenCalled()
     await act(async () => release())
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
+    await waitFor(() =>
+      expect(rekordboxTrackCues.mock.calls.filter(([id]) => id === '104')).toHaveLength(2),
+    )
+    await act(async () => release())
+    await waitFor(() => expect(screen.getByTestId('cues-save')).toBeEnabled())
+    fireEvent.click(screen.getByTestId('cues-save'))
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(2))
     const handedOver = onSaved.mock.calls.map(([saved]) =>
       saved.map((x: { contentId: string }) => x.contentId).sort(),
@@ -669,6 +678,32 @@ describe('CuesSection', () => {
     saveAll()
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
     expect(onSaved.mock.calls[0][0].map((x: { contentId: string }) => x.contentId)).toEqual(['103'])
+  })
+
+  // The open track is mounted anew once its read shows the save, and that editor knew nothing
+  // of the checks still running: Save all opened again there and wrote the lot a second time.
+  it('keeps Save all busy until every track is checked, even in the editor mounted anew on the saved track', async () => {
+    keepUnopened(['105'])
+    let release = () => {}
+    const settle = vi.fn<Api['cues']['settle']>((id) =>
+      id === '105'
+        ? new Promise<void>((resolve) => {
+            release = resolve
+          })
+        : Promise.resolve(),
+    )
+    const { saveRekordboxCues, rekordboxTrackCues } = setup(READ, null, undefined, {
+      cues: { ...liveCuesOfRead().cues, settle },
+    })
+    await ready()
+    saveAll()
+    await waitFor(() => expect(settle).toHaveBeenCalledWith('105'))
+    await waitFor(() => expect(rekordboxTrackCues).toHaveBeenCalledWith('103'))
+    await act(() => new Promise((r) => setTimeout(r, 20)))
+    expect(screen.getByTestId('cues-save-more')).toBeDisabled()
+    await act(async () => release())
+    await waitFor(() => expect(screen.getByTestId('cues-save-more')).toBeEnabled())
+    expect(saveRekordboxCues).toHaveBeenCalledTimes(1)
   })
 
   // Each track's check waits for that track's own writes only, so one still being written does

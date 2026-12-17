@@ -147,16 +147,19 @@ import {
   keepCueSaveRefused,
   keepDraft,
   keepPlayhead,
+  keepSavingAll,
   keptAutoGridPressed,
   keptDraftKey,
   keptDraftOn,
   keptDrafts,
   keptOnSurcoGrid,
   keptPlayhead,
+  savingAllNow,
   settleCueFocus,
   unsavedCueTracks,
   useCueFocus,
   useCueSaveRefused,
+  useSavingAll,
   useUnsavedCueTracks,
 } from '../lib/cueSession'
 import { recordCueEdits } from '../lib/cueTasteEdits'
@@ -2197,7 +2200,7 @@ function Editing({
       saveAfterAccept.current = mode
       return
     }
-    if (savingRef.current) return
+    if (savingRef.current || savingAllNow()) return
     savingRef.current = true
     setSaving(true)
     const savedOn = cue.contentId
@@ -2465,14 +2468,15 @@ function Editing({
     !readsOtherAudio(queryClient, contentId) &&
     !(lengthPending && contentId === cue.contentId)
   const unsavedTracks = [...unsavedSet].filter(savesInAll).length
-  const [savingAll, setSavingAll] = useState(false)
+  const savingAll = useSavingAll()
   const saveAll = async () => {
     if (acceptingRef.current) {
       saveAfterAccept.current = 'all'
       return
     }
+    if (savingAllNow()) return
     const draft = finishGridJump()
-    setSavingAll(true)
+    keepSavingAll(true)
     try {
       await forgetStaleDrafts(queryClient)
       const mine = draftsToSave().filter((r) => savesInAll(r.contentId))
@@ -2509,7 +2513,7 @@ function Editing({
         }),
       )
     } finally {
-      setSavingAll(false)
+      keepSavingAll(false)
     }
   }
   useEffect(() => {
@@ -2581,7 +2585,7 @@ function Editing({
       <button
         type="button"
         data-testid="cues-save"
-        disabled={nothingToSave || saveHeld || saving}
+        disabled={nothingToSave || saveHeld || saving || savingAll}
         data-filled={!nothingToSave}
         aria-label={saveLabel}
         onClick={() => void saveWith(saveThen)}
@@ -2663,7 +2667,7 @@ function Editing({
               onClick={() => {
                 saveMenu.setOpen(false)
                 onSaveThen?.(mode)
-                if (!nothingToSave && !saveHeld && !saving) void saveWith(mode)
+                if (!nothingToSave && !saveHeld && !saving && !savingAll) void saveWith(mode)
               }}
               className={`${SPLIT_ITEM} gap-3 whitespace-nowrap ${
                 mode === saveThen ? 'font-medium text-[var(--color-accent)]' : ''

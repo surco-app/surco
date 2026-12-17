@@ -65,6 +65,11 @@ const drafts = new Map<
 // Tracks whose kept draft the program refused to save. It lasts as long as the draft: saved
 // or discarded, there is nothing left that it turned down.
 const refusedSaves = new Set<string>()
+// A Save all still writing or checking its tracks. It outlasts the editor that started it,
+// which mounts anew once the open track reads as saved, and every editor waits for it. Told
+// only to the editors: the App listens to the drafts and would repaint for nothing.
+let savingAll = false
+const savingAllListeners = new Set<() => void>()
 let marks: ReadonlyMap<string, AutoMark> = new Map()
 const answeredAutoMarks = new Set<string>()
 let adjusts: ReadonlyMap<string, GridAdjust> = new Map()
@@ -280,6 +285,23 @@ export function keepAutoFittedGrid(contentId: string, grid: EditableGrid): void 
   autoFitted.set(contentId, grid)
 }
 
+export function keepSavingAll(running: boolean): void {
+  if (savingAll === running) return
+  savingAll = running
+  for (const listener of savingAllListeners) listener()
+}
+
+export const savingAllNow = (): boolean => savingAll
+
+function subscribeSavingAll(listener: () => void): () => void {
+  savingAllListeners.add(listener)
+  return () => savingAllListeners.delete(listener)
+}
+
+export function useSavingAll(): boolean {
+  return useSyncExternalStore(subscribeSavingAll, savingAllNow)
+}
+
 export function keepCueSaveRefused(contentId: string): void {
   if (refusedSaves.has(contentId)) return
   refusedSaves.add(contentId)
@@ -436,6 +458,7 @@ export function resetCueSession(): void {
   for (const reset of resets) reset()
   drafts.clear()
   refusedSaves.clear()
+  savingAll = false
   autoGridPressed.clear()
   autoFitted.clear()
   playheads.clear()
