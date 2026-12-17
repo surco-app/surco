@@ -1,3 +1,4 @@
+import type { OtherAudioFormat, OtherAudioPiece } from './analysisShift'
 import type { BackupPolicy } from './backupPolicy'
 import type { CueFlow, FlowPhrase, PhraseSection } from './cueFlows'
 import type { CueGridTolerance } from './cueGrid'
@@ -1317,6 +1318,10 @@ export interface RowWaveRequest {
   analysisPath?: string
 }
 
+export interface RiseRequest extends RowWaveRequest {
+  bpm: number
+}
+
 // One row of a playlist, in the playlist's own order. A separator is a placeholder file the
 // DJ drops between blocks (measured: one blank 1 s MP3 linked 345 times), kept so the list
 // can draw the break but never loaded as a track. A null path is a row with no file
@@ -1413,7 +1418,9 @@ export interface PlaylistAddReport {
 
 export type RekordboxEditResult =
   | { applied: true; createdId?: string; report?: PlaylistAddReport }
-  | { applied: false; reason: RekordboxEditRefusal; report?: PlaylistAddReport }
+  // told: the refusal reached the window in the queue's notice of what earlier writes of the
+  // same batch put in, so the edit says nothing of its own.
+  | { applied: false; reason: RekordboxEditRefusal; report?: PlaylistAddReport; told?: true }
   | { applied: false; queued: true; opId: string }
 
 export interface QueuedCreate {
@@ -1432,6 +1439,7 @@ export type RekordboxQueueNotice =
         | 'cues-invalid'
         | 'cues-write-failed'
         | 'cues-old-block'
+        | 'cues-no-wave'
         | 'cues-slot-dropped'
         | 'not-in-library'
         | 'tags-not-in-library'
@@ -1453,7 +1461,8 @@ export type RekordboxQueueNotice =
       track: string
       playlist: string
     }
-  | { code: 'edit-changed'; playlist: string }
+  // edit-changed: the playlist changed in the program; edit-refused: refused for another reason.
+  | { code: 'edit-changed' | 'edit-refused'; playlist: string }
   | { code: 'cues-calls-dropped'; track: string; calls: number[] }
   | { code: 'cues-adjusted'; track: string; moved: number; maxMs: number }
   | { code: 'cues-unfit'; track: string; count: number; contentId: string; ms: number }
@@ -2097,6 +2106,8 @@ export interface RekordboxQueueState {
   elsewhere?: number
   // What waits is for the collection the settings name, on a drive that is not connected.
   unplugged?: true
+  // The program was found closed and what waits is being written now.
+  writing?: true
   filed?: RekordboxQueueWritten[]
 }
 
@@ -2126,6 +2137,9 @@ export type RekordboxQueueApplied =
       cues?: string[]
       created?: QueuedCreate[]
       unfiled?: RekordboxQueueUnfiled[]
+      // A big rekordbox batch goes in several writes: what the earlier ones put in, told
+      // with the refusal of the later one that failed.
+      rest?: RekordboxEditRefusal
     }
   | { refused: RekordboxEditRefusal }
 
@@ -2168,6 +2182,10 @@ export interface TrackCues {
   // file is as Surco decoded it. Apart, the analysis is of another audio (otherAudio.ts).
   analysisMs?: number
   fileMs?: number
+  // Each format sits its own few frames apart from its analysis (analysisShift.ts). It is the
+  // format only as far as this read's verdict needs it: an ALAC whose lengths both bands judge
+  // alike reads 'aac'. Not to be held against the lengths of another read.
+  format?: OtherAudioFormat
   fingerprint: string
   gridFingerprint: string
   clockLeadMs?: number | null
@@ -2190,6 +2208,7 @@ export interface QueuedCues {
   fingerprint: string
   grid?: EditableGrid
   gridFingerprint?: string
+  relocated?: OtherAudioPiece[]
 }
 
 export interface SaveCuesRequest {
@@ -2205,6 +2224,8 @@ export interface SaveCuesRequest {
   // the program has it, it is taken as reviewed there. Riding on the request, it waits in the
   // queue with it and goes when a later save of the track replaces it.
   handGridIn?: string
+  // The draft was moved onto today's audio from an analysis of another one.
+  relocated?: OtherAudioPiece[]
 }
 
 export interface SaveCommentRequest {
@@ -2225,6 +2246,7 @@ export type CopyReason =
   | 'restore'
   | 'tracks'
   | 'lists'
+  | 'transfer'
 
 export interface LibraryCopy {
   id: string

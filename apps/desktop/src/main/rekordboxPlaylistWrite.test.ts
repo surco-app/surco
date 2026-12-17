@@ -14,6 +14,7 @@ import { rekordboxMetaFrom } from './rekordboxMetadata'
 import {
   ORGANISE_FIXTURE,
   type PlaylistFixture,
+  rekordboxFixtureKey,
   TWIN_PATHS,
   writeRekordboxPlaylistFixture,
 } from './rekordboxPlaylistsFixture'
@@ -36,7 +37,12 @@ vi.mock('./rekordboxPlaylistEdit', async (importOriginal) => {
 import { backupOf } from './libraryBackups'
 import { copyFolder, listCopies } from './libraryHistory'
 import { randomPlaylistId } from './rekordboxPlaylistEdit'
-import { applyRekordboxBatch, editRekordboxPlaylist, replaceFile } from './rekordboxPlaylistWrite'
+import {
+  applyRekordboxBatch,
+  editRekordboxPlaylist,
+  keepFirst,
+  replaceFile,
+} from './rekordboxPlaylistWrite'
 import { isRekordboxRunning } from './rekordboxProcess'
 import { createRekordboxQueue } from './rekordboxQueue'
 import type { CommentOp, QueueOp } from './rekordboxQueueOps'
@@ -79,7 +85,7 @@ function deps(over: Record<string, unknown> = {}) {
 }
 
 function linkIds(path: string, playlistId: string): string[] {
-  const db = openRekordboxDb(path, { readonly: true })
+  const db = openRekordboxDb(path, { readonly: true, key: rekordboxFixtureKey() })
   if (!db) throw new Error('did not open')
   try {
     return (
@@ -93,7 +99,7 @@ function linkIds(path: string, playlistId: string): string[] {
 }
 
 function linkRows(path: string, playlistId: string): { ContentID: string; TrackNo: number }[] {
-  const db = openRekordboxDb(path, { readonly: true })
+  const db = openRekordboxDb(path, { readonly: true, key: rekordboxFixtureKey() })
   if (!db) throw new Error('did not open')
   try {
     return (
@@ -109,7 +115,7 @@ function linkRows(path: string, playlistId: string): { ContentID: string; TrackN
 }
 
 function playlistNamed(path: string, name: string): unknown {
-  const db = openRekordboxDb(path, { readonly: true })
+  const db = openRekordboxDb(path, { readonly: true, key: rekordboxFixtureKey() })
   if (!db) throw new Error('did not open')
   try {
     return db.prepare('SELECT ID FROM djmdPlaylist WHERE Name = ?').get(name)
@@ -565,7 +571,7 @@ describe('editRekordboxPlaylist', () => {
     const path = await collection({ wal: true })
     const xmlPath = join(path, '..', 'masterPlaylists6.xml')
     const before = await readFile(xmlPath, 'utf8')
-    const other = openRekordboxDb(path, { readonly: true })
+    const other = openRekordboxDb(path, { readonly: true, key: rekordboxFixtureKey() })
     if (!other) throw new Error('did not open')
     other.prepare('SELECT count(*) FROM djmdPlaylist').get()
     try {
@@ -596,7 +602,7 @@ describe('editRekordboxPlaylist', () => {
         deps({
           writeXml: vi.fn(async (p: string, text: string) => {
             await writeFile(p, text)
-            reader = openRekordboxDb(path, { readonly: true })
+            reader = openRekordboxDb(path, { readonly: true, key: rekordboxFixtureKey() })
             reader?.prepare('BEGIN').run()
             reader?.prepare('SELECT count(*) FROM djmdPlaylist').get()
           }),
@@ -625,7 +631,7 @@ describe('editRekordboxPlaylist', () => {
         deps({
           writeXml: vi.fn(async (p: string, text: string) => {
             await replaceFile(p, text)
-            reader = openRekordboxDb(path, { readonly: true })
+            reader = openRekordboxDb(path, { readonly: true, key: rekordboxFixtureKey() })
             reader?.prepare('BEGIN').run()
             reader?.prepare('SELECT count(*) FROM djmdPlaylist').get()
           }),
@@ -696,8 +702,8 @@ describe('editRekordboxPlaylist', () => {
   // committed rows: no complete backup, no write.
   it('writes nothing when a reader keeps the WAL from folding into the backup', async () => {
     const path = await collection({ wal: true })
-    const writer = openRekordboxDb(path)
-    const reader = openRekordboxDb(path, { readonly: true })
+    const writer = openRekordboxDb(path, { key: rekordboxFixtureKey() })
+    const reader = openRekordboxDb(path, { readonly: true, key: rekordboxFixtureKey() })
     if (!writer || !reader) throw new Error('did not open')
     reader.prepare('BEGIN').run()
     reader.prepare('SELECT count(*) FROM djmdPlaylist').get()
@@ -727,8 +733,8 @@ describe('editRekordboxPlaylist', () => {
   // whole window for an answer that a short wait gives as well.
   it('answers a blocked fold without waiting out the busy timeout', async () => {
     const path = await collection({ wal: true })
-    const writer = openRekordboxDb(path)
-    const reader = openRekordboxDb(path, { readonly: true })
+    const writer = openRekordboxDb(path, { key: rekordboxFixtureKey() })
+    const reader = openRekordboxDb(path, { readonly: true, key: rekordboxFixtureKey() })
     if (!writer || !reader) throw new Error('did not open')
     reader.prepare('BEGIN').run()
     reader.prepare('SELECT count(*) FROM djmdPlaylist').get()
@@ -767,6 +773,30 @@ describe('editRekordboxPlaylist', () => {
       reason: 'unreadable',
     })
     expect(d.ensureClosed).not.toHaveBeenCalled()
+  })
+})
+
+// Undoing a failed op of a batch of thousands trims what the op added to the draft; the
+// entries from before it must all stay, in their order, or a later op would miss a playlist
+// the batch already made or an entry it already inserted.
+describe('keepFirst', () => {
+  it('keeps the entries a set and a map had and drops every one added after', () => {
+    const taken = new Set(['a', 'b', 'c', 'd', 'e'])
+    keepFirst(taken, 2)
+    expect([...taken]).toEqual(['a', 'b'])
+    const inserted = new Map([
+      ['/m/a.wav', '1'],
+      ['/m/b.wav', '2'],
+      ['/m/c.wav', '3'],
+    ])
+    keepFirst(inserted, 1)
+    expect([...inserted]).toEqual([['/m/a.wav', '1']])
+  })
+
+  it('leaves the draft alone when the op added nothing', () => {
+    const taken = new Set(['a', 'b'])
+    keepFirst(taken, 2)
+    expect([...taken]).toEqual(['a', 'b'])
   })
 })
 
@@ -840,7 +870,7 @@ const edit = (
 })
 
 function playlistRow(path: string, id: string): { Name: string } | undefined {
-  const db = openRekordboxDb(path, { readonly: true })
+  const db = openRekordboxDb(path, { readonly: true, key: rekordboxFixtureKey() })
   if (!db) throw new Error('did not open')
   try {
     return db.prepare('SELECT Name FROM djmdPlaylist WHERE ID = ?').get(id) as
@@ -852,7 +882,7 @@ function playlistRow(path: string, id: string): { Name: string } | undefined {
 }
 
 function matchingRows(path: string): { ContentID1: string; ContentID2: string }[] {
-  const db = openRekordboxDb(path, { readonly: true })
+  const db = openRekordboxDb(path, { readonly: true, key: rekordboxFixtureKey() })
   if (!db) throw new Error('did not open')
   try {
     return db
@@ -921,7 +951,7 @@ describe('applyRekordboxBatch with Matching', () => {
 })
 
 function setComment(path: string, id: string, comment: string | null): void {
-  const db = openRekordboxDb(path)
+  const db = openRekordboxDb(path, { key: rekordboxFixtureKey() })
   if (!db) throw new Error('did not open')
   try {
     db.prepare('UPDATE djmdContent SET Commnt = ? WHERE ID = ?').run(comment, id)
@@ -931,7 +961,7 @@ function setComment(path: string, id: string, comment: string | null): void {
 }
 
 function contentRow(path: string, id: string): Record<string, unknown> {
-  const db = openRekordboxDb(path, { readonly: true })
+  const db = openRekordboxDb(path, { readonly: true, key: rekordboxFixtureKey() })
   if (!db) throw new Error('did not open')
   try {
     return db.prepare('SELECT * FROM djmdContent WHERE ID = ?').get(id) as Record<string, unknown>
@@ -1109,7 +1139,9 @@ describe('applyRekordboxBatch', () => {
     const path = await collection()
     vi.mocked(openRekordboxDb).mockClear()
     await applyRekordboxBatch(path, [edit('a', MOVE)], deps())
-    const opens = vi.mocked(openRekordboxDb).mock.calls
+    // Only this collection's opens: a test before that ran out its time can still be reading
+    // its own collection, with the opens a test makes to check what was written.
+    const opens = vi.mocked(openRekordboxDb).mock.calls.filter(([at]) => at === path)
     expect(opens.length).toBeGreaterThan(0)
     for (const [, options] of opens) expect(options?.key).toMatch(/^x'[0-9a-f]{96}'$/)
   })
@@ -1282,7 +1314,7 @@ describe('applyRekordboxBatch', () => {
       [edit('gone', { kind: 'rename', playlistId: '3000', name: 'X' })],
       deps({
         ensureClosed: vi.fn(async () => {
-          const db = openRekordboxDb(path)
+          const db = openRekordboxDb(path, { key: rekordboxFixtureKey() })
           db?.prepare('DELETE FROM djmdPlaylist WHERE ID = ?').run('3000')
           db?.close()
           return true
@@ -1525,7 +1557,7 @@ describe('separators between Matching blocks in a new playlist', () => {
   }
 
   function contents(path: string, playlistId: string): string[] {
-    const db = openRekordboxDb(path, { readonly: true })
+    const db = openRekordboxDb(path, { readonly: true, key: rekordboxFixtureKey() })
     if (!db) throw new Error('did not open')
     try {
       return (
@@ -1539,7 +1571,7 @@ describe('separators between Matching blocks in a new playlist', () => {
   }
 
   function rowsOf(path: string, file: string) {
-    const db = openRekordboxDb(path, { readonly: true })
+    const db = openRekordboxDb(path, { readonly: true, key: rekordboxFixtureKey() })
     if (!db) throw new Error('did not open')
     try {
       return db
@@ -1645,7 +1677,7 @@ describe('separators between Matching blocks in a new playlist', () => {
     const surco = await surcoFacts()
     const refs = [{ contentId: '101', paths: [] }, SEP, { contentId: '102', paths: [] }]
     await create(path, refs, surco, 'Uno')
-    const db = openRekordboxDb(path)
+    const db = openRekordboxDb(path, { key: rekordboxFixtureKey() })
     if (!db) throw new Error('did not open')
     db.prepare('UPDATE djmdContent SET Title = ? WHERE FolderPath = ?').run('Break', surco.path)
     db.close()
@@ -1670,7 +1702,7 @@ describe('separators between Matching blocks in a new playlist', () => {
     const first = await create(path, refs, surco, 'Uno')
     const second = await create(path, refs, surco, 'Dos')
     const sep = String(rowsOf(path, surco.path)[0].ID)
-    const db = openRekordboxDb(path, { readonly: true })
+    const db = openRekordboxDb(path, { readonly: true, key: rekordboxFixtureKey() })
     if (!db) throw new Error('did not open')
     try {
       const sel = readExportSelection(db, [first.createdId as string, second.createdId as string])

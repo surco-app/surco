@@ -268,6 +268,49 @@ describe('applyEngineCuesBatch', () => {
     expect(existsSync(backupOf(dbFile(dir), 'backup'))).toBe(false)
   })
 
+  // An undo can drop the op while the write waits for Engine DJ to close, after the queue
+  // handed it over: what it took back must not land.
+  it('writes nothing of an op taken out of the queue while Engine DJ was closing', async () => {
+    const dir = await library()
+    const before = slotsOf(dir)
+    let queued = true
+    const result = await applyEngineCuesBatch(
+      dir,
+      [op(dir, [UNTOUCHED, { ms: 24000, kind: 2, color: 42 }])],
+      deps({
+        ensureClosed: vi.fn(async () => {
+          queued = false
+          return true
+        }),
+        stillQueued: () => queued,
+      }),
+    )
+    expect(result).toMatchObject({
+      ok: true,
+      wrote: false,
+      outcomes: [{ id: 'op1', applied: false, reason: 'cancelled' }],
+    })
+    expect(slotsOf(dir)).toEqual(before)
+  })
+
+  it('does not ask Engine DJ to close for a batch whose every op was taken out of the queue', async () => {
+    const dir = await library()
+    const before = slotsOf(dir)
+    const ensureClosed = vi.fn(async () => true)
+    const result = await applyEngineCuesBatch(
+      dir,
+      [op(dir, [UNTOUCHED, { ms: 24000, kind: 2, color: 42 }])],
+      deps({ ensureClosed, stillQueued: () => false }),
+    )
+    expect(result).toMatchObject({
+      ok: true,
+      wrote: false,
+      outcomes: [{ id: 'op1', applied: false, reason: 'cancelled' }],
+    })
+    expect(ensureClosed).not.toHaveBeenCalled()
+    expect(slotsOf(dir)).toEqual(before)
+  })
+
   it('reads the library again after Engine DJ quits, so what Engine saved on quitting is kept', async () => {
     const dir = await library()
     const savedOnQuit = () => {
@@ -627,6 +670,23 @@ describe('playlists chosen in the editor for a track, written to Engine DJ', () 
     const db = openEngineDb(dir)
     expect(db?.prepare('SELECT count(*) AS n FROM Track').get()).toEqual({ n: 3 })
     db?.close()
+  })
+
+  // The library is a copy in memory until it replaces the file in one rename, so the rest of
+  // the app can run between groups of ops: a batch of thousands held Surco still for seconds.
+  it('lets the rest of the app run between groups of tracks, while working them out and while writing them, and still writes them all at once', async () => {
+    const dir = await crates()
+    const meta = rekordboxMetaFrom({ ...emptyMetadata(), artist: 'Danny Gibson', title: 'Love Ya' })
+    const ops = Array.from({ length: 250 }, (_, i) =>
+      track(dir, { id: `t${i}`, path: resolve(dir, `../Music/new ${i}.flac`), meta, add: true }),
+    )
+    const pause = vi.fn(async () => {})
+    const result = await applyEngineCuesBatch(dir, ops, { ...deps(), pause })
+    expect(result.ok && result.outcomes.every((o) => o.applied)).toBe(true)
+    const db = openEngineDb(dir)
+    expect(db?.prepare('SELECT count(*) AS n FROM Track').get()).toEqual({ n: 252 })
+    db?.close()
+    expect(pause).toHaveBeenCalledTimes(6)
   })
 
   it('adds an Engine track for an add op with no playlists, so a conversion made while Engine was open still lands in its collection', async () => {

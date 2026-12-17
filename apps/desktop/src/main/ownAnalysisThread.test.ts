@@ -89,6 +89,86 @@ describe('createOwnAnalysisThread', () => {
     expect(make).toHaveBeenCalledTimes(2)
   })
 
+  // Today's waves of a relocated save hold a whole decode of samples too: on the analysis pool
+  // they would stand beside the BPM and the editor's waveforms, on this thread one at a time.
+  it("draws today's waves on the same thread, one job at a time with the analyses", async () => {
+    const { thread, make, workers } = setup()
+    const analysis = thread.run(JOB)
+    const waves = thread.waves(JOB)
+    await vi.waitFor(() => expect(workers[0]?.postMessage).toHaveBeenCalledTimes(1))
+    workers[0].answer()
+    await vi.waitFor(() => expect(workers[0].postMessage).toHaveBeenCalledTimes(2))
+    workers[0].answer()
+    await Promise.all([analysis, waves])
+    expect(make).toHaveBeenCalledTimes(1)
+    expect(workers[0].postMessage.mock.calls[1][0].job).toEqual({ type: 'analysisWaves', ...JOB })
+  })
+
+  // The own analyses release the thread once their run is over, which may come while a save's
+  // waves are being drawn: ended then, the save would be refused.
+  it('ends the thread on a release only once the job under way is done', async () => {
+    const { thread, workers } = setup()
+    const waves = thread.waves(JOB)
+    await vi.waitFor(() => expect(workers[0]?.postMessage).toHaveBeenCalledTimes(1))
+    thread.release()
+    expect(workers[0].terminate).not.toHaveBeenCalled()
+    workers[0].answer()
+    await waves
+    expect(workers[0].terminate).toHaveBeenCalled()
+  })
+
+  // Released while it still waits for its thread to start, a save's waves are drawn there all
+  // the same: thrown away, the save would be refused as if the file had no wave.
+  it('draws a job asked just before a release on the thread it was asked of', async () => {
+    const { thread, workers } = setup()
+    const waves = thread.waves(JOB)
+    thread.release()
+    await vi.waitFor(() => expect(workers[0]?.postMessage).toHaveBeenCalledTimes(1))
+    workers[0].answer()
+    await expect(waves).resolves.toBeNull()
+    expect(workers[0].terminate).toHaveBeenCalled()
+  })
+
+  // A thread released while busy ends with its own last job, not with the next thread's.
+  it('ends a released thread once its own jobs are done, whatever the next thread runs', async () => {
+    const { thread, workers } = setup()
+    const first = thread.run(JOB)
+    await vi.waitFor(() => expect(workers[0]?.postMessage).toHaveBeenCalledTimes(1))
+    thread.release()
+    const next = thread.run(JOB)
+    await vi.waitFor(() => expect(workers[1]?.postMessage).toHaveBeenCalledTimes(1))
+    workers[0].answer()
+    await first
+    expect(workers[0].terminate).toHaveBeenCalled()
+    expect(workers[1].terminate).not.toHaveBeenCalled()
+    workers[1].answer()
+    await next
+  })
+
+  // The own analyses release the thread when their run is over; a thread started only for a
+  // save's waves has no run to end it, and would keep its samples for good.
+  it('ends a thread started only for waves once it is idle', async () => {
+    const { thread, workers } = setup()
+    const waves = thread.waves(JOB)
+    await vi.waitFor(() => expect(workers[0]?.postMessage).toHaveBeenCalledTimes(1))
+    workers[0].answer()
+    await waves
+    expect(workers[0].terminate).toHaveBeenCalled()
+  })
+
+  it('leaves to the run of analyses a thread they use, waves drawn in between', async () => {
+    const { thread, workers } = setup()
+    const analysis = thread.run(JOB)
+    await vi.waitFor(() => expect(workers[0]?.postMessage).toHaveBeenCalledTimes(1))
+    workers[0].answer()
+    await analysis
+    const waves = thread.waves(JOB)
+    await vi.waitFor(() => expect(workers[0].postMessage).toHaveBeenCalledTimes(2))
+    workers[0].answer()
+    await waves
+    expect(workers[0].terminate).not.toHaveBeenCalled()
+  })
+
   it('runs inline where there is no worker bundle, as under test', async () => {
     const inline = vi.fn(async () => null)
     const thread = createOwnAnalysisThread(async () => null, inline)

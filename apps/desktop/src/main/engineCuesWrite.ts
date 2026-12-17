@@ -34,6 +34,27 @@ const NO_MAIN_CUE = Buffer.from('bff000000000000000bff0000000000000', 'hex')
 export interface EngineCuesWriteDeps {
   ensureClosed: () => Promise<boolean>
   sessionBackup: (dbPath: string) => Promise<void>
+  stillQueued?: (id: string) => boolean
+  pause?: () => Promise<void>
+}
+
+const OPS_PER_PAUSE = 100
+const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
+
+// The library is a copy in memory until one rename replaces the file, and Surco's Engine
+// writers take turns, so the rest of the app runs between groups of ops: a batch of
+// thousands held Surco still for seconds. A playlist edit reads the whole library to find its
+// tracks, so it gets a turn of its own.
+function turns(pause: () => Promise<void>): (op: QueueOp) => Promise<void> {
+  let done = 0
+  return async (op) => {
+    const weight = op.kind === 'edit' ? OPS_PER_PAUSE : 1
+    if (done > 0 && done + weight > OPS_PER_PAUSE) {
+      await pause()
+      done = 0
+    }
+    done += weight
+  }
 }
 
 function currentQuickCues(blob: Uint8Array | null): EngineQuickCues {
@@ -242,6 +263,7 @@ export function applyEngineCuesBatch(
 async function openPlanned(
   dbPath: string,
   ops: QueueOp[],
+  pause: () => Promise<void>,
 ): Promise<{ db: Database; outcomes: Map<string, OpOutcome>; planned: Planned[] } | null> {
   let db: Database
   try {
@@ -254,7 +276,9 @@ async function openPlanned(
   }
   const outcomes = new Map<string, OpOutcome>()
   const planned: Planned[] = []
+  const turn = turns(pause)
   for (const op of ops) {
+    await turn(op)
     const p = plan(db, op, dirname(dirname(dbPath)))
     if ('outcome' in p) outcomes.set(op.id, p.outcome)
     else planned.push(p)
@@ -267,9 +291,17 @@ async function writeEngineCuesBatch(
   ops: QueueOp[],
   deps: EngineCuesWriteDeps,
 ): Promise<BatchResult> {
+  // An op taken out of the queue after the queue handed it over (an undo) is left out, both
+  // before asking Engine DJ to close and again once it has.
+  const queuedNow = (): QueueOp[] =>
+    ops.filter((op) => !deps.stillQueued || deps.stillQueued(op.id))
   const inOrder = (outcomes: Map<string, OpOutcome>): OpOutcome[] =>
-    ops.map((op) => outcomes.get(op.id) as OpOutcome)
-  const first = await openPlanned(dbPath, ops)
+    ops.map(
+      (op) =>
+        outcomes.get(op.id) ?? { id: op.id, applied: false, reason: 'cancelled', notices: [] },
+    )
+  const pause = deps.pause ?? nextTurn
+  const first = await openPlanned(dbPath, queuedNow(), pause)
   if (!first) return { ok: false, reason: 'unreadable' }
   first.db.close()
   if (first.planned.length === 0)
@@ -285,7 +317,7 @@ async function writeEngineCuesBatch(
   // Engine DJ saves the library on its way out, so what was read above is out of date once
   // it quits: the batch is worked out again on what it left, which also catches pads the
   // DJ changed in Engine meanwhile.
-  const fresh = await openPlanned(dbPath, ops)
+  const fresh = await openPlanned(dbPath, queuedNow(), pause)
   if (!fresh) return { ok: false, reason: 'unreadable' }
   const { db, outcomes, planned } = fresh
   try {
@@ -297,7 +329,12 @@ async function writeEngineCuesBatch(
       log.warn(`Engine DJ cues: backup failed: ${(e as Error).message}`)
       return { ok: false, reason: 'backup-failed' }
     }
-    const done = new Map(planned.map((p) => [p.op.id, p.write(db)]))
+    const done = new Map<string, EngineEditDone | undefined>()
+    const turn = turns(pause)
+    for (const p of planned) {
+      await turn(p.op)
+      done.set(p.op.id, p.write(db))
+    }
     try {
       await assertEngineClosed(dbPath)
     } catch {

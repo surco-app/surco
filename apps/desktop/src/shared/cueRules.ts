@@ -1,3 +1,4 @@
+import { type OtherAudioPiece, shiftAt } from './analysisShift'
 import {
   type CueFlow,
   type CueRule,
@@ -445,6 +446,12 @@ export function withinCalls<T extends { kind: number }>(
   })
 }
 
+// The limit is on the hot cues Surco adds. The ones a track already has stay, even past it:
+// the DJ set them in the program itself, and refusing them refused the grid saved with them.
+export const hotCuesFit = (wanted: { kind: number }[], existing: { kind: number }[]): boolean =>
+  wanted.filter((c) => c.kind !== 0).length <=
+  Math.max(MAX_HOT_CUES, existing.filter((c) => c.kind !== 0).length)
+
 export interface ExistingCue {
   id: string
   ms: number
@@ -455,7 +462,8 @@ export interface ExistingCue {
 
 export interface CueChangeSet {
   insert: { ms: number; kind: number; color: number | null }[]
-  update: { id: string; kind: number; color: number | null; ms?: number }[]
+  // outMs moves a loop's end, for a loop relocated onto today's audio.
+  update: { id: string; kind: number; color: number | null; ms?: number; outMs?: number }[]
   remove: string[]
 }
 
@@ -498,9 +506,15 @@ function wantedProblem(w: WantedCue, was: ExistingCue | undefined): InvalidWante
   return color || kept ? null : 'color'
 }
 
+// Where a position of the analysis's timeline sounds in today's file, for a save relocated onto
+// it: the cues, and each end of a loop, move with the piece of audio they mark.
+export const relocatedMs = (ms: number, pieces: OtherAudioPiece[]): number =>
+  Math.max(0, ms + shiftAt(ms, pieces))
+
 export function validWantedSet(
   wanted: WantedCue[],
   existing: ExistingCue[],
+  relocated?: OtherAudioPiece[],
 ): { ok: true } | { ok: false; reason: InvalidWantedReason } {
   if (!Array.isArray(wanted)) return { ok: false, reason: 'shape' }
   const live = new Map(existing.map((c) => [c.id, c]))
@@ -518,8 +532,16 @@ export function validWantedSet(
       letters.add(w.kind)
     }
   }
+  // A loop moved alone would shift only its start, so it stays as it is, unless the save was
+  // relocated and the loop moved with its piece: the write moves its end with its own.
   const untouched = (l: ExistingCue): boolean =>
-    wanted.some((w) => w.id === l.id && w.ms === l.ms && w.kind === l.kind && w.color === l.color)
+    wanted.some(
+      (w) =>
+        w.id === l.id &&
+        (w.ms === l.ms || (relocated !== undefined && w.ms === relocatedMs(l.ms, relocated))) &&
+        w.kind === l.kind &&
+        w.color === l.color,
+    )
   if (!existing.filter((c) => c.loop).every(untouched)) return { ok: false, reason: 'loop' }
   return { ok: true }
 }
@@ -656,19 +678,19 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
   // no drop the DJ took away: leaving every cue as it was keeps it, as the plan does.
   const flowCall = (m: ExistingCue): boolean =>
     plan.cues.some((c) => c.place === 'call' && near(c.ms, m.ms))
-  if (!fits)
-    return {
-      status: 'manual',
-      wanted: withinCalls(
-        [
-          ...memory.filter((m) => !removed.has(m.id) || flowCall(m)).map(keep),
-          ...added,
-          ...hot.map(keep),
-        ],
-        (c) => c.id === undefined,
-        slots,
-      ),
-    }
+  const manual = (): FlowOutcome => ({
+    status: 'manual',
+    wanted: withinCalls(
+      [
+        ...memory.filter((m) => !removed.has(m.id) || flowCall(m)).map(keep),
+        ...added,
+        ...hot.map(keep),
+      ],
+      (c) => c.id === undefined,
+      slots,
+    ),
+  })
+  if (!fits) return manual()
 
   const start = flow.rules.find((r) => r.from === 'first-beat' && r.place !== 'call')
   // The start cue Surco left on the first beat of the grid before it looked for the first one
@@ -766,18 +788,26 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
   const free = letters.filter(
     (k) => ![...ownStarts, ...asLeft, ...(movedAsIs ? [movedAsIs] : [])].some((h) => h.kind === k),
   )
+  // More hot cues than letters is only too many when Surco would add one: the DJ's own past H
+  // stay as they are, with the letters he gave them, as rekordbox itself keeps them.
   if (planned.filter((w) => w.kind === undefined).length > free.length)
-    return { status: 'too-many', needed: planned.length }
+    return planned.every((p) => hot.some((h) => near(h.ms, p.ms)))
+      ? manual()
+      : { status: 'too-many', needed: planned.length }
   const nextFree = free[Symbol.iterator]()
 
   const used = new Set<string>()
   const carried = new Set<string>()
   const placed: WantedCue[] = []
   const drawn: DrawnHotCue[] = planned.map((w) => {
-    const kind = w.kind ?? (nextFree.next().value as number)
     const moved =
       inSilence && !used.has(inSilence.id) && near(w.ms, firstBeat) ? inSilence : undefined
     const there = hot.find((h) => !used.has(h.id) && near(h.ms, w.ms))
+    // A letter past the program's buttons is one the DJ gave in the program itself: it stays,
+    // and the plan letters the rest from A. A start kept as the DJ left it keeps its own.
+    const kind =
+      w.kind ??
+      (there && !letters.includes(there.kind) ? there.kind : (nextFree.next().value as number))
     const taken = there ?? moved
     if (taken) used.add(taken.id)
     const pair = moved && !there ? inSilencePair : undefined

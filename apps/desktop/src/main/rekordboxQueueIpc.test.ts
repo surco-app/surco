@@ -77,6 +77,27 @@ describe('appliedNotice', () => {
     expect(appliedNotice({ status: 'empty' })).toBeNull()
   })
 
+  // A big rekordbox batch goes in several writes. When a later one fails, the earlier ones'
+  // tracks are in rekordbox: one notice tells both, since a refusal said alone reads as
+  // nothing changed.
+  it('tells what the earlier writes of a failed batch put in, with the refusal of the rest', () => {
+    const applied = APPLIED as Extract<QueueApply, { status: 'applied' }>
+    expect(appliedNotice({ status: 'refused', reason: 'read-only', applied })).toEqual({
+      ...appliedNotice(APPLIED),
+      rest: 'read-only',
+    })
+  })
+
+  it('tells what the earlier writes put in as written when the rest waits or is answered elsewhere', () => {
+    const applied = APPLIED as Extract<QueueApply, { status: 'applied' }>
+    expect(appliedNotice({ status: 'refused', reason: 'cancelled', applied })).toEqual(
+      appliedNotice(APPLIED),
+    )
+    expect(
+      appliedNotice({ status: 'refused', reason: 'write-failed', applied, quiet: true }),
+    ).toEqual(appliedNotice(APPLIED))
+  })
+
   it('names a refusal the user has to know about', () => {
     expect(appliedNotice({ status: 'refused', reason: 'backup-failed' })).toEqual({
       refused: 'backup-failed',
@@ -161,6 +182,14 @@ describe('rekordboxQueueSection', () => {
     })
     await section.apply()
     expect(onSettled).toHaveBeenCalledWith(APPLIED)
+  })
+
+  it('answers with what the earlier writes of a failed batch put in and the refusal of the rest', async () => {
+    const applied = APPLIED as Extract<QueueApply, { status: 'applied' }>
+    register(queue({ status: 'refused', reason: 'write-failed', applied }), {
+      isClosed: vi.fn(async () => true),
+    })
+    expect(await section.apply()).toEqual({ ...appliedNotice(APPLIED), rest: 'write-failed' })
   })
 
   it('tells the verification an apply by hand threw', async () => {

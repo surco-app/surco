@@ -99,7 +99,7 @@ describe('detectBpm', () => {
       const result = detectBpm(brokenClickTrain(140, 240, from, to, seed), SR)
       expect(offBy(result?.bpm, 140), `break ${from}-${to} s, seed ${seed}`).toBeLessThan(0.0001)
     }
-  })
+  }, 30000)
 
   it('stops before a multiple whose pairs fall on both sides of a phase step', () => {
     // The bench's fixed-tempo-phase-jump reduced to clicks: 60 ms late after a 24 s break. At

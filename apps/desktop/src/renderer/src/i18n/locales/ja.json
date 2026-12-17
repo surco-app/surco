@@ -189,6 +189,7 @@
     "reviewLabel": "確認",
     "allAnalyzed": "すべて分析済み",
     "convertingCount": "変換中… {{done}}/{{total}}",
+    "updatingCount": "更新中… {{done}}/{{total}}",
     "leftOutMissing_one": "{{count}}件は{{fields}}がないため対象外",
     "leftOutMissing_other": "{{count}}件は{{fields}}がないため対象外",
     "leftOutMissingSeveral_one": "{{count}}件は{{fields}}がないため対象外",
@@ -1079,6 +1080,7 @@
     "convertAction": "変換",
     "replaceAction": "置き換え",
     "processing": "変換中…",
+    "updating": "更新中…",
     "exportedAs": "✓ {{format}} に変換しました",
     "addedToAppleMusic": "✓ Apple Music に追加しました",
     "updatedInAppleMusic": "✓ Apple Music で更新しました",
@@ -1428,12 +1430,14 @@
       "gridBatch": {
         "title": "グリッド",
         "measuring": "グリッドを測定中… {{done}} / {{total}}",
+        "checkAgain": "もう一度確認",
         "progress": "{{done}} / {{total}}",
         "adjust_one": "{{count}} トラックを合わせる",
         "adjust_other": "{{count}} トラックを合わせる",
         "unmeasured": "測定できる拍なし",
         "tempo": "Surco には {{heard}} BPM に聞こえ、{{program}} では {{bpm}}",
         "otherAudio": "{{program}} でもう一度解析してください",
+        "shiftedAudio": "{{program}}は別の音声を解析しました",
         "cueJump": "キューが {{ms}} ms 動いてしまいます",
         "noBetter": "合わせても良くなりません",
         "split": "合わせると区間に分かれます",
@@ -1456,6 +1460,11 @@
         "seeThem_other": "表示",
         "done_one": "確認済み",
         "done_other": "確認済み"
+      },
+      "analysisShift": {
+        "relocate": "再配置",
+        "relocated": "今の音声に再配置しました",
+        "from": "{{time}}から{{shift}}"
       },
       "gridReview": {
         "adjusted": "Surco が {{date}} にこのグリッドを合わせました",
@@ -3251,6 +3260,7 @@
     },
     "menu": {
       "addTo": "プレイリストに追加",
+      "takeTo": "移す",
       "insertSeparator": "上に区切り線を挿入",
       "removeFrom": "「{{name}}」から削除",
       "removeSeparatorAbove": "上の区切り線を削除"
@@ -3762,6 +3772,10 @@
     "applied_other": "rekordbox に反映しました · {{count}} トラック",
     "appliedChanges_one": "rekordbox に反映しました · {{count}} 件の変更",
     "appliedChanges_other": "rekordbox に反映しました · {{count}} 件の変更",
+    "appliedPartly_one": "rekordbox に {{count}} トラックを反映しました。残りは保存できませんでした",
+    "appliedPartly_other": "rekordbox に {{count}} トラックを反映しました。残りは保存できませんでした",
+    "appliedChangesPartly_one": "rekordbox に {{count}} 件の変更を反映しました。残りは保存できませんでした",
+    "appliedChangesPartly_other": "rekordbox に {{count}} 件の変更を反映しました。残りは保存できませんでした",
     "backupFailed": "rekordbox をバックアップできませんでした。終了時に Surco が再試行します",
     "part": {
       "repoint": "新しいパス",
@@ -3951,7 +3965,8 @@
       "playlists": "今日のプレイリスト変更の前",
       "restore": "復元の前",
       "tracks": "トラックやキューを変更する前",
-      "lists": "リストを変更する前"
+      "lists": "リストを変更する前",
+      "transfer": "別のプログラムへ移す前"
     },
     "show": "バックアップを表示",
     "hide": "バックアップを隠す",
@@ -4222,6 +4237,12 @@
     "sidebar": "サイドバーを表示",
     "hideSidebar": "サイドバーを隠す"
   },
+  "queuePill": {
+    "writingTracks_one": "{{program}} に {{count}} トラックを書き込み中",
+    "writingTracks_other": "{{program}} に {{count}} トラックを書き込み中",
+    "writingChanges_one": "{{program}} に {{count}} 件の変更を書き込み中",
+    "writingChanges_other": "{{program}} に {{count}} 件の変更を書き込み中"
+  },
   "queueNotice": {
     "notAdded_one": "{{count}} トラックを {{program}} に追加できませんでした",
     "notAdded_other": "{{count}} トラックを {{program}} に追加できませんでした",
@@ -4254,6 +4275,7 @@
       "fileGone": "ファイルがありません",
       "unreadable": "ファイルを読み込めませんでした",
       "listChanged": "{{program}} 側で変更されています",
+      "notWrittenIn": "{{program}} に書き込めませんでした",
       "listGone": "もう {{program}} にありません",
       "otherDrive": "別のドライブにあります",
       "originalKept": "{{program}} は元のファイルを使います",
@@ -4262,6 +4284,7 @@
       "notCues": "Surco がキューとして読み込めませんでした",
       "notWritten": "Surco がファイルに書き込めませんでした",
       "oldBlock": "{{program}} に古いコピーがあります。そこでキューを動かしてもう一度保存してください",
+      "noWave": "Surco がこのファイルの波形を描けませんでした",
       "hotCuesOnly": "{{program}} はホットキューしか保持しません",
       "sevenButtons": "{{program}} の Surco 用キューボタンは 7 個です",
       "furthest": "最大 {{maxMs}} ms",
@@ -4302,5 +4325,65 @@
     "keepConverting": "変換を続ける",
     "keepExporting": "エクスポートを続ける",
     "saveFailed": "保存できませんでした。キューはまだ保存されていません"
+  },
+  "transfer": {
+    "title": "{{program}} へ移す",
+    "tracks_one": "{{count}} トラック",
+    "tracks_other": "{{count}} トラック",
+    "existing_one": "{{count}} 件は既にあり、キューを置き換えます",
+    "existing_other": "{{count}} 件は既にあり、キューを置き換えます",
+    "added_one": "{{program}} に新規 {{count}}",
+    "added_other": "{{program}} に新規 {{count}}",
+    "playlists_one": "{{count}} プレイリスト",
+    "playlists_other": "{{count}} プレイリスト",
+    "warnings": {
+      "missing_one": "{{count}} 件がディスクに見つかりません",
+      "missing_other": "{{count}} 件がディスクに見つかりません",
+      "ambiguous_one": "{{count}} 件が {{program}} で重複",
+      "ambiguous_other": "{{count}} 件が {{program}} で重複",
+      "noGrid_one": "{{count}} 件はグリッドなし",
+      "noGrid_other": "{{count}} 件はグリッドなし",
+      "calls_one": "{{count}} 件の CALL は移せません",
+      "calls_other": "{{count}} 件の CALL は移せません",
+      "slots_one": "{{count}} 件のホットキューは {{program}} に入りきりません",
+      "slots_other": "{{count}} 件のホットキューは {{program}} に入りきりません",
+      "unreadable_one": "{{count}} 件を読み込めませんでした",
+      "unreadable_other": "{{count}} 件を読み込めませんでした",
+      "unmeasured_one": "{{count}} 件は {{program}} のクロックが未測定",
+      "unmeasured_other": "{{count}} 件は {{program}} のクロックが未測定",
+      "unanalysed_one": "{{count}} 件は {{program}} で解析されるまでキューなし",
+      "unanalysed_other": "{{count}} 件は {{program}} で解析されるまでキューなし"
+    },
+    "cancel": "キャンセル",
+    "start": "移す",
+    "background": "バックグラウンドで",
+    "undo": "元に戻す",
+    "close": "閉じる",
+    "steps": {
+      "read": "{{program}} から読み込み済み",
+      "reading": "{{program}} を読み込み中",
+      "backup": "{{program}} のバックアップ",
+      "toWrite": "{{program}} に書き込む",
+      "write": "{{program}} を閉じると書き込みます",
+      "writing": "{{program}} に書き込み中"
+    },
+    "done": {
+      "tracks_one": "{{program}} に {{count}} トラック",
+      "tracks_other": "{{program}} に {{count}} トラック",
+      "notFound_one": "{{count}} 件が見つかりませんでした",
+      "notFound_other": "{{count}} 件が見つかりませんでした",
+      "refused_one": "{{count}} 件は {{program}} で変更されたため書き込みませんでした",
+      "refused_other": "{{count}} 件は {{program}} で変更されたため書き込みませんでした",
+      "failed_one": "{{count}} 件は {{program}} に書き込めませんでした",
+      "failed_other": "{{count}} 件は {{program}} に書き込めませんでした"
+    },
+    "failed": {
+      "busy": "別の選択を移しています",
+      "discarded": "キューから破棄されました",
+      "unreadable": "{{program}} を読み込めませんでした",
+      "other": "{{program}} へ移せませんでした",
+      "rest": "残りは保存できませんでした"
+    },
+    "undoFailed": "元に戻せませんでした"
   }
 }

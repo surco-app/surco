@@ -11,6 +11,9 @@ const base: ExportLabelState = {
 
 const rows: [ExportLabelState, string][] = [
   [{ ...base, processing: true, quiet: true, done: true }, 'editor.processing'],
+  [{ ...base, processing: true, inPlace: true }, 'editor.updating'],
+  [{ ...base, processing: true, tagsOnly: false, libraryAction: 'update' }, 'editor.updating'],
+  [{ ...base, processing: true, inPlace: true, tagsOnly: false }, 'editor.processing'],
   [{ ...base, inPlace: true }, 'editor.update'],
   [{ ...base, stale: true, done: true }, 'editor.update'],
   [{ ...base, inPlace: true, tagsOnly: false, sameFormat: true }, 'editor.update'],

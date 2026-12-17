@@ -189,6 +189,7 @@
     "reviewLabel": "Vérifier",
     "allAnalyzed": "Tout est déjà analysé",
     "convertingCount": "Conversion… {{done}}/{{total}}",
+    "updatingCount": "Mise à jour… {{done}}/{{total}}",
     "leftOutMissing_one": "{{count}} morceau reste de côté, il lui manque {{fields}}",
     "leftOutMissing_other": "{{count}} morceaux restent de côté, il leur manque {{fields}}",
     "leftOutMissingSeveral_one": "{{count}} morceau reste de côté, il lui manque {{fields}}",
@@ -1079,6 +1080,7 @@
     "convertAction": "Convertir",
     "replaceAction": "Remplacer",
     "processing": "Conversion…",
+    "updating": "Mise à jour…",
     "exportedAs": "✓ Converti en {{format}}",
     "addedToAppleMusic": "✓ Ajouté à Apple Music",
     "updatedInAppleMusic": "✓ Mis à jour dans Apple Music",
@@ -1428,12 +1430,14 @@
       "gridBatch": {
         "title": "Grille",
         "measuring": "Mesure de la grille… {{done}} sur {{total}}",
+        "checkAgain": "Vérifier à nouveau",
         "progress": "{{done}} sur {{total}}",
         "adjust_one": "Caler {{count}} morceau",
         "adjust_other": "Caler {{count}} morceaux",
         "unmeasured": "Pas de temps à mesurer",
         "tempo": "Surco entend {{heard}} BPM et {{program}} indique {{bpm}}",
         "otherAudio": "Analyse-le de nouveau dans {{program}}",
+        "shiftedAudio": "{{program}} a analysé un autre audio",
         "cueJump": "Un cue bougerait de {{ms}} ms",
         "noBetter": "La caler ne l’améliore pas",
         "split": "La caler la découpe en tronçons",
@@ -1456,6 +1460,11 @@
         "seeThem_other": "Les voir",
         "done_one": "Vérifié",
         "done_other": "Vérifiés"
+      },
+      "analysisShift": {
+        "relocate": "Recaler",
+        "relocated": "Recalé sur l'audio actuel",
+        "from": "{{shift}} dès {{time}}"
       },
       "gridReview": {
         "adjusted": "Surco a calé cette grille le {{date}}",
@@ -3251,6 +3260,7 @@
     },
     "menu": {
       "addTo": "Ajouter à une playlist",
+      "takeTo": "Transférer vers",
       "insertSeparator": "Insérer un séparateur au-dessus",
       "removeFrom": "Retirer de « {{name}} »",
       "removeSeparatorAbove": "Retirer le séparateur au-dessus"
@@ -3762,6 +3772,10 @@
     "applied_other": "Fait dans rekordbox · {{count}} morceaux",
     "appliedChanges_one": "Fait dans rekordbox · {{count}} changement",
     "appliedChanges_other": "Fait dans rekordbox · {{count}} changements",
+    "appliedPartly_one": "{{count}} morceau dans rekordbox. Le reste n'a pas pu être enregistré",
+    "appliedPartly_other": "{{count}} morceaux dans rekordbox. Le reste n'a pas pu être enregistré",
+    "appliedChangesPartly_one": "{{count}} changement dans rekordbox. Le reste n'a pas pu être enregistré",
+    "appliedChangesPartly_other": "{{count}} changements dans rekordbox. Le reste n'a pas pu être enregistré",
     "backupFailed": "Impossible de sauvegarder rekordbox. Surco réessaiera à sa prochaine fermeture",
     "part": {
       "repoint": "nouveau chemin",
@@ -3951,7 +3965,8 @@
       "playlists": "Avant tes changements de playlists d’aujourd’hui",
       "restore": "Avant la restauration",
       "tracks": "Avant la modification des morceaux ou des cues",
-      "lists": "Avant la modification des listes"
+      "lists": "Avant la modification des listes",
+      "transfer": "Avant le transfert vers un autre logiciel"
     },
     "show": "Voir les sauvegardes",
     "hide": "Masquer les sauvegardes",
@@ -4222,6 +4237,12 @@
     "sidebar": "Afficher la barre latérale",
     "hideSidebar": "Masquer la barre latérale"
   },
+  "queuePill": {
+    "writingTracks_one": "Écriture de {{count}} morceau dans {{program}}",
+    "writingTracks_other": "Écriture de {{count}} morceaux dans {{program}}",
+    "writingChanges_one": "Écriture de {{count}} changement dans {{program}}",
+    "writingChanges_other": "Écriture de {{count}} changements dans {{program}}"
+  },
   "queueNotice": {
     "notAdded_one": "{{count}} morceau non ajouté à {{program}}",
     "notAdded_other": "{{count}} morceaux non ajoutés à {{program}}",
@@ -4254,6 +4275,7 @@
       "fileGone": "Le fichier n’est plus là",
       "unreadable": "Le fichier est illisible",
       "listChanged": "Elle a changé dans {{program}}",
+      "notWrittenIn": "Impossible d’écrire dans {{program}}",
       "listGone": "Elle n’est plus dans {{program}}",
       "otherDrive": "Sur un autre disque",
       "originalKept": "{{program}} garde le fichier d’origine",
@@ -4262,6 +4284,7 @@
       "notCues": "Surco n’a pas pu les lire comme des cues",
       "notWritten": "Surco n’a pas pu écrire le fichier",
       "oldBlock": "{{program}} garde une ancienne copie. Déplaces-y un cue et enregistre à nouveau",
+      "noWave": "Surco n’a pas pu dessiner la forme d’onde de ce fichier",
       "hotCuesOnly": "{{program}} ne garde que les hot cues",
       "sevenButtons": "{{program}} a 7 boutons pour les cues de Surco",
       "furthest": "Le plus éloigné de {{maxMs}} ms",
@@ -4302,5 +4325,65 @@
     "keepConverting": "Continuer la conversion",
     "keepExporting": "Continuer l’export",
     "saveFailed": "Impossible d’enregistrer. Les cues ne sont toujours pas enregistrés"
+  },
+  "transfer": {
+    "title": "Transférer vers {{program}}",
+    "tracks_one": "{{count}} morceau",
+    "tracks_other": "{{count}} morceaux",
+    "existing_one": "{{count}} y est déjà, ses cues sont remplacés",
+    "existing_other": "{{count}} y sont déjà, leurs cues sont remplacés",
+    "added_one": "{{count}} nouveau dans {{program}}",
+    "added_other": "{{count}} nouveaux dans {{program}}",
+    "playlists_one": "{{count}} playlist",
+    "playlists_other": "{{count}} playlists",
+    "warnings": {
+      "missing_one": "{{count}} introuvable sur le disque",
+      "missing_other": "{{count}} introuvables sur le disque",
+      "ambiguous_one": "{{count}} en double dans {{program}}",
+      "ambiguous_other": "{{count}} en double dans {{program}}",
+      "noGrid_one": "{{count}} sans grille",
+      "noGrid_other": "{{count}} sans grille",
+      "calls_one": "{{count}} CALL reste de côté",
+      "calls_other": "{{count}} CALL restent de côté",
+      "slots_one": "{{count}} hot cue ne rentre pas dans {{program}}",
+      "slots_other": "{{count}} hot cues ne rentrent pas dans {{program}}",
+      "unreadable_one": "{{count}} illisible",
+      "unreadable_other": "{{count}} illisibles",
+      "unmeasured_one": "{{count}} sans mesure de l’horloge de {{program}}",
+      "unmeasured_other": "{{count}} sans mesure de l’horloge de {{program}}",
+      "unanalysed_one": "{{count}} dans {{program}} sans cues jusqu’à son analyse",
+      "unanalysed_other": "{{count}} dans {{program}} sans cues jusqu’à leur analyse"
+    },
+    "cancel": "Annuler",
+    "start": "Transférer",
+    "background": "En arrière-plan",
+    "undo": "Annuler",
+    "close": "Fermer",
+    "steps": {
+      "read": "Lu depuis {{program}}",
+      "reading": "Lecture de {{program}}",
+      "backup": "Sauvegarde de {{program}}",
+      "toWrite": "Écrire dans {{program}}",
+      "write": "Écrit quand tu fermes {{program}}",
+      "writing": "Écriture dans {{program}}"
+    },
+    "done": {
+      "tracks_one": "{{count}} morceau dans {{program}}",
+      "tracks_other": "{{count}} morceaux dans {{program}}",
+      "notFound_one": "{{count}} introuvable",
+      "notFound_other": "{{count}} introuvables",
+      "refused_one": "{{count}} non écrit car modifié dans {{program}}",
+      "refused_other": "{{count}} non écrits car modifiés dans {{program}}",
+      "failed_one": "{{count}} n’a pas pu être écrit dans {{program}}",
+      "failed_other": "{{count}} n’ont pas pu être écrits dans {{program}}"
+    },
+    "failed": {
+      "busy": "Une autre sélection est déjà en cours de transfert",
+      "discarded": "Retiré de la file d’attente",
+      "unreadable": "Impossible de lire {{program}}",
+      "other": "Impossible de transférer vers {{program}}",
+      "rest": "Le reste n'a pas pu être enregistré"
+    },
+    "undoFailed": "Impossible d’annuler"
   }
 }

@@ -1,13 +1,14 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { type CueDraft, startDraft } from '../../../shared/cueDraft'
 import type { WantedCue } from '../../../shared/cueRules'
-import { editableGridOf, sameGrid } from '../../../shared/gridEdit'
-import { cuesAsLeft, type GridLeft, readsAsLeft } from '../../../shared/gridReview'
-import type { QueuedCues, TrackCueRow } from '../../../shared/types'
+import { editableGridOf } from '../../../shared/gridEdit'
+import { type GridLeft, readsAsLeft } from '../../../shared/gridReview'
+import type { TrackCueRow } from '../../../shared/types'
 import { queuedCuesQuery, trackCuesQuery } from '../hooks/useTrackCues'
 import { cueDraftKey, forgetDrafts, type GridBefore, keepDraft, keptDrafts } from './cueSession'
 import type { TwinSettings } from './cueTwins'
 import { saveCueDrafts } from './saveCueDrafts'
+import { queuedAsLeft, saveTaken } from './saveTaken'
 
 export interface PutBack {
   back: string[]
@@ -15,35 +16,18 @@ export interface PutBack {
   failed: boolean
 }
 
-// The queue keeps one save per track, so a waiting save that is not exactly Surco's carries
-// something of the DJ's too.
-const queuedAsLeft = (queued: QueuedCues, left: GridLeft): boolean =>
-  queued.grid !== undefined &&
-  sameGrid(queued.grid, left.grid) &&
-  cuesAsLeft(queued.wanted, left.cues)
-
 // rekordbox answers a save it refuses with a notice and not an error, so a save that resolved
 // says nothing: the grid reached the track only if the track reads as saved, or the save waits.
 // A save resolves with its apply only started, so the program is let finish first: until then
 // a save about to be refused is still in the queue.
 // Null when the track could not be read: nobody saw it hold another grid, so whoever asks
 // must not take it for changed and throw away the way back.
-export async function gridTaken(
+export function gridTaken(
   client: QueryClient,
   contentId: string,
   left: GridLeft,
 ): Promise<boolean | null> {
-  try {
-    await window.api.cues.settle(contentId)
-    const [read, queued] = await Promise.all([
-      client.fetchQuery({ ...trackCuesQuery(contentId), staleTime: 0 }),
-      client.fetchQuery({ ...queuedCuesQuery(contentId), staleTime: 0 }),
-    ])
-    if (queued !== null && queuedAsLeft(queued, left)) return true
-    return read == null ? null : readsAsLeft(read, left)
-  } catch {
-    return null
-  }
+  return saveTaken(client, contentId, left)
 }
 
 // The program gave the saved cues ids of its own, so each cue as it reads now goes back to

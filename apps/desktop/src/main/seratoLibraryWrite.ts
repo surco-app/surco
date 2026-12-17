@@ -11,6 +11,7 @@ import {
 } from 'node:fs'
 import { basename, dirname, join, relative } from 'node:path'
 import log from 'electron-log/main'
+import { concat } from '../shared/serato'
 import type { SeratoLibraryRoot } from './seratoLibrary'
 
 export interface FileStamp {
@@ -28,6 +29,8 @@ const sameStamp = (a: FileStamp | null, b: FileStamp | null): boolean =>
 
 interface Entry {
   bytes: Uint8Array
+  // Appended and not yet copied in: a batch appends thousands of tracks to one database.
+  tail: Uint8Array[]
   origin: string | null
   written: boolean
 }
@@ -43,6 +46,10 @@ export interface SeratoDraft {
   original(file: string): Uint8Array | null
   exists(file: string): boolean
   write(file: string, bytes: Uint8Array): void
+  append(file: string, bytes: Uint8Array): void
+  // Bumped by every change to the file but an append, so what was worked out from its bytes
+  // still holds while only appends follow.
+  rewrites(file: string): number
   rename(from: string, to: string): void
   remove(file: string): void
   list(dir: string): string[]
@@ -54,6 +61,10 @@ export function createSeratoDraft(): SeratoDraft {
   const disk = new Map<string, Uint8Array | null>()
   const stamps = new Map<string, FileStamp | null>()
   const layer = new Map<string, Entry | null>()
+  const rewritten = new Map<string, number>()
+  const rewrite = (file: string): void => {
+    rewritten.set(file, (rewritten.get(file) ?? 0) + 1)
+  }
 
   const fromDisk = (file: string): Uint8Array | null => {
     if (!disk.has(file)) {
@@ -66,24 +77,46 @@ export function createSeratoDraft(): SeratoDraft {
   const entryOf = (file: string): Entry | null => {
     if (layer.has(file)) return layer.get(file) ?? null
     const bytes = fromDisk(file)
-    return bytes ? { bytes, origin: file, written: false } : null
+    return bytes ? { bytes, tail: [], origin: file, written: false } : null
+  }
+  const settled = (entry: Entry): Uint8Array => {
+    if (entry.tail.length > 0) {
+      entry.bytes = concat([entry.bytes, ...entry.tail])
+      entry.tail = []
+    }
+    return entry.bytes
   }
 
   return {
-    read: (file) => entryOf(file)?.bytes ?? null,
+    read(file) {
+      const entry = entryOf(file)
+      return entry ? settled(entry) : null
+    },
     original: fromDisk,
     exists: (file) => entryOf(file) !== null,
     write(file, bytes) {
-      layer.set(file, { bytes, origin: entryOf(file)?.origin ?? null, written: true })
+      rewrite(file)
+      layer.set(file, { bytes, tail: [], origin: entryOf(file)?.origin ?? null, written: true })
     },
+    append(file, bytes) {
+      const entry = entryOf(file)
+      if (!entry) throw new Error(`nothing to append to at ${file}`)
+      entry.tail.push(bytes)
+      entry.written = true
+      layer.set(file, entry)
+    },
+    rewrites: (file) => rewritten.get(file) ?? 0,
     rename(from, to) {
       const entry = entryOf(from)
       if (!entry) throw new Error(`nothing to rename at ${from}`)
+      rewrite(from)
+      rewrite(to)
       layer.set(from, null)
       layer.set(to, entry)
     },
     remove(file) {
       entryOf(file)
+      rewrite(file)
       layer.set(file, null)
     },
     list(dir) {
@@ -105,7 +138,7 @@ export function createSeratoDraft(): SeratoDraft {
           .filter(([, e]) => e.written)
           .map(([file, e]) => ({
             file: e.origin ?? file,
-            bytes: e.bytes,
+            bytes: settled(e),
             fresh: e.origin === null,
           })),
         renames: live

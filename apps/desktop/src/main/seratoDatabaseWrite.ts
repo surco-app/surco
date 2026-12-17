@@ -130,8 +130,22 @@ export function withSeratoTrackRemoved(bytes: Uint8Array, pfil: string): Uint8Ar
   return kept.length === frames.length ? null : concat(kept.map((f) => f.raw))
 }
 
-export function withSeratoTrackAdded(bytes: Uint8Array, track: NewSeratoTrack): Uint8Array | null {
-  if (!rawFramesOf(bytes)) return null
+// Every path the database holds, NFC; null when it cannot be read.
+export function seratoDatabasePaths(bytes: Uint8Array): Set<string> | null {
+  const frames = rawFramesOf(bytes)
+  if (!frames) return null
+  const paths = new Set<string>()
+  for (const f of frames) {
+    if (f.tag !== 'otrk') continue
+    const inner = rawFramesOf(f.body)
+    const pfil = inner ? pfilOf(inner) : null
+    if (pfil !== null) paths.add(pfil)
+  }
+  return paths
+}
+
+// The entry of a track Serato does not have yet, to go at the end of its database.
+export function seratoTrackEntry(track: NewSeratoTrack): Uint8Array {
   const texts: [string, string][] = [
     ['ttyp', track.type],
     ['pfil', track.pfil],
@@ -147,5 +161,5 @@ export function withSeratoTrackAdded(bytes: Uint8Array, track: NewSeratoTrack): 
     textFrame('tadd', String(track.addedAt)),
     u32Frame('uadd', track.addedAt),
   ]
-  return concat([bytes, frame('otrk', concat(body))])
+  return frame('otrk', concat(body))
 }

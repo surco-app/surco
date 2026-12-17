@@ -1,4 +1,5 @@
 import { type EditableGrid, gridBeats } from './gridEdit'
+import type { AudioLengths } from './otherAudio'
 
 export type GridReview =
   | { kind: 'tempo'; heardBpm: number; programBpm: number }
@@ -16,6 +17,9 @@ export type GridAside =
   | { kind: 'locked' }
   // The program's analysis is of another audio (otherAudio.ts): only analysing it again mends it.
   | { kind: 'otherAudio' }
+  // The analysis is of this recording a few frames off its file (otherAudio.ts shiftedAudio):
+  // its grid and cues sit off the music until relocated, or until the DJ says it does not matter.
+  | { kind: 'shiftedAudio' }
 
 export interface GridWas {
   grid: EditableGrid
@@ -106,6 +110,10 @@ export interface GridReviews {
   entries: GridReviewEntry[]
   // The fingerprint of the grid accepted for each track, by gridReviewKey.
   accepted: Record<string, string>
+  // The audio each track was reviewed on as analysed a few frames off its file, by
+  // gridReviewKey. Apart from the accepted grids: that Revisada answers the audio, and the
+  // batch goes on working the grid.
+  audioReviewed?: Record<string, string>
 }
 
 type Fields = Record<string, unknown>
@@ -150,7 +158,7 @@ function isAside(v: unknown): boolean {
   if (v.kind === 'cueJump') return isNumber(v.ms)
   if (v.kind === 'noBetter') return areMeasures(v)
   if (v.kind === 'unsaved' || v.kind === 'locked' || v.kind === 'split') return true
-  if (v.kind === 'otherAudio') return true
+  if (v.kind === 'otherAudio' || v.kind === 'shiftedAudio') return true
   return v.kind === 'gate' && isName(v.key)
 }
 
@@ -170,5 +178,24 @@ export function isGridReviewEntry(e: unknown): e is GridReviewEntry {
     typeof e.label === 'string' &&
     isNumber(e.at) &&
     isState(e.state)
+  )
+}
+
+// The two lengths the verdict was told by: either one another (the file edited again, or
+// analysed again in the program) and the track is looked at anew. Not the grid: the batch
+// works the grid of a reviewed track, and its own save must not bring the track back.
+export const reviewedAudioOf = ({ analysisMs, fileMs }: AudioLengths): string =>
+  `${analysisMs}:${fileMs}`
+
+// By content id alone: the same id in another collection with the very same two lengths is not
+// a track there is.
+export function audioReviewedIn(
+  reviews: GridReviews | undefined,
+  contentId: string,
+  read: AudioLengths,
+): boolean {
+  const audio = reviewedAudioOf(read)
+  return Object.entries(reviews?.audioReviewed ?? {}).some(
+    ([key, reviewed]) => reviewed === audio && gridRefOf(key).contentId === contentId,
   )
 }

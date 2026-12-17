@@ -189,6 +189,7 @@
     "reviewLabel": "Revisar",
     "allAnalyzed": "Tot analitzat",
     "convertingCount": "Convertint… {{done}}/{{total}}",
+    "updatingCount": "Actualitzant… {{done}}/{{total}}",
     "leftOutMissing_one": "{{count}} pista es queda fora perquè li falta {{fields}}",
     "leftOutMissing_other": "{{count}} pistes es queden fora perquè els falta {{fields}}",
     "leftOutMissingSeveral_one": "{{count}} pista es queda fora perquè li falten {{fields}}",
@@ -1079,6 +1080,7 @@
     "convertAction": "Convertir",
     "replaceAction": "Substituir",
     "processing": "Convertint…",
+    "updating": "Actualitzant…",
     "exportedAs": "✓ Convertit a {{format}}",
     "addedToAppleMusic": "✓ Afegit a Apple Music",
     "updatedInAppleMusic": "✓ Actualitzat a Apple Music",
@@ -1428,12 +1430,14 @@
       "gridBatch": {
         "title": "Graella",
         "measuring": "Mesurant la graella… {{done}} de {{total}}",
+        "checkAgain": "Comprova-ho de nou",
         "progress": "{{done}} de {{total}}",
         "adjust_one": "Quadrar {{count}} pista",
         "adjust_other": "Quadrar {{count}} pistes",
         "unmeasured": "Sense cops per mesurar",
         "tempo": "Surco sent {{heard}} BPM i {{program}} diu {{bpm}}",
         "otherAudio": "Torna-la a analitzar a {{program}}",
+        "shiftedAudio": "{{program}} va analitzar un altre àudio",
         "cueJump": "Un cue es mouria {{ms}} ms",
         "noBetter": "Quadrar-la no la millora",
         "split": "Quadrar-la la parteix en trams",
@@ -1456,6 +1460,11 @@
         "seeThem_other": "Veure-les",
         "done_one": "Revisada",
         "done_other": "Revisades"
+      },
+      "analysisShift": {
+        "relocate": "Recol·locar",
+        "relocated": "Recol·locada a l'àudio d'avui",
+        "from": "{{shift}} des de {{time}}"
       },
       "gridReview": {
         "adjusted": "Surco va quadrar aquesta graella el {{date}}",
@@ -3251,6 +3260,7 @@
     },
     "menu": {
       "addTo": "Afegir a una playlist",
+      "takeTo": "Portar a",
       "insertSeparator": "Inserir un separador a sobre",
       "removeFrom": "Treure de «{{name}}»",
       "removeSeparatorAbove": "Treure el separador de sobre"
@@ -3762,6 +3772,10 @@
     "applied_other": "Fet a rekordbox · {{count}} pistes",
     "appliedChanges_one": "Fet a rekordbox · {{count}} canvi",
     "appliedChanges_other": "Fet a rekordbox · {{count}} canvis",
+    "appliedPartly_one": "{{count}} pista a rekordbox. La resta no s'ha pogut desar",
+    "appliedPartly_other": "{{count}} pistes a rekordbox. La resta no s'ha pogut desar",
+    "appliedChangesPartly_one": "{{count}} canvi a rekordbox. La resta no s'ha pogut desar",
+    "appliedChangesPartly_other": "{{count}} canvis a rekordbox. La resta no s'ha pogut desar",
     "backupFailed": "No s'ha pogut fer la còpia de rekordbox. Es tornarà a provar quan el tanquis",
     "part": {
       "repoint": "ruta nova",
@@ -3951,7 +3965,8 @@
       "playlists": "Abans dels teus canvis de playlists d'avui",
       "restore": "Abans de restaurar",
       "tracks": "Abans de canviar-ne les pistes o els cues",
-      "lists": "Abans de canviar-ne les llistes"
+      "lists": "Abans de canviar-ne les llistes",
+      "transfer": "Abans de portar a un altre programa"
     },
     "show": "Veure les còpies",
     "hide": "Amagar les còpies",
@@ -4222,6 +4237,12 @@
     "sidebar": "Mostrar la barra lateral",
     "hideSidebar": "Amagar la barra lateral"
   },
+  "queuePill": {
+    "writingTracks_one": "Escrivint {{count}} pista a {{program}}",
+    "writingTracks_other": "Escrivint {{count}} pistes a {{program}}",
+    "writingChanges_one": "Escrivint {{count}} canvi a {{program}}",
+    "writingChanges_other": "Escrivint {{count}} canvis a {{program}}"
+  },
   "queueNotice": {
     "notAdded_one": "{{count}} pista no s'ha afegit a {{program}}",
     "notAdded_other": "{{count}} pistes no s'han afegit a {{program}}",
@@ -4254,6 +4275,7 @@
       "fileGone": "El fitxer ja no hi és",
       "unreadable": "No s'ha pogut llegir el fitxer",
       "listChanged": "Ha canviat a {{program}}",
+      "notWrittenIn": "No s'ha pogut escriure a {{program}}",
       "listGone": "Ja no és a {{program}}",
       "otherDrive": "En un altre disc",
       "originalKept": "{{program}} es queda el fitxer original",
@@ -4262,6 +4284,7 @@
       "notCues": "Surco no els ha pogut llegir com a cues",
       "notWritten": "Surco no ha pogut escriure el fitxer",
       "oldBlock": "{{program}} guarda una còpia antiga. Mou-hi un cue i torna a desar",
+      "noWave": "Surco no ha pogut dibuixar la forma d’ona d’aquest fitxer",
       "hotCuesOnly": "{{program}} només desa hot cues",
       "sevenButtons": "{{program}} té 7 botons per als cues de Surco",
       "furthest": "El que més, {{maxMs}} ms",
@@ -4302,5 +4325,65 @@
     "keepConverting": "Continuar convertint",
     "keepExporting": "Continuar exportant",
     "saveFailed": "No s'ha pogut desar. Els cues continuen sense desar"
+  },
+  "transfer": {
+    "title": "Portar a {{program}}",
+    "tracks_one": "{{count}} pista",
+    "tracks_other": "{{count}} pistes",
+    "existing_one": "{{count}} ja hi és, els seus cues se substitueixen",
+    "existing_other": "{{count}} ja hi són, els seus cues se substitueixen",
+    "added_one": "{{count}} nova a {{program}}",
+    "added_other": "{{count}} noves a {{program}}",
+    "playlists_one": "{{count}} playlist",
+    "playlists_other": "{{count}} playlists",
+    "warnings": {
+      "missing_one": "{{count}} no es troba al disc",
+      "missing_other": "{{count}} no es troben al disc",
+      "ambiguous_one": "{{count}} repetida a {{program}}",
+      "ambiguous_other": "{{count}} repetides a {{program}}",
+      "noGrid_one": "{{count}} sense graella",
+      "noGrid_other": "{{count}} sense graella",
+      "calls_one": "{{count}} CALL es queda fora",
+      "calls_other": "{{count}} CALL es queden fora",
+      "slots_one": "{{count}} hot cue no hi cap a {{program}}",
+      "slots_other": "{{count}} hot cues no hi caben a {{program}}",
+      "unreadable_one": "{{count}} no s'ha pogut llegir",
+      "unreadable_other": "{{count}} no s'han pogut llegir",
+      "unmeasured_one": "{{count}} sense mesurar el rellotge de {{program}}",
+      "unmeasured_other": "{{count}} sense mesurar el rellotge de {{program}}",
+      "unanalysed_one": "{{count}} a {{program}} sense cues fins que l'analitzi",
+      "unanalysed_other": "{{count}} a {{program}} sense cues fins que les analitzi"
+    },
+    "cancel": "Cancel·lar",
+    "start": "Portar",
+    "background": "En segon pla",
+    "undo": "Desfer",
+    "close": "Tancar",
+    "steps": {
+      "read": "Llegit de {{program}}",
+      "reading": "Llegint {{program}}",
+      "backup": "Còpia de seguretat de {{program}}",
+      "toWrite": "Escriure a {{program}}",
+      "write": "S'escriu en tancar {{program}}",
+      "writing": "Escrivint a {{program}}"
+    },
+    "done": {
+      "tracks_one": "{{count}} pista a {{program}}",
+      "tracks_other": "{{count}} pistes a {{program}}",
+      "notFound_one": "{{count}} no s'ha trobat",
+      "notFound_other": "{{count}} no s'han trobat",
+      "refused_one": "{{count}} no s'ha escrit perquè ha canviat a {{program}}",
+      "refused_other": "{{count}} no s'han escrit perquè han canviat a {{program}}",
+      "failed_one": "{{count}} no s'ha pogut escriure a {{program}}",
+      "failed_other": "{{count}} no s'han pogut escriure a {{program}}"
+    },
+    "failed": {
+      "busy": "Ja s'està portant una altra selecció",
+      "discarded": "Es va descartar des de la cua",
+      "unreadable": "No s'ha pogut llegir {{program}}",
+      "other": "No s'ha pogut portar a {{program}}",
+      "rest": "La resta no s'ha pogut desar"
+    },
+    "undoFailed": "No s'ha pogut desfer"
   }
 }

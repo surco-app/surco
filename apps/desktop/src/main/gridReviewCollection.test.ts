@@ -45,6 +45,25 @@ describe('underTheOpenCollection', () => {
     })
   })
 
+  it('hands back under the setting of now the audio of a Revisada kept before', async () => {
+    const { store, setting } = await setup()
+    store.reviewAudio({ collection: '', contentId: '104' }, 'audio-4')
+    setting.configured = FOUND
+    store.reviewAudio({ collection: FOUND, contentId: '105' }, 'audio-5')
+    expect(store.list().audioReviewed).toEqual({
+      [gridReviewKey({ collection: FOUND, contentId: '104' })]: 'audio-4',
+      [gridReviewKey({ collection: FOUND, contentId: '105' })]: 'audio-5',
+    })
+  })
+
+  it('forgets the audio of a Revisada kept before, told under the setting of now', async () => {
+    const { store, setting } = await setup()
+    store.reviewAudio({ collection: '', contentId: '104' }, 'audio-4')
+    setting.configured = FOUND
+    expect(store.forgetAudio([{ collection: FOUND, contentId: '104' }])).toBe(true)
+    expect(store.list().audioReviewed ?? {}).toEqual({})
+  })
+
   it('finds them again to change them, and back under an empty setting', async () => {
     const { store, setting } = await setup()
     store.add([entry('')])

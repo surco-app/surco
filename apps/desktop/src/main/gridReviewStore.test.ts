@@ -269,3 +269,92 @@ describe('a grid review entry replaced on what it was', () => {
     expect(store.list().entries).toEqual([was])
   })
 })
+
+// Revisada on a track whose analysis sits a few frames off its file answers the audio, not the
+// grid: kept apart from the accepted grids, so the batch goes on working the grid and neither
+// word writes over the other.
+describe('a track reviewed as analysed a few frames off its file', () => {
+  const shifted = entry({ state: { kind: 'aside', reason: { kind: 'shiftedAudio' } } })
+
+  it('is remembered for the audio reviewed, across restarts, and leaves To review', async () => {
+    const file = await fileIn()
+    const store = createGridReviewStore(file)
+    store.add([shifted, entry({ contentId: 'rb:2' })])
+    expect(store.reviewAudio(ref('rb:1'), 'audio-1')).toBe(true)
+    expect(createGridReviewStore(file).list()).toEqual({
+      entries: [entry({ contentId: 'rb:2' })],
+      accepted: {},
+      audioReviewed: { [key('rb:1')]: 'audio-1' },
+    })
+  })
+
+  it('keeps the grid the DJ accepted, and is kept when a grid is accepted or set aside', async () => {
+    const store = createGridReviewStore(await fileIn())
+    store.accept(ref('rb:1'), 'fp-1')
+    store.reviewAudio(ref('rb:1'), 'audio-1')
+    expect(store.list().accepted).toEqual({ [key('rb:1')]: 'fp-1' })
+    store.accept(ref('rb:1'), 'fp-2')
+    store.add([entry()])
+    store.remove([ref('rb:1')])
+    expect(store.list()).toEqual({
+      entries: [],
+      accepted: {},
+      audioReviewed: { [key('rb:1')]: 'audio-1' },
+    })
+    store.reviewAudio(ref('rb:2'), 'audio-2')
+    store.accept(ref('rb:2'), 'fp-2')
+    expect(store.list().accepted).toEqual({ [key('rb:2')]: 'fp-2' })
+    expect(store.list().audioReviewed).toEqual({
+      [key('rb:1')]: 'audio-1',
+      [key('rb:2')]: 'audio-2',
+    })
+  })
+
+  // The Undo of that Revisada puts the entry back, and the track is once more a question.
+  it('stops being remembered once the track is set aside again for that reason', async () => {
+    const store = createGridReviewStore(await fileIn())
+    store.reviewAudio(ref('rb:1'), 'audio-1')
+    store.reviewAudio(ref('rb:2'), 'audio-2')
+    store.add([shifted])
+    expect(store.list()).toEqual({
+      entries: [shifted],
+      accepted: {},
+      audioReviewed: { [key('rb:2')]: 'audio-2' },
+    })
+  })
+
+  // A relocated save taken back from the queue takes back the answer it gave the track, and
+  // only that: the grid accepted and what else waits in To review are the DJ's.
+  it('forgets the audio of the tracks it is told, and nothing else', async () => {
+    const file = await fileIn()
+    const store = createGridReviewStore(file)
+    store.add([entry({ contentId: 'rb:3' })])
+    store.accept(ref('rb:1'), 'fp-1')
+    store.reviewAudio(ref('rb:1'), 'audio-1')
+    store.reviewAudio(ref('rb:2'), 'audio-2')
+    expect(store.forgetAudio([ref('rb:1')])).toBe(true)
+    expect(createGridReviewStore(file).list()).toEqual({
+      entries: [entry({ contentId: 'rb:3' })],
+      accepted: { [key('rb:1')]: 'fp-1' },
+      audioReviewed: { [key('rb:2')]: 'audio-2' },
+    })
+  })
+
+  it('drops a remembered audio the file holds in a shape nothing could read', async () => {
+    const file = await fileIn()
+    await writeFile(
+      file,
+      JSON.stringify({
+        version: 1,
+        entries: [],
+        accepted: {},
+        audioReviewed: { [key('rb:1')]: 7, [key('rb:2')]: 'audio-2' },
+      }),
+    )
+    expect(createGridReviewStore(file).list()).toEqual({
+      entries: [],
+      accepted: {},
+      audioReviewed: { [key('rb:2')]: 'audio-2' },
+    })
+  })
+})

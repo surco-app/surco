@@ -9,6 +9,7 @@ import {
   movedCrateId,
   movedEntries,
   PENDING_NODE,
+  refusalMessage,
   reopenedPlaylist,
   stepBefore,
   subtreeCounts,
@@ -103,6 +104,22 @@ describe('editMessage', () => {
       folder: false,
     }
     expect(editMessage(tr, create, { applied: false, queued: true, opId: 'op1' }, 'S')).toBeNull()
+  })
+
+  // A later write of the batch failed after earlier ones put tracks in: the queue's notice says
+  // what went in and that the rest could not be saved. A line of the edit's own would say
+  // nothing changed and, under the same key, cover it.
+  it('leaves a refusal already told in the notice of what earlier writes put in', () => {
+    expect(
+      editMessage(tr, add, { applied: false, reason: 'read-only', told: true }, 'H'),
+    ).toBeNull()
+    expect(refusalMessage(tr, { applied: false, reason: 'read-only', told: true })).toBeNull()
+    expect(refusalMessage(tr, { applied: false, reason: 'read-only' })).toMatchObject({
+      tone: 'danger',
+    })
+    expect(refusalMessage(tr, { applied: false, reason: 'rekordbox-running' })).toMatchObject({
+      tone: 'neutral',
+    })
   })
 
   it('tells the user to restore the copy when the collection state is unknown', () => {

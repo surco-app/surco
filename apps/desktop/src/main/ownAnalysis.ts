@@ -272,22 +272,52 @@ export async function runOwnAnalysis(
     )
     return null
   }
+  const waves = await wavesOf(job, end)
+  if (!waves) return null
+  return {
+    files: buildAnlzFiles({
+      fileName: basename(job.input),
+      beats: grid.beats,
+      bpm: grid.bpm,
+      ...waves,
+      mp3Frames: typeof end === 'object' ? end.mp3Frames : undefined,
+    }),
+    bpm: grid.bpm,
+    key: grid.key,
+  }
+}
+
+async function wavesOf(job: OwnAnalysisJob, end: TimelineEnd) {
   const rate = Math.min(job.sampleRate, WAVE_MAX_RATE)
   const timeline = rekordboxTimeline(rate, job.shiftMs, end)
   const decoded = await decodeMono(job.input, job.ffmpegPath, rate, timeline.lead, job.durationMs)
   if (!decoded) return null
   const length = timeline.length(decoded.end - timeline.lead)
   const placed = padded(decoded.pcm, length)
-  return {
-    files: buildAnlzFiles({
-      fileName: basename(job.input),
-      beats: grid.beats,
-      bpm: grid.bpm,
-      mono: monoWaves(placed, rate),
-      colour: colourWaves(placed, rate),
-      mp3Frames: typeof end === 'object' ? end.mp3Frames : undefined,
-    }),
-    bpm: grid.bpm,
-    key: grid.key,
-  }
+  return { mono: monoWaves(placed, rate), colour: colourWaves(placed, rate) }
+}
+
+// The waveforms alone, on the timeline rekordbox lays the file on, for an analysis rekordbox
+// already has: a track relocated onto today's audio gets its wave drawn again, with its grid and
+// cues left to the save. The same caps as the whole analysis hold.
+export async function runAnalysisWaves(
+  job: OwnAnalysisJob,
+): Promise<{ mono: ReturnType<typeof monoWaves>; colour: ReturnType<typeof colourWaves> } | null> {
+  if (job.durationMs > MAX_DURATION_MS) return null
+  if (!OWN_FORMATS.has(extname(job.input).toLowerCase())) return null
+  const ext = extname(job.input).toLowerCase()
+  // An MP3 whose frame count rekordbox's seek index needs is not known (VBR, another encoder)
+  // only leaves the end of the wave to the decode: the codec delay before it is shiftMs, and
+  // the wave runs to within a frame (26 ms) of rekordbox's.
+  const end = (await timelineEnd(job.input, ext)) ?? (ext === '.mp3' ? 'exact' : null)
+  if (end === null) return null
+  return wavesOf(job, end)
+}
+
+// Whether today's waves of a file can be drawn at all, told without decoding it: what
+// runAnalysisWaves takes.
+export async function wavesDrawable(input: string, durationMs: number): Promise<boolean> {
+  const ext = extname(input).toLowerCase()
+  if (durationMs > MAX_DURATION_MS || !OWN_FORMATS.has(ext)) return false
+  return ext !== '.m4a' || (await timelineEnd(input, ext)) !== null
 }

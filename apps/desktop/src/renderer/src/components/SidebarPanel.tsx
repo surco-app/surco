@@ -47,6 +47,8 @@ export function SidebarPanel({
   missingFiles,
   hideToReview,
   copyTracklist,
+  takeTo,
+  takeTargets,
   player,
 }: {
   showSidebar: boolean
@@ -79,6 +81,8 @@ export function SidebarPanel({
   missingFiles: Record<string, number>
   hideToReview: () => void
   copyTracklist: (node: SourceNode) => void
+  takeTo: (node: SourceNode, to: DjProgram) => void
+  takeTargets: readonly DjProgram[]
   // Only in the player: the programs whose libraries the decks can play.
   player?: {
     programs: DjProgram[]
@@ -191,6 +195,8 @@ export function SidebarPanel({
             missingFiles={missingFiles}
             onHideToReview={hideToReview}
             onCopyTracklist={copyTracklist}
+            onTakeTo={takeTo}
+            takeTargets={takeTargets}
             compactSearch={!!player}
           />
         )}

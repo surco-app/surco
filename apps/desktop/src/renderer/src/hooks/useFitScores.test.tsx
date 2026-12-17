@@ -3,11 +3,17 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import type React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as tasteTracks from '../../../shared/autoCue/tasteTracks'
 import type { FitSounds, SimilarStatus } from '../../../shared/similar'
 import { createQueryClient } from '../lib/queryClient'
 import { installApi } from '../test/api'
 import type { TrackItem } from '../types'
 import { type SettledScope, useFitScores } from './useFitScores'
+
+vi.mock('../../../shared/autoCue/tasteTracks', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../shared/autoCue/tasteTracks')>()
+  return { ...actual, hashOf: vi.fn(actual.hashOf) }
+})
 
 const row = (id: string, meta: { bpm?: string; key?: string } = {}) =>
   ({ id, status: 'idle', meta: { bpm: '', key: '', ...meta } }) as unknown as TrackItem
@@ -383,5 +389,190 @@ describe('useFitScores', () => {
     })
     await waitFor(() => expect(none.fitCall).toHaveBeenCalled())
     expect(second.result.current?.get('self')).not.toHaveProperty('vocal')
+  })
+  describe('rise', () => {
+    const risesOf = (answer: Record<string, number>) => {
+      const { wrapper } = setUp({ seedVocal: null, rows: [] }, { state: 'off' })
+      const rises = vi.fn(async (_requests: unknown[]) => answer)
+      installApi({ rises })
+      return { wrapper, rises }
+    }
+    const scope = scopeOf([
+      row('climbs', { key: '8A', bpm: '144' }),
+      row('flat', { key: '8A', bpm: '144' }),
+    ])
+    const settle = () =>
+      act(async () => {
+        await vi.advanceTimersByTimeAsync(400)
+      })
+
+    // A deck track that climbs for long wants a partner that climbs alike, so the same key and
+    // tempo no longer tie the two rows.
+    it('raises the row whose rise matches a deck track that climbs for long', async () => {
+      const { wrapper } = risesOf({ '/m/ref.mp3': 30, '/m/climbs.mp3': 30, '/m/flat.mp3': 0 })
+      const { result } = renderHook(() => useFitScores(REFERENCE, scope, undefined), { wrapper })
+      await settle()
+      await waitFor(() =>
+        expect(result.current?.get('climbs')?.score).toBeGreaterThan(
+          result.current?.get('flat')?.score ?? 100,
+        ),
+      )
+    })
+
+    it('asks for the rise of every row with a tempo and of the reference, by analysis path', async () => {
+      const { wrapper, rises } = risesOf({})
+      const withPreview = {
+        ...row('climbs', { key: '8A', bpm: '144' }),
+        sourcePreview: { analysisPath: '/a/climbs.wav' },
+      } as unknown as TrackItem
+      const mixed = scopeOf([withPreview, row('blank')])
+      renderHook(() => useFitScores(REFERENCE, mixed, undefined), { wrapper })
+      await settle()
+      await waitFor(() => expect(rises).toHaveBeenCalled())
+      expect(rises.mock.calls[0][0]).toEqual([
+        { path: '/m/climbs.mp3', analysisPath: '/a/climbs.wav', bpm: 144 },
+        { path: '/m/ref.mp3', bpm: 144 },
+      ])
+    })
+
+    // Without a long rise on the deck the part does not exist, so the scores are the old ones.
+    it('leaves the scores alone when the deck track has no long rise', async () => {
+      const { wrapper, rises } = risesOf({ '/m/ref.mp3': 0, '/m/climbs.mp3': 30, '/m/flat.mp3': 0 })
+      const { result } = renderHook(() => useFitScores(REFERENCE, scope, undefined), { wrapper })
+      await settle()
+      await waitFor(() => expect(rises).toHaveBeenCalled())
+      await settle()
+      expect(result.current?.get('climbs')?.score).toBe(73)
+      expect(result.current?.get('flat')?.score).toBe(73)
+    })
+
+    // The rise is read at the track's tempo, so an edited tempo must ask again.
+    it('asks again for the rises when the tempo of a row changes', async () => {
+      const { wrapper, rises } = risesOf({})
+      let tempo = '144'
+      const { rerender } = renderHook(
+        () => useFitScores(REFERENCE, scopeOf([row('a', { bpm: tempo })]), undefined),
+        { wrapper },
+      )
+      await settle()
+      await waitFor(() => expect(rises).toHaveBeenCalledTimes(1))
+      tempo = '150'
+      rerender()
+      await settle()
+      await waitFor(() => expect(rises).toHaveBeenCalledTimes(2))
+    })
+
+    it('asks again for the rises when the tempo of the reference changes', async () => {
+      const { wrapper, rises } = risesOf({})
+      let reference = REFERENCE
+      const { rerender } = renderHook(() => useFitScores(reference, scope, undefined), { wrapper })
+      await settle()
+      await waitFor(() => expect(rises).toHaveBeenCalledTimes(1))
+      reference = { ...REFERENCE, bpm: 150 }
+      rerender()
+      await settle()
+      await waitFor(() => expect(rises).toHaveBeenCalledTimes(2))
+    })
+
+    it('does not ask for the rises of a reference without a tempo', async () => {
+      const { wrapper, rises } = risesOf({})
+      renderHook(() => useFitScores({ ...REFERENCE, bpm: 0 }, scope, undefined), { wrapper })
+      await settle()
+      expect(rises).not.toHaveBeenCalled()
+    })
+
+    // The scores compare paths as NFC, so the reference row must be found the same way.
+    it('finds the reference row whatever the Unicode form of its path', async () => {
+      const { wrapper, rises } = risesOf({})
+      const nfd = 'ré'.normalize('NFD')
+      const reference = { ...REFERENCE, path: `/m/${nfd}.mp3` }
+      const refRow = {
+        ...row('ré', { bpm: '144' }),
+        sourcePreview: { analysisPath: '/a/ref.wav' },
+      } as unknown as TrackItem
+      const inScope = {
+        tracks: [refRow],
+        rowPathOf: new Map([['ré', '/m/ré.mp3'.normalize('NFC')]]),
+      }
+      renderHook(() => useFitScores(reference, inScope, undefined), { wrapper })
+      await settle()
+      await waitFor(() => expect(rises).toHaveBeenCalled())
+      expect(rises.mock.calls[0][0]).toEqual([
+        { path: reference.path, analysisPath: '/a/ref.wav', bpm: 144 },
+      ])
+    })
+
+    // A reference change must not ask with the path still settled on the old one and the new tempo.
+    it('does not ask for the rises with the old path and the tempo of the new reference', async () => {
+      const { wrapper, rises } = risesOf({})
+      let reference = REFERENCE
+      const { rerender } = renderHook(() => useFitScores(reference, scope, undefined), { wrapper })
+      await settle()
+      await waitFor(() => expect(rises).toHaveBeenCalledTimes(1))
+      reference = { ...REFERENCE, path: '/m/other.mp3', bpm: 150 }
+      rerender()
+      await settle()
+      await waitFor(() => expect(rises).toHaveBeenCalledTimes(2))
+      const asked = rises.mock.calls.map((c) => c[0] as { path: string; bpm: number }[])
+      for (const requests of asked) {
+        const own = requests[requests.length - 1]
+        expect([own.path, own.bpm]).not.toEqual(['/m/ref.mp3', 150])
+      }
+    })
+
+    // The hash is the cost a settled edit must not pay again for rows that did not change.
+    it('does not hash the requests again for a new scope over the same rows and tempos', async () => {
+      const { wrapper } = risesOf({})
+      const rowsOf = () => [row('a', { bpm: '144' }), row('b', { bpm: '150' })]
+      let current = scopeOf(rowsOf())
+      const { rerender } = renderHook(() => useFitScores(REFERENCE, current, undefined), {
+        wrapper,
+      })
+      await settle()
+      const hashed = vi.mocked(tasteTracks.hashOf).mock.calls.length
+      current = scopeOf(rowsOf())
+      rerender()
+      await settle()
+      expect(vi.mocked(tasteTracks.hashOf).mock.calls.length).toBe(hashed)
+    })
+
+    // The rise was measured at the old tempo, so once the deck track loses its tempo it no longer
+    // describes the track being mixed.
+    it('drops the rises once the deck track loses its tempo', async () => {
+      const { wrapper } = risesOf({ '/m/ref.mp3': 30, '/m/climbs.mp3': 30, '/m/flat.mp3': 0 })
+      let reference = REFERENCE
+      const { result, rerender } = renderHook(() => useFitScores(reference, scope, undefined), {
+        wrapper,
+      })
+      await settle()
+      await waitFor(() =>
+        expect(result.current?.get('climbs')?.score).not.toBe(result.current?.get('flat')?.score),
+      )
+      reference = { ...REFERENCE, bpm: 0 }
+      rerender()
+      await settle()
+      expect(result.current?.get('climbs')?.score).toBe(result.current?.get('flat')?.score)
+    })
+
+    it('never scores with the rises of the previous reference', async () => {
+      const { wrapper, rises } = risesOf({
+        '/m/ref.mp3': 30,
+        '/m/climbs.mp3': 30,
+        '/m/flat.mp3': 0,
+      })
+      let reference = REFERENCE
+      const { result, rerender } = renderHook(() => useFitScores(reference, scope, undefined), {
+        wrapper,
+      })
+      await settle()
+      await waitFor(() =>
+        expect(result.current?.get('climbs')?.score).not.toBe(result.current?.get('flat')?.score),
+      )
+      reference = { ...REFERENCE, path: '/m/other.mp3' }
+      rerender()
+      expect(result.current?.get('climbs')?.score).toBe(result.current?.get('flat')?.score)
+      await settle()
+      expect(rises).toHaveBeenCalledTimes(2)
+    })
   })
 })

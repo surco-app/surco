@@ -4,7 +4,12 @@ import log from 'electron-log/main'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('./seratoCuesWrite', () => ({ applySeratoCuesBatch: vi.fn() }))
+vi.mock('../shared/serato', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../shared/serato')>()
+  return { ...real, rawFramesOf: vi.fn(real.rawFramesOf) }
+})
 
+import { rawFramesOf } from '../shared/serato'
 import type { RekordboxPlaylistEdit } from '../shared/types'
 import type { RekordboxMeta } from './rekordboxMetadata'
 import type { TagsOp, TrackOp } from './rekordboxQueueOps'
@@ -843,6 +848,75 @@ describe('a converted track in Serato', () => {
     expect(
       parseSeratoDatabase(draft.read(dbOf(roots[0])) ?? new Uint8Array()).at(-1),
     ).toMatchObject({ path: 'Users/dj/new.aiff', title: META.title, addedAt: NOW_S })
+  })
+
+  // A transfer adds thousands of tracks in one batch: reading and copying the whole database
+  // again for each one froze Surco for most of a minute at 8.000.
+  it('reads the database the same number of times for forty new tracks as for two', () => {
+    const parses = (count: number): number => {
+      const { roots, draft } = seratoWith(['Users/dj/a.mp3'])
+      vi.mocked(rawFramesOf).mockClear()
+      for (let i = 0; i < count; i++)
+        applySeratoTrack(
+          draft,
+          trackOp({ path: `/Users/dj/new ${i}.aiff`, add: true, meta: META }),
+          roots,
+          NOW,
+        )
+      return vi.mocked(rawFramesOf).mock.calls.length
+    }
+    expect(parses(40)).toBe(parses(2))
+  })
+
+  // A transfer's converted copies name the original they came from: asking whether Serato
+  // holds that original must not read the whole database again after every track added.
+  it('reads the database the same number of times for forty converted tracks as for two', () => {
+    const parses = (count: number): number => {
+      const { roots, draft } = seratoWith(['Users/dj/a.mp3'])
+      vi.mocked(rawFramesOf).mockClear()
+      for (let i = 0; i < count; i++)
+        applySeratoTrack(
+          draft,
+          trackOp({
+            path: `/Users/dj/new ${i}.aiff`,
+            from: `/Users/dj/old ${i}.mp3`,
+            add: true,
+            meta: META,
+          }),
+          roots,
+          NOW,
+        )
+      return vi.mocked(rawFramesOf).mock.calls.length
+    }
+    expect(parses(40)).toBe(parses(2))
+  })
+
+  it('lets the rest of the app run between groups of tracks, and still writes them all at once', async () => {
+    const { roots, deps } = seratoWith([])
+    const ops = Array.from({ length: 250 }, (_, i) =>
+      trackOp({ path: `/Users/dj/new ${i}.aiff`, add: true, meta: META }),
+    )
+    const pause = vi.fn(async () => {})
+    const result = await applySeratoLibraryOps(ops, {
+      ...deps,
+      ensureClosed: async () => true,
+      pause,
+    })
+    expect(result.ok && result.outcomes.every((o) => o.applied)).toBe(true)
+    expect(parseSeratoDatabase(readFileSync(dbOf(roots[0])))).toHaveLength(250)
+    expect(pause).toHaveBeenCalledTimes(2)
+  })
+
+  it('adds a batch of new files in order, a file named twice only once', () => {
+    const { roots, draft } = seratoWith(['Users/dj/a.mp3'])
+    for (const path of ['/Users/dj/x.aiff', '/Users/dj/y.aiff', '/Users/dj/x.aiff'])
+      applySeratoTrack(draft, trackOp({ path, add: true, meta: META }), roots, NOW)
+    const written = draft.changes().writes.find((w) => w.file === dbOf(roots[0]))
+    expect(parseSeratoDatabase(written?.bytes ?? new Uint8Array()).map((t) => t.path)).toEqual([
+      'Users/dj/a.mp3',
+      'Users/dj/x.aiff',
+      'Users/dj/y.aiff',
+    ])
   })
 
   it('does not add a file the database already holds under another normalization', () => {

@@ -11,6 +11,7 @@ import {
   type GridReviewEntry,
   type GridReviews,
   gridReviewKey,
+  reviewedAudioOf,
 } from '../../../shared/gridReview'
 import { traktorContentId } from '../../../shared/traktorContent'
 import type { SaveCuesRequest, TrackCues } from '../../../shared/types'
@@ -111,6 +112,11 @@ function setup(entries: GridReviewEntry[], reads: Record<string, TrackCues> = {}
         reviews.accepted[gridReviewKey(ref)] = gridFingerprint
         return true
       }),
+      reviewAudio: vi.fn<Api['gridReviews']['reviewAudio']>(async (ref, audio) => {
+        reviews.entries = without([ref])
+        reviews.audioReviewed = { ...reviews.audioReviewed, [gridReviewKey(ref)]: audio }
+        return true
+      }),
       replace: vi.fn<Api['gridReviews']['replace']>(async (expected, next) => {
         const at = reviews.entries.findIndex((e) => gridReviewKey(e) === gridReviewKey(expected))
         if (at === -1 || JSON.stringify(reviews.entries[at]) !== JSON.stringify(expected))
@@ -205,6 +211,41 @@ describe('reviewGrid', () => {
     expect(api.gridReviews.remove).toHaveBeenCalledWith([ref('8')])
     expect(api.gridReviews.accept).not.toHaveBeenCalled()
     expect(reviews.entries.map((e) => e.contentId)).toEqual(['7'])
+  })
+
+  // Revisada on a track whose analysis sits a few frames off its file says the DJ heard it there
+  // and it does not matter: kept for that file and that analysis, and no grid taken as it is,
+  // so the batch goes on working the grid.
+  describe('on a track set aside for sitting a few frames off its file', () => {
+    const shiftedAside: GridReviewEntry = {
+      ...aside('7'),
+      state: { kind: 'aside', reason: { kind: 'shiftedAudio' } },
+    }
+    const shiftedRead: TrackCues = {
+      ...readOn('7', OLD, OLD_CUES),
+      analysisMs: 389_170,
+      fileMs: 389_302,
+      format: 'lossless',
+    }
+
+    it('remembers the file and analysis it was reviewed on, and accepts no grid', async () => {
+      const { client, api, reviews } = setup([shiftedAside, aside('8')], { '7': shiftedRead })
+      await reviewGrid(client, shiftedAside, 'g7')
+      expect(api.gridReviews.reviewAudio).toHaveBeenCalledWith(
+        ref('7'),
+        reviewedAudioOf(shiftedRead),
+      )
+      expect(api.gridReviews.accept).not.toHaveBeenCalled()
+      expect(reviews.entries.map((e) => e.contentId)).toEqual(['8'])
+    })
+
+    // Which audio was reviewed has to be known: unread, the track stays to review.
+    it('keeps the entry of a track that could not be read', async () => {
+      const { client, api, reviews } = setup([shiftedAside])
+      await reviewGrid(client, shiftedAside, 'g7')
+      expect(api.gridReviews.reviewAudio).not.toHaveBeenCalled()
+      expect(reviews.entries).toEqual([shiftedAside])
+    })
   })
 })
 
@@ -484,6 +525,45 @@ describe('rejudgeAside', () => {
     const { api } = setup([entry])
     await rejudgeAside(entry, { kind: 'otherAudio' }, 10, { analysisMs: 389_170, fileMs: 411_340 })
     expect(api.gridReviews.replace).not.toHaveBeenCalled()
+  })
+
+  describe('set aside for sitting a few frames off its file', () => {
+    const shifted = withReason({ kind: 'shiftedAudio' })
+
+    // Relocated and saved, the analysis now spans the file (or rekordbox analysed it again):
+    // what the entry asked for is done.
+    it('is taken out once the analysis spans the file', async () => {
+      const { reviews } = setup([shifted])
+      await rejudgeAside(shifted, OFF, 10, {
+        analysisMs: 389_300,
+        fileMs: 389_302,
+        format: 'lossless',
+      })
+      expect(reviews.entries).toEqual([])
+    })
+
+    it('stays while it still sits off, or while the file is not known well enough to tell', async () => {
+      const { api } = setup([shifted])
+      await rejudgeAside(shifted, OFF, 10, {
+        analysisMs: 389_170,
+        fileMs: 389_302,
+        format: 'lossless',
+      })
+      await rejudgeAside(shifted, null, 10, { analysisMs: 389_300, fileMs: 389_302 })
+      await rejudgeAside(shifted, FINE, 10, { analysisMs: 389_300, format: 'lossless' })
+      await rejudgeAside(shifted, FINE, 10)
+      expect(api.gridReviews.replace).not.toHaveBeenCalled()
+    })
+
+    it('turns into other audio once the track is told apart as that', async () => {
+      const { reviews } = setup([shifted])
+      await rejudgeAside(shifted, { kind: 'otherAudio' }, 10, {
+        analysisMs: 389_170,
+        fileMs: 411_340,
+        format: 'lossless',
+      })
+      expect(reviews.entries).toEqual([withReason({ kind: 'otherAudio' })])
+    })
   })
 
   // The batch may judge the track while its reading is on the way: what it wrote stands.

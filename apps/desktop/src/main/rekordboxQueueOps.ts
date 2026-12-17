@@ -63,6 +63,9 @@ export interface CuesOp extends Omit<SaveCuesRequest, 'wanted'> {
   drops?: number[]
   previousDrops?: number[]
   notices?: RekordboxQueueNotice[]
+  // On a relocated save, what its track was answered on before it, by gridReviewKey
+  // (relocatedAnswers.ts).
+  answeredBefore?: Record<string, string>
 }
 
 export interface TagsOp {
@@ -123,9 +126,22 @@ export interface OpOutcome {
   notices: RekordboxQueueNotice[]
 }
 
+// A stamp a write of a batch split in several put on a playlist, from the ones it replaced.
+export interface OwnStamp {
+  from: number[]
+  to: number
+}
+
 export type BatchResult =
-  | { ok: true; wrote: boolean; outcomes: OpOutcome[] }
-  | { ok: false; reason: RekordboxEditRefusal }
+  // stamped: what the writes of a batch split in several stamped, by playlist id.
+  | { ok: true; wrote: boolean; outcomes: OpOutcome[]; stamped?: Record<string, OwnStamp> }
+  // written: what earlier writes of a batch split in several put in before this one failed.
+  | {
+      ok: false
+      reason: RekordboxEditRefusal
+      written?: OpOutcome[]
+      stamped?: Record<string, OwnStamp>
+    }
 
 const EDIT_RANK: Record<RekordboxPlaylistEdit['kind'], number> = {
   create: -1,

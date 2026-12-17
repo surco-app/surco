@@ -879,9 +879,9 @@ describe('the two decks', () => {
       b: { ...deckOf(ALIKE[0]), sync: true, liveBpm: 140, pitch: (140 / 137 - 1) * 100 },
     })
     renderDecks(mix)
-    expect(deck('b').getByTestId('mix-bpm')).toHaveTextContent('140.00')
+    expect(deck('b').getByTestId('mix-bpm')).toHaveTextContent(/^140\.0$/)
     expect(deck('b').getByTestId('mix-pitch')).toHaveTextContent('+2.19%')
-    expect(deck('a').getByTestId('mix-bpm')).toHaveTextContent('140.00')
+    expect(deck('a').getByTestId('mix-bpm')).toHaveTextContent(/^140\.0$/)
     expect(deck('a').getByTestId('mix-pitch')).toHaveTextContent('0.00%')
   })
 
@@ -1667,7 +1667,7 @@ describe('the two decks', () => {
       const sizer = deck(letter).getByTestId('mix-pitch-sizer')
       expect(sizer).toHaveTextContent('+88.88%')
       expect(deck(letter).getByTestId('mix-pitch-slot')).toContainElement(sizer)
-      expect(deck(letter).getByTestId('mix-bpm-sizer')).toHaveTextContent('888.88')
+      expect(deck(letter).getByTestId('mix-bpm-sizer')).toHaveTextContent(/^888\.8$/)
     }
   })
 
@@ -2214,7 +2214,7 @@ describe('the decks laid out as djay', () => {
     expect(column.getByTestId('mix-tempo')).toBeInTheDocument()
     expect(openRange('b').getByTestId('mix-range')).toBeInTheDocument()
     expect(column.queryByTestId('mix-bpm')).toBeNull()
-    expect(column.getByTestId('mix-bpm-sizer')).toHaveTextContent('888.88')
+    expect(column.getByTestId('mix-bpm-sizer')).toHaveTextContent(/^888\.8$/)
     expect(column.queryByTestId('mix-bpm-unit')).toBeNull()
   })
 

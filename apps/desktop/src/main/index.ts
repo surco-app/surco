@@ -47,9 +47,16 @@ import { cacheBytesOf, smallCacheBytesFor } from '../shared/analysisCacheSize'
 import type { TunedTaste } from '../shared/autoCue'
 import { trashLimits } from '../shared/backupPolicy'
 import { activeCueFlow } from '../shared/cueFlows'
-import { DJ_CUE_QUEUE_CHANGED, DJ_REKORDBOX_AWAITING_CHANGED, DJ_SYNC_ISSUE } from '../shared/djApi'
+import {
+  DJ_CUE_QUEUE_CHANGED,
+  DJ_REKORDBOX_AWAITING_CHANGED,
+  DJ_SYNC_ISSUE,
+  type DjMainTable,
+  type DjReadMain,
+} from '../shared/djApi'
 import {
   type CueProgram,
+  DJ_PROGRAMS,
   type DjProgram,
   exportsUsbOn,
   programOf,
@@ -58,7 +65,6 @@ import {
 import { errorWithKey } from '../shared/errorKeys'
 import { insideFolder } from '../shared/format'
 import { MEDIA_SCHEME } from '../shared/media'
-import { analysedOtherAudio } from '../shared/otherAudio'
 import { resolveBindings } from '../shared/shortcutDefaults'
 import { chordToAccelerator } from '../shared/shortcuts'
 import type {
@@ -127,7 +133,7 @@ import { AUDIO_ONLY_NAMESPACES } from './carriedAnalysis'
 import { clipboardHasImage, readClipboardImage, writeClipboardImage } from './clipboardImage'
 import { createQuitIntent, handleGuardedClose } from './closeToQuit'
 import { writeCommentToFile } from './commentFileWrite'
-import { registerCopiesIpc } from './copiesIpc'
+import { type CopiesProgram, registerCopiesIpc, restoreProgramCopy } from './copiesIpc'
 import type { CoverSource } from './cover'
 import { createCoverMemo, hasCoverSource, prepareProcessedCover } from './cover'
 import { downloadCover, resolveDraggedCover } from './coverDownload'
@@ -230,7 +236,8 @@ import {
   traktorWrite,
   usedByAnyLibrary,
 } from './libraryFlushes'
-import { takeCopy } from './libraryHistory'
+import { listCopies, takeCopy } from './libraryHistory'
+import { pathKey } from './libraryPathKey'
 import { enginePendingLog, rekordboxPendingLog } from './libraryRestore'
 import { followingAll, librarySizeFollower } from './librarySizeFollow'
 import { serialLibraryFlush } from './libraryTagSync'
@@ -260,6 +267,7 @@ import {
   resolveRecovered,
 } from './playback'
 import { runProcessTrack } from './processTrack'
+import { programLeadOfFile } from './programClock'
 import { createProgramQueue, type ProgramQueue, type ProgramQueueDeps } from './programQueue'
 import { getProvider } from './providers'
 import { readFollowingQueue } from './queuedMembership'
@@ -279,10 +287,12 @@ import {
   stackRepoint,
 } from './rekordboxBatch'
 import { completeOnClose } from './rekordboxCompleteOnClose'
+import { readContentFacts } from './rekordboxContentAdd'
 import { rekordboxCueSource } from './rekordboxCueSource'
 import { launchRekordbox } from './rekordboxLaunch'
 import { markedTracks, readCollectionMarksAt } from './rekordboxLearnFlow'
 import { playlistXmlPath, readNodeStamps } from './rekordboxMasterXml'
+import { rekordboxMetaFrom } from './rekordboxMetadata'
 import {
   analyseAdditions,
   createOwnAnalysedList,
@@ -304,11 +314,13 @@ import {
 } from './rekordboxPlaylistsIpc'
 import { applyRekordboxBatch } from './rekordboxPlaylistWrite'
 import { adjustProvisional, createProvisionalList } from './rekordboxProvisional'
-import { fileStore } from './rekordboxQueue'
+import { appliedPart, fileStore } from './rekordboxQueue'
 import { rekordboxQueueSection } from './rekordboxQueueIpc'
 import type { QueueOp } from './rekordboxQueueOps'
 import { createSessionBackup } from './rekordboxSessionBackup'
 import { rekordboxShiftOfFile } from './rekordboxTimeline'
+import { todayWavesRunner, wavesWritten } from './rekordboxWaveWrite'
+import { takeBackAnswers, takeBackUnapplied } from './relocatedAnswers'
 import { entryStillAt } from './removeEverywhere'
 import { statBumpOf, windowSnapshotOf } from './rendererInput'
 import { registerReplacedIpc } from './replacedIpc'
@@ -318,6 +330,7 @@ import {
   keepReplacedForReview,
   leaveOutWhereStayed,
 } from './replacedStore'
+import { registerRisesIpc } from './risesIpc'
 import { registerRowWavesIpc } from './rowWavesIpc'
 import { applySeratoBatch } from './seratoBatch'
 import {
@@ -362,6 +375,7 @@ import {
 import { MUSIC_ANSWER_MS, registerShellIpc } from './shellIpc'
 import { sourceStat } from './sourceStat'
 import { createStickyConflict } from './stickyConflict'
+import { leftAloneAmong } from './surcoLeavesAlone'
 import { surcoSeparatorFile } from './surcoSeparator'
 import { createSurcoTrash } from './surcoTrash'
 import { snapshotTagsInWorker, tagChangeDetail } from './tagChanges'
@@ -387,6 +401,8 @@ import {
 import { traktorEdit } from './traktorPlaylistEditIpc'
 import { nmlPath } from './traktorPlaylists'
 import { traktorRead } from './traktorPlaylistsIpc'
+import { registerTransferIpc } from './transferIpc'
+import type { TransferRunner } from './transferRun'
 import { registerTrashIpc } from './trashIpc'
 import { wireUpdateDelivery } from './updateDelivery'
 import { classifyUpdateError, isFeedStillUploading, summarizeUpdateError } from './updateErrors'
@@ -432,7 +448,13 @@ import { onWatchedFilesChanged } from './watchedFiles'
 import { dirRoots, FolderWatcher } from './watcher'
 import { createWindowConfirm } from './windowConfirm'
 import { loadWindowState, resolveWindowBounds, saveWindowState } from './windowState'
-import { ownAnalysisInThread, readRekordbox, releaseOwnAnalysisThread, runInWorker } from './worker'
+import {
+  analysisWavesInThread,
+  ownAnalysisInThread,
+  readRekordbox,
+  releaseOwnAnalysisThread,
+  runInWorker,
+} from './worker'
 import { zoomFit } from './zoomFit'
 
 // At module load so even a throw during startup leaves a trace in the log file.
@@ -616,6 +638,9 @@ const gridReviewStore = underTheOpenCollection(
   createGridReviewStore(join(app.getPath('userData'), 'grid-reviews.json')),
   { configured: () => getSettings().rekordboxDbPath ?? '', found: () => findRekordboxCollection() },
 )
+const answersTakenBack = (changed: boolean): void => {
+  if (changed) broadcast('gridReviews:changed', null)
+}
 const leaveOutAndTell = (program: CueProgram, paths: string[]): void => {
   if (leaveOutWhereStayed(replacedStore, program, paths)) broadcast('replaced:changed', null)
 }
@@ -779,6 +804,7 @@ const autoMarker = createAutoMarker({
   },
   taste: () => cueTaste.profile()?.taste ?? null,
   unsaved: () => unsavedCueTracks,
+  reviews: () => gridReviewStore.list(),
   provisional: { add: (entry) => provisionalCues.add(entry) },
   review: replacedStore,
   listed: () => broadcast('replaced:changed', null),
@@ -803,6 +829,14 @@ const ownAnalysis = createOwnAnalysis({
     limit: (task) => analysisLimiter.run(task, 'low'),
     work: ownAnalysisInThread,
   }),
+})
+// A save the DJ waits on, so its decode goes ahead of the background passes.
+const todayWaves = todayWavesRunner({
+  ffmpegPath,
+  properties: probeProperties,
+  duration: (path) => probeDuration(path),
+  shift: rekordboxShiftOfFile,
+  work: analysisWavesInThread,
 })
 const ownAnalysisFolders = {
   queued: (): QueueOp[] => rekordboxQueue.everyQueuedOp(),
@@ -842,29 +876,52 @@ const reviewHandGrids = createHandGridReview({
   accept: (ref, gridFingerprint) => gridReviewStore.accept(ref, gridFingerprint),
   changed: () => broadcast('gridReviews:changed', null),
 })
+// Registered with the IPC, inside whenReady; every queue tells it of its applies and discards.
+let transferRunner: TransferRunner | null = null
+// What the open Llevar a modal read of a library is stale once that library's queue wrote.
+let forgetTransferReads: ((program: DjProgram) => void) | null = null
 const queueSettled: ProgramQueueDeps['settled'] = (program, result) => {
   queueChecks.settled(program, result)
+  const done = appliedPart(result)
   // Every write of the rekordbox queue ends here, the one a batch asks for at once and the
   // one that waits for rekordbox to close, so this is the only place that knows a row was added.
-  noteSettled(program, result, awaiting, rekordboxQueueWatch)
-  void analyseRekordboxAdditions(settledAdditions(program, result))
-  void autoMarker.settled(program, result)
-  reviewHandGrids(result).catch((err) =>
+  noteSettled(program, done, awaiting, rekordboxQueueWatch)
+  void analyseRekordboxAdditions(settledAdditions(program, done))
+  void autoMarker.settled(program, done)
+  forgetTransferReads?.(program)
+  transferRunner
+    ?.settled(program, result)
+    .catch((err) => log.warn(`transfer did not hear a queue apply: ${String(err)}`))
+  reviewHandGrids(done).catch((err) =>
     log.warn(`hand-saved grids could not be taken as reviewed: ${String(err)}`),
   )
 }
+// The DJ's discard and a restore from Copias both end here, even with nothing queued.
 const queueDiscarded = (program: CueProgram): void => {
   queueChecks.discarded(program)
+  transferRunner
+    ?.cleared(program)
+    .catch((err) => log.warn(`transfer did not hear a queue cleared: ${String(err)}`))
 }
 const programQueueDeps: ProgramQueueDeps = {
   broadcast,
   settled: queueSettled,
   discarded: (program, ops) => {
+    if (program === 'rekordbox') answersTakenBack(takeBackAnswers(ops, gridReviewStore))
     autoMarker.discarded(
       program,
       ops.map((op) => op.id),
     )
     if (program === 'rekordbox') void discardAnalyses(ops, ownAnalysisFolders)
+    transferRunner
+      ?.discarded(program, ops)
+      .catch((err) => log.warn(`transfer did not hear a queue discard: ${String(err)}`))
+  },
+  dropped: (program, op) => {
+    if (program === 'rekordbox') answersTakenBack(takeBackAnswers([op], gridReviewStore))
+    transferRunner
+      ?.dropped(program, op)
+      .catch((err) => log.warn(`transfer did not hear an op taken out: ${String(err)}`))
   },
   moments,
   serial: serialLibraryFlush,
@@ -901,6 +958,10 @@ const programQueues = {
               stillQueued,
               sessionBackup: (path) => sessions.rekordbox.ensure(path),
               realPath: (p: string) => realpathSync(p),
+              waves: todayWaves,
+            }).then((result) => {
+              for (const file of wavesWritten(ops, result)) todayWaves.forget(file)
+              return result
             }),
           {
             enabled: () => getSettings().rekordboxOwnAnalysis,
@@ -921,6 +982,8 @@ const programQueues = {
         stack: stackRepoint,
         ordered: true,
         onDiscard: (list) => leaveOutAndTell('rekordbox', discardLeftBehind(list)),
+        onSettled: (ops, outcomes) =>
+          answersTakenBack(takeBackUnapplied(ops, outcomes, gridReviewStore)),
       },
       alwaysWatch: () =>
         getSettings().completeCuesOnClose ||
@@ -934,10 +997,12 @@ const programQueues = {
           flow: () => activeCueFlow(getSettings()),
           queue: rekordboxQueue,
           unsaved: () => unsavedCueTracks,
-          otherAudio: async (ids) => {
-            const lengths = (await cueSources.rekordbox.lengthsOf?.(ids)) ?? {}
-            return new Set(ids.filter((id) => analysedOtherAudio(lengths[id] ?? {})))
-          },
+          otherAudio: (ids) =>
+            leftAloneAmong(
+              ids,
+              async (some) => (await cueSources.rekordbox.lengthsOf?.(some)) ?? {},
+              () => gridReviewStore.list(),
+            ),
         })
         adjustProvisionalCues()
         void awaiting.settle()
@@ -955,9 +1020,10 @@ const programQueues = {
         store: fileStore(join(app.getPath('userData'), 'engine-cue-queue.json')),
         collection: engineLibraryPath,
         configured: () => getSettings().engineLibraryDir,
-        applyBatch: (libraryDir, ops, ensureClosed) =>
+        applyBatch: (libraryDir, ops, ensureClosed, stillQueued) =>
           applyEngineCuesBatch(libraryDir, ops, {
             ensureClosed,
+            stillQueued,
             sessionBackup: (path) => sessions.engine.ensure(path),
           }),
         repoint: async (libraryDir, list) => {
@@ -984,8 +1050,8 @@ const programQueues = {
         store: fileStore(join(app.getPath('userData'), 'traktor-cue-queue.json')),
         collection: traktorWritePath,
         configured: () => getSettings().traktorNmlPath,
-        applyBatch: (nml, ops, ensureClosed) =>
-          applyTraktorBatch(nml, ops, { ensureClosed, session: sessions.traktor }),
+        applyBatch: (nml, ops, ensureClosed, stillQueued) =>
+          applyTraktorBatch(nml, ops, { ensureClosed, stillQueued, session: sessions.traktor }),
         repoint: async (nml, patches) => {
           let write: TraktorWrite = 'failed'
           const results = await syncQueuedPatches(
@@ -1210,6 +1276,7 @@ const cueSources = {
       applyQuietly: () => applyEngineCueQueueQuietly(),
       words: cachedCueWaveWords,
       fileMs: fileLengthMs,
+      reviews: () => gridReviewStore.list(),
     },
     rekordboxCollectionPath,
     cachedBeatGrid,
@@ -1224,6 +1291,7 @@ const cueSources = {
       words: cachedCueWaveWords,
       fine: cachedCueWaveFine,
       fileMs: fileLengthMs,
+      reviews: () => gridReviewStore.list(),
     },
     rekordboxCollectionPath,
     cachedBeatGrid,
@@ -1236,6 +1304,7 @@ const cueSources = {
       words: cachedCueWaveWords,
       fine: cachedCueWaveFine,
       fileMs: fileLengthMs,
+      reviews: () => gridReviewStore.list(),
     },
     rekordboxCollectionPath,
   ),
@@ -1245,6 +1314,7 @@ const cueSources = {
       words: cachedCueWaveWords,
       fine: cachedCueWaveFine,
       fileMs: fileLengthMs,
+      reviews: () => gridReviewStore.list(),
       beatGrid: cachedBeatGrid,
       queue: virtualdjCueQueue,
       applyQuietly: () => programQueues.virtualdj.applyQuietly(),
@@ -2078,7 +2148,7 @@ function registerIpc(): void {
   registerMatchingIpc(matchingStore)
   registerReplacedIpc(replacedStore)
   registerGridReviewIpc(gridReviewStore, () => broadcast('gridReviews:changed', null))
-  registerDjIpc({
+  const djTable = {
     rekordbox: {
       read: readThroughQueue(
         readFollowingQueue(
@@ -2220,7 +2290,8 @@ function registerIpc(): void {
         onDiscarded: () => queueDiscarded('virtualdj'),
       }),
     },
-  })
+  } satisfies DjMainTable
+  registerDjIpc(djTable)
   const embeddings = registerEmbeddingIpc({ broadcast, dates: fileSignatures })
   flushEmbeddings = embeddings.flush
   embeddingsPending = embeddings.pending
@@ -2247,6 +2318,8 @@ function registerIpc(): void {
       libraryTracksOf(file, libraryLocations(), { realPath: (p: string) => realpathSync(p) }),
     sources: cueSources,
     settle: (program) => programQueues[program].settle(),
+    reviews: gridReviewStore,
+    reviewsChanged: () => broadcast('gridReviews:changed', null),
   })
   commentsWriting = comments.commentsWriting
   stopComments = comments.stopComments
@@ -2257,6 +2330,7 @@ function registerIpc(): void {
   })
   ipcMain.handle('traktor:canSave', () => traktorWritePath() !== '')
   registerRowWavesIpc(rekordboxCollectionPath)
+  registerRisesIpc(rekordboxCollectionPath, (path) => fileSignatures.mtimeOf(path))
   const heldPathsOf = (pq: ProgramQueue) => ({
     applyNow: () => pq.applyNow(),
     pendingPaths: () => new Map(pq.queue.queuedRepoints().map((r) => [r.from, r.to])),
@@ -3074,87 +3148,141 @@ function registerIpc(): void {
         }
       : undefined,
   )
-  registerCopiesIpc(
-    {
-      rekordbox: {
-        collectionPath: () => rekordboxCollectionPath() || null,
-        untouched: () => libraryUntouched('rekordbox'),
-        session: rekordboxSessionBackup,
-        queue: rekordboxQueue,
-        ensureClosed: (win) => ensureClosed('rekordbox', win, 'restore'),
-        isRunning: DJ_PROCESSES.rekordbox.isRunning,
-        pendingLog: rekordboxPendingLog,
-        exclusive: (_path, task) => task(),
-        onDiscarded: () => queueDiscarded('rekordbox'),
-      },
-      traktor: {
-        collectionPath: () => traktorWritePath() || null,
-        untouched: () => libraryUntouched('traktor'),
-        session: traktorSessionBackup,
-        queue: traktorCueQueue,
-        ensureClosed: (win) => ensureClosed('traktor', win, 'restore'),
-        isRunning: DJ_PROCESSES.traktor.isRunning,
-        pendingLog: () => false,
-        exclusive: (_path, task) => task(),
-        onDiscarded: () => queueDiscarded('traktor'),
-      },
-      engine: {
-        collectionPath: () => {
-          const dir = engineLibraryPath()
-          return dir ? engineDatabasePath(dir) : null
-        },
-        untouched: () => libraryUntouched('engine'),
-        session: engineSessionBackup,
-        queue: engineCueQueue,
-        ensureClosed: (win) => ensureClosed('engine', win, 'restore'),
-        isRunning: DJ_PROCESSES.engine.isRunning,
-        pendingLog: enginePendingLog,
-        foldLog: foldLeftJournal,
-        exclusive: withEngineDatabase,
-        onDiscarded: () => queueDiscarded('engine'),
-      },
-      serato: {
-        collectionPath: () => seratoCopyKey(seratoRoots()) || null,
-        untouched: () => libraryUntouched('serato'),
-        session: seratoSessionBackup,
-        queue: seratoCueQueue,
-        ensureClosed: async () => !(await DJ_PROCESSES.serato.isRunning()),
-        isRunning: DJ_PROCESSES.serato.isRunning,
-        pendingLog: () => false,
-        exclusive: (_path, task) => task(),
-        onDiscarded: () => queueDiscarded('serato'),
-        history: {
-          list: () => listSeratoCopies(seratoCopies()),
-          recover: () => recoverSeratoCopies(seratoCopies()),
-          restore: (copyId, deps) =>
-            restoreSeratoCopy(copyId, {
-              ...seratoCopies(),
-              ...deps,
-              seratoOpen: DJ_PROCESSES.serato.isRunning,
-            }),
-        },
-      },
-      virtualdj: {
-        collectionPath: () => virtualdjCopyKey(virtualdjRoots()) || null,
-        untouched: () => libraryUntouched('virtualdj'),
-        session: virtualdjSessionBackup,
-        queue: virtualdjCueQueue,
-        ensureClosed: (win) => ensureClosed('virtualdj', win, 'restore'),
-        isRunning: DJ_PROCESSES.virtualdj.isRunning,
-        pendingLog: () => false,
-        exclusive: (_path, task) => task(),
-        onDiscarded: () => queueDiscarded('virtualdj'),
-        history: {
-          list: () => listVirtualdjCopies(virtualdjCopies()),
-          recover: () => recoverVirtualdjCopies(virtualdjCopies()),
-          restore: (copyId, deps) =>
-            restoreVirtualdjCopy(copyId, { ...virtualdjCopies(), ...deps }),
-        },
+  const copiesPrograms: Record<DjProgram, CopiesProgram> = {
+    rekordbox: {
+      collectionPath: () => rekordboxCollectionPath() || null,
+      untouched: () => libraryUntouched('rekordbox'),
+      session: rekordboxSessionBackup,
+      queue: rekordboxQueue,
+      ensureClosed: (win) => ensureClosed('rekordbox', win, 'restore'),
+      isRunning: DJ_PROCESSES.rekordbox.isRunning,
+      pendingLog: rekordboxPendingLog,
+      exclusive: (_path, task) => task(),
+      onDiscarded: () => queueDiscarded('rekordbox'),
+      onRestored: () => {
+        void awaiting.settle()
+        void settleOwnRekordboxAnalysed()
       },
     },
+    traktor: {
+      collectionPath: () => traktorWritePath() || null,
+      untouched: () => libraryUntouched('traktor'),
+      session: traktorSessionBackup,
+      queue: traktorCueQueue,
+      ensureClosed: (win) => ensureClosed('traktor', win, 'restore'),
+      isRunning: DJ_PROCESSES.traktor.isRunning,
+      pendingLog: () => false,
+      exclusive: (_path, task) => task(),
+      onDiscarded: () => queueDiscarded('traktor'),
+    },
+    engine: {
+      collectionPath: () => {
+        const dir = engineLibraryPath()
+        return dir ? engineDatabasePath(dir) : null
+      },
+      untouched: () => libraryUntouched('engine'),
+      session: engineSessionBackup,
+      queue: engineCueQueue,
+      ensureClosed: (win) => ensureClosed('engine', win, 'restore'),
+      isRunning: DJ_PROCESSES.engine.isRunning,
+      pendingLog: enginePendingLog,
+      foldLog: foldLeftJournal,
+      exclusive: withEngineDatabase,
+      onDiscarded: () => queueDiscarded('engine'),
+    },
+    serato: {
+      collectionPath: () => seratoCopyKey(seratoRoots()) || null,
+      untouched: () => libraryUntouched('serato'),
+      session: seratoSessionBackup,
+      queue: seratoCueQueue,
+      ensureClosed: async () => !(await DJ_PROCESSES.serato.isRunning()),
+      isRunning: DJ_PROCESSES.serato.isRunning,
+      pendingLog: () => false,
+      exclusive: (_path, task) => task(),
+      onDiscarded: () => queueDiscarded('serato'),
+      history: {
+        list: () => listSeratoCopies(seratoCopies()),
+        recover: () => recoverSeratoCopies(seratoCopies()),
+        restore: (copyId, deps) =>
+          restoreSeratoCopy(copyId, {
+            ...seratoCopies(),
+            ...deps,
+            seratoOpen: DJ_PROCESSES.serato.isRunning,
+          }),
+      },
+    },
+    virtualdj: {
+      collectionPath: () => virtualdjCopyKey(virtualdjRoots()) || null,
+      untouched: () => libraryUntouched('virtualdj'),
+      session: virtualdjSessionBackup,
+      queue: virtualdjCueQueue,
+      ensureClosed: (win) => ensureClosed('virtualdj', win, 'restore'),
+      isRunning: DJ_PROCESSES.virtualdj.isRunning,
+      pendingLog: () => false,
+      exclusive: (_path, task) => task(),
+      onDiscarded: () => queueDiscarded('virtualdj'),
+      history: {
+        list: () => listVirtualdjCopies(virtualdjCopies()),
+        recover: () => recoverVirtualdjCopies(virtualdjCopies()),
+        restore: (copyId, deps) => restoreVirtualdjCopy(copyId, { ...virtualdjCopies(), ...deps }),
+      },
+    },
+  }
+  registerCopiesIpc(copiesPrograms, broadcast, rekordboxBatchOpen)
+  const tracksIn = (program: DjProgram, paths: string[]) =>
+    libraryTracksIn(program, libraryLocations(), paths, {
+      realPath: (p: string) => realpathSync(p),
+    })
+  const reads = Object.fromEntries(
+    DJ_PROGRAMS.map((program) => [program, djTable[program].read]),
+  ) as Record<DjProgram, DjReadMain>
+  const transfer = registerTransferIpc({
+    read: {
+      read: reads,
+      cues: cueSources,
+      tracksIn,
+      pathKey: pathKey({ realPath: (p: string) => realpathSync(p) }),
+      leadOf: programLeadOfFile,
+      stat: (path) => stat(path),
+    },
+    run: {
+      queue: (program) => {
+        const { queue, applyQuietly, hold } = programQueues[program]
+        return {
+          enqueue: (ops) => queue.enqueue(ops),
+          queuedOps: () => queue.queuedOps(),
+          dropMany: (ids) => queue.dropMany(ids),
+          settled: () => queue.settled(),
+          busy: () => queue.busy(),
+          applyQuietly: () => applyQuietly(),
+          hold,
+        }
+      },
+      moments,
+      isRunning: (program) => DJ_PROCESSES[program].isRunning(),
+      tracksIn,
+      cues: cueSources,
+      read: reads,
+      meta: async (path) => rekordboxMetaFrom(await readTags(path)),
+      facts: (path, meta) =>
+        readContentFacts(path, meta, {
+          properties: probeProperties,
+          duration: (p) => probeDuration(p),
+        }),
+      copies: async (program) => {
+        const own = copiesPrograms[program]
+        const collectionPath = own.collectionPath()
+        if (!collectionPath) return []
+        return own.history ? own.history.list().copies : listCopies(collectionPath)
+      },
+      store: fileStore(join(app.getPath('userData'), 'transfer-pending.json')),
+    },
+    restore: (program, copyId, win) =>
+      restoreProgramCopy(copiesPrograms[program], copyId, win, rekordboxBatchOpen, broadcast),
     broadcast,
-    rekordboxBatchOpen,
-  )
+  })
+  transferRunner = transfer.runner
+  forgetTransferReads = transfer.forget
   registerTrashIpc(surcoTrash, mediaAccess, { followEngineSize, followVirtualdjSize })
   registerFeedbackIpc()
 
@@ -3266,6 +3394,9 @@ app.whenReady().then(() => {
   createWindow().once('show', () => {
     tmpManifest.sweepOrphans().catch((err) => log.warn('tmp manifest sweep failed', String(err)))
     recoverSeratoTemps(seratoRoots())
+    transferRunner
+      ?.resume()
+      .catch((err) => log.warn(`transfer could not be resumed: ${String(err)}`))
   })
 
   // Downloads a newer version in the background, then tells the renderer so it can

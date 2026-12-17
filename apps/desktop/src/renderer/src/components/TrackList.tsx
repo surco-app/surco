@@ -1001,50 +1001,52 @@ const TrackRow = memo(function TrackRow({
         </span>
       ),
     )
+  const shiftedAside = gridReview?.kind === 'aside' && gridReview.reason.kind === 'shiftedAudio'
   const gridMark = gridReview && (
     <GridReviewPill
       state={gridReview}
       mark={
-        reviewProgram ? tr('editor.cues.grid.otherAudio', { program: reviewProgram }) : undefined
+        reviewProgram
+          ? tr(
+              shiftedAside ? 'editor.cues.gridBatch.shiftedAudio' : 'editor.cues.grid.otherAudio',
+              {
+                program: reviewProgram,
+              },
+            )
+          : undefined
       }
     />
   )
-  const fitSlot = columns && (
-    <span className="flex w-1.5 shrink-0 items-center">
-      {keyFit && (
-        <span
-          data-testid="row-key-fit"
-          data-fit={keyFit}
-          role="img"
-          aria-label={fitLabel}
-          className={`group/dot relative h-1.5 w-1.5 rounded-full ${
-            keyFit === 'fits' ? 'bg-[var(--color-good-label)]' : 'bg-[var(--color-warn-label)]'
-          }`}
-        >
-          <Tooltip label={fitLabel} align="end" scope="dot" />
-        </span>
-      )}
-    </span>
-  )
+  // Against the deck playing, the pill itself answers: the keys that mix fill green and the rest
+  // fade, so the eye lands on them at once instead of reading a dot of nearly the same
+  // brightness on every row.
   const keyPill = key && (
     <span
       data-testid="track-key"
       data-fits={fits || undefined}
-      className={`max-w-[3.5rem] shrink-0 truncate rounded px-[5px] ring-1 ring-inset ${PILL_TEXT} ${
-        fits
-          ? 'text-[var(--color-accent)] ring-[var(--color-accent)]/60'
-          : 'text-fg-dim ring-[var(--color-line-strong)]'
+      data-fit={keyFit ?? undefined}
+      role="img"
+      aria-label={keyFit ? `${key}, ${fitLabel}` : key}
+      className={`max-w-[3.5rem] shrink-0 truncate rounded px-[5px] ${PILL_TEXT} ${
+        keyFit === 'fits'
+          ? 'bg-[var(--color-good)] text-[var(--color-on-accent)]'
+          : keyFit === 'clashes'
+            ? 'text-fg-faint opacity-60'
+            : fits
+              ? 'text-[var(--color-accent)] ring-1 ring-inset ring-[var(--color-accent)]/60'
+              : 'text-fg-dim ring-1 ring-inset ring-[var(--color-line-strong)]'
       }`}
     >
-      {camelotOf(t.meta.key) === null && <Tooltip label={key} align="end" scope="dot" />}
+      {keyFit ? (
+        <Tooltip label={fitLabel} align="end" scope="dot" />
+      ) : (
+        camelotOf(t.meta.key) === null && <Tooltip label={key} align="end" scope="dot" />
+      )}
       {key}
     </span>
   )
   const onB = onDeck === 'b' && (
-    <span
-      data-testid="row-on-b"
-      className="shrink-0 text-xs font-semibold text-[var(--color-warn-label)]"
-    >
+    <span data-testid="row-on-b" className="sr-only">
       {tr('player.onB')}
     </span>
   )
@@ -1308,6 +1310,7 @@ const TrackRow = memo(function TrackRow({
             {/* Sized by the cell, not by the title: the middle cut measures this box, and one
                 that hugged its cut shrank and cut again for good. */}
             <span className="relative block min-w-0 flex-1 truncate">{titleText}</span>
+            {onB}
             {lineMarks}
             {/* The marks end the title's cell, and the review spark's room ends them, so
                 the spark laid over the row lands on the cell's end (see below). They take
@@ -1364,7 +1367,6 @@ const TrackRow = memo(function TrackRow({
       case 'key':
         return (
           <span key={id} data-testid="row-col-key" className="flex min-w-0 items-center gap-1 pl-1">
-            {fitSlot}
             {keyPill}
           </span>
         )
@@ -1422,12 +1424,6 @@ const TrackRow = memo(function TrackRow({
         return (
           <span key={id} data-testid="row-col-fit" className="flex justify-end">
             <FitMark fit={fit} />
-          </span>
-        )
-      case 'deck':
-        return (
-          <span key={id} data-testid="row-col-deck" className="min-w-0 truncate text-right">
-            {onB}
           </span>
         )
     }
@@ -1621,7 +1617,7 @@ const TrackRow = memo(function TrackRow({
           // settle to Remove or back to 0: while a swipe's wheel events arrive the row follows
           // the fingers with no easing (inline transition: none).
           data-waves={showWaves ? 'true' : 'false'}
-          className={`${listRowClass(primary, selected, !showWaves, columns)}${(outsideFilter || t.metaFileMissing) && !selected ? ' opacity-50' : ''}`}
+          className={`${listRowClass(primary, selected, !showWaves, columns, onDeck)}${(outsideFilter || t.metaFileMissing) && !selected ? ' opacity-50' : ''}`}
         >
           {/* Severity stripe at the left edge: ambient, scannable — a page of rows shows which
               ones want attention before you read a single glyph. Hidden on the primary row,
@@ -1641,7 +1637,16 @@ const TrackRow = memo(function TrackRow({
             >
               {/* Not shrunk and not clipped: past four digits it overflows to the left, into the
                   row's padding, and keeps its last digit. */}
-              {position !== undefined && <span className="shrink-0">{position}</span>}
+              {onDeck ? (
+                <span
+                  aria-hidden="true"
+                  className={`shrink-0 font-semibold ${onDeck === 'a' ? 'text-[var(--color-accent)]' : 'text-[var(--color-warn-label)]'}`}
+                >
+                  {onDeck.toUpperCase()}
+                </span>
+              ) : (
+                position !== undefined && <span className="shrink-0">{position}</span>
+              )}
             </span>
           )}
           {statusSlot}

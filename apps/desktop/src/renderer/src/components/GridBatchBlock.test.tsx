@@ -6,6 +6,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { startDraft } from '../../../shared/cueDraft'
 import type { GridCheck } from '../../../shared/gridAudit'
 import { type GridAside, type GridReviewEntry, gridReviewKey } from '../../../shared/gridReview'
+import type { readGridsAgain as ReadGridsAgain } from '../hooks/useGridChecks'
+import { trackCuesQuery } from '../hooks/useTrackCues'
 import i18n from '../i18n'
 import type { AutoMarkTarget } from '../lib/cueAutoMark'
 import type {
@@ -23,6 +25,7 @@ import {
 import { runGridAction, runGridBatch } from '../lib/gridBatchRun'
 import type { putGridBack as PutGridBack, reviewGrid as ReviewGrid } from '../lib/gridReviewActions'
 import { SettingsProvider } from '../lib/settingsContext'
+import type { ShiftedRead } from '../lib/shiftedAudioHeld'
 import { installApi, testSettings } from '../test/api'
 import { GridBatchBlock } from './GridBatchBlock'
 
@@ -50,8 +53,10 @@ vi.mock('../lib/gridReviewActions', async (original) => ({
 type Outcome = 'saved' | 'pending' | GridAside
 
 const fingerprints = vi.hoisted(() => new Map<string, string>())
+const readGridsAgain = vi.hoisted(() => vi.fn<typeof ReadGridsAgain>())
 vi.mock('../hooks/useGridChecks', () => ({
   gridFingerprintOf: (contentId: string) => fingerprints.get(contentId),
+  readGridsAgain,
 }))
 
 const ON_BEATS: GridCheck = { kind: 'measured', medianMs: 2, sustainedMs: -3 }
@@ -98,6 +103,7 @@ beforeAll(() => i18n.changeLanguage('es'))
 afterEach(() => {
   cleanup()
   resetCueSession()
+  readGridsAgain.mockReset()
   adjustGrids.mockReset()
   saveAdjustedGrids.mockReset()
   undoAdjustedGrids.mockReset()
@@ -116,6 +122,7 @@ function setup({
   reviewComing = false,
   inReview = false,
   gridFingerprint,
+  reads = {},
 }: {
   checks?: Record<string, GridCheck | null | undefined>
   results?: Record<string, Outcome>
@@ -126,6 +133,7 @@ function setup({
   reviewComing?: boolean
   inReview?: boolean
   gridFingerprint?: string
+  reads?: Record<string, ShiftedRead>
 } = {}) {
   // The store of the main process, which tells its windows of every change.
   let stored = [...entries]
@@ -151,6 +159,7 @@ function setup({
       remove: async (refs) => store(without(refs.map((ref) => ref.contentId))),
       accept: async (ref) => store(without([ref.contentId])),
       replace: async () => true,
+      reviewAudio: async () => true,
       onChanged: (listener) => {
         heard.add(listener)
         return () => heard.delete(listener)
@@ -204,6 +213,8 @@ function setup({
   const onShowReview = vi.fn()
   const onOpen = vi.fn()
   const client = new QueryClient()
+  for (const [contentId, read] of Object.entries(reads))
+    client.setQueryData(trackCuesQuery(contentId).queryKey, read)
   const tree = () => (
     <QueryClientProvider client={client}>
       <SettingsProvider settings={{ cueGridTolerance: 10 }}>
@@ -283,11 +294,69 @@ describe('Grid over several selected tracks', () => {
     expect(adjustGrids.mock.calls[0][1].map((t: AutoMarkTarget) => t.contentId)).toEqual(['201'])
   })
 
+  // Its grid can read on the beats against the file while the analysis sits a few frames off
+  // it: Auto walks it so it is set aside, and the DJ finds it in To review with its Revisada.
+  it('walks a track whose analysis sits a few frames off its file, its grid on the beats or not', async () => {
+    setup({
+      reads: { '202': { analysisMs: 389_170, fileMs: 389_302, format: 'lossless' } },
+      results: { '202': { kind: 'shiftedAudio' } },
+    })
+    expect(screen.getByTestId('grid-batch-adjust')).toHaveTextContent('Ajustar 2 pistas')
+    fireEvent.click(screen.getByTestId('grid-batch-adjust'))
+    expect(await screen.findByTestId('grid-batch-aside')).toHaveTextContent(
+      'Sin tocar, para revisar a mano1',
+    )
+    expect(adjustGrids.mock.calls[0][1].map((t: AutoMarkTarget) => t.contentId)).toEqual([
+      '201',
+      '202',
+    ])
+  })
+
   it('says every track already sits on the beats and offers nothing to adjust', () => {
     setup({ checks: { '201': ON_BEATS, '202': ON_BEATS, '203': ON_BEATS } })
     expect(screen.getByTestId('grid-batch-on')).toHaveTextContent('Con los golpes3')
     expect(screen.queryByTestId('grid-batch-show')).not.toBeInTheDocument()
     expect(screen.queryByTestId('grid-batch-adjust')).not.toBeInTheDocument()
+  })
+
+  // After analysing or moving grids in rekordbox with Surco open, the DJ wants to be sure the
+  // counts are of the grids the program holds now.
+  it('checks every selected track again, saying how far along it is in place of the word', async () => {
+    let step: (done: number) => void = () => {}
+    let finish: () => void = () => {}
+    readGridsAgain.mockImplementation(async (_client, _ids, onStep) => {
+      step = onStep
+      await new Promise<void>((resolve) => {
+        finish = resolve
+      })
+    })
+    setup()
+    fireEvent.click(screen.getByTestId('grid-batch-check-again'))
+    expect(readGridsAgain.mock.calls[0][1]).toEqual(['201', '202', '203'])
+    expect(screen.queryByTestId('grid-batch-check-again')).not.toBeInTheDocument()
+    expect(screen.getByTestId('grid-batch-checking')).toHaveTextContent('1 de 3')
+    act(() => step(1))
+    expect(screen.getByTestId('grid-batch-checking')).toHaveTextContent('2 de 3')
+    await act(async () => finish())
+    expect(screen.queryByTestId('grid-batch-checking')).not.toBeInTheDocument()
+    expect(screen.getByTestId('grid-batch-check-again')).toBeEnabled()
+  })
+
+  // A check that broke halfway must not leave the block counting forever, with Adjust off.
+  it('gives the word back, and logs why, when checking again breaks', async () => {
+    const logError = vi.fn()
+    readGridsAgain.mockRejectedValueOnce(new Error('library gone'))
+    setup()
+    window.api.logError = logError
+    fireEvent.click(screen.getByTestId('grid-batch-check-again'))
+    expect(await screen.findByTestId('grid-batch-check-again')).toBeEnabled()
+    expect(logError).toHaveBeenCalledWith(expect.stringContaining('library gone'))
+    expect(screen.getByTestId('grid-batch-adjust')).toBeEnabled()
+  })
+
+  it('checks nothing again while measuring or while a batch runs, so two readings never cross', () => {
+    setup({ checks: { '201': LATE, '202': undefined, '203': ON_BEATS } })
+    expect(screen.getByTestId('grid-batch-check-again')).toBeDisabled()
   })
 
   it('waits while measuring so nobody adjusts half a playlist', () => {

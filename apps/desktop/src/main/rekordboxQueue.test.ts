@@ -1,10 +1,16 @@
 import log from 'electron-log/main'
 import { describe, expect, it, vi } from 'vitest'
 import type { RekordboxQueueState } from '../shared/types'
-import type { ContentFacts } from './rekordboxContentAdd'
 import type { LibraryRepointResult } from './libraryRepointFlush'
 import { type RekordboxRepoint, stackRepoint } from './rekordboxBatch'
-import { createRekordboxQueue, type QueueDeps, type QueueStore } from './rekordboxQueue'
+import type { ContentFacts } from './rekordboxContentAdd'
+import {
+  appliedPart,
+  createRekordboxQueue,
+  type QueueApply,
+  type QueueDeps,
+  type QueueStore,
+} from './rekordboxQueue'
 import { appliedNotice } from './rekordboxQueueIpc'
 import type {
   AnalysisOp,
@@ -122,6 +128,28 @@ describe('rekordbox queue', () => {
     expect(q.state().items[0].parts).toEqual([{ kind: 'collection' }])
   })
 
+  // The pill says the tracks wait for rekordbox to close: once it is closed and they are being
+  // written, that is no longer true, and the pill says they are going in.
+  it('says what it holds is being written from the moment rekordbox is found closed until the write ends', async () => {
+    let during: RekordboxQueueState | undefined
+    const d = deps({
+      applyBatch: vi.fn<QueueDeps['applyBatch']>(async (_c, ops, ensureClosed) => {
+        if (!(await ensureClosed())) return { ok: false, reason: 'cancelled' }
+        during = q.state()
+        return applied(ops)
+      }),
+    })
+    const q = createRekordboxQueue(d)
+    q.enqueue([track('a', '/m/a.wav')])
+    expect(q.state().writing).toBeUndefined()
+    await q.apply(async () => false)
+    expect(q.state().writing).toBeUndefined()
+    await q.apply(closed)
+    expect(during).toMatchObject({ tracks: 1, writing: true })
+    expect(d.onChange.mock.calls.some(([s]) => s.writing)).toBe(true)
+    expect(d.onChange.mock.lastCall?.[0].writing).toBeUndefined()
+  })
+
   it('counts tracks apart from tree changes, and names what happens to each', () => {
     const q = createRekordboxQueue(deps())
     const repoint: RekordboxRepoint = { from: '/m/b.mp3', to: '/m/b.wav' }
@@ -159,13 +187,80 @@ describe('rekordbox queue', () => {
   })
 
   it('says the change waits once rekordbox turned out to be open, so the DJ knows it is not saved yet', async () => {
+    const onSettled = vi.fn()
     const d = deps({
       applyBatch: vi.fn<QueueDeps['applyBatch']>(async () => ({ ok: false, reason: 'cancelled' })),
+      onSettled,
     })
     const q = createRekordboxQueue(d)
     await q.applyNew([rename], async () => false)
     expect(d.onChange.mock.lastCall?.[0].changes).toBe(1)
     expect(q.state().changes).toBe(1)
+    expect(onSettled).not.toHaveBeenCalled()
+  })
+
+  // A batch split in several writes can fail after some of them: what they put in must leave
+  // the queue, or the next try writes it again over itself, and the rest waits as before.
+  it('takes out what earlier writes of a failed batch put in, keeps the rest, and says what they did', async () => {
+    const d = deps({
+      applyBatch: vi.fn<QueueDeps['applyBatch']>(async () => ({
+        ok: false,
+        reason: 'write-failed',
+        written: [{ id: 'a', applied: true, notices: [] }],
+      })),
+    })
+    const q = createRekordboxQueue(d)
+    q.enqueue([track('a', '/m/a.wav'), track('b', '/m/b.wav')])
+    expect(await q.apply(closed)).toEqual({
+      status: 'refused',
+      reason: 'write-failed',
+      applied: {
+        status: 'applied',
+        tracks: 1,
+        changes: 0,
+        notices: [],
+        written: [{ path: '/m/a.wav', wanted: [{ id: '3000', name: 'Makina' }] }],
+        outcomes: [{ id: 'a', applied: true, notices: [] }],
+      },
+    })
+    expect(q.queuedOps().map((op) => op.id)).toEqual(['b'])
+  })
+
+  // Each write asks the DJ to close rekordbox again: a change he made there before closing it
+  // for a later write is his, and what the failed batch leaves queued must still see it.
+  it('moves no stamp of what a failed batch leaves queued over a change the DJ made between its writes', async () => {
+    const d = deps({
+      nodeStamps: vi.fn<QueueDeps['nodeStamps']>(async () => ({ '3000': 300 })),
+      applyBatch: vi.fn<QueueDeps['applyBatch']>(async (_c, _ops, ensureClosed) => {
+        await ensureClosed()
+        return {
+          ok: false,
+          reason: 'write-failed',
+          written: [{ id: 'a', applied: true, notices: [] }],
+          stamped: { '3000': { from: [250], to: 300 } },
+        }
+      }),
+    })
+    const q = createRekordboxQueue(d)
+    q.enqueue([track('a', '/m/a.wav'), track('b', '/m/b.wav', { stamps: { '3000': 100 } })])
+    d.nodeStamps.mockResolvedValueOnce({ '3000': 100 })
+    await q.apply(closed)
+    expect((q.queuedOps()[0] as TrackOp).stamps).toEqual({ '3000': 100 })
+  })
+
+  it('moves the stamps of what a batch in several writes leaves queued by what those writes put on', async () => {
+    const d = deps({
+      nodeStamps: vi.fn<QueueDeps['nodeStamps']>(async () => ({ '3000': 999 })),
+    })
+    const q = createRekordboxQueue(d)
+    q.enqueue([track('a', '/m/a.wav')])
+    d.applyBatch.mockImplementationOnce(async (_c, ops, ensureClosed) => {
+      await ensureClosed()
+      q.enqueue([track('b', '/m/b.wav', { stamps: { '3000': 200 } })])
+      return { ...applied(ops), stamped: { '3000': { from: [100, 200], to: 300 } } }
+    })
+    await q.apply(closed)
+    expect((q.queuedOps()[0] as TrackOp).stamps).toEqual({ '3000': 300 })
   })
 
   it('keeps showing what already waited while a new change is written', async () => {
@@ -209,15 +304,18 @@ describe('rekordbox queue', () => {
   })
 
   it('holds every automatic apply after a write left the collection unknown, so the only good backup is never overwritten', async () => {
+    const onSettled = vi.fn()
     const d = deps({
       applyBatch: vi.fn<QueueDeps['applyBatch']>(async () => ({
         ok: false,
         reason: 'write-unknown',
       })),
+      onSettled,
     })
     const q = createRekordboxQueue(d)
     q.enqueue([rename], [{ from: '/m/b.mp3', to: '/m/b.wav' }])
     expect(await q.apply(closed)).toEqual({ status: 'refused', reason: 'write-unknown' })
+    expect(onSettled).not.toHaveBeenCalled()
     d.repoint.mockClear()
     d.applyBatch.mockClear()
     const again = createRekordboxQueue({ ...d, onChange: vi.fn() })
@@ -487,6 +585,72 @@ describe('rekordbox queue', () => {
     q.discardCurrent()
     expect(onDiscard).toHaveBeenCalledTimes(2)
     expect(onDiscard).toHaveBeenLastCalledWith([], [rename])
+  })
+
+  // What hangs on an op waiting (a relocated save's answer) is let go of as it leaves the queue,
+  // not when the batch returns: in between the queue still names it, and whatever asks then
+  // would be kept after it left.
+  it('tells the ops a batch takes out, with their outcomes, as they leave the queue', async () => {
+    let stillQueued: string[] = []
+    const q = createRekordboxQueue(
+      deps({
+        applyBatch: vi.fn<QueueDeps['applyBatch']>(async () => ({
+          ok: false,
+          reason: 'write-failed',
+          written: [{ id: 'a', applied: false, notices: [] }],
+        })),
+        onSettled: (ops, outcomes) => {
+          stillQueued = q.queuedOps().map((op) => op.id)
+          settled.push([ops.map((op) => op.id), outcomes.map((o) => o.id)])
+        },
+      }),
+    )
+    const settled: [string[], string[]][] = []
+    q.enqueue([track('a', '/m/a.wav'), track('b', '/m/b.wav')])
+    await q.apply(closed)
+    expect(settled).toEqual([[['a'], ['a']]])
+    expect(stillQueued).toEqual(['b'])
+  })
+
+  // A save undone while the batch writes left the queue then, and was told then: a save queued
+  // after it for the same track is not, and its answer must not go with the batch's close.
+  it('tells only the ops the batch takes out, not one undone while it wrote', async () => {
+    const settled: string[][] = []
+    let q: ReturnType<typeof createRekordboxQueue> | undefined
+    const d = deps({
+      applyBatch: vi.fn<QueueDeps['applyBatch']>(async (_c, ops) => {
+        q?.drop('a')
+        q?.enqueue([track('b', '/m/a.wav')])
+        return {
+          ok: true,
+          wrote: true,
+          outcomes: ops.map((o) => ({ id: o.id, applied: false, notices: [] })),
+        }
+      }),
+      onSettled: (ops) => settled.push(ops.map((op) => op.id)),
+    })
+    q = createRekordboxQueue(d)
+    q.enqueue([track('a', '/m/a.wav'), rename])
+    await q.apply(closed)
+    expect(settled).toEqual([['e1']])
+    expect(q.queuedOps().map((op) => op.id)).toEqual(['b'])
+  })
+
+  // A cancelled transfer of thousands of tracks takes them all out at once: one save and one
+  // broadcast, not one per op, or Surco freezes for minutes.
+  it('takes many ops out with one save and one broadcast, and tells each one taken', () => {
+    const onDrop = vi.fn()
+    const d = deps({ onDrop })
+    const write = vi.spyOn(d.store, 'write')
+    const q = createRekordboxQueue(d)
+    q.enqueue([track('a', '/m/a.wav'), track('b', '/m/b.wav'), rename])
+    write.mockClear()
+    d.onChange.mockClear()
+    q.dropMany(['a', 'e1', 'gone'])
+    expect(write).toHaveBeenCalledTimes(1)
+    expect(d.onChange).toHaveBeenCalledTimes(1)
+    expect(q.queuedOps().map((op) => op.id)).toEqual(['b'])
+    expect(onDrop.mock.calls.map(([op]) => op.id)).toEqual(['a', 'e1'])
   })
 
   it('lifts the hold on this collection without discarding what waits for another', async () => {
@@ -807,6 +971,46 @@ describe('rekordbox queue', () => {
     })
   })
 
+  // A transfer queues thousands of tracks in one go, and every writer asks per op whether it
+  // is still queued: both stay linear, or Surco freezes for minutes.
+  it('queues and writes a transfer of tens of thousands of tracks without stalling', async () => {
+    const d = deps({ ordered: true })
+    d.applyBatch.mockImplementation(async (_c, ops, _ensureClosed, stillQueued) =>
+      applied(ops.filter((o) => stillQueued(o.id))),
+    )
+    const q = createRekordboxQueue(d)
+    const ops = Array.from({ length: 40000 }, (_, i) =>
+      track(`t${i}`, `/m/${i}.wav`, { add: true, wanted: [] }),
+    )
+    const began = performance.now()
+    q.enqueue(ops)
+    const result = await q.apply(closed)
+    expect(performance.now() - began).toBeLessThan(1500)
+    expect(result).toMatchObject({ status: 'applied' })
+    expect(q.queuedOps()).toEqual([])
+  })
+
+  it('still folds a later pick of a file into the earlier ones queued in the same go', () => {
+    const q = createRekordboxQueue(deps({ ordered: true }))
+    q.enqueue([
+      track('a', '/m/a.wav', { label: 'first' }),
+      track('b', '/m/b.wav'),
+      track('a2', '/m/a.wav', { label: 'second' }),
+    ])
+    expect(q.queuedOps().map((o) => o.kind === 'track' && o.label)).toEqual([
+      'second',
+      'b.wav',
+      'second',
+    ])
+    q.enqueue([track('a3', '/m/a.wav', { label: 'third' })])
+    expect(q.queuedOps().map((o) => [o.id, o.kind === 'track' && o.label])).toEqual([
+      ['a', 'third'],
+      ['b', 'b.wav'],
+      ['a2', 'third'],
+      ['a3', 'third'],
+    ])
+  })
+
   it('tells the window every time the queue changes', () => {
     const d = deps()
     const q = createRekordboxQueue(d)
@@ -859,6 +1063,23 @@ describe('rekordbox queue', () => {
       { code: 'edit-changed', playlist: 'Makina' },
     ])
     expect(q.isEmpty()).toBe(true)
+  })
+
+  // Nothing changed in the program, so the notice must not say it did.
+  it('says an edit refused for any reason but a conflict could not be written', async () => {
+    const d = deps({
+      applyBatch: vi.fn<QueueDeps['applyBatch']>(async () => ({
+        ok: true,
+        wrote: false,
+        outcomes: [{ id: 'e1', applied: false, reason: 'read-only', notices: [] }],
+      })),
+    })
+    const q = createRekordboxQueue(d)
+    q.enqueue([rename])
+    const result = await q.apply(closed)
+    expect(result.status === 'applied' && result.notices).toEqual([
+      { code: 'edit-refused', playlist: 'Makina' },
+    ])
   })
 
   it('lists each track it wrote with the playlists it carried and leaves out the one rekordbox refused', async () => {
@@ -1348,6 +1569,30 @@ describe('cues in the queue', () => {
       expect(await q.apply(closed)).toMatchObject({ status: 'applied', changes: 1 })
     },
   )
+
+  // A batch of analyses alone in several writes: what the earlier writes put in is in the
+  // collection, so it is told as written, never as discarded; only the rest is dropped.
+  it('drops only the analyses a failed batch did not write, and tells the written ones as written', async () => {
+    const onDiscard = vi.fn()
+    const d = deps({ onDiscard })
+    d.applyBatch.mockResolvedValueOnce({
+      ok: false,
+      reason: 'write-failed',
+      written: [{ id: 'a1', applied: true, notices: [] }],
+    })
+    const q = createRekordboxQueue(d)
+    const other = { ...analysis('a2', 128), contentId: '104', path: '/m/b.wav' }
+    q.enqueue([analysis('a1', 128), other])
+    const result = await q.apply(closed)
+    expect(result).toMatchObject({
+      status: 'refused',
+      reason: 'write-failed',
+      quiet: true,
+      applied: { outcomes: [{ id: 'a1', applied: true, notices: [] }] },
+    })
+    expect(onDiscard).toHaveBeenCalledWith([], [other])
+    expect(q.isEmpty()).toBe(true)
+  })
 
   // A write left unknown means the rollback and the restore both failed: the collection is in a
   // state nobody knows, whatever the batch held. The queue halts and the DJ is told, as for any
@@ -1876,5 +2121,29 @@ describe('as a log', () => {
     await q.apply(closed)
     expect(seen).toEqual([before + 1])
     expect(q.flushGeneration()).toBe(before + 2)
+  })
+})
+
+// What hears a queue's applies (new rows to wait on, Surco's marks, hand-saved grids) hears
+// what the earlier writes of a failed batch put in as it hears a batch that went through.
+describe('appliedPart', () => {
+  const applied: Extract<QueueApply, { status: 'applied' }> = {
+    status: 'applied',
+    tracks: 1,
+    changes: 0,
+    notices: [],
+    written: [],
+    outcomes: [{ id: 'a', applied: true, notices: [] }],
+  }
+
+  it('takes what earlier writes put in out of a refusal', () => {
+    expect(appliedPart({ status: 'refused', reason: 'write-failed', applied })).toBe(applied)
+  })
+
+  it('leaves a batch that went through, a plain refusal and a throw as they are', () => {
+    const refusal = { status: 'refused', reason: 'write-failed' } as const
+    expect(appliedPart(applied)).toBe(applied)
+    expect(appliedPart(refusal)).toBe(refusal)
+    expect(appliedPart('threw')).toBe('threw')
   })
 })

@@ -12,7 +12,12 @@ import {
   gridBeats,
   shiftGrid,
 } from '../../../shared/gridEdit'
-import { type GridRef, type GridReviews, gridReviewKey } from '../../../shared/gridReview'
+import {
+  type GridRef,
+  type GridReviews,
+  gridReviewKey,
+  reviewedAudioOf,
+} from '../../../shared/gridReview'
 import type { SaveCuesRequest, TrackCues } from '../../../shared/types'
 import { trackCuesQuery } from '../hooks/useTrackCues'
 import { installApi, testSettings } from '../test/api'
@@ -29,6 +34,7 @@ import {
   unsavedCueTracks,
 } from './cueSession'
 import { runGridBatch } from './gridBatchRun'
+import { reviewGrid } from './gridReviewActions'
 
 const BPM = 145
 const DURATION_MS = 300000
@@ -139,6 +145,11 @@ function setup({
       }),
       accept: vi.fn<Api['gridReviews']['accept']>(async (at, gridFingerprint) => {
         reviews.accepted = { ...reviews.accepted, [gridReviewKey(at)]: gridFingerprint }
+        return true
+      }),
+      reviewAudio: vi.fn<Api['gridReviews']['reviewAudio']>(async (at, audio) => {
+        reviews.entries = without([at])
+        reviews.audioReviewed = { ...reviews.audioReviewed, [gridReviewKey(at)]: audio }
         return true
       }),
       replace: async () => true,
@@ -668,6 +679,22 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     expect([...unsavedCueTracks()]).toEqual(['201'])
   })
 
+  // A save the DJ relocated onto today's audio is still relocated after the batch adjusts it,
+  // so the editor never offers to move it again.
+  it('keeps a queued save relocated when it adjusts the grid on top of it', async () => {
+    const read = readOn('201', LATE)
+    const { client } = saving({ '201': read })
+    const relocated = [{ fromMs: 0, shiftMs: -75 }]
+    window.api.cues.queued = vi.fn<Api['cues']['queued']>(async () => ({
+      wanted: read.cues.map(({ id, ms, kind, color }) => ({ id, ms, kind, color })),
+      fingerprint: read.fingerprint,
+      relocated,
+    }))
+    await adjustGrids(client, [targetOf('201')], settings)
+    const adjusted = gridAdjusts().get('201')
+    expect(adjusted?.kind === 'adjusted' && adjusted.after.relocated).toEqual(relocated)
+  })
+
   // Measured again, a grid already on the kicks reads as fine, and that verdict replaced the
   // one holding the grid to go back to: the undo was gone after pressing Adjust twice.
   it('keeps the way back of a track it already saved when the batch runs again', async () => {
@@ -894,6 +921,77 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     expect(written).toEqual(['201'])
   })
 
+  // Music After Death: the AIFF was edited after rekordbox analysed it, and the analysis sits
+  // 132 ms off the file. Fitted there, the grid and cues would be saved on the old audio.
+  describe('on a track whose analysis sits a few frames off its file', () => {
+    const shifted = (contentId: string): TrackCues => ({
+      ...readOn(contentId, LATE),
+      analysisMs: DURATION_MS,
+      fileMs: DURATION_MS + 132,
+      format: 'lossless',
+    })
+    const written = (save: ReturnType<typeof saving>['save']) =>
+      save.mock.calls.flatMap(([reqs]) => reqs.map((r) => r.contentId))
+
+    it('sets it aside, with nothing saved', async () => {
+      const { client, save } = saving({ '201': readOn('201', LATE), '210': shifted('210') })
+      await runGridBatch(client, ['201', '210'].map(targetOf), settings)
+      expect(entryOf('210')?.state).toEqual({ kind: 'aside', reason: { kind: 'shiftedAudio' } })
+      expect(draftOf('210')).toBeUndefined()
+      expect(written(save)).toEqual(['201'])
+    })
+
+    // Revisada: the DJ heard it and the few frames do not matter to them. The batch works the
+    // track as any other from then on, and To review no longer lists it.
+    it('works it again once the DJ reviewed it there', async () => {
+      const { client, save } = saving({ '210': shifted('210') })
+      await runGridBatch(client, [targetOf('210')], settings)
+      const aside = entryOf('210')
+      if (!aside) throw new Error('not set aside')
+      await reviewGrid(client, aside, 'g0')
+      expect(entryOf('210')).toBeUndefined()
+      expect(window.api.gridReviews.accept).not.toHaveBeenCalled()
+      await runGridBatch(client, [targetOf('210')], settings)
+      expect(entryOf('210')?.state.kind).toBe('adjusted')
+      expect(written(save)).toEqual(['210'])
+    })
+
+    it('sets it aside again once the file or the analysis is another', async () => {
+      const read = shifted('210')
+      const { client } = saving({ '210': read })
+      const reviewedOn = (audio: TrackCues) => {
+        reviews.audioReviewed = { [gridReviewKey(ref('210'))]: reviewedAudioOf(audio) }
+      }
+      reviewedOn({ ...read, fileMs: DURATION_MS + 140 })
+      await adjustGrids(client, [targetOf('210')], settings)
+      expect(gridAdjusts().get('210')).toEqual({ kind: 'review', reason: { kind: 'shiftedAudio' } })
+      reviewedOn({ ...read, analysisMs: DURATION_MS - 7 })
+      await adjustGrids(client, [targetOf('210')], settings)
+      expect(gridAdjusts().get('210')).toEqual({ kind: 'review', reason: { kind: 'shiftedAudio' } })
+    })
+
+    it('sets aside a grid the DJ accepted, as the file under it is not the one it was accepted on', async () => {
+      const { client } = saving({ '210': shifted('210') })
+      reviews.accepted = { [gridReviewKey(ref('210'))]: 'g0' }
+      await adjustGrids(client, [targetOf('210')], settings)
+      expect(gridAdjusts().get('210')).toEqual({ kind: 'review', reason: { kind: 'shiftedAudio' } })
+    })
+
+    it("works a draft the DJ relocated onto today's audio", async () => {
+      const read = shifted('210')
+      const { client } = saving({ '210': read })
+      const draft = keepHandDraft(read, read.cues[0].ms)
+      keepDraft(
+        '210',
+        cueDraftKey('210', read.fingerprint, null),
+        { ...draft, relocated: [{ fromMs: 0, shiftMs: 132 }] },
+        { path: '/m/210.mp3', label: '210', fingerprint: read.fingerprint },
+      )
+      await adjustGrids(client, [targetOf('210')], settings)
+      expect(gridAdjusts().get('210')?.kind).toBe('adjusted')
+    })
+  })
+
   // No length anywhere (a reading kept before lengths were, a header with none, no wave of
   // Surco's): another audio cannot be shown, and a batch that skipped such files would leave
   // old MP3s untouched. It adjusts as before; the editor still tells it once opened.
@@ -1105,6 +1203,37 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     expect([...unsavedCueTracks()]).toEqual([])
     expect(reviews.entries).toEqual([])
     expect(gridAdjusts().has('201')).toBe(false)
+  })
+
+  // Told since to sit a few frames off its file: what the DJ asks the block to save is his,
+  // and goes as Save all would take it; what Surco adjusted alone waits for his Revisada.
+  describe('on a track told since to sit a few frames off its file', () => {
+    const shiftedNow = (client: QueryClient, read: TrackCues) =>
+      client.setQueryData(trackCuesQuery(read.contentId).queryKey, {
+        ...read,
+        analysisMs: DURATION_MS,
+        fileMs: DURATION_MS + 132,
+        format: 'lossless' as const,
+      })
+
+    it('saves the pending ones when the DJ asks', async () => {
+      const read = readOn('201', LATE)
+      const { client, save } = saving({ '201': read })
+      keepHandDraft(read, read.cues[0].ms + 40)
+      await adjustGrids(client, [targetOf('201')], settings)
+      shiftedNow(client, read)
+      await saveAdjustedGrids(client, [targetOf('201')], settings, 'pending')
+      expect(save.mock.calls.flatMap(([reqs]) => reqs.map((r) => r.contentId))).toEqual(['201'])
+    })
+
+    it('saves nothing of its own', async () => {
+      const read = readOn('201', LATE)
+      const { client, save } = saving({ '201': read })
+      await adjustGrids(client, [targetOf('201')], settings)
+      shiftedNow(client, read)
+      await saveAdjustedGrids(client, [targetOf('201')], settings)
+      expect(save).not.toHaveBeenCalled()
+    })
   })
 
   // Saved from the block on the DJ's word, a track with cues they had changed is their answer

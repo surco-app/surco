@@ -1,15 +1,17 @@
 import { type QueryClient, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import type { OtherAudioFormat } from '../../../shared/analysisShift'
 import type { GridCheck } from '../../../shared/gridAudit'
 import { type EditableGrid, editableGridOf, gridBeats } from '../../../shared/gridEdit'
-import { type AudioLengths, analysedOtherAudio } from '../../../shared/otherAudio'
+import { analysedOtherAudio } from '../../../shared/otherAudio'
 import type { QueuedCues, TrackCueRow } from '../../../shared/types'
 import { appliedGrid } from '../lib/appliedGrid'
 import { cueProgramOf } from '../lib/cuePrograms'
 import { keptOnSurcoGrid, subscribeCueDrafts } from '../lib/cueSession'
 import { beatsKey, gridAuditOf, measuredCheckOf, onGridHeard } from '../lib/gridAuditCheck'
 import { gridGate } from '../lib/gridGate'
-import { queuedCuesQuery, trackCuesQuery } from './useTrackCues'
+import type { ShiftedRead } from '../lib/shiftedAudioHeld'
+import { queuedCuesQuery, rereadTrackFileQueries, trackCuesQuery } from './useTrackCues'
 
 const WORKERS = 2
 const OTHER_AUDIO: GridCheck = { kind: 'otherAudio' }
@@ -19,6 +21,7 @@ interface GridRead {
   clockLeadMs?: number | null
   analysisMs?: number
   fileMs?: number
+  format?: OtherAudioFormat
   durationMs: number
   fingerprint: string
   gridFingerprint: string
@@ -85,7 +88,7 @@ export function resetGridChecks(): void {
   notify()
 }
 
-type Swept = (contentId: string, check: GridCheck | null, lengths: AudioLengths) => void
+type Swept = (contentId: string, check: GridCheck | null, lengths: ShiftedRead) => void
 const swept = new Set<Swept>()
 
 // A reading of the grid the program holds, heard by the current detector, for whoever judged that
@@ -96,9 +99,10 @@ export function onSweptGridCheck(listener: Swept): () => void {
   return () => swept.delete(listener)
 }
 
-const lengthsOf = ({ analysisMs, fileMs }: AudioLengths): AudioLengths => ({
+const lengthsOf = ({ analysisMs, fileMs, format }: ShiftedRead): ShiftedRead => ({
   ...(analysisMs !== undefined ? { analysisMs } : {}),
   ...(fileMs !== undefined ? { fileMs } : {}),
+  ...(format !== undefined ? { format } : {}),
 })
 
 function tellSwept(contentId: string, key: string, read: GridRead, check: GridCheck | null): void {
@@ -209,6 +213,7 @@ const gridReadQuery = (contentId: string) => ({
         clockLeadMs: read.clockLeadMs,
         analysisMs: read.analysisMs,
         fileMs: read.fileMs,
+        format: read.format,
         durationMs: read.durationMs,
         fingerprint: read.fingerprint,
         gridFingerprint: read.gridFingerprint,
@@ -221,9 +226,10 @@ const gridReadQuery = (contentId: string) => ({
   staleTime: Number.POSITIVE_INFINITY,
 })
 
-async function measure(client: QueryClient, contentId: string): Promise<void> {
-  const read = await client.fetchQuery(gridReadQuery(contentId)).catch(() => null)
-  const queued = read ? await client.fetchQuery(queuedCuesQuery(contentId)) : null
+async function measure(client: QueryClient, contentId: string, fresh = false): Promise<void> {
+  const again = fresh ? { staleTime: 0 } : {}
+  const read = await client.fetchQuery({ ...gridReadQuery(contentId), ...again }).catch(() => null)
+  const queued = read ? await client.fetchQuery({ ...queuedCuesQuery(contentId), ...again }) : null
   queues.set(contentId, queued)
   const audited = read && auditedBeats(contentId, read)
   if (audited) await audit(contentId, audited.beats, audited.key, read)
@@ -235,6 +241,25 @@ async function measure(client: QueryClient, contentId: string): Promise<void> {
   else if (read?.analysisMs && read.fileMs)
     for (const listener of swept) listener(contentId, null, lengthsOf(read))
   noticeMeasured()
+}
+
+// The DJ asks for it after touching grids in the program with Surco open. What the program holds
+// is read again; a grid that did not change keeps its reading, since the same beats heard again
+// give the same one and decoding a playlist takes minutes.
+export async function readGridsAgain(
+  client: QueryClient,
+  contentIds: string[],
+  step: (done: number) => void,
+): Promise<void> {
+  for (const [i, contentId] of contentIds.entries()) {
+    const before = reads.get(contentId)?.gridFingerprint
+    await measure(client, contentId, true)
+    // The editor and the cues hold their own read of a grid that moved.
+    if (before !== undefined && reads.get(contentId)?.gridFingerprint !== before)
+      void Promise.all(rereadTrackFileQueries(client, contentId))
+    step(i + 1)
+  }
+  tellMeasured()
 }
 
 async function remeasure(client: QueryClient, contentId: string): Promise<void> {

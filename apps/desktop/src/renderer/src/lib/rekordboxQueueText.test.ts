@@ -64,6 +64,27 @@ describe('rekordbox queue text', () => {
     ).toBe('1 track waits for you to connect the Traktor drive')
   })
 
+  // rekordbox was closed and the pill still asked to close it: what waited is being written.
+  it('says what waits is going in once the program is closed and it is being written', () => {
+    expect(pillText(tr, { tracks: 310, changes: 0, items: [], writing: true })).toBe(
+      'Writing 310 tracks to rekordbox',
+    )
+    expect(pillText(tr, { tracks: 0, changes: 1, items: [], writing: true })).toBe(
+      'Writing 1 change to rekordbox',
+    )
+    expect(
+      pillText(tr, { tracks: 2, changes: 0, items: [], writing: true }, ENGINE_QUEUE_WORDS),
+    ).toBe('Writing 2 tracks to Engine DJ')
+    const es = fixedT('es', LOCALES.es)
+    expect(pillText(es, { tracks: 310, changes: 0, items: [], writing: true })).toBe(
+      'Escribiendo 310 pistas en rekordbox',
+    )
+    const de = fixedT('de', LOCALES.de)
+    expect(pillText(de, { tracks: 310, changes: 0, items: [], writing: true })).toBe(
+      '310 Tracks werden in rekordbox geschrieben',
+    )
+  })
+
   it('says the queue is on hold after a write left the collection unknown, whatever waits', () => {
     expect(pillText(tr, { tracks: 3, changes: 0, items: [], halted: true })).toBe(
       'rekordbox changes on hold',
@@ -263,6 +284,31 @@ describe('rekordbox queue text', () => {
     })
   })
 
+  // A big batch goes in several writes: when a later one fails, the tracks of the earlier ones
+  // are in rekordbox, and a refusal saying nothing changed would send the DJ looking for them.
+  it('says what earlier writes of a failed batch put in and that the rest could not be saved', () => {
+    expect(
+      appliedMessage(tr, { tracks: 300, changes: 0, notices: [], written: [], rest: 'read-only' }),
+    ).toEqual({
+      text: '300 tracks in rekordbox. The rest could not be saved',
+      tone: 'danger',
+      rows: [],
+    })
+    expect(
+      appliedMessage(tr, { tracks: 0, changes: 2, notices: [], written: [], rest: 'write-failed' })
+        ?.text,
+    ).toBe('2 changes in rekordbox. The rest could not be saved')
+    expect(
+      appliedMessage(tr, {
+        tracks: 300,
+        changes: 0,
+        notices: [],
+        written: [],
+        rest: 'write-unknown',
+      })?.text,
+    ).toBe(tr('sources.edit.refused.writeUnknown'))
+  })
+
   it('reports a write that failed on close as an error instead of staying quiet', () => {
     expect(appliedMessage(tr, { refused: 'write-failed' })).toEqual({
       text: tr('sources.edit.refused.writeFailed'),
@@ -362,6 +408,14 @@ describe('Traktor queue text', () => {
     expect(
       rows([{ code: 'edit-changed', playlist: 'Friday' }], TRAKTOR_QUEUE_WORDS)?.[0],
     ).toMatchObject({ title: 'Friday not changed', sub: 'It changed in Traktor' })
+  })
+
+  // Only a playlist the DJ changed meanwhile is said to have changed; a refusal for any other
+  // reason must not send him looking for an edit he never made.
+  it('says a playlist could not be written when Engine refused it for another reason', () => {
+    expect(
+      rows([{ code: 'edit-refused', playlist: 'Sets' }], ENGINE_QUEUE_WORDS)?.[0],
+    ).toMatchObject({ title: 'Sets not changed', sub: "Couldn't write to Engine DJ" })
   })
 
   it('speaks of changes, not only cues, now that playlists wait in the same queue', () => {

@@ -2,7 +2,9 @@ import { useQuery } from '@tanstack/react-query'
 import { useMemo, useRef } from 'react'
 import { hashOf } from '../../../shared/autoCue/tasteTracks'
 import { fitScore } from '../../../shared/fit'
+import { riseFit } from '../../../shared/rise'
 import type { FitSounds } from '../../../shared/similar'
+import type { RiseRequest } from '../../../shared/types'
 import { bpmShift, keyHint } from '../lib/mixTest'
 import { bpmOf } from '../lib/triage'
 import type { TrackItem } from '../types'
@@ -30,6 +32,13 @@ export interface FitReference {
 export interface SettledScope {
   tracks: readonly TrackItem[]
   rowPathOf: ReadonlyMap<string, string>
+}
+
+interface RiseAsk {
+  requests: RiseRequest[]
+  analysisPath: string | undefined
+  bpm: number
+  files: string
 }
 
 const SETTLE_MS = 150
@@ -81,6 +90,75 @@ export function useFitScores(
     // reference when only the playlist's files changed, never for another reference.
     placeholderData: (previous, query) => (query?.queryKey[1] === seed ? previous : undefined),
   })
+  const risesBefore = useRef<RiseAsk | undefined>(undefined)
+  const riseRequests = useMemo(() => {
+    const referenceBpm = reference?.bpm
+    if (!scored || !rowPathOf || !scope || settledPath === undefined) return undefined
+    if (settledPath !== reference?.path) return undefined
+    if (referenceBpm === undefined || !Number.isFinite(referenceBpm) || referenceBpm <= 0) {
+      return undefined
+    }
+    const settled = settledPath.normalize('NFC')
+    const requests: RiseRequest[] = []
+    let analysisPath: string | undefined
+    for (const track of scope.tracks) {
+      const path = rowPathOf.get(track.id)
+      if (path === undefined) continue
+      const own = track.sourcePreview?.analysisPath
+      if (path.normalize('NFC') === settled) {
+        analysisPath = own
+        continue
+      }
+      const bpm = bpmOf(track)
+      if (bpm === null || !Number.isFinite(bpm) || bpm <= 0) continue
+      requests.push({ path, ...(own === undefined ? {} : { analysisPath: own }), bpm })
+    }
+    // Every settled edit makes a new scope over mostly the same rows: the hash is only paid for
+    // when a path, an analysis file or a tempo (the rise depends on it) really differs.
+    const before = risesBefore.current
+    if (
+      before &&
+      before.analysisPath === analysisPath &&
+      before.bpm === referenceBpm &&
+      before.requests.length === requests.length &&
+      before.requests.every((r, i) => {
+        const next = requests[i]
+        return r.path === next.path && r.analysisPath === next.analysisPath && r.bpm === next.bpm
+      })
+    ) {
+      return before
+    }
+    const content = requests.map((r) => `${r.path}\t${r.analysisPath ?? ''}\t${r.bpm}`)
+    content.push(`${analysisPath ?? ''}\t${referenceBpm}`)
+    const asked = {
+      requests,
+      analysisPath,
+      bpm: referenceBpm,
+      files: `${requests.length}:${hashOf(content.join('\n')).toString(36)}`,
+    }
+    risesBefore.current = asked
+    return asked
+  }, [scored, rowPathOf, scope, reference?.bpm, reference?.path, settledPath])
+  const { data: riseData } = useQuery({
+    queryKey: ['fitRises', settledPath, riseRequests?.files],
+    queryFn: () => {
+      const { requests, analysisPath, bpm } = riseRequests as RiseAsk
+      const own: RiseRequest = {
+        path: settledPath as string,
+        ...(analysisPath === undefined ? {} : { analysisPath }),
+        bpm,
+      }
+      return window.api.rises([...requests, own])
+    },
+    enabled: riseRequests !== undefined,
+    gcTime: GC_MS,
+    placeholderData: (previous, query) =>
+      query?.queryKey[1] === settledPath ? previous : undefined,
+  })
+  // Without an ask (the deck track lost its tempo) the placeholder still holds the answer for
+  // the old tempo, which no longer describes the track being mixed.
+  const rises =
+    reference && riseData && riseRequests && settledPath === reference.path ? riseData : undefined
   const rowsOfBefore = useRef(new Map<string, RowFit>())
   const sounds: FitSounds | undefined =
     reference && data && seed === reference.path ? data : undefined
@@ -91,6 +169,7 @@ export function useFitScores(
     const saved = new Set((pairs?.saved ?? []).map((p) => p.normalize('NFC')))
     const played = new Set((pairs?.played ?? []).map((p) => p.normalize('NFC')))
     const soundOf = new Map(sounds?.rows.map((r) => [r.id, r]))
+    const referenceRise = rises?.[riseRequests?.analysisPath ?? reference.path]
     const fits = new Map<string, RowFit>()
     const before = rowsOfBefore.current
     for (const track of scope.tracks) {
@@ -129,6 +208,10 @@ export function useFitScores(
             tempoShift: shift ?? undefined,
             sound: heard?.sound,
             history,
+            rise: riseFit(
+              referenceRise,
+              path === undefined ? undefined : rises?.[track.sourcePreview?.analysisPath ?? path],
+            ),
           })
       const row: RowFit = {
         score,
@@ -143,5 +226,5 @@ export function useFitScores(
     }
     rowsOfBefore.current = fits
     return fits
-  }, [reference, scope, pairs, sounds, scored])
+  }, [reference, scope, pairs, sounds, scored, rises, riseRequests])
 }

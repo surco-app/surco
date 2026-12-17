@@ -189,6 +189,7 @@
     "reviewLabel": "Prüfen",
     "allAnalyzed": "Alles bereits analysiert",
     "convertingCount": "Wird konvertiert… {{done}}/{{total}}",
+    "updatingCount": "Wird aktualisiert… {{done}}/{{total}}",
     "leftOutMissing_one": "{{count}} Track bleibt draußen, ihm fehlt {{fields}}",
     "leftOutMissing_other": "{{count}} Tracks bleiben draußen, ihnen fehlt {{fields}}",
     "leftOutMissingSeveral_one": "{{count}} Track bleibt draußen, ihm fehlen {{fields}}",
@@ -1079,6 +1080,7 @@
     "convertAction": "Konvertieren",
     "replaceAction": "Ersetzen",
     "processing": "Wird konvertiert…",
+    "updating": "Wird aktualisiert…",
     "exportedAs": "✓ In {{format}} konvertiert",
     "addedToAppleMusic": "✓ Zu Apple Music hinzugefügt",
     "updatedInAppleMusic": "✓ In Apple Music aktualisiert",
@@ -1428,12 +1430,14 @@
       "gridBatch": {
         "title": "Raster",
         "measuring": "Raster wird gemessen… {{done}} von {{total}}",
+        "checkAgain": "Erneut prüfen",
         "progress": "{{done}} von {{total}}",
         "adjust_one": "{{count}} Track ausrichten",
         "adjust_other": "{{count}} Tracks ausrichten",
         "unmeasured": "Keine Beats zum Messen",
         "tempo": "Surco hört {{heard}} BPM und {{program}} sagt {{bpm}}",
         "otherAudio": "Analysiere ihn in {{program}} neu",
+        "shiftedAudio": "{{program}} hat anderes Audio analysiert",
         "cueJump": "Ein Cue würde sich um {{ms}} ms verschieben",
         "noBetter": "Das Ausrichten macht ihn nicht besser",
         "split": "Das Ausrichten teilt ihn in Abschnitte",
@@ -1456,6 +1460,11 @@
         "seeThem_other": "Ansehen",
         "done_one": "Geprüft",
         "done_other": "Geprüft"
+      },
+      "analysisShift": {
+        "relocate": "Neu ausrichten",
+        "relocated": "Auf das heutige Audio ausgerichtet",
+        "from": "{{shift}} ab {{time}}"
       },
       "gridReview": {
         "adjusted": "Surco hat dieses Raster am {{date}} ausgerichtet",
@@ -3251,6 +3260,7 @@
     },
     "menu": {
       "addTo": "Zu Playlist hinzufügen",
+      "takeTo": "Übernehmen in",
       "insertSeparator": "Trenner darüber einfügen",
       "removeFrom": "Aus „{{name}}“ entfernen",
       "removeSeparatorAbove": "Trenner darüber entfernen"
@@ -3762,6 +3772,10 @@
     "applied_other": "Fertig in rekordbox · {{count}} Tracks",
     "appliedChanges_one": "Fertig in rekordbox · {{count}} Änderung",
     "appliedChanges_other": "Fertig in rekordbox · {{count}} Änderungen",
+    "appliedPartly_one": "{{count}} Track in rekordbox. Der Rest konnte nicht gespeichert werden",
+    "appliedPartly_other": "{{count}} Tracks in rekordbox. Der Rest konnte nicht gespeichert werden",
+    "appliedChangesPartly_one": "{{count}} Änderung in rekordbox. Der Rest konnte nicht gespeichert werden",
+    "appliedChangesPartly_other": "{{count}} Änderungen in rekordbox. Der Rest konnte nicht gespeichert werden",
     "backupFailed": "rekordbox konnte nicht gesichert werden. Surco versucht es beim nächsten Schließen erneut",
     "part": {
       "repoint": "neuer Pfad",
@@ -3951,7 +3965,8 @@
       "playlists": "Vor deinen Playlist-Änderungen von heute",
       "restore": "Vor dem Wiederherstellen",
       "tracks": "Vor dem Ändern der Tracks oder Cues",
-      "lists": "Vor dem Ändern der Listen"
+      "lists": "Vor dem Ändern der Listen",
+      "transfer": "Vor dem Übernehmen in ein anderes Programm"
     },
     "show": "Backups anzeigen",
     "hide": "Backups ausblenden",
@@ -4222,6 +4237,12 @@
     "sidebar": "Seitenleiste zeigen",
     "hideSidebar": "Seitenleiste ausblenden"
   },
+  "queuePill": {
+    "writingTracks_one": "{{count}} Track wird in {{program}} geschrieben",
+    "writingTracks_other": "{{count}} Tracks werden in {{program}} geschrieben",
+    "writingChanges_one": "{{count}} Änderung wird in {{program}} geschrieben",
+    "writingChanges_other": "{{count}} Änderungen werden in {{program}} geschrieben"
+  },
   "queueNotice": {
     "notAdded_one": "{{count}} Track nicht zu {{program}} hinzugefügt",
     "notAdded_other": "{{count}} Tracks nicht zu {{program}} hinzugefügt",
@@ -4254,6 +4275,7 @@
       "fileGone": "Die Datei ist weg",
       "unreadable": "Die Datei war nicht lesbar",
       "listChanged": "Sie hat sich in {{program}} geändert",
+      "notWrittenIn": "Konnte nicht in {{program}} geschrieben werden",
       "listGone": "Sie ist nicht mehr in {{program}}",
       "otherDrive": "Auf einem anderen Laufwerk",
       "originalKept": "{{program}} behält die Originaldatei",
@@ -4262,6 +4284,7 @@
       "notCues": "Surco konnte sie nicht als Cues lesen",
       "notWritten": "Surco konnte die Datei nicht schreiben",
       "oldBlock": "{{program}} hat eine ältere Kopie. Verschieb dort einen Cue und speichere erneut",
+      "noWave": "Surco konnte die Wellenform dieser Datei nicht zeichnen",
       "hotCuesOnly": "{{program}} speichert nur Hot Cues",
       "sevenButtons": "{{program}} hat 7 Tasten für die Cues von Surco",
       "furthest": "Der weiteste {{maxMs}} ms",
@@ -4302,5 +4325,65 @@
     "keepConverting": "Weiter konvertieren",
     "keepExporting": "Weiter exportieren",
     "saveFailed": "Speichern fehlgeschlagen. Die Cues sind weiterhin nicht gespeichert"
+  },
+  "transfer": {
+    "title": "In {{program}} übernehmen",
+    "tracks_one": "{{count}} Track",
+    "tracks_other": "{{count}} Tracks",
+    "existing_one": "{{count}} ist schon da, seine Cues werden ersetzt",
+    "existing_other": "{{count}} sind schon da, ihre Cues werden ersetzt",
+    "added_one": "{{count}} neu in {{program}}",
+    "added_other": "{{count}} neu in {{program}}",
+    "playlists_one": "{{count}} Playlist",
+    "playlists_other": "{{count}} Playlists",
+    "warnings": {
+      "missing_one": "{{count}} nicht auf dem Laufwerk gefunden",
+      "missing_other": "{{count}} nicht auf dem Laufwerk gefunden",
+      "ambiguous_one": "{{count}} doppelt in {{program}}",
+      "ambiguous_other": "{{count}} doppelt in {{program}}",
+      "noGrid_one": "{{count}} ohne Beatgrid",
+      "noGrid_other": "{{count}} ohne Beatgrid",
+      "calls_one": "{{count}} CALL bleibt draußen",
+      "calls_other": "{{count}} CALLs bleiben draußen",
+      "slots_one": "{{count}} Hot Cue passt nicht in {{program}}",
+      "slots_other": "{{count}} Hot Cues passen nicht in {{program}}",
+      "unreadable_one": "{{count}} konnte nicht gelesen werden",
+      "unreadable_other": "{{count}} konnten nicht gelesen werden",
+      "unmeasured_one": "{{count}} ohne gemessene Uhr von {{program}}",
+      "unmeasured_other": "{{count}} ohne gemessene Uhr von {{program}}",
+      "unanalysed_one": "{{count}} in {{program}} ohne Cues, bis er analysiert ist",
+      "unanalysed_other": "{{count}} in {{program}} ohne Cues, bis sie analysiert sind"
+    },
+    "cancel": "Abbrechen",
+    "start": "Übernehmen",
+    "background": "Im Hintergrund",
+    "undo": "Rückgängig",
+    "close": "Schließen",
+    "steps": {
+      "read": "Aus {{program}} gelesen",
+      "reading": "{{program}} wird gelesen",
+      "backup": "Sicherung von {{program}}",
+      "toWrite": "In {{program}} schreiben",
+      "write": "Wird geschrieben, wenn du {{program}} schließt",
+      "writing": "Wird in {{program}} geschrieben"
+    },
+    "done": {
+      "tracks_one": "{{count}} Track in {{program}}",
+      "tracks_other": "{{count}} Tracks in {{program}}",
+      "notFound_one": "{{count}} nicht gefunden",
+      "notFound_other": "{{count}} nicht gefunden",
+      "refused_one": "{{count}} nicht geschrieben, weil er sich in {{program}} geändert hat",
+      "refused_other": "{{count}} nicht geschrieben, weil sie sich in {{program}} geändert haben",
+      "failed_one": "{{count}} konnte nicht in {{program}} geschrieben werden",
+      "failed_other": "{{count}} konnten nicht in {{program}} geschrieben werden"
+    },
+    "failed": {
+      "busy": "Es wird schon eine andere Auswahl übernommen",
+      "discarded": "In der Warteschlange verworfen",
+      "unreadable": "{{program}} konnte nicht gelesen werden",
+      "other": "Übernehmen in {{program}} fehlgeschlagen",
+      "rest": "Der Rest konnte nicht gespeichert werden"
+    },
+    "undoFailed": "Rückgängig machen fehlgeschlagen"
   }
 }

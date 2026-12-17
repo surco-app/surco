@@ -9,12 +9,18 @@ import { traktorContentId } from '../shared/traktorContent'
 import { rekordboxMetaFrom } from './rekordboxMetadata'
 import type { CuesOp, EditOp, TrackOp } from './rekordboxQueueOps'
 import { createSessionBackup } from './rekordboxSessionBackup'
+import { withTraktorCues, withTraktorGrid } from './traktorBatchPlan'
 import { readTraktorTrackCues, traktorEntryBlock } from './traktorCues'
-import { applyTraktorBatch, withTraktorCues, withTraktorGrid } from './traktorCuesWrite'
+import { applyTraktorBatch } from './traktorCuesWrite'
+import { runTraktorBatchPlan } from './worker'
 
 // The write checks for a running Traktor with a real pgrep, so on a machine with Traktor
 // open every write here was refused and the suite failed for a reason outside the code.
 vi.mock('./traktorProcess', () => ({ isTraktorRunning: vi.fn().mockResolvedValue(false) }))
+vi.mock('./worker', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./worker')>()
+  return { ...real, runTraktorBatchPlan: vi.fn(real.runTraktorBatchPlan) }
+})
 
 const session = createSessionBackup({})
 
@@ -159,6 +165,50 @@ describe('applyTraktorBatch', () => {
     })
     expect(result).toMatchObject({ ok: true, wrote: true, outcomes: [{ applied: true }] })
     expect(read(await readFile(file, 'utf8'))?.cues.map((c) => c.ms)).toContain(60000)
+  })
+
+  // An undo can drop the op while the write waits for Traktor to close, after the queue
+  // handed it over: what it took back must not land.
+  it('writes nothing of an op taken out of the queue while Traktor was closing', async () => {
+    const file = await onDisk(doc)
+    let queued = true
+    const write = vi.fn(async () => null)
+    const wanted = [...asWanted(doc), { ms: 60000, kind: HOT_KINDS[2], color: 5 }]
+    const result = await applyTraktorBatch(file, [op(doc, wanted)], {
+      session,
+      ensureClosed: async () => {
+        queued = false
+        return true
+      },
+      stillQueued: () => queued,
+      write,
+    })
+    expect(result).toMatchObject({
+      ok: true,
+      wrote: false,
+      outcomes: [{ id: 'op1', applied: false, reason: 'cancelled' }],
+    })
+    expect(write).not.toHaveBeenCalled()
+  })
+
+  it('does not ask Traktor to close for a batch whose every op was taken out of the queue', async () => {
+    const file = await onDisk(doc)
+    const ensureClosed = vi.fn(async () => true)
+    const write = vi.fn(async () => null)
+    const wanted = [...asWanted(doc), { ms: 60000, kind: HOT_KINDS[2], color: 5 }]
+    const result = await applyTraktorBatch(file, [op(doc, wanted)], {
+      session,
+      ensureClosed,
+      stillQueued: () => false,
+      write,
+    })
+    expect(result).toMatchObject({
+      ok: true,
+      wrote: false,
+      outcomes: [{ id: 'op1', applied: false, reason: 'cancelled' }],
+    })
+    expect(ensureClosed).not.toHaveBeenCalled()
+    expect(write).not.toHaveBeenCalled()
   })
 
   it('drops cue H, which has no Traktor button, and says so', async () => {
@@ -506,6 +556,112 @@ describe('applyTraktorBatch', () => {
     const after = await readFile(file, 'utf8')
     expect(after).toContain('<STEMS STEMS="y">')
     expect(after).not.toContain('START="92674.606740"')
+  })
+})
+
+describe('working a Traktor batch out', () => {
+  // On the main process, working out a batch of 8.000 new tracks over the collection froze
+  // Surco for minutes; the collection thread does it while the app stays responsive.
+  it('hands the collection thread what it read and again what Traktor saved on quitting', async () => {
+    const doc = nml([GRID, AUTOGRID, LOAD, BLUE])
+    const file = await onDisk(doc)
+    const savedByTraktor = doc.replace('<STEMS STEMS="x">', '<STEMS STEMS="y">')
+    const plans = vi.mocked(runTraktorBatchPlan)
+    plans.mockClear()
+    const result = await applyTraktorBatch(
+      file,
+      [
+        op(
+          doc,
+          asWanted(doc).filter((c) => c.id !== '3'),
+        ),
+      ],
+      {
+        session,
+        ensureClosed: async () => {
+          await writeFile(file, savedByTraktor)
+          return true
+        },
+        write: async (path, text) => {
+          await writeFile(path, text)
+          return null
+        },
+      },
+    )
+    expect(result).toMatchObject({ ok: true, wrote: true })
+    expect(plans.mock.calls.map(([text]) => text)).toEqual([doc, savedByTraktor])
+  })
+})
+
+// The batch is worked out on the collection thread, so time passes between reading the
+// collection and replacing it. A save landing in that gap (Traktor, another Surco write) must
+// never be overwritten with a collection worked out on what was there before it.
+describe('a save landing while the batch is worked out', () => {
+  it('works the batch out again on what was saved, and keeps both', async () => {
+    const doc = nml([GRID, AUTOGRID, LOAD, BLUE])
+    const file = await onDisk(doc)
+    const savedMeanwhile = doc.replace('<STEMS STEMS="x">', '<STEMS STEMS="saved meanwhile">')
+    const plans = vi.mocked(runTraktorBatchPlan)
+    const real = plans.getMockImplementation()
+    if (!real) throw new Error('no plan')
+    let calls = 0
+    plans.mockImplementation(async (...args) => {
+      const planned = await real(...args)
+      if (++calls === 2) await writeFile(file, savedMeanwhile)
+      return planned
+    })
+    try {
+      const result = await applyTraktorBatch(
+        file,
+        [
+          op(
+            doc,
+            asWanted(doc).filter((c) => c.id !== '3'),
+          ),
+        ],
+        { session, ensureClosed: async () => true },
+      )
+      expect(result).toMatchObject({ ok: true, wrote: true })
+      const written = await readFile(file, 'utf8')
+      expect(written).toContain('STEMS="saved meanwhile"')
+      expect(read(written)?.cues.map((c) => c.id)).not.toContain('3')
+    } finally {
+      plans.mockImplementation(real)
+    }
+  })
+
+  // Traktor is closed by then: the ops wait for the next try under the reason the watch
+  // retries on, and the log says why, since that reason names the program being open.
+  it('leaves the ops queued and logs it when the collection keeps changing under every try', async () => {
+    const doc = nml([GRID, AUTOGRID, LOAD, BLUE])
+    const file = await onDisk(doc)
+    const plans = vi.mocked(runTraktorBatchPlan)
+    const real = plans.getMockImplementation()
+    if (!real) throw new Error('no plan')
+    let calls = 0
+    plans.mockImplementation(async (...args) => {
+      const planned = await real(...args)
+      await writeFile(file, doc.replace('<STEMS STEMS="x">', `<STEMS STEMS="save ${++calls}">`))
+      return planned
+    })
+    const warn = vi.spyOn(log, 'warn')
+    try {
+      const result = await applyTraktorBatch(
+        file,
+        [
+          op(
+            doc,
+            asWanted(doc).filter((c) => c.id !== '3'),
+          ),
+        ],
+        { session, ensureClosed: async () => true },
+      )
+      expect(result).toEqual({ ok: false, reason: 'rekordbox-running' })
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('kept changing'))
+    } finally {
+      plans.mockImplementation(real)
+      warn.mockRestore()
+    }
   })
 })
 

@@ -6,7 +6,9 @@ import { quantizePoints } from '../../../shared/cueBeats'
 import { type DraftContext, reduceDraft, startDraft } from '../../../shared/cueDraft'
 import { MIX_IN, normalizeCueFlows } from '../../../shared/cueFlows'
 import { ALL_SLOTS } from '../../../shared/cueRules'
+import { type GridReviews, gridReviewKey, reviewedAudioOf } from '../../../shared/gridReview'
 import type { LibraryTracks, TrackCues } from '../../../shared/types'
+import { gridReviewsQuery } from '../hooks/useGridReviews'
 import { trackCuesQuery } from '../hooks/useTrackCues'
 import { installApi } from '../test/api'
 import {
@@ -127,6 +129,138 @@ describe('saving every pending draft on quit, with no editor open', () => {
     await expect(saveAllCueDrafts(client, SETTINGS)).resolves.toEqual({ ok: true })
     expect(savedIds(save)).toEqual(['engine:7'])
     expect([...unsavedCueTracks()]).toEqual(['103'])
+  })
+
+  // Music After Death: its analysis sits 132 ms off the file. What the DJ placed there by ear is
+  // on today's audio and the cues he did not touch stay as rekordbox has them: his save goes
+  // through. What Surco would write by itself waits until he relocates or reviews it.
+  describe('on a track whose analysis sits a few frames off its file', () => {
+    const shifted: TrackCues = {
+      ...READ,
+      contentId: '104',
+      analysisMs: 389_170,
+      fileMs: 389_302,
+      format: 'lossless',
+    }
+    const reviewedOn = (read: TrackCues) =>
+      ({
+        entries: [],
+        accepted: {},
+        audioReviewed: {
+          [gridReviewKey({ collection: '', contentId: '104' })]: reviewedAudioOf(read),
+        },
+      }) satisfies GridReviews
+
+    it("saves the DJ's draft with the rest", async () => {
+      const { save, client } = setup()
+      keep('104', '/m/a.wav')
+      keep('engine:7', '/m/b.wav')
+      client.setQueryData(trackCuesQuery('104').queryKey, shifted)
+      await expect(saveAllCueDrafts(client, SETTINGS)).resolves.toEqual({ ok: true })
+      expect(savedIds(save)).toEqual(['104', 'engine:7'])
+    })
+
+    it('writes no flow onto it as a twin until the DJ reviewed it on this file and analysis', async () => {
+      const { save, client } = setup({ twins: { '/m/a.wav': { rekordbox: '104' } } })
+      client.setQueryData(trackCuesQuery('104').queryKey, shifted)
+      const flowOnto = async () => {
+        save.mockClear()
+        keep('engine:7', '/m/a.wav', flowPlaced())
+        await saveCueDrafts(
+          client,
+          SETTINGS,
+          () => true,
+          () => true,
+        )
+        return savedIds(save)
+      }
+      expect(await flowOnto()).toEqual(['engine:7'])
+      client.setQueryData(gridReviewsQuery.queryKey, reviewedOn({ ...shifted, fileMs: 389_340 }))
+      expect(await flowOnto()).toEqual(['engine:7'])
+      client.setQueryData(
+        gridReviewsQuery.queryKey,
+        reviewedOn({ ...shifted, analysisMs: 389_100 }),
+      )
+      expect(await flowOnto()).toEqual(['engine:7'])
+      client.setQueryData(gridReviewsQuery.queryKey, reviewedOn(shifted))
+      expect(await flowOnto()).toEqual(['104', 'engine:7'])
+    })
+
+    // Relocated onto today's audio, the DJ's flow on it is the DJ's own and goes on to its twins,
+    // each placed on that twin's own breaks. A twin that holds a draft of its own, relocated or
+    // not, takes a flow from another only when the DJ chose to overwrite it.
+    it('carries the flow of a relocated draft onto its twins', async () => {
+      const { save, client } = setup({ twins: { '/m/a.wav': { engine: 'engine:7' } } })
+      client.setQueryData(trackCuesQuery('104').queryKey, shifted)
+      keep('104', '/m/a.wav', { ...flowPlaced(), relocated: [{ fromMs: 0, shiftMs: 132 }] })
+      await saveCueDrafts(
+        client,
+        SETTINGS,
+        (id) => id === '104',
+        () => true,
+      )
+      expect(savedIds(save)).toEqual(['104', 'engine:7'])
+    })
+
+    // The save writes no wave yet, so the lengths still disagree once it is taken: the track is
+    // answered on the audio it was relocated on, or the editor would offer to relocate it again.
+    it('answers a relocated track the program took on its file and analysis, and no other', async () => {
+      const { api, client } = setup()
+      const answerRelocated = vi.fn<Api['cues']['answerRelocated']>(async () => true)
+      api.cues.answerRelocated = answerRelocated
+      api.cues.trackCues = vi.fn<Api['cues']['trackCues']>(async (id) =>
+        id === '104'
+          ? { ...shifted, cues: [{ id: 'x', ms: 1000, kind: 1, color: 22 }] }
+          : { ...READ, contentId: id },
+      )
+      client.setQueryData(trackCuesQuery('104').queryKey, shifted)
+      client.setQueryData(trackCuesQuery('105').queryKey, { ...shifted, contentId: '105' })
+      keep('104', '/m/a.wav', { ...handPlaced(), relocated: [{ fromMs: 0, shiftMs: 132 }] })
+      keep('105', '/m/b.wav', { ...handPlaced(), relocated: [{ fromMs: 0, shiftMs: 132 }] })
+      keep('engine:7', '/m/c.wav')
+      // Answered before the save resolves: on quit the app goes as soon as it does.
+      await saveAllCueDrafts(client, SETTINGS)
+      expect(answerRelocated).toHaveBeenCalledWith(
+        { collection: '', contentId: '104' },
+        reviewedAudioOf(shifted),
+      )
+      expect(answerRelocated).toHaveBeenCalledOnce()
+    })
+
+    // Without the read it was relocated on, which audio to answer is not known: the track is
+    // left unanswered, and that leaves a trace.
+    it('logs a relocated track saved with no read to answer it on', async () => {
+      const { api, client } = setup()
+      const answerRelocated = vi.fn<Api['cues']['answerRelocated']>(async () => true)
+      const logError = vi.fn<Api['logError']>()
+      api.cues.answerRelocated = answerRelocated
+      api.logError = logError
+      api.cues.trackCues = vi.fn<Api['cues']['trackCues']>(async (id) => ({
+        ...READ,
+        contentId: id,
+        cues: [{ id: 'x', ms: 1000, kind: 1, color: 22 }],
+      }))
+      keep('106', '/m/a.wav', { ...handPlaced(), relocated: [{ fromMs: 0, shiftMs: 132 }] })
+      await saveAllCueDrafts(client, SETTINGS)
+      expect(answerRelocated).not.toHaveBeenCalled()
+      expect(logError).toHaveBeenCalledWith(expect.stringContaining('106'))
+    })
+
+    // Relocated, the draft sits on today's audio and its save writes today's wave under it: the
+    // analysis is of the file again. Not relocated, the DJ's draft on it waits.
+    it('saves a relocated draft of a track analysed on another audio altogether, and not one that was not relocated', async () => {
+      const { save, client } = setup()
+      keep('104', '/m/a.wav', { ...handPlaced(), relocated: [{ fromMs: 0, shiftMs: 132 }] })
+      keep('105', '/m/b.wav', handPlaced())
+      client.setQueryData(trackCuesQuery('104').queryKey, { ...shifted, fileMs: 411_340 })
+      client.setQueryData(trackCuesQuery('105').queryKey, {
+        ...shifted,
+        contentId: '105',
+        fileMs: 411_340,
+      })
+      await saveAllCueDrafts(client, SETTINGS)
+      expect(savedIds(save)).toEqual(['104'])
+    })
   })
 
   // Main refuses a write into an analysis of another audio whatever the page knew: the track

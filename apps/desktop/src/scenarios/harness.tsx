@@ -1068,6 +1068,10 @@ function notWiredCues(op: string): never {
   throw new Error(`scenario: window.api.cues.${op} is not wired`)
 }
 
+function notWiredTransfer(op: string): never {
+  throw new Error(`scenario: window.api.transfer.${op} is not wired`)
+}
+
 function wiredCues(): CuesApi {
   return {
     trackCues: async () => null,
@@ -1075,6 +1079,7 @@ function wiredCues(): CuesApi {
     silentCues: async () => ({}),
     waveDetail: async () => null,
     waveFine: () => notWiredCues('waveFine'),
+    analysisShift: async () => null,
     dropInput: async () => null,
     twins: () => notWiredCues('twins'),
     auditionLead: async () => 0,
@@ -1084,6 +1089,7 @@ function wiredCues(): CuesApi {
     gridAudit: () => notWiredCues('gridAudit'),
     queued: async () => null,
     undo: async () => {},
+    answerRelocated: async () => false,
     save: async () => ({ skipped: [] }),
     settle: async () => {},
     saveComments: async () => ({ failed: [], unwritten: [] }),
@@ -1142,6 +1148,14 @@ function scenarioApi(
       rank: async () => [],
       fit: async () => ({ seedVocal: null, rows: [] }),
     },
+    // App listens for transfer events on mount; no scenario takes tracks to another program.
+    transfer: {
+      plan: () => notWiredTransfer('plan'),
+      start: () => notWiredTransfer('start'),
+      undo: () => notWiredTransfer('undo'),
+      forget: () => notWiredTransfer('forget'),
+      onEvent: () => () => {},
+    },
     rowWaves: async () => ({}),
     prewarmPlayback: () => {},
     checkZoom: () => {},
@@ -1172,6 +1186,7 @@ function scenarioApi(
       add: async () => true,
       remove: async () => true,
       accept: async () => true,
+      reviewAudio: async () => true,
       replace: async () => true,
       onChanged: () => () => {},
     },

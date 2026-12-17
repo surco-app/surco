@@ -9,7 +9,9 @@ import { reduceDraft, startDraft, wantedOfDraft } from '../../../shared/cueDraft
 import { MIX_IN, MIX_IN_32, normalizeCueFlows } from '../../../shared/cueFlows'
 import type { CueProfile } from '../../../shared/cueProfile'
 import { ALL_SLOTS } from '../../../shared/cueRules'
+import { type GridReviews, gridReviewKey, reviewedAudioOf } from '../../../shared/gridReview'
 import type { QueuedCues, TrackCues } from '../../../shared/types'
+import { gridReviewsQuery } from '../hooks/useGridReviews'
 import { installApi } from '../test/api'
 import { acceptAutoMarks, autoMarkTracks, clearCueDrafts } from './cueAutoMark'
 import {
@@ -50,6 +52,14 @@ const READ: TrackCues = {
   fingerprint: 'f0',
   gridFingerprint: '',
 }
+
+// 132 ms between the AIFF and its analysis, out of the ±20 ms of a lossless file.
+const SHIFTED = { analysisMs: 389_170, fileMs: 389_302, format: 'lossless' as const }
+const reviewedOn = (contentId: string, read: TrackCues): GridReviews => ({
+  entries: [],
+  accepted: {},
+  audioReviewed: { [gridReviewKey({ collection: '', contentId })]: reviewedAudioOf(read) },
+})
 
 afterEach(resetCueSession)
 
@@ -146,6 +156,19 @@ describe('Auto marcar over several tracks', () => {
     await autoMarkTracks(client, ['104'])
     expect(autoMarkOf('104')).toEqual({ kind: 'unanalysed' })
     expect(dropProposals).not.toHaveBeenCalled()
+  })
+
+  // Music After Death: edited after rekordbox analysed it, its analysis sits 132 ms off the file,
+  // and breaks found on that grid would be marked off the music.
+  it('says a track has no analysis when it sits a few frames off its file, until the DJ reviews it there', async () => {
+    const shifted = { ...READ, contentId: '104', ...SHIFTED }
+    const { client } = setup({ reads: { '104': shifted } })
+    await autoMarkTracks(client, ['104'])
+    expect(autoMarkOf('104')).toEqual({ kind: 'unanalysed' })
+    expect(dropProposals).not.toHaveBeenCalled()
+    client.setQueryData(gridReviewsQuery.queryKey, reviewedOn('104', shifted))
+    await autoMarkTracks(client, ['104'])
+    expect(autoMarkOf('104')).toEqual(proposed(bar(64), bar(128)))
   })
 
   // A file whose header gives no length (a VBR MP3 with no frame count) is rare, and Auto
@@ -398,6 +421,17 @@ describe('accepting Auto marcar over several tracks', () => {
     const { client } = setup({ reads })
     await autoMarkTracks(client, ['104'])
     reads['104'] = { ...reads['104'], analysisMs: 389_170, fileMs: 411_340 }
+    await client.invalidateQueries()
+
+    expect(await acceptAutoMarks(client, [target('104')], settings(MIX_IN.id))).toBe(0)
+    expect([...unsavedCueTracks()]).toEqual([])
+  })
+
+  it('places nothing for a track known since to sit a few frames off its file', async () => {
+    const reads: Record<string, TrackCues> = { '104': { ...READ, contentId: '104' } }
+    const { client } = setup({ reads })
+    await autoMarkTracks(client, ['104'])
+    reads['104'] = { ...reads['104'], ...SHIFTED }
     await client.invalidateQueries()
 
     expect(await acceptAutoMarks(client, [target('104')], settings(MIX_IN.id))).toBe(0)

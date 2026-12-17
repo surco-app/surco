@@ -8,13 +8,15 @@ import {
   gridReviewKey,
   OTHER_AUDIO_ASIDE,
 } from '../../../shared/gridReview'
-import { type AudioLengths, analysedOtherAudio } from '../../../shared/otherAudio'
+import { analysedOtherAudio, shiftedAudio } from '../../../shared/otherAudio'
 import { gridReviewsQuery } from '../hooks/useGridReviews'
+import { trackCuesQuery } from '../hooks/useTrackCues'
 import { forgetGridAdjust, type GridBefore, undoGridAdjusts } from './cueSession'
 import type { TwinSettings } from './cueTwins'
 import { worstMsOf } from './gridAdjust'
 import { type CollectionSettings, type GridReviewsHere, gridReviewsHere } from './gridCollection'
 import { gridTaken, type PutBack, putGridsBack } from './putGridsBack'
+import { reviewShiftedAudio, type ShiftedRead } from './shiftedAudioHeld'
 
 export type Adjusted = GridReviewEntry & { state: { kind: 'adjusted' } }
 
@@ -54,11 +56,19 @@ const changed = (client: QueryClient): Promise<void> =>
 
 // Reviewed on a grid Surco set aside is the DJ taking it as it is, so that grid is kept as
 // accepted. One Surco adjusted already measures fine: its entry is closed and nothing else.
+// One set aside for sitting a few frames off its file is the DJ taking that audio as it is:
+// the file and analysis are kept, and the grid stays the batch's to work.
 export async function reviewGrid(
   client: QueryClient,
   entry: GridReviewEntry,
   gridFingerprint: string,
 ): Promise<void> {
+  if (entry.state.kind === 'aside' && entry.state.reason.kind === 'shiftedAudio') {
+    const read = await client.fetchQuery(trackCuesQuery(entry.contentId)).catch(() => null)
+    // Which audio was reviewed has to be known: unread, the track stays to review.
+    if (!read?.analysisMs || !read.fileMs) return
+    return reviewShiftedAudio(client, entry, read)
+  }
   if (isAdjusted(entry)) await window.api.gridReviews.remove([refOf(entry)])
   else await window.api.gridReviews.accept(refOf(entry), gridFingerprint)
   // Nor is it waiting any longer among what the batch of this session left to look at.
@@ -160,10 +170,25 @@ export async function rejudgeAside(
   entry: GridReviewEntry,
   check: GridCheck | null,
   toleranceMs: number,
-  lengths: AudioLengths = {},
+  lengths: ShiftedRead = {},
 ): Promise<void> {
   if (entry.state.kind !== 'aside') return
   const { reason } = entry.state
+  // Done once the analysis spans the file: relocated and saved, or analysed again in the
+  // program. Told only with the format of the same read. Become another audio altogether, it
+  // is told as that below.
+  if (reason.kind === 'shiftedAudio' && check?.kind !== 'otherAudio') {
+    const { analysisMs, fileMs, format } = lengths
+    if (
+      analysisMs &&
+      fileMs &&
+      format &&
+      !analysedOtherAudio(lengths) &&
+      !shiftedAudio({ analysisMs, fileMs, format })
+    )
+      await window.api.gridReviews.replace(entry, null)
+    return
+  }
   // The entry asked for one thing, a new analysis in the program. It is done only when both
   // lengths are known and agree: a file with no length of Surco's yet is merely not told apart.
   if (reason.kind === 'otherAudio') {

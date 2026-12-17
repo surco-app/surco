@@ -3793,7 +3793,10 @@ vista previa se dibujan en contorno del color del cue, nunca rellenas (`CueWave.
 
 **Auto marcar** (nuevo en v1.10.0). Propone dónde rompe la pista a partir del análisis de
 rekordbox y la rejilla, y dibuja
-lo que pondría el flujo. Las propuestas viven en la misma caja que el botón «Auto marcar», igual
+lo que pondría el flujo. Desde el 17/12 pulsarlo coloca en el borrador todo lo que encuentra,
+seguro y dudoso, por el mismo camino que «Aceptar», y un solo ⌘Z lo deshace con la rejilla; solo
+esperan respuesta las propuestas que llegan solas, al abrir una pista sin cues o dejadas por el
+lote, y las que «Aceptar» no puede colocar (`pressFound`, `CuesSection.tsx`). Las propuestas viven en la misma caja que el botón «Auto marcar», igual
 plegado y a pantalla completa: el destello con la cifra, «Aceptar» (✓ relleno, primero y el más
 grande, porque se deshace con ⌘Z) y «Quitar propuestas» (✕ tenue y menor, porque no se deshace;
 quitar de una en una es el ✕ grande de cada etiqueta en la onda), con cuántas son

@@ -1,3 +1,4 @@
+import type { TransferRequest } from '../../../shared/transferPlan'
 import type { SourceNode, UsbProgram } from '../../../shared/types'
 import type { ActiveModal } from '../hooks/useOverlays'
 import type { FillTarget } from '../hooks/useSessionRun'
@@ -21,6 +22,11 @@ export type PasteTracklistOpening = {
   create: boolean
 }
 
+export type TransferOpening = {
+  request: TransferRequest
+  nodes: SourceNode[]
+}
+
 export type SessionWizardOpening = {
   parentId: string
   adjust: boolean
@@ -35,6 +41,7 @@ export interface OverlayLayers {
   usbModal: UsbOpening | null
   pasteTracklist: PasteTracklistOpening | null
   sessionWizard: SessionWizardOpening | null
+  transferModal: TransferOpening | null
 }
 
 export interface OverlayOpen {
@@ -50,6 +57,7 @@ export function overlayOpenOf({
   usbModal,
   pasteTracklist,
   sessionWizard,
+  transferModal,
 }: OverlayLayers): OverlayOpen {
   const overlayOpen =
     activeModal !== null ||
@@ -57,7 +65,8 @@ export function overlayOpenOf({
     review !== null ||
     usbModal !== null ||
     pasteTracklist !== null ||
-    sessionWizard !== null
+    sessionWizard !== null ||
+    transferModal !== null
   return { overlayOpen }
 }
 

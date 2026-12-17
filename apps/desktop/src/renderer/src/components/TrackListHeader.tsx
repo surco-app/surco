@@ -284,9 +284,9 @@ function RenumberMenu({
 
 // Over the covers a «#» gives back the playlist's own order, as the first column of rekordbox
 // does: it is the DJ's set, and once a column had sorted the list nothing went back to it. It sits
-// over the row numbers, not over the covers. The cover, type and deck columns have no name: the
+// over the row numbers, not over the covers. The cover and type columns have no name: the
 // type's icon says what it is. The figures are right-aligned in the rows, so their names are too.
-const UNNAMED: ReadonlySet<PlayerColumnId> = new Set<PlayerColumnId>(['cover', 'type', 'deck'])
+const UNNAMED: ReadonlySet<PlayerColumnId> = new Set<PlayerColumnId>(['cover', 'type'])
 const RIGHT_ALIGNED: ReadonlySet<PlayerColumnId> = new Set<PlayerColumnId>([
   'order',
   'year',

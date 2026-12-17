@@ -1,4 +1,4 @@
-import { Clock } from 'lucide-react'
+import { Clock, Loader2 } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -67,7 +67,15 @@ export function RekordboxQueuePill({
         }}
         className="press flex items-center gap-1.5 rounded-full border border-[var(--color-line-strong)] px-2.5 py-1 text-xs text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg"
       >
-        <Clock className="h-3 w-3" aria-hidden="true" />
+        {state.writing && !state.halted ? (
+          <Loader2
+            data-testid={`${testid}-pill-writing`}
+            className="h-3 w-3 animate-spin motion-reduce:animate-none"
+            aria-hidden="true"
+          />
+        ) : (
+          <Clock data-testid={`${testid}-pill-waiting`} className="h-3 w-3" aria-hidden="true" />
+        )}
         {text}
       </button>
       {open && (

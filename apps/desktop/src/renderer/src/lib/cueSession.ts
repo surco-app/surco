@@ -49,6 +49,7 @@ export type GridAdjust =
         | { kind: 'unsaved' }
         | { kind: 'locked' }
         | { kind: 'otherAudio' }
+        | { kind: 'shiftedAudio' }
     }
   | { kind: 'unmeasured' }
 
@@ -63,6 +64,16 @@ const drafts = new Map<
   string,
   { draftKey: string; value: CueDraft; target: CueSaveTarget; base: QueuedCues | null }
 >()
+// Tracks whose kept draft the program refused to save. It lasts as long as the draft: saved
+// or discarded, there is nothing left that it turned down.
+const refusedSaves = new Set<string>()
+// A Save all still writing or checking its tracks. It outlasts the editor that started it,
+// which mounts anew once the open track reads as saved, and every editor waits for it. Told
+// only to the editors: the App listens to the drafts and would repaint for nothing.
+let savingAll = false
+// Bumped by every reset, so work begun in a session that is gone lands nothing in the new one.
+let generation = 0
+const savingAllListeners = new Set<() => void>()
 let marks: ReadonlyMap<string, AutoMark> = new Map()
 const answeredAutoMarks = new Set<string>()
 let adjusts: ReadonlyMap<string, GridAdjust> = new Map()
@@ -137,6 +148,10 @@ export function cueDraftKey(
   return `${contentId}|${fingerprint}|${JSON.stringify(queued)}`
 }
 
+// The key a track's kept draft was kept under, whatever the track holds now.
+export const keptDraftKey = (contentId: string): string | undefined =>
+  drafts.get(contentId)?.draftKey
+
 export function keptDraft(contentId: string, draftKey: string): CueDraft | undefined {
   const kept = drafts.get(contentId)
   return kept?.draftKey === draftKey ? kept.value : undefined
@@ -179,6 +194,10 @@ export function keepDrafts(
 
 export function keptOnSurcoGrid(contentId: string): boolean {
   return drafts.get(contentId)?.target.provisional === true
+}
+
+export function keptRelocated(contentId: string): boolean {
+  return drafts.get(contentId)?.value.relocated !== undefined
 }
 
 // The id the library gave each cue of a queued save once it wrote it, or null when what the
@@ -284,8 +303,41 @@ export function keepAutoTold(contentId: string, told: AutoTold): void {
   autoTold.set(contentId, told)
 }
 
+export function keepSavingAll(running: boolean): void {
+  if (savingAll === running) return
+  savingAll = running
+  for (const listener of savingAllListeners) listener()
+}
+
+export const savingAllNow = (): boolean => savingAll
+
+export const cueSessionGeneration = (): number => generation
+
+function subscribeSavingAll(listener: () => void): () => void {
+  savingAllListeners.add(listener)
+  return () => savingAllListeners.delete(listener)
+}
+
+export function useSavingAll(): boolean {
+  return useSyncExternalStore(subscribeSavingAll, savingAllNow)
+}
+
+export function keepCueSaveRefused(contentId: string): void {
+  if (refusedSaves.has(contentId)) return
+  refusedSaves.add(contentId)
+  notify()
+}
+
+export function useCueSaveRefused(contentId: string): boolean {
+  return useSyncExternalStore(
+    subscribeCueDrafts,
+    () => refusedSaves.has(contentId) && drafts.has(contentId),
+  )
+}
+
 export function forgetDraft(contentId: string): void {
   autoGridPressed.delete(contentId)
+  refusedSaves.delete(contentId)
   if (drafts.delete(contentId)) changed()
 }
 
@@ -293,6 +345,7 @@ export function forgetDrafts(contentIds: string[]): void {
   let removed = false
   for (const contentId of contentIds) {
     autoGridPressed.delete(contentId)
+    refusedSaves.delete(contentId)
     if (drafts.delete(contentId)) removed = true
   }
   if (removed) changed()
@@ -424,6 +477,9 @@ export function onCueSessionReset(reset: () => void): void {
 export function resetCueSession(): void {
   for (const reset of resets) reset()
   drafts.clear()
+  refusedSaves.clear()
+  generation++
+  keepSavingAll(false)
   autoGridPressed.clear()
   autoTold.clear()
   playheads.clear()

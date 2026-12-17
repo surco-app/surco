@@ -824,12 +824,12 @@ function TempoColumn({
       </button>
       <Slot
         testid="mix-bpm"
-        widest={formatFixed(888.88, 2, i18n.language)}
+        widest={formatFixed(888.8, 1, i18n.language)}
         className="relative justify-items-center text-xl leading-6 font-semibold tracking-[-0.02em] text-fg"
       >
         {deck.liveBpm !== undefined && (
           <span data-testid="mix-bpm" className="col-start-1 row-start-1">
-            {formatFixed(deck.liveBpm, 2, i18n.language)}
+            {formatFixed(deck.liveBpm, 1, i18n.language)}
           </span>
         )}
         {noBpm && (

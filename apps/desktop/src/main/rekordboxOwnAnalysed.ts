@@ -362,8 +362,8 @@ export function withOwnAnalyses(
   // the next settle when rekordbox closes or Surco starts. A save of cues alone keeps it.
   return async (collectionPath, ops, ensureClosed, stillQueued) => {
     const result = await withAnalyses(collectionPath, ops, ensureClosed, stillQueued)
-    if (!result.ok) return result
-    const applied = new Set(result.outcomes.filter((o) => o.applied).map((o) => o.id))
+    const outcomes = result.ok ? result.outcomes : (result.written ?? [])
+    const applied = new Set(outcomes.filter((o) => o.applied).map((o) => o.id))
     deps.list.forget(
       collectionPath,
       ops.flatMap((op) =>
@@ -409,8 +409,12 @@ function withOwnAnalysesOnly(
       ensureClosed,
       (id) => stillQueued(id) && (!ids.has(id) || deps.enabled()),
     )
-    if (!result.ok) return result
-    const outcomes = new Map(result.outcomes.map((o) => [o.id, o]))
+    // A batch that failed after some of its writes went in: those ops leave the queue as if
+    // it had gone through, and the rest stay queued with their folders.
+    const done = result.ok ? result.outcomes : (result.written ?? [])
+    if (done.length === 0 && !result.ok) return result
+    const outcomes = new Map(done.map((o) => [o.id, o]))
+    const leaving = result.ok ? given : new Set(outcomes.keys())
     // Remembered from where the write says each analysis it applied went, before the result is
     // returned and the folder released: read again later, the collection may be locked, or
     // Surco may quit first, and the track would be lost with its folder gone.
@@ -433,9 +437,9 @@ function withOwnAnalysesOnly(
     }
     void deps.turn(async () => {
       // Read in its turn: an analysis of the same file queued meanwhile needs the same folder.
-      // What the batch was given leaves the queue as soon as this returns.
-      const left = deps.queued().filter((op) => !given.has(op.id))
-      for (const op of analyses) await release(op.dir, left, deps.discard)
+      // What leaves the queue does so as soon as this returns.
+      const left = deps.queued().filter((op) => !leaving.has(op.id))
+      for (const op of analyses) if (leaving.has(op.id)) await release(op.dir, left, deps.discard)
     })
     return result
   }

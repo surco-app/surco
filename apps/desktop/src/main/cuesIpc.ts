@@ -5,6 +5,7 @@ import type { CueFlow } from '../shared/cueFlows'
 import { CUE_PROGRAMS, type CueProgram, type LibraryProgram, programOf } from '../shared/djProgram'
 import type { GridAudit, GridAuditPriority } from '../shared/gridAudit'
 import type { GridFit } from '../shared/gridEdit'
+import { isGridRef } from '../shared/gridReview'
 import { type AudioLengths, analysedOtherAudio } from '../shared/otherAudio'
 import type { CommentMode } from '../shared/phraseCount'
 import type {
@@ -19,10 +20,12 @@ import type {
   TrackCues,
 } from '../shared/types'
 import type { CueSource } from './cueSource'
+import type { GridReviewStore } from './gridReviewStore'
 import { rekordboxShareDir } from './rekordboxArtwork'
 import { completableOps } from './rekordboxCompleteOnClose'
 import { withCollection } from './rekordboxPlaylistsIpc'
 import type { ProvisionalList } from './rekordboxProvisional'
+import { answersOf, relocatedSave } from './relocatedAnswers'
 
 export function registerCuesIpc(host: {
   collection: () => string
@@ -37,6 +40,11 @@ export function registerCuesIpc(host: {
   sources: Record<CueProgram, CueSource | null>
   // Done once the applies a program's queue has started are over.
   settle?: (program: CueProgram) => Promise<void>
+  // What the DJ reviewed: the page answers a relocated save on its audio as soon as the
+  // program takes it, and whatever leaves the save unwritten takes that answer back
+  // (relocatedAnswers.ts) by what the track was answered on before it.
+  reviews?: Pick<GridReviewStore, 'list' | 'reviewAudio'>
+  reviewsChanged?: () => void
 }): {
   commentsWriting: () => boolean
   stopComments: () => Promise<void>
@@ -100,6 +108,9 @@ export function registerCuesIpc(host: {
     const source = sourceOf(contentId)
     return source ? source.waveDetail(contentId) : null
   })
+  ipcMain.handle('cues:analysisShift', async (_e, contentId: string) => {
+    return (await sourceOf(contentId)?.analysisShift?.(contentId, 'high')) ?? null
+  })
   ipcMain.handle('cues:waveFine', async (_e, contentId: string): Promise<FineWave | null> => {
     const source = sourceOf(contentId)
     return source ? source.fineWave(contentId) : null
@@ -156,13 +167,27 @@ export function registerCuesIpc(host: {
     const source = sourceOf(contentId)
     const op = source?.queue.cuesOp(contentId)
     if (!source || !op || (op.wanted === undefined && op.drops === undefined)) return null
-    const grid = op.grid ? { grid: op.grid, gridFingerprint: op.gridFingerprint } : {}
+    const grid = {
+      ...(op.grid ? { grid: op.grid, gridFingerprint: op.gridFingerprint } : {}),
+      ...(op.relocated ? { relocated: op.relocated } : {}),
+    }
     if (op.wanted) return { wanted: op.wanted, fingerprint: op.fingerprint, ...grid }
     return {
       wanted: await source.queuedWanted(contentId, op),
       fingerprint: op.fingerprint,
       ...grid,
     }
+  })
+  // The page answers a relocated save once it reads as taken, when the save may have left the
+  // queue already: applied, it wrote today's wave and the lengths agree; refused, there is
+  // nothing to keep. So the answer is kept only while the relocated save still waits, and
+  // nothing can leave it behind the save.
+  ipcMain.handle('cues:answerRelocated', (_e, ref: unknown, audio: unknown): boolean => {
+    if (!isGridRef(ref) || typeof audio !== 'string' || !host.reviews) return false
+    const op = queueOf(ref.contentId)?.cuesOp(ref.contentId)
+    if (!op || !relocatedSave(op) || !host.reviews.reviewAudio(ref, audio)) return false
+    host.reviewsChanged?.()
+    return true
   })
   ipcMain.handle('cues:undo', (_e, contentId: string) => {
     const queue = queueOf(contentId)
@@ -189,9 +214,13 @@ export function registerCuesIpc(host: {
           const program = programOf(req.contentId)
           if (!host.sources[program]) throw new Error(`${program} has no cue source`)
         }
+        // A draft relocated onto today's audio has its save write today's wave under it, so
+        // the analysis it goes into is of the file again. Only rekordbox's save writes it.
+        const writesWave = (r: SaveCuesRequest): boolean =>
+          programOf(r.contentId) === 'rekordbox' && relocatedSave(r)
         const other = restores
           ? new Set<string>()
-          : await otherAudioOf(asked.map((r) => r.contentId))
+          : await otherAudioOf(asked.filter((r) => !writesWave(r)).map((r) => r.contentId))
         if (host.closed?.()) throw new Error('Surco is quitting')
         const reqs = asked.filter((r) => !other.has(r.contentId))
         const targets = CUE_PROGRAMS.flatMap((program) => {
@@ -204,8 +233,19 @@ export function registerCuesIpc(host: {
             'cues',
             targets.map((t) => t.program),
           )
+        // Kept on the save from before the first of its relocated saves still queued: by a
+        // second one the store holds the answer the first gave.
+        const answered = (req: SaveCuesRequest): { answeredBefore?: Record<string, string> } => {
+          if (!relocatedSave(req) || !host.reviews) return {}
+          const queued = queueOf(req.contentId)?.cuesOp(req.contentId)
+          return {
+            answeredBefore: queued?.answeredBefore ?? answersOf(host.reviews.list(), req.contentId),
+          }
+        }
         for (const t of targets) {
-          t.queue.enqueue(t.mine.map((req) => ({ ...req, id: randomUUID(), kind: 'cues' })))
+          t.queue.enqueue(
+            t.mine.map((req) => ({ ...req, ...answered(req), id: randomUUID(), kind: 'cues' })),
+          )
           for (const req of t.mine)
             if (req.provisional && t.program === 'rekordbox')
               host.provisional.add({

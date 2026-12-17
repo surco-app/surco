@@ -13,6 +13,7 @@ function fakeSession(): SessionBackup {
     inRunFlush: vi.fn(),
     ensureForRun: vi.fn(),
     endRun: vi.fn(),
+    hold: vi.fn(),
     failed: () => new Set(),
   }
 }
@@ -47,6 +48,13 @@ function recorded() {
 }
 
 describe('moments', () => {
+  it('holds only the programs named', () => {
+    const sessions = fakeSessions()
+    createMoments(sessions).hold(['traktor'], true)
+    expect(sessions.traktor.hold).toHaveBeenCalledWith(true)
+    expect(sessions.rekordbox.hold).not.toHaveBeenCalled()
+  })
+
   it('begin fans out to every program so a review touching three libraries copies all three', () => {
     const sessions = fakeSessions()
     createMoments(sessions).begin('review')

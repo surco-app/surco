@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { HOT_KINDS, type WantedCue } from '../shared/cueRules'
+import { gridFingerprint } from '../shared/gridEdit'
 import { anlzFile, pqtzSection } from './anlzFixture'
 import { openRekordboxDb } from './rekordboxDb'
 import {
@@ -227,6 +228,75 @@ describe('cues operations', () => {
     expect(cuesOf(path).map((c) => c.id)).toEqual(['k'])
   })
 
+  // A DJ who set more hot cues than Surco's 8 in rekordbox itself (J and K) saw every save of
+  // the track refused, grid included, and the editor then showed the old grid as if saving had
+  // undone it. The limit is on what Surco adds, never on what the DJ already has.
+  const DJ_HOT = [1, 2, 3, 5, 6, 7, 8, 10, 11].map((kind, i) => ({
+    ID: `h${kind}`,
+    InMsec: bar(8 * i + 8),
+    Kind: kind,
+    ColorTableIndex: 1,
+  }))
+  const DJ_MEMORY = DJ_HOT.map((h) => ({ ...h, ID: `m${h.Kind}`, Kind: 0, ColorTableIndex: null }))
+  const keptAsTheyAre = (): WantedCue[] =>
+    [...DJ_MEMORY, ...DJ_HOT].map((c) => ({
+      id: c.ID,
+      ms: c.InMsec,
+      kind: c.Kind,
+      color: c.ColorTableIndex,
+    }))
+  const READ_GRID = BEATS.map((ms, i) => ({ ms, beat: (i % 4) + 1 }))
+  const withGrid = (path: string, wanted: WantedCue[]): CuesOp =>
+    op(path, {
+      wanted,
+      grid: { bpm: 120.5, anchorMs: 40 },
+      gridFingerprint: gridFingerprint(READ_GRID),
+    })
+
+  it("saves the grid of a track with the DJ's own 9 hot cues and keeps all nine, moved onto it", async () => {
+    const path = await collection([...DJ_MEMORY, ...DJ_HOT])
+    const wanted = keptAsTheyAre().map((c) => ({ ...c, ms: c.ms + 40 }))
+    const result = await applyRekordboxBatch(path, [withGrid(path, wanted)], deps())
+    expect(result.ok && result.outcomes[0]).toEqual({ id: 'c', applied: true, notices: [] })
+    expect(
+      cuesOf(path)
+        .filter((c) => c.kind !== 0)
+        .map((c) => [c.id, c.ms, c.kind]),
+    ).toEqual(DJ_HOT.map((h) => [h.ID, h.InMsec + 40, h.Kind]))
+  })
+
+  it("saves a grid alone on a track with the DJ's own 9 hot cues, as the cues stay as they were", async () => {
+    const path = await collection([...DJ_MEMORY, ...DJ_HOT])
+    const result = await applyRekordboxBatch(path, [withGrid(path, keptAsTheyAre())], deps())
+    expect(result.ok && result.outcomes[0]).toEqual({ id: 'c', applied: true, notices: [] })
+    expect(cuesOf(path)).toHaveLength(18)
+  })
+
+  it("still refuses a tenth hot cue Surco would add next to the DJ's nine", async () => {
+    const path = await collection([...DJ_MEMORY, ...DJ_HOT])
+    const wanted = [...keptAsTheyAre(), { ms: bar(100), kind: 9, color: 1 }]
+    const result = await applyRekordboxBatch(path, [withGrid(path, wanted)], deps())
+    expect(result.ok && result.outcomes[0].notices).toEqual([
+      { code: 'cues-too-many', track: 'Gowan' },
+    ])
+    expect(cuesOf(path)).toHaveLength(18)
+  })
+
+  it('still refuses taking a track with 7 hot cues to 9, as those two are hot cues Surco adds', async () => {
+    const seven = DJ_HOT.filter((h) => h.Kind !== 8 && h.Kind !== 11)
+    const path = await collection(seven)
+    const wanted = [
+      ...seven.map((c) => ({ id: c.ID, ms: c.InMsec, kind: c.Kind, color: 1 })),
+      { ms: bar(100), kind: 8, color: 1 },
+      { ms: bar(104), kind: 9, color: 1 },
+    ]
+    const result = await applyRekordboxBatch(path, [op(path, { wanted })], deps())
+    expect(result.ok && result.outcomes[0].notices).toEqual([
+      { code: 'cues-too-many', track: 'Gowan' },
+    ])
+    expect(cuesOf(path)).toHaveLength(7)
+  })
+
   it('refuses a malformed set as invalid instead of throwing, so the rest of the batch still lands', async () => {
     const path = await collection()
     const malformed = op(path, { id: 'bad', wanted: [null] as unknown as WantedCue[] })
@@ -420,12 +490,39 @@ describe('a batch over many tracks', () => {
       }),
     )
     const pause = vi.fn(async () => {})
-    const result = await applyRekordboxBatch(path, ops, { ...deps(), pause })
+    const result = await applyRekordboxBatch(path, ops, { ...deps(), pause, perWrite: 10_000 })
     expect(result.ok && result.wrote).toBe(true)
     expect(result.ok && result.outcomes.every((o) => o.applied)).toBe(true)
     expect(result.ok && result.outcomes.map((o) => o.id)).toEqual(ops.map((o) => o.id))
     expect([...before.values()].every((cues) => cues.length === 1)).toBe(true)
     expect([...liveOfAll(path).values()].every((cues) => cues.length === 0)).toBe(true)
     expect(pause).toHaveBeenCalledTimes(4)
+  })
+
+  // A cue save rewrites pages all over the encrypted collection, and committing 133 of them
+  // alone took over 100 ms: a batch of saves goes in smaller writes than one of new tracks.
+  it('writes fewer cue saves at a time than new tracks', async () => {
+    const path = await bigCollection()
+    const before = liveOfAll(path)
+    const ops = Array.from(
+      { length: 4 },
+      (_, i): CuesOp => ({
+        id: `c${i}`,
+        kind: 'cues',
+        contentId: idOf(i),
+        path: `/Volumes/Public/Music/Big ${i}.wav`,
+        label: `Big ${i}`,
+        wanted: [],
+        fingerprint: cueFingerprint(before.get(idOf(i)) ?? []),
+      }),
+    )
+    const writes = vi.fn()
+    const result = await applyRekordboxBatch(path, ops, {
+      ...deps(),
+      perWrite: 12,
+      onWrite: writes,
+    })
+    expect(result.ok && result.outcomes.every((o) => o.applied)).toBe(true)
+    expect(writes).toHaveBeenCalledTimes(2)
   })
 })

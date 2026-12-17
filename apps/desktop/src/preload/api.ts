@@ -2,6 +2,7 @@
 // index.ts is declared `const api: Api`, so a wrapper whose signature drifts from
 // this contract fails the main-side build instead of surfacing as a runtime IPC
 // mismatch — and the renderer (via index.d.ts) reads the very same shape.
+import type { OtherAudioShift } from '../shared/analysisShift'
 import type { CachedBatchHit, PeekableAnalyses } from '../shared/audioIpcContract'
 import type { DropInput } from '../shared/autoCue'
 import type { CueProfile, CueProfileRead, TasteTrack } from '../shared/cueProfile'
@@ -15,6 +16,7 @@ import type { GridRef, GridReviewEntry, GridReviews } from '../shared/gridReview
 import type { QuitApi } from '../shared/quitApi'
 import type { FitSounds, SimilarStatus } from '../shared/similar'
 import type { ToReviewEntry } from '../shared/toReview'
+import type { TransferApi } from '../shared/transferApi'
 import type {
   ActivityEvent,
   AppleMusicAddJob,
@@ -67,6 +69,7 @@ import type {
   RestoreResult,
   ReviewOutcome,
   ReviewWriteField,
+  RiseRequest,
   RowWaveRequest,
   SaveCommentRequest,
   SaveCuesRequest,
@@ -102,6 +105,7 @@ export interface CuesApi {
   silentCues: (contentIds: string[]) => Promise<Record<string, number>>
   waveDetail: (contentId: string) => Promise<Uint16Array | null>
   waveFine: (contentId: string) => Promise<FineWave | null>
+  analysisShift: (contentId: string) => Promise<OtherAudioShift | null>
   dropInput: (contentId: string) => Promise<DropInput | null>
   twins: (file: string) => Promise<LibraryTracks>
   auditionLead: (contentId: string) => Promise<number>
@@ -116,6 +120,8 @@ export interface CuesApi {
   ) => Promise<GridAudit | null>
   queued: (contentId: string) => Promise<QueuedCues | null>
   undo: (contentId: string) => Promise<void>
+  // Kept by main only while the relocated save still waits in the queue (cuesIpc.ts).
+  answerRelocated: (ref: GridRef, audio: string) => Promise<boolean>
   // restores: a grid put back or Auto's save undone, written even on another audio. The
   // tracks main told as analysed on another audio come back skipped, with nothing written.
   save: (reqs: SaveCuesRequest[], opts?: { restores?: boolean }) => Promise<CuesSaved>
@@ -140,6 +146,7 @@ export interface GridReviewsApi {
   add: (entries: GridReviewEntry[]) => Promise<boolean>
   remove: (refs: GridRef[]) => Promise<boolean>
   accept: (ref: GridRef, gridFingerprint: string) => Promise<boolean>
+  reviewAudio: (ref: GridRef, audio: string) => Promise<boolean>
   // Writes next, or takes the entry out, only while expected is still the entry held.
   replace: (expected: GridReviewEntry, next: GridReviewEntry | null) => Promise<boolean>
   onChanged: (cb: () => void) => () => void
@@ -343,6 +350,7 @@ export interface Api {
   dj: DjApi
   quit: QuitApi
   cues: CuesApi
+  transfer: TransferApi
   similar: SimilarApi
   djAppRunning: () => Promise<boolean>
   matchingPairs: () => Promise<[string, string][]>
@@ -355,6 +363,7 @@ export interface Api {
   removeMatchingPair: (a: string, b: string) => Promise<void>
   removeMatchingPairs: (pairs: [string, string][]) => Promise<void>
   rowWaves: (requests: RowWaveRequest[]) => Promise<Record<string, number[]>>
+  rises: (requests: RiseRequest[]) => Promise<Record<string, number>>
   rekordboxCountCompletable: () => Promise<number>
   cueProfile: () => Promise<CueProfileRead>
   learnCueProfile: () => Promise<CueProfile>

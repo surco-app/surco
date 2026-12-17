@@ -1,3 +1,4 @@
+import { measureOtherAudio, type OtherAudioShift } from '../shared/analysisShift'
 import { autoCue, type TasteTrack, type TunedTaste } from '../shared/autoCue'
 import type { ReplaceShift } from '../shared/replaceShift'
 import type { BpmResult, KeyResult, TrackCues, TrackMetadata } from '../shared/types'
@@ -12,9 +13,16 @@ import { prependFlacId3 } from './flacFinderCover'
 import { readGenreFrame, setGenreFrame } from './genreFrame'
 import { bandEnergiesDb } from './hfShelf'
 import { detectKey } from './musicalKey'
-import { type OwnAnalysisJob, type OwnAnalysisRun, runOwnAnalysis } from './ownAnalysis'
+import {
+  type OwnAnalysisJob,
+  type OwnAnalysisRun,
+  runAnalysisWaves,
+  runOwnAnalysis,
+} from './ownAnalysis'
 import { versionMatch } from './pairLag'
+import type { QueueOp } from './rekordboxQueueOps'
 import { type RekordboxReadName, runRekordboxRead } from './rekordboxReads'
+import type { AnalysisWaves } from './rekordboxWaveWrite'
 import { masterShiftOf, type ReplaceWindow, replaceShiftOf } from './replaceShiftMeasure'
 import { readSeratoTrackCues } from './seratoCues'
 import type { SeratoLibraryRoot } from './seratoLibrary'
@@ -46,6 +54,7 @@ import {
   writeTags,
 } from './tags'
 import { detectBpm } from './tempo'
+import { planTraktorBatch, type TraktorBatchPlan } from './traktorBatchPlan'
 import { runTraktorRead, type TraktorReadName } from './traktorReads'
 import type { VirtualdjRoot } from './virtualdjLibrary'
 import { runVirtualdjRead, type VirtualdjReadName } from './virtualdjReads'
@@ -61,6 +70,7 @@ export type WorkerJob =
   | { type: 'virtualdjRead'; roots: VirtualdjRoot[]; name: VirtualdjReadName; arg: unknown }
   | { type: 'engineRead'; dir: string; name: EngineReadName; arg: unknown }
   | { type: 'traktorRead'; file: string; bootVolume: string; name: TraktorReadName; arg: unknown }
+  | { type: 'traktorBatchPlan'; nml: string; ops: QueueOp[]; bootVolume: string; now: Date }
   | { type: 'fftBands'; slices: Uint8Array[]; specs: BandSpec[]; sampleRateHz: number }
   | { type: 'rekordboxRead'; path: string; key?: string; name: RekordboxReadName; arg: unknown }
   | { type: 'bpm'; pcm: Float32Array; sampleRate: number }
@@ -166,6 +176,9 @@ export type WorkerJob =
   // (ownAnalysisThread.ts), never in the shared pool, and the caller queues it through
   // analysisLimiter at 'low', so its decodes wait behind those of the track the user looks at.
   | ({ type: 'ownAnalysis' } & OwnAnalysisJob)
+  // The waveforms alone of a track relocated onto today's audio, saved by the DJ: one decode at
+  // the file's rate up to 48 kHz, and every waveform over it.
+  | ({ type: 'analysisWaves' } & OwnAnalysisJob)
   | { type: 'setTagFields'; file: string; changes: TagFieldChange[] }
   | { type: 'setSeratoMarkers'; file: string; payload: Uint8Array }
   | {
@@ -194,6 +207,8 @@ export type WorkerJob =
   | { type: 'tuneDrops'; tracks: TasteTrack[] }
   | { type: 'replaceShift'; head: ReplaceWindow | null; tail: ReplaceWindow | null }
   | { type: 'masterShift'; old: Float32Array; current: Float32Array }
+  // Up to 135 ms on a 10 min track under load, over the 100 ms the main process may block.
+  | { type: 'analysisShift'; was: Uint16Array; now: Uint16Array }
 
 export type WorkerJobResult =
   | Record<string, TrackCues | null>
@@ -222,6 +237,9 @@ export type WorkerJobResult =
   | ReplaceShift
   | Float32Array
   | OwnAnalysisRun
+  | AnalysisWaves
+  | TraktorBatchPlan
+  | OtherAudioShift
 
 export function runWorkerJob(job: WorkerJob): WorkerJobResult | Promise<WorkerJobResult> {
   switch (job.type) {
@@ -240,6 +258,8 @@ export function runWorkerJob(job: WorkerJob): WorkerJobResult | Promise<WorkerJo
         job.name,
         job.arg as never,
       ) as unknown as WorkerJobResult
+    case 'traktorBatchPlan':
+      return planTraktorBatch(job.nml, job.ops, job.bootVolume, job.now)
     case 'fftBands':
       return sliceLevels(job.slices, job.specs, job.sampleRateHz)
     case 'rekordboxRead':
@@ -263,6 +283,8 @@ export function runWorkerJob(job: WorkerJob): WorkerJobResult | Promise<WorkerJo
       return runCueWaveFine(job.input, job.ffmpegPath, job.sampleRate, job.channels, job.timeoutMs)
     case 'ownAnalysis':
       return runOwnAnalysis(job)
+    case 'analysisWaves':
+      return runAnalysisWaves(job)
     case 'killChannelScan':
       killScansFor(job.input)
       return null
@@ -288,6 +310,8 @@ export function runWorkerJob(job: WorkerJob): WorkerJobResult | Promise<WorkerJo
       return replaceShiftOf(job.head, job.tail)
     case 'masterShift':
       return masterShiftOf(job.old, job.current)
+    case 'analysisShift':
+      return measureOtherAudio(job.was, job.now)
     case 'clicks':
       return detectClicks(job.pcm, job.sampleRate)
     case 'waveformPeaks':

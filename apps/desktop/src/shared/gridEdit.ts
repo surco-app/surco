@@ -1,4 +1,5 @@
 import { nearestBeatMs } from './cueGrid'
+import { settleHalves } from './halfBeat'
 
 export interface GridZone {
   fromMs: number
@@ -325,10 +326,15 @@ function measuredSteady(fit: GridFit, follow: boolean): Stretch[] {
     ...fine,
     ...(fit.phases ?? []).filter((p) => !fine.some((f) => Math.abs(f.ms - p.ms) < reach)),
   ].sort((a, b) => a.ms - b.ms)
-  const read = measured.map((p) => ({
+  const raw = measured.map((p) => ({
     ms: p.ms,
-    d: offbeatFolded(p.firstMs - nearestOn(p.firstMs, fit.firstMs, period), period),
+    d: p.firstMs - nearestOn(p.firstMs, fit.firstMs, period),
   }))
+  // Folded one by one, kicks that come back 0.44 of a beat late after a pause read as the
+  // off-beat hats a few ms from the line, and Auto laid the part after the pause on the hats
+  // (Music After Death); settled by run, only a run level with its surroundings folds.
+  const settled = settleHalves(raw, period)
+  const read = raw.map((p, i) => ({ ms: p.ms, d: settled[i] }))
   return withoutExcursions(
     follow ? followed(read, period) : read.filter((p) => Math.abs(p.d) <= period / 8),
     HELD_OUTRO_BEATS * period,
@@ -340,21 +346,50 @@ function measuredSteady(fit: GridFit, follow: boolean): Stretch[] {
 // A reading is taken on, half a beat at a time, from either of the two heard just before it
 // while it lands within a jump of one, so one stray reading never breaks the drift. One that
 // lands nowhere near, as after a break where half a beat either way fits as well, is read on
-// its own and kept only near the line.
+// its own and kept only near the line, unless it opens a run that holds a new level (below).
 function followed(points: Stretch[], period: number): Stretch[] {
   const half = period / 2
   const out: Stretch[] = []
+  // A level holds only while it is heard: two scraps of misreadings at one level with a silence
+  // between them span the beats from first to last without anything holding it in between. The
+  // audit reads every eight beats and drops a window it is not sure of, so up to two readings
+  // missing in a row are no silence.
+  const heldUntil: number[] = []
+  for (let i = points.length - 1; i >= 0; i--) {
+    const next = points[i + 1]
+    heldUntil[i] =
+      next &&
+      Math.abs(next.d - points[i].d) <= JUMP_MS &&
+      next.ms - points[i].ms <= HELD_GAP_BEATS * period
+        ? heldUntil[i + 1]
+        : points[i].ms
+  }
+  // Kicks that come back after a pause 60 ms or 0.44 of a beat away carry on from nothing heard
+  // before, yet readings that hold that level among themselves for as long as the audit takes to
+  // warn of a displaced part are the music, not a misreading, unless the step to them is one
+  // jumpsBetween does not call a jump (below).
+  const opensLevel = (i: number) => {
+    const before = out.at(-1)
+    return (
+      heldUntil[i] - points[i].ms >= HELD_OUTRO_BEATS * period &&
+      (!before || jumpsBetween(before, points[i]))
+    )
+  }
+  // A reading settleHalves left on the other half is a jump of the music it already weighed by
+  // run: carried half a beat onto a reading before the pause it lands near the hats (Music
+  // After Death, 6 ms from the last kick before the pause), so it only carries at its own half.
   const carriedFrom = (back: number, p: Stretch) => {
     const before = out.at(-back)
     if (!before) return null
-    const d = p.d + Math.round((before.d - p.d) / half) * half
+    const turns = Math.abs(p.d) > period / 4 ? 0 : Math.round((before.d - p.d) / half)
+    const d = p.d + turns * half
     return Math.abs(d - before.d) <= back * JUMP_MS ? d : null
   }
-  for (const p of points) {
+  points.forEach((p, i) => {
     const d = carriedFrom(1, p) ?? carriedFrom(2, p)
     if (d !== null) out.push({ ms: p.ms, d })
-    else if (Math.abs(p.d) <= period / 8) out.push(p)
-  }
+    else if (Math.abs(p.d) <= period / 8 || opensLevel(i)) out.push(p)
+  })
   return out
 }
 
@@ -368,6 +403,9 @@ const JUMP_MS = 7
 const DRIFT_MS_PER_SECOND = 0.4
 const STEADY_GAP_MS = 4000
 
+// Across a long break a step no larger than a line carried through it strays by proves nothing:
+// it never opens a level in followed, so a drift before the break is never carried into
+// readings past an eighth of a beat after it (the owner's rule of 14/12).
 const jumpsBetween = (before: Stretch, after: Stretch): boolean =>
   Math.abs(after.d - before.d) >
   JUMP_MS + (DRIFT_MS_PER_SECOND * Math.max(0, after.ms - before.ms - STEADY_GAP_MS)) / 1000
@@ -378,6 +416,7 @@ const EDGE_STRETCHES = 5
 // The span of the eight windows the audit takes to warn of a displaced ending: what the list
 // lights up for, Auto has to be able to follow, or the warning never goes out.
 const HELD_OUTRO_BEATS = 56
+const HELD_GAP_BEATS = 24
 
 function withoutExcursions(points: Stretch[], heldOutroMs: number): Stretch[] {
   if (points.length === 0) return points
@@ -678,7 +717,11 @@ function solved(augmented: number[][]): number[] {
 // unheard a tempo may have bent far (Arnika, two minutes, ramping on both sides), so there the
 // kicks need not settle nor hold a level, only jump and miss. A line carried a minute into a
 // break strays with the noise of its readings, so the miss allowed there grows with the break:
-// Arnika misses by 168 ms, a steady track's noise by some 26 ms over 72 s. A master is spliced
+// Arnika misses by 168 ms, a steady track's noise by some 26 ms over 72 s. Music After Death
+// comes back 180 ms off after 20 s with its first reading 6 ms past the rest, and bending
+// through the pause left the last kicks before it 25-37 ms off: kicks that settle from the
+// second reading on step too, unless that first reading sits on the way from the level before
+// to the one after, as a ramp's do (Symbol). A master is spliced
 // once in a place: jumps a few readings apart are a tempo on the move, which the bends follow.
 const LONG_GAP_MS = 60000
 const MAX_CUTS = 48
@@ -689,6 +732,15 @@ function splicesOf(points: readonly Stretch[]): Cut[] {
   const settles = (i: number) => {
     const after = points.slice(i, i + EDGE_STRETCHES).map((p) => p.d)
     return Math.max(...after) - Math.min(...after) <= JUMP_MS
+  }
+  const settlesAfterOne = (i: number) => {
+    if (!settles(i + 1)) return false
+    const first = points[i].d
+    const from = levelOf(i - EDGE_STRETCHES, i)
+    const to = levelOf(i + 1, i + 1 + EDGE_STRETCHES)
+    const onTheWay =
+      Math.abs(first - to) > JUMP_MS && first >= Math.min(from, to) && first <= Math.max(from, to)
+    return !onTheWay
   }
   return points
     .slice(1)
@@ -704,7 +756,7 @@ function splicesOf(points: readonly Stretch[]): Cut[] {
       if (gap >= LONG_GAP_MS) return missed(JUMP_MS + (DRIFT_MS_PER_SECOND * gap) / 1000)
       return (
         Math.abs(levelOf(i, i + EDGE_STRETCHES) - levelOf(i - EDGE_STRETCHES, i)) > JUMP_MS &&
-        (gap <= STEADY_GAP_MS || (settles(i) && missed(JUMP_MS)))
+        (gap <= STEADY_GAP_MS || ((settles(i) || settlesAfterOne(i)) && missed(JUMP_MS)))
       )
     })
     .filter(({ i }, at, found) => {
@@ -741,8 +793,8 @@ function bentFit(points: readonly Stretch[], fitPeriod: number) {
 // One tempo laid where the readings asked for no cut must still hold every one of them within a
 // jump. A tempo heard 0.15 % fast folds its readings into short parts minutes apart, and the
 // single line through them landed half a beat off over the gaps; the grid the track had is the
-// better guess then. The readings are folded to a quarter beat, so this cannot see a grid half a
-// beat off everywhere (the bench's known gap `half-beat`).
+// better guess then. Each reading's offset from the grid is folded to a quarter beat, so this
+// cannot see a grid half a beat off everywhere (the bench's known gap `half-beat`).
 function holdsEvery(grid: EditableGrid, fit: GridFit, points: readonly Stretch[]): boolean {
   const fitPeriod = periodOf(fit.bpm)
   return points.every((p) => {
@@ -819,6 +871,7 @@ export function autoFitGrid(
       : nearestOn(heard, base.anchorMs, periodOf(base.bpm)))
   if (sideUnclear(off, fitPeriod)) return grid
   const beatAt = heard - off + offbeatFolded(off, fitPeriod)
+  const flip = beatAt - heard
   const first = {
     bpm: 60000 / lines[0].period,
     anchorMs: nearestOn(barFrom(bars, base, beatAt), beatAt, lines[0].period),
@@ -830,8 +883,10 @@ export function autoFitGrid(
     const period = periodOf(previous.bpm)
     const k = Math.round((startMs - previous.anchorMs) / period)
     const beatMs = previous.anchorMs + k * period
-    const near = nearestOn(beatMs, line.phaseAt(beatMs), fitPeriod)
-    const fromMs = beatMs + offbeatFolded(near - beatMs, fitPeriod)
+    // Each zone keeps the half the first one was put on against the kicks, and steps as far
+    // as its line does: the readings are settled by run, so a step past a quarter beat is a
+    // jump of the music (Music After Death, 0.44 of a beat) and folding it lays the hats.
+    const fromMs = nearestOn(beatMs, line.phaseAt(beatMs) + flip, fitPeriod)
     const zone = {
       fromMs,
       bpm: 60000 / line.period,

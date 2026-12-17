@@ -1,18 +1,19 @@
 import type { QueryClient } from '@tanstack/react-query'
 import type { CueDraft } from '../../../shared/cueDraft'
 import { type DjProgram, programOf } from '../../../shared/djProgram'
-import { type AudioLengths, analysedOtherAudio } from '../../../shared/otherAudio'
+import { analysedOtherAudio } from '../../../shared/otherAudio'
 import type { SaveCuesRequest } from '../../../shared/types'
 import { trackCuesQuery } from '../hooks/useTrackCues'
 import { askToApply } from './appliesLater'
 import { askTraktorCanSave } from './askTraktorCanSave'
 import { forgetStaleDrafts } from './cueDrafts'
-import { cueProgramOf, programsOfSave } from './cuePrograms'
+import { cueProgramOf, programsOfSave, storedBy } from './cuePrograms'
 import {
   draftsToSave,
   forgetDrafts,
   keepAutoMarkAnswered,
   keptDrafts,
+  keptRelocated,
   unsavedCueTracks,
 } from './cueSession'
 import { recordCueEdits } from './cueTasteEdits'
@@ -20,6 +21,8 @@ import { type TwinSettings, twinPlansOf } from './cueTwins'
 import { forgetGridReviews } from './forgetGridReviews'
 import type { CollectionSettings } from './gridCollection'
 import { markHandGrids } from './handGrid'
+import { saveTaken } from './saveTaken'
+import { answerRelocated, heldOnShiftedAudio, type ShiftedRead } from './shiftedAudioHeld'
 
 export type CueDraftsSaved =
   | { ok: true; mine: SaveCuesRequest[]; draftOf: (contentId: string) => CueDraft | undefined }
@@ -34,9 +37,25 @@ export type CueDraftsSaved =
 // audio: a save of everything pending leaves it unsaved rather than write it into that analysis.
 // Told by the reads already taken, the editor's and the list's, so it reads nothing.
 export function readsOtherAudio(client: QueryClient, contentId: string): boolean {
+  // Relocated onto today's audio, its save writes today's wave under the draft, and the
+  // analysis is of the file again.
+  if (keptRelocated(contentId)) return false
   return client
-    .getQueriesData<AudioLengths | null>({ queryKey: trackCuesQuery(contentId).queryKey })
+    .getQueriesData<ShiftedRead | null>({ queryKey: trackCuesQuery(contentId).queryKey })
     .some(([, read]) => !!read && analysedOtherAudio(read))
+}
+
+// What Surco would write by itself (a batch's save, a flow carried onto a twin) also waits on an
+// analysis a few frames off its file until the DJ relocates or reviews it. What the DJ saves of
+// his own goes through: he placed it by ear on today's audio, and the cues he did not touch stay
+// as the program has them.
+export function surcoLeavesAlone(client: QueryClient, contentId: string): boolean {
+  return (
+    readsOtherAudio(client, contentId) ||
+    client
+      .getQueriesData<ShiftedRead | null>({ queryKey: trackCuesQuery(contentId).queryKey })
+      .some(([, read]) => !!read && heldOnShiftedAudio(client, contentId, read))
+  )
 }
 
 export async function saveCueDrafts(
@@ -66,7 +85,7 @@ export async function saveCueDrafts(
       ...mine,
       // A twin analysed on another audio would get the flow on that audio's breaks.
       ...others.flatMap((p) =>
-        p.status === 'planned' && savable(p.contentId) && !readsOtherAudio(client, p.contentId)
+        p.status === 'planned' && savable(p.contentId) && !surcoLeavesAlone(client, p.contentId)
           ? [p.request]
           : [],
       ),
@@ -75,6 +94,12 @@ export async function saveCueDrafts(
     (id) => (mineIds.has(id) && isAnswered(id) ? sent.get(id) : undefined),
   )
   const programs = programsOfSave(reqs)
+  const readBefore = new Map(
+    mine.map((r) => [
+      r.contentId,
+      client.getQueryData<ShiftedRead>(trackCuesQuery(r.contentId).queryKey),
+    ]),
+  )
   const restores = opts.restores ? { restores: true } : undefined
   let skipped = new Set<string>()
   const saved = await askToApply(programs)
@@ -111,10 +136,39 @@ export async function saveCueDrafts(
   if (looked.length > 0)
     forgetGridReviews(client, settings, looked).catch((error) => window.api.logError(String(error)))
   forgetDrafts(settled)
+  // Awaited, unlike the rest: on quit the app goes as soon as this resolves, and a relocation
+  // left unanswered would be offered again on a track already moved.
+  await Promise.all(
+    mine
+      .filter((r) => r.relocated && settled.includes(r.contentId))
+      .map((r) => answerTaken(client, settings, r, readBefore.get(r.contentId))),
+  )
   return {
     ok: true,
     mine: mine.filter((r) => !skipped.has(r.contentId)),
     draftOf: (contentId) => sent.get(contentId),
+  }
+}
+
+// rekordbox refuses some saves with a notice and no error: a relocation counts once the track
+// reads as saved, or the save waits. Its failure is only logged: the cues are saved either way.
+async function answerTaken(
+  client: QueryClient,
+  settings: CollectionSettings,
+  req: SaveCuesRequest,
+  read: ShiftedRead | undefined,
+): Promise<void> {
+  try {
+    const left = { grid: req.grid ?? null, cues: req.wanted.map(({ ms, kind }) => ({ ms, kind })) }
+    const taken = await saveTaken(
+      client,
+      req.contentId,
+      left,
+      storedBy(cueProgramOf(req.contentId)),
+    )
+    if (taken !== false) await answerRelocated(client, settings, req, read)
+  } catch (error) {
+    window.api.logError(String(error))
   }
 }
 

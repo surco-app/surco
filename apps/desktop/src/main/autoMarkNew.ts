@@ -9,7 +9,7 @@ import { type CueQuantize, quantizeOf } from '../shared/cueQuantize'
 import { CUE_SLOTS } from '../shared/cueSlots'
 import { hasDjCues } from '../shared/djCues'
 import type { DjProgram } from '../shared/djProgram'
-import { analysedOtherAudio } from '../shared/otherAudio'
+import type { GridReviews } from '../shared/gridReview'
 import type { Settings, TrackCues } from '../shared/types'
 import type { AutoMarkPending, PendingMark } from './autoMarkPending'
 import type { CueSource } from './cueSource'
@@ -18,6 +18,7 @@ import type { ProvisionalList } from './rekordboxProvisional'
 import type { RekordboxQueue } from './rekordboxQueue'
 import type { OpOutcome } from './rekordboxQueueOps'
 import type { ReplacedStore } from './replacedStore'
+import { surcoLeavesAlone } from './surcoLeavesAlone'
 
 export interface AutoMarkDeps {
   enabled: () => boolean
@@ -35,6 +36,8 @@ export interface AutoMarkDeps {
   }
   taste: () => DropTaste | null
   unsaved: () => ReadonlySet<string>
+  // What the DJ reviewed, among it the audio of tracks a few frames off their file.
+  reviews: () => GridReviews
   provisional: Pick<ProvisionalList, 'add'>
   newId?: () => string
 }
@@ -51,12 +54,14 @@ async function readingOf(
   contentId: string,
   read: TrackCues,
   source: CueSource,
+  reviews: () => GridReviews,
 ): Promise<Reading | null> {
   if (read.analysed && read.grid.length > 0) {
-    // Its grid and phrases are of another audio: it waits, as an unanalysed track does, for
-    // the program to analyse the file that plays. With the file's length unknown it does not
-    // wait: rekordbox's marks come from its own wave, decoding nothing that would ever give it.
-    if (analysedOtherAudio(read)) return null
+    // Its grid and phrases are of another audio, or sit a few frames off the file and nobody
+    // reviewed them: it waits, as an unanalysed track does, for the program to analyse the file
+    // that plays or the DJ to look at it. With the file's length unknown it does not wait:
+    // rekordbox's marks come from its own wave, decoding nothing that would ever give it.
+    if (surcoLeavesAlone(contentId, read, reviews())) return null
     const input =
       program === 'rekordbox'
         ? await source
@@ -110,7 +115,7 @@ async function markOne(
     pending.remove(mark.path, program)
     return false
   }
-  const reading = await readingOf(program, contentId, read, source)
+  const reading = await readingOf(program, contentId, read, source, deps.reviews)
   if (!reading) return false
   const settings = deps.settings()
   const wanted = autoMarkNew({

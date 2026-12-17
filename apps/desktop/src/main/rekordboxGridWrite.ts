@@ -37,11 +37,19 @@ export function anlzPathsOf(db: Db, shareDir: string, contentId: string): AnlzPa
   return { dat, ext: dat.replace(/\.DAT$/, '.EXT') }
 }
 
-async function replaceAtomically(path: string, bytes: Buffer): Promise<void> {
+// A save may rewrite one file twice, the grid and then the waveform: the copy a failed
+// transaction puts back is the one from before the first, so the second leaves it alone.
+export async function replaceAtomically(
+  path: string,
+  bytes: Buffer,
+  written: string[],
+): Promise<void> {
   const original = backupOf(path, 'session')
   if (!existsSync(original)) await writeBackup(path, original)
-  await writeBackup(path, backupOf(path, 'backup'))
+  const again = written.includes(path)
+  if (!again) await writeBackup(path, backupOf(path, 'backup'))
   await replaceFile(path, bytes)
+  if (!again) written.push(path)
 }
 
 // Nobody has decoded these PQT2 header words. A grid save rewrites the section whole, so it
@@ -61,16 +69,18 @@ export async function writeGridFiles(
   written: string[],
 ): Promise<void> {
   const dat = await readFile(paths.dat)
-  await replaceAtomically(paths.dat, replaceSection(dat, 'PQTZ', encodePqtz(grid.beats, grid.bpm)))
-  written.push(paths.dat)
+  await replaceAtomically(
+    paths.dat,
+    replaceSection(dat, 'PQTZ', encodePqtz(grid.beats, grid.bpm)),
+    written,
+  )
   if (!existsSync(paths.ext)) return
   const ext = await readFile(paths.ext)
   const found = anlzSections(ext).find((s) => s.tag === 'PQT2')
   if (!found) return
   const old = ext.subarray(found.start, found.start + found.length)
   const pqt2 = withUnknownHeader(encodePqt2(grid.beats, grid.bpm), old)
-  await replaceAtomically(paths.ext, replaceSection(ext, 'PQT2', pqt2))
-  written.push(paths.ext)
+  await replaceAtomically(paths.ext, replaceSection(ext, 'PQT2', pqt2), written)
 }
 
 export async function restoreGridFiles(written: string[]): Promise<boolean> {

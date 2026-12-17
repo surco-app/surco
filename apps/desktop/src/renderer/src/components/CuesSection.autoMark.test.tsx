@@ -13,6 +13,7 @@ import { resetEditorSections } from '../hooks/useEditorSections'
 import i18n from '../i18n'
 import type { CueActions } from '../lib/commands'
 import {
+  autoMarkAnswered,
   autoMarkOf,
   keepAutoMark,
   keepDraft,
@@ -22,6 +23,7 @@ import {
 import { SettingsProvider } from '../lib/settingsContext'
 import { installApi } from '../test/api'
 import { saveAllItem } from '../test/cueSaveAll'
+import { savedRead } from '../test/savedRead'
 import { hoverTooltip } from '../test/tooltip'
 import { CuesSection } from './CuesSection'
 import {
@@ -100,14 +102,18 @@ function setup({
   settings?: Partial<Settings>
   actionsRef?: { current: CueActions | null }
 } = {}) {
-  const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
+  // The program takes each save: the editor counts one only once the track reads as saved.
+  const saved = new Map<string, TrackCues>()
+  const saveRekordboxCues = vi.fn<Api['cues']['save']>(async (reqs) => {
+    for (const r of reqs) saved.set(r.contentId, savedRead({ ...read, contentId: r.contentId }, r))
+    return { skipped: [] }
+  })
   installApi({
     platform,
     cues: {
-      trackCues: vi.fn<Api['cues']['trackCues']>(async (id) => ({
-        ...read,
-        contentId: id,
-      })),
+      trackCues: vi.fn<Api['cues']['trackCues']>(
+        async (id) => saved.get(id) ?? { ...read, contentId: id },
+      ),
       liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
         Object.fromEntries(
           ids.map((id) => [id, { cues: read.cues, fingerprint: read.fingerprint }]),
@@ -153,6 +159,15 @@ const seekStrip = (ms: number) => {
 const proposals = () =>
   screen.queryAllByTestId(/^cue-wave-proposal-/).map((el) => el.dataset.testid)
 const realMarks = () => screen.queryAllByTestId(/^cue-wave-(hot|call)-/)
+const calls = () =>
+  screen
+    .queryAllByTestId(/^cue-wave-call-/)
+    .map((el) => el.dataset.testid)
+    .sort()
+const pressAutoMark = async () => {
+  await wordsLoaded()
+  fireEvent.click(autoButton())
+}
 const ghostCalls = () =>
   screen
     .queryAllByTestId(/^cue-wave-ghost-call-/)
@@ -164,13 +179,13 @@ const openFull = async () => {
     expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'true'),
   )
 }
-// In full screen the suggestions come on their own to a track without cues and take Auto
-// mark's place, so there is nothing to press once they are there.
-const autoMark = async () => {
+// Suggestions to review reach a track on their own: kept for it by a batch, or found as it
+// opens in full screen. Auto mark places what it finds, so it never leaves any to review.
+const suggested = (list = found(bar(64), bar(128))) =>
+  keepAutoMark('103', { kind: 'proposed', proposals: list })
+const reviewing = async () => {
   await wordsLoaded()
-  const button = screen.queryByTestId('cues-auto-mark')
-  if (button) fireEvent.click(button)
-  else expect(screen.getByTestId('cues-auto-review')).toBeInTheDocument()
+  await screen.findByTestId('cues-auto-review')
 }
 
 describe('Auto marcar', () => {
@@ -193,11 +208,94 @@ describe('Auto marcar', () => {
   it('reads the track’s grid, phrases and detailed wave, what the detector was measured on', async () => {
     setup()
     await ready()
-    await autoMark()
+    await pressAutoMark()
     expect(dropProposals).toHaveBeenCalledWith(
       { grid: READ.grid, phrases: READ.phrases, words: WORDS },
       null,
     )
+  })
+
+  it.each([
+    ['folded', async () => {}],
+    ['full screen', async () => openFull()],
+  ])(
+    'places what it finds at once, sure and doubtful, since pressing it is already asking for the marks, %s',
+    async (_, layout) => {
+      dropProposals.mockReturnValue([sure(bar(64)), doubt(bar(128))])
+      const { saveRekordboxCues } = setup({ settings: { cueAutoMarkOnOpen: false } })
+      await ready()
+      await layout()
+      await pressAutoMark()
+      await waitFor(() =>
+        expect(calls()).toEqual(
+          expect.arrayContaining([`cue-wave-call-${bar(64)}`, `cue-wave-call-${bar(128)}`]),
+        ),
+      )
+      expect(screen.queryByTestId('cues-auto-review')).toBeNull()
+      expect(screen.queryByTestId('cues-auto-accept')).toBeNull()
+      expect(saveRekordboxCues).not.toHaveBeenCalled()
+      expect(autoMarkAnswered('103')).toBe(true)
+    },
+  )
+
+  it('takes the whole press back with one undo', async () => {
+    setup()
+    await ready()
+    await pressAutoMark()
+    await waitFor(() => expect(realMarks().length).toBeGreaterThan(0))
+    fireEvent.click(screen.getByTestId('cues-step-back'))
+    expect(realMarks()).toHaveLength(0)
+    expect(screen.queryByTestId('cues-unsaved')).toBeNull()
+  })
+
+  // rekordbox shows only the first 10 CALLs of a track: where Accept could not place them, the
+  // press leaves them waiting for an answer rather than losing them.
+  it('leaves what it finds proposed when no CALL fits, as Accept would', async () => {
+    const loops = Array.from({ length: 10 }, (_, i) => ({
+      id: `l${i}`,
+      ms: bar(150 + i * 4),
+      kind: 0,
+      color: null,
+      loop: true,
+    }))
+    setup({ read: { ...READ, cues: loops } })
+    await ready()
+    await pressAutoMark()
+    expect(await screen.findByTestId('cues-auto-review')).toBeInTheDocument()
+    expect(screen.getByTestId('cues-auto-accept')).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  it('keeps what it could not place for the track when the DJ moves to another and comes back', async () => {
+    const loops = Array.from({ length: 10 }, (_, i) => ({
+      id: `l${i}`,
+      ms: bar(150 + i * 4),
+      kind: 0,
+      color: null,
+      loop: true,
+    }))
+    const { changeTrack } = setup({ read: { ...READ, cues: loops } })
+    await ready()
+    await pressAutoMark()
+    await screen.findByTestId('cues-auto-review')
+    changeTrack({ contentId: '104', path: '/m/h.wav', label: 'Other' })
+    await waitFor(() => expect(proposals()).toEqual([]))
+    changeTrack({ contentId: '103', path: '/m/g.wav', label: 'Gowan' })
+    await waitFor(() =>
+      expect(proposals()).toEqual([
+        `cue-wave-proposal-${bar(64)}`,
+        `cue-wave-proposal-${bar(128)}`,
+      ]),
+    )
+  })
+
+  it('places CALLs in Manual', async () => {
+    setup({ settings: { activeCueFlow: 'manual' } })
+    await ready()
+    await pressAutoMark()
+    await waitFor(() =>
+      expect(calls()).toEqual([`cue-wave-call-${bar(64)}`, `cue-wave-call-${bar(128)}`]),
+    )
+    expect(screen.queryByTestId('cues-auto-review')).toBeNull()
   })
 
   it('detects with what Surco learned of the DJ’s marking', async () => {
@@ -205,17 +303,17 @@ describe('Auto marcar', () => {
     setup({ profile: { taste } as unknown as CueProfile })
     await ready()
     await waitFor(() => expect(window.api.cueProfile).toHaveBeenCalled())
-    await autoMark()
+    await pressAutoMark()
     await waitFor(() => expect(dropProposals.mock.calls.at(-1)?.[1]).toEqual(taste))
   })
 
   // The line says «it breaks here» already: a sure one shows its time alone, a doubtful one its
   // time between question marks, and the whole question is still what a screen reader hears.
   it('draws a sure proposal with a solid line and a doubtful one dashed, asking only about the doubtful', async () => {
-    dropProposals.mockReturnValue([sure(bar(64)), doubt(bar(96))])
+    suggested([sure(bar(64)), doubt(bar(96))])
     setup()
     await ready()
-    await autoMark()
+    await reviewing()
     expect(screen.getByTestId(`cue-wave-proposal-${bar(64)}`)).toHaveAttribute('data-sure', 'true')
     expect(screen.getByTestId(`cue-wave-proposal-${bar(96)}`)).toHaveAttribute('data-sure', 'false')
     seekStrip(bar(64))
@@ -235,10 +333,10 @@ describe('Auto marcar', () => {
   // heard before a proposal hangs under the one the pointer or the keyboard is on, laid over the
   // wave, so it pushes nothing.
   it('says under the proposal pointed at what it heard before it, folded', async () => {
-    dropProposals.mockReturnValue([sure(bar(64), 8), doubt(bar(96), 0)])
+    suggested([sure(bar(64), 8), doubt(bar(96), 0)])
     setup()
     await ready()
-    await autoMark()
+    await reviewing()
     seekStrip(bar(64))
     const why = screen.getByTestId(`cue-proposal-why-${bar(64)}`)
     expect(why).toHaveTextContent(/^after 8 bars of weak bass$/)
@@ -264,7 +362,7 @@ describe('Auto marcar', () => {
     setup()
     await ready()
     await openFull()
-    await autoMark()
+    await reviewing()
     seekStrip(bar(64))
     const why = screen.getByTestId(`cue-proposal-why-${bar(64)}`)
     expect(why).toHaveTextContent(/^· after 8 bars of weak bass$/)
@@ -282,11 +380,11 @@ describe('Auto marcar', () => {
     ['folded', async () => {}],
     ['full screen', async () => openFull()],
   ])('gives no reason for a proposal whose bass was never measured, %s', async (_, layout) => {
-    dropProposals.mockReturnValue([{ ms: bar(64), sure: false }])
+    suggested([{ ms: bar(64), sure: false }])
     setup()
     await ready()
     await layout()
-    await autoMark()
+    await reviewing()
     seekStrip(bar(64))
     expect(screen.getByTestId(`cue-proposal-${bar(64)}`)).toHaveAttribute('data-sure', 'false')
     expect(screen.getByTestId(`cue-proposal-time-${bar(64)}`)).toHaveTextContent(/^2:08\?$/)
@@ -296,9 +394,10 @@ describe('Auto marcar', () => {
   // Removing is what the DJ does most: its ✕ comes first and is the larger target, its zone
   // reaching no higher than the lane where the DJ's own cues are pressed.
   it('puts remove before accept on each proposal and makes it the larger target', async () => {
+    suggested()
     setup()
     await ready()
-    await autoMark()
+    await reviewing()
     seekStrip(bar(64))
     const remove = screen.getByTestId(`cue-proposal-drop-${bar(64)}`)
     const accept = screen.getByTestId(`cue-proposal-accept-${bar(64)}`)
@@ -309,9 +408,10 @@ describe('Auto marcar', () => {
   })
 
   it('draws each proposal over both waves and asks with its time where the zoomed wave shows it', async () => {
+    suggested()
     setup()
     await ready()
-    await autoMark()
+    await reviewing()
     expect(proposals()).toEqual([`cue-wave-proposal-${bar(64)}`, `cue-wave-proposal-${bar(128)}`])
     seekStrip(bar(64))
     expect(screen.getByTestId(`cue-detail-proposal-${bar(64)}`)).toBeInTheDocument()
@@ -320,18 +420,20 @@ describe('Auto marcar', () => {
   })
 
   // A grid can start beats before the music, and a CALL there starts the deck on nothing.
-  it('proposes no break heard before the track starts to sound', async () => {
+  it('marks no break heard before the track starts to sound', async () => {
     dropProposals.mockReturnValue(found(bar(1), bar(64)))
     setup({ read: { ...READ, soundFromMs: bar(2) } })
     await ready()
-    await autoMark()
-    await waitFor(() => expect(proposals()).toEqual([`cue-wave-proposal-${bar(64)}`]))
+    await pressAutoMark()
+    await waitFor(() => expect(calls()).toContain(`cue-wave-call-${bar(64)}`))
+    expect(calls()).not.toContain(`cue-wave-call-${bar(1)}`)
   })
 
   it('shows what the active flow would place on every proposal as ghosts, and places nothing yet', async () => {
+    suggested()
     setup()
     await ready()
-    await autoMark()
+    await reviewing()
     expect(ghostCalls()).toEqual(
       expect.arrayContaining([`cue-wave-ghost-call-${bar(64)}`, `cue-wave-ghost-call-${bar(128)}`]),
     )
@@ -348,10 +450,11 @@ describe('Auto marcar', () => {
   ])(
     'keeps the suggestions drawn while the pointer crosses the zoomed wave, %s',
     async (_, layout) => {
+      suggested()
       setup()
       await ready()
       await layout()
-      await autoMark()
+      await reviewing()
       const shown = ghostCalls()
       expect(shown.length).toBeGreaterThan(0)
       fireEvent.mouseMove(screen.getByTestId('cue-detail'), { clientX: 300 })
@@ -471,9 +574,10 @@ describe('Auto marcar', () => {
   })
 
   it('ghosts the proposals with the flow the DJ switches to, so the preview matches what accepting does', async () => {
+    suggested()
     setup()
     await ready()
-    await autoMark()
+    await reviewing()
     expect(screen.getAllByTestId(/^cue-wave-ghost-hot-/)).toHaveLength(6)
     fireEvent.click(screen.getByTestId('cues-flow'))
     fireEvent.click(screen.getByTestId('cues-flow-option-one-at-32'))
@@ -484,9 +588,10 @@ describe('Auto marcar', () => {
   // A key drawn in a box inside the button read as an emoji; the shortcut lives in the
   // tooltip, the way every other Surco button shows its keys.
   it('keeps Enter out of the accept button and names it in its tooltip where the host has no Return glyph', async () => {
+    suggested()
     setup({ platform: 'win32' })
     await ready()
-    await autoMark()
+    await reviewing()
     const accept = screen.getByTestId('cues-auto-accept')
     expect(accept.textContent).toBe('')
     expect(accept).toHaveAccessibleName('Accept the 2 suggestions')
@@ -497,9 +602,10 @@ describe('Auto marcar', () => {
   // pulled them back up when they were answered. They live in Auto mark's own box instead, as
   // in full screen, and nothing above the waves comes or goes.
   it('shows the suggestions in Auto mark’s own place in the header, folded, with nothing over the waves', async () => {
+    suggested()
     setup()
     await ready()
-    await autoMark()
+    await reviewing()
     const review = screen.getByTestId('cues-auto-review')
     expect(screen.getByTestId('cues-flow-menu')).toContainElement(review)
     expect(screen.getByTestId('cues-bars-layer')).not.toContainElement(review)
@@ -524,10 +630,11 @@ describe('Auto marcar', () => {
   ])(
     'puts accept before remove-all and keeps remove-all the smaller, %s',
     async (_, layout, big, small) => {
+      suggested()
       setup()
       await ready()
       await layout()
-      await autoMark()
+      await reviewing()
       const remove = screen.getByTestId('cues-auto-discard')
       const accept = screen.getByTestId('cues-auto-accept')
       expect(accept.compareDocumentPosition(remove) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -542,37 +649,40 @@ describe('Auto marcar', () => {
   // suggestions coming, nor accepting or removing them, moves Cuadrar beside it or anything
   // below; and Auto mark fills it, idle or reading, so no empty strip is left before Cuadrar.
   it.each([
-    ['folded', async () => {}, AUTO_BOX.folded],
-    ['full screen', async () => openFull(), AUTO_BOX.full],
+    ['folded', async () => {}, AUTO_BOX.folded, 'cues-auto-discard'],
+    ['folded', async () => {}, AUTO_BOX.folded, 'cues-auto-accept'],
+    ['full screen', async () => openFull(), AUTO_BOX.full, 'cues-auto-discard'],
+    ['full screen', async () => openFull(), AUTO_BOX.full, 'cues-auto-accept'],
   ])(
-    'keeps Auto mark’s box the same idle, with suggestions and once they are answered, %s',
-    async (_, layout, least) => {
+    'keeps Auto mark’s box the same with suggestions and once they are answered, %s, %s',
+    async (_, layout, least, answer) => {
+      suggested()
       setup()
       await ready()
       await layout()
-      await wordsLoaded()
+      await reviewing()
       const box = () => screen.getByTestId('cues-auto-box')
-      expect(box().style.minWidth).toBe(`${least}px`)
       expect(screen.getByTestId('cues-auto-sizer')).toHaveTextContent('Auto mark')
       expect(screen.getByTestId('cues-auto-sizer')).toHaveAttribute('aria-hidden', 'true')
       expect(screen.getByTestId('cues-auto-sizer')).toHaveClass('invisible')
       const bars = screen.queryByTestId('cues-bars-layer')?.innerHTML
-      const answer = async (testid: string) => {
-        if (!screen.queryByTestId('cues-auto-review')) fireEvent.click(autoButton())
-        expect(await screen.findByTestId('cues-auto-review')).toBeInTheDocument()
-        expect(box()).toContainElement(screen.getByTestId('cues-auto-review'))
-        expect(box().style.minWidth).toBe(`${least}px`)
-        expect(screen.queryByTestId('cues-bars-layer')?.innerHTML).toBe(bars)
-        fireEvent.click(screen.getByTestId(testid))
-        expect(box()).toContainElement(autoButton())
-        expect(autoButton()).toHaveClass('w-full')
-        expect(box().style.minWidth).toBe(`${least}px`)
-        expect(screen.queryByTestId('cues-bars-layer')?.innerHTML).toBe(bars)
-      }
-      await answer('cues-auto-discard')
-      await answer('cues-auto-accept')
+      expect(box()).toContainElement(screen.getByTestId('cues-auto-review'))
+      expect(box().style.minWidth).toBe(`${least}px`)
+      fireEvent.click(screen.getByTestId(answer))
+      expect(box()).toContainElement(autoButton())
+      expect(autoButton()).toHaveClass('w-full')
+      expect(box().style.minWidth).toBe(`${least}px`)
+      expect(screen.queryByTestId('cues-bars-layer')?.innerHTML).toBe(bars)
     },
   )
+
+  it('keeps Auto mark’s box the same idle, from the first paint, folded', async () => {
+    setup()
+    await ready()
+    await wordsLoaded()
+    expect(screen.getByTestId('cues-auto-box').style.minWidth).toBe(`${AUTO_BOX.folded}px`)
+    expect(screen.getByTestId('cues-auto-box')).toContainElement(autoButton())
+  })
 
   // In full screen a bar across the window held a count and two buttons far from Auto mark,
   // which made them. They take Auto mark's own place until the DJ answers, then it comes back.
@@ -580,7 +690,7 @@ describe('Auto marcar', () => {
     setup()
     await ready()
     await openFull()
-    await autoMark()
+    await reviewing()
     const review = screen.getByTestId('cues-auto-review')
     expect(screen.getByTestId('cues-toolbar')).toContainElement(review)
     expect(screen.getByTestId('cues-notices')).not.toContainElement(review)
@@ -605,7 +715,7 @@ describe('Auto marcar', () => {
     setup()
     await ready()
     await openFull()
-    await autoMark()
+    await reviewing()
     const review = screen.getByTestId('cues-auto-review')
     expect(review.className).not.toMatch(/(^|\s)(bg-|border)/)
     expect(review).toHaveClass('h-8')
@@ -617,7 +727,7 @@ describe('Auto marcar', () => {
     setup()
     await ready()
     await openFull()
-    await autoMark()
+    await reviewing()
     const count = screen.getByTestId('cues-auto-count')
     expect(screen.getByTestId('cues-auto-count-n')).toHaveTextContent(/^2$/)
     expect(count).toHaveTextContent(/^22 suggestions$/)
@@ -626,10 +736,10 @@ describe('Auto marcar', () => {
   })
 
   it('keeps accept and remove together and in the singular for a single suggestion', async () => {
-    dropProposals.mockReturnValue([sure(bar(64))])
+    suggested([sure(bar(64))])
     setup()
     await ready()
-    await autoMark()
+    await reviewing()
     const review = screen.getByTestId('cues-auto-review')
     const accept = screen.getByTestId('cues-auto-accept')
     const remove = screen.getByTestId('cues-auto-discard')
@@ -640,9 +750,10 @@ describe('Auto marcar', () => {
   })
 
   it('removes one suggestion from the overview without moving the playhead to it', async () => {
+    suggested()
     setup()
     await ready()
-    await autoMark()
+    await reviewing()
     fireEvent.mouseEnter(screen.getByTestId(`cue-wave-suggestion-hit-${bar(128)}`))
     fireEvent.click(screen.getByTestId(`cue-wave-suggestion-drop-${bar(128)}`))
     expect(proposals()).toEqual([`cue-wave-proposal-${bar(64)}`])
@@ -654,7 +765,7 @@ describe('Auto marcar', () => {
     setup()
     await ready()
     await openFull()
-    await autoMark()
+    await reviewing()
     fireEvent.click(screen.getByTestId('cues-auto-discard'))
     expect(proposals()).toEqual([])
     expect(screen.queryByTestId('cues-auto-review')).toBeNull()
@@ -663,17 +774,18 @@ describe('Auto marcar', () => {
   })
 
   it('says how many are sure and how many doubtful when both kinds are there', async () => {
-    dropProposals.mockReturnValue([sure(bar(64)), doubt(bar(128))])
+    suggested([sure(bar(64)), doubt(bar(128))])
     setup()
     await ready()
-    await autoMark()
+    await reviewing()
     expect(screen.getByTestId('cues-auto-review')).toHaveTextContent('1 sure, 1 doubtful')
   })
 
   it('opens the pill toward the middle of the zoomed wave, so ✓ and ✕ never fall off its edge', async () => {
+    suggested()
     setup()
     await ready()
-    await autoMark()
+    await reviewing()
     seekStrip(bar(60))
     const right = screen.getByTestId(`cue-proposal-${bar(64)}`)
     expect(right.style.right).toBe('25%')
@@ -685,9 +797,10 @@ describe('Auto marcar', () => {
   })
 
   it('takes one proposal away with its ✕ and keeps the rest', async () => {
+    suggested()
     setup()
     await ready()
-    await autoMark()
+    await reviewing()
     seekStrip(bar(64))
     fireEvent.click(screen.getByTestId(`cue-proposal-drop-${bar(64)}`))
     expect(proposals()).toEqual([`cue-wave-proposal-${bar(128)}`])
@@ -696,11 +809,13 @@ describe('Auto marcar', () => {
   })
 
   // A suggestion the DJ took away is answered: moving the zoomed wave elsewhere, accepting the
-  // rest or undoing that accept never brings it back; only pressing Auto mark again asks anew.
+  // rest or undoing that accept never brings it back; only pressing Auto mark again, which
+  // places what it finds, puts it there.
   it('keeps a removed suggestion away until Auto mark is pressed again', async () => {
+    suggested()
     setup()
     await ready()
-    await autoMark()
+    await reviewing()
     seekStrip(bar(64))
     fireEvent.click(screen.getByTestId(`cue-proposal-drop-${bar(64)}`))
     expect(screen.getByTestId('cues-auto-count-n')).toHaveTextContent(/^1$/)
@@ -716,12 +831,9 @@ describe('Auto marcar', () => {
     expect(screen.queryByTestId(`cue-wave-call-${bar(128)}`)).toBeNull()
     expect(proposals()).toEqual([])
     fireEvent.click(autoButton())
-    await waitFor(() =>
-      expect(proposals()).toEqual([
-        `cue-wave-proposal-${bar(64)}`,
-        `cue-wave-proposal-${bar(128)}`,
-      ]),
-    )
+    await waitFor(() => expect(calls()).toContain(`cue-wave-call-${bar(64)}`))
+    expect(calls()).toContain(`cue-wave-call-${bar(128)}`)
+    expect(proposals()).toEqual([])
   })
 
   // Taking a suggestion away takes its flow marks with it and nothing else: the marks of the
@@ -729,9 +841,10 @@ describe('Auto marcar', () => {
   // so Accept places the ghosts on screen. With «Cuadrar también la rejilla» pressed it fits the
   // grid first and the cues land on the fitted grid instead, as they always did.
   it('places what is left after a removal where it was, lettered in order, as its ghosts show', async () => {
+    suggested()
     setup()
     await ready()
-    await autoMark()
+    await reviewing()
     const hotOf = () =>
       screen
         .queryAllByTestId(/^cue-wave-ghost-hot-/)
@@ -758,9 +871,10 @@ describe('Auto marcar', () => {
   })
 
   it('leaves out a proposal in the bar of a CALL already there, so it never moves or doubles a point', async () => {
+    suggested()
     setup({ read: { ...READ, cues: [{ id: 'c1', ms: bar(64) + 1000, kind: 0, color: null }] } })
     await ready()
-    await autoMark()
+    await reviewing()
     expect(proposals()).toEqual([`cue-wave-proposal-${bar(128)}`])
     expect(screen.getByTestId(`cue-wave-call-${bar(64) + 1000}`)).toBeInTheDocument()
   })
@@ -769,7 +883,7 @@ describe('Auto marcar', () => {
     setup()
     await ready()
     await openFull()
-    await autoMark()
+    await reviewing()
     seekStrip(bar(128))
     fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'm' })
     expect(proposals()).toEqual([`cue-wave-proposal-${bar(64)}`])
@@ -786,7 +900,7 @@ describe('Auto marcar', () => {
     dropProposals.mockReturnValue(found())
     setup()
     await ready()
-    await autoMark()
+    await pressAutoMark()
     expect(screen.getByTestId('cues-auto-none')).toHaveTextContent(
       'Surco can’t find where this track breaks',
     )
@@ -805,7 +919,7 @@ describe('Auto marcar', () => {
       },
     })
     await ready()
-    await autoMark()
+    await pressAutoMark()
     expect(screen.getByTestId('cues-auto-marked')).toHaveTextContent(
       'You already have a CALL everywhere Surco thinks the track breaks',
     )
@@ -814,9 +928,10 @@ describe('Auto marcar', () => {
   })
 
   it('forgets the proposals on another track, since they belong to the track they were made for', async () => {
+    suggested()
     const { changeTrack } = setup()
     await ready()
-    await autoMark()
+    await reviewing()
     changeTrack({ contentId: '104', path: '/m/h.wav', label: 'Other' })
     expect(await screen.findByTestId('cues-auto-mark')).toBeInTheDocument()
     expect(proposals()).toEqual([])
@@ -883,12 +998,13 @@ describe('Auto marcar on its own in full screen', () => {
     expect(dropProposals).not.toHaveBeenCalled()
   })
 
-  it('still proposes with the Auto mark button when the suggestions on their own are off', async () => {
+  it('still marks with the Auto mark button when the suggestions on their own are off', async () => {
     setup({ settings: { cueAutoMarkOnOpen: false } })
     await ready()
     await openFull()
-    await autoMark()
-    await waitFor(() => expect(reviewBar()).toBeInTheDocument())
+    await pressAutoMark()
+    await waitFor(() => expect(realMarks().length).toBeGreaterThan(0))
+    expect(reviewBar()).toBeNull()
   })
 
   it('proposes nothing while folded', async () => {
@@ -962,7 +1078,7 @@ describe('Auto marcar on its own in full screen', () => {
   })
 
   // Accepting and undoing is the DJ having seen the suggestions and taken them back, the same
-  // answer as removing them; only a press of Auto mark asks again.
+  // answer as removing them; only a press of Auto mark marks again.
   it.each([
     [
       'all with Return',
@@ -1001,7 +1117,7 @@ describe('Auto marcar on its own in full screen', () => {
       expect(reviewBar()).toBeNull()
       expect(dropProposals).not.toHaveBeenCalled()
       fireEvent.click(autoButton())
-      await waitFor(() => expect(reviewBar()).toBeInTheDocument())
+      await waitFor(() => expect(realMarks().length).toBeGreaterThan(0))
     },
   )
 
@@ -1203,11 +1319,6 @@ describe('Auto marcar on its own in full screen', () => {
 })
 
 describe('accepting Auto marcar', () => {
-  const calls = () =>
-    screen
-      .queryAllByTestId(/^cue-wave-call-/)
-      .map((el) => el.dataset.testid)
-      .sort()
   const hots = () => screen.queryAllByTestId(/^cue-wave-hot-/)
   const undo = () => fireEvent.click(screen.getByTestId('cues-step-back'))
   const press = (testId: string) => {
@@ -1217,9 +1328,10 @@ describe('accepting Auto marcar', () => {
   }
 
   it('gives the focus back to the editor after ✓ or ✕, so Return still accepts what is left', async () => {
+    suggested()
     setup()
     await ready()
-    await autoMark()
+    await reviewing()
     seekStrip(bar(64))
     press(`cue-proposal-drop-${bar(64)}`)
     expect(screen.getByTestId('cues-editor')).toHaveFocus()
@@ -1229,8 +1341,8 @@ describe('accepting Auto marcar', () => {
   })
 
   // Clicked with the mouse, Auto mark kept the focus, so Return pressed it again instead of
-  // accepting the suggestions it had just laid.
-  it('gives the focus back to the editor after Auto mark, so Return accepts what it laid', async () => {
+  // reaching the editor.
+  it('gives the focus back to the editor after Auto mark, so Return does not press it again', async () => {
     setup()
     await ready()
     await wordsLoaded()
@@ -1248,9 +1360,10 @@ describe('accepting Auto marcar', () => {
       color: null,
       loop: true,
     }))
+    suggested()
     setup({ read: { ...READ, cues: loops } })
     await ready()
-    await autoMark()
+    await reviewing()
     expect(screen.getByTestId('cues-auto-accept')).toHaveAttribute('aria-disabled', 'true')
     seekStrip(bar(128))
     expect(screen.getByTestId(`cue-proposal-accept-${bar(128)}`)).toHaveAttribute(
@@ -1268,7 +1381,7 @@ describe('accepting Auto marcar', () => {
     setup()
     await ready()
     await openFull()
-    await autoMark()
+    await reviewing()
     seekStrip(bar(64))
     press(`cue-proposal-drop-${bar(64)}`)
     fireEvent.keyDown(document.activeElement as Element, { key: 'Enter' })
@@ -1277,9 +1390,10 @@ describe('accepting Auto marcar', () => {
   })
 
   it('places one proposal with its ✓ as a point placed by hand, and keeps the others proposed', async () => {
+    suggested()
     setup()
     await ready()
-    await autoMark()
+    await reviewing()
     seekStrip(bar(64))
     fireEvent.click(screen.getByTestId(`cue-proposal-accept-${bar(64)}`))
     expect(screen.getByTestId(`cue-wave-call-${bar(64)}`)).toHaveAttribute('data-pending', 'true')
@@ -1290,24 +1404,34 @@ describe('accepting Auto marcar', () => {
 
   // Accepting answers the suggestions; saving is the Save button's, with the way it remembers
   // (stay or move on). Accepting used to save too, a second Save that skipped that choice.
-  it('places the suggestions on Accept, folded or in full screen, and leaves saving to Save', async () => {
-    const { saveRekordboxCues } = setup()
-    await ready()
-    await autoMark()
-    fireEvent.click(screen.getByTestId('cues-auto-accept'))
-    await waitFor(() => expect(realMarks().length).toBeGreaterThan(0))
-    await openFull()
-    await autoMark()
-    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'Enter' })
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(saveRekordboxCues).not.toHaveBeenCalled()
-    expect(screen.getByTestId('cues-save')).toBeEnabled()
-  })
+  it.each([
+    ['folded', async () => {}, () => fireEvent.click(screen.getByTestId('cues-auto-accept'))],
+    [
+      'in full screen',
+      async () => openFull(),
+      () => fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'Enter' }),
+    ],
+  ])(
+    'places the suggestions on Accept, %s, and leaves saving to Save',
+    async (_, layout, accept) => {
+      suggested()
+      const { saveRekordboxCues } = setup()
+      await ready()
+      await layout()
+      await reviewing()
+      accept()
+      await waitFor(() => expect(realMarks().length).toBeGreaterThan(0))
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(saveRekordboxCues).not.toHaveBeenCalled()
+      expect(screen.getByTestId('cues-save')).toBeEnabled()
+    },
+  )
 
   it('leaves Save to the DJ after accepting one suggestion on its own, since the rest are still being weighed', async () => {
+    suggested()
     const { saveRekordboxCues } = setup()
     await ready()
-    await autoMark()
+    await reviewing()
     seekStrip(bar(64))
     fireEvent.click(screen.getByTestId(`cue-proposal-accept-${bar(64)}`))
     await new Promise((resolve) => setTimeout(resolve, 50))
@@ -1315,9 +1439,10 @@ describe('accepting Auto marcar', () => {
   })
 
   it('places every proposal with Aceptar and takes them all back with one undo', async () => {
+    suggested()
     setup()
     await ready()
-    await autoMark()
+    await reviewing()
     fireEvent.click(screen.getByTestId('cues-auto-accept'))
     expect(calls()).toEqual(
       expect.arrayContaining([`cue-wave-call-${bar(128)}`, `cue-wave-call-${bar(64)}`]),
@@ -1330,24 +1455,25 @@ describe('accepting Auto marcar', () => {
     expect(screen.getByTestId('cues-step-back')).toBeDisabled()
   })
 
-  it('accepts them all with Return while they are shown, folded or in full screen', async () => {
+  it.each([
+    ['folded', async () => {}],
+    ['in full screen', async () => openFull()],
+  ])('accepts them all with Return while they are shown, %s', async (_, layout) => {
+    suggested()
     setup()
     await ready()
-    await autoMark()
-    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'Enter' })
-    expect(hots()).toHaveLength(6)
-    undo()
-    await openFull()
-    await autoMark()
+    await layout()
+    await reviewing()
     fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'Enter' })
     expect(hots()).toHaveLength(6)
     expect(proposals()).toEqual([])
   })
 
   it('keeps Return placing at the playhead once the proposals are discarded', async () => {
+    suggested()
     setup()
     await ready()
-    await autoMark()
+    await reviewing()
     fireEvent.click(screen.getByTestId('cues-auto-discard'))
     seekStrip(bar(32))
     fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'Enter' })
@@ -1356,9 +1482,10 @@ describe('accepting Auto marcar', () => {
   })
 
   it('places a CALL on each proposal in Manual, as placing by hand does there', async () => {
+    suggested()
     setup({ settings: { activeCueFlow: 'manual' } })
     await ready()
-    await autoMark()
+    await reviewing()
     fireEvent.click(screen.getByTestId('cues-auto-accept'))
     expect(calls()).toEqual([`cue-wave-call-${bar(64)}`, `cue-wave-call-${bar(128)}`])
     expect(hots()).toHaveLength(0)
@@ -1366,9 +1493,10 @@ describe('accepting Auto marcar', () => {
 
   it('teaches Auto from what the DJ saves, the proposals they kept and the ones they left', async () => {
     recordCueEdits.mockClear()
+    suggested()
     const { saveRekordboxCues } = setup()
     await ready()
-    await autoMark()
+    await reviewing()
     seekStrip(bar(64))
     fireEvent.click(screen.getByTestId(`cue-proposal-accept-${bar(64)}`))
     expect(recordCueEdits).not.toHaveBeenCalled()
@@ -1385,9 +1513,10 @@ describe('accepting Auto marcar', () => {
   })
 
   it('forgets what is still proposed once the cues are saved', async () => {
+    suggested()
     const { saveRekordboxCues } = setup()
     await ready()
-    await autoMark()
+    await reviewing()
     seekStrip(bar(64))
     fireEvent.click(screen.getByTestId(`cue-proposal-accept-${bar(64)}`))
     fireEvent.click(screen.getByTestId('cues-save'))
@@ -1407,9 +1536,10 @@ describe('pending proposals', () => {
   })
 
   it('keeps them when the DJ moves to another track and comes back, until they are answered', async () => {
+    suggested()
     const { changeTrack } = setup()
     await ready()
-    await autoMark()
+    await reviewing()
     changeTrack({ contentId: '104', path: '/m/h.wav', label: 'Other' })
     expect(await screen.findByTestId('cues-auto-mark')).toBeInTheDocument()
     changeTrack({ contentId: '103', path: '/m/g.wav', label: 'Gowan' })
@@ -1417,9 +1547,10 @@ describe('pending proposals', () => {
   })
 
   it('leaves only what is still unanswered pending, so the row counts what is left to review', async () => {
+    suggested()
     setup()
     await ready()
-    await autoMark()
+    await reviewing()
     expect(autoMarkOf('103')).toEqual({
       kind: 'proposed',
       proposals: found(bar(64), bar(128)),
@@ -1435,17 +1566,19 @@ describe('pending proposals', () => {
   })
 
   it('leaves nothing pending once they are all accepted', async () => {
+    suggested()
     setup()
     await ready()
-    await autoMark()
+    await reviewing()
     fireEvent.click(screen.getByTestId('cues-auto-accept'))
     expect(autoMarkOf('103')).toBeUndefined()
   })
 
   it('leaves nothing pending once Descartar throws them away', async () => {
+    suggested()
     setup()
     await ready()
-    await autoMark()
+    await reviewing()
     fireEvent.click(screen.getByTestId('cues-auto-discard'))
     expect(autoMarkOf('103')).toBeUndefined()
   })
@@ -1454,7 +1587,7 @@ describe('pending proposals', () => {
     dropProposals.mockReturnValue(found())
     setup()
     await ready()
-    await autoMark()
+    await pressAutoMark()
     expect(autoMarkOf('103')).toEqual({ kind: 'none' })
   })
 
@@ -1485,9 +1618,10 @@ describe('saving several tracks', () => {
   // chevron carries no count, since the row has no room for it and the menu line says it.
   it('keeps one Save in the folded row and offers every pending track from its menu', async () => {
     other()
+    suggested()
     setup()
     await ready()
-    await autoMark()
+    await reviewing()
     acceptOne()
     const more = await screen.findByTestId('cues-save-more')
     expect(more.textContent).toBe('')
@@ -1499,9 +1633,10 @@ describe('saving several tracks', () => {
   })
 
   it('offers only the ways to save this track, with no track count, when this is the only track with unsaved cues', async () => {
+    suggested()
     setup()
     await ready()
-    await autoMark()
+    await reviewing()
     acceptOne()
     await screen.findByTestId('cues-unsaved')
     expect(screen.getByTestId('cues-save')).toBeEnabled()
@@ -1516,9 +1651,10 @@ describe('saving several tracks', () => {
 
   it('saves every reviewed track to rekordbox in one go, so the collection is written once', async () => {
     other()
+    suggested()
     const { saveRekordboxCues } = setup()
     await ready()
-    await autoMark()
+    await reviewing()
     acceptOne()
     const all = await saveAllItem()
     expect(all.textContent).toBe('Save 2 tracks')
@@ -1548,9 +1684,10 @@ describe('saving several tracks', () => {
       label: 'Stale',
       fingerprint: 'f0',
     })
+    suggested()
     const { saveRekordboxCues } = setup()
     await ready()
-    await autoMark()
+    await reviewing()
     acceptOne()
     fireEvent.click(await saveAllItem())
     await waitFor(() => expect([...unsavedCueTracks()]).toEqual([]))
@@ -1560,10 +1697,11 @@ describe('saving several tracks', () => {
 
   it('takes no second click while it saves, so a double click never queues the tracks twice', async () => {
     other()
+    suggested()
     const { saveRekordboxCues } = setup()
     saveRekordboxCues.mockImplementation(() => new Promise(() => {}))
     await ready()
-    await autoMark()
+    await reviewing()
     acceptOne()
     fireEvent.click(await saveAllItem())
     const more = screen.getByTestId('cues-save-more')
@@ -1578,10 +1716,11 @@ describe('saving several tracks', () => {
     ['the save fails', () => Promise.reject(new Error('ipc')), 'Could not save to rekordbox'],
   ])('keeps every track unsaved and says why when %s', async (_, answer, said) => {
     other()
+    suggested()
     const { saveRekordboxCues } = setup()
     saveRekordboxCues.mockImplementation(answer)
     await ready()
-    await autoMark()
+    await reviewing()
     acceptOne()
     fireEvent.click(await saveAllItem())
     expect(await screen.findByTestId('cues-save-failed')).toHaveTextContent(said)
@@ -1592,10 +1731,11 @@ describe('saving several tracks', () => {
   it.each([
     ['the save fails', () => Promise.reject(new Error('ipc')), 'Could not save to rekordbox'],
   ])('keeps a single Guardar unsaved and says why when %s', async (_, answer, said) => {
+    suggested()
     const { saveRekordboxCues } = setup()
     saveRekordboxCues.mockImplementation(answer)
     await ready()
-    await autoMark()
+    await reviewing()
     acceptOne()
     fireEvent.click(screen.getByTestId('cues-save'))
     expect(await screen.findByTestId('cues-save-failed')).toHaveTextContent(said)
@@ -1607,9 +1747,10 @@ describe('saving several tracks', () => {
   it('hands the command palette this same save, naming the program the menu line leaves out', async () => {
     other()
     const actionsRef: { current: CueActions | null } = { current: null }
+    suggested()
     const { saveRekordboxCues } = setup({ actionsRef })
     await ready()
-    await autoMark()
+    await reviewing()
     expect(actionsRef.current?.saveAll).toBeUndefined()
     acceptOne()
     const all = await saveAllItem()
@@ -1628,9 +1769,10 @@ describe('saving several tracks', () => {
   it('takes the save back from the palette when the cue editor goes away', async () => {
     other()
     const actionsRef: { current: CueActions | null } = { current: null }
+    suggested()
     setup({ actionsRef })
     await ready()
-    await autoMark()
+    await reviewing()
     acceptOne()
     await saveAllItem()
     cleanup()
@@ -1638,9 +1780,10 @@ describe('saving several tracks', () => {
   })
 
   it('is not offered while only this track is unsaved, where its own Guardar does it', async () => {
+    suggested()
     setup()
     await ready()
-    await autoMark()
+    await reviewing()
     acceptOne()
     expect(screen.queryByTestId('cues-save-all')).toBeNull()
   })
@@ -1648,9 +1791,10 @@ describe('saving several tracks', () => {
   it('never saves what is still only proposed, on this track or another', async () => {
     other()
     keepAutoMark('105', { kind: 'proposed', proposals: found(bar(16)) })
+    suggested()
     const { saveRekordboxCues } = setup()
     await ready()
-    await autoMark()
+    await reviewing()
     seekStrip(bar(64))
     fireEvent.click(screen.getByTestId(`cue-proposal-accept-${bar(64)}`))
     fireEvent.click(await saveAllItem())

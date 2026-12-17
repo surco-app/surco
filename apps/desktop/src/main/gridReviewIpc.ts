@@ -34,4 +34,9 @@ export function registerGridReviewIpc(store: GridReviewStore, changed: () => voi
     (_e, ref: unknown, gridFingerprint: unknown) =>
       isGridRef(ref) && isName(gridFingerprint) && done(store.accept(ref, gridFingerprint)),
   )
+  ipcMain.handle(
+    'gridReviews:reviewAudio',
+    (_e, ref: unknown, audio: unknown) =>
+      isGridRef(ref) && isName(audio) && done(store.reviewAudio(ref, audio)),
+  )
 }

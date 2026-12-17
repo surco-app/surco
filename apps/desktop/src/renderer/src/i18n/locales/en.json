@@ -189,6 +189,7 @@
     "reviewLabel": "Review",
     "allAnalyzed": "Everything is already analyzed",
     "convertingCount": "Converting… {{done}}/{{total}}",
+    "updatingCount": "Updating… {{done}}/{{total}}",
     "leftOutMissing_one": "{{count}} track left out, it has no {{fields}}",
     "leftOutMissing_other": "{{count}} tracks left out, they have no {{fields}}",
     "leftOutMissingSeveral_one": "{{count}} track left out, it has no {{fields}}",
@@ -1079,6 +1080,7 @@
     "convertAction": "Convert",
     "replaceAction": "Replace",
     "processing": "Converting…",
+    "updating": "Updating…",
     "exportedAs": "✓ Converted to {{format}}",
     "addedToAppleMusic": "✓ Added to Apple Music",
     "updatedInAppleMusic": "✓ Updated in Apple Music",
@@ -1428,12 +1430,14 @@
       "gridBatch": {
         "title": "Grid",
         "measuring": "Measuring the grid… {{done}} of {{total}}",
+        "checkAgain": "Check again",
         "progress": "{{done}} of {{total}}",
         "adjust_one": "Align {{count}} track",
         "adjust_other": "Align {{count}} tracks",
         "unmeasured": "No beats to measure",
         "tempo": "Surco hears {{heard}} BPM and {{program}} says {{bpm}}",
         "otherAudio": "Analyse it again in {{program}}",
+        "shiftedAudio": "{{program}} analysed other audio",
         "cueJump": "A cue would move {{ms}} ms",
         "noBetter": "Aligning it does not improve it",
         "split": "Aligning it splits it into stretches",
@@ -1456,6 +1460,11 @@
         "seeThem_other": "See them",
         "done_one": "Reviewed",
         "done_other": "Reviewed"
+      },
+      "analysisShift": {
+        "relocate": "Relocate",
+        "relocated": "Relocated onto today's audio",
+        "from": "{{shift}} from {{time}}"
       },
       "gridReview": {
         "adjusted": "Surco aligned this grid on {{date}}",
@@ -3251,6 +3260,7 @@
     },
     "menu": {
       "addTo": "Add to playlist",
+      "takeTo": "Take to",
       "insertSeparator": "Insert separator above",
       "removeFrom": "Remove from “{{name}}”",
       "removeSeparatorAbove": "Remove separator above"
@@ -3762,6 +3772,10 @@
     "applied_other": "Done in rekordbox · {{count}} tracks",
     "appliedChanges_one": "Done in rekordbox · {{count}} change",
     "appliedChanges_other": "Done in rekordbox · {{count}} changes",
+    "appliedPartly_one": "{{count}} track in rekordbox. The rest could not be saved",
+    "appliedPartly_other": "{{count}} tracks in rekordbox. The rest could not be saved",
+    "appliedChangesPartly_one": "{{count}} change in rekordbox. The rest could not be saved",
+    "appliedChangesPartly_other": "{{count}} changes in rekordbox. The rest could not be saved",
     "backupFailed": "Could not back up rekordbox. Surco will try again when you close it",
     "part": {
       "repoint": "new path",
@@ -3951,7 +3965,8 @@
       "playlists": "Before today's playlist changes",
       "restore": "Before restoring",
       "tracks": "Before changing its tracks or cues",
-      "lists": "Before changing its lists"
+      "lists": "Before changing its lists",
+      "transfer": "Before taking to another program"
     },
     "show": "Show backups",
     "hide": "Hide backups",
@@ -4222,6 +4237,12 @@
     "sidebar": "Show Sidebar",
     "hideSidebar": "Hide Sidebar"
   },
+  "queuePill": {
+    "writingTracks_one": "Writing {{count}} track to {{program}}",
+    "writingTracks_other": "Writing {{count}} tracks to {{program}}",
+    "writingChanges_one": "Writing {{count}} change to {{program}}",
+    "writingChanges_other": "Writing {{count}} changes to {{program}}"
+  },
   "queueNotice": {
     "notAdded_one": "{{count}} track not added to {{program}}",
     "notAdded_other": "{{count}} tracks not added to {{program}}",
@@ -4254,6 +4275,7 @@
       "fileGone": "The file is gone",
       "unreadable": "The file could not be read",
       "listChanged": "It changed in {{program}}",
+      "notWrittenIn": "Couldn't write to {{program}}",
       "listGone": "It is no longer in {{program}}",
       "otherDrive": "On another drive",
       "originalKept": "{{program}} keeps the original file",
@@ -4262,6 +4284,7 @@
       "notCues": "Surco could not read them as cues",
       "notWritten": "Surco could not write the file",
       "oldBlock": "{{program}} keeps an older copy. Move a cue there and save again",
+      "noWave": "Surco could not draw this file’s waveform",
       "hotCuesOnly": "{{program}} only keeps hot cues",
       "sevenButtons": "{{program}} has 7 buttons for Surco's cues",
       "furthest": "The furthest {{maxMs}} ms",
@@ -4302,5 +4325,65 @@
     "keepConverting": "Keep converting",
     "keepExporting": "Keep exporting",
     "saveFailed": "Could not save. The cues are still not saved"
+  },
+  "transfer": {
+    "title": "Take to {{program}}",
+    "tracks_one": "{{count}} track",
+    "tracks_other": "{{count}} tracks",
+    "existing_one": "{{count}} already there, its cues are replaced",
+    "existing_other": "{{count}} already there, their cues are replaced",
+    "added_one": "{{count}} new in {{program}}",
+    "added_other": "{{count}} new in {{program}}",
+    "playlists_one": "{{count}} playlist",
+    "playlists_other": "{{count}} playlists",
+    "warnings": {
+      "missing_one": "{{count}} not found on disk",
+      "missing_other": "{{count}} not found on disk",
+      "ambiguous_one": "{{count}} duplicated in {{program}}",
+      "ambiguous_other": "{{count}} duplicated in {{program}}",
+      "noGrid_one": "{{count}} without a grid",
+      "noGrid_other": "{{count}} without a grid",
+      "calls_one": "{{count}} CALL left out",
+      "calls_other": "{{count}} CALLs left out",
+      "slots_one": "{{count}} hot cue doesn't fit in {{program}}",
+      "slots_other": "{{count}} hot cues don't fit in {{program}}",
+      "unreadable_one": "{{count}} couldn't be read",
+      "unreadable_other": "{{count}} couldn't be read",
+      "unmeasured_one": "{{count}} not measured on {{program}}'s clock yet",
+      "unmeasured_other": "{{count}} not measured on {{program}}'s clock yet",
+      "unanalysed_one": "{{count}} in {{program}} without cues until it analyses it",
+      "unanalysed_other": "{{count}} in {{program}} without cues until it analyses them"
+    },
+    "cancel": "Cancel",
+    "start": "Take",
+    "background": "In the background",
+    "undo": "Undo",
+    "close": "Close",
+    "steps": {
+      "read": "Read from {{program}}",
+      "reading": "Reading {{program}}",
+      "backup": "Backup of {{program}}",
+      "toWrite": "Write to {{program}}",
+      "write": "Written when you close {{program}}",
+      "writing": "Writing to {{program}}"
+    },
+    "done": {
+      "tracks_one": "{{count}} track in {{program}}",
+      "tracks_other": "{{count}} tracks in {{program}}",
+      "notFound_one": "{{count}} not found",
+      "notFound_other": "{{count}} not found",
+      "refused_one": "{{count}} not written because it changed in {{program}}",
+      "refused_other": "{{count}} not written because they changed in {{program}}",
+      "failed_one": "{{count}} couldn't be written to {{program}}",
+      "failed_other": "{{count}} couldn't be written to {{program}}"
+    },
+    "failed": {
+      "busy": "Another selection is already being taken",
+      "discarded": "Discarded from the queue",
+      "unreadable": "Couldn't read {{program}}",
+      "other": "Couldn't take to {{program}}",
+      "rest": "The rest could not be saved"
+    },
+    "undoFailed": "Couldn't undo"
   }
 }

@@ -1,0 +1,252 @@
+import type { WantedCue } from './cueRules'
+import { CUE_SLOTS } from './cueSlots'
+import type { DjProgram } from './djProgram'
+import { type EditableGrid, editableGridOf, SAME_CLOCK_FILE } from './gridEdit'
+import { TRAKTOR_BUILT_IN } from './traktorContent'
+import type { SourceNode, TrackCueRow, TrackCues } from './types'
+
+// ALL_TRACKS_ID among playlistIds is the whole collection and every playlist.
+export type TransferRequest =
+  | { from: DjProgram; to: DjProgram; playlistIds: string[] }
+  | { from: DjProgram; to: DjProgram; paths: string[] }
+
+// Smart lists are rules of their program, and Traktor's built-ins (HISTORY, Preparation,
+// _LOOPS, _RECORDINGS) are its own, so neither is rebuilt elsewhere as a fixed list.
+export function travels(program: DjProgram, node: SourceNode, atRoot: boolean): boolean {
+  if (node.smart || node.unsupported) return false
+  return !(program === 'traktor' && atRoot && TRAKTOR_BUILT_IN.has(node.name))
+}
+
+// The tree the modal offers: a node that cannot travel cannot be ticked, so it is not drawn.
+export function travellingTree(
+  program: DjProgram,
+  nodes: SourceNode[],
+  atRoot = true,
+): SourceNode[] {
+  return nodes.flatMap((node) =>
+    !travels(program, node, atRoot)
+      ? []
+      : node.children
+        ? [{ ...node, children: travellingTree(program, node.children, false) }]
+        : [node],
+  )
+}
+
+export interface TransferSourceTrack {
+  path: string
+  cues: TrackCues | null
+  // The source holds the file but its cues could not be read.
+  unreadable?: true
+  // The destination holds the file but its cues could not be read, so none are written over.
+  unreadableTo?: true
+  leadFrom: number | null
+  leadTo: number | null
+}
+
+export interface TransferPlaylist {
+  path: string[]
+  tracks: string[]
+}
+
+export interface TransferInput {
+  from: DjProgram
+  to: DjProgram
+  tracks: TransferSourceTrack[]
+  playlists: TransferPlaylist[]
+  inDestination: Map<
+    string,
+    { contentId: string; fingerprint: string; gridFingerprint: string; analysed: boolean }
+  >
+  ambiguous: Set<string>
+  existingPlaylists: Set<string>
+}
+
+export interface CarriedTrack {
+  path: string
+  wanted: WantedCue[]
+  grid?: EditableGrid
+  // Added to the destination's collection only: nothing of it can be written there yet.
+  bare?: true
+}
+
+// What each writer takes on a track its program has not analysed, which every track Surco
+// has just added is. Engine refuses any cue there (engineCuesWrite); rekordbox refuses a grid,
+// which goes into the analysis files only its analysis makes (planCuesOp). Serato's and
+// VirtualDJ's writers take no grid on any track.
+export const ON_UNANALYSED: Record<DjProgram, { cues: boolean; grid: boolean }> = {
+  rekordbox: { cues: true, grid: false },
+  traktor: { cues: true, grid: true },
+  engine: { cues: false, grid: false },
+  serato: { cues: true, grid: false },
+  virtualdj: { cues: true, grid: false },
+}
+
+export interface TransferPlan {
+  existing: (CarriedTrack & { contentId: string; fingerprint: string; gridFingerprint: string })[]
+  added: CarriedTrack[]
+  playlists: (TransferPlaylist & { replaces: boolean })[]
+  counts: { tracks: number; existing: number; added: number; playlists: number }
+  warnings: {
+    missing: string[]
+    unreadable: string[]
+    ambiguous: string[]
+    noGrid: string[]
+    // Travel without cues until the destination analyses them.
+    unanalysed: string[]
+    // Stay behind: the source's clock, then the destination's, is still to be measured for
+    // these files; a file missing both is the source's.
+    unmeasuredFrom: string[]
+    unmeasuredTo: string[]
+    calls: number
+    slots: number
+    // The tracks the CALLs and the hot cues that do not fit belong to.
+    callsIn: string[]
+    slotsIn: string[]
+  }
+}
+
+// Only rekordbox has CALLs among the destinations; a Traktor cue without a pad arrives as
+// kind 0 and becomes one there. rekordbox shows only its first CALLs by time, so the rest are
+// counted instead of written. Loops do not travel: WantedCue has no length.
+export function carryCues(
+  cues: TrackCueRow[],
+  to: DjProgram,
+  shiftMs: number,
+): { wanted: WantedCue[]; calls: number; slots: number } {
+  const wanted: WantedCue[] = []
+  let calls = 0
+  let slots = 0
+  let keptCalls = 0
+  const callLimit = to === 'rekordbox' ? (CUE_SLOTS[to].calls ?? Number.POSITIVE_INFINITY) : 0
+  for (const cue of [...cues].sort((a, b) => a.ms - b.ms)) {
+    if (cue.loop) continue
+    if (cue.kind === 0 && keptCalls >= callLimit) {
+      calls++
+      continue
+    }
+    if (cue.kind === 0) keptCalls++
+    if (cue.kind !== 0 && !CUE_SLOTS[to].kinds.includes(cue.kind)) {
+      slots++
+      continue
+    }
+    // Rounded as seratoCuesWrite rounds a cue moved onto another clock.
+    wanted.push({ ms: Math.max(0, Math.round(cue.ms + shiftMs)), kind: cue.kind, color: cue.color })
+  }
+  return { wanted, calls, slots }
+}
+
+// The source's grid travels, since the source's cues sit on it. Serato's and VirtualDJ's
+// writers refuse any grid, so nothing is said about it there. Traktor and Engine refuse tempo
+// changes, and Engine's clock is only known for files without a codec offset.
+function carryGrid(
+  path: string,
+  cues: TrackCues,
+  to: DjProgram,
+  shiftMs: number,
+): { grid?: EditableGrid; warn: boolean } {
+  if (to === 'serato' || to === 'virtualdj') return { warn: false }
+  if (!cues.analysed) return { warn: true }
+  if (to === 'engine' && !SAME_CLOCK_FILE.test(path)) return { warn: true }
+  const grid = editableGridOf(cues.grid.map((b) => ({ ...b, ms: b.ms + shiftMs })))
+  if (!grid) return { warn: true }
+  if (grid.zones && (to === 'traktor' || to === 'engine')) return { warn: true }
+  return { grid, warn: false }
+}
+
+// One track at a time, so main can give way between them (planInTurns).
+export function transferPlanner(input: TransferInput): {
+  add: (source: TransferSourceTrack) => void
+  done: () => TransferPlan
+} {
+  const { to } = input
+  const plan: TransferPlan = {
+    existing: [],
+    added: [],
+    playlists: [],
+    counts: { tracks: 0, existing: 0, added: 0, playlists: input.playlists.length },
+    warnings: {
+      missing: [],
+      unreadable: [],
+      ambiguous: [],
+      noGrid: [],
+      unanalysed: [],
+      unmeasuredFrom: [],
+      unmeasuredTo: [],
+      calls: 0,
+      slots: 0,
+      callsIn: [],
+      slotsIn: [],
+    },
+  }
+  const seen = new Set<string>()
+  const held: string[] = []
+  const add = (source: TransferSourceTrack): void => {
+    if (seen.has(source.path)) return
+    seen.add(source.path)
+    if (input.ambiguous.has(source.path)) {
+      plan.warnings.ambiguous.push(source.path)
+      return
+    }
+    if (source.unreadable) {
+      plan.warnings.unreadable.push(source.path)
+      return
+    }
+    if (!source.cues) {
+      plan.warnings.missing.push(source.path)
+      return
+    }
+    if (source.unreadableTo) {
+      plan.warnings.unreadable.push(source.path)
+      held.push(source.path)
+      return
+    }
+    const there = input.inDestination.get(source.path)
+    const takes = there?.analysed ? { cues: true, grid: true } : ON_UNANALYSED[to]
+    if (!takes.cues) {
+      plan.warnings.unanalysed.push(source.path)
+      if (!there) plan.added.push({ path: source.path, wanted: [], bare: true })
+      return
+    }
+    if (source.leadFrom === null || source.leadTo === null) {
+      if (source.leadFrom === null) plan.warnings.unmeasuredFrom.push(source.path)
+      else plan.warnings.unmeasuredTo.push(source.path)
+      if (there) held.push(source.path)
+      return
+    }
+    const shiftMs = source.leadTo - source.leadFrom
+    const { wanted, calls, slots } = carryCues(source.cues.cues, to, shiftMs)
+    plan.warnings.calls += calls
+    plan.warnings.slots += slots
+    if (calls > 0) plan.warnings.callsIn.push(source.path)
+    if (slots > 0) plan.warnings.slotsIn.push(source.path)
+    const carriedGrid = carryGrid(source.path, source.cues, to, shiftMs)
+    const grid = takes.grid ? carriedGrid.grid : undefined
+    if (carriedGrid.warn || (carriedGrid.grid && !grid)) plan.warnings.noGrid.push(source.path)
+    const carried: CarriedTrack = { path: source.path, wanted, ...(grid ? { grid } : {}) }
+    if (there) {
+      const { contentId, fingerprint, gridFingerprint } = there
+      plan.existing.push({ ...carried, contentId, fingerprint, gridFingerprint })
+    } else plan.added.push(carried)
+  }
+  const done = (): TransferPlan => {
+    // A track the destination holds unanalysed, on a clock still to measure or with cues it
+    // could not read is not written, but it is there to be listed.
+    const carried = new Set([
+      ...[...plan.existing, ...plan.added].map((t) => t.path),
+      ...plan.warnings.unanalysed,
+      ...held,
+    ])
+    plan.playlists = input.playlists.map((p) => ({
+      path: p.path,
+      tracks: p.tracks.filter((path) => carried.has(path)),
+      replaces: input.existingPlaylists.has(p.path.join('\u0000')),
+    }))
+    plan.counts.existing = plan.existing.length
+    plan.counts.added = plan.added.length
+    // The headline counts the tracks something is written for; the lines of the held back
+    // ones carry the rest.
+    plan.counts.tracks = plan.existing.length + plan.added.length
+    return plan
+  }
+  return { add, done }
+}

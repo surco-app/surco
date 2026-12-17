@@ -15,7 +15,7 @@ import {
   serializePlaylists,
   stampOf,
 } from './traktorPlaylistModel'
-import { traktorCollectionIndex, traktorSeparatorKey } from './traktorPlaylists'
+import { traktorCollectionIndex, traktorFileOf, traktorSeparatorKey } from './traktorPlaylists'
 
 const builtIn = (node: ModelNode): boolean =>
   node.parent?.id === 'root' && TRAKTOR_BUILT_IN.has(node.name)
@@ -346,19 +346,21 @@ function attrs(pairs: [string, string][]): string {
     .join('')
 }
 
-function withCollectionEntry(
-  nml: string,
+interface NewEntry {
+  block: string
+  key: string
+}
+
+function collectionEntry(
   path: string,
   meta: RekordboxMeta,
-  bootVolume: string,
+  disk: { volume: string; id: string },
+  eol: string,
   now: Date,
   playtime = '',
-): { nml: string; key: string } | null {
+): NewEntry | null {
   const loc = locationOf(path)
-  const disk = volumeOf(nml, loc.volume, bootVolume)
-  const close = nml.indexOf('</COLLECTION>')
-  if (!disk || !loc.file || close < 0) return null
-  const eol = nml.includes('\r\n') ? '\r\n' : '\n'
+  if (!loc.file) return null
   const date = `${now.getFullYear()}/${now.getMonth() + 1}/${now.getDate()}`
   const seconds = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds()
   let kb = ''
@@ -393,15 +395,40 @@ function withCollectionEntry(
     ])}></INFO>`,
     '</ENTRY>',
   ].join(eol)
-  const lead = /\n$/.test(nml.slice(0, close)) ? '' : eol
-  const added = `${nml.slice(0, close)}${lead}${block}${eol}${nml.slice(close)}`
   return {
-    nml: added.replace(/<COLLECTION\b[^>]*>/, (open) =>
-      open.replace(/(\sENTRIES=")(\d+)(")/, (_m, a, n, b) => `${a}${Number(n) + 1}${b}`),
-    ),
+    block,
     // The key every reader gives an entry: its VOLUME, DIR and FILE as written.
     key: `${attr(location, 'VOLUME')}${attr(location, 'DIR')}${attr(location, 'FILE')}`,
   }
+}
+
+const eolOf = (nml: string): string => (nml.includes('\r\n') ? '\r\n' : '\n')
+
+// Every new entry goes in at the end of the collection in one rewrite of the text: a
+// transfer adds thousands, and a rewrite per entry made that quadratic.
+function withCollectionEntries(nml: string, blocks: string[]): string {
+  const close = nml.indexOf('</COLLECTION>')
+  if (blocks.length === 0 || close < 0) return nml
+  const eol = eolOf(nml)
+  const lead = /\n$/.test(nml.slice(0, close)) ? '' : eol
+  const added = `${nml.slice(0, close)}${lead}${blocks.map((b) => `${b}${eol}`).join('')}${nml.slice(close)}`
+  return added.replace(/<COLLECTION\b[^>]*>/, (open) =>
+    open.replace(/(\sENTRIES=")(\d+)(")/, (_m, a, n, b) => `${a}${Number(n) + blocks.length}${b}`),
+  )
+}
+
+function withCollectionEntry(
+  nml: string,
+  path: string,
+  meta: RekordboxMeta,
+  bootVolume: string,
+  now: Date,
+  playtime = '',
+): { nml: string; key: string } | null {
+  const disk = volumeOf(nml, locationOf(path).volume, bootVolume)
+  if (!disk || nml.indexOf('</COLLECTION>') < 0) return null
+  const entry = collectionEntry(path, meta, disk, eolOf(nml), now, playtime)
+  return entry && { nml: withCollectionEntries(nml, [entry.block]), key: entry.key }
 }
 
 const SEPARATOR_SLOT = '\0separator'
@@ -419,9 +446,8 @@ function keepsBreak(r: Resolved, index: Sources['index']): boolean {
 
 // The DJ's own separator first. Surco's is found by its file, so an entry whose title the DJ
 // filled in later is never added a second time; it gets the blank title and short playtime
-// Traktor's separators have, which isSeparator reads. Every write works the batch out twice
-// on the main thread, before and after Traktor closes, so this reads the collection as few
-// times as it can.
+// Traktor's separators have, which isSeparator reads. Every write works the batch out twice,
+// before and after Traktor closes, so this reads the collection as few times as it can.
 function withSurcoSeparator(
   nml: string,
   model: PlaylistModel,
@@ -457,16 +483,29 @@ export function applyTraktorEdits(
   bootVolume: string,
   now: Date = new Date(),
 ): { nml: string; outcomes: Map<string, OpOutcome>; added: string[]; warnings: string[] } {
-  let nml = read
   const added: string[] = []
+  const index = traktorCollectionIndex(read, bootVolume)
+  // The entries added below go at the end of the collection, so the disk an earlier entry
+  // names is the one the collection named before them.
+  const disks = new Map<string | null, ReturnType<typeof volumeOf>>()
+  const takesTracks = read.includes('</COLLECTION>') && parsePlaylists(read) !== null
+  const eol = eolOf(read)
+  const blocks: string[] = []
   for (const op of allOps) {
-    if (op.kind !== 'track' || !op.meta || !parsePlaylists(nml)) continue
-    if (keyOfTrack(op, traktorCollectionIndex(nml, bootVolume))) continue
-    const withEntry = withCollectionEntry(nml, op.path, op.meta, bootVolume, now)
-    if (withEntry === null) continue
-    nml = withEntry.nml
+    if (op.kind !== 'track' || !op.meta || !takesTracks) continue
+    if (keyOfTrack(op, index)) continue
+    const volume = locationOf(op.path).volume
+    if (!disks.has(volume)) disks.set(volume, volumeOf(read, volume, bootVolume))
+    const disk = disks.get(volume)
+    const entry = disk && collectionEntry(op.path, op.meta, disk, eol, now)
+    if (!entry) continue
+    blocks.push(entry.block)
+    const path = traktorFileOf(entry.block, bootVolume).normalize('NFC')
+    index.keys.add(entry.key)
+    index.byPath.set(path, [...(index.byPath.get(path) ?? []), entry.key])
     added.push(op.path)
   }
+  let nml = withCollectionEntries(read, blocks)
   const model = parsePlaylists(nml)
   const outcomes = new Map<string, OpOutcome>()
   const resolved: Resolved[] = []
@@ -478,10 +517,11 @@ export function applyTraktorEdits(
     else if (!r) outcomes.set(op.id, { id: op.id, applied: false, reason: 'stale', notices: [] })
     else resolved.push(r)
   }
-  const index = traktorCollectionIndex(nml, bootVolume)
-  const surco = model
-    ? withSurcoSeparator(nml, model, resolved, index, bootVolume, now)
-    : { nml, separator: null, added: null, missing: '' }
+  // Only an edit takes a separator: finding the collection's own reads every entry.
+  const surco =
+    model && resolved.length > 0
+      ? withSurcoSeparator(nml, model, resolved, index, bootVolume, now)
+      : { nml, separator: null, added: null, missing: '' }
   if (model) {
     model.start += surco.nml.length - nml.length
     model.end += surco.nml.length - nml.length
@@ -493,7 +533,7 @@ export function applyTraktorEdits(
     separator: surco.separator,
     missing: surco.missing,
     warnings: [],
-    eol: nml.includes('\r\n') ? '\r\n' : '\n',
+    eol: eolOf(nml),
   }
   for (const r of [...resolved].sort((a, b) => opRank(a.op) - opRank(b.op)))
     outcomes.set(r.op.id, apply(r, src))
