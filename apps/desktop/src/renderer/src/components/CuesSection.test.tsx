@@ -11,7 +11,7 @@ const KEPT: CueFlow[] = [MY_FLOW, ONE_AT_32, CALLS_ONLY]
 import type React from 'react'
 import { flowOutcome, validWantedSet, type WantedCue } from '../../../shared/cueRules'
 import type { DjProgram } from '../../../shared/djProgram'
-import { gridBeats } from '../../../shared/gridEdit'
+import { type EditableGrid, gridBeats } from '../../../shared/gridEdit'
 import type { ReplacedEntry } from '../../../shared/toReview'
 import type { QueuedCues, Settings, SurcoGrid, TrackCues } from '../../../shared/types'
 import '../i18n'
@@ -20,10 +20,13 @@ import { startDraft } from '../../../shared/cueDraft'
 import { resetEditorSections } from '../hooks/useEditorSections'
 import { claimCueSave } from '../lib/cueSaveEcho'
 import {
+  draftsToSave,
   focusCue,
   keepDraft,
+  keepGridAdjust,
   keptDrafts,
   resetCueSession,
+  undoGridAdjusts,
   unsavedCueTracks,
 } from '../lib/cueSession'
 import { SettingsProvider } from '../lib/settingsContext'
@@ -324,6 +327,38 @@ describe('CuesSection', () => {
     expect(keptDrafts().find((d) => d.contentId === '104')?.draft.cues).toEqual([
       expect.objectContaining({ ms: bar(32), kind: 0 }),
     ])
+  })
+
+  // The refused draft was kept with the whole request it went out in, grid included, and with
+  // the grid put back from To review the next save still wrote the one undone.
+  it('keeps of a refused track of Save all only where it goes, so a grid put back since is not written', async () => {
+    const BASE: EditableGrid = { bpm: 120, anchorMs: 0 }
+    const before = startDraft([{ ms: bar(32), kind: 0, color: null }], 'mine', [], BASE, 'g0', BASE)
+    const after = { ...before, grid: { bpm: 120, anchorMs: 5 } }
+    keepDraft('104', '104|f0|null', after, { path: '/m/h.wav', label: 'Other', fingerprint: 'f0' })
+    keepGridAdjust('104', { kind: 'adjusted', before, after })
+    const { client, refuse } = setup(READ, null, undefined, {
+      cues: {
+        liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
+          Object.fromEntries(
+            ids.map((id) => [id, { cues: READ.cues, fingerprint: READ.fingerprint }]),
+          ),
+        ),
+      },
+    })
+    refuse('104')
+    client.setQueryData(['rekordbox-track-cues', '104'], { ...READ, contentId: '104' })
+    await ready()
+    markAt(bar(64))
+    fireEvent.click(screen.getByTestId('cues-save-more'))
+    fireEvent.click(screen.getByTestId('cues-save-all'))
+    await waitFor(() => expect([...unsavedCueTracks()]).toEqual(['104']))
+    await waitFor(() => expect(screen.getByTestId('cues-save-more')).toBeEnabled())
+    expect(draftsToSave().find((r) => r.contentId === '104')?.grid).toEqual(after.grid)
+    undoGridAdjusts(['104'])
+    const next = draftsToSave().find((r) => r.contentId === '104')
+    expect(next).not.toHaveProperty('grid')
+    expect(next).not.toHaveProperty('gridFingerprint')
   })
 
   it('tells the open track when the program refused it in Save all and took the others', async () => {

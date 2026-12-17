@@ -2151,7 +2151,7 @@ function Editing({
   const keepRefused = (
     savedOn: string,
     shown: CueDraft,
-    target: { path: string; label: string } = ownTarget,
+    { path, label, provisional }: { path: string; label: string; provisional?: true } = ownTarget,
   ) => {
     const now = queryClient.getQueryData<TrackCues | null>(trackCuesQuery(savedOn).queryKey)
     const waiting = queryClient.getQueryData<QueuedCues | null>(queuedCuesQuery(savedOn).queryKey)
@@ -2179,7 +2179,15 @@ function Editing({
     // moves onto what it wrote instead of being dropped.
     const kept = keptDrafts().find((d) => d.contentId === savedOn)
     if (!kept || keptDraftKey(savedOn) !== key)
-      keepDraft(savedOn, key, kept?.draft ?? shown, { ...target, fingerprint }, waiting ?? null)
+      keepDraft(
+        savedOn,
+        key,
+        kept?.draft ?? shown,
+        // Where the draft goes and nothing of the request it went out in: a grid or cues of
+        // that send would ride along on the next save after the draft moved on.
+        { path, label, fingerprint, ...(provisional ? { provisional } : {}) },
+        waiting ?? null,
+      )
     keepCueSaveRefused(savedOn)
     if (savedOn === cue.contentId) onSaveRefused(savedOn)
   }
