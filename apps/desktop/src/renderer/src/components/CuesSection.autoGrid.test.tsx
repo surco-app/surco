@@ -818,6 +818,16 @@ describe('Accept while it judges', () => {
       expect(screen.queryByTestId('cues-auto-accept')).toBeNull()
     })
 
+    it('takes the cues back with the first undo and leaves the grid where the DJ dragged it, since Accept did not set that grid', async () => {
+      await dragging()
+      fireEvent.mouseUp(window, { clientX: 135 })
+      await waitFor(() => expect(placed().length).toBeGreaterThan(0))
+      const dragged = bars()[0]
+      undo()
+      expect(placed()).toEqual([])
+      expect(bars()[0]).toBe(dragged)
+    })
+
     it('leaves the suggestions on the bar and lets Accept go when Escape cancels the drag', async () => {
       await dragging()
       fireEvent.keyDown(document.body, { key: 'Escape' })
