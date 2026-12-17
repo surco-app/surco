@@ -142,16 +142,34 @@ const ready = () => waitFor(() => expect(screen.getByTestId('cue-detail')).toBeI
 const fitButton = () => screen.getByTestId('cues-fit-grid')
 
 describe('Ajustar rejilla in the folded section', () => {
-  it('sits in the folded header before Auto marcar, since a grid fix comes before placing cues', async () => {
+  // The slot comes last in the group, so an empty one at rest is no gap between two controls.
+  it('sits in the folded header after Auto marcar, its slot last in the group', async () => {
     setup(LATE)
     await ready()
     const header = screen.getByTestId('cues-flow-menu')
     expect(header).toContainElement(fitButton())
     expect(
       fitButton().compareDocumentPosition(screen.getByTestId('cues-auto-mark')) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
+        Node.DOCUMENT_POSITION_PRECEDING,
     ).toBeTruthy()
+    expect(header.lastElementChild).toBe(screen.getByTestId('cues-fit-grid-control'))
+    expect(screen.getByTestId('cues-fit-grid-control').lastElementChild).toBe(
+      screen.getByTestId('cues-fit-grid-slot'),
+    )
     expect(fitButton()).toHaveTextContent('Align')
+  })
+
+  // The folded header keeps the lines main gave it: the slot's words show only where the flow,
+  // Auto marcar, Cuadrar and the words all fit on the title's line, read from the header's own
+  // width, and the icon alone holds its place elsewhere.
+  it('keeps only the slot’s icon where the folded header has no room for its words', async () => {
+    setup(LATE)
+    await ready()
+    expect(screen.getByTestId('cues-header-room')).toHaveClass('@container')
+    expect(screen.getByTestId('cues-header-room')).toContainElement(fitButton())
+    expect(screen.getByTestId('cues-fit-grid-slot')).toHaveClass('w-3', '@[732px]:w-[176px]')
+    await waitFor(() => expect(screen.getByTestId('cues-fit-grid-slot-words')).toBeInTheDocument())
+    expect(screen.getByTestId('cues-fit-grid-slot-words')).toHaveClass('hidden', '@[732px]:inline')
   })
 
   it('lights up when the grid sits off the kicks and fixes it without opening full screen', async () => {

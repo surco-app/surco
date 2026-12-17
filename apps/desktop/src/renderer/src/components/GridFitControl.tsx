@@ -118,12 +118,20 @@ function Glyph({ icon, testid }: { icon: GridResultIcon; testid?: string }): Rea
 // the words. German's word is the widest over Auto (Ausrichten 63.8 px, Auto 27.5, semibold 12 px
 // in the system font), so the words add at most 232 px to that line: room for them from a
 // 1,268 px window with the fine tools folded and from 1,528 with them in the line.
+//
+// Folded, the header reads its own width (cues-header-room). The words show only where the
+// flow, Auto marcar, Cuadrar and the slot all sit on the title's line, so the header never takes
+// a line that main's did not. Widest in Catalan with the longest flow shipped: the flow 149 px
+// (Frases de rekordbox and the select's 34), Marcar automàticament 174, Quadrar 82, the slot
+// 176 and the gaps 24, after the title's 50 and its gap of 12, and the help and maximize with
+// their gaps taking 64 off the right: a 732 px header. A flow the DJ named longer wraps as in
+// main.
 export const SLOT_ROOM = {
   full: {
     slot: 'w-3 min-[1268px]:max-[1295px]:w-[176px] min-[1528px]:w-[176px]',
     words: 'hidden min-[1268px]:max-[1295px]:inline min-[1528px]:inline',
   },
-  folded: { slot: 'w-[176px]', words: '' },
+  folded: { slot: 'w-3 @[732px]:w-[176px]', words: 'hidden @[732px]:inline' },
 }
 
 // Cuadrar and the slot beside it that says what came of it, the same in both editors. Neither

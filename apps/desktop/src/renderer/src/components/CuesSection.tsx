@@ -3002,8 +3002,9 @@ function Editing({
     const toCall = toCallAt(ms)
     return `${cueClock(ms)}|${toCall === null ? '' : wholeBars(toCall)}`
   }
-  // In the folded header the flow, Fit grid and Auto mark wrap onto a second line when the
+  // In the folded header the flow, Auto mark and Cuadrar wrap onto a second line when the
   // panel is narrower than the three side by side, as German at the window's minimum width.
+  // Cuadrar's slot comes last, so at rest its empty room is no gap between two controls.
   const flowControl = (
     <span
       data-testid="cues-flow-menu"
@@ -3019,8 +3020,8 @@ function Editing({
         onChange={pickOption}
         options={flowOptions}
       />
-      {fitGridControl}
       {autoControl}
+      {fitGridControl}
     </span>
   )
   const addCallButton = manual && (
@@ -4077,36 +4078,41 @@ export function CuesSection({
       }
       ref={sectionRef}
     >
+      {/* The header's own width decides whether Cuadrar's slot has room for its words
+          (SLOT_ROOM): the folded editor is as wide as the panel the DJ left it. A box of its
+          own, so the section's menus and bars stay out of the query's containment. */}
       {!full && (
-        <SectionHeader
-          sectionId="cues"
-          maximizable
-          title={tr('editor.cues.title')}
-          open={open}
-          onToggle={onToggle}
-          help={[
-            tr('editor.cues.help'),
-            ...(provisional && provisionalHelp ? [tr(provisionalHelp)] : []),
-            ...(colourHelp ? [tr(colourHelp)] : []),
-          ].join(' ')}
-          status={
-            provisional || replacedShift ? (
-              <>
-                {provisional && <ProvisionalMark bpm={provisional.bpm} />}
-                {replacedShift && <ReplacedPill shift={replacedShift} />}
-              </>
-            ) : undefined
-          }
-          titleMark={<HeaderSaveMark unsaved={unsaved} saved={saveEcho.saved} />}
-          titleMarkLabel={
-            unsaved
-              ? tr('editor.cues.unsaved')
-              : saveEcho.saved
-                ? tr('editor.cues.saved')
-                : undefined
-          }
-          statusAction={<span ref={setHeaderSlot} className="flex min-w-0 items-center" />}
-        />
+        <div data-testid="cues-header-room" className="@container">
+          <SectionHeader
+            sectionId="cues"
+            maximizable
+            title={tr('editor.cues.title')}
+            open={open}
+            onToggle={onToggle}
+            help={[
+              tr('editor.cues.help'),
+              ...(provisional && provisionalHelp ? [tr(provisionalHelp)] : []),
+              ...(colourHelp ? [tr(colourHelp)] : []),
+            ].join(' ')}
+            status={
+              provisional || replacedShift ? (
+                <>
+                  {provisional && <ProvisionalMark bpm={provisional.bpm} />}
+                  {replacedShift && <ReplacedPill shift={replacedShift} />}
+                </>
+              ) : undefined
+            }
+            titleMark={<HeaderSaveMark unsaved={unsaved} saved={saveEcho.saved} />}
+            titleMarkLabel={
+              unsaved
+                ? tr('editor.cues.unsaved')
+                : saveEcho.saved
+                  ? tr('editor.cues.saved')
+                  : undefined
+            }
+            statusAction={<span ref={setHeaderSlot} className="flex min-w-0 items-center" />}
+          />
+        </div>
       )}
       {/* Full screen draws its own header in place of SectionHeader, so the overlay dialog's
       name comes from here. */}
