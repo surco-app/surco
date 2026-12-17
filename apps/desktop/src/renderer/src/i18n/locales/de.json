@@ -4301,7 +4301,8 @@
       "busy": "Es wird schon eine andere Auswahl übernommen",
       "discarded": "In der Warteschlange verworfen",
       "unreadable": "{{program}} konnte nicht gelesen werden",
-      "other": "Übernehmen in {{program}} fehlgeschlagen"
+      "other": "Übernehmen in {{program}} fehlgeschlagen",
+      "unmeasuredClock": "Die Uhr von {{program}} ist für diese Dateien noch nicht gemessen"
     },
     "undoFailed": "Rückgängig machen fehlgeschlagen",
     "kept_one": "{{count}} bleibt mit deinen Änderungen in der Warteschlange",

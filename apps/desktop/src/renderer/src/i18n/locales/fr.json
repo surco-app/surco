@@ -4301,7 +4301,8 @@
       "busy": "Une autre sélection est déjà en cours de transfert",
       "discarded": "Retiré de la file d’attente",
       "unreadable": "Impossible de lire {{program}}",
-      "other": "Impossible de transférer vers {{program}}"
+      "other": "Impossible de transférer vers {{program}}",
+      "unmeasuredClock": "L’horloge de {{program}} n’est pas encore mesurée pour ces fichiers"
     },
     "undoFailed": "Impossible d’annuler",
     "kept_one": "{{count}} reste dans la file d’attente avec tes modifications",

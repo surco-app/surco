@@ -275,4 +275,14 @@ describe('planTransfer', () => {
       'unmeasured-clock',
     )
   })
+
+  // The DJ is told which program's clock is missing, not that the transfer failed.
+  it('an unmeasured clock names the program whose clock is missing', () => {
+    expect(() => planTransfer(input({ tracks: [track('/m/a.m4a', { leadTo: null })] }))).toThrow(
+      'unmeasured-clock:rekordbox',
+    )
+    expect(() => planTransfer(input({ tracks: [track('/m/a.m4a', { leadFrom: null })] }))).toThrow(
+      'unmeasured-clock:traktor',
+    )
+  })
 })

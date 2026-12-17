@@ -4301,7 +4301,8 @@
       "busy": "別の選択を移しています",
       "discarded": "キューから破棄されました",
       "unreadable": "{{program}} を読み込めませんでした",
-      "other": "{{program}} へ移せませんでした"
+      "other": "{{program}} へ移せませんでした",
+      "unmeasuredClock": "これらのファイルでは {{program}} のクロックがまだ測定されていません"
     },
     "undoFailed": "元に戻せませんでした",
     "kept_one": "{{count}} 件はあなたの変更とともにキューに残ります",

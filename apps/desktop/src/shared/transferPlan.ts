@@ -150,7 +150,9 @@ export function planTransfer(input: TransferInput): TransferPlan {
       plan.warnings.missing.push(source.path)
       continue
     }
-    if (source.leadFrom === null || source.leadTo === null) throw new Error('unmeasured-clock')
+    // Named, so the DJ is told which program's clock is still to be measured.
+    if (source.leadFrom === null || source.leadTo === null)
+      throw new Error(`unmeasured-clock:${source.leadFrom === null ? input.from : input.to}`)
     const shiftMs = source.leadTo - source.leadFrom
     const { wanted, calls, slots } = carryCues(source.cues.cues, to, shiftMs)
     plan.warnings.calls += calls

@@ -4301,7 +4301,8 @@
       "busy": "Ja s'està portant una altra selecció",
       "discarded": "Es va descartar des de la cua",
       "unreadable": "No s'ha pogut llegir {{program}}",
-      "other": "No s'ha pogut portar a {{program}}"
+      "other": "No s'ha pogut portar a {{program}}",
+      "unmeasuredClock": "Falta mesurar el rellotge de {{program}} amb aquests fitxers"
     },
     "undoFailed": "No s'ha pogut desfer",
     "kept_one": "{{count}} es queda a la cua amb els teus canvis",

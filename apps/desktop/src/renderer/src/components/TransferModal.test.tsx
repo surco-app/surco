@@ -180,6 +180,12 @@ describe('TransferModal choosing', () => {
     expect(screen.getByTestId('transfer-warning-missing')).toHaveTextContent('Gone.mp3')
   })
 
+  it('names the program whose clock is not measured yet', async () => {
+    transfer.plan.mockResolvedValue({ error: 'unmeasured-clock:engine' })
+    await show()
+    expect(summary()).toHaveTextContent('Falta medir el reloj de Engine DJ con estos ficheros')
+  })
+
   it('names why a plan could not be worked out', async () => {
     transfer.plan.mockResolvedValue({ error: 'busy' })
     await show()

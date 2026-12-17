@@ -4301,7 +4301,8 @@
       "busy": "Outra seleção já está sendo levada",
       "discarded": "Descartada na fila",
       "unreadable": "Não foi possível ler {{program}}",
-      "other": "Não foi possível levar para {{program}}"
+      "other": "Não foi possível levar para {{program}}",
+      "unmeasuredClock": "Falta medir o relógio de {{program}} com estes arquivos"
     },
     "undoFailed": "Não foi possível desfazer",
     "kept_one": "{{count}} fica na fila com suas alterações",

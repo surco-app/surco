@@ -67,6 +67,11 @@ function useTransferPlan(req: TransferRequest | null): Answer & { loading: boole
 
 function failureText(reason: string, to: DjProgram, tr: TFunction): string {
   const program = LIBRARY_NAME[to]
+  const [kind, of] = reason.split(':')
+  if (kind === 'unmeasured-clock')
+    return tr('transfer.failed.unmeasuredClock', {
+      program: LIBRARY_NAME[of as DjProgram] ?? program,
+    })
   switch (reason) {
     case 'busy':
       return tr('transfer.failed.busy')

@@ -4301,7 +4301,8 @@
       "busy": "Another selection is already being taken",
       "discarded": "Discarded from the queue",
       "unreadable": "Couldn't read {{program}}",
-      "other": "Couldn't take to {{program}}"
+      "other": "Couldn't take to {{program}}",
+      "unmeasuredClock": "{{program}}'s clock isn't measured yet for these files"
     },
     "undoFailed": "Couldn't undo",
     "kept_one": "{{count}} stays in the queue with your changes",

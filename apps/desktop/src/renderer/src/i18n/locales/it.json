@@ -4301,7 +4301,8 @@
       "busy": "Si sta già portando un'altra selezione",
       "discarded": "Scartato dalla coda",
       "unreadable": "Impossibile leggere {{program}}",
-      "other": "Impossibile portare in {{program}}"
+      "other": "Impossibile portare in {{program}}",
+      "unmeasuredClock": "Manca la misura dell'orologio di {{program}} per questi file"
     },
     "undoFailed": "Impossibile annullare",
     "kept_one": "{{count}} resta in coda con le tue modifiche",
