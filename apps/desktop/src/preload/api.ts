@@ -120,6 +120,8 @@ export interface CuesApi {
   ) => Promise<GridAudit | null>
   queued: (contentId: string) => Promise<QueuedCues | null>
   undo: (contentId: string) => Promise<void>
+  // Kept by main only while the relocated save still waits in the queue (cuesIpc.ts).
+  answerRelocated: (ref: GridRef, audio: string) => Promise<boolean>
   // restores: a grid put back or Auto's save undone, written even on another audio. The
   // tracks main told as analysed on another audio come back skipped, with nothing written.
   save: (reqs: SaveCuesRequest[], opts?: { restores?: boolean }) => Promise<CuesSaved>

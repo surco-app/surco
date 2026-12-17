@@ -2318,6 +2318,7 @@ function registerIpc(): void {
     sources: cueSources,
     settle: (program) => programQueues[program].settle(),
     reviews: gridReviewStore,
+    reviewsChanged: () => broadcast('gridReviews:changed', null),
   })
   commentsWriting = comments.commentsWriting
   stopComments = comments.stopComments

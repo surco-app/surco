@@ -5,6 +5,7 @@ import type { CueFlow } from '../shared/cueFlows'
 import { CUE_PROGRAMS, type CueProgram, type LibraryProgram, programOf } from '../shared/djProgram'
 import type { GridAudit, GridAuditPriority } from '../shared/gridAudit'
 import type { GridFit } from '../shared/gridEdit'
+import { isGridRef } from '../shared/gridReview'
 import { type AudioLengths, analysedOtherAudio } from '../shared/otherAudio'
 import type { CommentMode } from '../shared/phraseCount'
 import type {
@@ -42,7 +43,8 @@ export function registerCuesIpc(host: {
   // What the DJ reviewed: the page answers a relocated save on its audio as soon as the
   // program takes it, and whatever leaves the save unwritten takes that answer back
   // (relocatedAnswers.ts) by what the track was answered on before it.
-  reviews?: Pick<GridReviewStore, 'list'>
+  reviews?: Pick<GridReviewStore, 'list' | 'reviewAudio'>
+  reviewsChanged?: () => void
 }): {
   commentsWriting: () => boolean
   stopComments: () => Promise<void>
@@ -175,6 +177,17 @@ export function registerCuesIpc(host: {
       fingerprint: op.fingerprint,
       ...grid,
     }
+  })
+  // The page answers a relocated save once it reads as taken, when the save may have left the
+  // queue already: applied, it wrote today's wave and the lengths agree; refused, there is
+  // nothing to keep. So the answer is kept only while the relocated save still waits, and
+  // nothing can leave it behind the save.
+  ipcMain.handle('cues:answerRelocated', (_e, ref: unknown, audio: unknown): boolean => {
+    if (!isGridRef(ref) || typeof audio !== 'string' || !host.reviews) return false
+    const op = queueOf(ref.contentId)?.cuesOp(ref.contentId)
+    if (!op || !relocatedSave(op) || !host.reviews.reviewAudio(ref, audio)) return false
+    host.reviewsChanged?.()
+    return true
   })
   ipcMain.handle('cues:undo', (_e, contentId: string) => {
     const queue = queueOf(contentId)

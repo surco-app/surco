@@ -328,6 +328,7 @@ const NO_CUES: CuesApi = {
   gridAudit: async () => null,
   queued: async () => null,
   undo: async () => {},
+  answerRelocated: async () => false,
   save: async () => ({ skipped: [] }),
   settle: async () => {},
   saveComments: async () => ({ failed: [], unwritten: [] }),

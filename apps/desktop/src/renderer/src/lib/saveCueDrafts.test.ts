@@ -206,8 +206,8 @@ describe('saving every pending draft on quit, with no editor open', () => {
     // answered on the audio it was relocated on, or the editor would offer to relocate it again.
     it('answers a relocated track the program took on its file and analysis, and no other', async () => {
       const { api, client } = setup()
-      const reviewAudio = vi.fn<Api['gridReviews']['reviewAudio']>(async () => true)
-      api.gridReviews.reviewAudio = reviewAudio
+      const answerRelocated = vi.fn<Api['cues']['answerRelocated']>(async () => true)
+      api.cues.answerRelocated = answerRelocated
       api.cues.trackCues = vi.fn<Api['cues']['trackCues']>(async (id) =>
         id === '104'
           ? { ...shifted, cues: [{ id: 'x', ms: 1000, kind: 1, color: 22 }] }
@@ -220,20 +220,20 @@ describe('saving every pending draft on quit, with no editor open', () => {
       keep('engine:7', '/m/c.wav')
       // Answered before the save resolves: on quit the app goes as soon as it does.
       await saveAllCueDrafts(client, SETTINGS)
-      expect(reviewAudio).toHaveBeenCalledWith(
+      expect(answerRelocated).toHaveBeenCalledWith(
         { collection: '', contentId: '104' },
         reviewedAudioOf(shifted),
       )
-      expect(reviewAudio).toHaveBeenCalledOnce()
+      expect(answerRelocated).toHaveBeenCalledOnce()
     })
 
     // Without the read it was relocated on, which audio to answer is not known: the track is
     // left unanswered, and that leaves a trace.
     it('logs a relocated track saved with no read to answer it on', async () => {
       const { api, client } = setup()
-      const reviewAudio = vi.fn<Api['gridReviews']['reviewAudio']>(async () => true)
+      const answerRelocated = vi.fn<Api['cues']['answerRelocated']>(async () => true)
       const logError = vi.fn<Api['logError']>()
-      api.gridReviews.reviewAudio = reviewAudio
+      api.cues.answerRelocated = answerRelocated
       api.logError = logError
       api.cues.trackCues = vi.fn<Api['cues']['trackCues']>(async (id) => ({
         ...READ,
@@ -242,7 +242,7 @@ describe('saving every pending draft on quit, with no editor open', () => {
       }))
       keep('106', '/m/a.wav', { ...handPlaced(), relocated: [{ fromMs: 0, shiftMs: 132 }] })
       await saveAllCueDrafts(client, SETTINGS)
-      expect(reviewAudio).not.toHaveBeenCalled()
+      expect(answerRelocated).not.toHaveBeenCalled()
       expect(logError).toHaveBeenCalledWith(expect.stringContaining('106'))
     })
 

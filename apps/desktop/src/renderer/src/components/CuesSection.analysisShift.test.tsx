@@ -8,7 +8,12 @@ import { type OtherAudioShift, relocatedGrid } from '../../../shared/analysisShi
 import { startDraft } from '../../../shared/cueDraft'
 import { type CueFlow, MY_FLOW } from '../../../shared/cueFlows'
 import { editableGridOf } from '../../../shared/gridEdit'
-import { type GridReviewEntry, type GridReviews, gridReviewKey } from '../../../shared/gridReview'
+import {
+  type GridRef,
+  type GridReviewEntry,
+  type GridReviews,
+  gridReviewKey,
+} from '../../../shared/gridReview'
 import type { QueuedCues, TrackCues } from '../../../shared/types'
 import '../i18n'
 import { reviewedAudioOf } from '../../../shared/gridReview'
@@ -100,7 +105,7 @@ function setup({
 } = {}) {
   let reviews: GridReviews = { entries, accepted: {}, ...(audioReviewed ? { audioReviewed } : {}) }
   const changed = new Set<() => void>()
-  const reviewAudio = vi.fn<Api['gridReviews']['reviewAudio']>(async (ref, audio) => {
+  const answer = async (ref: GridRef, audio: string): Promise<boolean> => {
     reviews = {
       ...reviews,
       entries: reviews.entries.filter((e) => e.contentId !== ref.contentId),
@@ -108,7 +113,9 @@ function setup({
     }
     for (const listener of changed) listener()
     return true
-  })
+  }
+  const reviewAudio = vi.fn<Api['gridReviews']['reviewAudio']>(answer)
+  const answerRelocated = vi.fn<Api['cues']['answerRelocated']>(answer)
   const accept = vi.fn<Api['gridReviews']['accept']>(async () => true)
   let queuedNow = queued
   // rekordbox is open: what is saved waits in its queue, and the track reads as saved.
@@ -143,6 +150,7 @@ function setup({
       trackCues: vi.fn<Api['cues']['trackCues']>(async () => read),
       queued: async () => queuedNow,
       analysisShift,
+      answerRelocated,
       save,
       liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
         Object.fromEntries(
@@ -166,7 +174,7 @@ function setup({
   const leaveQueue = () => {
     queuedNow = null
   }
-  return { analysisShift, reviewAudio, accept, save, client, leaveQueue }
+  return { analysisShift, reviewAudio, answerRelocated, accept, save, client, leaveQueue }
 }
 
 const ready = () => waitFor(() => expect(screen.getByTestId('cue-detail')).toBeInTheDocument())
@@ -291,14 +299,14 @@ describe('the editor on a track whose analysis sits a few frames off its file', 
   // queue the draft is no longer marked relocated, and offering Relocate again would move the
   // cues a second time. The program taking the save answers the track on this audio.
   it('takes a saved relocation as the answer for this file and analysis, never offering it again', async () => {
-    const { reviewAudio, client, leaveQueue } = setup()
+    const { answerRelocated, client, leaveQueue } = setup()
     await maximize()
     await stateIs('measured')
     fireEvent.click(screen.getByTestId('cues-analysis-shift-relocate'))
     await stateIs('relocated')
     fireEvent.click(screen.getByTestId('cues-save'))
     await waitFor(() =>
-      expect(reviewAudio).toHaveBeenCalledWith(
+      expect(answerRelocated).toHaveBeenCalledWith(
         { collection: '', contentId: '103' },
         reviewedAudioOf(READ),
       ),
@@ -321,7 +329,7 @@ describe('the editor on a track whose analysis sits a few frames off its file', 
         fingerprint: 'f0',
       },
     )
-    const { reviewAudio } = setup()
+    const { answerRelocated } = setup()
     await maximize()
     await stateIs('measured')
     fireEvent.click(screen.getByTestId('cues-analysis-shift-relocate'))
@@ -329,7 +337,7 @@ describe('the editor on a track whose analysis sits a few frames off its file', 
     fireEvent.click(screen.getByTestId('cues-save-more'))
     fireEvent.click(await screen.findByTestId('cues-save-all'))
     await waitFor(() =>
-      expect(reviewAudio).toHaveBeenCalledWith(
+      expect(answerRelocated).toHaveBeenCalledWith(
         { collection: '', contentId: '103' },
         reviewedAudioOf(READ),
       ),
@@ -337,7 +345,7 @@ describe('the editor on a track whose analysis sits a few frames off its file', 
   })
 
   it("answers nothing for a save that moved nothing onto today's audio", async () => {
-    const { reviewAudio, save } = setup()
+    const { reviewAudio, answerRelocated, save } = setup()
     await maximize()
     await stateIs('measured')
     fireEvent.click(screen.getByTestId('cues-pad-B'))
@@ -345,6 +353,7 @@ describe('the editor on a track whose analysis sits a few frames off its file', 
     await waitFor(() => expect(save).toHaveBeenCalled())
     await new Promise((r) => setTimeout(r, 30))
     expect(reviewAudio).not.toHaveBeenCalled()
+    expect(answerRelocated).not.toHaveBeenCalled()
   })
 
   // A grid of one beat has nothing to relocate from: the button would do nothing.

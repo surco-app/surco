@@ -2487,6 +2487,7 @@ describe('a relocated save remembers what its track was answered on before it', 
     const enqueue = vi.fn<RekordboxQueue['enqueue']>(() => true)
     const reviews = {
       list: () => ({ entries: [], accepted: {}, audioReviewed: { ...audioReviewed } }),
+      reviewAudio: () => true,
     }
     const source = {
       trackCues: async () => null,
@@ -2537,5 +2538,61 @@ describe('a relocated save remembers what its track was answered on before it', 
     expect(sent(enqueue)).not.toHaveProperty('answeredBefore')
     await handler('cues:save')({}, [{ ...req(true), relocated: [] }])
     expect(sent(enqueue, 1)).not.toHaveProperty('answeredBefore')
+  })
+})
+
+// The page answers a relocated save once it reads as taken; by then the save may have left the
+// queue. Applied, it wrote today's wave and the two lengths agree; refused, there is nothing to
+// keep. Kept only while the relocated save still waits, an answer can never outlive it.
+describe('the answer a relocated save gives its track', () => {
+  const C = '/c/master.db'
+  const REF = { collection: C, contentId: '105' }
+  const setup = (queued?: Partial<CuesOp>) => {
+    const reviewAudio = vi.fn(() => true)
+    const changed = vi.fn()
+    const op: CuesOp | undefined = queued && {
+      id: 'a',
+      kind: 'cues',
+      contentId: '105',
+      path: '/m/105.wav',
+      label: '105',
+      fingerprint: 'f',
+      ...queued,
+    }
+    const source = {
+      trackCues: async () => null,
+      queue: queue({ cuesOp: (id) => (id === op?.contentId ? op : undefined) }),
+      applyQuietly: quietly(),
+    } as unknown as CueSource
+    registerCuesIpc({
+      collection: () => C,
+      flow: () => MY_FLOW,
+      provisional: { add: vi.fn() },
+      twins: async () => ({}),
+      writeCommentToFile: async () => true,
+      reviews: { list: () => ({ entries: [], accepted: {} }), reviewAudio },
+      reviewsChanged: changed,
+      sources: { rekordbox: source, engine: null, traktor: null, serato: null, virtualdj: null },
+    })
+    return { reviewAudio, changed }
+  }
+
+  it('is kept while the relocated save waits in the queue', async () => {
+    const { reviewAudio, changed } = setup({ relocated: [{ fromMs: 0, shiftMs: 132 }] })
+    expect(await handler('cues:answerRelocated')({}, REF, '389170:389302')).toBe(true)
+    expect(reviewAudio).toHaveBeenCalledWith(REF, '389170:389302')
+    expect(changed).toHaveBeenCalledOnce()
+  })
+
+  it('is not kept once the save left the queue, applied or refused', async () => {
+    const { reviewAudio } = setup()
+    expect(await handler('cues:answerRelocated')({}, REF, '389170:389302')).toBe(false)
+    expect(reviewAudio).not.toHaveBeenCalled()
+  })
+
+  it('is not kept for a save waiting that was not relocated', async () => {
+    const { reviewAudio } = setup({ relocated: [] })
+    expect(await handler('cues:answerRelocated')({}, REF, '389170:389302')).toBe(false)
+    expect(reviewAudio).not.toHaveBeenCalled()
   })
 })

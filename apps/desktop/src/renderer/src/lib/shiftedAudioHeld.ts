@@ -49,7 +49,9 @@ export async function reviewShiftedAudio(
 // the file and analysis it was relocated on. Until the save writes today's wave into the
 // analysis the two lengths still disagree, and once the save leaves the queue nothing marks
 // the track relocated: the editor would offer Relocate again and move the cues a second time.
-// The lengths are those of the read the draft was relocated on, taken before the save.
+// The lengths are those of the read the draft was relocated on, taken before the save. Main
+// keeps the answer only while the relocated save still waits in the queue: one applied by now
+// wrote today's wave and the lengths agree, one refused has nothing to keep.
 export async function answerRelocated(
   client: QueryClient,
   settings: CollectionSettings,
@@ -61,5 +63,7 @@ export async function answerRelocated(
     window.api.logError(`relocated save of ${req.contentId} left unanswered: no read of its audio`)
     return
   }
-  await reviewShiftedAudio(client, gridRefIn(settings, req.contentId), read)
+  await window.api.cues.answerRelocated(gridRefIn(settings, req.contentId), reviewedAudioOf(read))
+  forgetGridAdjust(req.contentId)
+  await client.invalidateQueries({ queryKey: gridReviewsQuery.queryKey })
 }
