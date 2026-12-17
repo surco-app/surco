@@ -6,7 +6,7 @@ import { quantizePoints, withCutFirstBeat } from '../../shared/cueBeats'
 import { type DraftContext, type DraftCue, startDraft } from '../../shared/cueDraft'
 import { BUNDLED_FLOWS, type FlowPhrase, MY_FLOW } from '../../shared/cueFlows'
 import { DEFAULT_CUE_QUANTIZE } from '../../shared/cueQuantize'
-import { nearestBeat } from '../../shared/cueRules'
+import { diffCues, musicEndOf, nearestBeat } from '../../shared/cueRules'
 import { CUE_SLOTS } from '../../shared/cueSlots'
 import { wordsOf } from './bandWords'
 import { programGridOf } from './programGrid'
@@ -16,6 +16,7 @@ export interface CueRunOptions {
   flowId: string
   grid: 'truth' | 'program'
   accept: 'sure' | 'all'
+  secondPass?: boolean
 }
 export interface CueMetrics {
   drops: { expected: number; found: number; right: number; sure: number; sureRight: number }
@@ -31,6 +32,8 @@ export interface CueMetrics {
     outside: number
   }
   perfect: boolean
+  // What a second Auto mark on the marked track inserts, moves or removes, for the runs that ask.
+  secondPassChanges?: number
 }
 
 type Beat = { ms: number; beat: number }
@@ -56,6 +59,12 @@ function trackWords(track: SynthTrack): Uint16Array {
 function soundFromOf(words: Uint16Array): number | undefined {
   const first = words.findIndex((w) => ((w >> 2) & 0x1f) > 0)
   return first < 0 ? undefined : (first * 1000) / WORDS_PER_SECOND
+}
+
+// soundEndMs (anlz.ts): the end of the last column with any height.
+function soundToOf(words: Uint16Array): number | undefined {
+  const last = words.findLastIndex((w) => ((w >> 2) & 0x1f) > 0)
+  return last < 0 ? undefined : ((last + 1) * 1000) / WORDS_PER_SECOND
 }
 
 // The app's grids sit REKORDBOX_BEAT_AFTER_RISE_MS after the hit they mean, as gridRun lays
@@ -85,13 +94,13 @@ interface Reading {
   grid: Beat[]
   phrases: FlowPhrase[]
   soundFromMs?: number
+  soundToMs?: number
 }
 
 // autoMarkNew (shared/autoMarkNew.ts) on a track with no cues, with the settings a fresh install
 // has (settings.ts defaults) and rekordbox's slots: the grid with its cut first kick, the
 // proposals on it, and the flow placed on each break as the editor's Accept does.
-function marked(reading: Reading, proposals: number[], flowId: string): DraftCue[] {
-  if (proposals.length === 0) return []
+function contextOf(reading: Reading): { grid: Beat[]; ctx: DraftContext } {
   const grid = withCutFirstBeat(reading.grid)
   const ctx: DraftContext = {
     beats: grid.map((b) => b.ms),
@@ -99,13 +108,37 @@ function marked(reading: Reading, proposals: number[], flowId: string): DraftCue
     strong: [],
     phrases: reading.phrases,
     soundFromMs: reading.soundFromMs,
+    ...musicEndOf(grid, reading.soundToMs),
     // My flow beside the bundled ones: the one shipped flow with a first-beat rule, kept for
     // users who still use it.
     flows: [...BUNDLED_FLOWS, MY_FLOW],
     lettersByTime: true,
     slots: CUE_SLOTS.rekordbox,
   }
+  return { grid, ctx }
+}
+
+function marked(reading: Reading, proposals: number[], flowId: string): DraftCue[] {
+  if (proposals.length === 0) return []
+  const { grid, ctx } = contextOf(reading)
   return acceptOnDraft(startDraft([], flowId, []), proposals, grid, ctx, flowId, false).cues
+}
+
+// Auto mark again on the track as the first pass left it, with the same flow and proposals.
+function secondPassChanges(
+  reading: Reading,
+  proposals: number[],
+  flowId: string,
+  first: DraftCue[],
+): number {
+  const existing = first.map(({ key, ...c }) => ({ ...c, id: key }))
+  const { grid, ctx } = contextOf(reading)
+  const again = acceptOnDraft(startDraft(existing, flowId, []), proposals, grid, ctx, flowId, false)
+  const { insert, update, remove } = diffCues(
+    existing,
+    again.cues.map(({ key, ...c }) => ({ ...c, id: c.id ?? key })),
+  )
+  return insert.length + update.length + remove.length
 }
 
 const within = (a: number, b: number, tolerance = TOLERANCE_MS): boolean =>
@@ -232,10 +265,12 @@ export function runCues(
   const { truth } = track
   const words = trackWords(track)
   const soundFromMs = soundFromOf(words)
+  const soundToMs = soundToOf(words)
   const readingOf = (grid: Beat[]): Reading => ({
     grid,
     phrases: phrasesOn(grid, truth, recipe),
     soundFromMs,
+    soundToMs,
   })
   const truthReading = readingOf(readGrid(truth, recipe, 'truth'))
   const reading = readingOf(readGrid(truth, recipe, options.grid))
@@ -250,11 +285,8 @@ export function runCues(
   // cueAutoMark.ts acceptOne: "accept the sure ones" takes only those.
   const taken = proposals.filter((p) => p.sure || options.accept === 'all')
 
-  const found = marked(
-    reading,
-    taken.map((p) => p.ms),
-    options.flowId,
-  )
+  const takenMs = taken.map((p) => p.ms)
+  const found = marked(reading, takenMs, options.flowId)
   // The flow on the true drops, less any cue where nothing sounds: a deck started there plays
   // silence, so the right answer is no cue at all, and leaving it out must not read as missing.
   const sounds = (c: DraftCue) =>
@@ -265,7 +297,14 @@ export function runCues(
     : marked(truthReading, truth.drops.map(onAppClock), options.flowId).filter(sounds)
   const drops = dropMetrics(proposals, truth)
   const counted = cueCounts(found, expected, truth)
-  return { drops, cues: counted, perfect: perfectOf(drops, counted) }
+  return {
+    drops,
+    cues: counted,
+    perfect: perfectOf(drops, counted),
+    ...(options.secondPass
+      ? { secondPassChanges: secondPassChanges(reading, takenMs, options.flowId, found) }
+      : {}),
+  }
 }
 
 // The cues placed against the ones expected, on the app's clock, as a run counts them.

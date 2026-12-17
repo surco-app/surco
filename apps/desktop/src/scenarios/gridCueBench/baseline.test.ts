@@ -6,6 +6,7 @@ import {
   type BenchRun,
   baselineJson,
   compareToBaseline,
+  cueRunsOf,
   driftMessage,
   driftsByRecipe,
   gapProblems,
@@ -114,6 +115,37 @@ const benchRun = (recipes: RecipeRun[], engine: BenchRun['engine'] = 'basic'): B
 })
 
 const RECIPES = [recipe('a'), recipe('b')]
+
+describe('cueRunsOf', () => {
+  const NEW_FLOWS = [
+    'solo-drops',
+    'frases-rekordbox',
+    'despues-del-drop',
+    'entrada-y-drop',
+    'entrada-y-salida',
+  ]
+  const phrased = recipe('a', { phrases: [{ bar: 8, kind: 'chorus' }] })
+  const keysOf = (r: Recipe, engine: 'basic' | 'brain') =>
+    cueRunsOf(r, engine).map((o) => `${o.flowId}/${o.grid}/${o.accept}`)
+
+  // The private engine's figures live in its own repo, so the flows shipped after Mix in run on
+  // the public engine alone and the private file keeps the figures it has.
+  it('runs the flows shipped after Mix in on the public engine only, on both grids', () => {
+    const added = keysOf(phrased, 'basic').filter((k) => !keysOf(phrased, 'brain').includes(k))
+    expect(added).toEqual(NEW_FLOWS.flatMap((id) => [`${id}/truth/all`, `${id}/program/all`]))
+  })
+
+  it('asks those runs, and only those, for a second Auto mark', () => {
+    const asked = cueRunsOf(phrased, 'basic').filter((o) => o.secondPass)
+    expect(asked.map((o) => o.flowId)).toEqual(NEW_FLOWS.flatMap((id) => [id, id]))
+  })
+
+  // The public engine proposes only from rekordbox phrases: on a recipe without them it places
+  // nothing for any flow, and the runs would add only empty figures.
+  it('leaves them out of a recipe with no phrases', () => {
+    expect(keysOf(recipe('b'), 'basic')).toEqual(keysOf(recipe('b'), 'brain'))
+  })
+})
 
 describe('compareToBaseline', () => {
   it('finds nothing between a run and itself', () => {
