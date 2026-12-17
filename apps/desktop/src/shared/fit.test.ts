@@ -52,8 +52,40 @@ describe('fitScore', () => {
   })
 
   it('weighs the parts with the weights it is given so they can be tuned without touching the rule', () => {
-    const onlyKey: FitWeights = { type: 0, key: 1, tempo: 0, sound: 0 }
+    const onlyKey: FitWeights = { type: 0, key: 1, tempo: 0, sound: 0, rise: 0 }
     expect(fitScore({ keyFits: true, tempoShift: 6, complementary: false }, onlyKey)).toBe(100)
     expect(fitScore({ keyFits: false, tempoShift: 0, complementary: true }, onlyKey)).toBe(0)
+  })
+
+  it('scores exactly as before when the track on the deck has no long rise', () => {
+    const cases = [
+      { complementary: true, keyFits: true, tempoShift: 0, sound: 1 },
+      { keyFits: true, tempoShift: 0 },
+      { tempoShift: 3 },
+      { complementary: false, sound: 0.4 },
+    ]
+    for (const parts of cases) {
+      expect(fitScore({ ...parts, rise: undefined })).toBe(fitScore(parts))
+    }
+    expect(fitScore({ keyFits: true, tempoShift: 0, rise: undefined })).toBe(73)
+  })
+
+  it('ranks a candidate with a like rise above one without when the deck track has a long rise', () => {
+    const parts = { complementary: true, keyFits: true, tempoShift: 0, sound: 0.5 }
+    expect(fitScore({ ...parts, rise: 1 }) as number).toBeGreaterThan(
+      fitScore({ ...parts, rise: 0 }) as number,
+    )
+  })
+
+  it('counts a candidate whose rise could not be read as neutral', () => {
+    const parts = { complementary: true, keyFits: true, tempoShift: 0, sound: 0.5 }
+    const unknown = fitScore({ ...parts, rise: null }) as number
+    expect(unknown).toBeGreaterThan(fitScore({ ...parts, rise: 0 }) as number)
+    expect(unknown).toBeLessThan(fitScore({ ...parts, rise: 1 }) as number)
+  })
+
+  it('scores a candidate whose only judged part is the rise but not one whose rise is unknown', () => {
+    expect(fitScore({ rise: 1 })).toBe(60)
+    expect(fitScore({ rise: null })).toBeNull()
   })
 })
