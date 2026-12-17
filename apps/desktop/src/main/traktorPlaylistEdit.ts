@@ -438,20 +438,45 @@ function withCollectionEntries(nml: string, blocks: string[]): string {
 // A disk the collection already names lends its id. Traktor on a Mac names a disk by its name,
 // VOLUMEID too (a real Mac collection with five disks does so for all of them), so a disk the
 // collection names nowhere yet is named that way, composed as the collection spells names. The
-// name is the volume's own, read before (volumeNames, by mount folder): macOS mounts a second
-// disk of one name as «USB 1», and a disk whose name was not read is refused, not guessed. On
-// Windows a drive's id is one only Traktor works out, and a network path names no drive.
+// name is the volume's own, read before (named): macOS mounts a second disk of one name as
+// «USB 1», and a disk whose name was not read is refused, not guessed. On Windows a drive's id
+// is one only Traktor works out, and a network path names no drive.
 function diskOf(
   nml: string,
   volume: string | null,
   bootVolume: string,
-  volumeNames: Readonly<Record<string, string>>,
+  named: string | null,
 ): { volume: string; id: string } | null {
   const known = volumeOf(nml, volume, bootVolume)
   if (known || (volume !== null && /^[A-Za-z]:$/.test(volume))) return known
-  const name = (volume === null ? bootVolume : (volumeNames[volume] ?? '')).normalize('NFC')
+  const name = (volume === null ? bootVolume : (named ?? '')).normalize('NFC')
   if (!name) return null
   return volumeOf(nml, name, bootVolume) ?? { volume: name, id: name }
+}
+
+// A path as Traktor names it: on a disk mounted at /Volumes/<folder>, under the disk's volume
+// name, and on the boot disk reached through its link in /Volumes, from /. Traktor reads its
+// entries back that way, so a track looked up by the mount folder is never found and is added
+// again on every run.
+export function traktorPathOn(
+  path: string,
+  volumeNames: Readonly<Record<string, string>>,
+  bootVolume: string,
+): string {
+  const mount = traktorMountOf(path)
+  const name = mount === null ? undefined : volumeNames[mount]
+  if (mount === null || !name) return path
+  const rest = path.slice(`/Volumes/${mount}`.length)
+  return name.normalize('NFC') === bootVolume.normalize('NFC') ? rest : `/Volumes/${name}${rest}`
+}
+
+function onDisks(op: EditOp | TrackOp, on: (path: string) => string): EditOp | TrackOp {
+  if (op.kind === 'track')
+    return { ...op, path: on(op.path), ...(op.from ? { from: on(op.from) } : {}) }
+  const edit = op.edit
+  if ((edit.kind !== 'add' && edit.kind !== 'create') || !edit.tracks) return op
+  const tracks = edit.tracks.map((t) => ({ ...t, paths: t.paths.map(on) }))
+  return { ...op, edit: { ...edit, tracks } }
 }
 
 function withCollectionEntry(
@@ -516,11 +541,15 @@ function withSurcoSeparator(
 
 export function applyTraktorEdits(
   read: string,
-  allOps: (EditOp | TrackOp)[],
+  askedOps: (EditOp | TrackOp)[],
   bootVolume: string,
   now: Date = new Date(),
   volumeNames: Readonly<Record<string, string>> = {},
 ): { nml: string; outcomes: Map<string, OpOutcome>; added: string[]; warnings: string[] } {
+  const asked = new Map(askedOps.map((op) => [op.id, op]))
+  const allOps = askedOps.map((op) =>
+    onDisks(op, (path) => traktorPathOn(path, volumeNames, bootVolume)),
+  )
   const added: string[] = []
   const index = traktorCollectionIndex(read, bootVolume)
   // The entries added below go at the end of the collection, so the disk an earlier entry
@@ -533,9 +562,13 @@ export function applyTraktorEdits(
   for (const op of allOps) {
     if (op.kind !== 'track' || !op.meta || !takesTracks) continue
     if (keyOfTrack(op, index)) continue
+    const original = (asked.get(op.id) as TrackOp).path
+    const mount = traktorMountOf(original)
     const volume = locationOf(op.path).volume
-    if (!disks.has(volume)) disks.set(volume, diskOf(read, volume, bootVolume, volumeNames))
-    const disk = disks.get(volume)
+    const at = mount ?? volume
+    if (!disks.has(at))
+      disks.set(at, diskOf(read, volume, bootVolume, mount === null ? null : volumeNames[mount]))
+    const disk = disks.get(at)
     if (!disk) diskless.add(op.id)
     const entry = disk && collectionEntry(op.path, op.meta, disk, eol, now)
     if (!entry) continue
@@ -543,7 +576,7 @@ export function applyTraktorEdits(
     const path = traktorFileOf(entry.block, bootVolume).normalize('NFC')
     index.keys.add(entry.key)
     index.byPath.set(path, [...(index.byPath.get(path) ?? []), entry.key])
-    added.push(op.path)
+    added.push(original)
   }
   let nml = withCollectionEntries(read, blocks)
   const model = parsePlaylists(nml)

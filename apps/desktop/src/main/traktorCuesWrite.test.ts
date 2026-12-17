@@ -508,6 +508,12 @@ describe('applyTraktorBatch', () => {
     expect(written).toContain('FILE="a.flac" VOLUME="USB" VOLUMEID="USB"')
     expect(written).toContain('FILE="b.flac" VOLUME="USB" VOLUMEID="USB"')
     expect(written).not.toContain('c.flac')
+    const planned = await vi.mocked(runTraktorBatchPlan).mock.results.at(-1)?.value
+    expect(
+      Object.fromEntries(
+        planned.outcomes.map((o: { id: string; applied: boolean }) => [o.id, o.applied]),
+      ),
+    ).toEqual({ a: true, b: true, c: false })
     expect(volumeName.mock.calls.map(([mount]) => mount).sort()).toEqual(['Gone', 'USB 1'])
   })
 

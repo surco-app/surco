@@ -382,6 +382,7 @@ import { sendLogsTo } from './threadLog'
 import { createTmpManifest } from './tmpManifest'
 import { traktorCueSource } from './traktorCueSource'
 import { applyTraktorBatch } from './traktorCuesWrite'
+import { onTraktorDisks } from './traktorDisks'
 import { bootVolumeName, syncCollection } from './traktorNmlLibrary'
 import {
   cachedTraktorDetection,
@@ -3202,10 +3203,21 @@ function registerIpc(): void {
     },
   }
   registerCopiesIpc(copiesPrograms, broadcast, rekordboxBatchOpen)
-  const tracksIn = (program: DjProgram, paths: string[]) =>
-    libraryTracksIn(program, libraryLocations(), paths, {
-      realPath: (p: string) => realpathSync(p),
-    })
+  const tracksIn = onTraktorDisks(
+    (program: DjProgram, paths: string[]) =>
+      libraryTracksIn(program, libraryLocations(), paths, {
+        realPath: (p: string) => realpathSync(p),
+      }),
+    async (mounts) =>
+      Object.fromEntries(
+        (
+          await Promise.all(
+            mounts.map(async (m) => [m, await macVolumeName(join('/Volumes', m))] as const),
+          )
+        ).filter((pair): pair is readonly [string, string] => pair[1] !== null),
+      ),
+    bootVolumeName,
+  )
   const reads = Object.fromEntries(
     DJ_PROGRAMS.map((program) => [program, djTable[program].read]),
   ) as Record<DjProgram, DjReadMain>

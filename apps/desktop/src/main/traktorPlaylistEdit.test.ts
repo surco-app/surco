@@ -565,20 +565,76 @@ describe('playlists chosen in the editor for a track', () => {
 
   // macOS mounts a second disk named USB, or one behind a stale folder, as «USB 1»: an entry
   // under the mount's name is lost in Traktor when the disk mounts as /Volumes/USB again.
-  it('names a disk mounted under another folder name by its volume name, with the id the collection gives it', () => {
+  // The entry is found again the way Traktor names it: looked up by the mount folder, it was
+  // written yet reported unwritten, left out of its playlist, and added again on every run.
+  it('adds a track on a disk mounted under another folder name once, under the volume name, into its playlist', () => {
     const doc = DOC.replace(
       'FILE="c.mp3" VOLUME="HD" VOLUMEID="v"',
       'FILE="c.mp3" VOLUME="USB" VOLUMEID="a1b2"',
     )
-    const { nml } = applyTraktorEdits(
+    const onUsb1 = () =>
+      track({
+        path: '/Volumes/USB 1/z.flac',
+        meta: loveYa,
+        add: true,
+        wanted: [{ id: 'dnb', name: 'Drum & Bass' }],
+      })
+    const first = applyTraktorEdits(doc, [onUsb1()], 'HD', now, { 'USB 1': 'USB' })
+    expect(outcome(first.outcomes)).toMatchObject({ applied: true, notices: [] })
+    expect(first.nml).toContain('FILE="z.flac" VOLUME="USB" VOLUMEID="a1b2"')
+    expect(first.nml).not.toContain('USB 1')
+    expect(rows(first.nml, 'dnb')).toEqual(['z.flac'])
+    expect(first.added).toEqual(['/Volumes/USB 1/z.flac'])
+    const second = applyTraktorEdits(first.nml, [onUsb1()], 'HD', now, { 'USB 1': 'USB' })
+    expect(outcome(second.outcomes)).toMatchObject({ applied: true })
+    expect(second.nml.match(/FILE="z\.flac"/g)).toHaveLength(1)
+    expect(rows(second.nml, 'dnb')).toEqual(['z.flac'])
+  })
+
+  it('finds a track Traktor already has on a disk reached through another mount folder, and adds no second entry', () => {
+    const doc = DOC.replace(
+      'DIR="/:m/:" FILE="c.mp3" VOLUME="HD" VOLUMEID="v"',
+      'DIR="/:m/:" FILE="c.mp3" VOLUME="USB" VOLUMEID="a1b2"',
+    )
+    const { nml, outcomes } = applyTraktorEdits(
       doc,
-      [track({ path: '/Volumes/USB 1/z.flac', meta: loveYa, add: true })],
+      [
+        track({
+          path: '/Volumes/USB 1/m/c.mp3',
+          meta: loveYa,
+          add: true,
+          wanted: [{ id: 'dnb', name: 'Drum & Bass' }],
+        }),
+      ],
       'HD',
       now,
       { 'USB 1': 'USB' },
     )
-    expect(nml).toContain('FILE="z.flac" VOLUME="USB" VOLUMEID="a1b2"')
-    expect(nml).not.toContain('USB 1')
+    expect(outcome(outcomes)).toMatchObject({ applied: true })
+    expect(nml.match(/FILE="c\.mp3"/g)).toHaveLength(1)
+    expect(rows(nml, 'dnb')).toEqual(['c.mp3'])
+  })
+
+  // macOS lists the boot disk in /Volumes as a link to /: through it a track is the one Traktor
+  // has on the boot disk, not a new disk's.
+  it('finds a track reached through the boot disk’s link in /Volumes as the one Traktor has at home', () => {
+    const { nml, outcomes } = applyTraktorEdits(
+      DOC,
+      [
+        track({
+          path: '/Volumes/HD/m/c.mp3',
+          meta: loveYa,
+          add: true,
+          wanted: [{ id: 'dnb', name: 'Drum & Bass' }],
+        }),
+      ],
+      'HD',
+      now,
+      { HD: 'HD' },
+    )
+    expect(outcome(outcomes)).toMatchObject({ applied: true })
+    expect(nml.match(/FILE="c\.mp3"/g)).toHaveLength(1)
+    expect(rows(nml, 'dnb')).toEqual(['c.mp3'])
   })
 
   // A guessed name is a disk Traktor does not know: the track is refused for its disk.
