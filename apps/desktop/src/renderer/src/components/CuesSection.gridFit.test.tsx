@@ -1004,6 +1004,17 @@ describe('The grid before Cuadrar on the zoomed wave', () => {
     )
   })
 
+  // A file that starts mid-kick has its first beat drawn at 0, only for the eye: the grid the
+  // DJ looked at had that line, so the grid before keeps it too.
+  it('keeps the first beat drawn at 0 of a file that starts mid-kick', async () => {
+    const MID_KICK: TrackCues = { ...READ, grid: GRID.map((b) => ({ ...b, ms: b.ms + 495 })) }
+    setup({ bpm: 120, firstMs: 541 }, MID_KICK)
+    await adjusted()
+    while (screen.getByTestId('cue-zoom-in').hasAttribute('disabled') === false)
+      fireEvent.click(screen.getByTestId('cue-zoom-in'))
+    expect(oldLines().map((l) => Number(l.dataset.ms))).toContain(0)
+  })
+
   it('goes with an undo back to that grid and comes back with the redo, as the slot does', async () => {
     setup(LATE)
     await adjusted()
