@@ -1600,7 +1600,8 @@
             "notYet": "まだできない",
             "provisional": "未解析",
             "draft": "保存か破棄",
-            "varying": "複数のテンポ"
+            "varying": "複数のテンポ",
+            "offTempo": "テンポ違い"
           },
           "sentence": {
             "off": "グリッドが拍から {{ms}} ms ずれています。押すと合わせます",

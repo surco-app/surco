@@ -291,19 +291,20 @@ describe('Ajustar rejilla in the folded section', () => {
     expect(toldBy('cues-fit-grid')).toBe('idle')
   })
 
-  // A grid on another tempo reads off the beats with no figure for how far, so it does not
-  // light Cuadrar either.
-  it('does not ask to be pressed where the reading on opening hears another tempo', async () => {
+  // A grid on another tempo is the worst fault at a gig, and a press there does real work: it
+  // answers with both tempos or a cue it would move, or adjusts. The reading on opening hears
+  // only that the tempo is another, with no figure, so Cuadrar lights and its slot says that.
+  it('asks to be pressed where the reading on opening hears another tempo, and says so beside it', async () => {
     const real = vi.mocked(checkOfAudit).getMockImplementation()
     vi.mocked(checkOfAudit).mockImplementation(() => ({ kind: 'tempo' }))
     try {
       setup(LATE)
       await ready()
       await waitFor(() => expect(fitButton()).toBeEnabled())
-      await waitFor(() => expect(checkOfAudit).toHaveBeenCalled())
-      await new Promise((r) => setTimeout(r, 50))
-      expect(fitButton()).not.toHaveAttribute('data-needs-fix')
-      expect(toldBy('cues-fit-grid')).toBe('idle')
+      await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+      expect(toldBy('cues-fit-grid')).toBe('offTempo')
+      expect(screen.getByTestId('cues-fit-grid-slot-words')).toHaveTextContent('Other tempo')
+      expect(fitButton()).toHaveAccessibleDescription("The grid's BPM doesn't match the audio")
     } finally {
       if (real) vi.mocked(checkOfAudit).mockImplementation(real)
     }

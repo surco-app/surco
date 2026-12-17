@@ -7,13 +7,15 @@ import type { Api } from '../../../preload/api'
 import type { DropInput, DropProposal, DropTaste } from '../../../shared/autoCue'
 import { type CueFlow, MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
 import type { CueQuantize } from '../../../shared/cueQuantize'
+import { checkOfAudit } from '../../../shared/gridAudit'
 import type { GridFit } from '../../../shared/gridEdit'
 import type { TrackCues } from '../../../shared/types'
-import '../i18n'
 import { resetEditorSections } from '../hooks/useEditorSections'
+import i18n from '../i18n'
 import { acceptAutoMarks } from '../lib/cueAutoMark'
 import { autoMarkAnswered, resetCueSession } from '../lib/cueSession'
 import { judgeAuto } from '../lib/gridAdjust'
+import { gridNote } from '../lib/gridNote'
 import { SettingsProvider } from '../lib/settingsContext'
 import { installApi } from '../test/api'
 import { saveAllItem } from '../test/cueSaveAll'
@@ -31,6 +33,10 @@ vi.mock('../../../shared/autoCue', async (importOriginal) => {
 vi.mock('../lib/gridAdjust', async (importOriginal) => {
   const real = await importOriginal<typeof import('../lib/gridAdjust')>()
   return { ...real, judgeAuto: vi.fn(real.judgeAuto) }
+})
+vi.mock('../../../shared/gridAudit', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../../shared/gridAudit')>()
+  return { ...real, checkOfAudit: vi.fn(real.checkOfAudit) }
 })
 
 const KEPT: CueFlow[] = [MY_FLOW, ONE_AT_32]
@@ -182,6 +188,27 @@ describe('the grid fix inside the Auto mark suggestions', () => {
     expect(toggle()).toHaveAttribute('aria-pressed', 'false')
     expect(toggle()).toHaveClass('text-fg-dim')
     expect(toggle().className).not.toMatch(/(^|\s)(bg-|border)/)
+  })
+
+  // The list flags a grid on another tempo and Accept offers to fit it, so Cuadrar beside them
+  // asks for the press too and says the same thing, never a dark button on a flagged track.
+  it('is offered on a grid the reading hears at another tempo, as the list and Cuadrar tell it', async () => {
+    const real = vi.mocked(checkOfAudit).getMockImplementation()
+    vi.mocked(checkOfAudit).mockImplementation(() => ({ kind: 'tempo' }))
+    try {
+      setup(LATE)
+      await ready()
+      await suggest()
+      await waitFor(() => expect(toggle()).toBeInTheDocument())
+      const fit = screen.getByTestId('cues-fit-grid')
+      expect(fit).toHaveAttribute('data-needs-fix', 'true')
+      expect(toldBy('cues-fit-grid')).toBe('offTempo')
+      const listed = gridNote({ kind: 'tempo' }, 20, i18n.t, 'en', 'rekordbox')
+      expect(listed?.title).toBe("The grid's BPM doesn't match the audio")
+      expect(fit).toHaveAccessibleDescription(listed?.title ?? '')
+    } finally {
+      if (real) vi.mocked(checkOfAudit).mockImplementation(real)
+    }
   })
 
   it('stays out of the bar when the grid is already on the kicks', async () => {

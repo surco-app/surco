@@ -1600,7 +1600,8 @@
             "notYet": "Noch nicht möglich",
             "provisional": "Nicht analysiert",
             "draft": "Erst speichern",
-            "varying": "Mehrere Tempi"
+            "varying": "Mehrere Tempi",
+            "offTempo": "Anderes Tempo"
           },
           "sentence": {
             "off": "Das Raster liegt {{ms}} ms neben den Beats. Drück, um es auszurichten",

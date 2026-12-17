@@ -1087,10 +1087,11 @@ function Editing({
       beats: gridBeats(next, read.durationMs).map((b) => b.ms),
     })
   }
-  // Cuadrar asks to be pressed only where the check taken on opening says how far off the beats
-  // the grid is, and its slot says that figure. A grid the check could not measure lit it with
-  // nothing beside it, and the press answered there were no beats to measure.
-  const off = needsFix ? worstMsOf(gridCheck) : null
+  // Cuadrar asks to be pressed only where the check taken on opening says what is wrong with the
+  // grid, and its slot says it: how many ms off the beats, or another tempo, which it hears with
+  // no figure. A grid the check could not measure lit it with nothing beside it, and the press
+  // answered there were no beats to measure; one on another tempo has real work for a press.
+  const off = needsFix ? (gridCheck?.kind === 'tempo' ? 'tempo' : worstMsOf(gridCheck)) : null
   const asksForAuto = off !== null
   const [menu, setMenu] = useState<{ ms: number; x: number; y: number } | null>(null)
   const [markMenu, setMarkMenu] = useState<{

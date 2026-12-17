@@ -1600,7 +1600,8 @@
             "notYet": "Not yet possible",
             "provisional": "Not analysed",
             "draft": "Save or discard",
-            "varying": "Several tempos"
+            "varying": "Several tempos",
+            "offTempo": "Other tempo"
           },
           "sentence": {
             "off": "The grid is {{ms}} ms off the beats. Press to align it",

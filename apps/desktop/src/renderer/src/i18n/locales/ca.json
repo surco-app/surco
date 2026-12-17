@@ -1600,7 +1600,8 @@
             "notYet": "Encara no es pot",
             "provisional": "Sense analitzar",
             "draft": "Desa o descarta",
-            "varying": "Diversos tempos"
+            "varying": "Diversos tempos",
+            "offTempo": "Un altre tempo"
           },
           "sentence": {
             "off": "La graella va {{ms}} ms fora dels cops. Prem per quadrar-la",

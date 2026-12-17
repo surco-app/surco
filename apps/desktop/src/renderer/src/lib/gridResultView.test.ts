@@ -53,6 +53,23 @@ describe('gridResultView', () => {
     })
   })
 
+  // A grid on another tempo is the worst fault at a gig, and a press there does real work. The
+  // check on opening hears only that the tempo is another, with no figure, so the slot says
+  // that much, in the list's sentence for the same reading.
+  it('tells a grid the reading on opening hears at another tempo, with no figure it does not have', () => {
+    expect(viewOf({ off: 'tempo' })).toMatchObject({
+      kind: 'offTempo',
+      tone: 'warn',
+      icon: 'notEqual',
+      words: 'Otro tempo',
+      sentence: 'El BPM de la rejilla no encaja con el audio',
+    })
+    expect(viewOf({ off: 'tempo' }, 'en').words).toBe('Other tempo')
+    expect(
+      viewOf({ off: 'tempo', ...review({ kind: 'noBetter', beforeMs: 1, afterMs: 1 }) }).kind,
+    ).toBe('noBetter')
+  })
+
   // Pressed, the word on the button stays and the slot says Surco is at it: a dimmed button
   // reads as one that cannot be used.
   it('says it is measuring while the judgement is out, over any earlier word', () => {

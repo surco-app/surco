@@ -1600,7 +1600,8 @@
             "notYet": "Ainda não dá",
             "provisional": "Sem análise",
             "draft": "Salve ou descarte",
-            "varying": "Vários andamentos"
+            "varying": "Vários andamentos",
+            "offTempo": "Outro tempo"
           },
           "sentence": {
             "off": "A grade está {{ms}} ms fora das batidas. Aperte para alinhá-la",

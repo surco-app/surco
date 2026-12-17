@@ -1600,7 +1600,8 @@
             "notYet": "Pas encore possible",
             "provisional": "Pas analysé",
             "draft": "Enregistre ou annule",
-            "varying": "Plusieurs tempos"
+            "varying": "Plusieurs tempos",
+            "offTempo": "Autre tempo"
           },
           "sentence": {
             "off": "La grille est à {{ms}} ms des temps. Appuie pour la caler",

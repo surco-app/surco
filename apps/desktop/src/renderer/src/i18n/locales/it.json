@@ -1600,7 +1600,8 @@
             "notYet": "Non ancora possibile",
             "provisional": "Non analizzato",
             "draft": "Salva o scarta",
-            "varying": "Più tempi"
+            "varying": "Più tempi",
+            "offTempo": "Altro tempo"
           },
           "sentence": {
             "off": "La griglia è a {{ms}} ms dai beat. Premi per allinearla",

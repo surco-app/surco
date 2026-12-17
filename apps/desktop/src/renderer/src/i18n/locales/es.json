@@ -1600,7 +1600,8 @@
             "notYet": "Aún no se puede",
             "provisional": "Sin analizar",
             "draft": "Guarda o descarta",
-            "varying": "Varios tempos"
+            "varying": "Varios tempos",
+            "offTempo": "Otro tempo"
           },
           "sentence": {
             "off": "La rejilla va {{ms}} ms fuera de los golpes. Pulsa para cuadrarla",

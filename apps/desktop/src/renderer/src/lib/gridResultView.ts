@@ -9,6 +9,7 @@ import { LIBRARY_NAME } from './reviewLibraries'
 export type GridResultKind =
   | 'idle'
   | 'off'
+  | 'offTempo'
   | 'measuring'
   | 'on'
   | 'adjusted'
@@ -179,6 +180,14 @@ export function gridResultView(
       sentence: sentence('off', { ms }),
     }
   }
+  if (at.off === 'tempo')
+    return {
+      kind: 'offTempo',
+      tone: 'warn',
+      icon: 'notEqual',
+      words: words('offTempo'),
+      sentence: tr('trackList.gridTempo'),
+    }
   return {
     kind: 'idle',
     tone: 'muted',
