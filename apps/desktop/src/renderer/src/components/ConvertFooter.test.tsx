@@ -1415,6 +1415,15 @@ describe('ConvertFooter selection split button', () => {
     expect(screen.getByTestId('process-format-mp3')).toHaveAttribute('aria-checked', 'true')
   })
 
+  // Library tracks of two formats each stay in their own: the dropdown read the AIFF setting
+  // and the DJ believed the WAV had been converted.
+  it('shows "Same as source" when every track of the selection keeps its own format', () => {
+    render(plan({ format: 'aiff', batchFormats: ['wav', 'aiff'], batchKeepsFormats: true }))
+    expect(screen.getByTestId('process-format-current')).toHaveTextContent(
+      i18n.t('editor.formatSourceShort'),
+    )
+  })
+
   it('keeps showing the picked format when the plan writes several', () => {
     render(plan({ format: 'aiff', batchFormats: ['aiff', 'mp3'] }))
     expect(screen.getByTestId('process-format-current')).toHaveTextContent('AIFF')

@@ -6,6 +6,7 @@ import { buildLibraryIndex } from './appleMusicLibrary'
 import {
   type BatchPick,
   batchFormats,
+  batchKeepsFormats,
   batchUpdatesInPlace,
   batchWritesTagsOnly,
   canProcessTrack,
@@ -546,6 +547,42 @@ describe('batchFormats', () => {
 
   it('names nothing with nothing to write', () => {
     expect(batchFormats([], pick(), quiet)).toEqual([])
+  })
+})
+
+// A rekordbox WAV and a rekordbox AIFF under an AIFF default both stay as they are, yet the
+// button read AIFF and the DJ believed the WAV had been converted.
+describe('batchKeepsFormats', () => {
+  const quiet = (): object => ({})
+  const pick = (over: Partial<BatchPick> = {}): BatchPick => ({
+    format: 'aiff',
+    formatByHand: false,
+    settings: {
+      outputFormat: 'aiff',
+      keepMp3Sources: false,
+      overwriteOriginal: false,
+      convertBesideOriginal: false,
+      addToAppleMusic: false,
+      outputDir: '/out',
+    },
+    macOS: true,
+    ...over,
+  })
+  const wav = { ...track('w', 'idle'), inputPath: '/w.wav', programs: ['rekordbox' as const] }
+  const aiff = { ...track('a', 'idle'), inputPath: '/a.aiff', programs: ['rekordbox' as const] }
+  const looseWav = { ...track('l', 'idle'), inputPath: '/l.wav' }
+
+  it('holds when every track the run writes stays in its own format', () => {
+    expect(batchKeepsFormats([wav, aiff], pick(), quiet)).toBe(true)
+  })
+
+  it('fails when any track is converted', () => {
+    expect(batchKeepsFormats([wav, looseWav], pick(), quiet)).toBe(false)
+    expect(batchKeepsFormats([wav, aiff], pick({ formatByHand: true }), quiet)).toBe(false)
+  })
+
+  it('fails with nothing to write', () => {
+    expect(batchKeepsFormats([], pick(), quiet)).toBe(false)
   })
 })
 

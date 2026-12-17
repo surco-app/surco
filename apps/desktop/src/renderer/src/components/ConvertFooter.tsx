@@ -96,6 +96,7 @@ interface ConvertFooterProps {
   // The formats the ready tracks of a selection resolve to, read off the batch plan: more
   // than one and the button says on hover which, since the dropdown only shows the pick.
   batchFormats?: OutputFormat[]
+  batchKeepsFormats?: boolean
   offerSource?: boolean
   clearAfterBatch?: boolean
   onToggleClearAfterBatch?: () => void
@@ -181,6 +182,7 @@ export function ConvertFooter({
   tagsOnly,
   batchUpdates = false,
   batchFormats = [],
+  batchKeepsFormats = false,
   offerSource,
   clearAfterBatch,
   onToggleClearAfterBatch,
@@ -361,7 +363,14 @@ export function ConvertFooter({
       : undefined
   // The one format a selection really writes, which the pill and the menus mark in place of
   // the picked one (sources kept as MP3 write MP3 whatever the setting says).
-  const writtenFormat = isMulti && batchFormats.length === 1 ? batchFormats[0] : format
+  // Several formats each kept as they are is "Same as source", whatever was picked.
+  const writtenFormat: FormatSetting = !isMulti
+    ? format
+    : batchFormats.length === 1
+      ? batchFormats[0]
+      : batchKeepsFormats
+        ? 'source'
+        : format
   // ALAC never decodes an AAC m4a: it keeps the AAC in its container (see planConversion).
   const aacSource = !isMulti && gradedExt(item.inputPath, spectrum?.codec) === 'aac'
   const formatName = (f: OutputFormat | null): string =>
