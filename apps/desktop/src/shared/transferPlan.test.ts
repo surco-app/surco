@@ -73,6 +73,15 @@ describe('carryCues', () => {
     expect(out.slots).toBe(0)
   })
 
+  it('rekordbox shows only its first ten CALLs, so the later ones are counted, not written', () => {
+    const calls = Array.from({ length: 12 }, (_, i) => row(1000 * (12 - i), 0))
+    const out = carryCues(calls, 'rekordbox', 0)
+    expect(out.wanted.map((c) => c.ms)).toEqual(
+      Array.from({ length: 10 }, (_, i) => 1000 * (i + 1)),
+    )
+    expect(out.calls).toBe(2)
+  })
+
   it('a Traktor cue without a pad becomes a CALL in rekordbox', () => {
     const out = carryCues([row(5000, 0)], 'rekordbox', 0)
     expect(out.wanted).toEqual([{ ms: 5000, kind: 0, color: 3 }])
@@ -198,6 +207,41 @@ describe('planTransfer', () => {
     const plan = planTransfer(input({ from: 'rekordbox', to: 'traktor', tracks }))
     expect(plan.warnings.calls).toBe(2)
     expect(plan.warnings.slots).toBe(2)
+  })
+
+  it('a playlist never lists a track that was skipped', () => {
+    const plan = planTransfer(
+      input({
+        tracks: [
+          track('/m/a.mp3'),
+          track('/m/gone.mp3', { cues: null, leadFrom: null, leadTo: null }),
+          track('/m/twice.mp3'),
+        ],
+        ambiguous: new Set(['/m/twice.mp3']),
+        playlists: [{ path: ['Set'], tracks: ['/m/gone.mp3', '/m/a.mp3', '/m/twice.mp3'] }],
+      }),
+    )
+    expect(plan.playlists[0].tracks).toEqual(['/m/a.mp3'])
+  })
+
+  it('a grid with tempo changes into Engine leaves the cues and warns noGrid', () => {
+    const changing = track('/m/a.flac', {
+      cues: cuesOf([row(30000, 1)], { grid: changingBeats() }),
+    })
+    const plan = planTransfer(input({ from: 'rekordbox', to: 'engine', tracks: [changing] }))
+    expect(plan.added[0].grid).toBeUndefined()
+    expect(plan.added[0].wanted).toEqual([{ ms: 30000, kind: 1, color: 3 }])
+    expect(plan.warnings.noGrid).toEqual(['/m/a.flac'])
+  })
+
+  it('a skipped twin needs no measured clock, since nothing of it is written', () => {
+    const plan = planTransfer(
+      input({
+        tracks: [track('/m/twice.m4a', { leadTo: null })],
+        ambiguous: new Set(['/m/twice.m4a']),
+      }),
+    )
+    expect(plan.warnings.ambiguous).toEqual(['/m/twice.m4a'])
   })
 
   it('an unmeasured clock fails loud', () => {

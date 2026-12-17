@@ -47,7 +47,8 @@ export interface TransferPlan {
 }
 
 // Only rekordbox has CALLs among the destinations; a Traktor cue without a pad arrives as
-// kind 0 and becomes one there. Loops do not travel: WantedCue has no length.
+// kind 0 and becomes one there. rekordbox shows only its first CALLs by time, so the rest are
+// counted instead of written. Loops do not travel: WantedCue has no length.
 export function carryCues(
   cues: TrackCueRow[],
   to: DjProgram,
@@ -56,12 +57,15 @@ export function carryCues(
   const wanted: WantedCue[] = []
   let calls = 0
   let slots = 0
-  for (const cue of cues) {
+  let keptCalls = 0
+  const callLimit = to === 'rekordbox' ? (CUE_SLOTS[to].calls ?? Number.POSITIVE_INFINITY) : 0
+  for (const cue of [...cues].sort((a, b) => a.ms - b.ms)) {
     if (cue.loop) continue
-    if (cue.kind === 0 && to !== 'rekordbox') {
+    if (cue.kind === 0 && keptCalls >= callLimit) {
       calls++
       continue
     }
+    if (cue.kind === 0) keptCalls++
     if (cue.kind !== 0 && !CUE_SLOTS[to].kinds.includes(cue.kind)) {
       slots++
       continue
@@ -80,14 +84,14 @@ function carryGrid(
   cues: TrackCues,
   to: DjProgram,
   shiftMs: number,
-): EditableGrid | null | 'none' {
-  if (to === 'serato' || to === 'virtualdj') return 'none'
-  if (!cues.analysed) return null
-  if (to === 'engine' && !SAME_CLOCK_FILE.test(path)) return null
+): { grid?: EditableGrid; warn: boolean } {
+  if (to === 'serato' || to === 'virtualdj') return { warn: false }
+  if (!cues.analysed) return { warn: true }
+  if (to === 'engine' && !SAME_CLOCK_FILE.test(path)) return { warn: true }
   const grid = editableGridOf(cues.grid.map((b) => ({ ...b, ms: b.ms + shiftMs })))
-  if (!grid) return null
-  if (grid.zones && (to === 'traktor' || to === 'engine')) return null
-  return grid
+  if (!grid) return { warn: true }
+  if (grid.zones && (to === 'traktor' || to === 'engine')) return { warn: true }
+  return { grid, warn: false }
 }
 
 export function planTransfer(input: TransferInput): TransferPlan {
@@ -95,10 +99,7 @@ export function planTransfer(input: TransferInput): TransferPlan {
   const plan: TransferPlan = {
     existing: [],
     added: [],
-    playlists: input.playlists.map((p) => ({
-      ...p,
-      replaces: input.existingPlaylists.has(p.path.join('\u0000')),
-    })),
+    playlists: [],
     counts: { tracks: 0, existing: 0, added: 0, playlists: input.playlists.length },
     warnings: { missing: [], ambiguous: [], noGrid: [], calls: 0, slots: 0 },
   }
@@ -110,26 +111,28 @@ export function planTransfer(input: TransferInput): TransferPlan {
       plan.warnings.missing.push(source.path)
       continue
     }
-    if (source.leadFrom === null || source.leadTo === null) throw new Error('unmeasured-clock')
     if (input.ambiguous.has(source.path)) {
       plan.warnings.ambiguous.push(source.path)
       continue
     }
+    if (source.leadFrom === null || source.leadTo === null) throw new Error('unmeasured-clock')
     const shiftMs = source.leadTo - source.leadFrom
     const { wanted, calls, slots } = carryCues(source.cues.cues, to, shiftMs)
     plan.warnings.calls += calls
     plan.warnings.slots += slots
-    const grid = carryGrid(source.path, source.cues, to, shiftMs)
-    if (grid === null) plan.warnings.noGrid.push(source.path)
-    const carried: CarriedTrack = {
-      path: source.path,
-      wanted,
-      ...(grid && grid !== 'none' ? { grid } : {}),
-    }
+    const { grid, warn } = carryGrid(source.path, source.cues, to, shiftMs)
+    if (warn) plan.warnings.noGrid.push(source.path)
+    const carried: CarriedTrack = { path: source.path, wanted, ...(grid ? { grid } : {}) }
     const there = input.inDestination.get(source.path)
     if (there) plan.existing.push({ ...carried, ...there })
     else plan.added.push(carried)
   }
+  const carried = new Set([...plan.existing, ...plan.added].map((t) => t.path))
+  plan.playlists = input.playlists.map((p) => ({
+    path: p.path,
+    tracks: p.tracks.filter((path) => carried.has(path)),
+    replaces: input.existingPlaylists.has(p.path.join('\u0000')),
+  }))
   plan.counts.existing = plan.existing.length
   plan.counts.added = plan.added.length
   plan.counts.tracks = plan.existing.length + plan.added.length
