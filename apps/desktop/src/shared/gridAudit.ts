@@ -75,18 +75,23 @@ export function heardWindows(audit: GridAudit, kicks: number[]): GridAudit['wind
   if (windows.length < MIN_WINDOWS || windows.length < MIN_HEARD_SHARE * total) return null
   const half = periodMs / 2
   const anchors = windows.map(({ ms, offsetMs }) => nearestBeatMs(ms + offsetMs, kicks))
-  const settled = settleHalves(
-    windows.map(({ ms, offsetMs }, i) => ({
-      ms,
-      d: folded(ms + offsetMs - anchors[i], periodMs),
-    })),
-    periodMs,
+  const raw = windows.map(({ ms, offsetMs }, i) => ({
+    ms,
+    d: folded(ms + offsetMs - anchors[i], periodMs),
+  }))
+  const settled = settleHalves(raw, periodMs)
+  // How far settleHalves moved each reading from where the half-beat fold puts it: neighbours
+  // moved by different amounts sit on the halves it chose for them, and the window across a
+  // jump, mixing both sides, can land within JUMP_MS of half a beat from the one before. Wrapped
+  // there, the run it kept would turn back onto the other half and drag the track with it.
+  const moved = raw.map(({ d }, i) =>
+    Math.round((settled[i] - (Math.abs(d) > periodMs / 4 ? folded(d, half) : d)) / half),
   )
   const offsets: number[] = []
-  for (const fromKick of settled) {
+  for (const [i, fromKick] of settled.entries()) {
     const previous = offsets.at(-1)
     const wrapped =
-      previous === undefined
+      previous === undefined || moved[i] !== moved[i - 1]
         ? fromKick
         : Math.abs(fromKick - previous - half) <= JUMP_MS
           ? fromKick - half

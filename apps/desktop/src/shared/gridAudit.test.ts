@@ -166,6 +166,29 @@ describe('a long stretch heard half a beat away', () => {
     const heard = heardWindows(auditOf([...steady(0, 15), ...steady(PERIOD / 2, 25)]), KICKS)
     expect(heard?.every((w) => Math.abs(w.offsetMs) < 1)).toBe(true)
   })
+
+  // The window that straddles a jump mixes readings and can land within a few ms of half a beat
+  // from the one before. Taken for a drift past a quarter beat, it dragged the grid that was on
+  // the kicks before the jump half a beat off with the run.
+  it('keeps the kicks before a jump on the grid when the window across it reads near half a beat', () => {
+    const run = PERIOD / 2 - 12
+    const heard = heardWindows(
+      auditOf([...steady(0, 15), PERIOD / 2 - 7, ...steady(run, 24)]),
+      KICKS,
+    )
+    expect(heard?.slice(0, 15).every((w) => Math.abs(w.offsetMs) < 1)).toBe(true)
+    expect(heard?.slice(16).every((w) => Math.abs(w.offsetMs - run) < 1)).toBe(true)
+  })
+
+  // Just past the level a confusion sits at, the stretch is a jump and reads where it is; just
+  // inside it, it is the off-beat and folds onto the kicks.
+  it('reads a stretch 11 ms off half a beat as a jump and one 9 ms off as the off-beat', () => {
+    const jump = heardWindows(auditOf([...steady(0, 15), ...steady(PERIOD / 2 - 11, 25)]), KICKS)
+    expect(jump?.slice(0, 15).every((w) => Math.abs(w.offsetMs) < 1)).toBe(true)
+    expect(jump?.slice(15).every((w) => Math.abs(w.offsetMs - (PERIOD / 2 - 11)) < 1)).toBe(true)
+    const offBeat = heardWindows(auditOf([...steady(0, 15), ...steady(PERIOD / 2 - 9, 25)]), KICKS)
+    expect(offBeat?.slice(15).every((w) => Math.abs(w.offsetMs + 9) < 1)).toBe(true)
+  })
 })
 
 describe('auditNear', () => {
