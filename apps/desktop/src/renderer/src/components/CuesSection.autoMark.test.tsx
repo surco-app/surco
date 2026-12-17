@@ -270,6 +270,23 @@ describe('Auto marcar', () => {
     )
   })
 
+  // An engine that never listened for the bass leaves the measure out: no line claims there
+  // was no break before, in either editor, and the proposal is drawn as any other.
+  it.each([
+    ['folded', async () => {}],
+    ['full screen', async () => openFull()],
+  ])('gives no reason for a proposal whose bass was never measured, %s', async (_, layout) => {
+    dropProposals.mockReturnValue([{ ms: bar(64), sure: false }])
+    setup()
+    await ready()
+    await layout()
+    await autoMark()
+    seekStrip(bar(64))
+    expect(screen.getByTestId(`cue-proposal-${bar(64)}`)).toHaveAttribute('data-sure', 'false')
+    expect(screen.getByTestId(`cue-proposal-time-${bar(64)}`)).toHaveTextContent(/^2:08\?$/)
+    expect(screen.queryByTestId(`cue-proposal-why-${bar(64)}`)).toBeNull()
+  })
+
   // Removing is what the DJ does most: its ✕ comes first and is the larger target, its zone
   // reaching no higher than the lane where the DJ's own cues are pressed.
   it('puts remove before accept on each proposal and makes it the larger target', async () => {

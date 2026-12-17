@@ -3831,7 +3831,9 @@ aceptarla; el lector de pantalla sigue oyendo «Rompe aquí 2:08» o «¿Rompe a
 (`cue-proposal-*`, `CueWaveDetail.tsx`). Lo que el flujo pondría se dibuja en contorno, como un
 pad vacío, CALL incluidos, y los cues del DJ rellenos (`GhostCall.tsx`). Cada propuesta dice
 cuántos compases con poco grave había antes o que no hubo parón de grave; es lo que se oyó, no
-la razón de la seguridad. A pantalla completa va siempre en la etiqueta, tras la hora, como antes;
+la razón de la seguridad. Solo lo dice si el motor lo midió: el motor abierto (`basic.ts`) lee
+las frases de rekordbox sin escuchar el grave, deja `quietBars` fuera y sus propuestas no llevan
+línea. A pantalla completa va siempre en la etiqueta, tras la hora, como antes;
 plegado, la onda es baja y cuelga bajo la etiqueta a la que apunta el ratón o llega el teclado,
 encima de la onda sin mover nada. Con varias pistas, «Aceptar las N seguras» acepta
 solo esas y deja las dudosas propuestas (`acceptAutoMarks`, `lib/cueAutoMark.ts:111`).

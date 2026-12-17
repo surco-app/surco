@@ -1323,7 +1323,7 @@ export function CueWaveDetail({
                         ? formatTime(ms / 1000)
                         : t('editor.cues.auto.askTime', { time: formatTime(ms / 1000) })}
                     </span>
-                    {!compact && (
+                    {!compact && quietBars !== undefined && (
                       <span
                         data-testid={`cue-proposal-why-${ms}`}
                         className="font-normal text-fg-dim"
@@ -1342,7 +1342,7 @@ export function CueWaveDetail({
                       <Tooltip label={t('editor.cues.auto.acceptOne')} />
                       <Check className="h-2.5 w-2.5" strokeWidth={3} aria-hidden="true" />
                     </button>
-                    {compact && (
+                    {compact && quietBars !== undefined && (
                       <span
                         data-testid={`cue-proposal-why-${ms}`}
                         className={`pointer-events-none invisible absolute top-full mt-1 whitespace-nowrap rounded-md bg-[var(--color-panel)] px-1.5 py-0.5 font-normal text-fg-dim group-hover:visible group-focus-within:visible ${
