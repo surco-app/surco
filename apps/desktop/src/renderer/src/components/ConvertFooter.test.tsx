@@ -1627,6 +1627,48 @@ describe('ConvertFooter running batch', () => {
   })
 })
 
+// A batch that only rewrote tags in place read "Converting… 1/2" under a button that had said
+// Update, and the DJ believed the files had been converted.
+describe('ConvertFooter batch verb', () => {
+  const run = { done: 1, total: 2 }
+  const selection = cloneElement(footer(false), {
+    isMulti: true,
+    selectedCount: 2,
+    readyCount: 2,
+    status: { ...status(false), superseded: [] },
+    onConvertSelection: vi.fn(),
+    onCancelBatch: vi.fn(),
+  })
+
+  it('says it updates while running a batch the button called Update', () => {
+    const updating = cloneElement(selection, { batchUpdates: true, batchFormats: ['wav'] })
+    const { rerender } = render(updating)
+    rerender(cloneElement(updating, { batchRun: run }))
+    expect(screen.getByTestId('batch-run-progress')).toHaveTextContent(
+      i18n.t('header.updatingCount', run),
+    )
+  })
+
+  // Tracks leave the plan as they finish, which could turn the verb mid-run.
+  it('keeps the verb the batch started with while it runs', () => {
+    const updating = cloneElement(selection, { batchUpdates: true, batchFormats: ['wav'] })
+    const { rerender } = render(updating)
+    rerender(cloneElement(updating, { batchRun: run }))
+    rerender(cloneElement(updating, { batchRun: run, batchUpdates: false }))
+    expect(screen.getByTestId('batch-run-progress')).toHaveTextContent(
+      i18n.t('header.updatingCount', run),
+    )
+  })
+
+  it('says it converts while running a batch the button called Convert', () => {
+    const { rerender } = render(selection)
+    rerender(cloneElement(selection, { batchRun: run }))
+    expect(screen.getByTestId('batch-run-progress')).toHaveTextContent(
+      i18n.t('header.convertingCount', run),
+    )
+  })
+})
+
 describe('ConvertFooter focus across a batch', () => {
   const run = { done: 0, total: 3 }
   const selection = cloneElement(footer(false), {
