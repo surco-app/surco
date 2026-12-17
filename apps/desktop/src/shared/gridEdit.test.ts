@@ -610,6 +610,39 @@ describe('a detector locked on the offbeat', () => {
   })
 })
 
+describe('a grid a little more than a quarter beat from the kick heard', () => {
+  // The grid tells the kick from the offbeat by which of the two its lines sit nearer. Just past
+  // a quarter beat they sit about as near either, and the audit, folded at a quarter beat, cannot
+  // tell either: laid on the offbeat, the grid was saved half a beat off.
+  for (const bpm of [128, 140]) {
+    const period = 60000 / bpm
+    const fit = {
+      bpm,
+      firstMs: 3,
+      phases: Array.from({ length: 50 }, (_, i) => ({ ms: 6800 * (i + 1), firstMs: 3 })),
+    }
+
+    it(`hands the grid back as it was at ${bpm} BPM, late or early`, () => {
+      for (const off of [period / 4 + 2, period / 4 + 8, -(period / 4 + 2), -(period / 4 + 8)]) {
+        const grid = { bpm, anchorMs: 3 + 4 * period + off }
+        const program = drawn(grid, 300000)
+        expect(fitGrid(grid, fit, 0, program), `${off}`).toBe(grid)
+        expect(fitGrid(grid, fit, 30000, program), `${off}`).toBe(grid)
+        expect(autoFitGrid(grid, fit, 0, program, true), `${off}`).toBe(grid)
+        expect(autoFitGrid(grid, fit, 0, program, false), `${off}`).toBe(grid)
+      }
+    })
+
+    it(`still lays a grid a little short of a quarter beat on the kick at ${bpm} BPM`, () => {
+      for (const off of [period / 4 - 8, -(period / 4 - 8)]) {
+        const grid = { bpm, anchorMs: 3 + 4 * period + off }
+        const fitted = fitGrid(grid, fit, 0, drawn(grid, 300000))
+        expect(fitted.anchorMs, `${off}`).toBeCloseTo(3 + 4 * period, 6)
+      }
+    })
+  }
+})
+
 describe('telling the kick by the grid the program analysed', () => {
   // Onirik (09/11): an earlier Auto left the draft half a beat off, on the offbeat. Folding the
   // detector toward that draft kept the error and read it as 0 ms. The program's own grid is
@@ -690,6 +723,17 @@ describe('Auto over the whole track', () => {
     expect(Math.abs((auto.zones?.[0].fromMs ?? 0) - 264000)).toBeLessThan(7000)
     for (const off of offsetsAlong(auto, steadyThenFaster))
       expect(Math.abs(off)).toBeLessThanOrEqual(3)
+  })
+
+  // Bending into zones lays the first zone by the same side the grid names, and a little past a
+  // quarter beat the grid names neither the kick nor the offbeat.
+  it('hands back a grid a little more than a quarter beat off the kick, though the track bends into a zone', () => {
+    for (const off of [P_142 / 4 + 2, P_142 / 4 + 8, -(P_142 / 4 + 2), -(P_142 / 4 + 8)]) {
+      const grid = { bpm: 142.13, anchorMs: 244 + off }
+      expect(autoFitGrid(grid, steadyThenFaster, 0, drawn(grid, DURATION), true), `${off}`).toBe(
+        grid,
+      )
+    }
   })
 
   // The measured stretches are prepared once per fit and shared, so a kick lookup in between

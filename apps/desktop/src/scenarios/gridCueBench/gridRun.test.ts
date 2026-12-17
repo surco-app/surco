@@ -312,3 +312,62 @@ describe('runGrid', () => {
     expect(metrics.errorBeforeMs?.max).toBeLessThanOrEqual(3)
   })
 })
+
+// A grid a little more than a quarter beat off a clear kick sits nearer the offbeat than the
+// kick, and the audit folds at a quarter beat, so it cannot tell the two apart: Auto moved such
+// grids onto the offbeat and saved them half a beat off (212 ms at 140, 233 ms at 128). A wrongly
+// aligned track ruins a set, so whatever Auto does here it may never save a grid further from
+// the kicks than the one it had.
+describe('a grid shifted a little past a quarter beat', () => {
+  const VARIANTS = [
+    { zones: true, caller: 'batch' },
+    { zones: true, caller: 'editor' },
+    { zones: false, caller: 'batch' },
+    { zones: false, caller: 'editor' },
+    { zones: false, caller: 'editor', atMs: 60000 },
+  ] as const
+  const shifted = (bpm: number, ms: number) =>
+    recipe(
+      { kind: 'shifted', ms },
+      {
+        bpm,
+        sections: [
+          { kind: 'kicks', bars: 16 },
+          { kind: 'drop', bars: 32 },
+          { kind: 'outro', bars: 16 },
+        ],
+      },
+    )
+
+  for (const bpm of [128, 140]) {
+    const quarter = 60000 / bpm / 4
+    const track = synthTrack(shifted(bpm, 0))
+
+    it(`never saves it further from the kicks at ${bpm} BPM, late or early`, async () => {
+      for (const past of [2, 4, 8])
+        for (const sign of [1, -1]) {
+          const ms = sign * Math.round(quarter + past)
+          for (const variant of VARIANTS) {
+            const metrics = await runGrid(track, shifted(bpm, ms), variant)
+            const where = `${ms} ms, ${JSON.stringify(variant)}`
+            expect(metrics.before, where).toBe('shifted')
+            expect(metrics.savedWorse, where).toBe(false)
+            if (metrics.outcome === 'saved')
+              expect(metrics.errorAfterMs?.p90, where).toBeLessThan(metrics.errorBeforeMs?.p90 ?? 0)
+          }
+        }
+    })
+
+    it(`still brings a grid a little short of a quarter beat onto the kick at ${bpm} BPM`, async () => {
+      for (const sign of [1, -1]) {
+        const ms = sign * Math.round(quarter - 8)
+        for (const variant of VARIANTS) {
+          const metrics = await runGrid(track, shifted(bpm, ms), variant)
+          const where = `${ms} ms, ${JSON.stringify(variant)}`
+          expect(metrics.outcome, where).toBe('saved')
+          expect(metrics.errorAfterMs?.p90, where).toBeLessThan(3)
+        }
+      }
+    })
+  }
+})
