@@ -38,7 +38,7 @@ import {
 import { rekordboxShareDir } from './rekordboxArtwork'
 import { type ContentFacts, insertContent, insertSeparatorContent } from './rekordboxContentAdd'
 import { applyCueChanges, readLiveCues, readTrackCues } from './rekordboxCues'
-import { type FindOptions, openRekordboxDb, rekordboxRawKey } from './rekordboxDb'
+import { type FindOptions, openRekordboxDb, rekordboxRawKey, type TrackFinder } from './rekordboxDb'
 import {
   type AnlzPaths,
   anlzPathsOf,
@@ -65,6 +65,7 @@ import {
   EditRefused,
   editProblem,
   insertSeparator,
+  lazyTrackFinder,
   moveChangesOrder,
   moveInPlaylist,
   moveNode,
@@ -271,6 +272,7 @@ function planEdit(
   op: EditOp,
   find: FindOptions,
   dependent: boolean,
+  finder: () => TrackFinder,
 ): Plan {
   const { edit } = op
   // The stamp first, as at the edit's place: the view decides every edit there and must name
@@ -280,7 +282,7 @@ function planEdit(
   const decided = dependent ? null : editDecided(probe, op, edit)
   if (decided) return { outcome: decided }
   const tracks = edit.kind === 'add' || edit.kind === 'create' ? edit.tracks : undefined
-  const each = tracks && resolveEach(probe, tracks, find, editSlot(edit))
+  const each = tracks && resolveEach(probe, tracks, find, editSlot(edit), finder)
   if (edit.kind === 'add' && each && !dependent) {
     const settled = settledTracks(each, edit.tracks, undefined, edit.repeats)
     const none = nothingToAdd(probe, op, edit.playlistId, settled, edit.repeats)
@@ -353,10 +355,18 @@ function planTrack(
   op: TrackOp,
   find: FindOptions,
   dependent: boolean,
+  finder: () => TrackFinder,
 ): Plan {
   const notices: RekordboxQueueNotice[] = []
   const finish = (applied: boolean): Plan => ({ outcome: { id: op.id, applied, notices } })
-  const resolved = resolveTracks(probe, [{ contentId: op.contentId, paths: [op.path] }], find)
+  const resolved = resolveTracks(
+    probe,
+    [{ contentId: op.contentId, paths: [op.path] }],
+    find,
+    undefined,
+    false,
+    finder,
+  )
   if (resolved.ambiguous > 0) {
     notices.push({ code: 'ambiguous', track: op.label })
     return finish(false)
@@ -449,8 +459,9 @@ function planOp(
   find: FindOptions,
   shareDir: string,
   dependent: boolean,
+  finder: () => TrackFinder,
 ): Plan {
-  if (op.kind === 'track') return planTrack(probe, xml, op, find, dependent)
+  if (op.kind === 'track') return planTrack(probe, xml, op, find, dependent, finder)
   if (op.kind === 'cues') return planCuesOp(probe, op, shareDir)
   if (op.kind === 'tags')
     return { outcome: { id: op.id, applied: false, reason: 'write-failed', notices: [] } }
@@ -460,7 +471,7 @@ function planOp(
     const plan = planAnalysis(probe, op, shareDir)
     return 'outcome' in plan ? plan : { op, analysis: plan }
   }
-  return planEdit(probe, xml, op, find, dependent)
+  return planEdit(probe, xml, op, find, dependent, finder)
 }
 
 function planMatch(probe: Db, op: MatchOp): Plan {
@@ -913,6 +924,7 @@ export async function applyRekordboxBatch(
   const key = await rekordboxRawKey(collectionPath).catch(() => undefined)
   const probe = openRekordboxDb(collectionPath, { readonly: true, key })
   if (!probe) return { ok: false, reason: 'unreadable' }
+  const probeFinder = lazyTrackFinder(probe)
   try {
     const current = hasXml ? await readFile(xmlPath, 'utf8') : null
     // An op refused before the write changes nothing a later op names, so what waited only for
@@ -929,7 +941,7 @@ export async function applyRekordboxBatch(
       planned.length = 0
       for (const [i, op] of ops.entries()) {
         if (i > 0 && i % OPS_PER_PAUSE === 0) await pause()
-        const plan = planOp(probe, current, op, deps, shareDir, dependent.has(op.id))
+        const plan = planOp(probe, current, op, deps, shareDir, dependent.has(op.id), probeFinder)
         if ('outcome' in plan) outcomes.set(op.id, plan.outcome)
         else planned.push(plan)
       }
@@ -970,6 +982,7 @@ export async function applyRekordboxBatch(
   const db = openRekordboxDb(collectionPath, { key })
   if (!db) return { ok: false, reason: 'unreadable' }
   const stillPlanned: Planned[] = []
+  const finder = lazyTrackFinder(db)
   for (const [i, p] of planned.entries()) {
     if (i > 0 && i % OPS_PER_PAUSE === 0) await pause()
     if (deps.stillQueued && !deps.stillQueued(p.op.id)) {
@@ -977,7 +990,7 @@ export async function applyRekordboxBatch(
       continue
     }
     if (p.op.kind !== 'edit') {
-      const again = planOp(db, xml, p.op, deps, shareDir, dependent.has(p.op.id))
+      const again = planOp(db, xml, p.op, deps, shareDir, dependent.has(p.op.id), finder)
       if ('outcome' in again) outcomes.set(p.op.id, again.outcome)
       else stillPlanned.push(again)
       continue

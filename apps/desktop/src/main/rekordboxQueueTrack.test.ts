@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyMetadata } from '../shared/metadata'
 import type { ContentFacts } from './rekordboxContentAdd'
-import { openRekordboxDb } from './rekordboxDb'
+import { openRekordboxDb, trackFinder } from './rekordboxDb'
 import { rekordboxMetaFrom } from './rekordboxMetadata'
 import {
   ORGANISE_FIXTURE,
@@ -15,6 +15,10 @@ import {
 import type { EditOp, TrackOp } from './rekordboxQueueOps'
 
 vi.mock('./rekordboxProcess', () => ({ isRekordboxRunning: vi.fn(async () => false) }))
+vi.mock('./rekordboxDb', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./rekordboxDb')>()
+  return { ...real, trackFinder: vi.fn(real.trackFinder) }
+})
 
 import { applyRekordboxBatch } from './rekordboxPlaylistWrite'
 
@@ -122,6 +126,25 @@ describe('track operations', () => {
     expect(xml).toContain(`Id="${BigInt(bolos.ID).toString(16).toUpperCase()}" ParentId="0"`)
     expect(xml).toMatch(new RegExp(`Id="BB8" [^>]*Timestamp="${NOW.getTime()}"`))
     expect(xml).toMatch(/Id="7D0" [^>]*Timestamp="1767225600000"/)
+  })
+
+  // A transfer adds thousands of tracks in one batch: indexing every file of the collection
+  // again for each one held Surco still for seconds at 8.000.
+  it('indexes the files of the collection as many times for twenty new tracks as for two', async () => {
+    const indexes = async (count: number): Promise<number> => {
+      dir = await mkdtemp(join(tmpdir(), 'surco-rbtrack-'))
+      const path = await collection()
+      const ops: TrackOp[] = []
+      for (let i = 0; i < count; i++) {
+        const file = await newFile(`New ${i}.wav`)
+        ops.push(op({ id: `t${i}`, path: file, facts: facts(file), add: true }))
+      }
+      vi.mocked(trackFinder).mockClear()
+      const result = await applyRekordboxBatch(path, ops, deps())
+      expect(result.ok && result.outcomes.every((o) => o.applied)).toBe(true)
+      return vi.mocked(trackFinder).mock.calls.length
+    }
+    expect(await indexes(20)).toBe(await indexes(2))
   })
 
   it('registers an add op with no playlists so a new track reaches the collection on its own', async () => {

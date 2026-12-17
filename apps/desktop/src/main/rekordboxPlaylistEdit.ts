@@ -167,17 +167,28 @@ export interface Resolution {
 // playlist names its entry already; everything else is looked up by path with the same rules
 // the repoint uses (resolved symlinks, and a refusal rather than a guess between two rows for
 // one file). A separator ref is never a track: it is `separator`, or nothing when none is given.
+// The index of the collection's files on a handle, built the first time a path is looked up.
+// A batch shares one across its ops: built per op, 8.000 new tracks held Surco still for
+// seconds.
+export function lazyTrackFinder(db: Db): () => TrackFinder {
+  let built: TrackFinder | undefined
+  return () => {
+    built ??= trackFinder(db)
+    return built
+  }
+}
+
 export function resolveEach(
   db: Db,
   tracks: PlaylistTrackRef[],
   options: FindOptions = {},
   separator?: string,
+  finder: () => TrackFinder = lazyTrackFinder(db),
 ): Resolution[] {
   const known = db.prepare(
     `SELECT 1 FROM djmdContent c WHERE c.ID = ? AND coalesce(c.rb_local_deleted, 0) = 0
         AND c.FileType <> ? AND NOT ${IS_SEPARATOR}`,
   )
-  let trackOf: TrackFinder | undefined
   return tracks.map((track) => {
     if (track.separator) return { id: separator ?? null, twins: false }
     if (track.contentId && known.get(track.contentId, STREAMING_FILE_TYPE))
@@ -185,8 +196,7 @@ export function resolveEach(
     let id: string | null = null
     let twins = false
     for (const path of track.paths) {
-      trackOf ??= trackFinder(db)
-      const match = trackOf(path, options)
+      const match = finder()(path, options)
       if (match === null) continue
       if (isAmbiguous(match)) {
         twins = true
@@ -209,8 +219,14 @@ export function resolveTracks(
   options: FindOptions = {},
   separator?: string,
   repeats = false,
+  finder?: () => TrackFinder,
 ): ResolvedTracks {
-  return settledTracks(resolveEach(db, tracks, options, separator), tracks, separator, repeats)
+  return settledTracks(
+    resolveEach(db, tracks, options, separator, finder),
+    tracks,
+    separator,
+    repeats,
+  )
 }
 
 export function settledTracks(
