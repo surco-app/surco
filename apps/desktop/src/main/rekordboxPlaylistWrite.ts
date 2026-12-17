@@ -131,10 +131,9 @@ export interface PlaylistWriteDeps extends FindOptions {
 // An op only adds to the draft's sets, and they keep their order, so undoing a failed op
 // drops what came after the size it started at. Copying them before every op made a batch of
 // 8.000 new tracks quadratic.
-function keepFirst(entries: Set<string> | Map<string, string>, size: number): void {
-  if (entries.size === size) return
-  const later = [...entries.keys()].slice(size)
-  for (const key of later) entries.delete(key)
+export function keepFirst(entries: Set<string> | Map<string, string>, size: number): void {
+  let at = 0
+  for (const key of entries.keys()) if (at++ >= size) entries.delete(key)
 }
 
 const OPS_PER_PAUSE = 100
