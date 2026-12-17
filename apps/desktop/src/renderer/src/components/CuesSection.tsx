@@ -189,7 +189,6 @@ import {
   rejudgeAside,
   retireIfChanged,
   reviewGrid,
-  reviewShiftedAudio,
   surcoSavesGrid,
 } from '../lib/gridReviewActions'
 import { markHandGrids } from '../lib/handGrid'
@@ -198,12 +197,12 @@ import { ignoreDisabledClick, menuItems, menuStep } from '../lib/menuStep'
 import { formatFixed } from '../lib/numberFormat'
 import { handOverSavedCues, type SavedCues } from '../lib/phraseCountBatch'
 import { isMacOS } from '../lib/platform'
-import { saveTaken } from '../lib/putGridsBack'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { cueLetter } from '../lib/rowCues'
 import { readsOtherAudio, surcoLeavesAlone } from '../lib/saveCueDrafts'
+import { saveTaken } from '../lib/saveTaken'
 import { useAppSettings } from '../lib/settingsContext'
-import { audioReviewedIn } from '../lib/shiftedAudioHeld'
+import { answerRelocated, audioReviewedIn, reviewShiftedAudio } from '../lib/shiftedAudioHeld'
 import { formatShortcut } from '../lib/shortcuts'
 import { takeShortcutUndo } from '../lib/shortcutUndo'
 import { claimKeys } from '../lib/spaceClaim'
@@ -2237,6 +2236,13 @@ function Editing({
     savingRef.current = false
     setSaving(false)
     if (saved && !taken) keepRefused(savedOn, draft)
+    if (taken)
+      answerRelocated(
+        queryClient,
+        settings,
+        { contentId: savedOn, relocated: draft.relocated },
+        read,
+      ).catch((error) => window.api.logError(String(error)))
     if (!taken || mode !== 'next' || shownTrack.current !== savedOn) return
     onStepTrack?.()
     // Stepping focuses the list row, which on the last row stays put behind the full editor,
@@ -2452,18 +2458,26 @@ function Editing({
     !audioReviewedIn(reviews, cue.contentId, read)
   const shiftMeasure = useQuery({
     queryKey: ['analysis-shift', cue.contentId, read.analysisMs, read.fileMs],
-    queryFn: () => window.api.cues.analysisShift(cue.contentId),
+    // A measure that failed is not taken again by every editor mounted on the track, so it is
+    // logged once; the track reads as not sure until its file or analysis change.
+    queryFn: () =>
+      window.api.cues.analysisShift(cue.contentId).catch((error: unknown) => {
+        window.api.logError(String(error))
+        throw error
+      }),
     enabled: shiftedHere && !state.relocated,
     staleTime: Number.POSITIVE_INFINITY,
     retry: false,
+    retryOnMount: false,
   })
+  // Without a stored grid to start from, Relocate would move nothing.
   const shiftState: AnalysisShiftState | null = !shiftedHere
     ? null
     : state.relocated
       ? 'relocated'
       : shiftMeasure.data === undefined && !shiftMeasure.isError
         ? 'measuring'
-        : shiftMeasure.data?.sure
+        : shiftMeasure.data?.sure && programGrid
           ? 'measured'
           : 'unsure'
   const shiftNotice = shiftState && (
@@ -2475,7 +2489,8 @@ function Editing({
       busy={saving}
       onRelocate={() => {
         focusEditor()
-        // From the grid rekordbox holds, which the measure was taken against.
+        // The pieces are on the timeline of the analysis rekordbox holds, the one its grid was
+        // stored on: the draft's grid may have moved already.
         if (shiftMeasure.data && programGrid)
           dispatch({ type: 'relocate', pieces: shiftMeasure.data.pieces, grid: programGrid })
       }}
@@ -2546,6 +2561,12 @@ function Editing({
       await forgetStaleDrafts(queryClient)
       const mine = draftsToSave().filter((r) => savesInAll(r.contentId))
       const kept = new Map(keptDrafts().map((d) => [d.contentId, d.draft]))
+      const readBefore = new Map(
+        mine.map((r) => [
+          r.contentId,
+          queryClient.getQueryData<TrackCues>(trackCuesQuery(r.contentId).queryKey),
+        ]),
+      )
       await send(
         [...mine, ...(await twinRequests(keptDrafts().filter((d) => savesInAll(d.contentId))))],
         draft,
@@ -2572,6 +2593,8 @@ function Editing({
             left,
             storedBy(cueProgramOf(r.contentId)),
           ).catch(() => null)
+          if (taken !== false)
+            await answerRelocated(queryClient, settings, r, readBefore.get(r.contentId))
           if (taken !== false || cueSessionGeneration() !== session) return
           const shown = r.contentId === cue.contentId ? draft : kept.get(r.contentId)
           if (shown) keepRefused(r.contentId, shown, r)

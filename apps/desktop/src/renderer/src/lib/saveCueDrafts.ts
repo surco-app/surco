@@ -7,7 +7,7 @@ import { trackCuesQuery } from '../hooks/useTrackCues'
 import { askToApply } from './appliesLater'
 import { askTraktorCanSave } from './askTraktorCanSave'
 import { forgetStaleDrafts } from './cueDrafts'
-import { cueProgramOf, programsOfSave } from './cuePrograms'
+import { cueProgramOf, programsOfSave, storedBy } from './cuePrograms'
 import {
   draftsToSave,
   forgetDrafts,
@@ -20,7 +20,8 @@ import { type TwinSettings, twinPlansOf } from './cueTwins'
 import { forgetGridReviews } from './forgetGridReviews'
 import type { CollectionSettings } from './gridCollection'
 import { markHandGrids } from './handGrid'
-import { heldOnShiftedAudio, type ShiftedRead } from './shiftedAudioHeld'
+import { saveTaken } from './saveTaken'
+import { answerRelocated, heldOnShiftedAudio, type ShiftedRead } from './shiftedAudioHeld'
 
 export type CueDraftsSaved =
   | { ok: true; mine: SaveCuesRequest[]; draftOf: (contentId: string) => CueDraft | undefined }
@@ -89,6 +90,12 @@ export async function saveCueDrafts(
     (id) => (mineIds.has(id) && isAnswered(id) ? sent.get(id) : undefined),
   )
   const programs = programsOfSave(reqs)
+  const readBefore = new Map(
+    mine.map((r) => [
+      r.contentId,
+      client.getQueryData<ShiftedRead>(trackCuesQuery(r.contentId).queryKey),
+    ]),
+  )
   const restores = opts.restores ? { restores: true } : undefined
   let skipped = new Set<string>()
   const saved = await askToApply(programs)
@@ -124,11 +131,36 @@ export async function saveCueDrafts(
   const looked = settled.filter((id) => mineIds.has(id) && isAnswered(id))
   if (looked.length > 0)
     forgetGridReviews(client, settings, looked).catch((error) => window.api.logError(String(error)))
+  for (const r of mine)
+    if (r.relocated && settled.includes(r.contentId))
+      void answerTaken(client, settings, r, readBefore.get(r.contentId))
   forgetDrafts(settled)
   return {
     ok: true,
     mine: mine.filter((r) => !skipped.has(r.contentId)),
     draftOf: (contentId) => sent.get(contentId),
+  }
+}
+
+// rekordbox refuses some saves with a notice and no error: a relocation counts once the track
+// reads as saved, or the save waits. Not awaited, as the cues are saved either way.
+async function answerTaken(
+  client: QueryClient,
+  settings: CollectionSettings,
+  req: SaveCuesRequest,
+  read: ShiftedRead | undefined,
+): Promise<void> {
+  try {
+    const left = { grid: req.grid ?? null, cues: req.wanted.map(({ ms, kind }) => ({ ms, kind })) }
+    const taken = await saveTaken(
+      client,
+      req.contentId,
+      left,
+      storedBy(cueProgramOf(req.contentId)),
+    )
+    if (taken !== false) await answerRelocated(client, settings, req, read)
+  } catch (error) {
+    window.api.logError(String(error))
   }
 }
 

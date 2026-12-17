@@ -8,7 +8,7 @@ import {
   gridReviewKey,
   OTHER_AUDIO_ASIDE,
 } from '../../../shared/gridReview'
-import { type AudioLengths, analysedOtherAudio, shiftedAudio } from '../../../shared/otherAudio'
+import { analysedOtherAudio, shiftedAudio } from '../../../shared/otherAudio'
 import { gridReviewsQuery } from '../hooks/useGridReviews'
 import { trackCuesQuery } from '../hooks/useTrackCues'
 import { forgetGridAdjust, type GridBefore, undoGridAdjusts } from './cueSession'
@@ -16,7 +16,7 @@ import type { TwinSettings } from './cueTwins'
 import { worstMsOf } from './gridAdjust'
 import { type CollectionSettings, type GridReviewsHere, gridReviewsHere } from './gridCollection'
 import { gridTaken, type PutBack, putGridsBack } from './putGridsBack'
-import { reviewedAudioOf, type ShiftedRead } from './shiftedAudioHeld'
+import { reviewShiftedAudio, type ShiftedRead } from './shiftedAudioHeld'
 
 export type Adjusted = GridReviewEntry & { state: { kind: 'adjusted' } }
 
@@ -73,18 +73,6 @@ export async function reviewGrid(
   else await window.api.gridReviews.accept(refOf(entry), gridFingerprint)
   // Nor is it waiting any longer among what the batch of this session left to look at.
   forgetGridAdjust(entry.contentId)
-  await changed(client)
-}
-
-// The DJ took a track a few frames off its file as it is, on this file and this analysis, from
-// its entry in To review or from the editor's notice, whether the track had an entry or not.
-export async function reviewShiftedAudio(
-  client: QueryClient,
-  ref: GridRef,
-  read: AudioLengths,
-): Promise<void> {
-  await window.api.gridReviews.reviewAudio(refOf(ref), reviewedAudioOf(read))
-  forgetGridAdjust(ref.contentId)
   await changed(client)
 }
 

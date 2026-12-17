@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import { type OtherAudioShift, relocatedGrid } from '../../../shared/analysisShift'
+import { startDraft } from '../../../shared/cueDraft'
 import { type CueFlow, MY_FLOW } from '../../../shared/cueFlows'
 import { editableGridOf } from '../../../shared/gridEdit'
 import { type GridReviewEntry, type GridReviews, gridReviewKey } from '../../../shared/gridReview'
@@ -12,7 +13,7 @@ import type { QueuedCues, TrackCues } from '../../../shared/types'
 import '../i18n'
 import { resetEditorSections } from '../hooks/useEditorSections'
 import { forgetAutoSavedGrid } from '../lib/autoSavedGrid'
-import { resetCueSession } from '../lib/cueSession'
+import { cueDraftKey, keepDraft, resetCueSession } from '../lib/cueSession'
 import { SettingsProvider } from '../lib/settingsContext'
 import { reviewedAudioOf } from '../lib/shiftedAudioHeld'
 import { installApi } from '../test/api'
@@ -92,7 +93,7 @@ function setup({
   audioReviewed,
 }: {
   read?: TrackCues
-  measure?: OtherAudioShift | null | Promise<OtherAudioShift | null>
+  measure?: OtherAudioShift | null | Promise<OtherAudioShift | null> | (() => Promise<never>)
   queued?: QueuedCues | null
   entries?: GridReviewEntry[]
   audioReviewed?: Record<string, string>
@@ -109,8 +110,22 @@ function setup({
     return true
   })
   const accept = vi.fn<Api['gridReviews']['accept']>(async () => true)
-  const save = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
-  const analysisShift = vi.fn<Api['cues']['analysisShift']>(async () => measure)
+  let queuedNow = queued
+  // rekordbox is open: what is saved waits in its queue, and the track reads as saved.
+  const save = vi.fn<Api['cues']['save']>(async (reqs) => {
+    const req = reqs.find((r) => r.contentId === '103')
+    if (!req) return { skipped: [] }
+    queuedNow = {
+      wanted: req.wanted,
+      fingerprint: req.fingerprint,
+      ...(req.grid ? { grid: req.grid, gridFingerprint: req.gridFingerprint } : {}),
+      ...(req.relocated ? { relocated: req.relocated } : {}),
+    }
+    return { skipped: [] }
+  })
+  const analysisShift = vi.fn<Api['cues']['analysisShift']>(async () =>
+    typeof measure === 'function' ? measure() : measure,
+  )
   installApi({
     gridReviews: {
       list: async () => reviews,
@@ -126,7 +141,7 @@ function setup({
     },
     cues: {
       trackCues: vi.fn<Api['cues']['trackCues']>(async () => read),
-      queued: async () => queued,
+      queued: async () => queuedNow,
       analysisShift,
       save,
       liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
@@ -148,7 +163,10 @@ function setup({
       </SettingsProvider>
     </QueryClientProvider>,
   )
-  return { analysisShift, reviewAudio, accept, save }
+  const leaveQueue = () => {
+    queuedNow = null
+  }
+  return { analysisShift, reviewAudio, accept, save, client, leaveQueue }
 }
 
 const ready = () => waitFor(() => expect(screen.getByTestId('cue-detail')).toBeInTheDocument())
@@ -178,7 +196,13 @@ describe('the editor on a track whose analysis sits a few frames off its file', 
     expect(screen.getByTestId('cues-analysis-shift-figure')).toHaveTextContent(
       '−75 ms · +70 ms from 2:39',
     )
-    expect(await notice()).toHaveAccessibleName('rekordbox analysed other audio')
+    expect(await notice()).toHaveAccessibleName(
+      '−75 ms · +70 ms from 2:39 · rekordbox analysed other audio',
+    )
+    fireEvent.focusIn(await notice())
+    expect(screen.getByRole('tooltip')).toHaveTextContent(
+      '−75 ms · +70 ms from 2:39 · rekordbox analysed other audio',
+    )
     expect(screen.getByTestId('cues-analysis-shift-relocate')).toHaveTextContent('Relocate')
   })
 
@@ -196,7 +220,9 @@ describe('the editor on a track whose analysis sits a few frames off its file', 
     await ready()
     await stateIs('measured')
     expect(screen.queryByTestId('cues-analysis-shift-line')).toBeNull()
-    expect(await notice()).toHaveAccessibleName('rekordbox analysed other audio')
+    expect(await notice()).toHaveAccessibleName(
+      '−75 ms · +70 ms from 2:39 · rekordbox analysed other audio',
+    )
     fireEvent.click(screen.getByTestId('section-maximize'))
     expect(await screen.findByTestId('cues-analysis-shift-line')).toHaveTextContent(
       'rekordbox analysed other audio',
@@ -241,7 +267,7 @@ describe('the editor on a track whose analysis sits a few frames off its file', 
     await stateIs('relocated')
     expect(await notice()).toHaveTextContent("Relocated onto today's audio")
     expect(screen.queryByTestId('cues-analysis-shift-relocate')).toBeNull()
-    expect(screen.getByTestId('cues-analysis-shift-reviewed')).toBeInTheDocument()
+    expect(screen.queryByTestId('cues-analysis-shift-reviewed')).toBeNull()
     fireEvent.click(screen.getByTestId('cues-save'))
     await waitFor(() => expect(save).toHaveBeenCalled())
     const req = save.mock.calls[0][0][0]
@@ -259,6 +285,85 @@ describe('the editor on a track whose analysis sits a few frames off its file', 
     fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'z', metaKey: true })
     await stateIs('measured')
     expect(screen.getByTestId('cues-analysis-shift-relocate')).toBeInTheDocument()
+  })
+
+  // Until the save writes today's wave the lengths still disagree: once the save leaves the
+  // queue the draft is no longer marked relocated, and offering Relocate again would move the
+  // cues a second time. The program taking the save answers the track on this audio.
+  it('takes a saved relocation as the answer for this file and analysis, never offering it again', async () => {
+    const { reviewAudio, client, leaveQueue } = setup()
+    await maximize()
+    await stateIs('measured')
+    fireEvent.click(screen.getByTestId('cues-analysis-shift-relocate'))
+    await stateIs('relocated')
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() =>
+      expect(reviewAudio).toHaveBeenCalledWith(
+        { collection: '', contentId: '103' },
+        reviewedAudioOf(READ),
+      ),
+    )
+    leaveQueue()
+    await act(() => client.invalidateQueries())
+    await new Promise((r) => setTimeout(r, 30))
+    expect(screen.queryByTestId('cues-analysis-shift-relocate')).toBeNull()
+    expect(screen.queryByTestId('cues-analysis-shift-notice')).toBeNull()
+  })
+
+  it('takes a relocation saved with every other track as the answer too', async () => {
+    keepDraft(
+      'engine:7',
+      cueDraftKey('engine:7', 'f0', null),
+      startDraft([{ ms: 1000, kind: 1, color: 22 }], MY_FLOW.id),
+      {
+        path: '/m/b.wav',
+        label: 'b',
+        fingerprint: 'f0',
+      },
+    )
+    const { reviewAudio } = setup()
+    await maximize()
+    await stateIs('measured')
+    fireEvent.click(screen.getByTestId('cues-analysis-shift-relocate'))
+    await stateIs('relocated')
+    fireEvent.click(screen.getByTestId('cues-save-more'))
+    fireEvent.click(await screen.findByTestId('cues-save-all'))
+    await waitFor(() =>
+      expect(reviewAudio).toHaveBeenCalledWith(
+        { collection: '', contentId: '103' },
+        reviewedAudioOf(READ),
+      ),
+    )
+  })
+
+  it("answers nothing for a save that moved nothing onto today's audio", async () => {
+    const { reviewAudio, save } = setup()
+    await maximize()
+    await stateIs('measured')
+    fireEvent.click(screen.getByTestId('cues-pad-B'))
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(save).toHaveBeenCalled())
+    await new Promise((r) => setTimeout(r, 30))
+    expect(reviewAudio).not.toHaveBeenCalled()
+  })
+
+  // A grid of one beat has nothing to relocate from: the button would do nothing.
+  it('offers no Relocate on a grid it cannot relocate', async () => {
+    setup({ read: { ...READ, grid: [{ ms: 0, beat: 1 }] } })
+    await maximize()
+    await stateIs('unsure')
+    expect(screen.queryByTestId('cues-analysis-shift-relocate')).toBeNull()
+  })
+
+  it('logs a measure that failed, once', async () => {
+    const logError = vi.fn<Api['logError']>()
+    setup({ measure: () => Promise.reject(new Error('decode failed')) })
+    window.api.logError = logError
+    await maximize()
+    await stateIs('unsure')
+    await new Promise((r) => setTimeout(r, 30))
+    expect(logError).toHaveBeenCalledOnce()
+    expect(String(logError.mock.calls[0][0])).toContain('decode failed')
   })
 
   // A save waiting in rekordbox's queue was relocated already: offering it again would move it

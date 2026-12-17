@@ -203,6 +203,33 @@ describe('saving every pending draft on quit, with no editor open', () => {
       expect(savedIds(save)).toEqual(['104', 'engine:7'])
     })
 
+    // The save writes no wave yet, so the lengths still disagree once it is taken: the track is
+    // answered on the audio it was relocated on, or the editor would offer to relocate it again.
+    it('answers a relocated track the program took on its file and analysis, and no other', async () => {
+      const { api, client } = setup()
+      const reviewAudio = vi.fn<Api['gridReviews']['reviewAudio']>(async () => true)
+      api.gridReviews.reviewAudio = reviewAudio
+      api.cues.trackCues = vi.fn<Api['cues']['trackCues']>(async (id) =>
+        id === '104'
+          ? { ...shifted, cues: [{ id: 'x', ms: 1000, kind: 1, color: 22 }] }
+          : { ...READ, contentId: id },
+      )
+      client.setQueryData(trackCuesQuery('104').queryKey, shifted)
+      client.setQueryData(trackCuesQuery('105').queryKey, { ...shifted, contentId: '105' })
+      keep('104', '/m/a.wav', { ...handPlaced(), relocated: [{ fromMs: 0, shiftMs: 132 }] })
+      keep('105', '/m/b.wav', { ...handPlaced(), relocated: [{ fromMs: 0, shiftMs: 132 }] })
+      keep('engine:7', '/m/c.wav')
+      await saveAllCueDrafts(client, SETTINGS)
+      await vi.waitFor(() =>
+        expect(reviewAudio).toHaveBeenCalledWith(
+          { collection: '', contentId: '104' },
+          reviewedAudioOf(shifted),
+        ),
+      )
+      await new Promise((r) => setTimeout(r, 20))
+      expect(reviewAudio).toHaveBeenCalledOnce()
+    })
+
     it('leaves unsaved a relocated draft of a track analysed on another audio altogether', async () => {
       const { save, client } = setup()
       keep('104', '/m/a.wav', { ...handPlaced(), relocated: [{ fromMs: 0, shiftMs: 132 }] })

@@ -6,6 +6,7 @@ import { formatTime } from '../lib/duration'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { shiftLabel } from '../lib/toReview'
 import { ACTION } from './GridBatchBlock'
+import { Tooltip } from './Tooltip'
 
 export type AnalysisShiftState = 'measuring' | 'measured' | 'relocated' | 'unsure'
 
@@ -52,12 +53,18 @@ export function AnalysisShiftNotice({
   const line = good
     ? tr('editor.cues.analysisShift.relocated')
     : tr('editor.cues.gridBatch.shiftedAudio', { program: LIBRARY_NAME[programOf(contentId)] })
+  const figure =
+    state === 'measured'
+      ? figureOf(pieces, (shift, time) => tr('editor.cues.analysisShift.from', { shift, time }))
+      : null
+  // A figure cut short in the folded editor is still read whole, on hover and aloud.
+  const name = figure ? `${figure} · ${line}` : line
   return (
     <div
       data-testid="cues-analysis-shift-notice"
       data-state={state}
       role="note"
-      aria-label={line}
+      aria-label={name}
       aria-busy={state === 'measuring' || undefined}
       className={`flex h-7 shrink-0 items-center gap-2 whitespace-nowrap rounded-md pr-2.5 pl-2.5 text-xs ${
         good ? 'bg-[var(--color-good)]/10' : 'bg-[var(--color-warn)]/10'
@@ -67,12 +74,13 @@ export function AnalysisShiftNotice({
         aria-hidden="true"
         className={`h-1.5 w-1.5 shrink-0 rounded-full ${good ? 'bg-good' : 'bg-warn'}`}
       />
-      {state === 'measured' && (
+      {figure && <Tooltip label={name} />}
+      {figure && (
         <span
           data-testid="cues-analysis-shift-figure"
           className="min-w-0 truncate font-semibold tabular-nums text-fg"
         >
-          {figureOf(pieces, (shift, time) => tr('editor.cues.analysisShift.from', { shift, time }))}
+          {figure}
         </span>
       )}
       {!(compact && state === 'measured') && (
@@ -92,7 +100,9 @@ export function AnalysisShiftNotice({
           {tr('editor.cues.analysisShift.relocate')}
         </button>
       )}
-      {(state === 'relocated' || state === 'unsure') && (
+      {/* A relocated draft only confirms: saving it answers the track, and a Reviewed on a
+          draft not saved yet would outlive a discard or ⌘Z. */}
+      {state === 'unsure' && (
         <button
           type="button"
           data-testid="cues-analysis-shift-reviewed"
