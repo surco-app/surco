@@ -1,0 +1,327 @@
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtemp } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it, vi } from 'vitest'
+import { anlzSections, colorWaveSpanMs } from './anlz'
+import { colourWaves, monoWaves } from './anlzWaves'
+import { backupOf } from './libraryBackups'
+import { readTrackCues } from './rekordboxCues'
+import { openRekordboxDb } from './rekordboxDb'
+import {
+  ORGANISE_FIXTURE,
+  TWIN_PATHS,
+  writeRekordboxPlaylistFixture,
+} from './rekordboxPlaylistsFixture'
+import type { CuesOp } from './rekordboxQueueOps'
+import { type AnalysisWaves, todayWavesRunner, writeWaveFiles } from './rekordboxWaveWrite'
+import { anlzFixture, sectionOf, tags } from './spikeAudioFixture'
+
+vi.mock('./rekordboxProcess', () => ({ isRekordboxRunning: vi.fn(async () => false) }))
+
+import { applyRekordboxBatch } from './rekordboxPlaylistWrite'
+
+const RATE = 8000
+// Today's file: 30.5 s, where the fixture's analysis spans the spike's 106.1 s, another audio.
+const TODAY_MS = 30_500
+
+function todayPcm(): Float32Array {
+  const pcm = new Float32Array((TODAY_MS * RATE) / 1000)
+  let seed = 7
+  for (let i = 0; i < pcm.length; i++) {
+    seed = (seed * 1664525 + 1013904223) >>> 0
+    pcm[i] = 0.4 * Math.sin((2 * Math.PI * 110 * i) / RATE) + 0.1 * ((seed / 2 ** 32) * 2 - 1)
+  }
+  return pcm
+}
+
+const todayWaves = (): AnalysisWaves => {
+  const pcm = todayPcm()
+  return { mono: monoWaves(pcm, RATE), colour: colourWaves(pcm, RATE) }
+}
+
+const WAVE_TAGS = ['PWAV', 'PWV2', 'PWV3', 'PWV4', 'PWV5', 'PWV6', 'PWV7', 'PWVC']
+
+const others = (file: Buffer): Buffer[] =>
+  anlzSections(file)
+    .filter((s) => !WAVE_TAGS.includes(s.tag))
+    .map((s) => file.subarray(s.start, s.start + s.length))
+
+async function analysisFolder() {
+  const dir = await mkdtemp(join(tmpdir(), 'surco-rbwave-'))
+  const paths = {
+    dat: join(dir, 'ANLZ0000.DAT'),
+    ext: join(dir, 'ANLZ0000.EXT'),
+    twoEx: join(dir, 'ANLZ0000.2EX'),
+  }
+  writeFileSync(paths.dat, anlzFixture('wav', 'DAT'))
+  writeFileSync(paths.ext, anlzFixture('wav', 'EXT'))
+  writeFileSync(paths.twoEx, anlzFixture('wav', '2EX'))
+  return paths
+}
+
+describe("writing today's waveform into a track's rekordbox analysis", () => {
+  it("spans today's file afterwards, so the deck draws the audio that plays and the track is no longer told apart from its analysis", async () => {
+    const paths = await analysisFolder()
+    expect(colorWaveSpanMs(readFileSync(paths.ext))).not.toBeCloseTo(TODAY_MS, -1)
+    await writeWaveFiles(paths, todayWaves(), [])
+    expect(Math.abs((colorWaveSpanMs(readFileSync(paths.ext)) ?? 0) - TODAY_MS)).toBeLessThan(7)
+  })
+
+  it('puts each of the eight waves where rekordbox keeps it, whole', async () => {
+    const paths = await analysisFolder()
+    const waves = todayWaves()
+    await writeWaveFiles(paths, waves, [])
+    const dat = readFileSync(paths.dat)
+    const ext = readFileSync(paths.ext)
+    const twoEx = readFileSync(paths.twoEx)
+    expect(sectionOf(dat, 'PWAV').equals(Buffer.from(waves.mono.pwav))).toBe(true)
+    expect(sectionOf(dat, 'PWV2').equals(Buffer.from(waves.mono.pwv2))).toBe(true)
+    expect(sectionOf(ext, 'PWV3').equals(Buffer.from(waves.mono.pwv3))).toBe(true)
+    expect(sectionOf(ext, 'PWV4').equals(Buffer.from(waves.colour.pwv4))).toBe(true)
+    expect(sectionOf(ext, 'PWV5').equals(Buffer.from(waves.colour.pwv5))).toBe(true)
+    expect(sectionOf(twoEx, 'PWV6').equals(Buffer.from(waves.colour.pwv6))).toBe(true)
+    expect(sectionOf(twoEx, 'PWV7').equals(Buffer.from(waves.colour.pwv7))).toBe(true)
+    expect(sectionOf(twoEx, 'PWVC').equals(Buffer.from(waves.colour.pwvc))).toBe(true)
+    for (const file of [dat, ext, twoEx]) expect(file.readUInt32BE(8)).toBe(file.length)
+  })
+
+  it('leaves the grid, the cues, the phrases and every other section byte for byte, in their order', async () => {
+    const paths = await analysisFolder()
+    const before = {
+      dat: readFileSync(paths.dat),
+      ext: readFileSync(paths.ext),
+      twoEx: readFileSync(paths.twoEx),
+    }
+    await writeWaveFiles(paths, todayWaves(), [])
+    for (const part of ['dat', 'ext', 'twoEx'] as const) {
+      const after = readFileSync(paths[part])
+      expect(tags(after)).toEqual(tags(before[part]))
+      const kept = others(after)
+      const was = others(before[part])
+      expect(kept.length).toBe(was.length)
+      kept.forEach((s, i) => {
+        expect(s.equals(was[i])).toBe(true)
+      })
+    }
+    expect(others(readFileSync(paths.ext)).map((s) => s.toString('latin1', 0, 4))).toEqual(
+      expect.arrayContaining(['PQT2', 'PCOB', 'PCO2']),
+    )
+    expect(others(readFileSync(paths.dat)).map((s) => s.toString('latin1', 0, 4))).toEqual(
+      expect.arrayContaining(['PQTZ', 'PCOB']),
+    )
+  })
+
+  it('adds no section the analysis does not have, and writes the files it has when one is missing', async () => {
+    const paths = await analysisFolder()
+    const ext = anlzFixture('wav', 'EXT')
+    const pwv4 = anlzSections(ext).find((s) => s.tag === 'PWV4')
+    if (!pwv4) throw new Error('no PWV4')
+    const without = Buffer.concat([
+      ext.subarray(0, pwv4.start),
+      ext.subarray(pwv4.start + pwv4.length),
+    ])
+    without.writeUInt32BE(without.length, 8)
+    writeFileSync(paths.ext, without)
+    rmSync(paths.twoEx)
+    const written: string[] = []
+    await writeWaveFiles(paths, todayWaves(), written)
+    expect(tags(readFileSync(paths.ext))).toEqual(tags(without))
+    expect(written).toEqual([paths.dat, paths.ext])
+  })
+
+  it('keeps the copy from before the save of a file the same save already rewrote, so a failure puts back what rekordbox had', async () => {
+    const paths = await analysisFolder()
+    const before = readFileSync(paths.dat)
+    const written: string[] = []
+    await writeWaveFiles(paths, todayWaves(), written)
+    await writeWaveFiles(paths, todayWaves(), written)
+    expect(readFileSync(backupOf(paths.dat, 'backup')).equals(before)).toBe(true)
+    expect(written).toEqual([paths.dat, paths.ext, paths.twoEx])
+  })
+})
+
+const ANLZ = '/PIONEER/USBANLZ/1/a/ANLZ0000.DAT'
+
+async function collection() {
+  const dir = await mkdtemp(join(tmpdir(), 'surco-rbwaveq-'))
+  const path = join(dir, 'master.db')
+  writeRekordboxPlaylistFixture(path, {
+    ...ORGANISE_FIXTURE,
+    content: ORGANISE_FIXTURE.content.map((c) =>
+      c.ID === '103' ? { ...c, AnalysisDataPath: ANLZ, Analysed: 105 } : c,
+    ),
+  })
+  mkdirSync(join(dir, 'share/PIONEER/USBANLZ/1/a'), { recursive: true })
+  const dat = join(dir, 'share', ANLZ)
+  const files = {
+    dat,
+    ext: dat.replace(/DAT$/, 'EXT'),
+    twoEx: dat.replace(/DAT$/, '2EX'),
+  }
+  writeFileSync(files.dat, anlzFixture('wav', 'DAT'))
+  writeFileSync(files.ext, anlzFixture('wav', 'EXT'))
+  writeFileSync(files.twoEx, anlzFixture('wav', '2EX'))
+  const db = openRekordboxDb(path, { readonly: true })
+  if (!db) throw new Error('did not open')
+  const read = readTrackCues(db, join(dir, 'share'), '103', { wave: false })
+  db.close()
+  if (!read) throw new Error('no read')
+  return { path, files, gridFingerprint: read.gridFingerprint }
+}
+
+const deps = (over = {}) => ({
+  ensureClosed: vi.fn(async () => true),
+  sessionBackup: vi.fn(async () => {}),
+  now: () => new Date('2026-12-17T19:00:00.000Z'),
+  waves: vi.fn(async () => todayWaves()),
+  ...TWIN_PATHS,
+  ...over,
+})
+
+const RELOCATED = [
+  { fromMs: 0, shiftMs: -75 },
+  { fromMs: 15_000, shiftMs: 70 },
+]
+
+const op = (over: Partial<CuesOp> = {}): CuesOp => ({
+  id: 'r',
+  kind: 'cues',
+  contentId: '103',
+  path: '/Volumes/Public/Music/Gowan.wav',
+  label: 'Gowan',
+  wanted: [],
+  fingerprint: '',
+  relocated: RELOCATED,
+  ...over,
+})
+
+const snapshot = (files: Record<string, string>) =>
+  Object.fromEntries(Object.entries(files).map(([k, p]) => [k, readFileSync(p)]))
+
+describe("saving a relocated track writes today's waveform with it", () => {
+  it("writes the waveform of the track's file when the save was relocated", async () => {
+    const { path, files, gridFingerprint } = await collection()
+    const d = deps()
+    const result = await applyRekordboxBatch(
+      path,
+      [op({ grid: { bpm: 128, anchorMs: 25 }, gridFingerprint })],
+      d,
+    )
+    expect(result.ok && result.outcomes[0]).toMatchObject({ applied: true })
+    expect(d.waves).toHaveBeenCalledWith('/Volumes/Public/Music/Gowan.wav')
+    expect(Math.abs((colorWaveSpanMs(readFileSync(files.ext)) ?? 0) - TODAY_MS)).toBeLessThan(7)
+  })
+
+  it('writes the waveform of a relocated save that brings no grid', async () => {
+    const { path, files } = await collection()
+    const result = await applyRekordboxBatch(path, [op()], deps())
+    expect(result.ok && result.outcomes[0]).toMatchObject({ applied: true })
+    expect(Math.abs((colorWaveSpanMs(readFileSync(files.ext)) ?? 0) - TODAY_MS)).toBeLessThan(7)
+  })
+
+  it('leaves the waveform alone on a save that was not relocated', async () => {
+    const { path, files, gridFingerprint } = await collection()
+    const d = deps()
+    const before = sectionOf(readFileSync(files.ext), 'PWV5')
+    await applyRekordboxBatch(
+      path,
+      [op({ relocated: undefined, grid: { bpm: 128, anchorMs: 25 }, gridFingerprint })],
+      d,
+    )
+    expect(d.waves).not.toHaveBeenCalled()
+    expect(sectionOf(readFileSync(files.ext), 'PWV5').equals(before)).toBe(true)
+  })
+
+  it("refuses a relocated save whose file gives no waveform, so rekordbox never keeps cues and grid on today's audio under the old audio's wave", async () => {
+    const { path, files } = await collection()
+    const before = snapshot(files)
+    const result = await applyRekordboxBatch(
+      path,
+      [op({ wanted: [{ ms: 2000, kind: 0, color: null }] })],
+      deps({ waves: vi.fn(async () => null) }),
+    )
+    expect(result.ok && result.outcomes[0]).toMatchObject({ applied: false })
+    for (const [k, bytes] of Object.entries(snapshot(files)))
+      expect(bytes.equals(before[k])).toBe(true)
+  })
+
+  it('puts the three analysis files back exactly when the collection write fails, grid and waveform alike', async () => {
+    const { path, files, gridFingerprint } = await collection()
+    const before = snapshot(files)
+    const result = await applyRekordboxBatch(
+      path,
+      [op({ grid: { bpm: 128, anchorMs: 25 }, gridFingerprint })],
+      deps({
+        onWrite: () => {
+          throw new Error('disk full')
+        },
+      }),
+    )
+    expect(result.ok).toBe(false)
+    for (const [k, bytes] of Object.entries(snapshot(files)))
+      expect(bytes.equals(before[k])).toBe(true)
+  })
+})
+
+describe("today's waveform of a relocated save", () => {
+  async function audioFile() {
+    const dir = await mkdtemp(join(tmpdir(), 'surco-rbwavef-'))
+    const file = join(dir, 'Gowan.wav')
+    writeFileSync(file, 'audio')
+    return file
+  }
+
+  const runnerDeps = (over = {}) => ({
+    ffmpegPath: '/ffmpeg',
+    properties: vi.fn(async () => ({ sampleRateHz: 44100 })),
+    duration: vi.fn(async () => 30.5),
+    shift: vi.fn(async () => 12),
+    limit: <T>(task: () => Promise<T>) => task(),
+    work: vi.fn(async () => todayWaves()),
+    ...over,
+  })
+
+  it("decodes the file on rekordbox's timeline, as its own analysis does", async () => {
+    const file = await audioFile()
+    const d = runnerDeps()
+    await todayWavesRunner(d)(file)
+    expect(d.work).toHaveBeenCalledWith({
+      input: file,
+      ffmpegPath: '/ffmpeg',
+      sampleRate: 44100,
+      shiftMs: 12,
+      durationMs: 30500,
+    })
+  })
+
+  it('decodes a file once while the save waits for rekordbox to close, however often the queue tries it', async () => {
+    const file = await audioFile()
+    const d = runnerDeps()
+    const waves = todayWavesRunner(d)
+    await waves(file)
+    await waves(file)
+    expect(d.work).toHaveBeenCalledTimes(1)
+  })
+
+  it('decodes the file again once it changed, since the waveform is of the audio that plays', async () => {
+    const file = await audioFile()
+    const d = runnerDeps()
+    const waves = todayWavesRunner(d)
+    await waves(file)
+    writeFileSync(file, 'audio, edited again')
+    await waves(file)
+    expect(d.work).toHaveBeenCalledTimes(2)
+  })
+
+  it('tries again a file that gave no waveform, as the NAS may serve it next time', async () => {
+    const file = await audioFile()
+    const work = vi.fn(async () => null as AnalysisWaves | null)
+    work.mockRejectedValueOnce(new Error('EIO'))
+    const waves = todayWavesRunner(runnerDeps({ work }))
+    await expect(waves(file)).resolves.toBeNull()
+    await waves(file)
+    await waves(file)
+    expect(work).toHaveBeenCalledTimes(3)
+  })
+})

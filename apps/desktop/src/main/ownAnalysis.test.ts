@@ -18,7 +18,7 @@ import { beatGrid } from './anlz'
 import { spawnBackgroundDecode } from './ffmpegStream'
 import { entries } from './folderTreeFixture'
 import { cbrFrames } from './mp3Head'
-import { createOwnAnalysis, runOwnAnalysis } from './ownAnalysis'
+import { createOwnAnalysis, runAnalysisWaves, runOwnAnalysis } from './ownAnalysis'
 import { rekordboxShiftOfFile } from './rekordboxTimeline'
 import { anlzFixture, sectionOf, spikeAudio } from './spikeAudioFixture'
 import { sendLogsTo } from './threadLog'
@@ -272,6 +272,39 @@ describe('runOwnAnalysis', () => {
     expect(micros.every((us) => us < 1000)).toBe(true)
     expect(pwv3Entries(Buffer.from(out.files.ext))).toBe(pwv3Entries(anlzFixture('wav', 'EXT')))
     expect(pvbrTotal(Buffer.from(out.files.dat))).toBe(0)
+  }, 30_000)
+
+  it('draws the waves alone of a track rekordbox analysed, the very bytes of the whole analysis, so a relocated track gets the wave Surco would write', async () => {
+    const input = encode('spike-waves.wav')
+    const shiftMs = await rekordboxShiftOfFile(input, 44100)
+    const durationMs = shiftMs + (SPIKE_SAMPLES / 44100) * 1000
+    const waves = await runAnalysisWaves({
+      input,
+      ffmpegPath: FF,
+      sampleRate: 44100,
+      shiftMs,
+      durationMs,
+    })
+    const whole = await job(input)
+    if (!waves || !whole) throw new Error('not analysed')
+    expect(
+      Buffer.from(waves.colour.pwv5).equals(sectionOf(Buffer.from(whole.files.ext), 'PWV5')),
+    ).toBe(true)
+    expect(
+      Buffer.from(waves.mono.pwav).equals(sectionOf(Buffer.from(whole.files.dat), 'PWAV')),
+    ).toBe(true)
+    expect(
+      Buffer.from(waves.colour.pwvc).equals(sectionOf(Buffer.from(whole.files.twoEx), 'PWVC')),
+    ).toBe(true)
+    expect(
+      await runAnalysisWaves({
+        input,
+        ffmpegPath: FF,
+        sampleRate: 44100,
+        shiftMs,
+        durationMs: 20 * 60_000 + 1,
+      }),
+    ).toBeNull()
   }, 30_000)
 
   it('analyses an M4A on rekordbox’s timeline, priming and last AAC frame included', async () => {

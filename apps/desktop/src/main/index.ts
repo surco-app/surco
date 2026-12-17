@@ -320,6 +320,7 @@ import { rekordboxQueueSection } from './rekordboxQueueIpc'
 import type { QueueOp } from './rekordboxQueueOps'
 import { createSessionBackup } from './rekordboxSessionBackup'
 import { rekordboxShiftOfFile } from './rekordboxTimeline'
+import { type AnalysisWaves, todayWavesRunner } from './rekordboxWaveWrite'
 import { entryStillAt } from './removeEverywhere'
 import { statBumpOf, windowSnapshotOf } from './rendererInput'
 import { registerReplacedIpc } from './replacedIpc'
@@ -818,6 +819,15 @@ const ownAnalysis = createOwnAnalysis({
     work: ownAnalysisInThread,
   }),
 })
+// A save the DJ waits on, so its decode goes ahead of the background passes.
+const todayWaves = todayWavesRunner({
+  ffmpegPath,
+  properties: probeProperties,
+  duration: (path) => probeDuration(path),
+  shift: rekordboxShiftOfFile,
+  limit: (task) => analysisLimiter.run(task, 'high'),
+  work: (job) => runInWorker<AnalysisWaves | null>({ type: 'analysisWaves', ...job }),
+})
 const ownAnalysisFolders = {
   queued: (): QueueOp[] => rekordboxQueue.everyQueuedOp(),
   discard: ownAnalysis.discard,
@@ -936,6 +946,7 @@ const programQueues = {
               stillQueued,
               sessionBackup: (path) => sessions.rekordbox.ensure(path),
               realPath: (p: string) => realpathSync(p),
+              waves: todayWaves,
             }),
           {
             enabled: () => getSettings().rekordboxOwnAnalysis,

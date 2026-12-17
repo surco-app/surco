@@ -104,6 +104,7 @@ import {
 } from './rekordboxQueueOps'
 import { rekordboxStamp, takeLocalUsn } from './rekordboxRows'
 import { checkpointCollection, restoreCollection, writeBackup } from './rekordboxSessionBackup'
+import { type AnalysisWaves, writeWaveFiles } from './rekordboxWaveWrite'
 import { replaceFile } from './replaceFile'
 
 // Writes a batch of organising operations into the user's rekordbox collection, the one
@@ -130,6 +131,8 @@ export interface PlaylistWriteDeps extends FindOptions {
   writeXml?: (path: string, text: string) => Promise<void>
   stillQueued?: (id: string) => boolean
   pause?: () => Promise<void>
+  // Today's waveforms of a track's file, for a save relocated onto today's audio.
+  waves?: (file: string) => Promise<AnalysisWaves | null>
 }
 
 // An op only adds to the draft's sets, and they keep their order, so undoing a failed op
@@ -205,6 +208,7 @@ interface Planned {
   cues?: CueChangeSet
   grid?: GridWrite
   anlz?: AnlzPaths
+  waves?: AnalysisWaves
   comment?: string
   analysis?: AnalysisPlan
 }
@@ -419,13 +423,16 @@ function planCuesOp(probe: Db, op: CuesOp, shareDir: string): Plan {
   const changed = (code: 'cues-changed' | 'cues-too-many' | 'cues-invalid'): Plan => ({
     outcome: { id: op.id, applied: false, notices: [{ code, track: op.label }] },
   })
+  // A relocated save also rewrites the analysis's waves, so it needs the analysis as much as a
+  // grid does.
+  const analysis = !!op.grid || !!op.relocated
   const read =
-    op.wanted && !op.grid ? null : readTrackCues(probe, shareDir, op.contentId, { wave: false })
+    op.wanted && !analysis ? null : readTrackCues(probe, shareDir, op.contentId, { wave: false })
   const live = read ?? readLiveCues(probe, op.contentId)
   if (!live || live.fingerprint !== op.fingerprint) return changed('cues-changed')
-  const anlz = op.grid ? anlzPathsOf(probe, shareDir, op.contentId) : null
-  if (op.grid && (!read?.analysed || read.gridFingerprint !== op.gridFingerprint || !anlz))
-    return changed('cues-changed')
+  const anlz = analysis ? anlzPathsOf(probe, shareDir, op.contentId) : null
+  if (analysis && (!read?.analysed || !anlz)) return changed('cues-changed')
+  if (op.grid && read?.gridFingerprint !== op.gridFingerprint) return changed('cues-changed')
   if (!read?.analysed && op.wanted === undefined) return changed('cues-changed')
   if (op.wanted === undefined && op.drops === undefined) return changed('cues-invalid')
   const wanted = op.wanted ?? (read ? queuedWanted(op, read) : null)
@@ -438,6 +445,7 @@ function planCuesOp(probe: Db, op: CuesOp, shareDir: string): Plan {
   if (!hotCuesFit(wanted, live.cues)) return changed('cues-too-many')
   const cues = diffCues(live.cues, wanted)
   if (!op.grid || !anlz || !read) {
+    if (op.relocated && anlz) return { op, cues, anlz }
     if (isEmptyChange(cues))
       return { outcome: { id: op.id, applied: true, notices: op.notices ?? [] } }
     return { op, cues }
@@ -1052,6 +1060,20 @@ async function applyRekordboxWrite(
     probe.close()
   }
   const inOrder = (): OpOutcome[] => ops.map((op) => outcomes.get(op.id) as OpOutcome)
+  // Drawn while rekordbox may still be open, so the DJ is not asked to close it for a decode. A
+  // save with no wave to write is refused whole: rekordbox would keep cues and grid on today's
+  // audio under the old audio's wave.
+  for (const p of [...planned]) {
+    if (p.op.kind !== 'cues' || !p.op.relocated || !p.anlz) continue
+    const waves = (await deps.waves?.(p.op.path)) ?? null
+    if (waves) {
+      p.waves = waves
+      continue
+    }
+    log.warn(`rekordbox cues: no waveform of today's audio for ${p.op.contentId}, save refused`)
+    planned.splice(planned.indexOf(p), 1)
+    outcomes.set(p.op.id, { id: p.op.id, applied: false, reason: 'write-failed', notices: [] })
+  }
   if (planned.length === 0) return { ok: true, wrote: false, outcomes: inOrder() }
 
   if (hasXml && planned.some(needsNode) && !(await xmlTakesNode(xmlPath)))
@@ -1087,7 +1109,7 @@ async function applyRekordboxWrite(
     if (p.op.kind !== 'edit') {
       const again = planOp(db, xml, p.op, deps, shareDir, dependent.has(p.op.id), finder)
       if ('outcome' in again) outcomes.set(p.op.id, again.outcome)
-      else stillPlanned.push(again)
+      else stillPlanned.push(p.waves ? { ...again, waves: p.waves } : again)
       continue
     }
     const changed = changedOutcome(db, xml, p.op)
@@ -1108,7 +1130,7 @@ async function applyRekordboxWrite(
   }
   let xmlWritten = false
   let anyApplied = false
-  const gridFiles: string[] = []
+  const anlzFiles: string[] = []
   // Each analysis's files go in before the transaction, like the grid's, and come out again on
   // their own when that one operation fails, so the rest of the batch still goes through.
   const created: CreationLog = []
@@ -1129,8 +1151,10 @@ async function applyRekordboxWrite(
     }
   }
   try {
-    for (const p of toWrite.values())
-      if (p.grid && p.anlz) await writeGridFiles(p.anlz, p.grid, gridFiles)
+    for (const p of toWrite.values()) {
+      if (p.grid && p.anlz) await writeGridFiles(p.anlz, p.grid, anlzFiles)
+      if (p.waves && p.anlz) await writeWaveFiles(p.anlz, p.waves, anlzFiles)
+    }
     db.exec('BEGIN')
     for (const op of ops) {
       const p = toWrite.get(op.id)
@@ -1185,7 +1209,7 @@ async function applyRekordboxWrite(
     if (!known && !(await restoreCollection(collectionPath)))
       return { ok: false, reason: 'write-unknown' }
     await removeAnalysisFiles(created)
-    if (!(await restoreGridFiles(gridFiles))) return { ok: false, reason: 'write-unknown' }
+    if (!(await restoreGridFiles(anlzFiles))) return { ok: false, reason: 'write-unknown' }
     if (isReadOnly(err)) return { ok: false, reason: 'read-only' }
     log.warn(`rekordbox batch failed: ${String(err)}`)
     return { ok: false, reason: 'write-failed' }

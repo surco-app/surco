@@ -1,0 +1,98 @@
+import { existsSync } from 'node:fs'
+import { readFile, stat } from 'node:fs/promises'
+import { basename } from 'node:path'
+import log from 'electron-log/main'
+import { anlzSections } from './anlz'
+import type { colourWaves, monoWaves } from './anlzWaves'
+import { replaceSection } from './anlzWrite'
+import type { OwnAnalysisJob } from './ownAnalysis'
+import { type AnlzPaths, replaceAtomically } from './rekordboxGridWrite'
+
+// What crosses the worker boundary: a Buffer arrives as a plain Uint8Array.
+type Sections<T> = { [K in keyof T]: Uint8Array }
+
+export interface AnalysisWaves {
+  mono: Sections<ReturnType<typeof monoWaves>>
+  colour: Sections<ReturnType<typeof colourWaves>>
+}
+
+// Where rekordbox keeps each wave (docs/anlz-secciones.md), the same files Surco's own analysis
+// writes them to.
+const placed = (waves: AnalysisWaves) => ({
+  dat: { PWAV: waves.mono.pwav, PWV2: waves.mono.pwv2 },
+  ext: { PWV3: waves.mono.pwv3, PWV5: waves.colour.pwv5, PWV4: waves.colour.pwv4 },
+  twoEx: { PWV7: waves.colour.pwv7, PWV6: waves.colour.pwv6, PWVC: waves.colour.pwvc },
+})
+
+// Only the waves are swapped, each whole in its own place: the grid, the cues, the phrases and
+// whatever else rekordbox keeps stay byte for byte. A wave the analysis does not have is not
+// added, nor is a file it does not have made: rekordbox did not draw it, and Surco does not
+// know what it would make of one it did not write.
+export async function writeWaveFiles(
+  paths: AnlzPaths,
+  waves: AnalysisWaves,
+  written: string[],
+): Promise<void> {
+  const files = { ...paths, twoEx: paths.dat.replace(/\.DAT$/, '.2EX') }
+  for (const [part, sections] of Object.entries(placed(waves)) as [
+    keyof typeof files,
+    Record<string, Uint8Array>,
+  ][]) {
+    const path = files[part]
+    if (!existsSync(path)) continue
+    let bytes: Buffer = await readFile(path)
+    const has = new Set(anlzSections(bytes).map((s) => s.tag))
+    const tags = Object.keys(sections).filter((tag) => has.has(tag))
+    if (tags.length === 0) continue
+    for (const tag of tags) bytes = replaceSection(bytes, tag, Buffer.from(sections[tag]))
+    await replaceAtomically(path, bytes, written)
+  }
+}
+
+// Kept for the few saves the queue may try more than once while rekordbox stays open, so the
+// file is decoded once and not on every try.
+const KEPT = 4
+
+// Today's waveforms of a track's file, drawn off the main thread on rekordbox's timeline like
+// its own analysis. Null when the file cannot give them; that is not kept, a NAS that failed to
+// serve the file once is asked again.
+export function todayWavesRunner(deps: {
+  ffmpegPath: string
+  properties: (path: string) => Promise<{ sampleRateHz: number }>
+  duration: (path: string) => Promise<number | null>
+  shift: (path: string, sampleRate: number) => Promise<number>
+  limit: <T>(task: () => Promise<T>) => Promise<T>
+  work: (job: OwnAnalysisJob) => Promise<AnalysisWaves | null>
+}): (file: string) => Promise<AnalysisWaves | null> {
+  const kept = new Map<string, Promise<AnalysisWaves | null>>()
+  const draw = (file: string) =>
+    deps.limit(async () => {
+      const [props, seconds] = await Promise.all([deps.properties(file), deps.duration(file)])
+      if (!seconds || !(seconds > 0) || !props.sampleRateHz) return null
+      return deps.work({
+        input: file,
+        ffmpegPath: deps.ffmpegPath,
+        sampleRate: props.sampleRateHz,
+        shiftMs: await deps.shift(file, props.sampleRateHz),
+        durationMs: Math.round(seconds * 1000),
+      })
+    })
+  const failed = (file: string, err: unknown): null => {
+    log.warn(`today's waveform not drawn for ${basename(file)}: ${String(err)}`)
+    return null
+  }
+  return async (file) => {
+    const marks = await stat(file).catch((err) => failed(file, err))
+    if (!marks) return null
+    const key = `${file}\0${marks.size}\0${marks.mtimeMs}`
+    let waves = kept.get(key)
+    if (!waves) {
+      waves = draw(file)
+      kept.set(key, waves)
+      if (kept.size > KEPT) kept.delete(kept.keys().next().value as string)
+    }
+    const out = await waves.catch((err) => failed(file, err))
+    if (!out && kept.get(key) === waves) kept.delete(key)
+    return out
+  }
+}

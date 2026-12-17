@@ -272,22 +272,41 @@ export async function runOwnAnalysis(
     )
     return null
   }
+  const waves = await wavesOf(job, end)
+  if (!waves) return null
+  return {
+    files: buildAnlzFiles({
+      fileName: basename(job.input),
+      beats: grid.beats,
+      bpm: grid.bpm,
+      ...waves,
+      mp3Frames: typeof end === 'object' ? end.mp3Frames : undefined,
+    }),
+    bpm: grid.bpm,
+    key: grid.key,
+  }
+}
+
+async function wavesOf(job: OwnAnalysisJob, end: TimelineEnd) {
   const rate = Math.min(job.sampleRate, WAVE_MAX_RATE)
   const timeline = rekordboxTimeline(rate, job.shiftMs, end)
   const decoded = await decodeMono(job.input, job.ffmpegPath, rate, timeline.lead, job.durationMs)
   if (!decoded) return null
   const length = timeline.length(decoded.end - timeline.lead)
   const placed = padded(decoded.pcm, length)
-  return {
-    files: buildAnlzFiles({
-      fileName: basename(job.input),
-      beats: grid.beats,
-      bpm: grid.bpm,
-      mono: monoWaves(placed, rate),
-      colour: colourWaves(placed, rate),
-      mp3Frames: typeof end === 'object' ? end.mp3Frames : undefined,
-    }),
-    bpm: grid.bpm,
-    key: grid.key,
-  }
+  return { mono: monoWaves(placed, rate), colour: colourWaves(placed, rate) }
+}
+
+// The waveforms alone, on the timeline rekordbox lays the file on, for an analysis rekordbox
+// already has: a track relocated onto today's audio gets its wave drawn again, with its grid and
+// cues left to the save. The same caps as the whole analysis hold.
+export async function runAnalysisWaves(
+  job: OwnAnalysisJob,
+): Promise<{ mono: ReturnType<typeof monoWaves>; colour: ReturnType<typeof colourWaves> } | null> {
+  if (job.durationMs > MAX_DURATION_MS) return null
+  const ext = extname(job.input).toLowerCase()
+  if (!OWN_FORMATS.has(ext)) return null
+  const end = await timelineEnd(job.input, ext)
+  if (end === null) return null
+  return wavesOf(job, end)
 }
