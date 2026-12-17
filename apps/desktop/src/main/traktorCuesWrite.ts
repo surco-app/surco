@@ -252,8 +252,9 @@ export async function applyTraktorBatch(
   const plan = (nml: string): ReturnType<typeof planBatch> => {
     const kept = ops.filter((op) => !deps.stillQueued || deps.stillQueued(op.id))
     const planned = planBatch(nml, kept, bootVolume, now)
+    const keptIds = new Set(kept.map((op) => op.id))
     const cancelled = ops
-      .filter((op) => !kept.includes(op))
+      .filter((op) => !keptIds.has(op.id))
       .map((op): OpOutcome => ({ id: op.id, applied: false, reason: 'cancelled', notices: [] }))
     return { ...planned, outcomes: [...planned.outcomes, ...cancelled] }
   }

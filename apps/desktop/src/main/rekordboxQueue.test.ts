@@ -824,6 +824,46 @@ describe('rekordbox queue', () => {
     })
   })
 
+  // A transfer queues thousands of tracks in one go, and every writer asks per op whether it
+  // is still queued: both stay linear, or Surco freezes for minutes.
+  it('queues and writes a transfer of tens of thousands of tracks without stalling', async () => {
+    const d = deps({ ordered: true })
+    d.applyBatch.mockImplementation(async (_c, ops, _ensureClosed, stillQueued) =>
+      applied(ops.filter((o) => stillQueued(o.id))),
+    )
+    const q = createRekordboxQueue(d)
+    const ops = Array.from({ length: 40000 }, (_, i) =>
+      track(`t${i}`, `/m/${i}.wav`, { add: true, wanted: [] }),
+    )
+    const began = performance.now()
+    q.enqueue(ops)
+    const result = await q.apply(closed)
+    expect(performance.now() - began).toBeLessThan(1500)
+    expect(result).toMatchObject({ status: 'applied' })
+    expect(q.queuedOps()).toEqual([])
+  })
+
+  it('still folds a later pick of a file into the earlier ones queued in the same go', () => {
+    const q = createRekordboxQueue(deps({ ordered: true }))
+    q.enqueue([
+      track('a', '/m/a.wav', { label: 'first' }),
+      track('b', '/m/b.wav'),
+      track('a2', '/m/a.wav', { label: 'second' }),
+    ])
+    expect(q.queuedOps().map((o) => o.kind === 'track' && o.label)).toEqual([
+      'second',
+      'b.wav',
+      'second',
+    ])
+    q.enqueue([track('a3', '/m/a.wav', { label: 'third' })])
+    expect(q.queuedOps().map((o) => [o.id, o.kind === 'track' && o.label])).toEqual([
+      ['a', 'third'],
+      ['b', 'b.wav'],
+      ['a2', 'third'],
+      ['a3', 'third'],
+    ])
+  })
+
   it('tells the window every time the queue changes', () => {
     const d = deps()
     const q = createRekordboxQueue(d)

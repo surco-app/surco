@@ -318,6 +318,17 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
   // its own, measured from what that write leaves, instead of stacking onto it.
   const writing = new Set<R>()
   const beingWritten = new Set<string>()
+  // Every writer asks per op whether it is still queued: a set per ops array keeps a batch of
+  // thousands linear. Each change of the ops assigns a new array.
+  const idsOf = new WeakMap<QueueOp[], Set<string>>()
+  const queuedIds = (q: CollectionQueue<R>): Set<string> => {
+    let ids = idsOf.get(q.ops)
+    if (!ids) {
+      ids = new Set(q.ops.map((o) => o.id))
+      idsOf.set(q.ops, ids)
+    }
+    return ids
+  }
   let editOutcomes = new Map<string, OpOutcome>()
   let olderEditOutcomes = new Map<string, OpOutcome>()
 
@@ -506,7 +517,7 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
       }
       return true
     }
-    const queued = (id: string): boolean => q.ops.some((o) => o.id === id)
+    const queued = (id: string): boolean => queuedIds(q).has(id)
     const result = await deps.applyBatch(collectionPath, ops, askAndSnapshot, queued)
     if (!result.ok) {
       const waits = stillWaiting(refused(result.reason))
@@ -653,30 +664,39 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
         if (at === -1) q.repoints.push(r)
         else q.repoints[at] = deps.stack ? deps.stack(q.repoints[at], r) : r
       }
+      // A new array, so the queued-id lookup the writers ask (queuedIds) sees the change.
+      const next = [...q.ops]
       const placeOf = new Map<string, number>()
-      q.ops.forEach((x, at) => {
+      const tracksAt = new Map<string, number[]>()
+      next.forEach((x, at) => {
         if (!placeOf.has(keyOf(x))) placeOf.set(keyOf(x), at)
+        if (x.kind === 'track') tracksAt.set(x.path, [...(tracksAt.get(x.path) ?? []), at])
       })
       for (const op of ops) {
         if (ordered && op.kind === 'track') {
-          for (const [i, earlier] of q.ops.entries())
-            if (earlier.kind === 'track' && earlier.path === op.path)
-              q.ops[i] = {
-                ...earlier,
-                facts: op.facts ?? earlier.facts,
-                meta: op.meta ?? earlier.meta,
-                label: op.label,
-                ...(op.contentId !== undefined && { contentId: op.contentId }),
-              }
-          q.ops.push(op)
+          const places = tracksAt.get(op.path) ?? []
+          for (const i of places) {
+            const earlier = next[i]
+            if (earlier.kind !== 'track') continue
+            next[i] = {
+              ...earlier,
+              facts: op.facts ?? earlier.facts,
+              meta: op.meta ?? earlier.meta,
+              label: op.label,
+              ...(op.contentId !== undefined && { contentId: op.contentId }),
+            }
+          }
+          tracksAt.set(op.path, [...places, next.length])
+          next.push(op)
           continue
         }
         const at = placeOf.get(keyOf(op))
         if (at === undefined) {
-          placeOf.set(keyOf(op), q.ops.length)
-          q.ops.push(op)
-        } else q.ops[at] = keptHandGrid(q.ops[at], op)
+          placeOf.set(keyOf(op), next.length)
+          next.push(op)
+        } else next[at] = keptHandGrid(next[at], op)
       }
+      q.ops = next
       if (ops.length > 0) opsChanged(q)
       save()
     },
