@@ -155,7 +155,9 @@ export function gridRequestOf(
   state: CueDraft,
 ): Pick<SaveCuesRequest, 'grid' | 'gridFingerprint' | 'relocated'> {
   const relocated = state.relocated ? { relocated: state.relocated } : {}
-  if (!state.grid || !draftGridChanged(state)) return relocated
+  // A relocated save carries its grid even where it reads as the base one: main reindexes
+  // rekordbox's phrases onto the grid it writes and refuses a relocated save with none.
+  if (!state.grid || (!state.relocated && !draftGridChanged(state))) return relocated
   return { grid: state.grid, gridFingerprint: state.baseGridFingerprint, ...relocated }
 }
 

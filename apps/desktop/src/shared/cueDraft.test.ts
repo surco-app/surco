@@ -2032,6 +2032,21 @@ describe('relocate', () => {
     expect(s.cues[0].ms).toBe(0)
   })
 
+  // Main reindexes rekordbox's phrases onto the grid a relocated save writes, and refuses one
+  // that brings none: the relocated grid goes with the save even where it reads as the base.
+  it('sends its grid with every relocated save', () => {
+    const s = run(startDraft(cues, 'mine', ['l'], relocatedGrid(stored, pieces), 'g0'), {
+      type: 'relocate',
+      pieces,
+      grid: stored,
+    })
+    expect(gridRequestOf(s)).toEqual({
+      grid: relocatedGrid(stored, pieces),
+      gridFingerprint: 'g0',
+      relocated: pieces,
+    })
+  })
+
   it('relocates the grid stored in the program, not one Auto put in the draft, so nothing moves twice', () => {
     const autoFitted = { bpm: 150, anchorMs: 40 }
     const s = run(startDraft(cues, 'mine', ['l'], autoFitted), {

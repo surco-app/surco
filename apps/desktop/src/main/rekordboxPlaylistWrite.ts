@@ -460,6 +460,10 @@ function planCuesOp(probe: Db, op: CuesOp, shareDir: string, spanMs?: number): P
   const anlz = analysis ? anlzPathsOf(probe, shareDir, op.contentId) : null
   if (analysis && (!read?.analysed || !anlz)) return changed('cues-changed')
   if (op.grid && read?.gridFingerprint !== op.gridFingerprint) return changed('cues-changed')
+  // The editor sends every relocated save with its grid (cueDraft.ts gridRequestOf): rekordbox's
+  // phrases are reindexed onto the grid the save writes, and with none they would stay on the
+  // old audio's grid while cues and wave move onto today's.
+  if (op.relocated?.length && !op.grid) return changed('cues-invalid')
   if (!read?.analysed && op.wanted === undefined) return changed('cues-changed')
   if (op.wanted === undefined && op.drops === undefined) return changed('cues-invalid')
   const wanted = op.wanted ?? (read ? queuedWanted(op, read) : null)
@@ -488,8 +492,6 @@ function planCuesOp(probe: Db, op: CuesOp, shareDir: string, spanMs?: number): P
     return moved ? { phrases: moved } : {}
   }
   if (!op.grid || !anlz || !read) {
-    if (op.relocated && anlz)
-      return { op, cues, anlz, ...relocatedPhrases((read?.grid ?? []).map((b) => b.ms)) }
     if (isEmptyChange(cues))
       return { outcome: { id: op.id, applied: true, notices: op.notices ?? [] } }
     return { op, cues }

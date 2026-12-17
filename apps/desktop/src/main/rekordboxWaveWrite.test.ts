@@ -3,7 +3,8 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { anlzSections, colorWaveSpanMs, phrases } from './anlz'
+import { gridFingerprint } from '../shared/gridEdit'
+import { anlzSections, beatGrid, colorWaveSpanMs, phrases } from './anlz'
 import { colourWaves, monoWaves } from './anlzWaves'
 import { backupOf } from './libraryBackups'
 import { readTrackCues } from './rekordboxCues'
@@ -199,6 +200,7 @@ const RELOCATED = [
 
 const KEPT_LOOP = { id: 'l', ms: 158_000, kind: 0, color: null }
 
+// The editor sends every relocated save with its grid, the stored one relocated (cueDraft.ts).
 const op = (over: Partial<CuesOp> = {}): CuesOp => ({
   id: 'r',
   kind: 'cues',
@@ -208,6 +210,8 @@ const op = (over: Partial<CuesOp> = {}): CuesOp => ({
   wanted: [KEPT_LOOP],
   fingerprint: `l|0|158000|`,
   relocated: RELOCATED,
+  grid: { bpm: 128, anchorMs: 24 },
+  gridFingerprint: gridFingerprint(beatGrid(anlzFixture('wav', 'DAT'))),
   ...over,
 })
 
@@ -244,11 +248,25 @@ describe("saving a relocated track writes today's waveform with it", () => {
     }
   })
 
-  it('writes the waveform of a relocated save that brings no grid', async () => {
+  // Its phrases are reindexed onto the grid it writes; with none they would be put on the old
+  // audio's grid, off today's music, and rekordbox would keep cues on today's audio under it.
+  it('refuses a relocated save that brings no grid, writing nothing', async () => {
     const { path, files } = await collection()
-    const result = await applyRekordboxBatch(path, [op()], deps())
-    expect(result.ok && result.outcomes[0]).toMatchObject({ applied: true })
-    expect(Math.abs((colorWaveSpanMs(readFileSync(files.ext)) ?? 0) - TODAY_MS)).toBeLessThan(7)
+    const before = snapshot(files)
+    const d = deps()
+    const result = await applyRekordboxBatch(
+      path,
+      [op({ grid: undefined, gridFingerprint: undefined })],
+      d,
+    )
+    expect(result.ok && result.outcomes[0]).toEqual({
+      id: 'r',
+      applied: false,
+      notices: [{ code: 'cues-invalid', track: 'Gowan' }],
+    })
+    expect(d.waves).not.toHaveBeenCalled()
+    for (const [k, bytes] of Object.entries(snapshot(files)))
+      expect(bytes.equals(before[k])).toBe(true)
   })
 
   it('leaves the waveform alone on a save that was not relocated', async () => {
