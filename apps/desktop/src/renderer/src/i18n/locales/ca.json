@@ -1434,6 +1434,7 @@
         "unmeasured": "Sense cops per mesurar",
         "tempo": "Surco sent {{heard}} BPM i {{program}} diu {{bpm}}",
         "otherAudio": "Torna-la a analitzar a {{program}}",
+        "shiftedAudio": "{{program}} va analitzar un altre àudio",
         "cueJump": "Un cue es mouria {{ms}} ms",
         "noBetter": "L'ajust no la millora",
         "split": "L'ajust la parteix en trams",

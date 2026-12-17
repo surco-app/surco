@@ -1,14 +1,16 @@
 import { type QueryClient, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import type { OtherAudioFormat } from '../../../shared/analysisShift'
 import type { GridCheck } from '../../../shared/gridAudit'
 import { type EditableGrid, editableGridOf, gridBeats } from '../../../shared/gridEdit'
-import { type AudioLengths, analysedOtherAudio } from '../../../shared/otherAudio'
+import { analysedOtherAudio } from '../../../shared/otherAudio'
 import type { QueuedCues, TrackCueRow } from '../../../shared/types'
 import { appliedGrid } from '../lib/appliedGrid'
 import { cueProgramOf } from '../lib/cuePrograms'
 import { keptOnSurcoGrid, subscribeCueDrafts } from '../lib/cueSession'
 import { beatsKey, gridAuditOf, measuredCheckOf, onGridHeard } from '../lib/gridAuditCheck'
 import { gridGate } from '../lib/gridGate'
+import type { ShiftedRead } from '../lib/shiftedAudioHeld'
 import { queuedCuesQuery, rereadTrackFileQueries, trackCuesQuery } from './useTrackCues'
 
 const WORKERS = 2
@@ -19,6 +21,7 @@ interface GridRead {
   clockLeadMs?: number | null
   analysisMs?: number
   fileMs?: number
+  format?: OtherAudioFormat
   durationMs: number
   fingerprint: string
   gridFingerprint: string
@@ -85,7 +88,7 @@ export function resetGridChecks(): void {
   notify()
 }
 
-type Swept = (contentId: string, check: GridCheck | null, lengths: AudioLengths) => void
+type Swept = (contentId: string, check: GridCheck | null, lengths: ShiftedRead) => void
 const swept = new Set<Swept>()
 
 // A reading of the grid the program holds, heard by the current detector, for whoever judged that
@@ -96,9 +99,10 @@ export function onSweptGridCheck(listener: Swept): () => void {
   return () => swept.delete(listener)
 }
 
-const lengthsOf = ({ analysisMs, fileMs }: AudioLengths): AudioLengths => ({
+const lengthsOf = ({ analysisMs, fileMs, format }: ShiftedRead): ShiftedRead => ({
   ...(analysisMs !== undefined ? { analysisMs } : {}),
   ...(fileMs !== undefined ? { fileMs } : {}),
+  ...(format !== undefined ? { format } : {}),
 })
 
 function tellSwept(contentId: string, key: string, read: GridRead, check: GridCheck | null): void {
@@ -209,6 +213,7 @@ const gridReadQuery = (contentId: string) => ({
         clockLeadMs: read.clockLeadMs,
         analysisMs: read.analysisMs,
         fileMs: read.fileMs,
+        format: read.format,
         durationMs: read.durationMs,
         fingerprint: read.fingerprint,
         gridFingerprint: read.gridFingerprint,

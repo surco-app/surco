@@ -4001,13 +4001,15 @@ export function CuesSection({
     if (!waitsForLength || !ownWave) return
     void queryClient.invalidateQueries({ queryKey: trackCuesQuery(cue.contentId).queryKey })
   }, [waitsForLength, ownWave, queryClient, cue.contentId])
+  const format = read?.format
   useEffect(() => {
     if (!gridEntry || !analysisMs || !fileMs) return
     rejudgeAside(gridEntry, otherAudio ? { kind: 'otherAudio' } : null, 0, {
       analysisMs,
       fileMs,
+      ...(format ? { format } : {}),
     }).catch((error) => window.api.logError(String(error)))
-  }, [otherAudio, analysisMs, fileMs, gridEntry])
+  }, [otherAudio, analysisMs, fileMs, format, gridEntry])
   // What the editor says of a track analysed on another audio follows the track as it is now,
   // whatever an older entry says; and no Reviewed elsewhere may take that entry away.
   const gridReview = changedSince || otherAudio ? undefined : gridEntry

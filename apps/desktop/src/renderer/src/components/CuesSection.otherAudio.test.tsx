@@ -14,6 +14,7 @@ import { waveformOptions } from '../hooks/useWaveform'
 import { forgetAutoSavedGrid, keepAutoSavedGrid } from '../lib/autoSavedGrid'
 import { keepAutoMark, resetCueSession, unsavedCueTracks } from '../lib/cueSession'
 import { SettingsProvider } from '../lib/settingsContext'
+import { reviewedAudioOf } from '../lib/shiftedAudioHeld'
 import { type ApiOverrides, installApi } from '../test/api'
 import { CuesSection } from './CuesSection'
 
@@ -98,6 +99,7 @@ function setup(
   const accept = vi.fn<Api['gridReviews']['accept']>(async () => true)
   const remove = vi.fn<Api['gridReviews']['remove']>(async () => true)
   const replace = vi.fn<Api['gridReviews']['replace']>(async () => true)
+  const reviewAudio = vi.fn<Api['gridReviews']['reviewAudio']>(async () => true)
   const save = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
   const waveDetail = vi.fn<Api['cues']['waveDetail']>(async () => OWN_WORDS)
   const surcoGrid = vi.fn<Api['cues']['surcoGrid']>(() =>
@@ -112,6 +114,7 @@ function setup(
       add: async () => true,
       remove,
       accept,
+      reviewAudio,
       replace,
       onChanged: () => () => {},
     },
@@ -141,7 +144,7 @@ function setup(
       </SettingsProvider>
     </QueryClientProvider>,
   )
-  return { waveDetail, surcoGrid, accept, remove, replace, client, save }
+  return { waveDetail, surcoGrid, accept, remove, replace, reviewAudio, client, save }
 }
 
 const ready = () => waitFor(() => expect(screen.getByTestId('cue-detail')).toBeInTheDocument())
@@ -391,6 +394,38 @@ describe('the editor on a track whose program analysed another audio', () => {
     const { replace } = setup({ ...READ, analysisMs: READ_FILE_MS }, 'read', 'mine', [other])
     await ready()
     await waitFor(() => expect(replace).toHaveBeenCalledWith(other, null))
+  })
+
+  // Relocated and saved, or analysed again, the analysis spans the file: the entry for a track a
+  // few frames off asked for nothing else.
+  it('takes out the entry for a track a few frames off its file once the analysis spans it', async () => {
+    const shifted: GridReviewEntry = {
+      ...TEMPO,
+      state: { kind: 'aside', reason: { kind: 'shiftedAudio' } },
+    }
+    const spans = { ...READ, analysisMs: READ_FILE_MS - 3, format: 'lossless' as const }
+    const { replace } = setup(spans, 'read', 'mine', [shifted])
+    await ready()
+    await waitFor(() => expect(replace).toHaveBeenCalledWith(shifted, null))
+  })
+
+  // Revisada in the editor answers the audio, as it does in To review: no grid is taken as it is.
+  it('remembers the audio the DJ reviewed a track a few frames off its file on', async () => {
+    const shifted: GridReviewEntry = {
+      ...TEMPO,
+      state: { kind: 'aside', reason: { kind: 'shiftedAudio' } },
+    }
+    const off = { ...READ, analysisMs: READ_FILE_MS - 132, format: 'lossless' as const }
+    const { reviewAudio, accept } = setup(off, 'read', 'mine', [shifted])
+    await ready()
+    fireEvent.click(await screen.findByTestId('grid-review-done'))
+    await waitFor(() =>
+      expect(reviewAudio).toHaveBeenCalledWith(
+        { collection: '', contentId: '103' },
+        reviewedAudioOf(off),
+      ),
+    )
+    expect(accept).not.toHaveBeenCalled()
   })
 
   // Read before Surco had the file's length, the track was not told apart; the read is kept for

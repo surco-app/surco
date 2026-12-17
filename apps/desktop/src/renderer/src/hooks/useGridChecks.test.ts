@@ -654,6 +654,24 @@ describe('useGridChecks with readings an older detector left', () => {
     )
   })
 
+  // Whether the analysis sits a few frames off its file is told by the band of the file's format,
+  // and only together with the lengths of the same read.
+  it('tells the format of the file with the lengths it came with', async () => {
+    const lengths = { analysisMs: DURATION_MS, fileMs: DURATION_MS + 132, format: 'lossless' }
+    const { wrapper } = setup(
+      vi.fn<Api['cues']['trackCues']>(async (id) => ({
+        ...readOn(id, ANCHORS[id]),
+        ...(id === '101' ? { ...lengths, format: 'lossless' as const } : {}),
+      })),
+    )
+    const told: [string, unknown][] = []
+    const stop = onSweptGridCheck((id, _check, read) => told.push([id, read]))
+    const { result } = renderHook(() => useGridChecks(ENTRIES, true), { wrapper })
+    await waitFor(() => expect(result.current.done).toBe(3))
+    stop()
+    expect(told.filter(([id]) => id === '101')).toContainEqual(['101', lengths])
+  })
+
   // Analysed again in the program, the track may have a grid the sweep hears nothing of (gated
   // or with no kicks): the lengths agreeing are told anyway, so an entry for another audio leaves.
   it('tells the agreeing lengths of a track whose grid it hears nothing of', async () => {

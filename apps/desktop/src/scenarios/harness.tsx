@@ -1173,6 +1173,7 @@ function scenarioApi(
       add: async () => true,
       remove: async () => true,
       accept: async () => true,
+      reviewAudio: async () => true,
       replace: async () => true,
       onChanged: () => () => {},
     },

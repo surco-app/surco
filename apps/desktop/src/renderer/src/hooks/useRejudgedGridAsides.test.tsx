@@ -74,6 +74,7 @@ function sweep(
       remove: async () => true,
       accept: async () => true,
       replace,
+      reviewAudio: async () => true,
       onChanged: () => () => {},
     },
   })

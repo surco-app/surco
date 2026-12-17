@@ -30,6 +30,7 @@ import { gridGate } from './gridGate'
 import { acceptedGrid, gridBeforeOf, isAdjusted, storedReviews } from './gridReviewActions'
 import { gridTaken, type PutBack, putGridsBack } from './putGridsBack'
 import { readsOtherAudio, saveCueDrafts } from './saveCueDrafts'
+import { heldOnShiftedAudio } from './shiftedAudioHeld'
 
 export type GridBatchSettings = AutoMarkSettings & CollectionSettings & { cueGridTolerance: number }
 
@@ -43,6 +44,8 @@ async function adjustOne(
   if (!read?.analysed || cueProgramOf(contentId).fixedGrid) return { kind: 'unmeasured' }
   // Ahead of the gate, which says the same, so To review gives the reason with its own pill.
   if (analysedOtherAudio(read)) return { kind: 'review', reason: { kind: 'otherAudio' } }
+  if (heldOnShiftedAudio(client, contentId, read))
+    return { kind: 'review', reason: { kind: 'shiftedAudio' } }
   const queued = await client.fetchQuery(queuedCuesQuery(contentId))
   const programGrid = editableGridOf(read.grid)
   const applied = appliedGrid(contentId, read, queued, programGrid)
@@ -182,10 +185,12 @@ export async function adjustGrids(
     }
     if (reviews.accepted.has(contentId)) {
       const read = await client.fetchQuery(trackCuesQuery(contentId)).catch(() => null)
-      // A file replaced in place keeps the fingerprint the DJ accepted, on another audio.
+      // A file replaced in place keeps the fingerprint the DJ accepted, on another audio, or on
+      // the same one a few frames off.
       if (
         read &&
         !analysedOtherAudio(read) &&
+        !heldOnShiftedAudio(client, contentId, read) &&
         acceptedGrid(reviews, contentId, read.gridFingerprint)
       ) {
         keepGridAdjust(contentId, { kind: 'fine' })

@@ -3539,6 +3539,19 @@ describe('TrackList grid review mark', () => {
     expect(screen.queryByTestId('track-note')).toBeNull()
   })
 
+  // A few frames off its file the track can be reviewed as it is, so the mark names only what
+  // rekordbox did, with nothing to do in the program.
+  it('draws the pill of a track analysed a few frames off its file as its mark alone, named', () => {
+    renderList([track({ id: 'a' })], null, [], {
+      gridReviews: new Map([['a', { kind: 'aside', reason: { kind: 'shiftedAudio' } } as const]]),
+      reviewProgram: 'rekordbox',
+    })
+    const pill = screen.getByTestId('grid-review-pill')
+    expect(pill).toHaveAttribute('data-state', 'aside')
+    expect(pill).toHaveAccessibleName('rekordbox analysed other audio')
+    expect(pill).not.toHaveTextContent('other audio')
+  })
+
   it('shows no grid mark outside the list, so other rows stay as they were', () => {
     renderList([track({ id: 'a' })])
     expect(screen.queryByTestId('grid-review-pill')).toBeNull()

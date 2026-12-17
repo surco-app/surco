@@ -155,6 +155,7 @@ function setup({
       remove: async (refs) => store(without(refs.map((ref) => ref.contentId))),
       accept: async (ref) => store(without([ref.contentId])),
       replace: async () => true,
+      reviewAudio: async () => true,
       onChanged: (listener) => {
         heard.add(listener)
         return () => heard.delete(listener)

@@ -6,7 +6,9 @@ import { quantizePoints } from '../../../shared/cueBeats'
 import { type DraftContext, reduceDraft, startDraft } from '../../../shared/cueDraft'
 import { MIX_IN, normalizeCueFlows } from '../../../shared/cueFlows'
 import { ALL_SLOTS } from '../../../shared/cueRules'
+import { type GridReviews, gridReviewKey } from '../../../shared/gridReview'
 import type { LibraryTracks, TrackCues } from '../../../shared/types'
+import { gridReviewsQuery } from '../hooks/useGridReviews'
 import { trackCuesQuery } from '../hooks/useTrackCues'
 import { installApi } from '../test/api'
 import {
@@ -18,6 +20,7 @@ import {
   unsavedCueTracks,
 } from './cueSession'
 import { quitSaveSettled, saveAllCueDrafts, saveCueDrafts } from './saveCueDrafts'
+import { reviewedAudioOf } from './shiftedAudioHeld'
 
 const recordCueEdits = vi.hoisted(() => vi.fn())
 vi.mock('./cueTasteEdits', () => ({ recordCueEdits }))
@@ -127,6 +130,70 @@ describe('saving every pending draft on quit, with no editor open', () => {
     await expect(saveAllCueDrafts(client, SETTINGS)).resolves.toEqual({ ok: true })
     expect(savedIds(save)).toEqual(['engine:7'])
     expect([...unsavedCueTracks()]).toEqual(['103'])
+  })
+
+  // Music After Death: its analysis sits 132 ms off the file, so a draft made on it sits off the
+  // music. Relocated onto today's audio, or reviewed by the DJ on this file and this analysis,
+  // the DJ has dealt with it and it goes.
+  describe('on a track whose analysis sits a few frames off its file', () => {
+    const shifted: TrackCues = { ...READ, analysisMs: 389_170, fileMs: 389_302, format: 'lossless' }
+    const reviewedOn = (read: TrackCues) =>
+      ({
+        entries: [],
+        accepted: {},
+        audioReviewed: {
+          [gridReviewKey({ collection: '', contentId: '103' })]: reviewedAudioOf(read),
+        },
+      }) satisfies GridReviews
+
+    it('leaves its draft unsaved', async () => {
+      const { save, client } = setup()
+      keep('103', '/m/a.wav')
+      keep('engine:7', '/m/b.wav')
+      client.setQueryData(trackCuesQuery('103').queryKey, shifted)
+      await expect(saveAllCueDrafts(client, SETTINGS)).resolves.toEqual({ ok: true })
+      expect(savedIds(save)).toEqual(['engine:7'])
+      expect([...unsavedCueTracks()]).toEqual(['103'])
+    })
+
+    it('saves it once the DJ reviewed it on this file and analysis, and not on another file', async () => {
+      const { save, client } = setup()
+      keep('103', '/m/a.wav')
+      client.setQueryData(trackCuesQuery('103').queryKey, shifted)
+      client.setQueryData(gridReviewsQuery.queryKey, reviewedOn({ ...shifted, fileMs: 389_340 }))
+      await saveAllCueDrafts(client, SETTINGS)
+      expect(savedIds(save)).toEqual([])
+      client.setQueryData(
+        gridReviewsQuery.queryKey,
+        reviewedOn({ ...shifted, analysisMs: 389_100 }),
+      )
+      await saveAllCueDrafts(client, SETTINGS)
+      expect(savedIds(save)).toEqual([])
+      client.setQueryData(gridReviewsQuery.queryKey, reviewedOn(shifted))
+      await saveAllCueDrafts(client, SETTINGS)
+      expect(savedIds(save)).toEqual(['103'])
+    })
+
+    it("saves a draft relocated onto today's audio", async () => {
+      const { save, client } = setup()
+      keep('103', '/m/a.wav', { ...handPlaced(), relocated: [{ fromMs: 0, shiftMs: 132 }] })
+      client.setQueryData(trackCuesQuery('103').queryKey, shifted)
+      await saveAllCueDrafts(client, SETTINGS)
+      expect(savedIds(save)).toEqual(['103'])
+    })
+
+    it('leaves unsaved a relocated draft of a track analysed on another audio altogether', async () => {
+      const { save, client } = setup()
+      keep('103', '/m/a.wav', { ...handPlaced(), relocated: [{ fromMs: 0, shiftMs: 132 }] })
+      client.setQueryData(trackCuesQuery('103').queryKey, {
+        ...READ,
+        analysisMs: 389_170,
+        fileMs: 411_340,
+        format: 'lossless',
+      })
+      await saveAllCueDrafts(client, SETTINGS)
+      expect(savedIds(save)).toEqual([])
+    })
   })
 
   // Main refuses a write into an analysis of another audio whatever the page knew: the track

@@ -48,6 +48,7 @@ export type GridAdjust =
         | { kind: 'unsaved' }
         | { kind: 'locked' }
         | { kind: 'otherAudio' }
+        | { kind: 'shiftedAudio' }
     }
   | { kind: 'unmeasured' }
 
@@ -182,6 +183,10 @@ export function keepDrafts(
 
 export function keptOnSurcoGrid(contentId: string): boolean {
   return drafts.get(contentId)?.target.provisional === true
+}
+
+export function keptRelocated(contentId: string): boolean {
+  return drafts.get(contentId)?.value.relocated !== undefined
 }
 
 // The id the library gave each cue of a queued save once it wrote it, or null when what the

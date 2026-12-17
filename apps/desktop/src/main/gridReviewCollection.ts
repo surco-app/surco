@@ -31,20 +31,24 @@ export function underTheOpenCollection(
   }
   return {
     list: () => {
-      const { entries, accepted } = store.list()
+      const { entries, accepted, audioReviewed } = store.list()
+      const shown = (byKey: Record<string, string>): Record<string, string> =>
+        Object.fromEntries(
+          Object.entries(byKey).map(([key, value]) => [
+            gridReviewKey(toShow(gridRefOf(key))),
+            value,
+          ]),
+        )
       return {
         entries: entries.map(toShow),
-        accepted: Object.fromEntries(
-          Object.entries(accepted).map(([key, fingerprint]) => [
-            gridReviewKey(toShow(gridRefOf(key))),
-            fingerprint,
-          ]),
-        ),
+        accepted: shown(accepted),
+        ...(audioReviewed ? { audioReviewed: shown(audioReviewed) } : {}),
       }
     },
     add: (entries) => store.add(entries.map(toKeep)),
     remove: (refs) => store.remove(refs.map(toKeep)),
     accept: (ref, gridFingerprint) => store.accept(toKeep(ref), gridFingerprint),
+    reviewAudio: (ref, audio) => store.reviewAudio(toKeep(ref), audio),
     replace: (expected, next) => store.replace(toKeep(expected), next && toKeep(next)),
   }
 }

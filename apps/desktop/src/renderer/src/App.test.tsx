@@ -569,6 +569,7 @@ function setApi(over: Record<string, unknown> = {}): void {
       add: async () => {},
       remove: async () => {},
       accept: async () => {},
+      reviewAudio: async () => true,
       onChanged: () => () => {},
     },
     traktorCanSave: vi.fn<Api['traktorCanSave']>().mockResolvedValue(true),
@@ -1463,6 +1464,7 @@ describe('App Engine DJ cues', () => {
         remove: vi.fn(),
         accept: vi.fn(),
         replace,
+        reviewAudio: async () => true,
         onChanged: () => () => {},
       },
     })
@@ -1497,6 +1499,7 @@ describe('App Engine DJ cues', () => {
         remove: vi.fn(),
         accept: vi.fn(),
         replace: async () => true,
+        reviewAudio: async () => true,
         onChanged: () => () => {},
       },
     })
@@ -1565,6 +1568,7 @@ describe('App Engine DJ cues', () => {
         remove: vi.fn(),
         accept: vi.fn(),
         replace: async () => true,
+        reviewAudio: async () => true,
         onChanged: () => () => {},
       },
       cues: {
@@ -1648,6 +1652,7 @@ describe('App Engine DJ cues', () => {
       remove: vi.fn(),
       accept: vi.fn(),
       replace: async () => true,
+      reviewAudio: async () => true,
       onChanged: () => () => {},
     },
   })
@@ -10398,6 +10403,7 @@ describe('App source playlists', () => {
           add: vi.fn(),
           remove: vi.fn(),
           accept: vi.fn(),
+          reviewAudio: async () => true,
           onChanged: () => () => {},
         },
         dj: reviewReads(),
@@ -10446,6 +10452,7 @@ describe('App source playlists', () => {
           add: vi.fn(),
           remove: vi.fn(),
           accept: vi.fn(),
+          reviewAudio: async () => true,
           onChanged: () => () => {},
         },
         cues: { trackCues },
@@ -10493,6 +10500,7 @@ describe('App source playlists', () => {
           add: vi.fn(),
           remove: vi.fn(),
           accept: vi.fn(),
+          reviewAudio: async () => true,
           onChanged: () => () => {},
         },
         dj: reviewReads(),

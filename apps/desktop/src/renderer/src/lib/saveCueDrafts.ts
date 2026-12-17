@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import type { CueDraft } from '../../../shared/cueDraft'
 import { type DjProgram, programOf } from '../../../shared/djProgram'
-import { type AudioLengths, analysedOtherAudio } from '../../../shared/otherAudio'
+import { analysedOtherAudio } from '../../../shared/otherAudio'
 import type { SaveCuesRequest } from '../../../shared/types'
 import { trackCuesQuery } from '../hooks/useTrackCues'
 import { askToApply } from './appliesLater'
@@ -20,6 +20,7 @@ import { type TwinSettings, twinPlansOf } from './cueTwins'
 import { forgetGridReviews } from './forgetGridReviews'
 import type { CollectionSettings } from './gridCollection'
 import { markHandGrids } from './handGrid'
+import { heldOnShiftedAudio, type ShiftedRead } from './shiftedAudioHeld'
 
 export type CueDraftsSaved =
   | { ok: true; mine: SaveCuesRequest[]; draftOf: (contentId: string) => CueDraft | undefined }
@@ -32,11 +33,15 @@ export type CueDraftsSaved =
 // so the suggested ones must still come. Told track by track when one save carries both.
 // A draft kept from before its track was told apart sits on the grid and phrases of another
 // audio: a save of everything pending leaves it unsaved rather than write it into that analysis.
+// So does one on an analysis a few frames off its file, until the DJ relocates or reviews it.
 // Told by the reads already taken, the editor's and the list's, so it reads nothing.
 export function readsOtherAudio(client: QueryClient, contentId: string): boolean {
   return client
-    .getQueriesData<AudioLengths | null>({ queryKey: trackCuesQuery(contentId).queryKey })
-    .some(([, read]) => !!read && analysedOtherAudio(read))
+    .getQueriesData<ShiftedRead | null>({ queryKey: trackCuesQuery(contentId).queryKey })
+    .some(
+      ([, read]) =>
+        !!read && (analysedOtherAudio(read) || heldOnShiftedAudio(client, contentId, read)),
+    )
 }
 
 export async function saveCueDrafts(
