@@ -113,6 +113,7 @@ function setup({
   accepted = {},
   entries = [],
   toReview = false,
+  reviewComing = false,
   inReview = false,
   gridFingerprint,
 }: {
@@ -122,6 +123,7 @@ function setup({
   accepted?: Record<string, string>
   entries?: GridReviewEntry[]
   toReview?: boolean
+  reviewComing?: boolean
   inReview?: boolean
   gridFingerprint?: string
 } = {}) {
@@ -210,6 +212,7 @@ function setup({
           checkOf={(contentId) => checks[contentId]}
           onShowInList={onShowInList}
           onShowReview={toReview ? onShowReview : undefined}
+          reviewComing={reviewComing}
           onOpen={onOpen}
           inReview={inReview}
         />
@@ -218,6 +221,11 @@ function setup({
   )
   let mounted = render(tree())
   return {
+    showReview: () => {
+      toReview = true
+      reviewComing = false
+      mounted.rerender(tree())
+    },
     onShowInList,
     onShowReview,
     onOpen,
@@ -750,6 +758,26 @@ describe('Grid over several selected tracks', () => {
     expect(await screen.findByTestId('grid-batch-in-review')).toHaveTextContent(
       'Está en Para revisarVerla',
     )
+  })
+
+  // To review shows up once the whole collection is read, about a second after the editor: the
+  // line arrived then and pushed down everything under the block.
+  it('keeps the place of the line to To review while the list is still being read', async () => {
+    const { showReview, onShowReview } = setup({ reviewComing: true, entries: [asideEntry('202')] })
+    const waiting = await screen.findByTestId('grid-batch-in-review')
+    expect(waiting).toBeDisabled()
+    expect(waiting).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByTestId('grid-batch-aside')).not.toHaveAttribute('aria-expanded')
+    fireEvent.click(screen.getByTestId('grid-batch-aside'))
+    expect(screen.queryByTestId('grid-batch-aside-list')).not.toBeInTheDocument()
+
+    showReview()
+
+    expect(screen.getByTestId('grid-batch-in-review')).toBe(waiting)
+    expect(waiting).toBeEnabled()
+    expect(waiting).not.toHaveAttribute('aria-hidden')
+    fireEvent.click(waiting)
+    expect(onShowReview).toHaveBeenCalledTimes(1)
   })
 
   // With To review hidden in Settings the entries are kept all the same, but a link to a

@@ -358,6 +358,7 @@ interface Props {
   onShowBadGrid?: () => void
   onShowMarked?: (kind: AutoMarkKind) => void
   onShowGridReview?: () => void
+  gridReviewComing?: boolean
   cuesInReview?: boolean
   onOpenCueTrack?: (contentId: string) => void
   // The selection a track was opened from, to go back to it with its batch as it was left.
@@ -539,6 +540,7 @@ export const Editor = memo(function Editor({
   onShowBadGrid,
   onShowMarked,
   onShowGridReview,
+  gridReviewComing,
   onOpenCueTrack,
   backToSelection,
   cuesInReview,
@@ -2810,6 +2812,7 @@ export const Editor = memo(function Editor({
                             onShowBadGrid={() => onShowBadGrid?.()}
                             onShowMarked={(kind) => onShowMarked?.(kind)}
                             onShowGridReview={onShowGridReview}
+                            gridReviewComing={gridReviewComing}
                             onOpenGridTrack={onOpenCueTrack}
                             inReview={cuesInReview ?? false}
                             onPhrases={onCuePhrasesAll}

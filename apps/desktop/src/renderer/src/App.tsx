@@ -7957,6 +7957,9 @@ export default function App(): React.JSX.Element {
                               onShowGridReview={
                                 toReviewNode && !inToReview ? showGridReview : undefined
                               }
+                              gridReviewComing={
+                                !toReviewNode && !inToReview && browser.toReviewReading
+                              }
                               cuesInReview={inToReview}
                               onOpenCueTrack={openCueTrack}
                               backToSelection={backToSelection}
