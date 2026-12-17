@@ -10,6 +10,7 @@ import { SAME_POSITION_MS, type WantedCue } from '../../../shared/cueRules'
 import type { EditableGrid } from '../../../shared/gridEdit'
 import type { GridLeft, GridReview, GridWas } from '../../../shared/gridReview'
 import type { QueuedCues, SaveCuesRequest, TrackCueRow } from '../../../shared/types'
+import type { GridAdjustResult } from './gridAdjust'
 import type { GridGateKey } from './gridGate'
 
 export type AutoMark =
@@ -72,6 +73,9 @@ const playheads = new Map<string, number>()
 const autoGridPressed = new Map<string, { draftKey: string; pressed: boolean }>()
 // The grid Auto last left on each track. Auto asks to come first until the grid is this one. It lasts the session only, so after a restart Auto asks again.
 const autoFitted = new Map<string, EditableGrid>()
+// What Cuadrar last said on each track, and of which grid. Its own save mounts the editor anew
+// on what the program holds, and what it said is still true while that grid is the one judged.
+const autoTold = new Map<string, { grid: EditableGrid; result: GridAdjustResult }>()
 let focus: { contentId: string; ms: number } | null = null
 const listeners = new Set<() => void>()
 let unsaved: ReadonlySet<string> = new Set()
@@ -273,6 +277,19 @@ export function keepAutoFittedGrid(contentId: string, grid: EditableGrid): void 
   autoFitted.set(contentId, grid)
 }
 
+export function autoToldOn(
+  contentId: string,
+): { grid: EditableGrid; result: GridAdjustResult } | undefined {
+  return autoTold.get(contentId)
+}
+
+export function keepAutoTold(
+  contentId: string,
+  told: { grid: EditableGrid; result: GridAdjustResult },
+): void {
+  autoTold.set(contentId, told)
+}
+
 export function forgetDraft(contentId: string): void {
   autoGridPressed.delete(contentId)
   if (drafts.delete(contentId)) changed()
@@ -415,6 +432,7 @@ export function resetCueSession(): void {
   drafts.clear()
   autoGridPressed.clear()
   autoFitted.clear()
+  autoTold.clear()
   playheads.clear()
   focus = null
   marks = new Map()

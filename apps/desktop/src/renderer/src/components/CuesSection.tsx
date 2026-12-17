@@ -134,6 +134,7 @@ import {
   autoFittedGrid,
   autoMarkAnswered,
   autoMarkOf,
+  autoToldOn,
   cueDraftKey,
   draftsToSave,
   forgetAutoMark,
@@ -143,6 +144,7 @@ import {
   keepAutoGridPressed,
   keepAutoMark,
   keepAutoMarkAnswered,
+  keepAutoTold,
   keepDraft,
   keepPlayhead,
   keptAutoGridPressed,
@@ -2155,14 +2157,24 @@ function Editing({
   // when nothing else waits to be saved on the track and its old grid was measured on the kicks.
   const latest = useRef(state)
   latest.current = state
-  const [autoSaid, setAutoSaid] = useState<{
+  const [autoSaid, keepSaid] = useState(() => {
+    const told = autoToldOn(cue.contentId)
+    return told ? { contentId: cue.contentId, ...told } : null
+  })
+  const setAutoSaid = (told: {
     contentId: string
     grid: EditableGrid
     result: GridAdjustResult
-  } | null>(null)
+  }) => {
+    keepAutoTold(told.contentId, { grid: told.grid, result: told.result })
+    keepSaid(told)
+  }
   // Said of the grid it judged: once the track or the grid changes it is about nothing on screen.
+  // Told by value, as the grid the editor opens on after a save is that grid read back.
   const said =
-    autoSaid?.contentId === cue.contentId && autoSaid.grid === state.grid ? autoSaid.result : null
+    autoSaid?.contentId === cue.contentId && sameGrid(autoSaid.grid, state.grid)
+      ? autoSaid.result
+      : null
   // What Cuadrar says beside it. How far off the beats the grid reads is the check already
   // taken on opening the track, so it is told before any press without measuring anything more.
   const gridViewWhile = (measuringNow: boolean) =>
@@ -2261,6 +2273,7 @@ function Editing({
       setAutoSaid({ contentId: fittedOn, grid: next, result: SPLIT })
       return
     }
+    setAutoSaid({ contentId: fittedOn, grid: next, result: verdict })
     if (!alone || verdict.beforeMs === null) return
     // Only the draft that was judged is saved unasked, cues and all.
     const shown = latest.current
