@@ -283,6 +283,29 @@ describe('normalizeCueFlows', () => {
     expect(flows.find((f) => f.id === 'x')?.rules).toEqual([{ ...base, when: 'room', gap: 8 }])
   })
 
+  // Settings store the shipped flows whole, so a field a shipped rule opts into must come back
+  // from the file exactly as written, or the flow would place other cues after a restart.
+  it('reads every shipped flow back exactly as it was written', () => {
+    expect(JSON.stringify(normalizeCueFlows(JSON.parse(JSON.stringify(BUNDLED_FLOWS))))).toBe(
+      JSON.stringify(BUNDLED_FLOWS),
+    )
+  })
+
+  it('keeps a rule that stays inside the music only when it says so with true', () => {
+    const base = ONE_AT_32.rules[0]
+    const flows = normalizeCueFlows([
+      {
+        id: 'x',
+        name: 'A',
+        rules: [
+          { ...base, inMusic: true },
+          { ...base, inMusic: 'yes' },
+        ],
+      },
+    ])
+    expect(flows.find((f) => f.id === 'x')?.rules).toEqual([{ ...base, inMusic: true }, base])
+  })
+
   it('adds no gap to the rules of other conditions, so flows saved before compare equal to the bundled ones', () => {
     const flows = normalizeCueFlows([{ ...MIX_IN, rules: [{ ...MIX_IN.rules[0], gap: 8 }] }])
     expect(flows.find((f) => f.id === MIX_IN.id)).toEqual(MIX_IN)

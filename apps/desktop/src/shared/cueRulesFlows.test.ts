@@ -610,6 +610,22 @@ describe('the shipped flows on the example track', () => {
     ])
   })
 
+  // The music stops at 5:40 and the last drop is at 5:15: 16 bars after it is past the end.
+  it('places no hot cue after a drop whose 16 bars run past the music with Después del drop', () => {
+    const late = [DROPS[0], 315000]
+    expect(marks(AFTER_THE_DROP, phrases, { drops: late, soundToMs: 340000 })).toEqual([
+      call(DROPS[0]),
+      hot(DROPS[0] + 16 * BAR_MS, 1, 35),
+      call(late[1]),
+    ])
+  })
+
+  it('still lets a flow of the DJ walk on into the silence, as it did before', () => {
+    const forward = flow(rule({ direction: 'forward', when: 'always' }))
+    const late = { beats, drops: [315000], strong: [], phrases: [], soundToMs: 340000 }
+    expect(evaluateFlow(forward, late).cues.map((c) => c.ms)).toEqual([345000])
+  })
+
   const startAndDrops = [
     hot(0, 1, 32),
     hot(DROPS[0] - 16 * BAR_MS, 2, 22),

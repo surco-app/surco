@@ -24,6 +24,9 @@ export interface CueRule {
   color: FlowColor
   gap?: number
   whenEach?: string[]
+  // Opt-in, so a rule saved before it places what it always did: no cue after the last beat
+  // that sounds, where the program tells it.
+  inMusic?: true
 }
 
 export interface ForeignRule {
@@ -185,6 +188,7 @@ export const REKORDBOX_PHRASES: CueFlow = {
       when: 'always',
       place: 'call',
       color: { fixed: 22 },
+      inMusic: true,
     },
   ],
 }
@@ -202,6 +206,7 @@ export const AFTER_THE_DROP: CueFlow = {
       when: 'fits',
       place: 'hot',
       color: { fixed: 35 },
+      inMusic: true,
     },
   ],
 }
@@ -216,13 +221,14 @@ const START_CUE: CueRule = {
   when: 'always',
   place: 'hot',
   color: { fixed: 32 },
+  inMusic: true,
 }
 
 export const START_AND_DROP: CueFlow = {
   id: 'entrada-y-drop',
   name: '',
   markPoint: true,
-  rules: [START_CUE, structuredClone(MIX_IN.rules[0])],
+  rules: [START_CUE, { ...structuredClone(MIX_IN.rules[0]), inMusic: true }],
 }
 
 // The mix-out cue counts from the 1 of the last bar of music, so it sits on a bar line and the
@@ -242,6 +248,7 @@ export const START_AND_END: CueFlow = {
       when: 'always',
       place: 'hot',
       color: { fixed: 42 },
+      inMusic: true,
     },
   ],
 }
@@ -469,6 +476,7 @@ function ruleOf(value: unknown): CueRule | null {
     color,
     ...(gap === undefined ? {} : { gap }),
     ...(whenEach.length === 0 ? {} : { whenEach }),
+    ...(r.inMusic === true ? { inMusic: true as const } : {}),
   }
 }
 

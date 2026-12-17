@@ -157,17 +157,21 @@ export function musicEndOf(
   return { soundToMs, downbeats: grid.filter((b) => b.beat === 1).map((b) => b.ms) }
 }
 
+function lastBeatOf(track: { beats: number[]; soundToMs?: number }): number | null {
+  const { beats, soundToMs } = track
+  if (soundToMs === undefined || beats.length < 2) return null
+  const reach = reachOf(beats)
+  return beats.findLast((ms) => ms - reach <= soundToMs) ?? null
+}
+
 export function lastBarOf(track: {
   beats: number[]
   soundToMs?: number
   downbeats?: number[]
 }): number | null {
-  const { beats, soundToMs, downbeats } = track
-  if (soundToMs === undefined || downbeats === undefined || beats.length < 2) return null
-  const reach = reachOf(beats)
-  const last = beats.findLast((ms) => ms - reach <= soundToMs)
-  if (last === undefined) return null
-  return downbeats.findLast((ms) => ms <= last) ?? null
+  const last = lastBeatOf(track)
+  if (last === null || track.downbeats === undefined) return null
+  return track.downbeats.findLast((ms) => ms <= last) ?? null
 }
 
 function originsOf(rule: CueRule, track: FlowTrack, drops: number[]): number[] {
@@ -299,6 +303,10 @@ function walkFlow(
   // The beats a grid draws in the silence before the music are off the track for a countdown:
   // a hot cue there starts the deck on nothing.
   const sounding = beats.indexOf(firstBeatOf(track))
+  // The mirror for the end, for the rules that ask for it: a cue after the music stops starts
+  // the deck on nothing too. Without the end of the sound, the grid's last beat stands for it.
+  const lastSounding = lastBeatOf(track)
+  const ending = lastSounding === null ? beats.length - 1 : beats.indexOf(lastSounding)
   const placed: FlowCue[] = []
   const rejected: RejectedCue[] = []
   const freshCues = new Set<FlowCue>()
@@ -345,6 +353,10 @@ function walkFlow(
           beats,
         )
       if (rule.bars === 0) {
+        if (rule.inMusic && start > ending) {
+          rejected.push({ ...cueOf(beats[start], 1), reason: 'end' })
+          return
+        }
         const reason = left(beats[start], 1)
         if (reason) rejected.push({ ...cueOf(beats[start], 1), reason })
         else if (allowed(rule, beats[start], placed, drops, beats)) add(beats[start], 1, fresh)
@@ -361,6 +373,14 @@ function walkFlow(
         if (step > 0 && at < sounding) {
           rejected.push({ ...cueOf(beats[at], k), reason: 'start' })
           continue
+        }
+        if (rule.inMusic && step < 0 && at > ending && at < beats.length) {
+          rejected.push({ ...cueOf(beats[at], k), reason: 'end' })
+          continue
+        }
+        if (rule.inMusic && step > 0 && at > ending && at < beats.length) {
+          if (last !== null) reject(start, step, k, last, 'end')
+          break
         }
         if (at < sounding || at >= beats.length) {
           if (last !== null) reject(start, step, k, last, at < sounding ? 'start' : 'end')
