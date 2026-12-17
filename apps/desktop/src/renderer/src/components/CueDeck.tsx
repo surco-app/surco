@@ -211,7 +211,7 @@ export function CueDeck({
                 // theme --color-hover is the tile's own colour and would change nothing.
                 className={`press flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] text-xs font-semibold aria-disabled:cursor-default aria-disabled:opacity-40 ${
                   cue
-                    ? 'bg-[var(--color-panel-2)] hover:bg-[var(--color-line-strong)] aria-disabled:hover:bg-[var(--color-panel-2)]'
+                    ? `bg-[var(--color-panel-2)] ${padsOff === undefined ? 'hover:bg-[var(--color-line-strong)]' : ''}`
                     : 'text-fg-faint shadow-[inset_0_0_0_1px_var(--color-line)]'
                 } ${isSelected ? 'outline outline-2 outline-offset-2 outline-[var(--color-fg)]' : ''}`}
               >
