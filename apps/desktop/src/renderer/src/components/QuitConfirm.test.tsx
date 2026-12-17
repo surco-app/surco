@@ -7,6 +7,7 @@ import '../i18n'
 import { startDraft } from '../../../shared/cueDraft'
 import { MIX_IN } from '../../../shared/cueFlows'
 import type { QuitApi, QuitAsk } from '../../../shared/quitApi'
+import { trackCuesQuery } from '../hooks/useTrackCues'
 import { cueDraftKey, keepDraft, resetCueSession } from '../lib/cueSession'
 import type { CueDraftsSaveAll } from '../lib/saveCueDrafts'
 import { installApi } from '../test/api'
@@ -15,7 +16,12 @@ import { QuitConfirm, type QuitTrack } from './QuitConfirm'
 const saveAllCueDrafts = vi.hoisted(() => vi.fn<() => Promise<CueDraftsSaveAll>>())
 const quitSaveRunning = vi.hoisted(() => vi.fn(() => false))
 const quitSaveSettled = vi.hoisted(() => vi.fn(async (): Promise<CueDraftsSaveAll | null> => null))
-vi.mock('../lib/saveCueDrafts', () => ({ saveAllCueDrafts, quitSaveRunning, quitSaveSettled }))
+vi.mock('../lib/saveCueDrafts', async (actual) => ({
+  readsOtherAudio: (await actual<typeof import('../lib/saveCueDrafts')>()).readsOtherAudio,
+  saveAllCueDrafts,
+  quitSaveRunning,
+  quitSaveSettled,
+}))
 
 let ask: (question: QuitAsk) => void = () => {}
 let withdraw: (id: number) => void = () => {}
@@ -66,9 +72,9 @@ function unsaved(path: string, label = path): void {
   })
 }
 
-function mount() {
+function mount(client = new QueryClient()) {
   return render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={client}>
       <QuitConfirm trackOf={(path) => LIBRARY[path]} />
     </QueryClientProvider>,
   )
@@ -109,6 +115,51 @@ describe('QuitConfirm', () => {
     expect(rows[0]).toHaveTextContent('Strings of Life')
     expect(rows[0]).toHaveTextContent('Rhythim Is Rhythim')
     expect(rows[1]).toHaveTextContent('Spastik')
+  })
+
+  // Save all leaves out a track whose program analysed another audio, so listing it would
+  // promise a save that never happens; its draft, made before Surco knew, goes with the quit.
+  it('lists no track whose program analysed another audio, as Save and quit leaves it unsaved', () => {
+    const client = new QueryClient()
+    client.setQueryData(trackCuesQuery('id:/m/spastik.wav').queryKey, {
+      analysisMs: 389_170,
+      fileMs: 411_340,
+    })
+    unsaved('/m/strings.wav')
+    unsaved('/m/spastik.wav')
+    mount(client)
+    act(() => ask({ id: 4, running: 0, exporting: false }))
+    const rows = screen.getAllByTestId('quit-track')
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toHaveTextContent('Strings of Life')
+  })
+
+  // A few frames off, what the DJ placed by ear is on today's audio and his save goes through:
+  // the dialog lists it as any other.
+  it('lists a track whose analysis sits a few frames off its file, as Save and quit saves it', () => {
+    const client = new QueryClient()
+    client.setQueryData(trackCuesQuery('id:/m/spastik.wav').queryKey, {
+      analysisMs: 389_170,
+      fileMs: 389_302,
+      format: 'lossless',
+    })
+    unsaved('/m/spastik.wav')
+    mount(client)
+    act(() => ask({ id: 4, running: 0, exporting: false }))
+    expect(screen.getByTestId('quit-track')).toHaveTextContent('Spastik')
+  })
+
+  it('quits at once when the only unsaved track is one whose program analysed another audio', () => {
+    const client = new QueryClient()
+    client.setQueryData(trackCuesQuery('id:/m/spastik.wav').queryKey, {
+      analysisMs: 389_170,
+      fileMs: 411_340,
+    })
+    unsaved('/m/spastik.wav')
+    mount(client)
+    act(() => ask({ id: 4, running: 0, exporting: false }))
+    expect(screen.queryByTestId('quit-dialog')).not.toBeInTheDocument()
+    expect(answer).toHaveBeenCalledWith(4, true)
   })
 
   it('falls back to the label the editor kept for a track the list no longer shows', () => {

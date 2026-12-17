@@ -1,10 +1,13 @@
 import { nearestBeatMs } from './cueGrid'
+import { settleHalves } from './halfBeat'
 
 export interface GridAudit {
   windows: { ms: number; offsetMs: number }[]
   total: number
   periodMs: number
   heardPerMinute: number
+  // The length of the file the audit decoded; readings kept before it was recorded have none.
+  fileMs?: number
   detector?: number
   // Heard by an older detector, or on other beats than the grid asked: the list shows it until
   // its sweep hears the grid again.
@@ -17,6 +20,8 @@ export type GridAuditPriority = 'high' | 'low' | 'renew'
 export type GridCheck =
   | { kind: 'unmeasured' }
   | { kind: 'tempo' }
+  // Not heard: the program's analysis is of another audio (otherAudio.ts).
+  | { kind: 'otherAudio' }
   // heard: every reading the check heard, on the line it was read against, kept for Auto to
   // tell where along the track a fit moves the grid on or off the kicks.
   | {
@@ -30,6 +35,7 @@ export type GridVerdict =
   | { kind: 'shifted'; ms: number }
   | { kind: 'partial'; ms: number }
   | { kind: 'tempo' }
+  | { kind: 'otherAudio' }
 
 // The audit reads a window every this many beats (kickedWindows, src/main/beatGrid.ts).
 export const AUDIT_STEP_BEATS = 8
@@ -66,28 +72,43 @@ const median = (xs: number[]): number => {
 
 const folded = (ms: number, span: number): number => ms - Math.round(ms / span) * span
 
-// Each window's offset from the line it was read against, short runs and all.
+// Each window's offset from the line it was read against, short runs and all. Which half of the
+// program's beat each kick is on is settled over the whole track: a long stretch at another
+// level is a jump in the music and kept, the rest folded onto the program's kicks.
 export function heardWindows(audit: GridAudit, kicks: number[]): GridAudit['windows'] | null {
   const { windows, total, periodMs } = audit
   if (windows.length < MIN_WINDOWS || windows.length < MIN_HEARD_SHARE * total) return null
   const half = periodMs / 2
   const anchors = windows.map(({ ms, offsetMs }) => nearestBeatMs(ms + offsetMs, kicks))
+  const raw = windows.map(({ ms, offsetMs }, i) => ({
+    ms,
+    d: folded(ms + offsetMs - anchors[i], periodMs),
+  }))
+  const settled = settleHalves(raw, periodMs)
+  // How far settleHalves moved each reading from where the half-beat fold puts it: neighbours
+  // moved by different amounts sit on the halves it chose for them, and the window across a
+  // jump, mixing both sides, can land within JUMP_MS of half a beat from the one before. Wrapped
+  // there, the run it kept would turn back onto the other half and drag the track with it.
+  const moved = raw.map(({ d }, i) =>
+    Math.round((settled[i] - (Math.abs(d) > periodMs / 4 ? folded(d, half) : d)) / half),
+  )
   const offsets: number[] = []
-  for (const [i, { ms, offsetMs }] of windows.entries()) {
-    const fromKick = ms + offsetMs - anchors[i]
-    const fromKickFolded = Math.abs(fromKick) > periodMs / 4 ? folded(fromKick, half) : fromKick
+  for (const [i, fromKick] of settled.entries()) {
     const previous = offsets.at(-1)
     const wrapped =
-      previous === undefined
-        ? fromKickFolded
-        : Math.abs(fromKickFolded - previous - half) <= JUMP_MS
-          ? fromKickFolded - half
-          : Math.abs(fromKickFolded - previous + half) <= JUMP_MS
-            ? fromKickFolded + half
-            : fromKickFolded
+      previous === undefined || moved[i] !== moved[i - 1]
+        ? fromKick
+        : Math.abs(fromKick - previous - half) <= JUMP_MS
+          ? fromKick - half
+          : Math.abs(fromKick - previous + half) <= JUMP_MS
+            ? fromKick + half
+            : fromKick
     offsets.push(wrapped)
   }
-  const centre = Math.round(median(offsets) / half) * half
+  // Following a drift past a quarter beat from neighbour to neighbour carries whichever half the
+  // first window took; it is brought back to the half most windows were followed on. Only those
+  // steps are undone, never a half a jump was settled on.
+  const centre = median(offsets.map((offset, i) => offset - settled[i]))
   return windows.map(({ ms }, i) => ({
     ms,
     offsetMs: folded(anchors[i] + offsets[i] - centre - ms, periodMs),
@@ -229,6 +250,7 @@ export function auditNear(
 
 export function gridVerdictOf(check: GridCheck, toleranceMs: number): GridVerdict | null {
   if (check.kind === 'tempo') return { kind: 'tempo' }
+  if (check.kind === 'otherAudio') return { kind: 'otherAudio' }
   if (check.kind === 'unmeasured') return null
   const shifted = Math.round(check.medianMs)
   if (Math.abs(shifted) > toleranceMs) return { kind: 'shifted', ms: shifted }

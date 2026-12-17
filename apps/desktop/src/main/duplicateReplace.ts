@@ -1,6 +1,7 @@
 import type { LibraryProgram } from '../shared/djProgram'
 import { programsInOrder } from '../shared/djProgram'
 import { KEEPS_REPLACED } from '../shared/keepsReplaced'
+import type { ReplaceShift } from '../shared/replaceShift'
 import type {
   ActivityKind,
   DuplicatePair,
@@ -11,6 +12,7 @@ import type {
 import type { Activity } from './activity'
 import { toNmlLocation } from './ffmpeg'
 import type { DuplicateReplaceResult } from './rekordboxDuplicates'
+import { type ReplacedStore, recordDuplicateMove } from './replacedStore'
 import type { NmlLocation } from './traktorNml'
 import type { DuplicateCollectionResult } from './traktorNmlLibrary'
 import { logKeptOpen, TRAKTOR_SYNC_SKIP_KEYS } from './traktorSyncFlush'
@@ -31,8 +33,30 @@ export const LIBRARY_ORDER = programsInOrder([
 
 export type ReplacePair = DuplicatePair & { shared: boolean }
 
+// What a Replace measures between the file it supersedes and the new one, here between the
+// removed copy and the kept one: the shift of the audio, where rekordbox places the first
+// sample of each with the kept file's rate (see rekordboxRepointFor), and Traktor's codec offset.
+export interface PairMeasure {
+  shift: ReplaceShift
+  replaceAudio: { oldShiftMs: number; newShiftMs: number; sampleRateHz?: number }
+  // The codec offset Traktor adds to a Replace's shift (traktorReplaceShift), none when unread.
+  traktorCodecMs?: number
+}
+
+// Decoding both files costs seconds, and only a writer knows, once it has read its library,
+// that it moves a pair as a Replace: it takes the measure then. However many writers take it,
+// the pair is decoded once. A pair with no measure is moved as it always was: only its path
+// changes.
+// The kept file's exact length in samples costs a whole decode more, and only Engine DJ and
+// VirtualDJ store it: samples() counts it for those, once per pair, in the same one-at-a-time
+// line as the measures.
+export type MeasuredPair = DuplicatePair & {
+  measure?: () => Promise<PairMeasure>
+  samples?: () => Promise<number | undefined>
+}
+
 type Library = LibraryProgram
-type LibraryStep = (pairs: DuplicatePair[]) => Promise<LibraryReplaceOutcome[]>
+type LibraryStep = (pairs: MeasuredPair[]) => Promise<LibraryReplaceOutcome[]>
 
 export interface ReplaceDuplicatesDeps {
   libraries: Partial<Record<Library, LibraryStep>>
@@ -41,6 +65,12 @@ export interface ReplaceDuplicatesDeps {
   trash: (path: string) => Promise<'trash' | 'surco'>
   serial: <T>(task: () => Promise<T>) => Promise<T>
   warn: (message: string, error: unknown) => void
+  // Decodes both files, so it runs one pair at a time while the removed file is still there.
+  measure?: (pair: DuplicatePair) => Promise<PairMeasure>
+  // A whole decode of the kept file, counting its samples as a Replace counts its output's.
+  countSamples?: (path: string) => Promise<number | undefined>
+  // To review, where a Replace leaves the track for the DJ to check its cues.
+  review?: Pick<ReplacedStore, 'add' | 'list'>
   // The Activity row each removed copy opened, for its file's fate to join.
   log?: {
     track: Activity['track']
@@ -69,6 +99,9 @@ const FATE: Record<FileFate['fate'], { detailKey: string; status?: 'warn' | 'err
 }
 
 const SETTLED: ReadonlySet<LibraryReplaceOutcome> = new Set(['repointed', 'replaced', 'none'])
+// Serato keeps a track's cues in the file's own tags, so its row reaches the kept copy without
+// them (seratoDuplicates.ts): To review shows it not moved whatever the measure said.
+const LEAVES_CUES_BEHIND: readonly Library[] = ['serato']
 const RUNNING_REASON: Record<LibraryProgram, string> = {
   rekordbox: 'rekordbox-running',
   engine: 'engine-running',
@@ -93,11 +126,11 @@ export function outcomeOf(result: DuplicateReplaceResult): LibraryReplaceOutcome
 // Activity row; this keeps what the writer said about each pair. A flush that never ran the
 // writer (the app left open, the user declining) leaves every pair skipped.
 export async function libraryOutcomes(
-  pairs: DuplicatePair[],
+  pairs: MeasuredPair[],
   flush: (
-    run: (path: string, list: DuplicatePair[]) => Promise<DuplicateReplaceResult[]>,
+    run: (path: string, list: MeasuredPair[]) => Promise<DuplicateReplaceResult[]>,
   ) => Promise<unknown>,
-  write: (path: string, list: DuplicatePair[]) => Promise<DuplicateReplaceResult[]>,
+  write: (path: string, list: MeasuredPair[]) => Promise<DuplicateReplaceResult[]>,
 ): Promise<LibraryReplaceOutcome[]> {
   let outcomes: LibraryReplaceOutcome[] = pairs.map(() => 'skipped')
   await flush(async (path, list) => {
@@ -115,12 +148,12 @@ export interface TraktorDuplicateDeps {
   track: Activity['track']
   replace: (
     nmlPath: string,
-    pairs: { from: NmlLocation; to: NmlLocation }[],
+    pairs: { from: NmlLocation; to: NmlLocation; measure?: MeasuredPair['measure'] }[],
   ) => Promise<DuplicateCollectionResult>
 }
 
 export async function traktorDuplicateStep(
-  pairs: DuplicatePair[],
+  pairs: MeasuredPair[],
   deps: TraktorDuplicateDeps,
 ): Promise<LibraryReplaceOutcome[]> {
   if (!(await deps.ensureTraktorClosed())) {
@@ -134,7 +167,11 @@ export async function traktorDuplicateStep(
     () =>
       deps.replace(
         deps.nmlPath,
-        pairs.map((p) => ({ from: toNmlLocation(p.from), to: toNmlLocation(p.to) })),
+        pairs.map((p) => ({
+          from: toNmlLocation(p.from),
+          to: toNmlLocation(p.to),
+          ...(p.measure ? { measure: p.measure } : {}),
+        })),
       ),
     {
       summary: (r: DuplicateCollectionResult) => {
@@ -160,11 +197,11 @@ export const VIRTUALDJ_SKIP_KEYS: Record<string, string> = {
 }
 
 export async function virtualdjDuplicateStep(
-  pairs: DuplicatePair[],
+  pairs: MeasuredPair[],
   deps: {
     ensureClosed: () => Promise<boolean>
     track: Activity['track']
-    replace: (pairs: DuplicatePair[]) => Promise<DuplicateReplaceResult[]>
+    replace: (pairs: MeasuredPair[]) => Promise<DuplicateReplaceResult[]>
   },
 ): Promise<LibraryReplaceOutcome[]> {
   const running = { detailKey: VIRTUALDJ_SKIP_KEYS['virtualdj-running'], status: 'warn' as const }
@@ -201,10 +238,10 @@ export const SERATO_SKIP_KEYS: Record<string, string> = {
 // no-match and other-volume for pairs it never meant to write, so one blocked pair is enough to
 // say Serato was open.
 export async function seratoDuplicateStep(
-  pairs: DuplicatePair[],
+  pairs: MeasuredPair[],
   deps: {
     track: Activity['track']
-    replace: (pairs: DuplicatePair[]) => Promise<DuplicateReplaceResult[]>
+    replace: (pairs: MeasuredPair[]) => Promise<DuplicateReplaceResult[]>
   },
 ): Promise<LibraryReplaceOutcome[]> {
   const results = await deps.track('export', 'activity.seratoSync', () => deps.replace(pairs), {
@@ -232,17 +269,32 @@ export function replaceDuplicates(
 ): Promise<DuplicateReplaceOutcome[]> {
   return deps.serial(async () => {
     const active = pairs.filter((p) => !p.shared)
+    const { measured, taken } = lazyMeasures(active, deps)
     const byLibrary: Partial<Record<Library, LibraryReplaceOutcome[]>> = {}
+    // Which libraries took each pair's measure: only those moved its row by it.
+    const tookBy = active.map(() => new Set<Library>())
     for (const library of LIBRARY_ORDER) {
       const step = deps.libraries[library]
       if (!step || active.length === 0) continue
+      const own = measured.map(({ measure, ...pair }, index): MeasuredPair => {
+        if (!measure) return pair
+        return {
+          ...pair,
+          measure: () => {
+            tookBy[index].add(library)
+            return measure()
+          },
+        }
+      })
       try {
-        byLibrary[library] = await step(active.map(({ from, to }) => ({ from, to })))
+        byLibrary[library] = await step(own)
       } catch (error) {
         deps.warn(`library:replaceDuplicates ${library} failed`, error)
         byLibrary[library] = active.map(() => 'failed')
       }
     }
+    for (const [index, pair] of active.entries())
+      await reviewPair(pair, taken.get(index), index, byLibrary, tookBy[index], deps)
     const results: DuplicateReplaceOutcome[] = []
     for (const pair of pairs) {
       const result: DuplicateReplaceOutcome = {
@@ -293,6 +345,92 @@ export function replaceDuplicates(
     }
     return results
   })
+}
+
+// A pair that cannot be measured is what a Replace calls unreadable: its row still moves and
+// its cues stay where they are. rekordbox, Engine DJ and VirtualDJ analyse the kept file again,
+// while Traktor, as in a Replace, keeps its grid. One decode runs at a time, so a review of many
+// copies never starves the analyses.
+function lazyMeasures(active: ReplacePair[], deps: ReplaceDuplicatesDeps) {
+  const taken = new Map<number, Promise<PairMeasure>>()
+  const counted = new Map<number, Promise<number | undefined>>()
+  let last: Promise<unknown> = Promise.resolve()
+  // Each decode waits for the one before it, whichever pair or kind it was.
+  const queued = <T>(run: () => Promise<T>, failed: (error: unknown) => T): Promise<T> => {
+    const next = last.then(run).catch(failed)
+    last = next
+    return next
+  }
+  const measured = active.map(({ from, to }, index): MeasuredPair => {
+    const { measure, countSamples } = deps
+    if (!measure) return { from, to }
+    const once = <T>(memo: Map<number, Promise<T>>, run: () => Promise<T>) => {
+      const known = memo.get(index)
+      if (known) return known
+      const next = run()
+      memo.set(index, next)
+      return next
+    }
+    return {
+      from,
+      to,
+      measure: () =>
+        once(taken, () =>
+          queued(
+            () => measure({ from, to }),
+            (error): PairMeasure => {
+              deps.warn('library:replaceDuplicates measure failed', error)
+              return {
+                shift: { unmoved: 'unreadable' },
+                replaceAudio: { oldShiftMs: 0, newShiftMs: 0 },
+              }
+            },
+          ),
+        ),
+      ...(countSamples && {
+        samples: () =>
+          once(counted, () =>
+            queued(
+              () => countSamples(to),
+              (error) => {
+                deps.warn('library:replaceDuplicates samples not counted', error)
+                return undefined
+              },
+            ),
+          ),
+      }),
+    }
+  })
+  return { measured, taken }
+}
+
+// Only a library that took the pair's measure moved its row by it: one that moved the pair
+// without it (VirtualDJ moving a copy only its lists name) has no cues to check. The libraries
+// have moved by then: a store that cannot be written costs the entry, not the run.
+async function reviewPair(
+  pair: DuplicatePair,
+  taken: Promise<PairMeasure> | undefined,
+  index: number,
+  byLibrary: Partial<Record<Library, LibraryReplaceOutcome[]>>,
+  took: ReadonlySet<Library>,
+  deps: ReplaceDuplicatesDeps,
+): Promise<void> {
+  const moved = LIBRARY_ORDER.filter(
+    (library) => took.has(library) && byLibrary[library]?.[index] === 'repointed',
+  )
+  if (!deps.review || !taken || moved.length === 0) return
+  const { shift } = await taken
+  try {
+    recordDuplicateMove(
+      deps.review,
+      { from: pair.from, to: pair.to, shift },
+      moved,
+      Date.now(),
+      LEAVES_CUES_BEHIND,
+    )
+  } catch (error) {
+    deps.warn('library:replaceDuplicates To review not recorded', error)
+  }
 }
 
 // What keeps the file before Music is even asked: the kept copy's own file, or a DJ library.

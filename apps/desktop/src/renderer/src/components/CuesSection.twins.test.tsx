@@ -20,6 +20,7 @@ import {
 import { SettingsProvider } from '../lib/settingsContext'
 import { installApi } from '../test/api'
 import { saveAllItem } from '../test/cueSaveAll'
+import { savedRead } from '../test/savedRead'
 import { CuesSection } from './CuesSection'
 
 afterEach(cleanup)
@@ -67,17 +68,23 @@ function setup(
     calls.push('askToApply')
     return {}
   })
-  const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => {
+  // The program takes each save: the editor counts one only once the track reads as saved.
+  const saved = new Map<string, TrackCues>()
+  const saveRekordboxCues = vi.fn<Api['cues']['save']>(async (reqs) => {
     calls.push('save')
+    for (const r of reqs)
+      saved.set(
+        r.contentId,
+        savedRead({ ...READ, contentId: r.contentId, ...reads[r.contentId] }, r),
+      )
+    return { skipped: [] }
   })
   const rekordboxCueTwins = vi.fn<Api['cues']['twins']>(async (file) => twins[file] ?? {})
   const api = installApi({
     cues: {
-      trackCues: vi.fn<Api['cues']['trackCues']>(async (id) => ({
-        ...READ,
-        contentId: id,
-        ...reads[id],
-      })),
+      trackCues: vi.fn<Api['cues']['trackCues']>(
+        async (id) => saved.get(id) ?? { ...READ, contentId: id, ...reads[id] },
+      ),
       liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
         Object.fromEntries(
           ids.map((id) => [
@@ -149,6 +156,20 @@ describe('a flow placed in the cue editor reaches the other DJ programs', () => 
     expect(traktor.wanted.filter((c) => c.kind !== 0)).toHaveLength(3)
   })
 
+  // The same file in another program whose analysis is of another master: the flow's cues
+  // would sit on that audio's breaks, so the save writes only the track the DJ marked.
+  it('leaves out of the save a twin whose program analysed another audio', async () => {
+    const { saveRekordboxCues } = setup({}, undefined, {
+      [TRAKTOR]: { analysisMs: 389_170, fileMs: 411_340 },
+    })
+    await ready()
+    markAt(bar(64))
+    await screen.findByTestId('cues-twin-traktor')
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalled())
+    expect(savedIds(saveRekordboxCues)).toEqual(['103'])
+  })
+
   // Saving works the other program's cues out again with the flows as they are now, so the
   // row must too: a row still counting with the old rules promises cues the save won't write.
   it('takes the track out of To review in the twin programs the same save wrote to, so none keeps asking about a track already fixed', async () => {
@@ -185,6 +206,7 @@ describe('a flow placed in the cue editor reaches the other DJ programs', () => 
         remove,
         accept: async () => true,
         replace: async () => true,
+        reviewAudio: async () => true,
         onChanged: () => () => {},
       },
     )

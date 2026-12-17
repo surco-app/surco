@@ -121,6 +121,7 @@ function setup({
     save ??
       (async (reqs: SaveCuesRequest[]) => {
         if (reqs[0].grid?.anchorMs === OLD.anchorMs) now = AS_BEFORE
+        return { skipped: [] }
       }),
   )
   const gridReviews = {
@@ -140,6 +141,7 @@ function setup({
       return true
     }),
     replace: async () => true,
+    reviewAudio: async () => true,
     onChanged: () => () => {},
   }
   installApi({
@@ -302,10 +304,10 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
       entries: [ADJUSTED],
       read: () => held,
       save: () =>
-        new Promise<void>((resolve) => {
+        new Promise((resolve) => {
           taken = () => {
             held = AS_BEFORE
-            resolve()
+            resolve({ skipped: [] })
           }
         }),
     })

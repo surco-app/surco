@@ -1,10 +1,12 @@
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { HOT_KINDS } from '../shared/cueRules'
 import { nearestHotCueColor } from '../shared/rekordboxCueColors'
+import { anlzFile, pqtzSection, pssiSection, pwv5Section } from './anlzFixture'
 import type { BeatGridFit } from './beatGrid'
+import { ORGANISE_FIXTURE, writeRekordboxPlaylistFixture } from './rekordboxPlaylistsFixture'
 import { virtualdjCueSource } from './virtualdjCueSource'
 
 const { lists } = vi.hoisted(() => ({ lists: { reads: 0 } }))
@@ -19,6 +21,33 @@ vi.mock('./virtualdjLists', async (actual) => {
   }
 })
 
+const ANLZ = '/PIONEER/USBANLZ/1/a/ANLZ0000.DAT'
+const RB_BEATS = Array.from({ length: 200 }, (_, i) => 20 + i * 500)
+
+function rekordboxWith(folderPath: string): string {
+  const dir = mkdtempSync(join(tmpdir(), 'surco-vdj-rb-'))
+  const path = join(dir, 'master.db')
+  writeRekordboxPlaylistFixture(path, {
+    ...ORGANISE_FIXTURE,
+    content: [
+      { ...ORGANISE_FIXTURE.content[0], ID: '201', FolderPath: folderPath, AnalysisDataPath: ANLZ },
+    ],
+  })
+  mkdirSync(join(dir, 'share', dirname(ANLZ)), { recursive: true })
+  writeFileSync(join(dir, 'share', ANLZ), anlzFile(pqtzSection(RB_BEATS)))
+  writeFileSync(
+    join(dir, 'share', ANLZ.replace(/\.DAT$/, '.EXT')),
+    anlzFile(
+      pssiSection(1, [{ beat: 1, kind: 1 }]),
+      pwv5Section([
+        { r: 7, g: 0, b: 0, h: 31 },
+        { r: 0, g: 0, b: 7, h: 16 },
+      ]),
+    ),
+  )
+  return path
+}
+
 const fixture = join(__dirname, 'virtualdjFixtures')
 const VDJ_MP3 = 'virtualdj:/Music/VirtualDJ Pruebas/Pray.mp3'
 const SERATO_MP3 = 'virtualdj:/Music/Serato Pruebas/Pray.mp3'
@@ -31,6 +60,10 @@ function source(
   fine?: (file: string) => Promise<Uint8Array | null>,
   beatGrid: (file: string, priority?: 'high' | 'low') => Promise<BeatGridFit | null> = async () =>
     null,
+  rekordbox: { collection: string; fileMs: (file: string) => Promise<number | null> } = {
+    collection: '',
+    fileMs: async () => null,
+  },
 ) {
   return virtualdjCueSource(
     {
@@ -38,10 +71,11 @@ function source(
       words,
       fine,
       beatGrid,
+      fileMs: rekordbox.fileMs,
       queue: { enqueue: vi.fn(), cuesOp: vi.fn(), drop: vi.fn() },
       applyQuietly: vi.fn(),
     },
-    () => '',
+    () => rekordbox.collection,
   )
 }
 
@@ -248,6 +282,24 @@ describe('virtualdjCueSource', () => {
     const input = await read.dropInput(VDJ_MP3)
     expect(input?.words).toBe(words)
     expect(input?.grid).toEqual((await read.trackCues(VDJ_MP3))?.grid)
+  })
+
+  // rekordbox's analysis of that file is of another audio: Auto mark does not borrow it.
+  it('gives Auto mark VirtualDJ’s grid over Surco’s words when rekordbox analysed another audio', async () => {
+    const words = new Uint16Array([3, 9])
+    const collection = rekordboxWith('/Music/VirtualDJ Pruebas/Pray.mp3')
+    const borrowed = source(fixture, async () => words, undefined, undefined, {
+      collection,
+      fileMs: async () => 20,
+    })
+    expect((await borrowed.dropInput(VDJ_MP3))?.grid.map((b) => b.ms)).toEqual(RB_BEATS)
+    const other = source(fixture, async () => words, undefined, undefined, {
+      collection,
+      fileMs: async () => 60_000,
+    })
+    const input = await other.dropInput(VDJ_MP3)
+    expect(input?.words).toBe(words)
+    expect(input?.grid).toEqual((await other.trackCues(VDJ_MP3))?.grid)
   })
 
   it('never queues anything, since Surco only reads VirtualDJ’s cues', async () => {

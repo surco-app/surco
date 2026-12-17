@@ -542,8 +542,11 @@ const gridNoteReader =
   ) =>
   (t: TrackItem) => {
     const contentId = contentOf?.get(t.id)
-    const check = contentId === undefined ? undefined : gridCheckOf(contentId)
-    return check ? gridNote(check, toleranceMs, tr, language) : undefined
+    if (contentId === undefined) return undefined
+    const check = gridCheckOf(contentId)
+    return check
+      ? gridNote(check, toleranceMs, tr, language, LIBRARY_NAME[programOf(contentId)])
+      : undefined
   }
 
 // The query functions App hands React Query are built out here: the cache keeps a query's
@@ -3485,6 +3488,14 @@ export default function App(): React.JSX.Element {
     tr,
     i18n.language,
   ])
+  // Told from the checks already held, as the filters are: a row never reads its track for it.
+  const otherAudioRowOf = useMemo(
+    () => (t: TrackItem) => {
+      const contentId = playlistContentOf?.get(t.id)
+      return contentId !== undefined && gridCheckOf(contentId)?.kind === 'otherAudio'
+    },
+    [playlistContentOf, gridCheckOf],
+  )
   // The selection reaches the filter only while it filters by it: every click or arrow
   // moves the selection, and rebuilding the facts recounts every filter over the whole list.
   const filteredSelection = appliedFilter.selection ? selectedIdSet : null
@@ -7854,6 +7865,7 @@ export default function App(): React.JSX.Element {
                                 }
                                 outsideFilter={outsideFilterIds}
                                 noteOf={gridNoteOf}
+                                otherAudioOf={otherAudioRowOf}
                                 onVisible={onListRowVisible}
                                 rowRegistry={rowEls}
                                 revealRowRef={revealRowRef}
@@ -7862,6 +7874,9 @@ export default function App(): React.JSX.Element {
                                 matchingIds={matchingIds}
                                 replacedShifts={replacedShifts}
                                 gridReviews={gridReviewStates}
+                                reviewProgram={
+                                  sourceProgram === null ? undefined : LIBRARY_NAME[sourceProgram]
+                                }
                                 unsavedCueIds={unsavedCueIds}
                                 playedPaths={playedPaths}
                                 autoMarkById={autoMarkById}
@@ -8002,6 +8017,9 @@ export default function App(): React.JSX.Element {
                               onShowMarked={showMarked}
                               onShowGridReview={
                                 toReviewNode && !inToReview ? showGridReview : undefined
+                              }
+                              gridReviewComing={
+                                !toReviewNode && !inToReview && browser.toReviewReading
                               }
                               cuesInReview={inToReview}
                               onOpenCueTrack={openCueTrack}

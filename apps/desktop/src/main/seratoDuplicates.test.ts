@@ -1,13 +1,18 @@
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import ffmpegStatic from 'ffmpeg-static'
 import { describe, expect, it, vi } from 'vitest'
 import { rawFramesOf } from '../shared/serato'
+import { withSeratoCues } from '../shared/seratoMarkers'
 import { crateFileOf } from './seratoCrateFile'
 import { parseSeratoCrate, parseSeratoDatabase } from './seratoDatabase'
 import { concat, frame, track, utf16be } from './seratoDatabaseFixture'
 import { seratoDatabaseHas } from './seratoDatabaseWrite'
 import { replaceSeratoDuplicates } from './seratoDuplicates'
 import { crateBytes, onlyBackupOf, tempsUnder, twoRoots } from './seratoLibraryFixture'
+import { setSeratoMarkers } from './seratoTags'
 
 vi.mock('electron-log/main', () => ({ default: { warn: vi.fn(), info: vi.fn(), error: vi.fn() } }))
 vi.mock('./seratoCuesWrite', () => ({ applySeratoCuesBatch: vi.fn() }))
@@ -223,3 +228,83 @@ describe('replaceSeratoDuplicates', () => {
     )
   })
 })
+
+// Serato's cues live in the removed file's own tags, so they cannot follow its row without
+// writing the DJ's kept file: the row moves as before, and the measure is taken only so To review
+// tells the DJ which track to check. A decode costs seconds, so only a row Serato moved takes it.
+describe('replaceSeratoDuplicates and the pair measure', () => {
+  const measured = () =>
+    vi.fn(async () => ({
+      shift: { moved: 0 },
+      replaceAudio: { oldShiftMs: 0, newShiftMs: 0 },
+    }))
+
+  it('takes the measure of a row it moved onto the kept copy', async () => {
+    const lib = library([entry(A2), entry(B)])
+    const measure = measured()
+    expect(await replaceSeratoDuplicates([{ ...PAIR, measure }], lib.deps)).toEqual([
+      { written: true, outcome: 'repointed' },
+    ])
+    expect(measure).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes no measure when it holds both copies, holds neither or stays open', async () => {
+    const both = library([entry(A), entry(A2)])
+    const measure = measured()
+    await replaceSeratoDuplicates([{ ...PAIR, measure }], both.deps)
+    await replaceSeratoDuplicates(
+      [{ from: '/Users/dj/Music/none.mp3', to: `/${A}`, measure }],
+      both.deps,
+    )
+    const open = library([entry(A2), entry(B)])
+    await replaceSeratoDuplicates([{ ...PAIR, measure }], {
+      ...open.deps,
+      seratoOpen: async () => true,
+    })
+    expect(measure).not.toHaveBeenCalled()
+  })
+
+  // The kept copy the DJ chose may hold Serato cues of its own, which Serato shows on the row
+  // once it moves there: telling the DJ to set them again would be false.
+  it('takes no measure when the kept copy holds Serato cues of its own', async () => {
+    const kept = audioFile()
+    setSeratoMarkers(kept, withSeratoCues(null, [{ index: 0, ms: 2000, color: 0, name: '' }]))
+    const lib = library([entry(A2), entry(B)])
+    const measure = measured()
+    expect(
+      await replaceSeratoDuplicates([{ from: `/${A2}`, to: kept, measure }], lib.deps),
+    ).toEqual([{ written: true, outcome: 'repointed' }])
+    expect(pathsIn(lib.db)).toEqual([kept.slice(1), B])
+    expect(measure).not.toHaveBeenCalled()
+  })
+
+  it('takes the measure when the kept copy holds no Serato cues or cannot be read', async () => {
+    const bare = audioFile()
+    const unreadable = join(mkdtempSync(join(tmpdir(), 'surco-serato-dup-')), 'kept.mp3')
+    writeFileSync(unreadable, 'not audio')
+    for (const kept of [bare, unreadable]) {
+      const lib = library([entry(A2), entry(B)])
+      const measure = measured()
+      await replaceSeratoDuplicates([{ from: `/${A2}`, to: kept, measure }], lib.deps)
+      expect(pathsIn(lib.db)).toEqual([kept.slice(1), B])
+      expect(measure, kept).toHaveBeenCalledTimes(1)
+    }
+  })
+})
+
+function audioFile(): string {
+  const file = join(mkdtempSync(join(tmpdir(), 'surco-serato-dup-')), 'kept.mp3')
+  execFileSync(ffmpegStatic as unknown as string, [
+    '-v',
+    'error',
+    '-f',
+    'lavfi',
+    '-i',
+    'anullsrc=r=44100',
+    '-t',
+    '0.3',
+    file,
+    '-y',
+  ])
+  return file
+}

@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
+import { startDraft } from '../../../shared/cueDraft'
 import { type CueFlow, MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
 import { checkOfAudit } from '../../../shared/gridAudit'
 import type { GridFit } from '../../../shared/gridEdit'
@@ -11,11 +12,21 @@ import type { GridReviewEntry } from '../../../shared/gridReview'
 import type { QueuedCues, TrackCues } from '../../../shared/types'
 import '../i18n'
 import { resetEditorSections } from '../hooks/useEditorSections'
+import { trackCuesQuery } from '../hooks/useTrackCues'
+import { waveformOptions } from '../hooks/useWaveform'
 import { forgetAutoSavedGrid } from '../lib/autoSavedGrid'
-import { autoMarkAnswered, resetCueSession, unsavedCueTracks } from '../lib/cueSession'
+import {
+  autoMarkAnswered,
+  keepAutoMark,
+  keepDraft,
+  keptDraftOn,
+  resetCueSession,
+  unsavedCueTracks,
+} from '../lib/cueSession'
 import { judgeAuto } from '../lib/gridAdjust'
 import { SettingsProvider } from '../lib/settingsContext'
 import { installApi } from '../test/api'
+import { saveAllItem } from '../test/cueSaveAll'
 import { auditHeard } from '../test/heardGrid'
 import { CuesSection } from './CuesSection'
 
@@ -84,7 +95,7 @@ beforeEach(() => {
 function setup(
   fit: GridFit | null | Promise<GridFit | null>,
   read: TrackCues | (() => TrackCues) = READ,
-  save = vi.fn<Api['cues']['save']>(async () => {}),
+  save = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] })),
   queued: QueuedCues | null = null,
   gridReviews?: Api['gridReviews'],
 ) {
@@ -113,7 +124,7 @@ function setup(
     },
   })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(
+  const view = render(
     <QueryClientProvider client={client}>
       <SettingsProvider settings={{ cueFlows: KEPT, activeCueFlow: 'mine' }}>
         <CuesSection
@@ -124,7 +135,7 @@ function setup(
       </SettingsProvider>
     </QueryClientProvider>,
   )
-  return { gridFit, gridAudit, client, save }
+  return { gridFit, gridAudit, client, save, unmount: view.unmount }
 }
 
 const ready = () => waitFor(() => expect(screen.getByTestId('cue-detail')).toBeInTheDocument())
@@ -424,7 +435,7 @@ describe('Auto saving the grid it fitted', () => {
   // DJ with the stored beats, which the list goes on reading off: taken as good, the editor
   // would say on the beats what the list and the batch say is not.
   it('takes nothing as good when the fit is the grid the program holds and that grid reads off', async () => {
-    const save = vi.fn<Api['cues']['save']>(async () => {})
+    const save = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
     const accept = vi.fn<Api['gridReviews']['accept']>(async () => true)
     const { gridAudit } = setup({ bpm: 120, firstMs: 0.4 }, READ, save, null, {
       list: async () => ({ entries: [], accepted: {} }),
@@ -432,6 +443,7 @@ describe('Auto saving the grid it fitted', () => {
       remove: async () => true,
       accept,
       replace: async () => true,
+      reviewAudio: async () => true,
       onChanged: () => () => {},
     })
     gridAudit.mockImplementation(async (_id, beats) =>
@@ -449,6 +461,97 @@ describe('Auto saving the grid it fitted', () => {
     expect(save).not.toHaveBeenCalled()
     expect(screen.queryByTestId('cues-unsaved')).toBeNull()
     expect([...unsavedCueTracks()]).toEqual([])
+  })
+
+  // Fitting the grid, finding breaks or writing cues all lean on rekordbox's grid and phrases,
+  // which are of another master: each control stays where it is, off, with the one reason.
+  it('closes Auto, Auto mark and Save on a track whose program analysed another audio, each saying why', async () => {
+    const other = { ...READ, analysisMs: 389_170, fileMs: 411_340 }
+    const target = { path: '/m/x.wav', label: 'x', fingerprint: 'f0' }
+    keepDraft('103', '103|f0|null', startDraft([], 'mine'), target)
+    const { gridFit, save } = setup(LATE, other)
+    await ready()
+    await waitFor(() => expect(screen.queryByTestId('cues-unsaved')).toBeNull())
+    const why = 'rekordbox analysed other audio. Analyse it again there.'
+    for (const control of ['cues-fit-grid', 'cues-auto-mark', 'cues-save']) {
+      expect(screen.getByTestId(control)).toBeDisabled()
+      fireEvent.focusIn(screen.getByTestId(control))
+      expect(screen.getByRole('tooltip')).toHaveTextContent(why)
+      fireEvent.focusOut(screen.getByTestId(control))
+    }
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 's', metaKey: true })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(save).not.toHaveBeenCalled()
+    expect(gridFit).not.toHaveBeenCalled()
+  })
+
+  // Save all from this track still writes the others: only this one's changes wait.
+  it('leaves out of Save all a track whose program analysed another audio', async () => {
+    const other = { ...READ, analysisMs: 389_170, fileMs: 411_340 }
+    const { save } = setup(LATE, other)
+    await ready()
+    const target = { path: '/m/x.wav', label: 'x', fingerprint: 'f0' }
+    keepDraft('104', '104|f0|null', startDraft([], 'mine'), target)
+    keepDraft('105', '105|f0|null', startDraft([], 'mine'), target)
+    fireEvent.click(screen.getByTestId('cues-clear-all'))
+    fireEvent.click(await saveAllItem())
+    await waitFor(() => expect(save).toHaveBeenCalled())
+    expect(save.mock.calls[0][0].map((r) => r.contentId).sort()).toEqual(['104', '105'])
+  })
+
+  // Surco is still reading the length that tells this track's analysis apart: its changes wait
+  // as they do for its own Save, and the others are written.
+  it('leaves out of Save all the track whose file length Surco is still reading', async () => {
+    const { save, client } = setup(LATE, { ...READ, analysisMs: 389_170 })
+    window.api.waveform = () => new Promise(() => {})
+    await ready()
+    act(() => {
+      void client.prefetchQuery(waveformOptions('/m/g.wav', 'urgent'))
+    })
+    const target = { path: '/m/x.wav', label: 'x', fingerprint: 'f0' }
+    keepDraft('104', '104|f0|null', startDraft([], 'mine'), target)
+    keepDraft('105', '105|f0|null', startDraft([], 'mine'), target)
+    fireEvent.click(screen.getByTestId('cues-clear-all'))
+    fireEvent.click(await saveAllItem())
+    await waitFor(() => expect(save).toHaveBeenCalled())
+    expect(save.mock.calls[0][0].map((r) => r.contentId).sort()).toEqual(['104', '105'])
+  })
+
+  // A draft of another track kept from before it was told apart sits on that track's other
+  // audio: Save all from here leaves it unsaved, told by the read the app already took.
+  it('leaves out of Save all the draft of another track whose program analysed another audio', async () => {
+    const { save, client } = setup(LATE)
+    await ready()
+    const target = { path: '/m/x.wav', label: 'x', fingerprint: 'f0' }
+    client.setQueryData(trackCuesQuery('105').queryKey, {
+      ...READ,
+      contentId: '105',
+      analysisMs: 389_170,
+      fileMs: 411_340,
+    })
+    keepDraft('104', '104|f0|null', startDraft([], 'mine'), target)
+    keepDraft('105', '105|f0|null', startDraft([], 'mine'), target)
+    keepDraft('106', '106|f0|null', startDraft([], 'mine'), target)
+    fireEvent.click(await saveAllItem())
+    await waitFor(() => expect(save).toHaveBeenCalled())
+    expect(save.mock.calls[0][0].map((r) => r.contentId).sort()).toEqual(['104', '106'])
+  })
+
+  // Found before Surco had decoded the file, the breaks are the other audio's.
+  it('accepts no suggestion kept from before on a track whose program analysed another audio', async () => {
+    keepAutoMark('103', { kind: 'proposed', proposals: [{ ms: 64000, sure: true, quietBars: 8 }] })
+    setup(LATE, { ...READ, analysisMs: 389_170, fileMs: 411_340 })
+    await ready()
+    const accept = screen.getByTestId('cues-auto-accept')
+    expect(accept).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.focusIn(accept)
+    expect(screen.getByRole('tooltip')).toHaveTextContent(
+      'rekordbox analysed other audio. Analyse it again there.',
+    )
+    fireEvent.click(accept)
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'Enter' })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByTestId('cues-unsaved')).toBeNull()
   })
 
   it('saves nothing by itself on a track with other changes waiting, which are the DJ to save', async () => {
@@ -482,7 +585,7 @@ describe('Auto saving the grid it fitted', () => {
   // saving a closer one by itself is nobody's look at the track: with the entry closed, the
   // grid and cues of before Surco could not be recovered any more.
   it('keeps the entry of a grid Surco adjusted before, on the grid it has just saved', async () => {
-    const save = vi.fn<Api['cues']['save']>(async () => {})
+    const save = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
     const entry: GridReviewEntry = {
       collection: '',
       contentId: '103',
@@ -516,6 +619,7 @@ describe('Auto saving the grid it fitted', () => {
       },
       accept,
       replace: async () => true,
+      reviewAudio: async () => true,
       onChanged: () => () => {},
     })
     await screen.findByTestId('grid-review-notice')
@@ -547,7 +651,7 @@ describe('Auto saving the grid it fitted', () => {
   // Nobody saw the track without the grid: the program may well hold it. Told as failed, the
   // grid went back on screen as unsaved and the way back to the one it replaced was never kept.
   it('keeps the way back when it cannot tell whether the program took the grid', async () => {
-    const save = vi.fn<Api['cues']['save']>(async () => {})
+    const save = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
     setup(LATE, () => (save.mock.calls.length > 0 ? FITTED : READ), save)
     window.api.cues.settle = vi.fn<Api['cues']['settle']>(async () => {
       throw new Error('busy')
@@ -586,6 +690,7 @@ describe('Auto saving the grid it fitted', () => {
         grid: req.grid,
         gridFingerprint: req.gridFingerprint,
       }
+      return { skipped: [] }
     })
     setup(LATE, READ, save)
     window.api.cues.queued = vi.fn<Api['cues']['queued']>(async () => waiting)
@@ -603,6 +708,114 @@ describe('Auto saving the grid it fitted', () => {
     fireEvent.click(screen.getByTestId('cues-step-back'))
     await new Promise((r) => setTimeout(r, 50))
     expect(save).toHaveBeenCalledTimes(1)
+  })
+
+  // A DJ saved Auto's grid by hand on a track rekordbox refused (more hot cues than Surco's 8).
+  // The editor took the save as done, dropped the draft and showed rekordbox's old grid, so it
+  // looked as if saving had put the grid off the beats.
+  it("keeps the DJ's own save unsaved and says it failed when the program did not take it", async () => {
+    const { save } = setup(LATE)
+    await ready()
+    fireEvent.click(screen.getByTestId('cues-clear-all'))
+    await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    expect(await screen.findByTestId('cues-save-failed')).toBeInTheDocument()
+    expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument()
+    expect([...unsavedCueTracks()]).toEqual(['103'])
+  })
+
+  // A program that wrote only part of a save changes the track all the same, and the editor is
+  // mounted anew on it: the draft has to come back under the key the track has now.
+  it("keeps the DJ's own save unsaved when the program wrote only part of it", async () => {
+    let now = READ
+    const save = vi.fn<Api['cues']['save']>(async () => {
+      now = { ...READ, fingerprint: 'f1' }
+      return { skipped: [] }
+    })
+    setup(LATE, () => now, save)
+    await ready()
+    fireEvent.click(screen.getByTestId('cues-clear-all'))
+    await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    expect(await screen.findByTestId('cues-save-failed')).toBeInTheDocument()
+    expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument()
+    expect([...unsavedCueTracks()]).toEqual(['103'])
+  })
+
+  // An edit made while the program answers is kept under the key the track had at the save:
+  // moved under the one it has now, it is still there when the editor is mounted anew.
+  it('keeps what the DJ edited while the program answered a save it wrote only part of', async () => {
+    let now = READ
+    const save = vi.fn<Api['cues']['save']>(async () => {
+      now = { ...READ, fingerprint: 'f1' }
+      return { skipped: [] }
+    })
+    setup(LATE, () => now, save)
+    let answer = () => {}
+    window.api.cues.settle = vi.fn<Api['cues']['settle']>(
+      () => new Promise<void>((r) => (answer = r)),
+    )
+    await ready()
+    fireEvent.click(screen.getByTestId('cues-clear-all'))
+    await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(window.api.cues.settle).toHaveBeenCalled())
+    fireEvent.mouseDown(screen.getByTestId('cue-wave'), { button: 0, clientX: 100 })
+    fireEvent.mouseUp(window, { clientX: 100 })
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'Enter' })
+    await waitFor(() => expect(screen.getByTestId('cue-wave-call-100000')).toBeInTheDocument())
+    act(() => answer())
+    expect(await screen.findByTestId('cues-save-failed')).toBeInTheDocument()
+    expect(screen.getByTestId('cue-wave-call-100000')).toBeInTheDocument()
+    expect([...unsavedCueTracks()]).toEqual(['103'])
+  })
+
+  // Another save of the track still waits in the queue when the check fails, and the DJ already
+  // left the track. The draft rests on that save, so once it lands and the track reads as it
+  // wrote, the draft is still there for the track.
+  it('keeps the draft of a refused save when the save still waiting for the track lands', async () => {
+    let now = READ
+    let waiting: QueuedCues | null = null
+    const other = [{ ms: 64000, kind: 0, color: null }]
+    const save = vi.fn<Api['cues']['save']>(async () => {
+      now = { ...READ, fingerprint: 'f1' }
+      waiting = { wanted: other, fingerprint: 'f1' }
+      return { skipped: [] }
+    })
+    const { unmount } = setup(LATE, () => now, save)
+    window.api.cues.queued = vi.fn<Api['cues']['queued']>(async () => waiting)
+    let answer = () => {}
+    const settle = vi.fn<Api['cues']['settle']>(() => new Promise<void>((r) => (answer = r)))
+    window.api.cues.settle = settle
+    await ready()
+    fireEvent.click(screen.getByTestId('cues-clear-all'))
+    await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(settle).toHaveBeenCalled())
+    unmount()
+    answer()
+    await waitFor(() => expect([...unsavedCueTracks()]).toEqual(['103']))
+    const landed = { ...READ, fingerprint: 'f2', cues: [{ id: 'w1', ...other[0] }] }
+    expect(keptDraftOn('103', landed, null)?.cues).toEqual([])
+  })
+
+  it("takes the DJ's own save as done once the track reads as saved", async () => {
+    let now = READ
+    const save = vi.fn<Api['cues']['save']>(async ([req]) => {
+      now = { ...READ, cues: req.wanted.map((c, i) => ({ ...c, id: `s${i}` })), fingerprint: 'f1' }
+      return { skipped: [] }
+    })
+    setup(LATE, () => now, save)
+    await ready()
+    fireEvent.click(screen.getByTestId('cues-clear-all'))
+    await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect([...unsavedCueTracks()]).toEqual([]))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByTestId('cues-save-failed')).toBeNull()
   })
 })
 
@@ -729,7 +942,7 @@ describe('Auto judging the fit before it touches the grid', () => {
   // The grid the DJ changed while Surco measured is not the one that was judged, so it is
   // not taken as good in To review either.
   it('takes nothing as good when the DJ touched the track while Surco measured', async () => {
-    const save = vi.fn<Api['cues']['save']>(async () => {})
+    const save = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
     const accept = vi.fn<Api['gridReviews']['accept']>(async () => true)
     const { gridAudit } = setup({ bpm: 120, firstMs: 0.4 }, READ, save, null, {
       list: async () => ({ entries: [], accepted: {} }),
@@ -737,6 +950,7 @@ describe('Auto judging the fit before it touches the grid', () => {
       remove: async () => true,
       accept,
       replace: async () => true,
+      reviewAudio: async () => true,
       onChanged: () => () => {},
     })
     const heard = (beats: number[]) =>
@@ -899,6 +1113,7 @@ describe('undoing the grid Auto saved', () => {
     let taken = 0
     const save = vi.fn<Api['cues']['save']>(async () => {
       taken++
+      return { skipped: [] }
     })
     setup(LATE, () => (taken % 2 === 1 ? FITTED : READ), save)
     await ready()
@@ -941,7 +1156,7 @@ describe('undoing the grid Auto saved', () => {
   // Changed in the program since, the grid Auto saved will never go back: with the way back
   // still kept, the undo button and ⌘Z went on doing nothing, and said nothing.
   it('says the grid could not go back once the track was changed, and leaves no undo that does nothing', async () => {
-    const save = vi.fn<Api['cues']['save']>(async () => {})
+    const save = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
     let inProgram = (): TrackCues => (save.mock.calls.length > 0 ? FITTED : READ)
     setup(LATE, () => inProgram(), save)
     await ready()
@@ -1021,6 +1236,7 @@ describe('Auto splitting a grid of one tempo', () => {
     remove: vi.fn<Api['gridReviews']['remove']>(async () => true),
     accept: vi.fn<Api['gridReviews']['accept']>(async () => true),
     replace: async () => true,
+    reviewAudio: async () => true,
     onChanged: () => () => {},
   })
 

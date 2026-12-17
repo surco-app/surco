@@ -879,9 +879,9 @@ describe('the two decks', () => {
       b: { ...deckOf(ALIKE[0]), sync: true, liveBpm: 140, pitch: (140 / 137 - 1) * 100 },
     })
     renderDecks(mix)
-    expect(deck('b').getByTestId('mix-bpm')).toHaveTextContent('140.00')
+    expect(deck('b').getByTestId('mix-bpm')).toHaveTextContent(/^140\.0$/)
     expect(deck('b').getByTestId('mix-pitch')).toHaveTextContent('+2.19%')
-    expect(deck('a').getByTestId('mix-bpm')).toHaveTextContent('140.00')
+    expect(deck('a').getByTestId('mix-bpm')).toHaveTextContent(/^140\.0$/)
     expect(deck('a').getByTestId('mix-pitch')).toHaveTextContent('0.00%')
   })
 
@@ -1667,7 +1667,7 @@ describe('the two decks', () => {
       const sizer = deck(letter).getByTestId('mix-pitch-sizer')
       expect(sizer).toHaveTextContent('+88.88%')
       expect(deck(letter).getByTestId('mix-pitch-slot')).toContainElement(sizer)
-      expect(deck(letter).getByTestId('mix-bpm-sizer')).toHaveTextContent('888.88')
+      expect(deck(letter).getByTestId('mix-bpm-sizer')).toHaveTextContent(/^888\.8$/)
     }
   })
 
@@ -2214,7 +2214,7 @@ describe('the decks laid out as djay', () => {
     expect(column.getByTestId('mix-tempo')).toBeInTheDocument()
     expect(openRange('b').getByTestId('mix-range')).toBeInTheDocument()
     expect(column.queryByTestId('mix-bpm')).toBeNull()
-    expect(column.getByTestId('mix-bpm-sizer')).toHaveTextContent('888.88')
+    expect(column.getByTestId('mix-bpm-sizer')).toHaveTextContent(/^888\.8$/)
     expect(column.queryByTestId('mix-bpm-unit')).toBeNull()
   })
 
@@ -2496,6 +2496,54 @@ describe('the decks laid out as djay', () => {
       expect(follows(deck(letter).getByTestId(`mix-head-${letter}`), line)).toBe(true)
       expect(follows(line, deck(letter).getByTestId(`mix-overview-${letter}`))).toBe(true)
     }
+  })
+
+  // A pad sounds on the press, as a CDJ's: one that waited for the release felt late and, when
+  // the hand moved a little between down and up, did nothing at all.
+  it('jumps to a hot cue as the pad is pressed, once, and still from the keyboard', () => {
+    const mix = mixOf()
+    renderDecks(mix)
+    const pad = deck('b').getByTestId('mix-pad-B')
+    fireEvent.mouseDown(pad, { button: 0 })
+    expect(mix.b.jumpHot).toHaveBeenCalledOnce()
+    expect(mix.b.jumpHot).toHaveBeenCalledWith(1)
+    fireEvent.mouseUp(pad, { button: 0 })
+    fireEvent.click(pad, { detail: 1 })
+    expect(mix.b.jumpHot).toHaveBeenCalledOnce()
+    fireEvent.mouseDown(pad, { button: 2 })
+    expect(mix.b.jumpHot).toHaveBeenCalledOnce()
+    fireEvent.click(pad, { detail: 0 })
+    expect(mix.b.jumpHot).toHaveBeenCalledTimes(2)
+  })
+
+  // The two pixels between pads read as a gap but answered nothing: a press that fell there was
+  // lost. The gap is now each pad's own transparent edge, so every pixel of the row is a pad.
+  it('leaves no dead gap between the pads', () => {
+    renderDecks(mixOf())
+    const row = deck('a').getByTestId('mix-cues-a')
+    expect(row.className).not.toMatch(/\bgap-/)
+    expect(deck('a').getByTestId('mix-pad-A')).toHaveClass(
+      'border-x',
+      'border-transparent',
+      'bg-clip-padding',
+    )
+  })
+
+  // A hot cue on the overview is a 12 px square: grabbed only on its exact pixels, a press a
+  // little off seeked the deck to where it fell instead. It is caught over 24 px and the whole
+  // strip's height, and on the press, so the deck never first jumps to the pixel pressed.
+  it('takes a hot cue on the overview on the press, over a hit wider than its square', () => {
+    const mix = mixOf()
+    renderDecks(mix)
+    const overview = within(deck('a').getByTestId('mix-overview-a'))
+    const mark = overview.getByTestId('cue-wave-hot-A')
+    expect(mark).toHaveClass('after:w-6', 'after:h-7')
+    expect(overview.getByTestId('cue-wave-call-4000')).toHaveClass('after:w-6', 'after:h-7')
+    fireEvent.mouseDown(mark, { button: 0 })
+    expect(mix.a.seek).toHaveBeenCalledOnce()
+    expect(mix.a.seek).toHaveBeenCalledWith(8_000, true)
+    fireEvent.click(mark, { detail: 1 })
+    expect(mix.a.seek).toHaveBeenCalledOnce()
   })
 
   // Cues read the same everywhere in Surco, as on the list row: a hot cue a small square in

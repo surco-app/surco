@@ -1,20 +1,27 @@
 import { type QueryClient, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import type { OtherAudioFormat } from '../../../shared/analysisShift'
 import type { GridCheck } from '../../../shared/gridAudit'
 import { type EditableGrid, editableGridOf, gridBeats } from '../../../shared/gridEdit'
+import { analysedOtherAudio } from '../../../shared/otherAudio'
 import type { QueuedCues, TrackCueRow } from '../../../shared/types'
 import { appliedGrid } from '../lib/appliedGrid'
 import { cueProgramOf } from '../lib/cuePrograms'
 import { keptOnSurcoGrid, subscribeCueDrafts } from '../lib/cueSession'
 import { beatsKey, gridAuditOf, measuredCheckOf, onGridHeard } from '../lib/gridAuditCheck'
 import { gridGate } from '../lib/gridGate'
-import { queuedCuesQuery, trackCuesQuery } from './useTrackCues'
+import type { ShiftedRead } from '../lib/shiftedAudioHeld'
+import { queuedCuesQuery, rereadTrackFileQueries, trackCuesQuery } from './useTrackCues'
 
 const WORKERS = 2
+const OTHER_AUDIO: GridCheck = { kind: 'otherAudio' }
 
 interface GridRead {
   analysed: boolean
   clockLeadMs?: number | null
+  analysisMs?: number
+  fileMs?: number
+  format?: OtherAudioFormat
   durationMs: number
   fingerprint: string
   gridFingerprint: string
@@ -48,16 +55,18 @@ const MEASURE_NOTICE_MS = 1000
 let lastMeasureNotice = Number.NEGATIVE_INFINITY
 let measureNoticeTimer: ReturnType<typeof setTimeout> | null = null
 
+function tellMeasured(): void {
+  if (measureNoticeTimer) clearTimeout(measureNoticeTimer)
+  measureNoticeTimer = null
+  lastMeasureNotice = performance.now()
+  notify()
+}
+
 function noticeMeasured(): void {
   if (measureNoticeTimer) return
-  const tell = (): void => {
-    measureNoticeTimer = null
-    lastMeasureNotice = performance.now()
-    notify()
-  }
   const wait = lastMeasureNotice + MEASURE_NOTICE_MS - performance.now()
-  if (wait <= 0) tell()
-  else measureNoticeTimer = setTimeout(tell, wait)
+  if (wait <= 0) tellMeasured()
+  else measureNoticeTimer = setTimeout(tellMeasured, wait)
 }
 
 function subscribe(listener: () => void): () => void {
@@ -79,7 +88,7 @@ export function resetGridChecks(): void {
   notify()
 }
 
-type Swept = (contentId: string, check: GridCheck) => void
+type Swept = (contentId: string, check: GridCheck | null, lengths: ShiftedRead) => void
 const swept = new Set<Swept>()
 
 // A reading of the grid the program holds, heard by the current detector, for whoever judged that
@@ -90,9 +99,15 @@ export function onSweptGridCheck(listener: Swept): () => void {
   return () => swept.delete(listener)
 }
 
-function tellSwept(contentId: string, key: string, kicks: number[], check: GridCheck | null): void {
-  if (check === null || key !== `${contentId}|${beatsKey(kicks)}`) return
-  for (const listener of swept) listener(contentId, check)
+const lengthsOf = ({ analysisMs, fileMs, format }: ShiftedRead): ShiftedRead => ({
+  ...(analysisMs !== undefined ? { analysisMs } : {}),
+  ...(fileMs !== undefined ? { fileMs } : {}),
+  ...(format !== undefined ? { format } : {}),
+})
+
+function tellSwept(contentId: string, key: string, read: GridRead, check: GridCheck | null): void {
+  if (check === null || key !== `${contentId}|${beatsKey(read.kicks)}`) return
+  for (const listener of swept) listener(contentId, check, lengthsOf(read))
 }
 
 function auditedBeats(contentId: string, read: GridRead): { beats: number[]; key: string } | null {
@@ -113,15 +128,16 @@ async function audit(
   contentId: string,
   beats: number[],
   key: string,
-  kicks: number[],
+  read: GridRead,
 ): Promise<void> {
   if (checks.has(key) || auditing.has(key)) return
   auditing.add(key)
+  const { kicks } = read
   const heard = await gridAuditOf(contentId, beats, 'low').catch(() => null)
   const check = measuredCheckOf(heard, kicks)
   checks.set(key, check)
   if (heard?.stale) renewals.set(key, { contentId, beats, kicks })
-  else tellSwept(contentId, key, kicks, check)
+  else tellSwept(contentId, key, read, check)
   auditing.delete(key)
 }
 
@@ -137,7 +153,7 @@ async function renew(
   if (!heard || heard.stale) return
   const check = measuredCheckOf(heard, kicks)
   checks.set(key, check)
-  tellSwept(contentId, key, kicks, check)
+  tellSwept(contentId, key, read, check)
   noticeMeasured()
 }
 
@@ -173,11 +189,12 @@ function checkOfContent(contentId: string): GridCheck | null | undefined {
   const read = reads.get(contentId)
   if (read === undefined) return undefined
   if (!read) return null
+  if (analysedOtherAudio(read)) return OTHER_AUDIO
   const audited = auditedBeats(contentId, read)
   if (!audited) return null
   const check = checks.get(audited.key)
   if (check === undefined)
-    void audit(contentId, audited.beats, audited.key, read.kicks).then(noticeMeasured)
+    void audit(contentId, audited.beats, audited.key, read).then(noticeMeasured)
   return check
 }
 
@@ -194,6 +211,9 @@ const gridReadQuery = (contentId: string) => ({
       read && {
         analysed: read.analysed,
         clockLeadMs: read.clockLeadMs,
+        analysisMs: read.analysisMs,
+        fileMs: read.fileMs,
+        format: read.format,
         durationMs: read.durationMs,
         fingerprint: read.fingerprint,
         gridFingerprint: read.gridFingerprint,
@@ -206,14 +226,40 @@ const gridReadQuery = (contentId: string) => ({
   staleTime: Number.POSITIVE_INFINITY,
 })
 
-async function measure(client: QueryClient, contentId: string): Promise<void> {
-  const read = await client.fetchQuery(gridReadQuery(contentId)).catch(() => null)
-  const queued = read ? await client.fetchQuery(queuedCuesQuery(contentId)) : null
+async function measure(client: QueryClient, contentId: string, fresh = false): Promise<void> {
+  const again = fresh ? { staleTime: 0 } : {}
+  const read = await client.fetchQuery({ ...gridReadQuery(contentId), ...again }).catch(() => null)
+  const queued = read ? await client.fetchQuery({ ...queuedCuesQuery(contentId), ...again }) : null
   queues.set(contentId, queued)
   const audited = read && auditedBeats(contentId, read)
-  if (audited) await audit(contentId, audited.beats, audited.key, read.kicks)
+  if (audited) await audit(contentId, audited.beats, audited.key, read)
   reads.set(contentId, read)
+  // The lengths agreeing are told even when nothing of the grid is heard (a grid gated or with no
+  // kicks after the program analysed the track again): an entry for another audio asks no more.
+  if (read && analysedOtherAudio(read))
+    for (const listener of swept) listener(contentId, OTHER_AUDIO, lengthsOf(read))
+  else if (read?.analysisMs && read.fileMs)
+    for (const listener of swept) listener(contentId, null, lengthsOf(read))
   noticeMeasured()
+}
+
+// The DJ asks for it after touching grids in the program with Surco open. What the program holds
+// is read again; a grid that did not change keeps its reading, since the same beats heard again
+// give the same one and decoding a playlist takes minutes.
+export async function readGridsAgain(
+  client: QueryClient,
+  contentIds: string[],
+  step: (done: number) => void,
+): Promise<void> {
+  for (const [i, contentId] of contentIds.entries()) {
+    const before = reads.get(contentId)?.gridFingerprint
+    await measure(client, contentId, true)
+    // The editor and the cues hold their own read of a grid that moved.
+    if (before !== undefined && reads.get(contentId)?.gridFingerprint !== before)
+      void Promise.all(rereadTrackFileQueries(client, contentId))
+    step(i + 1)
+  }
+  tellMeasured()
 }
 
 async function remeasure(client: QueryClient, contentId: string): Promise<void> {
@@ -260,6 +306,8 @@ export function useGridChecks(entries: [string, string][], active: boolean): Gri
     if (!active || ids === '') return
     let stopped = false
     let from = 0
+    let measuring = 0
+    let measured = false
     const next = (): string | undefined => {
       const list = latest.current
       for (; from < list.length; from++) {
@@ -273,13 +321,23 @@ export function useGridChecks(entries: [string, string][], active: boolean): Gri
         if (stopped) return
         const contentId = next()
         if (contentId === undefined) {
+          // Readings already kept land within a moment, and the batch editor shows the tracks
+          // as measuring until it is told: the last one of the list is told at once, not up to
+          // a second later with the burst.
+          if (measuring === 0 && measured) {
+            measured = false
+            tellMeasured()
+          }
           const renewal = nextRenewal()
           if (!renewal) return
           await renew(...renewal)
           continue
         }
         pending.add(contentId)
+        measuring++
         await measure(client, contentId)
+        measuring--
+        measured = true
         pending.delete(contentId)
       }
     }

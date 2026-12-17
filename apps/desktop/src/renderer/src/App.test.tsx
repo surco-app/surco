@@ -52,6 +52,7 @@ import type {
   SessionEdit,
   Settings,
   SourceNode,
+  TrackCues,
   TrackMetadata,
   UsbExportEvent,
   UsbVolume,
@@ -87,6 +88,7 @@ import {
   type TrashOne,
 } from './test/api'
 import { fakeDataTransfer, installDragEvent } from './test/drag'
+import { savedRead } from './test/savedRead'
 import { hoverTooltip } from './test/tooltip'
 
 // Pass-through triage that counts sort runs, so the derived-list stability test can
@@ -574,6 +576,7 @@ function setApi(over: Record<string, unknown> = {}): void {
       add: async () => {},
       remove: async () => {},
       accept: async () => {},
+      reviewAudio: async () => true,
       onChanged: () => () => {},
     },
     traktorCanSave: vi.fn<Api['traktorCanSave']>().mockResolvedValue(true),
@@ -1022,14 +1025,24 @@ describe('App Engine DJ cues', () => {
     fingerprint: 'f0',
     gridFingerprint: '',
   })
+  // Engine DJ takes every save, and the track reads as saved after it.
+  const takingSaves = () => {
+    const taken = new Map<string, TrackCues>()
+    return {
+      trackCues: vi.fn<Api['cues']['trackCues']>(async (id) => taken.get(id) ?? cueRead(id)),
+      save: vi.fn<Api['cues']['save']>(async (reqs) => {
+        for (const r of reqs) taken.set(r.contentId, savedRead(cueRead(r.contentId), r))
+        return { skipped: [] }
+      }),
+    }
+  }
   const openWithUnsavedCues = async (over: ApiOverrides = {}) => {
     openEngine({
       ...over,
       onCueProfileChanged: () => () => {},
       cues: {
-        trackCues: vi.fn<Api['cues']['trackCues']>(async (id) => cueRead(id)),
+        ...takingSaves(),
         queued: vi.fn<Api['cues']['queued']>(async () => null),
-        save: vi.fn<Api['cues']['save']>(async () => {}),
       },
     })
     await openFriday()
@@ -1077,9 +1090,8 @@ describe('App Engine DJ cues', () => {
         .mockResolvedValue(settings({ visibleFields: ['title', 'comment'], ...over })),
       onCueProfileChanged: () => () => {},
       cues: {
-        trackCues: vi.fn<Api['cues']['trackCues']>(async (id) => cueRead(id)),
+        ...takingSaves(),
         queued: vi.fn<Api['cues']['queued']>(async () => null),
-        save: vi.fn<Api['cues']['save']>(async () => {}),
       },
     })
     await openFriday()
@@ -1135,7 +1147,9 @@ describe('App Engine DJ cues', () => {
     expect(await commentOfFirstRow()).toBe(before)
   })
 
-  it('reads no grid of a track never opened on Save all while the automatic phrases are off, so a DJ who does not use them pays no library read', async () => {
+  // The one read left is the check that the program took the save, which a refused track
+  // needs so its cues are not forgotten as written.
+  it('reads a track never opened on Save all only to check its save while the automatic phrases are off, so a DJ who does not use them pays no more library reads', async () => {
     const trackCues = vi.fn<Api['cues']['trackCues']>(async (id) => cueRead(id))
     openEngine({
       getSettings: vi.fn().mockResolvedValue(settings({ cuePhrasesAuto: false })),
@@ -1146,7 +1160,7 @@ describe('App Engine DJ cues', () => {
           Object.fromEntries(ids.map((id) => [id, { cues: [], fingerprint: 'f0' }])),
         ),
         queued: vi.fn<Api['cues']['queued']>(async () => null),
-        save: vi.fn<Api['cues']['save']>(async () => {}),
+        save: vi.fn<Api['cues']['save']>(async () => ({ skipped: [] })),
       },
     })
     await openFriday()
@@ -1176,7 +1190,7 @@ describe('App Engine DJ cues', () => {
     expect(vi.mocked(window.api.cues.save).mock.calls[0][0].map((r) => r.contentId)).toContain(
       'engine:12',
     )
-    expect(trackCues).not.toHaveBeenCalledWith('engine:12')
+    expect(trackCues.mock.calls.filter(([id]) => id === 'engine:12')).toHaveLength(1)
   })
 
   it('puts no phrases once the DJ turned them off while the save was still reading a grid, since the count lands after the choice', async () => {
@@ -1204,7 +1218,7 @@ describe('App Engine DJ cues', () => {
           Object.fromEntries(ids.map((id) => [id, { cues: [], fingerprint: 'f0' }])),
         ),
         queued: vi.fn<Api['cues']['queued']>(async () => null),
-        save: vi.fn<Api['cues']['save']>(async () => {}),
+        save: vi.fn<Api['cues']['save']>(async () => ({ skipped: [] })),
       },
     })
     await openFriday()
@@ -1457,6 +1471,7 @@ describe('App Engine DJ cues', () => {
         remove: vi.fn(),
         accept: vi.fn(),
         replace,
+        reviewAudio: async () => true,
         onChanged: () => () => {},
       },
     })
@@ -1491,6 +1506,7 @@ describe('App Engine DJ cues', () => {
         remove: vi.fn(),
         accept: vi.fn(),
         replace: async () => true,
+        reviewAudio: async () => true,
         onChanged: () => () => {},
       },
     })
@@ -1559,6 +1575,7 @@ describe('App Engine DJ cues', () => {
         remove: vi.fn(),
         accept: vi.fn(),
         replace: async () => true,
+        reviewAudio: async () => true,
         onChanged: () => () => {},
       },
       cues: {
@@ -1642,6 +1659,7 @@ describe('App Engine DJ cues', () => {
       remove: vi.fn(),
       accept: vi.fn(),
       replace: async () => true,
+      reviewAudio: async () => true,
       onChanged: () => () => {},
     },
   })
@@ -8863,7 +8881,7 @@ describe('App source playlists', () => {
           liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
             Object.fromEntries(ids.map((id) => [id, { cues: [], fingerprint: 'f0' }])),
           ),
-          save: vi.fn(async () => {}),
+          save: vi.fn(async () => ({ skipped: [] })),
           saveComments,
         },
         onCueProfileChanged: () => () => {},
@@ -8928,7 +8946,7 @@ describe('App source playlists', () => {
           liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
             Object.fromEntries(ids.map((id) => [id, { cues: [], fingerprint: 'f0' }])),
           ),
-          save: vi.fn(async () => {}),
+          save: vi.fn(async () => ({ skipped: [] })),
           saveComments,
         },
         onCueProfileChanged: () => () => {},
@@ -8995,7 +9013,7 @@ describe('App source playlists', () => {
           liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
             Object.fromEntries(ids.map((id) => [id, { cues: [], fingerprint: 'f0' }])),
           ),
-          save: vi.fn(async () => {}),
+          save: vi.fn(async () => ({ skipped: [] })),
         },
         onCueProfileChanged: () => () => {},
         getSettings: vi
@@ -10683,6 +10701,7 @@ describe('App source playlists', () => {
           add: vi.fn(),
           remove: vi.fn(),
           accept: vi.fn(),
+          reviewAudio: async () => true,
           onChanged: () => () => {},
         },
         dj: reviewReads(),
@@ -10701,6 +10720,51 @@ describe('App source playlists', () => {
       fireEvent.click(screen.getByTestId('source-node-h'))
       await waitFor(() => expect(screen.getAllByTestId('track-row').length).toBeGreaterThan(0))
       expect(screen.queryByTestId('grid-review-pill')).not.toBeInTheDocument()
+    })
+
+    // Opening a list reads nothing per row: what To review says of a track analysed on another
+    // audio is its stored entry, rewritten where the track is read anyway.
+    it('reads no track to open To review, its set aside rows saying what their entries say', async () => {
+      const entry = (contentId: string, path: string, label: string, reason: object) => ({
+        collection: '',
+        contentId,
+        path,
+        label,
+        at: 1,
+        state: { kind: 'aside', reason },
+      })
+      const trackCues = vi.fn(async () => null)
+      await openFactory({
+        gridReviews: {
+          list: vi.fn().mockResolvedValue({
+            entries: [
+              entry('r1', '/m/a.wav', 'Alpha', { kind: 'otherAudio' }),
+              entry('r3', '/m/c.wav', 'Charlie', {
+                kind: 'tempo',
+                heardBpm: 138,
+                programBpm: 146.2,
+              }),
+            ],
+            accepted: {},
+          }),
+          add: vi.fn(),
+          remove: vi.fn(),
+          accept: vi.fn(),
+          reviewAudio: async () => true,
+          onChanged: () => () => {},
+        },
+        cues: { trackCues },
+        dj: reviewReads(),
+      })
+      fireEvent.click(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`))
+      await waitFor(() => expect(screen.getAllByTestId('grid-review-pill')).toHaveLength(2))
+      const [alpha, charlie] = screen.getAllByTestId('track-row')
+      expect(within(alpha).getByTestId('grid-review-pill')).toHaveAccessibleName(
+        'rekordbox analysed other audio. Analyse it again there.',
+      )
+      expect(within(charlie).getByTestId('grid-review-pill')).toHaveTextContent('tempo')
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      expect(trackCues).not.toHaveBeenCalled()
     })
 
     // Inside To review the selected tracks are the ones Surco asks about: the block answers
@@ -10734,6 +10798,7 @@ describe('App source playlists', () => {
           add: vi.fn(),
           remove: vi.fn(),
           accept: vi.fn(),
+          reviewAudio: async () => true,
           onChanged: () => () => {},
         },
         dj: reviewReads(),
@@ -19405,11 +19470,15 @@ describe('App player mode', () => {
 
     it('compares every row with A and lists the best ones first without hiding any', async () => {
       await loadedOnA()
-      await waitFor(() => expect(screen.getAllByTestId('row-key-fit')).toHaveLength(3))
+      await waitFor(() =>
+        expect(screen.getAllByTestId('track-key').filter((pill) => pill.dataset.fit)).toHaveLength(
+          3,
+        ),
+      )
       expect(screen.queryByTestId('filter-key-fits')).toBeNull()
       expect(screen.queryByTestId('filter-bpm-near')).toBeNull()
       await waitFor(() => expect(titles()).toEqual(['c', 'b', 'a']))
-      expect(screen.getAllByTestId('row-key-fit').map((dot) => dot.dataset.fit)).toEqual([
+      expect(screen.getAllByTestId('track-key').map((pill) => pill.dataset.fit)).toEqual([
         'fits',
         'clashes',
         'fits',
@@ -19626,7 +19695,11 @@ describe('App player mode', () => {
       fireEvent.click(screen.getByTestId('list-column-title'))
       await waitFor(() => expect(titles()).toEqual(['a', 'b', 'c']))
       fireEvent.click(rowMenuItem(1, 'load-a'))
-      await waitFor(() => expect(screen.getAllByTestId('row-key-fit')).toHaveLength(3))
+      await waitFor(() =>
+        expect(screen.getAllByTestId('track-key').filter((pill) => pill.dataset.fit)).toHaveLength(
+          3,
+        ),
+      )
       expect(screen.getByTestId('list-column-title')).toHaveAttribute('aria-sort', 'ascending')
       expect(titles()).toEqual(['a', 'b', 'c'])
     })
@@ -27942,7 +28015,8 @@ describe('App Similar to list', () => {
 
   // The view's rows are a ranking of the whole collection, so the playlist's link ids are not
   // theirs: the numbers only count the ranking, and Renumerar says the list cannot be reordered
-  // and sends nothing.
+  // and sends nothing. Alpha, the track the ranking starts from, is on deck A, so its row wears
+  // the deck's letter in place of its number like every row on a deck.
   it('counts the ranking and cannot renumber in the player while the view is open', async () => {
     similarApi()
     await openSaturday()
@@ -27950,8 +28024,9 @@ describe('App Similar to list', () => {
     await waitFor(() => expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie']))
     fireEvent.click(screen.getByTestId('player-switch-player'))
     await screen.findByTestId('list-columns')
+    expect(screen.getAllByTestId('track-row')[0]).toHaveAttribute('data-on-deck', 'a')
     expect(screen.getAllByTestId('list-position').map((c) => c.textContent)).toEqual([
-      '1',
+      'A',
       '2',
       '3',
       '4',

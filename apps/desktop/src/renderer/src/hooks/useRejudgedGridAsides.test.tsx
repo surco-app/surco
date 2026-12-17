@@ -49,7 +49,12 @@ const ENTRY: GridReviewEntry = {
   state: { kind: 'aside', reason: { kind: 'noBetter', beforeMs: 30, afterMs: 30 } },
 }
 
-function sweep(old: (beats: number[]) => GridAudit, renewed: (beats: number[]) => GridAudit) {
+function sweep(
+  old: (beats: number[]) => GridAudit,
+  renewed: (beats: number[]) => GridAudit,
+  entry: GridReviewEntry = ENTRY,
+  lengths: Partial<TrackCues> = {},
+) {
   const renewing: (() => void)[] = []
   const gridAudit = vi.fn<Api['cues']['gridAudit']>(async (_id, beats, priority) =>
     priority === 'renew'
@@ -59,16 +64,17 @@ function sweep(old: (beats: number[]) => GridAudit, renewed: (beats: number[]) =
   const replace = vi.fn<Api['gridReviews']['replace']>(async () => true)
   installApi({
     cues: {
-      trackCues: async (id) => readOn(id),
+      trackCues: async (id) => ({ ...readOn(id), ...lengths }),
       queued: async () => null,
       gridAudit,
     },
     gridReviews: {
-      list: async () => ({ entries: [structuredClone(ENTRY)], accepted: {} }),
+      list: async () => ({ entries: [structuredClone(entry)], accepted: {} }),
       add: async () => true,
       remove: async () => true,
       accept: async () => true,
       replace,
+      reviewAudio: async () => true,
       onChanged: () => () => {},
     },
   })
@@ -76,7 +82,7 @@ function sweep(old: (beats: number[]) => GridAudit, renewed: (beats: number[]) =
   const wrapper = ({ children }: { children: React.ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   )
-  const reviews = { entries: [ENTRY], accepted: new Map<string, string>() }
+  const reviews = { entries: [entry], accepted: new Map<string, string>() }
   renderHook(
     () => {
       useGridChecks([['t2', '102']], true)
@@ -105,5 +111,38 @@ describe('useRejudgedGridAsides', () => {
     renewing[0]()
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(replace).not.toHaveBeenCalled()
+  })
+
+  // Analysed again in the program, the track reads with both lengths in agreement: the one
+  // thing its entry asked for is done.
+  const OTHER: GridReviewEntry = {
+    ...ENTRY,
+    state: { kind: 'aside', reason: { kind: 'otherAudio' } },
+  }
+
+  it('takes out a track set aside for another audio once it is heard with both lengths agreeing', async () => {
+    const { renewing, replace } = sweep(offBy(30), offBy(30), OTHER, {
+      analysisMs: DURATION_MS,
+      fileMs: DURATION_MS + 40,
+    })
+    await waitFor(() => expect(renewing).toHaveLength(1))
+    renewing[0]()
+    await waitFor(() => expect(replace).toHaveBeenCalledWith(OTHER, null))
+  })
+
+  it('keeps it while the length of the file is unknown', async () => {
+    const { renewing, replace } = sweep(offBy(30), offBy(30), OTHER, { analysisMs: DURATION_MS })
+    await waitFor(() => expect(renewing).toHaveLength(1))
+    renewing[0]()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(replace).not.toHaveBeenCalled()
+  })
+
+  it('turns a track set aside for another reason into other audio once the sweep tells it apart', async () => {
+    const { replace } = sweep(offBy(30), offBy(30), ENTRY, {
+      analysisMs: DURATION_MS,
+      fileMs: DURATION_MS * 1.06,
+    })
+    await waitFor(() => expect(replace).toHaveBeenCalledWith(ENTRY, OTHER))
   })
 })

@@ -82,6 +82,7 @@ function setup(
   queued: Record<string, QueuedCues> = {},
   save = vi.fn<Api['cues']['save']>(async (reqs) => {
     for (const { contentId } of reqs) reads[contentId] = backRead(contentId)
+    return { skipped: [] }
   }),
 ) {
   const undo = vi.fn<Api['cues']['undo']>(async () => {})
@@ -200,6 +201,7 @@ describe('putting back the grids Surco saved', () => {
     })
     expect(save).toHaveBeenCalledTimes(1)
     const reqs = save.mock.calls[0][0]
+    expect(save.mock.calls[0][1]).toEqual({ restores: true })
     expect(reqs.map((r) => r.contentId)).toEqual(['201', '202'])
     expect(reqs[0].grid).toEqual(OLD)
     expect(reqs[0].gridFingerprint).toBe('g-after')
@@ -264,6 +266,7 @@ describe('putting back the grids Surco saved', () => {
     const refused = vi.fn<Api['cues']['save']>(async (reqs) => {
       for (const { contentId } of reqs)
         if (contentId === '202') reads[contentId] = backRead(contentId)
+      return { skipped: [] }
     })
     const reads = { '201': leftRead('201'), '202': leftRead('202') }
     const { client } = setup(reads, {}, refused)
@@ -279,6 +282,7 @@ describe('putting back the grids Surco saved', () => {
     const reads: Record<string, TrackCues> = { '201': leftRead('201') }
     const gone = vi.fn<Api['cues']['save']>(async () => {
       delete reads['201']
+      return { skipped: [] }
     })
     const { client } = setup(reads, {}, gone)
     expect(await putGridsBack(client, settings, all, [itemOf('201')])).toEqual({

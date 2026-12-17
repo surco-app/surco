@@ -28,6 +28,7 @@ const storeApi = (over: Partial<Api['gridReviews']>): Api['gridReviews'] => ({
   remove: async () => true,
   accept: async () => true,
   replace: async () => true,
+  reviewAudio: async () => true,
   onChanged: () => () => {},
   ...over,
 })

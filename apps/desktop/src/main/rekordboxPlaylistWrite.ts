@@ -6,8 +6,8 @@ import {
   type CueChangeSet,
   diffCues,
   flowOutcome,
+  hotCuesFit,
   isEmptyChange,
-  MAX_HOT_CUES,
   validWantedSet,
   type WantedCue,
 } from '../shared/cueRules'
@@ -435,7 +435,7 @@ function planCuesOp(probe: Db, op: CuesOp, shareDir: string): Plan {
     log.warn(`rekordbox cues: refused the queued set for ${op.contentId} (${valid.reason})`)
     return changed('cues-invalid')
   }
-  if (wanted.filter((c) => c.kind !== 0).length > MAX_HOT_CUES) return changed('cues-too-many')
+  if (!hotCuesFit(wanted, live.cues)) return changed('cues-too-many')
   const cues = diffCues(live.cues, wanted)
   if (!op.grid || !anlz || !read) {
     if (isEmptyChange(cues))

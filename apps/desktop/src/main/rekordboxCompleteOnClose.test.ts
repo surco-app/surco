@@ -197,14 +197,19 @@ describe('completeOnClose', () => {
   it('queues the completion of the collection it reads when the option is on', async () => {
     const path = await collection()
     const q = queue()
-    completeOnClose({ enabled: () => true, collection: () => path, queue: q, flow: () => MY_FLOW })
+    await completeOnClose({
+      enabled: () => true,
+      collection: () => path,
+      queue: q,
+      flow: () => MY_FLOW,
+    })
     expect(q.enqueue).toHaveBeenCalledWith([expect.objectContaining({ contentId: '101' })])
   })
 
   it('queues the set of the flow it is given, not the fixed one', async () => {
     const path = await collection()
     const q = queue()
-    completeOnClose({
+    await completeOnClose({
       enabled: () => true,
       collection: () => path,
       queue: q,
@@ -232,7 +237,12 @@ describe('completeOnClose', () => {
       fingerprint: '11|0|128000|',
     }
     const q = queue(EMPTY, { '101': mine })
-    completeOnClose({ enabled: () => true, collection: () => path, queue: q, flow: () => MY_FLOW })
+    await completeOnClose({
+      enabled: () => true,
+      collection: () => path,
+      queue: q,
+      flow: () => MY_FLOW,
+    })
     expect(q.enqueue).not.toHaveBeenCalled()
   })
 
@@ -241,7 +251,7 @@ describe('completeOnClose', () => {
   it('leaves alone a track the DJ holds unsaved cues for in Surco', async () => {
     const path = await collection()
     const q = queue()
-    completeOnClose({
+    await completeOnClose({
       enabled: () => true,
       collection: () => path,
       queue: q,
@@ -251,10 +261,32 @@ describe('completeOnClose', () => {
     expect(q.enqueue).not.toHaveBeenCalled()
   })
 
+  // rekordbox's phrases and grid on that row are another audio's: a flow laid on them puts the
+  // DJ's hot cues where this file has no such moment.
+  it('writes no flow onto a track whose analysis is of another audio', async () => {
+    const path = await collection()
+    const q = queue()
+    const otherAudio = vi.fn(async (_ids: string[]) => new Set(['101']))
+    await completeOnClose({
+      enabled: () => true,
+      collection: () => path,
+      queue: q,
+      flow: () => MY_FLOW,
+      otherAudio,
+    })
+    expect(otherAudio).toHaveBeenCalledWith(['101'])
+    expect(q.enqueue).not.toHaveBeenCalled()
+  })
+
   it('adds nothing to a halted queue, whose next write would replace the only good backup', async () => {
     const path = await collection()
     const q = queue({ ...EMPTY, halted: true })
-    completeOnClose({ enabled: () => true, collection: () => path, queue: q, flow: () => MY_FLOW })
+    await completeOnClose({
+      enabled: () => true,
+      collection: () => path,
+      queue: q,
+      flow: () => MY_FLOW,
+    })
     expect(q.enqueue).not.toHaveBeenCalled()
   })
 
@@ -263,21 +295,36 @@ describe('completeOnClose', () => {
   it('completes the collection in use while another collection has changes waiting', async () => {
     const path = await collection()
     const q = queue({ ...EMPTY, elsewhere: 3 })
-    completeOnClose({ enabled: () => true, collection: () => path, queue: q, flow: () => MY_FLOW })
+    await completeOnClose({
+      enabled: () => true,
+      collection: () => path,
+      queue: q,
+      flow: () => MY_FLOW,
+    })
     expect(q.enqueue).toHaveBeenCalledWith([expect.objectContaining({ contentId: '101' })])
   })
 
   it('does nothing when the option is off, which is the default', async () => {
     const path = await collection()
     const q = queue()
-    completeOnClose({ enabled: () => false, collection: () => path, queue: q, flow: () => MY_FLOW })
+    await completeOnClose({
+      enabled: () => false,
+      collection: () => path,
+      queue: q,
+      flow: () => MY_FLOW,
+    })
     expect(q.enqueue).not.toHaveBeenCalled()
   })
 
-  it('does nothing without a collection and survives one that cannot be opened', () => {
+  it('does nothing without a collection and survives one that cannot be opened', async () => {
     const q = queue()
-    completeOnClose({ enabled: () => true, collection: () => '', queue: q, flow: () => MY_FLOW })
-    completeOnClose({
+    await completeOnClose({
+      enabled: () => true,
+      collection: () => '',
+      queue: q,
+      flow: () => MY_FLOW,
+    })
+    await completeOnClose({
       enabled: () => true,
       collection: () => join(tmpdir(), 'surco-missing', 'master.db'),
       queue: q,

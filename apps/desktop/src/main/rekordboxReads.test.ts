@@ -52,6 +52,7 @@ describe('runRekordboxRead', () => {
       ['freePlaylistIds', { count: 2, avoid: ['555'] }],
       ['queueView', { ops: [], revision: 0, ask: { kind: 'tree' } }],
       ['track', { file: FILE, resolve: false, quiet: true }],
+      ['analysisPathsOfFiles', { files: [FILE], resolve: false }],
     ]
     for (const [name, arg] of reads) {
       const answer = runRekordboxRead(path, undefined, name, arg as never)
@@ -91,6 +92,42 @@ describe('runRekordboxRead', () => {
     )
     db.close()
     expect(runRekordboxRead(path, undefined, 'track', lookup)).toBeNull()
+  })
+
+  // The rise of every row of a list is looked up at once, so each file keeps its own answer.
+  it('tells the analysis of each file of a list, and nothing for a file it does not hold', async () => {
+    const path = await collection()
+    expect(
+      runRekordboxRead(path, undefined, 'analysisPathsOfFiles', { files: [FILE], resolve: false }),
+    ).toEqual([null])
+    const db = openRekordboxDb(path)
+    if (!db) throw new Error('did not open')
+    db.prepare('UPDATE djmdContent SET AnalysisDataPath = ? WHERE FileNameL = ?').run(
+      '/PIONEER/USBANLZ/a/b/ANLZ0000.DAT',
+      'Night Train.aiff',
+    )
+    db.close()
+    const files = ['/Volumes/Public/Music/Nowhere.aiff', FILE]
+    expect(
+      runRekordboxRead(path, undefined, 'analysisPathsOfFiles', { files, resolve: false }),
+    ).toEqual([null, '/PIONEER/USBANLZ/a/b/ANLZ0000.DAT'])
+  })
+
+  // Which of two rows holds the file's own analysis is not known, so neither is taken.
+  it('tells no analysis for a file the collection holds twice', async () => {
+    const path = await collection()
+    const db = openRekordboxDb(path)
+    if (!db) throw new Error('did not open')
+    db.prepare('UPDATE djmdContent SET AnalysisDataPath = ?').run(
+      '/PIONEER/USBANLZ/a/b/ANLZ0000.DAT',
+    )
+    db.prepare(
+      'UPDATE djmdContent SET FolderPath = ?, FileNameL = ? WHERE ID = (SELECT ID FROM djmdContent WHERE FileNameL <> ? LIMIT 1)',
+    ).run(FILE, 'Night Train.aiff', 'Night Train.aiff')
+    db.close()
+    expect(
+      runRekordboxRead(path, undefined, 'analysisPathsOfFiles', { files: [FILE], resolve: false }),
+    ).toEqual([null])
   })
 
   it('answers the empty read without a collection, the normal case for a DJ who does not use rekordbox', () => {

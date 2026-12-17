@@ -1,3 +1,4 @@
+import { measureOtherAudio, type OtherAudioShift } from '../shared/analysisShift'
 import { autoCue, type TasteTrack, type TunedTaste } from '../shared/autoCue'
 import type { ReplaceShift } from '../shared/replaceShift'
 import type { BpmResult, KeyResult, TrackCues, TrackMetadata } from '../shared/types'
@@ -197,6 +198,8 @@ export type WorkerJob =
   | { type: 'tuneDrops'; tracks: TasteTrack[] }
   | { type: 'replaceShift'; head: ReplaceWindow | null; tail: ReplaceWindow | null }
   | { type: 'masterShift'; old: Float32Array; current: Float32Array }
+  // Up to 135 ms on a 10 min track under load, over the 100 ms the main process may block.
+  | { type: 'analysisShift'; was: Uint16Array; now: Uint16Array }
 
 export type WorkerJobResult =
   | Record<string, TrackCues | null>
@@ -226,6 +229,7 @@ export type WorkerJobResult =
   | Float32Array
   | OwnAnalysisRun
   | TraktorBatchPlan
+  | OtherAudioShift
 
 export function runWorkerJob(job: WorkerJob): WorkerJobResult | Promise<WorkerJobResult> {
   switch (job.type) {
@@ -294,6 +298,8 @@ export function runWorkerJob(job: WorkerJob): WorkerJobResult | Promise<WorkerJo
       return replaceShiftOf(job.head, job.tail)
     case 'masterShift':
       return masterShiftOf(job.old, job.current)
+    case 'analysisShift':
+      return measureOtherAudio(job.was, job.now)
     case 'clicks':
       return detectClicks(job.pcm, job.sampleRate)
     case 'waveformPeaks':

@@ -1,3 +1,4 @@
+import type { OtherAudioFormat, OtherAudioPiece } from './analysisShift'
 import type { BackupPolicy } from './backupPolicy'
 import type { CueFlow, FlowPhrase, PhraseSection } from './cueFlows'
 import type { CueGridTolerance } from './cueGrid'
@@ -1317,6 +1318,10 @@ export interface RowWaveRequest {
   analysisPath?: string
 }
 
+export interface RiseRequest extends RowWaveRequest {
+  bpm: number
+}
+
 // One row of a playlist, in the playlist's own order. A separator is a placeholder file the
 // DJ drops between blocks (measured: one blank 1 s MP3 linked 345 times), kept so the list
 // can draw the break but never loaded as a track. A null path is a row with no file
@@ -2170,6 +2175,14 @@ export interface TrackCues {
   // the silence before it.
   soundFromMs?: number
   durationMs: number
+  // How long the audio the program analysed was, told by its analysis alone, and how long the
+  // file is as Surco decoded it. Apart, the analysis is of another audio (otherAudio.ts).
+  analysisMs?: number
+  fileMs?: number
+  // Each format sits its own few frames apart from its analysis (analysisShift.ts). It is the
+  // format only as far as this read's verdict needs it: an ALAC whose lengths both bands judge
+  // alike reads 'aac'. Not to be held against the lengths of another read.
+  format?: OtherAudioFormat
   fingerprint: string
   gridFingerprint: string
   clockLeadMs?: number | null
@@ -2192,6 +2205,7 @@ export interface QueuedCues {
   fingerprint: string
   grid?: EditableGrid
   gridFingerprint?: string
+  relocated?: OtherAudioPiece[]
 }
 
 export interface SaveCuesRequest {
@@ -2207,6 +2221,8 @@ export interface SaveCuesRequest {
   // the program has it, it is taken as reviewed there. Riding on the request, it waits in the
   // queue with it and goes when a later save of the track replaces it.
   handGridIn?: string
+  // The draft was moved onto today's audio from an analysis of another one.
+  relocated?: OtherAudioPiece[]
 }
 
 export interface SaveCommentRequest {

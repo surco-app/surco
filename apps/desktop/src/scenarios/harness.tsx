@@ -593,6 +593,8 @@ function libraryHost(errors: string[]): LibraryHost {
     },
     rekordboxHeld: () => false,
     provisional: { add: () => {} },
+    review: { add: () => {}, list: () => [] },
+    rekordboxWitnessed: () => {},
   }
 }
 
@@ -1077,6 +1079,7 @@ function wiredCues(): CuesApi {
     silentCues: async () => ({}),
     waveDetail: async () => null,
     waveFine: () => notWiredCues('waveFine'),
+    analysisShift: async () => null,
     dropInput: async () => null,
     twins: () => notWiredCues('twins'),
     auditionLead: async () => 0,
@@ -1086,7 +1089,7 @@ function wiredCues(): CuesApi {
     gridAudit: () => notWiredCues('gridAudit'),
     queued: async () => null,
     undo: async () => {},
-    save: async () => {},
+    save: async () => ({ skipped: [] }),
     settle: async () => {},
     saveComments: async () => ({ failed: [], unwritten: [] }),
     cancelComments: async () => {},
@@ -1182,6 +1185,7 @@ function scenarioApi(
       add: async () => true,
       remove: async () => true,
       accept: async () => true,
+      reviewAudio: async () => true,
       replace: async () => true,
       onChanged: () => () => {},
     },

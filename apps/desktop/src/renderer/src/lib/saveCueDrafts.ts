@@ -1,7 +1,9 @@
 import type { QueryClient } from '@tanstack/react-query'
 import type { CueDraft } from '../../../shared/cueDraft'
 import { type DjProgram, programOf } from '../../../shared/djProgram'
+import { analysedOtherAudio } from '../../../shared/otherAudio'
 import type { SaveCuesRequest } from '../../../shared/types'
+import { trackCuesQuery } from '../hooks/useTrackCues'
 import { askToApply } from './appliesLater'
 import { askTraktorCanSave } from './askTraktorCanSave'
 import { forgetStaleDrafts } from './cueDrafts'
@@ -18,6 +20,7 @@ import { type TwinSettings, twinPlansOf } from './cueTwins'
 import { forgetGridReviews } from './forgetGridReviews'
 import type { CollectionSettings } from './gridCollection'
 import { markHandGrids } from './handGrid'
+import { heldOnShiftedAudio, type ShiftedRead } from './shiftedAudioHeld'
 
 export type CueDraftsSaved =
   | { ok: true; mine: SaveCuesRequest[]; draftOf: (contentId: string) => CueDraft | undefined }
@@ -28,12 +31,34 @@ export type CueDraftsSaved =
 // cannot take now fails the whole save before anything is written, so every draft stays.
 // `answered: false` for a save Surco makes by itself: the DJ decided nothing about the cues,
 // so the suggested ones must still come. Told track by track when one save carries both.
+// A draft kept from before its track was told apart sits on the grid and phrases of another
+// audio: a save of everything pending leaves it unsaved rather than write it into that analysis.
+// Told by the reads already taken, the editor's and the list's, so it reads nothing.
+export function readsOtherAudio(client: QueryClient, contentId: string): boolean {
+  return client
+    .getQueriesData<ShiftedRead | null>({ queryKey: trackCuesQuery(contentId).queryKey })
+    .some(([, read]) => !!read && analysedOtherAudio(read))
+}
+
+// What Surco would write by itself (a batch's save, a flow carried onto a twin) also waits on an
+// analysis a few frames off its file until the DJ relocates or reviews it. What the DJ saves of
+// his own goes through: he placed it by ear on today's audio, and the cues he did not touch stay
+// as the program has them.
+export function surcoLeavesAlone(client: QueryClient, contentId: string): boolean {
+  return (
+    readsOtherAudio(client, contentId) ||
+    client
+      .getQueriesData<ShiftedRead | null>({ queryKey: trackCuesQuery(contentId).queryKey })
+      .some(([, read]) => !!read && heldOnShiftedAudio(client, contentId, read))
+  )
+}
+
 export async function saveCueDrafts(
   client: QueryClient,
   settings: TwinSettings & CollectionSettings,
   pick: (contentId: string) => boolean,
   savable: (contentId: string) => boolean,
-  opts: { answered?: boolean | ((contentId: string) => boolean) } = {},
+  opts: { answered?: boolean | ((contentId: string) => boolean); restores?: boolean } = {},
 ): Promise<CueDraftsSaved | null> {
   await forgetStaleDrafts(client)
   const mine = draftsToSave().filter((r) => pick(r.contentId))
@@ -53,32 +78,45 @@ export async function saveCueDrafts(
   const reqs = markHandGrids(
     [
       ...mine,
-      ...others.flatMap((p) => (p.status === 'planned' && savable(p.contentId) ? [p.request] : [])),
+      // A twin analysed on another audio would get the flow on that audio's breaks.
+      ...others.flatMap((p) =>
+        p.status === 'planned' && savable(p.contentId) && !surcoLeavesAlone(client, p.contentId)
+          ? [p.request]
+          : [],
+      ),
     ],
     settings,
     (id) => (mineIds.has(id) && isAnswered(id) ? sent.get(id) : undefined),
   )
   const programs = programsOfSave(reqs)
+  const restores = opts.restores ? { restores: true } : undefined
+  let skipped = new Set<string>()
   const saved = await askToApply(programs)
-    .then(() => window.api.cues.save(reqs))
+    .then(() => window.api.cues.save(reqs, restores))
     .then(
-      () => true,
+      (result) => {
+        skipped = new Set(result.skipped)
+        return true
+      },
       () => false,
     )
   if (!saved) return programs.length === 1 ? { ok: false, program: programs[0] } : { ok: false }
+  // Read again, a track main turned away shows the notice that says why it was not written.
+  for (const id of skipped) void client.invalidateQueries({ queryKey: trackCuesQuery(id).queryKey })
   void recordCueEdits(
     client,
     [...sent]
-      .filter(([contentId]) => mineIds.has(contentId))
+      .filter(([contentId]) => mineIds.has(contentId) && !skipped.has(contentId))
       .map(([contentId, draft]) => ({ contentId, draft })),
   )
   // A track edited again while the save ran, or a twin the DJ started editing meanwhile,
   // keeps its draft and stays unanswered: its pending cues are not what was written. One
   // whose draft was discarded meanwhile has no other cues than the written ones.
   const now = new Map(keptDrafts().map((d) => [d.contentId, d.draft]))
+  // A track main turned away was not written, and keeps its draft.
   const settled = reqs
     .map((r) => r.contentId)
-    .filter((id) => !now.has(id) || now.get(id) === sent.get(id))
+    .filter((id) => !skipped.has(id) && (!now.has(id) || now.get(id) === sent.get(id)))
   for (const id of settled) if (isAnswered(id)) keepAutoMarkAnswered(id)
   // The DJ's save of a track is their look at it, grid included: what Surco adjusted or set
   // aside there is answered, as from the editor. Not a twin's, written with nobody looking.
@@ -87,7 +125,11 @@ export async function saveCueDrafts(
   if (looked.length > 0)
     forgetGridReviews(client, settings, looked).catch((error) => window.api.logError(String(error)))
   forgetDrafts(settled)
-  return { ok: true, mine, draftOf: (contentId) => sent.get(contentId) }
+  return {
+    ok: true,
+    mine: mine.filter((r) => !skipped.has(r.contentId)),
+    draftOf: (contentId) => sent.get(contentId),
+  }
 }
 
 export type CueDraftsSaveAll = { ok: true } | { ok: false; program?: DjProgram }
@@ -133,8 +175,10 @@ async function saveAll(
     const saved = await saveCueDrafts(
       client,
       settings,
-      () => true,
-      (contentId) => canSave || cueProgramOf(contentId).collectionGate === null,
+      (contentId) => !readsOtherAudio(client, contentId),
+      (contentId) =>
+        (canSave || cueProgramOf(contentId).collectionGate === null) &&
+        !readsOtherAudio(client, contentId),
     )
     if (!saved || saved.ok) return { ok: true }
     return saved

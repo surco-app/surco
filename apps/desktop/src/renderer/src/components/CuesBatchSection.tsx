@@ -36,7 +36,7 @@ import {
   recountedComments,
   type SavedCues,
 } from '../lib/phraseCountBatch'
-import { saveCueDrafts } from '../lib/saveCueDrafts'
+import { readsOtherAudio, saveCueDrafts } from '../lib/saveCueDrafts'
 import { useAppSettings } from '../lib/settingsContext'
 import type { AutoMarkKind } from '../lib/triage'
 import { saveAllKey } from './CuesSection'
@@ -78,6 +78,7 @@ export function CuesBatchSection({
   onShowBadGrid,
   onShowMarked,
   onShowGridReview,
+  gridReviewComing,
   onOpenGridTrack,
   inReview,
   onPhrases,
@@ -94,6 +95,7 @@ export function CuesBatchSection({
   onShowBadGrid: () => void
   onShowMarked: (kind: AutoMarkKind) => void
   onShowGridReview?: () => void
+  gridReviewComing?: boolean
   onOpenGridTrack?: (contentId: string) => void
   inReview: boolean
   onPhrases: (
@@ -182,12 +184,17 @@ export function CuesBatchSection({
         )
       setCommentsFailed(!result ? 'rekordbox' : result.failed.length || null)
       if (!result) return
+      // failed and unwritten name files; skipped names the tracks main told as analysed on
+      // another audio, of which nothing was written.
       const pending = new Set([...result.failed, ...result.unwritten])
+      const refused = new Set(result.skipped)
+      const stays = (c: { path: string; contentId: string }) =>
+        pending.has(c.path) || refused.has(c.contentId)
       onCommentsSaved(
-        unsavedComments.filter((c) => !pending.has(c.path)),
+        unsavedComments.filter((c) => !stays(c)),
         toFile,
       )
-      setUnsavedComments(unsavedComments.filter((c) => pending.has(c.path)))
+      setUnsavedComments(unsavedComments.filter(stays))
     } finally {
       savingNow.current = false
       setProgress(null)
@@ -337,11 +344,13 @@ export function CuesBatchSection({
     setBusy(true)
     try {
       const wanted = new Set(ids)
+      const writable = (contentId: string) =>
+        savable(contentId) && !readsOtherAudio(queryClient, contentId)
       const done = await saveCueDrafts(
         queryClient,
         settings,
-        (contentId) => wanted.has(contentId) && savable(contentId),
-        savable,
+        (contentId) => wanted.has(contentId) && writable(contentId),
+        writable,
       )
       if (!done) return
       setSaveFailed(!done.ok)
@@ -700,6 +709,7 @@ export function CuesBatchSection({
         checkOf={gridCheckOf}
         onShowInList={onShowBadGrid}
         onShowReview={onShowGridReview}
+        reviewComing={gridReviewComing}
         onOpen={onOpenGridTrack}
         inReview={inReview}
       />

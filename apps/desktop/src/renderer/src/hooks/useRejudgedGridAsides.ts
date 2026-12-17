@@ -10,10 +10,10 @@ export function useRejudgedGridAsides(reviews: GridReviewsHere, toleranceMs: num
   latest.current = { reviews, toleranceMs }
   useEffect(
     () =>
-      onSweptGridCheck((contentId, check) => {
+      onSweptGridCheck((contentId, check, lengths) => {
         const { reviews, toleranceMs } = latest.current
         const entry = reviews.entries.find((e) => e.contentId === contentId)
-        if (entry) void rejudgeAside(entry, check, toleranceMs).catch(() => {})
+        if (entry) void rejudgeAside(entry, check, toleranceMs, lengths).catch(() => {})
       }),
     [],
   )

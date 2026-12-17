@@ -3,6 +3,7 @@ import { access, chmod, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { PairMeasure } from './duplicateReplace'
 import * as rekordboxDb from './rekordboxDb'
 import { openRekordboxDb } from './rekordboxDb'
 import { replaceRekordboxDuplicates } from './rekordboxDuplicates'
@@ -12,6 +13,7 @@ import {
   openEncrypted as open,
   rawKeyOf,
 } from './rekordboxDuplicatesFixture'
+import { repointTracks } from './rekordboxLibrary'
 
 vi.mock('./rekordboxProcess', () => ({ isRekordboxRunning: vi.fn(async () => false) }))
 
@@ -252,6 +254,46 @@ describe('replaceRekordboxDuplicates with both copies in the collection', () => 
   })
 })
 
+// Decoding both files costs seconds a pair: only a row rekordbox moves as a Replace needs it.
+describe('replaceRekordboxDuplicates taking the measure', () => {
+  const measure = () =>
+    vi.fn(
+      async (): Promise<PairMeasure> => ({
+        shift: { moved: 0 },
+        replaceAudio: { oldShiftMs: 0, newShiftMs: 0 },
+      }),
+    )
+
+  // rekordbox reads the kept file's length from its probe: counting its samples would be a
+  // whole decode for nothing.
+  it('measures the lone removed copy it moves, without counting its samples', async () => {
+    dbPath = await makeDb(false)
+    const taken = measure()
+    const samples = vi.fn(async () => 1)
+    await replaceRekordboxDuplicates(dbPath, [{ from: FROM, to: TO, measure: taken, samples }])
+    expect(taken).toHaveBeenCalledTimes(1)
+    expect(samples).not.toHaveBeenCalled()
+  })
+
+  it('measures nothing when both copies are in the collection', async () => {
+    dbPath = await makeDb()
+    const taken = measure()
+    const [r] = await replaceRekordboxDuplicates(dbPath, [{ from: FROM, to: TO, measure: taken }])
+    expect(r).toEqual({ written: true, outcome: 'replaced' })
+    expect(taken).not.toHaveBeenCalled()
+  })
+
+  it('measures nothing for a copy the collection does not hold', async () => {
+    dbPath = await makeDb(false)
+    const taken = measure()
+    const [r] = await replaceRekordboxDuplicates(dbPath, [
+      { from: join(dir, 'elsewhere.aiff'), to: TO, measure: taken },
+    ])
+    expect(r).toEqual({ written: false, reason: 'no-match' })
+    expect(taken).not.toHaveBeenCalled()
+  })
+})
+
 describe('replaceRekordboxDuplicates with one copy in the collection', () => {
   // Repointing keeps the row, so its cues, playlists and history go with the kept file.
   it('repoints the removed copy at the kept file when only the removed one is there', async () => {
@@ -294,5 +336,101 @@ describe('replaceRekordboxDuplicates with one copy in the collection', () => {
     expect(r).toEqual({ written: false, reason: 'no-match' })
     expect(counter()).toBe(100)
     await expect(access(backupOf(dbPath, 'backup'))).rejects.toThrow()
+  })
+})
+
+// A removed copy can be another download, rip or master of the kept file: its row moves the
+// way a Replace moves it, by the measure replaceDuplicates took of both files.
+describe('replaceRekordboxDuplicates moving a lone removed copy like a Replace', () => {
+  const probe = {
+    properties: async () => ({ sampleRateHz: 44100, bitDepth: 16, channels: 2, bitrateKbps: null }),
+    duration: async () => 411.6,
+  }
+
+  beforeEach(async () => {
+    dbPath = await makeDb(false)
+    const db = open(dbPath)
+    for (const column of [
+      'InFrame INTEGER',
+      'InMpegFrame INTEGER',
+      'InMpegAbs INTEGER',
+      'OutMsec INTEGER DEFAULT -1',
+      'OutFrame INTEGER',
+      'OutMpegFrame INTEGER',
+      'OutMpegAbs INTEGER',
+    ])
+      db.exec(`ALTER TABLE djmdCue ADD COLUMN ${column}`)
+    for (const column of [
+      'AnalysisDataPath VARCHAR(255)',
+      'Analysed INTEGER',
+      'AnalysisUpdated INTEGER',
+      'CueUpdated VARCHAR(255)',
+      'BitRate INTEGER',
+      'BitDepth INTEGER',
+      'SampleRate INTEGER',
+      'Length INTEGER',
+    ])
+      db.exec(`ALTER TABLE djmdContent ADD COLUMN ${column}`)
+    db.exec(
+      `CREATE TABLE contentCue (ID VARCHAR(255), ContentID VARCHAR(255), Cues TEXT,
+        rb_local_usn BIGINT, updated_at DATETIME)`,
+    )
+    db.prepare(
+      `UPDATE djmdContent SET AnalysisDataPath = '/PIONEER/USBANLZ/1/a/ANLZ0000.DAT',
+         Analysed = 105, AnalysisUpdated = 1, Length = 389 WHERE ID = 'A'`,
+    ).run()
+    db.close()
+  })
+
+  const run = (measure: PairMeasure) =>
+    replaceRekordboxDuplicates(dbPath, [{ from: FROM, to: TO, measure: async () => measure }], {
+      repoint: (path, list) => repointTracks(path, list, { probe }),
+    })
+  const row = () =>
+    query<{ FolderPath: string; AnalysisDataPath: string; Analysed: number; Length: number }>(
+      `SELECT FolderPath, AnalysisDataPath, Analysed, Length FROM djmdContent WHERE ID = 'A'`,
+    )[0]
+  const cueMs = () =>
+    query<{ InMsec: number }>(`SELECT InMsec FROM djmdCue WHERE ID = 'c1'`)[0].InMsec
+  const SAME_SPOT = { oldShiftMs: 0, newShiftMs: 0 }
+  const CLEARED = { AnalysisDataPath: '', Analysed: 0 }
+
+  // The cues were set on the removed copy's audio, and its grid and waveform describe that
+  // file: rekordbox never analyses a repointed file by itself, so the analysis goes.
+  it('moves the cues by the measured shift and clears the analysis, with the kept file length', async () => {
+    const [r] = await run({ shift: { moved: 120 }, replaceAudio: SAME_SPOT })
+    expect(r).toEqual({ written: true, outcome: 'repointed' })
+    expect(cueMs()).toBe(1120)
+    expect(row()).toMatchObject({ FolderPath: TO, ...CLEARED, Length: 411 })
+  })
+
+  // A grid the DJ may have corrected by hand stays when the measure vouches for the same audio
+  // at the same spot of rekordbox's timeline.
+  it('keeps the analysis of a copy measured as the same audio', async () => {
+    await run({ shift: { moved: 0 }, replaceAudio: SAME_SPOT })
+    expect(cueMs()).toBe(1000)
+    expect(row()).toMatchObject({
+      FolderPath: TO,
+      AnalysisDataPath: '/PIONEER/USBANLZ/1/a/ANLZ0000.DAT',
+      Analysed: 105,
+      Length: 411,
+    })
+  })
+
+  // A LAME MP3 and the lossless master it came from measure 0 on ffmpeg's clock, yet rekordbox
+  // places the MP3's first sample 51 ms later: left there, every cue would sound late.
+  it("honours where rekordbox places each file's first sample", async () => {
+    await run({ shift: { moved: 0 }, replaceAudio: { oldShiftMs: 51, newShiftMs: 0 } })
+    expect(cueMs()).toBe(949)
+    expect(row()).toMatchObject(CLEARED)
+  })
+
+  // Auto never makes things worse: with no shift it can trust, no cue moves, and the kept
+  // file still gets its own analysis instead of the removed copy's.
+  it('moves the row with no cue moved and clears the analysis when the audio did not match', async () => {
+    const [r] = await run({ shift: { unmoved: 'noMatch' }, replaceAudio: SAME_SPOT })
+    expect(r).toEqual({ written: true, outcome: 'repointed' })
+    expect(cueMs()).toBe(1000)
+    expect(row()).toMatchObject({ FolderPath: TO, ...CLEARED, Length: 411 })
   })
 })

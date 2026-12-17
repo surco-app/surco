@@ -5,10 +5,10 @@ import {
   detectedBeatNear,
   downbeatAt,
   type EditableGrid,
-  type GridFit,
   editAt,
   editableGridOf,
   fitGrid,
+  type GridFit,
   gridBeats,
   gridFingerprint,
   gridOffsets,
@@ -1226,6 +1226,203 @@ describe('Auto on the fine measurements', () => {
       }
   }, 60000)
 
+  // Music After Death comes back 0.44 of a beat late after a pause: folded, the kicks after it
+  // read 26 ms before the line, and the zone Auto laid there sat on the off-beat hats.
+  it('lays the part after a jump of nearly half a beat on its kicks, whichever side the fit heard', () => {
+    const jump = 0.44 * (60000 / BPM)
+    for (const lineAfter of [false, true]) {
+      const phaseAt = (ms: number) => (ms < 130000 ? 0 : jump) - (lineAfter ? jump : 0)
+      const fit = fitOf([
+        ...fineEvery(1000, 120000, phaseAt),
+        ...fineEvery(140000, 378000, phaseAt),
+      ])
+      const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 + phaseAt(0) }, fit, 0, [], true)
+      for (const ms of [30000, 110000, 145000, 250000, 370000])
+        expect(
+          offAt(auto, ms, phaseAt(ms)),
+          `line after ${lineAfter} at ${ms}`,
+        ).toBeLessThanOrEqual(3)
+    }
+  })
+
+  // One tempo cannot follow both sides of that jump. Folded, the side 0.44 of a beat away read
+  // 26 ms off the line and leaned the tempo towards it, sliding the side it lays off its kicks
+  // towards the hats; it has to be left out, as any part a single tempo cannot follow.
+  it('keeps a one-tempo Auto on the kicks of the side it lays, never leaning it towards the side a jump of nearly half a beat away', () => {
+    const jump = 0.44 * (60000 / BPM)
+    const wobble = (ms: number) => (Math.round(ms / 1714) % 3) - 1
+    const phaseAt = (ms: number) => (ms < 130000 ? -jump : 0)
+    const fit = fitOf([
+      ...fineEvery(1000, 120000, (ms) => phaseAt(ms) + wobble(ms)),
+      ...fineEvery(140000, 378000, (ms) => phaseAt(ms) + wobble(ms) / 2),
+    ])
+    const once = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fit, 0, [], false)
+    for (const ms of [145000, 250000, 370000])
+      expect(offAt(once, ms, phaseAt(ms)), `at ${ms}`).toBeLessThanOrEqual(3)
+  })
+
+  // The owner's rule: a detector on the off-beat for stretches at the kicks' folded level still
+  // reads on the line. Kicks heard between two longer hat stretches, with no pause where the
+  // music could have jumped, must not be taken for hats and move a right grid half a beat.
+  it('leaves a grid on the kicks where the detector hears the hats around a stretch of kicks', () => {
+    const hats = 30000 / BPM
+    const read = (parts: [number, number][]) =>
+      fitOf(
+        parts
+          .flatMap(([phase, count]) => Array<number>(count).fill(phase))
+          .map((phase, i) => ({ ms: 1000 + i * 1714, firstMs: 100 + phase })),
+      )
+    const probes: [number, number][][] = [
+      [
+        [12, 30],
+        [hats, 25],
+        [0, 18],
+        [hats, 25],
+      ],
+      [
+        [15, 20],
+        [hats, 20],
+        [0, 15],
+        [hats, 20],
+        [15, 20],
+      ],
+    ]
+    for (const [p, parts] of probes.entries())
+      for (const zones of [false, true]) {
+        const fit = read(parts)
+        const auto = autoFitGrid({ bpm: BPM, anchorMs: 100 }, fit, 0, [], zones)
+        const end = fit.fine[fit.fine.length - 1].ms
+        for (const ms of [5000, end / 2, end - 2000])
+          expect(offAt(auto, ms, 0), `probe ${p}, zones ${zones}, at ${ms}`).toBeLessThanOrEqual(16)
+      }
+  })
+
+  // Owner's ruling 17/12: after a pause only a stretch as short as Music After Death's hats, six
+  // readings, is taken for the hats. Ten or twelve readings of kicks between hat stretches after
+  // a pause are the kicks, and a grid on them must stay there.
+  it('leaves a grid on the kicks where the detector hears the hats around longer kicks after a pause', () => {
+    const hats = 30000 / BPM
+    const PAUSE = Number.NaN
+    const read = (parts: [number, number][]) =>
+      fitOf(
+        parts
+          .flatMap(([phase, count]) => Array<number>(count).fill(phase))
+          .map((phase, i) => ({ ms: 1000 + i * 1714, firstMs: 100 + phase }))
+          .filter((p) => !Number.isNaN(p.firstMs)),
+      )
+    const probes: [number, number][][] = [
+      [
+        [15, 20],
+        [PAUSE, 8],
+        [hats, 20],
+        [0, 10],
+        [hats, 20],
+        [15, 20],
+      ],
+      [
+        [12, 30],
+        [PAUSE, 8],
+        [hats, 25],
+        [0, 12],
+        [hats, 25],
+      ],
+    ]
+    for (const [p, parts] of probes.entries())
+      for (const zones of [false, true]) {
+        const fit = read(parts)
+        const auto = autoFitGrid({ bpm: BPM, anchorMs: 100 }, fit, 0, [], zones)
+        for (const { ms } of fit.fine.filter((_, i) => i % 5 === 0))
+          expect(offAt(auto, ms, 0), `probe ${p}, zones ${zones}, at ${ms}`).toBeLessThanOrEqual(16)
+      }
+  })
+
+  // The accepted limit (owner, 17/12): six readings of kicks between hat runs of a jump's length
+  // after a pause read as Music After Death's hats do. With zones Auto lays the part after the
+  // pause on the hats; with one tempo it stays on the kicks of the longer side.
+  it('lays six readings of kicks between long hat runs after a pause on the hats, with zones only', () => {
+    const hats = 30000 / BPM
+    const parts: [number, number][] = [
+      [12, 30],
+      [Number.NaN, 8],
+      [hats, 25],
+      [0, 6],
+      [hats, 25],
+    ]
+    const fit = fitOf(
+      parts
+        .flatMap(([phase, count]) => Array<number>(count).fill(phase))
+        .map((phase, i) => ({ ms: 1000 + i * 1714, firstMs: 100 + phase }))
+        .filter((p) => !Number.isNaN(p.firstMs)),
+    )
+    const once = autoFitGrid({ bpm: BPM, anchorMs: 100 }, fit, 0, [], false)
+    const split = autoFitGrid({ bpm: BPM, anchorMs: 100 }, fit, 0, [], true)
+    for (const ms of [10000, 80000, 150000])
+      expect(offAt(once, ms, 12), `one tempo at ${ms}`).toBeLessThanOrEqual(1)
+    expect(offAt(split, 10000, 12)).toBeLessThanOrEqual(1)
+    for (const ms of [80000, 150000])
+      expect(offAt(split, ms, hats), `zones at ${ms}`).toBeLessThanOrEqual(1)
+  })
+
+  // The audit reads every eight beats and drops a window it is not sure of, so a run held for
+  // minutes after a jump often misses a reading; one missing reading is no silence.
+  it('opens the level a jump leaves though a reading of it is missing every few', () => {
+    const step = (8 * 60000) / BPM
+    const phaseAt = (ms: number) => (ms < 130000 ? 0 : 60)
+    const fine = Array.from({ length: Math.floor(377000 / step) }, (_, i) => 1000 + i * step)
+      .filter((ms) => ms < 120000 || ms > 140000)
+      .filter((ms, i) => ms < 130000 || i % 4 !== 3)
+      .map((ms) => ({ ms, firstMs: 100 + phaseAt(ms) }))
+    const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fitOf(fine), 0, [], true)
+    for (const ms of [30000, 110000, 145000, 250000, 370000])
+      expect(offAt(auto, ms, phaseAt(ms)), `at ${ms}`).toBeLessThanOrEqual(3)
+  })
+
+  // Two scraps of misreadings at one level with a silence between them span the 56 beats from
+  // first to last, but nothing was heard holding that level in between, so they open no zone.
+  it('opens no level for two scraps of stray readings at one level a silence apart', () => {
+    const at = (ms: number, phase: number) => ({ ms, firstMs: 100 + phase })
+    const fit = fitOf([
+      ...fineEvery(1000, 149000, () => 0),
+      at(150000, 60),
+      at(152000, 60),
+      at(154000, 60),
+      at(195000, 61),
+      at(197000, 61),
+      at(199000, 61),
+      ...fineEvery(200000, 378000, () => 0),
+    ])
+    const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fit, 0, [], true)
+    for (const ms of [100000, 152000, 175000, 197000, 250000])
+      expect(offAt(auto, ms, 0), `at ${ms}`).toBeLessThanOrEqual(3)
+  })
+
+  // A step past an eighth of a beat after a break: no reading after it carries on from one
+  // before, yet two minutes of readings that hold together are the music, not a misreading.
+  it('lays the part after a step past an eighth of a beat on its kicks when it holds for minutes', () => {
+    const phaseAt = (ms: number) => (ms < 130000 ? 0 : 60)
+    const fit = fitOf([...fineEvery(1000, 120000, phaseAt), ...fineEvery(140000, 378000, phaseAt)])
+    const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fit, 0, [], true)
+    for (const ms of [30000, 110000, 145000, 250000, 370000])
+      expect(offAt(auto, ms, phaseAt(ms)), `at ${ms}`).toBeLessThanOrEqual(3)
+  })
+
+  // Music After Death comes back after a 20 s pause 180 ms off, its first reading 6 ms past the
+  // rest. A step waited for the kicks to settle from that first reading, and the line bent
+  // through the pause instead, 25-37 ms off the last kicks before it. A first reading off the
+  // way a ramp takes is no ramp.
+  it('steps across a pause when only the first reading after it is still settling, off the way a ramp takes', () => {
+    const phaseAt = (ms: number) => (ms < 130000 ? 0 : 60)
+    const settling = [6, 0, 0, -2]
+    const after = fineEvery(140000, 378000, phaseAt).map((p, i) => ({
+      ...p,
+      firstMs: p.firstMs + (settling[i] ?? 0),
+    }))
+    const fit = fitOf([...fineEvery(1000, 120000, phaseAt), ...after])
+    const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fit, 0, [], true)
+    for (const ms of [100000, 116000, 119000, 150000, 250000])
+      expect(offAt(auto, ms, phaseAt(ms)), `at ${ms}`).toBeLessThanOrEqual(3)
+  })
+
   // Blackhole's master was spliced in a 23 s break: the kicks sit 13 ms later after it and
   // stay there. Bending through the break instead would leave the minute after it off the kick.
   it('steps at a splice hidden in a break when the kicks settle right after it', () => {
@@ -1296,5 +1493,93 @@ describe('autoFitGrid keeps the bar of the program grid', () => {
     expect(
       autoFitGrid(shiftGrid(program, -250), fit, 30000, kicks, true, null).anchorMs,
     ).toBeCloseTo(1200, 3)
+  })
+})
+
+describe('Auto on a track whose kicks come back 0.45 of a beat late after a pause', () => {
+  // Music After Death (Di Carlo Roller Mix): the fine readings of the real file, every four beats,
+  // as [first reading, readings in a row, ms from the line of one tempo]. The kicks sit 13-22 ms
+  // after the line until the pause at 2:25 and come back 180 ms later at 2:45, so they read near
+  // half a beat either side of the line; the hats are heard instead at 3:01-3:09.
+  const BPM = 150.98375194454513
+  const LINE_MS = 382.9054401909019
+  const P = 60000 / BPM
+  const READ: [number, number, number][] = [
+    [1, 14, 13.5],
+    [15, 13, 15.5],
+    [28, 5, 17.6],
+    [33, 1, 19.7],
+    [34, 1, 17.6],
+    [35, 5, 19.7],
+    [40, 4, -179],
+    [47, 2, 17.6],
+    [49, 23, 19.7],
+    [72, 1, 21.7],
+    [73, 1, 19.7],
+    [74, 3, 21.7],
+    [77, 2, 19.7],
+    [79, 10, 21.7],
+    [90, 1, 15.5],
+    [91, 1, 13.5],
+    [104, 1, -191.5],
+    [105, 2, -197.7],
+    [107, 1, 197.7],
+    [108, 5, -197.7],
+    [113, 1, -193.5],
+    [114, 6, 1],
+    [120, 2, -195.6],
+    [122, 2, 5.2],
+    [124, 1, -193.5],
+    [127, 1, -187.3],
+    [128, 1, -197.7],
+    [129, 3, -193.5],
+    [132, 6, -191.5],
+    [138, 3, -193.5],
+    [141, 1, -195.6],
+    [142, 6, -193.5],
+    [148, 10, -195.6],
+    [158, 1, -197.7],
+    [159, 1, -195.6],
+    [160, 3, -197.7],
+    [163, 3, 197.7],
+    [166, 1, -197.7],
+    [167, 2, 197.7],
+    [169, 2, -1],
+    [175, 1, 195.6],
+    [176, 2, 197.7],
+    [178, 2, 195.6],
+    [180, 2, 197.7],
+    [182, 6, 195.6],
+    [188, 5, 193.5],
+    [193, 7, 191.5],
+    [200, 5, 189.4],
+    [205, 4, 187.3],
+  ]
+  const fine = READ.flatMap(([from, count, d]) =>
+    Array.from({ length: count }, (_, i) => ({ ms: (from + i) * 4 * P, firstMs: LINE_MS + d })),
+  )
+  const fit = { bpm: BPM, firstMs: LINE_MS, fine }
+  const program = { bpm: 150.96, anchorMs: 75 }
+  const kicks = drawn(program, 335000)
+  const offKick = (grid: EditableGrid, ms: number, d: number) => {
+    const kick = LINE_MS + d + Math.round((ms - LINE_MS - d) / P) * P
+    return Math.min(...drawn(grid, 335000).map((b) => Math.abs(b - kick)))
+  }
+
+  // Auto laid the whole part after the pause on the hats, half a beat off the kicks, with
+  // zones at 1:31, 2:12, 2:54 and 3:33 and none where the kicks jump; followed onto the kicks, it
+  // still bent through the pause and left the kicks before it 16 ms off at 2:17.
+  it('lays the part after the pause on its kicks and the part before on its own', () => {
+    const auto = autoFitGrid(program, fit, 0, kicks, true, program)
+    for (const [ms, d] of [
+      [30000, 15.5],
+      [120000, 21.7],
+      [136700, 21.7],
+      [175000, -197.7],
+      [230000, -193.5],
+      [300000, 193.5],
+      [325000, 189.4],
+    ])
+      expect(offKick(auto, ms, d), `at ${ms}`).toBeLessThanOrEqual(5)
   })
 })

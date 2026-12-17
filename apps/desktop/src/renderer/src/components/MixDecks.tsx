@@ -824,12 +824,12 @@ function TempoColumn({
       </button>
       <Slot
         testid="mix-bpm"
-        widest={formatFixed(888.88, 2, i18n.language)}
+        widest={formatFixed(888.8, 1, i18n.language)}
         className="relative justify-items-center text-xl leading-6 font-semibold tracking-[-0.02em] text-fg"
       >
         {deck.liveBpm !== undefined && (
           <span data-testid="mix-bpm" className="col-start-1 row-start-1">
-            {formatFixed(deck.liveBpm, 2, i18n.language)}
+            {formatFixed(deck.liveBpm, 1, i18n.language)}
           </span>
         )}
         {noBpm && (
@@ -1361,7 +1361,9 @@ function DeckPanel({
   )
   // A to H read like text on both decks: Vicent looks for B after A, never mirrored.
   const cues = (
-    <div data-testid={`mix-cues-${id}`} className="grid h-6 shrink-0 grid-cols-8 gap-0.5">
+    // The gap between pads is each pad's own transparent edge, not a grid gap: a press that fell
+    // in a gap was lost. Pulled out a pixel each side so the row still meets the deck's edges.
+    <div data-testid={`mix-cues-${id}`} className="-mx-px grid h-6 shrink-0 grid-cols-8">
       {HOT_KINDS.map((kind, index) => {
         const hot = view.cues.find((c) => c.kind === kind)
         const name = hot ? deck.cues.find((c) => c.kind === kind)?.name : undefined
@@ -1376,8 +1378,14 @@ function DeckPanel({
             data-set={hot ? 'true' : 'false'}
             aria-label={tr('editor.cues.selectedHot', { letter: padLetter })}
             disabled={!actions.pads[index]}
-            onClick={actions.pads[index]}
-            className={`press @container flex h-6 min-w-0 items-center gap-1 overflow-hidden rounded px-1 text-left text-label leading-none disabled:opacity-40 ${
+            // A pad sounds on the press, as a CDJ's; the click is left to the keyboard (detail 0).
+            onMouseDown={(e) => {
+              if (e.button === 0) actions.pads[index]?.()
+            }}
+            onClick={(e) => {
+              if (e.detail === 0) actions.pads[index]?.()
+            }}
+            className={`press @container flex h-6 min-w-0 items-center gap-1 overflow-hidden rounded border-x border-transparent bg-clip-padding px-1 text-left text-label leading-none disabled:opacity-40 ${
               hot
                 ? 'bg-[var(--color-panel-2)] text-fg hover:bg-[var(--color-line-strong)]'
                 : 'shadow-[inset_0_0_0_1px_var(--color-line)]'

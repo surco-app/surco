@@ -2,7 +2,7 @@
 import '@testing-library/jest-dom/vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { StrictMode } from 'react'
+import { type ComponentProps, StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import type { DropInput, DropProposal, DropTaste } from '../../../shared/autoCue'
@@ -14,7 +14,7 @@ import type { Settings, TrackCues } from '../../../shared/types'
 import { resetEditorSections } from '../hooks/useEditorSections'
 import { trackCuesQuery } from '../hooks/useTrackCues'
 import i18n from '../i18n'
-import { autoMarkOf, keepDraft, resetCueSession } from '../lib/cueSession'
+import { autoMarkOf, keepDraft, resetCueSession, unsavedCueTracks } from '../lib/cueSession'
 import { SettingsProvider } from '../lib/settingsContext'
 import { type ApiOverrides, installApi } from '../test/api'
 import { saveAllItem } from '../test/cueSaveAll'
@@ -73,8 +73,9 @@ function setup(
   path = '/m/e.wav',
   strict = false,
   settings: Partial<Settings> = {},
+  props: Partial<ComponentProps<typeof CuesSection>> = {},
 ) {
-  const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => {})
+  const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
   installApi({
     ...over,
     cues: {
@@ -94,7 +95,7 @@ function setup(
       <SettingsProvider
         settings={{ cueFlows: KEPT, activeCueFlow: 'mine', traktorNmlPath, ...over }}
       >
-        <CuesSection cue={{ contentId, path, label: 'Tengo' }} open onToggle={vi.fn()} />
+        <CuesSection cue={{ contentId, path, label: 'Tengo' }} open onToggle={vi.fn()} {...props} />
       </SettingsProvider>
     </QueryClientProvider>
   )
@@ -114,6 +115,40 @@ const markAt = (ms: number) => {
 }
 
 describe('CuesSection on an Engine DJ track', () => {
+  // Engine DJ keeps hot cues only and drops the CALLs Mi flujo places beside them, so the
+  // track reads back without them. Compared whole, every save there read as refused.
+  it('takes a save as done when Engine DJ reads it back without the CALLs it does not keep', async () => {
+    let now = READ
+    const save = vi.fn<Api['cues']['save']>(async ([req]) => {
+      now = {
+        ...READ,
+        cues: req.wanted.filter((c) => c.kind !== 0).map((c, i) => ({ ...c, id: `s${i}` })),
+        fingerprint: 'f1',
+      }
+      return { skipped: [] }
+    })
+    const onStepTrack = vi.fn()
+    setup(
+      READ,
+      'engine:4',
+      async () => null,
+      { cues: { save, trackCues: vi.fn<Api['cues']['trackCues']>(async () => now) } },
+      '',
+      '/m/e.wav',
+      false,
+      {},
+      { saveThen: 'next', onStepTrack },
+    )
+    await ready()
+    markAt(bar(64))
+    await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    expect(save.mock.calls[0][0][0].wanted.some((c) => c.kind === 0)).toBe(true)
+    await waitFor(() => expect(onStepTrack).toHaveBeenCalledTimes(1))
+    expect([...unsavedCueTracks()]).toEqual([])
+  })
+
   it('saves to Engine DJ, not rekordbox', async () => {
     setup()
     await ready()
@@ -128,7 +163,7 @@ describe('CuesSection on an Engine DJ track', () => {
     expect(dropInput).not.toHaveBeenCalled()
   })
 
-  it('proposes on Engine’s own beats, where the cues get saved, from what main gives it to detect on', async () => {
+  it('marks on Engine’s own beats, where the cues get saved, from what main gives it to detect on', async () => {
     const input: DropInput = {
       grid: GRID.map((b) => ({ ms: b.ms - 30, beat: b.beat })),
       phrases: [{ ms: bar(56) - 30, kind: 'up' }],
@@ -138,13 +173,7 @@ describe('CuesSection on an Engine DJ track', () => {
     setup(READ, 'engine:4', async () => input)
     await ready()
     fireEvent.click(screen.getByTestId('cues-auto-mark'))
-    await waitFor(() =>
-      expect(autoMarkOf('engine:4')).toEqual({
-        kind: 'proposed',
-        proposals: [{ ms: bar(64), sure: true, quietBars: 8 }],
-        grid: expect.anything(),
-      }),
-    )
+    expect(await screen.findByTestId(`cue-wave-call-${bar(64)}`)).toBeInTheDocument()
     expect(dropProposals).toHaveBeenCalledWith(input, null)
   })
 
@@ -212,9 +241,9 @@ describe('CuesSection on an Engine DJ track', () => {
     expect(dropInput).toHaveBeenCalledTimes(1)
   })
 
-  // The DJ's own answer wins over a run still waiting: suggestions they asked for and removed
-  // must not come back from the wait, and leaving full screen leaves nothing to read.
-  it('brings nothing on its own once the DJ asked for the suggestions and removed them while it waited', async () => {
+  // The DJ's own answer wins over a run still waiting: marks they asked for and took back
+  // must not come back as suggestions from the wait, and leaving full screen leaves nothing to read.
+  it('brings nothing on its own once the DJ asked for the marks and undid them while it waited', async () => {
     const input: DropInput = { grid: GRID, phrases: [], words: new Uint16Array(3000) }
     dropProposals.mockReset().mockReturnValue([{ ms: bar(64), sure: true, quietBars: 8 }])
     setup(READ, 'engine:4', async () => input)
@@ -222,12 +251,34 @@ describe('CuesSection on an Engine DJ track', () => {
     fireEvent.click(screen.getByTestId('section-maximize'))
     await waitFor(() => expect(screen.getByTestId('cues-auto-mark')).toBeEnabled())
     fireEvent.click(screen.getByTestId('cues-auto-mark'))
-    fireEvent.click(await screen.findByTestId('cues-auto-discard'))
+    await screen.findByTestId(`cue-wave-call-${bar(64)}`)
+    fireEvent.click(screen.getByTestId('cues-step-back'))
     await new Promise((r) => setTimeout(r, 600))
     expect(screen.queryByTestId('cues-auto-review')).toBeNull()
   })
 
-  it('leaves the suggestions the DJ asked for as they left them while it waited', async () => {
+  // Pressed before the wait for suggestions on their own ends, the press reads the audio and
+  // the wait must not read it again and land its suggestions over what the press found.
+  it('places what the press finds when the wait for suggestions on their own would end during its read', async () => {
+    const input: DropInput = { grid: GRID, phrases: [], words: new Uint16Array(3000) }
+    dropProposals.mockReset().mockReturnValue([{ ms: bar(64), sure: true, quietBars: 8 }])
+    const dropInput = vi.fn<Api['cues']['dropInput']>(
+      () => new Promise((done) => setTimeout(() => done(input), 700)),
+    )
+    setup(READ, 'engine:4', dropInput)
+    await ready()
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await waitFor(() => expect(screen.getByTestId('cues-auto-mark')).toBeEnabled())
+    fireEvent.click(screen.getByTestId('cues-auto-mark'))
+    expect(
+      await screen.findByTestId(`cue-wave-call-${bar(64)}`, {}, { timeout: 2000 }),
+    ).toBeInTheDocument()
+    await new Promise((r) => setTimeout(r, 100))
+    expect(screen.queryByTestId('cues-auto-review')).toBeNull()
+    expect(dropInput).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves the marks the DJ asked for while it waited, with no suggestions over them', async () => {
     const input: DropInput = { grid: GRID, phrases: [], words: new Uint16Array(3000) }
     dropProposals.mockReset().mockReturnValue([
       { ms: bar(64), sure: true, quietBars: 8 },
@@ -238,11 +289,11 @@ describe('CuesSection on an Engine DJ track', () => {
     fireEvent.click(screen.getByTestId('section-maximize'))
     await waitFor(() => expect(screen.getByTestId('cues-auto-mark')).toBeEnabled())
     fireEvent.click(screen.getByTestId('cues-auto-mark'))
-    fireEvent.mouseEnter(await screen.findByTestId(`cue-wave-suggestion-hit-${bar(128)}`))
-    fireEvent.click(screen.getByTestId(`cue-wave-suggestion-drop-${bar(128)}`))
+    await screen.findByTestId(`cue-wave-call-${bar(128)}`)
     await new Promise((r) => setTimeout(r, 600))
-    expect(screen.queryByTestId(`cue-wave-proposal-${bar(128)}`)).toBeNull()
-    expect(screen.getByTestId(`cue-wave-proposal-${bar(64)}`)).toBeInTheDocument()
+    expect(screen.queryByTestId('cues-auto-review')).toBeNull()
+    expect(screen.getByTestId(`cue-wave-call-${bar(64)}`)).toBeInTheDocument()
+    expect(screen.getByTestId(`cue-wave-call-${bar(128)}`)).toBeInTheDocument()
   })
 
   it('reads nothing when the DJ turns the suggestions on their own off while it waits', async () => {

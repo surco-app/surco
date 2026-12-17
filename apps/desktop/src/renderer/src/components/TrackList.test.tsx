@@ -212,6 +212,8 @@ function renderList(
     backupAtByPath,
     matchingIds,
     noteOf,
+    otherAudioOf,
+    reviewProgram,
   }: {
     canPasteMeta?: boolean
     bindings?: Map<string, Chord>
@@ -253,6 +255,8 @@ function renderList(
     backupAtByPath?: ReadonlyMap<string, number>
     matchingIds?: ReadonlySet<string>
     noteOf?: (t: TrackItem) => GridNote | GridNote[] | undefined
+    otherAudioOf?: (t: TrackItem) => boolean
+    reviewProgram?: string
   } = {},
 ) {
   const onSelect = vi.fn()
@@ -314,6 +318,8 @@ function renderList(
       backupAtByPath={backupAtByPath}
       matchingIds={matchingIds}
       noteOf={noteOf}
+      otherAudioOf={otherAudioOf}
+      reviewProgram={reviewProgram}
       // Composed here exactly as App composes it: the list owns when/where the menu
       // opens, the caller owns what it offers.
       renderMenu={(menu, close) => (
@@ -1220,6 +1226,41 @@ describe('TrackList', () => {
     expect(screen.queryByTestId('track-key-slot')).toBeNull()
   })
 
+  // The program's cues of a track analysed on another audio sit on that audio's timeline: drawn
+  // on the row's wave of this file, they show moments the file does not have.
+  // The words of a state do not fit the row's slot in every language: the state is a mark,
+  // named in full for the screen reader and the tooltip, and the numbers of other notes stay.
+  it('draws a note given as a mark as its icon alone, named by its sentence', () => {
+    const sentence = 'rekordbox analysed other audio. Analyse it again there.'
+    renderList([track({ id: 'a', inputPath: '/music/a.mp3', fileName: 'a' })], null, [], {
+      noteOf: () => [{ text: sentence, title: sentence, icon: true }],
+    })
+    const note = screen.getByTestId('track-note')
+    expect(note).toHaveAccessibleName(sentence)
+    expect(note).not.toHaveTextContent(sentence)
+  })
+
+  it('draws no cue flags on the wave of a row whose program analysed another audio', () => {
+    const cued = (id: string) =>
+      track({
+        id,
+        inputPath: `/music/${id}.mp3`,
+        fileName: id,
+        duration: 287,
+        meta: { title: id, artist: 'DJ' } as TrackMetadata,
+        sourcePreview: {
+          title: id,
+          artist: 'DJ',
+          durationSec: 287,
+          cues: [{ ms: 1000, kind: 1, color: null }],
+        },
+      })
+    renderList([cued('other'), cued('same')], null, [], {
+      otherAudioOf: (t) => t.id === 'other',
+    })
+    expect(screen.getAllByTestId('track-hot-cue')).toHaveLength(1)
+  })
+
   it('gives the artist its own line under the title so it fits a narrow list, with the wave below and the cover beside all three', () => {
     renderList([
       track({
@@ -1709,20 +1750,31 @@ describe('TrackList', () => {
   })
 
   // Walking a playlist the DJ has to see which rows are already up, so the one on B is not
-  // tried again.
-  it('marks the rows on each deck', () => {
+  // tried again. A word at the far end of the row sat away from where the eye scans, so the
+  // whole row takes its deck's colour, blue for A and amber for B as on the decks, and the
+  // word stays only for a screen reader. A's blue tint is close to the selected row's fill, so
+  // the row's number gives way to the deck's letter and the two never read the same.
+  it('tints the rows on each deck in its colour', () => {
     renderList(
       [track({ id: 'a' }), track({ id: 'b' }), track({ id: 'c', metaFileMissing: true })],
       null,
       [],
-      { player: true, columns: true, onDeckA: 'a', onDeckB: 'b' },
+      { player: true, columns: true, onDeckA: 'a', onDeckB: 'b', positions: [1, 2, 3] },
     )
     const rows = screen.getAllByTestId('track-row')
     expect(rows[0]).toHaveAttribute('data-on-deck', 'a')
     expect(rows[1]).toHaveAttribute('data-on-deck', 'b')
     expect(rows[2]).not.toHaveAttribute('data-on-deck')
+    expect(rows[0].className).toContain('bg-[var(--color-accent)]/15')
+    expect(rows[1].className).toContain('bg-[var(--color-warn)]/15')
+    expect(rows[2].className).not.toMatch(/color-(accent|warn)\)\/15/)
+    expect(within(rows[0]).getByTestId('list-position')).toHaveTextContent(/^A$/)
+    expect(within(rows[1]).getByTestId('list-position')).toHaveTextContent(/^B$/)
+    expect(within(rows[2]).getByTestId('list-position')).toHaveTextContent(/^3$/)
     expect(within(rows[1]).getByTestId('row-on-b')).toHaveTextContent(i18n.t('player.onB'))
+    expect(within(rows[1]).getByTestId('row-on-b')).toHaveClass('sr-only')
     expect(within(rows[0]).queryByTestId('row-on-b')).toBeNull()
+    expect(screen.queryByTestId('row-col-deck')).toBeNull()
   })
 
   // Vicent found the three buttons ate the title on a narrow list: a row loads by dragging, by
@@ -1922,9 +1974,9 @@ describe('TrackList in columns', () => {
   const fitOfRows = (rows: Record<string, RowFit>): ReadonlyMap<string, RowFit> =>
     new Map(Object.entries(rows))
 
-  // The tempo shift rides beside the BPM, small and muted, and the key keeps its fit dot, both
-  // against the reference deck; the deck mark stays last.
-  it('shows the shift beside the BPM and the fit dot by the key', () => {
+  // The tempo shift rides beside the BPM, small and muted, and the key pill itself says whether it
+  // mixes, both against the reference deck; the row on B wears its deck's tint.
+  it('shows the shift beside the BPM and the fit on the key pill', () => {
     renderList(
       [
         track({ id: 'fast', meta: { bpm: '148', key: '9A' } }),
@@ -1939,10 +1991,26 @@ describe('TrackList in columns', () => {
       /^[−-]2[.,]4 ?%$/,
     )
     expect(cell(fast, 'bpm')).toHaveTextContent('148')
-    expect(within(cell(fast, 'key')).getByTestId('row-key-fit')).toHaveAttribute('data-fit', 'fits')
-    expect(within(cell(onb, 'deck')).getByTestId('row-on-b')).toHaveTextContent(
-      i18n.t('player.onB'),
+    expect(within(cell(fast, 'key')).getByTestId('track-key')).toHaveAttribute('data-fit', 'fits')
+    expect(onb).toHaveAttribute('data-on-deck', 'b')
+  })
+
+  // A DJ scanning for the next track hunts the keys that mix with the one playing. A small dot on
+  // every row, green or amber at the same brightness, made them read each row; only the fitting
+  // pills light up now, filled, and the clashing ones fade, so the eye lands on them at once.
+  it('fills the key pills that mix with the reference and fades the rest, with no dot beside', () => {
+    renderList(
+      [track({ id: 'fits', meta: { key: '9A' } }), track({ id: 'clash', meta: { key: '3B' } })],
+      null,
+      [],
+      { player: true, columns: true, reference: { key: '8A' } },
     )
+    const [fits, clash] = screen.getAllByTestId('track-key')
+    expect(fits).toHaveAttribute('data-fit', 'fits')
+    expect(fits).toHaveAccessibleName(`9A, ${i18n.t('editor.matchingMixFits')}`)
+    expect(clash).toHaveAttribute('data-fit', 'clashes')
+    expect(clash).toHaveAccessibleName(`3B, ${i18n.t('editor.matchingMixClashes')}`)
+    expect(screen.queryByTestId('row-key-fit')).toBeNull()
   })
 
   describe('Encaje cell', () => {
@@ -2038,7 +2106,7 @@ describe('TrackList in columns', () => {
     })
 
     // With Encaje off the score, its bar and the type are not asked for, but the shift and the key
-    // dot are the DJ's read of the reference and stay.
+    // fit are the DJ's read of the reference and stay.
     it('leaves the Encaje and type cells empty when the row is unscored, keeping shift and key', () => {
       renderList([track({ id: 'a', meta: { bpm: '148', key: '8A' } })], null, [], {
         player: true,
@@ -2052,10 +2120,7 @@ describe('TrackList in columns', () => {
       expect(within(row).getByTestId('row-fit')).toBeEmptyDOMElement()
       expect(within(row).getByTestId('row-type')).toBeEmptyDOMElement()
       expect(within(cell(row, 'bpm')).getByTestId('row-tempo-shift')).toBeInTheDocument()
-      expect(within(cell(row, 'key')).getByTestId('row-key-fit')).toHaveAttribute(
-        'data-fit',
-        'fits',
-      )
+      expect(within(cell(row, 'key')).getByTestId('track-key')).toHaveAttribute('data-fit', 'fits')
     })
 
     it('draws the slots in the same cells loaded or not', () => {
@@ -2228,7 +2293,6 @@ describe('TrackList in columns', () => {
         'row-col-key',
         'row-col-type',
         'row-col-fit',
-        'row-col-deck',
       ])
       const grid = [...row.children].map((n) => n.getAttribute('data-testid'))
       expect(grid.indexOf('list-position')).toBeLessThan(grid.indexOf('track-status'))
@@ -3481,6 +3545,34 @@ describe('TrackList grid review mark', () => {
     })
     expect(screen.getByTestId('track-replaced')).toBeInTheDocument()
     expect(screen.getByTestId('grid-review-pill')).toBeInTheDocument()
+  })
+
+  // The pill's words push the row's chips out in every language: on the row it is the mark,
+  // named in full, and the note of the same reason is not drawn beside it.
+  it('draws the other audio pill as its mark alone, with no note beside it', () => {
+    const sentence = 'rekordbox analysed other audio. Analyse it again there.'
+    renderList([track({ id: 'a' })], null, [], {
+      gridReviews: new Map([['a', { kind: 'aside', reason: { kind: 'otherAudio' } } as const]]),
+      noteOf: () => [{ text: sentence, title: sentence, icon: true }],
+      reviewProgram: 'rekordbox',
+    })
+    const pill = screen.getByTestId('grid-review-pill')
+    expect(pill).toHaveAccessibleName(sentence)
+    expect(pill).not.toHaveTextContent('other audio')
+    expect(screen.queryByTestId('track-note')).toBeNull()
+  })
+
+  // A few frames off its file the track can be reviewed as it is, so the mark names only what
+  // rekordbox did, with nothing to do in the program.
+  it('draws the pill of a track analysed a few frames off its file as its mark alone, named', () => {
+    renderList([track({ id: 'a' })], null, [], {
+      gridReviews: new Map([['a', { kind: 'aside', reason: { kind: 'shiftedAudio' } } as const]]),
+      reviewProgram: 'rekordbox',
+    })
+    const pill = screen.getByTestId('grid-review-pill')
+    expect(pill).toHaveAttribute('data-state', 'aside')
+    expect(pill).toHaveAccessibleName('rekordbox analysed other audio')
+    expect(pill).not.toHaveTextContent('other audio')
   })
 
   it('shows no grid mark outside the list, so other rows stay as they were', () => {

@@ -23,5 +23,7 @@ export function gridAsideReason(
   if (reason.kind === 'split') return tr('editor.cues.gridBatch.split')
   if (reason.kind === 'locked') return tr('editor.cues.gridBatch.locked', { program })
   if (reason.kind === 'unsaved') return tr('editor.cues.gridBatch.unsaved', { program })
+  if (reason.kind === 'otherAudio') return tr('editor.cues.gridBatch.otherAudio', { program })
+  if (reason.kind === 'shiftedAudio') return tr('editor.cues.gridBatch.shiftedAudio', { program })
   return tr(reason.key)
 }

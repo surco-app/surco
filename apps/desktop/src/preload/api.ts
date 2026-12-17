@@ -2,6 +2,7 @@
 // index.ts is declared `const api: Api`, so a wrapper whose signature drifts from
 // this contract fails the main-side build instead of surfacing as a runtime IPC
 // mismatch — and the renderer (via index.d.ts) reads the very same shape.
+import type { OtherAudioShift } from '../shared/analysisShift'
 import type { CachedBatchHit, PeekableAnalyses } from '../shared/audioIpcContract'
 import type { DropInput } from '../shared/autoCue'
 import type { CueProfile, CueProfileRead, TasteTrack } from '../shared/cueProfile'
@@ -68,6 +69,7 @@ import type {
   RestoreResult,
   ReviewOutcome,
   ReviewWriteField,
+  RiseRequest,
   RowWaveRequest,
   SaveCommentRequest,
   SaveCuesRequest,
@@ -103,6 +105,7 @@ export interface CuesApi {
   silentCues: (contentIds: string[]) => Promise<Record<string, number>>
   waveDetail: (contentId: string) => Promise<Uint16Array | null>
   waveFine: (contentId: string) => Promise<FineWave | null>
+  analysisShift: (contentId: string) => Promise<OtherAudioShift | null>
   dropInput: (contentId: string) => Promise<DropInput | null>
   twins: (file: string) => Promise<LibraryTracks>
   auditionLead: (contentId: string) => Promise<number>
@@ -117,16 +120,22 @@ export interface CuesApi {
   ) => Promise<GridAudit | null>
   queued: (contentId: string) => Promise<QueuedCues | null>
   undo: (contentId: string) => Promise<void>
-  save: (reqs: SaveCuesRequest[]) => Promise<void>
+  // restores: a grid put back or Auto's save undone, written even on another audio. The
+  // tracks main told as analysed on another audio come back skipped, with nothing written.
+  save: (reqs: SaveCuesRequest[], opts?: { restores?: boolean }) => Promise<CuesSaved>
   // Done once the program of this track is through applying what was saved so far. A save
   // resolves before that, so what it left is only worth reading after this.
   settle: (contentId: string) => Promise<void>
   saveComments: (
     items: SaveCommentRequest[],
     toFile: boolean,
-  ) => Promise<{ failed: string[]; unwritten: string[] }>
+  ) => Promise<{ failed: string[]; unwritten: string[]; skipped?: string[] }>
   cancelComments: () => Promise<void>
   onCommentProgress: (cb: (p: { done: number; total: number }) => void) => () => void
+}
+
+export interface CuesSaved {
+  skipped: string[]
 }
 
 export interface GridReviewsApi {
@@ -135,6 +144,7 @@ export interface GridReviewsApi {
   add: (entries: GridReviewEntry[]) => Promise<boolean>
   remove: (refs: GridRef[]) => Promise<boolean>
   accept: (ref: GridRef, gridFingerprint: string) => Promise<boolean>
+  reviewAudio: (ref: GridRef, audio: string) => Promise<boolean>
   // Writes next, or takes the entry out, only while expected is still the entry held.
   replace: (expected: GridReviewEntry, next: GridReviewEntry | null) => Promise<boolean>
   onChanged: (cb: () => void) => () => void
@@ -351,6 +361,7 @@ export interface Api {
   removeMatchingPair: (a: string, b: string) => Promise<void>
   removeMatchingPairs: (pairs: [string, string][]) => Promise<void>
   rowWaves: (requests: RowWaveRequest[]) => Promise<Record<string, number[]>>
+  rises: (requests: RiseRequest[]) => Promise<Record<string, number>>
   rekordboxCountCompletable: () => Promise<number>
   cueProfile: () => Promise<CueProfileRead>
   learnCueProfile: () => Promise<CueProfile>
