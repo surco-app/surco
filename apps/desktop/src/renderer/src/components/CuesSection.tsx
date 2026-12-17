@@ -2487,25 +2487,27 @@ function Editing({
       // save left unsaved anyway.
       const unsaved = unsavedCueTracks()
       const sent = mine.filter((r) => !r.provisional && !unsaved.has(r.contentId))
-      // One after another, so a large lot does not flood the library with reads.
-      const refused: SaveCuesRequest[] = []
-      for (const r of sent) {
-        const left = { grid: r.grid ?? null, cues: r.wanted.map(({ ms, kind }) => ({ ms, kind })) }
-        const taken = await saveTaken(
-          queryClient,
-          r.contentId,
-          left,
-          storedBy(cueProgramOf(r.contentId)),
-        ).catch(() => null)
-        if (taken === false) refused.push(r)
-      }
-      for (const r of refused) {
-        const shown = r.contentId === cue.contentId ? draft : kept.get(r.contentId)
-        if (shown) keepRefused(r.contentId, shown, r)
-      }
-      // Told on the open track, which the save may have mounted anew: Save all is pressed there,
-      // and the other tracks are only rows in the list.
-      if (refused.length > 0) onLotRefused()
+      // Each check waits for its own track's writes only, so a track turned down is told at
+      // once and not after the slowest of the lot. Told on the open track too, which the save
+      // may have mounted anew: Save all is pressed there.
+      await Promise.all(
+        sent.map(async (r) => {
+          const left = {
+            grid: r.grid ?? null,
+            cues: r.wanted.map(({ ms, kind }) => ({ ms, kind })),
+          }
+          const taken = await saveTaken(
+            queryClient,
+            r.contentId,
+            left,
+            storedBy(cueProgramOf(r.contentId)),
+          ).catch(() => null)
+          if (taken !== false) return
+          const shown = r.contentId === cue.contentId ? draft : kept.get(r.contentId)
+          if (shown) keepRefused(r.contentId, shown, r)
+          onLotRefused()
+        }),
+      )
     } finally {
       setSavingAll(false)
     }

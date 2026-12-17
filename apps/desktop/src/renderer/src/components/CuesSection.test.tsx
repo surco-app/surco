@@ -671,6 +671,32 @@ describe('CuesSection', () => {
     expect(onSaved.mock.calls[0][0].map((x: { contentId: string }) => x.contentId)).toEqual(['103'])
   })
 
+  // Each track's check waits for that track's own writes only, so one still being written does
+  // not keep the DJ from hearing that another was turned down.
+  it('tells a refused track of Save all while another is still being checked, so one slow track does not hold the verdict of the rest', async () => {
+    keepUnopened(['105', '104'])
+    let release = () => {}
+    const settle = vi.fn<Api['cues']['settle']>((id) =>
+      id === '105'
+        ? new Promise<void>((resolve) => {
+            release = resolve
+          })
+        : Promise.resolve(),
+    )
+    const { refuse } = setup(READ, null, undefined, {
+      cues: { ...liveCuesOfRead().cues, settle },
+    })
+    refuse('104')
+    await ready()
+    saveAll()
+    await waitFor(() => expect(settle).toHaveBeenCalledWith('105'))
+    expect(await screen.findByTestId('cues-save-failed')).toBeInTheDocument()
+    expect([...unsavedCueTracks()]).toEqual(['104'])
+    await act(async () => release())
+    await waitFor(() => expect(screen.getByTestId('cues-save-more')).toBeEnabled())
+    expect([...unsavedCueTracks()]).toEqual(['104'])
+  })
+
   // The one read left is the check that the program took the save, which a refused track
   // needs so its cues are not forgotten as written.
   it('reads each track of Save all only to check its save when nobody asked for the phrases, so a DJ who does not use them pays nothing more', async () => {
