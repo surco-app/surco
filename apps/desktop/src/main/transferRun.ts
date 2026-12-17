@@ -97,6 +97,8 @@ interface Run {
   // The copy undo puts back, noted once the first write settled: Copias keeps only the last
   // few, so looking for it later could find a newer one in its place.
   copyId?: string
+  // An op of the transfer was heard written, or left the queue with no outcome heard.
+  wrote?: true
 }
 
 type Undoable = Pick<Run, 'to' | 'startedAt' | 'copyId'>
@@ -137,9 +139,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
   let last: Undoable | null = null
   // The DJ discarded pass 1 before any of it was written: undo has nothing to restore.
   let dropped = false
-  // The hold keeps every pass under the one moment the transfer opened. It is let go while a
-  // run is stuck, so the DJ's own writes meanwhile get their own copy, and taken again when it
-  // goes on.
+  // The hold keeps every pass under the one moment the transfer opened, until the run ends.
   let held = false
   const holdFor = (to: DjProgram): void => {
     if (held) return
@@ -151,10 +151,6 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     if (!held) return
     deps.queue(to).hold(false)
     held = false
-  }
-  const fail = (to: DjProgram, reason: string): void => {
-    release(to)
-    deps.emit({ phase: 'failed', reason })
   }
   let turns: Promise<unknown> = Promise.resolve()
   const turn = <T>(task: () => Promise<T>): Promise<T> => {
@@ -362,6 +358,16 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     if (gone.size > 0) r.gone = [...gone]
   }
 
+  // A failed run is ended, so it never answers busy to the next transfer. One that may have
+  // written stays undoable; one that wrote nothing leaves nothing behind.
+  const fail = async (r: Run, reason: string, unknown = false): Promise<void> => {
+    const wrote = unknown || r.wrote === true || (r.step === 0 && !unwritten(r))
+    if (wrote) await pin(r)
+    end(r)
+    if (!wrote) last = null
+    deps.emit({ phase: 'failed', reason, ...(wrote ? { wrote: true as const } : {}) })
+  }
+
   const abandon = (r: Run): void => {
     end(r)
     last = null
@@ -413,7 +419,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
       }
     } catch (err) {
       log.warn(`transfer into ${r.to} stopped before step ${r.step}: ${String(err)}`)
-      fail(r.to, 'unreadable')
+      await fail(r, 'unreadable')
       return
     }
     finish(r)
@@ -438,6 +444,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
 
   const record = (r: Run, role: Role, outcome: OpOutcome | undefined): void => {
     const applied = outcome?.applied === true
+    if (!outcome || applied) r.wrote = true
     // Whether a new track landed is read again in pass 2, and a playlist op in the tree.
     if (!outcome && (role.kind === 'delete' || role.kind === 'create')) {
       r.unheard = [...(r.unheard ?? []), role]
@@ -590,14 +597,10 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
       turn(async () => {
         const r = run
         if (!r || program !== r.to) return
-        if (result === 'threw' || result.status === 'applied' || !stillWaiting(result))
-          await pin(r)
-        if (result === 'threw') {
-          fail(r.to, 'write-failed')
-          return
-        }
+        if (result === 'threw' || result.status === 'applied' || !stillWaiting(result)) await pin(r)
+        if (result === 'threw') return fail(r, 'write-failed', true)
         if (result.status === 'refused') {
-          if (!stillWaiting(result)) fail(r.to, result.reason)
+          if (!stillWaiting(result)) await fail(r, result.reason, result.reason === 'write-unknown')
           return
         }
         await settle(r, result.status === 'applied' ? result.outcomes : [])

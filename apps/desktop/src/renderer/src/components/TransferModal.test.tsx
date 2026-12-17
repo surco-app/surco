@@ -375,5 +375,18 @@ describe('TransferModal after Llevar', () => {
     store.dispatch({ phase: 'failed', reason: 'discarded' })
     await show(PLAYLISTS, store)
     expect(screen.getByTestId('transfer-modal')).toHaveTextContent('Se descartó desde la cola')
+    expect(screen.queryByTestId('transfer-undo')).toBeNull()
+  })
+
+  // What reached the destination before the failure must not be left there with no way back.
+  it('a failure after a write offers Deshacer', async () => {
+    const store = createTransferStore()
+    store.dispatch({ phase: 'reading', from: 'traktor', to: 'rekordbox', tracks: 3 })
+    store.dispatch({ phase: 'failed', reason: 'unreadable', wrote: true })
+    const { onClose } = await show(PLAYLISTS, store)
+    await act(async () => fireEvent.click(screen.getByTestId('transfer-undo')))
+    expect(transfer.undo).toHaveBeenCalled()
+    expect(onClose).toHaveBeenCalled()
+    expect(store.getState().phase).toBe('idle')
   })
 })

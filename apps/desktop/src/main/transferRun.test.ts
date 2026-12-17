@@ -316,7 +316,7 @@ describe('createTransferRunner', () => {
     expect(events).toEqual([{ phase: 'writing', to: 'rekordbox' }])
   })
 
-  it('keeps what pass 1 wrote when pass 2 cannot read the library, and goes on from there on the next start', async () => {
+  it('leaves nothing to carry on at the next start once pass 2 could not read the library', async () => {
     const saved = { text: null as string | null }
     const first = setup({ treeFails: true }, saved)
     await first.runner.start(
@@ -324,17 +324,11 @@ describe('createTransferRunner', () => {
       'rekordbox',
     )
     await first.apply('rekordbox')
-    expect(first.events.at(-1)).toEqual({ phase: 'failed', reason: 'unreadable' })
+    expect(first.events.at(-1)).toEqual({ phase: 'failed', reason: 'unreadable', wrote: true })
     const next = setup({ library: first.w.library }, saved)
     await next.runner.resume()
-    await next.apply('rekordbox')
-    await next.apply('rekordbox')
-    expect(next.events.at(-1)).toMatchObject({
-      phase: 'done',
-      tracks: 2,
-      playlists: 1,
-      refused: [],
-    })
+    expect(next.enqueued).toEqual([])
+    expect(next.events).toEqual([])
   })
 
   it('lists a new track the writer refused to add as refused only', async () => {
@@ -510,27 +504,13 @@ describe('createTransferRunner', () => {
     })
   })
 
-  it('tells when the queue could not write, and carries on once it does', async () => {
-    const { runner, apply, events } = setup()
-    await runner.start(plan(), 'rekordbox')
-    await runner.settled('rekordbox', { status: 'refused', reason: 'backup-failed' })
-    expect(events.at(-1)).toEqual({ phase: 'failed', reason: 'backup-failed' })
-    await apply('rekordbox')
-    await apply('rekordbox')
-    expect(events.at(-1)).toMatchObject({ phase: 'done' })
-  })
-
-  // Held while stuck, the DJ's own writes in the meantime would get no copy of their own.
-  it('lets go of the queue while stuck, and holds it under a new moment once it goes on', async () => {
-    const { runner, apply, hold, begin } = setup()
+  // Held after a failure, the DJ's own writes would get no copy of their own.
+  it('lets go of the queue when the queue could not write', async () => {
+    const { runner, hold, begin } = setup()
     await runner.start(plan(), 'rekordbox')
     await runner.settled('rekordbox', { status: 'refused', reason: 'backup-failed' })
     expect(hold.mock.calls).toEqual([[true], [false]])
-    await apply('rekordbox')
-    expect(hold.mock.calls).toEqual([[true], [false], [true]])
-    expect(begin).toHaveBeenCalledTimes(2)
-    await apply('rekordbox')
-    expect(hold).toHaveBeenLastCalledWith(false)
+    expect(begin).toHaveBeenCalledTimes(1)
   })
 
   it('lets go of the queue when pass 2 cannot read the library', async () => {
@@ -626,9 +606,12 @@ describe('createTransferRunner', () => {
   })
 
   // With nothing for pass 1 and pass 2 never queued, nothing reached the library.
-  it('cancels a transfer whose pass 2 could not start and whose pass 1 had nothing to write', async () => {
+  it('clears a transfer whose pass 2 could not start and whose pass 1 had nothing to write', async () => {
     const saved = { text: null as string | null }
-    const { runner, restore } = setup({ treeFails: true, copies: [copyAt('other', 2000)] }, saved)
+    const { runner, restore, events } = setup(
+      { treeFails: true, copies: [copyAt('other', 2000)] },
+      saved,
+    )
     await runner.start(
       plan({
         existing: [],
@@ -637,7 +620,8 @@ describe('createTransferRunner', () => {
       }),
       'rekordbox',
     )
-    await expect(runner.undo()).resolves.toEqual({ ok: true, cancelled: true })
+    expect(events.at(-1)).toEqual({ phase: 'failed', reason: 'unreadable' })
+    await expect(runner.undo()).resolves.toEqual({ ok: false, reason: 'not-found' })
     expect(restore).not.toHaveBeenCalled()
     expect(JSON.parse(saved.text ?? '{}').run).toBeNull()
   })
@@ -808,23 +792,6 @@ describe('createTransferRunner', () => {
     for (const op of queued.splice(0)) await runner.dropped('rekordbox', op)
     expect(events).not.toContainEqual({ phase: 'failed', reason: 'discarded' })
     expect(JSON.parse(saved.text ?? '{}').run).not.toBeNull()
-  })
-
-  it('on the next start builds pass 2 of a transfer whose pass 1 had nothing to write', async () => {
-    const saved = { text: null as string | null }
-    const first = setup({ treeFails: true }, saved)
-    await first.runner.start(
-      plan({
-        existing: [],
-        added: [],
-        playlists: [{ path: ['Peak'], tracks: [], replaces: false }],
-      }),
-      'rekordbox',
-    )
-    const next = setup({}, saved)
-    await next.runner.resume()
-    expect(next.events).not.toContainEqual({ phase: 'failed', reason: 'discarded' })
-    expect(edits(next.enqueued.flat())).toMatchObject([{ kind: 'create', name: 'Peak' }])
   })
 
   it('ends a transfer whose every op of pass 1 the writer answered cancelled', async () => {
@@ -1080,6 +1047,44 @@ describe('createTransferRunner', () => {
     await apply('rekordbox')
     await expect(runner.undo()).resolves.toEqual({ ok: true })
     expect(restore).toHaveBeenCalledWith('rekordbox', 'first')
+  })
+
+  // A failed run kept would answer busy to every new transfer until Surco restarts.
+  it('a failed transfer that wrote stays undoable without holding up the next one', async () => {
+    const { runner, apply, restore, events, queued } = setup({
+      treeFails: true,
+      copies: [copyAt('first', 2000)],
+    })
+    await runner.start(
+      plan({ playlists: [{ path: ['Peak'], tracks: ['/m/a.mp3'], replaces: false }] }),
+      'rekordbox',
+    )
+    await apply('rekordbox')
+    expect(events.at(-1)).toEqual({ phase: 'failed', reason: 'unreadable', wrote: true })
+    expect(runner.running()).toBe(false)
+    expect(queued).toEqual([])
+    await expect(runner.undo()).resolves.toEqual({ ok: true })
+    expect(restore).toHaveBeenCalledWith('rekordbox', 'first')
+  })
+
+  it('a failed transfer that wrote nothing is cleared, its ops out of the queue', async () => {
+    const saved = { text: null as string | null }
+    const { runner, events, queued } = setup({ copies: [copyAt('first', 2000)] }, saved)
+    await runner.start(plan(), 'rekordbox')
+    await runner.settled('rekordbox', { status: 'refused', reason: 'backup-failed' })
+    expect(events.at(-1)).toEqual({ phase: 'failed', reason: 'backup-failed' })
+    expect(queued).toEqual([])
+    expect(JSON.parse(saved.text ?? '{}').run).toBeNull()
+    await expect(runner.undo()).resolves.toEqual({ ok: false, reason: 'not-found' })
+    await expect(runner.start(plan(), 'rekordbox')).resolves.toBe('started')
+  })
+
+  it('takes a write that threw as one that may have written', async () => {
+    const { runner, events } = setup({ copies: [copyAt('first', 2000)] })
+    await runner.start(plan(), 'rekordbox')
+    await runner.settled('rekordbox', 'threw')
+    expect(events.at(-1)).toEqual({ phase: 'failed', reason: 'write-failed', wrote: true })
+    expect(runner.running()).toBe(false)
   })
 
   it('has nothing to undo when the transfer wrote nothing', async () => {

@@ -385,10 +385,30 @@ export function TransferModal({
         <p role="alert" className="text-section text-danger">
           {failureText(state.reason ?? '', to, tr)}
         </p>
+        {undoError}
       </div>,
-      <button type="button" data-testid="transfer-close" onClick={close} className={PRIMARY}>
-        {tr('transfer.close')}
-      </button>,
+      <>
+        {state.wrote && (
+          <button
+            type="button"
+            data-testid="transfer-undo"
+            disabled={undoing}
+            onClick={() => void undo()}
+            className={PLAIN}
+          >
+            {tr('transfer.undo')}
+          </button>
+        )}
+        <button
+          type="button"
+          data-testid="transfer-close"
+          disabled={undoing}
+          onClick={close}
+          className={PRIMARY}
+        >
+          {tr('transfer.close')}
+        </button>
+      </>,
     )
 
   const choose = (): React.JSX.Element =>

@@ -19,7 +19,8 @@ export type TransferEvent =
       refused: string[]
       refusedPlaylists: string[]
     }
-  | { phase: 'failed'; reason: string }
+  // wrote: something may have reached the destination, so Deshacer is offered.
+  | { phase: 'failed'; reason: string; wrote?: true }
 
 // cancelled: nothing had been written yet, so the transfer was taken out of the queue instead.
 export type TransferUndo = RestoreResult | { ok: true; cancelled: true }
