@@ -257,6 +257,10 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     return ops
   }
 
+  const refuse = (r: Run, name: string): void => {
+    if (!r.refusedPlaylists.includes(name)) r.refusedPlaylists.push(name)
+  }
+
   // Creates one level of the tree: a folder's id is only known once the program made it, so
   // what goes inside waits for the next step.
   const createStep = (r: Run, depth: number): QueueOp[] => {
@@ -267,12 +271,13 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
       const path = p.path.slice(0, depth + 1)
       const folder = p.path.length > depth + 1
       const key = keyOf(path)
+      // A folder made at this place leaves no room for a playlist of the same name.
+      if (seen.has(key) && !folder) refuse(r, p.path.join('/'))
       if (seen.has(key) || (folder && r.folders[key])) continue
       seen.add(key)
       const parentId = depth === 0 ? 'root' : r.folders[keyOf(path.slice(0, -1))]
       if (!parentId) {
-        const name = p.path.join('/')
-        if (!r.refusedPlaylists.includes(name)) r.refusedPlaylists.push(name)
+        refuse(r, p.path.join('/'))
         continue
       }
       const name = path[path.length - 1]
@@ -530,6 +535,18 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
         if (run ?? load()) return 'busy'
         dropped = false
         holdFor(to)
+        // Two playlists at one place can only make one there: the first goes.
+        const places = new Set<string>()
+        const twice: string[] = []
+        const playlists = plan.playlists.filter((p) => {
+          const key = keyOf(p.path)
+          if (places.has(key)) {
+            if (!twice.includes(p.path.join('/'))) twice.push(p.path.join('/'))
+            return false
+          }
+          places.add(key)
+          return true
+        })
         const r: Run = {
           to,
           ...(from ? { from } : {}),
@@ -538,13 +555,13 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
           step: 0,
           ops: {},
           added: plan.added,
-          playlists: plan.playlists,
+          playlists,
           folders: {},
           tracks: 0,
           made: 0,
           notFound: [],
           refused: [],
-          refusedPlaylists: [],
+          refusedPlaylists: twice,
         }
         const ops: QueueOp[] = []
         for (const track of plan.added) {

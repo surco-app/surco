@@ -392,6 +392,47 @@ describe('createTransferRunner', () => {
     expect(events.at(-1)).toMatchObject({ phase: 'done', playlists: 2 })
   })
 
+  // Two playlists of the same name in the same folder can only make one there.
+  it('makes one playlist of two at the same place, and lists the other as not written', async () => {
+    const tree: SourceNode[] = [{ id: 'p9', name: 'Peak', kind: 'playlist' }]
+    const { runner, apply, enqueued, events } = setup({ tree })
+    await runner.start(
+      plan({
+        playlists: [
+          { path: ['Peak'], tracks: ['/m/a.mp3'], replaces: true },
+          { path: ['Peak'], tracks: ['/m/b.mp3'], replaces: true },
+        ],
+      }),
+      'rekordbox',
+    )
+    await apply('rekordbox')
+    await apply('rekordbox')
+    await apply('rekordbox')
+    expect(edits(enqueued.flat())).toMatchObject([
+      { kind: 'delete', playlistId: 'p9' },
+      { kind: 'create', name: 'Peak', tracks: [{ paths: ['/m/a.mp3'] }] },
+    ])
+    expect(events.at(-1)).toMatchObject({ phase: 'done', playlists: 1, refusedPlaylists: ['Peak'] })
+  })
+
+  it('lists a playlist that has the name of a folder made at the same place', async () => {
+    const { runner, apply, events } = setup()
+    await runner.start(
+      plan({
+        playlists: [
+          { path: ['Club', 'Peak'], tracks: ['/m/a.mp3'], replaces: false },
+          { path: ['Club'], tracks: ['/m/b.mp3'], replaces: false },
+        ],
+      }),
+      'traktor',
+    )
+    await apply('traktor')
+    await apply('traktor')
+    await apply('traktor')
+    await apply('traktor')
+    expect(events.at(-1)).toMatchObject({ phase: 'done', playlists: 1, refusedPlaylists: ['Club'] })
+  })
+
   it('a replaced playlist is deleted before it is created again', async () => {
     const tree: SourceNode[] = [
       { id: 's1', name: 'Peak', kind: 'playlist', smart: true },
