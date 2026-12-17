@@ -2133,10 +2133,12 @@ function Editing({
     // one the program wrote only part of, and the editor is mounted anew on it: the draft goes
     // back under the key the track has now and the section is told, for the editor that is
     // there to show both. One the DJ edited on meanwhile was kept under the key the track had,
-    // which the editor mounted anew no longer reads, so that one is moved over instead.
+    // which the editor mounted anew no longer reads, so that one is moved over instead. It rests
+    // on what waits in the queue now, which is part of the key: once that save lands, the draft
+    // moves onto what it wrote instead of being dropped.
     const kept = keptDrafts().find((d) => d.contentId === savedOn)
     if (!kept || keptDraftKey(savedOn) !== key)
-      keepDraft(savedOn, key, kept?.draft ?? shown, { ...ownTarget, fingerprint })
+      keepDraft(savedOn, key, kept?.draft ?? shown, { ...ownTarget, fingerprint }, waiting ?? null)
     onSaveRefused(savedOn)
   }
   // A failed save keeps the track in view, so its unsaved cues and the warning stay with it.
