@@ -325,35 +325,84 @@ describe('Auto marcar', () => {
     await ready()
     await autoMark()
     const accept = screen.getByTestId('cues-auto-accept')
-    expect(accept.textContent).toBe('Accept')
+    expect(accept.textContent).toBe('')
+    expect(accept).toHaveAccessibleName('Accept the 2 suggestions')
     expect(hoverTooltip(accept)).toContain('Enter')
   })
 
-  // Folded, the suggestions get a bar of their own over the waves that says how many there
-  // are and what accepting or removing them does, in words.
-  it('shows the suggestions in a bar of their own over the waves, folded', async () => {
+  // Folded, a bar of their own over the waves pushed the waves down 36 px when they came and
+  // pulled them back up when they were answered. They live in Auto mark's own box instead, as
+  // in full screen, and nothing above the waves comes or goes.
+  it('shows the suggestions in Auto mark’s own place in the header, folded, with nothing over the waves', async () => {
     setup()
     await ready()
     await autoMark()
     const review = screen.getByTestId('cues-auto-review')
+    expect(screen.getByTestId('cues-flow-menu')).toContainElement(review)
+    expect(screen.getByTestId('cues-bars-layer')).not.toContainElement(review)
+    expect(screen.queryByTestId('cues-auto-mark')).toBeNull()
     expect(review).toHaveTextContent('2 suggestions')
-    expect(screen.getByTestId('cues-auto-accept').textContent).toBe('Accept')
+    expect(screen.getByTestId('cues-auto-count-n')).toHaveTextContent(/^2$/)
     expect(hoverTooltip(screen.getByTestId('cues-auto-accept'))).toContain('↩')
-    expect(screen.getByTestId('cues-auto-discard')).toHaveTextContent(/^Remove$/)
     expect(screen.getByRole('button', { name: 'Accept the 2 suggestions' })).toBe(
       screen.getByTestId('cues-auto-accept'),
     )
     expect(screen.getByRole('button', { name: 'Remove suggestions' })).toBe(
       screen.getByTestId('cues-auto-discard'),
     )
-    expect(review).toContainElement(screen.getByTestId('cues-auto-accept'))
-    expect(review).toContainElement(screen.getByTestId('cues-auto-discard'))
-    expect(
-      review.compareDocumentPosition(screen.getByTestId('cue-wave')) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
-    expect(autoButton()).toBeInTheDocument()
   })
+
+  // The DJ removes more suggestions than they accept: remove comes first and is the larger of
+  // the two, in both editors, so the one pressed most is the easiest to hit.
+  it.each([
+    ['folded', async () => {}, ['h-6', 'w-6'], ['h-5', 'w-5']],
+    ['full screen', async () => openFull(), ['h-8', 'w-8'], ['h-7', 'w-7']],
+  ])('puts remove before accept and makes it the larger, %s', async (_, layout, big, small) => {
+    setup()
+    await ready()
+    await layout()
+    await autoMark()
+    const remove = screen.getByTestId('cues-auto-discard')
+    const accept = screen.getByTestId('cues-auto-accept')
+    expect(remove.compareDocumentPosition(accept) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(remove).toHaveClass(...big)
+    expect(accept).toHaveClass(...small)
+  })
+
+  // The box is as wide as its widest state from the first paint, so neither the suggestions
+  // coming, nor accepting or removing them, moves Cuadrar beside it or anything below.
+  it.each([
+    ['folded', async () => {}, 'min-w-[124px]'],
+    ['full screen', async () => openFull(), 'min-w-[144px]'],
+  ])(
+    'keeps Auto mark’s box the same idle, with suggestions and once they are answered, %s',
+    async (_, layout, least) => {
+      setup()
+      await ready()
+      await layout()
+      await wordsLoaded()
+      const box = () => screen.getByTestId('cues-auto-box')
+      const shown = box().className
+      expect(box()).toHaveClass('grid', 'shrink-0', least)
+      expect(screen.getByTestId('cues-auto-sizer')).toHaveTextContent('Auto mark')
+      expect(screen.getByTestId('cues-auto-sizer')).toHaveAttribute('aria-hidden', 'true')
+      expect(screen.getByTestId('cues-auto-sizer')).toHaveClass('invisible')
+      const bars = screen.queryByTestId('cues-bars-layer')?.innerHTML
+      const answer = async (testid: string) => {
+        if (!screen.queryByTestId('cues-auto-review')) fireEvent.click(autoButton())
+        expect(await screen.findByTestId('cues-auto-review')).toBeInTheDocument()
+        expect(box()).toContainElement(screen.getByTestId('cues-auto-review'))
+        expect(box().className).toBe(shown)
+        expect(screen.queryByTestId('cues-bars-layer')?.innerHTML).toBe(bars)
+        fireEvent.click(screen.getByTestId(testid))
+        expect(box()).toContainElement(autoButton())
+        expect(box().className).toBe(shown)
+        expect(screen.queryByTestId('cues-bars-layer')?.innerHTML).toBe(bars)
+      }
+      await answer('cues-auto-discard')
+      await answer('cues-auto-accept')
+    },
+  )
 
   // In full screen a bar across the window held a count and two buttons far from Auto mark,
   // which made them. They take Auto mark's own place until the DJ answers, then it comes back.
@@ -400,7 +449,8 @@ describe('Auto marcar', () => {
     await openFull()
     await autoMark()
     const count = screen.getByTestId('cues-auto-count')
-    expect(count).toHaveTextContent(/^2 suggestions$/)
+    expect(screen.getByTestId('cues-auto-count-n')).toHaveTextContent(/^2$/)
+    expect(count).toHaveTextContent(/^22 suggestions$/)
     expect(hoverTooltip(count)).toBe('1 sure, 1 doubtful')
     expect(screen.getByTestId('cues-auto-confidence')).toHaveTextContent(/^1 sure, 1 doubtful$/)
   })

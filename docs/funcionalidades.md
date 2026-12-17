@@ -3779,9 +3779,14 @@ vista previa se dibujan en contorno del color del cue, nunca rellenas (`CueWave.
 
 **Auto marcar** (nuevo en v1.10.0). Propone dónde rompe la pista a partir del análisis de
 rekordbox y la rejilla, y dibuja
-lo que pondría el flujo. Desde v1.20.0 las propuestas tienen su propia barra encima de las ondas,
-igual plegado y a pantalla completa, con cuántas hay, cuántas seguras y cuántas dudosas,
-«Aceptar» e «Quitar propuestas» (`cues-auto-review`, `CuesSection.tsx`). Se aceptan con Intro,
+lo que pondría el flujo. Las propuestas viven en la misma caja que el botón «Auto marcar», igual
+plegado y a pantalla completa: el destello con la cifra, «Quitar propuestas» (✕, primero y el
+más grande, porque se quitan más de las que se añaden) y «Aceptar» (✓ relleno), con cuántas son
+seguras y cuántas dudosas en el tooltip de la cifra (`cues-auto-review`, `cues-auto-box`,
+`CuesSection.tsx`). La caja mide desde el primer momento lo que su estado más ancho, la palabra o
+las propuestas, así que ni llegar ni aceptarlas ni quitarlas mueve «Cuadrar» ni la onda; antes,
+plegado, tenían una barra propia encima de las ondas que bajaba la onda 36 px. Mientras lee la
+pista el botón conserva su palabra y su peso, sin atenuarse, y el destello late. Se aceptan con Intro,
 todas o de una en una. Desde v1.44.0 aceptar solo coloca los cues propuestos y no guarda
 nada; se guardan con el botón de guardar, como cualquier cue. Una propuesta se quita sola con el
 ✕ de su etiqueta en la onda ampliada o con el ✕ que sale al pasar el ratón por su línea en la
@@ -3810,7 +3815,7 @@ llegaron, estas propuestas no cuentan en los filtros de Auto marcar ni en el lot
 contar como las pedidas.
 
 **«Cuadrar también la rejilla»** (v1.47.0, antes «Ajustar también la rejilla»). Cuando la rejilla no va con los golpes según el
-criterio de «Rejilla mal», la barra de propuestas lleva este botón, pulsado de entrada
+criterio de «Rejilla mal», la caja de las propuestas lleva este botón, tras Aceptar, pulsado de entrada
 (`cues-auto-grid`, `CuesSection.tsx:1953-1977`, `gridOffered`, `:1103-1104`). Pulsado, Aceptar
 ajusta antes la rejilla como «Auto» y lleva las propuestas a la rejilla ajustada
 (`:1115-1145`). Mover la rejilla a mano lo suelta, para que Aceptar no ajuste encima de lo que hizo

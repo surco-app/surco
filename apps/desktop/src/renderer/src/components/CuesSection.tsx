@@ -2748,6 +2748,9 @@ function Editing({
       </svg>
     </button>
   )
+  // Remove and accept share Auto mark's box with the count. The DJ removes more suggestions
+  // than they accept, so remove comes first and is the larger target; accept keeps its fill as
+  // the answer Return gives.
   const autoAccept = (
     <button
       type="button"
@@ -2759,7 +2762,9 @@ function Editing({
         acceptProposals()
         focusEditor()
       }}
-      className="press relative flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-[var(--color-accent)] px-2.5 font-semibold text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] aria-disabled:cursor-default aria-disabled:opacity-40 aria-disabled:hover:bg-[var(--color-accent)]"
+      className={`press relative flex shrink-0 items-center justify-center rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] aria-disabled:cursor-default aria-disabled:opacity-40 aria-disabled:hover:bg-[var(--color-accent)] ${
+        maximized ? 'h-7 w-7' : 'h-5 w-5'
+      }`}
     >
       <Tooltip
         label={otherAudio && gridOff ? gridOff : acceptLabel}
@@ -2775,8 +2780,9 @@ function Editing({
       <span
         data-testid="cues-auto-accept-label"
         style={accepting || lengthPending ? { visibility: 'hidden' } : undefined}
+        className="flex"
       >
-        {tr('editor.cues.auto.acceptOne')}
+        <Check className="h-3 w-3" strokeWidth={3} aria-hidden="true" />
       </span>
     </button>
   )
@@ -2785,67 +2791,63 @@ function Editing({
     setProposed(null)
     focusEditor()
   }
-  const reviewBar = proposals.length > 0 && (
-    <div
-      data-testid="cues-auto-review"
-      className="mb-2 flex items-center justify-between gap-3 rounded-lg border border-[var(--color-accent)]/35 bg-[var(--color-accent)]/10 px-3 py-1.5 text-xs"
+  const autoDiscard = (
+    <button
+      type="button"
+      data-testid="cues-auto-discard"
+      aria-label={discardLabel}
+      onClick={discardProposals}
+      className={`press flex shrink-0 items-center justify-center text-fg hover:bg-[var(--color-hover)] ${
+        maximized ? 'h-8 w-8 rounded-lg' : 'h-6 w-6 rounded-md'
+      }`}
     >
-      <span className="flex min-w-0 items-center gap-3">
-        <span className="shrink-0 whitespace-nowrap font-semibold text-fg">
-          {tr('editor.cues.auto.count', { count: proposals.length })}
-        </span>
-        {confidence && <span className="truncate text-fg-dim">{confidence}</span>}
-        {autoGridToggle}
-      </span>
-      <span className="flex shrink-0 items-center gap-3">
-        {autoAccept}
-        <button
-          type="button"
-          data-testid="cues-auto-discard"
-          aria-label={discardLabel}
-          onClick={discardProposals}
-          className="press shrink-0 whitespace-nowrap rounded px-1 text-fg-dim hover:text-fg"
-        >
-          <Tooltip label={discardLabel} />
-          {tr('editor.cues.auto.drop')}
-        </button>
-      </span>
-    </div>
+      <Tooltip label={discardLabel} />
+      <X className="h-3.5 w-3.5" aria-hidden="true" />
+    </button>
+  )
+  const spark = (working: boolean) => (
+    <svg
+      data-testid="cues-auto-glyph"
+      data-working={working || undefined}
+      viewBox="0 0 16 16"
+      className={`h-3 w-3 shrink-0 text-[var(--color-accent)] ${working ? 'auto-working' : ''}`}
+      aria-hidden="true"
+    >
+      <path d="M8 1 9.6 6.4 15 8 9.6 9.6 8 15 6.4 9.6 1 8 6.4 6.4Z" fill="currentColor" />
+    </svg>
   )
   const reviewInline = proposals.length > 0 && (
     <div
       data-testid="cues-auto-review"
-      // It takes Auto mark's place as Auto mark is drawn there, with no fill and its count in the
-      // accent, so the header stays flat; Accept keeps its fill as the answer it waits for.
-      className={`flex shrink-0 items-center gap-2 whitespace-nowrap pr-1 text-xs ${autoHeight}`}
+      // Drawn as Auto mark is in full screen, with no fill and its count in the accent, so the
+      // header stays flat; the count is a figure, and its words are read out and in its tooltip.
+      className={`flex items-center gap-1 whitespace-nowrap text-xs ${maximized ? 'h-8 pl-3' : 'h-6 pl-2'}`}
     >
       <span
         data-testid="cues-auto-count"
         className="relative flex items-center gap-1.5 font-semibold text-[var(--color-accent)]"
       >
-        {confidence && <Tooltip label={confidence} />}
-        <svg viewBox="0 0 16 16" className="h-3 w-3 text-[var(--color-accent)]" aria-hidden="true">
-          <path d="M8 1 9.6 6.4 15 8 9.6 9.6 8 15 6.4 9.6 1 8 6.4 6.4Z" fill="currentColor" />
-        </svg>
-        {tr('editor.cues.auto.count', { count: proposals.length })}
+        <Tooltip label={confidence ?? tr('editor.cues.auto.count', { count: proposals.length })} />
+        {spark(false)}
+        <span
+          data-testid="cues-auto-count-n"
+          aria-hidden="true"
+          className="min-w-[2ch] tabular-nums"
+        >
+          {proposals.length}
+        </span>
+        <span className="sr-only">{tr('editor.cues.auto.count', { count: proposals.length })}</span>
       </span>
       {confidence && (
         <span data-testid="cues-auto-confidence" className="sr-only">
           {confidence}
         </span>
       )}
+      <span className="flex items-center gap-1">
+        {autoDiscard}
+        {autoAccept}
+      </span>
       {autoGridToggle}
-      {autoAccept}
-      <button
-        type="button"
-        data-testid="cues-auto-discard"
-        aria-label={discardLabel}
-        onClick={discardProposals}
-        className="press flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg"
-      >
-        <Tooltip label={discardLabel} />
-        <X className="h-3.5 w-3.5" aria-hidden="true" />
-      </button>
     </div>
   )
   const autoControl = (
@@ -2861,8 +2863,10 @@ function Editing({
         focusEditor()
       }}
       // Full screen draws it as a word in the accent with its icon, no fill, as the mix decks
-      // draw their controls; the folded row keeps the fill.
-      className={`press relative flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs font-semibold disabled:opacity-40 ${
+      // draw their controls; the folded row keeps the fill. Reading, it takes no press and keeps
+      // its word and its weight, its spark breathing as Cuadrar's bars do: dim says it cannot
+      // be used.
+      className={`press relative flex items-center justify-center gap-1.5 whitespace-nowrap text-xs font-semibold [&:disabled:not([aria-busy=true])]:opacity-40 ${
         maximized
           ? 'text-[var(--color-accent)] hover:bg-[var(--color-hover)] disabled:hover:bg-transparent'
           : 'bg-[var(--color-accent-soft)] text-fg hover:bg-[var(--color-accent-soft-hover)] hover:text-[var(--color-on-row-selected)] disabled:hover:bg-[var(--color-accent-soft)] disabled:hover:text-fg'
@@ -2875,24 +2879,32 @@ function Editing({
       ) : (
         !(readsAudio || words) && <Tooltip label={tr(copy.autoUnanalysed)} />
       )}
-      {autoReading && (
-        <Loader2
-          data-testid="cues-auto-mark-spinner"
-          className="absolute inset-0 m-auto h-3 w-3 animate-spin text-fg-faint"
-          aria-hidden="true"
-        />
-      )}
+      {spark(autoReading)}
+      <span data-testid="cues-auto-mark-label">{tr('editor.cues.auto.button')}</span>
+    </button>
+  )
+  // One box for Auto mark's three states, as wide as the widest from the first paint: the
+  // word (the invisible sizer, as long as each language makes it) or the count with remove,
+  // accept and the grid toggle (its least width). Neither the suggestions coming nor their
+  // answer moves Cuadrar beside it, and folded no bar over the waves comes and goes with them.
+  // The least widths add up the parts: 124 folded (8 + 33 for the spark and two figures, 24
+  // remove, 20 accept, 24 the toggle, three gaps of 4) and 144 in full screen (12 + 33 + 32 +
+  // 28 + 24 + 12); Catalan's word, 175 folded, is still the widest (flowPickerRoom.test.ts).
+  const autoBox = (
+    <span
+      data-testid="cues-auto-box"
+      className={`grid shrink-0 ${maximized ? 'min-w-[144px]' : 'min-w-[124px]'}`}
+    >
       <span
-        data-testid="cues-auto-mark-label"
-        style={autoReading ? { visibility: 'hidden' } : undefined}
-        className="flex items-center gap-1.5"
+        data-testid="cues-auto-sizer"
+        aria-hidden="true"
+        className={`invisible col-start-1 row-start-1 flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold ${autoHeight}`}
       >
-        <svg viewBox="0 0 16 16" className="h-3 w-3 text-[var(--color-accent)]" aria-hidden="true">
-          <path d="M8 1 9.6 6.4 15 8 9.6 9.6 8 15 6.4 9.6 1 8 6.4 6.4Z" fill="currentColor" />
-        </svg>
+        <span className="h-3 w-3" />
         {tr('editor.cues.auto.button')}
       </span>
-    </button>
+      <span className="col-start-1 row-start-1 flex min-w-0">{reviewInline || autoControl}</span>
+    </span>
   )
   // A fit not read yet is work under way, not a button that cannot be used: the editor a save
   // mounts anew waits a frame for its audit before it asks for the fit, and dimmed for that
@@ -3061,7 +3073,7 @@ function Editing({
       className={`flex min-w-0 items-center gap-2 ${maximized ? '' : 'flex-wrap'}`}
     >
       {flowPicker(FLOW_PICKER_ROOM.folded, false)}
-      {autoControl}
+      {autoBox}
       {fitGridControl}
     </span>
   )
@@ -3202,7 +3214,7 @@ function Editing({
   const toolbar = (
     <div data-testid="cues-toolbar" className="flex shrink-0 items-center gap-2">
       {flowPicker(FLOW_PICKER_ROOM.full, true)}
-      {reviewInline || autoControl}
+      {autoBox}
       <span className="flex-1" />
       <AtHead head={head} of={clockAt}>
         {(shown) => {
@@ -3348,7 +3360,6 @@ function Editing({
           <div data-testid="cues-bars-layer" {...handoff}>
             {/* Its own width tells where Cuadrar's slot has room for its words (SLOT_ROOM). */}
             {gridNotice && <div className="@container mb-2">{gridNotice}</div>}
-            {reviewBar}
             {offGridBar}
           </div>
           {/* The skeleton already draws this surface and its divider, so on arrival they stay

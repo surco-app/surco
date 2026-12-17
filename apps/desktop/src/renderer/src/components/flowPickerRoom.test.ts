@@ -47,6 +47,15 @@ describe('the flow picker keeps one width that the folded header always holds on
     expect(SLOT_ROOM.folded.slot).toBe(`w-3 @[${from}px]:w-[176px]`)
   })
 
+  // Auto marcar's box is as wide as its widest state: with suggestions it holds the spark and
+  // two figures, remove, accept and the grid toggle (124 px folded), never more than Catalan's
+  // word, so the line above holds in every state.
+  it('keeps Auto marcar’s suggestions within the width of Catalan’s word', () => {
+    const suggestions = 8 + (12 + 6 + 14.6) + 4 + 24 + 4 + 20 + 4 + 24
+    expect(suggestions).toBeLessThanOrEqual(124)
+    expect(124).toBeLessThanOrEqual(AUTO)
+  })
+
   it('writes those widths in the classes the button is drawn with', () => {
     const { narrow, wide, wideFrom, full } = FLOW_PICKER
     expect(FLOW_PICKER_ROOM.folded).toBe(`w-[${narrow}px] @[${wideFrom}px]:w-[${wide}px]`)

@@ -578,7 +578,7 @@ describe('the editor while Surco reads the length of the file', () => {
     const auto = await screen.findByTestId('cues-auto-mark')
     await waitFor(() => expect(auto).toHaveAttribute('aria-busy', 'true'))
     expect(auto).toBeDisabled()
-    expect(screen.getByTestId('cues-auto-mark-spinner')).toBeInTheDocument()
+    expect(screen.getByTestId('cues-auto-glyph')).toHaveClass('auto-working')
     fireEvent.click(auto)
     expect(screen.queryByTestId('cues-auto-review')).toBeNull()
   })
