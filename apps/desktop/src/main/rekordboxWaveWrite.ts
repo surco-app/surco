@@ -27,14 +27,9 @@ export function waveSpanMs(waves: AnalysisWaves): number | undefined {
 
 // Where rekordbox keeps each wave (docs/anlz-secciones.md), the same files Surco's own analysis
 // writes them to.
-const placed = (waves: AnalysisWaves, phrases?: Buffer) => ({
+const placed = (waves: AnalysisWaves) => ({
   dat: { PWAV: waves.mono.pwav, PWV2: waves.mono.pwv2 },
-  ext: {
-    PWV3: waves.mono.pwv3,
-    PWV5: waves.colour.pwv5,
-    PWV4: waves.colour.pwv4,
-    ...(phrases ? { PSSI: phrases } : {}),
-  },
+  ext: { PWV3: waves.mono.pwv3, PWV5: waves.colour.pwv5, PWV4: waves.colour.pwv4 },
   twoEx: { PWV7: waves.colour.pwv7, PWV6: waves.colour.pwv6, PWVC: waves.colour.pwvc },
 })
 
@@ -47,16 +42,20 @@ export async function writeWaveFiles(
   paths: AnlzPaths,
   waves: AnalysisWaves,
   written: string[],
-  phrases?: Buffer,
+  phrases?: (ext: Buffer) => Buffer | null,
 ): Promise<void> {
   const files = { ...paths, twoEx: paths.dat.replace(/\.DAT$/, '.2EX') }
-  for (const [part, sections] of Object.entries(placed(waves, phrases)) as [
+  for (const [part, waveSections] of Object.entries(placed(waves)) as [
     keyof typeof files,
     Record<string, Uint8Array>,
   ][]) {
     const path = files[part]
     if (!existsSync(path)) continue
     let bytes: Buffer = await readFile(path)
+    const moved = part === 'ext' && phrases ? phrases(bytes) : null
+    const sections: Record<string, Uint8Array> = moved
+      ? { ...waveSections, PSSI: moved }
+      : waveSections
     const has = new Set(anlzSections(bytes).map((s) => s.tag))
     const tags = Object.keys(sections).filter((tag) => has.has(tag))
     if (tags.length === 0) continue

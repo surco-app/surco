@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import log from 'electron-log/main'
 import { MY_FLOW } from '../shared/cueFlows'
@@ -211,8 +211,10 @@ interface Planned {
   grid?: GridWrite
   anlz?: AnlzPaths
   waves?: AnalysisWaves
-  // A relocated save's phrases, on the beats of the grid it leaves (phraseReindex.ts).
-  phrases?: Buffer
+  // A relocated save's phrases moved onto the beats of the grid it leaves (phraseReindex.ts),
+  // from the analysis bytes read when the waves are written, not on the plan: that runs on the
+  // main thread, once on the probe and again inside the transaction.
+  phrases?: (ext: Buffer) => Buffer | null
   comment?: string
   analysis?: AnalysisPlan
 }
@@ -475,22 +477,6 @@ function planCuesOp(probe: Db, op: CuesOp, shareDir: string, spanMs?: number): P
   }
   if (!hotCuesFit(wanted, live.cues)) return changed('cues-too-many')
   const cues = withLoopEnds(probe, op, diffCues(live.cues, wanted))
-  const relocatedPhrases = (beatsMs: number[]): { phrases?: Buffer } => {
-    if (!op.relocated?.length || !anlz || !read) return {}
-    let ext: Buffer
-    try {
-      ext = readFileSync(anlz.ext)
-    } catch {
-      return {}
-    }
-    const moved = reindexedPhrases(
-      ext,
-      read.grid.map((b) => b.ms),
-      beatsMs,
-      op.relocated,
-    )
-    return moved ? { phrases: moved } : {}
-  }
   if (!op.grid || !anlz || !read) {
     if (isEmptyChange(cues))
       return { outcome: { id: op.id, applied: true, notices: op.notices ?? [] } }
@@ -521,7 +507,17 @@ function planCuesOp(probe: Db, op: CuesOp, shareDir: string, spanMs?: number): P
     cues,
     grid: { beats, bpm },
     anlz,
-    ...relocatedPhrases(beats.map((b) => b.ms)),
+    ...(op.relocated?.length
+      ? {
+          phrases: (ext: Buffer) =>
+            reindexedPhrases(
+              ext,
+              read.grid.map((b) => b.ms),
+              beats.map((b) => b.ms),
+              op.relocated ?? [],
+            ),
+        }
+      : {}),
   }
 }
 
