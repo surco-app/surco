@@ -174,6 +174,7 @@ import {
   storesTheSame,
   worstMsOf,
 } from '../lib/gridAdjust'
+import { gridAsideReason } from '../lib/gridAsideReason'
 import { auditCheckOf } from '../lib/gridAuditCheck'
 import { nextGridGesture, pendingShiftMs, springStep } from '../lib/gridDrag'
 import { gridGate } from '../lib/gridGate'
@@ -2388,9 +2389,9 @@ function Editing({
     setGridNotBack(put !== null && put.skipped.length > 0)
   }
   // What Cuadrar's slot says in this layout, so the notice leaves out what it would say again.
-  const slotKind = gridViewWhile(
+  const slotSays = gridViewWhile(
     maximized ? measuringFit || judgingShown : fitPending || measuringFit || judgingShown,
-  ).kind
+  ).sentence
   // The notice goes with its entry, so the editor takes the focus back while it still can.
   const gridNotice = otherAudio ? (
     <GridReviewNotice
@@ -2412,7 +2413,12 @@ function Editing({
         entry={gridReview}
         busy={saving}
         notBack={gridNotBack}
-        told={gridReview.state.kind === 'aside' && gridReview.state.reason.kind === slotKind}
+        // The slot's sentence for a press's verdict is this line for the same reason, so they
+        // match only with the same figures too: a newer figure beside it leaves the batch's own.
+        told={
+          gridReview.state.kind === 'aside' &&
+          gridAsideReason(tr, i18n.language, cue.contentId, gridReview.state.reason) === slotSays
+        }
         folded={!maximized}
         onBack={() => {
           focusEditor()

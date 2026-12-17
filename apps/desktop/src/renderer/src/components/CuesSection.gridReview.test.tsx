@@ -217,6 +217,23 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
     expect(screen.getByTestId('grid-review-line')).toHaveClass('min-[1530px]:hidden')
   })
 
+  // The batch noted a cue moving 12 ms and a press now says 40: the slot's figure is newer, and
+  // hiding the line would take the batch's figure away with nothing saying it. The line gives
+  // way only to the same reason with the same figures.
+  it('keeps the reason line where Cuadrar’s slot tells the same reason with other figures', async () => {
+    keepAutoTold('103', {
+      grid: NEW,
+      result: { kind: 'review', reason: { kind: 'cueJump', ms: 12 } },
+    })
+    setup({ entries: [ASIDE] })
+    await ready()
+    await notice()
+    await waitFor(() =>
+      expect(screen.getByTestId('cues-fit-grid-slot')).toHaveAttribute('data-kind', 'cueJump'),
+    )
+    expect(screen.getByTestId('grid-review-line').className).not.toMatch(/:hidden/)
+  })
+
   it('keeps the reason line where Cuadrar’s slot says something else', async () => {
     setup({ entries: [ASIDE] })
     await ready()
