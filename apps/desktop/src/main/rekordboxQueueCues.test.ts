@@ -429,8 +429,8 @@ describe('a batch over many tracks', () => {
     expect(pause).toHaveBeenCalledTimes(4)
   })
 
-  // A cue save rewrites rows all over the table, and committing 400 of them alone took over
-  // 100 ms: a batch of saves goes in smaller writes than one of new tracks.
+  // A cue save rewrites pages all over the encrypted collection, and committing 133 of them
+  // alone took over 100 ms: a batch of saves goes in smaller writes than one of new tracks.
   it('writes fewer cue saves at a time than new tracks', async () => {
     const path = await bigCollection()
     const before = liveOfAll(path)
@@ -447,7 +447,11 @@ describe('a batch over many tracks', () => {
       }),
     )
     const writes = vi.fn()
-    const result = await applyRekordboxBatch(path, ops, { ...deps(), perWrite: 6, onWrite: writes })
+    const result = await applyRekordboxBatch(path, ops, {
+      ...deps(),
+      perWrite: 12,
+      onWrite: writes,
+    })
     expect(result.ok && result.outcomes.every((o) => o.applied)).toBe(true)
     expect(writes).toHaveBeenCalledTimes(2)
   })
