@@ -187,7 +187,9 @@ describe('CuesSection on an Engine DJ track', () => {
     setup(READ, 'engine:4', async () => input)
     await ready()
     fireEvent.click(screen.getByTestId('section-maximize'))
-    expect(await screen.findByTestId('cues-auto-review')).toBeInTheDocument()
+    // The audio is read only once the track has stayed open a moment, and the proposal comes
+    // after: under the whole suite that passes the default second.
+    expect(await screen.findByTestId('cues-auto-review', {}, { timeout: 3000 })).toBeInTheDocument()
   })
 
   it('says nothing in full screen when the audio cannot be read, leaving the button to answer', async () => {
