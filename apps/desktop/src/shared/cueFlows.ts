@@ -243,7 +243,10 @@ export const START_AND_END: CueFlow = {
   ],
 }
 
+// The flow a choice that is gone falls back to: every install before Entrada y drop shipped ran
+// Mix in 64 there, so an existing install keeps marking the same cues.
 export const DEFAULT_CUE_FLOW_ID = MIX_IN.id
+export const NEW_INSTALL_CUE_FLOW_ID = START_AND_DROP.id
 export const BUNDLED_FLOWS: CueFlow[] = [
   DROPS_ONLY,
   REKORDBOX_PHRASES,
@@ -565,11 +568,13 @@ export function keepLegacyFlow(flows: CueFlow[], active: string): CueFlow[] {
 
 export function activeCueFlow(settings: { cueFlows?: CueFlow[]; activeCueFlow?: string }): CueFlow {
   const flows = settings.cueFlows ?? normalizeCueFlows(undefined)
+  const fresh = settings.activeCueFlow === undefined && flows.every((f) => isBundledFlow(f.id))
+  const fallback = fresh ? START_AND_DROP : MIX_IN
   return (
     flows.find((f) => f.id === settings.activeCueFlow) ??
     flows.find((f) => f.id === MY_FLOW_ID) ??
-    flows.find((f) => f.id === DEFAULT_CUE_FLOW_ID) ??
-    structuredClone(MIX_IN)
+    flows.find((f) => f.id === fallback.id) ??
+    structuredClone(fallback)
   )
 }
 

@@ -10,6 +10,7 @@ import {
   fixShippedMixIn,
   keepLegacyFlow,
   migrateBundledFlow,
+  NEW_INSTALL_CUE_FLOW_ID,
   normalizeCueFlows,
 } from '../shared/cueFlows'
 import { DEFAULT_CUE_GRID_TOLERANCE, normalizeCueGridTolerance } from '../shared/cueGrid'
@@ -108,7 +109,7 @@ export const defaults: Settings = {
   syncRekordbox: false,
   completeCuesOnClose: false,
   cueFlows: BUNDLED_FLOWS,
-  activeCueFlow: DEFAULT_CUE_FLOW_ID,
+  activeCueFlow: NEW_INSTALL_CUE_FLOW_ID,
   cueJumpBars: DEFAULT_CUE_JUMP_BARS,
   cueSaveThen: 'stay',
   libraryCopyAction: 'update',
@@ -564,13 +565,23 @@ function storedSettings(): Partial<Settings> {
   return (sf ? readJson(sf) : readJson(localFile())) as Partial<Settings>
 }
 
+// Every save writes the active flow, so a settings file without it comes from before flows,
+// from an install that ran Mix in 64: only an install with no settings yet starts on the new
+// default. A synced folder means Surco was set up before, on this Mac or another.
+function baseOf(sf: string | null): Settings {
+  return sf || existsSync(localFile())
+    ? { ...defaults, activeCueFlow: DEFAULT_CUE_FLOW_ID }
+    : defaults
+}
+
 function readSettings(): Settings {
   const local = readJson(localFile()) as Partial<Settings>
   const sf = syncedFile()
-  if (!sf) return mergeSettings(mergeSettings(defaults, local), migratedSyncToggles(local))
+  const base = baseOf(sf)
+  if (!sf) return mergeSettings(mergeSettings(base, local), migratedSyncToggles(local))
   // With a custom folder active, the local file only contributes its machine-bound
   // keys; everything else comes from the shared file so another Mac's edits win.
-  const { local: localOnly } = split(mergeSettings(defaults, local))
+  const { local: localOnly } = split(mergeSettings(base, local))
   const synced = readJson(sf) as Partial<Settings>
   // Read-time migration: discogsToken used to be a LOCAL_KEY, so a user who set up
   // sync before that change has the token stranded in their local file only. If the
@@ -586,7 +597,7 @@ function readSettings(): Settings {
   // already decided?) and the path from the local one (were they syncing here before the
   // toggle existed?).
   const migrated = migratedSyncToggles({ ...synced, traktorNmlPath: localOnly.traktorNmlPath })
-  return mergeSettings(mergeSettings(defaults, synced), {
+  return mergeSettings(mergeSettings(base, synced), {
     ...localOnly,
     ...(recoveredToken ? { discogsToken: recoveredToken } : {}),
     ...migrated,

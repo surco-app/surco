@@ -1155,10 +1155,10 @@ describe('CuesSection', () => {
     )
   })
 
-  it('lists only the bundled flows for a new DJ, Mix in 64 already chosen', async () => {
+  it('lists only the bundled flows for a new DJ, Entrada y drop already chosen', async () => {
     setup(READ, null, { cueFlows: undefined, activeCueFlow: undefined })
     await ready()
-    expect(screen.getByTestId('cues-flow')).toHaveAccessibleName('Flow: Mix in 64')
+    expect(screen.getByTestId('cues-flow')).toHaveAccessibleName('Flow: Start and drop')
     fireEvent.click(screen.getByTestId('cues-flow'))
     const names = within(screen.getByTestId('cues-flow-listbox'))
       .getAllByRole('option')

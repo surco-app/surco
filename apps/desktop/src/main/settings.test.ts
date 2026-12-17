@@ -144,6 +144,11 @@ describe('defaults for a fresh install', () => {
 
   // Both stage edits on every track that loads, so a user who never asked for them must not
   // find their tags changed.
+  // Approved on 17/12: a start cue, then the mix-in cue and the CALL of each drop.
+  it('starts on Entrada y drop', () => {
+    expect(defaults.activeCueFlow).toBe('entrada-y-drop')
+  })
+
   it('leaves the load-time clean-ups off', () => {
     expect(defaults.autoCleanSpacing).toBe(false)
     expect(defaults.autoCleanCase).toBe(false)
@@ -1734,6 +1739,14 @@ describe('cue flows', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
+  it('starts a new install, with no settings file yet, on Entrada y drop', () => {
+    rmSync(join(app.getPath('userData'), 'settings.json'), { force: true })
+    expect(getSettings().activeCueFlow).toBe('entrada-y-drop')
+    expect(activeCueFlow(getSettings()).id).toBe('entrada-y-drop')
+  })
+
+  // A file without the key was written before flows existed, by an install that ran Mix in 64:
+  // the new default is for a new install only.
   it('gives a settings file from before flows the one bundled flow, active', () => {
     writeFileSync(join(app.getPath('userData'), 'settings.json'), JSON.stringify({}))
     expect(getSettings().cueFlows.map((f) => f.id)).toEqual(BUNDLED_FLOWS.map((f) => f.id))

@@ -19,13 +19,13 @@ afterEach(cleanup)
 const SHIPPED = BUNDLED_FLOWS.map((f) => f.id).join(',')
 
 describe('cue flows as the renderer resolves them', () => {
-  it('starts a new DJ on the one bundled flow before the stored settings arrive', () => {
+  it('starts a new DJ on Entrada y drop before the stored settings arrive, as main does', () => {
     render(
       <SettingsProvider settings={null}>
         <Flows />
       </SettingsProvider>,
     )
-    expect(screen.getByTestId('flows').textContent).toBe(`${SHIPPED}|mix-in`)
+    expect(screen.getByTestId('flows').textContent).toBe(`${SHIPPED}|entrada-y-drop`)
   })
 
   it('brings back Mi flujo for settings that have it active without the flows, so the editor places the same cues', () => {

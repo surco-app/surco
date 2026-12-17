@@ -25,6 +25,7 @@ import {
   type RepeatWhen,
   repeatWhenOf,
   restoreDefaultFlow,
+  START_AND_DROP,
   withRepeatWhen,
 } from './cueFlows'
 
@@ -511,7 +512,22 @@ describe('activeCueFlow', () => {
 
   it('falls back to the default flow when the chosen flow was deleted on another Mac', () => {
     expect(activeCueFlow({ cueFlows: BUNDLED_FLOWS, activeCueFlow: 'gone' })).toEqual(MIX_IN)
-    expect(activeCueFlow({})).toEqual(MIX_IN)
+  })
+
+  it('starts settings that name no flow and hold none of the DJ on Entrada y drop, the flow of a new install', () => {
+    expect(activeCueFlow({})).toEqual(START_AND_DROP)
+    expect(activeCueFlow({ cueFlows: BUNDLED_FLOWS })).toBe(START_AND_DROP)
+  })
+
+  // Before Entrada y drop shipped, settings that named no flow ran Mix in 64: a DJ who made or
+  // learned a flow has used Surco, and the flow that marked their tracks stays.
+  it('keeps Mix in 64 for settings that name no flow but hold a flow of the DJ', () => {
+    const learned: CueFlow = { id: 'learned', name: 'Como marco', markPoint: true, rules: [] }
+    expect(activeCueFlow({ cueFlows: [...BUNDLED_FLOWS, learned] })).toBe(MIX_IN)
+  })
+
+  it('keeps the Mi flujo an earlier Surco stored for settings that name no flow', () => {
+    expect(activeCueFlow({ cueFlows: [...BUNDLED_FLOWS, MY_FLOW] })).toBe(MY_FLOW)
   })
 
   it('runs the default flow for main while the editor is in Manual, since completing on close is its own switch', () => {
