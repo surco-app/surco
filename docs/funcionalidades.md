@@ -3378,7 +3378,12 @@ Cues y en ámbar fuera, con un clic que lleva allí el cabezal (`CueGridStrip.ts
 cabecera plegada lleva «Ajustar rejilla» antes de «Auto marcar» (`cues-fit-grid`,
 `CuesSection.tsx:2160-2175`). Hace lo mismo que «Auto». Los dos se llaman ahora «Cuadrar», en el
 editor plegado y a pantalla completa, y el lote «Cuadrar N pistas» (`editor.cues.grid.fit`,
-`editor.cues.gridBatch.adjust`). Hasta v1.48.0 iba en acento solo cuando la
+`editor.cues.gridBatch.adjust`). El resultado ya no es un punto en la esquina del botón. A su lado hay un hueco
+de 176 px reservado siempre, vacío en reposo, que dice con un icono y dos o tres palabras cuánto va
+fuera antes de pulsar, que está midiendo, que ya cuadra, cuánto la ha movido, que no mejora, los
+dos tempos, cuánto movería un cue, que pide tramos, que no hay golpes u otro audio; la frase entera
+va en el tooltip y en el nombre del botón (`gridResultView`, `lib/gridResultView.ts`;
+`GridFitControl.tsx`). Hasta v1.48.0 iba en acento solo cuando la
 pista lo necesitaba según el criterio de «Rejilla mal» (`needsFix`). Mientras falta la medida de los
 golpes queda deshabilitado.
 
