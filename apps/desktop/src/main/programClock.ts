@@ -6,6 +6,7 @@ import {
   m4aMoov,
   m4aPrimingMs,
   mp3Head,
+  mpeg1Info,
   rekordboxShiftOfFile,
   xingTagAt,
 } from './rekordboxTimeline'
@@ -61,8 +62,14 @@ async function measuredLeadOfFile(
 // rekordbox's clock against ffmpeg's, not against Chromium's (rekordboxLeadOfFile): its analysis
 // of one audio put the first beat 51 ms later in a LAME MP3 and the priming later in an AAC
 // than in the WAV (docs/anlz-secciones.md). The sample rate only counts an M4A's priming when
-// its moov has no edit list in its own timescale.
-async function rekordboxLeadOf(file: string): Promise<number> {
+// its moov has no edit list in its own timescale. An MP3 another encoder tagged (ffmpeg's Lavc)
+// is told as 1105 and as 1152 samples off with no fixture to pin it, so it stays unmeasured.
+async function rekordboxLeadOf(file: string): Promise<number | null> {
+  if (MP3.test(file)) {
+    const head = await mp3Head(file).catch(() => null)
+    const encoder = head && mpeg1Info(head)?.encoder
+    if (encoder && encoder !== 'LAME') return null
+  }
   const sampleRate = MP4.test(file)
     ? Number((await probeAudio(file).catch(() => null))?.sampleRate) || UNPROBED_SAMPLE_RATE
     : UNPROBED_SAMPLE_RATE

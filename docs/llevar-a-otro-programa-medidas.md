@@ -104,13 +104,16 @@ algún día hiciera falta afinar más, este es el único hueco abierto.
   `rekordboxShiftOfFile`. Su análisis de la misma pista sintética puso el primer golpe en 99 ms en WAV,
   150 ms en MP3 de LAME (una trama de 1152 que decodifica como silencio más 576 + 529 de retardo, 51,18
   ms) y 122 ms en el M4A de ffmpeg (1024 muestras de priming), `docs/anlz-secciones.md`. El AAC de 2112
-  muestras dio +48 ms en rekordbox 7 el 31/10 y un MP3 de ffmpeg (Lavc) unos 26 ms. Hasta el 17/12
+  muestras dio +48 ms en rekordbox 7 el 31/10. Hasta el 17/12
   `programLeadOfFile` daba `rekordboxLeadOfFile`, que es el desfase frente a Chromium (26,12 ms en MP3
   de LAME, 0 en M4A), y de Traktor a rekordbox cada cue de un MP3 de LAME caía 25 ms antes.
 
 ## Sin medir
 
 Lo que no se midió devuelve `null` en `programLeadOfFile` y la transferencia lo salta como «sin medir».
+
+- MP3 con etiqueta Xing/Info de un codificador que no es LAME (el Lavc de ffmpeg), `null` en rekordbox.
+  Su desfase se da como 1105 y como 1152 muestras sin fixture que lo fije.
 
 - M4A AAC con un priming distinto de 2112 muestras en la lista de edición (ffmpeg nativo usa 1024,
   iTunes lo guarda en `iTunSMPB`), `null` en los tres programas.

@@ -10,7 +10,6 @@ vi.mock('./settings', () => ({ getSettings: () => ({ traktorNmlPath: '' }) }))
 
 import type { DjProgram } from '../shared/djProgram'
 import { programLeadOfFile } from './programClock'
-import { rekordboxShiftOfFile } from './rekordboxTimeline'
 import { traktorLeadOfFile } from './traktorTimeline'
 
 const PROGRAMS: DjProgram[] = ['rekordbox', 'traktor', 'engine', 'serato', 'virtualdj']
@@ -76,7 +75,6 @@ describe('programLeadOfFile', () => {
 
   it('gives each program its own lead on a LAME MP3 so cues can be shifted between clocks', async () => {
     const file = await lameMp3()
-    expect(await programLeadOfFile('rekordbox', file)).toBe(await rekordboxShiftOfFile(file, 44100))
     expect(await programLeadOfFile('traktor', file)).toBe(await traktorLeadOfFile(file))
     expect(await programLeadOfFile('serato', file)).toBe(0)
     expect(await programLeadOfFile('engine', file)).toBe(0)
@@ -95,8 +93,10 @@ describe('programLeadOfFile', () => {
     )
   })
 
-  it('puts rekordbox the frame it plays as silence ahead of ffmpeg on an ffmpeg MP3', async () => {
-    expect(await programLeadOfFile('rekordbox', await lameMp3())).toBeCloseTo(26.12, 2)
+  // Where rekordbox starts an ffmpeg (Lavc) MP3 is told as 1105 and as 1152 samples with no
+  // fixture to pin it, so the transfer skips it as unmeasured.
+  it('leaves an MP3 tagged by an encoder other than LAME unmeasured in rekordbox', async () => {
+    expect(await programLeadOfFile('rekordbox', await lameMp3())).toBeNull()
   })
 
   it('puts rekordbox the AAC priming ahead of ffmpeg, which ffmpeg trims and rekordbox plays', async () => {
