@@ -573,7 +573,7 @@ describe('libraryTracksIn', () => {
   // in one go held Surco still: the rest of the app gets turns while they are looked up.
   it('lets the rest of the app run while it looks up a long run of files', async () => {
     const paths = Array.from({ length: 3000 }, (_, i) => `/Volumes/M/Music/new ${i}.mp3`)
-    const dir = await engine(...paths)
+    const dir = await engine(paths[0], ...paths.slice(1))
     let turns = 0
     let waiting = true
     const tick = (): void => {
