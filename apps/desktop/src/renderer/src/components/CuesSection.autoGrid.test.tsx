@@ -209,7 +209,7 @@ describe('the grid fix inside the Auto mark suggestions', () => {
     expect(autoMarkAnswered('103')).toBe(true)
   })
 
-  it('takes two undos to go back, the cues first and then the grid', async () => {
+  it('takes one undo to go back, cues and grid together, as one Accept laid both', async () => {
     setup(LATE)
     await ready()
     await suggest()
@@ -218,8 +218,6 @@ describe('the grid fix inside the Auto mark suggestions', () => {
     await waitFor(() => expect(placed().length).toBeGreaterThan(0))
     undo()
     expect(placed()).toEqual([])
-    expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument()
-    undo()
     expect(screen.queryByTestId('cues-unsaved')).toBeNull()
   })
 

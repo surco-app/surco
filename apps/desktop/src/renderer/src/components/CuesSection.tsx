@@ -1216,9 +1216,10 @@ function Editing({
     else if (autoMarkOf(cue.contentId)?.kind === 'proposed') forgetAutoMark(cue.contentId)
   }, [cue.contentId, proposed, proposals, carriedProposals, proposedOn, state.grid])
   const batchOf = useCallback(
-    (list: number[]): DraftAction => ({
+    (list: number[], joinLast?: true): DraftAction => ({
       type: 'batch',
       actions: list.map((ms) => (manual ? { type: 'add-call', ms } : { type: 'mark-drop', ms })),
+      ...(joinLast && { joinLast }),
     }),
     [manual],
   )
@@ -1351,7 +1352,12 @@ function Editing({
     const beats = fit ? gridBeats(to, read.durationMs).map((b) => b.ms) : undefined
     setFitThenAccept(null)
     keepAutoMarkAnswered(cue.contentId)
-    dispatch(batchOf(ms.map((at) => carriedMs(from, to, at, beats))))
+    dispatch(
+      batchOf(
+        ms.map((at) => carriedMs(from, to, at, beats)),
+        fit || undefined,
+      ),
+    )
     setProposed(null)
     settleAccept()
   })
