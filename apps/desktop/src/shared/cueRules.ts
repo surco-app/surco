@@ -687,11 +687,14 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
   const used = new Set<string>()
   const carried = new Set<string>()
   const placed: WantedCue[] = []
-  const drawn: DrawnHotCue[] = planned.map((w, i) => {
-    const kind = letters[i]
+  let nextLetter = 0
+  const drawn: DrawnHotCue[] = planned.map((w) => {
     const moved =
       inSilence && !used.has(inSilence.id) && near(w.ms, firstBeat) ? inSilence : undefined
     const there = hot.find((h) => !used.has(h.id) && near(h.ms, w.ms))
+    // A letter past the program's buttons is one the DJ gave in the program itself: it stays,
+    // and the plan letters the rest from A.
+    const kind = there && !letters.includes(there.kind) ? there.kind : letters[nextLetter++]
     const taken = there ?? moved
     if (taken) used.add(taken.id)
     const pair = moved && !there ? inSilencePair : undefined

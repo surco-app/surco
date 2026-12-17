@@ -420,6 +420,20 @@ describe('changes to write for Mi flujo', () => {
     expect(out.status === 'plan' && isEmptyChange(out.changes)).toBe(true)
   })
 
+  // J and K are letters the DJ gave in rekordbox itself, past Surco's buttons. Mi flujo used to
+  // rename them A and B when they sat on its plan, against «respect his own».
+  it("keeps the DJ's own letters past H on the cues of the plan and letters the rest from A", () => {
+    const existing = [hotAt(beat(16), 10, 42), hotAt(beat(32), 11, 22), memAt(beat(64))]
+    const out = cueChanges(existing, [beat(64)], [beat(64)], grid(200), [])
+    expect(out.status).toBe('plan')
+    if (out.status !== 'plan') return
+    expect(out.changes.update.filter((u) => u.kind !== 10 && u.kind !== 11)).toEqual([])
+    expect(out.changes.insert.filter((c) => c.kind !== 0)).toEqual([
+      { ms: beat(48), kind: 1, color: 1 },
+    ])
+    expect(out.hot.map((h) => h.kind)).toEqual([10, 11, 1])
+  })
+
   // Ten drops ask Mi flujo for ten hot cues, more than the 8 letters it draws with. A DJ who set
   // those ten himself in rekordbox (I and J past H) has nothing for Surco to add: the flow
   // leaves them as they are instead of telling him to remove a mark.
