@@ -213,6 +213,7 @@ function renderList(
     matchingIds,
     noteOf,
     otherAudioOf,
+    reviewProgram,
   }: {
     canPasteMeta?: boolean
     bindings?: Map<string, Chord>
@@ -255,6 +256,7 @@ function renderList(
     matchingIds?: ReadonlySet<string>
     noteOf?: (t: TrackItem) => GridNote | GridNote[] | undefined
     otherAudioOf?: (t: TrackItem) => boolean
+    reviewProgram?: string
   } = {},
 ) {
   const onSelect = vi.fn()
@@ -317,6 +319,7 @@ function renderList(
       matchingIds={matchingIds}
       noteOf={noteOf}
       otherAudioOf={otherAudioOf}
+      reviewProgram={reviewProgram}
       // Composed here exactly as App composes it: the list owns when/where the menu
       // opens, the caller owns what it offers.
       renderMenu={(menu, close) => (
@@ -3519,6 +3522,21 @@ describe('TrackList grid review mark', () => {
     })
     expect(screen.getByTestId('track-replaced')).toBeInTheDocument()
     expect(screen.getByTestId('grid-review-pill')).toBeInTheDocument()
+  })
+
+  // The pill's words push the row's chips out in every language: on the row it is the mark,
+  // named in full, and the note of the same reason is not drawn beside it.
+  it('draws the other audio pill as its mark alone, with no note beside it', () => {
+    const sentence = 'rekordbox analysed other audio. Analyse it again there.'
+    renderList([track({ id: 'a' })], null, [], {
+      gridReviews: new Map([['a', { kind: 'aside', reason: { kind: 'otherAudio' } } as const]]),
+      noteOf: () => [{ text: sentence, title: sentence, icon: true }],
+      reviewProgram: 'rekordbox',
+    })
+    const pill = screen.getByTestId('grid-review-pill')
+    expect(pill).toHaveAccessibleName(sentence)
+    expect(pill).not.toHaveTextContent('other audio')
+    expect(screen.queryByTestId('track-note')).toBeNull()
   })
 
   it('shows no grid mark outside the list, so other rows stay as they were', () => {

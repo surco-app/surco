@@ -7813,6 +7813,9 @@ export default function App(): React.JSX.Element {
                                 matchingIds={matchingIds}
                                 replacedShifts={replacedShifts}
                                 gridReviews={gridReviewStates}
+                                reviewProgram={
+                                  sourceProgram === null ? undefined : LIBRARY_NAME[sourceProgram]
+                                }
                                 unsavedCueIds={unsavedCueIds}
                                 playedPaths={playedPaths}
                                 autoMarkById={autoMarkById}

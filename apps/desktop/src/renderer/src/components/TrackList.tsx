@@ -188,6 +188,8 @@ interface Props {
   // Rows whose check already tells the program's analysis is of another audio: their cues sit
   // on that audio's timeline, so the row's wave draws none. Told from checks held, never read.
   otherAudioOf?: (track: TrackItem) => boolean
+  // The program of the To review list, which names the mark of a grid set aside there.
+  reviewProgram?: string
   // Rows a playlist breaks before (lib/playlistView), each separator under its own key and
   // drawn as a dashed line above the row. Only passed while the list shows a playlist in
   // its own order: under any other sort the breaks would land between unrelated rows.
@@ -470,6 +472,7 @@ interface RowProps {
   gridReview?: GridReviewEntry['state']
   note?: GridNote | GridNote[]
   otherAudio?: boolean
+  reviewProgram?: string
   // Where a reorder drop would land on this row's edge, while a drag hovers.
   insertion?: 'top' | 'bottom'
   onLoadA?: (id: string) => void
@@ -610,6 +613,7 @@ const TrackRow = memo(function TrackRow({
   played,
   note,
   otherAudio = false,
+  reviewProgram,
   insertion,
   onLoadA,
   onLoadB,
@@ -964,34 +968,47 @@ const TrackRow = memo(function TrackRow({
         ))}
     </>
   )
-  const noteMark = [note ?? []].flat().map((n, i) =>
-    n.icon ? (
-      <span
-        key={n.text}
-        data-testid="track-note"
-        role="img"
-        aria-label={n.text}
-        className={`group/dot relative flex shrink-0 items-center ${i === 0 ? 'ml-auto' : ''} ${
-          n.soft ? 'text-fg-muted' : 'text-warn'
-        }`}
-      >
-        <CircleAlert className="h-3 w-3" aria-hidden="true" />
-        <Tooltip label={n.title} align="end" scope="dot" />
-      </span>
-    ) : (
-      <span
-        key={n.text}
-        data-testid="track-note"
-        className={`shrink-0 tabular-nums text-xs ${i === 0 ? 'ml-auto' : ''} ${
-          n.soft ? 'text-fg-muted' : 'text-warn'
-        }`}
-      >
-        <Tooltip label={n.title} />
-        {n.text}
-      </span>
-    ),
+  const markedAside =
+    gridReview?.kind === 'aside' && gridReview.reason.kind === 'otherAudio' && reviewProgram
+  // One mark per reason: the pill of the To review entry stands for the note of the same check.
+  const noteMark = [note ?? []]
+    .flat()
+    .filter((n) => !(markedAside && n.icon))
+    .map((n, i) =>
+      n.icon ? (
+        <span
+          key={n.text}
+          data-testid="track-note"
+          role="img"
+          aria-label={n.text}
+          className={`group/dot relative flex shrink-0 items-center ${i === 0 ? 'ml-auto' : ''} ${
+            n.soft ? 'text-fg-muted' : 'text-warn'
+          }`}
+        >
+          <CircleAlert className="h-3 w-3" aria-hidden="true" />
+          <Tooltip label={n.title} align="end" scope="dot" />
+        </span>
+      ) : (
+        <span
+          key={n.text}
+          data-testid="track-note"
+          className={`shrink-0 tabular-nums text-xs ${i === 0 ? 'ml-auto' : ''} ${
+            n.soft ? 'text-fg-muted' : 'text-warn'
+          }`}
+        >
+          <Tooltip label={n.title} />
+          {n.text}
+        </span>
+      ),
+    )
+  const gridMark = gridReview && (
+    <GridReviewPill
+      state={gridReview}
+      mark={
+        reviewProgram ? tr('editor.cues.grid.otherAudio', { program: reviewProgram }) : undefined
+      }
+    />
   )
-  const gridMark = gridReview && <GridReviewPill state={gridReview} />
   const fitSlot = columns && (
     <span className="flex w-1.5 shrink-0 items-center">
       {keyFit && (
@@ -1952,6 +1969,7 @@ export const TrackList = memo(function TrackList({
   outsideFilter,
   noteOf,
   otherAudioOf,
+  reviewProgram,
   separatorBefore,
   trailingSeparators,
   positions,
@@ -2369,6 +2387,7 @@ export const TrackList = memo(function TrackList({
         played={playedPaths?.has(t.inputPath) ?? false}
         note={noteOf?.(t)}
         otherAudio={otherAudioOf?.(t) ?? false}
+        reviewProgram={reviewProgram}
         insertion={insertionAt(keys[i])}
         onLoadA={onLoadA}
         onLoadB={onLoadB}

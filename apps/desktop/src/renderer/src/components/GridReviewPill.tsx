@@ -4,6 +4,7 @@ import type React from 'react'
 import { useTranslation } from 'react-i18next'
 import type { GridAside, GridReviewEntry } from '../../../shared/gridReview'
 import { pillShape } from './ReplacedPill'
+import { Tooltip } from './Tooltip'
 
 // Only the figures there are: an arrow with one side empty reads as a figure gone missing.
 function figures(beforeMs: number | null, afterMs: number | null): string | null {
@@ -22,9 +23,30 @@ function asideFigure(reason: GridAside, tr: TFunction): string | null {
 }
 
 // The list's rows are 16 px lines, so the pill keeps to that height wherever it is drawn.
-export function GridReviewPill({ state }: { state: GridReviewEntry['state'] }): React.JSX.Element {
+// `mark`: on a row, a pill whose words push the chips out in every language is its mark alone,
+// named by this sentence.
+export function GridReviewPill({
+  state,
+  mark,
+}: {
+  state: GridReviewEntry['state']
+  mark?: string
+}): React.JSX.Element {
   const { t: tr } = useTranslation()
   const good = state.kind === 'adjusted'
+  if (mark !== undefined && state.kind === 'aside' && state.reason.kind === 'otherAudio')
+    return (
+      <span
+        data-testid="grid-review-pill"
+        data-state={state.kind}
+        role="img"
+        aria-label={mark}
+        className={`group/dot relative ${pillShape(false)} leading-3`}
+      >
+        <CircleAlert className="h-3 w-3" aria-hidden="true" />
+        <Tooltip label={mark} align="end" scope="dot" />
+      </span>
+    )
   return (
     <span
       data-testid="grid-review-pill"
