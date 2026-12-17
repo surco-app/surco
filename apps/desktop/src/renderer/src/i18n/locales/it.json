@@ -3888,7 +3888,7 @@
       "mix-in": "Hot cue 16 battute prima",
       "despues-del-drop": "Hot cue 16 battute dopo",
       "entrada-y-drop": "Inizio e 16 battute prima",
-      "entrada-y-salida": "Inizio, prima del drop e uscita",
+      "entrada-y-salida": "Inizio, prima del drop e dove inizia l'outro",
       "mix-in-3x64": "16, 32 e 48 battute prima"
     }
   },

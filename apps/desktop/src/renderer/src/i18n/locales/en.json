@@ -3888,7 +3888,7 @@
       "mix-in": "Hot cue 16 bars before",
       "despues-del-drop": "Hot cue 16 bars after",
       "entrada-y-drop": "Start and 16 bars before",
-      "entrada-y-salida": "Start, before the drop and way out",
+      "entrada-y-salida": "Start, before the drop and where the outro starts",
       "mix-in-3x64": "16, 32 and 48 bars before"
     }
   },

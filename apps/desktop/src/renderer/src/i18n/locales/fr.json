@@ -3888,7 +3888,7 @@
       "mix-in": "Hot cue 16 mesures avant",
       "despues-del-drop": "Hot cue 16 mesures après",
       "entrada-y-drop": "Début et 16 mesures avant",
-      "entrada-y-salida": "Début, avant le drop et sortie",
+      "entrada-y-salida": "Début, avant le drop et là où l’outro commence",
       "mix-in-3x64": "16, 32 et 48 mesures avant"
     }
   },

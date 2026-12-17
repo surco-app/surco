@@ -3888,7 +3888,7 @@
       "mix-in": "Hot Cue 16 Takte davor",
       "despues-del-drop": "Hot Cue 16 Takte danach",
       "entrada-y-drop": "Start und 16 Takte davor",
-      "entrada-y-salida": "Start, vor dem Drop und Ausstieg",
+      "entrada-y-salida": "Start, vor dem Drop und wo das Outro beginnt",
       "mix-in-3x64": "16, 32 und 48 Takte davor"
     }
   },

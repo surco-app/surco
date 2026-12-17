@@ -3888,7 +3888,7 @@
       "mix-in": "Hot cue 16 compassos antes",
       "despues-del-drop": "Hot cue 16 compassos depois",
       "entrada-y-drop": "Início e 16 compassos antes",
-      "entrada-y-salida": "Início, antes do drop e saída",
+      "entrada-y-salida": "Início, antes do drop e onde começa o outro",
       "mix-in-3x64": "16, 32 e 48 compassos antes"
     }
   },

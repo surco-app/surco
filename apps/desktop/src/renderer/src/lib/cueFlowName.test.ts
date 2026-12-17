@@ -64,7 +64,7 @@ describe('flowDescription', () => {
       'Hot cue 16 compases antes',
       'Hot cue 16 compases después',
       'Inicio y 16 compases antes',
-      'Inicio, antes del drop y salida',
+      'Inicio, antes del drop y donde empieza el outro',
       '16, 32 y 48 compases antes',
     ])
   })
