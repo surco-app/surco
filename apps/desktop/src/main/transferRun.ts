@@ -171,6 +171,11 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
   const now = deps.now ?? Date.now
   const newId = deps.newId ?? randomUUID
   let run: Run | null = null
+  // Counts the runs begun, so a queue event is only taken as news of the run it was heard
+  // under: one heard while a start still read its tracks, or before an earlier run ended, is
+  // about what the queue held then.
+  let runs = 0
+  const heardUnder = (): number | null => (run ? runs : null)
   let last: Undoable | null = null
   // The DJ discarded pass 1 before any of it was written: undo has nothing to restore.
   let dropped = false
@@ -481,9 +486,10 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
   // the run, since what comes next would be built on a library the DJ just put back.
   const left = (program: DjProgram, ops: QueueOp[], discard: boolean): Promise<void> => {
     const writing = deps.queue(program).busy()
+    const under = heardUnder()
     return turn(async () => {
       const r = run
-      if (!r || program !== r.to) return
+      if (!r || program !== r.to || under !== runs) return
       const ids = ops.map((op) => op.id).filter((id) => r.ops[id])
       if (ids.length === 0) return
       if (discard) {
@@ -634,6 +640,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     start: (plan, to, from) =>
       turn(async () => {
         if (run ?? load()) return 'busy'
+        runs += 1
         dropped = false
         holdFor(to)
         // Two playlists at one place can only make one there: the first goes.
@@ -695,6 +702,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
       turn(async () => {
         const r = load()
         if (!r) return
+        runs += 1
         run = r
         holdFor(r.to)
         // A write while Surco was closed took the copy; it is noted before later ones prune it.
@@ -741,10 +749,11 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
         if (restored.ok && pending && run === pending) end(pending)
         return restored
       }),
-    settled: (program, result) =>
-      turn(async () => {
+    settled: (program, result) => {
+      const under = heardUnder()
+      return turn(async () => {
         const r = run
-        if (!r || program !== r.to) return
+        if (!r || program !== r.to || under !== runs) return
         if (result === 'threw' || result.status === 'applied' || !stillWaiting(result)) await pin(r)
         if (result === 'threw') return fail(r, 'write-failed', true)
         if (result.status === 'refused') {
@@ -754,13 +763,16 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
           return
         }
         await settle(r, result.status === 'applied' ? result.outcomes : [])
-      }),
+      })
+    },
     discarded: (program, ops) => left(program, ops, true),
     dropped: (program, op) => left(program, [op], false),
-    cleared: (program) =>
-      turn(async () => {
+    cleared: (program) => {
+      const under = heardUnder()
+      return turn(async () => {
         const r = run
-        if (r && program === r.to) await fail(r, 'discarded')
-      }),
+        if (r && program === r.to && under === runs) await fail(r, 'discarded')
+      })
+    },
   }
 }

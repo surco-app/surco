@@ -1611,6 +1611,48 @@ describe('createTransferRunner', () => {
     })
   })
 
+  // Llevar reads every track's tags before it queues anything, 94 s for 8.000 in rekordbox: what
+  // the queue tells meanwhile is about what it held before, never about the run being made.
+  describe('a queue event heard while a start still reads its tracks', () => {
+    const slowStart = () => {
+      const world = setup({ copies: [copyAt('later', 5000)] })
+      let release = (): void => {}
+      const reading = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      const meta = world.deps.meta
+      world.deps.meta = async (path) => {
+        await reading
+        return meta(path)
+      }
+      return { ...world, release }
+    }
+
+    it('does not end the run when the DJ discarded the queue', async () => {
+      const { runner, events, queued, release } = slowStart()
+      const started = runner.start(plan(), 'rekordbox')
+      const cleared = runner.cleared('rekordbox')
+      release()
+      await started
+      await cleared
+      expect(events).not.toContainEqual({ phase: 'failed', reason: 'discarded' })
+      expect(runner.running()).toBe(true)
+      expect(queued).toHaveLength(2)
+    })
+
+    it('does not take a write that threw as its own, nor a copy taken after it', async () => {
+      const { runner, events, release, restore } = slowStart()
+      const started = runner.start(plan(), 'rekordbox')
+      const threw = runner.settled('rekordbox', 'threw')
+      release()
+      await started
+      await threw
+      expect(events.map((e) => e.phase)).not.toContain('failed')
+      await expect(runner.undo()).resolves.toEqual({ ok: true, cancelled: true })
+      expect(restore).not.toHaveBeenCalled()
+    })
+  })
+
   it('takes a write that threw as one that may have written', async () => {
     const { runner, events } = setup({ copies: [copyAt('first', 2000)] })
     await runner.start(plan(), 'rekordbox')
