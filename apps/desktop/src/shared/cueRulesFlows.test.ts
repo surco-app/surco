@@ -651,6 +651,55 @@ describe('the shipped flows on the example track', () => {
     ])
   })
 
+  describe('with a start cue the DJ already has', () => {
+    const blue = { id: 'blue', ms: 1200, kind: 1, color: 1 }
+
+    it('takes it as the start cue as it is, with no yellow one beside it', () => {
+      expect(marks(START_AND_DROP, phrases, { existing: [blue] })).toEqual([
+        blue,
+        hot(DROPS[0] - 16 * BAR_MS, 2, 22),
+        call(DROPS[0]),
+        hot(DROPS[1] - 16 * BAR_MS, 3, 22),
+        call(DROPS[1]),
+      ])
+    })
+
+    it('keeps its letter and gives the other cues the letters left', () => {
+      const c = { ...blue, kind: 3 }
+      expect(
+        marks(START_AND_DROP, phrases, { existing: [c] })
+          .filter((m) => m.kind !== 0)
+          .map((m) => [m.ms, m.kind]),
+      ).toEqual([
+        [1200, 3],
+        [DROPS[0] - 16 * BAR_MS, 1],
+        [DROPS[1] - 16 * BAR_MS, 2],
+      ])
+    })
+
+    it('adds nothing on a second pass', () => {
+      const first = marks(START_AND_DROP, phrases, { existing: [blue] }).map((c, i) => ({
+        ...c,
+        id: c.id ?? `n${i}`,
+      }))
+      const again = marks(START_AND_DROP, phrases, {
+        existing: first,
+        previousDrops: DROPS,
+        previousFlow: START_AND_DROP,
+      })
+      expect(diffCues(first, again)).toEqual({ insert: [], update: [], remove: [] })
+    })
+
+    // The owner's rule for a start cue left on a beat of the grid before the music: it moves to
+    // the first beat that sounds. It moves as it is.
+    it('moves one left in the silence before the music to the first beat that sounds, as it is', () => {
+      const silent = { id: 'silent', ms: 0, kind: 2, color: 1 }
+      const out = marks(START_AND_DROP, phrases, { existing: [silent], soundFromMs: BEAT_MS * 2 })
+      expect(out.find((c) => c.kind === 2)).toEqual({ ...silent, ms: BEAT_MS * 2 })
+      expect(out.filter((c) => c.kind !== 0)).toHaveLength(3)
+    })
+  })
+
   // The music stops at 5:40 and the last drop is at 5:15: 16 bars after it is past the end.
   it('places no hot cue after a drop whose 16 bars run past the music with Después del drop', () => {
     const late = [DROPS[0], 315000]

@@ -719,11 +719,37 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
           !wantedDrops.some((d) => near(d, m.ms)),
       )
     : undefined
-  const planned = [
-    ...hotOf(plan).map((c) => ({ ms: c.ms, color: c.color, paired: c.place === 'both' })),
+  const planStart = start?.keepsCue
+    ? hotOf(plan).find((c) => c.rule === flow.rules.indexOf(start))
+    : undefined
+  const others = hotOf(plan).filter((c) => c !== planStart)
+  // A start rule that keeps the cue it finds takes the DJ's own start as the start cue, colour
+  // and letter as they are: one in the first seconds, one where the start cue would go, or the
+  // one left in the silence, which still moves to the first beat that sounds.
+  const ownStarts = start?.keepsCue
+    ? hot.filter(
+        (h) =>
+          !h.loop &&
+          others.every((p) => !near(h.ms, p.ms)) &&
+          (h === inSilence || h.ms < START_MS || (planStart && near(h.ms, planStart.ms))),
+      )
+    : []
+  const fromPlan = ownStarts.length > 0 ? others : hotOf(plan)
+  const planned: { ms: number; color: number | null; paired: boolean; kind?: number }[] = [
+    ...fromPlan.map((c) => ({ ms: c.ms, color: c.color, paired: c.place === 'both' })),
+    ...ownStarts.map((h) => ({
+      ms: h === inSilence ? firstBeat : h.ms,
+      color: h.color,
+      paired: false,
+      kind: h.kind,
+    })),
     ...hot
       .filter(
-        (h) => h !== inSilence && h.ms < START_MS && hotOf(plan).every((p) => !near(h.ms, p.ms)),
+        (h) =>
+          !start?.keepsCue &&
+          h !== inSilence &&
+          h.ms < START_MS &&
+          hotOf(plan).every((p) => !near(h.ms, p.ms)),
       )
       .map((h) => ({
         ms: h.ms,
@@ -731,13 +757,16 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
         paired: start?.place === 'both',
       })),
   ].sort((a, b) => a.ms - b.ms)
-  if (planned.length > letters.length) return { status: 'too-many', needed: planned.length }
+  const free = letters.filter((k) => !ownStarts.some((h) => h.kind === k))
+  if (planned.filter((w) => w.kind === undefined).length > free.length)
+    return { status: 'too-many', needed: planned.length }
+  const nextFree = free[Symbol.iterator]()
 
   const used = new Set<string>()
   const carried = new Set<string>()
   const placed: WantedCue[] = []
-  const drawn: DrawnHotCue[] = planned.map((w, i) => {
-    const kind = letters[i]
+  const drawn: DrawnHotCue[] = planned.map((w) => {
+    const kind = w.kind ?? (nextFree.next().value as number)
     const moved =
       inSilence && !used.has(inSilence.id) && near(w.ms, firstBeat) ? inSilence : undefined
     const there = hot.find((h) => !used.has(h.id) && near(h.ms, w.ms))

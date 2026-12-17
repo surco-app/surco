@@ -306,6 +306,21 @@ describe('normalizeCueFlows', () => {
     expect(flows.find((f) => f.id === 'x')?.rules).toEqual([{ ...base, firstOfRun: true }, base])
   })
 
+  it('keeps a start rule that takes a cue already there as it is only when it says so with true', () => {
+    const base = { ...ONE_AT_32.rules[0], from: 'first-beat', bars: 0 }
+    const flows = normalizeCueFlows([
+      {
+        id: 'x',
+        name: 'A',
+        rules: [
+          { ...base, keepsCue: true },
+          { ...base, keepsCue: false },
+        ],
+      },
+    ])
+    expect(flows.find((f) => f.id === 'x')?.rules).toEqual([{ ...base, keepsCue: true }, base])
+  })
+
   it('keeps a rule that stays inside the music only when it says so with true', () => {
     const base = ONE_AT_32.rules[0]
     const flows = normalizeCueFlows([

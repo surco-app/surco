@@ -29,6 +29,9 @@ export interface CueRule {
   inMusic?: true
   // Opt-in too: rekordbox may split one outro into phrases in a row, and only the first starts it.
   firstOfRun?: true
+  // Opt-in for a start rule: a hot cue the track already has at the start is taken as the start
+  // cue as it is, colour and letter, instead of being restyled or getting a second one beside it.
+  keepsCue?: true
 }
 
 export interface ForeignRule {
@@ -227,6 +230,7 @@ const START_CUE: CueRule = {
   place: 'hot',
   color: { fixed: 32 },
   inMusic: true,
+  keepsCue: true,
 }
 
 export const START_AND_DROP: CueFlow = {
@@ -483,6 +487,7 @@ function ruleOf(value: unknown): CueRule | null {
     ...(whenEach.length === 0 ? {} : { whenEach }),
     ...(r.inMusic === true ? { inMusic: true as const } : {}),
     ...(r.firstOfRun === true ? { firstOfRun: true as const } : {}),
+    ...(r.keepsCue === true ? { keepsCue: true as const } : {}),
   }
 }
 
