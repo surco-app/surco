@@ -125,7 +125,12 @@ function carryGrid(
   return { grid, warn: false }
 }
 
-export function planTransfer(input: TransferInput): TransferPlan {
+// One track at a time, so main can give way between them (planInTurns); planTransfer runs it
+// in one go.
+export function transferPlanner(input: TransferInput): {
+  add: (source: TransferSourceTrack) => void
+  done: () => TransferPlan
+} {
   const { to } = input
   const plan: TransferPlan = {
     existing: [],
@@ -135,20 +140,20 @@ export function planTransfer(input: TransferInput): TransferPlan {
     warnings: { missing: [], unreadable: [], ambiguous: [], noGrid: [], calls: 0, slots: 0 },
   }
   const seen = new Set<string>()
-  for (const source of input.tracks) {
-    if (seen.has(source.path)) continue
+  const add = (source: TransferSourceTrack): void => {
+    if (seen.has(source.path)) return
     seen.add(source.path)
     if (input.ambiguous.has(source.path)) {
       plan.warnings.ambiguous.push(source.path)
-      continue
+      return
     }
     if (source.unreadable) {
       plan.warnings.unreadable.push(source.path)
-      continue
+      return
     }
     if (!source.cues) {
       plan.warnings.missing.push(source.path)
-      continue
+      return
     }
     // Named, so the DJ is told which program's clock is still to be measured.
     if (source.leadFrom === null || source.leadTo === null)
@@ -164,14 +169,23 @@ export function planTransfer(input: TransferInput): TransferPlan {
     if (there) plan.existing.push({ ...carried, ...there })
     else plan.added.push(carried)
   }
-  const carried = new Set([...plan.existing, ...plan.added].map((t) => t.path))
-  plan.playlists = input.playlists.map((p) => ({
-    path: p.path,
-    tracks: p.tracks.filter((path) => carried.has(path)),
-    replaces: input.existingPlaylists.has(p.path.join('\u0000')),
-  }))
-  plan.counts.existing = plan.existing.length
-  plan.counts.added = plan.added.length
-  plan.counts.tracks = plan.existing.length + plan.added.length
-  return plan
+  const done = (): TransferPlan => {
+    const carried = new Set([...plan.existing, ...plan.added].map((t) => t.path))
+    plan.playlists = input.playlists.map((p) => ({
+      path: p.path,
+      tracks: p.tracks.filter((path) => carried.has(path)),
+      replaces: input.existingPlaylists.has(p.path.join('\u0000')),
+    }))
+    plan.counts.existing = plan.existing.length
+    plan.counts.added = plan.added.length
+    plan.counts.tracks = plan.existing.length + plan.added.length
+    return plan
+  }
+  return { add, done }
+}
+
+export function planTransfer(input: TransferInput): TransferPlan {
+  const planner = transferPlanner(input)
+  for (const source of input.tracks) planner.add(source)
+  return planner.done()
 }

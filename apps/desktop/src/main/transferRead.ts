@@ -2,12 +2,12 @@ import { ALL_TRACKS_ID } from '../shared/allTracks'
 import type { DjReadMain } from '../shared/djApi'
 import type { DjProgram } from '../shared/djProgram'
 import {
-  planTransfer,
   type TransferInput,
   type TransferPlan,
   type TransferPlaylist,
   type TransferRequest,
   type TransferSourceTrack,
+  transferPlanner,
   travels,
 } from '../shared/transferPlan'
 import type { SourceNode } from '../shared/types'
@@ -26,6 +26,21 @@ export interface TransferReadDeps {
 const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
 
 const ROWS_PER_TURN = 500
+
+// Each track's grid is fitted while planning: a few hundred at a time keep main answering.
+const PLANNED_PER_TURN = 200
+
+export async function planInTurns(
+  input: TransferInput,
+  turn: () => Promise<void> = nextTurn,
+): Promise<TransferPlan> {
+  const planner = transferPlanner(input)
+  for (const [i, source] of input.tracks.entries()) {
+    if (i % PLANNED_PER_TURN === 0) await turn()
+    planner.add(source)
+  }
+  return planner.done()
+}
 
 function playlistsIn(
   program: DjProgram,
@@ -147,7 +162,7 @@ export async function readTransfer(
     }
     await nextTurn()
   }
-  return planTransfer({
+  return planInTurns({
     from,
     to,
     tracks,

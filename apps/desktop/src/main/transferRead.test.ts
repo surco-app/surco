@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ALL_TRACKS_ID } from '../shared/allTracks'
 import type { DjProgram } from '../shared/djProgram'
+import { planTransfer, type TransferInput } from '../shared/transferPlan'
 import type { SourceNode, SourcePlaylistEntry, TrackCues } from '../shared/types'
-import { readTransfer, type TransferReadDeps } from './transferRead'
+import { planInTurns, readTransfer, type TransferReadDeps } from './transferRead'
 
 const cuesOf = (contentId: string, fingerprint = `fp-${contentId}`): TrackCues => ({
   contentId,
@@ -342,5 +343,28 @@ describe('readTransfer', () => {
     deps.stat = stat
     await readTransfer({ from: 'traktor', to: 'rekordbox', paths: ['/m/a.mp3', '/m/a.mp3'] }, deps)
     expect(stat).toHaveBeenCalledTimes(1)
+  })
+})
+
+// Fitting the grid of thousands of tracks in one go would hold main, and every window with it.
+describe('planInTurns', () => {
+  it('gives way between tracks and plans what planTransfer plans', async () => {
+    const input: TransferInput = {
+      from: 'traktor',
+      to: 'rekordbox',
+      tracks: Array.from({ length: 1200 }, (_, i) => ({
+        path: `/m/${i}.mp3`,
+        cues: cuesOf(`traktor:${i}`),
+        leadFrom: 0,
+        leadTo: 0,
+      })),
+      playlists: [{ path: ['Peak'], tracks: ['/m/1.mp3'] }],
+      inDestination: new Map(),
+      ambiguous: new Set(),
+      existingPlaylists: new Set(),
+    }
+    const turn = vi.fn(async () => {})
+    await expect(planInTurns(input, turn)).resolves.toEqual(planTransfer(input))
+    expect(turn.mock.calls.length).toBeGreaterThanOrEqual(5)
   })
 })
