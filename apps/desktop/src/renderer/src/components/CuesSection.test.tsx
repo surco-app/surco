@@ -2098,9 +2098,10 @@ describe('CuesSection replaced track', () => {
 
   // A track moved to another file with a shift, on Surco's grid while rekordbox has not
   // analysed it, carries both the grid chip and the pill in its header, and opening it from
-  // To review crashed the app (React #185). The chip took the header button's semibold beside
-  // the title and the plain weight under it, about 6 px narrower: at a panel width between the
-  // two it was too wide beside and fit under, so each place sent it to the other, forever.
+  // To review crashed the app (React #185). The chip takes the header button's semibold beside
+  // the title and the plain weight under it, about 6 px narrower: measured where it sat, at a
+  // panel width between the two it was too wide beside and fit under, so each place sent it to
+  // the other, forever.
   // jsdom lays nothing out, so the widths follow the weight the chip inherits, and the status's
   // resize report, which set the first move off in the app, is fired by hand.
   it('keeps the header of a moved track on a provisional grid from bouncing its status between lines', async () => {
@@ -2155,8 +2156,13 @@ describe('CuesSection replaced track', () => {
     act(() => {
       for (const fire of statusResized) fire()
     })
-    expect(screen.getByRole('heading', { level: 3 })).not.toContainElement(
-      screen.getByTestId('section-status'),
+    const status = screen.getByTestId('section-status')
+    expect(screen.getByRole('heading', { level: 3 })).not.toContainElement(status)
+    // Under the title the status keeps the look it always had there: only the measure changed.
+    expect(status).toHaveAttribute('class', 'mt-1 flex pl-4.5')
+    expect(status.firstElementChild).toHaveAttribute(
+      'class',
+      'flex w-max items-center gap-x-4 max-w-full flex-wrap gap-y-1',
     )
   })
 })
