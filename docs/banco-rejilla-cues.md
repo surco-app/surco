@@ -79,7 +79,7 @@ Todas las cifras de rejilla se miden en el reloj de la verdad. Las rejillas de l
 | `otherBeat` | Cues a menos de un compás del esperado, en otro golpe. |
 | `barsOff` 8, 16 y 32 | Cues desplazados justo esos compases. |
 | `missing` | Cues esperados que no aparecen en ningún nivel. |
-| `secondPassChanges` | Solo en las pasadas de los cinco flujos nuevos. Cuántos cues añade, mueve o quita el flujo al planear otra vez sobre la pista ya marcada, como al marcar otro drop o al completar cuando se cierra rekordbox. Una pista que la primera pasada dejó vacía no cuenta. Lo correcto es 0. |
+| `secondPassChanges` | Solo en las pasadas de los cinco flujos nuevos. Cuántos cues añade, mueve o quita el flujo al planear otra vez sobre la pista ya marcada, como al marcar otro drop o al completar cuando se cierra rekordbox. Una pista que la primera pasada dejó vacía no cuenta. Ve cambios de color, de letra y de CALL, pero no un cue que el flujo querría mover, porque entonces el plan deja todos los cues como están. Lo correcto es 0. |
 | `extra` | Cues puestos que no corresponden a ningún esperado. |
 | `inSilence` | Cues antes de que empiece a sonar o después de que acabe. |
 | `offDownbeat` | Cues entre el primer y el último golpe que no caen en un 1 verdadero. |

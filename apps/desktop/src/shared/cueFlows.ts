@@ -240,9 +240,9 @@ export const START_AND_DROP: CueFlow = {
   rules: [START_CUE, { ...structuredClone(MIX_IN.rules[0]), inMusic: true }],
 }
 
-// The mix-out cue counts from the 1 of the last bar of music, so it sits on a bar line and the
-// silence a grid runs on into never moves it. It is placed always: a chorus near the end must
-// not leave the DJ without one.
+// The mix-out cue counts 32 bars back from the bar line where the music ends, so it sits on a
+// bar line and the silence a grid runs on into never moves it. Where that bar line is in doubt
+// (a fade, a last bar played in part, bars Surco only guessed) none is placed.
 export const START_AND_END: CueFlow = {
   id: 'entrada-y-salida',
   name: '',
