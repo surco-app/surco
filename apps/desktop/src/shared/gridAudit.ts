@@ -1,4 +1,5 @@
 import { nearestBeatMs } from './cueGrid'
+import { settleHalves } from './halfBeat'
 
 export interface GridAudit {
   windows: { ms: number; offsetMs: number }[]
@@ -71,28 +72,43 @@ const median = (xs: number[]): number => {
 
 const folded = (ms: number, span: number): number => ms - Math.round(ms / span) * span
 
-// Each window's offset from the line it was read against, short runs and all.
+// Each window's offset from the line it was read against, short runs and all. Which half of the
+// program's beat each kick is on is settled over the whole track: a long stretch at another
+// level is a jump in the music and kept, the rest folded onto the program's kicks.
 export function heardWindows(audit: GridAudit, kicks: number[]): GridAudit['windows'] | null {
   const { windows, total, periodMs } = audit
   if (windows.length < MIN_WINDOWS || windows.length < MIN_HEARD_SHARE * total) return null
   const half = periodMs / 2
   const anchors = windows.map(({ ms, offsetMs }) => nearestBeatMs(ms + offsetMs, kicks))
+  const raw = windows.map(({ ms, offsetMs }, i) => ({
+    ms,
+    d: folded(ms + offsetMs - anchors[i], periodMs),
+  }))
+  const settled = settleHalves(raw, periodMs)
+  // How far settleHalves moved each reading from where the half-beat fold puts it: neighbours
+  // moved by different amounts sit on the halves it chose for them, and the window across a
+  // jump, mixing both sides, can land within JUMP_MS of half a beat from the one before. Wrapped
+  // there, the run it kept would turn back onto the other half and drag the track with it.
+  const moved = raw.map(({ d }, i) =>
+    Math.round((settled[i] - (Math.abs(d) > periodMs / 4 ? folded(d, half) : d)) / half),
+  )
   const offsets: number[] = []
-  for (const [i, { ms, offsetMs }] of windows.entries()) {
-    const fromKick = ms + offsetMs - anchors[i]
-    const fromKickFolded = Math.abs(fromKick) > periodMs / 4 ? folded(fromKick, half) : fromKick
+  for (const [i, fromKick] of settled.entries()) {
     const previous = offsets.at(-1)
     const wrapped =
-      previous === undefined
-        ? fromKickFolded
-        : Math.abs(fromKickFolded - previous - half) <= JUMP_MS
-          ? fromKickFolded - half
-          : Math.abs(fromKickFolded - previous + half) <= JUMP_MS
-            ? fromKickFolded + half
-            : fromKickFolded
+      previous === undefined || moved[i] !== moved[i - 1]
+        ? fromKick
+        : Math.abs(fromKick - previous - half) <= JUMP_MS
+          ? fromKick - half
+          : Math.abs(fromKick - previous + half) <= JUMP_MS
+            ? fromKick + half
+            : fromKick
     offsets.push(wrapped)
   }
-  const centre = Math.round(median(offsets) / half) * half
+  // Following a drift past a quarter beat from neighbour to neighbour carries whichever half the
+  // first window took; it is brought back to the half most windows were followed on. Only those
+  // steps are undone, never a half a jump was settled on.
+  const centre = median(offsets.map((offset, i) => offset - settled[i]))
   return windows.map(({ ms }, i) => ({
     ms,
     offsetMs: folded(anchors[i] + offsets[i] - centre - ms, periodMs),

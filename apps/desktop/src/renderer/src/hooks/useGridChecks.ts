@@ -9,7 +9,7 @@ import { cueProgramOf } from '../lib/cuePrograms'
 import { keptOnSurcoGrid, subscribeCueDrafts } from '../lib/cueSession'
 import { beatsKey, gridAuditOf, measuredCheckOf, onGridHeard } from '../lib/gridAuditCheck'
 import { gridGate } from '../lib/gridGate'
-import { queuedCuesQuery, trackCuesQuery } from './useTrackCues'
+import { queuedCuesQuery, rereadTrackFileQueries, trackCuesQuery } from './useTrackCues'
 
 const WORKERS = 2
 const OTHER_AUDIO: GridCheck = { kind: 'otherAudio' }
@@ -52,16 +52,18 @@ const MEASURE_NOTICE_MS = 1000
 let lastMeasureNotice = Number.NEGATIVE_INFINITY
 let measureNoticeTimer: ReturnType<typeof setTimeout> | null = null
 
+function tellMeasured(): void {
+  if (measureNoticeTimer) clearTimeout(measureNoticeTimer)
+  measureNoticeTimer = null
+  lastMeasureNotice = performance.now()
+  notify()
+}
+
 function noticeMeasured(): void {
   if (measureNoticeTimer) return
-  const tell = (): void => {
-    measureNoticeTimer = null
-    lastMeasureNotice = performance.now()
-    notify()
-  }
   const wait = lastMeasureNotice + MEASURE_NOTICE_MS - performance.now()
-  if (wait <= 0) tell()
-  else measureNoticeTimer = setTimeout(tell, wait)
+  if (wait <= 0) tellMeasured()
+  else measureNoticeTimer = setTimeout(tellMeasured, wait)
 }
 
 function subscribe(listener: () => void): () => void {
@@ -219,9 +221,10 @@ const gridReadQuery = (contentId: string) => ({
   staleTime: Number.POSITIVE_INFINITY,
 })
 
-async function measure(client: QueryClient, contentId: string): Promise<void> {
-  const read = await client.fetchQuery(gridReadQuery(contentId)).catch(() => null)
-  const queued = read ? await client.fetchQuery(queuedCuesQuery(contentId)) : null
+async function measure(client: QueryClient, contentId: string, fresh = false): Promise<void> {
+  const again = fresh ? { staleTime: 0 } : {}
+  const read = await client.fetchQuery({ ...gridReadQuery(contentId), ...again }).catch(() => null)
+  const queued = read ? await client.fetchQuery({ ...queuedCuesQuery(contentId), ...again }) : null
   queues.set(contentId, queued)
   const audited = read && auditedBeats(contentId, read)
   if (audited) await audit(contentId, audited.beats, audited.key, read)
@@ -233,6 +236,25 @@ async function measure(client: QueryClient, contentId: string): Promise<void> {
   else if (read?.analysisMs && read.fileMs)
     for (const listener of swept) listener(contentId, null, lengthsOf(read))
   noticeMeasured()
+}
+
+// The DJ asks for it after touching grids in the program with Surco open. What the program holds
+// is read again; a grid that did not change keeps its reading, since the same beats heard again
+// give the same one and decoding a playlist takes minutes.
+export async function readGridsAgain(
+  client: QueryClient,
+  contentIds: string[],
+  step: (done: number) => void,
+): Promise<void> {
+  for (const [i, contentId] of contentIds.entries()) {
+    const before = reads.get(contentId)?.gridFingerprint
+    await measure(client, contentId, true)
+    // The editor and the cues hold their own read of a grid that moved.
+    if (before !== undefined && reads.get(contentId)?.gridFingerprint !== before)
+      void Promise.all(rereadTrackFileQueries(client, contentId))
+    step(i + 1)
+  }
+  tellMeasured()
 }
 
 async function remeasure(client: QueryClient, contentId: string): Promise<void> {
@@ -279,6 +301,8 @@ export function useGridChecks(entries: [string, string][], active: boolean): Gri
     if (!active || ids === '') return
     let stopped = false
     let from = 0
+    let measuring = 0
+    let measured = false
     const next = (): string | undefined => {
       const list = latest.current
       for (; from < list.length; from++) {
@@ -292,13 +316,23 @@ export function useGridChecks(entries: [string, string][], active: boolean): Gri
         if (stopped) return
         const contentId = next()
         if (contentId === undefined) {
+          // Readings already kept land within a moment, and the batch editor shows the tracks
+          // as measuring until it is told: the last one of the list is told at once, not up to
+          // a second later with the burst.
+          if (measuring === 0 && measured) {
+            measured = false
+            tellMeasured()
+          }
           const renewal = nextRenewal()
           if (!renewal) return
           await renew(...renewal)
           continue
         }
         pending.add(contentId)
+        measuring++
         await measure(client, contentId)
+        measuring--
+        measured = true
         pending.delete(contentId)
       }
     }

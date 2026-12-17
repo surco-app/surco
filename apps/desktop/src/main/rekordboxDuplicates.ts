@@ -1,8 +1,9 @@
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import log from 'electron-log/main'
-import type { DuplicatePair } from '../shared/types'
+import type { MeasuredPair } from './duplicateReplace'
 import { backupOf } from './libraryBackups'
+import type { RekordboxRepoint } from './rekordboxBatch'
 import {
   type FindOptions,
   isAmbiguous,
@@ -10,20 +11,23 @@ import {
   rekordboxRawKey,
   trackFinder,
 } from './rekordboxDb'
-import { repointTracks } from './rekordboxLibrary'
+import { type RepointResult, repointTracks } from './rekordboxLibrary'
 import { playlistXmlPath, withNodeTimestamp } from './rekordboxMasterXml'
 import { isRekordboxRunning } from './rekordboxProcess'
+import { asReplace } from './rekordboxRepointFor'
 import { checkpointCollection, writeBackup } from './rekordboxSessionBackup'
 import { nextUsn, stamp } from './rekordboxTags'
 import { replaceFile } from './replaceFile'
 
 // When the user removes a duplicate copy from Music, rekordbox moves to the copy they kept.
 // With only the removed copy in the collection its row is repointed (rekordboxLibrary.ts),
-// so cues and playlists follow. With both, the removed copy's playlist entries move to the
-// kept row; an entry whose playlist already holds the kept copy is deleted, as rekordbox
-// deletes playlist entries itself. The removed copy's own row stays, with its cues: nothing
-// shows that rekordbox hides a row marked rb_local_deleted, so it is left out of every
-// playlist instead, and its file stays on disk.
+// so cues and playlists follow. The kept copy can be another download, rip or master, so a
+// measured pair moves as a Replace moves it: cues by the shift, the analysis cleared unless
+// the measure vouches for the same audio, the kept file's length. With both, the removed
+// copy's playlist entries move to the kept row; an entry whose playlist already holds the
+// kept copy is deleted, as rekordbox deletes playlist entries itself. The removed copy's own
+// row stays, with its cues: nothing shows that rekordbox hides a row marked
+// rb_local_deleted, so it is left out of every playlist instead, and its file stays on disk.
 
 type Db = NonNullable<ReturnType<typeof openRekordboxDb>>
 
@@ -36,6 +40,9 @@ export type DuplicateReplaceResult =
 export interface ReplaceOptions extends FindOptions {
   sessionBackup?: (path: string) => Promise<void>
   held?: () => boolean
+  // The conversions' own repoint, which reads the kept file's length and puts another
+  // master's cues in the provisional list (libraryFlushes repointRekordbox).
+  repoint?: (collectionPath: string, list: RekordboxRepoint[]) => Promise<RepointResult[]>
 }
 
 // One run is one operation for rekordbox: every row it touches carries the same usn.
@@ -103,7 +110,7 @@ export function deletePlaylistEntry(
 
 export async function replaceRekordboxDuplicates(
   collectionPath: string,
-  pairs: DuplicatePair[],
+  pairs: MeasuredPair[],
   options: ReplaceOptions = {},
 ): Promise<DuplicateReplaceResult[]> {
   const results: (DuplicateReplaceResult | undefined)[] = pairs.map(() => undefined)
@@ -143,10 +150,15 @@ export async function replaceRekordboxDuplicates(
         : { written: true, outcome: 'replaced' }
   }
   if (repoints.length > 0) {
-    const repointed = await repointTracks(
+    const repoint =
+      options.repoint ??
+      ((path, list) => repointTracks(path, list, { sessionBackup: options.sessionBackup }))
+    // Taken once the collection says the row moves, not before: a pair rekordbox does not
+    // hold, or holds twice, costs no decode.
+    const moves = await Promise.all(repoints.map((i) => asReplace(pairs[i])))
+    const repointed = await repoint(
       collectionPath,
-      repoints.map((i) => ({ ...pairs[i], ...options })),
-      { sessionBackup: options.sessionBackup },
+      moves.map((move) => ({ ...move, ...options })),
     )
     repointed.forEach((r, k) => {
       results[repoints[k]] = r.written

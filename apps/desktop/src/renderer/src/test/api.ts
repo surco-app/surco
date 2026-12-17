@@ -446,6 +446,7 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
     removeMatchingPair: async () => {},
     removeMatchingPairs: async () => {},
     rowWaves: async () => ({}),
+    rises: async () => ({}),
     rekordboxCountCompletable: async () => 0,
     cueProfile: async () => ({
       profile: null,

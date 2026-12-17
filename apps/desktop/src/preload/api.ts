@@ -67,6 +67,7 @@ import type {
   RestoreResult,
   ReviewOutcome,
   ReviewWriteField,
+  RiseRequest,
   RowWaveRequest,
   SaveCommentRequest,
   SaveCuesRequest,
@@ -355,6 +356,7 @@ export interface Api {
   removeMatchingPair: (a: string, b: string) => Promise<void>
   removeMatchingPairs: (pairs: [string, string][]) => Promise<void>
   rowWaves: (requests: RowWaveRequest[]) => Promise<Record<string, number[]>>
+  rises: (requests: RiseRequest[]) => Promise<Record<string, number>>
   rekordboxCountCompletable: () => Promise<number>
   cueProfile: () => Promise<CueProfileRead>
   learnCueProfile: () => Promise<CueProfile>

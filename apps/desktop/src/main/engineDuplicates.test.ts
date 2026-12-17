@@ -5,8 +5,11 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import initSqlJs, { type SqlJsStatic } from 'sql.js'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { PairMeasure } from './duplicateReplace'
 import { ENGINE_3_SCHEMA } from './engine3Fixture'
+import { decodeQuickCues, inflateEngineBlob } from './engineBlobs'
 import { replaceEngineDuplicates } from './engineDuplicates'
+import { analysedTrack } from './enginePerformanceFixture'
 import { isEngineDjRunning } from './engineProcess'
 import { backupOf } from './libraryBackups'
 import { renameWithRetry } from './renameRetry'
@@ -308,5 +311,145 @@ describe('replaceEngineDuplicates when a statement fails', () => {
     const [r] = await replaceEngineDuplicates(lib.dir, [{ from: lib.from, to: lib.to }])
     expect(r).toEqual({ written: false, reason: 'write-failed' })
     expect(await walk(lib.dbPath, 2)).toEqual([2, 1, 3])
+  })
+})
+
+// The kept copy can be another download, rip or master: a lone removed copy's row moves onto it
+// the way a Replace moves it, through Engine's own repoint with the measured shift.
+describe('replaceEngineDuplicates moving a lone removed copy by its measure', () => {
+  const RATE = 44100
+  const KICK_SEC = 10
+
+  async function analysed(withTo = false): Promise<Library> {
+    const lib = await library(withTo)
+    const db = new SQL.Database(await readFile(lib.dbPath))
+    const perf = analysedTrack(1, [{ label: 'Kick', sample: KICK_SEC * RATE, argb: 0xffcc0000 }])
+    db.run(
+      'UPDATE PerformanceData SET trackData = ?, beatData = ?, quickCues = ? WHERE trackId = 1',
+      [perf.trackData as Buffer, perf.beatData as Buffer, perf.quickCues as Buffer],
+    )
+    db.run('UPDATE Track SET isAnalyzed = 1 WHERE id = 1')
+    await writeFile(lib.dbPath, db.export())
+    db.close()
+    return lib
+  }
+
+  async function row(lib: Library) {
+    const [[path, isAnalyzed, quickCues, beatData]] = await rows(
+      lib.dbPath,
+      'SELECT path, isAnalyzed, quickCues, beatData FROM Track JOIN PerformanceData ON trackId = Track.id WHERE Track.id = 1',
+    )
+    const kick = decodeQuickCues(inflateEngineBlob(quickCues as Uint8Array))?.slots[0].cue?.sample
+    return { path, isAnalyzed, kickSec: (kick ?? 0) / RATE, beatData }
+  }
+
+  const measured = (shift: PairMeasure['shift']) =>
+    vi.fn(
+      async (): Promise<PairMeasure> => ({
+        shift,
+        replaceAudio: { oldShiftMs: 0, newShiftMs: 0, sampleRateHz: RATE },
+      }),
+    )
+
+  // The kick the DJ set at 10 s sounds 120 ms later on the kept file: the pad has to follow it.
+  // The same recording measured end to end keeps the grid it shifts, as a Replace keeps it.
+  it('shifts the cues by a measured move and keeps the grid it shifts', async () => {
+    const lib = await analysed()
+    const measure = measured({ moved: 120 })
+    const [r] = await replaceEngineDuplicates(lib.dir, [{ from: lib.from, to: lib.to, measure }])
+    expect(r).toEqual({ written: true, outcome: 'repointed' })
+    const after = await row(lib)
+    expect(after.path).toBe('../music/to.aiff')
+    expect(after.kickSec).toBeCloseTo(KICK_SEC + 0.12, 4)
+    expect(after.isAnalyzed).toBe(1)
+    expect(after.beatData).not.toBeNull()
+    expect(measure).toHaveBeenCalledTimes(1)
+  })
+
+  // The kept file is 61 s long: Engine's list shows that, not the old 60 s moved by the shift.
+  it("stores the kept file's own length", async () => {
+    const lib = await analysed()
+    const samples = vi.fn(async () => RATE * 61)
+    await replaceEngineDuplicates(lib.dir, [
+      { from: lib.from, to: lib.to, measure: measured({ moved: 120 }), samples },
+    ])
+    const [[length, trackData]] = await rows(
+      lib.dbPath,
+      'SELECT length, trackData FROM Track JOIN PerformanceData ON trackId = Track.id WHERE Track.id = 1',
+    )
+    expect(length).toBe(61)
+    expect(Number(inflateEngineBlob(trackData as Uint8Array).readBigInt64BE(8))).toBe(RATE * 61)
+  })
+
+  // Another master measured on its envelope: its grid and waveform are not the old file's, so
+  // Engine analyses it again, and the cues still follow the shift.
+  it('shifts the cues of another master and has Engine analyse it again', async () => {
+    const lib = await analysed()
+    await replaceEngineDuplicates(lib.dir, [
+      { from: lib.from, to: lib.to, measure: measured({ moved: -300, master: 'other' }) },
+    ])
+    const after = await row(lib)
+    expect(after.kickSec).toBeCloseTo(KICK_SEC - 0.3, 4)
+    expect(after.isAnalyzed).toBe(0)
+    expect(after.beatData).toBeNull()
+  })
+
+  // The same audio at the same spot: the grid the DJ may have corrected by hand stays.
+  it('keeps the analysis and the cues of the same audio with no shift', async () => {
+    const lib = await analysed()
+    const before = await rows(
+      lib.dbPath,
+      'SELECT quickCues, beatData, trackData FROM PerformanceData WHERE trackId = 1',
+    )
+    await replaceEngineDuplicates(lib.dir, [
+      { from: lib.from, to: lib.to, measure: measured({ moved: 0 }) },
+    ])
+    expect(
+      await rows(
+        lib.dbPath,
+        'SELECT quickCues, beatData, trackData FROM PerformanceData WHERE trackId = 1',
+      ),
+    ).toEqual(before)
+    expect((await row(lib)).isAnalyzed).toBe(1)
+  })
+
+  // No measure vouches for anything: the row still moves, no cue moves, Engine analyses again.
+  it('moves the row with no cue moved and has Engine analyse it again when nothing matched', async () => {
+    const lib = await analysed()
+    const [r] = await replaceEngineDuplicates(lib.dir, [
+      { from: lib.from, to: lib.to, measure: measured({ unmoved: 'noMatch' }) },
+    ])
+    expect(r).toEqual({ written: true, outcome: 'repointed' })
+    const after = await row(lib)
+    expect(after.path).toBe('../music/to.aiff')
+    expect(after.kickSec).toBeCloseTo(KICK_SEC, 4)
+    expect(after.isAnalyzed).toBe(0)
+    expect(after.beatData).toBeNull()
+  })
+
+  // Decoding costs seconds: only a row Engine actually moves onto the kept file takes it.
+  it('measures nothing when both copies are in the library or the removed one is not', async () => {
+    const lib = await analysed(true)
+    const measure = measured({ moved: 0 })
+    await replaceEngineDuplicates(lib.dir, [
+      { from: lib.from, to: lib.to, measure },
+      { from: join(lib.dir, 'nope.aiff'), to: lib.to, measure },
+    ])
+    expect(measure).not.toHaveBeenCalled()
+  })
+
+  // The decode runs between the read and the write: Engine opened meanwhile would write its
+  // old library back over this one on quit.
+  it('writes nothing when Engine opens while the pair is measured', async () => {
+    const lib = await analysed()
+    const before = await readFile(lib.dbPath)
+    const measure = vi.fn(async (): Promise<PairMeasure> => {
+      vi.mocked(isEngineDjRunning).mockResolvedValue(true)
+      return { shift: { moved: 120 }, replaceAudio: { oldShiftMs: 0, newShiftMs: 0 } }
+    })
+    const [r] = await replaceEngineDuplicates(lib.dir, [{ from: lib.from, to: lib.to, measure }])
+    expect(measure).toHaveBeenCalled()
+    expect(r).toEqual({ written: false, reason: 'engine-running' })
+    expect(await readFile(lib.dbPath)).toEqual(before)
   })
 })

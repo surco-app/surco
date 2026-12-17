@@ -59,6 +59,7 @@ vi.mock('electron', () => ({
   },
 }))
 
+import type { PairMeasure } from './duplicateReplace'
 import { backupOf } from './libraryBackups'
 import { copyFolder, listCopies } from './libraryHistory'
 import { createSessionBackup, type SessionBackup } from './rekordboxSessionBackup'
@@ -914,6 +915,133 @@ describe('replaceDuplicatesInCollection', () => {
   it('skips when the collection cannot be read', async () => {
     const result = await replaceDuplicatesInCollection(join(dir, 'gone.nml'), [pair], session)
     expect(result).toEqual({ written: false, reason: 'unreadable', outcomes: ['skipped'] })
+  })
+})
+
+// The kept copy can be another download, rip or master: a lone removed copy's entry moves onto
+// it the way a Replace moves it, its cues by the measured shift and Traktor's codec offset.
+describe('replaceDuplicatesInCollection moving a lone removed copy by its measure', () => {
+  const LONE = `<NML VERSION="19"><COLLECTION ENTRIES="1">
+<ENTRY TITLE="Old"><LOCATION DIR="/:M/:" FILE="old.mp3" VOLUME="HD"></LOCATION>
+<CUE_V2 NAME="Kick" DISPL_ORDER="0" TYPE="0" START="10000.0" LEN="0" REPEATS="-1" HOTCUE="0"></CUE_V2>
+</ENTRY>
+</COLLECTION><PLAYLISTS><PLAYLIST ENTRIES="1" TYPE="LIST" UUID="p">
+<ENTRY><PRIMARYKEY TYPE="TRACK" KEY="HD/:M/:old.mp3"></PRIMARYKEY></ENTRY>
+</PLAYLIST></PLAYLISTS></NML>`
+  const from = { volume: 'HD', dir: '/:M/:', file: 'old.mp3' }
+  const to = { volume: 'HD', dir: '/:M/:', file: 'new.flac' }
+  const kick = () =>
+    Number(readFileSync(nmlPath, 'utf8').match(/<CUE_V2 NAME="Kick"[^>]*START="([^"]*)"/)?.[1])
+  const measured = (shift: PairMeasure['shift'], traktorCodecMs?: number) =>
+    vi.fn(
+      async (): Promise<PairMeasure> => ({
+        shift,
+        replaceAudio: { oldShiftMs: 0, newShiftMs: 0 },
+        ...(traktorCodecMs === undefined ? {} : { traktorCodecMs }),
+      }),
+    )
+
+  beforeEach(() => writeFileSync(nmlPath, LONE))
+
+  // The kick the DJ set at 10 s sounds 120 ms later on the kept FLAC, and the MP3's decoder
+  // delay that Traktor counted is gone: the cue lands where a Replace would put it.
+  it('moves the cues by the measured shift and the codec offset', async () => {
+    const measure = measured({ moved: 120 }, -51)
+    const result = await replaceDuplicatesInCollection(nmlPath, [{ from, to, measure }], session)
+    expect(result).toEqual({ written: true, outcomes: ['repointed'] })
+    expect(kick()).toBeCloseTo(10000 + 120 - 51, 3)
+    const out = readFileSync(nmlPath, 'utf8')
+    expect(out).toContain('FILE="new.flac"')
+    expect(out).toContain('KEY="HD/:M/:new.flac"')
+    expect(measure).toHaveBeenCalledTimes(1)
+  })
+
+  // No measure vouches for anything: the entry still moves and no cue moves, as in a Replace.
+  it('moves the entry with no cue moved when nothing matched', async () => {
+    const result = await replaceDuplicatesInCollection(
+      nmlPath,
+      [{ from, to, measure: measured({ unmoved: 'noMatch' }, -51) }],
+      session,
+    )
+    expect(result).toEqual({ written: true, outcomes: ['repointed'] })
+    expect(kick()).toBe(10000)
+    expect(readFileSync(nmlPath, 'utf8')).toContain('FILE="new.flac"')
+  })
+
+  // Decoding costs seconds: only an entry Traktor actually moves onto the kept file takes it.
+  it('measures nothing when both copies are in the collection or the removed one is not', async () => {
+    writeFileSync(
+      nmlPath,
+      LONE.replace(
+        '</COLLECTION>',
+        '<ENTRY TITLE="New"><LOCATION DIR="/:M/:" FILE="new.flac" VOLUME="HD"></LOCATION></ENTRY>\n</COLLECTION>',
+      ),
+    )
+    const measure = measured({ moved: 0 })
+    await replaceDuplicatesInCollection(
+      nmlPath,
+      [
+        { from, to, measure },
+        { from: { ...from, file: 'none.mp3' }, to, measure },
+      ],
+      session,
+    )
+    expect(measure).not.toHaveBeenCalled()
+  })
+
+  // Decoding takes seconds a pair: Traktor opened, edited and quit meanwhile has saved the
+  // collection, and a write built from the copy read before would throw the DJ's edit away.
+  it('keeps what Traktor saved while the pair was measured', async () => {
+    const edited = LONE.replace('TITLE="Old"', 'TITLE="Edited in Traktor"')
+    const measure = vi.fn(async (): Promise<PairMeasure> => {
+      writeFileSync(nmlPath, edited)
+      return { shift: { moved: 120 }, replaceAudio: { oldShiftMs: 0, newShiftMs: 0 } }
+    })
+    const result = await replaceDuplicatesInCollection(nmlPath, [{ from, to, measure }], session)
+    expect(result).toEqual({ written: true, outcomes: ['repointed'] })
+    const out = readFileSync(nmlPath, 'utf8')
+    expect(out).toContain('TITLE="Edited in Traktor"')
+    expect(out).toContain('FILE="new.flac"')
+    expect(kick()).toBeCloseTo(10120, 3)
+  })
+
+  // What Traktor saved meanwhile may hold the removed copy where no measure was taken: that
+  // pair waits, its file kept, instead of moving blindly or costing a decode after the read.
+  it('leaves a pair unsettled when the collection saved meanwhile moves it unmeasured', async () => {
+    const other = { from: { ...from, file: 'other.mp3' }, to: { ...to, file: 'other.flac' } }
+    const withOther = LONE.replace(
+      '</COLLECTION>',
+      '<ENTRY TITLE="Other"><LOCATION DIR="/:M/:" FILE="other.mp3" VOLUME="HD"></LOCATION></ENTRY>\n</COLLECTION>',
+    )
+    const otherMeasure = measured({ moved: 0 })
+    const measure = vi.fn(async (): Promise<PairMeasure> => {
+      writeFileSync(nmlPath, withOther)
+      return { shift: { moved: 120 }, replaceAudio: { oldShiftMs: 0, newShiftMs: 0 } }
+    })
+    const result = await replaceDuplicatesInCollection(
+      nmlPath,
+      [
+        { from, to, measure },
+        { ...other, measure: otherMeasure },
+      ],
+      session,
+    )
+    expect(result).toEqual({ written: true, outcomes: ['repointed', 'skipped'] })
+    expect(otherMeasure).not.toHaveBeenCalled()
+    expect(readFileSync(nmlPath, 'utf8')).toContain('FILE="other.mp3"')
+  })
+
+  // The decode runs between the read and the write: Traktor opened meanwhile would save its
+  // own collection back over this one on quit.
+  it('writes nothing when Traktor opens while the pair is measured', async () => {
+    const measure = vi.fn(async (): Promise<PairMeasure> => {
+      vi.mocked(isTraktorRunning).mockResolvedValue(true)
+      return { shift: { moved: 120 }, replaceAudio: { oldShiftMs: 0, newShiftMs: 0 } }
+    })
+    const result = await replaceDuplicatesInCollection(nmlPath, [{ from, to, measure }], session)
+    expect(measure).toHaveBeenCalled()
+    expect(result).toEqual({ written: false, reason: 'traktor-running', outcomes: ['skipped'] })
+    expect(readFileSync(nmlPath, 'utf8')).toBe(LONE)
   })
 })
 

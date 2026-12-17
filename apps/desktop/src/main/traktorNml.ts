@@ -1227,10 +1227,11 @@ function replaceLocation(block: string, dir: string, file: string): string {
 
 // When the user removes a duplicate copy from Music, Traktor moves to the copy they kept:
 // the removed copy's entry is repointed when it is the only one, and otherwise its
-// playlist places go to the kept entry and the entry leaves the collection.
+// playlist places go to the kept entry and the entry leaves the collection. A measured pair
+// (asReplace) is repointed with the patch a Replace records, its cues moved by the shift.
 export function replaceDuplicateInNml(
   nml: string,
-  pair: { from: NmlLocation; to: NmlLocation },
+  pair: { from: NmlLocation; to: NmlLocation; asReplace?: Pick<NmlPatch, 'cueShift'> },
   bootVolume = '',
 ): { nml: string; outcome: NmlReplaceOutcome } {
   const collection = nml.match(COLLECTION_RE)
@@ -1251,6 +1252,19 @@ export function replaceDuplicateInNml(
     // Another volume has another VOLUMEID, which only Traktor knows.
     const volume = pair.to.volume || (pair.from.volume ? '' : source.volume)
     if (!volume || !sameText(volume, source.volume)) return { nml, outcome: 'failed' }
+    if (pair.asReplace) {
+      const patch: NmlPatch = {
+        volume: source.volume,
+        dir: source.dir,
+        file: source.file,
+        relocates: true,
+        outputVolume: source.volume,
+        outputDir: pair.to.dir,
+        outputFile: pair.to.file,
+        ...pair.asReplace,
+      }
+      return { nml: applyPatches(nml, [patch]), outcome: 'repointed' }
+    }
     const moved =
       nml.slice(0, base + source.start) +
       replaceLocation(block, pair.to.dir, pair.to.file) +

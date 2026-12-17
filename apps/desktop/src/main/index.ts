@@ -318,6 +318,7 @@ import {
   keepReplacedForReview,
   leaveOutWhereStayed,
 } from './replacedStore'
+import { registerRisesIpc } from './risesIpc'
 import { registerRowWavesIpc } from './rowWavesIpc'
 import { applySeratoBatch } from './seratoBatch'
 import {
@@ -2257,6 +2258,7 @@ function registerIpc(): void {
   })
   ipcMain.handle('traktor:canSave', () => traktorWritePath() !== '')
   registerRowWavesIpc(rekordboxCollectionPath)
+  registerRisesIpc(rekordboxCollectionPath, (path) => fileSignatures.mtimeOf(path))
   const heldPathsOf = (pq: ProgramQueue) => ({
     applyNow: () => pq.applyNow(),
     pendingPaths: () => new Map(pq.queue.queuedRepoints().map((r) => [r.from, r.to])),
@@ -2357,6 +2359,14 @@ function registerIpc(): void {
     },
     rekordboxHeld: () => rekordboxQueue.state().halted === true,
     provisional: provisionalCues,
+    rekordboxWitnessed: verifyRegistry.rekordboxWritten,
+    review: {
+      list: () => replacedStore.list(),
+      add: (entry) => {
+        replacedStore.add(entry)
+        broadcast('replaced:changed', null)
+      },
+    },
   })
 
   // Queued behind any review sync still writing, and the other way round.

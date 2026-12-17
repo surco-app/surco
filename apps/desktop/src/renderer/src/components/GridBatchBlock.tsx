@@ -4,7 +4,7 @@ import type React from 'react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type GridCheck, needsGridFix } from '../../../shared/gridAudit'
-import { gridFingerprintOf } from '../hooks/useGridChecks'
+import { gridFingerprintOf, readGridsAgain } from '../hooks/useGridChecks'
 import { useGridReviews } from '../hooks/useGridReviews'
 import { trackCuesQuery } from '../hooks/useTrackCues'
 import type { AutoMarkTarget } from '../lib/cueAutoMark'
@@ -96,6 +96,7 @@ export function GridBatchBlock({
   checkOf,
   onShowInList,
   onShowReview,
+  reviewComing = false,
   onOpen,
   inReview,
 }: {
@@ -103,11 +104,15 @@ export function GridBatchBlock({
   checkOf: (contentId: string) => GridCheck | null | undefined
   onShowInList: () => void
   onShowReview?: () => void
+  // To review is still being read: its link is on its way, and there is no list of the block's
+  // own to unfold meanwhile.
+  reviewComing?: boolean
   onOpen?: (contentId: string) => void
   inReview: boolean
 }): React.JSX.Element | null {
   const { t: tr, i18n } = useTranslation()
   const [asidesOpen, setAsidesOpen] = useState(false)
+  const [checked, setChecked] = useState<number | null>(null)
   const queryClient = useQueryClient()
   const settings = useAppSettings()
   const ids = targets.map((t) => t.contentId)
@@ -154,7 +159,9 @@ export function GridBatchBlock({
   const listed = inRow('adjusted') + inRow('aside')
   // With To review hidden in Settings there is no list to send the DJ to, so the row names
   // the tracks itself: a count alone leaves them not knowing which ones Surco left.
-  const ownList = !onShowReview && !inReview
+  const ownList = !onShowReview && !reviewComing && !inReview
+  // The line keeps its place while To review is read, so its arrival pushes nothing down.
+  const reviewLine = (onShowReview !== undefined || reviewComing) && listed > 0
   const asides = targets.flatMap((t, i) => {
     const entry = entryOf.get(t.contentId)
     return rows[i] === 'aside' && entry ? [entry] : []
@@ -171,6 +178,16 @@ export function GridBatchBlock({
       checkOf(e.contentId)?.kind !== 'otherAudio',
   )
   const adjust = () => void runGridBatch(queryClient, offTargets, settings)
+  const checkAgain = async () => {
+    setChecked(0)
+    try {
+      await readGridsAgain(queryClient, ids, setChecked)
+    } catch (error) {
+      window.api.logError(String(error))
+    } finally {
+      setChecked(null)
+    }
+  }
   const save = () =>
     runGridAction(async () => {
       const done = await saveAdjustedGrids(queryClient, targets, settings, 'pending')
@@ -206,7 +223,36 @@ export function GridBatchBlock({
     })
   return (
     <div data-testid="grid-batch" className="mt-5 border-t border-[var(--color-line)] pt-4">
-      <p className="text-sm font-medium text-fg-muted">{tr('editor.cues.gridBatch.title')}</p>
+      <div className="flex items-baseline justify-between gap-3 pr-5.5">
+        <p className="text-sm font-medium text-fg-muted">{tr('editor.cues.gridBatch.title')}</p>
+        {/* The word and the count share one cell, so the heading never shifts between them. */}
+        <span className="grid justify-items-end text-xs">
+          <span aria-hidden="true" className="invisible col-start-1 row-start-1">
+            {tr('editor.cues.gridBatch.checkAgain')}
+          </span>
+          {checked === null ? (
+            <button
+              type="button"
+              data-testid="grid-batch-check-again"
+              disabled={measuring || busy}
+              onClick={() => void checkAgain()}
+              className={`${ACTION} col-start-1 row-start-1`}
+            >
+              {tr('editor.cues.gridBatch.checkAgain')}
+            </button>
+          ) : (
+            <span
+              data-testid="grid-batch-checking"
+              className="col-start-1 row-start-1 text-fg-dim tabular-nums"
+            >
+              {tr('editor.cues.gridBatch.progress', {
+                done: Math.min(checked + 1, ids.length),
+                total: ids.length,
+              })}
+            </span>
+          )}
+        </span>
+      </div>
       {measuring ? (
         <p data-testid="grid-batch-measuring" className="mt-2 text-xs text-fg-dim">
           {tr('editor.cues.gridBatch.measuring', { done, total: targets.length })}
@@ -319,7 +365,7 @@ export function GridBatchBlock({
           <button
             type="button"
             data-testid="grid-batch-adjust"
-            disabled={measuring || busy}
+            disabled={measuring || busy || checked !== null}
             onClick={adjust}
             className={PRIMARY}
           >
@@ -396,14 +442,16 @@ export function GridBatchBlock({
           {tr('editor.cues.gridBatch.notBack', { count: notBack })}
         </p>
       )}
-      {((onShowReview && listed > 0) || undoable) && (
+      {(reviewLine || undoable) && (
         <div className="mt-3 flex items-center gap-3 text-xs">
-          {onShowReview && listed > 0 && (
+          {reviewLine && (
             <button
               type="button"
               data-testid="grid-batch-in-review"
+              disabled={!onShowReview}
+              aria-hidden={onShowReview ? undefined : true}
               onClick={onShowReview}
-              className="press flex min-w-0 items-center gap-3 text-fg-dim"
+              className={`press flex min-w-0 items-center gap-3 text-fg-dim ${onShowReview ? '' : 'invisible'}`}
             >
               <span className="min-w-0 truncate">
                 {tr('editor.cues.gridBatch.inReview', { count: listed })}

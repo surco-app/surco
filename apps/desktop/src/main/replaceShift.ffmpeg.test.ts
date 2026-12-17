@@ -1,12 +1,22 @@
-import { execFileSync } from 'node:child_process'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawn } from 'node:child_process'
+import { copyFileSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import log from 'electron-log/main'
 import ffmpegStatic from 'ffmpeg-static'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }))
 vi.mock('./settings', () => ({ getSettings: () => ({ traktorNmlPath: '' }) }))
+const decodeBound = vi.hoisted(() => ({ ms: undefined as number | undefined }))
+vi.mock('./verifyPcm', async (importOriginal) => {
+  const original = await importOriginal<typeof import('./verifyPcm')>()
+  return {
+    ...original,
+    pcmTimeoutMs: (size: number, header?: number) =>
+      decodeBound.ms ?? original.pcmTimeoutMs(size, header),
+  }
+})
 vi.mock('./worker', async (importOriginal) => {
   const original = await importOriginal<typeof import('./worker')>()
   const { runWorkerJob } = await import('./workerJobs')
@@ -14,7 +24,9 @@ vi.mock('./worker', async (importOriginal) => {
 })
 
 import { isAbortError } from './analysisCancel'
-import { measureReplaceShift } from './ffmpeg'
+import { replacedCueOffsetOfFiles } from './cueCalibration'
+import { countKeptSamples, measureDuplicatePair, measureReplaceShift } from './ffmpeg'
+import { rekordboxShiftOfFile } from './rekordboxTimeline'
 import { runInWorker } from './worker'
 
 const FF = ffmpegStatic as unknown as string
@@ -223,5 +235,151 @@ describe('measureReplaceShift', () => {
     ctl.abort()
     const err = await measureReplaceShift(old, lead, ctl.signal).catch((e) => e)
     expect(isAbortError(err)).toBe(true)
+  })
+})
+
+// A removed duplicate's row moves to the kept copy the way a Replace moves it, so the pair takes
+// a Replace's measures on the two files on disk.
+describe('measureDuplicatePair', () => {
+  const flac = join(dir, 'dup.flac')
+  const mp3 = join(dir, 'dup.mp3')
+  beforeAll(() => {
+    music(flac, 200)
+    derive(flac, mp3, ['-b:a', '320k'])
+  }, 30_000)
+
+  // The MP3 sounds no later on ffmpeg's clock, yet rekordbox starts its timeline elsewhere on
+  // an MP3: its cues only stay on the beat on the FLAC if both places are known.
+  it("measures the shift and where rekordbox places each file's first sample", async () => {
+    const measure = await measureDuplicatePair({ from: mp3, to: flac })
+    expect(Math.abs((measure.shift as { moved: number }).moved)).toBeLessThanOrEqual(1)
+    expect(measure.replaceAudio).toEqual({
+      oldShiftMs: await rekordboxShiftOfFile(mp3, 44100),
+      newShiftMs: 0,
+      sampleRateHz: 44100,
+    })
+    expect(measure.replaceAudio.oldShiftMs).toBeGreaterThan(0)
+  })
+
+  // Traktor places an MP3's cues by the decoder's delay, a lossless file's at its first sample:
+  // a Replace adds that difference to the shift, so a duplicate's move must know it too.
+  it("measures the codec offset Traktor's cues take between the two files", async () => {
+    const measure = await measureDuplicatePair({ from: mp3, to: flac })
+    const codecMs = await replacedCueOffsetOfFiles(mp3, flac)
+    expect(codecMs).not.toBe(0)
+    expect(measure.traktorCodecMs).toBe(codecMs)
+  })
+
+  // Engine DJ keeps a track's length in samples and VirtualDJ in seconds: a Replace hands them
+  // the new file's exact count, and so does a duplicate's move, not the old length shifted.
+  it("counts the kept file's samples, as a Replace counts its output's", async () => {
+    expect(await countKeptSamples(flac)).toBe(200 * 44100)
+  })
+
+  // The decodes queue one after another, so a kept file on a share that stalls mid-read would
+  // hold every other pair's measure and the removal behind it: the count gives up when a
+  // Replace's own count would, and the length is then left as it was.
+  it('gives up counting a decode that never ends, as a Replace does', async () => {
+    const fifo = join(mkdtempSync(join(tmpdir(), 'surco-stalled-')), 'kept.wav')
+    execFileSync('mkfifo', [fifo])
+    const feed = spawn(
+      'sh',
+      ['-c', `while :; do "${FF}" -v error -f lavfi -i sine=r=44100 -f wav -y "${fifo}"; done`],
+      { detached: true },
+    )
+    decodeBound.ms = 1500
+    try {
+      const started = Date.now()
+      expect(await countKeptSamples(fifo)).toBeUndefined()
+      expect(Date.now() - started).toBeLessThan(20_000)
+    } finally {
+      decodeBound.ms = undefined
+      if (feed.pid) process.kill(-feed.pid, 'SIGKILL')
+    }
+  }, 30_000)
+
+  // A Replace whose measure fails still reads the new file's rate, which Engine DJ needs to keep
+  // its cues, counted in samples, where they were.
+  it('keeps the kept file rate when the shift cannot be measured', async () => {
+    vi.mocked(runInWorker).mockRejectedValueOnce(new Error('worker gone'))
+    const measure = await measureDuplicatePair({ from: mp3, to: flac })
+    expect(measure.shift).toEqual({ unmoved: 'unreadable' })
+    expect(measure.replaceAudio).toMatchObject({ newShiftMs: 0, sampleRateHz: 44100 })
+  })
+
+  // A removed copy gone or still in the cloud is what a Replace calls unreadable.
+  it('says unreadable when the removed copy cannot be decoded', async () => {
+    const measure = await measureDuplicatePair({ from: join(dir, 'gone.mp3'), to: flac })
+    expect(measure.shift).toEqual({ unmoved: 'unreadable' })
+    expect(measure.replaceAudio).toMatchObject({ oldShiftMs: 0, newShiftMs: 0 })
+  })
+
+  // Two copies with the same bytes are the same audio at the same spot, yet the windows found
+  // nothing to compare on a track under three minutes and a loop's beat-long rival peak sent the
+  // measure to another master: the DJ's cues were left unmoved or the analysis thrown away.
+  it('takes a byte-identical short copy as no shift without decoding it', async () => {
+    const short = join(dir, 'short.flac')
+    const twin = join(dir, 'short-twin.flac')
+    music(short, 20)
+    copyFileSync(short, twin)
+    vi.mocked(runInWorker).mockClear()
+    const measure = await measureDuplicatePair({ from: twin, to: short })
+    expect(measure.shift).toEqual({ moved: 0 })
+    expect(runInWorker).not.toHaveBeenCalled()
+  })
+
+  it('takes a byte-identical copy of a loop as no shift without decoding it', async () => {
+    const loop = join(dir, 'loop.flac')
+    const twin = join(dir, 'loop-twin.flac')
+    execFileSync(FF, [
+      '-y',
+      '-v',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      `aevalsrc='if(lt(mod(t,0.5),0.01),0.8,0)+0.2*sin(2*PI*220*t)':s=44100:d=200`,
+      loop,
+    ])
+    copyFileSync(loop, twin)
+    vi.mocked(runInWorker).mockClear()
+    const measure = await measureDuplicatePair({ from: twin, to: loop })
+    expect(measure.shift).toEqual({ moved: 0 })
+    expect(runInWorker).not.toHaveBeenCalled()
+  }, 30_000)
+
+  // The To review entry keeps only the shift: an investigation of cues that landed off later
+  // needs the log to tell a measured move, another master and a byte-identical pair apart.
+  it('logs both paths and what it decided for the pair', async () => {
+    const info = vi.spyOn(log, 'info').mockImplementation(() => {})
+    try {
+      await measureDuplicatePair({ from: mp3, to: flac })
+      const twin = join(dir, 'logged-twin.flac')
+      copyFileSync(flac, twin)
+      await measureDuplicatePair({ from: twin, to: flac })
+      const lines = info.mock.calls.map(([line]) => String(line))
+      const measured = lines.find((l) => l.startsWith('duplicate pair measure') && l.includes(mp3))
+      expect(measured).toMatch(/"moved":-?[01]\b/)
+      expect(measured).toContain(`to=${JSON.stringify(flac)}`)
+      expect(lines).toContain(
+        `duplicate pair measure: from=${JSON.stringify(twin)} to=${JSON.stringify(flac)} result=identical`,
+      )
+    } finally {
+      info.mockRestore()
+    }
+  })
+
+  // The same size alone proves nothing: a WAV of another take has exactly the same length.
+  it('measures a copy of the same size whose bytes differ', async () => {
+    const wav = join(dir, 'same-size.wav')
+    const other = join(dir, 'same-size-other.wav')
+    music(wav, 20)
+    const bytes = readFileSync(wav)
+    bytes[bytes.length - 1000] ^= 0xff
+    writeFileSync(other, bytes)
+    vi.mocked(runInWorker).mockClear()
+    const measure = await measureDuplicatePair({ from: other, to: wav })
+    expect(runInWorker).toHaveBeenCalled()
+    expect(measure.shift).toEqual(await measureReplaceShift(other, wav))
   })
 })

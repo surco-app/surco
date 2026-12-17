@@ -78,6 +78,7 @@ export function CuesBatchSection({
   onShowBadGrid,
   onShowMarked,
   onShowGridReview,
+  gridReviewComing,
   onOpenGridTrack,
   inReview,
   onPhrases,
@@ -94,6 +95,7 @@ export function CuesBatchSection({
   onShowBadGrid: () => void
   onShowMarked: (kind: AutoMarkKind) => void
   onShowGridReview?: () => void
+  gridReviewComing?: boolean
   onOpenGridTrack?: (contentId: string) => void
   inReview: boolean
   onPhrases: (
@@ -707,6 +709,7 @@ export function CuesBatchSection({
         checkOf={gridCheckOf}
         onShowInList={onShowBadGrid}
         onShowReview={onShowGridReview}
+        reviewComing={gridReviewComing}
         onOpen={onOpenGridTrack}
         inReview={inReview}
       />
