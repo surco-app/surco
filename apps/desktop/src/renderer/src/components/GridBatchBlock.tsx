@@ -22,6 +22,7 @@ import {
   useGridSaveFailed,
 } from '../lib/gridBatchRun'
 import { acceptedGrid, isAdjusted, putGridBack, reviewGrid } from '../lib/gridReviewActions'
+import { surcoLeavesAlone } from '../lib/saveCueDrafts'
 import { useAppSettings } from '../lib/settingsContext'
 
 const PRIMARY =
@@ -139,6 +140,10 @@ export function GridBatchBlock({
     const entry = entryOf.get(contentId)
     if (entry) return isAdjusted(entry) ? 'adjusted' : 'aside'
     if (pending.has(contentId)) return 'pending'
+    // An analysis a few frames off its file, not yet relocated nor reviewed: its grid can read on
+    // the beats and still be off the cues. The run sets it aside, so To review lists it with its
+    // Revisada; left 'on', nothing would ever tell the DJ why Surco does not touch it.
+    if (surcoLeavesAlone(queryClient, contentId)) return 'off'
     if (check === null) return 'unmeasured'
     const fingerprint = gridFingerprintOf(contentId)
     // A grid the DJ reviewed and took as it is asks for nothing, however it measures, while its

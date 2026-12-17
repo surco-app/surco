@@ -199,7 +199,7 @@ import { isMacOS } from '../lib/platform'
 import { saveTaken } from '../lib/putGridsBack'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { cueLetter } from '../lib/rowCues'
-import { readsOtherAudio } from '../lib/saveCueDrafts'
+import { readsOtherAudio, surcoLeavesAlone } from '../lib/saveCueDrafts'
 import { useAppSettings } from '../lib/settingsContext'
 import { formatShortcut } from '../lib/shortcuts'
 import { takeShortcutUndo } from '../lib/shortcutUndo'
@@ -1638,7 +1638,7 @@ function Editing({
   const overwriteTwin = (contentId: string) => setOverwrite(new Set([...overwrite, contentId]))
   const twinRequests = async (drafts: Parameters<typeof twinPlansOf>[1]) =>
     (await twinPlansOf(queryClient, drafts, settings, overwrite)).flatMap((p) =>
-      p.status === 'planned' && savable(p.contentId) && !readsOtherAudio(queryClient, p.contentId)
+      p.status === 'planned' && savable(p.contentId) && !surcoLeavesAlone(queryClient, p.contentId)
         ? [p.request]
         : [],
     )

@@ -134,6 +134,21 @@ describe('QuitConfirm', () => {
     expect(rows[0]).toHaveTextContent('Strings of Life')
   })
 
+  // A few frames off, what the DJ placed by ear is on today's audio and his save goes through:
+  // the dialog lists it as any other.
+  it('lists a track whose analysis sits a few frames off its file, as Save and quit saves it', () => {
+    const client = new QueryClient()
+    client.setQueryData(trackCuesQuery('id:/m/spastik.wav').queryKey, {
+      analysisMs: 389_170,
+      fileMs: 389_302,
+      format: 'lossless',
+    })
+    unsaved('/m/spastik.wav')
+    mount(client)
+    act(() => ask({ id: 4, running: 0, exporting: false }))
+    expect(screen.getByTestId('quit-track')).toHaveTextContent('Spastik')
+  })
+
   it('quits at once when the only unsaved track is one whose program analysed another audio', () => {
     const client = new QueryClient()
     client.setQueryData(trackCuesQuery('id:/m/spastik.wav').queryKey, {

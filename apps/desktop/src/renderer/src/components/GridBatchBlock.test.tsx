@@ -7,6 +7,7 @@ import { startDraft } from '../../../shared/cueDraft'
 import type { GridCheck } from '../../../shared/gridAudit'
 import { type GridAside, type GridReviewEntry, gridReviewKey } from '../../../shared/gridReview'
 import type { readGridsAgain as ReadGridsAgain } from '../hooks/useGridChecks'
+import { trackCuesQuery } from '../hooks/useTrackCues'
 import i18n from '../i18n'
 import type { AutoMarkTarget } from '../lib/cueAutoMark'
 import type {
@@ -24,6 +25,7 @@ import {
 import { runGridAction, runGridBatch } from '../lib/gridBatchRun'
 import type { putGridBack as PutGridBack, reviewGrid as ReviewGrid } from '../lib/gridReviewActions'
 import { SettingsProvider } from '../lib/settingsContext'
+import type { ShiftedRead } from '../lib/shiftedAudioHeld'
 import { installApi, testSettings } from '../test/api'
 import { GridBatchBlock } from './GridBatchBlock'
 
@@ -120,6 +122,7 @@ function setup({
   reviewComing = false,
   inReview = false,
   gridFingerprint,
+  reads = {},
 }: {
   checks?: Record<string, GridCheck | null | undefined>
   results?: Record<string, Outcome>
@@ -130,6 +133,7 @@ function setup({
   reviewComing?: boolean
   inReview?: boolean
   gridFingerprint?: string
+  reads?: Record<string, ShiftedRead>
 } = {}) {
   // The store of the main process, which tells its windows of every change.
   let stored = [...entries]
@@ -209,6 +213,8 @@ function setup({
   const onShowReview = vi.fn()
   const onOpen = vi.fn()
   const client = new QueryClient()
+  for (const [contentId, read] of Object.entries(reads))
+    client.setQueryData(trackCuesQuery(contentId).queryKey, read)
   const tree = () => (
     <QueryClientProvider client={client}>
       <SettingsProvider settings={{ cueGridTolerance: 10 }}>
@@ -286,6 +292,24 @@ describe('Grid over several selected tracks', () => {
       'Sin tocar, para revisar a mano1',
     )
     expect(adjustGrids.mock.calls[0][1].map((t: AutoMarkTarget) => t.contentId)).toEqual(['201'])
+  })
+
+  // Its grid can read on the beats against the file while the analysis sits a few frames off
+  // it: Auto walks it so it is set aside, and the DJ finds it in To review with its Revisada.
+  it('walks a track whose analysis sits a few frames off its file, its grid on the beats or not', async () => {
+    setup({
+      reads: { '202': { analysisMs: 389_170, fileMs: 389_302, format: 'lossless' } },
+      results: { '202': { kind: 'shiftedAudio' } },
+    })
+    expect(screen.getByTestId('grid-batch-adjust')).toHaveTextContent('Ajustar 2 pistas')
+    fireEvent.click(screen.getByTestId('grid-batch-adjust'))
+    expect(await screen.findByTestId('grid-batch-aside')).toHaveTextContent(
+      'Sin tocar, para revisar a mano1',
+    )
+    expect(adjustGrids.mock.calls[0][1].map((t: AutoMarkTarget) => t.contentId)).toEqual([
+      '201',
+      '202',
+    ])
   })
 
   it('says every track already sits on the beats and offers nothing to adjust', () => {

@@ -33,15 +33,24 @@ export type CueDraftsSaved =
 // so the suggested ones must still come. Told track by track when one save carries both.
 // A draft kept from before its track was told apart sits on the grid and phrases of another
 // audio: a save of everything pending leaves it unsaved rather than write it into that analysis.
-// So does one on an analysis a few frames off its file, until the DJ relocates or reviews it.
 // Told by the reads already taken, the editor's and the list's, so it reads nothing.
 export function readsOtherAudio(client: QueryClient, contentId: string): boolean {
   return client
     .getQueriesData<ShiftedRead | null>({ queryKey: trackCuesQuery(contentId).queryKey })
-    .some(
-      ([, read]) =>
-        !!read && (analysedOtherAudio(read) || heldOnShiftedAudio(client, contentId, read)),
-    )
+    .some(([, read]) => !!read && analysedOtherAudio(read))
+}
+
+// What Surco would write by itself (a batch's save, a flow carried onto a twin) also waits on an
+// analysis a few frames off its file until the DJ relocates or reviews it. What the DJ saves of
+// his own goes through: he placed it by ear on today's audio, and the cues he did not touch stay
+// as the program has them.
+export function surcoLeavesAlone(client: QueryClient, contentId: string): boolean {
+  return (
+    readsOtherAudio(client, contentId) ||
+    client
+      .getQueriesData<ShiftedRead | null>({ queryKey: trackCuesQuery(contentId).queryKey })
+      .some(([, read]) => !!read && heldOnShiftedAudio(client, contentId, read))
+  )
 }
 
 export async function saveCueDrafts(
@@ -71,7 +80,7 @@ export async function saveCueDrafts(
       ...mine,
       // A twin analysed on another audio would get the flow on that audio's breaks.
       ...others.flatMap((p) =>
-        p.status === 'planned' && savable(p.contentId) && !readsOtherAudio(client, p.contentId)
+        p.status === 'planned' && savable(p.contentId) && !surcoLeavesAlone(client, p.contentId)
           ? [p.request]
           : [],
       ),
