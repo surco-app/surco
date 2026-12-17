@@ -485,62 +485,67 @@ export function TransferModal({
       ...d.warnings,
       unreadable: [...new Set([...d.warnings.unreadable, ...d.unreadable])],
     }
+    // Laid out as the plan, so the lines both show stay where they were when Llevar was pressed.
     return frame(
       <div className="flex flex-col gap-3.5">
-        <p
-          data-testid="transfer-done-tracks"
-          className="flex items-center gap-2.5 text-xl tabular-nums"
-        >
-          {landed ? (
-            <Check
-              data-testid="transfer-done-check"
-              size={20}
-              aria-hidden="true"
-              className="shrink-0 text-good"
-            />
-          ) : (
-            <CircleAlert size={20} aria-hidden="true" className="shrink-0 text-warn" />
-          )}
-          {listsLead
-            ? tr('transfer.playlists', { count: d.playlists })
-            : tr('transfer.done.tracks', { count: d.tracks, program })}
-        </p>
-        {d.playlists > 0 && !listsLead && (
-          <Line icon={ListMusic} tone="text-fg-faint" testId="transfer-done-playlists">
-            {tr('transfer.playlists', { count: d.playlists })}
-          </Line>
-        )}
-        <Unanalysed paths={warnings.unanalysed} program={program} />
-        <WarningList warnings={warnings} from={from} to={d.to}>
-          {d.notFound.length > 0 && (
-            <li>
-              <Folded
-                open
-                testId="transfer-done-notFound"
-                summary={tr('transfer.done.notFound', { count: d.notFound.length })}
-                names={d.notFound.map(baseName)}
-              />
-            </li>
-          )}
-          {changed.length > 0 && (
-            <li>
-              <Folded
-                testId="transfer-done-refused"
-                summary={tr('transfer.done.refused', { count: changed.length, program })}
-                names={changed}
-              />
-            </li>
-          )}
-          {failed.length > 0 && (
-            <li>
-              <Folded
-                testId="transfer-done-failed"
-                summary={tr('transfer.done.failed', { count: failed.length, program })}
-                names={failed}
-              />
-            </li>
-          )}
-        </WarningList>
+        <div>
+          <div className="flex flex-col gap-2">
+            <p
+              data-testid="transfer-done-tracks"
+              className="flex items-center gap-2.5 text-xl tabular-nums"
+            >
+              {landed ? (
+                <Check
+                  data-testid="transfer-done-check"
+                  size={20}
+                  aria-hidden="true"
+                  className="shrink-0 text-good"
+                />
+              ) : (
+                <CircleAlert size={20} aria-hidden="true" className="shrink-0 text-warn" />
+              )}
+              {listsLead
+                ? tr('transfer.playlists', { count: d.playlists })
+                : tr('transfer.done.tracks', { count: d.tracks, program })}
+            </p>
+            {d.playlists > 0 && !listsLead && (
+              <Line icon={ListMusic} tone="text-fg-faint" testId="transfer-done-playlists">
+                {tr('transfer.playlists', { count: d.playlists })}
+              </Line>
+            )}
+            <Unanalysed paths={warnings.unanalysed} program={program} />
+          </div>
+          <WarningList warnings={warnings} from={from} to={d.to}>
+            {d.notFound.length > 0 && (
+              <li>
+                <Folded
+                  open
+                  testId="transfer-done-notFound"
+                  summary={tr('transfer.done.notFound', { count: d.notFound.length })}
+                  names={d.notFound.map(baseName)}
+                />
+              </li>
+            )}
+            {changed.length > 0 && (
+              <li>
+                <Folded
+                  testId="transfer-done-refused"
+                  summary={tr('transfer.done.refused', { count: changed.length, program })}
+                  names={changed}
+                />
+              </li>
+            )}
+            {failed.length > 0 && (
+              <li>
+                <Folded
+                  testId="transfer-done-failed"
+                  summary={tr('transfer.done.failed', { count: failed.length, program })}
+                  names={failed}
+                />
+              </li>
+            )}
+          </WarningList>
+        </div>
         {undoError}
       </div>,
       <>
