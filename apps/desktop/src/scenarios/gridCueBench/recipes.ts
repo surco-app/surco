@@ -364,20 +364,6 @@ const GRID_RECIPES: Recipe[] = [
     ],
     programGrid: { kind: 'nominalTempo' },
     expect: { before: 'shifted', ...SPLIT_ASIDE },
-    knownGap: {
-      grid:
-        'The stretch drifts 6.2-7.7 ms from one audit window to the next, within JUMP_MS ' +
-        '(src/shared/gridAudit.ts:105-106), so the check follows it as one run out to 173 ms, ' +
-        'and the step of 8.5 ms where it ends opens a run held 26 ms off that is kept as the ' +
-        'outro (:111-113, :119). With 21 windows on the grid before the stretch the median reads ' +
-        '-0.7 ms (:138), and the far end of the run makes the grid that is off for 69 % of ' +
-        'the track partial at 146 ms (152 on the decimals), not shifted (:131-137, :201-204). ' +
-        'The one tempo the editor lays at the playhead at mid-track reads closer, 79.2 ms off ' +
-        'at p90 where the grid was 191.87, but puts the three readings of the intro some ' +
-        '100 ms off, past an eighth of a beat, where the program grid was on, so it is set ' +
-        'aside as no better and nothing is saved (putsOffWhatWasOn, ' +
-        'src/shared/gridAudit.ts:179, :213-214).',
-    },
   },
   // A real track with two minutes without a kick, the tempo ramping on both sides of it, so
   // the kicks after the gap miss a line carried through it by some 170 ms, where a steady
