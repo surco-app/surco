@@ -163,10 +163,6 @@ export interface Resolution {
   twins: boolean
 }
 
-// The collection entry of each track given, in the order given. A row read from a rekordbox
-// playlist names its entry already; everything else is looked up by path with the same rules
-// the repoint uses (resolved symlinks, and a refusal rather than a guess between two rows for
-// one file). A separator ref is never a track: it is `separator`, or nothing when none is given.
 // The index of the collection's files on a handle, built the first time a path is looked up.
 // A batch shares one across its ops: built per op, 8.000 new tracks held Surco still for
 // seconds.
@@ -178,6 +174,10 @@ export function lazyTrackFinder(db: Db): () => TrackFinder {
   }
 }
 
+// The collection entry of each track given, in the order given. A row read from a rekordbox
+// playlist names its entry already; everything else is looked up by path with the same rules
+// the repoint uses (resolved symlinks, and a refusal rather than a guess between two rows for
+// one file). A separator ref is never a track: it is `separator`, or nothing when none is given.
 export function resolveEach(
   db: Db,
   tracks: PlaylistTrackRef[],

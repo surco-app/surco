@@ -128,8 +128,6 @@ export interface PlaylistWriteDeps extends FindOptions {
   pause?: () => Promise<void>
 }
 
-const OPS_PER_PAUSE = 100
-
 // An op only adds to the draft's sets, and they keep their order, so undoing a failed op
 // drops what came after the size it started at. Copying them before every op made a batch of
 // 8.000 new tracks quadratic.
@@ -138,6 +136,8 @@ function keepFirst(entries: Set<string> | Map<string, string>, size: number): vo
   const later = [...entries.keys()].slice(size)
   for (const key of later) entries.delete(key)
 }
+
+const OPS_PER_PAUSE = 100
 const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
 
 export { replaceFile }
