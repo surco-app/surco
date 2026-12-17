@@ -17,7 +17,7 @@ export const TIMELINE_PHRASES: FlowPhrase[] = [
   { ms: 300000, kind: 'outro' },
 ]
 
-export interface TimelineHot {
+interface TimelineHot {
   ms: number
   kind: number
   color: number | null
