@@ -69,6 +69,7 @@ function setup(
   })
   const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => {
     calls.push('save')
+    return { skipped: [] }
   })
   const rekordboxCueTwins = vi.fn<Api['cues']['twins']>(async (file) => twins[file] ?? {})
   const api = installApi({
@@ -147,6 +148,20 @@ describe('a flow placed in the cue editor reaches the other DJ programs', () => 
     const traktor = saveRekordboxCues.mock.calls[0][0][1]
     expect(traktor).toMatchObject({ path: '/m/g.wav', label: 'Gowan', fingerprint: 'f0' })
     expect(traktor.wanted.filter((c) => c.kind !== 0)).toHaveLength(3)
+  })
+
+  // The same file in another program whose analysis is of another master: the flow's cues
+  // would sit on that audio's breaks, so the save writes only the track the DJ marked.
+  it('leaves out of the save a twin whose program analysed another audio', async () => {
+    const { saveRekordboxCues } = setup({}, undefined, {
+      [TRAKTOR]: { analysisMs: 389_170, fileMs: 411_340 },
+    })
+    await ready()
+    markAt(bar(64))
+    await screen.findByTestId('cues-twin-traktor')
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalled())
+    expect(savedIds(saveRekordboxCues)).toEqual(['103'])
   })
 
   // Saving works the other program's cues out again with the flows as they are now, so the

@@ -19,6 +19,7 @@ vi.mock('../lib/saveCueDrafts', () => ({
   saveAllCueDrafts,
   quitSaveRunning: () => false,
   quitSaveSettled: async () => {},
+  readsOtherAudio: () => false,
 }))
 
 let askQuit: (question: QuitAsk) => void = () => {}

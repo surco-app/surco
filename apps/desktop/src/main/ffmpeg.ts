@@ -444,22 +444,51 @@ export async function probeDuration(input: string, signal?: AbortSignal): Promis
       const gapless = await mp3GaplessSeconds(input)
       if (gapless !== null) return gapless
     }
-    const { stdout } = await run(
-      ffprobePath,
-      [
-        '-v',
-        'error',
-        '-show_entries',
-        'format=duration',
-        '-of',
-        'json',
-        ...forcedInputArgs(input),
-        input,
-      ],
-      { timeout: ANALYSIS_TIMEOUT_MS, signal },
-    )
-    const seconds = Number(JSON.parse(stdout).format?.duration)
-    return Number.isFinite(seconds) ? seconds : await measureDurationByDecoding(input, signal)
+    return (await headerSeconds(input, signal)) ?? (await measureDurationByDecoding(input, signal))
+  } catch {
+    return null
+  }
+}
+
+async function headerSeconds(
+  input: string,
+  signal?: AbortSignal,
+  { estimated = true } = {},
+): Promise<number | null> {
+  const { stdout, stderr } = await run(
+    ffprobePath,
+    [
+      '-v',
+      estimated ? 'error' : 'warning',
+      '-show_entries',
+      'format=duration',
+      '-of',
+      'json',
+      ...forcedInputArgs(input),
+      input,
+    ],
+    { timeout: ANALYSIS_TIMEOUT_MS, signal },
+  )
+  if (!estimated && String(stderr).includes(BITRATE_ESTIMATE)) return null
+  const seconds = Number(JSON.parse(stdout).format?.duration)
+  return Number.isFinite(seconds) ? seconds : null
+}
+
+// ffprobe's own word that it divided the file size by a bitrate, having no frame or sample
+// count: on a VBR MP3 with no Xing frame that is percents off (27.7 s for 30 s, measured).
+const BITRATE_ESTIMATE = 'Estimating duration from bitrate'
+
+// The length the header gives, never decoding: null when it gives none or ffprobe could only
+// estimate it. For reads made per track of a whole list, where a decode would stall the rest.
+// Within ~50 ms of the audio on every format it accepts (an MP3's Xing/VBRI count with LAME's
+// delay and padding, an M4A's priming; WAV, AIFF and FLAC exact).
+export async function probeHeaderDuration(input: string): Promise<number | null> {
+  try {
+    if (extname(input).toLowerCase() === '.mp3') {
+      const gapless = await mp3GaplessSeconds(input)
+      if (gapless !== null) return gapless
+    }
+    return await headerSeconds(input, undefined, { estimated: false })
   } catch {
     return null
   }

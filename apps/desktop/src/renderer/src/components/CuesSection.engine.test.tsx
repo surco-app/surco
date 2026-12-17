@@ -74,7 +74,7 @@ function setup(
   strict = false,
   settings: Partial<Settings> = {},
 ) {
-  const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => {})
+  const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
   installApi({
     ...over,
     cues: {

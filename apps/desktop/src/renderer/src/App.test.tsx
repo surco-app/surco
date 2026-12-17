@@ -1022,7 +1022,7 @@ describe('App Engine DJ cues', () => {
       cues: {
         trackCues: vi.fn<Api['cues']['trackCues']>(async (id) => cueRead(id)),
         queued: vi.fn<Api['cues']['queued']>(async () => null),
-        save: vi.fn<Api['cues']['save']>(async () => {}),
+        save: vi.fn<Api['cues']['save']>(async () => ({ skipped: [] })),
       },
     })
     await openFriday()
@@ -1072,7 +1072,7 @@ describe('App Engine DJ cues', () => {
       cues: {
         trackCues: vi.fn<Api['cues']['trackCues']>(async (id) => cueRead(id)),
         queued: vi.fn<Api['cues']['queued']>(async () => null),
-        save: vi.fn<Api['cues']['save']>(async () => {}),
+        save: vi.fn<Api['cues']['save']>(async () => ({ skipped: [] })),
       },
     })
     await openFriday()
@@ -1139,7 +1139,7 @@ describe('App Engine DJ cues', () => {
           Object.fromEntries(ids.map((id) => [id, { cues: [], fingerprint: 'f0' }])),
         ),
         queued: vi.fn<Api['cues']['queued']>(async () => null),
-        save: vi.fn<Api['cues']['save']>(async () => {}),
+        save: vi.fn<Api['cues']['save']>(async () => ({ skipped: [] })),
       },
     })
     await openFriday()
@@ -1197,7 +1197,7 @@ describe('App Engine DJ cues', () => {
           Object.fromEntries(ids.map((id) => [id, { cues: [], fingerprint: 'f0' }])),
         ),
         queued: vi.fn<Api['cues']['queued']>(async () => null),
-        save: vi.fn<Api['cues']['save']>(async () => {}),
+        save: vi.fn<Api['cues']['save']>(async () => ({ skipped: [] })),
       },
     })
     await openFriday()
@@ -8565,7 +8565,7 @@ describe('App source playlists', () => {
           liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
             Object.fromEntries(ids.map((id) => [id, { cues: [], fingerprint: 'f0' }])),
           ),
-          save: vi.fn(async () => {}),
+          save: vi.fn(async () => ({ skipped: [] })),
           saveComments,
         },
         onCueProfileChanged: () => () => {},
@@ -8630,7 +8630,7 @@ describe('App source playlists', () => {
           liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
             Object.fromEntries(ids.map((id) => [id, { cues: [], fingerprint: 'f0' }])),
           ),
-          save: vi.fn(async () => {}),
+          save: vi.fn(async () => ({ skipped: [] })),
           saveComments,
         },
         onCueProfileChanged: () => () => {},
@@ -8697,7 +8697,7 @@ describe('App source playlists', () => {
           liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
             Object.fromEntries(ids.map((id) => [id, { cues: [], fingerprint: 'f0' }])),
           ),
-          save: vi.fn(async () => {}),
+          save: vi.fn(async () => ({ skipped: [] })),
         },
         onCueProfileChanged: () => () => {},
         getSettings: vi
@@ -10403,6 +10403,50 @@ describe('App source playlists', () => {
       fireEvent.click(screen.getByTestId('source-node-h'))
       await waitFor(() => expect(screen.getAllByTestId('track-row').length).toBeGreaterThan(0))
       expect(screen.queryByTestId('grid-review-pill')).not.toBeInTheDocument()
+    })
+
+    // Opening a list reads nothing per row: what To review says of a track analysed on another
+    // audio is its stored entry, rewritten where the track is read anyway.
+    it('reads no track to open To review, its set aside rows saying what their entries say', async () => {
+      const entry = (contentId: string, path: string, label: string, reason: object) => ({
+        collection: '',
+        contentId,
+        path,
+        label,
+        at: 1,
+        state: { kind: 'aside', reason },
+      })
+      const trackCues = vi.fn(async () => null)
+      await openFactory({
+        gridReviews: {
+          list: vi.fn().mockResolvedValue({
+            entries: [
+              entry('r1', '/m/a.wav', 'Alpha', { kind: 'otherAudio' }),
+              entry('r3', '/m/c.wav', 'Charlie', {
+                kind: 'tempo',
+                heardBpm: 138,
+                programBpm: 146.2,
+              }),
+            ],
+            accepted: {},
+          }),
+          add: vi.fn(),
+          remove: vi.fn(),
+          accept: vi.fn(),
+          onChanged: () => () => {},
+        },
+        cues: { trackCues },
+        dj: reviewReads(),
+      })
+      fireEvent.click(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`))
+      await waitFor(() => expect(screen.getAllByTestId('grid-review-pill')).toHaveLength(2))
+      const [alpha, charlie] = screen.getAllByTestId('track-row')
+      expect(within(alpha).getByTestId('grid-review-pill')).toHaveAccessibleName(
+        'rekordbox analysed other audio. Analyse it again there.',
+      )
+      expect(within(charlie).getByTestId('grid-review-pill')).toHaveTextContent('tempo')
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      expect(trackCues).not.toHaveBeenCalled()
     })
 
     // Inside To review the selected tracks are the ones Surco asks about: the block answers

@@ -14,6 +14,8 @@ export type GridAside =
   | { kind: 'gate'; key: string }
   | { kind: 'unsaved' }
   | { kind: 'locked' }
+  // The program's analysis is of another audio (otherAudio.ts): only analysing it again mends it.
+  | { kind: 'otherAudio' }
 
 export interface GridWas {
   grid: EditableGrid
@@ -95,6 +97,11 @@ export interface GridReviewEntry extends GridRef {
     | { kind: 'aside'; reason: GridAside }
 }
 
+export const OTHER_AUDIO_ASIDE: GridReviewEntry['state'] = {
+  kind: 'aside',
+  reason: { kind: 'otherAudio' },
+}
+
 export interface GridReviews {
   entries: GridReviewEntry[]
   // The fingerprint of the grid accepted for each track, by gridReviewKey.
@@ -143,6 +150,7 @@ function isAside(v: unknown): boolean {
   if (v.kind === 'cueJump') return isNumber(v.ms)
   if (v.kind === 'noBetter') return areMeasures(v)
   if (v.kind === 'unsaved' || v.kind === 'locked' || v.kind === 'split') return true
+  if (v.kind === 'otherAudio') return true
   return v.kind === 'gate' && isName(v.key)
 }
 

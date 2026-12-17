@@ -4,6 +4,7 @@ import { startDraft } from '../../../shared/cueDraft'
 import { programOf } from '../../../shared/djProgram'
 import { editableGridOf, gridBeats } from '../../../shared/gridEdit'
 import type { GridReviewEntry } from '../../../shared/gridReview'
+import { analysedOtherAudio, audioUnproven } from '../../../shared/otherAudio'
 import { gridFitQuery, queuedCuesQuery, trackCuesQuery } from '../hooks/useTrackCues'
 import { appliedGrid } from './appliedGrid'
 import { askTraktorCanSave } from './askTraktorCanSave'
@@ -23,12 +24,12 @@ import {
 } from './cueSession'
 import type { TwinSettings } from './cueTwins'
 import { adjustGrid } from './gridAdjust'
-import { auditCheckOf } from './gridAuditCheck'
+import { auditCheckOf, gridAuditOf } from './gridAuditCheck'
 import { type CollectionSettings, type GridReviewsHere, gridRefIn } from './gridCollection'
 import { gridGate } from './gridGate'
 import { acceptedGrid, gridBeforeOf, isAdjusted, storedReviews } from './gridReviewActions'
 import { gridTaken, type PutBack, putGridsBack } from './putGridsBack'
-import { saveCueDrafts } from './saveCueDrafts'
+import { readsOtherAudio, saveCueDrafts } from './saveCueDrafts'
 
 export type GridBatchSettings = AutoMarkSettings & CollectionSettings & { cueGridTolerance: number }
 
@@ -40,6 +41,8 @@ async function adjustOne(
   const { contentId } = target
   const read = await client.fetchQuery(trackCuesQuery(contentId)).catch(() => null)
   if (!read?.analysed || cueProgramOf(contentId).fixedGrid) return { kind: 'unmeasured' }
+  // Ahead of the gate, which says the same, so To review gives the reason with its own pill.
+  if (analysedOtherAudio(read)) return { kind: 'review', reason: { kind: 'otherAudio' } }
   const queued = await client.fetchQuery(queuedCuesQuery(contentId))
   const programGrid = editableGridOf(read.grid)
   const applied = appliedGrid(contentId, read, queued, programGrid)
@@ -66,6 +69,21 @@ async function adjustOne(
   })
   if (key !== null) return { kind: 'review', reason: { kind: 'gate', key } }
   if (draft.grid === null) return { kind: 'unmeasured' }
+  // With no length from Surco's wave or the file's header (a CBR MP3 with no Info frame), the
+  // audit the batch hears the grid with decodes the whole file anyway and tells it. A reading
+  // kept before it carried a length tells none either: then, as Auto marcar does, the batch
+  // carries on as before, since another audio cannot be shown and skipping old MP3s would be
+  // worse; the tempo check and the no-worse rule still judge the fit, and the editor tells the
+  // track apart once opened.
+  if (audioUnproven(read)) {
+    const audit = await gridAuditOf(
+      contentId,
+      read.grid.map((b) => b.ms),
+      'high',
+    ).catch(() => null)
+    if (analysedOtherAudio({ analysisMs: read.analysisMs, fileMs: audit?.fileMs }))
+      return { kind: 'review', reason: { kind: 'otherAudio' } }
+  }
   const gridded = { ...draft, grid: draft.grid }
   const grid = applied.changed ? gridBeats(gridded.grid, read.durationMs) : read.grid
   const placed = withCutFirstBeat(grid)
@@ -163,7 +181,12 @@ export async function adjustGrids(
     }
     if (reviews.accepted.has(contentId)) {
       const read = await client.fetchQuery(trackCuesQuery(contentId)).catch(() => null)
-      if (read && acceptedGrid(reviews, contentId, read.gridFingerprint)) {
+      // A file replaced in place keeps the fingerprint the DJ accepted, on another audio.
+      if (
+        read &&
+        !analysedOtherAudio(read) &&
+        acceptedGrid(reviews, contentId, read.gridFingerprint)
+      ) {
         keepGridAdjust(contentId, { kind: 'fine' })
         continue
       }
@@ -255,7 +278,10 @@ export async function saveAdjustedGrids(
   })
   if (mine.length === 0) return { saved: null, notListed: 0 }
   const ids = new Set(mine.map((m) => m.target.contentId))
-  const savable = await savableOf([...ids])
+  const collectionOk = await savableOf([...ids])
+  // A track told since as analysed on another audio keeps its grid unsaved: it sits on the
+  // timeline of that audio.
+  const savable = (id: string) => collectionOk(id) && !readsOtherAudio(client, id)
   // The DJ decided nothing about the cues of a track Surco adjusted alone, so its suggestions
   // must still come. One that held changes of theirs is saved on their word, cues included.
   const theirs = new Set(mine.filter((m) => !m.surcoAlone).map((m) => m.target.contentId))

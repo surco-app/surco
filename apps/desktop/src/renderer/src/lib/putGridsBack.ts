@@ -97,8 +97,10 @@ export async function putGridsBack(
   if (broke) return failed()
   if (made.size === 0) return { back, skipped, failed: false }
   // Not the DJ's answer to the suggested cues: they decided nothing about them here.
+  // It writes back what the program held, so main lets it through even on another audio.
   const done = await saveCueDrafts(client, settings, (id) => made.has(id), savable, {
     answered: false,
+    restores: true,
   }).catch(() => null)
   if (!done?.ok) return failed()
   const written = done.mine.map((r) => r.contentId)

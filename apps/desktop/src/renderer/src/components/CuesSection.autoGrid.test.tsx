@@ -101,7 +101,7 @@ function setup(
     phrases: [],
     words: WORDS,
   }))
-  const save = vi.fn<Api['cues']['save']>(async () => {})
+  const save = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
   installApi({
     cues: {
       trackCues: vi.fn<Api['cues']['trackCues']>(async (id) => ({

@@ -35,7 +35,7 @@ import { keysFit } from '../../../shared/mixable'
 import type { ReplaceShift } from '../../../shared/replaceShift'
 import { matchChord } from '../../../shared/shortcutDefaults'
 import { type Chord, eventToChord } from '../../../shared/shortcuts'
-import type { Density, OutputFormat } from '../../../shared/types'
+import type { Density, OutputFormat, RowCue } from '../../../shared/types'
 import type { RowFit } from '../hooks/useFitScores'
 import { useFoldedMarks } from '../hooks/useFoldedMarks'
 import { useMiddleTruncatedTitle } from '../hooks/useMiddleTruncatedTitle'
@@ -185,6 +185,11 @@ interface Props {
   // drawn dimmed so they read as handled until the next filter refresh drops them.
   outsideFilter?: ReadonlySet<string>
   noteOf?: (track: TrackItem) => GridNote | GridNote[] | undefined
+  // Rows whose check already tells the program's analysis is of another audio: their cues sit
+  // on that audio's timeline, so the row's wave draws none. Told from checks held, never read.
+  otherAudioOf?: (track: TrackItem) => boolean
+  // The program of the To review list, which names the mark of a grid set aside there.
+  reviewProgram?: string
   // Rows a playlist breaks before (lib/playlistView), each separator under its own key and
   // drawn as a dashed line above the row. Only passed while the list shows a playlist in
   // its own order: under any other sort the breaks would land between unrelated rows.
@@ -466,6 +471,8 @@ interface RowProps {
   replaced?: ReplaceShift
   gridReview?: GridReviewEntry['state']
   note?: GridNote | GridNote[]
+  otherAudio?: boolean
+  reviewProgram?: string
   // Where a reorder drop would land on this row's edge, while a drag hovers.
   insertion?: 'top' | 'bottom'
   onLoadA?: (id: string) => void
@@ -559,6 +566,9 @@ function FileFactCell({
 // Memoized so a progress event — which replaces only the updated track's object
 // while every other row keeps its identity — re-renders that one row instead of
 // the whole list. Relies on App passing stable onSelect/onSwipeRemove.
+// One empty list for every row that draws no cues, so a memoised wave keeps its props.
+const NO_CUES: RowCue[] = []
+
 const TrackRow = memo(function TrackRow({
   track: t,
   rowKey,
@@ -602,6 +612,8 @@ const TrackRow = memo(function TrackRow({
   outsideFilter,
   played,
   note,
+  otherAudio = false,
+  reviewProgram,
   insertion,
   onLoadA,
   onLoadB,
@@ -956,19 +968,47 @@ const TrackRow = memo(function TrackRow({
         ))}
     </>
   )
-  const noteMark = [note ?? []].flat().map((n, i) => (
-    <span
-      key={n.text}
-      data-testid="track-note"
-      className={`shrink-0 tabular-nums text-xs ${i === 0 ? 'ml-auto' : ''} ${
-        n.soft ? 'text-fg-muted' : 'text-warn'
-      }`}
-    >
-      <Tooltip label={n.title} />
-      {n.text}
-    </span>
-  ))
-  const gridMark = gridReview && <GridReviewPill state={gridReview} />
+  const markedAside =
+    gridReview?.kind === 'aside' && gridReview.reason.kind === 'otherAudio' && reviewProgram
+  // One mark per reason: the pill of the To review entry stands for the note of the same check.
+  const noteMark = [note ?? []]
+    .flat()
+    .filter((n) => !(markedAside && n.icon))
+    .map((n, i) =>
+      n.icon ? (
+        <span
+          key={n.text}
+          data-testid="track-note"
+          role="img"
+          aria-label={n.text}
+          className={`group/dot relative flex shrink-0 items-center ${i === 0 ? 'ml-auto' : ''} ${
+            n.soft ? 'text-fg-muted' : 'text-warn'
+          }`}
+        >
+          <CircleAlert className="h-3 w-3" aria-hidden="true" />
+          <Tooltip label={n.title} align="end" scope="dot" />
+        </span>
+      ) : (
+        <span
+          key={n.text}
+          data-testid="track-note"
+          className={`shrink-0 tabular-nums text-xs ${i === 0 ? 'ml-auto' : ''} ${
+            n.soft ? 'text-fg-muted' : 'text-warn'
+          }`}
+        >
+          <Tooltip label={n.title} />
+          {n.text}
+        </span>
+      ),
+    )
+  const gridMark = gridReview && (
+    <GridReviewPill
+      state={gridReview}
+      mark={
+        reviewProgram ? tr('editor.cues.grid.otherAudio', { program: reviewProgram }) : undefined
+      }
+    />
+  )
   const fitSlot = columns && (
     <span className="flex w-1.5 shrink-0 items-center">
       {keyFit && (
@@ -1251,7 +1291,7 @@ const TrackRow = memo(function TrackRow({
           >
             <RowWave
               request={{ path: t.inputPath, analysisPath: t.sourcePreview?.analysisPath }}
-              cues={t.sourcePreview?.cues ?? []}
+              cues={otherAudio ? NO_CUES : (t.sourcePreview?.cues ?? [])}
               durationSec={shown.duration}
               pending={cuesPending}
               active={seen}
@@ -1639,8 +1679,17 @@ const TrackRow = memo(function TrackRow({
                       {duration}
                     </span>
                   </span>
-                  <span data-testid="track-detail-line" className="flex h-4 items-center gap-2">
-                    <span className={ROW_DETAIL.replace('min-w-0', 'min-w-12')}>{artistText}</span>
+                  {/* With a filter's note the line's gaps close by 2 px and the artist keeps
+                      5ch, so a «−15 ms» row with the widest chips stays whole inside the row. */}
+                  <span
+                    data-testid="track-detail-line"
+                    className={`flex h-4 items-center ${note ? 'gap-1.5' : 'gap-2'}`}
+                  >
+                    <span
+                      className={ROW_DETAIL.replace('min-w-0', note ? 'min-w-[5ch]' : 'min-w-12')}
+                    >
+                      {artistText}
+                    </span>
                     {lineMarks}
                     {noteMark}
                     {gridMark}
@@ -1670,7 +1719,7 @@ const TrackRow = memo(function TrackRow({
                             path: t.inputPath,
                             analysisPath: t.sourcePreview?.analysisPath,
                           }}
-                          cues={t.sourcePreview?.cues ?? []}
+                          cues={otherAudio ? NO_CUES : (t.sourcePreview?.cues ?? [])}
                           durationSec={shown.duration}
                           pending={cuesPending}
                           active={seen}
@@ -1699,7 +1748,7 @@ const TrackRow = memo(function TrackRow({
                               path: t.inputPath,
                               analysisPath: t.sourcePreview?.analysisPath,
                             }}
-                            cues={t.sourcePreview?.cues ?? []}
+                            cues={otherAudio ? NO_CUES : (t.sourcePreview?.cues ?? [])}
                             durationSec={shown.duration}
                             pending={cuesPending}
                             active={seen}
@@ -1922,6 +1971,8 @@ export const TrackList = memo(function TrackList({
   duplicateRankById,
   outsideFilter,
   noteOf,
+  otherAudioOf,
+  reviewProgram,
   separatorBefore,
   trailingSeparators,
   positions,
@@ -2338,6 +2389,8 @@ export const TrackList = memo(function TrackList({
         outsideFilter={outsideFilter?.has(t.id) ?? false}
         played={playedPaths?.has(t.inputPath) ?? false}
         note={noteOf?.(t)}
+        otherAudio={otherAudioOf?.(t) ?? false}
+        reviewProgram={reviewProgram}
         insertion={insertionAt(keys[i])}
         onLoadA={onLoadA}
         onLoadB={onLoadB}

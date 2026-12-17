@@ -1432,6 +1432,7 @@
         "adjust_other": "Regola {{count}} brani",
         "unmeasured": "Nessun beat da misurare",
         "tempo": "Surco sente {{heard}} BPM e {{program}} dice {{bpm}}",
+        "otherAudio": "Analizzalo di nuovo in {{program}}",
         "cueJump": "Un cue si sposterebbe di {{ms}} ms",
         "noBetter": "La regolazione non lo migliora",
         "split": "La regolazione lo divide in tratti",
@@ -1460,7 +1461,8 @@
         "stretches_one": "{{count}} tratto",
         "stretches_other": "{{count}} tratti",
         "back": "Ripristina",
-        "tempo": "tempo"
+        "tempo": "tempo",
+        "otherAudio": "altro audio"
       },
       "engine": {
         "save": "Salva in Engine DJ",
@@ -1572,6 +1574,7 @@
         "unmeasured": "La griglia di questo programma non si può ancora regolare in Surco",
         "provisional": "rekordbox non ha ancora analizzato questo brano, non c'è una griglia da regolare",
         "varying": "Griglia con più tempi, si regola nel programma",
+        "otherAudio": "{{program}} ha analizzato un altro audio. Analizzalo di nuovo lì.",
         "surcoDraft": "Questi cue sono stati messi sulla griglia di Surco. Salvali o scartali per regolare la griglia",
         "anchorAdd": "Ancora sulla testina, inizia una zona",
         "anchorRemove": "Togli l'ancora dalla testina",

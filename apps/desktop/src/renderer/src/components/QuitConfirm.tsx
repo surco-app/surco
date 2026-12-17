@@ -7,7 +7,12 @@ import type { DjProgram } from '../../../shared/djProgram'
 import type { QuitAsk } from '../../../shared/quitApi'
 import { keptDrafts } from '../lib/cueSession'
 import { twinSettingsOf } from '../lib/cueTwins'
-import { quitSaveRunning, quitSaveSettled, saveAllCueDrafts } from '../lib/saveCueDrafts'
+import {
+  quitSaveRunning,
+  quitSaveSettled,
+  readsOtherAudio,
+  saveAllCueDrafts,
+} from '../lib/saveCueDrafts'
 import { useAppSettings } from '../lib/settingsContext'
 import { DIALOG_BUTTON, DIALOG_CANCEL, DIALOG_CHROME, DIALOG_OK } from './ConfirmDialog'
 import { djCloseQuestionShowing } from './DjCloseConfirm'
@@ -59,6 +64,7 @@ export function QuitConfirm({
   // Kept by hand, not from each render: a question arrives over IPC and an earlier save can
   // land before React draws it, and that save's reply must still find it current.
   const currentId = useRef<number | undefined>(undefined)
+  const client = useQueryClient()
 
   const answer = useCallback((id: number, quit: boolean): void => {
     if (answered.current.has(id)) return
@@ -70,12 +76,16 @@ export function QuitConfirm({
 
   useEffect(() => {
     // Taken once per question: saving empties the drafts, and the dialog must not change
-    // under the DJ in the frames between the save and its exit.
+    // under the DJ in the frames between the save and its exit. A track whose program analysed
+    // another audio is never saved (its cues would land on the wrong audio), so it is not one
+    // the dialog can promise; the draft it kept from before Surco knew goes with the quit.
     const pendingTracks = (): Question['tracks'] =>
-      keptDrafts().map(({ contentId, path, label }) => ({
-        contentId,
-        ...(trackOf(path) ?? { title: label, artist: '' }),
-      }))
+      keptDrafts()
+        .filter(({ contentId }) => !readsOtherAudio(client, contentId))
+        .map(({ contentId, path, label }) => ({
+          contentId,
+          ...(trackOf(path) ?? { title: label, artist: '' }),
+        }))
     // Main's count of unsaved cues is only what this page reported, so with no draft left
     // and nothing running, quitting loses nothing and there is nothing to ask.
     const losesNothing = (ask: QuitAsk, tracks: Question['tracks']): boolean =>
@@ -103,7 +113,7 @@ export function QuitConfirm({
         )
       })
     })
-  }, [trackOf, answer])
+  }, [trackOf, answer, client])
   useEffect(
     () =>
       window.api.quit.onWithdrawn((id) => {

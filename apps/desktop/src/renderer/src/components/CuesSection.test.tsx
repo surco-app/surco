@@ -71,7 +71,7 @@ function setup(
 ) {
   const logError = vi.fn<Api['logError']>()
   const onFlow = vi.fn<(id: string) => void>()
-  const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => {})
+  const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
   const undoRekordboxCues = vi.fn<Api['cues']['undo']>(async () => {})
   const rekordboxTrackCues = vi.fn<Api['cues']['trackCues']>(async () => {
     if (read instanceof Error) throw read
@@ -680,7 +680,9 @@ describe('CuesSection', () => {
       {},
       { saveThen: 'next', onStepTrack },
     )
-    saveRekordboxCues.mockImplementation(() => new Promise<void>((r) => (land = r)))
+    saveRekordboxCues.mockImplementation(
+      () => new Promise((r) => (land = () => r({ skipped: [] }))),
+    )
     await ready()
     markAt(bar(64))
     fireEvent.click(screen.getByTestId('cues-save'))

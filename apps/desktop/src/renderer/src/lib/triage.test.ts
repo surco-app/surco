@@ -435,6 +435,17 @@ describe('bad grid filter', () => {
     expect(qualityCounts(tracks, accepting).badGrid).toBe(2)
   })
 
+  // Replaced in place, the file keeps the grid's fingerprint the DJ accepted, yet the analysis
+  // is of another audio now: that grid is not the one he looked at, and the filter keeps it.
+  it('keeps a grid the DJ accepted once its analysis is told as of another audio', () => {
+    const other: FilterFacts = {
+      ...NO_FACTS,
+      gridCheck: () => ({ kind: 'otherAudio' }),
+      gridAccepted: () => true,
+    }
+    expect(matchesFilter(tracks[0], { ...EMPTY_FILTER, attention: 'badGrid' }, other)).toBe(true)
+  })
+
   it('counts as bad grid exactly the tracks the batch would adjust', () => {
     const batch = ['large', 'partly', 'within', 'gated'].map(
       (id) => ({ id, status: 'idle' }) as TrackItem,

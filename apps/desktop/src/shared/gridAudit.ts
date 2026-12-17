@@ -5,6 +5,8 @@ export interface GridAudit {
   total: number
   periodMs: number
   heardPerMinute: number
+  // The length of the file the audit decoded; readings kept before it was recorded have none.
+  fileMs?: number
   detector?: number
   // Heard by an older detector, or on other beats than the grid asked: the list shows it until
   // its sweep hears the grid again.
@@ -17,6 +19,8 @@ export type GridAuditPriority = 'high' | 'low' | 'renew'
 export type GridCheck =
   | { kind: 'unmeasured' }
   | { kind: 'tempo' }
+  // Not heard: the program's analysis is of another audio (otherAudio.ts).
+  | { kind: 'otherAudio' }
   // heard: every reading the check heard, on the line it was read against, kept for Auto to
   // tell where along the track a fit moves the grid on or off the kicks.
   | {
@@ -30,6 +34,7 @@ export type GridVerdict =
   | { kind: 'shifted'; ms: number }
   | { kind: 'partial'; ms: number }
   | { kind: 'tempo' }
+  | { kind: 'otherAudio' }
 
 // The audit reads a window every this many beats (kickedWindows, src/main/beatGrid.ts).
 export const AUDIT_STEP_BEATS = 8
@@ -229,6 +234,7 @@ export function auditNear(
 
 export function gridVerdictOf(check: GridCheck, toleranceMs: number): GridVerdict | null {
   if (check.kind === 'tempo') return { kind: 'tempo' }
+  if (check.kind === 'otherAudio') return { kind: 'otherAudio' }
   if (check.kind === 'unmeasured') return null
   const shifted = Math.round(check.medianMs)
   if (Math.abs(shifted) > toleranceMs) return { kind: 'shifted', ms: shifted }

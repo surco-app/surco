@@ -93,6 +93,7 @@ function setup(entries: GridReviewEntry[], reads: Record<string, TrackCues> = {}
   }
   const save = vi.fn<Api['cues']['save']>(async (reqs: SaveCuesRequest[]) => {
     for (const r of reqs) reads[r.contentId] = readOn(r.contentId, OLD, OLD_CUES)
+    return { skipped: [] }
   })
   const api = installApi({
     gridReviews: {
@@ -433,6 +434,55 @@ describe('rejudgeAside', () => {
     ]
     const { api } = setup(others)
     for (const entry of others) await rejudgeAside(entry, FINE, 10)
+    expect(api.gridReviews.replace).not.toHaveBeenCalled()
+  })
+
+  // Heard at all, the track was no longer told apart as analysed on another audio: the DJ had
+  // the program analyse it again, and the one thing the entry asked for is done. Whatever its
+  // grid reads now is the list's and the batch's to say.
+  it('takes out an entry set aside for another audio once the track is heard', async () => {
+    const other = withReason({ kind: 'otherAudio' })
+    const { reviews } = setup([other])
+    await rejudgeAside(other, OFF, 10, { analysisMs: 411_300, fileMs: 411_340 })
+    expect(reviews.entries).toEqual([])
+  })
+
+  // Nothing of the grid heard, only an entry for another audio can be judged, on its lengths.
+  it('leaves alone an entry set aside for another reason when nothing was heard', async () => {
+    const { api } = setup([tempo])
+    await rejudgeAside(tempo, null, 10, { analysisMs: 411_300, fileMs: 411_340 })
+    expect(api.gridReviews.replace).not.toHaveBeenCalled()
+  })
+
+  // The file replaced in place has no wave of Surco's yet, or its cache was pruned: the track is
+  // not told apart, and not because the program analysed it again.
+  it('keeps an entry set aside for another audio while the length of the file is unknown', async () => {
+    const other = withReason({ kind: 'otherAudio' })
+    const { api } = setup([other])
+    await rejudgeAside(other, OFF, 10, { analysisMs: 389_170 })
+    await rejudgeAside(other, OFF, 10)
+    expect(api.gridReviews.replace).not.toHaveBeenCalled()
+  })
+
+  it('keeps an entry set aside for another audio while the track still is', async () => {
+    const other = withReason({ kind: 'otherAudio' })
+    const { api } = setup([other])
+    await rejudgeAside(other, { kind: 'otherAudio' }, 10, { analysisMs: 389_170, fileMs: 411_340 })
+    expect(api.gridReviews.replace).not.toHaveBeenCalled()
+  })
+
+  // Set aside for its tempo, or for anything else, before Surco told the track apart: the one
+  // reason true now is the analysis of another audio, and To review says it from the entry.
+  it('turns an entry set aside for another reason into other audio once the track is told apart', async () => {
+    const { reviews } = setup([tempo])
+    await rejudgeAside(tempo, { kind: 'otherAudio' }, 10, { analysisMs: 389_170, fileMs: 411_340 })
+    expect(reviews.entries).toEqual([withReason({ kind: 'otherAudio' })])
+  })
+
+  it('leaves a grid Surco adjusted as it is when the track is told apart', async () => {
+    const entry = adjusted('9')
+    const { api } = setup([entry])
+    await rejudgeAside(entry, { kind: 'otherAudio' }, 10, { analysisMs: 389_170, fileMs: 411_340 })
     expect(api.gridReviews.replace).not.toHaveBeenCalled()
   })
 

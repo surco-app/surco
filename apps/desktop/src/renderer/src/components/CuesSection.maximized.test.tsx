@@ -2495,7 +2495,7 @@ describe('CuesSection maximized grid', () => {
   ) => {
     dropProposals.mockReturnValueOnce(drops.map((ms) => ({ ms, sure: true, quietBars: 8 })))
     const words = new Uint16Array(3000).fill((7 << 13) | (20 << 2))
-    const save = vi.fn<Api['cues']['save']>(async () => {})
+    const save = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
     const view = setup(settings, READ, {
       cues: {
         gridFit: fit,
@@ -3188,7 +3188,7 @@ describe('CuesSection maximized grid', () => {
     })
 
     it('lands on the kick before a save mid jump, so the save writes the grid the DJ asked for and nothing moves after it', async () => {
-      const save = vi.fn<Api['cues']['save']>(async () => {})
+      const save = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
       setup(
         { activeCueFlow: 'manual' },
         { ...READ, gridFingerprint: 'g0' },
@@ -3712,7 +3712,7 @@ describe('CuesSection maximized grid', () => {
     // A save mid drag wrote the grid as it stood at that instant, and with save and next it
     // moved on to the next track with the mouse still down on this one.
     it('saves nothing with ⌘S until the drag ends', async () => {
-      const save = vi.fn<Api['cues']['save']>(async () => {})
+      const save = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
       const onStepTrack = vi.fn()
       setup(null, READ, { cues: { save } }, undefined, { saveThen: 'next', onStepTrack })
       await maximize()
@@ -4206,7 +4206,7 @@ describe('CuesSection maximized grid', () => {
   })
 
   it('saves the moved grid with the fingerprint of the grid it was read from', async () => {
-    const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => {})
+    const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
     setup(null, { ...READ, gridFingerprint: 'g0' }, { cues: { save: saveRekordboxCues } })
     await maximize()
     fireEvent.click(screen.getByTestId('cues-grid-right'))
@@ -4219,7 +4219,7 @@ describe('CuesSection maximized grid', () => {
   })
 
   it('saves a cue-only change without any grid', async () => {
-    const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => {})
+    const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
     setup(null, { ...READ, gridFingerprint: 'g0' }, { cues: { save: saveRekordboxCues } })
     await maximize()
     key('m')
@@ -4234,7 +4234,7 @@ describe('CuesSection maximized grid', () => {
       label: 'Other',
       fingerprint: 'f0',
     })
-    setup(null, READ, { cues: { save: vi.fn<Api['cues']['save']>(async () => {}) } })
+    setup(null, READ, { cues: { save: vi.fn<Api['cues']['save']>(async () => ({ skipped: [] })) } })
     await maximize()
     key('m')
     await waitFor(() => expect(screen.getByTestId('cues-save')).toBeEnabled())
@@ -4278,7 +4278,7 @@ describe('CuesSection maximized grid', () => {
   // Only when every pending track lands in the program the body names can the line drop the
   // program; with tracks in another program it must still say where each one goes.
   it('shortens saving every track only when they all go to the program on the body', async () => {
-    const save = { cues: { save: vi.fn<Api['cues']['save']>(async () => {}) } }
+    const save = { cues: { save: vi.fn<Api['cues']['save']>(async () => ({ skipped: [] })) } }
     const target = { path: '/m/h.wav', label: 'Other', fingerprint: 'f0' }
     keepDraft(
       '104',
@@ -4312,7 +4312,7 @@ describe('CuesSection maximized grid', () => {
   })
 
   it('stays full screen after saving and moving to the next track', async () => {
-    const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => {})
+    const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
     const onStepTrack = vi.fn()
     setup(null, READ, { cues: { save: saveRekordboxCues } }, undefined, {
       saveThen: 'next',
@@ -4327,7 +4327,7 @@ describe('CuesSection maximized grid', () => {
   })
 
   describe('⌘S saves the open track', () => {
-    const saveApi = () => vi.fn<Api['cues']['save']>(async () => {})
+    const saveApi = () => vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
 
     it('saves with ⌘S exactly as the button does in full screen', async () => {
       const save = saveApi()
@@ -4446,10 +4446,16 @@ describe('CuesSection maximized grid', () => {
     const listRow = document.createElement('button')
     document.body.append(listRow)
     const onStepTrack = vi.fn(() => listRow.focus())
-    setup(null, READ, { cues: { save: vi.fn<Api['cues']['save']>(async () => {}) } }, undefined, {
-      saveThen: 'next',
-      onStepTrack,
-    })
+    setup(
+      null,
+      READ,
+      { cues: { save: vi.fn<Api['cues']['save']>(async () => ({ skipped: [] })) } },
+      undefined,
+      {
+        saveThen: 'next',
+        onStepTrack,
+      },
+    )
     await maximize()
     key('m')
     fireEvent.click(screen.getByTestId('cues-save'))
@@ -4464,6 +4470,7 @@ describe('CuesSection maximized grid', () => {
     const saveRekordboxCues = vi.fn<Api['cues']['save']>(async (reqs) => {
       if (refused) throw new Error('refused')
       waiting = { wanted: reqs[0].wanted, fingerprint: READ.fingerprint }
+      return { skipped: [] }
     })
     setup(null, READ, {
       cues: { save: saveRekordboxCues, queued: vi.fn<Api['cues']['queued']>(async () => waiting) },
@@ -4523,7 +4530,7 @@ describe('CuesSection maximized grid', () => {
   })
 
   it('re-sends a queued grid with the fingerprint it was queued on, so a grid moved in rekordbox since is still refused', async () => {
-    const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => {})
+    const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
     setup(
       null,
       { ...READ, gridFingerprint: 'g-now' },

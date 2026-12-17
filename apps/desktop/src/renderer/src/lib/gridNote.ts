@@ -7,6 +7,8 @@ export interface GridNote {
   title: string
   // A reason that rests on a judgement, shown quieter than one the DJ hears.
   soft?: true
+  // A state drawn as its mark, with the text as its name: its words fit the row in no language.
+  icon?: true
 }
 
 const signed = (value: number, language: string): string =>
@@ -17,11 +19,16 @@ export function gridNote(
   toleranceMs: number,
   tr: TFunction,
   language: string,
+  program: string,
 ): GridNote | undefined {
   const verdict = gridVerdictOf(check, toleranceMs)
   if (verdict === null) return undefined
   if (verdict.kind === 'tempo')
     return { text: tr('trackList.gridTempoShort'), title: tr('trackList.gridTempo') }
+  if (verdict.kind === 'otherAudio') {
+    const sentence = tr('editor.cues.grid.otherAudio', { program })
+    return { text: sentence, title: sentence, icon: true }
+  }
   const gridMs = -verdict.ms
   const early = gridMs < 0
   const key =

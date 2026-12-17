@@ -18,6 +18,7 @@ export function seratoCueSource(
   host: {
     words: (file: string, priority?: 'high' | 'low') => Promise<Uint16Array | null>
     fine?: (file: string) => Promise<Uint8Array | null>
+    fileMs?: (file: string) => Promise<number | null>
     queue: CueQueue
     applyQuietly: () => void
   },
@@ -45,10 +46,11 @@ export function seratoCueSource(
       if (!read?.analysed) return null
       const file = seratoFileOf(contentId)
       const path = collection()
-      const fromRekordbox = rekordboxInput(file, {
+      const fromRekordbox = await rekordboxInput(file, {
         collection: path,
         key: path ? await keyOf(path) : undefined,
         realPath: (p) => realpathSync(p),
+        fileMs: host.fileMs,
       })
       if (fromRekordbox) return fromRekordbox
       const words = await host.words(file, priority)

@@ -220,6 +220,19 @@ describe('readTrackCues', () => {
     db.close()
   })
 
+  it('tells how long the analysed audio was only from the colour waveform, as Length goes stale with the analysis and cannot tell another audio', async () => {
+    const entries = Array.from({ length: 45526 }, () => ({ r: 7, g: 7, b: 7, h: 31 }))
+    const drawn = await collection({ ext: anlzFile(pwv5Section(entries)) })
+    expect(readTrackCues(drawn.db, drawn.share, '103', { wave: false })?.analysisMs).toBeCloseTo(
+      (45526 * 1000) / 150,
+      6,
+    )
+    drawn.db.close()
+    const bare = await collection({ ext: null })
+    expect(readTrackCues(bare.db, bare.share, '103')).not.toHaveProperty('analysisMs')
+    bare.db.close()
+  })
+
   it('falls back to the monochrome preview waveform without an .EXT', async () => {
     const { db, share } = await collection({ ext: null })
     expect(readTrackCues(db, share, '103')?.wave?.[0]).toEqual({ h: 1, rgb: null })

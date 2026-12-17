@@ -2162,6 +2162,10 @@ export interface TrackCues {
   // the silence before it.
   soundFromMs?: number
   durationMs: number
+  // How long the audio the program analysed was, told by its analysis alone, and how long the
+  // file is as Surco decoded it. Apart, the analysis is of another audio (otherAudio.ts).
+  analysisMs?: number
+  fileMs?: number
   fingerprint: string
   gridFingerprint: string
   clockLeadMs?: number | null

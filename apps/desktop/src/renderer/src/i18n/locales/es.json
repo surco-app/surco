@@ -1432,6 +1432,7 @@
         "adjust_other": "Ajustar {{count}} pistas",
         "unmeasured": "Sin golpes que medir",
         "tempo": "Surco oye {{heard}} BPM y {{program}} dice {{bpm}}",
+        "otherAudio": "Vuelve a analizarla en {{program}}",
         "cueJump": "Un cue se movería {{ms}} ms",
         "noBetter": "El ajuste no la mejora",
         "split": "El ajuste la parte en tramos",
@@ -1460,7 +1461,8 @@
         "stretches_one": "{{count}} tramo",
         "stretches_other": "{{count}} tramos",
         "back": "Volver a la anterior",
-        "tempo": "tempo"
+        "tempo": "tempo",
+        "otherAudio": "otro audio"
       },
       "engine": {
         "save": "Guardar en Engine DJ",
@@ -1572,6 +1574,7 @@
         "unmeasured": "La rejilla de este programa aún no se puede ajustar en Surco",
         "provisional": "rekordbox aún no ha analizado esta pista, no hay rejilla que ajustar",
         "varying": "Rejilla con varios tempos, se ajusta en el programa",
+        "otherAudio": "{{program}} analizó otro audio. Vuelve a analizarla allí.",
         "surcoDraft": "Estos cues se pusieron sobre la rejilla de Surco. Guárdalos o descártalos para ajustar la rejilla",
         "anchorAdd": "Ancla en el cabezal, empieza una zona",
         "anchorRemove": "Quitar el ancla del cabezal",

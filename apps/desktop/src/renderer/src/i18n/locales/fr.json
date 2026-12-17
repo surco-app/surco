@@ -1432,6 +1432,7 @@
         "adjust_other": "Ajuster {{count}} morceaux",
         "unmeasured": "Pas de temps à mesurer",
         "tempo": "Surco entend {{heard}} BPM et {{program}} indique {{bpm}}",
+        "otherAudio": "Analyse-le de nouveau dans {{program}}",
         "cueJump": "Un cue bougerait de {{ms}} ms",
         "noBetter": "L’ajustement ne l’améliore pas",
         "split": "L’ajustement la découpe en tronçons",
@@ -1460,7 +1461,8 @@
         "stretches_one": "{{count}} tronçon",
         "stretches_other": "{{count}} tronçons",
         "back": "Rétablir",
-        "tempo": "tempo"
+        "tempo": "tempo",
+        "otherAudio": "autre audio"
       },
       "engine": {
         "save": "Enregistrer dans Engine DJ",
@@ -1572,6 +1574,7 @@
         "unmeasured": "La grille de ce logiciel ne se règle pas encore dans Surco",
         "provisional": "rekordbox n’a pas encore analysé ce morceau, il n’y a pas de grille à régler",
         "varying": "Grille à plusieurs tempos, règle-la dans le logiciel",
+        "otherAudio": "{{program}} a analysé un autre audio. Analyse-le de nouveau là-bas.",
         "surcoDraft": "Ces cues ont été posés sur la grille de Surco. Enregistre-les ou annule-les pour régler la grille",
         "anchorAdd": "Ancrer à la tête de lecture, commence une zone",
         "anchorRemove": "Retirer l’ancre à la tête de lecture",

@@ -503,6 +503,7 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     const client = setup({ reads, fits })
     const save = vi.fn<Api['cues']['save']>(async (reqs) => {
       if (!refuses) for (const req of reqs) reads[req.contentId] = tookIt(reads[req.contentId], req)
+      return { skipped: [] }
     })
     window.api.cues.save = save
     window.api.cues.liveCues = vi.fn<Api['cues']['liveCues']>(async (ids) =>
@@ -584,6 +585,22 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     const third = runGridBatch(client, [targetOf('201')], settings)
     expect(third).not.toBe(first)
     await third
+  })
+
+  // Told apart after the batch adjusted it (its wave drawn since): saving the pending grids
+  // leaves its grid unsaved, as it sits on the timeline of another audio.
+  it('saves no pending grid of a track told since as analysed on another audio', async () => {
+    const reads = { '201': readOn('201', LATE), '202': readOn('202', LATE) }
+    const { client, save } = saving(reads)
+    await adjustGrids(client, [targetOf('201'), targetOf('202')], settings)
+    client.setQueryData(trackCuesQuery('202').queryKey, {
+      ...reads['202'],
+      analysisMs: DURATION_MS,
+      fileMs: DURATION_MS * 1.06,
+    })
+    await saveAdjustedGrids(client, [targetOf('201'), targetOf('202')], settings)
+    const written = save.mock.calls.flatMap(([reqs]) => reqs.map((r) => r.contentId))
+    expect(written).toEqual(['201'])
   })
 
   it('leaves a track that already had changes waiting as pending, which are the DJ to save', async () => {
@@ -865,6 +882,63 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     expect(entryOf('201')?.state.kind).toBe('adjusted')
   })
 
+  // A row pointed at another master after rekordbox analysed it keeps the old grid: fitted to
+  // the file that plays, it would be saved inside an analysis of another audio.
+  it('sets aside, with nothing saved, a track whose program analysed another audio', async () => {
+    const other = { ...readOn('208', LATE), analysisMs: DURATION_MS, fileMs: DURATION_MS * 1.06 }
+    const { client, save } = saving({ '201': readOn('201', LATE), '208': other })
+    await runGridBatch(client, ['201', '208'].map(targetOf), settings)
+    expect(entryOf('208')?.state).toEqual({ kind: 'aside', reason: { kind: 'otherAudio' } })
+    expect(draftOf('208')).toBeUndefined()
+    const written = save.mock.calls.flatMap(([reqs]) => reqs.map((r) => r.contentId))
+    expect(written).toEqual(['201'])
+  })
+
+  // No length anywhere (a reading kept before lengths were, a header with none, no wave of
+  // Surco's): another audio cannot be shown, and a batch that skipped such files would leave
+  // old MP3s untouched. It adjusts as before; the editor still tells it once opened.
+  it('adjusts as any track one whose file length nothing tells', async () => {
+    const unknown = { ...readOn('209', LATE), analysisMs: DURATION_MS }
+    const { client, save } = saving({ '201': readOn('201', LATE), '209': unknown })
+    await runGridBatch(client, ['201', '209'].map(targetOf), settings)
+    expect(entryOf('209')?.state.kind).toBe('adjusted')
+    const written = save.mock.calls.flatMap(([reqs]) => reqs.map((r) => r.contentId))
+    expect(written).toEqual(['201', '209'])
+  })
+
+  // A CBR MP3 with no Info frame has no length in its header, yet the batch decodes it to hear
+  // its beats: that decode tells the length, and the track is judged in the same pass.
+  describe('on a track whose length only the decode of its audit tells', () => {
+    const toldBy = (fileMs: number) => {
+      const heard = vi.mocked(window.api.cues.gridAudit).getMockImplementation()
+      vi.mocked(window.api.cues.gridAudit).mockImplementation(async (...args) => {
+        const audit = await heard?.(...args)
+        return audit && args[0] === '209' ? { ...audit, fileMs } : (audit ?? null)
+      })
+    }
+
+    it('sets it aside as other audio, saving nothing, when the decode is of another length', async () => {
+      const unknown = { ...readOn('209', LATE), analysisMs: DURATION_MS }
+      const { client, save } = saving({ '201': readOn('201', LATE), '209': unknown })
+      toldBy(DURATION_MS * 1.06)
+      await runGridBatch(client, ['201', '209'].map(targetOf), settings)
+      expect(entryOf('209')?.state).toEqual({ kind: 'aside', reason: { kind: 'otherAudio' } })
+      expect(draftOf('209')).toBeUndefined()
+      const written = save.mock.calls.flatMap(([reqs]) => reqs.map((r) => r.contentId))
+      expect(written).toEqual(['201'])
+    })
+
+    it('adjusts it as any track when the decode is of the same length', async () => {
+      const unknown = { ...readOn('209', LATE), analysisMs: DURATION_MS }
+      const { client, save } = saving({ '201': readOn('201', LATE), '209': unknown })
+      toldBy(DURATION_MS)
+      await runGridBatch(client, ['201', '209'].map(targetOf), settings)
+      expect(entryOf('209')?.state.kind).toBe('adjusted')
+      const written = save.mock.calls.flatMap(([reqs]) => reqs.map((r) => r.contentId))
+      expect(written).toEqual(['201', '209'])
+    })
+  })
+
   // After a restart nothing is left in the session. Measured again, a grid Surco saved reads
   // as fine, and its entry, the only way back to the grid it had, would be taken for stale.
   it('leaves alone a track whose entry says Surco adjusted it and that still reads so', async () => {
@@ -941,6 +1015,7 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     await adjustGrids(client, [targetOf('201')], settings)
     save.mockImplementationOnce(async () => {
       window.api.cues.trackCues = vi.fn<Api['cues']['trackCues']>(async () => null)
+      return { skipped: [] }
     })
     expect(await saveAdjustedGrids(client, [targetOf('201')], settings)).toEqual({
       saved: true,
@@ -961,6 +1036,16 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     await client.invalidateQueries()
     await adjustGrids(client, [targetOf('201')], settings)
     expect(gridAdjusts().get('201')?.kind).toBe('adjusted')
+  })
+
+  it('sets aside as other audio a grid the DJ accepted, once its analysis is of another audio', async () => {
+    const reads = {
+      '201': { ...readOn('201', LATE), analysisMs: DURATION_MS, fileMs: DURATION_MS * 1.06 },
+    }
+    const { client } = saving(reads)
+    reviews.accepted = { [gridReviewKey(ref('201'))]: 'g0' }
+    await adjustGrids(client, [targetOf('201')], settings)
+    expect(gridAdjusts().get('201')).toEqual({ kind: 'review', reason: { kind: 'otherAudio' } })
   })
 
   // The entry said «for you to review by hand» of a grid that has since been put right: the

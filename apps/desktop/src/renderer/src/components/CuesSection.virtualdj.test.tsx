@@ -58,7 +58,7 @@ const SURCO: SurcoGrid = {
 }
 
 function setup(read: TrackCues | null = READ, running = false, surco: SurcoGrid | null = null) {
-  const save = vi.fn<Api['cues']['save']>(async () => {})
+  const save = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
   const dropInput = vi.fn<Api['cues']['dropInput']>(async () => null)
   installApi({
     dj: djReads({ virtualdj: { running: vi.fn<ProgramReads['running']>(async () => running) } }),

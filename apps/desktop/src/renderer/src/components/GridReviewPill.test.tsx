@@ -66,6 +66,13 @@ describe('GridReviewPill', () => {
     expect(screen.getByTestId('grid-review-pill')).toHaveTextContent('tempo')
   })
 
+  // Measured, as the tempo is: the analysis and the file are of two lengths. Told as a tempo
+  // it would send the DJ to fix a grid that is not of this audio at all.
+  it('names the other audio when the program analysed another one', () => {
+    render(<GridReviewPill state={aside({ kind: 'otherAudio' })} />)
+    expect(screen.getByTestId('grid-review-pill')).toHaveTextContent(/^other audio$/)
+  })
+
   // A grid Surco could not judge, or a save the program did not take, has no figure and is
   // not about the tempo: saying either would be a claim nobody measured.
   it.each<GridAside>([{ kind: 'gate', key: 'editor.cues.gridProvisional' }, { kind: 'unsaved' }])(

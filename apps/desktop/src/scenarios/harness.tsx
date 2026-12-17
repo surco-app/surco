@@ -1082,7 +1082,7 @@ function wiredCues(): CuesApi {
     gridAudit: () => notWiredCues('gridAudit'),
     queued: async () => null,
     undo: async () => {},
-    save: async () => {},
+    save: async () => ({ skipped: [] }),
     settle: async () => {},
     saveComments: async () => ({ failed: [], unwritten: [] }),
     cancelComments: async () => {},

@@ -70,7 +70,7 @@ function setup(
   over: ApiOverrides = {},
   path = '/m/e.wav',
 ) {
-  const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => {})
+  const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
   installApi({
     traktorCanSave: async () => canSave,
     ...over,
