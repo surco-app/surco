@@ -6,7 +6,7 @@ import type { DropInput, DropProposal, DropTaste } from '../../../shared/autoCue
 import { autoMarkNew } from '../../../shared/autoMarkNew'
 import { quantizePoints } from '../../../shared/cueBeats'
 import { reduceDraft, startDraft, wantedOfDraft } from '../../../shared/cueDraft'
-import { MIX_IN, MIX_IN_32, normalizeCueFlows } from '../../../shared/cueFlows'
+import { MIX_IN, MIX_IN_32, normalizeCueFlows, START_AND_END } from '../../../shared/cueFlows'
 import type { CueProfile } from '../../../shared/cueProfile'
 import { ALL_SLOTS } from '../../../shared/cueRules'
 import type { QueuedCues, TrackCues } from '../../../shared/types'
@@ -477,6 +477,35 @@ describe('Auto marcar over a Traktor track', () => {
     await autoMarkTracks(client, ['traktor:HD/:m/:t.wav'])
     expect(dropProposals).toHaveBeenCalledWith(input, null)
     expect(api.cues.waveDetail).not.toHaveBeenCalled()
+  })
+
+  // Traktor tells nothing of where the music ends: Surco's own wave of the file, which the batch
+  // already read to detect, does. The music ends on the bar line at 6:00 and the grid runs on.
+  it('gives the track its way out from Surco’s own wave when accepting with Entrada y salida', async () => {
+    const id = 'traktor:HD/:m/:t.wav'
+    const words = Uint16Array.from([
+      ...Array(54000).fill((7 << 13) | (20 << 2)),
+      ...Array(6000).fill(0),
+    ])
+    dropProposals.mockReturnValue(found(bar(64)))
+    const { client } = setup({
+      reads: { [id]: { ...READ, contentId: id, phrases: [] } },
+      dropInputs: { [id]: { grid: GRID, phrases: [], words } },
+    })
+    await autoMarkTracks(client, [id])
+
+    await acceptAutoMarks(client, [{ contentId: id, path: '/m/t.wav', label: 't' }], {
+      cueFlows: normalizeCueFlows(undefined),
+      activeCueFlow: START_AND_END.id,
+      cueQuantize: 'beat',
+      cueLettersByTime: false,
+    })
+
+    expect(
+      draftsToSave()[0]
+        .wanted.filter((c) => c.kind !== 0)
+        .map((c) => c.ms),
+    ).toContain(bar(148))
   })
 })
 

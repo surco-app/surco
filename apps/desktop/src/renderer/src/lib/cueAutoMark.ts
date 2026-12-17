@@ -12,7 +12,7 @@ import {
 import type { CueFlow } from '../../../shared/cueFlows'
 import { MANUAL_CUE_FLOW } from '../../../shared/cueFlows'
 import { type CueQuantize, quantizeOf } from '../../../shared/cueQuantize'
-import { musicEndOf } from '../../../shared/cueRules'
+import { endOfMusic } from '../../../shared/musicEnd'
 import { analysedOtherAudio } from '../../../shared/otherAudio'
 import {
   cueDropInputQuery,
@@ -121,13 +121,17 @@ async function acceptOne(
       read.cues.filter((c) => c.loop).map((c) => c.id),
     )
   const grid = beatsOfDraft(kept, read)
+  // The wave the batch read to detect, so a program that tells nothing of where the music ends
+  // gets it from Surco's own wave, as a new track does.
+  const told = read.soundToMs !== undefined || read.musicEndMs !== undefined
+  const heard = told ? null : await dropInputOf(client, target.contentId, read)
   const ctx = {
     beats: grid.map((b) => b.ms),
     snapTo: quantizePoints(grid, quantizeOf(read, settings.cueQuantize)),
     strong: read.strong,
     phrases: read.phrases,
     soundFromMs: read.soundFromMs,
-    ...musicEndOf(read),
+    ...endOfMusic(read, heard?.words, grid),
     flows: settings.cueFlows,
     lettersByTime: settings.cueLettersByTime,
     slots: cueProgramOf(target.contentId).slots,
