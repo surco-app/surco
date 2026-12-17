@@ -102,7 +102,7 @@ describe('gridResultView', () => {
       tone: 'faint',
       icon: 'equal',
       words: 'No mejora',
-      sentence: 'El ajuste no la mejora',
+      sentence: 'Cuadrarla no la mejora',
     })
   })
 
@@ -135,7 +135,7 @@ describe('gridResultView', () => {
       tone: 'warn',
       icon: 'split',
       words: 'Pide tramos',
-      sentence: 'El ajuste la parte en tramos',
+      sentence: 'Cuadrarla la parte en tramos',
     })
   })
 

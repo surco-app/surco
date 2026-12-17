@@ -3434,7 +3434,7 @@ describe('CuesSection maximized grid', () => {
 
     // The kick the DJ sent the line to is their choice: a Return to accept the suggestions must
     // not replace it with the automatic fit.
-    it('unpresses Fit the grid too once a double click has sent the grid to a kick', async () => {
+    it('unpresses Align the grid too once a double click has sent the grid to a kick', async () => {
       await suggested()
       await waitFor(() => expect(toggle()).toHaveAttribute('aria-pressed', 'true'))
       doubleClick(200, true)
@@ -3490,7 +3490,7 @@ describe('CuesSection maximized grid', () => {
     })
   })
 
-  describe('Fit the grid too after the DJ moved the grid by hand', () => {
+  describe('Align the grid too after the DJ moved the grid by hand', () => {
     const offered = async () => {
       const view = await suggested({ cueGridMagnet: false })
       await waitFor(() => expect(toggle()).toHaveAttribute('aria-pressed', 'true'))
@@ -3799,7 +3799,7 @@ describe('CuesSection maximized grid', () => {
       expect(chip(256005)).toBeInTheDocument()
     })
 
-    // Fit the grid too carries the suggestions onto the fitted grid itself: carried once more
+    // Align the grid too carries the suggestions onto the fitted grid itself: carried once more
     // they would land a beat or a few ms off.
     it('are carried once when Accept fits the grid after a hand move', async () => {
       await suggested(null, fitAt(46))

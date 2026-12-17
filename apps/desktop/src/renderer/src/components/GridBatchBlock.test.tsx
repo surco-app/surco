@@ -385,7 +385,7 @@ describe('Grid over several selected tracks', () => {
     expect(screen.getByTestId('grid-batch-show')).toHaveTextContent('Fuera de los golpes1')
     await act(async () => saveNow())
     expect(await screen.findByTestId('grid-batch-adjusted')).toHaveTextContent(
-      'Ajustadas y guardadas1',
+      'Cuadradas y guardadas1',
     )
   })
 
@@ -468,9 +468,9 @@ describe('Grid over several selected tracks', () => {
     })
     fireEvent.click(screen.getByTestId('grid-batch-adjust'))
     expect(await screen.findByTestId('grid-batch-adjusted')).toHaveTextContent(
-      'Ajustadas y guardadas1',
+      'Cuadradas y guardadas1',
     )
-    expect(screen.getByTestId('grid-batch-pending')).toHaveTextContent('Ajustadas sin guardar')
+    expect(screen.getByTestId('grid-batch-pending')).toHaveTextContent('Cuadradas sin guardar')
     expect(screen.getByTestId('grid-batch-pending')).toHaveTextContent(/1$/)
   })
 
@@ -677,7 +677,7 @@ describe('Grid over several selected tracks', () => {
     fireEvent.click(await screen.findByTestId('grid-batch-aside'))
     const items = screen.getAllByTestId('grid-batch-aside-item')
     expect(items.map((i) => i.textContent)).toEqual([
-      'Club RobbersEl ajuste no la mejoraVerla',
+      'Club RobbersCuadrarla no la mejoraVerla',
       'ManiacBloqueada en rekordboxVerla',
     ])
     fireEvent.click(screen.getAllByTestId('grid-batch-aside-open')[1])
@@ -702,13 +702,13 @@ describe('Grid over several selected tracks', () => {
     })
     act(() => keepPending(SIX[2]))
     expect(await screen.findByTestId('grid-batch-adjusted')).toHaveTextContent(
-      'Ajustadas y guardadas1',
+      'Cuadradas y guardadas1',
     )
     expect(screen.getByTestId('grid-batch-aside')).toHaveTextContent(
       'Sin tocar, para revisar a mano1',
     )
     expect(screen.getByTestId('grid-batch-pending')).toHaveTextContent(
-      'Ajustadas sin guardarGuardar1',
+      'Cuadradas sin guardarGuardar1',
     )
     expect(screen.getByTestId('grid-batch-show')).toHaveTextContent('Fuera de los golpes1')
     expect(screen.getByTestId('grid-batch-on')).toHaveTextContent('Ya iban con los golpes1')

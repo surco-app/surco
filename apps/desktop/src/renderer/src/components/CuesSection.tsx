@@ -1669,7 +1669,7 @@ function Editing({
     ctx,
     gridPressed,
   ])
-  // Back as opened, the draft is forgotten and with it Fit the grid too as the DJ left it, so the
+  // Back as opened, the draft is forgotten and with it Align the grid too as the DJ left it, so the
   // editor mounted anew starts pressed: pressed again here, folding it does not change Return.
   useEffect(() => {
     if (unchanged) setGridPressed(true)

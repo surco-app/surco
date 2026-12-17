@@ -165,7 +165,7 @@ describe('the grid fix inside the Auto mark suggestions', () => {
     await suggest()
     await waitFor(() => expect(toggle()).toBeInTheDocument())
     expect(toggle()).toHaveAttribute('aria-pressed', 'true')
-    expect(toggle()).toHaveAccessibleName('Fit the grid too')
+    expect(toggle()).toHaveAccessibleName('Align the grid too')
     expect(screen.getByTestId('cues-auto-review')).toContainElement(toggle())
   })
 
@@ -406,7 +406,7 @@ describe('Accept judging the grid fit it lays first', () => {
     const { save } = setup(LATE, '103', { bpm: 120, firstMs: 120 })
     await accepted()
     expect(placed()).toEqual(expect.arrayContaining(DROPS))
-    said('noBetter', 'The adjustment does not improve it')
+    said('noBetter', 'Aligning it does not improve it')
     expect(save).not.toHaveBeenCalled()
   })
 
@@ -894,7 +894,7 @@ describe('Auto with suggestions on screen', () => {
     fireEvent.click(screen.getByTestId('cues-fit-grid'))
     await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('noBetter'))
     expect(screen.getByTestId('cues-fit-grid')).toHaveAccessibleName(
-      'The adjustment does not improve it',
+      'Aligning it does not improve it',
     )
     expect(screen.queryByTestId('cues-unsaved')).toBeNull()
     expect(save).not.toHaveBeenCalled()
@@ -976,7 +976,7 @@ describe('Accept with a fit that splits a grid of one tempo', () => {
     expect(save).not.toHaveBeenCalled()
     expect(toldBy('cues-fit-grid')).toBe('split')
     expect(screen.getByTestId('cues-fit-grid')).toHaveAccessibleName(
-      'The adjustment splits it into stretches',
+      'Aligning it splits it into stretches',
     )
     undo()
     expect(placed()).toEqual([])

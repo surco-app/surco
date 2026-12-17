@@ -63,7 +63,7 @@ describe('GridReviewNotice', () => {
     const notice = screen.getByTestId('grid-review-notice')
     expect(notice).toHaveAttribute('data-state', 'adjusted')
     expect(screen.getByTestId('grid-review-pill')).toHaveTextContent('38 → 3 ms')
-    expect(notice).toHaveAccessibleName('Surco ajustó esta rejilla el 15 dic')
+    expect(notice).toHaveAccessibleName('Surco cuadró esta rejilla el 15 dic')
     expect(screen.getByTestId('grid-review-line')).toHaveTextContent(/^15 dic$/)
     expect(screen.getByTestId('grid-review-back')).toHaveTextContent('Volver a la anterior')
     expect(screen.getByTestId('grid-review-done')).toHaveTextContent('Revisada')

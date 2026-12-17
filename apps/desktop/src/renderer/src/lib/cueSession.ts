@@ -67,7 +67,7 @@ let marks: ReadonlyMap<string, AutoMark> = new Map()
 const answeredAutoMarks = new Set<string>()
 let adjusts: ReadonlyMap<string, GridAdjust> = new Map()
 const playheads = new Map<string, number>()
-// Fit the grid too as the DJ left it on a draft. The editor mounts anew on folding or opening
+// Align the grid too as the DJ left it on a draft. The editor mounts anew on folding or opening
 // full screen, and pressed again there it would fit over a grid they moved by hand. It lives
 // as long as the draft: saved or discarded, the hand-moved grid is written or gone.
 const autoGridPressed = new Map<string, { draftKey: string; pressed: boolean }>()
