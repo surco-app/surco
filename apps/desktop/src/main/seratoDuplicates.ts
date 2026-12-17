@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import type { DuplicatePair } from '../shared/types'
+import type { MeasuredPair } from './duplicateReplace'
 import type { DuplicateReplaceResult } from './rekordboxDuplicates'
 import { cratesFollow, cratesList, seratoPathOn, seratoRootOf } from './seratoCrateFile'
 import { seratoDatabaseTruncated } from './seratoDatabase'
@@ -64,8 +65,11 @@ function replaceOne(draft: SeratoDraft, pair: DuplicatePair, deps: SeratoCommitD
   return { written: true, outcome: holdsBoth ? 'replaced' : 'repointed' }
 }
 
+// Serato keeps the DJ's cues in the removed file's own tags, and carrying them over would write
+// the kept file the DJ chose: the row moves with its cues left behind. The measure a moved row
+// takes is only for To review, where the DJ is told to set them again on the kept copy.
 export async function replaceSeratoDuplicates(
-  pairs: DuplicatePair[],
+  pairs: MeasuredPair[],
   deps: SeratoCommitDeps,
 ): Promise<DuplicateReplaceResult[]> {
   const all = (reason: string): DuplicateReplaceResult[] =>
@@ -77,6 +81,8 @@ export async function replaceSeratoDuplicates(
   switch (await commitSeratoDraft(draft, deps)) {
     case 'written':
     case 'nothing':
+      for (const [i, r] of results.entries())
+        if (r.written && r.outcome === 'repointed') await pairs[i].measure?.()
       return results
     case 'cancelled':
       return results.map((r) => (r.written ? { written: false, reason: 'serato-running' } : r))

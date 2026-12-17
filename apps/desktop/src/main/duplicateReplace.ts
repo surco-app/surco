@@ -230,10 +230,10 @@ export const SERATO_SKIP_KEYS: Record<string, string> = {
 // no-match and other-volume for pairs it never meant to write, so one blocked pair is enough to
 // say Serato was open.
 export async function seratoDuplicateStep(
-  pairs: DuplicatePair[],
+  pairs: MeasuredPair[],
   deps: {
     track: Activity['track']
-    replace: (pairs: DuplicatePair[]) => Promise<DuplicateReplaceResult[]>
+    replace: (pairs: MeasuredPair[]) => Promise<DuplicateReplaceResult[]>
   },
 ): Promise<LibraryReplaceOutcome[]> {
   const results = await deps.track('export', 'activity.seratoSync', () => deps.replace(pairs), {

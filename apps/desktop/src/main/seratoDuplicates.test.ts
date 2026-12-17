@@ -223,3 +223,39 @@ describe('replaceSeratoDuplicates', () => {
     )
   })
 })
+
+// Serato's cues live in the removed file's own tags, so they cannot follow its row without
+// writing the DJ's kept file: the row moves as before, and the measure is taken only so To review
+// tells the DJ which track to check. A decode costs seconds, so only a row Serato moved takes it.
+describe('replaceSeratoDuplicates and the pair measure', () => {
+  const measured = () =>
+    vi.fn(async () => ({
+      shift: { moved: 0 },
+      replaceAudio: { oldShiftMs: 0, newShiftMs: 0 },
+    }))
+
+  it('takes the measure of a row it moved onto the kept copy', async () => {
+    const lib = library([entry(A2), entry(B)])
+    const measure = measured()
+    expect(await replaceSeratoDuplicates([{ ...PAIR, measure }], lib.deps)).toEqual([
+      { written: true, outcome: 'repointed' },
+    ])
+    expect(measure).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes no measure when it holds both copies, holds neither or stays open', async () => {
+    const both = library([entry(A), entry(A2)])
+    const measure = measured()
+    await replaceSeratoDuplicates([{ ...PAIR, measure }], both.deps)
+    await replaceSeratoDuplicates(
+      [{ from: '/Users/dj/Music/none.mp3', to: `/${A}`, measure }],
+      both.deps,
+    )
+    const open = library([entry(A2), entry(B)])
+    await replaceSeratoDuplicates([{ ...PAIR, measure }], {
+      ...open.deps,
+      seratoOpen: async () => true,
+    })
+    expect(measure).not.toHaveBeenCalled()
+  })
+})
