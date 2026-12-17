@@ -417,6 +417,21 @@ function withCollectionEntries(nml: string, blocks: string[]): string {
   )
 }
 
+// A disk the collection already names lends its id. Traktor on a Mac names a disk by its name,
+// VOLUMEID too (a real Mac collection with five disks does so for all of them), so a disk the
+// collection names nowhere yet is named that way, composed as the collection spells names. On
+// Windows a drive's id is one only Traktor works out, and a network path names no drive.
+function diskOf(
+  nml: string,
+  volume: string | null,
+  bootVolume: string,
+): { volume: string; id: string } | null {
+  const known = volumeOf(nml, volume, bootVolume)
+  if (known || (volume !== null && /^[A-Za-z]:$/.test(volume))) return known
+  const name = (volume ?? bootVolume).normalize('NFC')
+  return name ? { volume: name, id: name } : null
+}
+
 function withCollectionEntry(
   nml: string,
   path: string,
@@ -487,7 +502,7 @@ export function applyTraktorEdits(
   const index = traktorCollectionIndex(read, bootVolume)
   // The entries added below go at the end of the collection, so the disk an earlier entry
   // names is the one the collection named before them.
-  const disks = new Map<string | null, ReturnType<typeof volumeOf>>()
+  const disks = new Map<string | null, ReturnType<typeof diskOf>>()
   const takesTracks = read.includes('</COLLECTION>') && parsePlaylists(read) !== null
   const eol = eolOf(read)
   const blocks: string[] = []
@@ -495,7 +510,7 @@ export function applyTraktorEdits(
     if (op.kind !== 'track' || !op.meta || !takesTracks) continue
     if (keyOfTrack(op, index)) continue
     const volume = locationOf(op.path).volume
-    if (!disks.has(volume)) disks.set(volume, volumeOf(read, volume, bootVolume))
+    if (!disks.has(volume)) disks.set(volume, diskOf(read, volume, bootVolume))
     const disk = disks.get(volume)
     const entry = disk && collectionEntry(op.path, op.meta, disk, eol, now)
     if (!entry) continue

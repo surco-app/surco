@@ -499,7 +499,10 @@ describe('playlists chosen in the editor for a track', () => {
     ])
   })
 
-  it('adds nothing on a disk the collection has no track on, since Traktor would not know where it is', () => {
+  // Traktor on a Mac names a disk by its name, VOLUMEID too (every entry of a real Mac
+  // collection with five disks does), so a disk the collection has no track on yet is named
+  // the same way instead of refusing the tracks of a new drive or a NAS.
+  it('adds a track on an external drive the collection has no track on, naming the disk by its name', () => {
     const { nml, outcomes } = applyTraktorEdits(
       DOC,
       [
@@ -512,11 +515,63 @@ describe('playlists chosen in the editor for a track', () => {
       'HD',
       now,
     )
-    expect(nml).toBe(DOC)
-    expect(outcome(outcomes)).toMatchObject({
-      applied: false,
-      notices: [{ code: 'not-in-library', track: 'B' }],
-    })
+    expect(outcome(outcomes)).toMatchObject({ applied: true, notices: [] })
+    expect(nml).toContain(
+      '<LOCATION DIR="/:" FILE="z.flac" VOLUME="USB" VOLUMEID="USB"></LOCATION>',
+    )
+    expect(readTraktorPlaylist(nml, 'dnb', 'HD').map((e) => e.path)).toEqual([
+      '/Volumes/USB/z.flac',
+    ])
+  })
+
+  it('adds a track on a NAS share under the share’s mount name, as an external drive', () => {
+    const { nml } = applyTraktorEdits(
+      DOC,
+      [track({ path: '/Volumes/Public/Music/z.flac', meta: loveYa, add: true })],
+      'HD',
+      now,
+    )
+    expect(nml).toContain(
+      '<LOCATION DIR="/:Music/:" FILE="z.flac" VOLUME="Public" VOLUMEID="Public"></LOCATION>',
+    )
+  })
+
+  // The collection spells names composed: another spelling reads to Traktor as another disk.
+  it('names a new disk composed though Finder hands its name decomposed', () => {
+    const { nml } = applyTraktorEdits(
+      DOC,
+      [track({ path: '/Volumes/Cafe\u0301/z.flac', meta: loveYa, add: true })],
+      'HD',
+      now,
+    )
+    expect(nml).toContain('VOLUME="Caf\u00e9" VOLUMEID="Caf\u00e9"')
+  })
+
+  it('names the boot disk by its name when the collection has no track on it yet', () => {
+    const { nml, outcomes } = applyTraktorEdits(
+      DOC,
+      [track({ path: '/Users/dj/z.flac', meta: loveYa, add: true })],
+      'Macintosh HD',
+      now,
+    )
+    expect(outcome(outcomes)).toMatchObject({ applied: true })
+    expect(nml).toContain(
+      '<LOCATION DIR="/:Users/:dj/:" FILE="z.flac" VOLUME="Macintosh HD" VOLUMEID="Macintosh HD"></LOCATION>',
+    )
+  })
+
+  it('keeps copying the id of a disk the collection already names', () => {
+    const doc = DOC.replace(
+      'FILE="c.mp3" VOLUME="HD" VOLUMEID="v"',
+      'FILE="c.mp3" VOLUME="USB" VOLUMEID="a1b2"',
+    )
+    const { nml } = applyTraktorEdits(
+      doc,
+      [track({ path: '/Volumes/USB/z.flac', meta: loveYa, add: true })],
+      'HD',
+      now,
+    )
+    expect(nml).toContain('FILE="z.flac" VOLUME="USB" VOLUMEID="a1b2"')
   })
 
   it('adds a track on a Windows drive under that drive letter', () => {
@@ -639,11 +694,27 @@ describe('playlists chosen in the editor for a track', () => {
     expect(outcome(outcomes)).toMatchObject({ applied: true, notices: [] })
   })
 
-  it('says the track was not added when Traktor does not know its disk', () => {
+  // On Windows Traktor names a drive by an id only it works out, so a drive it does not know
+  // yet is refused, as is a network path, which names no drive at all.
+  it('says the track was not added when Traktor does not know its Windows drive', () => {
     const { nml, outcomes } = applyTraktorEdits(
       DOC,
-      [track({ path: '/Volumes/USB/z.flac', meta: loveYa, wanted: [], known: [], add: true })],
-      'HD',
+      [track({ path: 'D:\\m\\z.flac', meta: loveYa, wanted: [], known: [], add: true })],
+      '',
+      now,
+    )
+    expect(nml).toBe(DOC)
+    expect(outcome(outcomes)).toMatchObject({
+      applied: false,
+      notices: [{ code: 'not-in-library', track: 'B' }],
+    })
+  })
+
+  it('says the track was not added for a Windows network path', () => {
+    const { nml, outcomes } = applyTraktorEdits(
+      DOC,
+      [track({ path: '\\\\nas\\m\\z.flac', meta: loveYa, wanted: [], known: [], add: true })],
+      '',
       now,
     )
     expect(nml).toBe(DOC)
