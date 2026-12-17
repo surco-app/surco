@@ -322,7 +322,7 @@ describe('the awaiting list in the main process', () => {
   // transfer: rekordbox is closed then, so nothing else would read them again.
   it('settles the list once a rekordbox copy is restored', () => {
     expect(source).toMatch(
-      /rekordbox: \{\s+collectionPath: \(\) => rekordboxCollectionPath\(\) \|\| null,[\s\S]*?onRestored: \(\) => void awaiting\.settle\(\),\s+\},\s+traktor:/,
+      /rekordbox: \{\s+collectionPath: \(\) => rekordboxCollectionPath\(\) \|\| null,[\s\S]*?onRestored: \(\) => \{\s+void awaiting\.settle\(\)[\s\S]*?\},\s+\},\s+traktor:/,
     )
   })
 

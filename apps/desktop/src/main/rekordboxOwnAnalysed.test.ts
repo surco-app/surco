@@ -1471,6 +1471,15 @@ describe('own analysis in the main process', () => {
     )
   })
 
+  // A restored copy may no longer hold the tracks Surco analysed, or holds them as they were
+  // before: rekordbox is closed then, so nothing else would read them again, and the editor
+  // would still take their grids for Surco's own.
+  it('settles the list once a rekordbox copy is restored, as the waiting list is', () => {
+    expect(source).toMatch(
+      /onRestored: \(\) => \{\s+void awaiting\.settle\(\)\s+void settleOwnRekordboxAnalysed\(\)\s+\},/,
+    )
+  })
+
   it('settles the list where the waiting list is settled, at close and at launch', () => {
     expect(source).toMatch(/void awaiting\.settle\(\)\s+void settleOwnRekordboxAnalysed\(\)/)
     expect(source).toMatch(
