@@ -397,6 +397,17 @@ describe('TransferModal after Llevar', () => {
     expect(modal).toHaveTextContent('Se escribe al cerrar rekordbox')
   })
 
+  // Before the write, nothing says the program is open: «al cerrar» would ask the DJ to close
+  // what may already be closed. It is said only once the transfer is waiting for it.
+  it('names the write without asking to close the program until it waits for it', async () => {
+    const store = createTransferStore()
+    store.dispatch({ phase: 'reading', from: 'traktor', to: 'rekordbox', tracks: 3 })
+    await show(PLAYLISTS, store)
+    const modal = screen.getByTestId('transfer-modal')
+    expect(modal).toHaveTextContent('Escribir en rekordbox')
+    expect(modal).not.toHaveTextContent('Se escribe al cerrar')
+  })
+
   // Closing by Esc or the backdrop while waiting is the same as En segundo plano.
   it('the backdrop while waiting leaves the transfer going', async () => {
     const store = createTransferStore()

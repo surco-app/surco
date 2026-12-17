@@ -4301,6 +4301,7 @@
       "read": "Llegit de {{program}}",
       "reading": "Llegint {{program}}",
       "backup": "Còpia de seguretat de {{program}}",
+      "toWrite": "Escriure a {{program}}",
       "write": "S'escriu en tancar {{program}}",
       "writing": "Escrivint a {{program}}"
     },

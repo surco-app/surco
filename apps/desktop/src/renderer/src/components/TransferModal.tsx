@@ -445,7 +445,7 @@ export function TransferModal({
           ? step(CirclePause, 'text-warn', tr('transfer.steps.write', { program: toName }))
           : state.phase === 'writing'
             ? step(Loader2, 'text-accent', tr('transfer.steps.writing', { program: toName }), true)
-            : step(Circle, 'text-fg-faint', tr('transfer.steps.write', { program: toName }))}
+            : step(Circle, 'text-fg-faint', tr('transfer.steps.toWrite', { program: toName }))}
         {undoError}
       </div>,
       <>

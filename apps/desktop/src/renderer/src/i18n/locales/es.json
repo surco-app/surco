@@ -4301,6 +4301,7 @@
       "read": "Leído de {{program}}",
       "reading": "Leyendo {{program}}",
       "backup": "Copia de seguridad de {{program}}",
+      "toWrite": "Escribir en {{program}}",
       "write": "Se escribe al cerrar {{program}}",
       "writing": "Escribiendo en {{program}}"
     },

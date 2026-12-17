@@ -4301,6 +4301,7 @@
       "read": "{{program}} から読み込み済み",
       "reading": "{{program}} を読み込み中",
       "backup": "{{program}} のバックアップ",
+      "toWrite": "{{program}} に書き込む",
       "write": "{{program}} を閉じると書き込みます",
       "writing": "{{program}} に書き込み中"
     },
