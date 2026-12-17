@@ -15,6 +15,7 @@ import {
   type SeratoCommitDeps,
   type SeratoDraft,
 } from './seratoLibraryWrite'
+import { readSeratoMarkers } from './seratoTags'
 
 // Moves a removed duplicate's Serato entry and crate rows onto the kept copy, in one draft and
 // one commit for the whole run, so a backup, the stamps and the Serato-closed guard cover it.
@@ -28,6 +29,8 @@ import {
 // one the DJ chose to keep, so its entry wins.
 
 const DATABASE = 'database V2'
+
+const holdsSeratoCues = (file: string) => (readSeratoMarkers(file)?.cues.length ?? 0) > 0
 
 type Outcome = DuplicateReplaceResult | 'truncated'
 
@@ -67,7 +70,9 @@ function replaceOne(draft: SeratoDraft, pair: DuplicatePair, deps: SeratoCommitD
 
 // Serato keeps the DJ's cues in the removed file's own tags, and carrying them over would write
 // the kept file the DJ chose: the row moves with its cues left behind. The measure a moved row
-// takes is only for To review, where the DJ is told to set them again on the kept copy.
+// takes is only for To review, where the DJ is told so. A kept copy with Serato cues of its own
+// shows those on the moved row, so it takes none and To review leaves Serato out; one whose
+// tags cannot be read is told as one without, since its cues may well be gone.
 export async function replaceSeratoDuplicates(
   pairs: MeasuredPair[],
   deps: SeratoCommitDeps,
@@ -82,7 +87,8 @@ export async function replaceSeratoDuplicates(
     case 'written':
     case 'nothing':
       for (const [i, r] of results.entries())
-        if (r.written && r.outcome === 'repointed') await pairs[i].measure?.()
+        if (r.written && r.outcome === 'repointed' && !holdsSeratoCues(pairs[i].to))
+          await pairs[i].measure?.()
       return results
     case 'cancelled':
       return results.map((r) => (r.written ? { written: false, reason: 'serato-running' } : r))

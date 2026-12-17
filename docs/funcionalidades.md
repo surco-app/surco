@@ -4492,7 +4492,9 @@ programa no se mide nada, porque la fila que se queda ya tiene sus cues y su an�
 **Serato no se lleva los cues.** Sus cues viven en las etiquetas del fichero quitado, y
 copiarlos obligaría a escribir en el fichero que el DJ eligió conservar. Su entrada y sus
 crates pasan a la copia que se queda sin los cues, y la pista queda en «Para revisar» para
-que el DJ los ponga de nuevo (`seratoDuplicates.ts`).
+que el DJ los ponga de nuevo (`seratoDuplicates.ts`). Si la copia que se queda ya tiene cues
+de Serato en sus etiquetas, Serato muestra esos y no se avisa de nada. Si sus etiquetas no se
+pueden leer, se avisa igual.
 
 **Ignorar es para siempre**, por equipo, y separado entre Music y la lista
 (`musicReviewIgnored` y `listReviewIgnored` en `LOCAL_KEYS`, `settings.ts:172-174`).

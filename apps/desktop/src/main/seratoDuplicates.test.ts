@@ -1,13 +1,18 @@
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import ffmpegStatic from 'ffmpeg-static'
 import { describe, expect, it, vi } from 'vitest'
 import { rawFramesOf } from '../shared/serato'
+import { withSeratoCues } from '../shared/seratoMarkers'
 import { crateFileOf } from './seratoCrateFile'
 import { parseSeratoCrate, parseSeratoDatabase } from './seratoDatabase'
 import { concat, frame, track, utf16be } from './seratoDatabaseFixture'
 import { seratoDatabaseHas } from './seratoDatabaseWrite'
 import { replaceSeratoDuplicates } from './seratoDuplicates'
 import { crateBytes, onlyBackupOf, tempsUnder, twoRoots } from './seratoLibraryFixture'
+import { setSeratoMarkers } from './seratoTags'
 
 vi.mock('electron-log/main', () => ({ default: { warn: vi.fn(), info: vi.fn(), error: vi.fn() } }))
 vi.mock('./seratoCuesWrite', () => ({ applySeratoCuesBatch: vi.fn() }))
@@ -258,4 +263,48 @@ describe('replaceSeratoDuplicates and the pair measure', () => {
     })
     expect(measure).not.toHaveBeenCalled()
   })
+
+  // The kept copy the DJ chose may hold Serato cues of its own, which Serato shows on the row
+  // once it moves there: telling the DJ to set them again would be false.
+  it('takes no measure when the kept copy holds Serato cues of its own', async () => {
+    const kept = audioFile()
+    setSeratoMarkers(kept, withSeratoCues(null, [{ index: 0, ms: 2000, color: 0, name: '' }]))
+    const lib = library([entry(A2), entry(B)])
+    const measure = measured()
+    expect(
+      await replaceSeratoDuplicates([{ from: `/${A2}`, to: kept, measure }], lib.deps),
+    ).toEqual([{ written: true, outcome: 'repointed' }])
+    expect(pathsIn(lib.db)).toEqual([kept.slice(1), B])
+    expect(measure).not.toHaveBeenCalled()
+  })
+
+  it('takes the measure when the kept copy holds no Serato cues or cannot be read', async () => {
+    const bare = audioFile()
+    const unreadable = join(mkdtempSync(join(tmpdir(), 'surco-serato-dup-')), 'kept.mp3')
+    writeFileSync(unreadable, 'not audio')
+    for (const kept of [bare, unreadable]) {
+      const lib = library([entry(A2), entry(B)])
+      const measure = measured()
+      await replaceSeratoDuplicates([{ from: `/${A2}`, to: kept, measure }], lib.deps)
+      expect(pathsIn(lib.db)).toEqual([kept.slice(1), B])
+      expect(measure, kept).toHaveBeenCalledTimes(1)
+    }
+  })
 })
+
+function audioFile(): string {
+  const file = join(mkdtempSync(join(tmpdir(), 'surco-serato-dup-')), 'kept.mp3')
+  execFileSync(ffmpegStatic as unknown as string, [
+    '-v',
+    'error',
+    '-f',
+    'lavfi',
+    '-i',
+    'anullsrc=r=44100',
+    '-t',
+    '0.3',
+    file,
+    '-y',
+  ])
+  return file
+}
