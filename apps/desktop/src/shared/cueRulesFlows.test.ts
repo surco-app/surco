@@ -714,6 +714,19 @@ describe('the shipped flows on the example track', () => {
       ])
     })
 
+    // With the DJ's own start already in the music, the cue on the grid's first beat is no
+    // start Surco needs to move: it is the DJ's, and stays where it is with its CALL.
+    it('leaves one on the grid’s first beat in the silence as it is when the DJ already has a start', () => {
+      const silent = { id: 'silent', ms: 0, kind: 2, color: 1 }
+      const pair = { id: 'pair', ms: 0, kind: 0, color: null }
+      const own = { id: 'own', ms: BEAT_MS * 3, kind: 1, color: 5 }
+      const out = marks(START_AND_DROP, phrases, {
+        existing: [silent, pair, own],
+        soundFromMs: BEAT_MS * 2,
+      })
+      expect(out.filter((c) => c.ms < BAR_MS)).toEqual([pair, silent, own])
+    })
+
     // The window starts where the music does: a cue on the seventh beat is the DJ's own mark
     // inside the music, not a start, and the track still gets its start cue.
     it('places the start cue beside a hot cue a bar and more into the music, and leaves that one as it is', () => {

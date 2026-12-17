@@ -716,12 +716,13 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
       )
     : []
   // Such a rule never restyles a cue either: the other hot cues of the first seconds, which an
-  // older start rule took as starts and recoloured, stay as the DJ left them.
+  // older start rule took as starts and recoloured, stay as the DJ left them. With the DJ's own
+  // start there, the one on the grid's first beat in the silence stays too, with its CALL.
   const asLeft = start?.keepsCue
     ? hot.filter(
         (h) =>
           !h.loop &&
-          h !== inSilence &&
+          (h !== inSilence || ownStarts.length > 0) &&
           !ownStarts.includes(h) &&
           h.ms < START_MS &&
           hotOf(plan).every((p) => !near(h.ms, p.ms)),
