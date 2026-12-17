@@ -719,6 +719,22 @@ describe('TransferModal after Llevar', () => {
     )
   })
 
+  // «No se pudo llevar a rekordbox» under «300 pistas en rekordbox» contradicts it: the red line
+  // says what the toast says, that the rest could not be saved.
+  it('says under what went in that the rest could not be saved, as the notice does', async () => {
+    const store = createTransferStore()
+    store.dispatch({ phase: 'reading', from: 'traktor', to: 'rekordbox', tracks: 310 })
+    store.dispatch({ phase: 'failed', reason: 'read-only', wrote: true, landed: 300 })
+    await show(PLAYLISTS, store)
+    expect(screen.getByTestId('transfer-failed-reason')).toHaveTextContent(
+      'El resto no se pudo guardar',
+    )
+    act(() => store.dispatch({ phase: 'failed', reason: 'read-only', wrote: true }))
+    expect(screen.getByTestId('transfer-failed-reason')).toHaveTextContent(
+      'No se pudo llevar a rekordbox',
+    )
+  })
+
   // What reached the destination before the failure must not be left there with no way back.
   it('a failure after a write offers Deshacer', async () => {
     const store = createTransferStore()

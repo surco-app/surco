@@ -4319,7 +4319,8 @@
       "busy": "Une autre sélection est déjà en cours de transfert",
       "discarded": "Retiré de la file d’attente",
       "unreadable": "Impossible de lire {{program}}",
-      "other": "Impossible de transférer vers {{program}}"
+      "other": "Impossible de transférer vers {{program}}",
+      "rest": "Le reste n'a pas pu être enregistré"
     },
     "undoFailed": "Impossible d’annuler"
   }

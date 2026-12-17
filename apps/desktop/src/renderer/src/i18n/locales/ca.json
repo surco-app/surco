@@ -4319,7 +4319,8 @@
       "busy": "Ja s'està portant una altra selecció",
       "discarded": "Es va descartar des de la cua",
       "unreadable": "No s'ha pogut llegir {{program}}",
-      "other": "No s'ha pogut portar a {{program}}"
+      "other": "No s'ha pogut portar a {{program}}",
+      "rest": "La resta no s'ha pogut desar"
     },
     "undoFailed": "No s'ha pogut desfer"
   }

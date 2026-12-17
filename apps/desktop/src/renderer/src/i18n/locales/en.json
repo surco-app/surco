@@ -4319,7 +4319,8 @@
       "busy": "Another selection is already being taken",
       "discarded": "Discarded from the queue",
       "unreadable": "Couldn't read {{program}}",
-      "other": "Couldn't take to {{program}}"
+      "other": "Couldn't take to {{program}}",
+      "rest": "The rest could not be saved"
     },
     "undoFailed": "Couldn't undo"
   }

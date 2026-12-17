@@ -67,8 +67,12 @@ function useTransferPlan(req: TransferRequest | null): Answer & { loading: boole
   return { ...answer, loading: key !== '' && answer.key !== key }
 }
 
-function failureText(reason: string, to: DjProgram, tr: TFunction): string {
+function failureText(reason: string, to: DjProgram, tr: TFunction, landed = 0): string {
   const program = LIBRARY_NAME[to]
+  // Under a headline that says how many went in, «could not take them» would deny it. A write
+  // whose outcome is unknown keeps the plain line, as its notice keeps its own.
+  if (landed > 0 && reason !== 'write-unknown' && reason !== 'discarded')
+    return tr('transfer.failed.rest')
   switch (reason) {
     case 'busy':
       return tr('transfer.failed.busy')
@@ -580,7 +584,7 @@ export function TransferModal({
             : headline}
         </p>
         <p data-testid="transfer-failed-reason" role="alert" className="text-section text-danger">
-          {failureText(state.reason ?? '', to, tr)}
+          {failureText(state.reason ?? '', to, tr, state.landed)}
         </p>
         {undoError}
       </div>,

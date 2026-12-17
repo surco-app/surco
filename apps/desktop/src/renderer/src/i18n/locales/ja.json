@@ -4319,7 +4319,8 @@
       "busy": "別の選択を移しています",
       "discarded": "キューから破棄されました",
       "unreadable": "{{program}} を読み込めませんでした",
-      "other": "{{program}} へ移せませんでした"
+      "other": "{{program}} へ移せませんでした",
+      "rest": "残りは保存できませんでした"
     },
     "undoFailed": "元に戻せませんでした"
   }

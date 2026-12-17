@@ -4319,7 +4319,8 @@
       "busy": "Si sta già portando un'altra selezione",
       "discarded": "Scartato dalla coda",
       "unreadable": "Impossibile leggere {{program}}",
-      "other": "Impossibile portare in {{program}}"
+      "other": "Impossibile portare in {{program}}",
+      "rest": "Il resto non è stato salvato"
     },
     "undoFailed": "Impossibile annullare"
   }
