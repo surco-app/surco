@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ALL_TRACKS_ID } from '../shared/allTracks'
 import type { DjProgram } from '../shared/djProgram'
 import type { SourceNode, SourcePlaylistEntry, TrackCues } from '../shared/types'
@@ -124,6 +124,8 @@ const traktor: Library = {
 }
 
 describe('readTransfer', () => {
+  afterEach(() => vi.restoreAllMocks())
+
   // Colección means everything the DJ built himself; a smart list is a rule of its program,
   // which the destination cannot hold as a fixed list without lying about it.
   it('the whole collection selects every playlist but the smart ones', async () => {
@@ -229,5 +231,103 @@ describe('readTransfer', () => {
       fakeDeps({ traktor, rekordbox }),
     )
     expect(plan.playlists).toEqual([{ path: ['Techno'], tracks: ['/m/d.mp3'], replaces: true }])
+  })
+
+  // Serato's collection can hold 20.000 rows and each key may resolve a path on a NAS;
+  // main must stay answering while they are counted.
+  it('counting the destination rows yields to main every few hundred paths', async () => {
+    const rows = Array.from({ length: 1200 }, (_, i) => `/m/${i}.mp3`)
+    const serato: Library = { tree: [], playlists: { [ALL_TRACKS_ID]: rows }, ids: {} }
+    const source: Library = {
+      ...traktor,
+      playlists: { [ALL_TRACKS_ID]: rows },
+      ids: Object.fromEntries(rows.map((r) => [r, `traktor:${r}`])),
+    }
+    let sinceTurn = 0
+    let longest = 0
+    const deps = fakeDeps({ traktor: source, serato })
+    deps.pathKey = (path) => {
+      sinceTurn++
+      longest = Math.max(longest, sinceTurn)
+      return path
+    }
+    const realSetImmediate = setImmediate
+    vi.spyOn(globalThis, 'setImmediate').mockImplementation(((fn: () => void) => {
+      sinceTurn = 0
+      return realSetImmediate(fn)
+    }) as typeof setImmediate)
+    await readTransfer({ from: 'traktor', to: 'serato', paths: rows }, deps)
+    expect(longest).toBeGreaterThan(0)
+    expect(longest).toBeLessThanOrEqual(500)
+  })
+
+  // Traktor recreates its built-ins and refuses their deletion, so a replace would stop the
+  // runner halfway; a playlist of that name is created as a plain one instead.
+  it('a Traktor built-in in the destination is never replaced', async () => {
+    const rekordbox: Library = {
+      tree: [{ id: '1', name: 'Preparation', kind: 'playlist' }],
+      playlists: { '1': ['/m/a.mp3'] },
+      ids: { '/m/a.mp3': '1' },
+    }
+    const plan = await readTransfer(
+      { from: 'rekordbox', to: 'traktor', playlistIds: ['1'] },
+      fakeDeps({ rekordbox, traktor }),
+    )
+    expect(plan.playlists).toEqual([
+      { path: ['Preparation'], tracks: ['/m/a.mp3'], replaces: false },
+    ])
+  })
+
+  // A smart list is the DJ's rule and a folder holds his playlists; replacing either with a
+  // fixed list would destroy what he built, so the fixed list goes beside it.
+  it('a smart list or a folder at the same path in the destination is never replaced', async () => {
+    const rekordbox: Library = {
+      tree: [
+        { id: '9', name: 'Techno', kind: 'playlist', smart: true },
+        {
+          id: '10',
+          name: 'House',
+          kind: 'folder',
+          children: [{ id: '11', name: 'Deep', kind: 'folder', children: [] }],
+        },
+      ],
+      playlists: {},
+      ids: {},
+    }
+    const plan = await readTransfer(
+      { from: 'traktor', to: 'rekordbox', playlistIds: ['techno', 'deep'] },
+      fakeDeps({ traktor, rekordbox }),
+    )
+    expect(plan.playlists.map((p) => p.replaces)).toEqual([false, false])
+  })
+
+  // Without the destination's fingerprint the writer cannot refuse a stale op, so the read
+  // stops with a reason the UI can name.
+  it('destination cues that cannot be read stop the read', async () => {
+    const rekordbox: Library = { tree: [], playlists: {}, ids: { '/m/a.mp3': '42' } }
+    const deps = fakeDeps({ traktor, rekordbox })
+    deps.cues.rekordbox = { trackCues: async () => null }
+    await expect(
+      readTransfer({ from: 'traktor', to: 'rekordbox', paths: ['/m/a.mp3'] }, deps),
+    ).rejects.toThrow('destination-unreadable')
+  })
+
+  // A file the source library does not hold has no cues to carry, and the DJ is told it was
+  // not found there rather than having it silently arrive empty.
+  it('a file on disk the source does not hold is reported missing', async () => {
+    const plan = await readTransfer(
+      { from: 'traktor', to: 'rekordbox', paths: ['/m/a.mp3', '/m/elsewhere.mp3'] },
+      fakeDeps({ traktor }),
+    )
+    expect(plan.warnings.missing).toEqual(['/m/elsewhere.mp3'])
+    expect(plan.added.map((t) => t.path)).toEqual(['/m/a.mp3'])
+  })
+
+  it('a path selected twice is read once', async () => {
+    const deps = fakeDeps({ traktor })
+    const stat = vi.fn(deps.stat)
+    deps.stat = stat
+    await readTransfer({ from: 'traktor', to: 'rekordbox', paths: ['/m/a.mp3', '/m/a.mp3'] }, deps)
+    expect(stat).toHaveBeenCalledTimes(1)
   })
 })

@@ -25,6 +25,8 @@ export interface TransferReadDeps {
 
 const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
 
+const ROWS_PER_TURN = 500
+
 // Smart lists are rules of their program, and Traktor's built-ins (HISTORY, Preparation,
 // _LOOPS, _RECORDINGS) are its own, so neither is rebuilt elsewhere as a fixed list.
 function travels(program: DjProgram, node: SourceNode, atRoot: boolean): boolean {
@@ -58,7 +60,7 @@ async function selection(
   req: TransferRequest,
   read: Pick<DjReadMain, 'tree' | 'playlist'>,
 ): Promise<{ tracks: string[]; playlists: TransferPlaylist[] }> {
-  if ('paths' in req) return { tracks: req.paths, playlists: [] }
+  if ('paths' in req) return { tracks: [...new Set(req.paths)], playlists: [] }
   const all = req.playlistIds.includes(ALL_TRACKS_ID)
   const ids = new Set(req.playlistIds)
   const picked = playlistsIn(req.from, await read.tree(), (id) => all || ids.has(id))
@@ -71,11 +73,14 @@ async function selection(
   return { tracks: [...new Set(tracks)], playlists }
 }
 
-function playlistPaths(nodes: SourceNode[], parents: string[] = []): string[] {
+// What a travelling playlist may replace: never a smart list, which is the DJ's rule, nor a
+// Traktor built-in, whose deletion Traktor refuses.
+function replaceable(program: DjProgram, nodes: SourceNode[], parents: string[] = []): string[] {
   return nodes.flatMap((node) => {
+    if (!travels(program, node, parents.length === 0)) return []
     const path = [...parents, node.name]
-    if (node.kind === 'folder') return playlistPaths(node.children ?? [], path)
-    return node.smart || node.unsupported ? [] : [path.join('\u0000')]
+    if (node.kind === 'folder') return replaceable(program, node.children ?? [], path)
+    return [path.join('\u0000')]
   })
 }
 
@@ -88,12 +93,18 @@ async function heldTwice(
 ): Promise<Set<string>> {
   if (to !== 'serato' && to !== 'virtualdj') return new Set()
   const rows = new Map<string, number>()
-  for (const path of await pathsOf(deps.read[to], ALL_TRACKS_ID)) {
+  const held = await pathsOf(deps.read[to], ALL_TRACKS_ID)
+  for (const [i, path] of held.entries()) {
+    if (i % ROWS_PER_TURN === 0) await nextTurn()
     const key = deps.pathKey(path)
     rows.set(key, (rows.get(key) ?? 0) + 1)
   }
-  await nextTurn()
-  return new Set(paths.filter((path) => (rows.get(deps.pathKey(path)) ?? 0) > 1))
+  const twice = new Set<string>()
+  for (const [i, path] of paths.entries()) {
+    if (i % ROWS_PER_TURN === 0) await nextTurn()
+    if ((rows.get(deps.pathKey(path)) ?? 0) > 1) twice.add(path)
+  }
+  return twice
 }
 
 export async function readTransfer(
@@ -133,7 +144,7 @@ export async function readTransfer(
     const contentId = destination.found.get(path)
     if (writes && contentId) {
       const there = await deps.cues[to].trackCues(contentId)
-      if (!there) throw new Error(`${to} cues unreadable: ${contentId}`)
+      if (!there) throw new Error('destination-unreadable')
       inDestination.set(path, {
         contentId,
         fingerprint: there.fingerprint,
@@ -149,6 +160,6 @@ export async function readTransfer(
     playlists,
     inDestination,
     ambiguous,
-    existingPlaylists: new Set(playlistPaths(await deps.read[to].tree())),
+    existingPlaylists: new Set(replaceable(to, await deps.read[to].tree())),
   })
 }
