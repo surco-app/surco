@@ -73,8 +73,14 @@ const playheads = new Map<string, number>()
 const autoGridPressed = new Map<string, { draftKey: string; pressed: boolean }>()
 // What Cuadrar last said on each track, and of which grid. Its own save mounts the editor anew
 // on what the program holds, and what it said is still true while that grid is the one judged.
-// `before`: the grid an adjustment replaced, which the zoomed wave draws under the new one.
-type AutoTold = { grid: EditableGrid; result: GridAdjustResult; before?: EditableGrid }
+// `before`: the grid Cuadrar replaced when it put one on screen itself, kept as the beats the
+// editor drew and the move it made, which the zoomed wave shows under the new one.
+export type GridReplaced = {
+  grid: EditableGrid
+  beats: { ms: number; beat: number }[]
+  moveMs: number | null
+}
+type AutoTold = { grid: EditableGrid; result: GridAdjustResult; before?: GridReplaced }
 
 const autoTold = new Map<string, AutoTold>()
 let focus: { contentId: string; ms: number } | null = null

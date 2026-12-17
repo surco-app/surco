@@ -139,6 +139,7 @@ import {
   forgetAutoMark,
   forgetDraft,
   forgetDrafts,
+  type GridReplaced,
   keepAutoGridPressed,
   keepAutoMark,
   keepAutoMarkAnswered,
@@ -178,7 +179,7 @@ import { gridAsideReason } from '../lib/gridAsideReason'
 import { auditCheckOf } from '../lib/gridAuditCheck'
 import { nextGridGesture, pendingShiftMs, springStep } from '../lib/gridDrag'
 import { gridGate } from '../lib/gridGate'
-import { gridResultView } from '../lib/gridResultView'
+import { gridMoveMs, gridResultView } from '../lib/gridResultView'
 import {
   isAdjusted,
   leftAnew,
@@ -2163,7 +2164,7 @@ function Editing({
     contentId: string
     grid: EditableGrid
     result: GridAdjustResult
-    before?: EditableGrid
+    before?: GridReplaced
   }) => {
     keepAutoTold(told.contentId, { grid: told.grid, result: told.result, before: told.before })
     keepSaid(told)
@@ -2272,8 +2273,11 @@ function Editing({
     const aloneAtPress = aloneNow.current()
     const fittedOn = cue.contentId
     const adjustedBefore = gridReview && isAdjusted(gridReview) ? gridReview : null
+    // As the editor draws it at the press, so a save's read back changes none of its lines.
+    const drawnAtPress = grid
     const verdict = await judgeOnScreen(was, next, gridFit.bpm, true)
     if (verdict?.kind !== 'adjusted') return
+    const before = { grid: was, beats: drawnAtPress, moveMs: gridMoveMs(was, next) }
     // Suggestions or a save that came while Surco measured are work in hand by now as much.
     const alone = aloneAtPress && aloneNow.current()
     // Drawn at once, so the save below writes the draft on screen and not one a render behind.
@@ -2283,11 +2287,11 @@ function Editing({
     })
     // The DJ sees the split over the wave and saves it himself, or not.
     if (splitsOneTempo(was, next)) {
-      setAutoSaid({ contentId: fittedOn, grid: next, result: SPLIT })
+      setAutoSaid({ contentId: fittedOn, grid: next, result: SPLIT, before })
       setPressesAnswered((n) => n + 1)
       return
     }
-    setAutoSaid({ contentId: fittedOn, grid: next, result: verdict, before: was })
+    setAutoSaid({ contentId: fittedOn, grid: next, result: verdict, before })
     setPressesAnswered((n) => n + 1)
     if (!alone || verdict.beforeMs === null) return
     // Only the draft that was judged is saved unasked, cues and all.
@@ -2970,14 +2974,13 @@ function Editing({
       }}
     </AtHead>
   )
-  // The grid Cuadrar replaced, drawn under the new one while the slot says it adjusted this
-  // grid: read from the very verdict the slot reads, so undo, redo, a hand edit, Discard and
-  // another track take it away and bring it back with the slot. Drawn as the editor drew it.
-  const slotView = maximized ? gridViewWhile(measuringFit || judgingShown) : foldedView
-  const fitReplaced = slotView.kind === 'adjusted' ? autoSaid?.before : undefined
-  const gridBefore = fitReplaced
-    ? { beats: beatsOfDraft({ ...state, grid: fitReplaced }, read), moveMs: null }
-    : undefined
+  // The grid Cuadrar replaced when it put one on screen itself, adjusted or split, drawn under
+  // the new one while what it said is still about the grid on screen: from the very verdict the
+  // slot reads, so undo, redo, a hand edit, Discard and another track take it away and bring it
+  // back with the slot. Accept lays its fits without it, and nothing is drawn for them.
+  const fitReplaced = said !== null && !otherAudio ? autoSaid?.before : undefined
+  const gridBefore =
+    fitReplaced && state.grid && !sameGrid(fitReplaced.grid, state.grid) ? fitReplaced : undefined
   // Slid by the playhead outside React, as the decks' waves are: drawn again on every frame of
   // playing, the maximized editor spent five times the decks' script time.
   const detail = (

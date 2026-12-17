@@ -1044,12 +1044,73 @@ describe('The grid before Cuadrar on the zoomed wave', () => {
     expect(shiftSaid()).toBe('+46 ms')
   })
 
-  it('goes on another track, where the slot says nothing of this one', async () => {
+  // On another track nothing of this one is drawn; back on it, the slot still says Cuadrar
+  // adjusted this grid, and the grid it replaced comes back with it.
+  it('goes on another track and comes back with the slot on this one', async () => {
     const { show } = setup(LATE)
     await adjusted()
+    const lines = oldLines().map((l) => l.dataset.ms)
     show('104')
     await waitFor(() => expect(toldBy('cues-fit-grid')).not.toBe('adjusted'))
     expect(gone()).toBe(true)
+    show('103')
+    await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('adjusted'))
+    expect(oldLines().map((l) => l.dataset.ms)).toEqual(lines)
+    expect(shiftSaid()).toBe('+46 ms')
+  })
+
+  // A fit that changes the tempo lays beats that drift from the old ones along the track: what
+  // is drawn is the grid the DJ had, beat for beat, not the new one moved back.
+  it('draws the grid it had beat for beat when the fit changed the tempo', async () => {
+    setup({ bpm: 120.5, firstMs: 454 })
+    await adjusted()
+    const ms = oldLines().map((l) => Number(l.dataset.ms))
+    expect(ms.length).toBeGreaterThan(0)
+    expect(ms.some((at) => at > 8000)).toBe(true)
+    for (const at of ms) expect(at % 500).toBe(0)
+  })
+
+  // A save that reads back what rekordbox holds keeps each beat as a whole millisecond: the
+  // grid the DJ looked at stays the same lines, and the figure does not step by a millisecond.
+  it('keeps the same lines and the same figure across its own save and the read back', async () => {
+    const stored = (period: number, first: number, whole: (ms: number) => number) =>
+      Array.from({ length: Math.floor((READ.durationMs - first) / period) + 1 }, (_, i) => ({
+        ms: whole(first + i * period),
+        beat: (i % 4) + 1,
+      }))
+    // rekordbox's own analysis keeps the floor of each beat; a save of Surco's rounds it.
+    const AT_128: TrackCues = { ...READ, grid: stored(468.75, 0, Math.floor), cues: [] }
+    const SAVED_128: TrackCues = {
+      ...AT_128,
+      grid: stored(468.75, 46.4, Math.round),
+      fingerprint: 'f1',
+      gridFingerprint: 'g1',
+    }
+    let release = () => {}
+    let taken = 0
+    const save = vi.fn<Api['cues']['save']>(
+      () =>
+        new Promise((done) => {
+          release = () => {
+            taken++
+            done({ skipped: [] })
+          }
+        }),
+    )
+    setup({ bpm: 128, firstMs: 46.4 }, () => (taken > 0 ? SAVED_128 : AT_128), save)
+    await ready()
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    fireEvent.click(fitButton())
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    const lines = oldLines().map((l) => l.dataset.ms)
+    const said = shiftSaid()
+    expect(lines.length).toBeGreaterThan(0)
+    act(() => release())
+    await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeEnabled())
+    await new Promise((r) => setTimeout(r, 50))
+    expect(toldBy('cues-fit-grid')).toBe('adjusted')
+    expect(oldLines().map((l) => l.dataset.ms)).toEqual(lines)
+    expect(shiftSaid()).toBe(said)
   })
 
   it('draws it in full screen too, and it goes once the DJ moves the grid by hand', async () => {
@@ -1405,6 +1466,15 @@ describe('Auto splitting a grid of one tempo', () => {
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
     expect(save.mock.calls[0][0][0].grid?.zones?.length).toBeGreaterThan(0)
     expect(save.mock.calls[0][0][0].handGridIn).toBe('')
+  })
+
+  // Cuadrar put the stretches on screen itself: the grid of one tempo it had stays drawn under
+  // them, so the DJ sees where they part from it before he decides.
+  it('draws the grid of one tempo under the stretches it laid', async () => {
+    setup(SPEEDS_UP)
+    await pressed()
+    expect(toldBy('cues-fit-grid')).toBe('split')
+    expect(screen.getByTestId('cue-detail-grid-shift')).toHaveTextContent('+20 ms')
   })
 
   it('goes back to the grid of one tempo with one undo', async () => {

@@ -986,6 +986,21 @@ const SPEEDS_UP: GridFit = {
 }
 
 describe('Accept with a fit that splits a grid of one tempo', () => {
+  // Accept never lays the split, so the grid on screen is the one it had: a second grid drawn
+  // under it would show a move that never happened.
+  it('draws no grid before on the wave, as nothing replaced the one on screen', async () => {
+    setup(SPEEDS_UP)
+    await ready()
+    await suggest()
+    await waitFor(() => expect(toggle()).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('cues-auto-accept'))
+    await waitFor(() => expect(placed().length).toBeGreaterThan(0))
+    await vi.mocked(judgeAuto).mock.results.at(-1)?.value
+    await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('split'))
+    expect(screen.queryAllByTestId('cue-detail-grid-before')).toHaveLength(0)
+    expect(screen.queryByTestId('cue-detail-grid-shift')).toBeNull()
+  })
+
   // A split saved by his routine Save would be written as his own reviewed grid, so Accept
   // never lays it: the suggestions go on the grid as it is, and only Auto puts the split on
   // screen, where he sees it and decides.
