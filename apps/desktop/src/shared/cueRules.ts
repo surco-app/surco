@@ -1,3 +1,4 @@
+import { type OtherAudioPiece, shiftAt } from './analysisShift'
 import {
   type CueFlow,
   type CueRule,
@@ -426,7 +427,8 @@ export interface ExistingCue {
 
 export interface CueChangeSet {
   insert: { ms: number; kind: number; color: number | null }[]
-  update: { id: string; kind: number; color: number | null; ms?: number }[]
+  // outMs moves a loop's end, for a loop relocated onto today's audio.
+  update: { id: string; kind: number; color: number | null; ms?: number; outMs?: number }[]
   remove: string[]
 }
 
@@ -469,9 +471,15 @@ function wantedProblem(w: WantedCue, was: ExistingCue | undefined): InvalidWante
   return color || kept ? null : 'color'
 }
 
+// Where a position of the analysis's timeline sounds in today's file, for a save relocated onto
+// it: the cues, and each end of a loop, move with the piece of audio they mark.
+export const relocatedMs = (ms: number, pieces: OtherAudioPiece[]): number =>
+  Math.max(0, ms + shiftAt(ms, pieces))
+
 export function validWantedSet(
   wanted: WantedCue[],
   existing: ExistingCue[],
+  relocated?: OtherAudioPiece[],
 ): { ok: true } | { ok: false; reason: InvalidWantedReason } {
   if (!Array.isArray(wanted)) return { ok: false, reason: 'shape' }
   const live = new Map(existing.map((c) => [c.id, c]))
@@ -489,8 +497,16 @@ export function validWantedSet(
       letters.add(w.kind)
     }
   }
+  // A loop moved alone would shift only its start, so it stays as it is, unless the save was
+  // relocated and the loop moved with its piece: the write moves its end with its own.
   const untouched = (l: ExistingCue): boolean =>
-    wanted.some((w) => w.id === l.id && w.ms === l.ms && w.kind === l.kind && w.color === l.color)
+    wanted.some(
+      (w) =>
+        w.id === l.id &&
+        (w.ms === l.ms || (relocated !== undefined && w.ms === relocatedMs(l.ms, relocated))) &&
+        w.kind === l.kind &&
+        w.color === l.color,
+    )
   if (!existing.filter((c) => c.loop).every(untouched)) return { ok: false, reason: 'loop' }
   return { ok: true }
 }

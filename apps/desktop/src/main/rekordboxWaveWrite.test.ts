@@ -143,6 +143,8 @@ describe("writing today's waveform into a track's rekordbox analysis", () => {
 
 const ANLZ = '/PIONEER/USBANLZ/1/a/ANLZ0000.DAT'
 
+const LOOP = { ID: 'l', InMsec: 158_000, OutMsec: 166_000, Kind: 0, ColorTableIndex: null }
+
 async function collection() {
   const dir = await mkdtemp(join(tmpdir(), 'surco-rbwaveq-'))
   const path = join(dir, 'master.db')
@@ -151,6 +153,7 @@ async function collection() {
     content: ORGANISE_FIXTURE.content.map((c) =>
       c.ID === '103' ? { ...c, AnalysisDataPath: ANLZ, Analysed: 105 } : c,
     ),
+    cueRows: [{ ...LOOP, ContentID: '103' }],
   })
   mkdirSync(join(dir, 'share/PIONEER/USBANLZ/1/a'), { recursive: true })
   const dat = join(dir, 'share', ANLZ)
@@ -167,7 +170,17 @@ async function collection() {
   const read = readTrackCues(db, join(dir, 'share'), '103', { wave: false })
   db.close()
   if (!read) throw new Error('no read')
-  return { path, files, gridFingerprint: read.gridFingerprint }
+  return { path, files, gridFingerprint: read.gridFingerprint, fingerprint: read.fingerprint }
+}
+
+function loopOf(path: string) {
+  const db = openRekordboxDb(path, { readonly: true })
+  if (!db) throw new Error('did not open')
+  try {
+    return db.prepare(`SELECT InMsec, OutMsec FROM djmdCue WHERE ID = 'l'`).get()
+  } finally {
+    db.close()
+  }
 }
 
 const deps = (over = {}) => ({
@@ -184,14 +197,16 @@ const RELOCATED = [
   { fromMs: 15_000, shiftMs: 70 },
 ]
 
+const KEPT_LOOP = { id: 'l', ms: 158_000, kind: 0, color: null }
+
 const op = (over: Partial<CuesOp> = {}): CuesOp => ({
   id: 'r',
   kind: 'cues',
   contentId: '103',
   path: '/Volumes/Public/Music/Gowan.wav',
   label: 'Gowan',
-  wanted: [],
-  fingerprint: '',
+  wanted: [KEPT_LOOP],
+  fingerprint: `l|0|158000|`,
   relocated: RELOCATED,
   ...over,
 })
@@ -244,6 +259,38 @@ describe("saving a relocated track writes today's waveform with it", () => {
     expect(result.ok && result.outcomes[0]).toMatchObject({ applied: false })
     for (const [k, bytes] of Object.entries(snapshot(files)))
       expect(bytes.equals(before[k])).toBe(true)
+  })
+
+  // The loop of 158 s to 166 s starts before the jump at 159 s and ends after it: each end moves
+  // with its own piece of audio.
+  it('moves a loop with its pieces, start and end each with their own', async () => {
+    const { path } = await collection()
+    const result = await applyRekordboxBatch(
+      path,
+      [
+        op({
+          relocated: [
+            { fromMs: 0, shiftMs: -75 },
+            { fromMs: 159_000, shiftMs: 70 },
+          ],
+          wanted: [{ ...KEPT_LOOP, ms: 157_925 }],
+        }),
+      ],
+      deps(),
+    )
+    expect(result.ok && result.outcomes[0]).toMatchObject({ applied: true })
+    expect(loopOf(path)).toEqual({ InMsec: 157_925, OutMsec: 166_070 })
+  })
+
+  it('still refuses a loop moved in a save that was not relocated', async () => {
+    const { path } = await collection()
+    const result = await applyRekordboxBatch(
+      path,
+      [op({ relocated: undefined, wanted: [{ ...KEPT_LOOP, ms: 157_925 }] })],
+      deps(),
+    )
+    expect(result.ok && result.outcomes[0]).toMatchObject({ applied: false })
+    expect(loopOf(path)).toEqual({ InMsec: 158_000, OutMsec: 166_000 })
   })
 
   it('puts the three analysis files back exactly when the collection write fails, grid and waveform alike', async () => {

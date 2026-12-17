@@ -8,6 +8,7 @@ import {
   flowOutcome,
   hotCuesFit,
   isEmptyChange,
+  relocatedMs,
   validWantedSet,
   type WantedCue,
 } from '../shared/cueRules'
@@ -419,6 +420,26 @@ export function queuedWanted(op: CuesOp, read: TrackCues): WantedCue[] | null {
   return out.status === 'too-many' ? null : out.wanted
 }
 
+// A loop a relocated save moved, by its piece as validWantedSet holds it to, moves its end with
+// the piece of audio the end marks, which a jump between the two may make another.
+function withLoopEnds(db: Db, op: CuesOp, cues: CueChangeSet): CueChangeSet {
+  const pieces = op.relocated
+  if (!pieces || cues.update.every((u) => u.ms === undefined)) return cues
+  const outOf = db.prepare(
+    `SELECT OutMsec FROM djmdCue WHERE ID = ? AND ContentID = ? AND coalesce(rb_local_deleted, 0) = 0`,
+  )
+  return {
+    ...cues,
+    update: cues.update.map((u) => {
+      if (u.ms === undefined) return u
+      const out = (outOf.get(u.id, op.contentId) as { OutMsec: number | null } | undefined)?.OutMsec
+      return out === null || out === undefined || out < 0
+        ? u
+        : { ...u, outMs: relocatedMs(out, pieces) }
+    }),
+  }
+}
+
 function planCuesOp(probe: Db, op: CuesOp, shareDir: string): Plan {
   const changed = (code: 'cues-changed' | 'cues-too-many' | 'cues-invalid'): Plan => ({
     outcome: { id: op.id, applied: false, notices: [{ code, track: op.label }] },
@@ -437,13 +458,13 @@ function planCuesOp(probe: Db, op: CuesOp, shareDir: string): Plan {
   if (op.wanted === undefined && op.drops === undefined) return changed('cues-invalid')
   const wanted = op.wanted ?? (read ? queuedWanted(op, read) : null)
   if (wanted === null) return changed('cues-too-many')
-  const valid = validWantedSet(wanted, live.cues)
+  const valid = validWantedSet(wanted, live.cues, op.relocated)
   if (!valid.ok) {
     log.warn(`rekordbox cues: refused the queued set for ${op.contentId} (${valid.reason})`)
     return changed('cues-invalid')
   }
   if (!hotCuesFit(wanted, live.cues)) return changed('cues-too-many')
-  const cues = diffCues(live.cues, wanted)
+  const cues = withLoopEnds(probe, op, diffCues(live.cues, wanted))
   if (!op.grid || !anlz || !read) {
     if (op.relocated && anlz) return { op, cues, anlz }
     if (isEmptyChange(cues))

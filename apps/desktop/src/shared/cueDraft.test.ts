@@ -2010,16 +2010,17 @@ describe('relocate', () => {
     expect(s.relocated).toEqual(pieces)
   })
 
-  it('leaves a loop where it is, since a save that moves a loop is refused whole', () => {
+  // The save moves the loop's end with its own piece (158 s to 166 s here: −75 and +70).
+  it('moves a loop with the piece of audio its start marks, in a save that takes it', () => {
     const s = run(startDraft(cues, 'mine', ['l'], stored), {
       type: 'relocate',
       pieces,
       grid: stored,
     })
-    expect(s.cues.find((c) => c.key === 'l')?.ms).toBe(158000)
-    expect(validWantedSet(wantedOfDraft(s.cues), [{ ...cues[2], loop: true }])).toEqual({
-      ok: true,
-    })
+    expect(s.cues.find((c) => c.key === 'l')?.ms).toBe(157925)
+    expect(
+      validWantedSet(wantedOfDraft(s.cues), [{ ...cues[2], loop: true }], s.relocated),
+    ).toEqual({ ok: true })
   })
 
   it('keeps a cue at the very start at 0, since no program takes a position before the track', () => {

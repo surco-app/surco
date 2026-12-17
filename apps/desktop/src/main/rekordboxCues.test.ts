@@ -460,6 +460,57 @@ describe('applyCueChanges', () => {
     db.close()
   })
 
+  // A loop moved onto today's audio moves its end with it, both in djmdCue and in contentCue,
+  // the two places rekordbox reads it from.
+  it('moves the end of a loop it is told to, beside its start', async () => {
+    const db = await writable()
+    db.prepare(
+      `INSERT INTO djmdCue (ID, ContentID, InMsec, InFrame, Kind, Color, ColorTableIndex, OutMsec,
+         OutFrame, OutMpegFrame, rb_local_deleted) VALUES ('l', '103', 158000, 23700, 0, -1, NULL,
+         166000, 24900, 7, 0)`,
+    ).run()
+    db.prepare(
+      `INSERT INTO contentCue (ID, ContentID, Cues, rb_cue_count) VALUES ('uuid-c-103', '103', ?, 1)`,
+    ).run(
+      JSON.stringify([
+        {
+          ID: 'l',
+          Kind: 0,
+          InMsec: 158000,
+          InFrame: 23700,
+          OutMsec: 166000,
+          OutFrame: 24900,
+          OutMpegFrame: 7,
+        },
+      ]),
+    )
+    applyCueChanges(
+      db,
+      '103',
+      {
+        insert: [],
+        update: [{ id: 'l', kind: 0, color: null, ms: 157925, outMs: 166070 }],
+        remove: [],
+      },
+      { now: NOW },
+    )
+    expect(
+      db
+        .prepare(`SELECT InMsec, OutMsec, OutFrame, OutMpegFrame FROM djmdCue WHERE ID = 'l'`)
+        .get(),
+    ).toEqual({ InMsec: 157925, OutMsec: 166070, OutFrame: 24910, OutMpegFrame: 0 })
+    const cc = db.prepare(`SELECT Cues FROM contentCue WHERE ContentID = '103'`).get() as {
+      Cues: string
+    }
+    expect(JSON.parse(cc.Cues)[0]).toMatchObject({
+      InMsec: 157925,
+      OutMsec: 166070,
+      OutFrame: 24910,
+      OutMpegFrame: 0,
+    })
+    db.close()
+  })
+
   it('writes the next track with the statements it compiled for the first, and still writes it whole, since compiling them again for each of thousands of tracks kept the window frozen longer', async () => {
     const db = await writable()
     applyCueChanges(db, '103', changes, { now: NOW })
