@@ -1333,14 +1333,6 @@ describe('CuesSection', () => {
       expect(row('mix-in')).not.toHaveAccessibleDescription(/rekordbox/)
     })
 
-    it('draws every flow row in the same box', async () => {
-      await openBundled()
-      const boxes = BUNDLED_FLOWS.map(
-        (f) => screen.getByTestId(`cues-flow-option-${f.id}-row`).className,
-      )
-      expect(new Set(boxes).size).toBe(1)
-    })
-
     it('opens on the flow in use, walks the rows with the arrows and picks the one clicked', async () => {
       const { onFlow } = setup(READ, null, { cueFlows: undefined, activeCueFlow: undefined })
       await ready()

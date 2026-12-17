@@ -2,7 +2,7 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { type CueFlow, MIX_IN } from '../../../shared/cueFlows'
+import { type CueFlow, MIX_IN, REKORDBOX_PHRASES } from '../../../shared/cueFlows'
 import { ALL_SLOTS, flowOutcome } from '../../../shared/cueRules'
 import i18n from '../i18n'
 import { flowOption } from './FlowRow'
@@ -51,5 +51,27 @@ describe('the flow picker’s planning', () => {
     fireEvent.click(screen.getByTestId('flow'))
     expect(screen.getByTestId('flow-option-own-64-call-row')).toBeInTheDocument()
     expect(plans).toHaveBeenCalledTimes(2 * FLOWS.length)
+  })
+})
+
+// A row that grew with its words would move the rows under it and widen the picker with the
+// language, so the box is fixed and a long name or line gives way inside it.
+describe('a flow row', () => {
+  it('keeps its fixed box and cuts a long name and a long line inside it', () => {
+    const long: CueFlow = { ...REKORDBOX_PHRASES, name: 'Subidón '.repeat(30) }
+    render(
+      <Select
+        testid="flow"
+        label="Flow"
+        value={long.id}
+        onChange={() => {}}
+        options={[flowOption(long, i18n.t, 'flow', ALL_SLOTS)]}
+      />,
+    )
+    fireEvent.click(screen.getByTestId('flow'))
+    const id = `flow-option-${long.id}`
+    expect(screen.getByTestId(`${id}-row`)).toHaveClass('h-11', 'grid-cols-[216px_304px_28px]')
+    expect(screen.getByTestId(`${id}-name`)).toHaveClass('truncate')
+    expect(screen.getByTestId(`${id}-description`)).toHaveClass('line-clamp-2')
   })
 })
