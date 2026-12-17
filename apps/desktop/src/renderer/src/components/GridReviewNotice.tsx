@@ -45,15 +45,19 @@ export function GridReviewNotice({
             : []),
         ].join(' · ')
       : gridAsideReason(tr, i18n.language, entry.contentId, state.reason)
+  // The line is the only thing the DJ can act on for another audio, so it is never cut: where
+  // pill and line do not fit side by side the line goes under the pill, whole. The width is the
+  // panel's, so the notice keeps one height on a track whatever happens there.
+  const wraps = !reviewable
   return (
     <div
       data-testid="grid-review-notice"
       data-state={state.kind}
       role="note"
       aria-label={adjusted ? tr('editor.cues.gridReview.adjusted', { date }) : line}
-      className={`flex h-7 shrink-0 items-center gap-2 whitespace-nowrap rounded-md pr-2.5 pl-1 text-xs ${
-        adjusted ? 'bg-[var(--color-good)]/10' : 'bg-[var(--color-warn)]/10'
-      }`}
+      className={`flex shrink-0 items-center whitespace-nowrap rounded-md pr-2.5 pl-1 text-xs ${
+        wraps ? 'min-h-7 flex-wrap gap-x-2 gap-y-0.5 py-1' : 'h-7 gap-2'
+      } ${adjusted ? 'bg-[var(--color-good)]/10' : 'bg-[var(--color-warn)]/10'}`}
     >
       <GridReviewPill state={state} />
       {notBack ? (
@@ -61,7 +65,10 @@ export function GridReviewNotice({
           {tr('editor.cues.gridBatch.notBack', { count: 1 })}
         </span>
       ) : (
-        <span data-testid="grid-review-line" className="min-w-0 truncate text-fg">
+        <span
+          data-testid="grid-review-line"
+          className={`min-w-0 text-fg ${wraps ? 'whitespace-normal' : 'truncate'}`}
+        >
           {line}
         </span>
       )}
