@@ -10,8 +10,9 @@ import { insideShare, rekordboxShareDir } from './rekordboxArtwork'
 import { isAmbiguous, rekordboxRawKey } from './rekordboxDb'
 import { findRekordboxTrack, readRekordbox } from './worker'
 
-// Measuring one track can take several ms; yielding by elapsed time keeps a long playlist from
-// holding the main process, however slow each track is.
+// Measuring one track takes well under a millisecond, but a long playlist adds up and a slow
+// disk or collection read can stall any one of them: yielding by elapsed time keeps the main
+// process answering however the time is spent.
 const YIELD_AFTER_MS = 8
 
 // About the rows of a few big playlists: past it the measures least recently used are dropped.
