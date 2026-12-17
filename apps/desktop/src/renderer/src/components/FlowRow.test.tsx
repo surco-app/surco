@@ -99,6 +99,36 @@ describe('a flow row’s line', () => {
   })
 })
 
+// The description column is narrow, and Spanish broke «hot / cue» over its two lines, which
+// read as two words. The term is one, so it is drawn in a span that does not break; the
+// string and what a screen reader hears stay as they are.
+describe('a flow’s description', () => {
+  it('keeps «hot cue» on one line where a language writes it as two words', async () => {
+    await i18n.changeLanguage('es')
+    try {
+      render(
+        <Select
+          testid="flow"
+          label="Flow"
+          value={REKORDBOX_PHRASES.id}
+          onChange={() => {}}
+          options={[flowOption(REKORDBOX_PHRASES, i18n.t, 'flow', ALL_SLOTS)]}
+        />,
+      )
+      fireEvent.click(screen.getByTestId('flow'))
+      const id = `flow-option-${REKORDBOX_PHRASES.id}`
+      expect(screen.getByTestId(`${id}-description`)).toHaveTextContent(
+        /^Un CALL en cada drop y un hot cue donde empieza el outro$/,
+      )
+      const term = screen.getByTestId(`${id}-description-term`)
+      expect(term).toHaveTextContent(/^hot cue$/)
+      expect(term).toHaveClass('whitespace-nowrap')
+    } finally {
+      await i18n.changeLanguage('en')
+    }
+  })
+})
+
 // Green and yellow squares stood out at 1.75:1 and 2.22:1 from the light theme's white row, so
 // each one is edged in its own colour mixed towards the text, as a flow rule's own colour chip.
 describe('a hot cue on the timeline', () => {

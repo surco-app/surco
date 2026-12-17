@@ -183,7 +183,21 @@ function flowRow(
               data-testid={`${id}-description`}
               className="line-clamp-2 whitespace-normal text-balance [word-break:auto-phrase] text-label leading-[14px] text-fg-faint"
             >
-              {description}
+              {/* «hot cue» is one term: split over the two lines it read as two words. */}
+              {description.split(/(hot cue)/i).map((part, i) =>
+                i % 2 ? (
+                  <span
+                    // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one fixed string, never reordered.
+                    key={i}
+                    data-testid={`${id}-description-term`}
+                    className="whitespace-nowrap"
+                  >
+                    {part}
+                  </span>
+                ) : (
+                  part
+                ),
+              )}
             </span>
           )}
         </span>
