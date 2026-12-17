@@ -4251,5 +4251,54 @@
     "keepConverting": "Seguir convirtiendo",
     "keepExporting": "Seguir exportando",
     "saveFailed": "No se pudo guardar. Los cues siguen sin guardar"
+  },
+  "transfer": {
+    "title": "Llevar a {{program}}",
+    "tracks_one": "{{count}} pista",
+    "tracks_other": "{{count}} pistas",
+    "existing_one": "{{count}} ya está, sus cues se sustituyen",
+    "existing_other": "{{count}} ya están, sus cues se sustituyen",
+    "added_one": "{{count}} nueva en {{program}}",
+    "added_other": "{{count}} nuevas en {{program}}",
+    "playlists_one": "{{count}} playlist",
+    "playlists_other": "{{count}} playlists",
+    "warnings": {
+      "missing_one": "{{count}} no se encuentra en el disco",
+      "missing_other": "{{count}} no se encuentran en el disco",
+      "ambiguous_one": "{{count}} repetida en {{program}}",
+      "ambiguous_other": "{{count}} repetidas en {{program}}",
+      "noGrid_one": "{{count}} sin rejilla",
+      "noGrid_other": "{{count}} sin rejilla",
+      "calls_one": "{{count}} CALL se queda fuera",
+      "calls_other": "{{count}} CALL se quedan fuera",
+      "slots_one": "{{count}} pista con más hot cues de los que caben",
+      "slots_other": "{{count}} pistas con más hot cues de los que caben"
+    },
+    "cancel": "Cancelar",
+    "start": "Llevar",
+    "background": "En segundo plano",
+    "undo": "Deshacer",
+    "close": "Cerrar",
+    "steps": {
+      "read": "Leído de {{program}}",
+      "reading": "Leyendo {{program}}",
+      "backup": "Copia de seguridad de {{program}}",
+      "write": "Se escribe al cerrar {{program}}"
+    },
+    "done": {
+      "tracks_one": "{{count}} pista en {{program}}",
+      "tracks_other": "{{count}} pistas en {{program}}",
+      "notFound_one": "{{count}} no se encontró",
+      "notFound_other": "{{count}} no se encontraron",
+      "refused_one": "{{count}} no se escribió porque cambió en {{program}}",
+      "refused_other": "{{count}} no se escribieron porque cambiaron en {{program}}"
+    },
+    "failed": {
+      "busy": "Ya se está llevando otra selección",
+      "discarded": "Se descartó desde la cola",
+      "unreadable": "No se pudo leer {{program}}",
+      "other": "No se pudo llevar a {{program}}"
+    },
+    "undoFailed": "No se pudo deshacer"
   }
 }

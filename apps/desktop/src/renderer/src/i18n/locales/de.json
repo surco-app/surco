@@ -4251,5 +4251,54 @@
     "keepConverting": "Weiter konvertieren",
     "keepExporting": "Weiter exportieren",
     "saveFailed": "Speichern fehlgeschlagen. Die Cues sind weiterhin nicht gespeichert"
+  },
+  "transfer": {
+    "title": "In {{program}} übernehmen",
+    "tracks_one": "{{count}} Track",
+    "tracks_other": "{{count}} Tracks",
+    "existing_one": "{{count}} ist schon da, seine Cues werden ersetzt",
+    "existing_other": "{{count}} sind schon da, ihre Cues werden ersetzt",
+    "added_one": "{{count}} neu in {{program}}",
+    "added_other": "{{count}} neu in {{program}}",
+    "playlists_one": "{{count}} Playlist",
+    "playlists_other": "{{count}} Playlists",
+    "warnings": {
+      "missing_one": "{{count}} nicht auf dem Laufwerk gefunden",
+      "missing_other": "{{count}} nicht auf dem Laufwerk gefunden",
+      "ambiguous_one": "{{count}} doppelt in {{program}}",
+      "ambiguous_other": "{{count}} doppelt in {{program}}",
+      "noGrid_one": "{{count}} ohne Beatgrid",
+      "noGrid_other": "{{count}} ohne Beatgrid",
+      "calls_one": "{{count}} CALL bleibt draußen",
+      "calls_other": "{{count}} CALLs bleiben draußen",
+      "slots_one": "{{count}} Track mit mehr Hot Cues, als Platz haben",
+      "slots_other": "{{count}} Tracks mit mehr Hot Cues, als Platz haben"
+    },
+    "cancel": "Abbrechen",
+    "start": "Übernehmen",
+    "background": "Im Hintergrund",
+    "undo": "Rückgängig",
+    "close": "Schließen",
+    "steps": {
+      "read": "Aus {{program}} gelesen",
+      "reading": "{{program}} wird gelesen",
+      "backup": "Sicherung von {{program}}",
+      "write": "Wird geschrieben, wenn du {{program}} schließt"
+    },
+    "done": {
+      "tracks_one": "{{count}} Track in {{program}}",
+      "tracks_other": "{{count}} Tracks in {{program}}",
+      "notFound_one": "{{count}} nicht gefunden",
+      "notFound_other": "{{count}} nicht gefunden",
+      "refused_one": "{{count}} nicht geschrieben, weil er sich in {{program}} geändert hat",
+      "refused_other": "{{count}} nicht geschrieben, weil sie sich in {{program}} geändert haben"
+    },
+    "failed": {
+      "busy": "Es wird schon eine andere Auswahl übernommen",
+      "discarded": "In der Warteschlange verworfen",
+      "unreadable": "{{program}} konnte nicht gelesen werden",
+      "other": "Übernehmen in {{program}} fehlgeschlagen"
+    },
+    "undoFailed": "Rückgängig machen fehlgeschlagen"
   }
 }

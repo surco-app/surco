@@ -1,0 +1,444 @@
+import type { TFunction } from 'i18next'
+import {
+  ArrowRightLeft,
+  Check,
+  Circle,
+  CirclePause,
+  ListMusic,
+  Loader2,
+  type LucideIcon,
+  Plus,
+  RefreshCw,
+} from 'lucide-react'
+import type React from 'react'
+import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { DjProgram } from '../../../shared/djProgram'
+import type { TransferPlan, TransferRequest } from '../../../shared/transferPlan'
+import type { SourceNode } from '../../../shared/types'
+import { baseName } from '../lib/baseName'
+import { LIBRARY_NAME } from '../lib/reviewLibraries'
+import { type TransferStore, transferStore, useTransferState } from '../lib/transferStore'
+import { CheckTree } from './CheckTree'
+import { ModalShell } from './ModalShell'
+
+// Each plan reads both libraries in main, so it waits until the ticking has paused, and a late
+// answer to an old selection is dropped.
+const SETTLE_MS = 300
+
+interface Answer {
+  key: string
+  plan: TransferPlan | null
+  error: string | null
+}
+
+function useTransferPlan(req: TransferRequest | null): Answer & { loading: boolean } {
+  const key = req ? JSON.stringify(req) : ''
+  const [answer, setAnswer] = useState<Answer>({ key: '', plan: null, error: null })
+  useEffect(() => {
+    if (!key) return
+    let live = true
+    const timer = setTimeout(() => {
+      void window.api.transfer.plan(JSON.parse(key) as TransferRequest).then(
+        (r) => {
+          if (!live) return
+          setAnswer(
+            'error' in r ? { key, plan: null, error: r.error } : { key, plan: r, error: null },
+          )
+        },
+        () => {
+          if (live) setAnswer({ key, plan: null, error: 'error' })
+        },
+      )
+    }, SETTLE_MS)
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [key])
+  return { ...answer, loading: key !== '' && answer.key !== key }
+}
+
+function failureText(reason: string, to: DjProgram, tr: TFunction): string {
+  const program = LIBRARY_NAME[to]
+  switch (reason) {
+    case 'busy':
+      return tr('transfer.failed.busy')
+    case 'discarded':
+      return tr('transfer.failed.discarded')
+    case 'unreadable':
+    case 'destination-unreadable':
+      return tr('transfer.failed.unreadable', { program })
+    default:
+      return tr('transfer.failed.other', { program })
+  }
+}
+
+const LISTED = ['missing', 'ambiguous', 'noGrid'] as const
+const COUNTED = ['calls', 'slots'] as const
+
+function Line({
+  icon: Icon,
+  tone,
+  children,
+}: {
+  icon: LucideIcon
+  tone: string
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <p className="flex items-center gap-2 text-section tabular-nums text-fg-muted">
+      <Icon size={14} aria-hidden="true" className={`shrink-0 ${tone}`} />
+      {children}
+    </p>
+  )
+}
+
+function Folded({ summary, paths }: { summary: string; paths: string[] }): React.JSX.Element {
+  return (
+    <details>
+      <summary className="cursor-pointer">{summary}</summary>
+      <ul className="mt-1 pl-3.5">
+        {paths.map((p) => (
+          <li key={p}>{baseName(p)}</li>
+        ))}
+      </ul>
+    </details>
+  )
+}
+
+function Summary({
+  plan,
+  to,
+  playlists,
+}: {
+  plan: TransferPlan
+  to: DjProgram
+  playlists: boolean
+}): React.JSX.Element {
+  const { t: tr } = useTranslation()
+  const program = LIBRARY_NAME[to]
+  const { counts, warnings } = plan
+  return (
+    <>
+      <div className="flex flex-col gap-2">
+        <p className="text-xl tabular-nums">{tr('transfer.tracks', { count: counts.tracks })}</p>
+        {counts.existing > 0 && (
+          <Line icon={RefreshCw} tone="text-warn">
+            {tr('transfer.existing', { count: counts.existing })}
+          </Line>
+        )}
+        {counts.added > 0 && (
+          <Line icon={Plus} tone="text-good">
+            {tr('transfer.added', { count: counts.added, program })}
+          </Line>
+        )}
+        {playlists && counts.playlists > 0 && (
+          <Line icon={ListMusic} tone="text-fg-faint">
+            {tr('transfer.playlists', { count: counts.playlists })}
+          </Line>
+        )}
+      </div>
+      <ul className="mt-4 flex flex-col gap-1.5 text-xs text-fg-faint">
+        {LISTED.filter((kind) => warnings[kind].length > 0).map((kind) => (
+          <li key={kind} data-testid={`transfer-warning-${kind}`}>
+            <Folded
+              summary={tr(`transfer.warnings.${kind}`, { count: warnings[kind].length, program })}
+              paths={warnings[kind]}
+            />
+          </li>
+        ))}
+        {COUNTED.filter((kind) => warnings[kind] > 0).map((kind) => (
+          <li key={kind} data-testid={`transfer-warning-${kind}`}>
+            {tr(`transfer.warnings.${kind}`, { count: warnings[kind] })}
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
+
+const BUTTON = 'press rounded-md px-3 py-1.5 text-section disabled:opacity-40'
+const PLAIN = `${BUTTON} hover:bg-[var(--color-hover)]`
+const PRIMARY = `${BUTTON} bg-[var(--color-accent)] px-4 text-[var(--color-on-accent)]`
+
+export function TransferModal({
+  request,
+  nodes,
+  onClose,
+  store = transferStore,
+}: {
+  request: TransferRequest
+  nodes: SourceNode[]
+  onClose: () => void
+  store?: TransferStore
+}): React.JSX.Element {
+  const { t: tr } = useTranslation()
+  const state = useTransferState((s) => s, store)
+  const [checked, setChecked] = useState<Set<string>>(
+    () => new Set('playlistIds' in request ? request.playlistIds : []),
+  )
+  const [undoing, setUndoing] = useState(false)
+  const [undoFailed, setUndoFailed] = useState(false)
+  const tree = 'playlistIds' in request
+  // Sorted, so the plan's settle key does not change with the order of the ticks.
+  const ticked = [...checked].sort()
+  const req: TransferRequest | null = !tree
+    ? request
+    : ticked.length > 0
+      ? { from: request.from, to: request.to, playlistIds: ticked }
+      : null
+  const { plan, error, loading } = useTransferPlan(req)
+  const from = state.from ?? request.from
+  const to = state.to ?? request.to
+  const terminal = state.phase === 'done' || state.phase === 'failed'
+
+  const start = (): void => {
+    if (!req || !plan) return
+    store.dispatch({
+      phase: 'reading',
+      from: request.from,
+      to: request.to,
+      tracks: plan.counts.tracks,
+    })
+    void window.api.transfer.start(req).then(
+      (r) => {
+        if (!r.ok) store.dispatch({ phase: 'failed', reason: r.reason })
+      },
+      () => store.dispatch({ phase: 'failed', reason: 'error' }),
+    )
+  }
+  const close = (): void => {
+    if (terminal) store.dispatch({ phase: 'idle' })
+    onClose()
+  }
+  // Cancelar while waiting and Deshacer after: main cancels what is not written yet and
+  // restores the backup otherwise.
+  const undo = async (): Promise<void> => {
+    setUndoing(true)
+    setUndoFailed(false)
+    const r = await window.api.transfer.undo().catch(() => ({ ok: false }) as const)
+    setUndoing(false)
+    if (!r.ok) {
+      setUndoFailed(true)
+      return
+    }
+    store.dispatch({ phase: 'idle' })
+    onClose()
+  }
+
+  const undoError = undoFailed && (
+    <p role="alert" className="text-xs text-danger">
+      {tr('transfer.undoFailed')}
+    </p>
+  )
+
+  const step = (icon: LucideIcon, tone: string, text: string, spin = false): React.JSX.Element => {
+    const Icon = icon
+    return (
+      <p className="flex items-center gap-2 text-section text-fg-muted">
+        <Icon
+          size={14}
+          aria-hidden="true"
+          className={`shrink-0 ${tone} ${spin ? 'animate-spin motion-reduce:animate-none' : ''}`}
+        />
+        {text}
+      </p>
+    )
+  }
+
+  const progress = (): React.JSX.Element => {
+    const reading = state.phase === 'reading'
+    const fromName = LIBRARY_NAME[from]
+    const toName = LIBRARY_NAME[to]
+    return (
+      <>
+        <div className="flex flex-col gap-3.5">
+          <p className="text-xl tabular-nums">{tr('transfer.tracks', { count: state.tracks })}</p>
+          {reading
+            ? step(
+                Loader2,
+                'text-fg-faint',
+                tr('transfer.steps.reading', { program: fromName }),
+                true,
+              )
+            : step(Check, 'text-good', tr('transfer.steps.read', { program: fromName }))}
+          {reading
+            ? step(Circle, 'text-fg-faint', tr('transfer.steps.backup', { program: toName }))
+            : step(Check, 'text-good', tr('transfer.steps.backup', { program: toName }))}
+          {state.phase === 'waiting'
+            ? step(CirclePause, 'text-warn', tr('transfer.steps.write', { program: toName }))
+            : state.phase === 'writing'
+              ? step(Loader2, 'text-accent', tr('transfer.steps.write', { program: toName }), true)
+              : step(Circle, 'text-fg-faint', tr('transfer.steps.write', { program: toName }))}
+          {undoError}
+        </div>
+        <div className="mt-auto flex justify-end gap-2">
+          <button
+            type="button"
+            data-testid="transfer-cancel"
+            disabled={state.phase !== 'waiting' || undoing}
+            onClick={() => void undo()}
+            className={PLAIN}
+          >
+            {tr('transfer.cancel')}
+          </button>
+          <button
+            type="button"
+            data-testid="transfer-background"
+            onClick={onClose}
+            className={`${BUTTON} bg-[var(--color-hover)]`}
+          >
+            {tr('transfer.background')}
+          </button>
+        </div>
+      </>
+    )
+  }
+
+  const done = (): React.JSX.Element | null => {
+    const d = state.done
+    if (!d) return null
+    const program = LIBRARY_NAME[d.to]
+    const refused = [...d.refused, ...d.refusedPlaylists]
+    return (
+      <>
+        <div className="flex flex-col gap-3.5">
+          <p className="flex items-center gap-2.5 text-xl tabular-nums">
+            <Check size={20} aria-hidden="true" className="shrink-0 text-good" />
+            {tr('transfer.done.tracks', { count: d.tracks, program })}
+          </p>
+          {d.playlists > 0 && (
+            <p className="text-section tabular-nums text-fg-muted">
+              {tr('transfer.playlists', { count: d.playlists })}
+            </p>
+          )}
+          {d.notFound.length > 0 && (
+            <details open className="text-xs text-fg-faint">
+              <summary className="cursor-pointer">
+                {tr('transfer.done.notFound', { count: d.notFound.length })}
+              </summary>
+              <ul className="mt-1 pl-3.5">
+                {d.notFound.map((p) => (
+                  <li key={p}>{baseName(p)}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+          {refused.length > 0 && (
+            <div className="text-xs text-fg-faint">
+              <Folded
+                summary={tr('transfer.done.refused', { count: refused.length, program })}
+                paths={refused}
+              />
+            </div>
+          )}
+          {undoError}
+        </div>
+        <div className="mt-auto flex justify-end gap-2">
+          <button
+            type="button"
+            data-testid="transfer-undo"
+            disabled={undoing}
+            onClick={() => void undo()}
+            className={PLAIN}
+          >
+            {tr('transfer.undo')}
+          </button>
+          <button type="button" data-testid="transfer-close" onClick={close} className={PRIMARY}>
+            {tr('transfer.close')}
+          </button>
+        </div>
+      </>
+    )
+  }
+
+  const failed = (): React.JSX.Element => (
+    <>
+      <div className="flex flex-col gap-3.5">
+        <p className="text-xl tabular-nums">{tr('transfer.tracks', { count: state.tracks })}</p>
+        <p role="alert" className="text-section text-danger">
+          {failureText(state.reason ?? '', to, tr)}
+        </p>
+      </div>
+      <div className="mt-auto flex justify-end gap-2">
+        <button type="button" data-testid="transfer-close" onClick={close} className={PRIMARY}>
+          {tr('transfer.close')}
+        </button>
+      </div>
+    </>
+  )
+
+  const choose = (): React.JSX.Element => (
+    <>
+      <div data-testid="transfer-summary" role="status" className="min-h-0 flex-1 overflow-y-auto">
+        {req && !plan && !error && (
+          <Loader2
+            size={14}
+            aria-label={tr('transfer.steps.reading', { program: LIBRARY_NAME[request.from] })}
+            className="animate-spin text-fg-faint motion-reduce:animate-none"
+          />
+        )}
+        {req && error && !loading && (
+          <p className="text-section text-danger">{failureText(error, request.to, tr)}</p>
+        )}
+        {req && plan && (
+          <div className={loading ? 'opacity-40' : undefined}>
+            <Summary plan={plan} to={request.to} playlists={tree} />
+          </div>
+        )}
+      </div>
+      <div className="mt-4 flex justify-end gap-2">
+        <button type="button" data-testid="transfer-cancel" onClick={close} className={PLAIN}>
+          {tr('transfer.cancel')}
+        </button>
+        <button
+          type="button"
+          data-testid="transfer-start"
+          disabled={!plan || loading || plan.counts.tracks === 0}
+          onClick={start}
+          className={PRIMARY}
+        >
+          {tr('transfer.start')}
+        </button>
+      </div>
+    </>
+  )
+
+  const body =
+    state.phase === 'idle'
+      ? choose()
+      : state.phase === 'done'
+        ? done()
+        : state.phase === 'failed'
+          ? failed()
+          : progress()
+
+  return (
+    <ModalShell
+      onClose={close}
+      backdropTestId="transfer-backdrop"
+      dialogTestId="transfer-modal"
+      labelledBy="transfer-title"
+      className={`flex ${tree ? 'h-[62vh] w-[760px]' : 'min-h-[260px] w-[440px]'} max-w-[94vw] flex-col rounded-2xl bg-[var(--color-panel)]`}
+    >
+      <h2 id="transfer-title" className="flex items-center gap-2 px-4 pt-4 text-base">
+        <ArrowRightLeft size={16} aria-hidden="true" />
+        {tr('transfer.title', { program: LIBRARY_NAME[to] })}
+      </h2>
+      {tree && state.phase === 'idle' ? (
+        <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-6 p-4">
+          <div
+            data-testid="transfer-tree"
+            className="flex min-h-0 flex-col rounded-lg bg-[var(--color-field)] px-3 py-2"
+          >
+            <CheckTree nodes={nodes} checked={checked} onChange={setChecked} />
+          </div>
+          <div className="flex min-h-0 flex-col">{body}</div>
+        </div>
+      ) : (
+        <div className="flex min-h-0 flex-1 flex-col px-4 pt-5 pb-4">{body}</div>
+      )}
+    </ModalShell>
+  )
+}

@@ -4251,5 +4251,54 @@
     "keepConverting": "Continuar convertint",
     "keepExporting": "Continuar exportant",
     "saveFailed": "No s'ha pogut desar. Els cues continuen sense desar"
+  },
+  "transfer": {
+    "title": "Portar a {{program}}",
+    "tracks_one": "{{count}} pista",
+    "tracks_other": "{{count}} pistes",
+    "existing_one": "{{count}} ja hi és, els seus cues se substitueixen",
+    "existing_other": "{{count}} ja hi són, els seus cues se substitueixen",
+    "added_one": "{{count}} nova a {{program}}",
+    "added_other": "{{count}} noves a {{program}}",
+    "playlists_one": "{{count}} playlist",
+    "playlists_other": "{{count}} playlists",
+    "warnings": {
+      "missing_one": "{{count}} no es troba al disc",
+      "missing_other": "{{count}} no es troben al disc",
+      "ambiguous_one": "{{count}} repetida a {{program}}",
+      "ambiguous_other": "{{count}} repetides a {{program}}",
+      "noGrid_one": "{{count}} sense graella",
+      "noGrid_other": "{{count}} sense graella",
+      "calls_one": "{{count}} CALL es queda fora",
+      "calls_other": "{{count}} CALL es queden fora",
+      "slots_one": "{{count}} pista amb més hot cues dels que hi caben",
+      "slots_other": "{{count}} pistes amb més hot cues dels que hi caben"
+    },
+    "cancel": "Cancel·lar",
+    "start": "Portar",
+    "background": "En segon pla",
+    "undo": "Desfer",
+    "close": "Tancar",
+    "steps": {
+      "read": "Llegit de {{program}}",
+      "reading": "Llegint {{program}}",
+      "backup": "Còpia de seguretat de {{program}}",
+      "write": "S'escriu en tancar {{program}}"
+    },
+    "done": {
+      "tracks_one": "{{count}} pista a {{program}}",
+      "tracks_other": "{{count}} pistes a {{program}}",
+      "notFound_one": "{{count}} no s'ha trobat",
+      "notFound_other": "{{count}} no s'han trobat",
+      "refused_one": "{{count}} no s'ha escrit perquè ha canviat a {{program}}",
+      "refused_other": "{{count}} no s'han escrit perquè han canviat a {{program}}"
+    },
+    "failed": {
+      "busy": "Ja s'està portant una altra selecció",
+      "discarded": "Es va descartar des de la cua",
+      "unreadable": "No s'ha pogut llegir {{program}}",
+      "other": "No s'ha pogut portar a {{program}}"
+    },
+    "undoFailed": "No s'ha pogut desfer"
   }
 }

@@ -4251,5 +4251,54 @@
     "keepConverting": "変換を続ける",
     "keepExporting": "エクスポートを続ける",
     "saveFailed": "保存できませんでした。キューはまだ保存されていません"
+  },
+  "transfer": {
+    "title": "{{program}} へ移す",
+    "tracks_one": "{{count}} トラック",
+    "tracks_other": "{{count}} トラック",
+    "existing_one": "{{count}} 件は既にあり、キューを置き換えます",
+    "existing_other": "{{count}} 件は既にあり、キューを置き換えます",
+    "added_one": "{{program}} に新規 {{count}}",
+    "added_other": "{{program}} に新規 {{count}}",
+    "playlists_one": "{{count}} プレイリスト",
+    "playlists_other": "{{count}} プレイリスト",
+    "warnings": {
+      "missing_one": "{{count}} 件がディスクに見つかりません",
+      "missing_other": "{{count}} 件がディスクに見つかりません",
+      "ambiguous_one": "{{count}} 件が {{program}} で重複",
+      "ambiguous_other": "{{count}} 件が {{program}} で重複",
+      "noGrid_one": "{{count}} 件はグリッドなし",
+      "noGrid_other": "{{count}} 件はグリッドなし",
+      "calls_one": "{{count}} 件の CALL は移せません",
+      "calls_other": "{{count}} 件の CALL は移せません",
+      "slots_one": "{{count}} トラックはホットキューが入りきりません",
+      "slots_other": "{{count}} トラックはホットキューが入りきりません"
+    },
+    "cancel": "キャンセル",
+    "start": "移す",
+    "background": "バックグラウンドで",
+    "undo": "元に戻す",
+    "close": "閉じる",
+    "steps": {
+      "read": "{{program}} から読み込み済み",
+      "reading": "{{program}} を読み込み中",
+      "backup": "{{program}} のバックアップ",
+      "write": "{{program}} を閉じると書き込みます"
+    },
+    "done": {
+      "tracks_one": "{{program}} に {{count}} トラック",
+      "tracks_other": "{{program}} に {{count}} トラック",
+      "notFound_one": "{{count}} 件が見つかりませんでした",
+      "notFound_other": "{{count}} 件が見つかりませんでした",
+      "refused_one": "{{count}} 件は {{program}} で変更されたため書き込みませんでした",
+      "refused_other": "{{count}} 件は {{program}} で変更されたため書き込みませんでした"
+    },
+    "failed": {
+      "busy": "別の選択を移しています",
+      "discarded": "キューから破棄されました",
+      "unreadable": "{{program}} を読み込めませんでした",
+      "other": "{{program}} へ移せませんでした"
+    },
+    "undoFailed": "元に戻せませんでした"
   }
 }

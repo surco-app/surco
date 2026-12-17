@@ -4251,5 +4251,54 @@
     "keepConverting": "Continuer la conversion",
     "keepExporting": "Continuer l’export",
     "saveFailed": "Impossible d’enregistrer. Les cues ne sont toujours pas enregistrés"
+  },
+  "transfer": {
+    "title": "Transférer vers {{program}}",
+    "tracks_one": "{{count}} morceau",
+    "tracks_other": "{{count}} morceaux",
+    "existing_one": "{{count}} y est déjà, ses cues sont remplacés",
+    "existing_other": "{{count}} y sont déjà, leurs cues sont remplacés",
+    "added_one": "{{count}} nouveau dans {{program}}",
+    "added_other": "{{count}} nouveaux dans {{program}}",
+    "playlists_one": "{{count}} playlist",
+    "playlists_other": "{{count}} playlists",
+    "warnings": {
+      "missing_one": "{{count}} introuvable sur le disque",
+      "missing_other": "{{count}} introuvables sur le disque",
+      "ambiguous_one": "{{count}} en double dans {{program}}",
+      "ambiguous_other": "{{count}} en double dans {{program}}",
+      "noGrid_one": "{{count}} sans grille",
+      "noGrid_other": "{{count}} sans grille",
+      "calls_one": "{{count}} CALL reste de côté",
+      "calls_other": "{{count}} CALL restent de côté",
+      "slots_one": "{{count}} morceau avec plus de hot cues que de place",
+      "slots_other": "{{count}} morceaux avec plus de hot cues que de place"
+    },
+    "cancel": "Annuler",
+    "start": "Transférer",
+    "background": "En arrière-plan",
+    "undo": "Annuler",
+    "close": "Fermer",
+    "steps": {
+      "read": "Lu depuis {{program}}",
+      "reading": "Lecture de {{program}}",
+      "backup": "Sauvegarde de {{program}}",
+      "write": "Écrit quand tu fermes {{program}}"
+    },
+    "done": {
+      "tracks_one": "{{count}} morceau dans {{program}}",
+      "tracks_other": "{{count}} morceaux dans {{program}}",
+      "notFound_one": "{{count}} introuvable",
+      "notFound_other": "{{count}} introuvables",
+      "refused_one": "{{count}} non écrit car modifié dans {{program}}",
+      "refused_other": "{{count}} non écrits car modifiés dans {{program}}"
+    },
+    "failed": {
+      "busy": "Une autre sélection est déjà en cours de transfert",
+      "discarded": "Retiré de la file d’attente",
+      "unreadable": "Impossible de lire {{program}}",
+      "other": "Impossible de transférer vers {{program}}"
+    },
+    "undoFailed": "Impossible d’annuler"
   }
 }

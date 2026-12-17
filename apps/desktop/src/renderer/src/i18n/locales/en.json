@@ -4251,5 +4251,54 @@
     "keepConverting": "Keep converting",
     "keepExporting": "Keep exporting",
     "saveFailed": "Could not save. The cues are still not saved"
+  },
+  "transfer": {
+    "title": "Take to {{program}}",
+    "tracks_one": "{{count}} track",
+    "tracks_other": "{{count}} tracks",
+    "existing_one": "{{count}} already there, its cues are replaced",
+    "existing_other": "{{count}} already there, their cues are replaced",
+    "added_one": "{{count}} new in {{program}}",
+    "added_other": "{{count}} new in {{program}}",
+    "playlists_one": "{{count}} playlist",
+    "playlists_other": "{{count}} playlists",
+    "warnings": {
+      "missing_one": "{{count}} not found on disk",
+      "missing_other": "{{count}} not found on disk",
+      "ambiguous_one": "{{count}} duplicated in {{program}}",
+      "ambiguous_other": "{{count}} duplicated in {{program}}",
+      "noGrid_one": "{{count}} without a grid",
+      "noGrid_other": "{{count}} without a grid",
+      "calls_one": "{{count}} CALL left out",
+      "calls_other": "{{count}} CALLs left out",
+      "slots_one": "{{count}} track with more hot cues than fit",
+      "slots_other": "{{count}} tracks with more hot cues than fit"
+    },
+    "cancel": "Cancel",
+    "start": "Take",
+    "background": "In the background",
+    "undo": "Undo",
+    "close": "Close",
+    "steps": {
+      "read": "Read from {{program}}",
+      "reading": "Reading {{program}}",
+      "backup": "Backup of {{program}}",
+      "write": "Written when you close {{program}}"
+    },
+    "done": {
+      "tracks_one": "{{count}} track in {{program}}",
+      "tracks_other": "{{count}} tracks in {{program}}",
+      "notFound_one": "{{count}} not found",
+      "notFound_other": "{{count}} not found",
+      "refused_one": "{{count}} not written because it changed in {{program}}",
+      "refused_other": "{{count}} not written because they changed in {{program}}"
+    },
+    "failed": {
+      "busy": "Another selection is already being taken",
+      "discarded": "Discarded from the queue",
+      "unreadable": "Couldn't read {{program}}",
+      "other": "Couldn't take to {{program}}"
+    },
+    "undoFailed": "Couldn't undo"
   }
 }

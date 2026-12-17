@@ -1,0 +1,283 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Api } from '../../../preload/api'
+import type { TransferApi } from '../../../shared/transferApi'
+import type { TransferPlan, TransferRequest } from '../../../shared/transferPlan'
+import type { SourceNode } from '../../../shared/types'
+import i18n from '../i18n'
+import { createTransferStore, type TransferStore } from '../lib/transferStore'
+import { stubApi } from '../test/api'
+import { TransferModal } from './TransferModal'
+
+beforeAll(async () => {
+  await i18n.changeLanguage('es')
+})
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
+
+const NODES: SourceNode[] = [
+  {
+    id: 'bases',
+    name: 'BASES',
+    kind: 'folder',
+    count: 1,
+    children: [{ id: 'mak', name: 'Makina', kind: 'playlist', count: 7 }],
+  },
+  { id: 'house', name: 'House', kind: 'playlist', count: 32 },
+]
+
+const PLAYLISTS: TransferRequest = { from: 'traktor', to: 'rekordbox', playlistIds: ['mak'] }
+const TRACKS: TransferRequest = { from: 'traktor', to: 'rekordbox', paths: ['/a.mp3', '/b.mp3'] }
+
+const plan = (over: Partial<TransferPlan> = {}): TransferPlan => ({
+  existing: [],
+  added: [],
+  playlists: [],
+  counts: { tracks: 8012, existing: 7796, added: 216, playlists: 31 },
+  warnings: { missing: [], ambiguous: [], noGrid: [], calls: 0, slots: 0 },
+  ...over,
+})
+
+let transfer: { [K in keyof TransferApi]: ReturnType<typeof vi.fn<TransferApi[K]>> }
+beforeEach(() => {
+  transfer = {
+    plan: vi.fn<TransferApi['plan']>(async () => plan()),
+    start: vi.fn<TransferApi['start']>(async () => ({ ok: true })),
+    undo: vi.fn<TransferApi['undo']>(async () => ({ ok: true })),
+    onEvent: vi.fn<TransferApi['onEvent']>(() => () => {}),
+  }
+  ;(window as unknown as { api: Api }).api = stubApi({ transfer })
+})
+
+async function settle(): Promise<void> {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(400)
+  })
+}
+
+async function show(request: TransferRequest = PLAYLISTS, store?: TransferStore) {
+  vi.useFakeTimers()
+  const onClose = vi.fn()
+  const own = store ?? createTransferStore()
+  render(<TransferModal request={request} nodes={NODES} onClose={onClose} store={own} />)
+  await settle()
+  return { onClose, store: own }
+}
+
+const summary = () => screen.getByTestId('transfer-summary')
+
+describe('TransferModal choosing', () => {
+  // Every tick changes what travels, so the numbers on the right must follow the tree.
+  it('the plan is worked out again when ticks change', async () => {
+    await show()
+    expect(transfer.plan).toHaveBeenLastCalledWith(PLAYLISTS)
+    fireEvent.click(screen.getByTestId('check-node-house'))
+    await settle()
+    expect(transfer.plan).toHaveBeenLastCalledWith({ ...PLAYLISTS, playlistIds: ['house', 'mak'] })
+  })
+
+  // Replacing the destination's cues is the one line that loses something, so it leads.
+  it('the replacement line comes first', async () => {
+    await show()
+    const text = summary().textContent ?? ''
+    expect(text).toContain('8.012 pistas')
+    expect(text).toContain('7.796 ya están, sus cues se sustituyen')
+    expect(text).toContain('216 nuevas en rekordbox')
+    expect(text).toContain('31 playlists')
+    expect(text.indexOf('ya están')).toBeLessThan(text.indexOf('nuevas'))
+    expect(text.indexOf('ya están')).toBeLessThan(text.indexOf('playlists'))
+  })
+
+  // A press on a stale plan would carry what the DJ just unticked.
+  it('Llevar stays off while the plan is worked out', async () => {
+    let answer: (p: TransferPlan) => void = () => {}
+    await show()
+    expect(screen.getByTestId('transfer-start')).toBeEnabled()
+    transfer.plan.mockImplementation(() => new Promise((r) => (answer = r)))
+    fireEvent.click(screen.getByTestId('check-node-house'))
+    expect(screen.getByTestId('transfer-start')).toBeDisabled()
+    await settle()
+    expect(screen.getByTestId('transfer-start')).toBeDisabled()
+    await act(async () => answer(plan()))
+    expect(screen.getByTestId('transfer-start')).toBeEnabled()
+  })
+
+  // Nothing ticked carries nothing: there is no plan to ask for.
+  it('Llevar stays off with nothing ticked', async () => {
+    await show({ ...PLAYLISTS, playlistIds: [] })
+    expect(transfer.plan).not.toHaveBeenCalled()
+    expect(screen.getByTestId('transfer-start')).toBeDisabled()
+  })
+
+  // A selection of tracks has no playlists to choose or to count.
+  it('the tracks variant shows no tree and no playlists', async () => {
+    await show(TRACKS)
+    expect(transfer.plan).toHaveBeenLastCalledWith(TRACKS)
+    expect(screen.queryByTestId('transfer-tree')).toBeNull()
+    expect(summary()).not.toHaveTextContent('playlists')
+    expect(screen.getByTestId('transfer-modal')).toHaveTextContent('Llevar a rekordbox')
+  })
+
+  // Each warning says how many, folded, so the DJ sees the size before opening the list.
+  it('folds each warning with its count', async () => {
+    transfer.plan.mockResolvedValue(
+      plan({
+        warnings: {
+          missing: ['/m/Gone.mp3'],
+          ambiguous: ['/m/Twin.mp3', '/m/Twin2.mp3'],
+          noGrid: [],
+          calls: 312,
+          slots: 9,
+        },
+      }),
+    )
+    await show()
+    expect(screen.getByTestId('transfer-warning-missing')).toHaveTextContent(
+      '1 no se encuentra en el disco',
+    )
+    expect(screen.getByTestId('transfer-warning-ambiguous')).toHaveTextContent(
+      '2 repetidas en rekordbox',
+    )
+    expect(screen.getByTestId('transfer-warning-calls')).toHaveTextContent(
+      '312 CALL se quedan fuera',
+    )
+    expect(screen.getByTestId('transfer-warning-slots')).toHaveTextContent('9')
+    expect(screen.queryByTestId('transfer-warning-noGrid')).toBeNull()
+    expect(screen.getByTestId('transfer-warning-missing')).toHaveTextContent('Gone.mp3')
+  })
+
+  it('names why a plan could not be worked out', async () => {
+    transfer.plan.mockResolvedValue({ error: 'busy' })
+    await show()
+    expect(summary()).toHaveTextContent('Ya se está llevando otra selección')
+    expect(screen.getByTestId('transfer-start')).toBeDisabled()
+  })
+
+  it('names the destination it could not read', async () => {
+    transfer.plan.mockResolvedValue({ error: 'destination-unreadable' })
+    await show()
+    expect(summary()).toHaveTextContent('No se pudo leer rekordbox')
+  })
+
+  it('starts the transfer with what is ticked and reads while main plans again', async () => {
+    let accept: (r: { ok: true }) => void = () => {}
+    transfer.start.mockImplementation(() => new Promise((r) => (accept = r)))
+    const { store } = await show()
+    fireEvent.click(screen.getByTestId('transfer-start'))
+    expect(transfer.start).toHaveBeenCalledWith(PLAYLISTS)
+    expect(store.getState().phase).toBe('reading')
+    expect(screen.getByTestId('transfer-modal')).toHaveTextContent('Leyendo Traktor')
+    await act(async () => accept({ ok: true }))
+  })
+
+  it('shows why main refused to start', async () => {
+    transfer.start.mockResolvedValue({ ok: false, reason: 'busy' })
+    await show()
+    await act(async () => fireEvent.click(screen.getByTestId('transfer-start')))
+    expect(screen.getByTestId('transfer-modal')).toHaveTextContent(
+      'Ya se está llevando otra selección',
+    )
+  })
+})
+
+describe('TransferModal after Llevar', () => {
+  // The DJ is waiting for himself to close the program: a bar would promise progress.
+  it('waiting shows no progress bar', async () => {
+    const store = createTransferStore()
+    store.dispatch({ phase: 'reading', from: 'traktor', to: 'rekordbox', tracks: 8012 })
+    store.dispatch({ phase: 'waiting', to: 'rekordbox' })
+    const { onClose } = await show(PLAYLISTS, store)
+    const modal = screen.getByTestId('transfer-modal')
+    expect(within(modal).queryByRole('progressbar')).toBeNull()
+    expect(modal).toHaveTextContent('Leído de Traktor')
+    expect(modal).toHaveTextContent('Copia de seguridad de rekordbox')
+    expect(modal).toHaveTextContent('Se escribe al cerrar rekordbox')
+    fireEvent.click(screen.getByTestId('transfer-background'))
+    expect(onClose).toHaveBeenCalled()
+    expect(store.getState().phase).toBe('waiting')
+  })
+
+  // Nothing was written yet, so Cancelar takes the transfer out of the queue.
+  it('Cancelar while waiting takes the transfer back and closes', async () => {
+    transfer.undo.mockResolvedValue({ ok: true, cancelled: true })
+    const store = createTransferStore()
+    store.dispatch({ phase: 'reading', from: 'traktor', to: 'rekordbox', tracks: 3 })
+    store.dispatch({ phase: 'waiting', to: 'rekordbox' })
+    const { onClose } = await show(PLAYLISTS, store)
+    await act(async () => fireEvent.click(screen.getByTestId('transfer-cancel')))
+    expect(transfer.undo).toHaveBeenCalled()
+    expect(onClose).toHaveBeenCalled()
+    expect(store.getState().phase).toBe('idle')
+  })
+
+  const done = (store: TransferStore, over: Record<string, unknown> = {}) => {
+    store.dispatch({ phase: 'reading', from: 'traktor', to: 'rekordbox', tracks: 3 })
+    store.dispatch({
+      phase: 'done',
+      to: 'rekordbox',
+      tracks: 8000,
+      playlists: 31,
+      notFound: ['/m/Spastik.mp3'],
+      refused: [],
+      refusedPlaylists: [],
+      ...over,
+    })
+  }
+
+  // Every write is undoable, so the result offers the way back instead of a question first.
+  it('done offers Deshacer', async () => {
+    const store = createTransferStore()
+    done(store)
+    const { onClose } = await show(PLAYLISTS, store)
+    const modal = screen.getByTestId('transfer-modal')
+    expect(modal).toHaveTextContent('8.000 pistas en rekordbox')
+    expect(modal).toHaveTextContent('31 playlists')
+    expect(modal).toHaveTextContent('1 no se encontró')
+    expect(modal).toHaveTextContent('Spastik.mp3')
+    expect(modal).not.toHaveTextContent('cambiaron')
+    expect(screen.getByTestId('transfer-undo')).toHaveTextContent('Deshacer')
+    await act(async () => fireEvent.click(screen.getByTestId('transfer-undo')))
+    expect(transfer.undo).toHaveBeenCalled()
+    expect(onClose).toHaveBeenCalled()
+  })
+
+  it('says what the destination changed meanwhile and kept', async () => {
+    const store = createTransferStore()
+    done(store, { refused: ['/m/a.mp3'], refusedPlaylists: ['Peak'] })
+    await show(PLAYLISTS, store)
+    expect(screen.getByTestId('transfer-modal')).toHaveTextContent(
+      '2 no se escribieron porque cambiaron en rekordbox',
+    )
+  })
+
+  it('stays open and says so when Deshacer fails', async () => {
+    transfer.undo.mockResolvedValue({ ok: false, reason: 'not-found' })
+    const store = createTransferStore()
+    done(store)
+    const { onClose } = await show(PLAYLISTS, store)
+    await act(async () => fireEvent.click(screen.getByTestId('transfer-undo')))
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.getByTestId('transfer-modal')).toHaveTextContent('No se pudo deshacer')
+  })
+
+  it('Cerrar leaves the result behind for the next transfer', async () => {
+    const store = createTransferStore()
+    done(store)
+    const { onClose } = await show(PLAYLISTS, store)
+    fireEvent.click(screen.getByTestId('transfer-close'))
+    expect(onClose).toHaveBeenCalled()
+    expect(store.getState().phase).toBe('idle')
+  })
+
+  it('names why a transfer failed', async () => {
+    const store = createTransferStore()
+    store.dispatch({ phase: 'reading', from: 'traktor', to: 'rekordbox', tracks: 3 })
+    store.dispatch({ phase: 'failed', reason: 'discarded' })
+    await show(PLAYLISTS, store)
+    expect(screen.getByTestId('transfer-modal')).toHaveTextContent('Se descartó desde la cola')
+  })
+})
