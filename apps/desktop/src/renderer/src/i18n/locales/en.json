@@ -3323,7 +3323,7 @@
       "removed": "Copies removed from Apple Music",
       "playlists": "The kept copy joins the end of the other copy's playlists",
       "trash": "Their files go to the Trash, except those a DJ program still uses",
-      "untouched": "BPM, key, cues and rating stay as they are",
+      "untouched": "BPM, key and rating stay as they are",
       "libraries": "Your DJ programs follow like on an Update, when their sync is on",
       "backup": "A copy of every file is kept in Backups.",
       "cancel": "Cancel",
