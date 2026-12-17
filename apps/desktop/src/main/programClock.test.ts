@@ -99,6 +99,12 @@ describe('programLeadOfFile', () => {
     expect(await programLeadOfFile('rekordbox', await lameMp3())).toBeNull()
   })
 
+  // rekordbox and ffmpeg both play an MP3 with no Xing or Info frame from its first frame,
+  // measured within 4 ms, so it travels with no shift rather than as unmeasured.
+  it('reads an MP3 with no gapless tag on ffmpeg clock in rekordbox', async () => {
+    expect(await programLeadOfFile('rekordbox', await untaggedMp3())).toBe(0)
+  })
+
   it('puts rekordbox the AAC priming ahead of ffmpeg, which ffmpeg trims and rekordbox plays', async () => {
     expect(await programLeadOfFile('rekordbox', await aacAtM4a48k())).toBeCloseTo(44, 6)
   })
