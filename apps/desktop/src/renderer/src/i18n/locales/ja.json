@@ -1427,11 +1427,13 @@
       "gridBatch": {
         "title": "グリッド",
         "measuring": "グリッドを測定中… {{done}} / {{total}}",
+        "checkAgain": "もう一度確認",
         "progress": "{{done}} / {{total}}",
         "adjust_one": "{{count}} トラックを調整",
         "adjust_other": "{{count}} トラックを調整",
         "unmeasured": "測定できる拍なし",
         "tempo": "Surco には {{heard}} BPM に聞こえ、{{program}} では {{bpm}}",
+        "otherAudio": "{{program}} でもう一度解析してください",
         "cueJump": "キューが {{ms}} ms 動いてしまいます",
         "noBetter": "調整しても良くなりません",
         "split": "調整すると区間に分かれます",
@@ -1460,7 +1462,8 @@
         "stretches_one": "{{count}} 区間",
         "stretches_other": "{{count}} 区間",
         "back": "元に戻す",
-        "tempo": "テンポ"
+        "tempo": "テンポ",
+        "otherAudio": "別の音声"
       },
       "engine": {
         "save": "Engine DJ に保存",
@@ -1526,6 +1529,7 @@
         "noMatch": "Surco は2つのファイルを比較できませんでした。キューを聴いてください。",
         "drift": "曲の始まりと終わりでずれ方が違いました。キューを聴いてください。",
         "unreadable": "古いファイルを読み込めませんでした。キューを聴いてください。",
+        "cuesLeftBehind": "Serato のキューは削除したコピーに残っています。",
         "lined": "ずれなし",
         "linedNotice": "新しいファイルは古いファイルとずれていません。",
         "offByLater": "新しい音声は {{ms}} ms 遅れて始まります。キューを聴いてください。",
@@ -1572,6 +1576,7 @@
         "unmeasured": "このソフトのグリッドはまだSurcoで調整できません",
         "provisional": "rekordboxがまだこのトラックを解析していないため、調整するグリッドがありません",
         "varying": "複数のテンポを持つグリッドです。ソフト側で調整してください",
+        "otherAudio": "{{program}}は別の音声を解析しました。もう一度解析してください。",
         "surcoDraft": "これらのキューはSurcoのグリッド上に置かれました。グリッドを調整するには保存するか破棄してください",
         "anchorAdd": "再生位置にアンカー（ゾーンを開始）",
         "anchorRemove": "再生位置のアンカーを削除",
@@ -3319,7 +3324,7 @@
       "removed": "Apple Music からコピーを削除",
       "playlists": "保持したコピーは他のコピーのプレイリストに追加されます",
       "trash": "ファイルはゴミ箱に移動します（DJ ソフトが使用中のものは除く）",
-      "untouched": "BPM、キー、キュー、評価はそのままです",
+      "untouched": "評価はそのままです",
       "libraries": "DJ ソフトは同期がオンの場合、アップデート時に同様に追従します",
       "backup": "すべてのファイルのコピーが「バックアップ」に保持されます",
       "cancel": "キャンセル",

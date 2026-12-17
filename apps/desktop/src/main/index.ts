@@ -58,6 +58,7 @@ import {
 import { errorWithKey } from '../shared/errorKeys'
 import { insideFolder } from '../shared/format'
 import { MEDIA_SCHEME } from '../shared/media'
+import { analysedOtherAudio } from '../shared/otherAudio'
 import { resolveBindings } from '../shared/shortcutDefaults'
 import { chordToAccelerator } from '../shared/shortcuts'
 import type {
@@ -70,6 +71,7 @@ import type {
   SessionEdit,
   Settings,
   TrackMetadata,
+  WaveformResult,
 } from '../shared/types'
 import { WINDOW_MIN_SIZE } from '../shared/windowSize'
 import { createActiveConversions } from './activeConversions'
@@ -79,7 +81,9 @@ import {
   carryAnalysis,
   clearAnalysisCache,
   configureFileSignatures,
+  peekVerdict,
   pruneAnalysisCache,
+  WAVEFORM_NAMESPACE,
 } from './analysisCache'
 import { analysisLimiter } from './analysisLimiter'
 import { registerAppleMusicIpc } from './appleMusicIpc'
@@ -176,11 +180,13 @@ import {
   convertAudio,
   probeAudio,
   probeDuration,
+  probeHeaderDuration,
   probeProperties,
   readMeta,
   readTags,
   toNmlLocation,
 } from './ffmpeg'
+import { createFileLength } from './fileLength'
 import { createFileSignatures } from './fileSignatures'
 import { underTheOpenCollection } from './gridReviewCollection'
 import { registerGridReviewIpc } from './gridReviewIpc'
@@ -312,6 +318,7 @@ import {
   keepReplacedForReview,
   leaveOutWhereStayed,
 } from './replacedStore'
+import { registerRisesIpc } from './risesIpc'
 import { registerRowWavesIpc } from './rowWavesIpc'
 import { applySeratoBatch } from './seratoBatch'
 import {
@@ -922,12 +929,16 @@ const programQueues = {
         awaiting.state().tracks > 0 ||
         autoMarker.waiting('rekordbox'),
       onClosed: () => {
-        completeOnClose({
+        void completeOnClose({
           enabled: () => getSettings().completeCuesOnClose,
           collection: rekordboxCollectionPath,
           flow: () => activeCueFlow(getSettings()),
           queue: rekordboxQueue,
           unsaved: () => unsavedCueTracks,
+          otherAudio: async (ids) => {
+            const lengths = (await cueSources.rekordbox.lengthsOf?.(ids)) ?? {}
+            return new Set(ids.filter((id) => analysedOtherAudio(lengths[id] ?? {})))
+          },
         })
         adjustProvisionalCues()
         void awaiting.settle()
@@ -1177,12 +1188,21 @@ const cueSourceHost = {
   words: cachedCueWaveWords,
   fine: cachedCueWaveFine,
 }
+// A wave Surco already drew (decoded from the file, so its length), or else the header, never
+// a decode.
+const fileLengthMs = createFileLength({
+  peek: (path) =>
+    peekVerdict<WaveformResult, number>(WAVEFORM_NAMESPACE, path, (wave) => wave.durationSec),
+  header: probeHeaderDuration,
+  mtimeOf: async (path) => (await stat(path)).mtimeMs,
+})
 const cueSources = {
   rekordbox: rekordboxCueSource({
     ...cueSourceHost,
     queue: rekordboxQueue,
     applyQuietly: () => applyRekordboxQueueQuietly(),
     ownAnalysed: (collection, contentId) => ownAnalysedNow.has(collection, contentId),
+    fileMs: fileLengthMs,
   }),
   engine: engineCueSource(
     {
@@ -1190,6 +1210,7 @@ const cueSources = {
       queue: engineCueQueue,
       applyQuietly: () => applyEngineCueQueueQuietly(),
       words: cachedCueWaveWords,
+      fileMs: fileLengthMs,
     },
     rekordboxCollectionPath,
     cachedBeatGrid,
@@ -1203,6 +1224,7 @@ const cueSources = {
       applyQuietly: () => applyTraktorCueQueueQuietly(),
       words: cachedCueWaveWords,
       fine: cachedCueWaveFine,
+      fileMs: fileLengthMs,
     },
     rekordboxCollectionPath,
     cachedBeatGrid,
@@ -1214,6 +1236,7 @@ const cueSources = {
       applyQuietly: () => programQueues.serato.applyQuietly(),
       words: cachedCueWaveWords,
       fine: cachedCueWaveFine,
+      fileMs: fileLengthMs,
     },
     rekordboxCollectionPath,
   ),
@@ -1222,6 +1245,7 @@ const cueSources = {
       roots: virtualdjRoots,
       words: cachedCueWaveWords,
       fine: cachedCueWaveFine,
+      fileMs: fileLengthMs,
       beatGrid: cachedBeatGrid,
       queue: virtualdjCueQueue,
       applyQuietly: () => programQueues.virtualdj.applyQuietly(),
@@ -2234,6 +2258,7 @@ function registerIpc(): void {
   })
   ipcMain.handle('traktor:canSave', () => traktorWritePath() !== '')
   registerRowWavesIpc(rekordboxCollectionPath)
+  registerRisesIpc(rekordboxCollectionPath, (path) => fileSignatures.mtimeOf(path))
   const heldPathsOf = (pq: ProgramQueue) => ({
     applyNow: () => pq.applyNow(),
     pendingPaths: () => new Map(pq.queue.queuedRepoints().map((r) => [r.from, r.to])),
@@ -2334,6 +2359,14 @@ function registerIpc(): void {
     },
     rekordboxHeld: () => rekordboxQueue.state().halted === true,
     provisional: provisionalCues,
+    rekordboxWitnessed: verifyRegistry.rekordboxWritten,
+    review: {
+      list: () => replacedStore.list(),
+      add: (entry) => {
+        replacedStore.add(entry)
+        broadcast('replaced:changed', null)
+      },
+    },
   })
 
   // Queued behind any review sync still writing, and the other way round.

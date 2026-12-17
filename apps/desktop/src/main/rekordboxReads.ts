@@ -1,18 +1,18 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
-import { isRekordbox7 } from './rekordboxVersion'
+import { freePlaylistIds } from './queueMade'
+import { createQueueView, type QueueViewAnswer, type QueueViewArg } from './queueView'
 import { collectionMemo, withCollection } from './rekordboxCollection'
 import {
   type AmbiguousMatch,
   type FindOptions,
+  isAmbiguous,
   type openRekordboxDb,
   type RekordboxTrack,
   rekordboxShareDir,
   trackFinder,
 } from './rekordboxDb'
-import { freePlaylistIds } from './queueMade'
-import { createQueueView, type QueueViewAnswer, type QueueViewArg } from './queueView'
-import { readMatchingPairs, readPlayedSequences } from './rekordboxMatching'
 import { playlistXmlPath, xmlNodeIds } from './rekordboxMasterXml'
+import { readMatchingPairs, readPlayedSequences } from './rekordboxMatching'
 import { membershipFrom, membershipSnapshot } from './rekordboxMembership'
 import { separatorContent } from './rekordboxPlaylistEdit'
 import {
@@ -22,6 +22,7 @@ import {
   readRekordboxTrackCount,
   readRekordboxTree,
 } from './rekordboxPlaylists'
+import { isRekordbox7 } from './rekordboxVersion'
 
 type Db = NonNullable<ReturnType<typeof openRekordboxDb>>
 
@@ -69,6 +70,30 @@ export function trackOfCollection(
   options: FindOptions,
 ): RekordboxTrack | AmbiguousMatch | null {
   return finder(path, key)?.(file, options) ?? null
+}
+
+// For each file, the analysis rekordbox keeps for it, or null for a file it does not hold or holds
+// twice. The rows of a whole list in one read: one ask per row queued ahead of the DJ's own reads.
+function analysisPathsOfFiles(
+  path: string,
+  key: string | undefined,
+  lookup: { files: string[]; resolve: boolean },
+): (string | null)[] {
+  const find = finder(path, key)
+  if (!find) return lookup.files.map(() => null)
+  const options = {
+    ...(lookup.resolve ? { realPath: (p: string) => realpathSync(p) } : {}),
+    quiet: true,
+  }
+  const ids = lookup.files.map((file) => {
+    const match = find(file, options)
+    return match === null || isAmbiguous(match) ? null : match.id
+  })
+  const known = ids.filter((id): id is string => id !== null)
+  const rows =
+    known.length === 0 ? [] : withCollection(path, (db) => analysisPathsOf(db, known), [], key)
+  const analysisOf = new Map(rows.map((r) => [r.contentId, r.analysisPath]))
+  return ids.map((id) => (id === null ? null : analysisOf.get(id) || null))
 }
 
 export interface TrackLookup {
@@ -148,6 +173,10 @@ const READS = {
         homeMusicDir: lookup.homeMusicDir,
         quiet: lookup.quiet,
       }),
+  },
+  analysisPathsOfFiles: {
+    empty: [] as (string | null)[],
+    run: analysisPathsOfFiles,
   },
   // Whether Surco's own analysis can be written there at all: asked once per run of additions.
   rekordbox7: { empty: false, run: fresh((db, _arg: undefined) => isRekordbox7(db)) },

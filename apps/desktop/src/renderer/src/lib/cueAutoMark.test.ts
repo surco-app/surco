@@ -86,7 +86,7 @@ function setup({
       queued: vi.fn<Api['cues']['queued']>(async (id) => queued[id] ?? null),
       waveDetail: vi.fn<Api['cues']['waveDetail']>(async (id) => (id in words ? words[id] : WORDS)),
       dropInput: vi.fn<Api['cues']['dropInput']>(async (id) => dropInputs[id] ?? null),
-      save: vi.fn<Api['cues']['save']>(async () => {}),
+      save: vi.fn<Api['cues']['save']>(async () => ({ skipped: [] })),
     },
     cueProfile: vi.fn<Api['cueProfile']>(async () => ({
       profile,
@@ -136,6 +136,28 @@ describe('Auto marcar over several tracks', () => {
     expect(autoMarkOf('105')).toEqual({ kind: 'unanalysed' })
     expect(autoMarkOf('106')).toEqual({ kind: 'unanalysed' })
     expect(dropProposals).not.toHaveBeenCalled()
+  })
+
+  // Found on the phrases and grid of another master, the breaks would be the other audio's.
+  it('says a track has no analysis when its program analysed another audio, detecting nothing', async () => {
+    const { client } = setup({
+      reads: { '104': { ...READ, contentId: '104', analysisMs: 389_170, fileMs: 411_340 } },
+    })
+    await autoMarkTracks(client, ['104'])
+    expect(autoMarkOf('104')).toEqual({ kind: 'unanalysed' })
+    expect(dropProposals).not.toHaveBeenCalled()
+  })
+
+  // A file whose header gives no length (a VBR MP3 with no frame count) is rare, and Auto
+  // marcar reads no audio that could tell it: refusing it would break a working feature on a
+  // bad header to guard a rarer miss.
+  it('marks a track whose file length is not known, as on any analysed track', async () => {
+    dropProposals.mockReturnValue(found(bar(64)))
+    const { client } = setup({
+      reads: { '104': { ...READ, contentId: '104', analysisMs: 389_170 } },
+    })
+    await autoMarkTracks(client, ['104'])
+    expect(autoMarkOf('104')).toEqual(proposed(bar(64)))
   })
 
   it('keeps whether each proposal is sure, so the list and the editor can show the doubtful apart', async () => {
@@ -368,6 +390,29 @@ describe('accepting Auto marcar over several tracks', () => {
     expect(draftsToSave()[0].wanted).toEqual(editorAccept(MIX_IN.id, [bar(64)]))
     expect(autoMarkOf('103')).toEqual({ kind: 'proposed', proposals: [doubt(bar(128))] })
     expect(autoMarkOf('104')).toEqual({ kind: 'proposed', proposals: [doubt(bar(32))] })
+  })
+
+  // Proposed before Surco had decoded the file; known now to sit on another audio's timeline.
+  it('places nothing for a track whose program analysed another audio, whatever was proposed', async () => {
+    const reads: Record<string, TrackCues> = { '104': { ...READ, contentId: '104' } }
+    const { client } = setup({ reads })
+    await autoMarkTracks(client, ['104'])
+    reads['104'] = { ...reads['104'], analysisMs: 389_170, fileMs: 411_340 }
+    await client.invalidateQueries()
+
+    expect(await acceptAutoMarks(client, [target('104')], settings(MIX_IN.id))).toBe(0)
+    expect([...unsavedCueTracks()]).toEqual([])
+  })
+
+  it('places the proposals of a track whose file length is not known', async () => {
+    dropProposals.mockReturnValue(found(bar(64)))
+    const { client } = setup({
+      reads: { '104': { ...READ, contentId: '104', analysisMs: 389_170 } },
+    })
+    await autoMarkTracks(client, ['104'])
+
+    expect(await acceptAutoMarks(client, [target('104')], settings(MIX_IN.id))).toBe(1)
+    expect([...unsavedCueTracks()]).toEqual(['104'])
   })
 
   it('leaves alone the tracks with nothing proposed', async () => {

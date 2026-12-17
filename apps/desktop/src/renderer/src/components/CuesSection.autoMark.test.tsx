@@ -93,7 +93,7 @@ function setup({
   settings?: Partial<Settings>
   actionsRef?: { current: CueActions | null }
 } = {}) {
-  const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => {})
+  const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
   installApi({
     platform,
     cues: {
@@ -708,6 +708,7 @@ describe('Auto marcar on its own in full screen', () => {
     const { saveRekordboxCues } = setup({ read: track })
     saveRekordboxCues.mockImplementation(async () => {
       track.cues = []
+      return { skipped: [] }
     })
     await ready()
     await openFull()

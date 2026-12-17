@@ -593,6 +593,8 @@ function libraryHost(errors: string[]): LibraryHost {
     },
     rekordboxHeld: () => false,
     provisional: { add: () => {} },
+    review: { add: () => {}, list: () => [] },
+    rekordboxWitnessed: () => {},
   }
 }
 
@@ -1082,7 +1084,7 @@ function wiredCues(): CuesApi {
     gridAudit: () => notWiredCues('gridAudit'),
     queued: async () => null,
     undo: async () => {},
-    save: async () => {},
+    save: async () => ({ skipped: [] }),
     settle: async () => {},
     saveComments: async () => ({ failed: [], unwritten: [] }),
     cancelComments: async () => {},

@@ -64,7 +64,7 @@ export function completableOps(
   return ops
 }
 
-export function completeOnClose(deps: {
+export async function completeOnClose(deps: {
   enabled: () => boolean
   collection: () => string
   flow: () => CueFlow
@@ -73,18 +73,29 @@ export function completeOnClose(deps: {
   // The tracks the DJ holds unsaved cues for in Surco: writing under the draft would throw it
   // away, so they wait for a later close.
   unsaved?: () => ReadonlySet<string>
-}): void {
+  // The tracks whose analysis is of another audio: a flow laid on its phrases is not this
+  // file's.
+  otherAudio?: (contentIds: string[]) => Promise<ReadonlySet<string>>
+}): Promise<void> {
   if (!deps.enabled()) return
   const path = deps.collection()
   if (!path) return
-  const state = deps.queue.state()
-  if (state.halted) return
+  if (deps.queue.state().halted) return
   try {
-    const ops = withCollection(
+    const found = withCollection(
       path,
       (db) => completableOps(db, rekordboxShareDir(path), deps.flow(), deps.newId),
       [],
-    ).filter((op) => !deps.queue.cuesOp(op.contentId) && !deps.unsaved?.().has(op.contentId))
+    )
+    if (found.length === 0) return
+    const other = (await deps.otherAudio?.(found.map((op) => op.contentId))) ?? new Set<string>()
+    if (deps.queue.state().halted) return
+    const ops = found.filter(
+      (op) =>
+        !other.has(op.contentId) &&
+        !deps.queue.cuesOp(op.contentId) &&
+        !deps.unsaved?.().has(op.contentId),
+    )
     if (ops.length > 0) deps.queue.enqueue(ops)
   } catch (err) {
     log.warn(`rekordbox complete on close skipped: ${String(err)}`)

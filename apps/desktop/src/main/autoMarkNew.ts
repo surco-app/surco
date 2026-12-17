@@ -9,6 +9,7 @@ import { type CueQuantize, quantizeOf } from '../shared/cueQuantize'
 import { CUE_SLOTS } from '../shared/cueSlots'
 import { hasDjCues } from '../shared/djCues'
 import type { DjProgram } from '../shared/djProgram'
+import { analysedOtherAudio } from '../shared/otherAudio'
 import type { Settings, TrackCues } from '../shared/types'
 import type { AutoMarkPending, PendingMark } from './autoMarkPending'
 import type { CueSource } from './cueSource'
@@ -52,6 +53,10 @@ async function readingOf(
   source: CueSource,
 ): Promise<Reading | null> {
   if (read.analysed && read.grid.length > 0) {
+    // Its grid and phrases are of another audio: it waits, as an unanalysed track does, for
+    // the program to analyse the file that plays. With the file's length unknown it does not
+    // wait: rekordbox's marks come from its own wave, decoding nothing that would ever give it.
+    if (analysedOtherAudio(read)) return null
     const input =
       program === 'rekordbox'
         ? await source

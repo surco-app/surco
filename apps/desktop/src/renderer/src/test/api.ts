@@ -327,7 +327,7 @@ const NO_CUES: CuesApi = {
   gridAudit: async () => null,
   queued: async () => null,
   undo: async () => {},
-  save: async () => {},
+  save: async () => ({ skipped: [] }),
   settle: async () => {},
   saveComments: async () => ({ failed: [], unwritten: [] }),
   cancelComments: async () => {},
@@ -446,6 +446,7 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
     removeMatchingPair: async () => {},
     removeMatchingPairs: async () => {},
     rowWaves: async () => ({}),
+    rises: async () => ({}),
     rekordboxCountCompletable: async () => 0,
     cueProfile: async () => ({
       profile: null,

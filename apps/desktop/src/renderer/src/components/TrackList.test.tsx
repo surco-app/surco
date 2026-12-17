@@ -212,6 +212,8 @@ function renderList(
     backupAtByPath,
     matchingIds,
     noteOf,
+    otherAudioOf,
+    reviewProgram,
   }: {
     canPasteMeta?: boolean
     bindings?: Map<string, Chord>
@@ -253,6 +255,8 @@ function renderList(
     backupAtByPath?: ReadonlyMap<string, number>
     matchingIds?: ReadonlySet<string>
     noteOf?: (t: TrackItem) => GridNote | GridNote[] | undefined
+    otherAudioOf?: (t: TrackItem) => boolean
+    reviewProgram?: string
   } = {},
 ) {
   const onSelect = vi.fn()
@@ -314,6 +318,8 @@ function renderList(
       backupAtByPath={backupAtByPath}
       matchingIds={matchingIds}
       noteOf={noteOf}
+      otherAudioOf={otherAudioOf}
+      reviewProgram={reviewProgram}
       // Composed here exactly as App composes it: the list owns when/where the menu
       // opens, the caller owns what it offers.
       renderMenu={(menu, close) => (
@@ -1218,6 +1224,41 @@ describe('TrackList', () => {
     ])
     expect(screen.getAllByTestId('track-key')).toHaveLength(1)
     expect(screen.queryByTestId('track-key-slot')).toBeNull()
+  })
+
+  // The program's cues of a track analysed on another audio sit on that audio's timeline: drawn
+  // on the row's wave of this file, they show moments the file does not have.
+  // The words of a state do not fit the row's slot in every language: the state is a mark,
+  // named in full for the screen reader and the tooltip, and the numbers of other notes stay.
+  it('draws a note given as a mark as its icon alone, named by its sentence', () => {
+    const sentence = 'rekordbox analysed other audio. Analyse it again there.'
+    renderList([track({ id: 'a', inputPath: '/music/a.mp3', fileName: 'a' })], null, [], {
+      noteOf: () => [{ text: sentence, title: sentence, icon: true }],
+    })
+    const note = screen.getByTestId('track-note')
+    expect(note).toHaveAccessibleName(sentence)
+    expect(note).not.toHaveTextContent(sentence)
+  })
+
+  it('draws no cue flags on the wave of a row whose program analysed another audio', () => {
+    const cued = (id: string) =>
+      track({
+        id,
+        inputPath: `/music/${id}.mp3`,
+        fileName: id,
+        duration: 287,
+        meta: { title: id, artist: 'DJ' } as TrackMetadata,
+        sourcePreview: {
+          title: id,
+          artist: 'DJ',
+          durationSec: 287,
+          cues: [{ ms: 1000, kind: 1, color: null }],
+        },
+      })
+    renderList([cued('other'), cued('same')], null, [], {
+      otherAudioOf: (t) => t.id === 'other',
+    })
+    expect(screen.getAllByTestId('track-hot-cue')).toHaveLength(1)
   })
 
   it('gives the artist its own line under the title so it fits a narrow list, with the wave below and the cover beside all three', () => {
@@ -3481,6 +3522,21 @@ describe('TrackList grid review mark', () => {
     })
     expect(screen.getByTestId('track-replaced')).toBeInTheDocument()
     expect(screen.getByTestId('grid-review-pill')).toBeInTheDocument()
+  })
+
+  // The pill's words push the row's chips out in every language: on the row it is the mark,
+  // named in full, and the note of the same reason is not drawn beside it.
+  it('draws the other audio pill as its mark alone, with no note beside it', () => {
+    const sentence = 'rekordbox analysed other audio. Analyse it again there.'
+    renderList([track({ id: 'a' })], null, [], {
+      gridReviews: new Map([['a', { kind: 'aside', reason: { kind: 'otherAudio' } } as const]]),
+      noteOf: () => [{ text: sentence, title: sentence, icon: true }],
+      reviewProgram: 'rekordbox',
+    })
+    const pill = screen.getByTestId('grid-review-pill')
+    expect(pill).toHaveAccessibleName(sentence)
+    expect(pill).not.toHaveTextContent('other audio')
+    expect(screen.queryByTestId('track-note')).toBeNull()
   })
 
   it('shows no grid mark outside the list, so other rows stay as they were', () => {

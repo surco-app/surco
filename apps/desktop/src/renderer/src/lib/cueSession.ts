@@ -47,6 +47,7 @@ export type GridAdjust =
         | { kind: 'gate'; key: GridGateKey }
         | { kind: 'unsaved' }
         | { kind: 'locked' }
+        | { kind: 'otherAudio' }
     }
   | { kind: 'unmeasured' }
 

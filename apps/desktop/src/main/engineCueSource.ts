@@ -12,6 +12,7 @@ export function engineCueSource(
     queue: CueQueue
     applyQuietly: () => void
     words: (file: string, priority?: 'high' | 'low') => Promise<Uint16Array | null>
+    fileMs?: (file: string) => Promise<number | null>
   },
   collection: () => string,
   beatGrid: BeatGridOf,
@@ -37,6 +38,7 @@ export function engineCueSource(
         key: await keyOf(path),
         realPath: (p) => realpathSync(p),
         words: (file) => engine.words(file, priority),
+        fileMs: engine.fileMs,
       })
     },
     auditionLead: async () => 0,

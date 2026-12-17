@@ -23,6 +23,7 @@ import type {
   ConversionQuality,
   CoverRead,
   DeclickConfig,
+  DuplicatePair,
   ForeignTag,
   KeyResult,
   LimiterGlimpse,
@@ -69,6 +70,7 @@ import {
 } from './cutoff'
 import { declickRepairedArgs, parseDeclickedSamples, parseProgressSeconds } from './declick'
 import { isPcmOverrun, slimDecodeError } from './decodeError'
+import type { PairMeasure } from './duplicateReplace'
 import { stripPaths } from './errorReport'
 import { floatsFrom } from './ffmpegStream'
 import { measureBands } from './fftBands'
@@ -119,7 +121,7 @@ import { rekordboxMetaFrom } from './rekordboxMetadata'
 import { rekordboxRepointFor } from './rekordboxRepointFor'
 import { isMp4, rekordboxShiftOfFile } from './rekordboxTimeline'
 import { removeTemp, renameWithRetry, rescuePath } from './renameRetry'
-import { traktorReplaceShift } from './replaceCueShift'
+import { replacedCueShift, traktorReplaceShift } from './replaceCueShift'
 import {
   MASTER_RATE,
   REPLACE_HEAD_AT_SECONDS,
@@ -444,22 +446,51 @@ export async function probeDuration(input: string, signal?: AbortSignal): Promis
       const gapless = await mp3GaplessSeconds(input)
       if (gapless !== null) return gapless
     }
-    const { stdout } = await run(
-      ffprobePath,
-      [
-        '-v',
-        'error',
-        '-show_entries',
-        'format=duration',
-        '-of',
-        'json',
-        ...forcedInputArgs(input),
-        input,
-      ],
-      { timeout: ANALYSIS_TIMEOUT_MS, signal },
-    )
-    const seconds = Number(JSON.parse(stdout).format?.duration)
-    return Number.isFinite(seconds) ? seconds : await measureDurationByDecoding(input, signal)
+    return (await headerSeconds(input, signal)) ?? (await measureDurationByDecoding(input, signal))
+  } catch {
+    return null
+  }
+}
+
+async function headerSeconds(
+  input: string,
+  signal?: AbortSignal,
+  { estimated = true } = {},
+): Promise<number | null> {
+  const { stdout, stderr } = await run(
+    ffprobePath,
+    [
+      '-v',
+      estimated ? 'error' : 'warning',
+      '-show_entries',
+      'format=duration',
+      '-of',
+      'json',
+      ...forcedInputArgs(input),
+      input,
+    ],
+    { timeout: ANALYSIS_TIMEOUT_MS, signal },
+  )
+  if (!estimated && String(stderr).includes(BITRATE_ESTIMATE)) return null
+  const seconds = Number(JSON.parse(stdout).format?.duration)
+  return Number.isFinite(seconds) ? seconds : null
+}
+
+// ffprobe's own word that it divided the file size by a bitrate, having no frame or sample
+// count: on a VBR MP3 with no Xing frame that is percents off (27.7 s for 30 s, measured).
+const BITRATE_ESTIMATE = 'Estimating duration from bitrate'
+
+// The length the header gives, never decoding: null when it gives none or ffprobe could only
+// estimate it. For reads made per track of a whole list, where a decode would stall the rest.
+// Within ~50 ms of the audio on every format it accepts (an MP3's Xing/VBRI count with LAME's
+// delay and padding, an M4A's priming; WAV, AIFF and FLAC exact).
+export async function probeHeaderDuration(input: string): Promise<number | null> {
+  try {
+    if (extname(input).toLowerCase() === '.mp3') {
+      const gapless = await mp3GaplessSeconds(input)
+      if (gapless !== null) return gapless
+    }
+    return await headerSeconds(input, undefined, { estimated: false })
   } catch {
     return null
   }
@@ -2286,14 +2317,6 @@ function changedNames(before: TrackMetadata, after: TrackMetadata): NmlPatch['ta
   return Object.keys(changes).length > 0 ? changes : undefined
 }
 
-// Only a shift that moves something is recorded for a replace, so a zero leaves the entry's
-// CUE_V2 byte for byte as they were.
-function replacedCueShift(shift: CueShift): NmlPatch['cueShift'] {
-  return shift.shiftMs !== 0 || shift.maxMs !== undefined
-    ? { shiftMs: shift.shiftMs, maxMs: shift.maxMs }
-    : undefined
-}
-
 function recordConversionPatch(
   input: string,
   output: string,
@@ -2430,7 +2453,7 @@ async function engineMoveKept(
 async function decodedSource(
   input: string,
   probeOnce: (file: string) => Promise<ProbeResult>,
-  signal: AbortSignal,
+  signal: AbortSignal | undefined,
   countSamples: boolean,
 ): Promise<{ durationSec?: number; samples?: number }> {
   try {
@@ -2506,6 +2529,60 @@ async function readReplaced(
     ...(newRate ? { newRate } : {}),
     ...(oldBytes !== undefined ? { oldBytes } : {}),
   }
+}
+
+// A removed duplicate's row moves to the kept copy the way a Replace moves it, so the pair
+// takes the measures a Replace takes before its rename, on the kept file in place of the temp.
+// As there, a shift that fails is unreadable and the rest is still read.
+// Copies with the same bytes are the same audio at the same spot, which the windows cannot always
+// say: a track too short for a tail window, or a loop whose beat-long rival peak sends the measure
+// to another master, would leave the cues unmoved or throw the analysis away.
+export async function measureDuplicatePair({ from, to }: DuplicatePair): Promise<PairMeasure> {
+  const same = await sameBytes(from, to).catch(() => false)
+  const shift = same
+    ? { moved: 0 }
+    : await measureReplaceShift(from, to).catch((err): ReplaceShift => {
+        log.warn(`duplicate shift not measured for ${basename(from)}: ${err}`)
+        return { unmoved: 'unreadable' }
+      })
+  log.info(
+    `duplicate pair measure: from=${JSON.stringify(from)} to=${JSON.stringify(to)} result=${same ? 'identical' : JSON.stringify(shift)}`,
+  )
+  const { oldShiftMs, newRate, codecMs } = await readReplaced(from, to, to)
+  const newShiftMs = await rekordboxShiftOfFile(to, newRate ?? 44100).catch(() => 0)
+  return {
+    shift,
+    replaceAudio: { oldShiftMs, newShiftMs, ...(newRate ? { sampleRateHz: newRate } : {}) },
+    traktorCodecMs: codecMs,
+  }
+}
+
+// Read a chunk at a time: a duplicate can be a WAV of hundreds of MB on a share.
+async function sameBytes(a: string, b: string): Promise<boolean> {
+  const [sa, sb] = await Promise.all([stat(a), stat(b)])
+  if (sa.size !== sb.size) return false
+  const [fa, fb] = await Promise.all([open(a, 'r'), open(b, 'r')])
+  try {
+    const chunk = 1 << 20
+    const ba = Buffer.alloc(chunk)
+    const bb = Buffer.alloc(chunk)
+    for (let at = 0; at < sa.size; at += chunk) {
+      const [ra, rb] = await Promise.all([fa.read(ba, 0, chunk, at), fb.read(bb, 0, chunk, at)])
+      if (ra.bytesRead !== rb.bytesRead || ra.bytesRead === 0) return false
+      if (!ba.subarray(0, ra.bytesRead).equals(bb.subarray(0, rb.bytesRead))) return false
+    }
+    return true
+  } finally {
+    await Promise.all([fa.close(), fb.close()])
+  }
+}
+
+// The kept file's exact length, counted by a whole decode as a Replace counts its source's:
+// Engine DJ and VirtualDJ store it, and the old length moved by the shift is not it. The same
+// bound gives up on a share that stalls mid-read, which would otherwise hold every decode
+// queued behind this one.
+export async function countKeptSamples(path: string): Promise<number | undefined> {
+  return (await decodedSource(path, probeAudio, undefined, true)).samples
 }
 
 export function settleQuality(

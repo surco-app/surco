@@ -171,7 +171,7 @@ vi.mock('./rekordboxProcess', async (importOriginal) => ({
 
 import { activity } from './activity'
 import { writeEngineLibraryFixture } from './enginePlaylistsFixture'
-import { probeProperties } from './ffmpeg'
+import { countKeptSamples, measureDuplicatePair, probeProperties } from './ffmpeg'
 import {
   conversionPrograms,
   discardLeftBehind,
@@ -230,6 +230,8 @@ function host(overrides: Partial<Closers & LibraryHost> = {}) {
     reportIssue: vi.fn(),
     rekordboxHeld: () => false,
     provisional: { add: vi.fn() },
+    review: { add: vi.fn(), list: () => [] },
+    rekordboxWitnessed: vi.fn(),
     ...rest,
     ensureTraktorClosed,
     ensureRekordboxClosed,
@@ -774,6 +776,83 @@ describe('rekordbox writes while the queue is held after a write left the collec
 })
 
 describe('duplicateLibraryDeps', () => {
+  // A removed copy's row moves to the kept file the way a Replace moves it: the conversions'
+  // own repoint reads the kept file's length, and another master's cues wait in the
+  // provisional list for the grid rekordbox draws.
+  it("moves the rekordbox row through the conversions' repoint, provisional list included", async () => {
+    WRITERS.replaceRekordboxDuplicates.mockClear()
+    WRITERS.repointTracks.mockClear()
+    WRITERS.repointTracks.mockResolvedValueOnce([
+      { written: true, id: '1', settleOnGrid: { '1': { wanted: [] } } },
+    ] as never)
+    const h = host({ ensureRekordboxClosed: vi.fn(async () => true) })
+    const deps = duplicateLibraryDeps(h, sessions, () => ({ serato: [], virtualdj: [] }))
+    await deps.libraries.rekordbox?.([{ from: '/m/a.mp3', to: '/m/b.flac' }])
+    const [, , options] = WRITERS.replaceRekordboxDuplicates.mock.calls[0] as unknown as [
+      string,
+      unknown,
+      { repoint: (path: string, list: { from: string; to: string }[]) => Promise<unknown> },
+    ]
+    await options.repoint('/c/master.db', [{ from: '/m/a.mp3', to: '/m/b.flac' }])
+    expect(WRITERS.repointTracks).toHaveBeenCalledWith(
+      '/c/master.db',
+      [expect.objectContaining({ from: '/m/a.mp3', to: '/m/b.flac' })],
+      expect.objectContaining({ probe: expect.anything() }),
+    )
+    expect(h.provisional.add).toHaveBeenCalledWith(expect.objectContaining({ contentId: '1' }))
+  })
+
+  // The write judges its own cues and playlists inside its transaction; the verdict goes where
+  // a Replace's goes, as cues moved by a shift can now land wrong.
+  it("hands the self-check rekordbox's verdict on the duplicate's move", async () => {
+    WRITERS.replaceRekordboxDuplicates.mockClear()
+    const results = [{ written: true, id: '1', witnessed: { '1': 'ok' } }]
+    WRITERS.repointTracks.mockResolvedValueOnce(results as never)
+    const rekordboxWitnessed = vi.fn()
+    const deps = duplicateLibraryDeps(
+      host({ ensureRekordboxClosed: vi.fn(async () => true), rekordboxWitnessed }),
+      sessions,
+      () => ({ serato: [], virtualdj: [] }),
+    )
+    await deps.libraries.rekordbox?.([{ from: '/m/a.mp3', to: '/m/b.flac' }])
+    const [, , options] = WRITERS.replaceRekordboxDuplicates.mock.calls[0] as unknown as [
+      string,
+      unknown,
+      { repoint: (path: string, list: { from: string; to: string }[]) => Promise<unknown> },
+    ]
+    const list = [{ from: '/m/a.mp3', to: '/m/b.flac' }]
+    await options.repoint('/c/master.db', list)
+    expect(rekordboxWitnessed).toHaveBeenCalledWith(list, results)
+  })
+
+  // A step that rebuilt the pairs from their paths would move every row blindly again.
+  it("hands rekordbox's writer each pair's measure through the flush", async () => {
+    WRITERS.replaceRekordboxDuplicates.mockClear()
+    const measure = vi.fn()
+    const deps = duplicateLibraryDeps(
+      host({ ensureRekordboxClosed: vi.fn(async () => true) }),
+      sessions,
+      () => ({ serato: [], virtualdj: [] }),
+    )
+    await deps.libraries.rekordbox?.([{ from: '/m/a.mp3', to: '/m/b.flac', measure }])
+    const [, items] = WRITERS.replaceRekordboxDuplicates.mock.calls[0] as unknown as [
+      string,
+      { measure?: unknown }[],
+    ]
+    expect(items[0].measure).toBe(measure)
+  })
+
+  it("measures each pair with a Replace's measure and leaves the track in the host's To review", () => {
+    const review = { add: vi.fn(), list: () => [] }
+    const deps = duplicateLibraryDeps(host({ review }), sessions, () => ({
+      serato: [],
+      virtualdj: [],
+    }))
+    expect(deps.measure).toBe(measureDuplicatePair)
+    expect(deps.countSamples).toBe(countKeptSamples)
+    expect(deps.review).toBe(review)
+  })
+
   // The check runs once per removed copy; opening the libraries afresh for each one
   // re-read Engine's database and the whole collection.nml every time.
   it('checks every removed copy against the libraries loaded once for the run', async () => {
@@ -848,6 +927,31 @@ describe('duplicateLibraryDeps', () => {
       expect(sessions.virtualdj.ensure).toHaveBeenCalledWith(
         join('/Users/v/Library/Application Support/VirtualDJ', 'database.xml'),
       )
+    } finally {
+      Object.assign(SETTINGS, settings)
+    }
+  })
+
+  // A song moved by a measure drops the cues past the kept file's end, as a Replace does, so the
+  // writer needs the measure the pair carries and a way to read that length.
+  it("hands VirtualDJ's writer each pair's measure and the kept file's length", async () => {
+    const roots = [{ dir: '/Users/v/Library/Application Support/VirtualDJ', root: '/' }]
+    const settings = { ...SETTINGS }
+    try {
+      Object.assign(SETTINGS, { syncVirtualdj: true })
+      const measure = vi.fn()
+      await duplicateLibraryDeps(host(), sessions, () => ({
+        serato: [],
+        virtualdj: roots,
+      })).libraries.virtualdj?.([{ from: '/m/a.mp3', to: '/m/b.flac', measure }])
+      const [pairs, deps] = VIRTUALDJ_DUPLICATES.replaceVirtualdjDuplicates.mock
+        .lastCall as unknown as [
+        { measure?: unknown }[],
+        { lengthOf?: (path: string) => Promise<number | undefined> },
+      ]
+      expect(pairs[0].measure).toBe(measure)
+      expect(await deps.lengthOf?.('/nowhere/missing.flac')).toBeUndefined()
+      expect(deps.lengthOf).toBeTypeOf('function')
     } finally {
       Object.assign(SETTINGS, settings)
     }
@@ -2773,6 +2877,8 @@ function recordingHost() {
     },
     rekordboxHeld: () => false,
     provisional: { add: () => {} },
+    review: { add: () => {}, list: () => [] },
+    rekordboxWitnessed: () => {},
   }
   return { libraryHost, closed, blocked, channels }
 }

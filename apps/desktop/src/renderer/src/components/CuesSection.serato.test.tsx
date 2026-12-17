@@ -54,7 +54,7 @@ const READ: TrackCues = {
 }
 
 function setup(read: TrackCues | null | Error = READ, running = false, over: ApiOverrides = {}) {
-  const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => {})
+  const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
   const seratoRunning = vi.fn<ProgramReads['running']>(async () => running)
   installApi({
     dj: djReads({ serato: { running: seratoRunning } }),

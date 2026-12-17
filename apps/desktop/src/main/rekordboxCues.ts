@@ -122,6 +122,20 @@ function read(path: string): Buffer | null {
   return existsSync(path) ? readFileSync(path) : null
 }
 
+// The length the analysis was made on, as readTrackCues gives it in analysisMs, read from the
+// EXT alone: a save checks it per track and must not parse grid, phrases and wave for it.
+export function analysisSpanMs(shareDir: string, analysisPath: string | null): number | null {
+  if (!analysisPath) return null
+  const datPath = resolve(shareDir, `.${analysisPath}`)
+  if (!insideShare(shareDir, datPath)) return null
+  try {
+    const ext = read(datPath.replace(/\.DAT$/, '.EXT'))
+    return ext ? colorWaveSpanMs(ext) : null
+  } catch {
+    return null
+  }
+}
+
 // The grid rekordbox stores is heard on the beats it laid, PQTZ with the fractions of PQT2, but
 // only when the beats asked are that very grid, under the editor's cut first beat at 0 too. Any
 // other grid is one a save would write in whole milliseconds, and is heard as asked. What
@@ -287,6 +301,7 @@ export function readTrackCues(
   return {
     ...base,
     durationMs: spanMs ?? base.durationMs,
+    ...(spanMs !== null ? { analysisMs: spanMs } : {}),
     analysed: true,
     ...found,
     gridFingerprint: gridFingerprint(found.grid),

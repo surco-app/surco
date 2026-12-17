@@ -67,6 +67,7 @@ import type {
   RestoreResult,
   ReviewOutcome,
   ReviewWriteField,
+  RiseRequest,
   RowWaveRequest,
   SaveCommentRequest,
   SaveCuesRequest,
@@ -116,16 +117,22 @@ export interface CuesApi {
   ) => Promise<GridAudit | null>
   queued: (contentId: string) => Promise<QueuedCues | null>
   undo: (contentId: string) => Promise<void>
-  save: (reqs: SaveCuesRequest[]) => Promise<void>
+  // restores: a grid put back or Auto's save undone, written even on another audio. The
+  // tracks main told as analysed on another audio come back skipped, with nothing written.
+  save: (reqs: SaveCuesRequest[], opts?: { restores?: boolean }) => Promise<CuesSaved>
   // Done once the program of this track is through applying what was saved so far. A save
   // resolves before that, so what it left is only worth reading after this.
   settle: (contentId: string) => Promise<void>
   saveComments: (
     items: SaveCommentRequest[],
     toFile: boolean,
-  ) => Promise<{ failed: string[]; unwritten: string[] }>
+  ) => Promise<{ failed: string[]; unwritten: string[]; skipped?: string[] }>
   cancelComments: () => Promise<void>
   onCommentProgress: (cb: (p: { done: number; total: number }) => void) => () => void
+}
+
+export interface CuesSaved {
+  skipped: string[]
 }
 
 export interface GridReviewsApi {
@@ -349,6 +356,7 @@ export interface Api {
   removeMatchingPair: (a: string, b: string) => Promise<void>
   removeMatchingPairs: (pairs: [string, string][]) => Promise<void>
   rowWaves: (requests: RowWaveRequest[]) => Promise<Record<string, number[]>>
+  rises: (requests: RiseRequest[]) => Promise<Record<string, number>>
   rekordboxCountCompletable: () => Promise<number>
   cueProfile: () => Promise<CueProfileRead>
   learnCueProfile: () => Promise<CueProfile>

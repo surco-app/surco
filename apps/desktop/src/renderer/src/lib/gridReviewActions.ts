@@ -6,7 +6,9 @@ import {
   type GridRef,
   type GridReviewEntry,
   gridReviewKey,
+  OTHER_AUDIO_ASIDE,
 } from '../../../shared/gridReview'
+import { type AudioLengths, analysedOtherAudio } from '../../../shared/otherAudio'
 import { gridReviewsQuery } from '../hooks/useGridReviews'
 import { forgetGridAdjust, type GridBefore, undoGridAdjusts } from './cueSession'
 import type { TwinSettings } from './cueTwins'
@@ -152,14 +154,31 @@ async function heardBpmNow(contentId: string, before: number): Promise<number> {
 // The library's grids were heard again once, after the reading was made continuous and
 // rekordbox's grid heard with its fractions: what Auto set aside for its tempo or for doing no
 // better was judged on a reading of before. Fine now, the entry goes. Still off, it stays with
-// the figures read now, never weighed against the old ones, which were heard otherwise.
+// the figures read now, never weighed against the old ones, which were heard otherwise. With no
+// check (nothing of the grid heard), only the lengths speak, for an entry for another audio.
 export async function rejudgeAside(
   entry: GridReviewEntry,
-  check: GridCheck,
+  check: GridCheck | null,
   toleranceMs: number,
+  lengths: AudioLengths = {},
 ): Promise<void> {
   if (entry.state.kind !== 'aside') return
   const { reason } = entry.state
+  // The entry asked for one thing, a new analysis in the program. It is done only when both
+  // lengths are known and agree: a file with no length of Surco's yet is merely not told apart.
+  if (reason.kind === 'otherAudio') {
+    const { analysisMs, fileMs } = lengths
+    if (analysisMs && fileMs && !analysedOtherAudio(lengths))
+      await window.api.gridReviews.replace(entry, null)
+    return
+  }
+  // Whatever it was set aside for was judged on a grid of another audio: what is true of the
+  // track now is that, and To review says it from this one entry.
+  if (check === null) return
+  if (check.kind === 'otherAudio') {
+    await window.api.gridReviews.replace(entry, { ...entry, state: OTHER_AUDIO_ASIDE })
+    return
+  }
   if (reason.kind !== 'tempo' && reason.kind !== 'noBetter') return
   const next = !needsGridFix(check, toleranceMs)
     ? null

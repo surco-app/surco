@@ -338,6 +338,25 @@ describe('markPending', () => {
     expect(pending.of('rekordbox')).toHaveLength(1)
   })
 
+  // Its phrases and grid are of another master: cues placed on them miss the breaks of the file
+  // that plays. Analysed again in the program, the track is marked then.
+  it('waits for rekordbox to analyse again a track whose analysis is of another audio, writing nothing', async () => {
+    const { deps, pending, queue } = setup('rekordbox', {
+      read: read({ analysisMs: 389_170, fileMs: 411_340 }),
+    })
+    await markPending('rekordbox', deps)
+    expect(queue.enqueue).not.toHaveBeenCalled()
+    expect(pending.of('rekordbox')).toHaveLength(1)
+  })
+
+  // rekordbox's marks are read from its own wave, decoding nothing that could give the file's
+  // length; waiting on a header that gives none would never end.
+  it('marks a track whose file length is not known, rather than waiting on it forever', async () => {
+    const { deps, queue } = setup('rekordbox', { read: read({ analysisMs: 389_170 }) })
+    await markPending('rekordbox', deps)
+    expect(queue.enqueue).toHaveBeenCalledOnce()
+  })
+
   it('waits for Traktor to analyse, since there is no grid to mark on yet', async () => {
     const { deps, pending, queue } = setup('traktor', {
       read: read({ analysed: false, grid: [] }),

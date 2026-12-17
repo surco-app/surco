@@ -32,7 +32,7 @@ export interface DeckCue {
 }
 
 const STEP =
-  'press flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-fg-faint transition-colors hover:bg-[var(--color-line-strong)] hover:text-fg'
+  'press flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-fg-faint transition-colors hover:bg-[var(--color-line-strong)] hover:text-fg aria-disabled:cursor-default aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-fg-faint'
 
 // The cue editor's Play/Pause, folded and maximized alike. While loading (a wait for sound
 // that useCueAudition judged long enough to show) it shows a spinner where the icon was, the
@@ -99,6 +99,7 @@ export function CueDeck({
   loading,
   onPlay,
   onPad,
+  padsOff,
   onRecolour,
   onDelete,
   onMemory,
@@ -120,6 +121,8 @@ export function CueDeck({
   loading: boolean
   onPlay: () => void
   onPad: (kind: number) => void
+  // Why the pads are still, when their cues are not positions on the audio that plays.
+  padsOff?: string
   // Absent where the library keeps no colour of its own (Traktor), so no palette opens.
   onRecolour?: (key: string, color: number) => void
   onDelete?: (key: string) => void
@@ -188,6 +191,7 @@ export function CueDeck({
                 data-set={cue ? 'true' : 'false'}
                 aria-label={tr('editor.cues.selectedHot', { letter })}
                 aria-pressed={isSelected}
+                aria-disabled={padsOff !== undefined || undefined}
                 onClick={() => onPad(kind)}
                 onMouseEnter={() => setHovered(cue?.key ?? null)}
                 onMouseLeave={() => setHovered(null)}
@@ -205,14 +209,18 @@ export function CueDeck({
                 // As a mix deck's pads: a quiet tile with the letter on a chip of the cue's colour,
                 // and an empty slot only a faint outline. The hover takes line-strong: in the dark
                 // theme --color-hover is the tile's own colour and would change nothing.
-                className={`press flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] text-xs font-semibold ${
+                className={`press flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] text-xs font-semibold aria-disabled:cursor-default aria-disabled:opacity-40 ${
                   cue
-                    ? 'bg-[var(--color-panel-2)] hover:bg-[var(--color-line-strong)]'
+                    ? `bg-[var(--color-panel-2)] ${padsOff === undefined ? 'hover:bg-[var(--color-line-strong)]' : ''}`
                     : 'text-fg-faint shadow-[inset_0_0_0_1px_var(--color-line)]'
                 } ${isSelected ? 'outline outline-2 outline-offset-2 outline-[var(--color-fg)]' : ''}`}
               >
-                {lands !== null && (
-                  <Tooltip label={tr('editor.cues.padLands', { letter: cueLetter(lands) })} />
+                {padsOff !== undefined ? (
+                  <Tooltip label={padsOff} />
+                ) : (
+                  lands !== null && (
+                    <Tooltip label={tr('editor.cues.padLands', { letter: cueLetter(lands) })} />
+                  )
                 )}
                 {cue ? (
                   <span
@@ -266,6 +274,7 @@ export function CueDeck({
           type="button"
           data-testid="cues-memory-prev"
           aria-label={tr('editor.cues.memoryPrev')}
+          aria-disabled={padsOff !== undefined || undefined}
           onClick={() => onMemoryStep(-1)}
           className={STEP}
         >
@@ -290,6 +299,7 @@ export function CueDeck({
           type="button"
           data-testid="cues-memory-next"
           aria-label={tr('editor.cues.memoryNext')}
+          aria-disabled={padsOff !== undefined || undefined}
           onClick={() => onMemoryStep(1)}
           className={STEP}
         >
@@ -303,7 +313,7 @@ export function CueDeck({
           onClick={() => {
             if (canRemoveMemory) onMemoryRemove()
           }}
-          className={`${STEP} aria-disabled:opacity-40`}
+          className={STEP}
         >
           <Tooltip label={tr('editor.cues.deleteCall')} />
           <X className="h-4 w-4" aria-hidden="true" />

@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { withCutFirstBeat } from '../../../shared/cueBeats'
 import { beatsOfDraft, type CueDraft } from '../../../shared/cueDraft'
+import { analysedOtherAudio } from '../../../shared/otherAudio'
 import { phraseCount, withPhraseCount } from '../../../shared/phraseCount'
 import type { QueuedCues, SaveCuesRequest, TrackCues } from '../../../shared/types'
 import { queuedCuesQuery, trackCuesQuery } from '../hooks/useTrackCues'
@@ -24,7 +25,8 @@ export async function phraseCountsOf(
     const read =
       client.getQueryData<TrackCues | null>(trackCuesQuery(contentId).queryKey) ??
       (await window.api.cues.trackCues(contentId).catch(() => null))
-    if (!read?.analysed) continue
+    // Counted on the grid of another master, the count says nothing of the file that plays.
+    if (!read?.analysed || analysedOtherAudio(read)) continue
     const queued =
       client.getQueryData<QueuedCues | null>(queuedCuesQuery(contentId).queryKey) ??
       (await queuedCuesQuery(contentId).queryFn())
@@ -63,7 +65,7 @@ export async function handOverSavedCues(
     reads.set(r.contentId, await window.api.cues.trackCues(r.contentId).catch(() => null))
   const saved = reqs.flatMap((r) => {
     const got = reads.get(r.contentId)
-    return got?.analysed
+    return got?.analysed && !analysedOtherAudio(got)
       ? [{ contentId: r.contentId, cues: r.wanted, grid: beatsOn(draftOf(r.contentId), got) }]
       : []
   })
