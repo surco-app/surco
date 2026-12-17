@@ -95,13 +95,19 @@ function setup(world: Partial<World> = {}, saved: { text: string | null } = { te
     busy: false,
   }
   const deps: TransferRunDeps = {
-    queue: () => ({
-      // As the real queue, a later save of a track's cues takes the place of the earlier one.
+    queue: (program) => ({
+      // As the real queue, a later save of a track's cues takes the place of the earlier one,
+      // and so does a later add of a file, but in rekordbox's ordered queue.
       enqueue: (ops) => {
         enqueued.push(ops)
         for (const op of ops) {
           const at = queued.findIndex(
-            (q) => op.kind === 'cues' && q.kind === 'cues' && q.contentId === op.contentId,
+            (q) =>
+              (op.kind === 'cues' && q.kind === 'cues' && q.contentId === op.contentId) ||
+              (program !== 'rekordbox' &&
+                op.kind === 'track' &&
+                q.kind === 'track' &&
+                q.path === op.path),
           )
           if (at === -1) queued.push(op)
           else queued[at] = op
@@ -769,9 +775,9 @@ describe('createTransferRunner', () => {
     expect(restore).toHaveBeenCalledWith('rekordbox', 'first')
   })
 
-  // The op that took the place of the DJ's carries the DJ's wish for that track too: it stays,
-  // and the rest of the transfer goes.
-  it("cancels all but the ops that took the place of the DJ's own queued change", async () => {
+  // The op that took the place of the DJ's carries the transfer's cues: left queued it would
+  // write them with nothing to undo. Cancel puts the DJ's own back instead.
+  it("cancels the whole transfer and puts back the DJ's own queued change it took the place of", async () => {
     const dj: QueueOp = {
       id: 'dj',
       kind: 'cues',
@@ -785,11 +791,53 @@ describe('createTransferRunner', () => {
     queued.push(dj)
     await runner.start(plan(), 'rekordbox')
     expect(queued).toHaveLength(2)
-    const [merged] = queued
-    await expect(runner.undo()).resolves.toEqual({ ok: true, cancelled: true, kept: 1 })
+    await expect(runner.undo()).resolves.toEqual({ ok: true, cancelled: true })
     expect(restore).not.toHaveBeenCalled()
-    expect(queued).toEqual([merged])
+    expect(queued).toEqual([dj])
     expect(runner.running()).toBe(false)
+  })
+
+  it("puts back the DJ's own queued add of a file the transfer adds too", async () => {
+    const dj: QueueOp = {
+      id: 'dj',
+      kind: 'track',
+      path: '/m/b.mp3',
+      label: 'b',
+      facts: null,
+      meta: { artist: 'dj', title: 'b' } as never,
+      wanted: [],
+      known: [],
+      stamps: {},
+      add: true,
+    }
+    const { runner, queued } = setup({ running: true })
+    queued.push(dj)
+    await runner.start(plan(), 'traktor')
+    expect(queued.map((op) => op.id)).not.toContain('dj')
+    await expect(runner.undo()).resolves.toEqual({ ok: true, cancelled: true })
+    expect(queued).toEqual([dj])
+  })
+
+  // A quit between Llevar and Cancelar still finds the DJ's op to put back.
+  it("puts back the DJ's own queued change after a relaunch", async () => {
+    const dj: QueueOp = {
+      id: 'dj',
+      kind: 'cues',
+      contentId: 'a1',
+      path: '/m/a.mp3',
+      label: 'a',
+      wanted: [],
+      fingerprint: 'fp-a',
+    }
+    const saved = { text: null as string | null }
+    const first = setup({ running: true }, saved)
+    first.queued.push(dj)
+    await first.runner.start(plan(), 'rekordbox')
+    const next = setup({ running: true }, saved)
+    next.queued.push(...first.queued)
+    await next.runner.resume()
+    await expect(next.runner.undo()).resolves.toEqual({ ok: true, cancelled: true })
+    expect(next.queued).toEqual([dj])
   })
 
   it('cancels a transfer saved by an earlier build with its merged flag', async () => {
@@ -804,7 +852,7 @@ describe('createTransferRunner', () => {
     await expect(next.runner.undo()).resolves.toEqual({ ok: true, cancelled: true })
   })
 
-  it('tells nothing was kept when no op took the place of one of the DJ', async () => {
+  it("leaves the DJ's other queued changes as they were on cancel", async () => {
     const dj: QueueOp = {
       id: 'dj',
       kind: 'cues',

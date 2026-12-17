@@ -4304,8 +4304,6 @@
       "other": "Couldn't take to {{program}}",
       "unmeasuredClock": "{{program}}'s clock isn't measured yet for these files"
     },
-    "undoFailed": "Couldn't undo",
-    "kept_one": "{{count}} stays in the queue with your changes",
-    "kept_other": "{{count}} stay in the queue with your changes"
+    "undoFailed": "Couldn't undo"
   }
 }

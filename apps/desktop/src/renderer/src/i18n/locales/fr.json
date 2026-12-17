@@ -4304,8 +4304,6 @@
       "other": "Impossible de transférer vers {{program}}",
       "unmeasuredClock": "L’horloge de {{program}} n’est pas encore mesurée pour ces fichiers"
     },
-    "undoFailed": "Impossible d’annuler",
-    "kept_one": "{{count}} reste dans la file d’attente avec tes modifications",
-    "kept_other": "{{count}} restent dans la file d’attente avec tes modifications"
+    "undoFailed": "Impossible d’annuler"
   }
 }

@@ -4304,8 +4304,6 @@
       "other": "Impossibile portare in {{program}}",
       "unmeasuredClock": "Manca la misura dell'orologio di {{program}} per questi file"
     },
-    "undoFailed": "Impossibile annullare",
-    "kept_one": "{{count}} resta in coda con le tue modifiche",
-    "kept_other": "{{count}} restano in coda con le tue modifiche"
+    "undoFailed": "Impossibile annullare"
   }
 }

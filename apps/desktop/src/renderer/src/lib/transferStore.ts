@@ -7,7 +7,7 @@ export type TransferDone = Extract<TransferEvent, { phase: 'done' }>
 // Kept outside the modal: En segundo plano closes it while main goes on reporting, and
 // opening it again shows where the transfer got to.
 export interface TransferState {
-  phase: 'idle' | 'reading' | 'waiting' | 'writing' | 'done' | 'failed' | 'cancelled'
+  phase: 'idle' | 'reading' | 'waiting' | 'writing' | 'done' | 'failed'
   from: DjProgram | null
   to: DjProgram | null
   tracks: number
@@ -17,8 +17,6 @@ export interface TransferState {
   wrote: boolean
   // The backup undo puts back exists.
   copied: boolean
-  // Cancelled, the transfer's ops that took the place of the DJ's own queued changes stayed.
-  kept: number
   // Here rather than in the modal, so App's Escape refuses to close it as the modal does.
   undoing: boolean
 }
@@ -29,7 +27,6 @@ export type TransferAction =
   | { phase: 'reading'; from: DjProgram; to: DjProgram; tracks: number }
   | { phase: 'idle' }
   | { phase: 'undoing'; on: boolean }
-  | { phase: 'cancelled'; kept: number }
 
 const IDLE_TRANSFER: TransferState = {
   phase: 'idle',
@@ -40,7 +37,6 @@ const IDLE_TRANSFER: TransferState = {
   reason: null,
   wrote: false,
   copied: false,
-  kept: 0,
   undoing: false,
 }
 
@@ -66,8 +62,6 @@ function transferReducer(s: TransferState, a: TransferAction): TransferState {
       return { ...s, phase: 'failed', reason: a.reason, wrote: a.wrote === true }
     case 'undoing':
       return { ...s, undoing: a.on }
-    case 'cancelled':
-      return { ...s, phase: 'cancelled', kept: a.kept }
   }
 }
 
@@ -108,8 +102,7 @@ export function useTransferState<T>(
 export function closeTransfer(store: TransferStore = transferStore): boolean {
   const s = store.getState()
   if (s.undoing) return false
-  if (s.phase === 'done' || s.phase === 'failed' || s.phase === 'cancelled')
-    store.dispatch({ phase: 'idle' })
+  if (s.phase === 'done' || s.phase === 'failed') store.dispatch({ phase: 'idle' })
   return true
 }
 

@@ -4304,8 +4304,6 @@
       "other": "No se pudo llevar a {{program}}",
       "unmeasuredClock": "Falta medir el reloj de {{program}} con estos ficheros"
     },
-    "undoFailed": "No se pudo deshacer",
-    "kept_one": "{{count}} se queda en la cola con tus cambios",
-    "kept_other": "{{count}} se quedan en la cola con tus cambios"
+    "undoFailed": "No se pudo deshacer"
   }
 }

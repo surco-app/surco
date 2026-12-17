@@ -251,10 +251,6 @@ export function TransferModal({
       setUndoFailed(true)
       return
     }
-    if ('kept' in r && r.kept) {
-      store.dispatch({ phase: 'cancelled', kept: r.kept })
-      return
-    }
     store.dispatch({ phase: 'idle' })
     onClose()
   }
@@ -457,16 +453,6 @@ export function TransferModal({
       </>,
     )
 
-  const cancelled = (): React.JSX.Element =>
-    frame(
-      <p role="status" className="text-section tabular-nums text-fg-muted">
-        {tr('transfer.kept', { count: state.kept })}
-      </p>,
-      <button type="button" data-testid="transfer-close" onClick={close} className={PRIMARY}>
-        {tr('transfer.close')}
-      </button>,
-    )
-
   const choose = (): React.JSX.Element =>
     frame(
       <div data-testid="transfer-summary">
@@ -509,9 +495,7 @@ export function TransferModal({
         ? done()
         : state.phase === 'failed'
           ? failed()
-          : state.phase === 'cancelled'
-            ? cancelled()
-            : progress()
+          : progress()
 
   return (
     <ModalShell

@@ -4304,8 +4304,6 @@
       "other": "Não foi possível levar para {{program}}",
       "unmeasuredClock": "Falta medir o relógio de {{program}} com estes arquivos"
     },
-    "undoFailed": "Não foi possível desfazer",
-    "kept_one": "{{count}} fica na fila com suas alterações",
-    "kept_other": "{{count}} ficam na fila com suas alterações"
+    "undoFailed": "Não foi possível desfazer"
   }
 }

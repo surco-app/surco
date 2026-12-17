@@ -4304,8 +4304,6 @@
       "other": "Übernehmen in {{program}} fehlgeschlagen",
       "unmeasuredClock": "Die Uhr von {{program}} ist für diese Dateien noch nicht gemessen"
     },
-    "undoFailed": "Rückgängig machen fehlgeschlagen",
-    "kept_one": "{{count}} bleibt mit deinen Änderungen in der Warteschlange",
-    "kept_other": "{{count}} bleiben mit deinen Änderungen in der Warteschlange"
+    "undoFailed": "Rückgängig machen fehlgeschlagen"
   }
 }

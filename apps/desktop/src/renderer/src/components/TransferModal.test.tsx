@@ -310,23 +310,6 @@ describe('TransferModal after Llevar', () => {
     expect(store.getState().phase).toBe('idle')
   })
 
-  // The DJ had queued changes on some of those tracks: they stay, and he is told so.
-  it("Cancelar tells how many stay in the queue with the DJ's own changes", async () => {
-    transfer.undo.mockResolvedValue({ ok: true, cancelled: true, kept: 2 })
-    const store = createTransferStore()
-    store.dispatch({ phase: 'reading', from: 'traktor', to: 'rekordbox', tracks: 3 })
-    store.dispatch({ phase: 'waiting', to: 'rekordbox', tracks: 3, copied: false })
-    const { onClose } = await show(PLAYLISTS, store)
-    await act(async () => fireEvent.click(screen.getByTestId('transfer-cancel')))
-    expect(onClose).not.toHaveBeenCalled()
-    expect(screen.getByTestId('transfer-modal')).toHaveTextContent(
-      '2 se quedan en la cola con tus cambios',
-    )
-    fireEvent.click(screen.getByTestId('transfer-close'))
-    expect(onClose).toHaveBeenCalled()
-    expect(store.getState().phase).toBe('idle')
-  })
-
   // main keeps the transfer going when the restore is refused, so the view stays on it.
   it('Cancelar that could not undo says so and keeps showing the transfer', async () => {
     transfer.undo.mockResolvedValue({ ok: false, reason: 'running' })

@@ -4304,8 +4304,6 @@
       "other": "{{program}} へ移せませんでした",
       "unmeasuredClock": "これらのファイルでは {{program}} のクロックがまだ測定されていません"
     },
-    "undoFailed": "元に戻せませんでした",
-    "kept_one": "{{count}} 件はあなたの変更とともにキューに残ります",
-    "kept_other": "{{count}} 件はあなたの変更とともにキューに残ります"
+    "undoFailed": "元に戻せませんでした"
   }
 }
