@@ -569,8 +569,6 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     if (!role.folder) r.made += 1
   }
 
-  // Ops that left the queue without an outcome were discarded, or written while Surco was
-  // not there to hear it; either way nothing tells they landed.
   const hearWritten = (r: Run, outcomes: OpOutcome[]): void => {
     for (const outcome of outcomes) {
       const role = r.ops[outcome.id]
@@ -581,6 +579,8 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     save(r)
   }
 
+  // Ops that left the queue without an outcome were discarded, or written while Surco was
+  // not there to hear it; either way nothing tells they landed.
   const settle = async (r: Run, outcomes: OpOutcome[]): Promise<void> => {
     goneFrom(
       r,

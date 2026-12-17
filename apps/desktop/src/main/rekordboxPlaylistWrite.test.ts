@@ -775,8 +775,6 @@ describe('editRekordboxPlaylist', () => {
   })
 })
 
-// The XML is written beside and renamed over. A rename that fails left the half-step file
-// in rekordbox's folder for good.
 // Undoing a failed op of a batch of thousands trims what the op added to the draft; the
 // entries from before it must all stay, in their order, or a later op would miss a playlist
 // the batch already made or an entry it already inserted.
@@ -801,6 +799,8 @@ describe('keepFirst', () => {
   })
 })
 
+// The XML is written beside and renamed over. A rename that fails left the half-step file
+// in rekordbox's folder for good.
 describe('replaceFile', () => {
   // The temp file is born with the default mode, so renaming it over silently changed the
   // permissions the user (or rekordbox) had set on their own file.
