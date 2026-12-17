@@ -87,6 +87,7 @@ function setup(world: Partial<World> = {}, saved: { text: string | null } = { te
   const restore = vi.fn<TransferRunDeps['restore']>(async () => ({ ok: true }))
   let ids = 0
   let made = 0
+  const batch: { writing: Promise<void> } = { writing: Promise.resolve() }
   const deps: TransferRunDeps = {
     queue: () => ({
       enqueue: (ops) => {
@@ -98,6 +99,7 @@ function setup(world: Partial<World> = {}, saved: { text: string | null } = { te
         const at = queued.findIndex((op) => op.id === id)
         if (at !== -1) queued.splice(at, 1)
       },
+      settled: () => batch.writing,
       applyQuietly,
       hold,
     }),
@@ -169,7 +171,20 @@ function setup(world: Partial<World> = {}, saved: { text: string | null } = { te
     }
     await runner.settled(program, result)
   }
-  return { runner, deps, w, queued, enqueued, events, hold, applyQuietly, begin, restore, apply }
+  return {
+    runner,
+    deps,
+    w,
+    queued,
+    enqueued,
+    events,
+    hold,
+    applyQuietly,
+    begin,
+    restore,
+    apply,
+    batch,
+  }
 }
 
 const edits = (ops: QueueOp[]): RekordboxPlaylistEdit[] =>
@@ -594,6 +609,60 @@ describe('createTransferRunner', () => {
     await expect(runner.undo()).resolves.toEqual({ ok: true, cancelled: true })
     expect(restore).not.toHaveBeenCalled()
     expect(JSON.parse(saved.text ?? '{}').run).toBeNull()
+  })
+
+  it('waits for a batch being written before telling whether undo cancels or restores', async () => {
+    const { runner, queued, restore, batch } = setup({ copies: [copyAt('first', 2000)] })
+    await runner.start(plan(), 'rekordbox')
+    let land = () => {}
+    batch.writing = new Promise((resolve) => {
+      land = resolve
+    })
+    const undone = runner.undo()
+    await Promise.resolve()
+    queued.splice(0)
+    land()
+    await expect(undone).resolves.toEqual({ ok: true })
+    expect(restore).toHaveBeenCalledWith('rekordbox', 'first')
+  })
+
+  it("does not cancel when an op of the transfer took the place of the DJ's own queued change", async () => {
+    const dj: QueueOp = {
+      id: 'dj',
+      kind: 'cues',
+      contentId: 'a1',
+      path: '/m/a.mp3',
+      label: 'a',
+      wanted: [],
+      fingerprint: 'fp-a',
+    }
+    const { runner, queued, restore } = setup({ running: true })
+    queued.push(dj)
+    await runner.start(plan(), 'rekordbox')
+    await expect(runner.undo()).resolves.toEqual({ ok: false, reason: 'not-found' })
+    expect(restore).not.toHaveBeenCalled()
+    expect(queued.map((op) => op.id)).toContain('dj')
+    expect(queued).toHaveLength(3)
+  })
+
+  it('cancels a transfer whose pass 1 left the queue unwritten when no copy was ever taken', async () => {
+    const saved = { text: null as string | null }
+    const { runner, queued, hold, restore } = setup({}, saved)
+    await runner.start(plan(), 'rekordbox')
+    queued.splice(0)
+    await expect(runner.undo()).resolves.toEqual({ ok: true, cancelled: true })
+    expect(restore).not.toHaveBeenCalled()
+    expect(hold).toHaveBeenLastCalledWith(false)
+    expect(JSON.parse(saved.text ?? '{}').run).toBeNull()
+  })
+
+  // Its copy pruned by later ones, a transfer that wrote cannot be undone, nor called cancelled.
+  it('answers not-found, not cancelled, for a transfer that wrote once its copy is gone', async () => {
+    const { runner, apply, queued } = setup()
+    await runner.start(plan(), 'rekordbox')
+    await apply('rekordbox')
+    await expect(runner.undo()).resolves.toEqual({ ok: false, reason: 'not-found' })
+    expect(queued).toHaveLength(1)
   })
 
   it('takes the waiting ops of a transfer under way out of the queue before restoring', async () => {

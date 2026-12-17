@@ -9,7 +9,12 @@ import type { CueReader } from './cueSource'
 import type { TracksIn } from './libraryFileUse'
 import type { ContentFacts } from './rekordboxContentAdd'
 import type { RekordboxMeta } from './rekordboxMetadata'
-import type { QueueApply, QueueStore, RekordboxQueue } from './rekordboxQueue'
+import {
+  type QueueApply,
+  type QueueStore,
+  keyOf as queueKeyOf,
+  type RekordboxQueue,
+} from './rekordboxQueue'
 import type { CuesOp, EditOp, OpOutcome, QueueOp, TrackOp } from './rekordboxQueueOps'
 import { stillWaiting } from './rekordboxQueueWatch'
 
@@ -32,7 +37,10 @@ export type TransferEvent =
 export type TransferUndo = RestoreResult | { ok: true; cancelled: true }
 
 export interface TransferRunDeps {
-  queue: (program: DjProgram) => Pick<RekordboxQueue, 'enqueue' | 'queuedOps' | 'drop'> & {
+  queue: (program: DjProgram) => Pick<
+    RekordboxQueue,
+    'enqueue' | 'queuedOps' | 'drop' | 'settled'
+  > & {
     applyQuietly: () => void
     hold: (on: boolean) => void
   }
@@ -87,6 +95,10 @@ interface Run {
   unheard?: Role[]
   // The ops pass 1 queued: while all of them still wait, nothing has been written.
   first?: string[]
+  // An op of the transfer took the place of one already queued for the same track, so
+  // dropping it would drop the DJ's own change too.
+  merged?: true
+  wrote?: true
   // Travelling playlists the destination already held with nothing to replace them, so one
   // found there afterwards is not taken as made.
   there?: string[]
@@ -305,6 +317,8 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     save(r)
     holdFor(r.to)
     const queue = deps.queue(r.to)
+    const waiting = new Set(queue.queuedOps().map(queueKeyOf))
+    if (ops.some((op) => waiting.has(queueKeyOf(op)))) r.merged = true
     queue.enqueue(ops)
     await tell(r.to)
     queue.applyQuietly()
@@ -351,6 +365,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
 
   const record = (r: Run, role: Role, outcome: OpOutcome | undefined): void => {
     const applied = outcome?.applied === true
+    if (applied) r.wrote = true
     // Whether a new track landed is read again in pass 2, and a playlist op in the tree.
     if (!outcome && (role.kind === 'delete' || role.kind === 'create')) {
       r.unheard = [...(r.unheard ?? []), role]
@@ -469,6 +484,9 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     undo: () =>
       turn(async (): Promise<TransferUndo> => {
         const pending = run
+        // A batch being written still lists its ops as queued: wait for it to land or be
+        // refused, so a write under way is never taken for one that has not begun.
+        if (pending) await deps.queue(pending.to).settled()
         // Taken out of the queue first, so what waits cannot land on the copy put back.
         const end = (r: Run): void => {
           const queue = deps.queue(r.to)
@@ -478,18 +496,19 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
           save(null)
           release(r.to)
         }
-        if (pending?.step === 0 && pending.first) {
+        const cancel = (r: Run): TransferUndo => {
+          end(r)
+          last = null
+          return { ok: true, cancelled: true }
+        }
+        if (pending?.step === 0 && pending.first && !pending.merged) {
           const queued = new Set(
             deps
               .queue(pending.to)
               .queuedOps()
               .map((op) => op.id),
           )
-          if (pending.first.every((id) => queued.has(id))) {
-            end(pending)
-            last = null
-            return { ok: true, cancelled: true }
-          }
+          if (pending.first.every((id) => queued.has(id))) return cancel(pending)
         }
         const of = pending ?? last
         if (!of) return { ok: false, reason: 'not-found' }
@@ -498,7 +517,11 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
         const [copy] = (await deps.copies(of.to))
           .filter((c) => c.takenAt >= of.startedAt)
           .sort((a, b) => a.takenAt - b.takenAt)
-        if (!copy) return { ok: false, reason: 'not-found' }
+        if (!copy) {
+          // Ops dropped from the queue unwritten: nothing landed and nothing waits on a copy.
+          if (pending && !pending.wrote && !pending.merged) return cancel(pending)
+          return { ok: false, reason: 'not-found' }
+        }
         if (pending) end(pending)
         return deps.restore(of.to, copy.id)
       }),
