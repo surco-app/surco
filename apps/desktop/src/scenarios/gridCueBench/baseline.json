@@ -10219,26 +10219,18 @@
       },
       "grid": {
         "single-batch": {
-          "barKept": false,
+          "barKept": null,
           "before": "partial",
-          "errorAfterMs": {
-            "max": 216.35,
-            "p50": 205.4,
-            "p90": 214.21
-          },
+          "errorAfterMs": null,
           "errorBeforeMs": {
             "max": 191.87,
             "p50": 81.11,
             "p90": 191.87
           },
-          "jumpAfterMs": 0.77,
+          "jumpAfterMs": null,
           "jumpBeforeMs": 0.87,
           "kept": true,
-          "missAfterMs": {
-            "max": 216.28,
-            "p50": 205.4,
-            "p90": 214.23
-          },
+          "missAfterMs": null,
           "missBeforeMs": {
             "max": 191.87,
             "p50": 81.11,
@@ -10259,31 +10251,23 @@
               "spreadP90Ms": 96.54
             }
           },
-          "review": "cueJump",
+          "review": "noBetter",
           "savedWorse": false,
           "secondPassMoves": false
         },
         "single-editor-0": {
-          "barKept": false,
+          "barKept": null,
           "before": "partial",
-          "errorAfterMs": {
-            "max": 216.35,
-            "p50": 205.4,
-            "p90": 214.21
-          },
+          "errorAfterMs": null,
           "errorBeforeMs": {
             "max": 191.87,
             "p50": 81.11,
             "p90": 191.87
           },
-          "jumpAfterMs": 0.77,
+          "jumpAfterMs": null,
           "jumpBeforeMs": 0.87,
           "kept": true,
-          "missAfterMs": {
-            "max": 216.28,
-            "p50": 205.4,
-            "p90": 214.23
-          },
+          "missAfterMs": null,
           "missBeforeMs": {
             "max": 191.87,
             "p50": 81.11,
@@ -10304,7 +10288,7 @@
               "spreadP90Ms": 96.54
             }
           },
-          "review": "cueJump",
+          "review": "noBetter",
           "savedWorse": false,
           "secondPassMoves": false
         },
