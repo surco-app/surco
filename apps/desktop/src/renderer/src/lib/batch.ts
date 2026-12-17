@@ -104,7 +104,10 @@ export function convertGate(
   libraryIndex: AppleMusicIndex | null = null,
   again = false,
 ): ConvertGate {
-  const mixed = tracks.length > 1 && selectionReplaceMode(libraryIndex, tracks) === 'mixed'
+  // Only loose tracks replace a library copy or are added: a library track is updated where it
+  // is, and matching it by title to another entry (a song Music holds twice) held it back.
+  const loose = tracks.filter((t) => !isLibraryRow(t))
+  const mixed = loose.length > 1 && selectionReplaceMode(libraryIndex, loose) === 'mixed'
   return {
     ready: mixed
       ? []
