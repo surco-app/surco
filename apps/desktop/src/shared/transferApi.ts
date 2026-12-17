@@ -8,8 +8,7 @@ export const TRANSFER_UNDO = 'transfer:undo'
 export const TRANSFER_EVENT = 'transfer:event'
 
 export type TransferEvent =
-  | { phase: 'waiting'; to: DjProgram }
-  | { phase: 'writing'; to: DjProgram }
+  | { phase: 'waiting' | 'writing'; to: DjProgram; from?: DjProgram; tracks: number }
   | {
       phase: 'done'
       to: DjProgram

@@ -44,7 +44,7 @@ export interface TransferRunDeps {
 
 export interface TransferRunner {
   // busy: another transfer has not finished, and starting would lose its pass 2.
-  start(plan: TransferPlan, to: DjProgram): Promise<'started' | 'busy'>
+  start(plan: TransferPlan, to: DjProgram, from?: DjProgram): Promise<'started' | 'busy'>
   // What start would answer busy to, told without waiting for a turn.
   running(): boolean
   // On app start: carries on with a transfer a quit left halfway.
@@ -72,6 +72,9 @@ type Role =
 // step 2 + d creates the folders and playlists d levels deep.
 interface Run {
   to: DjProgram
+  // Told with every step, so a window reopened after a relaunch shows the real numbers.
+  from?: DjProgram
+  total?: number
   startedAt: number
   step: number
   ops: Record<string, Role>
@@ -291,8 +294,13 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     return ops
   }
 
-  const tell = async (to: DjProgram): Promise<void> =>
-    deps.emit({ phase: (await deps.isRunning(to)) ? 'waiting' : 'writing', to })
+  const tell = async (r: Run): Promise<void> =>
+    deps.emit({
+      phase: (await deps.isRunning(r.to)) ? 'waiting' : 'writing',
+      to: r.to,
+      ...(r.from ? { from: r.from } : {}),
+      tracks: r.total ?? 0,
+    })
 
   // Whatever moment took it, as the queue pill or a cue save open their own: the oldest copy
   // since the start predates every write of the transfer.
@@ -412,7 +420,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     const still = new Set(queue.queuedOps().map((op) => op.id))
     const merged = alike.filter((op) => !still.has(waiting.get(queueKeyOf(op)) ?? ''))
     if (merged.length > 0) r.merged = [...(r.merged ?? []), ...merged.map((op) => op.id)]
-    await tell(r.to)
+    await tell(r)
     queue.applyQuietly()
   }
 
@@ -517,13 +525,15 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
 
   return {
     running: () => (run ?? load()) !== null,
-    start: (plan, to) =>
+    start: (plan, to, from) =>
       turn(async () => {
         if (run ?? load()) return 'busy'
         dropped = false
         holdFor(to)
         const r: Run = {
           to,
+          ...(from ? { from } : {}),
+          total: plan.counts.tracks,
           startedAt: now(),
           step: 0,
           ops: {},
@@ -576,7 +586,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
             .map((op) => op.id),
         )
         if (Object.keys(r.ops).some((id) => queued.has(id))) {
-          await tell(r.to)
+          await tell(r)
           deps.queue(r.to).applyQuietly()
           return
         }

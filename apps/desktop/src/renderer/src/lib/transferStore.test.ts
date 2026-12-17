@@ -32,11 +32,23 @@ describe('transferStore', () => {
     const store = createTransferStore()
     const off = connectTransferFeed(store)
     store.dispatch({ phase: 'reading', from: 'traktor', to: 'rekordbox', tracks: 3 })
-    emit({ phase: 'waiting', to: 'rekordbox' })
+    emit({ phase: 'waiting', to: 'rekordbox', tracks: 3 })
     expect(store.getState()).toMatchObject({ phase: 'waiting', from: 'traktor', tracks: 3 })
     emit(DONE)
     expect(store.getState()).toMatchObject({ phase: 'done', from: 'traktor', done: DONE })
     off()
+  })
+
+  // After a relaunch main carries on a transfer the window never started.
+  it('takes the counts from main when the window did not start the transfer', () => {
+    const store = createTransferStore()
+    store.dispatch({ phase: 'waiting', to: 'rekordbox', from: 'traktor', tracks: 8012 })
+    expect(store.getState()).toMatchObject({
+      phase: 'waiting',
+      from: 'traktor',
+      to: 'rekordbox',
+      tracks: 8012,
+    })
   })
 
   // Only the phase matters to the modal's frame; an event that keeps it must not re-render it.
@@ -51,7 +63,7 @@ describe('transferStore', () => {
     const before = renders.mock.calls.length
     act(() => store.dispatch({ phase: 'reading', from: 'traktor', to: 'rekordbox', tracks: 4 }))
     expect(renders.mock.calls.length).toBe(before)
-    act(() => store.dispatch({ phase: 'waiting', to: 'rekordbox' }))
+    act(() => store.dispatch({ phase: 'waiting', to: 'rekordbox', tracks: 4 }))
     expect(renders.mock.calls.length).toBe(before + 1)
   })
 })

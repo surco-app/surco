@@ -111,7 +111,12 @@ describe('registerTransferIpc', () => {
     const { broadcast } = setup()
     reads.plan.mockResolvedValue(planOf('a1'))
     await handlerFor('transfer:start')({}, REQ)
-    expect(broadcast).toHaveBeenCalledWith('transfer:event', { phase: 'waiting', to: 'rekordbox' })
+    expect(broadcast).toHaveBeenCalledWith('transfer:event', {
+      phase: 'waiting',
+      to: 'rekordbox',
+      from: REQ.from,
+      tracks: 1,
+    })
   })
 
   it('answers what the libraries could not tell as an error, not a plan', async () => {

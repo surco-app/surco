@@ -234,7 +234,7 @@ describe('createTransferRunner', () => {
       gridFingerprint: 'grid-a',
     })
     expect(applyQuietly).toHaveBeenCalled()
-    expect(events).toEqual([{ phase: 'writing', to: 'rekordbox' }])
+    expect(events).toEqual([{ phase: 'writing', to: 'rekordbox', tracks: 2 }])
   })
 
   it('adds through the libraryTrackOps shape, without rekordbox facts, in the other programs', async () => {
@@ -250,7 +250,7 @@ describe('createTransferRunner', () => {
   it('pass 2 waits for pass 1 to be applied', async () => {
     const { runner, enqueued, apply, events, w } = setup({ running: true })
     await runner.start(plan(), 'engine')
-    expect(events).toEqual([{ phase: 'waiting', to: 'engine' }])
+    expect(events).toEqual([{ phase: 'waiting', to: 'engine', tracks: 2 }])
     await runner.settled('engine', { status: 'refused', reason: 'rekordbox-running' })
     await runner.settled('rekordbox', {
       status: 'applied',
@@ -261,7 +261,7 @@ describe('createTransferRunner', () => {
       outcomes: [],
     })
     expect(enqueued).toHaveLength(1)
-    expect(events).toEqual([{ phase: 'waiting', to: 'engine' }])
+    expect(events).toEqual([{ phase: 'waiting', to: 'engine', tracks: 2 }])
     w.running = false
     await apply('engine')
     expect(enqueued).toHaveLength(2)
@@ -320,7 +320,7 @@ describe('createTransferRunner', () => {
       outcomes: [],
     })
     expect(enqueued).toHaveLength(1)
-    expect(events).toEqual([{ phase: 'writing', to: 'rekordbox' }])
+    expect(events).toEqual([{ phase: 'writing', to: 'rekordbox', tracks: 2 }])
   })
 
   it('leaves nothing to carry on at the next start once pass 2 could not read the library', async () => {
@@ -444,7 +444,7 @@ describe('createTransferRunner', () => {
     expect(next.hold).toHaveBeenCalledWith(true)
     expect(next.begin).toHaveBeenCalledWith('transfer', ['rekordbox'])
     expect(next.applyQuietly).toHaveBeenCalled()
-    expect(next.events).toEqual([{ phase: 'writing', to: 'rekordbox' }])
+    expect(next.events).toEqual([{ phase: 'writing', to: 'rekordbox', tracks: 2 }])
     await next.apply('rekordbox')
     expect(next.enqueued[0]).toEqual([
       expect.objectContaining({ kind: 'cues', contentId: 'new-/m/b.mp3', path: '/m/b.mp3' }),
@@ -458,6 +458,17 @@ describe('createTransferRunner', () => {
     expect(after.hold).not.toHaveBeenCalled()
   })
 
+  // Reopened after a relaunch, the window has no reading of its own to take the numbers from.
+  it('tells where it goes from and how many tracks on the next start', async () => {
+    const saved = { text: null as string | null }
+    const first = setup({ running: true }, saved)
+    await first.runner.start(plan(), 'rekordbox', 'traktor')
+    const next = setup({ library: first.w.library, running: true }, saved)
+    next.queued.push(...first.queued)
+    await next.runner.resume()
+    expect(next.events).toEqual([{ phase: 'waiting', to: 'rekordbox', from: 'traktor', tracks: 2 }])
+  })
+
   it('on the next start waits for pass 2 when its ops were queued before the quit', async () => {
     const saved = { text: null as string | null }
     const first = setup({}, saved)
@@ -467,7 +478,7 @@ describe('createTransferRunner', () => {
     next.queued.push(...first.queued)
     await next.runner.resume()
     expect(next.enqueued).toHaveLength(0)
-    expect(next.events).toEqual([{ phase: 'waiting', to: 'rekordbox' }])
+    expect(next.events).toEqual([{ phase: 'waiting', to: 'rekordbox', tracks: 2 }])
     next.w.running = false
     await next.apply('rekordbox')
     expect(next.events.at(-1)).toMatchObject({ phase: 'done', tracks: 2, refused: [] })
@@ -562,7 +573,7 @@ describe('createTransferRunner', () => {
     expect(hold).toHaveBeenLastCalledWith(false)
     expect(JSON.parse(saved.text ?? '{}').run).toBeNull()
     await expect(runner.start(plan(), 'rekordbox')).resolves.toBe('started')
-    expect(events.at(-1)).toEqual({ phase: 'waiting', to: 'rekordbox' })
+    expect(events.at(-1)).toEqual({ phase: 'waiting', to: 'rekordbox', tracks: 2 })
   })
 
   // One save and one broadcast for thousands of ops, and a force-quit while they go cannot

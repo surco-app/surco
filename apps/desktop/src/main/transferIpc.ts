@@ -47,7 +47,7 @@ export function registerTransferIpc(host: TransferIpcHost): TransferRunner {
       } catch (err) {
         return { ok: false, reason: messageOf(err) }
       }
-      return (await runner.start(plan, req.to)) === 'busy'
+      return (await runner.start(plan, req.to, req.from)) === 'busy'
         ? { ok: false, reason: 'busy' }
         : { ok: true }
     },
