@@ -3780,11 +3780,12 @@ vista previa se dibujan en contorno del color del cue, nunca rellenas (`CueWave.
 **Auto marcar** (nuevo en v1.10.0). Propone dónde rompe la pista a partir del análisis de
 rekordbox y la rejilla, y dibuja
 lo que pondría el flujo. Las propuestas viven en la misma caja que el botón «Auto marcar», igual
-plegado y a pantalla completa: el destello con la cifra, «Quitar propuestas» (✕, primero y el
-más grande, porque se quitan más de las que se añaden) y «Aceptar» (✓ relleno), con cuántas son
+plegado y a pantalla completa: el destello con la cifra, «Aceptar» (✓ relleno, primero y el más
+grande, porque se deshace con ⌘Z) y «Quitar propuestas» (✕ tenue y menor, porque no se deshace;
+quitar de una en una es el ✕ grande de cada etiqueta en la onda), con cuántas son
 seguras y cuántas dudosas en el tooltip de la cifra (`cues-auto-review`, `cues-auto-box`,
 `CuesSection.tsx`). La caja mide desde el primer momento lo que su estado más ancho, la palabra o
-las propuestas, así que ni llegar ni aceptarlas ni quitarlas mueve «Cuadrar» ni la onda; antes,
+las propuestas, así que ni llegar ni aceptarlas ni quitarlas mueve «Cuadrar» ni la onda; sin propuestas, el botón llena la caja (`AUTO_BOX`, `flowPickerRoom.ts`); antes,
 plegado, tenían una barra propia encima de las ondas que bajaba la onda 36 px. Mientras lee la
 pista el botón conserva su palabra y su peso, sin atenuarse, y el destello late. Se aceptan con Intro,
 todas o de una en una. Desde v1.44.0 aceptar solo coloca los cues propuestos y no guarda

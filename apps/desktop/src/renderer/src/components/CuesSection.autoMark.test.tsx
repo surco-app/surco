@@ -24,7 +24,7 @@ import { installApi } from '../test/api'
 import { saveAllItem } from '../test/cueSaveAll'
 import { hoverTooltip } from '../test/tooltip'
 import { CuesSection } from './CuesSection'
-import { FLOW_PICKER_ROOM } from './flowPickerRoom'
+import { AUTO_BOX, FLOW_PICKER_ROOM } from './flowPickerRoom'
 
 const recordCueEdits = vi.hoisted(() => vi.fn())
 vi.mock('../lib/cueTasteEdits', () => ({ recordCueEdits }))
@@ -386,28 +386,35 @@ describe('Auto marcar', () => {
     )
   })
 
-  // The DJ removes more suggestions than they accept: remove comes first and is the larger of
-  // the two, in both editors, so the one pressed most is the easiest to hit.
+  // Remove-all cannot be undone and accept can (⌘Z), so accept comes first and is the larger
+  // target, the answer Return gives; remove-all comes after it and is the smaller, and the
+  // keyboard reaches them in that order, the document's.
   it.each([
     ['folded', async () => {}, ['h-6', 'w-6'], ['h-5', 'w-5']],
     ['full screen', async () => openFull(), ['h-8', 'w-8'], ['h-7', 'w-7']],
-  ])('puts remove before accept and makes it the larger, %s', async (_, layout, big, small) => {
-    setup()
-    await ready()
-    await layout()
-    await autoMark()
-    const remove = screen.getByTestId('cues-auto-discard')
-    const accept = screen.getByTestId('cues-auto-accept')
-    expect(remove.compareDocumentPosition(accept) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(remove).toHaveClass(...big)
-    expect(accept).toHaveClass(...small)
-  })
+  ])(
+    'puts accept before remove-all and keeps remove-all the smaller, %s',
+    async (_, layout, big, small) => {
+      setup()
+      await ready()
+      await layout()
+      await autoMark()
+      const remove = screen.getByTestId('cues-auto-discard')
+      const accept = screen.getByTestId('cues-auto-accept')
+      expect(accept.compareDocumentPosition(remove) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(accept).toHaveClass(...big)
+      expect(remove).toHaveClass(...small)
+      expect(accept).not.toHaveAttribute('tabindex')
+      expect(remove).not.toHaveAttribute('tabindex')
+    },
+  )
 
-  // The box is as wide as its widest state from the first paint, so neither the suggestions
-  // coming, nor accepting or removing them, moves Cuadrar beside it or anything below.
+  // The box keeps the width of its widest state from the first paint, so neither the
+  // suggestions coming, nor accepting or removing them, moves Cuadrar beside it or anything
+  // below; and Auto mark fills it, idle or reading, so no empty strip is left before Cuadrar.
   it.each([
-    ['folded', async () => {}, 'min-w-[124px]'],
-    ['full screen', async () => openFull(), 'min-w-[144px]'],
+    ['folded', async () => {}, AUTO_BOX.folded],
+    ['full screen', async () => openFull(), AUTO_BOX.full],
   ])(
     'keeps Auto mark’s box the same idle, with suggestions and once they are answered, %s',
     async (_, layout, least) => {
@@ -416,8 +423,7 @@ describe('Auto marcar', () => {
       await layout()
       await wordsLoaded()
       const box = () => screen.getByTestId('cues-auto-box')
-      const shown = box().className
-      expect(box()).toHaveClass('grid', 'shrink-0', least)
+      expect(box().style.minWidth).toBe(`${least}px`)
       expect(screen.getByTestId('cues-auto-sizer')).toHaveTextContent('Auto mark')
       expect(screen.getByTestId('cues-auto-sizer')).toHaveAttribute('aria-hidden', 'true')
       expect(screen.getByTestId('cues-auto-sizer')).toHaveClass('invisible')
@@ -426,11 +432,12 @@ describe('Auto marcar', () => {
         if (!screen.queryByTestId('cues-auto-review')) fireEvent.click(autoButton())
         expect(await screen.findByTestId('cues-auto-review')).toBeInTheDocument()
         expect(box()).toContainElement(screen.getByTestId('cues-auto-review'))
-        expect(box().className).toBe(shown)
+        expect(box().style.minWidth).toBe(`${least}px`)
         expect(screen.queryByTestId('cues-bars-layer')?.innerHTML).toBe(bars)
         fireEvent.click(screen.getByTestId(testid))
         expect(box()).toContainElement(autoButton())
-        expect(box().className).toBe(shown)
+        expect(autoButton()).toHaveClass('w-full')
+        expect(box().style.minWidth).toBe(`${least}px`)
         expect(screen.queryByTestId('cues-bars-layer')?.innerHTML).toBe(bars)
       }
       await answer('cues-auto-discard')

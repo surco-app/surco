@@ -214,7 +214,7 @@ import { CuesSkeleton, STRIP_ROW_HEIGHT } from './CuesSkeleton'
 import { CueWave } from './CueWave'
 import { CueWaveDetail, CueZoom } from './CueWaveDetail'
 import { flowOption } from './FlowRow'
-import { FLOW_PICKER_ROOM } from './flowPickerRoom'
+import { AUTO_BOX, FLOW_PICKER_ROOM } from './flowPickerRoom'
 import { GridFitControl } from './GridFitControl'
 import { GridReviewNotice } from './GridReviewNotice'
 import { ReplacedNotice, ReplacedPill, ReplacedReason } from './ReplacedPill'
@@ -2748,9 +2748,10 @@ function Editing({
       </svg>
     </button>
   )
-  // Remove and accept share Auto mark's box with the count. The DJ removes more suggestions
-  // than they accept, so remove comes first and is the larger target; accept keeps its fill as
-  // the answer Return gives.
+  // Accept and remove-all share Auto mark's box with the count. Accept can be undone with ⌘Z
+  // and remove-all cannot, so accept comes first and is the larger target, keeping its fill as
+  // the answer Return gives; remove-all follows, smaller and dim. Removing one at a time is the
+  // larger ✕ on each suggestion's own label on the wave.
   const autoAccept = (
     <button
       type="button"
@@ -2763,7 +2764,7 @@ function Editing({
         focusEditor()
       }}
       className={`press relative flex shrink-0 items-center justify-center rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] aria-disabled:cursor-default aria-disabled:opacity-40 aria-disabled:hover:bg-[var(--color-accent)] ${
-        maximized ? 'h-7 w-7' : 'h-5 w-5'
+        maximized ? 'h-8 w-8' : 'h-6 w-6'
       }`}
     >
       <Tooltip
@@ -2797,8 +2798,8 @@ function Editing({
       data-testid="cues-auto-discard"
       aria-label={discardLabel}
       onClick={discardProposals}
-      className={`press flex shrink-0 items-center justify-center text-fg hover:bg-[var(--color-hover)] ${
-        maximized ? 'h-8 w-8 rounded-lg' : 'h-6 w-6 rounded-md'
+      className={`press flex shrink-0 items-center justify-center text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg ${
+        maximized ? 'h-7 w-7 rounded-lg' : 'h-5 w-5 rounded-md'
       }`}
     >
       <Tooltip label={discardLabel} />
@@ -2844,8 +2845,8 @@ function Editing({
         </span>
       )}
       <span className="flex items-center gap-1">
-        {autoDiscard}
         {autoAccept}
+        {autoDiscard}
       </span>
       {autoGridToggle}
     </div>
@@ -2866,7 +2867,7 @@ function Editing({
       // draw their controls; the folded row keeps the fill. Reading, it takes no press and keeps
       // its word and its weight, its spark breathing as Cuadrar's bars do: dim says it cannot
       // be used.
-      className={`press relative flex items-center justify-center gap-1.5 whitespace-nowrap text-xs font-semibold [&:disabled:not([aria-busy=true])]:opacity-40 ${
+      className={`press relative flex w-full items-center justify-center gap-1.5 whitespace-nowrap text-xs font-semibold [&:disabled:not([aria-busy=true])]:opacity-40 ${
         maximized
           ? 'text-[var(--color-accent)] hover:bg-[var(--color-hover)] disabled:hover:bg-transparent'
           : 'bg-[var(--color-accent-soft)] text-fg hover:bg-[var(--color-accent-soft-hover)] hover:text-[var(--color-on-row-selected)] disabled:hover:bg-[var(--color-accent-soft)] disabled:hover:text-fg'
@@ -2884,16 +2885,15 @@ function Editing({
     </button>
   )
   // One box for Auto mark's three states, as wide as the widest from the first paint: the
-  // word (the invisible sizer, as long as each language makes it) or the count with remove,
-  // accept and the grid toggle (its least width). Neither the suggestions coming nor their
-  // answer moves Cuadrar beside it, and folded no bar over the waves comes and goes with them.
-  // The least widths add up the parts: 124 folded (8 + 33 for the spark and two figures, 24
-  // remove, 20 accept, 24 the toggle, three gaps of 4) and 144 in full screen (12 + 33 + 32 +
-  // 28 + 24 + 12); Catalan's word, 175 folded, is still the widest (flowPickerRoom.test.ts).
+  // word (the invisible sizer, as long as each language makes it) or the suggestions, whose
+  // least width is AUTO_BOX. Neither the suggestions coming nor their answer moves Cuadrar
+  // beside it, and folded no bar over the waves comes and goes with them. Idle or reading, Auto
+  // mark fills the box, so no empty strip is left before Cuadrar.
   const autoBox = (
     <span
       data-testid="cues-auto-box"
-      className={`grid shrink-0 ${maximized ? 'min-w-[144px]' : 'min-w-[124px]'}`}
+      style={{ minWidth: maximized ? AUTO_BOX.full : AUTO_BOX.folded }}
+      className="grid shrink-0"
     >
       <span
         data-testid="cues-auto-sizer"
