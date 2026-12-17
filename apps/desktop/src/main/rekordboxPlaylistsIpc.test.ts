@@ -868,9 +868,10 @@ describe('rekordboxEdit', () => {
   })
 
   // The edit writes the whole queue, which may go in several writes: when a later one fails,
-  // what the earlier ones put in reaches the window and everything that hears the queue, as
-  // it would from the queue itself, without a second notice of the refusal the edit answers.
-  it('tells what earlier writes of a failed batch put in, and answers the refusal for its own edit', async () => {
+  // what the earlier ones put in reaches the window with the refusal of the rest in one
+  // notice, as from the queue itself, and the edit's refusal says it was told there. Its own
+  // line would say nothing changed and cover the one that says what went in.
+  it('tells what earlier writes of a failed batch put in with the refusal of the rest, and answers its edit as told', async () => {
     const path = join(await mkdtemp(join(tmpdir(), 'surco-rbipc-')), 'master.db')
     writeRekordboxPlaylistFixture(path, { ...ORGANISE_FIXTURE, xml: true })
     const applyNew = vi.fn<RekordboxQueue['applyNew']>(
@@ -899,11 +900,11 @@ describe('rekordboxEdit', () => {
     expect(await save({ kind: 'rename', playlistId: '3000', name: 'House 26' })).toEqual({
       applied: false,
       reason: 'write-failed',
+      told: true,
     })
     expect(onApplied).toHaveBeenCalledWith({
       status: 'refused',
       reason: 'write-failed',
-      quiet: true,
       applied: expect.objectContaining({
         tracks: 1,
         written: [{ path: '/m/a.wav', wanted: [] }],
@@ -911,6 +912,39 @@ describe('rekordboxEdit', () => {
       }),
     })
     expect(queue.drop).toHaveBeenCalledWith(applyNew.mock.calls[0][0][0].id)
+  })
+
+  it('answers the refusal itself when earlier writes of a failed batch put in only what the window is not told', async () => {
+    const path = join(await mkdtemp(join(tmpdir(), 'surco-rbipc-')), 'master.db')
+    writeRekordboxPlaylistFixture(path, { ...ORGANISE_FIXTURE, xml: true })
+    const queue = {
+      applyNew: vi.fn<RekordboxQueue['applyNew']>(
+        async (): Promise<QueueApply> => ({
+          status: 'refused',
+          reason: 'write-failed',
+          applied: {
+            status: 'applied',
+            tracks: 1,
+            analysed: 1,
+            changes: 0,
+            notices: [],
+            written: [],
+            outcomes: [{ id: 'a', applied: true, notices: [] }],
+          },
+        }),
+      ),
+      drop: vi.fn(),
+      outcomeOf: vi.fn(),
+      queuedOps: () => [],
+      busy: () => false,
+    }
+    const onApplied = vi.fn()
+    register(() => path, { isRunning: async () => false, queue, onApplied })
+    expect(await save({ kind: 'rename', playlistId: '3000', name: 'House 26' })).toEqual({
+      applied: false,
+      reason: 'write-failed',
+    })
+    expect(onApplied).toHaveBeenCalledWith(expect.objectContaining({ quiet: true }))
   })
 
   it('answers its own edit as written when an earlier write of a failed batch put it in', async () => {

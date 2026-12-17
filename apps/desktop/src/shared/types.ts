@@ -1413,7 +1413,9 @@ export interface PlaylistAddReport {
 
 export type RekordboxEditResult =
   | { applied: true; createdId?: string; report?: PlaylistAddReport }
-  | { applied: false; reason: RekordboxEditRefusal; report?: PlaylistAddReport }
+  // told: the refusal reached the window in the queue's notice of what earlier writes of the
+  // same batch put in, so the edit says nothing of its own.
+  | { applied: false; reason: RekordboxEditRefusal; report?: PlaylistAddReport; told?: true }
   | { applied: false; queued: true; opId: string }
 
 export interface QueuedCreate {

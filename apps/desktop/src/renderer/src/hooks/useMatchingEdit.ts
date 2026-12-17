@@ -3,7 +3,7 @@ import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { RekordboxEditResult } from '../../../shared/types'
 import { announceAppliesLater, askToApply } from '../lib/appliesLater'
-import { refusalKey } from '../lib/playlistEdits'
+import { refusalMessage } from '../lib/playlistEdits'
 import { MATCHING_PAIRS_QUERY } from './useMatchingPathPairs'
 
 export type MatchingAction = 'add' | 'remove'
@@ -142,12 +142,9 @@ function notifyResult(
   notify: (text: string, tone: 'neutral' | 'danger') => void,
   tr: (key: string) => string,
 ): void {
+  const refusal = refusalMessage(tr, result)
   if (!result.applied && 'queued' in result) announceAppliesLater('rekordbox')
-  else if (!result.applied && result.reason !== 'nothing-to-add')
-    notify(
-      tr(refusalKey(result.reason)),
-      result.reason === 'cancelled' || result.reason === 'rekordbox-running' ? 'neutral' : 'danger',
-    )
+  else if (refusal) notify(refusal.text, refusal.tone)
   else if (result.applied && added) notify(tr('sources.matchingAdded'), 'neutral')
 }
 

@@ -29,19 +29,21 @@ export async function applyEditOps(
   }
   if (result.status === 'refused') {
     // The edit writes the whole queue, which may go in several writes: what earlier ones put in
-    // is heard as from the queue itself, quiet since the edit answers the refusal on its own.
+    // is heard as from the queue itself. When the window is told of it, the same notice carries
+    // the refusal of the rest, since the edit's own line would say nothing changed and cover it.
     const { applied } = result
-    if (applied)
-      host.onApplied?.({
-        ...result,
-        quiet: true,
-        applied: ops.reduce((rest, op) => withoutOp(rest, op.id), applied),
-      })
+    const others = applied && ops.reduce((rest, op) => withoutOp(rest, op.id), applied)
+    const told =
+      !!others &&
+      (others.tracks - (others.analysed ?? 0) > 0 ||
+        others.changes > 0 ||
+        others.notices.length > 0)
+    if (others) host.onApplied?.({ ...result, ...(!told && { quiet: true }), applied: others })
     return ops.map((op) => {
       const written = applied?.outcomes.find((o) => o.id === op.id)
       if (written) return editResultOfOutcome(written)
       host.queue.drop(op.id)
-      return { applied: false, reason: result.reason }
+      return { applied: false, reason: result.reason, ...(told && { told: true as const }) }
     })
   }
   return ops.map((op) => {
