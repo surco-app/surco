@@ -339,9 +339,10 @@ export function replaceDuplicates(
   })
 }
 
-// A pair that cannot be measured is what a Replace calls unreadable: its row still moves, its
-// cues stay where they are and the program analyses the kept file again. One decode runs at a
-// time, so a review of many copies never starves the analyses.
+// A pair that cannot be measured is what a Replace calls unreadable: its row still moves and
+// its cues stay where they are. rekordbox, Engine DJ and VirtualDJ analyse the kept file again,
+// while Traktor, as in a Replace, keeps its grid. One decode runs at a time, so a review of many
+// copies never starves the analyses.
 function lazyMeasures(active: ReplacePair[], deps: ReplaceDuplicatesDeps) {
   const taken = new Map<number, Promise<PairMeasure>>()
   let last: Promise<unknown> = Promise.resolve()
