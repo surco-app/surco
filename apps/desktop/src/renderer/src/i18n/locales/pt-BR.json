@@ -4271,8 +4271,8 @@
       "noGrid_other": "{{count}} sem grade",
       "calls_one": "{{count}} CALL fica de fora",
       "calls_other": "{{count}} CALL ficam de fora",
-      "slots_one": "{{count}} faixa com mais hot cues do que cabem",
-      "slots_other": "{{count}} faixas com mais hot cues do que cabem"
+      "slots_one": "{{count}} hot cue não cabe no {{program}}",
+      "slots_other": "{{count}} hot cues não cabem no {{program}}"
     },
     "cancel": "Cancelar",
     "start": "Levar",

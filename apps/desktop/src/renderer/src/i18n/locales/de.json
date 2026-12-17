@@ -4271,8 +4271,8 @@
       "noGrid_other": "{{count}} ohne Beatgrid",
       "calls_one": "{{count}} CALL bleibt draußen",
       "calls_other": "{{count}} CALLs bleiben draußen",
-      "slots_one": "{{count}} Track mit mehr Hot Cues, als Platz haben",
-      "slots_other": "{{count}} Tracks mit mehr Hot Cues, als Platz haben"
+      "slots_one": "{{count}} Hot Cue passt nicht in {{program}}",
+      "slots_other": "{{count}} Hot Cues passen nicht in {{program}}"
     },
     "cancel": "Abbrechen",
     "start": "Übernehmen",

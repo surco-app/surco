@@ -4271,8 +4271,8 @@
       "noGrid_other": "{{count}} sin rejilla",
       "calls_one": "{{count}} CALL se queda fuera",
       "calls_other": "{{count}} CALL se quedan fuera",
-      "slots_one": "{{count}} pista con más hot cues de los que caben",
-      "slots_other": "{{count}} pistas con más hot cues de los que caben"
+      "slots_one": "{{count}} hot cue no cabe en {{program}}",
+      "slots_other": "{{count}} hot cues no caben en {{program}}"
     },
     "cancel": "Cancelar",
     "start": "Llevar",

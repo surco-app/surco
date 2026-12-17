@@ -4271,8 +4271,8 @@
       "noGrid_other": "{{count}} 件はグリッドなし",
       "calls_one": "{{count}} 件の CALL は移せません",
       "calls_other": "{{count}} 件の CALL は移せません",
-      "slots_one": "{{count}} トラックはホットキューが入りきりません",
-      "slots_other": "{{count}} トラックはホットキューが入りきりません"
+      "slots_one": "{{count}} 件のホットキューは {{program}} に入りきりません",
+      "slots_other": "{{count}} 件のホットキューは {{program}} に入りきりません"
     },
     "cancel": "キャンセル",
     "start": "移す",

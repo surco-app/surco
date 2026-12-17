@@ -4271,8 +4271,8 @@
       "noGrid_other": "{{count}} without a grid",
       "calls_one": "{{count}} CALL left out",
       "calls_other": "{{count}} CALLs left out",
-      "slots_one": "{{count}} track with more hot cues than fit",
-      "slots_other": "{{count}} tracks with more hot cues than fit"
+      "slots_one": "{{count}} hot cue doesn't fit in {{program}}",
+      "slots_other": "{{count}} hot cues don't fit in {{program}}"
     },
     "cancel": "Cancel",
     "start": "Take",

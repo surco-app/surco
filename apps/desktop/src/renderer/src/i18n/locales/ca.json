@@ -4271,8 +4271,8 @@
       "noGrid_other": "{{count}} sense graella",
       "calls_one": "{{count}} CALL es queda fora",
       "calls_other": "{{count}} CALL es queden fora",
-      "slots_one": "{{count}} pista amb més hot cues dels que hi caben",
-      "slots_other": "{{count}} pistes amb més hot cues dels que hi caben"
+      "slots_one": "{{count}} hot cue no hi cap a {{program}}",
+      "slots_other": "{{count}} hot cues no hi caben a {{program}}"
     },
     "cancel": "Cancel·lar",
     "start": "Portar",

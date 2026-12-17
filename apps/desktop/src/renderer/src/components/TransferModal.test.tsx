@@ -145,7 +145,9 @@ describe('TransferModal choosing', () => {
     expect(screen.getByTestId('transfer-warning-calls')).toHaveTextContent(
       '312 CALL se quedan fuera',
     )
-    expect(screen.getByTestId('transfer-warning-slots')).toHaveTextContent('9')
+    expect(screen.getByTestId('transfer-warning-slots')).toHaveTextContent(
+      '9 hot cues no caben en rekordbox',
+    )
     expect(screen.queryByTestId('transfer-warning-noGrid')).toBeNull()
     expect(screen.getByTestId('transfer-warning-missing')).toHaveTextContent('Gone.mp3')
   })
@@ -157,10 +159,32 @@ describe('TransferModal choosing', () => {
     expect(screen.getByTestId('transfer-start')).toBeDisabled()
   })
 
-  it('names the destination it could not read', async () => {
-    transfer.plan.mockResolvedValue({ error: 'destination-unreadable' })
+  it.each(['unreadable', 'destination-unreadable'])(
+    'names the destination it could not read (%s)',
+    async (error) => {
+      transfer.plan.mockResolvedValue({ error })
+      await show()
+      expect(summary()).toHaveTextContent('No se pudo leer rekordbox')
+    },
+  )
+
+  // An error must not leave the summary blank while the next selection is worked out.
+  it('shows the plan being worked out again after an error', async () => {
+    transfer.plan.mockResolvedValue({ error: 'busy' })
     await show()
-    expect(summary()).toHaveTextContent('No se pudo leer rekordbox')
+    transfer.plan.mockImplementation(() => new Promise(() => {}))
+    fireEvent.click(screen.getByTestId('check-node-house'))
+    expect(screen.getByLabelText('Leyendo Traktor')).toBeInTheDocument()
+    expect(summary()).not.toHaveTextContent('Ya se está llevando')
+  })
+
+  // A long list must scroll under the buttons, never push them out of the window.
+  it('keeps the buttons outside the scrolling summary', async () => {
+    await show(TRACKS)
+    const scroll = screen.getByTestId('transfer-scroll')
+    expect(scroll).toContainElement(summary())
+    expect(scroll).not.toContainElement(screen.getByTestId('transfer-start'))
+    expect(scroll).not.toContainElement(screen.getByTestId('transfer-cancel'))
   })
 
   it('starts the transfer with what is ticked and reads while main plans again', async () => {
@@ -191,12 +215,25 @@ describe('TransferModal after Llevar', () => {
     store.dispatch({ phase: 'reading', from: 'traktor', to: 'rekordbox', tracks: 8012 })
     store.dispatch({ phase: 'waiting', to: 'rekordbox' })
     const { onClose } = await show(PLAYLISTS, store)
+    expect(transfer.plan).not.toHaveBeenCalled()
     const modal = screen.getByTestId('transfer-modal')
     expect(within(modal).queryByRole('progressbar')).toBeNull()
     expect(modal).toHaveTextContent('Leído de Traktor')
     expect(modal).toHaveTextContent('Copia de seguridad de rekordbox')
     expect(modal).toHaveTextContent('Se escribe al cerrar rekordbox')
     fireEvent.click(screen.getByTestId('transfer-background'))
+    expect(onClose).toHaveBeenCalled()
+    expect(store.getState().phase).toBe('waiting')
+  })
+
+  // Closing by Esc or the backdrop while waiting is the same as En segundo plano.
+  it('the backdrop while waiting leaves the transfer going', async () => {
+    const store = createTransferStore()
+    store.dispatch({ phase: 'reading', from: 'traktor', to: 'rekordbox', tracks: 3 })
+    store.dispatch({ phase: 'waiting', to: 'rekordbox' })
+    const { onClose } = await show(PLAYLISTS, store)
+    fireEvent.click(screen.getByTestId('transfer-backdrop'))
+    fireEvent.keyDown(document, { key: 'Escape' })
     expect(onClose).toHaveBeenCalled()
     expect(store.getState().phase).toBe('waiting')
   })
@@ -239,6 +276,10 @@ describe('TransferModal after Llevar', () => {
     expect(modal).toHaveTextContent('1 no se encontró')
     expect(modal).toHaveTextContent('Spastik.mp3')
     expect(modal).not.toHaveTextContent('cambiaron')
+    const scroll = screen.getByTestId('transfer-scroll')
+    expect(scroll).toHaveTextContent('Spastik.mp3')
+    expect(scroll).not.toContainElement(screen.getByTestId('transfer-undo'))
+    expect(scroll).not.toContainElement(screen.getByTestId('transfer-close'))
     expect(screen.getByTestId('transfer-undo')).toHaveTextContent('Deshacer')
     await act(async () => fireEvent.click(screen.getByTestId('transfer-undo')))
     expect(transfer.undo).toHaveBeenCalled()
@@ -247,11 +288,22 @@ describe('TransferModal after Llevar', () => {
 
   it('says what the destination changed meanwhile and kept', async () => {
     const store = createTransferStore()
-    done(store, { refused: ['/m/a.mp3'], refusedPlaylists: ['Peak'] })
+    done(store, { refused: ['/m/a.mp3'], refusedPlaylists: ['Bolos/Fabrik'] })
     await show(PLAYLISTS, store)
-    expect(screen.getByTestId('transfer-modal')).toHaveTextContent(
-      '2 no se escribieron porque cambiaron en rekordbox',
-    )
+    const modal = screen.getByTestId('transfer-modal')
+    expect(modal).toHaveTextContent('2 no se escribieron porque cambiaron en rekordbox')
+    expect(modal).toHaveTextContent('a.mp3')
+    expect(modal).toHaveTextContent('Bolos/Fabrik')
+  })
+
+  // Closing mid-restore would hide whether the way back worked.
+  it('Cerrar waits while Deshacer runs', async () => {
+    transfer.undo.mockImplementation(() => new Promise(() => {}))
+    const store = createTransferStore()
+    done(store)
+    await show(PLAYLISTS, store)
+    fireEvent.click(screen.getByTestId('transfer-undo'))
+    expect(screen.getByTestId('transfer-close')).toBeDisabled()
   })
 
   it('stays open and says so when Deshacer fails', async () => {

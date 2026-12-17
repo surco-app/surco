@@ -4271,8 +4271,8 @@
       "noGrid_other": "{{count}} senza griglia",
       "calls_one": "{{count}} CALL resta fuori",
       "calls_other": "{{count}} CALL restano fuori",
-      "slots_one": "{{count}} brano con più hot cue di quanti ne entrino",
-      "slots_other": "{{count}} brani con più hot cue di quanti ne entrino"
+      "slots_one": "{{count}} hot cue non entra in {{program}}",
+      "slots_other": "{{count}} hot cue non entrano in {{program}}"
     },
     "cancel": "Annulla",
     "start": "Porta",

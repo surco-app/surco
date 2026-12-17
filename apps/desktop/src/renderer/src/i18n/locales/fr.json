@@ -4271,8 +4271,8 @@
       "noGrid_other": "{{count}} sans grille",
       "calls_one": "{{count}} CALL reste de côté",
       "calls_other": "{{count}} CALL restent de côté",
-      "slots_one": "{{count}} morceau avec plus de hot cues que de place",
-      "slots_other": "{{count}} morceaux avec plus de hot cues que de place"
+      "slots_one": "{{count}} hot cue ne rentre pas dans {{program}}",
+      "slots_other": "{{count}} hot cues ne rentrent pas dans {{program}}"
     },
     "cancel": "Annuler",
     "start": "Transférer",
