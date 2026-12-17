@@ -10441,7 +10441,9 @@ describe('App source playlists', () => {
       fireEvent.click(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`))
       await waitFor(() => expect(screen.getAllByTestId('grid-review-pill')).toHaveLength(2))
       const [alpha, charlie] = screen.getAllByTestId('track-row')
-      expect(within(alpha).getByTestId('grid-review-pill')).toHaveTextContent('other audio')
+      expect(within(alpha).getByTestId('grid-review-pill')).toHaveAccessibleName(
+        'rekordbox analysed other audio. Analyse it again there.',
+      )
       expect(within(charlie).getByTestId('grid-review-pill')).toHaveTextContent('tempo')
       await new Promise((resolve) => setTimeout(resolve, 30))
       expect(trackCues).not.toHaveBeenCalled()
