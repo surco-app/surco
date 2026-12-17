@@ -40,7 +40,8 @@ export interface SessionBackup {
   beginLoose: (collectionPath: string) => void
   inRunFlush: (active: boolean) => void
   // While held, a collection's first write takes the current momento's copy even when a loose
-  // playlist edit has one: the holder (a transfer) undoes to its own copy.
+  // playlist edit or the run being flushed has one: the holder (a transfer) undoes to its own
+  // copy.
   hold: (on: boolean) => void
   failed: () => ReadonlySet<string>
 }
@@ -100,10 +101,12 @@ export function createSessionBackup(deps: {
   }
 
   return {
+    // A held moment goes first even inside a run's flush: that run may have copied before the
+    // holder began, and the holder undoes to a copy taken since.
     ensure: (collectionPath) =>
       ensureIn(
-        (flushingRun && run) ||
-          (held && !current.copied.has(collectionPath) && current) ||
+        (held && !current.copied.has(collectionPath) && current) ||
+          (flushingRun && run) ||
           waiting.get(collectionPath) ||
           current,
         collectionPath,
