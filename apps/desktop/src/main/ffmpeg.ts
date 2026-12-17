@@ -121,7 +121,7 @@ import { rekordboxMetaFrom } from './rekordboxMetadata'
 import { rekordboxRepointFor } from './rekordboxRepointFor'
 import { isMp4, rekordboxShiftOfFile } from './rekordboxTimeline'
 import { removeTemp, renameWithRetry, rescuePath } from './renameRetry'
-import { traktorReplaceShift } from './replaceCueShift'
+import { replacedCueShift, traktorReplaceShift } from './replaceCueShift'
 import {
   MASTER_RATE,
   REPLACE_HEAD_AT_SECONDS,
@@ -2315,14 +2315,6 @@ function changedNames(before: TrackMetadata, after: TrackMetadata): NmlPatch['ta
     if (from.normalize('NFC') !== to.normalize('NFC')) changes[field] = { from, to }
   }
   return Object.keys(changes).length > 0 ? changes : undefined
-}
-
-// Only a shift that moves something is recorded for a replace, so a zero leaves the entry's
-// CUE_V2 byte for byte as they were.
-function replacedCueShift(shift: CueShift): NmlPatch['cueShift'] {
-  return shift.shiftMs !== 0 || shift.maxMs !== undefined
-    ? { shiftMs: shift.shiftMs, maxMs: shift.maxMs }
-    : undefined
 }
 
 function recordConversionPatch(
