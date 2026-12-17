@@ -209,7 +209,10 @@ function windowStats(a: number, b: number): { gap: number; main: number; mb: num
   return { gap, main, mb: mb / 1024 / 1024 }
 }
 
-function report(title: string, from: number): void {
+// A block is only known once the clock ticks after it: a stage that ends inside one macrotask
+// (VirtualDJ's whole batch did) is reported before that tick unless the clock catches up first.
+async function report(title: string, from: number): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 30))
   const own = marks.filter((m) => m.t >= from)
   say(`\n## ${title}`)
   for (let i = 0; i + 1 < own.length; i++) {
@@ -620,7 +623,7 @@ describe.skipIf(!ON)('taking 8.000 tracks into each DJ program', () => {
         say(
           `tags read so far ${spent.meta.toFixed(0)} ms, facts read so far ${spent.facts.toFixed(0)} ms (summed per call)`,
         )
-        report(`${to}: ${N} tracks, ${PLAYLISTS} playlists of ${PER_PLAYLIST}`, from)
+        await report(`${to}: ${N} tracks, ${PLAYLISTS} playlists of ${PER_PLAYLIST}`, from)
       }
 
       // Engine refuses cues on a track it has not analysed, so the cues of the tracks just
@@ -692,7 +695,7 @@ describe.skipIf(!ON)('taking 8.000 tracks into each DJ program', () => {
         const event = await ended
         mark(`engine cues ${event.phase}`)
         say(`engine-analysed ${told(event)}`)
-        report(`engine: ${existing.length} CuesOps on analysed tracks`, from)
+        await report(`engine: ${existing.length} CuesOps on analysed tracks`, from)
         libs.engine = join(ROOT, 'engine', 'Engine Library')
 
         // Engine keeps paths relative to its library folder: a copy for Vicent to open in place
@@ -730,7 +733,7 @@ describe.skipIf(!ON)('taking 8.000 tracks into each DJ program', () => {
         await new Promise((r) => setTimeout(r, 200))
         mark(`${to} quiet`)
         say(`${to} undo: ${JSON.stringify(undone)}, left queued ${w.queues[to].queuedOps().length}`)
-        report(`${to}: cancel with ${N} TrackOps queued`, from)
+        await report(`${to}: cancel with ${N} TrackOps queued`, from)
       }
 
       // Planning: the read the modal and Llevar do, over the 30 playlists in the rekordbox copy.
@@ -760,7 +763,7 @@ describe.skipIf(!ON)('taking 8.000 tracks into each DJ program', () => {
           say(
             `plan into ${label}: ${plan.counts.tracks} tracks, ${plan.counts.existing} existing, ${plan.counts.added} added, ${plan.playlists.length} playlists`,
           )
-          report(`readTransfer rekordbox copy -> ${label}`, from)
+          await report(`readTransfer rekordbox copy -> ${label}`, from)
         }
         libs.traktor = join(ROOT, 'traktor', 'collection.nml')
       }
@@ -783,7 +786,7 @@ describe.skipIf(!ON)('taking 8.000 tracks into each DJ program', () => {
           if (await w.cues.rekordbox.trackCues(id)) read += 1
         mark('own trackCues done')
         say(`own collection: ${paths.length} paths, ${ids.found.size} ids, ${read} read`)
-        report("trackCues over a copy of Vicent's rekordbox collection", from)
+        await report("trackCues over a copy of Vicent's rekordbox collection", from)
         libs.rekordbox = saved
       }
 
