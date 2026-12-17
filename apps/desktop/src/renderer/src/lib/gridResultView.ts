@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next'
 import { programOf } from '../../../shared/djProgram'
+import type { EditableGrid } from '../../../shared/gridEdit'
 import type { GridAdjustResult } from './gridAdjust'
 import { gridAsideReason } from './gridAsideReason'
 import type { GridGateKey } from './gridGate'
@@ -195,4 +196,15 @@ export function gridResultView(
     words: '',
     sentence: tr('editor.cues.grid.autoHint'),
   }
+}
+
+// How far Cuadrar moved a grid of one tempo that kept it, the one figure the wave tells. The
+// anchors are downbeats, so the move is read within a bar and a move of a beat or more keeps its
+// size and sign. With another tempo or stretches the move differs along the track: none.
+export function gridMoveMs(before: EditableGrid, after: EditableGrid): number | null {
+  if ((before.zones?.length ?? 0) > 0 || (after.zones?.length ?? 0) > 0) return null
+  if (before.bpm !== after.bpm) return null
+  const bar = (4 * 60000) / after.bpm
+  const move = after.anchorMs - before.anchorMs
+  return move - bar * Math.round(move / bar)
 }
