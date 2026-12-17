@@ -113,6 +113,8 @@ interface Sources {
   // Logged by the caller at the real write: the batch is also worked out while planning.
   warnings: string[]
   eol: string
+  // Tracks not added since the collection names their disk nowhere and Traktor alone can.
+  diskless: Set<string>
 }
 
 // A separator ref is never a track: it becomes `separator` in place, as often as it comes,
@@ -290,6 +292,8 @@ function playlistsOf(model: PlaylistModel | null): ModelNode[] {
 
 function applyTrack(op: TrackOp, model: PlaylistModel | null, src: Sources): OpOutcome {
   const key = keyOfTrack(op, src.index)
+  if (!key && src.diskless.has(op.id))
+    return { id: op.id, applied: false, notices: [{ code: 'disk-unknown', track: op.label }] }
   if (!key || !model)
     return { id: op.id, applied: false, notices: [{ code: 'not-in-library', track: op.label }] }
   if (op.add && op.wanted.length === 0) return { id: op.id, applied: true, notices: [] }
@@ -506,12 +510,14 @@ export function applyTraktorEdits(
   const takesTracks = read.includes('</COLLECTION>') && parsePlaylists(read) !== null
   const eol = eolOf(read)
   const blocks: string[] = []
+  const diskless = new Set<string>()
   for (const op of allOps) {
     if (op.kind !== 'track' || !op.meta || !takesTracks) continue
     if (keyOfTrack(op, index)) continue
     const volume = locationOf(op.path).volume
     if (!disks.has(volume)) disks.set(volume, diskOf(read, volume, bootVolume))
     const disk = disks.get(volume)
+    if (!disk) diskless.add(op.id)
     const entry = disk && collectionEntry(op.path, op.meta, disk, eol, now)
     if (!entry) continue
     blocks.push(entry.block)
@@ -549,6 +555,7 @@ export function applyTraktorEdits(
     missing: surco.missing,
     warnings: [],
     eol: eolOf(nml),
+    diskless,
   }
   for (const r of [...resolved].sort((a, b) => opRank(a.op) - opRank(b.op)))
     outcomes.set(r.op.id, apply(r, src))

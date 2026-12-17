@@ -4228,6 +4228,7 @@
       "notWrittenIn": "{{program}} に書き込めませんでした",
       "listGone": "もう {{program}} にありません",
       "otherDrive": "別のドライブにあります",
+      "diskUnknown": "{{program}} はまだこのディスクを認識していません",
       "originalKept": "{{program}} は元のファイルを使います",
       "markAgain": "{{program}} で変更されました。もう一度マークしてください",
       "tooMany": "ホットキューが 8 個を超えます。マークを 1 つ外してください",

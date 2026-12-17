@@ -4228,6 +4228,7 @@
       "notWrittenIn": "No s'ha pogut escriure a {{program}}",
       "listGone": "Ja no és a {{program}}",
       "otherDrive": "En un altre disc",
+      "diskUnknown": "{{program}} encara no coneix aquest disc",
       "originalKept": "{{program}} es queda el fitxer original",
       "markAgain": "Han canviat a {{program}}. Torna a marcar-los",
       "tooMany": "Més de 8 hot cues. Treu una marca",

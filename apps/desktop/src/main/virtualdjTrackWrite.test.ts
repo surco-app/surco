@@ -19,8 +19,9 @@ import { virtualdjCueRows } from './virtualdjCueSource'
 import { parseVirtualdjDatabase } from './virtualdjDatabase'
 import { virtualdjSongBlock, withVirtualdjSongs } from './virtualdjDatabaseWrite'
 import { readVirtualdjLibrary, virtualdjLibraryRoots, virtualdjPlaylist } from './virtualdjLibrary'
+import { createVirtualdjDraft } from './virtualdjLibraryWrite'
 import { virtualdjEditFiles } from './virtualdjListsWrite'
-import { virtualdjLibraryHas, virtualdjRootFor } from './virtualdjTrackWrite'
+import { applyVirtualdjTrack, virtualdjLibraryHas, virtualdjRootFor } from './virtualdjTrackWrite'
 
 vi.mock('./virtualdjDatabase', async (importOriginal) => {
   const real = await importOriginal<typeof import('./virtualdjDatabase')>()
@@ -293,6 +294,34 @@ describe('applyVirtualdjBatch with a converted track', () => {
     })
     expect(result).toMatchObject({ ok: false, reason: 'cancelled' })
     expect(existsSync(join(volume, 'VirtualDJ', 'database.xml'))).toBe(false)
+  })
+
+  // On Windows VirtualDJ keeps a drive's tracks in a database at the drive's root that Surco
+  // does not make yet: the refusal names the disk, not the file, which reads fine.
+  it('refuses a track on a Windows drive with no database for its disk, not for its file', () => {
+    const lib = library()
+    const outcome = applyVirtualdjTrack(
+      createVirtualdjDraft(),
+      added('D:\\Music\\a.flac'),
+      [{ dir: 'C:\\Users\\dj\\Documents\\VirtualDJ', root: '/' }],
+      lib.volumes,
+    )
+    expect(outcome).toMatchObject({
+      applied: false,
+      notices: [{ code: 'disk-unknown', track: 'Plastic Dreams' }],
+    })
+  })
+
+  it('says a track whose file is gone was not found, not that it could not be read', async () => {
+    const lib = library()
+    const result = await applyVirtualdjBatch(
+      [added(join(lib.dir, '..', 'Music', 'gone.flac'))],
+      lib.deps,
+    )
+    expect(result).toMatchObject({
+      ok: true,
+      outcomes: [{ applied: false, notices: [{ code: 'file-missing', track: 'Plastic Dreams' }] }],
+    })
   })
 
   it('adds a track on the boot disk to the home database, never to one of its own', async () => {

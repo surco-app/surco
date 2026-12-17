@@ -706,7 +706,7 @@ describe('playlists chosen in the editor for a track', () => {
     expect(nml).toBe(DOC)
     expect(outcome(outcomes)).toMatchObject({
       applied: false,
-      notices: [{ code: 'not-in-library', track: 'B' }],
+      notices: [{ code: 'disk-unknown', track: 'B' }],
     })
   })
 
@@ -720,7 +720,7 @@ describe('playlists chosen in the editor for a track', () => {
     expect(nml).toBe(DOC)
     expect(outcome(outcomes)).toMatchObject({
       applied: false,
-      notices: [{ code: 'not-in-library', track: 'B' }],
+      notices: [{ code: 'disk-unknown', track: 'B' }],
     })
   })
 

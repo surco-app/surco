@@ -562,6 +562,36 @@ describe('Serato queue text', () => {
     )
   })
 
+  // The file reads fine: what is missing is a library on its disk, and that is what the row
+  // must say, in every program's queue and every language.
+  it('says a track was not added because the program does not know its disk yet', () => {
+    expect(rows([{ code: 'disk-unknown', track: 'Tengo' }], SERATO_QUEUE_WORDS)?.[0]).toMatchObject(
+      {
+        title: '1 track not added to Serato',
+        sub: "Serato doesn't know that drive yet · Tengo",
+      },
+    )
+    expect(
+      rows(
+        [{ code: 'disk-unknown', track: 'Tengo' }],
+        VIRTUALDJ_QUEUE_WORDS,
+        fixedT('es', es),
+      )?.[0],
+    ).toMatchObject({
+      title: '1 pista no se añadió a VirtualDJ',
+      sub: 'VirtualDJ aún no conoce ese disco · Tengo',
+    })
+    for (const [lng, bundle] of Object.entries(LOCALES)) {
+      const r = rows(
+        [{ code: 'disk-unknown', track: 'Tengo' }],
+        SERATO_QUEUE_WORDS,
+        fixedT(lng, bundle),
+      )?.[0]
+      expect(r?.sub, lng).toContain('Serato')
+      expect(r?.sub, lng).not.toContain('queueNotice')
+    }
+  })
+
   it('says only that a track was not added to Serato, since Serato gives no reason', () => {
     expect(rows([{ code: 'not-added', track: 'Tengo' }], SERATO_QUEUE_WORDS)?.[0]).toMatchObject({
       title: '1 track not added to Serato',

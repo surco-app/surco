@@ -350,6 +350,7 @@ describe('createTransferRunner', () => {
       unreadable: [],
       refused: [],
       refusedPlaylists: [],
+      unknownDisk: [],
       failed: [],
       failedPlaylists: [],
       warnings: plan().warnings,
@@ -486,6 +487,44 @@ describe('createTransferRunner', () => {
         : {},
     )
     expect(events.at(-1)).toMatchObject({ unreadable: ['/m/b.mp3'], refused: [], failed: [] })
+  })
+
+  // The file reads fine: what is missing is a library on its disk, and «could not read» or
+  // «could not write» would send the DJ looking at the file or at the program instead.
+  it('lists a new track refused for a disk the program does not know under that reason', async () => {
+    const { runner, apply, events } = setup()
+    await runner.start(plan(), 'traktor')
+    await apply('traktor', (op) =>
+      op.kind === 'track'
+        ? {
+            applied: false,
+            notices: [{ code: 'disk-unknown', track: 'b' }] as OpOutcome['notices'],
+          }
+        : {},
+    )
+    await apply('traktor')
+    expect(events.at(-1)).toMatchObject({
+      phase: 'done',
+      unknownDisk: ['/m/b.mp3'],
+      unreadable: [],
+      failed: [],
+      notFound: [],
+    })
+  })
+
+  it('lists a new track whose file went missing before the write as not found, once', async () => {
+    const { runner, apply, events } = setup()
+    await runner.start(plan(), 'virtualdj')
+    await apply('virtualdj', (op) =>
+      op.kind === 'track'
+        ? {
+            applied: false,
+            notices: [{ code: 'file-missing', track: 'b' }] as OpOutcome['notices'],
+          }
+        : {},
+    )
+    await apply('virtualdj')
+    expect(events.at(-1)).toMatchObject({ phase: 'done', notFound: ['/m/b.mp3'], failed: [] })
   })
 
   it('tells cues refused as changed apart from cues the writer could not take', async () => {
@@ -875,6 +914,7 @@ describe('createTransferRunner', () => {
       unreadable: [],
       refused: ['/m/a.mp3'],
       refusedPlaylists: [],
+      unknownDisk: [],
       failed: [],
       failedPlaylists: [],
       warnings: plan().warnings,

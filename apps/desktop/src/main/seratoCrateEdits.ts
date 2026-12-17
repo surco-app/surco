@@ -587,7 +587,8 @@ export function applySeratoTrack(
       })),
     }
   const database = root && join(root.dir, DATABASE)
-  if (!root || !database || !draft.exists(database)) return notAdded
+  if (!root || !database || !draft.exists(database))
+    return { ...notAdded, notices: [{ code: 'disk-unknown', track: op.label }] }
   const path = seratoPathOn(op.path, root)
   const paths = heldPaths(draft, database)
   if (!paths?.has(path.normalize('NFC')) && (op.add || op.wanted.length > 0)) {

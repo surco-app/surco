@@ -4228,6 +4228,7 @@
       "notWrittenIn": "Impossibile scrivere in {{program}}",
       "listGone": "Non c'è più in {{program}}",
       "otherDrive": "Su un altro disco",
+      "diskUnknown": "{{program}} non conosce ancora questo disco",
       "originalKept": "{{program}} tiene il file originale",
       "markAgain": "Cambiati in {{program}}. Rimettili",
       "tooMany": "Più di 8 hot cue. Togli un segno",

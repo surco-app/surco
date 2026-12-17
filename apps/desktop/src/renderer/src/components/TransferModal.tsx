@@ -486,10 +486,12 @@ export function TransferModal({
     const landed = d.tracks > 0 || d.playlists > 0
     const listsLead = d.tracks === 0 && d.playlists > 0
     // A track whose file or cues could not be read while planning is as unread as one the run
-    // could not read.
+    // could not read, and one the writer found on a disk it keeps no library on reads as the
+    // plan's own line.
     const warnings = {
       ...d.warnings,
       unreadable: [...new Set([...d.warnings.unreadable, ...d.unreadable])],
+      unknownDisk: [...new Set([...d.warnings.unknownDisk, ...d.unknownDisk])],
     }
     // Laid out as the plan, so the lines both show stay where they were when Llevar was pressed.
     return frame(

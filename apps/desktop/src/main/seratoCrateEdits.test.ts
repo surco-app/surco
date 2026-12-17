@@ -1301,6 +1301,23 @@ describe('a new track on a Mac drive with no Serato library', () => {
     ])
   })
 
+  // No library where the file lives, and none Surco may make: the refusal names the disk.
+  it('refuses a track for a library missing its database for its disk, not for its file', () => {
+    const { roots, volumes } = drive('USB')
+    rmSync(dbOf(roots[0]))
+    const outcome = applySeratoTrack(
+      createSeratoDraft(),
+      trackOp({ path: '/Users/dj/new.aiff', add: true, meta: META }),
+      roots,
+      NOW,
+      volumes,
+    )
+    expect(outcome).toMatchObject({
+      applied: false,
+      notices: [{ code: 'disk-unknown', track: 'new.aiff' }],
+    })
+  })
+
   it('adds a track on the boot disk to the home library and makes no other', () => {
     const { roots, volumes, draft } = { ...drive('USB'), draft: createSeratoDraft() }
     applySeratoTrack(

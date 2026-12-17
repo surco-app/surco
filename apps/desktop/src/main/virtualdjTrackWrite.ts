@@ -212,9 +212,11 @@ export function applyVirtualdjTrack(
   const found = virtualdjRootFor(op.path, roots)
   const root =
     found && found.root !== '/' ? found : (newDriveRoot(draft, op.path, roots, volumes) ?? found)
-  const held = root && heldBy(draft, root)
+  if (!root) return { ...notAdded, notices: [{ code: 'disk-unknown', track: op.label }] }
+  const held = heldBy(draft, root)
   const size = sizeOf(op.path)
-  if (!root || !held || !op.meta || size === null) return notAdded
+  if (size === null) return { ...notAdded, notices: [{ code: 'file-missing', track: op.label }] }
+  if (!held || !op.meta) return notAdded
   // The songs added before this one spell their paths after the ones held, so the database
   // as read spells this one the same.
   const path = virtualdjStoredPath(root, op.path, held.xml)

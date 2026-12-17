@@ -2603,6 +2603,7 @@ describe('App Traktor cues', () => {
       unreadable: [],
       refused: [],
       refusedPlaylists: [],
+      unknownDisk: [],
       failed: [],
       failedPlaylists: [],
       warnings: {
@@ -2672,6 +2673,7 @@ describe('App Traktor cues', () => {
       unreadable: [],
       refused: [],
       refusedPlaylists: [],
+      unknownDisk: [],
       failed: [],
       failedPlaylists: [],
       warnings: {
@@ -2739,6 +2741,7 @@ describe('App Traktor cues', () => {
       unreadable: [],
       refused: [],
       refusedPlaylists: [],
+      unknownDisk: [],
       failed: [],
       failedPlaylists: [],
       warnings: {

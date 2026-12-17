@@ -41,6 +41,7 @@ const NOTICES: Record<RekordboxQueueNotice['code'], NoticeWords> = {
   ambiguous: { title: 'queueNotice.notAdded', why: 'queueNotice.why.twice' },
   'file-missing': { title: 'queueNotice.notAdded', why: 'queueNotice.why.fileGone' },
   'not-added': { title: 'queueNotice.notAdded', why: 'queueNotice.why.unreadable' },
+  'disk-unknown': { title: 'queueNotice.notAdded', why: 'queueNotice.why.diskUnknown' },
   'playlist-changed': { title: 'queueNotice.notChangedIn', why: 'queueNotice.why.listChanged' },
   'playlist-gone': { title: 'queueNotice.notAddedToList', why: 'queueNotice.why.listGone' },
   'edit-changed': { title: 'queueNotice.listNotChanged', why: 'queueNotice.why.listChanged' },

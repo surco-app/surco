@@ -93,6 +93,8 @@ interface Run {
   // Refused as changed in the destination since it was read.
   refused: string[]
   refusedPlaylists: string[]
+  // New tracks on a disk the destination keeps no library on.
+  unknownDisk?: string[]
   // Refused by the writer for any other reason.
   failed?: string[]
   // New tracks whose add the DJ took out of the queue: nothing more is asked of them, nor told.
@@ -278,6 +280,8 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
       ...(r.failed ?? []),
       ...(r.unreadable ?? []),
       ...(r.taken ?? []),
+      ...(r.unknownDisk ?? []),
+      ...r.notFound,
     ])
     for (const track of r.added) {
       if (notAdded.has(track.path)) continue
@@ -425,6 +429,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
       unreadable: r.unreadable ?? [],
       refused: r.refused,
       refusedPlaylists: r.refusedPlaylists,
+      unknownDisk: r.unknownDisk ?? [],
       failed: r.failed ?? [],
       failedPlaylists: r.failedPlaylists ?? [],
       warnings: { ...NO_WARNINGS, ...r.warnings },
@@ -640,6 +645,9 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
       if (applied) r.arrived = (r.arrived ?? 0) + 1
       if (!outcome || applied) return
       if (outcome.notices.some((n) => n.code === 'not-added')) unread(r, role.path)
+      else if (outcome.notices.some((n) => n.code === 'disk-unknown'))
+        r.unknownDisk = [...(r.unknownDisk ?? []), role.path]
+      else if (outcome.notices.some((n) => n.code === 'file-missing')) r.notFound.push(role.path)
       else if (changed) r.refused.push(role.path)
       else fails(r, role.path)
       return

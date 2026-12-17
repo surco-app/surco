@@ -1434,6 +1434,8 @@ export type RekordboxQueueNotice =
         | 'ambiguous'
         | 'file-missing'
         | 'not-added'
+        // The program keeps no library on the file's disk, nor can Surco make one there.
+        | 'disk-unknown'
         | 'cues-changed'
         | 'cues-too-many'
         | 'cues-invalid'

@@ -30,6 +30,8 @@ export type TransferEvent =
       // Changed in the destination since it was read, so left as the DJ has it there.
       refused: string[]
       refusedPlaylists: string[]
+      // On a disk the destination keeps no library on, nor Surco can make one.
+      unknownDisk: string[]
       // Refused by the destination's writer for any other reason.
       failed: string[]
       failedPlaylists: string[]
