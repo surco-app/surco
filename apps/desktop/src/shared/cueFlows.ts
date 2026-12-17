@@ -178,27 +178,27 @@ export const CALLS_ONLY: CueFlow = { id: 'calls-only', name: '', markPoint: true
 // Solo CALL never takes this one away. The DJ who keeps the hot cues free marks drops only.
 export const DROPS_ONLY: CueFlow = { id: 'solo-drops', name: '', markPoint: true, rules: [] }
 
-// Only rekordbox analyses phrases: on a track without them the rule finds no outro and the
-// drops keep their CALLs, with nothing to say it failed. The outro gets the red hot cue of the
-// way out and not a CALL, since Surco reads a lone CALL as a drop and another flow would count a
-// mix-in cue back from it.
+// The way out: a red hot cue where rekordbox says the outro starts. Only rekordbox analyses
+// phrases: on a track without them the rule finds no outro and places nothing, with nothing to
+// say it failed. A hot cue and not a CALL, since Surco reads a lone CALL as a drop and another
+// flow would count a mix-in cue back from it. Shared by every flow that mixes out there.
+const OUTRO_CUE: CueRule = {
+  from: 'outro',
+  direction: 'back',
+  bars: 0,
+  repeat: 1,
+  when: 'always',
+  place: 'hot',
+  color: { fixed: 42 },
+  inMusic: true,
+  firstOfRun: true,
+}
+
 export const REKORDBOX_PHRASES: CueFlow = {
   id: 'frases-rekordbox',
   name: '',
   markPoint: true,
-  rules: [
-    {
-      from: 'outro',
-      direction: 'back',
-      bars: 0,
-      repeat: 1,
-      when: 'always',
-      place: 'hot',
-      color: { fixed: 42 },
-      inMusic: true,
-      firstOfRun: true,
-    },
-  ],
+  rules: [OUTRO_CUE],
 }
 
 export const AFTER_THE_DROP: CueFlow = {
@@ -240,26 +240,11 @@ export const START_AND_DROP: CueFlow = {
   rules: [START_CUE, { ...structuredClone(MIX_IN.rules[0]), inMusic: true }],
 }
 
-// The mix-out cue counts 32 bars back from the bar line where the music ends, so it sits on a
-// bar line and the silence a grid runs on into never moves it. Where that bar line is in doubt
-// (a fade, a last bar played in part, bars Surco only guessed) none is placed.
 export const START_AND_END: CueFlow = {
   id: 'entrada-y-salida',
   name: '',
   markPoint: true,
-  rules: [
-    ...structuredClone(START_AND_DROP.rules),
-    {
-      from: 'last-bar',
-      direction: 'back',
-      bars: 32,
-      repeat: 1,
-      when: 'always',
-      place: 'hot',
-      color: { fixed: 42 },
-      inMusic: true,
-    },
-  ],
+  rules: [...structuredClone(START_AND_DROP.rules), OUTRO_CUE],
 }
 
 // The flow a choice that is gone falls back to: every install before Entrada y drop shipped ran

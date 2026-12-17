@@ -53,9 +53,10 @@ it('leaves a new track as it came when its only break was heard before the sound
   expect(autoMarkNew(marking({ read: { ...marking().read, soundFromMs: bar(2) } }))).toBeNull()
 })
 
-// The music ends on the bar line at 6:00 and the grid runs 40 s on: the way out is 32 bars before.
-it('gives a new track marked with Entrada y salida its way out from where the music ends', () => {
-  const read = { ...marking().read, soundToMs: bar(180) + 400, musicEndMs: bar(180) }
+// rekordbox puts the outro at bar 148: the way out of Entrada y salida is there.
+it('gives a new track marked with Entrada y salida its way out where rekordbox’s outro starts', () => {
+  const phrases = [...PHRASES, { ms: bar(148), kind: 'outro' as const }]
+  const read = { ...marking().read, phrases }
   const result = autoMarkNew(marking({ read, flowId: START_AND_END.id })) ?? []
   expect(result.filter((c) => c.kind !== 0).map((c) => c.ms)).toContain(bar(148))
 })

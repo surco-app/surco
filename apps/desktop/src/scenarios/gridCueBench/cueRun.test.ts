@@ -3,7 +3,7 @@ import { REKORDBOX_BEAT_AFTER_RISE_MS } from '../../main/beatGrid'
 import { basicEngine } from '../../shared/autoCue/basic'
 import type { AutoCueEngine } from '../../shared/autoCue/engine'
 import type { DropProposal } from '../../shared/autoCue/types'
-import { MY_FLOW_ID, START_AND_DROP, START_AND_END } from '../../shared/cueFlows'
+import { MY_FLOW_ID, START_AND_DROP } from '../../shared/cueFlows'
 import { type CueMetrics, cueCounts, perfectOf, runCues } from './cueRun'
 import type { GridAlteration, Recipe, Section, Truth } from './recipe'
 import { synthTrack } from './synth'
@@ -156,35 +156,6 @@ describe('runCues', () => {
     })
 
     expect(metrics.cues.expected).toBe(3)
-    expect(metrics.perfect).toBe(true)
-  })
-
-  // A grid runs on to the end of the file, past where the music stops. Entrada y salida counts
-  // its way out from the bar line where the music ends, so 32 bars before bar 104, not before
-  // bar 112.
-  it('places the way out of Entrada y salida from where the music ends, on a grid that runs on into silence', () => {
-    const tail = recipe({
-      sections: [...textbook.sections, { kind: 'silence', bars: 8 }],
-      handCues: {
-        [START_AND_END.id]: [
-          { bar: 0, place: 'hot' },
-          { bar: 8, place: 'hot' },
-          { bar: 24, place: 'call' },
-          { bar: 48, place: 'hot' },
-          { bar: 64, place: 'call' },
-          { bar: 72, place: 'hot' },
-        ],
-      },
-    })
-    const track = synthTrack(tail)
-
-    const metrics = runCues(track, tail, engineOf(sureDrops, track.truth), {
-      flowId: START_AND_END.id,
-      grid: 'truth',
-      accept: 'all',
-    })
-
-    expect(metrics.cues.inSilence).toBe(0)
     expect(metrics.perfect).toBe(true)
   })
 

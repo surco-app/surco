@@ -765,26 +765,29 @@ describe('the shipped flows on the example track', () => {
     call(DROPS[1]),
   ]
 
-  // The music ends on the bar line at 6:00, past the grid's last beat at 5:59.53, and 32 bars
-  // before it is the phrase line at 5:00 where rekordbox puts the outro.
-  it('adds a red hot cue 32 bars before the bar line where the music ends to mix out with Entrada y salida', () => {
-    expect(marks(START_AND_END)).toEqual([...startAndDrops, hot(OUTRO, 5, 42)])
+  // The way out is where rekordbox says the outro starts, the same red hot cue Frases de
+  // rekordbox places: it stands on rekordbox's own phrase line, measured by nothing new.
+  it('adds a red hot cue where rekordbox says the outro starts to mix out with Entrada y salida', () => {
+    expect(marks(START_AND_END, phrases, { musicEndMs: undefined })).toEqual([
+      ...startAndDrops,
+      hot(OUTRO, 5, 42),
+    ])
   })
 
-  it('counts whole bars back from the end of the music when the grid stops two beats before it', () => {
-    const out = marks(START_AND_END, phrases, { beats: beats.slice(0, beats.length - 2) })
-    expect(out[out.length - 1]).toEqual(hot(OUTRO, 5, 42))
+  it('takes the way out of Entrada y salida from the rule Frases de rekordbox uses', () => {
+    expect(START_AND_END.rules[START_AND_END.rules.length - 1]).toBe(REKORDBOX_PHRASES.rules[0])
   })
 
-  // 20 bars of silence after the music: the way out counts from where the music ends, not from
-  // the end of a grid that runs on through the silence.
-  it('counts the way out from the music, not from a grid that runs on into silence', () => {
-    const out = marks(START_AND_END, phrases, { soundToMs: 337500, musicEndMs: 337500 })
-    expect(out[out.length - 1]).toEqual(hot(337500 - 32 * BAR_MS, 5, 42))
+  it('marks only where the outro starts with Entrada y salida when rekordbox splits it in two', () => {
+    const split = [...phrases, { ms: OUTRO + 16 * BAR_MS, kind: 'outro' as const }]
+    expect(marks(START_AND_END, split, { musicEndMs: undefined })).toEqual([
+      ...startAndDrops,
+      hot(OUTRO, 5, 42),
+    ])
   })
 
-  it('places no way out on a track where nothing tells where the music ends', () => {
-    expect(marks(START_AND_END, phrases, { musicEndMs: undefined })).toEqual(startAndDrops)
+  it('places no way out on a track rekordbox has no phrases for, and says nothing of it', () => {
+    expect(marks(START_AND_END, [])).toEqual(startAndDrops)
   })
 })
 

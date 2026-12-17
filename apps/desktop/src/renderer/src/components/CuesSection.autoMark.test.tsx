@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import type { DropInput, DropProposal, DropTaste } from '../../../shared/autoCue'
-import { type CueFlow, MY_FLOW, ONE_AT_32, START_AND_END } from '../../../shared/cueFlows'
+import { type CueFlow, MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
 import type { CueProfile } from '../../../shared/cueProfile'
 import type { Settings, TrackCues } from '../../../shared/types'
 import '../i18n'
@@ -284,25 +284,6 @@ describe('Auto marcar', () => {
       expect(ghostCalls()).toEqual(shown)
     },
   )
-
-  // Only rekordbox's read tells where the music ends. Where the read tells nothing, the wave the
-  // editor draws does: the music ends on the bar line at 6:00, and the way out is the fourth hot
-  // cue, after the start and the two cues before the drops.
-  it('places the way out of Entrada y salida from the drawn wave when the read tells nothing of the end', async () => {
-    const words = Uint16Array.from([
-      ...Array(54000).fill((7 << 13) | (20 << 2)),
-      ...Array(6000).fill(0),
-    ])
-    setup({ words, settings: { cueFlows: [START_AND_END], activeCueFlow: START_AND_END.id } })
-    await ready()
-    await autoMark()
-    expect(screen.queryAllByTestId(/^cue-wave-ghost-hot-/).map((e) => e.dataset.testid)).toEqual([
-      'cue-wave-ghost-hot-A',
-      'cue-wave-ghost-hot-B',
-      'cue-wave-ghost-hot-C',
-      'cue-wave-ghost-hot-D',
-    ])
-  })
 
   it('ghosts the proposals with the flow the DJ switches to, so the preview matches what accepting does', async () => {
     setup()

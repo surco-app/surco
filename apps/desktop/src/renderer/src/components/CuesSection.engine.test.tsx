@@ -7,13 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import type { DropInput, DropProposal, DropTaste } from '../../../shared/autoCue'
 import { startDraft } from '../../../shared/cueDraft'
-import {
-  CALLS_ONLY,
-  type CueFlow,
-  MY_FLOW,
-  ONE_AT_32,
-  START_AND_END,
-} from '../../../shared/cueFlows'
+import { CALLS_ONLY, type CueFlow, MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
 import { hotCueColor } from '../../../shared/rekordboxCueColors'
 import { TRAKTOR_CUE_COLOR } from '../../../shared/traktorContent'
 import type { Settings, TrackCues } from '../../../shared/types'
@@ -152,34 +146,6 @@ describe('CuesSection on an Engine DJ track', () => {
       }),
     )
     expect(dropProposals).toHaveBeenCalledWith(input, null)
-  })
-
-  // Engine tells nothing of where the music ends, and opening a track decodes nothing. Once Auto
-  // marcar has read the audio, the editor places the way out the batch and a new track would.
-  it('places the way out from the audio Auto marcar read, as the batch does', async () => {
-    const words = Uint16Array.from([
-      ...Array(54000).fill((7 << 13) | (20 << 2)),
-      ...Array(6000).fill(0),
-    ])
-    dropProposals.mockReset().mockReturnValue([{ ms: bar(64), sure: true, quietBars: 8 }])
-    const { saveRekordboxCues } = setup(
-      READ,
-      'engine:4',
-      async () => ({ grid: GRID, phrases: [], words }),
-      {},
-      '',
-      '/m/e.wav',
-      false,
-      { cueFlows: [START_AND_END], activeCueFlow: START_AND_END.id },
-    )
-    await ready()
-    fireEvent.click(screen.getByTestId('cues-auto-mark'))
-    await waitFor(() => expect(autoMarkOf('engine:4')?.kind).toBe('proposed'))
-    markAt(bar(64))
-    fireEvent.click(screen.getByTestId('cues-save'))
-    await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalled())
-    const [[reqs]] = saveRekordboxCues.mock.calls
-    expect(reqs[0].wanted?.filter((c) => c.kind !== 0).map((c) => c.ms)).toContain(bar(148))
   })
 
   it('proposes by itself in full screen once main gives it the audio', async () => {

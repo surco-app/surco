@@ -1966,25 +1966,20 @@ describe("reduceDraft within rekordbox's ten CALLs", () => {
 })
 
 describe('the way out of a track', () => {
-  // 800 beats of 500 ms: the music ends on the bar line at 6:00 and the grid runs on 40 s
-  // through the silence.
-  const ending: DraftContext = {
+  // rekordbox puts the outro at bar 148, 32 bars before the music ends at 6:00.
+  const outro: DraftContext = {
     ...ctx,
+    phrases: [{ ms: bar(148), kind: 'outro' }],
     flows: [START_AND_END],
-    soundToMs: 360400,
-    musicEndMs: bar(180),
   }
   const mark = (c: DraftContext) =>
     reduceDraft(startDraft([], START_AND_END.id), { type: 'mark-drop', ms: bar(64) }, c)
 
-  it('counts 32 bars back from where the music ends when the DJ marks a drop', () => {
-    expect(hotOf(mark(ending)).map(([ms]) => ms)).toEqual([0, bar(48), bar(148)])
+  it('goes where rekordbox’s outro starts when the DJ marks a drop', () => {
+    expect(hotOf(mark(outro)).map(([ms]) => ms)).toEqual([0, bar(48), bar(148)])
   })
 
-  it('is left out where the program does not tell where the music ends', () => {
-    expect(hotOf(mark({ ...ending, musicEndMs: undefined })).map(([ms]) => ms)).toEqual([
-      0,
-      bar(48),
-    ])
+  it('is left out where rekordbox has no phrases for the track', () => {
+    expect(hotOf(mark({ ...outro, phrases: [] })).map(([ms]) => ms)).toEqual([0, bar(48)])
   })
 })

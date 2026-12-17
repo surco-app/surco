@@ -217,17 +217,6 @@ describe('markPending', () => {
     expect(provisional.add).not.toHaveBeenCalled()
   })
 
-  // Engine tells nothing of where the music ends: Surco's own wave of the file, which the drop
-  // input already holds, does. The music ends on the bar line at 6:00 and the grid runs on.
-  it('gives a track of another program its way out from Surco’s own wave', async () => {
-    const { deps, queue, source } = setup('engine', { activeCueFlow: START_AND_END.id })
-    const words = Uint16Array.from([...Array(54000).fill(20 << 2), ...Array(6000).fill(0)])
-    vi.mocked(source.dropInput).mockResolvedValue({ grid: GRID, phrases: [], words })
-    await markPending('engine', deps)
-    const [[ops]] = queue.enqueue.mock.calls as unknown as [[CuesOp[]]]
-    expect(ops[0].wanted?.filter((c) => c.kind !== 0).map((c) => c.ms)).toContain(bar(148))
-  })
-
   // Surco's bars are only guessed and may start on the wrong beat, and a new track is written
   // with no one looking: a way out counted from them could land off the phrase, so none is placed.
   it('places no way out on an unanalysed track marked on Surco’s grid', async () => {
