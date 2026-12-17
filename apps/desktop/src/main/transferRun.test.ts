@@ -543,6 +543,108 @@ describe('createTransferRunner', () => {
     expect(events.at(-1)).toEqual({ phase: 'waiting', to: 'rekordbox' })
   })
 
+  const copyAt = (id: string, takenAt: number): LibraryCopy => ({
+    id,
+    collectionPath: '/rb/master.db',
+    takenAt,
+    reason: 'transfer',
+    files: [],
+  })
+
+  it('restores, not cancels, once pass 1 wrote and pass 2 could not read the library', async () => {
+    const { runner, apply, restore } = setup({ treeFails: true, copies: [copyAt('first', 2000)] })
+    await runner.start(
+      plan({ playlists: [{ path: ['Peak'], tracks: ['/m/a.mp3'], replaces: false }] }),
+      'rekordbox',
+    )
+    await apply('rekordbox')
+    await expect(runner.undo()).resolves.toEqual({ ok: true })
+    expect(restore).toHaveBeenCalledWith('rekordbox', 'first')
+  })
+
+  it('restores, not cancels, once part of pass 1 wrote and the rest still waits', async () => {
+    const { runner, queued, restore } = setup({ copies: [copyAt('first', 2000)] })
+    await runner.start(plan(), 'rekordbox')
+    const [written, ...waiting] = queued.splice(0)
+    queued.push(...waiting)
+    await runner.settled('rekordbox', {
+      status: 'applied',
+      tracks: 1,
+      changes: 0,
+      notices: [],
+      written: [],
+      outcomes: [{ id: written.id, applied: true, notices: [] }],
+    })
+    await expect(runner.undo()).resolves.toEqual({ ok: true })
+    expect(restore).toHaveBeenCalledWith('rekordbox', 'first')
+  })
+
+  // With nothing for pass 1 and pass 2 never queued, nothing reached the library.
+  it('cancels a transfer whose pass 2 could not start and whose pass 1 had nothing to write', async () => {
+    const saved = { text: null as string | null }
+    const { runner, restore } = setup({ treeFails: true, copies: [copyAt('other', 2000)] }, saved)
+    await runner.start(
+      plan({
+        existing: [],
+        added: [],
+        playlists: [{ path: ['Peak'], tracks: [], replaces: false }],
+      }),
+      'rekordbox',
+    )
+    await expect(runner.undo()).resolves.toEqual({ ok: true, cancelled: true })
+    expect(restore).not.toHaveBeenCalled()
+    expect(JSON.parse(saved.text ?? '{}').run).toBeNull()
+  })
+
+  it('takes the waiting ops of a transfer under way out of the queue before restoring', async () => {
+    const saved = { text: null as string | null }
+    const { runner, apply, queued, restore, hold } = setup(
+      { copies: [copyAt('first', 2000)] },
+      saved,
+    )
+    await runner.start(plan(), 'rekordbox')
+    await apply('rekordbox')
+    expect(queued).toHaveLength(1)
+    let left = -1
+    restore.mockImplementation(async () => {
+      left = queued.length
+      return { ok: true }
+    })
+    await expect(runner.undo()).resolves.toEqual({ ok: true })
+    expect(left).toBe(0)
+    expect(hold).toHaveBeenLastCalledWith(false)
+    expect(JSON.parse(saved.text ?? '{}').run).toBeNull()
+  })
+
+  // Traktor's built-ins are never replaced, so one of the same name stays beside the new one.
+  it('on the next start does not take a playlist that was already there as made by an unheard create', async () => {
+    const saved = { text: null as string | null }
+    const tree: SourceNode[] = [{ id: 'p9', name: 'Preparation', kind: 'playlist' }]
+    const first = setup({ tree }, saved)
+    await first.runner.start(
+      plan({
+        added: [],
+        playlists: [
+          { path: ['Preparation'], tracks: ['/m/a.mp3'], replaces: false },
+          { path: ['Warm'], tracks: ['/m/a.mp3'], replaces: false },
+        ],
+      }),
+      'traktor',
+    )
+    await first.apply('traktor')
+    first.queued.splice(0)
+    const next = setup(
+      { library: first.w.library, tree: [...tree, { id: 'w1', name: 'Warm', kind: 'playlist' }] },
+      saved,
+    )
+    await next.runner.resume()
+    expect(next.events.at(-1)).toMatchObject({
+      phase: 'done',
+      playlists: 1,
+      refusedPlaylists: ['Preparation'],
+    })
+  })
+
   // The queue pill and a cue save open their own moment, so pass 1 may land under 'queue'.
   it('undo restores the first copy since the start whatever moment took it', async () => {
     const copy = (id: string, takenAt: number, reason: LibraryCopy['reason']): LibraryCopy => ({

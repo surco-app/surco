@@ -85,6 +85,11 @@ interface Run {
   refusedPlaylists: string[]
   // Playlist ops that left the queue with no outcome heard: the tree tells what they did.
   unheard?: Role[]
+  // The ops pass 1 queued: while all of them still wait, nothing has been written.
+  first?: string[]
+  // Travelling playlists the destination already held with nothing to replace them, so one
+  // found there afterwards is not taken as made.
+  there?: string[]
 }
 
 const keyOf = (path: string[]): string => path.join('\u0000')
@@ -226,6 +231,9 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     if (r.playlists.length === 0) return ops
     const tree = await deps.read[r.to].tree()
     r.folders = folderIds(tree)
+    r.there = r.playlists
+      .filter((p) => !p.replaces && playlistAt(tree, p.path))
+      .map((p) => keyOf(p.path))
     for (const p of r.playlists) {
       const id = p.replaces ? playlistAt(tree, p.path) : undefined
       if (!id) continue
@@ -333,7 +341,10 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
         role.kind === 'create' && role.folder
           ? folders[keyOf(role.playlist)]
           : playlistAt(tree, role.playlist)
-      const landed = role.kind === 'delete' ? id === undefined : id !== undefined
+      const landed =
+        role.kind === 'delete'
+          ? id === undefined
+          : id !== undefined && (role.folder || !r.there?.includes(keyOf(role.playlist)))
       record(r, role, { id: '', applied: landed, notices: [], ...(id ? { createdId: id } : {}) })
     }
   }
@@ -426,8 +437,14 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
           r.ops[op.id] = { kind: 'cues', path: track.path }
           ops.push(op)
         }
+        r.first = ops.map((op) => op.id)
         if (ops.length > 0) await send(r, ops)
-        else await advance(r)
+        else {
+          // Kept before pass 2 is built, so a library unreadable then leaves it for the next start.
+          run = r
+          save(r)
+          await advance(r)
+        }
         return 'started'
       }),
     resume: () =>
@@ -452,15 +469,25 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     undo: () =>
       turn(async (): Promise<TransferUndo> => {
         const pending = run
-        const ids = Object.keys(pending?.ops ?? {})
-        if (pending?.step === 0) {
-          const queue = deps.queue(pending.to)
-          const queued = new Set(queue.queuedOps().map((op) => op.id))
-          if (ids.every((id) => queued.has(id))) {
-            for (const id of ids) queue.drop(id)
-            run = null
-            save(null)
-            release(pending.to)
+        // Taken out of the queue first, so what waits cannot land on the copy put back.
+        const end = (r: Run): void => {
+          const queue = deps.queue(r.to)
+          for (const id of Object.keys(r.ops)) queue.drop(id)
+          run = null
+          last = { to: r.to, startedAt: r.startedAt }
+          save(null)
+          release(r.to)
+        }
+        if (pending?.step === 0 && pending.first) {
+          const queued = new Set(
+            deps
+              .queue(pending.to)
+              .queuedOps()
+              .map((op) => op.id),
+          )
+          if (pending.first.every((id) => queued.has(id))) {
+            end(pending)
+            last = null
             return { ok: true, cancelled: true }
           }
         }
@@ -472,13 +499,8 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
           .filter((c) => c.takenAt >= of.startedAt)
           .sort((a, b) => a.takenAt - b.takenAt)
         if (!copy) return { ok: false, reason: 'not-found' }
-        const result = await deps.restore(of.to, copy.id)
-        if (result.ok && pending) {
-          run = null
-          save(null)
-          release(pending.to)
-        }
-        return result
+        if (pending) end(pending)
+        return deps.restore(of.to, copy.id)
       }),
     settled: (program, result) =>
       turn(async () => {
