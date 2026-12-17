@@ -953,17 +953,17 @@ const programQueues = {
         collection: rekordboxCollectionPath,
         configured: () => getSettings().rekordboxDbPath,
         applyBatch: withOwnAnalyses(
-          async (collectionPath, ops, ensureClosed, stillQueued) => {
-            const result = await applyRekordboxBatch(collectionPath, ops, {
+          (collectionPath, ops, ensureClosed, stillQueued) =>
+            applyRekordboxBatch(collectionPath, ops, {
               ensureClosed,
               stillQueued,
               sessionBackup: (path) => sessions.rekordbox.ensure(path),
               realPath: (p: string) => realpathSync(p),
               waves: todayWaves,
-            })
-            answersTakenBack(takeBackUnapplied(ops, result, gridReviewStore))
-            return result
-          },
+            }).then((result) => {
+              answersTakenBack(takeBackUnapplied(ops, result, gridReviewStore))
+              return result
+            }),
           {
             enabled: () => getSettings().rekordboxOwnAnalysis,
             list: ownAnalysed,
