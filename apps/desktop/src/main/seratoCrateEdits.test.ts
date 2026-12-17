@@ -29,6 +29,7 @@ import {
   editOp,
   listCrates,
   move,
+  NO_VOLUMES,
   onlyBackupOf,
   remove,
   rename,
@@ -843,6 +844,7 @@ describe('a converted track in Serato', () => {
       trackOp({ path: '/Users/dj/new.aiff', add: true, meta: META }),
       roots,
       NOW,
+      NO_VOLUMES,
     )
     expect(outcome.applied).toBe(true)
     expect(
@@ -862,6 +864,7 @@ describe('a converted track in Serato', () => {
           trackOp({ path: `/Users/dj/new ${i}.aiff`, add: true, meta: META }),
           roots,
           NOW,
+          NO_VOLUMES,
         )
       return vi.mocked(rawFramesOf).mock.calls.length
     }
@@ -885,6 +888,7 @@ describe('a converted track in Serato', () => {
           }),
           roots,
           NOW,
+          NO_VOLUMES,
         )
       return vi.mocked(rawFramesOf).mock.calls.length
     }
@@ -910,7 +914,7 @@ describe('a converted track in Serato', () => {
   it('adds a batch of new files in order, a file named twice only once', () => {
     const { roots, draft } = seratoWith(['Users/dj/a.mp3'])
     for (const path of ['/Users/dj/x.aiff', '/Users/dj/y.aiff', '/Users/dj/x.aiff'])
-      applySeratoTrack(draft, trackOp({ path, add: true, meta: META }), roots, NOW)
+      applySeratoTrack(draft, trackOp({ path, add: true, meta: META }), roots, NOW, NO_VOLUMES)
     const written = draft.changes().writes.find((w) => w.file === dbOf(roots[0]))
     expect(parseSeratoDatabase(written?.bytes ?? new Uint8Array()).map((t) => t.path)).toEqual([
       'Users/dj/a.mp3',
@@ -926,6 +930,7 @@ describe('a converted track in Serato', () => {
       trackOp({ path: '/Users/dj/Música/a.mp3'.normalize('NFC'), add: true, meta: META }),
       roots,
       NOW,
+      NO_VOLUMES,
     )
     expect(parseSeratoDatabase(draft.read(dbOf(roots[0])) ?? new Uint8Array())).toHaveLength(1)
   })
@@ -937,6 +942,7 @@ describe('a converted track in Serato', () => {
       trackOp({ path: '/Users/dj/a.mp3', wanted: [{ id: 'A', name: 'A' }, { name: 'Nuevo' }] }),
       roots,
       NOW,
+      NO_VOLUMES,
     )
     expect(tracksIn(draft, crateFileOf(roots[0], 'A'))).toContain('Users/dj/a.mp3')
     expect(tracksIn(draft, crateFileOf(roots[0], 'Nuevo'))).toEqual(['Users/dj/a.mp3'])
@@ -950,6 +956,7 @@ describe('a converted track in Serato', () => {
         trackOp({ path: '/Users/dj/a.mp3', wanted: [{ id: 'OnlyGig', name: 'OnlyGig' }] }),
         roots,
         NOW,
+        NO_VOLUMES,
       ).notices,
     ).toEqual([{ code: 'other-volume', track: 'a.mp3', playlist: 'OnlyGig' }])
     expect(Buffer.from(draft.read(crateFileOf(roots[1], 'OnlyGig')) ?? [])).toEqual(
@@ -969,6 +976,7 @@ describe('a converted track in Serato', () => {
       }),
       roots,
       NOW,
+      NO_VOLUMES,
     )
     expect(outcome).toMatchObject({
       applied: true,
@@ -985,6 +993,7 @@ describe('a converted track in Serato', () => {
       trackOp({ path: '/Users/dj/new.mp3', add: true, meta: META }),
       roots,
       NOW,
+      NO_VOLUMES,
     )
     expect(outcome).toEqual({ id: outcome.id, applied: true, notices: [] })
   })
@@ -998,6 +1007,7 @@ describe('a converted track in Serato', () => {
       trackOp({ path: '/Users/dj/new.mp3', add: true, meta: META }),
       roots,
       NOW,
+      NO_VOLUMES,
     )
     expect(outcome).toEqual({ id: outcome.id, applied: true, notices: [] })
     expect(draft.changes().writes).toEqual([])
@@ -1011,6 +1021,7 @@ describe('a converted track in Serato', () => {
         trackOp({ path: '/Users/dj/a.mp3', wanted: [{ id: 'A', name: 'A' }] }),
         roots,
         NOW,
+        NO_VOLUMES,
       ).notices,
     ).toEqual([{ code: 'playlist-changed', track: 'a.mp3', playlist: 'A' }])
   })
@@ -1024,6 +1035,7 @@ describe('a converted track in Serato', () => {
       trackOp({ path: '/Users/dj/a.mp3', wanted: [{ id: 'A', name: 'A' }], known: ['A'] }),
       roots,
       NOW,
+      NO_VOLUMES,
     )
     expect(tracksIn(draft, crateFileOf(roots[0], 'A'))).toEqual(['Users/dj/a.mp3'])
   })
@@ -1036,6 +1048,7 @@ describe('a converted track in Serato', () => {
         trackOp({ path: '/Users/dj/a.mp3', wanted: [{ id: 'Gone', name: 'Gone' }] }),
         roots,
         NOW,
+        NO_VOLUMES,
       ).notices,
     ).toEqual([{ code: 'playlist-gone', track: 'a.mp3', playlist: 'Gone' }])
   })
@@ -1047,6 +1060,7 @@ describe('a converted track in Serato', () => {
       trackOp({ path: '/Volumes/Other/a.mp3', wanted: [{ id: 'A', name: 'A' }, { name: 'New' }] }),
       roots,
       NOW,
+      NO_VOLUMES,
     )
     expect(outcome).toMatchObject({
       applied: false,
@@ -1066,6 +1080,7 @@ describe('a converted track in Serato', () => {
         trackOp({ path: '/Users/dj/a.ogg', add: true, meta: META }),
         roots,
         NOW,
+        NO_VOLUMES,
       ).notices[0].code,
     ).toBe('not-added')
   })
@@ -1077,6 +1092,7 @@ describe('a converted track in Serato', () => {
       trackOp({ path: '/Users/dj/a.mp3', meta: META, wanted: [{ id: 'A', name: 'A' }] }),
       roots,
       NOW,
+      NO_VOLUMES,
     )
     expect(parseSeratoDatabase(draft.read(dbOf(roots[0])) ?? new Uint8Array())).toMatchObject([
       { path: 'Users/dj/a.mp3' },
@@ -1091,6 +1107,7 @@ describe('a converted track in Serato', () => {
       trackOp({ path: '/Users/dj/a.mp3', wanted: [{ id: 'A', name: 'A' }] }),
       roots,
       NOW,
+      NO_VOLUMES,
     )
     expect(outcome.notices).toEqual([{ code: 'not-added', track: 'a.mp3' }])
     expect(tracksIn(draft, crateFileOf(roots[0], 'A'))).toEqual(['Users/dj/internal/A.mp3'])
@@ -1109,6 +1126,7 @@ describe('a converted track in Serato', () => {
       }),
       roots,
       NOW,
+      NO_VOLUMES,
     )
     expect(parseSeratoDatabase(draft.read(dbOf(roots[0])) ?? new Uint8Array())).toHaveLength(1)
     expect(tracksIn(draft, crateFileOf(roots[0], 'A'))).toEqual(['Users/dj/internal/A.mp3'])
@@ -1146,6 +1164,7 @@ describe('a converted track in Serato', () => {
       trackOp({ path: '/Users/dj/a.mp3', known: ['Old'] }),
       roots,
       NOW,
+      NO_VOLUMES,
     )
     expect(tracksIn(draft, crateFileOf(roots[0], 'Old'))).toEqual([])
     expect(tracksIn(draft, crateFileOf(roots[0], 'Other'))).toEqual(['Users/dj/a.mp3'])
@@ -1176,6 +1195,7 @@ describe('a converted track in Serato', () => {
       }),
       roots,
       NOW,
+      NO_VOLUMES,
     )
     expect(Buffer.from(draft.read(house) ?? [])).toEqual(before)
     expect(tracksIn(draft, crateFileOf(roots[0], 'Techno'))).toEqual(['Users/dj/a.mp3'])
@@ -1198,6 +1218,7 @@ describe('a converted track in Serato', () => {
       }),
       roots,
       NOW,
+      NO_VOLUMES,
     )
     expect(tracksIn(draft, crateFileOf(roots[0], 'House'))).toEqual([])
     expect(tracksIn(draft, crateFileOf(roots[0], 'House%%Deep'))).toEqual(['Users/dj/a.mp3'])

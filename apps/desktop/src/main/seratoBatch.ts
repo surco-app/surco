@@ -19,7 +19,7 @@ export async function applySeratoLibraryOps(
     stillQueued?: (id: string) => boolean
     pause?: () => Promise<void>
     // Where the Mac mounts drives, for a drive with no Serato library yet.
-    volumes?: string
+    volumes: string
   },
 ): Promise<BatchResult> {
   if (!(await deps.ensureClosed())) return { ok: false, reason: 'cancelled' }
@@ -56,7 +56,7 @@ export async function applySeratoLibraryOps(
 
 export async function applySeratoBatch(
   ops: QueueOp[],
-  deps: SeratoCommitDeps & Parameters<typeof applySeratoCuesBatch>[1],
+  deps: SeratoCommitDeps & Parameters<typeof applySeratoCuesBatch>[1] & { volumes: string },
 ): Promise<BatchResult> {
   const library = ops.filter((op) => op.kind !== 'cues')
   const cues = ops.filter((op) => op.kind === 'cues')

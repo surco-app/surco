@@ -567,7 +567,7 @@ export function applySeratoTrack(
   op: TrackOp,
   roots: SeratoLibraryRoot[],
   now: Date,
-  volumes = '/Volumes',
+  volumes: string,
 ): OpOutcome {
   const notAdded: OpOutcome = {
     id: op.id,

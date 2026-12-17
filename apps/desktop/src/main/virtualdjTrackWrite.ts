@@ -189,7 +189,7 @@ export function applyVirtualdjTrack(
   draft: VirtualdjDraft,
   op: TrackOp,
   roots: VirtualdjRoot[],
-  volumes = '/Volumes',
+  volumes: string,
 ): OpOutcome {
   const done: OpOutcome = { id: op.id, applied: true, notices: [] }
   const notAdded: OpOutcome = {

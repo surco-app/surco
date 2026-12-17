@@ -26,6 +26,9 @@ import {
   virtualdjEditFiles,
 } from './virtualdjListsWrite'
 
+// Where these tests mount drives: nowhere a track lives, so no test makes a drive library.
+const NO_VOLUMES = join(tmpdir(), 'surco-vdj-no-volumes')
+
 const fixture = join(__dirname, 'virtualdjFixtures')
 const LIST_HEAD = '<?xml version="1.0" encoding="UTF-8"?>\r\n<VirtualFolder noDuplicates="no">\r\n'
 const FOLDER = readFileSync(join(fixture, 'MyLists', 'Carpeta.vdjfolder'))
@@ -753,7 +756,7 @@ describe('the VirtualDJ list queue', () => {
       store: { read: () => null, write: () => {}, setAside: () => {} },
       collection: () => lib.dir,
       applyBatch: (_c, ops, ensureClosed, stillQueued) =>
-        applyVirtualdjBatch(ops, { ...lib.deps, ensureClosed, stillQueued }),
+        applyVirtualdjBatch(ops, { ...lib.deps, volumes: NO_VOLUMES, ensureClosed, stillQueued }),
       repoint: async () => [],
       nodeStamps: async () => ({}),
       onChange: () => {},

@@ -1060,6 +1060,7 @@ const programQueues = {
         applyBatch: (_library, ops, ensureClosed, stillQueued) =>
           applySeratoBatch(ops, {
             roots: seratoRoots,
+            volumes: '/Volumes',
             backupDir: join(app.getPath('userData'), 'serato-backups'),
             ensureClosed,
             stillQueued,
@@ -1101,6 +1102,7 @@ const programQueues = {
         applyBatch: (_library, ops, ensureClosed, stillQueued) =>
           applyVirtualdjBatch(ops, {
             roots: virtualdjRoots,
+            volumes: '/Volumes',
             backupDir: join(app.getPath('userData'), 'virtualdj-backups'),
             ensureClosed,
             stillQueued,

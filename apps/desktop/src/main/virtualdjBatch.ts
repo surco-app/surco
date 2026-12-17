@@ -6,7 +6,7 @@ import { applyVirtualdjTags, applyVirtualdjTrack } from './virtualdjTrackWrite'
 
 type Deps = VirtualdjCommitDeps & {
   // Where the Mac mounts drives, for a drive with no VirtualDJ database yet.
-  volumes?: string
+  volumes: string
   ensureClosed: () => Promise<boolean>
   stillQueued?: (id: string) => boolean
   pause?: () => Promise<void>

@@ -8,6 +8,9 @@ import { applyVirtualdjBatch } from './virtualdjBatch'
 import { virtualdjLibraryRoots } from './virtualdjLibrary'
 import { syncVirtualdjTags, virtualdjTagOps } from './virtualdjTagSync'
 
+// Where these tests mount drives: nowhere a track lives, so no test makes a drive library.
+const NO_VOLUMES = join(tmpdir(), 'surco-vdj-no-volumes')
+
 const fixture = join(__dirname, 'virtualdjFixtures')
 const FIXTURE_XML = readFileSync(join(fixture, 'database.xml'), 'utf8')
 const PRAY = '/Music/VirtualDJ Pruebas/Pray.mp3'
@@ -42,7 +45,7 @@ function library({ running = false } = {}) {
     store: memoryStore(),
     collection: () => dir,
     applyBatch: (_l, ops, ensureClosed, stillQueued) =>
-      applyVirtualdjBatch(ops, { ...deps, ensureClosed, stillQueued }),
+      applyVirtualdjBatch(ops, { ...deps, volumes: NO_VOLUMES, ensureClosed, stillQueued }),
     repoint: async () => [],
     nodeStamps: async () => ({}),
     onChange: () => {},

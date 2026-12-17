@@ -332,6 +332,7 @@ function world(libs: Libraries, runDir: string) {
     serato: (ops, stillQueued) =>
       applySeratoBatch(ops, {
         roots: () => seratoRoots(libs.serato),
+        volumes: join(runDir, 'Volumes'),
         backupDir: join(runDir, 'serato-backups'),
         ensureClosed: closed,
         stillQueued,
@@ -341,6 +342,7 @@ function world(libs: Libraries, runDir: string) {
     virtualdj: (ops, stillQueued) =>
       applyVirtualdjBatch(ops, {
         roots: () => vdjRoots(libs.virtualdj),
+        volumes: join(runDir, 'Volumes'),
         backupDir: join(runDir, 'virtualdj-backups'),
         ensureClosed: closed,
         stillQueued,
