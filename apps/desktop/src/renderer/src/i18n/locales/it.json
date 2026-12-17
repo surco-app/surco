@@ -3891,10 +3891,6 @@
       "entrada-y-salida": "Inizio, prima del drop e dove inizia l'outro",
       "mix-in-3x64": "16, 32 e 48 battute prima"
     },
-    "calls_one": "{{count}} CALL",
-    "calls_other": "{{count}} CALL",
-    "hots_one": "{{count}} hot cue",
-    "hots_other": "{{count}} hot cue",
     "tag": {
       "rekordbox": "rekordbox",
       "rekordboxHint": "Le marche sulle frasi, come quella dell'outro, hanno bisogno dell'analisi delle frasi di rekordbox"

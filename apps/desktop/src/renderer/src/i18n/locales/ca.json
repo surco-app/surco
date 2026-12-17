@@ -3891,10 +3891,6 @@
       "entrada-y-salida": "Inici, abans del drop i on comença l'outro",
       "mix-in-3x64": "16, 32 i 48 compassos abans"
     },
-    "calls_one": "{{count}} CALL",
-    "calls_other": "{{count}} CALL",
-    "hots_one": "{{count}} hot cue",
-    "hots_other": "{{count}} hot cues",
     "tag": {
       "rekordbox": "rekordbox",
       "rekordboxHint": "Les marques de les frases, com la de l'outro, necessiten l'anàlisi de frases de rekordbox"

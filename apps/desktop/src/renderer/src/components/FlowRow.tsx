@@ -124,8 +124,8 @@ export function flowOption(flow: CueFlow, tr: TFunction, testid: string): Select
   const plan = flowTimeline(flow)
   const name = flowName(flow, tr)
   const description = flowDescription(flow, tr)
-  const calls = tr('cueFlows.calls', { count: plan.calls.length })
-  const hots = tr('cueFlows.hots', { count: plan.hots.length })
+  const calls = tr('editor.cues.twins.calls', { count: plan.calls.length })
+  const hots = tr('editor.cues.twins.hot', { count: plan.hots.length })
   return {
     value: flow.id,
     label: name,

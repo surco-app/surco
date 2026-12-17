@@ -3891,10 +3891,6 @@
       "entrada-y-salida": "Start, before the drop and where the outro starts",
       "mix-in-3x64": "16, 32 and 48 bars before"
     },
-    "calls_one": "{{count}} CALL",
-    "calls_other": "{{count}} CALLs",
-    "hots_one": "{{count}} hot cue",
-    "hots_other": "{{count}} hot cues",
     "tag": {
       "rekordbox": "rekordbox",
       "rekordboxHint": "Marks on phrases, like the outro's, need rekordbox's phrase analysis"

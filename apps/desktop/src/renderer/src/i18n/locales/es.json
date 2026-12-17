@@ -3891,10 +3891,6 @@
       "entrada-y-salida": "Inicio, antes del drop y donde empieza el outro",
       "mix-in-3x64": "16, 32 y 48 compases antes"
     },
-    "calls_one": "{{count}} CALL",
-    "calls_other": "{{count}} CALL",
-    "hots_one": "{{count}} hot cue",
-    "hots_other": "{{count}} hot cues",
     "tag": {
       "rekordbox": "rekordbox",
       "rekordboxHint": "Las marcas de las frases, como la del outro, necesitan el análisis de frases de rekordbox"
