@@ -48,13 +48,18 @@ interface Kept {
   shift: OtherAudioShift | null
 }
 
-const measuring = new Map<string, Promise<OtherAudioShift | null>>()
+const measuring = new Map<
+  string,
+  { priority: AnalysisShiftPriority; run: Promise<OtherAudioShift | null> }
+>()
 
 // How far today's file moved its audio from the one rekordbox analysed, piece by piece, or null
 // when the analysis keeps no colour wave, the file cannot be decoded or holds no music. The wave
 // rekordbox drew is all that is left of the old audio, so it is held against the same words
-// decoded from today's file, moved onto rekordbox's timeline. The editor and the sweep asking for
-// one track at once share a single measure, at the priority of whichever asked first.
+// decoded from today's file, moved onto rekordbox's timeline. The sweep joins a measure already
+// running for the track. The editor does not join the sweep's: its decode waits on 'renew' until
+// every other queue is empty, minutes behind a folder's analysis, so the editor starts its own at
+// 'high' and both keep the same answer.
 export async function analysisShiftOf(
   track: { file: string; ext: string; sampleRate: number },
   priority: AnalysisShiftPriority,
@@ -72,18 +77,24 @@ export async function analysisShiftOf(
   }
   const namespace = `${ANALYSIS_SHIFT_NAMESPACE} ${marks}`
   const key = `${namespace}\0${file}`
-  let running = measuring.get(key)
-  if (!running) {
-    running = cachedAnalysis<Kept | null>(namespace, file, () => measure(track, priority, words))
-      .then((kept) => kept?.shift ?? null)
-      .finally(() => measuring.delete(key))
-    measuring.set(key, running)
+  const running = measuring.get(key)
+  if (running && (running.priority === 'high' || priority === 'renew')) return running.run
+  const entry = {
+    priority,
+    run: cachedAnalysis<Kept | null>(namespace, file, () => measure(track, priority, words)).then(
+      (kept) => kept?.shift ?? null,
+    ),
   }
-  return running
+  measuring.set(key, entry)
+  void entry.run.finally(() => {
+    if (measuring.get(key) === entry) measuring.delete(key)
+  })
+  return entry.run
 }
 
-// Null when the measure failed and is to be tried again; an analysis with no colour wave and a
-// file with no music are answers, kept like a measure.
+// Null when the measure failed, and it is not kept: a file the NAS failed to serve once is tried
+// again on the next pass of the sweep instead of going unmeasured until it changes. An analysis
+// with no colour wave and a file with no music are answers, kept like a measure.
 async function measure(
   { file, ext, sampleRate }: { file: string; ext: string; sampleRate: number },
   priority: AnalysisShiftPriority,

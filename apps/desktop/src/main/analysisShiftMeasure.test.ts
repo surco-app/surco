@@ -162,16 +162,34 @@ describe('analysisShiftOf', () => {
   })
 
   // The editor asks for the track the DJ opened while the sweep may be measuring that very one.
-  it('measures a track once when the editor and the sweep ask for it at the same time', async () => {
+  it('lets the sweep join a measure the editor already started', async () => {
     const old = heights(60)
     const { file, ext, today } = track(old, 100)
     const words = vi.fn(async () => Uint16Array.from(today))
     const [a, b] = await Promise.all([
-      analysisShiftOf({ file, ext, sampleRate: 44100 }, 'renew', words),
       analysisShiftOf({ file, ext, sampleRate: 44100 }, 'high', words),
+      analysisShiftOf({ file, ext, sampleRate: 44100 }, 'renew', words),
     ])
     expect(a).toEqual(b)
     expect(words).toHaveBeenCalledTimes(1)
+  })
+
+  // The sweep's decode waits until every other queue is empty, behind a folder's analysis for
+  // minutes: the track the DJ opened is measured on its own at once.
+  it('does not keep the editor waiting behind a measure the sweep left in the queue', async () => {
+    const old = heights(60)
+    const { file, ext, today } = track(old, 100)
+    const words = vi.fn((_file: string, priority: string) =>
+      priority === 'renew'
+        ? new Promise<Uint16Array | null>(() => {})
+        : Promise.resolve(Uint16Array.from(today)),
+    )
+    void analysisShiftOf({ file, ext, sampleRate: 44100 }, 'renew', words)
+    await vi.waitFor(() => expect(words).toHaveBeenCalledWith(file, 'renew'))
+    const shift = await analysisShiftOf({ file, ext, sampleRate: 44100 }, 'high', words)
+    expect(shift?.pieces.map((p) => p.shiftMs)).toEqual([100])
+    expect(await analysisShiftOf({ file, ext, sampleRate: 44100 }, 'high', words)).toEqual(shift)
+    expect(words).toHaveBeenCalledTimes(2)
   })
 
   // The editor waits on this answer: a measure that fails must leave it with no notice, not

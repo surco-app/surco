@@ -2171,7 +2171,9 @@ export interface TrackCues {
   // file is as Surco decoded it. Apart, the analysis is of another audio (otherAudio.ts).
   analysisMs?: number
   fileMs?: number
-  // Each format sits its own few frames apart from its analysis (analysisShift.ts).
+  // Each format sits its own few frames apart from its analysis (analysisShift.ts). It is the
+  // format only as far as this read's verdict needs it: an ALAC whose lengths both bands judge
+  // alike reads 'aac'. Not to be held against the lengths of another read.
   format?: OtherAudioFormat
   fingerprint: string
   gridFingerprint: string
