@@ -91,6 +91,7 @@ describe('registerGridReviewIpc', () => {
       remove: () => false,
       accept: () => false,
       reviewAudio: () => false,
+      forgetAudio: () => false,
       replace: () => false,
     }
     const unheard = vi.fn()

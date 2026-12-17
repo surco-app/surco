@@ -5,6 +5,7 @@ import type { CueFlow } from '../shared/cueFlows'
 import { CUE_PROGRAMS, type CueProgram, type LibraryProgram, programOf } from '../shared/djProgram'
 import type { GridAudit, GridAuditPriority } from '../shared/gridAudit'
 import type { GridFit } from '../shared/gridEdit'
+import { gridRefOf } from '../shared/gridReview'
 import { type AudioLengths, analysedOtherAudio } from '../shared/otherAudio'
 import type { CommentMode } from '../shared/phraseCount'
 import type {
@@ -19,6 +20,7 @@ import type {
   TrackCues,
 } from '../shared/types'
 import type { CueSource } from './cueSource'
+import type { GridReviewStore } from './gridReviewStore'
 import { rekordboxShareDir } from './rekordboxArtwork'
 import { completableOps } from './rekordboxCompleteOnClose'
 import { withCollection } from './rekordboxPlaylistsIpc'
@@ -37,10 +39,25 @@ export function registerCuesIpc(host: {
   sources: Record<CueProgram, CueSource | null>
   // Done once the applies a program's queue has started are over.
   settle?: (program: CueProgram) => Promise<void>
+  // What the DJ reviewed: the page answers a relocated save on its audio as soon as the
+  // program takes it, and its undo takes that answer back.
+  reviews?: Pick<GridReviewStore, 'list' | 'forgetAudio'>
+  reviewsChanged?: () => void
 }): {
   commentsWriting: () => boolean
   stopComments: () => Promise<void>
 } {
+  // The audio each relocated save's track was answered on before it, by gridReviewKey, so its
+  // undo takes back only the answer the save gave. Not kept across restarts: a save undone
+  // after one takes back every answer of its track, as a track held for review is safe and
+  // one answered without its relocation is marked off the music.
+  const answeredBefore = new Map<string, Record<string, string>>()
+  const answersOf = (contentId: string): Record<string, string> =>
+    Object.fromEntries(
+      Object.entries(host.reviews?.list().audioReviewed ?? {}).filter(
+        ([key]) => gridRefOf(key).contentId === contentId,
+      ),
+    )
   const sourceOf = (contentId: string) => host.sources[programOf(contentId)]
   const queueOf = (contentId: string) => sourceOf(contentId)?.queue ?? null
   // Every write to a program for a track passes here, whatever path in the page made it: one
@@ -173,7 +190,15 @@ export function registerCuesIpc(host: {
   ipcMain.handle('cues:undo', (_e, contentId: string) => {
     const queue = queueOf(contentId)
     const op = queue?.cuesOp(contentId)
-    if (queue && op) queue.drop(op.id)
+    if (!queue || !op) return
+    queue.drop(op.id)
+    if (!op.relocated || !host.reviews) return
+    const before = answeredBefore.get(contentId) ?? {}
+    answeredBefore.delete(contentId)
+    const given = Object.entries(answersOf(contentId))
+      .filter(([key, audio]) => before[key] !== audio)
+      .map(([key]) => gridRefOf(key))
+    if (given.length > 0 && host.reviews.forgetAudio(given)) host.reviewsChanged?.()
   })
   // A save only starts its apply, and a program that refuses the write says so with a notice
   // once it ends. Whoever needs to know if the save was taken waits here before reading.
@@ -212,6 +237,8 @@ export function registerCuesIpc(host: {
             'cues',
             targets.map((t) => t.program),
           )
+        for (const req of reqs)
+          if (req.relocated) answeredBefore.set(req.contentId, answersOf(req.contentId))
         for (const t of targets) {
           t.queue.enqueue(t.mine.map((req) => ({ ...req, id: randomUUID(), kind: 'cues' })))
           for (const req of t.mine)

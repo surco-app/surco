@@ -2302,6 +2302,8 @@ function registerIpc(): void {
       libraryTracksOf(file, libraryLocations(), { realPath: (p: string) => realpathSync(p) }),
     sources: cueSources,
     settle: (program) => programQueues[program].settle(),
+    reviews: gridReviewStore,
+    reviewsChanged: () => broadcast('gridReviews:changed', null),
   })
   commentsWriting = comments.commentsWriting
   stopComments = comments.stopComments
