@@ -35,7 +35,7 @@ import { keysFit } from '../../../shared/mixable'
 import type { ReplaceShift } from '../../../shared/replaceShift'
 import { matchChord } from '../../../shared/shortcutDefaults'
 import { type Chord, eventToChord } from '../../../shared/shortcuts'
-import type { Density, OutputFormat } from '../../../shared/types'
+import type { Density, OutputFormat, RowCue } from '../../../shared/types'
 import type { RowFit } from '../hooks/useFitScores'
 import { useFoldedMarks } from '../hooks/useFoldedMarks'
 import { useMiddleTruncatedTitle } from '../hooks/useMiddleTruncatedTitle'
@@ -185,6 +185,9 @@ interface Props {
   // drawn dimmed so they read as handled until the next filter refresh drops them.
   outsideFilter?: ReadonlySet<string>
   noteOf?: (track: TrackItem) => GridNote | GridNote[] | undefined
+  // Rows whose check already tells the program's analysis is of another audio: their cues sit
+  // on that audio's timeline, so the row's wave draws none. Told from checks held, never read.
+  otherAudioOf?: (track: TrackItem) => boolean
   // Rows a playlist breaks before (lib/playlistView), each separator under its own key and
   // drawn as a dashed line above the row. Only passed while the list shows a playlist in
   // its own order: under any other sort the breaks would land between unrelated rows.
@@ -466,6 +469,7 @@ interface RowProps {
   replaced?: ReplaceShift
   gridReview?: GridReviewEntry['state']
   note?: GridNote | GridNote[]
+  otherAudio?: boolean
   // Where a reorder drop would land on this row's edge, while a drag hovers.
   insertion?: 'top' | 'bottom'
   onLoadA?: (id: string) => void
@@ -559,6 +563,9 @@ function FileFactCell({
 // Memoized so a progress event — which replaces only the updated track's object
 // while every other row keeps its identity — re-renders that one row instead of
 // the whole list. Relies on App passing stable onSelect/onSwipeRemove.
+// One empty list for every row that draws no cues, so a memoised wave keeps its props.
+const NO_CUES: RowCue[] = []
+
 const TrackRow = memo(function TrackRow({
   track: t,
   rowKey,
@@ -602,6 +609,7 @@ const TrackRow = memo(function TrackRow({
   outsideFilter,
   played,
   note,
+  otherAudio = false,
   insertion,
   onLoadA,
   onLoadB,
@@ -1251,7 +1259,7 @@ const TrackRow = memo(function TrackRow({
           >
             <RowWave
               request={{ path: t.inputPath, analysisPath: t.sourcePreview?.analysisPath }}
-              cues={t.sourcePreview?.cues ?? []}
+              cues={otherAudio ? NO_CUES : (t.sourcePreview?.cues ?? [])}
               durationSec={shown.duration}
               pending={cuesPending}
               active={seen}
@@ -1674,7 +1682,7 @@ const TrackRow = memo(function TrackRow({
                             path: t.inputPath,
                             analysisPath: t.sourcePreview?.analysisPath,
                           }}
-                          cues={t.sourcePreview?.cues ?? []}
+                          cues={otherAudio ? NO_CUES : (t.sourcePreview?.cues ?? [])}
                           durationSec={shown.duration}
                           pending={cuesPending}
                           active={seen}
@@ -1703,7 +1711,7 @@ const TrackRow = memo(function TrackRow({
                               path: t.inputPath,
                               analysisPath: t.sourcePreview?.analysisPath,
                             }}
-                            cues={t.sourcePreview?.cues ?? []}
+                            cues={otherAudio ? NO_CUES : (t.sourcePreview?.cues ?? [])}
                             durationSec={shown.duration}
                             pending={cuesPending}
                             active={seen}
@@ -1926,6 +1934,7 @@ export const TrackList = memo(function TrackList({
   duplicateRankById,
   outsideFilter,
   noteOf,
+  otherAudioOf,
   separatorBefore,
   trailingSeparators,
   positions,
@@ -2342,6 +2351,7 @@ export const TrackList = memo(function TrackList({
         outsideFilter={outsideFilter?.has(t.id) ?? false}
         played={playedPaths?.has(t.inputPath) ?? false}
         note={noteOf?.(t)}
+        otherAudio={otherAudioOf?.(t) ?? false}
         insertion={insertionAt(keys[i])}
         onLoadA={onLoadA}
         onLoadB={onLoadB}

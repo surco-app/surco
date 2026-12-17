@@ -212,6 +212,7 @@ function renderList(
     backupAtByPath,
     matchingIds,
     noteOf,
+    otherAudioOf,
   }: {
     canPasteMeta?: boolean
     bindings?: Map<string, Chord>
@@ -253,6 +254,7 @@ function renderList(
     backupAtByPath?: ReadonlyMap<string, number>
     matchingIds?: ReadonlySet<string>
     noteOf?: (t: TrackItem) => GridNote | GridNote[] | undefined
+    otherAudioOf?: (t: TrackItem) => boolean
   } = {},
 ) {
   const onSelect = vi.fn()
@@ -314,6 +316,7 @@ function renderList(
       backupAtByPath={backupAtByPath}
       matchingIds={matchingIds}
       noteOf={noteOf}
+      otherAudioOf={otherAudioOf}
       // Composed here exactly as App composes it: the list owns when/where the menu
       // opens, the caller owns what it offers.
       renderMenu={(menu, close) => (
@@ -1218,6 +1221,29 @@ describe('TrackList', () => {
     ])
     expect(screen.getAllByTestId('track-key')).toHaveLength(1)
     expect(screen.queryByTestId('track-key-slot')).toBeNull()
+  })
+
+  // The program's cues of a track analysed on another audio sit on that audio's timeline: drawn
+  // on the row's wave of this file, they show moments the file does not have.
+  it('draws no cue flags on the wave of a row whose program analysed another audio', () => {
+    const cued = (id: string) =>
+      track({
+        id,
+        inputPath: `/music/${id}.mp3`,
+        fileName: id,
+        duration: 287,
+        meta: { title: id, artist: 'DJ' } as TrackMetadata,
+        sourcePreview: {
+          title: id,
+          artist: 'DJ',
+          durationSec: 287,
+          cues: [{ ms: 1000, kind: 1, color: null }],
+        },
+      })
+    renderList([cued('other'), cued('same')], null, [], {
+      otherAudioOf: (t) => t.id === 'other',
+    })
+    expect(screen.getAllByTestId('track-hot-cue')).toHaveLength(1)
   })
 
   it('gives the artist its own line under the title so it fits a narrow list, with the wave below and the cover beside all three', () => {

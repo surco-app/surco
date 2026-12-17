@@ -3477,6 +3477,14 @@ export default function App(): React.JSX.Element {
     tr,
     i18n.language,
   ])
+  // Told from the checks already held, as the filters are: a row never reads its track for it.
+  const otherAudioRowOf = useMemo(
+    () => (t: TrackItem) => {
+      const contentId = playlistContentOf?.get(t.id)
+      return contentId !== undefined && gridCheckOf(contentId)?.kind === 'otherAudio'
+    },
+    [playlistContentOf, gridCheckOf],
+  )
   // The selection reaches the filter only while it filters by it: every click or arrow
   // moves the selection, and rebuilding the facts recounts every filter over the whole list.
   const filteredSelection = appliedFilter.selection ? selectedIdSet : null
@@ -7796,6 +7804,7 @@ export default function App(): React.JSX.Element {
                                 }
                                 outsideFilter={outsideFilterIds}
                                 noteOf={gridNoteOf}
+                                otherAudioOf={otherAudioRowOf}
                                 onVisible={onListRowVisible}
                                 rowRegistry={rowEls}
                                 revealRowRef={revealRowRef}
