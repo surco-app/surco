@@ -176,9 +176,12 @@ function flowRow(
             )}
           </span>
           {description && (
+            // Japanese has no spaces, and balancing broke it inside a word («アウト / ロ»).
+            // auto-phrase breaks it between phrases instead; it acts only on text whose page
+            // language is Japanese, so the other languages keep breaking at their spaces.
             <span
               data-testid={`${id}-description`}
-              className="line-clamp-2 whitespace-normal text-balance text-label leading-[14px] text-fg-faint"
+              className="line-clamp-2 whitespace-normal text-balance [word-break:auto-phrase] text-label leading-[14px] text-fg-faint"
             >
               {description}
             </span>

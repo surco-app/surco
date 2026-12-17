@@ -77,6 +77,28 @@ describe('a flow row', () => {
   })
 })
 
+// Balancing the lines broke Japanese inside a word («アウト / ロ»), as Japanese has no spaces to
+// break at. The page carries the language, so the browser breaks Japanese between phrases and
+// leaves the other languages balanced at their spaces.
+describe('a flow row’s line', () => {
+  it('breaks Japanese between phrases and keeps every language balanced', () => {
+    render(
+      <Select
+        testid="flow"
+        label="Flow"
+        value={REKORDBOX_PHRASES.id}
+        onChange={() => {}}
+        options={[flowOption(REKORDBOX_PHRASES, i18n.t, 'flow', ALL_SLOTS)]}
+      />,
+    )
+    fireEvent.click(screen.getByTestId('flow'))
+    expect(screen.getByTestId(`flow-option-${REKORDBOX_PHRASES.id}-description`)).toHaveClass(
+      'text-balance',
+      '[word-break:auto-phrase]',
+    )
+  })
+})
+
 // Green and yellow squares stood out at 1.75:1 and 2.22:1 from the light theme's white row, so
 // each one is edged in its own colour mixed towards the text, as a flow rule's own colour chip.
 describe('a hot cue on the timeline', () => {
