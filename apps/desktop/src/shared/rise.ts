@@ -28,6 +28,7 @@ function barsOf(words: ArrayLike<number>, bpm: number): { H: number[]; L: number
   const perBar = (WORDS_PER_SECOND * 60 * BEATS_PER_BAR) / bpm
   const H: number[] = []
   const L: number[] = []
+  if (perBar < 1) return { H, L }
   for (let i = 0; perBar * (i + 1) <= words.length; i++) {
     const from = Math.floor(perBar * i)
     const to = Math.floor(perBar * (i + 1))

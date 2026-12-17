@@ -46,6 +46,37 @@ describe('riseBars', () => {
     expect(riseBars(wordsOf(bars, 140), 140)).toBe(0)
   })
 
+  it('does not take a ramp with one big step in it for a rise', () => {
+    const heights = [...Array(16).fill(4), ...Array(16).fill(28)]
+    const bars = [...full(40), ...breakOf(heights), ...full(40)]
+    expect(riseBars(wordsOf(bars, 140), 140)).toBe(0)
+  })
+
+  it('does not take a ramp that sags back on the way for a rise', () => {
+    const up = ramp(4, 28, 32)
+    const heights = up.map((h, i) =>
+      i >= 24 && i < 28 ? h - 3 * (i - 23) : i >= 28 && i < 32 ? h - 3 * (32 - i) : h,
+    )
+    const bars = [...full(40), ...breakOf(heights), ...full(40)]
+    expect(riseBars(wordsOf(bars, 140), 140)).toBe(0)
+  })
+
+  it('finds no rise when the bass does not come back after the break', () => {
+    const after = Array.from({ length: 40 }, () => ({ h: 28, low: 4.5 }))
+    const bars = [...full(40), ...breakOf(ramp(4, 28, 32)), ...after]
+    expect(riseBars(wordsOf(bars, 140), 140)).toBe(0)
+  })
+
+  it('finds no rise in a break shorter than eight bars', () => {
+    const bars = [...full(40), ...breakOf(ramp(4, 28, 7)), ...full(40)]
+    expect(riseBars(wordsOf(bars, 140), 140)).toBe(0)
+  })
+
+  it('measures nothing when a bar would be shorter than one word', () => {
+    const bars = [...full(40), ...breakOf(ramp(4, 28, 32)), ...full(40)]
+    expect(riseBars(wordsOf(bars, 140), 1e9)).toBe(0)
+  })
+
   it('measures nothing without a tempo', () => {
     const bars = [...full(40), ...breakOf(ramp(4, 28, 32)), ...full(40)]
     const words = wordsOf(bars, 140)
