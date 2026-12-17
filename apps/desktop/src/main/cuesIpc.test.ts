@@ -251,6 +251,71 @@ describe('registerCuesIpc', () => {
     expect(fileMs).not.toHaveBeenCalled()
   })
 
+  // A WAV or AIFF and an MP3 sit apart from their analysis by different amounts on the same
+  // audio: the read says which the file is, so the editor holds it to its own band.
+  it('says the format of the file beside its length, so a few frames off its analysis are told by its own codec', async () => {
+    const path = await detailCollection(true)
+    registerWithSources({
+      collection: () => path,
+      queue: queue(),
+      applyQuietly: quietly(),
+      flow: () => MY_FLOW,
+      beatGrid: async () => null,
+      words: async () => null,
+      provisional: { add: vi.fn() },
+      twins: async () => ({}),
+      fileMs: async () => 411_340,
+    })
+    const read = (await handler('cues:trackCues')({}, '101')) as TrackCues
+    expect(read.format).toBe('lossless')
+  })
+
+  it('measures on request how far the audio of a rekordbox track moved from the wave it analysed', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'surco-rbshift-'))
+    const path = join(dir, 'master.db')
+    const file = join(dir, 'a.aiff')
+    writeFileSync(file, 'audio')
+    writeRekordboxPlaylistFixture(path, {
+      ...ORGANISE_FIXTURE,
+      content: ORGANISE_FIXTURE.content.map((c) =>
+        c.ID === '101' ? { ...c, FolderPath: file, AnalysisDataPath: ANLZ } : c,
+      ),
+    })
+    mkdirSync(join(dir, 'share/PIONEER/USBANLZ/1/a'), { recursive: true })
+    writeFileSync(join(dir, 'share', ANLZ), anlzFile(pqtzSection(BEATS)))
+    let seed = 3
+    const heights = Array.from({ length: 150 * 40 }, (_, i) => {
+      if (i % 60 === 0) seed = (seed * 1103515245 + 12345) % 2147483648
+      return 4 + Math.round((seed / 2147483648) * 26 * Math.exp(-(i % 60) / 9))
+    })
+    writeFileSync(
+      join(dir, 'share', ANLZ.replace(/\.DAT$/, '.EXT')),
+      anlzFile(pwv5Section(heights.map((h) => ({ r: 0, g: 0, b: 0, h })))),
+    )
+    const today = Uint16Array.from(
+      [...Array.from({ length: 15 }, () => 4), ...heights],
+      (h) => h << 2,
+    )
+    const words = vi.fn(async () => Uint16Array.from(today))
+    registerWithSources({
+      collection: () => path,
+      queue: queue(),
+      applyQuietly: quietly(),
+      flow: () => MY_FLOW,
+      beatGrid: async () => null,
+      words,
+      provisional: { add: vi.fn() },
+      twins: async () => ({}),
+    })
+    const shift = (await handler('cues:analysisShift')({}, '101')) as {
+      pieces: { fromMs: number; shiftMs: number }[]
+    }
+    expect(shift.pieces.map((p) => p.shiftMs)).toEqual([100])
+    expect(words).toHaveBeenCalledWith(file, 'high')
+    expect(await handler('cues:analysisShift')({}, '999')).toBeNull()
+    expect(await handler('cues:analysisShift')({}, 'engine:4')).toBeNull()
+  })
+
   // A save of a crate must not open the collection once per track before writing.
   it('opens the collection once to tell which saved tracks rekordbox analysed on another audio', async () => {
     const fileMs = vi.fn(async (_file: string) => 411_340)

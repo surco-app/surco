@@ -318,6 +318,7 @@ const NO_CUES: CuesApi = {
   silentCues: async () => ({}),
   waveDetail: async () => null,
   waveFine: async () => null,
+  analysisShift: async () => null,
   dropInput: async () => null,
   twins: async () => ({}),
   auditionLead: async () => 0,

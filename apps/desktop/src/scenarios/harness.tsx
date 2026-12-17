@@ -1075,6 +1075,7 @@ function wiredCues(): CuesApi {
     silentCues: async () => ({}),
     waveDetail: async () => null,
     waveFine: () => notWiredCues('waveFine'),
+    analysisShift: async () => null,
     dropInput: async () => null,
     twins: () => notWiredCues('twins'),
     auditionLead: async () => 0,

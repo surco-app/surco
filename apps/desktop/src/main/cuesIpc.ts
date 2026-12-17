@@ -100,6 +100,9 @@ export function registerCuesIpc(host: {
     const source = sourceOf(contentId)
     return source ? source.waveDetail(contentId) : null
   })
+  ipcMain.handle('cues:analysisShift', async (_e, contentId: string) => {
+    return (await sourceOf(contentId)?.analysisShift?.(contentId, 'high')) ?? null
+  })
   ipcMain.handle('cues:waveFine', async (_e, contentId: string): Promise<FineWave | null> => {
     const source = sourceOf(contentId)
     return source ? source.fineWave(contentId) : null
