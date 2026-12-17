@@ -247,15 +247,20 @@ describe('saving every pending draft on quit, with no editor open', () => {
       expect(logError).toHaveBeenCalledWith(expect.stringContaining('106'))
     })
 
-    it('leaves unsaved a relocated draft of a track analysed on another audio altogether', async () => {
+    // Relocated, the draft sits on today's audio and its save writes today's wave under it: the
+    // analysis is of the file again. Not relocated, the DJ's draft on it waits.
+    it('saves a relocated draft of a track analysed on another audio altogether, and not one that was not relocated', async () => {
       const { save, client } = setup()
       keep('104', '/m/a.wav', { ...handPlaced(), relocated: [{ fromMs: 0, shiftMs: 132 }] })
-      client.setQueryData(trackCuesQuery('104').queryKey, {
+      keep('105', '/m/b.wav', handPlaced())
+      client.setQueryData(trackCuesQuery('104').queryKey, { ...shifted, fileMs: 411_340 })
+      client.setQueryData(trackCuesQuery('105').queryKey, {
         ...shifted,
+        contentId: '105',
         fileMs: 411_340,
       })
       await saveAllCueDrafts(client, SETTINGS)
-      expect(savedIds(save)).toEqual([])
+      expect(savedIds(save)).toEqual(['104'])
     })
   })
 

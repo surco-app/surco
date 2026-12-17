@@ -195,9 +195,11 @@ export function registerCuesIpc(host: {
           const program = programOf(req.contentId)
           if (!host.sources[program]) throw new Error(`${program} has no cue source`)
         }
+        // A draft relocated onto today's audio has its save write today's wave under it, so
+        // the analysis it goes into is of the file again.
         const other = restores
           ? new Set<string>()
-          : await otherAudioOf(asked.map((r) => r.contentId))
+          : await otherAudioOf(asked.filter((r) => !r.relocated).map((r) => r.contentId))
         if (host.closed?.()) throw new Error('Surco is quitting')
         const reqs = asked.filter((r) => !other.has(r.contentId))
         const targets = CUE_PROGRAMS.flatMap((program) => {

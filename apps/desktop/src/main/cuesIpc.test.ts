@@ -2343,6 +2343,18 @@ describe('writes for a track whose program analysed another audio', () => {
     expect(written(enqueue)).toEqual(['104', '106'])
   })
 
+  // Relocated, the draft sits on today's audio and the save writes today's wave under it, so
+  // the analysis is of the file again. A save of the DJ's on that analysis without relocating it
+  // is still turned away (above).
+  it("writes a save relocated onto today's audio", async () => {
+    const { enqueue } = setupWrites()
+    const relocated = { ...req('105'), relocated: [{ fromMs: 0, shiftMs: 22_170 }] }
+    const result = await handler('cues:save')({}, [relocated, req('104')])
+    expect(written(enqueue)).toEqual(['105', '104'])
+    expect(enqueue.mock.calls[0][0][0]).toMatchObject({ relocated: relocated.relocated })
+    expect(result).toEqual({ skipped: [] })
+  })
+
   // Putting back a grid, or undoing the one Auto saved, writes what the program held before.
   it('writes a grid put back, as it restores what was there', async () => {
     const { enqueue } = setupWrites()
