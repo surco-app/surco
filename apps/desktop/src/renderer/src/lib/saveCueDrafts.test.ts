@@ -187,9 +187,9 @@ describe('saving every pending draft on quit, with no editor open', () => {
       expect(await flowOnto()).toEqual(['104', 'engine:7'])
     })
 
-    // Relocated onto today's audio, the DJ's flow on it is his own and goes on to its twins, each
-    // placed on that twin's own breaks. A twin that holds a draft of its own, relocated or not,
-    // never takes a flow from another: it is listed as unsaved, so no relocated twin is reached.
+    // Relocated onto today's audio, the DJ's flow on it is the DJ's own and goes on to its twins,
+    // each placed on that twin's own breaks. A twin that holds a draft of its own, relocated or
+    // not, takes a flow from another only when the DJ chose to overwrite it.
     it('carries the flow of a relocated draft onto its twins', async () => {
       const { save, client } = setup({ twins: { '/m/a.wav': { engine: 'engine:7' } } })
       client.setQueryData(trackCuesQuery('104').queryKey, shifted)
