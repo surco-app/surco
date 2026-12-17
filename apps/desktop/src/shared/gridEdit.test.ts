@@ -1261,8 +1261,6 @@ describe('Auto on the fine measurements', () => {
       expect(offAt(once, ms, phaseAt(ms)), `at ${ms}`).toBeLessThanOrEqual(3)
   })
 
-  // Two scraps of misreadings at one level with a silence between them span the 56 beats from
-  // first to last, but nothing was heard holding that level in between, so they open no zone.
   // The audit reads every eight beats and drops a window it is not sure of, so a run held for
   // minutes after a jump often misses a reading; one missing reading is no silence.
   it('opens the level a jump leaves though a reading of it is missing every few', () => {
@@ -1277,6 +1275,8 @@ describe('Auto on the fine measurements', () => {
       expect(offAt(auto, ms, phaseAt(ms)), `at ${ms}`).toBeLessThanOrEqual(3)
   })
 
+  // Two scraps of misreadings at one level with a silence between them span the 56 beats from
+  // first to last, but nothing was heard holding that level in between, so they open no zone.
   it('opens no level for two scraps of stray readings at one level a silence apart', () => {
     const at = (ms: number, phase: number) => ({ ms, firstMs: 100 + phase })
     const fit = fitOf([
