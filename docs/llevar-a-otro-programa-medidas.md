@@ -205,6 +205,40 @@ Lecturas que en la app van al worker y tardan, sin bloquear main pero sí la tra
 de Traktor por ruta (21,6 s en el paso 2, 33,8 s en el plan) y `tracksIn` de rekordbox sobre la
 colección real (31,4 s para 2.399).
 
+## Escribir sin congelar (Tarea 11)
+
+Medido otra vez el 17/12 con el mismo escenario, las mismas 8.000 pistas y las mismas copias. El
+reloj del escenario ahora espera 30 ms antes de cada informe, porque un lote que acababa dentro de
+una sola tarea (el de VirtualDJ) salía con bloqueo 0. Por eso el 0 de VirtualDJ de arriba no valía.
+
+| Programa | Etapa | Antes, tiempo / main | Ahora, tiempo / main |
+|---|---|---|---|
+| rekordbox | lote de 8.000 TrackOps | 48,4 s / 2.295 ms | 1,6 s / **849 ms** |
+| rekordbox | lote de 8.000 CuesOps | 1,8 s / 1.465 ms | 1,7 s / **1.383 ms** |
+| rekordbox | lote de 30 listas | 1,1 s / 703 ms | 0,7 s / **393 ms** |
+| Traktor | lote de 8.000 TrackOps | 265,6 s / 133.160 ms | 0,4 s / 2 ms |
+| Traktor | lote de 8.000 CuesOps | 0,2 s / 93 ms | 0,1 s / 2 ms |
+| Traktor | lote de 30 listas | 0,2 s / 85 ms | 0,2 s / 1 ms |
+| Engine | lote de 8.000 TrackOps | 2,7 s / 1.345 ms | 2,7 s / 43 ms |
+| Engine | paso 2 | 0,2 s / 156 ms | 0,2 s / 29 ms |
+| Engine | lote de 30 listas | 2,1 s / 895 ms | 2,1 s / 75 ms |
+| Engine | 8.000 CuesOps sobre la copia analizada | 1,4 s / 594 ms | 1,4 s / 0 ms (RSS 1.724 MB) |
+| Engine | `tracksIn` de 8.000 | 0,16 s / 158 ms | 0,16 s / 33 ms |
+| Serato | lote de 8.000 TrackOps | 50,1 s / 50.096 ms | 28 ms / 3 ms |
+| Serato | paso 2 | 0,5 s / 183 ms | 0,5 s / 31 ms |
+| Serato | lote de 8.000 CuesOps | 67,2 s / 28 ms | 58,6 s / 1 ms |
+| VirtualDJ | lote de 8.000 TrackOps | 90,2 s / sin medir | 45 ms / 3 ms |
+| VirtualDJ | paso 2 | 0,2 s / sin medir | 0,2 s / 58 ms |
+
+Todas las etapas acabaron con las 8.000 pistas, los cues y las 30 listas escritos.
+
+Lo que queda por encima de 100 ms es la transacción de rekordbox. El plan ya se hace por tandas de
+100 operaciones, pero la escritura es una sola transacción de SQLite síncrona sobre master.db. Partirla
+con pausas dejaría la base bloqueada mientras otros escritores de Surco en main (etiquetas, quitar de
+listas, duplicados) la abren, y esos esperan síncronos hasta 5 s. Partir el lote en varios lotes
+pierde que todo o nada entre de una vez. Moverla a un worker tiene el mismo problema de bloqueo con
+los demás escritores. Lo decide Vicent.
+
 ## Lo que no mide
 
 - Sin rejilla en los cues. Traktor la aceptaría en pistas nuevas y no se probó.
