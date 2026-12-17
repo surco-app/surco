@@ -1,43 +1,63 @@
 import type { DjProgram } from '../shared/djProgram'
 import { SAME_CLOCK_FILE } from '../shared/gridEdit'
 import { probeAudio } from './ffmpeg'
-import { rekordboxLeadOfFile } from './rekordboxTimeline'
+import { firstFramePair, leadingTags } from './mp3Head'
+import { m4aMoov, m4aPrimingMs, mp3Head, rekordboxLeadOfFile, xingTagAt } from './rekordboxTimeline'
 import { traktorLeadOfFile } from './traktorTimeline'
 
 const AAC_PRIMING_SAMPLES = 2112
+const VBRI_AT = 36
+const MP3 = /\.mp3$/i
 const MP4 = /\.(m4a|mp4)$/i
-const MEASURED = (file: string) =>
-  SAME_CLOCK_FILE.test(file) || /\.mp3$/i.test(file) || MP4.test(file)
 
-// Engine DJ grids sit on ffmpeg's clock for WAV, AIFF, FLAC and both MP3s (with and without a
-// LAME tag), and an AAC M4A 2112 samples earlier at 44.1 and 48 kHz: Engine drops the AAC
-// priming once more than ffmpeg's edit list does (docs/llevar-a-otro-programa-medidas.md).
-async function engineLeadOfFile(file: string): Promise<number | null> {
-  if (!MEASURED(file)) return null
-  if (!MP4.test(file)) return 0
+// Measured only on a constant-bitrate MP3 with an Info tag and on one with no tag at all; a
+// VBR file (Xing or VBRI header) stays unmeasured in Engine and VirtualDJ.
+async function measuredMp3(file: string): Promise<boolean> {
+  const head = await mp3Head(file).catch(() => null)
+  const frame = head && firstFramePair(head, leadingTags(head).end)
+  if (!head || frame === null) return false
+  const tagAt = xingTagAt(head, frame)
+  if (tagAt === null)
+    return head.toString('latin1', frame + VBRI_AT, frame + VBRI_AT + 4) !== 'VBRI'
+  return head.toString('latin1', tagAt, tagAt + 4) === 'Info'
+}
+
+// Measured only on AAC whose edit list holds 2112 samples of priming (ffmpeg aac_at); ALAC and
+// other primings were not. Answers the sample rate of a measured file.
+async function measuredAacRate(file: string): Promise<number | null> {
   const probe = await probeAudio(file).catch(() => null)
-  if (probe?.codecName === 'alac') return 0
   const sampleRate = Number(probe?.sampleRate)
-  return probe?.codecName === 'aac' && sampleRate
-    ? -(AAC_PRIMING_SAMPLES / sampleRate) * 1000
-    : null
+  if (probe?.codecName !== 'aac' || !sampleRate) return null
+  const priming = Math.round((m4aPrimingMs(await m4aMoov(file), sampleRate) * sampleRate) / 1000)
+  return priming === AAC_PRIMING_SAMPLES ? sampleRate : null
+}
+
+// Engine DJ, Traktor and VirtualDJ grids, docs/llevar-a-otro-programa-medidas.md. Engine puts an
+// AAC M4A 2112 samples earlier than ffmpeg at 44.1 and 48 kHz: it drops the AAC priming once
+// more than ffmpeg's edit list does. Traktor and VirtualDJ drop it as ffmpeg does. VirtualDJ's
+// grid falls on ffmpeg's clock for MP3 too; the one-frame MP3 shift of docs/virtualdj-medidas.md
+// is only how it imports Serato's cues.
+async function measuredLeadOfFile(
+  program: 'engine' | 'traktor' | 'virtualdj',
+  file: string,
+): Promise<number | null> {
+  if (MP4.test(file)) {
+    const sampleRate = await measuredAacRate(file)
+    if (sampleRate === null) return null
+    return program === 'engine' ? -(AAC_PRIMING_SAMPLES / sampleRate) * 1000 : 0
+  }
+  if (program === 'traktor') return traktorLeadOfFile(file)
+  if (SAME_CLOCK_FILE.test(file)) return 0
+  return MP3.test(file) && (await measuredMp3(file)) ? 0 : null
 }
 
 export async function programLeadOfFile(program: DjProgram, file: string): Promise<number | null> {
   switch (program) {
     case 'rekordbox':
       return rekordboxLeadOfFile(file)
-    case 'traktor':
-      // Traktor drops an M4A's priming as ffmpeg does (docs/llevar-a-otro-programa-medidas.md).
-      return MP4.test(file) ? 0 : traktorLeadOfFile(file)
     case 'serato':
       return 0
-    case 'engine':
-      return engineLeadOfFile(file)
-    case 'virtualdj':
-      // VirtualDJ's grid falls on ffmpeg's clock in every format; the one-frame MP3 shift of
-      // docs/virtualdj-medidas.md is only how it imports Serato's cues
-      // (docs/llevar-a-otro-programa-medidas.md).
-      return MEASURED(file) ? 0 : null
+    default:
+      return measuredLeadOfFile(program, file)
   }
 }

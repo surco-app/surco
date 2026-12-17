@@ -102,11 +102,13 @@ algún día hiciera falta afinar más, este es el único hueco abierto.
 
 ## Sin medir
 
-- M4A AAC de otros codificadores (ffmpeg nativo con 1024 muestras en la lista de edición, iTunes con
-  `iTunSMPB` y sin lista de edición). Engine se toma como −2112 muestras fijas, sin medir si sigue la
-  lista de edición.
-- M4A ALAC. Sin priming, se toma 0 en los tres programas sin medirlo.
-- MP3 VBR con cabecera Xing o VBRI en Engine y VirtualDJ. Se toman como 0, igual que los dos MP3 medidos.
+Lo que no se midió devuelve `null` en `programLeadOfFile` y la transferencia lo salta como «sin medir».
+
+- M4A AAC con un priming distinto de 2112 muestras en la lista de edición (ffmpeg nativo usa 1024,
+  iTunes lo guarda en `iTunSMPB`), `null` en los tres programas.
+- M4A ALAC, `null` en los tres programas.
+- MP3 VBR con cabecera Xing o VBRI, `null` en Engine y VirtualDJ. Solo se midieron un MP3 CBR con trama
+  Info y uno sin etiqueta. Traktor sigue con su regla de `traktorLeadOfFile`.
 - `traktorCueSource` y `engineCueSource` todavía calculan su propio adelanto (`traktorLeadOfFile` y solo
   mismo reloj) y no se tocan en esta tarea.
 - Comprobación cruzada con un cue escrito por Surco y confirmado por Vicent en el programa, pendiente.
