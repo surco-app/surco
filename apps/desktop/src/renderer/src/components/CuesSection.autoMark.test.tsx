@@ -24,7 +24,13 @@ import { installApi } from '../test/api'
 import { saveAllItem } from '../test/cueSaveAll'
 import { hoverTooltip } from '../test/tooltip'
 import { CuesSection } from './CuesSection'
-import { AUTO_BOX, FLOW_PICKER_NARROW, FLOW_PICKER_ROOM } from './flowPickerRoom'
+import {
+  AUTO_BOX,
+  FLOW_LINE,
+  FLOW_PICKER,
+  FLOW_PICKER_NARROW,
+  FLOW_PICKER_ROOM,
+} from './flowPickerRoom'
 
 const recordCueEdits = vi.hoisted(() => vi.fn())
 vi.mock('../lib/cueTasteEdits', () => ({ recordCueEdits }))
@@ -387,6 +393,23 @@ describe('Auto marcar', () => {
     Object.defineProperty(label, 'scrollWidth', { configurable: true, value: 120 })
     Object.defineProperty(label, 'clientWidth', { configurable: true, value: 40 })
     expect(hoverTooltip(box)).toBe('One cue at 32')
+  })
+
+  // At a 1280 px window the folded header is 393 px, and with a picker of fixed width Cuadrar
+  // dropped to a second line and the wave 40 px with it. From 393 px the line holds: Auto mark's
+  // box and Cuadrar keep their widths, and only the picker gives way, down to its floor.
+  it('keeps the folded header on one line by letting only the flow picker give way', async () => {
+    setup()
+    await ready()
+    const line = screen.getByTestId('cues-flow-menu')
+    expect(line).toHaveClass(...FLOW_LINE.folded.split(' '))
+    expect(line).not.toHaveClass('flex-nowrap')
+    const picker = screen.getByTestId('cues-flow-box')
+    expect(picker).toHaveClass('shrink', `min-w-[${FLOW_PICKER.floor}px]`)
+    expect(picker).not.toHaveClass('shrink-0')
+    expect(screen.getByTestId('cues-auto-box')).toHaveClass('shrink-0')
+    expect(screen.getByTestId('cues-fit-grid-control')).toHaveClass('shrink-0')
+    expect(line.children).toHaveLength(3)
   })
 
   // Each language gets the room its own Auto marcar and Cuadrar leave on the folded line, not

@@ -214,7 +214,7 @@ import { CuesSkeleton, STRIP_ROW_HEIGHT } from './CuesSkeleton'
 import { CueWave } from './CueWave'
 import { CueWaveDetail, CueZoom } from './CueWaveDetail'
 import { flowOption } from './FlowRow'
-import { AUTO_BOX, FLOW_PICKER_ROOM, flowPickerNarrow } from './flowPickerRoom'
+import { AUTO_BOX, FLOW_LINE, FLOW_PICKER_ROOM, flowPickerNarrow } from './flowPickerRoom'
 import { GridFitControl } from './GridFitControl'
 import { GridReviewNotice } from './GridReviewNotice'
 import { ReplacedNotice, ReplacedPill, ReplacedReason } from './ReplacedPill'
@@ -3065,7 +3065,7 @@ function Editing({
           ? undefined
           : ({ '--flow-picker': `${flowPickerNarrow(i18n.language)}px` } as React.CSSProperties)
       }
-      className={`relative flex shrink-0 ${room}`}
+      className={`relative flex ${room}`}
     >
       {pickedFlow && (
         <Tooltip
@@ -3089,15 +3089,15 @@ function Editing({
       />
     </span>
   )
-  // In the folded header the flow, Auto mark and Cuadrar wrap onto a second line when the
-  // panel is narrower than the three side by side, as at the window's minimum width: by the
-  // panel's width alone, since none of the three changes its own.
+  // In the folded header the flow, Auto mark and Cuadrar hold one line from the header where
+  // they fit at all (FLOW_LINE), the picker giving way; under it, as at the window's minimum
+  // width, they wrap rather than run past the panel. Neither depends on the state.
   // Cuadrar's slot comes last, so at rest its empty room is no gap between two controls.
   const flowControl = (
     <span
       data-testid="cues-flow-menu"
       data-wrap={!maximized || undefined}
-      className={`flex min-w-0 items-center gap-2 ${maximized ? '' : 'flex-wrap'}`}
+      className={`flex min-w-0 items-center gap-2 ${maximized ? '' : FLOW_LINE.folded}`}
     >
       {flowPicker(FLOW_PICKER_ROOM.folded, false)}
       {autoBox}

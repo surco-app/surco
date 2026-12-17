@@ -9,6 +9,7 @@ import ja from '../i18n/locales/ja.json'
 import ptBR from '../i18n/locales/pt-BR.json'
 import {
   AUTO_BOX,
+  FLOW_LINE,
   FLOW_PICKER,
   FLOW_PICKER_NARROW,
   FLOW_PICKER_ROOM,
@@ -39,9 +40,12 @@ const GAP = 8
 const BUTTON = { padding: 16, glyph: 12, glyphGap: 6 }
 const SLOT_ICON = 12
 const SLOT_WORDS = 176
-// The folded panel at a 1280 px window, the narrowest where the four controls can share a line
-// at all: at 1,080 Catalan's Auto marcar and Cuadrar alone are wider than the panel's line.
-const NARROWEST = 413
+// The folded header (cues-header-room) at a 1280 px window, as the compiled app measures it:
+// 393 px, the 413 px panel less its padding. It is the narrowest where the four controls can
+// share a line at all: at 1,080 Catalan's Auto marcar and Cuadrar alone are wider than the line.
+const NARROWEST = 393
+// The panel's 413 px, which the per-language widths were first sized for and still cap.
+const CAP_AT = 413
 
 // Auto marcar's box is its word's button or the suggestions, whichever is wider.
 const auto = (lang: Lang) =>
@@ -53,8 +57,14 @@ const compactLine = (lang: Lang, picker: number) =>
   picker + GAP + auto(lang) + GAP + cuadrarCompact(lang) + GAP + SLOT_ICON
 const wordsLine = (lang: Lang, picker: number) =>
   TITLE + picker + GAP + auto(lang) + GAP + cuadrarWords(lang) + GAP + SLOT_WORDS
-const pickerAt = (lang: Lang, header: number) =>
+// The picker is the one that gives way: its width is what the line leaves once Auto marcar
+// and Cuadrar have theirs, at most its language's width (150 from a 490 px header), never under
+// the floor that still shows the chevron and a few letters.
+const capAt = (lang: Lang, header: number) =>
   header >= FLOW_PICKER.wideFrom ? FLOW_PICKER.wide : FLOW_PICKER_NARROW[lang]
+const leftFor = (lang: Lang, header: number) => header - RIGHT - compactLine(lang, 0)
+const pickerAt = (lang: Lang, header: number) =>
+  Math.max(FLOW_PICKER.floor, Math.min(capAt(lang, header), leftFor(lang, header)))
 const HEADERS = Array.from({ length: 1400 - NARROWEST + 1 }, (_, i) => NARROWEST + i)
 
 describe('the flow picker keeps one width in each language that its folded line holds', () => {
@@ -65,17 +75,40 @@ describe('the flow picker keeps one width in each language that its folded line 
   })
 
   it.each(LANGS)(
-    'holds the flow, Auto marcar and Cuadrar on one line from the narrowest folded panel in %s',
+    'holds the flow, Auto marcar and Cuadrar on one line from the narrowest folded header in %s',
     (lang) => {
+      const short = HEADERS.filter((h) => leftFor(lang, h) < FLOW_PICKER.floor)
+      expect(short).toEqual([])
       const over = HEADERS.filter((h) => compactLine(lang, pickerAt(lang, h)) > h - RIGHT)
       expect(over).toEqual([])
     },
   )
 
-  // A pixel or two to spare for the font's own rounding, and no more, so each language names
-  // as much of the flow as its own line allows.
-  it.each(LANGS)('gives %s’s picker all the room its line leaves', (lang) => {
-    const spare = NARROWEST - RIGHT - compactLine(lang, FLOW_PICKER_NARROW[lang])
+  // What the picker gets at the headers the app was looked at: a 1280 px window (393), the
+  // panel's own width (413), a 1440 px window (438) and the wide band (490).
+  it.each([
+    ['es', [108.4, 127, 127, 150]],
+    ['en', [125.8, 144, 144, 150]],
+    ['ca', [54, 73, 73, 150]],
+    ['de', [86.3, 105, 105, 150]],
+    ['fr', [123.2, 142, 142, 150]],
+    ['it', [116.1, 135, 135, 150]],
+    ['pt-BR', [90.1, 109, 109, 150]],
+    ['ja', [109.1, 128, 128, 150]],
+  ] as [Lang, number[]][])(
+    'gives %s’s picker what its line leaves at 393, 413, 438 and 490 px',
+    (lang, widths) => {
+      const got = [393, 413, 438, 490].map((h) => +pickerAt(lang, h).toFixed(1))
+      expect(got).toEqual(widths)
+      for (const h of [393, 413, 438, 490])
+        expect(compactLine(lang, pickerAt(lang, h)), `${h} px`).toBeLessThanOrEqual(h - RIGHT)
+    },
+  )
+
+  // The per-language cap is the room its line leaves on the panel's 413 px, with a pixel or two
+  // to spare for the font's own rounding.
+  it.each(LANGS)('caps %s’s picker at the room its line leaves on a 413 px header', (lang) => {
+    const spare = CAP_AT - RIGHT - compactLine(lang, FLOW_PICKER_NARROW[lang])
     expect(spare).toBeGreaterThanOrEqual(1)
     expect(spare).toBeLessThan(2)
   })
@@ -104,10 +137,15 @@ describe('the flow picker keeps one width in each language that its folded line 
     expect(flowPickerNarrow('xx')).toBe(FLOW_PICKER_NARROW.en)
   })
 
-  it('writes the wide and full screen widths in the classes the button is drawn with', () => {
-    const { wide, wideFrom, full } = FLOW_PICKER
-    expect(FLOW_PICKER_ROOM.folded).toBe(`w-[var(--flow-picker)] @[${wideFrom}px]:w-[${wide}px]`)
-    expect(FLOW_PICKER_ROOM.full).toBe(`w-[${full}px]`)
+  // The line wraps only below the header where it fits at all, so a narrower window still keeps
+  // every control inside the panel; from there it holds one line and the picker gives way.
+  it('writes the widths, the floor and the one line in the classes the header is drawn with', () => {
+    const { wide, wideFrom, full, floor } = FLOW_PICKER
+    expect(FLOW_PICKER_ROOM.folded).toBe(
+      `shrink min-w-[${floor}px] w-[var(--flow-picker)] @[${wideFrom}px]:w-[${wide}px]`,
+    )
+    expect(FLOW_PICKER_ROOM.full).toBe(`shrink-0 w-[${full}px]`)
+    expect(FLOW_LINE.folded).toBe(`flex-wrap @[${NARROWEST}px]:flex-nowrap`)
   })
 
   // Full screen has the room: the widest shipped name in each language, semibold after the

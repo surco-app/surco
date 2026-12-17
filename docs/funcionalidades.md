@@ -3648,17 +3648,22 @@ de inicio, y de las condiciones posibles se queda con la que reproduce los hot c
 con menos diferencias (`learnFlowFromTrack`, `shared/learnFlow.ts:383`; `flowFromTrack`,
 `lib/cueExample.ts:104`). Solo probado en tests (`learnFlowFromTrack.test.ts`).
 
-**Botón del flujo en el editor de cues.** Tiene el mismo ancho sea cual sea el flujo elegido; un
+**Botón del flujo en el editor de cues.** Su ancho nunca sale del nombre del flujo elegido; un
 nombre que no cabe acaba en puntos suspensivos y el nombre accesible lo dice entero, y el tooltip
-también, solo cuando el botón lo corta,
-y la lista abierta siempre enseña los nombres enteros (`cues-flow-box`, `FLOW_PICKER_ROOM`,
-`components/flowPickerRoom.ts`). Plegado, cada idioma le da lo que dejan en su línea su «Auto
-marcar» y su «Cuadrar» en el panel de una ventana de 1.280 px (unos 413 px de cabecera), que son 127 px
-en castellano, 144 en inglés, 73 en catalán, 105 en alemán, 142 en francés, 135 en italiano, 109
-en portugués y 128 en japonés (`FLOW_PICKER_NARROW`), y 150 px en todos desde una cabecera de
-490 px; a pantalla completa, 218 px, donde caben
-enteros todos los nombres de serie en los ocho idiomas. Antes medía lo que el nombre, de 75 a
-149 px, y cambiar de flujo pasaba «Auto marcar» o «Cuadrar» a otra línea y bajaba la onda 40 px.
+también, solo cuando el botón lo corta, y la lista abierta siempre enseña los nombres enteros
+(`cues-flow-box`, `FLOW_PICKER_ROOM`, `components/flowPickerRoom.ts`). Plegado, el flujo, «Auto
+marcar» y «Cuadrar» van en una sola línea desde una cabecera de 393 px, la de una ventana de
+1.280 px, en los ocho idiomas y en todos los estados (`FLOW_LINE`). El que cede es el botón del
+flujo, porque «Auto marcar» y «Cuadrar» no cambian de ancho; toma lo que deja la línea, como mucho
+lo de su idioma (127 px en castellano, 144 en inglés, 73 en catalán, 105 en alemán, 142 en
+francés, 135 en italiano, 109 en portugués y 128 en japonés, `FLOW_PICKER_NARROW`, y 150 px desde
+una cabecera de 490 px) y nunca menos de 52 px, que dejan ver la flecha y un par de letras. A 393
+px le quedan 108 en castellano, 126 en inglés, 54 en catalán, 86 en alemán, 123 en francés, 116
+en italiano, 90 en portugués y 109 en japonés. Por debajo de 393 px, donde no cabe ni así, la
+línea se parte en dos en vez de salirse del panel. A pantalla completa mide 218 px, donde caben
+enteros todos los nombres de serie. Antes medía lo que el nombre, de 75 a 149 px, y cambiar de
+flujo pasaba «Auto marcar» o «Cuadrar» a otra línea y bajaba la onda 40 px; y con un ancho fijo
+pensado para 413 px, a 1.280 px «Cuadrar» bajaba a otra línea en todos los idiomas.
 Este menú y todos los menús colocados de la app (`useCloseOnMove`, `components/menuPlacement.ts`)
 se cierran al desplazar algo solo si su botón se movió en pantalla; un desplazamiento en otro
 sitio, o el del navegador que mantiene la vista mientras algo carga encima, ya no los cierra.
