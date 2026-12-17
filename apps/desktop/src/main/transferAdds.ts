@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import type { DjProgram } from '../shared/djProgram'
 import { type AddRefusal, addRefusal } from '../shared/transferPlan'
-import { volumeOf } from './traktorNml'
+import { traktorDriveLetters } from './traktorNml'
 import type { VirtualdjRoot } from './virtualdjLibrary'
 
 export interface AddsOnDeps {
@@ -11,8 +11,6 @@ export interface AddsOnDeps {
   virtualdjRoots: () => VirtualdjRoot[]
 }
 
-const LETTERS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ']
-
 const letterOf = (path: string): string[] => {
   const letter = path.match(/^([A-Za-z]):/)?.[1]
   return letter ? [letter.toUpperCase()] : []
@@ -21,8 +19,7 @@ const letterOf = (path: string): string[] => {
 // The drives each Windows writer already knows, read as the writer reads them.
 async function drivesOf(to: DjProgram, deps: AddsOnDeps): Promise<Set<string>> {
   if (to === 'traktor') {
-    const nml = await readFile(deps.traktorNml(), 'utf8').catch(() => '')
-    return new Set(LETTERS.filter((letter) => volumeOf(nml, `${letter}:`, '') !== null))
+    return traktorDriveLetters(await readFile(deps.traktorNml(), 'utf8').catch(() => ''))
   }
   if (to === 'engine') return new Set(letterOf(deps.engineLibraryDir()))
   if (to === 'virtualdj')

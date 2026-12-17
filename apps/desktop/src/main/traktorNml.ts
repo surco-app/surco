@@ -1351,3 +1351,15 @@ export function volumeOf(
   }
   return null
 }
+
+// The Windows drive letters, upper case, whose entries lend an id: what volumeOf finds for
+// each letter, read in one pass over the collection.
+export function traktorDriveLetters(nml: string): Set<string> {
+  const collection = nml.match(/<COLLECTION\b[^>]*>[\s\S]*?<\/COLLECTION>/)?.[0] ?? ''
+  const letters = new Set<string>()
+  for (const [tag] of collection.matchAll(/<LOCATION\b[^>]*>/g)) {
+    const name = attr(tag, 'VOLUME')
+    if (attr(tag, 'VOLUMEID') && /^[A-Za-z]:$/.test(name)) letters.add(name[0].toUpperCase())
+  }
+  return letters
+}

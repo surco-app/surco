@@ -19,6 +19,8 @@ import {
   replaceDuplicateInNml,
   spareEditedEntries,
   stayedRelocations,
+  traktorDriveLetters,
+  volumeOf,
 } from './traktorNml'
 
 const NML = `<?xml version="1.0" encoding="UTF-8" standalone="no"?>
@@ -2070,5 +2072,21 @@ describe('a replace moves the entry whole', () => {
     const out = applyPatches(NML_, [plain])
 
     expect(locationOf(out, 'Song.mp3')).toBe(locationOf(NML_, 'Song.mp3'))
+  })
+})
+
+// The plan asks which Windows drives the collection knows once per Llevar: reading the
+// collection once for each of 26 letters froze main on a collection of tens of thousands.
+describe('traktorDriveLetters', () => {
+  const location = (volume: string, id = 'x') =>
+    `<ENTRY><LOCATION DIR="/:m/:" FILE="a.mp3" VOLUME="${volume}" VOLUMEID="${id}"></LOCATION></ENTRY>`
+  const nml = (...entries: string[]) =>
+    `<NML><COLLECTION ENTRIES="${entries.length}">${entries.join('')}</COLLECTION><PLAYLISTS><NODE><LOCATION VOLUME="F:" VOLUMEID="y"></LOCATION></NODE></PLAYLISTS></NML>`
+
+  it('names, upper case, every drive letter a collection entry lends an id, as volumeOf finds them', () => {
+    const doc = nml(location('C:'), location('d:'), location('E:', ''), location('Macintosh HD'))
+    expect([...traktorDriveLetters(doc)].sort()).toEqual(['C', 'D'])
+    for (const letter of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ')
+      expect(traktorDriveLetters(doc).has(letter)).toBe(volumeOf(doc, `${letter}:`, '') !== null)
   })
 })
