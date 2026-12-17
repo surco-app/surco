@@ -18,6 +18,7 @@ import {
   type CuesOp,
   type EditMade,
   type OpOutcome,
+  type OwnStamp,
   opRank,
   type QueueOp,
   type TrackMade,
@@ -523,13 +524,8 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
         outcomes: [],
       }
     let before: Record<string, number> | null = null
-    let snapped = false
-    // Asked before each write of a batch split in several; the stamps are the ones from before
-    // the first, since what the later ones find moved is the batch's own doing.
     const askAndSnapshot = async (): Promise<boolean> => {
       if (!(await askBatch())) return false
-      if (snapped) return true
-      snapped = true
       try {
         before = await deps.nodeStamps(collectionPath)
       } catch (err) {
@@ -542,6 +538,7 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
       done: OpOutcome[],
       wrote: boolean,
       whole: boolean,
+      stamped: Record<string, OwnStamp> | undefined,
     ): Promise<Applied> => {
       const kept = done.filter((o) => queued(o.id))
       const given = new Set((whole ? ops : done).map((o) => o.id))
@@ -550,9 +547,19 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
       opsChanged(q)
       if (whole) delete q.halted
       save()
-      if (wrote && before) {
+      if (wrote && (stamped || before)) {
         try {
-          const after = await deps.nodeStamps(collectionPath)
+          // A batch in several writes says which stamps it put on itself: a change the DJ made
+          // in rekordbox between two of them is his, and only what the writes did moves.
+          let moveTo: (id: string, stamp: number) => number | undefined
+          if (stamped)
+            moveTo = (id, stamp) => (stamped[id]?.from.includes(stamp) ? stamped[id].to : undefined)
+          else {
+            const was = before ?? {}
+            const after = await deps.nodeStamps(collectionPath)
+            moveTo = (id, stamp) =>
+              stamp === was[id] && after[id] !== undefined ? after[id] : undefined
+          }
           let moved = false
           for (const op of q.ops) {
             if (
@@ -563,11 +570,12 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
               op.kind === 'analysis'
             )
               continue
-            for (const [id, stamp] of Object.entries(op.stamps))
-              if (stamp === before[id] && after[id] !== undefined && after[id] !== stamp) {
-                op.stamps[id] = after[id]
-                moved = true
-              }
+            for (const [id, stamp] of Object.entries(op.stamps)) {
+              const to = moveTo(id, stamp)
+              if (to === undefined || to === stamp) continue
+              op.stamps[id] = to
+              moved = true
+            }
           }
           // The replay reads the stamps, and a view is kept per revision.
           if (moved) opsChanged(q)
@@ -679,10 +687,11 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
         result.written,
         result.written.some((o) => o.applied),
         false,
+        result.stamped,
       )
       return { status: 'refused', reason: result.reason, applied }
     }
-    return settleWritten(result.outcomes, result.wrote, true)
+    return settleWritten(result.outcomes, result.wrote, true, result.stamped)
   }
 
   return {

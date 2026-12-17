@@ -774,5 +774,6 @@ describe('a batch bigger than one write', () => {
       [true, []],
     ])
     expect(contentsOf(path, '3000')).toEqual(['102', '110', '103', '101'])
+    expect(result.ok && Object.keys(result.stamped ?? {})).toEqual(['3000'])
   })
 })

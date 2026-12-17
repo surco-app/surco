@@ -201,28 +201,41 @@ describe('rekordbox queue', () => {
     expect(q.queuedOps().map((op) => op.id)).toEqual(['b'])
   })
 
-  // The stamps a batch's own writes put on a playlist are Surco's: what the failed batch leaves
-  // queued must not read them as rekordbox's next time, nor a stamp taken between two writes.
-  it('moves the stamps of what a failed batch leaves queued along with what its earlier writes did', async () => {
-    let stamps = { '3000': 100 }
+  // Each write asks the DJ to close rekordbox again: a change he made there before closing it
+  // for a later write is his, and what the failed batch leaves queued must still see it.
+  it('moves no stamp of what a failed batch leaves queued over a change the DJ made between its writes', async () => {
     const d = deps({
-      nodeStamps: vi.fn<QueueDeps['nodeStamps']>(async () => stamps),
+      nodeStamps: vi.fn<QueueDeps['nodeStamps']>(async () => ({ '3000': 300 })),
       applyBatch: vi.fn<QueueDeps['applyBatch']>(async (_c, _ops, ensureClosed) => {
         await ensureClosed()
-        stamps = { '3000': 150 }
-        await ensureClosed()
-        stamps = { '3000': 200 }
         return {
           ok: false,
           reason: 'write-failed',
           written: [{ id: 'a', applied: true, notices: [] }],
+          stamped: { '3000': { from: [250], to: 300 } },
         }
       }),
     })
     const q = createRekordboxQueue(d)
     q.enqueue([track('a', '/m/a.wav'), track('b', '/m/b.wav', { stamps: { '3000': 100 } })])
+    d.nodeStamps.mockResolvedValueOnce({ '3000': 100 })
     await q.apply(closed)
-    expect((q.queuedOps()[0] as TrackOp).stamps).toEqual({ '3000': 200 })
+    expect((q.queuedOps()[0] as TrackOp).stamps).toEqual({ '3000': 100 })
+  })
+
+  it('moves the stamps of what a batch in several writes leaves queued by what those writes put on', async () => {
+    const d = deps({
+      nodeStamps: vi.fn<QueueDeps['nodeStamps']>(async () => ({ '3000': 999 })),
+    })
+    const q = createRekordboxQueue(d)
+    q.enqueue([track('a', '/m/a.wav')])
+    d.applyBatch.mockImplementationOnce(async (_c, ops, ensureClosed) => {
+      await ensureClosed()
+      q.enqueue([track('b', '/m/b.wav', { stamps: { '3000': 200 } })])
+      return { ...applied(ops), stamped: { '3000': { from: [100, 200], to: 300 } } }
+    })
+    await q.apply(closed)
+    expect((q.queuedOps()[0] as TrackOp).stamps).toEqual({ '3000': 300 })
   })
 
   it('keeps showing what already waited while a new change is written', async () => {

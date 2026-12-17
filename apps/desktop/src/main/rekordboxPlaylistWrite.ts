@@ -97,6 +97,7 @@ import {
   editResultOfOutcome,
   type MatchOp,
   type OpOutcome,
+  type OwnStamp,
   type QueueOp,
   type TrackOp,
   type XmlDraft,
@@ -978,18 +979,16 @@ export async function applyRekordboxBatch(
       unmade,
       stamped,
     )
-    if (!result.ok) return outcomes.length > 0 ? { ...result, written: outcomes } : result
+    if (!result.ok)
+      return outcomes.length > 0
+        ? { ...result, written: outcomes, stamped: Object.fromEntries(own) }
+        : result
     outcomes.push(...result.outcomes)
     wrote ||= result.wrote
     for (const [k, op] of part.entries())
       if (!result.outcomes[k].applied) for (const id of madePlaylistIds(op)) unmade.add(id)
   }
-  return { ok: true, wrote, outcomes }
-}
-
-interface OwnStamp {
-  from: number[]
-  to: number
+  return { ok: true, wrote, outcomes, stamped: Object.fromEntries(own) }
 }
 
 const withOwnStamps = (op: QueueOp, own: Map<string, OwnStamp>): QueueOp => {
