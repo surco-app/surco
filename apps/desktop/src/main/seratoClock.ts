@@ -21,6 +21,7 @@ function mp3LeadMs(head: Buffer): number {
 // (aac_at, 17/12), both at minus the priming.
 export function seratoLeadMs(ext: string, head: Buffer, sampleRate: number): number {
   const kind = ext.toLowerCase()
+  // 0 minus, not unary minus: a priming of 0 must give 0, not -0.
   if (isM4a(kind)) return 0 - m4aPrimingMs(head, sampleRate)
   if (kind === '.mp3') return mp3LeadMs(head)
   return 0

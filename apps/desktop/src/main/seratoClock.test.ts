@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import ffmpegStatic from 'ffmpeg-static'
 import { describe, expect, it } from 'vitest'
-import { mp3Head, mpeg1Info, rekordboxShiftMs } from './rekordboxTimeline'
+import { m4aMoov, mp3Head, mpeg1Info, rekordboxShiftMs } from './rekordboxTimeline'
 import { seratoLeadMs, seratoLeadOfFile } from './seratoClock'
 
 const MPEG1_44K_STEREO = [0xff, 0xfb, 0x90, 0x44]
@@ -124,6 +124,24 @@ describe('seratoLeadOfFile', () => {
 
   it('puts Serato 1024 samples before Surco on an AAC M4A primed 1024, the 03/11 measurement', async () => {
     expect(await seratoLeadOfFile(await m4aWithPriming('p1024.m4a', 44100, 1024), 44100)).toBeCloseTo(-23.22, 2)
+  })
+
+  it('gives an AAC M4A with no edit list and no iTunSMPB no lead, because there is no priming to drop', async () => {
+    const file = m4a('bare.m4a', 'aac')
+    const bytes = await readFile(file)
+    bytes.write('free', bytes.indexOf('elst', 0, 'latin1'), 'latin1')
+    await writeFile(file, bytes)
+    const moov = await m4aMoov(file)
+    expect(moov.indexOf('elst', 0, 'latin1')).toBe(-1)
+    expect(moov.indexOf('iTunSMPB', 0, 'latin1')).toBe(-1)
+    expect(await seratoLeadOfFile(file, 44100)).toBe(0)
+    expect(seratoLeadMs('.m4a', moov, 44100)).toBe(0)
+  })
+
+  it('gives the moov of an ALAC M4A no lead through the sync path too', async () => {
+    const moov = await m4aMoov(m4a('lossless-sync.m4a', 'alac'))
+    expect(moov.length).toBeGreaterThan(0)
+    expect(seratoLeadMs('.m4a', moov, 44100)).toBe(0)
   })
 
   it('is zero for a missing MP3 and follows the default priming for an M4A it cannot read', async () => {
