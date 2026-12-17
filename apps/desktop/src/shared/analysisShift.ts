@@ -46,6 +46,11 @@ export const ANALYSIS_SHIFT_TOLERANCE_MS = 3
 export const ANALYSIS_SHIFT_SURE_SHARE = 0.8
 export const ANALYSIS_SHIFT_MAX_PIECES = 4
 export const ANALYSIS_SHIFT_MIN_PIECE_SECONDS = 20
+// An edit adds or cuts audio by tens of ms at least (145 ms in Music After Death); two pieces a
+// few ms apart are a clock drifting slowly that the ±3 ms of a piece split somewhere, often in a
+// fade where windows fail and its silence passes for the pause. One shift per piece does not
+// describe a drift, so such a track is not sure, and the pieces stay as measured for the notice.
+export const ANALYSIS_SHIFT_MIN_JUMP_MS = 10
 // Music After Death (17/12) jumps inside a 25 s fade whose echoes Surco draws at height 1 for
 // whole seconds, a quiet stretch where cues still sit: only columns of no height at all are a
 // pause, and the jump falls in the 6.4 s of true silence at its end. Ten columns (67 ms) are
@@ -211,6 +216,10 @@ export function measureOtherAudio(was: Uint16Array, now: Uint16Array): OtherAudi
   const sure =
     held.length >= ANALYSIS_SHIFT_SURE_SHARE * windows.length &&
     pieces.length <= ANALYSIS_SHIFT_MAX_PIECES &&
+    pieces.every(
+      (p, i) =>
+        i === 0 || Math.abs(p.shiftMs - pieces[i - 1].shiftMs) >= ANALYSIS_SHIFT_MIN_JUMP_MS,
+    ) &&
     pieces.every((p, i) => ends[i] - p.fromMs >= ANALYSIS_SHIFT_MIN_PIECE_SECONDS * 1000) &&
     everyJumpInAPause
   return { pieces, sure }

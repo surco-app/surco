@@ -161,6 +161,16 @@ describe('measureOtherAudio', () => {
     expect(sure(shift)).toBe(true)
   })
 
+  it('is not sure of a slow drift that a fade happens to split, since no edit moves audio by a few ms', () => {
+    const length = 360000
+    const music = song(length, [[180000, 206000]])
+    const audio = (ms: number): number =>
+      ms >= 180000 && ms < 194000 ? (ms % 500 < 50 ? 1 : 0) : music(ms)
+    const was = words(length, audio)
+    const now = words(length, (ms) => audio(ms + 64 - (10.5 * ms) / length))
+    expect(sure(measureOtherAudio(was, now))).toBe(false)
+  })
+
   it('is not sure of a jump in the middle of the music, where no edit could have been made unheard', () => {
     const audio = song(LENGTH_MS)
     const was = words(LENGTH_MS, audio)
