@@ -448,7 +448,12 @@ describe('createTransferRunner', () => {
       'rekordbox',
     )
     await first.apply('rekordbox')
-    expect(first.events.at(-1)).toEqual({ phase: 'failed', reason: 'unreadable', wrote: true })
+    expect(first.events.at(-1)).toEqual({
+      phase: 'failed',
+      reason: 'unreadable',
+      wrote: true,
+      landed: 2,
+    })
     const next = setup({ library: first.w.library }, saved)
     await next.runner.resume()
     expect(next.enqueued).toEqual([])
@@ -829,7 +834,12 @@ describe('createTransferRunner', () => {
         outcomes: [{ id: track.id, applied: true, notices: [] }],
       },
     })
-    expect(events.at(-1)).toEqual({ phase: 'failed', reason: 'write-failed', wrote: true })
+    expect(events.at(-1)).toEqual({
+      phase: 'failed',
+      reason: 'write-failed',
+      wrote: true,
+      landed: 1,
+    })
   })
 
   // Held after a failure, the DJ's own writes would get no copy of their own.
@@ -1104,7 +1114,7 @@ describe('createTransferRunner', () => {
       outcomes: [{ id: written.id, applied: true, notices: [] }],
     })
     await runner.discarded('rekordbox', queued.splice(0))
-    expect(events.at(-1)).toEqual({ phase: 'failed', reason: 'discarded', wrote: true })
+    expect(events.at(-1)).toEqual({ phase: 'failed', reason: 'discarded', wrote: true, landed: 1 })
     expect(enqueued).toHaveLength(1)
     expect(JSON.parse(saved.text ?? '{}').run).toBeNull()
     await expect(runner.undo()).resolves.toEqual({ ok: true })
@@ -1133,7 +1143,7 @@ describe('createTransferRunner', () => {
     await apply('rekordbox')
     expect(enqueued).toHaveLength(2)
     await runner.discarded('rekordbox', queued.splice(0))
-    expect(events.at(-1)).toEqual({ phase: 'failed', reason: 'discarded', wrote: true })
+    expect(events.at(-1)).toEqual({ phase: 'failed', reason: 'discarded', wrote: true, landed: 2 })
     expect(enqueued).toHaveLength(2)
     expect(runner.running()).toBe(false)
   })
@@ -1535,7 +1545,7 @@ describe('createTransferRunner', () => {
       'rekordbox',
     )
     await apply('rekordbox')
-    expect(events.at(-1)).toEqual({ phase: 'failed', reason: 'unreadable', wrote: true })
+    expect(events.at(-1)).toEqual({ phase: 'failed', reason: 'unreadable', wrote: true, landed: 2 })
     expect(runner.running()).toBe(false)
     expect(queued).toEqual([])
     await expect(runner.undo()).resolves.toEqual({ ok: true })

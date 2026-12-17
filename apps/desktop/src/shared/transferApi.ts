@@ -37,7 +37,8 @@ export type TransferEvent =
       warnings: TransferPlan['warnings']
     }
   // wrote: something may have reached the destination, so Deshacer is offered.
-  | { phase: 'failed'; reason: string; wrote?: true }
+  // landed: the tracks earlier writes of a batch put in before a later one failed.
+  | { phase: 'failed'; reason: string; wrote?: true; landed?: number }
 
 // cancelled: nothing had been written yet, so the transfer was taken out of the queue instead.
 export type TransferUndo = RestoreResult | { ok: true; cancelled: true }

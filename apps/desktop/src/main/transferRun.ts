@@ -98,6 +98,8 @@ interface Run {
   failedPlaylists?: string[]
   // The plan's, for the result to list again.
   warnings?: TransferPlan['warnings']
+  // New tracks heard written in pass 1; pass 2 counts them in tracks once it finds them.
+  arrived?: number
   // Playlist ops that left the queue with no outcome heard: the tree tells what they did.
   unheard?: Role[]
   // The ops pass 1 queued: while all of them still wait, nothing has been written. One gone
@@ -442,7 +444,13 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     if (wrote) await pin(r)
     end(r)
     if (!wrote) last = null
-    deps.emit({ phase: 'failed', reason, ...(wrote ? { wrote: true as const } : {}) })
+    const landed = r.tracks + (r.step === 0 ? (r.arrived ?? 0) : 0)
+    deps.emit({
+      phase: 'failed',
+      reason,
+      ...(wrote ? { wrote: true as const } : {}),
+      ...(wrote && landed > 0 ? { landed } : {}),
+    })
   }
 
   const abandon = (r: Run): void => {
@@ -544,6 +552,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     const changed =
       outcome?.reason === 'stale' || outcome?.notices.some((n) => n.code === 'cues-changed')
     if (role.kind === 'track') {
+      if (applied) r.arrived = (r.arrived ?? 0) + 1
       if (!outcome || applied) return
       if (outcome.notices.some((n) => n.code === 'not-added')) unread(r, role.path)
       else if (changed) r.refused.push(role.path)

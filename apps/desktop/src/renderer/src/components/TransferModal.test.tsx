@@ -696,6 +696,18 @@ describe('TransferModal after Llevar', () => {
     expect(screen.queryByTestId('transfer-undo')).toBeNull()
   })
 
+  // A big rekordbox batch goes in several writes: the tracks of the earlier ones are there
+  // when a later one fails, and the view must not read as if none went in.
+  it('leads a failure after some tracks went in with how many are in the destination', async () => {
+    const store = createTransferStore()
+    store.dispatch({ phase: 'reading', from: 'traktor', to: 'rekordbox', tracks: 310 })
+    store.dispatch({ phase: 'failed', reason: 'read-only', wrote: true, landed: 300 })
+    await show(PLAYLISTS, store)
+    expect(screen.getByTestId('transfer-failed-tracks')).toHaveTextContent(
+      '300 pistas en rekordbox',
+    )
+  })
+
   // What reached the destination before the failure must not be left there with no way back.
   it('a failure after a write offers Deshacer', async () => {
     const store = createTransferStore()

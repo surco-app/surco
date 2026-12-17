@@ -16,6 +16,8 @@ export interface TransferState {
   reason: string | null
   // The failure came after something reached the destination, so Deshacer is offered.
   wrote: boolean
+  // The tracks that reached it, when some did.
+  landed: number
   // The backup undo puts back exists.
   copied: boolean
   // Here rather than in the modal, so App's Escape refuses to close it as the modal does.
@@ -38,6 +40,7 @@ const IDLE_TRANSFER: TransferState = {
   done: null,
   reason: null,
   wrote: false,
+  landed: 0,
   copied: false,
   undoing: false,
 }
@@ -69,7 +72,13 @@ function transferReducer(s: TransferState, a: TransferAction): TransferState {
     case 'done':
       return { ...s, phase: 'done', to: a.to, done: a }
     case 'failed':
-      return { ...s, phase: 'failed', reason: a.reason, wrote: a.wrote === true }
+      return {
+        ...s,
+        phase: 'failed',
+        reason: a.reason,
+        wrote: a.wrote === true,
+        landed: a.landed ?? 0,
+      }
     case 'undoing':
       return { ...s, undoing: a.on }
   }

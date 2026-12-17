@@ -570,7 +570,9 @@ export function TransferModal({
     frame(
       <div className="flex flex-col gap-3.5">
         <p data-testid="transfer-failed-tracks" className="text-xl tabular-nums">
-          {headline}
+          {state.landed > 0
+            ? tr('transfer.done.tracks', { count: state.landed, program: LIBRARY_NAME[to] })
+            : headline}
         </p>
         <p data-testid="transfer-failed-reason" role="alert" className="text-section text-danger">
           {failureText(state.reason ?? '', to, tr)}
