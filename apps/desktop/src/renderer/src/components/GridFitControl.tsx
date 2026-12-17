@@ -135,8 +135,8 @@ export const DECK_LINE = { wordsFolded: 1270, fineFold: 1362, wordsInline: 1530 
 
 // Folded, the header reads its own width (cues-header-room). The words show only where the
 // flow, Auto marcar, Cuadrar and the slot all sit on the title's line, so the header never takes
-// a line that main's did not. Widest in Catalan: the flow picker's 150 px (FLOW_PICKER_ROOM, the
-// same for every flow), Marcar automàticament 175, Quadrar 82, the slot 176 and the gaps 24,
+// a line that main's did not. Widest in Catalan: the flow picker at most 150 px (FLOW_PICKER_WHOLE,
+// whatever the flow), Marcar automàticament 175, Quadrar 82, the slot 176 and the gaps 24,
 // after the title's 50 and its gap of 12, and the help and maximize with their gaps taking 64
 // off the right: a 733 px header, and a pixel for the font's rounding (flowPickerRoom.test.ts).
 // `glyph`: Cuadrar's own glyph, which goes and comes back with the words. `told`: what gives way

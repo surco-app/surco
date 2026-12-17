@@ -2,30 +2,31 @@
 // never moves Auto marcar, Cuadrar or the wave: a name that does not fit ends in an ellipsis
 // and the tooltip and the accessible name carry it whole. Folded it is the one control on the
 // line that gives way: Auto marcar's box and Cuadrar keep their widths in every state, and the
-// picker takes what the line leaves, at most its language's width (the room its line leaves on
-// a 413 px header, so Spanish or English are not cut to Catalan's long word; 150 from a 490 px
-// header) and never under a floor that keeps the chevron and a few letters: 34 px of padding,
-// gap and chevron and 18 of name. The folded header at a 1,280 px window measures 393 px, not
-// the panel's 413, which is why the line wrapped there when the picker had a fixed width. From
-// 393 px the line never wraps (flowPickerRoom.test.ts shows it fits in every language); under
-// it, where even the floor does not fit, it still wraps rather than run past the panel.
-export const FLOW_PICKER = { wide: 150, wideFrom: 490, full: 218, floor: 52 }
-export const FLOW_PICKER_NARROW = {
-  es: 127,
-  en: 144,
-  ca: 73,
-  de: 105,
-  fr: 142,
-  it: 135,
-  'pt-BR': 109,
-  ja: 128,
+// picker takes what the line leaves, up to the width that shows its language's longest shipped
+// name whole (34 px of padding, gap and chevron plus the name, FLOW_PICKER_WHOLE; any wider
+// would only add empty room), and never under a floor that keeps the chevron and a few
+// letters, 34 px plus 18 of name. So it depends on the header's width and the language alone.
+// The folded header at a 1,280 px window measures 393 px, not the panel's 413, which is why
+// the line wrapped there when the picker had a fixed width. From 393 px the line never wraps
+// (flowPickerRoom.test.ts shows it fits in every language); under it, where even the floor
+// does not fit, it still wraps rather than run past the panel.
+export const FLOW_PICKER = { full: 218, floor: 52 }
+export const FLOW_PICKER_WHOLE = {
+  es: 150,
+  en: 140,
+  ca: 150,
+  de: 143,
+  fr: 158,
+  it: 136,
+  'pt-BR': 150,
+  ja: 176,
 }
-export const flowPickerNarrow = (lang: string): number =>
-  FLOW_PICKER_NARROW[lang as keyof typeof FLOW_PICKER_NARROW] ?? FLOW_PICKER_NARROW.en
+export const flowPickerWhole = (lang: string): number =>
+  FLOW_PICKER_WHOLE[lang as keyof typeof FLOW_PICKER_WHOLE] ?? FLOW_PICKER_WHOLE.en
 
 // Tailwind reads the classes as written; the folded width comes in through --flow-picker.
 export const FLOW_PICKER_ROOM = {
-  folded: 'shrink min-w-[52px] w-[var(--flow-picker)] @[490px]:w-[150px]',
+  folded: 'shrink min-w-[52px] w-[var(--flow-picker)]',
   full: 'shrink-0 w-[218px]',
 }
 export const FLOW_LINE = { folded: 'flex-wrap @[393px]:flex-nowrap' }

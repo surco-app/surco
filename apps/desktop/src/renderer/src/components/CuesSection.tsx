@@ -214,7 +214,7 @@ import { CuesSkeleton, STRIP_ROW_HEIGHT } from './CuesSkeleton'
 import { CueWave } from './CueWave'
 import { CueWaveDetail, CueZoom } from './CueWaveDetail'
 import { flowOption } from './FlowRow'
-import { AUTO_BOX, FLOW_LINE, FLOW_PICKER_ROOM, flowPickerNarrow } from './flowPickerRoom'
+import { AUTO_BOX, FLOW_LINE, FLOW_PICKER_ROOM, flowPickerWhole } from './flowPickerRoom'
 import { GridFitControl } from './GridFitControl'
 import { GridReviewNotice } from './GridReviewNotice'
 import { ReplacedNotice, ReplacedPill, ReplacedReason } from './ReplacedPill'
@@ -3062,7 +3062,7 @@ function Editing({
       style={
         full
           ? undefined
-          : ({ '--flow-picker': `${flowPickerNarrow(i18n.language)}px` } as React.CSSProperties)
+          : ({ '--flow-picker': `${flowPickerWhole(i18n.language)}px` } as React.CSSProperties)
       }
       className={`relative flex ${room}`}
     >

@@ -3655,11 +3655,12 @@ también, solo cuando el botón lo corta, y la lista abierta siempre enseña los
 marcar» y «Cuadrar» van en una sola línea desde una cabecera de 393 px, la de una ventana de
 1.280 px, en los ocho idiomas y en todos los estados (`FLOW_LINE`). El que cede es el botón del
 flujo, porque «Auto marcar» y «Cuadrar» no cambian de ancho; toma lo que deja la línea, como mucho
-lo de su idioma (127 px en castellano, 144 en inglés, 73 en catalán, 105 en alemán, 142 en
-francés, 135 en italiano, 109 en portugués y 128 en japonés, `FLOW_PICKER_NARROW`, y 150 px desde
-una cabecera de 490 px) y nunca menos de 52 px, que dejan ver la flecha y un par de letras. A 393
-px le quedan 108 en castellano, 126 en inglés, 54 en catalán, 86 en alemán, 123 en francés, 116
-en italiano, 90 en portugués y 109 en japonés. Por debajo de 393 px, donde no cabe ni así, la
+lo que enseña entero el nombre de serie más largo de su idioma (150 px en castellano, 140 en
+inglés, 150 en catalán, 143 en alemán, 158 en francés, 136 en italiano, 150 en portugués y 176 en
+japonés, `FLOW_PICKER_WHOLE`), y nunca menos de 52 px, que dejan ver la flecha y un par de letras.
+A 393 px le quedan 108 en castellano, 126 en inglés, 54 en catalán, 86 en alemán, 123 en francés,
+116 en italiano, 90 en portugués y 109 en japonés; a 438 px, la de una ventana de 1.440 px, 150,
+140, 99, 131, 158, 136, 135 y 154. Por debajo de 393 px, donde no cabe ni así, la
 línea se parte en dos en vez de salirse del panel. A pantalla completa mide 218 px, donde caben
 enteros todos los nombres de serie. Antes medía lo que el nombre, de 75 a 149 px, y cambiar de
 flujo pasaba «Auto marcar» o «Cuadrar» a otra línea y bajaba la onda 40 px; y con un ancho fijo

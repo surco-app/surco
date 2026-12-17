@@ -11,25 +11,66 @@ import {
   AUTO_BOX,
   FLOW_LINE,
   FLOW_PICKER,
-  FLOW_PICKER_NARROW,
   FLOW_PICKER_ROOM,
-  flowPickerNarrow,
+  FLOW_PICKER_WHOLE,
+  flowPickerWhole,
 } from './flowPickerRoom'
 import { SLOT_ROOM } from './GridFitControl'
 
 // The folded header's line in each language: Auto marcar's and Cuadrar's words in the system
-// font at 12 px semibold as Chromium measures them, the rest from the classes. A word that
+// font at 12 px semibold as Chromium measures them, the longest shipped flow name at 12 px
+// regular as the picker draws it, the rest from the classes. A word that
 // changes in a language is measured again before this passes. The help and maximize take 64 px
 // off the right of the header; the title and its gap 62 when the controls share its line.
 const WORDS = {
-  es: { strings: es, auto: ['Auto marcar', 72.4], fit: ['Cuadrar', 47.6] },
-  en: { strings: en, auto: ['Auto mark', 60.6], fit: ['Align', 30.2] },
-  ca: { strings: ca, auto: ['Marcar automàticament', 140.8], fit: ['Quadrar', 48.2] },
-  de: { strings: de, auto: ['Auto-Markieren', 92.7], fit: ['Ausrichten', 64] },
-  fr: { strings: fr, auto: ['Marquage auto', 88.6], fit: ['Caler', 31.2] },
-  it: { strings: itIT, auto: ['Auto marca', 67.4], fit: ['Allinea', 39.9] },
-  'pt-BR': { strings: ptBR, auto: ['Marcar automático', 111], fit: ['Alinhar', 41.9] },
-  ja: { strings: ja, auto: ['自動マーク', 58.4], fit: ['合わせる', 46.9] },
+  es: {
+    strings: es,
+    auto: ['Auto marcar', 72.4],
+    fit: ['Cuadrar', 47.6],
+    longest: ['Frases de rekordbox', 115.2],
+  },
+  en: {
+    strings: en,
+    auto: ['Auto mark', 60.6],
+    fit: ['Align', 30.2],
+    longest: ['rekordbox phrases', 105.2],
+  },
+  ca: {
+    strings: ca,
+    auto: ['Marcar automàticament', 140.8],
+    fit: ['Quadrar', 48.2],
+    longest: ['Frases de rekordbox', 115.2],
+  },
+  de: {
+    strings: de,
+    auto: ['Auto-Markieren', 92.7],
+    fit: ['Ausrichten', 64],
+    longest: ['rekordbox-Phrasen', 108.2],
+  },
+  fr: {
+    strings: fr,
+    auto: ['Marquage auto', 88.6],
+    fit: ['Caler', 31.2],
+    longest: ['Phrases de rekordbox', 123.1],
+  },
+  it: {
+    strings: itIT,
+    auto: ['Auto marca', 67.4],
+    fit: ['Allinea', 39.9],
+    longest: ['Frasi di rekordbox', 101.2],
+  },
+  'pt-BR': {
+    strings: ptBR,
+    auto: ['Marcar automático', 111],
+    fit: ['Alinhar', 41.9],
+    longest: ['Frases do rekordbox', 115.5],
+  },
+  ja: {
+    strings: ja,
+    auto: ['自動マーク', 58.4],
+    fit: ['合わせる', 46.9],
+    longest: ['スタートとミックスアウト', 141.5],
+  },
 } as const
 type Lang = keyof typeof WORDS
 const LANGS = Object.keys(WORDS) as Lang[]
@@ -44,8 +85,6 @@ const SLOT_WORDS = 176
 // 393 px, the 413 px panel less its padding. It is the narrowest where the four controls can
 // share a line at all: at 1,080 Catalan's Auto marcar and Cuadrar alone are wider than the line.
 const NARROWEST = 393
-// The panel's 413 px, which the per-language widths were first sized for and still cap.
-const CAP_AT = 413
 
 // Auto marcar's box is its word's button or the suggestions, whichever is wider.
 const auto = (lang: Lang) =>
@@ -58,13 +97,13 @@ const compactLine = (lang: Lang, picker: number) =>
 const wordsLine = (lang: Lang, picker: number) =>
   TITLE + picker + GAP + auto(lang) + GAP + cuadrarWords(lang) + GAP + SLOT_WORDS
 // The picker is the one that gives way: its width is what the line leaves once Auto marcar
-// and Cuadrar have theirs, at most its language's width (150 from a 490 px header), never under
-// the floor that still shows the chevron and a few letters.
-const capAt = (lang: Lang, header: number) =>
-  header >= FLOW_PICKER.wideFrom ? FLOW_PICKER.wide : FLOW_PICKER_NARROW[lang]
+// and Cuadrar have theirs, at most the width that shows its language's longest shipped name
+// whole (the name plus the button's 34 px of padding, gap and chevron), never under the floor
+// that still shows the chevron and a few letters.
+const PICKER_PADDING = 34
 const leftFor = (lang: Lang, header: number) => header - RIGHT - compactLine(lang, 0)
 const pickerAt = (lang: Lang, header: number) =>
-  Math.max(FLOW_PICKER.floor, Math.min(capAt(lang, header), leftFor(lang, header)))
+  Math.max(FLOW_PICKER.floor, Math.min(FLOW_PICKER_WHOLE[lang], leftFor(lang, header)))
 const HEADERS = Array.from({ length: 1400 - NARROWEST + 1 }, (_, i) => NARROWEST + i)
 
 describe('the flow picker keeps one width in each language that its folded line holds', () => {
@@ -72,6 +111,7 @@ describe('the flow picker keeps one width in each language that its folded line 
     const { strings, auto: word, fit } = WORDS[lang]
     expect(strings.editor.cues.auto.button).toBe(word[0])
     expect(strings.editor.cues.grid.fit).toBe(fit[0])
+    expect(Object.values(strings.cueFlows.builtIn)).toContain(WORDS[lang].longest[0])
   })
 
   it.each(LANGS)(
@@ -85,16 +125,16 @@ describe('the flow picker keeps one width in each language that its folded line 
   )
 
   // What the picker gets at the headers the app was looked at: a 1280 px window (393), the
-  // panel's own width (413), a 1440 px window (438) and the wide band (490).
+  // panel's own width (413), a 1440 px window (438) and a 490 px header.
   it.each([
-    ['es', [108.4, 127, 127, 150]],
-    ['en', [125.8, 144, 144, 150]],
-    ['ca', [54, 73, 73, 150]],
-    ['de', [86.3, 105, 105, 150]],
-    ['fr', [123.2, 142, 142, 150]],
-    ['it', [116.1, 135, 135, 150]],
-    ['pt-BR', [90.1, 109, 109, 150]],
-    ['ja', [109.1, 128, 128, 150]],
+    ['es', [108.4, 128.4, 150, 150]],
+    ['en', [125.8, 140, 140, 140]],
+    ['ca', [54, 74, 99, 150]],
+    ['de', [86.3, 106.3, 131.3, 143]],
+    ['fr', [123.2, 143.2, 158, 158]],
+    ['it', [116.1, 136, 136, 136]],
+    ['pt-BR', [90.1, 110.1, 135.1, 150]],
+    ['ja', [109.1, 129.1, 154.1, 176]],
   ] as [Lang, number[]][])(
     'gives %s’s picker what its line leaves at 393, 413, 438 and 490 px',
     (lang, widths) => {
@@ -105,23 +145,11 @@ describe('the flow picker keeps one width in each language that its folded line 
     },
   )
 
-  // The per-language cap is the room its line leaves on the panel's 413 px, with a pixel or two
-  // to spare for the font's own rounding.
-  it.each(LANGS)('caps %s’s picker at the room its line leaves on a 413 px header', (lang) => {
-    const spare = CAP_AT - RIGHT - compactLine(lang, FLOW_PICKER_NARROW[lang])
-    expect(spare).toBeGreaterThanOrEqual(1)
-    expect(spare).toBeLessThan(2)
-  })
-
-  // Catalan's line is the widest, so the wider button shows as soon as it fits there.
-  it('widens only where the wider button fits every language, never by the flow it names', () => {
-    const spare = (lang: Lang) => FLOW_PICKER.wideFrom - RIGHT - compactLine(lang, FLOW_PICKER.wide)
-    expect(spare('ca')).toBeGreaterThanOrEqual(1)
-    expect(spare('ca')).toBeLessThan(2)
-    for (const lang of LANGS) {
-      expect(spare(lang), lang).toBeGreaterThanOrEqual(1)
-      expect(FLOW_PICKER_NARROW[lang], lang).toBeLessThan(FLOW_PICKER.wide)
-    }
+  // Wider than that, the room would hold nothing but empty space after the longest name.
+  it.each(LANGS)('stops %s’s picker where its longest shipped name shows whole', (lang) => {
+    const whole = PICKER_PADDING + WORDS[lang].longest[1]
+    expect(FLOW_PICKER_WHOLE[lang]).toBeGreaterThanOrEqual(whole)
+    expect(FLOW_PICKER_WHOLE[lang]).toBeLessThan(whole + 1)
   })
 
   it.each(LANGS)('leaves Cuadrar’s words their line wherever the slot shows them in %s', (lang) => {
@@ -133,17 +161,15 @@ describe('the flow picker keeps one width in each language that its folded line 
 
   // An unknown language is drawn in English, the fallback.
   it('sizes the picker of a language it does not know as English’s', () => {
-    expect(flowPickerNarrow('pt-BR')).toBe(FLOW_PICKER_NARROW['pt-BR'])
-    expect(flowPickerNarrow('xx')).toBe(FLOW_PICKER_NARROW.en)
+    expect(flowPickerWhole('pt-BR')).toBe(FLOW_PICKER_WHOLE['pt-BR'])
+    expect(flowPickerWhole('xx')).toBe(FLOW_PICKER_WHOLE.en)
   })
 
   // The line wraps only below the header where it fits at all, so a narrower window still keeps
   // every control inside the panel; from there it holds one line and the picker gives way.
   it('writes the widths, the floor and the one line in the classes the header is drawn with', () => {
-    const { wide, wideFrom, full, floor } = FLOW_PICKER
-    expect(FLOW_PICKER_ROOM.folded).toBe(
-      `shrink min-w-[${floor}px] w-[var(--flow-picker)] @[${wideFrom}px]:w-[${wide}px]`,
-    )
+    const { full, floor } = FLOW_PICKER
+    expect(FLOW_PICKER_ROOM.folded).toBe(`shrink min-w-[${floor}px] w-[var(--flow-picker)]`)
     expect(FLOW_PICKER_ROOM.full).toBe(`shrink-0 w-[${full}px]`)
     expect(FLOW_LINE.folded).toBe(`flex-wrap @[${NARROWEST}px]:flex-nowrap`)
   })

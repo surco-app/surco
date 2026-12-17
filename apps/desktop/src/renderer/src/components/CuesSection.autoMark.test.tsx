@@ -28,8 +28,8 @@ import {
   AUTO_BOX,
   FLOW_LINE,
   FLOW_PICKER,
-  FLOW_PICKER_NARROW,
   FLOW_PICKER_ROOM,
+  FLOW_PICKER_WHOLE,
 } from './flowPickerRoom'
 
 const recordCueEdits = vi.hoisted(() => vi.fn())
@@ -441,12 +441,12 @@ describe('Auto marcar', () => {
     setup()
     await ready()
     const width = () => screen.getByTestId('cues-flow-box').style.getPropertyValue('--flow-picker')
-    expect(width()).toBe(`${FLOW_PICKER_NARROW.en}px`)
+    expect(width()).toBe(`${FLOW_PICKER_WHOLE.en}px`)
     try {
       await act(() => i18n.changeLanguage('es'))
-      expect(width()).toBe(`${FLOW_PICKER_NARROW.es}px`)
+      expect(width()).toBe(`${FLOW_PICKER_WHOLE.es}px`)
       await act(() => i18n.changeLanguage('ca'))
-      expect(width()).toBe(`${FLOW_PICKER_NARROW.ca}px`)
+      expect(width()).toBe(`${FLOW_PICKER_WHOLE.ca}px`)
     } finally {
       await act(() => i18n.changeLanguage('en'))
     }
