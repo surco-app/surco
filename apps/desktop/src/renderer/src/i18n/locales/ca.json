@@ -1458,6 +1458,11 @@
         "done_one": "Revisada",
         "done_other": "Revisades"
       },
+      "analysisShift": {
+        "relocate": "Recol·locar",
+        "relocated": "Recol·locada a l'àudio d'avui",
+        "from": "{{shift}} des de {{time}}"
+      },
       "gridReview": {
         "adjusted": "Surco va ajustar aquesta graella el {{date}}",
         "stretches_one": "{{count}} tram",

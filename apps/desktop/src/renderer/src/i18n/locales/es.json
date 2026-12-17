@@ -1458,6 +1458,11 @@
         "done_one": "Revisada",
         "done_other": "Revisadas"
       },
+      "analysisShift": {
+        "relocate": "Recolocar",
+        "relocated": "Recolocada en el audio de hoy",
+        "from": "{{shift}} desde {{time}}"
+      },
       "gridReview": {
         "adjusted": "Surco ajustó esta rejilla el {{date}}",
         "stretches_one": "{{count}} tramo",

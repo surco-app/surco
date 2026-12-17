@@ -1458,6 +1458,11 @@
         "done_one": "Reviewed",
         "done_other": "Reviewed"
       },
+      "analysisShift": {
+        "relocate": "Relocate",
+        "relocated": "Relocated onto today's audio",
+        "from": "{{shift}} from {{time}}"
+      },
       "gridReview": {
         "adjusted": "Surco adjusted this grid on {{date}}",
         "stretches_one": "{{count}} stretch",

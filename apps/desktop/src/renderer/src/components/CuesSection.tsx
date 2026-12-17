@@ -67,7 +67,7 @@ import {
   zoneAt,
 } from '../../../shared/gridEdit'
 import { type GridReviewEntry, OTHER_AUDIO_ASIDE, readsAsLeft } from '../../../shared/gridReview'
-import { analysedOtherAudio, audioUnproven } from '../../../shared/otherAudio'
+import { analysedOtherAudio, audioUnproven, shiftedAudio } from '../../../shared/otherAudio'
 import { hotCueColor } from '../../../shared/rekordboxCueColors'
 import type { ToReviewEntry } from '../../../shared/toReview'
 import type {
@@ -80,7 +80,7 @@ import type {
 import { useAnalysisArrival } from '../hooks/useAnalysisArrival'
 import { type CueAudition, PLAY_SPINNER_DELAY_MS, useCueAudition } from '../hooks/useCueAudition'
 import { useMaximizedSection } from '../hooks/useEditorSections'
-import { useGridReviews } from '../hooks/useGridReviews'
+import { gridReviewsQuery, useGridReviews } from '../hooks/useGridReviews'
 import { useLatest } from '../hooks/useLatest'
 import { useReplacedTracks, useReviewReplaced } from '../hooks/useReplacedTracks'
 import { useSettled } from '../hooks/useSettled'
@@ -179,6 +179,7 @@ import { forgetGridReviews } from '../lib/forgetGridReviews'
 import { type GridAdjustResult, judgeAuto, leftForTempo, splitsOneTempo } from '../lib/gridAdjust'
 import { gridAsideReason } from '../lib/gridAsideReason'
 import { auditCheckOf } from '../lib/gridAuditCheck'
+import { gridRefIn } from '../lib/gridCollection'
 import { nextGridGesture, pendingShiftMs, springStep } from '../lib/gridDrag'
 import { gridGate } from '../lib/gridGate'
 import {
@@ -188,6 +189,7 @@ import {
   rejudgeAside,
   retireIfChanged,
   reviewGrid,
+  reviewShiftedAudio,
   surcoSavesGrid,
 } from '../lib/gridReviewActions'
 import { markHandGrids } from '../lib/handGrid'
@@ -201,10 +203,12 @@ import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { cueLetter } from '../lib/rowCues'
 import { readsOtherAudio, surcoLeavesAlone } from '../lib/saveCueDrafts'
 import { useAppSettings } from '../lib/settingsContext'
+import { audioReviewedIn } from '../lib/shiftedAudioHeld'
 import { formatShortcut } from '../lib/shortcuts'
 import { takeShortcutUndo } from '../lib/shortcutUndo'
 import { claimKeys } from '../lib/spaceClaim'
 import { replacedEntryOf, savedReviews, shiftShownIn } from '../lib/toReview'
+import { AnalysisShiftNotice, type AnalysisShiftState } from './AnalysisShiftNotice'
 import { CueDeck, CueMoves, CuePlayButton, DeckDivider } from './CueDeck'
 import { AutoSaid, type AutoSaidState, AutoWorking, CueGridControls } from './CueGridControls'
 import { CueGridStrip } from './CueGridStrip'
@@ -2437,6 +2441,52 @@ function Editing({
     setSaveFailed(put === null || put.failed)
     setGridNotBack(put !== null && put.skipped.length > 0)
   }
+  // The analysis is of this recording but sits a few frames off the file, edited since. The DJ
+  // keeps editing and saving by ear; the notice says by how much and offers to relocate. The
+  // measure decodes the file, so it is asked only of such a track, once per file and analysis.
+  const { data: reviews } = useQuery(gridReviewsQuery)
+  const shiftedHere =
+    read.format !== undefined &&
+    shiftedAudio({ analysisMs: read.analysisMs, fileMs: read.fileMs, format: read.format }) &&
+    reviews !== undefined &&
+    !audioReviewedIn(reviews, cue.contentId, read)
+  const shiftMeasure = useQuery({
+    queryKey: ['analysis-shift', cue.contentId, read.analysisMs, read.fileMs],
+    queryFn: () => window.api.cues.analysisShift(cue.contentId),
+    enabled: shiftedHere && !state.relocated,
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+  })
+  const shiftState: AnalysisShiftState | null = !shiftedHere
+    ? null
+    : state.relocated
+      ? 'relocated'
+      : shiftMeasure.data === undefined && !shiftMeasure.isError
+        ? 'measuring'
+        : shiftMeasure.data?.sure
+          ? 'measured'
+          : 'unsure'
+  const shiftNotice = shiftState && (
+    <AnalysisShiftNotice
+      state={shiftState}
+      pieces={shiftMeasure.data?.pieces ?? []}
+      contentId={cue.contentId}
+      compact={!maximized}
+      busy={saving}
+      onRelocate={() => {
+        focusEditor()
+        // From the grid rekordbox holds, which the measure was taken against.
+        if (shiftMeasure.data && programGrid)
+          dispatch({ type: 'relocate', pieces: shiftMeasure.data.pieces, grid: programGrid })
+      }}
+      onReviewed={() => {
+        focusEditor()
+        reviewShiftedAudio(queryClient, gridRefIn(settings, cue.contentId), read).catch((error) =>
+          window.api.logError(String(error)),
+        )
+      }}
+    />
+  )
   // The notice goes with its entry, so the editor takes the focus back while it still can.
   const gridNotice = otherAudio ? (
     <GridReviewNotice
@@ -2451,7 +2501,8 @@ function Editing({
       onDone={() => {}}
     />
   ) : (
-    gridReview && (
+    shiftNotice ||
+    (gridReview && (
       <GridReviewNotice
         entry={gridReview}
         busy={saving}
@@ -2471,7 +2522,7 @@ function Editing({
             review(replaced.newPath).catch((error) => window.api.logError(String(error)))
         }}
       />
-    )
+    ))
   )
   const copy = copyOf(cue.contentId)
   const savesInAll = (contentId: string) =>
