@@ -2,12 +2,35 @@ import type { WantedCue } from './cueRules'
 import { CUE_SLOTS } from './cueSlots'
 import type { DjProgram } from './djProgram'
 import { type EditableGrid, editableGridOf, SAME_CLOCK_FILE } from './gridEdit'
-import type { TrackCueRow, TrackCues } from './types'
+import { TRAKTOR_BUILT_IN } from './traktorContent'
+import type { SourceNode, TrackCueRow, TrackCues } from './types'
 
 // ALL_TRACKS_ID among playlistIds is the whole collection and every playlist.
 export type TransferRequest =
   | { from: DjProgram; to: DjProgram; playlistIds: string[] }
   | { from: DjProgram; to: DjProgram; paths: string[] }
+
+// Smart lists are rules of their program, and Traktor's built-ins (HISTORY, Preparation,
+// _LOOPS, _RECORDINGS) are its own, so neither is rebuilt elsewhere as a fixed list.
+export function travels(program: DjProgram, node: SourceNode, atRoot: boolean): boolean {
+  if (node.smart || node.unsupported) return false
+  return !(program === 'traktor' && atRoot && TRAKTOR_BUILT_IN.has(node.name))
+}
+
+// The tree the modal offers: a node that cannot travel cannot be ticked, so it is not drawn.
+export function travellingTree(
+  program: DjProgram,
+  nodes: SourceNode[],
+  atRoot = true,
+): SourceNode[] {
+  return nodes.flatMap((node) =>
+    !travels(program, node, atRoot)
+      ? []
+      : node.children
+        ? [{ ...node, children: travellingTree(program, node.children, false) }]
+        : [node],
+  )
+}
 
 export interface TransferSourceTrack {
   path: string

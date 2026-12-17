@@ -1,7 +1,6 @@
 import { ALL_TRACKS_ID } from '../shared/allTracks'
 import type { DjReadMain } from '../shared/djApi'
 import type { DjProgram } from '../shared/djProgram'
-import { TRAKTOR_BUILT_IN } from '../shared/traktorContent'
 import {
   planTransfer,
   type TransferInput,
@@ -9,6 +8,7 @@ import {
   type TransferPlaylist,
   type TransferRequest,
   type TransferSourceTrack,
+  travels,
 } from '../shared/transferPlan'
 import type { SourceNode } from '../shared/types'
 import type { CueReader } from './cueSource'
@@ -26,13 +26,6 @@ export interface TransferReadDeps {
 const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
 
 const ROWS_PER_TURN = 500
-
-// Smart lists are rules of their program, and Traktor's built-ins (HISTORY, Preparation,
-// _LOOPS, _RECORDINGS) are its own, so neither is rebuilt elsewhere as a fixed list.
-function travels(program: DjProgram, node: SourceNode, atRoot: boolean): boolean {
-  if (node.smart || node.unsupported) return false
-  return !(program === 'traktor' && atRoot && TRAKTOR_BUILT_IN.has(node.name))
-}
 
 function playlistsIn(
   program: DjProgram,

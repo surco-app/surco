@@ -3218,6 +3218,7 @@
     },
     "menu": {
       "addTo": "Zu Playlist hinzufügen",
+      "takeTo": "Übernehmen in",
       "insertSeparator": "Trenner darüber einfügen",
       "removeFrom": "Aus „{{name}}“ entfernen",
       "removeSeparatorAbove": "Trenner darüber entfernen"

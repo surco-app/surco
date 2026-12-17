@@ -2,11 +2,13 @@ import type React from 'react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
+import type { DjProgram } from '../../../shared/djProgram'
 import type { SourceNode } from '../../../shared/types'
 import { MENU_SURFACE } from '../lib/floatSurface'
 import { lastInputWasKeyboard } from '../lib/inputModality'
 import { ignoreDisabledClick, menuItems, menuStep } from '../lib/menuStep'
 import { isWindows } from '../lib/platform'
+import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { isSeparatorPlaylist } from '../lib/separatorPlaylist'
 import type { TrackItem } from '../types'
 
@@ -65,6 +67,8 @@ interface Props {
   hasBackup?: boolean
   onOpenBackup?: (track: TrackItem) => void
   playlist?: TrackPlaylistMenu
+  // Llevar a: the other programs Surco reads here, for the rows the menu acts on.
+  takeTo?: { targets: readonly DjProgram[]; onTake: (to: DjProgram) => void }
   // The Apple Music tab, where the row is its Music entry: one Delete takes it out of Music and
   // the DJ libraries with its file, so neither Remove from Surco nor the Trash is offered.
   musicTab?: boolean
@@ -389,6 +393,7 @@ export function TrackContextMenu({
   hasBackup = false,
   onOpenBackup,
   playlist,
+  takeTo,
   musicTab,
   decks,
 }: Props): React.JSX.Element {
@@ -397,23 +402,23 @@ export function TrackContextMenu({
   const menuRef = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState({ x, y })
   const isWin = isWindows()
-  const [openSub, setOpenSub] = useState(false)
+  const [openSub, setOpenSub] = useState<'addTo' | 'takeTo' | null>(null)
   const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(closeTimer.current), [])
   const keepSub = (): void => clearTimeout(closeTimer.current)
   // Resting on the item and clicking it both come here, so neither undoes the other: the
   // pointer has opened the submenu by the time the click lands, and a click that toggled
   // shut it again.
-  const hoverSub = (): void => {
+  const hoverSub = (which: 'addTo' | 'takeTo'): void => {
     keepSub()
-    if (!openSub) setSub(SUBMENU_REST)
-    setOpenSub(true)
+    if (openSub !== which) setSub(SUBMENU_REST)
+    setOpenSub(which)
   }
   const leaveSub = (): void => {
     keepSub()
     closeTimer.current = setTimeout(() => {
       keepFocusIn(subRef.current?.parentElement)
-      setOpenSub(false)
+      setOpenSub(null)
     }, SUBMENU_CLOSE_DELAY_MS)
   }
   const subRef = useRef<HTMLDivElement>(null)
@@ -622,38 +627,74 @@ export function TrackContextMenu({
           onClick={() => run(() => onStartOver(track))}
         />
         {playlist && (
-          <>
-            <div className="relative">
-              <MenuItem
-                testid="track-menu-add-to"
-                label={`${tr('sources.menu.addTo')} ›`}
-                expanded={openSub}
-                onHover={hoverSub}
-                onClick={hoverSub}
-              />
-              {openSub && (
-                <div
-                  ref={subRef}
-                  role="menu"
-                  aria-label={tr('sources.menu.addTo')}
-                  data-testid="track-menu-playlists"
-                  data-playlist-list
-                  onPointerEnter={keepSub}
-                  data-side={sub.side}
-                  style={{ top: sub.top, maxHeight: window.innerHeight - 2 * EDGE }}
-                  className={`${MENU_SURFACE} absolute max-w-[320px] min-w-[220px] overflow-y-auto ${
-                    sub.side === 'right' ? 'left-full ml-1' : 'right-full mr-1'
-                  }`}
-                >
-                  <PlaylistItems
-                    targets={playlist.targets}
-                    depth={0}
-                    side={sub.side}
-                    onPick={(node) => run(() => playlist.onAddTo(node))}
+          <div className="relative">
+            <MenuItem
+              testid="track-menu-add-to"
+              label={`${tr('sources.menu.addTo')} ›`}
+              expanded={openSub === 'addTo'}
+              onHover={() => hoverSub('addTo')}
+              onClick={() => hoverSub('addTo')}
+            />
+            {openSub === 'addTo' && (
+              <div
+                ref={subRef}
+                role="menu"
+                aria-label={tr('sources.menu.addTo')}
+                data-testid="track-menu-playlists"
+                data-playlist-list
+                onPointerEnter={keepSub}
+                data-side={sub.side}
+                style={{ top: sub.top, maxHeight: window.innerHeight - 2 * EDGE }}
+                className={`${MENU_SURFACE} absolute max-w-[320px] min-w-[220px] overflow-y-auto ${
+                  sub.side === 'right' ? 'left-full ml-1' : 'right-full mr-1'
+                }`}
+              >
+                <PlaylistItems
+                  targets={playlist.targets}
+                  depth={0}
+                  side={sub.side}
+                  onPick={(node) => run(() => playlist.onAddTo(node))}
+                />
+              </div>
+            )}
+          </div>
+        )}
+        {takeTo && takeTo.targets.length > 0 && (
+          <div className="relative">
+            <MenuItem
+              testid="track-menu-take-to"
+              label={`${tr('sources.menu.takeTo')} ›`}
+              expanded={openSub === 'takeTo'}
+              onHover={() => hoverSub('takeTo')}
+              onClick={() => hoverSub('takeTo')}
+            />
+            {openSub === 'takeTo' && (
+              <div
+                ref={subRef}
+                role="menu"
+                aria-label={tr('sources.menu.takeTo')}
+                data-testid="track-menu-take-to-programs"
+                onPointerEnter={keepSub}
+                data-side={sub.side}
+                style={{ top: sub.top }}
+                className={`${MENU_SURFACE} absolute min-w-[160px] ${
+                  sub.side === 'right' ? 'left-full ml-1' : 'right-full mr-1'
+                }`}
+              >
+                {takeTo.targets.map((program) => (
+                  <MenuItem
+                    key={program}
+                    testid={`track-menu-take-to-${program}`}
+                    label={LIBRARY_NAME[program]}
+                    onClick={() => run(() => takeTo.onTake(program))}
                   />
-                </div>
-              )}
-            </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        {playlist && (
+          <>
             {playlist.openName !== null && (
               <MenuItem
                 onHover={leaveSub}

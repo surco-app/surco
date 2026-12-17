@@ -3218,6 +3218,7 @@
     },
     "menu": {
       "addTo": "プレイリストに追加",
+      "takeTo": "移す",
       "insertSeparator": "上に区切り線を挿入",
       "removeFrom": "「{{name}}」から削除",
       "removeSeparatorAbove": "上の区切り線を削除"

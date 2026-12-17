@@ -2188,3 +2188,77 @@ describe('an empty folder', () => {
     expect(screen.getByTestId('source-node-full')).toHaveAttribute('aria-expanded', 'false')
   })
 })
+
+describe('Llevar a', () => {
+  const ALL: SourceNode = { id: ALL_TRACKS_ID, name: 'Colección', kind: 'playlist', count: 900 }
+  const SMART: SourceNode = { id: 'smart', name: 'Peak', kind: 'playlist', count: 12, smart: true }
+  const REVIEW: SourceNode = { id: TO_REVIEW_ID, name: 'To review', kind: 'playlist', count: 3 }
+
+  function setupTake(takeTargets: ('rekordbox' | 'engine' | 'serato')[], editable = false) {
+    const onTakeTo = vi.fn()
+    render(
+      <SourceTree
+        width={236}
+        title="Traktor"
+        source="traktor"
+        nodes={[ALL, REVIEW, SMART, ...NODES]}
+        failed={false}
+        selectedId={null}
+        onSelect={vi.fn()}
+        edit={
+          editable
+            ? { onCreate: vi.fn(), onDropTracks: vi.fn(), onRename: vi.fn(), onDelete: vi.fn() }
+            : undefined
+        }
+        onTakeTo={onTakeTo}
+        takeTargets={takeTargets}
+      />,
+    )
+    return onTakeTo
+  }
+
+  const takeFrom = (id: string) => {
+    fireEvent.contextMenu(screen.getByTestId(`source-node-${id}`))
+    fireEvent.click(screen.getByTestId('source-tree-take-to'))
+    return within(screen.getByTestId('source-tree-take-to-programs'))
+      .getAllByRole('menuitem')
+      .map((el) => el.getAttribute('data-testid'))
+  }
+
+  // The DJ moves a playlist, a folder or the whole collection, and only to programs Surco
+  // reads here, in the rail's order, so the list reads the same as the rail beside it.
+  it('the tree offers every other available program', () => {
+    const onTakeTo = setupTake(['rekordbox', 'engine', 'serato'])
+    for (const id of ['house', 'bases', ALL_TRACKS_ID]) {
+      expect(takeFrom(id)).toEqual([
+        'source-tree-take-to-rekordbox',
+        'source-tree-take-to-engine',
+        'source-tree-take-to-serato',
+      ])
+      fireEvent.keyDown(screen.getByTestId('source-tree-menu'), { key: 'Escape' })
+    }
+    takeFrom('bases')
+    fireEvent.click(screen.getByTestId('source-tree-take-to-engine'))
+    expect(onTakeTo).toHaveBeenCalledWith(NODES[1], 'engine')
+    expect(screen.queryByTestId('source-tree-menu')).not.toBeInTheDocument()
+  })
+
+  // A smart list is a rule of its program, and Surco's own views are not the DJ's sets: none
+  // of them can be rebuilt elsewhere, so offering them would promise what cannot travel.
+  it('a smart playlist offers no Llevar a', () => {
+    setupTake(['rekordbox'], true)
+    fireEvent.contextMenu(screen.getByTestId('source-node-smart'))
+    expect(screen.getByTestId('source-tree-menu')).toBeInTheDocument()
+    expect(screen.queryByTestId('source-tree-take-to')).not.toBeInTheDocument()
+    fireEvent.keyDown(screen.getByTestId('source-tree-menu'), { key: 'Escape' })
+    fireEvent.contextMenu(screen.getByTestId(`source-node-${TO_REVIEW_ID}`))
+    expect(screen.queryByTestId('source-tree-take-to')).not.toBeInTheDocument()
+  })
+
+  // With no other program on this machine there is nowhere to take anything.
+  it('offers no Llevar a without another program', () => {
+    setupTake([])
+    fireEvent.contextMenu(screen.getByTestId('source-node-house'))
+    expect(screen.queryByTestId('source-tree-take-to')).not.toBeInTheDocument()
+  })
+})

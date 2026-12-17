@@ -14,6 +14,7 @@ import type React from 'react'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ALL_TRACKS_ID } from '../../../shared/allTracks'
+import type { DjProgram } from '../../../shared/djProgram'
 import { engineSmartListUuid } from '../../../shared/engineContent'
 import { MATCHING_ID } from '../../../shared/matching'
 import { RECENTLY_ADDED_ID } from '../../../shared/recentlyAdded'
@@ -26,6 +27,7 @@ import { menuItems, menuStep } from '../lib/menuStep'
 import { isPendingNode, subtreeCounts, subtreeIds } from '../lib/playlistEdits'
 import { trackIdOfKey } from '../lib/playlistView'
 import { carriesOnlyFiles, draggedRows, isTreeNodeDrag, TREE_NODE_TYPE } from '../lib/reorderDrag'
+import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { isSeparatorPlaylist } from '../lib/separatorPlaylist'
 import { formatCount } from '../lib/stats'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -80,6 +82,8 @@ export const SourceTree = memo(function SourceTree({
   missingFiles,
   onHideToReview,
   onCopyTracklist,
+  onTakeTo,
+  takeTargets = [],
   compactSearch = false,
 }: {
   width: number
@@ -121,6 +125,9 @@ export const SourceTree = memo(function SourceTree({
   missingFiles?: Record<string, number>
   onHideToReview?: () => void
   onCopyTracklist?: (node: SourceNode) => void
+  // Llevar a: the other programs Surco reads here, in the rail's order.
+  onTakeTo?: (node: SourceNode, to: DjProgram) => void
+  takeTargets?: readonly DjProgram[]
   // Under the decks the search field is a magnifier in the header: the field costs a row the
   // decks need, and the player's tree is browsed more than searched.
   compactSearch?: boolean
@@ -269,7 +276,11 @@ export const SourceTree = memo(function SourceTree({
     hideOnly: boolean
     copyable: boolean
     copyOnly: boolean
+    takeable: boolean
   } | null>(null)
+  const [takeOpen, setTakeOpen] = useState(false)
+  const [takeSide, setTakeSide] = useState<'right' | 'left'>('right')
+  const takeRef = useRef<HTMLDivElement>(null)
   // Opened at the click, then pulled back inside the window once its size is known: from a
   // folder low in a long tree its items ran past the bottom, as the track menu's did.
   const menuRef = useRef<HTMLDivElement | null>(null)
@@ -316,6 +327,13 @@ export const SourceTree = memo(function SourceTree({
       y: Math.min(menu.y, window.innerHeight - height - 8),
     })
   }, [menu])
+  useLayoutEffect(() => {
+    const el = takeRef.current
+    const row = el?.parentElement
+    if (!takeOpen || !el || !row) return
+    const fits = row.getBoundingClientRect().right + el.offsetWidth <= window.innerWidth - 8
+    setTakeSide(fits ? 'right' : 'left')
+  }, [takeOpen])
   const createInside = (node: SourceNode, folder: boolean): void => {
     setMenu(null)
     setOpened((prev) => new Set([...prev, node.id]))
@@ -489,6 +507,18 @@ export const SourceTree = memo(function SourceTree({
       !review &&
       !node.library &&
       !pendingNode
+    // Surco's own views are not the DJ's sets, and a smart list or a library's own playlist
+    // cannot be rebuilt elsewhere as a fixed list (main's travels rule).
+    const takeable =
+      onTakeTo !== undefined &&
+      takeTargets.length > 0 &&
+      !recent &&
+      !matching &&
+      !review &&
+      !smart &&
+      !node.unsupported &&
+      fixedAs === null &&
+      !pendingNode
     const open = opened.has(node.id)
     const selected = node.id === selectedId
     const Chevron = open ? ChevronDown : ChevronRight
@@ -589,9 +619,10 @@ export const SourceTree = memo(function SourceTree({
             onContextMenu={(e) => {
               const hideOnly = review && onHideToReview !== undefined
               const copyOnly = !menuEdit && !pasteOnly && !hideOnly
-              if (copyOnly && !copyable) return
+              if (copyOnly && !copyable && !takeable) return
               e.preventDefault()
               menuOpener.current = e.currentTarget
+              setTakeOpen(false)
               setMenu({
                 node,
                 x: e.clientX,
@@ -600,6 +631,7 @@ export const SourceTree = memo(function SourceTree({
                 hideOnly,
                 copyable,
                 copyOnly,
+                takeable,
               })
             }}
             data-drop-target={dropOn?.id === node.id || insideHere || undefined}
@@ -955,7 +987,7 @@ export const SourceTree = memo(function SourceTree({
             data-testid="source-tree-menu"
             onKeyDown={onMenuKeyDown}
             style={{ top: menuAt.y, left: menuAt.x }}
-            className={`${MENU_SURFACE} absolute min-w-[190px]`}
+            className={`${MENU_SURFACE} absolute min-w-[190px] [&>hr:first-child]:hidden [&>hr:last-child]:hidden`}
           >
             {menu.hideOnly ? (
               <button
@@ -1072,6 +1104,53 @@ export const SourceTree = memo(function SourceTree({
                       {tr('sources.tree.fillSession')}
                     </button>
                   )}
+                {menu.takeable && (
+                  <>
+                    <hr className="my-1 h-px border-0 bg-[var(--color-line)]" />
+                    <div className="relative" onPointerLeave={() => setTakeOpen(false)}>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        data-testid="source-tree-take-to"
+                        aria-haspopup="menu"
+                        aria-expanded={takeOpen}
+                        onPointerEnter={() => setTakeOpen(true)}
+                        onClick={() => setTakeOpen(true)}
+                        className="block w-full rounded px-3 py-1.5 text-left text-sm hover:bg-[var(--color-hover)] aria-expanded:bg-[var(--color-hover)]"
+                      >
+                        {`${tr('sources.menu.takeTo')} ›`}
+                      </button>
+                      {takeOpen && (
+                        <div
+                          ref={takeRef}
+                          role="menu"
+                          aria-label={tr('sources.menu.takeTo')}
+                          data-testid="source-tree-take-to-programs"
+                          className={`${MENU_SURFACE} absolute top-0 min-w-[160px] ${
+                            takeSide === 'right' ? 'left-full' : 'right-full'
+                          }`}
+                        >
+                          {takeTargets.map((program) => (
+                            <button
+                              key={program}
+                              type="button"
+                              role="menuitem"
+                              data-testid={`source-tree-take-to-${program}`}
+                              onClick={() => {
+                                onTakeTo?.(menu.node, program)
+                                setMenu(null)
+                              }}
+                              className="block w-full rounded px-3 py-1.5 text-left text-sm hover:bg-[var(--color-hover)]"
+                            >
+                              {LIBRARY_NAME[program]}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <hr className="my-1 h-px border-0 bg-[var(--color-line)]" />
+                  </>
+                )}
                 {!menu.pasteOnly && edit?.onRename && (
                   <button
                     type="button"

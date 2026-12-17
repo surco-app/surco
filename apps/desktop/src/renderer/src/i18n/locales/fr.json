@@ -3218,6 +3218,7 @@
     },
     "menu": {
       "addTo": "Ajouter à une playlist",
+      "takeTo": "Transférer vers",
       "insertSeparator": "Insérer un séparateur au-dessus",
       "removeFrom": "Retirer de « {{name}} »",
       "removeSeparatorAbove": "Retirer le séparateur au-dessus"

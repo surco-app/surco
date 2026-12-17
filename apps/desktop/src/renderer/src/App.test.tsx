@@ -500,6 +500,12 @@ function setApi(over: Record<string, unknown> = {}): void {
       status: async () => ({ state: 'off' }),
       onStatus: () => () => {},
     },
+    transfer: {
+      plan: async () => ({ error: 'unavailable' }),
+      start: async () => ({ ok: false, reason: 'unavailable' }),
+      undo: async () => ({ ok: false, reason: 'not-found' }),
+      onEvent: () => () => {},
+    },
     releasePlayingFile: vi.fn<Api['releasePlayingFile']>().mockResolvedValue(undefined),
     prewarmPlayback: vi.fn<Api['prewarmPlayback']>(),
     checkZoom: vi.fn<Api['checkZoom']>(),
@@ -2445,6 +2451,101 @@ describe('App Traktor cues', () => {
       expect(usbPlan).toHaveBeenCalledWith(
         expect.objectContaining({ playlistIds: ['u1'], source: 'traktor' }),
       ),
+    )
+  })
+
+  // What the DJ right-clicked is what travels, to the program picked, so the modal must open on
+  // exactly that: the playlist ticked, the tracks chosen, and smart lists left out of the tree
+  // since they cannot be rebuilt as fixed lists elsewhere.
+  it('choosing a program opens the modal with that selection and destination', async () => {
+    const plan = vi.fn<Api['transfer']['plan']>().mockResolvedValue({ error: 'unavailable' })
+    openTraktor({
+      transfer: {
+        plan,
+        start: vi.fn(),
+        undo: vi.fn(),
+        onEvent: () => () => {},
+      },
+      dj: djReads({
+        rekordbox: { available: vi.fn<ProgramReads['available']>().mockResolvedValue(true) },
+        traktor: {
+          tree: vi.fn<ProgramReads['tree']>().mockResolvedValue([
+            { id: 'u1', name: 'Saturday', kind: 'playlist', count: 2 },
+            { id: 'peak', name: 'Peak', kind: 'playlist', count: 4, smart: true },
+            { id: 'hist', name: 'HISTORY', kind: 'playlist', count: 0 },
+            {
+              id: 'sets',
+              name: 'Sets',
+              kind: 'folder',
+              count: 2,
+              children: [
+                { id: 'u3', name: 'Sunday', kind: 'playlist', count: 1 },
+                { id: 'auto', name: 'Auto', kind: 'playlist', count: 1, smart: true },
+              ],
+            },
+          ]),
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-traktor'))
+    fireEvent.contextMenu(await screen.findByTestId('source-node-u1'))
+    fireEvent.click(screen.getByTestId('source-tree-take-to'))
+    fireEvent.click(screen.getByTestId('source-tree-take-to-rekordbox'))
+    expect(await screen.findByTestId('transfer-modal')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(plan).toHaveBeenLastCalledWith({
+        from: 'traktor',
+        to: 'rekordbox',
+        playlistIds: ['u1'],
+      }),
+    )
+    expect(screen.getByTestId('check-node-u1')).toBeInTheDocument()
+    expect(screen.queryByTestId('check-node-peak')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('check-node-hist')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('transfer-backdrop'))
+    await waitFor(() => expect(screen.queryByTestId('transfer-modal')).not.toBeInTheDocument())
+
+    fireEvent.contextMenu(screen.getByTestId('source-node-sets'))
+    fireEvent.click(screen.getByTestId('source-tree-take-to'))
+    fireEvent.click(screen.getByTestId('source-tree-take-to-rekordbox'))
+    await waitFor(() =>
+      expect(plan).toHaveBeenLastCalledWith({
+        from: 'traktor',
+        to: 'rekordbox',
+        playlistIds: ['u3'],
+      }),
+    )
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByTestId('transfer-modal')).not.toBeInTheDocument())
+
+    fireEvent.contextMenu(screen.getByTestId(`source-node-${ALL_TRACKS_ID}`))
+    fireEvent.click(screen.getByTestId('source-tree-take-to'))
+    fireEvent.click(screen.getByTestId('source-tree-take-to-rekordbox'))
+    await waitFor(() =>
+      expect(plan).toHaveBeenLastCalledWith({
+        from: 'traktor',
+        to: 'rekordbox',
+        playlistIds: [ALL_TRACKS_ID],
+      }),
+    )
+    fireEvent.click(screen.getByTestId('transfer-backdrop'))
+    await waitFor(() => expect(screen.queryByTestId('transfer-modal')).not.toBeInTheDocument())
+
+    fireEvent.click(screen.getByTestId('source-node-u1'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    fireEvent.click(screen.getAllByTestId('track-row')[1], { metaKey: true })
+    fireEvent.contextMenu(screen.getAllByTestId('track-row')[1])
+    fireEvent.click(await screen.findByTestId('track-menu-take-to'))
+    fireEvent.click(screen.getByTestId('track-menu-take-to-rekordbox'))
+    expect(await screen.findByTestId('transfer-modal')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(plan).toHaveBeenLastCalledWith({
+        from: 'traktor',
+        to: 'rekordbox',
+        paths: ['/m/a.wav', '/m/b.wav'],
+      }),
     )
   })
 
