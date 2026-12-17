@@ -1,0 +1,109 @@
+import { describe, expect, it } from 'vitest'
+import {
+  AFTER_THE_DROP,
+  type CueFlow,
+  DROPS_ONLY,
+  MIX_IN,
+  MIX_IN_3X64,
+  MIX_IN_32,
+  REKORDBOX_PHRASES,
+  START_AND_DROP,
+  START_AND_END,
+} from '../../../shared/cueFlows'
+import { flowTimeline } from './flowTimeline'
+import { cueLetter } from './rowCues'
+
+const BAR_MS = (4 * 60000) / 128
+const DROPS = [120000, 255000]
+const OUTRO = 300000
+const hot = (ms: number, kind: number, color: number) => ({ ms, kind, color })
+
+// The picker promises each flow by what it draws on the example track, so the drawing is the
+// engine's own plan for that track, mark by mark, the marks the flows' own tests pin.
+describe('flowTimeline', () => {
+  it('draws only the drop CALLs for Solo drops', () => {
+    expect(flowTimeline(DROPS_ONLY)).toEqual({ calls: DROPS, hots: [], needsPhrases: false })
+  })
+
+  it('draws the red outro hot cue of Frases de rekordbox and says it needs rekordbox’s phrases', () => {
+    expect(flowTimeline(REKORDBOX_PHRASES)).toEqual({
+      calls: DROPS,
+      hots: [hot(OUTRO, 1, 42)],
+      needsPhrases: true,
+    })
+  })
+
+  it('draws a hot cue 8 bars before each drop for Mix in 32', () => {
+    expect(flowTimeline(MIX_IN_32)).toEqual({
+      calls: DROPS,
+      hots: [hot(DROPS[0] - 8 * BAR_MS, 1, 22), hot(DROPS[1] - 8 * BAR_MS, 2, 22)],
+      needsPhrases: false,
+    })
+  })
+
+  it('draws a hot cue 16 bars before each drop for Mix in 64', () => {
+    expect(flowTimeline(MIX_IN)).toEqual({
+      calls: DROPS,
+      hots: [hot(DROPS[0] - 16 * BAR_MS, 1, 22), hot(DROPS[1] - 16 * BAR_MS, 2, 22)],
+      needsPhrases: false,
+    })
+  })
+
+  it('draws an orange hot cue 16 bars after each drop for Después del drop', () => {
+    expect(flowTimeline(AFTER_THE_DROP)).toEqual({
+      calls: DROPS,
+      hots: [hot(DROPS[0] + 16 * BAR_MS, 1, 35), hot(DROPS[1] + 16 * BAR_MS, 2, 35)],
+      needsPhrases: false,
+    })
+  })
+
+  const startAndDrops = [
+    hot(0, 1, 32),
+    hot(DROPS[0] - 16 * BAR_MS, 2, 22),
+    hot(DROPS[1] - 16 * BAR_MS, 3, 22),
+  ]
+
+  it('draws the yellow start and the mix-in before each drop for Entrada y drop', () => {
+    expect(flowTimeline(START_AND_DROP)).toEqual({
+      calls: DROPS,
+      hots: startAndDrops,
+      needsPhrases: false,
+    })
+  })
+
+  it('adds the red way out at the outro for Entrada y salida and says it needs rekordbox’s phrases', () => {
+    expect(flowTimeline(START_AND_END)).toEqual({
+      calls: DROPS,
+      hots: [...startAndDrops, hot(OUTRO, 5, 42)],
+      needsPhrases: true,
+    })
+  })
+
+  it('draws the 16, 32 and 48 bar countdown with a CALL on each hot cue for Mix in 64 ×3', () => {
+    const back = (drop: number, bars: number) => drop - bars * BAR_MS
+    const timeline = flowTimeline(MIX_IN_3X64)
+    expect(timeline.calls).toEqual(DROPS.flatMap((d) => [back(d, 48), back(d, 32), back(d, 16), d]))
+    expect(timeline.hots.map((h) => [h.ms, h.color])).toEqual(
+      DROPS.flatMap((d) => [
+        [back(d, 48), 42],
+        [back(d, 32), 22],
+        [back(d, 16), 1],
+      ]),
+    )
+    expect(timeline.hots.map((h) => cueLetter(h.kind)).join('')).toBe('ABCDEF')
+  })
+
+  it('draws a flow of the DJ from the same plan Auto marcar runs', () => {
+    const mine: CueFlow = {
+      ...MIX_IN,
+      id: 'custom',
+      name: 'Subidón',
+      rules: [{ ...MIX_IN.rules[0], bars: 32, color: { fixed: 5 } }],
+    }
+    expect(flowTimeline(mine)).toEqual({
+      calls: DROPS,
+      hots: [hot(DROPS[0] - 32 * BAR_MS, 1, 5), hot(DROPS[1] - 32 * BAR_MS, 2, 5)],
+      needsPhrases: false,
+    })
+  })
+})
