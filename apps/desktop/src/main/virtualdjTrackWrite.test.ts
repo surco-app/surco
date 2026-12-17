@@ -324,6 +324,21 @@ describe('applyVirtualdjBatch with a converted track', () => {
     })
   })
 
+  // Two spellings of one database in the draft would both be renamed onto the same file, and
+  // the last would silently drop what the first added.
+  it('adds a track whose path spells the drive another way to the drive database as it is spelled', () => {
+    const lib = library()
+    const volume = lib.drive('Café', FIXTURE_XML)
+    const draft = createVirtualdjDraft()
+    const spelled = join(lib.volumes, 'cafe\u0301', 'a.flac')
+    writeFileSync(join(volume, 'a.flac'), 'abc')
+    const outcome = applyVirtualdjTrack(draft, added(spelled), lib.roots(), lib.volumes)
+    expect(outcome.applied).toBe(true)
+    const [change] = draft.changes()
+    expect(change.file).toBe(join(volume, 'VirtualDJ', 'database.xml'))
+    expect(parseVirtualdjDatabase(change.xml).at(-1)?.path).toBe('D:/a.flac')
+  })
+
   it('adds a track on the boot disk to the home database, never to one of its own', async () => {
     const lib = library()
     const file = lib.track('Plastic Dreams.flac')

@@ -2,6 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { posix } from 'node:path'
 import log from 'electron-log/main'
 import type { LibraryRepointResult } from './libraryRepointFlush'
+import { macDriveOf } from './macDrive'
 import type { RekordboxRepoint } from './rekordboxBatch'
 import type { OpOutcome, TagsOp, TrackOp } from './rekordboxQueueOps'
 import type { SeratoTagField } from './seratoDatabaseWrite'
@@ -168,21 +169,20 @@ function newDriveRoot(
   path: string,
   roots: VirtualdjRoot[],
   volumes: string,
-): VirtualdjRoot | null {
-  const name = path.startsWith(`${volumes}/`) ? path.slice(volumes.length + 1).split('/')[0] : ''
+): { root: VirtualdjRoot; path: string } | null {
+  const on = macDriveOf(path, volumes, roots)
   const home = roots.find(isVirtualdjHome)
-  if (!name || !home || home.root !== '/') return null
-  const root: VirtualdjRoot = {
-    dir: posix.join(volumes, name, 'VirtualDJ'),
-    root: posix.join(volumes, name),
-  }
+  if (!on || !home || home.root !== '/') return null
+  const known = roots.find((r) => r.root === on.drive)
+  if (known) return { root: known, path: on.path }
+  const root: VirtualdjRoot = { dir: posix.join(on.drive, 'VirtualDJ'), root: on.drive }
   const file = virtualdjDatabaseOf(root)
-  if (draft.read(file) !== null) return root
+  if (draft.read(file) !== null) return { root, path: on.path }
   const homeXml = draft.read(virtualdjDatabaseOf(home))
   const empty = homeXml === null ? null : virtualdjEmptyDatabase(homeXml)
   if (empty === null) return null
   draft.write(file, empty)
-  return root
+  return { root, path: on.path }
 }
 
 export function applyVirtualdjTrack(
@@ -210,16 +210,17 @@ export function applyVirtualdjTrack(
       })),
     }
   const found = virtualdjRootFor(op.path, roots)
-  const root =
-    found && found.root !== '/' ? found : (newDriveRoot(draft, op.path, roots, volumes) ?? found)
+  const onDrive = found && found.root !== '/' ? null : newDriveRoot(draft, op.path, roots, volumes)
+  const root = onDrive?.root ?? found
+  const file = onDrive?.path ?? op.path
   if (!root) return { ...notAdded, notices: [{ code: 'disk-unknown', track: op.label }] }
   const held = heldBy(draft, root)
-  const size = sizeOf(op.path)
+  const size = sizeOf(file)
   if (size === null) return { ...notAdded, notices: [{ code: 'file-missing', track: op.label }] }
   if (!held || !op.meta) return notAdded
   // The songs added before this one spell their paths after the ones held, so the database
   // as read spells this one the same.
-  const path = virtualdjStoredPath(root, op.path, held.xml)
+  const path = virtualdjStoredPath(root, file, held.xml)
   if (!virtualdjTakesSongs(held.xml) || held.stored.has(path)) return notAdded
   draft.append(
     virtualdjDatabaseOf(root),

@@ -8,6 +8,7 @@ import type {
   RekordboxPlaylistEdit,
   RekordboxQueueNotice,
 } from '../shared/types'
+import { macDriveOf } from './macDrive'
 import type { CrateStamp, EditOp, OpOutcome, TagsOp, TrackOp } from './rekordboxQueueOps'
 import {
   type CrateTrack,
@@ -552,14 +553,16 @@ function seratoDriveRoot(
   path: string,
   roots: SeratoLibraryRoot[],
   volumes: string,
-): SeratoLibraryRoot | null {
-  const name = path.startsWith(`${volumes}/`) ? path.slice(volumes.length + 1).split('/')[0] : ''
-  if (!name) return null
-  const drive = join(volumes, name)
-  const root = roots.find((r) => r.root === drive) ?? { dir: join(drive, '_Serato_'), root: drive }
+): { root: SeratoLibraryRoot; path: string } | null {
+  const on = macDriveOf(path, volumes, roots)
+  if (!on) return null
+  const root = roots.find((r) => r.root === on.drive) ?? {
+    dir: join(on.drive, '_Serato_'),
+    root: on.drive,
+  }
   const database = join(root.dir, DATABASE)
   if (!draft.exists(database)) draft.write(database, EMPTY_DATABASE)
-  return root
+  return { root, path: on.path }
 }
 
 export function applySeratoTrack(
@@ -574,8 +577,9 @@ export function applySeratoTrack(
     applied: false,
     notices: [{ code: 'not-added', track: op.label }],
   }
-  const root =
-    (op.add && seratoDriveRoot(draft, op.path, roots, volumes)) || seratoRootOf(op.path, roots)
+  const onDrive = op.add ? seratoDriveRoot(draft, op.path, roots, volumes) : null
+  const file = onDrive?.path ?? op.path
+  const root = onDrive?.root ?? seratoRootOf(op.path, roots)
   if (!root && !op.add && op.wanted.length > 0)
     return {
       id: op.id,
@@ -589,7 +593,7 @@ export function applySeratoTrack(
   const database = root && join(root.dir, DATABASE)
   if (!root || !database || !draft.exists(database))
     return { ...notAdded, notices: [{ code: 'disk-unknown', track: op.label }] }
-  const path = seratoPathOn(op.path, root)
+  const path = seratoPathOn(file, root)
   const paths = heldPaths(draft, database)
   if (!paths?.has(path.normalize('NFC')) && (op.add || op.wanted.length > 0)) {
     if (op.from && draftHolds(draft, roots, op.from))

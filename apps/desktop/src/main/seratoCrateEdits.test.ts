@@ -1339,6 +1339,46 @@ describe('a new track on a Mac drive with no Serato library', () => {
     })
   })
 
+  // A path spelled with another case or Unicode form than the drive's library is still that
+  // library: a second spelling of one file in the draft made the commit see it changed on disk
+  // and cancel the whole batch.
+  it('adds a track whose path spells the drive another way to the drive library as it is spelled', () => {
+    const { base, roots } = seratoWith(['Users/dj/a.mp3'])
+    for (const name of ['gig', 'GIG']) {
+      const draft = createSeratoDraft()
+      const outcome = applySeratoTrack(
+        draft,
+        trackOp({ path: join(base, 'Volumes', name, 'new.aiff'), add: true, meta: META }),
+        roots,
+        NOW,
+        join(base, 'Volumes'),
+      )
+      expect(outcome.applied).toBe(true)
+      expect(draft.changes().writes.map((w) => w.file)).toEqual([dbOf(roots[1])])
+      expect(
+        parseSeratoDatabase(draft.read(dbOf(roots[1])) ?? new Uint8Array()).at(-1),
+      ).toMatchObject({ path: 'new.aiff' })
+    }
+    const cafe = {
+      dir: join(base, 'Volumes', 'Café', '_Serato_'),
+      root: join(base, 'Volumes', 'Café'),
+    }
+    mkdirSync(cafe.dir, { recursive: true })
+    writeFileSync(dbOf(cafe), VRSN)
+    const draft = createSeratoDraft()
+    applySeratoTrack(
+      draft,
+      trackOp({ path: join(base, 'Volumes', 'Cafe\u0301', 'new.aiff'), add: true, meta: META }),
+      [...roots, cafe],
+      NOW,
+      join(base, 'Volumes'),
+    )
+    expect(draft.changes().writes.map((w) => w.file)).toEqual([dbOf(cafe)])
+    expect(parseSeratoDatabase(draft.read(dbOf(cafe)) ?? new Uint8Array())).toMatchObject([
+      { path: 'new.aiff' },
+    ])
+  })
+
   it('adds a track on the boot disk to the home library and makes no other', () => {
     const { roots, volumes, draft } = { ...drive('USB'), draft: createSeratoDraft() }
     applySeratoTrack(
