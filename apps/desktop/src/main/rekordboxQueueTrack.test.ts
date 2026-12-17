@@ -708,4 +708,27 @@ describe('a batch bigger than one write', () => {
     expect(result.ok && result.outcomes.every((o) => o.applied)).toBe(true)
     expect(named(path, 'Renamed meanwhile')).toHaveLength(1)
   })
+
+  // A write stamps the playlists it changes; the next write of the same batch must not take
+  // that stamp for rekordbox's and leave its tracks out with «changed in rekordbox».
+  it('files tracks into the same playlist from two of its writes without calling it changed', async () => {
+    const path = await collection()
+    const result = await applyRekordboxBatch(
+      path,
+      [
+        op({ id: 't0', wanted: [{ id: '3000', name: 'House' }] }),
+        op({
+          id: 't1',
+          path: '/Volumes/Public/Music/Night Train.aiff',
+          wanted: [{ id: '3000', name: 'House' }],
+        }),
+      ],
+      { ...deps(), perWrite: 1 },
+    )
+    expect(result.ok && result.outcomes.map((o) => [o.applied, o.notices])).toEqual([
+      [true, []],
+      [true, []],
+    ])
+    expect(contentsOf(path, '3000')).toEqual(['102', '110', '103', '101'])
+  })
 })

@@ -50,6 +50,7 @@ import {
 import {
   hexId,
   nodeTimestamp,
+  nodeTimestamps,
   playlistXmlPath,
   withNodeParent,
   withoutNodes,
@@ -958,18 +959,45 @@ export async function applyRekordboxBatch(
   if (parts.length === 1) return applyRekordboxWrite(collectionPath, ops, deps)
   const outcomes: OpOutcome[] = []
   let wrote = false
-  // A make one write refused binds what a later write names by its id, as inside one write.
+  // What one write leaves for the next, as inside one write: the ids of the makes it refused,
+  // and the stamps it put on playlists, so a later op does not take them for rekordbox's.
   const unmade = new Set<string>()
+  const own = new Map<string, { from: number; to: number }>()
+  const xmlPath = playlistXmlPath(collectionPath)
+  const stamps = async (): Promise<Record<string, number>> =>
+    existsSync(xmlPath) ? nodeTimestamps(await readFile(xmlPath, 'utf8')) : {}
+  let before = await stamps()
   for (const [i, part] of parts.entries()) {
     if (i > 0) await (deps.pause ?? nextTurn)()
-    const result = await applyRekordboxWrite(collectionPath, part, deps, unmade)
+    const result = await applyRekordboxWrite(
+      collectionPath,
+      part.map((op) => withOwnStamps(op, own)),
+      deps,
+      unmade,
+    )
     if (!result.ok) return outcomes.length > 0 ? { ...result, written: outcomes } : result
     outcomes.push(...result.outcomes)
     wrote ||= result.wrote
     for (const [k, op] of part.entries())
       if (!result.outcomes[k].applied) for (const id of madePlaylistIds(op)) unmade.add(id)
+    const after = await stamps()
+    for (const [id, stamp] of Object.entries(after)) {
+      if (before[id] === undefined || before[id] === stamp) continue
+      own.set(id, { from: own.get(id)?.from ?? before[id], to: stamp })
+    }
+    before = after
   }
   return { ok: true, wrote, outcomes }
+}
+
+const withOwnStamps = (op: QueueOp, own: Map<string, { from: number; to: number }>): QueueOp => {
+  if (own.size === 0 || !('stamps' in op)) return op
+  const stamps = { ...op.stamps }
+  for (const [id, stamp] of Object.entries(stamps)) {
+    const moved = own.get(id)
+    if (moved && moved.from === stamp) stamps[id] = moved.to
+  }
+  return { ...op, stamps }
 }
 
 async function applyRekordboxWrite(
