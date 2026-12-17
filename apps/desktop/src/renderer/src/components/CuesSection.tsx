@@ -2486,11 +2486,13 @@ function Editing({
     retryOnMount: false,
   })
   // Without a stored grid to start from, Relocate would move nothing. Short of a sure measure
-  // a track of another audio keeps the notice it had, with nothing to review.
+  // a track of another audio keeps the notice it had, with nothing to review. A file whose wave
+  // main cannot draw would have the relocation's save refused, so it counts as not sure.
+  const relocatable = !!shiftMeasure.data?.sure && shiftMeasure.data.relocatable !== false
   const shiftState: AnalysisShiftState | null = coarse
     ? state.relocated
       ? 'relocated'
-      : coarseMeasured && shiftMeasure.data?.sure && programGrid
+      : coarseMeasured && relocatable && programGrid
         ? 'measured'
         : null
     : !shiftedHere
@@ -2499,7 +2501,7 @@ function Editing({
         ? 'relocated'
         : shiftMeasure.data === undefined && !shiftMeasure.isError
           ? 'measuring'
-          : shiftMeasure.data?.sure && programGrid
+          : relocatable && programGrid
             ? 'measured'
             : 'unsure'
   const shiftNotice = shiftState && (

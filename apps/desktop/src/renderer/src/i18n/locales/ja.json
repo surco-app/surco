@@ -4234,6 +4234,7 @@
       "notCues": "Surco がキューとして読み込めませんでした",
       "notWritten": "Surco がファイルに書き込めませんでした",
       "oldBlock": "{{program}} に古いコピーがあります。そこでキューを動かしてもう一度保存してください",
+      "noWave": "Surco がこのファイルの波形を描けませんでした",
       "hotCuesOnly": "{{program}} はホットキューしか保持しません",
       "sevenButtons": "{{program}} の Surco 用キューボタンは 7 個です",
       "furthest": "最大 {{maxMs}} ms",

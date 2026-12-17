@@ -20,6 +20,7 @@ import { entries } from './folderTreeFixture'
 import { cbrFrames } from './mp3Head'
 import { createOwnAnalysis, runAnalysisWaves, runOwnAnalysis } from './ownAnalysis'
 import { rekordboxShiftOfFile } from './rekordboxTimeline'
+import { waveSpanMs } from './rekordboxWaveWrite'
 import { anlzFixture, sectionOf, spikeAudio } from './spikeAudioFixture'
 import { sendLogsTo } from './threadLog'
 
@@ -305,6 +306,24 @@ describe('runOwnAnalysis', () => {
         durationMs: 20 * 60_000 + 1,
       }),
     ).toBeNull()
+  }, 30_000)
+
+  // rekordbox's seek index is only known for a LAME CBR MP3, which the whole analysis needs;
+  // the waves of a track rekordbox already analysed need only the decode and its codec delay,
+  // so a VBR or other encoder's MP3 relocated onto today's audio still gets today's wave.
+  it('draws the waves of a VBR MP3 from another encoder, to the end of its audio', async () => {
+    const input = encode('spike-vbr.mp3', '-c:a', 'libmp3lame', '-q:a', '2')
+    const shiftMs = await rekordboxShiftOfFile(input, 44100)
+    const durationMs = shiftMs + (SPIKE_SAMPLES / 44100) * 1000
+    const waves = await runAnalysisWaves({
+      input,
+      ffmpegPath: FF,
+      sampleRate: 44100,
+      shiftMs,
+      durationMs,
+    })
+    if (!waves) throw new Error('no waves')
+    expect(Math.abs((waveSpanMs(waves) ?? 0) - durationMs)).toBeLessThan(60)
   }, 30_000)
 
   it('analyses an M4A on rekordbox’s timeline, priming and last AAC frame included', async () => {

@@ -393,6 +393,15 @@ describe('the editor on a track whose analysis sits a few frames off its file', 
     expect(await notice()).toHaveTextContent('rekordbox analysed other audio')
   })
 
+  // Its save writes today's wave under the moved cues; a file Surco cannot draw a wave for
+  // would have it refused, so the DJ answers it by ear.
+  it("offers only Reviewed when today's wave of the file cannot be drawn", async () => {
+    setup({ measure: { ...SURE, relocatable: false } })
+    await maximize()
+    await stateIs('unsure')
+    expect(screen.queryByTestId('cues-analysis-shift-relocate')).toBeNull()
+  })
+
   it('reads a track it could not measure as not sure', async () => {
     setup({ measure: null })
     await maximize()
@@ -473,6 +482,17 @@ describe('the editor on a track analysed on another audio altogether', () => {
     )
     await new Promise((r) => setTimeout(r, 30))
     expect(screen.queryByTestId('grid-review-done')).toBeNull()
+    expect(screen.queryByTestId('cues-analysis-shift-notice')).toBeNull()
+  })
+
+  it("keeps the notice of today when today's wave of the file cannot be drawn", async () => {
+    const { analysisShift } = setup({ read: COARSE, measure: { ...SURE, relocatable: false } })
+    await ready()
+    await waitFor(() => expect(analysisShift).toHaveBeenCalledWith('103'))
+    expect(await screen.findByTestId('grid-review-line')).toHaveTextContent(
+      'Analyse it again in rekordbox',
+    )
+    await new Promise((r) => setTimeout(r, 30))
     expect(screen.queryByTestId('cues-analysis-shift-notice')).toBeNull()
   })
 

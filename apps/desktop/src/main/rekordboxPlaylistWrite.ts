@@ -1124,7 +1124,12 @@ async function applyRekordboxWrite(
     }
     log.warn(`rekordbox cues: no waveform of today's audio for ${p.op.contentId}, save refused`)
     planned.splice(planned.indexOf(p), 1)
-    outcomes.set(p.op.id, { id: p.op.id, applied: false, reason: 'write-failed', notices: [] })
+    outcomes.set(p.op.id, {
+      id: p.op.id,
+      applied: false,
+      reason: 'write-failed',
+      notices: [{ code: 'cues-no-wave', track: p.op.label }],
+    })
   }
   if (planned.length === 0) return { ok: true, wrote: false, outcomes: inOrder() }
 

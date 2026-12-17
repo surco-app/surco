@@ -9,6 +9,7 @@ import type { CueQueue, CueSource } from './cueSource'
 import { CUE_WAVE_FINE_PER_SECOND } from './cueWaveFine'
 import { shiftedWords } from './cueWords'
 import { backupOf } from './libraryBackups'
+import { wavesDrawable } from './ownAnalysis'
 import { rekordboxShareDir } from './rekordboxArtwork'
 import {
   analysisExtPath,
@@ -199,7 +200,14 @@ export function rekordboxCueSource(host: {
       const ext = row && analysisExtPath(rekordboxShareDir(host.collection()), row.AnalysisDataPath)
       if (!row || !ext) return null
       const track = { file: row.FolderPath, ext, sampleRate: row.SampleRate || 44100 }
-      return analysisShiftOf(track, priority, host.words)
+      const shift = await analysisShiftOf(track, priority, host.words)
+      if (!shift?.sure) return shift
+      // Recolocar writes today's wave under the moved cues: a file whose wave cannot be drawn
+      // would have its save refused, so the editor offers Revisada instead.
+      const fileMs = (await host.fileMs?.(row.FolderPath).catch(() => null)) ?? 0
+      return (await wavesDrawable(row.FolderPath, fileMs))
+        ? shift
+        : { ...shift, relocatable: false }
     },
     waveDetail: async (contentId) => {
       const path = host.collection()

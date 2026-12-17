@@ -251,12 +251,13 @@ describe("saving a relocated track writes today's waveform with it", () => {
   it("refuses a relocated save whose file gives no waveform, so rekordbox never keeps cues and grid on today's audio under the old audio's wave", async () => {
     const { path, files } = await collection()
     const before = snapshot(files)
-    const result = await applyRekordboxBatch(
-      path,
-      [op({ wanted: [{ ms: 2000, kind: 0, color: null }] })],
-      deps({ waves: vi.fn(async () => null) }),
-    )
-    expect(result.ok && result.outcomes[0]).toMatchObject({ applied: false })
+    const result = await applyRekordboxBatch(path, [op()], deps({ waves: vi.fn(async () => null) }))
+    expect(result.ok && result.outcomes[0]).toEqual({
+      id: 'r',
+      applied: false,
+      reason: 'write-failed',
+      notices: [{ code: 'cues-no-wave', track: 'Gowan' }],
+    })
     for (const [k, bytes] of Object.entries(snapshot(files)))
       expect(bytes.equals(before[k])).toBe(true)
   })

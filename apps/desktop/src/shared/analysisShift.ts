@@ -33,6 +33,9 @@ export interface OtherAudioPiece {
 export interface OtherAudioShift {
   pieces: OtherAudioPiece[]
   sure: boolean
+  // Sure, but today's wave of the file cannot be drawn (main/ownAnalysis.ts wavesDrawable):
+  // the save of a relocation would be refused.
+  relocatable?: false
 }
 
 const PER_SECOND = 150

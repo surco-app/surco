@@ -339,6 +339,60 @@ describe('registerCuesIpc', () => {
     expect(await handler('cues:analysisShift')({}, 'engine:4')).toBeNull()
   })
 
+  // Recolocar writes today's wave under the moved cues; a file whose wave Surco cannot draw (a
+  // format the own analysis does not read, past 20 minutes) is told so with the measure, and
+  // the editor offers Revisada instead of a relocation its save would refuse.
+  it('says a measured track cannot be relocated when its wave cannot be drawn', async () => {
+    const measureOf = async (name: string, fileMs: number) => {
+      const dir = await mkdtemp(join(tmpdir(), 'surco-rbshift-'))
+      const path = join(dir, 'master.db')
+      const file = join(dir, name)
+      writeFileSync(file, 'audio')
+      writeRekordboxPlaylistFixture(path, {
+        ...ORGANISE_FIXTURE,
+        content: ORGANISE_FIXTURE.content.map((c) =>
+          c.ID === '101' ? { ...c, FolderPath: file, AnalysisDataPath: ANLZ } : c,
+        ),
+      })
+      mkdirSync(join(dir, 'share/PIONEER/USBANLZ/1/a'), { recursive: true })
+      writeFileSync(join(dir, 'share', ANLZ), anlzFile(pqtzSection(BEATS)))
+      let seed = 3
+      const heights = Array.from({ length: 150 * 40 }, (_, i) => {
+        if (i % 60 === 0) seed = (seed * 1103515245 + 12345) % 2147483648
+        return 4 + Math.round((seed / 2147483648) * 26 * Math.exp(-(i % 60) / 9))
+      })
+      writeFileSync(
+        join(dir, 'share', ANLZ.replace(/\.DAT$/, '.EXT')),
+        anlzFile(pwv5Section(heights.map((h) => ({ r: 0, g: 0, b: 0, h })))),
+      )
+      const today = Uint16Array.from(
+        [...Array.from({ length: 15 }, () => 4), ...heights],
+        (h) => h << 2,
+      )
+      registerWithSources({
+        collection: () => path,
+        queue: queue(),
+        applyQuietly: quietly(),
+        flow: () => MY_FLOW,
+        beatGrid: async () => null,
+        words: async () => Uint16Array.from(today),
+        provisional: { add: vi.fn() },
+        twins: async () => ({}),
+        fileMs: async () => fileMs,
+      })
+      return (await handler('cues:analysisShift')({}, '101')) as {
+        sure: boolean
+        relocatable?: boolean
+      }
+    }
+    expect(await measureOf('a.aiff', 40_100)).not.toHaveProperty('relocatable')
+    expect(await measureOf('a.ogg', 40_100)).toMatchObject({ sure: true, relocatable: false })
+    expect(await measureOf('b.aiff', 20 * 60_000 + 1)).toMatchObject({
+      sure: true,
+      relocatable: false,
+    })
+  })
+
   // A save of a crate must not open the collection once per track before writing.
   it('opens the collection once to tell which saved tracks rekordbox analysed on another audio', async () => {
     const fileMs = vi.fn(async (_file: string) => 411_340)

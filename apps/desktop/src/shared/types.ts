@@ -1439,6 +1439,7 @@ export type RekordboxQueueNotice =
         | 'cues-invalid'
         | 'cues-write-failed'
         | 'cues-old-block'
+        | 'cues-no-wave'
         | 'cues-slot-dropped'
         | 'not-in-library'
         | 'tags-not-in-library'

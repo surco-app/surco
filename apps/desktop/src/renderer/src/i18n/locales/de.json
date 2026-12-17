@@ -4234,6 +4234,7 @@
       "notCues": "Surco konnte sie nicht als Cues lesen",
       "notWritten": "Surco konnte die Datei nicht schreiben",
       "oldBlock": "{{program}} hat eine ältere Kopie. Verschieb dort einen Cue und speichere erneut",
+      "noWave": "Surco konnte die Wellenform dieser Datei nicht zeichnen",
       "hotCuesOnly": "{{program}} speichert nur Hot Cues",
       "sevenButtons": "{{program}} hat 7 Tasten für die Cues von Surco",
       "furthest": "Der weiteste {{maxMs}} ms",
