@@ -319,7 +319,7 @@ describe('planTransfer', () => {
     expect(plan.existing).toEqual([])
     expect(plan.added).toEqual([])
     expect(plan.warnings.unanalysed).toEqual(['/m/a.flac'])
-    expect(plan.counts).toMatchObject({ tracks: 1, existing: 0, added: 0 })
+    expect(plan.counts).toMatchObject({ tracks: 0, existing: 0, added: 0 })
     expect(plan.playlists[0].tracks).toEqual(['/m/a.flac'])
   })
 
@@ -359,7 +359,7 @@ describe('planTransfer', () => {
         playlists: [{ path: ['Set'], tracks: ['/m/a.m4a', '/m/b.wav'] }],
       }),
     )
-    expect(plan.warnings.unmeasured).toEqual(['/m/a.m4a'])
+    expect(plan.warnings.unmeasuredTo).toEqual(['/m/a.m4a'])
     expect(plan.added.map((t) => t.path)).toEqual(['/m/b.wav'])
     expect(plan.counts.tracks).toBe(1)
     expect(plan.playlists[0].tracks).toEqual(['/m/b.wav'])
@@ -375,8 +375,9 @@ describe('planTransfer', () => {
         existingPlaylists: new Set(['MP3']),
       }),
     )
-    expect(plan.warnings.unmeasured).toEqual(['/m/a.mp3'])
+    expect(plan.warnings.unmeasuredTo).toEqual(['/m/a.mp3'])
     expect(plan.existing).toEqual([])
+    expect(plan.counts.tracks).toBe(0)
     expect(plan.playlists[0].tracks).toEqual(['/m/a.mp3'])
   })
 
@@ -385,15 +386,23 @@ describe('planTransfer', () => {
     const plan = planTransfer(
       input({ to: 'engine', tracks: [track('/m/a.mp3', { leadTo: null })] }),
     )
-    expect(plan.warnings.unmeasured).toEqual([])
+    expect(plan.warnings.unmeasuredTo).toEqual([])
+    expect(plan.warnings.unmeasuredFrom).toEqual([])
     expect(plan.warnings.unanalysed).toEqual(['/m/a.mp3'])
   })
 
-  // The DJ is told which program's clock is missing.
-  it('names the program whose clock is still to measure', () => {
-    const into = planTransfer(input({ tracks: [track('/m/a.m4a', { leadTo: null })] }))
-    expect(into.warnings.unmeasuredClock).toBe('rekordbox')
-    const out = planTransfer(input({ tracks: [track('/m/a.m4a', { leadFrom: null })] }))
-    expect(out.warnings.unmeasuredClock).toBe('traktor')
+  // The DJ is told which program's clock is missing, both when the selection lacks each.
+  it('names the program whose clock is still to measure, each for its own tracks', () => {
+    const plan = planTransfer(
+      input({
+        tracks: [
+          track('/m/a.m4a', { leadTo: null }),
+          track('/m/b.m4a', { leadFrom: null }),
+          track('/m/c.m4a', { leadFrom: null, leadTo: null }),
+        ],
+      }),
+    )
+    expect(plan.warnings.unmeasuredTo).toEqual(['/m/a.m4a'])
+    expect(plan.warnings.unmeasuredFrom).toEqual(['/m/b.m4a', '/m/c.m4a'])
   })
 })

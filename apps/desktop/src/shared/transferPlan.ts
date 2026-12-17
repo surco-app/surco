@@ -91,10 +91,10 @@ export interface TransferPlan {
     noGrid: string[]
     // Travel without cues until the destination analyses them.
     unanalysed: string[]
-    // Stay behind: the clock of one program is still to be measured for these files.
-    unmeasured: string[]
-    // The program unmeasured names, the source when both are.
-    unmeasuredClock?: DjProgram
+    // Stay behind: the source's clock, then the destination's, is still to be measured for
+    // these files; a file missing both is the source's.
+    unmeasuredFrom: string[]
+    unmeasuredTo: string[]
     calls: number
     slots: number
     // The tracks the CALLs and the hot cues that do not fit belong to.
@@ -169,7 +169,8 @@ export function transferPlanner(input: TransferInput): {
       ambiguous: [],
       noGrid: [],
       unanalysed: [],
-      unmeasured: [],
+      unmeasuredFrom: [],
+      unmeasuredTo: [],
       calls: 0,
       slots: 0,
       callsIn: [],
@@ -201,9 +202,8 @@ export function transferPlanner(input: TransferInput): {
       return
     }
     if (source.leadFrom === null || source.leadTo === null) {
-      plan.warnings.unmeasured.push(source.path)
-      if (source.leadFrom === null) plan.warnings.unmeasuredClock = input.from
-      else plan.warnings.unmeasuredClock ??= to
+      if (source.leadFrom === null) plan.warnings.unmeasuredFrom.push(source.path)
+      else plan.warnings.unmeasuredTo.push(source.path)
       if (there) held.push(source.path)
       return
     }
@@ -237,7 +237,9 @@ export function transferPlanner(input: TransferInput): {
     }))
     plan.counts.existing = plan.existing.length
     plan.counts.added = plan.added.length
-    plan.counts.tracks = carried.size
+    // The headline counts the tracks something is written for; the lines of the held back
+    // ones carry the rest.
+    plan.counts.tracks = plan.existing.length + plan.added.length
     return plan
   }
   return { add, done }

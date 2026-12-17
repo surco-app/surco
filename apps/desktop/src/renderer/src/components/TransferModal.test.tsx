@@ -45,7 +45,8 @@ const plan = (over: Partial<TransferPlan> = {}): TransferPlan => ({
     ambiguous: [],
     noGrid: [],
     unanalysed: [],
-    unmeasured: [],
+    unmeasuredFrom: [],
+    unmeasuredTo: [],
     calls: 0,
     slots: 0,
     callsIn: [],
@@ -170,7 +171,8 @@ describe('TransferModal choosing', () => {
           ambiguous: ['/m/Twin.mp3', '/m/Twin2.mp3'],
           noGrid: [],
           unanalysed: [],
-          unmeasured: [],
+          unmeasuredFrom: [],
+          unmeasuredTo: [],
           calls: 312,
           slots: 9,
           callsIn: ['/m/Calls.mp3'],
@@ -234,22 +236,43 @@ describe('TransferModal choosing', () => {
     expect(text.indexOf('nuevas')).toBeLessThan(text.indexOf('sin cues'))
   })
 
-  // One file on a clock still to measure stays behind; the rest of the selection goes.
-  it('lists the files whose clock is not measured yet and still lets the rest go', async () => {
+  // One file on a clock still to measure stays behind; the rest of the selection goes. Each
+  // program missing a clock is named for its own files.
+  it('lists the files whose clock is not measured yet, per program, and still lets the rest go', async () => {
     transfer.plan.mockResolvedValue(
       plan({
         warnings: {
           ...plan().warnings,
-          unmeasured: ['/m/Duna.mp3'],
-          unmeasuredClock: 'engine',
+          unmeasuredFrom: ['/m/Eco.m4a'],
+          unmeasuredTo: ['/m/Duna.mp3'],
         },
       }),
     )
-    await show()
-    const line = screen.getByTestId('transfer-warning-unmeasured')
-    expect(line).toHaveTextContent('1 sin medir el reloj de Engine DJ')
-    expect(line).toHaveTextContent('Duna.mp3')
+    await show({ ...PLAYLISTS, to: 'engine' })
+    const from = screen.getByTestId('transfer-warning-unmeasuredFrom')
+    expect(from).toHaveTextContent('1 sin medir el reloj de Traktor')
+    expect(from).toHaveTextContent('Eco.m4a')
+    const to = screen.getByTestId('transfer-warning-unmeasuredTo')
+    expect(to).toHaveTextContent('1 sin medir el reloj de Engine DJ')
+    expect(to).toHaveTextContent('Duna.mp3')
     expect(screen.getByTestId('transfer-start')).toBeEnabled()
+  })
+
+  // The headline counts only what gets something written; playlists still go when every track
+  // is held back, and with neither there is nothing to take.
+  it('Llevar stays on for playlists alone and off with nothing to write', async () => {
+    transfer.plan.mockResolvedValue(
+      plan({ counts: { tracks: 0, existing: 0, added: 0, playlists: 2 } }),
+    )
+    await show()
+    expect(summary()).toHaveTextContent('0 pistas')
+    expect(screen.getByTestId('transfer-start')).toBeEnabled()
+    cleanup()
+    transfer.plan.mockResolvedValue(
+      plan({ counts: { tracks: 0, existing: 0, added: 0, playlists: 0 } }),
+    )
+    await show()
+    expect(screen.getByTestId('transfer-start')).toBeDisabled()
   })
 
   // main keeps what this modal's plans read only while it is open.
@@ -515,6 +538,17 @@ describe('TransferModal after Llevar', () => {
     done(none, { tracks: 0, playlists: 0 })
     await show(PLAYLISTS, none)
     expect(screen.queryByTestId('transfer-done-check')).toBeNull()
+  })
+
+  // The playlists line reads the same before and after the run.
+  it('draws the playlists line of the result with the icon of the plan', async () => {
+    await show()
+    expect(screen.getByTestId('transfer-plan-playlists').querySelector('svg')).not.toBeNull()
+    cleanup()
+    const store = createTransferStore()
+    done(store)
+    await show(PLAYLISTS, store)
+    expect(screen.getByTestId('transfer-done-playlists').querySelector('svg')).not.toBeNull()
   })
 
   // What did not fit was counted in the plan; the result lists it again.

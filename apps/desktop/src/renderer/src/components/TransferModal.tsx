@@ -82,7 +82,19 @@ function failureText(reason: string, to: DjProgram, tr: TFunction): string {
   }
 }
 
-const LISTED = ['missing', 'unreadable', 'ambiguous', 'unmeasured', 'noGrid'] as const
+const LISTED = [
+  'missing',
+  'unreadable',
+  'ambiguous',
+  'unmeasuredFrom',
+  'unmeasuredTo',
+  'noGrid',
+] as const
+// Both lists of files on a clock still to measure read the same, each naming its program.
+const KEY_OF: Partial<Record<(typeof LISTED)[number], string>> = {
+  unmeasuredFrom: 'unmeasured',
+  unmeasuredTo: 'unmeasured',
+}
 const COUNTED = [
   ['calls', 'callsIn'],
   ['slots', 'slotsIn'],
@@ -94,13 +106,18 @@ function Line({
   icon: Icon,
   tone,
   children,
+  testId,
 }: {
   icon: LucideIcon
   tone: string
   children: React.ReactNode
+  testId?: string
 }): React.JSX.Element {
   return (
-    <p className="flex items-center gap-2 text-section tabular-nums text-fg-muted">
+    <p
+      data-testid={testId}
+      className="flex items-center gap-2 text-section tabular-nums text-fg-muted"
+    >
       <Icon size={14} aria-hidden="true" className={`shrink-0 ${tone}`} />
       {children}
     </p>
@@ -160,10 +177,12 @@ function Unanalysed({ paths, program }: { paths: string[]; program: string }) {
 
 function WarningList({
   warnings,
+  from,
   to,
   children,
 }: {
   warnings: Warnings
+  from: DjProgram
   to: DjProgram
   children?: React.ReactNode
 }): React.JSX.Element {
@@ -176,12 +195,9 @@ function WarningList({
         <li key={kind}>
           <Folded
             testId={`transfer-warning-${kind}`}
-            summary={tr(`transfer.warnings.${kind}`, {
+            summary={tr(`transfer.warnings.${KEY_OF[kind] ?? kind}`, {
               count: warnings[kind].length,
-              program:
-                kind === 'unmeasured' && warnings.unmeasuredClock
-                  ? LIBRARY_NAME[warnings.unmeasuredClock]
-                  : program,
+              program: kind === 'unmeasuredFrom' ? LIBRARY_NAME[from] : program,
             })}
             names={warnings[kind].map(baseName)}
           />
@@ -202,10 +218,12 @@ function WarningList({
 
 function Summary({
   plan,
+  from,
   to,
   playlists,
 }: {
   plan: TransferPlan
+  from: DjProgram
   to: DjProgram
   playlists: boolean
 }): React.JSX.Element {
@@ -230,12 +248,12 @@ function Summary({
         )}
         <Unanalysed paths={warnings.unanalysed} program={program} />
         {playlists && counts.playlists > 0 && (
-          <Line icon={ListMusic} tone="text-fg-faint">
+          <Line icon={ListMusic} tone="text-fg-faint" testId="transfer-plan-playlists">
             {tr('transfer.playlists', { count: counts.playlists })}
           </Line>
         )}
       </div>
-      <WarningList warnings={warnings} to={to} />
+      <WarningList warnings={warnings} from={from} to={to} />
     </>
   )
 }
@@ -474,15 +492,12 @@ export function TransferModal({
           {tr('transfer.done.tracks', { count: d.tracks, program })}
         </p>
         {d.playlists > 0 && (
-          <p
-            data-testid="transfer-done-playlists"
-            className="text-section tabular-nums text-fg-muted"
-          >
+          <Line icon={ListMusic} tone="text-fg-faint" testId="transfer-done-playlists">
             {tr('transfer.playlists', { count: d.playlists })}
-          </p>
+          </Line>
         )}
         <Unanalysed paths={warnings.unanalysed} program={program} />
-        <WarningList warnings={warnings} to={d.to}>
+        <WarningList warnings={warnings} from={from} to={d.to}>
           {d.notFound.length > 0 && (
             <li>
               <Folded
@@ -587,7 +602,7 @@ export function TransferModal({
         )}
         {req && plan && (
           <div className={loading ? 'opacity-40' : undefined}>
-            <Summary plan={plan} to={request.to} playlists={tree} />
+            <Summary plan={plan} from={request.from} to={request.to} playlists={tree} />
           </div>
         )}
       </div>,
@@ -598,7 +613,7 @@ export function TransferModal({
         <button
           type="button"
           data-testid="transfer-start"
-          disabled={!plan || loading || plan.counts.tracks === 0}
+          disabled={!plan || loading || (plan.counts.tracks === 0 && plan.counts.playlists === 0)}
           onClick={start}
           className={PRIMARY}
         >
