@@ -15,7 +15,12 @@ import {
   writeRekordboxPlaylistFixture,
 } from './rekordboxPlaylistsFixture'
 import type { CuesOp } from './rekordboxQueueOps'
-import { type AnalysisWaves, todayWavesRunner, writeWaveFiles } from './rekordboxWaveWrite'
+import {
+  type AnalysisWaves,
+  todayWavesRunner,
+  wavesWritten,
+  writeWaveFiles,
+} from './rekordboxWaveWrite'
 import { anlzFixture, sectionOf, tags } from './spikeAudioFixture'
 
 vi.mock('./rekordboxProcess', () => ({ isRekordboxRunning: vi.fn(async () => false) }))
@@ -482,6 +487,35 @@ describe("today's waveform of a relocated save", () => {
     const waves = todayWavesRunner(d)
     for (let tryAgain = 0; tryAgain < 3; tryAgain++) for (const f of files) await waves(f)
     expect(d.work).toHaveBeenCalledTimes(12)
+  })
+
+  // Written, the waves are in the analysis: kept, a crate's worth would hold about 0.6 MB a
+  // ten-minute track for nothing.
+  it('lets go of the waves of a file once its save is written', async () => {
+    const file = await audioFile()
+    const d = runnerDeps()
+    const waves = todayWavesRunner(d)
+    await waves(file)
+    waves.forget(file)
+    await waves(file)
+    expect(d.work).toHaveBeenCalledTimes(2)
+  })
+
+  it('names the files of the relocated saves a batch wrote, and no other', () => {
+    const saves = [
+      op({ id: 'a', path: '/m/a.wav' }),
+      op({ id: 'b', path: '/m/b.wav' }),
+      op({ id: 'c', path: '/m/c.wav', relocated: undefined }),
+    ]
+    const outcomes = [
+      { id: 'a', applied: true, notices: [] },
+      { id: 'b', applied: false, notices: [] },
+      { id: 'c', applied: true, notices: [] },
+    ]
+    expect(wavesWritten(saves, { ok: true, wrote: true, outcomes })).toEqual(['/m/a.wav'])
+    expect(wavesWritten(saves, { ok: false, reason: 'write-failed', written: outcomes })).toEqual([
+      '/m/a.wav',
+    ])
   })
 
   it('decodes the file again once it changed, since the waveform is of the audio that plays', async () => {

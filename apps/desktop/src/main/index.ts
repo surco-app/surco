@@ -319,7 +319,7 @@ import { rekordboxQueueSection } from './rekordboxQueueIpc'
 import type { QueueOp } from './rekordboxQueueOps'
 import { createSessionBackup } from './rekordboxSessionBackup'
 import { rekordboxShiftOfFile } from './rekordboxTimeline'
-import { todayWavesRunner } from './rekordboxWaveWrite'
+import { todayWavesRunner, wavesWritten } from './rekordboxWaveWrite'
 import { takeBackAnswers, takeBackUnapplied } from './relocatedAnswers'
 import { entryStillAt } from './removeEverywhere'
 import { statBumpOf, windowSnapshotOf } from './rendererInput'
@@ -961,6 +961,7 @@ const programQueues = {
               waves: todayWaves,
             }).then((result) => {
               answersTakenBack(takeBackUnapplied(ops, result, gridReviewStore))
+              for (const file of wavesWritten(ops, result)) todayWaves.forget(file)
               return result
             }),
           {

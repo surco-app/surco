@@ -7,6 +7,8 @@ import type { colourWaves, monoWaves } from './anlzWaves'
 import { replaceSection } from './anlzWrite'
 import type { OwnAnalysisJob } from './ownAnalysis'
 import { type AnlzPaths, replaceAtomically } from './rekordboxGridWrite'
+import type { BatchResult, QueueOp } from './rekordboxQueueOps'
+import { relocatedSave } from './relocatedAnswers'
 
 // What crosses the worker boundary: a Buffer arrives as a plain Uint8Array.
 type Sections<T> = { [K in keyof T]: Uint8Array }
@@ -66,8 +68,19 @@ export async function writeWaveFiles(
 
 // Kept for the saves the queue may try more than once while rekordbox stays open, so each file
 // is decoded once and not on every try. Every try asks for all the relocated saves queued, a
-// crate's worth at times; the waves of a track take some hundreds of KB.
+// crate's worth at times; the waves of a ten-minute track take about 0.6 MB, let go once its
+// save is written (wavesWritten).
 const KEPT = 64
+
+// The files whose relocated saves a batch wrote, waves and all. A batch refused whole tells the
+// saves it wrote before it stopped.
+export function wavesWritten(ops: QueueOp[], result: BatchResult): string[] {
+  const told = result.ok ? result.outcomes : (result.written ?? [])
+  const applied = new Set(told.filter((o) => o.applied).map((o) => o.id))
+  return ops.flatMap((op) =>
+    op.kind === 'cues' && relocatedSave(op) && applied.has(op.id) ? [op.path] : [],
+  )
+}
 
 // Today's waveforms of a track's file, drawn off the main thread on rekordbox's timeline like
 // its own analysis. Null when the file cannot give them; that is not kept, a NAS that failed to
@@ -80,7 +93,7 @@ export function todayWavesRunner(deps: {
   duration: (path: string) => Promise<number | null>
   shift: (path: string, sampleRate: number) => Promise<number>
   work: (job: OwnAnalysisJob) => Promise<AnalysisWaves | null>
-}): (file: string) => Promise<AnalysisWaves | null> {
+}): ((file: string) => Promise<AnalysisWaves | null>) & { forget: (file: string) => void } {
   const kept = new Map<string, Promise<AnalysisWaves | null>>()
   const draw = async (file: string) => {
     const [props, seconds] = await Promise.all([deps.properties(file), deps.duration(file)])
@@ -97,7 +110,7 @@ export function todayWavesRunner(deps: {
     log.warn(`today's waveform not drawn for ${basename(file)}: ${String(err)}`)
     return null
   }
-  return async (file) => {
+  const run = async (file: string): Promise<AnalysisWaves | null> => {
     const marks = await stat(file).catch((err) => failed(file, err))
     if (!marks) return null
     const key = `${file}\0${marks.size}\0${marks.mtimeMs}`
@@ -111,4 +124,8 @@ export function todayWavesRunner(deps: {
     if (!out && kept.get(key) === waves) kept.delete(key)
     return out
   }
+  const forget = (file: string): void => {
+    for (const key of [...kept.keys()]) if (key.startsWith(`${file}\0`)) kept.delete(key)
+  }
+  return Object.assign(run, { forget })
 }
