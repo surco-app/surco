@@ -379,17 +379,24 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
 
   // Whatever moment took it, as the queue pill or a cue save open their own: the oldest copy
   // since the start predates every write of the transfer.
-  const pin = async (r: Undoable): Promise<void> => {
-    if (r.copyId || r.sealed) return
+  // Answers whether the copies were read: a listing that failed tells nothing, so a run it ends
+  // is not sealed and Deshacer looks again.
+  const pin = async (r: Undoable): Promise<boolean> => {
+    if (r.copyId || r.sealed) return true
     const copies = await deps.copies(r.to).catch((err) => {
       log.warn(`transfer could not list the copies of ${r.to}: ${String(err)}`)
-      return []
+      return null
     })
+    if (!copies) return false
     const [copy] = copies
       .filter((c) => c.takenAt >= r.startedAt)
       .sort((a, b) => a.takenAt - b.takenAt)
     if (copy) r.copyId = copy.id
+    return true
   }
+
+  const ended = (r: Run, listed: boolean): Undoable =>
+    listed ? { ...undoable(r), sealed: true } : undoable(r)
 
   const undoable = (r: Run): Undoable => ({
     to: r.to,
@@ -398,9 +405,9 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
   })
 
   const finish = async (r: Run): Promise<void> => {
-    await pin(r)
+    const listed = await pin(r)
     run = null
-    last = { ...undoable(r), sealed: true }
+    last = ended(r, listed)
     save(null)
     release(r.to)
     deps.emit({
@@ -467,11 +474,11 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
   // DJ's own changes along with the run's.
   const fail = async (r: Run, reason: string, unknown = false): Promise<void> => {
     const wrote = unknown || r.wrote === true || (r.step === 0 && !unwritten(r))
-    if (wrote) await pin(r)
+    const listed = wrote && (await pin(r))
     const back = reason === 'discarded' ? [] : stillReplaced(r)
     end(r)
     if (back.length > 0) deps.queue(r.to).enqueue(back)
-    last = wrote ? { ...undoable(r), sealed: true } : null
+    last = wrote ? ended(r, listed) : null
     const landed = r.tracks + (r.step === 0 ? (r.arrived ?? 0) : 0)
     deps.emit({
       phase: 'failed',

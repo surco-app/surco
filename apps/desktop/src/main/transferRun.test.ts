@@ -1345,6 +1345,22 @@ describe('createTransferRunner', () => {
     expect(restore).not.toHaveBeenCalled()
   })
 
+  // A listing that failed when it ended told nothing: the copy may well be there.
+  it('looks for its copy again at Deshacer when the copies could not be listed as it ended', async () => {
+    const { runner, apply, w, deps, restore } = setup()
+    await runner.start(plan(), 'rekordbox')
+    w.copies = [copyAt('first', 2000)]
+    const copies = deps.copies
+    deps.copies = async () => {
+      throw new Error('busy')
+    }
+    await apply('rekordbox')
+    await apply('rekordbox')
+    deps.copies = copies
+    await expect(runner.undo()).resolves.toEqual({ ok: true })
+    expect(restore).toHaveBeenCalledWith('rekordbox', 'first')
+  })
+
   it('never takes a copy listed after it failed for the one its first write took', async () => {
     const { runner, apply, w, restore } = setup({ treeFails: true })
     await runner.start(
