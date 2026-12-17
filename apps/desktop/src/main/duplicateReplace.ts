@@ -116,11 +116,11 @@ export function outcomeOf(result: DuplicateReplaceResult): LibraryReplaceOutcome
 // Activity row; this keeps what the writer said about each pair. A flush that never ran the
 // writer (the app left open, the user declining) leaves every pair skipped.
 export async function libraryOutcomes(
-  pairs: DuplicatePair[],
+  pairs: MeasuredPair[],
   flush: (
-    run: (path: string, list: DuplicatePair[]) => Promise<DuplicateReplaceResult[]>,
+    run: (path: string, list: MeasuredPair[]) => Promise<DuplicateReplaceResult[]>,
   ) => Promise<unknown>,
-  write: (path: string, list: DuplicatePair[]) => Promise<DuplicateReplaceResult[]>,
+  write: (path: string, list: MeasuredPair[]) => Promise<DuplicateReplaceResult[]>,
 ): Promise<LibraryReplaceOutcome[]> {
   let outcomes: LibraryReplaceOutcome[] = pairs.map(() => 'skipped')
   await flush(async (path, list) => {

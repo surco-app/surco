@@ -801,6 +801,23 @@ describe('duplicateLibraryDeps', () => {
     expect(h.provisional.add).toHaveBeenCalledWith(expect.objectContaining({ contentId: '1' }))
   })
 
+  // A step that rebuilt the pairs from their paths would move every row blindly again.
+  it("hands rekordbox's writer each pair's measure through the flush", async () => {
+    WRITERS.replaceRekordboxDuplicates.mockClear()
+    const measure = vi.fn()
+    const deps = duplicateLibraryDeps(
+      host({ ensureRekordboxClosed: vi.fn(async () => true) }),
+      sessions,
+      () => ({ serato: [], virtualdj: [] }),
+    )
+    await deps.libraries.rekordbox?.([{ from: '/m/a.mp3', to: '/m/b.flac', measure }])
+    const [, items] = WRITERS.replaceRekordboxDuplicates.mock.calls[0] as unknown as [
+      string,
+      { measure?: unknown }[],
+    ]
+    expect(items[0].measure).toBe(measure)
+  })
+
   it("measures each pair with a Replace's measure and leaves the track in the host's To review", () => {
     const review = { add: vi.fn() }
     const deps = duplicateLibraryDeps(host({ review }), sessions, () => ({
