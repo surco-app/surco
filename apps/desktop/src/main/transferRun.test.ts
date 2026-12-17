@@ -792,6 +792,18 @@ describe('createTransferRunner', () => {
     expect(runner.running()).toBe(false)
   })
 
+  it('cancels a transfer saved by an earlier build with its merged flag', async () => {
+    const saved = { text: null as string | null }
+    const first = setup({ running: true }, saved)
+    await first.runner.start(plan(), 'rekordbox')
+    const file = JSON.parse(saved.text ?? '{}')
+    saved.text = JSON.stringify({ ...file, run: { ...file.run, merged: true } })
+    const next = setup({ running: true }, saved)
+    next.queued.push(...first.queued)
+    await next.runner.resume()
+    await expect(next.runner.undo()).resolves.toEqual({ ok: true, cancelled: true })
+  })
+
   it('tells nothing was kept when no op took the place of one of the DJ', async () => {
     const dj: QueueOp = {
       id: 'dj',

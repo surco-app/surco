@@ -103,7 +103,8 @@ interface Run {
   gone?: string[]
   // Ops of the transfer that took the place of one already queued for the same track, so
   // dropping them would drop the DJ's own change too.
-  merged?: string[]
+  // Named apart from the earlier flag (merged: true) a pending file may still hold.
+  replacing?: string[]
   // Travelling playlists the destination already held with nothing to replace them, so one
   // found there afterwards is not taken as made.
   there?: string[]
@@ -455,7 +456,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     // Ordered queues keep the earlier op beside the new one: only one gone was replaced.
     const still = new Set(queue.queuedOps().map((op) => op.id))
     const merged = alike.filter((op) => !still.has(waiting.get(queueKeyOf(op)) ?? ''))
-    if (merged.length > 0) r.merged = [...(r.merged ?? []), ...merged.map((op) => op.id)]
+    if (merged.length > 0) r.replacing = [...(r.replacing ?? []), ...merged.map((op) => op.id)]
     await tell(r)
     queue.applyQuietly()
   }
@@ -651,7 +652,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
         // refused, so a write under way is never taken for one that has not begun.
         if (pending) await deps.queue(pending.to).settled()
         if (pending && unwritten(pending)) {
-          const merged = new Set(pending.merged)
+          const merged = new Set(pending.replacing)
           const kept = deps
             .queue(pending.to)
             .queuedOps()
