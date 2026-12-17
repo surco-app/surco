@@ -19,7 +19,7 @@ vi.mock('./rekordboxDb', async (actual) => {
 import type { DropInput } from '../shared/autoCue'
 import { CALLS_ONLY, MY_FLOW } from '../shared/cueFlows'
 import { flowOutcome, HOT_KINDS } from '../shared/cueRules'
-import { type GridRef, gridReviewKey } from '../shared/gridReview'
+import { gridReviewKey } from '../shared/gridReview'
 import type { TrackCues } from '../shared/types'
 import { anlzFile, pqtzSection, pwv5Section } from './anlzFixture'
 import { GRID_DETECTOR } from './beatGrid'
@@ -2409,36 +2409,20 @@ describe('writes for a track whose program analysed another audio', () => {
 
 const fakeCommentEvent = () => ({ sender: { isDestroyed: () => false, send: vi.fn() } })
 
-// A relocated save answers the track on its audio as soon as the program takes it, even while
-// it waits in the queue for rekordbox to close. Taken back from the queue, the cues never moved
-// and the analysis still sits off the file: left answered, Surco would mark and batch the track
-// on that analysis as if it had been relocated.
-describe('undoing a relocated save that waits in the queue', () => {
+// The undo of a relocated save, its discard or its refusal takes back the answer the save gave
+// its track (relocatedAnswers.ts): the op carries what the track was answered on before it.
+describe('a relocated save remembers what its track was answered on before it', () => {
   const C = '/c/master.db'
-  const setup = (audioReviewed: Record<string, string>) => {
-    const ops = new Map<string, CuesOp>()
+  const KEY = gridReviewKey({ collection: C, contentId: '105' })
+  const setup = (audioReviewed: Record<string, string>, queued?: CuesOp) => {
+    const enqueue = vi.fn<RekordboxQueue['enqueue']>(() => true)
     const reviews = {
-      audio: { ...audioReviewed },
-      list: () => ({ entries: [], accepted: {}, audioReviewed: { ...reviews.audio } }),
-      forgetAudio: vi.fn((refs: GridRef[]) => {
-        for (const r of refs) delete reviews.audio[gridReviewKey(r)]
-        return refs.length > 0
-      }),
+      list: () => ({ entries: [], accepted: {}, audioReviewed: { ...audioReviewed } }),
     }
-    const changed = vi.fn()
     const source = {
       trackCues: async () => null,
       lengthsOf: async () => ({}),
-      queue: queue({
-        enqueue: (added) => {
-          for (const op of added) if (op.kind === 'cues') ops.set(op.contentId, op)
-          return true
-        },
-        cuesOp: (id) => ops.get(id),
-        drop: (id) => {
-          for (const [contentId, op] of ops) if (op.id === id) ops.delete(contentId)
-        },
-      }),
+      queue: queue({ enqueue, cuesOp: (id) => (id === queued?.contentId ? queued : undefined) }),
       applyQuietly: quietly(),
     } as unknown as CueSource
     registerCuesIpc({
@@ -2448,46 +2432,41 @@ describe('undoing a relocated save that waits in the queue', () => {
       twins: async () => ({}),
       writeCommentToFile: async () => true,
       reviews,
-      reviewsChanged: changed,
       sources: { rekordbox: source, engine: null, traktor: null, serato: null, virtualdj: null },
     })
-    return { reviews, changed }
+    return enqueue
   }
-  const save = (contentId: string, relocated: boolean) =>
-    handler('cues:save')({}, [
-      {
-        contentId,
-        path: `/m/${contentId}.wav`,
-        label: contentId,
-        wanted: [{ ms: 1000, kind: 0, color: null }],
-        fingerprint: 'f',
-        ...(relocated ? { relocated: [{ fromMs: 0, shiftMs: 132 }] } : {}),
-      },
-    ])
-  const KEY = gridReviewKey({ collection: C, contentId: '105' })
+  const req = (relocated: boolean) => ({
+    contentId: '105',
+    path: '/m/105.wav',
+    label: '105',
+    wanted: [{ ms: 1000, kind: 0, color: null }],
+    fingerprint: 'f',
+    ...(relocated ? { relocated: [{ fromMs: 0, shiftMs: 132 }] } : {}),
+  })
+  const sent = (enqueue: ReturnType<typeof setup>, call = 0) =>
+    enqueue.mock.calls[call][0][0] as CuesOp
 
-  it('takes back the answer that save gave the track', async () => {
-    const { reviews, changed } = setup({ [KEY]: 'stale' })
-    await save('105', true)
-    reviews.audio[KEY] = '389170:389302'
-    await handler('cues:undo')({}, '105')
-    expect(reviews.audio).toEqual({})
-    expect(changed).toHaveBeenCalledOnce()
+  it('keeps on the queued save the answers its track had', async () => {
+    const enqueue = setup({ [KEY]: 'old' })
+    await handler('cues:save')({}, [req(true)])
+    expect(sent(enqueue).answeredBefore).toEqual({ [KEY]: 'old' })
   })
 
-  it('keeps an answer the DJ gave the same audio before that save', async () => {
-    const { reviews, changed } = setup({ [KEY]: '389170:389302' })
-    await save('105', true)
-    await handler('cues:undo')({}, '105')
-    expect(reviews.audio).toEqual({ [KEY]: '389170:389302' })
-    expect(changed).not.toHaveBeenCalled()
+  // The answer the first save gave is in the store by the second: taken as the track's own,
+  // an undo of the second would leave it answered without a relocation.
+  it('keeps the answers from before the first of two relocated saves', async () => {
+    const first: CuesOp = { ...req(true), id: 'a', kind: 'cues', answeredBefore: {} }
+    const enqueue = setup({ [KEY]: 'given-by-first' }, first)
+    await handler('cues:save')({}, [req(true)])
+    expect(sent(enqueue).answeredBefore).toEqual({})
   })
 
-  it('leaves the answers alone when the save taken back was not relocated', async () => {
-    const { reviews } = setup({})
-    await save('105', false)
-    reviews.audio[KEY] = '389170:389302'
-    await handler('cues:undo')({}, '105')
-    expect(reviews.forgetAudio).not.toHaveBeenCalled()
+  it('remembers nothing for a save that was not relocated, or relocated by nothing', async () => {
+    const enqueue = setup({ [KEY]: 'old' })
+    await handler('cues:save')({}, [req(false)])
+    expect(sent(enqueue)).not.toHaveProperty('answeredBefore')
+    await handler('cues:save')({}, [{ ...req(true), relocated: [] }])
+    expect(sent(enqueue, 1)).not.toHaveProperty('answeredBefore')
   })
 })

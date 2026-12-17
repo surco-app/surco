@@ -320,6 +320,7 @@ import type { QueueOp } from './rekordboxQueueOps'
 import { createSessionBackup } from './rekordboxSessionBackup'
 import { rekordboxShiftOfFile } from './rekordboxTimeline'
 import { type AnalysisWaves, todayWavesRunner } from './rekordboxWaveWrite'
+import { takeBackAnswers, takeBackUnapplied } from './relocatedAnswers'
 import { entryStillAt } from './removeEverywhere'
 import { statBumpOf, windowSnapshotOf } from './rendererInput'
 import { registerReplacedIpc } from './replacedIpc'
@@ -631,6 +632,9 @@ const gridReviewStore = underTheOpenCollection(
   createGridReviewStore(join(app.getPath('userData'), 'grid-reviews.json')),
   { configured: () => getSettings().rekordboxDbPath ?? '', found: () => findRekordboxCollection() },
 )
+const answersTakenBack = (changed: boolean): void => {
+  if (changed) broadcast('gridReviews:changed', null)
+}
 const leaveOutAndTell = (program: CueProgram, paths: string[]): void => {
   if (leaveOutWhereStayed(replacedStore, program, paths)) broadcast('replaced:changed', null)
 }
@@ -898,6 +902,7 @@ const programQueueDeps: ProgramQueueDeps = {
   broadcast,
   settled: queueSettled,
   discarded: (program, ops) => {
+    if (program === 'rekordbox') answersTakenBack(takeBackAnswers(ops, gridReviewStore))
     autoMarker.discarded(
       program,
       ops.map((op) => op.id),
@@ -908,6 +913,7 @@ const programQueueDeps: ProgramQueueDeps = {
       .catch((err) => log.warn(`transfer did not hear a queue discard: ${String(err)}`))
   },
   dropped: (program, op) => {
+    if (program === 'rekordbox') answersTakenBack(takeBackAnswers([op], gridReviewStore))
     transferRunner
       ?.dropped(program, op)
       .catch((err) => log.warn(`transfer did not hear an op taken out: ${String(err)}`))
@@ -941,14 +947,17 @@ const programQueues = {
         collection: rekordboxCollectionPath,
         configured: () => getSettings().rekordboxDbPath,
         applyBatch: withOwnAnalyses(
-          (collectionPath, ops, ensureClosed, stillQueued) =>
-            applyRekordboxBatch(collectionPath, ops, {
+          async (collectionPath, ops, ensureClosed, stillQueued) => {
+            const result = await applyRekordboxBatch(collectionPath, ops, {
               ensureClosed,
               stillQueued,
               sessionBackup: (path) => sessions.rekordbox.ensure(path),
               realPath: (p: string) => realpathSync(p),
               waves: todayWaves,
-            }),
+            })
+            answersTakenBack(takeBackUnapplied(ops, result, gridReviewStore))
+            return result
+          },
           {
             enabled: () => getSettings().rekordboxOwnAnalysis,
             list: ownAnalysed,
@@ -2303,7 +2312,6 @@ function registerIpc(): void {
     sources: cueSources,
     settle: (program) => programQueues[program].settle(),
     reviews: gridReviewStore,
-    reviewsChanged: () => broadcast('gridReviews:changed', null),
   })
   commentsWriting = comments.commentsWriting
   stopComments = comments.stopComments
