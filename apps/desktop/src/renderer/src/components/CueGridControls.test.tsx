@@ -37,7 +37,7 @@ function setup(over: Partial<React.ComponentProps<typeof CueGridControls>> = {})
         otherAudio: false,
         gate: null,
         noKicks: false,
-        offMs: null,
+        off: null,
       })}
       playheadMs={4046}
       onChange={onChange}
@@ -84,7 +84,7 @@ describe('CueGridControls', () => {
         otherAudio: false,
         gate: null,
         noKicks: false,
-        offMs: null,
+        off: null,
       }),
     })
     const slot = screen.getByTestId('cues-grid-auto-slot')
@@ -435,7 +435,7 @@ describe('CueGridControls', () => {
         otherAudio: false,
         gate: null,
         noKicks: false,
-        offMs: null,
+        off: null,
       })
     const view = setup({ measuring: true, view: viewWith(true) })
     expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('aria-busy', 'true')

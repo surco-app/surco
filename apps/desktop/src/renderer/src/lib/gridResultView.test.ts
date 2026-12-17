@@ -20,7 +20,7 @@ const viewOf = (
     otherAudio: false,
     gate: null,
     noKicks: false,
-    offMs: null,
+    off: null,
     ...over,
   })
 
@@ -44,7 +44,7 @@ describe('gridResultView', () => {
   // The owner had to ask what the dot meant. The grid check already read on opening says how
   // far off it is, so the slot says it before any press, with the figure heard.
   it('tells how far off the beats the grid reads before any press', () => {
-    expect(viewOf({ offMs: 18.4 })).toMatchObject({
+    expect(viewOf({ off: 18.4 })).toMatchObject({
       kind: 'off',
       tone: 'warn',
       icon: 'dot',
@@ -56,7 +56,7 @@ describe('gridResultView', () => {
   // Pressed, the word on the button stays and the slot says Surco is at it: a dimmed button
   // reads as one that cannot be used.
   it('says it is measuring while the judgement is out, over any earlier word', () => {
-    expect(viewOf({ measuring: true, offMs: 18, result: { kind: 'fine' } })).toMatchObject({
+    expect(viewOf({ measuring: true, off: 18, result: { kind: 'fine' } })).toMatchObject({
       kind: 'measuring',
       tone: 'faint',
       icon: 'working',
@@ -160,7 +160,7 @@ describe('gridResultView', () => {
   // only way out is analysing it again in the program, which the sentence asks for.
   it('tells other audio over any verdict or reading, with what mends it', () => {
     expect(
-      viewOf({ otherAudio: true, measuring: true, offMs: 18, result: { kind: 'fine' } }),
+      viewOf({ otherAudio: true, measuring: true, off: 18, result: { kind: 'fine' } }),
     ).toMatchObject({
       kind: 'otherAudio',
       tone: 'warn',
@@ -173,7 +173,7 @@ describe('gridResultView', () => {
   // What the press said wins over the reading taken before it: the slot answers the press.
   it('tells the verdict over the reading taken before the press', () => {
     expect(
-      viewOf({ offMs: 18, ...review({ kind: 'noBetter', beforeMs: 18, afterMs: 18 }) }).kind,
+      viewOf({ off: 18, ...review({ kind: 'noBetter', beforeMs: 18, afterMs: 18 }) }).kind,
     ).toBe('noBetter')
   })
 
@@ -189,7 +189,7 @@ describe('gridResultView', () => {
   ] as const)('tells why Cuadrar is off, %s, beside it', (kind, gate, contentId, words) => {
     const tr = i18n.getFixedT('es')
     expect(
-      viewOf({ gate, measuring: true, offMs: 18, result: { kind: 'fine' } }, 'es', contentId),
+      viewOf({ gate, measuring: true, off: 18, result: { kind: 'fine' } }, 'es', contentId),
     ).toEqual({
       kind,
       tone: 'faint',
@@ -203,7 +203,7 @@ describe('gridResultView', () => {
 
   // With no kicks there is nothing to fit to, and the button is off for it.
   it('tells a track with no kicks before any press, as the judgement tells it after one', () => {
-    expect(viewOf({ noKicks: true, offMs: 18 })).toMatchObject({
+    expect(viewOf({ noKicks: true, off: 18 })).toMatchObject({
       kind: 'unmeasured',
       words: 'Sin golpes',
       sentence: 'Sin golpes que medir',

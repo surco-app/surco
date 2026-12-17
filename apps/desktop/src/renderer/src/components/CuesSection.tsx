@@ -1090,8 +1090,8 @@ function Editing({
   // Cuadrar asks to be pressed only where the check taken on opening says how far off the beats
   // the grid is, and its slot says that figure. A grid the check could not measure lit it with
   // nothing beside it, and the press answered there were no beats to measure.
-  const offMs = needsFix ? worstMsOf(gridCheck) : null
-  const asksForAuto = offMs !== null
+  const off = needsFix ? worstMsOf(gridCheck) : null
+  const asksForAuto = off !== null
   const [menu, setMenu] = useState<{ ms: number; x: number; y: number } | null>(null)
   const [markMenu, setMarkMenu] = useState<{
     key: string
@@ -2190,7 +2190,7 @@ function Editing({
       otherAudio,
       gate,
       noKicks,
-      offMs,
+      off,
     })
   // The judgement waits for a fresh reading of the grid, so the button shows it is working and
   // a second press meanwhile starts no second judgement. The verdict comes back only while the

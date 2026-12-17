@@ -72,7 +72,9 @@ export function gridResultView(
     otherAudio: boolean
     gate: GridGateKey | null
     noKicks: boolean
-    offMs: number | null
+    // What the check taken on opening says is wrong with the grid: how many ms off the beats,
+    // or that it hears another tempo, a fact with no figure.
+    off: number | 'tempo' | null
   },
 ): GridResultView {
   const words = (key: string, values?: Record<string, unknown>) =>
@@ -167,8 +169,8 @@ export function gridResultView(
       }
     return { kind: 'split', tone: 'warn', icon: 'split', words: words('split'), sentence: told }
   }
-  if (at.offMs !== null) {
-    const ms = Math.round(at.offMs)
+  if (typeof at.off === 'number') {
+    const ms = Math.round(at.off)
     return {
       kind: 'off',
       tone: 'warn',

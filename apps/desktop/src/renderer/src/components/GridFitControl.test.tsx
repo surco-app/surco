@@ -21,7 +21,7 @@ const AT: At = {
   otherAudio: false,
   gate: null,
   noKicks: false,
-  offMs: null,
+  off: null,
 }
 const review = (reason: Extract<GridAdjustResult, { kind: 'review' }>['reason']): Partial<At> => ({
   result: { kind: 'review', reason },
@@ -30,7 +30,7 @@ const review = (reason: Extract<GridAdjustResult, { kind: 'review' }>['reason'])
 // Every state the judgement and the editor can bring today, as the sketch's gallery lists them.
 const STATES: [string, Partial<At>, { lit?: boolean; busy?: boolean; disabled?: boolean }][] = [
   ['idle', {}, {}],
-  ['off', { offMs: 18 }, { lit: true }],
+  ['off', { off: 18 }, { lit: true }],
   ['measuring', { measuring: true }, { busy: true }],
   ['on', { result: { kind: 'fine' } }, {}],
   ['adjusted', { result: { kind: 'adjusted', draft: {} as never, beforeMs: 12, afterMs: 2 } }, {}],
@@ -170,12 +170,12 @@ describe('GridFitControl', () => {
     const said = screen.getByTestId('fit-announce')
     expect(said).toHaveAttribute('aria-live', 'polite')
     expect(said).toHaveTextContent(/^$/)
-    shown.rerender(control({ result: { kind: 'fine' }, offMs: 3 }, 4))
+    shown.rerender(control({ result: { kind: 'fine' }, off: 3 }, 4))
     expect(said).toHaveTextContent(/^$/)
     shown.rerender(control({ result: { kind: 'fine' } }, 5))
     expect(said).toHaveTextContent(ON)
     const first = said.textContent
-    shown.rerender(control({ result: { kind: 'fine' }, offMs: 3 }, 5))
+    shown.rerender(control({ result: { kind: 'fine' }, off: 3 }, 5))
     expect(said.textContent).toBe(first)
     shown.rerender(control({ result: { kind: 'fine' } }, 6))
     expect(said).toHaveTextContent(ON)
@@ -195,7 +195,7 @@ describe('GridFitControl', () => {
     show({ result: { kind: 'fine' } }, true, { lit: true })
     expect(screen.getByTestId('fit')).not.toHaveAttribute('data-needs-fix')
     cleanup()
-    show({ offMs: 18 }, true, { lit: true })
+    show({ off: 18 }, true, { lit: true })
     expect(screen.getByTestId('fit')).toHaveAttribute('data-needs-fix', 'true')
   })
 })
