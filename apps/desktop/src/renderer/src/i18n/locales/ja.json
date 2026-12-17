@@ -4229,6 +4229,7 @@
       "listGone": "もう {{program}} にありません",
       "otherDrive": "別のドライブにあります",
       "diskUnknown": "{{program}} はまだこのディスクを認識していません",
+      "diskReadOnly": "Surco はこのディスクに書き込めません",
       "originalKept": "{{program}} は元のファイルを使います",
       "markAgain": "{{program}} で変更されました。もう一度マークしてください",
       "tooMany": "ホットキューが 8 個を超えます。マークを 1 つ外してください",
@@ -4305,6 +4306,8 @@
       "unanalysed_other": "{{count}} 件は {{program}} で解析されるまでキューなし",
       "unknownDisk_one": "{{count}} 件は {{program}} がまだ認識していないディスク上",
       "unknownDisk_other": "{{count}} 件は {{program}} がまだ認識していないディスク上",
+      "readOnlyDisk_one": "{{count}} 件は Surco が書き込めないディスク上",
+      "readOnlyDisk_other": "{{count}} 件は Surco が書き込めないディスク上",
       "networkPath_one": "{{count}} 件は Surco がまだ {{program}} に書き込めないネットワークパス上",
       "networkPath_other": "{{count}} 件は Surco がまだ {{program}} に書き込めないネットワークパス上"
     },

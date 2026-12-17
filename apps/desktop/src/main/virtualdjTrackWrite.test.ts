@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -10,7 +11,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { cueFingerprint } from './rekordboxCues'
 import type { RekordboxMeta } from './rekordboxMetadata'
 import { createRekordboxQueue } from './rekordboxQueue'
@@ -296,6 +297,30 @@ describe('applyVirtualdjBatch with a converted track', () => {
         (s) => s.path,
       ),
     ).toEqual(['D:/a.flac', 'D:/b.flac'])
+  })
+
+  // A disk macOS mounts read-only (NTFS, a locked card, a read-only share) failed the write of
+  // the whole batch, the boot disk's tracks with it: only its own tracks are refused.
+  it('refuses only the tracks on a drive Surco cannot write on, for that drive', async () => {
+    const lib = library()
+    const volume = join(lib.volumes, 'NTFS')
+    mkdirSync(volume)
+    writeFileSync(join(volume, 'a.flac'), 'abc')
+    chmodSync(volume, 0o555)
+    onTestFinished(() => chmodSync(volume, 0o755))
+    const home = lib.track('Plastic Dreams.flac')
+    const result = await applyVirtualdjBatch(
+      [added(join(volume, 'a.flac'), { id: 'ntfs' }), added(home, { id: 'home' })],
+      lib.deps,
+    )
+    expect(result).toMatchObject({
+      ok: true,
+      outcomes: [
+        { id: 'ntfs', applied: false, notices: [{ code: 'disk-read-only' }] },
+        { id: 'home', applied: true },
+      ],
+    })
+    expect(parseVirtualdjDatabase(lib.database()).at(-1)?.path).toBe(home)
   })
 
   // A database made for a write that did not land would leave a library of nothing behind.

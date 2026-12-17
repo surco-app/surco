@@ -4229,6 +4229,7 @@
       "listGone": "Sie ist nicht mehr in {{program}}",
       "otherDrive": "Auf einem anderen Laufwerk",
       "diskUnknown": "{{program}} kennt dieses Laufwerk noch nicht",
+      "diskReadOnly": "Surco kann nicht auf dieses Laufwerk schreiben",
       "originalKept": "{{program}} behält die Originaldatei",
       "markAgain": "In {{program}} geändert. Markiere sie erneut",
       "tooMany": "Mehr als 8 Hot Cues. Entferne eine Marke",
@@ -4305,6 +4306,8 @@
       "unanalysed_other": "{{count}} in {{program}} ohne Cues, bis sie analysiert sind",
       "unknownDisk_one": "{{count}} auf einem Laufwerk, das {{program}} noch nicht kennt",
       "unknownDisk_other": "{{count}} auf einem Laufwerk, das {{program}} noch nicht kennt",
+      "readOnlyDisk_one": "{{count}} auf einem Laufwerk, auf das Surco nicht schreiben kann",
+      "readOnlyDisk_other": "{{count}} auf einem Laufwerk, auf das Surco nicht schreiben kann",
       "networkPath_one": "{{count}} auf einem Netzwerkpfad, den Surco noch nicht in {{program}} schreiben kann",
       "networkPath_other": "{{count}} auf einem Netzwerkpfad, den Surco noch nicht in {{program}} schreiben kann"
     },

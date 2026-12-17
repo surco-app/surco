@@ -4229,6 +4229,7 @@
       "listGone": "Ja no és a {{program}}",
       "otherDrive": "En un altre disc",
       "diskUnknown": "{{program}} encara no coneix aquest disc",
+      "diskReadOnly": "Surco no pot escriure en aquest disc",
       "originalKept": "{{program}} es queda el fitxer original",
       "markAgain": "Han canviat a {{program}}. Torna a marcar-los",
       "tooMany": "Més de 8 hot cues. Treu una marca",
@@ -4305,6 +4306,8 @@
       "unanalysed_other": "{{count}} a {{program}} sense cues fins que les analitzi",
       "unknownDisk_one": "{{count}} en un disc que {{program}} encara no coneix",
       "unknownDisk_other": "{{count}} en un disc que {{program}} encara no coneix",
+      "readOnlyDisk_one": "{{count}} en un disc on Surco no pot escriure",
+      "readOnlyDisk_other": "{{count}} en un disc on Surco no pot escriure",
       "networkPath_one": "{{count}} en una ruta de xarxa que Surco encara no sap escriure a {{program}}",
       "networkPath_other": "{{count}} en una ruta de xarxa que Surco encara no sap escriure a {{program}}"
     },

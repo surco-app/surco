@@ -1,5 +1,5 @@
 import type { DjProgram } from './djProgram'
-import type { TransferPlan, TransferRequest } from './transferPlan'
+import type { AddRefusal, TransferPlan, TransferRequest } from './transferPlan'
 import type { RestoreResult } from './types'
 
 export const TRANSFER_PLAN = 'transfer:plan'
@@ -30,8 +30,8 @@ export type TransferEvent =
       // Changed in the destination since it was read, so left as the DJ has it there.
       refused: string[]
       refusedPlaylists: string[]
-      // On a disk the destination keeps no library on, nor Surco can make one.
-      unknownDisk: string[]
+      // New tracks the destination's writer would not take, by the plan's reason.
+      cannotAdd: Partial<Record<AddRefusal, string[]>>
       // Refused by the destination's writer for any other reason.
       failed: string[]
       failedPlaylists: string[]

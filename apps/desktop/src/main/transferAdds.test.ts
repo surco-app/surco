@@ -1,7 +1,7 @@
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished } from 'vitest'
 import { addsOnFor } from './transferAdds'
 
 const nmlWith = (...volumes: [string, string][]): string => {
@@ -19,6 +19,8 @@ const nmlWith = (...volumes: [string, string][]): string => {
 
 const deps = (over: Partial<Parameters<typeof addsOnFor>[0]> = {}) => ({
   platform: 'win32',
+  volumes: join(tmpdir(), 'surco-transfer-adds-no-volumes'),
+  seratoRoots: () => [],
   traktorNml: () => nmlWith(['C:', '68d949fd']),
   engineLibraryDir: () => 'C:\\Users\\dj\\Music\\Engine Library',
   virtualdjRoots: () => [
@@ -55,18 +57,21 @@ describe('addsOnFor', () => {
       expect((await addsOnFor(deps())(to))('\\\\nas\\music\\a.mp3')).toBe('networkPath')
   })
 
-  it('reads no library on a Mac, where every destination takes any disk', async () => {
-    const unread = () => {
-      throw new Error('read')
+  // A disk macOS mounts read-only (NTFS, a locked card, a read-only share) takes no library:
+  // Serato and VirtualDJ keep a drive's tracks on the drive, the others at home.
+  it('tells on a Mac the tracks on a drive Surco cannot write on, for the programs that write there', async () => {
+    const volumes = mkdtempSync(join(tmpdir(), 'surco-transfer-adds-volumes-'))
+    for (const name of ['NTFS', 'USB']) mkdirSync(join(volumes, name))
+    chmodSync(join(volumes, 'NTFS'), 0o555)
+    onTestFinished(() => chmodSync(join(volumes, 'NTFS'), 0o755))
+    const mac = deps({ platform: 'darwin', volumes })
+    for (const to of ['serato', 'virtualdj'] as const) {
+      const adds = await addsOnFor(mac)(to)
+      expect(adds(join(volumes, 'NTFS', 'a.mp3')), to).toBe('readOnlyDisk')
+      expect(adds(join(volumes, 'USB', 'a.mp3')), to).toBeNull()
     }
-    const mac = deps({
-      platform: 'darwin',
-      traktorNml: unread,
-      engineLibraryDir: unread,
-      virtualdjRoots: unread,
-    })
-    for (const to of ['rekordbox', 'traktor', 'engine', 'serato', 'virtualdj'] as const)
-      expect((await addsOnFor(mac)(to))('/Volumes/Public/a.mp3')).toBeNull()
+    for (const to of ['rekordbox', 'traktor', 'engine'] as const)
+      expect((await addsOnFor(mac)(to))(join(volumes, 'NTFS', 'a.mp3')), to).toBeNull()
   })
 
   it('takes a Traktor collection it cannot read as one that names no drive', async () => {

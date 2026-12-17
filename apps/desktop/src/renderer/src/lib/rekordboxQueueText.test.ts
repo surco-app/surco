@@ -592,6 +592,24 @@ describe('Serato queue text', () => {
     }
   })
 
+  it('says a track was not added because Surco cannot write on its disk', () => {
+    expect(
+      rows([{ code: 'disk-read-only', track: 'Tengo' }], SERATO_QUEUE_WORDS)?.[0],
+    ).toMatchObject({
+      title: '1 track not added to Serato',
+      sub: "Surco can't write to that drive · Tengo",
+    })
+    for (const [lng, bundle] of Object.entries(LOCALES)) {
+      const r = rows(
+        [{ code: 'disk-read-only', track: 'Tengo' }],
+        VIRTUALDJ_QUEUE_WORDS,
+        fixedT(lng, bundle),
+      )?.[0]
+      expect(r?.sub, lng).not.toBe('Tengo')
+      expect(r?.sub, lng).not.toContain('queueNotice')
+    }
+  })
+
   it('says only that a track was not added to Serato, since Serato gives no reason', () => {
     expect(rows([{ code: 'not-added', track: 'Tengo' }], SERATO_QUEUE_WORDS)?.[0]).toMatchObject({
       title: '1 track not added to Serato',

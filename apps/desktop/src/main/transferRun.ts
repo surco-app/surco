@@ -4,8 +4,14 @@ import log from 'electron-log/main'
 import type { DjReadMain } from '../shared/djApi'
 import type { DjProgram, LibraryProgram } from '../shared/djProgram'
 import type { TransferEvent, TransferUndo } from '../shared/transferApi'
-import type { CarriedTrack, TransferPlan } from '../shared/transferPlan'
-import type { CopyReason, LibraryCopy, RestoreResult, SourceNode } from '../shared/types'
+import type { AddRefusal, CarriedTrack, TransferPlan } from '../shared/transferPlan'
+import type {
+  CopyReason,
+  LibraryCopy,
+  RekordboxQueueNotice,
+  RestoreResult,
+  SourceNode,
+} from '../shared/types'
 import type { CueReader } from './cueSource'
 import type { TracksIn } from './libraryFileUse'
 import type { ContentFacts } from './rekordboxContentAdd'
@@ -93,8 +99,8 @@ interface Run {
   // Refused as changed in the destination since it was read.
   refused: string[]
   refusedPlaylists: string[]
-  // New tracks on a disk the destination keeps no library on.
-  unknownDisk?: string[]
+  // New tracks the writer would not take, each for the reason the plan tells it by.
+  cannotAdd?: Partial<Record<AddRefusal, string[]>>
   // Refused by the writer for any other reason.
   failed?: string[]
   // New tracks whose add the DJ took out of the queue: nothing more is asked of them, nor told.
@@ -129,6 +135,12 @@ type Undoable = Pick<Run, 'to' | 'startedAt' | 'copyId'> & { sealed?: true }
 
 const keyOf = (path: string[]): string => path.join('\u0000')
 
+// The writer's refusals for a new track that the plan tells by the same words.
+const CANNOT_ADD = {
+  'disk-unknown': 'unknownDisk',
+  'disk-read-only': 'readOnlyDisk',
+} as const satisfies Partial<Record<RekordboxQueueNotice['code'], AddRefusal>>
+
 const NO_WARNINGS: TransferPlan['warnings'] = {
   missing: [],
   unreadable: [],
@@ -137,6 +149,7 @@ const NO_WARNINGS: TransferPlan['warnings'] = {
   unanalysed: [],
   unknownDisk: [],
   networkPath: [],
+  readOnlyDisk: [],
   unmeasuredFrom: [],
   unmeasuredTo: [],
   calls: 0,
@@ -279,7 +292,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
       ...(r.failed ?? []),
       ...(r.unreadable ?? []),
       ...(r.taken ?? []),
-      ...(r.unknownDisk ?? []),
+      ...Object.values(r.cannotAdd ?? {}).flat(),
       ...r.notFound,
     ])
     for (const track of r.added) {
@@ -428,7 +441,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
       unreadable: r.unreadable ?? [],
       refused: r.refused,
       refusedPlaylists: r.refusedPlaylists,
-      unknownDisk: r.unknownDisk ?? [],
+      cannotAdd: r.cannotAdd ?? {},
       failed: r.failed ?? [],
       failedPlaylists: r.failedPlaylists ?? [],
       warnings: { ...NO_WARNINGS, ...r.warnings },
@@ -643,10 +656,14 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     if (role.kind === 'track') {
       if (applied) r.arrived = (r.arrived ?? 0) + 1
       if (!outcome || applied) return
+      const refusal = outcome.notices
+        .map((n) => CANNOT_ADD[n.code as keyof typeof CANNOT_ADD])
+        .find((kind) => kind !== undefined)
       if (outcome.notices.some((n) => n.code === 'not-added')) unread(r, role.path)
-      else if (outcome.notices.some((n) => n.code === 'disk-unknown'))
-        r.unknownDisk = [...(r.unknownDisk ?? []), role.path]
-      else if (outcome.notices.some((n) => n.code === 'file-missing')) r.notFound.push(role.path)
+      else if (refusal) {
+        const cannot = r.cannotAdd ?? {}
+        r.cannotAdd = { ...cannot, [refusal]: [...(cannot[refusal] ?? []), role.path] }
+      } else if (outcome.notices.some((n) => n.code === 'file-missing')) r.notFound.push(role.path)
       else if (changed) r.refused.push(role.path)
       else fails(r, role.path)
       return

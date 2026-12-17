@@ -62,6 +62,7 @@ const plan = (over: Partial<TransferPlan> = {}): TransferPlan => ({
     unanalysed: [],
     unknownDisk: [],
     networkPath: [],
+    readOnlyDisk: [],
     unmeasuredFrom: [],
     unmeasuredTo: [],
     calls: 0,
@@ -349,7 +350,7 @@ describe('createTransferRunner', () => {
       unreadable: [],
       refused: [],
       refusedPlaylists: [],
-      unknownDisk: [],
+      cannotAdd: {},
       failed: [],
       failedPlaylists: [],
       warnings: plan().warnings,
@@ -504,7 +505,30 @@ describe('createTransferRunner', () => {
     await apply('traktor')
     expect(events.at(-1)).toMatchObject({
       phase: 'done',
-      unknownDisk: ['/m/b.mp3'],
+      cannotAdd: { unknownDisk: ['/m/b.mp3'] },
+      unreadable: [],
+      failed: [],
+      notFound: [],
+    })
+  })
+
+  // A disk macOS mounts read-only (NTFS, a locked card, a read-only share) is no fault of the
+  // file nor of the program: the DJ has to see it is the disk.
+  it('lists a new track refused for a disk Surco cannot write on under that reason', async () => {
+    const { runner, apply, events } = setup()
+    await runner.start(plan(), 'serato')
+    await apply('serato', (op) =>
+      op.kind === 'track'
+        ? {
+            applied: false,
+            notices: [{ code: 'disk-read-only', track: 'b' }] as OpOutcome['notices'],
+          }
+        : {},
+    )
+    await apply('serato')
+    expect(events.at(-1)).toMatchObject({
+      phase: 'done',
+      cannotAdd: { readOnlyDisk: ['/m/b.mp3'] },
       unreadable: [],
       failed: [],
       notFound: [],
@@ -755,7 +779,8 @@ describe('createTransferRunner', () => {
     const first = setup({ running: true }, saved)
     await first.runner.start(plan(), 'rekordbox')
     const stored = JSON.parse(saved.text ?? '{}')
-    for (const kind of ['unknownDisk', 'networkPath']) delete stored.run.warnings[kind]
+    for (const kind of ['unknownDisk', 'networkPath', 'readOnlyDisk'])
+      delete stored.run.warnings[kind]
     saved.text = JSON.stringify(stored)
     const next = setup({ library: first.w.library }, saved)
     next.queued.push(...first.queued)
@@ -764,7 +789,7 @@ describe('createTransferRunner', () => {
     await next.apply('rekordbox')
     expect(next.events.at(-1)).toMatchObject({
       phase: 'done',
-      warnings: { unknownDisk: [], networkPath: [] },
+      warnings: { unknownDisk: [], networkPath: [], readOnlyDisk: [] },
     })
   })
 
@@ -912,7 +937,7 @@ describe('createTransferRunner', () => {
       unreadable: [],
       refused: ['/m/a.mp3'],
       refusedPlaylists: [],
-      unknownDisk: [],
+      cannotAdd: {},
       failed: [],
       failedPlaylists: [],
       warnings: plan().warnings,

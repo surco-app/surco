@@ -93,6 +93,7 @@ const LISTED = [
   'ambiguous',
   'unknownDisk',
   'networkPath',
+  'readOnlyDisk',
   'unmeasuredFrom',
   'unmeasuredTo',
   'noGrid',
@@ -492,7 +493,8 @@ export function TransferModal({
     const warnings = {
       ...d.warnings,
       unreadable: [...new Set([...d.warnings.unreadable, ...d.unreadable])],
-      unknownDisk: [...new Set([...d.warnings.unknownDisk, ...d.unknownDisk])],
+      unknownDisk: [...new Set([...d.warnings.unknownDisk, ...(d.cannotAdd.unknownDisk ?? [])])],
+      readOnlyDisk: [...new Set([...d.warnings.readOnlyDisk, ...(d.cannotAdd.readOnlyDisk ?? [])])],
     }
     // Laid out as the plan, so the lines both show stay where they were when Llevar was pressed.
     return frame(

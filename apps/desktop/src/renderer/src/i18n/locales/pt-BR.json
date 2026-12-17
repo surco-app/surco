@@ -4229,6 +4229,7 @@
       "listGone": "Ela não está mais no {{program}}",
       "otherDrive": "Em outro disco",
       "diskUnknown": "O {{program}} ainda não conhece esse disco",
+      "diskReadOnly": "O Surco não pode gravar nesse disco",
       "originalKept": "O {{program}} fica com o arquivo original",
       "markAgain": "Mudaram no {{program}}. Marque-os de novo",
       "tooMany": "Mais de 8 hot cues. Tire uma marca",
@@ -4305,6 +4306,8 @@
       "unanalysed_other": "{{count}} em {{program}} sem cues até serem analisadas",
       "unknownDisk_one": "{{count}} em um disco que o {{program}} ainda não conhece",
       "unknownDisk_other": "{{count}} em um disco que o {{program}} ainda não conhece",
+      "readOnlyDisk_one": "{{count}} em um disco onde o Surco não pode gravar",
+      "readOnlyDisk_other": "{{count}} em um disco onde o Surco não pode gravar",
       "networkPath_one": "{{count}} em um caminho de rede que o Surco ainda não sabe gravar no {{program}}",
       "networkPath_other": "{{count}} em um caminho de rede que o Surco ainda não sabe gravar no {{program}}"
     },

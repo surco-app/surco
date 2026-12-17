@@ -3213,6 +3213,8 @@ function registerIpc(): void {
       stat: (path) => stat(path),
       addsOn: addsOnFor({
         platform: process.platform,
+        volumes: '/Volumes',
+        seratoRoots,
         traktorNml: () => getSettings().traktorNmlPath,
         engineLibraryDir: () => getSettings().engineLibraryDir,
         virtualdjRoots,

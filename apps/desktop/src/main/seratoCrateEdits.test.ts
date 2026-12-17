@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -9,7 +10,7 @@ import {
 } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import log from 'electron-log/main'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 
 vi.mock('./seratoCuesWrite', () => ({ applySeratoCuesBatch: vi.fn() }))
 vi.mock('../shared/serato', async (importOriginal) => {
@@ -1307,6 +1308,31 @@ describe('a new track on a Mac drive with no Serato library', () => {
       expect(applySeratoTrack(draft, op, roots, NOW, volumes).applied).toBe(false)
       expect(draft.changes().writes).toEqual([])
     }
+  })
+
+  // A disk macOS mounts read-only (NTFS, a locked card, a read-only share) failed the write of
+  // the whole batch, the boot disk's tracks with it: only its own tracks are refused.
+  it('refuses only the tracks on a drive Surco cannot write on, for that drive', async () => {
+    const { roots, deps, volumes, volume, file } = drive('NTFS')
+    chmodSync(volume, 0o555)
+    onTestFinished(() => chmodSync(volume, 0o755))
+    const result = await applySeratoLibraryOps(
+      [
+        trackOp({ path: file, add: true, meta: META }),
+        trackOp({ path: '/Users/dj/new.aiff', add: true, meta: META }),
+      ],
+      { ...deps, volumes, ensureClosed: async () => true },
+    )
+    expect(result).toMatchObject({
+      ok: true,
+      outcomes: [
+        { applied: false, notices: [{ code: 'disk-read-only', track: 'new.aiff' }] },
+        { applied: true },
+      ],
+    })
+    expect(parseSeratoDatabase(readFileSync(dbOf(roots[0]))).at(-1)).toMatchObject({
+      path: 'Users/dj/new.aiff',
+    })
   })
 
   // Serato shows any _Serato_ it finds as a library, so a write that did not land takes away

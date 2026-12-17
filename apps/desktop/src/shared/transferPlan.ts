@@ -33,11 +33,12 @@ export function travellingTree(
 }
 
 // Why a destination cannot take a file it does not hold yet, told before Llevar.
-export type AddRefusal = 'unknownDisk' | 'networkPath'
+export type AddRefusal = 'unknownDisk' | 'networkPath' | 'readOnlyDisk'
 
 // drives: the letters, upper case, the destination already keeps tracks or its library on.
-// On a Mac every writer takes any disk: rekordbox and Engine store the path, and Traktor,
-// Serato and VirtualDJ name the disk or make its library there. On Windows only rekordbox's
+// On a Mac every writer takes any disk it can write on: rekordbox and Engine store the path,
+// and Traktor, Serato and VirtualDJ name the disk or make its library there; whether the disk
+// takes a write is asked of the disk itself, in main. On Windows only rekordbox's
 // way is known: Traktor names a drive by an id only Traktor works out, Engine stores a path
 // relative to its library that cannot cross drives, VirtualDJ keeps a drive's tracks in a
 // database Surco does not make there, and how any program writes a network path is not
@@ -121,6 +122,7 @@ export interface TransferPlan {
     // Not taken by the destination, each for its reason.
     unknownDisk: string[]
     networkPath: string[]
+    readOnlyDisk: string[]
     // Travel without cues or grid: the source's clock, then the destination's, is still to be
     // measured for these files; a file missing both is the source's.
     unmeasuredFrom: string[]
@@ -200,6 +202,7 @@ export function transferPlanner(input: TransferInput): {
       unanalysed: [],
       unknownDisk: [],
       networkPath: [],
+      readOnlyDisk: [],
       unmeasuredFrom: [],
       unmeasuredTo: [],
       calls: 0,

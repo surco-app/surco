@@ -549,17 +549,18 @@ const EMPTY_DATABASE = textFrame('vrsn', '2.0/Serato Scratch LIVE Database')
 // made there (USB spike of 11/12), so a Mac drive without one gets the empty database, in the
 // draft, once a track of the batch is going in on that drive.
 function seratoDriveRoot(
+  draft: SeratoDraft,
   path: string,
   roots: SeratoLibraryRoot[],
   volumes: string,
-): { root: SeratoLibraryRoot; path: string } | null {
-  const on = macDriveOf(path, volumes, roots)
+): { root: SeratoLibraryRoot; path: string; writable: boolean } | null {
+  const on = macDriveOf(path, volumes, roots, draft)
   if (!on) return null
   const root = roots.find((r) => r.root === on.drive) ?? {
     dir: join(on.drive, '_Serato_'),
     root: on.drive,
   }
-  return { root, path: on.path }
+  return { root, path: on.path, writable: on.writable }
 }
 
 export function applySeratoTrack(
@@ -574,7 +575,10 @@ export function applySeratoTrack(
     applied: false,
     notices: [{ code: 'not-added', track: op.label }],
   }
-  const onDrive = op.add ? seratoDriveRoot(op.path, roots, volumes) : null
+  const onDrive = op.add ? seratoDriveRoot(draft, op.path, roots, volumes) : null
+  // Writing there would fail the whole batch, the other disks' tracks with it.
+  if (onDrive && !onDrive.writable)
+    return { ...notAdded, notices: [{ code: 'disk-read-only', track: op.label }] }
   const file = onDrive?.path ?? op.path
   const root = onDrive?.root ?? seratoRootOf(op.path, roots)
   if (!root && !op.add && op.wanted.length > 0)

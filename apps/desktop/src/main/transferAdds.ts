@@ -1,11 +1,16 @@
 import { readFile } from 'node:fs/promises'
 import type { DjProgram } from '../shared/djProgram'
 import { type AddRefusal, addRefusal } from '../shared/transferPlan'
+import { macDriveOf } from './macDrive'
+import type { SeratoLibraryRoot } from './seratoLibrary'
 import { traktorDriveLetters } from './traktorNml'
 import type { VirtualdjRoot } from './virtualdjLibrary'
 
 export interface AddsOnDeps {
   platform: string
+  // Where the Mac mounts drives.
+  volumes: string
+  seratoRoots: () => SeratoLibraryRoot[]
   traktorNml: () => string
   engineLibraryDir: () => string
   virtualdjRoots: () => VirtualdjRoot[]
@@ -31,7 +36,18 @@ export function addsOnFor(
   deps: AddsOnDeps,
 ): (to: DjProgram) => Promise<(path: string) => AddRefusal | null> {
   return async (to) => {
-    const drives = deps.platform === 'win32' ? await drivesOf(to, deps) : new Set<string>()
-    return (path) => addRefusal(to, path, deps.platform, drives)
+    if (deps.platform === 'win32') {
+      const drives = await drivesOf(to, deps)
+      return (path) => addRefusal(to, path, deps.platform, drives)
+    }
+    // On a Mac Serato and VirtualDJ keep a drive's tracks on the drive itself; the others
+    // keep every track at home.
+    if (to !== 'serato' && to !== 'virtualdj') return () => null
+    const roots = to === 'serato' ? deps.seratoRoots() : deps.virtualdjRoots()
+    const scope = {}
+    return (path) => {
+      const on = macDriveOf(path, deps.volumes, roots, scope)
+      return on && !on.writable ? 'readOnlyDisk' : null
+    }
   }
 }

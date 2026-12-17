@@ -15,7 +15,7 @@ const DONE: TransferEvent = {
   unreadable: [],
   refused: [],
   refusedPlaylists: [],
-  unknownDisk: [],
+  cannotAdd: {},
   failed: [],
   failedPlaylists: [],
   warnings: {
@@ -26,6 +26,7 @@ const DONE: TransferEvent = {
     unanalysed: [],
     unknownDisk: [],
     networkPath: [],
+    readOnlyDisk: [],
     unmeasuredFrom: [],
     unmeasuredTo: [],
     calls: 0,

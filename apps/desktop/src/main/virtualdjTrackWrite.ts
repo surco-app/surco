@@ -169,18 +169,19 @@ function newDriveRoot(
   path: string,
   roots: VirtualdjRoot[],
   volumes: string,
-): { root: VirtualdjRoot; path: string; empty?: string } | null {
-  const on = macDriveOf(path, volumes, roots)
+): { root: VirtualdjRoot; path: string; writable: boolean; empty?: string } | null {
+  const on = macDriveOf(path, volumes, roots, draft)
   const home = roots.find(isVirtualdjHome)
   if (!on || !home || home.root !== '/') return null
+  const found = { path: on.path, writable: on.writable }
   const known = roots.find((r) => r.root === on.drive)
-  if (known) return { root: known, path: on.path }
+  if (known) return { ...found, root: known }
   const root: VirtualdjRoot = { dir: posix.join(on.drive, 'VirtualDJ'), root: on.drive }
-  if (draft.read(virtualdjDatabaseOf(root)) !== null) return { root, path: on.path }
+  if (draft.read(virtualdjDatabaseOf(root)) !== null) return { ...found, root }
   const homeXml = draft.read(virtualdjDatabaseOf(home))
   const empty = homeXml === null ? null : virtualdjEmptyDatabase(homeXml)
   if (empty === null) return null
-  return { root, path: on.path, empty }
+  return { ...found, root, empty }
 }
 
 export function applyVirtualdjTrack(
@@ -207,9 +208,11 @@ export function applyVirtualdjTrack(
         playlist: target.name,
       })),
     }
-  const found = virtualdjRootFor(op.path, roots)
-  const onDrive = found && found.root !== '/' ? null : newDriveRoot(draft, op.path, roots, volumes)
-  const root = onDrive?.root ?? found
+  const onDrive = newDriveRoot(draft, op.path, roots, volumes)
+  // Writing there would fail the whole batch, the other disks' tracks with it.
+  if (onDrive && !onDrive.writable)
+    return { ...notAdded, notices: [{ code: 'disk-read-only', track: op.label }] }
+  const root = onDrive?.root ?? virtualdjRootFor(op.path, roots)
   const file = onDrive?.path ?? op.path
   if (!root) return { ...notAdded, notices: [{ code: 'disk-unknown', track: op.label }] }
   const empty = onDrive?.empty

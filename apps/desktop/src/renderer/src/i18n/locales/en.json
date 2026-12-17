@@ -4229,6 +4229,7 @@
       "listGone": "It is no longer in {{program}}",
       "otherDrive": "On another drive",
       "diskUnknown": "{{program}} doesn't know that drive yet",
+      "diskReadOnly": "Surco can't write to that drive",
       "originalKept": "{{program}} keeps the original file",
       "markAgain": "Changed in {{program}}. Mark them again",
       "tooMany": "More than 8 hot cues. Remove a mark",
@@ -4305,6 +4306,8 @@
       "unanalysed_other": "{{count}} in {{program}} without cues until it analyses them",
       "unknownDisk_one": "{{count}} on a drive {{program}} doesn't know yet",
       "unknownDisk_other": "{{count}} on a drive {{program}} doesn't know yet",
+      "readOnlyDisk_one": "{{count}} on a drive Surco can't write to",
+      "readOnlyDisk_other": "{{count}} on a drive Surco can't write to",
       "networkPath_one": "{{count}} on a network path Surco can't write to {{program}} yet",
       "networkPath_other": "{{count}} on a network path Surco can't write to {{program}} yet"
     },

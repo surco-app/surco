@@ -4229,6 +4229,7 @@
       "listGone": "Non c'è più in {{program}}",
       "otherDrive": "Su un altro disco",
       "diskUnknown": "{{program}} non conosce ancora questo disco",
+      "diskReadOnly": "Surco non può scrivere su questo disco",
       "originalKept": "{{program}} tiene il file originale",
       "markAgain": "Cambiati in {{program}}. Rimettili",
       "tooMany": "Più di 8 hot cue. Togli un segno",
@@ -4305,6 +4306,8 @@
       "unanalysed_other": "{{count}} in {{program}} senza cue finché non li analizza",
       "unknownDisk_one": "{{count}} su un disco che {{program}} non conosce ancora",
       "unknownDisk_other": "{{count}} su un disco che {{program}} non conosce ancora",
+      "readOnlyDisk_one": "{{count}} su un disco dove Surco non può scrivere",
+      "readOnlyDisk_other": "{{count}} su un disco dove Surco non può scrivere",
       "networkPath_one": "{{count}} su un percorso di rete che Surco non sa ancora scrivere in {{program}}",
       "networkPath_other": "{{count}} su un percorso di rete che Surco non sa ancora scrivere in {{program}}"
     },

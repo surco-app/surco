@@ -1,25 +1,61 @@
-import { lstatSync } from 'node:fs'
+import { accessSync, constants, lstatSync } from 'node:fs'
 import { join } from 'node:path'
+
+interface DriveFacts {
+  link: boolean
+  writable: boolean
+}
+
+// Asked once per drive for each batch or plan (scope), not once per track: on a NAS every
+// question is a round trip over the network.
+const asked = new WeakMap<object, Map<string, DriveFacts>>()
+
+function factsOf(drive: string, scope: object): DriveFacts {
+  let drives = asked.get(scope)
+  if (!drives) {
+    drives = new Map()
+    asked.set(scope, drives)
+  }
+  const known = drives.get(drive)
+  if (known) return known
+  const facts = {
+    link: !!lstatSync(drive, { throwIfNoEntry: false })?.isSymbolicLink(),
+    writable: (() => {
+      try {
+        accessSync(drive, constants.W_OK)
+        return true
+      } catch {
+        return false
+      }
+    })(),
+  }
+  drives.set(drive, facts)
+  return facts
+}
 
 // The drive under volumes a path lives on, as the known library roots spell it: macOS takes a
 // disk's name in any case and Unicode form, and two spellings of one library file in a write
 // would either cancel it or overwrite each other. path is the file spelled on that drive. The
 // boot disk's entry in volumes is a link to /, no drive: its tracks belong to the home library.
+// writable is false on a disk macOS mounts read-only (NTFS, a locked card, a read-only share),
+// where no library can take a track.
 export function macDriveOf(
   path: string,
   volumes: string,
   roots: readonly { root: string }[],
-): { drive: string; known: boolean; path: string } | null {
+  scope: object,
+): { drive: string; path: string; writable: boolean } | null {
   if (!path.startsWith(`${volumes}/`)) return null
   const name = path.slice(volumes.length + 1).split('/')[0]
   if (!name) return null
-  const asked = join(volumes, name)
-  if (lstatSync(asked, { throwIfNoEntry: false })?.isSymbolicLink()) return null
-  const key = asked.normalize('NFC').toLowerCase()
-  const drive = roots.find((r) => r.root.normalize('NFC').toLowerCase() === key)?.root
+  const spelled = join(volumes, name)
+  const key = spelled.normalize('NFC').toLowerCase()
+  const drive = roots.find((r) => r.root.normalize('NFC').toLowerCase() === key)?.root ?? spelled
+  const facts = factsOf(drive, scope)
+  if (facts.link) return null
   return {
-    drive: drive ?? asked,
-    known: drive !== undefined,
-    path: (drive ?? asked) + path.slice(asked.length),
+    drive,
+    path: drive + path.slice(spelled.length),
+    writable: facts.writable,
   }
 }

@@ -47,6 +47,7 @@ const plan = (over: Partial<TransferPlan> = {}): TransferPlan => ({
     unanalysed: [],
     unknownDisk: [],
     networkPath: [],
+    readOnlyDisk: [],
     unmeasuredFrom: [],
     unmeasuredTo: [],
     calls: 0,
@@ -175,6 +176,7 @@ describe('TransferModal choosing', () => {
           unanalysed: [],
           unknownDisk: [],
           networkPath: [],
+          readOnlyDisk: [],
           unmeasuredFrom: [],
           unmeasuredTo: [],
           calls: 312,
@@ -502,7 +504,7 @@ describe('TransferModal after Llevar', () => {
       unreadable: [],
       refused: [],
       refusedPlaylists: [],
-      unknownDisk: [],
+      cannotAdd: {},
       failed: [],
       failedPlaylists: [],
       warnings: plan().warnings,
@@ -571,13 +573,23 @@ describe('TransferModal after Llevar', () => {
   // would send the DJ to the file or the program instead of the disk.
   it('says a track refused for its disk was refused for its disk, in the plan’s own words', async () => {
     const store = createTransferStore()
-    done(store, { unknownDisk: ['D:\\m\\Eco.mp3'] })
+    done(store, { cannotAdd: { unknownDisk: ['D:\\m\\Eco.mp3'] } })
     await show(PLAYLISTS, store)
     const disk = screen.getByTestId('transfer-warning-unknownDisk')
     expect(disk).toHaveTextContent('1 en un disco que rekordbox aún no conoce')
     expect(disk).toHaveTextContent('Eco.mp3')
     expect(screen.queryByTestId('transfer-done-failed')).not.toBeInTheDocument()
     expect(screen.queryByTestId('transfer-warning-unreadable')).not.toBeInTheDocument()
+  })
+
+  it('says a track refused for a disk Surco cannot write on was refused for that disk', async () => {
+    const store = createTransferStore()
+    done(store, { cannotAdd: { readOnlyDisk: ['/Volumes/NTFS/Eco.mp3'] } })
+    await show(PLAYLISTS, store)
+    const disk = screen.getByTestId('transfer-warning-readOnlyDisk')
+    expect(disk).toHaveTextContent('1 en un disco donde Surco no puede escribir')
+    expect(disk).toHaveTextContent('Eco.mp3')
+    expect(screen.queryByTestId('transfer-done-failed')).not.toBeInTheDocument()
   })
 
   // A green check over nothing reads as success.
