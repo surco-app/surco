@@ -628,6 +628,40 @@ describe('a save landing while the batch is worked out', () => {
       plans.mockImplementation(real)
     }
   })
+
+  // Traktor is closed by then: the ops wait for the next try under the reason the watch
+  // retries on, and the log says why, since that reason names the program being open.
+  it('leaves the ops queued and logs it when the collection keeps changing under every try', async () => {
+    const doc = nml([GRID, AUTOGRID, LOAD, BLUE])
+    const file = await onDisk(doc)
+    const plans = vi.mocked(runTraktorBatchPlan)
+    const real = plans.getMockImplementation()
+    if (!real) throw new Error('no plan')
+    let calls = 0
+    plans.mockImplementation(async (...args) => {
+      const planned = await real(...args)
+      await writeFile(file, doc.replace('<STEMS STEMS="x">', `<STEMS STEMS="save ${++calls}">`))
+      return planned
+    })
+    const warn = vi.spyOn(log, 'warn')
+    try {
+      const result = await applyTraktorBatch(
+        file,
+        [
+          op(
+            doc,
+            asWanted(doc).filter((c) => c.id !== '3'),
+          ),
+        ],
+        { session, ensureClosed: async () => true },
+      )
+      expect(result).toEqual({ ok: false, reason: 'rekordbox-running' })
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('kept changing'))
+    } finally {
+      plans.mockImplementation(real)
+      warn.mockRestore()
+    }
+  })
 })
 
 describe('saving an edited grid to Traktor', () => {

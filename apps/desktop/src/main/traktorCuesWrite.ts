@@ -88,6 +88,8 @@ export async function applyTraktorBatch(
     await markNewerThanCollection(nmlPath, added)
     return { ok: true, wrote: true, outcomes }
   }
-  // Still changing under it: the ops stay queued for the next try.
+  // Still changing under it: the ops stay queued under the reason the watch retries on. That
+  // reason names the program being open, so the log says what really happened.
+  log.warn(`Traktor collection kept changing while the batch was worked out ${ATTEMPTS} times`)
   return { ok: false, reason: 'rekordbox-running' }
 }
