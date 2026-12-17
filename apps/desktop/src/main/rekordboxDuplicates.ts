@@ -14,7 +14,7 @@ import {
 import { type RepointResult, repointTracks } from './rekordboxLibrary'
 import { playlistXmlPath, withNodeTimestamp } from './rekordboxMasterXml'
 import { isRekordboxRunning } from './rekordboxProcess'
-import { rekordboxRepointFor } from './rekordboxRepointFor'
+import { asReplace } from './rekordboxRepointFor'
 import { checkpointCollection, writeBackup } from './rekordboxSessionBackup'
 import { nextUsn, stamp } from './rekordboxTags'
 import { replaceFile } from './replaceFile'
@@ -167,18 +167,6 @@ export async function replaceRekordboxDuplicates(
     })
   }
   return settle({ written: false, reason: 'no-match' })
-}
-
-async function asReplace({ from, to, measure }: MeasuredPair): Promise<RekordboxRepoint> {
-  if (!measure) return { from, to }
-  const { shift, replaceAudio } = await measure()
-  // Never null: that is a conversion onto its own path, and a lone removed copy is never on the
-  // kept file's path (the same row would have matched both and been no-match).
-  return rekordboxRepointFor(from, to, {
-    replaces: from,
-    replaceShift: shift,
-    replaceAudio,
-  }) as RekordboxRepoint
 }
 
 function writeReplaces(
