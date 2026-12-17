@@ -366,6 +366,24 @@ describe('replaceEngineDuplicates moving a lone removed copy by its measure', ()
     expect(measure).toHaveBeenCalledTimes(1)
   })
 
+  // The kept file is 61 s long: Engine's list shows that, not the old 60 s moved by the shift.
+  it("stores the kept file's own length", async () => {
+    const lib = await analysed()
+    const measure = vi.fn(
+      async (): Promise<PairMeasure> => ({
+        shift: { moved: 120 },
+        replaceAudio: { oldShiftMs: 0, newShiftMs: 0, sampleRateHz: RATE, sampleCount: RATE * 61 },
+      }),
+    )
+    await replaceEngineDuplicates(lib.dir, [{ from: lib.from, to: lib.to, measure }])
+    const [[length, trackData]] = await rows(
+      lib.dbPath,
+      'SELECT length, trackData FROM Track JOIN PerformanceData ON trackId = Track.id WHERE Track.id = 1',
+    )
+    expect(length).toBe(61)
+    expect(Number(inflateEngineBlob(trackData as Uint8Array).readBigInt64BE(8))).toBe(RATE * 61)
+  })
+
   // Another master measured on its envelope: its grid and waveform are not the old file's, so
   // Engine analyses it again, and the cues still follow the shift.
   it('shifts the cues of another master and has Engine analyse it again', async () => {

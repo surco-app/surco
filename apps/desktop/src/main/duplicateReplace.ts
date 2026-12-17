@@ -38,7 +38,12 @@ export type ReplacePair = DuplicatePair & { shared: boolean }
 // sample of each with the kept file's rate (see rekordboxRepointFor), and Traktor's codec offset.
 export interface PairMeasure {
   shift: ReplaceShift
-  replaceAudio: { oldShiftMs: number; newShiftMs: number; sampleRateHz?: number }
+  replaceAudio: {
+    oldShiftMs: number
+    newShiftMs: number
+    sampleRateHz?: number
+    sampleCount?: number
+  }
   // The codec offset Traktor adds to a Replace's shift (traktorReplaceShift), none when unread.
   traktorCodecMs?: number
 }

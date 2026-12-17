@@ -2541,9 +2541,20 @@ export async function measureDuplicatePair({ from, to }: DuplicatePair): Promise
   })
   const { oldShiftMs, newRate, codecMs } = await readReplaced(from, to, to)
   const newShiftMs = await rekordboxShiftOfFile(to, newRate ?? 44100).catch(() => 0)
+  // The kept file's exact length, counted by a whole decode as a Replace counts its output's:
+  // Engine DJ and VirtualDJ store it, and the old length moved by the shift is not it.
+  const sampleCount = await proveDecodable(to, undefined, undefined, undefined, true).then(
+    (proof) => proof.samples,
+    () => undefined,
+  )
   return {
     shift,
-    replaceAudio: { oldShiftMs, newShiftMs, ...(newRate ? { sampleRateHz: newRate } : {}) },
+    replaceAudio: {
+      oldShiftMs,
+      newShiftMs,
+      ...(newRate ? { sampleRateHz: newRate } : {}),
+      ...(sampleCount ? { sampleCount } : {}),
+    },
     traktorCodecMs: codecMs,
   }
 }
