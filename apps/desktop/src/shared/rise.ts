@@ -29,18 +29,22 @@ function barsOf(words: ArrayLike<number>, bpm: number): { H: number[]; L: number
   const H: number[] = []
   const L: number[] = []
   if (perBar < 1) return { H, L }
+  const counts = new Uint32Array(32)
   for (let i = 0; perBar * (i + 1) <= words.length; i++) {
     const from = Math.floor(perBar * i)
     const to = Math.floor(perBar * (i + 1))
-    const heights: number[] = []
+    counts.fill(0)
     let bass = 0
     for (let k = from; k < to; k++) {
-      heights.push(heightOf(words[k]))
+      counts[heightOf(words[k])]++
       bass += bassOf(words[k])
     }
-    heights.sort((a, b) => a - b)
-    H.push(heights[Math.floor(heights.length * 0.9)])
-    L.push(bass / heights.length)
+    const target = Math.floor((to - from) * 0.9)
+    let seen = 0
+    let level = 0
+    while (seen + counts[level] <= target) seen += counts[level++]
+    H.push(level)
+    L.push(bass / (to - from))
   }
   return { H, L }
 }

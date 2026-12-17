@@ -90,4 +90,19 @@ describe('rises', () => {
     await rises([{ path: '/m/f.wav', bpm: 140 }], s)
     expect(s.peekWords).toHaveBeenCalledTimes(2)
   })
+
+  it('lets the main process breathe between tracks once measuring has taken a while', async () => {
+    let now = 0
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => (now += 5))
+    const later = vi.spyOn(globalThis, 'setImmediate')
+    const requests = ['y1', 'y2', 'y3', 'y4', 'y5', 'y6'].map((n) => ({
+      path: `/m/${n}.wav`,
+      bpm: 140,
+    }))
+    await rises(requests, sources({ peekWords: vi.fn(async () => risingWords(140)) }))
+    const yields = later.mock.calls.length
+    clock.mockRestore()
+    later.mockRestore()
+    expect(yields).toBeGreaterThanOrEqual(2)
+  })
 })

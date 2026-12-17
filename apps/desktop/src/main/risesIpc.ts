@@ -6,7 +6,9 @@ import { CUE_WAVE_WORDS_NAMESPACE, peekAnalysis } from './analysisCache'
 import { colorWaveWords } from './anlz'
 import { insideShare, rekordboxShareDir } from './rekordboxArtwork'
 
-const YIELD_EVERY = 25
+// Measuring one track can take several ms; yielding by elapsed time keeps a long playlist from
+// holding the main process, however slow each track is.
+const YIELD_AFTER_MS = 8
 
 export interface RiseSources {
   share: string
@@ -44,8 +46,12 @@ export async function rises(
   sources: RiseSources,
 ): Promise<Record<string, number>> {
   const found: Record<string, number> = {}
-  for (const [i, request] of requests.entries()) {
-    if (i > 0 && i % YIELD_EVERY === 0) await new Promise((resolve) => setImmediate(resolve))
+  let lastYield = performance.now()
+  for (const request of requests) {
+    if (performance.now() - lastYield >= YIELD_AFTER_MS) {
+      await new Promise((resolve) => setImmediate(resolve))
+      lastYield = performance.now()
+    }
     const key = request.analysisPath ?? request.path
     const memo = `${key}|${request.bpm}`
     const known = measured.get(memo)
