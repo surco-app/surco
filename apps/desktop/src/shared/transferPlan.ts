@@ -37,6 +37,8 @@ export interface TransferSourceTrack {
   cues: TrackCues | null
   // The source holds the file but its cues could not be read.
   unreadable?: true
+  // The destination holds the file but its cues could not be read, so none are written over.
+  unreadableTo?: true
   leadFrom: number | null
   leadTo: number | null
 }
@@ -194,6 +196,11 @@ export function transferPlanner(input: TransferInput): {
       plan.warnings.missing.push(source.path)
       return
     }
+    if (source.unreadableTo) {
+      plan.warnings.unreadable.push(source.path)
+      held.push(source.path)
+      return
+    }
     const there = input.inDestination.get(source.path)
     const takes = there?.analysed ? { cues: true, grid: true } : ON_UNANALYSED[to]
     if (!takes.cues) {
@@ -223,8 +230,8 @@ export function transferPlanner(input: TransferInput): {
     } else plan.added.push(carried)
   }
   const done = (): TransferPlan => {
-    // A track the destination holds unanalysed or on a clock still to measure is not written,
-    // but it is there to be listed.
+    // A track the destination holds unanalysed, on a clock still to measure or with cues it
+    // could not read is not written, but it is there to be listed.
     const carried = new Set([
       ...[...plan.existing, ...plan.added].map((t) => t.path),
       ...plan.warnings.unanalysed,

@@ -222,17 +222,19 @@ export async function readTransfer(
     const sourceId = source.found.get(path)
     const cues = sourceId ? await deps.cues[from].trackCues(sourceId) : null
     const writes = cues !== null && !ambiguous.has(path)
+    const leadFrom = writes ? await deps.leadOf(from, path) : null
+    const leadTo = writes ? await deps.leadOf(to, path) : null
+    const contentId = destination.found.get(path)
+    const there = writes && contentId ? await deps.cues[to].trackCues(contentId) : null
     tracks.push({
       path,
       cues,
       ...(sourceId && !cues ? { unreadable: true as const } : {}),
-      leadFrom: writes ? await deps.leadOf(from, path) : null,
-      leadTo: writes ? await deps.leadOf(to, path) : null,
+      ...(writes && contentId && !there ? { unreadableTo: true as const } : {}),
+      leadFrom,
+      leadTo,
     })
-    const contentId = destination.found.get(path)
-    if (writes && contentId) {
-      const there = await deps.cues[to].trackCues(contentId)
-      if (!there) throw new Error('destination-unreadable')
+    if (contentId && there) {
       inDestination.set(path, {
         contentId,
         fingerprint: there.fingerprint,

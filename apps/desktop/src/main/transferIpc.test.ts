@@ -160,7 +160,7 @@ describe('registerTransferIpc', () => {
 
   it('lets a start through once one that could not read has answered', async () => {
     setup()
-    reads.plan.mockRejectedValueOnce(new Error('destination-unreadable'))
+    reads.plan.mockRejectedValueOnce(new Error('locked'))
     await handlerFor('transfer:start')({}, REQ)
     reads.plan.mockResolvedValueOnce(planOf('a1'))
     await expect(handlerFor('transfer:start')({}, REQ)).resolves.toEqual({ ok: true })
@@ -168,13 +168,13 @@ describe('registerTransferIpc', () => {
 
   it('answers what the libraries could not tell as an error, not a plan', async () => {
     setup()
-    reads.plan.mockRejectedValue(new Error('destination-unreadable'))
+    reads.plan.mockRejectedValue(new Error('locked'))
     await expect(handlerFor('transfer:plan')({}, REQ)).resolves.toEqual({
-      error: 'destination-unreadable',
+      error: 'locked',
     })
     await expect(handlerFor('transfer:start')({}, REQ)).resolves.toEqual({
       ok: false,
-      reason: 'destination-unreadable',
+      reason: 'locked',
     })
   })
 

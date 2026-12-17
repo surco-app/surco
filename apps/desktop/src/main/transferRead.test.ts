@@ -324,15 +324,22 @@ describe('readTransfer', () => {
     expect(plan.playlists.map((p) => p.replaces)).toEqual([false, false])
   })
 
-  // Without the destination's fingerprint the writer cannot refuse a stale op, so the read
-  // stops with a reason the UI can name.
-  it('destination cues that cannot be read stop the read', async () => {
+  // Without the destination's fingerprint the writer could not refuse a stale op, so cues it
+  // cannot read are never written over; one such track is named and the others still go.
+  it('a destination track whose cues cannot be read is listed unreadable, its cues left alone', async () => {
     const rekordbox: Library = { tree: [], playlists: {}, ids: { '/m/a.mp3': '42' } }
     const deps = fakeDeps({ traktor, rekordbox })
     deps.cues.rekordbox = { trackCues: async () => null }
-    await expect(
-      readTransfer({ from: 'traktor', to: 'rekordbox', paths: ['/m/a.mp3'] }, deps),
-    ).rejects.toThrow('destination-unreadable')
+    const plan = await readTransfer(
+      { from: 'traktor', to: 'rekordbox', playlistIds: ['deep'] },
+      deps,
+    )
+    expect(plan.warnings.unreadable).toEqual(['/m/a.mp3'])
+    expect(plan.existing).toEqual([])
+    expect(plan.added.map((t) => t.path)).toEqual(['/m/b.mp3'])
+    expect(plan.playlists).toMatchObject([
+      { path: ['House', 'Deep'], tracks: ['/m/a.mp3', '/m/b.mp3'] },
+    ])
   })
 
   // A file the source library does not hold has no cues to carry, and the DJ is told it was

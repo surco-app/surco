@@ -289,14 +289,11 @@ describe('TransferModal choosing', () => {
     expect(screen.getByTestId('transfer-start')).toBeDisabled()
   })
 
-  it.each(['unreadable', 'destination-unreadable'])(
-    'names the destination it could not read (%s)',
-    async (error) => {
-      transfer.plan.mockResolvedValue({ error })
-      await show()
-      expect(summary()).toHaveTextContent('No se pudo leer rekordbox')
-    },
-  )
+  it('names the destination it could not read', async () => {
+    transfer.plan.mockResolvedValue({ error: 'unreadable' })
+    await show()
+    expect(summary()).toHaveTextContent('No se pudo leer rekordbox')
+  })
 
   // An error must not leave the summary blank while the next selection is worked out.
   it('shows the plan being worked out again after an error', async () => {

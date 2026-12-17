@@ -79,7 +79,6 @@ function failureText(reason: string, to: DjProgram, tr: TFunction, landed = 0): 
     case 'discarded':
       return tr('transfer.failed.discarded')
     case 'unreadable':
-    case 'destination-unreadable':
       return tr('transfer.failed.unreadable', { program })
     default:
       return tr('transfer.failed.other', { program })
