@@ -4306,9 +4306,7 @@
       "unknownDisk_one": "{{count}} auf einem Laufwerk, das {{program}} noch nicht kennt",
       "unknownDisk_other": "{{count}} auf einem Laufwerk, das {{program}} noch nicht kennt",
       "networkPath_one": "{{count}} auf einem Netzwerkpfad, den Surco noch nicht in {{program}} schreiben kann",
-      "networkPath_other": "{{count}} auf einem Netzwerkpfad, den Surco noch nicht in {{program}} schreiben kann",
-      "notOnWindows_one": "{{count}}, die Surco unter Windows noch nicht zu {{program}} bringen kann",
-      "notOnWindows_other": "{{count}}, die Surco unter Windows noch nicht zu {{program}} bringen kann"
+      "networkPath_other": "{{count}} auf einem Netzwerkpfad, den Surco noch nicht in {{program}} schreiben kann"
     },
     "cancel": "Abbrechen",
     "start": "Übernehmen",
@@ -4337,6 +4335,7 @@
       "busy": "Es wird schon eine andere Auswahl übernommen",
       "discarded": "In der Warteschlange verworfen",
       "unreadable": "{{program}} konnte nicht gelesen werden",
+      "notOnWindows": "Surco kann unter Windows noch nichts zu {{program}} bringen",
       "other": "Übernehmen in {{program}} fehlgeschlagen",
       "rest": "Der Rest konnte nicht gespeichert werden"
     },

@@ -4306,9 +4306,7 @@
       "unknownDisk_one": "{{count}} sur un disque que {{program}} ne connaît pas encore",
       "unknownDisk_other": "{{count}} sur un disque que {{program}} ne connaît pas encore",
       "networkPath_one": "{{count}} sur un chemin réseau que Surco ne sait pas encore écrire dans {{program}}",
-      "networkPath_other": "{{count}} sur un chemin réseau que Surco ne sait pas encore écrire dans {{program}}",
-      "notOnWindows_one": "{{count}} que Surco ne sait pas encore porter vers {{program}} sous Windows",
-      "notOnWindows_other": "{{count}} que Surco ne sait pas encore porter vers {{program}} sous Windows"
+      "networkPath_other": "{{count}} sur un chemin réseau que Surco ne sait pas encore écrire dans {{program}}"
     },
     "cancel": "Annuler",
     "start": "Transférer",
@@ -4337,6 +4335,7 @@
       "busy": "Une autre sélection est déjà en cours de transfert",
       "discarded": "Retiré de la file d’attente",
       "unreadable": "Impossible de lire {{program}}",
+      "notOnWindows": "Surco ne sait pas encore porter vers {{program}} sous Windows",
       "other": "Impossible de transférer vers {{program}}",
       "rest": "Le reste n'a pas pu être enregistré"
     },

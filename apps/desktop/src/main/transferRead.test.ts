@@ -75,6 +75,7 @@ function fakeDeps(
       return {}
     },
     addsOn: async () => () => null,
+    platform: 'darwin',
   }
 }
 
@@ -173,6 +174,23 @@ describe('readTransfer', () => {
     )
     expect(plan.playlists).toEqual([])
     expect(plan.added.map((t) => t.path)).toEqual(['/m/a.mp3', '/m/c.mp3'])
+  })
+
+  // How Serato keeps a library on Windows is not measured: neither its crates nor the cues of
+  // the tracks it holds may be written there, whatever window asked.
+  it('refuses a transfer into Serato on Windows before reading anything', async () => {
+    const deps = fakeDeps({ traktor })
+    const tracksIn = vi.fn(deps.tracksIn)
+    deps.tracksIn = tracksIn
+    deps.platform = 'win32'
+    await expect(
+      readTransfer({ from: 'traktor', to: 'serato', playlistIds: ['techno'] }, deps),
+    ).rejects.toThrow('not-on-windows')
+    expect(tracksIn).not.toHaveBeenCalled()
+    deps.platform = 'darwin'
+    await expect(
+      readTransfer({ from: 'traktor', to: 'serato', playlistIds: ['techno'] }, deps),
+    ).resolves.toBeDefined()
   })
 
   // The destination's own word on each file it lacks: a file it cannot add is told in the plan,

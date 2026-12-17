@@ -26,7 +26,6 @@ const DONE: TransferEvent = {
     unanalysed: [],
     unknownDisk: [],
     networkPath: [],
-    notOnWindows: [],
     unmeasuredFrom: [],
     unmeasuredTo: [],
     calls: 0,

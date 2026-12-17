@@ -4306,9 +4306,7 @@
       "unknownDisk_one": "{{count}} on a drive {{program}} doesn't know yet",
       "unknownDisk_other": "{{count}} on a drive {{program}} doesn't know yet",
       "networkPath_one": "{{count}} on a network path Surco can't write to {{program}} yet",
-      "networkPath_other": "{{count}} on a network path Surco can't write to {{program}} yet",
-      "notOnWindows_one": "{{count}} Surco can't take to {{program}} on Windows yet",
-      "notOnWindows_other": "{{count}} Surco can't take to {{program}} on Windows yet"
+      "networkPath_other": "{{count}} on a network path Surco can't write to {{program}} yet"
     },
     "cancel": "Cancel",
     "start": "Take",
@@ -4337,6 +4335,7 @@
       "busy": "Another selection is already being taken",
       "discarded": "Discarded from the queue",
       "unreadable": "Couldn't read {{program}}",
+      "notOnWindows": "Surco can't take tracks to {{program}} on Windows yet",
       "other": "Couldn't take to {{program}}",
       "rest": "The rest could not be saved"
     },

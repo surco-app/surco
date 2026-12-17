@@ -33,15 +33,15 @@ export function travellingTree(
 }
 
 // Why a destination cannot take a file it does not hold yet, told before Llevar.
-export type AddRefusal = 'unknownDisk' | 'networkPath' | 'notOnWindows'
+export type AddRefusal = 'unknownDisk' | 'networkPath'
 
 // drives: the letters, upper case, the destination already keeps tracks or its library on.
 // On a Mac every writer takes any disk: rekordbox and Engine store the path, and Traktor,
 // Serato and VirtualDJ name the disk or make its library there. On Windows only rekordbox's
 // way is known: Traktor names a drive by an id only Traktor works out, Engine stores a path
 // relative to its library that cannot cross drives, VirtualDJ keeps a drive's tracks in a
-// database Surco does not make there, and Serato's format and how any program writes a
-// network path are not measured.
+// database Surco does not make there, and how any program writes a network path is not
+// measured. Serato never comes here on Windows: readTransfer refuses it whole.
 export function addRefusal(
   to: DjProgram,
   path: string,
@@ -49,7 +49,6 @@ export function addRefusal(
   drives: ReadonlySet<string>,
 ): AddRefusal | null {
   if (platform !== 'win32') return null
-  if (to === 'serato') return 'notOnWindows'
   if (/^[\\/]{2}/.test(path)) return 'networkPath'
   if (to === 'rekordbox') return null
   const letter = path.match(/^([A-Za-z]):/)?.[1]
@@ -122,7 +121,6 @@ export interface TransferPlan {
     // Not taken by the destination, each for its reason.
     unknownDisk: string[]
     networkPath: string[]
-    notOnWindows: string[]
     // Travel without cues or grid: the source's clock, then the destination's, is still to be
     // measured for these files; a file missing both is the source's.
     unmeasuredFrom: string[]
@@ -202,7 +200,6 @@ export function transferPlanner(input: TransferInput): {
       unanalysed: [],
       unknownDisk: [],
       networkPath: [],
-      notOnWindows: [],
       unmeasuredFrom: [],
       unmeasuredTo: [],
       calls: 0,

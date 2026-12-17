@@ -4306,9 +4306,7 @@
       "unknownDisk_one": "{{count}} 件は {{program}} がまだ認識していないディスク上",
       "unknownDisk_other": "{{count}} 件は {{program}} がまだ認識していないディスク上",
       "networkPath_one": "{{count}} 件は Surco がまだ {{program}} に書き込めないネットワークパス上",
-      "networkPath_other": "{{count}} 件は Surco がまだ {{program}} に書き込めないネットワークパス上",
-      "notOnWindows_one": "{{count}} 件は Windows ではまだ {{program}} に送れません",
-      "notOnWindows_other": "{{count}} 件は Windows ではまだ {{program}} に送れません"
+      "networkPath_other": "{{count}} 件は Surco がまだ {{program}} に書き込めないネットワークパス上"
     },
     "cancel": "キャンセル",
     "start": "移す",
@@ -4337,6 +4335,7 @@
       "busy": "別の選択を移しています",
       "discarded": "キューから破棄されました",
       "unreadable": "{{program}} を読み込めませんでした",
+      "notOnWindows": "Windows ではまだ {{program}} に送れません",
       "other": "{{program}} へ移せませんでした",
       "rest": "残りは保存できませんでした"
     },

@@ -492,7 +492,6 @@ function planOf(to: DjProgram, files: string[]): TransferPlan {
       unanalysed: [],
       unknownDisk: [],
       networkPath: [],
-      notOnWindows: [],
       unmeasuredFrom: [],
       unmeasuredTo: [],
       calls: 0,
@@ -756,6 +755,7 @@ describe.skipIf(!ON)('taking 8.000 tracks into each DJ program', () => {
             leadOf: programLeadOfFile,
             stat: (path) => stat(path),
             addsOn: async () => () => null,
+            platform: process.platform,
           }
           const from = performance.now()
           mark(`plan into ${label}`)

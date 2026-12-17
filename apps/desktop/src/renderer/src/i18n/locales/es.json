@@ -4306,9 +4306,7 @@
       "unknownDisk_one": "{{count}} en un disco que {{program}} aún no conoce",
       "unknownDisk_other": "{{count}} en un disco que {{program}} aún no conoce",
       "networkPath_one": "{{count}} en una ruta de red que Surco aún no sabe escribir en {{program}}",
-      "networkPath_other": "{{count}} en una ruta de red que Surco aún no sabe escribir en {{program}}",
-      "notOnWindows_one": "{{count}} que Surco aún no sabe llevar a {{program}} en Windows",
-      "notOnWindows_other": "{{count}} que Surco aún no sabe llevar a {{program}} en Windows"
+      "networkPath_other": "{{count}} en una ruta de red que Surco aún no sabe escribir en {{program}}"
     },
     "cancel": "Cancelar",
     "start": "Llevar",
@@ -4337,6 +4335,7 @@
       "busy": "Ya se está llevando otra selección",
       "discarded": "Se descartó desde la cola",
       "unreadable": "No se pudo leer {{program}}",
+      "notOnWindows": "Surco aún no sabe llevar a {{program}} en Windows",
       "other": "No se pudo llevar a {{program}}",
       "rest": "El resto no se pudo guardar"
     },

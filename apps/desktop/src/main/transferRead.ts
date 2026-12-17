@@ -24,6 +24,7 @@ export interface TransferReadDeps {
   stat: (path: string) => Promise<unknown>
   // Whether the destination can add a file it does not hold yet, asked once per plan.
   addsOn: (to: DjProgram) => Promise<(path: string) => AddRefusal | null>
+  platform: string
 }
 
 const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
@@ -202,6 +203,8 @@ export async function readTransfer(
 ): Promise<TransferPlan> {
   const turn = turnUnless(stale)
   const { from, to } = req
+  // How Serato keeps a library on Windows is not measured: no crate or cue is written there.
+  if (to === 'serato' && deps.platform === 'win32') throw new Error('not-on-windows')
   const { tracks: paths, playlists } = await selection(req, deps.read[from], turn)
   const onDisk: string[] = []
   for (const path of paths) {

@@ -4306,9 +4306,7 @@
       "unknownDisk_one": "{{count}} en un disc que {{program}} encara no coneix",
       "unknownDisk_other": "{{count}} en un disc que {{program}} encara no coneix",
       "networkPath_one": "{{count}} en una ruta de xarxa que Surco encara no sap escriure a {{program}}",
-      "networkPath_other": "{{count}} en una ruta de xarxa que Surco encara no sap escriure a {{program}}",
-      "notOnWindows_one": "{{count}} que Surco encara no sap portar a {{program}} a Windows",
-      "notOnWindows_other": "{{count}} que Surco encara no sap portar a {{program}} a Windows"
+      "networkPath_other": "{{count}} en una ruta de xarxa que Surco encara no sap escriure a {{program}}"
     },
     "cancel": "Cancel·lar",
     "start": "Portar",
@@ -4337,6 +4335,7 @@
       "busy": "Ja s'està portant una altra selecció",
       "discarded": "Es va descartar des de la cua",
       "unreadable": "No s'ha pogut llegir {{program}}",
+      "notOnWindows": "Surco encara no sap portar a {{program}} a Windows",
       "other": "No s'ha pogut portar a {{program}}",
       "rest": "La resta no s'ha pogut desar"
     },

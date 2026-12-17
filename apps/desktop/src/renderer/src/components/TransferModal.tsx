@@ -80,6 +80,8 @@ function failureText(reason: string, to: DjProgram, tr: TFunction, landed = 0): 
       return tr('transfer.failed.discarded')
     case 'unreadable':
       return tr('transfer.failed.unreadable', { program })
+    case 'not-on-windows':
+      return tr('transfer.failed.notOnWindows', { program })
     default:
       return tr('transfer.failed.other', { program })
   }
@@ -91,7 +93,6 @@ const LISTED = [
   'ambiguous',
   'unknownDisk',
   'networkPath',
-  'notOnWindows',
   'unmeasuredFrom',
   'unmeasuredTo',
   'noGrid',

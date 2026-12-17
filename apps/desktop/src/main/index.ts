@@ -3215,6 +3215,7 @@ function registerIpc(): void {
         engineLibraryDir: () => getSettings().engineLibraryDir,
         virtualdjRoots,
       }),
+      platform: process.platform,
     },
     run: {
       queue: (program) => {

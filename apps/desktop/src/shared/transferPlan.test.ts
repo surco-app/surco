@@ -500,8 +500,4 @@ describe('addRefusal', () => {
   it('lets rekordbox take a file on any Windows drive, as it stores the letter itself', () => {
     expect(addRefusal('rekordbox', 'D:\\Music\\a.mp3', 'win32', new Set())).toBeNull()
   })
-
-  it('refuses every file into Serato on Windows, whose library format is not measured', () => {
-    expect(addRefusal('serato', 'C:\\Music\\a.mp3', 'win32', new Set(['C']))).toBe('notOnWindows')
-  })
 })

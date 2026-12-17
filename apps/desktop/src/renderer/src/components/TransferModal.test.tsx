@@ -47,7 +47,6 @@ const plan = (over: Partial<TransferPlan> = {}): TransferPlan => ({
     unanalysed: [],
     unknownDisk: [],
     networkPath: [],
-    notOnWindows: [],
     unmeasuredFrom: [],
     unmeasuredTo: [],
     calls: 0,
@@ -176,7 +175,6 @@ describe('TransferModal choosing', () => {
           unanalysed: [],
           unknownDisk: [],
           networkPath: [],
-          notOnWindows: [],
           unmeasuredFrom: [],
           unmeasuredTo: [],
           calls: 312,
@@ -251,7 +249,6 @@ describe('TransferModal choosing', () => {
           ...plan().warnings,
           unknownDisk: ['D:\\Music\\Eco.mp3'],
           networkPath: ['\\\\nas\\music\\Duna.mp3', '\\\\nas\\music\\Sol.mp3'],
-          notOnWindows: ['C:\\Music\\Luna.mp3'],
         },
       }),
     )
@@ -262,8 +259,14 @@ describe('TransferModal choosing', () => {
     expect(screen.getByTestId('transfer-warning-networkPath')).toHaveTextContent(
       '2 en una ruta de red que Surco aún no sabe escribir en Traktor',
     )
-    expect(screen.getByTestId('transfer-warning-notOnWindows')).toHaveTextContent(
-      '1 que Surco aún no sabe llevar a Traktor en Windows',
+  })
+
+  // Main refuses Serato on Windows outright; the modal says why instead of a bare failure.
+  it('says Surco cannot take tracks to Serato on Windows yet when main refuses the plan', async () => {
+    transfer.plan.mockResolvedValue({ error: 'not-on-windows' })
+    await show({ ...PLAYLISTS, to: 'serato' })
+    expect(screen.getByTestId('transfer-modal')).toHaveTextContent(
+      'Surco aún no sabe llevar a Serato en Windows',
     )
   })
 

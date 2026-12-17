@@ -137,7 +137,6 @@ const NO_WARNINGS: TransferPlan['warnings'] = {
   unanalysed: [],
   unknownDisk: [],
   networkPath: [],
-  notOnWindows: [],
   unmeasuredFrom: [],
   unmeasuredTo: [],
   calls: 0,

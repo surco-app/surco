@@ -62,7 +62,6 @@ const plan = (over: Partial<TransferPlan> = {}): TransferPlan => ({
     unanalysed: [],
     unknownDisk: [],
     networkPath: [],
-    notOnWindows: [],
     unmeasuredFrom: [],
     unmeasuredTo: [],
     calls: 0,
@@ -756,8 +755,7 @@ describe('createTransferRunner', () => {
     const first = setup({ running: true }, saved)
     await first.runner.start(plan(), 'rekordbox')
     const stored = JSON.parse(saved.text ?? '{}')
-    for (const kind of ['unknownDisk', 'networkPath', 'notOnWindows'])
-      delete stored.run.warnings[kind]
+    for (const kind of ['unknownDisk', 'networkPath']) delete stored.run.warnings[kind]
     saved.text = JSON.stringify(stored)
     const next = setup({ library: first.w.library }, saved)
     next.queued.push(...first.queued)
@@ -766,7 +764,7 @@ describe('createTransferRunner', () => {
     await next.apply('rekordbox')
     expect(next.events.at(-1)).toMatchObject({
       phase: 'done',
-      warnings: { unknownDisk: [], networkPath: [], notOnWindows: [] },
+      warnings: { unknownDisk: [], networkPath: [] },
     })
   })
 
