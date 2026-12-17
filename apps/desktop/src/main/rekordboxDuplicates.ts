@@ -153,9 +153,12 @@ export async function replaceRekordboxDuplicates(
     const repoint =
       options.repoint ??
       ((path, list) => repointTracks(path, list, { sessionBackup: options.sessionBackup }))
+    // Taken once the collection says the row moves, not before: a pair rekordbox does not
+    // hold, or holds twice, costs no decode.
+    const moves = await Promise.all(repoints.map((i) => asReplace(pairs[i])))
     const repointed = await repoint(
       collectionPath,
-      repoints.map((i) => ({ ...asReplace(pairs[i]), ...options })),
+      moves.map((move) => ({ ...move, ...options })),
     )
     repointed.forEach((r, k) => {
       results[repoints[k]] = r.written
@@ -166,8 +169,9 @@ export async function replaceRekordboxDuplicates(
   return settle({ written: false, reason: 'no-match' })
 }
 
-function asReplace({ from, to, shift, replaceAudio }: MeasuredPair): RekordboxRepoint {
-  if (!shift) return { from, to }
+async function asReplace({ from, to, measure }: MeasuredPair): Promise<RekordboxRepoint> {
+  if (!measure) return { from, to }
+  const { shift, replaceAudio } = await measure()
   return (
     rekordboxRepointFor(from, to, { replaces: from, replaceShift: shift, replaceAudio }) ?? {
       from,

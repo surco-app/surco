@@ -10,6 +10,7 @@ vi.mock('./settings', () => ({ getSettings: () => ({ traktorNmlPath: '' }) }))
 
 import {
   libraryOutcomes,
+  type MeasuredPair,
   outcomeOf,
   type PairMeasure,
   type ReplaceDuplicatesDeps,
@@ -30,6 +31,12 @@ const MEASURE: PairMeasure = {
 
 const step = (outcome: LibraryReplaceOutcome) =>
   vi.fn(async (pairs: unknown[]) => pairs.map(() => outcome))
+// A writer that moves every pair as a Replace, so it takes each one's measure first.
+const moving = (outcome: LibraryReplaceOutcome) =>
+  vi.fn(async (pairs: MeasuredPair[]) => {
+    for (const pair of pairs) await pair.measure?.()
+    return pairs.map(() => outcome)
+  })
 
 function deps(over: Partial<ReplaceDuplicatesDeps> = {}): ReplaceDuplicatesDeps {
   return {
@@ -83,59 +90,66 @@ describe('replaceDuplicates', () => {
     expect(d.libraries.rekordbox).toHaveBeenCalledWith([{ from: PAIR.from, to: PAIR.to }])
   })
 
-  // The removed file is only on disk until the Trash takes it, and every library moves its row
-  // by the same shift a Replace would: each pair is measured once, before the first library.
-  it('measures each removed copy against the kept one once, before any library, and hands every library the measure', async () => {
-    const calls: string[] = []
-    const other: ReplacePair = { from: '/m/old2.aiff', to: '/m/keep2.aiff', shared: false }
-    const measure = vi.fn(async (pair: { from: string; to: string }) => {
-      calls.push(`measure ${pair.from}`)
-      return MEASURE
-    })
-    const library = (name: string) =>
-      vi.fn(async (pairs: unknown[]) => {
-        calls.push(name)
-        return pairs.map(() => 'repointed' as const)
-      })
+  // Decoding costs seconds a pair, and only a writer knows, once it has read its library, which
+  // pairs it moves as a Replace: each pair carries its measure for the writer to take.
+  it('measures a pair only when a library takes its measure', async () => {
+    const measure = vi.fn(async () => MEASURE)
     const d = deps({
       measure,
-      libraries: { rekordbox: library('rekordbox'), traktor: library('traktor') },
+      libraries: { rekordbox: step('repointed'), serato: step('replaced') },
     })
+    await replaceDuplicates([PAIR], d)
+    expect(measure).not.toHaveBeenCalled()
+  })
+
+  // Every library moves its row by the same shift, so the pair is decoded once however many
+  // libraries ask, and pairs one after the other so a review never starves the analyses.
+  it('decodes each pair once, one pair at a time, however many libraries take its measure', async () => {
+    const other: ReplacePair = { from: '/m/old2.aiff', to: '/m/keep2.aiff', shared: false }
+    let running = 0
+    let most = 0
+    const measure = vi.fn(async () => {
+      running += 1
+      most = Math.max(most, running)
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      running -= 1
+      return MEASURE
+    })
+    const seen: PairMeasure[] = []
+    const taking = vi.fn(async (pairs: MeasuredPair[]) => {
+      const found = await Promise.all(pairs.map((p) => p.measure?.()))
+      seen.push(...(found as PairMeasure[]))
+      return pairs.map(() => 'repointed' as const)
+    })
+    const d = deps({ measure, libraries: { rekordbox: taking, engine: taking } })
     await replaceDuplicates([PAIR, SHARED, other], d)
-    expect(calls).toEqual([`measure ${PAIR.from}`, `measure ${other.from}`, 'traktor', 'rekordbox'])
     expect(measure.mock.calls).toEqual([
       [{ from: PAIR.from, to: PAIR.to }],
       [{ from: other.from, to: other.to }],
     ])
-    const measured = [
-      { from: PAIR.from, to: PAIR.to, ...MEASURE },
-      { from: other.from, to: other.to, ...MEASURE },
-    ]
-    expect(d.libraries.rekordbox).toHaveBeenCalledWith(measured)
-    expect(d.libraries.traktor).toHaveBeenCalledWith(measured)
+    expect(most).toBe(1)
+    expect(seen).toEqual([MEASURE, MEASURE, MEASURE, MEASURE])
   })
 
   // A file that cannot be decoded is a Replace's unreadable measure: the row still moves, with
   // its analysis cleared and no cue moved, and the DJ is told.
-  it('hands on a pair whose measure failed as unreadable', async () => {
-    const d = deps({ measure: vi.fn().mockRejectedValue(new Error('no audio')) })
-    await replaceDuplicates([PAIR], d)
-    expect(d.libraries.rekordbox).toHaveBeenCalledWith([
-      {
-        from: PAIR.from,
-        to: PAIR.to,
-        shift: { unmoved: 'unreadable' },
-        replaceAudio: { oldShiftMs: 0, newShiftMs: 0 },
+  it('hands on a measure that failed as unreadable', async () => {
+    let found: PairMeasure | undefined
+    const d = deps({
+      measure: vi.fn().mockRejectedValue(new Error('no audio')),
+      libraries: {
+        rekordbox: async (pairs) => {
+          found = await pairs[0].measure?.()
+          return ['repointed']
+        },
       },
-    ])
+    })
+    await replaceDuplicates([PAIR], d)
+    expect(found).toEqual({
+      shift: { unmoved: 'unreadable' },
+      replaceAudio: { oldShiftMs: 0, newShiftMs: 0 },
+    })
     expect(d.warn).toHaveBeenCalled()
-  })
-
-  // Decoding costs seconds a pair, for nothing when no library will move a row.
-  it('measures nothing when no library sync is on', async () => {
-    const measure = vi.fn(async () => MEASURE)
-    await replaceDuplicates([PAIR], deps({ libraries: {}, measure }))
-    expect(measure).not.toHaveBeenCalled()
   })
 
   // Measured: some Music duplicates are two entries on one file. Trashing it would take the
@@ -380,7 +394,10 @@ describe('replaceDuplicates in To review', () => {
     'leaves a moved rekordbox row in To review with %s, as a Replace does',
     async (_, shift) => {
       const review = await store()
-      await replaceDuplicates([PAIR], deps({ measure: measured(shift), review }))
+      await replaceDuplicates(
+        [PAIR],
+        deps({ libraries: { rekordbox: moving('repointed') }, measure: measured(shift), review }),
+      )
       expect(review.list()).toEqual([
         {
           newPath: PAIR.to,
@@ -396,10 +413,12 @@ describe('replaceDuplicates in To review', () => {
   )
 
   // Both copies were there: the kept row has its own cues and analysis, nothing to check.
-  // A library that still moves the row blindly says nothing a measure could vouch for.
+  // A library that still moves the row blindly says nothing a measure could vouch for, and an
+  // entry speaks only of a measure some library took.
   it.each([
-    ['rekordbox kept both rows', { rekordbox: step('replaced') }],
-    ['the library moves rows without the measure', { traktor: step('repointed') }],
+    ['rekordbox kept both rows', { rekordbox: moving('replaced') }],
+    ['the library moves rows without the measure', { traktor: moving('repointed') }],
+    ['no library took the measure', { rekordbox: step('repointed') }],
   ])('leaves nothing in To review when %s', async (_, libraries) => {
     const review = await store()
     await replaceDuplicates([PAIR], deps({ libraries, measure: measured({ moved: 0 }), review }))
@@ -411,7 +430,11 @@ describe('replaceDuplicates in To review', () => {
     const add = vi.fn(() => {
       throw new Error('disk full')
     })
-    const d = deps({ measure: measured({ moved: 0 }), review: { add } })
+    const d = deps({
+      libraries: { rekordbox: moving('repointed') },
+      measure: measured({ moved: 0 }),
+      review: { add },
+    })
     const [r] = await replaceDuplicates([PAIR], d)
     expect(add).toHaveBeenCalled()
     expect(r).toMatchObject({ rekordbox: 'repointed', fileTrashed: true })

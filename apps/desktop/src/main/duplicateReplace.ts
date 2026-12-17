@@ -41,8 +41,11 @@ export interface PairMeasure {
   replaceAudio: { oldShiftMs: number; newShiftMs: number; sampleRateHz?: number }
 }
 
-// A pair with no measure is moved as it always was: only its path changes.
-export type MeasuredPair = DuplicatePair & Partial<PairMeasure>
+// Decoding both files costs seconds, and only a writer knows, once it has read its library,
+// that it moves a pair as a Replace: it takes the measure then. However many writers take it,
+// the pair is decoded once. A pair with no measure is moved as it always was: only its path
+// changes.
+export type MeasuredPair = DuplicatePair & { measure?: () => Promise<PairMeasure> }
 
 type Library = LibraryProgram
 type LibraryStep = (pairs: MeasuredPair[]) => Promise<LibraryReplaceOutcome[]>
@@ -252,7 +255,7 @@ export function replaceDuplicates(
 ): Promise<DuplicateReplaceOutcome[]> {
   return deps.serial(async () => {
     const active = pairs.filter((p) => !p.shared)
-    const measured = await measurePairs(active, deps)
+    const { measured, taken } = lazyMeasures(active, deps)
     const byLibrary: Partial<Record<Library, LibraryReplaceOutcome[]>> = {}
     for (const library of LIBRARY_ORDER) {
       const step = deps.libraries[library]
@@ -264,7 +267,8 @@ export function replaceDuplicates(
         byLibrary[library] = active.map(() => 'failed')
       }
     }
-    for (const [index, pair] of measured.entries()) reviewPair(pair, index, byLibrary, deps)
+    for (const [index, pair] of active.entries())
+      await reviewPair(pair, taken.get(index), index, byLibrary, deps)
     const results: DuplicateReplaceOutcome[] = []
     for (const pair of pairs) {
       const result: DuplicateReplaceOutcome = {
@@ -318,40 +322,57 @@ export function replaceDuplicates(
 }
 
 // A pair that cannot be measured is what a Replace calls unreadable: its row still moves, its
-// cues stay where they are and the program analyses the kept file again.
-async function measurePairs(active: ReplacePair[], deps: ReplaceDuplicatesDeps) {
-  const measured: MeasuredPair[] = []
-  const measure = Object.values(deps.libraries).some(Boolean) ? deps.measure : undefined
-  for (const { from, to } of active) {
-    if (!measure) {
-      measured.push({ from, to })
-      continue
+// cues stay where they are and the program analyses the kept file again. One decode runs at a
+// time, so a review of many copies never starves the analyses.
+function lazyMeasures(active: ReplacePair[], deps: ReplaceDuplicatesDeps) {
+  const taken = new Map<number, Promise<PairMeasure>>()
+  let last: Promise<unknown> = Promise.resolve()
+  const measured = active.map(({ from, to }, index): MeasuredPair => {
+    const measure = deps.measure
+    if (!measure) return { from, to }
+    return {
+      from,
+      to,
+      measure: () => {
+        const known = taken.get(index)
+        if (known) return known
+        const next = last
+          .then(() => measure({ from, to }))
+          .catch((error): PairMeasure => {
+            deps.warn('library:replaceDuplicates measure failed', error)
+            return {
+              shift: { unmoved: 'unreadable' },
+              replaceAudio: { oldShiftMs: 0, newShiftMs: 0 },
+            }
+          })
+        taken.set(index, next)
+        last = next
+        return next
+      },
     }
-    const found = await measure({ from, to }).catch((error): PairMeasure => {
-      deps.warn('library:replaceDuplicates measure failed', error)
-      return { shift: { unmoved: 'unreadable' }, replaceAudio: { oldShiftMs: 0, newShiftMs: 0 } }
-    })
-    measured.push({ from, to, ...found })
-  }
-  return measured
+  })
+  return { measured, taken }
 }
 
-// The libraries have moved by then: a store that cannot be written costs the entry, not the run.
-function reviewPair(
-  pair: MeasuredPair,
+// Only a measure some library took speaks of the row it moved. The libraries have moved by
+// then: a store that cannot be written costs the entry, not the run.
+async function reviewPair(
+  pair: DuplicatePair,
+  taken: Promise<PairMeasure> | undefined,
   index: number,
   byLibrary: Partial<Record<Library, LibraryReplaceOutcome[]>>,
   deps: ReplaceDuplicatesDeps,
-): void {
+): Promise<void> {
   const moved = LIBRARY_ORDER.filter(
     (library) => MOVES_AS_REPLACE.has(library) && byLibrary[library]?.[index] === 'repointed',
   )
-  if (!deps.review || !pair.shift || moved.length === 0) return
+  if (!deps.review || !taken || moved.length === 0) return
+  const { shift } = await taken
   try {
     recordReplacement(
       deps.review,
       { replacesPath: pair.from },
-      { outputPath: pair.to, replaceShift: pair.shift },
+      { outputPath: pair.to, replaceShift: shift },
       moved,
       Date.now(),
     )

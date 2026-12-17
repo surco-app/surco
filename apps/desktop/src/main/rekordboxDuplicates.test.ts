@@ -254,6 +254,42 @@ describe('replaceRekordboxDuplicates with both copies in the collection', () => 
   })
 })
 
+// Decoding both files costs seconds a pair: only a row rekordbox moves as a Replace needs it.
+describe('replaceRekordboxDuplicates taking the measure', () => {
+  const measure = () =>
+    vi.fn(
+      async (): Promise<PairMeasure> => ({
+        shift: { moved: 0 },
+        replaceAudio: { oldShiftMs: 0, newShiftMs: 0 },
+      }),
+    )
+
+  it('measures the lone removed copy it moves', async () => {
+    dbPath = await makeDb(false)
+    const taken = measure()
+    await replaceRekordboxDuplicates(dbPath, [{ from: FROM, to: TO, measure: taken }])
+    expect(taken).toHaveBeenCalledTimes(1)
+  })
+
+  it('measures nothing when both copies are in the collection', async () => {
+    dbPath = await makeDb()
+    const taken = measure()
+    const [r] = await replaceRekordboxDuplicates(dbPath, [{ from: FROM, to: TO, measure: taken }])
+    expect(r).toEqual({ written: true, outcome: 'replaced' })
+    expect(taken).not.toHaveBeenCalled()
+  })
+
+  it('measures nothing for a copy the collection does not hold', async () => {
+    dbPath = await makeDb(false)
+    const taken = measure()
+    const [r] = await replaceRekordboxDuplicates(dbPath, [
+      { from: join(dir, 'elsewhere.aiff'), to: TO, measure: taken },
+    ])
+    expect(r).toEqual({ written: false, reason: 'no-match' })
+    expect(taken).not.toHaveBeenCalled()
+  })
+})
+
 describe('replaceRekordboxDuplicates with one copy in the collection', () => {
   // Repointing keeps the row, so its cues, playlists and history go with the kept file.
   it('repoints the removed copy at the kept file when only the removed one is there', async () => {
@@ -343,7 +379,7 @@ describe('replaceRekordboxDuplicates moving a lone removed copy like a Replace',
   })
 
   const run = (measure: PairMeasure) =>
-    replaceRekordboxDuplicates(dbPath, [{ from: FROM, to: TO, ...measure }], {
+    replaceRekordboxDuplicates(dbPath, [{ from: FROM, to: TO, measure: async () => measure }], {
       repoint: (path, list) => repointTracks(path, list, { probe }),
     })
   const row = () =>
