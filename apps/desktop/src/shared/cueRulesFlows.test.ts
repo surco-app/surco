@@ -20,6 +20,7 @@ import {
   type FlowTrack,
   findDrops,
   flowOutcome,
+  musicEndOf,
   rejectedCues,
   validWantedSet,
 } from './cueRules'
@@ -784,5 +785,22 @@ describe('the shipped flows on the example track', () => {
 
   it('places no way out on a track where nothing tells where the music ends', () => {
     expect(marks(START_AND_END, phrases, { musicEndMs: undefined })).toEqual(startAndDrops)
+  })
+})
+
+// rekordbox measured where the music ends on the bars it stored; on a track Surco analysed itself
+// those bars are Surco's guess, which may start on the wrong beat, so no way out counts from them.
+describe('musicEndOf', () => {
+  it('takes where the music ends from a reading of bars rekordbox found', () => {
+    expect(musicEndOf({ soundToMs: 9000, musicEndMs: 8000 })).toEqual({
+      soundToMs: 9000,
+      musicEndMs: 8000,
+    })
+  })
+
+  it('tells no end of the music on a track Surco analysed itself', () => {
+    expect(musicEndOf({ soundToMs: 9000, musicEndMs: 8000, ownAnalysed: true })).toEqual({
+      soundToMs: 9000,
+    })
   })
 })

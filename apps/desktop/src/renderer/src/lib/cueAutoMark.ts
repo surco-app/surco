@@ -130,7 +130,7 @@ async function acceptOne(
     strong: read.strong,
     phrases: read.phrases,
     soundFromMs: read.soundFromMs,
-    ...endOfMusic(read, heard?.words, grid),
+    ...endOfMusic(read, heard?.words, grid, !!read.ownAnalysed),
     flows: settings.cueFlows,
     lettersByTime: settings.cueLettersByTime,
     slots: cueProgramOf(target.contentId).slots,

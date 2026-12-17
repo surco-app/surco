@@ -82,14 +82,16 @@ function soundEndOf(words: ArrayLike<number>): number | undefined {
 // Where the sound ends, rekordbox tells; for the other programs Surco's own wave of the file does,
 // where a path already holds that wave. Where the music ends is always measured on the bars the
 // cues will be placed on: rekordbox measured it on the bars it stored, which a draft may have put
-// right since.
+// right since. On bars Surco only guessed, which may start on the wrong beat, there is no telling
+// which bar line it is.
 export function endOfMusic(
   read: { soundToMs?: number; durationMs?: number },
   words: ArrayLike<number> | null | undefined,
   grid: { ms: number; beat: number }[],
+  guessed: boolean,
 ): { soundToMs?: number; musicEndMs?: number } {
   const soundToMs = read.soundToMs ?? (words ? soundEndOf(words) : undefined)
-  const end = words ? musicEndMs(words, grid, read.durationMs) : undefined
+  const end = words && !guessed ? musicEndMs(words, grid, read.durationMs) : undefined
   return {
     ...(soundToMs === undefined ? {} : { soundToMs }),
     ...(end === undefined ? {} : { musicEndMs: end }),

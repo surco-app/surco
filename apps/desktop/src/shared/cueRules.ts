@@ -147,10 +147,13 @@ export function firstBeatOf(track: { beats: number[]; soundFromMs?: number }): n
   return beats.find((ms) => ms + reach >= soundFromMs) ?? beats[0]
 }
 
-export function musicEndOf(read: { soundToMs?: number; musicEndMs?: number }): {
+// On a track Surco analysed itself the bars are its guess and may start on the wrong beat, so the
+// bar line rekordbox read the music's end on is no bar line to count a way out from.
+export function musicEndOf(read: { soundToMs?: number; musicEndMs?: number; ownAnalysed?: true }): {
   soundToMs?: number
   musicEndMs?: number
 } {
+  if (read.ownAnalysed) return { soundToMs: read.soundToMs }
   return { soundToMs: read.soundToMs, musicEndMs: read.musicEndMs }
 }
 

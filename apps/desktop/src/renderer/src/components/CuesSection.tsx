@@ -863,8 +863,8 @@ function Editing({
   // analysis of another audio has a grid of that audio, which the file's wave does not fit. Only
   // the two figures reach the context, so a wave landing that changes neither keeps the context.
   const { soundToMs, musicEndMs } = useMemo(
-    () => endOfMusic(read, otherAudio ? null : words, grid),
-    [read, otherAudio, words, grid],
+    () => endOfMusic(read, otherAudio ? null : words, grid, !!provisional || !!read.ownAnalysed),
+    [read, otherAudio, words, grid, provisional],
   )
   const ctx = useMemo(
     () => ({

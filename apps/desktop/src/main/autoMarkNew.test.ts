@@ -228,6 +228,32 @@ describe('markPending', () => {
     expect(ops[0].wanted?.filter((c) => c.kind !== 0).map((c) => c.ms)).toContain(bar(148))
   })
 
+  // Surco's bars are only guessed and may start on the wrong beat, and a new track is written
+  // with no one looking: a way out counted from them could land off the phrase, so none is placed.
+  it('places no way out on an unanalysed track marked on Surco’s grid', async () => {
+    const words = Uint16Array.from([...Array(54000).fill(20 << 2), ...Array(6000).fill(0)])
+    const { deps, queue } = setup('rekordbox', {
+      read: read({ analysed: false, grid: [] }),
+      surco: { bpm: 120, grid: GRID, words },
+      activeCueFlow: START_AND_END.id,
+    })
+    await markPending('rekordbox', deps)
+    const [[ops]] = queue.enqueue.mock.calls as unknown as [[CuesOp[]]]
+    expect(ops[0].wanted?.filter((c) => c.kind !== 0 && c.ms > bar(64))).toEqual([])
+  })
+
+  it('places no way out on a track Surco analysed itself in rekordbox, whose bars it guessed', async () => {
+    const words = Uint16Array.from([...Array(54000).fill(20 << 2), ...Array(6000).fill(0)])
+    const { deps, queue, source } = setup('rekordbox', {
+      ownAnalysed: ['101'],
+      activeCueFlow: START_AND_END.id,
+    })
+    vi.mocked(source.waveDetail).mockResolvedValue(words)
+    await markPending('rekordbox', deps)
+    const [[ops]] = queue.enqueue.mock.calls as unknown as [[CuesOp[]]]
+    expect(ops[0].wanted?.filter((c) => c.kind !== 0 && c.ms > bar(64))).toEqual([])
+  })
+
   // Eternity: rekordbox's grid starts three beats before the music. Marked from the list the
   // start cue lands on the first beat that sounds, so a new track must get the same.
   it('puts the start cue of an analysed track on the first beat that sounds, as marking it from the list does', async () => {
