@@ -527,17 +527,23 @@ describe('programEditsOf', () => {
 describe('takeTargetsOf', () => {
   it('does not offer a program turned off in Settings as a destination, as the rail does not draw it', () => {
     const railSources = ['appleMusic', 'rekordbox', 'traktor'] as const
-    expect(takeTargetsOf('rekordbox', railSources)).toEqual(['traktor'])
+    expect(takeTargetsOf('rekordbox', railSources, 'darwin')).toEqual(['traktor'])
   })
 
   it('offers nothing when the program is the only one on the rail', () => {
-    expect(takeTargetsOf('rekordbox', ['rekordbox'])).toEqual([])
+    expect(takeTargetsOf('rekordbox', ['rekordbox'], 'darwin')).toEqual([])
   })
 
   it('keeps the rail order and leaves Music out, which cannot receive a library', () => {
-    expect(takeTargetsOf('traktor', ['appleMusic', 'rekordbox', 'traktor', 'serato'])).toEqual([
-      'rekordbox',
-      'serato',
-    ])
+    expect(
+      takeTargetsOf('traktor', ['appleMusic', 'rekordbox', 'traktor', 'serato'], 'darwin'),
+    ).toEqual(['rekordbox', 'serato'])
+  })
+
+  // How Serato keeps a library on Windows is not measured, so nothing is written there.
+  it('does not offer Serato as a destination on Windows, though its rail entry stays to read it', () => {
+    expect(
+      takeTargetsOf('traktor', ['rekordbox', 'traktor', 'serato', 'virtualdj'], 'win32'),
+    ).toEqual(['rekordbox', 'virtualdj'])
   })
 })

@@ -6392,7 +6392,9 @@ export default function App(): React.JSX.Element {
   })
   // Llevar a offers the other programs the rail draws. Held by its names, since the rail's
   // list is a new array whenever Settings change and the tree is memoized.
-  const takeKey = sourceProgram ? takeTargetsOf(sourceProgram, browser.sources).join(' ') : ''
+  const takeKey = sourceProgram
+    ? takeTargetsOf(sourceProgram, browser.sources, window.api.platform).join(' ')
+    : ''
   const takeTargets = useMemo(
     () => (takeKey === '' ? [] : (takeKey.split(' ') as DjProgram[])),
     [takeKey],
