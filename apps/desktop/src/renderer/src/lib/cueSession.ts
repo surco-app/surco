@@ -71,8 +71,6 @@ const playheads = new Map<string, number>()
 // full screen, and pressed again there it would fit over a grid they moved by hand. It lives
 // as long as the draft: saved or discarded, the hand-moved grid is written or gone.
 const autoGridPressed = new Map<string, { draftKey: string; pressed: boolean }>()
-// The grid Auto last left on each track. Auto asks to come first until the grid is this one. It lasts the session only, so after a restart Auto asks again.
-const autoFitted = new Map<string, EditableGrid>()
 // What Cuadrar last said on each track, and of which grid. Its own save mounts the editor anew
 // on what the program holds, and what it said is still true while that grid is the one judged.
 const autoTold = new Map<string, { grid: EditableGrid; result: GridAdjustResult }>()
@@ -269,14 +267,6 @@ export function keepAutoGridPressed(contentId: string, draftKey: string, pressed
   autoGridPressed.set(contentId, { draftKey, pressed })
 }
 
-export function autoFittedGrid(contentId: string): EditableGrid | undefined {
-  return autoFitted.get(contentId)
-}
-
-export function keepAutoFittedGrid(contentId: string, grid: EditableGrid): void {
-  autoFitted.set(contentId, grid)
-}
-
 export function autoToldOn(
   contentId: string,
 ): { grid: EditableGrid; result: GridAdjustResult } | undefined {
@@ -431,7 +421,6 @@ export function resetCueSession(): void {
   for (const reset of resets) reset()
   drafts.clear()
   autoGridPressed.clear()
-  autoFitted.clear()
   autoTold.clear()
   playheads.clear()
   focus = null

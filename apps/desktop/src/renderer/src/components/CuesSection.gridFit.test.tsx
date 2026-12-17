@@ -277,12 +277,44 @@ describe('Ajustar rejilla in the folded section', () => {
     expect(fitButton()).not.toHaveAttribute('data-needs-fix')
   })
 
-  // Not measured yet, Surco cannot tell the grid is fine: Auto still asks to come first.
-  it('asks to be pressed first while the grid is not measured yet', async () => {
-    const { gridAudit } = setup(ON_BEAT)
+  // Seven tracks opened with Cuadrar lit and nothing beside it, and a press answered there were
+  // no beats to measure. The button lights only where the reading on opening says how far off
+  // the beats the grid is, so a lit Cuadrar always says why beside it.
+  it('does not ask to be pressed where the reading on opening cannot say how far off the grid is', async () => {
+    const { gridAudit } = setup(LATE)
     gridAudit.mockImplementation(async () => null)
     await ready()
+    await waitFor(() => expect(fitButton()).toBeEnabled())
+    await waitFor(() => expect(gridAudit).toHaveBeenCalled())
+    await new Promise((r) => setTimeout(r, 50))
+    expect(fitButton()).not.toHaveAttribute('data-needs-fix')
+    expect(toldBy('cues-fit-grid')).toBe('idle')
+  })
+
+  // A grid on another tempo reads off the beats with no figure for how far, so it does not
+  // light Cuadrar either.
+  it('does not ask to be pressed where the reading on opening hears another tempo', async () => {
+    const real = vi.mocked(checkOfAudit).getMockImplementation()
+    vi.mocked(checkOfAudit).mockImplementation(() => ({ kind: 'tempo' }))
+    try {
+      setup(LATE)
+      await ready()
+      await waitFor(() => expect(fitButton()).toBeEnabled())
+      await waitFor(() => expect(checkOfAudit).toHaveBeenCalled())
+      await new Promise((r) => setTimeout(r, 50))
+      expect(fitButton()).not.toHaveAttribute('data-needs-fix')
+      expect(toldBy('cues-fit-grid')).toBe('idle')
+    } finally {
+      if (real) vi.mocked(checkOfAudit).mockImplementation(real)
+    }
+  })
+
+  it('lights only beside the words saying how far off the beats the grid is', async () => {
+    setup(LATE)
+    await ready()
     await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    expect(toldBy('cues-fit-grid')).toBe('off')
+    expect(screen.getByTestId('cues-fit-grid-slot-words')).toHaveTextContent(/46 ms/)
   })
 
   // Auto leaves a grid alone when the tempo Surco hears has nothing to do with it. The button

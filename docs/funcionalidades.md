@@ -3384,7 +3384,10 @@ fuera antes de pulsar, que está midiendo, que ya cuadra, cuánto la ha movido, 
 dos tempos, cuánto movería un cue, que pide tramos, que no hay golpes u otro audio; la frase entera
 va en el tooltip y en la descripción del botón, que se llama siempre «Cuadrar», y un aviso para
 lectores de pantalla la dice una vez cuando llega el resultado (`gridResultView`,
-`lib/gridResultView.ts`; `GridFitControl.tsx`). Con el botón apagado el hueco dice por qué, atenuado
+`lib/gridResultView.ts`; `GridFitControl.tsx`). «Cuadrar» se ilumina solo cuando la lectura
+tomada al abrir la pista dice cuántos ms va fuera, y entonces el hueco lo dice; antes también se
+iluminaba, con el hueco vacío, en pistas que la lectura no podía medir u oía en otro tempo, y al
+pulsarlo contestaba «Sin golpes». Con el botón apagado el hueco dice por qué, atenuado
 («Se cambia en Serato», «Sin analizar», «Varios tempos», «Guarda o descarta», «Aún no se puede»,
 «Sin golpes»). Donde la línea no tiene sitio para los 176 px el hueco se queda en su icono, con el
 mismo color y la frase en el tooltip, y el botón deja su icono y se queda en su palabra: a pantalla

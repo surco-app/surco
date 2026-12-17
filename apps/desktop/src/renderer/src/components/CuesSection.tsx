@@ -131,7 +131,6 @@ import {
 import { CUE_PROGRAMS, cueProgramOf, programsOfSave } from '../lib/cuePrograms'
 import { expectCueSave, forgetCueSave, onCueSaveEchoed } from '../lib/cueSaveEcho'
 import {
-  autoFittedGrid,
   autoMarkAnswered,
   autoMarkOf,
   autoToldOn,
@@ -140,7 +139,6 @@ import {
   forgetAutoMark,
   forgetDraft,
   forgetDrafts,
-  keepAutoFittedGrid,
   keepAutoGridPressed,
   keepAutoMark,
   keepAutoMarkAnswered,
@@ -1083,20 +1081,17 @@ function Editing({
     setPinned({ grid: next, pins: [...pins, at].sort((a, b) => a - b) })
   }
   const fitGridTo = (next: EditableGrid) => {
-    keepAutoFittedGrid(cue.contentId, next)
     dispatch({
       type: 'fit-grid',
       grid: next,
       beats: gridBeats(next, read.durationMs).map((b) => b.ms),
     })
   }
-  // The DJ fits the grid before marking cues or CALLs, so Auto asks to come first until the
-  // grid is the one it left. Not on a grid the check reads on the kicks: pressed there it
-  // leaves the grid as it is, and a button that asks for a press that does nothing is wrong.
-  const readsFine = gridCheck?.kind === 'measured' && !needsFix
-  const asksForAuto =
-    needsFix ||
-    (gridFit !== null && !readsFine && !sameGrid(state.grid, autoFittedGrid(cue.contentId) ?? null))
+  // Cuadrar asks to be pressed only where the check taken on opening says how far off the beats
+  // the grid is, and its slot says that figure. A grid the check could not measure lit it with
+  // nothing beside it, and the press answered there were no beats to measure.
+  const offMs = needsFix ? worstMsOf(gridCheck) : null
+  const asksForAuto = offMs !== null
   const [menu, setMenu] = useState<{ ms: number; x: number; y: number } | null>(null)
   const [markMenu, setMarkMenu] = useState<{
     key: string
@@ -2195,7 +2190,7 @@ function Editing({
       otherAudio,
       gate,
       noKicks,
-      offMs: needsFix ? worstMsOf(gridCheck) : null,
+      offMs,
     })
   // The judgement waits for a fresh reading of the grid, so the button shows it is working and
   // a second press meanwhile starts no second judgement. The verdict comes back only while the
@@ -2247,9 +2242,6 @@ function Editing({
       )
         return null
       if (verdict.kind === 'adjusted') return verdict
-      // Still the grid Auto left, or the button would go on asking for a press that changes
-      // nothing.
-      keepAutoFittedGrid(fittedOn, was)
       setAutoSaid({ contentId: fittedOn, grid: was, result: verdict })
       return verdict
     } catch (error) {
