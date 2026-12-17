@@ -137,11 +137,14 @@ export function SectionHeader({
   const toggle = (): void => {
     if (disabledReason === undefined) onToggle()
   }
+  // The status carries the button's type in both places: under the title it took the plain
+  // weight, a few px narrower, so at a width between the two it measured too wide beside the
+  // title and fitting under it, and each place sent it to the other until React gave up.
   const statusNode = status && (
     <span
       id={statusId}
       data-testid="section-status"
-      className={statusBelow ? 'mt-1 flex pl-4.5' : 'flex shrink-0 pl-2'}
+      className={`text-section font-semibold ${statusBelow ? 'mt-1 flex pl-4.5' : 'flex shrink-0 pl-2'}`}
     >
       {/* Under the title the line is held to the header's width and its marks wrap one
       under the other: two marks side by side (an amber pill and "Nicht gespeichert") ran
