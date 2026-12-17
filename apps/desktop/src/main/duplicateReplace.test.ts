@@ -412,6 +412,24 @@ describe('replaceDuplicates in To review', () => {
     },
   )
 
+  // Engine DJ moves the row by the same measure: the DJ checks the cues there too, in the one
+  // entry, since a second entry on the kept file would drop the first one's programs.
+  it.each([
+    ['Engine DJ', { engine: moving('repointed') }, ['engine']],
+    [
+      'rekordbox and Engine DJ',
+      { rekordbox: moving('repointed'), engine: moving('repointed') },
+      ['rekordbox', 'engine'],
+    ],
+  ] as const)('leaves a row %s moved in To review', async (_, libraries, pending) => {
+    const review = await store()
+    await replaceDuplicates(
+      [PAIR],
+      deps({ libraries, measure: measured({ unmoved: 'noMatch' }), review }),
+    )
+    expect(review.list()).toEqual([expect.objectContaining({ newPath: PAIR.to, pending })])
+  })
+
   // The removed file was itself a Replace still waiting for the DJ in Traktor: Traktor's row
   // moved to the kept file too, so its check follows instead of leaving To review unseen.
   it('keeps what an earlier entry of the removed file still had pending', async () => {
