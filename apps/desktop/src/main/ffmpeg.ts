@@ -2534,17 +2534,43 @@ async function readReplaced(
 // A removed duplicate's row moves to the kept copy the way a Replace moves it, so the pair
 // takes the measures a Replace takes before its rename, on the kept file in place of the temp.
 // As there, a shift that fails is unreadable and the rest is still read.
+// Copies with the same bytes are the same audio at the same spot, which the windows cannot always
+// say: a track too short for a tail window, or a loop whose beat-long rival peak sends the measure
+// to another master, would leave the cues unmoved or throw the analysis away.
 export async function measureDuplicatePair({ from, to }: DuplicatePair): Promise<PairMeasure> {
-  const shift = await measureReplaceShift(from, to).catch((err): ReplaceShift => {
-    log.warn(`duplicate shift not measured for ${basename(from)}: ${err}`)
-    return { unmoved: 'unreadable' }
-  })
+  const same = await sameBytes(from, to).catch(() => false)
+  const shift = same
+    ? { moved: 0 }
+    : await measureReplaceShift(from, to).catch((err): ReplaceShift => {
+        log.warn(`duplicate shift not measured for ${basename(from)}: ${err}`)
+        return { unmoved: 'unreadable' }
+      })
   const { oldShiftMs, newRate, codecMs } = await readReplaced(from, to, to)
   const newShiftMs = await rekordboxShiftOfFile(to, newRate ?? 44100).catch(() => 0)
   return {
     shift,
     replaceAudio: { oldShiftMs, newShiftMs, ...(newRate ? { sampleRateHz: newRate } : {}) },
     traktorCodecMs: codecMs,
+  }
+}
+
+// Read a chunk at a time: a duplicate can be a WAV of hundreds of MB on a share.
+async function sameBytes(a: string, b: string): Promise<boolean> {
+  const [sa, sb] = await Promise.all([stat(a), stat(b)])
+  if (sa.size !== sb.size) return false
+  const [fa, fb] = await Promise.all([open(a, 'r'), open(b, 'r')])
+  try {
+    const chunk = 1 << 20
+    const ba = Buffer.alloc(chunk)
+    const bb = Buffer.alloc(chunk)
+    for (let at = 0; at < sa.size; at += chunk) {
+      const [ra, rb] = await Promise.all([fa.read(ba, 0, chunk, at), fb.read(bb, 0, chunk, at)])
+      if (ra.bytesRead !== rb.bytesRead || ra.bytesRead === 0) return false
+      if (!ba.subarray(0, ra.bytesRead).equals(bb.subarray(0, rb.bytesRead))) return false
+    }
+    return true
+  } finally {
+    await Promise.all([fa.close(), fb.close()])
   }
 }
 

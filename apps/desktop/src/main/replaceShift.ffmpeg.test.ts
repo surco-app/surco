@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import ffmpegStatic from 'ffmpeg-static'
@@ -311,5 +311,53 @@ describe('measureDuplicatePair', () => {
     const measure = await measureDuplicatePair({ from: join(dir, 'gone.mp3'), to: flac })
     expect(measure.shift).toEqual({ unmoved: 'unreadable' })
     expect(measure.replaceAudio).toMatchObject({ oldShiftMs: 0, newShiftMs: 0 })
+  })
+
+  // Two copies with the same bytes are the same audio at the same spot, yet the windows found
+  // nothing to compare on a track under three minutes and a loop's beat-long rival peak sent the
+  // measure to another master: the DJ's cues were left unmoved or the analysis thrown away.
+  it('takes a byte-identical short copy as no shift without decoding it', async () => {
+    const short = join(dir, 'short.flac')
+    const twin = join(dir, 'short-twin.flac')
+    music(short, 20)
+    copyFileSync(short, twin)
+    vi.mocked(runInWorker).mockClear()
+    const measure = await measureDuplicatePair({ from: twin, to: short })
+    expect(measure.shift).toEqual({ moved: 0 })
+    expect(runInWorker).not.toHaveBeenCalled()
+  })
+
+  it('takes a byte-identical copy of a loop as no shift without decoding it', async () => {
+    const loop = join(dir, 'loop.flac')
+    const twin = join(dir, 'loop-twin.flac')
+    execFileSync(FF, [
+      '-y',
+      '-v',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      `aevalsrc='if(lt(mod(t,0.5),0.01),0.8,0)+0.2*sin(2*PI*220*t)':s=44100:d=200`,
+      loop,
+    ])
+    copyFileSync(loop, twin)
+    vi.mocked(runInWorker).mockClear()
+    const measure = await measureDuplicatePair({ from: twin, to: loop })
+    expect(measure.shift).toEqual({ moved: 0 })
+    expect(runInWorker).not.toHaveBeenCalled()
+  }, 30_000)
+
+  // The same size alone proves nothing: a WAV of another take has exactly the same length.
+  it('measures a copy of the same size whose bytes differ', async () => {
+    const wav = join(dir, 'same-size.wav')
+    const other = join(dir, 'same-size-other.wav')
+    music(wav, 20)
+    const bytes = readFileSync(wav)
+    bytes[bytes.length - 1000] ^= 0xff
+    writeFileSync(other, bytes)
+    vi.mocked(runInWorker).mockClear()
+    const measure = await measureDuplicatePair({ from: other, to: wav })
+    expect(runInWorker).toHaveBeenCalled()
+    expect(measure.shift).toEqual(await measureReplaceShift(other, wav))
   })
 })
