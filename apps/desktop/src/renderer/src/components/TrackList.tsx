@@ -1009,34 +1009,31 @@ const TrackRow = memo(function TrackRow({
       }
     />
   )
-  const fitSlot = columns && (
-    <span className="flex w-1.5 shrink-0 items-center">
-      {keyFit && (
-        <span
-          data-testid="row-key-fit"
-          data-fit={keyFit}
-          role="img"
-          aria-label={fitLabel}
-          className={`group/dot relative h-1.5 w-1.5 rounded-full ${
-            keyFit === 'fits' ? 'bg-[var(--color-good-label)]' : 'bg-[var(--color-warn-label)]'
-          }`}
-        >
-          <Tooltip label={fitLabel} align="end" scope="dot" />
-        </span>
-      )}
-    </span>
-  )
+  // Against the deck playing, the pill itself answers: the keys that mix fill green and the rest
+  // fade, so the eye lands on them at once instead of reading a dot of nearly the same
+  // brightness on every row.
   const keyPill = key && (
     <span
       data-testid="track-key"
       data-fits={fits || undefined}
-      className={`max-w-[3.5rem] shrink-0 truncate rounded px-[5px] ring-1 ring-inset ${PILL_TEXT} ${
-        fits
-          ? 'text-[var(--color-accent)] ring-[var(--color-accent)]/60'
-          : 'text-fg-dim ring-[var(--color-line-strong)]'
+      data-fit={keyFit ?? undefined}
+      role="img"
+      aria-label={keyFit ? `${key}, ${fitLabel}` : key}
+      className={`max-w-[3.5rem] shrink-0 truncate rounded px-[5px] ${PILL_TEXT} ${
+        keyFit === 'fits'
+          ? 'bg-[var(--color-good)] text-[var(--color-on-accent)]'
+          : keyFit === 'clashes'
+            ? 'text-fg-faint opacity-60'
+            : fits
+              ? 'text-[var(--color-accent)] ring-1 ring-inset ring-[var(--color-accent)]/60'
+              : 'text-fg-dim ring-1 ring-inset ring-[var(--color-line-strong)]'
       }`}
     >
-      {camelotOf(t.meta.key) === null && <Tooltip label={key} align="end" scope="dot" />}
+      {keyFit ? (
+        <Tooltip label={fitLabel} align="end" scope="dot" />
+      ) : (
+        camelotOf(t.meta.key) === null && <Tooltip label={key} align="end" scope="dot" />
+      )}
       {key}
     </span>
   )
@@ -1364,7 +1361,6 @@ const TrackRow = memo(function TrackRow({
       case 'key':
         return (
           <span key={id} data-testid="row-col-key" className="flex min-w-0 items-center gap-1 pl-1">
-            {fitSlot}
             {keyPill}
           </span>
         )

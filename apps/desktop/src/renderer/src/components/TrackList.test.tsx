@@ -1963,9 +1963,9 @@ describe('TrackList in columns', () => {
   const fitOfRows = (rows: Record<string, RowFit>): ReadonlyMap<string, RowFit> =>
     new Map(Object.entries(rows))
 
-  // The tempo shift rides beside the BPM, small and muted, and the key keeps its fit dot, both
-  // against the reference deck; the deck mark stays last.
-  it('shows the shift beside the BPM and the fit dot by the key', () => {
+  // The tempo shift rides beside the BPM, small and muted, and the key pill itself says whether it
+  // mixes, both against the reference deck; the deck mark stays last.
+  it('shows the shift beside the BPM and the fit on the key pill', () => {
     renderList(
       [
         track({ id: 'fast', meta: { bpm: '148', key: '9A' } }),
@@ -1980,10 +1980,28 @@ describe('TrackList in columns', () => {
       /^[−-]2[.,]4 ?%$/,
     )
     expect(cell(fast, 'bpm')).toHaveTextContent('148')
-    expect(within(cell(fast, 'key')).getByTestId('row-key-fit')).toHaveAttribute('data-fit', 'fits')
+    expect(within(cell(fast, 'key')).getByTestId('track-key')).toHaveAttribute('data-fit', 'fits')
     expect(within(cell(onb, 'deck')).getByTestId('row-on-b')).toHaveTextContent(
       i18n.t('player.onB'),
     )
+  })
+
+  // A DJ scanning for the next track hunts the keys that mix with the one playing. A small dot on
+  // every row, green or amber at the same brightness, made them read each row; only the fitting
+  // pills light up now, filled, and the clashing ones fade, so the eye lands on them at once.
+  it('fills the key pills that mix with the reference and fades the rest, with no dot beside', () => {
+    renderList(
+      [track({ id: 'fits', meta: { key: '9A' } }), track({ id: 'clash', meta: { key: '3B' } })],
+      null,
+      [],
+      { player: true, columns: true, reference: { key: '8A' } },
+    )
+    const [fits, clash] = screen.getAllByTestId('track-key')
+    expect(fits).toHaveAttribute('data-fit', 'fits')
+    expect(fits).toHaveAccessibleName(`9A, ${i18n.t('editor.matchingMixFits')}`)
+    expect(clash).toHaveAttribute('data-fit', 'clashes')
+    expect(clash).toHaveAccessibleName(`3B, ${i18n.t('editor.matchingMixClashes')}`)
+    expect(screen.queryByTestId('row-key-fit')).toBeNull()
   })
 
   describe('Encaje cell', () => {
@@ -2079,7 +2097,7 @@ describe('TrackList in columns', () => {
     })
 
     // With Encaje off the score, its bar and the type are not asked for, but the shift and the key
-    // dot are the DJ's read of the reference and stay.
+    // fit are the DJ's read of the reference and stay.
     it('leaves the Encaje and type cells empty when the row is unscored, keeping shift and key', () => {
       renderList([track({ id: 'a', meta: { bpm: '148', key: '8A' } })], null, [], {
         player: true,
@@ -2093,10 +2111,7 @@ describe('TrackList in columns', () => {
       expect(within(row).getByTestId('row-fit')).toBeEmptyDOMElement()
       expect(within(row).getByTestId('row-type')).toBeEmptyDOMElement()
       expect(within(cell(row, 'bpm')).getByTestId('row-tempo-shift')).toBeInTheDocument()
-      expect(within(cell(row, 'key')).getByTestId('row-key-fit')).toHaveAttribute(
-        'data-fit',
-        'fits',
-      )
+      expect(within(cell(row, 'key')).getByTestId('track-key')).toHaveAttribute('data-fit', 'fits')
     })
 
     it('draws the slots in the same cells loaded or not', () => {
