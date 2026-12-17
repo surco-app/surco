@@ -3,6 +3,7 @@ import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
+import { ALL_TRACKS_ID } from '../../../shared/allTracks'
 import type { TransferApi } from '../../../shared/transferApi'
 import type { TransferPlan, TransferRequest } from '../../../shared/transferPlan'
 import type { SourceNode } from '../../../shared/types'
@@ -104,6 +105,31 @@ describe('TransferModal choosing', () => {
     expect(screen.getByTestId('transfer-start')).toBeDisabled()
     await act(async () => answer(plan()))
     expect(screen.getByTestId('transfer-start')).toBeEnabled()
+  })
+
+  // Colección carries every playlist, so the tree never shows less than what travels: each
+  // row reads ticked and cannot be unticked while Colección is, and comes back with it off.
+  it('Colección ticked draws every playlist ticked and locked', async () => {
+    vi.useFakeTimers()
+    const all: SourceNode = { id: ALL_TRACKS_ID, name: 'Colección', kind: 'playlist', count: 900 }
+    render(
+      <TransferModal
+        request={{ from: 'traktor', to: 'rekordbox', playlistIds: [ALL_TRACKS_ID] }}
+        nodes={[all, ...NODES]}
+        onClose={vi.fn()}
+        store={createTransferStore()}
+      />,
+    )
+    await settle()
+    for (const id of ['house', 'bases', 'mak']) {
+      fireEvent.click(screen.getByLabelText('BASES', { selector: 'button' }))
+      expect(screen.getByTestId(`check-node-${id}`)).toBeChecked()
+      expect(screen.getByTestId(`check-node-${id}`)).toBeDisabled()
+      fireEvent.click(screen.getByLabelText('BASES', { selector: 'button' }))
+    }
+    fireEvent.click(screen.getByTestId(`check-node-${ALL_TRACKS_ID}`))
+    expect(screen.getByTestId('check-node-house')).not.toBeChecked()
+    expect(screen.getByTestId('check-node-house')).toBeEnabled()
   })
 
   // Nothing ticked carries nothing: there is no plan to ask for.

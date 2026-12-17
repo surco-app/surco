@@ -19,10 +19,12 @@ import { engineSmartListUuid } from '../../../shared/engineContent'
 import { MATCHING_ID } from '../../../shared/matching'
 import { RECENTLY_ADDED_ID } from '../../../shared/recentlyAdded'
 import { TO_REVIEW_ID } from '../../../shared/toReview'
+import { travellingTree } from '../../../shared/transferPlan'
 import type { PlaylistSource, SourceNode } from '../../../shared/types'
 import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import type { NewPlaylist, NewPlaylistPrefill } from '../lib/commands'
 import { MENU_SURFACE } from '../lib/floatSurface'
+import { lastInputWasKeyboard } from '../lib/inputModality'
 import { menuItems, menuStep } from '../lib/menuStep'
 import { isPendingNode, subtreeCounts, subtreeIds } from '../lib/playlistEdits'
 import { trackIdOfKey } from '../lib/playlistView'
@@ -281,6 +283,25 @@ export const SourceTree = memo(function SourceTree({
   const [takeOpen, setTakeOpen] = useState(false)
   const [takeSide, setTakeSide] = useState<'right' | 'left'>('right')
   const takeRef = useRef<HTMLDivElement>(null)
+  const takeItemRef = useRef<HTMLButtonElement>(null)
+  // Where the keyboard focus goes once the programs open or close: into them, or back to the
+  // item that opens them. After the render, as the menu's own ref focuses its first item then.
+  const takeFocus = useRef<'in' | 'back' | null>(null)
+  const openTake = (focusIn: boolean): void => {
+    if (focusIn) takeFocus.current = 'in'
+    setTakeOpen(true)
+  }
+  const closeTake = (): void => {
+    takeFocus.current = 'back'
+    setTakeOpen(false)
+  }
+  useEffect(() => {
+    const to = takeFocus.current
+    takeFocus.current = null
+    if (to === 'in' && takeOpen)
+      takeRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
+    if (to === 'back' && !takeOpen) takeItemRef.current?.focus()
+  }, [takeOpen])
   // Opened at the click, then pulled back inside the window once its size is known: from a
   // folder low in a long tree its items ran past the bottom, as the track menu's did.
   const menuRef = useRef<HTMLDivElement | null>(null)
@@ -300,6 +321,19 @@ export const SourceTree = memo(function SourceTree({
       setMenu(null)
       return
     }
+    const inTake = takeRef.current?.contains(document.activeElement) === true
+    if (inTake && (e.key === 'Escape' || e.key === 'ArrowLeft')) {
+      e.preventDefault()
+      e.stopPropagation()
+      closeTake()
+      return
+    }
+    if (e.key === 'ArrowRight' && document.activeElement === takeItemRef.current) {
+      e.preventDefault()
+      e.stopPropagation()
+      openTake(true)
+      return
+    }
     if (e.key === 'Escape') {
       e.stopPropagation()
       setMenu(null)
@@ -309,7 +343,10 @@ export const SourceTree = memo(function SourceTree({
       e.stopPropagation()
       return
     }
-    const items = menuItems(menuRef.current, '[role="menuitem"]')
+    // Inside the programs the arrows walk only them; outside, they skip them.
+    const items = menuItems(menuRef.current, '[role="menuitem"]').filter(
+      (item) => (takeRef.current?.contains(item) ?? false) === inTake,
+    )
     if (items.length === 0) return
     const idx = items.indexOf(document.activeElement as HTMLElement)
     const next = menuStep(e.key, idx, items.length)
@@ -508,10 +545,13 @@ export const SourceTree = memo(function SourceTree({
       !node.library &&
       !pendingNode
     // Surco's own views are not the DJ's sets, and a smart list or a library's own playlist
-    // cannot be rebuilt elsewhere as a fixed list (main's travels rule).
+    // cannot be rebuilt elsewhere as a fixed list (main's travels rule). A folder is worked
+    // out on the right click only: it walks the folder's whole subtree.
     const takeable =
       onTakeTo !== undefined &&
       takeTargets.length > 0 &&
+      source !== 'appleMusic' &&
+      !divider &&
       !recent &&
       !matching &&
       !review &&
@@ -619,7 +659,11 @@ export const SourceTree = memo(function SourceTree({
             onContextMenu={(e) => {
               const hideOnly = review && onHideToReview !== undefined
               const copyOnly = !menuEdit && !pasteOnly && !hideOnly
-              if (copyOnly && !copyable && !takeable) return
+              const takes =
+                takeable &&
+                (!isFolder ||
+                  flattenPlaylists(travellingTree(source, node.children ?? [], false)).length > 0)
+              if (copyOnly && !copyable && !takes) return
               e.preventDefault()
               menuOpener.current = e.currentTarget
               setTakeOpen(false)
@@ -631,7 +675,7 @@ export const SourceTree = memo(function SourceTree({
                 hideOnly,
                 copyable,
                 copyOnly,
-                takeable,
+                takeable: takes,
               })
             }}
             data-drop-target={dropOn?.id === node.id || insideHere || undefined}
@@ -987,7 +1031,7 @@ export const SourceTree = memo(function SourceTree({
             data-testid="source-tree-menu"
             onKeyDown={onMenuKeyDown}
             style={{ top: menuAt.y, left: menuAt.x }}
-            className={`${MENU_SURFACE} absolute min-w-[190px] [&>hr:first-child]:hidden [&>hr:last-child]:hidden`}
+            className={`${MENU_SURFACE} absolute min-w-[190px]`}
           >
             {menu.hideOnly ? (
               <button
@@ -1105,51 +1149,48 @@ export const SourceTree = memo(function SourceTree({
                     </button>
                   )}
                 {menu.takeable && (
-                  <>
-                    <hr className="my-1 h-px border-0 bg-[var(--color-line)]" />
-                    <div className="relative" onPointerLeave={() => setTakeOpen(false)}>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        data-testid="source-tree-take-to"
-                        aria-haspopup="menu"
-                        aria-expanded={takeOpen}
-                        onPointerEnter={() => setTakeOpen(true)}
-                        onClick={() => setTakeOpen(true)}
-                        className="block w-full rounded px-3 py-1.5 text-left text-sm hover:bg-[var(--color-hover)] aria-expanded:bg-[var(--color-hover)]"
+                  <div className="relative" onPointerLeave={() => setTakeOpen(false)}>
+                    <button
+                      ref={takeItemRef}
+                      type="button"
+                      role="menuitem"
+                      data-testid="source-tree-take-to"
+                      aria-haspopup="menu"
+                      aria-expanded={takeOpen}
+                      onPointerEnter={() => setTakeOpen(true)}
+                      onClick={() => openTake(lastInputWasKeyboard())}
+                      className="block w-full rounded px-3 py-1.5 text-left text-sm hover:bg-[var(--color-hover)] aria-expanded:bg-[var(--color-hover)]"
+                    >
+                      {`${tr('sources.menu.takeTo')} ›`}
+                    </button>
+                    {takeOpen && (
+                      <div
+                        ref={takeRef}
+                        role="menu"
+                        aria-label={tr('sources.menu.takeTo')}
+                        data-testid="source-tree-take-to-programs"
+                        className={`${MENU_SURFACE} absolute top-0 min-w-[160px] ${
+                          takeSide === 'right' ? 'left-full' : 'right-full'
+                        }`}
                       >
-                        {`${tr('sources.menu.takeTo')} ›`}
-                      </button>
-                      {takeOpen && (
-                        <div
-                          ref={takeRef}
-                          role="menu"
-                          aria-label={tr('sources.menu.takeTo')}
-                          data-testid="source-tree-take-to-programs"
-                          className={`${MENU_SURFACE} absolute top-0 min-w-[160px] ${
-                            takeSide === 'right' ? 'left-full' : 'right-full'
-                          }`}
-                        >
-                          {takeTargets.map((program) => (
-                            <button
-                              key={program}
-                              type="button"
-                              role="menuitem"
-                              data-testid={`source-tree-take-to-${program}`}
-                              onClick={() => {
-                                onTakeTo?.(menu.node, program)
-                                setMenu(null)
-                              }}
-                              className="block w-full rounded px-3 py-1.5 text-left text-sm hover:bg-[var(--color-hover)]"
-                            >
-                              {LIBRARY_NAME[program]}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                    <hr className="my-1 h-px border-0 bg-[var(--color-line)]" />
-                  </>
+                        {takeTargets.map((program) => (
+                          <button
+                            key={program}
+                            type="button"
+                            role="menuitem"
+                            data-testid={`source-tree-take-to-${program}`}
+                            onClick={() => {
+                              onTakeTo?.(menu.node, program)
+                              setMenu(null)
+                            }}
+                            className="block w-full rounded px-3 py-1.5 text-left text-sm hover:bg-[var(--color-hover)]"
+                          >
+                            {LIBRARY_NAME[program]}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 )}
                 {!menu.pasteOnly && edit?.onRename && (
                   <button

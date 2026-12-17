@@ -13,12 +13,18 @@ import {
 import type React from 'react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ALL_TRACKS_ID } from '../../../shared/allTracks'
 import type { DjProgram } from '../../../shared/djProgram'
 import type { TransferPlan, TransferRequest } from '../../../shared/transferPlan'
 import type { SourceNode } from '../../../shared/types'
 import { baseName } from '../lib/baseName'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
-import { type TransferStore, transferStore, useTransferState } from '../lib/transferStore'
+import {
+  closeTransfer,
+  type TransferStore,
+  transferStore,
+  useTransferState,
+} from '../lib/transferStore'
 import { CheckTree } from './CheckTree'
 import { ModalShell } from './ModalShell'
 
@@ -188,7 +194,7 @@ export function TransferModal({
   const [checked, setChecked] = useState<Set<string>>(
     () => new Set('playlistIds' in request ? request.playlistIds : []),
   )
-  const [undoing, setUndoing] = useState(false)
+  const undoing = state.undoing
   const [undoFailed, setUndoFailed] = useState(false)
   const tree = 'playlistIds' in request
   // Sorted, so the plan's settle key does not change with the order of the ticks.
@@ -202,7 +208,6 @@ export function TransferModal({
   const { plan, error, loading } = useTransferPlan(state.phase === 'idle' ? req : null)
   const from = state.from ?? request.from
   const to = state.to ?? request.to
-  const terminal = state.phase === 'done' || state.phase === 'failed'
 
   const start = (): void => {
     if (!req || !plan) return
@@ -221,17 +226,15 @@ export function TransferModal({
   }
   // Closing mid-restore would hide whether the way back worked.
   const close = (): void => {
-    if (undoing) return
-    if (terminal) store.dispatch({ phase: 'idle' })
-    onClose()
+    if (closeTransfer(store)) onClose()
   }
   // Cancelar while waiting and Deshacer after: main cancels what is not written yet and
   // restores the backup otherwise.
   const undo = async (): Promise<void> => {
-    setUndoing(true)
+    store.dispatch({ phase: 'undoing', on: true })
     setUndoFailed(false)
     const r = await window.api.transfer.undo().catch(() => ({ ok: false }) as const)
-    setUndoing(false)
+    store.dispatch({ phase: 'undoing', on: false })
     if (!r.ok) {
       setUndoFailed(true)
       return
@@ -449,7 +452,12 @@ export function TransferModal({
             data-testid="transfer-tree"
             className="flex min-h-0 flex-col rounded-lg bg-[var(--color-field)] px-3 py-2"
           >
-            <CheckTree nodes={nodes} checked={checked} onChange={setChecked} />
+            <CheckTree
+              nodes={nodes}
+              checked={checked}
+              onChange={setChecked}
+              wholeId={ALL_TRACKS_ID}
+            />
           </div>
           <div className="flex min-h-0 flex-col">{body}</div>
         </div>

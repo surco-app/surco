@@ -2192,6 +2192,7 @@ describe('an empty folder', () => {
 describe('Llevar a', () => {
   const ALL: SourceNode = { id: ALL_TRACKS_ID, name: 'Colección', kind: 'playlist', count: 900 }
   const SMART: SourceNode = { id: 'smart', name: 'Peak', kind: 'playlist', count: 12, smart: true }
+  const SMART_IN: SourceNode = { id: 's2', name: 'Fresh', kind: 'playlist', count: 2, smart: true }
   const REVIEW: SourceNode = { id: TO_REVIEW_ID, name: 'To review', kind: 'playlist', count: 3 }
 
   function setupTake(takeTargets: ('rekordbox' | 'engine' | 'serato')[], editable = false) {
@@ -2253,6 +2254,65 @@ describe('Llevar a', () => {
     fireEvent.keyDown(screen.getByTestId('source-tree-menu'), { key: 'Escape' })
     fireEvent.contextMenu(screen.getByTestId(`source-node-${TO_REVIEW_ID}`))
     expect(screen.queryByTestId('source-tree-take-to')).not.toBeInTheDocument()
+  })
+
+  // A keyboard user reaches the programs and backs out of them without losing the menu.
+  it('walks into the programs and back out with the keyboard', () => {
+    setupTake(['rekordbox', 'engine'])
+    fireEvent.contextMenu(screen.getByTestId('source-node-house'))
+    const menu = screen.getByTestId('source-tree-menu')
+    const item = screen.getByTestId('source-tree-take-to')
+    item.focus()
+    fireEvent.keyDown(menu, { key: 'ArrowRight' })
+    expect(screen.getByTestId('source-tree-take-to-rekordbox')).toHaveFocus()
+    fireEvent.keyDown(menu, { key: 'ArrowDown' })
+    expect(screen.getByTestId('source-tree-take-to-engine')).toHaveFocus()
+    fireEvent.keyDown(menu, { key: 'ArrowDown' })
+    expect(screen.getByTestId('source-tree-take-to-rekordbox')).toHaveFocus()
+    fireEvent.keyDown(menu, { key: 'Escape' })
+    expect(screen.queryByTestId('source-tree-take-to-programs')).not.toBeInTheDocument()
+    expect(screen.getByTestId('source-tree-take-to')).toHaveFocus()
+    fireEvent.keyDown(menu, { key: 'ArrowRight' })
+    fireEvent.keyDown(menu, { key: 'ArrowLeft' })
+    expect(screen.queryByTestId('source-tree-take-to-programs')).not.toBeInTheDocument()
+    expect(screen.getByTestId('source-tree-take-to')).toHaveFocus()
+    expect(screen.getByTestId('source-tree-menu')).toBeInTheDocument()
+  })
+
+  // A separator, or a folder holding nothing that can travel, has nothing to take.
+  it('offers no Llevar a on a separator or a folder with nothing that travels', () => {
+    render(
+      <SourceTree
+        width={236}
+        title="rekordbox"
+        source="rekordbox"
+        nodes={[
+          { id: 'sep', name: '---', kind: 'playlist', count: 0 },
+          {
+            id: 'auto',
+            name: 'Auto',
+            kind: 'folder',
+            count: 1,
+            children: [SMART_IN],
+          },
+          { id: 'house', name: 'House', kind: 'playlist', count: 32 },
+        ]}
+        failed={false}
+        selectedId={null}
+        onSelect={vi.fn()}
+        onTakeTo={vi.fn()}
+        takeTargets={['traktor']}
+        onCopyTracklist={vi.fn()}
+      />,
+    )
+    for (const id of ['sep', 'auto']) {
+      fireEvent.contextMenu(screen.getByTestId(`source-node-${id}`))
+      expect(screen.queryByTestId('source-tree-take-to')).not.toBeInTheDocument()
+      const menu = screen.queryByTestId('source-tree-menu')
+      if (menu) fireEvent.keyDown(menu, { key: 'Escape' })
+    }
+    fireEvent.contextMenu(screen.getByTestId('source-node-house'))
+    expect(screen.getByTestId('source-tree-take-to')).toBeInTheDocument()
   })
 
   // With no other program on this machine there is nowhere to take anything.

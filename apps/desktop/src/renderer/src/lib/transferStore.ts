@@ -13,6 +13,8 @@ export interface TransferState {
   tracks: number
   done: TransferDone | null
   reason: string | null
+  // Here rather than in the modal, so App's Escape refuses to close it as the modal does.
+  undoing: boolean
 }
 
 // main sends no reading event: the modal marks it while start plans again.
@@ -20,6 +22,7 @@ export type TransferAction =
   | TransferEvent
   | { phase: 'reading'; from: DjProgram; to: DjProgram; tracks: number }
   | { phase: 'idle' }
+  | { phase: 'undoing'; on: boolean }
 
 const IDLE_TRANSFER: TransferState = {
   phase: 'idle',
@@ -28,6 +31,7 @@ const IDLE_TRANSFER: TransferState = {
   tracks: 0,
   done: null,
   reason: null,
+  undoing: false,
 }
 
 function transferReducer(s: TransferState, a: TransferAction): TransferState {
@@ -43,6 +47,8 @@ function transferReducer(s: TransferState, a: TransferAction): TransferState {
       return { ...s, phase: 'done', to: a.to, done: a }
     case 'failed':
       return { ...s, phase: 'failed', reason: a.reason }
+    case 'undoing':
+      return { ...s, undoing: a.on }
   }
 }
 
@@ -75,6 +81,16 @@ export function useTransferState<T>(
   store: TransferStore = transferStore,
 ): T {
   return useSyncExternalStore(store.subscribe, () => selector(store.getState()))
+}
+
+// The one way the modal closes, from its buttons, its backdrop or App's Escape. Closing
+// mid-restore would hide whether the way back worked; a finished transfer was already shown,
+// so the next opening starts at the choice.
+export function closeTransfer(store: TransferStore = transferStore): boolean {
+  const s = store.getState()
+  if (s.undoing) return false
+  if (s.phase === 'done' || s.phase === 'failed') store.dispatch({ phase: 'idle' })
+  return true
 }
 
 export function connectTransferFeed(store: TransferStore = transferStore): () => void {

@@ -75,6 +75,7 @@ import { createQueryClient } from './lib/queryClient'
 import { clearDraggedRows, draggedRows, TREE_NODE_TYPE } from './lib/reorderDrag'
 import { offerShortcutUndo, takeShortcutUndo } from './lib/shortcutUndo'
 import { formatCount } from './lib/stats'
+import { transferStore } from './lib/transferStore'
 import { EMPTY_FILTER } from './lib/triage'
 import { usbExportStore } from './lib/usbExportStore'
 import {
@@ -2547,6 +2548,56 @@ describe('App Traktor cues', () => {
         paths: ['/m/a.wav', '/m/b.wav'],
       }),
     )
+    fireEvent.click(screen.getByTestId('transfer-backdrop'))
+    await waitFor(() => expect(screen.queryByTestId('transfer-modal')).not.toBeInTheDocument())
+
+    // The player reuses the list for loading decks: taking tracks elsewhere is Lista's job.
+    fireEvent.click(screen.getByTestId('player-switch-player'))
+    fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+    expect(await screen.findByTestId('track-menu-load-a')).toBeInTheDocument()
+    expect(screen.queryByTestId('track-menu-take-to')).not.toBeInTheDocument()
+  })
+
+  // Closing mid-restore would hide whether the way back worked, and Escape reaches App, not
+  // the modal: it must hold as the modal's own Cerrar does.
+  it('keeps the transfer open on Escape while its undo runs', async () => {
+    const undo = vi.fn<Api['transfer']['undo']>(() => new Promise(() => {}))
+    openTraktor({
+      transfer: {
+        plan: vi.fn<Api['transfer']['plan']>().mockResolvedValue({ error: 'unavailable' }),
+        start: vi.fn(),
+        undo,
+        onEvent: () => () => {},
+      },
+      dj: djReads({
+        rekordbox: { available: vi.fn<ProgramReads['available']>().mockResolvedValue(true) },
+      }),
+    })
+    transferStore.dispatch({ phase: 'reading', from: 'traktor', to: 'rekordbox', tracks: 2 })
+    transferStore.dispatch({
+      phase: 'done',
+      to: 'rekordbox',
+      tracks: 2,
+      playlists: 1,
+      notFound: [],
+      refused: [],
+      refusedPlaylists: [],
+    })
+    try {
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('source-rail-traktor'))
+      fireEvent.contextMenu(await screen.findByTestId('source-node-u1'))
+      fireEvent.click(screen.getByTestId('source-tree-take-to'))
+      fireEvent.click(screen.getByTestId('source-tree-take-to-rekordbox'))
+      fireEvent.click(await screen.findByTestId('transfer-undo'))
+      expect(undo).toHaveBeenCalled()
+      fireEvent.keyDown(window, { key: 'Escape' })
+      await act(async () => {})
+      expect(screen.getByTestId('transfer-modal')).toBeInTheDocument()
+      expect(transferStore.getState().phase).toBe('done')
+    } finally {
+      transferStore.dispatch({ phase: 'idle' })
+    }
   })
 
   it('offers no playlist editing in Traktor without a confirmed collection', async () => {

@@ -42,10 +42,14 @@ export function CheckTree({
   nodes,
   checked,
   onChange,
+  wholeId,
 }: {
   nodes: SourceNode[]
   checked: ReadonlySet<string>
   onChange: (next: Set<string>) => void
+  // A row that stands for every other one: while it is ticked the rest read ticked and
+  // cannot be unticked, so the tree never shows less than what goes.
+  wholeId?: string
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const [query, setQuery] = useState('')
@@ -95,7 +99,14 @@ export function CheckTree({
         </li>
       )
     const isFolder = hasFamily(node)
-    const state = isFolder ? folderState(node, checked) : checked.has(node.id) ? 'all' : 'none'
+    const covered = wholeId !== undefined && node.id !== wholeId && checked.has(wholeId)
+    const state = covered
+      ? 'all'
+      : isFolder
+        ? folderState(node, checked)
+        : checked.has(node.id)
+          ? 'all'
+          : 'none'
     const open = opened.has(node.id)
     const Chevron = open ? ChevronDown : ChevronRight
     return (
@@ -130,6 +141,7 @@ export function CheckTree({
             data-testid={`check-node-${node.id}`}
             aria-label={tr('usbExport.choose.tick', { name: node.name })}
             checked={state === 'all'}
+            disabled={covered}
             ref={(el) => {
               if (el) el.indeterminate = state === 'some'
             }}

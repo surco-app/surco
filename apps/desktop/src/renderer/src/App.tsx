@@ -87,6 +87,7 @@ import type {
 import { WINDOW_MIN_SIZE } from '../../shared/windowSize'
 import { LiveActivityPanel } from './components/ActivityPanel'
 import { BatchRun } from './components/BatchRun'
+import { playlistIdsUnder } from './components/CheckTree'
 import { Confetti } from './components/Confetti'
 import { DjCloseConfirm } from './components/DjCloseConfirm'
 import { EmptyDisc } from './components/EmptyDisc'
@@ -401,7 +402,7 @@ import { ToastProvider, type ToastReporter } from './lib/toastContext'
 import { dismissToast, dismissToastByExpiry, dismissToastByUser, pushToast } from './lib/toastQueue'
 import { replacedEntryOf, shiftShownIn } from './lib/toReview'
 import { tracklistText } from './lib/tracklistText'
-import { connectTransferFeed, transferStore } from './lib/transferStore'
+import { closeTransfer, connectTransferFeed } from './lib/transferStore'
 import { latestBackupByPath } from './lib/trashView'
 import {
   AUTO_MARK_FILTERS,
@@ -1693,11 +1694,6 @@ export default function App(): React.JSX.Element {
   // main goes on reporting.
   useEffect(() => connectTransferFeed(), [])
   const [transferModal, setTransferModal] = useState<TransferOpening | null>(null)
-  const closeTransfer = useCallback(() => {
-    const { phase } = transferStore.getState()
-    if (phase === 'done' || phase === 'failed') transferStore.dispatch({ phase: 'idle' })
-    setTransferModal(null)
-  }, [])
   const usbPhase = useUsbExportState((s) => s.phase)
   const usbRunning = useUsbExportState(isRunning)
   const [usbModal, setUsbModal] = useState<UsbOpening | null>(null)
@@ -6404,12 +6400,11 @@ export default function App(): React.JSX.Element {
         (n) => n.id !== RECENTLY_ADDED_ID && n.id !== TO_REVIEW_ID && n.id !== MATCHING_ID,
       ),
     )
-    const playlistIds =
-      node.kind === 'folder'
-        ? flattenPlaylists(nodes)
-            .filter((h) => h.folderIds.includes(node.id))
-            .map((h) => h.node.id)
-        : [node.id]
+    const travelling = (of: SourceNode[]): SourceNode | undefined =>
+      of.find((n) => n.id === node.id) ??
+      of.map((n) => travelling(n.children ?? [])).find((n) => n !== undefined)
+    const folder = node.kind === 'folder' ? travelling(nodes) : undefined
+    const playlistIds = folder ? playlistIdsUnder(folder) : [node.id]
     setTransferModal({ request: { from: sourceProgram, to, playlistIds }, nodes })
   })
   // The right-clicked row acts with the selection it belongs to through App's existing
@@ -6526,7 +6521,7 @@ export default function App(): React.JSX.Element {
           onOpenBackup={onOpenBackup}
           playlist={trackMenuPlaylist(menu.track, menu.rowKey)}
           takeTo={
-            sourceProgram
+            sourceProgram && !inPlayer
               ? {
                   targets: takeTargets,
                   onTake: (to) =>
@@ -7119,7 +7114,7 @@ export default function App(): React.JSX.Element {
       return
     }
     if (transferModal) {
-      closeTransfer()
+      if (closeTransfer()) setTransferModal(null)
       return
     }
     if (pasteTracklist) {
