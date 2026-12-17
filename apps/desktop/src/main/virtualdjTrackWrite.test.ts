@@ -17,9 +17,15 @@ import type { CuesOp, EditOp, TagsOp, TrackOp } from './rekordboxQueueOps'
 import { applyVirtualdjBatch } from './virtualdjBatch'
 import { virtualdjCueRows } from './virtualdjCueSource'
 import { parseVirtualdjDatabase } from './virtualdjDatabase'
+import { withVirtualdjSongAdded } from './virtualdjDatabaseWrite'
 import { readVirtualdjLibrary, virtualdjLibraryRoots, virtualdjPlaylist } from './virtualdjLibrary'
 import { virtualdjEditFiles } from './virtualdjListsWrite'
 import { virtualdjLibraryHas, virtualdjRootFor } from './virtualdjTrackWrite'
+
+vi.mock('./virtualdjDatabase', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./virtualdjDatabase')>()
+  return { ...real, parseVirtualdjDatabase: vi.fn(real.parseVirtualdjDatabase) }
+})
 
 const fixture = join(__dirname, 'virtualdjFixtures')
 const FIXTURE_XML = readFileSync(join(fixture, 'database.xml'), 'utf8')
@@ -164,6 +170,49 @@ describe('applyVirtualdjBatch with a converted track', () => {
     })
     expect(lib.list('Surco prueba')).not.toContain('/Music/Serato Pruebas/Pray.mp3')
     expect(lib.list('Carpeta/Dentro')).toEqual(['/Music/Serato Pruebas/Pray.mp3'])
+  })
+
+  // A transfer adds thousands of tracks in one batch: reading the whole database again for
+  // each one made 8.000 take a minute and a half.
+  it('reads the database the same number of times for forty new tracks as for two', async () => {
+    const parses = async (count: number): Promise<number> => {
+      const lib = library()
+      const ops = Array.from({ length: count }, (_, i) =>
+        added(lib.track(`new ${i}.flac`), { id: `op${i}` }),
+      )
+      vi.mocked(parseVirtualdjDatabase).mockClear()
+      await applyVirtualdjBatch(ops, lib.deps)
+      return vi.mocked(parseVirtualdjDatabase).mock.calls.length
+    }
+    expect(await parses(40)).toBe(await parses(2))
+  })
+
+  it('lets the rest of the app run between groups of tracks, and still writes them all at once', async () => {
+    const lib = library()
+    const ops = Array.from({ length: 250 }, (_, i) =>
+      added(lib.track(`new ${i}.flac`), { id: `op${i}` }),
+    )
+    const pause = vi.fn(async () => {})
+    const result = await applyVirtualdjBatch(ops, { ...lib.deps, pause })
+    expect(result.ok && result.outcomes.every((o) => o.applied)).toBe(true)
+    expect(
+      parseVirtualdjDatabase(lib.database()).filter((s) => /new \d+/.test(s.path)),
+    ).toHaveLength(250)
+    expect(pause).toHaveBeenCalledTimes(2)
+  })
+
+  it('adds a batch of new files exactly as it adds them one at a time, a file named twice only once', async () => {
+    const lib = library()
+    const files = [lib.track('x.flac'), lib.track('y.flac')]
+    const ops = [...files, files[0]].map((file, i) => added(file, { id: `op${i}` }))
+    const result = await applyVirtualdjBatch(ops, lib.deps)
+    const song = (path: string) => ({ path, size: 5, ...META, genre: 'House' })
+    const oneByOne = files.reduce(
+      (xml, path) => withVirtualdjSongAdded(xml, song(path)) ?? xml,
+      FIXTURE_XML,
+    )
+    expect(lib.database()).toBe(oneByOne)
+    expect(result.ok && result.outcomes.every((o) => o.applied)).toBe(true)
   })
 
   it('does not add a second <Song> for a file the database already has', async () => {

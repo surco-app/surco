@@ -7,6 +7,7 @@ import { applyVirtualdjTags, applyVirtualdjTrack } from './virtualdjTrackWrite'
 type Deps = VirtualdjCommitDeps & {
   ensureClosed: () => Promise<boolean>
   stillQueued?: (id: string) => boolean
+  pause?: () => Promise<void>
 }
 
 const withLists = (op: QueueOp, placed: OpOutcome | undefined): op is TrackOp =>
