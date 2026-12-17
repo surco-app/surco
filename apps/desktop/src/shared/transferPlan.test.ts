@@ -153,6 +153,19 @@ describe('planTransfer', () => {
     expect(plan.counts.tracks).toBe(0)
   })
 
+  // A file the source holds twice has no one cue set to read; telling the DJ it was not
+  // found would send him looking for a file that is right there.
+  it('a file held twice with no cues read is listed as ambiguous, not missing', () => {
+    const plan = planTransfer(
+      input({
+        tracks: [track('/m/a.mp3', { cues: null, leadFrom: null, leadTo: null })],
+        ambiguous: new Set(['/m/a.mp3']),
+      }),
+    )
+    expect(plan.warnings.ambiguous).toEqual(['/m/a.mp3'])
+    expect(plan.warnings.missing).toEqual([])
+  })
+
   it('a missing file is listed and not planned', () => {
     const plan = planTransfer(
       input({ tracks: [track('/m/gone.mp3', { cues: null, leadFrom: null, leadTo: null })] }),

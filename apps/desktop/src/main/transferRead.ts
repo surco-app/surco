@@ -1,0 +1,154 @@
+import { ALL_TRACKS_ID } from '../shared/allTracks'
+import type { DjReadMain } from '../shared/djApi'
+import type { DjProgram } from '../shared/djProgram'
+import { TRAKTOR_BUILT_IN } from '../shared/traktorContent'
+import {
+  planTransfer,
+  type TransferInput,
+  type TransferPlan,
+  type TransferPlaylist,
+  type TransferRequest,
+  type TransferSourceTrack,
+} from '../shared/transferPlan'
+import type { SourceNode } from '../shared/types'
+import type { CueReader } from './cueSource'
+import type { TracksIn } from './libraryFileUse'
+
+export interface TransferReadDeps {
+  read: Record<DjProgram, Pick<DjReadMain, 'tree' | 'playlist'>>
+  cues: Record<DjProgram, Pick<CueReader, 'trackCues'>>
+  tracksIn: (program: DjProgram, paths: string[]) => Promise<TracksIn>
+  pathKey: (path: string) => string
+  leadOf: (program: DjProgram, file: string) => Promise<number | null>
+  stat: (path: string) => Promise<unknown>
+}
+
+const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
+
+// Smart lists are rules of their program, and Traktor's built-ins (HISTORY, Preparation,
+// _LOOPS, _RECORDINGS) are its own, so neither is rebuilt elsewhere as a fixed list.
+function travels(program: DjProgram, node: SourceNode, atRoot: boolean): boolean {
+  if (node.smart || node.unsupported) return false
+  return !(program === 'traktor' && atRoot && TRAKTOR_BUILT_IN.has(node.name))
+}
+
+function playlistsIn(
+  program: DjProgram,
+  nodes: SourceNode[],
+  wanted: (id: string) => boolean,
+  parents: string[] = [],
+  selected = false,
+): { id: string; path: string[] }[] {
+  return nodes.flatMap((node) => {
+    if (!travels(program, node, parents.length === 0)) return []
+    const path = [...parents, node.name]
+    const chosen = selected || wanted(node.id)
+    if (node.kind === 'folder')
+      return playlistsIn(program, node.children ?? [], wanted, path, chosen)
+    return chosen ? [{ id: node.id, path }] : []
+  })
+}
+
+async function pathsOf(read: Pick<DjReadMain, 'playlist'>, id: string): Promise<string[]> {
+  const entries = await read.playlist(id)
+  return entries.flatMap((e) => (e.path && !e.separator ? [e.path] : []))
+}
+
+async function selection(
+  req: TransferRequest,
+  read: Pick<DjReadMain, 'tree' | 'playlist'>,
+): Promise<{ tracks: string[]; playlists: TransferPlaylist[] }> {
+  if ('paths' in req) return { tracks: req.paths, playlists: [] }
+  const all = req.playlistIds.includes(ALL_TRACKS_ID)
+  const ids = new Set(req.playlistIds)
+  const picked = playlistsIn(req.from, await read.tree(), (id) => all || ids.has(id))
+  const playlists: TransferPlaylist[] = []
+  for (const { id, path } of picked) {
+    playlists.push({ path, tracks: await pathsOf(read, id) })
+    await nextTurn()
+  }
+  const tracks = all ? await pathsOf(read, ALL_TRACKS_ID) : playlists.flatMap((p) => p.tracks)
+  return { tracks: [...new Set(tracks)], playlists }
+}
+
+function playlistPaths(nodes: SourceNode[], parents: string[] = []): string[] {
+  return nodes.flatMap((node) => {
+    const path = [...parents, node.name]
+    if (node.kind === 'folder') return playlistPaths(node.children ?? [], path)
+    return node.smart || node.unsupported ? [] : [path.join('\u0000')]
+  })
+}
+
+// Serato's and VirtualDJ's lookups answer the first row holding a file, so a file they hold
+// twice only shows by counting every path they hold.
+async function heldTwice(
+  to: DjProgram,
+  deps: TransferReadDeps,
+  paths: string[],
+): Promise<Set<string>> {
+  if (to !== 'serato' && to !== 'virtualdj') return new Set()
+  const rows = new Map<string, number>()
+  for (const path of await pathsOf(deps.read[to], ALL_TRACKS_ID)) {
+    const key = deps.pathKey(path)
+    rows.set(key, (rows.get(key) ?? 0) + 1)
+  }
+  await nextTurn()
+  return new Set(paths.filter((path) => (rows.get(deps.pathKey(path)) ?? 0) > 1))
+}
+
+export async function readTransfer(
+  req: TransferRequest,
+  deps: TransferReadDeps,
+): Promise<TransferPlan> {
+  const { from, to } = req
+  const { tracks: paths, playlists } = await selection(req, deps.read[from])
+  const onDisk: string[] = []
+  for (const path of paths) {
+    await deps.stat(path).then(
+      () => onDisk.push(path),
+      () => {},
+    )
+    await nextTurn()
+  }
+  const source = await deps.tracksIn(from, onDisk)
+  const destination = await deps.tracksIn(to, onDisk)
+  // A file the source holds twice has two cue sets and no way to tell which one the DJ means.
+  const ambiguous = new Set([
+    ...source.ambiguous,
+    ...destination.ambiguous,
+    ...(await heldTwice(to, deps, onDisk)),
+  ])
+  const tracks: TransferSourceTrack[] = []
+  const inDestination: TransferInput['inDestination'] = new Map()
+  for (const path of paths) {
+    const sourceId = source.found.get(path)
+    const cues = sourceId ? await deps.cues[from].trackCues(sourceId) : null
+    const writes = cues !== null && !ambiguous.has(path)
+    tracks.push({
+      path,
+      cues,
+      leadFrom: writes ? await deps.leadOf(from, path) : null,
+      leadTo: writes ? await deps.leadOf(to, path) : null,
+    })
+    const contentId = destination.found.get(path)
+    if (writes && contentId) {
+      const there = await deps.cues[to].trackCues(contentId)
+      if (!there) throw new Error(`${to} cues unreadable: ${contentId}`)
+      inDestination.set(path, {
+        contentId,
+        fingerprint: there.fingerprint,
+        gridFingerprint: there.gridFingerprint,
+      })
+    }
+    await nextTurn()
+  }
+  return planTransfer({
+    from,
+    to,
+    tracks,
+    playlists,
+    inDestination,
+    ambiguous,
+    existingPlaylists: new Set(playlistPaths(await deps.read[to].tree())),
+  })
+}

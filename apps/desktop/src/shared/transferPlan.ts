@@ -4,6 +4,11 @@ import type { DjProgram } from './djProgram'
 import { type EditableGrid, editableGridOf, SAME_CLOCK_FILE } from './gridEdit'
 import type { TrackCueRow, TrackCues } from './types'
 
+// ALL_TRACKS_ID among playlistIds is the whole collection and every playlist.
+export type TransferRequest =
+  | { from: DjProgram; to: DjProgram; playlistIds: string[] }
+  | { from: DjProgram; to: DjProgram; paths: string[] }
+
 export interface TransferSourceTrack {
   path: string
   cues: TrackCues | null
@@ -107,12 +112,12 @@ export function planTransfer(input: TransferInput): TransferPlan {
   for (const source of input.tracks) {
     if (seen.has(source.path)) continue
     seen.add(source.path)
-    if (!source.cues) {
-      plan.warnings.missing.push(source.path)
-      continue
-    }
     if (input.ambiguous.has(source.path)) {
       plan.warnings.ambiguous.push(source.path)
+      continue
+    }
+    if (!source.cues) {
+      plan.warnings.missing.push(source.path)
       continue
     }
     if (source.leadFrom === null || source.leadTo === null) throw new Error('unmeasured-clock')
