@@ -86,7 +86,7 @@ const GRID_RECIPES: Recipe[] = [
     knownGap: {
       grid:
         'The audit settles the half beat of its windows by run (src/main/beatGrid.ts:488, ' +
-        'src/shared/halfBeat.ts:78), and with every line on the offbeat no run on the own ' +
+        'src/shared/halfBeat.ts:90), and with every line on the offbeat no run on the own ' +
         'half is left to tell a jump from, so every window folds back by half a beat, lines ' +
         'on the offbeat read 1.7 ms from the kick, the check says fine and Auto leaves the ' +
         'grid half a beat off.',

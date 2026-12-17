@@ -77,30 +77,87 @@ describe('settleHalves', () => {
     expect(settled.slice(38)).toEqual(repeat(3, 20))
   })
 
-  // Music After Death: after the jump the detector heard the hats for twenty beats, a stretch
-  // long enough to count as a side. Taken as the side before the rest of the jumped part, it sat
-  // level with it and folded two minutes of kicks onto the hats.
-  it("settles a hat stretch at the run's folded level with the run when it is shorter than the run on either side", () => {
-    const ds = [...repeat(20, 20), ...repeat(252, 9), ...repeat(3, 5), ...repeat(252, 30)]
-    const settled = settleHalves(series(ds), P)
+  // Music After Death: the kicks came back across a pause on the other half, then the detector
+  // heard the hats for twenty beats, a stretch long enough to count as a side. Taken as the side
+  // before the rest of the jumped part, it sat level with it and folded two minutes of kicks
+  // onto the hats.
+  it("settles a hat stretch at the run's folded level with the jumped run that came back across a pause", () => {
+    const after = [...repeat(252, 9), ...repeat(3, 5), ...repeat(252, 30)]
+    const readings = [
+      ...repeat(20, 20).map((d, i) => at(i, d)),
+      ...after.map((d, i) => at(32 + i, d)),
+    ]
+    const settled = settleHalves(readings, P)
     expect(settled.slice(20)).toEqual([...repeat(252, 9), ...repeat(253, 5), ...repeat(252, 30)])
     expect(settled.slice(0, 20)).toEqual(repeat(20, 20))
   })
 
-  // The same stretch of kicks between two hat stretches longer than it is the music the hats
-  // confuse: it keeps its own half and the hats around it fold onto it.
+  // A stretch on the own half as long as a jump weighs as a part of its own even after a pause:
+  // the hats around it fold onto it, as they did before hat stretches were joined at all.
+  it('keeps a stretch of 56 beats on its own half after a pause, though the runs around it are longer', () => {
+    const after = [...repeat(252, 30), ...repeat(3, 15), ...repeat(252, 30)]
+    const readings = [
+      ...repeat(20, 20).map((d, i) => at(i, d)),
+      ...after.map((d, i) => at(32 + i, d)),
+    ]
+    expect(settleHalves(readings, P).slice(20)).toEqual([
+      ...repeat(2, 30),
+      ...repeat(3, 15),
+      ...repeat(2, 30),
+    ])
+  })
+
+  // The kicks between two hat stretches longer than them are the music the hats confuse: they
+  // keep their own half and the hats fold onto them, though the parts around sit 20 ms off.
   it('keeps a stretch on its own half when the runs on the other half around it are shorter', () => {
     const ds = [
-      ...repeat(3, 20),
+      ...repeat(20, 20),
       ...repeat(252, 4),
       ...repeat(3, 15),
       ...repeat(252, 4),
-      ...repeat(3, 20),
+      ...repeat(20, 20),
     ]
     const settled = settleHalves(series(ds), P)
     expect(settled).toEqual(
-      repeat(3, 20).concat(repeat(2, 4), repeat(3, 15), repeat(2, 4), repeat(3, 20)),
+      repeat(20, 20).concat(repeat(2, 4), repeat(3, 15), repeat(2, 4), repeat(20, 20)),
     )
+  })
+
+  // The owner's rule: a detector on the off-beat for a stretch at the kicks' folded level still
+  // reads on the line (Onirik heard the off-beat in 46 of 50 windows). Kicks heard between two
+  // longer hat stretches, with no pause where the music could have jumped, are the kicks, even
+  // when the parts around sit more than SAME_LEVEL_MS off; joined to the hats, a right grid read
+  // half a beat off and Auto moved it.
+  it('keeps kicks between two longer hat stretches on their own half when nothing paused', () => {
+    for (const kicks of [18, 12]) {
+      const ds = [...repeat(12, 30), ...repeat(250, 25), ...repeat(0, kicks), ...repeat(250, 25)]
+      const settled = settleHalves(series(ds), P)
+      expect(settled.slice(55, 55 + kicks), `${kicks} readings of kicks`).toEqual(repeat(0, kicks))
+      expect(settled.slice(55 + kicks), `${kicks} readings of kicks`).toEqual(repeat(0, 25))
+    }
+  })
+
+  it('keeps an outro on the kicks after hats either side of a stretch of kicks', () => {
+    const ds = [
+      ...repeat(15, 20),
+      ...repeat(250, 20),
+      ...repeat(0, 15),
+      ...repeat(250, 20),
+      ...repeat(15, 20),
+    ]
+    const settled = settleHalves(series(ds), P)
+    expect(settled).toEqual(
+      repeat(15, 20).concat(repeat(0, 20), repeat(0, 15), repeat(0, 20), repeat(15, 20)),
+    )
+  })
+
+  // A jump held exactly the 56 beats of eight check windows counts, whatever the float error of
+  // a period that is not a whole number of ms.
+  it('keeps a jumped run of exactly 56 beats raw at a tempo whose period is not whole', () => {
+    const period = 60000 / 151
+    const ds = [...repeat(3, 20), ...repeat(180, 15), ...repeat(3, 20)]
+    const readings = ds.map((d, i) => ({ ms: i * 4 * period, d }))
+    expect(settleHalves(readings, period).slice(20, 35)).toEqual(repeat(180, 15))
   })
 
   // A short stretch back on the kicks' own level is the music, not the hat: it still parts the

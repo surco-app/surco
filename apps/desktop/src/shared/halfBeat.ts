@@ -31,15 +31,20 @@ function runsOf(readings: readonly Reading[], period: number): Run[] {
   return runs
 }
 
+// To a millionth of a beat, so a run of 15 readings four beats apart counts the 56 beats it
+// spans and not 55.999… at a period that is not a whole number of ms.
 const beatsOf = (readings: readonly Reading[], run: Run, period: number): number =>
-  (readings[run.to].ms - readings[run.from].ms) / period
+  Math.round(((readings[run.to].ms - readings[run.from].ms) / period) * 1e6) / 1e6
 
 // The hat heard for a window or two inside a run on the other half sits at the run's folded
 // level, as a confusion does: it belongs to the run and must not cut it into pieces too short to
-// count as a jump. So does a longer hat stretch shorter than the run on either side of it (Music
-// After Death, twenty beats of hats after the jump): taken as a side it sat level with the run
-// and folded the whole jumped part onto the hats. The longer of the two halves is the one heard
-// on the kicks. A stretch at another level is the music and still parts the run. Joined until
+// count as a jump. So does a longer hat stretch inside a part that came back on the other half
+// across a pause, shorter than the run on either side of it and than a jump (Music After Death,
+// twenty beats of hats after the pause): taken as a side it sat level with the run and folded
+// the whole jumped part onto the hats. Without a pause the music cannot have jumped, so a
+// stretch on the own half between longer ones on the other is the kicks the hats confuse, and
+// stays (the owner's rule: the detector on the off-beat at the kicks' folded level still reads
+// on the line). A stretch at another level is the music and still parts the run. Joined until
 // nothing more joins, so a run broken by one blip counts whole when it is weighed against a
 // longer stretch beside it.
 function joinBlips(
@@ -48,6 +53,8 @@ function joinBlips(
   settled: readonly number[],
   period: number,
 ): Run[] {
+  const afterPause = (run: Run) =>
+    run.from > 0 && readings[run.from].ms - readings[run.from - 1].ms > MIN_SIDE_BEATS * period
   const joined: Run[] = []
   for (let i = 0; i < runs.length; i++) {
     const last = joined[joined.length - 1]
@@ -58,8 +65,13 @@ function joinBlips(
       !blip.other &&
       next?.other &&
       (beatsOf(readings, blip, period) < MIN_SIDE_BEATS ||
-        beatsOf(readings, blip, period) <
-          Math.min(beatsOf(readings, last, period), beatsOf(readings, next, period))) &&
+        (afterPause(last) &&
+          beatsOf(readings, blip, period) <
+            Math.min(
+              MIN_RUN_BEATS,
+              beatsOf(readings, last, period),
+              beatsOf(readings, next, period),
+            ))) &&
       Math.abs(
         median(settled.slice(blip.from, blip.to + 1)) -
           median([

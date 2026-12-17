@@ -1261,6 +1261,42 @@ describe('Auto on the fine measurements', () => {
       expect(offAt(once, ms, phaseAt(ms)), `at ${ms}`).toBeLessThanOrEqual(3)
   })
 
+  // The owner's rule: a detector on the off-beat for stretches at the kicks' folded level still
+  // reads on the line. Kicks heard between two longer hat stretches, with no pause where the
+  // music could have jumped, must not be taken for hats and move a right grid half a beat.
+  it('leaves a grid on the kicks where the detector hears the hats around a stretch of kicks', () => {
+    const hats = 30000 / BPM
+    const read = (parts: [number, number][]) =>
+      fitOf(
+        parts
+          .flatMap(([phase, count]) => Array<number>(count).fill(phase))
+          .map((phase, i) => ({ ms: 1000 + i * 1714, firstMs: 100 + phase })),
+      )
+    const probes: [number, number][][] = [
+      [
+        [12, 30],
+        [hats, 25],
+        [0, 18],
+        [hats, 25],
+      ],
+      [
+        [15, 20],
+        [hats, 20],
+        [0, 15],
+        [hats, 20],
+        [15, 20],
+      ],
+    ]
+    for (const [p, parts] of probes.entries())
+      for (const zones of [false, true]) {
+        const fit = read(parts)
+        const auto = autoFitGrid({ bpm: BPM, anchorMs: 100 }, fit, 0, [], zones)
+        const end = fit.fine[fit.fine.length - 1].ms
+        for (const ms of [5000, end / 2, end - 2000])
+          expect(offAt(auto, ms, 0), `probe ${p}, zones ${zones}, at ${ms}`).toBeLessThanOrEqual(16)
+      }
+  })
+
   // The audit reads every eight beats and drops a window it is not sure of, so a run held for
   // minutes after a jump often misses a reading; one missing reading is no silence.
   it('opens the level a jump leaves though a reading of it is missing every few', () => {
