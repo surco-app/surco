@@ -3650,9 +3650,11 @@ con menos diferencias (`learnFlowFromTrack`, `shared/learnFlow.ts:383`; `flowFro
 **Botón del flujo en el editor de cues.** Tiene el mismo ancho sea cual sea el flujo elegido; un
 nombre que no cabe acaba en puntos suspensivos y el tooltip y el nombre accesible lo dicen entero,
 y la lista abierta siempre enseña los nombres enteros (`cues-flow-box`, `FLOW_PICKER_ROOM`,
-`components/flowPickerRoom.ts`). Plegado mide 72 px, lo que deja en una línea el flujo, «Auto
-marcar» y «Cuadrar» en catalán, el idioma más ancho, en el panel de una ventana de 1.280 px
-(unos 413 px), y 150 px desde una cabecera de 490 px; a pantalla completa, 218 px, donde caben
+`components/flowPickerRoom.ts`). Plegado, cada idioma le da lo que dejan en su línea su «Auto
+marcar» y su «Cuadrar» en el panel de una ventana de 1.280 px (unos 413 px de cabecera), que son 127 px
+en castellano, 144 en inglés, 73 en catalán, 105 en alemán, 142 en francés, 135 en italiano, 109
+en portugués y 128 en japonés (`FLOW_PICKER_NARROW`), y 150 px en todos desde una cabecera de
+490 px; a pantalla completa, 218 px, donde caben
 enteros todos los nombres de serie en los ocho idiomas. Antes medía lo que el nombre, de 75 a
 149 px, y cambiar de flujo pasaba «Auto marcar» o «Cuadrar» a otra línea y bajaba la onda 40 px.
 

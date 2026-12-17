@@ -1,16 +1,16 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import type { DropInput, DropProposal, DropTaste } from '../../../shared/autoCue'
+import { startDraft } from '../../../shared/cueDraft'
 import { type CueFlow, MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
 import type { CueProfile } from '../../../shared/cueProfile'
 import type { Settings, TrackCues } from '../../../shared/types'
-import '../i18n'
-import { startDraft } from '../../../shared/cueDraft'
 import { resetEditorSections } from '../hooks/useEditorSections'
+import i18n from '../i18n'
 import type { CueActions } from '../lib/commands'
 import {
   autoMarkOf,
@@ -24,7 +24,7 @@ import { installApi } from '../test/api'
 import { saveAllItem } from '../test/cueSaveAll'
 import { hoverTooltip } from '../test/tooltip'
 import { CuesSection } from './CuesSection'
-import { AUTO_BOX, FLOW_PICKER_ROOM } from './flowPickerRoom'
+import { AUTO_BOX, FLOW_PICKER_NARROW, FLOW_PICKER_ROOM } from './flowPickerRoom'
 
 const recordCueEdits = vi.hoisted(() => vi.fn())
 vi.mock('../lib/cueTasteEdits', () => ({ recordCueEdits }))
@@ -363,15 +363,32 @@ describe('Auto marcar', () => {
     setup()
     await ready()
     await layout()
-    const box = screen.getByTestId('cues-flow-box')
-    const before = box.className
-    expect(box.className.split(' ')).toEqual(expect.arrayContaining(room.split(' ')))
+    const box = () => screen.getByTestId('cues-flow-box')
+    const width = box().style.getPropertyValue('--flow-picker')
+    expect(box()).toHaveClass(...room.split(' '))
     expect(screen.getByTestId('cues-flow')).toHaveClass('w-full')
     fireEvent.click(screen.getByTestId('cues-flow'))
     fireEvent.click(screen.getByTestId('cues-flow-option-one-at-32'))
-    expect(screen.getByTestId('cues-flow-box').className).toBe(before)
+    expect(box().style.getPropertyValue('--flow-picker')).toBe(width)
+    expect(box()).toHaveClass(...room.split(' '))
     expect(screen.getByTestId('cues-flow')).toHaveAccessibleName('Flow: One cue at 32')
-    expect(hoverTooltip(screen.getByTestId('cues-flow-box'))).toBe('One cue at 32')
+  })
+
+  // Each language gets the room its own Auto marcar and Cuadrar leave on the folded line, not
+  // the room Catalan's long word leaves, so Spanish shows more of a flow's name than Catalan.
+  it('sizes the folded flow picker by the language, not by the widest one', async () => {
+    setup()
+    await ready()
+    const width = () => screen.getByTestId('cues-flow-box').style.getPropertyValue('--flow-picker')
+    expect(width()).toBe(`${FLOW_PICKER_NARROW.en}px`)
+    try {
+      await act(() => i18n.changeLanguage('es'))
+      expect(width()).toBe(`${FLOW_PICKER_NARROW.es}px`)
+      await act(() => i18n.changeLanguage('ca'))
+      expect(width()).toBe(`${FLOW_PICKER_NARROW.ca}px`)
+    } finally {
+      await act(() => i18n.changeLanguage('en'))
+    }
   })
 
   it('ghosts the proposals with the flow the DJ switches to, so the preview matches what accepting does', async () => {

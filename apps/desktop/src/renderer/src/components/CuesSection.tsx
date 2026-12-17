@@ -214,7 +214,7 @@ import { CuesSkeleton, STRIP_ROW_HEIGHT } from './CuesSkeleton'
 import { CueWave } from './CueWave'
 import { CueWaveDetail, CueZoom } from './CueWaveDetail'
 import { flowOption } from './FlowRow'
-import { AUTO_BOX, FLOW_PICKER_ROOM } from './flowPickerRoom'
+import { AUTO_BOX, FLOW_PICKER_ROOM, flowPickerNarrow } from './flowPickerRoom'
 import { GridFitControl } from './GridFitControl'
 import { GridReviewNotice } from './GridReviewNotice'
 import { ReplacedNotice, ReplacedPill, ReplacedReason } from './ReplacedPill'
@@ -3043,11 +3043,20 @@ function Editing({
     const toCall = toCallAt(ms)
     return `${cueClock(ms)}|${toCall === null ? '' : wholeBars(toCall)}`
   }
-  // One width whatever the flow is called (FLOW_PICKER_ROOM): as wide as its name, picking
-  // another wrapped Auto mark or Cuadrar onto another line and moved the wave 40 px.
+  // One width whatever the flow is called, set by the language and the panel (FLOW_PICKER_ROOM):
+  // as wide as its name, picking another wrapped Auto mark or Cuadrar onto another line and
+  // moved the wave 40 px.
   const pickedFlow = flowOptions.find((o) => o.value === (manual ? MANUAL_CUE_FLOW : shownFlow))
   const flowPicker = (room: string, full: boolean) => (
-    <span data-testid="cues-flow-box" className={`relative flex shrink-0 ${room}`}>
+    <span
+      data-testid="cues-flow-box"
+      style={
+        full
+          ? undefined
+          : ({ '--flow-picker': `${flowPickerNarrow(i18n.language)}px` } as React.CSSProperties)
+      }
+      className={`relative flex shrink-0 ${room}`}
+    >
       {pickedFlow && <Tooltip label={pickedFlow.label} />}
       <Select
         testid="cues-flow"
