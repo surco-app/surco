@@ -1173,30 +1173,36 @@ export const SourceTree = memo(function SourceTree({
                       {`${tr('sources.menu.takeTo')} ›`}
                     </button>
                     {takeOpen && (
+                      // The gap from the menu, as the track menu's submenu has, is padding of
+                      // this wrapper, so the pointer crossing it never leaves the item.
                       <div
                         ref={takeRef}
-                        role="menu"
-                        aria-label={tr('sources.menu.takeTo')}
-                        data-testid="source-tree-take-to-programs"
-                        className={`${MENU_SURFACE} absolute top-0 min-w-[160px] ${
-                          takeSide === 'right' ? 'left-full' : 'right-full'
+                        className={`absolute top-0 ${
+                          takeSide === 'right' ? 'left-full pl-1' : 'right-full pr-1'
                         }`}
                       >
-                        {takeTargets.map((program) => (
-                          <button
-                            key={program}
-                            type="button"
-                            role="menuitem"
-                            data-testid={`source-tree-take-to-${program}`}
-                            onClick={() => {
-                              onTakeTo?.(menu.node, program)
-                              setMenu(null)
-                            }}
-                            className="block w-full rounded px-3 py-1.5 text-left text-sm hover:bg-[var(--color-hover)]"
-                          >
-                            {LIBRARY_NAME[program]}
-                          </button>
-                        ))}
+                        <div
+                          role="menu"
+                          aria-label={tr('sources.menu.takeTo')}
+                          data-testid="source-tree-take-to-programs"
+                          className={`${MENU_SURFACE} min-w-[160px]`}
+                        >
+                          {takeTargets.map((program) => (
+                            <button
+                              key={program}
+                              type="button"
+                              role="menuitem"
+                              data-testid={`source-tree-take-to-${program}`}
+                              onClick={() => {
+                                onTakeTo?.(menu.node, program)
+                                setMenu(null)
+                              }}
+                              className="block w-full rounded px-3 py-1.5 text-left text-sm hover:bg-[var(--color-hover)]"
+                            >
+                              {LIBRARY_NAME[program]}
+                            </button>
+                          ))}
+                        </div>
                       </div>
                     )}
                   </div>
