@@ -3,11 +3,17 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import type React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as tasteTracks from '../../../shared/autoCue/tasteTracks'
 import type { FitSounds, SimilarStatus } from '../../../shared/similar'
 import { createQueryClient } from '../lib/queryClient'
 import { installApi } from '../test/api'
 import type { TrackItem } from '../types'
 import { type SettledScope, useFitScores } from './useFitScores'
+
+vi.mock('../../../shared/autoCue/tasteTracks', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../shared/autoCue/tasteTracks')>()
+  return { ...actual, hashOf: vi.fn(actual.hashOf) }
+})
 
 const row = (id: string, meta: { bpm?: string; key?: string } = {}) =>
   ({ id, status: 'idle', meta: { bpm: '', key: '', ...meta } }) as unknown as TrackItem
@@ -494,6 +500,40 @@ describe('useFitScores', () => {
       expect(rises.mock.calls[0][0]).toEqual([
         { path: reference.path, analysisPath: '/a/ref.wav', bpm: 144 },
       ])
+    })
+
+    // A reference change must not ask with the path still settled on the old one and the new tempo.
+    it('does not ask for the rises with the old path and the tempo of the new reference', async () => {
+      const { wrapper, rises } = risesOf({})
+      let reference = REFERENCE
+      const { rerender } = renderHook(() => useFitScores(reference, scope, undefined), { wrapper })
+      await settle()
+      await waitFor(() => expect(rises).toHaveBeenCalledTimes(1))
+      reference = { ...REFERENCE, path: '/m/other.mp3', bpm: 150 }
+      rerender()
+      await settle()
+      await waitFor(() => expect(rises).toHaveBeenCalledTimes(2))
+      const asked = rises.mock.calls.map((c) => c[0] as { path: string; bpm: number }[])
+      for (const requests of asked) {
+        const own = requests[requests.length - 1]
+        expect([own.path, own.bpm]).not.toEqual(['/m/ref.mp3', 150])
+      }
+    })
+
+    // The hash is the cost a settled edit must not pay again for rows that did not change.
+    it('does not hash the requests again for a new scope over the same rows and tempos', async () => {
+      const { wrapper } = risesOf({})
+      const rowsOf = () => [row('a', { bpm: '144' }), row('b', { bpm: '150' })]
+      let current = scopeOf(rowsOf())
+      const { rerender } = renderHook(() => useFitScores(REFERENCE, current, undefined), {
+        wrapper,
+      })
+      await settle()
+      const hashed = vi.mocked(tasteTracks.hashOf).mock.calls.length
+      current = scopeOf(rowsOf())
+      rerender()
+      await settle()
+      expect(vi.mocked(tasteTracks.hashOf).mock.calls.length).toBe(hashed)
     })
 
     it('never scores with the rises of the previous reference', async () => {

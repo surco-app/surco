@@ -94,6 +94,7 @@ export function useFitScores(
   const riseRequests = useMemo(() => {
     const referenceBpm = reference?.bpm
     if (!scored || !rowPathOf || !scope || settledPath === undefined) return undefined
+    if (settledPath !== reference?.path) return undefined
     if (referenceBpm === undefined || !Number.isFinite(referenceBpm) || referenceBpm <= 0) {
       return undefined
     }
@@ -137,7 +138,7 @@ export function useFitScores(
     }
     risesBefore.current = asked
     return asked
-  }, [scored, rowPathOf, scope, reference?.bpm, settledPath])
+  }, [scored, rowPathOf, scope, reference?.bpm, reference?.path, settledPath])
   const { data: riseData } = useQuery({
     queryKey: ['fitRises', settledPath, riseRequests?.files],
     queryFn: () => {
