@@ -4275,7 +4275,9 @@
       "slots_one": "{{count}} hot cue doesn't fit in {{program}}",
       "slots_other": "{{count}} hot cues don't fit in {{program}}",
       "unreadable_one": "{{count}} couldn't be read",
-      "unreadable_other": "{{count}} couldn't be read"
+      "unreadable_other": "{{count}} couldn't be read",
+      "unmeasured_one": "{{count}} not measured on {{program}}'s clock yet",
+      "unmeasured_other": "{{count}} not measured on {{program}}'s clock yet"
     },
     "cancel": "Cancel",
     "start": "Take",
@@ -4301,8 +4303,7 @@
       "busy": "Another selection is already being taken",
       "discarded": "Discarded from the queue",
       "unreadable": "Couldn't read {{program}}",
-      "other": "Couldn't take to {{program}}",
-      "unmeasuredClock": "{{program}}'s clock isn't measured yet for these files"
+      "other": "Couldn't take to {{program}}"
     },
     "undoFailed": "Couldn't undo"
   }

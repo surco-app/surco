@@ -4275,7 +4275,9 @@
       "slots_one": "{{count}} Hot Cue passt nicht in {{program}}",
       "slots_other": "{{count}} Hot Cues passen nicht in {{program}}",
       "unreadable_one": "{{count}} konnte nicht gelesen werden",
-      "unreadable_other": "{{count}} konnten nicht gelesen werden"
+      "unreadable_other": "{{count}} konnten nicht gelesen werden",
+      "unmeasured_one": "{{count}} ohne gemessene Uhr von {{program}}",
+      "unmeasured_other": "{{count}} ohne gemessene Uhr von {{program}}"
     },
     "cancel": "Abbrechen",
     "start": "Übernehmen",
@@ -4301,8 +4303,7 @@
       "busy": "Es wird schon eine andere Auswahl übernommen",
       "discarded": "In der Warteschlange verworfen",
       "unreadable": "{{program}} konnte nicht gelesen werden",
-      "other": "Übernehmen in {{program}} fehlgeschlagen",
-      "unmeasuredClock": "Die Uhr von {{program}} ist für diese Dateien noch nicht gemessen"
+      "other": "Übernehmen in {{program}} fehlgeschlagen"
     },
     "undoFailed": "Rückgängig machen fehlgeschlagen"
   }

@@ -45,6 +45,7 @@ const plan = (over: Partial<TransferPlan> = {}): TransferPlan => ({
     ambiguous: [],
     noGrid: [],
     unanalysed: [],
+    unmeasured: [],
     calls: 0,
     slots: 0,
   },
@@ -167,6 +168,7 @@ describe('TransferModal choosing', () => {
           ambiguous: ['/m/Twin.mp3', '/m/Twin2.mp3'],
           noGrid: [],
           unanalysed: [],
+          unmeasured: [],
           calls: 312,
           slots: 9,
         },
@@ -190,10 +192,22 @@ describe('TransferModal choosing', () => {
     expect(screen.getByTestId('transfer-warning-missing')).toHaveTextContent('Gone.mp3')
   })
 
-  it('names the program whose clock is not measured yet', async () => {
-    transfer.plan.mockResolvedValue({ error: 'unmeasured-clock:engine' })
+  // One file on a clock still to measure stays behind; the rest of the selection goes.
+  it('lists the files whose clock is not measured yet and still lets the rest go', async () => {
+    transfer.plan.mockResolvedValue(
+      plan({
+        warnings: {
+          ...plan().warnings,
+          unmeasured: ['/m/Duna.mp3'],
+          unmeasuredClock: 'engine',
+        },
+      }),
+    )
     await show()
-    expect(summary()).toHaveTextContent('Falta medir el reloj de Engine DJ con estos ficheros')
+    const line = screen.getByTestId('transfer-warning-unmeasured')
+    expect(line).toHaveTextContent('1 sin medir el reloj de Engine DJ')
+    expect(line).toHaveTextContent('Duna.mp3')
+    expect(screen.getByTestId('transfer-start')).toBeEnabled()
   })
 
   // main keeps what this modal's plans read only while it is open.

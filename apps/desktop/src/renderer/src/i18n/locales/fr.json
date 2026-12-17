@@ -4275,7 +4275,9 @@
       "slots_one": "{{count}} hot cue ne rentre pas dans {{program}}",
       "slots_other": "{{count}} hot cues ne rentrent pas dans {{program}}",
       "unreadable_one": "{{count}} illisible",
-      "unreadable_other": "{{count}} illisibles"
+      "unreadable_other": "{{count}} illisibles",
+      "unmeasured_one": "{{count}} sans mesure de l’horloge de {{program}}",
+      "unmeasured_other": "{{count}} sans mesure de l’horloge de {{program}}"
     },
     "cancel": "Annuler",
     "start": "Transférer",
@@ -4301,8 +4303,7 @@
       "busy": "Une autre sélection est déjà en cours de transfert",
       "discarded": "Retiré de la file d’attente",
       "unreadable": "Impossible de lire {{program}}",
-      "other": "Impossible de transférer vers {{program}}",
-      "unmeasuredClock": "L’horloge de {{program}} n’est pas encore mesurée pour ces fichiers"
+      "other": "Impossible de transférer vers {{program}}"
     },
     "undoFailed": "Impossible d’annuler"
   }

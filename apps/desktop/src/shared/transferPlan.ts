@@ -91,6 +91,10 @@ export interface TransferPlan {
     noGrid: string[]
     // Travel without cues until the destination analyses them.
     unanalysed: string[]
+    // Stay behind: the clock of one program is still to be measured for these files.
+    unmeasured: string[]
+    // The program unmeasured names, the source when both are.
+    unmeasuredClock?: DjProgram
     calls: number
     slots: number
   }
@@ -162,6 +166,7 @@ export function transferPlanner(input: TransferInput): {
       ambiguous: [],
       noGrid: [],
       unanalysed: [],
+      unmeasured: [],
       calls: 0,
       slots: 0,
     },
@@ -182,14 +187,17 @@ export function transferPlanner(input: TransferInput): {
       plan.warnings.missing.push(source.path)
       return
     }
-    // Named, so the DJ is told which program's clock is still to be measured.
-    if (source.leadFrom === null || source.leadTo === null)
-      throw new Error(`unmeasured-clock:${source.leadFrom === null ? input.from : input.to}`)
     const there = input.inDestination.get(source.path)
     const takes = there?.analysed ? { cues: true, grid: true } : ON_UNANALYSED[to]
     if (!takes.cues) {
       plan.warnings.unanalysed.push(source.path)
       if (!there) plan.added.push({ path: source.path, wanted: [], bare: true })
+      return
+    }
+    if (source.leadFrom === null || source.leadTo === null) {
+      plan.warnings.unmeasured.push(source.path)
+      if (source.leadFrom === null) plan.warnings.unmeasuredClock = input.from
+      else plan.warnings.unmeasuredClock ??= to
       return
     }
     const shiftMs = source.leadTo - source.leadFrom

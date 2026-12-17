@@ -4275,7 +4275,9 @@
       "slots_one": "{{count}} 件のホットキューは {{program}} に入りきりません",
       "slots_other": "{{count}} 件のホットキューは {{program}} に入りきりません",
       "unreadable_one": "{{count}} 件を読み込めませんでした",
-      "unreadable_other": "{{count}} 件を読み込めませんでした"
+      "unreadable_other": "{{count}} 件を読み込めませんでした",
+      "unmeasured_one": "{{count}} 件は {{program}} のクロックが未測定",
+      "unmeasured_other": "{{count}} 件は {{program}} のクロックが未測定"
     },
     "cancel": "キャンセル",
     "start": "移す",
@@ -4301,8 +4303,7 @@
       "busy": "別の選択を移しています",
       "discarded": "キューから破棄されました",
       "unreadable": "{{program}} を読み込めませんでした",
-      "other": "{{program}} へ移せませんでした",
-      "unmeasuredClock": "これらのファイルでは {{program}} のクロックがまだ測定されていません"
+      "other": "{{program}} へ移せませんでした"
     },
     "undoFailed": "元に戻せませんでした"
   }

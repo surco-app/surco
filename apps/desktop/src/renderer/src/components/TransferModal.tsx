@@ -67,11 +67,6 @@ function useTransferPlan(req: TransferRequest | null): Answer & { loading: boole
 
 function failureText(reason: string, to: DjProgram, tr: TFunction): string {
   const program = LIBRARY_NAME[to]
-  const [kind, of] = reason.split(':')
-  if (kind === 'unmeasured-clock')
-    return tr('transfer.failed.unmeasuredClock', {
-      program: LIBRARY_NAME[of as DjProgram] ?? program,
-    })
   switch (reason) {
     case 'busy':
       return tr('transfer.failed.busy')
@@ -85,7 +80,7 @@ function failureText(reason: string, to: DjProgram, tr: TFunction): string {
   }
 }
 
-const LISTED = ['missing', 'unreadable', 'ambiguous', 'noGrid'] as const
+const LISTED = ['missing', 'unreadable', 'ambiguous', 'unmeasured', 'noGrid'] as const
 const COUNTED = ['calls', 'slots'] as const
 
 function Line({
@@ -164,7 +159,13 @@ function Summary({
         {LISTED.filter((kind) => warnings[kind].length > 0).map((kind) => (
           <li key={kind} data-testid={`transfer-warning-${kind}`}>
             <Folded
-              summary={tr(`transfer.warnings.${kind}`, { count: warnings[kind].length, program })}
+              summary={tr(`transfer.warnings.${kind}`, {
+                count: warnings[kind].length,
+                program:
+                  kind === 'unmeasured' && warnings.unmeasuredClock
+                    ? LIBRARY_NAME[warnings.unmeasuredClock]
+                    : program,
+              })}
               names={warnings[kind].map(baseName)}
             />
           </li>

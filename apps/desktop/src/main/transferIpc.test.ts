@@ -42,6 +42,7 @@ const planOf = (contentId: string): TransferPlan => ({
     ambiguous: [],
     noGrid: [],
     unanalysed: [],
+    unmeasured: [],
     calls: 0,
     slots: 0,
   },
@@ -164,13 +165,13 @@ describe('registerTransferIpc', () => {
 
   it('answers what the libraries could not tell as an error, not a plan', async () => {
     setup()
-    reads.plan.mockRejectedValue(new Error('unmeasured-clock'))
+    reads.plan.mockRejectedValue(new Error('destination-unreadable'))
     await expect(handlerFor('transfer:plan')({}, REQ)).resolves.toEqual({
-      error: 'unmeasured-clock',
+      error: 'destination-unreadable',
     })
     await expect(handlerFor('transfer:start')({}, REQ)).resolves.toEqual({
       ok: false,
-      reason: 'unmeasured-clock',
+      reason: 'destination-unreadable',
     })
   })
 

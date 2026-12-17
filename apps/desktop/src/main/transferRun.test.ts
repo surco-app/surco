@@ -60,6 +60,7 @@ const plan = (over: Partial<TransferPlan> = {}): TransferPlan => ({
     ambiguous: [],
     noGrid: [],
     unanalysed: [],
+    unmeasured: [],
     calls: 0,
     slots: 0,
   },

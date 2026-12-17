@@ -4275,7 +4275,9 @@
       "slots_one": "{{count}} hot cue no cabe en {{program}}",
       "slots_other": "{{count}} hot cues no caben en {{program}}",
       "unreadable_one": "{{count}} no se pudo leer",
-      "unreadable_other": "{{count}} no se pudieron leer"
+      "unreadable_other": "{{count}} no se pudieron leer",
+      "unmeasured_one": "{{count}} sin medir el reloj de {{program}}",
+      "unmeasured_other": "{{count}} sin medir el reloj de {{program}}"
     },
     "cancel": "Cancelar",
     "start": "Llevar",
@@ -4301,8 +4303,7 @@
       "busy": "Ya se está llevando otra selección",
       "discarded": "Se descartó desde la cola",
       "unreadable": "No se pudo leer {{program}}",
-      "other": "No se pudo llevar a {{program}}",
-      "unmeasuredClock": "Falta medir el reloj de {{program}} con estos ficheros"
+      "other": "No se pudo llevar a {{program}}"
     },
     "undoFailed": "No se pudo deshacer"
   }

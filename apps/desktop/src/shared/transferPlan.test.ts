@@ -349,19 +349,34 @@ describe('planTransfer', () => {
     expect(plan.warnings.ambiguous).toEqual(['/m/twice.m4a'])
   })
 
-  it('an unmeasured clock fails loud', () => {
-    expect(() => planTransfer(input({ tracks: [track('/m/a.m4a', { leadTo: null })] }))).toThrow(
-      'unmeasured-clock',
+  // One file with a clock still to measure must not hold back the rest of the selection.
+  it('a track on a clock still to measure is skipped and listed, and the rest goes', () => {
+    const plan = planTransfer(
+      input({
+        tracks: [track('/m/a.m4a', { leadTo: null }), track('/m/b.wav')],
+        playlists: [{ path: ['Set'], tracks: ['/m/a.m4a', '/m/b.wav'] }],
+      }),
     )
+    expect(plan.warnings.unmeasured).toEqual(['/m/a.m4a'])
+    expect(plan.added.map((t) => t.path)).toEqual(['/m/b.wav'])
+    expect(plan.counts.tracks).toBe(1)
+    expect(plan.playlists[0].tracks).toEqual(['/m/b.wav'])
   })
 
-  // The DJ is told which program's clock is missing, not that the transfer failed.
-  it('an unmeasured clock names the program whose clock is missing', () => {
-    expect(() => planTransfer(input({ tracks: [track('/m/a.m4a', { leadTo: null })] }))).toThrow(
-      'unmeasured-clock:rekordbox',
+  // Nothing of a track Engine has not analysed is written, so no clock is needed to add it.
+  it('a new track into Engine needs no measured clock, since only the file is added', () => {
+    const plan = planTransfer(
+      input({ to: 'engine', tracks: [track('/m/a.mp3', { leadTo: null })] }),
     )
-    expect(() => planTransfer(input({ tracks: [track('/m/a.m4a', { leadFrom: null })] }))).toThrow(
-      'unmeasured-clock:traktor',
-    )
+    expect(plan.warnings.unmeasured).toEqual([])
+    expect(plan.warnings.unanalysed).toEqual(['/m/a.mp3'])
+  })
+
+  // The DJ is told which program's clock is missing.
+  it('names the program whose clock is still to measure', () => {
+    const into = planTransfer(input({ tracks: [track('/m/a.m4a', { leadTo: null })] }))
+    expect(into.warnings.unmeasuredClock).toBe('rekordbox')
+    const out = planTransfer(input({ tracks: [track('/m/a.m4a', { leadFrom: null })] }))
+    expect(out.warnings.unmeasuredClock).toBe('traktor')
   })
 })
