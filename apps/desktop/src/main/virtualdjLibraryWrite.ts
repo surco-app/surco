@@ -1,7 +1,8 @@
 import { isUtf8 } from 'node:buffer'
-import { copyFileSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import log from 'electron-log/main'
+import { makeDir, removeMadeDirs } from './madeDirs'
 import type { BatchResult, OpOutcome, QueueOp } from './rekordboxQueueOps'
 import { type FileStamp, fileStampOf, takeRotatedBackups } from './seratoLibraryWrite'
 import { parseVirtualdjDatabase, type VirtualdjSong } from './virtualdjDatabase'
@@ -203,6 +204,7 @@ export async function commitVirtualdjDraft(
   }
   const done: string[] = []
   const temps = new Set<string>()
+  const made: string[] = []
   const undo = (): boolean => {
     try {
       for (const tmp of temps) rmSync(tmp, { force: true })
@@ -211,6 +213,7 @@ export async function commitVirtualdjDraft(
         if (copy) copyFileSync(copy, file)
         else rmSync(file, { force: true })
       }
+      removeMadeDirs(made)
       return true
     } catch (e) {
       log.error('VirtualDJ database rollback failed', e)
@@ -222,7 +225,7 @@ export async function commitVirtualdjDraft(
       const tmp = `${file}${WRITING}`
       temps.add(tmp)
       // A drive's database Surco makes goes in a VirtualDJ folder the drive may not have yet.
-      if (!stamps.get(file)) mkdirSync(dirname(file), { recursive: true })
+      if (!stamps.get(file)) makeDir(dirname(file), made)
       writeFileSync(tmp, xml, 'utf8')
     }
     const refusal = (await deps.virtualdjOpen()) ? 'cancelled' : moved() ? 'changed' : null

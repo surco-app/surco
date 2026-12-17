@@ -12,6 +12,7 @@ import {
 import { basename, dirname, join, relative } from 'node:path'
 import log from 'electron-log/main'
 import { concat } from '../shared/serato'
+import { makeDir, removeMadeDirs } from './madeDirs'
 import type { SeratoLibraryRoot } from './seratoLibrary'
 
 export interface FileStamp {
@@ -272,6 +273,7 @@ export async function commitSeratoDraft(
   const changed = new Set<string>()
   const temps = new Set<string>()
   const undo: Undo[] = []
+  const made: string[] = []
   const rollback = (): boolean => {
     try {
       for (const step of [...undo].reverse()) {
@@ -279,6 +281,7 @@ export async function commitSeratoDraft(
         else copyFileSync(copies.get(step.restore) as string, step.restore)
       }
       for (const tmp of temps) rmSync(tmp, { force: true })
+      removeMadeDirs(made)
       return true
     } catch (e) {
       log.error('Serato library rollback failed', e)
@@ -309,10 +312,10 @@ export async function commitSeratoDraft(
         .filter((w) => w.fresh === fresh)
         .map(({ file, bytes }): [() => void, Undo, string[]] => [
           () => {
-            mkdirSync(dirname(file), { recursive: true })
+            makeDir(dirname(file), made)
             // A drive's library Serato makes holds its crates folder from the start.
             if (fresh && basename(file) === 'database V2')
-              mkdirSync(join(dirname(file), 'Subcrates'), { recursive: true })
+              makeDir(join(dirname(file), 'Subcrates'), made)
             temps.add(`${file}${WRITING}`)
             writeFileSync(`${file}${WRITING}`, bytes)
             renameSync(`${file}${WRITING}`, file)

@@ -311,7 +311,7 @@ describe('applyVirtualdjBatch with a converted track', () => {
       virtualdjOpen: vi.fn(async () => ++calls > 1),
     })
     expect(result).toMatchObject({ ok: false, reason: 'cancelled' })
-    expect(existsSync(join(volume, 'VirtualDJ', 'database.xml'))).toBe(false)
+    expect(readdirSync(volume)).toEqual(['a.flac'])
   })
 
   // On Windows VirtualDJ keeps a drive's tracks in a database at the drive's root that Surco

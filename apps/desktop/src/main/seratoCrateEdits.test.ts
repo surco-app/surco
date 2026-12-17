@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import log from 'electron-log/main'
 import { describe, expect, it, vi } from 'vitest'
@@ -1299,6 +1307,19 @@ describe('a new track on a Mac drive with no Serato library', () => {
       expect(applySeratoTrack(draft, op, roots, NOW, volumes).applied).toBe(false)
       expect(draft.changes().writes).toEqual([])
     }
+  })
+
+  // Serato shows any _Serato_ it finds as a library, so a write that did not land takes away
+  // the folders it made along with its files.
+  it('takes away the library folders it made when the write cannot land', async () => {
+    const { deps, volumes, volume, file } = drive('USB')
+    let calls = 0
+    const result = await applySeratoLibraryOps(
+      [trackOp({ path: file, add: true, meta: META, wanted: [{ name: 'Nuevo' }] })],
+      { ...deps, volumes, seratoOpen: async () => ++calls > 2, ensureClosed: async () => true },
+    )
+    expect(result).toMatchObject({ ok: false })
+    expect(readdirSync(volume)).toEqual(['Music'])
   })
 
   it('makes the database once for every new track of a batch on that drive', () => {
