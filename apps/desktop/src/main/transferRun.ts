@@ -63,6 +63,8 @@ export interface TransferRunner {
   // The DJ discarded a program's queue or put back one of its copies, even with none of the
   // transfer's ops waiting at that moment.
   cleared(program: DjProgram): Promise<void>
+  // A track this transfer adds with its grid, which Surco's own analysis must leave alone.
+  carriesGrid(program: DjProgram, path: string): boolean
 }
 
 type Role =
@@ -162,6 +164,15 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     deps.queue(to).hold(false)
     deps.moments.hold([to], false)
     held = false
+  }
+  const gridded = new WeakMap<CarriedTrack[], Set<string>>()
+  const griddedIn = (r: Run): Set<string> => {
+    let paths = gridded.get(r.added)
+    if (!paths) {
+      paths = new Set(r.added.flatMap((t) => (t.grid ? [t.path] : [])))
+      gridded.set(r.added, paths)
+    }
+    return paths
   }
   let turns: Promise<unknown> = Promise.resolve()
   const turn = <T>(task: () => Promise<T>): Promise<T> => {
@@ -660,6 +671,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
       }),
     discarded: (program, ops) => left(program, ops, true),
     dropped: (program, op) => left(program, [op], false),
+    carriesGrid: (program, path) => run?.to === program && griddedIn(run).has(path),
     cleared: (program) =>
       turn(async () => {
         const r = run

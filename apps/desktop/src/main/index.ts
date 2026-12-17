@@ -856,7 +856,9 @@ const queueSettled: ProgramQueueDeps['settled'] = (program, result) => {
   // Every write of the rekordbox queue ends here, the one a batch asks for at once and the
   // one that waits for rekordbox to close, so this is the only place that knows a row was added.
   noteSettled(program, result, awaiting, rekordboxQueueWatch)
-  void analyseRekordboxAdditions(settledAdditions(program, result))
+  void analyseRekordboxAdditions(
+    settledAdditions(program, result, (path) => !!transferRunner?.carriesGrid(program, path)),
+  )
   void autoMarker.settled(program, result)
   transferRunner
     ?.settled(program, result)

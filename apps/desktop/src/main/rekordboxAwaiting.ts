@@ -8,9 +8,14 @@ import type { QueueApply, QueueStore } from './rekordboxQueue'
 
 type Added = NonNullable<Extract<QueueApply, { status: 'applied' }>['added']>
 
-export function settledAdditions(program: string, result: QueueApply | 'threw'): Added {
+// carried: a track that came with its grid (a transfer), which an analysis must not replace.
+export function settledAdditions(
+  program: string,
+  result: QueueApply | 'threw',
+  carried: (path: string) => boolean = () => false,
+): Added {
   if (program !== 'rekordbox' || result === 'threw' || result.status !== 'applied') return []
-  return result.added ?? []
+  return (result.added ?? []).filter((a) => !carried(a.path))
 }
 
 export function noteSettled(

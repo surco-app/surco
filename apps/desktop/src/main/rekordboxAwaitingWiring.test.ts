@@ -37,6 +37,18 @@ describe('settledAdditions', () => {
     expect(settledAdditions('rekordbox', 'threw')).toEqual([])
   })
 
+  // A transfer writes the source's grid onto the new row: Surco's own analysis would put its
+  // own over it.
+  it('names no track a transfer brought with its grid', () => {
+    const added = applied([
+      { path: '/m/a.wav', contentId: '7' },
+      { path: '/m/b.wav', contentId: '8' },
+    ])
+    expect(settledAdditions('rekordbox', added, (path) => path === '/m/a.wav')).toEqual([
+      { path: '/m/b.wav', contentId: '8' },
+    ])
+  })
+
   it('names nothing when the write inserted no row', () => {
     expect(settledAdditions('rekordbox', applied())).toEqual([])
   })

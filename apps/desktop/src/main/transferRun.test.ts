@@ -253,6 +253,25 @@ describe('createTransferRunner', () => {
     ])
   })
 
+  it('tells which tracks it brings with their grid, only into its own program and while it runs', async () => {
+    const { runner, apply } = setup()
+    await runner.start(
+      plan({
+        added: [
+          { path: '/m/b.mp3', wanted: [], grid: GRID },
+          { path: '/m/c.mp3', wanted: [] },
+        ],
+      }),
+      'rekordbox',
+    )
+    expect(runner.carriesGrid('rekordbox', '/m/b.mp3')).toBe(true)
+    expect(runner.carriesGrid('rekordbox', '/m/c.mp3')).toBe(false)
+    expect(runner.carriesGrid('traktor', '/m/b.mp3')).toBe(false)
+    await apply('rekordbox')
+    await apply('rekordbox')
+    expect(runner.carriesGrid('rekordbox', '/m/b.mp3')).toBe(false)
+  })
+
   it('adds through the libraryTrackOps shape, without rekordbox facts, in the other programs', async () => {
     const { runner, enqueued } = setup()
     await runner.start(plan(), 'traktor')
