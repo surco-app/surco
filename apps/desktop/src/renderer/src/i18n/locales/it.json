@@ -4232,6 +4232,7 @@
       "diskReadOnly": "Surco non può scrivere su questo disco",
       "formatRefused": "{{program}} non accetta questo formato",
       "diskSilent": "Questo disco non risponde",
+      "networkPath": "È su un percorso di rete che Surco non sa ancora scrivere in {{program}}",
       "originalKept": "{{program}} tiene il file originale",
       "markAgain": "Cambiati in {{program}}. Rimettili",
       "tooMany": "Più di 8 hot cue. Togli un segno",

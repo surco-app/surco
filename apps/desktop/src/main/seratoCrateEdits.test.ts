@@ -1415,10 +1415,13 @@ describe('a new track on a Mac drive with no Serato library', () => {
   })
 
   // Serato never writes on Windows, and a Windows or network path is on no Mac drive: no
-  // library Surco may make takes it, and the refusal names the disk, never the file.
-  it('refuses a track on a Windows drive or a network path for its disk', () => {
+  // library Surco may make takes it, and the refusal says which, never the file.
+  it('refuses a track on a Windows drive for its disk and one on a network path for that', () => {
     const { roots, volumes } = drive('USB')
-    for (const path of ['D:\\Music\\a.mp3', '\\\\nas\\music\\a.mp3']) {
+    for (const [path, code] of [
+      ['D:\\Music\\a.mp3', 'disk-unknown'],
+      ['\\\\nas\\music\\a.mp3', 'network-path'],
+    ]) {
       const draft = createSeratoDraft()
       const outcome = applySeratoTrack(
         draft,
@@ -1427,7 +1430,7 @@ describe('a new track on a Mac drive with no Serato library', () => {
         NOW,
         volumes,
       )
-      expect(outcome, path).toMatchObject({ applied: false, notices: [{ code: 'disk-unknown' }] })
+      expect(outcome, path).toMatchObject({ applied: false, notices: [{ code }] })
       expect(draft.changes().writes).toEqual([])
     }
   })

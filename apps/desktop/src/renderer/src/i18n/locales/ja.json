@@ -4232,6 +4232,7 @@
       "diskReadOnly": "Surco はこのディスクに書き込めません",
       "formatRefused": "{{program}} はこの形式を受け付けません",
       "diskSilent": "このディスクが応答しません",
+      "networkPath": "Surco がまだ {{program}} に書き込めないネットワークパス上にあります",
       "originalKept": "{{program}} は元のファイルを使います",
       "markAgain": "{{program}} で変更されました。もう一度マークしてください",
       "tooMany": "ホットキューが 8 個を超えます。マークを 1 つ外してください",

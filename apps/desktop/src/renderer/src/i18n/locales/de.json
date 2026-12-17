@@ -4232,6 +4232,7 @@
       "diskReadOnly": "Surco kann nicht auf dieses Laufwerk schreiben",
       "formatRefused": "{{program}} nimmt dieses Format nicht an",
       "diskSilent": "Dieses Laufwerk antwortet nicht",
+      "networkPath": "Liegt auf einem Netzwerkpfad, den Surco noch nicht in {{program}} schreiben kann",
       "originalKept": "{{program}} behält die Originaldatei",
       "markAgain": "In {{program}} geändert. Markiere sie erneut",
       "tooMany": "Mehr als 8 Hot Cues. Entferne eine Marke",

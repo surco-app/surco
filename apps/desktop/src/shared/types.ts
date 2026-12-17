@@ -1436,6 +1436,8 @@ export type RekordboxQueueNotice =
         | 'not-added'
         // The program keeps no library on the file's disk, nor can Surco make one there.
         | 'disk-unknown'
+        // The file is on a network path, whose spelling in the library is not measured.
+        | 'network-path'
         // The file's disk did not say its name in time (asleep, or a share gone).
         | 'disk-not-answering'
         // The file's disk is mounted read-only, so no library there can take it.

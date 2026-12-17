@@ -4232,6 +4232,7 @@
       "diskReadOnly": "O Surco não pode gravar nesse disco",
       "formatRefused": "O {{program}} não aceita esse formato",
       "diskSilent": "Esse disco não responde",
+      "networkPath": "Está em um caminho de rede que o Surco ainda não sabe gravar no {{program}}",
       "originalKept": "O {{program}} fica com o arquivo original",
       "markAgain": "Mudaram no {{program}}. Marque-os de novo",
       "tooMany": "Mais de 8 hot cues. Tire uma marca",

@@ -4232,6 +4232,7 @@
       "diskReadOnly": "Surco can't write to that drive",
       "formatRefused": "{{program}} doesn't take that format",
       "diskSilent": "That drive isn't answering",
+      "networkPath": "It's on a network path Surco can't write to {{program}} yet",
       "originalKept": "{{program}} keeps the original file",
       "markAgain": "Changed in {{program}}. Mark them again",
       "tooMany": "More than 8 hot cues. Remove a mark",

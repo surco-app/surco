@@ -577,7 +577,12 @@ export function applySeratoTrack(
   }
   // How Serato stores a Windows or network path is not measured: no library takes one new.
   if (op.add && !op.path.startsWith('/'))
-    return { ...notAdded, notices: [{ code: 'disk-unknown', track: op.label }] }
+    return {
+      ...notAdded,
+      notices: [
+        { code: /^[\\/]{2}/.test(op.path) ? 'network-path' : 'disk-unknown', track: op.label },
+      ],
+    }
   const onDrive = op.add ? seratoDriveRoot(draft, op.path, roots, volumes) : null
   const file = onDrive?.path ?? (op.add ? throughBootLink(op.path, volumes, draft) : op.path)
   const root = onDrive?.root ?? seratoRootOf(file, roots)

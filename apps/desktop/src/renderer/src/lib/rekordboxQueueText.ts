@@ -42,6 +42,7 @@ const NOTICES: Record<RekordboxQueueNotice['code'], NoticeWords> = {
   'file-missing': { title: 'queueNotice.notAdded', why: 'queueNotice.why.fileGone' },
   'not-added': { title: 'queueNotice.notAdded', why: 'queueNotice.why.unreadable' },
   'disk-unknown': { title: 'queueNotice.notAdded', why: 'queueNotice.why.diskUnknown' },
+  'network-path': { title: 'queueNotice.notAdded', why: 'queueNotice.why.networkPath' },
   'disk-read-only': { title: 'queueNotice.notAdded', why: 'queueNotice.why.diskReadOnly' },
   'format-refused': { title: 'queueNotice.notAdded', why: 'queueNotice.why.formatRefused' },
   'disk-not-answering': { title: 'queueNotice.notAdded', why: 'queueNotice.why.diskSilent' },

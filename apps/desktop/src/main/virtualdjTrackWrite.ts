@@ -210,7 +210,7 @@ export function applyVirtualdjTrack(
     }
   // How VirtualDJ stores a network path is not measured: no database takes one new.
   if (/^[\\/]{2}/.test(op.path))
-    return { ...notAdded, notices: [{ code: 'disk-unknown', track: op.label }] }
+    return { ...notAdded, notices: [{ code: 'network-path', track: op.label }] }
   const onDrive = newDriveRoot(draft, op.path, roots, volumes)
   const file = onDrive?.path ?? throughBootLink(op.path, volumes, draft)
   const root = onDrive?.root ?? virtualdjRootFor(file, roots)

@@ -410,15 +410,15 @@ describe('applyVirtualdjBatch with a converted track', () => {
   })
 
   // How VirtualDJ stores a network path is not measured: a track on a share named by its UNC
-  // path is refused for its disk, never guessed into the home database.
-  it('refuses a track on a network path for its disk', () => {
+  // path is refused for that, never guessed into the home database.
+  it('refuses a track on a network path for that', () => {
     const outcome = applyVirtualdjTrack(
       createVirtualdjDraft(),
       added('\\\\nas\\music\\a.flac'),
       [{ dir: 'C:\\Users\\dj\\Documents\\VirtualDJ', root: '/' }],
       library().volumes,
     )
-    expect(outcome).toMatchObject({ applied: false, notices: [{ code: 'disk-unknown' }] })
+    expect(outcome).toMatchObject({ applied: false, notices: [{ code: 'network-path' }] })
   })
 
   // No database where VirtualDJ keeps the boot disk's tracks: VirtualDJ has no library there

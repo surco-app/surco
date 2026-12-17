@@ -141,6 +141,7 @@ const CANNOT_ADD = {
   'disk-read-only': 'readOnlyDisk',
   'format-refused': 'formatRefused',
   'disk-not-answering': 'silentDisk',
+  'network-path': 'networkPath',
 } as const satisfies Partial<Record<RekordboxQueueNotice['code'], AddRefusal>>
 
 const NO_WARNINGS: TransferPlan['warnings'] = {

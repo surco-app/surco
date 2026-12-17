@@ -610,6 +610,15 @@ describe('Serato queue text', () => {
     }
   })
 
+  it('says a track was not added because it is on a network path', () => {
+    expect(
+      rows([{ code: 'network-path', track: 'Tengo' }], VIRTUALDJ_QUEUE_WORDS)?.[0],
+    ).toMatchObject({
+      title: '1 track not added to VirtualDJ',
+      sub: "It's on a network path Surco can't write to VirtualDJ yet · Tengo",
+    })
+  })
+
   it('says a track was not added because its drive did not answer', () => {
     expect(
       rows([{ code: 'disk-not-answering', track: 'Tengo' }], VIRTUALDJ_QUEUE_WORDS)?.[0],

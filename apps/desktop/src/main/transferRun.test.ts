@@ -537,6 +537,21 @@ describe('createTransferRunner', () => {
     })
   })
 
+  it('lists a new track on a network path under that reason', async () => {
+    const { runner, apply, events } = setup()
+    await runner.start(plan(), 'traktor')
+    await apply('traktor', (op) =>
+      op.kind === 'track'
+        ? {
+            applied: false,
+            notices: [{ code: 'network-path', track: 'b' }] as OpOutcome['notices'],
+          }
+        : {},
+    )
+    await apply('traktor')
+    expect(events.at(-1)).toMatchObject({ cannotAdd: { networkPath: ['/m/b.mp3'] }, failed: [] })
+  })
+
   it('lists a new track on a disk that did not answer under that reason', async () => {
     const { runner, apply, events } = setup()
     await runner.start(plan(), 'traktor')
