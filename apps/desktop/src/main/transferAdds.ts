@@ -1,8 +1,8 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { access, open } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { DjProgram } from '../shared/djProgram'
 import { addRefusal, type PlanRefusal } from '../shared/transferPlan'
-import { macDriveOf, throughBootLink } from './macDrive'
+import { askDrives, type DriveProbe, macDriveOf, throughBootLink } from './macDrive'
 import type { VolumeNames } from './macVolumeName'
 import { seratoRootOf } from './seratoCrateFile'
 import { seratoFileType } from './seratoDatabaseWrite'
@@ -26,6 +26,7 @@ export interface AddsOnDeps {
   virtualdjRoots: () => VirtualdjRoot[]
   // The boot disk's name, which Traktor writes for a track at home; empty when unread.
   bootVolume: () => string
+  probe?: DriveProbe
 }
 
 const letterOf = (path: string): string[] => {
@@ -76,8 +77,8 @@ export function addsOnFor(
         return silent.includes(mount) ? 'silentDisk' : 'unknownDisk'
       }
     }
-    if (to === 'serato') return seratoAdds(deps)
-    if (to === 'virtualdj') return virtualdjAdds(deps)
+    if (to === 'serato') return seratoAdds(deps, paths)
+    if (to === 'virtualdj') return virtualdjAdds(deps, paths)
     // rekordbox and Engine keep every track at home.
     return () => null
   }
@@ -85,45 +86,83 @@ export function addsOnFor(
 
 // The Mac Serato writer's refusals, told the same: it makes a drive's library on the drive,
 // and takes a track at home into the home library only when its database is there.
-function seratoAdds(deps: AddsOnDeps): (path: string) => PlanRefusal | null {
+async function seratoAdds(
+  deps: AddsOnDeps,
+  paths: string[],
+): Promise<(path: string) => PlanRefusal | null> {
   const roots = deps.seratoRoots()
   const scope = {}
+  await askDrives(paths, deps.volumes, roots, scope, deps.probe)
+  const homeRoot = (path: string) =>
+    macDriveOf(path, deps.volumes, roots, scope)
+      ? null
+      : seratoRootOf(throughBootLink(path, deps.volumes, scope), roots)
+  const held = await existing(paths.map(homeRoot).map((r) => r && join(r.dir, 'database V2')))
   return (path) => {
     if (!seratoFileType(path)) return 'formatRefused'
     const on = macDriveOf(path, deps.volumes, roots, scope)
     if (on) return on.access === 'writable' ? null : PLAN_REFUSAL[on.access]
-    const root = seratoRootOf(throughBootLink(path, deps.volumes, scope), roots)
-    return root && existsSync(join(root.dir, 'database V2')) ? null : 'unknownDisk'
+    const root = homeRoot(path)
+    return root && held.has(join(root.dir, 'database V2')) ? null : 'unknownDisk'
   }
 }
 
 // The Mac VirtualDJ writer's refusals, told the same: a new drive's database copies the home
 // one's header, and a track at home goes into the home database.
-function virtualdjAdds(deps: AddsOnDeps): (path: string) => PlanRefusal | null {
+async function virtualdjAdds(
+  deps: AddsOnDeps,
+  paths: string[],
+): Promise<(path: string) => PlanRefusal | null> {
   const roots = deps.virtualdjRoots()
   const home = roots.find((r) => r.root === '/')
   const scope = {}
-  let header: boolean | undefined
-  const homeHeader = (): boolean => {
-    if (header === undefined) {
-      const xml = home ? readTextOrNull(virtualdjDatabaseOf(home)) : null
-      header = xml !== null && virtualdjEmptyDatabase(xml) !== null
-    }
-    return header
-  }
+  await askDrives(paths, deps.volumes, roots, scope, deps.probe)
+  const homeRoot = (path: string) =>
+    macDriveOf(path, deps.volumes, roots, scope)
+      ? null
+      : virtualdjRootFor(throughBootLink(path, deps.volumes, scope), roots)
+  const held = await existing(paths.map(homeRoot).map((r) => r && virtualdjDatabaseOf(r)))
+  const newDrive = paths.some((p) => {
+    const on = macDriveOf(p, deps.volumes, roots, scope)
+    return on && !roots.some((r) => r.root === on.drive)
+  })
+  const header =
+    newDrive && home !== undefined && (await headerOf(virtualdjDatabaseOf(home))) !== null
   return (path) => {
     const on = macDriveOf(path, deps.volumes, roots, scope)
     if (on && on.access !== 'writable') return PLAN_REFUSAL[on.access]
-    if (on) return roots.some((r) => r.root === on.drive) || homeHeader() ? null : 'unknownDisk'
-    const root = virtualdjRootFor(throughBootLink(path, deps.volumes, scope), roots)
-    return root && existsSync(virtualdjDatabaseOf(root)) ? null : 'unknownDisk'
+    if (on) return roots.some((r) => r.root === on.drive) || header ? null : 'unknownDisk'
+    const root = homeRoot(path)
+    return root && held.has(virtualdjDatabaseOf(root)) ? null : 'unknownDisk'
   }
 }
 
-function readTextOrNull(file: string): string | null {
+// Which of these files are there, each asked once.
+async function existing(files: (string | null)[]): Promise<Set<string>> {
+  const asked = [...new Set(files.filter((f) => f !== null))]
+  const there = await Promise.all(
+    asked.map((f) =>
+      access(f).then(
+        () => true,
+        () => false,
+      ),
+    ),
+  )
+  return new Set(asked.filter((_, i) => there[i]))
+}
+
+// The empty database the home one's header makes, read from its first bytes alone: the home
+// database can hold tens of thousands of songs.
+async function headerOf(file: string): Promise<string | null> {
+  const handle = await open(file, 'r').catch(() => null)
+  if (!handle) return null
   try {
-    return readFileSync(file, 'utf8')
-  } catch {
-    return null
+    const head = Buffer.alloc(HEADER_BYTES)
+    const { bytesRead } = await handle.read(head, 0, HEADER_BYTES, 0)
+    return virtualdjEmptyDatabase(head.subarray(0, bytesRead).toString('utf8'))
+  } finally {
+    await handle.close()
   }
 }
+
+const HEADER_BYTES = 4096

@@ -1,4 +1,5 @@
 import { accessSync, constants, lstatSync, readlinkSync } from 'node:fs'
+import { access, lstat, readlink } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 
 // missing: the disk is not mounted (unplugged since). silent: it did not answer.
@@ -29,12 +30,17 @@ const asked = new WeakMap<object, Map<string, DriveFacts>>()
 
 const volumesOf = (drive: string): string => join(drive, '..')
 
-function factsOf(drive: string, scope: object): DriveFacts {
+function drivesOf(scope: object): Map<string, DriveFacts> {
   let drives = asked.get(scope)
   if (!drives) {
     drives = new Map()
     asked.set(scope, drives)
   }
+  return drives
+}
+
+function factsOf(drive: string, scope: object): DriveFacts {
+  const drives = drivesOf(scope)
   const known = drives.get(drive)
   if (known) return known
   const facts: DriveFacts = {
@@ -60,18 +66,85 @@ function factsOf(drive: string, scope: object): DriveFacts {
 // boot disk's entry in volumes is a link to /, no drive: its tracks belong to the home library.
 // access is read-only on a disk macOS mounts read-only (NTFS, a locked card, a read-only
 // share), where no library can take a track.
-export function macDriveOf(
+function driveSpelled(
   path: string,
   volumes: string,
   roots: readonly { root: string }[],
-  scope: object,
-): { drive: string; path: string; access: DriveAccess } | null {
+): { drive: string; spelled: string } | null {
   if (!path.startsWith(`${volumes}/`)) return null
   const name = path.slice(volumes.length + 1).split('/')[0]
   if (!name) return null
   const spelled = join(volumes, name)
   const key = spelled.normalize('NFC').toLowerCase()
   const drive = roots.find((r) => r.root.normalize('NFC').toLowerCase() === key)?.root ?? spelled
+  return { drive, spelled }
+}
+
+export interface DriveProbe {
+  lstat: (path: string) => Promise<{ isSymbolicLink: () => boolean }>
+  readlink: (path: string) => Promise<string>
+  access: (path: string, mode: number) => Promise<void>
+  timeoutMs: number
+}
+
+// A sleeping NAS or a share gone keeps a question waiting tens of seconds: the plan goes on
+// without it after this long.
+export const DISK_PROBE: DriveProbe = { lstat, readlink, access, timeoutMs: 3000 }
+
+async function askedFacts(drive: string, probe: DriveProbe): Promise<DriveFacts> {
+  const entry = await probe.lstat(drive).catch(() => null)
+  const link = entry?.isSymbolicLink()
+    ? resolve(volumesOf(drive), await probe.readlink(drive))
+    : null
+  const writable = await probe.access(drive, constants.W_OK).then(
+    () => 'writable' as const,
+    (e: NodeJS.ErrnoException) => accessOf(e.code),
+  )
+  return { link, access: writable }
+}
+
+// Asks every drive the paths live on at once, off the main thread, so that macDriveOf and
+// throughBootLink answer them in this scope without touching a disk.
+export async function askDrives(
+  paths: readonly string[],
+  volumes: string,
+  roots: readonly { root: string }[],
+  scope: object,
+  probe: DriveProbe = DISK_PROBE,
+): Promise<void> {
+  const drives = drivesOf(scope)
+  const spellings = new Map<string, Set<string>>()
+  for (const path of paths) {
+    const on = driveSpelled(path, volumes, roots)
+    if (!on || drives.has(on.drive)) continue
+    const names = spellings.get(on.drive) ?? new Set()
+    spellings.set(on.drive, names.add(on.drive).add(on.spelled))
+  }
+  await Promise.all(
+    [...spellings].map(async ([drive, names]) => {
+      let timer: NodeJS.Timeout | undefined
+      const silent = new Promise<DriveFacts>((done) => {
+        timer = setTimeout(() => done({ link: null, access: 'silent' }), probe.timeoutMs)
+      })
+      const facts = await Promise.race([
+        askedFacts(drive, probe).catch((): DriveFacts => ({ link: null, access: 'silent' })),
+        silent,
+      ])
+      clearTimeout(timer)
+      for (const name of names) drives.set(name, facts)
+    }),
+  )
+}
+
+export function macDriveOf(
+  path: string,
+  volumes: string,
+  roots: readonly { root: string }[],
+  scope: object,
+): { drive: string; path: string; access: DriveAccess } | null {
+  const on = driveSpelled(path, volumes, roots)
+  if (!on) return null
+  const { drive, spelled } = on
   const facts = factsOf(drive, scope)
   if (facts.link !== null) return null
   return {
