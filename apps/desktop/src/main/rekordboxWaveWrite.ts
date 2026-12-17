@@ -72,28 +72,28 @@ const KEPT = 64
 
 // Today's waveforms of a track's file, drawn off the main thread on rekordbox's timeline like
 // its own analysis. Null when the file cannot give them; that is not kept, a NAS that failed to
-// serve the file once is asked again.
+// serve the file once is asked again. Not through the analysis limiter: the DJ waits on the
+// save, and the own analysis thread it is drawn on already runs one job at a time, so a save
+// waits at most for the job under way there, not for every background pass queued.
 export function todayWavesRunner(deps: {
   ffmpegPath: string
   properties: (path: string) => Promise<{ sampleRateHz: number }>
   duration: (path: string) => Promise<number | null>
   shift: (path: string, sampleRate: number) => Promise<number>
-  limit: <T>(task: () => Promise<T>) => Promise<T>
   work: (job: OwnAnalysisJob) => Promise<AnalysisWaves | null>
 }): (file: string) => Promise<AnalysisWaves | null> {
   const kept = new Map<string, Promise<AnalysisWaves | null>>()
-  const draw = (file: string) =>
-    deps.limit(async () => {
-      const [props, seconds] = await Promise.all([deps.properties(file), deps.duration(file)])
-      if (!seconds || !(seconds > 0) || !props.sampleRateHz) return null
-      return deps.work({
-        input: file,
-        ffmpegPath: deps.ffmpegPath,
-        sampleRate: props.sampleRateHz,
-        shiftMs: await deps.shift(file, props.sampleRateHz),
-        durationMs: Math.round(seconds * 1000),
-      })
+  const draw = async (file: string) => {
+    const [props, seconds] = await Promise.all([deps.properties(file), deps.duration(file)])
+    if (!seconds || !(seconds > 0) || !props.sampleRateHz) return null
+    return deps.work({
+      input: file,
+      ffmpegPath: deps.ffmpegPath,
+      sampleRate: props.sampleRateHz,
+      shiftMs: await deps.shift(file, props.sampleRateHz),
+      durationMs: Math.round(seconds * 1000),
     })
+  }
   const failed = (file: string, err: unknown): null => {
     log.warn(`today's waveform not drawn for ${basename(file)}: ${String(err)}`)
     return null

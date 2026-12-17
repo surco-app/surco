@@ -431,7 +431,6 @@ describe("today's waveform of a relocated save", () => {
     properties: vi.fn(async () => ({ sampleRateHz: 44100 })),
     duration: vi.fn(async () => 30.5),
     shift: vi.fn(async () => 12),
-    limit: <T>(task: () => Promise<T>) => task(),
     work: vi.fn(async () => todayWaves()),
     ...over,
   })

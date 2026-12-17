@@ -836,7 +836,6 @@ const todayWaves = todayWavesRunner({
   properties: probeProperties,
   duration: (path) => probeDuration(path),
   shift: rekordboxShiftOfFile,
-  limit: (task) => analysisLimiter.run(task, 'high'),
   work: analysisWavesInThread,
 })
 const ownAnalysisFolders = {
