@@ -99,7 +99,7 @@ const GRID_RECIPES: Recipe[] = [
     knownGap: {
       grid:
         "With the tempo heard at double the grid's, Auto keeps the zone's own tempo and only " +
-        'moves its phase (src/shared/gridEdit.ts:544, reached through :769-772), so the saved ' +
+        'moves its phase (src/shared/gridEdit.ts:559, reached through :785-788), so the saved ' +
         'grid still has a line on every other kick only.',
     },
   },
