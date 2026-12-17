@@ -298,7 +298,7 @@ describe('the awaiting list in the main process', () => {
 
   it('notes the additions of every settled queue write, after the verification took the result', () => {
     expect(source).toMatch(
-      /queueChecks\.settled\(program, result\)(?:\s+[/]{2}[^\n]*)*\s+noteSettled\(program, result, awaiting, rekordboxQueueWatch\)/,
+      /queueChecks\.settled\(program, result\)\s+const done = appliedPart\(result\)(?:\s+[/]{2}[^\n]*)*\s+noteSettled\(program, done, awaiting, rekordboxQueueWatch\)/,
     )
   })
 

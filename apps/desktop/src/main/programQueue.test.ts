@@ -3,7 +3,8 @@ import { DJ_CUE_QUEUE_APPLIED } from '../shared/djApi'
 import type { LibraryRepointResult } from './libraryRepointFlush'
 import { createProgramQueue, type ProgramQueueDeps, type ProgramQueueSpec } from './programQueue'
 import type { RekordboxRepoint } from './rekordboxBatch'
-import type { QueueDeps } from './rekordboxQueue'
+import type { QueueApply, QueueDeps } from './rekordboxQueue'
+import { appliedNotice } from './rekordboxQueueIpc'
 import type { CuesOp } from './rekordboxQueueOps'
 
 vi.mock('electron-log/main', () => ({ default: { warn: vi.fn(), info: vi.fn(), error: vi.fn() } }))
@@ -318,6 +319,27 @@ describe('createProgramQueue', () => {
       program: 'engine',
       value: { refused: 'write-failed' },
     })
+    expect(deps.settled).toHaveBeenCalledWith('engine', result)
+  })
+
+  // A big rekordbox batch goes in several writes: what the earlier ones put in is told as a
+  // batch of its own would be, before the refusal of the one that failed.
+  it('announces what the earlier writes of a failed batch put in, then the refusal', () => {
+    const { pq, deps } = setup()
+    const applied: Extract<QueueApply, { status: 'applied' }> = {
+      status: 'applied',
+      tracks: 1,
+      changes: 0,
+      notices: [],
+      written: [{ path: '/m/a.wav', wanted: [] }],
+      outcomes: [{ id: 'a', applied: true, notices: [] }],
+    }
+    const result: QueueApply = { status: 'refused', reason: 'write-failed', applied }
+    pq.announceApplied(result)
+    expect(appliedBroadcasts(deps.broadcast).map(([, payload]) => payload)).toEqual([
+      { program: 'engine', value: appliedNotice(applied) },
+      { program: 'engine', value: { refused: 'write-failed' } },
+    ])
     expect(deps.settled).toHaveBeenCalledWith('engine', result)
   })
 

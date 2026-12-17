@@ -71,6 +71,8 @@ export function createProgramQueue<
     if (isWritable(program) || program === 'serato') deps.settled(program, result)
   }
   const announceApplied = (result: QueueApply): void => {
+    const written = result.status === 'refused' && result.applied && appliedNotice(result.applied)
+    if (written) deps.broadcast(DJ_CUE_QUEUE_APPLIED, { program, value: written })
     const notice = appliedNotice(result)
     if (notice) deps.broadcast(DJ_CUE_QUEUE_APPLIED, { program, value: notice })
     settled(result)

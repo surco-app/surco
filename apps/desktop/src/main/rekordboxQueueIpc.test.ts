@@ -163,6 +163,17 @@ describe('rekordboxQueueSection', () => {
     expect(onSettled).toHaveBeenCalledWith(APPLIED)
   })
 
+  it('announces what the earlier writes of a failed batch put in, and answers with the refusal', async () => {
+    const onWritten = vi.fn()
+    const applied = APPLIED as Extract<QueueApply, { status: 'applied' }>
+    register(queue({ status: 'refused', reason: 'write-failed', applied }), {
+      isClosed: vi.fn(async () => true),
+      onWritten,
+    })
+    expect(await section.apply()).toEqual({ refused: 'write-failed' })
+    expect(onWritten).toHaveBeenCalledWith(appliedNotice(APPLIED))
+  })
+
   it('tells the verification an apply by hand threw', async () => {
     const onSettled = vi.fn()
     const q = queue()

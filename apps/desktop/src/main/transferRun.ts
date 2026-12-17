@@ -724,7 +724,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
         if (result === 'threw') return fail(r, 'write-failed', true)
         if (result.status === 'refused') {
           // What earlier writes of a batch split in several put in has left the queue.
-          if (result.outcomes?.length) hearWritten(r, result.outcomes)
+          if (result.applied) hearWritten(r, result.applied.outcomes)
           if (!stillWaiting(result)) await fail(r, result.reason, result.reason === 'write-unknown')
           return
         }

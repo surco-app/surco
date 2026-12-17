@@ -48,6 +48,7 @@ import type { TunedTaste } from '../shared/autoCue'
 import { trashLimits } from '../shared/backupPolicy'
 import { activeCueFlow } from '../shared/cueFlows'
 import {
+  DJ_CUE_QUEUE_APPLIED,
   DJ_CUE_QUEUE_CHANGED,
   DJ_REKORDBOX_AWAITING_CHANGED,
   DJ_SYNC_ISSUE,
@@ -309,7 +310,7 @@ import {
 } from './rekordboxPlaylistsIpc'
 import { applyRekordboxBatch } from './rekordboxPlaylistWrite'
 import { adjustProvisional, createProvisionalList } from './rekordboxProvisional'
-import { fileStore } from './rekordboxQueue'
+import { appliedPart, fileStore } from './rekordboxQueue'
 import { rekordboxQueueSection } from './rekordboxQueueIpc'
 import type { QueueOp } from './rekordboxQueueOps'
 import { createSessionBackup } from './rekordboxSessionBackup'
@@ -855,16 +856,17 @@ let transferRunner: TransferRunner | null = null
 let forgetTransferReads: ((program: DjProgram) => void) | null = null
 const queueSettled: ProgramQueueDeps['settled'] = (program, result) => {
   queueChecks.settled(program, result)
+  const done = appliedPart(result)
   // Every write of the rekordbox queue ends here, the one a batch asks for at once and the
   // one that waits for rekordbox to close, so this is the only place that knows a row was added.
-  noteSettled(program, result, awaiting, rekordboxQueueWatch)
-  void analyseRekordboxAdditions(settledAdditions(program, result))
-  void autoMarker.settled(program, result)
+  noteSettled(program, done, awaiting, rekordboxQueueWatch)
+  void analyseRekordboxAdditions(settledAdditions(program, done))
+  void autoMarker.settled(program, done)
   forgetTransferReads?.(program)
   transferRunner
     ?.settled(program, result)
     .catch((err) => log.warn(`transfer did not hear a queue apply: ${String(err)}`))
-  reviewHandGrids(result).catch((err) =>
+  reviewHandGrids(done).catch((err) =>
     log.warn(`hand-saved grids could not be taken as reviewed: ${String(err)}`),
   )
 }
@@ -2128,6 +2130,7 @@ function registerIpc(): void {
         },
         beginMoment: (reason) => moments.begin(reason, ['rekordbox']),
         onSettled: (result) => queueSettled('rekordbox', result),
+        onWritten: (value) => broadcast(DJ_CUE_QUEUE_APPLIED, { program: 'rekordbox', value }),
         onDiscarded: () => queueDiscarded('rekordbox'),
       }),
     },

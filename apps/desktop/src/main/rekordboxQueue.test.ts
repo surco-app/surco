@@ -4,7 +4,13 @@ import type { RekordboxQueueState } from '../shared/types'
 import type { LibraryRepointResult } from './libraryRepointFlush'
 import { type RekordboxRepoint, stackRepoint } from './rekordboxBatch'
 import type { ContentFacts } from './rekordboxContentAdd'
-import { createRekordboxQueue, type QueueDeps, type QueueStore } from './rekordboxQueue'
+import {
+  appliedPart,
+  createRekordboxQueue,
+  type QueueApply,
+  type QueueDeps,
+  type QueueStore,
+} from './rekordboxQueue'
 import { appliedNotice } from './rekordboxQueueIpc'
 import type {
   AnalysisOp,
@@ -183,9 +189,40 @@ describe('rekordbox queue', () => {
     expect(await q.apply(closed)).toEqual({
       status: 'refused',
       reason: 'write-failed',
-      outcomes: [{ id: 'a', applied: true, notices: [] }],
+      applied: {
+        status: 'applied',
+        tracks: 1,
+        changes: 0,
+        notices: [],
+        written: [{ path: '/m/a.wav', wanted: [{ id: '3000', name: 'Makina' }] }],
+        outcomes: [{ id: 'a', applied: true, notices: [] }],
+      },
     })
     expect(q.queuedOps().map((op) => op.id)).toEqual(['b'])
+  })
+
+  // The stamps a batch's own writes put on a playlist are Surco's: what the failed batch leaves
+  // queued must not read them as rekordbox's next time, nor a stamp taken between two writes.
+  it('moves the stamps of what a failed batch leaves queued along with what its earlier writes did', async () => {
+    let stamps = { '3000': 100 }
+    const d = deps({
+      nodeStamps: vi.fn<QueueDeps['nodeStamps']>(async () => stamps),
+      applyBatch: vi.fn<QueueDeps['applyBatch']>(async (_c, _ops, ensureClosed) => {
+        await ensureClosed()
+        stamps = { '3000': 150 }
+        await ensureClosed()
+        stamps = { '3000': 200 }
+        return {
+          ok: false,
+          reason: 'write-failed',
+          written: [{ id: 'a', applied: true, notices: [] }],
+        }
+      }),
+    })
+    const q = createRekordboxQueue(d)
+    q.enqueue([track('a', '/m/a.wav'), track('b', '/m/b.wav', { stamps: { '3000': 100 } })])
+    await q.apply(closed)
+    expect((q.queuedOps()[0] as TrackOp).stamps).toEqual({ '3000': 200 })
   })
 
   it('keeps showing what already waited while a new change is written', async () => {
@@ -1970,5 +2007,29 @@ describe('as a log', () => {
     await q.apply(closed)
     expect(seen).toEqual([before + 1])
     expect(q.flushGeneration()).toBe(before + 2)
+  })
+})
+
+// What hears a queue's applies (new rows to wait on, Surco's marks, hand-saved grids) hears
+// what the earlier writes of a failed batch put in as it hears a batch that went through.
+describe('appliedPart', () => {
+  const applied: Extract<QueueApply, { status: 'applied' }> = {
+    status: 'applied',
+    tracks: 1,
+    changes: 0,
+    notices: [],
+    written: [],
+    outcomes: [{ id: 'a', applied: true, notices: [] }],
+  }
+
+  it('takes what earlier writes put in out of a refusal', () => {
+    expect(appliedPart({ status: 'refused', reason: 'write-failed', applied })).toBe(applied)
+  })
+
+  it('leaves a batch that went through, a plain refusal and a throw as they are', () => {
+    const refusal = { status: 'refused', reason: 'write-failed' } as const
+    expect(appliedPart(applied)).toBe(applied)
+    expect(appliedPart(refusal)).toBe(refusal)
+    expect(appliedPart('threw')).toBe('threw')
   })
 })

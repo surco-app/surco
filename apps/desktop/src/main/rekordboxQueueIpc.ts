@@ -36,6 +36,8 @@ export interface QueueIpcHost {
   beginMoment?: (reason: CopyReason) => void
   // How an apply by hand went and a discarded queue, for the tracks held pending on it.
   onSettled?: (result: QueueApply | 'threw') => void
+  // What earlier writes of a refused batch put in, told the window apart from the refusal.
+  onWritten?: (notice: RekordboxQueueApplied) => void
   onDiscarded?: () => void
 }
 
@@ -56,6 +58,9 @@ export function rekordboxQueueSection(
           throw err
         }
         host.onSettled?.(result)
+        const written =
+          result.status === 'refused' && result.applied && appliedNotice(result.applied)
+        if (written) host.onWritten?.(written)
         if (stillWaiting(result)) host.onWaiting?.()
         return appliedNotice(result)
       }),

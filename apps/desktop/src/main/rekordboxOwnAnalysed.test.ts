@@ -1446,7 +1446,7 @@ describe('own analysis in the main process', () => {
 
   it('analyses the tracks of every settled rekordbox write, after the waiting list took them', () => {
     expect(source).toMatch(
-      /noteSettled\(program, result, awaiting, rekordboxQueueWatch\)\s+void analyseRekordboxAdditions\(settledAdditions\(program, result\)\)/,
+      /noteSettled\(program, done, awaiting, rekordboxQueueWatch\)\s+void analyseRekordboxAdditions\(settledAdditions\(program, done\)\)/,
     )
   })
 

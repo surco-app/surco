@@ -797,7 +797,14 @@ describe('createTransferRunner', () => {
     await runner.settled('rekordbox', {
       status: 'refused',
       reason: 'rekordbox-running',
-      outcomes: [{ id: cues.id, applied: true, notices: [] }],
+      applied: {
+        status: 'applied',
+        tracks: 1,
+        changes: 0,
+        notices: [],
+        written: [],
+        outcomes: [{ id: cues.id, applied: true, notices: [] }],
+      },
     })
     await apply('rekordbox')
     await apply('rekordbox')
@@ -813,7 +820,14 @@ describe('createTransferRunner', () => {
     await runner.settled('rekordbox', {
       status: 'refused',
       reason: 'write-failed',
-      outcomes: [{ id: track.id, applied: true, notices: [] }],
+      applied: {
+        status: 'applied',
+        tracks: 1,
+        changes: 0,
+        notices: [],
+        written: [],
+        outcomes: [{ id: track.id, applied: true, notices: [] }],
+      },
     })
     expect(events.at(-1)).toEqual({ phase: 'failed', reason: 'write-failed', wrote: true })
   })

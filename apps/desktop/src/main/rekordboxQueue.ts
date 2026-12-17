@@ -99,8 +99,14 @@ export interface QueueDeps<R extends QueuedRepoint = RekordboxRepoint> {
 export type QueueApply =
   | { status: 'empty' }
   // quiet: the batch held only Surco's own analyses, a write the DJ did not ask for.
-  // outcomes: what earlier writes of a batch split in several put in before it was refused.
-  | { status: 'refused'; reason: RekordboxEditRefusal; quiet?: true; outcomes?: OpOutcome[] }
+  // applied: what earlier writes of a batch split in several put in before it was refused,
+  // told as a batch of only those would be.
+  | {
+      status: 'refused'
+      reason: RekordboxEditRefusal
+      quiet?: true
+      applied?: Extract<QueueApply, { status: 'applied' }>
+    }
   | {
       status: 'applied'
       tracks: number
@@ -294,6 +300,14 @@ function stateOf(
 }
 
 type Applied = Extract<QueueApply, { status: 'applied' }>
+
+// What a batch put in, for what hears the queue's applies: a refusal after earlier writes of a
+// batch split in several went in counts those as a batch of their own.
+export function appliedPart(result: QueueApply | 'threw'): QueueApply | 'threw' {
+  return result !== 'threw' && result.status === 'refused' && result.applied
+    ? result.applied
+    : result
+}
 
 export function withoutOp(result: Applied, id: string): Applied {
   const own = result.outcomes.find((o) => o.id === id)
@@ -509,8 +523,13 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
         outcomes: [],
       }
     let before: Record<string, number> | null = null
+    let snapped = false
+    // Asked before each write of a batch split in several; the stamps are the ones from before
+    // the first, since what the later ones find moved is the batch's own doing.
     const askAndSnapshot = async (): Promise<boolean> => {
       if (!(await askBatch())) return false
+      if (snapped) return true
+      snapped = true
       try {
         before = await deps.nodeStamps(collectionPath)
       } catch (err) {
@@ -519,6 +538,132 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
       return true
     }
     const queued = (id: string): boolean => queuedIds(q).has(id)
+    const settleWritten = async (
+      done: OpOutcome[],
+      wrote: boolean,
+      whole: boolean,
+    ): Promise<Applied> => {
+      const kept = done.filter((o) => queued(o.id))
+      const given = new Set((whole ? ops : done).map((o) => o.id))
+      const mine = ops.filter((op) => given.has(op.id))
+      q.ops = q.ops.filter((o) => !given.has(o.id))
+      opsChanged(q)
+      if (whole) delete q.halted
+      save()
+      if (wrote && before) {
+        try {
+          const after = await deps.nodeStamps(collectionPath)
+          let moved = false
+          for (const op of q.ops) {
+            if (
+              op.kind === 'cues' ||
+              op.kind === 'tags' ||
+              op.kind === 'match' ||
+              op.kind === 'comment' ||
+              op.kind === 'analysis'
+            )
+              continue
+            for (const [id, stamp] of Object.entries(op.stamps))
+              if (stamp === before[id] && after[id] !== undefined && after[id] !== stamp) {
+                op.stamps[id] = after[id]
+                moved = true
+              }
+          }
+          // The replay reads the stamps, and a view is kept per revision.
+          if (moved) opsChanged(q)
+          save()
+        } catch (err) {
+          log.warn(`rekordbox node stamps unreadable after the batch: ${String(err)}`)
+        }
+      }
+      const byId = new Map(ops.map((o) => [o.id, o]))
+      const outcomes = kept.map((o): OpOutcome => {
+        const op = byId.get(o.id)
+        if (
+          op?.kind === 'edit' &&
+          !o.applied &&
+          o.notices.length === 0 &&
+          o.reason !== 'nothing-to-add'
+        )
+          return {
+            ...o,
+            notices: [
+              {
+                code: o.reason === 'stale' ? 'edit-changed' : 'edit-refused',
+                playlist: op.label ?? '',
+              },
+            ],
+          }
+        return o
+      })
+      for (const o of outcomes) {
+        const kind = byId.get(o.id)?.kind
+        if (kind === 'edit' || kind === 'match') editOutcomes.set(o.id, o)
+      }
+      const notices = [...repointNotices, ...outcomes.flatMap((o) => o.notices)]
+      const appliedOps = outcomes.filter((o) => o.applied).map((o) => byId.get(o.id))
+      const counted = outcomes
+        .filter((o) => o.applied && !o.uncounted)
+        .map((o) => byId.get(o.id))
+        .flatMap((op) => (op && op.kind !== 'edit' && op.kind !== 'match' ? [op] : []))
+      const tracks = new Set([...repointedTo, ...counted.map((op) => op.path)]).size
+      const others = new Set([
+        ...repointedTo,
+        ...counted.flatMap((op) => (op.kind === 'analysis' ? [] : [op.path])),
+      ])
+      const analysed = new Set(
+        counted.flatMap((op) => (op.kind === 'analysis' && !others.has(op.path) ? [op.path] : [])),
+      ).size
+      const changes = appliedOps.filter((op) => op?.kind === 'edit' || op?.kind === 'match').length
+      const written = appliedOps.flatMap((op) =>
+        op?.kind === 'track' ? [{ path: op.path, wanted: op.wanted }] : [],
+      )
+      const keptById = new Map(kept.map((o) => [o.id, o]))
+      // Only the last pick of a file is what the DJ wants now: an older one refused before it was
+      // written must not come back over it.
+      const lastOfPath = new Map(
+        mine.flatMap((op) => (op.kind === 'track' ? [[op.path, op.id] as const] : [])),
+      )
+      const unfiled = ordered
+        ? mine.flatMap((op): RekordboxQueueUnfiled[] => {
+            const outcome = keptById.get(op.id)
+            return op.kind === 'track' &&
+              lastOfPath.get(op.path) === op.id &&
+              outcome &&
+              !outcome.applied &&
+              (!op.add || op.wanted.length > 0)
+              ? [{ path: op.path, wanted: op.wanted, base: op.known }]
+              : []
+          })
+        : []
+      const cues = appliedOps.flatMap((op) => (op?.kind === 'cues' ? [op.path] : []))
+      const handGrids = appliedOps.flatMap((op) =>
+        op?.kind === 'cues' && op.handGridIn !== undefined && op.grid
+          ? [{ ref: { collection: op.handGridIn, contentId: op.contentId }, grid: op.grid }]
+          : [],
+      )
+      // From every outcome of the batch, not only the kept ones: an op discarded while the write
+      // was in flight may already have had its row inserted.
+      const added = done.flatMap((o) => {
+        const op = byId.get(o.id)
+        return o.applied && o.added && o.contentId !== undefined && op?.kind === 'track'
+          ? [{ path: op.path, contentId: o.contentId }]
+          : []
+      })
+      return {
+        status: 'applied',
+        tracks,
+        changes,
+        notices,
+        written,
+        ...(cues.length > 0 && { cues }),
+        ...(added.length > 0 && { added }),
+        ...(unfiled.length > 0 && { unfiled }),
+        ...(mine.some((op) => op.kind === 'analysis') && { analysed }),
+        outcomes,
+        ...(handGrids.length > 0 && { handGrids }),
+      }
+    }
     const result = await deps.applyBatch(collectionPath, ops, askAndSnapshot, queued)
     if (!result.ok) {
       const waits = stillWaiting(refused(result.reason))
@@ -530,131 +675,14 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
         save()
       }
       if (!result.written?.length) return refused(result.reason)
-      const written = new Set(result.written.map((o) => o.id))
-      q.ops = q.ops.filter((o) => !written.has(o.id))
-      opsChanged(q)
-      save()
-      return { status: 'refused', reason: result.reason, outcomes: result.written }
-    }
-    const kept = result.outcomes.filter((o) => queued(o.id))
-    const given = new Set(ops.map((o) => o.id))
-    q.ops = q.ops.filter((o) => !given.has(o.id))
-    opsChanged(q)
-    delete q.halted
-    save()
-    if (result.wrote && before) {
-      try {
-        const after = await deps.nodeStamps(collectionPath)
-        let moved = false
-        for (const op of q.ops) {
-          if (
-            op.kind === 'cues' ||
-            op.kind === 'tags' ||
-            op.kind === 'match' ||
-            op.kind === 'comment' ||
-            op.kind === 'analysis'
-          )
-            continue
-          for (const [id, stamp] of Object.entries(op.stamps))
-            if (stamp === before[id] && after[id] !== undefined && after[id] !== stamp) {
-              op.stamps[id] = after[id]
-              moved = true
-            }
-        }
-        // The replay reads the stamps, and a view is kept per revision.
-        if (moved) opsChanged(q)
-        save()
-      } catch (err) {
-        log.warn(`rekordbox node stamps unreadable after the batch: ${String(err)}`)
-      }
-    }
-    const byId = new Map(ops.map((o) => [o.id, o]))
-    const outcomes = kept.map((o): OpOutcome => {
-      const op = byId.get(o.id)
-      if (
-        op?.kind === 'edit' &&
-        !o.applied &&
-        o.notices.length === 0 &&
-        o.reason !== 'nothing-to-add'
+      const applied = await settleWritten(
+        result.written,
+        result.written.some((o) => o.applied),
+        false,
       )
-        return {
-          ...o,
-          notices: [
-            {
-              code: o.reason === 'stale' ? 'edit-changed' : 'edit-refused',
-              playlist: op.label ?? '',
-            },
-          ],
-        }
-      return o
-    })
-    for (const o of outcomes) {
-      const kind = byId.get(o.id)?.kind
-      if (kind === 'edit' || kind === 'match') editOutcomes.set(o.id, o)
+      return { status: 'refused', reason: result.reason, applied }
     }
-    const notices = [...repointNotices, ...outcomes.flatMap((o) => o.notices)]
-    const appliedOps = outcomes.filter((o) => o.applied).map((o) => byId.get(o.id))
-    const counted = outcomes
-      .filter((o) => o.applied && !o.uncounted)
-      .map((o) => byId.get(o.id))
-      .flatMap((op) => (op && op.kind !== 'edit' && op.kind !== 'match' ? [op] : []))
-    const tracks = new Set([...repointedTo, ...counted.map((op) => op.path)]).size
-    const others = new Set([
-      ...repointedTo,
-      ...counted.flatMap((op) => (op.kind === 'analysis' ? [] : [op.path])),
-    ])
-    const analysed = new Set(
-      counted.flatMap((op) => (op.kind === 'analysis' && !others.has(op.path) ? [op.path] : [])),
-    ).size
-    const changes = appliedOps.filter((op) => op?.kind === 'edit' || op?.kind === 'match').length
-    const written = appliedOps.flatMap((op) =>
-      op?.kind === 'track' ? [{ path: op.path, wanted: op.wanted }] : [],
-    )
-    const keptById = new Map(kept.map((o) => [o.id, o]))
-    // Only the last pick of a file is what the DJ wants now: an older one refused before it was
-    // written must not come back over it.
-    const lastOfPath = new Map(
-      ops.flatMap((op) => (op.kind === 'track' ? [[op.path, op.id] as const] : [])),
-    )
-    const unfiled = ordered
-      ? ops.flatMap((op): RekordboxQueueUnfiled[] => {
-          const outcome = keptById.get(op.id)
-          return op.kind === 'track' &&
-            lastOfPath.get(op.path) === op.id &&
-            outcome &&
-            !outcome.applied &&
-            (!op.add || op.wanted.length > 0)
-            ? [{ path: op.path, wanted: op.wanted, base: op.known }]
-            : []
-        })
-      : []
-    const cues = appliedOps.flatMap((op) => (op?.kind === 'cues' ? [op.path] : []))
-    const handGrids = appliedOps.flatMap((op) =>
-      op?.kind === 'cues' && op.handGridIn !== undefined && op.grid
-        ? [{ ref: { collection: op.handGridIn, contentId: op.contentId }, grid: op.grid }]
-        : [],
-    )
-    // From every outcome of the batch, not only the kept ones: an op discarded while the write
-    // was in flight may already have had its row inserted.
-    const added = result.outcomes.flatMap((o) => {
-      const op = byId.get(o.id)
-      return o.applied && o.added && o.contentId !== undefined && op?.kind === 'track'
-        ? [{ path: op.path, contentId: o.contentId }]
-        : []
-    })
-    return {
-      status: 'applied',
-      tracks,
-      changes,
-      notices,
-      written,
-      ...(cues.length > 0 && { cues }),
-      ...(added.length > 0 && { added }),
-      ...(unfiled.length > 0 && { unfiled }),
-      ...(ops.some((op) => op.kind === 'analysis') && { analysed }),
-      outcomes,
-      ...(handGrids.length > 0 && { handGrids }),
-    }
+    return settleWritten(result.outcomes, result.wrote, true)
   }
 
   return {
