@@ -94,6 +94,10 @@ function setup(world: Partial<World> = {}, saved: { text: string | null } = { te
         queued.push(...ops)
       },
       queuedOps: () => [...queued],
+      drop: (id) => {
+        const at = queued.findIndex((op) => op.id === id)
+        if (at !== -1) queued.splice(at, 1)
+      },
       applyQuietly,
       hold,
     }),
@@ -255,6 +259,7 @@ describe('createTransferRunner', () => {
       playlists: 0,
       notFound: [],
       refused: [],
+      refusedPlaylists: [],
     })
   })
 
@@ -396,7 +401,12 @@ describe('createTransferRunner', () => {
     await apply('engine')
     await apply('engine', (op) => (op.kind === 'edit' ? { applied: false } : {}))
     expect(enqueued).toHaveLength(2)
-    expect(events.at(-1)).toMatchObject({ phase: 'done', playlists: 0, refused: ['Peak'] })
+    expect(events.at(-1)).toMatchObject({
+      phase: 'done',
+      playlists: 0,
+      refused: [],
+      refusedPlaylists: ['Peak'],
+    })
   })
 
   it('quitting between passes runs pass 2 on the next start', async () => {
@@ -472,6 +482,7 @@ describe('createTransferRunner', () => {
       playlists: 0,
       notFound: [],
       refused: ['/m/a.mp3'],
+      refusedPlaylists: [],
     })
   })
 
@@ -483,6 +494,132 @@ describe('createTransferRunner', () => {
     await apply('rekordbox')
     await apply('rekordbox')
     expect(events.at(-1)).toMatchObject({ phase: 'done' })
+  })
+
+  // Held while stuck, the DJ's own writes in the meantime would get no copy of their own.
+  it('lets go of the queue while stuck, and holds it under a new moment once it goes on', async () => {
+    const { runner, apply, hold, begin } = setup()
+    await runner.start(plan(), 'rekordbox')
+    await runner.settled('rekordbox', { status: 'refused', reason: 'backup-failed' })
+    expect(hold.mock.calls).toEqual([[true], [false]])
+    await apply('rekordbox')
+    expect(hold.mock.calls).toEqual([[true], [false], [true]])
+    expect(begin).toHaveBeenCalledTimes(2)
+    await apply('rekordbox')
+    expect(hold).toHaveBeenLastCalledWith(false)
+  })
+
+  it('lets go of the queue when pass 2 cannot read the library', async () => {
+    const { runner, apply, hold } = setup({ treeFails: true })
+    await runner.start(
+      plan({ playlists: [{ path: ['Peak'], tracks: ['/m/a.mp3'], replaces: false }] }),
+      'rekordbox',
+    )
+    await apply('rekordbox')
+    expect(hold).toHaveBeenLastCalledWith(false)
+  })
+
+  it('refuses to start while another transfer has not finished, so its pass 2 is not lost', async () => {
+    const saved = { text: null as string | null }
+    const first = setup({}, saved)
+    await expect(first.runner.start(plan(), 'rekordbox')).resolves.toBe('started')
+    await expect(first.runner.start(plan(), 'traktor')).resolves.toBe('busy')
+    expect(first.enqueued).toHaveLength(1)
+    const next = setup({}, saved)
+    await expect(next.runner.start(plan(), 'traktor')).resolves.toBe('busy')
+    expect(next.enqueued).toHaveLength(0)
+  })
+
+  it('takes a transfer that wrote nothing yet out of the queue instead of restoring a copy', async () => {
+    const saved = { text: null as string | null }
+    const { runner, queued, hold, restore, events } = setup({ running: true }, saved)
+    await runner.start(plan(), 'rekordbox')
+    await expect(runner.undo()).resolves.toEqual({ ok: true, cancelled: true })
+    expect(queued).toEqual([])
+    expect(restore).not.toHaveBeenCalled()
+    expect(hold).toHaveBeenLastCalledWith(false)
+    expect(JSON.parse(saved.text ?? '{}').run).toBeNull()
+    await expect(runner.start(plan(), 'rekordbox')).resolves.toBe('started')
+    expect(events.at(-1)).toEqual({ phase: 'waiting', to: 'rekordbox' })
+  })
+
+  // The queue pill and a cue save open their own moment, so pass 1 may land under 'queue'.
+  it('undo restores the first copy since the start whatever moment took it', async () => {
+    const copy = (id: string, takenAt: number, reason: LibraryCopy['reason']): LibraryCopy => ({
+      id,
+      collectionPath: '/rb/master.db',
+      takenAt,
+      reason,
+      files: [],
+    })
+    const { runner, apply, restore } = setup({
+      copies: [copy('pill', 1500, 'queue'), copy('before', 500, 'transfer')],
+    })
+    await runner.start(plan(), 'rekordbox')
+    await apply('rekordbox')
+    await apply('rekordbox')
+    await expect(runner.undo()).resolves.toEqual({ ok: true })
+    expect(restore).toHaveBeenCalledWith('rekordbox', 'pill')
+  })
+
+  it('on the next start reads the tree to tell whether an unheard delete landed', async () => {
+    for (const landed of [true, false]) {
+      const saved = { text: null as string | null }
+      const tree: SourceNode[] = [{ id: 'p9', name: 'Peak', kind: 'playlist' }]
+      const first = setup({ tree }, saved)
+      await first.runner.start(
+        plan({ playlists: [{ path: ['Peak'], tracks: ['/m/a.mp3'], replaces: true }] }),
+        'engine',
+      )
+      await first.apply('engine')
+      first.queued.splice(0)
+      const next = setup({ library: first.w.library, tree: landed ? [] : tree }, saved)
+      await next.runner.resume()
+      expect(edits(next.enqueued[0] ?? [])).toEqual(
+        landed
+          ? [
+              {
+                kind: 'create',
+                parentId: 'root',
+                name: 'Peak',
+                folder: false,
+                tracks: [{ paths: ['/m/a.mp3'] }],
+              },
+            ]
+          : [],
+      )
+      if (!landed)
+        expect(next.events.at(-1)).toMatchObject({ phase: 'done', refusedPlaylists: ['Peak'] })
+    }
+  })
+
+  it('on the next start takes an unheard folder from the tree, so what goes in it is still made', async () => {
+    const saved = { text: null as string | null }
+    const first = setup({}, saved)
+    await first.runner.start(
+      plan({ playlists: [{ path: ['Club', 'Peak'], tracks: ['/m/a.mp3'], replaces: false }] }),
+      'traktor',
+    )
+    await first.apply('traktor')
+    await first.apply('traktor')
+    first.queued.splice(0)
+    const next = setup(
+      {
+        library: first.w.library,
+        tree: [{ id: 'f7', name: 'Club', kind: 'folder', children: [] }],
+      },
+      saved,
+    )
+    await next.runner.resume()
+    expect(edits(next.enqueued[0])).toEqual([
+      {
+        kind: 'create',
+        parentId: 'f7',
+        name: 'Peak',
+        folder: false,
+        tracks: [{ paths: ['/m/a.mp3'] }],
+      },
+    ])
   })
 
   it('undo restores the copy taken at start', async () => {
@@ -498,7 +635,7 @@ describe('createTransferRunner', () => {
         copy('later', 3000, 'transfer'),
         copy('first', 2000, 'transfer'),
         copy('before', 500, 'transfer'),
-        copy('other', 1500, 'cues'),
+        copy('other', 900, 'cues'),
       ],
     })
     await runner.start(plan(), 'rekordbox')

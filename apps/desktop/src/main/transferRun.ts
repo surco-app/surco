@@ -24,11 +24,15 @@ export type TransferEvent =
       playlists: number
       notFound: string[]
       refused: string[]
+      refusedPlaylists: string[]
     }
   | { phase: 'failed'; reason: string }
 
+// cancelled: nothing had been written yet, so the transfer was taken out of the queue instead.
+export type TransferUndo = RestoreResult | { ok: true; cancelled: true }
+
 export interface TransferRunDeps {
-  queue: (program: DjProgram) => Pick<RekordboxQueue, 'enqueue' | 'queuedOps'> & {
+  queue: (program: DjProgram) => Pick<RekordboxQueue, 'enqueue' | 'queuedOps' | 'drop'> & {
     applyQuietly: () => void
     hold: (on: boolean) => void
   }
@@ -48,11 +52,12 @@ export interface TransferRunDeps {
 }
 
 export interface TransferRunner {
-  start(plan: TransferPlan, to: DjProgram): Promise<void>
+  // busy: another transfer has not finished, and starting would lose its pass 2.
+  start(plan: TransferPlan, to: DjProgram): Promise<'started' | 'busy'>
   // On app start: carries on with a transfer a quit left halfway.
   resume(): Promise<void>
   // Puts back the copy of the destination taken before the transfer's first write.
-  undo(): Promise<RestoreResult>
+  undo(): Promise<TransferUndo>
   // Every apply of every program's queue, as queueSettled hears it.
   settled(program: DjProgram, result: QueueApply | 'threw'): Promise<void>
 }
@@ -77,6 +82,9 @@ interface Run {
   made: number
   notFound: string[]
   refused: string[]
+  refusedPlaylists: string[]
+  // Playlist ops that left the queue with no outcome heard: the tree tells what they did.
+  unheard?: Role[]
 }
 
 const keyOf = (path: string[]): string => path.join('\u0000')
@@ -113,6 +121,25 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
   const newId = deps.newId ?? randomUUID
   let run: Run | null = null
   let last: { to: DjProgram; startedAt: number } | null = null
+  // The hold keeps every pass under the one moment the transfer opened. It is let go while a
+  // run is stuck, so the DJ's own writes meanwhile get their own copy, and taken again when it
+  // goes on.
+  let held = false
+  const holdFor = (to: DjProgram): void => {
+    if (held) return
+    deps.queue(to).hold(true)
+    deps.moments.begin('transfer', [to])
+    held = true
+  }
+  const release = (to: DjProgram): void => {
+    if (!held) return
+    deps.queue(to).hold(false)
+    held = false
+  }
+  const fail = (to: DjProgram, reason: string): void => {
+    release(to)
+    deps.emit({ phase: 'failed', reason })
+  }
   let turns: Promise<unknown> = Promise.resolve()
   const turn = <T>(task: () => Promise<T>): Promise<T> => {
     const next = turns.then(task)
@@ -224,7 +251,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
       const parentId = depth === 0 ? 'root' : r.folders[keyOf(path.slice(0, -1))]
       if (!parentId) {
         const name = p.path.join('/')
-        if (!r.refused.includes(name)) r.refused.push(name)
+        if (!r.refusedPlaylists.includes(name)) r.refusedPlaylists.push(name)
         continue
       }
       const name = path[path.length - 1]
@@ -253,7 +280,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     run = null
     last = { to: r.to, startedAt: r.startedAt }
     save(null)
-    deps.queue(r.to).hold(false)
+    release(r.to)
     deps.emit({
       phase: 'done',
       to: r.to,
@@ -261,12 +288,14 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
       playlists: r.made,
       notFound: r.notFound,
       refused: r.refused,
+      refusedPlaylists: r.refusedPlaylists,
     })
   }
 
   const send = async (r: Run, ops: QueueOp[]): Promise<void> => {
     run = r
     save(r)
+    holdFor(r.to)
     const queue = deps.queue(r.to)
     queue.enqueue(ops)
     await tell(r.to)
@@ -277,8 +306,10 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
   // the next start to try again.
   const advance = async (from: Run): Promise<void> => {
     const r: Run = structuredClone(from)
-    const depth = Math.max(0, ...r.playlists.map((p) => p.path.length))
     try {
+      if (r.unheard) await hear(r, r.unheard)
+      delete r.unheard
+      const depth = Math.max(0, ...r.playlists.map((p) => p.path.length))
       while (r.step < 1 + depth) {
         r.step += 1
         r.ops = {}
@@ -287,15 +318,33 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
       }
     } catch (err) {
       log.warn(`transfer into ${r.to} stopped before step ${r.step}: ${String(err)}`)
-      deps.emit({ phase: 'failed', reason: 'unreadable' })
+      fail(r.to, 'unreadable')
       return
     }
     finish(r)
   }
 
+  const hear = async (r: Run, roles: Role[]): Promise<void> => {
+    const tree = await deps.read[r.to].tree()
+    const folders = folderIds(tree)
+    for (const role of roles) {
+      if (role.kind !== 'delete' && role.kind !== 'create') continue
+      const id =
+        role.kind === 'create' && role.folder
+          ? folders[keyOf(role.playlist)]
+          : playlistAt(tree, role.playlist)
+      const landed = role.kind === 'delete' ? id === undefined : id !== undefined
+      record(r, role, { id: '', applied: landed, notices: [], ...(id ? { createdId: id } : {}) })
+    }
+  }
+
   const record = (r: Run, role: Role, outcome: OpOutcome | undefined): void => {
     const applied = outcome?.applied === true
-    // Whether a new track landed is read again in pass 2.
+    // Whether a new track landed is read again in pass 2, and a playlist op in the tree.
+    if (!outcome && (role.kind === 'delete' || role.kind === 'create')) {
+      r.unheard = [...(r.unheard ?? []), role]
+      return
+    }
     if (role.kind === 'track') {
       if (outcome && !applied) r.refused.push(role.path)
       return
@@ -305,9 +354,8 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
       else r.refused.push(role.path)
       return
     }
-    const name = role.playlist.join('/')
     if (!applied) {
-      r.refused.push(name)
+      r.refusedPlaylists.push(role.playlist.join('/'))
       // Refused, the old one stays: making it again would leave two.
       if (role.kind === 'delete')
         r.playlists = r.playlists.filter((p) => keyOf(p.path) !== keyOf(role.playlist))
@@ -347,8 +395,8 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
   return {
     start: (plan, to) =>
       turn(async () => {
-        deps.queue(to).hold(true)
-        deps.moments.begin('transfer', [to])
+        if (run ?? load()) return 'busy'
+        holdFor(to)
         const r: Run = {
           to,
           startedAt: now(),
@@ -361,6 +409,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
           made: 0,
           notFound: [],
           refused: [],
+          refusedPlaylists: [],
         }
         const ops: QueueOp[] = []
         for (const track of plan.added) {
@@ -379,14 +428,14 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
         }
         if (ops.length > 0) await send(r, ops)
         else await advance(r)
+        return 'started'
       }),
     resume: () =>
       turn(async () => {
         const r = load()
         if (!r) return
         run = r
-        deps.queue(r.to).hold(true)
-        deps.moments.begin('transfer', [r.to])
+        holdFor(r.to)
         const queued = new Set(
           deps
             .queue(r.to)
@@ -401,18 +450,33 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
         await settle(r, [])
       }),
     undo: () =>
-      turn(async (): Promise<RestoreResult> => {
-        const of = run ?? last
+      turn(async (): Promise<TransferUndo> => {
+        const pending = run
+        const ids = Object.keys(pending?.ops ?? {})
+        if (pending?.step === 0) {
+          const queue = deps.queue(pending.to)
+          const queued = new Set(queue.queuedOps().map((op) => op.id))
+          if (ids.every((id) => queued.has(id))) {
+            for (const id of ids) queue.drop(id)
+            run = null
+            save(null)
+            release(pending.to)
+            return { ok: true, cancelled: true }
+          }
+        }
+        const of = pending ?? last
         if (!of) return { ok: false, reason: 'not-found' }
+        // Whatever moment took it, as the queue pill or a cue save open their own: the oldest
+        // copy since the start predates every write of the transfer.
         const [copy] = (await deps.copies(of.to))
-          .filter((c) => c.reason === 'transfer' && c.takenAt >= of.startedAt)
+          .filter((c) => c.takenAt >= of.startedAt)
           .sort((a, b) => a.takenAt - b.takenAt)
         if (!copy) return { ok: false, reason: 'not-found' }
         const result = await deps.restore(of.to, copy.id)
-        if (result.ok && run) {
-          deps.queue(run.to).hold(false)
+        if (result.ok && pending) {
           run = null
           save(null)
+          release(pending.to)
         }
         return result
       }),
@@ -421,11 +485,11 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
         const r = run
         if (!r || program !== r.to) return
         if (result === 'threw') {
-          deps.emit({ phase: 'failed', reason: 'write-failed' })
+          fail(r.to, 'write-failed')
           return
         }
         if (result.status === 'refused') {
-          if (!stillWaiting(result)) deps.emit({ phase: 'failed', reason: result.reason })
+          if (!stillWaiting(result)) fail(r.to, result.reason)
           return
         }
         await settle(r, result.status === 'applied' ? result.outcomes : [])

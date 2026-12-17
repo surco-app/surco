@@ -3900,7 +3900,7 @@
       "restore": "Before restoring",
       "tracks": "Before changing its tracks or cues",
       "lists": "Before changing its lists",
-      "transfer": "Take to another program"
+      "transfer": "Before taking to another program"
     },
     "show": "Show backups",
     "hide": "Hide backups",
