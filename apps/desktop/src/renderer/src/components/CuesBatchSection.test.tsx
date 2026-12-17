@@ -812,6 +812,9 @@ describe('Cues over several selected tracks', () => {
     expect(screen.getByTestId(`cues-batch-flow-option-${ONE_AT_32.id}-calls`)).toHaveTextContent(
       '2',
     )
+    expect(screen.getByTestId('cues-batch-flow-option-mix-in')).toHaveAccessibleName(
+      'Mix in 64. Hot cue 16 bars before. 2 CALLs, 2 hot cues',
+    )
   })
 
   it('draws and counts in the several-track picker what the flow places in the selection’s program', () => {
