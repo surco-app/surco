@@ -410,6 +410,12 @@ export function withinCalls<T extends { kind: number }>(
   })
 }
 
+// The limit is on the hot cues Surco adds. The ones a track already has stay, even past it:
+// the DJ set them in the program itself, and refusing them refused the grid saved with them.
+export const hotCuesFit = (wanted: { kind: number }[], existing: { kind: number }[]): boolean =>
+  wanted.filter((c) => c.kind !== 0).length <=
+  Math.max(MAX_HOT_CUES, existing.filter((c) => c.kind !== 0).length)
+
 export interface ExistingCue {
   id: string
   ms: number
