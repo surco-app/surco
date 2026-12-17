@@ -263,18 +263,30 @@ export function replaceDuplicates(
     const active = pairs.filter((p) => !p.shared)
     const { measured, taken } = lazyMeasures(active, deps)
     const byLibrary: Partial<Record<Library, LibraryReplaceOutcome[]>> = {}
+    // Which libraries took each pair's measure: only those moved its row by it.
+    const tookBy = active.map(() => new Set<Library>())
     for (const library of LIBRARY_ORDER) {
       const step = deps.libraries[library]
       if (!step || active.length === 0) continue
+      const own = measured.map(({ measure, ...pair }, index): MeasuredPair => {
+        if (!measure) return pair
+        return {
+          ...pair,
+          measure: () => {
+            tookBy[index].add(library)
+            return measure()
+          },
+        }
+      })
       try {
-        byLibrary[library] = await step(measured)
+        byLibrary[library] = await step(own)
       } catch (error) {
         deps.warn(`library:replaceDuplicates ${library} failed`, error)
         byLibrary[library] = active.map(() => 'failed')
       }
     }
     for (const [index, pair] of active.entries())
-      await reviewPair(pair, taken.get(index), index, byLibrary, deps)
+      await reviewPair(pair, taken.get(index), index, byLibrary, tookBy[index], deps)
     const results: DuplicateReplaceOutcome[] = []
     for (const pair of pairs) {
       const result: DuplicateReplaceOutcome = {
@@ -360,16 +372,20 @@ function lazyMeasures(active: ReplacePair[], deps: ReplaceDuplicatesDeps) {
   return { measured, taken }
 }
 
-// Only a measure some library took speaks of the row it moved. The libraries have moved by
-// then: a store that cannot be written costs the entry, not the run.
+// Only a library that took the pair's measure moved its row by it: one that moved the pair
+// without it (VirtualDJ moving a copy only its lists name) has no cues to check. The libraries
+// have moved by then: a store that cannot be written costs the entry, not the run.
 async function reviewPair(
   pair: DuplicatePair,
   taken: Promise<PairMeasure> | undefined,
   index: number,
   byLibrary: Partial<Record<Library, LibraryReplaceOutcome[]>>,
+  took: ReadonlySet<Library>,
   deps: ReplaceDuplicatesDeps,
 ): Promise<void> {
-  const moved = LIBRARY_ORDER.filter((library) => byLibrary[library]?.[index] === 'repointed')
+  const moved = LIBRARY_ORDER.filter(
+    (library) => took.has(library) && byLibrary[library]?.[index] === 'repointed',
+  )
   if (!deps.review || !taken || moved.length === 0) return
   const { shift } = await taken
   try {

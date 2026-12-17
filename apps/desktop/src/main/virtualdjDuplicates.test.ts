@@ -263,6 +263,19 @@ describe('replaceVirtualdjDuplicates moving a lone removed copy by its measure',
     expect(measure).not.toHaveBeenCalled()
   })
 
+  // A copy only a list names has no song, so no cue, to move by a measure.
+  it('measures nothing for a copy only a list names', async () => {
+    const lib = library()
+    const listed = '/Music/Serato Pruebas/Listed only.mp3'
+    const file = join(lib.dir, 'MyLists', 'Surco prueba.vdjfolder')
+    writeFileSync(file, readFileSync(file, 'utf8').replace(`path="${FROM}"`, `path="${listed}"`))
+    const measure = measured({ moved: 120 })
+    expect(
+      await replaceVirtualdjDuplicates([{ from: listed, to: lib.kept, measure }], lib.deps),
+    ).toEqual([{ written: true, outcome: 'repointed' }])
+    expect(measure).not.toHaveBeenCalled()
+  })
+
   // The decode runs between the read and the write: VirtualDJ opened meanwhile would write its
   // own database back over this one on quit.
   it('writes nothing when VirtualDJ opens while the pair is measured', async () => {

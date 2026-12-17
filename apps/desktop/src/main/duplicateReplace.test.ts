@@ -434,6 +434,21 @@ describe('replaceDuplicates in To review', () => {
     expect(review.list()).toEqual([expect.objectContaining({ newPath: PAIR.to, pending })])
   })
 
+  // VirtualDJ moves a removed copy only its lists name, with no song and no cues of its own to
+  // check: it must not be told to check cues that a measure moved elsewhere.
+  it('leaves out a library that moved the pair without taking its measure', async () => {
+    const review = await store()
+    await replaceDuplicates(
+      [PAIR],
+      deps({
+        libraries: { rekordbox: moving('repointed'), virtualdj: step('repointed') },
+        measure: measured({ moved: 120 }),
+        review,
+      }),
+    )
+    expect(review.list()).toEqual([expect.objectContaining({ pending: ['rekordbox'] })])
+  })
+
   // Serato's row moved without its cues, which stayed in the removed file's tags: whatever the
   // measure said, Serato shows not moved, while rekordbox, which moved its cues, keeps the shift.
   it.each([
