@@ -736,6 +736,32 @@ describe('createTransferRunner', () => {
     expect(next.events.at(-1)).toMatchObject({ phase: 'done', refused: ['/m/a.mp3'], failed: [] })
   })
 
+  it('hears an apply told while two resumes wait for their turns as news of the resumed run', async () => {
+    const saved = { text: null as string | null }
+    const first = setup({}, saved)
+    await first.runner.start(plan(), 'rekordbox')
+    const next = setup({}, saved)
+    const ops = first.queued.splice(0)
+    next.w.library['/m/b.mp3'] = 'b9'
+    const resumed = [next.runner.resume(), next.runner.resume()]
+    const heard = next.runner.settled('rekordbox', {
+      status: 'applied',
+      tracks: 1,
+      changes: 0,
+      notices: [],
+      written: [],
+      outcomes: ops.map((op) =>
+        op.kind === 'cues'
+          ? { id: op.id, applied: false, reason: 'stale' as const, notices: [] }
+          : { id: op.id, applied: true, notices: [] },
+      ),
+    })
+    await Promise.all(resumed)
+    await heard
+    await next.apply('rekordbox')
+    expect(next.events.at(-1)).toMatchObject({ phase: 'done', refused: ['/m/a.mp3'], failed: [] })
+  })
+
   it('does not take an event heard before a resume that found nothing as news of a later start', async () => {
     const { runner, events } = setup()
     const resumed = runner.resume()

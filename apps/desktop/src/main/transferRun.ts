@@ -178,8 +178,8 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
   let runs = 0
   // Between the call to resume and its turn, an event is news of the run it resumes: that turn
   // counts one run whether or not it finds one, so a later start never takes it.
-  let resuming = false
-  const heardUnder = (): number | null => (run ? runs : resuming ? runs + 1 : null)
+  let resuming = 0
+  const heardUnder = (): number | null => (run ? runs : resuming > 0 ? runs + 1 : null)
   let last: Undoable | null = null
   // The DJ discarded pass 1 before any of it was written: undo has nothing to restore.
   let dropped = false
@@ -530,7 +530,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
   let settleOnceHeard = false
   const news = (task: (under: number | null) => Promise<void>): Promise<void> => {
     const under = heardUnder()
-    const early = resuming
+    const early = resuming > 0
     if (early) resumeNews += 1
     return turn(async () => {
       try {
@@ -759,9 +759,11 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
         return 'started'
       }),
     resume: () => {
-      resuming = true
+      resuming += 1
       return turn(async () => {
-        resuming = false
+        resuming -= 1
+        // A second call finds the run the first one resumed, whose events it must not lose.
+        if (run) return
         runs += 1
         const r = load()
         if (!r) return
