@@ -2975,7 +2975,9 @@ function Editing({
   // another track take it away and bring it back with the slot. Drawn as the editor drew it.
   const slotView = maximized ? gridViewWhile(measuringFit || judgingShown) : foldedView
   const fitReplaced = slotView.kind === 'adjusted' ? autoSaid?.before : undefined
-  const gridBefore = fitReplaced ? beatsOfDraft({ ...state, grid: fitReplaced }, read) : undefined
+  const gridBefore = fitReplaced
+    ? { beats: beatsOfDraft({ ...state, grid: fitReplaced }, read), moveMs: null }
+    : undefined
   // Slid by the playhead outside React, as the decks' waves are: drawn again on every frame of
   // playing, the maximized editor spent five times the decks' script time.
   const detail = (

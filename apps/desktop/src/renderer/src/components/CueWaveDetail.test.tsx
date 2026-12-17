@@ -1885,26 +1885,51 @@ describe('CueWaveDetail bar numbers', () => {
 // Cuadrar moved the grid: the DJ judges by eye on the kicks whether the new lines are right
 // before saving, so the grid it had before stays drawn, dashed and dim, under the new one.
 describe('CueWaveDetail grid before Cuadrar', () => {
+  afterEach(() => vi.unstubAllGlobals())
   const shifted = (ms: number) => GRID.map((b) => ({ ...b, ms: b.ms + ms }))
+  const before = (beats: { ms: number; beat: number }[], moveMs: number | null = null) => ({
+    beats,
+    moveMs,
+  })
   const oldLines = () => screen.queryAllByTestId('cue-detail-grid-before')
   const beforeMs = () => oldLines().map((l) => Number(l.dataset.ms))
+  const oldAt = (ms: number) => oldLines().find((l) => Number(l.dataset.ms) === ms)
 
-  it('draws every line of the grid it had dashed and dim, where that grid had them', () => {
-    setup({ bars: 8, gridBefore: shifted(46) })
+  it('draws each line of the grid it had where that grid had it, dashed and dim', () => {
+    setup({ bars: 8, gridBefore: before(shifted(46)) })
     const inWindow = shifted(46).filter((b) => b.ms >= bar(28) && b.ms <= bar(36))
     expect(beforeMs()).toEqual(inWindow.map((b) => b.ms))
-    expect(beforeMs()).toContain(bar(32) + 46)
-    expect(beforeMs()).toContain(bar(32) + 546)
     for (const line of oldLines()) {
-      expect(line).toHaveClass('border-dashed')
-      expect(line.style.borderColor).toBe('var(--color-fg-dim)')
-      expect(Number(line.style.opacity)).toBeLessThan(0.75)
       expect(line).toHaveClass('pointer-events-none')
+      expect(Number(line.style.opacity)).toBeLessThan(0.75)
     }
   })
 
+  // The replaced grid must never look stronger than the one in force: a plain old beat is the
+  // same two short notches a live beat is, only dashed and dimmer, and a full line is drawn only
+  // where the grid it had drew a full line, on its downbeats.
+  it('draws an old beat as the notches a live beat has and an old downbeat as a full line', () => {
+    setup({ bars: 8, gridBefore: before(shifted(46)) })
+    const plain = oldAt(bar(32) + 546) as HTMLElement
+    const live = within(screen.getAllByTestId('cue-detail-beat')[0]).getAllByTestId(
+      'cue-detail-notch',
+    )
+    const notches = within(plain).getAllByTestId('cue-detail-grid-before-notch')
+    expect(notches).toHaveLength(2)
+    expect(plain).not.toHaveClass('border-l')
+    notches.forEach((notch, i) => {
+      expect(notch.style.height).toBe(live[i].style.height)
+      expect(notch).toHaveClass('border-dashed')
+      expect(notch.style.borderColor).toBe('var(--color-fg-dim)')
+    })
+    const downbeat = oldAt(bar(32) + 46) as HTMLElement
+    expect(within(downbeat).queryAllByTestId('cue-detail-grid-before-notch')).toHaveLength(0)
+    expect(downbeat).toHaveClass('border-l', 'border-dashed', 'bottom-0')
+    expect(downbeat.style.borderColor).toBe('var(--color-fg-dim)')
+  })
+
   it('draws the lines under the new grid, so the red downbeats stay what the DJ reads first', () => {
-    setup({ bars: 8, gridBefore: shifted(46) })
+    setup({ bars: 8, gridBefore: before(shifted(46)) })
     const firstBar = screen.getAllByTestId('cue-detail-bar')[0]
     expect(
       oldLines()[0].compareDocumentPosition(firstBar) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -1914,29 +1939,59 @@ describe('CueWaveDetail grid before Cuadrar', () => {
   // At 40 ms a pixel a 12 ms move is a third of a pixel: a second line there doubled or
   // thickened the new one on a track that barely moved.
   it('leaves out a line within half a device pixel of a new one, which would only thicken it', () => {
-    const { unmount } = setup({ bars: 8, gridBefore: shifted(12) })
+    const { unmount } = setup({ bars: 8, gridBefore: before(shifted(12)) })
     expect(oldLines()).toHaveLength(0)
     unmount()
     vi.stubGlobal('devicePixelRatio', 2)
-    setup({ bars: 8, gridBefore: shifted(12) })
+    setup({ bars: 8, gridBefore: before(shifted(12)) })
     expect(oldLines().length).toBeGreaterThan(0)
-    vi.unstubAllGlobals()
+  })
+
+  // A grid moved by one beat has its old downbeats on new plain beats: drawn there as full
+  // lines, the bar that moved shows, where the notches alone would read as nothing moved.
+  it('keeps an old downbeat that lands on a new plain beat, so a bar moved by a beat shows', () => {
+    const byOneBeat = GRID.map((b, i) => ({ ms: b.ms, beat: ((i + 3) % 4) + 1 }))
+    setup({ bars: 8, gridBefore: before(byOneBeat) })
+    expect(beforeMs()).toContain(bar(32) + 500)
+    for (const line of oldLines()) expect(line.dataset.beat).toBe('1')
   })
 
   // A fit that changed the tempo lays beats that drift from the old ones: the old grid is drawn
   // on its own beats, not as the new one shifted.
   it('draws the beats the old grid had, at its own tempo', () => {
     const slower = GRID.map((b, i) => ({ ...b, ms: i * 510 }))
-    setup({ bars: 8, gridBefore: slower })
+    setup({ bars: 8, gridBefore: before(slower) })
     const near = beforeMs().filter((ms) => ms > bar(30) && ms < bar(34))
     expect(near.length).toBeGreaterThan(0)
     for (const ms of near) expect(ms % 510).toBe(0)
   })
 
-  it('keeps to the bars it draws when a far zoom leaves the beats out', () => {
-    setup({ bars: 64, gridBefore: shifted(400) })
+  it('draws only the old bars where the zoom leaves the beats out', () => {
+    setup({ bars: 24, gridBefore: before(shifted(400)) })
+    expect(screen.queryAllByTestId('cue-detail-beat')).toHaveLength(0)
     expect(oldLines().length).toBeGreaterThan(0)
-    for (const ms of beforeMs()) expect(((ms - 400) / 2000) % 4).toBe(0)
+    for (const line of oldLines()) expect(line.dataset.beat).toBe('1')
+  })
+
+  // Thinned to one bar in four, each grid counts its phrases from its own first bar, and the old
+  // phrase lines could sit a bar off the new ones and read as a move of a whole bar.
+  it('draws no old lines where the zoom thins the bars to phrases', () => {
+    setup({ bars: 64, gridBefore: before(shifted(400)) })
+    expect(oldLines()).toHaveLength(0)
+  })
+
+  // The grid in hand is being moved by the DJ, and a grab shows every beat at once: the old
+  // ones would burst onto the wave before the first move even edits the grid.
+  it('draws no old lines while a grid line is in hand', () => {
+    setup({
+      bars: 32,
+      gridBefore: before(shifted(200)),
+      gridDrag: { armed: false, onMove: vi.fn(), onEnd: vi.fn() },
+    })
+    expect(oldLines().length).toBeGreaterThan(0)
+    fireEvent.mouseDown(screen.getByTestId('cue-detail'), { button: 0, clientX: 200, altKey: true })
+    expect(oldLines()).toHaveLength(0)
+    fireEvent.mouseUp(window, { clientX: 200 })
   })
 
   it('draws nothing of a grid before when there is none', () => {
@@ -1945,30 +2000,38 @@ describe('CueWaveDetail grid before Cuadrar', () => {
     expect(screen.queryByTestId('cue-detail-grid-shift')).toBeNull()
   })
 
-  const shiftSaid = () => screen.getByTestId('cue-detail-grid-shift').textContent
+  const shiftSaid = () => screen.queryByTestId('cue-detail-grid-shift')?.textContent ?? null
 
-  // The lines show where the grid went; the figure says by how much, signed as the grid moves:
-  // minus is earlier. It says it even where the lines are too close to tell apart.
-  it('says how far the grid moved, with its sign, in a corner of the wave out of the layout', () => {
-    const { unmount } = setup({ bars: 8, gridBefore: shifted(46) })
-    expect(shiftSaid()).toBe('−46 ms')
+  // The move of a grid of one tempo is one figure, the one the fit made: a move of half a beat or
+  // more keeps its size and sign, where pairing each beat with its nearest old one wrapped it.
+  it('says the move the fit made, with its sign, however far, in a corner out of the layout', () => {
+    const at130 = (ms: number) =>
+      Array.from({ length: 800 }, (_, i) => ({ ms: ms + (i * 60000) / 130, beat: (i % 4) + 1 }))
+    const { unmount } = setup({ bars: 8, grid: at130(300), gridBefore: before(at130(0), 300) })
+    expect(shiftSaid()).toBe('+300 ms')
     const label = screen.getByTestId('cue-detail-grid-shift')
     expect(label).toHaveAttribute('aria-hidden', 'true')
     expect(label).toHaveClass('absolute', 'bottom-1', 'right-1', 'pointer-events-none')
     unmount()
-    setup({ bars: 8, gridBefore: shifted(-12) })
+    setup({ bars: 8, grid: at130(0), gridBefore: before(at130(300), -300) })
+    expect(shiftSaid()).toBe('−300 ms')
+  })
+
+  it('says the move even where the lines are too close to tell apart', () => {
+    setup({ bars: 8, gridBefore: before(shifted(-12), 12) })
     expect(oldLines()).toHaveLength(0)
     expect(shiftSaid()).toBe('+12 ms')
   })
 
-  // With another tempo or other stretches the move differs along the track: the figure is the
-  // one of the beat at the centre, where the DJ is looking.
-  it('says the move of the beat nearest the centre when it differs along the track', () => {
+  // With another tempo or other stretches the move differs along the track and no position
+  // pairs the beats for sure: the beat at the centre is told against its nearest old one only
+  // while that is under a quarter of a beat, and nothing past it, where it could be any beat.
+  it('says the move at the centre beat only while it is under a quarter of a beat', () => {
     const slower = GRID.map((b, i) => ({ ...b, ms: i * 510 }))
-    const { rerender } = setup({ bars: 8, gridBefore: slower })
-    expect(shiftSaid()).toBe('+250 ms')
-    rerender({ playheadMs: bar(10) })
+    const { rerender } = setup({ bars: 8, playheadMs: bar(10), gridBefore: before(slower) })
     expect(shiftSaid()).toBe('+110 ms')
+    rerender({ playheadMs: bar(32) })
+    expect(shiftSaid()).toBeNull()
   })
 
   // The old grid is only to look at: a cue placed, a line grabbed or a wave scrubbed goes by
@@ -1978,7 +2041,7 @@ describe('CueWaveDetail grid before Cuadrar', () => {
     const onMove = vi.fn<(lineMs: number, deltaMs: number) => void>()
     setup({
       bars: 8,
-      gridBefore: shifted(200),
+      gridBefore: before(shifted(200)),
       onPlace,
       gridDrag: { armed: false, onMove, onEnd: vi.fn() },
     })
@@ -2186,7 +2249,7 @@ describe('CueWaveDetail following a playhead', () => {
   // The grid before Cuadrar holds still between grid changes: it slides in the layer the lines
   // already slide in, and a frame of playing draws it no more than it draws them.
   it('slides the grid before Cuadrar with the lines, drawing nothing in React while it plays', () => {
-    const gridBefore = GRID.map((b) => ({ ...b, ms: b.ms + 46 }))
+    const gridBefore = { beats: GRID.map((b) => ({ ...b, ms: b.ms + 46 })), moveMs: 46 }
     const { renders, tick, layers } = follow({ exactWhenPaused: true, playing: true, gridBefore })
     const lines = screen.getAllByTestId('cue-detail-grid-before')
     expect(lines.length).toBeGreaterThan(0)
@@ -2198,7 +2261,7 @@ describe('CueWaveDetail following a playhead', () => {
 
   // The figure stays put in its corner as the wave slides under it, so no tick moves it.
   it('keeps the figure of the move out of the sliding layers', () => {
-    const gridBefore = GRID.map((b) => ({ ...b, ms: b.ms + 46 }))
+    const gridBefore = { beats: GRID.map((b) => ({ ...b, ms: b.ms + 46 })), moveMs: 46 }
     const { layers } = follow({ exactWhenPaused: true, playing: true, gridBefore })
     const label = screen.getByTestId('cue-detail-grid-shift')
     for (const layer of layers()) expect(layer).not.toContainElement(label)

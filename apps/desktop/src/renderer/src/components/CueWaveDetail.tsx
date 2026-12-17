@@ -159,6 +159,18 @@ function spanAt(beats: number[], ms: number, bars: number): number {
   return window.toMs - window.fromMs
 }
 
+// The first of beats in time order at or after ms.
+function firstFrom(beats: { ms: number }[], ms: number): number {
+  let lo = 0
+  let hi = beats.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (beats[mid].ms < ms) lo = mid + 1
+    else hi = mid
+  }
+  return lo
+}
+
 function onDevicePixel(playheadMs: number, span: number, width: number): number {
   if (!(width > 0) || !(span > 0)) return playheadMs
   const dpr = globalThis.devicePixelRatio || 1
@@ -247,7 +259,9 @@ export function CueWaveDetail({
   loop?: { startMs: number; endMs: number; color: string }
   // The grid Cuadrar replaced, as it was drawn, to judge the new lines against by eye. Only to
   // look at: placing, snapping and grabbing go by `grid`.
-  gridBefore?: { ms: number; beat: number }[]
+  // `moveMs`: the one move of a grid of one tempo kept at its tempo, null where it differs along
+  // the track.
+  gridBefore?: { beats: { ms: number; beat: number }[]; moveMs: number | null }
 }): React.JSX.Element {
   const { t } = useTranslation()
   const stageRef = useRef<HTMLDivElement>(null)
@@ -728,31 +742,46 @@ export function CueWaveDetail({
     String(barNumberOf.size).length * BAR_NUMBER_DIGIT_PX + 2 * BAR_NUMBER_INSET_PX
   let numberEvery = barEvery
   while (beatGapPx * 4 * numberEvery < widestNumberPx) numberEvery *= 2
-  // Each old line is drawn only where it stands apart from the new ones: within half a device
-  // pixel it would only thicken a new line on a track that barely moved.
-  const newShown = beatsShown ? drawn.map((b) => b.ms) : lines.filter((_, i) => i % barEvery === 0)
+  // The old grid is drawn as the new one is, at the zooms that draw every bar, and not while a
+  // line is in hand: a grab draws every beat at once, and the grid is the DJ's from there on.
+  const hasBefore = gridBefore !== undefined
+  const drawnMs = useMemo(() => (hasBefore ? drawn.map((b) => b.ms) : []), [drawn, hasBefore])
   const apartPx = 0.5 / (globalThis.devicePixelRatio || 1)
-  const beforeShown = (
-    !gridBefore
-      ? []
-      : beatsShown
-        ? gridBefore.map((b) => b.ms)
-        : barLines(gridBefore)
-            .map((b) => b.ms)
-            .filter((_, i) => i % barEvery === 0)
-  ).filter((ms) => {
-    if (ms < lo || ms > hi) return false
-    const near = newShown[nearestBeat(newShown, ms)]
-    return near === undefined || (Math.abs(ms - near) / span) * stageWidth > apartPx
-  })
-  // The move of the beat at the centre, where the DJ looks: with another tempo or other
-  // stretches it differs along the track.
-  const oldBeats = gridBefore?.map((b) => b.ms) ?? []
-  const centreBeat = beats[nearestBeat(beats, viewMs)]
-  const shiftMs =
-    oldBeats.length === 0 || centreBeat === undefined
-      ? null
-      : centreBeat - oldBeats[nearestBeat(oldBeats, centreBeat)]
+  const ghostOn = hasBefore && gridGrab === null && barEvery === 1
+  const oldShown = useMemo(() => {
+    if (!ghostOn || !gridBefore) return []
+    // Each old line is drawn only where it stands apart from the new line it would be read
+    // against: within half a device pixel it would only thicken it. An old downbeat stands
+    // against the new downbeats alone, so a bar moved by a beat still shows.
+    const shown: { ms: number; beat: number }[] = []
+    const old = gridBefore.beats
+    for (let i = firstFrom(old, lo); i < old.length && old[i].ms <= hi; i++) {
+      const b = old[i]
+      if (!beatsShown && b.beat !== 1) continue
+      const against = b.beat === 1 || !beatsShown ? lines : drawnMs
+      const near = against[nearestBeat(against, b.ms)]
+      if (near === undefined || (Math.abs(b.ms - near) / span) * stageWidth > apartPx) shown.push(b)
+    }
+    return shown
+  }, [ghostOn, gridBefore, lo, hi, beatsShown, lines, drawnMs, span, stageWidth, apartPx])
+  // One figure where the fit moved a grid of one tempo, handed over with the grid. Otherwise the
+  // move differs along the track and no position pairs the beats for sure: the beat at the
+  // centre against its nearest old one, only while that is under a quarter of a beat.
+  const moveMs = (() => {
+    if (!gridBefore || gridGrab !== null) return null
+    if (gridBefore.moveMs !== null) return gridBefore.moveMs
+    const old = gridBefore.beats
+    const c = nearestBeat(beats, viewMs)
+    const centre = beats[c]
+    if (centre === undefined || old.length === 0 || beats.length < 2) return null
+    const period = c + 1 < beats.length ? beats[c + 1] - centre : centre - beats[c - 1]
+    const j = firstFrom(old, centre)
+    const near = [old[j - 1], old[j]]
+      .filter((b) => b !== undefined)
+      .reduce((x, y) => (Math.abs(y.ms - centre) < Math.abs(x.ms - centre) ? y : x))
+    const move = centre - near.ms
+    return Math.abs(move) < period / 4 ? move : null
+  })()
   const syncLatest = useRef(sync)
   syncLatest.current = sync
   useLayoutEffect(() => syncLatest.current(false))
@@ -1048,20 +1077,37 @@ export function CueWaveDetail({
                 className="pointer-events-none absolute bottom-0 border-x border-[var(--loop)] bg-[color-mix(in_srgb,var(--loop)_16%,transparent)]"
               />
             )}
-            {beforeShown.map((ms) => (
+            {oldShown.map((b) => (
               <span
-                key={`g${ms}`}
+                key={`g${b.ms}`}
                 data-testid="cue-detail-grid-before"
-                data-ms={ms}
+                data-ms={b.ms}
+                data-beat={b.beat}
                 aria-hidden="true"
                 style={{
-                  left: pct(ms),
+                  left: pct(b.ms),
                   top: `${WAVE_MARK_LANE_PX}px`,
-                  borderColor: 'var(--color-fg-dim)',
                   opacity: GRID_BEFORE_OPACITY,
+                  ...(b.beat === 1 ? { borderColor: 'var(--color-fg-dim)' } : {}),
                 }}
-                className="pointer-events-none absolute bottom-0 border-l border-dashed"
-              />
+                className={`pointer-events-none absolute bottom-0 w-px ${
+                  b.beat === 1 ? 'border-l border-dashed' : ''
+                }`}
+              >
+                {b.beat !== 1 &&
+                  (['top', 'bottom'] as const).map((end) => (
+                    <span
+                      key={end}
+                      data-testid="cue-detail-grid-before-notch"
+                      style={{
+                        [end]: 0,
+                        height: `${NOTCH_PX}px`,
+                        borderColor: 'var(--color-fg-dim)',
+                      }}
+                      className="absolute left-0 border-l border-dashed"
+                    />
+                  ))}
+              </span>
             ))}
             {beatsShown &&
               drawn
@@ -1305,13 +1351,13 @@ export function CueWaveDetail({
           {head && marks}
           {/* In the corner no cue, suggestion or loupe ever takes, and still while the wave
               slides: the mark lane above has no room a cue could not pass through. */}
-          {shiftMs !== null && (
+          {moveMs !== null && (
             <span
               data-testid="cue-detail-grid-shift"
               aria-hidden="true"
               className="pointer-events-none absolute right-1 bottom-1 z-20 whitespace-nowrap rounded-md bg-[var(--color-panel)] px-1.5 py-0.5 text-label font-semibold text-[var(--color-accent)] tabular-nums"
             >
-              {signedMs(shiftMs)}
+              {signedMs(moveMs)}
             </span>
           )}
           {gridMoved !== null && gridGrab !== null && (
