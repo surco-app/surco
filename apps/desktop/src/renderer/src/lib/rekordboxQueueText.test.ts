@@ -364,6 +364,14 @@ describe('Traktor queue text', () => {
     ).toMatchObject({ title: 'Friday not changed', sub: 'It changed in Traktor' })
   })
 
+  // Only a playlist the DJ changed meanwhile is said to have changed; a refusal for any other
+  // reason must not send him looking for an edit he never made.
+  it('says a playlist could not be written when Engine refused it for another reason', () => {
+    expect(
+      rows([{ code: 'edit-refused', playlist: 'Sets' }], ENGINE_QUEUE_WORDS)?.[0],
+    ).toMatchObject({ title: 'Sets not changed', sub: "Couldn't write to Engine DJ" })
+  })
+
   it('speaks of changes, not only cues, now that playlists wait in the same queue', () => {
     expect(tr(TRAKTOR_QUEUE_WORDS.discardConfirm)).toBe(
       'Discard what is waiting? Your Traktor playlists and cues stay as Traktor has them',

@@ -571,7 +571,15 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
         o.notices.length === 0 &&
         o.reason !== 'nothing-to-add'
       )
-        return { ...o, notices: [{ code: 'edit-changed', playlist: op.label ?? '' }] }
+        return {
+          ...o,
+          notices: [
+            {
+              code: o.reason === 'stale' ? 'edit-changed' : 'edit-refused',
+              playlist: op.label ?? '',
+            },
+          ],
+        }
       return o
     })
     for (const o of outcomes) {

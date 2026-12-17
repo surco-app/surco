@@ -4204,6 +4204,7 @@
       "fileGone": "El fitxer ja no hi és",
       "unreadable": "No s'ha pogut llegir el fitxer",
       "listChanged": "Ha canviat a {{program}}",
+      "notWrittenIn": "No s'ha pogut escriure a {{program}}",
       "listGone": "Ja no és a {{program}}",
       "otherDrive": "En un altre disc",
       "originalKept": "{{program}} es queda el fitxer original",

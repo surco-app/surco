@@ -918,6 +918,23 @@ describe('rekordbox queue', () => {
     expect(q.isEmpty()).toBe(true)
   })
 
+  // Nothing changed in the program, so the notice must not say it did.
+  it('says an edit refused for any reason but a conflict could not be written', async () => {
+    const d = deps({
+      applyBatch: vi.fn<QueueDeps['applyBatch']>(async () => ({
+        ok: true,
+        wrote: false,
+        outcomes: [{ id: 'e1', applied: false, reason: 'read-only', notices: [] }],
+      })),
+    })
+    const q = createRekordboxQueue(d)
+    q.enqueue([rename])
+    const result = await q.apply(closed)
+    expect(result.status === 'applied' && result.notices).toEqual([
+      { code: 'edit-refused', playlist: 'Makina' },
+    ])
+  })
+
   it('lists each track it wrote with the playlists it carried and leaves out the one rekordbox refused', async () => {
     const d = deps({
       applyBatch: vi.fn<QueueDeps['applyBatch']>(async () => ({

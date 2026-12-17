@@ -248,11 +248,14 @@ export function TransferModal({
   request,
   nodes,
   onClose,
+  onUndone,
   store = transferStore,
 }: {
   request: TransferRequest
   nodes: SourceNode[]
   onClose: () => void
+  // The library is back as it was: what the queue said of the transfer's writes is gone too.
+  onUndone?: () => void
   store?: TransferStore
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
@@ -313,6 +316,7 @@ export function TransferModal({
       return
     }
     store.dispatch({ phase: 'idle' })
+    onUndone?.()
     onClose()
   }
 

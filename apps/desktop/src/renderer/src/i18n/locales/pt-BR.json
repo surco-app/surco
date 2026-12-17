@@ -4204,6 +4204,7 @@
       "fileGone": "O arquivo não está mais lá",
       "unreadable": "Não foi possível ler o arquivo",
       "listChanged": "Ela mudou no {{program}}",
+      "notWrittenIn": "Não foi possível escrever em {{program}}",
       "listGone": "Ela não está mais no {{program}}",
       "otherDrive": "Em outro disco",
       "originalKept": "O {{program}} fica com o arquivo original",

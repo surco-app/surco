@@ -41,6 +41,7 @@ const NOTICES: Record<RekordboxQueueNotice['code'], NoticeWords> = {
   'playlist-changed': { title: 'queueNotice.notChangedIn', why: 'queueNotice.why.listChanged' },
   'playlist-gone': { title: 'queueNotice.notAddedToList', why: 'queueNotice.why.listGone' },
   'edit-changed': { title: 'queueNotice.listNotChanged', why: 'queueNotice.why.listChanged' },
+  'edit-refused': { title: 'queueNotice.listNotChanged', why: 'queueNotice.why.notWrittenIn' },
   'other-volume': { title: 'queueNotice.notAddedToList', why: 'queueNotice.why.otherDrive' },
   'source-in-serato': { title: 'queueNotice.notAddedToList', why: 'queueNotice.why.originalKept' },
   'source-in-virtualdj': {

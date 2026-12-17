@@ -8258,6 +8258,10 @@ export default function App(): React.JSX.Element {
                     request={transferModal.request}
                     nodes={transferModal.nodes}
                     onClose={() => setTransferModal(null)}
+                    onUndone={() => {
+                      for (const toast of store.getState().toasts)
+                        if (toast.key === 'rekordbox-edit') dismissToast(store, toast.id)
+                    }}
                   />
                 )}
               </ModalExit>

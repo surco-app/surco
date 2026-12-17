@@ -4204,6 +4204,7 @@
       "fileGone": "ファイルがありません",
       "unreadable": "ファイルを読み込めませんでした",
       "listChanged": "{{program}} 側で変更されています",
+      "notWrittenIn": "{{program}} に書き込めませんでした",
       "listGone": "もう {{program}} にありません",
       "otherDrive": "別のドライブにあります",
       "originalKept": "{{program}} は元のファイルを使います",

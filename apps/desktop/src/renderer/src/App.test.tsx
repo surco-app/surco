@@ -2617,6 +2617,72 @@ describe('App Traktor cues', () => {
     }
   })
 
+  // Deshacer puts the library back as it was, so a queue notice of what the transfer wrote
+  // would tell of changes that are gone.
+  it('takes away the queue notice once the transfer is undone', async () => {
+    let applied: (a: RekordboxQueueApplied) => void = () => {}
+    const undo = vi.fn<Api['transfer']['undo']>().mockResolvedValue({ ok: true })
+    openTraktor({
+      transfer: {
+        plan: vi.fn<Api['transfer']['plan']>().mockResolvedValue({ error: 'unavailable' }),
+        start: vi.fn(),
+        undo,
+        forget: vi.fn(),
+        onEvent: () => () => {},
+      },
+      dj: djReads({
+        rekordbox: {
+          available: vi.fn<ProgramReads['available']>().mockResolvedValue(true),
+          onCueQueueApplied: (cb) => {
+            applied = cb
+            return () => {}
+          },
+        },
+      }),
+    })
+    transferStore.dispatch({ phase: 'reading', from: 'traktor', to: 'rekordbox', tracks: 2 })
+    transferStore.dispatch({
+      phase: 'done',
+      to: 'rekordbox',
+      tracks: 2,
+      playlists: 0,
+      notFound: [],
+      unreadable: [],
+      refused: [],
+      refusedPlaylists: [],
+      failed: [],
+      failedPlaylists: [],
+      warnings: {
+        missing: [],
+        unreadable: [],
+        ambiguous: [],
+        noGrid: [],
+        unanalysed: [],
+        unmeasured: [],
+        calls: 0,
+        slots: 0,
+        callsIn: [],
+        slotsIn: [],
+      },
+    })
+    try {
+      await renderApp()
+      act(() => applied({ tracks: 2, changes: 0, notices: [], written: [] }))
+      expect(await screen.findByTestId('rekordbox-edit-notice')).toBeInTheDocument()
+      fireEvent.click(await screen.findByTestId('source-rail-traktor'))
+      fireEvent.contextMenu(await screen.findByTestId('source-node-u1'))
+      fireEvent.click(screen.getByTestId('source-tree-take-to'))
+      fireEvent.click(screen.getByTestId('source-tree-take-to-rekordbox'))
+      fireEvent.click(await screen.findByTestId('transfer-undo'))
+      await waitFor(() => expect(undo).toHaveBeenCalled())
+      await waitFor(() =>
+        expect(screen.queryByTestId('rekordbox-edit-notice')).not.toBeInTheDocument(),
+      )
+    } finally {
+      transferStore.dispatch({ phase: 'idle' })
+    }
+  })
+
   it('offers no playlist editing in Traktor without a confirmed collection', async () => {
     openTraktor({ traktorCanSave: vi.fn<Api['traktorCanSave']>().mockResolvedValue(false) })
     await renderApp()

@@ -1453,7 +1453,8 @@ export type RekordboxQueueNotice =
       track: string
       playlist: string
     }
-  | { code: 'edit-changed'; playlist: string }
+  // edit-changed: the playlist changed in the program; edit-refused: refused for another reason.
+  | { code: 'edit-changed' | 'edit-refused'; playlist: string }
   | { code: 'cues-calls-dropped'; track: string; calls: number[] }
   | { code: 'cues-adjusted'; track: string; moved: number; maxMs: number }
   | { code: 'cues-unfit'; track: string; count: number; contentId: string; ms: number }
