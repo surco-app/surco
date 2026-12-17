@@ -218,10 +218,21 @@ describe('readTrackCues', () => {
     db.close()
   })
 
+  it('tells the bar line where the music ends, so the way out counts whole bars from it', async () => {
+    const entries = [
+      ...Array.from({ length: 1800 }, () => ({ r: 7, g: 7, b: 7, h: 20 })),
+      ...Array.from({ length: 600 }, () => ({ r: 0, g: 0, b: 0, h: 0 })),
+    ]
+    const { db, share } = await collection({ ext: anlzFile(pwv5Section(entries)) })
+    expect(readTrackCues(db, share, '103', { wave: false })?.musicEndMs).toBe(12000)
+    db.close()
+  })
+
   it('says nothing of where the sound starts without a colour waveform', async () => {
     const { db, share } = await collection({ ext: null })
     expect(readTrackCues(db, share, '103')).not.toHaveProperty('soundFromMs', expect.anything())
     expect(readTrackCues(db, share, '103')).not.toHaveProperty('soundToMs', expect.anything())
+    expect(readTrackCues(db, share, '103')).not.toHaveProperty('musicEndMs', expect.anything())
     db.close()
   })
 

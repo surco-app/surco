@@ -47,7 +47,7 @@ export function completableOps(
       strong: read.strong,
       phrases: read.phrases,
       soundFromMs: read.soundFromMs,
-      ...musicEndOf(read.grid, read.soundToMs),
+      ...musicEndOf(read),
       flow,
       slots: CUE_SLOTS.rekordbox,
     })

@@ -14,6 +14,7 @@ export interface NewTrackRead {
   phrases: FlowPhrase[]
   soundFromMs?: number
   soundToMs?: number
+  musicEndMs?: number
 }
 
 export interface NewTrackMarking {
@@ -50,7 +51,7 @@ export function autoMarkNew(m: NewTrackMarking): WantedCue[] | null {
       strong: read.strong,
       phrases: read.phrases,
       soundFromMs: read.soundFromMs,
-      ...musicEndOf(grid, read.soundToMs),
+      ...musicEndOf(read),
       flows: m.flows,
       lettersByTime: m.lettersByTime,
       slots: m.slots,

@@ -114,7 +114,7 @@ function contextOf(read: TrackCues, library: CueLibrary, settings: TwinSettings)
     strong: read.strong,
     phrases: read.phrases,
     soundFromMs: read.soundFromMs,
-    ...musicEndOf(grid, read.soundToMs),
+    ...musicEndOf(read),
     flows: settings.cueFlows,
     lettersByTime: settings.cueLettersByTime,
     slots: CUE_PROGRAMS[library].slots,

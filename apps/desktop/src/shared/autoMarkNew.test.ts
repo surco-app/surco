@@ -53,11 +53,11 @@ it('leaves a new track as it came when its only break was heard before the sound
   expect(autoMarkNew(marking({ read: { ...marking().read, soundFromMs: bar(2) } }))).toBeNull()
 })
 
-// The music stops at 5:59 and the grid runs 41 s on: the way out counts from the bar of 5:58.
-it('gives a new track marked with Entrada y salida its way out from the last bar of music', () => {
-  const read = { ...marking().read, soundToMs: bar(179) + 1000 }
+// The music ends on the bar line at 6:00 and the grid runs 40 s on: the way out is 32 bars before.
+it('gives a new track marked with Entrada y salida its way out from where the music ends', () => {
+  const read = { ...marking().read, soundToMs: bar(180) + 400, musicEndMs: bar(180) }
   const result = autoMarkNew(marking({ read, flowId: START_AND_END.id })) ?? []
-  expect(result.filter((c) => c.kind !== 0).map((c) => c.ms)).toContain(bar(179) - bar(32))
+  expect(result.filter((c) => c.kind !== 0).map((c) => c.ms)).toContain(bar(148))
 })
 
 // rekordbox shows only the first 10 CALLs of a track, and the drop's own CALL is what keeps the

@@ -93,7 +93,7 @@ export function trackOfCues(read: TrackCues): FlowTrack {
     strong: read.strong,
     phrases: read.phrases,
     soundFromMs: read.soundFromMs,
-    ...musicEndOf(grid, read.soundToMs),
+    ...musicEndOf(read),
   }
 }
 
@@ -138,7 +138,7 @@ export function trackPlan(flow: CueFlow, track: FlowTrack): FlowOutcome {
     flow,
     soundFromMs: track.soundFromMs,
     soundToMs: track.soundToMs,
-    downbeats: track.downbeats,
+    musicEndMs: track.musicEndMs,
   })
 }
 

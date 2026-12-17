@@ -160,8 +160,9 @@ describe('runCues', () => {
   })
 
   // A grid runs on to the end of the file, past where the music stops. Entrada y salida counts
-  // its way out from the last bar that sounds, so 32 bars before bar 103, not before bar 111.
-  it('places the way out of Entrada y salida from the last bar that sounds, on a grid that runs on into silence', () => {
+  // its way out from the bar line where the music ends, so 32 bars before bar 104, not before
+  // bar 112.
+  it('places the way out of Entrada y salida from where the music ends, on a grid that runs on into silence', () => {
     const tail = recipe({
       sections: [...textbook.sections, { kind: 'silence', bars: 8 }],
       handCues: {
@@ -171,7 +172,7 @@ describe('runCues', () => {
           { bar: 24, place: 'call' },
           { bar: 48, place: 'hot' },
           { bar: 64, place: 'call' },
-          { bar: 71, place: 'hot' },
+          { bar: 72, place: 'hot' },
         ],
       },
     })

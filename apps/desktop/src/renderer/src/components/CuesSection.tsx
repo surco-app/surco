@@ -869,7 +869,7 @@ function Editing({
       strong: read.strong,
       phrases: read.phrases,
       soundFromMs: read.soundFromMs,
-      ...musicEndOf(grid, read.soundToMs),
+      ...musicEndOf(read),
       flows,
       lettersByTime: settings.cueLettersByTime,
       slots: cueProgramOf(cue.contentId).slots,

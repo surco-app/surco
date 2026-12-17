@@ -99,10 +99,10 @@ export interface FlowTrack {
   phrases: FlowPhrase[]
   byHand?: number[]
   soundFromMs?: number
-  // Where the music ends and the 1 of each bar, when the program tells: the way out of a track
-  // counts from the last bar that sounds.
+  // Where the sound ends, and the bar line where the music ends (musicEnd.ts), when the wave
+  // tells: the way out of a track counts from that bar line.
   soundToMs?: number
-  downbeats?: number[]
+  musicEndMs?: number
   // The points marked just now, whose hot cues give way first at the limit of letters.
   fresh?: number[]
 }
@@ -147,16 +147,15 @@ export function firstBeatOf(track: { beats: number[]; soundFromMs?: number }): n
   return beats.find((ms) => ms + reach >= soundFromMs) ?? beats[0]
 }
 
-// The mirror of the first beat that sounds: a beat still sounds when the sound lasts until a
-// quarter of a beat before it. Its bar's 1 is where the last bar of music starts. Without the
-// end of the sound or the bars there is no telling, and no cue counts from it.
-export function musicEndOf(
-  grid: { ms: number; beat: number }[],
-  soundToMs: number | undefined,
-): { soundToMs?: number; downbeats: number[] } {
-  return { soundToMs, downbeats: grid.filter((b) => b.beat === 1).map((b) => b.ms) }
+export function musicEndOf(read: { soundToMs?: number; musicEndMs?: number }): {
+  soundToMs?: number
+  musicEndMs?: number
+} {
+  return { soundToMs: read.soundToMs, musicEndMs: read.musicEndMs }
 }
 
+// The mirror of the first beat that sounds: a beat still sounds when the sound lasts until a
+// quarter of a beat before it.
 function lastBeatOf(track: { beats: number[]; soundToMs?: number }): number | null {
   const { beats, soundToMs } = track
   if (soundToMs === undefined || beats.length < 2) return null
@@ -164,24 +163,11 @@ function lastBeatOf(track: { beats: number[]; soundToMs?: number }): number | nu
   return beats.findLast((ms) => ms - reach <= soundToMs) ?? null
 }
 
-export function lastBarOf(track: {
-  beats: number[]
-  soundToMs?: number
-  downbeats?: number[]
-}): number | null {
-  const last = lastBeatOf(track)
-  if (last === null || track.downbeats === undefined) return null
-  return track.downbeats.findLast((ms) => ms <= last) ?? null
-}
-
 function originsOf(rule: CueRule, track: FlowTrack, drops: number[]): number[] {
   if (rule.from === 'drop') return drops
   if (rule.from === 'first-beat') return [firstBeatOf(track)]
   if (rule.from === 'last-beat') return [track.beats[track.beats.length - 1]]
-  if (rule.from === 'last-bar') {
-    const bar = lastBarOf(track)
-    return bar === null ? [] : [bar]
-  }
+  if (rule.from === 'last-bar') return track.musicEndMs === undefined ? [] : [track.musicEndMs]
   const phrases = [...track.phrases].sort((a, b) => a.ms - b.ms)
   return phrases
     .filter((p, i) => p.kind === rule.from && !(rule.firstOfRun && phrases[i - 1]?.kind === p.kind))
@@ -244,6 +230,14 @@ function unmet(
   return current && when.sections.includes(current.kind) ? null : 'section'
 }
 
+function beatIndexOf(beats: number[], ms: number): number {
+  const last = beats.length - 1
+  const step = beats.length > 1 ? beats[1] - beats[0] : 500
+  return ms > beats[last] + step / 2
+    ? last + Math.round((ms - beats[last]) / step)
+    : nearestBeat(beats, ms)
+}
+
 function beatMsAt(beats: number[], at: number): number {
   if (at >= 0 && at < beats.length) return beats[at]
   const step = beats.length > 1 ? beats[1] - beats[0] : 500
@@ -304,9 +298,16 @@ function walkFlow(
   // a hot cue there starts the deck on nothing.
   const sounding = beats.indexOf(firstBeatOf(track))
   // The mirror for the end, for the rules that ask for it: a cue after the music stops starts
-  // the deck on nothing too. Without the end of the sound, the grid's last beat stands for it.
+  // the deck on nothing too. The bar line where the music ends is off the track itself. Without
+  // it, the end of the sound, and without that the grid's last beat, stands for the end.
+  const { musicEndMs } = track
   const lastSounding = lastBeatOf(track)
-  const ending = lastSounding === null ? beats.length - 1 : beats.indexOf(lastSounding)
+  const ending =
+    musicEndMs !== undefined
+      ? beats.findLastIndex((ms) => ms < musicEndMs - SAME_POSITION_MS)
+      : lastSounding === null
+        ? beats.length - 1
+        : beats.indexOf(lastSounding)
   const placed: FlowCue[] = []
   const rejected: RejectedCue[] = []
   const freshCues = new Set<FlowCue>()
@@ -338,7 +339,10 @@ function walkFlow(
     }
     const origins = originsOf(rule, track, drops)
     origins.forEach((origin, i) => {
-      const start = nearestBeat(beats, origin)
+      // The bar line where the music ends can lie past a grid that stops with the music, and
+      // the way out still counts whole bars back from it.
+      const start =
+        rule.from === 'last-bar' ? beatIndexOf(beats, origin) : nearestBeat(beats, origin)
       const hand = rule.from === 'drop' && (track.byHand ?? []).some((p) => near(p, origin))
       const fresh = rule.from === 'drop' && (track.fresh ?? []).some((p) => near(p, origin))
       const fits = rule.when === 'fits' && !hand
@@ -353,13 +357,14 @@ function walkFlow(
           beats,
         )
       if (rule.bars === 0) {
+        const ms = beatMsAt(beats, start)
         if (rule.inMusic && start > ending) {
-          rejected.push({ ...cueOf(beats[start], 1), reason: 'end' })
+          rejected.push({ ...cueOf(ms, 1), reason: 'end' })
           return
         }
-        const reason = left(beats[start], 1)
-        if (reason) rejected.push({ ...cueOf(beats[start], 1), reason })
-        else if (allowed(rule, beats[start], placed, drops, beats)) add(beats[start], 1, fresh)
+        const reason = left(ms, 1)
+        if (reason) rejected.push({ ...cueOf(ms, 1), reason })
+        else if (allowed(rule, ms, placed, drops, beats)) add(ms, 1, fresh)
         return
       }
       const previous = i > 0 ? origins[i - 1] : null
@@ -565,7 +570,7 @@ export interface FlowInput {
   byHand?: number[]
   soundFromMs?: number
   soundToMs?: number
-  downbeats?: number[]
+  musicEndMs?: number
 }
 
 export type FlowOutcome =
@@ -595,9 +600,9 @@ export function flowDrops(flow: CueFlow, track: FlowTrack): number[] {
 }
 
 export function flowOutcome(input: FlowInput): FlowOutcome {
-  const { existing, beats, strong, phrases, flow, byHand, soundFromMs, soundToMs, downbeats } =
+  const { existing, beats, strong, phrases, flow, byHand, soundFromMs, soundToMs, musicEndMs } =
     input
-  const end = { soundToMs, downbeats }
+  const end = { soundToMs, musicEndMs }
   const hot = existing.filter((c) => c.kind !== 0)
   const memory = existing.filter((c) => c.kind === 0)
   const slots = input.slots ?? ALL_SLOTS

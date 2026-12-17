@@ -98,7 +98,7 @@ async function adjustOne(
       strong: read.strong,
       phrases: read.phrases,
       soundFromMs: read.soundFromMs,
-      ...musicEndOf(placed, read.soundToMs),
+      ...musicEndOf(read),
       flows: settings.cueFlows,
       lettersByTime: settings.cueLettersByTime,
       slots: cueProgramOf(contentId).slots,

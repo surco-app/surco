@@ -544,7 +544,6 @@ describe('the shipped flows on the example track', () => {
   const BEAT_MS = 60000 / 128
   const BAR_MS = 4 * BEAT_MS
   const beats = Array.from({ length: (360000 / BEAT_MS) | 0 }, (_, i) => i * BEAT_MS)
-  const LAST = beats[beats.length - 1]
   const DROPS = [120000, 255000]
   const OUTRO = 300000
   const phrases = [
@@ -555,7 +554,6 @@ describe('the shipped flows on the example track', () => {
     { ms: DROPS[1], kind: 'chorus' as const },
     { ms: OUTRO, kind: 'outro' as const },
   ]
-  const downbeatsOf = (grid: number[]) => grid.filter((_, i) => i % 4 === 0)
   const marks = (
     f: CueFlow,
     withPhrases = phrases,
@@ -571,7 +569,7 @@ describe('the shipped flows on the example track', () => {
       flow: f,
       soundFromMs: 0,
       soundToMs: 360000,
-      downbeats: downbeatsOf(beats),
+      musicEndMs: 360000,
       ...over,
     })
     if (out.status !== 'plan') throw new Error(out.status)
@@ -700,10 +698,11 @@ describe('the shipped flows on the example track', () => {
     })
   })
 
-  // The music stops at 5:40 and the last drop is at 5:15: 16 bars after it is past the end.
+  // The music stops at 5:37.5 and the last drop is at 5:15: 16 bars after it is past the end.
   it('places no hot cue after a drop whose 16 bars run past the music with Después del drop', () => {
     const late = [DROPS[0], 315000]
-    expect(marks(AFTER_THE_DROP, phrases, { drops: late, soundToMs: 340000 })).toEqual([
+    const end = { drops: late, soundToMs: 340000, musicEndMs: 337500 }
+    expect(marks(AFTER_THE_DROP, phrases, end)).toEqual([
       call(DROPS[0]),
       hot(DROPS[0] + 16 * BAR_MS, 1, 35),
       call(late[1]),
@@ -724,30 +723,25 @@ describe('the shipped flows on the example track', () => {
     call(DROPS[1]),
   ]
 
-  // The last bar that sounds starts on the 1 at 5:58.125 (the grid's last beat is a beat 4), so
-  // the way out is 32 bars before that 1, on the bar line at 4:58.125.
-  it('adds a red hot cue 32 bars before the last bar that sounds to mix out with Entrada y salida', () => {
-    const lastBar = LAST - 3 * BEAT_MS
-    expect(marks(START_AND_END)).toEqual([...startAndDrops, hot(lastBar - 32 * BAR_MS, 5, 42)])
+  // The music ends on the bar line at 6:00, past the grid's last beat at 5:59.53, and 32 bars
+  // before it is the phrase line at 5:00 where rekordbox puts the outro.
+  it('adds a red hot cue 32 bars before the bar line where the music ends to mix out with Entrada y salida', () => {
+    expect(marks(START_AND_END)).toEqual([...startAndDrops, hot(OUTRO, 5, 42)])
   })
 
-  it('counts the way out from the 1 of the last bar when the grid ends in the middle of one', () => {
-    const shorter = beats.slice(0, beats.length - 2)
-    const out = marks(START_AND_END, phrases, {
-      beats: shorter,
-      downbeats: downbeatsOf(shorter),
-    })
-    expect(out[out.length - 1]).toEqual(hot(beats[764] - 32 * BAR_MS, 5, 42))
+  it('counts whole bars back from the end of the music when the grid stops two beats before it', () => {
+    const out = marks(START_AND_END, phrases, { beats: beats.slice(0, beats.length - 2) })
+    expect(out[out.length - 1]).toEqual(hot(OUTRO, 5, 42))
   })
 
-  // 20 s of silence after the music: the way out counts from the last bar that sounds, not from
+  // 20 bars of silence after the music: the way out counts from where the music ends, not from
   // the end of a grid that runs on through the silence.
   it('counts the way out from the music, not from a grid that runs on into silence', () => {
-    const out = marks(START_AND_END, phrases, { soundToMs: 340000 })
-    expect(out[out.length - 1]).toEqual(hot(beats[724] - 32 * BAR_MS, 5, 42))
+    const out = marks(START_AND_END, phrases, { soundToMs: 337500, musicEndMs: 337500 })
+    expect(out[out.length - 1]).toEqual(hot(337500 - 32 * BAR_MS, 5, 42))
   })
 
   it('places no way out on a track where nothing tells where the music ends', () => {
-    expect(marks(START_AND_END, phrases, { soundToMs: undefined })).toEqual(startAndDrops)
+    expect(marks(START_AND_END, phrases, { musicEndMs: undefined })).toEqual(startAndDrops)
   })
 })

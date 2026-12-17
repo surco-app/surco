@@ -64,9 +64,9 @@ async function readingOf(
             .then((words) => (words ? { grid: read.grid, phrases: read.phrases, words } : null))
         : await source.dropInput(contentId, 'low')
     if (!input) return null
-    const { cues, grid, strong, phrases, soundFromMs, soundToMs } = read
+    const { cues, grid, strong, phrases, soundFromMs, soundToMs, musicEndMs } = read
     return {
-      read: { cues, grid, strong, phrases, soundFromMs, soundToMs },
+      read: { cues, grid, strong, phrases, soundFromMs, soundToMs, musicEndMs },
       input,
       quantize: null,
       provisional: false,
