@@ -3880,6 +3880,16 @@
       "despues-del-drop": "Nach dem Drop",
       "entrada-y-drop": "Start und Drop",
       "entrada-y-salida": "Start und Ende"
+    },
+    "description": {
+      "solo-drops": "Ein CALL auf jedem Drop",
+      "frases-rekordbox": "Und ein CALL, wo das Outro beginnt",
+      "mix-in-32": "Hot Cue 8 Takte davor",
+      "mix-in": "Hot Cue 16 Takte davor",
+      "despues-del-drop": "Hot Cue 16 Takte danach",
+      "entrada-y-drop": "Start und 16 Takte davor",
+      "entrada-y-salida": "Start, vor dem Drop und Ende",
+      "mix-in-3x64": "16, 32 und 48 Takte davor"
     }
   },
   "copies": {

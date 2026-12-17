@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BUNDLED_FLOWS, ONE_AT_32 } from '../../../shared/cueFlows'
+import { BUNDLED_FLOWS, MIX_IN, MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
 import i18n from '../i18n'
 import ca from '../i18n/locales/ca.json'
 import de from '../i18n/locales/de.json'
@@ -9,7 +9,7 @@ import fr from '../i18n/locales/fr.json'
 import itIT from '../i18n/locales/it.json'
 import ja from '../i18n/locales/ja.json'
 import ptBR from '../i18n/locales/pt-BR.json'
-import { flowName } from './cueFlowName'
+import { flowDescription, flowName } from './cueFlowName'
 
 const tr = i18n.getFixedT('en')
 
@@ -49,5 +49,41 @@ describe('the names of the shipped flows', () => {
     for (const [lang, locale] of Object.entries(LOCALES))
       for (const f of BUNDLED_FLOWS)
         expect(builtIn(locale, f.id), `${lang} ${f.id}`).toEqual(expect.stringMatching(/\S/))
+  })
+})
+
+describe('flowDescription', () => {
+  it('says in one line what each shipped flow places, in the words of the approved picker', async () => {
+    await i18n.changeLanguage('es')
+    const es = i18n.getFixedT('es')
+    await i18n.changeLanguage('en')
+    expect(BUNDLED_FLOWS.map((f) => flowDescription(f, es))).toEqual([
+      'Un CALL en cada drop',
+      'Y un CALL donde empieza el outro',
+      'Hot cue 8 compases antes',
+      'Hot cue 16 compases antes',
+      'Hot cue 16 compases después',
+      'Inicio y 16 compases antes',
+      'Inicio, antes del drop y salida',
+      '16, 32 y 48 compases antes',
+    ])
+  })
+
+  it('describes every shipped flow in every language', () => {
+    for (const [lang, locale] of Object.entries(LOCALES)) {
+      const descriptions = (locale.cueFlows as { description?: Record<string, unknown> })
+        .description
+      for (const f of BUNDLED_FLOWS)
+        expect(descriptions?.[f.id], `${lang} ${f.id}`).toEqual(expect.stringMatching(/\S/))
+    }
+  })
+
+  // The line promises the marks of the flow as Surco ships it: once the DJ edits the rules it
+  // would describe a flow that no longer exists, and a flow of the DJ has no line at all.
+  it('says nothing for a shipped flow the DJ edited or for a flow of the DJ', () => {
+    const edited = { ...MIX_IN, rules: [{ ...MIX_IN.rules[0], bars: 32 }] }
+    expect(flowDescription(edited, tr)).toBe('')
+    expect(flowDescription(MY_FLOW, tr)).toBe('')
+    expect(flowDescription({ ...MIX_IN, name: 'Festival' }, tr)).toBe('Hot cue 16 bars before')
   })
 })

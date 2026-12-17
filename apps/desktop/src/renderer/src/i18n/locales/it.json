@@ -3880,6 +3880,16 @@
       "despues-del-drop": "Dopo il drop",
       "entrada-y-drop": "Entrata e drop",
       "entrada-y-salida": "Entrata e uscita"
+    },
+    "description": {
+      "solo-drops": "Un CALL su ogni drop",
+      "frases-rekordbox": "E un CALL dove inizia l'outro",
+      "mix-in-32": "Hot cue 8 battute prima",
+      "mix-in": "Hot cue 16 battute prima",
+      "despues-del-drop": "Hot cue 16 battute dopo",
+      "entrada-y-drop": "Inizio e 16 battute prima",
+      "entrada-y-salida": "Inizio, prima del drop e uscita",
+      "mix-in-3x64": "16, 32 e 48 battute prima"
     }
   },
   "copies": {
