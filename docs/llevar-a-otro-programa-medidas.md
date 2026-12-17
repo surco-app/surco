@@ -213,9 +213,9 @@ una sola tarea (el de VirtualDJ) salía con bloqueo 0. Por eso el 0 de VirtualDJ
 
 | Programa | Etapa | Antes, tiempo / main | Ahora, tiempo / main |
 |---|---|---|---|
-| rekordbox | lote de 8.000 TrackOps | 48,4 s / 2.295 ms | 1,6 s / **849 ms** |
-| rekordbox | lote de 8.000 CuesOps | 1,8 s / 1.465 ms | 1,7 s / **1.383 ms** |
-| rekordbox | lote de 30 listas | 1,1 s / 703 ms | 0,7 s / **393 ms** |
+| rekordbox | lote de 8.000 TrackOps | 48,4 s / 2.295 ms | 4,9 s / 96 ms (por tandas) |
+| rekordbox | lote de 8.000 CuesOps | 1,8 s / 1.465 ms | 26,1 s / **648 ms** (por tandas, ver abajo) |
+| rekordbox | lote de 30 listas | 1,1 s / 703 ms | 7,6 s / **462 ms** (por tandas, ver abajo) |
 | Traktor | lote de 8.000 TrackOps | 265,6 s / 133.160 ms | 0,4 s / 2 ms |
 | Traktor | lote de 8.000 CuesOps | 0,2 s / 93 ms | 0,1 s / 2 ms |
 | Traktor | lote de 30 listas | 0,2 s / 85 ms | 0,2 s / 1 ms |
@@ -232,12 +232,25 @@ una sola tarea (el de VirtualDJ) salía con bloqueo 0. Por eso el 0 de VirtualDJ
 
 Todas las etapas acabaron con las 8.000 pistas, los cues y las 30 listas escritos.
 
-Lo que queda por encima de 100 ms es la transacción de rekordbox. El plan ya se hace por tandas de
-100 operaciones, pero la escritura es una sola transacción de SQLite síncrona sobre master.db. Partirla
-con pausas dejaría la base bloqueada mientras otros escritores de Surco en main (etiquetas, quitar de
-listas, duplicados) la abren, y esos esperan síncronos hasta 5 s. Partir el lote en varios lotes
-pierde que todo o nada entre de una vez. Moverla a un worker tiene el mismo problema de bloqueo con
-los demás escritores. Lo decide Vicent.
+### rekordbox por tandas
+
+Vicent eligió «Escribir por tandas». Un lote de rekordbox más grande que una escritura va en
+varias transacciones, cada una entera y con sus guardas (cerrar rekordbox, copia, lo que sigue en
+la cola, huellas), y la app corre entre ellas. Una tanda pesa 300. Una pista nueva o una lista pesa
+1 más 1 por pista que enlaza, y un guardado de cues pesa 6, porque su commit reescribe páginas por
+toda la colección cifrada y crece con ella (de 100 a 130 ms por 133 guardados a 8.000 pistas).
+
+| Etapa | Una transacción | Por tandas, medida 1 | Medida 2 | Medida 3 |
+|---|---|---|---|---|
+| lote de 8.000 TrackOps | 1,6 s / 849 ms | 5,3 s / 94 ms | 4,7 s / 94 ms | 4,9 s / 96 ms |
+| lote de 8.000 CuesOps | 1,7 s / 1.383 ms | 33,7 s / 631 ms | 20,7 s / 95 ms | 26,1 s / 648 ms |
+| lote de 30 listas | 0,7 s / 393 ms | 7,0 s / 101 ms | 9,2 s / 369 ms | 7,6 s / 462 ms |
+
+Cada tanda queda en 30 a 95 ms de main. Lo que pasa de 100 ms es una sola tanda por lote, y no por su
+tamaño. Con tiempos por fase dentro de la escritura, esa tanda se fue en el `open`, el `commit` y el
+`close` síncronos de SQLite (104, 56 y 312 ms) mientras la copia de seguridad de esa misma tanda
+tardaba 2 s en vez de 60 ms. Es el disco ocupado, que hace esperar al fsync de SQLite en el hilo
+principal. Tandas más pequeñas no lo quitan. Quitarlo pide sacar la conexión de main.
 
 ## Lo que no mide
 
