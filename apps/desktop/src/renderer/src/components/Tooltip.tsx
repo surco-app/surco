@@ -193,6 +193,14 @@ export function Tooltip({
     }
   }, [hoverOnly])
 
+  // A trigger's text can change while its hint shows (a select hands the focus back before it
+  // draws the option just picked), and the reveal asked about the text before the change. Asked
+  // again once the new text is laid out, a hint that no longer applies goes down.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: label is not read inside, but a new label is the trigger's new text, which is what has to be measured again.
+  useLayoutEffect(() => {
+    if (visible && showIfRef.current && !showIfRef.current()) hideRef.current()
+  }, [visible, label])
+
   // While it shows, the hint is the description of the control it belongs to: a portal
   // tooltip is otherwise unreachable to a screen reader. It goes on the nearest interactive
   // element (the trigger itself or the button it sits in), and is skipped when that

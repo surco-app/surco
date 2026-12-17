@@ -3058,7 +3058,6 @@ function Editing({
   const pickedFlow = flowOptions.find((o) => o.value === (manual ? MANUAL_CUE_FLOW : shownFlow))
   const flowPicker = (room: string, full: boolean) => (
     <span
-      ref={flowNameRef}
       data-testid="cues-flow-box"
       style={
         full
@@ -3071,7 +3070,7 @@ function Editing({
         <Tooltip
           label={pickedFlow.label}
           showIf={() => {
-            const name = flowNameRef.current?.querySelector('[data-testid="cues-flow-label"]')
+            const name = flowNameRef.current
             return !!name && name.scrollWidth > name.clientWidth
           }}
         />
@@ -3086,6 +3085,7 @@ function Editing({
         onChange={pickOption}
         onClosed={full ? focusEditor : undefined}
         options={flowOptions}
+        labelRef={flowNameRef}
       />
     </span>
   )

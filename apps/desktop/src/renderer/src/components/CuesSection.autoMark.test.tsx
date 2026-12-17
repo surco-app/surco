@@ -395,6 +395,29 @@ describe('Auto marcar', () => {
     expect(hoverTooltip(box)).toBe('One cue at 32')
   })
 
+  // Picking hands the focus back to the button before the new name is drawn, and the focus
+  // asked whether the old name was cut: right after a cut one, a whole name showed its tooltip
+  // until the next pick. It asks again once the new name is laid out.
+  it('drops the flow’s tooltip once the name picked after a cut one shows whole', async () => {
+    setup()
+    await ready()
+    const label = screen.getByTestId('cues-flow-label')
+    Object.defineProperty(label, 'clientWidth', { configurable: true, value: 40 })
+    Object.defineProperty(label, 'scrollWidth', {
+      configurable: true,
+      get: () => (label.textContent === 'One cue at 32' ? 120 : 40),
+    })
+    const pick = (value: string) => {
+      fireEvent.click(screen.getByTestId('cues-flow'))
+      fireEvent.click(screen.getByTestId(`cues-flow-option-${value}`))
+    }
+    pick('one-at-32')
+    pick('mix-in-32')
+    expect(label).toHaveTextContent('Mix in 32')
+    expect(screen.getByTestId('cues-flow')).toHaveFocus()
+    expect(screen.queryByRole('tooltip')).toBeNull()
+  })
+
   // At a 1280 px window the folded header is 393 px, and with a picker of fixed width Cuadrar
   // dropped to a second line and the wave 40 px with it. From 393 px the line holds: Auto mark's
   // box and Cuadrar keep their widths, and only the picker gives way, down to its floor.

@@ -72,6 +72,8 @@ interface Props {
   steady?: boolean
   lead?: string
   onClosed?: () => void
+  // The shown option's text, for a caller that asks whether the trigger cuts it.
+  labelRef?: React.Ref<HTMLSpanElement>
 }
 
 // A themed replacement for the native <select>, whose dropdown is drawn by the OS
@@ -95,6 +97,7 @@ export function Select({
   steady = false,
   lead,
   onClosed,
+  labelRef,
 }: Props): React.JSX.Element {
   const { t: tr } = useTranslation()
   const [open, setOpen] = useState(false)
@@ -367,6 +370,7 @@ export function Select({
         {lead && <span className="shrink-0 text-fg-dim">{lead}</span>}
         {(selected?.short ?? selected?.label) && (
           <span
+            ref={labelRef}
             data-testid={`${testid}-label`}
             data-align={plain ? 'center' : 'left'}
             className={`min-w-0 flex-1 truncate data-[align=center]:text-center data-[align=left]:text-left ${lead ? 'font-semibold text-fg' : ''} ${labelClass}`}
