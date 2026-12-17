@@ -318,6 +318,14 @@ describe('the awaiting list in the main process', () => {
     expect(source).toMatch(/alwaysWatch: \(\) =>[^}]*?awaiting\.state\(\)\.tracks > 0/)
   })
 
+  // A restored copy may no longer hold the tracks that were waiting, as after Deshacer of a
+  // transfer: rekordbox is closed then, so nothing else would read them again.
+  it('settles the list once a rekordbox copy is restored', () => {
+    expect(source).toMatch(
+      /rekordbox: \{\s+collectionPath: \(\) => rekordboxCollectionPath\(\) \|\| null,[\s\S]*?onRestored: \(\) => void awaiting\.settle\(\),\s+\},\s+traktor:/,
+    )
+  })
+
   it('tries a failed settle again while rekordbox stays closed', () => {
     expect(source).toMatch(/onStillClosed: \(\) => void awaiting\.retry\(\)/)
   })

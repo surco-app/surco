@@ -377,6 +377,23 @@ describe('copies:restore', () => {
     expect(discard).toHaveBeenCalled()
   })
 
+  // What waits on the collection, such as the tracks waiting for rekordbox's analysis, may be
+  // gone with the copy back: it is read again, or the pill keeps counting tracks no longer there.
+  it('tells the program its collection is back once the copy is restored, and only then', async () => {
+    const path = collection('collection.nml')
+    const copy = await takeCopy(path, [], 'run', 1000)
+    const onRestored = vi.fn()
+    registerCopiesIpc(
+      programs({ traktor: { collectionPath: () => path, onRestored } }),
+      broadcast,
+      () => false,
+    )
+    await handlerFor('copies:restore')({ sender: {} }, 'traktor', 'nope')
+    expect(onRestored).not.toHaveBeenCalled()
+    await handlerFor('copies:restore')({ sender: {} }, 'traktor', copy.id)
+    expect(onRestored).toHaveBeenCalledTimes(1)
+  })
+
   // A log the program left behind is folded before the restore looks for one, so Engine's
   // leftover -wal no longer refuses every restore as "still saving".
   it('folds the log the program left behind before the restore checks for one', async () => {

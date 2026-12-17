@@ -22,6 +22,8 @@ export interface CopiesProgram {
   exclusive: <T>(collectionPath: string, task: () => Promise<T>) => Promise<T>
   // The waiting queue a restore discarded, for the tracks held pending on it.
   onDiscarded?: () => void
+  // The collection is the copy now: what Surco keeps about it is read again.
+  onRestored?: () => void
   history?: {
     list: () => { copies: LibraryCopy[]; restore: LibraryCopy | null }
     restore: (
@@ -113,27 +115,29 @@ export function restoreProgramCopy(
     }
     const history = deps.history
     try {
-      if (history)
-        return await deps.exclusive(collectionPath, () =>
-          history.restore(copyId, {
-            ensureClosed: () => deps.ensureClosed(win),
-            isRunning: deps.isRunning,
-            discardQueue,
-            busy: converting,
-          }),
-        )
-      return await restoreCopy(
-        { collectionPath, copyId },
-        {
-          ensureClosed: () => deps.ensureClosed(win),
-          isRunning: deps.isRunning,
-          pendingLog: deps.pendingLog,
-          foldLog: deps.foldLog,
-          discardQueue,
-          busy: converting,
-          exclusive: (task) => deps.exclusive(collectionPath, task),
-        },
-      )
+      const result = history
+        ? await deps.exclusive(collectionPath, () =>
+            history.restore(copyId, {
+              ensureClosed: () => deps.ensureClosed(win),
+              isRunning: deps.isRunning,
+              discardQueue,
+              busy: converting,
+            }),
+          )
+        : await restoreCopy(
+            { collectionPath, copyId },
+            {
+              ensureClosed: () => deps.ensureClosed(win),
+              isRunning: deps.isRunning,
+              pendingLog: deps.pendingLog,
+              foldLog: deps.foldLog,
+              discardQueue,
+              busy: converting,
+              exclusive: (task) => deps.exclusive(collectionPath, task),
+            },
+          )
+      if (result.ok) deps.onRestored?.()
+      return result
     } finally {
       broadcast('copies:changed', null)
     }

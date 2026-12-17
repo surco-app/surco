@@ -3090,6 +3090,7 @@ function registerIpc(): void {
       pendingLog: rekordboxPendingLog,
       exclusive: (_path, task) => task(),
       onDiscarded: () => queueDiscarded('rekordbox'),
+      onRestored: () => void awaiting.settle(),
     },
     traktor: {
       collectionPath: () => traktorWritePath() || null,
