@@ -199,6 +199,34 @@ describe('convertGate', () => {
     expect(gate.mixed).toBe(true)
   })
 
+  // A Music track is updated where it is: it neither replaces another copy nor is added. Read
+  // by title, a song Music holds twice counted as ambiguous and held a WAV+AIFF pair back.
+  it('leaves library tracks out of the replace or add decision', () => {
+    const index = buildLibraryIndex([
+      { title: 'Summer In Space', artist: '2 Fabiola', persistentId: 'PID1' },
+      { title: 'Summer In Space', artist: '2 Fabiola', persistentId: 'PID2' },
+    ])
+    const music = (id: string, inputPath: string) => ({
+      ...track(id, 'idle', { title: 'Summer In Space', artist: '2 Fabiola' }),
+      inputPath,
+      fromAppleMusic: true,
+    })
+    const tracks = [music('a', '/m/a.aiff'), music('b', '/m/b.wav')]
+    const gate = convertGate(tracks, ['title', 'artist'], [], index)
+    expect(gate.mixed).toBe(false)
+    expect(gate.ready.map((t) => t.id)).toEqual(['a', 'b'])
+  })
+
+  it('still holds back loose tracks that mix replacing with adding beside a library track', () => {
+    const index = buildLibraryIndex([{ title: 'Sunrise', artist: 'Halo', persistentId: 'PID2' }])
+    const tracks = [
+      track('a', 'idle', { title: 'Sunrise', artist: 'Halo' }),
+      track('b', 'idle', { title: 'Unknown Song', artist: 'Nobody' }),
+      { ...track('c', 'idle', { title: 'Other', artist: 'X' }), fromAppleMusic: true },
+    ]
+    expect(convertGate(tracks, ['title', 'artist'], [], index).mixed).toBe(true)
+  })
+
   // The done menu's Convert is a deliberate re-run over converted tracks, so the
   // gate takes done rows too; the plain gate skipped them and the menu converted nothing.
   it('takes done tracks too when the run is a deliberate convert again', () => {
