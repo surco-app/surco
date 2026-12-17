@@ -1493,6 +1493,30 @@ describe('cues in the queue', () => {
     },
   )
 
+  // A batch of analyses alone in several writes: what the earlier writes put in is in the
+  // collection, so it is told as written, never as discarded; only the rest is dropped.
+  it('drops only the analyses a failed batch did not write, and tells the written ones as written', async () => {
+    const onDiscard = vi.fn()
+    const d = deps({ onDiscard })
+    d.applyBatch.mockResolvedValueOnce({
+      ok: false,
+      reason: 'write-failed',
+      written: [{ id: 'a1', applied: true, notices: [] }],
+    })
+    const q = createRekordboxQueue(d)
+    const other = { ...analysis('a2', 128), contentId: '104', path: '/m/b.wav' }
+    q.enqueue([analysis('a1', 128), other])
+    const result = await q.apply(closed)
+    expect(result).toMatchObject({
+      status: 'refused',
+      reason: 'write-failed',
+      quiet: true,
+      applied: { outcomes: [{ id: 'a1', applied: true, notices: [] }] },
+    })
+    expect(onDiscard).toHaveBeenCalledWith([], [other])
+    expect(q.isEmpty()).toBe(true)
+  })
+
   // A write left unknown means the rollback and the restore both failed: the collection is in a
   // state nobody knows, whatever the batch held. The queue halts and the DJ is told, as for any
   // batch, and the analyses stay for the next one, which may adopt the files they left.

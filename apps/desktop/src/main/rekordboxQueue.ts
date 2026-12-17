@@ -416,7 +416,7 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
     q: CollectionQueue<R>,
     ops: QueueOp[],
     reason: RekordboxEditRefusal,
-  ): QueueApply => {
+  ): Extract<QueueApply, { status: 'refused' }> => {
     const given = new Set(ops.map((o) => o.id))
     const dropped = q.ops.filter((o) => given.has(o.id))
     q.ops = q.ops.filter((o) => !given.has(o.id))
@@ -676,8 +676,14 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
     if (!result.ok) {
       const waits = stillWaiting(refused(result.reason))
       const unknown = result.reason === 'write-unknown'
-      if (!waits && !unknown && ops.every((op) => op.kind === 'analysis'))
-        return refusedAnalyses(q, ops, result.reason)
+      if (!waits && !unknown && ops.every((op) => op.kind === 'analysis')) {
+        if (!result.written?.length) return refusedAnalyses(q, ops, result.reason)
+        // What earlier writes put in is in the collection: told as written, not discarded.
+        const applied = await settleWritten(result.written, true, false, result.stamped)
+        const written = new Set(result.written.map((o) => o.id))
+        const rest = ops.filter((op) => !written.has(op.id))
+        return { ...refusedAnalyses(q, rest, result.reason), applied }
+      }
       if (result.reason === 'write-unknown') {
         q.halted = true
         save()
