@@ -153,7 +153,7 @@ function lastBeatOf(track: { beats: number[]; soundToMs?: number }): number | nu
   const { beats, soundToMs } = track
   if (soundToMs === undefined || beats.length < 2) return null
   const reach = reachOf(beats)
-  return beats.findLast((ms) => ms - reach <= soundToMs) ?? null
+  return beats.filter((ms) => ms - reach <= soundToMs).at(-1) ?? null
 }
 
 function originsOf(rule: CueRule, track: FlowTrack, drops: number[]): number[] {
@@ -164,7 +164,9 @@ function originsOf(rule: CueRule, track: FlowTrack, drops: number[]): number[] {
   const phrases = [...track.phrases].sort((a, b) => a.ms - b.ms)
   const of = phrases.filter((p) => p.kind === rule.from).map((p) => p.ms)
   if (!rule.lastRun) return of
-  const last = phrases.findLast((p, i) => p.kind === rule.from && phrases[i - 1]?.kind !== p.kind)
+  const last = phrases
+    .filter((p, i) => p.kind === rule.from && phrases[i - 1]?.kind !== p.kind)
+    .at(-1)
   const lastDrop = drops.at(-1)
   return last && (lastDrop === undefined || last.ms > lastDrop + SAME_POSITION_MS) ? [last.ms] : []
 }
