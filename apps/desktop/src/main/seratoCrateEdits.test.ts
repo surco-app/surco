@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import log from 'electron-log/main'
 import { describe, expect, it, vi } from 'vitest'
@@ -1377,6 +1377,27 @@ describe('a new track on a Mac drive with no Serato library', () => {
     expect(parseSeratoDatabase(draft.read(dbOf(cafe)) ?? new Uint8Array())).toMatchObject([
       { path: 'new.aiff' },
     ])
+  })
+
+  // macOS lists the boot disk in /Volumes as a link to /: a library planned there would land
+  // on the read-only system volume and fail the whole batch, and is not the DJ's home library.
+  it("adds a track reached through the boot disk's link in /Volumes to the home library", () => {
+    const { roots, volumes } = drive('USB')
+    symlinkSync('/', join(volumes, 'Macintosh HD'))
+    const draft = createSeratoDraft()
+    const outcome = applySeratoTrack(
+      draft,
+      trackOp({
+        path: join(volumes, 'Macintosh HD', 'Users', 'dj', 'new.aiff'),
+        add: true,
+        meta: META,
+      }),
+      roots,
+      NOW,
+      volumes,
+    )
+    expect(outcome.applied).toBe(true)
+    expect(draft.changes().writes.map((w) => w.file)).toEqual([dbOf(roots[0])])
   })
 
   it('adds a track on the boot disk to the home library and makes no other', () => {

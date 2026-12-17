@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -337,6 +338,19 @@ describe('applyVirtualdjBatch with a converted track', () => {
     const [change] = draft.changes()
     expect(change.file).toBe(join(volume, 'VirtualDJ', 'database.xml'))
     expect(parseVirtualdjDatabase(change.xml).at(-1)?.path).toBe('D:/a.flac')
+  })
+
+  // macOS lists the boot disk in /Volumes as a link to /: a database planned there would land
+  // on the read-only system volume and fail the whole batch, and is not the DJ's home one.
+  it("adds a track reached through the boot disk's link in /Volumes to the home database", () => {
+    const lib = library()
+    const file = lib.track('Plastic Dreams.flac')
+    symlinkSync('/', join(lib.volumes, 'Macintosh HD'))
+    const through = join(lib.volumes, 'Macintosh HD', file)
+    const draft = createVirtualdjDraft()
+    const outcome = applyVirtualdjTrack(draft, added(through), lib.roots(), lib.volumes)
+    expect(outcome.applied).toBe(true)
+    expect(draft.changes().map((c) => c.file)).toEqual([join(lib.dir, 'database.xml')])
   })
 
   it('adds a track on the boot disk to the home database, never to one of its own', async () => {
