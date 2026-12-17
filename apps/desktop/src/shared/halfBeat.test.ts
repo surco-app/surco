@@ -92,6 +92,59 @@ describe('settleHalves', () => {
     expect(settled.slice(0, 20)).toEqual(repeat(20, 20))
   })
 
+  // Owner's ruling 17/12: after a pause, only a stretch of up to six readings, as long as the
+  // hats of Music After Death, is taken for the hats. Ten or twelve readings of kicks between hat
+  // stretches are the kicks, and the hats around them fold onto them.
+  it('keeps longer kicks between hat stretches after a pause on their own half', () => {
+    const afterPause = (before: number[], after: number[]) => [
+      ...before.map((d, i) => at(i, d)),
+      ...after.map((d, i) => at(before.length + 8 + i, d)),
+    ]
+    const outro = settleHalves(
+      afterPause(repeat(15, 20), [
+        ...repeat(250, 20),
+        ...repeat(0, 10),
+        ...repeat(250, 20),
+        ...repeat(15, 20),
+      ]),
+      P,
+    )
+    expect(outro).toEqual(repeat(15, 20).concat(repeat(0, 50), repeat(15, 20)))
+    const kicks = settleHalves(
+      afterPause(repeat(12, 30), [...repeat(250, 25), ...repeat(0, 12), ...repeat(250, 25)]),
+      P,
+    )
+    expect(kicks).toEqual(repeat(12, 30).concat(repeat(0, 62)))
+  })
+
+  // The audit reads every eight beats, so the hats Music After Death holds for some twenty beats
+  // can take four of its windows, 24 beats from first to last: the owner's 24 beats include them.
+  it('settles four audit windows of hats after a pause with the jumped run', () => {
+    const window = (index: number, d: number) => ({ ms: index * 8 * P, d })
+    const after = [...repeat(252, 10), ...repeat(3, 4), ...repeat(252, 15)]
+    const readings = [
+      ...repeat(20, 10).map((d, i) => window(i, d)),
+      ...after.map((d, i) => window(14 + i, d)),
+    ]
+    expect(settleHalves(readings, P).slice(10)).toEqual([
+      ...repeat(252, 10),
+      ...repeat(253, 4),
+      ...repeat(252, 15),
+    ])
+  })
+
+  // The accepted limit (owner, 17/12): six readings of kicks between hat runs of a jump's length
+  // after a pause read as Music After Death's hats do, so the readings cannot tell them apart
+  // and the part after the pause stays raw, half a beat off the kicks.
+  it('takes six readings of kicks between long hat runs after a pause for the hats', () => {
+    const after = [...repeat(250, 25), ...repeat(0, 6), ...repeat(250, 25)]
+    const readings = [
+      ...repeat(12, 30).map((d, i) => at(i, d)),
+      ...after.map((d, i) => at(38 + i, d)),
+    ]
+    expect(settleHalves(readings, P).slice(30)).toEqual(repeat(250, 56))
+  })
+
   // A stretch on the own half as long as a jump weighs as a part of its own even after a pause:
   // the hats around it fold onto it, as they did before hat stretches were joined at all.
   it('keeps a stretch of 56 beats on its own half after a pause, though the runs around it are longer', () => {

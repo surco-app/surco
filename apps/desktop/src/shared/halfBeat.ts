@@ -5,6 +5,13 @@ type Run = { from: number; to: number; other: boolean }
 // more likely the detector locking on the off-beat hat than a real phase jump.
 const MIN_RUN_BEATS = 56
 const MIN_SIDE_BEATS = 16
+// Owner's ruling 17/12: after a pause, a stretch on the own half is taken for the hats only while
+// it spans up to 24 beats from first reading to last, as Music After Death's hats at 3:01-3:09
+// do (six fine readings four beats apart span 20; the same stretch read in audit windows eight
+// beats apart can take four, which span 24). The readings cannot
+// tell a longer stretch of hats from kicks heard between hats, and kicks taken for hats move a
+// right grid half a beat, so anything longer stays the kicks.
+const MAX_HAT_STRETCH_BEATS = 24
 // In a confusion the hat falls exactly half a beat away, so folded it sits level with its
 // surroundings; a real jump leaves it at another level.
 const SAME_LEVEL_MS = 10
@@ -38,10 +45,10 @@ const beatsOf = (readings: readonly Reading[], run: Run, period: number): number
 
 // The hat heard for a window or two inside a run on the other half sits at the run's folded
 // level, as a confusion does: it belongs to the run and must not cut it into pieces too short to
-// count as a jump. So does a longer hat stretch inside a part that came back on the other half
-// across a pause, shorter than the run on either side of it and than a jump (Music After Death,
-// twenty beats of hats after the pause): taken as a side it sat level with the run and folded
-// the whole jumped part onto the hats. Without a pause the music cannot have jumped, so a
+// count as a jump. So does a stretch of hats of up to MAX_HAT_STRETCH_BEATS inside a part that
+// came back on the other half across a pause, shorter than the run on either side of it (Music
+// After Death, twenty beats of hats after the pause): taken as a side it sat level with the run
+// and folded the whole jumped part onto the hats. Without a pause the music cannot have jumped, so a
 // stretch on the own half between longer ones on the other is the kicks the hats confuse, and
 // stays (the owner's rule: the detector on the off-beat at the kicks' folded level still reads
 // on the line). A stretch at another level is the music and still parts the run. Joined until
@@ -66,12 +73,9 @@ function joinBlips(
       next?.other &&
       (beatsOf(readings, blip, period) < MIN_SIDE_BEATS ||
         (afterPause(last) &&
+          beatsOf(readings, blip, period) <= MAX_HAT_STRETCH_BEATS &&
           beatsOf(readings, blip, period) <
-            Math.min(
-              MIN_RUN_BEATS,
-              beatsOf(readings, last, period),
-              beatsOf(readings, next, period),
-            ))) &&
+            Math.min(beatsOf(readings, last, period), beatsOf(readings, next, period)))) &&
       Math.abs(
         median(settled.slice(blip.from, blip.to + 1)) -
           median([

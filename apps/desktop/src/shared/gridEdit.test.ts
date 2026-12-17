@@ -1297,6 +1297,72 @@ describe('Auto on the fine measurements', () => {
       }
   })
 
+  // Owner's ruling 17/12: after a pause only a stretch as short as Music After Death's hats, six
+  // readings, is taken for the hats. Ten or twelve readings of kicks between hat stretches after
+  // a pause are the kicks, and a grid on them must stay there.
+  it('leaves a grid on the kicks where the detector hears the hats around longer kicks after a pause', () => {
+    const hats = 30000 / BPM
+    const PAUSE = Number.NaN
+    const read = (parts: [number, number][]) =>
+      fitOf(
+        parts
+          .flatMap(([phase, count]) => Array<number>(count).fill(phase))
+          .map((phase, i) => ({ ms: 1000 + i * 1714, firstMs: 100 + phase }))
+          .filter((p) => !Number.isNaN(p.firstMs)),
+      )
+    const probes: [number, number][][] = [
+      [
+        [15, 20],
+        [PAUSE, 8],
+        [hats, 20],
+        [0, 10],
+        [hats, 20],
+        [15, 20],
+      ],
+      [
+        [12, 30],
+        [PAUSE, 8],
+        [hats, 25],
+        [0, 12],
+        [hats, 25],
+      ],
+    ]
+    for (const [p, parts] of probes.entries())
+      for (const zones of [false, true]) {
+        const fit = read(parts)
+        const auto = autoFitGrid({ bpm: BPM, anchorMs: 100 }, fit, 0, [], zones)
+        for (const { ms } of fit.fine.filter((_, i) => i % 5 === 0))
+          expect(offAt(auto, ms, 0), `probe ${p}, zones ${zones}, at ${ms}`).toBeLessThanOrEqual(16)
+      }
+  })
+
+  // The accepted limit (owner, 17/12): six readings of kicks between hat runs of a jump's length
+  // after a pause read as Music After Death's hats do. With zones Auto lays the part after the
+  // pause on the hats; with one tempo it stays on the kicks of the longer side.
+  it('lays six readings of kicks between long hat runs after a pause on the hats, with zones only', () => {
+    const hats = 30000 / BPM
+    const parts: [number, number][] = [
+      [12, 30],
+      [Number.NaN, 8],
+      [hats, 25],
+      [0, 6],
+      [hats, 25],
+    ]
+    const fit = fitOf(
+      parts
+        .flatMap(([phase, count]) => Array<number>(count).fill(phase))
+        .map((phase, i) => ({ ms: 1000 + i * 1714, firstMs: 100 + phase }))
+        .filter((p) => !Number.isNaN(p.firstMs)),
+    )
+    const once = autoFitGrid({ bpm: BPM, anchorMs: 100 }, fit, 0, [], false)
+    const split = autoFitGrid({ bpm: BPM, anchorMs: 100 }, fit, 0, [], true)
+    for (const ms of [10000, 80000, 150000])
+      expect(offAt(once, ms, 12), `one tempo at ${ms}`).toBeLessThanOrEqual(1)
+    expect(offAt(split, 10000, 12)).toBeLessThanOrEqual(1)
+    for (const ms of [80000, 150000])
+      expect(offAt(split, ms, hats), `zones at ${ms}`).toBeLessThanOrEqual(1)
+  })
+
   // The audit reads every eight beats and drops a window it is not sure of, so a run held for
   // minutes after a jump often misses a reading; one missing reading is no silence.
   it('opens the level a jump leaves though a reading of it is missing every few', () => {
