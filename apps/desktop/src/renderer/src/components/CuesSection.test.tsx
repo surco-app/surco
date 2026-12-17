@@ -33,9 +33,6 @@ afterEach(() => {
 })
 afterEach(resetCueSession)
 afterEach(resetEditorSections)
-// A save is told as saved only once the track is read back, after the test may be over: left
-// running, that read would reach the next test's api and keep a draft in its session.
-afterEach(() => new Promise((r) => setTimeout(r, 20)))
 
 const GRID = Array.from({ length: 800 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 }))
 const bar = (n: number) => n * 2000
@@ -1761,6 +1758,10 @@ describe('CuesSection', () => {
     expect(screen.queryByTestId('cue-wave-hot-A')).toBeNull()
   })
 
+  // A save the program takes always changes the track's fingerprint, and the editor mounted
+  // anew on it drops a draft equal to what it reads: for the open track that, and not the
+  // save's forgetDrafts, is what keeps the draft from coming back. forgetDrafts is what Save
+  // all relies on for the tracks not open, and its tests pin it there.
   it('forgets the draft of a track once it is saved', async () => {
     const { changeTrack, client, saveRekordboxCues } = setup()
     client.setQueryData(['rekordbox-track-cues', '104'], { ...READ, contentId: '104' })

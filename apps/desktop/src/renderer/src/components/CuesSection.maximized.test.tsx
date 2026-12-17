@@ -36,6 +36,7 @@ import {
   keptDrafts,
   resetCueSession,
   subscribeCueDrafts,
+  unsavedCueTracks,
 } from '../lib/cueSession'
 import { recordCueEdits } from '../lib/cueTasteEdits'
 import { gridGate } from '../lib/gridGate'
@@ -3218,6 +3219,28 @@ describe('CuesSection maximized grid', () => {
       expect(offset()).toBe(46)
       settle()
       expect(offset()).toBe(46)
+    })
+
+    // The landed draft is another object than the one the editor holds after the jump, and a
+    // refused save took it out of the list for good.
+    it('keeps the landed draft unsaved in the list when the program refuses a save mid jump', async () => {
+      const save = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
+      const read = { ...READ, gridFingerprint: 'g0' }
+      setup({ activeCueFlow: 'manual' }, read, {
+        cues: {
+          gridFit: fitAt(46),
+          save,
+          trackCues: vi.fn<Api['cues']['trackCues']>(async () => read),
+        },
+      })
+      await maximize()
+      await waitFor(() => expect(screen.getByTestId('cues-grid-magnet')).toBeEnabled())
+      doubleClick()
+      runFrames(3)
+      fireEvent.click(screen.getByTestId('cues-save'))
+      await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+      expect(await screen.findByTestId('cues-save-failed')).toBeInTheDocument()
+      expect([...unsavedCueTracks()]).toEqual(['103'])
     })
 
     // The phrases put after a save and the taste learnt from it must follow the grid that was

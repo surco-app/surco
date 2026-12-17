@@ -36,11 +36,13 @@ export function gridTaken(
   return saveTaken(client, contentId, left)
 }
 
-// The same for a save of the DJ's, which carries a grid only when he moved it.
+// The same for a save of the DJ's, which carries a grid only when he moved it. Only the cues
+// the program keeps are compared: one that writes no CALLs reads back without them.
 export async function saveTaken(
   client: QueryClient,
   contentId: string,
   left: Omit<GridLeft, 'grid'> & { grid: GridLeft['grid'] | null },
+  stored: (c: { kind: number }) => boolean = () => true,
 ): Promise<boolean | null> {
   try {
     await window.api.cues.settle(contentId)
@@ -48,13 +50,16 @@ export async function saveTaken(
       client.fetchQuery({ ...trackCuesQuery(contentId), staleTime: 0 }),
       client.fetchQuery({ ...queuedCuesQuery(contentId), staleTime: 0 }),
     ])
-    const { grid, cues } = left
+    const grid = left.grid
+    const cues = left.cues.filter(stored)
+    const waiting = queued && { ...queued, wanted: queued.wanted.filter(stored) }
+    const now = read && { ...read, cues: read.cues.filter(stored) }
     if (grid === null) {
-      if (queued !== null && cuesAsLeft(queued.wanted, cues)) return true
-      return read == null ? null : cuesAsLeft(read.cues, cues)
+      if (waiting && cuesAsLeft(waiting.wanted, cues)) return true
+      return now == null ? null : cuesAsLeft(now.cues, cues)
     }
-    if (queued !== null && queuedAsLeft(queued, { grid, cues })) return true
-    return read == null ? null : readsAsLeft(read, { grid, cues })
+    if (waiting && queuedAsLeft(waiting, { grid, cues })) return true
+    return now == null ? null : readsAsLeft(now, { grid, cues })
   } catch {
     return null
   }

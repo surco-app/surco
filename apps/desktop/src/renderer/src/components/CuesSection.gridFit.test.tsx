@@ -722,7 +722,26 @@ describe('Auto saving the grid it fitted', () => {
     expect([...unsavedCueTracks()]).toEqual(['103'])
   })
 
-  it("forgets the DJ's own save once the track reads as saved", async () => {
+  // A program that wrote only part of a save changes the track all the same, and the editor is
+  // mounted anew on it: the draft has to come back under the key the track has now.
+  it("keeps the DJ's own save unsaved when the program wrote only part of it", async () => {
+    let now = READ
+    const save = vi.fn<Api['cues']['save']>(async () => {
+      now = { ...READ, fingerprint: 'f1' }
+      return { skipped: [] }
+    })
+    setup(LATE, () => now, save)
+    await ready()
+    fireEvent.click(screen.getByTestId('cues-clear-all'))
+    await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    expect(await screen.findByTestId('cues-save-failed')).toBeInTheDocument()
+    expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument()
+    expect([...unsavedCueTracks()]).toEqual(['103'])
+  })
+
+  it("takes the DJ's own save as done once the track reads as saved", async () => {
     let now = READ
     const save = vi.fn<Api['cues']['save']>(async ([req]) => {
       now = { ...READ, cues: req.wanted.map((c, i) => ({ ...c, id: `s${i}` })), fingerprint: 'f1' }

@@ -129,7 +129,7 @@ import {
   wholeBars,
   zoomStep,
 } from '../lib/cuePlayhead'
-import { CUE_PROGRAMS, cueProgramOf, programsOfSave } from '../lib/cuePrograms'
+import { CUE_PROGRAMS, cueProgramOf, programsOfSave, storedBy } from '../lib/cuePrograms'
 import { expectCueSave, forgetCueSave, onCueSaveEchoed } from '../lib/cueSaveEcho'
 import {
   autoFittedGrid,
@@ -187,7 +187,7 @@ import { ignoreDisabledClick, menuItems, menuStep } from '../lib/menuStep'
 import { formatFixed } from '../lib/numberFormat'
 import { handOverSavedCues, type SavedCues } from '../lib/phraseCountBatch'
 import { isMacOS } from '../lib/platform'
-import { gridTaken, saveTaken } from '../lib/putGridsBack'
+import { saveTaken } from '../lib/putGridsBack'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { cueLetter } from '../lib/rowCues'
 import { readsOtherAudio } from '../lib/saveCueDrafts'
@@ -2112,22 +2112,28 @@ function Editing({
   // A save the program refused was forgotten as written. It was not, so the draft is still
   // waiting to be saved, here and in the list.
   const keepRefused = (savedOn: string, shown: CueDraft) => {
-    if (shownTrack.current === savedOn) {
-      setSaveFailed(true)
-      if (latest.current === shown) keepDraft(savedOn, draftKey, shown, ownTarget, ownBase)
-      return
-    }
-    // The save passed through the program's queue, and every change of the queue mounts the
-    // editor anew: this one is gone, so the draft goes back under the key the track has now
-    // and the section is told, for the editor that is there to show both.
     const now = queryClient.getQueryData<TrackCues | null>(trackCuesQuery(savedOn).queryKey)
     const waiting = queryClient.getQueryData<QueuedCues | null>(queuedCuesQuery(savedOn).queryKey)
     const fingerprint = now?.fingerprint ?? read.fingerprint
+    const key = cueDraftKey(savedOn, fingerprint, waiting ?? null)
+    if (shownTrack.current === savedOn && key === draftKey) {
+      setSaveFailed(true)
+      // A save pressed mid jump wrote the draft the jump landed on, which the editor holds as
+      // another object: only an edit made after the save keeps it from coming back.
+      const current = latest.current
+      if (
+        sameGrid(current.grid, shown.grid) &&
+        JSON.stringify(wantedOfDraft(current.cues)) === JSON.stringify(wantedOfDraft(shown.cues))
+      )
+        keepDraft(savedOn, draftKey, shown, ownTarget, ownBase)
+      return
+    }
+    // The track changed under the editor, by a save that went through the program's queue or
+    // one the program wrote only part of, and the editor is mounted anew on it: the draft goes
+    // back under the key the track has now and the section is told, for the editor that is
+    // there to show both.
     if (!keptDrafts().some((d) => d.contentId === savedOn))
-      keepDraft(savedOn, cueDraftKey(savedOn, fingerprint, waiting ?? null), shown, {
-        ...ownTarget,
-        fingerprint,
-      })
+      keepDraft(savedOn, key, shown, { ...ownTarget, fingerprint })
     onSaveRefused(savedOn)
   }
   // A failed save keeps the track in view, so its unsaved cues and the warning stay with it.
@@ -2160,7 +2166,10 @@ function Editing({
     // rekordbox moves onto its beats once it analyses the track.
     const taken =
       saved &&
-      (onSurcoGrid || (await saveTaken(queryClient, savedOn, left).catch(() => null)) !== false)
+      (onSurcoGrid ||
+        (await saveTaken(queryClient, savedOn, left, storedBy(cueProgramOf(savedOn))).catch(
+          () => null,
+        )) !== false)
     savingRef.current = false
     setSaving(false)
     if (saved && !taken) keepRefused(savedOn, draft)
@@ -2315,7 +2324,10 @@ function Editing({
     // Only a track seen without the grid is a refused save. One that could not be read may
     // well hold it, and its way back is kept, as the batch keeps its entry.
     const taken =
-      saved && (await gridTaken(queryClient, fittedOn, left).catch(() => null)) !== false
+      saved &&
+      (await saveTaken(queryClient, fittedOn, left, storedBy(cueProgramOf(fittedOn))).catch(
+        () => null,
+      )) !== false
     if (taken && adjustedBefore)
       await leftAnew(queryClient, adjustedBefore, left, verdict.afterMs).catch((error) =>
         window.api.logError(String(error)),

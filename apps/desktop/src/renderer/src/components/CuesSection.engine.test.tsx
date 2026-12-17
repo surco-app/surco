@@ -2,7 +2,7 @@
 import '@testing-library/jest-dom/vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { StrictMode } from 'react'
+import { type ComponentProps, StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import type { DropInput, DropProposal, DropTaste } from '../../../shared/autoCue'
@@ -14,7 +14,7 @@ import type { Settings, TrackCues } from '../../../shared/types'
 import { resetEditorSections } from '../hooks/useEditorSections'
 import { trackCuesQuery } from '../hooks/useTrackCues'
 import i18n from '../i18n'
-import { autoMarkOf, keepDraft, resetCueSession } from '../lib/cueSession'
+import { autoMarkOf, keepDraft, resetCueSession, unsavedCueTracks } from '../lib/cueSession'
 import { SettingsProvider } from '../lib/settingsContext'
 import { type ApiOverrides, installApi } from '../test/api'
 import { saveAllItem } from '../test/cueSaveAll'
@@ -73,6 +73,7 @@ function setup(
   path = '/m/e.wav',
   strict = false,
   settings: Partial<Settings> = {},
+  props: Partial<ComponentProps<typeof CuesSection>> = {},
 ) {
   const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
   installApi({
@@ -94,7 +95,7 @@ function setup(
       <SettingsProvider
         settings={{ cueFlows: KEPT, activeCueFlow: 'mine', traktorNmlPath, ...over }}
       >
-        <CuesSection cue={{ contentId, path, label: 'Tengo' }} open onToggle={vi.fn()} />
+        <CuesSection cue={{ contentId, path, label: 'Tengo' }} open onToggle={vi.fn()} {...props} />
       </SettingsProvider>
     </QueryClientProvider>
   )
@@ -114,6 +115,40 @@ const markAt = (ms: number) => {
 }
 
 describe('CuesSection on an Engine DJ track', () => {
+  // Engine DJ keeps hot cues only and drops the CALLs Mi flujo places beside them, so the
+  // track reads back without them. Compared whole, every save there read as refused.
+  it('takes a save as done when Engine DJ reads it back without the CALLs it does not keep', async () => {
+    let now = READ
+    const save = vi.fn<Api['cues']['save']>(async ([req]) => {
+      now = {
+        ...READ,
+        cues: req.wanted.filter((c) => c.kind !== 0).map((c, i) => ({ ...c, id: `s${i}` })),
+        fingerprint: 'f1',
+      }
+      return { skipped: [] }
+    })
+    const onStepTrack = vi.fn()
+    setup(
+      READ,
+      'engine:4',
+      async () => null,
+      { cues: { save, trackCues: vi.fn<Api['cues']['trackCues']>(async () => now) } },
+      '',
+      '/m/e.wav',
+      false,
+      {},
+      { saveThen: 'next', onStepTrack },
+    )
+    await ready()
+    markAt(bar(64))
+    await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    expect(save.mock.calls[0][0][0].wanted.some((c) => c.kind === 0)).toBe(true)
+    await waitFor(() => expect(onStepTrack).toHaveBeenCalledTimes(1))
+    expect([...unsavedCueTracks()]).toEqual([])
+  })
+
   it('saves to Engine DJ, not rekordbox', async () => {
     setup()
     await ready()
