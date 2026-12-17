@@ -31,6 +31,7 @@ export interface ProgramQueueDeps {
   broadcast: (channel: string, payload: unknown) => void
   settled: (program: VerifyProgram, result: QueueApply | 'threw') => void
   discarded?: (program: CueProgram, ops: QueueOp[]) => void
+  dropped?: (program: CueProgram, op: QueueOp) => void
   moments: { begin: (reason: CopyReason, programs?: readonly LibraryProgram[]) => void }
   serial: Serial
   processes: Record<CueProgram, { isRunning: () => Promise<boolean> }>
@@ -64,6 +65,7 @@ export function createProgramQueue<
       spec.queue.onDiscard?.(repoints, ops)
       deps.discarded?.(program, ops)
     },
+    onDrop: (op) => deps.dropped?.(program, op),
   })
   const settled = (result: QueueApply | 'threw'): void => {
     if (isWritable(program) || program === 'serato') deps.settled(program, result)

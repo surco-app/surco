@@ -688,7 +688,8 @@ describe('createTransferRunner', () => {
     })
     await runner.discarded('rekordbox', queued.splice(0))
     expect(events).not.toContainEqual({ phase: 'failed', reason: 'discarded' })
-    expect(JSON.parse(saved.text ?? '{}').run).not.toBeNull()
+    expect(events.at(-1)).toMatchObject({ phase: 'done', refused: ['/m/a.mp3'] })
+    expect(JSON.parse(saved.text ?? '{}').run).toBeNull()
   })
 
   // A batch under way may have written some of what the discard took.
@@ -720,6 +721,108 @@ describe('createTransferRunner', () => {
     expect(events).not.toContainEqual({ phase: 'failed', reason: 'discarded' })
     expect(queued).toHaveLength(2)
     expect(JSON.parse(saved.text ?? '{}').run).not.toBeNull()
+  })
+
+  it('ends a transfer whose pass 1 the DJ took out of the queue op by op, so another can start', async () => {
+    const saved = { text: null as string | null }
+    const { runner, queued, hold, restore, events } = setup({ running: true }, saved)
+    await runner.start(plan(), 'rekordbox')
+    const [one, two] = queued.splice(0)
+    queued.push(two)
+    await runner.dropped('rekordbox', one)
+    expect(events).not.toContainEqual({ phase: 'failed', reason: 'discarded' })
+    expect(queued).toEqual([two])
+    queued.splice(0)
+    await runner.dropped('rekordbox', two)
+    expect(events.at(-1)).toEqual({ phase: 'failed', reason: 'discarded' })
+    expect(hold).toHaveBeenLastCalledWith(false)
+    expect(JSON.parse(saved.text ?? '{}').run).toBeNull()
+    await expect(runner.undo()).resolves.toEqual({ ok: true, cancelled: true })
+    expect(restore).not.toHaveBeenCalled()
+    await expect(runner.start(plan(), 'rekordbox')).resolves.toBe('started')
+  })
+
+  it('goes on to pass 2 once the DJ took out of the queue what was left of a pass 1 that wrote', async () => {
+    const { runner, queued, enqueued, events, w } = setup({ running: true })
+    await runner.start(plan(), 'rekordbox')
+    const [track, cues] = queued.splice(0)
+    queued.push(cues)
+    w.library['/m/b.mp3'] = 'b9'
+    await runner.settled('rekordbox', {
+      status: 'applied',
+      tracks: 1,
+      changes: 0,
+      notices: [],
+      written: [],
+      outcomes: [{ id: track.id, applied: true, notices: [] }],
+    })
+    queued.splice(0)
+    await runner.dropped('rekordbox', cues)
+    expect(events).not.toContainEqual({ phase: 'failed', reason: 'discarded' })
+    expect(enqueued).toHaveLength(2)
+    expect(enqueued[1]).toMatchObject([{ kind: 'cues', contentId: 'b9', path: '/m/b.mp3' }])
+  })
+
+  it('finishes once the DJ took the last op of pass 2 out of the queue', async () => {
+    const { runner, queued, apply, events } = setup({ running: true })
+    await runner.start(plan(), 'rekordbox')
+    await apply('rekordbox')
+    const [cues] = queued.splice(0)
+    await runner.dropped('rekordbox', cues)
+    expect(events.at(-1)).toMatchObject({ phase: 'done', tracks: 1, refused: ['/m/b.mp3'] })
+  })
+
+  // A batch under way may have written the op before it was taken out; its outcome tells.
+  it('goes on with a transfer whose ops were taken out while a batch was being written', async () => {
+    const saved = { text: null as string | null }
+    const { runner, queued, events, batch } = setup({}, saved)
+    await runner.start(plan(), 'rekordbox')
+    batch.busy = true
+    for (const op of queued.splice(0)) await runner.dropped('rekordbox', op)
+    expect(events).not.toContainEqual({ phase: 'failed', reason: 'discarded' })
+    expect(JSON.parse(saved.text ?? '{}').run).not.toBeNull()
+  })
+
+  it('on the next start builds pass 2 of a transfer whose pass 1 had nothing to write', async () => {
+    const saved = { text: null as string | null }
+    const first = setup({ treeFails: true }, saved)
+    await first.runner.start(
+      plan({
+        existing: [],
+        added: [],
+        playlists: [{ path: ['Peak'], tracks: [], replaces: false }],
+      }),
+      'rekordbox',
+    )
+    const next = setup({}, saved)
+    await next.runner.resume()
+    expect(next.events).not.toContainEqual({ phase: 'failed', reason: 'discarded' })
+    expect(edits(next.enqueued.flat())).toMatchObject([{ kind: 'create', name: 'Peak' }])
+  })
+
+  it('ends a transfer whose every op of pass 1 the writer answered cancelled', async () => {
+    const saved = { text: null as string | null }
+    const { runner, queued, enqueued, events, restore } = setup({ running: true }, saved)
+    await runner.start(plan(), 'rekordbox')
+    const ops = queued.splice(0)
+    await runner.settled('rekordbox', {
+      status: 'applied',
+      tracks: 0,
+      changes: 0,
+      notices: [],
+      written: [],
+      outcomes: ops.map((op) => ({
+        id: op.id,
+        applied: false,
+        reason: 'cancelled' as const,
+        notices: [],
+      })),
+    })
+    expect(events.at(-1)).toEqual({ phase: 'failed', reason: 'discarded' })
+    expect(enqueued).toHaveLength(1)
+    expect(JSON.parse(saved.text ?? '{}').run).toBeNull()
+    await expect(runner.undo()).resolves.toEqual({ ok: true, cancelled: true })
+    expect(restore).not.toHaveBeenCalled()
   })
 
   // Ops gone from the queue may have been written with the outcome not heard yet, so a

@@ -32,6 +32,7 @@ function setup(over: Partial<ProgramQueueSpec<RekordboxRepoint>> = {}) {
     broadcast: vi.fn<ProgramQueueDeps['broadcast']>(),
     settled: vi.fn<ProgramQueueDeps['settled']>(),
     discarded: vi.fn<NonNullable<ProgramQueueDeps['discarded']>>(),
+    dropped: vi.fn<NonNullable<ProgramQueueDeps['dropped']>>(),
     moments: {
       begin: vi.fn<ProgramQueueDeps['moments']['begin']>(() => {
         order.push('begin')
@@ -96,6 +97,25 @@ describe('createProgramQueue', () => {
     pq.queue.enqueue([op])
     pq.queue.discard()
     expect(deps.discarded).toHaveBeenCalledWith('engine', [op])
+  })
+
+  // A transfer waits on its ops: one the DJ takes out by hand would otherwise never be heard of.
+  it('tells which op the DJ took out of the queue, and nothing for an op it does not hold', () => {
+    const { pq, deps } = setup()
+    const op: CuesOp = {
+      id: 'op-1',
+      kind: 'cues',
+      contentId: 'engine:1',
+      path: '/m/a.mp3',
+      label: 'a',
+      fingerprint: 'f',
+    }
+    pq.queue.enqueue([op])
+    pq.queue.drop('other')
+    expect(deps.dropped).not.toHaveBeenCalled()
+    pq.queue.drop('op-1')
+    expect(deps.dropped).toHaveBeenCalledWith('engine', op)
+    expect(pq.queue.isEmpty()).toBe(true)
   })
 
   it('does not watch after a quiet apply that wrote, because polling costs a process listing every 5 s', async () => {

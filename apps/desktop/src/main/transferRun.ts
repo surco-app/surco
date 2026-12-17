@@ -70,6 +70,8 @@ export interface TransferRunner {
   settled(program: DjProgram, result: QueueApply | 'threw'): Promise<void>
   // Ops a discard of a program's queue dropped unwritten, as programQueue's discarded hears it.
   discarded(program: DjProgram, ops: QueueOp[]): Promise<void>
+  // An op the DJ took out of a program's queue on its own, as programQueue's dropped hears it.
+  dropped(program: DjProgram, op: QueueOp): Promise<void>
 }
 
 type Role =
@@ -98,6 +100,9 @@ interface Run {
   // The ops pass 1 queued: while all of them still wait, nothing has been written. One gone
   // may have been written with its outcome not heard yet, so nothing else tells it was not.
   first?: string[]
+  // Ops of pass 1 known to have left the queue unwritten: discarded, taken out by the DJ, or
+  // answered cancelled by the writer.
+  gone?: string[]
   // An op of the transfer took the place of one already queued for the same track, so
   // dropping it would drop the DJ's own change too.
   merged?: true
@@ -326,8 +331,9 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     release(r.to)
   }
 
-  // While every op of pass 1 is either still queued or just discarded, none of it was written.
-  const unwritten = (r: Run, gone: ReadonlySet<string> = new Set()): boolean => {
+  // While every op of pass 1 is either still queued or known gone unwritten, none of it was
+  // written.
+  const unwritten = (r: Run): boolean => {
     if (r.step !== 0 || !r.first) return false
     const queued = new Set(
       deps
@@ -335,7 +341,38 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
         .queuedOps()
         .map((op) => op.id),
     )
+    const gone = new Set(r.gone)
     return r.first.every((id) => queued.has(id) || gone.has(id))
+  }
+
+  const goneFrom = (r: Run, ids: string[]): void => {
+    if (r.step !== 0) return
+    const first = new Set(r.first)
+    const gone = new Set([...(r.gone ?? []), ...ids.filter((id) => first.has(id))])
+    if (gone.size > 0) r.gone = [...gone]
+  }
+
+  const abandon = (r: Run): void => {
+    end(r)
+    last = null
+    dropped = true
+    deps.emit({ phase: 'failed', reason: 'discarded' })
+  }
+
+  // Read when the ops leave: a batch being written then may have written some of them, so the
+  // run goes on and its outcomes tell.
+  const left = (program: DjProgram, ops: QueueOp[], discard: boolean): Promise<void> => {
+    const writing = deps.queue(program).busy()
+    return turn(async () => {
+      const r = run
+      if (!r || program !== r.to || writing) return
+      const ids = ops.map((op) => op.id).filter((id) => r.ops[id])
+      if (ids.length === 0) return
+      goneFrom(r, ids)
+      // A discard takes the whole queue, so what of pass 1 still waits goes with it.
+      if (discard && unwritten(r)) return abandon(r)
+      await settle(r, [])
+    })
   }
 
   const send = async (r: Run, ops: QueueOp[]): Promise<void> => {
@@ -420,6 +457,10 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
   // Ops that left the queue without an outcome were discarded, or written while Surco was
   // not there to hear it; either way nothing tells they landed.
   const settle = async (r: Run, outcomes: OpOutcome[]): Promise<void> => {
+    goneFrom(
+      r,
+      outcomes.filter((o) => !o.applied && o.reason === 'cancelled').map((o) => o.id),
+    )
     const queued = new Set(
       deps
         .queue(r.to)
@@ -437,6 +478,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
       save(r)
       return
     }
+    if (r.step === 0 && r.first?.length && unwritten(r)) return abandon(r)
     for (const [id, role] of Object.entries(r.ops)) record(r, role, byId.get(id))
     r.ops = {}
     save(r)
@@ -547,20 +589,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
         }
         await settle(r, result.status === 'applied' ? result.outcomes : [])
       }),
-    discarded: (program, ops) => {
-      // Read when the discard happens: a batch being written then may have written some of
-      // what the discard took, so the run goes on and its outcomes tell.
-      const writing = deps.queue(program).busy()
-      return turn(async () => {
-        const r = run
-        if (!r || program !== r.to || writing) return
-        const gone = new Set(ops.map((op) => op.id))
-        if (!r.first?.some((id) => gone.has(id)) || !unwritten(r, gone)) return
-        end(r)
-        last = null
-        dropped = true
-        deps.emit({ phase: 'failed', reason: 'discarded' })
-      })
-    },
+    discarded: (program, ops) => left(program, ops, true),
+    dropped: (program, op) => left(program, [op], false),
   }
 }

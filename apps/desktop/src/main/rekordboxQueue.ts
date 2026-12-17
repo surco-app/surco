@@ -93,6 +93,7 @@ export interface QueueDeps<R extends QueuedRepoint = RekordboxRepoint> {
   stack?: (earlier: R, later: R) => R
   // The repoints and ops a discard or a restore dropped: those are never written.
   onDiscard?: (repoints: R[], ops: QueueOp[]) => void
+  onDrop?: (op: QueueOp) => void
 }
 
 export type QueueApply =
@@ -706,11 +707,13 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
     },
     drop(id) {
       const q = shown()
-      if (q?.ops.some((o) => o.id === id)) {
+      const op = q?.ops.find((o) => o.id === id)
+      if (q && op) {
         q.ops = q.ops.filter((o) => o.id !== id)
         opsChanged(q)
       }
       save()
+      if (op) deps.onDrop?.(op)
     },
     cuesOp: (contentId) =>
       shown()?.ops.find((o): o is CuesOp => o.kind === 'cues' && o.contentId === contentId),
