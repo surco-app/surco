@@ -2187,6 +2187,13 @@ function Editing({
     (sameGrid(autoSaid.grid, state.grid) || readBackOf(autoSaid.grid))
       ? autoSaid.result
       : null
+  // A press on this very grid already said a press does nothing here, so the light that asks for
+  // one would promise what the next press cannot keep. Another grid is another question.
+  const pressedForNothing =
+    said?.kind === 'fine' ||
+    said?.kind === 'unmeasured' ||
+    (said?.kind === 'review' && said.reason.kind === 'noBetter')
+  const litForAuto = asksForAuto && !pressedForNothing
   // What Cuadrar says beside it. How far off the beats the grid reads is the check already
   // taken on opening the track, so it is told before any press without measuring anything more.
   const gridViewWhile = (measuringNow: boolean) =>
@@ -2917,7 +2924,7 @@ function Editing({
       testid="cues-fit-grid"
       view={foldedView}
       folded
-      lit={asksForAuto}
+      lit={litForAuto}
       busy={fitBusy}
       disabled={gridOff !== null || !state.grid || !gridFit}
       label={gridOff ?? foldedView.sentence}
@@ -3774,7 +3781,7 @@ function Editing({
                               measuredBpm={provisional?.bpm}
                               fit={gridFit}
                               measuring={measuringFit || judgingShown}
-                              needsFix={asksForAuto}
+                              needsFix={litForAuto}
                               view={gridViewWhile(measuringFit || judgingShown)}
                               answered={pressesAnswered}
                               playheadMs={playheadMs}

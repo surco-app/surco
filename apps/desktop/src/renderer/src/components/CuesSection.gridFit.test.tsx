@@ -820,6 +820,39 @@ describe('Auto judging the fit before it touches the grid', () => {
     said('noBetter', 'Aligning it does not improve it')
   })
 
+  // A lit button asks for a press. Once a press on this very grid has said it does nothing
+  // (no better, already on the beats, nothing to measure), the light beside that answer was a
+  // promise the next press would break the same way. It comes back only with another grid.
+  it.each([
+    ['noBetter', (beats: number[]) => auditHeard({ bpm: 120, firstMs: 120 }, beats)],
+    ['on', (beats: number[]) => auditHeard(ON_BEAT, beats)],
+    ['unmeasured', () => null],
+  ] as const)(
+    'stops asking for a press once a press said %s on this grid, and asks again once the grid moves',
+    async (kind, heard) => {
+      const { gridAudit } = setup(LATE)
+      await ready()
+      await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+      const box = screen.getByTestId('cues-fit-grid-slot').className
+      const button = fitButton().className
+      gridAudit.mockImplementation(async (_id, beats) => heard(beats))
+      fireEvent.click(fitButton())
+      await waitFor(() => expect(toldBy('cues-fit-grid')).toBe(kind))
+      expect(fitButton()).not.toHaveAttribute('data-needs-fix')
+      expect(screen.getByTestId('cues-fit-grid-slot').className).toBe(box)
+      expect(fitButton().className).toBe(button)
+      gridAudit.mockImplementation(async (_id, beats) => auditHeard(LATE, beats))
+      fireEvent.click(screen.getByTestId('section-maximize'))
+      await waitFor(() => expect(screen.getByTestId('cues-grid-auto')).toBeEnabled())
+      expect(screen.getByTestId('cues-grid-auto')).not.toHaveAttribute('data-needs-fix')
+      fireEvent.click(screen.getByTestId('cues-grid-right'))
+      await waitFor(() =>
+        expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('data-needs-fix', 'true'),
+      )
+      expect(toldBy('cues-grid-auto')).toBe('off')
+    },
+  )
+
   it('leaves the grid as it is when the fit would move a cue off its beat, and says how far', async () => {
     const { save } = setup(
       { bpm: 120.6, firstMs: 0 },

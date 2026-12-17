@@ -3391,7 +3391,8 @@ fuera («18 ms fuera») u otro tempo («Otro tempo», sin cifras, porque la lect
 tempo es otro; la frase es la de la lista, «El BPM de la rejilla no encaja con el audio»). Ahí
 pulsarlo dice los dos tempos o cuánto movería un cue, o la cuadra. Antes también se iluminaba, con
 el hueco vacío, en pistas cuya lectura falló o no pudo medir, y al pulsarlo contestaba «Sin
-golpes»; ahora ahí se queda apagado y vacío. Con el botón apagado el hueco dice por qué, atenuado
+golpes»; ahora ahí se queda apagado y vacío. Tras una pulsación que dice que pulsar no hace nada en esa rejilla («No mejora», «Ya cuadra»,
+«Sin golpes») el botón se apaga, y vuelve a iluminarse solo con otra rejilla. Con el botón apagado el hueco dice por qué, atenuado
 («Se cambia en Serato», «Sin analizar», «Varios tempos», «Guarda o descarta», «Aún no se puede»,
 «Sin golpes»). Donde la línea no tiene sitio para los 176 px el hueco se queda en su icono, con el
 mismo color y la frase en el tooltip, y el botón deja su icono y se queda en su palabra: a pantalla
