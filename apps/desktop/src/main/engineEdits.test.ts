@@ -146,6 +146,36 @@ describe.each([
     ])
   })
 
+  // Each playlist edit reads the whole library to find its tracks: thirty lists of a
+  // transfer in one go held Surco still for most of a second.
+  it('lets the rest of the app run between playlist edits, and still makes them all at once', async () => {
+    const dir = await library(triggers)
+    const pause = vi.fn(async () => {})
+    const names = ['One', 'Two', 'Three']
+    const result = await applyEngineCuesBatch(
+      dir,
+      names.map((name, i) =>
+        op(
+          {
+            kind: 'create',
+            parentId: 'root',
+            name,
+            folder: false,
+            tracks: [{ paths: [at(dir, 'a.mp3')] }],
+          },
+          `e${i}`,
+        ),
+      ),
+      { ...deps(), pause },
+    )
+    expect(result.ok && result.outcomes.every((o) => o.applied)).toBe(true)
+    const titles = read(dir, (db) =>
+      (db.prepare('SELECT title FROM Playlist').all() as { title: string }[]).map((r) => r.title),
+    )
+    expect(titles).toEqual(expect.arrayContaining(names))
+    expect(pause).toHaveBeenCalledTimes(6)
+  })
+
   it('creates a playlist last inside a folder and files its tracks in the folder too, as Engine counts them', async () => {
     const dir = await library(triggers)
     await applyEngineCuesBatch(

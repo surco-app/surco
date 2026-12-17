@@ -41,6 +41,22 @@ export interface EngineCuesWriteDeps {
 const OPS_PER_PAUSE = 100
 const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
 
+// The library is a copy in memory until one rename replaces the file, and Surco's Engine
+// writers take turns, so the rest of the app runs between groups of ops: a batch of
+// thousands held Surco still for seconds. A playlist edit reads the whole library to find its
+// tracks, so it gets a turn of its own.
+function turns(pause: () => Promise<void>): (op: QueueOp) => Promise<void> {
+  let done = 0
+  return async (op) => {
+    const weight = op.kind === 'edit' ? OPS_PER_PAUSE : 1
+    if (done > 0 && done + weight > OPS_PER_PAUSE) {
+      await pause()
+      done = 0
+    }
+    done += weight
+  }
+}
+
 function currentQuickCues(blob: Uint8Array | null): EngineQuickCues {
   const empty = (): EngineQuickCues => ({
     slots: HOT_KINDS.map(() => ({ bytes: quickCueSlotBytes(null), cue: null })),
@@ -260,11 +276,9 @@ async function openPlanned(
   }
   const outcomes = new Map<string, OpOutcome>()
   const planned: Planned[] = []
-  // The library is a copy in memory until one rename replaces the file, and Surco's Engine
-  // writers take turns, so the rest of the app runs between groups of ops: a batch of
-  // thousands held Surco still for seconds.
-  for (const [i, op] of ops.entries()) {
-    if (i > 0 && i % OPS_PER_PAUSE === 0) await pause()
+  const turn = turns(pause)
+  for (const op of ops) {
+    await turn(op)
     const p = plan(db, op, dirname(dirname(dbPath)))
     if ('outcome' in p) outcomes.set(op.id, p.outcome)
     else planned.push(p)
@@ -316,8 +330,9 @@ async function writeEngineCuesBatch(
       return { ok: false, reason: 'backup-failed' }
     }
     const done = new Map<string, EngineEditDone | undefined>()
-    for (const [i, p] of planned.entries()) {
-      if (i > 0 && i % OPS_PER_PAUSE === 0) await pause()
+    const turn = turns(pause)
+    for (const p of planned) {
+      await turn(p.op)
       done.set(p.op.id, p.write(db))
     }
     try {
