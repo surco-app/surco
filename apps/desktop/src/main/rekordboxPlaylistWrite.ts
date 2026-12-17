@@ -960,13 +960,15 @@ export async function applyRekordboxBatch(
   const outcomes: OpOutcome[] = []
   let wrote = false
   // What one write leaves for the next, as inside one write: the ids of the makes it refused,
-  // and the stamps it put on playlists, so a later op does not take them for rekordbox's.
+  // and the stamps it put on playlists, so a later op does not take them for rekordbox's. Only
+  // the very stamps a write put on: a change the DJ made in rekordbox before closing it for a
+  // later write is his, and that op must still see it.
   const unmade = new Set<string>()
-  const own = new Map<string, { from: number; to: number }>()
-  const xmlPath = playlistXmlPath(collectionPath)
-  const stamps = async (): Promise<Record<string, number>> =>
-    existsSync(xmlPath) ? nodeTimestamps(await readFile(xmlPath, 'utf8')) : {}
-  let before = await stamps()
+  const own = new Map<string, OwnStamp>()
+  const stamped = (id: string, from: number, to: number) => {
+    const last = own.get(id)
+    own.set(id, { from: last?.to === from ? [...last.from, from] : [from], to })
+  }
   for (const [i, part] of parts.entries()) {
     if (i > 0) await (deps.pause ?? nextTurn)()
     const result = await applyRekordboxWrite(
@@ -974,28 +976,28 @@ export async function applyRekordboxBatch(
       part.map((op) => withOwnStamps(op, own)),
       deps,
       unmade,
+      stamped,
     )
     if (!result.ok) return outcomes.length > 0 ? { ...result, written: outcomes } : result
     outcomes.push(...result.outcomes)
     wrote ||= result.wrote
     for (const [k, op] of part.entries())
       if (!result.outcomes[k].applied) for (const id of madePlaylistIds(op)) unmade.add(id)
-    const after = await stamps()
-    for (const [id, stamp] of Object.entries(after)) {
-      if (before[id] === undefined || before[id] === stamp) continue
-      own.set(id, { from: own.get(id)?.from ?? before[id], to: stamp })
-    }
-    before = after
   }
   return { ok: true, wrote, outcomes }
 }
 
-const withOwnStamps = (op: QueueOp, own: Map<string, { from: number; to: number }>): QueueOp => {
+interface OwnStamp {
+  from: number[]
+  to: number
+}
+
+const withOwnStamps = (op: QueueOp, own: Map<string, OwnStamp>): QueueOp => {
   if (own.size === 0 || !('stamps' in op)) return op
   const stamps = { ...op.stamps }
   for (const [id, stamp] of Object.entries(stamps)) {
     const moved = own.get(id)
-    if (moved && moved.from === stamp) stamps[id] = moved.to
+    if (moved?.from.includes(stamp)) stamps[id] = moved.to
   }
   return { ...op, stamps }
 }
@@ -1005,6 +1007,7 @@ async function applyRekordboxWrite(
   ops: QueueOp[],
   deps: PlaylistWriteDeps,
   unmade: ReadonlySet<string> = new Set(),
+  stamped?: (id: string, from: number, to: number) => void,
 ): Promise<BatchResult> {
   if (!collectionPath) return { ok: false, reason: 'unreadable' }
   const xmlPath = playlistXmlPath(collectionPath)
@@ -1189,6 +1192,11 @@ async function applyRekordboxWrite(
     return { ok: false, reason: 'write-failed' }
   }
   db.close()
+  if (stamped && xmlWritten && xml !== null && draft.xml !== null) {
+    const was = nodeTimestamps(xml)
+    for (const [id, stamp] of Object.entries(nodeTimestamps(draft.xml)))
+      if (was[id] !== undefined && was[id] !== stamp) stamped(id, was[id], stamp)
+  }
   return { ok: true, wrote: anyApplied, outcomes: inOrder() }
 }
 

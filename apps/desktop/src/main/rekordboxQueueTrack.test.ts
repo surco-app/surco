@@ -7,6 +7,7 @@ import { listCopies } from './libraryHistory'
 import { restoreCopy } from './libraryRestore'
 import type { ContentFacts } from './rekordboxContentAdd'
 import { openRekordboxDb, trackFinder } from './rekordboxDb'
+import { playlistXmlPath, withNodeTimestamp } from './rekordboxMasterXml'
 import { rekordboxMetaFrom } from './rekordboxMetadata'
 import {
   ORGANISE_FIXTURE,
@@ -707,6 +708,49 @@ describe('a batch bigger than one write', () => {
     })
     expect(result.ok && result.outcomes.every((o) => o.applied)).toBe(true)
     expect(named(path, 'Renamed meanwhile')).toHaveLength(1)
+  })
+
+  // Every write asks the DJ to close rekordbox again; a playlist he changes there meanwhile
+  // is his, and a later write of the batch must still leave it alone and say so, as one
+  // transaction would.
+  it('still leaves alone a playlist the DJ changed in rekordbox before closing it for a later write', async () => {
+    const path = await collection()
+    const xmlPath = playlistXmlPath(path)
+    let asked = 0
+    const reorder: EditOp = {
+      id: 'o1',
+      kind: 'edit',
+      edit: { kind: 'reorder', playlistId: '3000', linkIds: ['h2', 'h1'] },
+      stamps: { '3000': 1767225600000 },
+      label: 'House',
+    }
+    const result = await applyRekordboxBatch(
+      path,
+      [
+        op({ id: 't0', wanted: [{ id: '2000', name: 'Factory' }] }),
+        op({
+          id: 't1',
+          path: '/Volumes/Public/Music/Night Train.aiff',
+          wanted: [{ id: '3000', name: 'House' }],
+        }),
+        reorder,
+      ],
+      {
+        ...deps(),
+        perWrite: 1,
+        ensureClosed: vi.fn(async () => {
+          if (++asked === 1)
+            await writeFile(xmlPath, withNodeTimestamp(await readFile(xmlPath, 'utf8'), '3000', 5))
+          return true
+        }),
+      },
+    )
+    expect(result.ok && result.outcomes.map((o) => [o.id, o.applied, o.notices])).toEqual([
+      ['t0', true, []],
+      ['t1', true, [{ code: 'playlist-changed', track: 'Bam Bam', playlist: 'House' }]],
+      ['o1', false, [{ code: 'edit-changed', playlist: 'House' }]],
+    ])
+    expect(contentsOf(path, '3000')).toEqual(['102', '110'])
   })
 
   // A write stamps the playlists it changes; the next write of the same batch must not take
