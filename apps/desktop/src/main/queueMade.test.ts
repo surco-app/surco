@@ -4,9 +4,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { PlaylistTrackRef } from '../shared/types'
-import { openRekordboxDb } from './rekordboxDb'
-import { playlistXmlPath, xmlNodeIds } from './rekordboxMasterXml'
-import { ORGANISE_FIXTURE, writeRekordboxPlaylistFixture } from './rekordboxPlaylistsFixture'
 import {
   editMade,
   freePlaylistIds,
@@ -16,6 +13,9 @@ import {
   touchedBy,
   trackMade,
 } from './queueMade'
+import { openRekordboxDb } from './rekordboxDb'
+import { playlistXmlPath, xmlNodeIds } from './rekordboxMasterXml'
+import { ORGANISE_FIXTURE, writeRekordboxPlaylistFixture } from './rekordboxPlaylistsFixture'
 
 const NIGHT: PlaylistTrackRef = { paths: ['/m/Night Train.aiff'] }
 const GOWAN: PlaylistTrackRef = { paths: ['/m/Gowan.aiff'] }

@@ -89,7 +89,7 @@ export type DraftAction =
   | { type: 'add-call'; ms: number }
   | { type: 'use-flow'; flowId: string }
   | { type: 'clear' }
-  | { type: 'batch'; actions: DraftAction[]; whole?: boolean }
+  | { type: 'batch'; actions: DraftAction[]; whole?: boolean; joinLast?: true }
   | { type: 'undo' }
   | { type: 'redo' }
   | { type: 'cancel-grid-gesture'; depth: number }
@@ -644,6 +644,9 @@ function step(state: CueDraft, action: DraftAction, ctx: DraftContext): CueDraft
       next = stepped
     }
     if (next.cues === state.cues) return { ...next, past: state.past, future: state.future }
+    // joinLast folds the batch into the step before it: an Accept that fits the grid and then
+    // places the cues on it is one press, so one undo takes both back.
+    if (action.joinLast) return { ...next, past: state.past, future: [] }
     return { ...next, past: [...state.past, snapshot(state)], future: [] }
   }
   if (action.type === 'undo') {

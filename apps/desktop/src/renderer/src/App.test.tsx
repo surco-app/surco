@@ -52,6 +52,7 @@ import type {
   SessionEdit,
   Settings,
   SourceNode,
+  TrackCues,
   TrackMetadata,
   UsbExportEvent,
   UsbVolume,
@@ -86,6 +87,7 @@ import {
   type TrashOne,
 } from './test/api'
 import { fakeDataTransfer, installDragEvent } from './test/drag'
+import { savedRead } from './test/savedRead'
 import { hoverTooltip } from './test/tooltip'
 
 // Pass-through triage that counts sort runs, so the derived-list stability test can
@@ -1015,14 +1017,24 @@ describe('App Engine DJ cues', () => {
     fingerprint: 'f0',
     gridFingerprint: '',
   })
+  // Engine DJ takes every save, and the track reads as saved after it.
+  const takingSaves = () => {
+    const taken = new Map<string, TrackCues>()
+    return {
+      trackCues: vi.fn<Api['cues']['trackCues']>(async (id) => taken.get(id) ?? cueRead(id)),
+      save: vi.fn<Api['cues']['save']>(async (reqs) => {
+        for (const r of reqs) taken.set(r.contentId, savedRead(cueRead(r.contentId), r))
+        return { skipped: [] }
+      }),
+    }
+  }
   const openWithUnsavedCues = async (over: ApiOverrides = {}) => {
     openEngine({
       ...over,
       onCueProfileChanged: () => () => {},
       cues: {
-        trackCues: vi.fn<Api['cues']['trackCues']>(async (id) => cueRead(id)),
+        ...takingSaves(),
         queued: vi.fn<Api['cues']['queued']>(async () => null),
-        save: vi.fn<Api['cues']['save']>(async () => ({ skipped: [] })),
       },
     })
     await openFriday()
@@ -1070,9 +1082,8 @@ describe('App Engine DJ cues', () => {
         .mockResolvedValue(settings({ visibleFields: ['title', 'comment'], ...over })),
       onCueProfileChanged: () => () => {},
       cues: {
-        trackCues: vi.fn<Api['cues']['trackCues']>(async (id) => cueRead(id)),
+        ...takingSaves(),
         queued: vi.fn<Api['cues']['queued']>(async () => null),
-        save: vi.fn<Api['cues']['save']>(async () => ({ skipped: [] })),
       },
     })
     await openFriday()
@@ -1128,7 +1139,9 @@ describe('App Engine DJ cues', () => {
     expect(await commentOfFirstRow()).toBe(before)
   })
 
-  it('reads no grid of a track never opened on Save all while the automatic phrases are off, so a DJ who does not use them pays no library read', async () => {
+  // The one read left is the check that the program took the save, which a refused track
+  // needs so its cues are not forgotten as written.
+  it('reads a track never opened on Save all only to check its save while the automatic phrases are off, so a DJ who does not use them pays no more library reads', async () => {
     const trackCues = vi.fn<Api['cues']['trackCues']>(async (id) => cueRead(id))
     openEngine({
       getSettings: vi.fn().mockResolvedValue(settings({ cuePhrasesAuto: false })),
@@ -1169,7 +1182,7 @@ describe('App Engine DJ cues', () => {
     expect(vi.mocked(window.api.cues.save).mock.calls[0][0].map((r) => r.contentId)).toContain(
       'engine:12',
     )
-    expect(trackCues).not.toHaveBeenCalledWith('engine:12')
+    expect(trackCues.mock.calls.filter(([id]) => id === 'engine:12')).toHaveLength(1)
   })
 
   it('puts no phrases once the DJ turned them off while the save was still reading a grid, since the count lands after the choice', async () => {
