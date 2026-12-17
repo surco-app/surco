@@ -2,8 +2,9 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { type CueFlow, MIX_IN, REKORDBOX_PHRASES } from '../../../shared/cueFlows'
+import { type CueFlow, MIX_IN, REKORDBOX_PHRASES, START_AND_DROP } from '../../../shared/cueFlows'
 import { ALL_SLOTS, flowOutcome } from '../../../shared/cueRules'
+import { hotCueColor } from '../../../shared/rekordboxCueColors'
 import i18n from '../i18n'
 import { flowOption } from './FlowRow'
 import { Select } from './Select'
@@ -73,5 +74,25 @@ describe('a flow row', () => {
     expect(screen.getByTestId(`${id}-row`)).toHaveClass('h-11', 'grid-cols-[216px_304px_28px]')
     expect(screen.getByTestId(`${id}-name`)).toHaveClass('truncate')
     expect(screen.getByTestId(`${id}-description`)).toHaveClass('line-clamp-2')
+  })
+})
+
+// Green and yellow squares stood out at 1.75:1 and 2.22:1 from the light theme's white row, so
+// each one is edged in its own colour mixed towards the text, as a flow rule's own colour chip.
+describe('a hot cue on the timeline', () => {
+  it('is edged in its own colour darkened towards the text', () => {
+    render(
+      <Select
+        testid="flow"
+        label="Flow"
+        value={START_AND_DROP.id}
+        onChange={() => {}}
+        options={[flowOption(START_AND_DROP, i18n.t, 'flow', ALL_SLOTS)]}
+      />,
+    )
+    fireEvent.click(screen.getByTestId('flow'))
+    const square = screen.getByTestId('flow-option-entrada-y-drop-square-A')
+    expect(square.style.getPropertyValue('--cue')).toBe(hotCueColor(32))
+    expect(square).toHaveClass('stroke-[color:color-mix(in_srgb,var(--cue)_75%,var(--color-fg))]')
   })
 })

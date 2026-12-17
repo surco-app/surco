@@ -79,7 +79,19 @@ function Timeline({ plan, testid }: { plan: FlowTimeline; testid: string }): Rea
         const letter = cueLetter(h.kind)
         return (
           <g key={h.ms} data-testid={`${testid}-hot-${letter}`} data-ms={h.ms} fill={fill}>
-            <rect x={xOf(h.ms) - 5.5} y={10} width={11} height={11} rx={2} />
+            {/* Edged as a flow rule's own colour chip is, so a green or yellow square still
+                stands out from the light theme's white row. Drawn inside the 11 px box. */}
+            <rect
+              data-testid={`${testid}-square-${letter}`}
+              x={xOf(h.ms) - 5}
+              y={10.5}
+              width={10}
+              height={10}
+              rx={1.5}
+              strokeWidth={1}
+              style={{ '--cue': fill } as React.CSSProperties}
+              className="stroke-[color:color-mix(in_srgb,var(--cue)_75%,var(--color-fg))]"
+            />
             <text
               x={xOf(h.ms)}
               y={18.6}
