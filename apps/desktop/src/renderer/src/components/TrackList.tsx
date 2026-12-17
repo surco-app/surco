@@ -968,7 +968,7 @@ const TrackRow = memo(function TrackRow({
     <span
       key={n.text}
       data-testid="track-note"
-      className={`shrink-0 tabular-nums text-xs ${i === 0 ? 'ml-auto' : ''} ${
+      className={`min-w-0 truncate tabular-nums text-xs ${i === 0 ? 'ml-auto' : ''} ${
         n.soft ? 'text-fg-muted' : 'text-warn'
       }`}
     >
@@ -1648,9 +1648,11 @@ const TrackRow = memo(function TrackRow({
                     </span>
                   </span>
                   <span data-testid="track-detail-line" className="flex h-4 items-center gap-2">
-                    {/* A filter's note takes its width from the artist, which truncates, so the
-                        format chip at the end is never cut. */}
-                    <span className={note ? ROW_DETAIL : ROW_DETAIL.replace('min-w-0', 'min-w-12')}>
+                    {/* Beside a filter's note the artist keeps a few letters, the note cedes
+                        after it, and the format chip at the end is never cut. */}
+                    <span
+                      className={ROW_DETAIL.replace('min-w-0', note ? 'min-w-[5ch]' : 'min-w-12')}
+                    >
                       {artistText}
                     </span>
                     {lineMarks}
