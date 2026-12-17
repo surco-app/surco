@@ -301,7 +301,7 @@ describe('Grid over several selected tracks', () => {
       reads: { '202': { analysisMs: 389_170, fileMs: 389_302, format: 'lossless' } },
       results: { '202': { kind: 'shiftedAudio' } },
     })
-    expect(screen.getByTestId('grid-batch-adjust')).toHaveTextContent('Ajustar 2 pistas')
+    expect(screen.getByTestId('grid-batch-adjust')).toHaveTextContent('Cuadrar 2 pistas')
     fireEvent.click(screen.getByTestId('grid-batch-adjust'))
     expect(await screen.findByTestId('grid-batch-aside')).toHaveTextContent(
       'Sin tocar, para revisar a mano1',
