@@ -250,6 +250,15 @@ describe('measureDuplicatePair', () => {
     expect(measure.replaceAudio.oldShiftMs).toBeGreaterThan(0)
   })
 
+  // A Replace whose measure fails still reads the new file's rate, which Engine DJ needs to keep
+  // its cues, counted in samples, where they were.
+  it('keeps the kept file rate when the shift cannot be measured', async () => {
+    vi.mocked(runInWorker).mockRejectedValueOnce(new Error('worker gone'))
+    const measure = await measureDuplicatePair({ from: mp3, to: flac })
+    expect(measure.shift).toEqual({ unmoved: 'unreadable' })
+    expect(measure.replaceAudio).toMatchObject({ newShiftMs: 0, sampleRateHz: 44100 })
+  })
+
   // A removed copy gone or still in the cloud is what a Replace calls unreadable.
   it('says unreadable when the removed copy cannot be decoded', async () => {
     const measure = await measureDuplicatePair({ from: join(dir, 'gone.mp3'), to: flac })

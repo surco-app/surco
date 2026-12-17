@@ -2541,8 +2541,12 @@ async function readReplaced(
 
 // A removed duplicate's row moves to the kept copy the way a Replace moves it, so the pair
 // takes the measures a Replace takes before its rename, on the kept file in place of the temp.
+// As there, a shift that fails is unreadable and the rest is still read.
 export async function measureDuplicatePair({ from, to }: DuplicatePair): Promise<PairMeasure> {
-  const shift = await measureReplaceShift(from, to)
+  const shift = await measureReplaceShift(from, to).catch((err): ReplaceShift => {
+    log.warn(`duplicate shift not measured for ${basename(from)}: ${err}`)
+    return { unmoved: 'unreadable' }
+  })
   const { oldShiftMs, newRate } = await readReplaced(from, to, to)
   const newShiftMs = await rekordboxShiftOfFile(to, newRate ?? 44100).catch(() => 0)
   return {
