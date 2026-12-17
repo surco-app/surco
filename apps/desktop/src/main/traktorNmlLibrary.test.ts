@@ -989,6 +989,48 @@ describe('replaceDuplicatesInCollection moving a lone removed copy by its measur
     expect(measure).not.toHaveBeenCalled()
   })
 
+  // Decoding takes seconds a pair: Traktor opened, edited and quit meanwhile has saved the
+  // collection, and a write built from the copy read before would throw the DJ's edit away.
+  it('keeps what Traktor saved while the pair was measured', async () => {
+    const edited = LONE.replace('TITLE="Old"', 'TITLE="Edited in Traktor"')
+    const measure = vi.fn(async (): Promise<PairMeasure> => {
+      writeFileSync(nmlPath, edited)
+      return { shift: { moved: 120 }, replaceAudio: { oldShiftMs: 0, newShiftMs: 0 } }
+    })
+    const result = await replaceDuplicatesInCollection(nmlPath, [{ from, to, measure }], session)
+    expect(result).toEqual({ written: true, outcomes: ['repointed'] })
+    const out = readFileSync(nmlPath, 'utf8')
+    expect(out).toContain('TITLE="Edited in Traktor"')
+    expect(out).toContain('FILE="new.flac"')
+    expect(kick()).toBeCloseTo(10120, 3)
+  })
+
+  // What Traktor saved meanwhile may hold the removed copy where no measure was taken: that
+  // pair waits, its file kept, instead of moving blindly or costing a decode after the read.
+  it('leaves a pair unsettled when the collection saved meanwhile moves it unmeasured', async () => {
+    const other = { from: { ...from, file: 'other.mp3' }, to: { ...to, file: 'other.flac' } }
+    const withOther = LONE.replace(
+      '</COLLECTION>',
+      '<ENTRY TITLE="Other"><LOCATION DIR="/:M/:" FILE="other.mp3" VOLUME="HD"></LOCATION></ENTRY>\n</COLLECTION>',
+    )
+    const otherMeasure = measured({ moved: 0 })
+    const measure = vi.fn(async (): Promise<PairMeasure> => {
+      writeFileSync(nmlPath, withOther)
+      return { shift: { moved: 120 }, replaceAudio: { oldShiftMs: 0, newShiftMs: 0 } }
+    })
+    const result = await replaceDuplicatesInCollection(
+      nmlPath,
+      [
+        { from, to, measure },
+        { ...other, measure: otherMeasure },
+      ],
+      session,
+    )
+    expect(result).toEqual({ written: true, outcomes: ['repointed', 'skipped'] })
+    expect(otherMeasure).not.toHaveBeenCalled()
+    expect(readFileSync(nmlPath, 'utf8')).toContain('FILE="other.mp3"')
+  })
+
   // The decode runs between the read and the write: Traktor opened meanwhile would save its
   // own collection back over this one on quit.
   it('writes nothing when Traktor opens while the pair is measured', async () => {
