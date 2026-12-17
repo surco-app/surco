@@ -28,8 +28,8 @@ const STROKE = {
 const PATHS: Record<GridResultIcon, React.ReactNode> = {
   grid: <path d="M3 2v8M6 2v8M9 2v8" {...STROKE} />,
   dot: <circle cx="6" cy="6" r="3" fill="currentColor" />,
-  // Three bars, as the grid it measures; they breathe as Auto's old working dot did, and
-  // reduced motion leaves them still (.auto-working, index.css).
+  // Three bars, as the grid it measures; they breathe while it measures, and reduced motion
+  // leaves them still (.auto-working, index.css).
   working: (
     <g className="auto-working" fill="currentColor">
       <rect x="2" y="2" width="1.6" height="8" rx=".8" />
@@ -107,6 +107,25 @@ function Glyph({ icon, testid }: { icon: GridResultIcon; testid?: string }): Rea
   )
 }
 
+// Where the line beside Cuadrar has no room for the slot's 176 px the slot gives way, never the
+// controls around it: it keeps the icon and its tone, 12 px wide, and the sentence stays in the
+// tooltip and the description. Decided by the width there is, never by what the slot says.
+//
+// Full screen reads the window, as the deck line's fine tools do (CueGridControls). The deck
+// line is 1,221 px in Japanese, its widest, measured in the app, and 73 px narrower than the
+// window; folding the fine tools takes 260 px off it (their 288 px for a 28 px button). Auto took
+// 28 px and its word; Cuadrar with the slot's icon takes 60 px and its word, and 164 more with
+// the words. German's word is the widest over Auto (Ausrichten 63.8 px, Auto 27.5, semibold 12 px
+// in the system font), so the words add at most 232 px to that line: room for them from a
+// 1,268 px window with the fine tools folded and from 1,528 with them in the line.
+export const SLOT_ROOM = {
+  full: {
+    slot: 'w-3 min-[1268px]:max-[1295px]:w-[176px] min-[1528px]:w-[176px]',
+    words: 'hidden min-[1268px]:max-[1295px]:inline min-[1528px]:inline',
+  },
+  folded: { slot: 'w-[176px]', words: '' },
+}
+
 // Cuadrar and the slot beside it that says what came of it, the same in both editors. Neither
 // box changes with the result: the button keeps its word and its weight in every state, busy
 // it takes no press but is not dimmed (dim says it cannot be used), and the slot keeps its
@@ -136,6 +155,7 @@ export function GridFitControl({
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const height = folded ? 'h-6' : 'h-7'
+  const room = SLOT_ROOM[folded ? 'folded' : 'full']
   const described = useId()
   const announced = useAnnounced(view)
   return (
@@ -154,7 +174,7 @@ export function GridFitControl({
         onClick={onPress}
         // A bare word at rest, as the mix decks draw their controls; the accent fill is a
         // warning to act on, at the same weight, so the button keeps its width when it lights.
-        className={`press relative flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-xs font-semibold text-fg-muted transition-colors enabled:hover:bg-[var(--color-hover)] [&:disabled:not([aria-busy=true])]:opacity-40 data-[needs-fix=true]:bg-[var(--color-accent)] data-[needs-fix=true]:enabled:hover:bg-[var(--color-accent)] data-[needs-fix=true]:text-[var(--color-on-accent)] ${height}`}
+        className={`press relative flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2 text-xs font-semibold text-fg-muted transition-colors enabled:hover:bg-[var(--color-hover)] [&:disabled:not([aria-busy=true])]:opacity-40 data-[needs-fix=true]:bg-[var(--color-accent)] data-[needs-fix=true]:enabled:hover:bg-[var(--color-accent)] data-[needs-fix=true]:text-[var(--color-on-accent)] ${height}`}
       >
         <Glyph icon="grid" />
         <span data-testid={`${testid}-label`}>{tr('editor.cues.grid.fit')}</span>
@@ -165,14 +185,14 @@ export function GridFitControl({
       <span data-testid={`${testid}-announce`} role="status" aria-live="polite" className="sr-only">
         {announced}
       </span>
-      {/* 176 px holds the longest words in every language with three-digit figures, the widest
-          (Japanese tempo, German adjusted) about 145 px in the system font, so the words are
-          kept short rather than the slot widened. Held empty at rest so nothing beside it moves. */}
+      {/* 176 px holds the longest words in every language with three-digit figures, each kept
+          within 152 px in the system font (gridResultWordsLength.test.ts), so the words are kept
+          short rather than the slot widened. Held empty at rest so nothing beside it moves. */}
       <span
         data-testid={`${testid}-slot`}
         data-kind={view.kind}
         aria-hidden="true"
-        className={`flex w-[176px] shrink-0 items-center overflow-hidden whitespace-nowrap text-xs ${height}`}
+        className={`flex shrink-0 items-center overflow-hidden whitespace-nowrap text-xs ${room.slot} ${height}`}
       >
         {view.words && (
           <span
@@ -181,7 +201,7 @@ export function GridFitControl({
             className={`flex items-center gap-1.5 ${TONE[view.tone]}`}
           >
             <Glyph icon={view.icon} testid={`${testid}-slot-icon`} />
-            <span data-testid={`${testid}-slot-words`} className="tabular-nums">
+            <span data-testid={`${testid}-slot-words`} className={`tabular-nums ${room.words}`}>
               {view.words}
             </span>
           </span>

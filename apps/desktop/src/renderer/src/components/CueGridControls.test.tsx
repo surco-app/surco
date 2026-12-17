@@ -61,15 +61,36 @@ function setup(over: Partial<React.ComponentProps<typeof CueGridControls>> = {})
 const lastGrid = (onChange: ReturnType<typeof setup>) => onChange.mock.calls.at(-1)?.[0]
 
 describe('CueGridControls', () => {
-  // Without ×2 and ×½ the whole deck line needed 1,221 px (Japanese), measured in the app with
+  // Without ×2 and ×½ the whole deck line needs 1,221 px (Japanese), measured in the app with
   // the grid offsets shown. No part of it changes width with its state, so that is also its
-  // widest. Folded at 1,216, the clear-all button stuck 4.5 px out past the wave in windows of
-  // 1,289 to 1,293 px. The line is 73 px narrower than the window. Cuadrar's word and its 176 px
-  // slot add up to 241 px more (estimated, German's word the widest), so a 1,536 px window.
+  // widest: the fine tools fold only below 1,222 px. Folded at 1,216, the clear-all button stuck
+  // 4.5 px out past the wave in windows of 1,289 to 1,293 px. The line is 73 px narrower than the
+  // window, so that is a 1,295 px window.
   it('folds the fine tools only when the deck line is narrower than the tools need', () => {
     setup()
-    expect(screen.getByTestId('cues-grid-fine')).toHaveClass('min-[1536px]:hidden')
-    expect(screen.getByTestId('cues-grid-fine-panel')).toHaveClass('min-[1536px]:flex')
+    expect(screen.getByTestId('cues-grid-fine')).toHaveClass('min-[1295px]:hidden')
+    expect(screen.getByTestId('cues-grid-fine-panel')).toHaveClass('min-[1295px]:flex')
+  })
+
+  // The fine tools never give way to Cuadrar's slot: the slot does. Where the line has no room
+  // for its 176 px it keeps only the icon, by the window's width and never by what it says, and
+  // the words come back wherever there is room, with the fine tools folded or beside them.
+  it('keeps only the slot’s icon where the deck line has no room for its words', () => {
+    setup({
+      view: gridResultView(i18n.t, 'es', '201', {
+        result: { kind: 'fine' },
+        measuring: false,
+        otherAudio: false,
+        gate: null,
+        noKicks: false,
+        offMs: null,
+      }),
+    })
+    const slot = screen.getByTestId('cues-grid-auto-slot')
+    expect(slot).toHaveClass('w-3', 'min-[1268px]:max-[1295px]:w-[176px]', 'min-[1528px]:w-[176px]')
+    const words = screen.getByTestId('cues-grid-auto-slot-words')
+    expect(words).toHaveClass('hidden', 'min-[1268px]:max-[1295px]:inline', 'min-[1528px]:inline')
+    expect(screen.getByTestId('cues-grid-auto-slot-icon')).not.toHaveClass('hidden')
   })
 
   // A container query on the deck line made Chromium stop drawing its controls when a notice
