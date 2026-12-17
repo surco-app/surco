@@ -6,13 +6,11 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() }, nativeImage: {} }))
 
 const COLLECTION = vi.hoisted(() => ({
-  findRekordboxTrack: vi.fn(),
   readRekordbox: vi.fn(),
   rekordboxRawKey: vi.fn(async () => 'key'),
 }))
 vi.mock('./worker', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./worker')>()),
-  findRekordboxTrack: COLLECTION.findRekordboxTrack,
   readRekordbox: COLLECTION.readRekordbox,
 }))
 vi.mock('./rekordboxDb', async (importOriginal) => ({
@@ -50,12 +48,19 @@ const risingWords = (bpm: number): number[] => risingBars(bpm).map((b) => word(b
 const risingExt = (bpm: number): Buffer =>
   anlzFile(pwv5Section(risingBars(bpm).map((b) => ({ r: b.low, g: 3, b: 3, h: b.h }))))
 
+let collections = 0
+
+const answering = (analysis: string | null) =>
+  vi.fn(async (paths: string[]) => new Map(paths.map((p) => [p, analysis])))
+
 function sources(over: Partial<RiseSources> = {}): RiseSources {
+  const stamp = `collection ${++collections}`
   return {
     share,
     readExt: vi.fn(async () => risingExt(140)),
     extDate: vi.fn(async () => 1),
-    analysisOf: vi.fn(async () => null),
+    analysesOf: answering(null),
+    collectionStamp: () => stamp,
     peekWords: vi.fn(async () => null),
     wordsDate: vi.fn(async () => 1),
     ...over,
@@ -78,31 +83,61 @@ describe('rises', () => {
   // The deck track often comes from another playlist, so its request carries no analysis file;
   // rekordbox still knows the file and its wave is there.
   it('finds in rekordbox by its path a track asked without its analysis file', async () => {
-    const s = sources({ analysisOf: vi.fn(async () => dat.replace('/p/q/', '/g/g/')) })
+    const s = sources({ analysesOf: answering(dat.replace('/p/q/', '/g/g/')) })
     const found = await rises([{ path: '/m/g.wav', bpm: 140 }], s)
     expect(found['/m/g.wav']).toBeGreaterThan(0)
-    expect(s.analysisOf).toHaveBeenCalledWith('/m/g.wav')
+    expect(s.analysesOf).toHaveBeenCalledWith(['/m/g.wav'])
     expect(s.readExt).toHaveBeenCalledWith(dat.replace('/p/q/', '/g/g/').replace(/\.DAT$/, '.EXT'))
     expect(s.peekWords).not.toHaveBeenCalled()
   })
 
   it('trusts the analysis file the row brings before looking the path up', async () => {
-    const s = sources({ analysisOf: vi.fn(async () => dat) })
+    const s = sources({ analysesOf: answering(dat) })
     await rises([{ path: '/m/h.wav', analysisPath: dat.replace('/p/q/', '/h/h/'), bpm: 140 }], s)
-    expect(s.analysisOf).not.toHaveBeenCalled()
+    expect(s.analysesOf).not.toHaveBeenCalled()
   })
 
   it('falls back to Surco wave when rekordbox does not know the path', async () => {
     const s = sources({ peekWords: vi.fn(async () => risingWords(140)) })
     const found = await rises([{ path: '/m/i.wav', bpm: 140 }], s)
-    expect(s.analysisOf).toHaveBeenCalledWith('/m/i.wav')
+    expect(s.analysesOf).toHaveBeenCalledWith(['/m/i.wav'])
     expect(found['/m/i.wav']).toBeGreaterThan(0)
   })
 
   it('never reads an analysis file found by path outside the share folder', async () => {
-    const s = sources({ analysisOf: vi.fn(async () => '/etc/ANLZ0000.DAT') })
+    const s = sources({ analysesOf: answering('/etc/ANLZ0000.DAT') })
     await rises([{ path: '/m/j.wav', bpm: 140 }], s)
     expect(s.readExt).not.toHaveBeenCalled()
+  })
+
+  // The collection thread also serves the DJ's playlist and cue reads, so a list of a thousand
+  // rows must not queue a thousand reads ahead of them, and a list already seen queues none.
+  it('looks up the analyses of a whole list in one read, and not again for paths it knows', async () => {
+    const s = sources()
+    const list = ['n1', 'n2', 'n3'].map((n) => ({ path: `/m/${n}.wav`, bpm: 140 }))
+    await rises(list, s)
+    expect(s.analysesOf).toHaveBeenCalledTimes(1)
+    expect(s.analysesOf).toHaveBeenCalledWith(list.map((r) => r.path))
+    await rises(list, s)
+    expect(s.analysesOf).toHaveBeenCalledTimes(1)
+    await rises([...list, { path: '/m/n4.wav', bpm: 140 }], s)
+    expect(s.analysesOf).toHaveBeenLastCalledWith(['/m/n4.wav'])
+  })
+
+  it('looks the paths up again once the collection has changed', async () => {
+    let stamp = 'before'
+    const s = sources({ collectionStamp: () => stamp })
+    await rises([{ path: '/m/o.wav', bpm: 140 }], s)
+    stamp = 'after'
+    await rises([{ path: '/m/o.wav', bpm: 140 }], s)
+    expect(s.analysesOf).toHaveBeenCalledTimes(2)
+  })
+
+  it('asks again for a path the collection did not answer', async () => {
+    const s = sources({ analysesOf: vi.fn(async () => new Map<string, string | null>()) })
+    await rises([{ path: '/m/p.wav', bpm: 140 }], s)
+    await rises([{ path: '/m/p.wav', bpm: 140 }], s)
+    expect(s.analysesOf).toHaveBeenCalledTimes(2)
   })
 
   it('leaves a track with no wave unmeasured instead of calling it flat', async () => {
@@ -205,6 +240,9 @@ describe('rises', () => {
 })
 
 describe('list:rises', () => {
+  const handlerOf = () =>
+    vi.mocked(ipcMain.handle).mock.calls.findLast((c) => c[0] === 'list:rises')?.[1]
+
   // The deck track loaded from another playlist is asked by its path alone: the collection
   // still finds its analysis, so it gets its rise.
   it('measures a deck track from another playlist from the analysis rekordbox keeps', async () => {
@@ -214,41 +252,38 @@ describe('list:rises', () => {
       const ext = join(root, 'share', anlz.replace(/\.DAT$/, '.EXT'))
       await mkdir(dirname(ext), { recursive: true })
       await writeFile(ext, risingExt(140))
-      COLLECTION.findRekordboxTrack.mockResolvedValue({ id: '7' })
-      COLLECTION.readRekordbox.mockResolvedValue([{ contentId: '7', analysisPath: anlz }])
+      COLLECTION.readRekordbox.mockReset()
+      COLLECTION.readRekordbox.mockResolvedValue([anlz, null])
       registerRisesIpc(
         () => join(root, 'master.db'),
         async () => 1,
       )
-      const handler = vi.mocked(ipcMain.handle).mock.calls.find((c) => c[0] === 'list:rises')?.[1]
-      const found = await handler?.({} as never, [{ path: '/m/deck.wav', bpm: 140 }])
-      expect(found['/m/deck.wav']).toBeGreaterThan(0)
-      expect(COLLECTION.findRekordboxTrack.mock.calls[0].slice(0, 3)).toEqual([
-        join(root, 'master.db'),
-        'key',
-        '/m/deck.wav',
+      const found = await handlerOf()?.({} as never, [
+        { path: '/m/deck.wav', bpm: 140 },
+        { path: '/m/unknown.wav', bpm: 140 },
       ])
+      expect(found['/m/deck.wav']).toBeGreaterThan(0)
+      expect(COLLECTION.readRekordbox).toHaveBeenCalledTimes(1)
       expect(COLLECTION.readRekordbox).toHaveBeenCalledWith(
         join(root, 'master.db'),
         'key',
-        'ownAnalysisPaths',
-        ['7'],
+        'analysisPathsOfFiles',
+        { files: ['/m/deck.wav', '/m/unknown.wav'], resolve: true },
       )
     } finally {
       await rm(root, { recursive: true, force: true })
     }
   })
 
-  it('leaves to Surco wave a file the collection holds twice', async () => {
-    COLLECTION.findRekordboxTrack.mockResolvedValue({ ambiguous: true })
-    COLLECTION.readRekordbox.mockClear()
+  it('asks the collection again after a read that failed', async () => {
+    COLLECTION.readRekordbox.mockReset()
+    COLLECTION.readRekordbox.mockRejectedValue(new Error('locked'))
     registerRisesIpc(
       () => '/rb/none/master.db',
       async () => 1,
     )
-    const handler = vi.mocked(ipcMain.handle).mock.calls.findLast((c) => c[0] === 'list:rises')?.[1]
-    const found = await handler?.({} as never, [{ path: '/m/twice.wav', bpm: 140 }])
-    expect(found).toEqual({})
-    expect(COLLECTION.readRekordbox).not.toHaveBeenCalled()
+    expect(await handlerOf()?.({} as never, [{ path: '/m/locked.wav', bpm: 140 }])).toEqual({})
+    await handlerOf()?.({} as never, [{ path: '/m/locked.wav', bpm: 140 }])
+    expect(COLLECTION.readRekordbox).toHaveBeenCalledTimes(2)
   })
 })

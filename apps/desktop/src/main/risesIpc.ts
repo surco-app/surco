@@ -1,4 +1,3 @@
-import { realpathSync } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { ipcMain } from 'electron'
@@ -7,8 +6,39 @@ import type { RiseRequest } from '../shared/types'
 import { CUE_WAVE_WORDS_NAMESPACE, peekAnalysis } from './analysisCache'
 import { colorWaveWords } from './anlz'
 import { insideShare, rekordboxShareDir } from './rekordboxArtwork'
-import { isAmbiguous, rekordboxRawKey } from './rekordboxDb'
-import { findRekordboxTrack, readRekordbox } from './worker'
+import { stampOf } from './rekordboxCollection'
+import { rekordboxRawKey } from './rekordboxDb'
+import { readRekordbox } from './worker'
+
+// Where rekordbox keeps the analysis of a file asked without one. Kept while the collection is
+// unchanged, so asking again for a list already seen costs no read on the collection thread,
+// whose queue the DJ's playlist and cue reads wait in.
+const found: { stamp: string; byPath: Map<string, string | null> } = {
+  stamp: '',
+  byPath: new Map(),
+}
+
+async function lookUpAnalyses(requests: RiseRequest[], sources: RiseSources): Promise<void> {
+  if (!sources.share) return
+  const stamp = sources.collectionStamp()
+  if (stamp !== found.stamp) {
+    found.stamp = stamp
+    found.byPath = new Map()
+  }
+  const unknown = [
+    ...new Set(
+      requests
+        .filter((r) => r.analysisPath === undefined && !found.byPath.has(r.path))
+        .map((r) => r.path),
+    ),
+  ]
+  if (unknown.length === 0) return
+  for (const [path, analysis] of await sources.analysesOf(unknown)) {
+    found.byPath.set(path, analysis)
+    if (found.byPath.size > ANALYSES_LIMIT)
+      found.byPath.delete(found.byPath.keys().next().value as string)
+  }
+}
 
 // Measuring one track takes well under a millisecond, but a long playlist adds up and a slow
 // disk or collection read can stall any one of them: yielding by elapsed time keeps the main
@@ -17,13 +47,18 @@ const YIELD_AFTER_MS = 8
 
 // About the rows of a few big playlists: past it the measures least recently used are dropped.
 export const MEASURED_LIMIT = 4000
+// A path is cheap to keep, so many lists fit; the bound only stops a long session growing it.
+const ANALYSES_LIMIT = 20000
 
 export interface RiseSources {
   share: string
   readExt: (file: string) => Promise<Buffer | null>
   extDate: (file: string) => Promise<number | null>
-  // The analysis file rekordbox keeps for an audio file, for a request that brings none.
-  analysisOf: (path: string) => Promise<string | null>
+  // The analysis file rekordbox keeps for each audio file of requests that bring none, null for
+  // a file it does not hold; a file missing from the answer is asked again next time.
+  analysesOf: (paths: string[]) => Promise<Map<string, string | null>>
+  // Changes whenever the collection does, so what it held is looked up again.
+  collectionStamp: () => string
   peekWords: (path: string) => Promise<number[] | null>
   // The date Surco's cache keys the file's wave by.
   wordsDate: (path: string) => Promise<number | null>
@@ -67,8 +102,7 @@ async function riseFromRekordbox(
 ): Promise<number | null> {
   // A deck track loaded from another playlist comes without its row's analysis file, and
   // Surco's own wave is rare for a track rekordbox analysed: rekordbox is asked by path.
-  const file =
-    request.analysisPath ?? (sources.share ? await sources.analysisOf(request.path) : null)
+  const file = request.analysisPath ?? found.byPath.get(request.path) ?? null
   if (!file || !sources.share || !insideShare(sources.share, file)) return null
   const ext = file.replace(/\.DAT$/, '.EXT')
   const date = await sources.extDate(ext)
@@ -96,7 +130,8 @@ export async function rises(
   requests: RiseRequest[],
   sources: RiseSources,
 ): Promise<Record<string, number>> {
-  const found: Record<string, number> = {}
+  await lookUpAnalyses(requests, sources)
+  const rose: Record<string, number> = {}
   let lastYield = performance.now()
   for (const request of requests) {
     if (performance.now() - lastYield >= YIELD_AFTER_MS) {
@@ -105,29 +140,33 @@ export async function rises(
     }
     const bars =
       (await riseFromRekordbox(request, sources)) ?? (await riseFromSurco(request, sources))
-    if (bars !== null) found[request.analysisPath ?? request.path] = bars
+    if (bars !== null) rose[request.analysisPath ?? request.path] = bars
   }
-  return found
+  return rose
 }
 
-// Both reads run on the collection thread. A file held by two rows is left to Surco's own wave,
-// since which row's analysis is the file's own is not known.
-async function analysisInCollection(
+// One read on the collection thread for the whole list. A file held by two rows is left to
+// Surco's own wave, since which row's analysis is the file's own is not known. A collection that
+// does not read answers nothing, so its files are asked again next time.
+async function analysesInCollection(
   collection: string,
   share: string,
-  file: string,
-): Promise<string | null> {
+  files: string[],
+): Promise<Map<string, string | null>> {
   try {
     const key = await rekordboxRawKey(collection)
-    const match = await findRekordboxTrack(collection, key, file, {
-      realPath: (p) => realpathSync(p),
-      quiet: true,
+    const paths = await readRekordbox(collection, key, 'analysisPathsOfFiles', {
+      files,
+      resolve: true,
     })
-    if (match === null || isAmbiguous(match)) return null
-    const [row] = (await readRekordbox(collection, key, 'ownAnalysisPaths', [match.id])) ?? []
-    return row?.analysisPath ? resolve(share, `.${row.analysisPath}`) : null
+    return new Map(
+      files.map((file, i) => {
+        const analysis = paths[i]
+        return [file, analysis ? resolve(share, `.${analysis}`) : null]
+      }),
+    )
   } catch {
-    return null
+    return new Map()
   }
 }
 
@@ -146,7 +185,8 @@ export function registerRisesIpc(
           (s) => s.mtimeMs,
           () => null,
         ),
-      analysisOf: (file) => analysisInCollection(path, share, file),
+      analysesOf: (files) => analysesInCollection(path, share, files),
+      collectionStamp: () => `${path}|${stampOf(path)}`,
       peekWords: (track) =>
         peekAnalysis<number[]>(CUE_WAVE_WORDS_NAMESPACE, track).catch(() => null),
       wordsDate: (track) => mtimeOf(track).catch(() => null),
