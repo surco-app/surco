@@ -1427,6 +1427,7 @@
       "gridBatch": {
         "title": "Rejilla",
         "measuring": "Midiendo la rejilla… {{done}} de {{total}}",
+        "checkAgain": "Comprobar otra vez",
         "progress": "{{done}} de {{total}}",
         "adjust_one": "Ajustar {{count}} pista",
         "adjust_other": "Ajustar {{count}} pistas",

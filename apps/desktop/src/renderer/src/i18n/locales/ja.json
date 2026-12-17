@@ -1427,6 +1427,7 @@
       "gridBatch": {
         "title": "グリッド",
         "measuring": "グリッドを測定中… {{done}} / {{total}}",
+        "checkAgain": "もう一度確認",
         "progress": "{{done}} / {{total}}",
         "adjust_one": "{{count}} トラックを調整",
         "adjust_other": "{{count}} トラックを調整",

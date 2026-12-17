@@ -1427,6 +1427,7 @@
       "gridBatch": {
         "title": "Graella",
         "measuring": "Mesurant la graella… {{done}} de {{total}}",
+        "checkAgain": "Comprova-ho de nou",
         "progress": "{{done}} de {{total}}",
         "adjust_one": "Ajustar {{count}} pista",
         "adjust_other": "Ajustar {{count}} pistes",

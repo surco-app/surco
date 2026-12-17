@@ -1427,6 +1427,7 @@
       "gridBatch": {
         "title": "Griglia",
         "measuring": "Misurazione della griglia… {{done}} di {{total}}",
+        "checkAgain": "Ricontrolla",
         "progress": "{{done}} di {{total}}",
         "adjust_one": "Regola {{count}} brano",
         "adjust_other": "Regola {{count}} brani",

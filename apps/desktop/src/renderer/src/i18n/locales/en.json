@@ -1427,6 +1427,7 @@
       "gridBatch": {
         "title": "Grid",
         "measuring": "Measuring the grid… {{done}} of {{total}}",
+        "checkAgain": "Check again",
         "progress": "{{done}} of {{total}}",
         "adjust_one": "Adjust {{count}} track",
         "adjust_other": "Adjust {{count}} tracks",
