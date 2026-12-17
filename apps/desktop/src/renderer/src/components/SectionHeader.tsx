@@ -66,6 +66,11 @@ export const MAXIMIZED_TITLE_ID = 'maximized-section-title'
 // status when they share a line. If those classes change, this changes with them.
 const STATUS_OFFSET_PX = 14
 
+const STATUS_LINE = 'flex w-max items-center gap-x-4'
+// The fold button's type, which the status inherits beside the title. If the button's text
+// classes change, this changes with them.
+const BUTTON_TYPE = 'text-section font-semibold'
+
 export function SectionHeader({
   title,
   open,
@@ -116,12 +121,20 @@ export function SectionHeader({
       // make the status seem to fit beside it, so the status moves down before the title
       // gives way.
       const titleBox = titleEl.getBoundingClientRect()
+      // Taken in the type it has beside the title wherever it sits: under the title it takes
+      // the plain weight, a few px narrower, so at a width between the two it measured too
+      // wide beside and fitting under, and each place sent it to the other until React gave
+      // up. Set and put back before the frame is drawn, so nothing of it shows.
+      const shown = statusContent.className
+      statusContent.className = `${STATUS_LINE} ${BUTTON_TYPE}`
+      const statusWidth = statusContent.getBoundingClientRect().width
+      statusContent.className = shown
       const needed =
         titleBox.left +
         Math.max(titleBox.width, titleEl.scrollWidth) -
         leadBox.left +
         STATUS_OFFSET_PX +
-        statusContent.getBoundingClientRect().width
+        statusWidth
       setStatusBelow(room > 0 && needed > room)
     }
     measure()
@@ -150,7 +163,7 @@ export function SectionHeader({
       <span
         ref={setStatusEl}
         data-wrap={statusBelow || undefined}
-        className={`flex w-max items-center gap-x-4 ${statusBelow ? 'max-w-full flex-wrap gap-y-1' : ''}`}
+        className={`${STATUS_LINE} ${statusBelow ? 'max-w-full flex-wrap gap-y-1' : ''}`}
       >
         {status}
       </span>

@@ -36,7 +36,14 @@ import { engineBitrateKbps, engineRowFinder, repointEngineTracks } from './engin
 import { ENGINE_KEYS, flushEngineSync } from './engineSyncFlush'
 import { updateEngineTags } from './engineTags'
 import { unlistEngineReports } from './engineUnlist'
-import { probeAudio, probeDuration, probeProperties, toNmlLocation } from './ffmpeg'
+import {
+  countKeptSamples,
+  measureDuplicatePair,
+  probeAudio,
+  probeDuration,
+  probeProperties,
+  toNmlLocation,
+} from './ffmpeg'
 import {
   djLibraryFileUse,
   type LibraryLocations,
@@ -73,6 +80,7 @@ import {
   virtualdjRemovalStep,
 } from './removalSteps'
 import type { RemovalStep } from './removeEverywhere'
+import type { ReplacedStore } from './replacedStore'
 import { seratoCopyKey } from './seratoCopies'
 import { seratoLibraryHas } from './seratoCrateEdits'
 import { cratesReadable, seratoRootOf } from './seratoCrateFile'
@@ -138,6 +146,10 @@ export interface LibraryHost {
   reportIssue: (program: WritableProgram, issue: RekordboxSyncIssue) => void
   rekordboxHeld: () => boolean
   provisional: Pick<ProvisionalList, 'add'>
+  // To review, where a duplicate moved like a Replace is left for the DJ to check.
+  review: Pick<ReplacedStore, 'add' | 'list'>
+  // The self-check, for the verdict a rekordbox write judged on its own rows.
+  rekordboxWitnessed: (list: RekordboxRepoint[], results: RepointResult[]) => void
 }
 
 type SessionBackup = ReturnType<typeof createSessionBackup>
@@ -1591,6 +1603,11 @@ export function duplicateLibraryDeps(
                   realPath,
                   sessionBackup: (db) => sessions.rekordbox.ensure(db),
                   held: host.rekordboxHeld,
+                  repoint: async (db, repoints) => {
+                    const results = await repointRekordbox(db, repoints, sessions, host.provisional)
+                    host.rekordboxWitnessed(repoints, results)
+                    return results
+                  },
                 }),
             )
         : undefined,
@@ -1660,6 +1677,7 @@ export function duplicateLibraryDeps(
                   audioOf: async (path) => ({
                     bitrateKbps: virtualdjBitrateKbps(await probeAudio(path)),
                   }),
+                  lengthOf: async (path) => (await probeDuration(path)) ?? undefined,
                 }),
             })
         : undefined,
@@ -1679,6 +1697,9 @@ export function duplicateLibraryDeps(
     ),
     serial: serialLibraryFlush,
     warn: (message, error) => log.warn(message, error),
+    measure: measureDuplicatePair,
+    countSamples: countKeptSamples,
+    review: host.review,
   }
 }
 

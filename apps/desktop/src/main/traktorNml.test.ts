@@ -1388,6 +1388,30 @@ describe('replaceDuplicateInNml', () => {
     expect(keysOf(out, 'A')).toEqual({ count: '2', keys: [TO_KEY, OTHER] })
   })
 
+  // A measured move goes through the patch a Replace records: the entry moves whole and its
+  // cues follow the shift, here the kept file's audio 120 ms later.
+  it('repoints a measured lone copy as a Replace does, its cues moved by the shift', () => {
+    const { nml: out, outcome } = replaceDuplicateInNml(nml(false), {
+      from,
+      to,
+      asReplace: { cueShift: { shiftMs: -120 } },
+    })
+    expect(outcome).toBe('repointed')
+    const moved = out.match(/<ENTRY TITLE="Old">[\s\S]*?<\/ENTRY>/)?.[0] ?? ''
+    expect(moved).toContain('DIR="/:Music/:New/:" FILE="this rap.aiff"')
+    expect(Number(moved.match(/<CUE_V2 [^>]*START="([^"]*)"/)?.[1])).toBeCloseTo(121, 3)
+    expect(out).toContain('<COLLECTION ENTRIES="2">')
+    expect(keysOf(out, 'A')).toEqual({ count: '2', keys: [TO_KEY, OTHER] })
+  })
+
+  // A measure that moves nothing records no shift, as a Replace records none: the entry is the
+  // one the plain repoint writes, CUE_V2 byte for byte.
+  it('repoints a measured lone copy with no shift exactly as the plain repoint does', () => {
+    expect(replaceDuplicateInNml(nml(false), { from, to, asReplace: {} })).toEqual(
+      replaceDuplicateInNml(nml(false), { from, to }),
+    )
+  })
+
   it('matches the boot disk whatever Traktor calls it', () => {
     const boot = nml(true).replaceAll('Public', 'Macintosh HD')
     const { outcome, nml: out } = replaceDuplicateInNml(

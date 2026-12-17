@@ -2,7 +2,7 @@
 import '@testing-library/jest-dom/vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import { CALLS_ONLY, type CueFlow, MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
 
@@ -2094,5 +2094,75 @@ describe('CuesSection replaced track', () => {
     expect(document.activeElement).toBe(screen.getByTestId('cues-editor'))
     fireEvent.keyDown(document.activeElement as Element, { key: 'z', metaKey: true })
     await waitFor(() => expect(restoreReplaced).toHaveBeenCalledOnce())
+  })
+
+  // A track moved to another file with a shift, on Surco's grid while rekordbox has not
+  // analysed it, carries both the grid chip and the pill in its header, and opening it from
+  // To review crashed the app (React #185). The chip takes the header button's semibold beside
+  // the title and the plain weight under it, about 6 px narrower: measured where it sat, at a
+  // panel width between the two it was too wide beside and fit under, so each place sent it to
+  // the other, forever.
+  // jsdom lays nothing out, so the widths follow the weight the chip inherits, and the status's
+  // resize report, which set the first move off in the app, is fired by hand.
+  it('keeps the header of a moved track on a provisional grid from bouncing its status between lines', async () => {
+    const statusResized: (() => void)[] = []
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private cb: ResizeObserverCallback) {}
+        observe(target: Element): void {
+          if (target.parentElement?.dataset.testid === 'section-status')
+            statusResized.push(() => this.cb([], this as unknown as ResizeObserver))
+        }
+        unobserve(): void {}
+        disconnect(): void {}
+      },
+    )
+    onTestFinished(() => {
+      vi.unstubAllGlobals()
+    })
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const chip = this.querySelector('[data-testid="cues-provisional"]')
+      const bold = chip
+        ?.closest('.font-semibold, .font-normal')
+        ?.classList.contains('font-semibold')
+      const width =
+        this instanceof HTMLElement && this.dataset.testid === 'section-header-lead'
+          ? 300
+          : this instanceof HTMLElement && this.dataset.testid === 'section-title'
+            ? 40
+            : this.parentElement?.dataset.testid === 'section-status'
+              ? 245 + (bold ? 6 : 0)
+              : 0
+      return { width, height: 0, x: 0, y: 0, top: 0, left: 0, right: width, bottom: 0 } as DOMRect
+    })
+    setup({ ...READ, analysed: false, grid: [] }, null, undefined, {
+      cues: {
+        surcoGrid: async () => ({
+          bpm: 140,
+          grid: Array.from({ length: 800 }, (_, i) => ({ ms: 37 + i * 500, beat: 0 })),
+          words: null,
+        }),
+      },
+      replacedTracks: async () => [
+        { ...entry(['rekordbox']), shift: { moved: -120, master: 'other' } },
+      ],
+    })
+    await ready()
+    expect(await screen.findByTestId('cues-replaced-pill')).toHaveTextContent('−120 ms')
+    expect(screen.getByTestId('cues-provisional')).toBeInTheDocument()
+    act(() => {
+      for (const fire of statusResized) fire()
+    })
+    const status = screen.getByTestId('section-status')
+    expect(screen.getByRole('heading', { level: 3 })).not.toContainElement(status)
+    // Under the title the status keeps the look it always had there: only the measure changed.
+    expect(status).toHaveAttribute('class', 'mt-1 flex pl-4.5')
+    expect(status.firstElementChild).toHaveAttribute(
+      'class',
+      'flex w-max items-center gap-x-4 max-w-full flex-wrap gap-y-1',
+    )
   })
 })

@@ -2,7 +2,7 @@ import { readFile, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import log from 'electron-log/main'
 import type { Database } from 'sql.js'
-import type { DuplicatePair } from '../shared/types'
+import type { MeasuredPair } from './duplicateReplace'
 import { loadSqlJs } from './engine'
 import { assertEngineClosed, writeEngineDatabase } from './engineLibrary'
 import { renameEngineDatabase } from './engineRename'
@@ -10,14 +10,16 @@ import { engineRowFinder, writeEngineRepoints } from './engineRepoint'
 import { backupOf } from './libraryBackups'
 import { type PathMatchOptions, pathKey } from './libraryPathKey'
 import type { DuplicateReplaceResult } from './rekordboxDuplicates'
+import { asReplace } from './rekordboxRepointFor'
 import { writeBackup } from './rekordboxSessionBackup'
 
 // The Engine DJ side of removing a duplicate copy, with engineTags.ts's lifecycle: Engine
 // closed, a backup first, write-then-rename. With only the removed copy in the library its
-// row is repointed (engineRepoint.ts). With both, the removed copy's playlist entries move
-// to the kept track. Its Track row stays: Engine's other databases (history, sync) can name
-// a track id, and nothing here can show that deleting it leaves them valid. The file then
-// stays on disk too, since the library still uses it.
+// row is repointed (engineRepoint.ts), moved by the pair's measure as a Replace moves it.
+// With both, the removed copy's playlist entries move to the kept track. Its Track row stays:
+// Engine's other databases (history, sync) can name a track id, and nothing here can show
+// that deleting it leaves them valid. The file then stays on disk too, since the library
+// still uses it.
 
 export interface EngineDuplicateOptions extends PathMatchOptions {
   sessionBackup?: (dbPath: string) => Promise<void>
@@ -61,7 +63,7 @@ function replace(db: Database, uuid: string, fromId: number, toId: number): void
 
 export function replaceEngineDuplicates(
   libraryDir: string,
-  pairs: DuplicatePair[],
+  pairs: MeasuredPair[],
   options: EngineDuplicateOptions = {},
 ): Promise<DuplicateReplaceResult[]> {
   return writeEngineDatabase(join(libraryDir, 'Database2', 'm.db'), () =>
@@ -71,7 +73,7 @@ export function replaceEngineDuplicates(
 
 async function writeEngineDuplicates(
   libraryDir: string,
-  pairs: DuplicatePair[],
+  pairs: MeasuredPair[],
   options: EngineDuplicateOptions = {},
 ): Promise<DuplicateReplaceResult[]> {
   const dbPath = join(libraryDir, 'Database2', 'm.db')
@@ -134,9 +136,18 @@ async function writeEngineDuplicates(
   }
 
   if (repoints.length > 0) {
+    // Taken once the library says the row moves: a pair Engine does not hold, or holds twice,
+    // costs no decode. The repoint checks again that Engine is closed before it swaps the file.
+    const moves = await Promise.all(repoints.map((i) => asReplace(pairs[i], true)))
     const repointed = await writeEngineRepoints(
       libraryDir,
-      repoints.map((i) => ({ ...pairs[i], ...options })),
+      moves.map(({ from, to, engineShift, reanalyse }) => ({
+        from,
+        to,
+        ...(engineShift ? { engineShift } : {}),
+        ...(reanalyse ? { reanalyse } : {}),
+        ...options,
+      })),
       { sessionBackup: options.sessionBackup },
     )
     repointed.forEach((r, k) => {
