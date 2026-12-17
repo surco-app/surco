@@ -93,12 +93,12 @@ interface Run {
   refusedPlaylists: string[]
   // Playlist ops that left the queue with no outcome heard: the tree tells what they did.
   unheard?: Role[]
-  // The ops pass 1 queued: while all of them still wait, nothing has been written.
+  // The ops pass 1 queued: while all of them still wait, nothing has been written. One gone
+  // may have been written with its outcome not heard yet, so nothing else tells it was not.
   first?: string[]
   // An op of the transfer took the place of one already queued for the same track, so
   // dropping it would drop the DJ's own change too.
   merged?: true
-  wrote?: true
   // Travelling playlists the destination already held with nothing to replace them, so one
   // found there afterwards is not taken as made.
   there?: string[]
@@ -365,7 +365,6 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
 
   const record = (r: Run, role: Role, outcome: OpOutcome | undefined): void => {
     const applied = outcome?.applied === true
-    if (applied) r.wrote = true
     // Whether a new track landed is read again in pass 2, and a playlist op in the tree.
     if (!outcome && (role.kind === 'delete' || role.kind === 'create')) {
       r.unheard = [...(r.unheard ?? []), role]
@@ -517,11 +516,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
         const [copy] = (await deps.copies(of.to))
           .filter((c) => c.takenAt >= of.startedAt)
           .sort((a, b) => a.takenAt - b.takenAt)
-        if (!copy) {
-          // Ops dropped from the queue unwritten: nothing landed and nothing waits on a copy.
-          if (pending && !pending.wrote && !pending.merged) return cancel(pending)
-          return { ok: false, reason: 'not-found' }
-        }
+        if (!copy) return { ok: false, reason: 'not-found' }
         if (pending) end(pending)
         return deps.restore(of.to, copy.id)
       }),

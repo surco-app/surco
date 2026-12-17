@@ -645,15 +645,52 @@ describe('createTransferRunner', () => {
     expect(queued).toHaveLength(3)
   })
 
-  it('cancels a transfer whose pass 1 left the queue unwritten when no copy was ever taken', async () => {
+  // Ops gone from the queue may have been written with the outcome not heard yet, so a
+  // transfer is only cancelled while every op of pass 1 still waits.
+  it('does not cancel a transfer whose pass 1 left the queue unheard when no copy is listed', async () => {
     const saved = { text: null as string | null }
-    const { runner, queued, hold, restore } = setup({}, saved)
+    const { runner, queued, restore } = setup({}, saved)
     await runner.start(plan(), 'rekordbox')
     queued.splice(0)
-    await expect(runner.undo()).resolves.toEqual({ ok: true, cancelled: true })
+    await expect(runner.undo()).resolves.toEqual({ ok: false, reason: 'not-found' })
     expect(restore).not.toHaveBeenCalled()
-    expect(hold).toHaveBeenLastCalledWith(false)
-    expect(JSON.parse(saved.text ?? '{}').run).toBeNull()
+    expect(JSON.parse(saved.text ?? '{}').run).not.toBeNull()
+  })
+
+  // The queue tells the runner of the batch only after undo's turn, so wrote is not set yet.
+  it('does not cancel a transfer whose pass 1 landed while undo waited for the batch', async () => {
+    const { runner, queued, restore, batch } = setup()
+    await runner.start(plan(), 'rekordbox')
+    let land = () => {}
+    batch.writing = new Promise((resolve) => {
+      land = resolve
+    })
+    const undone = runner.undo()
+    await Promise.resolve()
+    const written = queued.splice(0)
+    const heard = runner.settled('rekordbox', {
+      status: 'applied',
+      tracks: 2,
+      changes: 0,
+      notices: [],
+      written: [],
+      outcomes: written.map((op) => ({ id: op.id, applied: true, notices: [] })),
+    })
+    land()
+    await expect(undone).resolves.toEqual({ ok: false, reason: 'not-found' })
+    await heard
+    expect(restore).not.toHaveBeenCalled()
+  })
+
+  // Written while Surco was closed, pass 1's outcomes are never heard on the next start.
+  it('does not cancel a transfer resumed after pass 1 was written while Surco was closed', async () => {
+    const saved = { text: null as string | null }
+    const first = setup({}, saved)
+    await first.runner.start(plan(), 'rekordbox')
+    const next = setup({ library: { ...first.w.library, '/m/b.mp3': 'b9' } }, saved)
+    await next.runner.resume()
+    await expect(next.runner.undo()).resolves.toEqual({ ok: false, reason: 'not-found' })
+    expect(next.restore).not.toHaveBeenCalled()
   })
 
   // Its copy pruned by later ones, a transfer that wrote cannot be undone, nor called cancelled.

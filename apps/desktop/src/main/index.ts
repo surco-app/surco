@@ -945,9 +945,10 @@ const programQueues = {
         store: fileStore(join(app.getPath('userData'), 'engine-cue-queue.json')),
         collection: engineLibraryPath,
         configured: () => getSettings().engineLibraryDir,
-        applyBatch: (libraryDir, ops, ensureClosed) =>
+        applyBatch: (libraryDir, ops, ensureClosed, stillQueued) =>
           applyEngineCuesBatch(libraryDir, ops, {
             ensureClosed,
+            stillQueued,
             sessionBackup: (path) => sessions.engine.ensure(path),
           }),
         repoint: async (libraryDir, list) => {
@@ -974,8 +975,8 @@ const programQueues = {
         store: fileStore(join(app.getPath('userData'), 'traktor-cue-queue.json')),
         collection: traktorWritePath,
         configured: () => getSettings().traktorNmlPath,
-        applyBatch: (nml, ops, ensureClosed) =>
-          applyTraktorBatch(nml, ops, { ensureClosed, session: sessions.traktor }),
+        applyBatch: (nml, ops, ensureClosed, stillQueued) =>
+          applyTraktorBatch(nml, ops, { ensureClosed, stillQueued, session: sessions.traktor }),
         repoint: async (nml, patches) => {
           let write: TraktorWrite = 'failed'
           const results = await syncQueuedPatches(

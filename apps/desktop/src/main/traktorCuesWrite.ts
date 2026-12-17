@@ -33,6 +33,7 @@ export interface TraktorCuesWriteDeps {
   write?: typeof writeCollection
   bootVolume?: string
   now?: () => Date
+  stillQueued?: (id: string) => boolean
 }
 
 function buttonOf(kind: number): number {
@@ -254,7 +255,21 @@ export async function applyTraktorBatch(
   if (!(await deps.ensureClosed())) return { ok: false, reason: 'cancelled' }
   const fresh = await read()
   if (fresh === null) return { ok: false, reason: 'unreadable' }
-  const { nml, outcomes, added, warnings } = planBatch(fresh, ops, bootVolume, now)
+  // An op taken out of the queue while Traktor closed (an undo) is left out.
+  const dropped = ops.filter((op) => deps.stillQueued && !deps.stillQueued(op.id))
+  const planned = planBatch(
+    fresh,
+    ops.filter((op) => !dropped.includes(op)),
+    bootVolume,
+    now,
+  )
+  const { nml, added, warnings } = planned
+  const outcomes = [
+    ...planned.outcomes,
+    ...dropped.map(
+      (op): OpOutcome => ({ id: op.id, applied: false, reason: 'cancelled', notices: [] }),
+    ),
+  ]
   if (nml === fresh) return { ok: true, wrote: false, outcomes }
   const failure = await (deps.write ?? writeCollection)(nmlPath, nml, deps.session)
   if (failure) return { ok: false, reason: refusalOf(failure) }

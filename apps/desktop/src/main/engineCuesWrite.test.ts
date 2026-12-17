@@ -268,6 +268,31 @@ describe('applyEngineCuesBatch', () => {
     expect(existsSync(backupOf(dbFile(dir), 'backup'))).toBe(false)
   })
 
+  // An undo can drop the op while the write waits for Engine DJ to close, after the queue
+  // handed it over: what it took back must not land.
+  it('writes nothing of an op taken out of the queue while Engine DJ was closing', async () => {
+    const dir = await library()
+    const before = slotsOf(dir)
+    let queued = true
+    const result = await applyEngineCuesBatch(
+      dir,
+      [op(dir, [UNTOUCHED, { ms: 24000, kind: 2, color: 42 }])],
+      deps({
+        ensureClosed: vi.fn(async () => {
+          queued = false
+          return true
+        }),
+        stillQueued: () => queued,
+      }),
+    )
+    expect(result).toMatchObject({
+      ok: true,
+      wrote: false,
+      outcomes: [{ id: 'op1', applied: false, reason: 'cancelled' }],
+    })
+    expect(slotsOf(dir)).toEqual(before)
+  })
+
   it('reads the library again after Engine DJ quits, so what Engine saved on quitting is kept', async () => {
     const dir = await library()
     const savedOnQuit = () => {

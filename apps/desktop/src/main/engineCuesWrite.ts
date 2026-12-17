@@ -34,6 +34,7 @@ const NO_MAIN_CUE = Buffer.from('bff000000000000000bff0000000000000', 'hex')
 export interface EngineCuesWriteDeps {
   ensureClosed: () => Promise<boolean>
   sessionBackup: (dbPath: string) => Promise<void>
+  stillQueued?: (id: string) => boolean
 }
 
 function currentQuickCues(blob: Uint8Array | null): EngineQuickCues {
@@ -284,10 +285,17 @@ async function writeEngineCuesBatch(
   }
   // Engine DJ saves the library on its way out, so what was read above is out of date once
   // it quits: the batch is worked out again on what it left, which also catches pads the
-  // DJ changed in Engine meanwhile.
-  const fresh = await openPlanned(dbPath, ops)
+  // DJ changed in Engine meanwhile. An op taken out of the queue while Engine closed (an undo)
+  // is left out.
+  const dropped = ops.filter((op) => deps.stillQueued && !deps.stillQueued(op.id))
+  const fresh = await openPlanned(
+    dbPath,
+    ops.filter((op) => !dropped.includes(op)),
+  )
   if (!fresh) return { ok: false, reason: 'unreadable' }
   const { db, outcomes, planned } = fresh
+  for (const op of dropped)
+    outcomes.set(op.id, { id: op.id, applied: false, reason: 'cancelled', notices: [] })
   try {
     if (planned.length === 0) return { ok: true, wrote: false, outcomes: inOrder(outcomes) }
     try {

@@ -161,6 +161,30 @@ describe('applyTraktorBatch', () => {
     expect(read(await readFile(file, 'utf8'))?.cues.map((c) => c.ms)).toContain(60000)
   })
 
+  // An undo can drop the op while the write waits for Traktor to close, after the queue
+  // handed it over: what it took back must not land.
+  it('writes nothing of an op taken out of the queue while Traktor was closing', async () => {
+    const file = await onDisk(doc)
+    let queued = true
+    const write = vi.fn(async () => null)
+    const wanted = [...asWanted(doc), { ms: 60000, kind: HOT_KINDS[2], color: 5 }]
+    const result = await applyTraktorBatch(file, [op(doc, wanted)], {
+      session,
+      ensureClosed: async () => {
+        queued = false
+        return true
+      },
+      stillQueued: () => queued,
+      write,
+    })
+    expect(result).toMatchObject({
+      ok: true,
+      wrote: false,
+      outcomes: [{ id: 'op1', applied: false, reason: 'cancelled' }],
+    })
+    expect(write).not.toHaveBeenCalled()
+  })
+
   it('drops cue H, which has no Traktor button, and says so', async () => {
     const file = await onDisk(doc)
     const wanted = [...asWanted(doc), { ms: 60000, kind: HOT_KINDS[7], color: 5 }]
