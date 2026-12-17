@@ -814,17 +814,19 @@ function Editing({
     (s: CueDraft, a: DraftAction) => reduceDraft(s, a, ctxRef.current as DraftContext),
     undefined,
     () =>
-      keptDraftOn(cue.contentId, read, queued) ??
-      startDraft(
-        baseline,
-        active.id,
-        read.cues.filter((c) => c.loop).map((c) => c.id),
-        fresh && queued.grid ? queued.grid : programGrid,
-        fresh && queued.grid
-          ? (queued.gridFingerprint ?? read.gridFingerprint)
-          : read.gridFingerprint,
-        programGrid,
-      ),
+      keptDraftOn(cue.contentId, read, queued) ?? {
+        ...startDraft(
+          baseline,
+          active.id,
+          read.cues.filter((c) => c.loop).map((c) => c.id),
+          fresh && queued.grid ? queued.grid : programGrid,
+          fresh && queued.grid
+            ? (queued.gridFingerprint ?? read.gridFingerprint)
+            : read.gridFingerprint,
+          programGrid,
+        ),
+        ...(fresh && queued.relocated ? { relocated: queued.relocated } : {}),
+      },
   )
   // A cue step is the DJ's newest action, so it takes ⌘Z away from an older Reviewed whose
   // card keeps its own Undo. Selecting or stepping back changes no cue.

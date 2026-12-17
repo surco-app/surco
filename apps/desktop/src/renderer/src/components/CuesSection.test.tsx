@@ -1925,6 +1925,22 @@ describe('CuesSection', () => {
     expect(req.wanted).toContainEqual({ ...extra, kind: expect.any(Number) })
   })
 
+  it('reopens a relocated queued save as relocated, so a later save still carries it and nothing moves twice', async () => {
+    const relocated = [{ fromMs: 0, shiftMs: -75 }]
+    const { saveRekordboxCues } = setup(READ, {
+      wanted: [{ ms: bar(64), kind: 0, color: null }],
+      fingerprint: 'f0',
+      grid: { bpm: 120, anchorMs: 5 },
+      gridFingerprint: READ.gridFingerprint,
+      relocated,
+    })
+    await ready()
+    markAt(bar(32))
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalled())
+    expect(saveRekordboxCues.mock.calls[0][0][0].relocated).toEqual(relocated)
+  })
+
   it('says nothing about an old save when the queued one was built on the read it shows', async () => {
     setup(READ, { wanted: [{ ms: bar(64), kind: 0, color: null }], fingerprint: 'f0' })
     await ready()

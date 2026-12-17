@@ -51,16 +51,17 @@ async function adjustOne(
     ? queued.wanted
     : read.cues.map(({ id, ms, kind, color }) => ({ id, ms, kind, color }))
   const before = applied.kept ?? null
-  const draft =
-    before ??
-    startDraft(
+  const draft = before ?? {
+    ...startDraft(
       baseline,
       settings.activeCueFlow,
       read.cues.filter((c) => c.loop).map((c) => c.id),
       applied.grid,
       applied.gridFingerprint,
       programGrid,
-    )
+    ),
+    ...(fresh && queued.relocated ? { relocated: queued.relocated } : {}),
+  }
   const key = gridGate({
     contentId,
     read,

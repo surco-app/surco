@@ -156,7 +156,10 @@ export function registerCuesIpc(host: {
     const source = sourceOf(contentId)
     const op = source?.queue.cuesOp(contentId)
     if (!source || !op || (op.wanted === undefined && op.drops === undefined)) return null
-    const grid = op.grid ? { grid: op.grid, gridFingerprint: op.gridFingerprint } : {}
+    const grid = {
+      ...(op.grid ? { grid: op.grid, gridFingerprint: op.gridFingerprint } : {}),
+      ...(op.relocated ? { relocated: op.relocated } : {}),
+    }
     if (op.wanted) return { wanted: op.wanted, fingerprint: op.fingerprint, ...grid }
     return {
       wanted: await source.queuedWanted(contentId, op),

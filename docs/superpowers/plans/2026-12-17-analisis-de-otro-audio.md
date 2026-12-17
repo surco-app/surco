@@ -4,7 +4,7 @@
 
 **Goal:** Que Surco detecte las pistas de rekordbox cuyo análisis es de otro audio, mida el desplazamiento por tramos, avise en el editor y en «Para revisar», y con un clic recoloque cues y rejilla y escriba la onda nueva al guardar.
 
-**Architecture:** Un módulo puro compartido (`src/shared/otherAudio.ts`) decide sospecha, mide tramos correlando palabras PWV5 viejas contra las de hoy (`cueWaveWords`, mismo formato, 150/s) y desplaza cues y rejilla. Main lo alimenta (EXT, caché de palabras, ffprobe), lo expone por IPC, guarda las entradas en un store como `gridReviewStore` y barre la biblioteca con prioridad `renew`. El renderer pinta el aviso del boceto, añade la acción de borrador `relocate` y el guardado escribe las secciones de onda con `replaceSection` y copias como `writeGridFiles`.
+**Architecture:** Un módulo puro compartido (`src/shared/analysisShift.ts`) decide sospecha, mide tramos correlando palabras PWV5 viejas contra las de hoy (`cueWaveWords`, mismo formato, 150/s) y desplaza cues y rejilla. Main lo alimenta (EXT, caché de palabras, ffprobe), lo expone por IPC, guarda las entradas en un store como `gridReviewStore` y barre la biblioteca con prioridad `renew`. El renderer pinta el aviso del boceto, añade la acción de borrador `relocate` y el guardado escribe las secciones de onda con `replaceSection` y copias como `writeGridFiles`.
 
 **Tech Stack:** Electron, TypeScript, React, Vitest, Biome.
 
@@ -34,7 +34,7 @@
 
 ---
 
-### Task 1: Medida pura (`src/shared/otherAudio.ts`)
+### Task 1: Medida pura (`src/shared/analysisShift.ts`)
 
 **Files:**
 - Create: `apps/desktop/src/shared/otherAudio.ts`
@@ -86,96 +86,86 @@
 - [ ] **Step 4:** el mismo comando PASA.
 - [ ] **Step 5: Commit** los cuatro ficheros: «Relocate a draft's cues and the stored grid piece by piece onto today's audio».
 
-### Task 3: Main: medida de una pista, caché, IPC y store de «Para revisar»
+## Revisión 17/12 tras traer main (575aeb5bb)
+
+Main ya tiene, de otro hilo (16/12), un «otro audio» grueso en `src/shared/otherAudio.ts`: `analysedOtherAudio({analysisMs, fileMs})` (más de 1 s y más de un 2 % aparte) con `analysisMs` = tramo de la PWV5 y `fileMs` = largo de la onda que Surco ya dibujó o, si no, la cabecera (`createFileLength`, `src/main/index.ts:1193`). Con eso main ya: bloquea todo guardado en esa pista (`readsOtherAudio`, `cuesIpc.otherAudioOf`), da `GridCheck {kind:'otherAudio'}`, aparta en el lote (`cueGridBatch.ts:45/85`), la deja en «Para revisar» como entrada de rejilla `OTHER_AUDIO_ASIDE` que solo sale cuando las dos longitudes cuadran (`gridReviewActions.ts:179`), y en el editor pinta `GridReviewNotice` «rekordbox analizó otro audio. Vuelve a analizarla allí.» y oculta cues y teclas de golpe (`CuesSection.tsx` ~790, ~2359).
+
+**Ruling (controlador):** el aviso fino se construye encima, no al lado.
+- Un nivel nuevo, «desplazada», para lo que main no ve: `spanSuspect(format, fileMs, analysisMs)` con las bandas por formato y **no** `analysedOtherAudio`. Usa los mismos `analysisMs`/`fileMs` que ya trae la lectura.
+- La medida (`measureOtherAudio`) se pide para cualquier pista sospechosa, de los dos niveles. Si es segura, el aviso ofrece Recolocar en los dos; si no, el grueso sigue con el texto de main y el fino con «rekordbox analizó otro audio» + Revisada.
+- Revisada solo en el nivel fino (decisión de Vicent de hoy). El grueso conserva lo que decidió el otro hilo: sale cuando las longitudes cuadran (al guardar tras recolocar, porque la onda escrita las hace cuadrar).
+- El nivel fino también bloquea el guardado automático y aparta en el lote hasta Recolocar o Revisada, por el mismo camino que el grueso (`readsOtherAudio` pasa a mirar los dos niveles salvo pista revisada o borrador recolocado).
+- Coste si es malo: el grueso cambia de comportamiento solo cuando la medida es segura (ofrece Recolocar), que es justo lo que Vicent pidió para estas pistas.
+
+### Task 3: Nivel fino en main y medida por IPC
 
 **Files:**
-- Create: `apps/desktop/src/main/otherAudioMeasure.ts`, `apps/desktop/src/main/otherAudioStore.ts`, `apps/desktop/src/shared/otherAudioReview.ts`
-- Modify: `apps/desktop/src/main/analysisCache.ts` (namespace nuevo `OTHER_AUDIO_NAMESPACE`), `apps/desktop/src/main/cuesIpc.ts`, el preload y su tipo (donde está `cues:waveDetail`)
-- Test: `otherAudioMeasure.test.ts`, `otherAudioStore.test.ts` junto a ellos
+- Modify: `apps/desktop/src/shared/otherAudio.ts` (añadir `shiftedAudio(read: AudioLengths & {format: OtherAudioFormat}): boolean` = sospecha fina que no es gruesa), `apps/desktop/src/main/cuesIpc.ts` (IPC `cues:analysisShift(contentId)`), `apps/desktop/src/main/rekordboxCueSource.ts` (formato del fichero en la lectura si no lo trae), preload y tipos, `apps/desktop/src/main/analysisCache.ts` (namespace nuevo `ANALYSIS_SHIFT_NAMESPACE`).
+- Create: `apps/desktop/src/main/analysisShiftMeasure.ts`.
+- Test: junto a cada uno.
 
 **Interfaces:**
-- Consumes: Task 1; `colorWaveWords`, `colorWaveSpanMs` (`anlz.ts`); `cachedCueWaveWords(file, priority)`; `probeDuration`; `rekordboxShiftOfFile`.
-- Produces:
-  - `otherAudioOf(contentId: string, priority: 'high' | 'renew'): Promise<OtherAudioCheck>` con `type OtherAudioCheck = { kind: 'same' } | { kind: 'other'; shift: OtherAudioShift | null; fingerprint: string } | { kind: 'unknown' }`. `same` sin decodificar cuando la duración cae en banda. `fingerprint` = tamaño+mtime del fichero y del EXT.
-  - IPC `cues:otherAudio(contentId)` → `OtherAudioCheck` (prioridad high), y `otherAudio:list` / `otherAudio:review(entry)` / `otherAudio:restore(entry)`.
-  - `OtherAudioEntry { contentId: string; path: string; shift: OtherAudioShift | null; fingerprint: string; relocated?: true }`, store con `list()`, `add(e)`, `review(contentId, fingerprint)`, `restore(e)`; revisada = guardada su huella en `accepted`, como `gridReviewStore.accept`.
+- Consumes: Task 1 (`spanSuspect`, `measureOtherAudio`, `formatOfFile`); `colorWaveWords` (`anlz.ts`), `cachedCueWaveWords(file, priority)`, `rekordboxShiftOfFile`.
+- Produces: `analysisShiftOf(contentId, priority: 'high' | 'renew'): Promise<OtherAudioShift | null>` (null si no hay PWV5 o no hay música), cacheado por huella (tamaño+mtime del fichero y del EXT); IPC `window.api.cues.analysisShift(contentId)`; `shiftedAudio`.
 
-- [ ] **Step 1: Tests que fallan** (con `anlzFixture` y ficheros temporales en el tmp del test, nunca en homedir):
-  - Pista con duración en banda: `same` y nunca se pide `cachedCueWaveWords` (espía).
-  - Duración fuera de banda: `other` con la medida de Task 1.
-  - EXT sin PWV5: `unknown`, sin lanzar.
-  - Fichero inaccesible (ffprobe devuelve null): `unknown`.
-  - Store: `add` de una entrada ya revisada con la misma huella no la lista; con otra huella sí; `restore` deshace `review`; fichero corrupto se lee vacío sin lanzar (como `gridReviewStore`).
-- [ ] **Step 2:** vitest de esos dos ficheros: FALLA.
-- [ ] **Step 3:** Implementar; resultado cacheado con `cachedAnalysis(OTHER_AUDIO_NAMESPACE, file, …)` y la huella dentro.
-- [ ] **Step 4:** PASA. `npx tsc -p tsconfig.node.json --noEmit` y `tsconfig.web.json` limpios.
-- [ ] **Step 5: Commit** «Tell in main whether a rekordbox analysis is of other audio and keep those tracks for review».
+- [ ] **Step 1: Tests que fallan.** `shiftedAudio` true para AIFF a +132 ms, false para MP3 a −64 ms, false cuando `analysedOtherAudio` ya es true (lo cubre el grueso), false sin `fileMs`. `analysisShiftOf` con `anlzFixture` en un tmp: devuelve la medida; EXT sin PWV5 → null sin lanzar; fichero ilegible → null; segunda llamada con la misma huella no decodifica (espía).
+- [ ] **Step 2:** FALLA. **Step 3:** implementar. **Step 4:** PASA, tres tsc. **Step 5: Commit** «Tell a rekordbox analysis a few frames off its file and measure it by pieces on request».
 
-### Task 4: Barrido de fondo, fila en «Para revisar» y lote que aparta
+### Task 4: El nivel fino entra en el camino del grueso (bloqueo, lote, «Para revisar», Revisada)
 
 **Files:**
-- Modify: donde arranca el barrido `renew` de la rejilla (`beatGridCache.ts` y su llamador), `apps/desktop/src/renderer/src/lib/toReview.ts` (`toReviewEntriesFor` ~80), `apps/desktop/src/shared/gridReview.ts` (`GridAside` + `{ kind: 'otherAudio' }`), `apps/desktop/src/renderer/src/lib/cueGridBatch.ts` (~107), el camino del lote de Auto marcar, hook nuevo `useOtherAudio.ts`, la fila de «Para revisar» y los textos de todos los locales.
+- Modify: `apps/desktop/src/renderer/src/lib/saveCueDrafts.ts` (`readsOtherAudio`), `apps/desktop/src/renderer/src/lib/cueGridBatch.ts` (~45, ~85), `apps/desktop/src/shared/gridReview.ts` (motivo `{kind:'shiftedAudio'}` en `GridAside` y su estado), `apps/desktop/src/renderer/src/lib/gridReviewActions.ts` (~165-185), `apps/desktop/src/renderer/src/hooks/useGridChecks.ts` (~15), fila de «Para revisar» y locales.
 - Test: los `.test.ts(x)` de esos ficheros.
 
 **Interfaces:**
-- Consumes: Task 3 (IPC y store).
-- Produces: `useOtherAudio()` (lista y `review`/`restore`), motivo de lote `{ kind: 'otherAudio' }`.
+- Consumes: `shiftedAudio` (Task 3); `gridReviews.accept(ref, gridFingerprint)` como memoria de Revisada.
+- Produces: `readsOtherAudio` cierto también para el nivel fino salvo revisada o recolocada; motivo de lote y de «Para revisar» `shiftedAudio`.
 
-- [ ] **Step 1: Tests que fallan.**
-  - El barrido pide `otherAudioOf(id, 'renew')` de cada pista de rekordbox con análisis, una a la vez, y añade al store solo las `other`.
-  - `toReviewEntriesFor` incluye las entradas con punto ámbar (`relocated` ausente) o verde; desaparecen tras `review`.
-  - El lote de Auto y el de Auto marcar devuelven `review` con `otherAudio` para una pista listada y no guardan; tras `review` la tratan como cualquier otra.
-- [ ] **Step 2:** FALLA.
-- [ ] **Step 3:** Implementar. El punto de la fila con `aria-label` («rekordbox analizó otro audio» / «Recolocada»).
-- [ ] **Step 4:** PASA. Suite entera bajo `lockf` con código de salida 0.
-- [ ] **Step 5: Commit** «Sweep the library for analyses of other audio, list them for review and set them aside in the batch».
+- [ ] **Step 1: Tests que fallan.** Lote de Auto y de Auto marcar sobre una pista fina: `review` con `shiftedAudio`, sin guardar. Revisada (accept con la huella) → el lote la vuelve a tratar y sale de «Para revisar»; con otra huella vuelve. La fila de «Para revisar» lleva punto ámbar con `aria-label`. El grueso sigue igual que hoy (sus tests no cambian).
+- [ ] **Step 2:** FALLA. **Step 3:** implementar. **Step 4:** PASA; suite entera bajo `lockf` con 0. **Step 5: Commit** «Set aside and list for review a track whose analysis sits a few frames off its file».
 
-### Task 5: Aviso del editor con Recolocar y Revisada
+### Task 5: Aviso del editor con la medida, Recolocar y Revisada
 
 **Files:**
-- Modify: `apps/desktop/src/renderer/src/components/ReplacedPill.tsx` (componente nuevo `OtherAudioNotice` con los estilos de `ReplacedNotice` 74-112), `apps/desktop/src/renderer/src/components/CuesSection.tsx` (franja de avisos ~3158; ⌘Z ~1826 sin cambios), locales.
-- Test: `ReplacedPill.test.tsx`, `CuesSection` tests existentes del aviso sustituido como modelo.
+- Modify: `apps/desktop/src/renderer/src/components/CuesSection.tsx` (aviso ~2359 y lo que oculta con `otherAudio` ~790-2000), componente nuevo `AnalysisShiftNotice` junto a `GridReviewNotice` con los estilos del boceto, locales.
+- Test: `CuesSection.otherAudio.test.tsx` y uno nuevo para el nivel fino.
 
 **Interfaces:**
-- Consumes: IPC `cues:otherAudio` (Task 3), acción `relocate` (Task 2), `useOtherAudio().review` (Task 4), `trackCues` (rejilla guardada).
-- Produces: `data-testid="cues-other-audio-notice"` con `data-state` = `measured` | `relocated` | `unsure`; botones `data-testid="cues-other-audio-relocate"` y el `ReviewedButton` existente.
+- Consumes: IPC `cues:analysisShift` (Task 3), acción `relocate` (Task 2), Revisada (Task 4), rejilla guardada de la lectura.
+- Produces: `data-testid="cues-analysis-shift-notice"` con `data-state` = `measured` | `relocated` | `unsure`; `data-testid="cues-analysis-shift-relocate"`.
 
 - [ ] **Step 1: Tests que fallan.**
-  - Medida segura: estado `measured`, la cifra «−75 ms · +70 ms desde 2:39» (formato con `shiftLabel` y el tiempo del salto `m:ss`), botón Recolocar.
-  - Clic en Recolocar: despacha `relocate` con la rejilla guardada, estado `relocated`, verde, texto «Recolocada en el audio de hoy», sin Recolocar; ⌘Z vuelve a `measured`.
-  - No segura: estado `unsure`, sin cifra ni Recolocar, con Revisada.
-  - Revisada: llama a `review` y el aviso desaparece.
-  - Pista con `same` o `unknown`: no hay aviso.
-- [ ] **Step 2:** FALLA.
-- [ ] **Step 3:** Implementar según el boceto. Textos (es): «rekordbox analizó otro audio», «Recolocar», «Recolocada en el audio de hoy»; en los demás idiomas con tuteo.
-- [ ] **Step 4:** PASA. Comprobación visual en la app compilada (skill run-desktop, perfil temporal con `rekordboxDbPath` hacia una copia, app sin activarse), recorte 3× del aviso en los tres estados y al ancho real en todos los idiomas: nada cambia de tamaño, nada se corta.
-- [ ] **Step 5: Commit** «Warn in the cues editor when rekordbox analysed other audio and relocate with one click».
+  - Fino y segura: `measured`, cifra «−75 ms · +70 ms desde 2:39», Recolocar. Clic: despacha `relocate` con la rejilla guardada, `relocated` verde «Recolocada en el audio de hoy», cues y teclas de golpe vuelven a mostrarse, el guardado deja de estar bloqueado; ⌘Z vuelve a `measured`.
+  - Fino no segura: `unsure`, Revisada, sin Recolocar.
+  - Grueso y segura: el aviso de main más Recolocar (mismo comportamiento tras el clic). Grueso no segura: exactamente el aviso de hoy.
+  - Sin sospecha: ningún aviso.
+- [ ] **Step 2:** FALLA. **Step 3:** implementar según el boceto; textos en todos los idiomas con tuteo. **Step 4:** PASA; comprobación visual en la app compilada (run-desktop, perfil temporal con `rekordboxDbPath` hacia una copia, sin activar la app) con recorte 3× de los estados y al ancho real en todos los idiomas. **Step 5: Commit** «Offer in the cues editor to relocate a track onto today's audio when the measure is sure».
 
 ### Task 6: Guardar escribe la onda del audio de hoy
 
+(Sin cambios respecto a la versión anterior del plan salvo nombres.) Tras guardar bien, `fileMs` y `analysisMs` cuadran, así que el grueso sale de «Para revisar» por su propio camino y el fino deja de ser sospechoso.
+
 **Files:**
 - Create: `apps/desktop/src/main/rekordboxWaveWrite.ts`
-- Modify: `apps/desktop/src/main/rekordboxGridWrite.ts` (exportar o compartir `replaceAtomically`), `apps/desktop/src/main/rekordboxPlaylistWrite.ts` (~1025, tras `writeGridFiles`; restauración ~1077), la petición de guardado de cues (campo opcional `waves?: true` cuando el borrador tiene `relocated`), `CuesSection.tsx` `send()` ~1946, el store para marcar `relocated` y revisar al guardar.
-- Test: `rekordboxWaveWrite.test.ts`, y el test de la transacción de `rekordboxPlaylistWrite`.
+- Modify: `apps/desktop/src/main/rekordboxGridWrite.ts` (compartir `replaceAtomically`), `apps/desktop/src/main/rekordboxPlaylistWrite.ts` (~1025 tras `writeGridFiles`; restauración ~1077), petición de guardado (campo opcional `waves?: true` si el borrador tiene `relocated`), `CuesSection.tsx` `send()`, y `cuesIpc.otherAudioOf` para dejar pasar el guardado de un borrador recolocado.
+- Test: `rekordboxWaveWrite.test.ts` y el de la transacción.
 
 **Interfaces:**
-- Consumes: `monoWaves(pcm, sampleRate)` → `{pwav, pwv2, pwv3}`, `colourWaves(pcm, sampleRate)` → `{pwv4, pwv5, pwv6, pwv7, pwvc}` (`anlzWaves.ts`); `replaceSection(file, tag, section)` (`anlzWrite.ts:115`); la decodificación de `ownAnalysis.ts`.
+- Consumes: `monoWaves`, `colourWaves` (`anlzWaves.ts`), `replaceSection` (`anlzWrite.ts:115`), la decodificación de `ownAnalysis.ts`.
 - Produces: `writeWaveFiles(paths: { dat: string; ext: string; ex2: string | null }, file: string): Promise<WaveFilesBackup>` y `restoreWaveFiles(backup)`.
 
-- [ ] **Step 1: Tests que fallan** (ficheros ANLZ de `anlzFixture` en un tmp):
-  - Tras `writeWaveFiles` sobre un análisis de 300 s y un fichero de 300,132 s, `colorWaveSpanMs` del EXT es la duración nueva (±7 ms) y PQTZ, PQT2, PCOB y PCO2 son byte a byte los de antes.
-  - Una sección que el fichero no tenía (sin 2EX, o sin PWV7) no se añade y no lanza.
-  - Si la transacción falla después, `restoreWaveFiles` deja los tres ficheros como estaban.
-  - Guardar un borrador con `relocated` manda `waves: true`; sin `relocated` no; tras guardar bien, la entrada queda revisada y `otherAudioOf` devuelve `same`.
-- [ ] **Step 2:** FALLA.
-- [ ] **Step 3:** Implementar con las copias `session`/`backup` de `writeGridFiles`; decodificación fuera del main (como `ownAnalysis`).
-- [ ] **Step 4:** PASA; suite entera bajo `lockf` con 0; biome; los tres tsconfig.
-- [ ] **Step 5: Commit** «Write today's waveform into a relocated track's rekordbox analysis when it is saved».
+- [ ] **Step 1: Tests que fallan** (ANLZ de `anlzFixture` en un tmp): tras `writeWaveFiles`, `colorWaveSpanMs` = duración nueva (±7 ms) y PQTZ, PQT2, PCOB y PCO2 idénticos byte a byte; sección ausente no se añade ni lanza; fallo de la transacción → `restoreWaveFiles` deja los tres ficheros como estaban; guardar un borrador recolocado pasa el bloqueo de `otherAudioOf` y manda `waves: true`; uno sin recolocar en pista sospechosa sigue bloqueado.
+- [ ] **Step 2:** FALLA. **Step 3:** implementar con las copias `session`/`backup` de `writeGridFiles`; decodificación fuera del main. **Step 4:** PASA; suite entera bajo `lockf` con 0; biome; tres tsconfig. **Step 5: Commit** «Write today's waveform into a relocated track's rekordbox analysis when it is saved».
 
-### Task 7: Medida en la colección
+### Task 7: Medida en la colección y bandas con la fuente de `fileMs` de main
 
-**Files:** ninguno del producto; resultados en el registro del plan y en `docs/banco-rejilla-cues.md` si aporta.
-
-- [ ] **Step 1:** Sobre la copia `/private/tmp/claude-501/s/173701866312/scratchpad/corpus/master.db` y `.../corpus/share`, recorrer todas las pistas con `otherAudioOf` (script en la scratchpad con el patrón de `kiu/run.mjs`, `lockf`, `caffeinate -dims`, concurrencia 1). Contar `same`/`other` (segura y no segura)/`unknown` por formato, sin títulos ni rutas.
-- [ ] **Step 2:** Esperado: ningún MP3 ni M4A dentro de su banda normal avisa; las 8 AIFF fuera de banda salen `other`; Music After Death `sure: true` con ≈ −75/+70. Cualquier sorpresa se explica antes de seguir.
+- [ ] **Step 1:** Sobre la copia `/private/tmp/claude-501/s/173701866312/scratchpad/corpus/master.db` y `.../corpus/share` (script en la scratchpad con el patrón de `kiu/run.mjs`, `lockf`, `caffeinate -dims`, concurrencia 1): para cada pista, `analysisMs` y `fileMs` como los calcula main (onda de Surco o cabecera, no ffprobe), `shiftedAudio`, `analysedOtherAudio` y, para las sospechosas, `analysisShiftOf`. Recuento por formato sin títulos ni rutas.
+- [ ] **Step 2:** Esperado: ningún MP3 ni M4A normal sospechoso con la fuente de main (si la fuente de main mueve las bandas, ajustarlas con su test antes de seguir); las 8 AIFF raras sospechosas; Music After Death segura con ≈ −76/+69. Las sanas nunca «seguras con salto».
 - [ ] **Step 3:** Anotar el recuento en el registro del plan.
+
+### Task 8: Rejilla propia en pistas con salto
+
+Hallazgo de la revisión del merge del salto: `ownBeatGrid` (`beatGrid.ts` ~722) ajusta una sola recta (`driftLine`) a las ventanas, que ahora conservan un salto real sin plegar, y en una pista con salto la recta se inclina entre las dos partes (ningún tramo en los bombos). No llega a usuarios mientras `gridIsSure` sea false, pero se arregla.
+
+- [ ] **Step 1: Test que falla** en `beatGrid.test.ts` con la pista sintética `jumpAt` (140 BPM, 0,44 de golpe tras el salto): la rejilla propia queda a ≤ 15 ms de los bombos en la parte más larga, o se declara no ajustable; nunca a 80-100 ms de los dos lados.
+- [ ] **Step 2:** FALLA. **Step 3:** ajustar `driftLine` por racha (la más larga) o plegar solo para esa recta. **Step 4:** PASA; banco sin savedWorse; suite bajo `lockf` con 0. **Step 5: Commit** «Fit Surco's own grid on the longest part of a track that jumps».
