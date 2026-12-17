@@ -1629,7 +1629,16 @@ const TrackRow = memo(function TrackRow({
             >
               {/* Not shrunk and not clipped: past four digits it overflows to the left, into the
                   row's padding, and keeps its last digit. */}
-              {position !== undefined && <span className="shrink-0">{position}</span>}
+              {onDeck ? (
+                <span
+                  aria-hidden="true"
+                  className={`shrink-0 font-semibold ${onDeck === 'a' ? 'text-[var(--color-accent)]' : 'text-[var(--color-warn-label)]'}`}
+                >
+                  {onDeck.toUpperCase()}
+                </span>
+              ) : (
+                position !== undefined && <span className="shrink-0">{position}</span>
+              )}
             </span>
           )}
           {statusSlot}

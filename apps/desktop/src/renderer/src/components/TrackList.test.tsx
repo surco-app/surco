@@ -1752,13 +1752,14 @@ describe('TrackList', () => {
   // Walking a playlist the DJ has to see which rows are already up, so the one on B is not
   // tried again. A word at the far end of the row sat away from where the eye scans, so the
   // whole row takes its deck's colour, blue for A and amber for B as on the decks, and the
-  // word stays only for a screen reader.
+  // word stays only for a screen reader. A's blue tint is close to the selected row's fill, so
+  // the row's number gives way to the deck's letter and the two never read the same.
   it('tints the rows on each deck in its colour', () => {
     renderList(
       [track({ id: 'a' }), track({ id: 'b' }), track({ id: 'c', metaFileMissing: true })],
       null,
       [],
-      { player: true, columns: true, onDeckA: 'a', onDeckB: 'b' },
+      { player: true, columns: true, onDeckA: 'a', onDeckB: 'b', positions: [1, 2, 3] },
     )
     const rows = screen.getAllByTestId('track-row')
     expect(rows[0]).toHaveAttribute('data-on-deck', 'a')
@@ -1767,6 +1768,9 @@ describe('TrackList', () => {
     expect(rows[0].className).toContain('bg-[var(--color-accent)]/15')
     expect(rows[1].className).toContain('bg-[var(--color-warn)]/15')
     expect(rows[2].className).not.toMatch(/color-(accent|warn)\)\/15/)
+    expect(within(rows[0]).getByTestId('list-position')).toHaveTextContent(/^A$/)
+    expect(within(rows[1]).getByTestId('list-position')).toHaveTextContent(/^B$/)
+    expect(within(rows[2]).getByTestId('list-position')).toHaveTextContent(/^3$/)
     expect(within(rows[1]).getByTestId('row-on-b')).toHaveTextContent(i18n.t('player.onB'))
     expect(within(rows[1]).getByTestId('row-on-b')).toHaveClass('sr-only')
     expect(within(rows[0]).queryByTestId('row-on-b')).toBeNull()
