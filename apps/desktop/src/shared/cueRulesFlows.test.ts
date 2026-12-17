@@ -688,13 +688,40 @@ describe('the shipped flows on the example track', () => {
       expect(diffCues(first, again)).toEqual({ insert: [], update: [], remove: [] })
     })
 
-    // The owner's rule for a start cue left on a beat of the grid before the music: it moves to
-    // the first beat that sounds. It moves as it is.
-    it('moves one left in the silence before the music to the first beat that sounds, as it is', () => {
+    // The owner's rule for a start cue left on the grid's first beat before the music: it moves
+    // to the first beat that sounds and becomes the start cue, as it did before a start rule
+    // kept the cue it finds.
+    it('moves one left on the first beat of the grid in the silence to the first beat that sounds, as the start cue', () => {
       const silent = { id: 'silent', ms: 0, kind: 2, color: 1 }
       const out = marks(START_AND_DROP, phrases, { existing: [silent], soundFromMs: BEAT_MS * 2 })
-      expect(out.find((c) => c.kind === 2)).toEqual({ ...silent, ms: BEAT_MS * 2 })
-      expect(out.filter((c) => c.kind !== 0)).toHaveLength(3)
+      expect(out.filter((c) => c.kind !== 0)).toEqual([
+        { id: 'silent', ms: BEAT_MS * 2, kind: 1, color: 32 },
+        hot(DROPS[0] - 16 * BAR_MS, 2, 22),
+        hot(DROPS[1] - 16 * BAR_MS, 3, 22),
+      ])
+    })
+
+    // The window starts where the music does: a cue on the seventh beat is the DJ's own mark
+    // inside the music, not a start, and the track still gets its start cue.
+    it('places the start cue beside a hot cue a bar and more into the music, and leaves that one as it is', () => {
+      const own = { id: 'own', ms: BEAT_MS * 6, kind: 5, color: 1 }
+      const out = marks(START_AND_DROP, phrases, { existing: [own] })
+      expect(out.filter((c) => c.kind !== 0 && c.ms < BAR_MS * 2)).toEqual([hot(0, 1, 32), own])
+    })
+
+    it('does not take a hot cue in the silence before the music as the start', () => {
+      const early = { id: 'early', ms: BEAT_MS, kind: 5, color: 1 }
+      const out = marks(START_AND_DROP, phrases, { existing: [early], soundFromMs: BEAT_MS * 2 })
+      expect(out.filter((c) => c.kind !== 0 && c.ms < BAR_MS)).toEqual([
+        early,
+        hot(BEAT_MS * 2, 1, 32),
+      ])
+    })
+
+    it('keeps a hot cue right on the first beat that sounds as the start, with no second one', () => {
+      const onIt = { id: 'on', ms: BEAT_MS * 2, kind: 1, color: 1 }
+      const out = marks(START_AND_DROP, phrases, { existing: [onIt], soundFromMs: BEAT_MS * 2 })
+      expect(out.filter((c) => c.kind !== 0 && c.ms < BAR_MS * 2)).toEqual([onIt])
     })
   })
 
