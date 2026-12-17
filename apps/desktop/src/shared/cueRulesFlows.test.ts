@@ -689,15 +689,29 @@ describe('the shipped flows on the example track', () => {
     })
 
     // The owner's rule for a start cue left on the grid's first beat before the music: it moves
-    // to the first beat that sounds and becomes the start cue, as it did before a start rule
-    // kept the cue it finds.
-    it('moves one left on the first beat of the grid in the silence to the first beat that sounds, as the start cue', () => {
+    // to the first beat that sounds. Surco cannot tell its own old start from a cue the DJ put
+    // there by hand, so the cue keeps its colour and letter, and the CALL that went with it moves
+    // with it rather than being lost.
+    it('moves one left on the first beat of the grid in the silence to the first beat that sounds, as it is', () => {
       const silent = { id: 'silent', ms: 0, kind: 2, color: 1 }
       const out = marks(START_AND_DROP, phrases, { existing: [silent], soundFromMs: BEAT_MS * 2 })
       expect(out.filter((c) => c.kind !== 0)).toEqual([
-        { id: 'silent', ms: BEAT_MS * 2, kind: 1, color: 32 },
-        hot(DROPS[0] - 16 * BAR_MS, 2, 22),
+        { id: 'silent', ms: BEAT_MS * 2, kind: 2, color: 1 },
+        hot(DROPS[0] - 16 * BAR_MS, 1, 22),
         hot(DROPS[1] - 16 * BAR_MS, 3, 22),
+      ])
+    })
+
+    it('moves the CALL that went with it along with it', () => {
+      const silent = { id: 'silent', ms: 0, kind: 2, color: 1 }
+      const pair = { id: 'pair', ms: 0, kind: 0, color: null }
+      const out = marks(START_AND_DROP, phrases, {
+        existing: [silent, pair],
+        soundFromMs: BEAT_MS * 2,
+      })
+      expect(out.filter((c) => c.ms < BAR_MS)).toEqual([
+        { id: 'pair', ms: BEAT_MS * 2, kind: 0, color: null },
+        { id: 'silent', ms: BEAT_MS * 2, kind: 2, color: 1 },
       ])
     })
 

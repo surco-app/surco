@@ -755,9 +755,18 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
           hotOf(plan).every((p) => !near(h.ms, p.ms)),
       )
     : []
-  const fromPlan = ownStarts.length > 0 ? others : hotOf(plan)
+  // Such a rule cannot tell its own old start on the grid's first beat from a cue the DJ put
+  // there, so that cue moves to the first beat that sounds with its own colour and letter.
+  const movedAsIs =
+    planStart && ownStarts.length === 0 && inSilence
+      ? { ...inSilence, ms: planStart.ms }
+      : undefined
+  const fromPlan = ownStarts.length > 0 || movedAsIs ? others : hotOf(plan)
   const planned: { ms: number; color: number | null; paired: boolean; kind?: number }[] = [
     ...fromPlan.map((c) => ({ ms: c.ms, color: c.color, paired: c.place === 'both' })),
+    ...(movedAsIs
+      ? [{ ms: movedAsIs.ms, color: movedAsIs.color, paired: false, kind: movedAsIs.kind }]
+      : []),
     ...[...ownStarts, ...asLeft].map((h) => ({
       ms: h.ms,
       color: h.color,
@@ -778,7 +787,9 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
         paired: start?.place === 'both',
       })),
   ].sort((a, b) => a.ms - b.ms)
-  const free = letters.filter((k) => ![...ownStarts, ...asLeft].some((h) => h.kind === k))
+  const free = letters.filter(
+    (k) => ![...ownStarts, ...asLeft, ...(movedAsIs ? [movedAsIs] : [])].some((h) => h.kind === k),
+  )
   if (planned.filter((w) => w.kind === undefined).length > free.length)
     return { status: 'too-many', needed: planned.length }
   const nextFree = free[Symbol.iterator]()
@@ -800,6 +811,11 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
         ? { id: there.id, ms: there.ms, kind, color: w.color }
         : { id: moved?.id, ms: w.ms, kind, color: w.color },
     )
+    // Moved as it is, the cue takes its CALL along, since it may be the DJ's pair.
+    if (pair && movedAsIs) {
+      carried.add(pair.id)
+      placed.push({ id: pair.id, ms: w.ms, kind: 0, color: pair.color })
+    }
     if (
       w.paired &&
       slots.pairCalls &&
