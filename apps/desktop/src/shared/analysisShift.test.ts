@@ -161,6 +161,15 @@ describe('measureOtherAudio', () => {
     expect(sure(shift)).toBe(true)
   })
 
+  it('measures one piece when a stretch read a few ms off splits the same level in two, since there is no jump to move cues by', () => {
+    const audio = song(LENGTH_MS)
+    const was = words(LENGTH_MS, audio)
+    const now = words(LENGTH_MS, (ms) => audio(ms - (ms >= 100000 && ms < 110000 ? -68 : -64)))
+    const shift = measureOtherAudio(was, now)
+    expect(shift?.pieces).toEqual([{ fromMs: 0, shiftMs: -64 }])
+    expect(sure(shift)).toBe(true)
+  })
+
   it('is not sure of a slow drift that a fade happens to split, since no edit moves audio by a few ms', () => {
     const length = 360000
     const music = song(length, [[180000, 206000]])

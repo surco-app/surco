@@ -224,7 +224,25 @@ export function measureOtherAudio(was: Uint16Array, now: Uint16Array): OtherAudi
       run.shifts.push(w.shift)
     } else runs.push({ first: w.centre, last: w.centre, shifts: [w.shift] })
   }
-  const shifts = runs.map((r) => r.shifts.reduce((s, x) => s + x, 0) / r.shifts.length)
+  // A window read a few ms off, as noise near a fade does, starts a run of its own that the
+  // windows after it pull back to the level before: two pieces at the same level are one audio
+  // with no jump between them, so they join before the track is judged.
+  const meanOf = (r: { shifts: number[] }): number =>
+    r.shifts.reduce((s, x) => s + x, 0) / r.shifts.length
+  for (let i = 1; i < runs.length; ) {
+    const [before, run] = [runs[i - 1], runs[i]]
+    if (Math.abs(meanOf(before) - meanOf(run)) > tolerance) {
+      i++
+      continue
+    }
+    runs.splice(i - 1, 2, {
+      first: before.first,
+      last: run.last,
+      shifts: [...before.shifts, ...run.shifts],
+    })
+    i = Math.max(1, i - 1)
+  }
+  const shifts = runs.map(meanOf)
   let everyJumpInAPause = true
   const starts = runs.map((run, i) => {
     if (i === 0) return 0
