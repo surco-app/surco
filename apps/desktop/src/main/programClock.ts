@@ -1,21 +1,26 @@
 import type { DjProgram } from '../shared/djProgram'
 import { SAME_CLOCK_FILE } from '../shared/gridEdit'
-import { mp3Head, mpeg1Info, rekordboxLeadOfFile } from './rekordboxTimeline'
-import { seratoLeadOfFile } from './seratoClock'
+import { probeAudio } from './ffmpeg'
+import { rekordboxLeadOfFile } from './rekordboxTimeline'
 import { traktorLeadOfFile } from './traktorTimeline'
 
-const MP3_FRAME_SAMPLES = 1152
+const AAC_PRIMING_SAMPLES = 2112
+const MP4 = /\.(m4a|mp4)$/i
+const MEASURED = (file: string) =>
+  SAME_CLOCK_FILE.test(file) || /\.mp3$/i.test(file) || MP4.test(file)
 
-async function virtualdjLeadOfFile(file: string): Promise<number | null> {
-  if (SAME_CLOCK_FILE.test(file)) return 0
-  if (!/\.mp3$/i.test(file)) return null
-  const head = await mp3Head(file).catch(() => null)
-  const info = head && mpeg1Info(head)
-  if (!info) return null
-  // VirtualDJ places MP3 cues one frame before Serato (docs/virtualdj-medidas.md)
-  return (
-    (await seratoLeadOfFile(file, info.sampleRate)) - (MP3_FRAME_SAMPLES / info.sampleRate) * 1000
-  )
+// Engine DJ grids sit on ffmpeg's clock for WAV, AIFF, FLAC and both MP3s (with and without a
+// LAME tag), and an AAC M4A 2112 samples earlier at 44.1 and 48 kHz: Engine drops the AAC
+// priming once more than ffmpeg's edit list does (docs/llevar-a-otro-programa-medidas.md).
+async function engineLeadOfFile(file: string): Promise<number | null> {
+  if (!MEASURED(file)) return null
+  if (!MP4.test(file)) return 0
+  const probe = await probeAudio(file).catch(() => null)
+  if (probe?.codecName === 'alac') return 0
+  const sampleRate = Number(probe?.sampleRate)
+  return probe?.codecName === 'aac' && sampleRate
+    ? -(AAC_PRIMING_SAMPLES / sampleRate) * 1000
+    : null
 }
 
 export async function programLeadOfFile(program: DjProgram, file: string): Promise<number | null> {
@@ -23,12 +28,16 @@ export async function programLeadOfFile(program: DjProgram, file: string): Promi
     case 'rekordbox':
       return rekordboxLeadOfFile(file)
     case 'traktor':
-      return traktorLeadOfFile(file)
+      // Traktor drops an M4A's priming as ffmpeg does (docs/llevar-a-otro-programa-medidas.md).
+      return MP4.test(file) ? 0 : traktorLeadOfFile(file)
     case 'serato':
       return 0
     case 'engine':
-      return SAME_CLOCK_FILE.test(file) ? 0 : null
+      return engineLeadOfFile(file)
     case 'virtualdj':
-      return virtualdjLeadOfFile(file)
+      // VirtualDJ's grid falls on ffmpeg's clock in every format; the one-frame MP3 shift of
+      // docs/virtualdj-medidas.md is only how it imports Serato's cues
+      // (docs/llevar-a-otro-programa-medidas.md).
+      return MEASURED(file) ? 0 : null
   }
 }

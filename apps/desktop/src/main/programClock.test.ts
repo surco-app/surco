@@ -1,20 +1,23 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtemp, writeFile } from 'node:fs/promises'
+import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import ffmpegStatic from 'ffmpeg-static'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('electron', () => ({ app: { isPackaged: false } }))
+vi.mock('./settings', () => ({ getSettings: () => ({ traktorNmlPath: '' }) }))
+
 import type { DjProgram } from '../shared/djProgram'
 import { programLeadOfFile } from './programClock'
 import { rekordboxLeadOfFile } from './rekordboxTimeline'
-import { seratoLeadOfFile } from './seratoClock'
 import { traktorLeadOfFile } from './traktorTimeline'
 
 const PROGRAMS: DjProgram[] = ['rekordbox', 'traktor', 'engine', 'serato', 'virtualdj']
 
-async function lameMp3(): Promise<string> {
+async function encoded(name: string, args: string[]): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'surco-progclock-'))
-  const file = join(dir, 'a.mp3')
+  const file = join(dir, name)
   execFileSync(ffmpegStatic as unknown as string, [
     '-y',
     '-v',
@@ -23,17 +26,15 @@ async function lameMp3(): Promise<string> {
     'lavfi',
     '-i',
     'sine=frequency=440:duration=1',
+    ...args,
     file,
   ])
   return file
 }
 
-async function m4a(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'surco-progclock-'))
-  const file = join(dir, 'a.m4a')
-  await writeFile(file, Buffer.alloc(64))
-  return file
-}
+const lameMp3 = () => encoded('a.mp3', [])
+const untaggedMp3 = () => encoded('a.mp3', ['-write_xing', '0'])
+const aacM4a48k = () => encoded('a.m4a', ['-ar', '48000', '-c:a', 'aac'])
 
 describe('programLeadOfFile', () => {
   it('gives 0 for every program on a WAV because decoded audio and the file share one clock', async () => {
@@ -45,18 +46,29 @@ describe('programLeadOfFile', () => {
     expect(await programLeadOfFile('rekordbox', file)).toBe(await rekordboxLeadOfFile(file))
     expect(await programLeadOfFile('traktor', file)).toBe(await traktorLeadOfFile(file))
     expect(await programLeadOfFile('serato', file)).toBe(0)
-    expect(await programLeadOfFile('engine', file)).toBeNull()
+    expect(await programLeadOfFile('engine', file)).toBe(0)
   })
 
-  it('places VirtualDJ MP3 cues one frame at 44.1 kHz before Serato', async () => {
+  it('reads a LAME MP3 in Engine and VirtualDJ on the clock of its WAV, as their grids measured', async () => {
     const file = await lameMp3()
-    const serato = await seratoLeadOfFile(file, 44100)
-    expect(await programLeadOfFile('virtualdj', file)).toBeCloseTo(serato - 26.12, 2)
+    expect(await programLeadOfFile('engine', file)).toBe(0)
+    expect(await programLeadOfFile('virtualdj', file)).toBe(0)
   })
 
-  it('is not measured for Engine, Traktor and VirtualDJ on an M4A', async () => {
-    const file = await m4a()
-    for (const program of ['engine', 'traktor', 'virtualdj'] as DjProgram[])
-      expect(await programLeadOfFile(program, file)).toBeNull()
+  it('reads an MP3 with no gapless tag on ffmpeg clock in Traktor, Engine and VirtualDJ', async () => {
+    const file = await untaggedMp3()
+    for (const program of ['traktor', 'engine', 'virtualdj'] as DjProgram[])
+      expect(await programLeadOfFile(program, file)).toBe(0)
+  })
+
+  it('reads an AAC M4A on ffmpeg clock in Traktor and VirtualDJ', async () => {
+    const file = await aacM4a48k()
+    expect(await programLeadOfFile('traktor', file)).toBe(0)
+    expect(await programLeadOfFile('virtualdj', file)).toBe(0)
+  })
+
+  it('puts an AAC M4A in Engine 2112 samples behind ffmpeg, so its cues move to the right beat', async () => {
+    const file = await aacM4a48k()
+    expect(await programLeadOfFile('engine', file)).toBeCloseTo(-44, 6)
   })
 })
