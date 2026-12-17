@@ -15,6 +15,7 @@ import {
   TWIN_PATHS,
   writeRekordboxPlaylistFixture,
 } from './rekordboxPlaylistsFixture'
+import { createRekordboxQueue } from './rekordboxQueue'
 import type { EditOp, TrackOp } from './rekordboxQueueOps'
 import { createSessionBackup } from './rekordboxSessionBackup'
 
@@ -708,6 +709,51 @@ describe('a batch bigger than one write', () => {
     })
     expect(result.ok && result.outcomes.every((o) => o.applied)).toBe(true)
     expect(named(path, 'Renamed meanwhile')).toHaveLength(1)
+  })
+
+  // A later write fails after an earlier one stamped a playlist: what stays queued must carry
+  // that stamp along, or the next try calls the playlist changed in rekordbox and leaves the
+  // track out. The node stamps read around the batch tell nothing here, so only what the
+  // writes say they stamped can move it.
+  it('lets what a failed batch leaves queued go in on the next try, its stamps moved with what earlier writes stamped', async () => {
+    const path = await collection()
+    let write = 0
+    let failing = true
+    const queue = createRekordboxQueue({
+      store: { read: () => null, write: () => {}, setAside: () => {} },
+      collection: () => path,
+      applyBatch: (c, ops, ensureClosed, stillQueued) =>
+        applyRekordboxBatch(c, ops, {
+          ...deps(),
+          ensureClosed,
+          stillQueued,
+          perWrite: 1,
+          onWrite: () => {
+            if (failing && ++write === 2) throw new Error('disk gone')
+          },
+        }),
+      repoint: async () => [],
+      nodeStamps: async () => ({}),
+      onChange: () => {},
+    })
+    queue.enqueue([
+      op({ id: 't0', wanted: [{ id: '3000', name: 'House' }] }),
+      op({
+        id: 't1',
+        path: '/Volumes/Public/Music/Night Train.aiff',
+        wanted: [{ id: '3000', name: 'House' }],
+      }),
+    ])
+    expect(await queue.apply(async () => true)).toMatchObject({
+      status: 'refused',
+      reason: 'write-failed',
+    })
+    failing = false
+    const again = await queue.apply(async () => true)
+    expect(
+      again.status === 'applied' && again.outcomes.map((o) => [o.id, o.applied, o.notices]),
+    ).toEqual([['t1', true, []]])
+    expect(contentsOf(path, '3000')).toEqual(['102', '110', '103', '101'])
   })
 
   // Every write asks the DJ to close rekordbox again; a playlist he changes there meanwhile
