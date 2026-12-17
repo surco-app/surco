@@ -1317,6 +1317,10 @@ export interface RowWaveRequest {
   analysisPath?: string
 }
 
+export interface RiseRequest extends RowWaveRequest {
+  bpm: number
+}
+
 // One row of a playlist, in the playlist's own order. A separator is a placeholder file the
 // DJ drops between blocks (measured: one blank 1 s MP3 linked 345 times), kept so the list
 // can draw the break but never loaded as a track. A null path is a row with no file
