@@ -2547,11 +2547,12 @@ export async function measureDuplicatePair({ from, to }: DuplicatePair): Promise
     log.warn(`duplicate shift not measured for ${basename(from)}: ${err}`)
     return { unmoved: 'unreadable' }
   })
-  const { oldShiftMs, newRate } = await readReplaced(from, to, to)
+  const { oldShiftMs, newRate, codecMs } = await readReplaced(from, to, to)
   const newShiftMs = await rekordboxShiftOfFile(to, newRate ?? 44100).catch(() => 0)
   return {
     shift,
     replaceAudio: { oldShiftMs, newShiftMs, ...(newRate ? { sampleRateHz: newRate } : {}) },
+    traktorCodecMs: codecMs,
   }
 }
 

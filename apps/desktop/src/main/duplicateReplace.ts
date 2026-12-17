@@ -34,11 +34,13 @@ export const LIBRARY_ORDER = programsInOrder([
 export type ReplacePair = DuplicatePair & { shared: boolean }
 
 // What a Replace measures between the file it supersedes and the new one, here between the
-// removed copy and the kept one: the shift of the audio, and where rekordbox places the first
-// sample of each with the kept file's rate (see rekordboxRepointFor).
+// removed copy and the kept one: the shift of the audio, where rekordbox places the first
+// sample of each with the kept file's rate (see rekordboxRepointFor), and Traktor's codec offset.
 export interface PairMeasure {
   shift: ReplaceShift
   replaceAudio: { oldShiftMs: number; newShiftMs: number; sampleRateHz?: number }
+  // The codec offset Traktor adds to a Replace's shift (traktorReplaceShift), none when unread.
+  traktorCodecMs?: number
 }
 
 // Decoding both files costs seconds, and only a writer knows, once it has read its library,

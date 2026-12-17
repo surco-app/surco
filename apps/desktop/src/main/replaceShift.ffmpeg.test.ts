@@ -14,6 +14,7 @@ vi.mock('./worker', async (importOriginal) => {
 })
 
 import { isAbortError } from './analysisCancel'
+import { replacedCueOffsetOfFiles } from './cueCalibration'
 import { measureDuplicatePair, measureReplaceShift } from './ffmpeg'
 import { rekordboxShiftOfFile } from './rekordboxTimeline'
 import { runInWorker } from './worker'
@@ -248,6 +249,15 @@ describe('measureDuplicatePair', () => {
       sampleRateHz: 44100,
     })
     expect(measure.replaceAudio.oldShiftMs).toBeGreaterThan(0)
+  })
+
+  // Traktor places an MP3's cues by the decoder's delay, a lossless file's at its first sample:
+  // a Replace adds that difference to the shift, so a duplicate's move must know it too.
+  it("measures the codec offset Traktor's cues take between the two files", async () => {
+    const measure = await measureDuplicatePair({ from: mp3, to: flac })
+    const codecMs = await replacedCueOffsetOfFiles(mp3, flac)
+    expect(codecMs).not.toBe(0)
+    expect(measure.traktorCodecMs).toBe(codecMs)
   })
 
   // A Replace whose measure fails still reads the new file's rate, which Engine DJ needs to keep
