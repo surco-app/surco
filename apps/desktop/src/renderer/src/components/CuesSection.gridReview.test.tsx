@@ -207,7 +207,7 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
     await waitFor(() =>
       expect(screen.getByTestId('cues-fit-grid-slot')).toHaveAttribute('data-kind', 'cueJump'),
     )
-    expect(screen.getByTestId('grid-review-line')).toHaveClass('@[732px]:hidden')
+    expect(screen.getByTestId('grid-review-line')).toHaveClass('@[734px]:hidden')
     expect(screen.getByTestId('grid-review-pill').className).not.toMatch(/:hidden/)
     expect(screen.getByTestId('grid-review-done')).toBeInTheDocument()
     fireEvent.click(screen.getByTestId('section-maximize'))

@@ -24,6 +24,7 @@ import { installApi } from '../test/api'
 import { saveAllItem } from '../test/cueSaveAll'
 import { hoverTooltip } from '../test/tooltip'
 import { CuesSection } from './CuesSection'
+import { FLOW_PICKER_ROOM } from './flowPickerRoom'
 
 const recordCueEdits = vi.hoisted(() => vi.fn())
 vi.mock('../lib/cueTasteEdits', () => ({ recordCueEdits }))
@@ -284,6 +285,27 @@ describe('Auto marcar', () => {
       expect(ghostCalls()).toEqual(shown)
     },
   )
+
+  // As wide as its name, picking a flow with a longer one wrapped Auto mark or Cuadrar onto
+  // another line of the header and moved the wave 40 px; the menu then closed under the DJ's
+  // next click as the line settled. The name that does not fit ends in an ellipsis instead.
+  it.each([
+    ['folded', async () => {}, FLOW_PICKER_ROOM.folded],
+    ['full screen', async () => openFull(), FLOW_PICKER_ROOM.full],
+  ])('keeps the flow picker at one width whatever flow is picked, %s', async (_, layout, room) => {
+    setup()
+    await ready()
+    await layout()
+    const box = screen.getByTestId('cues-flow-box')
+    const before = box.className
+    expect(box.className.split(' ')).toEqual(expect.arrayContaining(room.split(' ')))
+    expect(screen.getByTestId('cues-flow')).toHaveClass('w-full')
+    fireEvent.click(screen.getByTestId('cues-flow'))
+    fireEvent.click(screen.getByTestId('cues-flow-option-one-at-32'))
+    expect(screen.getByTestId('cues-flow-box').className).toBe(before)
+    expect(screen.getByTestId('cues-flow')).toHaveAccessibleName('Flow: One cue at 32')
+    expect(hoverTooltip(screen.getByTestId('cues-flow-box'))).toBe('One cue at 32')
+  })
 
   it('ghosts the proposals with the flow the DJ switches to, so the preview matches what accepting does', async () => {
     setup()

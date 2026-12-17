@@ -3397,7 +3397,7 @@ golpes»; ahora ahí se queda apagado y vacío. Con el botón apagado el hueco d
 mismo color y la frase en el tooltip, y el botón deja su icono y se queda en su palabra: a pantalla
 completa por el ancho de la ventana, con palabras de 1.270 a 1.361 px y desde 1.530 px; «Ajuste
 fino» se pliega por debajo de 1.362 px (antes 1.295), donde la línea en japonés, sin el icono del
-botón, aún deja 14 px; plegado por el ancho de la cabecera, con palabras desde 732 px, y el hueco
+botón, aún deja 14 px; plegado por el ancho de la cabecera, con palabras desde 734 px, y el hueco
 va el último del grupo (`DECK_LINE`, `SLOT_ROOM`). El botón no se enciende junto a «Ya cuadra». El resultado sigue tras
 guardar aunque rekordbox redondee los golpes al milisegundo (`storesTheSame`). Cuando
 «Cuadrar» pone él mismo una rejilla en pantalla, cuadrada o partida en tramos, la onda ampliada,
@@ -3646,6 +3646,15 @@ marcas». Se aprende de esa única pista, la cuenta atrás de hot cues antes de 
 de inicio, y de las condiciones posibles se queda con la que reproduce los hot cues de la pista
 con menos diferencias (`learnFlowFromTrack`, `shared/learnFlow.ts:383`; `flowFromTrack`,
 `lib/cueExample.ts:104`). Solo probado en tests (`learnFlowFromTrack.test.ts`).
+
+**Botón del flujo en el editor de cues.** Tiene el mismo ancho sea cual sea el flujo elegido; un
+nombre que no cabe acaba en puntos suspensivos y el tooltip y el nombre accesible lo dicen entero,
+y la lista abierta siempre enseña los nombres enteros (`cues-flow-box`, `FLOW_PICKER_ROOM`,
+`components/flowPickerRoom.ts`). Plegado mide 72 px, lo que deja en una línea el flujo, «Auto
+marcar» y «Cuadrar» en catalán, el idioma más ancho, en el panel de una ventana de 1.280 px
+(unos 413 px), y 150 px desde una cabecera de 490 px; a pantalla completa, 218 px, donde caben
+enteros todos los nombres de serie en los ocho idiomas. Antes medía lo que el nombre, de 75 a
+149 px, y cambiar de flujo pasaba «Auto marcar» o «Cuadrar» a otra línea y bajaba la onda 40 px.
 
 **Dos condiciones más** (v1.26.0). «hasta la marca anterior», solo en reglas que cuentan hacia
 atrás desde el punto, deja que la cuenta atrás cruce los estribillos que no tienen marca y la

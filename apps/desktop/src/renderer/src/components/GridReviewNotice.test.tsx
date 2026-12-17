@@ -123,7 +123,7 @@ describe('GridReviewNotice', () => {
   // keeps only its icon, the line is still the only words for the reason, so it stays there.
   it.each([
     ['full screen', false, ['min-[1270px]:max-[1362px]:hidden', 'min-[1530px]:hidden']],
-    ['folded', true, ['@[732px]:hidden']],
+    ['folded', true, ['@[734px]:hidden']],
   ])('lets the line give way where the slot beside Cuadrar tells it, %s', (_name, folded, gone) => {
     show(aside, { told: true, folded })
     expect(screen.getByTestId('grid-review-line')).toHaveClass(...gone)

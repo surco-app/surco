@@ -135,11 +135,10 @@ export const DECK_LINE = { wordsFolded: 1270, fineFold: 1362, wordsInline: 1530 
 
 // Folded, the header reads its own width (cues-header-room). The words show only where the
 // flow, Auto marcar, Cuadrar and the slot all sit on the title's line, so the header never takes
-// a line that main's did not. Widest in Catalan with the longest flow shipped: the flow 149 px
-// (Frases de rekordbox and the select's 34), Marcar automàticament 174, Quadrar 82, the slot
-// 176 and the gaps 24, after the title's 50 and its gap of 12, and the help and maximize with
-// their gaps taking 64 off the right: a 732 px header. A flow the DJ named longer wraps as in
-// main.
+// a line that main's did not. Widest in Catalan: the flow picker's 150 px (FLOW_PICKER_ROOM, the
+// same for every flow), Marcar automàticament 175, Quadrar 82, the slot 176 and the gaps 24,
+// after the title's 50 and its gap of 12, and the help and maximize with their gaps taking 64
+// off the right: a 733 px header, and a pixel for the font's rounding (flowPickerRoom.test.ts).
 // `glyph`: Cuadrar's own glyph, which goes and comes back with the words. `told`: what gives way
 // wherever the slot says it in words, as a notice's line that would say it again. Tailwind reads
 // the classes as written, so DECK_LINE's figures are written out here too.
@@ -151,10 +150,10 @@ export const SLOT_ROOM = {
     told: 'min-[1270px]:max-[1362px]:hidden min-[1530px]:hidden',
   },
   folded: {
-    slot: 'w-3 @[732px]:w-[176px]',
-    words: 'hidden @[732px]:inline',
-    glyph: 'hidden @[732px]:block',
-    told: '@[732px]:hidden',
+    slot: 'w-3 @[734px]:w-[176px]',
+    words: 'hidden @[734px]:inline',
+    glyph: 'hidden @[734px]:block',
+    told: '@[734px]:hidden',
   },
 }
 

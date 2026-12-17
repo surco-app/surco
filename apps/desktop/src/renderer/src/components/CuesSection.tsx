@@ -214,6 +214,7 @@ import { CuesSkeleton, STRIP_ROW_HEIGHT } from './CuesSkeleton'
 import { CueWave } from './CueWave'
 import { CueWaveDetail, CueZoom } from './CueWaveDetail'
 import { flowOption } from './FlowRow'
+import { FLOW_PICKER_ROOM } from './flowPickerRoom'
 import { GridFitControl } from './GridFitControl'
 import { GridReviewNotice } from './GridReviewNotice'
 import { ReplacedNotice, ReplacedPill, ReplacedReason } from './ReplacedPill'
@@ -3030,8 +3031,28 @@ function Editing({
     const toCall = toCallAt(ms)
     return `${cueClock(ms)}|${toCall === null ? '' : wholeBars(toCall)}`
   }
+  // One width whatever the flow is called (FLOW_PICKER_ROOM): as wide as its name, picking
+  // another wrapped Auto mark or Cuadrar onto another line and moved the wave 40 px.
+  const pickedFlow = flowOptions.find((o) => o.value === (manual ? MANUAL_CUE_FLOW : shownFlow))
+  const flowPicker = (room: string, full: boolean) => (
+    <span data-testid="cues-flow-box" className={`relative flex shrink-0 ${room}`}>
+      {pickedFlow && <Tooltip label={pickedFlow.label} />}
+      <Select
+        testid="cues-flow"
+        fullWidth
+        bare
+        lead={full ? tr('editor.cues.flow') : undefined}
+        label={tr('editor.cues.flow')}
+        value={manual ? MANUAL_CUE_FLOW : shownFlow}
+        onChange={pickOption}
+        onClosed={full ? focusEditor : undefined}
+        options={flowOptions}
+      />
+    </span>
+  )
   // In the folded header the flow, Auto mark and Cuadrar wrap onto a second line when the
-  // panel is narrower than the three side by side, as German at the window's minimum width.
+  // panel is narrower than the three side by side, as at the window's minimum width: by the
+  // panel's width alone, since none of the three changes its own.
   // Cuadrar's slot comes last, so at rest its empty room is no gap between two controls.
   const flowControl = (
     <span
@@ -3039,15 +3060,7 @@ function Editing({
       data-wrap={!maximized || undefined}
       className={`flex min-w-0 items-center gap-2 ${maximized ? '' : 'flex-wrap'}`}
     >
-      <Select
-        testid="cues-flow"
-        portal
-        bare
-        label={tr('editor.cues.flow')}
-        value={manual ? MANUAL_CUE_FLOW : shownFlow}
-        onChange={pickOption}
-        options={flowOptions}
-      />
+      {flowPicker(FLOW_PICKER_ROOM.folded, false)}
       {autoControl}
       {fitGridControl}
     </span>
@@ -3188,17 +3201,7 @@ function Editing({
   )
   const toolbar = (
     <div data-testid="cues-toolbar" className="flex shrink-0 items-center gap-2">
-      <Select
-        testid="cues-flow"
-        portal
-        bare
-        lead={tr('editor.cues.flow')}
-        label={tr('editor.cues.flow')}
-        value={manual ? MANUAL_CUE_FLOW : shownFlow}
-        onChange={pickOption}
-        onClosed={focusEditor}
-        options={flowOptions}
-      />
+      {flowPicker(FLOW_PICKER_ROOM.full, true)}
       {reviewInline || autoControl}
       <span className="flex-1" />
       <AtHead head={head} of={clockAt}>

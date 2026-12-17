@@ -322,7 +322,7 @@ describe('the editor on a track whose program analysed another audio', () => {
     await screen.findByTestId('grid-review-notice')
     expect(screen.getByTestId('cues-fit-grid-slot')).toHaveAttribute('data-kind', 'otherAudio')
     expect(screen.getByTestId('grid-review-notice').parentElement).toHaveClass('@container')
-    expect(screen.getByTestId('grid-review-pill')).toHaveClass('@[732px]:hidden')
+    expect(screen.getByTestId('grid-review-pill')).toHaveClass('@[734px]:hidden')
     expect(screen.getByTestId('grid-review-line').className).not.toMatch(/:hidden/)
     await maximize()
     await screen.findByTestId('grid-review-notice')
