@@ -2526,12 +2526,12 @@ function Editing({
         type="button"
         data-testid="cues-save-more"
         ref={saveMenu.toggleRef}
-        disabled={savingAll}
+        disabled={savingAll || otherAudio}
         aria-label={tr('editor.cues.saveMore')}
         aria-haspopup="menu"
         aria-expanded={saveMenu.open}
         onClick={() => saveMenu.setOpen((v) => !v)}
-        className={`press flex shrink-0 items-center text-xs font-semibold tabular-nums disabled:opacity-40 ${
+        className={`press flex shrink-0 items-center text-xs font-semibold tabular-nums disabled:pointer-events-none disabled:opacity-40 ${
           maximized
             ? `h-8 gap-0.5 rounded-r-lg pr-2 pl-1.5 hover:bg-[var(--color-hover)] ${
                 nothingToSave ? 'text-fg-dim hover:text-fg' : 'text-[var(--color-accent)]'
@@ -3070,7 +3070,7 @@ function Editing({
           type="button"
           data-testid="cues-clear-all"
           aria-label={tr('editor.cues.clearAll')}
-          disabled={!clearable}
+          disabled={!clearable || otherAudio}
           onClick={clearAll}
           className="press flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg disabled:pointer-events-none disabled:opacity-40"
         >

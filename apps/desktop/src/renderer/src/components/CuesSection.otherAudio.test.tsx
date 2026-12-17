@@ -259,6 +259,21 @@ describe('the editor on a track whose program analysed another audio', () => {
     expect(screen.getByTestId('cues-memory-remove')).toHaveAttribute('aria-disabled', 'true')
   })
 
+  // A control that does nothing must look like one: the memory steps had no reason to move.
+  it('takes the memory steps out, as they would step through cues of another audio', async () => {
+    setup()
+    await maximize()
+    expect(screen.getByTestId('cues-memory-prev')).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByTestId('cues-memory-next')).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  it('offers no clearing nor other ways of saving in the folded editor', async () => {
+    setup()
+    await ready()
+    expect(screen.getByTestId('cues-clear-all')).toBeDisabled()
+    expect(screen.getByTestId('cues-save-more')).toBeDisabled()
+  })
+
   it('offers no adding of a memory cue in Manual', async () => {
     setup(READ, 'read', 'manual')
     await ready()

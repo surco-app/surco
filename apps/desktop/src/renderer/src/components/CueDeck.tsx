@@ -32,7 +32,7 @@ export interface DeckCue {
 }
 
 const STEP =
-  'press flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-fg-faint transition-colors hover:bg-[var(--color-line-strong)] hover:text-fg'
+  'press flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-fg-faint transition-colors hover:bg-[var(--color-line-strong)] hover:text-fg aria-disabled:cursor-default aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-fg-faint'
 
 // The cue editor's Play/Pause, folded and maximized alike. While loading (a wait for sound
 // that useCueAudition judged long enough to show) it shows a spinner where the icon was, the
@@ -209,9 +209,9 @@ export function CueDeck({
                 // As a mix deck's pads: a quiet tile with the letter on a chip of the cue's colour,
                 // and an empty slot only a faint outline. The hover takes line-strong: in the dark
                 // theme --color-hover is the tile's own colour and would change nothing.
-                className={`press flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] text-xs font-semibold ${
+                className={`press flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] text-xs font-semibold aria-disabled:cursor-default aria-disabled:opacity-40 ${
                   cue
-                    ? 'bg-[var(--color-panel-2)] hover:bg-[var(--color-line-strong)]'
+                    ? 'bg-[var(--color-panel-2)] hover:bg-[var(--color-line-strong)] aria-disabled:hover:bg-[var(--color-panel-2)]'
                     : 'text-fg-faint shadow-[inset_0_0_0_1px_var(--color-line)]'
                 } ${isSelected ? 'outline outline-2 outline-offset-2 outline-[var(--color-fg)]' : ''}`}
               >
@@ -274,6 +274,7 @@ export function CueDeck({
           type="button"
           data-testid="cues-memory-prev"
           aria-label={tr('editor.cues.memoryPrev')}
+          aria-disabled={padsOff !== undefined || undefined}
           onClick={() => onMemoryStep(-1)}
           className={STEP}
         >
@@ -298,6 +299,7 @@ export function CueDeck({
           type="button"
           data-testid="cues-memory-next"
           aria-label={tr('editor.cues.memoryNext')}
+          aria-disabled={padsOff !== undefined || undefined}
           onClick={() => onMemoryStep(1)}
           className={STEP}
         >
@@ -311,7 +313,7 @@ export function CueDeck({
           onClick={() => {
             if (canRemoveMemory) onMemoryRemove()
           }}
-          className={`${STEP} aria-disabled:opacity-40`}
+          className={STEP}
         >
           <Tooltip label={tr('editor.cues.deleteCall')} />
           <X className="h-4 w-4" aria-hidden="true" />
