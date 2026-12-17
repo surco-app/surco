@@ -2526,7 +2526,9 @@ function Editing({
         type="button"
         data-testid="cues-save-more"
         ref={saveMenu.toggleRef}
-        disabled={savingAll || otherAudio}
+        // On another audio the menu still writes the other tracks pending with Save all; with
+        // none it would only pick how a save this track cannot make goes.
+        disabled={savingAll || (otherAudio && !severalUnsaved)}
         aria-label={tr('editor.cues.saveMore')}
         aria-haspopup="menu"
         aria-expanded={saveMenu.open}
