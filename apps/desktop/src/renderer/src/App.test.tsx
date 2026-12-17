@@ -27709,7 +27709,8 @@ describe('App Similar to list', () => {
 
   // The view's rows are a ranking of the whole collection, so the playlist's link ids are not
   // theirs: the numbers only count the ranking, and Renumerar says the list cannot be reordered
-  // and sends nothing.
+  // and sends nothing. Alpha, the track the ranking starts from, is on deck A, so its row wears
+  // the deck's letter in place of its number like every row on a deck.
   it('counts the ranking and cannot renumber in the player while the view is open', async () => {
     similarApi()
     await openSaturday()
@@ -27717,8 +27718,9 @@ describe('App Similar to list', () => {
     await waitFor(() => expect(titles()).toEqual(['Alpha', 'Delta', 'Bravo', 'Charlie']))
     fireEvent.click(screen.getByTestId('player-switch-player'))
     await screen.findByTestId('list-columns')
+    expect(screen.getAllByTestId('track-row')[0]).toHaveAttribute('data-on-deck', 'a')
     expect(screen.getAllByTestId('list-position').map((c) => c.textContent)).toEqual([
-      '1',
+      'A',
       '2',
       '3',
       '4',
