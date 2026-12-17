@@ -48,7 +48,7 @@ function setup() {
       queue: () => ({
         enqueue: (ops: QueueOp[]) => queued.push(...ops),
         queuedOps: () => [...queued],
-        drop: () => {},
+        dropMany: () => {},
         settled: async () => {},
         busy: () => false,
         applyQuietly: () => {},

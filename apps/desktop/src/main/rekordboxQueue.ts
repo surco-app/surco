@@ -130,6 +130,8 @@ export interface RekordboxQueue<R extends QueuedRepoint = RekordboxRepoint> {
   discard: () => void
   discardCurrent: () => void
   drop: (id: string) => void
+  // One save and one broadcast for the lot.
+  dropMany: (ids: string[]) => void
   cuesOp: (contentId: string) => CuesOp | undefined
   // A repoint by this source waits for the collection in use.
   holdsRepoint: (from: string) => boolean
@@ -714,6 +716,17 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
       }
       save()
       if (op) deps.onDrop?.(op)
+    },
+    dropMany(ids) {
+      const q = shown()
+      const gone = new Set(ids)
+      const dropped = q?.ops.filter((o) => gone.has(o.id)) ?? []
+      if (q && dropped.length > 0) {
+        q.ops = q.ops.filter((o) => !gone.has(o.id))
+        opsChanged(q)
+      }
+      save()
+      for (const op of dropped) deps.onDrop?.(op)
     },
     cuesOp: (contentId) =>
       shown()?.ops.find((o): o is CuesOp => o.kind === 'cues' && o.contentId === contentId),

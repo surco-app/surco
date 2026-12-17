@@ -3170,7 +3170,7 @@ function registerIpc(): void {
         return {
           enqueue: (ops) => queue.enqueue(ops),
           queuedOps: () => queue.queuedOps(),
-          drop: (id) => queue.drop(id),
+          dropMany: (ids) => queue.dropMany(ids),
           settled: () => queue.settled(),
           busy: () => queue.busy(),
           applyQuietly: () => applyQuietly(),

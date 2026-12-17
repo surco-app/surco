@@ -489,6 +489,23 @@ describe('rekordbox queue', () => {
     expect(onDiscard).toHaveBeenLastCalledWith([], [rename])
   })
 
+  // A cancelled transfer of thousands of tracks takes them all out at once: one save and one
+  // broadcast, not one per op, or Surco freezes for minutes.
+  it('takes many ops out with one save and one broadcast, and tells each one taken', () => {
+    const onDrop = vi.fn()
+    const d = deps({ onDrop })
+    const write = vi.spyOn(d.store, 'write')
+    const q = createRekordboxQueue(d)
+    q.enqueue([track('a', '/m/a.wav'), track('b', '/m/b.wav'), rename])
+    write.mockClear()
+    d.onChange.mockClear()
+    q.dropMany(['a', 'e1', 'gone'])
+    expect(write).toHaveBeenCalledTimes(1)
+    expect(d.onChange).toHaveBeenCalledTimes(1)
+    expect(q.queuedOps().map((op) => op.id)).toEqual(['b'])
+    expect(onDrop.mock.calls.map(([op]) => op.id)).toEqual(['a', 'e1'])
+  })
+
   it('lifts the hold on this collection without discarding what waits for another', async () => {
     let at = '/copy/master.db'
     const d = deps({ collection: () => at })

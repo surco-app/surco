@@ -22,7 +22,7 @@ import { stillWaiting } from './rekordboxQueueWatch'
 export interface TransferRunDeps {
   queue: (program: DjProgram) => Pick<
     RekordboxQueue,
-    'enqueue' | 'queuedOps' | 'drop' | 'settled' | 'busy'
+    'enqueue' | 'queuedOps' | 'dropMany' | 'settled' | 'busy'
   > & {
     applyQuietly: () => void
     hold: (on: boolean) => void
@@ -306,13 +306,13 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     })
   }
 
-  // Taken out of the queue first, so what waits cannot land on a copy put back.
+  // The pending file goes first, so a quit while the ops are taken out cannot resume a run
+  // already ended; the ops go before anything else, so what waits cannot land on a copy put back.
   const end = (r: Run): void => {
-    const queue = deps.queue(r.to)
-    for (const id of Object.keys(r.ops)) queue.drop(id)
     run = null
     last = { to: r.to, startedAt: r.startedAt }
     save(null)
+    deps.queue(r.to).dropMany(Object.keys(r.ops))
     release(r.to)
   }
 

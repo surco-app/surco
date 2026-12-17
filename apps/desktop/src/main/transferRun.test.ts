@@ -82,6 +82,7 @@ function setup(world: Partial<World> = {}, saved: { text: string | null } = { te
   const queued: QueueOp[] = []
   const enqueued: QueueOp[][] = []
   const events: TransferEvent[] = []
+  const dropMany: { ids: string[]; pending: unknown }[] = []
   const hold = vi.fn<(on: boolean) => void>()
   const applyQuietly = vi.fn()
   const begin = vi.fn<TransferRunDeps['moments']['begin']>()
@@ -99,9 +100,11 @@ function setup(world: Partial<World> = {}, saved: { text: string | null } = { te
         queued.push(...ops)
       },
       queuedOps: () => [...queued],
-      drop: (id) => {
-        const at = queued.findIndex((op) => op.id === id)
-        if (at !== -1) queued.splice(at, 1)
+      dropMany: (ids) => {
+        dropMany.push({ ids, pending: JSON.parse(saved.text ?? '{}').run ?? null })
+        const gone = new Set(ids)
+        const kept = queued.filter((op) => !gone.has(op.id))
+        queued.splice(0, queued.length, ...kept)
       },
       settled: () => batch.writing,
       busy: () => batch.busy,
@@ -189,6 +192,7 @@ function setup(world: Partial<World> = {}, saved: { text: string | null } = { te
     restore,
     apply,
     batch,
+    dropMany,
   }
 }
 
@@ -572,6 +576,17 @@ describe('createTransferRunner', () => {
     expect(JSON.parse(saved.text ?? '{}').run).toBeNull()
     await expect(runner.start(plan(), 'rekordbox')).resolves.toBe('started')
     expect(events.at(-1)).toEqual({ phase: 'waiting', to: 'rekordbox' })
+  })
+
+  // One save and one broadcast for thousands of ops, and a force-quit while they go cannot
+  // resume a transfer already cancelled.
+  it('cancels with one take-out of the queue, after the pending file is cleared', async () => {
+    const saved = { text: null as string | null }
+    const { runner, queued, dropMany } = setup({ running: true }, saved)
+    await runner.start(plan(), 'rekordbox')
+    const ids = queued.map((op) => op.id)
+    await runner.undo()
+    expect(dropMany).toEqual([{ ids: expect.arrayContaining(ids), pending: null }])
   })
 
   const copyAt = (id: string, takenAt: number): LibraryCopy => ({
