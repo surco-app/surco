@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { renderHook } from '@testing-library/react'
+import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { reduceDraft, startDraft } from '../../../shared/cueDraft'
 import {
@@ -14,6 +14,7 @@ import {
   keepDraft,
   keepDrafts,
   keepPlayhead,
+  keepSavingAll,
   keptDraft,
   keptPlayhead,
   resetCueSession,
@@ -21,6 +22,7 @@ import {
   unsavedCueTracks,
   useCueSaveRefused,
   useCueSessionFor,
+  useSavingAll,
 } from './cueSession'
 
 const TARGET = { path: '/m/g.wav', label: 'Gowan', fingerprint: 'f0' }
@@ -28,6 +30,16 @@ const TARGET = { path: '/m/g.wav', label: 'Gowan', fingerprint: 'f0' }
 afterEach(resetCueSession)
 
 describe('cue session', () => {
+  // Reset for another collection, an editor still showing Save all as busy would keep its
+  // saves off for good.
+  it('tells the editors that Save all is no longer running once the session is reset', () => {
+    const { result } = renderHook(() => useSavingAll())
+    act(() => keepSavingAll(true))
+    expect(result.current).toBe(true)
+    act(() => resetCueSession())
+    expect(result.current).toBe(false)
+  })
+
   // Discarded, the cues the program turned down are gone, and a draft started afresh was never
   // sent: telling it as refused would send the DJ looking for a failure that is not there.
   it('stops telling a refused save once its draft is discarded or saved', () => {

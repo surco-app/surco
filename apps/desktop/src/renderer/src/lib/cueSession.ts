@@ -458,7 +458,7 @@ export function resetCueSession(): void {
   for (const reset of resets) reset()
   drafts.clear()
   refusedSaves.clear()
-  savingAll = false
+  keepSavingAll(false)
   autoGridPressed.clear()
   autoFitted.clear()
   playheads.clear()
