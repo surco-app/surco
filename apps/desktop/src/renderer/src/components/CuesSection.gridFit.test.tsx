@@ -741,6 +741,34 @@ describe('Auto saving the grid it fitted', () => {
     expect([...unsavedCueTracks()]).toEqual(['103'])
   })
 
+  // An edit made while the program answers is kept under the key the track had at the save:
+  // moved under the one it has now, it is still there when the editor is mounted anew.
+  it('keeps what the DJ edited while the program answered a save it wrote only part of', async () => {
+    let now = READ
+    const save = vi.fn<Api['cues']['save']>(async () => {
+      now = { ...READ, fingerprint: 'f1' }
+      return { skipped: [] }
+    })
+    setup(LATE, () => now, save)
+    let answer = () => {}
+    window.api.cues.settle = vi.fn<Api['cues']['settle']>(
+      () => new Promise<void>((r) => (answer = r)),
+    )
+    await ready()
+    fireEvent.click(screen.getByTestId('cues-clear-all'))
+    await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(window.api.cues.settle).toHaveBeenCalled())
+    fireEvent.mouseDown(screen.getByTestId('cue-wave'), { button: 0, clientX: 100 })
+    fireEvent.mouseUp(window, { clientX: 100 })
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'Enter' })
+    await waitFor(() => expect(screen.getByTestId('cue-wave-call-100000')).toBeInTheDocument())
+    act(() => answer())
+    expect(await screen.findByTestId('cues-save-failed')).toBeInTheDocument()
+    expect(screen.getByTestId('cue-wave-call-100000')).toBeInTheDocument()
+    expect([...unsavedCueTracks()]).toEqual(['103'])
+  })
+
   it("takes the DJ's own save as done once the track reads as saved", async () => {
     let now = READ
     const save = vi.fn<Api['cues']['save']>(async ([req]) => {
