@@ -2357,6 +2357,8 @@ describe('writes for a track whose program analysed another audio', () => {
     const engineRead = vi.fn(async () => null)
     const engine = {
       trackCues: engineRead,
+      lengthsOf: async (ids: string[]) =>
+        Object.fromEntries(ids.filter((id) => id === 'engine:5').map((id) => [id, OTHER])),
       queue: queue({ enqueue: engineEnqueue }),
       applyQuietly: quietly(),
     } as unknown as CueSource
@@ -2430,6 +2432,19 @@ describe('writes for a track whose program analysed another audio', () => {
     expect(written(enqueue)).toEqual(['105', '104'])
     expect(enqueue.mock.calls[0][0][0]).toMatchObject({ relocated: relocated.relocated })
     expect(result).toEqual({ skipped: [] })
+  })
+
+  // Only rekordbox's save writes today's wave under a relocation; relocated by nothing, a save
+  // writes none either.
+  it('holds to the analysis of another audio a save relocated by nothing, or not into rekordbox', async () => {
+    const { enqueue } = setupWrites()
+    const result = await handler('cues:save')({}, [{ ...req('105'), relocated: [] }])
+    expect(written(enqueue)).toEqual([])
+    expect(result).toEqual({ skipped: ['105'] })
+    const engine = await handler('cues:save')({}, [
+      { ...req('engine:5'), relocated: [{ fromMs: 0, shiftMs: 22_170 }] },
+    ])
+    expect(engine).toEqual({ skipped: ['engine:5'] })
   })
 
   // Putting back a grid, or undoing the one Auto saved, writes what the program held before.

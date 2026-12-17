@@ -202,10 +202,12 @@ export function registerCuesIpc(host: {
           if (!host.sources[program]) throw new Error(`${program} has no cue source`)
         }
         // A draft relocated onto today's audio has its save write today's wave under it, so
-        // the analysis it goes into is of the file again.
+        // the analysis it goes into is of the file again. Only rekordbox's save writes it.
+        const writesWave = (r: SaveCuesRequest): boolean =>
+          programOf(r.contentId) === 'rekordbox' && relocatedSave(r)
         const other = restores
           ? new Set<string>()
-          : await otherAudioOf(asked.filter((r) => !r.relocated).map((r) => r.contentId))
+          : await otherAudioOf(asked.filter((r) => !writesWave(r)).map((r) => r.contentId))
         if (host.closed?.()) throw new Error('Surco is quitting')
         const reqs = asked.filter((r) => !other.has(r.contentId))
         const targets = CUE_PROGRAMS.flatMap((program) => {
