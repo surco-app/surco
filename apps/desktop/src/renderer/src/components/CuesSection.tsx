@@ -2527,8 +2527,10 @@ function Editing({
     }
   }
   useEffect(() => {
+    // A Save all still running holds it too: no save starts meanwhile, and clearing it then
+    // would lose the DJ's save.
     const then = saveAfterAccept.current
-    if (accepting || then === null) return
+    if (accepting || savingAll || then === null) return
     saveAfterAccept.current = null
     if (then === 'all') void saveAll()
     else if (!unchanged && !saveHeld) void saveWith(then)

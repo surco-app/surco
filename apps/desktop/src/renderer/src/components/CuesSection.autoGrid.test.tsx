@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import type { DropInput, DropProposal, DropTaste } from '../../../shared/autoCue'
@@ -12,7 +12,7 @@ import type { TrackCues } from '../../../shared/types'
 import '../i18n'
 import { resetEditorSections } from '../hooks/useEditorSections'
 import { acceptAutoMarks } from '../lib/cueAutoMark'
-import { autoMarkAnswered, keepAutoMark, resetCueSession } from '../lib/cueSession'
+import { autoMarkAnswered, keepAutoMark, keepSavingAll, resetCueSession } from '../lib/cueSession'
 import { judgeAuto } from '../lib/gridAdjust'
 import { SettingsProvider } from '../lib/settingsContext'
 import { installApi } from '../test/api'
@@ -718,6 +718,20 @@ describe('Accept while it judges', () => {
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
     expect(wantedMs(save)).toEqual(expect.arrayContaining(DROPS.map((ms) => ms + 46)))
     await waitFor(() => expect(screen.queryByTestId('cues-unsaved')).toBeNull())
+  })
+
+  // The verdict landing while a Save all still checked its tracks dropped the save waiting on
+  // it, since no save starts meanwhile, and the DJ's ⌘S was lost without a word.
+  it('keeps a save pressed before the verdict while a Save all runs, and makes it once that is done', async () => {
+    const { release, save } = await pressed()
+    act(() => keepSavingAll(true))
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 's', metaKey: true })
+    await release()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(save).not.toHaveBeenCalled()
+    act(() => keepSavingAll(false))
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    expect(wantedMs(save)).toEqual(expect.arrayContaining(DROPS.map((ms) => ms + 46)))
   })
 
   it('saves what the DJ accepted with Save all pressed before the verdict', async () => {
