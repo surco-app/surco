@@ -39,6 +39,9 @@ export interface SessionBackup {
   begin: (reason: CopyReason) => void
   beginLoose: (collectionPath: string) => void
   inRunFlush: (active: boolean) => void
+  // While held, a collection's first write takes the current momento's copy even when a loose
+  // playlist edit has one: the holder (a transfer) undoes to its own copy.
+  hold: (on: boolean) => void
   failed: () => ReadonlySet<string>
 }
 
@@ -70,6 +73,7 @@ export function createSessionBackup(deps: {
   let current = momento('run')
   let run: Momento | null = null
   let flushingRun = false
+  let held = false
 
   const copyInto = async (m: Momento, collectionPath: string): Promise<void> => {
     try {
@@ -97,7 +101,13 @@ export function createSessionBackup(deps: {
 
   return {
     ensure: (collectionPath) =>
-      ensureIn((flushingRun && run) || waiting.get(collectionPath) || current, collectionPath),
+      ensureIn(
+        (flushingRun && run) ||
+          (held && !current.copied.has(collectionPath) && current) ||
+          waiting.get(collectionPath) ||
+          current,
+        collectionPath,
+      ),
     ensureForRun: (collectionPath) => ensureIn(run ?? current, collectionPath),
     endRun(): void {
       if (current === run) current = momento('run')
@@ -118,6 +128,9 @@ export function createSessionBackup(deps: {
     },
     inRunFlush(active: boolean): void {
       flushingRun = active
+    },
+    hold(on: boolean): void {
+      held = on
     },
     failed: () => failures,
   }

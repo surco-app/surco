@@ -86,6 +86,7 @@ function setup(world: Partial<World> = {}, saved: { text: string | null } = { te
   const hold = vi.fn<(on: boolean) => void>()
   const applyQuietly = vi.fn()
   const begin = vi.fn<TransferRunDeps['moments']['begin']>()
+  const momentHold = vi.fn<TransferRunDeps['moments']['hold']>()
   const restore = vi.fn<TransferRunDeps['restore']>(async () => ({ ok: true }))
   let ids = 0
   let made = 0
@@ -118,7 +119,7 @@ function setup(world: Partial<World> = {}, saved: { text: string | null } = { te
       applyQuietly,
       hold,
     }),
-    moments: { begin },
+    moments: { begin, hold: momentHold },
     isRunning: async () => w.running,
     tracksIn: async (_program, paths) => ({
       found: new Map(
@@ -200,6 +201,7 @@ function setup(world: Partial<World> = {}, saved: { text: string | null } = { te
     apply,
     batch,
     dropMany,
+    momentHold,
   }
 }
 
@@ -235,6 +237,20 @@ describe('createTransferRunner', () => {
     })
     expect(applyQuietly).toHaveBeenCalled()
     expect(events).toEqual([{ phase: 'writing', to: 'rekordbox', tracks: 2 }])
+  })
+
+  // A playlist edit while the transfer waits writes its ops too, and must not do it under the
+  // old copy of a loose moment.
+  it('holds its moment from the start until it ends, so its first write takes its own copy', async () => {
+    const { runner, momentHold, begin } = setup({ running: true })
+    await runner.start(plan(), 'rekordbox')
+    expect(begin).toHaveBeenCalledWith('transfer', ['rekordbox'])
+    expect(momentHold.mock.calls).toEqual([[['rekordbox'], true]])
+    await runner.undo()
+    expect(momentHold.mock.calls).toEqual([
+      [['rekordbox'], true],
+      [['rekordbox'], false],
+    ])
   })
 
   it('adds through the libraryTrackOps shape, without rekordbox facts, in the other programs', async () => {

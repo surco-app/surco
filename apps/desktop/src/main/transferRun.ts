@@ -27,7 +27,10 @@ export interface TransferRunDeps {
     applyQuietly: () => void
     hold: (on: boolean) => void
   }
-  moments: { begin: (reason: CopyReason, programs?: readonly LibraryProgram[]) => void }
+  moments: {
+    begin: (reason: CopyReason, programs?: readonly LibraryProgram[]) => void
+    hold: (programs: readonly LibraryProgram[], on: boolean) => void
+  }
   isRunning: (program: DjProgram) => Promise<boolean>
   tracksIn: (program: DjProgram, paths: string[]) => Promise<TracksIn>
   cues: Record<DjProgram, Pick<CueReader, 'trackCues'>>
@@ -151,11 +154,13 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     if (held) return
     deps.queue(to).hold(true)
     deps.moments.begin('transfer', [to])
+    deps.moments.hold([to], true)
     held = true
   }
   const release = (to: DjProgram): void => {
     if (!held) return
     deps.queue(to).hold(false)
+    deps.moments.hold([to], false)
     held = false
   }
   let turns: Promise<unknown> = Promise.resolve()

@@ -54,7 +54,7 @@ function setup() {
         applyQuietly: () => {},
         hold: () => {},
       }),
-      moments: { begin: () => {} },
+      moments: { begin: () => {}, hold: () => {} },
       isRunning: async () => true,
       store: { read: () => null, write: () => {} },
       copies: async () => [],
