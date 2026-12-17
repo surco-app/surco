@@ -683,9 +683,12 @@ describe('createTransferRunner', () => {
     expect(queued).toEqual([])
   })
 
-  it('goes on with a transfer when a discard comes after part of pass 1 was written', async () => {
+  it('ends a transfer discarded after part of pass 1 was written, and keeps it undoable', async () => {
     const saved = { text: null as string | null }
-    const { runner, queued, events } = setup({ copies: [copyAt('first', 2000)] }, saved)
+    const { runner, queued, events, enqueued, restore } = setup(
+      { copies: [copyAt('first', 2000)] },
+      saved,
+    )
     await runner.start(plan(), 'rekordbox')
     const [written, ...rest] = queued.splice(0)
     queued.push(...rest)
@@ -698,20 +701,49 @@ describe('createTransferRunner', () => {
       outcomes: [{ id: written.id, applied: true, notices: [] }],
     })
     await runner.discarded('rekordbox', queued.splice(0))
-    expect(events).not.toContainEqual({ phase: 'failed', reason: 'discarded' })
-    expect(events.at(-1)).toMatchObject({ phase: 'done', refused: ['/m/a.mp3'] })
+    expect(events.at(-1)).toEqual({ phase: 'failed', reason: 'discarded', wrote: true })
+    expect(enqueued).toHaveLength(1)
     expect(JSON.parse(saved.text ?? '{}').run).toBeNull()
+    await expect(runner.undo()).resolves.toEqual({ ok: true })
+    expect(restore).toHaveBeenCalledWith('rekordbox', 'first')
   })
 
   // A batch under way may have written some of what the discard took.
-  it('goes on with a transfer discarded while a batch was being written', async () => {
+  it('ends a transfer discarded while a batch was being written, as one that may have written', async () => {
     const saved = { text: null as string | null }
     const { runner, queued, events, batch } = setup({}, saved)
     await runner.start(plan(), 'rekordbox')
     batch.busy = true
     await runner.discarded('rekordbox', queued.splice(0))
-    expect(events).not.toContainEqual({ phase: 'failed', reason: 'discarded' })
-    expect(JSON.parse(saved.text ?? '{}').run).not.toBeNull()
+    expect(events.at(-1)).toEqual({ phase: 'failed', reason: 'discarded', wrote: true })
+    expect(JSON.parse(saved.text ?? '{}').run).toBeNull()
+  })
+
+  // The DJ threw away what waited, or put a copy back: building on what is left would make
+  // playlists in a library the DJ just restored.
+  it('ends a transfer whose pass 2 the DJ discarded, so nothing more is queued', async () => {
+    const { runner, queued, events, enqueued, apply } = setup({ copies: [copyAt('first', 2000)] })
+    await runner.start(
+      plan({ playlists: [{ path: ['Peak'], tracks: ['/m/a.mp3'], replaces: false }] }),
+      'rekordbox',
+    )
+    await apply('rekordbox')
+    expect(enqueued).toHaveLength(2)
+    await runner.discarded('rekordbox', queued.splice(0))
+    expect(events.at(-1)).toEqual({ phase: 'failed', reason: 'discarded', wrote: true })
+    expect(enqueued).toHaveLength(2)
+    expect(runner.running()).toBe(false)
+  })
+
+  it('ends a transfer whose program was restored while it had nothing queued', async () => {
+    const { runner, queued, events } = setup({ copies: [copyAt('first', 2000)] })
+    await runner.start(plan(), 'rekordbox')
+    await runner.cleared('traktor')
+    expect(events).not.toContainEqual(expect.objectContaining({ phase: 'failed' }))
+    await runner.cleared('rekordbox')
+    expect(events.at(-1)).toMatchObject({ phase: 'failed', reason: 'discarded' })
+    expect(queued).toEqual([])
+    expect(runner.running()).toBe(false)
   })
 
   it('ignores a discard of another program or of ops that are not its own', async () => {

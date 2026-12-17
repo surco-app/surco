@@ -865,8 +865,12 @@ const queueSettled: ProgramQueueDeps['settled'] = (program, result) => {
     log.warn(`hand-saved grids could not be taken as reviewed: ${String(err)}`),
   )
 }
+// The DJ's discard and a restore from Copias both end here, even with nothing queued.
 const queueDiscarded = (program: CueProgram): void => {
   queueChecks.discarded(program)
+  transferRunner
+    ?.cleared(program)
+    .catch((err) => log.warn(`transfer did not hear a queue cleared: ${String(err)}`))
 }
 const programQueueDeps: ProgramQueueDeps = {
   broadcast,

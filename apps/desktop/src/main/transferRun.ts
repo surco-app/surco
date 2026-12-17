@@ -57,6 +57,9 @@ export interface TransferRunner {
   discarded(program: DjProgram, ops: QueueOp[]): Promise<void>
   // An op the DJ took out of a program's queue on its own, as programQueue's dropped hears it.
   dropped(program: DjProgram, op: QueueOp): Promise<void>
+  // The DJ discarded a program's queue or put back one of its copies, even with none of the
+  // transfer's ops waiting at that moment.
+  cleared(program: DjProgram): Promise<void>
 }
 
 type Role =
@@ -375,18 +378,24 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     deps.emit({ phase: 'failed', reason: 'discarded' })
   }
 
-  // Read when the ops leave: a batch being written then may have written some of them, so the
-  // run goes on and its outcomes tell.
+  // Read when the ops leave: a batch being written then may have written some of them. An op
+  // taken out on its own lets the run go on and its outcomes tell; a discard or a restore ends
+  // the run, since what comes next would be built on a library the DJ just put back.
   const left = (program: DjProgram, ops: QueueOp[], discard: boolean): Promise<void> => {
     const writing = deps.queue(program).busy()
     return turn(async () => {
       const r = run
-      if (!r || program !== r.to || writing) return
+      if (!r || program !== r.to) return
       const ids = ops.map((op) => op.id).filter((id) => r.ops[id])
       if (ids.length === 0) return
+      if (discard) {
+        goneFrom(r, ids)
+        // A discard takes the whole queue, so what of pass 1 still waits goes with it.
+        if (!writing && unwritten(r)) return abandon(r)
+        return fail(r, 'discarded', writing)
+      }
+      if (writing) return
       goneFrom(r, ids)
-      // A discard takes the whole queue, so what of pass 1 still waits goes with it.
-      if (discard && unwritten(r)) return abandon(r)
       await settle(r, [])
     })
   }
@@ -607,5 +616,10 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
       }),
     discarded: (program, ops) => left(program, ops, true),
     dropped: (program, op) => left(program, [op], false),
+    cleared: (program) =>
+      turn(async () => {
+        const r = run
+        if (r && program === r.to) await fail(r, 'discarded')
+      }),
   }
 }
