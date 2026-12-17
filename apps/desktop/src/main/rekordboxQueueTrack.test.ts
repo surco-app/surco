@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyMetadata } from '../shared/metadata'
+import { listCopies } from './libraryHistory'
+import { restoreCopy } from './libraryRestore'
 import type { ContentFacts } from './rekordboxContentAdd'
 import { openRekordboxDb, trackFinder } from './rekordboxDb'
 import { rekordboxMetaFrom } from './rekordboxMetadata'
@@ -13,6 +15,7 @@ import {
   writeRekordboxPlaylistFixture,
 } from './rekordboxPlaylistsFixture'
 import type { EditOp, TrackOp } from './rekordboxQueueOps'
+import { createSessionBackup } from './rekordboxSessionBackup'
 
 vi.mock('./rekordboxProcess', () => ({ isRekordboxRunning: vi.fn(async () => false) }))
 vi.mock('./rekordboxDb', async (importOriginal) => {
@@ -597,5 +600,112 @@ describe('track operations', () => {
       ],
     })
     expect(read(path, 'SELECT ID FROM djmdContent')).toHaveLength(before)
+  })
+})
+
+// One transaction over a transfer's thousands of ops held Surco still for over a second: a
+// batch bigger than one write goes in several, each whole, with the app running between them.
+describe('a batch bigger than one write', () => {
+  const tracks = async (count: number): Promise<TrackOp[]> => {
+    const ops: TrackOp[] = []
+    for (let i = 0; i < count; i++) {
+      const file = await newFile(`Chunk ${i}.wav`)
+      ops.push(op({ id: `t${i}`, path: file, facts: facts(file), add: true }))
+    }
+    return ops
+  }
+  const entries = (path: string) =>
+    read<{ ID: string }>(path, 'SELECT ID FROM djmdContent ORDER BY ID').map((r) => r.ID)
+
+  it('writes it in several, letting the app run between them, and applies every op', async () => {
+    const path = await collection()
+    const writes = vi.fn()
+    const pause = vi.fn(async () => {})
+    const result = await applyRekordboxBatch(path, await tracks(5), {
+      ...deps(),
+      perWrite: 2,
+      onWrite: writes,
+      pause,
+    })
+    expect(result.ok && result.outcomes.map((o) => o.applied)).toEqual([
+      true,
+      true,
+      true,
+      true,
+      true,
+    ])
+    expect(writes).toHaveBeenCalledTimes(3)
+    expect(pause).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps one write for a batch that fits in it', async () => {
+    const path = await collection()
+    const writes = vi.fn()
+    await applyRekordboxBatch(path, await tracks(2), { ...deps(), perWrite: 2, onWrite: writes })
+    expect(writes).toHaveBeenCalledTimes(1)
+  })
+
+  // What the earlier writes put in stays, so the queue must not write those ops twice, and
+  // Deshacer must still take the collection back to before the whole batch.
+  it('says which ops a failed later write leaves written, and the session copy puts the whole batch back', async () => {
+    const path = await collection()
+    const before = entries(path)
+    const session = createSessionBackup({})
+    let write = 0
+    const result = await applyRekordboxBatch(path, await tracks(4), {
+      ...deps(),
+      sessionBackup: (p: string) => session.ensure(p),
+      perWrite: 2,
+      onWrite: () => {
+        if (++write === 2) throw new Error('disk gone')
+      },
+    })
+    expect(result).toMatchObject({
+      ok: false,
+      reason: 'write-failed',
+      written: [
+        { id: 't0', applied: true },
+        { id: 't1', applied: true },
+      ],
+    })
+    expect(entries(path)).toHaveLength(before.length + 2)
+    const [copy] = await listCopies(path)
+    const restored = await restoreCopy(
+      { collectionPath: path, copyId: copy.id },
+      {
+        ensureClosed: async () => true,
+        isRunning: async () => false,
+        pendingLog: () => false,
+        discardQueue: () => {},
+        busy: () => false,
+        exclusive: (task) => task(),
+      },
+    )
+    expect(restored).toEqual({ ok: true })
+    expect(entries(path)).toEqual(before)
+  })
+
+  // Another of Surco's rekordbox writes may run between two writes of the batch; the next one
+  // is worked out on the collection as it then is, so that write is kept.
+  it('keeps what another write put in between two of its writes', async () => {
+    const path = await collection()
+    const ops = await tracks(4)
+    let paused = 0
+    const result = await applyRekordboxBatch(path, ops, {
+      ...deps(),
+      perWrite: 2,
+      pause: async () => {
+        if (++paused > 1) return
+        const db = openRekordboxDb(path)
+        if (!db) throw new Error('did not open')
+        try {
+          db.prepare("UPDATE djmdPlaylist SET Name = 'Renamed meanwhile' WHERE ID = '3000'").run()
+        } finally {
+          db.close()
+        }
+      },
+    })
+    expect(result.ok && result.outcomes.every((o) => o.applied)).toBe(true)
+    expect(named(path, 'Renamed meanwhile')).toHaveLength(1)
   })
 })

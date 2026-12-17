@@ -786,6 +786,38 @@ describe('createTransferRunner', () => {
     })
   })
 
+  // rekordbox writes a big batch in several: what the earlier writes put in has left the queue
+  // when a later one is refused, and is heard then.
+  it('hears what earlier writes put in when a later one waits for rekordbox, and counts it once the rest is written', async () => {
+    const { runner, queued, apply, events } = setup()
+    await runner.start(plan(), 'rekordbox')
+    const cues = queued.find((op) => op.kind === 'cues')
+    if (!cues) throw new Error('no cues op')
+    queued.splice(queued.indexOf(cues), 1)
+    await runner.settled('rekordbox', {
+      status: 'refused',
+      reason: 'rekordbox-running',
+      outcomes: [{ id: cues.id, applied: true, notices: [] }],
+    })
+    await apply('rekordbox')
+    await apply('rekordbox')
+    expect(events.at(-1)).toMatchObject({ phase: 'done', failed: [], tracks: 2 })
+  })
+
+  it('offers Deshacer when a later write of the batch fails after earlier ones wrote', async () => {
+    const { runner, queued, events } = setup()
+    await runner.start(plan(), 'rekordbox')
+    const track = queued.find((op) => op.kind === 'track')
+    if (!track) throw new Error('no track op')
+    queued.splice(queued.indexOf(track), 1)
+    await runner.settled('rekordbox', {
+      status: 'refused',
+      reason: 'write-failed',
+      outcomes: [{ id: track.id, applied: true, notices: [] }],
+    })
+    expect(events.at(-1)).toEqual({ phase: 'failed', reason: 'write-failed', wrote: true })
+  })
+
   // Held after a failure, the DJ's own writes would get no copy of their own.
   it('lets go of the queue when the queue could not write', async () => {
     const { runner, hold, begin } = setup()

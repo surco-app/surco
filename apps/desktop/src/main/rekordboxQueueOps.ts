@@ -125,7 +125,8 @@ export interface OpOutcome {
 
 export type BatchResult =
   | { ok: true; wrote: boolean; outcomes: OpOutcome[] }
-  | { ok: false; reason: RekordboxEditRefusal }
+  // written: what earlier writes of a batch split in several put in before this one failed.
+  | { ok: false; reason: RekordboxEditRefusal; written?: OpOutcome[] }
 
 const EDIT_RANK: Record<RekordboxPlaylistEdit['kind'], number> = {
   create: -1,

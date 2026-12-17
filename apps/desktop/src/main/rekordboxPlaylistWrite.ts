@@ -122,6 +122,8 @@ export interface PlaylistWriteDeps extends FindOptions {
   now?: () => Date
   // Seams for the tests to fail the write after it has really changed something.
   onWrite?: () => void
+  // How much one write takes; overridable so tests need no thousands of files.
+  perWrite?: number
   onRollback?: () => void
   writeXml?: (path: string, text: string) => Promise<void>
   stillQueued?: (id: string) => boolean
@@ -916,7 +918,51 @@ function needsNode(planned: Planned): boolean {
   return planned.op.edit.kind === 'create'
 }
 
+// Measured at 8.000 tracks: a write takes about 0,11 ms per new track, 0,17 ms per cue save
+// and 13 ms per playlist of 300, so 400 keeps each write under 100 ms of the main process.
+const PER_WRITE = 400
+
+// What an op weighs in a write: one row, and one more per track a playlist edit links.
+const weightOf = (op: QueueOp): number =>
+  1 + (op.kind === 'edit' && 'tracks' in op.edit ? (op.edit.tracks?.length ?? 0) : 0)
+
+// The write is one synchronous SQLite transaction: over a transfer's thousands of ops it held
+// Surco still for over a second. A bigger batch goes in several writes, each whole and each
+// with every guard of its own, and the app runs between them; another of Surco's rekordbox
+// writes may land there, and the next write is worked out on the collection as it then is. A
+// write that fails keeps what the earlier ones put in, and says so, for the queue to take
+// those ops out; the session copy taken before the first still puts the whole batch back.
 export async function applyRekordboxBatch(
+  collectionPath: string,
+  ops: QueueOp[],
+  deps: PlaylistWriteDeps,
+): Promise<BatchResult> {
+  const limit = deps.perWrite ?? PER_WRITE
+  const parts: QueueOp[][] = [[]]
+  let weight = 0
+  for (const op of ops) {
+    const w = weightOf(op)
+    if (weight > 0 && weight + w > limit) {
+      parts.push([])
+      weight = 0
+    }
+    parts[parts.length - 1].push(op)
+    weight += w
+  }
+  if (parts.length === 1) return applyRekordboxWrite(collectionPath, ops, deps)
+  const outcomes: OpOutcome[] = []
+  let wrote = false
+  for (const [i, part] of parts.entries()) {
+    if (i > 0) await (deps.pause ?? nextTurn)()
+    const result = await applyRekordboxWrite(collectionPath, part, deps)
+    if (!result.ok) return outcomes.length > 0 ? { ...result, written: outcomes } : result
+    outcomes.push(...result.outcomes)
+    wrote ||= result.wrote
+  }
+  return { ok: true, wrote, outcomes }
+}
+
+async function applyRekordboxWrite(
   collectionPath: string,
   ops: QueueOp[],
   deps: PlaylistWriteDeps,

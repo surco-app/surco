@@ -99,7 +99,8 @@ export interface QueueDeps<R extends QueuedRepoint = RekordboxRepoint> {
 export type QueueApply =
   | { status: 'empty' }
   // quiet: the batch held only Surco's own analyses, a write the DJ did not ask for.
-  | { status: 'refused'; reason: RekordboxEditRefusal; quiet?: true }
+  // outcomes: what earlier writes of a batch split in several put in before it was refused.
+  | { status: 'refused'; reason: RekordboxEditRefusal; quiet?: true; outcomes?: OpOutcome[] }
   | {
       status: 'applied'
       tracks: number
@@ -528,7 +529,12 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
         q.halted = true
         save()
       }
-      return refused(result.reason)
+      if (!result.written?.length) return refused(result.reason)
+      const written = new Set(result.written.map((o) => o.id))
+      q.ops = q.ops.filter((o) => !written.has(o.id))
+      opsChanged(q)
+      save()
+      return { status: 'refused', reason: result.reason, outcomes: result.written }
     }
     const kept = result.outcomes.filter((o) => queued(o.id))
     const given = new Set(ops.map((o) => o.id))

@@ -571,6 +571,16 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
 
   // Ops that left the queue without an outcome were discarded, or written while Surco was
   // not there to hear it; either way nothing tells they landed.
+  const hearWritten = (r: Run, outcomes: OpOutcome[]): void => {
+    for (const outcome of outcomes) {
+      const role = r.ops[outcome.id]
+      if (!role) continue
+      record(r, role, outcome)
+      delete r.ops[outcome.id]
+    }
+    save(r)
+  }
+
   const settle = async (r: Run, outcomes: OpOutcome[]): Promise<void> => {
     goneFrom(
       r,
@@ -584,13 +594,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     )
     const byId = new Map(outcomes.map((o) => [o.id, o]))
     if (Object.keys(r.ops).some((id) => queued.has(id) && !byId.has(id))) {
-      for (const [id, outcome] of byId) {
-        const role = r.ops[id]
-        if (!role) continue
-        record(r, role, outcome)
-        delete r.ops[id]
-      }
-      save(r)
+      hearWritten(r, [...byId.values()])
       return
     }
     if (r.step === 0 && r.first?.length && unwritten(r)) return abandon(r)
@@ -719,6 +723,8 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
         if (result === 'threw' || result.status === 'applied' || !stillWaiting(result)) await pin(r)
         if (result === 'threw') return fail(r, 'write-failed', true)
         if (result.status === 'refused') {
+          // What earlier writes of a batch split in several put in has left the queue.
+          if (result.outcomes?.length) hearWritten(r, result.outcomes)
           if (!stillWaiting(result)) await fail(r, result.reason, result.reason === 'write-unknown')
           return
         }

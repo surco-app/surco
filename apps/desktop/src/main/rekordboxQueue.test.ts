@@ -1,9 +1,9 @@
 import log from 'electron-log/main'
 import { describe, expect, it, vi } from 'vitest'
 import type { RekordboxQueueState } from '../shared/types'
-import type { ContentFacts } from './rekordboxContentAdd'
 import type { LibraryRepointResult } from './libraryRepointFlush'
 import { type RekordboxRepoint, stackRepoint } from './rekordboxBatch'
+import type { ContentFacts } from './rekordboxContentAdd'
 import { createRekordboxQueue, type QueueDeps, type QueueStore } from './rekordboxQueue'
 import { appliedNotice } from './rekordboxQueueIpc'
 import type {
@@ -166,6 +166,26 @@ describe('rekordbox queue', () => {
     await q.applyNew([rename], async () => false)
     expect(d.onChange.mock.lastCall?.[0].changes).toBe(1)
     expect(q.state().changes).toBe(1)
+  })
+
+  // A batch split in several writes can fail after some of them: what they put in must leave
+  // the queue, or the next try writes it again over itself, and the rest waits as before.
+  it('takes out what earlier writes of a failed batch put in, keeps the rest, and says what they did', async () => {
+    const d = deps({
+      applyBatch: vi.fn<QueueDeps['applyBatch']>(async () => ({
+        ok: false,
+        reason: 'write-failed',
+        written: [{ id: 'a', applied: true, notices: [] }],
+      })),
+    })
+    const q = createRekordboxQueue(d)
+    q.enqueue([track('a', '/m/a.wav'), track('b', '/m/b.wav')])
+    expect(await q.apply(closed)).toEqual({
+      status: 'refused',
+      reason: 'write-failed',
+      outcomes: [{ id: 'a', applied: true, notices: [] }],
+    })
+    expect(q.queuedOps().map((op) => op.id)).toEqual(['b'])
   })
 
   it('keeps showing what already waited while a new change is written', async () => {
