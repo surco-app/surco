@@ -3648,7 +3648,8 @@ con menos diferencias (`learnFlowFromTrack`, `shared/learnFlow.ts:383`; `flowFro
 `lib/cueExample.ts:104`). Solo probado en tests (`learnFlowFromTrack.test.ts`).
 
 **Botón del flujo en el editor de cues.** Tiene el mismo ancho sea cual sea el flujo elegido; un
-nombre que no cabe acaba en puntos suspensivos y el tooltip y el nombre accesible lo dicen entero,
+nombre que no cabe acaba en puntos suspensivos y el nombre accesible lo dice entero, y el tooltip
+también, solo cuando el botón lo corta,
 y la lista abierta siempre enseña los nombres enteros (`cues-flow-box`, `FLOW_PICKER_ROOM`,
 `components/flowPickerRoom.ts`). Plegado, cada idioma le da lo que dejan en su línea su «Auto
 marcar» y su «Cuadrar» en el panel de una ventana de 1.280 px (unos 413 px de cabecera), que son 127 px

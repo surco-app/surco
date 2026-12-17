@@ -1567,6 +1567,7 @@ function Editing({
   const editorRef = useRef<HTMLFieldSetElement>(null)
   const keysId = useId()
   const focusEditor = useCallback(() => editorRef.current?.focus(), [])
+  const flowNameRef = useRef<HTMLSpanElement>(null)
   // The editor column is rebuilt for every track, so an editor that leaves with the focus hands
   // it to the one mounted next: Space keeps playing the cue preview, not the mini-player.
   // Leaving is read before the node is gone. Taking waits for the column to place its scroll,
@@ -3046,9 +3047,11 @@ function Editing({
   // One width whatever the flow is called, set by the language and the panel (FLOW_PICKER_ROOM):
   // as wide as its name, picking another wrapped Auto mark or Cuadrar onto another line and
   // moved the wave 40 px.
+  // Its tooltip says the name only where the button cuts it.
   const pickedFlow = flowOptions.find((o) => o.value === (manual ? MANUAL_CUE_FLOW : shownFlow))
   const flowPicker = (room: string, full: boolean) => (
     <span
+      ref={flowNameRef}
       data-testid="cues-flow-box"
       style={
         full
@@ -3057,7 +3060,15 @@ function Editing({
       }
       className={`relative flex shrink-0 ${room}`}
     >
-      {pickedFlow && <Tooltip label={pickedFlow.label} />}
+      {pickedFlow && (
+        <Tooltip
+          label={pickedFlow.label}
+          showIf={() => {
+            const name = flowNameRef.current?.querySelector('[data-testid="cues-flow-label"]')
+            return !!name && name.scrollWidth > name.clientWidth
+          }}
+        />
+      )}
       <Select
         testid="cues-flow"
         fullWidth

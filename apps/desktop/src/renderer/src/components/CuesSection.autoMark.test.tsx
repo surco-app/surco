@@ -374,6 +374,21 @@ describe('Auto marcar', () => {
     expect(screen.getByTestId('cues-flow')).toHaveAccessibleName('Flow: One cue at 32')
   })
 
+  // The name is said again only where the button cuts it: a tooltip over a name read whole
+  // is noise.
+  it('names the flow in a tooltip only when its button cuts the name', async () => {
+    setup()
+    await ready()
+    fireEvent.click(screen.getByTestId('cues-flow'))
+    fireEvent.click(screen.getByTestId('cues-flow-option-one-at-32'))
+    const box = screen.getByTestId('cues-flow-box')
+    expect(hoverTooltip(box)).toBeNull()
+    const label = screen.getByTestId('cues-flow-label')
+    Object.defineProperty(label, 'scrollWidth', { configurable: true, value: 120 })
+    Object.defineProperty(label, 'clientWidth', { configurable: true, value: 40 })
+    expect(hoverTooltip(box)).toBe('One cue at 32')
+  })
+
   // Each language gets the room its own Auto marcar and Cuadrar leave on the folded line, not
   // the room Catalan's long word leaves, so Spanish shows more of a flow's name than Catalan.
   it('sizes the folded flow picker by the language, not by the widest one', async () => {

@@ -367,6 +367,7 @@ export function Select({
         {lead && <span className="shrink-0 text-fg-dim">{lead}</span>}
         {(selected?.short ?? selected?.label) && (
           <span
+            data-testid={`${testid}-label`}
             data-align={plain ? 'center' : 'left'}
             className={`min-w-0 flex-1 truncate data-[align=center]:text-center data-[align=left]:text-left ${lead ? 'font-semibold text-fg' : ''} ${labelClass}`}
           >
