@@ -962,6 +962,16 @@ function writeOp(
   if (planned.op.kind === 'cues') {
     applyCueChanges(db, planned.op.contentId, planned.cues as CueChangeSet, { now })
     if (planned.grid) applyGridBpm(db, planned.op.contentId, planned.grid.bpm, { now })
+    // rekordbox reads a track's length off the file when it imports it and never again: the
+    // analysis now on today's audio takes the row's length with it, in whole seconds as a
+    // repoint writes it.
+    const spanMs = planned.waves && waveSpanMs(planned.waves)
+    if (spanMs) {
+      const stamp = rekordboxStamp(now)
+      db.prepare(
+        'UPDATE djmdContent SET Length = ?, rb_local_usn = ?, updated_at = ? WHERE ID = ?',
+      ).run(Math.floor(spanMs / 1000), takeLocalUsn(db, stamp), stamp, planned.op.contentId)
+    }
     return { id: planned.op.id, applied: true, notices: planned.op.notices ?? [] }
   }
   return writeEdit(db, draft, planned, now)

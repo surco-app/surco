@@ -228,6 +228,22 @@ describe("saving a relocated track writes today's waveform with it", () => {
     expect(Math.abs((colorWaveSpanMs(readFileSync(files.ext)) ?? 0) - TODAY_MS)).toBeLessThan(7)
   })
 
+  // rekordbox reads a track's length off the file when it imports it and never again; the
+  // relocated save puts the analysis on today's audio, so the row's length goes with it.
+  it("gives the row today's length in whole seconds, as a repoint does", async () => {
+    const { path } = await collection()
+    await applyRekordboxBatch(path, [op()], deps({ waves: vi.fn(async () => todayWaves(130_400)) }))
+    const db = openRekordboxDb(path, { readonly: true })
+    if (!db) throw new Error('no collection')
+    try {
+      expect(db.prepare(`SELECT Length FROM djmdContent WHERE ID = '103'`).get()).toEqual({
+        Length: 130,
+      })
+    } finally {
+      db.close()
+    }
+  })
+
   it('writes the waveform of a relocated save that brings no grid', async () => {
     const { path, files } = await collection()
     const result = await applyRekordboxBatch(path, [op()], deps())
