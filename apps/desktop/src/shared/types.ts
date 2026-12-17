@@ -1,4 +1,4 @@
-import type { OtherAudioPiece } from './analysisShift'
+import type { OtherAudioFormat, OtherAudioPiece } from './analysisShift'
 import type { BackupPolicy } from './backupPolicy'
 import type { CueFlow, FlowPhrase, PhraseSection } from './cueFlows'
 import type { CueGridTolerance } from './cueGrid'
@@ -2171,6 +2171,10 @@ export interface TrackCues {
   // file is as Surco decoded it. Apart, the analysis is of another audio (otherAudio.ts).
   analysisMs?: number
   fileMs?: number
+  // Each format sits its own few frames apart from its analysis (analysisShift.ts). It is the
+  // format only as far as this read's verdict needs it: an ALAC whose lengths both bands judge
+  // alike reads 'aac'. Not to be held against the lengths of another read.
+  format?: OtherAudioFormat
   fingerprint: string
   gridFingerprint: string
   clockLeadMs?: number | null

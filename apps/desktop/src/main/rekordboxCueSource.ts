@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import type { GridFit } from '../shared/gridEdit'
 import type { AudioLengths } from '../shared/otherAudio'
 import type { LiveCues } from '../shared/types'
+import { analysisShiftOf, fileFormatOf } from './analysisShiftMeasure'
 import { type BeatGridFit, provisionalGrid, REKORDBOX_BEAT_AFTER_RISE_MS } from './beatGrid'
 import type { CueQueue, CueSource } from './cueSource'
 import { CUE_WAVE_FINE_PER_SECOND } from './cueWaveFine'
@@ -9,6 +10,7 @@ import { shiftedWords } from './cueWords'
 import { backupOf } from './libraryBackups'
 import { rekordboxShareDir } from './rekordboxArtwork'
 import {
+  analysisExtPath,
   analysisSpanMs,
   cueFingerprint,
   heardStoredGrid,
@@ -28,7 +30,7 @@ export function rekordboxCueSource(host: {
   applyQuietly: () => void
   beatGrid: (file: string, priority?: 'high' | 'low') => Promise<BeatGridFit | null>
   gridAudit: GridAuditOf
-  words: (file: string, priority?: 'high' | 'low') => Promise<Uint16Array | null>
+  words: (file: string, priority?: 'high' | 'low' | 'renew') => Promise<Uint16Array | null>
   fine?: (file: string) => Promise<Uint8Array | null>
   fileMs?: (file: string) => Promise<number | null>
   ownAnalysed: (collection: string, contentId: string) => boolean | Promise<boolean>
@@ -98,7 +100,15 @@ export function rekordboxCueSource(host: {
       // hold the file against.
       const row = read.analysisMs !== undefined && host.fileMs ? await audioRowOf(contentId) : null
       const fileMs = row && host.fileMs ? await host.fileMs(row.FolderPath) : null
-      return { ...read, ...own, ...(fileMs ? { fileMs } : {}) }
+      const format = row
+        ? {
+            format: await fileFormatOf(row.FolderPath, {
+              analysisMs: read.analysisMs,
+              fileMs: fileMs ?? undefined,
+            }),
+          }
+        : {}
+      return { ...read, ...own, ...(fileMs ? { fileMs } : {}), ...format }
     },
     lengthsOf: async (contentIds) => {
       const path = host.collection()
@@ -168,6 +178,13 @@ export function rekordboxCueSource(host: {
         {},
         await keyOf(path),
       )
+    },
+    analysisShift: async (contentId, priority) => {
+      const row = await audioRowOf(contentId)
+      const ext = row && analysisExtPath(rekordboxShareDir(host.collection()), row.AnalysisDataPath)
+      if (!row || !ext) return null
+      const track = { file: row.FolderPath, ext, sampleRate: row.SampleRate || 44100 }
+      return analysisShiftOf(track, priority, host.words)
     },
     waveDetail: async (contentId) => {
       const path = host.collection()

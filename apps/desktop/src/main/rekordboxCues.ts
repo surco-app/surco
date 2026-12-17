@@ -122,6 +122,13 @@ function read(path: string): Buffer | null {
   return existsSync(path) ? readFileSync(path) : null
 }
 
+// The EXT beside a track's analysis, never one outside the share folder.
+export function analysisExtPath(shareDir: string, analysisPath: string | null): string | null {
+  if (!analysisPath) return null
+  const datPath = resolve(shareDir, `.${analysisPath}`)
+  return insideShare(shareDir, datPath) ? datPath.replace(/\.DAT$/, '.EXT') : null
+}
+
 // The length the analysis was made on, as readTrackCues gives it in analysisMs, read from the
 // EXT alone: a save checks it per track and must not parse grid, phrases and wave for it.
 export function analysisSpanMs(shareDir: string, analysisPath: string | null): number | null {

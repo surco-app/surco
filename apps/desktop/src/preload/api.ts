@@ -2,6 +2,7 @@
 // index.ts is declared `const api: Api`, so a wrapper whose signature drifts from
 // this contract fails the main-side build instead of surfacing as a runtime IPC
 // mismatch — and the renderer (via index.d.ts) reads the very same shape.
+import type { OtherAudioShift } from '../shared/analysisShift'
 import type { CachedBatchHit, PeekableAnalyses } from '../shared/audioIpcContract'
 import type { DropInput } from '../shared/autoCue'
 import type { CueProfile, CueProfileRead, TasteTrack } from '../shared/cueProfile'
@@ -103,6 +104,7 @@ export interface CuesApi {
   silentCues: (contentIds: string[]) => Promise<Record<string, number>>
   waveDetail: (contentId: string) => Promise<Uint16Array | null>
   waveFine: (contentId: string) => Promise<FineWave | null>
+  analysisShift: (contentId: string) => Promise<OtherAudioShift | null>
   dropInput: (contentId: string) => Promise<DropInput | null>
   twins: (file: string) => Promise<LibraryTracks>
   auditionLead: (contentId: string) => Promise<number>

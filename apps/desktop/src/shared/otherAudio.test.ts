@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { analysedOtherAudio, audioUnproven } from './otherAudio'
+import { analysedOtherAudio, audioUnproven, shiftedAudio } from './otherAudio'
 
 describe('analysedOtherAudio', () => {
   it('tells an analysis of the same recording at another speed, whose grid, wave and phrases sit on another timeline than the file that plays', () => {
@@ -49,5 +49,26 @@ describe('audioUnproven', () => {
     expect(audioUnproven({ analysisMs: 389_170, fileMs: 389_200 })).toBe(false)
     expect(audioUnproven({ fileMs: 411_340 })).toBe(false)
     expect(audioUnproven({})).toBe(false)
+  })
+})
+
+// A file edited after rekordbox analysed it can move its audio by a fraction of a second, far
+// under the coarse check, and the grid and cues land beside the beats all the same.
+describe('shiftedAudio', () => {
+  it('tells an AIFF whose analysis is 132 ms shorter than the file, as Music After Death was', () => {
+    expect(shiftedAudio({ analysisMs: 300_000, fileMs: 300_132, format: 'lossless' })).toBe(true)
+  })
+
+  it('takes an MP3 64 ms shorter than its analysis as its own: that is the codec delay rekordbox keeps', () => {
+    expect(shiftedAudio({ analysisMs: 300_064, fileMs: 300_000, format: 'mp3' })).toBe(false)
+  })
+
+  it('leaves to the coarse check an analysis of another audio altogether', () => {
+    expect(shiftedAudio({ analysisMs: 389_170, fileMs: 411_340, format: 'lossless' })).toBe(false)
+  })
+
+  it('tells nothing while the length of the file is not known', () => {
+    expect(shiftedAudio({ analysisMs: 300_000, format: 'lossless' })).toBe(false)
+    expect(shiftedAudio({ fileMs: 300_132, format: 'lossless' })).toBe(false)
   })
 })

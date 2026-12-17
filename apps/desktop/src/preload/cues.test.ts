@@ -26,6 +26,7 @@ describe('createCuesApi', () => {
     ['silentCues', 'cues:silentCues', [['103', '104']]],
     ['waveDetail', 'cues:waveDetail', ['engine:4']],
     ['waveFine', 'cues:waveFine', ['engine:4']],
+    ['analysisShift', 'cues:analysisShift', ['103']],
     ['dropInput', 'cues:dropInput', ['engine:4']],
     ['twins', 'cues:twins', ['/m/a.aiff']],
     ['auditionLead', 'cues:auditionLead', ['engine:4']],

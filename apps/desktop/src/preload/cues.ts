@@ -8,6 +8,7 @@ export function createCuesApi(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 'removeLi
     silentCues: (contentIds) => ipc.invoke('cues:silentCues', contentIds),
     waveDetail: (contentId) => ipc.invoke('cues:waveDetail', contentId),
     waveFine: (contentId) => ipc.invoke('cues:waveFine', contentId),
+    analysisShift: (contentId) => ipc.invoke('cues:analysisShift', contentId),
     dropInput: (contentId) => ipc.invoke('cues:dropInput', contentId),
     twins: (file) => ipc.invoke('cues:twins', file),
     auditionLead: (contentId) => ipc.invoke('cues:auditionLead', contentId),
