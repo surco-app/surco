@@ -251,26 +251,44 @@ describe('gridResultView', () => {
 // move past half a beat wrapped round: a 300 ms move at 130 BPM read «−162 ms».
 describe('gridMoveMs', () => {
   const BAR_130 = (4 * 60000) / 130
+  const SIX_MIN = 360000
 
   it('tells a move of a grid of one tempo by its anchors, however far within the bar', () => {
-    expect(gridMoveMs({ bpm: 130, anchorMs: 0 }, { bpm: 130, anchorMs: 300 })).toBeCloseTo(300)
-    expect(gridMoveMs({ bpm: 130, anchorMs: 300 }, { bpm: 130, anchorMs: 0 })).toBeCloseTo(-300)
+    expect(gridMoveMs({ bpm: 130, anchorMs: 0 }, { bpm: 130, anchorMs: 300 }, SIX_MIN)).toBeCloseTo(
+      300,
+    )
+    expect(gridMoveMs({ bpm: 130, anchorMs: 300 }, { bpm: 130, anchorMs: 0 }, SIX_MIN)).toBeCloseTo(
+      -300,
+    )
   })
 
   // The anchor is any downbeat of the grid: two downbeats bars apart are the same bar line.
   it('reads anchors on different bars as the same bar', () => {
     expect(
-      gridMoveMs({ bpm: 130, anchorMs: 0 }, { bpm: 130, anchorMs: 3 * BAR_130 + 300 }),
+      gridMoveMs({ bpm: 130, anchorMs: 0 }, { bpm: 130, anchorMs: 3 * BAR_130 + 300 }, SIX_MIN),
     ).toBeCloseTo(300)
+  })
+
+  // A fit keeps the tempo to a few decimals, so the figure never showed on a press when the
+  // tempos had to match exactly. It is one figure while the move at the first and the last beat
+  // differ by under a millisecond: 130.0001 drifts 0.3 ms over six minutes, 130.0017 drifts 4.7.
+  it('tells one figure for a tempo a fit changed by less than a millisecond over the track', () => {
+    expect(
+      gridMoveMs({ bpm: 130, anchorMs: 0 }, { bpm: 130.0001, anchorMs: 45 }, SIX_MIN),
+    ).toBeCloseTo(45, 0)
+    expect(
+      gridMoveMs({ bpm: 130, anchorMs: 0 }, { bpm: 130.0017, anchorMs: 45 }, SIX_MIN),
+    ).toBeNull()
   })
 
   // With another tempo or stretches the move differs along the track: no one figure is true.
   it('has no one figure where the tempo or the stretches differ', () => {
-    expect(gridMoveMs({ bpm: 130, anchorMs: 0 }, { bpm: 130.2, anchorMs: 300 })).toBeNull()
+    expect(gridMoveMs({ bpm: 130, anchorMs: 0 }, { bpm: 130.2, anchorMs: 300 }, SIX_MIN)).toBeNull()
     expect(
       gridMoveMs(
         { bpm: 130, anchorMs: 0 },
         { bpm: 130, anchorMs: 300, zones: [{ fromMs: 60000, bpm: 131, anchorMs: 60000 }] },
+        SIX_MIN,
       ),
     ).toBeNull()
   })

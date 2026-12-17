@@ -2419,7 +2419,11 @@ function Editing({
     const drawnAtPress = grid
     const verdict = await judgeOnScreen(was, next, gridFit.bpm, true)
     if (verdict?.kind !== 'adjusted') return
-    const before = { grid: was, beats: drawnAtPress, moveMs: gridMoveMs(was, next) }
+    const before = {
+      grid: was,
+      beats: drawnAtPress,
+      moveMs: gridMoveMs(was, next, read.durationMs),
+    }
     // Suggestions or a save that came while Surco measured are work in hand by now as much.
     const alone = aloneAtPress && aloneNow.current()
     // Drawn at once, so the save below writes the draft on screen and not one a render behind.

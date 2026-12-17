@@ -210,13 +210,24 @@ export function gridResultView(
   }
 }
 
-// How far Cuadrar moved a grid of one tempo that kept it, the one figure the wave tells. The
-// anchors are downbeats, so the move is read within a bar and a move of a beat or more keeps its
-// size and sign. With another tempo or stretches the move differs along the track: none.
-export function gridMoveMs(before: EditableGrid, after: EditableGrid): number | null {
+// How far Cuadrar moved a grid of one tempo, the one figure the wave tells. The anchors are
+// downbeats, so the move is read within a bar and a move of a beat or more keeps its size and
+// sign. A fit keeps the tempo to a few decimals, so the move is one figure while it changes by
+// under a millisecond from the first beat of the track to the last. With stretches, or a tempo
+// that drifts more, it differs along the track: none.
+export function gridMoveMs(
+  before: EditableGrid,
+  after: EditableGrid,
+  durationMs: number,
+): number | null {
   if ((before.zones?.length ?? 0) > 0 || (after.zones?.length ?? 0) > 0) return null
-  if (before.bpm !== after.bpm) return null
-  const bar = (4 * 60000) / after.bpm
-  const move = after.anchorMs - before.anchorMs
+  const was = 60000 / before.bpm
+  const now = 60000 / after.bpm
+  const moveAt = (beat: number) => after.anchorMs + beat * now - (before.anchorMs + beat * was)
+  const first = Math.ceil(-before.anchorMs / was)
+  const last = Math.floor((durationMs - before.anchorMs) / was)
+  if (Math.abs(moveAt(last) - moveAt(first)) >= 1) return null
+  const bar = 4 * now
+  const move = moveAt(first)
   return move - bar * Math.round(move / bar)
 }

@@ -1247,6 +1247,19 @@ describe('The grid before Cuadrar on the zoomed wave', () => {
     expect(shiftSaid()).toBe('+46 ms')
   })
 
+  // A fit keeps the tempo to a few decimals, and the figure never showed on a real press while
+  // it needed the very same tempo. 120.0001 moves the beats 0.3 ms over this track, 120.002
+  // nearly 7 ms: only the first is one figure.
+  it.each([
+    [120.0001, '+46 ms'],
+    [120.002, null],
+  ])('tells how far it moved a grid whose tempo the fit kept as %s', async (bpm, figure) => {
+    setup({ bpm, firstMs: 46 })
+    await adjusted()
+    expect(oldLines().length).toBeGreaterThan(0)
+    expect(shiftSaid()).toBe(figure)
+  })
+
   // On another track nothing of this one is drawn; back on it, the slot still says Cuadrar
   // adjusted this grid, and the grid it replaced comes back with it.
   it('goes on another track and comes back with the slot on this one', async () => {
