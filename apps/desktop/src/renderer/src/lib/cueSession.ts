@@ -69,6 +69,8 @@ const refusedSaves = new Set<string>()
 // which mounts anew once the open track reads as saved, and every editor waits for it. Told
 // only to the editors: the App listens to the drafts and would repaint for nothing.
 let savingAll = false
+// Bumped by every reset, so work begun in a session that is gone lands nothing in the new one.
+let generation = 0
 const savingAllListeners = new Set<() => void>()
 let marks: ReadonlyMap<string, AutoMark> = new Map()
 const answeredAutoMarks = new Set<string>()
@@ -293,6 +295,8 @@ export function keepSavingAll(running: boolean): void {
 
 export const savingAllNow = (): boolean => savingAll
 
+export const cueSessionGeneration = (): number => generation
+
 function subscribeSavingAll(listener: () => void): () => void {
   savingAllListeners.add(listener)
   return () => savingAllListeners.delete(listener)
@@ -458,6 +462,7 @@ export function resetCueSession(): void {
   for (const reset of resets) reset()
   drafts.clear()
   refusedSaves.clear()
+  generation++
   keepSavingAll(false)
   autoGridPressed.clear()
   autoFitted.clear()

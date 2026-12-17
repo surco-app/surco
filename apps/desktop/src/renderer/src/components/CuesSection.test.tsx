@@ -24,8 +24,10 @@ import {
   focusCue,
   keepDraft,
   keepGridAdjust,
+  keepSavingAll,
   keptDrafts,
   resetCueSession,
+  savingAllNow,
   undoGridAdjusts,
   unsavedCueTracks,
 } from '../lib/cueSession'
@@ -740,6 +742,34 @@ describe('CuesSection', () => {
     saveAll()
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
     expect(onSaved.mock.calls[0][0].map((x: { contentId: string }) => x.contentId)).toEqual(['103'])
+  })
+
+  // The session resets when the DJ points Surco at another collection, and a Save all of the
+  // old one still checking would put its refused drafts and its end into the new one.
+  it('lands nothing of a Save all in a session reset while it was checking', async () => {
+    keepUnopened(['104'])
+    let release = () => {}
+    const settle = vi.fn<Api['cues']['settle']>((id) =>
+      id === '104'
+        ? new Promise<void>((resolve) => {
+            release = resolve
+          })
+        : Promise.resolve(),
+    )
+    const { refuse } = setup(READ, null, undefined, {
+      cues: { ...liveCuesOfRead().cues, settle },
+    })
+    refuse('104')
+    await ready()
+    saveAll()
+    await waitFor(() => expect(settle).toHaveBeenCalledWith('104'))
+    act(() => resetCueSession())
+    act(() => keepSavingAll(true))
+    await act(async () => release())
+    await act(() => new Promise((r) => setTimeout(r, 20)))
+    expect([...unsavedCueTracks()]).toEqual([])
+    expect(keptDrafts()).toEqual([])
+    expect(savingAllNow()).toBe(true)
   })
 
   // Each check reads the whole track in the main process, rekordbox's database and analysis

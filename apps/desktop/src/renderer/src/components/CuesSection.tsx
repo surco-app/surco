@@ -137,6 +137,7 @@ import {
   autoMarkAnswered,
   autoMarkOf,
   cueDraftKey,
+  cueSessionGeneration,
   draftsToSave,
   forgetAutoMark,
   forgetDraft,
@@ -2484,6 +2485,9 @@ function Editing({
     }
     if (savingAllNow()) return
     const draft = finishGridJump()
+    // A session reset meanwhile, for another collection, gets none of this Save all's refused
+    // drafts nor its end, which would free a Save all of the new session.
+    const session = cueSessionGeneration()
     keepSavingAll(true)
     try {
       await forgetStaleDrafts(queryClient)
@@ -2515,7 +2519,7 @@ function Editing({
             left,
             storedBy(cueProgramOf(r.contentId)),
           ).catch(() => null)
-          if (taken !== false) return
+          if (taken !== false || cueSessionGeneration() !== session) return
           const shown = r.contentId === cue.contentId ? draft : kept.get(r.contentId)
           if (shown) keepRefused(r.contentId, shown, r)
         } catch (error) {
@@ -2523,7 +2527,7 @@ function Editing({
         }
       })
     } finally {
-      keepSavingAll(false)
+      if (cueSessionGeneration() === session) keepSavingAll(false)
     }
   }
   useEffect(() => {
