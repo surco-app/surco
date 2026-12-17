@@ -26,8 +26,9 @@ import { parseSeratoDatabase, type SeratoTrack } from './seratoDatabase'
 import {
   type SeratoTagField,
   seratoDatabaseHas,
+  seratoDatabasePaths,
   seratoFileType,
-  withSeratoTrackAdded,
+  seratoTrackEntry,
   withSeratoTrackFields,
 } from './seratoDatabaseWrite'
 import type { SeratoLibraryRoot } from './seratoLibrary'
@@ -442,6 +443,28 @@ export function seratoLibraryHas(
     (!!from && databaseHolds(read, roots, from))
 }
 
+const held = new WeakMap<
+  SeratoDraft,
+  Map<string, { rewrites: number; paths: Set<string> | null }>
+>()
+
+// The paths a database of the draft holds, read once while only appends change it: a transfer
+// adds thousands of tracks in one batch, and reading the whole database again for each one
+// froze Surco for most of a minute.
+function heldPaths(draft: SeratoDraft, database: string): Set<string> | null {
+  let files = held.get(draft)
+  if (!files) {
+    files = new Map()
+    held.set(draft, files)
+  }
+  const known = files.get(database)
+  if (known && known.rewrites === draft.rewrites(database)) return known.paths
+  const bytes = draft.read(database)
+  const paths = bytes && seratoDatabasePaths(bytes)
+  files.set(database, { rewrites: draft.rewrites(database), paths })
+  return paths
+}
+
 type Pick = { file: string } | { missing: 'other-volume' | 'playlist-gone' }
 
 function pickedCrate(
@@ -533,10 +556,10 @@ export function applySeratoTrack(
       })),
     }
   const database = root && join(root.dir, DATABASE)
-  const bytes = database && draft.read(database)
-  if (!root || !database || !bytes) return notAdded
+  if (!root || !database || !draft.exists(database)) return notAdded
   const path = seratoPathOn(op.path, root)
-  if (!seratoDatabaseHas(bytes, path) && (op.add || op.wanted.length > 0)) {
+  const paths = heldPaths(draft, database)
+  if (!paths?.has(path.normalize('NFC')) && (op.add || op.wanted.length > 0)) {
     if (op.from && databaseHolds((file) => draft.read(file), roots, op.from))
       return {
         id: op.id,
@@ -562,10 +585,10 @@ export function applySeratoTrack(
         ),
       }
     const type = seratoFileType(op.path)
-    const added =
-      op.meta &&
-      type &&
-      withSeratoTrackAdded(bytes, {
+    if (!op.meta || !type || !paths) return notAdded
+    draft.append(
+      database,
+      seratoTrackEntry({
         pfil: path,
         type,
         title: op.meta.title,
@@ -573,9 +596,9 @@ export function applySeratoTrack(
         album: op.meta.album,
         genre: op.meta.genre,
         addedAt: Math.floor(now.getTime() / 1000),
-      })
-    if (!added) return notAdded
-    draft.write(database, added)
+      }),
+    )
+    paths.add(path.normalize('NFC'))
   }
   if (op.wanted.length === 0 && op.known.length === 0)
     return { id: op.id, applied: true, notices: [] }

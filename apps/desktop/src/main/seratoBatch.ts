@@ -9,11 +9,15 @@ import {
 import { applySeratoCuesBatch } from './seratoCuesWrite'
 import { commitSeratoDraft, createSeratoDraft, type SeratoCommitDeps } from './seratoLibraryWrite'
 
+const OPS_PER_PAUSE = 100
+const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
+
 export async function applySeratoLibraryOps(
   ops: QueueOp[],
   deps: SeratoCommitDeps & {
     ensureClosed: () => Promise<boolean>
     stillQueued?: (id: string) => boolean
+    pause?: () => Promise<void>
   },
 ): Promise<BatchResult> {
   if (!(await deps.ensureClosed())) return { ok: false, reason: 'cancelled' }
@@ -23,7 +27,10 @@ export async function applySeratoLibraryOps(
   const now = new Date()
   const rank = (op: QueueOp): number => (op.kind === 'edit' ? -1 : opRank(op))
   let breaksLeftOut = 0
-  for (const op of [...ops].sort((a, b) => rank(a) - rank(b))) {
+  // The draft lives in memory and the commit refuses a file changed on disk meanwhile, so the
+  // rest of the app runs between groups of ops: a batch of thousands held Surco still.
+  for (const [i, op] of [...ops].sort((a, b) => rank(a) - rank(b)).entries()) {
+    if (i > 0 && i % OPS_PER_PAUSE === 0) await (deps.pause ?? nextTurn)()
     if (deps.stillQueued && !deps.stillQueued(op.id))
       outcomes.set(op.id, { id: op.id, applied: false, reason: 'cancelled', notices: [] })
     else if (op.kind === 'edit') {
