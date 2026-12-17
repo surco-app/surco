@@ -5,6 +5,8 @@ import { applyVirtualdjListOps } from './virtualdjListsWrite'
 import { applyVirtualdjTags, applyVirtualdjTrack } from './virtualdjTrackWrite'
 
 type Deps = VirtualdjCommitDeps & {
+  // Where the Mac mounts drives, for a drive with no VirtualDJ database yet.
+  volumes?: string
   ensureClosed: () => Promise<boolean>
   stillQueued?: (id: string) => boolean
   pause?: () => Promise<void>
@@ -28,7 +30,7 @@ export async function applyVirtualdjBatch(ops: QueueOp[], deps: Deps): Promise<B
   if (database.length > 0)
     first = await applyVirtualdjDraftOps(database, deps, (draft, op, roots) =>
       op.kind === 'track'
-        ? applyVirtualdjTrack(draft, op, roots)
+        ? applyVirtualdjTrack(draft, op, roots, deps.volumes)
         : op.kind === 'tags'
           ? applyVirtualdjTags(draft, op, roots)
           : applyVirtualdjCueOp(draft, op, roots),

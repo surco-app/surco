@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
+import { posix } from 'node:path'
 import log from 'electron-log/main'
 import type { LibraryRepointResult } from './libraryRepointFlush'
 import type { RekordboxRepoint } from './rekordboxBatch'
@@ -7,13 +8,19 @@ import type { SeratoTagField } from './seratoDatabaseWrite'
 import { songIn } from './virtualdjCuesWrite'
 import { parseVirtualdjDatabase } from './virtualdjDatabase'
 import {
+  virtualdjEmptyDatabase,
   virtualdjLengthWritable,
   virtualdjSongBlock,
   virtualdjTakesSongs,
   withVirtualdjSongMoved,
   withVirtualdjTags,
 } from './virtualdjDatabaseWrite'
-import { type VirtualdjRoot, virtualdjPathOf, virtualdjStoredPath } from './virtualdjLibrary'
+import {
+  isVirtualdjHome,
+  type VirtualdjRoot,
+  virtualdjPathOf,
+  virtualdjStoredPath,
+} from './virtualdjLibrary'
 import {
   commitVirtualdjDraft,
   createVirtualdjDraft,
@@ -154,10 +161,35 @@ function heldBy(draft: VirtualdjDraft, root: VirtualdjRoot): Held | null {
 const heldAnywhere = (draft: VirtualdjDraft, roots: VirtualdjRoot[], path: string): boolean =>
   roots.some((root) => heldBy(draft, root)?.keys.has(virtualdjPathKey(path)))
 
+// A Mac drive with no VirtualDJ database yet gets the one VirtualDJ would make there, in the
+// draft, so every track of the batch on that drive goes into it.
+function newDriveRoot(
+  draft: VirtualdjDraft,
+  path: string,
+  roots: VirtualdjRoot[],
+  volumes: string,
+): VirtualdjRoot | null {
+  const name = path.startsWith(`${volumes}/`) ? path.slice(volumes.length + 1).split('/')[0] : ''
+  const home = roots.find(isVirtualdjHome)
+  if (!name || !home || home.root !== '/') return null
+  const root: VirtualdjRoot = {
+    dir: posix.join(volumes, name, 'VirtualDJ'),
+    root: posix.join(volumes, name),
+  }
+  const file = virtualdjDatabaseOf(root)
+  if (draft.read(file) !== null) return root
+  const homeXml = draft.read(virtualdjDatabaseOf(home))
+  const empty = homeXml === null ? null : virtualdjEmptyDatabase(homeXml)
+  if (empty === null) return null
+  draft.write(file, empty)
+  return root
+}
+
 export function applyVirtualdjTrack(
   draft: VirtualdjDraft,
   op: TrackOp,
   roots: VirtualdjRoot[],
+  volumes = '/Volumes',
 ): OpOutcome {
   const done: OpOutcome = { id: op.id, applied: true, notices: [] }
   const notAdded: OpOutcome = {
@@ -177,7 +209,9 @@ export function applyVirtualdjTrack(
         playlist: target.name,
       })),
     }
-  const root = virtualdjRootFor(op.path, roots)
+  const found = virtualdjRootFor(op.path, roots)
+  const root =
+    found && found.root !== '/' ? found : (newDriveRoot(draft, op.path, roots, volumes) ?? found)
   const held = root && heldBy(draft, root)
   const size = sizeOf(op.path)
   if (!root || !held || !op.meta || size === null) return notAdded

@@ -60,6 +60,7 @@ function library() {
   const deps = {
     backupDir,
     roots,
+    volumes,
     virtualdjOpen: vi.fn(async () => open),
     ensureClosed: vi.fn(async () => !open),
   }
@@ -84,6 +85,7 @@ function library() {
   return {
     dir,
     deps,
+    volumes,
     track,
     drive,
     database,
@@ -236,6 +238,69 @@ describe('applyVirtualdjBatch with a converted track', () => {
     expect(readFileSync(join(volume, 'VirtualDJ', 'database.xml'), 'utf8')).toBe(
       `${driveXml.slice(0, driveXml.lastIndexOf(CLOSE))} <Song FilePath="E:/Musica/Plastic Dreams.flac" FileSize="4" Flag="268435456">\r\n  <Tags Author="Jaydee" Title="Plastic &amp; Dreams" Genre="House" Album="Plastic Dreams" />\r\n </Song>\r\n${CLOSE}`,
     )
+  })
+
+  // VirtualDJ keeps a drive's tracks in a database at the drive's root, made the first time it
+  // meets one there, never in the home one: an external drive or a NAS share with no
+  // VirtualDJ folder yet gets the database VirtualDJ would make (measured 11/11 on a NAS).
+  it('makes the database a drive with no VirtualDJ folder needs, as VirtualDJ does, and adds the track there', async () => {
+    const lib = library()
+    const volume = join(lib.volumes, 'Public')
+    mkdirSync(join(volume, 'Musica'), { recursive: true })
+    const file = join(volume, 'Musica', 'Plastic Dreams.flac')
+    writeFileSync(file, 'abcd')
+    const home = lib.database()
+    const result = await applyVirtualdjBatch([added(file)], lib.deps)
+    expect(result).toMatchObject({ ok: true, outcomes: [{ applied: true, notices: [] }] })
+    expect(lib.database()).toBe(home)
+    expect(readFileSync(join(volume, 'VirtualDJ', 'database.xml'), 'utf8')).toBe(
+      `<?xml version="1.0" encoding="UTF-8"?>\r\n<VirtualDJ_Database Version="2026">\r\n <Song FilePath="D:/Musica/Plastic Dreams.flac" FileSize="4" Flag="268435456">\r\n  <Tags Author="Jaydee" Title="Plastic &amp; Dreams" Genre="House" Album="Plastic Dreams" />\r\n </Song>\r\n${CLOSE}`,
+    )
+    expect(lib.roots().map((r) => r.root)).toContain(volume)
+  })
+
+  it('makes one database for every new track of a batch on the same new drive', async () => {
+    const lib = library()
+    const volume = join(lib.volumes, 'USB')
+    mkdirSync(volume)
+    const files = ['a.flac', 'b.flac'].map((name) => {
+      writeFileSync(join(volume, name), 'abc')
+      return join(volume, name)
+    })
+    const result = await applyVirtualdjBatch(
+      files.map((file, i) => added(file, { id: `op${i}` })),
+      lib.deps,
+    )
+    expect(result.ok && result.outcomes.every((o) => o.applied)).toBe(true)
+    expect(
+      parseVirtualdjDatabase(readFileSync(join(volume, 'VirtualDJ', 'database.xml'), 'utf8')).map(
+        (s) => s.path,
+      ),
+    ).toEqual(['D:/a.flac', 'D:/b.flac'])
+  })
+
+  // A database made for a write that did not land would leave a library of nothing behind.
+  it('takes away the database it made when the write cannot land', async () => {
+    const lib = library()
+    const volume = join(lib.volumes, 'USB')
+    mkdirSync(volume)
+    const file = join(volume, 'a.flac')
+    writeFileSync(file, 'abc')
+    let calls = 0
+    const result = await applyVirtualdjBatch([added(file)], {
+      ...lib.deps,
+      virtualdjOpen: vi.fn(async () => ++calls > 1),
+    })
+    expect(result).toMatchObject({ ok: false, reason: 'cancelled' })
+    expect(existsSync(join(volume, 'VirtualDJ', 'database.xml'))).toBe(false)
+  })
+
+  it('adds a track on the boot disk to the home database, never to one of its own', async () => {
+    const lib = library()
+    const file = lib.track('Plastic Dreams.flac')
+    await applyVirtualdjBatch([added(file)], lib.deps)
+    expect(parseVirtualdjDatabase(lib.database()).at(-1)?.path).toBe(file)
+    expect(readdirSync(lib.volumes)).toEqual([])
   })
 
   it('keeps a track whose source VirtualDJ still plays out of the database and of the picked lists', async () => {
