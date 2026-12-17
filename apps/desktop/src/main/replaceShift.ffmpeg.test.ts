@@ -2,6 +2,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import { copyFileSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import log from 'electron-log/main'
 import ffmpegStatic from 'ffmpeg-static'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 
@@ -346,6 +347,27 @@ describe('measureDuplicatePair', () => {
     expect(measure.shift).toEqual({ moved: 0 })
     expect(runInWorker).not.toHaveBeenCalled()
   }, 30_000)
+
+  // The To review entry keeps only the shift: an investigation of cues that landed off later
+  // needs the log to tell a measured move, another master and a byte-identical pair apart.
+  it('logs both paths and what it decided for the pair', async () => {
+    const info = vi.spyOn(log, 'info').mockImplementation(() => {})
+    try {
+      await measureDuplicatePair({ from: mp3, to: flac })
+      const twin = join(dir, 'logged-twin.flac')
+      copyFileSync(flac, twin)
+      await measureDuplicatePair({ from: twin, to: flac })
+      const lines = info.mock.calls.map(([line]) => String(line))
+      const measured = lines.find((l) => l.startsWith('duplicate pair measure') && l.includes(mp3))
+      expect(measured).toMatch(/"moved":-?[01]\b/)
+      expect(measured).toContain(`to=${JSON.stringify(flac)}`)
+      expect(lines).toContain(
+        `duplicate pair measure: from=${JSON.stringify(twin)} to=${JSON.stringify(flac)} result=identical`,
+      )
+    } finally {
+      info.mockRestore()
+    }
+  })
 
   // The same size alone proves nothing: a WAV of another take has exactly the same length.
   it('measures a copy of the same size whose bytes differ', async () => {
