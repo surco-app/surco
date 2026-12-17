@@ -380,6 +380,26 @@ describe('relocatedGrid', () => {
     },
   )
 
+  it('lets the music after a backward jump keep its shift when a zone of the grid starts just before the jump', () => {
+    const zoned = { ...grid, zones: [{ fromMs: 158900, bpm: 140, anchorMs: 158900 }] }
+    const cut = [
+      { fromMs: 0, shiftMs: 75 },
+      { fromMs: 159000, shiftMs: -500 },
+    ]
+    const now = gridBeats(relocatedGrid(zoned, cut), 240000).map((b) => b.ms)
+    for (const b of gridBeats(zoned, 240000)
+      .map((x) => x.ms)
+      .filter((ms) => ms >= 159000)) {
+      expect(now.filter((n) => Math.abs(n - (b - 500)) < 1e-6)).toHaveLength(1)
+    }
+  })
+
+  it('keeps one zone where the grid already had one right after the jump, so toggling it off leaves none behind', () => {
+    const zoned = { ...grid, zones: [{ fromMs: 159100, bpm: 140, anchorMs: 159100 }] }
+    const moved = relocatedGrid(zoned, pieces)
+    expect(moved.zones?.map((z) => [z.fromMs, z.bpm, z.anchorMs])).toEqual([[159170, 140, 159170]])
+  })
+
   it('moves a zone the grid already had with the piece it starts in, keeping its tempo', () => {
     const zoned = { ...grid, zones: [{ fromMs: 200200, bpm: 150, anchorMs: 200200 }] }
     const moved = relocatedGrid(zoned, pieces)

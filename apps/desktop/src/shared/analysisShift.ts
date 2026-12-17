@@ -294,21 +294,33 @@ export function shiftAt(ms: number, pieces: OtherAudioPiece[]): number {
 // tempo that starts on the first beat after it, so the beats either side keep their bar count:
 // the zone before still ends half a beat before that one.
 export function relocatedGrid(grid: EditableGrid, pieces: OtherAudioPiece[]): EditableGrid {
-  const moved = (zone: GridZone, shiftMs: number): GridZone => ({
+  const periodOf = (zone: { bpm: number }): number => 60000 / zone.bpm
+  const pieceOf = (ms: number): number => pieces.findLastIndex((p) => p.fromMs <= ms)
+  const moved = (zone: GridZone, piece: number): GridZone => ({
     ...zone,
-    fromMs: zone.fromMs + shiftMs,
-    anchorMs: zone.anchorMs + shiftMs,
+    fromMs: zone.fromMs + (pieces[piece]?.shiftMs ?? 0),
+    anchorMs: zone.anchorMs + (pieces[piece]?.shiftMs ?? 0),
   })
-  const jumps = pieces.slice(1).map((piece) => {
+  const stored = (grid.zones ?? []).map((zone) => ({ zone, piece: pieceOf(zone.fromMs) }))
+  const jumps = pieces.map((piece, i) => {
+    if (i === 0) return null
     const { bpm, anchorMs } = zoneAt(grid, piece.fromMs)
     const period = 60000 / bpm
     const fromMs = anchorMs + Math.ceil((piece.fromMs - anchorMs) / period) * period
-    return moved({ fromMs, bpm, anchorMs }, piece.shiftMs)
+    // A zone of the grid that starts at the jump's first beat, or before it, already carries
+    // the music from the jump on: a second zone there would duplicate it or override it.
+    const taken = stored.some((s) => s.piece === i && s.zone.fromMs < fromMs + period / 2)
+    return taken ? null : moved({ fromMs, bpm, anchorMs }, i)
   })
-  const zones = [
-    ...(grid.zones ?? []).map((zone) => moved(zone, shiftAt(zone.fromMs, pieces))),
-    ...jumps,
-  ].sort((a, b) => a.fromMs - b.fromMs)
+  const kept = stored.flatMap(({ zone, piece }) => {
+    const next = jumps[piece + 1]
+    const at = moved(zone, piece)
+    // After a backward jump, a zone that starts just before it lands on or past the zone the
+    // jump opens, and would take the music after it back to the shift before. The jump's zone
+    // already has its tempo, read where the jump is.
+    return next && at.fromMs >= next.fromMs - periodOf(zone) / 2 ? [] : [at]
+  })
+  const zones = [...kept, ...jumps.filter((z) => z !== null)].sort((a, b) => a.fromMs - b.fromMs)
   const base = { bpm: grid.bpm, anchorMs: grid.anchorMs + shiftAt(0, pieces) }
   return zones.length > 0 ? { ...base, zones } : base
 }
