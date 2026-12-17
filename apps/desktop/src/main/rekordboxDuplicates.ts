@@ -172,12 +172,13 @@ export async function replaceRekordboxDuplicates(
 async function asReplace({ from, to, measure }: MeasuredPair): Promise<RekordboxRepoint> {
   if (!measure) return { from, to }
   const { shift, replaceAudio } = await measure()
-  return (
-    rekordboxRepointFor(from, to, { replaces: from, replaceShift: shift, replaceAudio }) ?? {
-      from,
-      to,
-    }
-  )
+  // Never null: that is a conversion onto its own path, and a lone removed copy is never on the
+  // kept file's path (the same row would have matched both and been no-match).
+  return rekordboxRepointFor(from, to, {
+    replaces: from,
+    replaceShift: shift,
+    replaceAudio,
+  }) as RekordboxRepoint
 }
 
 function writeReplaces(
