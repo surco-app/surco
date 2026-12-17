@@ -165,11 +165,13 @@ describe('analysisShiftOf', () => {
   it('lets the sweep join a measure the editor already started', async () => {
     const old = heights(60)
     const { file, ext, today } = track(old, 100)
-    const words = vi.fn(async () => Uint16Array.from(today))
-    const [a, b] = await Promise.all([
-      analysisShiftOf({ file, ext, sampleRate: 44100 }, 'high', words),
-      analysisShiftOf({ file, ext, sampleRate: 44100 }, 'renew', words),
-    ])
+    let decode = (_: Uint16Array) => {}
+    const words = vi.fn(() => new Promise<Uint16Array>((resolve) => (decode = resolve)))
+    const editor = analysisShiftOf({ file, ext, sampleRate: 44100 }, 'high', words)
+    await vi.waitFor(() => expect(words).toHaveBeenCalled())
+    const sweep = analysisShiftOf({ file, ext, sampleRate: 44100 }, 'renew', words)
+    decode(Uint16Array.from(today))
+    const [a, b] = await Promise.all([editor, sweep])
     expect(a).toEqual(b)
     expect(words).toHaveBeenCalledTimes(1)
   })
