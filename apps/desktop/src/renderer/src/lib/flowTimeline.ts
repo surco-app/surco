@@ -8,7 +8,7 @@ export const TIMELINE_MS = 360000
 export const TIMELINE_DROPS = [120000, 255000]
 const BEAT_MS = 60000 / 128
 const BEATS = Array.from({ length: Math.floor(TIMELINE_MS / BEAT_MS) }, (_, i) => i * BEAT_MS)
-const PHRASES: FlowPhrase[] = [
+export const TIMELINE_PHRASES: FlowPhrase[] = [
   { ms: 0, kind: 'intro' },
   { ms: 30000, kind: 'up' },
   { ms: 120000, kind: 'chorus' },
@@ -50,10 +50,18 @@ function marksOf(flow: CueFlow, phrases: FlowPhrase[]): Omit<FlowTimeline, 'need
   }
 }
 
+// The editor builds its flow picker on every render, playing included, and a flow is the same
+// object until Settings changes it, so each one is planned once.
+const planned = new WeakMap<CueFlow, FlowTimeline>()
+
 // Whatever the flow hangs on rekordbox's phrases is gone on a track without them, as in any
 // program but rekordbox, so the picker says which flows lose marks there.
 export function flowTimeline(flow: CueFlow): FlowTimeline {
-  const marks = marksOf(flow, PHRASES)
+  const known = planned.get(flow)
+  if (known) return known
+  const marks = marksOf(flow, TIMELINE_PHRASES)
   const bare = marksOf(flow, [])
-  return { ...marks, needsPhrases: JSON.stringify(marks) !== JSON.stringify(bare) }
+  const plan = { ...marks, needsPhrases: JSON.stringify(marks) !== JSON.stringify(bare) }
+  planned.set(flow, plan)
+  return plan
 }

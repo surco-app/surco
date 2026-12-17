@@ -114,7 +114,6 @@ import {
 import type { CueActions } from '../lib/commands'
 import { type DetailSource, detailSourceOf } from '../lib/cueDetail'
 import { forgetStaleDrafts } from '../lib/cueDrafts'
-import { flowName } from '../lib/cueFlowName'
 import { type CueKey, cueKeyAction } from '../lib/cueKeys'
 import {
   adjacentCall,
@@ -205,6 +204,7 @@ import { CuePhraseBand } from './CuePhraseBand'
 import { CuesSkeleton, STRIP_ROW_HEIGHT } from './CuesSkeleton'
 import { CueWave } from './CueWave'
 import { CueWaveDetail, CueZoom } from './CueWaveDetail'
+import { flowOption } from './FlowRow'
 import { GridReviewNotice } from './GridReviewNotice'
 import { ReplacedNotice, ReplacedPill, ReplacedReason } from './ReplacedPill'
 import { ReviewedButton } from './ReplacedReview'
@@ -2453,7 +2453,7 @@ function Editing({
   const discardable = !unchanged || queued !== null
   const severalUnsaved = unsavedTracks > 1
   const flowOptions = [
-    ...flows.map((f) => ({ value: f.id, label: flowName(f, tr) })),
+    ...flows.map((f) => flowOption(f, tr, 'cues-flow')),
     { value: MANUAL_CUE_FLOW, label: tr('editor.cues.manualMode'), divided: true },
   ]
   const discardButton =

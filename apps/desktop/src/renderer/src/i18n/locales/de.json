@@ -3890,6 +3890,16 @@
       "entrada-y-drop": "Start und 16 Takte davor",
       "entrada-y-salida": "Start, vor dem Drop und wo das Outro beginnt",
       "mix-in-3x64": "16, 32 und 48 Takte davor"
+    },
+    "calls_one": "{{count}} CALL",
+    "calls_other": "{{count}} CALLs",
+    "hots_one": "{{count}} Hot Cue",
+    "hots_other": "{{count}} Hot Cues",
+    "tag": {
+      "rekordbox": "rekordbox",
+      "rekordboxHint": "Marken auf Phrasen, wie die am Outro, brauchen die Phrasenanalyse von rekordbox",
+      "factory": "Ab Werk",
+      "factoryHint": "Eine neue Installation startet mit diesem Ablauf"
     }
   },
   "copies": {

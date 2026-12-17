@@ -3890,6 +3890,16 @@
       "entrada-y-drop": "スタートと 16 小節前",
       "entrada-y-salida": "スタート、ドロップの前とアウトロの始まり",
       "mix-in-3x64": "16、32、48 小節前"
+    },
+    "calls_one": "CALL {{count}} 個",
+    "calls_other": "CALL {{count}} 個",
+    "hots_one": "ホットキュー {{count}} 個",
+    "hots_other": "ホットキュー {{count}} 個",
+    "tag": {
+      "rekordbox": "rekordbox",
+      "rekordboxHint": "アウトロなどフレーズに付くマークには rekordbox のフレーズ解析が必要です",
+      "factory": "初期設定",
+      "factoryHint": "新しくインストールするとこのフローで始まります"
     }
   },
   "copies": {

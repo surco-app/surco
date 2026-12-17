@@ -9,7 +9,7 @@ import { LAYER } from '../lib/layers'
 import { ignoreDisabledClick, menuItems, menuStep } from '../lib/menuStep'
 import { type MenuPlacement, placeMenu, useCloseOnMove } from './menuPlacement'
 
-interface SelectOption {
+export interface SelectOption {
   value: string
   label: string
   // Optional leading glyph, so a menu (e.g. the track sort) reads at a glance like the
@@ -26,6 +26,11 @@ interface SelectOption {
   note?: string
   divided?: boolean
   disabled?: boolean
+  // A row the caller draws in place of the label, icon, note and count, for options that show
+  // more than a name (a cue flow with what it places). The trigger still shows the label, and
+  // ariaLabel names the row, since its drawing is not for reading out.
+  row?: React.ReactNode
+  ariaLabel?: string
 }
 
 interface Props {
@@ -251,30 +256,35 @@ export function Select({
             aria-selected={o.value === value}
             aria-disabled={o.disabled || undefined}
             aria-description={o.note}
+            aria-label={o.ariaLabel}
             data-testid={`${testid}-option-${o.value}`}
             onClick={(e) => {
               setByPointer(e.detail > 0)
               choose(o.value)
             }}
-            className="flex w-full items-center gap-2 whitespace-nowrap rounded-md px-2 py-1.5 text-left text-xs text-fg hover:bg-[var(--color-hover)] aria-disabled:opacity-40 aria-disabled:hover:bg-transparent"
+            className={`flex w-full items-center gap-2 whitespace-nowrap rounded-md px-2 text-left text-xs text-fg hover:bg-[var(--color-hover)] aria-disabled:opacity-40 aria-disabled:hover:bg-transparent ${o.row ? 'py-1' : 'py-1.5'}`}
           >
-            {o.icon && <o.icon aria-hidden="true" className="h-4 w-4 shrink-0" />}
-            {hinted ? (
+            {o.row ?? (
               <>
-                <span className="w-3 shrink-0">{o.hint && o.label}</span>
-                <span className="flex-1 font-mono text-fg-faint">{o.hint ?? o.label}</span>
+                {o.icon && <o.icon aria-hidden="true" className="h-4 w-4 shrink-0" />}
+                {hinted ? (
+                  <>
+                    <span className="w-3 shrink-0">{o.hint && o.label}</span>
+                    <span className="flex-1 font-mono text-fg-faint">{o.hint ?? o.label}</span>
+                  </>
+                ) : (
+                  <span className="flex-1">{o.label}</span>
+                )}
+                {o.note && <span className="text-fg-faint">{o.note}</span>}
+                {o.count !== undefined && (
+                  <span
+                    data-testid={`${testid}-option-${o.value}-count`}
+                    className="tabular-nums text-fg-dim"
+                  >
+                    {o.count}
+                  </span>
+                )}
               </>
-            ) : (
-              <span className="flex-1">{o.label}</span>
-            )}
-            {o.note && <span className="text-fg-faint">{o.note}</span>}
-            {o.count !== undefined && (
-              <span
-                data-testid={`${testid}-option-${o.value}-count`}
-                className="tabular-nums text-fg-dim"
-              >
-                {o.count}
-              </span>
             )}
             <Check
               aria-hidden="true"

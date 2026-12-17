@@ -17,7 +17,6 @@ import {
   type ClearedCues,
   clearCueDrafts,
 } from '../lib/cueAutoMark'
-import { flowName } from '../lib/cueFlowName'
 import { cueProgramOf } from '../lib/cuePrograms'
 import {
   forgetAutoMark,
@@ -40,6 +39,7 @@ import { readsOtherAudio, saveCueDrafts } from '../lib/saveCueDrafts'
 import { useAppSettings } from '../lib/settingsContext'
 import type { AutoMarkKind } from '../lib/triage'
 import { saveAllKey } from './CuesSection'
+import { flowOption } from './FlowRow'
 import { GridBatchBlock } from './GridBatchBlock'
 import { Select } from './Select'
 import { useSplitMenu } from './SplitButton'
@@ -288,7 +288,7 @@ export function CuesBatchSection({
   const marked = tally.some(([, , n]) => n > 0)
   const manual = settings.activeCueFlow === MANUAL_CUE_FLOW
   const flowOptions = [
-    ...settings.cueFlows.map((f) => ({ value: f.id, label: flowName(f, tr) })),
+    ...settings.cueFlows.map((f) => flowOption(f, tr, 'cues-batch-flow')),
     { value: MANUAL_CUE_FLOW, label: tr('editor.cues.manualMode'), divided: true },
   ]
   const confidence = ids.reduce(

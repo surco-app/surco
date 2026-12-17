@@ -3890,6 +3890,16 @@
       "entrada-y-drop": "Início e 16 compassos antes",
       "entrada-y-salida": "Início, antes do drop e onde começa o outro",
       "mix-in-3x64": "16, 32 e 48 compassos antes"
+    },
+    "calls_one": "{{count}} CALL",
+    "calls_other": "{{count}} CALL",
+    "hots_one": "{{count}} hot cue",
+    "hots_other": "{{count}} hot cues",
+    "tag": {
+      "rekordbox": "rekordbox",
+      "rekordboxHint": "As marcas nas frases, como a do outro, precisam da análise de frases do rekordbox",
+      "factory": "De fábrica",
+      "factoryHint": "Uma instalação nova começa com este fluxo"
     }
   },
   "copies": {
