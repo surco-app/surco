@@ -553,11 +553,24 @@ export function normalizeCueFlows(value: unknown): CueFlow[] {
       ...rulesOf(f),
     })
   }
-  const bundled = BUNDLED_FLOWS.map((b) => flows.find((f) => f.id === b.id) ?? structuredClone(b))
+  const bundled = BUNDLED_FLOWS.map((b) => {
+    const stored = flows.find((f) => f.id === b.id)
+    return !stored || sameFlow(withoutOptIns(stored), withoutOptIns(b))
+      ? structuredClone(b)
+      : stored
+  })
   return [...bundled, ...flows.filter((f) => !BUNDLED_FLOWS.some((b) => b.id === f.id))]
 }
 
 const sameFlow = (a: CueFlow, b: CueFlow): boolean => JSON.stringify(a) === JSON.stringify(b)
+
+// An older Surco sharing the synced folder writes a shipped flow back without the fields it does
+// not know. Equal to the shipped one but for them, it is the shipped one, fields included; a flow
+// the DJ edited differs in something else and stays as stored.
+const withoutOptIns = (f: CueFlow): CueFlow => ({
+  ...f,
+  rules: f.rules.map(({ inMusic, firstOfRun, keepsCue, ...r }) => r),
+})
 
 const MIX_IN_AT_64: CueFlow = { ...MIX_IN, rules: [{ ...MIX_IN.rules[0], bars: 64 }] }
 

@@ -321,6 +321,35 @@ describe('normalizeCueFlows', () => {
     expect(flows.find((f) => f.id === 'x')?.rules).toEqual([{ ...base, keepsCue: true }, base])
   })
 
+  // An older Surco on the same synced folder writes the shipped flows back without the fields it
+  // does not know, and stored flows win over shipped ones: read as stored, they would run here
+  // without their guards.
+  it('reads a shipped flow an older Surco saved without its opt-in fields as the shipped one', () => {
+    const NEW = [
+      'solo-drops',
+      'frases-rekordbox',
+      'despues-del-drop',
+      'entrada-y-drop',
+      'entrada-y-salida',
+    ]
+    const shipped = BUNDLED_FLOWS.filter((f) => NEW.includes(f.id))
+    const stripped = shipped.map((f) => ({
+      ...f,
+      rules: f.rules.map(({ inMusic, firstOfRun, keepsCue, ...r }) => r),
+    }))
+    const read = normalizeCueFlows(JSON.parse(JSON.stringify(stripped)))
+    expect(read.filter((f) => NEW.includes(f.id))).toEqual(shipped)
+  })
+
+  it('leaves a shipped flow the DJ edited as it was stored', () => {
+    const shipped = BUNDLED_FLOWS.find((f) => f.id === 'despues-del-drop') as CueFlow
+    const edited = {
+      ...shipped,
+      rules: shipped.rules.map(({ inMusic, ...r }) => ({ ...r, bars: 8 })),
+    }
+    expect(normalizeCueFlows([edited]).find((f) => f.id === shipped.id)).toEqual(edited)
+  })
+
   it('keeps a rule that stays inside the music only when it says so with true', () => {
     const base = ONE_AT_32.rules[0]
     const flows = normalizeCueFlows([
