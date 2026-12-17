@@ -39,19 +39,28 @@ export function completableOps(
       read.cues.filter((c) => !c.loop).map((c) => c.ms),
       [],
     )
-    const out = flowOutcome({
-      existing: read.cues,
-      drops,
-      previousDrops: drops,
-      beats: read.grid.map((b) => b.ms),
-      strong: read.strong,
-      phrases: read.phrases,
-      soundFromMs: read.soundFromMs,
-      ...musicEndOf(read),
-      flow,
-      slots: CUE_SLOTS.rekordbox,
-    })
+    const outcomeOf = (rules: CueFlow['rules']) =>
+      flowOutcome({
+        existing: read.cues,
+        drops,
+        previousDrops: drops,
+        beats: read.grid.map((b) => b.ms),
+        strong: read.strong,
+        phrases: read.phrases,
+        soundFromMs: read.soundFromMs,
+        ...musicEndOf(read),
+        flow: { ...flow, rules },
+        slots: CUE_SLOTS.rekordbox,
+      })
+    const out = outcomeOf(flow.rules)
     if (out.status !== 'plan' || isEmptyChange(diffCues(read.cues, out.wanted))) continue
+    // rekordbox leaves a CALL on the first beat of every track it analyses: a start cue alone
+    // is no countdown to complete, and writing it would touch every analysed track on close.
+    // The start comes along only with what the rest of the flow adds.
+    if (flow.rules.some((r) => r.keepsCue)) {
+      const rest = outcomeOf(flow.rules.filter((r) => !r.keepsCue))
+      if (rest.status === 'plan' && isEmptyChange(diffCues(read.cues, rest.wanted))) continue
+    }
     ops.push({
       id: newId(),
       kind: 'cues',

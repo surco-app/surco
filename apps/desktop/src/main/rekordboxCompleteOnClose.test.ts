@@ -3,7 +3,14 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { CALLS_ONLY, type CueFlow, MY_FLOW, ONE_AT_32 } from '../shared/cueFlows'
+import {
+  CALLS_ONLY,
+  type CueFlow,
+  MIX_IN,
+  MY_FLOW,
+  ONE_AT_32,
+  START_AND_DROP,
+} from '../shared/cueFlows'
 import type { RekordboxQueueState } from '../shared/types'
 import { anlzFile, pqtzSection } from './anlzFixture'
 import { completableOps, completeOnClose } from './rekordboxCompleteOnClose'
@@ -182,6 +189,37 @@ describe('completableOps', () => {
     )
     expect(op.wanted?.filter((w) => w.kind !== 0).map((w) => w.ms)).toEqual([32000, 64000, 96000])
     expect(op.wanted?.filter((w) => w.kind === 0)).toHaveLength(10)
+  })
+
+  // Completion fills in the countdown to the drops a track has. rekordbox leaves a CALL on the
+  // first beat of every track it analyses; a start cue alone on top of it is no countdown, and
+  // writing it on close would touch every analysed track of the library.
+  it('leaves a track whose flow would add only the start cue', async () => {
+    const path = await callsCollection([
+      { ID: '11', ContentID: '101', InMsec: 0, Kind: 0, ColorTableIndex: null },
+    ])
+    expect(opsOf(path, START_AND_DROP)).toEqual([])
+  })
+
+  it('writes the start cue along with the countdown to a drop', async () => {
+    const path = await callsCollection([
+      { ID: '11', ContentID: '101', InMsec: 128000, Kind: 0, ColorTableIndex: null },
+    ])
+    const [op] = opsOf(path, START_AND_DROP)
+    expect(op.wanted?.filter((w) => w.kind !== 0).map((w) => [w.ms, w.color])).toEqual([
+      [0, 32],
+      [96000, 22],
+    ])
+  })
+
+  it('writes with Mix in 64 the countdown it always wrote', async () => {
+    const path = await callsCollection([
+      { ID: '11', ContentID: '101', InMsec: 128000, Kind: 0, ColorTableIndex: null },
+    ])
+    expect(opsOf(path, MIX_IN)[0].wanted).toEqual([
+      { id: '11', ms: 128000, kind: 0, color: null },
+      { ms: 96000, kind: 1, color: 22 },
+    ])
   })
 
   it('has nothing to complete with Solo CALL, since the drops already are the CALLs', async () => {
