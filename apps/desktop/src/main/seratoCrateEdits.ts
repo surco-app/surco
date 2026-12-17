@@ -8,7 +8,7 @@ import type {
   RekordboxPlaylistEdit,
   RekordboxQueueNotice,
 } from '../shared/types'
-import { macDriveOf } from './macDrive'
+import { macDriveOf, throughBootLink } from './macDrive'
 import type { CrateStamp, EditOp, OpOutcome, TagsOp, TrackOp } from './rekordboxQueueOps'
 import {
   type CrateTrack,
@@ -579,8 +579,8 @@ export function applySeratoTrack(
   // Writing there would fail the whole batch, the other disks' tracks with it.
   if (onDrive && !onDrive.writable)
     return { ...notAdded, notices: [{ code: 'disk-read-only', track: op.label }] }
-  const file = onDrive?.path ?? op.path
-  const root = onDrive?.root ?? seratoRootOf(op.path, roots)
+  const file = onDrive?.path ?? (op.add ? throughBootLink(op.path, volumes, draft) : op.path)
+  const root = onDrive?.root ?? seratoRootOf(file, roots)
   if (!root && !op.add && op.wanted.length > 0)
     return {
       id: op.id,

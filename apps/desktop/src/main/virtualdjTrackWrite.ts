@@ -2,7 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { posix } from 'node:path'
 import log from 'electron-log/main'
 import type { LibraryRepointResult } from './libraryRepointFlush'
-import { macDriveOf } from './macDrive'
+import { macDriveOf, throughBootLink } from './macDrive'
 import type { RekordboxRepoint } from './rekordboxBatch'
 import type { OpOutcome, TagsOp, TrackOp } from './rekordboxQueueOps'
 import type { SeratoTagField } from './seratoDatabaseWrite'
@@ -212,8 +212,8 @@ export function applyVirtualdjTrack(
   // Writing there would fail the whole batch, the other disks' tracks with it.
   if (onDrive && !onDrive.writable)
     return { ...notAdded, notices: [{ code: 'disk-read-only', track: op.label }] }
-  const root = onDrive?.root ?? virtualdjRootFor(op.path, roots)
-  const file = onDrive?.path ?? op.path
+  const file = onDrive?.path ?? throughBootLink(op.path, volumes, draft)
+  const root = onDrive?.root ?? virtualdjRootFor(file, roots)
   if (!root) return { ...notAdded, notices: [{ code: 'disk-unknown', track: op.label }] }
   const empty = onDrive?.empty
   const held =

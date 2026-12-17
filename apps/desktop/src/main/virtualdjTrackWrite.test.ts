@@ -433,7 +433,9 @@ describe('applyVirtualdjBatch with a converted track', () => {
     const draft = createVirtualdjDraft()
     const outcome = applyVirtualdjTrack(draft, added(through), lib.roots(), lib.volumes)
     expect(outcome.applied).toBe(true)
-    expect(draft.changes().map((c) => c.file)).toEqual([join(lib.dir, 'database.xml')])
+    const [change] = draft.changes()
+    expect(change.file).toBe(join(lib.dir, 'database.xml'))
+    expect(parseVirtualdjDatabase(change.xml).at(-1)?.path).toBe(file)
   })
 
   it('adds a track on the boot disk to the home database, never to one of its own', async () => {

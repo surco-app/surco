@@ -1462,6 +1462,9 @@ describe('a new track on a Mac drive with no Serato library', () => {
     )
     expect(outcome.applied).toBe(true)
     expect(draft.changes().writes.map((w) => w.file)).toEqual([dbOf(roots[0])])
+    expect(
+      parseSeratoDatabase(draft.read(dbOf(roots[0])) ?? new Uint8Array()).at(-1),
+    ).toMatchObject({ path: 'Users/dj/new.aiff' })
   })
 
   it('adds a track on the boot disk to the home library and makes no other', () => {
