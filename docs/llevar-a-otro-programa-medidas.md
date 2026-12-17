@@ -112,3 +112,103 @@ Lo que no se midió devuelve `null` en `programLeadOfFile` y la transferencia lo
 - `traktorCueSource` y `engineCueSource` todavía calculan su propio adelanto (`traktorLeadOfFile` y solo
   mismo reloj) y no se tocan en esta tarea.
 - Comprobación cruzada con un cue escrito por Surco y confirmado por Vicent en el programa, pendiente.
+
+# Escala
+
+Medido el 17/12 (Tarea 3 del plan) con `apps/desktop/src/scenarios/transferScale.test.ts`, bajo
+`lockf /tmp/surco-heavy.lock caffeinate -dims`, sobre copias en el scratchpad. Se lanza con
+`SURCO_TRANSFER_SCALE=1 SURCO_SCALE_DIR=<carpeta vacía> npx vitest run src/scenarios/transferScale.test.ts`
+desde `apps/desktop`. Es un `.test.ts` para que el setup de vitest deje HOME y las copias de seguridad
+en una carpeta temporal. Sin la variable se salta.
+
+8.000 WAV distintos de 2 s a 8 kHz (mismo reloj en todos los programas), 30 listas de 300 pistas y 3
+hot cues por pista. Cada destino es una copia de la biblioteca real de Vicent. No se llaman los
+escritores a mano. Corre el runner de verdad (`createTransferRunner`) sobre una cola real
+(`createRekordboxQueue`) que llama al escritor del programa y le cuenta cada apply como hace
+`queueSettled`. El orden es el del runner, paso 1 las pistas, paso 2 los cues, después las listas.
+Los lectores, `tracksIn` y las `CueSource` son los de la app sobre las copias.
+
+«Bloqueo» es el hueco más largo entre dos ticks de un reloj de 1 ms. «Main» es lo que queda de ese
+hueco quitando lo que pasó dentro de una lectura que en la app va a un worker (`./worker`), que en
+vitest corre en el mismo hilo. Memoria, el RSS máximo del proceso de vitest en la etapa.
+
+## Por programa
+
+| Programa | Etapa | Tiempo | Bloqueo (main) | RSS |
+|---|---|---|---|---|
+| rekordbox | paso 1, etiquetas y facts de 8.000 ficheros | **94,2 s** | 11 ms | 205 MB |
+| rekordbox | enqueue 8.000 TrackOps | 27 ms | 27 ms | 178 MB |
+| rekordbox | lote de 8.000 TrackOps | 48,4 s | **2.295 ms** | 266 MB |
+| rekordbox | paso 2, `tracksIn` + 8.000 `trackCues` | 11,0 s | 392 ms (19) | 266 MB |
+| rekordbox | lote de 8.000 CuesOps | 1,8 s | **1.465 ms** | 293 MB |
+| rekordbox | lote de 30 listas | 1,1 s | **703 ms** | 303 MB |
+| Traktor | lote de 8.000 TrackOps | **265,6 s** | **133.160 ms** | 516 MB |
+| Traktor | paso 2 | 21,7 s | 21.578 ms (39) | 448 MB |
+| Traktor | lote de 8.000 CuesOps | 0,2 s | 93 ms | 295 MB |
+| Traktor | lote de 30 listas | 0,2 s | 85 ms | 377 MB |
+| Engine | lote de 8.000 TrackOps | 2,7 s | **1.345 ms** | 483 MB |
+| Engine | paso 2 (sin cues, pistas sin analizar) | 0,2 s | **157 ms (156)** | 497 MB |
+| Engine | lote de 30 listas | 2,1 s | **895 ms** | 502 MB |
+| Engine | 8.000 CuesOps sobre una copia con las pistas analizadas | 1,4 s | **594 ms** | **1.616 MB** |
+| Engine | `tracksIn` de 8.000 (fuera del runner) | 0,16 s | **158 ms (158)** | 330 MB |
+| Engine | 8.000 `trackCues` | 10,2 s | 10.233 ms (37) | 524 MB |
+| Serato | lote de 8.000 TrackOps | 50,1 s | **50.096 ms** | 496 MB |
+| Serato | paso 2 | 0,5 s | 512 ms (**183**) | 393 MB |
+| Serato | lote de 8.000 CuesOps (escribe en cada fichero) | **67,2 s** | 28 ms | 396 MB |
+| Serato | lote de 30 listas | 49 ms | 0 | 395 MB |
+| VirtualDJ | lote de 8.000 TrackOps | **90,2 s** | 0 | 395 MB |
+| VirtualDJ | paso 2 | 0,2 s | 0 | 395 MB |
+| VirtualDJ | lote de 8.000 CuesOps | 56 ms | 0 | 395 MB |
+| VirtualDJ | lote de 30 listas | 29 ms | 0 | 395 MB |
+
+En los otros cuatro el paso 1 tarda 15 a 19 ms porque las etiquetas ya estaban leídas por rekordbox
+(memo en la medida). Leídas de cero, las 8.000 etiquetas suman 46,6 s y los facts de rekordbox otros
+47,4 s, de ahí los 94 s de rekordbox. Todas las etapas acabaron con las 8.000 pistas, los cues y las
+30 listas escritos, sin rechazos.
+
+## Cola, runner y planificación
+
+| Paso | Tiempo | Bloqueo (main) |
+|---|---|---|
+| enqueue de 8.000 TrackOps (rekordbox ordenada / las otras) | 24 a 27 ms / 14 a 23 ms | igual, síncrono |
+| enqueue de 8.000 CuesOps | 13 a 20 ms | igual, síncrono |
+| `dropMany` de 8.000 al cancelar con el paso 1 en la cola (rekordbox, Traktor) | 1,1 ms / 1,0 ms | 2 ms el `undo` entero |
+| `readTransfer` + plan de las 30 listas (8.000 pistas) de la copia de rekordbox a un Traktor que no las tiene | 11,8 s | 519 ms (21) |
+| lo mismo a un Traktor que ya las tiene (lee 8.000 cues del destino) | **46,6 s** | 33.814 ms (39) |
+| `trackCues` de rekordbox sobre las 2.395 pistas de la colección de Vicent | 3,2 s | 0 |
+| `tracksIn` de rekordbox sobre esas 2.399 rutas | 31,4 s | 31.410 ms (36) |
+
+La colección de Vicent tiene 2.399 pistas, no 8.000. Se midieron todas.
+
+RSS máximo de toda la medida, 1.655 MB (tras el lote de cues de Engine, sql.js con la base entera en
+memoria).
+
+## Puerta
+
+Etapas de más de 60 s.
+
+- Traktor, lote de 8.000 TrackOps, 265,6 s.
+- rekordbox, paso 1 (leer etiquetas y facts de 8.000 ficheros uno a uno), 94,2 s.
+- VirtualDJ, lote de 8.000 TrackOps, 90,2 s.
+- Serato, lote de 8.000 CuesOps, 67,2 s.
+
+Bloqueos del hilo principal de más de 100 ms en el camino del runner, la cola o el plan.
+
+- Engine, `tracksIn` en el paso 2, 156 ms (158 ms medido aparte).
+- Serato, paso 2, 183 ms.
+- La cola (enqueue, `dropMany`) y el plan (`readTransfer`, `planInTurns`) no pasan de 39 ms.
+
+Bloqueos de los escritores, que corren en main en la app (`index.ts`): Traktor 133 s seguidos con
+8.000 pistas nuevas, Serato 50 s, rekordbox 2,3 s, Engine 1,3 s y 0,9 s.
+
+Lecturas que en la app van al worker y tardan, sin bloquear main pero sí la transferencia: `tracksIn`
+de Traktor por ruta (21,6 s en el paso 2, 33,8 s en el plan) y `tracksIn` de rekordbox sobre la
+colección real (31,4 s para 2.399).
+
+## Lo que no mide
+
+- Sin rejilla en los cues. Traktor la aceptaría en pistas nuevas y no se probó.
+- En Engine las pistas añadidas no llevan cues (`ON_UNANALYSED`). Sus 8.000 CuesOps se midieron en
+  una copia aparte con un análisis falso puesto a mano.
+- Que cada programa abra su copia es el paso 2, pendiente de Vicent. Las copias y cómo abrirlas están
+  en el README de la carpeta de la medida.
