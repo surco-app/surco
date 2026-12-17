@@ -11,12 +11,13 @@ import ptBR from './locales/pt-BR.json'
 const LOCALES = { de, en, es, fr, ja, 'pt-BR': ptBR, ca, it: itIT }
 
 // Removing a copy a DJ library holds moves its cues to the kept file, shifted when the two
-// audios sit apart: the confirm must not promise the DJ that the cues stay as they are.
+// audios sit apart, and rekordbox analyses a copy of another master again, BPM and key with it.
+// Only the rating is never written: the confirm promises nothing else.
 describe('the confirm of removing copies', () => {
   for (const [lang, strings] of Object.entries(LOCALES)) {
-    it(`does not say the cues are left alone in ${lang}`, () => {
+    it(`says only the rating is left alone in ${lang}`, () => {
       const untouched = strings.musicReview.confirm.untouched
-      expect(untouched).not.toMatch(/cue|キュー/i)
+      expect(untouched).not.toMatch(/cue|キュー|BPM|key|キー|ton/i)
     })
   }
 })
