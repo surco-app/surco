@@ -6,7 +6,7 @@ import { quantizePoints } from '../../../shared/cueBeats'
 import { type DraftContext, reduceDraft, startDraft } from '../../../shared/cueDraft'
 import { MIX_IN, normalizeCueFlows } from '../../../shared/cueFlows'
 import { ALL_SLOTS } from '../../../shared/cueRules'
-import { type GridReviews, gridReviewKey } from '../../../shared/gridReview'
+import { type GridReviews, gridReviewKey, reviewedAudioOf } from '../../../shared/gridReview'
 import type { LibraryTracks, TrackCues } from '../../../shared/types'
 import { gridReviewsQuery } from '../hooks/useGridReviews'
 import { trackCuesQuery } from '../hooks/useTrackCues'
@@ -20,7 +20,6 @@ import {
   unsavedCueTracks,
 } from './cueSession'
 import { quitSaveSettled, saveAllCueDrafts, saveCueDrafts } from './saveCueDrafts'
-import { reviewedAudioOf } from './shiftedAudioHeld'
 
 const recordCueEdits = vi.hoisted(() => vi.fn())
 vi.mock('./cueTasteEdits', () => ({ recordCueEdits }))

@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs'
+import type { OtherAudioFormat } from '../shared/analysisShift'
 import type { GridFit } from '../shared/gridEdit'
 import type { AudioLengths } from '../shared/otherAudio'
 import type { LiveCues } from '../shared/types'
@@ -135,10 +136,24 @@ export function rekordboxCueSource(host: {
       )
       // fileMs reads headers through its own short queue, so a crate does not run them at once.
       const lengths = await Promise.all(
-        spans.map(async ({ id, file, analysisMs }): Promise<[string, AudioLengths]> => {
-          const ms = await fileMs(file).catch(() => null)
-          return [id, { analysisMs, ...(ms ? { fileMs: ms } : {}) }]
-        }),
+        spans.map(
+          async ({
+            id,
+            file,
+            analysisMs,
+          }): Promise<[string, AudioLengths & { format?: OtherAudioFormat }]> => {
+            const ms = await fileMs(file).catch(() => null)
+            if (!ms) return [id, { analysisMs }]
+            return [
+              id,
+              {
+                analysisMs,
+                fileMs: ms,
+                format: await fileFormatOf(file, { analysisMs, fileMs: ms }),
+              },
+            ]
+          },
+        ),
       )
       return Object.fromEntries(lengths)
     },

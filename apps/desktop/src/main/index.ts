@@ -65,7 +65,6 @@ import {
 import { errorWithKey } from '../shared/errorKeys'
 import { insideFolder } from '../shared/format'
 import { MEDIA_SCHEME } from '../shared/media'
-import { analysedOtherAudio } from '../shared/otherAudio'
 import { resolveBindings } from '../shared/shortcutDefaults'
 import { chordToAccelerator } from '../shared/shortcuts'
 import type {
@@ -375,6 +374,7 @@ import {
 import { MUSIC_ANSWER_MS, registerShellIpc } from './shellIpc'
 import { sourceStat } from './sourceStat'
 import { createStickyConflict } from './stickyConflict'
+import { leftAloneAmong } from './surcoLeavesAlone'
 import { surcoSeparatorFile } from './surcoSeparator'
 import { createSurcoTrash } from './surcoTrash'
 import { snapshotTagsInWorker, tagChangeDetail } from './tagChanges'
@@ -794,6 +794,7 @@ const autoMarker = createAutoMarker({
   },
   taste: () => cueTaste.profile()?.taste ?? null,
   unsaved: () => unsavedCueTracks,
+  reviews: () => gridReviewStore.list(),
   provisional: { add: (entry) => provisionalCues.add(entry) },
   review: replacedStore,
   listed: () => broadcast('replaced:changed', null),
@@ -980,10 +981,12 @@ const programQueues = {
           flow: () => activeCueFlow(getSettings()),
           queue: rekordboxQueue,
           unsaved: () => unsavedCueTracks,
-          otherAudio: async (ids) => {
-            const lengths = (await cueSources.rekordbox.lengthsOf?.(ids)) ?? {}
-            return new Set(ids.filter((id) => analysedOtherAudio(lengths[id] ?? {})))
-          },
+          otherAudio: (ids) =>
+            leftAloneAmong(
+              ids,
+              async (some) => (await cueSources.rekordbox.lengthsOf?.(some)) ?? {},
+              () => gridReviewStore.list(),
+            ),
         })
         adjustProvisionalCues()
         void awaiting.settle()
@@ -1257,6 +1260,7 @@ const cueSources = {
       applyQuietly: () => applyEngineCueQueueQuietly(),
       words: cachedCueWaveWords,
       fileMs: fileLengthMs,
+      reviews: () => gridReviewStore.list(),
     },
     rekordboxCollectionPath,
     cachedBeatGrid,
@@ -1271,6 +1275,7 @@ const cueSources = {
       words: cachedCueWaveWords,
       fine: cachedCueWaveFine,
       fileMs: fileLengthMs,
+      reviews: () => gridReviewStore.list(),
     },
     rekordboxCollectionPath,
     cachedBeatGrid,
@@ -1283,6 +1288,7 @@ const cueSources = {
       words: cachedCueWaveWords,
       fine: cachedCueWaveFine,
       fileMs: fileLengthMs,
+      reviews: () => gridReviewStore.list(),
     },
     rekordboxCollectionPath,
   ),
@@ -1292,6 +1298,7 @@ const cueSources = {
       words: cachedCueWaveWords,
       fine: cachedCueWaveFine,
       fileMs: fileLengthMs,
+      reviews: () => gridReviewStore.list(),
       beatGrid: cachedBeatGrid,
       queue: virtualdjCueQueue,
       applyQuietly: () => programQueues.virtualdj.applyQuietly(),

@@ -270,6 +270,28 @@ describe('registerCuesIpc', () => {
     expect(read.format).toBe('lossless')
   })
 
+  // What Surco does by itself in main reads the lengths alone, and holds them to the file's own
+  // band as the editor does.
+  it('says the format of the file beside the two lengths it gives for a crate', async () => {
+    const path = await detailCollection(true)
+    const source = rekordboxCueSource({
+      collection: () => path,
+      queue: queue(),
+      applyQuietly: quietly(),
+      beatGrid: async () => null,
+      gridAudit: async () => null,
+      words: async () => null,
+      ownAnalysed: () => false,
+      fileMs: async () => 145,
+    })
+    const lengths = await source.lengthsOf?.(['101'])
+    expect(lengths?.['101']).toEqual({
+      analysisMs: (2 * 1000) / 150,
+      fileMs: 145,
+      format: 'lossless',
+    })
+  })
+
   it('measures on request how far the audio of a rekordbox track moved from the wave it analysed', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'surco-rbshift-'))
     const path = join(dir, 'master.db')

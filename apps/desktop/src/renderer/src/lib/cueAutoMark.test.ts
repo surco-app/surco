@@ -9,7 +9,7 @@ import { reduceDraft, startDraft, wantedOfDraft } from '../../../shared/cueDraft
 import { MIX_IN, MIX_IN_32, normalizeCueFlows } from '../../../shared/cueFlows'
 import type { CueProfile } from '../../../shared/cueProfile'
 import { ALL_SLOTS } from '../../../shared/cueRules'
-import { type GridReviews, gridReviewKey } from '../../../shared/gridReview'
+import { type GridReviews, gridReviewKey, reviewedAudioOf } from '../../../shared/gridReview'
 import type { QueuedCues, TrackCues } from '../../../shared/types'
 import { gridReviewsQuery } from '../hooks/useGridReviews'
 import { installApi } from '../test/api'
@@ -23,7 +23,6 @@ import {
   subscribeCueDrafts,
   unsavedCueTracks,
 } from './cueSession'
-import { reviewedAudioOf } from './shiftedAudioHeld'
 
 const dropProposals = vi.hoisted(() =>
   vi.fn<(input: DropInput, taste: DropTaste | null) => DropProposal[]>(),

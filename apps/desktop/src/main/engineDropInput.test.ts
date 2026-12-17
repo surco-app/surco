@@ -3,6 +3,7 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import { gridReviewKey, reviewedAudioOf } from '../shared/gridReview'
 import { anlzFile, pqtzSection, pssiSection, pwv5Section } from './anlzFixture'
 import { engineDropInput } from './engineDropInput'
 import { analysedTrack } from './enginePerformanceFixture'
@@ -91,6 +92,36 @@ describe('engineDropInput', () => {
     expect(input?.grid[1]).toEqual({ ms: 500, beat: 2 })
     expect(input?.phrases).toEqual([])
     expect(input?.words).toBe(SURCO_WORDS)
+  })
+
+  // The analysis sits a few frames off the file, edited since: the DJ's hot cues would land off
+  // the music by as much. Reviewed by the DJ on this file and analysis, it is borrowed again.
+  it('leaves rekordbox’s analysis a few frames off the file until the DJ reviews it', async () => {
+    const { dir, file } = await engineLibrary()
+    const analysisMs = (2 * 1000) / 150
+    const fileMs = analysisMs + 132
+    const at = (audioReviewed?: Record<string, string>) =>
+      collection([{ folderPath: file }]).then((path) =>
+        engineDropInput('engine:4', {
+          libraryDir: dir,
+          collection: path,
+          words: async () => SURCO_WORDS,
+          fileMs: async () => fileMs,
+          reviews: () => ({
+            entries: [],
+            accepted: {},
+            ...(audioReviewed ? { audioReviewed } : {}),
+          }),
+        }),
+      )
+    expect((await at())?.words).toBe(SURCO_WORDS)
+    const reviewed = await at({
+      [gridReviewKey({ collection: '/c', contentId: '201' })]: reviewedAudioOf({
+        analysisMs,
+        fileMs,
+      }),
+    })
+    expect(reviewed?.grid.map((b) => b.ms)).toEqual(RB_BEATS)
   })
 
   it('still detects on rekordbox’s analysis when its length is the file’s', async () => {

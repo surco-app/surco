@@ -1,6 +1,11 @@
 import type { QueryClient } from '@tanstack/react-query'
 import type { OtherAudioFormat } from '../../../shared/analysisShift'
-import { type GridRef, type GridReviews, gridRefOf } from '../../../shared/gridReview'
+import {
+  audioReviewedIn,
+  type GridRef,
+  type GridReviews,
+  reviewedAudioOf,
+} from '../../../shared/gridReview'
 import { type AudioLengths, shiftedAudio } from '../../../shared/otherAudio'
 import type { SaveCuesRequest } from '../../../shared/types'
 import { gridReviewsQuery } from '../hooks/useGridReviews'
@@ -8,25 +13,6 @@ import { forgetGridAdjust, keptRelocated } from './cueSession'
 import { type CollectionSettings, gridRefIn } from './gridCollection'
 
 export type ShiftedRead = AudioLengths & { format?: OtherAudioFormat }
-
-// The two lengths the verdict was told by: either one another (the file edited again, or
-// analysed again in the program) and the track is looked at anew. Not the grid: the batch
-// works the grid of a reviewed track, and its own save must not bring the track back.
-export const reviewedAudioOf = ({ analysisMs, fileMs }: AudioLengths): string =>
-  `${analysisMs}:${fileMs}`
-
-// By content id alone: the same id in another collection with the very same two lengths is not
-// a track there is.
-export function audioReviewedIn(
-  reviews: GridReviews | undefined,
-  contentId: string,
-  read: AudioLengths,
-): boolean {
-  const audio = reviewedAudioOf(read)
-  return Object.entries(reviews?.audioReviewed ?? {}).some(
-    ([key, reviewed]) => reviewed === audio && gridRefOf(key).contentId === contentId,
-  )
-}
 
 // Asked of the reviews already read, so it reads nothing.
 const reviewedAudio = (client: QueryClient, contentId: string, read: AudioLengths): boolean =>

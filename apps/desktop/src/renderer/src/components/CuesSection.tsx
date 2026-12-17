@@ -66,7 +66,12 @@ import {
   shiftGrid,
   zoneAt,
 } from '../../../shared/gridEdit'
-import { type GridReviewEntry, OTHER_AUDIO_ASIDE, readsAsLeft } from '../../../shared/gridReview'
+import {
+  audioReviewedIn,
+  type GridReviewEntry,
+  OTHER_AUDIO_ASIDE,
+  readsAsLeft,
+} from '../../../shared/gridReview'
 import { analysedOtherAudio, audioUnproven, shiftedAudio } from '../../../shared/otherAudio'
 import { hotCueColor } from '../../../shared/rekordboxCueColors'
 import type { ToReviewEntry } from '../../../shared/toReview'
@@ -203,7 +208,7 @@ import { cueLetter } from '../lib/rowCues'
 import { readsOtherAudio, surcoLeavesAlone } from '../lib/saveCueDrafts'
 import { saveTaken } from '../lib/saveTaken'
 import { useAppSettings } from '../lib/settingsContext'
-import { answerRelocated, audioReviewedIn, reviewShiftedAudio } from '../lib/shiftedAudioHeld'
+import { answerRelocated, reviewShiftedAudio } from '../lib/shiftedAudioHeld'
 import { formatShortcut } from '../lib/shortcuts'
 import { takeShortcutUndo } from '../lib/shortcutUndo'
 import { claimKeys } from '../lib/spaceClaim'
