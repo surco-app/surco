@@ -81,12 +81,12 @@ describe('recipes', () => {
       expect(truths.get(recipe.id)?.beats.length, recipe.id).toBeGreaterThan(0)
   })
 
-  // The core runs in npm test under 20 s; its audio is what it costs. 80 minutes since the two
+  // The core runs in npm test under 20 s; its audio is what it costs. 85 minutes since the three
   // phase-jump recipes, which need some 40 s on each side of the jump for Auto to hear a
   // stretch there.
   it('the core is short enough', () => {
     const total = CORE_RECIPES.reduce((sum, r) => sum + (truths.get(r.id)?.durationMs ?? 0), 0)
-    expect(total).toBeLessThanOrEqual(80 * 60000)
+    expect(total).toBeLessThanOrEqual(85 * 60000)
     for (const recipe of CORE_RECIPES)
       expect(truths.get(recipe.id)?.durationMs, recipe.id).toBeLessThan(FOUR_MINUTES_MS)
     for (const recipe of SWEEP_RECIPES) {

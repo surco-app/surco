@@ -1,6 +1,7 @@
 import { AUDIT_STEP_BEATS, type GridAudit } from '../shared/gridAudit'
 import { START_SLACK_MS } from '../shared/gridEdit'
 import type { GridSignals } from '../shared/gridSure'
+import { settleHalves } from '../shared/halfBeat'
 import { detectBpm } from './tempo'
 
 const HOP = 32
@@ -47,8 +48,9 @@ function hitStart(rises: number[], steepest: number): number {
 // what was kept before carries none and is heard again when its DJ asks about the track. 3 reads
 // the grid continuously, where 2 could move a whole step for under a millisecond, and hears
 // rekordbox's grid with its PQT2 fractions: the list shows what 2 read until its sweep hears the
-// track again, once.
-export const GRID_DETECTOR = 3
+// track again, once. 4 stops folding a long stretch heard at another level half a beat away, so a
+// track whose kicks come back late after a pause no longer reads on the off-beat.
+export const GRID_DETECTOR = 4
 
 export interface BeatGridFit {
   bpm: number
@@ -415,7 +417,7 @@ function kickedWindows(
   let total = 0
   for (const l of levels) total += l
   const loud = (total / Math.max(1, levels.length)) * SILENT_WINDOW_RATIO
-  const heard: (KickedWindow & { kick: number })[] = []
+  const heard: (KickedWindow & { period: number; kick: number })[] = []
   let count = 0
   for (let i = 0; i + AUDIT_WINDOW_BEATS < beatsMs.length; i += AUDIT_STEP_BEATS) {
     count++
@@ -452,27 +454,49 @@ function kickedWindows(
     // sure of it at most of the places its bins could fall.
     if (2 * reads.filter((r) => r.sure).length < AUDIT_OFFSETS) continue
     const period = (beatsMs[i + AUDIT_WINDOW_BEATS] - beatsMs[i]) / AUDIT_WINDOW_BEATS
-    const foldOf = (phase: number) =>
-      Math.abs(phase) > 0.25 ? phase - Math.sign(phase) * 0.5 : phase
-    // Offsets that fold either side of a quarter beat are brought to the side of the first, so
-    // a hit read there is averaged once and not as its mean with the other side.
-    const first = foldOf(reads[0].phase)
-    const folded =
-      reads.reduce((sum, r) => {
-        const phase = foldOf(r.phase)
-        return sum + phase - Math.round((phase - first) / 0.5) * 0.5
-      }, 0) / AUDIT_OFFSETS
+    // Offsets are brought within a quarter beat of the first, so a hit read either side of a
+    // wrap is averaged once and not as its mean with the other side. On a grid at half the tempo
+    // an equal kick sits on either half and each offset may take either, so the mean is taken
+    // over both halves and then put on the half most offsets heard. Which half the window is on
+    // across the track is left to settleHalves.
+    const first = reads[0].phase
+    const aligned =
+      reads.reduce((sum, r) => sum + r.phase - Math.round((r.phase - first) / 0.5) * 0.5, 0) /
+      AUDIT_OFFSETS
+    const onAligned = reads.filter((r) => {
+      const apart = r.phase - aligned
+      return Math.abs(apart - Math.round(apart)) < 0.25
+    }).length
+    const mean = 2 * onAligned >= AUDIT_OFFSETS ? aligned : aligned + 0.5
     heard.push({
       ms: beatsMs[i + AUDIT_WINDOW_BEATS / 2],
-      offsetMs: folded * period + REKORDBOX_BEAT_AFTER_RISE_MS,
+      offsetMs: (mean - Math.ceil(mean - 0.5)) * period,
+      period,
       kick: reads.reduce((sum, r) => sum + r.kick, 0) / AUDIT_OFFSETS,
     })
   }
   const kicks = heard.map((w) => w.kick).sort((a, b) => a - b)
   const typical = kicks[kicks.length >> 1] ?? 0
   const kicked = heard.filter((w) => w.kick >= KICK_RISE_SHARE * typical)
+  // A window heard on the other half is folded unless a long run of them sits at another level
+  // than the kicks around it, a real jump in the music. Settled on the median period, each
+  // window then moves by its own half beat.
+  const typicalPeriod = percentile(
+    kicked.map((w) => w.period),
+    0.5,
+  )
+  const settled = settleHalves(
+    kicked.map(({ ms, offsetMs }) => ({ ms, d: offsetMs })),
+    typicalPeriod,
+  )
   return {
-    kicked: kicked.map(({ ms, offsetMs }) => ({ ms, offsetMs })),
+    kicked: kicked.map(({ ms, offsetMs, period }, i) => ({
+      ms,
+      offsetMs:
+        offsetMs +
+        (Math.round((settled[i] - offsetMs) / (typicalPeriod / 2)) * period) / 2 +
+        REKORDBOX_BEAT_AFTER_RISE_MS,
+    })),
     total: count - (heard.length - kicked.length),
   }
 }
@@ -689,8 +713,9 @@ export function ownBeatGrid(
   const levels = energy(pcm)
   const laid = fittedBeats(fit, shiftMs, durationMs)
   if (laid.length === 0) return null
-  // The audit folds each kick to the nearer of the beat and the off-beat, so the line bends the
-  // grid onto the kick or exactly half a beat from it, whichever half the fit took.
+  // The audit folds a kick heard on the other half back to the beat, so the line bends the grid
+  // onto the kick or exactly half a beat from it, whichever half the fit took. A long stretch
+  // that sits at another level is kept as heard, so a drift past a quarter beat is followed.
   const line = driftLine(auditGrid(pcm, sampleRate, laid, shiftMs).windows)
   // A beat at ms moves to ms + a + b·ms, so the anchor fittedBeats lays the grid from moves the
   // same way and the period stretches by 1 + b.
