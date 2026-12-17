@@ -3874,7 +3874,12 @@
       "mix-in-3x64": "Mix in 64 ×3",
       "mine": "El meu flux",
       "one-at-32": "Un cue a 32",
-      "calls-only": "Només CALL"
+      "calls-only": "Només CALL",
+      "solo-drops": "Només drops",
+      "frases-rekordbox": "Frases de rekordbox",
+      "despues-del-drop": "Després del drop",
+      "entrada-y-drop": "Entrada i drop",
+      "entrada-y-salida": "Entrada i sortida"
     }
   },
   "copies": {

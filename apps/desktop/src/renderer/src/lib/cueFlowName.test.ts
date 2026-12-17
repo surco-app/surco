@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { ONE_AT_32 } from '../../../shared/cueFlows'
+import { BUNDLED_FLOWS, ONE_AT_32 } from '../../../shared/cueFlows'
 import i18n from '../i18n'
+import ca from '../i18n/locales/ca.json'
+import de from '../i18n/locales/de.json'
+import en from '../i18n/locales/en.json'
+import es from '../i18n/locales/es.json'
+import fr from '../i18n/locales/fr.json'
+import itIT from '../i18n/locales/it.json'
+import ja from '../i18n/locales/ja.json'
+import ptBR from '../i18n/locales/pt-BR.json'
 import { flowName } from './cueFlowName'
 
 const tr = i18n.getFixedT('en')
@@ -16,5 +24,30 @@ describe('flowName', () => {
 
   it('calls a flow of the user without a name unnamed instead of showing an empty option', () => {
     expect(flowName({ id: 'x', name: '', markPoint: true, rules: [] }, tr)).toBe('Unnamed flow')
+  })
+})
+
+const LOCALES = { ca, de, en, es, fr, it: itIT, ja, 'pt-BR': ptBR }
+const builtIn = (locale: { cueFlows: { builtIn: object } }, id: string): unknown =>
+  (locale.cueFlows.builtIn as Record<string, unknown>)[id]
+
+describe('the names of the shipped flows', () => {
+  it('names each one as the picker was drawn, so the Spanish DJ reads the words that were approved', () => {
+    expect(BUNDLED_FLOWS.map((f) => builtIn(es, f.id))).toEqual([
+      'Solo drops',
+      'Frases de rekordbox',
+      'Mix in 32',
+      'Mix in 64',
+      'Después del drop',
+      'Entrada y drop',
+      'Entrada y salida',
+      'Mix in 64 ×3',
+    ])
+  })
+
+  it('never leaves a shipped flow unnamed in any language', () => {
+    for (const [lang, locale] of Object.entries(LOCALES))
+      for (const f of BUNDLED_FLOWS)
+        expect(builtIn(locale, f.id), `${lang} ${f.id}`).toEqual(expect.stringMatching(/\S/))
   })
 })

@@ -2,6 +2,7 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import type React from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
+import { BUNDLED_FLOWS } from '../../../shared/cueFlows'
 import { SettingsProvider, useAppSettings } from './settingsContext'
 
 function Flows(): React.JSX.Element {
@@ -15,6 +16,8 @@ function Flows(): React.JSX.Element {
 
 afterEach(cleanup)
 
+const SHIPPED = BUNDLED_FLOWS.map((f) => f.id).join(',')
+
 describe('cue flows as the renderer resolves them', () => {
   it('starts a new DJ on the one bundled flow before the stored settings arrive', () => {
     render(
@@ -22,7 +25,7 @@ describe('cue flows as the renderer resolves them', () => {
         <Flows />
       </SettingsProvider>,
     )
-    expect(screen.getByTestId('flows').textContent).toBe('mix-in,mix-in-32,mix-in-3x64|mix-in')
+    expect(screen.getByTestId('flows').textContent).toBe(`${SHIPPED}|mix-in`)
   })
 
   it('brings back Mi flujo for settings that have it active without the flows, so the editor places the same cues', () => {
@@ -31,7 +34,7 @@ describe('cue flows as the renderer resolves them', () => {
         <Flows />
       </SettingsProvider>,
     )
-    expect(screen.getByTestId('flows').textContent).toBe('mix-in,mix-in-32,mix-in-3x64,mine|mine')
+    expect(screen.getByTestId('flows').textContent).toBe(`${SHIPPED},mine|mine`)
   })
 })
 

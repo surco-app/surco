@@ -165,8 +165,95 @@ export const MIX_IN_3X64: CueFlow = {
 
 export const CALLS_ONLY: CueFlow = { id: 'calls-only', name: '', markPoint: true, rules: [] }
 
+// The same as the retired Solo CALL under a new id, so the migration that drops an untouched
+// Solo CALL never takes this one away. The DJ who keeps the hot cues free marks drops only.
+export const DROPS_ONLY: CueFlow = { id: 'solo-drops', name: '', markPoint: true, rules: [] }
+
+// Only rekordbox analyses phrases: on a track without them the rule finds no outro and the
+// drops keep their CALLs, with nothing to say it failed.
+export const REKORDBOX_PHRASES: CueFlow = {
+  id: 'frases-rekordbox',
+  name: '',
+  markPoint: true,
+  rules: [
+    {
+      from: 'outro',
+      direction: 'back',
+      bars: 0,
+      repeat: 1,
+      when: 'always',
+      place: 'call',
+      color: { fixed: 22 },
+    },
+  ],
+}
+
+export const AFTER_THE_DROP: CueFlow = {
+  id: 'despues-del-drop',
+  name: '',
+  markPoint: true,
+  rules: [
+    {
+      from: 'drop',
+      direction: 'forward',
+      bars: 16,
+      repeat: 1,
+      when: 'fits',
+      place: 'hot',
+      color: { fixed: 35 },
+    },
+  ],
+}
+
+// The start cue reads where the sound starts, so it never loads the deck on silence. It is
+// asked for always, not only when no countdown reaches before the first drop as Mi flujo's.
+const START_CUE: CueRule = {
+  from: 'first-beat',
+  direction: 'back',
+  bars: 0,
+  repeat: 1,
+  when: 'always',
+  place: 'hot',
+  color: { fixed: 32 },
+}
+
+export const START_AND_DROP: CueFlow = {
+  id: 'entrada-y-drop',
+  name: '',
+  markPoint: true,
+  rules: [START_CUE, structuredClone(MIX_IN.rules[0])],
+}
+
+// The mix-out cue is placed always: a chorus near the end must not leave the DJ without one.
+export const START_AND_END: CueFlow = {
+  id: 'entrada-y-salida',
+  name: '',
+  markPoint: true,
+  rules: [
+    ...structuredClone(START_AND_DROP.rules),
+    {
+      from: 'last-beat',
+      direction: 'back',
+      bars: 32,
+      repeat: 1,
+      when: 'always',
+      place: 'hot',
+      color: { fixed: 42 },
+    },
+  ],
+}
+
 export const DEFAULT_CUE_FLOW_ID = MIX_IN.id
-export const BUNDLED_FLOWS: CueFlow[] = [MIX_IN, MIX_IN_32, MIX_IN_3X64]
+export const BUNDLED_FLOWS: CueFlow[] = [
+  DROPS_ONLY,
+  REKORDBOX_PHRASES,
+  MIX_IN_32,
+  MIX_IN,
+  AFTER_THE_DROP,
+  START_AND_DROP,
+  START_AND_END,
+  MIX_IN_3X64,
+]
 const LEGACY_FLOWS: CueFlow[] = [MY_FLOW, ONE_AT_32]
 
 const HIGH_MOOD: Record<number, PhraseKind> = {

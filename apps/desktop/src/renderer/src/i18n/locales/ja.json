@@ -3874,7 +3874,12 @@
       "mix-in-3x64": "Mix in 64 ×3",
       "mine": "マイフロー",
       "one-at-32": "32 にキューを1つ",
-      "calls-only": "CALL のみ"
+      "calls-only": "CALL のみ",
+      "solo-drops": "ドロップのみ",
+      "frases-rekordbox": "rekordbox のフレーズ",
+      "despues-del-drop": "ドロップの後",
+      "entrada-y-drop": "スタートとドロップ",
+      "entrada-y-salida": "スタートとエンド"
     }
   },
   "copies": {

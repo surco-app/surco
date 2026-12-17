@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import {
+  AFTER_THE_DROP,
   BUNDLED_FLOWS,
   CALLS_ONLY,
   type CueFlow,
   type CueRule,
+  DROPS_ONLY,
   MY_FLOW,
   ONE_AT_32,
+  REKORDBOX_PHRASES,
+  START_AND_DROP,
+  START_AND_END,
 } from './cueFlows'
 import {
   diffCues,
@@ -528,5 +533,83 @@ describe('flowOutcome for a flow that leaves the point unmarked', () => {
   it('marks the point as before when the flow marks it or no point is being placed', () => {
     expect(outcome({ flow: ONE_AT_32, point: beat(64) })).toEqual(outcome({ flow: ONE_AT_32 }))
     expect(outcome({ flow: unmarked(ONE_AT_32) })).toEqual(outcome({ flow: ONE_AT_32 }))
+  })
+})
+
+// The track the flow picker draws each shipped flow on: 6 minutes at 128 BPM, sound from the
+// first beat, drops at 2:00 and 4:15 and rekordbox's outro at 5:00. What a flow places here is
+// what the DJ is promised by its name, so each one is pinned mark by mark.
+describe('the shipped flows on the example track', () => {
+  const BEAT_MS = 60000 / 128
+  const BAR_MS = 4 * BEAT_MS
+  const beats = Array.from({ length: (360000 / BEAT_MS) | 0 }, (_, i) => i * BEAT_MS)
+  const LAST = beats[beats.length - 1]
+  const DROPS = [120000, 255000]
+  const OUTRO = 300000
+  const phrases = [
+    { ms: 0, kind: 'intro' as const },
+    { ms: 30000, kind: 'up' as const },
+    { ms: DROPS[0], kind: 'chorus' as const },
+    { ms: 210000, kind: 'down' as const },
+    { ms: DROPS[1], kind: 'chorus' as const },
+    { ms: OUTRO, kind: 'outro' as const },
+  ]
+  const marks = (f: CueFlow, withPhrases = phrases) => {
+    const out = flowOutcome({
+      existing: [],
+      drops: DROPS,
+      previousDrops: [],
+      beats,
+      strong: [],
+      phrases: withPhrases,
+      flow: f,
+      soundFromMs: 0,
+    })
+    if (out.status !== 'plan') throw new Error(out.status)
+    return [...out.wanted].sort((a, b) => a.ms - b.ms || a.kind - b.kind)
+  }
+  const call = (ms: number) => ({ ms, kind: 0, color: null })
+  const hot = (ms: number, kind: number, color: number) => ({ ms, kind, color })
+
+  it('puts only a CALL on each drop with Solo drops, for the DJ who keeps the hot cues free', () => {
+    expect(marks(DROPS_ONLY)).toEqual([call(DROPS[0]), call(DROPS[1])])
+  })
+
+  it('adds a CALL where rekordbox says the outro starts with Frases de rekordbox', () => {
+    expect(marks(REKORDBOX_PHRASES)).toEqual([call(DROPS[0]), call(DROPS[1]), call(OUTRO)])
+  })
+
+  it('still puts the drop CALLs with Frases de rekordbox on a track rekordbox has no phrases for', () => {
+    expect(marks(REKORDBOX_PHRASES, [])).toEqual([call(DROPS[0]), call(DROPS[1])])
+  })
+
+  it('puts an orange hot cue 16 bars after each drop with Después del drop', () => {
+    expect(marks(AFTER_THE_DROP)).toEqual([
+      call(DROPS[0]),
+      hot(DROPS[0] + 16 * BAR_MS, 1, 35),
+      call(DROPS[1]),
+      hot(DROPS[1] + 16 * BAR_MS, 2, 35),
+    ])
+  })
+
+  it('starts the track on a yellow A and mixes in 16 bars before each drop with Entrada y drop', () => {
+    expect(marks(START_AND_DROP)).toEqual([
+      hot(0, 1, 32),
+      hot(DROPS[0] - 16 * BAR_MS, 2, 22),
+      call(DROPS[0]),
+      hot(DROPS[1] - 16 * BAR_MS, 3, 22),
+      call(DROPS[1]),
+    ])
+  })
+
+  it('adds a red hot cue 32 bars before the last beat to mix out with Entrada y salida', () => {
+    expect(marks(START_AND_END)).toEqual([
+      hot(0, 1, 32),
+      hot(DROPS[0] - 16 * BAR_MS, 2, 22),
+      call(DROPS[0]),
+      hot(DROPS[1] - 16 * BAR_MS, 3, 22),
+      call(DROPS[1]),
+      hot(LAST - 32 * BAR_MS, 5, 42),
+    ])
   })
 })

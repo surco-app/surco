@@ -1,6 +1,12 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { BUNDLED_FLOWS, DEFAULT_CUE_FLOW_ID, MY_FLOW_ID } from '../../shared/cueFlows'
+import {
+  DEFAULT_CUE_FLOW_ID,
+  MIX_IN,
+  MIX_IN_3X64,
+  MIX_IN_32,
+  MY_FLOW_ID,
+} from '../../shared/cueFlows'
 import { DEFAULT_CUE_GRID_TOLERANCE } from '../../shared/cueGrid'
 import { type CueMetrics, type CueRunOptions, runCues } from './cueRun'
 import type { BenchEngine } from './engines'
@@ -93,7 +99,9 @@ function gridVariants(durationMs: number, toleranceMs: number): Record<string, G
   }
 }
 
-const CUE_RUNS: CueRunOptions[] = BUNDLED_FLOWS.flatMap((flow) =>
+// The three Mix in flows the baseline and the recipes' hand-written cues were measured on. The
+// flows shipped after them are pinned mark by mark in cueRulesFlows.test.ts instead.
+const CUE_RUNS: CueRunOptions[] = [MIX_IN, MIX_IN_32, MIX_IN_3X64].flatMap((flow) =>
   (['truth', 'program'] as const).flatMap((grid) =>
     (['sure', 'all'] as const).map((accept) => ({ flowId: flow.id, grid, accept })),
   ),

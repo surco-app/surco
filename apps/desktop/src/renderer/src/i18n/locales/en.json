@@ -3874,7 +3874,12 @@
       "mix-in-3x64": "Mix in 64 ×3",
       "mine": "My flow",
       "one-at-32": "One cue at 32",
-      "calls-only": "CALL only"
+      "calls-only": "CALL only",
+      "solo-drops": "Drops only",
+      "frases-rekordbox": "rekordbox phrases",
+      "despues-del-drop": "After the drop",
+      "entrada-y-drop": "Start and drop",
+      "entrada-y-salida": "Start and end"
     }
   },
   "copies": {

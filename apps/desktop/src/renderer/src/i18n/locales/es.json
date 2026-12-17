@@ -3874,7 +3874,12 @@
       "mix-in-3x64": "Mix in 64 ×3",
       "mine": "Mi flujo",
       "one-at-32": "Un cue a 32",
-      "calls-only": "Solo CALL"
+      "calls-only": "Solo CALL",
+      "solo-drops": "Solo drops",
+      "frases-rekordbox": "Frases de rekordbox",
+      "despues-del-drop": "Después del drop",
+      "entrada-y-drop": "Entrada y drop",
+      "entrada-y-salida": "Entrada y salida"
     }
   },
   "copies": {
