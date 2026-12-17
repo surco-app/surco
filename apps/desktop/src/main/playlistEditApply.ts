@@ -28,8 +28,21 @@ export async function applyEditOps(
     return ops.map((op) => ({ applied: false, queued: true, opId: op.id }))
   }
   if (result.status === 'refused') {
-    for (const op of ops) host.queue.drop(op.id)
-    return ops.map(() => ({ applied: false, reason: result.reason }))
+    // The edit writes the whole queue, which may go in several writes: what earlier ones put in
+    // is heard as from the queue itself, quiet since the edit answers the refusal on its own.
+    const { applied } = result
+    if (applied)
+      host.onApplied?.({
+        ...result,
+        quiet: true,
+        applied: ops.reduce((rest, op) => withoutOp(rest, op.id), applied),
+      })
+    return ops.map((op) => {
+      const written = applied?.outcomes.find((o) => o.id === op.id)
+      if (written) return editResultOfOutcome(written)
+      host.queue.drop(op.id)
+      return { applied: false, reason: result.reason }
+    })
   }
   return ops.map((op) => {
     const written = host.queue.outcomeOf(op.id)
