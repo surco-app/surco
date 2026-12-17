@@ -344,6 +344,22 @@ describe('createTransferRunner', () => {
     expect(events.at(-1)).toMatchObject({ phase: 'done', tracks: 1, notFound: [], refused: [] })
   })
 
+  // The plan's headline counts only the tracks something is written for; a track Engine holds
+  // unanalysed is only listed, and the result must not count it either.
+  it('counts in the result only the tracks the plan counts, not those it only lists', async () => {
+    const { runner, apply, events } = setup()
+    await runner.start(
+      plan({
+        existing: [],
+        added: [{ path: '/m/b.flac', wanted: [], bare: true }],
+        warnings: { ...plan().warnings, unanalysed: ['/m/b.flac', '/m/held.flac'] },
+      }),
+      'engine',
+    )
+    await apply('engine')
+    expect(events.at(-1)).toMatchObject({ phase: 'done', tracks: 1 })
+  })
+
   it('lists a new track the program does not hold after pass 1 as not found', async () => {
     const { runner, apply, events } = setup({ hidden: ['/m/b.mp3'] })
     await runner.start(plan(), 'serato')

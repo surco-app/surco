@@ -230,11 +230,15 @@ function Summary({
   const { t: tr } = useTranslation()
   const program = LIBRARY_NAME[to]
   const { counts, warnings } = plan
+  // With no track to write, the playlists lead: «0 pistas» would read as nothing to take.
+  const listsLead = counts.tracks === 0 && playlists && counts.playlists > 0
   return (
     <>
       <div className="flex flex-col gap-2">
         <p role="status" className="text-xl tabular-nums">
-          {tr('transfer.tracks', { count: counts.tracks })}
+          {listsLead
+            ? tr('transfer.playlists', { count: counts.playlists })
+            : tr('transfer.tracks', { count: counts.tracks })}
         </p>
         {counts.existing > 0 && (
           <Line icon={RefreshCw} tone="text-warn">
@@ -247,7 +251,7 @@ function Summary({
           </Line>
         )}
         <Unanalysed paths={warnings.unanalysed} program={program} />
-        {playlists && counts.playlists > 0 && (
+        {playlists && counts.playlists > 0 && !listsLead && (
           <Line icon={ListMusic} tone="text-fg-faint" testId="transfer-plan-playlists">
             {tr('transfer.playlists', { count: counts.playlists })}
           </Line>
@@ -467,6 +471,7 @@ export function TransferModal({
     const changed = [...d.refused.map(baseName), ...d.refusedPlaylists]
     const failed = [...d.failed.map(baseName), ...d.failedPlaylists]
     const landed = d.tracks > 0 || d.playlists > 0
+    const listsLead = d.tracks === 0 && d.playlists > 0
     // A track whose file or cues could not be read while planning is as unread as one the run
     // could not read.
     const warnings = {
@@ -489,9 +494,11 @@ export function TransferModal({
           ) : (
             <CircleAlert size={20} aria-hidden="true" className="shrink-0 text-warn" />
           )}
-          {tr('transfer.done.tracks', { count: d.tracks, program })}
+          {listsLead
+            ? tr('transfer.playlists', { count: d.playlists })
+            : tr('transfer.done.tracks', { count: d.tracks, program })}
         </p>
-        {d.playlists > 0 && (
+        {d.playlists > 0 && !listsLead && (
           <Line icon={ListMusic} tone="text-fg-faint" testId="transfer-done-playlists">
             {tr('transfer.playlists', { count: d.playlists })}
           </Line>

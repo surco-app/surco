@@ -265,7 +265,6 @@ describe('TransferModal choosing', () => {
       plan({ counts: { tracks: 0, existing: 0, added: 0, playlists: 2 } }),
     )
     await show()
-    expect(summary()).toHaveTextContent('0 pistas')
     expect(screen.getByTestId('transfer-start')).toBeEnabled()
     cleanup()
     transfer.plan.mockResolvedValue(
@@ -538,6 +537,26 @@ describe('TransferModal after Llevar', () => {
     done(none, { tracks: 0, playlists: 0 })
     await show(PLAYLISTS, none)
     expect(screen.queryByTestId('transfer-done-check')).toBeNull()
+  })
+
+  // «0 pistas» over a plan that still writes playlists reads as nothing to do: the playlists
+  // take the headline, once.
+  it('leads with the playlists when no track gets anything written', async () => {
+    transfer.plan.mockResolvedValue(
+      plan({ counts: { tracks: 0, existing: 0, added: 0, playlists: 2 } }),
+    )
+    await show()
+    expect(screen.getByRole('status')).toHaveTextContent('2 playlists')
+    expect(summary()).not.toHaveTextContent('0 pistas')
+    expect(screen.queryByTestId('transfer-plan-playlists')).toBeNull()
+    cleanup()
+    const store = createTransferStore()
+    done(store, { tracks: 0, playlists: 2, notFound: [] })
+    await show(PLAYLISTS, store)
+    expect(screen.getByTestId('transfer-done-tracks')).toHaveTextContent('2 playlists')
+    expect(screen.getByTestId('transfer-done-tracks')).not.toHaveTextContent('0 pistas')
+    expect(screen.getByTestId('transfer-done-check')).toBeInTheDocument()
+    expect(screen.queryByTestId('transfer-done-playlists')).toBeNull()
   })
 
   // The playlists line reads the same before and after the run.
