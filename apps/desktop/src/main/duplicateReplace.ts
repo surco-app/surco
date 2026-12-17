@@ -91,9 +91,6 @@ const FATE: Record<FileFate['fate'], { detailKey: string; status?: 'warn' | 'err
 }
 
 const SETTLED: ReadonlySet<LibraryReplaceOutcome> = new Set(['repointed', 'replaced', 'none'])
-// The libraries whose step moves a lone removed copy's row by the measure, as Replace does. A
-// library that only changes the row's path has nothing the DJ could check against a shift.
-const MOVES_AS_REPLACE: ReadonlySet<Library> = new Set(['rekordbox', 'engine', 'virtualdj', 'traktor'])
 const RUNNING_REASON: Record<LibraryProgram, string> = {
   rekordbox: 'rekordbox-running',
   engine: 'engine-running',
@@ -369,9 +366,7 @@ async function reviewPair(
   byLibrary: Partial<Record<Library, LibraryReplaceOutcome[]>>,
   deps: ReplaceDuplicatesDeps,
 ): Promise<void> {
-  const moved = LIBRARY_ORDER.filter(
-    (library) => MOVES_AS_REPLACE.has(library) && byLibrary[library]?.[index] === 'repointed',
-  )
+  const moved = LIBRARY_ORDER.filter((library) => byLibrary[library]?.[index] === 'repointed')
   if (!deps.review || !taken || moved.length === 0) return
   const { shift } = await taken
   try {

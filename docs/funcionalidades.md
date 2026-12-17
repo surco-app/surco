@@ -4478,6 +4478,22 @@ leer, o si Music aún lo tiene en otra entrada (`listReviewIpc.ts:74-122`,
 `libraryFileUse.ts:19`). En la lista, una ruta con dos entradas de Music es ambigua y no se
 toca ninguna.
 
+**Cuando el programa solo tenía la copia quitada**, su fila pasa al fichero que se queda como
+en un Reemplazar, porque ese fichero puede ser otra descarga, otro rip u otro máster. Antes de
+escribir, Surco mide el desfase entre los dos audios con la copia quitada aún en disco, una
+pareja cada vez y solo si algún programa mueve esa fila (`duplicateReplace.ts`,
+`measureDuplicatePair` en `ffmpeg.ts`). Los cues se mueven ese desfase en rekordbox, Engine
+DJ, Traktor y VirtualDJ. Como en un Reemplazar, rekordbox, Engine DJ y VirtualDJ analizan el
+fichero de nuevo cuando la medida no asegura que es el mismo audio, y Traktor conserva su
+rejilla. Si no se pudo medir, la fila pasa igual y ningún cue se mueve. La pista queda en
+«Para revisar» con los programas que la movieron. Cuando los dos ficheros estaban en el
+programa no se mide nada, porque la fila que se queda ya tiene sus cues y su análisis.
+
+**Serato no se lleva los cues.** Sus cues viven en las etiquetas del fichero quitado, y
+copiarlos obligaría a escribir en el fichero que el DJ eligió conservar. Su entrada y sus
+crates pasan a la copia que se queda sin los cues, y la pista queda en «Para revisar» para
+que el DJ los ponga de nuevo (`seratoDuplicates.ts`).
+
 **Ignorar es para siempre**, por equipo, y separado entre Music y la lista
 (`musicReviewIgnored` y `listReviewIgnored` en `LOCAL_KEYS`, `settings.ts:172-174`).
 
