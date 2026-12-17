@@ -219,7 +219,9 @@ export function TransferModal({
       () => store.dispatch({ phase: 'failed', reason: 'error' }),
     )
   }
+  // Closing mid-restore would hide whether the way back worked.
   const close = (): void => {
+    if (undoing) return
     if (terminal) store.dispatch({ phase: 'idle' })
     onClose()
   }
@@ -318,7 +320,7 @@ export function TransferModal({
     const d = state.done
     if (!d) return null
     const program = LIBRARY_NAME[d.to]
-    const refused = [...d.refused, ...d.refusedPlaylists]
+    const refused = [...d.refused.map(baseName), ...d.refusedPlaylists]
     return frame(
       <div className="flex flex-col gap-3.5">
         <p className="flex items-center gap-2.5 text-xl tabular-nums">

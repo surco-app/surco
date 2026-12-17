@@ -293,6 +293,7 @@ describe('TransferModal after Llevar', () => {
     const modal = screen.getByTestId('transfer-modal')
     expect(modal).toHaveTextContent('2 no se escribieron porque cambiaron en rekordbox')
     expect(modal).toHaveTextContent('a.mp3')
+    expect(modal).not.toHaveTextContent('/m/a.mp3')
     expect(modal).toHaveTextContent('Bolos/Fabrik')
   })
 
@@ -301,9 +302,13 @@ describe('TransferModal after Llevar', () => {
     transfer.undo.mockImplementation(() => new Promise(() => {}))
     const store = createTransferStore()
     done(store)
-    await show(PLAYLISTS, store)
+    const { onClose } = await show(PLAYLISTS, store)
     fireEvent.click(screen.getByTestId('transfer-undo'))
     expect(screen.getByTestId('transfer-close')).toBeDisabled()
+    fireEvent.click(screen.getByTestId('transfer-backdrop'))
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(onClose).not.toHaveBeenCalled()
+    expect(store.getState().phase).toBe('done')
   })
 
   it('stays open and says so when Deshacer fails', async () => {
