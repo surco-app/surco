@@ -706,6 +706,38 @@ describe('Auto saving the grid it fitted', () => {
     await new Promise((r) => setTimeout(r, 50))
     expect(save).toHaveBeenCalledTimes(1)
   })
+
+  // A DJ saved Auto's grid by hand on a track rekordbox refused (more hot cues than Surco's 8).
+  // The editor took the save as done, dropped the draft and showed rekordbox's old grid, so it
+  // looked as if saving had put the grid off the beats.
+  it("keeps the DJ's own save unsaved and says it failed when the program did not take it", async () => {
+    const { save } = setup(LATE)
+    await ready()
+    fireEvent.click(screen.getByTestId('cues-clear-all'))
+    await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    expect(await screen.findByTestId('cues-save-failed')).toBeInTheDocument()
+    expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument()
+    expect([...unsavedCueTracks()]).toEqual(['103'])
+  })
+
+  it("forgets the DJ's own save once the track reads as saved", async () => {
+    let now = READ
+    const save = vi.fn<Api['cues']['save']>(async ([req]) => {
+      now = { ...READ, cues: req.wanted.map((c, i) => ({ ...c, id: `s${i}` })), fingerprint: 'f1' }
+      return { skipped: [] }
+    })
+    setup(LATE, () => now, save)
+    await ready()
+    fireEvent.click(screen.getByTestId('cues-clear-all'))
+    await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect([...unsavedCueTracks()]).toEqual([]))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByTestId('cues-save-failed')).toBeNull()
+  })
 })
 
 // A 140.00 BPM track whose grid was already right got a two-zone grid with a 30 ms step from

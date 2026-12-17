@@ -28,10 +28,19 @@ const queuedAsLeft = (queued: QueuedCues, left: GridLeft): boolean =>
 // a save about to be refused is still in the queue.
 // Null when the track could not be read: nobody saw it hold another grid, so whoever asks
 // must not take it for changed and throw away the way back.
-export async function gridTaken(
+export function gridTaken(
   client: QueryClient,
   contentId: string,
   left: GridLeft,
+): Promise<boolean | null> {
+  return saveTaken(client, contentId, left)
+}
+
+// The same for a save of the DJ's, which carries a grid only when he moved it.
+export async function saveTaken(
+  client: QueryClient,
+  contentId: string,
+  left: Omit<GridLeft, 'grid'> & { grid: GridLeft['grid'] | null },
 ): Promise<boolean | null> {
   try {
     await window.api.cues.settle(contentId)
@@ -39,8 +48,13 @@ export async function gridTaken(
       client.fetchQuery({ ...trackCuesQuery(contentId), staleTime: 0 }),
       client.fetchQuery({ ...queuedCuesQuery(contentId), staleTime: 0 }),
     ])
-    if (queued !== null && queuedAsLeft(queued, left)) return true
-    return read == null ? null : readsAsLeft(read, left)
+    const { grid, cues } = left
+    if (grid === null) {
+      if (queued !== null && cuesAsLeft(queued.wanted, cues)) return true
+      return read == null ? null : cuesAsLeft(read.cues, cues)
+    }
+    if (queued !== null && queuedAsLeft(queued, { grid, cues })) return true
+    return read == null ? null : readsAsLeft(read, { grid, cues })
   } catch {
     return null
   }

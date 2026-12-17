@@ -8,12 +8,17 @@ import { MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
 import type { TrackCues } from '../../../shared/types'
 import '../i18n'
 import { resetEditorSections } from '../hooks/useEditorSections'
+import { resetCueSession } from '../lib/cueSession'
 import { SettingsProvider } from '../lib/settingsContext'
 import { installApi } from '../test/api'
 import { CuesSection } from './CuesSection'
 
 afterEach(cleanup)
 afterEach(resetEditorSections)
+afterEach(resetCueSession)
+// A save is told as saved only once the track is read back, after the test may be over: left
+// running, that read would reach the next test's api and keep a draft in its session.
+afterEach(() => new Promise((r) => setTimeout(r, 20)))
 
 beforeEach(() => {
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({

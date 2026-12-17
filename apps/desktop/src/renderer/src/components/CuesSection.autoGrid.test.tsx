@@ -18,6 +18,7 @@ import { SettingsProvider } from '../lib/settingsContext'
 import { installApi } from '../test/api'
 import { saveAllItem } from '../test/cueSaveAll'
 import { auditHeard } from '../test/heardGrid'
+import { savedRead } from '../test/savedRead'
 import { CuesSection } from './CuesSection'
 
 const dropProposals = vi.hoisted(() =>
@@ -101,16 +102,21 @@ function setup(
     phrases: [],
     words: WORDS,
   }))
-  const save = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
+  const readOf = (id: string): TrackCues => ({
+    ...READ,
+    grid,
+    cues,
+    contentId: id,
+    clockLeadMs: 0,
+  })
+  const taken = new Map<string, TrackCues>()
+  const save = vi.fn<Api['cues']['save']>(async (reqs) => {
+    for (const r of reqs) taken.set(r.contentId, savedRead(readOf(r.contentId), r))
+    return { skipped: [] }
+  })
   installApi({
     cues: {
-      trackCues: vi.fn<Api['cues']['trackCues']>(async (id) => ({
-        ...READ,
-        grid,
-        cues,
-        contentId: id,
-        clockLeadMs: 0,
-      })),
+      trackCues: vi.fn<Api['cues']['trackCues']>(async (id) => taken.get(id) ?? readOf(id)),
       dropInput,
       queued: vi.fn<Api['cues']['queued']>(async () => null),
       waveDetail: vi.fn<Api['cues']['waveDetail']>(async () => WORDS),

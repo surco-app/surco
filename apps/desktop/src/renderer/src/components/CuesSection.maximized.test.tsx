@@ -45,6 +45,7 @@ import { takeShortcutUndo } from '../lib/shortcutUndo'
 import { claimKeys, runKeyClaim } from '../lib/spaceClaim'
 import { type ApiOverrides, installApi } from '../test/api'
 import { auditHeard } from '../test/heardGrid'
+import { savedRead } from '../test/savedRead'
 import { hoverTooltip } from '../test/tooltip'
 import { CuesSection } from './CuesSection'
 import { MAXIMIZED_TITLE_ID } from './SectionHeader'
@@ -159,10 +160,12 @@ function setup(
 ) {
   const rekordboxCueWaveDetail = vi.fn<Api['cues']['waveDetail']>(async () => null)
   const gridFit = api.cues?.gridFit
+  const save = api.cues?.save
+  let taken: TrackCues | null = null
   installApi({
     ...api,
     cues: {
-      trackCues: vi.fn<Api['cues']['trackCues']>(async () => read),
+      trackCues: vi.fn<Api['cues']['trackCues']>(async () => taken ?? read),
       queued: vi.fn<Api['cues']['queued']>(async () => null),
       waveDetail: rekordboxCueWaveDetail,
       gridAudit: vi.fn<Api['cues']['gridAudit']>(async (id, beats) => {
@@ -170,6 +173,14 @@ function setup(
         return fit ? auditHeard(fit, beats) : null
       }),
       ...api.cues,
+      ...(save && {
+        save: async (reqs, opts) => {
+          const result = await save(reqs, opts)
+          const mine = reqs.find((r) => r.contentId === '103')
+          if (mine) taken = savedRead(read, mine)
+          return result
+        },
+      }),
     },
   })
   const onJumpBars = vi.fn<(bars: CueJumpBars) => void>()

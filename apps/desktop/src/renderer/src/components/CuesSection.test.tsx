@@ -19,10 +19,11 @@ import { withCutFirstBeat } from '../../../shared/cueBeats'
 import { startDraft } from '../../../shared/cueDraft'
 import { resetEditorSections } from '../hooks/useEditorSections'
 import { claimCueSave } from '../lib/cueSaveEcho'
-import { focusCue, keepDraft, resetCueSession } from '../lib/cueSession'
+import { focusCue, keepDraft, resetCueSession, unsavedCueTracks } from '../lib/cueSession'
 import { SettingsProvider } from '../lib/settingsContext'
 import { offerShortcutUndo, takeShortcutUndo } from '../lib/shortcutUndo'
 import { type ApiOverrides, installApi } from '../test/api'
+import { savedRead } from '../test/savedRead'
 import { hoverTooltip } from '../test/tooltip'
 import { CuesSection } from './CuesSection'
 
@@ -32,6 +33,9 @@ afterEach(() => {
 })
 afterEach(resetCueSession)
 afterEach(resetEditorSections)
+// A save is told as saved only once the track is read back, after the test may be over: left
+// running, that read would reach the next test's api and keep a draft in its session.
+afterEach(() => new Promise((r) => setTimeout(r, 20)))
 
 const GRID = Array.from({ length: 800 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 }))
 const bar = (n: number) => n * 2000
@@ -71,11 +75,17 @@ function setup(
 ) {
   const logError = vi.fn<Api['logError']>()
   const onFlow = vi.fn<(id: string) => void>()
-  const saveRekordboxCues = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
+  // rekordbox takes the save: the editor counts it only once the track reads as saved.
+  let saved: TrackCues | null = null
+  const saveRekordboxCues = vi.fn<Api['cues']['save']>(async (reqs) => {
+    const mine = reqs.find((r) => r.contentId === '103')
+    if (mine && read && !(read instanceof Error)) saved = savedRead(read, mine)
+    return { skipped: [] }
+  })
   const undoRekordboxCues = vi.fn<Api['cues']['undo']>(async () => {})
-  const rekordboxTrackCues = vi.fn<Api['cues']['trackCues']>(async () => {
+  const rekordboxTrackCues = vi.fn<Api['cues']['trackCues']>(async (id) => {
     if (read instanceof Error) throw read
-    return read
+    return id === '103' && saved ? saved : read
   })
   const rekordboxQueuedCues = vi.fn<Api['cues']['queued']>(async () => {
     if (queued instanceof Error) throw queued
@@ -1763,7 +1773,8 @@ describe('CuesSection', () => {
     await waitFor(() => expect(screen.queryByTestId('cue-wave-hot-A')).toBeNull())
     changeTrack({ contentId: '103', path: '/m/g.wav', label: 'Gowan' })
     await ready()
-    expect(screen.queryByTestId('cue-wave-hot-A')).toBeNull()
+    expect(screen.queryByTestId('cues-unsaved')).toBeNull()
+    expect([...unsavedCueTracks()]).toEqual([])
   })
 
   it('says Sin guardar in the header while the track has changes, folded or full, and stops after Descartar', async () => {
