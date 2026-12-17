@@ -350,16 +350,21 @@ function measuredSteady(fit: GridFit, follow: boolean): Stretch[] {
 function followed(points: Stretch[], period: number): Stretch[] {
   const half = period / 2
   const out: Stretch[] = []
+  // A level holds only while it is heard: two scraps of misreadings at one level with a silence
+  // between them span the beats from first to last without anything holding it in between.
   const heldUntil: number[] = []
-  for (let i = points.length - 1; i >= 0; i--)
+  for (let i = points.length - 1; i >= 0; i--) {
+    const next = points[i + 1]
     heldUntil[i] =
-      i + 1 < points.length && Math.abs(points[i + 1].d - points[i].d) <= JUMP_MS
+      next && Math.abs(next.d - points[i].d) <= JUMP_MS && next.ms - points[i].ms <= STEADY_GAP_MS
         ? heldUntil[i + 1]
         : points[i].ms
+  }
   // Kicks that come back after a pause 60 ms or 0.44 of a beat away carry on from nothing heard
   // before, yet readings that hold that level among themselves for as long as the audit takes to
-  // warn of a displaced part are the music, not a misreading. A step no larger than a line
-  // carried across the gap strays by proves nothing, so then the run stays dropped.
+  // warn of a displaced part are the music, not a misreading. Across a long break a step no
+  // larger than a line carried through it strays by proves nothing, and the drift before the
+  // break must never be carried into it (14/12), so then the run stays dropped.
   const opensLevel = (i: number) => {
     const before = out.at(-1)
     return (

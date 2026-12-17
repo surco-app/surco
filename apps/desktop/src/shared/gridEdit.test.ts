@@ -1261,6 +1261,25 @@ describe('Auto on the fine measurements', () => {
       expect(offAt(once, ms, phaseAt(ms)), `at ${ms}`).toBeLessThanOrEqual(3)
   })
 
+  // Two scraps of misreadings at one level with a silence between them span the 56 beats from
+  // first to last, but nothing was heard holding that level in between, so they open no zone.
+  it('opens no level for two scraps of stray readings at one level a silence apart', () => {
+    const at = (ms: number, phase: number) => ({ ms, firstMs: 100 + phase })
+    const fit = fitOf([
+      ...fineEvery(1000, 149000, () => 0),
+      at(150000, 60),
+      at(152000, 60),
+      at(154000, 60),
+      at(195000, 61),
+      at(197000, 61),
+      at(199000, 61),
+      ...fineEvery(200000, 378000, () => 0),
+    ])
+    const auto = autoFitGrid({ bpm: BPM, anchorMs: 120 }, fit, 0, [], true)
+    for (const ms of [100000, 152000, 175000, 197000, 250000])
+      expect(offAt(auto, ms, 0), `at ${ms}`).toBeLessThanOrEqual(3)
+  })
+
   // A step past an eighth of a beat after a break: no reading after it carries on from one
   // before, yet two minutes of readings that hold together are the music, not a misreading.
   it('lays the part after a step past an eighth of a beat on its kicks when it holds for minutes', () => {

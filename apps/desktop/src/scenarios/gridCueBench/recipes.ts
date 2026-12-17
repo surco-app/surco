@@ -85,9 +85,11 @@ const GRID_RECIPES: Recipe[] = [
     expect: { before: 'shifted', ...FIXED },
     knownGap: {
       grid:
-        'The audit folds every kick phase past a quarter beat back by half a beat ' +
-        '(src/main/beatGrid.ts:456), so lines on the offbeat read 1.7 ms from the kick, the ' +
-        'check says fine and Auto leaves the grid half a beat off.',
+        'The audit settles the half beat of its windows by run (src/main/beatGrid.ts:488, ' +
+        'src/shared/halfBeat.ts:71), and with every line on the offbeat no run on the own ' +
+        'half is left to tell a jump from, so every window folds back by half a beat, lines ' +
+        'on the offbeat read 1.7 ms from the kick, the check says fine and Auto leaves the ' +
+        'grid half a beat off.',
     },
   },
   // A line on every other kick: the grid's BPM does not fit the audio, and Auto must lay the
@@ -99,8 +101,8 @@ const GRID_RECIPES: Recipe[] = [
     knownGap: {
       grid:
         "With the tempo heard at double the grid's, Auto keeps the zone's own tempo and only " +
-        'moves its phase (src/shared/gridEdit.ts:544, reached through :769-772), so the saved ' +
-        'grid still has a line on every other kick only.',
+        'moves its phase (src/shared/gridEdit.ts:572, reached through autoFitGrid, :796-801), ' +
+        'so the saved grid still has a line on every other kick only.',
     },
   },
   // Three real tracks where a bass a sixteenth after the kick rises more than the kick, and
@@ -128,10 +130,10 @@ const GRID_RECIPES: Recipe[] = [
       grid:
         'The off-kick hits a quarter beat either side leave the steepest rise of 30 of the 38 ' +
         'audit windows under FINE_SURE_RATIO times the next at most of the offsets the audit ' +
-        'reads (src/main/beatGrid.ts:402) and they are dropped as ambiguous (:453), and with ' +
+        'reads (src/main/beatGrid.ts:404) and they are dropped as ambiguous (:455), and with ' +
         'eight left, under a quarter of the windows, and ' +
         'the fit hearing six beats a minute the check reads unmeasured ' +
-        '(src/shared/gridAudit.ts:72, :128-129).',
+        '(src/shared/gridAudit.ts:75, :145).',
     },
   },
   // The same busy percussion with sixteenth hats over it: the audit locks onto the sixteenth
@@ -148,10 +150,10 @@ const GRID_RECIPES: Recipe[] = [
       grid:
         'The off-kick hits and the sixteenths leave the steepest rise of 31 of the 38 audit ' +
         'windows under FINE_SURE_RATIO times the next and they are dropped as ambiguous ' +
-        '(src/main/beatGrid.ts:453); the seven left, under a quarter of the windows, would ' +
+        '(src/main/beatGrid.ts:455); the seven left, under a quarter of the windows, would ' +
         'read a right grid 110 ms shifted because the rise they pick is the hit a sixteenth ' +
-        'after the kick (src/main/beatGrid.ts:111), and with the fit hearing no beat the check ' +
-        'reads unmeasured (src/shared/gridAudit.ts:42, :90-91).',
+        'after the kick (hitBin, src/main/beatGrid.ts:108), and with the fit hearing no beat ' +
+        'the check reads unmeasured (src/shared/gridAudit.ts:75, :145).',
     },
   },
   // A real track with a right grid at 142.06 with a 30 s break without a kick, where the
@@ -195,7 +197,7 @@ const GRID_RECIPES: Recipe[] = [
   // A real track whose master was spliced in a 23 s break, so the kicks after it sit 13 ms
   // later and stay there. To a DJ a grid off over more than half the track, here the 55 % after the
   // splice, is a displaced grid, so a correct app calls it shifted (the verdict follows the
-  // median, gridVerdictOf, gridAudit.ts:201-202). Stepping it at the splice takes a second stretch,
+  // median, gridVerdictOf, gridAudit.ts:249-250). Stepping it at the splice takes a second stretch,
   // so the batch leaves it for the DJ; in the editor Auto steps it there, since bending through
   // the break would leave the minute after it off the kick (gridEdit.test.ts).
   {
@@ -252,9 +254,9 @@ const GRID_RECIPES: Recipe[] = [
         'src/main/beatGrid.ts:229), so the readings before the step sit 59.2 ms off it, past ' +
         'the eighth of a beat, 53.6 ms at 140, within which followed keeps a reading with none ' +
         'before it to carry from. They hold their level for 24 s, just under the 56 beats a ' +
-        'run needs to open a level of its own (src/shared/gridEdit.ts:366), so followed drops ' +
+        'run needs to open a level of its own (src/shared/gridEdit.ts:371), so followed drops ' +
         'them; held longer, withoutExcursions would still drop them as a part under ' +
-        'MAX_EXCURSION_MS that agrees with no trusted edge (:397, :416, :448). Auto lays one ' +
+        'MAX_EXCURSION_MS that agrees with no trusted edge (:402, :421, :453). Auto lays one ' +
         'tempo on the side after the step, 59 ms off over the first 27 s where the program ' +
         'grid was on, so the judgement sets it aside as no better (putsOffWhatWasOn, ' +
         'src/shared/gridAudit.ts:195; src/renderer/src/lib/gridAdjust.ts:207): nothing is ' +
@@ -318,8 +320,8 @@ const GRID_RECIPES: Recipe[] = [
       grid:
         'The audit hears the wander peak at 9.5 ms over four windows on whole milliseconds ' +
         '(9.8 on the decimals), which gridVerdictOf rounds to no more than the 10 ms tolerance ' +
-        '(src/shared/gridAudit.ts:203-204), and the outro running ahead passes 10 ms only in ' +
-        'the last three windows, fewer than SUSTAINED_WINDOWS (:46, :131-137), so the grid reads ' +
+        '(src/shared/gridAudit.ts:249, :251), and the outro running ahead passes 10 ms only in ' +
+        'the last three windows, fewer than SUSTAINED_WINDOWS (:47, :147-152), so the grid reads ' +
         'fine and stays 22 ms off at the end.',
     },
   },
@@ -328,7 +330,7 @@ const GRID_RECIPES: Recipe[] = [
   // there. Auto dropped every reading past an eighth of a beat and left that minute 13-30 ms off
   // (gridEdit.ts, followed). To a DJ a grid off over more than half the track, here from bar 40
   // on, 69 % of it, is a displaced grid, so a correct app calls it shifted (the verdict follows
-  // the median, gridVerdictOf, gridAudit.ts:201-202). Following the stretch takes zones, which the
+  // the median, gridVerdictOf, gridAudit.ts:249-250). Following the stretch takes zones, which the
   // batch leaves to the DJ on a grid of one tempo.
   {
     id: 'long-stretch-other-tempo',
@@ -369,9 +371,9 @@ const GRID_RECIPES: Recipe[] = [
     knownGap: {
       grid:
         'The kicks after the gap hold their own level for 39 s, so followed takes them on ' +
-        '(src/shared/gridEdit.ts:366) and the split Auto lays puts them within 3 ms. Nothing is ' +
+        '(src/shared/gridEdit.ts:371) and the split Auto lays puts them within 3 ms. Nothing is ' +
         'heard through the 70 bars of the gap, so the bent line holds the tempo before it to a ' +
-        'cut in the middle of the gap (bentFit, :725) and the beats there sit up to 28 ms off ' +
+        'cut in the middle of the gap (bentFit, :730) and the beats there sit up to 28 ms off ' +
         'the ramp they ride: error p90 19.4 ms over the whole track, past the tolerance.',
     },
   },
@@ -417,9 +419,9 @@ const GRID_RECIPES: Recipe[] = [
     knownGap: {
       grid:
         "The kick test keeps every window whose low rise reaches half the track's own median " +
-        '(src/main/beatGrid.ts:472-473), so in a track with no kick at all the windows of hats ' +
+        '(src/main/beatGrid.ts:479-480), so in a track with no kick at all the windows of hats ' +
         'and claps pass as kicked, and they are enough for the check to measure ' +
-        '(src/shared/gridAudit.ts:72): the grid reads fine and is left as if a kick vouched for it.',
+        '(src/shared/gridAudit.ts:75): the grid reads fine and is left as if a kick vouched for it.',
     },
   },
 ]
