@@ -26,6 +26,9 @@ export interface QueueWords {
   discardConfirm: string
   applied: string
   appliedChanges: string
+  // Only rekordbox writes a batch in several writes, so only it can stop halfway.
+  appliedPartly?: string
+  appliedChangesPartly?: string
   backupFailed: string
   refused: (reason: Exclude<RekordboxEditRefusal, 'nothing-to-add'>) => string
   notices: Record<RekordboxQueueNotice['code'], NoticeWords>
@@ -83,6 +86,8 @@ export const REKORDBOX_QUEUE_WORDS: QueueWords = {
   discardConfirm: 'rekordboxQueue.discardConfirm',
   applied: 'rekordboxQueue.applied',
   appliedChanges: 'rekordboxQueue.appliedChanges',
+  appliedPartly: 'rekordboxQueue.appliedPartly',
+  appliedChangesPartly: 'rekordboxQueue.appliedChangesPartly',
   backupFailed: 'rekordboxQueue.backupFailed',
   refused: refusalKey,
   notices: NOTICES,
@@ -274,13 +279,29 @@ export function appliedMessage(
           : words.refused(applied.refused)
     return key ? { text: tr(key), tone: 'danger' } : null
   }
+  const rows = noticeRows(tr, applied.notices, words)
+  // What earlier writes put in stays in: a refusal said alone would read as nothing changed.
+  // One the collection may be left half-written by keeps its own words, which say so.
+  if (applied.rest) {
+    const partly =
+      applied.rest === 'write-unknown'
+        ? null
+        : applied.tracks > 0
+          ? words.appliedPartly && tr(words.appliedPartly, { count: applied.tracks })
+          : applied.changes > 0
+            ? words.appliedChangesPartly &&
+              tr(words.appliedChangesPartly, { count: applied.changes })
+            : null
+    const refused = appliedMessage(tr, { refused: applied.rest }, words)
+    const text = partly || refused?.text
+    return text ? { text, tone: 'danger', rows } : null
+  }
   const text =
     applied.tracks > 0
       ? tr(words.applied, { count: applied.tracks })
       : applied.changes > 0
         ? tr(words.appliedChanges, { count: applied.changes })
         : ''
-  const rows = noticeRows(tr, applied.notices, words)
   if (!text && rows.length === 0) return null
   return { text, tone: 'neutral', rows }
 }

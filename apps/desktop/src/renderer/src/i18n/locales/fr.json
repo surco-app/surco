@@ -3730,6 +3730,10 @@
     "applied_other": "Fait dans rekordbox · {{count}} morceaux",
     "appliedChanges_one": "Fait dans rekordbox · {{count}} changement",
     "appliedChanges_other": "Fait dans rekordbox · {{count}} changements",
+    "appliedPartly_one": "{{count}} morceau dans rekordbox. Le reste n'a pas pu être enregistré",
+    "appliedPartly_other": "{{count}} morceaux dans rekordbox. Le reste n'a pas pu être enregistré",
+    "appliedChangesPartly_one": "{{count}} changement dans rekordbox. Le reste n'a pas pu être enregistré",
+    "appliedChangesPartly_other": "{{count}} changements dans rekordbox. Le reste n'a pas pu être enregistré",
     "backupFailed": "Impossible de sauvegarder rekordbox. Surco réessaiera à sa prochaine fermeture",
     "part": {
       "repoint": "nouveau chemin",

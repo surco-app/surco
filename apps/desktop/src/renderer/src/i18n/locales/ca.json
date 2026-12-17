@@ -3730,6 +3730,10 @@
     "applied_other": "Fet a rekordbox · {{count}} pistes",
     "appliedChanges_one": "Fet a rekordbox · {{count}} canvi",
     "appliedChanges_other": "Fet a rekordbox · {{count}} canvis",
+    "appliedPartly_one": "{{count}} pista a rekordbox. La resta no s'ha pogut desar",
+    "appliedPartly_other": "{{count}} pistes a rekordbox. La resta no s'ha pogut desar",
+    "appliedChangesPartly_one": "{{count}} canvi a rekordbox. La resta no s'ha pogut desar",
+    "appliedChangesPartly_other": "{{count}} canvis a rekordbox. La resta no s'ha pogut desar",
     "backupFailed": "No s'ha pogut fer la còpia de rekordbox. Es tornarà a provar quan el tanquis",
     "part": {
       "repoint": "ruta nova",

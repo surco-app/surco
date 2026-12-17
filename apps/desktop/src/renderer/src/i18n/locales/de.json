@@ -3730,6 +3730,10 @@
     "applied_other": "Fertig in rekordbox · {{count}} Tracks",
     "appliedChanges_one": "Fertig in rekordbox · {{count}} Änderung",
     "appliedChanges_other": "Fertig in rekordbox · {{count}} Änderungen",
+    "appliedPartly_one": "{{count}} Track in rekordbox. Der Rest konnte nicht gespeichert werden",
+    "appliedPartly_other": "{{count}} Tracks in rekordbox. Der Rest konnte nicht gespeichert werden",
+    "appliedChangesPartly_one": "{{count}} Änderung in rekordbox. Der Rest konnte nicht gespeichert werden",
+    "appliedChangesPartly_other": "{{count}} Änderungen in rekordbox. Der Rest konnte nicht gespeichert werden",
     "backupFailed": "rekordbox konnte nicht gesichert werden. Surco versucht es beim nächsten Schließen erneut",
     "part": {
       "repoint": "neuer Pfad",

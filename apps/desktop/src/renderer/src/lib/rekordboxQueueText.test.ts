@@ -263,6 +263,31 @@ describe('rekordbox queue text', () => {
     })
   })
 
+  // A big batch goes in several writes: when a later one fails, the tracks of the earlier ones
+  // are in rekordbox, and a refusal saying nothing changed would send the DJ looking for them.
+  it('says what earlier writes of a failed batch put in and that the rest could not be saved', () => {
+    expect(
+      appliedMessage(tr, { tracks: 300, changes: 0, notices: [], written: [], rest: 'read-only' }),
+    ).toEqual({
+      text: '300 tracks in rekordbox. The rest could not be saved',
+      tone: 'danger',
+      rows: [],
+    })
+    expect(
+      appliedMessage(tr, { tracks: 0, changes: 2, notices: [], written: [], rest: 'write-failed' })
+        ?.text,
+    ).toBe('2 changes in rekordbox. The rest could not be saved')
+    expect(
+      appliedMessage(tr, {
+        tracks: 300,
+        changes: 0,
+        notices: [],
+        written: [],
+        rest: 'write-unknown',
+      })?.text,
+    ).toBe(tr('sources.edit.refused.writeUnknown'))
+  })
+
   it('reports a write that failed on close as an error instead of staying quiet', () => {
     expect(appliedMessage(tr, { refused: 'write-failed' })).toEqual({
       text: tr('sources.edit.refused.writeFailed'),

@@ -3730,6 +3730,10 @@
     "applied_other": "Pronto no rekordbox · {{count}} faixas",
     "appliedChanges_one": "Pronto no rekordbox · {{count}} mudança",
     "appliedChanges_other": "Pronto no rekordbox · {{count}} mudanças",
+    "appliedPartly_one": "{{count}} faixa no rekordbox. O resto não pôde ser salvo",
+    "appliedPartly_other": "{{count}} faixas no rekordbox. O resto não pôde ser salvo",
+    "appliedChangesPartly_one": "{{count}} mudança no rekordbox. O resto não pôde ser salvo",
+    "appliedChangesPartly_other": "{{count}} mudanças no rekordbox. O resto não pôde ser salvo",
     "backupFailed": "Não foi possível fazer o backup do rekordbox. O Surco tentará de novo ao fechá-lo",
     "part": {
       "repoint": "novo caminho",

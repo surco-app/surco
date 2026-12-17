@@ -48,7 +48,6 @@ import type { TunedTaste } from '../shared/autoCue'
 import { trashLimits } from '../shared/backupPolicy'
 import { activeCueFlow } from '../shared/cueFlows'
 import {
-  DJ_CUE_QUEUE_APPLIED,
   DJ_CUE_QUEUE_CHANGED,
   DJ_REKORDBOX_AWAITING_CHANGED,
   DJ_SYNC_ISSUE,
@@ -2130,7 +2129,6 @@ function registerIpc(): void {
         },
         beginMoment: (reason) => moments.begin(reason, ['rekordbox']),
         onSettled: (result) => queueSettled('rekordbox', result),
-        onWritten: (value) => broadcast(DJ_CUE_QUEUE_APPLIED, { program: 'rekordbox', value }),
         onDiscarded: () => queueDiscarded('rekordbox'),
       }),
     },

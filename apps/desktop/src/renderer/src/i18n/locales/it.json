@@ -3730,6 +3730,10 @@
     "applied_other": "Fatto in rekordbox · {{count}} brani",
     "appliedChanges_one": "Fatto in rekordbox · {{count}} modifica",
     "appliedChanges_other": "Fatto in rekordbox · {{count}} modifiche",
+    "appliedPartly_one": "{{count}} brano in rekordbox. Il resto non è stato salvato",
+    "appliedPartly_other": "{{count}} brani in rekordbox. Il resto non è stato salvato",
+    "appliedChangesPartly_one": "{{count}} modifica in rekordbox. Il resto non è stato salvato",
+    "appliedChangesPartly_other": "{{count}} modifiche in rekordbox. Il resto non è stato salvato",
     "backupFailed": "Non è stato possibile fare la copia di rekordbox. Si riproverà quando lo chiudi",
     "part": {
       "repoint": "nuovo percorso",

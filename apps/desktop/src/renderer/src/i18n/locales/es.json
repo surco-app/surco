@@ -3730,6 +3730,10 @@
     "applied_other": "Listo en rekordbox · {{count}} pistas",
     "appliedChanges_one": "Listo en rekordbox · {{count}} cambio",
     "appliedChanges_other": "Listo en rekordbox · {{count}} cambios",
+    "appliedPartly_one": "{{count}} pista en rekordbox. El resto no se pudo guardar",
+    "appliedPartly_other": "{{count}} pistas en rekordbox. El resto no se pudo guardar",
+    "appliedChangesPartly_one": "{{count}} cambio en rekordbox. El resto no se pudo guardar",
+    "appliedChangesPartly_other": "{{count}} cambios en rekordbox. El resto no se pudo guardar",
     "backupFailed": "No se pudo hacer la copia de rekordbox. Se volverá a intentar cuando lo cierres",
     "part": {
       "repoint": "nueva ruta",

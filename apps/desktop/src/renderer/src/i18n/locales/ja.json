@@ -3730,6 +3730,10 @@
     "applied_other": "rekordbox に反映しました · {{count}} トラック",
     "appliedChanges_one": "rekordbox に反映しました · {{count}} 件の変更",
     "appliedChanges_other": "rekordbox に反映しました · {{count}} 件の変更",
+    "appliedPartly_one": "rekordbox に {{count}} トラックを反映しました。残りは保存できませんでした",
+    "appliedPartly_other": "rekordbox に {{count}} トラックを反映しました。残りは保存できませんでした",
+    "appliedChangesPartly_one": "rekordbox に {{count}} 件の変更を反映しました。残りは保存できませんでした",
+    "appliedChangesPartly_other": "rekordbox に {{count}} 件の変更を反映しました。残りは保存できませんでした",
     "backupFailed": "rekordbox をバックアップできませんでした。終了時に Surco が再試行します",
     "part": {
       "repoint": "新しいパス",

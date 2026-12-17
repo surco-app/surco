@@ -322,9 +322,10 @@ describe('createProgramQueue', () => {
     expect(deps.settled).toHaveBeenCalledWith('engine', result)
   })
 
-  // A big rekordbox batch goes in several writes: what the earlier ones put in is told as a
-  // batch of its own would be, before the refusal of the one that failed.
-  it('announces what the earlier writes of a failed batch put in, then the refusal', () => {
+  // A big rekordbox batch goes in several writes: what the earlier ones put in is told with
+  // the refusal of the one that failed, in one notice, so the refusal never reads as nothing
+  // changed.
+  it('announces what the earlier writes of a failed batch put in, with the refusal', () => {
     const { pq, deps } = setup()
     const applied: Extract<QueueApply, { status: 'applied' }> = {
       status: 'applied',
@@ -337,8 +338,7 @@ describe('createProgramQueue', () => {
     const result: QueueApply = { status: 'refused', reason: 'write-failed', applied }
     pq.announceApplied(result)
     expect(appliedBroadcasts(deps.broadcast).map(([, payload]) => payload)).toEqual([
-      { program: 'engine', value: appliedNotice(applied) },
-      { program: 'engine', value: { refused: 'write-failed' } },
+      { program: 'engine', value: { ...appliedNotice(applied), rest: 'write-failed' } },
     ])
     expect(deps.settled).toHaveBeenCalledWith('engine', result)
   })

@@ -2127,6 +2127,9 @@ export type RekordboxQueueApplied =
       cues?: string[]
       created?: QueuedCreate[]
       unfiled?: RekordboxQueueUnfiled[]
+      // A big rekordbox batch goes in several writes: what the earlier ones put in, told
+      // with the refusal of the later one that failed.
+      rest?: RekordboxEditRefusal
     }
   | { refused: RekordboxEditRefusal }
 

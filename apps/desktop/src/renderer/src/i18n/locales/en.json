@@ -3730,6 +3730,10 @@
     "applied_other": "Done in rekordbox · {{count}} tracks",
     "appliedChanges_one": "Done in rekordbox · {{count}} change",
     "appliedChanges_other": "Done in rekordbox · {{count}} changes",
+    "appliedPartly_one": "{{count}} track in rekordbox. The rest could not be saved",
+    "appliedPartly_other": "{{count}} tracks in rekordbox. The rest could not be saved",
+    "appliedChangesPartly_one": "{{count}} change in rekordbox. The rest could not be saved",
+    "appliedChangesPartly_other": "{{count}} changes in rekordbox. The rest could not be saved",
     "backupFailed": "Could not back up rekordbox. Surco will try again when you close it",
     "part": {
       "repoint": "new path",
