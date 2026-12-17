@@ -4301,7 +4301,13 @@
       "unmeasured_one": "{{count}} without cues · {{program}}'s clock not measured yet",
       "unmeasured_other": "{{count}} without cues · {{program}}'s clock not measured yet",
       "unanalysed_one": "{{count}} in {{program}} without cues until it analyses it",
-      "unanalysed_other": "{{count}} in {{program}} without cues until it analyses them"
+      "unanalysed_other": "{{count}} in {{program}} without cues until it analyses them",
+      "unknownDisk_one": "{{count}} on a drive {{program}} doesn't know yet",
+      "unknownDisk_other": "{{count}} on a drive {{program}} doesn't know yet",
+      "networkPath_one": "{{count}} on a network path Surco can't write to {{program}} yet",
+      "networkPath_other": "{{count}} on a network path Surco can't write to {{program}} yet",
+      "notOnWindows_one": "{{count}} Surco can't take to {{program}} on Windows yet",
+      "notOnWindows_other": "{{count}} Surco can't take to {{program}} on Windows yet"
     },
     "cancel": "Cancel",
     "start": "Take",

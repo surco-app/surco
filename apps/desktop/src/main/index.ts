@@ -399,6 +399,7 @@ import {
 import { traktorEdit } from './traktorPlaylistEditIpc'
 import { nmlPath } from './traktorPlaylists'
 import { traktorRead } from './traktorPlaylistsIpc'
+import { addsOnFor } from './transferAdds'
 import { registerTransferIpc } from './transferIpc'
 import type { TransferRunner } from './transferRun'
 import { registerTrashIpc } from './trashIpc'
@@ -3208,6 +3209,12 @@ function registerIpc(): void {
       pathKey: pathKey({ realPath: (p: string) => realpathSync(p) }),
       leadOf: programLeadOfFile,
       stat: (path) => stat(path),
+      addsOn: addsOnFor({
+        platform: process.platform,
+        traktorNml: () => getSettings().traktorNmlPath,
+        engineLibraryDir: () => getSettings().engineLibraryDir,
+        virtualdjRoots,
+      }),
     },
     run: {
       queue: (program) => {

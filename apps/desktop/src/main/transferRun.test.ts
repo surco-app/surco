@@ -60,6 +60,9 @@ const plan = (over: Partial<TransferPlan> = {}): TransferPlan => ({
     ambiguous: [],
     noGrid: [],
     unanalysed: [],
+    unknownDisk: [],
+    networkPath: [],
+    notOnWindows: [],
     unmeasuredFrom: [],
     unmeasuredTo: [],
     calls: 0,
@@ -705,6 +708,27 @@ describe('createTransferRunner', () => {
     await after.runner.resume()
     expect(after.enqueued).toHaveLength(0)
     expect(after.hold).not.toHaveBeenCalled()
+  })
+
+  // A run an earlier Surco left halfway holds none of the plan's newer lists, and the window
+  // reads every one of them to show the result.
+  it('tells the result of a run an earlier Surco saved with fewer warning lists, those lists empty', async () => {
+    const saved = { text: null as string | null }
+    const first = setup({ running: true }, saved)
+    await first.runner.start(plan(), 'rekordbox')
+    const stored = JSON.parse(saved.text ?? '{}')
+    for (const kind of ['unknownDisk', 'networkPath', 'notOnWindows'])
+      delete stored.run.warnings[kind]
+    saved.text = JSON.stringify(stored)
+    const next = setup({ library: first.w.library }, saved)
+    next.queued.push(...first.queued)
+    await next.runner.resume()
+    await next.apply('rekordbox')
+    await next.apply('rekordbox')
+    expect(next.events.at(-1)).toMatchObject({
+      phase: 'done',
+      warnings: { unknownDisk: [], networkPath: [], notOnWindows: [] },
+    })
   })
 
   // Reopened after a relaunch, the window has no reading of its own to take the numbers from.

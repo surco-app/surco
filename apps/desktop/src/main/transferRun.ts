@@ -133,6 +133,9 @@ const NO_WARNINGS: TransferPlan['warnings'] = {
   ambiguous: [],
   noGrid: [],
   unanalysed: [],
+  unknownDisk: [],
+  networkPath: [],
+  notOnWindows: [],
   unmeasuredFrom: [],
   unmeasuredTo: [],
   calls: 0,
@@ -424,7 +427,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
       refusedPlaylists: r.refusedPlaylists,
       failed: r.failed ?? [],
       failedPlaylists: r.failedPlaylists ?? [],
-      warnings: r.warnings ?? NO_WARNINGS,
+      warnings: { ...NO_WARNINGS, ...r.warnings },
     })
   }
 

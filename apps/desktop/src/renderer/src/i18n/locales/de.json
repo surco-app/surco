@@ -4301,7 +4301,13 @@
       "unmeasured_one": "{{count}} ohne Cues · Uhr von {{program}} nicht gemessen",
       "unmeasured_other": "{{count}} ohne Cues · Uhr von {{program}} nicht gemessen",
       "unanalysed_one": "{{count}} in {{program}} ohne Cues, bis er analysiert ist",
-      "unanalysed_other": "{{count}} in {{program}} ohne Cues, bis sie analysiert sind"
+      "unanalysed_other": "{{count}} in {{program}} ohne Cues, bis sie analysiert sind",
+      "unknownDisk_one": "{{count}} auf einem Laufwerk, das {{program}} noch nicht kennt",
+      "unknownDisk_other": "{{count}} auf einem Laufwerk, das {{program}} noch nicht kennt",
+      "networkPath_one": "{{count}} auf einem Netzwerkpfad, den Surco noch nicht in {{program}} schreiben kann",
+      "networkPath_other": "{{count}} auf einem Netzwerkpfad, den Surco noch nicht in {{program}} schreiben kann",
+      "notOnWindows_one": "{{count}}, die Surco unter Windows noch nicht zu {{program}} bringen kann",
+      "notOnWindows_other": "{{count}}, die Surco unter Windows noch nicht zu {{program}} bringen kann"
     },
     "cancel": "Abbrechen",
     "start": "Übernehmen",

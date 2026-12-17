@@ -4301,7 +4301,13 @@
       "unmeasured_one": "{{count}} sense cues · rellotge de {{program}} sense mesurar",
       "unmeasured_other": "{{count}} sense cues · rellotge de {{program}} sense mesurar",
       "unanalysed_one": "{{count}} a {{program}} sense cues fins que l'analitzi",
-      "unanalysed_other": "{{count}} a {{program}} sense cues fins que les analitzi"
+      "unanalysed_other": "{{count}} a {{program}} sense cues fins que les analitzi",
+      "unknownDisk_one": "{{count}} en un disc que {{program}} encara no coneix",
+      "unknownDisk_other": "{{count}} en un disc que {{program}} encara no coneix",
+      "networkPath_one": "{{count}} en una ruta de xarxa que Surco encara no sap escriure a {{program}}",
+      "networkPath_other": "{{count}} en una ruta de xarxa que Surco encara no sap escriure a {{program}}",
+      "notOnWindows_one": "{{count}} que Surco encara no sap portar a {{program}} a Windows",
+      "notOnWindows_other": "{{count}} que Surco encara no sap portar a {{program}} a Windows"
     },
     "cancel": "Cancel·lar",
     "start": "Portar",

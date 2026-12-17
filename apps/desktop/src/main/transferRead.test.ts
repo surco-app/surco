@@ -74,6 +74,7 @@ function fakeDeps(
       if (missing.includes(path)) throw new Error('ENOENT')
       return {}
     },
+    addsOn: async () => () => null,
   }
 }
 
@@ -172,6 +173,26 @@ describe('readTransfer', () => {
     )
     expect(plan.playlists).toEqual([])
     expect(plan.added.map((t) => t.path)).toEqual(['/m/a.mp3', '/m/c.mp3'])
+  })
+
+  // The destination's own word on each file it lacks: a file it cannot add is told in the plan,
+  // while one it holds still takes its cues.
+  it('asks the destination whether it can add each file it does not hold', async () => {
+    const rekordbox: Library = { tree: [], playlists: {}, ids: { '/m/a.mp3': '42' } }
+    const deps = fakeDeps({ traktor, rekordbox })
+    const asked: string[] = []
+    deps.addsOn = async (to) => (path) => {
+      asked.push(`${to} ${path}`)
+      return 'networkPath'
+    }
+    const plan = await readTransfer(
+      { from: 'traktor', to: 'rekordbox', paths: ['/m/a.mp3', '/m/b.mp3'] },
+      deps,
+    )
+    expect(asked).toEqual(['rekordbox /m/b.mp3'])
+    expect(plan.existing.map((t) => t.path)).toEqual(['/m/a.mp3'])
+    expect(plan.warnings.networkPath).toEqual(['/m/b.mp3'])
+    expect(plan.added).toEqual([])
   })
 
   // Serato's reader answers its first row for a file, so a second copy would go unseen and

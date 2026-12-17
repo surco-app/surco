@@ -2,6 +2,7 @@ import { ALL_TRACKS_ID } from '../shared/allTracks'
 import type { DjReadMain } from '../shared/djApi'
 import type { DjProgram } from '../shared/djProgram'
 import {
+  type AddRefusal,
   type TransferInput,
   type TransferPlan,
   type TransferPlaylist,
@@ -21,6 +22,8 @@ export interface TransferReadDeps {
   pathKey: (path: string) => string
   leadOf: (program: DjProgram, file: string) => Promise<number | null>
   stat: (path: string) => Promise<unknown>
+  // Whether the destination can add a file it does not hold yet, asked once per plan.
+  addsOn: (to: DjProgram) => Promise<(path: string) => AddRefusal | null>
 }
 
 const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
@@ -218,6 +221,7 @@ export async function readTransfer(
   ])
   const tracks: TransferSourceTrack[] = []
   const inDestination: TransferInput['inDestination'] = new Map()
+  const refusal = await deps.addsOn(to)
   for (const path of paths) {
     const sourceId = source.found.get(path)
     const cues = sourceId ? await deps.cues[from].trackCues(sourceId) : null
@@ -226,11 +230,13 @@ export async function readTransfer(
     const leadTo = writes ? await deps.leadOf(to, path) : null
     const contentId = destination.found.get(path)
     const there = writes && contentId ? await deps.cues[to].trackCues(contentId) : null
+    const cannotAdd = writes && !contentId ? refusal(path) : null
     tracks.push({
       path,
       cues,
       ...(sourceId && !cues ? { unreadable: true as const } : {}),
       ...(writes && contentId && !there ? { unreadableTo: true as const } : {}),
+      ...(cannotAdd ? { cannotAdd } : {}),
       leadFrom,
       leadTo,
     })

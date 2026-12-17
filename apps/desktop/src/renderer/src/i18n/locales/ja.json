@@ -4301,7 +4301,13 @@
       "unmeasured_one": "{{count}} 件はキューなし · {{program}} のクロックが未測定",
       "unmeasured_other": "{{count}} 件はキューなし · {{program}} のクロックが未測定",
       "unanalysed_one": "{{count}} 件は {{program}} で解析されるまでキューなし",
-      "unanalysed_other": "{{count}} 件は {{program}} で解析されるまでキューなし"
+      "unanalysed_other": "{{count}} 件は {{program}} で解析されるまでキューなし",
+      "unknownDisk_one": "{{count}} 件は {{program}} がまだ認識していないディスク上",
+      "unknownDisk_other": "{{count}} 件は {{program}} がまだ認識していないディスク上",
+      "networkPath_one": "{{count}} 件は Surco がまだ {{program}} に書き込めないネットワークパス上",
+      "networkPath_other": "{{count}} 件は Surco がまだ {{program}} に書き込めないネットワークパス上",
+      "notOnWindows_one": "{{count}} 件は Windows ではまだ {{program}} に送れません",
+      "notOnWindows_other": "{{count}} 件は Windows ではまだ {{program}} に送れません"
     },
     "cancel": "キャンセル",
     "start": "移す",

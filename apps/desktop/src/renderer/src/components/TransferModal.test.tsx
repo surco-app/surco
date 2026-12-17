@@ -45,6 +45,9 @@ const plan = (over: Partial<TransferPlan> = {}): TransferPlan => ({
     ambiguous: [],
     noGrid: [],
     unanalysed: [],
+    unknownDisk: [],
+    networkPath: [],
+    notOnWindows: [],
     unmeasuredFrom: [],
     unmeasuredTo: [],
     calls: 0,
@@ -171,6 +174,9 @@ describe('TransferModal choosing', () => {
           ambiguous: ['/m/Twin.mp3', '/m/Twin2.mp3'],
           noGrid: [],
           unanalysed: [],
+          unknownDisk: [],
+          networkPath: [],
+          notOnWindows: [],
           unmeasuredFrom: [],
           unmeasuredTo: [],
           calls: 312,
@@ -234,6 +240,31 @@ describe('TransferModal choosing', () => {
     expect(line).toHaveTextContent('Alba.wav')
     const text = summary().textContent ?? ''
     expect(text.indexOf('nuevas')).toBeLessThan(text.indexOf('sin cues'))
+  })
+
+  // A track the destination cannot add is not counted as new: the line says which ones and why
+  // before Llevar, so the result never refuses what the plan promised.
+  it('lists the tracks the destination cannot add, each line with its reason and program', async () => {
+    transfer.plan.mockResolvedValue(
+      plan({
+        warnings: {
+          ...plan().warnings,
+          unknownDisk: ['D:\\Music\\Eco.mp3'],
+          networkPath: ['\\\\nas\\music\\Duna.mp3', '\\\\nas\\music\\Sol.mp3'],
+          notOnWindows: ['C:\\Music\\Luna.mp3'],
+        },
+      }),
+    )
+    await show({ ...PLAYLISTS, to: 'traktor' })
+    const disk = screen.getByTestId('transfer-warning-unknownDisk')
+    expect(disk).toHaveTextContent('1 en un disco que Traktor aún no conoce')
+    expect(disk).toHaveTextContent('Eco.mp3')
+    expect(screen.getByTestId('transfer-warning-networkPath')).toHaveTextContent(
+      '2 en una ruta de red que Surco aún no sabe escribir en Traktor',
+    )
+    expect(screen.getByTestId('transfer-warning-notOnWindows')).toHaveTextContent(
+      '1 que Surco aún no sabe llevar a Traktor en Windows',
+    )
   })
 
   // A file on a clock still to measure travels without its cues, and the line says so before

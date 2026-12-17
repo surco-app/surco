@@ -4301,7 +4301,13 @@
       "unmeasured_one": "{{count}} senza cue · orologio di {{program}} non misurato",
       "unmeasured_other": "{{count}} senza cue · orologio di {{program}} non misurato",
       "unanalysed_one": "{{count}} in {{program}} senza cue finché non lo analizza",
-      "unanalysed_other": "{{count}} in {{program}} senza cue finché non li analizza"
+      "unanalysed_other": "{{count}} in {{program}} senza cue finché non li analizza",
+      "unknownDisk_one": "{{count}} su un disco che {{program}} non conosce ancora",
+      "unknownDisk_other": "{{count}} su un disco che {{program}} non conosce ancora",
+      "networkPath_one": "{{count}} su un percorso di rete che Surco non sa ancora scrivere in {{program}}",
+      "networkPath_other": "{{count}} su un percorso di rete che Surco non sa ancora scrivere in {{program}}",
+      "notOnWindows_one": "{{count}} che Surco non sa ancora portare in {{program}} su Windows",
+      "notOnWindows_other": "{{count}} che Surco non sa ancora portare in {{program}} su Windows"
     },
     "cancel": "Annulla",
     "start": "Porta",
