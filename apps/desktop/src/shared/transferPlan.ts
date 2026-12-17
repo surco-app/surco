@@ -124,8 +124,9 @@ export interface TransferPlan {
     networkPath: string[]
     readOnlyDisk: string[]
     formatRefused: string[]
-    // Travel without cues or grid: the source's clock, then the destination's, is still to be
-    // measured for these files; a file missing both is the source's.
+    // Carry no cues or grid, so a file the destination holds keeps its own: the source's
+    // clock, then the destination's, is still to be measured for these files; a file missing
+    // both is the source's.
     unmeasuredFrom: string[]
     unmeasuredTo: string[]
     calls: number
