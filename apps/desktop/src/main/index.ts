@@ -2258,7 +2258,7 @@ function registerIpc(): void {
   })
   ipcMain.handle('traktor:canSave', () => traktorWritePath() !== '')
   registerRowWavesIpc(rekordboxCollectionPath)
-  registerRisesIpc(rekordboxCollectionPath)
+  registerRisesIpc(rekordboxCollectionPath, (path) => fileSignatures.mtimeOf(path))
   const heldPathsOf = (pq: ProgramQueue) => ({
     applyNow: () => pq.applyNow(),
     pendingPaths: () => new Map(pq.queue.queuedRepoints().map((r) => [r.from, r.to])),

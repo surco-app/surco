@@ -22,7 +22,7 @@ vi.mock('./rekordboxDb', async (importOriginal) => ({
 
 import { ipcMain } from 'electron'
 import { anlzFile, pwv5Section } from './anlzFixture'
-import { type RiseSources, registerRisesIpc, rises } from './risesIpc'
+import { MEASURED_LIMIT, type RiseSources, registerRisesIpc, rises } from './risesIpc'
 
 const WORDS_PER_SECOND = 150
 const share = '/rb/share'
@@ -54,8 +54,10 @@ function sources(over: Partial<RiseSources> = {}): RiseSources {
   return {
     share,
     readExt: vi.fn(async () => risingExt(140)),
+    extDate: vi.fn(async () => 1),
     analysisOf: vi.fn(async () => null),
     peekWords: vi.fn(async () => null),
+    wordsDate: vi.fn(async () => 1),
     ...over,
   }
 }
@@ -141,6 +143,47 @@ describe('rises', () => {
     expect(s.peekWords).toHaveBeenCalledTimes(2)
   })
 
+  // rekordbox writes a new analysis into the same file, so only its date tells it changed.
+  it('reads the analysis again once rekordbox has rewritten it', async () => {
+    let date = 1
+    const s = sources({ extDate: vi.fn(async () => date) })
+    const request = { path: '/m/k.wav', analysisPath: dat.replace('/p/q/', '/k/k/'), bpm: 128 }
+    await rises([request], s)
+    date = 2
+    await rises([request], s)
+    expect(s.readExt).toHaveBeenCalledTimes(2)
+    expect(s.extDate).toHaveBeenCalledWith(request.analysisPath.replace(/\.DAT$/, '.EXT'))
+  })
+
+  it('reads Surco wave again once the audio file has changed', async () => {
+    let date = 1
+    const s = sources({
+      peekWords: vi.fn(async () => risingWords(140)),
+      wordsDate: vi.fn(async () => date),
+    })
+    await rises([{ path: '/m/l.wav', bpm: 140 }], s)
+    await rises([{ path: '/m/l.wav', bpm: 140 }], s)
+    date = 2
+    await rises([{ path: '/m/l.wav', bpm: 140 }], s)
+    expect(s.peekWords).toHaveBeenCalledTimes(2)
+    expect(s.wordsDate).toHaveBeenCalledWith('/m/l.wav')
+  })
+
+  // A DJ flicks through many playlists in a session; the measures must not grow without end.
+  it('forgets the measures least recently used past its bound', async () => {
+    const flat = Array.from({ length: 8 }, () => word(6, 28))
+    const s = sources({ peekWords: vi.fn(async () => flat) })
+    const asked = (n: number) => ({ path: `/m/bound/${n}.wav`, bpm: 140 })
+    await rises([asked(0), asked(1)], s)
+    const rest = Array.from({ length: MEASURED_LIMIT - 1 }, (_, i) => asked(i + 2))
+    await rises([asked(0), ...rest], s)
+    vi.mocked(s.peekWords).mockClear()
+    await rises([asked(0)], s)
+    expect(s.peekWords).not.toHaveBeenCalled()
+    await rises([asked(1)], s)
+    expect(s.peekWords).toHaveBeenCalledTimes(1)
+  })
+
   it('lets the main process breathe between tracks once measuring has taken a while', async () => {
     let now = 0
     const clock = vi.spyOn(performance, 'now').mockImplementation(() => (now += 5))
@@ -173,7 +216,10 @@ describe('list:rises', () => {
       await writeFile(ext, risingExt(140))
       COLLECTION.findRekordboxTrack.mockResolvedValue({ id: '7' })
       COLLECTION.readRekordbox.mockResolvedValue([{ contentId: '7', analysisPath: anlz }])
-      registerRisesIpc(() => join(root, 'master.db'))
+      registerRisesIpc(
+        () => join(root, 'master.db'),
+        async () => 1,
+      )
       const handler = vi.mocked(ipcMain.handle).mock.calls.find((c) => c[0] === 'list:rises')?.[1]
       const found = await handler?.({} as never, [{ path: '/m/deck.wav', bpm: 140 }])
       expect(found['/m/deck.wav']).toBeGreaterThan(0)
@@ -196,7 +242,10 @@ describe('list:rises', () => {
   it('leaves to Surco wave a file the collection holds twice', async () => {
     COLLECTION.findRekordboxTrack.mockResolvedValue({ ambiguous: true })
     COLLECTION.readRekordbox.mockClear()
-    registerRisesIpc(() => '/rb/none/master.db')
+    registerRisesIpc(
+      () => '/rb/none/master.db',
+      async () => 1,
+    )
     const handler = vi.mocked(ipcMain.handle).mock.calls.findLast((c) => c[0] === 'list:rises')?.[1]
     const found = await handler?.({} as never, [{ path: '/m/twice.wav', bpm: 140 }])
     expect(found).toEqual({})

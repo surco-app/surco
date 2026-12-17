@@ -1,5 +1,5 @@
 import { realpathSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { ipcMain } from 'electron'
 import { riseBars } from '../shared/rise'
@@ -14,40 +14,81 @@ import { findRekordboxTrack, readRekordbox } from './worker'
 // holding the main process, however slow each track is.
 const YIELD_AFTER_MS = 8
 
+// About the rows of a few big playlists: past it the measures least recently used are dropped.
+export const MEASURED_LIMIT = 4000
+
 export interface RiseSources {
   share: string
   readExt: (file: string) => Promise<Buffer | null>
+  extDate: (file: string) => Promise<number | null>
   // The analysis file rekordbox keeps for an audio file, for a request that brings none.
   analysisOf: (path: string) => Promise<string | null>
   peekWords: (path: string) => Promise<number[] | null>
+  // The date Surco's cache keys the file's wave by.
+  wordsDate: (path: string) => Promise<number | null>
 }
 
-// Only measured results are kept: a track with no wave today may get one in Surco's cache later.
+// Keyed by the date of what was read, so a track rekordbox analyses again into the same file, or
+// an audio file replaced in place, is measured again. Only measured results are kept: a track
+// with no wave today may get one in Surco's cache later.
 const measured = new Map<string, number>()
 
-async function wordsFromRekordbox(
+function remembered(memo: string): number | undefined {
+  const known = measured.get(memo)
+  if (known === undefined) return undefined
+  measured.delete(memo)
+  measured.set(memo, known)
+  return known
+}
+
+function remember(memo: string, bars: number): void {
+  measured.set(memo, bars)
+  if (measured.size > MEASURED_LIMIT) measured.delete(measured.keys().next().value as string)
+}
+
+async function measure(
+  memo: string,
+  bpm: number,
+  read: () => Promise<ArrayLike<number> | null>,
+): Promise<number | null> {
+  const known = remembered(memo)
+  if (known !== undefined) return known
+  const words = await read()
+  if (!words) return null
+  const bars = riseBars(words, bpm)
+  remember(memo, bars)
+  return bars
+}
+
+async function riseFromRekordbox(
   request: RiseRequest,
   sources: RiseSources,
-): Promise<ArrayLike<number> | null> {
+): Promise<number | null> {
   // A deck track loaded from another playlist comes without its row's analysis file, and
   // Surco's own wave is rare for a track rekordbox analysed: rekordbox is asked by path.
   const file =
     request.analysisPath ?? (sources.share ? await sources.analysisOf(request.path) : null)
   if (!file || !sources.share || !insideShare(sources.share, file)) return null
-  const ext = await sources.readExt(file.replace(/\.DAT$/, '.EXT'))
-  if (!ext) return null
-  try {
-    return colorWaveWords(ext)
-  } catch {
-    return null
-  }
+  const ext = file.replace(/\.DAT$/, '.EXT')
+  const date = await sources.extDate(ext)
+  if (date === null) return null
+  return measure(`${ext}|${date}|${request.bpm}`, request.bpm, async () => {
+    const bytes = await sources.readExt(ext)
+    if (!bytes) return null
+    try {
+      return colorWaveWords(bytes)
+    } catch {
+      return null
+    }
+  })
 }
 
-async function wordsOf(
-  request: RiseRequest,
-  sources: RiseSources,
-): Promise<ArrayLike<number> | null> {
-  return (await wordsFromRekordbox(request, sources)) ?? (await sources.peekWords(request.path))
+async function riseFromSurco(request: RiseRequest, sources: RiseSources): Promise<number | null> {
+  const date = await sources.wordsDate(request.path)
+  if (date === null) return null
+  return measure(`${request.path}|${date}|${request.bpm}`, request.bpm, () =>
+    sources.peekWords(request.path),
+  )
 }
 
 export async function rises(
@@ -61,18 +102,9 @@ export async function rises(
       await new Promise((resolve) => setImmediate(resolve))
       lastYield = performance.now()
     }
-    const key = request.analysisPath ?? request.path
-    const memo = `${key}|${request.bpm}`
-    const known = measured.get(memo)
-    if (known !== undefined) {
-      found[key] = known
-      continue
-    }
-    const words = await wordsOf(request, sources)
-    if (!words) continue
-    const bars = riseBars(words, request.bpm)
-    measured.set(memo, bars)
-    found[key] = bars
+    const bars =
+      (await riseFromRekordbox(request, sources)) ?? (await riseFromSurco(request, sources))
+    if (bars !== null) found[request.analysisPath ?? request.path] = bars
   }
   return found
 }
@@ -98,16 +130,25 @@ async function analysisInCollection(
   }
 }
 
-export function registerRisesIpc(collection: () => string): void {
+export function registerRisesIpc(
+  collection: () => string,
+  mtimeOf: (path: string) => Promise<number>,
+): void {
   ipcMain.handle('list:rises', (_e, requests: RiseRequest[]) => {
     const path = collection()
     const share = path ? rekordboxShareDir(path) : ''
     return rises(requests, {
       share,
       readExt: (file) => readFile(file).catch(() => null),
+      extDate: (file) =>
+        stat(file).then(
+          (s) => s.mtimeMs,
+          () => null,
+        ),
       analysisOf: (file) => analysisInCollection(path, share, file),
       peekWords: (track) =>
         peekAnalysis<number[]>(CUE_WAVE_WORDS_NAMESPACE, track).catch(() => null),
+      wordsDate: (track) => mtimeOf(track).catch(() => null),
     })
   })
 }
