@@ -3399,14 +3399,21 @@ completa por el ancho de la ventana, con palabras de 1.270 a 1.361 px y desde 1.
 fino» se pliega por debajo de 1.362 px (antes 1.295), donde la línea en japonés, sin el icono del
 botón, aún deja 14 px; plegado por el ancho de la cabecera, con palabras desde 732 px, y el hueco
 va el último del grupo (`DECK_LINE`, `SLOT_ROOM`). El botón no se enciende junto a «Ya cuadra». El resultado sigue tras
-guardar aunque rekordbox redondee los golpes al milisegundo (`storesTheSame`). Mientras el hueco
-dice que la ha cuadrado, la onda ampliada, plegada y a pantalla completa, dibuja debajo de la
-nueva la rejilla que tenía, en discontinuo y atenuada, con sus propios golpes si cambió el tempo o
-los tramos, salvo donde una línea vieja cae a menos de medio píxel de una nueva, y en la esquina
-de abajo a la derecha cuánto se movió el golpe del centro («+46 ms»). Se va y vuelve con lo que
-dice el hueco (deshacer, rehacer, mover la rejilla a mano, Descartar, otra pista) y no cuenta para
-colocar cues ni para coger líneas (`gridBefore`, `CueWaveDetail.tsx`). Con otro tempo no se dibuja
-nada, porque el veredicto solo trae las dos cifras de BPM y no una rejilla oída. Los avisos de «Para
+guardar aunque rekordbox redondee los golpes al milisegundo (`storesTheSame`). Cuando
+«Cuadrar» pone él mismo una rejilla en pantalla, cuadrada o partida en tramos, la onda ampliada,
+plegada y a pantalla completa, dibuja debajo la rejilla que tenía tal como se veía al pulsar, en
+discontinuo y atenuada y con la forma de la rejilla viva, con las muescas cortas en cada golpe y la
+línea entera solo en el primer golpe del compás, así que un compás movido un golpe se ve. No se
+dibuja la línea vieja que cae a menos de medio píxel de su línea nueva, ni con el zoom que deja
+solo una línea cada cuatro compases, ni con una línea de la rejilla en la mano. En la esquina de
+abajo a la derecha dice cuánto la movió («+46 ms»). Con un solo tempo igual antes y después, lo que
+se movió el ancla dentro del compás. Con otro tempo o tramos, lo del golpe del centro solo si es
+menos de un cuarto de golpe, y si no, nada. Sigue igual tras el guardado y la relectura de
+rekordbox, se va y vuelve con lo que dice el hueco (deshacer, rehacer, mover la rejilla a mano,
+Descartar, otra pista) y no cuenta para colocar cues ni para coger líneas (`gridBefore`,
+`CueWaveDetail.tsx`; `gridMoveMs`). Con «Otro tempo» o «Movería un cue» no se dibuja nada, porque
+«Cuadrar» no ha puesto ninguna rejilla en pantalla y una propuesta no es una rejilla de antes; lo
+que Aceptar cuadra tampoco lo dibuja. Los avisos de «Para
 revisar» no repiten lo que ya dice el hueco: la línea del motivo se esconde donde el hueco lo dice
 en palabras y se quedan la pastilla y «Revisado»; en otro audio se esconde la pastilla y queda «Vuelve
 a analizarla en …» (`GridReviewNotice.tsx`). Hasta v1.48.0 iba en acento solo cuando la
