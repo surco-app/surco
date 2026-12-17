@@ -184,16 +184,24 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     return next
   }
 
-  const save = (r: Run | null): void => deps.store.write(JSON.stringify({ version: 1, run: r }))
+  // Only this runner writes the file, so what it last read or wrote is what the file holds:
+  // carriesGrid asks once per added track and must not read the file each time.
+  let stored: { run: Run | null } | undefined
+  const save = (r: Run | null): void => {
+    deps.store.write(JSON.stringify({ version: 1, run: r }))
+    stored = { run: r }
+  }
 
   const load = (): Run | null => {
+    if (stored) return stored.run
     try {
       const text = deps.store.read()
-      return text ? ((JSON.parse(text) as { run?: Run | null }).run ?? null) : null
+      stored = { run: text ? ((JSON.parse(text) as { run?: Run | null }).run ?? null) : null }
     } catch (err) {
       log.warn(`transfer pending file unreadable, nothing resumed: ${String(err)}`)
-      return null
+      stored = { run: null }
     }
+    return stored.run
   }
 
   const cuesOp = (
@@ -329,12 +337,19 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     return ops
   }
 
+  // A pending file kept before the count was: the tracks its ops and additions name.
+  const planned = (r: Run): number =>
+    new Set([
+      ...r.added.map((t) => t.path),
+      ...Object.values(r.ops).flatMap((role) => ('path' in role ? [role.path] : [])),
+    ]).size
+
   const tell = async (r: Run): Promise<void> =>
     deps.emit({
       phase: (await deps.isRunning(r.to)) ? 'waiting' : 'writing',
       to: r.to,
       ...(r.from ? { from: r.from } : {}),
-      tracks: r.total ?? 0,
+      tracks: r.total ?? planned(r),
       copied: r.copyId !== undefined,
     })
 
@@ -686,7 +701,10 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
       }),
     discarded: (program, ops) => left(program, ops, true),
     dropped: (program, op) => left(program, [op], false),
-    carriesGrid: (program, path) => run?.to === program && griddedIn(run).has(path),
+    carriesGrid: (program, path) => {
+      const r = run ?? load()
+      return r?.to === program && griddedIn(r).has(path)
+    },
     cleared: (program) =>
       turn(async () => {
         const r = run

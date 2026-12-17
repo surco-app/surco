@@ -584,6 +584,29 @@ describe('createTransferRunner', () => {
     ])
   })
 
+  // A pending file written before the count was kept still names its tracks.
+  it('counts the tracks of a pending file kept without its count', async () => {
+    const saved = { text: null as string | null }
+    const first = setup({ running: true }, saved)
+    await first.runner.start(plan(), 'rekordbox')
+    const file = JSON.parse(saved.text ?? '{}')
+    delete file.run.total
+    saved.text = JSON.stringify(file)
+    const next = setup({ library: first.w.library, running: true }, saved)
+    next.queued.push(...first.queued)
+    await next.runner.resume()
+    expect(next.events).toEqual([{ phase: 'waiting', to: 'rekordbox', tracks: 2, copied: false }])
+  })
+
+  // Main asks before resume() has run, as the queue settles at launch.
+  it('tells the grids a pending transfer carries before it is resumed', async () => {
+    const saved = { text: null as string | null }
+    const first = setup({ running: true }, saved)
+    await first.runner.start(plan(), 'rekordbox')
+    const next = setup({ running: true }, saved)
+    expect(next.runner.carriesGrid('rekordbox', '/m/b.mp3')).toBe(true)
+  })
+
   it('on the next start waits for pass 2 when its ops were queued before the quit', async () => {
     const saved = { text: null as string | null }
     const first = setup({}, saved)
