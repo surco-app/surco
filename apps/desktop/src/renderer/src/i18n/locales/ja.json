@@ -3888,7 +3888,7 @@
       "mix-in": "16 小節前にホットキュー",
       "despues-del-drop": "16 小節後にホットキュー",
       "entrada-y-drop": "スタートと 16 小節前",
-      "entrada-y-salida": "スタート、ドロップの前とアウトロの始まり",
+      "entrada-y-salida": "スタート、ドロップ前、アウトロ開始",
       "mix-in-3x64": "16、32、48 小節前"
     },
     "tag": {
