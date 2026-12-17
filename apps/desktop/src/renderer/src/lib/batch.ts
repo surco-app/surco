@@ -315,6 +315,23 @@ export function batchFormats(
   return [...formats]
 }
 
+// Whether every track the run writes stays in its own format. Over files of several formats no
+// one format names that, so the button shows "Same as source" instead of the setting.
+export function batchKeepsFormats(
+  ready: TrackItem[],
+  pick: BatchPick,
+  audioOf: (track: TrackItem) => AudioProcessing,
+): boolean {
+  let written = 0
+  for (const track of ready) {
+    const plan = planOf(track, pick, audioOf(track))
+    if (plan === null) continue
+    written += 1
+    if (!plan.sameFormat) return false
+  }
+  return written > 0
+}
+
 // A file's own format, .aif and .aiff alike; one no output format names keeps its extension,
 // and a file without one (a dot in a folder name is not one) reads as ''.
 function inputFormatOf(path: string): string {

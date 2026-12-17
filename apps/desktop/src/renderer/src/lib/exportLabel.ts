@@ -35,7 +35,12 @@ export function exportButtonLabel(state: ExportLabelState): {
   library?: LibraryCopyAction
   warn?: boolean
 } {
-  if (state.processing) return { key: 'editor.processing' }
+  // While it runs the button names what it is doing: a tag update said "Converting…" under
+  // a button that had said Update.
+  if (state.processing) {
+    const idle = exportButtonLabel({ ...state, processing: false })
+    return { key: idle.key === 'editor.update' ? 'editor.updating' : 'editor.processing' }
+  }
   // An update repeats as an update, by the button's own rule: "Convert" promised another file
   // the next click never writes, while the button that started it said "Update".
   if (state.quiet) {

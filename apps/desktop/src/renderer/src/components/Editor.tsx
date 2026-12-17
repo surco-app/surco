@@ -103,6 +103,7 @@ import { baseName } from '../lib/baseName'
 import {
   type BatchPick,
   batchFormats,
+  batchKeepsFormats,
   batchSkips,
   batchUpdatesInPlace,
   batchWritePlace,
@@ -1675,6 +1676,13 @@ export const Editor = memo(function Editor({
       ),
     [batchReady, batchPick, normalizeCfg, declickCfg, normalize, declick],
   )
+  const batchKeeps = useMemo(
+    () =>
+      batchKeepsFormats(batchReady, batchPick, (t) =>
+        jobAudio(t, normalizeCfg, declickCfg, { normalize, declick }),
+      ),
+    [batchReady, batchPick, normalizeCfg, declickCfg, normalize, declick],
+  )
   const offerSource = useMemo(
     () => offersSourceFormat(multiTracks, formatPick),
     [multiTracks, formatPick],
@@ -3164,6 +3172,7 @@ export const Editor = memo(function Editor({
           tagsOnly={tagsOnlyExport}
           batchUpdates={batchUpdates}
           batchFormats={batchWrites}
+          batchKeepsFormats={batchKeeps}
           offerSource={offerSource}
           clearAfterBatch={clearListAfterConvert}
           onToggleClearAfterBatch={onToggleClearList}
