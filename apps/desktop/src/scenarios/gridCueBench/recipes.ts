@@ -86,7 +86,7 @@ const GRID_RECIPES: Recipe[] = [
     knownGap: {
       grid:
         'The audit settles the half beat of its windows by run (src/main/beatGrid.ts:488, ' +
-        'src/shared/halfBeat.ts:71), and with every line on the offbeat no run on the own ' +
+        'src/shared/halfBeat.ts:78), and with every line on the offbeat no run on the own ' +
         'half is left to tell a jump from, so every window folds back by half a beat, lines ' +
         'on the offbeat read 1.7 ms from the kick, the check says fine and Auto leaves the ' +
         'grid half a beat off.',
@@ -101,7 +101,7 @@ const GRID_RECIPES: Recipe[] = [
     knownGap: {
       grid:
         "With the tempo heard at double the grid's, Auto keeps the zone's own tempo and only " +
-        'moves its phase (src/shared/gridEdit.ts:579, reached through autoFitGrid, :803-808), ' +
+        'moves its phase (src/shared/gridEdit.ts:583, reached through autoFitGrid, :820-825), ' +
         'so the saved grid still has a line on every other kick only.',
     },
   },
@@ -256,7 +256,7 @@ const GRID_RECIPES: Recipe[] = [
         'before it to carry from. They hold their level for 24 s, just under the 56 beats a ' +
         'run needs to open a level of its own (src/shared/gridEdit.ts:374), so followed drops ' +
         'them; held longer, withoutExcursions would still drop them as a part under ' +
-        'MAX_EXCURSION_MS that agrees with no trusted edge (:408, :428, :460). Auto lays one ' +
+        'MAX_EXCURSION_MS that agrees with no trusted edge (:412, :432, :464). Auto lays one ' +
         'tempo on the side after the step, 59 ms off over the first 27 s where the program ' +
         'grid was on, so the judgement sets it aside as no better (putsOffWhatWasOn, ' +
         'src/shared/gridAudit.ts:195; src/renderer/src/lib/gridAdjust.ts:207): nothing is ' +
@@ -282,6 +282,27 @@ const GRID_RECIPES: Recipe[] = [
     tempo: [{ kind: 'splice', atBar: 39, ms: 175 }],
     programGrid: { kind: 'nominalTempo' },
     expect: { before: 'shifted', ...SPLIT_ASIDE },
+  },
+  // Music After Death as the real file reads: the part before the pause is the longer one, so
+  // the tempo heard sits on its kicks and the kicks after the pause read 0.47 of a beat from it,
+  // and a few bars after the pause the detector hears the hats for 24 beats. Settled on their
+  // own, the hats sat level with the jumped part folded, were taken as its side and folded the
+  // part after the pause onto the hats; the editor's split has to keep it on the kicks.
+  {
+    id: 'near-half-beat-jump-hats-after',
+    bpm: 151,
+    firstBeatMs: 75,
+    sections: [
+      { kind: 'kicks', bars: 8 },
+      { kind: 'drop', bars: 56 },
+      { kind: 'break', bars: 6 },
+      { kind: 'drop', bars: 12 },
+      { kind: 'hats', bars: 6 },
+      { kind: 'drop', bars: 16 },
+    ],
+    tempo: [{ kind: 'splice', atBar: 67, ms: 180 }],
+    programGrid: { kind: 'nominalTempo' },
+    expect: { before: 'partial', ...SPLIT_ASIDE },
   },
   // A real track with an analog master that wanders some 10 ms either side of
   // the tempo on the record, back and forth, and speeds up to ~142.17 in its outro, read by
@@ -373,7 +394,7 @@ const GRID_RECIPES: Recipe[] = [
         'The kicks after the gap hold their own level for 39 s, so followed takes them on ' +
         '(src/shared/gridEdit.ts:374) and the split Auto lays puts them within 3 ms. Nothing is ' +
         'heard through the 70 bars of the gap, so the bent line holds the tempo before it to a ' +
-        'cut in the middle of the gap (bentFit, :737) and the beats there sit up to 28 ms off ' +
+        'cut in the middle of the gap (bentFit, :754) and the beats there sit up to 28 ms off ' +
         'the ramp they ride: error p90 19.4 ms over the whole track, past the tolerance.',
     },
   },

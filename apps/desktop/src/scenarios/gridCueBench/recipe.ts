@@ -1,7 +1,17 @@
 import type { PhraseKind } from '../../shared/cueFlows'
 import type { GridMetrics } from './gridRun'
 
-export type SectionKind = 'silence' | 'pads' | 'kicks' | 'break' | 'build' | 'drop' | 'outro'
+// 'hats': loud off-beat hats and bass over a kick barely there, a few bars where the detector
+// hears the hats instead of the kicks.
+export type SectionKind =
+  | 'silence'
+  | 'pads'
+  | 'kicks'
+  | 'break'
+  | 'build'
+  | 'drop'
+  | 'outro'
+  | 'hats'
 export interface Section {
   kind: SectionKind
   bars: number

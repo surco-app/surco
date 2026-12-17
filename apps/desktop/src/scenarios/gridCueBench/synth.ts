@@ -14,6 +14,7 @@ const PAD_GAIN: Record<SectionKind, number> = {
   build: 0.08,
   drop: 0.05,
   outro: 0,
+  hats: 0,
 }
 
 // Three notes of a few voices each beat together on a short common period, a pulse the grid
@@ -237,6 +238,11 @@ export function synthTrack(recipe: Recipe): SynthTrack {
           )
       }
       if (kicking && !percussion.sixteenthHats) addHat(pcm, at(beat, 0.5), limit, 0.15, rnd)
+      if (section.kind === 'hats') {
+        addKick(pcm, at(beat, 0), limit, 0.08)
+        addHat(pcm, at(beat, 0.5), limit, 1, rnd)
+        addBass(pcm, at(beat, 0.5), limit, 0.6, 200)
+      }
       if (section.kind === 'build' || (kicking && percussion.sixteenthHats)) {
         const gain = section.kind === 'build' ? 0.15 * growth(beat) : 0.15
         for (const f of [0, 0.25, 0.5, 0.75]) {
