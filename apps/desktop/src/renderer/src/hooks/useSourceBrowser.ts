@@ -470,9 +470,7 @@ export function useSourceBrowser({
     source,
     playlist,
     playlistPending:
-      source !== null &&
-      playlist === null &&
-      (program !== null ? all.isPending : recent.isPending),
+      source !== null && playlist === null && (program !== null ? all.isPending : recent.isPending),
     tree:
       source === 'appleMusic' && shownTree
         ? withReadCounts(shownTree, (id) => {
