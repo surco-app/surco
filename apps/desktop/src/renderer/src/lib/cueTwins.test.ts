@@ -4,8 +4,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import { quantizePoints } from '../../../shared/cueBeats'
 import { type DraftContext, reduceDraft, startDraft, wantedOfDraft } from '../../../shared/cueDraft'
-import { MANUAL_CUE_FLOW, MIX_IN, MIX_IN_32, normalizeCueFlows } from '../../../shared/cueFlows'
+import {
+  type CueFlow,
+  MANUAL_CUE_FLOW,
+  MIX_IN,
+  MIX_IN_32,
+  normalizeCueFlows,
+} from '../../../shared/cueFlows'
 import { ALL_SLOTS, HOT_KINDS } from '../../../shared/cueRules'
+import { gridBeats } from '../../../shared/gridEdit'
 import { TRAKTOR_SLOTS } from '../../../shared/traktorContent'
 import type { LibraryTracks, SurcoGrid, TrackCues } from '../../../shared/types'
 import { installApi } from '../test/api'
@@ -398,6 +405,62 @@ describe('placing the flows of several drafts in the other programs', () => {
     expect(api.cues.twins).toHaveBeenCalledWith('/m/103.wav')
     expect(plans).toEqual(
       await twinPlans(client, { ...SOURCE, path: '/m/103.wav', label: '103' }, settings()),
+    )
+  })
+
+  // After Recolocar the draft's grid sits 75 ms from the program's, further than a cue may be
+  // from its point: a flow that places CALLs counts them on the draft's beats, as the editor
+  // shows them, or each CALL it placed reads as one more break marked.
+  it('carries the breaks of a relocated draft as the editor shows them, on the draft’s own beats', async () => {
+    const { client } = setup({ rekordbox: '103' })
+    const callBack: CueFlow = {
+      id: 'call-back',
+      name: '',
+      markPoint: true,
+      rules: [
+        {
+          from: 'drop',
+          direction: 'back',
+          bars: 16,
+          repeat: 1,
+          when: 'fits',
+          place: 'call',
+          color: { fixed: 1 },
+        },
+      ],
+    }
+    const withCalls = { ...settings(), cueFlows: [...flows, callBack] }
+    const stored = { bpm: 120, anchorMs: 0 }
+    const start = startDraft([], callBack.id, [], stored)
+    const relocated = reduceDraft(
+      start,
+      { type: 'relocate', pieces: [{ fromMs: 0, shiftMs: -75 }], grid: stored },
+      ctx(),
+    )
+    const today = gridBeats(relocated.grid ?? stored, READ.durationMs)
+    const onToday = {
+      ...ctx(),
+      flows: withCalls.cueFlows,
+      beats: today.map((b) => b.ms),
+      snapTo: quantizePoints(today, 'beat'),
+    }
+    const draft = reduceDraft(relocated, { type: 'mark-drop', ms: bar(64) }, onToday)
+    const plans = await twinPlansOf(
+      client,
+      [{ contentId: TRAKTOR, path: '/m/a.wav', label: 'a', draft }],
+      withCalls,
+    )
+    expect(plans.map((p) => p.status)).toEqual(['planned'])
+    expect(plans).toEqual(
+      await twinPlans(
+        client,
+        {
+          ...SOURCE,
+          contentId: TRAKTOR,
+          breaks: [{ flowId: callBack.id, points: [bar(64) - 75] }],
+        },
+        withCalls,
+      ),
     )
   })
 

@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { quantizePoints, withCutFirstBeat } from '../../../shared/cueBeats'
 import {
+  beatsOfDraft,
   type CueDraft,
   type DraftContext,
   draftPoints,
@@ -282,7 +283,10 @@ export async function twinPlansOf(
     if (!draft.cues.some((c) => draft.origin[c.key])) continue
     const read = await client.fetchQuery(trackCuesQuery(contentId)).catch(() => null)
     if (!read?.analysed || read.grid.length === 0) continue
-    const breaks = carriedBreaks(draft, contextOf(read, programOf(contentId), settings))
+    // On the beats the editor shows the draft on: a draft moved off the program's grid (Auto,
+    // Recolocar) counts its flow's CALLs there, not on the program's beats.
+    const shown = { ...read, grid: beatsOfDraft(draft, read) }
+    const breaks = carriedBreaks(draft, contextOf(shown, programOf(contentId), settings))
     const source = { contentId, path, label, breaks }
     for (const plan of await twinPlans(client, source, settings, overwrite)) {
       if (saving.has(plan.contentId)) continue
