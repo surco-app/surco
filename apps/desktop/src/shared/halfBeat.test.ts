@@ -66,6 +66,25 @@ describe('settleHalves', () => {
     expect(settled.slice(20, 40)).toEqual(repeat(245, 20))
   })
 
+  // Music After Death against a grid on the first half: hats read on the run's own level for a
+  // window or two split the kick run in pieces too short to keep, and the stretch fell back
+  // onto the off-beat.
+  it("settles a short blip on its own half at the run's folded level with the run around it", () => {
+    const ds = [...repeat(3, 20), ...repeat(220, 8), -30, -30, ...repeat(220, 8), ...repeat(3, 20)]
+    const settled = settleHalves(series(ds), P)
+    expect(settled.slice(20, 38)).toEqual(repeat(220, 18))
+    expect(settled.slice(0, 20)).toEqual(repeat(3, 20))
+    expect(settled.slice(38)).toEqual(repeat(3, 20))
+  })
+
+  // A short stretch back on the kicks' own level is the music, not the hat: it still parts the
+  // run, and pieces too short to be a jump fold as glitches.
+  it('lets a short stretch at another level part the run', () => {
+    const ds = [...repeat(3, 20), ...repeat(220, 8), 3, ...repeat(220, 8), ...repeat(3, 20)]
+    const settled = settleHalves(series(ds), P)
+    expect(settled.slice(20, 37)).toEqual([...repeat(-30, 8), 3, ...repeat(-30, 8)])
+  })
+
   // Empty or tiny input must not throw in the audit.
   it('returns an empty list for no readings', () => {
     expect(settleHalves([], P)).toEqual([])

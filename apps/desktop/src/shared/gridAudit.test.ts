@@ -180,6 +180,18 @@ describe('a long stretch heard half a beat away', () => {
     expect(heard?.slice(16).every((w) => Math.abs(w.offsetMs - run) < 1)).toBe(true)
   })
 
+  // The hat heard on the run's own level for a window split the kept run in two, and the check
+  // dropped the shorter piece as another instrument: half the jump went unseen.
+  it('keeps a jumped run whole across a window that reads the off-beat hat at its level', () => {
+    const run = PERIOD / 2 - 12
+    const heard = heardWindows(
+      auditOf([...steady(0, 15), ...steady(run, 10), -12, ...steady(run, 12)]),
+      KICKS,
+    )
+    expect(heard?.slice(0, 15).every((w) => Math.abs(w.offsetMs) < 1)).toBe(true)
+    expect(heard?.slice(15).every((w) => Math.abs(w.offsetMs - run) < 1)).toBe(true)
+  })
+
   // Just past the level a confusion sits at, the stretch is a jump and reads where it is; just
   // inside it, it is the off-beat and folds onto the kicks.
   it('reads a stretch 11 ms off half a beat as a jump and one 9 ms off as the off-beat', () => {

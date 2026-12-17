@@ -34,9 +34,43 @@ function runsOf(readings: readonly Reading[], period: number): Run[] {
 const beatsOf = (readings: readonly Reading[], run: Run, period: number): number =>
   (readings[run.to].ms - readings[run.from].ms) / period
 
+// The hat heard for a window or two inside a run on the other half sits at the run's folded
+// level, as a confusion does: it belongs to the run and must not cut it into pieces too short to
+// count as a jump. A short stretch at another level is the music and still parts the run.
+function joinBlips(
+  runs: Run[],
+  readings: readonly Reading[],
+  settled: readonly number[],
+  period: number,
+): Run[] {
+  const joined: Run[] = []
+  for (let i = 0; i < runs.length; i++) {
+    const last = joined[joined.length - 1]
+    const blip = runs[i]
+    const next = runs[i + 1]
+    if (
+      last?.other &&
+      !blip.other &&
+      next?.other &&
+      beatsOf(readings, blip, period) < MIN_SIDE_BEATS &&
+      Math.abs(
+        median(settled.slice(blip.from, blip.to + 1)) -
+          median([
+            ...settled.slice(last.from, last.to + 1),
+            ...settled.slice(next.from, next.to + 1),
+          ]),
+      ) <= SAME_LEVEL_MS
+    ) {
+      last.to = next.to
+      i++
+    } else joined.push({ ...blip })
+  }
+  return joined
+}
+
 export function settleHalves(readings: readonly Reading[], period: number): number[] {
   const settled = readings.map((r) => folded(r.d, period))
-  const runs = runsOf(readings, period)
+  const runs = joinBlips(runsOf(readings, period), readings, settled, period)
   const levelOf = (run: Run, values: readonly number[]) =>
     median(values.slice(run.from, run.to + 1))
   const raw = readings.map((r) => r.d)
