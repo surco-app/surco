@@ -7,6 +7,7 @@ import {
   heardBeats,
   maskVocals,
   phrases,
+  soundEndMs,
   soundStartMs,
   wavePreview,
 } from './anlz'
@@ -330,5 +331,27 @@ describe('soundStartMs', () => {
   it('is null for a wave with no sound in it, and without a PWV5', () => {
     expect(soundStartMs(anlzFile(pwv5Section([silence, silence])))).toBeNull()
     expect(soundStartMs(anlzFile())).toBeNull()
+  })
+})
+
+describe('soundEndMs', () => {
+  const silence = { r: 0, g: 0, b: 0, h: 0 }
+  const quiet = { r: 0, g: 0, b: 0, h: 1 }
+  const kick = { r: 7, g: 0, b: 0, h: 6 }
+
+  it('tells where the track stops sounding, so a way-out cue is not counted from the silence after it', () => {
+    const ext = anlzFile(
+      pwv5Section([kick, ...Array(149).fill(quiet), ...Array(300).fill(silence)]),
+    )
+    expect(soundEndMs(ext)).toBe(1000)
+  })
+
+  it('is the end of the wave for a track that sounds to its last column', () => {
+    expect(soundEndMs(anlzFile(pwv5Section([silence, kick])))).toBe(2000 / 150)
+  })
+
+  it('is null for a wave with no sound in it, and without a PWV5', () => {
+    expect(soundEndMs(anlzFile(pwv5Section([silence, silence])))).toBeNull()
+    expect(soundEndMs(anlzFile())).toBeNull()
   })
 })

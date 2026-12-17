@@ -99,6 +99,10 @@ export interface FlowTrack {
   phrases: FlowPhrase[]
   byHand?: number[]
   soundFromMs?: number
+  // Where the music ends and the 1 of each bar, when the program tells: the way out of a track
+  // counts from the last bar that sounds.
+  soundToMs?: number
+  downbeats?: number[]
   // The points marked just now, whose hot cues give way first at the limit of letters.
   fresh?: number[]
 }
@@ -134,17 +138,46 @@ export function ruleColor(rule: CueRule, repetition: number): number {
 // A grid may start in the silence before the music, and a cue there starts the deck on nothing
 // (Eternity: three empty beats; Carte Blanche + Real: two). A beat sounds when the sound has
 // started by a quarter of a beat past it, since a kick's line can sit a few ms before its rise.
+const reachOf = (beats: number[]): number => (beats[1] - beats[0]) / 4
+
 export function firstBeatOf(track: { beats: number[]; soundFromMs?: number }): number {
   const { beats, soundFromMs } = track
   if (soundFromMs === undefined || beats.length < 2) return beats[0]
-  const reach = (beats[1] - beats[0]) / 4
+  const reach = reachOf(beats)
   return beats.find((ms) => ms + reach >= soundFromMs) ?? beats[0]
+}
+
+// The mirror of the first beat that sounds: a beat still sounds when the sound lasts until a
+// quarter of a beat before it. Its bar's 1 is where the last bar of music starts. Without the
+// end of the sound or the bars there is no telling, and no cue counts from it.
+export function musicEndOf(
+  grid: { ms: number; beat: number }[],
+  soundToMs: number | undefined,
+): { soundToMs?: number; downbeats: number[] } {
+  return { soundToMs, downbeats: grid.filter((b) => b.beat === 1).map((b) => b.ms) }
+}
+
+export function lastBarOf(track: {
+  beats: number[]
+  soundToMs?: number
+  downbeats?: number[]
+}): number | null {
+  const { beats, soundToMs, downbeats } = track
+  if (soundToMs === undefined || downbeats === undefined || beats.length < 2) return null
+  const reach = reachOf(beats)
+  const last = beats.findLast((ms) => ms - reach <= soundToMs)
+  if (last === undefined) return null
+  return downbeats.findLast((ms) => ms <= last) ?? null
 }
 
 function originsOf(rule: CueRule, track: FlowTrack, drops: number[]): number[] {
   if (rule.from === 'drop') return drops
   if (rule.from === 'first-beat') return [firstBeatOf(track)]
   if (rule.from === 'last-beat') return [track.beats[track.beats.length - 1]]
+  if (rule.from === 'last-bar') {
+    const bar = lastBarOf(track)
+    return bar === null ? [] : [bar]
+  }
   return track.phrases
     .filter((p) => p.kind === rule.from)
     .map((p) => p.ms)
@@ -511,6 +544,8 @@ export interface FlowInput {
   slots?: CueSlots
   byHand?: number[]
   soundFromMs?: number
+  soundToMs?: number
+  downbeats?: number[]
 }
 
 export type FlowOutcome =
@@ -540,7 +575,9 @@ export function flowDrops(flow: CueFlow, track: FlowTrack): number[] {
 }
 
 export function flowOutcome(input: FlowInput): FlowOutcome {
-  const { existing, beats, strong, phrases, flow, byHand, soundFromMs } = input
+  const { existing, beats, strong, phrases, flow, byHand, soundFromMs, soundToMs, downbeats } =
+    input
+  const end = { soundToMs, downbeats }
   const hot = existing.filter((c) => c.kind !== 0)
   const memory = existing.filter((c) => c.kind === 0)
   const slots = input.slots ?? ALL_SLOTS
@@ -552,6 +589,7 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
     phrases,
     byHand,
     soundFromMs,
+    ...end,
   })
   const currentDrops = memory.filter((m) => !m.loop && hot.every((h) => !near(m.ms, h.ms)))
   // A CALL the DJ placed by hand is never a drop the plan takes away: unmarking one removes
@@ -578,7 +616,7 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
   const fresh = wantedDrops.filter((d) => !input.previousDrops.some((p) => near(p, d)))
   const plan = evaluateFlow(
     flow,
-    { beats, drops: wantedDrops, strong, phrases, byHand, soundFromMs, fresh },
+    { beats, drops: wantedDrops, strong, phrases, byHand, soundFromMs, fresh, ...end },
     letters.length,
   )
   const previousFlow = input.previousFlow ?? flow
@@ -596,11 +634,13 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
           phrases,
           byHand,
           soundFromMs: from,
+          ...end,
         }),
         strong,
         phrases,
         byHand,
         soundFromMs: from,
+        ...end,
       },
       letters.length,
     ),

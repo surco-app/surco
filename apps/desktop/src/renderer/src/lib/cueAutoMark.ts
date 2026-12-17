@@ -12,6 +12,7 @@ import {
 import type { CueFlow } from '../../../shared/cueFlows'
 import { MANUAL_CUE_FLOW } from '../../../shared/cueFlows'
 import { type CueQuantize, quantizeOf } from '../../../shared/cueQuantize'
+import { musicEndOf } from '../../../shared/cueRules'
 import { analysedOtherAudio } from '../../../shared/otherAudio'
 import {
   cueDropInputQuery,
@@ -126,6 +127,7 @@ async function acceptOne(
     strong: read.strong,
     phrases: read.phrases,
     soundFromMs: read.soundFromMs,
+    ...musicEndOf(grid, read.soundToMs),
     flows: settings.cueFlows,
     lettersByTime: settings.cueLettersByTime,
     slots: cueProgramOf(target.contentId).slots,

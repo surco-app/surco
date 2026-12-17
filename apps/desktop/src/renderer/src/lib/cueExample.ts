@@ -5,6 +5,7 @@ import {
   type FlowTrack,
   findDrops,
   flowOutcome,
+  musicEndOf,
   SAME_POSITION_MS,
   type StrongPart,
 } from '../../../shared/cueRules'
@@ -82,8 +83,9 @@ export function examplePlan(flow: CueFlow): FlowOutcome {
 
 export function trackOfCues(read: TrackCues): FlowTrack {
   const live = read.cues.filter((c) => !c.loop)
+  const grid = withCutFirstBeat(read.grid)
   return {
-    beats: withCutFirstBeat(read.grid).map((b) => b.ms),
+    beats: grid.map((b) => b.ms),
     drops: findDrops(
       live.filter((c) => c.kind === 0).map((c) => c.ms),
       live.filter((c) => c.kind !== 0).map((c) => c.ms),
@@ -91,6 +93,7 @@ export function trackOfCues(read: TrackCues): FlowTrack {
     strong: read.strong,
     phrases: read.phrases,
     soundFromMs: read.soundFromMs,
+    ...musicEndOf(grid, read.soundToMs),
   }
 }
 
@@ -134,6 +137,8 @@ export function trackPlan(flow: CueFlow, track: FlowTrack): FlowOutcome {
     phrases: track.phrases,
     flow,
     soundFromMs: track.soundFromMs,
+    soundToMs: track.soundToMs,
+    downbeats: track.downbeats,
   })
 }
 

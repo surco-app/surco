@@ -20,6 +20,7 @@ import {
   colorWaveWords,
   heardBeats,
   phrases,
+  soundEndMs,
   soundStartMs,
   wavePreview,
 } from './anlz'
@@ -175,6 +176,7 @@ interface Analysis {
   wave: CueWaveColumn[] | null
   spanMs: number | null
   soundFromMs?: number
+  soundToMs?: number
 }
 
 function analyse(
@@ -215,7 +217,16 @@ function analyse(
     : []
   const spanMs = ext ? colorWaveSpanMs(ext) : null
   const soundFromMs = (ext && soundStartMs(ext)) ?? undefined
-  const found = { grid, strong, phrases: phraseList, sections: sectionList, spanMs, soundFromMs }
+  const soundToMs = (ext && soundEndMs(ext)) ?? undefined
+  const found = {
+    grid,
+    strong,
+    phrases: phraseList,
+    sections: sectionList,
+    spanMs,
+    soundFromMs,
+    soundToMs,
+  }
   return { ...found, wave: withWave ? buildWave(dat, ext) : null }
 }
 

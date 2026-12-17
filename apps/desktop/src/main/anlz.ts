@@ -154,11 +154,21 @@ export function colorWaveSpanMs(ext: Buffer): number | null {
 // Only columns of no height at all count as silence: a quiet intro draws the lowest column, 1
 // of 31, for many seconds (66 tracks in a collection of 2,433 take 5 to 30 s to reach 2), and
 // it is music a cue must not skip.
+const sounds = (w: number): boolean => ((w >> 2) & 0x1f) > 0
+
 export function soundStartMs(ext: Buffer): number | null {
   const words = colorWaveWords(ext)
   if (!words) return null
-  const first = words.findIndex((w) => ((w >> 2) & 0x1f) > 0)
+  const first = words.findIndex(sounds)
   return first < 0 ? null : (first * 1000) / 150
+}
+
+// Same reading from the other end: where the last column with any height ends.
+export function soundEndMs(ext: Buffer): number | null {
+  const words = colorWaveWords(ext)
+  if (!words) return null
+  const last = words.findLastIndex(sounds)
+  return last < 0 ? null : ((last + 1) * 1000) / 150
 }
 
 export function colorWave(ext: Buffer, columns = 1200): CueWaveColumn[] | null {

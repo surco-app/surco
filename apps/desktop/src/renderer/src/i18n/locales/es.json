@@ -2399,6 +2399,7 @@
         "drop": "Desde donde marcas",
         "first-beat": "Desde el primer golpe de la pista",
         "last-beat": "Desde el último golpe de la pista",
+        "last-bar": "Desde el último compás que suena",
         "intro": "Desde cada intro",
         "up": "Desde cada subida",
         "down": "Desde cada bajada",

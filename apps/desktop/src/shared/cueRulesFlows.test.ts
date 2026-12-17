@@ -554,7 +554,12 @@ describe('the shipped flows on the example track', () => {
     { ms: DROPS[1], kind: 'chorus' as const },
     { ms: OUTRO, kind: 'outro' as const },
   ]
-  const marks = (f: CueFlow, withPhrases = phrases) => {
+  const downbeatsOf = (grid: number[]) => grid.filter((_, i) => i % 4 === 0)
+  const marks = (
+    f: CueFlow,
+    withPhrases = phrases,
+    over: Partial<Parameters<typeof flowOutcome>[0]> = {},
+  ) => {
     const out = flowOutcome({
       existing: [],
       drops: DROPS,
@@ -564,6 +569,9 @@ describe('the shipped flows on the example track', () => {
       phrases: withPhrases,
       flow: f,
       soundFromMs: 0,
+      soundToMs: 360000,
+      downbeats: downbeatsOf(beats),
+      ...over,
     })
     if (out.status !== 'plan') throw new Error(out.status)
     return [...out.wanted].sort((a, b) => a.ms - b.ms || a.kind - b.kind)
@@ -602,14 +610,38 @@ describe('the shipped flows on the example track', () => {
     ])
   })
 
-  it('adds a red hot cue 32 bars before the last beat to mix out with Entrada y salida', () => {
-    expect(marks(START_AND_END)).toEqual([
-      hot(0, 1, 32),
-      hot(DROPS[0] - 16 * BAR_MS, 2, 22),
-      call(DROPS[0]),
-      hot(DROPS[1] - 16 * BAR_MS, 3, 22),
-      call(DROPS[1]),
-      hot(LAST - 32 * BAR_MS, 5, 42),
-    ])
+  const startAndDrops = [
+    hot(0, 1, 32),
+    hot(DROPS[0] - 16 * BAR_MS, 2, 22),
+    call(DROPS[0]),
+    hot(DROPS[1] - 16 * BAR_MS, 3, 22),
+    call(DROPS[1]),
+  ]
+
+  // The last bar that sounds starts on the 1 at 5:58.125 (the grid's last beat is a beat 4), so
+  // the way out is 32 bars before that 1, on the bar line at 4:58.125.
+  it('adds a red hot cue 32 bars before the last bar that sounds to mix out with Entrada y salida', () => {
+    const lastBar = LAST - 3 * BEAT_MS
+    expect(marks(START_AND_END)).toEqual([...startAndDrops, hot(lastBar - 32 * BAR_MS, 5, 42)])
+  })
+
+  it('counts the way out from the 1 of the last bar when the grid ends in the middle of one', () => {
+    const shorter = beats.slice(0, beats.length - 2)
+    const out = marks(START_AND_END, phrases, {
+      beats: shorter,
+      downbeats: downbeatsOf(shorter),
+    })
+    expect(out[out.length - 1]).toEqual(hot(beats[764] - 32 * BAR_MS, 5, 42))
+  })
+
+  // 20 s of silence after the music: the way out counts from the last bar that sounds, not from
+  // the end of a grid that runs on through the silence.
+  it('counts the way out from the music, not from a grid that runs on into silence', () => {
+    const out = marks(START_AND_END, phrases, { soundToMs: 340000 })
+    expect(out[out.length - 1]).toEqual(hot(beats[724] - 32 * BAR_MS, 5, 42))
+  })
+
+  it('places no way out on a track where nothing tells where the music ends', () => {
+    expect(marks(START_AND_END, phrases, { soundToMs: undefined })).toEqual(startAndDrops)
   })
 })

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DropInput, DropProposal, DropTaste } from './autoCue'
 import { autoMarkNew, type NewTrackMarking } from './autoMarkNew'
-import { MIX_IN, normalizeCueFlows } from './cueFlows'
+import { MIX_IN, normalizeCueFlows, START_AND_END } from './cueFlows'
 import { ALL_SLOTS } from './cueRules'
 import { CUE_SLOTS } from './cueSlots'
 
@@ -51,6 +51,13 @@ describe('autoMarkNew', () => {
 it('leaves a new track as it came when its only break was heard before the sound starts', () => {
   dropProposals.mockReturnValue([{ ms: bar(1), sure: true, quietBars: 8 }])
   expect(autoMarkNew(marking({ read: { ...marking().read, soundFromMs: bar(2) } }))).toBeNull()
+})
+
+// The music stops at 5:59 and the grid runs 41 s on: the way out counts from the bar of 5:58.
+it('gives a new track marked with Entrada y salida its way out from the last bar of music', () => {
+  const read = { ...marking().read, soundToMs: bar(179) + 1000 }
+  const result = autoMarkNew(marking({ read, flowId: START_AND_END.id })) ?? []
+  expect(result.filter((c) => c.kind !== 0).map((c) => c.ms)).toContain(bar(179) - bar(32))
 })
 
 // rekordbox shows only the first 10 CALLs of a track, and the drop's own CALL is what keeps the

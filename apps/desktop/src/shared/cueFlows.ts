@@ -1,5 +1,5 @@
 export type PhraseKind = 'intro' | 'up' | 'down' | 'chorus' | 'outro'
-export type FlowOrigin = 'drop' | 'first-beat' | 'last-beat' | PhraseKind
+export type FlowOrigin = 'drop' | 'first-beat' | 'last-beat' | 'last-bar' | PhraseKind
 export type FlowDirection = 'back' | 'forward'
 export type FlowRepeat = number | 'edge'
 export type FlowCondition = 'always' | 'fits' | 'previous' | 'room' | 'clear' | 'first'
@@ -58,6 +58,7 @@ export const FLOW_ORIGINS: FlowOrigin[] = [
   'drop',
   'first-beat',
   'last-beat',
+  'last-bar',
   'intro',
   'up',
   'down',
@@ -224,7 +225,9 @@ export const START_AND_DROP: CueFlow = {
   rules: [START_CUE, structuredClone(MIX_IN.rules[0])],
 }
 
-// The mix-out cue is placed always: a chorus near the end must not leave the DJ without one.
+// The mix-out cue counts from the 1 of the last bar of music, so it sits on a bar line and the
+// silence a grid runs on into never moves it. It is placed always: a chorus near the end must
+// not leave the DJ without one.
 export const START_AND_END: CueFlow = {
   id: 'entrada-y-salida',
   name: '',
@@ -232,7 +235,7 @@ export const START_AND_END: CueFlow = {
   rules: [
     ...structuredClone(START_AND_DROP.rules),
     {
-      from: 'last-beat',
+      from: 'last-bar',
       direction: 'back',
       bars: 32,
       repeat: 1,

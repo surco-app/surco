@@ -3,6 +3,7 @@ import { quantizePoints } from './cueBeats'
 import {
   type CueDraft,
   type DraftAction,
+  type DraftContext,
   type DraftCue,
   draftDrops,
   draftGridChanged,
@@ -16,7 +17,14 @@ import {
   startDraft,
   wantedOfDraft,
 } from './cueDraft'
-import { CALLS_ONLY, type CueFlow, MIX_IN_3X64, MY_FLOW, ONE_AT_32 } from './cueFlows'
+import {
+  CALLS_ONLY,
+  type CueFlow,
+  MIX_IN_3X64,
+  MY_FLOW,
+  ONE_AT_32,
+  START_AND_END,
+} from './cueFlows'
 import { callsFull, type ExistingCue, HOT_KINDS, validWantedSet } from './cueRules'
 import { CUE_SLOTS } from './cueSlots'
 import { TRAKTOR_SLOTS } from './traktorContent'
@@ -1954,5 +1962,26 @@ describe("reduceDraft within rekordbox's ten CALLs", () => {
     expect(hotOf(s)).toEqual(hotOf(anywhere))
     expect(hotOf(s).length).toBeGreaterThan(0)
     expect(calls(s)).toHaveLength(10)
+  })
+})
+
+describe('the way out of a track', () => {
+  // 800 beats of 500 ms: the music stops at 5:59, in the bar of 5:58, and the grid runs on 41 s
+  // through the silence.
+  const ending: DraftContext = {
+    ...ctx,
+    flows: [START_AND_END],
+    soundToMs: 359000,
+    downbeats: beats.filter((_, i) => i % 4 === 0),
+  }
+  const mark = (c: DraftContext) =>
+    reduceDraft(startDraft([], START_AND_END.id), { type: 'mark-drop', ms: bar(64) }, c)
+
+  it('counts 32 bars back from the last bar of music when the DJ marks a drop', () => {
+    expect(hotOf(mark(ending)).map(([ms]) => ms)).toEqual([0, bar(48), bar(179) - bar(32)])
+  })
+
+  it('is left out where the program does not tell where the music ends', () => {
+    expect(hotOf(mark({ ...ending, soundToMs: undefined })).map(([ms]) => ms)).toEqual([0, bar(48)])
   })
 })

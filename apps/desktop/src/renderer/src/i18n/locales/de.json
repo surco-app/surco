@@ -2399,6 +2399,7 @@
         "drop": "Ab deiner Markierung",
         "first-beat": "Ab dem ersten Beat des Tracks",
         "last-beat": "Ab dem letzten Beat des Tracks",
+        "last-bar": "Ab dem letzten Takt, der klingt",
         "intro": "Ab jedem Intro",
         "up": "Ab jedem Aufbau",
         "down": "Ab jedem Breakdown",

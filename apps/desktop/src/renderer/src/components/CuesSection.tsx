@@ -50,7 +50,13 @@ import { activeCueFlow, DEFAULT_CUE_FLOW_ID, MANUAL_CUE_FLOW } from '../../../sh
 import { offGridCues } from '../../../shared/cueGrid'
 import type { CueJumpBars } from '../../../shared/cueJump'
 import { type CueQuantize, quantizeOf } from '../../../shared/cueQuantize'
-import { BEATS_PER_BAR, callsFull, nearestBeat, SAME_POSITION_MS } from '../../../shared/cueRules'
+import {
+  BEATS_PER_BAR,
+  callsFull,
+  musicEndOf,
+  nearestBeat,
+  SAME_POSITION_MS,
+} from '../../../shared/cueRules'
 import { type DjProgram, programOf } from '../../../shared/djProgram'
 import { auditNear, checkOfAudit, needsGridFix } from '../../../shared/gridAudit'
 import {
@@ -863,6 +869,7 @@ function Editing({
       strong: read.strong,
       phrases: read.phrases,
       soundFromMs: read.soundFromMs,
+      ...musicEndOf(grid, read.soundToMs),
       flows,
       lettersByTime: settings.cueLettersByTime,
       slots: cueProgramOf(cue.contentId).slots,

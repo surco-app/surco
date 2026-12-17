@@ -2399,6 +2399,7 @@
         "drop": "From where you mark",
         "first-beat": "From the track's first beat",
         "last-beat": "From the track's last beat",
+        "last-bar": "From the last bar that sounds",
         "intro": "From each intro",
         "up": "From each build",
         "down": "From each breakdown",
