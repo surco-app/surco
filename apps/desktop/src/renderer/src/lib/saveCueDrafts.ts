@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import type { CueDraft } from '../../../shared/cueDraft'
 import { type DjProgram, programOf } from '../../../shared/djProgram'
-import { type AudioLengths, analysedOtherAudio } from '../../../shared/otherAudio'
+import { analysedOtherAudio } from '../../../shared/otherAudio'
 import type { SaveCuesRequest } from '../../../shared/types'
 import { trackCuesQuery } from '../hooks/useTrackCues'
 import { askToApply } from './appliesLater'
@@ -20,6 +20,7 @@ import { type TwinSettings, twinPlansOf } from './cueTwins'
 import { forgetGridReviews } from './forgetGridReviews'
 import type { CollectionSettings } from './gridCollection'
 import { markHandGrids } from './handGrid'
+import { heldOnShiftedAudio, type ShiftedRead } from './shiftedAudioHeld'
 
 export type CueDraftsSaved =
   | { ok: true; mine: SaveCuesRequest[]; draftOf: (contentId: string) => CueDraft | undefined }
@@ -35,8 +36,21 @@ export type CueDraftsSaved =
 // Told by the reads already taken, the editor's and the list's, so it reads nothing.
 export function readsOtherAudio(client: QueryClient, contentId: string): boolean {
   return client
-    .getQueriesData<AudioLengths | null>({ queryKey: trackCuesQuery(contentId).queryKey })
+    .getQueriesData<ShiftedRead | null>({ queryKey: trackCuesQuery(contentId).queryKey })
     .some(([, read]) => !!read && analysedOtherAudio(read))
+}
+
+// What Surco would write by itself (a batch's save, a flow carried onto a twin) also waits on an
+// analysis a few frames off its file until the DJ relocates or reviews it. What the DJ saves of
+// his own goes through: he placed it by ear on today's audio, and the cues he did not touch stay
+// as the program has them.
+export function surcoLeavesAlone(client: QueryClient, contentId: string): boolean {
+  return (
+    readsOtherAudio(client, contentId) ||
+    client
+      .getQueriesData<ShiftedRead | null>({ queryKey: trackCuesQuery(contentId).queryKey })
+      .some(([, read]) => !!read && heldOnShiftedAudio(client, contentId, read))
+  )
 }
 
 export async function saveCueDrafts(
@@ -66,7 +80,7 @@ export async function saveCueDrafts(
       ...mine,
       // A twin analysed on another audio would get the flow on that audio's breaks.
       ...others.flatMap((p) =>
-        p.status === 'planned' && savable(p.contentId) && !readsOtherAudio(client, p.contentId)
+        p.status === 'planned' && savable(p.contentId) && !surcoLeavesAlone(client, p.contentId)
           ? [p.request]
           : [],
       ),

@@ -1434,6 +1434,7 @@
         "unmeasured": "測定できる拍なし",
         "tempo": "Surco には {{heard}} BPM に聞こえ、{{program}} では {{bpm}}",
         "otherAudio": "{{program}} でもう一度解析してください",
+        "shiftedAudio": "{{program}}は別の音声を解析しました",
         "cueJump": "キューが {{ms}} ms 動いてしまいます",
         "noBetter": "調整しても良くなりません",
         "split": "調整すると区間に分かれます",

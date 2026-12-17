@@ -1434,6 +1434,7 @@
         "unmeasured": "Sin golpes que medir",
         "tempo": "Surco oye {{heard}} BPM y {{program}} dice {{bpm}}",
         "otherAudio": "Vuelve a analizarla en {{program}}",
+        "shiftedAudio": "{{program}} analizó otro audio",
         "cueJump": "Un cue se movería {{ms}} ms",
         "noBetter": "El ajuste no la mejora",
         "split": "El ajuste la parte en tramos",

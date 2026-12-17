@@ -141,6 +141,7 @@ function setup({
       return true
     }),
     replace: async () => true,
+    reviewAudio: async () => true,
     onChanged: () => () => {},
   }
   installApi({

@@ -18,7 +18,8 @@ function figures(beforeMs: number | null, afterMs: number | null): string | null
 function asideFigure(reason: GridAside, tr: TFunction): string | null {
   if (reason.kind === 'noBetter') return figures(reason.beforeMs, null)
   if (reason.kind === 'cueJump') return `${Math.round(Math.abs(reason.ms))} ms`
-  if (reason.kind === 'otherAudio') return tr('editor.cues.gridReview.otherAudio')
+  if (reason.kind === 'otherAudio' || reason.kind === 'shiftedAudio')
+    return tr('editor.cues.gridReview.otherAudio')
   return reason.kind === 'tempo' ? tr('editor.cues.gridReview.tempo') : null
 }
 
@@ -34,7 +35,11 @@ export function GridReviewPill({
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const good = state.kind === 'adjusted'
-  if (mark !== undefined && state.kind === 'aside' && state.reason.kind === 'otherAudio')
+  if (
+    mark !== undefined &&
+    state.kind === 'aside' &&
+    (state.reason.kind === 'otherAudio' || state.reason.kind === 'shiftedAudio')
+  )
     return (
       <span
         data-testid="grid-review-pill"

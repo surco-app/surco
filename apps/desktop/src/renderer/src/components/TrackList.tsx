@@ -1001,11 +1001,19 @@ const TrackRow = memo(function TrackRow({
         </span>
       ),
     )
+  const shiftedAside = gridReview?.kind === 'aside' && gridReview.reason.kind === 'shiftedAudio'
   const gridMark = gridReview && (
     <GridReviewPill
       state={gridReview}
       mark={
-        reviewProgram ? tr('editor.cues.grid.otherAudio', { program: reviewProgram }) : undefined
+        reviewProgram
+          ? tr(
+              shiftedAside ? 'editor.cues.gridBatch.shiftedAudio' : 'editor.cues.grid.otherAudio',
+              {
+                program: reviewProgram,
+              },
+            )
+          : undefined
       }
     />
   )

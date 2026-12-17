@@ -25,4 +25,11 @@ describe('gridAsideReason', () => {
       'Analyse it again in rekordbox',
     )
   })
+
+  // A few frames off, the DJ can relocate it or review it as it is: no new analysis is asked.
+  it('says the program analysed other audio when the analysis sits a few frames off the file', () => {
+    expect(gridAsideReason(i18n.getFixedT('en'), 'en', '201', { kind: 'shiftedAudio' })).toBe(
+      'rekordbox analysed other audio',
+    )
+  })
 })

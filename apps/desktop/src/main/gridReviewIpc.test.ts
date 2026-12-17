@@ -90,6 +90,7 @@ describe('registerGridReviewIpc', () => {
       add: () => false,
       remove: () => false,
       accept: () => false,
+      reviewAudio: () => false,
       replace: () => false,
     }
     const unheard = vi.fn()
@@ -140,6 +141,29 @@ describe('registerGridReviewIpc', () => {
     await handler('gridReviews:accept')({}, 'rb:1', 'fp-1')
     await handler('gridReviews:accept')({}, { contentId: 'rb:1' }, 'fp-1')
     await handler('gridReviews:accept')({}, ref('rb:1'), { fp: 1 })
+    expect(store.list()).toEqual({ entries: [entry()], accepted: {} })
+    expect(changed).not.toHaveBeenCalled()
+  })
+
+  it('remembers the audio of a Revisada, which closes its entry and tells every window', async () => {
+    const { store, changed } = await setup()
+    store.add([entry()])
+    expect(await handler('gridReviews:reviewAudio')({}, ref('rb:1'), 'audio-1')).toBe(true)
+    expect(store.list()).toEqual({
+      entries: [],
+      accepted: {},
+      audioReviewed: { [key('rb:1')]: 'audio-1' },
+    })
+    expect(changed).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignores a Revisada without a track or without an audio, which would close a review for nothing', async () => {
+    const { store, changed } = await setup()
+    store.add([entry()])
+    await handler('gridReviews:reviewAudio')({}, ref('rb:1'), '')
+    await handler('gridReviews:reviewAudio')({}, ref(''), 'audio-1')
+    await handler('gridReviews:reviewAudio')({}, 'rb:1', 'audio-1')
+    await handler('gridReviews:reviewAudio')({}, ref('rb:1'), { audio: 1 })
     expect(store.list()).toEqual({ entries: [entry()], accepted: {} })
     expect(changed).not.toHaveBeenCalled()
   })
