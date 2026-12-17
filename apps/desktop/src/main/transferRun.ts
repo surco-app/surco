@@ -505,9 +505,11 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     const folders = folderIds(tree)
     for (const role of roles) {
       if (role.kind !== 'delete' && role.kind !== 'create') continue
+      // Engine reads a folder it made as an empty playlist until something is inside it.
       const id =
         role.kind === 'create' && role.folder
-          ? folders[keyOf(role.playlist)]
+          ? (folders[keyOf(role.playlist)] ??
+            (r.to === 'engine' ? playlistAt(tree, role.playlist) : undefined))
           : playlistAt(tree, role.playlist)
       const landed =
         role.kind === 'delete'

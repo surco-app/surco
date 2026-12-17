@@ -170,6 +170,71 @@ describe.each([
     ])
   })
 
+  // Engine has no folder of its own: a list holding other lists is one. A transfer makes the
+  // folder and then the playlists inside it, so the folder is only empty in between.
+  it('creates a folder as an empty list and then a playlist inside it, filed in the folder as Engine counts it', async () => {
+    const dir = await library(triggers)
+    const made = await applyEngineCuesBatch(
+      dir,
+      [op({ kind: 'create', parentId: 'root', name: 'Sets', folder: true })],
+      deps(),
+    )
+    expect(made).toMatchObject({ ok: true, outcomes: [{ applied: true, createdId: '7' }] })
+    await applyEngineCuesBatch(
+      dir,
+      [
+        op({
+          kind: 'create',
+          parentId: '7',
+          name: 'Viernes',
+          folder: false,
+          tracks: [{ paths: [at(dir, 'b.mp3')] }],
+        }),
+      ],
+      deps(),
+    )
+    const sets = tree(dir).find((n) => n.name === 'Sets')
+    expect(sets).toMatchObject({ kind: 'folder' })
+    expect(names(sets?.children ?? [])).toEqual(['Viernes'])
+    expect(refs(dir)).toContainEqual({ listId: 7, trackId: 2, ref: 1 })
+  })
+
+  // Taken again, a transfer deletes the folder's playlist and makes it anew inside the folder
+  // it made the first time.
+  it('makes a playlist again inside a folder whose only playlist was deleted', async () => {
+    const dir = await library(triggers)
+    await applyEngineCuesBatch(
+      dir,
+      [op({ kind: 'create', parentId: 'root', name: 'Sets', folder: true })],
+      deps(),
+    )
+    const viernes = (id: string) =>
+      op(
+        {
+          kind: 'create',
+          parentId: '7',
+          name: 'Viernes',
+          folder: false,
+          tracks: [{ paths: [at(dir, 'b.mp3')] }],
+        },
+        id,
+      )
+    await applyEngineCuesBatch(dir, [viernes('e2')], deps())
+    await applyEngineCuesBatch(dir, [op({ kind: 'delete', playlistId: '8' }, 'e3')], deps())
+    const again = await applyEngineCuesBatch(dir, [viernes('e4')], deps())
+    expect(again).toMatchObject({ outcomes: [{ applied: true }] })
+  })
+
+  it('refuses a list inside a playlist that holds tracks, which would turn them into a folder', async () => {
+    const dir = await library(triggers)
+    const result = await applyEngineCuesBatch(
+      dir,
+      [op({ kind: 'create', parentId: '5', name: 'X', folder: true })],
+      deps(),
+    )
+    expect(result).toMatchObject({ outcomes: [{ applied: false, reason: 'read-only' }] })
+  })
+
   it('creates an empty playlist when no tracks are given and hands back its id', async () => {
     const dir = await library(triggers)
     const result = await applyEngineCuesBatch(
@@ -436,11 +501,6 @@ describe('Engine DJ playlist edits', () => {
   })
 
   it.each<[string, RekordboxPlaylistEdit, string]>([
-    [
-      'a folder, which Engine only shows once something is in it',
-      { kind: 'create', parentId: 'root', name: 'F', folder: true },
-      'read-only',
-    ],
     [
       'a name another list at that level has, which Engine’s schema forbids',
       { kind: 'create', parentId: 'root', name: 'House', folder: false },

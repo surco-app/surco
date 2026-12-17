@@ -1283,6 +1283,31 @@ describe('createTransferRunner', () => {
     ])
   })
 
+  // Engine reads a list with nothing in it yet as a playlist, and that is what a folder it
+  // made is until the playlists inside it are.
+  it('on the next start takes an unheard Engine folder that reads as an empty list', async () => {
+    const saved = { text: null as string | null }
+    const first = setup({}, saved)
+    await first.runner.start(
+      plan({ playlists: [{ path: ['Club', 'Peak'], tracks: ['/m/a.mp3'], replaces: false }] }),
+      'engine',
+    )
+    await first.apply('engine')
+    await first.apply('engine')
+    first.queued.splice(0)
+    const next = setup(
+      {
+        library: first.w.library,
+        tree: [{ id: '7', name: 'Club', kind: 'playlist', count: 0 }],
+      },
+      saved,
+    )
+    await next.runner.resume()
+    expect(edits(next.enqueued[0])).toMatchObject([
+      { kind: 'create', parentId: '7', name: 'Peak', folder: false },
+    ])
+  })
+
   it('undo restores the copy taken at start', async () => {
     const copy = (id: string, takenAt: number, reason: LibraryCopy['reason']): LibraryCopy => ({
       id,
