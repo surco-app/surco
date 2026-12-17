@@ -91,6 +91,9 @@ const FATE: Record<FileFate['fate'], { detailKey: string; status?: 'warn' | 'err
 }
 
 const SETTLED: ReadonlySet<LibraryReplaceOutcome> = new Set(['repointed', 'replaced', 'none'])
+// Serato keeps a track's cues in the file's own tags, so its row reaches the kept copy without
+// them (seratoDuplicates.ts): To review shows it not moved whatever the measure said.
+const LEAVES_CUES_BEHIND: readonly Library[] = ['serato']
 const RUNNING_REASON: Record<LibraryProgram, string> = {
   rekordbox: 'rekordbox-running',
   engine: 'engine-running',
@@ -370,7 +373,13 @@ async function reviewPair(
   if (!deps.review || !taken || moved.length === 0) return
   const { shift } = await taken
   try {
-    recordDuplicateMove(deps.review, { from: pair.from, to: pair.to, shift }, moved, Date.now())
+    recordDuplicateMove(
+      deps.review,
+      { from: pair.from, to: pair.to, shift },
+      moved,
+      Date.now(),
+      LEAVES_CUES_BEHIND,
+    )
   } catch (error) {
     deps.warn('library:replaceDuplicates To review not recorded', error)
   }

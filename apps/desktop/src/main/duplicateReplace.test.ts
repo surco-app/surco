@@ -434,6 +434,48 @@ describe('replaceDuplicates in To review', () => {
     expect(review.list()).toEqual([expect.objectContaining({ newPath: PAIR.to, pending })])
   })
 
+  // Serato's row moved without its cues, which stayed in the removed file's tags: whatever the
+  // measure said, Serato shows not moved, while rekordbox, which moved its cues, keeps the shift.
+  it.each([
+    ['alone', { serato: moving('repointed') }, ['serato']],
+    [
+      'with rekordbox',
+      { rekordbox: moving('repointed'), serato: moving('repointed') },
+      ['rekordbox', 'serato'],
+    ],
+  ] as const)('marks Serato as having left its cues behind %s', async (_, libraries, pending) => {
+    const review = await store()
+    await replaceDuplicates([PAIR], deps({ libraries, measure: measured({ moved: 120 }), review }))
+    expect(review.list()).toEqual([
+      expect.objectContaining({ shift: { moved: 120 }, pending, cuesLeftIn: ['serato'] }),
+    ])
+  })
+
+  // An earlier duplicate move left Serato's cues behind and still waits there; rekordbox moving
+  // the kept file again must not turn Serato's check green.
+  it('keeps Serato amber when a later move carries its pending check over', async () => {
+    const review = await store()
+    review.add({
+      newPath: PAIR.from,
+      oldPath: '/m/older.mp3',
+      replacedAt: 1,
+      shift: { moved: 30 },
+      pending: ['serato'],
+      cuesLeftIn: ['serato'],
+    })
+    await replaceDuplicates(
+      [PAIR],
+      deps({
+        libraries: { rekordbox: moving('repointed') },
+        measure: measured({ moved: 120 }),
+        review,
+      }),
+    )
+    expect(review.list()).toEqual([
+      expect.objectContaining({ pending: ['rekordbox', 'serato'], cuesLeftIn: ['serato'] }),
+    ])
+  })
+
   // The removed file was itself a Replace still waiting for the DJ in Traktor: Traktor's row
   // moved to the kept file too, so its check follows instead of leaving To review unseen.
   it('keeps what an earlier entry of the removed file still had pending', async () => {

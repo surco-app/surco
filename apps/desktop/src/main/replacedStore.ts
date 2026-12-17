@@ -41,7 +41,8 @@ function isEntry(e: unknown): e is ToReviewEntry {
     x.shift !== null &&
     Array.isArray(x.pending) &&
     (x.formerPaths === undefined || Array.isArray(x.formerPaths)) &&
-    (x.markedIn === undefined || Array.isArray(x.markedIn))
+    (x.markedIn === undefined || Array.isArray(x.markedIn)) &&
+    (x.cuesLeftIn === undefined || Array.isArray(x.cuesLeftIn))
   )
 }
 
@@ -252,13 +253,15 @@ export function recordReplacement(
 }
 
 // A removed duplicate moved only some programs' rows as a Replace, while the entries its own
-// supersedes may still wait for the DJ in other programs, or hold cues Surco marked there:
-// those carry over to the kept file instead of leaving To review unseen.
+// supersedes may still wait for the DJ in other programs, or hold cues Surco marked there or
+// left behind in the old file: those carry over to the kept file instead of leaving To review
+// unseen. cuesLeftIn names the programs among these whose row moved without its cues.
 export function recordDuplicateMove(
   store: Pick<ReplacedStore, 'add' | 'list'>,
   move: { from: string; to: string; shift: ReplaceShift },
   programs: DjProgram[],
   now: number,
+  cuesLeftIn: readonly DjProgram[] = [],
 ): void {
   const next: ToReviewEntry = {
     newPath: nfc(move.to),
@@ -271,10 +274,15 @@ export function recordDuplicateMove(
   const carried = new Set(dropped.flatMap((e) => e.pending).filter((p) => !programs.includes(p)))
   const marked = new Set(dropped.flatMap((e) => (isMarked(e) ? e.pending : (e.markedIn ?? []))))
   const markedIn = DJ_PROGRAMS.filter((p) => carried.has(p) && marked.has(p))
+  const left = new Set(dropped.flatMap((e) => (isMarked(e) ? [] : (e.cuesLeftIn ?? []))))
+  const leftIn = DJ_PROGRAMS.filter(
+    (p) => (programs.includes(p) && cuesLeftIn.includes(p)) || (carried.has(p) && left.has(p)),
+  )
   store.add({
     ...next,
     pending: DJ_PROGRAMS.filter((p) => programs.includes(p) || carried.has(p)),
     ...(markedIn.length > 0 ? { markedIn } : {}),
+    ...(leftIn.length > 0 ? { cuesLeftIn: leftIn } : {}),
   })
 }
 
