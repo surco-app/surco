@@ -2163,8 +2163,9 @@ function Editing({
     contentId: string
     grid: EditableGrid
     result: GridAdjustResult
+    before?: EditableGrid
   }) => {
-    keepAutoTold(told.contentId, { grid: told.grid, result: told.result })
+    keepAutoTold(told.contentId, { grid: told.grid, result: told.result, before: told.before })
     keepSaid(told)
   }
   // Said of the grid it judged: once the track or the grid changes it is about nothing on screen.
@@ -2286,7 +2287,7 @@ function Editing({
       setPressesAnswered((n) => n + 1)
       return
     }
-    setAutoSaid({ contentId: fittedOn, grid: next, result: verdict })
+    setAutoSaid({ contentId: fittedOn, grid: next, result: verdict, before: was })
     setPressesAnswered((n) => n + 1)
     if (!alone || verdict.beforeMs === null) return
     // Only the draft that was judged is saved unasked, cues and all.
@@ -2969,6 +2970,12 @@ function Editing({
       }}
     </AtHead>
   )
+  // The grid Cuadrar replaced, drawn under the new one while the slot says it adjusted this
+  // grid: read from the very verdict the slot reads, so undo, redo, a hand edit, Discard and
+  // another track take it away and bring it back with the slot. Drawn as the editor drew it.
+  const slotView = maximized ? gridViewWhile(measuringFit || judgingShown) : foldedView
+  const fitReplaced = slotView.kind === 'adjusted' ? autoSaid?.before : undefined
+  const gridBefore = fitReplaced ? beatsOfDraft({ ...state, grid: fitReplaced }, read) : undefined
   // Slid by the playhead outside React, as the decks' waves are: drawn again on every frame of
   // playing, the maximized editor spent five times the decks' script time.
   const detail = (
@@ -3005,6 +3012,7 @@ function Editing({
       canAcceptProposals={acceptFits}
       onDropProposal={removeProposal}
       gridDrag={maximized && gridOff === null && state.grid ? gridDragOf(state.grid) : undefined}
+      gridBefore={gridBefore}
     />
   )
   // Bars of the program's grid to cues placed on another audio say nothing of the file that

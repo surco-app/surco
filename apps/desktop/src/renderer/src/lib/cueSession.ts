@@ -73,7 +73,10 @@ const playheads = new Map<string, number>()
 const autoGridPressed = new Map<string, { draftKey: string; pressed: boolean }>()
 // What Cuadrar last said on each track, and of which grid. Its own save mounts the editor anew
 // on what the program holds, and what it said is still true while that grid is the one judged.
-const autoTold = new Map<string, { grid: EditableGrid; result: GridAdjustResult }>()
+// `before`: the grid an adjustment replaced, which the zoomed wave draws under the new one.
+type AutoTold = { grid: EditableGrid; result: GridAdjustResult; before?: EditableGrid }
+
+const autoTold = new Map<string, AutoTold>()
 let focus: { contentId: string; ms: number } | null = null
 const listeners = new Set<() => void>()
 let unsaved: ReadonlySet<string> = new Set()
@@ -267,16 +270,11 @@ export function keepAutoGridPressed(contentId: string, draftKey: string, pressed
   autoGridPressed.set(contentId, { draftKey, pressed })
 }
 
-export function autoToldOn(
-  contentId: string,
-): { grid: EditableGrid; result: GridAdjustResult } | undefined {
+export function autoToldOn(contentId: string): AutoTold | undefined {
   return autoTold.get(contentId)
 }
 
-export function keepAutoTold(
-  contentId: string,
-  told: { grid: EditableGrid; result: GridAdjustResult },
-): void {
+export function keepAutoTold(contentId: string, told: AutoTold): void {
   autoTold.set(contentId, told)
 }
 
