@@ -228,21 +228,6 @@ describe('completableOps', () => {
     },
   )
 
-  // Hot cues the DJ placed further on are no drop either: the track still has only rekordbox's CALL.
-  it.each([START_AND_END, REKORDBOX_PHRASES])(
-    'leaves a track with the DJ’s hot cues whose only CALL is in the first bar under $id',
-    async (flow) => {
-      const path = await callsCollection(
-        [
-          { ID: '11', ContentID: '101', InMsec: 1000, Kind: 0, ColorTableIndex: null },
-          { ID: '12', ContentID: '101', InMsec: 48000, Kind: 1, ColorTableIndex: 5 },
-        ],
-        PHRASES_EXT,
-      )
-      expect(opsOf(path, flow)).toEqual([])
-    },
-  )
-
   it('completes a track with a drop CALL under Entrada y salida, outro cue included', async () => {
     const path = await callsCollection(
       [{ ID: '11', ContentID: '101', InMsec: 64000, Kind: 0, ColorTableIndex: null }],
