@@ -14,7 +14,8 @@ vi.mock('./worker', async (importOriginal) => {
 })
 
 import { isAbortError } from './analysisCancel'
-import { measureReplaceShift } from './ffmpeg'
+import { measureDuplicatePair, measureReplaceShift } from './ffmpeg'
+import { rekordboxShiftOfFile } from './rekordboxTimeline'
 import { runInWorker } from './worker'
 
 const FF = ffmpegStatic as unknown as string
@@ -223,5 +224,36 @@ describe('measureReplaceShift', () => {
     ctl.abort()
     const err = await measureReplaceShift(old, lead, ctl.signal).catch((e) => e)
     expect(isAbortError(err)).toBe(true)
+  })
+})
+
+// A removed duplicate's row moves to the kept copy the way a Replace moves it, so the pair takes
+// a Replace's measures on the two files on disk.
+describe('measureDuplicatePair', () => {
+  const flac = join(dir, 'dup.flac')
+  const mp3 = join(dir, 'dup.mp3')
+  beforeAll(() => {
+    music(flac, 200)
+    derive(flac, mp3, ['-b:a', '320k'])
+  }, 30_000)
+
+  // The MP3 sounds no later on ffmpeg's clock, yet rekordbox starts its timeline elsewhere on
+  // an MP3: its cues only stay on the beat on the FLAC if both places are known.
+  it("measures the shift and where rekordbox places each file's first sample", async () => {
+    const measure = await measureDuplicatePair({ from: mp3, to: flac })
+    expect(Math.abs((measure.shift as { moved: number }).moved)).toBeLessThanOrEqual(1)
+    expect(measure.replaceAudio).toEqual({
+      oldShiftMs: await rekordboxShiftOfFile(mp3, 44100),
+      newShiftMs: 0,
+      sampleRateHz: 44100,
+    })
+    expect(measure.replaceAudio.oldShiftMs).toBeGreaterThan(0)
+  })
+
+  // A removed copy gone or still in the cloud is what a Replace calls unreadable.
+  it('says unreadable when the removed copy cannot be decoded', async () => {
+    const measure = await measureDuplicatePair({ from: join(dir, 'gone.mp3'), to: flac })
+    expect(measure.shift).toEqual({ unmoved: 'unreadable' })
+    expect(measure.replaceAudio).toMatchObject({ oldShiftMs: 0, newShiftMs: 0 })
   })
 })

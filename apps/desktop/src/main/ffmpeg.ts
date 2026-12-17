@@ -23,6 +23,7 @@ import type {
   ConversionQuality,
   CoverRead,
   DeclickConfig,
+  DuplicatePair,
   ForeignTag,
   KeyResult,
   LimiterGlimpse,
@@ -69,6 +70,7 @@ import {
 } from './cutoff'
 import { declickRepairedArgs, parseDeclickedSamples, parseProgressSeconds } from './declick'
 import { isPcmOverrun, slimDecodeError } from './decodeError'
+import type { PairMeasure } from './duplicateReplace'
 import { stripPaths } from './errorReport'
 import { floatsFrom } from './ffmpegStream'
 import { measureBands } from './fftBands'
@@ -2534,6 +2536,18 @@ async function readReplaced(
     codecMs,
     ...(newRate ? { newRate } : {}),
     ...(oldBytes !== undefined ? { oldBytes } : {}),
+  }
+}
+
+// A removed duplicate's row moves to the kept copy the way a Replace moves it, so the pair
+// takes the measures a Replace takes before its rename, on the kept file in place of the temp.
+export async function measureDuplicatePair({ from, to }: DuplicatePair): Promise<PairMeasure> {
+  const shift = await measureReplaceShift(from, to)
+  const { oldShiftMs, newRate } = await readReplaced(from, to, to)
+  const newShiftMs = await rekordboxShiftOfFile(to, newRate ?? 44100).catch(() => 0)
+  return {
+    shift,
+    replaceAudio: { oldShiftMs, newShiftMs, ...(newRate ? { sampleRateHz: newRate } : {}) },
   }
 }
 
