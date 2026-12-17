@@ -412,10 +412,11 @@ describe('replaceDuplicates in To review', () => {
     },
   )
 
-  // Engine DJ moves the row by the same measure: the DJ checks the cues there too, in the one
-  // entry, since a second entry on the kept file would drop the first one's programs.
+  // Engine DJ and VirtualDJ move the row by the same measure: the DJ checks the cues there too,
+  // in the one entry, since a second entry on the kept file would drop the first one's programs.
   it.each([
     ['Engine DJ', { engine: moving('repointed') }, ['engine']],
+    ['VirtualDJ', { virtualdj: moving('repointed') }, ['virtualdj']],
     [
       'rekordbox and Engine DJ',
       { rekordbox: moving('repointed'), engine: moving('repointed') },
