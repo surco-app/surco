@@ -2453,7 +2453,7 @@ async function engineMoveKept(
 async function decodedSource(
   input: string,
   probeOnce: (file: string) => Promise<ProbeResult>,
-  signal: AbortSignal,
+  signal: AbortSignal | undefined,
   countSamples: boolean,
 ): Promise<{ durationSec?: number; samples?: number }> {
   try {
@@ -2548,10 +2548,12 @@ export async function measureDuplicatePair({ from, to }: DuplicatePair): Promise
   }
 }
 
-// The kept file's exact length, counted by a whole decode as a Replace counts its output's:
-// Engine DJ and VirtualDJ store it, and the old length moved by the shift is not it.
+// The kept file's exact length, counted by a whole decode as a Replace counts its source's:
+// Engine DJ and VirtualDJ store it, and the old length moved by the shift is not it. The same
+// bound gives up on a share that stalls mid-read, which would otherwise hold every decode
+// queued behind this one.
 export async function countKeptSamples(path: string): Promise<number | undefined> {
-  return (await proveDecodable(path, undefined, undefined, undefined, true)).samples
+  return (await decodedSource(path, probeAudio, undefined, true)).samples
 }
 
 export function settleQuality(

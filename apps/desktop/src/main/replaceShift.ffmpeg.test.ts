@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -7,6 +7,15 @@ import { beforeAll, describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }))
 vi.mock('./settings', () => ({ getSettings: () => ({ traktorNmlPath: '' }) }))
+const decodeBound = vi.hoisted(() => ({ ms: undefined as number | undefined }))
+vi.mock('./verifyPcm', async (importOriginal) => {
+  const original = await importOriginal<typeof import('./verifyPcm')>()
+  return {
+    ...original,
+    pcmTimeoutMs: (size: number, header?: number) =>
+      decodeBound.ms ?? original.pcmTimeoutMs(size, header),
+  }
+})
 vi.mock('./worker', async (importOriginal) => {
   const original = await importOriginal<typeof import('./worker')>()
   const { runWorkerJob } = await import('./workerJobs')
@@ -265,6 +274,28 @@ describe('measureDuplicatePair', () => {
   it("counts the kept file's samples, as a Replace counts its output's", async () => {
     expect(await countKeptSamples(flac)).toBe(200 * 44100)
   })
+
+  // The decodes queue one after another, so a kept file on a share that stalls mid-read would
+  // hold every other pair's measure and the removal behind it: the count gives up when a
+  // Replace's own count would, and the length is then left as it was.
+  it('gives up counting a decode that never ends, as a Replace does', async () => {
+    const fifo = join(mkdtempSync(join(tmpdir(), 'surco-stalled-')), 'kept.wav')
+    execFileSync('mkfifo', [fifo])
+    const feed = spawn(
+      'sh',
+      ['-c', `while :; do "${FF}" -v error -f lavfi -i sine=r=44100 -f wav -y "${fifo}"; done`],
+      { detached: true },
+    )
+    decodeBound.ms = 1500
+    try {
+      const started = Date.now()
+      expect(await countKeptSamples(fifo)).toBeUndefined()
+      expect(Date.now() - started).toBeLessThan(20_000)
+    } finally {
+      decodeBound.ms = undefined
+      if (feed.pid) process.kill(-feed.pid, 'SIGKILL')
+    }
+  }, 30_000)
 
   // A Replace whose measure fails still reads the new file's rate, which Engine DJ needs to keep
   // its cues, counted in samples, where they were.
