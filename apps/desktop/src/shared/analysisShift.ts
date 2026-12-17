@@ -312,15 +312,20 @@ export function relocatedGrid(grid: EditableGrid, pieces: OtherAudioPiece[]): Ed
     const taken = stored.some((s) => s.piece === i && s.zone.fromMs < fromMs + period / 2)
     return taken ? null : moved({ fromMs, bpm, anchorMs }, i)
   })
-  const kept = stored.flatMap(({ zone, piece }) => {
-    const next = jumps[piece + 1]
-    const at = moved(zone, piece)
-    // After a backward jump, a zone that starts just before it lands on or past the zone the
-    // jump opens, and would take the music after it back to the shift before. The jump's zone
-    // already has its tempo, read where the jump is.
-    return next && at.fromMs >= next.fromMs - periodOf(zone) / 2 ? [] : [at]
-  })
-  const zones = [...kept, ...jumps.filter((z) => z !== null)].sort((a, b) => a.fromMs - b.fromMs)
+  const opened = [
+    ...stored.map(({ zone, piece }) => ({ at: moved(zone, piece), piece })),
+    ...jumps.flatMap((at, piece) => (at ? [{ at, piece }] : [])),
+  ]
+  // After a backward jump, a zone that starts just before it lands on or past the zone that
+  // opens the music after it, the jump's own or one of the grid that took the jump, and would
+  // take that music back to the shift before. That zone already has the tempo the jump falls in.
+  const zones = opened
+    .filter(
+      ({ at, piece }) =>
+        !opened.some((o) => o.piece > piece && at.fromMs >= o.at.fromMs - periodOf(at) / 2),
+    )
+    .map(({ at }) => at)
+    .sort((a, b) => a.fromMs - b.fromMs)
   const base = { bpm: grid.bpm, anchorMs: grid.anchorMs + shiftAt(0, pieces) }
   return zones.length > 0 ? { ...base, zones } : base
 }

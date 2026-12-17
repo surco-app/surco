@@ -394,6 +394,62 @@ describe('relocatedGrid', () => {
     }
   })
 
+  it('lets the music after a backward jump keep its shift when a zone of the grid takes the jump and another starts just before it', () => {
+    const zoned = {
+      ...grid,
+      zones: [
+        { fromMs: 158500, bpm: 140, anchorMs: 158500 },
+        { fromMs: 159100, bpm: 130, anchorMs: 159100 },
+      ],
+    }
+    const cut = [
+      { fromMs: 0, shiftMs: 75 },
+      { fromMs: 159000, shiftMs: -700 },
+    ]
+    const now = gridBeats(relocatedGrid(zoned, cut), 240000).map((b) => b.ms)
+    for (const b of gridBeats(zoned, 240000)
+      .map((x) => x.ms)
+      .filter((ms) => ms >= 159100)) {
+      expect(now.filter((n) => Math.abs(n - (b - 700)) < 1e-6)).toHaveLength(1)
+    }
+  })
+
+  // Only the beats right at a jump may give way or be added; every other beat of the stored
+  // grid, whatever zones it has around the jump, sounds today at its piece's shift.
+  const layouts: [string, { fromMs: number; bpm: number; anchorMs: number }[]][] = [
+    ['no zones', []],
+    ['a zone just before the jump', [{ fromMs: 158500, bpm: 140, anchorMs: 158500 }]],
+    ['a zone that takes the jump', [{ fromMs: 159100, bpm: 130, anchorMs: 159100 }]],
+    [
+      'a zone either side',
+      [
+        { fromMs: 158500, bpm: 140, anchorMs: 158500 },
+        { fromMs: 159100, bpm: 130, anchorMs: 159100 },
+      ],
+    ],
+    ['a zone long before', [{ fromMs: 100000, bpm: 140, anchorMs: 100000 }]],
+    ['a zone a bar after', [{ fromMs: 160600, bpm: 130, anchorMs: 160600 }]],
+  ]
+  for (const [layout, zones] of layouts)
+    it.each([300, -300, 700, -700, 145, -145])(
+      `keeps every beat away from a jump of %i ms at its piece's shift with ${layout}`,
+      (jump) => {
+        const zoned = { ...grid, zones }
+        const cut = [
+          { fromMs: 0, shiftMs: 75 },
+          { fromMs: 159000, shiftMs: 75 + jump },
+        ]
+        const now = gridBeats(relocatedGrid(zoned, cut), 240000).map((b) => b.ms)
+        const margin = Math.abs(jump) + 1000
+        for (const b of gridBeats(zoned, 240000).map((x) => x.ms)) {
+          if (Math.abs(b - 159000) < margin) continue
+          const at = b + (b < 159000 ? 75 : 75 + jump)
+          if (at >= 240000) continue
+          expect(now.filter((n) => Math.abs(n - at) < 1)).toHaveLength(1)
+        }
+      },
+    )
+
   it('keeps one zone where the grid already had one right after the jump, so toggling it off leaves none behind', () => {
     const zoned = { ...grid, zones: [{ fromMs: 159100, bpm: 140, anchorMs: 159100 }] }
     const moved = relocatedGrid(zoned, pieces)
