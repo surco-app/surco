@@ -581,6 +581,31 @@ describe('rekordbox queue', () => {
     expect(onDiscard).toHaveBeenLastCalledWith([], [rename])
   })
 
+  // What hangs on an op waiting (a relocated save's answer) is let go of as it leaves the queue,
+  // not when the batch returns: in between the queue still names it, and whatever asks then
+  // would be kept after it left.
+  it('tells the ops a batch takes out, with their outcomes, as they leave the queue', async () => {
+    let stillQueued: string[] = []
+    const q = createRekordboxQueue(
+      deps({
+        applyBatch: vi.fn<QueueDeps['applyBatch']>(async () => ({
+          ok: false,
+          reason: 'write-failed',
+          written: [{ id: 'a', applied: false, notices: [] }],
+        })),
+        onSettled: (ops, outcomes) => {
+          stillQueued = q.queuedOps().map((op) => op.id)
+          settled.push([ops.map((op) => op.id), outcomes.map((o) => o.id)])
+        },
+      }),
+    )
+    const settled: [string[], string[]][] = []
+    q.enqueue([track('a', '/m/a.wav'), track('b', '/m/b.wav')])
+    await q.apply(closed)
+    expect(settled).toEqual([[['a'], ['a']]])
+    expect(stillQueued).toEqual(['b'])
+  })
+
   // A cancelled transfer of thousands of tracks takes them all out at once: one save and one
   // broadcast, not one per op, or Surco freezes for minutes.
   it('takes many ops out with one save and one broadcast, and tells each one taken', () => {

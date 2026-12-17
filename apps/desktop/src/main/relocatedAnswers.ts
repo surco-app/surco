@@ -1,7 +1,7 @@
 import { type GridReviews, gridRefOf } from '../shared/gridReview'
 import type { SaveCuesRequest } from '../shared/types'
 import type { GridReviewStore } from './gridReviewStore'
-import type { BatchResult, QueueOp } from './rekordboxQueueOps'
+import type { OpOutcome, QueueOp } from './rekordboxQueueOps'
 
 // Relocated by nothing, a save moves nothing and writes no wave.
 export const relocatedSave = (req: Pick<SaveCuesRequest, 'relocated'>): boolean =>
@@ -34,16 +34,17 @@ export function takeBackAnswers(
   return given.length > 0 && store.forgetAudio(given)
 }
 
-// A batch refused whole leaves its saves queued for the next close, their answers with them.
+// Asked of the ops as they leave the queue (createRekordboxQueue onSettled): until then the
+// queue still names them, and an answer arriving in between is kept by cues:answerRelocated. A
+// batch refused whole leaves its saves queued for the next close, their answers with them.
 export function takeBackUnapplied(
-  ops: QueueOp[],
-  result: BatchResult,
+  leaving: QueueOp[],
+  outcomes: OpOutcome[],
   store: Pick<GridReviewStore, 'list' | 'forgetAudio'>,
 ): boolean {
-  const told = result.ok ? result.outcomes : (result.written ?? [])
-  const unapplied = new Set(told.filter((o) => !o.applied).map((o) => o.id))
+  const applied = new Set(outcomes.filter((o) => o.applied).map((o) => o.id))
   return takeBackAnswers(
-    ops.filter((op) => unapplied.has(op.id)),
+    leaving.filter((op) => !applied.has(op.id)),
     store,
   )
 }

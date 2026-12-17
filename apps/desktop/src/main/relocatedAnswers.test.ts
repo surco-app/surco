@@ -67,30 +67,25 @@ describe('takeBackAnswers', () => {
 })
 
 describe('takeBackUnapplied', () => {
-  it('takes back the answer of every relocated save the batch did not write, whatever the reason', () => {
+  it('takes back the answer of every relocated save leaving the queue unwritten, whatever the reason', () => {
     const s = store({ [KEY]: 'a', [OTHER]: 'b' })
     const ops = [op(), op({ id: 's', contentId: '106' })]
     takeBackUnapplied(
       ops,
-      {
-        ok: true,
-        wrote: true,
-        outcomes: [
-          { id: 'r', applied: false, reason: 'write-failed', notices: [] },
-          { id: 's', applied: true, notices: [] },
-        ],
-      },
+      [
+        { id: 'r', applied: false, reason: 'write-failed', notices: [] },
+        { id: 's', applied: true, notices: [] },
+      ],
       s,
     )
     expect(s.audio).toEqual({ [OTHER]: 'b' })
   })
 
-  // Refused whole (rekordbox kept open, a copy that could not be made), the saves stay in the
-  // queue for the next close: their answers stay with them.
-  it('keeps the answers of saves a refused batch leaves queued', () => {
+  // A save that leaves with nothing told of it was not written either.
+  it('takes back the answer of a save that leaves with no outcome', () => {
     const s = store({ [KEY]: 'a' })
-    takeBackUnapplied([op()], { ok: false, reason: 'cancelled' }, s)
-    expect(s.audio).toEqual({ [KEY]: 'a' })
+    takeBackUnapplied([op()], [], s)
+    expect(s.audio).toEqual({})
   })
 })
 

@@ -960,7 +960,6 @@ const programQueues = {
               realPath: (p: string) => realpathSync(p),
               waves: todayWaves,
             }).then((result) => {
-              answersTakenBack(takeBackUnapplied(ops, result, gridReviewStore))
               for (const file of wavesWritten(ops, result)) todayWaves.forget(file)
               return result
             }),
@@ -983,6 +982,8 @@ const programQueues = {
         stack: stackRepoint,
         ordered: true,
         onDiscard: (list) => leaveOutAndTell('rekordbox', discardLeftBehind(list)),
+        onSettled: (ops, outcomes) =>
+          answersTakenBack(takeBackUnapplied(ops, outcomes, gridReviewStore)),
       },
       alwaysWatch: () =>
         getSettings().completeCuesOnClose ||
