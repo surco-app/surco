@@ -2704,7 +2704,7 @@ function Editing({
         acceptProposals()
         focusEditor()
       }}
-      className="press relative flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-[var(--color-accent)] px-2.5 font-semibold text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] aria-disabled:opacity-40"
+      className="press relative flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-[var(--color-accent)] px-2.5 font-semibold text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] aria-disabled:cursor-default aria-disabled:opacity-40 aria-disabled:hover:bg-[var(--color-accent)]"
     >
       <Tooltip
         label={otherAudio && gridOff ? gridOff : acceptLabel}
@@ -2809,8 +2809,8 @@ function Editing({
       // draw their controls; the folded row keeps the fill.
       className={`press relative flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs font-semibold disabled:opacity-40 ${
         maximized
-          ? 'text-[var(--color-accent)] hover:bg-[var(--color-hover)]'
-          : 'bg-[var(--color-accent-soft)] text-fg hover:bg-[var(--color-accent-soft-hover)] hover:text-[var(--color-on-row-selected)]'
+          ? 'text-[var(--color-accent)] enabled:hover:bg-[var(--color-hover)]'
+          : 'bg-[var(--color-accent-soft)] text-fg enabled:hover:bg-[var(--color-accent-soft-hover)] enabled:hover:text-[var(--color-on-row-selected)]'
       } ${autoHeight}`}
     >
       {otherAudio && gridOff ? (
@@ -3020,7 +3020,7 @@ function Editing({
       data-testid="cues-add-call"
       aria-disabled={noCallFits || otherAudio || undefined}
       onClick={markHere}
-      className="press h-6 shrink-0 whitespace-nowrap rounded-full bg-[var(--color-accent)] px-3 text-xs font-semibold text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] aria-disabled:opacity-40"
+      className="press h-6 shrink-0 whitespace-nowrap rounded-full bg-[var(--color-accent)] px-3 text-xs font-semibold text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] aria-disabled:cursor-default aria-disabled:opacity-40 aria-disabled:hover:bg-[var(--color-accent)]"
     >
       {tr('editor.cues.addCallShort')}
     </button>
