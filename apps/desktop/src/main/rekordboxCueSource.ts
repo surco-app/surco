@@ -100,7 +100,14 @@ export function rekordboxCueSource(host: {
       // hold the file against.
       const row = read.analysisMs !== undefined && host.fileMs ? await audioRowOf(contentId) : null
       const fileMs = row && host.fileMs ? await host.fileMs(row.FolderPath) : null
-      const format = row ? { format: await fileFormatOf(row.FolderPath) } : {}
+      const format = row
+        ? {
+            format: await fileFormatOf(row.FolderPath, {
+              analysisMs: read.analysisMs,
+              fileMs: fileMs ?? undefined,
+            }),
+          }
+        : {}
       return { ...read, ...own, ...(fileMs ? { fileMs } : {}), ...format }
     },
     lengthsOf: async (contentIds) => {

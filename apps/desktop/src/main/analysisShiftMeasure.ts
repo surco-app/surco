@@ -1,6 +1,13 @@
 import { readFile, stat } from 'node:fs/promises'
-import { extname } from 'node:path'
-import { formatOfFile, type OtherAudioFormat, type OtherAudioShift } from '../shared/analysisShift'
+import { basename, extname } from 'node:path'
+import log from 'electron-log/main'
+import {
+  formatOfFile,
+  type OtherAudioFormat,
+  type OtherAudioShift,
+  spanSuspect,
+} from '../shared/analysisShift'
+import type { AudioLengths } from '../shared/otherAudio'
 import { ANALYSIS_SHIFT_NAMESPACE, cachedAnalysis } from './analysisCache'
 import { colorWaveWords } from './anlz'
 import { shiftedWords } from './cueWords'
@@ -9,42 +16,92 @@ import { runInWorker } from './worker'
 
 export type AnalysisShiftPriority = 'high' | 'renew'
 
-// An M4A holds AAC or ALAC, and ALAC sits as close to its analysis as a WAV.
-export async function fileFormatOf(file: string): Promise<OtherAudioFormat> {
-  const kind = extname(file).toLowerCase()
-  return formatOfFile(file, isMp4(kind) ? m4aIsAlac(await m4aMoov(file)) : undefined)
+const alacOf = new Map<string, Promise<boolean>>()
+
+// An M4A holds AAC or ALAC, and ALAC sits as close to its analysis as a WAV. Every read of a
+// crate asks this, so the moov is read only where the two bands judge the lengths differently,
+// once per file and date; a header that cannot be read counts as AAC, the wider band.
+export async function fileFormatOf(file: string, lengths: AudioLengths): Promise<OtherAudioFormat> {
+  if (!isMp4(extname(file).toLowerCase())) return formatOfFile(file)
+  const { analysisMs, fileMs } = lengths
+  if (
+    !analysisMs ||
+    !fileMs ||
+    spanSuspect('lossless', fileMs, analysisMs) === spanSuspect('aac', fileMs, analysisMs)
+  )
+    return 'aac'
+  try {
+    const key = `${file}\0${(await stat(file)).mtimeMs}`
+    let alac = alacOf.get(key)
+    if (!alac) {
+      alac = m4aMoov(file).then(m4aIsAlac)
+      alacOf.set(key, alac)
+      alac.catch(() => alacOf.delete(key))
+    }
+    return formatOfFile(file, await alac)
+  } catch {
+    return 'aac'
+  }
 }
+
+interface Kept {
+  shift: OtherAudioShift | null
+}
+
+const measuring = new Map<string, Promise<OtherAudioShift | null>>()
 
 // How far today's file moved its audio from the one rekordbox analysed, piece by piece, or null
 // when the analysis keeps no colour wave, the file cannot be decoded or holds no music. The wave
 // rekordbox drew is all that is left of the old audio, so it is held against the same words
-// decoded from today's file, moved onto rekordbox's timeline.
+// decoded from today's file, moved onto rekordbox's timeline. The editor and the sweep asking for
+// one track at once share a single measure, at the priority of whichever asked first.
 export async function analysisShiftOf(
   track: { file: string; ext: string; sampleRate: number },
   priority: AnalysisShiftPriority,
   words: (file: string, priority: AnalysisShiftPriority) => Promise<Uint16Array | null>,
 ): Promise<OtherAudioShift | null> {
-  const { file, ext, sampleRate } = track
-  let was: Uint16Array | null
+  const { file, ext } = track
   let marks: string
   try {
-    const [audio, analysis, bytes] = await Promise.all([stat(file), stat(ext), readFile(ext)])
-    was = colorWaveWords(bytes)
-    // The cache keys by the file's path and date; its size and the analysis's own size and date
-    // tell a file rewritten in the same second or an analysis rekordbox redid.
-    marks = `${audio.size} ${analysis.size} ${analysis.mtimeMs}`
+    const [audio, analysis] = await Promise.all([stat(file), stat(ext)])
+    // rekordbox rewrites an analysis in place, often at the same size, and a tag edit can leave
+    // a file at its size: both dates and sizes tell the track apart from the one measured.
+    marks = `${audio.size} ${audio.mtimeMs} ${analysis.size} ${analysis.mtimeMs}`
   } catch {
     return null
   }
-  if (!was) return null
-  const old = was
-  return cachedAnalysis(`${ANALYSIS_SHIFT_NAMESPACE} ${marks}`, file, async () => {
-    const decoded = await words(file, priority).catch(() => null)
+  const namespace = `${ANALYSIS_SHIFT_NAMESPACE} ${marks}`
+  const key = `${namespace}\0${file}`
+  let running = measuring.get(key)
+  if (!running) {
+    running = cachedAnalysis<Kept | null>(namespace, file, () => measure(track, priority, words))
+      .then((kept) => kept?.shift ?? null)
+      .finally(() => measuring.delete(key))
+    measuring.set(key, running)
+  }
+  return running
+}
+
+// Null when the measure failed and is to be tried again; an analysis with no colour wave and a
+// file with no music are answers, kept like a measure.
+async function measure(
+  { file, ext, sampleRate }: { file: string; ext: string; sampleRate: number },
+  priority: AnalysisShiftPriority,
+  words: (file: string, priority: AnalysisShiftPriority) => Promise<Uint16Array | null>,
+): Promise<Kept | null> {
+  try {
+    const was = colorWaveWords(await readFile(ext))
+    if (!was) return { shift: null }
+    const decoded = await words(file, priority)
     if (!decoded) return null
     const now = shiftedWords(decoded, await rekordboxShiftOfFile(file, sampleRate))
-    return runInWorker<OtherAudioShift | null>({ type: 'analysisShift', was: old, now }, [
-      old.buffer as ArrayBuffer,
+    const shift = await runInWorker<OtherAudioShift | null>({ type: 'analysisShift', was, now }, [
+      was.buffer as ArrayBuffer,
       now.buffer as ArrayBuffer,
     ])
-  })
+    return { shift }
+  } catch (err) {
+    log.warn(`analysis shift not measured for ${basename(file)}: ${err}`)
+    return null
+  }
 }

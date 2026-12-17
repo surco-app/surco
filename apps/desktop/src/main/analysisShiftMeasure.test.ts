@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, utimesSync, writeFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import ffmpegStatic from 'ffmpeg-static'
@@ -17,12 +18,29 @@ vi.mock('./worker', async (original) => {
   return { ...real, runInWorker: vi.fn(real.runInWorker) }
 })
 
+vi.mock('node:fs/promises', async (original) => {
+  const real = await original<typeof import('node:fs/promises')>()
+  return { ...real, readFile: vi.fn(real.readFile) }
+})
+vi.mock('./rekordboxTimeline', async (original) => {
+  const real = await original<typeof import('./rekordboxTimeline')>()
+  return {
+    ...real,
+    m4aMoov: vi.fn(real.m4aMoov),
+    rekordboxShiftOfFile: vi.fn(real.rekordboxShiftOfFile),
+  }
+})
+
 import { measureOtherAudio } from '../shared/analysisShift'
 import { analysisShiftOf, fileFormatOf } from './analysisShiftMeasure'
 import { anlzFile, pqtzSection, pwv5Section } from './anlzFixture'
+import { m4aMoov, rekordboxShiftOfFile } from './rekordboxTimeline'
 import { runInWorker } from './worker'
 
 const PER_SECOND = 150
+
+// 50 ms short of its analysis: inside AAC's band and outside the lossless one.
+const AMBIGUOUS = { analysisMs: 300_050, fileMs: 300_000 }
 
 // A kick every 400 ms, each as hard as a fixed random draw says, so no bar fits another as well
 // as itself and the measure has a single lag to find.
@@ -105,6 +123,69 @@ describe('analysisShiftOf', () => {
     await analysisShiftOf({ file, ext, sampleRate: 44100 }, 'high', words)
     expect(words).toHaveBeenCalledTimes(2)
   })
+
+  // rekordbox rewrites an analysis in place, often at the same size: only its date tells.
+  it('measures again an analysis rewritten at the same size', async () => {
+    const old = heights(60)
+    const { file, ext, today } = track(old, 100)
+    const words = vi.fn(async () => Uint16Array.from(today))
+    await analysisShiftOf({ file, ext, sampleRate: 44100 }, 'high', words)
+    utimesSync(ext, new Date(), new Date(Date.now() + 60_000))
+    await analysisShiftOf({ file, ext, sampleRate: 44100 }, 'high', words)
+    expect(words).toHaveBeenCalledTimes(2)
+  })
+
+  it('measures again a file rewritten at the same size', async () => {
+    const old = heights(60)
+    const { file, ext, today } = track(old, 100)
+    const words = vi.fn(async () => Uint16Array.from(today))
+    await analysisShiftOf({ file, ext, sampleRate: 44100 }, 'high', words)
+    utimesSync(file, new Date(), new Date(Date.now() + 60_000))
+    await analysisShiftOf({ file, ext, sampleRate: 44100 }, 'high', words)
+    expect(words).toHaveBeenCalledTimes(2)
+  })
+
+  // The sweep asks of every track again: a kept answer costs two stats, not a read of the EXT.
+  it('reads an analysis once, a measured one or one with no colour wave', async () => {
+    const measured = track(heights(60), 100)
+    const bare = track(heights(30), 0)
+    writeFileSync(bare.ext, anlzFile(pqtzSection([0, 500])))
+    const words = vi.fn(async () => Uint16Array.from(measured.today))
+    vi.mocked(readFile).mockClear()
+    for (let i = 0; i < 2; i++) {
+      await analysisShiftOf({ ...measured, sampleRate: 44100 }, 'renew', words)
+      expect(await analysisShiftOf({ ...bare, sampleRate: 44100 }, 'renew', words)).toBeNull()
+    }
+    const extReads = vi.mocked(readFile).mock.calls.filter(([p]) => String(p).endsWith('.EXT'))
+    expect(extReads).toHaveLength(2)
+    expect(words).toHaveBeenCalledTimes(1)
+  })
+
+  // The editor asks for the track the DJ opened while the sweep may be measuring that very one.
+  it('measures a track once when the editor and the sweep ask for it at the same time', async () => {
+    const old = heights(60)
+    const { file, ext, today } = track(old, 100)
+    const words = vi.fn(async () => Uint16Array.from(today))
+    const [a, b] = await Promise.all([
+      analysisShiftOf({ file, ext, sampleRate: 44100 }, 'renew', words),
+      analysisShiftOf({ file, ext, sampleRate: 44100 }, 'high', words),
+    ])
+    expect(a).toEqual(b)
+    expect(words).toHaveBeenCalledTimes(1)
+  })
+
+  // The editor waits on this answer: a measure that fails must leave it with no notice, not
+  // with no cues.
+  it('answers nothing, and keeps nothing, when the measure fails', async () => {
+    const old = heights(60)
+    const { file, ext, today } = track(old, 100)
+    const words = vi.fn(async () => Uint16Array.from(today))
+    vi.mocked(rekordboxShiftOfFile).mockRejectedValueOnce(new Error('EIO'))
+    expect(await analysisShiftOf({ file, ext, sampleRate: 44100 }, 'high', words)).toBeNull()
+    vi.mocked(runInWorker).mockRejectedValueOnce(new Error('worker exited (1)'))
+    expect(await analysisShiftOf({ file, ext, sampleRate: 44100 }, 'high', words)).toBeNull()
+    expect(await analysisShiftOf({ file, ext, sampleRate: 44100 }, 'high', words)).not.toBeNull()
+  })
 })
 
 describe('fileFormatOf', () => {
@@ -119,9 +200,35 @@ describe('fileFormatOf', () => {
       ])
       return out
     }
-    expect(await fileFormatOf(encode('alac', 'a.m4a'))).toBe('lossless')
-    expect(await fileFormatOf(encode('aac', 'b.m4a'))).toBe('aac')
-    expect(await fileFormatOf('/m/a.mp3')).toBe('mp3')
-    expect(await fileFormatOf('/m/a.aiff')).toBe('lossless')
+    expect(await fileFormatOf(encode('alac', 'a.m4a'), AMBIGUOUS)).toBe('lossless')
+    expect(await fileFormatOf(encode('aac', 'b.m4a'), AMBIGUOUS)).toBe('aac')
+    expect(await fileFormatOf('/m/a.mp3', AMBIGUOUS)).toBe('mp3')
+    expect(await fileFormatOf('/m/a.aiff', AMBIGUOUS)).toBe('lossless')
+  })
+
+  // trackCues runs over a whole crate on the NAS: the moov is read only where ALAC and AAC would
+  // judge the track differently, and once per file.
+  it('opens an M4A once, and only when its lengths sit where ALAC and AAC part ways', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'surco-analysis-shift-m4a-'))
+    const out = join(dir, 'a.m4a')
+    execFileSync(ffmpegStatic as unknown as string, [
+      ...['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=d=1', '-c:a', 'alac', out],
+    ])
+    vi.mocked(m4aMoov).mockClear()
+    await fileFormatOf(out, { analysisMs: 300_000, fileMs: 300_005 })
+    await fileFormatOf(out, { analysisMs: 300_000, fileMs: 299_800 })
+    await fileFormatOf(out, {})
+    expect(m4aMoov).not.toHaveBeenCalled()
+    expect(await fileFormatOf(out, AMBIGUOUS)).toBe('lossless')
+    expect(await fileFormatOf(out, AMBIGUOUS)).toBe('lossless')
+    expect(m4aMoov).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes an M4A whose header cannot be read for AAC, so its read still comes', async () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'surco-analysis-shift-m4a-')), 'x.m4a')
+    writeFileSync(file, 'audio')
+    vi.mocked(m4aMoov).mockClear().mockRejectedValueOnce(new Error('EIO'))
+    expect(await fileFormatOf(file, AMBIGUOUS)).toBe('aac')
+    expect(m4aMoov).toHaveBeenCalledTimes(1)
   })
 })
