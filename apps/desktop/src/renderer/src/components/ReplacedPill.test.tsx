@@ -3,8 +3,10 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { UnmovedReason } from '../../../shared/replaceShift'
+import type { ReplacedEntry } from '../../../shared/toReview'
 import '../i18n'
 import en from '../i18n/locales/en.json'
+import { shiftShownIn } from '../lib/toReview'
 import { ReplacedPill, ReplacedReason } from './ReplacedPill'
 
 afterEach(cleanup)
@@ -30,6 +32,25 @@ describe('ReplacedPill', () => {
     expect(screen.getByTestId('cues-replaced-reason')).toHaveTextContent(
       en.editor.cues.replaced.drift,
     )
+  })
+
+  // A duplicate whose Serato row moved without its cues: green would send the DJ to the booth
+  // with a bare track, while rekordbox, which moved its cues, stays green.
+  it('shows Serato amber and rekordbox green for one duplicate moved in both', () => {
+    const shown: ReplacedEntry = {
+      newPath: '/m/keep.flac',
+      oldPath: '/m/old.mp3',
+      replacedAt: 1,
+      shift: { moved: 120 },
+      pending: ['rekordbox', 'serato'],
+      cuesLeftIn: ['serato'],
+    }
+    render(<ReplacedPill shift={shiftShownIn(shown, 'serato') ?? { moved: 0 }} />)
+    expect(screen.getByTestId('cues-replaced-pill')).toHaveAttribute('data-state', 'unmoved')
+    expect(screen.getByTestId('cues-replaced-pill')).toHaveTextContent('not moved')
+    cleanup()
+    render(<ReplacedPill shift={shiftShownIn(shown, 'rekordbox') ?? { unmoved: 'noMatch' }} />)
+    expect(screen.getByTestId('cues-replaced-pill')).toHaveAttribute('data-state', 'moved')
   })
 
   it('gives every unmoved reason its own sentence', () => {

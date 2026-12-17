@@ -10,8 +10,11 @@ function pendingHere(entry: ToReviewEntry, program: DjProgram): boolean {
   return entry.pending.includes(program)
 }
 
+// A program whose cues stayed in the old file shows the not-moved state: the DJ sets them again,
+// so the measure the other programs moved by says nothing there.
 export function shiftShownIn(entry: ToReviewEntry, program: DjProgram): ReplaceShift | null {
-  return isMarked(entry) || entry.markedIn?.includes(program) ? null : entry.shift
+  if (isMarked(entry) || entry.markedIn?.includes(program)) return null
+  return entry.cuesLeftIn?.includes(program) ? { unmoved: 'noMatch' } : entry.shift
 }
 
 export function replacedEntryOf(

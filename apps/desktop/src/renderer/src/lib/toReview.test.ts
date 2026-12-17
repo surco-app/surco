@@ -102,6 +102,28 @@ describe('toReviewEntriesFor marked tracks', () => {
     expect(shiftShownIn(marked('/m/b.flac'), 'rekordbox')).toBeNull()
   })
 
+  // Serato keeps its cues in the file's own tags, so a duplicate's row moved to the kept copy
+  // without them: green would tell the DJ there is nothing to check on a bare track.
+  it('shows a program whose cues stayed in the removed file as not moved, whatever was measured', () => {
+    const entry = replaced('/m/a.flac', {
+      shift: { moved: 120 },
+      pending: ['rekordbox', 'serato'],
+      cuesLeftIn: ['serato'],
+    })
+    expect(shiftShownIn(entry, 'serato')).toEqual({ unmoved: 'noMatch' })
+    expect(shiftShownIn(entry, 'rekordbox')).toEqual({ moved: 120 })
+    expect(
+      toReviewEntriesFor(
+        [row('/m/a.flac'), row('/m/b.flac')],
+        [
+          replaced('/m/b.flac', { replacedAt: 5, pending: ['serato'] }),
+          { ...entry, replacedAt: 1 },
+        ],
+        'serato',
+      ).map((r) => r.path),
+    ).toEqual(['/m/a.flac', '/m/b.flac'])
+  })
+
   it('lists a replaced track Surco marked in this program with the moved ones, not first as unmoved', () => {
     const rows = [row('/m/u.flac'), row('/m/n.flac')]
     const list = toReviewEntriesFor(
