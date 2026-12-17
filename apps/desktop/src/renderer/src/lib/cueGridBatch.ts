@@ -1,7 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { quantizePoints, withCutFirstBeat } from '../../../shared/cueBeats'
 import { startDraft } from '../../../shared/cueDraft'
-import { musicEndOf } from '../../../shared/cueRules'
 import { programOf } from '../../../shared/djProgram'
 import { editableGridOf, gridBeats } from '../../../shared/gridEdit'
 import type { GridReviewEntry } from '../../../shared/gridReview'
@@ -98,7 +97,9 @@ async function adjustOne(
       strong: read.strong,
       phrases: read.phrases,
       soundFromMs: read.soundFromMs,
-      ...musicEndOf(read),
+      // Where the music ends was measured on the bars the program stored, and the batch may move
+      // them: in doubt no way out is placed.
+      soundToMs: read.soundToMs,
       flows: settings.cueFlows,
       lettersByTime: settings.cueLettersByTime,
       slots: cueProgramOf(contentId).slots,

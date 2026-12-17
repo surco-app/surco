@@ -121,10 +121,9 @@ async function acceptOne(
       read.cues.filter((c) => c.loop).map((c) => c.id),
     )
   const grid = beatsOfDraft(kept, read)
-  // The wave the batch read to detect, so a program that tells nothing of where the music ends
-  // gets it from Surco's own wave, as a new track does.
-  const told = read.soundToMs !== undefined || read.musicEndMs !== undefined
-  const heard = told ? null : await dropInputOf(client, target.contentId, read)
+  // The wave the batch read to detect, already cached: where the music ends is measured on it
+  // over the draft's bars, which the DJ may have put right since the program measured its own.
+  const heard = await dropInputOf(client, target.contentId, read)
   const ctx = {
     beats: grid.map((b) => b.ms),
     snapTo: quantizePoints(grid, quantizeOf(read, settings.cueQuantize)),

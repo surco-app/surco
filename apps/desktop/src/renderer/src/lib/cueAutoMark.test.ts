@@ -479,6 +479,43 @@ describe('Auto marcar over a Traktor track', () => {
     expect(api.cues.waveDetail).not.toHaveBeenCalled()
   })
 
+  // rekordbox stored the 1 on the third beat and measured where the music ends on those bars; the
+  // DJ put the 1 right in the draft. The way out counts from a bar line of the bars the cues go on:
+  // the music ends on the 1 at 6:00, so 32 bars before it, not on a beat 3.
+  it('counts the way out from the bars of the draft when the DJ put the 1 right', async () => {
+    const stored = GRID.map((b, i) => ({ ...b, beat: ((i + 2) % 4) + 1 }))
+    const words = Uint16Array.from([
+      ...Array(54000).fill((7 << 13) | (20 << 2)),
+      ...Array(6000).fill(0),
+    ])
+    dropProposals.mockReturnValue(found(bar(64)))
+    const read = { ...READ, grid: stored, soundToMs: 360000, musicEndMs: 359000 }
+    const { client } = setup({ reads: { '103': read }, words: { '103': words } })
+    await autoMarkTracks(client, ['103'])
+    keepDraft(
+      '103',
+      cueDraftKey('103', READ.fingerprint, null),
+      {
+        ...startDraft([], START_AND_END.id, [], { bpm: 120, anchorMs: 1000 }),
+        grid: { bpm: 120, anchorMs: 0 },
+      },
+      { path: '/m/103.wav', label: '103', fingerprint: READ.fingerprint },
+    )
+
+    await acceptAutoMarks(client, [{ contentId: '103', path: '/m/103.wav', label: '103' }], {
+      cueFlows: normalizeCueFlows(undefined),
+      activeCueFlow: START_AND_END.id,
+      cueQuantize: 'beat',
+      cueLettersByTime: false,
+    })
+
+    const hot = draftsToSave()[0]
+      .wanted.filter((c) => c.kind !== 0)
+      .map((c) => c.ms)
+    expect(hot).toContain(bar(148))
+    expect(hot).not.toContain(bar(148) - 1000)
+  })
+
   // Traktor tells nothing of where the music ends: Surco's own wave of the file, which the batch
   // already read to detect, does. The music ends on the bar line at 6:00 and the grid runs on.
   it('gives the track its way out from Surco’s own wave when accepting with Entrada y salida', async () => {
