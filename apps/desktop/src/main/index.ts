@@ -449,7 +449,13 @@ import { onWatchedFilesChanged } from './watchedFiles'
 import { dirRoots, FolderWatcher } from './watcher'
 import { createWindowConfirm } from './windowConfirm'
 import { loadWindowState, resolveWindowBounds, saveWindowState } from './windowState'
-import { ownAnalysisInThread, readRekordbox, releaseOwnAnalysisThread, runInWorker } from './worker'
+import {
+  ownAnalysisInThread,
+  readRekordbox,
+  readTraktor,
+  releaseOwnAnalysisThread,
+  runInWorker,
+} from './worker'
 import { zoomFit } from './zoomFit'
 
 // At module load so even a throw during startup leaves a trace in the log file.
@@ -3231,7 +3237,7 @@ function registerIpc(): void {
         seratoRoots,
         volumeNames: traktorVolumeNames,
         bootVolume: bootVolumeName,
-        traktorNml: () => getSettings().traktorNmlPath,
+        traktorDisks: () => readTraktor(getSettings().traktorNmlPath, '', 'disks', undefined),
         engineLibraryDir: () => getSettings().engineLibraryDir,
         virtualdjRoots,
       }),

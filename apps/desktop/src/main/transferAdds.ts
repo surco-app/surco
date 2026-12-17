@@ -1,5 +1,4 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { DjProgram } from '../shared/djProgram'
 import { type AddRefusal, addRefusal } from '../shared/transferPlan'
@@ -8,7 +7,6 @@ import type { VolumeNames } from './macVolumeName'
 import { seratoRootOf } from './seratoCrateFile'
 import { seratoFileType } from './seratoDatabaseWrite'
 import type { SeratoLibraryRoot } from './seratoLibrary'
-import { traktorDriveLetters } from './traktorNml'
 import { traktorMountOf } from './traktorPlaylistEdit'
 import { virtualdjEmptyDatabase } from './virtualdjDatabaseWrite'
 import type { VirtualdjRoot } from './virtualdjLibrary'
@@ -22,7 +20,8 @@ export interface AddsOnDeps {
   seratoRoots: () => SeratoLibraryRoot[]
   // The volume names of the disks mounted at <volumes>/<mount>, every disk asked at once.
   volumeNames: (mounts: string[]) => Promise<VolumeNames>
-  traktorNml: () => string
+  // The disks the Traktor collection lends an id to, read on the collection's thread.
+  traktorDisks: () => Promise<{ letters: string[]; volumes: string[] }>
   engineLibraryDir: () => string
   virtualdjRoots: () => VirtualdjRoot[]
   // The boot disk's name, which Traktor writes for a track at home; empty when unread.
@@ -37,13 +36,16 @@ const letterOf = (path: string): string[] => {
 // The drives each Windows writer already knows, read as the writer reads them.
 async function drivesOf(to: DjProgram, deps: AddsOnDeps): Promise<Set<string>> {
   if (to === 'traktor') {
-    return traktorDriveLetters(await readFile(deps.traktorNml(), 'utf8').catch(() => ''))
+    return new Set((await collectionDisks(deps)).letters)
   }
   if (to === 'engine') return new Set(letterOf(deps.engineLibraryDir()))
   if (to === 'virtualdj')
     return new Set(deps.virtualdjRoots().flatMap((r) => letterOf(r.root === '/' ? r.dir : r.root)))
   return new Set()
 }
+
+const collectionDisks = (deps: AddsOnDeps) =>
+  deps.traktorDisks().catch(() => ({ letters: [] as string[], volumes: [] as string[] }))
 
 export function addsOnFor(
   deps: AddsOnDeps,
@@ -58,11 +60,12 @@ export function addsOnFor(
       const mounts = [...new Set(paths.map(traktorMountOf).filter((m) => m !== null))]
       const { names, silent } =
         mounts.length > 0 ? await deps.volumeNames(mounts) : { names: {}, silent: [] }
+      const known = new Set(mounts.length > 0 ? (await collectionDisks(deps)).volumes : [])
       const boot = deps.bootVolume()
       return (path) => {
         const mount = traktorMountOf(path)
         if (mount === null) return boot ? null : 'unknownDisk'
-        if (names[mount]) return null
+        if (names[mount] || known.has(mount.normalize('NFC'))) return null
         return silent.includes(mount) ? 'silentDisk' : 'unknownDisk'
       }
     }

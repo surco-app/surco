@@ -3,7 +3,7 @@ import { basename } from 'node:path'
 import { traktorContentId } from '../shared/traktorContent'
 import { HELD_TWICE, type HeldTwice, type PathMatchOptions, pathKey } from './libraryPathKey'
 import { traktorCoverFile, traktorCoverUrl } from './traktorCoverFiles'
-import { findEntries, type NmlEntry } from './traktorNml'
+import { findEntries, type NmlEntry, traktorDisksOf } from './traktorNml'
 import {
   readTraktorCollection,
   readTraktorPlayedTogether,
@@ -148,6 +148,10 @@ const READS = {
         ? traktorContentId(`${found[0].volume}${found[0].dir}${found[0].file}`)
         : undefined
     },
+  },
+  disks: {
+    empty: { letters: [], volumes: [] } as { letters: string[]; volumes: string[] },
+    run: (c: Collection, _arg: undefined) => traktorDisksOf(c.nml),
   },
   playedTogether: {
     empty: [],

@@ -1352,14 +1352,17 @@ export function volumeOf(
   return null
 }
 
-// The Windows drive letters, upper case, whose entries lend an id: what volumeOf finds for
-// each letter, read in one pass over the collection.
-export function traktorDriveLetters(nml: string): Set<string> {
+// The disks whose entries lend an id, as volumeOf finds them, read in one pass over the
+// collection: Windows drive letters upper case, and Mac disk names composed.
+export function traktorDisksOf(nml: string): { letters: string[]; volumes: string[] } {
   const collection = nml.match(/<COLLECTION\b[^>]*>[\s\S]*?<\/COLLECTION>/)?.[0] ?? ''
   const letters = new Set<string>()
+  const volumes = new Set<string>()
   for (const [tag] of collection.matchAll(/<LOCATION\b[^>]*>/g)) {
     const name = attr(tag, 'VOLUME')
-    if (attr(tag, 'VOLUMEID') && /^[A-Za-z]:$/.test(name)) letters.add(name[0].toUpperCase())
+    if (!attr(tag, 'VOLUMEID') || !name) continue
+    if (/^[A-Za-z]:$/.test(name)) letters.add(name[0].toUpperCase())
+    else volumes.add(name.normalize('NFC'))
   }
-  return letters
+  return { letters: [...letters], volumes: [...volumes] }
 }

@@ -19,7 +19,7 @@ import {
   replaceDuplicateInNml,
   spareEditedEntries,
   stayedRelocations,
-  traktorDriveLetters,
+  traktorDisksOf,
   volumeOf,
 } from './traktorNml'
 
@@ -2077,7 +2077,7 @@ describe('a replace moves the entry whole', () => {
 
 // The plan asks which Windows drives the collection knows once per Llevar: reading the
 // collection once for each of 26 letters froze main on a collection of tens of thousands.
-describe('traktorDriveLetters', () => {
+describe('traktorDisksOf', () => {
   const location = (volume: string, id = 'x') =>
     `<ENTRY><LOCATION DIR="/:m/:" FILE="a.mp3" VOLUME="${volume}" VOLUMEID="${id}"></LOCATION></ENTRY>`
   const nml = (...entries: string[]) =>
@@ -2085,8 +2085,18 @@ describe('traktorDriveLetters', () => {
 
   it('names, upper case, every drive letter a collection entry lends an id, as volumeOf finds them', () => {
     const doc = nml(location('C:'), location('d:'), location('E:', ''), location('Macintosh HD'))
-    expect([...traktorDriveLetters(doc)].sort()).toEqual(['C', 'D'])
+    const { letters } = traktorDisksOf(doc)
+    expect([...letters].sort()).toEqual(['C', 'D'])
     for (const letter of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ')
-      expect(traktorDriveLetters(doc).has(letter)).toBe(volumeOf(doc, `${letter}:`, '') !== null)
+      expect(letters.includes(letter)).toBe(volumeOf(doc, `${letter}:`, '') !== null)
+  })
+
+  // A disk the collection already names lends its id to a new track there, name read or not.
+  it('names, composed, every Mac disk a collection entry lends an id, as volumeOf finds them', () => {
+    const doc = nml(location('USB 1'), location('Cafe\u0301'), location('Gone', ''), location('C:'))
+    const { volumes } = traktorDisksOf(doc)
+    expect([...volumes].sort()).toEqual(['Caf\u00e9', 'USB 1'])
+    for (const name of ['USB 1', 'Caf\u00e9', 'Gone'])
+      expect(volumes.includes(name)).toBe(volumeOf(doc, name, '') !== null)
   })
 })

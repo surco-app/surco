@@ -4,19 +4,6 @@ import { join } from 'node:path'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { addsOnFor } from './transferAdds'
 
-const nmlWith = (...volumes: [string, string][]): string => {
-  const file = join(mkdtempSync(join(tmpdir(), 'surco-transfer-adds-')), 'collection.nml')
-  const entries = volumes.map(
-    ([volume, id]) =>
-      `<ENTRY TITLE="t"><LOCATION DIR="/:m/:" FILE="a.mp3" VOLUME="${volume}" VOLUMEID="${id}"></LOCATION></ENTRY>`,
-  )
-  writeFileSync(
-    file,
-    `<?xml version="1.0"?><NML><COLLECTION ENTRIES="${entries.length}">${entries.join('')}</COLLECTION></NML>`,
-  )
-  return file
-}
-
 const deps = (over: Partial<Parameters<typeof addsOnFor>[0]> = {}) => ({
   platform: 'win32',
   volumes: join(tmpdir(), 'surco-transfer-adds-no-volumes'),
@@ -26,7 +13,7 @@ const deps = (over: Partial<Parameters<typeof addsOnFor>[0]> = {}) => ({
     silent: [] as string[],
   }),
   bootVolume: () => 'Macintosh HD',
-  traktorNml: () => nmlWith(['C:', '68d949fd']),
+  traktorDisks: async () => ({ letters: ['C'], volumes: ['Macintosh HD'] }),
   engineLibraryDir: () => 'C:\\Users\\dj\\Music\\Engine Library',
   virtualdjRoots: () => [
     { dir: 'C:\\Users\\dj\\Documents\\VirtualDJ', root: '/' },
@@ -110,6 +97,15 @@ describe('addsOnFor', () => {
     expect(paths.map(adds)).toEqual([null, null, 'unknownDisk', 'silentDisk', null])
     expect(volumeNames).toHaveBeenCalledTimes(1)
     expect(volumeNames.mock.calls[0][0].sort()).toEqual(['Gone', 'Sleepy', 'USB 1'])
+    // The collection already naming the mount folder lends its id, as the writer takes it.
+    const known = await addsOnFor(
+      deps({
+        platform: 'darwin',
+        volumeNames,
+        traktorDisks: async () => ({ letters: [], volumes: ['Gone'] }),
+      }),
+    )('traktor', paths)
+    expect(known('/Volumes/Gone/c.mp3')).toBeNull()
   })
 
   // Serato takes only the formats it plays: the plan tells the others before Llevar.
@@ -168,10 +164,10 @@ describe('addsOnFor', () => {
   })
 
   it('takes a Traktor collection it cannot read as one that names no drive', async () => {
-    const adds = await addsOnFor(deps({ traktorNml: () => join(tmpdir(), 'surco-no-such.nml') }))(
-      'traktor',
-      [],
-    )
+    const unread = async () => {
+      throw new Error('unreadable')
+    }
+    const adds = await addsOnFor(deps({ traktorDisks: unread }))('traktor', [])
     expect(adds('C:\\Music\\a.mp3')).toBe('unknownDisk')
   })
 })
