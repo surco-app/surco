@@ -3880,7 +3880,7 @@
       "frases-rekordbox": "rekordbox のフレーズ",
       "despues-del-drop": "ドロップの後",
       "entrada-y-drop": "スタートとドロップ",
-      "entrada-y-salida": "スタートとエンド"
+      "entrada-y-salida": "スタートとミックスアウト"
     },
     "description": {
       "solo-drops": "各ドロップに CALL",
@@ -3889,7 +3889,7 @@
       "mix-in": "16 小節前にホットキュー",
       "despues-del-drop": "16 小節後にホットキュー",
       "entrada-y-drop": "スタートと 16 小節前",
-      "entrada-y-salida": "スタート、ドロップの前とエンド",
+      "entrada-y-salida": "スタート、ドロップの前とミックスアウト",
       "mix-in-3x64": "16、32、48 小節前"
     }
   },

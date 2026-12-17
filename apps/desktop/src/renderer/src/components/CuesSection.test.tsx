@@ -1170,7 +1170,7 @@ describe('CuesSection', () => {
       'Mix in 64',
       'After the drop',
       'Start and drop',
-      'Start and end',
+      'Start and way out',
       'Mix in 64 ×3',
       'Manual',
     ])
@@ -1211,7 +1211,7 @@ describe('CuesSection', () => {
       'Mix in 64',
       'After the drop',
       'Start and drop',
-      'Start and end',
+      'Start and way out',
       'Mix in 64 ×3',
       'My flow',
       'One cue at 32',

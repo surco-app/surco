@@ -3880,7 +3880,7 @@
       "frases-rekordbox": "rekordbox-Phrasen",
       "despues-del-drop": "Nach dem Drop",
       "entrada-y-drop": "Start und Drop",
-      "entrada-y-salida": "Start und Ende"
+      "entrada-y-salida": "Start und Ausstieg"
     },
     "description": {
       "solo-drops": "Ein CALL auf jedem Drop",
@@ -3889,7 +3889,7 @@
       "mix-in": "Hot Cue 16 Takte davor",
       "despues-del-drop": "Hot Cue 16 Takte danach",
       "entrada-y-drop": "Start und 16 Takte davor",
-      "entrada-y-salida": "Start, vor dem Drop und Ende",
+      "entrada-y-salida": "Start, vor dem Drop und Ausstieg",
       "mix-in-3x64": "16, 32 und 48 Takte davor"
     }
   },

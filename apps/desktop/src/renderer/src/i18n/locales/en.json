@@ -3880,7 +3880,7 @@
       "frases-rekordbox": "rekordbox phrases",
       "despues-del-drop": "After the drop",
       "entrada-y-drop": "Start and drop",
-      "entrada-y-salida": "Start and end"
+      "entrada-y-salida": "Start and way out"
     },
     "description": {
       "solo-drops": "A CALL on each drop",
@@ -3889,7 +3889,7 @@
       "mix-in": "Hot cue 16 bars before",
       "despues-del-drop": "Hot cue 16 bars after",
       "entrada-y-drop": "Start and 16 bars before",
-      "entrada-y-salida": "Start, before the drop and end",
+      "entrada-y-salida": "Start, before the drop and way out",
       "mix-in-3x64": "16, 32 and 48 bars before"
     }
   },
