@@ -146,7 +146,8 @@ export function GridFitControl({
       <button
         type="button"
         data-testid={testid}
-        data-needs-fix={lit ? 'true' : undefined}
+        // Lit says off the beats, which a verdict that the grid is on them answers.
+        data-needs-fix={lit && view.kind !== 'on' ? 'true' : undefined}
         aria-busy={busy || undefined}
         aria-describedby={described}
         disabled={disabled || busy}

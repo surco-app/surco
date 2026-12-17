@@ -173,4 +173,14 @@ describe('GridFitControl', () => {
     render(control({ result: { kind: 'fine' } }))
     expect(screen.getByTestId('fit-announce')).toHaveTextContent(/^$/)
   })
+
+  // Lit means off the beats. A verdict that the grid is already on them stands against that, so
+  // the button does not stay lit beside «Ya cuadra», whatever the reading before the press said.
+  it('is not lit beside a verdict that the grid is already on the beats', () => {
+    show({ result: { kind: 'fine' } }, true, { lit: true })
+    expect(screen.getByTestId('fit')).not.toHaveAttribute('data-needs-fix')
+    cleanup()
+    show({ offMs: 18 }, true, { lit: true })
+    expect(screen.getByTestId('fit')).toHaveAttribute('data-needs-fix', 'true')
+  })
 })
