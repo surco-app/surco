@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { relocatedGrid } from './analysisShift'
 import { quantizePoints } from './cueBeats'
 import {
   type CueDraft,
@@ -1982,5 +1983,70 @@ describe("reduceDraft within rekordbox's ten CALLs", () => {
     expect(hotOf(s)).toEqual(hotOf(anywhere))
     expect(hotOf(s).length).toBeGreaterThan(0)
     expect(calls(s)).toHaveLength(10)
+  })
+})
+
+describe('relocate', () => {
+  const pieces = [
+    { fromMs: 0, shiftMs: -75 },
+    { fromMs: 159000, shiftMs: 70 },
+  ]
+  const stored = { bpm: 151, anchorMs: 200 }
+  const cues = [
+    { id: 'a', ms: 100000, kind: 1, color: 1 },
+    { id: 'b', ms: 200000, kind: 0, color: null },
+    { id: 'l', ms: 158000, kind: 2, color: 1 },
+  ]
+
+  it('moves each cue with the piece of audio it marks, onto where that audio sounds today', () => {
+    const s = run(startDraft(cues, 'mine', ['l'], stored), {
+      type: 'relocate',
+      pieces,
+      grid: stored,
+    })
+    expect(s.cues.find((c) => c.key === 'a')?.ms).toBe(99925)
+    expect(s.cues.find((c) => c.key === 'b')?.ms).toBe(200070)
+    expect(s.relocated).toEqual(pieces)
+  })
+
+  it('leaves a loop where it is, since a save that moves a loop is refused whole', () => {
+    const s = run(startDraft(cues, 'mine', ['l'], stored), {
+      type: 'relocate',
+      pieces,
+      grid: stored,
+    })
+    expect(s.cues.find((c) => c.key === 'l')?.ms).toBe(158000)
+    expect(validWantedSet(wantedOfDraft(s.cues), [{ ...cues[2], loop: true }])).toEqual({
+      ok: true,
+    })
+  })
+
+  it('keeps a cue at the very start at 0, since no program takes a position before the track', () => {
+    const s = run(startDraft([{ id: 'z', ms: 30, kind: 1, color: 1 }], 'mine', [], stored), {
+      type: 'relocate',
+      pieces,
+      grid: stored,
+    })
+    expect(s.cues[0].ms).toBe(0)
+  })
+
+  it('relocates the grid stored in the program, not one Auto put in the draft, so nothing moves twice', () => {
+    const autoFitted = { bpm: 150, anchorMs: 40 }
+    const s = run(startDraft(cues, 'mine', ['l'], autoFitted), {
+      type: 'relocate',
+      pieces,
+      grid: stored,
+    })
+    expect(s.grid).toEqual(relocatedGrid(stored, pieces))
+  })
+
+  it('takes cues, grid and the relocation back with one undo, like any edit', () => {
+    const start = startDraft(cues, 'mine', ['l'], stored)
+    const relocated = run(start, { type: 'relocate', pieces, grid: stored })
+    const back = run(relocated, { type: 'undo' })
+    expect(back.cues).toEqual(start.cues)
+    expect(back.grid).toEqual(start.grid)
+    expect(back.relocated).toBeUndefined()
+    expect(run(back, { type: 'redo' }).relocated).toEqual(pieces)
   })
 })

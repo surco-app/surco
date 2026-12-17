@@ -1,3 +1,4 @@
+import { type OtherAudioPiece, relocatedGrid, shiftAt } from './analysisShift'
 import { withCutFirstBeat } from './cueBeats'
 import { type CueFlow, type FlowPhrase, MIX_IN } from './cueFlows'
 import { nearestBeatMs } from './cueGrid'
@@ -39,6 +40,7 @@ export interface DraftSnapshot {
   placed: string[]
   origin: Record<string, string>
   grid: EditableGrid | null
+  relocated?: OtherAudioPiece[]
 }
 
 export interface CueDraft {
@@ -61,6 +63,8 @@ export interface CueDraft {
   startGrid: EditableGrid | null
   baseGridFingerprint: string
   gridGesture?: number
+  // Set while the cues and grid sit on today's audio, moved from an analysis of another one.
+  relocated?: OtherAudioPiece[]
 }
 
 export interface DraftContext {
@@ -96,6 +100,7 @@ export type DraftAction =
   | { type: 'set-grid'; grid: EditableGrid; gesture?: number }
   | { type: 'snap-to-beat'; keys: string[] }
   | { type: 'fit-grid'; grid: EditableGrid; beats: number[] }
+  | { type: 'relocate'; pieces: OtherAudioPiece[]; grid: EditableGrid }
 
 const near = (a: number, b: number): boolean => Math.abs(a - b) <= SAME_POSITION_MS
 const isHot = (c: { kind: number }): boolean => c.kind !== 0
@@ -214,6 +219,7 @@ function snapshot(state: CueDraft): DraftSnapshot {
     placed: state.placed,
     origin: state.origin,
     grid: state.grid,
+    relocated: state.relocated,
   }
 }
 
@@ -228,6 +234,7 @@ function restore(state: CueDraft, at: DraftSnapshot): CueDraft {
     placed: at.placed,
     origin: at.origin,
     grid: at.grid,
+    relocated: at.relocated,
     selected: null,
     notice: null,
   }
@@ -591,6 +598,21 @@ function step(state: CueDraft, action: DraftAction, ctx: DraftContext): CueDraft
     )
     if (moved.every((c, i) => c.ms === state.cues[i].ms)) return state
     return commit(state, moved, { edited: [...state.edited, ...keys] })
+  }
+  // The grid comes from the program, not the draft: one Auto or a hand edit already moved is
+  // replaced, never moved twice. Loops stay, since a save that moves one is refused whole.
+  if (action.type === 'relocate') {
+    const moved = state.cues.map((c) =>
+      state.locked.includes(c.key)
+        ? c
+        : { ...c, ms: Math.max(0, c.ms + shiftAt(c.ms, action.pieces)) },
+    )
+    const keys = moved.filter((c, i) => c.ms !== state.cues[i].ms).map((c) => c.key)
+    return commit(state, moved, {
+      grid: relocatedGrid(action.grid, action.pieces),
+      edited: [...state.edited, ...keys.filter((k) => !state.edited.includes(k))],
+      relocated: action.pieces,
+    })
   }
   if (action.type === 'fit-grid' || action.type === 'set-grid') {
     const gesture = action.type === 'set-grid' ? action.gesture : undefined

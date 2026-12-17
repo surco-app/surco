@@ -1,3 +1,5 @@
+import { type EditableGrid, type GridZone, zoneAt } from './gridEdit'
+
 export type OtherAudioFormat = 'lossless' | 'mp3' | 'aac'
 
 // The file's duration minus the span of its PWV5, measured on 2,393 analysed tracks (16/12): WAV
@@ -286,4 +288,27 @@ export function shiftAt(ms: number, pieces: OtherAudioPiece[]): number {
   let shift = pieces[0]?.shiftMs ?? 0
   for (const piece of pieces) if (piece.fromMs <= ms) shift = piece.shiftMs
   return shift
+}
+
+// Each beat moves with the audio it marks. At a jump the grid splits into a zone of its own
+// tempo that starts on the first beat after it, so the beats either side keep their bar count:
+// the zone before still ends half a beat before that one.
+export function relocatedGrid(grid: EditableGrid, pieces: OtherAudioPiece[]): EditableGrid {
+  const moved = (zone: GridZone, shiftMs: number): GridZone => ({
+    ...zone,
+    fromMs: zone.fromMs + shiftMs,
+    anchorMs: zone.anchorMs + shiftMs,
+  })
+  const jumps = pieces.slice(1).map((piece) => {
+    const { bpm, anchorMs } = zoneAt(grid, piece.fromMs)
+    const period = 60000 / bpm
+    const fromMs = anchorMs + Math.ceil((piece.fromMs - anchorMs) / period) * period
+    return moved({ fromMs, bpm, anchorMs }, piece.shiftMs)
+  })
+  const zones = [
+    ...(grid.zones ?? []).map((zone) => moved(zone, shiftAt(zone.fromMs, pieces))),
+    ...jumps,
+  ].sort((a, b) => a.fromMs - b.fromMs)
+  const base = { bpm: grid.bpm, anchorMs: grid.anchorMs + shiftAt(0, pieces) }
+  return zones.length > 0 ? { ...base, zones } : base
 }

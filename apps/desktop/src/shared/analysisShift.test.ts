@@ -3,9 +3,11 @@ import {
   formatOfFile,
   measureOtherAudio,
   type OtherAudioShift,
+  relocatedGrid,
   shiftAt,
   spanSuspect,
 } from './analysisShift'
+import { gridBeats } from './gridEdit'
 
 const PER_SECOND = 150
 
@@ -309,5 +311,52 @@ describe('shiftAt', () => {
     expect(shiftAt(159074, pieces)).toBe(-75)
     expect(shiftAt(159075, pieces)).toBe(70)
     expect(shiftAt(200000, pieces)).toBe(70)
+  })
+})
+
+describe('relocatedGrid', () => {
+  const PERIOD = 60000 / 151
+  const grid = { bpm: 151, anchorMs: 200 }
+  const pieces = [
+    { fromMs: 0, shiftMs: -75 },
+    { fromMs: 159000, shiftMs: 70 },
+  ]
+
+  it('moves every beat with the piece it lies in, as the audio it marks moved, and opens a zone at the jump', () => {
+    const was = gridBeats(grid, 240000)
+    const now = gridBeats(relocatedGrid(grid, pieces), 240000)
+    expect(relocatedGrid(grid, pieces).zones).toHaveLength(1)
+    expect(now).toHaveLength(was.length)
+    now.forEach((b, i) => {
+      const shift = was[i].ms < 159000 ? -75 : 70
+      expect(b.ms).toBeCloseTo(Math.max(0, was[i].ms + shift), 6)
+      expect(b.beat).toBe(was[i].beat)
+    })
+  })
+
+  it('moves the beats before the jump with the first piece even when the grid is anchored after it', () => {
+    const late = { bpm: 151, anchorMs: 200 + 430 * PERIOD }
+    const was = gridBeats(late, 240000)
+    const now = gridBeats(relocatedGrid(late, pieces), 240000)
+    expect(now).toHaveLength(was.length)
+    now.forEach((b, i) => {
+      expect(b.ms).toBeCloseTo(Math.max(0, was[i].ms + (was[i].ms < 159000 ? -75 : 70)), 6)
+    })
+  })
+
+  it('starts the new zone on the first beat after the jump, so no beat is played twice or lost around it', () => {
+    const zone = relocatedGrid(grid, pieces).zones?.[0]
+    const firstAfter = 200 + Math.ceil((159000 - 200) / PERIOD) * PERIOD
+    expect(zone?.fromMs).toBeCloseTo(firstAfter + 70, 6)
+    expect(zone?.bpm).toBe(151)
+  })
+
+  it('moves a zone the grid already had with the piece it starts in, keeping its tempo', () => {
+    const zoned = { ...grid, zones: [{ fromMs: 200200, bpm: 150, anchorMs: 200200 }] }
+    const moved = relocatedGrid(zoned, pieces)
+    expect(moved.zones?.map((z) => [z.bpm, z.fromMs, z.anchorMs])).toEqual([
+      [151, expect.any(Number), 200 + 70],
+      [150, 200270, 200270],
+    ])
   })
 })
