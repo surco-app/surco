@@ -559,6 +559,67 @@ describe('Auto marcar', () => {
     expect(realMarks()).toHaveLength(0)
   })
 
+  // A suggestion the DJ took away is answered: moving the zoomed wave elsewhere, accepting the
+  // rest or undoing that accept never brings it back; only pressing Auto mark again asks anew.
+  it('keeps a removed suggestion away until Auto mark is pressed again', async () => {
+    setup()
+    await ready()
+    await autoMark()
+    seekStrip(bar(64))
+    fireEvent.click(screen.getByTestId(`cue-proposal-drop-${bar(64)}`))
+    expect(screen.getByTestId('cues-auto-count-n')).toHaveTextContent(/^1$/)
+    seekStrip(bar(150))
+    seekStrip(bar(64))
+    expect(screen.queryByTestId(`cue-proposal-${bar(64)}`)).toBeNull()
+    expect(proposals()).toEqual([`cue-wave-proposal-${bar(128)}`])
+    fireEvent.click(screen.getByTestId('cues-auto-accept'))
+    expect(screen.getByTestId(`cue-wave-call-${bar(128)}`)).toBeInTheDocument()
+    expect(screen.queryByTestId(`cue-wave-call-${bar(64)}`)).toBeNull()
+    expect(proposals()).toEqual([])
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'z', metaKey: true })
+    expect(screen.queryByTestId(`cue-wave-call-${bar(128)}`)).toBeNull()
+    expect(proposals()).toEqual([])
+    fireEvent.click(autoButton())
+    await waitFor(() =>
+      expect(proposals()).toEqual([
+        `cue-wave-proposal-${bar(64)}`,
+        `cue-wave-proposal-${bar(128)}`,
+      ]),
+    )
+  })
+
+  // Taking a suggestion away takes its flow marks with it and nothing else: the marks of the
+  // rest stay where they were, and the letters go in order to what is left, as the ✕ always did,
+  // so Accept places exactly the ghosts on screen.
+  it('places what is left after a removal where it was, lettered in order, as its ghosts show', async () => {
+    setup()
+    await ready()
+    await autoMark()
+    const hotOf = () =>
+      screen
+        .queryAllByTestId(/^cue-wave-ghost-hot-/)
+        .map((el) => `${el.dataset.testid}@${el.style.left}`)
+        .sort()
+    const before = hotOf()
+    seekStrip(bar(64))
+    fireEvent.click(screen.getByTestId(`cue-proposal-drop-${bar(64)}`))
+    const after = hotOf()
+    const at = (marks: string[]) => marks.map((m) => m.split('@')[1])
+    expect(at(after)).toEqual(at(before).slice(3))
+    expect(after.map((m) => m.split('@')[0])).toEqual(
+      ['A', 'B', 'C'].map((l) => `cue-wave-ghost-hot-${l}`),
+    )
+    fireEvent.click(screen.getByTestId('cues-auto-accept'))
+    const placed = screen
+      .queryAllByTestId(/^cue-wave-hot-/)
+      .map(
+        (el) =>
+          `${el.dataset.testid?.replace('cue-wave-hot-', 'cue-wave-ghost-hot-')}@${el.style.left}`,
+      )
+      .sort()
+    expect(placed).toEqual(after)
+  })
+
   it('leaves out a proposal in the bar of a CALL already there, so it never moves or doubles a point', async () => {
     setup({ read: { ...READ, cues: [{ id: 'c1', ms: bar(64) + 1000, kind: 0, color: null }] } })
     await ready()
