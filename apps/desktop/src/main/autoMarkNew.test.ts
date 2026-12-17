@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DropInput, DropProposal, DropTaste } from '../shared/autoCue'
-import { type CueFlow, MANUAL_CUE_FLOW, MIX_IN, normalizeCueFlows } from '../shared/cueFlows'
+import {
+  type CueFlow,
+  MANUAL_CUE_FLOW,
+  MIX_IN,
+  normalizeCueFlows,
+  START_AND_END,
+} from '../shared/cueFlows'
 import type { DjProgram } from '../shared/djProgram'
 import type { RekordboxQueueState, SurcoGrid, TrackCues } from '../shared/types'
 import { type AutoMarkDeps, markPending, settleMarks } from './autoMarkNew'
@@ -209,6 +215,17 @@ describe('markPending', () => {
     const [[ops]] = queue.enqueue.mock.calls as unknown as [[CuesOp[]]]
     expect(ops[0].provisional).toBeUndefined()
     expect(provisional.add).not.toHaveBeenCalled()
+  })
+
+  // Engine tells nothing of where the music ends: Surco's own wave of the file, which the drop
+  // input already holds, does. The music ends on the bar line at 6:00 and the grid runs on.
+  it('gives a track of another program its way out from Surco’s own wave', async () => {
+    const { deps, queue, source } = setup('engine', { activeCueFlow: START_AND_END.id })
+    const words = Uint16Array.from([...Array(54000).fill(20 << 2), ...Array(6000).fill(0)])
+    vi.mocked(source.dropInput).mockResolvedValue({ grid: GRID, phrases: [], words })
+    await markPending('engine', deps)
+    const [[ops]] = queue.enqueue.mock.calls as unknown as [[CuesOp[]]]
+    expect(ops[0].wanted?.filter((c) => c.kind !== 0).map((c) => c.ms)).toContain(bar(148))
   })
 
   // Eternity: rekordbox's grid starts three beats before the music. Marked from the list the

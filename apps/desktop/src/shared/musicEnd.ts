@@ -42,3 +42,28 @@ export function musicEndMs(
   if (lastBeats[last - FADE_BARS] > FADE_FALL * lastBeats[last]) return undefined
   return bars[last] + barMs
 }
+
+// The end of the last column with any height, as soundEndMs (anlz.ts) reads rekordbox's wave.
+function soundEndOf(words: ArrayLike<number>): number | undefined {
+  for (let c = words.length - 1; c >= 0; c--)
+    if (heightOf(words[c]) > 0) return ((c + 1) * 1000) / WORDS_PER_SECOND
+  return undefined
+}
+
+// The program's own reading of the end wins, which only rekordbox gives. For the other programs
+// Surco's own wave of the file tells it, where a path already holds that wave.
+export function endOfMusic(
+  read: { soundToMs?: number; musicEndMs?: number },
+  words: ArrayLike<number> | null | undefined,
+  grid: { ms: number; beat: number }[],
+): { soundToMs?: number; musicEndMs?: number } {
+  if (read.soundToMs !== undefined || read.musicEndMs !== undefined)
+    return { soundToMs: read.soundToMs, musicEndMs: read.musicEndMs }
+  if (!words) return {}
+  const soundToMs = soundEndOf(words)
+  const end = musicEndMs(words, grid)
+  return {
+    ...(soundToMs === undefined ? {} : { soundToMs }),
+    ...(end === undefined ? {} : { musicEndMs: end }),
+  }
+}
