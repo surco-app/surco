@@ -26,6 +26,7 @@ import { judgeAuto } from '../lib/gridAdjust'
 import { SettingsProvider } from '../lib/settingsContext'
 import { installApi } from '../test/api'
 import { saveAllItem } from '../test/cueSaveAll'
+import { tellsVerdict, toldBy } from '../test/gridSlot'
 import { auditHeard } from '../test/heardGrid'
 import { CuesSection } from './CuesSection'
 
@@ -163,39 +164,38 @@ describe('Ajustar rejilla in the folded section', () => {
     expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'false')
   })
 
-  // The label goes bold when the button lights up: without the bold width kept, the button
-  // grew by two pixels and pushed everything after it in the row.
+  // The label went bold when the button lit up and the button grew by two pixels, pushing
+  // everything after it in the row. It keeps one weight lit or not.
   it.each([
     ['lit', LATE],
     ['not lit', ON_BEAT],
-  ])('keeps the width of the bold label on the button %s', async (_state, fit) => {
+  ])('keeps one weight on the button %s, so its width never changes', async (_state, fit) => {
     setup(fit)
     await ready()
     await waitFor(() => expect(fitButton()).toBeEnabled())
     if (fit === LATE)
       await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
-    const sizer = screen.getByTestId('cues-fit-grid-sizer')
-    expect(sizer).toHaveTextContent('Align')
-    expect(sizer).toHaveAttribute('aria-hidden', 'true')
-    expect(fitButton()).toContainElement(sizer)
+    expect(fitButton()).toHaveClass('font-semibold')
+    expect(fitButton().className).not.toMatch(/data-\[needs-fix=true\]:font-/)
   })
 
-  // The reason's dot sits in the button's corner. Laid over the label it covered the end of
-  // its last letter, so the room for it is kept in every state, dot or no dot.
-  it('keeps room for the reason dot after the label, with or without a reason', async () => {
+  // The reason used to be a dot in the button's corner. It is now said beside the button, in a
+  // slot held at its width with or without a reason, so nothing after it moves.
+  it('keeps the slot beside the button with or without a reason', async () => {
     const { gridAudit } = setup(LATE)
     await ready()
     await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
-    const room = () => screen.getByTestId('cues-fit-grid-said-room')
-    expect(room()).toHaveAttribute('aria-hidden', 'true')
+    const slot = () => screen.getByTestId('cues-fit-grid-slot')
+    const box = slot().className
+    expect(slot()).toHaveAttribute('aria-hidden', 'true')
+    expect(fitButton()).not.toContainElement(slot())
     expect(
-      screen.getByTestId('cues-fit-grid-label').compareDocumentPosition(room()) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
+      fitButton().compareDocumentPosition(slot()) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
     gridAudit.mockImplementation(async () => null)
     fireEvent.click(fitButton())
-    await waitFor(() => expect(screen.getByTestId('cues-fit-grid-said')).toBeInTheDocument())
-    expect(room()).toBeInTheDocument()
+    await waitFor(() => expect(tellsVerdict('cues-fit-grid')).toBe(true))
+    expect(slot().className).toBe(box)
   })
 
   // rekordbox writes each beat rounded to the millisecond. A fit that reads on the kicks only
@@ -210,11 +210,8 @@ describe('Ajustar rejilla in the folded section', () => {
     await ready()
     await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
     fireEvent.click(fitButton())
-    await waitFor(() =>
-      expect(screen.getByTestId('cues-fit-grid-said')).toHaveTextContent(
-        'The adjustment does not improve it',
-      ),
-    )
+    await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('noBetter'))
+    expect(fitButton()).toHaveAccessibleName('The adjustment does not improve it')
     expect(save).not.toHaveBeenCalled()
     expect(screen.queryByTestId('cues-unsaved')).toBeNull()
   })
@@ -281,7 +278,7 @@ describe('Ajustar rejilla in the folded section', () => {
     await waitFor(() => expect(vi.mocked(checkOfAudit).mock.calls.length).toBeGreaterThan(checked))
     expect(fitButton()).not.toHaveAttribute('data-needs-fix')
     fireEvent.click(fitButton())
-    await waitFor(() => expect(screen.getByTestId('cues-fit-grid-said')).toBeInTheDocument())
+    await waitFor(() => expect(tellsVerdict('cues-fit-grid')).toBe(true))
     expect(fitButton()).not.toHaveAttribute('data-needs-fix')
     expect(screen.queryByTestId('cues-unsaved')).not.toBeInTheDocument()
   })
@@ -296,18 +293,18 @@ describe('Ajustar rejilla in the folded section', () => {
     expect(fitButton()).not.toHaveAttribute('data-needs-fix')
   })
 
-  it('keeps its word and marks its corner as working while Surco still reads the file, so it reads as waiting and the button never changes width', async () => {
+  it('keeps its word and says in the slot it is measuring while Surco still reads the file, so it reads as waiting and the button never changes width', async () => {
     let finish: (fit: GridFit | null) => void = () => {}
     setup(new Promise<GridFit | null>((resolve) => (finish = resolve)))
     await ready()
     expect(fitButton()).toBeDisabled()
     expect(fitButton()).toHaveAttribute('aria-busy', 'true')
-    expect(screen.getByTestId('cues-fit-grid-working')).toBeInTheDocument()
+    expect(toldBy('cues-fit-grid')).toBe('measuring')
     expect(screen.getByTestId('cues-fit-grid-label')).toHaveTextContent('Align')
     expect(screen.getByTestId('cues-fit-grid-label')).toBeVisible()
     finish(LATE)
     await waitFor(() => expect(fitButton()).toBeEnabled())
-    expect(screen.queryByTestId('cues-fit-grid-working')).toBeNull()
+    expect(toldBy('cues-fit-grid')).not.toBe('measuring')
     expect(fitButton()).not.toHaveAttribute('aria-busy')
     expect(screen.getByTestId('cues-fit-grid-label')).toBeVisible()
   })
@@ -331,17 +328,17 @@ describe('Ajustar rejilla in the folded section', () => {
     gridFit.mockImplementation(() => new Promise((resolve) => (finish = resolve)))
     void client.refetchQueries({ queryKey: ['rekordbox-grid-fit', '103'] })
     await waitFor(() => expect(fitButton()).toHaveAttribute('aria-busy', 'true'))
-    expect(screen.getByTestId('cues-fit-grid-working')).toBeInTheDocument()
+    expect(toldBy('cues-fit-grid')).toBe('measuring')
     finish(ON_BEAT)
     await waitFor(() => expect(fitButton()).not.toHaveAttribute('aria-busy'))
-    expect(screen.queryByTestId('cues-fit-grid-working')).toBeNull()
+    expect(toldBy('cues-fit-grid')).not.toBe('measuring')
   })
 
   it('stops spinning when the read finds no beats, so the wait never looks endless', async () => {
     const { gridFit } = setup(null)
     await ready()
     await waitFor(() => expect(gridFit).toHaveBeenCalledWith('103'))
-    await waitFor(() => expect(screen.queryByTestId('cues-fit-grid-working')).toBeNull())
+    await waitFor(() => expect(toldBy('cues-fit-grid')).not.toBe('measuring'))
     expect(fitButton()).toBeDisabled()
   })
 
@@ -354,17 +351,17 @@ describe('Ajustar rejilla in the folded section', () => {
 
   // Full screen, Auto sat dimmed for seconds while the track was measured, with nothing turning:
   // it read as broken.
-  it('spins over Auto in full screen while Surco still measures the track, and settles when it lands', async () => {
+  it('says it is measuring beside Cuadrar in full screen while Surco still measures the track, and settles when it lands', async () => {
     let finish: (fit: GridFit | null) => void = () => {}
     setup(new Promise<GridFit | null>((resolve) => (finish = resolve)))
     await ready()
     fireEvent.click(screen.getByTestId('section-maximize'))
     await waitFor(() => expect(screen.getByTestId('cues-grid-auto')).toBeInTheDocument())
     expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('aria-busy', 'true')
-    expect(screen.getByTestId('cues-grid-auto-working')).toBeInTheDocument()
+    expect(toldBy('cues-grid-auto')).toBe('measuring')
     finish(LATE)
     await waitFor(() => expect(screen.getByTestId('cues-grid-auto')).toBeEnabled())
-    expect(screen.queryByTestId('cues-grid-auto-working')).toBeNull()
+    expect(toldBy('cues-grid-auto')).not.toBe('measuring')
   })
 
   it('stops spinning over Auto in full screen when the track has no beats to measure', async () => {
@@ -372,7 +369,7 @@ describe('Ajustar rejilla in the folded section', () => {
     await ready()
     fireEvent.click(screen.getByTestId('section-maximize'))
     await waitFor(() => expect(gridFit).toHaveBeenCalledWith('103'))
-    await waitFor(() => expect(screen.queryByTestId('cues-grid-auto-working')).toBeNull())
+    await waitFor(() => expect(toldBy('cues-grid-auto')).not.toBe('measuring'))
     expect(screen.getByTestId('cues-grid-auto')).toBeDisabled()
   })
 
@@ -450,11 +447,8 @@ describe('Auto saving the grid it fitted', () => {
     await ready()
     await waitFor(() => expect(fitButton()).toBeEnabled())
     fireEvent.click(fitButton())
-    await waitFor(() =>
-      expect(screen.getByTestId('cues-fit-grid-said')).toHaveTextContent(
-        'The adjustment does not improve it',
-      ),
-    )
+    await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('noBetter'))
+    expect(fitButton()).toHaveAccessibleName('The adjustment does not improve it')
     expect(accept).not.toHaveBeenCalled()
     expect(save).not.toHaveBeenCalled()
     expect(screen.queryByTestId('cues-unsaved')).toBeNull()
@@ -713,7 +707,10 @@ describe('Auto saving the grid it fitted', () => {
 // good. In the booth a grid Auto made worse ruins the set, so a doubtful fit never reaches the
 // screen, and the DJ is told why nothing changed.
 describe('Auto judging the fit before it touches the grid', () => {
-  const said = () => screen.getByTestId('cues-fit-grid-said')
+  const said = (kind: string, sentence: string | RegExp) => {
+    expect(toldBy('cues-fit-grid')).toBe(kind)
+    expect(fitButton()).toHaveAccessibleName(sentence)
+  }
   const pressed = async () => {
     await ready()
     await waitFor(() => expect(fitButton()).toBeEnabled())
@@ -730,10 +727,9 @@ describe('Auto judging the fit before it touches the grid', () => {
     const { save } = setup({ bpm: 120, firstMs: 3 })
     await pressed()
     await untouched(save)
-    expect(said()).toHaveTextContent('On the beats')
-    // Laid over the button and out of its flow, so the gap between its items never widens it.
-    expect(said().parentElement).toBe(fitButton())
-    expect(said()).toHaveClass('absolute')
+    said('on', 'The grid was already on the beats. Nothing was changed')
+    // Said beside the button and not in it, so the button never changes width.
+    expect(fitButton()).not.toContainElement(screen.getByTestId('cues-fit-grid-slot'))
   })
 
   it('leaves the grid as it is when the fit does not read closer to the kicks, and says so', async () => {
@@ -745,7 +741,7 @@ describe('Auto judging the fit before it touches the grid', () => {
     )
     fireEvent.click(fitButton())
     await untouched(save)
-    expect(said()).toHaveTextContent('The adjustment does not improve it')
+    said('noBetter', 'The adjustment does not improve it')
   })
 
   it('leaves the grid as it is when the fit would move a cue off its beat, and says how far', async () => {
@@ -755,14 +751,14 @@ describe('Auto judging the fit before it touches the grid', () => {
     )
     await pressed()
     await untouched(save)
-    expect(said()).toHaveTextContent(/A cue would move \d+ ms/)
+    said('cueJump', /A cue would move \d+ ms/)
   })
 
   it('leaves the grid as it is when Surco hears another tempo, and says which', async () => {
     const { save } = setup({ bpm: 160, firstMs: 46 })
     await pressed()
     await untouched(save)
-    expect(said()).toHaveTextContent('Surco hears 160 BPM and rekordbox says 120')
+    said('tempo', 'Surco hears 160 BPM and rekordbox says 120')
   })
 
   it('applies nothing on a track Surco has not measured yet', async () => {
@@ -770,7 +766,7 @@ describe('Auto judging the fit before it touches the grid', () => {
     gridAudit.mockImplementation(async () => null)
     await pressed()
     await untouched(save)
-    expect(said()).toHaveTextContent('No beats to measure')
+    said('unmeasured', 'No beats to measure')
   })
 
   // A save of the DJ's still waits in the program's queue: Auto never saves over it, and a fit
@@ -785,7 +781,7 @@ describe('Auto judging the fit before it touches the grid', () => {
     await new Promise((r) => setTimeout(r, 50))
     expect(screen.queryByTestId('cues-unsaved')).toBeNull()
     expect(save).not.toHaveBeenCalled()
-    expect(said()).toHaveTextContent('On the beats')
+    said('on', 'The grid was already on the beats. Nothing was changed')
   })
 
   it('leaves what the DJ did while Surco measured, and lays no fit over it', async () => {
@@ -821,7 +817,7 @@ describe('Auto judging the fit before it touches the grid', () => {
       auditHeard({ bpm: 120, firstMs: 120 }, beats),
     )
     fireEvent.click(fitButton())
-    await waitFor(() => expect(said()).toHaveTextContent('The adjustment does not improve it'))
+    await waitFor(() => said('noBetter', 'The adjustment does not improve it'))
     expect(save).not.toHaveBeenCalled()
     fireEvent.click(screen.getByTestId('cues-save'))
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
@@ -865,24 +861,24 @@ describe('Auto judging the fit before it touches the grid', () => {
     expect(accept).not.toHaveBeenCalled()
   })
 
-  // The full screen's Auto draws its reason dot in the same corner: laid over the label it
-  // covered its last glyph, as it did on the folded button.
-  it('keeps room for the reason dot after the label on the Auto of full screen too', async () => {
+  // Full screen has the same slot beside its button, held with or without a reason.
+  it('keeps the slot beside the button in full screen too, with or without a reason', async () => {
     const { gridAudit } = setup(LATE)
     await ready()
     fireEvent.click(screen.getByTestId('section-maximize'))
     await waitFor(() => expect(screen.getByTestId('cues-grid-auto')).toBeEnabled())
-    const room = () => screen.getByTestId('cues-grid-auto-said-room')
-    expect(room()).toHaveAttribute('aria-hidden', 'true')
-    expect(room().parentElement).toBe(screen.getByTestId('cues-grid-auto'))
+    const slot = () => screen.getByTestId('cues-grid-auto-slot')
+    const box = slot().className
+    expect(slot()).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByTestId('cues-grid-auto')).not.toContainElement(slot())
     expect(
-      screen.getByTestId('cues-grid-auto-label').compareDocumentPosition(room()) &
+      screen.getByTestId('cues-grid-auto').compareDocumentPosition(slot()) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
     gridAudit.mockImplementation(async () => null)
     fireEvent.click(screen.getByTestId('cues-grid-auto'))
-    await waitFor(() => expect(screen.getByTestId('cues-grid-auto-said')).toBeInTheDocument())
-    expect(room()).toBeInTheDocument()
+    await waitFor(() => expect(tellsVerdict('cues-grid-auto')).toBe(true))
+    expect(slot().className).toBe(box)
   })
 
   it('says it on the Auto of full screen too, and stops once the grid changes', async () => {
@@ -891,15 +887,15 @@ describe('Auto judging the fit before it touches the grid', () => {
     fireEvent.click(screen.getByTestId('section-maximize'))
     await waitFor(() => expect(screen.getByTestId('cues-grid-auto')).toBeEnabled())
     fireEvent.click(screen.getByTestId('cues-grid-auto'))
-    await waitFor(() =>
-      expect(screen.getByTestId('cues-grid-auto-said')).toHaveTextContent('On the beats'),
+    await waitFor(() => expect(toldBy('cues-grid-auto')).toBe('on'))
+    expect(screen.getByTestId('cues-grid-auto')).toHaveAccessibleName(
+      'The grid was already on the beats. Nothing was changed',
     )
-    expect(screen.getByTestId('cues-grid-auto-said').parentElement).toBe(
-      screen.getByTestId('cues-grid-auto'),
+    expect(screen.getByTestId('cues-grid-auto')).not.toContainElement(
+      screen.getByTestId('cues-grid-auto-slot'),
     )
-    expect(screen.getByTestId('cues-grid-auto-said')).toHaveClass('absolute')
     fireEvent.click(screen.getByTestId('cues-grid-right'))
-    await waitFor(() => expect(screen.queryByTestId('cues-grid-auto-said')).toBeNull())
+    await waitFor(() => expect(tellsVerdict('cues-grid-auto')).toBe(false))
   })
 })
 
@@ -920,7 +916,7 @@ describe('Auto while it judges', () => {
     }
   }
 
-  it('keeps its word and marks its corner while it judges, takes no second press, and settles on the verdict', async () => {
+  it('keeps its word and says in the slot it is measuring while it judges, takes no second press, and settles on the verdict', async () => {
     const { gridAudit } = setup(LATE)
     await ready()
     await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
@@ -928,24 +924,24 @@ describe('Auto while it judges', () => {
     const release = holdAudit(gridAudit)
     fireEvent.click(fitButton())
     await waitFor(() => expect(fitButton()).toHaveAttribute('aria-busy', 'true'))
-    expect(screen.getByTestId('cues-fit-grid-working')).toBeInTheDocument()
+    expect(toldBy('cues-fit-grid')).toBe('measuring')
     expect(screen.getByTestId('cues-fit-grid-label')).toBeVisible()
     expect(fitButton()).toBeDisabled()
     fireEvent.click(fitButton())
     await release()
     await waitFor(() => expect(fitButton()).not.toHaveAttribute('aria-busy'))
     expect(vi.mocked(judgeAuto).mock.calls.length - judged).toBe(1)
-    expect(screen.queryByTestId('cues-fit-grid-working')).toBeNull()
+    expect(toldBy('cues-fit-grid')).not.toBe('measuring')
   })
 
   // A judgement from the cache lands in a frame or two: a spinner shown at once flashed over the
   // label on every press, in both views. The second press is still taken at once as the same.
   it.each([
-    ['folded', 'cues-fit-grid', 'cues-fit-grid-working'],
-    ['full screen', 'cues-grid-auto', 'cues-grid-auto-working'],
+    ['folded', 'cues-fit-grid'],
+    ['full screen', 'cues-grid-auto'],
   ])(
     'shows nothing busy on a quick judgement %s, and still takes no second press',
-    async (_view, button, spinner) => {
+    async (_view, button) => {
       const { gridAudit } = setup(LATE)
       await ready()
       if (button === 'cues-grid-auto') fireEvent.click(screen.getByTestId('section-maximize'))
@@ -957,11 +953,11 @@ describe('Auto while it judges', () => {
       await act(async () => {
         await new Promise((r) => setTimeout(r, 100))
       })
-      expect(screen.queryByTestId(spinner)).toBeNull()
+      expect(toldBy(button)).not.toBe('measuring')
       expect(screen.getByTestId(button)).not.toHaveAttribute('aria-busy')
-      await waitFor(() => expect(screen.getByTestId(spinner)).toBeInTheDocument())
+      await waitFor(() => expect(toldBy(button)).toBe('measuring'))
       await release()
-      await waitFor(() => expect(screen.queryByTestId(spinner)).toBeNull())
+      await waitFor(() => expect(toldBy(button)).not.toBe('measuring'))
       expect(vi.mocked(judgeAuto).mock.calls.length - judged).toBe(1)
     },
   )
@@ -1141,9 +1137,8 @@ describe('Auto splitting a grid of one tempo', () => {
     expect([...unsavedCueTracks()]).toEqual(['103'])
     expect(gridReviews.add).not.toHaveBeenCalled()
     expect(gridReviews.accept).not.toHaveBeenCalled()
-    expect(screen.getByTestId('cues-fit-grid-said')).toHaveTextContent(
-      'The adjustment splits it into stretches',
-    )
+    expect(toldBy('cues-fit-grid')).toBe('split')
+    expect(fitButton()).toHaveAccessibleName('The adjustment splits it into stretches')
     fireEvent.click(screen.getByTestId('cues-save'))
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
     expect(save.mock.calls[0][0][0].grid?.zones?.length).toBeGreaterThan(0)
@@ -1156,17 +1151,17 @@ describe('Auto splitting a grid of one tempo', () => {
     expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument()
     fireEvent.click(screen.getByTestId('cues-step-back'))
     await waitFor(() => expect(screen.queryByTestId('cues-unsaved')).toBeNull())
-    expect(screen.queryByTestId('cues-fit-grid-said')).toBeNull()
+    expect(tellsVerdict('cues-fit-grid')).toBe(false)
     expect(save).not.toHaveBeenCalled()
   })
 
-  // One state on the button: the split on screen reads on the kicks, so Auto stops asking to
-  // be pressed and only the amber dot says it waits for the DJ.
-  it('drops the call to press Auto and keeps only the amber dot over the split', async () => {
+  // One state on the button: the split on screen reads on the kicks, so Cuadrar stops asking
+  // to be pressed and only the slot, in amber, says it waits for the DJ.
+  it('drops the call to press Cuadrar and keeps only the amber word over the split', async () => {
     setup(SPEEDS_UP)
     await pressed()
     await waitFor(() => expect(fitButton()).not.toHaveAttribute('data-needs-fix'))
-    expect(screen.getByTestId('cues-fit-grid-said')).toHaveAttribute('data-tone', 'aside')
+    expect(screen.getByTestId('cues-fit-grid-slot-said')).toHaveAttribute('data-tone', 'warn')
   })
 
   // A grid the program already had in stretches is not one played at a fixed tempo.

@@ -1589,6 +1589,7 @@
             "measuring": "Medindo",
             "on": "Já alinhada",
             "adjusted": "Alinhada, {{ms}}",
+            "adjustedBare": "Alinhada",
             "noBetter": "Não melhora",
             "tempo": "Soa {{heard}}, não {{bpm}}",
             "cueJump": "Moveria um cue {{ms}} ms",
@@ -1601,7 +1602,8 @@
             "measuring": "Medindo as batidas da faixa",
             "on": "A grade já estava nas batidas. Nada foi mudado",
             "adjusted": "Grade alinhada. Estava a {{before}} ms das batidas e agora a {{after}} ms",
-            "adjustedNow": "Grade alinhada. Agora está a {{after}} ms das batidas"
+            "adjustedNow": "Grade alinhada. Agora está a {{after}} ms das batidas",
+            "adjustedBare": "Grade alinhada às batidas"
           }
         }
       },

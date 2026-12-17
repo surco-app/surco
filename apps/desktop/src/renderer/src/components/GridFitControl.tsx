@@ -1,0 +1,139 @@
+import type React from 'react'
+import { useTranslation } from 'react-i18next'
+import type { GridResultIcon, GridResultTone, GridResultView } from '../lib/gridResultView'
+import { Tooltip } from './Tooltip'
+
+const TONE: Record<GridResultTone, string> = {
+  muted: 'text-fg-muted',
+  warn: 'text-warn',
+  faint: 'text-fg-faint',
+  good: 'text-good',
+  accent: 'text-[var(--color-accent)]',
+}
+
+const STROKE = {
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 1.4,
+  strokeLinecap: 'round',
+  strokeLinejoin: 'round',
+} as const
+
+const PATHS: Record<GridResultIcon, React.ReactNode> = {
+  grid: <path d="M3 2v8M6 2v8M9 2v8" {...STROKE} />,
+  dot: <circle cx="6" cy="6" r="3" fill="currentColor" />,
+  // Three bars, as the grid it measures; they breathe as Auto's old working dot did, and
+  // reduced motion leaves them still (.auto-working, index.css).
+  working: (
+    <g className="auto-working" fill="currentColor">
+      <rect x="2" y="2" width="1.6" height="8" rx=".8" />
+      <rect x="5.2" y="2" width="1.6" height="8" rx=".8" />
+      <rect x="8.4" y="2" width="1.6" height="8" rx=".8" />
+    </g>
+  ),
+  check: <path d="M2.5 6.4l2.4 2.4 4.6-5" {...STROKE} />,
+  equal: <path d="M2.5 4.6h7M2.5 7.6h7" {...STROKE} />,
+  notEqual: <path d="M2.5 4.6h7M2.5 7.6h7M8 2l-4 8" {...STROKE} />,
+  cue: <path d="M1.8 6h7.4M7 3.6L9.4 6 7 8.4" {...STROKE} />,
+  split: (
+    <>
+      <path d="M2.5 3v6M9.5 3v6" {...STROKE} />
+      <path d="M6 1.5v9" strokeDasharray="1.5 1.5" {...STROKE} />
+    </>
+  ),
+  ring: <circle cx="6" cy="6" r="3.4" {...STROKE} />,
+  other: (
+    <>
+      <path d="M1 4.5q1.25-2.5 2.5 0t2.5 0 2.5 0 2.5 0" {...STROKE} />
+      <path d="M1 8.5q1.25-2.5 2.5 0t2.5 0 2.5 0 2.5 0" opacity=".55" {...STROKE} />
+    </>
+  ),
+}
+
+function Glyph({ icon, testid }: { icon: GridResultIcon; testid?: string }): React.JSX.Element {
+  return (
+    <svg
+      data-testid={testid}
+      data-icon={icon}
+      width="12"
+      height="12"
+      viewBox="0 0 12 12"
+      aria-hidden="true"
+      className="shrink-0"
+    >
+      {PATHS[icon]}
+    </svg>
+  )
+}
+
+// Cuadrar and the slot beside it that says what came of it, the same in both editors. Neither
+// box changes with the result: the button keeps its word and its weight in every state, busy
+// it takes no press but is not dimmed (dim says it cannot be used), and the slot keeps its
+// width empty or full. The slot is what a sighted DJ reads; the button's name carries the whole
+// sentence for the tooltip and a screen reader.
+export function GridFitControl({
+  testid,
+  view,
+  folded,
+  lit,
+  busy,
+  disabled,
+  label,
+  tooltip = true,
+  onPress,
+}: {
+  testid: string
+  view: GridResultView
+  folded: boolean
+  lit: boolean
+  busy: boolean
+  disabled: boolean
+  label: string
+  // Off where the button sits in a group whose own tooltip already says why it is off.
+  tooltip?: boolean
+  onPress: () => void
+}): React.JSX.Element {
+  const { t: tr } = useTranslation()
+  const height = folded ? 'h-6' : 'h-7'
+  return (
+    <span data-testid={`${testid}-control`} className="flex shrink-0 items-center gap-2">
+      <button
+        type="button"
+        data-testid={testid}
+        data-needs-fix={lit ? 'true' : undefined}
+        aria-busy={busy || undefined}
+        aria-label={label}
+        disabled={disabled || busy}
+        onClick={onPress}
+        // A bare word at rest, as the mix decks draw their controls; the accent fill is a
+        // warning to act on, at the same weight, so the button keeps its width when it lights.
+        className={`press relative flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-xs font-semibold text-fg-muted transition-colors enabled:hover:bg-[var(--color-hover)] [&:disabled:not([aria-busy=true])]:opacity-40 data-[needs-fix=true]:bg-[var(--color-accent)] data-[needs-fix=true]:enabled:hover:bg-[var(--color-accent)] data-[needs-fix=true]:text-[var(--color-on-accent)] ${height}`}
+      >
+        {tooltip && <Tooltip label={label} />}
+        <Glyph icon="grid" />
+        <span data-testid={`${testid}-label`}>{tr('editor.cues.grid.fit')}</span>
+      </button>
+      {/* 176 px holds the longest words in every language, measured on German, French and
+          Japanese with three-digit figures; held empty at rest so nothing beside it moves. */}
+      <span
+        data-testid={`${testid}-slot`}
+        data-kind={view.kind}
+        aria-hidden="true"
+        className={`flex w-[176px] shrink-0 items-center overflow-hidden whitespace-nowrap text-xs ${height}`}
+      >
+        {view.words && (
+          <span
+            data-testid={`${testid}-slot-said`}
+            data-tone={view.tone}
+            className={`flex items-center gap-1.5 ${TONE[view.tone]}`}
+          >
+            <Glyph icon={view.icon} testid={`${testid}-slot-icon`} />
+            <span data-testid={`${testid}-slot-words`} className="tabular-nums">
+              {view.words}
+            </span>
+          </span>
+        )}
+      </span>
+    </span>
+  )
+}

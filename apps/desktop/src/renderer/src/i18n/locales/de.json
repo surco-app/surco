@@ -1589,6 +1589,7 @@
             "measuring": "Misst",
             "on": "Sitzt schon",
             "adjusted": "Sitzt jetzt, {{ms}}",
+            "adjustedBare": "Sitzt jetzt",
             "noBetter": "Nicht besser",
             "tempo": "Klingt {{heard}}, nicht {{bpm}}",
             "cueJump": "Cue würde {{ms}} ms rücken",
@@ -1601,7 +1602,8 @@
             "measuring": "Die Beats des Tracks werden gemessen",
             "on": "Das Raster saß schon auf den Beats. Nichts wurde geändert",
             "adjusted": "Raster ausgerichtet. Es lag {{before}} ms neben den Beats, jetzt {{after}} ms",
-            "adjustedNow": "Raster ausgerichtet. Es liegt jetzt {{after}} ms neben den Beats"
+            "adjustedNow": "Raster ausgerichtet. Es liegt jetzt {{after}} ms neben den Beats",
+            "adjustedBare": "Raster an den Beats ausgerichtet"
           }
         }
       },

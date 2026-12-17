@@ -166,11 +166,17 @@ import {
   takeHeldFocus,
 } from '../lib/focusHold'
 import { forgetGridReviews } from '../lib/forgetGridReviews'
-import { type GridAdjustResult, judgeAuto, leftForTempo, splitsOneTempo } from '../lib/gridAdjust'
-import { gridAsideReason } from '../lib/gridAsideReason'
+import {
+  type GridAdjustResult,
+  judgeAuto,
+  leftForTempo,
+  splitsOneTempo,
+  worstMsOf,
+} from '../lib/gridAdjust'
 import { auditCheckOf } from '../lib/gridAuditCheck'
 import { nextGridGesture, pendingShiftMs, springStep } from '../lib/gridDrag'
 import { gridGate } from '../lib/gridGate'
+import { gridResultView } from '../lib/gridResultView'
 import {
   isAdjusted,
   leftAnew,
@@ -196,7 +202,7 @@ import { takeShortcutUndo } from '../lib/shortcutUndo'
 import { claimKeys } from '../lib/spaceClaim'
 import { replacedEntryOf, savedReviews, shiftShownIn } from '../lib/toReview'
 import { CueDeck, CueMoves, CuePlayButton, DeckDivider } from './CueDeck'
-import { AutoSaid, type AutoSaidState, AutoWorking, CueGridControls } from './CueGridControls'
+import { CueGridControls } from './CueGridControls'
 import { CueGridStrip } from './CueGridStrip'
 import { CueOffGridBar } from './CueOffGridBar'
 import { CuePalette } from './CuePalette'
@@ -205,6 +211,7 @@ import { CuesSkeleton, STRIP_ROW_HEIGHT } from './CuesSkeleton'
 import { CueWave } from './CueWave'
 import { CueWaveDetail, CueZoom } from './CueWaveDetail'
 import { flowOption } from './FlowRow'
+import { GridFitControl } from './GridFitControl'
 import { GridReviewNotice } from './GridReviewNotice'
 import { ReplacedNotice, ReplacedPill, ReplacedReason } from './ReplacedPill'
 import { ReviewedButton } from './ReplacedReview'
@@ -2156,17 +2163,15 @@ function Editing({
   // Said of the grid it judged: once the track or the grid changes it is about nothing on screen.
   const said =
     autoSaid?.contentId === cue.contentId && autoSaid.grid === state.grid ? autoSaid.result : null
-  const fitSaid: AutoSaidState | null =
-    said === null || said.kind === 'adjusted'
-      ? null
-      : said.kind === 'review'
-        ? {
-            tone: 'aside',
-            label: gridAsideReason(tr, i18n.language, cue.contentId, said.reason),
-          }
-        : said.kind === 'unmeasured'
-          ? { tone: 'unmeasured', label: tr('editor.cues.gridBatch.unmeasured') }
-          : { tone: 'on', label: tr('editor.cues.gridBatch.on') }
+  // What Cuadrar says beside it. How far off the beats the grid reads is the check already
+  // taken on opening the track, so it is told before any press without measuring anything more.
+  const gridViewWhile = (measuringNow: boolean) =>
+    gridResultView(tr, i18n.language, cue.contentId, {
+      result: said,
+      measuring: measuringNow,
+      otherAudio,
+      offMs: needsFix ? worstMsOf(gridCheck) : null,
+    })
   // The judgement waits for a fresh reading of the grid, so the button shows it is working and
   // a second press meanwhile starts no second judgement. The verdict comes back only while the
   // grid and cues on screen are still the ones judged: what the DJ did while Surco measured is
@@ -2847,50 +2852,24 @@ function Editing({
   // mounts anew waits a frame for its audit before it asks for the fit, and dimmed for that
   // frame it faded back in under the DJ's pointer.
   const fitBusy = fitPending || measuringFit || judgingShown
+  const foldedView = gridViewWhile(fitBusy)
   const fitGridControl = (
-    <button
-      type="button"
-      data-testid="cues-fit-grid"
-      data-needs-fix={asksForAuto ? 'true' : undefined}
-      aria-busy={fitBusy || undefined}
-      disabled={!state.grid || !gridFit || fitBusy}
-      onClick={() =>
+    <GridFitControl
+      testid="cues-fit-grid"
+      view={foldedView}
+      folded
+      lit={asksForAuto}
+      busy={fitBusy}
+      disabled={gridOff !== null || !state.grid || !gridFit}
+      label={gridOff ?? foldedView.sentence}
+      onPress={() =>
         state.grid &&
         gridFit &&
         void autoFit(
           autoFitGrid(state.grid, gridFit, head.get(), programBeats, rekordboxGrid, programGrid),
         )
       }
-      // The room kept after the label for the reason dot is 6 px on the right only, so the
-      // padding leans the other way and the word sits in the middle, at the same width.
-      // Busy, it takes no press and no hover but is not dimmed: dim says it cannot be used.
-      className="press relative flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-[var(--color-line-strong)] pl-[11px] pr-[5px] text-xs font-medium text-fg-muted enabled:hover:bg-[var(--color-hover)] [&:disabled:not([aria-busy=true])]:opacity-40 data-[needs-fix=true]:border-[var(--color-accent)] data-[needs-fix=true]:bg-[var(--color-accent)] data-[needs-fix=true]:font-semibold data-[needs-fix=true]:text-[var(--color-on-accent)]"
-    >
-      <Tooltip label={gridOff ?? fitSaid?.label ?? tr('editor.cues.grid.autoHint')} />
-      {/* Lit, the label goes bold: its bold width is kept unlit too, so the button never
-          changes size when it lights up. */}
-      <span className="grid">
-        <span
-          data-testid="cues-fit-grid-sizer"
-          aria-hidden="true"
-          className="invisible col-start-1 row-start-1 font-semibold"
-        >
-          {tr('editor.cues.grid.fit')}
-        </span>
-        <span data-testid="cues-fit-grid-label" className="col-start-1 row-start-1">
-          {tr('editor.cues.grid.fit')}
-        </span>
-      </span>
-      {/* The reason's dot sits in the corner over the gap this keeps after the label: laid
-          over the label it covered its last letter. Kept with no dot too, so the button is
-          as wide with a reason as without. */}
-      <span data-testid="cues-fit-grid-said-room" aria-hidden="true" className="w-0 shrink-0" />
-      {fitBusy ? (
-        <AutoWorking testid="cues-fit-grid-working" />
-      ) : (
-        fitSaid && <AutoSaid testid="cues-fit-grid-said" said={fitSaid} />
-      )}
-    </button>
+    />
   )
   const actions = (
     <div data-testid="cues-actions" className="flex shrink-0 items-center gap-1">
@@ -3706,7 +3685,7 @@ function Editing({
                               fit={gridFit}
                               measuring={measuringFit || judgingShown}
                               needsFix={asksForAuto}
-                              said={fitSaid}
+                              view={gridViewWhile(measuringFit || judgingShown)}
                               playheadMs={playheadMs}
                               livePlayheadMs={head.get}
                               onChange={setGrid}

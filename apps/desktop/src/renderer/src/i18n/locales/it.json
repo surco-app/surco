@@ -1589,6 +1589,7 @@
             "measuring": "Misurazione",
             "on": "Già allineata",
             "adjusted": "Allineata, {{ms}}",
+            "adjustedBare": "Allineata",
             "noBetter": "Non migliora",
             "tempo": "Suona a {{heard}}, non {{bpm}}",
             "cueJump": "Sposterebbe cue di {{ms}} ms",
@@ -1601,7 +1602,8 @@
             "measuring": "Misurazione dei beat del brano",
             "on": "La griglia era già sui beat. Non è stata toccata",
             "adjusted": "Griglia allineata. Era a {{before}} ms dai beat e ora a {{after}} ms",
-            "adjustedNow": "Griglia allineata. Ora è a {{after}} ms dai beat"
+            "adjustedNow": "Griglia allineata. Ora è a {{after}} ms dai beat",
+            "adjustedBare": "Griglia allineata ai beat"
           }
         }
       },

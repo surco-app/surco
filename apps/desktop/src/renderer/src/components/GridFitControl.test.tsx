@@ -1,0 +1,122 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import i18n from '../i18n'
+import type { GridAdjustResult } from '../lib/gridAdjust'
+import { gridResultView } from '../lib/gridResultView'
+import { GridFitControl } from './GridFitControl'
+
+beforeAll(async () => {
+  await i18n.changeLanguage('es')
+})
+
+afterEach(cleanup)
+
+type At = Parameters<typeof gridResultView>[3]
+const AT: At = { result: null, measuring: false, otherAudio: false, offMs: null }
+const review = (reason: Extract<GridAdjustResult, { kind: 'review' }>['reason']): Partial<At> => ({
+  result: { kind: 'review', reason },
+})
+
+// Every state the judgement and the editor can bring today, as the sketch's gallery lists them.
+const STATES: [string, Partial<At>, { lit?: boolean; busy?: boolean; disabled?: boolean }][] = [
+  ['idle', {}, {}],
+  ['off', { offMs: 18 }, { lit: true }],
+  ['measuring', { measuring: true }, { busy: true }],
+  ['on', { result: { kind: 'fine' } }, {}],
+  ['adjusted', { result: { kind: 'adjusted', draft: {} as never, beforeMs: 12, afterMs: 2 } }, {}],
+  ['noBetter', review({ kind: 'noBetter', beforeMs: 20, afterMs: 20 }), {}],
+  ['tempo', review({ kind: 'tempo', heardBpm: 138, programBpm: 146.2 }), {}],
+  ['cueJump', review({ kind: 'cueJump', ms: 40 }), {}],
+  ['split', review({ kind: 'split' }), {}],
+  ['unmeasured', { result: { kind: 'unmeasured' } }, {}],
+  ['otherAudio', { otherAudio: true }, { disabled: true }],
+]
+
+function show(at: Partial<At>, folded: boolean, over: (typeof STATES)[number][2] = {}) {
+  const view = gridResultView(i18n.getFixedT('es'), 'es', '201', { ...AT, ...at })
+  const onPress = vi.fn()
+  const tree = (
+    <GridFitControl
+      testid="fit"
+      view={view}
+      folded={folded}
+      lit={over.lit ?? false}
+      busy={over.busy ?? false}
+      disabled={over.disabled ?? false}
+      label={view.sentence}
+      onPress={onPress}
+    />
+  )
+  const shown = render(tree)
+  return { view, onPress, unmount: shown.unmount }
+}
+
+describe('GridFitControl', () => {
+  // The owner's rule: no control grows, shrinks or pushes the wave when its state changes. The
+  // button and the slot are drawn with the same box in every state; only colour and content move.
+  it.each([
+    ['folded', true],
+    ['full screen', false],
+  ])('keeps the button and the slot in one box through every state, %s', (_name, folded) => {
+    const boxes = new Set<string>()
+    for (const [, at, over] of STATES) {
+      const { unmount } = show(at, folded, over)
+      boxes.add(
+        `${screen.getByTestId('fit').className}|${screen.getByTestId('fit-slot').className}`,
+      )
+      unmount()
+    }
+    expect(boxes.size).toBe(1)
+    const [box] = boxes
+    expect(box).toContain(folded ? 'h-6' : 'h-7')
+    expect(box).toContain('w-[176px]')
+  })
+
+  // A state told in the button instead of beside it would change its width, so the button holds
+  // its icon and its word and nothing else, whatever happened.
+  it.each(STATES)(
+    'tells %s only inside the slot, and the whole sentence in the name',
+    (kind, at, over) => {
+      const { view } = show(at, false, over)
+      const button = screen.getByTestId('fit')
+      expect(button).toHaveTextContent(/^Cuadrar$/)
+      expect(button).toHaveAccessibleName(view.sentence)
+      expect(screen.getByTestId('fit-slot')).toHaveAttribute('data-kind', kind)
+      if (kind === 'idle') {
+        expect(screen.queryByTestId('fit-slot-said')).toBeNull()
+        return
+      }
+      expect(screen.getByTestId('fit-slot')).toContainElement(screen.getByTestId('fit-slot-icon'))
+      expect(screen.getByTestId('fit-slot-words')).toHaveTextContent(view.words)
+      expect(screen.getByTestId('fit-slot-said')).toHaveAttribute('data-tone', view.tone)
+    },
+  )
+
+  // Dimmed says it cannot be used. Measuring it is in use: a second press waits, the word stays
+  // at full strength, and the slot says what it is doing.
+  it('takes no second press while measuring and is not dimmed for it', () => {
+    const { onPress } = show({ measuring: true }, true, { busy: true })
+    const button = screen.getByTestId('fit')
+    expect(button).toHaveAttribute('aria-busy', 'true')
+    expect(button).toHaveClass('[&:disabled:not([aria-busy=true])]:opacity-40')
+    fireEvent.click(button)
+    expect(onPress).not.toHaveBeenCalled()
+    expect(screen.getByTestId('fit-slot-words')).toHaveTextContent('Midiendo')
+  })
+
+  // The bars breathe as the old working dot did; reduced motion stills them (.auto-working).
+  it('moves the measuring icon only through the class reduced motion stills', () => {
+    show({ measuring: true }, true, { busy: true })
+    expect(screen.getByTestId('fit-slot-icon').querySelector('.auto-working')).toBeInTheDocument()
+  })
+
+  // Other audio: the button stays where it is, dimmed, and the slot says why.
+  it('stays visible but dimmed on other audio, with the slot saying so', () => {
+    show({ otherAudio: true }, true, { disabled: true })
+    expect(screen.getByTestId('fit')).toBeDisabled()
+    expect(screen.getByTestId('fit')).not.toHaveAttribute('aria-busy')
+    expect(screen.getByTestId('fit-slot-words')).toHaveTextContent('Otro audio')
+  })
+})

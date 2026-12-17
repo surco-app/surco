@@ -19,7 +19,9 @@ import {
 import { useHoldRepeat } from '../hooks/useHoldRepeat'
 import { FLOAT_SURFACE, MENU_SURFACE } from '../lib/floatSurface'
 import { nextGridGesture } from '../lib/gridDrag'
+import type { GridResultView } from '../lib/gridResultView'
 import { formatFixed } from '../lib/numberFormat'
+import { GridFitControl } from './GridFitControl'
 import { Tooltip } from './Tooltip'
 
 function GridGroup({
@@ -39,48 +41,6 @@ function GridGroup({
     >
       {children}
     </fieldset>
-  )
-}
-export type AutoSaidState = { tone: 'on' | 'aside' | 'unmeasured'; label: string }
-
-const SAID_MARK: Record<AutoSaidState['tone'], string> = {
-  on: 'bg-good',
-  aside: 'bg-warn',
-  unmeasured: 'border border-[var(--color-fg-faint)]',
-}
-
-// Why the last Auto left the grid as it was, or left the split it laid unsaved, as the batch
-// marks its rows: a dot in the button's corner, laid over it so the button never changes
-// size, and the words for a screen reader and the tooltip. It sits 2 px off the edge: the word
-// is centred, so the 6 px kept for the dot are now split around it and only half lie beside it.
-export function AutoSaid({
-  testid,
-  said,
-}: {
-  testid: string
-  said: AutoSaidState
-}): React.JSX.Element {
-  return (
-    <span
-      data-testid={testid}
-      data-tone={said.tone}
-      className={`absolute top-1 right-0.5 h-1.5 w-1.5 rounded-full ${SAID_MARK[said.tone]}`}
-    >
-      <span className="sr-only">{said.label}</span>
-    </span>
-  )
-}
-
-// Auto at work, in the corner its reason dot takes once it has decided: the word stays, so the
-// DJ still reads which button is busy, and nothing changes size. currentColor so it reads on the
-// accent fill and on the bare word alike.
-export function AutoWorking({ testid }: { testid: string }): React.JSX.Element {
-  return (
-    <span
-      data-testid={testid}
-      aria-hidden="true"
-      className="auto-working absolute top-1 right-0.5 h-1.5 w-1.5 rounded-full bg-current"
-    />
   )
 }
 
@@ -120,7 +80,7 @@ export function CueGridControls({
   measuredBpm,
   fit,
   needsFix,
-  said = null,
+  view,
   playheadMs,
   livePlayheadMs,
   onChange,
@@ -143,7 +103,7 @@ export function CueGridControls({
   measuredBpm?: number
   fit: GridFit | null
   needsFix: boolean
-  said?: AutoSaidState | null
+  view: GridResultView
   playheadMs: number
   // Where the playhead is at a press. Playing, the controls are drawn again only when what they
   // show changes, so `playheadMs` can be seconds of playing old by then.
@@ -314,43 +274,29 @@ export function CueGridControls({
             </div>
           )}
         </div>
-        <button
-          type="button"
-          data-testid="cues-grid-auto"
-          data-needs-fix={needsFix && !off ? 'true' : undefined}
-          aria-busy={measuring || undefined}
-          disabled={off || fit === null || measuring}
-          onClick={() =>
-            grid && fit && onFit(autoFitGrid(grid, fit, pressedAt(), kicks, zones, bars))
-          }
-          // A bare word at rest, as the mix decks draw their controls; the accent fill is a warning
-          // to act on. One weight in both states, so Auto keeps its width when the warning lights.
-          // The margin keeps that fill off the BPM field, which it otherwise all but touches.
-          // The room kept after the label for the reason dot is 6 px on the right only, so the
-          // padding leans the other way and the word sits in the middle, at the same width.
-          // Busy, it takes no press and no hover but is not dimmed: dim says it cannot be used.
-          className="press relative ml-1.5 flex h-7 items-center gap-1.5 rounded-md pl-[11px] pr-[5px] text-xs font-semibold text-fg-muted transition-colors enabled:hover:bg-[var(--color-hover)] [&:disabled:not([aria-busy=true])]:opacity-40 data-[needs-fix=true]:bg-[var(--color-accent)] data-[needs-fix=true]:enabled:hover:bg-[var(--color-accent)] data-[needs-fix=true]:text-[var(--color-on-accent)]"
-        >
-          {!disabledReason && <Tooltip label={said?.label ?? tr('editor.cues.grid.autoHint')} />}
-          <span data-testid="cues-grid-auto-label">{tr('editor.cues.grid.fit')}</span>
-          {/* The reason's dot sits in the corner over the gap this keeps after the label: laid
-              over the label it covered its last glyph. Kept with no dot too, so Auto is as wide
-              with a reason as without. */}
-          <span
-            data-testid="cues-grid-auto-said-room"
-            aria-hidden="true"
-            className="w-0 shrink-0"
+        {/* The margin keeps the warning's fill off the BPM field, which it otherwise all but
+            touches. */}
+        <span className="ml-1.5 flex">
+          <GridFitControl
+            testid="cues-grid-auto"
+            view={view}
+            folded={false}
+            lit={needsFix && !off}
+            busy={measuring}
+            disabled={off || fit === null}
+            label={disabledReason ?? view.sentence}
+            tooltip={!disabledReason}
+            onPress={() =>
+              grid && fit && onFit(autoFitGrid(grid, fit, pressedAt(), kicks, zones, bars))
+            }
           />
-          {measuring ? (
-            <AutoWorking testid="cues-grid-auto-working" />
-          ) : (
-            said && <AutoSaid testid="cues-grid-auto-said" said={said} />
-          )}
-        </button>
+        </span>
       </GridGroup>
-      {/* The whole deck line needs 1,221 px, in Japanese, measured in the app; no part of it
-          changes width with its state (the offsets keep the width of −888, Auto of its reason
-          dot), so that is its widest. Narrower, the fine
+      {/* The whole deck line needed 1,221 px in Japanese, measured in the app, before Cuadrar
+          took its word and the 176 px slot beside it: 241 px more at most, the slot and its
+          gap and Cuadrar's widest word (German) over Auto's, estimated and not yet measured.
+          No part of it changes width with its state (the offsets keep the width of −888,
+          the slot its 176 px), so that is its widest. Narrower, the fine
           tools fold behind one button and the same buttons open as a panel over it, so the
           line never runs off the window at its smallest size. Read from the window, 73 px
           wider than the line in the full editor as measured in the app, and not from a container query,
@@ -367,7 +313,7 @@ export function CueGridControls({
             setFineOpen((open) => !open)
             onDone?.()
           }}
-          className={`${ICON} aria-expanded:text-[var(--color-accent)] data-[armed=true]:text-[var(--color-accent)] min-[1295px]:hidden`}
+          className={`${ICON} aria-expanded:text-[var(--color-accent)] data-[armed=true]:text-[var(--color-accent)] min-[1536px]:hidden`}
         >
           <Tooltip label={tr('editor.cues.grid.fine')} />
           <svg width="16" height="14" viewBox="0 0 16 14" aria-hidden="true">
@@ -384,7 +330,7 @@ export function CueGridControls({
         <div
           data-testid="cues-grid-fine-panel"
           data-open={fineOpen ? 'true' : 'false'}
-          className={`${FLOAT_SURFACE} ${fineOpen ? 'animate-pop-flat' : ''} absolute bottom-full left-1/2 z-20 mb-2 hidden origin-bottom -translate-x-1/2 items-center gap-x-3 p-1.5 data-[open=true]:flex min-[1295px]:static min-[1295px]:mb-0 min-[1295px]:flex min-[1295px]:translate-x-0 min-[1295px]:bg-transparent min-[1295px]:p-0 min-[1295px]:shadow-none`}
+          className={`${FLOAT_SURFACE} ${fineOpen ? 'animate-pop-flat' : ''} absolute bottom-full left-1/2 z-20 mb-2 hidden origin-bottom -translate-x-1/2 items-center gap-x-3 p-1.5 data-[open=true]:flex min-[1536px]:static min-[1536px]:mb-0 min-[1536px]:flex min-[1536px]:translate-x-0 min-[1536px]:bg-transparent min-[1536px]:p-0 min-[1536px]:shadow-none`}
         >
           <GridGroup testid="cues-grid-move" label={tr('editor.cues.grid.groupMove')}>
             <button

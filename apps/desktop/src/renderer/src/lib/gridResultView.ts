@@ -42,11 +42,6 @@ export interface GridResultView {
   sentence: string
 }
 
-// Only the figures there are, as the To review pill writes them: an arrow with one side empty
-// reads as a figure gone missing.
-const figures = (beforeMs: number | null, afterMs: number): string =>
-  `${[beforeMs, afterMs].flatMap((ms) => (ms === null ? [] : [Math.round(ms)])).join(' → ')} ms`
-
 // What Cuadrar has to say on the track on screen. Other audio comes first: nothing measured on
 // the program's grid is about the file that plays. Then the press under way, then what the
 // press answered, then what the grid check read before any press.
@@ -94,17 +89,24 @@ export function gridResultView(
       words: words('unmeasured'),
       sentence: tr('editor.cues.gridBatch.unmeasured'),
     }
-  if (result?.kind === 'adjusted')
-    return {
-      kind: 'adjusted',
-      tone: 'accent',
-      icon: 'check',
-      words: words('adjusted', { ms: figures(result.beforeMs, result.afterMs) }),
-      sentence:
-        result.beforeMs === null
-          ? sentence('adjustedNow', { after: result.afterMs })
-          : sentence('adjusted', { before: Math.round(result.beforeMs), after: result.afterMs }),
-    }
+  if (result?.kind === 'adjusted') {
+    const { beforeMs, afterMs } = result
+    // Only the figures there are, as the To review pill writes them. With no distance after,
+    // the one before alone would read as where the grid is now.
+    const told =
+      afterMs === null
+        ? { words: words('adjustedBare'), sentence: sentence('adjustedBare') }
+        : beforeMs === null
+          ? {
+              words: words('adjusted', { ms: `${afterMs} ms` }),
+              sentence: sentence('adjustedNow', { after: afterMs }),
+            }
+          : {
+              words: words('adjusted', { ms: `${Math.round(beforeMs)} → ${afterMs} ms` }),
+              sentence: sentence('adjusted', { before: Math.round(beforeMs), after: afterMs }),
+            }
+    return { kind: 'adjusted', tone: 'accent', icon: 'check', ...told }
+  }
   if (result?.kind === 'review') {
     const { reason } = result
     const told = gridAsideReason(tr, language, contentId, reason)

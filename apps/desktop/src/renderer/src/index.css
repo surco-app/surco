@@ -1078,8 +1078,8 @@ button:hover > .process-fill {
     0 0 0 4px var(--color-accent);
 }
 
-/* Auto at work: the dot in its corner breathes, opacity only so the compositor carries it.
-   Reduced motion leaves it steady, still there, still saying it works. */
+/* Cuadrar at work: the bars in its slot breathe, opacity only so the compositor carries them.
+   Reduced motion leaves them steady, still there, still saying it works. */
 .auto-working {
   animation: auto-working 1s ease-in-out infinite alternate;
 }

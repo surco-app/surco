@@ -1589,6 +1589,7 @@
             "measuring": "Mesurant",
             "on": "Ja quadra",
             "adjusted": "Quadrada, {{ms}}",
+            "adjustedBare": "Quadrada",
             "noBetter": "No millora",
             "tempo": "Sona a {{heard}}, no a {{bpm}}",
             "cueJump": "Mouria un cue {{ms}} ms",
@@ -1601,7 +1602,8 @@
             "measuring": "Mesurant els cops de la pista",
             "on": "La graella ja anava amb els cops. No s'ha tocat",
             "adjusted": "Graella quadrada. Anava a {{before}} ms dels cops i ara a {{after}} ms",
-            "adjustedNow": "Graella quadrada. Ara va a {{after}} ms dels cops"
+            "adjustedNow": "Graella quadrada. Ara va a {{after}} ms dels cops",
+            "adjustedBare": "Graella quadrada als cops"
           }
         }
       },

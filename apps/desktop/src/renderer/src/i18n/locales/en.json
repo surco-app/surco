@@ -1589,6 +1589,7 @@
             "measuring": "Measuring",
             "on": "Already on",
             "adjusted": "Aligned, {{ms}}",
+            "adjustedBare": "Aligned",
             "noBetter": "No better",
             "tempo": "Sounds {{heard}}, not {{bpm}}",
             "cueJump": "Would move a cue {{ms}} ms",
@@ -1601,7 +1602,8 @@
             "measuring": "Measuring the track's beats",
             "on": "The grid was already on the beats. Nothing was changed",
             "adjusted": "Grid aligned. It was {{before}} ms off the beats and is now {{after}} ms",
-            "adjustedNow": "Grid aligned. It is now {{after}} ms off the beats"
+            "adjustedNow": "Grid aligned. It is now {{after}} ms off the beats",
+            "adjustedBare": "Grid aligned to the beats"
           }
         }
       },

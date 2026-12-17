@@ -17,6 +17,7 @@ import { judgeAuto } from '../lib/gridAdjust'
 import { SettingsProvider } from '../lib/settingsContext'
 import { installApi } from '../test/api'
 import { saveAllItem } from '../test/cueSaveAll'
+import { tellsVerdict, toldBy } from '../test/gridSlot'
 import { auditHeard } from '../test/heardGrid'
 import { CuesSection } from './CuesSection'
 
@@ -388,7 +389,10 @@ describe('accepting from several tracks after the DJ moved the grid by hand', ()
 // judgement of Auto: the suggestions land on the fitted grid only when it is an adjustment,
 // and on the grid as it is otherwise, with the reason on the Auto button. Accept still accepts.
 describe('Accept judging the grid fit it lays first', () => {
-  const said = () => screen.getByTestId('cues-fit-grid-said')
+  const said = (kind: string, sentence: string | RegExp) => {
+    expect(toldBy('cues-fit-grid')).toBe(kind)
+    expect(screen.getByTestId('cues-fit-grid')).toHaveAccessibleName(sentence)
+  }
   const accepted = async () => {
     await ready()
     await suggest()
@@ -402,7 +406,7 @@ describe('Accept judging the grid fit it lays first', () => {
     const { save } = setup(LATE, '103', { bpm: 120, firstMs: 120 })
     await accepted()
     expect(placed()).toEqual(expect.arrayContaining(DROPS))
-    expect(said()).toHaveTextContent('The adjustment does not improve it')
+    said('noBetter', 'The adjustment does not improve it')
     expect(save).not.toHaveBeenCalled()
   })
 
@@ -412,7 +416,7 @@ describe('Accept judging the grid fit it lays first', () => {
     ])
     await accepted()
     expect(placed()).toEqual(expect.arrayContaining(DROPS))
-    expect(said()).toHaveTextContent(/A cue would move \d+ ms/)
+    said('cueJump', /A cue would move \d+ ms/)
     expect(save).not.toHaveBeenCalled()
   })
 
@@ -429,7 +433,7 @@ describe('Accept judging the grid fit it lays first', () => {
     fireEvent.click(screen.getByTestId('cues-auto-accept'))
     expect(placed()).toEqual(expect.arrayContaining(DROPS))
     expect(vi.mocked(judgeAuto).mock.calls.length).toBe(judged)
-    expect(said()).toHaveTextContent('Surco hears 121.5 BPM and rekordbox says 120')
+    said('tempo', 'Surco hears 121.5 BPM and rekordbox says 120')
     expect(save).not.toHaveBeenCalled()
   })
 
@@ -442,7 +446,7 @@ describe('Accept judging the grid fit it lays first', () => {
     fireEvent.click(screen.getByTestId('cues-auto-accept'))
     await waitFor(() => expect(placed().length).toBeGreaterThan(0))
     expect(placed()).toEqual(expect.arrayContaining(DROPS))
-    expect(said()).toHaveTextContent('No beats to measure')
+    said('unmeasured', 'No beats to measure')
     expect(save).not.toHaveBeenCalled()
   })
 
@@ -460,7 +464,7 @@ describe('Accept judging the grid fit it lays first', () => {
     fireEvent.click(screen.getByTestId('cues-auto-accept'))
     await waitFor(() => expect(placed().length).toBeGreaterThan(0))
     expect(placed()).toEqual(expect.arrayContaining(DROPS))
-    expect(said()).toHaveTextContent('No beats to measure')
+    said('unmeasured', 'No beats to measure')
     expect(save).not.toHaveBeenCalled()
   })
 
@@ -472,7 +476,7 @@ describe('Accept judging the grid fit it lays first', () => {
     fireEvent.click(screen.getByTestId('cues-auto-accept'))
     await waitFor(() => expect(placed().length).toBeGreaterThan(0))
     expect(placed()).toEqual(expect.arrayContaining(DROPS))
-    expect(said()).toHaveTextContent('No beats to measure')
+    said('unmeasured', 'No beats to measure')
     expect(save).not.toHaveBeenCalled()
   })
 
@@ -485,7 +489,7 @@ describe('Accept judging the grid fit it lays first', () => {
     fireEvent.click(screen.getByTestId('cues-auto-accept'))
     await waitFor(() => expect(placed().length).toBeGreaterThan(0))
     expect(placed()).toEqual(expect.arrayContaining(DROPS))
-    expect(said()).toHaveTextContent('On the beats')
+    said('on', 'The grid was already on the beats. Nothing was changed')
     expect(save).not.toHaveBeenCalled()
   })
 
@@ -500,7 +504,7 @@ describe('Accept judging the grid fit it lays first', () => {
     fireEvent.click(screen.getByTestId('cues-auto-accept'))
     expect(placed()).toEqual(expect.arrayContaining(DROPS))
     expect(vi.mocked(judgeAuto).mock.calls.length).toBe(judged)
-    expect(screen.queryByTestId('cues-fit-grid-said')).toBeNull()
+    expect(tellsVerdict('cues-fit-grid')).toBe(false)
   })
 })
 
@@ -652,7 +656,7 @@ describe('Accept while it judges', () => {
     await new Promise((r) => setTimeout(r, 20))
     expect(placed()).toEqual([])
     expect(screen.getByTestId('cues-auto-review')).toBeInTheDocument()
-    expect(screen.queryByTestId('cues-fit-grid-said')).toBeNull()
+    expect(tellsVerdict('cues-fit-grid')).toBe(false)
     expect(screen.queryByTestId('cues-unsaved')).toBeNull()
   })
 
@@ -888,10 +892,9 @@ describe('Auto with suggestions on screen', () => {
     await suggest()
     await waitFor(() => expect(screen.getByTestId('cues-fit-grid')).toBeEnabled())
     fireEvent.click(screen.getByTestId('cues-fit-grid'))
-    await waitFor(() =>
-      expect(screen.getByTestId('cues-fit-grid-said')).toHaveTextContent(
-        'The adjustment does not improve it',
-      ),
+    await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('noBetter'))
+    expect(screen.getByTestId('cues-fit-grid')).toHaveAccessibleName(
+      'The adjustment does not improve it',
     )
     expect(screen.queryByTestId('cues-unsaved')).toBeNull()
     expect(save).not.toHaveBeenCalled()
@@ -971,7 +974,8 @@ describe('Accept with a fit that splits a grid of one tempo', () => {
     const verdict = await vi.mocked(judgeAuto).mock.results.at(-1)?.value
     expect(verdict?.kind === 'adjusted' && verdict.draft.grid?.zones?.length).toBeGreaterThan(0)
     expect(save).not.toHaveBeenCalled()
-    expect(screen.getByTestId('cues-fit-grid-said')).toHaveTextContent(
+    expect(toldBy('cues-fit-grid')).toBe('split')
+    expect(screen.getByTestId('cues-fit-grid')).toHaveAccessibleName(
       'The adjustment splits it into stretches',
     )
     undo()

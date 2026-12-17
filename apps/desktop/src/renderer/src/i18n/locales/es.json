@@ -1589,6 +1589,7 @@
             "measuring": "Midiendo",
             "on": "Ya cuadra",
             "adjusted": "Cuadrada, {{ms}}",
+            "adjustedBare": "Cuadrada",
             "noBetter": "No mejora",
             "tempo": "Suena a {{heard}}, no a {{bpm}}",
             "cueJump": "Movería un cue {{ms}} ms",
@@ -1601,7 +1602,8 @@
             "measuring": "Midiendo los golpes de la pista",
             "on": "La rejilla ya iba con los golpes. No se ha tocado",
             "adjusted": "Rejilla cuadrada. Iba a {{before}} ms de los golpes y ahora a {{after}} ms",
-            "adjustedNow": "Rejilla cuadrada. Ahora va a {{after}} ms de los golpes"
+            "adjustedNow": "Rejilla cuadrada. Ahora va a {{after}} ms de los golpes",
+            "adjustedBare": "Rejilla cuadrada a los golpes"
           }
         }
       },

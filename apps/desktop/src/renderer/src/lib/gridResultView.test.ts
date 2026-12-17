@@ -72,11 +72,11 @@ describe('gridResultView', () => {
 
   // The DJ needs to know the grid changed and by how much, with only the figures measured.
   it('tells an adjusted grid with how far off it read before and after', () => {
-    const adjusted = (beforeMs: number | null): GridAdjustResult => ({
+    const adjusted = (beforeMs: number | null, afterMs: number | null = 2): GridAdjustResult => ({
       kind: 'adjusted',
       draft: {} as never,
       beforeMs,
-      afterMs: 2,
+      afterMs,
     })
     expect(viewOf({ result: adjusted(18) })).toMatchObject({
       kind: 'adjusted',
@@ -88,6 +88,11 @@ describe('gridResultView', () => {
     expect(viewOf({ result: adjusted(null) })).toMatchObject({
       words: 'Cuadrada, 2 ms',
       sentence: 'Rejilla cuadrada. Ahora va a 2 ms de los golpes',
+    })
+    // A distance nobody measured is not written as a figure.
+    expect(viewOf({ result: adjusted(18, null) })).toMatchObject({
+      words: 'Cuadrada',
+      sentence: 'Rejilla cuadrada a los golpes',
     })
   })
 

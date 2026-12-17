@@ -1589,6 +1589,7 @@
             "measuring": "Mesure en cours",
             "on": "Déjà calée",
             "adjusted": "Calée, {{ms}}",
+            "adjustedBare": "Calée",
             "noBetter": "Pas mieux",
             "tempo": "Sonne à {{heard}}, pas {{bpm}}",
             "cueJump": "Bougerait un cue de {{ms}} ms",
@@ -1601,7 +1602,8 @@
             "measuring": "Mesure des temps du morceau",
             "on": "La grille était déjà sur les temps. Rien n’a été touché",
             "adjusted": "Grille calée. Elle était à {{before}} ms des temps et maintenant à {{after}} ms",
-            "adjustedNow": "Grille calée. Elle est maintenant à {{after}} ms des temps"
+            "adjustedNow": "Grille calée. Elle est maintenant à {{after}} ms des temps",
+            "adjustedBare": "Grille calée sur les temps"
           }
         }
       },
