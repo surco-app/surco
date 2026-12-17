@@ -266,6 +266,7 @@ export function Select({
               aria-disabled={o.disabled || undefined}
               aria-description={row ? row.note : o.note}
               aria-label={row?.label}
+              data-quiet-focus={row ? true : undefined}
               data-testid={`${testid}-option-${o.value}`}
               onClick={(e) => {
                 setByPointer(e.detail > 0)

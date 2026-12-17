@@ -950,6 +950,25 @@ describe('dropdown menu keyboard focus', () => {
   })
 })
 
+// A flow row draws red CALLs and coloured hot cues: on the accent fill they drowned (1.25:1 in
+// the light theme), so a drawn row takes the quiet hover surface and keeps every colour it draws.
+describe('drawn menu row keyboard focus', () => {
+  const quiet = '[data-menu] [role="option"][data-quiet-focus]:focus-visible'
+  const own = css.indexOf(`${quiet} {`)
+  const inner = css.indexOf(`${quiet} * {`)
+
+  it('lays the hover surface under the focused row instead of the accent', () => {
+    const rule = own < 0 ? '' : css.slice(own, css.indexOf('}', own))
+    expect(rule).toContain('background-color: var(--color-hover)')
+    expect(rule).toContain('color: revert-layer')
+  })
+
+  it('gives every part of the row its own colour back', () => {
+    const rule = inner < 0 ? '' : css.slice(inner, css.indexOf('}', inner))
+    expect(rule).toContain('color: revert-layer')
+  })
+})
+
 function block(open: string): string {
   const start = css.indexOf(open)
   if (start === -1) return ''

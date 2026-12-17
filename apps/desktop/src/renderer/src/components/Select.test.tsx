@@ -634,4 +634,28 @@ describe('Select entrance', () => {
     fireEvent.click(screen.getByTestId('sort'))
     expect(screen.getByTestId('sort-listbox')).toHaveAttribute('data-bare', 'false')
   })
+
+  // The accent fill of a focused option drowned the colours a drawn row carries; a plain
+  // option keeps the fill of a native menu.
+  it('marks a drawn row for the quiet focus and leaves a plain option to the accent fill', () => {
+    render(
+      <Select
+        value="drawn"
+        options={[
+          {
+            value: 'drawn',
+            label: 'Drawn',
+            row: () => ({ node: <span>Drawn</span>, label: 'Drawn' }),
+          },
+          { value: 'plain', label: 'Plain' },
+        ]}
+        onChange={() => {}}
+        label="Flow"
+        testid="flow"
+      />,
+    )
+    fireEvent.click(screen.getByTestId('flow'))
+    expect(screen.getByTestId('flow-option-drawn')).toHaveAttribute('data-quiet-focus')
+    expect(screen.getByTestId('flow-option-plain')).not.toHaveAttribute('data-quiet-focus')
+  })
 })

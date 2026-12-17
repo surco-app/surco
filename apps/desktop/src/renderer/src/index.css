@@ -1692,6 +1692,16 @@ button:hover > .process-fill {
 :is([data-menu] [role="option"], [role="menu"] [role^="menuitem"]):focus-visible * {
   color: var(--color-on-accent);
 }
+/* A row that draws in colour (a cue flow's CALLs and hot cues) drowns on the accent: it takes
+   the quiet hover surface instead, and revert-layer hands each part back the colour its own
+   utility gives it, which the rule above overrides from outside any layer. */
+[data-menu] [role="option"][data-quiet-focus]:focus-visible {
+  background-color: var(--color-hover);
+  color: revert-layer;
+}
+[data-menu] [role="option"][data-quiet-focus]:focus-visible * {
+  color: revert-layer;
+}
 
 @media (forced-colors: active) {
   input:focus-visible,
