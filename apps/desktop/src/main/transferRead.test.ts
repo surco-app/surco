@@ -423,6 +423,21 @@ describe('readTransfer', () => {
     expect(plan.added.map((t) => t.path)).toEqual(['/Users/dj/Music/ok.mp3'])
   })
 
+  // On Windows the system drive is home too: a OneDrive file that hangs is one folder, not C:.
+  it('tells only the folder of a hung OneDrive file on Windows, not all of the system drive', async () => {
+    const paths = ['C:\\Users\\dj\\OneDrive\\x.mp3', 'C:\\Users\\dj\\Music\\ok.mp3']
+    const stat = vi.fn((path: string) => (path.includes('OneDrive') ? hang() : Promise.resolve({})))
+    const deps = fakeDeps({
+      traktor: { ...traktor, ids: Object.fromEntries(paths.map((p) => [p, `traktor:${p}`])) },
+    })
+    const plan = await readTransfer(
+      { from: 'traktor', to: 'rekordbox', paths },
+      { ...deps, platform: 'win32', stat, diskBoundMs: 20 },
+    )
+    expect(plan.warnings.silentDisk).toEqual([paths[0]])
+    expect(plan.added.map((t) => t.path)).toEqual([paths[1]])
+  })
+
   // A new plan with a NAS still hung took one more thread each time the modal opened.
   it('does not ask again, in a new plan, a disk whose question still waits', async () => {
     const stat = vi.fn((path: string) =>

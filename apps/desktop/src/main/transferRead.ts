@@ -198,6 +198,8 @@ async function heldTwice(
   return twice
 }
 
+const systemDrive = () => process.env.SystemDrive?.toUpperCase() ?? 'C:'
+
 // The boot disk is not one place: a cloud folder or a share mounted under home can keep its
 // files waiting while the internal disk answers. A file that waits silences its folder and
 // below for as long as its question waits, across plans and the run, so a hung share holds
@@ -208,8 +210,9 @@ const hungHome = new Map<string, Promise<unknown>>()
 
 // A file in home or at the root names no folder of its own: silencing it would tell all home.
 function hungFolderOf(path: string): string {
-  const folder = path.slice(0, path.lastIndexOf('/'))
-  const depth = folder.split('/').filter(Boolean).length
+  const end = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
+  const folder = path.slice(0, end)
+  const depth = folder.split(/[\\/]/).filter((part) => part && !/^[A-Za-z]:$/.test(part)).length
   return depth > 2 ? folder : path
 }
 
@@ -218,7 +221,9 @@ async function askHome(
   found: () => Promise<boolean>,
   bound: number,
 ): Promise<boolean | 'timeout'> {
-  const under = [...hungHome.keys()].some((key) => path === key || path.startsWith(`${key}/`))
+  const under = [...hungHome.keys()].some(
+    (key) => path === key || path.startsWith(`${key}/`) || path.startsWith(`${key}\\`),
+  )
   if (under || hungHome.size >= 2) return 'timeout'
   const asked = found()
   const answer = await bounded(asked, bound)
@@ -256,7 +261,7 @@ export async function readTransfer(
         () => false,
       )
     const bound = deps.diskBoundMs ?? DISK_BOUND_MS
-    const boot = disk === '/'
+    const boot = disk === '/' || (deps.platform === 'win32' && disk === systemDrive())
     const answer = silentDisks.has(disk)
       ? 'timeout'
       : boot
