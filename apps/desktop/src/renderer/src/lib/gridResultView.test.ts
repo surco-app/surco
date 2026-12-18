@@ -42,13 +42,13 @@ describe('gridResultView', () => {
   })
 
   // The owner had to ask what the dot meant. The grid check already read on opening says how
-  // far off it is, so the slot says it before any press, with the figure heard.
+  // far off it is, so the button says it before any press, beside its word, with the figure heard.
   it('tells how far off the beats the grid reads before any press', () => {
     expect(viewOf({ off: 18.4 })).toMatchObject({
       kind: 'off',
       tone: 'warn',
       icon: 'dot',
-      words: '18 ms fuera',
+      words: '18 ms',
       sentence: 'La rejilla va 18 ms fuera de los golpes. Pulsa para cuadrarla',
     })
   })
