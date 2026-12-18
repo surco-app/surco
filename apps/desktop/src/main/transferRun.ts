@@ -284,6 +284,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
       known: [],
       stamps: {},
       add: true,
+      carried: true,
     }
   }
 

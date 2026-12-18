@@ -286,6 +286,14 @@ describe('createTransferRunner', () => {
     })
   })
 
+  // Llevar a takes the DJ's own audio as it is: its files, on a NAS another program reads
+  // too, keep their dates whatever program they go to.
+  it('marks every track it adds as carried, so no writer touches its file', async () => {
+    const { runner, enqueued } = setup()
+    await runner.start(plan(), 'traktor')
+    expect(enqueued[0].find((op) => op.kind === 'track')).toMatchObject({ carried: true })
+  })
+
   // With no track to write, «0 pistas» while it waits reads as nothing to take: the window
   // leads with the playlists, and after a relaunch only this event tells it how many.
   it('tells how many playlists it takes along with the tracks', async () => {

@@ -97,7 +97,13 @@ export async function applyTraktorBatch(
     if (failure === 'changed') continue
     if (failure) return { ok: false, reason: refusalOf(failure) }
     for (const warning of warnings) log.warn(warning)
-    await markNewerThanCollection(nmlPath, added)
+    const carried = new Set(
+      ops.flatMap((op) => (op.kind === 'track' && op.carried ? [op.path] : [])),
+    )
+    await markNewerThanCollection(
+      nmlPath,
+      added.filter((path) => !carried.has(path)),
+    )
     return { ok: true, wrote: true, outcomes }
   }
   // Still changing under it: the ops stay queued under the reason the watch retries on. That

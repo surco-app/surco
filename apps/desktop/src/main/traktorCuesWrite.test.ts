@@ -557,6 +557,42 @@ describe('applyTraktorBatch', () => {
     expect((await stat(audio)).mtimeMs).toBeGreaterThan((await stat(file)).mtimeMs)
   })
 
+  // Vicent, 18/12: Llevar a never changes the DJ's audio, not even its date for a cover. The
+  // files are often on a NAS rekordbox reads too, and a new date reads as a changed file.
+  it('leaves the date of a track Llevar a carries as it was', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'surco-traktorcarry-'))
+    const audio = join(dir, 'love.flac')
+    await writeFile(audio, 'audio')
+    const past = new Date(Date.now() - 3600_000)
+    await utimes(audio, past, past)
+    const file = await onDisk(
+      doc.replace(
+        '</COLLECTION></NML>',
+        '</COLLECTION><PLAYLISTS><NODE TYPE="FOLDER" NAME="$ROOT"><SUBNODES COUNT="1"><NODE TYPE="PLAYLIST" NAME="Friday"><PLAYLIST ENTRIES="0" TYPE="LIST" UUID="fri"></PLAYLIST></NODE></SUBNODES></NODE></PLAYLISTS></NML>',
+      ),
+    )
+    const track: TrackOp = {
+      id: 't1',
+      kind: 'track',
+      path: audio,
+      label: 'Love Ya',
+      facts: null,
+      meta: rekordboxMetaFrom({ ...emptyMetadata(), artist: 'Danny Gibson', title: 'Love Ya' }),
+      wanted: [{ id: 'fri', name: 'Friday' }],
+      known: [],
+      stamps: {},
+      carried: true,
+    }
+    const result = await applyTraktorBatch(file, [track], {
+      session,
+      ensureClosed: async () => true,
+      bootVolume: 'Macintosh HD',
+    })
+    expect(result).toMatchObject({ ok: true, wrote: true })
+    expect(await readFile(file, 'utf8')).toContain('FILE="love.flac"')
+    expect((await stat(audio)).mtimeMs).toBe(past.getTime())
+  })
+
   it('reads the collection again after Traktor quits, so what Traktor saved on quitting is kept and a set it changed is refused', async () => {
     const file = await onDisk(doc)
     const savedByTraktor = doc.replace('START="92674.606740"', 'START="99999.000000"')

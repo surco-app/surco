@@ -53,6 +53,8 @@ export interface TrackOp {
   known: string[]
   stamps: Record<string, number>
   add?: true
+  // Llevar a takes the DJ's own audio as it is: no writer changes its file, not even its date.
+  carried?: true
   made?: TrackMade
 }
 
