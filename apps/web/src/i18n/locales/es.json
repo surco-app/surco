@@ -1151,6 +1151,37 @@
         "shotCaption": "Auto marcar propone dónde rompe la pista, con tu flujo listo para aceptar."
       },
       {
+        "id": "llevar",
+        "group": "out",
+        "title": "Lleva tu biblioteca a otro programa",
+        "s": "Tus pistas, cues y playlists de un programa de DJ a otro, en cualquier dirección.",
+        "body": [
+          "Haz clic derecho en una playlist, una carpeta o la colección del árbol, o en varias pistas de la lista, y elige «Llevar a ›» y el programa."
+        ],
+        "steps": [
+          {
+            "lead": "Mira el plan.",
+            "text": "Surco te dice cuántas pistas ya están en el destino, cuántas son nuevas y qué playlists se crean."
+          },
+          {
+            "lead": "Pulsa Llevar.",
+            "text": "Surco hace una copia de seguridad y escribe. Si el programa de destino está abierto, espera a que lo cierres."
+          },
+          {
+            "lead": "¿No era eso?",
+            "text": "Deshacer deja el destino como estaba."
+          }
+        ],
+        "points": [
+          "Una pista que está en cinco playlists viaja una sola vez, y las playlists solo viajan si las eliges.",
+          "Los cues que la pista ya tenía en el destino se sustituyen por los del origen, y caen en el golpe aunque cada programa lea el audio con su propio desfase.",
+          "Lo que no cabe se queda fuera con un aviso, como los CALL fuera de rekordbox, la H en Traktor o una pista en un disco que no responde.",
+          "Las listas inteligentes y el historial no viajan. En Engine DJ, una pista nueva recibe sus cues cuando la llevas otra vez después de analizarla."
+        ],
+        "shot": "llevar-es.webp",
+        "shotCaption": "El plan antes de llevar una playlist de rekordbox a Traktor."
+      },
+      {
         "id": "tracklist",
         "group": "out",
         "title": "Pega el tracklist de tu sesión",

@@ -1151,6 +1151,37 @@
         "shotCaption": "Marcar automático sugere onde a faixa explode, com o seu fluxo pronto para aceitar."
       },
       {
+        "id": "llevar",
+        "group": "out",
+        "title": "Leve sua biblioteca para outro programa",
+        "s": "Suas faixas, cues e playlists de um programa de DJ para outro, em qualquer direção.",
+        "body": [
+          "Clique com o botão direito numa playlist, numa pasta ou na coleção da árvore, ou em várias faixas da lista, e escolha «Levar para ›» e o programa."
+        ],
+        "steps": [
+          {
+            "lead": "Veja o plano.",
+            "text": "O Surco diz quantas faixas o destino já tem, quantas são novas e quais playlists ele cria."
+          },
+          {
+            "lead": "Clique em Levar.",
+            "text": "O Surco faz um backup e escreve. Se o programa de destino estiver aberto, ele espera você fechar."
+          },
+          {
+            "lead": "Não era isso?",
+            "text": "Desfazer deixa o destino como estava."
+          }
+        ],
+        "points": [
+          "Uma faixa que está em cinco playlists viaja uma vez só, e as playlists só viajam se você escolher.",
+          "Os cues que a faixa já tinha no destino são substituídos pelos da origem, e caem na batida mesmo que cada programa leia o áudio com seu próprio atraso.",
+          "O que não cabe fica de fora com um aviso, como os CALL fora do rekordbox, o H no Traktor ou uma faixa num disco que não responde.",
+          "Listas inteligentes e histórico não viajam. No Engine DJ, uma faixa nova recebe os cues quando você a leva de novo depois de analisá-la."
+        ],
+        "shot": "llevar-pt-BR.webp",
+        "shotCaption": "O plano antes de levar uma playlist do rekordbox para o Traktor."
+      },
+      {
         "id": "tracklist",
         "group": "out",
         "title": "Cole a tracklist do seu set",

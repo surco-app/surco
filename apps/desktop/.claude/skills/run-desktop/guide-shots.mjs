@@ -318,6 +318,20 @@ export const LIBRARY_SCENES = {
     },
     after: close,
   },
+  // Shot on the plan and closed before Llevar, so Traktor's collection is only read.
+  llevar: {
+    run: async (_app, page) => {
+      await page
+        .locator('[data-testid^="source-node-"]', { hasText: /^MATCHING$/ })
+        .first()
+        .click({ button: 'right' })
+      await page.hover('[data-testid="source-tree-take-to"]')
+      await page.click('[data-testid="source-tree-take-to-traktor"]')
+      await page.locator('[data-testid="transfer-summary"]').waitFor({ timeout: 120000 })
+      await wait(page, 4000)
+    },
+    after: close,
+  },
   revisar: {
     run: async (_app, page) => {
       await page.click('[data-testid="toolbar-review"]')

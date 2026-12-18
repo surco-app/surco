@@ -1151,6 +1151,37 @@
         "shotCaption": "Segna in automatico propone dove parte il brano, con il tuo flusso pronto da accettare."
       },
       {
+        "id": "llevar",
+        "group": "out",
+        "title": "Porta la tua libreria in un altro programma",
+        "s": "I tuoi brani, cue e playlist da un programma DJ a un altro, in entrambe le direzioni.",
+        "body": [
+          "Fai clic destro su una playlist, una cartella o la collezione nell'albero, o su più brani della lista, e scegli «Porta in ›» e il programma."
+        ],
+        "steps": [
+          {
+            "lead": "Guarda il piano.",
+            "text": "Surco ti dice quanti brani ha già la destinazione, quanti sono nuovi e quali playlist crea."
+          },
+          {
+            "lead": "Premi Porta.",
+            "text": "Surco fa una copia di sicurezza e scrive. Se il programma di destinazione è aperto, aspetta che tu lo chiuda."
+          },
+          {
+            "lead": "Non era questo?",
+            "text": "Annulla lascia la destinazione com'era."
+          }
+        ],
+        "points": [
+          "Un brano che sta in cinque playlist viaggia una volta sola, e le playlist viaggiano solo se le scegli.",
+          "I cue che il brano aveva già nella destinazione vengono sostituiti da quelli dell'origine, e cadono sul battito anche se ogni programma legge l'audio con il suo sfasamento.",
+          "Quello che non ci sta resta fuori con un avviso, come i CALL fuori da rekordbox, la H in Traktor o un brano su un disco che non risponde.",
+          "Le liste intelligenti e la cronologia non viaggiano. In Engine DJ, un brano nuovo riceve i cue quando lo porti di nuovo dopo averlo analizzato."
+        ],
+        "shot": "llevar-it.webp",
+        "shotCaption": "Il piano prima di portare una playlist di rekordbox in Traktor."
+      },
+      {
         "id": "tracklist",
         "group": "out",
         "title": "Incolla la tracklist del tuo set",
