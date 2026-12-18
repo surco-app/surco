@@ -3679,9 +3679,10 @@ inglés, 150 en catalán, 143 en alemán, 158 en francés, 136 en italiano, 150 
 japonés, `FLOW_PICKER_WHOLE`), y nunca menos de 52 px, que dejan ver la flecha y un par de letras.
 A 393 px le quedan 108 en castellano, 126 en inglés, 54 en catalán, 86 en alemán, 123 en francés,
 116 en italiano, 90 en portugués y 109 en japonés; a 438 px, la de una ventana de 1.440 px, 150,
-140, 99, 131, 158, 136, 135 y 154. La línea nunca mide más que la cabecera, así que el botón
-invisible que pliega la sección sigue en su misma fila (`FLOW_LINE`); antes bajaba a una tercera
-fila y la onda quedaba 8 px más abajo a 1.280 px, y a 1.440 px en catalán, alemán y japonés. Por
+140, 99, 131, 158, 136, 135 y 154. El botón invisible que pliega la sección comparte
+la línea de estos controles, que nunca se parte (`section-header-status`, `SectionHeader.tsx`),
+así que donde la llenan mide 0 px y no ocupa fila; antes iba en la fila del título, que sí se
+parte, y bajaba a una tercera fila y la onda quedaba 8 px más abajo a 1.280 px, y a 1.440 px en catalán, alemán y japonés. Por
 debajo de 393 px, donde no cabe ni así, la línea se parte en dos en vez de salirse del panel: el
 flujo y «Auto marcar» comparten fila, el selector cediendo, y «Cuadrar» pasa a la siguiente
 (`FLOW_PAIR`, desde 245 a 299 px según el idioma); a 1.180 px el alemán usaba tres. Más estrecho,

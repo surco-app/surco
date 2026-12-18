@@ -166,7 +166,9 @@ describe('the flow picker keeps one width in each language that its folded line 
   // own. It wraps when the line's width before shrinking, the picker as wide as its longest name,
   // is more than the header leaves; then it took a third row 12 px high plus the gap and the wave
   // sat 8.2 px lower, at every header up to where the picker no longer gives way (1,440 in ca, de
-  // and ja). Held to the header's width, the line always leaves the fold button its zero.
+  // and ja). This sums the line's width only: the compiled app showed it is not how Chromium
+  // wraps that button, which SectionHeader now keeps out of the wrapping row altogether
+  // (SectionHeader.test.tsx, section-header-status).
   const LEAD_GAP = 12
   const FOLD_MARGIN = -12
   const clamped = (cls: string, wanted: number, room: number) =>

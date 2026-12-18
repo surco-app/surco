@@ -103,6 +103,35 @@ describe('SectionHeader folded row', () => {
     expect(row).toContainElement(screen.getByTestId('section-maximize'))
   })
 
+  // The rest of the row folds the section for a pointer through a button with no width of its
+  // own. Laid in the title's wrapping row it dropped to a row of its own, 12 px high, whenever
+  // the state control filled the header, and pushed the folded cue section's wave 8 px down.
+  // It sits beside the state control in a line that never wraps, so where the control fills
+  // the row it is simply 0 px wide, and where there is room it takes it, still folding. The
+  // line starts from the state's own width (grow, not flex-1, whose basis of 0 put the state
+  // on the title's line however little room it had there).
+  it('keeps the fold area on the state control’s line, out of the title’s wrapping row', () => {
+    const onToggle = vi.fn()
+    header({
+      onToggle,
+      statusAction: <span data-testid="state">a long flow name</span>,
+    })
+    const line = screen.getByTestId('section-header-status')
+    const fold = screen.getByTestId('section-header-fold')
+    expect(line.parentElement).toBe(screen.getByTestId('section-header-lead'))
+    expect(line).toContainElement(screen.getByTestId('state'))
+    expect(line).toContainElement(fold)
+    expect(line).toHaveClass('flex', 'min-w-0', 'grow', 'flex-nowrap')
+    expect(line).not.toHaveClass('flex-wrap')
+    expect(line).not.toHaveClass('flex-1')
+    expect(fold).toHaveClass('min-w-0', 'flex-1')
+    expect(fold.className).not.toMatch(/(^|\s)-?m[lx]-/)
+    expect(fold).toHaveAttribute('aria-hidden', 'true')
+    expect(fold).toHaveAttribute('tabindex', '-1')
+    fireEvent.click(fold)
+    expect(onToggle).toHaveBeenCalledTimes(1)
+  })
+
   it('says whether a section is maximized by its name alone, not also as a pressed state', () => {
     header({ maximizable: true, sectionId: 'cues' })
     expect(screen.getByTestId('section-maximize')).not.toHaveAttribute('aria-pressed')
