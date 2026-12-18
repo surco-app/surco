@@ -171,7 +171,11 @@ function renderDecks(
     covers,
     rows,
     overlayOpen = false,
+    stacked,
+    onToggleStacked,
   }: {
+    stacked?: boolean
+    onToggleStacked?: () => void
     onSave?: (track: CollectionTrack) => void
     strict?: boolean
     edit?: { a?: () => void; b?: () => void }
@@ -193,6 +197,8 @@ function renderDecks(
             covers={covers}
             rows={rows}
             overlayOpen={overlayOpen}
+            stacked={stacked}
+            onToggleStacked={onToggleStacked}
           />
         </Profiler>
       </QueryClientProvider>
@@ -2909,6 +2915,66 @@ describe('the decks in a short window', () => {
     resizeTo(1000)
     expect(screen.getByTestId('mix-decks')).not.toHaveAttribute('data-compact')
     expect(screen.getByTestId('mix-lanes')).toHaveStyle({ gridTemplateRows: '88px 88px' })
+  })
+
+  // The DJ who hides the stacked waves gets their 176 px back for the list, on a tall window
+  // too; each deck keeps its own big wave, so no wave is lost.
+  it('hides the stacked lanes when the setting is off, and keeps each deck wave', () => {
+    renderDecks(mixOf(), { stacked: false })
+    expect(screen.queryByTestId('mix-lanes')).toBeNull()
+    for (const letter of ['a', 'b'] as const) {
+      expect(deck(letter).getByTestId('cue-wave')).toBeInTheDocument()
+    }
+  })
+
+  it('draws the stacked lanes when the setting is missing', () => {
+    renderDecks(mixOf())
+    expect(screen.getByTestId('mix-lanes')).toBeInTheDocument()
+  })
+
+  it('reserves the same room as the real decks when the lanes are hidden by the setting', () => {
+    renderDecks(mixOf(), { stacked: false })
+    const real = screen.getByTestId('mix-deck-row').style.gridTemplateRows
+    cleanup()
+    render(<PlayerDecksPlaceholder stacked={false} />)
+    expect(screen.queryByTestId('player-decks-placeholder-lanes')).toBeNull()
+    expect(screen.getByTestId('player-decks-placeholder-deck').style.gridTemplateRows).toBe(real)
+  })
+
+  it('still draws the placeholder lanes while the setting is missing', () => {
+    render(<PlayerDecksPlaceholder />)
+    expect(screen.getByTestId('player-decks-placeholder-lanes')).toBeInTheDocument()
+  })
+
+  // Hiding the lanes is a choice made on the decks themselves, where the DJ sees the lanes.
+  it('toggles the stacked waves from a right click on the decks', () => {
+    const onToggleStacked = vi.fn()
+    renderDecks(mixOf(), { stacked: true, onToggleStacked })
+    fireEvent.contextMenu(screen.getByTestId('mix-bar'))
+    const item = screen.getByTestId('view-menu-stacked-waves')
+    expect(item).toHaveAttribute('aria-checked', 'true')
+    expect(item).toHaveTextContent('Stacked waves')
+    fireEvent.click(item)
+    expect(onToggleStacked).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves the right click to what already uses it inside the decks', () => {
+    renderDecks(mixOf(), { stacked: true, onToggleStacked: vi.fn() })
+    const wave = deck('a').getByTestId('cue-wave')
+    fireEvent.contextMenu(wave)
+    expect(screen.queryByTestId('view-menu-stacked-waves')).toBeNull()
+  })
+
+  it('keeps the checkbox active on a short window, where the lanes stay hidden', () => {
+    windowHeight(620)
+    const onToggleStacked = vi.fn()
+    renderDecks(mixOf(), { stacked: true, onToggleStacked })
+    expect(screen.queryByTestId('mix-lanes')).toBeNull()
+    fireEvent.contextMenu(screen.getByTestId('mix-bar'))
+    const item = screen.getByTestId('view-menu-stacked-waves')
+    expect(item).not.toHaveAttribute('aria-disabled')
+    fireEvent.click(item)
+    expect(onToggleStacked).toHaveBeenCalledTimes(1)
   })
 
   // The first time the player opens, the decks' chunk can still be on its way. What stands in

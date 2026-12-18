@@ -659,6 +659,7 @@
     "toggleLanguage": "Switch language",
     "toggleTheme": "Switch theme (system / light / dark)",
     "toggleListWaves": "Show or hide the list waveforms",
+    "toggleStackedWaves": "Show or hide the stacked waves",
     "toggleListPositions": "Show or hide the numbers",
     "toggleRailNames": "Show or hide the source names",
     "toggleSidebar": "Show or hide the sidebar",
@@ -4184,6 +4185,7 @@
   "view": {
     "menu": "List view",
     "listWaves": "Show Waveforms",
+    "stackedWaves": "Stacked waves",
     "listPositions": "Show Numbers",
     "railNames": "Show Names",
     "sidebar": "Show Sidebar",

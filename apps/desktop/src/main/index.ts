@@ -1543,6 +1543,7 @@ function buildAppMenu(win: BrowserWindow): void {
     windows: process.platform === 'win32',
     view: {
       listWaves: getSettings().showListWaves,
+      stackedWaves: getSettings().showStackedWaves ?? true,
       listPositions: getSettings().showListPositions,
       railNames: getSettings().showRailNames,
       sidebar: getSettings().showSidebar,

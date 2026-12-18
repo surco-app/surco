@@ -659,6 +659,7 @@
     "toggleLanguage": "Cambia lingua",
     "toggleTheme": "Cambia tema (sistema / chiaro / scuro)",
     "toggleListWaves": "Mostra o nascondi le forme d'onda nell'elenco",
+    "toggleStackedWaves": "Mostra o nascondi le onde in pila",
     "toggleListPositions": "Mostra o nascondi i numeri",
     "toggleRailNames": "Mostra o nascondi i nomi delle sorgenti",
     "toggleSidebar": "Mostra o nascondi la barra laterale",
@@ -4184,6 +4185,7 @@
   "view": {
     "menu": "Vista dell'elenco",
     "listWaves": "Mostra forme d'onda",
+    "stackedWaves": "Onde in pila",
     "listPositions": "Mostra numeri",
     "railNames": "Mostra nomi",
     "sidebar": "Mostra barra laterale",

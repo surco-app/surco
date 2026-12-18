@@ -30,6 +30,7 @@ interface MenuStrings {
   activity: string
   backups: string
   listWaves: string
+  stackedWaves: string
   listPositions: string
   railNames: string
   sidebar: string
@@ -146,6 +147,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     activity: 'Actividad',
     backups: 'Copias',
     listWaves: 'Mostrar ondas en la lista',
+    stackedWaves: 'Ondas apiladas',
     listPositions: 'Mostrar números',
     railNames: 'Mostrar nombres de las fuentes',
     sidebar: 'Mostrar barra lateral',
@@ -273,6 +275,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     activity: 'Activity',
     backups: 'Backups',
     listWaves: 'Show Waveforms in List',
+    stackedWaves: 'Stacked Waves',
     listPositions: 'Show Numbers',
     railNames: 'Show Source Names',
     sidebar: 'Show Sidebar',
@@ -400,6 +403,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     activity: 'Aktivität',
     backups: 'Backups',
     listWaves: 'Wellenformen in der Liste zeigen',
+    stackedWaves: 'Gestapelte Wellenformen',
     listPositions: 'Nummern zeigen',
     railNames: 'Quellennamen zeigen',
     sidebar: 'Seitenleiste zeigen',
@@ -529,6 +533,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     activity: 'Activité',
     backups: 'Sauvegardes',
     listWaves: 'Afficher les formes d’onde dans la liste',
+    stackedWaves: 'Afficher les ondes empilées',
     listPositions: 'Afficher les numéros',
     railNames: 'Afficher le nom des sources',
     sidebar: 'Afficher la barre latérale',
@@ -659,6 +664,7 @@ const strings: Record<MenuLang, MenuStrings> = {
     activity: 'Atividade',
     backups: 'Cópias',
     listWaves: 'Mostrar ondas na lista',
+    stackedWaves: 'Ondas empilhadas',
     listPositions: 'Mostrar números',
     railNames: 'Mostrar nomes das fontes',
     sidebar: 'Mostrar barra lateral',

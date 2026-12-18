@@ -659,6 +659,7 @@
     "toggleLanguage": "Canviar l'idioma",
     "toggleTheme": "Canviar el tema (sistema / clar / fosc)",
     "toggleListWaves": "Mostrar o amagar les ones de la llista",
+    "toggleStackedWaves": "Mostrar o amagar les ones apilades",
     "toggleListPositions": "Mostrar o amagar els números",
     "toggleRailNames": "Mostrar o amagar els noms de les fonts",
     "toggleSidebar": "Mostrar o amagar la barra lateral",
@@ -4184,6 +4185,7 @@
   "view": {
     "menu": "Visualització de la llista",
     "listWaves": "Mostrar les ones",
+    "stackedWaves": "Ones apilades",
     "listPositions": "Mostrar els números",
     "railNames": "Mostrar els noms",
     "sidebar": "Mostrar la barra lateral",

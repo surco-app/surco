@@ -659,6 +659,7 @@
     "toggleLanguage": "Sprache wechseln",
     "toggleTheme": "Design wechseln (System / Hell / Dunkel)",
     "toggleListWaves": "Wellenformen der Liste ein- oder ausblenden",
+    "toggleStackedWaves": "Gestapelte Wellenformen ein- oder ausblenden",
     "toggleListPositions": "Nummern ein- oder ausblenden",
     "toggleRailNames": "Quellennamen ein- oder ausblenden",
     "toggleSidebar": "Seitenleiste ein- oder ausblenden",
@@ -4184,6 +4185,7 @@
   "view": {
     "menu": "Listenansicht",
     "listWaves": "Wellenformen zeigen",
+    "stackedWaves": "Gestapelte Wellenformen",
     "listPositions": "Nummern zeigen",
     "railNames": "Namen zeigen",
     "sidebar": "Seitenleiste zeigen",

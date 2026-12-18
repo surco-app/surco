@@ -1017,6 +1017,7 @@ export default function App(): React.JSX.Element {
     matchingDismissed,
     suggestionsOpen,
     showListWaves,
+    showStackedWaves,
     toReviewShown,
   } = viewPrefsOf(settings)
   // Refs so the prefetch callback can stay stable (memoized rows depend on it)
@@ -6712,6 +6713,9 @@ export default function App(): React.JSX.Element {
     saveSettings({ theme: order[(order.indexOf(current) + 1) % order.length] })
   })
   const toggleListWaves = useStableCallback(() => saveSettings({ showListWaves: !showListWaves }))
+  const toggleStackedWaves = useStableCallback(() =>
+    saveSettings({ showStackedWaves: !showStackedWaves }),
+  )
   const toggleListPositions = useStableCallback(() =>
     saveSettings({ showListPositions: !showListPositions }),
   )
@@ -6988,6 +6992,7 @@ export default function App(): React.JSX.Element {
       toggleLanguage: () => void i18n.changeLanguage(nextLocale(i18n.language)),
       toggleTheme,
       toggleListWaves,
+      toggleStackedWaves,
       toggleListPositions,
       toggleRailNames,
       toggleSidebar,
@@ -7421,7 +7426,7 @@ export default function App(): React.JSX.Element {
                 />
               </div>
               {inPlayer && (
-                <Suspense fallback={<PlayerDecksPlaceholder />}>
+                <Suspense fallback={<PlayerDecksPlaceholder stacked={showStackedWaves} />}>
                   <PlayerDecks
                     mix={mix}
                     onSave={savePlayerPair}
@@ -7431,6 +7436,8 @@ export default function App(): React.JSX.Element {
                     loadKeys={deckLoadKeys}
                     deckKeys={deckKeys}
                     overlayOpen={overlayOpen}
+                    stacked={showStackedWaves}
+                    onToggleStacked={toggleStackedWaves}
                   />
                 </Suspense>
               )}

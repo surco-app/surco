@@ -659,6 +659,7 @@
     "toggleLanguage": "Changer de langue",
     "toggleTheme": "Changer de thème (système / clair / sombre)",
     "toggleListWaves": "Afficher ou masquer les formes d’onde de la liste",
+    "toggleStackedWaves": "Afficher ou masquer les ondes empilées",
     "toggleListPositions": "Afficher ou masquer les numéros",
     "toggleRailNames": "Afficher ou masquer le nom des sources",
     "toggleSidebar": "Afficher ou masquer la barre latérale",
@@ -4184,6 +4185,7 @@
   "view": {
     "menu": "Vue de la liste",
     "listWaves": "Afficher les formes d’onde",
+    "stackedWaves": "Ondes empilées",
     "listPositions": "Afficher les numéros",
     "railNames": "Afficher les noms",
     "sidebar": "Afficher la barre latérale",
