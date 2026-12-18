@@ -1593,25 +1593,6 @@
         "pinHint": "Fissa il beat più vicino alla testina (G). Con ⇧, esattamente sulla testina",
         "window": "{{time}}, griglia {{ms}}",
         "result": {
-          "words": {
-            "off": "{{ms}} ms",
-            "measuring": "Misurazione",
-            "on": "Già allineata",
-            "adjusted": "Allineata, {{ms}}",
-            "adjustedBare": "Allineata",
-            "noBetter": "Non migliora",
-            "tempo": "Suona a {{heard}}, non {{bpm}}",
-            "cueJump": "Sposterebbe cue {{ms}} ms",
-            "split": "Richiede tratti",
-            "unmeasured": "Nessun beat",
-            "otherAudio": "Altro audio",
-            "fixed": "Si cambia in {{program}}",
-            "notYet": "Non ancora possibile",
-            "provisional": "Non analizzato",
-            "draft": "Salva o scarta",
-            "varying": "Più tempi",
-            "offTempo": "Altro tempo"
-          },
           "sentence": {
             "off": "La griglia è a {{ms}} ms dai beat. Premi per allinearla",
             "measuring": "Misurazione dei beat del brano",

@@ -1593,25 +1593,6 @@
         "pinHint": "Pin the beat nearest the playhead (G). With ⇧, right at the playhead",
         "window": "{{time}}, grid {{ms}}",
         "result": {
-          "words": {
-            "off": "{{ms}} ms",
-            "measuring": "Measuring",
-            "on": "Already on",
-            "adjusted": "Aligned, {{ms}}",
-            "adjustedBare": "Aligned",
-            "noBetter": "No better",
-            "tempo": "Sounds {{heard}}, not {{bpm}}",
-            "cueJump": "Would move a cue {{ms}} ms",
-            "split": "Needs stretches",
-            "unmeasured": "No beats",
-            "otherAudio": "Other audio",
-            "fixed": "Change it in {{program}}",
-            "notYet": "Not yet possible",
-            "provisional": "Not analysed",
-            "draft": "Save or discard",
-            "varying": "Several tempos",
-            "offTempo": "Other tempo"
-          },
           "sentence": {
             "off": "The grid is {{ms}} ms off the beats. Press to align it",
             "measuring": "Measuring the track's beats",

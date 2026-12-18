@@ -1593,25 +1593,6 @@
         "pinHint": "再生位置に最も近い拍に固定 (G)。⇧ で再生位置ちょうどに",
         "window": "{{time}}、グリッド {{ms}}",
         "result": {
-          "words": {
-            "off": "{{ms}} ms",
-            "measuring": "測定中",
-            "on": "もう合っている",
-            "adjusted": "合わせた、{{ms}}",
-            "adjustedBare": "合わせた",
-            "noBetter": "良くならない",
-            "tempo": "鳴りは{{heard}}、表記は{{bpm}}",
-            "cueJump": "キューが {{ms}} ms 動く",
-            "split": "区間が必要",
-            "unmeasured": "拍なし",
-            "otherAudio": "別の音声",
-            "fixed": "{{program}}で変更",
-            "notYet": "まだできない",
-            "provisional": "未解析",
-            "draft": "保存か破棄",
-            "varying": "複数のテンポ",
-            "offTempo": "テンポ違い"
-          },
           "sentence": {
             "off": "グリッドが拍から {{ms}} ms ずれています。押すと合わせます",
             "measuring": "トラックの拍を測定中",

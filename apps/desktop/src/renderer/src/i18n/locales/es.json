@@ -1593,25 +1593,6 @@
         "pinHint": "Clavar el golpe más cercano al cabezal (G). Con ⇧, justo en el cabezal",
         "window": "{{time}}, rejilla {{ms}}",
         "result": {
-          "words": {
-            "off": "{{ms}} ms",
-            "measuring": "Midiendo",
-            "on": "Ya cuadra",
-            "adjusted": "Cuadrada, {{ms}}",
-            "adjustedBare": "Cuadrada",
-            "noBetter": "No mejora",
-            "tempo": "Suena a {{heard}}, no a {{bpm}}",
-            "cueJump": "Movería un cue {{ms}} ms",
-            "split": "Pide tramos",
-            "unmeasured": "Sin golpes",
-            "otherAudio": "Otro audio",
-            "fixed": "Se cambia en {{program}}",
-            "notYet": "Aún no se puede",
-            "provisional": "Sin analizar",
-            "draft": "Guarda o descarta",
-            "varying": "Varios tempos",
-            "offTempo": "Otro tempo"
-          },
           "sentence": {
             "off": "La rejilla va {{ms}} ms fuera de los golpes. Pulsa para cuadrarla",
             "measuring": "Midiendo los golpes de la pista",

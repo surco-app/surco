@@ -29,6 +29,12 @@ const review = (reason: Extract<GridAdjustResult, { kind: 'review' }>['reason'])
 })
 
 describe('gridResultView', () => {
+  // The button tells its state by the icon alone, so the view carries no words to show beside it.
+  it('carries no words, only the sentence', () => {
+    for (const over of [{}, { result: { kind: 'fine' as const } }, { off: 18.4 }])
+      expect('words' in viewOf(over)).toBe(false)
+  })
+
   // The slot stays on screen with nothing in it: the button beside it is the whole message,
   // and its sentence says what a press does.
   it('says nothing in the slot at rest, while the button still says what it does', () => {
@@ -36,7 +42,6 @@ describe('gridResultView', () => {
       kind: 'idle',
       tone: 'muted',
       icon: 'grid',
-      words: '',
       sentence: i18n.getFixedT('es')('editor.cues.grid.autoHint'),
     })
   })
@@ -48,7 +53,6 @@ describe('gridResultView', () => {
       kind: 'off',
       tone: 'warn',
       icon: 'dot',
-      words: '18 ms',
       sentence: 'La rejilla va 18 ms fuera de los golpes. Pulsa para cuadrarla',
     })
   })
@@ -61,10 +65,8 @@ describe('gridResultView', () => {
       kind: 'offTempo',
       tone: 'warn',
       icon: 'notEqual',
-      words: 'Otro tempo',
       sentence: 'El BPM de la rejilla no encaja con el audio',
     })
-    expect(viewOf({ off: 'tempo' }, 'en').words).toBe('Other tempo')
     expect(
       viewOf({ off: 'tempo', ...review({ kind: 'noBetter', beforeMs: 1, afterMs: 1 }) }).kind,
     ).toBe('noBetter')
@@ -77,7 +79,6 @@ describe('gridResultView', () => {
       kind: 'measuring',
       tone: 'faint',
       icon: 'working',
-      words: 'Midiendo',
       sentence: 'Midiendo los golpes de la pista',
     })
   })
@@ -88,7 +89,6 @@ describe('gridResultView', () => {
       kind: 'on',
       tone: 'good',
       icon: 'check',
-      words: 'Ya cuadra',
       sentence: 'La rejilla ya iba con los golpes. No se ha tocado',
     })
   })
@@ -105,16 +105,13 @@ describe('gridResultView', () => {
       kind: 'adjusted',
       tone: 'accent',
       icon: 'check',
-      words: 'Cuadrada, 18 → 2 ms',
       sentence: 'Rejilla cuadrada. Iba a 18 ms de los golpes y ahora a 2 ms',
     })
     expect(viewOf({ result: adjusted(null) })).toMatchObject({
-      words: 'Cuadrada, 2 ms',
       sentence: 'Rejilla cuadrada. Ahora va a 2 ms de los golpes',
     })
     // A distance nobody measured is not written as a figure.
     expect(viewOf({ result: adjusted(18, null) })).toMatchObject({
-      words: 'Cuadrada',
       sentence: 'Rejilla cuadrada a los golpes',
     })
   })
@@ -129,7 +126,6 @@ describe('gridResultView', () => {
       kind: 'unsaved',
       tone: 'warn',
       icon: 'dot',
-      words: 'Sin guardar',
       sentence: failed,
     })
     expect(viewOf({ result: adjusted }).kind).toBe('adjusted')
@@ -143,7 +139,6 @@ describe('gridResultView', () => {
       kind: 'noBetter',
       tone: 'faint',
       icon: 'equal',
-      words: 'No mejora',
       sentence: 'Cuadrarla no la mejora',
     })
   })
@@ -155,10 +150,8 @@ describe('gridResultView', () => {
       kind: 'tempo',
       tone: 'warn',
       icon: 'notEqual',
-      words: 'Suena a 138, no a 146,2',
       sentence: 'Surco oye 138 BPM y rekordbox dice 146,2',
     })
-    expect(viewOf(tempo, 'en').words).toBe('Sounds 138, not 146.2')
   })
 
   it('tells a fit that would move a cue, with how far', () => {
@@ -166,7 +159,6 @@ describe('gridResultView', () => {
       kind: 'cueJump',
       tone: 'warn',
       icon: 'cue',
-      words: 'Movería un cue 40 ms',
       sentence: 'Un cue se movería 40 ms',
     })
   })
@@ -176,7 +168,6 @@ describe('gridResultView', () => {
       kind: 'split',
       tone: 'warn',
       icon: 'split',
-      words: 'Pide tramos',
       sentence: 'Cuadrarla la parte en tramos',
     })
   })
@@ -187,7 +178,6 @@ describe('gridResultView', () => {
       kind: 'unmeasured',
       tone: 'faint',
       icon: 'ring',
-      words: 'Sin golpes',
       sentence: 'Sin golpes que medir',
     })
   })
@@ -201,7 +191,6 @@ describe('gridResultView', () => {
       kind: 'otherAudio',
       tone: 'warn',
       icon: 'other',
-      words: 'Otro audio',
       sentence: 'rekordbox analizó otro audio. Vuelve a analizarla allí.',
     })
   })
@@ -216,13 +205,13 @@ describe('gridResultView', () => {
   // An off button with an empty slot left the reason to a tooltip nobody hovers. Each reason
   // the editor turns Cuadrar off for is told beside it, quiet, as the sketch's «Bloqueada».
   it.each([
-    ['fixed', 'editor.cues.grid.serato', 'serato:/m/a.mp3', 'Se cambia en Serato'],
-    ['fixed', 'editor.cues.grid.virtualdj', 'virtualdj:/m/a.mp3', 'Se cambia en VirtualDJ'],
-    ['notYet', 'editor.cues.grid.unmeasured', REKORDBOX, 'Aún no se puede'],
-    ['provisional', 'editor.cues.grid.provisional', REKORDBOX, 'Sin analizar'],
-    ['draft', 'editor.cues.grid.surcoDraft', REKORDBOX, 'Guarda o descarta'],
-    ['varying', 'editor.cues.grid.varying', REKORDBOX, 'Varios tempos'],
-  ] as const)('tells why Cuadrar is off, %s, beside it', (kind, gate, contentId, words) => {
+    ['fixed', 'editor.cues.grid.serato', 'serato:/m/a.mp3', 'Serato'],
+    ['fixed', 'editor.cues.grid.virtualdj', 'virtualdj:/m/a.mp3', 'VirtualDJ'],
+    ['notYet', 'editor.cues.grid.unmeasured', REKORDBOX, 'rekordbox'],
+    ['provisional', 'editor.cues.grid.provisional', REKORDBOX, 'rekordbox'],
+    ['draft', 'editor.cues.grid.surcoDraft', REKORDBOX, 'rekordbox'],
+    ['varying', 'editor.cues.grid.varying', REKORDBOX, 'rekordbox'],
+  ] as const)('tells why Cuadrar is off, %s, in the tooltip', (kind, gate, contentId, program) => {
     const tr = i18n.getFixedT('es')
     expect(
       viewOf({ gate, measuring: true, off: 18, result: { kind: 'fine' } }, 'es', contentId),
@@ -230,10 +219,7 @@ describe('gridResultView', () => {
       kind,
       tone: 'faint',
       icon: 'lock',
-      words,
-      sentence: tr(gate, {
-        program: contentId === REKORDBOX ? 'rekordbox' : words.split(' ').at(-1),
-      }),
+      sentence: tr(gate, { program }),
     })
   })
 
@@ -241,7 +227,6 @@ describe('gridResultView', () => {
   it('tells a track with no kicks before any press, as the judgement tells it after one', () => {
     expect(viewOf({ noKicks: true, off: 18 })).toMatchObject({
       kind: 'unmeasured',
-      words: 'Sin golpes',
       sentence: 'Sin golpes que medir',
     })
   })
