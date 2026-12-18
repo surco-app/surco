@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import Database from 'better-sqlite3-multiple-ciphers'
 import log from 'electron-log/main'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RekordboxPlaylistEdit, SourceNode } from '../shared/types'
 import { ENGINE_3_SCHEMA } from './engine3Fixture'
 import { applyEngineCuesBatch } from './engineCuesWrite'
@@ -15,6 +15,7 @@ import type { EditOp } from './rekordboxQueueOps'
 
 vi.mock('./engineProcess', () => ({ isEngineDjRunning: vi.fn(async () => false) }))
 beforeEach(() => vi.mocked(isEngineDjRunning).mockResolvedValue(false))
+afterEach(() => vi.useRealTimers())
 
 const deps = () => ({
   ensureClosed: vi.fn(async () => true),
@@ -625,5 +626,19 @@ describe('Engine DJ playlist edits', () => {
     )
     expect(result).toEqual({ ok: false, reason: 'rekordbox-running' })
     expect(readFileSync(dbFile(dir)).equals(before)).toBe(true)
+  })
+
+  it('stamps a new Engine playlist with UTC time, as Engine itself does', async () => {
+    const dir = await library(true)
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-18T23:30:00Z'))
+    await applyEngineCuesBatch(
+      dir,
+      [op({ kind: 'create', parentId: 'root', name: 'Session', folder: false })],
+      deps(),
+    )
+    expect(raw(dir, "SELECT lastEditTime FROM Playlist WHERE title = 'Session'")).toEqual([
+      { lastEditTime: '2026-12-18 23:30:00' },
+    ])
   })
 })
