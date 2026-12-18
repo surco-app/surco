@@ -383,6 +383,42 @@ describe('Engine DJ playlist edits', () => {
     ])
   })
 
+  it('deletes a smart list inside a folder and hands its place to the one before it there', async () => {
+    const dir = await library(true)
+    smartLists(dir, [
+      { uuid: 'a', parent: 'Bases;2K;', nextUuid: 'b' },
+      { uuid: 'b', parent: 'Bases;2K;', nextUuid: 'c' },
+      { uuid: 'c', parent: 'Bases;2K;' },
+      { uuid: 'top', parent: '', nextUuid: 'b' },
+    ])
+    const result = await applyEngineCuesBatch(
+      dir,
+      [op({ kind: 'delete', playlistId: 'engine-smart:b' })],
+      deps(),
+    )
+    expect(result).toMatchObject({ ok: true, wrote: true, outcomes: [{ applied: true }] })
+    expect(pointers(dir)).toEqual([
+      { listUuid: 'a', parent: 'Bases;2K;', nextPath: '', nextUuid: 'c' },
+      { listUuid: 'c', parent: 'Bases;2K;', nextPath: '', nextUuid: '' },
+      { listUuid: 'top', parent: '', nextPath: '', nextUuid: 'b' },
+    ])
+  })
+
+  it('deletes a smart list whose folder is gone, so a list Engine no longer shows cannot stay stuck in the queue', async () => {
+    const dir = await library(true)
+    smartLists(dir, [
+      { uuid: 'orphan', parent: 'Gone;' },
+      { uuid: 'top', parent: '' },
+    ])
+    const result = await applyEngineCuesBatch(
+      dir,
+      [op({ kind: 'delete', playlistId: 'engine-smart:orphan' })],
+      deps(),
+    )
+    expect(result).toMatchObject({ ok: true, wrote: true, outcomes: [{ applied: true }] })
+    expect(pointers(dir)).toEqual([{ listUuid: 'top', parent: '', nextPath: '', nextUuid: '' }])
+  })
+
   it('deletes the smart lists under a deleted Engine folder, as Engine does', async () => {
     const dir = await library(true)
     smartLists(dir, [

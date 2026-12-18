@@ -256,13 +256,20 @@ export function rewriteSmartPointers(
 }
 
 function parentAt(db: Database, path: string): number | undefined {
-  if (path === '') return 0
-  return rows(db, 'SELECT id FROM Playlist')
-    .map((r) => Number(r[0]))
-    .find((id) => pathOfList(db, id) === path)
+  let at = 0
+  for (const title of path.split(';').slice(0, -1)) {
+    const found = rows(db, 'SELECT id FROM Playlist WHERE title = ? AND parentListId = ?', [
+      title,
+      at,
+    ])[0]
+    if (!found) return undefined
+    at = Number(found[0])
+  }
+  return at
 }
 
-// Engine deletes a smart list's row and hands its place to the one before it.
+// Engine deletes a smart list's row and hands its place to the one before it. One filed under
+// a folder that is gone has no siblings left to hand it to.
 function removeSmart(db: Database, uuid: string): EngineEditDone {
   if (!schemaMeasured(db)) return { applied: false, reason: 'read-only' }
   const found = rows(
@@ -270,11 +277,14 @@ function removeSmart(db: Database, uuid: string): EngineEditDone {
     "SELECT coalesce(parentPlaylistPath, '') FROM Smartlist WHERE listUuid = ?",
     [uuid],
   )[0]
-  const parent = found ? parentAt(db, String(found[0])) : undefined
-  if (parent === undefined) return { applied: false, reason: 'stale' }
-  const order = siblingsOf(db, parent).filter((s) => !('smart' in s && s.smart === uuid))
+  if (!found) return { applied: false, reason: 'stale' }
+  const parent = parentAt(db, String(found[0]))
+  const order =
+    parent === undefined
+      ? []
+      : siblingsOf(db, parent).filter((s) => !('smart' in s && s.smart === uuid))
   db.run('DELETE FROM Smartlist WHERE listUuid = ?', [uuid])
-  rewriteSmartPointers(db, parent, order)
+  if (parent !== undefined) rewriteSmartPointers(db, parent, order)
   return { applied: true }
 }
 

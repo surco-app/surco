@@ -533,7 +533,6 @@ export const SourceTree = memo(function SourceTree({
       !pendingNode &&
       renaming !== node.id
     const dropEdit = fixedAs === 'locked' ? undefined : nodeEdit
-    // rekordbox lets Surco rename and delete a smart playlist; Engine DJ, only delete one.
     const menuEdit = fixedAs === null ? (smart ? edit : nodeEdit) : undefined
     const pasteOnly = fixedAs === 'tracks-only' && nodeEdit?.onPasteTracklist ? nodeEdit : undefined
     // Any set the DJ made, read-only or locked included, but none of Surco's own views over
@@ -1205,6 +1204,7 @@ export const SourceTree = memo(function SourceTree({
                     )}
                   </div>
                 )}
+                {/* rekordbox lets Surco rename a smart playlist; main does not rename an Engine one yet. */}
                 {!menu.pasteOnly &&
                   edit?.onRename &&
                   engineSmartListUuid(menu.node.id) === null && (
