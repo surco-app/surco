@@ -33,8 +33,6 @@ function renderField(
         tree={f.playlists.tree}
         options={f.playlists.options}
         states={f.playlists.bulk.states}
-        count={f.playlists.bulk.count}
-        locked={f.playlists.locked}
         onToggle={f.playlists.bulk.onToggle}
       />
     ) : (
@@ -45,7 +43,6 @@ function renderField(
         tree={f.playlists.tree}
         options={f.playlists.options}
         value={f.playlists.single.value}
-        locked={f.playlists.locked}
         onChange={f.playlists.single.onChange}
       />
     )

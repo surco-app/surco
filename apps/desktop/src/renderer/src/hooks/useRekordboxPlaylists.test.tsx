@@ -490,15 +490,6 @@ describe('usePlaylistsSpec on a library copy', () => {
     expect(editPlaylist).not.toHaveBeenCalled()
   })
 
-  it('locks no copy playlist in Engine DJ, which takes a track out as rekordbox does', async () => {
-    const engine = onCopy({ library: 'engine' })
-    await waitFor(() => expect(engine.hook.result.current?.single.value).toHaveLength(1))
-    expect(engine.hook.result.current?.locked).toBeUndefined()
-    const rekordbox = onCopy()
-    await waitFor(() => expect(rekordbox.hook.result.current?.single.value).toHaveLength(1))
-    expect(rekordbox.hook.result.current?.locked).toBeUndefined()
-  })
-
   it('writes nothing to Traktor’s collection on the copy until it is confirmed', async () => {
     const { hook, onChange, editPlaylist } = onCopy({ library: 'traktor', canSave: false })
     await waitFor(() => expect(hook.result.current?.disabled).toBe('unconfirmed'))
@@ -611,31 +602,6 @@ describe('usePlaylistsSpec on a library copy', () => {
       await waitFor(() =>
         expect(hook.result.current?.bulk.states).toEqual([{ target: verano, state: 'all' }]),
       )
-    })
-
-    it('locks no playlist in Engine DJ for the selected tracks’ copies, since Engine takes a track out', async () => {
-      const other = '/r/b.aiff'
-      const { hook } = onCopy({
-        library: 'engine',
-        item: withCopy,
-        tracks: [withCopy, without],
-        copyPathOf: (t) => (t.id === 'a' ? COPY : other),
-        membership: { [COPY]: ['p1', 'p2'], [other]: ['p1'] },
-      })
-      await waitFor(() => expect(hook.result.current?.bulk.states).toHaveLength(2))
-      expect(hook.result.current?.locked).toBeUndefined()
-    })
-
-    it('tells the bulk field how many tracks are selected, so a locked row speaks of all of them', async () => {
-      const other = '/r/b.aiff'
-      const { hook } = onCopy({
-        library: 'engine',
-        item: withCopy,
-        tracks: [withCopy, without],
-        copyPathOf: (t) => (t.id === 'a' ? COPY : other),
-        membership: { [COPY]: ['p1'], [other]: ['p1'] },
-      })
-      await waitFor(() => expect(hook.result.current?.bulk.count).toBe(2))
     })
 
     it('writes nothing to Traktor’s collection on the copies until it is confirmed', async () => {

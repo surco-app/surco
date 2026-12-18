@@ -398,7 +398,6 @@ describe('useCopyPlaylistEdits', () => {
       playlists: [[row(COPY, '12')]],
       membership: { [COPY]: ['p1'] },
     })
-    expect(hook.result.current.canRemove).toBe(true)
     await act(() => hook.result.current.toggle([COPY], { id: 'p1', name: 'Verano' }, false))
     expect(dj.editPlaylist).toHaveBeenCalledWith(
       'engine',
