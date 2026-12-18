@@ -2076,15 +2076,19 @@ function Editing({
   // failed) and tells the window, while the track reads as saved since its save waits there.
   // Not saved for as long as that save still waits; a new save starts over.
   const queueRefused = useQueueRefused(cue.contentId)
-  useEffect(
-    () =>
-      window.api.dj.onCueQueueApplied(programOf(cue.contentId), (applied) => {
-        if ('refused' in applied) keepQueueRefused(cue.contentId, true)
-        else if (applied.cues?.includes(cue.path)) keepQueueRefused(cue.contentId, false)
-        else if (applied.rest) keepQueueRefused(cue.contentId, true)
-      }),
-    [cue.contentId, cue.path],
-  )
+  // The queue tells every window, whatever tracks it held: only a track with a save waiting
+  // there had it turned down. Read off the cache, which the save refreshed before the queue ran.
+  useEffect(() => {
+    const waits = () =>
+      (queryClient.getQueryData<QueuedCues | null>(queuedCuesQuery(cue.contentId).queryKey) ??
+        null) !== null
+    return window.api.dj.onCueQueueApplied(programOf(cue.contentId), (applied) => {
+      if ('refused' in applied) {
+        if (waits()) keepQueueRefused(cue.contentId, true)
+      } else if (applied.cues?.includes(cue.path)) keepQueueRefused(cue.contentId, false)
+      else if (applied.rest && waits()) keepQueueRefused(cue.contentId, true)
+    })
+  }, [cue.contentId, cue.path, queryClient])
   const queueRefusedHere = queueRefused && queued !== null
   const { review } = useReviewReplaced()
   // A save mid jump lands it first, so what follows the save takes the landed draft and not

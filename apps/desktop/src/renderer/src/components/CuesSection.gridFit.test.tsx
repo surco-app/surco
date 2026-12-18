@@ -870,6 +870,33 @@ describe('Auto saving the grid it fitted', () => {
     },
   )
 
+  // The queue tells every window when it could not write, whatever tracks it held. A track
+  // with no save waiting there was marked anyway, and once a save of it went to the queue by
+  // another way (Save all, a twin's save) it read as not saved while that save only waited.
+  it.each([
+    ['refused', { refused: 'read-only' }],
+    [
+      'refused after an earlier write of the batch',
+      { tracks: 1, changes: 0, notices: [], written: [], rest: 'write-failed' },
+    ],
+  ] as const)(
+    'tells nothing on a track with no save in the library queue when the queue %s',
+    async (_how, told) => {
+      let waiting: QueuedCues | null = null
+      const { client } = setup(LATE)
+      window.api.cues.queued = vi.fn<Api['cues']['queued']>(async () => waiting)
+      await ready()
+      for (const [program, cb] of vi.mocked(window.api.dj.onCueQueueApplied).mock.calls)
+        if (program === 'rekordbox') act(() => cb(told as RekordboxQueueApplied))
+      waiting = { wanted: [{ id: 'c1', ms: 32000, kind: 1, color: 0 }], fingerprint: 'f0' }
+      await act(() => client.invalidateQueries({ queryKey: ['rekordbox-queued-cues'] }))
+      await ready()
+      await waitFor(() => expect(screen.getByTestId('cues-discard')).toBeEnabled())
+      expect(screen.queryByTestId('cues-save-failed')).toBeNull()
+      expect(toldBy('cues-fit-grid')).not.toBe('unsaved')
+    },
+  )
+
   // rekordbox refused the save of the grid Cuadrar adjusted, and the slot went on saying
   // «Cuadrada» with a tick beside «save failed». It says the grid is not saved, and a screen
   // reader hears that once after the verdict it heard first.
