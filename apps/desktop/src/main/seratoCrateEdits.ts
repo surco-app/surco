@@ -197,6 +197,23 @@ function writeRows(
 
 type Refused = { refused: RekordboxEditRefusal; report?: PlaylistAddReport }
 
+// Serato reads a crate of a disk's tracks from that disk's own _Serato_, the folders above it
+// included, and shows the copies on each disk as one crate: a playlist with tracks on a disk
+// that has no crate for it yet gets one there, as Serato makes it.
+function onDisk(
+  draft: SeratoDraft,
+  id: string,
+  root: SeratoLibraryRoot,
+  roots: SeratoLibraryRoot[],
+): void {
+  if (!roots.some((r) => draft.exists(crateFileOf(r, id)))) return
+  const parts = id.split('%%')
+  for (let depth = 1; depth <= parts.length; depth++) {
+    const file = crateFileOf(root, parts.slice(0, depth).join('%%'))
+    if (!draft.exists(file)) draft.write(file, buildSeratoCrate([], file))
+  }
+}
+
 function addTracks(
   draft: SeratoDraft,
   edit: Extract<TrackEdit, { kind: 'add' }>,
@@ -216,6 +233,7 @@ function addTracks(
     const crateFile = root ? crateFileOf(root, edit.playlistId) : null
     let list = crateFile ? lists.get(crateFile) : undefined
     if (root && crateFile && !list) {
+      if (!draft.exists(crateFile)) onDisk(draft, edit.playlistId, root, roots)
       const crate = workingCrate(draft, crateFile)
       if (crate === 'stale' || crate === 'unreadable') return { refused: crate }
       if (crate === 'gone') gone = true
