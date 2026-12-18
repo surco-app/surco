@@ -19,7 +19,7 @@ describe('createQuitGuard', () => {
     const guard = createQuitGuard({ count: () => 3, confirm })
     expect(guard.mustAsk()).toBe(true)
     expect(await guard.ask()).toBe(false)
-    expect(confirm).toHaveBeenCalledWith(3, false, 0)
+    expect(confirm).toHaveBeenCalledWith(3, false, 0, false)
   })
 
   it('asks while a batch is open even when no track is in main at that instant', async () => {
@@ -27,7 +27,7 @@ describe('createQuitGuard', () => {
     const guard = createQuitGuard({ count: () => 0, batchOpen: () => true, confirm })
     expect(guard.mustAsk()).toBe(true)
     expect(await guard.ask()).toBe(false)
-    expect(confirm).toHaveBeenCalledWith(1, false, 0)
+    expect(confirm).toHaveBeenCalledWith(1, false, 0, false)
   })
 
   // A USB export runs in main: quitting without asking left baken writing the stick with
@@ -37,7 +37,7 @@ describe('createQuitGuard', () => {
     const guard = createQuitGuard({ count: () => 0, exporting: () => true, confirm })
     expect(guard.mustAsk()).toBe(true)
     expect(await guard.ask()).toBe(false)
-    expect(confirm).toHaveBeenCalledWith(0, true, 0)
+    expect(confirm).toHaveBeenCalledWith(0, true, 0, false)
   })
 
   it('asks before closing with unsaved cues, even with nothing converting, so a forgotten Guardar is never lost', async () => {
@@ -45,7 +45,22 @@ describe('createQuitGuard', () => {
     const guard = createQuitGuard({ count: () => 0, unsavedCues: () => 2, confirm })
     expect(guard.mustAsk()).toBe(true)
     expect(await guard.ask()).toBe(false)
-    expect(confirm).toHaveBeenCalledWith(0, false, 2)
+    expect(confirm).toHaveBeenCalledWith(0, false, 2, false)
+  })
+
+  // Quitting cut the music in the middle of a set with no word, as rekordbox never does: a
+  // stray ⌘Q while a track plays stops the room.
+  it('asks while something plays, even with nothing else at stake', async () => {
+    const confirm = vi.fn().mockResolvedValue(false)
+    const guard = createQuitGuard({ count: () => 0, playing: () => true, confirm })
+    expect(guard.mustAsk()).toBe(true)
+    expect(await guard.ask()).toBe(false)
+    expect(confirm).toHaveBeenCalledWith(0, false, 0, true)
+  })
+
+  it('closes on the first click once nothing plays', () => {
+    const guard = createQuitGuard({ count: () => 0, playing: () => false, confirm: vi.fn() })
+    expect(guard.mustAsk()).toBe(false)
   })
 
   it('closes without asking once no track has unsaved cues', () => {
@@ -228,31 +243,43 @@ describe('quitDialog', () => {
   // The headline names the loudest loss: a running batch outweighs a USB stick being
   // written, which outweighs cues left unsaved in the editor.
   it('headlines the batch over the USB export over the unsaved cues', () => {
-    expect(quitDialog(t, 2, true, 1).message).toBe('quitBusyMessage')
-    expect(quitDialog(t, 0, true, 1).message).toBe('quitUsbMessage')
-    expect(quitDialog(t, 0, false, 1).message).toBe('quitCuesMessage')
+    expect(quitDialog(t, 2, true, 1, false).message).toBe('quitBusyMessage')
+    expect(quitDialog(t, 0, true, 1, false).message).toBe('quitUsbMessage')
+    expect(quitDialog(t, 0, false, 1, false).message).toBe('quitCuesMessage')
+    expect(quitDialog(t, 0, false, 1, true).message).toBe('quitCuesMessage')
+  })
+
+  // With only music playing nothing is lost but the music, so the box says just that.
+  it('says the music is playing when nothing else is at stake', () => {
+    const dialog = quitDialog(t, 0, false, 0, true)
+    expect(dialog.message).toBe('quitPlayingMessage')
+    expect(dialog.detail).toBe('')
+    expect(dialog.buttons).toEqual(['quitPlayingConfirm', 'quitPlayingCancel'])
+    expect(dialog.cancelId).toBe(1)
   })
 
   // Every loss still at stake is listed, so a quit never hides that cues go too.
   it('lists every loss at stake, with the running count', () => {
-    expect(quitDialog(t, 2, true, 1).detail).toBe('2 running\n\nquitUsbDetail\n\nquitCuesDetail')
-    expect(quitDialog(t, 0, false, 3).detail).toBe('quitCuesDetail')
+    expect(quitDialog(t, 2, true, 1, false).detail).toBe(
+      '2 running\n\nquitUsbDetail\n\nquitCuesDetail',
+    )
+    expect(quitDialog(t, 0, false, 3, false).detail).toBe('quitCuesDetail')
   })
 
   // With every cue saved there is nothing to lose there, so the dialog must not warn about it.
   it('leaves the cues out of the detail when none is unsaved', () => {
-    expect(quitDialog(t, 2, false, 0).detail).toBe('2 running')
+    expect(quitDialog(t, 2, false, 0, false).detail).toBe('2 running')
   })
 
   it('names the way to stay after what keeps the app busy', () => {
-    expect(quitDialog(t, 2, true, 0).buttons).toEqual(['quitBusyConfirm', 'quitBusyCancel'])
-    expect(quitDialog(t, 0, true, 0).buttons).toEqual(['quitBusyConfirm', 'quitUsbCancel'])
-    expect(quitDialog(t, 0, false, 1).buttons).toEqual(['quitBusyConfirm', 'quitCuesCancel'])
+    expect(quitDialog(t, 2, true, 0, false).buttons).toEqual(['quitBusyConfirm', 'quitBusyCancel'])
+    expect(quitDialog(t, 0, true, 0, false).buttons).toEqual(['quitBusyConfirm', 'quitUsbCancel'])
+    expect(quitDialog(t, 0, false, 1, false).buttons).toEqual(['quitBusyConfirm', 'quitCuesCancel'])
   })
 
   // An absent-minded Return or Escape must keep the work, never throw away a batch.
   it('defaults to staying', () => {
-    const dialog = quitDialog(t, 1, false, 0)
+    const dialog = quitDialog(t, 1, false, 0, false)
     expect(dialog.defaultId).toBe(1)
     expect(dialog.cancelId).toBe(1)
     expect(dialog.buttons[1]).toBe('quitBusyCancel')

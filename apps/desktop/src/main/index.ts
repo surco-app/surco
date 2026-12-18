@@ -1471,8 +1471,8 @@ const ensureClosed = createEnsureClosed({
 
 const quitConfirm = createQuitConfirm({
   ipc: ipcMain,
-  native: async (win, running, exporting, unsavedCues) => {
-    const options = quitDialog(createMenuT(menuLocale()), running, exporting, unsavedCues)
+  native: async (win, running, exporting, unsavedCues, playing) => {
+    const options = quitDialog(createMenuT(menuLocale()), running, exporting, unsavedCues, playing)
     const { response } = await (win
       ? dialog.showMessageBox(win, options)
       : dialog.showMessageBox(options))
@@ -1650,12 +1650,13 @@ function createWindow(): BrowserWindow {
         virtualdjCueQueue.settled(),
       ]).then(() => undefined),
     unsavedCues: () => unsavedCueTracks.size,
+    playing: () => sounding,
     onConfirm: () => {
       cueSavesClosed = true
     },
     // Staying turns down an update's quit too: the next plain quit must not install it.
-    confirm: (running, exporting, unsavedCues) =>
-      quitConfirm(win, running, exporting, unsavedCues).then((quit) => {
+    confirm: (running, exporting, unsavedCues, playing) =>
+      quitConfirm(win, running, exporting, unsavedCues, playing).then((quit) => {
         if (!quit) updateQuitting = false
         return quit
       }),
@@ -1675,6 +1676,14 @@ function createWindow(): BrowserWindow {
   // The renderer dies with the window without sending a final pause, so a track
   // playing at close would otherwise leave the Dock animating forever.
   win.on('closed', stopDockAnimation)
+  // A page that dies or a window that closes never says it stopped, and silence must not
+  // keep asking on the next quit.
+  win.on('closed', () => {
+    sounding = false
+  })
+  win.webContents.on('render-process-gone', () => {
+    sounding = false
+  })
   win.on('closed', dropBatchHolds)
   win.webContents.on('render-process-gone', dropBatchHolds)
   buildAppMenu(win)
@@ -1747,6 +1756,9 @@ function watcherFor(win: BrowserWindow): FolderWatcher {
 let dockFrames: NativeImage[] = []
 let dockResting: NativeImage | null = null
 let dockPlaying = false
+// Whether the list's player or a deck is sounding, as the page reports it: quitting asks first
+// then, as rekordbox does, so a stray ⌘Q never cuts the music in the room.
+let sounding = false
 let dockTimer: NodeJS.Timeout | null = null
 
 function syncDockAnimation(): void {
@@ -1837,6 +1849,10 @@ function registerIpc(): void {
     // Frames can land after the first play already started (they rasterize async),
     // so apply the current state instead of waiting for the next play/pause.
     syncDockAnimation()
+  })
+
+  ipcMain.on('playback:sounding', (_e, on: unknown) => {
+    sounding = on === true
   })
 
   ipcMain.on('dock:playing', (_e, playing: boolean) => {

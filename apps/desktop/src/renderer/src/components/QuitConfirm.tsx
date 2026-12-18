@@ -86,10 +86,10 @@ export function QuitConfirm({
           contentId,
           ...(trackOf(path) ?? { title: label, artist: '' }),
         }))
-    // Main's count of unsaved cues is only what this page reported, so with no draft left
-    // and nothing running, quitting loses nothing and there is nothing to ask.
+    // Main's count of unsaved cues is only what this page reported, so with no draft left,
+    // nothing running and no music playing, quitting loses nothing and there is nothing to ask.
     const losesNothing = (ask: QuitAsk, tracks: Question['tracks']): boolean =>
-      tracks.length === 0 && ask.running === 0 && !ask.exporting
+      tracks.length === 0 && ask.running === 0 && !ask.exporting && !ask.playing
     return window.api.quit.onAsk((ask) => {
       const tracks = pendingTracks()
       // A save running with no track left unsaved has nothing to do with this question.
@@ -183,9 +183,10 @@ function QuitDialog({
   // After the shell's focus trap. Enter saves when only cues are at stake, but a conversion
   // can have run for minutes, so then a reflex Enter only cancels.
   // While an earlier save runs Save does nothing, so Enter cancels then too.
+  // With only music playing, Enter keeps it playing.
   useEffect(() => {
-    ;(busy || waiting ? cancelRef : saveRef).current?.focus()
-  }, [busy, waiting])
+    ;(busy || waiting || !cues ? cancelRef : saveRef).current?.focus()
+  }, [busy, waiting, cues])
 
   // Sent once the dialog is up and not when the question arrives: main then shows its window
   // and stops waiting to ask in the native box instead.
@@ -242,7 +243,7 @@ function QuitDialog({
       {/* Zero intrinsic width, so only the buttons decide how wide the dialog grows. */}
       <div className="w-0 min-w-full">
         <h2 id="quit-title" className="break-words text-base font-semibold">
-          {tr(busy ? 'quit.busyTitle' : 'quit.cuesTitle')}
+          {tr(busy ? 'quit.busyTitle' : cues ? 'quit.cuesTitle' : 'quit.playingTitle')}
         </h2>
         {busy ? (
           <div className="mt-3 flex flex-col gap-2 text-sm text-fg-dim">
@@ -263,7 +264,7 @@ function QuitDialog({
             )}
           </div>
         ) : (
-          <p className="mt-2 break-words text-sm text-fg-dim">{tr('quit.cuesMessage')}</p>
+          cues && <p className="mt-2 break-words text-sm text-fg-dim">{tr('quit.cuesMessage')}</p>
         )}
         {list}
         {failed && (
@@ -284,7 +285,7 @@ function QuitDialog({
           onClick={() => answer(ask.id, true)}
           className={SECONDARY}
         >
-          {tr(cues ? 'quit.discard' : 'quit.quitAnyway')}
+          {tr(cues ? 'quit.discard' : busy ? 'quit.quitAnyway' : 'quit.quit')}
         </button>
         <div className="flex-1" />
         <button
@@ -295,7 +296,13 @@ function QuitDialog({
           className={cues ? SECONDARY : PRIMARY}
         >
           {tr(
-            cues ? 'common.cancel' : ask.running > 0 ? 'quit.keepConverting' : 'quit.keepExporting',
+            cues
+              ? 'common.cancel'
+              : ask.running > 0
+                ? 'quit.keepConverting'
+                : ask.exporting
+                  ? 'quit.keepExporting'
+                  : 'quit.keepListening',
           )}
         </button>
         {cues && (

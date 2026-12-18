@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
-import { HOME } from '../lib/nav'
 import type { Language } from '../i18n'
+import { HOME } from '../lib/nav'
 import {
   type Block,
   imageOf,

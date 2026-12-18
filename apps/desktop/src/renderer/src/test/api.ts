@@ -616,6 +616,7 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
     onWindowFocus: unsubscribe,
     setDockFrames: noop,
     setDockPlaying: noop,
+    setPlaybackSounding: noop,
     ...over,
   }
 }

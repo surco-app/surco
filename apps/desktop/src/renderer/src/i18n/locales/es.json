@@ -4276,6 +4276,9 @@
     "quitAnyway": "Salir igualmente",
     "keepConverting": "Seguir convirtiendo",
     "keepExporting": "Seguir exportando",
+    "playingTitle": "Reproduciendo",
+    "quit": "Salir",
+    "keepListening": "Seguir escuchando",
     "saveFailed": "No se pudo guardar. Los cues siguen sin guardar"
   },
   "transfer": {
