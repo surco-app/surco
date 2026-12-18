@@ -39,6 +39,22 @@ export interface CueRule {
   keepsCue?: true
 }
 
+// The opt-ins have no control in Settings, so an edit that leaves a rule where one no longer
+// fits drops it: the last run is the way out of an outro, the first bar is skipped among drops,
+// and the DJ's own start is kept by a hot start cue on the first beat that sounds. Staying in
+// the music fits every rule. A rule as shipped comes out unchanged.
+export function withOptInsThatFit(rule: CueRule): CueRule {
+  const { lastRun, pastFirstBar, keepsCue, ...rest } = rule
+  return {
+    ...rest,
+    ...(lastRun && rule.from === 'outro' ? { lastRun } : {}),
+    ...(pastFirstBar && rule.from === 'drop' ? { pastFirstBar } : {}),
+    ...(keepsCue && rule.from === 'first-beat' && rule.bars === 0 && rule.place !== 'call'
+      ? { keepsCue }
+      : {}),
+  }
+}
+
 export interface ForeignRule {
   at: number
   rule: Record<string, unknown>

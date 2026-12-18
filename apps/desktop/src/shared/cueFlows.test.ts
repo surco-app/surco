@@ -26,6 +26,7 @@ import {
   repeatWhenOf,
   restoreDefaultFlow,
   START_AND_DROP,
+  withOptInsThatFit,
   withRepeatWhen,
 } from './cueFlows'
 
@@ -796,5 +797,14 @@ describe('the conditions a repetition has in a rule', () => {
       repeat: 1,
       whenEach: ['before:32'],
     })
+  })
+})
+
+// Every opt-in a shipped rule carries is one that fits it, so the rule an edit hands on is the
+// rule as shipped wherever the edit leaves it as it was, and no shipped flow marks otherwise.
+describe('the opt-ins a rule keeps through an edit', () => {
+  it('keeps every shipped rule exactly as it ships', () => {
+    for (const f of BUNDLED_FLOWS)
+      for (const r of f.rules) expect(withOptInsThatFit(r), f.id).toEqual(r)
   })
 })

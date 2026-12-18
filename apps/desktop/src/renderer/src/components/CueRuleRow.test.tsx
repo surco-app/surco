@@ -666,3 +666,60 @@ describe('CueRuleRow menu entrance', () => {
     expect(screen.getByTestId('cue-rule-0-color-2-palette')).toHaveAttribute('data-bare', 'false')
   })
 })
+
+// The opt-ins of the shipped rules have no control of their own. Kept through an edit to a rule
+// they no longer fit, they changed what it marks with nothing on screen to say so: Frases de
+// rekordbox's outro turned into a chorus still marked only the last run after the last drop.
+describe('CueRuleRow keeping the opt-ins the shipped rules carry', () => {
+  const pick = (block: string, option: string) => {
+    fireEvent.click(screen.getByTestId(`cue-rule-0-${block}`))
+    fireEvent.click(screen.getByTestId(`cue-rule-0-${block}-option-${option}`))
+  }
+  const outro: CueRule = {
+    from: 'outro',
+    direction: 'back',
+    bars: 0,
+    repeat: 1,
+    when: 'always',
+    place: 'hot',
+    color: { fixed: 42 },
+    inMusic: true,
+    lastRun: true,
+  }
+  const start: CueRule = { ...outro, from: 'first-beat', lastRun: undefined, keepsCue: true }
+  const fromDrop: CueRule = { ...RULE, inMusic: true, pastFirstBar: true }
+
+  it('drops the last run once the rule counts from another origin than the outro', () => {
+    const { onChange } = setup(outro)
+    pick('from', 'chorus')
+    const changed = onChange.mock.calls[0][0]
+    expect(changed).not.toHaveProperty('lastRun')
+    expect(changed).toMatchObject({ from: 'chorus', inMusic: true })
+  })
+
+  it('drops the past-first-bar skip once the rule no longer counts from drops', () => {
+    const { onChange } = setup(fromDrop)
+    pick('from', 'intro')
+    expect(onChange.mock.calls[0][0]).not.toHaveProperty('pastFirstBar')
+  })
+
+  it.each([
+    ['from', 'drop'],
+    ['bars', '4'],
+    ['place', 'call'],
+  ])('drops keeping the DJ’s start once the %s makes it no start cue', (block, option) => {
+    const { onChange } = setup(start)
+    pick(block, option)
+    expect(onChange.mock.calls[0][0]).not.toHaveProperty('keepsCue')
+  })
+
+  it('keeps every opt-in that still fits after an edit', () => {
+    const { onChange } = setup(start)
+    pick('place', 'both')
+    expect(onChange.mock.calls[0][0]).toMatchObject({ keepsCue: true, inMusic: true })
+    cleanup()
+    const drop = setup(fromDrop)
+    pick('bars', '8')
+    expect(drop.onChange.mock.calls[0][0]).toMatchObject({ pastFirstBar: true, inMusic: true })
+  })
+})
