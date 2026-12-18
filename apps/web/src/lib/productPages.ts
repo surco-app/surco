@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next'
 import { LANGUAGES, type Language } from '../i18n'
-import { HOME, type Page, PAGES } from './nav'
+import { HOME, PAGES, type Page } from './nav'
 import { recipePathForId } from './useCases'
 
 // Pages written for one search intent each. Their copy lives in the locales under

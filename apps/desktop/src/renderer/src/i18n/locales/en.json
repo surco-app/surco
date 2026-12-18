@@ -4282,6 +4282,9 @@
     "quitAnyway": "Quit anyway",
     "keepConverting": "Keep converting",
     "keepExporting": "Keep exporting",
+    "playingTitle": "Now playing",
+    "quit": "Quit",
+    "keepListening": "Keep listening",
     "saveFailed": "Could not save. The cues are still not saved"
   },
   "transfer": {

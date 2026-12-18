@@ -636,6 +636,7 @@ function setApi(over: Record<string, unknown> = {}): void {
     endConversionBatch: vi.fn(async () => true),
     cancelJob: vi.fn(),
     reportUnsavedCues: vi.fn<Api['reportUnsavedCues']>(),
+    setPlaybackSounding: vi.fn<Api['setPlaybackSounding']>(),
     quit: stubApi().quit,
     ...over,
     cues: { ...stubApi().cues, ...(over.cues as object | undefined) },
@@ -16271,6 +16272,33 @@ describe('App multi-select convert', () => {
     await waitFor(() => expect(screen.queryByTestId('batch-run')).toBeNull())
     expect(await screen.findByTestId('process-btn')).toBeInTheDocument()
     expect(screen.getByTestId('batch-summary')).toHaveTextContent('Cancelled')
+  })
+
+  // The strip and the top bar said "Converting…" over a batch that only rewrote tags, and the
+  // footer forgot its verb as soon as the DJ opened another track mid-run.
+  it('keeps saying it updates while a tags-only batch runs, wherever the selection moves', async () => {
+    const { processTrack } = hangingConvert()
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings({ overwriteOriginal: true })),
+      pickFiles: vi.fn().mockResolvedValue(['/music/a.aiff', '/music/b.aiff']),
+      readTags: vi.fn().mockResolvedValue({ title: 'T', artist: 'A' }),
+      processTrack,
+    })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[0])
+    fireEvent.click(rows[1], { metaKey: true })
+    fireEvent.click(await screen.findByTestId('convert-update-anyway'))
+    fireEvent.click(await screen.findByTestId('confirm-ok'))
+    await waitFor(() => expect(processTrack).toHaveBeenCalled())
+    const updating = i18n.t('header.updatingCount', { done: 0, total: 2 })
+    expect(await screen.findByTestId('batch-run-progress')).toHaveTextContent(updating)
+    expect(screen.getAllByRole('status').some((r) => r.textContent?.includes(updating))).toBe(true)
+    fireEvent.click(screen.getAllByTestId('track-row')[1])
+    await waitFor(() =>
+      expect(screen.getAllByTestId('track-row')[0]).toHaveAttribute('aria-selected', 'false'),
+    )
+    expect(screen.getByTestId('batch-run-progress')).toHaveTextContent(updating)
   })
 
   it('shows the running batch and its cancel under the empty editor when the list converts with no track open', async () => {

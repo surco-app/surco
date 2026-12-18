@@ -4282,6 +4282,9 @@
     "quitAnyway": "Quitter quand même",
     "keepConverting": "Continuer la conversion",
     "keepExporting": "Continuer l’export",
+    "playingTitle": "Lecture en cours",
+    "quit": "Quitter",
+    "keepListening": "Continuer l’écoute",
     "saveFailed": "Impossible d’enregistrer. Les cues ne sont toujours pas enregistrés"
   },
   "transfer": {

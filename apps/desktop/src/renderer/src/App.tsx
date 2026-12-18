@@ -166,6 +166,7 @@ import { useMetaUndo } from './hooks/useMetaUndo'
 import { fitOverflow } from './hooks/useMiddleTruncatedTitle'
 import { type DeckTrack, useMixDecks } from './hooks/useMixDecks'
 import { type SettingsTab, useOverlays } from './hooks/useOverlays'
+import { usePlaybackSounding } from './hooks/usePlaybackSounding'
 import { usePlayer } from './hooks/usePlayer'
 import { usePlayerColumns } from './hooks/usePlayerColumns'
 import { usePlaylistReadPriority } from './hooks/usePlaylistReadPriority'
@@ -1140,11 +1141,13 @@ export default function App(): React.JSX.Element {
     normalizeRef: editorNormalizeRef,
     declickRef: editorDeclickRef,
     convertLabelRef: editorConvertLabelRef,
+    batchUpdatesRef: editorBatchUpdatesRef,
     onFormatChange,
     onDestinationChange,
     onNormalizeChange,
     onDeclickChange,
     onConvertLabelChange,
+    onBatchUpdatesChange,
     subscribeConvertLabel,
     rememberedPick,
     reset: resetEditorPicks,
@@ -4058,9 +4061,18 @@ export default function App(): React.JSX.Element {
       document.querySelector<HTMLElement>('[data-testid="track-row"][tabindex="0"]')
     target?.focus()
   })
+  // The verb the batch started with, fixed for the whole run: tracks leave the plan as they
+  // finish, and the DJ may open another track, either of which would turn an update into
+  // "Converting…" halfway through.
+  // Read on the render the run starts, not on every idle one: the editor reports its verb in
+  // an effect after it renders, so an idle render can still hold the last selection's.
+  const batchUpdating = useRef(false)
+  const wasBatching = useRef(false)
+  if (batching && !wasBatching.current) batchUpdating.current = editorBatchUpdatesRef.current
+  wasBatching.current = batching
   const batchStrip = (
     <div ref={batchStripRef} className={FOOTER_BAR}>
-      <BatchRun progress={batchProgress} onCancel={cancelBatch} />
+      <BatchRun progress={batchProgress} updating={batchUpdating.current} onCancel={cancelBatch} />
     </div>
   )
 
@@ -5480,6 +5492,7 @@ export default function App(): React.JSX.Element {
   // turns playing while hidden is stopped as it does.
   const decksHidden = playerMode && !inPlayer
   const decksSounding = mix.a.playing || mix.b.playing
+  usePlaybackSounding(audioRef, decksSounding)
   useEffect(() => {
     if (decksHidden && decksSounding) stopDecksRef.current()
   }, [decksHidden, decksSounding])
@@ -7417,6 +7430,7 @@ export default function App(): React.JSX.Element {
                   onShowSkipped={onShowSkipped}
                   batching={batching}
                   batchProgress={batchProgress}
+                  batchUpdating={batchUpdating.current}
                   analysis={analysis}
                   analysisSlowed={analysisSlowed}
                   allAnalyzed={allAnalyzed}
@@ -8094,6 +8108,7 @@ export default function App(): React.JSX.Element {
                               convertHint={hintFor('process-all')}
                               processHint={hintFor('process-current')}
                               batchRun={batching ? batchProgress : null}
+                              batchUpdating={batchUpdating.current}
                               onCancelBatch={cancelBatch}
                               onFormatChange={onFormatChange}
                               onDestinationChange={onDestinationChange}
@@ -8103,6 +8118,7 @@ export default function App(): React.JSX.Element {
                               onNormalizeChange={onNormalizeChange}
                               onDeclickChange={onDeclickChange}
                               onConvertLabelChange={onConvertLabelChange}
+                              onBatchUpdatesChange={onBatchUpdatesChange}
                               onAddToAppleMusic={onAddSelectedToAppleMusic}
                               onCleanUp={onCleanUp}
                               resultsFolded={resultsFolded}

@@ -4282,6 +4282,9 @@
     "quitAnyway": "それでも終了",
     "keepConverting": "変換を続ける",
     "keepExporting": "エクスポートを続ける",
+    "playingTitle": "再生中",
+    "quit": "終了",
+    "keepListening": "再生を続ける",
     "saveFailed": "保存できませんでした。キューはまだ保存されていません"
   },
   "transfer": {

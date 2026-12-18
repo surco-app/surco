@@ -4282,6 +4282,9 @@
     "quitAnyway": "Sair mesmo assim",
     "keepConverting": "Continuar convertendo",
     "keepExporting": "Continuar exportando",
+    "playingTitle": "Tocando agora",
+    "quit": "Sair",
+    "keepListening": "Continuar ouvindo",
     "saveFailed": "Não foi possível salvar. Os cues continuam sem salvar"
   },
   "transfer": {

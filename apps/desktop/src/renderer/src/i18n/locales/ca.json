@@ -4282,6 +4282,9 @@
     "quitAnyway": "Sortir igualment",
     "keepConverting": "Continuar convertint",
     "keepExporting": "Continuar exportant",
+    "playingTitle": "S'està reproduint",
+    "quit": "Sortir",
+    "keepListening": "Continuar escoltant",
     "saveFailed": "No s'ha pogut desar. Els cues continuen sense desar"
   },
   "transfer": {

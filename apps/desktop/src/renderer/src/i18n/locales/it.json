@@ -4282,6 +4282,9 @@
     "quitAnyway": "Esci comunque",
     "keepConverting": "Continua a convertire",
     "keepExporting": "Continua a esportare",
+    "playingTitle": "In riproduzione",
+    "quit": "Esci",
+    "keepListening": "Continua ad ascoltare",
     "saveFailed": "Impossibile salvare. I cue restano non salvati"
   },
   "transfer": {
