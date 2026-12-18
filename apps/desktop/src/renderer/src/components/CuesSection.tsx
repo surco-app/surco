@@ -154,6 +154,7 @@ import {
   keepCueSaveRefused,
   keepDraft,
   keepPlayhead,
+  keepQueueRefused,
   keepSavingAll,
   keptAutoGridPressed,
   keptDraftKey,
@@ -167,6 +168,7 @@ import {
   unsavedCueTracks,
   useCueFocus,
   useCueSaveRefused,
+  useQueueRefused,
   useSavingAll,
   useUnsavedCueTracks,
 } from '../lib/cueSession'
@@ -2066,6 +2068,20 @@ function Editing({
   // A save the program turned down for this track, Save all's included, told whenever the
   // track is opened until its draft is saved or discarded.
   const refusedKept = useCueSaveRefused(cue.contentId)
+  // The library queue keeps a save it could not write (the collection read-only, its backup
+  // failed) and tells the window, while the track reads as saved since its save waits there.
+  // Not saved for as long as that save still waits; a new save starts over.
+  const queueRefused = useQueueRefused(cue.contentId)
+  useEffect(
+    () =>
+      window.api.dj.onCueQueueApplied(programOf(cue.contentId), (applied) => {
+        if ('refused' in applied) keepQueueRefused(cue.contentId, true)
+        else if (applied.cues?.includes(cue.path)) keepQueueRefused(cue.contentId, false)
+        else if (applied.rest) keepQueueRefused(cue.contentId, true)
+      }),
+    [cue.contentId, cue.path],
+  )
+  const queueRefusedHere = queueRefused && queued !== null
   const { review } = useReviewReplaced()
   // A save mid jump lands it first, so what follows the save takes the landed draft and not
   // the one this render still holds.
@@ -2076,6 +2092,7 @@ function Editing({
   ): Promise<boolean> => {
     await handingOver
     onSaveTried()
+    keepQueueRefused(cue.contentId, false)
     // A grid the DJ moved, on a track he answers with this save, is his review of it. Not a
     // grid Auto saved by itself, nor a twin's, whose grid nobody looked at.
     const keptNow = new Map(keptDrafts().map((d) => [d.contentId, d.draft]))
@@ -2337,7 +2354,9 @@ function Editing({
     (said?.kind === 'review' && said.reason.kind !== 'split')
   const litForAuto = asksForAuto && !pressedForNothing
   const saveFailedSays =
-    saveFailed || saveRefused || refusedKept ? tr(copyOf(cue.contentId).saveFailed) : null
+    saveFailed || saveRefused || refusedKept || queueRefusedHere
+      ? tr(copyOf(cue.contentId).saveFailed)
+      : null
   // The program answers the save after the press was told as adjusted, so the slot turning to
   // «not saved» is news of its own for the live region. Opened already so, it is not.
   const unsavedShown = said?.kind === 'adjusted' && saveFailedSays !== null
@@ -3888,7 +3907,7 @@ function Editing({
           {tr(copy.queuedStale)}
         </p>
       )}
-      {(saveFailed || saveRefused || refusedKept) && (
+      {(saveFailed || saveRefused || refusedKept || queueRefusedHere) && (
         <p data-testid="cues-save-failed" className="mt-2 text-xs text-warn">
           {tr(copy.saveFailed)}
         </p>

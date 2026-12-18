@@ -9,7 +9,7 @@ import { type CueFlow, MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
 import { checkOfAudit } from '../../../shared/gridAudit'
 import type { GridFit } from '../../../shared/gridEdit'
 import type { GridReviewEntry } from '../../../shared/gridReview'
-import type { QueuedCues, TrackCues } from '../../../shared/types'
+import type { QueuedCues, RekordboxQueueApplied, TrackCues } from '../../../shared/types'
 import '../i18n'
 import { resetEditorSections } from '../hooks/useEditorSections'
 import { trackCuesQuery } from '../hooks/useTrackCues'
@@ -780,6 +780,55 @@ describe('Auto saving the grid it fitted', () => {
     expect(screen.getByTestId('cues-fit-grid-slot').className).toBe(box)
     expect(fitButton().className).toBe(button)
   })
+
+  // The library queue keeps a save it could not write (the collection read-only, its backup
+  // failed) and says so to the window, not to the editor: the slot said «Cuadrada» with the
+  // tick over a grid still waiting in the queue. It says it is not saved, as main's notice does.
+  it.each([
+    ['refused', { refused: 'read-only' }],
+    [
+      'refused after an earlier write of the batch',
+      { tracks: 1, changes: 0, notices: [], written: [], rest: 'write-failed' },
+    ],
+  ] as const)(
+    'tells a save the library queue %s as not saved, beside Cuadrar and under the editor',
+    async (_how, told) => {
+      let waiting: QueuedCues | null = null
+      const save = vi.fn<Api['cues']['save']>(async ([req]) => {
+        waiting = {
+          wanted: req.wanted,
+          fingerprint: req.fingerprint,
+          grid: req.grid,
+          gridFingerprint: req.gridFingerprint,
+        }
+        return { skipped: [] }
+      })
+      setup(LATE, READ, save)
+      window.api.cues.queued = vi.fn<Api['cues']['queued']>(async () => waiting)
+      // The queue tells every window of its program, as main broadcasts it, before the save settles.
+      window.api.cues.settle = vi.fn<Api['cues']['settle']>(async () => {
+        for (const [program, cb] of vi.mocked(window.api.dj.onCueQueueApplied).mock.calls)
+          if (program === 'rekordbox') act(() => cb(told as RekordboxQueueApplied))
+      })
+      await fitted()
+      await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+      await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('unsaved'))
+      expect(screen.getByTestId('cues-fit-grid-slot-said')).toHaveAttribute('data-tone', 'warn')
+      expect(screen.getByTestId('cues-save-failed')).toBeInTheDocument()
+      // Written once the collection can be written again, the queue says so: saved.
+      const written: RekordboxQueueApplied = {
+        tracks: 1,
+        changes: 0,
+        notices: [],
+        written: [],
+        cues: ['/m/g.wav'],
+      }
+      for (const [program, cb] of vi.mocked(window.api.dj.onCueQueueApplied).mock.calls)
+        if (program === 'rekordbox') act(() => cb(written))
+      await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('adjusted'))
+      expect(screen.queryByTestId('cues-save-failed')).toBeNull()
+    },
+  )
 
   // rekordbox refused the save of the grid Cuadrar adjusted, and the slot went on saying
   // «Cuadrada» with a tick beside «save failed». It says the grid is not saved, and a screen

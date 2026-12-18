@@ -67,6 +67,10 @@ const drafts = new Map<
 // Tracks whose kept draft the program refused to save. It lasts as long as the draft: saved
 // or discarded, there is nothing left that it turned down.
 const refusedSaves = new Set<string>()
+// Tracks whose save the library queue kept but could not write (the collection read-only, its
+// backup failed). The track reads as saved, since its save waits there, and the editor that
+// made it is mounted anew while the queue changes, so it is kept here until the next save.
+const queueRefused = new Set<string>()
 // A Save all still writing or checking its tracks. It outlasts the editor that started it,
 // which mounts anew once the open track reads as saved, and every editor waits for it. Told
 // only to the editors: the App listens to the drafts and would repaint for nothing.
@@ -342,6 +346,17 @@ export function useCueSaveRefused(contentId: string): boolean {
   )
 }
 
+export function keepQueueRefused(contentId: string, refused: boolean): void {
+  if (queueRefused.has(contentId) === refused) return
+  if (refused) queueRefused.add(contentId)
+  else queueRefused.delete(contentId)
+  notify()
+}
+
+export function useQueueRefused(contentId: string): boolean {
+  return useSyncExternalStore(subscribeCueDrafts, () => queueRefused.has(contentId))
+}
+
 export function forgetDraft(contentId: string): void {
   autoGridPressed.delete(contentId)
   refusedSaves.delete(contentId)
@@ -485,6 +500,7 @@ export function resetCueSession(): void {
   for (const reset of resets) reset()
   drafts.clear()
   refusedSaves.clear()
+  queueRefused.clear()
   generation++
   keepSavingAll(false)
   autoGridPressed.clear()
