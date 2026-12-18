@@ -1241,6 +1241,58 @@ describe('SourceTree smart playlists', () => {
   })
 })
 
+// Engine keeps a smart list's place among its siblings by pointers Surco writes as Engine does,
+// so one is moved like a playlist; its rules fill it, so nothing ever lands inside it.
+describe('SourceTree Engine smart lists', () => {
+  const ENGINE_SMART: SourceNode = {
+    id: 'engine-smart:x-ext',
+    name: 'Extended',
+    kind: 'playlist',
+    count: 3,
+    smart: true,
+  }
+  const node = () => screen.getByTestId('source-node-engine-smart:x-ext')
+
+  it('drags an Engine smart list to another place, inside a folder or among playlists', () => {
+    const { edit } = setup(null, true, [ENGINE_SMART, ...NODES])
+    expect(node()).toHaveAttribute('draggable', 'true')
+    const dt = dragNode('engine-smart:x-ext')
+    const bases = screen.getByTestId('source-node-bases')
+    over(bases, 14, dt)
+    fireEvent.drop(bases, { dataTransfer: dt })
+    expect(edit.onMove).toHaveBeenCalledWith(ENGINE_SMART, 'bases', null, ['BASES'])
+    const again = dragNode('engine-smart:x-ext')
+    const house = screen.getByTestId('source-node-house')
+    over(house, 3, again)
+    fireEvent.drop(house, { dataTransfer: again })
+    expect(edit.onMove).toHaveBeenLastCalledWith(ENGINE_SMART, 'root', 'house', [])
+  })
+
+  it('takes a node dropped before or after an Engine smart list, never inside it', () => {
+    const { edit } = setup(null, true, [...NODES, ENGINE_SMART])
+    const dt = dragNode('cant')
+    over(node(), 3, dt)
+    expect(screen.getByTestId('source-tree-drop-line')).toBeInTheDocument()
+    expect(node()).not.toHaveAttribute('data-drop-target')
+    fireEvent.drop(node(), { dataTransfer: dt })
+    expect(edit.onMove).toHaveBeenCalledWith(NODES[0], 'root', 'engine-smart:x-ext', [])
+    const again = dragNode('cant')
+    over(node(), 14, again)
+    expect(node()).not.toHaveAttribute('data-drop-target')
+    fireEvent.drop(node(), { dataTransfer: again })
+    expect(edit.onMove).toHaveBeenLastCalledWith(NODES[0], 'root', null, [])
+  })
+
+  it('takes no tracks dropped on an Engine smart list', () => {
+    const { edit } = setup(null, true, [ENGINE_SMART, ...NODES])
+    const dt = files('a.wav')
+    fireEvent.dragOver(node(), { dataTransfer: dt })
+    expect(node()).not.toHaveAttribute('data-drop-target')
+    fireEvent.drop(node(), { dataTransfer: dt })
+    expect(edit.onDropTracks).not.toHaveBeenCalled()
+  })
+})
+
 describe('SourceTree Matching', () => {
   const MATCH: SourceNode = { id: MATCHING_ID, name: 'Matching', kind: 'playlist', count: 9 }
   const node = () => screen.getByTestId(`source-node-${MATCHING_ID}`)

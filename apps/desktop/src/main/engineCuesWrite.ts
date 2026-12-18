@@ -95,11 +95,17 @@ function withHotCues(
   return encodeQuickCues(slots, stored.tail)
 }
 
+// A list's place in the tree is the place before a sibling, which any other move, new list
+// or delete of the batch can shift: a move that changes nothing on its own is written when
+// one of those is.
+const TREE = 'engine-tree'
+
 interface Planned {
   op: QueueOp
   write: (db: Database) => EngineEditDone | undefined
   notices: RekordboxQueueNotice[]
-  // The playlist of an edit that, tried on the library as it was, changes nothing.
+  // The playlist of an edit, or the tree for a move, that tried on the library as it was
+  // changes nothing.
   unchangedIn?: string
 }
 
@@ -166,7 +172,10 @@ function plan(db: Database, op: QueueOp, libraryDir: string): Plan {
         return kept
       },
       notices: [],
-      ...(done.unchanged && 'playlistId' in op.edit && { unchangedIn: op.edit.playlistId }),
+      ...(done.unchanged &&
+        'playlistId' in op.edit && {
+          unchangedIn: op.edit.kind === 'moveNode' ? TREE : op.edit.playlistId,
+        }),
     }
   }
   const refused = (code: 'cues-changed' | 'cues-invalid'): Plan => ({
@@ -291,11 +300,16 @@ async function openPlanned(
   // Each edit is tried alone on the library as it was, so one that only looks unchanged
   // because another edit of the batch changes the same playlist first is written all the same.
   const changed = new Set(
-    planned.flatMap((p) =>
-      p.unchangedIn === undefined && p.op.kind === 'edit' && 'playlistId' in p.op.edit
-        ? [p.op.edit.playlistId]
-        : [],
-    ),
+    planned.flatMap((p) => {
+      if (p.unchangedIn !== undefined || p.op.kind !== 'edit') return []
+      const edit = p.op.edit
+      return [
+        ...('playlistId' in edit ? [edit.playlistId] : []),
+        ...(edit.kind === 'moveNode' || edit.kind === 'create' || edit.kind === 'delete'
+          ? [TREE]
+          : []),
+      ]
+    }),
   )
   const kept = planned.filter((p) => {
     if (p.unchangedIn === undefined || changed.has(p.unchangedIn)) return true

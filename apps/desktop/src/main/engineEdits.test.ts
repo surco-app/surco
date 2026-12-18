@@ -781,9 +781,29 @@ describe('Engine DJ playlist edits', () => {
       'bad-name',
     ],
     [
-      'a move of a list, not written to Engine yet',
-      { kind: 'moveNode', playlistId: '5', parentId: 'root', beforeId: null },
-      'read-only',
+      'a move of a list that is gone',
+      { kind: 'moveNode', playlistId: '99', parentId: 'root', beforeId: null },
+      'stale',
+    ],
+    [
+      'a move of a smart list that is gone',
+      { kind: 'moveNode', playlistId: 'engine-smart:gone', parentId: 'root', beforeId: null },
+      'stale',
+    ],
+    [
+      'a move into a parent that is gone',
+      { kind: 'moveNode', playlistId: '5', parentId: '99', beforeId: null },
+      'stale',
+    ],
+    [
+      'a move before a list that is not at that level',
+      { kind: 'moveNode', playlistId: '5', parentId: 'root', beforeId: '2' },
+      'stale',
+    ],
+    [
+      'a move before the moved list itself',
+      { kind: 'moveNode', playlistId: '5', parentId: 'root', beforeId: '5' },
+      'stale',
     ],
     [
       'a row taken out of a playlist that does not hold it',
@@ -819,7 +839,10 @@ describe('Engine DJ playlist edits', () => {
       { kind: 'add', playlistId: SMART, tracks: [{ contentId: 'engine:1', paths: [] }] },
     ],
     ['a list created inside it', { kind: 'create', parentId: SMART, name: 'X', folder: false }],
-    ['its move', { kind: 'moveNode', playlistId: SMART, parentId: 'root', beforeId: null }],
+    [
+      'a list moved inside it',
+      { kind: 'moveNode', playlistId: '5', parentId: SMART, beforeId: null },
+    ],
     ['a row taken out of it', { kind: 'remove', playlistId: SMART, linkIds: ['1'] }],
   ])(
     'refuses %s on an Engine smart list as read-only, since Engine fills it from its rules',
@@ -850,7 +873,10 @@ describe('Engine DJ playlist edits', () => {
     vi.setSystemTime(new Date('2026-12-18T23:30:00Z'))
   }
   const edited = (dir: string) =>
-    raw(dir, 'SELECT id, lastEditTime FROM Playlist WHERE lastEditTime IS NOT NULL ORDER BY id')
+    raw<{ id: number; lastEditTime: string }>(
+      dir,
+      'SELECT id, lastEditTime FROM Playlist WHERE lastEditTime IS NOT NULL ORDER BY id',
+    )
   const chain = (dir: string, list: number) =>
     raw(
       dir,
@@ -1419,6 +1445,429 @@ describe('Engine DJ playlist edits', () => {
     { kind: 'rename', playlistId: SMART, name: 'Deep' },
   ])(
     'refuses a rename of $playlistId in a library older than the measured schema, whose writes nobody has seen',
+    async (edit) => {
+      const dir = await library(true)
+      smartLists(dir, [{ uuid: 'x-ext', parent: '' }])
+      exec(dir, 'UPDATE Information SET schemaVersionMajor = 2')
+      const before = readFileSync(dbFile(dir))
+      const result = await applyEngineCuesBatch(dir, [op(edit)], deps())
+      expect(result).toMatchObject({
+        wrote: false,
+        outcomes: [{ applied: false, reason: 'read-only' }],
+      })
+      expect(readFileSync(dbFile(dir)).equals(before)).toBe(true)
+    },
+  )
+
+  // As measured in Engine 5.3: Bases2 holds Deep, which holds track a, so Bases2 counts a once.
+  const withBases2 = (dir: string) =>
+    exec(
+      dir,
+      `UPDATE Playlist SET lastEditTime = '2026-01-01 00:00:00';
+       UPDATE Playlist SET nextListId = 7 WHERE id = 6;
+       INSERT INTO Playlist (id, title, parentListId, isPersisted, nextListId, lastEditTime, isExplicitlyExported) VALUES
+         (7, 'Bases2', 0, 1, 0, '2026-01-01 00:00:00', 1),
+         (8, 'Deep', 7, 1, 0, '2026-01-01 00:00:00', 1);
+       INSERT INTO PlaylistEntity (id, listId, trackId, databaseUuid, nextEntityId, membershipReference) VALUES
+         (10, 8, 1, 'fixture-uuid', 0, 0),
+         (11, 7, 1, 'fixture-uuid', 0, 1)`,
+    )
+  const lists = (dir: string) =>
+    raw<{ id: number; parent: number; next: number }>(
+      dir,
+      'SELECT id, parentListId AS parent, nextListId AS next FROM Playlist ORDER BY id',
+    )
+  const move = (playlistId: string, parentId: string, beforeId: string | null) =>
+    op({ kind: 'moveNode', playlistId, parentId, beforeId })
+
+  it('moves an Engine playlist into another folder: chain, parent, edit times and both folders’ counts, as Engine wrote them', async () => {
+    const dir = await library(true)
+    withBases2(dir)
+    atStamp()
+    const result = await applyEngineCuesBatch(dir, [move('5', '7', null)], deps())
+    expect(result).toMatchObject({ ok: true, wrote: true, outcomes: [{ applied: true }] })
+    expect(lists(dir)).toEqual([
+      { id: 1, parent: 0, next: 6 },
+      { id: 2, parent: 1, next: 3 },
+      { id: 3, parent: 1, next: 0 },
+      { id: 5, parent: 7, next: 0 },
+      { id: 6, parent: 0, next: 7 },
+      { id: 7, parent: 0, next: 0 },
+      { id: 8, parent: 7, next: 5 },
+    ])
+    expect(edited(dir)).toEqual([
+      { id: 1, lastEditTime: '2026-01-01 00:00:00' },
+      { id: 2, lastEditTime: '2026-01-01 00:00:00' },
+      { id: 3, lastEditTime: '2026-01-01 00:00:00' },
+      { id: 5, lastEditTime: STAMP },
+      { id: 6, lastEditTime: '2026-01-01 00:00:00' },
+      { id: 7, lastEditTime: STAMP },
+      { id: 8, lastEditTime: '2026-01-01 00:00:00' },
+    ])
+    expect(refs(dir)).toEqual([
+      { listId: 1, trackId: 1, ref: 1 },
+      { listId: 1, trackId: 3, ref: 1 },
+      { listId: 7, trackId: 1, ref: 2 },
+      { listId: 7, trackId: 2, ref: 1 },
+    ])
+    const added = raw<{ id: number }>(
+      dir,
+      'SELECT id FROM PlaylistEntity WHERE listId = 7 AND trackId = 2',
+    )[0].id
+    expect(chain(dir, 7)).toEqual([
+      { id: 11, next: added },
+      { id: added, next: 0 },
+    ])
+    expect(names(tree(dir))).toEqual(['Bases', 'Warm up', 'Bases2'])
+    expect(names(tree(dir)[2].children ?? [])).toEqual(['Deep', 'House'])
+  })
+
+  it('moves a playlist out of a folder, taking its tracks out of the folder count where no other list there holds them', async () => {
+    const dir = await library(true)
+    withBases2(dir)
+    atStamp()
+    await applyEngineCuesBatch(dir, [move('2', 'root', '6')], deps())
+    expect(lists(dir).filter((l) => [1, 2, 3, 5, 6].includes(l.id))).toEqual([
+      { id: 1, parent: 0, next: 5 },
+      { id: 2, parent: 0, next: 6 },
+      { id: 3, parent: 1, next: 0 },
+      { id: 5, parent: 0, next: 2 },
+      { id: 6, parent: 0, next: 7 },
+    ])
+    expect(refs(dir)).toEqual([
+      { listId: 1, trackId: 3, ref: 1 },
+      { listId: 7, trackId: 1, ref: 1 },
+    ])
+    expect(edited(dir).filter((l) => l.lastEditTime === STAMP)).toEqual([
+      { id: 2, lastEditTime: STAMP },
+    ])
+  })
+
+  it('moves a playlist into a folder inside its own folder, counting the inner folder before the outer one', async () => {
+    const dir = await library(true)
+    withBases2(dir)
+    exec(
+      dir,
+      `UPDATE Playlist SET nextListId = 9 WHERE id = 8;
+       UPDATE Playlist SET parentListId = 7, nextListId = 0 WHERE id = 5;
+       UPDATE Playlist SET nextListId = 6 WHERE id = 1;
+       INSERT INTO Playlist (id, title, parentListId, isPersisted, nextListId, isExplicitlyExported)
+         VALUES (9, 'Sub', 7, 1, 5, 1);
+       UPDATE PlaylistEntity SET membershipReference = 2, nextEntityId = 12 WHERE id = 11;
+       INSERT INTO PlaylistEntity (id, listId, trackId, databaseUuid, nextEntityId, membershipReference)
+         VALUES (12, 7, 2, 'fixture-uuid', 0, 1)`,
+    )
+    await applyEngineCuesBatch(dir, [move('5', '9', null)], deps())
+    expect(
+      raw(
+        dir,
+        'SELECT id, listId, trackId, membershipReference AS ref FROM PlaylistEntity WHERE listId IN (7, 9) ORDER BY listId, trackId',
+      ),
+    ).toEqual([
+      { id: 11, listId: 7, trackId: 1, ref: 2 },
+      { id: 12, listId: 7, trackId: 2, ref: 1 },
+      { id: expect.any(Number), listId: 9, trackId: 1, ref: 1 },
+      { id: expect.any(Number), listId: 9, trackId: 2, ref: 1 },
+    ])
+  })
+
+  it('reorders an Engine playlist among its siblings, stamping only the moved list', async () => {
+    const dir = await library(true)
+    withBases2(dir)
+    atStamp()
+    const before = refs(dir)
+    await applyEngineCuesBatch(dir, [move('6', 'root', '5')], deps())
+    expect(lists(dir).filter((l) => l.parent === 0)).toEqual([
+      { id: 1, parent: 0, next: 6 },
+      { id: 5, parent: 0, next: 7 },
+      { id: 6, parent: 0, next: 5 },
+      { id: 7, parent: 0, next: 0 },
+    ])
+    expect(edited(dir).filter((l) => l.lastEditTime === STAMP)).toEqual([
+      { id: 6, lastEditTime: STAMP },
+    ])
+    expect(refs(dir)).toEqual(before)
+    expect(names(tree(dir))).toEqual(['Bases', 'Warm up', 'House', 'Bases2'])
+    await applyEngineCuesBatch(dir, [move('3', '1', '2')], deps())
+    expect(lists(dir).filter((l) => l.parent === 1)).toEqual([
+      { id: 2, parent: 1, next: 0 },
+      { id: 3, parent: 1, next: 2 },
+    ])
+    expect(edited(dir).filter((l) => l.lastEditTime === STAMP)).toEqual([
+      { id: 3, lastEditTime: STAMP },
+      { id: 6, lastEditTime: STAMP },
+    ])
+  })
+
+  it('moves the last playlist behind the smart lists at the end of its level when dropped last', async () => {
+    const dir = await library(true)
+    smartLists(dir, [
+      { uuid: 'x', parent: '', nextUuid: 'y' },
+      { uuid: 'y', parent: '' },
+    ])
+    await applyEngineCuesBatch(dir, [move('6', 'root', null)], deps())
+    expect(lists(dir).filter((l) => l.parent === 0)).toEqual([
+      { id: 1, parent: 0, next: 5 },
+      { id: 5, parent: 0, next: 6 },
+      { id: 6, parent: 0, next: 0 },
+    ])
+    expect(pointers(dir)).toEqual([
+      { listUuid: 'x', parent: '', nextPath: '', nextUuid: 'y' },
+      { listUuid: 'y', parent: '', nextPath: 'Warm up;', nextUuid: '' },
+    ])
+  })
+
+  it('moves an Engine playlist between two smart lists', async () => {
+    const dir = await library(true)
+    smartLists(dir, [
+      { uuid: 's1', parent: '', nextUuid: 's2' },
+      { uuid: 's2', parent: '', nextPath: 'Warm up;' },
+      { uuid: 'in', parent: 'Bases;', nextPath: 'Bases;24;' },
+    ])
+    await applyEngineCuesBatch(dir, [move('1', 'root', 'engine-smart:s2')], deps())
+    expect(lists(dir).filter((l) => l.parent === 0)).toEqual([
+      { id: 1, parent: 0, next: 6 },
+      { id: 5, parent: 0, next: 1 },
+      { id: 6, parent: 0, next: 0 },
+    ])
+    expect(pointers(dir)).toEqual([
+      { listUuid: 'in', parent: 'Bases;', nextPath: 'Bases;24;', nextUuid: '' },
+      { listUuid: 's1', parent: '', nextPath: 'Bases;', nextUuid: '' },
+      { listUuid: 's2', parent: '', nextPath: 'Warm up;', nextUuid: '' },
+    ])
+    expect(tree(dir).map((n) => n.id)).toEqual([
+      '5',
+      'engine-smart:s1',
+      '1',
+      'engine-smart:s2',
+      '6',
+    ])
+  })
+
+  it('carries the smart lists under a moved playlist to its new path', async () => {
+    const dir = await library(true)
+    withBases2(dir)
+    smartLists(dir, [
+      { uuid: 'in', parent: 'Bases;', nextPath: 'Bases;24;' },
+      { uuid: 'deep', parent: 'Bases;2K;' },
+      { uuid: 'look-alike', parent: 'Bases2;', nextPath: 'Bases2;Deep;' },
+    ])
+    await applyEngineCuesBatch(dir, [move('1', '7', null)], deps())
+    expect(pointers(dir)).toEqual([
+      { listUuid: 'deep', parent: 'Bases2;Bases;2K;', nextPath: '', nextUuid: '' },
+      { listUuid: 'in', parent: 'Bases2;Bases;', nextPath: 'Bases2;Bases;24;', nextUuid: '' },
+      { listUuid: 'look-alike', parent: 'Bases2;', nextPath: 'Bases2;Deep;', nextUuid: '' },
+    ])
+    expect(refs(dir).slice(2)).toEqual([
+      { listId: 7, trackId: 1, ref: 2 },
+      { listId: 7, trackId: 3, ref: 1 },
+    ])
+  })
+
+  it('repoints a smart list that pointed at a moved playlist at what followed it', async () => {
+    const dir = await library(true)
+    withBases2(dir)
+    exec(
+      dir,
+      `UPDATE Playlist SET nextListId = 9 WHERE id = 5;
+       INSERT INTO Playlist (id, title, parentListId, isPersisted, nextListId, isExplicitlyExported)
+         VALUES (9, 'Hidden', 0, 0, 6, 1)`,
+    )
+    smartLists(dir, [
+      { uuid: 'before-house', parent: '', nextPath: 'House;' },
+      { uuid: 'end', parent: '' },
+    ])
+    await applyEngineCuesBatch(dir, [move('5', '7', '8')], deps())
+    expect(lists(dir).filter((l) => [1, 5, 8, 9].includes(l.id))).toEqual([
+      { id: 1, parent: 0, next: 9 },
+      { id: 5, parent: 7, next: 8 },
+      { id: 8, parent: 7, next: 0 },
+      { id: 9, parent: 0, next: 6 },
+    ])
+    expect(pointers(dir)).toEqual([
+      { listUuid: 'before-house', parent: '', nextPath: 'Hidden;', nextUuid: '' },
+      { listUuid: 'end', parent: '', nextPath: '', nextUuid: '' },
+    ])
+  })
+
+  it('repoints a smart list in front of a moved last playlist at the first smart list of the end', async () => {
+    const dir = await library(true)
+    smartLists(dir, [
+      { uuid: 'before-last', parent: '', nextPath: 'Warm up;' },
+      { uuid: 'end-1', parent: '', nextUuid: 'end-2' },
+      { uuid: 'end-2', parent: '' },
+    ])
+    await applyEngineCuesBatch(dir, [move('6', '1', null)], deps())
+    expect(pointers(dir)).toEqual([
+      { listUuid: 'before-last', parent: '', nextPath: '', nextUuid: 'end-1' },
+      { listUuid: 'end-1', parent: '', nextPath: '', nextUuid: 'end-2' },
+      { listUuid: 'end-2', parent: '', nextPath: '', nextUuid: '' },
+    ])
+  })
+
+  it('moves an Engine smart list to another folder and among playlists', async () => {
+    const dir = await library(true)
+    withBases2(dir)
+    smartLists(dir, [
+      { uuid: 'w', parent: '', nextUuid: 'x' },
+      { uuid: 'x', parent: '' },
+      { uuid: 'y', parent: 'Bases2;' },
+    ])
+    exec(dir, "UPDATE Smartlist SET lastEditTime = '2026-01-01 00:00:00'")
+    const before = edited(dir)
+    const result = await applyEngineCuesBatch(dir, [move('engine-smart:x', '7', '8')], deps())
+    expect(result).toMatchObject({ ok: true, wrote: true, outcomes: [{ applied: true }] })
+    expect(pointers(dir)).toEqual([
+      { listUuid: 'w', parent: '', nextPath: '', nextUuid: '' },
+      { listUuid: 'x', parent: 'Bases2;', nextPath: 'Bases2;Deep;', nextUuid: '' },
+      { listUuid: 'y', parent: 'Bases2;', nextPath: '', nextUuid: '' },
+    ])
+    await applyEngineCuesBatch(dir, [move('engine-smart:w', 'root', '5')], deps())
+    expect(pointers(dir)[0]).toEqual({
+      listUuid: 'w',
+      parent: '',
+      nextPath: 'House;',
+      nextUuid: '',
+    })
+    await applyEngineCuesBatch(dir, [move('engine-smart:x', '7', null)], deps())
+    expect(pointers(dir).slice(1)).toEqual([
+      { listUuid: 'x', parent: 'Bases2;', nextPath: '', nextUuid: '' },
+      { listUuid: 'y', parent: 'Bases2;', nextPath: '', nextUuid: 'x' },
+    ])
+    expect(edited(dir)).toEqual(before)
+    expect(raw(dir, 'SELECT DISTINCT lastEditTime FROM Smartlist')).toEqual([
+      { lastEditTime: '2026-01-01 00:00:00' },
+    ])
+  })
+
+  it.each<[string, string, string | null]>([
+    ['into itself', '1', null],
+    ['into a list inside it', '2', null],
+  ])(
+    'refuses a move into the moved list itself or below it as stale (%s)',
+    async (_what, parentId, beforeId) => {
+      const dir = await library(true)
+      const before = readFileSync(dbFile(dir))
+      const result = await applyEngineCuesBatch(dir, [move('1', parentId, beforeId)], deps())
+      expect(result).toMatchObject({
+        wrote: false,
+        outcomes: [{ applied: false, reason: 'stale' }],
+      })
+      expect(readFileSync(dbFile(dir)).equals(before)).toBe(true)
+    },
+  )
+
+  it.each<RekordboxPlaylistEdit>([
+    { kind: 'moveNode', playlistId: '6', parentId: '5', beforeId: null },
+    { kind: 'moveNode', playlistId: SMART, parentId: '5', beforeId: null },
+  ])(
+    'refuses a move into a playlist with tracks and no children as read-only ($playlistId)',
+    async (edit) => {
+      const dir = await library(true)
+      smartLists(dir, [{ uuid: 'x-ext', parent: '' }])
+      const before = readFileSync(dbFile(dir))
+      const result = await applyEngineCuesBatch(dir, [op(edit)], deps())
+      expect(result).toMatchObject({
+        wrote: false,
+        outcomes: [{ applied: false, reason: 'read-only' }],
+      })
+      expect(readFileSync(dbFile(dir)).equals(before)).toBe(true)
+    },
+  )
+
+  it.each<RekordboxPlaylistEdit>([
+    { kind: 'moveNode', playlistId: '5', parentId: '1', beforeId: null },
+    { kind: 'moveNode', playlistId: SMART, parentId: '1', beforeId: null },
+  ])('refuses a name already taken in the destination as bad-name ($playlistId)', async (edit) => {
+    const dir = await library(true)
+    exec(
+      dir,
+      `UPDATE Playlist SET nextListId = 7 WHERE id = 3;
+       INSERT INTO Playlist (id, title, parentListId, isPersisted, nextListId, isExplicitlyExported)
+         VALUES (7, 'House', 1, 1, 0, 1)`,
+    )
+    smartLists(dir, [
+      { uuid: 'x-ext', parent: '' },
+      { uuid: 'taken', parent: 'Bases;' },
+    ])
+    exec(dir, "UPDATE Smartlist SET title = 'Extended'")
+    exec(dir, "UPDATE Smartlist SET parentPlaylistPath = '' WHERE listUuid = 'x-ext'")
+    const before = readFileSync(dbFile(dir))
+    const result = await applyEngineCuesBatch(dir, [op(edit)], deps())
+    expect(result).toMatchObject({
+      wrote: false,
+      outcomes: [{ applied: false, reason: 'bad-name' }],
+    })
+    expect(readFileSync(dbFile(dir)).equals(before)).toBe(true)
+  })
+
+  it('moves a playlist into a folder that holds a smart list of the same name, which Engine’s schema allows', async () => {
+    const dir = await library(true)
+    smartLists(dir, [{ uuid: 'House', parent: 'Bases;' }])
+    const result = await applyEngineCuesBatch(dir, [move('5', '1', null)], deps())
+    expect(result).toMatchObject({ outcomes: [{ applied: true }] })
+  })
+
+  it.each<RekordboxPlaylistEdit>([
+    { kind: 'moveNode', playlistId: '5', parentId: 'root', beforeId: '6' },
+    { kind: 'moveNode', playlistId: '2', parentId: '1', beforeId: '3' },
+    { kind: 'moveNode', playlistId: '6', parentId: 'root', beforeId: SMART },
+    { kind: 'moveNode', playlistId: SMART, parentId: 'root', beforeId: 'engine-smart:y' },
+    { kind: 'moveNode', playlistId: 'engine-smart:y', parentId: 'root', beforeId: null },
+  ])(
+    'leaves Engine DJ open and the library untouched for a move onto the place it has ($playlistId before $beforeId)',
+    async (edit) => {
+      const dir = await library(true)
+      smartLists(dir, [
+        { uuid: 'x-ext', parent: '', nextUuid: 'y' },
+        { uuid: 'y', parent: '' },
+      ])
+      const before = readFileSync(dbFile(dir))
+      const asked = deps()
+      const result = await applyEngineCuesBatch(dir, [op(edit)], asked)
+      expect(result).toEqual({
+        ok: true,
+        wrote: false,
+        outcomes: [{ id: 'e1', applied: true, notices: [] }],
+      })
+      expect(asked.ensureClosed).not.toHaveBeenCalled()
+      expect(readFileSync(dbFile(dir)).equals(before)).toBe(true)
+    },
+  )
+
+  it('writes a move onto the place a list had when another move of the batch changes that level first, so the tree ends as the DJ left it', async () => {
+    const dir = await library(true)
+    await applyEngineCuesBatch(
+      dir,
+      [move('1', 'root', '6'), { ...move('5', 'root', '6'), id: 'e2' }],
+      deps(),
+    )
+    expect(lists(dir).filter((l) => l.parent === 0)).toEqual([
+      { id: 1, parent: 0, next: 5 },
+      { id: 5, parent: 0, next: 6 },
+      { id: 6, parent: 0, next: 0 },
+    ])
+  })
+
+  it('writes a move back to the place it had after a move away in the same batch', async () => {
+    const dir = await library(true)
+    await applyEngineCuesBatch(
+      dir,
+      [move('5', '1', null), { ...move('5', 'root', '6'), id: 'e2' }],
+      deps(),
+    )
+    expect(lists(dir).filter((l) => l.parent === 0)).toEqual([
+      { id: 1, parent: 0, next: 5 },
+      { id: 5, parent: 0, next: 6 },
+      { id: 6, parent: 0, next: 0 },
+    ])
+  })
+
+  it.each<RekordboxPlaylistEdit>([
+    { kind: 'moveNode', playlistId: '5', parentId: '1', beforeId: null },
+    { kind: 'moveNode', playlistId: SMART, parentId: '1', beforeId: null },
+  ])(
+    'refuses a move of $playlistId in a library older than the measured schema, whose writes nobody has seen',
     async (edit) => {
       const dir = await library(true)
       smartLists(dir, [{ uuid: 'x-ext', parent: '' }])

@@ -480,21 +480,201 @@ function rename(
   if (badListName(db, list.parent, name, list.id)) return { applied: false, reason: 'bad-name' }
   db.run('UPDATE Playlist SET title = ? WHERE id = ?', [name, list.id])
   stamp(db, list.id, now)
+  repath(db, old, next)
+  return { applied: true }
+}
+
+function repath(db: Database, old: string, next: string): void {
   for (const column of ['parentPlaylistPath', 'nextPlaylistPath'])
     db.run(
       `UPDATE Smartlist SET ${column} = ? || substr(${column}, length(?) + 1)
         WHERE substr(${column}, 1, length(?)) = ?`,
       [next, old, old, old],
     )
+}
+
+type MoveEdit = Extract<RekordboxPlaylistEdit, { kind: 'moveNode' }>
+
+const same = (a: EngineSibling, b: EngineSibling): boolean =>
+  'list' in a ? 'list' in b && a.list === b.list : 'smart' in b && a.smart === b.smart
+
+function siblingOf(id: string): EngineSibling {
+  const smart = engineSmartListUuid(id)
+  return smart === null ? { list: Number(id) } : { smart }
+}
+
+// The tree draws only visible siblings, so a drop lands just before the one it was dropped
+// on in the merged order, hidden playlists included, or last when it names none.
+function placed(
+  order: EngineSibling[],
+  node: EngineSibling,
+  beforeId: string | null,
+): EngineSibling[] | null {
+  const rest = order.filter((s) => !same(s, node))
+  if (beforeId === null) return [...rest, node]
+  const before = siblingOf(beforeId)
+  const at = rest.findIndex((s) => same(s, before))
+  return at < 0 ? null : [...rest.slice(0, at), node, ...rest.slice(at)]
+}
+
+// As for create, a list dropped inside a playlist holding tracks would turn them into a
+// folder's.
+function destination(db: Database, parentId: string): List | 'root' | EngineEditDone {
+  if (parentId === 'root') return 'root'
+  const list = listOf(db, parentId)
+  if (!list) return { applied: false, reason: 'stale' }
+  return list
+}
+
+function intoTracks(db: Database, parent: number): boolean {
+  return parent !== 0 && !hasVisibleChild(db, parent) && holdsTracks(db, parent)
+}
+
+function foldersFrom(db: Database, folder: number): number[] {
+  return folder === 0 ? [] : [folder, ...foldersAbove(db, [folder])]
+}
+
+// Engine moves a playlist by its place in the nextListId chain, stamping it and the folder it
+// lands in. The folder it leaves loses the rows only it held there, and the one it lands in
+// gains the ones it lacked at the end of its own chain, so every folder above either side is
+// recounted, deepest first so a folder counts after the ones inside it.
+function moveList(db: Database, edit: MoveEdit, now: Date): EngineEditDone {
+  const list = listOf(db, edit.playlistId)
+  if (!list) return { applied: false, reason: 'stale' }
+  const into = destination(db, edit.parentId)
+  if (typeof into === 'object' && 'applied' in into) return into
+  const parent = into === 'root' ? 0 : into.id
+  const moved = subtree(db, list.id)
+  if (moved.includes(parent)) return { applied: false, reason: 'stale' }
+  if (intoTracks(db, parent)) return { applied: false, reason: 'read-only' }
+  const node: EngineSibling = { list: list.id }
+  const from = siblingsOf(db, list.parent)
+  const order = placed(parent === list.parent ? from : siblingsOf(db, parent), node, edit.beforeId)
+  if (!order) return { applied: false, reason: 'stale' }
+  if (parent === list.parent && order.every((s, i) => same(s, from[i])))
+    return { applied: true, unchanged: true }
+  const title = String(rows(db, 'SELECT title FROM Playlist WHERE id = ?', [list.id])[0][0])
+  if (
+    rows(db, 'SELECT 1 FROM Playlist WHERE parentListId = ? AND title = ? AND id != ?', [
+      parent,
+      title,
+      list.id,
+    ]).length > 0
+  )
+    return { applied: false, reason: 'bad-name' }
+  const oldPath = pathOfList(db, list.id)
+  const left = foldersFrom(db, list.parent)
+  const tracks = [
+    ...new Set(
+      rows(
+        db,
+        `SELECT trackId FROM PlaylistEntity WHERE listId IN (${moved.map(() => '?').join(',')})`,
+        moved,
+      ).map((r) => Number(r[0])),
+    ),
+  ]
+  const after = order.slice(order.findIndex((s) => same(s, node)) + 1).find((s) => 'list' in s)
+  const ahead = after && 'list' in after ? after.list : 0
+  const was = Number(rows(db, 'SELECT nextListId FROM Playlist WHERE id = ?', [list.id])[0][0])
+  // UNIQUE(parentListId, nextListId): the moved list lets go of its next first, so the one
+  // before it can take it, and the one that pointed at its new next can point at it.
+  db.run('UPDATE Playlist SET nextListId = NULL WHERE id = ?', [list.id])
+  db.run('UPDATE Playlist SET nextListId = ? WHERE parentListId = ? AND nextListId = ?', [
+    was,
+    list.parent,
+    list.id,
+  ])
+  db.run('UPDATE Playlist SET nextListId = ? WHERE parentListId = ? AND nextListId = ?', [
+    list.id,
+    parent,
+    ahead,
+  ])
+  db.run('UPDATE Playlist SET parentListId = ?, nextListId = ? WHERE id = ?', [
+    parent,
+    ahead,
+    list.id,
+  ])
+  stamp(db, list.id, now)
+  if (parent !== list.parent) {
+    if (parent !== 0) stamp(db, parent, now)
+    repath(db, oldPath, pathOfList(db, list.id))
+    rewriteSmartPointers(
+      db,
+      list.parent,
+      from.filter((s) => !same(s, node)),
+    )
+    const depth = (folder: number): number => foldersAbove(db, [folder]).length
+    const uuid = uuidOf(db)
+    for (const folder of [...new Set([...left, ...foldersAbove(db, [list.id])])].sort(
+      (a, b) => depth(b) - depth(a),
+    ))
+      for (const id of tracks) recountFolder(db, folder, id, uuid)
+  }
+  rewriteSmartPointers(db, parent, order)
   return { applied: true }
 }
 
-// Engine fills a smart list from its rules, so nothing Surco writes may land in one. Deleting
-// or renaming one writes nothing into it.
+// Engine moves a smart list by its parentPlaylistPath and its pointers alone: no edit time.
+// The moved one lets go of its pointers first, so UNIQUE(parentPlaylistPath,
+// nextPlaylistPath, nextListUuid) never sees two of them pointing at the same place.
+function moveSmart(db: Database, uuid: string, edit: MoveEdit): EngineEditDone {
+  const found = rows(
+    db,
+    "SELECT title, coalesce(parentPlaylistPath, '') FROM Smartlist WHERE listUuid = ?",
+    [uuid],
+  )[0]
+  if (!found) return { applied: false, reason: 'stale' }
+  const into = destination(db, edit.parentId)
+  if (typeof into === 'object' && 'applied' in into) return into
+  const parent = into === 'root' ? 0 : into.id
+  if (intoTracks(db, parent)) return { applied: false, reason: 'read-only' }
+  const node: EngineSibling = { smart: uuid }
+  const was = parentAt(db, String(found[1]))
+  const from = was === undefined ? [] : siblingsOf(db, was)
+  const order = placed(was === parent ? from : siblingsOf(db, parent), node, edit.beforeId)
+  if (!order) return { applied: false, reason: 'stale' }
+  if (was === parent && order.every((s, i) => same(s, from[i])))
+    return { applied: true, unchanged: true }
+  const path = pathOfList(db, parent)
+  if (
+    was !== parent &&
+    rows(
+      db,
+      "SELECT 1 FROM Smartlist WHERE coalesce(parentPlaylistPath, '') = ? AND title = ? AND listUuid != ?",
+      [path, String(found[0]), uuid],
+    ).length > 0
+  )
+    return { applied: false, reason: 'bad-name' }
+  db.run(
+    'UPDATE Smartlist SET parentPlaylistPath = ?, nextPlaylistPath = NULL, nextListUuid = NULL WHERE listUuid = ?',
+    [path, uuid],
+  )
+  if (was !== undefined && was !== parent)
+    rewriteSmartPointers(
+      db,
+      was,
+      from.filter((s) => !same(s, node)),
+    )
+  rewriteSmartPointers(db, parent, order)
+  db.run(
+    "UPDATE Smartlist SET nextPlaylistPath = coalesce(nextPlaylistPath, ''), nextListUuid = coalesce(nextListUuid, '') WHERE listUuid = ?",
+    [uuid],
+  )
+  return { applied: true }
+}
+
+function moveNode(db: Database, edit: MoveEdit, now: Date): EngineEditDone {
+  if (!schemaMeasured(db)) return { applied: false, reason: 'read-only' }
+  const smart = engineSmartListUuid(edit.playlistId)
+  return smart === null ? moveList(db, edit, now) : moveSmart(db, smart, edit)
+}
+
+// Engine fills a smart list from its rules, so nothing Surco writes may land in one. Deleting,
+// renaming or moving one writes nothing into it.
 export function touchesSmartList(edit: RekordboxPlaylistEdit): boolean {
   if (edit.kind === 'delete' || edit.kind === 'rename') return false
   const ids = [
-    'playlistId' in edit ? edit.playlistId : null,
+    'playlistId' in edit && edit.kind !== 'moveNode' ? edit.playlistId : null,
     'parentId' in edit ? edit.parentId : null,
   ]
   return ids.some((id) => id !== null && engineSmartListUuid(id) !== null)
@@ -514,5 +694,6 @@ export function applyEngineEdit(
   if (edit.kind === 'remove' || edit.kind === 'move' || edit.kind === 'reorder')
     return editRows(db, edit, now)
   if (edit.kind === 'rename') return rename(db, edit, now)
+  if (edit.kind === 'moveNode') return moveNode(db, edit, now)
   return { applied: false, reason: 'read-only' }
 }

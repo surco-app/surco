@@ -15,6 +15,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { useTranslation } from 'react-i18next'
 import { ALL_TRACKS_ID } from '../../../shared/allTracks'
 import type { DjProgram } from '../../../shared/djProgram'
+import { engineSmartListUuid } from '../../../shared/engineContent'
 import { MATCHING_ID } from '../../../shared/matching'
 import { RECENTLY_ADDED_ID } from '../../../shared/recentlyAdded'
 import { TO_REVIEW_ID } from '../../../shared/toReview'
@@ -517,6 +518,9 @@ export const SourceTree = memo(function SourceTree({
     const matching = node.id === MATCHING_ID
     const review = node.id === TO_REVIEW_ID
     const smart = node.smart === true
+    // Surco writes an Engine smart list's place among its siblings as Engine does; rekordbox's
+    // writer moves none. Its rules fill it, so it is never a folder to drop into.
+    const movableSmart = smart && engineSmartListUuid(node.id) !== null
     const pendingNode = isPendingNode(node.id)
     const nodeEdit = recent || all || matching || review || smart || pendingNode ? undefined : edit
     const fixedAs = fixed?.(node) ?? null
@@ -527,7 +531,7 @@ export const SourceTree = memo(function SourceTree({
       !all &&
       !matching &&
       !review &&
-      !smart &&
+      (!smart || movableSmart) &&
       fixedAs === null &&
       !pendingNode &&
       renaming !== node.id
@@ -572,7 +576,7 @@ export const SourceTree = memo(function SourceTree({
         all ||
         matching ||
         review ||
-        smart ||
+        (smart && !movableSmart) ||
         pendingNode ||
         draggedIds.has(node.id) ||
         crateNameTaken(node.children)
