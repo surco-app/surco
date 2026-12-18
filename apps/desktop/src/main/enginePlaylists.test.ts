@@ -210,6 +210,60 @@ describe('readEngineTree with smart lists', () => {
     db.close()
   })
 
+  it('places a smart list Engine put between playlists before the playlist it points to, as Engine shows it', async () => {
+    const dir = await library({
+      tracks: TRACKS,
+      playlists: [
+        { id: 1, title: 'Canta', parentListId: 0, nextListId: 0 },
+        { id: 2, title: '2K', parentListId: 1, nextListId: 3 },
+        { id: 3, title: '25', parentListId: 1, nextListId: 4 },
+        { id: 4, title: 'All', parentListId: 1, nextListId: 0 },
+      ],
+      entities: [],
+      smartlists: [
+        {
+          listUuid: 'a-mid',
+          title: 'Mid',
+          parentPlaylistPath: 'Canta;',
+          nextPlaylistPath: 'Canta;25;',
+          nextListUuid: '',
+          rules: EXTENDED,
+        },
+      ],
+    })
+    const db = opened(dir)
+    const [canta] = readEngineTree(db)
+    expect(canta.children?.map((c) => c.name)).toEqual(['2K', 'Mid', '25', 'All'])
+    db.close()
+  })
+
+  it('keeps a smart list pointing at a hidden playlist where Engine shows it', async () => {
+    const dir = await library({
+      tracks: TRACKS,
+      playlists: [
+        { id: 1, title: 'Canta', parentListId: 0, nextListId: 0 },
+        { id: 2, title: '2K', parentListId: 1, nextListId: 3 },
+        { id: 3, title: 'Ghost', parentListId: 1, nextListId: 4, isPersisted: 0 },
+        { id: 4, title: 'All', parentListId: 1, nextListId: 0 },
+      ],
+      entities: [],
+      smartlists: [
+        {
+          listUuid: 'a-mid',
+          title: 'Mid',
+          parentPlaylistPath: 'Canta;',
+          nextPlaylistPath: 'Canta;Ghost;',
+          nextListUuid: '',
+          rules: EXTENDED,
+        },
+      ],
+    })
+    const db = opened(dir)
+    const [canta] = readEngineTree(db)
+    expect(canta.children?.map((c) => c.name)).toEqual(['2K', 'Mid', 'All'])
+    db.close()
+  })
+
   it('a playlist that holds tracks keeps them visible when Engine files a smart list under it', async () => {
     const dir = await library({
       tracks: TRACKS,

@@ -34,6 +34,7 @@ export interface EngineFixture {
     title: string
     parentPlaylistPath: string
     nextListUuid: string
+    nextPlaylistPath?: string
     rules: string
   }[]
   performance?: EnginePerformanceRow[]
@@ -96,8 +97,15 @@ export function writeEngineLibraryFixture(
     nextEntityId, membershipReference) VALUES (?, ?, ?, 'fixture-uuid', ?, ?)`)
   for (const e of data.entities) entity.run(e.id, e.listId, e.trackId, e.nextEntityId, e.ref ?? 0)
   const smart = db.prepare(`INSERT INTO Smartlist (listUuid, title, parentPlaylistPath,
-    nextPlaylistPath, nextListUuid, rules, lastEditTime) VALUES (?, ?, ?, '', ?, ?, NULL)`)
+    nextPlaylistPath, nextListUuid, rules, lastEditTime) VALUES (?, ?, ?, ?, ?, ?, NULL)`)
   for (const s of data.smartlists ?? [])
-    smart.run(s.listUuid, s.title, s.parentPlaylistPath, s.nextListUuid, s.rules)
+    smart.run(
+      s.listUuid,
+      s.title,
+      s.parentPlaylistPath,
+      s.nextPlaylistPath ?? '',
+      s.nextListUuid,
+      s.rules,
+    )
   return db
 }
