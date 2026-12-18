@@ -223,4 +223,19 @@ describe('Llevar a Traktor with tracks on a disk mounted under another folder na
     expect(t.rows()).toEqual(rows)
     expect(t.events.at(-1)).toMatchObject(done)
   })
+
+  // Vicent, 18/12: a playlist arrives with the same rows in the same order, repeats included.
+  // rekordbox «90s» had 62 rows and Traktor got 54, each repeat left out.
+  it('keeps the rows a playlist repeats, in their order', async () => {
+    const t = traktor()
+    const plan = await t.plan()
+    const repeated = [NEW, HELD, NEW, HOME, HELD]
+    plan.playlists = [{ ...plan.playlists[0], tracks: repeated }]
+    expect(await t.runner.start(plan, 'traktor', 'rekordbox')).toBe('started')
+    await t.writeAll()
+    const z = '/Volumes/USB/m/z.flac'
+    const c = '/Volumes/USB/m/c.mp3'
+    expect(t.rows()).toEqual([[z, c, z, '/Users/dj/h.mp3', c]])
+    expect(t.events.at(-1)).toMatchObject({ playlists: 1, incompletePlaylists: [] })
+  })
 })

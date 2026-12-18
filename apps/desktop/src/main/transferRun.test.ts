@@ -832,6 +832,7 @@ describe('createTransferRunner', () => {
         name: 'Peak',
         folder: false,
         tracks: [{ paths: ['/m/a.mp3'] }],
+        repeats: true,
       },
       { kind: 'create', parentId: 'made1', name: 'Warm', folder: true },
     ])
@@ -843,6 +844,7 @@ describe('createTransferRunner', () => {
         name: 'Early',
         folder: false,
         tracks: [{ paths: ['/m/a.mp3'] }, { paths: ['/m/b.mp3'] }],
+        repeats: true,
       },
     ])
     await apply('traktor')
@@ -910,6 +912,7 @@ describe('createTransferRunner', () => {
         name: 'Peak',
         folder: false,
         tracks: [{ paths: ['/m/a.mp3'] }],
+        repeats: true,
       },
     ])
   })
@@ -1837,6 +1840,7 @@ describe('createTransferRunner', () => {
                 name: 'Peak',
                 folder: false,
                 tracks: [{ paths: ['/m/a.mp3'] }],
+                repeats: true,
               },
             ]
           : [],
@@ -1871,6 +1875,7 @@ describe('createTransferRunner', () => {
         name: 'Peak',
         folder: false,
         tracks: [{ paths: ['/m/a.mp3'] }],
+        repeats: true,
       },
     ])
   })

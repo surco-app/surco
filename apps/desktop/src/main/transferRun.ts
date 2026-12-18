@@ -389,6 +389,8 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
               name,
               folder: false,
               tracks: p.tracks.map((t) => ({ paths: [t] })),
+              // The playlist arrives with the source's rows, repeats included (Vicent, 18/12).
+              repeats: true,
             },
         name,
       )
