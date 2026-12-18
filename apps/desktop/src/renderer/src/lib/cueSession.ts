@@ -7,7 +7,7 @@ import {
   wantedOfDraft,
 } from '../../../shared/cueDraft'
 import { SAME_POSITION_MS, type WantedCue } from '../../../shared/cueRules'
-import type { EditableGrid } from '../../../shared/gridEdit'
+import { type EditableGrid, sameGrid } from '../../../shared/gridEdit'
 import type { GridLeft, GridReview, GridWas } from '../../../shared/gridReview'
 import type { QueuedCues, SaveCuesRequest, TrackCueRow } from '../../../shared/types'
 import type { GridAdjustResult } from './gridAdjust'
@@ -318,6 +318,16 @@ export function autoToldOn(contentId: string): AutoTold | undefined {
 
 export function keepAutoTold(contentId: string, told: AutoTold): void {
   autoTold.set(contentId, told)
+}
+
+// A save went out with the grid a press of Cuadrar squared, from the editor, the list or on
+// quit: «Sin guardar» beside Cuadrar is about that save.
+export function keepAutoSaveTried(reqs: { contentId: string; grid?: EditableGrid }[]): void {
+  for (const r of reqs) {
+    const told = autoTold.get(r.contentId)
+    if (told?.result.kind === 'adjusted' && r.grid && sameGrid(told.grid, r.grid))
+      autoTold.set(r.contentId, { ...told, tried: true })
+  }
 }
 
 export function keepSavingAll(running: boolean): void {

@@ -13,8 +13,10 @@ import { trackCuesQuery } from '../hooks/useTrackCues'
 import { installApi } from '../test/api'
 import {
   autoMarkAnswered,
+  autoToldOn,
   cueDraftKey,
   forgetDrafts,
+  keepAutoTold,
   keepDraft,
   resetCueSession,
   unsavedCueTracks,
@@ -103,6 +105,28 @@ const savedIds = (save: ReturnType<typeof setup>['save']) =>
   save.mock.calls.flatMap(([reqs]) => reqs.map((r) => r.contentId)).sort()
 
 describe('saving every pending draft on quit, with no editor open', () => {
+  // «Sin guardar» beside Cuadrar tells a save of the grid it squared that did not go through. A
+  // draft squared in the editor and saved from the list or on quit is that save as much.
+  it('takes the save of a grid Cuadrar squared as tried, and no other grid', async () => {
+    const { client } = setup()
+    const program = { bpm: 120, anchorMs: 0 }
+    const squared = { bpm: 120, anchorMs: 46 }
+    const draft = (grid: typeof program) =>
+      reduceDraft(
+        startDraft([], MIX_IN.id, [], program, '', program),
+        { type: 'set-grid', grid },
+        ctx,
+      )
+    const adjusted = { kind: 'adjusted' as const, draft: draft(squared), beforeMs: 46, afterMs: 2 }
+    keep('103', '/m/a.wav', draft(squared))
+    keepAutoTold('103', { grid: squared, result: adjusted })
+    keep('104', '/m/b.wav', draft({ bpm: 120, anchorMs: 30 }))
+    keepAutoTold('104', { grid: squared, result: adjusted })
+    await saveAllCueDrafts(client, SETTINGS)
+    expect(autoToldOn('103')?.tried).toBe(true)
+    expect(autoToldOn('104')?.tried).toBeUndefined()
+  })
+
   it('saves the drafts of every track in one save and forgets them, so quitting loses nothing', async () => {
     const { save, client } = setup()
     keep('103', '/m/a.wav')

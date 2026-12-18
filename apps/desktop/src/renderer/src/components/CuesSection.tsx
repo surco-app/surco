@@ -150,6 +150,7 @@ import {
   keepAutoGridPressed,
   keepAutoMark,
   keepAutoMarkAnswered,
+  keepAutoSaveTried,
   keepAutoTold,
   keepCueSaveRefused,
   keepDraft,
@@ -2116,13 +2117,9 @@ function Editing({
     await handingOver
     onSaveTried()
     keepQueueRefused(cue.contentId, false)
-    // A save of the grid a press squared is the one «Sin guardar» beside Cuadrar is about.
-    for (const r of asked) {
-      const told = autoToldOn(r.contentId)
-      if (told?.result.kind !== 'adjusted' || !r.grid || !sameGrid(told.grid, r.grid)) continue
-      keepAutoTold(r.contentId, { ...told, tried: true })
-      if (r.contentId === cue.contentId) keepSaid({ contentId: r.contentId, ...told, tried: true })
-    }
+    keepAutoSaveTried(asked)
+    const tried = autoToldOn(cue.contentId)
+    if (tried?.tried) keepSaid({ contentId: cue.contentId, ...tried })
     // A grid the DJ moved, on a track he answers with this save, is his review of it. Not a
     // grid Auto saved by itself, nor a twin's, whose grid nobody looked at.
     const keptNow = new Map(keptDrafts().map((d) => [d.contentId, d.draft]))

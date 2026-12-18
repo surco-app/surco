@@ -12,6 +12,7 @@ import {
   draftsToSave,
   forgetDrafts,
   keepAutoMarkAnswered,
+  keepAutoSaveTried,
   keptDrafts,
   keptRelocated,
   unsavedCueTracks,
@@ -102,6 +103,7 @@ export async function saveCueDrafts(
   )
   const restores = opts.restores ? { restores: true } : undefined
   let skipped = new Set<string>()
+  keepAutoSaveTried(reqs)
   const saved = await askToApply(programs)
     .then(() => window.api.cues.save(reqs, restores))
     .then(
