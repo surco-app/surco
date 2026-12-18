@@ -932,26 +932,92 @@ describe('Engine DJ playlist edits', () => {
     expect(rowsOf().map((e) => e.preview?.title ?? null)).toEqual(['a', null, 'b'])
   })
 
-  it('leaves Engine DJ open and the library untouched for a move or a reorder that changes nothing', async () => {
+  it.each<RekordboxPlaylistEdit>([
+    { kind: 'move', playlistId: '5', linkIds: ['2'], beforeLinkId: '8' },
+    { kind: 'move', playlistId: '5', linkIds: ['1', '2'], beforeLinkId: '2' },
+    { kind: 'reorder', playlistId: '5', linkIds: ['1', '2'] },
+    { kind: 'remove', playlistId: '5', linkIds: [] },
+  ])(
+    'leaves Engine DJ open and the library untouched for a $kind that changes nothing',
+    async (edit) => {
+      const dir = await library(true)
+      withC(dir)
+      const before = readFileSync(dbFile(dir))
+      const asked = deps()
+      const result = await applyEngineCuesBatch(dir, [op(edit)], asked)
+      expect(result).toEqual({
+        ok: true,
+        wrote: false,
+        outcomes: [{ id: 'e1', applied: true, notices: [] }],
+      })
+      expect(asked.ensureClosed).not.toHaveBeenCalled()
+      expect(readFileSync(dbFile(dir)).equals(before)).toBe(true)
+    },
+  )
+
+  // Each edit of a batch is tried alone against the library as it was, so a drag back to
+  // where a row stood looks like no change unless the drag before it is counted.
+  it('writes a drag back to its place after a drag away in the same batch, so the playlist ends as the DJ left it', async () => {
     const dir = await library(true)
     withC(dir)
-    const before = readFileSync(dbFile(dir))
-    const asked = deps()
     const result = await applyEngineCuesBatch(
       dir,
       [
-        op({ kind: 'move', playlistId: '5', linkIds: ['2'], beforeLinkId: '8' }),
-        op({ kind: 'move', playlistId: '5', linkIds: ['1', '2'], beforeLinkId: '2' }, 'e2'),
-        op({ kind: 'reorder', playlistId: '5', linkIds: ['1', '2'] }, 'e3'),
+        op({ kind: 'move', playlistId: '5', linkIds: ['1'], beforeLinkId: null }),
+        op({ kind: 'move', playlistId: '5', linkIds: ['1'], beforeLinkId: '2' }, 'e2'),
       ],
-      asked,
+      deps(),
     )
     expect(result).toMatchObject({
       ok: true,
-      wrote: false,
-      outcomes: [{ applied: true }, { applied: true }, { applied: true }],
+      outcomes: [
+        { id: 'e1', applied: true },
+        { id: 'e2', applied: true },
+      ],
     })
-    expect(asked.ensureClosed).not.toHaveBeenCalled()
+    expect(titles(dir, '5')).toEqual(['b', 'a', 'c'])
+  })
+
+  // Engine files the tracks of every list inside a list in it too, hidden lists included, with
+  // membershipReference counting them. A list whose lists inside are all hidden shows as a
+  // playlist: its own rows are its tracks, but rows counted for a hidden list are a folder's.
+  it('reorders a playlist whose only lists inside are hidden and hold nothing, since its rows are all its own', async () => {
+    const dir = await library(true)
+    withC(dir)
+    exec(
+      dir,
+      `INSERT INTO Playlist (id, title, parentListId, isPersisted, nextListId, isExplicitlyExported)
+         VALUES (9, 'Hidden', 5, 0, 0, 1)`,
+    )
+    const result = await applyEngineCuesBatch(
+      dir,
+      [op({ kind: 'reorder', playlistId: '5', linkIds: ['8', '1'] })],
+      deps(),
+    )
+    expect(result).toMatchObject({ wrote: true, outcomes: [{ applied: true }] })
+    expect(titles(dir, '5')).toEqual(['c', 'b', 'a'])
+  })
+
+  it('refuses to take rows out of a playlist that holds tracks counted for a hidden list inside it', async () => {
+    const dir = await library(true)
+    exec(
+      dir,
+      `INSERT INTO Playlist (id, title, parentListId, isPersisted, nextListId, isExplicitlyExported)
+         VALUES (9, 'Hidden', 5, 0, 0, 1);
+       INSERT INTO PlaylistEntity (id, listId, trackId, databaseUuid, nextEntityId, membershipReference)
+         VALUES (10, 9, 3, 'fixture-uuid', 0, 0), (11, 5, 3, 'fixture-uuid', 0, 1);
+       UPDATE PlaylistEntity SET nextEntityId = 11 WHERE id = 2`,
+    )
+    const before = readFileSync(dbFile(dir))
+    const result = await applyEngineCuesBatch(
+      dir,
+      [op({ kind: 'remove', playlistId: '5', linkIds: ['1'] })],
+      deps(),
+    )
+    expect(result).toMatchObject({
+      wrote: false,
+      outcomes: [{ applied: false, reason: 'read-only' }],
+    })
     expect(readFileSync(dbFile(dir)).equals(before)).toBe(true)
   })
 

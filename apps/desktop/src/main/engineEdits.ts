@@ -40,6 +40,21 @@ function listOf(db: Database, id: string): List | null {
   return found ? { id: Number(found[0]), parent: Number(found[1]) } : null
 }
 
+// Engine files the tracks of every list inside a list in it too, hidden lists included, with
+// membershipReference counting them. A list whose lists inside are all hidden shows as a
+// playlist, and its rows are its own unless one is counted for a list inside it.
+function holdsFolderRows(db: Database, id: number): boolean {
+  return (
+    rows(
+      db,
+      `SELECT 1 FROM Playlist WHERE parentListId = ? AND coalesce(isPersisted, 1) = 1
+        UNION ALL SELECT 1 FROM PlaylistEntity WHERE listId = ? AND membershipReference > 0
+        LIMIT 1`,
+      [id, id],
+    ).length > 0
+  )
+}
+
 function hasChildren(db: Database, id: number): boolean {
   return rows(db, 'SELECT 1 FROM Playlist WHERE parentListId = ? LIMIT 1', [id]).length > 0
 }
@@ -347,7 +362,7 @@ function rowsOf(db: Database, edit: RowEdit): { list: List; order: string[] } | 
   if (!schemaMeasured(db)) return { applied: false, reason: 'read-only' }
   const list = listOf(db, edit.playlistId)
   if (!list) return { applied: false, reason: 'stale' }
-  if (hasChildren(db, list.id)) return { applied: false, reason: 'read-only' }
+  if (holdsFolderRows(db, list.id)) return { applied: false, reason: 'read-only' }
   const order = chainOrder(
     rows(db, 'SELECT id, nextEntityId FROM PlaylistEntity WHERE listId = ?', [list.id]).map(
       (r) => ({ id: Number(r[0]), next: Number(r[1]) }),
@@ -395,6 +410,7 @@ function editRows(db: Database, edit: RowEdit, now: Date): EngineEditDone {
   if ('applied' in found) return found
   const { list, order } = found
   if (edit.kind === 'remove') {
+    if (edit.linkIds.length === 0) return { applied: true, unchanged: true }
     removeRows(db, list, edit.linkIds, now)
     return { applied: true }
   }

@@ -116,7 +116,7 @@ function row(db: Database, trackId: number): EnginePerformance | null {
   }
 }
 
-function plan(db: Database, op: QueueOp, libraryDir: string): Plan {
+function plan(db: Database, op: QueueOp, libraryDir: string, alone: boolean): Plan {
   if (op.kind === 'track') {
     const key = pathKey({ realPath: (p: string) => realpathSync(p) })
     const lists = planEngineTrackPlaylists(db, libraryDir, op, key)
@@ -150,13 +150,16 @@ function plan(db: Database, op: QueueOp, libraryDir: string): Plan {
     }
     if (!done.applied) return { outcome: { id: op.id, notices: [], ...done } }
     // A drop onto a row's own place writes nothing, so it must not cost the DJ a closed Engine.
-    if (done.unchanged) return { outcome: { id: op.id, applied: true, notices: [] } }
+    // Each edit is tried alone on the library as it was, so one that only looks unchanged
+    // because another edit of the batch moves the same playlist first is written all the same.
+    if (done.unchanged && alone) return { outcome: { id: op.id, applied: true, notices: [] } }
     // Logged at the write only: the edit is also tried out while planning, twice when the
     // batch waits for Engine to quit.
     return {
       op,
       write: (target) => {
         const written = applyEngineEdit(target, op.edit, libraryDir, key)
+        if (written.applied && written.unchanged) return { applied: true }
         if (!written.applied || !written.breaksLeftOut) return written
         log.warn(
           "Engine DJ: playlist written without separators: a playlist can't hold the same track twice, so the breaks between blocks were left out",
@@ -279,9 +282,14 @@ async function openPlanned(
   const outcomes = new Map<string, OpOutcome>()
   const planned: Planned[] = []
   const turn = turns(pause)
+  const edited = (op: QueueOp): string | null =>
+    op.kind === 'edit' && 'playlistId' in op.edit ? op.edit.playlistId : null
+  const named = ops.map(edited)
   for (const op of ops) {
     await turn(op)
-    const p = plan(db, op, dirname(dirname(dbPath)))
+    const id = edited(op)
+    const alone = id === null || named.filter((n) => n === id).length === 1
+    const p = plan(db, op, dirname(dirname(dbPath)), alone)
     if ('outcome' in p) outcomes.set(op.id, p.outcome)
     else planned.push(p)
   }

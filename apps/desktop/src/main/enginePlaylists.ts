@@ -89,6 +89,7 @@ interface ListRow extends Linked {
   title: string
   n: number
   hidden: boolean
+  counted: boolean
 }
 
 interface SmartRow {
@@ -170,7 +171,9 @@ export function readEngineTree(db: EngineDb): SourceNode[] {
       `SELECT p.id, p.nextListId AS next, p.parentListId AS parent, p.title,
               (SELECT count(*) FROM PlaylistEntity e JOIN Track t ON t.id = e.trackId
                 WHERE e.listId = p.id) AS n,
-              coalesce(p.isPersisted, 1) = 0 AS hidden
+              coalesce(p.isPersisted, 1) = 0 AS hidden,
+              EXISTS (SELECT 1 FROM PlaylistEntity e
+                       WHERE e.listId = p.id AND e.membershipReference > 0) AS counted
          FROM Playlist p`,
     )
     .all() as ListRow[]
@@ -207,7 +210,18 @@ export function readEngineTree(db: EngineDb): SourceNode[] {
               children,
             },
           ]
-        return [{ id: String(r.id), name: r.title, kind: 'playlist', count: r.n }, ...children]
+        // A playlist whose lists inside are all hidden still holds their tracks, counted as a
+        // folder's: Engine's writer leaves those rows to the hidden lists.
+        return [
+          {
+            id: String(r.id),
+            name: r.title,
+            kind: 'playlist',
+            count: r.n,
+            ...(r.counted && { folderRows: true as const }),
+          },
+          ...children,
+        ]
       },
     )
   }

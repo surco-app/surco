@@ -748,6 +748,7 @@ describe('openPlaylistEditsOf', () => {
     playlistScope: applied,
     cuesOpen: false,
     openSmart: false,
+    folderRows: false,
     selectedContentId: undefined,
     sortBy: 'import',
     search: '',
@@ -809,6 +810,16 @@ describe('openPlaylistEditsOf', () => {
       expect(edits.reorderEnabled).toBe(false)
     },
   )
+
+  // An Engine list whose rows count tracks of hidden lists inside it: main refuses to take
+  // them out or reorder them, so the list offers neither.
+  it('takes no row out of a playlist whose rows are a folder’s, and reorders none', () => {
+    const edits = openPlaylistEditsOf(ctx('engine', { folderRows: true }))
+    expect(edits.playlistOpen).toBe(true)
+    expect(edits.crateOpen).toBe(false)
+    expect(edits.removablePlaylist).toBeNull()
+    expect(edits.reorderEnabled).toBe(false)
+  })
 
   it('treats a smart playlist as no crate', () => {
     const edits = openPlaylistEditsOf(ctx('rekordbox', { openSmart: true }))
@@ -909,6 +920,7 @@ describe('rowsRepeat', () => {
             playlistScope: applied,
             cuesOpen: false,
             openSmart,
+            folderRows: false,
             selectedContentId: undefined,
             sortBy: 'import',
             search: '',
@@ -968,6 +980,7 @@ describe('numberedPlaylistOpen', () => {
     playlistScope: applied,
     cuesOpen: false,
     openSmart: false,
+    folderRows: false,
     selectedContentId: undefined,
     sortBy: 'import',
     search: '',

@@ -105,6 +105,33 @@ describe('readEngineTree', () => {
     db.close()
   })
 
+  // Engine files a hidden list's tracks in the list above it too, counted by
+  // membershipReference: such rows are a folder's, so the list shows as a playlist whose rows
+  // Surco must not take out or reorder.
+  it('marks a playlist holding rows counted for a hidden list inside it, and only that one', async () => {
+    const dir = await library({
+      tracks: TRACKS,
+      playlists: [
+        { id: 1, title: 'Counted', parentListId: 0, nextListId: 2 },
+        { id: 2, title: 'Own', parentListId: 0, nextListId: 0 },
+        { id: 3, title: 'Hidden', parentListId: 1, nextListId: 0, isPersisted: 0 },
+        { id: 4, title: 'Hidden too', parentListId: 2, nextListId: 0, isPersisted: 0 },
+      ],
+      entities: [
+        { id: 1, listId: 1, trackId: 1, nextEntityId: 2 },
+        { id: 2, listId: 1, trackId: 2, nextEntityId: 0, ref: 1 },
+        { id: 3, listId: 3, trackId: 2, nextEntityId: 0 },
+        { id: 4, listId: 2, trackId: 1, nextEntityId: 0 },
+      ],
+    })
+    const db = opened(dir)
+    expect(readEngineTree(db)).toEqual([
+      { id: '1', name: 'Counted', kind: 'playlist', count: 2, folderRows: true },
+      { id: '2', name: 'Own', kind: 'playlist', count: 1 },
+    ])
+    db.close()
+  })
+
   it('still lists every crate when the sibling chain is cyclic, so a damaged library never hangs the tree or hides crates', async () => {
     const dir = await library({
       tracks: [],

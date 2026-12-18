@@ -3150,6 +3150,13 @@ export default function App(): React.JSX.Element {
       ),
     [browser.tree, browser.playlist?.id],
   )
+  const openFolderRows = useMemo(
+    () =>
+      flattenPlaylists(browser.tree ?? []).some(
+        (h) => h.node.folderRows && h.node.id === browser.playlist?.id,
+      ),
+    [browser.tree, browser.playlist?.id],
+  )
   // An Engine smart list with a Stems rule reads empty: only Engine knows which tracks have
   // stems, so the empty list says that rather than look like a list that lost its tracks.
   const openNeedsStems = useMemo(
@@ -4783,6 +4790,7 @@ export default function App(): React.JSX.Element {
     // Its rows are a ranking of the whole collection, so a drop, reorder or removal there
     // would edit the playlist underneath with rows it never held.
     openSmart: openSmart || similarTo !== null,
+    folderRows: openFolderRows,
     selectedContentId,
     sortBy,
     search,

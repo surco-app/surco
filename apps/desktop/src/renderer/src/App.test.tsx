@@ -2029,14 +2029,13 @@ describe('App Engine DJ cues', () => {
     expect(await screen.findByTestId('track-menu-add-to')).toBeInTheDocument()
     expect(screen.queryByTestId('track-menu-insert-separator')).not.toBeInTheDocument()
     fireEvent.click(screen.getByTestId('track-menu-remove-from'))
-    const ok = screen.queryByTestId('confirm-ok')
-    if (ok) fireEvent.click(ok)
     await waitFor(() =>
       expect(edit).toHaveBeenCalledWith(
         { kind: 'remove', playlistId: '7', linkIds: ['22'] },
         'Friday',
       ),
     )
+    expect(screen.queryByTestId('confirm-ok')).not.toBeInTheDocument()
   })
 
   it('turns the open Engine DJ tab into the missing-library notice when its database goes, with no USB export from it', async () => {
