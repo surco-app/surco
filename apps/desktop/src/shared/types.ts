@@ -1436,10 +1436,24 @@ export type RekordboxQueueNotice =
         | 'ambiguous'
         | 'file-missing'
         | 'not-added'
+        // The program keeps no library on the file's disk, nor can Surco make one there.
+        | 'disk-unknown'
+        // The file is on a network path, whose spelling in the library is not measured.
+        | 'network-path'
+        // The file's disk did not say its name in time (asleep, or a share gone).
+        | 'disk-not-answering'
+        // The file's disk is mounted read-only, so no library there can take it.
+        | 'disk-read-only'
+        // The program does not play the file's format.
+        | 'format-refused'
+        // The library there is laid out in a way Surco cannot add to safely.
+        | 'library-unwritable'
         | 'cues-changed'
         | 'cues-too-many'
         | 'cues-invalid'
         | 'cues-write-failed'
+        // Another process held the file past every retry.
+        | 'cues-file-busy'
         | 'cues-old-block'
         | 'cues-no-wave'
         | 'cues-slot-dropped'

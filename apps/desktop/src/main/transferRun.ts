@@ -4,8 +4,14 @@ import log from 'electron-log/main'
 import type { DjReadMain } from '../shared/djApi'
 import type { DjProgram, LibraryProgram } from '../shared/djProgram'
 import type { TransferEvent, TransferUndo } from '../shared/transferApi'
-import type { CarriedTrack, TransferPlan } from '../shared/transferPlan'
-import type { CopyReason, LibraryCopy, RestoreResult, SourceNode } from '../shared/types'
+import type { AddRefusal, CarriedTrack, TransferPlan } from '../shared/transferPlan'
+import type {
+  CopyReason,
+  LibraryCopy,
+  RekordboxQueueNotice,
+  RestoreResult,
+  SourceNode,
+} from '../shared/types'
 import type { CueReader } from './cueSource'
 import type { TracksIn } from './libraryFileUse'
 import type { ContentFacts } from './rekordboxContentAdd'
@@ -69,7 +75,7 @@ export interface TransferRunner {
 type Role =
   | { kind: 'track'; path: string }
   | { kind: 'cues'; path: string; added?: true }
-  | { kind: 'delete' | 'create'; playlist: string[]; folder: boolean }
+  | { kind: 'delete' | 'create'; playlist: string[]; folder: boolean; tracks?: string[] }
 
 // What a transfer still has to do, kept in userData so a quit between passes loses nothing.
 // step 0 is pass 1; step 1 writes the new tracks' cues and deletes the playlists it replaces;
@@ -93,11 +99,17 @@ interface Run {
   // Refused as changed in the destination since it was read.
   refused: string[]
   refusedPlaylists: string[]
+  // New tracks the writer would not take, each for the reason the plan tells it by.
+  cannotAdd?: Partial<Record<AddRefusal, string[]>>
   // Refused by the writer for any other reason.
   failed?: string[]
+  // Cues not written because another process held the file past every retry.
+  busy?: string[]
   // New tracks whose add the DJ took out of the queue: nothing more is asked of them, nor told.
   taken?: string[]
   failedPlaylists?: string[]
+  // Made by the destination short of rows the result tells no other reason for.
+  incompletePlaylists?: string[]
   // The plan's, for the result to list again.
   warnings?: TransferPlan['warnings']
   // New tracks heard written in pass 1; pass 2 counts them in tracks once it finds them.
@@ -115,6 +127,12 @@ interface Run {
   // Travelling playlists the destination already held with nothing to replace them, so one
   // found there afterwards is not taken as made.
   there?: string[]
+  // The id of the entry each new track's add made, where the writer tells it: found by it,
+  // never by a path search.
+  entries?: Record<string, string>
+  // Tracks of playlists the destination made short of rows the result told no reason for,
+  // looked up once more before the result.
+  short?: string[]
   // The copy undo puts back, noted once the first write settled: Copias keeps only the last
   // few, so looking for it later could find a newer one in its place.
   copyId?: string
@@ -127,18 +145,34 @@ type Undoable = Pick<Run, 'to' | 'startedAt' | 'copyId'> & { sealed?: true }
 
 const keyOf = (path: string[]): string => path.join('\u0000')
 
+// The writer's refusals for a new track that the plan tells by the same words.
+const CANNOT_ADD = {
+  'disk-unknown': 'unknownDisk',
+  'disk-read-only': 'readOnlyDisk',
+  'format-refused': 'formatRefused',
+  'disk-not-answering': 'silentDisk',
+  'network-path': 'networkPath',
+} as const satisfies Partial<Record<RekordboxQueueNotice['code'], AddRefusal>>
+
 const NO_WARNINGS: TransferPlan['warnings'] = {
   missing: [],
   unreadable: [],
   ambiguous: [],
   noGrid: [],
   unanalysed: [],
+  unknownDisk: [],
+  networkPath: [],
+  readOnlyDisk: [],
+  formatRefused: [],
+  silentDisk: [],
   unmeasuredFrom: [],
   unmeasuredTo: [],
   calls: 0,
   slots: 0,
   callsIn: [],
   slotsIn: [],
+  repeats: 0,
+  repeatsIn: [],
 }
 
 const labelOf = (path: string): string => basename(path, extname(path))
@@ -254,6 +288,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
       known: [],
       stamps: {},
       add: true,
+      carried: true,
     }
   }
 
@@ -275,10 +310,12 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
       ...(r.failed ?? []),
       ...(r.unreadable ?? []),
       ...(r.taken ?? []),
+      ...Object.values(r.cannotAdd ?? {}).flat(),
+      ...r.notFound,
     ])
     for (const track of r.added) {
       if (notAdded.has(track.path)) continue
-      const contentId = there?.found.get(track.path)
+      const contentId = r.entries?.[track.path] ?? there?.found.get(track.path)
       if (!contentId) {
         r.notFound.push(track.path)
         continue
@@ -354,10 +391,14 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
               name,
               folder: false,
               tracks: p.tracks.map((t) => ({ paths: [t] })),
+              // The playlist arrives with the source's rows, repeats included (Vicent, 18/12).
+              repeats: true,
             },
         name,
       )
-      r.ops[op.id] = { kind: 'create', playlist: path, folder }
+      r.ops[op.id] = folder
+        ? { kind: 'create', playlist: path, folder }
+        : { kind: 'create', playlist: path, folder, tracks: p.tracks }
       ops.push(op)
     }
     return ops
@@ -407,7 +448,41 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     ...(r.copyId ? { copyId: r.copyId } : {}),
   })
 
+  // The tracks the result names with a reason, from the plan on.
+  // Only the run's own lists: a playlist carries only tracks that travel, so a plan warning
+  // on one of them (no grid, unanalysed…) never says why its row is missing. Built once per
+  // run, when the first playlist comes back short: the tracks' lists are settled by then.
+  const told = new WeakMap<Run, Set<string>>()
+  const toldOf = (r: Run): Set<string> => {
+    let set = told.get(r)
+    if (!set) {
+      set = new Set([
+        ...r.notFound,
+        ...(r.unreadable ?? []),
+        ...r.refused,
+        ...(r.failed ?? []),
+        ...(r.taken ?? []),
+        ...Object.values(r.cannotAdd ?? {}).flat(),
+      ])
+      told.set(r, set)
+    }
+    return set
+  }
+
+  // A track a playlist was made without that the destination does not hold is told as not
+  // found; one it does hold is in the playlist told as not written.
+  const tellShort = async (r: Run): Promise<void> => {
+    // A track its add placed travelled, even if its path no longer finds it there.
+    const short = (r.short ?? []).filter((path) => !r.entries?.[path])
+    r.short = []
+    if (!short.length) return
+    const there = await deps.tracksIn(r.to, short).catch(() => null)
+    for (const path of short)
+      if (there && !there.found.has(path) && !r.notFound.includes(path)) r.notFound.push(path)
+  }
+
   const finish = async (r: Run): Promise<void> => {
+    await tellShort(r)
     const listed = await pin(r)
     run = null
     last = ended(r, listed)
@@ -422,9 +497,12 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
       unreadable: r.unreadable ?? [],
       refused: r.refused,
       refusedPlaylists: r.refusedPlaylists,
+      cannotAdd: r.cannotAdd ?? {},
       failed: r.failed ?? [],
+      ...(r.busy?.length ? { busy: r.busy } : {}),
       failedPlaylists: r.failedPlaylists ?? [],
-      warnings: r.warnings ?? NO_WARNINGS,
+      incompletePlaylists: r.incompletePlaylists ?? [],
+      warnings: { ...NO_WARNINGS, ...r.warnings },
     })
   }
 
@@ -635,8 +713,17 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
       outcome?.reason === 'stale' || outcome?.notices.some((n) => n.code === 'cues-changed')
     if (role.kind === 'track') {
       if (applied) r.arrived = (r.arrived ?? 0) + 1
+      if (applied && outcome?.contentId)
+        r.entries = { ...r.entries, [role.path]: outcome.contentId }
       if (!outcome || applied) return
+      const refusal = outcome.notices
+        .map((n) => CANNOT_ADD[n.code as keyof typeof CANNOT_ADD])
+        .find((kind) => kind !== undefined)
       if (outcome.notices.some((n) => n.code === 'not-added')) unread(r, role.path)
+      else if (refusal) {
+        const cannot = r.cannotAdd ?? {}
+        r.cannotAdd = { ...cannot, [refusal]: [...(cannot[refusal] ?? []), role.path] }
+      } else if (outcome.notices.some((n) => n.code === 'file-missing')) r.notFound.push(role.path)
       else if (changed) r.refused.push(role.path)
       else fails(r, role.path)
       return
@@ -644,6 +731,8 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     if (role.kind === 'cues') {
       if (applied && !role.added) r.tracks += 1
       else if (!applied && changed) r.refused.push(role.path)
+      else if (!applied && outcome?.notices.some((n) => n.code === 'cues-file-busy'))
+        r.busy = [...(r.busy ?? []), role.path]
       else if (!applied) fails(r, role.path)
       return
     }
@@ -657,7 +746,24 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     }
     if (role.kind === 'delete') return
     if (role.folder && outcome?.createdId) r.folders[keyOf(role.playlist)] = outcome.createdId
-    if (!role.folder) r.made += 1
+    if (role.folder) return
+    // A row the destination left out for a reason the result already tells is the reason
+    // that track did not go; any other row left out leaves the playlist incomplete. It was
+    // written, so it is never told as not written.
+    const report = outcome?.report
+    const lost = report ? report.notInCollection + report.ambiguous : 0
+    if (lost === 0) {
+      r.made += 1
+      return
+    }
+    const told = toldOf(r)
+    const unexplained = (role.tracks ?? []).filter((t) => !told.has(t))
+    if (lost > (role.tracks ?? []).length - unexplained.length) {
+      r.short = [...new Set([...(r.short ?? []), ...unexplained])]
+      r.incompletePlaylists = [...(r.incompletePlaylists ?? []), role.playlist.join('/')]
+      return
+    }
+    r.made += 1
   }
 
   const hearWritten = (r: Run, outcomes: OpOutcome[]): void => {

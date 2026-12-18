@@ -18,6 +18,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }))
 vi.mock('./settings', () => ({ getSettings: () => ({ traktorNmlPath: '' }) }))
+vi.mock('./renameRetry', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./renameRetry')>()
+  return { ...actual, renameWithRetry: vi.fn(actual.renameWithRetry) }
+})
 
 import { HOT_KINDS, type WantedCue } from '../shared/cueRules'
 import { DJ_CUE_QUEUE_APPLIED } from '../shared/djApi'
@@ -35,6 +39,7 @@ import { configureOriginalKeeper } from './originalKeeper'
 import { createProgramQueue } from './programQueue'
 import { createRekordboxQueue } from './rekordboxQueue'
 import type { CuesOp, QueueOp } from './rekordboxQueueOps'
+import { renameWithRetry } from './renameRetry'
 import { seratoLeadOfFile } from './seratoClock'
 import { seratoCueSource } from './seratoCueSource'
 import { applySeratoCuesBatch } from './seratoCuesWrite'
@@ -286,6 +291,27 @@ describe('applying the queued Serato cue saves', () => {
       wrote: false,
       outcomes: [
         { id: 'op1', applied: false, notices: [{ code: 'cues-write-failed', track: 'Pray' }] },
+      ],
+    })
+    expect(readFileSync(file)).toEqual(before)
+  }, 60000)
+
+  // A NAS held the file past every retry: «could not write» sent the DJ to the file, when
+  // trying again a moment later is all it takes.
+  it('says the file was busy when its rename stayed refused, and leaves the file as it was', async () => {
+    const file = wav()
+    const read = await seen(file)
+    const before = readFileSync(file)
+    vi.mocked(renameWithRetry).mockRejectedValueOnce(
+      Object.assign(new Error('SURCO_FILE_IN_USE: EBUSY: resource busy or locked'), {
+        code: 'EBUSY',
+      }),
+    )
+    const wanted = asWanted(read).map((c) => ({ ...c, ms: c.ms + 500 }))
+    const result = await applySeratoCuesBatch([op(file, read, wanted)], { ensureClosed: closed })
+    expect(result).toMatchObject({
+      outcomes: [
+        { id: 'op1', applied: false, notices: [{ code: 'cues-file-busy', track: 'Pray' }] },
       ],
     })
     expect(readFileSync(file)).toEqual(before)

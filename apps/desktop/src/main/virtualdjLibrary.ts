@@ -46,13 +46,17 @@ export function virtualdjHomeDir(
   return !holds(documents) && holds(local) ? local : documents
 }
 
-export function virtualdjDriveRoots(dir: string, volumes: string[]): VirtualdjRoot[] {
+export function virtualdjDriveRoots(
+  dir: string,
+  volumes: string[],
+  exists: (path: string) => boolean = existsSync,
+): VirtualdjRoot[] {
   const drives = volumes.map((volume) => ({ dir: join(volume, 'VirtualDJ'), root: volume }))
   const homeDrive = drives.find((d) => resolve(d.dir) === resolve(dir))
   return [
     homeDrive ? { ...homeDrive, home: true } : { dir, root: '/' },
     ...drives.filter((d) => d !== homeDrive),
-  ].filter((r) => existsSync(join(r.dir, 'database.xml')))
+  ].filter((r) => exists(join(r.dir, 'database.xml')))
 }
 
 export function virtualdjWindowsRoots(

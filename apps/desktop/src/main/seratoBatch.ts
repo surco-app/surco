@@ -1,4 +1,5 @@
 import log from 'electron-log/main'
+import { askDrives, type DriveProbe, trackPaths } from './macDrive'
 import { type BatchResult, type OpOutcome, opRank, type QueueOp } from './rekordboxQueueOps'
 import {
   applySeratoEdit,
@@ -18,11 +19,15 @@ export async function applySeratoLibraryOps(
     ensureClosed: () => Promise<boolean>
     stillQueued?: (id: string) => boolean
     pause?: () => Promise<void>
+    // Where the Mac mounts drives, for a drive with no Serato library yet.
+    volumes: string
+    probe?: DriveProbe
   },
 ): Promise<BatchResult> {
   if (!(await deps.ensureClosed())) return { ok: false, reason: 'cancelled' }
   const draft = createSeratoDraft()
   const roots = deps.roots()
+  await askDrives(trackPaths(ops), deps.volumes, roots, draft, deps.probe)
   const outcomes = new Map<string, OpOutcome>()
   const now = new Date()
   const rank = (op: QueueOp): number => (op.kind === 'edit' ? -1 : opRank(op))
@@ -37,7 +42,8 @@ export async function applySeratoLibraryOps(
       const { breaksLeftOut: leftOut, ...outcome } = applySeratoEdit(draft, op, roots)
       if (leftOut) breaksLeftOut++
       outcomes.set(op.id, outcome)
-    } else if (op.kind === 'track') outcomes.set(op.id, applySeratoTrack(draft, op, roots, now))
+    } else if (op.kind === 'track')
+      outcomes.set(op.id, applySeratoTrack(draft, op, roots, now, deps.volumes))
     else if (op.kind === 'tags') outcomes.set(op.id, applySeratoTags(draft, op, roots))
     else outcomes.set(op.id, { id: op.id, applied: false, reason: 'write-failed', notices: [] })
   }
@@ -53,7 +59,7 @@ export async function applySeratoLibraryOps(
 
 export async function applySeratoBatch(
   ops: QueueOp[],
-  deps: SeratoCommitDeps & Parameters<typeof applySeratoCuesBatch>[1],
+  deps: SeratoCommitDeps & Parameters<typeof applySeratoCuesBatch>[1] & { volumes: string },
 ): Promise<BatchResult> {
   const library = ops.filter((op) => op.kind !== 'cues')
   const cues = ops.filter((op) => op.kind === 'cues')

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  addRefusal,
   carryCues,
   type TransferInput,
   type TransferSourceTrack,
@@ -119,6 +120,26 @@ describe('transferPlanner', () => {
     expect(plan.added.map((t) => t.path)).toEqual(['/m/a.mp3'])
     expect(plan.counts).toEqual({ tracks: 1, existing: 0, added: 1, playlists: 5 })
     expect(plan.playlists.every((p) => p.tracks.includes('/m/a.mp3'))).toBe(true)
+  })
+
+  // A Serato crate and an Engine list hold a track once: the rows a playlist repeats are left
+  // out there, and the plan says how many, under the tracks they repeat.
+  it('tells the repeated rows a Serato crate or an Engine list cannot hold, and none elsewhere', () => {
+    const lists = [
+      { path: ['90s'], tracks: ['/m/a.mp3', '/m/b.mp3', '/m/a.mp3', '/m/a.mp3'] },
+      { path: ['Peak'], tracks: ['/m/b.mp3', '/m/b.mp3'] },
+    ]
+    const tracks = [track('/m/a.mp3'), track('/m/b.mp3')]
+    for (const to of ['serato', 'engine'] as const) {
+      const plan = planTransfer(input({ to, tracks, playlists: lists }))
+      expect(plan.warnings.repeats).toBe(3)
+      expect(plan.warnings.repeatsIn).toEqual(['/m/a.mp3', '/m/b.mp3'])
+    }
+    for (const to of ['traktor', 'virtualdj', 'rekordbox'] as const) {
+      const plan = planTransfer(input({ to, tracks, playlists: lists }))
+      expect(plan.warnings.repeats).toBe(0)
+      expect(plan.warnings.repeatsIn).toEqual([])
+    }
   })
 
   it('a playlist inside an unselected folder keeps its folder path', () => {
@@ -357,8 +378,9 @@ describe('transferPlanner', () => {
     expect(plan.warnings.ambiguous).toEqual(['/m/twice.m4a'])
   })
 
-  // One file with a clock still to measure must not hold back the rest of the selection.
-  it('a track on a clock still to measure is skipped and listed, and the rest goes', () => {
+  // A cue on a clock still to measure could land off the beat, but the track itself belongs in
+  // the set: leaving it out of the playlist broke the DJ's order for one missing measurement.
+  it('a new track on a clock still to measure travels without cues or grid and keeps its place in the playlist', () => {
     const plan = planTransfer(
       input({
         tracks: [track('/m/a.m4a', { leadTo: null }), track('/m/b.wav')],
@@ -366,9 +388,13 @@ describe('transferPlanner', () => {
       }),
     )
     expect(plan.warnings.unmeasuredTo).toEqual(['/m/a.m4a'])
-    expect(plan.added.map((t) => t.path)).toEqual(['/m/b.wav'])
-    expect(plan.counts.tracks).toBe(1)
-    expect(plan.playlists[0].tracks).toEqual(['/m/b.wav'])
+    expect(plan.added).toEqual([
+      { path: '/m/a.m4a', wanted: [], bare: true },
+      expect.objectContaining({ path: '/m/b.wav' }),
+    ])
+    expect(plan.counts.tracks).toBe(2)
+    expect(plan.playlists[0].tracks).toEqual(['/m/a.m4a', '/m/b.wav'])
+    expect(plan.warnings.noGrid).not.toContain('/m/a.m4a')
   })
 
   // Replacing a playlist without a track the program already holds would take it out of the set.
@@ -410,5 +436,97 @@ describe('transferPlanner', () => {
     )
     expect(plan.warnings.unmeasuredTo).toEqual(['/m/a.m4a'])
     expect(plan.warnings.unmeasuredFrom).toEqual(['/m/b.m4a', '/m/c.m4a'])
+  })
+})
+
+// The plan is what the DJ agrees to: a track it counts as new must be one the destination can
+// take, or the result contradicts it with a refusal Llevar never warned of.
+describe('a track the destination cannot take', () => {
+  it('is listed with its reason and left out of the new tracks, the count and the playlists', () => {
+    const plan = planTransfer(
+      input({
+        to: 'traktor',
+        tracks: [
+          track('D:\\Music\\a.mp3', { cannotAdd: 'unknownDisk' }),
+          track('\\\\nas\\music\\b.mp3', { cannotAdd: 'networkPath' }),
+          track('C:\\Music\\c.mp3'),
+        ],
+        playlists: [
+          {
+            path: ['Set'],
+            tracks: ['D:\\Music\\a.mp3', '\\\\nas\\music\\b.mp3', 'C:\\Music\\c.mp3'],
+          },
+        ],
+      }),
+    )
+    expect(plan.warnings.unknownDisk).toEqual(['D:\\Music\\a.mp3'])
+    expect(plan.warnings.networkPath).toEqual(['\\\\nas\\music\\b.mp3'])
+    expect(plan.added.map((t) => t.path)).toEqual(['C:\\Music\\c.mp3'])
+    expect(plan.counts).toMatchObject({ tracks: 1, added: 1 })
+    expect(plan.playlists[0].tracks).toEqual(['C:\\Music\\c.mp3'])
+  })
+
+  // An unmeasured clock or an unanalysed destination would add the file bare: it still cannot.
+  it('stays out even when it would have travelled bare', () => {
+    const plan = planTransfer(
+      input({
+        to: 'engine',
+        tracks: [
+          track('D:\\a.mp3', { cannotAdd: 'unknownDisk' }),
+          track('D:\\b.mp3', { cannotAdd: 'unknownDisk', leadTo: null }),
+        ],
+      }),
+    )
+    expect(plan.warnings.unknownDisk).toEqual(['D:\\a.mp3', 'D:\\b.mp3'])
+    expect(plan.added).toEqual([])
+    expect(plan.warnings.unanalysed).toEqual([])
+    expect(plan.warnings.unmeasuredTo).toEqual([])
+  })
+
+  it('only matters for a track the destination does not hold, whose cues still travel', () => {
+    const plan = planTransfer(
+      input({
+        tracks: [track('/m/a.mp3', { cannotAdd: 'networkPath' })],
+        inDestination: held('/m/a.mp3'),
+      }),
+    )
+    expect(plan.existing.map((t) => t.path)).toEqual(['/m/a.mp3'])
+    expect(plan.warnings.networkPath).toEqual([])
+  })
+
+  // An unplugged disk is not one Surco cannot write on: its tracks are not found.
+  it('tells a new track on a disk no longer plugged in among the files not found', () => {
+    const plan = planTransfer(
+      input({ tracks: [track('/Volumes/Gone/a.mp3', { cannotAdd: 'missing' })] }),
+    )
+    expect(plan.warnings.missing).toEqual(['/Volumes/Gone/a.mp3'])
+    expect(plan.added).toEqual([])
+  })
+})
+
+describe('addRefusal', () => {
+  it('lets every destination take a file on any disk of a Mac, boot disk, external drive or NAS', () => {
+    for (const to of ['rekordbox', 'traktor', 'engine', 'serato', 'virtualdj'] as const)
+      for (const path of ['/Users/dj/a.mp3', '/Volumes/USB/a.mp3', '/Volumes/Public/Music/a.mp3'])
+        expect(addRefusal(to, path, 'darwin', new Set())).toBeNull()
+  })
+
+  // How each program writes a network path on Windows is not measured yet.
+  it('refuses a Windows network path for every destination', () => {
+    for (const to of ['rekordbox', 'traktor', 'engine', 'virtualdj'] as const) {
+      expect(addRefusal(to, '\\\\nas\\music\\a.mp3', 'win32', new Set(['C']))).toBe('networkPath')
+      expect(addRefusal(to, '//nas/music/a.mp3', 'win32', new Set(['C']))).toBe('networkPath')
+    }
+  })
+
+  it('refuses a drive the destination keeps nothing on yet, its letter in any case', () => {
+    for (const to of ['traktor', 'engine', 'virtualdj'] as const) {
+      expect(addRefusal(to, 'D:\\Music\\a.mp3', 'win32', new Set(['C']))).toBe('unknownDisk')
+      expect(addRefusal(to, 'c:\\Music\\a.mp3', 'win32', new Set(['C']))).toBeNull()
+    }
+  })
+
+  it('lets rekordbox take a file on any Windows drive, as it stores the letter itself', () => {
+    expect(addRefusal('rekordbox', 'D:\\Music\\a.mp3', 'win32', new Set())).toBeNull()
   })
 })

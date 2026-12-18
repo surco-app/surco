@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parseVirtualdjDatabase } from './virtualdjDatabase'
 import {
+  virtualdjEmptyDatabase,
   virtualdjSongBlock,
   virtualdjTakesSongs,
   withVirtualdjCues,
@@ -360,5 +361,33 @@ describe('values VirtualDJ could not read back', () => {
     expect(out).toContain('<Infos SongLength="427.2" LastModified="1794393812"')
     const kept = withVirtualdjSongMoved(fixture, FLAC, { path: '/x.flac', size: 1 }, 0, null) ?? ''
     expect(songOf(kept, '/x.flac').lengthSeconds).toBe(428.253333)
+  })
+})
+
+describe('virtualdjEmptyDatabase', () => {
+  it('copies the home database header, with CRLF and no songs, as VirtualDJ makes a drive one', () => {
+    expect(
+      virtualdjEmptyDatabase(
+        '<?xml version="1.0" encoding="UTF-8"?>\r\n<VirtualDJ_Database Version="2026">\r\n <Song FilePath="/m/a.mp3" FileSize="3" Flag="268435456">\r\n </Song>\r\n</VirtualDJ_Database>\r\n',
+      ),
+    ).toBe(
+      '<?xml version="1.0" encoding="UTF-8"?>\r\n<VirtualDJ_Database Version="2026">\r\n</VirtualDJ_Database>\r\n',
+    )
+  })
+
+  // An empty home database may close itself in its opening tag; copied as is, the drive's
+  // would close twice and VirtualDJ throws a broken database away.
+  it('opens the database even when the home one is empty and closes itself', () => {
+    expect(
+      virtualdjEmptyDatabase(
+        '<?xml version="1.0" encoding="UTF-8"?>\r\n<VirtualDJ_Database Version="2026" />\r\n',
+      ),
+    ).toBe(
+      '<?xml version="1.0" encoding="UTF-8"?>\r\n<VirtualDJ_Database Version="2026">\r\n</VirtualDJ_Database>\r\n',
+    )
+  })
+
+  it('makes none from a home database without the header it would copy', () => {
+    expect(virtualdjEmptyDatabase('<VirtualDJ_Database Version="2026">\r\n')).toBeNull()
   })
 })

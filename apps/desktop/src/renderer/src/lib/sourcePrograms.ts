@@ -212,12 +212,17 @@ export function isUsbProgram(program: DjProgram): program is UsbProgram {
 }
 
 // The rail's own list is the rule: a program turned off in Settings or not found is not drawn
-// there, so it is not offered as a destination either.
+// there, so it is not offered as a destination either. Serato is read on Windows but how it
+// keeps a library there is not measured, so nothing is taken to it.
 export function takeTargetsOf(
   from: DjProgram,
   railSources: readonly PlaylistSource[],
+  platform: string,
 ): DjProgram[] {
-  return railSources.filter((s): s is DjProgram => s !== 'appleMusic' && s !== from)
+  return railSources.filter(
+    (s): s is DjProgram =>
+      s !== 'appleMusic' && s !== from && !(s === 'serato' && platform === 'win32'),
+  )
 }
 
 export function canEdit(

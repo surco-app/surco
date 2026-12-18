@@ -45,12 +45,19 @@ const plan = (over: Partial<TransferPlan> = {}): TransferPlan => ({
     ambiguous: [],
     noGrid: [],
     unanalysed: [],
+    unknownDisk: [],
+    networkPath: [],
+    readOnlyDisk: [],
+    formatRefused: [],
+    silentDisk: [],
     unmeasuredFrom: [],
     unmeasuredTo: [],
     calls: 0,
     slots: 0,
     callsIn: [],
     slotsIn: [],
+    repeats: 0,
+    repeatsIn: [],
   },
   ...over,
 })
@@ -171,12 +178,19 @@ describe('TransferModal choosing', () => {
           ambiguous: ['/m/Twin.mp3', '/m/Twin2.mp3'],
           noGrid: [],
           unanalysed: [],
+          unknownDisk: [],
+          networkPath: [],
+          readOnlyDisk: [],
+          formatRefused: [],
+          silentDisk: [],
           unmeasuredFrom: [],
           unmeasuredTo: [],
           calls: 312,
           slots: 9,
           callsIn: ['/m/Calls.mp3'],
           slotsIn: ['/m/Slots.mp3'],
+          repeats: 0,
+          repeatsIn: [],
         },
       }),
     )
@@ -219,6 +233,19 @@ describe('TransferModal choosing', () => {
     expect(screen.getByTestId('transfer-warning-slots')).toHaveTextContent('Slots.mp3')
   })
 
+  // A Serato crate holds a track once: the DJ must know before Llevar that the rows a playlist
+  // repeats do not arrive, and which tracks they repeat.
+  it('says how many repeated rows do not fit in the program, folded over their tracks', async () => {
+    transfer.plan.mockResolvedValue(
+      plan({ warnings: { ...plan().warnings, repeats: 8, repeatsIn: ['/m/Again.wav'] } }),
+    )
+    await show({ ...PLAYLISTS, to: 'serato' })
+    const repeats = screen.getByTestId('transfer-warning-repeats')
+    expect(repeats.tagName).toBe('DETAILS')
+    expect(repeats).toHaveTextContent('8 filas repetidas no caben en Serato')
+    expect(repeats).toHaveTextContent('Again.wav')
+  })
+
   // Engine refuses cues on a track it has not analysed: the DJ must know before Llevar that
   // these arrive bare, and that analysing them in Engine and taking them again fixes it.
   it('says which tracks reach Engine DJ without cues until it analyses them', async () => {
@@ -236,9 +263,41 @@ describe('TransferModal choosing', () => {
     expect(text.indexOf('nuevas')).toBeLessThan(text.indexOf('sin cues'))
   })
 
-  // One file on a clock still to measure stays behind; the rest of the selection goes. Each
+  // A track the destination cannot add is not counted as new: the line says which ones and why
+  // before Llevar, so the result never refuses what the plan promised.
+  it('lists the tracks the destination cannot add, each line with its reason and program', async () => {
+    transfer.plan.mockResolvedValue(
+      plan({
+        warnings: {
+          ...plan().warnings,
+          unknownDisk: ['D:\\Music\\Eco.mp3'],
+          networkPath: ['\\\\nas\\music\\Duna.mp3', '\\\\nas\\music\\Sol.mp3'],
+        },
+      }),
+    )
+    await show({ ...PLAYLISTS, to: 'traktor' })
+    const disk = screen.getByTestId('transfer-warning-unknownDisk')
+    expect(disk).toHaveTextContent('1 en un disco que Traktor aún no conoce')
+    expect(disk).toHaveTextContent('Eco.mp3')
+    expect(screen.getByTestId('transfer-warning-networkPath')).toHaveTextContent(
+      '2 en una ruta de red que Surco aún no sabe escribir en Traktor',
+    )
+  })
+
+  // Main refuses Serato on Windows outright; the modal says why instead of a bare failure.
+  it('says Surco cannot take tracks to Serato on Windows yet when main refuses the plan', async () => {
+    transfer.plan.mockResolvedValue({ error: 'not-on-windows' })
+    await show({ ...PLAYLISTS, to: 'serato' })
+    expect(screen.getByTestId('transfer-modal')).toHaveTextContent(
+      'Surco aún no sabe llevar a Serato en Windows',
+    )
+  })
+
+  // A file on a clock still to measure carries no cues, and the line says so before Llevar:
+  // the DJ must not find it in the set expecting the cues he set. One the destination already
+  // holds keeps its own there, so the line says none are carried, not that it has none. Each
   // program missing a clock is named for its own files.
-  it('lists the files whose clock is not measured yet, per program, and still lets the rest go', async () => {
+  it('says the files whose clock is not measured yet travel without cues, per program, and still lets them go', async () => {
     transfer.plan.mockResolvedValue(
       plan({
         warnings: {
@@ -250,10 +309,10 @@ describe('TransferModal choosing', () => {
     )
     await show({ ...PLAYLISTS, to: 'engine' })
     const from = screen.getByTestId('transfer-warning-unmeasuredFrom')
-    expect(from).toHaveTextContent('1 sin medir el reloj de Traktor')
+    expect(from).toHaveTextContent('1 no lleva cues · reloj de Traktor sin medir')
     expect(from).toHaveTextContent('Eco.m4a')
     const to = screen.getByTestId('transfer-warning-unmeasuredTo')
-    expect(to).toHaveTextContent('1 sin medir el reloj de Engine DJ')
+    expect(to).toHaveTextContent('1 no lleva cues · reloj de Engine DJ sin medir')
     expect(to).toHaveTextContent('Duna.mp3')
     expect(screen.getByTestId('transfer-start')).toBeEnabled()
   })
@@ -467,8 +526,10 @@ describe('TransferModal after Llevar', () => {
       unreadable: [],
       refused: [],
       refusedPlaylists: [],
+      cannotAdd: {},
       failed: [],
       failedPlaylists: [],
+      incompletePlaylists: [],
       warnings: plan().warnings,
       ...over,
     })
@@ -531,6 +592,67 @@ describe('TransferModal after Llevar', () => {
     expect(failed).not.toHaveTextContent('cambi')
   })
 
+  // A file a NAS kept busy needs only another go: the line names that reason, apart from
+  // what could not be written, and the headline is amber.
+  it('says a track whose file stayed busy was not written for that, apart from the failures', async () => {
+    const store = createTransferStore()
+    done(store, { busy: ['/m/Love.wav'], failed: ['/m/b.mp3'] })
+    await show(PLAYLISTS, store)
+    const busy = screen.getByTestId('transfer-done-busy')
+    expect(busy).toHaveTextContent('1 no se pudo escribir porque su archivo estaba ocupado')
+    expect(busy).toHaveTextContent('Love.wav')
+    expect(screen.getByTestId('transfer-done-failed')).not.toHaveTextContent('Love.wav')
+    cleanup()
+    const alone = createTransferStore()
+    done(alone, { busy: ['/m/Love.wav'] })
+    await show(PLAYLISTS, alone)
+    expect(screen.getByTestId('transfer-done-alert')).toBeInTheDocument()
+  })
+
+  // The destination wrote the playlist, short of some rows: «could not write» would be false,
+  // and the DJ would look for a playlist that is there.
+  it('says a playlist made short of rows is incomplete, apart from what could not be written', async () => {
+    const store = createTransferStore()
+    done(store, { incompletePlaylists: ['Bolos/Set'], failedPlaylists: ['Sets'] })
+    await show(PLAYLISTS, store)
+    const incomplete = screen.getByTestId('transfer-done-incomplete')
+    expect(incomplete).toHaveTextContent('1 playlist incompleta en rekordbox')
+    expect(incomplete).toHaveTextContent('Bolos/Set')
+    expect(screen.getByTestId('transfer-done-failed')).not.toHaveTextContent('Bolos/Set')
+  })
+
+  // The file reads fine; a refusal for its disk said as «could not write» or «could not read»
+  // would send the DJ to the file or the program instead of the disk.
+  it('says a track refused for its disk was refused for its disk, in the plan’s own words', async () => {
+    const store = createTransferStore()
+    done(store, { cannotAdd: { unknownDisk: ['D:\\m\\Eco.mp3'] } })
+    await show(PLAYLISTS, store)
+    const disk = screen.getByTestId('transfer-warning-unknownDisk')
+    expect(disk).toHaveTextContent('1 en un disco que rekordbox aún no conoce')
+    expect(disk).toHaveTextContent('Eco.mp3')
+    expect(screen.queryByTestId('transfer-done-failed')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('transfer-warning-unreadable')).not.toBeInTheDocument()
+  })
+
+  it('says a track refused for a disk Surco cannot write on was refused for that disk', async () => {
+    const store = createTransferStore()
+    done(store, { cannotAdd: { readOnlyDisk: ['/Volumes/NTFS/Eco.mp3'] } })
+    await show(PLAYLISTS, store)
+    const disk = screen.getByTestId('transfer-warning-readOnlyDisk')
+    expect(disk).toHaveTextContent('1 en un disco donde Surco no puede escribir')
+    expect(disk).toHaveTextContent('Eco.mp3')
+    expect(screen.queryByTestId('transfer-done-failed')).not.toBeInTheDocument()
+  })
+
+  it('says a track refused for its format was refused for its format', async () => {
+    const store = createTransferStore()
+    done(store, { to: 'serato', cannotAdd: { formatRefused: ['/m/Eco.opus'] } })
+    await show({ ...PLAYLISTS, to: 'serato' }, store)
+    const format = screen.getByTestId('transfer-warning-formatRefused')
+    expect(format).toHaveTextContent('1 en un formato que Serato no acepta')
+    expect(format).toHaveTextContent('Eco.opus')
+  })
+
   // A green check over nothing reads as success.
   it('leads with a check only when something reached the program', async () => {
     const store = createTransferStore()
@@ -545,6 +667,27 @@ describe('TransferModal after Llevar', () => {
     done(none, { tracks: 0, playlists: 0 })
     await show(PLAYLISTS, none)
     expect(screen.queryByTestId('transfer-done-check')).toBeNull()
+  })
+
+  // A green «54 pistas en Serato» over «1 no se pudo escribir» reads as all done: the DJ
+  // closes the window and never looks at the lines that say otherwise.
+  it('leads with the amber alert when something could not be written or a playlist is incomplete', async () => {
+    for (const over of [
+      { failed: ['/m/b.mp3'] },
+      { failedPlaylists: ['Sets'] },
+      { refused: ['/m/a.mp3'] },
+      { incompletePlaylists: ['MATCHING/90s'] },
+    ]) {
+      const store = createTransferStore()
+      done(store, over)
+      await show(PLAYLISTS, store)
+      expect(screen.getByTestId('transfer-done-tracks')).toHaveTextContent(
+        '8.000 pistas en rekordbox',
+      )
+      expect(screen.queryByTestId('transfer-done-check')).toBeNull()
+      expect(screen.getByTestId('transfer-done-alert')).toBeInTheDocument()
+      cleanup()
+    }
   })
 
   // «0 pistas» over a plan that still writes playlists reads as nothing to do: the playlists

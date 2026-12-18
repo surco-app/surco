@@ -20,7 +20,10 @@ import type { SeratoCommitDeps } from './seratoLibraryWrite'
 export const crateBytes = (tracks: string[]): Buffer =>
   Buffer.from(buildSeratoCrate(tracks.map((t) => ({ inputPath: `/${t}` }))))
 
-export type TestDeps = SeratoCommitDeps & { roots: () => SeratoLibraryRoot[] }
+export type TestDeps = SeratoCommitDeps & { roots: () => SeratoLibraryRoot[]; volumes: string }
+
+// Where these tests mount drives: nowhere a track lives, so no test makes a drive library.
+export const NO_VOLUMES = join(tmpdir(), 'surco-serato-no-volumes')
 
 type CrateSpec = string | [string, string[]]
 
@@ -50,6 +53,7 @@ export function twoRoots(crates: {
     backupDir: join(base, 'serato-backups'),
     roots: () => roots,
     seratoOpen: async () => false,
+    volumes: NO_VOLUMES,
   }
   return { base, roots, deps, bytes }
 }

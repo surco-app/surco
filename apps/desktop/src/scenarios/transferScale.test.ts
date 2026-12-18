@@ -332,6 +332,7 @@ function world(libs: Libraries, runDir: string) {
     serato: (ops, stillQueued) =>
       applySeratoBatch(ops, {
         roots: () => seratoRoots(libs.serato),
+        volumes: join(runDir, 'Volumes'),
         backupDir: join(runDir, 'serato-backups'),
         ensureClosed: closed,
         stillQueued,
@@ -341,6 +342,7 @@ function world(libs: Libraries, runDir: string) {
     virtualdj: (ops, stillQueued) =>
       applyVirtualdjBatch(ops, {
         roots: () => vdjRoots(libs.virtualdj),
+        volumes: join(runDir, 'Volumes'),
         backupDir: join(runDir, 'virtualdj-backups'),
         ensureClosed: closed,
         stillQueued,
@@ -490,12 +492,19 @@ function planOf(to: DjProgram, files: string[]): TransferPlan {
       ambiguous: [],
       noGrid: [],
       unanalysed: [],
+      unknownDisk: [],
+      networkPath: [],
+      readOnlyDisk: [],
+      formatRefused: [],
+      silentDisk: [],
       unmeasuredFrom: [],
       unmeasuredTo: [],
       calls: 0,
       slots: 0,
       callsIn: [],
       slotsIn: [],
+      repeats: 0,
+      repeatsIn: [],
     },
   }
 }
@@ -752,6 +761,8 @@ describe.skipIf(!ON)('taking 8.000 tracks into each DJ program', () => {
             pathKey: pathKey({ realPath }),
             leadOf: programLeadOfFile,
             stat: (path) => stat(path),
+            addsOn: async () => () => null,
+            platform: process.platform,
           }
           const from = performance.now()
           mark(`plan into ${label}`)
