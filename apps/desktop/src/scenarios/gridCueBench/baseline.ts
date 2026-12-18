@@ -1,4 +1,5 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
   AFTER_THE_DROP,
@@ -58,20 +59,57 @@ interface Verdict {
 const DRIFT_SLACK_MS = 0.5
 const BENCH_UPDATE = 'npm run bench:update'
 const DESKTOP = resolve(__dirname, '../../..')
+const MAIN = 'main'
+// The worktree's branch; a detached checkout (a release gate) and a copy outside git read
+// main's figures.
+const currentBranch = (root: string): string => {
+  try {
+    const branch = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], {
+      cwd: root,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
+      .toString()
+      .trim()
+    return branch === 'HEAD' ? MAIN : branch
+  } catch {
+    return MAIN
+  }
+}
+const branchFigures = (root: string): string => join(root, 'brain', 'baselines')
 // The public engine's figures live with the bench; the private engine's live in its own repo,
-// since its figures say how it hears drops.
-export const baselinePath = (engine: BenchEngine['name'], root: string = DESKTOP): string =>
+// since its figures say how it hears drops. That repo is one checkout every worktree shares, so
+// they are kept per branch: one written by a thread on its branch would otherwise fail main's
+// gate and every other thread's until that branch is merged.
+export const baselinePath = (
+  engine: BenchEngine['name'],
+  root: string = DESKTOP,
+  branch?: string,
+): string =>
   engine === 'basic'
     ? join(root, 'src', 'scenarios', 'gridCueBench', 'baseline.json')
-    : join(root, 'brain', 'bench-baseline.json')
+    : join(branchFigures(root), `${(branch ?? currentBranch(root)).replaceAll('/', '-')}.json`)
 const PRIVATE_GAPS = 'brain/bench-gaps.json'
 const privateGapsPath = (root: string = DESKTOP): string => join(root, PRIVATE_GAPS)
 
-export function readBaseline(engine: BenchEngine['name'], root: string = DESKTOP): BenchRun {
-  const path = baselinePath(engine, root)
+// A branch that accepted no figures of its own holds main's.
+export function readBaseline(
+  engine: BenchEngine['name'],
+  root: string = DESKTOP,
+  branch?: string,
+): BenchRun {
+  const own = baselinePath(engine, root, branch)
+  const path = existsSync(own) ? own : baselinePath(engine, root, MAIN)
   if (!existsSync(path))
     throw new Error(`${path} is not there: write it with ${BENCH_UPDATE} from apps/desktop`)
   return JSON.parse(readFileSync(path, 'utf8'))
+}
+
+// Said when the private figures move on main: a merged branch that accepted its own leaves them
+// in its file, to be taken as main's once they are the ones main now gives.
+export function branchFiguresBeside(root: string = DESKTOP, branch?: string): string {
+  if ((branch ?? currentBranch(root)) !== MAIN || !existsSync(branchFigures(root))) return ''
+  const files = readdirSync(branchFigures(root)).filter((f) => f.endsWith('.json'))
+  return `Each branch keeps its own private figures in ${branchFigures(root)} (${files.join(', ')}): if a merged branch accepted these, copy its file over main.json.`
 }
 
 export function readPrivateGaps(root: string = DESKTOP): Record<string, string> {
