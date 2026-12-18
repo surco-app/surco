@@ -225,8 +225,10 @@ export async function readTransfer(
           ),
           deps.diskBoundMs ?? DISK_BOUND_MS,
         )
+    // The boot disk is not one place: a cloud folder or a share mounted under home can keep
+    // one file waiting while the internal disk answers, so only that file is told.
     if (answer === 'timeout') {
-      silentDisks.add(disk)
+      if (disk !== '/') silentDisks.add(disk)
       silent.add(path)
     } else if (answer) onDisk.push(path)
     await turn()

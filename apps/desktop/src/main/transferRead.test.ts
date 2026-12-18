@@ -305,6 +305,20 @@ describe('readTransfer', () => {
     expect(stat.mock.calls.filter(([p]) => p.startsWith('/Volumes/NAS/'))).toHaveLength(1)
   })
 
+  // A cloud folder at home can keep one file waiting: the rest of the boot disk's tracks, on
+  // the internal SSD, still go.
+  it('tells only the file that kept the boot disk waiting, not every track at home', async () => {
+    const stat = vi.fn((path: string) =>
+      path === '/m/a.mp3' ? new Promise<never>(() => {}) : Promise.resolve({}),
+    )
+    const plan = await readTransfer(
+      { from: 'traktor', to: 'rekordbox', paths: ['/m/a.mp3', '/m/b.mp3'] },
+      { ...fakeDeps({ traktor }), stat, diskBoundMs: 20 },
+    )
+    expect(plan.warnings.silentDisk).toEqual(['/m/a.mp3'])
+    expect(plan.added.map((t) => t.path)).toEqual(['/m/b.mp3'])
+  })
+
   it('a playlist the destination already has at the same path is replaced', async () => {
     const rekordbox: Library = {
       tree: [{ id: '9', name: 'Techno', kind: 'playlist' }],
