@@ -1,9 +1,11 @@
 import type { TFunction } from 'i18next'
 import type {
+  PlaylistTrackRef,
   RekordboxEditRefusal,
   RekordboxEditResult,
   RekordboxPlaylistEdit,
   SourceNode,
+  SourcePlaylistEntry,
 } from '../../../shared/types'
 import type { EditMessagePrefix } from './sourcePrograms'
 
@@ -39,6 +41,21 @@ export function stepBefore(
   const j = order.findLastIndex((k) => moving.has(k))
   if (j === -1 || j === order.length - 1) return undefined
   return order.slice(j + 2).find((k) => !moving.has(k)) ?? null
+}
+
+// How many of the tracks being added the playlist already holds, so the DJ is asked about
+// repeats only when there are some. A track counts by its collection entry or by any of its
+// files (the converted one included, since a conversion moves the entry to it).
+export function alreadyIn(entries: SourcePlaylistEntry[], tracks: PlaylistTrackRef[]): number {
+  const ids = new Set(entries.flatMap((e) => (!e.separator && e.contentId ? [e.contentId] : [])))
+  const files = new Set(
+    entries.flatMap((e) => (!e.separator && e.path ? [e.path.normalize('NFC')] : [])),
+  )
+  return tracks.filter(
+    (t) =>
+      (t.contentId !== undefined && ids.has(t.contentId)) ||
+      t.paths.some((p) => files.has(p.normalize('NFC'))),
+  ).length
 }
 
 const REFUSED: Record<Exclude<RekordboxEditRefusal, 'nothing-to-add'>, string> = {

@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import type { RekordboxPlaylistEdit, SourceNode, SourcePlaylistEntry } from '../../../shared/types'
+import type {
+  PlaylistTrackRef,
+  RekordboxPlaylistEdit,
+  SourceNode,
+  SourcePlaylistEntry,
+} from '../../../shared/types'
 import i18n from '../i18n'
 import {
+  alreadyIn,
   editedTree,
   editMessage,
   isPendingNode,
@@ -495,5 +501,45 @@ describe('reopenedPlaylist', () => {
         '/',
       ),
     ).toBeNull()
+  })
+})
+
+describe('alreadyIn', () => {
+  const entry = (over: Partial<SourcePlaylistEntry>): SourcePlaylistEntry => ({
+    path: null,
+    separator: false,
+    meta: {},
+    ...over,
+  })
+  const ref = (over: Partial<PlaylistTrackRef>): PlaylistTrackRef => ({ paths: [], ...over })
+
+  it('counts a track the playlist holds by its collection entry, whatever its file is called now', () => {
+    const entries = [entry({ contentId: '7', path: '/m/old.wav' })]
+    expect(alreadyIn(entries, [ref({ contentId: '7', paths: ['/m/new.wav'] })])).toBe(1)
+  })
+
+  it('counts a track the playlist holds by its file, so a drag from another list still warns', () => {
+    const entries = [entry({ path: '/m/a.wav' })]
+    expect(alreadyIn(entries, [ref({ paths: ['/m/a.wav'] }), ref({ paths: ['/m/b.wav'] })])).toBe(1)
+  })
+
+  it('counts the converted file too, because a conversion moves the collection entry to it', () => {
+    const entries = [entry({ path: '/m/a.flac' })]
+    expect(alreadyIn(entries, [ref({ paths: ['/m/a.wav', '/m/a.flac'] })])).toBe(1)
+  })
+
+  it('matches a path written with accents either way, since macOS and rekordbox disagree on it', () => {
+    const entries = [entry({ path: '/m/Canción.mp3'.normalize('NFD') })]
+    expect(alreadyIn(entries, [ref({ paths: ['/m/Canción.mp3'.normalize('NFC')] })])).toBe(1)
+  })
+
+  it('ignores separators and entries with no file, which are not tracks the DJ would repeat', () => {
+    const entries = [entry({ separator: true, path: '/m/a.wav' }), entry({ path: null })]
+    expect(alreadyIn(entries, [ref({ paths: ['/m/a.wav'] }), ref({ paths: [] })])).toBe(0)
+  })
+
+  it('does not count a track repeated inside the set when the playlist lacks it', () => {
+    const twice = [ref({ paths: ['/m/a.wav'] }), ref({ paths: ['/m/a.wav'] })]
+    expect(alreadyIn([], twice)).toBe(0)
   })
 })
