@@ -1710,7 +1710,7 @@ describe('App Engine DJ cues', () => {
     await waitFor(() => expect(chips()).toEqual([null, '2 proposals']))
   })
 
-  it('offers in Engine DJ only what Surco can write there: new playlists and delete, no folders or rename', async () => {
+  it('offers in Engine DJ only what Surco can write there: new playlists, rename and delete, no folders', async () => {
     openEngine()
     await renderApp()
     fireEvent.click(await screen.findByTestId('source-rail-engine'))
@@ -1719,8 +1719,50 @@ describe('App Engine DJ cues', () => {
     expect(screen.queryByTestId('source-tree-new-folder')).not.toBeInTheDocument()
     fireEvent.contextMenu(screen.getByTestId('source-node-7'))
     expect(screen.getByTestId('source-tree-delete')).toBeInTheDocument()
-    expect(screen.queryByTestId('source-tree-rename')).not.toBeInTheDocument()
+    expect(screen.getByTestId('source-tree-rename')).toBeInTheDocument()
   })
+
+  it.each([
+    ['an Engine DJ playlist', '7', 'Friday'],
+    ['an Engine DJ smart list', 'engine-smart:x-ext', 'Extended'],
+  ])(
+    'renames %s by its own id, so the rename lands on that list in Engine',
+    async (_what, id, was) => {
+      openEngine({
+        dj: djReads({
+          engine: {
+            tree: vi.fn<ProgramReads['tree']>().mockResolvedValue([
+              { id: '7', name: 'Friday', kind: 'playlist', count: 2 },
+              {
+                id: 'engine-smart:x-ext',
+                name: 'Extended',
+                kind: 'playlist',
+                count: 3,
+                smart: true,
+              },
+            ]),
+            editPlaylist: vi
+              .fn<ProgramReads['editPlaylist']>()
+              .mockResolvedValue({ applied: true }),
+          },
+        }),
+      })
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('source-rail-engine'))
+      fireEvent.contextMenu(await screen.findByTestId(`source-node-${id}`))
+      fireEvent.click(screen.getByTestId('source-tree-rename'))
+      const field = await screen.findByTestId('source-tree-rename-field')
+      fireEvent.change(field, { target: { value: 'Peak time' } })
+      fireEvent.keyDown(field, { key: 'Enter' })
+      await waitFor(() =>
+        expect(window.api.dj.editPlaylist).toHaveBeenCalledWith(
+          'engine',
+          { kind: 'rename', playlistId: id, name: 'Peak time' },
+          was,
+        ),
+      )
+    },
+  )
 
   it('offers pasting a tracklist into Engine DJ, since Surco reads its collection to find the tracks', async () => {
     openEngine()
@@ -2005,7 +2047,8 @@ describe('App Engine DJ cues', () => {
     expect(copyText).not.toHaveBeenCalled()
   })
 
-  it('lets an Engine DJ row go to another playlist but never offers removing it from the open one', async () => {
+  it('takes an Engine DJ row out of the open playlist by its PlaylistEntity id, and still sends it to another one', async () => {
+    const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
     openEngine({
       dj: djReads({
         engine: {
@@ -2013,6 +2056,11 @@ describe('App Engine DJ cues', () => {
             { id: '7', name: 'Friday', kind: 'playlist', count: 2 },
             { id: '8', name: 'Saturday', kind: 'playlist', count: 0 },
           ]),
+          playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue([
+            { path: '/m/a.wav', separator: false, meta: {}, contentId: 'engine:11', linkId: '21' },
+            { path: '/m/b.wav', separator: false, meta: {}, contentId: 'engine:12', linkId: '22' },
+          ]),
+          editPlaylist: edit,
         },
       }),
     })
@@ -2020,10 +2068,17 @@ describe('App Engine DJ cues', () => {
     fireEvent.click(await screen.findByTestId('source-rail-engine'))
     fireEvent.click(await screen.findByTestId('source-node-7'))
     const rows = await screen.findAllByTestId('track-row')
-    fireEvent.contextMenu(rows[0])
+    fireEvent.contextMenu(rows[1])
     expect(await screen.findByTestId('track-menu-add-to')).toBeInTheDocument()
-    expect(screen.queryByTestId('track-menu-remove-from')).not.toBeInTheDocument()
     expect(screen.queryByTestId('track-menu-insert-separator')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('track-menu-remove-from'))
+    await waitFor(() =>
+      expect(edit).toHaveBeenCalledWith(
+        { kind: 'remove', playlistId: '7', linkIds: ['22'] },
+        'Friday',
+      ),
+    )
+    expect(screen.queryByTestId('confirm-ok')).not.toBeInTheDocument()
   })
 
   it('turns the open Engine DJ tab into the missing-library notice when its database goes, with no USB export from it', async () => {

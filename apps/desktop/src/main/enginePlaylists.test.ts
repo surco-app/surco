@@ -105,6 +105,33 @@ describe('readEngineTree', () => {
     db.close()
   })
 
+  // Engine files a hidden list's tracks in the list above it too, counted by
+  // membershipReference: such rows are a folder's, so the list shows as a playlist whose rows
+  // Surco must not take out or reorder.
+  it('marks a playlist holding rows counted for a hidden list inside it, and only that one', async () => {
+    const dir = await library({
+      tracks: TRACKS,
+      playlists: [
+        { id: 1, title: 'Counted', parentListId: 0, nextListId: 2 },
+        { id: 2, title: 'Own', parentListId: 0, nextListId: 0 },
+        { id: 3, title: 'Hidden', parentListId: 1, nextListId: 0, isPersisted: 0 },
+        { id: 4, title: 'Hidden too', parentListId: 2, nextListId: 0, isPersisted: 0 },
+      ],
+      entities: [
+        { id: 1, listId: 1, trackId: 1, nextEntityId: 2 },
+        { id: 2, listId: 1, trackId: 2, nextEntityId: 0, ref: 1 },
+        { id: 3, listId: 3, trackId: 2, nextEntityId: 0 },
+        { id: 4, listId: 2, trackId: 1, nextEntityId: 0 },
+      ],
+    })
+    const db = opened(dir)
+    expect(readEngineTree(db)).toEqual([
+      { id: '1', name: 'Counted', kind: 'playlist', count: 2, folderRows: true },
+      { id: '2', name: 'Own', kind: 'playlist', count: 1 },
+    ])
+    db.close()
+  })
+
   it('still lists every crate when the sibling chain is cyclic, so a damaged library never hangs the tree or hides crates', async () => {
     const dir = await library({
       tracks: [],
@@ -188,10 +215,17 @@ describe('readEngineTree with smart lists', () => {
         id: '1',
         name: 'Bases',
         kind: 'folder',
-        count: 5,
+        count: 4,
         children: [
-          { id: '2', name: 'Sub', kind: 'playlist', count: 0 },
-          { id: 'engine-smart:c-nested', name: 'Nested', kind: 'playlist', smart: true },
+          {
+            id: '2',
+            name: 'Sub',
+            kind: 'folder',
+            count: 1,
+            children: [
+              { id: 'engine-smart:c-nested', name: 'Nested', kind: 'playlist', smart: true },
+            ],
+          },
           { id: '3', name: 'Deep', kind: 'playlist', count: 0 },
           { id: 'engine-smart:b-zeta', name: 'Zeta', kind: 'playlist', smart: true },
           { id: 'engine-smart:a-alpha', name: 'Alpha', kind: 'playlist', smart: true },
@@ -200,6 +234,60 @@ describe('readEngineTree with smart lists', () => {
       { id: '4', name: 'House', kind: 'playlist', count: 0 },
       { id: 'engine-smart:d-top', name: 'Top', kind: 'playlist', smart: true },
     ])
+    db.close()
+  })
+
+  it('places a smart list Engine put between playlists before the playlist it points to, as Engine shows it', async () => {
+    const dir = await library({
+      tracks: TRACKS,
+      playlists: [
+        { id: 1, title: 'Canta', parentListId: 0, nextListId: 0 },
+        { id: 2, title: '2K', parentListId: 1, nextListId: 3 },
+        { id: 3, title: '25', parentListId: 1, nextListId: 4 },
+        { id: 4, title: 'All', parentListId: 1, nextListId: 0 },
+      ],
+      entities: [],
+      smartlists: [
+        {
+          listUuid: 'a-mid',
+          title: 'Mid',
+          parentPlaylistPath: 'Canta;',
+          nextPlaylistPath: 'Canta;25;',
+          nextListUuid: '',
+          rules: EXTENDED,
+        },
+      ],
+    })
+    const db = opened(dir)
+    const [canta] = readEngineTree(db)
+    expect(canta.children?.map((c) => c.name)).toEqual(['2K', 'Mid', '25', 'All'])
+    db.close()
+  })
+
+  it('keeps a smart list pointing at a hidden playlist where Engine shows it', async () => {
+    const dir = await library({
+      tracks: TRACKS,
+      playlists: [
+        { id: 1, title: 'Canta', parentListId: 0, nextListId: 0 },
+        { id: 2, title: '2K', parentListId: 1, nextListId: 3 },
+        { id: 3, title: 'Ghost', parentListId: 1, nextListId: 4, isPersisted: 0 },
+        { id: 4, title: 'All', parentListId: 1, nextListId: 0 },
+      ],
+      entities: [],
+      smartlists: [
+        {
+          listUuid: 'a-mid',
+          title: 'Mid',
+          parentPlaylistPath: 'Canta;',
+          nextPlaylistPath: 'Canta;Ghost;',
+          nextListUuid: '',
+          rules: EXTENDED,
+        },
+      ],
+    })
+    const db = opened(dir)
+    const [canta] = readEngineTree(db)
+    expect(canta.children?.map((c) => c.name)).toEqual(['2K', 'Mid', 'All'])
     db.close()
   })
 
@@ -246,6 +334,48 @@ describe('readEngineTree with smart lists', () => {
     expect(readEnginePlaylist(db, dir, '1', join(dir, 'art')).map((r) => r.preview?.title)).toEqual(
       ['Night Train'],
     )
+    db.close()
+  })
+
+  it('folds a group that holds only smart lists, as Engine does, so they never spill out of it into the tree', async () => {
+    const dir = await library({
+      tracks: TRACKS,
+      playlists: [
+        { id: 1, title: 'Smart', parentListId: 0, nextListId: 2 },
+        { id: 2, title: 'House', parentListId: 0, nextListId: 0 },
+      ],
+      entities: [],
+      smartlists: [
+        {
+          listUuid: 'a-alpha',
+          title: 'Alpha',
+          parentPlaylistPath: 'Smart;',
+          nextListUuid: '',
+          rules: EXTENDED,
+        },
+        {
+          listUuid: 'b-zeta',
+          title: 'Zeta',
+          parentPlaylistPath: 'Smart;',
+          nextListUuid: 'a-alpha',
+          rules: PEAK,
+        },
+      ],
+    })
+    const db = opened(dir)
+    expect(readEngineTree(db)).toEqual([
+      {
+        id: '1',
+        name: 'Smart',
+        kind: 'folder',
+        count: 2,
+        children: [
+          { id: 'engine-smart:b-zeta', name: 'Zeta', kind: 'playlist', smart: true },
+          { id: 'engine-smart:a-alpha', name: 'Alpha', kind: 'playlist', smart: true },
+        ],
+      },
+      { id: '2', name: 'House', kind: 'playlist', count: 0 },
+    ])
     db.close()
   })
 
@@ -518,6 +648,35 @@ describe('readEnginePlaylist', () => {
     db.close()
   })
 
+  it('names each Engine playlist row by its PlaylistEntity id, so edits can point at it', async () => {
+    const dir = await library({
+      tracks: TRACKS.map((t) => ({ ...t, album: 'Extended', dateAdded: Date.now() / 1000 })),
+      playlists: [{ id: 1, title: 'P', parentListId: 0, nextListId: 0 }],
+      entities: [
+        { id: 7, listId: 1, trackId: 2, nextEntityId: 9 },
+        { id: 9, listId: 1, trackId: 1, nextEntityId: 0 },
+      ],
+      smartlists: [
+        {
+          listUuid: 'x-ext',
+          title: 'Extended',
+          parentPlaylistPath: '',
+          nextListUuid: '',
+          rules: EXTENDED,
+        },
+      ],
+    })
+    const db = opened(dir)
+    const art = join(dir, 'art')
+    expect(readEnginePlaylist(db, dir, '1', art).map((r) => r.linkId)).toEqual(['7', '9'])
+    for (const id of [RECENTLY_ADDED_ID, ALL_TRACKS_ID, 'engine-smart:x-ext']) {
+      const rows = readEnginePlaylist(db, dir, id, art)
+      expect(rows).toHaveLength(3)
+      expect(rows.map((r) => r.linkId)).toEqual([undefined, undefined, undefined])
+    }
+    db.close()
+  })
+
   it('still returns every row when the entity chain loops, so a damaged playlist never hangs the read', async () => {
     const dir = await library({
       tracks: TRACKS,
@@ -554,7 +713,7 @@ describe('readEnginePlaylist', () => {
     })
     const db = opened(dir)
     expect(readEnginePlaylist(db, dir, '1', join(dir, 'art'))).toEqual([
-      { path: null, separator: false, meta: {} },
+      { path: null, separator: false, meta: {}, linkId: '1' },
     ])
     db.close()
   })

@@ -146,7 +146,16 @@ describe('SOURCE_PROGRAMS says what each DJ program allows in its tab', () => {
 
   it('offers on Engine DJ only the edits its writer can do, so no menu leads to a refusal', () => {
     const edit = SOURCE_PROGRAMS.engine.edit
-    expect(edit && [...(edit.kinds ?? [])].sort()).toEqual(['add', 'create', 'delete'])
+    expect(edit && [...(edit.kinds ?? [])].sort()).toEqual([
+      'add',
+      'create',
+      'delete',
+      'move',
+      'moveNode',
+      'remove',
+      'rename',
+      'reorder',
+    ])
     expect(edit?.folders).toBe(false)
     for (const program of ['rekordbox', 'traktor', 'serato'] as const) {
       expect(SOURCE_PROGRAMS[program].edit?.kinds).toBeUndefined()
@@ -274,19 +283,18 @@ describe('the features page table says where pasting a tracklist and the automat
 })
 
 describe('canEdit', () => {
-  // Engine DJ's database has no playlist order, no folders and no rename Surco can write
-  // safely: offering a move or a rename there would hand the DJ an edit that never lands,
-  // or one that breaks the library Engine reads on the decks.
-  it.each(['move', 'reorder', 'rename', 'moveNode', 'remove', 'insertSeparator'] as const)(
-    'refuses %s in Engine DJ, which only takes creating, adding and deleting',
+  // Engine DJ has no separator Surco writes: offering one there would hand the DJ an edit
+  // that never lands.
+  it('refuses insertSeparator in Engine DJ, whose writer does not take it', () => {
+    expect(canEdit(SOURCE_PROGRAMS.engine.edit, 'insertSeparator')).toBe(false)
+  })
+
+  it.each(['create', 'add', 'delete', 'remove', 'move', 'reorder', 'rename', 'moveNode'] as const)(
+    'lets Engine DJ take %s',
     (kind) => {
-      expect(canEdit(SOURCE_PROGRAMS.engine.edit, kind)).toBe(false)
+      expect(canEdit(SOURCE_PROGRAMS.engine.edit, kind)).toBe(true)
     },
   )
-
-  it.each(['create', 'add', 'delete'] as const)('lets Engine DJ take %s', (kind) => {
-    expect(canEdit(SOURCE_PROGRAMS.engine.edit, kind)).toBe(true)
-  })
 
   // rekordbox, Traktor, Serato and VirtualDJ name no kinds: every organising action the
   // tree and the list offer is one their writer knows.
@@ -425,12 +433,12 @@ describe('programEditsOf', () => {
     expect(edits.readsCollection).toBe(false)
   })
 
-  // Engine DJ keeps flat playlists and no order Surco can write: renaming, moving a
-  // playlist or making folders would leave Engine's database in a shape the decks misread.
-  it('keeps Engine DJ’s tree flat, without renaming or moving playlists', () => {
+  // Engine DJ has no folder of its own to create. A rename or a move is written the way
+  // Engine writes it, smart list paths and pointers included.
+  it('lets the DJ rename and move Engine DJ playlists, but makes no folders there', () => {
     const edits = programEditsOf(ctx('engine'))
-    expect(edits.canRename).toBe(false)
-    expect(edits.canMoveNode).toBe(false)
+    expect(edits.canRename).toBe(true)
+    expect(edits.canMoveNode).toBe(true)
     expect(edits.noFolders).toBe(true)
   })
 

@@ -135,7 +135,7 @@ export function usePlaylistsSpec(
     [shown, tracks, copyPathOf, library],
   )
   const membership = useRekordboxMembership(paths, shown, library)
-  const { toggle, queued, canRemove } = useCopyPlaylistEdits(library, membership)
+  const { toggle, queued } = useCopyPlaylistEdits(library, membership)
   const { t: tr } = useTranslation()
   const { reportError } = useToast()
   const gated = SOURCE_PROGRAMS[library].edit?.gate === 'traktorCollection'
@@ -183,19 +183,11 @@ export function usePlaylistsSpec(
     return {
       library,
       disabled,
-      locked: canRemove
-        ? undefined
-        : isBulk
-          ? lockedOnCopies(copies, membership)
-          : copy
-            ? single.value.flatMap((t) => (t.id ? [t.id] : []))
-            : undefined,
       tree,
       options,
       single,
       bulk: {
         states: bulkPlaylistState(tracks, membership, options, library, copyIn) ?? [],
-        count: tracks.length,
         onToggle: (target, on) => {
           const paths = [...new Set(copies.filter((path) => path !== undefined))]
           if (paths.length > 0) toggleCopies(paths, target, on)
@@ -220,22 +212,9 @@ export function usePlaylistsSpec(
     copy,
     queued,
     toggle,
-    canRemove,
     reportError,
     tr,
   ])
-}
-
-// A program that cannot take a track out keeps ticked the playlists every selected track is in
-// through its copy; a track without a copy is only staged, so none of its playlists is locked.
-function lockedOnCopies(
-  copies: readonly (string | undefined)[],
-  membership: Membership,
-): string[] | undefined {
-  if (copies.some((path) => path === undefined)) return undefined
-  const [first, ...rest] = copies.map((path) => membership[path as string] ?? [])
-  const locked = first.filter((id) => rest.every((ids) => ids.includes(id)))
-  return locked.length > 0 ? locked : undefined
 }
 
 function copyOf(

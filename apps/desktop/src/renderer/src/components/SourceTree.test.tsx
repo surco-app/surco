@@ -266,10 +266,11 @@ describe('SourceTree', () => {
     expect(screen.getByTestId('source-tree-menu')).toBeInTheDocument()
   })
 
-  it('offers only what Engine DJ can write: no folder to create and no rename, but delete stays', () => {
+  it('offers only what Engine DJ can write: no folder to create, but rename and delete stay', () => {
     const edit = {
       onCreate: vi.fn(),
       onDropTracks: vi.fn(),
+      onRename: vi.fn(),
       onDelete: vi.fn(),
       folders: false as const,
     }
@@ -289,7 +290,7 @@ describe('SourceTree', () => {
     expect(screen.queryByTestId('source-tree-new-folder')).not.toBeInTheDocument()
     fireEvent.contextMenu(screen.getByTestId('source-node-cant'))
     expect(screen.queryByTestId('source-tree-new-folder-inside')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('source-tree-rename')).not.toBeInTheDocument()
+    expect(screen.getByTestId('source-tree-rename')).toBeInTheDocument()
     expect(screen.getByTestId('source-tree-delete')).toBeInTheDocument()
   })
 
@@ -1240,6 +1241,58 @@ describe('SourceTree smart playlists', () => {
   })
 })
 
+// Engine keeps a smart list's place among its siblings by pointers Surco writes as Engine does,
+// so one is moved like a playlist; its rules fill it, so nothing ever lands inside it.
+describe('SourceTree Engine smart lists', () => {
+  const ENGINE_SMART: SourceNode = {
+    id: 'engine-smart:x-ext',
+    name: 'Extended',
+    kind: 'playlist',
+    count: 3,
+    smart: true,
+  }
+  const node = () => screen.getByTestId('source-node-engine-smart:x-ext')
+
+  it('drags an Engine smart list to another place, inside a folder or among playlists', () => {
+    const { edit } = setup(null, true, [ENGINE_SMART, ...NODES])
+    expect(node()).toHaveAttribute('draggable', 'true')
+    const dt = dragNode('engine-smart:x-ext')
+    const bases = screen.getByTestId('source-node-bases')
+    over(bases, 14, dt)
+    fireEvent.drop(bases, { dataTransfer: dt })
+    expect(edit.onMove).toHaveBeenCalledWith(ENGINE_SMART, 'bases', null, ['BASES'])
+    const again = dragNode('engine-smart:x-ext')
+    const house = screen.getByTestId('source-node-house')
+    over(house, 3, again)
+    fireEvent.drop(house, { dataTransfer: again })
+    expect(edit.onMove).toHaveBeenLastCalledWith(ENGINE_SMART, 'root', 'house', [])
+  })
+
+  it('takes a node dropped before or after an Engine smart list, never inside it', () => {
+    const { edit } = setup(null, true, [...NODES, ENGINE_SMART])
+    const dt = dragNode('cant')
+    over(node(), 3, dt)
+    expect(screen.getByTestId('source-tree-drop-line')).toBeInTheDocument()
+    expect(node()).not.toHaveAttribute('data-drop-target')
+    fireEvent.drop(node(), { dataTransfer: dt })
+    expect(edit.onMove).toHaveBeenCalledWith(NODES[0], 'root', 'engine-smart:x-ext', [])
+    const again = dragNode('cant')
+    over(node(), 14, again)
+    expect(node()).not.toHaveAttribute('data-drop-target')
+    fireEvent.drop(node(), { dataTransfer: again })
+    expect(edit.onMove).toHaveBeenLastCalledWith(NODES[0], 'root', null, [])
+  })
+
+  it('takes no tracks dropped on an Engine smart list', () => {
+    const { edit } = setup(null, true, [ENGINE_SMART, ...NODES])
+    const dt = files('a.wav')
+    fireEvent.dragOver(node(), { dataTransfer: dt })
+    expect(node()).not.toHaveAttribute('data-drop-target')
+    fireEvent.drop(node(), { dataTransfer: dt })
+    expect(edit.onDropTracks).not.toHaveBeenCalled()
+  })
+})
+
 describe('SourceTree Matching', () => {
   const MATCH: SourceNode = { id: MATCHING_ID, name: 'Matching', kind: 'playlist', count: 9 }
   const node = () => screen.getByTestId(`source-node-${MATCHING_ID}`)
@@ -1731,7 +1784,7 @@ describe('SourceTree copy tracklist', () => {
     expect(screen.getByTestId('source-tree-copy-tracklist')).toBeInTheDocument()
   })
 
-  it('offers only Copy tracklist on an Engine DJ smart list, because Engine owns its rules and would refuse a rename or delete from Surco', () => {
+  it('offers Rename and Delete on an Engine smart list beside Copy tracklist, and nothing main still refuses there', () => {
     const edit = {
       onCreate: vi.fn(),
       onDropTracks: vi.fn(),
@@ -1748,7 +1801,11 @@ describe('SourceTree copy tracklist', () => {
     })
     openMenu('engine-smart:abc-123')
     const items = within(screen.getByTestId('source-tree-menu')).getAllByRole('menuitem')
-    expect(items.map((i) => i.getAttribute('data-testid'))).toEqual(['source-tree-copy-tracklist'])
+    expect(items.map((i) => i.getAttribute('data-testid'))).toEqual([
+      'source-tree-copy-tracklist',
+      'source-tree-rename',
+      'source-tree-delete',
+    ])
   })
 
   it('opens no menu on a folder or an empty playlist of a read-only tree', () => {

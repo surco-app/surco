@@ -95,10 +95,18 @@ function withHotCues(
   return encodeQuickCues(slots, stored.tail)
 }
 
+// A list's place in the tree is the place before a sibling, which any other move, new list
+// or delete of the batch can shift: a move that changes nothing on its own is written when
+// one of those is.
+const TREE = 'engine-tree'
+
 interface Planned {
   op: QueueOp
   write: (db: Database) => EngineEditDone | undefined
   notices: RekordboxQueueNotice[]
+  // The playlist of an edit, or the tree for a move, that tried on the library as it was
+  // changes nothing.
+  unchangedIn?: string
 }
 
 type Plan = { outcome: OpOutcome } | Planned
@@ -155,6 +163,7 @@ function plan(db: Database, op: QueueOp, libraryDir: string): Plan {
       op,
       write: (target) => {
         const written = applyEngineEdit(target, op.edit, libraryDir, key)
+        if (written.applied && written.unchanged) return { applied: true }
         if (!written.applied || !written.breaksLeftOut) return written
         log.warn(
           "Engine DJ: playlist written without separators: a playlist can't hold the same track twice, so the breaks between blocks were left out",
@@ -163,6 +172,10 @@ function plan(db: Database, op: QueueOp, libraryDir: string): Plan {
         return kept
       },
       notices: [],
+      ...(done.unchanged &&
+        'playlistId' in op.edit && {
+          unchangedIn: op.edit.kind === 'moveNode' ? TREE : op.edit.playlistId,
+        }),
     }
   }
   const refused = (code: 'cues-changed' | 'cues-invalid'): Plan => ({
@@ -283,7 +296,27 @@ async function openPlanned(
     if ('outcome' in p) outcomes.set(op.id, p.outcome)
     else planned.push(p)
   }
-  return { db, outcomes, planned }
+  // A drop onto a row's own place writes nothing, so it must not cost the DJ a closed Engine.
+  // Each edit is tried alone on the library as it was, so one that only looks unchanged
+  // because another edit of the batch changes the same playlist first is written all the same.
+  const changed = new Set(
+    planned.flatMap((p) => {
+      if (p.unchangedIn !== undefined || p.op.kind !== 'edit') return []
+      const edit = p.op.edit
+      return [
+        ...('playlistId' in edit ? [edit.playlistId] : []),
+        ...(edit.kind === 'moveNode' || edit.kind === 'create' || edit.kind === 'delete'
+          ? [TREE]
+          : []),
+      ]
+    }),
+  )
+  const kept = planned.filter((p) => {
+    if (p.unchangedIn === undefined || changed.has(p.unchangedIn)) return true
+    outcomes.set(p.op.id, { id: p.op.id, applied: true, notices: [] })
+    return false
+  })
+  return { db, outcomes, planned: kept }
 }
 
 async function writeEngineCuesBatch(
@@ -333,7 +366,17 @@ async function writeEngineCuesBatch(
     const turn = turns(pause)
     for (const p of planned) {
       await turn(p.op)
-      done.set(p.op.id, p.write(db))
+      // An edit can be refused halfway once the ops before it have changed the library (a new
+      // list is already in the chain when its tracks are refused), and the file is written
+      // whole: what it wrote before refusing must not reach Engine.
+      db.exec('SAVEPOINT engine_write')
+      const written = p.write(db)
+      db.exec(
+        written?.applied === false
+          ? 'ROLLBACK TO engine_write; RELEASE engine_write'
+          : 'RELEASE engine_write',
+      )
+      done.set(p.op.id, written)
     }
     try {
       await assertEngineClosed(dbPath)

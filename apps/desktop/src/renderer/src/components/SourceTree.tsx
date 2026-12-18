@@ -518,6 +518,9 @@ export const SourceTree = memo(function SourceTree({
     const matching = node.id === MATCHING_ID
     const review = node.id === TO_REVIEW_ID
     const smart = node.smart === true
+    // Surco writes an Engine smart list's place among its siblings as Engine does; rekordbox's
+    // writer moves none. Its rules fill it, so it is never a folder to drop into.
+    const movableSmart = smart && engineSmartListUuid(node.id) !== null
     const pendingNode = isPendingNode(node.id)
     const nodeEdit = recent || all || matching || review || smart || pendingNode ? undefined : edit
     const fixedAs = fixed?.(node) ?? null
@@ -528,15 +531,12 @@ export const SourceTree = memo(function SourceTree({
       !all &&
       !matching &&
       !review &&
-      !smart &&
+      (!smart || movableSmart) &&
       fixedAs === null &&
       !pendingNode &&
       renaming !== node.id
     const dropEdit = fixedAs === 'locked' ? undefined : nodeEdit
-    // rekordbox lets Surco rename and delete a smart playlist; Engine DJ keeps its smart lists
-    // to itself, so main refuses every edit there.
-    const smartEditable = smart && engineSmartListUuid(node.id) === null
-    const menuEdit = fixedAs === null ? (smartEditable ? edit : nodeEdit) : undefined
+    const menuEdit = fixedAs === null ? (smart ? edit : nodeEdit) : undefined
     const pasteOnly = fixedAs === 'tracks-only' && nodeEdit?.onPasteTracklist ? nodeEdit : undefined
     // Any set the DJ made, read-only or locked included, but none of Surco's own views over
     // the whole library.
@@ -576,7 +576,7 @@ export const SourceTree = memo(function SourceTree({
         all ||
         matching ||
         review ||
-        smart ||
+        (smart && !movableSmart) ||
         pendingNode ||
         draggedIds.has(node.id) ||
         crateNameTaken(node.children)

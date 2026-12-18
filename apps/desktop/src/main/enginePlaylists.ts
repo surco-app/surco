@@ -18,7 +18,17 @@ import type {
 } from '../shared/types'
 import { engineCuesOf, readEnginePerformance } from './engineCues'
 import { engineRowFinder } from './engineRows'
+import {
+  type ChainedList,
+  chainOrder,
+  type Linked,
+  mergeSiblings,
+  type PointedSmart,
+  SMARTLIST_TABLE,
+} from './engineSiblings'
 import { engineSmartListContent } from './engineSmartList'
+
+export { chainOrder }
 
 export type EngineDb = Database.Database
 
@@ -75,56 +85,30 @@ export function foldEngineWal(file: string, { alone = false } = {}): boolean {
   }
 }
 
-interface Linked {
-  id: number
-  next: number
-}
-
-export function chainOrder<T extends Linked | { id: string; next: string }>(items: T[]): T[] {
-  const byId = new Map<T['id'], T>(items.map((i) => [i.id, i]))
-  const pointed = new Set(items.map((i) => i.next))
-  const sorted = [...items].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-  const seen = new Set<T['id']>()
-  const out: T[] = []
-  const walk = (start: T): void => {
-    let at: T | undefined = start
-    while (at && !seen.has(at.id)) {
-      seen.add(at.id)
-      out.push(at)
-      at = byId.get(at.next)
-    }
-  }
-  for (const head of sorted.filter((i) => !pointed.has(i.id))) walk(head)
-  for (const rest of sorted) walk(rest)
-  return out
-}
-
 interface ListRow extends Linked {
   parent: number
   title: string
   n: number
+  hidden: boolean
+  counted: boolean
 }
 
 interface SmartRow {
   id: string
   next: string
+  nextPath: string
   parentPath: string
   title: string | null
   rules: string | null
 }
 
 function hasSmartlists(db: EngineDb): boolean {
-  return (
-    db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'Smartlist'").get() !==
-    undefined
-  )
+  return db.prepare(SMARTLIST_TABLE).get() !== undefined
 }
 
 // Engine files a smart list under the titles of its folders from the top, each followed by
 // ';' ('' at the top, 'Bases;Sub;' two levels down), not under a playlist id.
-function smartListsByParent(db: EngineDb, rows: ListRow[]): Map<number, SourceNode[]> {
-  const out = new Map<number, SourceNode[]>()
-  if (!hasSmartlists(db)) return out
+function pathsOf(rows: ListRow[]): Map<number, string> {
   const byId = new Map(rows.map((r) => [r.id, r]))
   const pathOf = (row: ListRow, depth = 0): string | null => {
     if (row.parent === 0) return `${row.title};`
@@ -133,38 +117,48 @@ function smartListsByParent(db: EngineDb, rows: ListRow[]): Map<number, SourceNo
     const above = pathOf(parent, depth + 1)
     return above === null ? null : `${above}${row.title};`
   }
-  const idOfPath = new Map<string, number>([['', 0]])
+  const out = new Map<number, string>()
   for (const r of rows) {
     const path = pathOf(r)
-    if (path !== null) idOfPath.set(path, r.id)
+    if (path !== null) out.set(r.id, path)
   }
+  return out
+}
+
+interface SmartLists {
+  pointers: Map<number, PointedSmart[]>
+  nodes: Map<string, SourceNode>
+}
+
+function smartListsByParent(db: EngineDb, paths: Map<number, string>): SmartLists {
+  const out: SmartLists = { pointers: new Map(), nodes: new Map() }
+  if (!hasSmartlists(db)) return out
+  const idOfPath = new Map<string, number>([['', 0]])
+  for (const [id, path] of paths) idOfPath.set(path, id)
   const smart = db
     .prepare(
       `SELECT listUuid AS id, coalesce(nextListUuid, '') AS next,
+              coalesce(nextPlaylistPath, '') AS nextPath,
               coalesce(parentPlaylistPath, '') AS parentPath, title, rules
          FROM Smartlist`,
     )
     .all() as SmartRow[]
-  const byParent = new Map<number, SmartRow[]>()
   for (const s of smart) {
     const parent = idOfPath.get(s.parentPath)
-    if (parent !== undefined) byParent.set(parent, [...(byParent.get(parent) ?? []), s])
-  }
-  for (const [parent, lists] of byParent) {
-    const nodes = chainOrder(lists).flatMap((s): SourceNode[] => {
-      const content = s.rules === null ? null : engineSmartListContent(s.rules)
-      if (content === null) return []
-      return [
-        {
-          id: engineSmartListId(s.id),
-          name: s.title ?? '',
-          kind: 'playlist',
-          smart: true,
-          ...(content === 'stems' && { unsupported: true as const }),
-        },
-      ]
+    if (parent === undefined) continue
+    out.pointers.set(parent, [
+      ...(out.pointers.get(parent) ?? []),
+      { id: s.id, nextPath: s.nextPath, nextUuid: s.next },
+    ])
+    const content = s.rules === null ? null : engineSmartListContent(s.rules)
+    if (content === null) continue
+    out.nodes.set(s.id, {
+      id: engineSmartListId(s.id),
+      name: s.title ?? '',
+      kind: 'playlist',
+      smart: true,
+      ...(content === 'stems' && { unsupported: true as const }),
     })
-    out.set(parent, nodes)
   }
   return out
 }
@@ -174,24 +168,37 @@ export function readEngineTree(db: EngineDb): SourceNode[] {
     .prepare(
       `SELECT p.id, p.nextListId AS next, p.parentListId AS parent, p.title,
               (SELECT count(*) FROM PlaylistEntity e JOIN Track t ON t.id = e.trackId
-                WHERE e.listId = p.id) AS n
-         FROM Playlist p
-        WHERE coalesce(p.isPersisted, 1) = 1`,
+                WHERE e.listId = p.id) AS n,
+              coalesce(p.isPersisted, 1) = 0 AS hidden,
+              EXISTS (SELECT 1 FROM PlaylistEntity e
+                       WHERE e.listId = p.id AND e.membershipReference > 0) AS counted
+         FROM Playlist p`,
     )
     .all() as ListRow[]
   const byParent = new Map<number, ListRow[]>()
   for (const r of rows) byParent.set(r.parent, [...(byParent.get(r.parent) ?? []), r])
-  const smart = smartListsByParent(db, rows)
+  const paths = pathsOf(rows)
+  const smart = smartListsByParent(db, paths)
   const placed = new Set<number>()
-  // Engine shows a folder's smart lists after its playlists. One filed under a playlist with
-  // no child playlists follows it as a sibling instead, so the playlist keeps showing its tracks.
-  const build = (parent: number): SourceNode[] => [
-    ...chainOrder(byParent.get(parent) ?? [])
-      .filter((r) => !placed.has(r.id))
-      .flatMap((r): SourceNode[] => {
+  // Engine shows a smart list among its folder's playlists where nextPlaylistPath says. One
+  // filed under a playlist with tracks and no child playlists follows it as a sibling instead,
+  // so the playlist keeps showing its tracks; under one with no tracks it is a group of smart
+  // lists, so a folder.
+  const build = (parent: number): SourceNode[] => {
+    const lists = chainOrder(byParent.get(parent) ?? [])
+    const byId = new Map(lists.map((r) => [r.id, r]))
+    const chained: ChainedList[] = lists.map((r) => ({ id: r.id, path: paths.get(r.id) ?? null }))
+    return mergeSiblings(chained, smart.pointers.get(parent) ?? []).flatMap(
+      (sibling): SourceNode[] => {
+        if ('smart' in sibling) {
+          const node = smart.nodes.get(sibling.smart)
+          return node ? [node] : []
+        }
+        const r = byId.get(sibling.list)
+        if (!r || r.hidden || placed.has(r.id)) return []
         placed.add(r.id)
         const children = build(r.id)
-        if (children.some((c) => !c.smart))
+        if (children.some((c) => !c.smart) || (children.length > 0 && r.n === 0))
           return [
             {
               id: String(r.id),
@@ -201,10 +208,21 @@ export function readEngineTree(db: EngineDb): SourceNode[] {
               children,
             },
           ]
-        return [{ id: String(r.id), name: r.title, kind: 'playlist', count: r.n }, ...children]
-      }),
-    ...(smart.get(parent) ?? []),
-  ]
+        // A playlist whose lists inside are all hidden still holds their tracks, counted as a
+        // folder's: Engine's writer leaves those rows to the hidden lists.
+        return [
+          {
+            id: String(r.id),
+            name: r.title,
+            kind: 'playlist',
+            count: r.n,
+            ...(r.counted && { folderRows: true as const }),
+          },
+          ...children,
+        ]
+      },
+    )
+  }
   return build(0)
 }
 
@@ -395,6 +413,7 @@ export function readEnginePlaylist(
   now: Date = new Date(),
 ): SourcePlaylistEntry[] {
   const smart = engineSmartListUuid(id)
+  const linked = id !== RECENTLY_ADDED_ID && id !== ALL_TRACKS_ID && smart === null
   const rows =
     id === RECENTLY_ADDED_ID
       ? readRecentRows(db, now)
@@ -410,7 +429,8 @@ export function readEnginePlaylist(
     artDir,
   )
   return rows.map((r) => {
-    if (!r.path) return { path: null, separator: false, meta: {} }
+    const link = linked && { linkId: String(r.id) }
+    if (!r.path) return { path: null, separator: false, meta: {}, ...link }
     const cover = r.albumArtId ? covers.get(r.albumArtId) : undefined
     const contentId = engineContentId(r.trackId)
     const perf = readEnginePerformance(db, r.trackId)
@@ -430,6 +450,7 @@ export function readEnginePlaylist(
       meta: metaOf(r),
       contentId,
       preview,
+      ...link,
     }
   })
 }

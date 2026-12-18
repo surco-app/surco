@@ -17,7 +17,6 @@ import { useRekordboxEdits } from './useRekordboxEdits'
 export interface CopyPlaylistEdits {
   toggle: (paths: string[], target: RekordboxPlaylistTarget, on: boolean) => Promise<void>
   queued: ReadonlyMap<string, boolean>
-  canRemove: boolean
 }
 
 export const queuedKey = (path: string, playlistId: string): string => `${path}\n${playlistId}`
@@ -280,5 +279,5 @@ export function useCopyPlaylistEdits(
     ],
   )
 
-  return { toggle, queued, canRemove }
+  return { toggle, queued }
 }

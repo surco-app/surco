@@ -514,6 +514,7 @@ export interface OpenPlaylistEditsContext {
   playlistScope: PlaylistScope | null
   cuesOpen: boolean
   openSmart: boolean
+  folderRows: boolean
   selectedContentId: string | undefined
   sortBy: TrackSort
   search: string
@@ -541,6 +542,7 @@ export function openPlaylistEditsOf({
   playlistScope,
   cuesOpen,
   openSmart,
+  folderRows,
   selectedContentId,
   sortBy,
   search,
@@ -556,7 +558,7 @@ export function openPlaylistEditsOf({
     !openSmart &&
     !listsCollection(browser.playlist.id) &&
     browser.playlist.id !== MATCHING_ID
-  const crateOpen = editableSource !== null && playlistOpen
+  const crateOpen = editableSource !== null && playlistOpen && !folderRows
   const inRekordbox = sourceProgram === 'rekordbox'
   const otherOpen =
     sourceProgram !== null && !inRekordbox && browser.playlist !== null && playlistScope !== null
