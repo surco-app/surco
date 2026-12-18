@@ -12,7 +12,6 @@ import { type DetailSource, paintWave, waveColumns } from '../lib/cueDetail'
 import {
   type CueGhost,
   droppedStyle,
-  GHOST_OPACITY,
   GONE_OPACITY,
   HOT_MARK_PX,
   MARK_HALF_PX,
@@ -34,6 +33,7 @@ import { formatTime, signedMs } from '../lib/duration'
 import { lineWithin, magnetDelta } from '../lib/gridDrag'
 import { CueGridLoupe, LOUPE_HALF_SPAN_MS, LOUPE_WIDTH_PX } from './CueGridLoupe'
 import type { WaveCue } from './CueWave'
+import { GhostCall } from './GhostCall'
 import { Tooltip } from './Tooltip'
 
 const STAGE_MIN_HEIGHT = '160px'
@@ -53,6 +53,8 @@ const BAR_LINE_OPACITY = 0.9
 const BEAT_LINE_OPACITY = 0.6
 const NOTCH_PX = 7
 const NOTCH_OPACITY = 0.75
+// Dimmer than the notches, so the grid Cuadrar replaced never reads as the one in force.
+const GRID_BEFORE_OPACITY = 0.5
 // How much the mix dims what has played, so what is still to come stands out.
 const PLAYED_DIM = 0.45
 const MIN_BEAT_GAP_PX = 8
@@ -157,6 +159,18 @@ function spanAt(beats: number[], ms: number, bars: number): number {
   return window.toMs - window.fromMs
 }
 
+// The first of beats in time order at or after ms.
+function firstFrom(beats: { ms: number }[], ms: number): number {
+  let lo = 0
+  let hi = beats.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (beats[mid].ms < ms) lo = mid + 1
+    else hi = mid
+  }
+  return lo
+}
+
 function onDevicePixel(playheadMs: number, span: number, width: number): number {
   if (!(width > 0) || !(span > 0)) return playheadMs
   const dpr = globalThis.devicePixelRatio || 1
@@ -196,6 +210,7 @@ export function CueWaveDetail({
   barNumbers,
   exactWhenPaused,
   loop,
+  gridBefore,
 }: {
   source: DetailSource | null
   grid: { ms: number; beat: number }[]
@@ -242,8 +257,15 @@ export function CueWaveDetail({
   exactWhenPaused?: boolean
   // A loop going round, tinted in its deck's colour.
   loop?: { startMs: number; endMs: number; color: string }
+  // The grid Cuadrar replaced, as it was drawn, to judge the new lines against by eye. Only to
+  // look at: placing, snapping and grabbing go by `grid`.
+  // `moveMs`: the one move of a grid of one tempo kept at its tempo, null where it differs along
+  // the track and no figure is told.
+  gridBefore?: { beats: { ms: number; beat: number }[]; moveMs: number | null }
 }): React.JSX.Element {
   const { t } = useTranslation()
+  const whyOf = (quietBars: number) =>
+    quietBars > 0 ? t('editor.cues.auto.why', { count: quietBars }) : t('editor.cues.auto.whyNone')
   const stageRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const beats = useMemo(() => grid.map((b) => b.ms), [grid])
@@ -722,6 +744,32 @@ export function CueWaveDetail({
     String(barNumberOf.size).length * BAR_NUMBER_DIGIT_PX + 2 * BAR_NUMBER_INSET_PX
   let numberEvery = barEvery
   while (beatGapPx * 4 * numberEvery < widestNumberPx) numberEvery *= 2
+  // The old grid is drawn as the new one is, at the zooms that draw every bar, and not while a
+  // line is in hand: a grab draws every beat at once, and the grid is the DJ's from there on.
+  const hasBefore = gridBefore !== undefined
+  const drawnMs = useMemo(() => (hasBefore ? drawn.map((b) => b.ms) : []), [drawn, hasBefore])
+  const apartPx = 0.5 / (globalThis.devicePixelRatio || 1)
+  const ghostOn = hasBefore && gridGrab === null && barEvery === 1
+  const oldShown = useMemo(() => {
+    if (!ghostOn || !gridBefore) return []
+    // Each old line is drawn only where it stands apart from the new line it would be read
+    // against: within half a device pixel it would only thicken it. An old downbeat stands
+    // against the new downbeats alone, so a bar moved by a beat still shows.
+    const shown: { ms: number; beat: number }[] = []
+    const old = gridBefore.beats
+    for (let i = firstFrom(old, lo); i < old.length && old[i].ms <= hi; i++) {
+      const b = old[i]
+      if (!beatsShown && b.beat !== 1) continue
+      const against = b.beat === 1 || !beatsShown ? lines : drawnMs
+      const near = against[nearestBeat(against, b.ms)]
+      if (near === undefined || (Math.abs(b.ms - near) / span) * stageWidth > apartPx) shown.push(b)
+    }
+    return shown
+  }, [ghostOn, gridBefore, lo, hi, beatsShown, lines, drawnMs, span, stageWidth, apartPx])
+  // A figure only where the fit moved a grid of one tempo and kept it, handed over with the grid.
+  // With another tempo or stretches the move differs along the track and the lines tell it. Only
+  // at the zooms that draw the grid it had: it is how far those lines moved.
+  const moveMs = ghostOn && gridBefore ? gridBefore.moveMs : null
   const syncLatest = useRef(sync)
   syncLatest.current = sync
   useLayoutEffect(() => syncLatest.current(false))
@@ -1017,6 +1065,38 @@ export function CueWaveDetail({
                 className="pointer-events-none absolute bottom-0 border-x border-[var(--loop)] bg-[color-mix(in_srgb,var(--loop)_16%,transparent)]"
               />
             )}
+            {oldShown.map((b) => (
+              <span
+                key={`g${b.ms}`}
+                data-testid="cue-detail-grid-before"
+                data-ms={b.ms}
+                data-beat={b.beat}
+                aria-hidden="true"
+                style={{
+                  left: pct(b.ms),
+                  top: `${WAVE_MARK_LANE_PX}px`,
+                  opacity: GRID_BEFORE_OPACITY,
+                  ...(b.beat === 1 ? { borderColor: 'var(--color-fg-dim)' } : {}),
+                }}
+                className={`pointer-events-none absolute bottom-0 w-px ${
+                  b.beat === 1 ? 'border-l border-dashed' : ''
+                }`}
+              >
+                {b.beat !== 1 &&
+                  (['top', 'bottom'] as const).map((end) => (
+                    <span
+                      key={end}
+                      data-testid="cue-detail-grid-before-notch"
+                      style={{
+                        [end]: 0,
+                        height: `${NOTCH_PX}px`,
+                        borderColor: 'var(--color-fg-dim)',
+                      }}
+                      className="absolute left-0 border-l border-dashed"
+                    />
+                  ))}
+              </span>
+            ))}
             {beatsShown &&
               drawn
                 .filter((b) => b.beat !== 1 && b.ms >= lo && b.ms <= hi)
@@ -1144,14 +1224,13 @@ export function CueWaveDetail({
               <span
                 key={`gc${c.key}`}
                 data-testid={`cue-detail-ghost-call-${c.ms + fromMs}`}
+                data-outline="true"
                 aria-hidden="true"
-                style={{
-                  ...markAt(c.at),
-                  borderTopColor: MEMORY_CUE_COLOR,
-                  opacity: GHOST_OPACITY,
-                }}
-                className="pointer-events-none absolute z-10 h-0 w-0 border-x-[5px] border-x-transparent border-t-[7px]"
-              />
+                style={markAt(c.at)}
+                className="pointer-events-none absolute z-10 flex h-[7px] w-[10px]"
+              >
+                <GhostCall width={10} height={7} />
+              </span>
             ))}
             {ghostMarks?.hot.map((h) => (
               <span
@@ -1200,8 +1279,17 @@ export function CueWaveDetail({
                       sure ? '' : 'border-dashed'
                     }`}
                   />
+                  {/* Remove first and the larger target, since the DJ removes more than they
+                      accept; its zone stops short of the lane where their own cues are pressed.
+                      Full screen has the room for the reason in every label, after the time, as
+                      the DJ always read it there; the short folded wave hangs it under the pill
+                      over the wave, for the one pointed at or reached by keyboard, so nothing
+                      moves when it shows. */}
                   <span
                     role="toolbar"
+                    aria-label={t(sure ? 'editor.cues.auto.sure' : 'editor.cues.auto.ask', {
+                      time: formatTime(ms / 1000),
+                    })}
                     data-testid={`cue-proposal-${ms}`}
                     data-sure={sure ? 'true' : 'false'}
                     onMouseDown={(e) => e.stopPropagation()}
@@ -1213,22 +1301,35 @@ export function CueWaveDetail({
                         : { left: pct(ms) }),
                       top: `${WAVE_MARK_LANE_PX + 4}px`,
                     }}
-                    className={`absolute z-20 flex cursor-default items-center gap-1 whitespace-nowrap rounded-full border border-[var(--color-accent)] bg-[var(--color-panel)] py-0.5 pr-0.5 pl-2 text-label font-semibold text-[var(--color-accent)] ${
+                    className={`group absolute z-20 flex cursor-default items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--color-accent)] bg-[var(--color-panel)] py-0.5 pr-1 pl-0.5 text-label font-semibold text-[var(--color-accent)] ${
                       sure ? '' : 'border-dashed'
                     } ${ms - fromMs > span / 2 ? 'mr-1.5' : 'ml-1.5'}`}
                   >
-                    {t(sure ? 'editor.cues.auto.sure' : 'editor.cues.auto.ask', {
-                      time: formatTime(ms / 1000),
-                    })}
-                    {!compact && (
+                    <button
+                      type="button"
+                      data-testid={`cue-proposal-drop-${ms}`}
+                      aria-label={t('editor.cues.auto.drop')}
+                      onClick={() => onDropProposal?.(ms)}
+                      className="press relative flex h-5 w-5 items-center justify-center rounded-full bg-[var(--color-panel-2)] text-fg after:absolute after:-inset-1 after:content-[''] hover:bg-[var(--color-hover)]"
+                    >
+                      <Tooltip label={t('editor.cues.auto.drop')} />
+                      <X className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                    <span
+                      data-testid={`cue-proposal-time-${ms}`}
+                      aria-hidden="true"
+                      className="tabular-nums"
+                    >
+                      {sure
+                        ? formatTime(ms / 1000)
+                        : t('editor.cues.auto.askTime', { time: formatTime(ms / 1000) })}
+                    </span>
+                    {!compact && quietBars !== undefined && (
                       <span
                         data-testid={`cue-proposal-why-${ms}`}
                         className="font-normal text-fg-dim"
                       >
-                        ·{' '}
-                        {quietBars > 0
-                          ? t('editor.cues.auto.why', { count: quietBars })
-                          : t('editor.cues.auto.whyNone')}
+                        · {whyOf(quietBars)}
                       </span>
                     )}
                     <button
@@ -1237,26 +1338,37 @@ export function CueWaveDetail({
                       aria-label={t('editor.cues.auto.acceptOne')}
                       aria-disabled={!canAcceptProposals || undefined}
                       onClick={() => onAcceptProposal?.(ms)}
-                      className="press relative flex h-4 w-4 items-center justify-center rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent)] after:absolute after:-inset-1 after:content-[''] aria-disabled:opacity-40"
+                      className="press relative flex h-4 w-4 items-center justify-center rounded-full text-fg-dim shadow-[inset_0_0_0_1px_var(--color-line-strong)] after:absolute after:-inset-0.5 after:content-[''] hover:text-fg aria-disabled:opacity-40"
                     >
                       <Tooltip label={t('editor.cues.auto.acceptOne')} />
-                      <Check className="h-3 w-3" strokeWidth={3} aria-hidden="true" />
+                      <Check className="h-2.5 w-2.5" strokeWidth={3} aria-hidden="true" />
                     </button>
-                    <button
-                      type="button"
-                      data-testid={`cue-proposal-drop-${ms}`}
-                      aria-label={t('editor.cues.auto.drop')}
-                      onClick={() => onDropProposal?.(ms)}
-                      className="press relative flex h-4 w-4 items-center justify-center rounded-full text-fg-dim after:absolute after:-inset-1 after:content-[''] hover:text-fg"
-                    >
-                      <Tooltip label={t('editor.cues.auto.drop')} />
-                      <X className="h-3 w-3" aria-hidden="true" />
-                    </button>
+                    {compact && quietBars !== undefined && (
+                      <span
+                        data-testid={`cue-proposal-why-${ms}`}
+                        className={`pointer-events-none invisible absolute top-full mt-1 whitespace-nowrap rounded-md bg-[var(--color-panel)] px-1.5 py-0.5 font-normal text-fg-dim group-hover:visible group-focus-within:visible ${
+                          ms - fromMs > span / 2 ? 'right-0' : 'left-0'
+                        }`}
+                      >
+                        {whyOf(quietBars)}
+                      </span>
+                    )}
                   </span>
                 </Fragment>
               ))}
           </Layer>
           {head && marks}
+          {/* In the corner no cue, suggestion or loupe ever takes, and still while the wave
+              slides: the mark lane above has no room a cue could not pass through. */}
+          {moveMs !== null && (
+            <span
+              data-testid="cue-detail-grid-shift"
+              aria-hidden="true"
+              className="pointer-events-none absolute right-1 bottom-1 z-20 whitespace-nowrap rounded-md bg-[var(--color-panel)] px-1.5 py-0.5 text-label font-semibold text-[var(--color-accent)] tabular-nums"
+            >
+              {signedMs(moveMs)}
+            </span>
+          )}
           {gridMoved !== null && gridGrab !== null && (
             <span
               data-testid="cue-detail-grid-delta"

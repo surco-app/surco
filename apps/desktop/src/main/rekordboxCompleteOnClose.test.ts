@@ -3,9 +3,19 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { CALLS_ONLY, type CueFlow, MY_FLOW, ONE_AT_32 } from '../shared/cueFlows'
+import {
+  AFTER_THE_DROP,
+  CALLS_ONLY,
+  type CueFlow,
+  MIX_IN,
+  MY_FLOW,
+  ONE_AT_32,
+  REKORDBOX_PHRASES,
+  START_AND_DROP,
+  START_AND_END,
+} from '../shared/cueFlows'
 import type { RekordboxQueueState } from '../shared/types'
-import { anlzFile, pqtzSection } from './anlzFixture'
+import { anlzFile, pqtzSection, pssiSection } from './anlzFixture'
 import { completableOps, completeOnClose } from './rekordboxCompleteOnClose'
 import { openRekordboxDb } from './rekordboxDb'
 import { ORGANISE_FIXTURE, writeRekordboxPlaylistFixture } from './rekordboxPlaylistsFixture'
@@ -17,7 +27,16 @@ const BEATS = Array.from({ length: 800 }, (_, i) => i * 500)
 
 type CueRow = NonNullable<Parameters<typeof writeRekordboxPlaylistFixture>[1]['cueRows']>[number]
 
-async function callsCollection(cueRows: CueRow[]): Promise<string> {
+// rekordbox's phrases for the track: intro, a chorus at 1:04 and the outro at 2:40.
+const PHRASES_EXT = anlzFile(
+  pssiSection(1, [
+    { beat: 1, kind: 1 },
+    { beat: 129, kind: 5 },
+    { beat: 321, kind: 6 },
+  ]),
+)
+
+async function callsCollection(cueRows: CueRow[], ext?: Buffer): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'surco-rbcalls-'))
   const path = join(dir, 'master.db')
   writeRekordboxPlaylistFixture(path, {
@@ -29,6 +48,7 @@ async function callsCollection(cueRows: CueRow[]): Promise<string> {
   })
   mkdirSync(join(dir, 'share/PIONEER/USBANLZ/1/a'), { recursive: true })
   writeFileSync(join(dir, 'share', ANLZ), anlzFile(pqtzSection(BEATS)))
+  if (ext) writeFileSync(join(dir, 'share', ANLZ.replace('.DAT', '.EXT')), ext)
   return path
 }
 
@@ -182,6 +202,91 @@ describe('completableOps', () => {
     )
     expect(op.wanted?.filter((w) => w.kind !== 0).map((w) => w.ms)).toEqual([32000, 64000, 96000])
     expect(op.wanted?.filter((w) => w.kind === 0)).toHaveLength(10)
+  })
+
+  // Completion fills in the countdown to the drops a track has. rekordbox leaves a CALL on the
+  // first beat of every track it analyses; a start cue alone on top of it is no countdown, and
+  // writing it on close would touch every analysed track of the library.
+  it('leaves a track whose flow would add only the start cue', async () => {
+    const path = await callsCollection([
+      { ID: '11', ContentID: '101', InMsec: 0, Kind: 0, ColorTableIndex: null },
+    ])
+    expect(opsOf(path, START_AND_DROP)).toEqual([])
+  })
+
+  // rekordbox leaves a CALL in the first bar of every track it analyses. Under the new flows that
+  // CALL is no drop to complete: an outro cue, a cue after it or a start written there would
+  // touch every analysed track of the library on close.
+  it.each([START_AND_DROP, START_AND_END, AFTER_THE_DROP, REKORDBOX_PHRASES])(
+    'leaves a track whose only CALL is in the first bar under $id',
+    async (flow) => {
+      const path = await callsCollection(
+        [{ ID: '11', ContentID: '101', InMsec: 1000, Kind: 0, ColorTableIndex: null }],
+        PHRASES_EXT,
+      )
+      expect(opsOf(path, flow)).toEqual([])
+    },
+  )
+
+  it('completes a track with a drop CALL under Entrada y salida, outro cue included', async () => {
+    const path = await callsCollection(
+      [{ ID: '11', ContentID: '101', InMsec: 64000, Kind: 0, ColorTableIndex: null }],
+      PHRASES_EXT,
+    )
+    const [op] = opsOf(path, START_AND_END)
+    expect(op.wanted?.filter((w) => w.kind !== 0).map((w) => [w.ms, w.color])).toEqual([
+      [0, 32],
+      [32000, 22],
+      [160000, 42],
+    ])
+  })
+
+  // rekordbox's own CALL in the first bar is no drop under the new flows: Después del drop
+  // counts 16 bars after the real drop only, and the CALL stays as it is.
+  it('places the hot cue after the real drop only with Después del drop, not after rekordbox’s first-bar CALL', async () => {
+    const path = await callsCollection([
+      { ID: '10', ContentID: '101', InMsec: 1000, Kind: 0, ColorTableIndex: null },
+      { ID: '11', ContentID: '101', InMsec: 64000, Kind: 0, ColorTableIndex: null },
+    ])
+    const [op] = opsOf(path, AFTER_THE_DROP)
+    expect(op.wanted).toEqual([
+      { id: '10', ms: 1000, kind: 0, color: null },
+      { id: '11', ms: 64000, kind: 0, color: null },
+      { ms: 96000, kind: 1, color: 35 },
+    ])
+  })
+
+  it('writes with Mix in 64 what it always wrote on a track with rekordbox’s first-bar CALL', async () => {
+    const path = await callsCollection([
+      { ID: '10', ContentID: '101', InMsec: 1000, Kind: 0, ColorTableIndex: null },
+      { ID: '11', ContentID: '101', InMsec: 64000, Kind: 0, ColorTableIndex: null },
+    ])
+    expect(opsOf(path, MIX_IN)[0].wanted).toEqual([
+      { id: '10', ms: 1000, kind: 0, color: null },
+      { id: '11', ms: 64000, kind: 0, color: null },
+      { ms: 32000, kind: 1, color: 22 },
+    ])
+  })
+
+  it('writes the start cue along with the countdown to a drop', async () => {
+    const path = await callsCollection([
+      { ID: '11', ContentID: '101', InMsec: 128000, Kind: 0, ColorTableIndex: null },
+    ])
+    const [op] = opsOf(path, START_AND_DROP)
+    expect(op.wanted?.filter((w) => w.kind !== 0).map((w) => [w.ms, w.color])).toEqual([
+      [0, 32],
+      [96000, 22],
+    ])
+  })
+
+  it('writes with Mix in 64 the countdown it always wrote', async () => {
+    const path = await callsCollection([
+      { ID: '11', ContentID: '101', InMsec: 128000, Kind: 0, ColorTableIndex: null },
+    ])
+    expect(opsOf(path, MIX_IN)[0].wanted).toEqual([
+      { id: '11', ms: 128000, kind: 0, color: null },
+      { ms: 96000, kind: 1, color: 22 },
+    ])
   })
 
   it('has nothing to complete with Solo CALL, since the drops already are the CALLs', async () => {

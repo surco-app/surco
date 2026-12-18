@@ -1,10 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, ChevronDown, Sparkle } from 'lucide-react'
 import type React from 'react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { activeCueFlow, MANUAL_CUE_FLOW } from '../../../shared/cueFlows'
-import { programOf, programsInOrder } from '../../../shared/djProgram'
+import { CUE_SLOTS, strictestSlots } from '../../../shared/cueSlots'
+import { type DjProgram, programOf, programsInOrder } from '../../../shared/djProgram'
 import type { GridCheck } from '../../../shared/gridAudit'
 import type { CommentMode } from '../../../shared/phraseCount'
 import type { CueLibrary, Settings, TrackCues } from '../../../shared/types'
@@ -17,7 +18,6 @@ import {
   type ClearedCues,
   clearCueDrafts,
 } from '../lib/cueAutoMark'
-import { flowName } from '../lib/cueFlowName'
 import { cueProgramOf } from '../lib/cuePrograms'
 import {
   forgetAutoMark,
@@ -40,6 +40,7 @@ import { readsOtherAudio, saveCueDrafts } from '../lib/saveCueDrafts'
 import { useAppSettings } from '../lib/settingsContext'
 import type { AutoMarkKind } from '../lib/triage'
 import { saveAllKey } from './CuesSection'
+import { flowOption } from './FlowRow'
 import { GridBatchBlock } from './GridBatchBlock'
 import { Select } from './Select'
 import { useSplitMenu } from './SplitButton'
@@ -287,10 +288,26 @@ export function CuesBatchSection({
   ] as const
   const marked = tally.some(([, , n]) => n > 0)
   const manual = settings.activeCueFlow === MANUAL_CUE_FLOW
-  const flowOptions = [
-    ...settings.cueFlows.map((f) => ({ value: f.id, label: flowName(f, tr) })),
-    { value: MANUAL_CUE_FLOW, label: tr('editor.cues.manualMode'), divided: true },
-  ]
+  // Each track is marked with its own program's slots. The picker draws one plan, so on a
+  // selection that mixes programs it draws only what every one of them would get.
+  const programs = [...new Set(ids.map(programOf))].sort().join(' ')
+  const flowSlots = useMemo(
+    () =>
+      strictestSlots(
+        programs
+          .split(' ')
+          .filter(Boolean)
+          .map((p) => CUE_SLOTS[p as DjProgram]),
+      ),
+    [programs],
+  )
+  const flowOptions = useMemo(
+    () => [
+      ...settings.cueFlows.map((f) => flowOption(f, tr, 'cues-batch-flow', flowSlots)),
+      { value: MANUAL_CUE_FLOW, label: tr('editor.cues.manualMode'), divided: true },
+    ],
+    [settings.cueFlows, tr, flowSlots],
+  )
   const confidence = ids.reduce(
     (sum, id) => {
       const mark = marks.get(id)

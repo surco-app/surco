@@ -222,6 +222,18 @@ describe('CuesSection on a Serato track', () => {
     expect(screen.getByTestId('cues-grid-right')).toBeDisabled()
   })
 
+  // An off Cuadrar with an empty slot left the reason to a tooltip nobody hovers.
+  it('says beside the off Cuadrar, in both editors, that Serato’s grid is changed in Serato', async () => {
+    setup({ ...READ, clockLeadMs: 0 })
+    await ready()
+    expect(screen.getByTestId('cues-fit-grid')).toBeDisabled()
+    expect(screen.getByTestId('cues-fit-grid-slot')).toHaveAttribute('data-kind', 'fixed')
+    expect(screen.getByTestId('cues-fit-grid-slot-words')).toHaveTextContent('Change it in Serato')
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await waitFor(() => expect(screen.getByTestId('cues-grid-auto')).toBeDisabled())
+    expect(screen.getByTestId('cues-grid-auto-slot-words')).toHaveTextContent('Change it in Serato')
+  })
+
   it('does not warn when Serato is closed', async () => {
     const { client } = setup(READ, false)
     await ready()

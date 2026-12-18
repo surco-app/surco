@@ -3307,7 +3307,7 @@ Nuevo en v1.22.0. Con la sección de cues maximizada aparece, en la misma fila q
 la fila de la rejilla (`CueGridControls.tsx:198`): el BPM (con menú para escribirlo, ×2 y ½
 conservando el compás), mover a izquierda y derecha 5 ms por pulsación (1 ms con ⇧; ⌥← ⌥→
 desde el teclado), estrechar y ensanchar ±0,01 BPM, primer tiempo en el cabezal, ancla en el
-cabezal (solo rekordbox) y «Auto». Junto al tiempo se ve «Rejilla aquí» y «al final»: cuánto
+cabezal (solo rekordbox) y «Cuadrar» (antes «Auto»). Junto al tiempo se ve «Rejilla aquí» y «al final»: cuánto
 se desvían las líneas pintadas de los golpes medidos cerca del cabezal y al final
 (`gridOffsets`, `shared/gridEdit.ts:534`). La rejilla va en el borrador, así que ⌘Z la deshace
 y no se guarda hasta «Guardar», salvo la que deja Auto desde v1.53.0 (abajo).
@@ -3355,14 +3355,14 @@ por el mismo juicio que el lote (`judgeAuto`, `lib/gridAdjust.ts:108`; `judgeOnS
 y el botón dice por qué cuando el ajuste movería algún cue más de medio golpe («Un cue se movería
 N ms», o el motivo de tempo si además Surco oye otro tempo), cuando oye un tempo que no tiene que
 ver con el del programa y el ajuste se queda en la rejilla dada («Surco oye N BPM y rekordbox dice
-M»), cuando el ajuste no la acerca a los golpes o la deja igual («El ajuste no la mejora»), o
+M»), cuando el ajuste no la acerca a los golpes o la deja igual («Cuadrarla no la mejora»), o
 cuando no hay golpes que medir (`judgeFitted`, `lib/gridAdjust.ts:149-233`; `leftForTempo`, `:96`;
 `gridAsideReason`, `lib/gridAsideReason.ts:7`). El ajuste se juzga sobre los golpes tal como el
 programa los guardará, en rekordbox redondeados al milisegundo (`wholeMs`, `:222`). Si pasa el
 juicio y en la pista no espera nada más por guardar, Auto guarda en el acto y la pista lleva el
-aviso «Surco ajustó esta rejilla el …» con «Volver a la anterior» (`autoFit`,
+aviso «Surco cuadró esta rejilla el …» con «Volver a la anterior» (`autoFit`,
 `CuesSection.tsx:2155-2190`; `GridReviewNotice.tsx:71`; `40f56decc`). Un ajuste que partiría en
-tramos una rejilla de un solo tempo se pinta sin guardar, con el motivo «El ajuste la parte en
+tramos una rejilla de un solo tempo se pinta sin guardar, con el motivo «Cuadrarla la parte en
 tramos», y el DJ decide si lo guarda (`splitsOneTempo`, `lib/gridAdjust.ts:55`;
 `CuesSection.tsx:2171-2174`).
 
@@ -3375,8 +3375,68 @@ ms cuánto se separa la rejilla del bombo medido, en verde dentro de la toleranc
 Cues y en ámbar fuera, con un clic que lleva allí el cabezal (`CueGridStrip.tsx`, `CHECKS = 6`).
 
 **«Ajustar rejilla» en el editor pequeño** (v1.33.0). Con la sección de cues sin maximizar, la
-cabecera plegada lleva «Ajustar rejilla» antes de «Auto marcar» (`cues-fit-grid`,
-`CuesSection.tsx:2160-2175`). Hace lo mismo que «Auto». Hasta v1.48.0 iba en acento solo cuando la
+cabecera plegada lleva «Ajustar rejilla», hoy «Cuadrar», tras «Auto marcar» (`cues-fit-grid`,
+`CuesSection.tsx:2160-2175`). Hace lo mismo que «Auto». Los dos se llaman ahora «Cuadrar», en el
+editor plegado y a pantalla completa, y el lote «Cuadrar N pistas» (`editor.cues.grid.fit`,
+`editor.cues.gridBatch.adjust`). El resultado ya no es un punto en la esquina del botón. A su lado hay un hueco
+de 176 px reservado siempre, vacío en reposo, que dice con un icono y dos o tres palabras cuánto va
+fuera antes de pulsar, que está midiendo, que ya cuadra, cuánto la ha movido, que no mejora, los
+dos tempos, cuánto movería un cue, que pide tramos, que no hay golpes u otro audio; la frase entera
+va en el tooltip y en la descripción del botón, que se llama siempre «Cuadrar», y un aviso para
+lectores de pantalla la dice una vez por cada pulsación que da un resultado, haya medido o no, y
+nada al abrir la pista o volver a ella (`gridResultView`,
+`lib/gridResultView.ts`; `GridFitControl.tsx`). «Cuadrar» se ilumina solo cuando la lectura
+tomada al abrir la pista dice qué le pasa a la rejilla, y entonces el hueco lo dice: cuántos ms va
+fuera («18 ms fuera») u otro tempo («Otro tempo», sin cifras, porque la lectura solo sabe que el
+tempo es otro; la frase es la de la lista, «El BPM de la rejilla no encaja con el audio»). Ahí
+pulsarlo dice los dos tempos o cuánto movería un cue, o la cuadra. Antes también se iluminaba, con
+el hueco vacío, en pistas cuya lectura falló o no pudo medir, y al pulsarlo contestaba «Sin
+golpes»; ahora ahí se queda apagado y vacío. Tras una pulsación que dice que pulsar no hace nada en esa rejilla («No mejora», «Ya cuadra»,
+«Sin golpes», «Movería un cue», los dos tempos) el botón se apaga, y vuelve a iluminarse solo con
+otra rejilla. «Pide tramos» no lo apaga: dicho por Aceptar, la rejilla sigue como estaba y
+«Cuadrar» sí la parte. Con el botón apagado el hueco dice por qué, atenuado
+(«Se cambia en Serato», «Sin analizar», «Varios tempos», «Guarda o descarta», «Aún no se puede»,
+«Sin golpes»). Donde la línea no tiene sitio para los 176 px el hueco se queda en su icono, con el
+mismo color y la frase en el tooltip, y el botón deja su icono y se queda en su palabra: a pantalla
+completa por el ancho de la ventana, con palabras de 1.270 a 1.361 px y desde 1.530 px; «Ajuste
+fino» se pliega por debajo de 1.362 px (antes 1.295), donde la línea en japonés, sin el icono del
+botón, aún deja 14 px; plegado por el ancho de la cabecera, con palabras desde 734 px, y el hueco
+va el último del grupo (`DECK_LINE`, `SLOT_ROOM`). El botón no se enciende junto a «Ya cuadra». El resultado sigue tras
+guardar aunque rekordbox redondee los golpes al milisegundo (`storesTheSame`). Mientras corre
+el guardado que «Cuadrar» lanza, el hueco sigue con el aspecto de trabajo («Midiendo») y pone el
+visto solo cuando vuelve aceptado. Si el programa rechaza el guardado de la rejilla cuadrada, o
+falla, el hueco no dice «Cuadrada» con el visto: dice «Sin guardar» en aviso, con la frase de
+guardado fallido en el tooltip, y el lector de pantalla lo dice una vez. Lo mismo cuando la cola de
+la biblioteca se queda el guardado sin poder escribirlo (la colección de solo lectura, su copia
+fallida): hasta ahora el editor lo daba por guardado porque espera en la cola; ahora también sale
+el aviso de guardado fallido bajo el editor, y se quitan los dos en cuanto la cola escribe la pista
+o el DJ vuelve a guardar. Cuando «Auto marcar» cuadra la rejilla antes de colocar, el hueco dice
+«Cuadrada, a → b ms» con el visto, igual que tras una pulsación de «Cuadrar» que deja la rejilla
+sin guardar, sin dibujar debajo la rejilla de antes y sin que el botón ni el hueco cambien de
+tamaño. Lo que «Auto marcar» dice de su paso por la rejilla se va con el ⌘Z que quita los cues que
+colocó y vuelve con el rehacer. No cuadra una rejilla cuyo ajuste llevaría un cue antes del inicio de la pista (una
+rejilla movida a mano unos ms tarde deja su primera línea justo por debajo de 0): rekordbox no
+guarda un cue ahí, así que dice «Movería un cue» y la deja como estaba (`judgeFitted`). Cuando
+«Cuadrar» pone él mismo una rejilla en pantalla, cuadrada o partida en tramos, la onda ampliada,
+plegada y a pantalla completa, dibuja debajo la rejilla que tenía tal como se veía al pulsar, en
+discontinuo y atenuada y con la forma de la rejilla viva, con las muescas cortas en cada golpe y la
+línea entera solo en el primer golpe del compás, así que un compás movido un golpe se ve. No se
+dibuja la línea vieja que cae a menos de medio píxel de su línea nueva, ni con el zoom que deja
+solo una línea cada cuatro compases, ni con una línea de la rejilla en la mano. En la esquina de
+abajo a la derecha dice cuánto la movió («+46 ms»), lo que se movió la rejilla dentro del compás
+en el primer golpe, solo si sin tramos ese movimiento cambia menos de 1 ms del primer golpe al
+último. Antes pedía el mismo tempo exacto y la cifra no salía nunca, porque el ajuste deja el tempo
+con decimales: 130 contra 130,0017 en 6 minutos se separan 4,7 ms y no hay cifra, 130,0001 se
+separa 0,3 ms y sí. Con tramos o un tempo que se separa más no hay cifra, porque el movimiento
+cambia a lo largo de la pista y lo cuentan las líneas. Sigue igual tras el guardado y la relectura de
+rekordbox, se va y vuelve con lo que dice el hueco (deshacer, rehacer, mover la rejilla a mano,
+Descartar, otra pista) y no cuenta para colocar cues ni para coger líneas (`gridBefore`,
+`CueWaveDetail.tsx`; `gridMoveMs`). Con «Otro tempo» o «Movería un cue» no se dibuja nada, porque
+«Cuadrar» no ha puesto ninguna rejilla en pantalla y una propuesta no es una rejilla de antes; lo
+que Aceptar cuadra tampoco lo dibuja. Los avisos de «Para
+revisar» no repiten lo que ya dice el hueco: la línea del motivo se esconde donde el hueco lo dice
+en palabras y se quedan la pastilla y «Revisado»; en otro audio se esconde la pastilla y queda «Vuelve
+a analizarla en …» (`GridReviewNotice.tsx`). Hasta v1.48.0 iba en acento solo cuando la
 pista lo necesitaba según el criterio de «Rejilla mal» (`needsFix`). Mientras falta la medida de los
 golpes queda deshabilitado.
 
@@ -3391,7 +3451,7 @@ ajustada y guardada. Sin medida de los golpes (`gridFit` nulo) no se pide salvo 
 diga.
 
 **Barra del deck y «Ajuste fino»** (v1.49.0). En el editor maximizado, la fila de la rejilla deja
-siempre a la vista el grupo Tempo, con el BPM y «Auto»; Desplazar, Abrir y cerrar y Marcar caben al
+siempre a la vista el grupo Tempo, con el BPM y «Cuadrar»; Desplazar, Abrir y cerrar y Marcar caben al
 lado si el panel mide 1.260 px o más, y si no se pliegan tras un botón «Ajuste fino» que los abre en
 un panel sobre la fila, con el botón en acento mientras el arrastre de la rejilla está armado
 (`cues-grid-fine`, `cues-grid-fine-panel`, `CueGridControls.tsx:296-330`; `9a8ead804`). La línea
@@ -3401,7 +3461,7 @@ reloj de la pista se lee antes que los compases hasta el CALL (`9a8ead804`).
 **Ajustar en lote** (v1.33.0). Con varias pistas seleccionadas en una playlist de un programa
 de DJ, el panel de Cues lleva un bloque «Rejilla» (`GridBatchBlock.tsx:195`, dentro de
 `CuesBatchSection.tsx`) que mide las seleccionadas y dice cuántas no van con los golpes, cuántas
-ya van y cuántas no tienen golpes que medir; «Verlas» lleva a ellas. «Ajustar N pistas»
+ya van y cuántas no tienen golpes que medir; «Verlas» lleva a ellas. «Cuadrar N pistas»
 (`grid-batch-adjust`, `GridBatchBlock.tsx:306-315`) recorre solo las que cuenta el botón
 (`adjustGrids`, `lib/cueGridBatch.ts:141`) con el mismo juicio que Auto en el editor (`adjustGrid`,
 `lib/gridAdjust.ts:58`), y los cues y CALL se mueven con la rejilla (`fit-grid`). Una pista se
@@ -3410,14 +3470,14 @@ el ajuste no la mejora o si la fila de la rejilla no se puede editar en esa pist
 medir, pista sin analizar, varias zonas fuera de rekordbox; `gridGate`, `lib/gridGate.ts`).
 Desde v1.53.0 también se apartan una rejilla que el DJ bloqueó en rekordbox y Surco nunca escribió
 («Bloqueada en rekordbox», leída de nuevo antes de decidir, `cueGridBatch.ts:95-107`) y un ajuste
-que partiría en tramos una rejilla de un solo tempo («El ajuste la parte en tramos»,
+que partiría en tramos una rejilla de un solo tempo («Cuadrarla la parte en tramos»,
 `adjustGrid`, `gridAdjust.ts:85-87`), que el DJ ve en el editor.
 
 **El lote guarda** (v1.53.0). Hasta v1.52.x cada ajuste quedaba como borrador hasta «Guardar».
 Ahora el lote guarda de una vez lo que ajustó en las pistas donde no esperaba nada del DJ, y relee
 cada una para no contar como guardada una que rekordbox no aceptó («rekordbox no guardó el
 cambio»); una pista con cambios del DJ sin guardar o en cola se queda ajustada sin guardar, en
-«Ajustadas sin guardar», hasta que el DJ la guarda (`saveAdjustedGrids`,
+«Cuadradas sin guardar», hasta que el DJ la guarda (`saveAdjustedGrids`,
 `lib/cueGridBatch.ts:233-300`). Las ajustadas y las apartadas, con su motivo, quedan en «Para
 revisar» del programa (`keepGridAsides`, `:199`; `toReviewEntriesFor`, `lib/toReview.ts:74`;
 almacén en `main/gridReviewIpc.ts`), también tras reiniciar. Desde allí, con una o varias
@@ -3607,6 +3667,34 @@ de inicio, y de las condiciones posibles se queda con la que reproduce los hot c
 con menos diferencias (`learnFlowFromTrack`, `shared/learnFlow.ts:383`; `flowFromTrack`,
 `lib/cueExample.ts:104`). Solo probado en tests (`learnFlowFromTrack.test.ts`).
 
+**Botón del flujo en el editor de cues.** Su ancho nunca sale del nombre del flujo elegido; un
+nombre que no cabe acaba en puntos suspensivos y el nombre accesible lo dice entero, y el tooltip
+también, solo cuando el botón lo corta, y la lista abierta siempre enseña los nombres enteros
+(`cues-flow-box`, `FLOW_PICKER_ROOM`, `components/flowPickerRoom.ts`). Plegado, el flujo, «Auto
+marcar» y «Cuadrar» van en una sola línea desde una cabecera de 393 px, la de una ventana de
+1.280 px, en los ocho idiomas y en todos los estados (`FLOW_LINE`). El que cede es el botón del
+flujo, porque «Auto marcar» y «Cuadrar» no cambian de ancho; toma lo que deja la línea, como mucho
+lo que enseña entero el nombre de serie más largo de su idioma (150 px en castellano, 140 en
+inglés, 150 en catalán, 143 en alemán, 158 en francés, 136 en italiano, 150 en portugués y 176 en
+japonés, `FLOW_PICKER_WHOLE`), y nunca menos de 52 px, que dejan ver la flecha y un par de letras.
+A 393 px le quedan 108 en castellano, 126 en inglés, 54 en catalán, 86 en alemán, 123 en francés,
+116 en italiano, 90 en portugués y 109 en japonés; a 438 px, la de una ventana de 1.440 px, 150,
+140, 99, 131, 158, 136, 135 y 154. El botón invisible que pliega la sección comparte
+la línea de estos controles, que nunca se parte (`section-header-status`, `SectionHeader.tsx`),
+así que donde la llenan mide 0 px y no ocupa fila; antes iba en la fila del título, que sí se
+parte, y bajaba a una tercera fila y la onda quedaba 8 px más abajo a 1.280 px, y a 1.440 px en catalán, alemán y japonés. Por
+debajo de 393 px, donde no cabe ni así, la línea se parte en dos en vez de salirse del panel: el
+flujo y «Auto marcar» comparten fila, el selector cediendo, y «Cuadrar» pasa a la siguiente
+(`FLOW_PAIR`, desde 245 a 299 px según el idioma); a 1.180 px el alemán usaba tres. Más estrecho,
+como en la ventana mínima de 1.080 px, son tres filas. A pantalla completa mide 218 px, donde caben
+enteros todos los nombres de serie. Antes medía lo que el nombre, de 75 a 149 px, y cambiar de
+flujo pasaba «Auto marcar» o «Cuadrar» a otra línea y bajaba la onda 40 px; y con un ancho fijo
+pensado para 413 px, a 1.280 px «Cuadrar» bajaba a otra línea en todos los idiomas.
+Este menú y todos los menús colocados de la app (`useCloseOnMove`, `components/menuPlacement.ts`)
+se cierran al desplazar algo solo si su botón se movió en pantalla; un desplazamiento en otro
+sitio, o el del navegador que mantiene la vista mientras algo carga encima, ya no los cierra.
+Cambiar el tamaño de la ventana los sigue cerrando siempre.
+
 **Dos condiciones más** (v1.26.0). «hasta la marca anterior», solo en reglas que cuentan hacia
 atrás desde el punto, deja que la cuenta atrás cruce los estribillos que no tienen marca y la
 para en la marca anterior (`misfit`, `shared/cueRules.ts:153`). «si no viene otro cue en los
@@ -3730,9 +3818,18 @@ vista previa se dibujan en contorno del color del cue, nunca rellenas (`CueWave.
 
 **Auto marcar** (nuevo en v1.10.0). Propone dónde rompe la pista a partir del análisis de
 rekordbox y la rejilla, y dibuja
-lo que pondría el flujo. Desde v1.20.0 las propuestas tienen su propia barra encima de las ondas,
-igual plegado y a pantalla completa, con cuántas hay, cuántas seguras y cuántas dudosas,
-«Aceptar» e «Quitar propuestas» (`cues-auto-review`, `CuesSection.tsx`). Se aceptan con Intro,
+lo que pondría el flujo. Desde el 17/12 pulsarlo coloca en el borrador todo lo que encuentra,
+seguro y dudoso, por el mismo camino que «Aceptar», y un solo ⌘Z lo deshace con la rejilla; solo
+esperan respuesta las propuestas que llegan solas, al abrir una pista sin cues o dejadas por el
+lote, y las que «Aceptar» no puede colocar (`pressFound`, `CuesSection.tsx`). Las propuestas viven en la misma caja que el botón «Auto marcar», igual
+plegado y a pantalla completa: el destello con la cifra, «Aceptar» (✓ relleno, primero y el más
+grande, porque se deshace con ⌘Z) y «Quitar propuestas» (✕ tenue y menor, porque no se deshace;
+quitar de una en una es el ✕ grande de cada etiqueta en la onda), con cuántas son
+seguras y cuántas dudosas en el tooltip de la cifra (`cues-auto-review`, `cues-auto-box`,
+`CuesSection.tsx`). La caja mide desde el primer momento lo que su estado más ancho, la palabra o
+las propuestas, así que ni llegar ni aceptarlas ni quitarlas mueve «Cuadrar» ni la onda; sin propuestas, el botón llena la caja (`AUTO_BOX`, `flowPickerRoom.ts`); antes,
+plegado, tenían una barra propia encima de las ondas que bajaba la onda 36 px. Mientras lee la
+pista el botón conserva su palabra y su peso, sin atenuarse, y el destello late. Se aceptan con Intro,
 todas o de una en una. Desde v1.44.0 aceptar solo coloca los cues propuestos y no guarda
 nada; se guardan con el botón de guardar, como cualquier cue. Una propuesta se quita sola con el
 ✕ de su etiqueta en la onda ampliada o con el ✕ que sale al pasar el ratón por su línea en la
@@ -3760,8 +3857,8 @@ llegaron, estas propuestas no cuentan en los filtros de Auto marcar ni en el lot
 (`cameOnTheirOwn`, `CuesSection.tsx:968-987`); al quitar una o mover la rejilla bajo ellas pasan a
 contar como las pedidas.
 
-**«Ajustar también la rejilla»** (v1.47.0). Cuando la rejilla no va con los golpes según el
-criterio de «Rejilla mal», la barra de propuestas lleva este botón, pulsado de entrada
+**«Cuadrar también la rejilla»** (v1.47.0, antes «Ajustar también la rejilla»). Cuando la rejilla no va con los golpes según el
+criterio de «Rejilla mal», la caja de las propuestas lleva este botón, tras Aceptar, pulsado de entrada
 (`cues-auto-grid`, `CuesSection.tsx:1953-1977`, `gridOffered`, `:1103-1104`). Pulsado, Aceptar
 ajusta antes la rejilla como «Auto» y lleva las propuestas a la rejilla ajustada
 (`:1115-1145`). Mover la rejilla a mano lo suelta, para que Aceptar no ajuste encima de lo que hizo
@@ -3769,9 +3866,18 @@ el DJ (`:749-752`, `:780`, `:859-862`).
 
 **Seguras y dudosas** (nuevo en v1.15.0). Cada propuesta es segura o dudosa según lo
 seguro que esté el detector: las seguras se dibujan con
-línea continua y las dudosas discontinuas y con «¿Rompe aquí?». A pantalla completa cada una
-dice cuántos compases con poco grave había antes; es lo que se oyó, no la razón de la
-seguridad. Con varias pistas, «Aceptar las N seguras» acepta
+línea continua y las dudosas discontinuas. En la onda ampliada la etiqueta de cada una lleva
+primero el ✕ para quitarla, el más grande (20 px con 28 px de zona, que no sube hasta la franja
+de los cues del DJ), luego la hora, sola en una segura y entre «¿?» en una dudosa, y el ✓ para
+aceptarla; el lector de pantalla sigue oyendo «Rompe aquí 2:08» o «¿Rompe aquí? 3:12»
+(`cue-proposal-*`, `CueWaveDetail.tsx`). Lo que el flujo pondría se dibuja en contorno, como un
+pad vacío, CALL incluidos, y los cues del DJ rellenos (`GhostCall.tsx`). Cada propuesta dice
+cuántos compases con poco grave había antes o que no hubo parón de grave; es lo que se oyó, no
+la razón de la seguridad. Solo lo dice si el motor lo midió: el motor abierto (`basic.ts`) lee
+las frases de rekordbox sin escuchar el grave, deja `quietBars` fuera y sus propuestas no llevan
+línea. A pantalla completa va siempre en la etiqueta, tras la hora, como antes;
+plegado, la onda es baja y cuelga bajo la etiqueta a la que apunta el ratón o llega el teclado,
+encima de la onda sin mover nada. Con varias pistas, «Aceptar las N seguras» acepta
 solo esas y deja las dudosas propuestas (`acceptAutoMarks`, `lib/cueAutoMark.ts:111`).
 
 **Tu forma de marcar** (nuevo en v1.15.0). En Ajustes → Cues, una tarjeta

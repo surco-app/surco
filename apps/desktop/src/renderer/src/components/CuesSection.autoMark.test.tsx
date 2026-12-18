@@ -1,16 +1,16 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import type { DropInput, DropProposal, DropTaste } from '../../../shared/autoCue'
+import { startDraft } from '../../../shared/cueDraft'
 import { type CueFlow, MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
 import type { CueProfile } from '../../../shared/cueProfile'
 import type { Settings, TrackCues } from '../../../shared/types'
-import '../i18n'
-import { startDraft } from '../../../shared/cueDraft'
 import { resetEditorSections } from '../hooks/useEditorSections'
+import i18n from '../i18n'
 import type { CueActions } from '../lib/commands'
 import {
   autoMarkAnswered,
@@ -26,6 +26,13 @@ import { saveAllItem } from '../test/cueSaveAll'
 import { savedRead } from '../test/savedRead'
 import { hoverTooltip } from '../test/tooltip'
 import { CuesSection } from './CuesSection'
+import {
+  AUTO_BOX,
+  FLOW_LINE,
+  FLOW_PICKER,
+  FLOW_PICKER_ROOM,
+  FLOW_PICKER_WHOLE,
+} from './flowPickerRoom'
 
 const recordCueEdits = vi.hoisted(() => vi.fn())
 vi.mock('../lib/cueTasteEdits', () => ({ recordCueEdits }))
@@ -300,6 +307,8 @@ describe('Auto marcar', () => {
     await waitFor(() => expect(dropProposals.mock.calls.at(-1)?.[1]).toEqual(taste))
   })
 
+  // The line says «it breaks here» already: a sure one shows its time alone, a doubtful one its
+  // time between question marks, and the whole question is still what a screen reader hears.
   it('draws a sure proposal with a solid line and a doubtful one dashed, asking only about the doubtful', async () => {
     suggested([sure(bar(64)), doubt(bar(96))])
     setup()
@@ -309,27 +318,93 @@ describe('Auto marcar', () => {
     expect(screen.getByTestId(`cue-wave-proposal-${bar(96)}`)).toHaveAttribute('data-sure', 'false')
     seekStrip(bar(64))
     expect(screen.getByTestId(`cue-proposal-${bar(64)}`)).toHaveAttribute('data-sure', 'true')
-    expect(screen.getByTestId(`cue-proposal-${bar(64)}`)).toHaveTextContent('Breaks here 2:08')
+    expect(screen.getByTestId(`cue-proposal-${bar(64)}`)).not.toHaveClass('border-dashed')
+    expect(screen.getByTestId(`cue-proposal-time-${bar(64)}`)).toHaveTextContent(/^2:08$/)
+    expect(screen.getByTestId(`cue-proposal-${bar(64)}`)).toHaveAccessibleName('Breaks here 2:08')
     seekStrip(bar(96))
-    expect(screen.getByTestId(`cue-proposal-${bar(96)}`)).toHaveTextContent(
+    expect(screen.getByTestId(`cue-proposal-${bar(96)}`)).toHaveClass('border-dashed')
+    expect(screen.getByTestId(`cue-proposal-time-${bar(96)}`)).toHaveTextContent(/^3:12\?$/)
+    expect(screen.getByTestId(`cue-proposal-${bar(96)}`)).toHaveAccessibleName(
       'Does it break here? 3:12',
     )
   })
 
-  it('says in full screen what it heard before each proposal, so the DJ knows why it doubts', async () => {
+  // Folded, the zoomed wave is short and its labels close together: the line saying what was
+  // heard before a proposal hangs under the one the pointer or the keyboard is on, laid over the
+  // wave, so it pushes nothing.
+  it('says under the proposal pointed at what it heard before it, folded', async () => {
+    suggested([sure(bar(64), 8), doubt(bar(96), 0)])
+    setup()
+    await ready()
+    await reviewing()
+    seekStrip(bar(64))
+    const why = screen.getByTestId(`cue-proposal-why-${bar(64)}`)
+    expect(why).toHaveTextContent(/^after 8 bars of weak bass$/)
+    expect(screen.getByTestId(`cue-proposal-${bar(64)}`)).toContainElement(why)
+    expect(why).toHaveClass(
+      'absolute',
+      'top-full',
+      'invisible',
+      'group-hover:visible',
+      'group-focus-within:visible',
+    )
+    expect(screen.getByTestId(`cue-proposal-${bar(64)}`)).toHaveClass('group')
+    seekStrip(bar(96))
+    expect(screen.getByTestId(`cue-proposal-why-${bar(96)}`)).toHaveTextContent(
+      /^no bass break before$/,
+    )
+  })
+
+  // Full screen has the room, and the DJ reviewing there reads every reason at a glance, as
+  // they always could: it sits in each label, after the time, and needs no pointer.
+  it('says in full screen what it heard before each proposal, always, inside its label', async () => {
     dropProposals.mockReturnValue([sure(bar(64), 8), doubt(bar(96), 0)])
     setup()
     await ready()
     await openFull()
     await reviewing()
     seekStrip(bar(64))
-    expect(screen.getByTestId(`cue-proposal-why-${bar(64)}`)).toHaveTextContent(
-      'after 8 bars of weak bass',
-    )
+    const why = screen.getByTestId(`cue-proposal-why-${bar(64)}`)
+    expect(why).toHaveTextContent(/^· after 8 bars of weak bass$/)
+    expect(screen.getByTestId(`cue-proposal-time-${bar(64)}`).nextElementSibling).toBe(why)
+    expect(why.className).not.toMatch(/(^|\s)(invisible|absolute)(\s|$)/)
     seekStrip(bar(96))
     expect(screen.getByTestId(`cue-proposal-why-${bar(96)}`)).toHaveTextContent(
-      'no bass break before',
+      /^· no bass break before$/,
     )
+  })
+
+  // An engine that never listened for the bass leaves the measure out: no line claims there
+  // was no break before, in either editor, and the proposal is drawn as any other.
+  it.each([
+    ['folded', async () => {}],
+    ['full screen', async () => openFull()],
+  ])('gives no reason for a proposal whose bass was never measured, %s', async (_, layout) => {
+    suggested([{ ms: bar(64), sure: false }])
+    setup()
+    await ready()
+    await layout()
+    await reviewing()
+    seekStrip(bar(64))
+    expect(screen.getByTestId(`cue-proposal-${bar(64)}`)).toHaveAttribute('data-sure', 'false')
+    expect(screen.getByTestId(`cue-proposal-time-${bar(64)}`)).toHaveTextContent(/^2:08\?$/)
+    expect(screen.queryByTestId(`cue-proposal-why-${bar(64)}`)).toBeNull()
+  })
+
+  // Removing is what the DJ does most: its ✕ comes first and is the larger target, its zone
+  // reaching no higher than the lane where the DJ's own cues are pressed.
+  it('puts remove before accept on each proposal and makes it the larger target', async () => {
+    suggested()
+    setup()
+    await ready()
+    await reviewing()
+    seekStrip(bar(64))
+    const remove = screen.getByTestId(`cue-proposal-drop-${bar(64)}`)
+    const accept = screen.getByTestId(`cue-proposal-accept-${bar(64)}`)
+    expect(remove.compareDocumentPosition(accept) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(remove).toHaveClass('h-5', 'w-5', 'after:-inset-1')
+    expect(accept).toHaveClass('h-4', 'w-4', 'after:-inset-0.5')
+    expect(remove).toHaveAccessibleName('Remove')
   })
 
   it('draws each proposal over both waves and asks with its time where the zoomed wave shows it', async () => {
@@ -340,7 +415,7 @@ describe('Auto marcar', () => {
     expect(proposals()).toEqual([`cue-wave-proposal-${bar(64)}`, `cue-wave-proposal-${bar(128)}`])
     seekStrip(bar(64))
     expect(screen.getByTestId(`cue-detail-proposal-${bar(64)}`)).toBeInTheDocument()
-    expect(screen.getByTestId(`cue-proposal-${bar(64)}`)).toHaveTextContent('Breaks here 2:08')
+    expect(screen.getByTestId(`cue-proposal-${bar(64)}`)).toHaveAccessibleName('Breaks here 2:08')
     expect(screen.queryByTestId(`cue-proposal-${bar(128)}`)).toBeNull()
   })
 
@@ -387,6 +462,136 @@ describe('Auto marcar', () => {
     },
   )
 
+  // As wide as its name, picking a flow with a longer one wrapped Auto mark or Cuadrar onto
+  // another line of the header and moved the wave 40 px; the menu then closed under the DJ's
+  // next click as the line settled. The name that does not fit ends in an ellipsis instead.
+  it.each([
+    ['folded', async () => {}, FLOW_PICKER_ROOM.folded],
+    ['full screen', async () => openFull(), FLOW_PICKER_ROOM.full],
+  ])('keeps the flow picker at one width whatever flow is picked, %s', async (_, layout, room) => {
+    setup()
+    await ready()
+    await layout()
+    const box = () => screen.getByTestId('cues-flow-box')
+    const width = box().style.getPropertyValue('--flow-picker')
+    expect(box()).toHaveClass(...room.split(' '))
+    expect(screen.getByTestId('cues-flow')).toHaveClass('w-full')
+    fireEvent.click(screen.getByTestId('cues-flow'))
+    fireEvent.click(screen.getByTestId('cues-flow-option-one-at-32'))
+    expect(box().style.getPropertyValue('--flow-picker')).toBe(width)
+    expect(box()).toHaveClass(...room.split(' '))
+    expect(screen.getByTestId('cues-flow')).toHaveAccessibleName('Flow: One cue at 32')
+  })
+
+  // The name is said again only where the button cuts it: a tooltip over a name read whole
+  // is noise.
+  it('names the flow in a tooltip only when its button cuts the name', async () => {
+    setup()
+    await ready()
+    fireEvent.click(screen.getByTestId('cues-flow'))
+    fireEvent.click(screen.getByTestId('cues-flow-option-one-at-32'))
+    const box = screen.getByTestId('cues-flow-box')
+    expect(hoverTooltip(box)).toBeNull()
+    const label = screen.getByTestId('cues-flow-label')
+    Object.defineProperty(label, 'scrollWidth', { configurable: true, value: 120 })
+    Object.defineProperty(label, 'clientWidth', { configurable: true, value: 40 })
+    expect(hoverTooltip(box)).toBe('One cue at 32')
+  })
+
+  // Picking hands the focus back to the button before the new name is drawn, and the focus
+  // asked whether the old name was cut: right after a cut one, a whole name showed its tooltip
+  // until the next pick. It asks again once the new name is laid out.
+  it('drops the flow’s tooltip once the name picked after a cut one shows whole', async () => {
+    setup()
+    await ready()
+    const label = screen.getByTestId('cues-flow-label')
+    Object.defineProperty(label, 'clientWidth', { configurable: true, value: 40 })
+    Object.defineProperty(label, 'scrollWidth', {
+      configurable: true,
+      get: () => (label.textContent === 'One cue at 32' ? 120 : 40),
+    })
+    const pick = (value: string) => {
+      fireEvent.click(screen.getByTestId('cues-flow'))
+      fireEvent.click(screen.getByTestId(`cues-flow-option-${value}`))
+    }
+    pick('one-at-32')
+    pick('mix-in-32')
+    expect(label).toHaveTextContent('Mix in 32')
+    expect(screen.getByTestId('cues-flow')).toHaveFocus()
+    expect(screen.queryByRole('tooltip')).toBeNull()
+  })
+
+  // The other way round: right after a whole name, the focus asked about it and kept the tooltip
+  // down, and the cut name picked never showed it until the next hover. Asked again once the cut
+  // name is laid out, it shows as a focus on the button would show it.
+  it('shows the flow’s tooltip once the name picked after a whole one shows cut', async () => {
+    setup()
+    await ready()
+    const label = screen.getByTestId('cues-flow-label')
+    Object.defineProperty(label, 'clientWidth', { configurable: true, value: 40 })
+    Object.defineProperty(label, 'scrollWidth', {
+      configurable: true,
+      get: () => (label.textContent === 'One cue at 32' ? 120 : 40),
+    })
+    fireEvent.click(screen.getByTestId('cues-flow'))
+    fireEvent.click(screen.getByTestId('cues-flow-option-one-at-32'))
+    expect(screen.getByTestId('cues-flow')).toHaveFocus()
+    expect(screen.getByRole('tooltip')).toHaveTextContent(/^One cue at 32$/)
+  })
+
+  // At a 1280 px window the folded header is 393 px, and with a picker of fixed width Cuadrar
+  // dropped to a second line and the wave 40 px with it. From 393 px the line holds: Auto mark's
+  // box and Cuadrar keep their widths, and only the picker gives way, down to its floor.
+  it('keeps the folded header on one line by letting only the flow picker give way', async () => {
+    setup()
+    await ready()
+    const line = screen.getByTestId('cues-flow-menu')
+    expect(line).toHaveClass(...FLOW_LINE.folded.split(' '))
+    expect(line).not.toHaveClass('flex-nowrap')
+    const picker = screen.getByTestId('cues-flow-box')
+    expect(picker).toHaveClass('shrink', `min-w-[${FLOW_PICKER.floor}px]`)
+    expect(picker).not.toHaveClass('shrink-0')
+    expect(screen.getByTestId('cues-auto-box')).toHaveClass('shrink-0')
+    expect(screen.getByTestId('cues-fit-grid-control')).toHaveClass('shrink-0')
+    expect(line.children).toHaveLength(2)
+    expect(screen.getByTestId('cues-flow-pair').children).toHaveLength(2)
+  })
+
+  // Under the header where the line holds, the flow and Auto marcar keep a row together and
+  // only Cuadrar goes to the next one, from a header each language's Auto marcar sets.
+  it('keeps the flow and Auto mark together on the folded line, by the language', async () => {
+    setup()
+    await ready()
+    const pair = () => screen.getByTestId('cues-flow-pair')
+    expect(pair()).toContainElement(screen.getByTestId('cues-flow-box'))
+    expect(pair()).toContainElement(screen.getByTestId('cues-auto-box'))
+    expect(pair()).not.toContainElement(screen.getByTestId('cues-fit-grid'))
+    expect(pair()).toHaveClass('max-w-full', 'flex-wrap', '@[245px]:flex-nowrap')
+    try {
+      await act(() => i18n.changeLanguage('de'))
+      expect(pair()).toHaveClass('@[251px]:flex-nowrap')
+    } finally {
+      await act(() => i18n.changeLanguage('en'))
+    }
+  })
+
+  // Each language gets the room its own Auto marcar and Cuadrar leave on the folded line, not
+  // the room Catalan's long word leaves, so Spanish shows more of a flow's name than Catalan.
+  it('sizes the folded flow picker by the language, not by the widest one', async () => {
+    setup()
+    await ready()
+    const width = () => screen.getByTestId('cues-flow-box').style.getPropertyValue('--flow-picker')
+    expect(width()).toBe(`${FLOW_PICKER_WHOLE.en}px`)
+    try {
+      await act(() => i18n.changeLanguage('es'))
+      expect(width()).toBe(`${FLOW_PICKER_WHOLE.es}px`)
+      await act(() => i18n.changeLanguage('ca'))
+      expect(width()).toBe(`${FLOW_PICKER_WHOLE.ca}px`)
+    } finally {
+      await act(() => i18n.changeLanguage('en'))
+    }
+  })
+
   it('ghosts the proposals with the flow the DJ switches to, so the preview matches what accepting does', async () => {
     suggested()
     setup()
@@ -407,35 +612,95 @@ describe('Auto marcar', () => {
     await ready()
     await reviewing()
     const accept = screen.getByTestId('cues-auto-accept')
-    expect(accept.textContent).toBe('Accept')
+    expect(accept.textContent).toBe('')
+    expect(accept).toHaveAccessibleName('Accept the 2 suggestions')
     expect(hoverTooltip(accept)).toContain('Enter')
   })
 
-  // Folded, the suggestions get a bar of their own over the waves that says how many there
-  // are and what accepting or removing them does, in words.
-  it('shows the suggestions in a bar of their own over the waves, folded', async () => {
+  // Folded, a bar of their own over the waves pushed the waves down 36 px when they came and
+  // pulled them back up when they were answered. They live in Auto mark's own box instead, as
+  // in full screen, and nothing above the waves comes or goes.
+  it('shows the suggestions in Auto mark’s own place in the header, folded, with nothing over the waves', async () => {
     suggested()
     setup()
     await ready()
     await reviewing()
     const review = screen.getByTestId('cues-auto-review')
+    expect(screen.getByTestId('cues-flow-menu')).toContainElement(review)
+    expect(screen.getByTestId('cues-bars-layer')).not.toContainElement(review)
+    expect(screen.queryByTestId('cues-auto-mark')).toBeNull()
     expect(review).toHaveTextContent('2 suggestions')
-    expect(screen.getByTestId('cues-auto-accept').textContent).toBe('Accept')
+    expect(screen.getByTestId('cues-auto-count-n')).toHaveTextContent(/^2$/)
     expect(hoverTooltip(screen.getByTestId('cues-auto-accept'))).toContain('↩')
-    expect(screen.getByTestId('cues-auto-discard')).toHaveTextContent(/^Remove$/)
     expect(screen.getByRole('button', { name: 'Accept the 2 suggestions' })).toBe(
       screen.getByTestId('cues-auto-accept'),
     )
     expect(screen.getByRole('button', { name: 'Remove suggestions' })).toBe(
       screen.getByTestId('cues-auto-discard'),
     )
-    expect(review).toContainElement(screen.getByTestId('cues-auto-accept'))
-    expect(review).toContainElement(screen.getByTestId('cues-auto-discard'))
-    expect(
-      review.compareDocumentPosition(screen.getByTestId('cue-wave')) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
-    expect(autoButton()).toBeInTheDocument()
+  })
+
+  // Remove-all cannot be undone and accept can (⌘Z), so accept comes first and is the larger
+  // target, the answer Return gives; remove-all comes after it and is the smaller, and the
+  // keyboard reaches them in that order, the document's.
+  it.each([
+    ['folded', async () => {}, ['h-6', 'w-6'], ['h-5', 'w-5']],
+    ['full screen', async () => openFull(), ['h-8', 'w-8'], ['h-7', 'w-7']],
+  ])(
+    'puts accept before remove-all and keeps remove-all the smaller, %s',
+    async (_, layout, big, small) => {
+      suggested()
+      setup()
+      await ready()
+      await layout()
+      await reviewing()
+      const remove = screen.getByTestId('cues-auto-discard')
+      const accept = screen.getByTestId('cues-auto-accept')
+      expect(accept.compareDocumentPosition(remove) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(accept).toHaveClass(...big)
+      expect(remove).toHaveClass(...small)
+      expect(accept).not.toHaveAttribute('tabindex')
+      expect(remove).not.toHaveAttribute('tabindex')
+    },
+  )
+
+  // The box keeps the width of its widest state from the first paint, so neither the
+  // suggestions coming, nor accepting or removing them, moves Cuadrar beside it or anything
+  // below; and Auto mark fills it, idle or reading, so no empty strip is left before Cuadrar.
+  it.each([
+    ['folded', async () => {}, AUTO_BOX.folded, 'cues-auto-discard'],
+    ['folded', async () => {}, AUTO_BOX.folded, 'cues-auto-accept'],
+    ['full screen', async () => openFull(), AUTO_BOX.full, 'cues-auto-discard'],
+    ['full screen', async () => openFull(), AUTO_BOX.full, 'cues-auto-accept'],
+  ])(
+    'keeps Auto mark’s box the same with suggestions and once they are answered, %s, %s',
+    async (_, layout, least, answer) => {
+      suggested()
+      setup()
+      await ready()
+      await layout()
+      await reviewing()
+      const box = () => screen.getByTestId('cues-auto-box')
+      expect(screen.getByTestId('cues-auto-sizer')).toHaveTextContent('Auto mark')
+      expect(screen.getByTestId('cues-auto-sizer')).toHaveAttribute('aria-hidden', 'true')
+      expect(screen.getByTestId('cues-auto-sizer')).toHaveClass('invisible')
+      const bars = screen.queryByTestId('cues-bars-layer')?.innerHTML
+      expect(box()).toContainElement(screen.getByTestId('cues-auto-review'))
+      expect(box().style.minWidth).toBe(`${least}px`)
+      fireEvent.click(screen.getByTestId(answer))
+      expect(box()).toContainElement(autoButton())
+      expect(autoButton()).toHaveClass('w-full')
+      expect(box().style.minWidth).toBe(`${least}px`)
+      expect(screen.queryByTestId('cues-bars-layer')?.innerHTML).toBe(bars)
+    },
+  )
+
+  it('keeps Auto mark’s box the same idle, from the first paint, folded', async () => {
+    setup()
+    await ready()
+    await wordsLoaded()
+    expect(screen.getByTestId('cues-auto-box').style.minWidth).toBe(`${AUTO_BOX.folded}px`)
+    expect(screen.getByTestId('cues-auto-box')).toContainElement(autoButton())
   })
 
   // In full screen a bar across the window held a count and two buttons far from Auto mark,
@@ -483,7 +748,8 @@ describe('Auto marcar', () => {
     await openFull()
     await reviewing()
     const count = screen.getByTestId('cues-auto-count')
-    expect(count).toHaveTextContent(/^2 suggestions$/)
+    expect(screen.getByTestId('cues-auto-count-n')).toHaveTextContent(/^2$/)
+    expect(count).toHaveTextContent(/^22 suggestions$/)
     expect(hoverTooltip(count)).toBe('1 sure, 1 doubtful')
     expect(screen.getByTestId('cues-auto-confidence')).toHaveTextContent(/^1 sure, 1 doubtful$/)
   })
@@ -559,6 +825,68 @@ describe('Auto marcar', () => {
     expect(proposals()).toEqual([`cue-wave-proposal-${bar(128)}`])
     expect(screen.getByTestId('cues-auto-accept')).toHaveAccessibleName('Accept the suggestion')
     expect(realMarks()).toHaveLength(0)
+  })
+
+  // A suggestion the DJ took away is answered: moving the zoomed wave elsewhere, accepting the
+  // rest or undoing that accept never brings it back; only pressing Auto mark again, which
+  // places what it finds, puts it there.
+  it('keeps a removed suggestion away until Auto mark is pressed again', async () => {
+    suggested()
+    setup()
+    await ready()
+    await reviewing()
+    seekStrip(bar(64))
+    fireEvent.click(screen.getByTestId(`cue-proposal-drop-${bar(64)}`))
+    expect(screen.getByTestId('cues-auto-count-n')).toHaveTextContent(/^1$/)
+    seekStrip(bar(150))
+    seekStrip(bar(64))
+    expect(screen.queryByTestId(`cue-proposal-${bar(64)}`)).toBeNull()
+    expect(proposals()).toEqual([`cue-wave-proposal-${bar(128)}`])
+    fireEvent.click(screen.getByTestId('cues-auto-accept'))
+    expect(screen.getByTestId(`cue-wave-call-${bar(128)}`)).toBeInTheDocument()
+    expect(screen.queryByTestId(`cue-wave-call-${bar(64)}`)).toBeNull()
+    expect(proposals()).toEqual([])
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'z', metaKey: true })
+    expect(screen.queryByTestId(`cue-wave-call-${bar(128)}`)).toBeNull()
+    expect(proposals()).toEqual([])
+    fireEvent.click(autoButton())
+    await waitFor(() => expect(calls()).toContain(`cue-wave-call-${bar(64)}`))
+    expect(calls()).toContain(`cue-wave-call-${bar(128)}`)
+    expect(proposals()).toEqual([])
+  })
+
+  // Taking a suggestion away takes its flow marks with it and nothing else: the marks of the
+  // rest stay where they were, and the letters go in order to what is left, as the ✕ always did,
+  // so Accept places the ghosts on screen. With «Cuadrar también la rejilla» pressed it fits the
+  // grid first and the cues land on the fitted grid instead, as they always did.
+  it('places what is left after a removal where it was, lettered in order, as its ghosts show', async () => {
+    suggested()
+    setup()
+    await ready()
+    await reviewing()
+    const hotOf = () =>
+      screen
+        .queryAllByTestId(/^cue-wave-ghost-hot-/)
+        .map((el) => `${el.dataset.testid}@${el.style.left}`)
+        .sort()
+    const before = hotOf()
+    seekStrip(bar(64))
+    fireEvent.click(screen.getByTestId(`cue-proposal-drop-${bar(64)}`))
+    const after = hotOf()
+    const at = (marks: string[]) => marks.map((m) => m.split('@')[1])
+    expect(at(after)).toEqual(at(before).slice(3))
+    expect(after.map((m) => m.split('@')[0])).toEqual(
+      ['A', 'B', 'C'].map((l) => `cue-wave-ghost-hot-${l}`),
+    )
+    fireEvent.click(screen.getByTestId('cues-auto-accept'))
+    const placed = screen
+      .queryAllByTestId(/^cue-wave-hot-/)
+      .map(
+        (el) =>
+          `${el.dataset.testid?.replace('cue-wave-hot-', 'cue-wave-ghost-hot-')}@${el.style.left}`,
+      )
+      .sort()
+    expect(placed).toEqual(after)
   })
 
   it('leaves out a proposal in the bar of a CALL already there, so it never moves or doubles a point', async () => {

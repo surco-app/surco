@@ -4,14 +4,22 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
-import { CALLS_ONLY, type CueFlow, MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
+import {
+  BUNDLED_FLOWS,
+  CALLS_ONLY,
+  type CueFlow,
+  MY_FLOW,
+  ONE_AT_32,
+} from '../../../shared/cueFlows'
 
 const KEPT: CueFlow[] = [MY_FLOW, ONE_AT_32, CALLS_ONLY]
 
 import type React from 'react'
 import { flowOutcome, validWantedSet, type WantedCue } from '../../../shared/cueRules'
+import { CUE_SLOTS } from '../../../shared/cueSlots'
 import type { DjProgram } from '../../../shared/djProgram'
 import { type EditableGrid, gridBeats } from '../../../shared/gridEdit'
+import { hotCueColor, MEMORY_CUE_COLOR } from '../../../shared/rekordboxCueColors'
 import type { ReplacedEntry } from '../../../shared/toReview'
 import type { QueuedCues, Settings, SurcoGrid, TrackCues } from '../../../shared/types'
 import '../i18n'
@@ -31,6 +39,8 @@ import {
   undoGridAdjusts,
   unsavedCueTracks,
 } from '../lib/cueSession'
+import { flowTimeline } from '../lib/flowTimeline'
+import { cueLetter } from '../lib/rowCues'
 import { SettingsProvider } from '../lib/settingsContext'
 import { offerShortcutUndo, takeShortcutUndo } from '../lib/shortcutUndo'
 import { type ApiOverrides, installApi } from '../test/api'
@@ -180,6 +190,10 @@ const writtenPlan = (): WantedCue[] => {
   if (outcome.status !== 'plan') throw new Error('expected a plan')
   return outcome.wanted
 }
+
+// A flow row says more than its name, which it keeps apart; Manual is a name alone.
+const optionName = (o: HTMLElement) =>
+  within(o).queryByTestId(/-name$/)?.textContent ?? o.textContent
 
 function chooseFlow(id: string): void {
   fireEvent.click(screen.getByTestId('cues-flow'))
@@ -1430,15 +1444,25 @@ describe('CuesSection', () => {
     )
   })
 
-  it('lists only the three bundled flows for a new DJ, Mix in 64 already chosen', async () => {
+  it('lists only the bundled flows for a new DJ, Entrada y drop already chosen', async () => {
     setup(READ, null, { cueFlows: undefined, activeCueFlow: undefined })
     await ready()
-    expect(screen.getByTestId('cues-flow')).toHaveAccessibleName('Flow: Mix in 64')
+    expect(screen.getByTestId('cues-flow')).toHaveAccessibleName('Flow: Start and drop')
     fireEvent.click(screen.getByTestId('cues-flow'))
     const names = within(screen.getByTestId('cues-flow-listbox'))
       .getAllByRole('option')
-      .map((o) => o.textContent)
-    expect(names).toEqual(['Mix in 64', 'Mix in 32', 'Mix in 64 ×3', 'Manual'])
+      .map(optionName)
+    expect(names).toEqual([
+      'Drops only',
+      'rekordbox phrases',
+      'Mix in 32',
+      'Mix in 64',
+      'After the drop',
+      'Start and drop',
+      'Start and way out',
+      'Mix in 64 ×3',
+      'Manual',
+    ])
   })
 
   it('lists two flows that share a name apart and picks the one chosen, since flows are told apart by id', async () => {
@@ -1452,7 +1476,7 @@ describe('CuesSection', () => {
     fireEvent.click(screen.getByTestId('cues-flow'))
     const names = within(screen.getByTestId('cues-flow-listbox'))
       .getAllByRole('option')
-      .map((o) => o.textContent)
+      .map(optionName)
     expect(names.filter((n) => n === 'Subidón')).toHaveLength(2)
     fireEvent.click(screen.getByTestId('cues-flow-option-twin'))
     expect(onFlow).toHaveBeenLastCalledWith('twin')
@@ -1462,16 +1486,183 @@ describe('CuesSection', () => {
     )
   })
 
+  // A DJ tells the flows apart by what they place, not by reading their rules: each row draws
+  // what its flow places on one example track, from the same plan Auto marcar runs.
+  describe('the flow picker', () => {
+    const openBundled = async (full = false) => {
+      const out = setup(READ, null, { cueFlows: undefined, activeCueFlow: undefined })
+      await ready()
+      if (full) await openFull()
+      fireEvent.click(screen.getByTestId('cues-flow'))
+      return out
+    }
+    const row = (id: string) => screen.getByTestId(`cues-flow-option-${id}`)
+    const at = (els: HTMLElement[]) => els.map((el) => Number(el.getAttribute('data-ms')))
+    const hots = (id: string) =>
+      within(row(id))
+        .queryAllByTestId(new RegExp(`^cues-flow-option-${id}-hot-`))
+        .map((el) => [el.textContent, Number(el.getAttribute('data-ms')), el.getAttribute('fill')])
+    const BAR = 1875
+
+    it.each([false, true])(
+      'draws on the example track what each shipped flow places, maximized %s',
+      async (full) => {
+        await openBundled(full)
+        const calls = (id: string) =>
+          at(within(row(id)).queryAllByTestId(`cues-flow-option-${id}-call`))
+        expect(calls('solo-drops')).toEqual([120000, 255000])
+        expect(hots('solo-drops')).toEqual([])
+        expect(hots('frases-rekordbox')).toEqual([['A', 300000, hotCueColor(42)]])
+        expect(hots('entrada-y-salida')).toEqual([
+          ['A', 0, hotCueColor(32)],
+          ['B', 120000 - 16 * BAR, hotCueColor(22)],
+          ['C', 255000 - 16 * BAR, hotCueColor(22)],
+          ['D', 300000, hotCueColor(42)],
+        ])
+        for (const f of BUNDLED_FLOWS) {
+          const plan = flowTimeline(f, CUE_SLOTS.rekordbox)
+          expect(calls(f.id), f.id).toEqual(plan.calls)
+          expect(
+            hots(f.id).map(([letter, ms]) => [letter, ms]),
+            f.id,
+          ).toEqual(plan.hots.map((h) => [cueLetter(h.kind), h.ms]))
+        }
+      },
+    )
+
+    it('draws the CALLs in the colour of a CALL whatever the flow', async () => {
+      await openBundled()
+      const fills = within(row('mix-in-3x64'))
+        .getAllByTestId('cues-flow-option-mix-in-3x64-call')
+        .map((el) => el.getAttribute('fill'))
+      expect(new Set(fills)).toEqual(new Set([MEMORY_CUE_COLOR]))
+    })
+
+    it('says how many CALLs and hot cues each flow places', async () => {
+      await openBundled()
+      expect(screen.getByTestId('cues-flow-option-mix-in-3x64-calls')).toHaveTextContent('8')
+      expect(screen.getByTestId('cues-flow-option-mix-in-3x64-hots')).toHaveTextContent('6')
+      expect(screen.getByTestId('cues-flow-option-solo-drops-hots')).toHaveTextContent('0')
+    })
+
+    // The drawing is for the eye: a screen reader hears the name, the line and the two
+    // counts, never thirteen marks one after another.
+    it('names each row by the flow, its line and its counts in words, and hides the drawing', async () => {
+      await openBundled()
+      expect(row('entrada-y-salida')).toHaveAccessibleName(
+        'Start and way out. Start, before the drop and where the outro starts. 2 CALLs, 4 hot cues',
+      )
+      expect(row('solo-drops')).toHaveAccessibleName(
+        'Drops only. A CALL on each drop. 2 CALLs, 0 hot cues',
+      )
+      expect(screen.getByTestId('cues-flow-option-entrada-y-salida-timeline')).toHaveAttribute(
+        'aria-hidden',
+        'true',
+      )
+    })
+
+    // Serato takes no CALL beside a hot cue: the countdown of Mix in 64 ×3 places its six hot
+    // cues and only the CALLs on the drops there, and the picker says so.
+    it('draws and counts what the flow places in the program of the track being edited', async () => {
+      const SERATO = 'serato:/m/g.wav'
+      setup(
+        { ...READ, contentId: SERATO },
+        null,
+        { cueFlows: undefined, activeCueFlow: undefined },
+        {},
+        { cue: { contentId: SERATO, path: '/m/g.wav', label: 'Gowan' } },
+      )
+      await ready()
+      fireEvent.click(screen.getByTestId('cues-flow'))
+      expect(screen.getByTestId('cues-flow-option-mix-in-3x64-calls')).toHaveTextContent('2')
+      expect(screen.getByTestId('cues-flow-option-mix-in-3x64-hots')).toHaveTextContent('6')
+      expect(row('mix-in-3x64')).toHaveAccessibleName(
+        'Mix in 64 ×3. 16, 32 and 48 bars before. 2 CALLs, 6 hot cues',
+      )
+    })
+
+    // Traktor has seven hot cue letters: a flow asking for eight places seven there, and the
+    // row draws and counts the seven, never the eight it asked for.
+    it('counts only the hot cues the program holds for a flow that asks for more', async () => {
+      const TRAKTOR = 'traktor:HD/:m/:e.wav'
+      const eight: CueFlow = {
+        ...ONE_AT_32,
+        id: 'eight',
+        name: 'Ocho',
+        rules: [{ ...ONE_AT_32.rules[0], bars: 8, repeat: 4, when: 'always' }],
+      }
+      setup(
+        { ...READ, contentId: TRAKTOR },
+        null,
+        { cueFlows: [eight], activeCueFlow: 'eight' },
+        {},
+        { cue: { contentId: TRAKTOR, path: '/m/e.wav', label: 'Gowan' } },
+      )
+      await ready()
+      fireEvent.click(screen.getByTestId('cues-flow'))
+      expect(screen.getByTestId('cues-flow-option-eight-hots')).toHaveTextContent('7')
+      expect(screen.getAllByTestId(/^cues-flow-option-eight-hot-/)).toHaveLength(7)
+      expect(row('eight')).toHaveAccessibleName('Ocho. 2 CALLs, 7 hot cues')
+    })
+
+    it('names a flow of the DJ by its name and counts, with no line it could not keep', async () => {
+      setup(READ, null, {
+        cueFlows: [{ ...ONE_AT_32, id: 'own', name: 'Subidón' }],
+        activeCueFlow: 'own',
+      })
+      await ready()
+      fireEvent.click(screen.getByTestId('cues-flow'))
+      expect(row('own')).toHaveAccessibleName('Subidón. 2 CALLs, 2 hot cues')
+      expect(at(screen.getAllByTestId(/^cues-flow-option-own-hot-/))).toEqual([
+        120000 - 32 * BAR,
+        255000 - 32 * BAR,
+      ])
+    })
+
+    // Outside rekordbox no program analyses phrases, so the outro mark never comes there.
+    it('tags the flows whose outro mark needs rekordbox’s phrases, and only those', async () => {
+      await openBundled()
+      const tagged = BUNDLED_FLOWS.filter(
+        (f) => screen.queryByTestId(`cues-flow-option-${f.id}-tag-rekordbox`) !== null,
+      ).map((f) => f.id)
+      expect(tagged).toEqual(['frases-rekordbox', 'entrada-y-salida'])
+      expect(row('frases-rekordbox')).toHaveAccessibleDescription(
+        "Marks on phrases, like the outro's, need rekordbox's phrase analysis",
+      )
+      expect(row('mix-in')).not.toHaveAccessibleDescription(/rekordbox/)
+    })
+
+    it('opens on the flow in use, walks the rows with the arrows and picks the one clicked', async () => {
+      const { onFlow } = setup(READ, null, { cueFlows: undefined, activeCueFlow: undefined })
+      await ready()
+      fireEvent.keyDown(screen.getByTestId('cues-flow'), { key: 'ArrowDown' })
+      expect(row('entrada-y-drop')).toHaveFocus()
+      fireEvent.keyDown(screen.getByTestId('cues-flow-listbox'), { key: 'ArrowDown' })
+      expect(row('entrada-y-salida')).toHaveFocus()
+      fireEvent.keyDown(screen.getByTestId('cues-flow-listbox'), { key: 'ArrowUp' })
+      fireEvent.keyDown(screen.getByTestId('cues-flow-listbox'), { key: 'ArrowUp' })
+      expect(row('despues-del-drop')).toHaveFocus()
+      fireEvent.click(row('despues-del-drop'))
+      expect(onFlow).toHaveBeenLastCalledWith('despues-del-drop')
+      expect(screen.getByTestId('cues-flow')).toHaveAccessibleName('Flow: After the drop')
+    })
+  })
+
   it('names the bundled flows in the flow list instead of showing them blank', async () => {
     setup()
     await ready()
     fireEvent.click(screen.getByTestId('cues-flow'))
     const names = within(screen.getByTestId('cues-flow-listbox'))
       .getAllByRole('option')
-      .map((o) => o.textContent)
+      .map(optionName)
     expect(names).toEqual([
-      'Mix in 64',
+      'Drops only',
+      'rekordbox phrases',
       'Mix in 32',
+      'Mix in 64',
+      'After the drop',
+      'Start and drop',
+      'Start and way out',
       'Mix in 64 ×3',
       'My flow',
       'One cue at 32',

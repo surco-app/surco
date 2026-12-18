@@ -4,6 +4,7 @@ import { quantizePoints } from './cueBeats'
 import {
   type CueDraft,
   type DraftAction,
+  type DraftContext,
   type DraftCue,
   draftDrops,
   draftGridChanged,
@@ -17,7 +18,14 @@ import {
   startDraft,
   wantedOfDraft,
 } from './cueDraft'
-import { CALLS_ONLY, type CueFlow, MIX_IN_3X64, MY_FLOW, ONE_AT_32 } from './cueFlows'
+import {
+  CALLS_ONLY,
+  type CueFlow,
+  MIX_IN_3X64,
+  MY_FLOW,
+  ONE_AT_32,
+  START_AND_END,
+} from './cueFlows'
 import { callsFull, type ExistingCue, HOT_KINDS, validWantedSet } from './cueRules'
 import { CUE_SLOTS } from './cueSlots'
 import { gridBeats } from './gridEdit'
@@ -1984,6 +1992,25 @@ describe("reduceDraft within rekordbox's ten CALLs", () => {
     expect(hotOf(s)).toEqual(hotOf(anywhere))
     expect(hotOf(s).length).toBeGreaterThan(0)
     expect(calls(s)).toHaveLength(10)
+  })
+})
+
+describe('the way out of a track', () => {
+  // rekordbox puts the outro at bar 148, 32 bars before the music ends at 6:00.
+  const outro: DraftContext = {
+    ...ctx,
+    phrases: [{ ms: bar(148), kind: 'outro' }],
+    flows: [START_AND_END],
+  }
+  const mark = (c: DraftContext) =>
+    reduceDraft(startDraft([], START_AND_END.id), { type: 'mark-drop', ms: bar(64) }, c)
+
+  it('goes where rekordbox’s outro starts when the DJ marks a drop', () => {
+    expect(hotOf(mark(outro)).map(([ms]) => ms)).toEqual([0, bar(48), bar(148)])
+  })
+
+  it('is left out where rekordbox has no phrases for the track', () => {
+    expect(hotOf(mark({ ...outro, phrases: [] })).map(([ms]) => ms)).toEqual([0, bar(48)])
   })
 })
 

@@ -29,9 +29,11 @@ function asideFigure(reason: GridAside, tr: TFunction): string | null {
 export function GridReviewPill({
   state,
   mark,
+  className = '',
 }: {
   state: GridReviewEntry['state']
   mark?: string
+  className?: string
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const good = state.kind === 'adjusted'
@@ -56,7 +58,7 @@ export function GridReviewPill({
     <span
       data-testid="grid-review-pill"
       data-state={state.kind}
-      className={`${pillShape(good)} leading-3`}
+      className={`${pillShape(good)} leading-3 ${className}`}
     >
       {good ? (
         <CircleCheck className="h-3 w-3" aria-hidden="true" />

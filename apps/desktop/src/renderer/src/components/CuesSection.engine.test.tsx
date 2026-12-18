@@ -21,6 +21,7 @@ import { saveAllItem } from '../test/cueSaveAll'
 import { auditHeard } from '../test/heardGrid'
 import { hoverTooltip } from '../test/tooltip'
 import { CuesSection } from './CuesSection'
+import { AUTO_BOX } from './flowPickerRoom'
 
 const dropProposals = vi.hoisted(() =>
   vi.fn<(input: DropInput, taste: DropTaste | null) => DropProposal[]>(),
@@ -407,20 +408,31 @@ describe('CuesSection on an Engine DJ track', () => {
     expect(await screen.findByTestId(`cue-wave-proposal-${bar(64) + 40}`)).toBeInTheDocument()
   })
 
-  it('spins over its hidden label and says it is reading the track while the audio is decoded, without the button changing width', async () => {
+  // A spinner over a hidden word, as it was, left a box that said nothing of what it was busy
+  // with. The word stays and the spark breathes, as Cuadrar's bars do while it measures, and
+  // the button is not dimmed for it: dim says it cannot be used.
+  it('keeps its word and its weight and breathes its spark while the audio is decoded, without the button changing width', async () => {
     let answer: (input: DropInput | null) => void = () => {}
     setup(READ, 'engine:4', () => new Promise((done) => (answer = done)))
     await ready()
+    const box = screen.getByTestId('cues-auto-box').style.minWidth
+    expect(box).toBe(`${AUTO_BOX.folded}px`)
     fireEvent.click(screen.getByTestId('cues-auto-mark'))
     await waitFor(() => expect(screen.getByTestId('cues-auto-mark')).toBeDisabled())
     expect(screen.getByTestId('cues-auto-mark')).toHaveAttribute('aria-busy', 'true')
-    expect(screen.getByTestId('cues-auto-mark-spinner')).toBeInTheDocument()
+    expect(screen.getByTestId('cues-auto-mark')).toHaveClass(
+      '[&:disabled:not([aria-busy=true])]:opacity-40',
+    )
+    expect(screen.getByTestId('cues-auto-mark').className).not.toMatch(/(^|\s)disabled:opacity/)
+    expect(screen.getByTestId('cues-auto-glyph')).toHaveClass('auto-working')
     expect(screen.getByTestId('cues-auto-mark-label')).toHaveTextContent('Auto mark')
-    expect(screen.getByTestId('cues-auto-mark-label')).not.toBeVisible()
+    expect(screen.getByTestId('cues-auto-mark-label')).toBeVisible()
+    expect(screen.getByTestId('cues-auto-box').style.minWidth).toBe(box)
+    expect(screen.getByTestId('cues-auto-mark')).toHaveClass('w-full')
     expect(hoverTooltip(screen.getByTestId('cues-auto-mark'))).toBe('Reading the track…')
     answer(null)
     await waitFor(() => expect(screen.getByTestId('cues-auto-mark')).toBeEnabled())
-    expect(screen.queryByTestId('cues-auto-mark-spinner')).toBeNull()
+    expect(screen.getByTestId('cues-auto-glyph')).not.toHaveClass('auto-working')
     expect(screen.getByTestId('cues-auto-mark-label')).toBeVisible()
   })
 

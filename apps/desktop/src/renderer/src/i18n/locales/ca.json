@@ -1376,8 +1376,9 @@
         "discard_one": "Treure la proposta",
         "discard_other": "Treure les propostes",
         "ask": "Trenca aquí? {{time}}",
+        "askTime": "{{time}}?",
         "acceptOne": "Acceptar",
-        "grid": "Ajusta també la graella",
+        "grid": "Quadra també la graella",
         "drop": "Treure",
         "unanalysed": "Sense anàlisi de rekordbox",
         "none": "Surco no troba on trenca aquesta pista",
@@ -1432,15 +1433,15 @@
         "measuring": "Mesurant la graella… {{done}} de {{total}}",
         "checkAgain": "Comprova-ho de nou",
         "progress": "{{done}} de {{total}}",
-        "adjust_one": "Ajustar {{count}} pista",
-        "adjust_other": "Ajustar {{count}} pistes",
+        "adjust_one": "Quadrar {{count}} pista",
+        "adjust_other": "Quadrar {{count}} pistes",
         "unmeasured": "Sense cops per mesurar",
         "tempo": "Surco sent {{heard}} BPM i {{program}} diu {{bpm}}",
         "otherAudio": "Torna-la a analitzar a {{program}}",
         "shiftedAudio": "{{program}} va analitzar un altre àudio",
         "cueJump": "Un cue es mouria {{ms}} ms",
-        "noBetter": "L'ajust no la millora",
-        "split": "L'ajust la parteix en trams",
+        "noBetter": "Quadrar-la no la millora",
+        "split": "Quadrar-la la parteix en trams",
         "locked": "Bloquejada a {{program}}",
         "unsaved": "{{program}} no ha desat el canvi",
         "off": "Fora dels cops",
@@ -1450,9 +1451,9 @@
         "notListed_one": "{{count}} desada no s'ha pogut anotar a Per revisar",
         "notListed_other": "{{count}} desades no s'han pogut anotar a Per revisar",
         "undo": "Desfer",
-        "adjustedRow": "Ajustades i desades",
+        "adjustedRow": "Quadrades i desades",
         "asideRow": "Sense tocar, per revisar a mà",
-        "pendingRow": "Ajustades sense desar",
+        "pendingRow": "Quadrades sense desar",
         "wereOn": "Ja anaven amb els cops",
         "inReview_one": "És a Per revisar",
         "inReview_other": "Les {{count}} són a Per revisar",
@@ -1467,7 +1468,7 @@
         "from": "{{shift}} des de {{time}}"
       },
       "gridReview": {
-        "adjusted": "Surco va ajustar aquesta graella el {{date}}",
+        "adjusted": "Surco va quadrar aquesta graella el {{date}}",
         "stretches_one": "{{count}} tram",
         "stretches_other": "{{count}} trams",
         "back": "Tornar enrere",
@@ -1571,9 +1572,8 @@
         "widen": "Obrir la graella, baixa el BPM",
         "narrow": "Tancar la graella, puja el BPM",
         "downbeat": "L'1 del compàs al capçal",
-        "auto": "Auto",
-        "autoHint": "Ajustar la graella als cops",
-        "fit": "Ajustar la graella",
+        "autoHint": "Quadrar la graella als cops",
+        "fit": "Quadrar",
         "groupTempo": "Tempo",
         "groupMove": "Desplaçar",
         "groupWidth": "Obrir i tancar",
@@ -1593,7 +1593,36 @@
         "virtualdj": "La graella de VirtualDJ ve de VirtualDJ i no es pot canviar aquí",
         "pin": "Clavar",
         "pinHint": "Clavar el cop més proper al capçal (G). Amb ⇧, just al capçal",
-        "window": "{{time}}, graella {{ms}}"
+        "window": "{{time}}, graella {{ms}}",
+        "result": {
+          "words": {
+            "off": "{{ms}} ms fora",
+            "measuring": "Mesurant",
+            "on": "Ja quadra",
+            "adjusted": "Quadrada, {{ms}}",
+            "adjustedBare": "Quadrada",
+            "noBetter": "No millora",
+            "tempo": "Sona a {{heard}}, no a {{bpm}}",
+            "cueJump": "Mouria un cue {{ms}} ms",
+            "split": "Demana trams",
+            "unmeasured": "Sense cops",
+            "otherAudio": "Un altre àudio",
+            "fixed": "Es canvia a {{program}}",
+            "notYet": "Encara no es pot",
+            "provisional": "Sense analitzar",
+            "draft": "Desa o descarta",
+            "varying": "Diversos tempos",
+            "offTempo": "Un altre tempo"
+          },
+          "sentence": {
+            "off": "La graella va {{ms}} ms fora dels cops. Prem per quadrar-la",
+            "measuring": "Mesurant els cops de la pista",
+            "on": "La graella ja anava amb els cops. No s'ha tocat",
+            "adjusted": "Graella quadrada. Anava a {{before}} ms dels cops i ara a {{after}} ms",
+            "adjustedNow": "Graella quadrada. Ara va a {{after}} ms dels cops",
+            "adjustedBare": "Graella quadrada als cops"
+          }
+        }
       },
       "offGrid": {
         "before": "{{ms}} ms abans",
@@ -3895,7 +3924,26 @@
       "mix-in-3x64": "Mix in 64 ×3",
       "mine": "El meu flux",
       "one-at-32": "Un cue a 32",
-      "calls-only": "Només CALL"
+      "calls-only": "Només CALL",
+      "solo-drops": "Només drops",
+      "frases-rekordbox": "Frases de rekordbox",
+      "despues-del-drop": "Després del drop",
+      "entrada-y-drop": "Entrada i drop",
+      "entrada-y-salida": "Entrada i sortida"
+    },
+    "description": {
+      "solo-drops": "Un CALL a cada drop",
+      "frases-rekordbox": "Un CALL a cada drop i un hot cue on comença l'outro",
+      "mix-in-32": "Hot cue 8 compassos abans",
+      "mix-in": "Hot cue 16 compassos abans",
+      "despues-del-drop": "Hot cue 16 compassos després",
+      "entrada-y-drop": "Inici i 16 compassos abans",
+      "entrada-y-salida": "Inici, abans del drop i on comença l'outro",
+      "mix-in-3x64": "16, 32 i 48 compassos abans"
+    },
+    "tag": {
+      "rekordbox": "rekordbox",
+      "rekordboxHint": "Les marques de les frases, com la de l'outro, necessiten l'anàlisi de frases de rekordbox"
     }
   },
   "copies": {

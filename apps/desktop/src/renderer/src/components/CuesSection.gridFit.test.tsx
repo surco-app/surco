@@ -9,7 +9,7 @@ import { type CueFlow, MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
 import { checkOfAudit } from '../../../shared/gridAudit'
 import type { GridFit } from '../../../shared/gridEdit'
 import type { GridReviewEntry } from '../../../shared/gridReview'
-import type { QueuedCues, TrackCues } from '../../../shared/types'
+import type { QueuedCues, RekordboxQueueApplied, TrackCues } from '../../../shared/types'
 import '../i18n'
 import { resetEditorSections } from '../hooks/useEditorSections'
 import { trackCuesQuery } from '../hooks/useTrackCues'
@@ -27,6 +27,7 @@ import { judgeAuto } from '../lib/gridAdjust'
 import { SettingsProvider } from '../lib/settingsContext'
 import { installApi } from '../test/api'
 import { saveAllItem } from '../test/cueSaveAll'
+import { tellsVerdict, toldBy } from '../test/gridSlot'
 import { auditHeard } from '../test/heardGrid'
 import { CuesSection } from './CuesSection'
 
@@ -98,6 +99,7 @@ function setup(
   save = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] })),
   queued: QueuedCues | null = null,
   gridReviews?: Api['gridReviews'],
+  first = '103',
 ) {
   const gridFit = vi.fn<Api['cues']['gridFit']>(async () => fit)
   const gridAudit = vi.fn<Api['cues']['gridAudit']>(async (_id, beats) => {
@@ -107,9 +109,10 @@ function setup(
   installApi({
     ...(gridReviews ? { gridReviews } : {}),
     cues: {
-      trackCues: vi.fn<Api['cues']['trackCues']>(async () =>
-        typeof read === 'function' ? read() : read,
-      ),
+      trackCues: vi.fn<Api['cues']['trackCues']>(async (id) => ({
+        ...(typeof read === 'function' ? read() : read),
+        contentId: id,
+      })),
       queued: vi.fn<Api['cues']['queued']>(async () => queued),
       waveDetail: vi.fn<Api['cues']['waveDetail']>(async () => null),
       liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) => {
@@ -124,34 +127,61 @@ function setup(
     },
   })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const view = render(
+  const tree = (contentId: string) => (
     <QueryClientProvider client={client}>
       <SettingsProvider settings={{ cueFlows: KEPT, activeCueFlow: 'mine' }}>
         <CuesSection
-          cue={{ contentId: '103', path: '/m/g.wav', label: 'Gowan' }}
+          cue={{ contentId, path: '/m/g.wav', label: 'Gowan' }}
           open
           onToggle={vi.fn()}
         />
       </SettingsProvider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   )
-  return { gridFit, gridAudit, client, save, unmount: view.unmount }
+  const view = render(tree(first))
+  return {
+    gridFit,
+    gridAudit,
+    client,
+    save,
+    show: (id: string) => view.rerender(tree(id)),
+    unmount: view.unmount,
+  }
 }
 
 const ready = () => waitFor(() => expect(screen.getByTestId('cue-detail')).toBeInTheDocument())
 const fitButton = () => screen.getByTestId('cues-fit-grid')
 
 describe('Ajustar rejilla in the folded section', () => {
-  it('sits in the folded header before Auto marcar, since a grid fix comes before placing cues', async () => {
+  // The slot comes last in the group, so an empty one at rest is no gap between two controls.
+  it('sits in the folded header after Auto marcar, its slot last in the group', async () => {
     setup(LATE)
     await ready()
     const header = screen.getByTestId('cues-flow-menu')
     expect(header).toContainElement(fitButton())
     expect(
       fitButton().compareDocumentPosition(screen.getByTestId('cues-auto-mark')) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
+        Node.DOCUMENT_POSITION_PRECEDING,
     ).toBeTruthy()
-    expect(fitButton()).toHaveTextContent('Fit grid')
+    expect(header.lastElementChild).toBe(screen.getByTestId('cues-fit-grid-control'))
+    expect(screen.getByTestId('cues-fit-grid-control').lastElementChild).toBe(
+      screen.getByTestId('cues-fit-grid-slot'),
+    )
+    expect(fitButton()).toHaveTextContent('Align')
+  })
+
+  // The folded header keeps the lines main gave it: the slot's words show only where the flow,
+  // Auto marcar, Cuadrar and the words all fit on the title's line, read from the header's own
+  // width, and the icon alone holds its place elsewhere.
+  it('keeps only the slot’s icon where the folded header has no room for its words', async () => {
+    setup(LATE)
+    await ready()
+    expect(screen.getByTestId('cues-header-room')).toHaveClass('@container')
+    expect(screen.getByTestId('cues-header-room')).toContainElement(fitButton())
+    expect(screen.getByTestId('cues-fit-grid-slot')).toHaveClass('w-3', '@[734px]:w-[176px]')
+    await waitFor(() => expect(screen.getByTestId('cues-fit-grid-slot-words')).toBeInTheDocument())
+    expect(screen.getByTestId('cues-fit-grid-slot-words')).toHaveClass('hidden', '@[734px]:inline')
+    expect(screen.getByTestId('cues-fit-grid-glyph')).toHaveClass('hidden', '@[734px]:block')
   })
 
   it('lights up when the grid sits off the kicks and fixes it without opening full screen', async () => {
@@ -164,39 +194,38 @@ describe('Ajustar rejilla in the folded section', () => {
     expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'false')
   })
 
-  // The label goes bold when the button lights up: without the bold width kept, the button
-  // grew by two pixels and pushed everything after it in the row.
+  // The label went bold when the button lit up and the button grew by two pixels, pushing
+  // everything after it in the row. It keeps one weight lit or not.
   it.each([
     ['lit', LATE],
     ['not lit', ON_BEAT],
-  ])('keeps the width of the bold label on the button %s', async (_state, fit) => {
+  ])('keeps one weight on the button %s, so its width never changes', async (_state, fit) => {
     setup(fit)
     await ready()
     await waitFor(() => expect(fitButton()).toBeEnabled())
     if (fit === LATE)
       await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
-    const sizer = screen.getByTestId('cues-fit-grid-sizer')
-    expect(sizer).toHaveTextContent('Fit grid')
-    expect(sizer).toHaveAttribute('aria-hidden', 'true')
-    expect(fitButton()).toContainElement(sizer)
+    expect(fitButton()).toHaveClass('font-semibold')
+    expect(fitButton().className).not.toMatch(/data-\[needs-fix=true\]:font-/)
   })
 
-  // The reason's dot sits in the button's corner. Laid over the label it covered the end of
-  // its last letter, so the room for it is kept in every state, dot or no dot.
-  it('keeps room for the reason dot after the label, with or without a reason', async () => {
+  // The reason used to be a dot in the button's corner. It is now said beside the button, in a
+  // slot held at its width with or without a reason, so nothing after it moves.
+  it('keeps the slot beside the button with or without a reason', async () => {
     const { gridAudit } = setup(LATE)
     await ready()
     await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
-    const room = () => screen.getByTestId('cues-fit-grid-said-room')
-    expect(room()).toHaveAttribute('aria-hidden', 'true')
+    const slot = () => screen.getByTestId('cues-fit-grid-slot')
+    const box = slot().className
+    expect(slot()).toHaveAttribute('aria-hidden', 'true')
+    expect(fitButton()).not.toContainElement(slot())
     expect(
-      screen.getByTestId('cues-fit-grid-label').compareDocumentPosition(room()) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
+      fitButton().compareDocumentPosition(slot()) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
     gridAudit.mockImplementation(async () => null)
     fireEvent.click(fitButton())
-    await waitFor(() => expect(screen.getByTestId('cues-fit-grid-said')).toBeInTheDocument())
-    expect(room()).toBeInTheDocument()
+    await waitFor(() => expect(tellsVerdict('cues-fit-grid')).toBe(true))
+    expect(slot().className).toBe(box)
   })
 
   // rekordbox writes each beat rounded to the millisecond. A fit that reads on the kicks only
@@ -211,11 +240,8 @@ describe('Ajustar rejilla in the folded section', () => {
     await ready()
     await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
     fireEvent.click(fitButton())
-    await waitFor(() =>
-      expect(screen.getByTestId('cues-fit-grid-said')).toHaveTextContent(
-        'The adjustment does not improve it',
-      ),
-    )
+    await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('noBetter'))
+    expect(fitButton()).toHaveAccessibleDescription('Aligning it does not improve it')
     expect(save).not.toHaveBeenCalled()
     expect(screen.queryByTestId('cues-unsaved')).toBeNull()
   })
@@ -262,12 +288,45 @@ describe('Ajustar rejilla in the folded section', () => {
     expect(fitButton()).not.toHaveAttribute('data-needs-fix')
   })
 
-  // Not measured yet, Surco cannot tell the grid is fine: Auto still asks to come first.
-  it('asks to be pressed first while the grid is not measured yet', async () => {
-    const { gridAudit } = setup(ON_BEAT)
+  // Seven tracks opened with Cuadrar lit and nothing beside it, and a press answered there were
+  // no beats to measure. The button lights only where the reading on opening says how far off
+  // the beats the grid is, so a lit Cuadrar always says why beside it.
+  it('does not ask to be pressed where the reading on opening cannot say how far off the grid is', async () => {
+    const { gridAudit } = setup(LATE)
     gridAudit.mockImplementation(async () => null)
     await ready()
+    await waitFor(() => expect(fitButton()).toBeEnabled())
+    await waitFor(() => expect(gridAudit).toHaveBeenCalled())
+    await new Promise((r) => setTimeout(r, 50))
+    expect(fitButton()).not.toHaveAttribute('data-needs-fix')
+    expect(toldBy('cues-fit-grid')).toBe('idle')
+  })
+
+  // A grid on another tempo is the worst fault at a gig, and a press there does real work: it
+  // answers with both tempos or a cue it would move, or adjusts. The reading on opening hears
+  // only that the tempo is another, with no figure, so Cuadrar lights and its slot says that.
+  it('asks to be pressed where the reading on opening hears another tempo, and says so beside it', async () => {
+    const real = vi.mocked(checkOfAudit).getMockImplementation()
+    vi.mocked(checkOfAudit).mockImplementation(() => ({ kind: 'tempo' }))
+    try {
+      setup(LATE)
+      await ready()
+      await waitFor(() => expect(fitButton()).toBeEnabled())
+      await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+      expect(toldBy('cues-fit-grid')).toBe('offTempo')
+      expect(screen.getByTestId('cues-fit-grid-slot-words')).toHaveTextContent('Other tempo')
+      expect(fitButton()).toHaveAccessibleDescription("The grid's BPM doesn't match the audio")
+    } finally {
+      if (real) vi.mocked(checkOfAudit).mockImplementation(real)
+    }
+  })
+
+  it('lights only beside the words saying how far off the beats the grid is', async () => {
+    setup(LATE)
+    await ready()
     await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    expect(toldBy('cues-fit-grid')).toBe('off')
+    expect(screen.getByTestId('cues-fit-grid-slot-words')).toHaveTextContent(/46 ms/)
   })
 
   // Auto leaves a grid alone when the tempo Surco hears has nothing to do with it. The button
@@ -282,7 +341,7 @@ describe('Ajustar rejilla in the folded section', () => {
     await waitFor(() => expect(vi.mocked(checkOfAudit).mock.calls.length).toBeGreaterThan(checked))
     expect(fitButton()).not.toHaveAttribute('data-needs-fix')
     fireEvent.click(fitButton())
-    await waitFor(() => expect(screen.getByTestId('cues-fit-grid-said')).toBeInTheDocument())
+    await waitFor(() => expect(tellsVerdict('cues-fit-grid')).toBe(true))
     expect(fitButton()).not.toHaveAttribute('data-needs-fix')
     expect(screen.queryByTestId('cues-unsaved')).not.toBeInTheDocument()
   })
@@ -297,18 +356,18 @@ describe('Ajustar rejilla in the folded section', () => {
     expect(fitButton()).not.toHaveAttribute('data-needs-fix')
   })
 
-  it('keeps its word and marks its corner as working while Surco still reads the file, so it reads as waiting and the button never changes width', async () => {
+  it('keeps its word and says in the slot it is measuring while Surco still reads the file, so it reads as waiting and the button never changes width', async () => {
     let finish: (fit: GridFit | null) => void = () => {}
     setup(new Promise<GridFit | null>((resolve) => (finish = resolve)))
     await ready()
     expect(fitButton()).toBeDisabled()
     expect(fitButton()).toHaveAttribute('aria-busy', 'true')
-    expect(screen.getByTestId('cues-fit-grid-working')).toBeInTheDocument()
-    expect(screen.getByTestId('cues-fit-grid-label')).toHaveTextContent('Fit grid')
+    expect(toldBy('cues-fit-grid')).toBe('measuring')
+    expect(screen.getByTestId('cues-fit-grid-label')).toHaveTextContent('Align')
     expect(screen.getByTestId('cues-fit-grid-label')).toBeVisible()
     finish(LATE)
     await waitFor(() => expect(fitButton()).toBeEnabled())
-    expect(screen.queryByTestId('cues-fit-grid-working')).toBeNull()
+    expect(toldBy('cues-fit-grid')).not.toBe('measuring')
     expect(fitButton()).not.toHaveAttribute('aria-busy')
     expect(screen.getByTestId('cues-fit-grid-label')).toBeVisible()
   })
@@ -332,17 +391,17 @@ describe('Ajustar rejilla in the folded section', () => {
     gridFit.mockImplementation(() => new Promise((resolve) => (finish = resolve)))
     void client.refetchQueries({ queryKey: ['rekordbox-grid-fit', '103'] })
     await waitFor(() => expect(fitButton()).toHaveAttribute('aria-busy', 'true'))
-    expect(screen.getByTestId('cues-fit-grid-working')).toBeInTheDocument()
+    expect(toldBy('cues-fit-grid')).toBe('measuring')
     finish(ON_BEAT)
     await waitFor(() => expect(fitButton()).not.toHaveAttribute('aria-busy'))
-    expect(screen.queryByTestId('cues-fit-grid-working')).toBeNull()
+    expect(toldBy('cues-fit-grid')).not.toBe('measuring')
   })
 
   it('stops spinning when the read finds no beats, so the wait never looks endless', async () => {
     const { gridFit } = setup(null)
     await ready()
     await waitFor(() => expect(gridFit).toHaveBeenCalledWith('103'))
-    await waitFor(() => expect(screen.queryByTestId('cues-fit-grid-working')).toBeNull())
+    await waitFor(() => expect(toldBy('cues-fit-grid')).not.toBe('measuring'))
     expect(fitButton()).toBeDisabled()
   })
 
@@ -355,17 +414,17 @@ describe('Ajustar rejilla in the folded section', () => {
 
   // Full screen, Auto sat dimmed for seconds while the track was measured, with nothing turning:
   // it read as broken.
-  it('spins over Auto in full screen while Surco still measures the track, and settles when it lands', async () => {
+  it('says it is measuring beside Cuadrar in full screen while Surco still measures the track, and settles when it lands', async () => {
     let finish: (fit: GridFit | null) => void = () => {}
     setup(new Promise<GridFit | null>((resolve) => (finish = resolve)))
     await ready()
     fireEvent.click(screen.getByTestId('section-maximize'))
     await waitFor(() => expect(screen.getByTestId('cues-grid-auto')).toBeInTheDocument())
     expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('aria-busy', 'true')
-    expect(screen.getByTestId('cues-grid-auto-working')).toBeInTheDocument()
+    expect(toldBy('cues-grid-auto')).toBe('measuring')
     finish(LATE)
     await waitFor(() => expect(screen.getByTestId('cues-grid-auto')).toBeEnabled())
-    expect(screen.queryByTestId('cues-grid-auto-working')).toBeNull()
+    expect(toldBy('cues-grid-auto')).not.toBe('measuring')
   })
 
   it('stops spinning over Auto in full screen when the track has no beats to measure', async () => {
@@ -373,7 +432,7 @@ describe('Ajustar rejilla in the folded section', () => {
     await ready()
     fireEvent.click(screen.getByTestId('section-maximize'))
     await waitFor(() => expect(gridFit).toHaveBeenCalledWith('103'))
-    await waitFor(() => expect(screen.queryByTestId('cues-grid-auto-working')).toBeNull())
+    await waitFor(() => expect(toldBy('cues-grid-auto')).not.toBe('measuring'))
     expect(screen.getByTestId('cues-grid-auto')).toBeDisabled()
   })
 
@@ -416,6 +475,28 @@ describe('Auto saving the grid it fitted', () => {
     expect(request.wanted.map((c) => Math.round(c.ms))).toEqual([32046])
   })
 
+  // The DJ needs to see that the grid changed and by how much. The save opens the editor again
+  // on what the program holds, and the slot still says it while that is the grid Cuadrar left.
+  it('tells the adjustment beside Cuadrar, and still once the editor opens on what rekordbox saved', async () => {
+    let taken = 0
+    const save = vi.fn<Api['cues']['save']>(async () => {
+      taken++
+      return { skipped: [] }
+    })
+    // The fit lands between milliseconds and rekordbox keeps each beat as a whole one, so the
+    // grid the editor reads back is the fit rounded, not the fit.
+    setup({ bpm: 120, firstMs: 46.4 }, () => (taken > 0 ? FITTED : READ), save)
+    await fitted()
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeEnabled())
+    await new Promise((r) => setTimeout(r, 50))
+    expect(toldBy('cues-fit-grid')).toBe('adjusted')
+    expect(screen.getByTestId('cues-fit-grid-slot-words')).toHaveTextContent(
+      /^Aligned, \d+ → \d+ ms$/,
+    )
+    expect(fitButton()).toHaveAccessibleDescription(/^Grid aligned\. It was \d+ ms off the beats/)
+  })
+
   // A converted track waits in To review for the DJ to look at its cues in the program. A
   // grid Auto saved by itself is not that look.
   it("leaves a converted track in To review when the save was Auto's own", async () => {
@@ -452,11 +533,8 @@ describe('Auto saving the grid it fitted', () => {
     await ready()
     await waitFor(() => expect(fitButton()).toBeEnabled())
     fireEvent.click(fitButton())
-    await waitFor(() =>
-      expect(screen.getByTestId('cues-fit-grid-said')).toHaveTextContent(
-        'The adjustment does not improve it',
-      ),
-    )
+    await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('noBetter'))
+    expect(fitButton()).toHaveAccessibleDescription('Aligning it does not improve it')
     expect(accept).not.toHaveBeenCalled()
     expect(save).not.toHaveBeenCalled()
     expect(screen.queryByTestId('cues-unsaved')).toBeNull()
@@ -678,6 +756,223 @@ describe('Auto saving the grid it fitted', () => {
     await new Promise((r) => setTimeout(r, 50))
     expect(save).toHaveBeenCalledTimes(1)
   })
+  // The tick says the grid is in the program. While the save Cuadrar started has not ended, the
+  // slot keeps the look of work under way; once it is through and taken, it says «Cuadrada».
+  it('keeps the slot at work while the save of the adjusted grid runs, and ticks once it is taken', async () => {
+    let release = () => {}
+    let taken = 0
+    const save = vi.fn<Api['cues']['save']>(
+      () =>
+        new Promise((done) => {
+          release = () => {
+            taken++
+            done({ skipped: [] })
+          }
+        }),
+    )
+    setup(LATE, () => (taken > 0 ? FITTED : READ), save)
+    await fitted()
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    const box = screen.getByTestId('cues-fit-grid-slot').className
+    const button = fitButton().className
+    expect(toldBy('cues-fit-grid')).toBe('measuring')
+    act(() => release())
+    await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('adjusted'))
+    expect(screen.getByTestId('cues-fit-grid-slot').className).toBe(box)
+    expect(fitButton().className).toBe(button)
+  })
+
+  // A second press while the save of the first ran judged the grid it had just laid, said
+  // «Ya cuadra» over «Cuadrada» and kept the tick when rekordbox then refused the save. The
+  // button is at work as its slot is until the save comes back, and takes no press.
+  it.each([
+    ['folded', 'cues-fit-grid'],
+    ['full screen', 'cues-grid-auto'],
+  ] as const)(
+    'takes no second press %s while the save of the grid it adjusted runs, and tells a refusal as not saved',
+    async (layout, button) => {
+      let release = () => {}
+      const save = vi.fn<Api['cues']['save']>(
+        () =>
+          new Promise((done) => {
+            release = () => done({ skipped: [] })
+          }),
+      )
+      setup(LATE, READ, save)
+      await ready()
+      if (layout === 'full screen') fireEvent.click(screen.getByTestId('section-maximize'))
+      await waitFor(() =>
+        expect(screen.getByTestId(button)).toHaveAttribute('data-needs-fix', 'true'),
+      )
+      const box = screen.getByTestId(`${button}-slot`).className
+      const look = screen.getByTestId(button).className
+      fireEvent.click(screen.getByTestId(button))
+      await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+      const judged = vi.mocked(judgeAuto).mock.calls.length
+      expect(screen.getByTestId(button)).toHaveAttribute('aria-busy', 'true')
+      fireEvent.click(screen.getByTestId(button))
+      await new Promise((r) => setTimeout(r, 50))
+      expect(vi.mocked(judgeAuto).mock.calls.length).toBe(judged)
+      expect(toldBy(button)).toBe('measuring')
+      act(() => release())
+      await waitFor(() => expect(toldBy(button)).toBe('unsaved'))
+      expect(screen.getByTestId(button)).not.toHaveAttribute('aria-busy')
+      expect(screen.getByTestId(`${button}-slot`).className).toBe(box)
+      expect(screen.getByTestId(button).className).toBe(look)
+    },
+  )
+
+  // Traktor keeps a grid as its first downbeat within the first bar and the tempo to six
+  // decimals, Engine as beats in samples from the first one in the track. A fit that moved the
+  // first downbeat before 0:00 reads back from another downbeat, and «Cuadrada» went with the
+  // save, though the beats Traktor or Engine hold are those of the grid it squared.
+  it.each([
+    ['Traktor', 'traktor:HD/:m/:g.wav'],
+    ['Engine', 'engine:7'],
+  ] as const)(
+    'keeps telling the adjustment once the editor opens on the grid %s saved',
+    async (program, contentId) => {
+      const late = GRID.map((b) => ({ ...b, ms: b.ms + 20 }))
+      const heldBy = (anchorMs: number, bpm: number) => {
+        const period = 60000 / bpm
+        const bar = 4 * period
+        if (program === 'Traktor') {
+          const start = Number((((anchorMs % bar) + bar) % bar).toFixed(6))
+          const step = 60000 / Number(bpm.toFixed(6))
+          return Array.from({ length: 800 }, (_, i) => i - Math.floor(start / step))
+            .map((n) => ({ ms: start + n * step, beat: (((n % 4) + 4) % 4) + 1 }))
+            .filter((b) => b.ms <= READ.durationMs)
+        }
+        const rate = 44100
+        const first = Math.ceil(-anchorMs / period)
+        return Array.from({ length: 800 }, (_, i) => first + i)
+          .map((k) => ({
+            ms: ((((anchorMs + k * period) / 1000) * rate) / rate) * 1000,
+            beat: (((k % 4) + 4) % 4) + 1,
+          }))
+          .filter((b) => b.ms <= READ.durationMs)
+      }
+      let held: TrackCues = { ...READ, grid: late, clockLeadMs: 0 }
+      const save = vi.fn<Api['cues']['save']>(async ([req]) => {
+        held = {
+          ...held,
+          cues: req.wanted.map((c, i) => ({ ...c, id: c.id ?? `s${i}` })),
+          grid: req.grid ? heldBy(req.grid.anchorMs, req.grid.bpm) : held.grid,
+          fingerprint: `${held.fingerprint}+`,
+        }
+        return { skipped: [] }
+      })
+      setup({ bpm: 120, firstMs: -26 }, () => held, save, null, undefined, contentId)
+      await ready()
+      await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+      fireEvent.click(fitButton())
+      await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+      expect(save.mock.calls[0][0][0].grid?.anchorMs).toBeLessThan(0)
+      await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeEnabled())
+      await new Promise((r) => setTimeout(r, 50))
+      expect(screen.queryByTestId('cues-save-failed')).toBeNull()
+      expect(toldBy('cues-fit-grid')).toBe('adjusted')
+    },
+  )
+
+  // The library queue keeps a save it could not write (the collection read-only, its backup
+  // failed) and says so to the window, not to the editor: the slot said «Cuadrada» with the
+  // tick over a grid still waiting in the queue. It says it is not saved, as main's notice does.
+  it.each([
+    ['refused', { refused: 'read-only' }],
+    [
+      'refused after an earlier write of the batch',
+      { tracks: 1, changes: 0, notices: [], written: [], rest: 'write-failed' },
+    ],
+  ] as const)(
+    'tells a save the library queue %s as not saved, beside Cuadrar and under the editor',
+    async (_how, told) => {
+      let waiting: QueuedCues | null = null
+      const save = vi.fn<Api['cues']['save']>(async ([req]) => {
+        waiting = {
+          wanted: req.wanted,
+          fingerprint: req.fingerprint,
+          grid: req.grid,
+          gridFingerprint: req.gridFingerprint,
+        }
+        return { skipped: [] }
+      })
+      setup(LATE, READ, save)
+      window.api.cues.queued = vi.fn<Api['cues']['queued']>(async () => waiting)
+      // The queue tells every window of its program, as main broadcasts it, before the save settles.
+      window.api.cues.settle = vi.fn<Api['cues']['settle']>(async () => {
+        for (const [program, cb] of vi.mocked(window.api.dj.onCueQueueApplied).mock.calls)
+          if (program === 'rekordbox') act(() => cb(told as RekordboxQueueApplied))
+      })
+      await fitted()
+      await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+      await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('unsaved'))
+      expect(screen.getByTestId('cues-fit-grid-slot-said')).toHaveAttribute('data-tone', 'warn')
+      expect(screen.getByTestId('cues-save-failed')).toBeInTheDocument()
+      // Written once the collection can be written again, the queue says so: saved.
+      const written: RekordboxQueueApplied = {
+        tracks: 1,
+        changes: 0,
+        notices: [],
+        written: [],
+        cues: ['/m/g.wav'],
+      }
+      for (const [program, cb] of vi.mocked(window.api.dj.onCueQueueApplied).mock.calls)
+        if (program === 'rekordbox') act(() => cb(written))
+      await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('adjusted'))
+      expect(screen.queryByTestId('cues-save-failed')).toBeNull()
+    },
+  )
+
+  // The queue tells every window when it could not write, whatever tracks it held. A track
+  // with no save waiting there was marked anyway, and once a save of it went to the queue by
+  // another way (Save all, a twin's save) it read as not saved while that save only waited.
+  it.each([
+    ['refused', { refused: 'read-only' }],
+    [
+      'refused after an earlier write of the batch',
+      { tracks: 1, changes: 0, notices: [], written: [], rest: 'write-failed' },
+    ],
+  ] as const)(
+    'tells nothing on a track with no save in the library queue when the queue %s',
+    async (_how, told) => {
+      let waiting: QueuedCues | null = null
+      const { client } = setup(LATE)
+      window.api.cues.queued = vi.fn<Api['cues']['queued']>(async () => waiting)
+      await ready()
+      for (const [program, cb] of vi.mocked(window.api.dj.onCueQueueApplied).mock.calls)
+        if (program === 'rekordbox') act(() => cb(told as RekordboxQueueApplied))
+      waiting = { wanted: [{ id: 'c1', ms: 32000, kind: 1, color: 0 }], fingerprint: 'f0' }
+      await act(() => client.invalidateQueries({ queryKey: ['rekordbox-queued-cues'] }))
+      await ready()
+      await waitFor(() => expect(screen.getByTestId('cues-discard')).toBeEnabled())
+      expect(screen.queryByTestId('cues-save-failed')).toBeNull()
+      expect(toldBy('cues-fit-grid')).not.toBe('unsaved')
+    },
+  )
+
+  // rekordbox refused the save of the grid Cuadrar adjusted, and the slot went on saying
+  // «Cuadrada» with a tick beside «save failed». It says the grid is not saved, and a screen
+  // reader hears that once after the verdict it heard first.
+  it('tells a refused save beside Cuadrar instead of the tick, and announces it once', async () => {
+    const { save } = setup(LATE)
+    await fitted()
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    await screen.findByTestId('cues-save-failed')
+    await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('unsaved'))
+    expect(screen.getByTestId('cues-fit-grid-slot-said')).toHaveAttribute('data-tone', 'warn')
+    expect(fitButton()).toHaveAccessibleDescription(
+      'Could not save to rekordbox. The cues are still not saved',
+    )
+    const region = screen.getByTestId('cues-fit-grid-announce')
+    await waitFor(() =>
+      expect(region).toHaveTextContent('Could not save to rekordbox. The cues are still not saved'),
+    )
+    const said = region.textContent
+    await new Promise((r) => setTimeout(r, 50))
+    expect(region.textContent).toBe(said)
+  })
+
   // In the app the save sits in the program's queue until the program answers, and the
   // editor is mounted anew for every change of that queue. The editor that made the save is
   // gone by the time rekordbox refuses it, and with it went the notice and the unsaved grid.
@@ -723,6 +1018,52 @@ describe('Auto saving the grid it fitted', () => {
     expect(await screen.findByTestId('cues-save-failed')).toBeInTheDocument()
     expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument()
     expect([...unsavedCueTracks()]).toEqual(['103'])
+  })
+
+  // «Sin guardar» beside Cuadrar is about a save of the grid it squared that did not go through.
+  // A save of the cues that failed before the press said it of a grid nobody had tried to save,
+  // which is on screen squared and waits for the DJ's save like any change.
+  // The grid Cuadrar squared was saved and taken. A later save of the cues alone that failed
+  // turned the slot to «Sin guardar», though the grid it speaks of is in the program.
+  it('keeps saying squared once its grid is saved, when a later save of the cues alone fails', async () => {
+    let taken = 0
+    const save = vi.fn<Api['cues']['save']>(async () => {
+      if (taken > 0) throw new Error('locked')
+      taken++
+      return { skipped: [] }
+    })
+    setup(LATE, () => (taken > 0 ? FITTED : READ), save)
+    await ready()
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    fireEvent.click(fitButton())
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeEnabled())
+    await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('adjusted'))
+    fireEvent.click(screen.getByTestId('cues-clear-all'))
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2))
+    expect(save.mock.calls[1][0][0].grid).toBeUndefined()
+    expect(await screen.findByTestId('cues-save-failed')).toBeInTheDocument()
+    expect(toldBy('cues-fit-grid')).toBe('adjusted')
+  })
+
+  it('says squared, not unsaved, after a save that failed before the press, until a save of it fails too', async () => {
+    const save = vi.fn<Api['cues']['save']>(async () => {
+      throw new Error('locked')
+    })
+    setup(LATE, READ, save)
+    await ready()
+    fireEvent.click(screen.getByTestId('cues-clear-all'))
+    fireEvent.click(screen.getByTestId('cues-save'))
+    expect(await screen.findByTestId('cues-save-failed')).toBeInTheDocument()
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    fireEvent.click(fitButton())
+    await waitFor(() => expect(['adjusted', 'unsaved']).toContain(toldBy('cues-fit-grid')))
+    expect(toldBy('cues-fit-grid')).toBe('adjusted')
+    expect(save).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('unsaved'))
   })
 
   // A program that wrote only part of a save changes the track all the same, and the editor is
@@ -824,7 +1165,10 @@ describe('Auto saving the grid it fitted', () => {
 // good. In the booth a grid Auto made worse ruins the set, so a doubtful fit never reaches the
 // screen, and the DJ is told why nothing changed.
 describe('Auto judging the fit before it touches the grid', () => {
-  const said = () => screen.getByTestId('cues-fit-grid-said')
+  const said = (kind: string, sentence: string | RegExp) => {
+    expect(toldBy('cues-fit-grid')).toBe(kind)
+    expect(fitButton()).toHaveAccessibleDescription(sentence)
+  }
   const pressed = async () => {
     await ready()
     await waitFor(() => expect(fitButton()).toBeEnabled())
@@ -841,10 +1185,9 @@ describe('Auto judging the fit before it touches the grid', () => {
     const { save } = setup({ bpm: 120, firstMs: 3 })
     await pressed()
     await untouched(save)
-    expect(said()).toHaveTextContent('On the beats')
-    // Laid over the button and out of its flow, so the gap between its items never widens it.
-    expect(said().parentElement).toBe(fitButton())
-    expect(said()).toHaveClass('absolute')
+    said('on', 'The grid was already on the beats. Nothing was changed')
+    // Said beside the button and not in it, so the button never changes width.
+    expect(fitButton()).not.toContainElement(screen.getByTestId('cues-fit-grid-slot'))
   })
 
   it('leaves the grid as it is when the fit does not read closer to the kicks, and says so', async () => {
@@ -856,7 +1199,104 @@ describe('Auto judging the fit before it touches the grid', () => {
     )
     fireEvent.click(fitButton())
     await untouched(save)
-    expect(said()).toHaveTextContent('The adjustment does not improve it')
+    said('noBetter', 'Aligning it does not improve it')
+  })
+
+  // A lit button asks for a press. Once a press on this very grid has said it does nothing
+  // (no better, already on the beats, nothing to measure), the light beside that answer was a
+  // promise the next press would break the same way. It comes back only with another grid.
+  it.each([
+    ['noBetter', (beats: number[]) => auditHeard({ bpm: 120, firstMs: 120 }, beats)],
+    ['on', (beats: number[]) => auditHeard(ON_BEAT, beats)],
+    ['unmeasured', () => null],
+  ] as const)(
+    'stops asking for a press once a press said %s on this grid, and asks again once the grid moves',
+    async (kind, heard) => {
+      const { gridAudit } = setup(LATE)
+      await ready()
+      await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+      const box = screen.getByTestId('cues-fit-grid-slot').className
+      const button = fitButton().className
+      gridAudit.mockImplementation(async (_id, beats) => heard(beats))
+      fireEvent.click(fitButton())
+      await waitFor(() => expect(toldBy('cues-fit-grid')).toBe(kind))
+      expect(fitButton()).not.toHaveAttribute('data-needs-fix')
+      expect(screen.getByTestId('cues-fit-grid-slot').className).toBe(box)
+      expect(fitButton().className).toBe(button)
+      gridAudit.mockImplementation(async (_id, beats) => auditHeard(LATE, beats))
+      fireEvent.click(screen.getByTestId('section-maximize'))
+      await waitFor(() => expect(screen.getByTestId('cues-grid-auto')).toBeEnabled())
+      expect(screen.getByTestId('cues-grid-auto')).not.toHaveAttribute('data-needs-fix')
+      fireEvent.click(screen.getByTestId('cues-grid-right'))
+      await waitFor(() =>
+        expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('data-needs-fix', 'true'),
+      )
+      expect(toldBy('cues-grid-auto')).toBe('off')
+    },
+  )
+
+  // A press that answers a cue would move, or another tempo, laid nothing: the next press on
+  // that grid asks the same and answers the same, so the light that asked for it goes out, as
+  // after «No mejora». Moving the grid asks again.
+  it.each([
+    ['cueJump', { bpm: 120.6, firstMs: 0 }, [{ id: 'c1', ms: 300000, kind: 1, color: 0 }]],
+    ['tempo', { bpm: 160, firstMs: 46 }, []],
+  ] as const)(
+    'stops asking for a press once a press said %s on this grid, and asks again once the grid moves',
+    async (kind, fit, cues) => {
+      const { gridAudit } = setup(fit, { ...READ, cues: [...cues] })
+      gridAudit.mockImplementation(async (_id, beats) => auditHeard(LATE, beats))
+      await ready()
+      await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+      const box = screen.getByTestId('cues-fit-grid-slot').className
+      const button = fitButton().className
+      fireEvent.click(fitButton())
+      await waitFor(() => expect(toldBy('cues-fit-grid')).toBe(kind))
+      expect(fitButton()).not.toHaveAttribute('data-needs-fix')
+      expect(screen.getByTestId('cues-fit-grid-slot').className).toBe(box)
+      expect(fitButton().className).toBe(button)
+      fireEvent.click(screen.getByTestId('section-maximize'))
+      await waitFor(() => expect(screen.getByTestId('cues-grid-auto')).toBeEnabled())
+      expect(screen.getByTestId('cues-grid-auto')).not.toHaveAttribute('data-needs-fix')
+      fireEvent.click(screen.getByTestId('cues-grid-right'))
+      await waitFor(() =>
+        expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('data-needs-fix', 'true'),
+      )
+    },
+  )
+
+  // «Movería un cue» is said of the cues it was judged with. The DJ deleted that cue and the
+  // slot went on saying it with the light out, in both layouts and on coming back to the track,
+  // when a press would now square the grid. Undone, the cue is back and so is what was said.
+  it('stops saying a cue would move once the DJ takes that cue away, and asks for a press again', async () => {
+    const { gridAudit, show } = setup(
+      { bpm: 120.6, firstMs: 0 },
+      { ...READ, cues: [{ id: 'c1', ms: 300000, kind: 1, color: 0 }] },
+    )
+    gridAudit.mockImplementation(async (_id, beats) => auditHeard(LATE, beats))
+    await ready()
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    fireEvent.click(fitButton())
+    await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('cueJump'))
+    fireEvent.click(screen.getByTestId('cue-wave-hot-A'), { clientX: 300 })
+    fireEvent.click(screen.getByTestId('cues-delete'))
+    expect(screen.queryByTestId('cue-wave-hot-A')).toBeNull()
+    await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('off'))
+    expect(fitButton()).toHaveAttribute('data-needs-fix', 'true')
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await waitFor(() => expect(screen.getByTestId('cues-grid-auto')).toBeEnabled())
+    expect(toldBy('cues-grid-auto')).toBe('off')
+    expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('data-needs-fix', 'true')
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    show('104')
+    await ready()
+    show('103')
+    await waitFor(() => expect(fitButton()).toBeEnabled())
+    expect(toldBy('cues-fit-grid')).toBe('off')
+    expect(fitButton()).toHaveAttribute('data-needs-fix', 'true')
+    fireEvent.click(screen.getByTestId('cues-step-back'))
+    await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('cueJump'))
+    expect(fitButton()).not.toHaveAttribute('data-needs-fix')
   })
 
   it('leaves the grid as it is when the fit would move a cue off its beat, and says how far', async () => {
@@ -866,14 +1306,32 @@ describe('Auto judging the fit before it touches the grid', () => {
     )
     await pressed()
     await untouched(save)
-    expect(said()).toHaveTextContent(/A cue would move \d+ ms/)
+    said('cueJump', /A cue would move \d+ ms/)
+  })
+
+  // A grid moved 45 ms late by hand and saved has its first beat at 43.4 ms; the line Auto puts
+  // back before it falls at -1.6 ms. The press showed «Cuadrada» while rekordbox refused the
+  // save of the cue it carried before 0:00. Nothing is laid or saved, and the slot says why.
+  it('leaves the grid as it is when the fit would carry a cue before the start of the track', async () => {
+    const period = 60000 / 128
+    const grid = Array.from({ length: 760 }, (_, i) => ({
+      ms: Math.round(43.4 + i * period),
+      beat: (i % 4) + 1,
+    }))
+    const { save } = setup(
+      { bpm: 128, firstMs: -1.6 },
+      { ...READ, grid, cues: [{ id: 'c1', ms: grid[0].ms, kind: 1, color: 0 }] },
+    )
+    await pressed()
+    await untouched(save)
+    said('cueJump', /A cue would move \d+ ms/)
   })
 
   it('leaves the grid as it is when Surco hears another tempo, and says which', async () => {
     const { save } = setup({ bpm: 160, firstMs: 46 })
     await pressed()
     await untouched(save)
-    expect(said()).toHaveTextContent('Surco hears 160 BPM and rekordbox says 120')
+    said('tempo', 'Surco hears 160 BPM and rekordbox says 120')
   })
 
   it('applies nothing on a track Surco has not measured yet', async () => {
@@ -881,7 +1339,7 @@ describe('Auto judging the fit before it touches the grid', () => {
     gridAudit.mockImplementation(async () => null)
     await pressed()
     await untouched(save)
-    expect(said()).toHaveTextContent('No beats to measure')
+    said('unmeasured', 'No beats to measure')
   })
 
   // A save of the DJ's still waits in the program's queue: Auto never saves over it, and a fit
@@ -896,7 +1354,7 @@ describe('Auto judging the fit before it touches the grid', () => {
     await new Promise((r) => setTimeout(r, 50))
     expect(screen.queryByTestId('cues-unsaved')).toBeNull()
     expect(save).not.toHaveBeenCalled()
-    expect(said()).toHaveTextContent('On the beats')
+    said('on', 'The grid was already on the beats. Nothing was changed')
   })
 
   it('leaves what the DJ did while Surco measured, and lays no fit over it', async () => {
@@ -932,7 +1390,7 @@ describe('Auto judging the fit before it touches the grid', () => {
       auditHeard({ bpm: 120, firstMs: 120 }, beats),
     )
     fireEvent.click(fitButton())
-    await waitFor(() => expect(said()).toHaveTextContent('The adjustment does not improve it'))
+    await waitFor(() => said('noBetter', 'Aligning it does not improve it'))
     expect(save).not.toHaveBeenCalled()
     fireEvent.click(screen.getByTestId('cues-save'))
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
@@ -977,24 +1435,24 @@ describe('Auto judging the fit before it touches the grid', () => {
     expect(accept).not.toHaveBeenCalled()
   })
 
-  // The full screen's Auto draws its reason dot in the same corner: laid over the label it
-  // covered its last glyph, as it did on the folded button.
-  it('keeps room for the reason dot after the label on the Auto of full screen too', async () => {
+  // Full screen has the same slot beside its button, held with or without a reason.
+  it('keeps the slot beside the button in full screen too, with or without a reason', async () => {
     const { gridAudit } = setup(LATE)
     await ready()
     fireEvent.click(screen.getByTestId('section-maximize'))
     await waitFor(() => expect(screen.getByTestId('cues-grid-auto')).toBeEnabled())
-    const room = () => screen.getByTestId('cues-grid-auto-said-room')
-    expect(room()).toHaveAttribute('aria-hidden', 'true')
-    expect(room().parentElement).toBe(screen.getByTestId('cues-grid-auto'))
+    const slot = () => screen.getByTestId('cues-grid-auto-slot')
+    const box = slot().className
+    expect(slot()).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByTestId('cues-grid-auto')).not.toContainElement(slot())
     expect(
-      screen.getByTestId('cues-grid-auto-label').compareDocumentPosition(room()) &
+      screen.getByTestId('cues-grid-auto').compareDocumentPosition(slot()) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
     gridAudit.mockImplementation(async () => null)
     fireEvent.click(screen.getByTestId('cues-grid-auto'))
-    await waitFor(() => expect(screen.getByTestId('cues-grid-auto-said')).toBeInTheDocument())
-    expect(room()).toBeInTheDocument()
+    await waitFor(() => expect(tellsVerdict('cues-grid-auto')).toBe(true))
+    expect(slot().className).toBe(box)
   })
 
   it('says it on the Auto of full screen too, and stops once the grid changes', async () => {
@@ -1003,15 +1461,287 @@ describe('Auto judging the fit before it touches the grid', () => {
     fireEvent.click(screen.getByTestId('section-maximize'))
     await waitFor(() => expect(screen.getByTestId('cues-grid-auto')).toBeEnabled())
     fireEvent.click(screen.getByTestId('cues-grid-auto'))
-    await waitFor(() =>
-      expect(screen.getByTestId('cues-grid-auto-said')).toHaveTextContent('On the beats'),
+    await waitFor(() => expect(toldBy('cues-grid-auto')).toBe('on'))
+    expect(screen.getByTestId('cues-grid-auto')).toHaveAccessibleDescription(
+      'The grid was already on the beats. Nothing was changed',
     )
-    expect(screen.getByTestId('cues-grid-auto-said').parentElement).toBe(
-      screen.getByTestId('cues-grid-auto'),
+    expect(screen.getByTestId('cues-grid-auto')).not.toContainElement(
+      screen.getByTestId('cues-grid-auto-slot'),
     )
-    expect(screen.getByTestId('cues-grid-auto-said')).toHaveClass('absolute')
     fireEvent.click(screen.getByTestId('cues-grid-right'))
-    await waitFor(() => expect(screen.queryByTestId('cues-grid-auto-said')).toBeNull())
+    await waitFor(() => expect(tellsVerdict('cues-grid-auto')).toBe(false))
+  })
+})
+
+// After Cuadrar moves the grid the DJ judges the new lines against the old ones by eye on the
+// kicks before saving: the old grid stays drawn while the slot says Cuadrar adjusted this grid,
+// and goes and comes back with what the slot says, never on a lifetime of its own.
+describe('The grid before Cuadrar on the zoomed wave', () => {
+  const oldLines = () => screen.queryAllByTestId('cue-detail-grid-before')
+  const shiftSaid = () => screen.queryByTestId('cue-detail-grid-shift')?.textContent ?? null
+  const drawn = () => oldLines().length > 0 && shiftSaid() !== null
+  const gone = () => oldLines().length === 0 && shiftSaid() === null
+  // Other changes waiting keep the fit unsaved, so undo and discard step within the editor.
+  const adjusted = async () => {
+    await ready()
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    fireEvent.click(screen.getByTestId('cues-clear-all'))
+    await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+    expect(gone()).toBe(true)
+    fireEvent.click(fitButton())
+    await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('adjusted'))
+  }
+
+  it('draws the grid it had under the new one, with how far it moved, once Cuadrar has adjusted it', async () => {
+    setup(LATE)
+    await adjusted()
+    expect(shiftSaid()).toBe('+46 ms')
+    expect(oldLines().map((l) => Number(l.dataset.ms))).toContain(2000)
+    expect(screen.queryAllByTestId('cue-detail-bar').map((l) => Number(l.dataset.ms))).toContain(
+      2046,
+    )
+  })
+
+  // A file that starts mid-kick has its first beat drawn at 0, only for the eye: the grid the
+  // DJ looked at had that line, so the grid before keeps it too.
+  it('keeps the first beat drawn at 0 of a file that starts mid-kick', async () => {
+    const MID_KICK: TrackCues = { ...READ, grid: GRID.map((b) => ({ ...b, ms: b.ms + 495 })) }
+    setup({ bpm: 120, firstMs: 541 }, MID_KICK)
+    await adjusted()
+    while (screen.getByTestId('cue-zoom-in').hasAttribute('disabled') === false)
+      fireEvent.click(screen.getByTestId('cue-zoom-in'))
+    expect(oldLines().map((l) => Number(l.dataset.ms))).toContain(0)
+  })
+
+  it('goes with an undo back to that grid and comes back with the redo, as the slot does', async () => {
+    setup(LATE)
+    await adjusted()
+    const editor = screen.getByTestId('cues-editor')
+    fireEvent.keyDown(editor, { key: 'z', metaKey: true })
+    await waitFor(() => expect(toldBy('cues-fit-grid')).not.toBe('adjusted'))
+    expect(gone()).toBe(true)
+    fireEvent.keyDown(editor, { key: 'Z', metaKey: true, shiftKey: true })
+    await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('adjusted'))
+    expect(drawn()).toBe(true)
+  })
+
+  it('goes when the DJ discards the changes', async () => {
+    setup(LATE)
+    await adjusted()
+    fireEvent.click(screen.getByTestId('cues-save-more'))
+    fireEvent.click(screen.getByTestId('cues-discard'))
+    await waitFor(() => expect(gone()).toBe(true))
+  })
+
+  // Saved by itself, the editor opens again on what rekordbox holds, and the slot still says
+  // Cuadrar adjusted it: the DJ still sees what moved.
+  it('stays once Cuadrar has saved the grid and the editor opens on what rekordbox holds', async () => {
+    let taken = 0
+    const save = vi.fn<Api['cues']['save']>(async () => {
+      taken++
+      return { skipped: [] }
+    })
+    setup(LATE, () => (taken > 0 ? FITTED : READ), save)
+    await ready()
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    fireEvent.click(fitButton())
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeEnabled())
+    await new Promise((r) => setTimeout(r, 50))
+    expect(toldBy('cues-fit-grid')).toBe('adjusted')
+    expect(drawn()).toBe(true)
+    expect(shiftSaid()).toBe('+46 ms')
+  })
+
+  // A fit keeps the tempo to a few decimals, and the figure never showed on a real press while
+  // it needed the very same tempo. 120.0001 moves the beats 0.3 ms over this track, 120.002
+  // nearly 7 ms: only the first is one figure.
+  it.each([
+    [120.0001, '+46 ms'],
+    [120.002, null],
+  ])('tells how far it moved a grid whose tempo the fit kept as %s', async (bpm, figure) => {
+    setup({ bpm, firstMs: 46 })
+    await adjusted()
+    expect(oldLines().length).toBeGreaterThan(0)
+    expect(shiftSaid()).toBe(figure)
+  })
+
+  // On another track nothing of this one is drawn; back on it, the slot still says Cuadrar
+  // adjusted this grid, and the grid it replaced comes back with it.
+  it('goes on another track and comes back with the slot on this one', async () => {
+    const { show } = setup(LATE)
+    await adjusted()
+    const lines = oldLines().map((l) => l.dataset.ms)
+    show('104')
+    await waitFor(() => expect(toldBy('cues-fit-grid')).not.toBe('adjusted'))
+    expect(gone()).toBe(true)
+    show('103')
+    await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('adjusted'))
+    expect(oldLines().map((l) => l.dataset.ms)).toEqual(lines)
+    expect(shiftSaid()).toBe('+46 ms')
+  })
+
+  // A fit that changes the tempo lays beats that drift from the old ones along the track: what
+  // is drawn is the grid the DJ had, beat for beat, not the new one moved back.
+  it('draws the grid it had beat for beat when the fit changed the tempo', async () => {
+    setup({ bpm: 120.5, firstMs: 454 })
+    await adjusted()
+    const ms = oldLines().map((l) => Number(l.dataset.ms))
+    expect(ms.length).toBeGreaterThan(0)
+    expect(ms.some((at) => at > 8000)).toBe(true)
+    for (const at of ms) expect(at % 500).toBe(0)
+  })
+
+  // A save that reads back what rekordbox holds keeps each beat as a whole millisecond: the
+  // grid the DJ looked at stays the same lines, and the figure does not step by a millisecond.
+  it('keeps the same lines and the same figure across its own save and the read back', async () => {
+    const stored = (period: number, first: number, whole: (ms: number) => number) =>
+      Array.from({ length: Math.floor((READ.durationMs - first) / period) + 1 }, (_, i) => ({
+        ms: whole(first + i * period),
+        beat: (i % 4) + 1,
+      }))
+    // rekordbox's own analysis keeps the floor of each beat; a save of Surco's rounds it.
+    const AT_128: TrackCues = { ...READ, grid: stored(468.75, 0, Math.floor), cues: [] }
+    const SAVED_128: TrackCues = {
+      ...AT_128,
+      grid: stored(468.75, 46.4, Math.round),
+      fingerprint: 'f1',
+      gridFingerprint: 'g1',
+    }
+    let release = () => {}
+    let taken = 0
+    const save = vi.fn<Api['cues']['save']>(
+      () =>
+        new Promise((done) => {
+          release = () => {
+            taken++
+            done({ skipped: [] })
+          }
+        }),
+    )
+    setup({ bpm: 128, firstMs: 46.4 }, () => (taken > 0 ? SAVED_128 : AT_128), save)
+    await ready()
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    fireEvent.click(fitButton())
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    const lines = oldLines().map((l) => l.dataset.ms)
+    const said = shiftSaid()
+    expect(lines.length).toBeGreaterThan(0)
+    act(() => release())
+    await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeEnabled())
+    await new Promise((r) => setTimeout(r, 50))
+    expect(toldBy('cues-fit-grid')).toBe('adjusted')
+    expect(oldLines().map((l) => l.dataset.ms)).toEqual(lines)
+    expect(shiftSaid()).toBe(said)
+  })
+
+  it('draws it in full screen too, and it goes once the DJ moves the grid by hand', async () => {
+    setup(LATE)
+    await ready()
+    fireEvent.click(screen.getByTestId('cues-clear-all'))
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await waitFor(() => expect(screen.getByTestId('cues-grid-auto')).toBeEnabled())
+    fireEvent.click(screen.getByTestId('cues-grid-auto'))
+    await waitFor(() => expect(toldBy('cues-grid-auto')).toBe('adjusted'))
+    expect(drawn()).toBe(true)
+    fireEvent.click(screen.getByTestId('cues-grid-right'))
+    await waitFor(() => expect(toldBy('cues-grid-auto')).not.toBe('adjusted'))
+    expect(gone()).toBe(true)
+  })
+
+  // Only an adjustment moved the grid. Anywhere else the grid on screen is the one it had, and
+  // a second grid drawn would show a move that never happened.
+  it('draws nothing where Cuadrar left the grid as it was', async () => {
+    setup({ bpm: 160, firstMs: 46 })
+    await ready()
+    await waitFor(() => expect(fitButton()).toBeEnabled())
+    fireEvent.click(fitButton())
+    await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('tempo'))
+    expect(gone()).toBe(true)
+  })
+})
+
+// The live region spoke only after a «Midiendo» it had shown, and a press with the fit already
+// read on opening answers with none: fourteen presses in the app announced nothing.
+describe('Cuadrar telling a screen reader what a press answered', () => {
+  // What the region says over time, and whether the slot ever said it was measuring.
+  const listen = (button: string) => {
+    const said: string[] = []
+    const kinds: string[] = []
+    const region = screen.getByTestId(`${button}-announce`)
+    const slot = screen.getByTestId(`${button}-slot`)
+    const watch = new MutationObserver(() => {
+      const now = region.textContent ?? ''
+      if (now.trim() && now !== said.at(-1)) said.push(now)
+      kinds.push(slot.getAttribute('data-kind') ?? '')
+    })
+    watch.observe(region, { childList: true, characterData: true, subtree: true })
+    watch.observe(slot, { attributes: true })
+    return { said, kinds, stop: () => watch.disconnect() }
+  }
+
+  it.each([
+    ['folded', 'cues-fit-grid', false],
+    ['full screen', 'cues-grid-auto', true],
+  ])(
+    'announces the verdict once per press %s with the fit already in hand, and nothing on opening',
+    async (_layout, button, maximize) => {
+      setup({ bpm: 120, firstMs: 3 })
+      await ready()
+      if (maximize) fireEvent.click(screen.getByTestId('section-maximize'))
+      await waitFor(() => expect(screen.getByTestId(button)).toBeEnabled())
+      await waitFor(() => expect(vi.mocked(checkOfAudit)).toHaveBeenCalled())
+      const heard = listen(button)
+      await new Promise((r) => setTimeout(r, 50))
+      expect(heard.said).toEqual([])
+      fireEvent.click(screen.getByTestId(button))
+      await waitFor(() => expect(toldBy(button)).toBe('on'))
+      await new Promise((r) => setTimeout(r, 50))
+      expect(heard.kinds).not.toContain('measuring')
+      expect(heard.said.map((s) => s.trim())).toEqual([
+        'The grid was already on the beats. Nothing was changed',
+      ])
+      fireEvent.click(screen.getByTestId(button))
+      await waitFor(() => expect(heard.said).toHaveLength(2))
+      await new Promise((r) => setTimeout(r, 50))
+      expect(heard.said).toHaveLength(2)
+      heard.stop()
+    },
+  )
+
+  it('announces once a press that moves the grid onto the beats', async () => {
+    const save = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
+    setup(LATE, () => (save.mock.calls.length > 0 ? FITTED : READ), save)
+    await ready()
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    const heard = listen('cues-fit-grid')
+    fireEvent.click(fitButton())
+    await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('adjusted'))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(heard.said).toHaveLength(1)
+    expect(heard.said[0]).toMatch(/46 ms/)
+    heard.stop()
+  })
+
+  // The editor opens again on what Cuadrar said, folding or opening full screen or coming back
+  // to the track: what it says beside the button is not news then.
+  it('announces nothing when the editor opens again on what a press said', async () => {
+    setup({ bpm: 120, firstMs: 3 })
+    await ready()
+    await waitFor(() => expect(fitButton()).toBeEnabled())
+    fireEvent.click(fitButton())
+    await waitFor(() =>
+      expect(screen.getByTestId('cues-fit-grid-announce')).not.toBeEmptyDOMElement(),
+    )
+    cleanup()
+    setup({ bpm: 120, firstMs: 3 })
+    await ready()
+    await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('on'))
+    const heard = listen('cues-fit-grid')
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.getByTestId('cues-fit-grid-announce')).toBeEmptyDOMElement()
+    expect(heard.said).toEqual([])
+    heard.stop()
   })
 })
 
@@ -1032,7 +1762,7 @@ describe('Auto while it judges', () => {
     }
   }
 
-  it('keeps its word and marks its corner while it judges, takes no second press, and settles on the verdict', async () => {
+  it('keeps its word and says in the slot it is measuring while it judges, takes no second press, and settles on the verdict', async () => {
     const { gridAudit } = setup(LATE)
     await ready()
     await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
@@ -1040,24 +1770,24 @@ describe('Auto while it judges', () => {
     const release = holdAudit(gridAudit)
     fireEvent.click(fitButton())
     await waitFor(() => expect(fitButton()).toHaveAttribute('aria-busy', 'true'))
-    expect(screen.getByTestId('cues-fit-grid-working')).toBeInTheDocument()
+    expect(toldBy('cues-fit-grid')).toBe('measuring')
     expect(screen.getByTestId('cues-fit-grid-label')).toBeVisible()
     expect(fitButton()).toBeDisabled()
     fireEvent.click(fitButton())
     await release()
     await waitFor(() => expect(fitButton()).not.toHaveAttribute('aria-busy'))
     expect(vi.mocked(judgeAuto).mock.calls.length - judged).toBe(1)
-    expect(screen.queryByTestId('cues-fit-grid-working')).toBeNull()
+    expect(toldBy('cues-fit-grid')).not.toBe('measuring')
   })
 
   // A judgement from the cache lands in a frame or two: a spinner shown at once flashed over the
   // label on every press, in both views. The second press is still taken at once as the same.
   it.each([
-    ['folded', 'cues-fit-grid', 'cues-fit-grid-working'],
-    ['full screen', 'cues-grid-auto', 'cues-grid-auto-working'],
+    ['folded', 'cues-fit-grid'],
+    ['full screen', 'cues-grid-auto'],
   ])(
     'shows nothing busy on a quick judgement %s, and still takes no second press',
-    async (_view, button, spinner) => {
+    async (_view, button) => {
       const { gridAudit } = setup(LATE)
       await ready()
       if (button === 'cues-grid-auto') fireEvent.click(screen.getByTestId('section-maximize'))
@@ -1069,11 +1799,11 @@ describe('Auto while it judges', () => {
       await act(async () => {
         await new Promise((r) => setTimeout(r, 100))
       })
-      expect(screen.queryByTestId(spinner)).toBeNull()
+      expect(toldBy(button)).not.toBe('measuring')
       expect(screen.getByTestId(button)).not.toHaveAttribute('aria-busy')
-      await waitFor(() => expect(screen.getByTestId(spinner)).toBeInTheDocument())
+      await waitFor(() => expect(toldBy(button)).toBe('measuring'))
       await release()
-      await waitFor(() => expect(screen.queryByTestId(spinner)).toBeNull())
+      await waitFor(() => expect(toldBy(button)).not.toBe('measuring'))
       expect(vi.mocked(judgeAuto).mock.calls.length - judged).toBe(1)
     },
   )
@@ -1254,13 +1984,28 @@ describe('Auto splitting a grid of one tempo', () => {
     expect([...unsavedCueTracks()]).toEqual(['103'])
     expect(gridReviews.add).not.toHaveBeenCalled()
     expect(gridReviews.accept).not.toHaveBeenCalled()
-    expect(screen.getByTestId('cues-fit-grid-said')).toHaveTextContent(
-      'The adjustment splits it into stretches',
-    )
+    expect(toldBy('cues-fit-grid')).toBe('split')
+    expect(fitButton()).toHaveAccessibleDescription('Aligning it splits it into stretches')
     fireEvent.click(screen.getByTestId('cues-save'))
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
     expect(save.mock.calls[0][0][0].grid?.zones?.length).toBeGreaterThan(0)
     expect(save.mock.calls[0][0][0].handGridIn).toBe('')
+  })
+
+  // Cuadrar put the stretches on screen itself: the grid of one tempo it had stays drawn under
+  // them, so the DJ sees where they part from it before he decides.
+  it('draws the grid of one tempo under the stretches it laid', async () => {
+    setup(SPEEDS_UP)
+    await pressed()
+    expect(toldBy('cues-fit-grid')).toBe('split')
+    // Zoomed in until the 20 ms the first stretch moved stands apart from the new lines.
+    while (screen.getByTestId('cue-zoom-in').hasAttribute('disabled') === false)
+      fireEvent.click(screen.getByTestId('cue-zoom-in'))
+    const old = screen.getAllByTestId('cue-detail-grid-before').map((l) => Number(l.dataset.ms))
+    expect(old.length).toBeGreaterThan(0)
+    for (const ms of old) expect(ms % 500).toBe(0)
+    // The stretches move it by different amounts along the track: no one figure is true.
+    expect(screen.queryByTestId('cue-detail-grid-shift')).toBeNull()
   })
 
   it('goes back to the grid of one tempo with one undo', async () => {
@@ -1269,17 +2014,17 @@ describe('Auto splitting a grid of one tempo', () => {
     expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument()
     fireEvent.click(screen.getByTestId('cues-step-back'))
     await waitFor(() => expect(screen.queryByTestId('cues-unsaved')).toBeNull())
-    expect(screen.queryByTestId('cues-fit-grid-said')).toBeNull()
+    expect(tellsVerdict('cues-fit-grid')).toBe(false)
     expect(save).not.toHaveBeenCalled()
   })
 
-  // One state on the button: the split on screen reads on the kicks, so Auto stops asking to
-  // be pressed and only the amber dot says it waits for the DJ.
-  it('drops the call to press Auto and keeps only the amber dot over the split', async () => {
+  // One state on the button: the split on screen reads on the kicks, so Cuadrar stops asking
+  // to be pressed and only the slot, in amber, says it waits for the DJ.
+  it('drops the call to press Cuadrar and keeps only the amber word over the split', async () => {
     setup(SPEEDS_UP)
     await pressed()
     await waitFor(() => expect(fitButton()).not.toHaveAttribute('data-needs-fix'))
-    expect(screen.getByTestId('cues-fit-grid-said')).toHaveAttribute('data-tone', 'aside')
+    expect(screen.getByTestId('cues-fit-grid-slot-said')).toHaveAttribute('data-tone', 'warn')
   })
 
   // A grid the program already had in stretches is not one played at a fixed tempo.

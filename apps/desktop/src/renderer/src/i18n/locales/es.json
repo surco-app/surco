@@ -1376,8 +1376,9 @@
         "discard_one": "Quitar la propuesta",
         "discard_other": "Quitar propuestas",
         "ask": "¿Rompe aquí? {{time}}",
+        "askTime": "¿{{time}}?",
         "acceptOne": "Aceptar",
-        "grid": "Ajustar también la rejilla",
+        "grid": "Cuadrar también la rejilla",
         "drop": "Quitar",
         "unanalysed": "Sin análisis de rekordbox",
         "none": "Surco no encuentra dónde rompe esta pista",
@@ -1432,15 +1433,15 @@
         "measuring": "Midiendo la rejilla… {{done}} de {{total}}",
         "checkAgain": "Comprobar otra vez",
         "progress": "{{done}} de {{total}}",
-        "adjust_one": "Ajustar {{count}} pista",
-        "adjust_other": "Ajustar {{count}} pistas",
+        "adjust_one": "Cuadrar {{count}} pista",
+        "adjust_other": "Cuadrar {{count}} pistas",
         "unmeasured": "Sin golpes que medir",
         "tempo": "Surco oye {{heard}} BPM y {{program}} dice {{bpm}}",
         "otherAudio": "Vuelve a analizarla en {{program}}",
         "shiftedAudio": "{{program}} analizó otro audio",
         "cueJump": "Un cue se movería {{ms}} ms",
-        "noBetter": "El ajuste no la mejora",
-        "split": "El ajuste la parte en tramos",
+        "noBetter": "Cuadrarla no la mejora",
+        "split": "Cuadrarla la parte en tramos",
         "locked": "Bloqueada en {{program}}",
         "unsaved": "{{program}} no guardó el cambio",
         "off": "Fuera de los golpes",
@@ -1450,9 +1451,9 @@
         "notListed_one": "{{count}} guardada no se pudo anotar en Para revisar",
         "notListed_other": "{{count}} guardadas no se pudieron anotar en Para revisar",
         "undo": "Deshacer",
-        "adjustedRow": "Ajustadas y guardadas",
+        "adjustedRow": "Cuadradas y guardadas",
         "asideRow": "Sin tocar, para revisar a mano",
-        "pendingRow": "Ajustadas sin guardar",
+        "pendingRow": "Cuadradas sin guardar",
         "wereOn": "Ya iban con los golpes",
         "inReview_one": "Está en Para revisar",
         "inReview_other": "Las {{count}} están en Para revisar",
@@ -1467,7 +1468,7 @@
         "from": "{{shift}} desde {{time}}"
       },
       "gridReview": {
-        "adjusted": "Surco ajustó esta rejilla el {{date}}",
+        "adjusted": "Surco cuadró esta rejilla el {{date}}",
         "stretches_one": "{{count}} tramo",
         "stretches_other": "{{count}} tramos",
         "back": "Volver a la anterior",
@@ -1571,9 +1572,8 @@
         "widen": "Abrir la rejilla, baja el BPM",
         "narrow": "Cerrar la rejilla, sube el BPM",
         "downbeat": "El 1 del compás en el cabezal",
-        "auto": "Auto",
-        "autoHint": "Ajustar la rejilla a los golpes",
-        "fit": "Ajustar rejilla",
+        "autoHint": "Cuadrar la rejilla a los golpes",
+        "fit": "Cuadrar",
         "groupTempo": "Tempo",
         "groupMove": "Desplazar",
         "groupWidth": "Abrir y cerrar",
@@ -1593,7 +1593,36 @@
         "virtualdj": "La rejilla de VirtualDJ viene de VirtualDJ y no se puede cambiar aquí",
         "pin": "Clavar",
         "pinHint": "Clavar el golpe más cercano al cabezal (G). Con ⇧, justo en el cabezal",
-        "window": "{{time}}, rejilla {{ms}}"
+        "window": "{{time}}, rejilla {{ms}}",
+        "result": {
+          "words": {
+            "off": "{{ms}} ms fuera",
+            "measuring": "Midiendo",
+            "on": "Ya cuadra",
+            "adjusted": "Cuadrada, {{ms}}",
+            "adjustedBare": "Cuadrada",
+            "noBetter": "No mejora",
+            "tempo": "Suena a {{heard}}, no a {{bpm}}",
+            "cueJump": "Movería un cue {{ms}} ms",
+            "split": "Pide tramos",
+            "unmeasured": "Sin golpes",
+            "otherAudio": "Otro audio",
+            "fixed": "Se cambia en {{program}}",
+            "notYet": "Aún no se puede",
+            "provisional": "Sin analizar",
+            "draft": "Guarda o descarta",
+            "varying": "Varios tempos",
+            "offTempo": "Otro tempo"
+          },
+          "sentence": {
+            "off": "La rejilla va {{ms}} ms fuera de los golpes. Pulsa para cuadrarla",
+            "measuring": "Midiendo los golpes de la pista",
+            "on": "La rejilla ya iba con los golpes. No se ha tocado",
+            "adjusted": "Rejilla cuadrada. Iba a {{before}} ms de los golpes y ahora a {{after}} ms",
+            "adjustedNow": "Rejilla cuadrada. Ahora va a {{after}} ms de los golpes",
+            "adjustedBare": "Rejilla cuadrada a los golpes"
+          }
+        }
       },
       "offGrid": {
         "before": "{{ms}} ms antes",
@@ -3895,7 +3924,26 @@
       "mix-in-3x64": "Mix in 64 ×3",
       "mine": "Mi flujo",
       "one-at-32": "Un cue a 32",
-      "calls-only": "Solo CALL"
+      "calls-only": "Solo CALL",
+      "solo-drops": "Solo drops",
+      "frases-rekordbox": "Frases de rekordbox",
+      "despues-del-drop": "Después del drop",
+      "entrada-y-drop": "Entrada y drop",
+      "entrada-y-salida": "Entrada y salida"
+    },
+    "description": {
+      "solo-drops": "Un CALL en cada drop",
+      "frases-rekordbox": "Un CALL en cada drop y un hot cue donde empieza el outro",
+      "mix-in-32": "Hot cue 8 compases antes",
+      "mix-in": "Hot cue 16 compases antes",
+      "despues-del-drop": "Hot cue 16 compases después",
+      "entrada-y-drop": "Inicio y 16 compases antes",
+      "entrada-y-salida": "Inicio, antes del drop y donde empieza el outro",
+      "mix-in-3x64": "16, 32 y 48 compases antes"
+    },
+    "tag": {
+      "rekordbox": "rekordbox",
+      "rekordboxHint": "Las marcas de las frases, como la del outro, necesitan el análisis de frases de rekordbox"
     }
   },
   "copies": {

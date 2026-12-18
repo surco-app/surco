@@ -14,7 +14,7 @@ describe('gridAsideReason', () => {
   // knowing Auto will offer a grid in stretches.
   it('says the adjustment would split the grid into stretches', () => {
     expect(gridAsideReason(i18n.getFixedT('en'), 'en', '201', { kind: 'split' })).toBe(
-      'The adjustment splits it into stretches',
+      'Aligning it splits it into stretches',
     )
   })
 

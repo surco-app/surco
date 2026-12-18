@@ -2191,6 +2191,8 @@ export interface TrackCues {
   // Where the track starts to sound, when the program's own wave tells: a grid may start in
   // the silence before it.
   soundFromMs?: number
+  // And where it stops, so no cue of a rule kept in the music goes after it.
+  soundToMs?: number
   durationMs: number
   // How long the audio the program analysed was, told by its analysis alone, and how long the
   // file is as Surco decoded it. Apart, the analysis is of another audio (otherAudio.ts).

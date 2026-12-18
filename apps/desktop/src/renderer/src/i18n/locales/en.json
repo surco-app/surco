@@ -1376,8 +1376,9 @@
         "discard_one": "Remove the suggestion",
         "discard_other": "Remove suggestions",
         "ask": "Does it break here? {{time}}",
+        "askTime": "{{time}}?",
         "acceptOne": "Accept",
-        "grid": "Fit the grid too",
+        "grid": "Align the grid too",
         "drop": "Remove",
         "unanalysed": "No rekordbox analysis",
         "none": "Surco can’t find where this track breaks",
@@ -1432,15 +1433,15 @@
         "measuring": "Measuring the grid… {{done}} of {{total}}",
         "checkAgain": "Check again",
         "progress": "{{done}} of {{total}}",
-        "adjust_one": "Adjust {{count}} track",
-        "adjust_other": "Adjust {{count}} tracks",
+        "adjust_one": "Align {{count}} track",
+        "adjust_other": "Align {{count}} tracks",
         "unmeasured": "No beats to measure",
         "tempo": "Surco hears {{heard}} BPM and {{program}} says {{bpm}}",
         "otherAudio": "Analyse it again in {{program}}",
         "shiftedAudio": "{{program}} analysed other audio",
         "cueJump": "A cue would move {{ms}} ms",
-        "noBetter": "The adjustment does not improve it",
-        "split": "The adjustment splits it into stretches",
+        "noBetter": "Aligning it does not improve it",
+        "split": "Aligning it splits it into stretches",
         "locked": "Locked in {{program}}",
         "unsaved": "{{program}} did not save the change",
         "off": "Off the beats",
@@ -1450,9 +1451,9 @@
         "notListed_one": "{{count}} saved could not be listed in To review",
         "notListed_other": "{{count}} saved could not be listed in To review",
         "undo": "Undo",
-        "adjustedRow": "Adjusted and saved",
+        "adjustedRow": "Aligned and saved",
         "asideRow": "Untouched, to check by hand",
-        "pendingRow": "Adjusted, not saved",
+        "pendingRow": "Aligned, not saved",
         "wereOn": "Already on the beats",
         "inReview_one": "It is in To review",
         "inReview_other": "All {{count}} are in To review",
@@ -1467,7 +1468,7 @@
         "from": "{{shift}} from {{time}}"
       },
       "gridReview": {
-        "adjusted": "Surco adjusted this grid on {{date}}",
+        "adjusted": "Surco aligned this grid on {{date}}",
         "stretches_one": "{{count}} stretch",
         "stretches_other": "{{count}} stretches",
         "back": "Put back",
@@ -1571,9 +1572,8 @@
         "widen": "Widen the grid, lowers the BPM",
         "narrow": "Narrow the grid, raises the BPM",
         "downbeat": "Downbeat at the playhead",
-        "auto": "Auto",
-        "autoHint": "Fit the grid to the beats",
-        "fit": "Fit grid",
+        "autoHint": "Align the grid to the beats",
+        "fit": "Align",
         "groupTempo": "Tempo",
         "groupMove": "Move",
         "groupWidth": "Open and close",
@@ -1593,7 +1593,36 @@
         "virtualdj": "VirtualDJ's beat grid comes from VirtualDJ and can't be changed here",
         "pin": "Pin",
         "pinHint": "Pin the beat nearest the playhead (G). With ⇧, right at the playhead",
-        "window": "{{time}}, grid {{ms}}"
+        "window": "{{time}}, grid {{ms}}",
+        "result": {
+          "words": {
+            "off": "{{ms}} ms off",
+            "measuring": "Measuring",
+            "on": "Already on",
+            "adjusted": "Aligned, {{ms}}",
+            "adjustedBare": "Aligned",
+            "noBetter": "No better",
+            "tempo": "Sounds {{heard}}, not {{bpm}}",
+            "cueJump": "Would move a cue {{ms}} ms",
+            "split": "Needs stretches",
+            "unmeasured": "No beats",
+            "otherAudio": "Other audio",
+            "fixed": "Change it in {{program}}",
+            "notYet": "Not yet possible",
+            "provisional": "Not analysed",
+            "draft": "Save or discard",
+            "varying": "Several tempos",
+            "offTempo": "Other tempo"
+          },
+          "sentence": {
+            "off": "The grid is {{ms}} ms off the beats. Press to align it",
+            "measuring": "Measuring the track's beats",
+            "on": "The grid was already on the beats. Nothing was changed",
+            "adjusted": "Grid aligned. It was {{before}} ms off the beats and is now {{after}} ms",
+            "adjustedNow": "Grid aligned. It is now {{after}} ms off the beats",
+            "adjustedBare": "Grid aligned to the beats"
+          }
+        }
       },
       "offGrid": {
         "before": "{{ms}} ms early",
@@ -3895,7 +3924,26 @@
       "mix-in-3x64": "Mix in 64 ×3",
       "mine": "My flow",
       "one-at-32": "One cue at 32",
-      "calls-only": "CALL only"
+      "calls-only": "CALL only",
+      "solo-drops": "Drops only",
+      "frases-rekordbox": "rekordbox phrases",
+      "despues-del-drop": "After the drop",
+      "entrada-y-drop": "Start and drop",
+      "entrada-y-salida": "Start and way out"
+    },
+    "description": {
+      "solo-drops": "A CALL on each drop",
+      "frases-rekordbox": "A CALL on each drop and a hot cue where the outro starts",
+      "mix-in-32": "Hot cue 8 bars before",
+      "mix-in": "Hot cue 16 bars before",
+      "despues-del-drop": "Hot cue 16 bars after",
+      "entrada-y-drop": "Start and 16 bars before",
+      "entrada-y-salida": "Start, before the drop and where the outro starts",
+      "mix-in-3x64": "16, 32 and 48 bars before"
+    },
+    "tag": {
+      "rekordbox": "rekordbox",
+      "rekordboxHint": "Marks on phrases, like the outro's, need rekordbox's phrase analysis"
     }
   },
   "copies": {

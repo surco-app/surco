@@ -1376,8 +1376,9 @@
         "discard_one": "Togli la proposta",
         "discard_other": "Togli le proposte",
         "ask": "Parte qui? {{time}}",
+        "askTime": "{{time}}?",
         "acceptOne": "Accetta",
-        "grid": "Adatta anche la griglia",
+        "grid": "Allinea anche la griglia",
         "drop": "Togli",
         "unanalysed": "Nessuna analisi di rekordbox",
         "none": "Surco non trova dove parte questo brano",
@@ -1432,15 +1433,15 @@
         "measuring": "Misurazione della griglia… {{done}} di {{total}}",
         "checkAgain": "Ricontrolla",
         "progress": "{{done}} di {{total}}",
-        "adjust_one": "Regola {{count}} brano",
-        "adjust_other": "Regola {{count}} brani",
+        "adjust_one": "Allinea {{count}} brano",
+        "adjust_other": "Allinea {{count}} brani",
         "unmeasured": "Nessun beat da misurare",
         "tempo": "Surco sente {{heard}} BPM e {{program}} dice {{bpm}}",
         "otherAudio": "Analizzalo di nuovo in {{program}}",
         "shiftedAudio": "{{program}} ha analizzato un altro audio",
         "cueJump": "Un cue si sposterebbe di {{ms}} ms",
-        "noBetter": "La regolazione non lo migliora",
-        "split": "La regolazione lo divide in tratti",
+        "noBetter": "Allinearla non la migliora",
+        "split": "Allinearla la divide in tratti",
         "locked": "Bloccata in {{program}}",
         "unsaved": "{{program}} non ha salvato la modifica",
         "off": "Fuori dai beat",
@@ -1450,9 +1451,9 @@
         "notListed_one": "{{count}} salvato non è stato annotato in Da rivedere",
         "notListed_other": "{{count}} salvati non sono stati annotati in Da rivedere",
         "undo": "Annulla",
-        "adjustedRow": "Regolati e salvati",
+        "adjustedRow": "Allineati e salvati",
         "asideRow": "Non toccati, da controllare a mano",
-        "pendingRow": "Regolati, non salvati",
+        "pendingRow": "Allineati, non salvati",
         "wereOn": "Già sui beat",
         "inReview_one": "È in Da rivedere",
         "inReview_other": "Tutti e {{count}} sono in Da rivedere",
@@ -1467,7 +1468,7 @@
         "from": "{{shift}} da {{time}}"
       },
       "gridReview": {
-        "adjusted": "Surco ha regolato questa griglia il {{date}}",
+        "adjusted": "Surco ha allineato questa griglia il {{date}}",
         "stretches_one": "{{count}} tratto",
         "stretches_other": "{{count}} tratti",
         "back": "Ripristina",
@@ -1571,9 +1572,8 @@
         "widen": "Allarga la griglia, abbassa il BPM",
         "narrow": "Stringi la griglia, alza il BPM",
         "downbeat": "L'1 della battuta sulla testina",
-        "auto": "Auto",
-        "autoHint": "Adatta la griglia ai beat",
-        "fit": "Adatta la griglia",
+        "autoHint": "Allinea la griglia ai beat",
+        "fit": "Allinea",
         "groupTempo": "Tempo",
         "groupMove": "Sposta",
         "groupWidth": "Allarga e stringi",
@@ -1593,7 +1593,36 @@
         "virtualdj": "La griglia di VirtualDJ viene da VirtualDJ e non si può cambiare qui",
         "pin": "Fissa",
         "pinHint": "Fissa il beat più vicino alla testina (G). Con ⇧, esattamente sulla testina",
-        "window": "{{time}}, griglia {{ms}}"
+        "window": "{{time}}, griglia {{ms}}",
+        "result": {
+          "words": {
+            "off": "{{ms}} ms fuori",
+            "measuring": "Misurazione",
+            "on": "Già allineata",
+            "adjusted": "Allineata, {{ms}}",
+            "adjustedBare": "Allineata",
+            "noBetter": "Non migliora",
+            "tempo": "Suona a {{heard}}, non {{bpm}}",
+            "cueJump": "Sposterebbe cue {{ms}} ms",
+            "split": "Richiede tratti",
+            "unmeasured": "Nessun beat",
+            "otherAudio": "Altro audio",
+            "fixed": "Si cambia in {{program}}",
+            "notYet": "Non ancora possibile",
+            "provisional": "Non analizzato",
+            "draft": "Salva o scarta",
+            "varying": "Più tempi",
+            "offTempo": "Altro tempo"
+          },
+          "sentence": {
+            "off": "La griglia è a {{ms}} ms dai beat. Premi per allinearla",
+            "measuring": "Misurazione dei beat del brano",
+            "on": "La griglia era già sui beat. Non è stata toccata",
+            "adjusted": "Griglia allineata. Era a {{before}} ms dai beat e ora a {{after}} ms",
+            "adjustedNow": "Griglia allineata. Ora è a {{after}} ms dai beat",
+            "adjustedBare": "Griglia allineata ai beat"
+          }
+        }
       },
       "offGrid": {
         "before": "{{ms}} ms prima",
@@ -3895,7 +3924,26 @@
       "mix-in-3x64": "Mix in 64 ×3",
       "mine": "Il mio flusso",
       "one-at-32": "Un cue a 32",
-      "calls-only": "Solo CALL"
+      "calls-only": "Solo CALL",
+      "solo-drops": "Solo drop",
+      "frases-rekordbox": "Frasi di rekordbox",
+      "despues-del-drop": "Dopo il drop",
+      "entrada-y-drop": "Entrata e drop",
+      "entrada-y-salida": "Entrata e uscita"
+    },
+    "description": {
+      "solo-drops": "Un CALL su ogni drop",
+      "frases-rekordbox": "Un CALL su ogni drop e un hot cue dove inizia l'outro",
+      "mix-in-32": "Hot cue 8 battute prima",
+      "mix-in": "Hot cue 16 battute prima",
+      "despues-del-drop": "Hot cue 16 battute dopo",
+      "entrada-y-drop": "Inizio e 16 battute prima",
+      "entrada-y-salida": "Inizio, prima del drop e dove inizia l'outro",
+      "mix-in-3x64": "16, 32 e 48 battute prima"
+    },
+    "tag": {
+      "rekordbox": "rekordbox",
+      "rekordboxHint": "Le marche sulle frasi, come quella dell'outro, hanno bisogno dell'analisi delle frasi di rekordbox"
     }
   },
   "copies": {

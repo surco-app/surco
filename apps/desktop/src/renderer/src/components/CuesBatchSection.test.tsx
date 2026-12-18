@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import { startDraft } from '../../../shared/cueDraft'
@@ -793,14 +793,72 @@ describe('Cues over several selected tracks', () => {
   it('lets the flow be picked before marking the whole selection', () => {
     const { onMark, onFlow } = setup()
     fireEvent.click(screen.getByTestId('cues-batch-flow'))
-    fireEvent.click(
-      screen.getByRole('option', { name: i18n.t(`cueFlows.builtIn.${ONE_AT_32.id}`) }),
-    )
+    fireEvent.click(screen.getByTestId(`cues-batch-flow-option-${ONE_AT_32.id}`))
     expect(onFlow).toHaveBeenCalledWith(ONE_AT_32.id)
     const mark = screen.getByTestId('cues-auto-mark-all')
     expect(mark).toHaveTextContent(i18n.t('editor.cues.batch.mark', { count: 2 }))
     fireEvent.click(mark)
     expect(onMark).toHaveBeenCalledTimes(1)
+  })
+
+  // Several tracks are marked with the same flows as one, so the DJ picks from the same rows.
+  it('draws each flow on the example track in the picker for several tracks too', () => {
+    setup()
+    fireEvent.click(screen.getByTestId('cues-batch-flow'))
+    const hots = within(screen.getByTestId(`cues-batch-flow-option-${ONE_AT_32.id}`))
+      .getAllByTestId(new RegExp(`^cues-batch-flow-option-${ONE_AT_32.id}-hot-`))
+      .map((el) => el.textContent)
+    expect(hots).toEqual(['A', 'B'])
+    expect(screen.getByTestId(`cues-batch-flow-option-${ONE_AT_32.id}-calls`)).toHaveTextContent(
+      '2',
+    )
+    expect(screen.getByTestId('cues-batch-flow-option-mix-in')).toHaveAccessibleName(
+      'Mix in 64. Hot cue 16 bars before. 2 CALLs, 2 hot cues',
+    )
+  })
+
+  it('draws and counts in the several-track picker what the flow places in the selection’s program', () => {
+    setup({}, [
+      { contentId: 'serato:/m/a.wav', path: '/m/a.wav', label: 'Maniac' },
+      { contentId: 'serato:/m/b.wav', path: '/m/b.wav', label: 'Summer Sky' },
+    ])
+    fireEvent.click(screen.getByTestId('cues-batch-flow'))
+    expect(screen.getByTestId('cues-batch-flow-option-mix-in-3x64-calls')).toHaveTextContent('2')
+  })
+
+  // A selection mixing programs is marked with each track's own slots, and one drawing cannot
+  // show them all: it never draws a mark some track of the selection would not get.
+  describe('on a selection that mixes rekordbox and Traktor', () => {
+    const MIXED = [
+      { contentId: '103', path: '/m/a.wav', label: 'Maniac' },
+      { contentId: 'traktor:HD/:m/:b.wav', path: '/m/b.wav', label: 'Summer Sky' },
+    ]
+    const eight: CueFlow = {
+      ...ONE_AT_32,
+      id: 'eight',
+      name: 'Ocho',
+      rules: [{ ...ONE_AT_32.rules[0], bars: 8, repeat: 4, when: 'always' }],
+    }
+
+    it('draws no CALL beside the hot cues, as Traktor places none', () => {
+      setup({}, MIXED)
+      fireEvent.click(screen.getByTestId('cues-batch-flow'))
+      expect(screen.getByTestId('cues-batch-flow-option-mix-in-3x64-calls')).toHaveTextContent('2')
+      expect(screen.getByTestId('cues-batch-flow-option-mix-in-3x64-hots')).toHaveTextContent('6')
+    })
+
+    it('draws only the seven hot cues Traktor holds of a flow asking for eight', () => {
+      setup({}, MIXED).changeSettings({ cueFlows: [...KEPT, eight] })
+      fireEvent.click(screen.getByTestId('cues-batch-flow'))
+      expect(screen.getByTestId('cues-batch-flow-option-eight-hots')).toHaveTextContent('7')
+      expect(screen.queryByTestId('cues-batch-flow-option-eight-hot-H')).toBeNull()
+    })
+
+    it('leaves a selection only in rekordbox as rekordbox places it', () => {
+      setup()
+      fireEvent.click(screen.getByTestId('cues-batch-flow'))
+      expect(screen.getByTestId('cues-batch-flow-option-mix-in-3x64-calls')).toHaveTextContent('8')
+    })
   })
 
   // Going through the tracks one by one to accept was the chore: one click accepts every

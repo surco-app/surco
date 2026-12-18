@@ -100,6 +100,9 @@ export interface FlowTrack {
   phrases: FlowPhrase[]
   byHand?: number[]
   soundFromMs?: number
+  // Where the sound ends, when rekordbox's wave tells: no cue of a rule kept in the music goes
+  // after it.
+  soundToMs?: number
   // The points marked just now, whose hot cues give way first at the limit of letters.
   fresh?: number[]
 }
@@ -135,21 +138,37 @@ export function ruleColor(rule: CueRule, repetition: number): number {
 // A grid may start in the silence before the music, and a cue there starts the deck on nothing
 // (Eternity: three empty beats; Carte Blanche + Real: two). A beat sounds when the sound has
 // started by a quarter of a beat past it, since a kick's line can sit a few ms before its rise.
+const reachOf = (beats: number[]): number => (beats[1] - beats[0]) / 4
+
 export function firstBeatOf(track: { beats: number[]; soundFromMs?: number }): number {
   const { beats, soundFromMs } = track
   if (soundFromMs === undefined || beats.length < 2) return beats[0]
-  const reach = (beats[1] - beats[0]) / 4
+  const reach = reachOf(beats)
   return beats.find((ms) => ms + reach >= soundFromMs) ?? beats[0]
 }
 
+// The mirror of the first beat that sounds: a beat still sounds when the sound lasts until a
+// quarter of a beat before it.
+function lastBeatOf(track: { beats: number[]; soundToMs?: number }): number | null {
+  const { beats, soundToMs } = track
+  if (soundToMs === undefined || beats.length < 2) return null
+  const reach = reachOf(beats)
+  return beats.filter((ms) => ms - reach <= soundToMs).at(-1) ?? null
+}
+
 function originsOf(rule: CueRule, track: FlowTrack, drops: number[]): number[] {
-  if (rule.from === 'drop') return drops
+  if (rule.from === 'drop')
+    return rule.pastFirstBar ? drops.filter((d) => d >= (track.beats[BEATS_PER_BAR] ?? 0)) : drops
   if (rule.from === 'first-beat') return [firstBeatOf(track)]
   if (rule.from === 'last-beat') return [track.beats[track.beats.length - 1]]
-  return track.phrases
-    .filter((p) => p.kind === rule.from)
-    .map((p) => p.ms)
-    .sort((a, b) => a - b)
+  const phrases = [...track.phrases].sort((a, b) => a.ms - b.ms)
+  const of = phrases.filter((p) => p.kind === rule.from).map((p) => p.ms)
+  if (!rule.lastRun) return of
+  const last = phrases
+    .filter((p, i) => p.kind === rule.from && phrases[i - 1]?.kind !== p.kind)
+    .at(-1)
+  const lastDrop = drops.at(-1)
+  return last && (lastDrop === undefined || last.ms > lastDrop + SAME_POSITION_MS) ? [last.ms] : []
 }
 
 function startsStrongRun(strong: StrongPart[], ms: number): boolean {
@@ -267,6 +286,11 @@ function walkFlow(
   // The beats a grid draws in the silence before the music are off the track for a countdown:
   // a hot cue there starts the deck on nothing.
   const sounding = beats.indexOf(firstBeatOf(track))
+  // The mirror for the end, for the rules that ask for it: a cue after the last beat that sounds
+  // starts the deck on nothing too. Without the end of the sound, the grid's last beat stands
+  // for it.
+  const lastSounding = lastBeatOf(track)
+  const ending = lastSounding === null ? beats.length - 1 : beats.indexOf(lastSounding)
   const placed: FlowCue[] = []
   const rejected: RejectedCue[] = []
   const freshCues = new Set<FlowCue>()
@@ -313,9 +337,14 @@ function walkFlow(
           beats,
         )
       if (rule.bars === 0) {
-        const reason = left(beats[start], 1)
-        if (reason) rejected.push({ ...cueOf(beats[start], 1), reason })
-        else if (allowed(rule, beats[start], placed, drops, beats)) add(beats[start], 1, fresh)
+        const ms = beats[start]
+        if (rule.inMusic && start > ending) {
+          rejected.push({ ...cueOf(ms, 1), reason: 'end' })
+          return
+        }
+        const reason = left(ms, 1)
+        if (reason) rejected.push({ ...cueOf(ms, 1), reason })
+        else if (allowed(rule, ms, placed, drops, beats)) add(ms, 1, fresh)
         return
       }
       const previous = i > 0 ? origins[i - 1] : null
@@ -329,6 +358,14 @@ function walkFlow(
         if (step > 0 && at < sounding) {
           rejected.push({ ...cueOf(beats[at], k), reason: 'start' })
           continue
+        }
+        if (rule.inMusic && step < 0 && at > ending && at < beats.length) {
+          rejected.push({ ...cueOf(beats[at], k), reason: 'end' })
+          continue
+        }
+        if (rule.inMusic && step > 0 && at > ending && at < beats.length) {
+          if (last !== null) reject(start, step, k, last, 'end')
+          break
         }
         if (at < sounding || at >= beats.length) {
           if (last !== null) reject(start, step, k, last, at < sounding ? 'start' : 'end')
@@ -533,6 +570,7 @@ export interface FlowInput {
   slots?: CueSlots
   byHand?: number[]
   soundFromMs?: number
+  soundToMs?: number
 }
 
 export type FlowOutcome =
@@ -562,7 +600,8 @@ export function flowDrops(flow: CueFlow, track: FlowTrack): number[] {
 }
 
 export function flowOutcome(input: FlowInput): FlowOutcome {
-  const { existing, beats, strong, phrases, flow, byHand, soundFromMs } = input
+  const { existing, beats, strong, phrases, flow, byHand, soundFromMs, soundToMs } = input
+  const end = { soundToMs }
   const hot = existing.filter((c) => c.kind !== 0)
   const memory = existing.filter((c) => c.kind === 0)
   const slots = input.slots ?? ALL_SLOTS
@@ -574,6 +613,7 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
     phrases,
     byHand,
     soundFromMs,
+    ...end,
   })
   const currentDrops = memory.filter((m) => !m.loop && hot.every((h) => !near(m.ms, h.ms)))
   // A CALL the DJ placed by hand is never a drop the plan takes away: unmarking one removes
@@ -600,7 +640,7 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
   const fresh = wantedDrops.filter((d) => !input.previousDrops.some((p) => near(p, d)))
   const plan = evaluateFlow(
     flow,
-    { beats, drops: wantedDrops, strong, phrases, byHand, soundFromMs, fresh },
+    { beats, drops: wantedDrops, strong, phrases, byHand, soundFromMs, fresh, ...end },
     letters.length,
   )
   const previousFlow = input.previousFlow ?? flow
@@ -618,21 +658,36 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
           phrases,
           byHand,
           soundFromMs: from,
+          ...end,
         }),
         strong,
         phrases,
         byHand,
         soundFromMs: from,
+        ...end,
       },
       letters.length,
     ),
   )
   const hotOf = (p: FlowPlan) => p.cues.filter((c) => c.place !== 'call')
+  const start = flow.rules.find((r) => r.from === 'first-beat' && r.place !== 'call')
+  const firstBeat = firstBeatOf({ beats, soundFromMs })
+  // A start rule that keeps the cue it finds takes the DJ's own start as the start cue, colour
+  // and letter as they are: one from the first beat that sounds to a bar after it. A cue in the
+  // silence before the music is not a start, and the one Surco left on the grid's first beat
+  // still moves to the first beat that sounds as the start cue.
+  const firstIndex = beats.indexOf(firstBeat)
+  const barOn = beatMsAt(beats, firstIndex + BEATS_PER_BAR)
+  const inStartBar = (h: ExistingCue): boolean =>
+    !h.loop && h.ms >= firstBeat - SAME_POSITION_MS && h.ms <= barOn + SAME_POSITION_MS
+  // Such a start is the plan's own start cue, wherever the music starts: past the first seconds
+  // it fit no plan, and the whole track was left to the DJ with no flow laid around it.
   const fits = hot.every(
     (h) =>
       input.kept?.includes(h.id) ||
       fitsPlan([h.ms], hotOf(plan)) ||
-      oldPlans.some((old) => fitsPlan([h.ms], hotOf(old))),
+      oldPlans.some((old) => fitsPlan([h.ms], hotOf(old))) ||
+      (start?.keepsCue === true && inStartBar(h)),
   )
   // A drop the flow's own CALL lands on was left out of the marked drops as that CALL, so it is
   // no drop the DJ took away: leaving every cue as it was keeps it, as the plan does.
@@ -652,11 +707,9 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
   })
   if (!fits) return manual()
 
-  const start = flow.rules.find((r) => r.from === 'first-beat' && r.place !== 'call')
   // The start cue Surco left on the first beat of the grid before it looked for the first one
   // that sounds. It is that same cue the plan now wants further in, so it is moved there: kept
   // where it was, the track would get a second start cue beside one that loads on silence.
-  const firstBeat = firstBeatOf({ beats, soundFromMs })
   const inSilence =
     beats.length > 0 &&
     firstBeat !== beats[0] &&
@@ -681,11 +734,51 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
           !wantedDrops.some((d) => near(d, m.ms)),
       )
     : undefined
-  const planned = [
-    ...hotOf(plan).map((c) => ({ ms: c.ms, color: c.color, paired: c.place === 'both' })),
+  const planStart = start?.keepsCue
+    ? hotOf(plan).find((c) => c.rule === flow.rules.indexOf(start))
+    : undefined
+  const others = hotOf(plan).filter((c) => c !== planStart)
+  const ownStarts = start?.keepsCue
+    ? hot.filter((h) => inStartBar(h) && others.every((p) => !near(h.ms, p.ms)))
+    : []
+  // Such a rule never restyles a cue either: the other hot cues of the first seconds, which an
+  // older start rule took as starts and recoloured, stay as the DJ left them. With the DJ's own
+  // start there, the one on the grid's first beat in the silence stays too, with its CALL.
+  const asLeft = start?.keepsCue
+    ? hot.filter(
+        (h) =>
+          !h.loop &&
+          (h !== inSilence || ownStarts.length > 0) &&
+          !ownStarts.includes(h) &&
+          h.ms < START_MS &&
+          hotOf(plan).every((p) => !near(h.ms, p.ms)),
+      )
+    : []
+  // Such a rule cannot tell its own old start on the grid's first beat from a cue the DJ put
+  // there, so that cue moves to the first beat that sounds with its own colour and letter.
+  const movedAsIs =
+    planStart && ownStarts.length === 0 && inSilence
+      ? { ...inSilence, ms: planStart.ms }
+      : undefined
+  const fromPlan = ownStarts.length > 0 || movedAsIs ? others : hotOf(plan)
+  const planned: { ms: number; color: number | null; paired: boolean; kind?: number }[] = [
+    ...fromPlan.map((c) => ({ ms: c.ms, color: c.color, paired: c.place === 'both' })),
+    ...(movedAsIs
+      ? [{ ms: movedAsIs.ms, color: movedAsIs.color, paired: false, kind: movedAsIs.kind }]
+      : []),
+    ...[...ownStarts, ...asLeft].map((h) => ({
+      ms: h.ms,
+      color: h.color,
+      paired: false,
+      kind: h.kind,
+    })),
     ...hot
       .filter(
-        (h) => h !== inSilence && h.ms < START_MS && hotOf(plan).every((p) => !near(h.ms, p.ms)),
+        (h) =>
+          !start?.keepsCue &&
+          h !== inSilence &&
+          h.ms < START_MS &&
+          hotOf(plan).every((p) => !near(h.ms, p.ms)),
       )
       .map((h) => ({
         ms: h.ms,
@@ -693,24 +786,29 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
         paired: start?.place === 'both',
       })),
   ].sort((a, b) => a.ms - b.ms)
+  const free = letters.filter(
+    (k) => ![...ownStarts, ...asLeft, ...(movedAsIs ? [movedAsIs] : [])].some((h) => h.kind === k),
+  )
   // More hot cues than letters is only too many when Surco would add one: the DJ's own past H
   // stay as they are, with the letters he gave them, as rekordbox itself keeps them.
-  if (planned.length > letters.length)
+  if (planned.filter((w) => w.kind === undefined).length > free.length)
     return planned.every((p) => hot.some((h) => near(h.ms, p.ms)))
       ? manual()
       : { status: 'too-many', needed: planned.length }
+  const nextFree = free[Symbol.iterator]()
 
   const used = new Set<string>()
   const carried = new Set<string>()
   const placed: WantedCue[] = []
-  let nextLetter = 0
   const drawn: DrawnHotCue[] = planned.map((w) => {
     const moved =
       inSilence && !used.has(inSilence.id) && near(w.ms, firstBeat) ? inSilence : undefined
     const there = hot.find((h) => !used.has(h.id) && near(h.ms, w.ms))
     // A letter past the program's buttons is one the DJ gave in the program itself: it stays,
-    // and the plan letters the rest from A.
-    const kind = there && !letters.includes(there.kind) ? there.kind : letters[nextLetter++]
+    // and the plan letters the rest from A. A start kept as the DJ left it keeps its own.
+    const kind =
+      w.kind ??
+      (there && !letters.includes(there.kind) ? there.kind : (nextFree.next().value as number))
     const taken = there ?? moved
     if (taken) used.add(taken.id)
     const pair = moved && !there ? inSilencePair : undefined
@@ -720,6 +818,11 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
         ? { id: there.id, ms: there.ms, kind, color: w.color }
         : { id: moved?.id, ms: w.ms, kind, color: w.color },
     )
+    // Moved as it is, the cue takes its CALL along, since it may be the DJ's pair.
+    if (pair && movedAsIs) {
+      carried.add(pair.id)
+      placed.push({ id: pair.id, ms: w.ms, kind: 0, color: pair.color })
+    }
     if (
       w.paired &&
       slots.pairCalls &&

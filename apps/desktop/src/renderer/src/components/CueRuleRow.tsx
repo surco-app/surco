@@ -19,6 +19,7 @@ import {
   ROOM_GAP,
   RULE_BARS,
   repeatWhenOf,
+  withOptInsThatFit,
   withRepeatWhen,
 } from '../../../shared/cueFlows'
 import { hotCueColor } from '../../../shared/rekordboxCueColors'
@@ -463,7 +464,7 @@ export function CueRuleRow({
         FLOW_ORIGINS.map((o) => ({ value: o, label: tr(`settings.cueFlows.from.${o}`) })),
         rule.from,
         tr(`settings.cueFlows.from.${rule.from}`),
-        (from) => onChange({ ...rule, from }),
+        (from) => onChange(withOptInsThatFit({ ...rule, from })),
       )}
       {rule.bars > 0 && (
         <>
@@ -485,7 +486,11 @@ export function CueRuleRow({
         rule.bars,
         barsLabel(rule.bars),
         (bars) =>
-          onChange(fitWhenEach(bars === 0 ? { ...rule, bars, repeat: 1 } : { ...rule, bars })),
+          onChange(
+            withOptInsThatFit(
+              fitWhenEach(bars === 0 ? { ...rule, bars, repeat: 1 } : { ...rule, bars }),
+            ),
+          ),
       )}
       {rule.bars > 0 && (
         <>
@@ -532,7 +537,7 @@ export function CueRuleRow({
         FLOW_PLACES.map((p) => ({ value: p, label: tr(`settings.cueFlows.place.${p}`) })),
         rule.place,
         tr(`settings.cueFlows.place.${rule.place}`),
-        (place) => onChange({ ...rule, place }),
+        (place) => onChange(withOptInsThatFit({ ...rule, place })),
       )}
       {rule.place !== 'call' && (
         <>

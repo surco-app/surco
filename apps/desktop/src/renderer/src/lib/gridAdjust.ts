@@ -28,7 +28,7 @@ const TAIL_BEATS = 2
 // decimals stores every fit as something new, so this never matches there.
 const storedMs = (ms: number): number => Math.round(ms)
 
-const storesTheSame = (stored: number[], beats: number[]): boolean => {
+export const storesTheSame = (stored: number[], beats: number[]): boolean => {
   if (Math.abs(stored.length - beats.length) > TAIL_BEATS) return false
   const shared = Math.min(stored.length, beats.length)
   for (let i = 0; i < shared; i++) if (storedMs(beats[i]) !== stored[i]) return false
@@ -179,12 +179,15 @@ export async function judgeFitted(input: {
   const beats = gridBeats(grid, durationMs).map((b) => b.ms)
   const next = reduceDraft(draft, { type: 'fit-grid', grid, beats }, ctx)
   const from = new Map(draft.cues.map((c) => [c.key, c.ms]))
+  // A cue carried before the start of the track has no beat left to sit on: its first line fell
+  // before 0:00, and rekordbox refuses the save of a cue there. Told as a cue that would move,
+  // never handed out as an adjustment whose save then fails.
   const jumps = next.cues
     .map((c) => {
       const ms = from.get(c.key) ?? c.ms
-      return { ms: c.ms - ms, half: halfBeatAt(was, ms) }
+      return { ms: c.ms - ms, half: halfBeatAt(was, ms), gone: c.ms < 0 }
     })
-    .filter((j) => !(Math.abs(j.ms) <= j.half))
+    .filter((j) => j.gone || !(Math.abs(j.ms) <= j.half))
   if (jumps.length > 0) {
     if (otherTempo) return { kind: 'review', reason: { kind: 'tempo', heardBpm, programBpm } }
     const worst = jumps.reduce((a, b) => (Math.abs(b.ms) > Math.abs(a.ms) ? b : a))

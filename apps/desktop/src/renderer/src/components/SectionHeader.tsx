@@ -256,20 +256,29 @@ export function SectionHeader({
             </button>
           </h3>
           {statusAction && (
-            <>
+            <div
+              data-testid="section-header-status"
+              className="flex min-w-0 grow flex-nowrap items-center"
+            >
               {statusAction}
               {/* The rest of the row still folds the section for a pointer, as the one button
-              did before the state's own control split it; the keyboard has that button. */}
+              did before the state's own control split it; the keyboard has that button. It
+              shares the state's line, which never wraps: in the title's wrapping row a button
+              with no width of its own still dropped to a row of its own, 12 px high, whenever
+              the state filled the header, and pushed the cue section's wave down. The line
+              grows from the state's own width, not from nothing, so it still goes under the
+              title when it does not fit beside it. */}
               <button
                 type="button"
+                data-testid="section-header-fold"
                 tabIndex={-1}
                 aria-hidden="true"
                 onClick={toggle}
-                className="-my-1.5 -ml-3 flex min-w-0 flex-1 self-stretch py-1.5"
+                className="-my-1.5 flex min-w-0 flex-1 self-stretch py-1.5"
               >
                 {summaryNode}
               </button>
-            </>
+            </div>
           )}
         </div>
         <div className="flex min-h-6 shrink-0 items-center gap-x-3">

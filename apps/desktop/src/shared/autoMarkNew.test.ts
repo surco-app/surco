@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DropInput, DropProposal, DropTaste } from './autoCue'
 import { autoMarkNew, type NewTrackMarking } from './autoMarkNew'
-import { MIX_IN, normalizeCueFlows } from './cueFlows'
+import { MIX_IN, normalizeCueFlows, START_AND_END } from './cueFlows'
 import { ALL_SLOTS } from './cueRules'
 import { CUE_SLOTS } from './cueSlots'
 
@@ -51,6 +51,14 @@ describe('autoMarkNew', () => {
 it('leaves a new track as it came when its only break was heard before the sound starts', () => {
   dropProposals.mockReturnValue([{ ms: bar(1), sure: true, quietBars: 8 }])
   expect(autoMarkNew(marking({ read: { ...marking().read, soundFromMs: bar(2) } }))).toBeNull()
+})
+
+// rekordbox puts the outro at bar 148: the way out of Entrada y salida is there.
+it('gives a new track marked with Entrada y salida its way out where rekordbox’s outro starts', () => {
+  const phrases = [...PHRASES, { ms: bar(148), kind: 'outro' as const }]
+  const read = { ...marking().read, phrases }
+  const result = autoMarkNew(marking({ read, flowId: START_AND_END.id })) ?? []
+  expect(result.filter((c) => c.kind !== 0).map((c) => c.ms)).toContain(bar(148))
 })
 
 // rekordbox shows only the first 10 CALLs of a track, and the drop's own CALL is what keeps the

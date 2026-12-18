@@ -10,6 +10,7 @@ import {
   fitWhenEach,
   followsPoint,
   formatRepeatWhen,
+  isBundledFlow,
   keepLegacyFlow,
   MANUAL_CUE_FLOW,
   MIX_IN,
@@ -24,6 +25,8 @@ import {
   type RepeatWhen,
   repeatWhenOf,
   restoreDefaultFlow,
+  START_AND_DROP,
+  withOptInsThatFit,
   withRepeatWhen,
 } from './cueFlows'
 
@@ -56,7 +59,7 @@ describe('bundled flows', () => {
     })
   })
 
-  it('ships Mix in 64 first and as the default, one green cue 64 beats (16 bars) before the point and a CALL on it', () => {
+  it('ships Mix in 64, one green cue 64 beats (16 bars) before the point and a CALL on it', () => {
     expect(MIX_IN.rules).toEqual([
       {
         from: 'drop',
@@ -70,7 +73,20 @@ describe('bundled flows', () => {
     ])
     expect(MIX_IN.markPoint).toBe(true)
     expect(CALLS_ONLY.rules).toEqual([])
-    expect(BUNDLED_FLOWS.map((f) => f.id)).toEqual(['mix-in', 'mix-in-32', 'mix-in-3x64'])
+  })
+
+  // The picker lists them as they come, and fewer marks first reads as a ladder from the plainest.
+  it('ships eight flows ordered from the fewest marks to the most', () => {
+    expect(BUNDLED_FLOWS.map((f) => f.id)).toEqual([
+      'solo-drops',
+      'frases-rekordbox',
+      'mix-in-32',
+      'mix-in',
+      'despues-del-drop',
+      'entrada-y-drop',
+      'entrada-y-salida',
+      'mix-in-3x64',
+    ])
   })
 
   it('ships Mix in 64 ×3 last, the countdown the guide teaches: a blue, a green and a red hot cue with its CALL every 16 bars back from the point', () => {
@@ -94,12 +110,7 @@ describe('bundled flows', () => {
 
   it('gives Mix in 64 ×3 to a DJ who installed before it shipped, after the Mix in pair and ahead of their own flows', () => {
     const own: CueFlow = { ...MY_FLOW, name: 'Subidón' }
-    expect(normalizeCueFlows([MIX_IN, MIX_IN_32, own])).toEqual([
-      MIX_IN,
-      MIX_IN_32,
-      MIX_IN_3X64,
-      own,
-    ])
+    expect(normalizeCueFlows([MIX_IN, MIX_IN_32, own])).toEqual([...BUNDLED_FLOWS, own])
   })
 
   it('ships Mix in 32 right after it, the same cue 32 beats (8 bars) before the point', () => {
@@ -193,15 +204,13 @@ describe('phraseKindOf', () => {
 
 describe('normalizeCueFlows', () => {
   it('gives the bundled flow to a settings file written before flows existed', () => {
-    expect(normalizeCueFlows(undefined)).toEqual([MIX_IN, MIX_IN_32, MIX_IN_3X64])
+    expect(normalizeCueFlows(undefined)).toEqual(BUNDLED_FLOWS)
   })
 
   it('puts the default flow back when a synced file lost it, because the app falls back to it', () => {
     const mine: CueFlow = { id: 'x', name: 'Solo 64', markPoint: true, rules: [] }
     expect(normalizeCueFlows([mine]).map((f) => f.id)).toEqual([
-      'mix-in',
-      'mix-in-32',
-      'mix-in-3x64',
+      ...BUNDLED_FLOWS.map((f) => f.id),
       'x',
     ])
   })
@@ -209,13 +218,16 @@ describe('normalizeCueFlows', () => {
   it('lists the bundled flows first, as stored, and the flows of the DJ after them in their order', () => {
     const mine: CueFlow = { id: 'x', name: 'Subidón', markPoint: true, rules: [] }
     const edited: CueFlow = { ...MIX_IN_32, name: 'Corta' }
-    expect(normalizeCueFlows([mine, edited, MIX_IN])).toEqual([MIX_IN, edited, MIX_IN_3X64, mine])
+    expect(normalizeCueFlows([mine, edited, MIX_IN])).toEqual([
+      ...BUNDLED_FLOWS.map((f) => (f.id === edited.id ? edited : f)),
+      mine,
+    ])
   })
 
   it('keeps the Mi flujo and Solo CALL an earlier Surco stored, edits included, as flows of the DJ', () => {
     const edited: CueFlow = { ...MY_FLOW, rules: [{ ...MY_FLOW.rules[0], bars: 8 }] }
     const flows = normalizeCueFlows([MIX_IN, edited, ONE_AT_32, CALLS_ONLY])
-    expect(flows).toEqual([MIX_IN, MIX_IN_32, MIX_IN_3X64, edited, ONE_AT_32, CALLS_ONLY])
+    expect(flows).toEqual([...BUNDLED_FLOWS, edited, ONE_AT_32, CALLS_ONLY])
   })
 
   it('drops a broken rule and keeps the good ones, so a hand-edited file never crashes the engine', () => {
@@ -272,9 +284,91 @@ describe('normalizeCueFlows', () => {
     expect(flows.find((f) => f.id === 'x')?.rules).toEqual([{ ...base, when: 'room', gap: 8 }])
   })
 
+  // Settings store the shipped flows whole, so a field a shipped rule opts into must come back
+  // from the file exactly as written, or the flow would place other cues after a restart.
+  it('reads every shipped flow back exactly as it was written', () => {
+    expect(JSON.stringify(normalizeCueFlows(JSON.parse(JSON.stringify(BUNDLED_FLOWS))))).toBe(
+      JSON.stringify(BUNDLED_FLOWS),
+    )
+  })
+
+  it('keeps a phrase rule that counts a run of phrases once only when it says so with true', () => {
+    const base = { ...ONE_AT_32.rules[0], from: 'outro' }
+    const flows = normalizeCueFlows([
+      {
+        id: 'x',
+        name: 'A',
+        rules: [
+          { ...base, lastRun: true },
+          { ...base, lastRun: 1 },
+        ],
+      },
+    ])
+    expect(flows.find((f) => f.id === 'x')?.rules).toEqual([{ ...base, lastRun: true }, base])
+  })
+
+  it('keeps a start rule that takes a cue already there as it is only when it says so with true', () => {
+    const base = { ...ONE_AT_32.rules[0], from: 'first-beat', bars: 0 }
+    const flows = normalizeCueFlows([
+      {
+        id: 'x',
+        name: 'A',
+        rules: [
+          { ...base, keepsCue: true },
+          { ...base, keepsCue: false },
+        ],
+      },
+    ])
+    expect(flows.find((f) => f.id === 'x')?.rules).toEqual([{ ...base, keepsCue: true }, base])
+  })
+
+  // An older Surco on the same synced folder writes the shipped flows back without the fields it
+  // does not know, and stored flows win over shipped ones: read as stored, they would run here
+  // without their guards.
+  it('reads a shipped flow an older Surco saved without its opt-in fields as the shipped one', () => {
+    const NEW = [
+      'solo-drops',
+      'frases-rekordbox',
+      'despues-del-drop',
+      'entrada-y-drop',
+      'entrada-y-salida',
+    ]
+    const shipped = BUNDLED_FLOWS.filter((f) => NEW.includes(f.id))
+    const stripped = shipped.map((f) => ({
+      ...f,
+      rules: f.rules.map(({ inMusic, lastRun, pastFirstBar, keepsCue, ...r }) => r),
+    }))
+    const read = normalizeCueFlows(JSON.parse(JSON.stringify(stripped)))
+    expect(read.filter((f) => NEW.includes(f.id))).toEqual(shipped)
+  })
+
+  it('leaves a shipped flow the DJ edited as it was stored', () => {
+    const shipped = BUNDLED_FLOWS.find((f) => f.id === 'despues-del-drop') as CueFlow
+    const edited = {
+      ...shipped,
+      rules: shipped.rules.map(({ inMusic, pastFirstBar, ...r }) => ({ ...r, bars: 8 })),
+    }
+    expect(normalizeCueFlows([edited]).find((f) => f.id === shipped.id)).toEqual(edited)
+  })
+
+  it('keeps a rule that stays inside the music only when it says so with true', () => {
+    const base = ONE_AT_32.rules[0]
+    const flows = normalizeCueFlows([
+      {
+        id: 'x',
+        name: 'A',
+        rules: [
+          { ...base, inMusic: true },
+          { ...base, inMusic: 'yes' },
+        ],
+      },
+    ])
+    expect(flows.find((f) => f.id === 'x')?.rules).toEqual([{ ...base, inMusic: true }, base])
+  })
+
   it('adds no gap to the rules of other conditions, so flows saved before compare equal to the bundled ones', () => {
     const flows = normalizeCueFlows([{ ...MIX_IN, rules: [{ ...MIX_IN.rules[0], gap: 8 }] }])
-    expect(flows[0]).toEqual(MIX_IN)
+    expect(flows.find((f) => f.id === MIX_IN.id)).toEqual(MIX_IN)
   })
 
   it('keeps a rule with a condition from a newer Surco aside instead of dropping it, so saving here never deletes it there', () => {
@@ -460,10 +554,7 @@ describe('normalizeCueFlows', () => {
       { id: 'a', name: '', markPoint: false, rules: [] },
       { id: 'b', name: '', markPoint: 'no', rules: [] },
     ])
-    expect(flows.filter((f) => !f.id.startsWith('mix-in')).map((f) => f.markPoint)).toEqual([
-      false,
-      true,
-    ])
+    expect(flows.filter((f) => !isBundledFlow(f.id)).map((f) => f.markPoint)).toEqual([false, true])
   })
 
   it('drops a flow whose id is the Manual mode, so Manual never stands for a flow', () => {
@@ -471,7 +562,7 @@ describe('normalizeCueFlows', () => {
       MIX_IN,
       { id: MANUAL_CUE_FLOW, name: 'Mía', markPoint: true, rules: [] },
     ])
-    expect(flows.map((f) => f.id)).toEqual(['mix-in', 'mix-in-32', 'mix-in-3x64'])
+    expect(flows.map((f) => f.id)).toEqual(BUNDLED_FLOWS.map((f) => f.id))
   })
 })
 
@@ -504,7 +595,22 @@ describe('activeCueFlow', () => {
 
   it('falls back to the default flow when the chosen flow was deleted on another Mac', () => {
     expect(activeCueFlow({ cueFlows: BUNDLED_FLOWS, activeCueFlow: 'gone' })).toEqual(MIX_IN)
-    expect(activeCueFlow({})).toEqual(MIX_IN)
+  })
+
+  it('starts settings that name no flow and hold none of the DJ on Entrada y drop, the flow of a new install', () => {
+    expect(activeCueFlow({})).toEqual(START_AND_DROP)
+    expect(activeCueFlow({ cueFlows: BUNDLED_FLOWS })).toBe(START_AND_DROP)
+  })
+
+  // Before Entrada y drop shipped, settings that named no flow ran Mix in 64: a DJ who made or
+  // learned a flow has used Surco, and the flow that marked their tracks stays.
+  it('keeps Mix in 64 for settings that name no flow but hold a flow of the DJ', () => {
+    const learned: CueFlow = { id: 'learned', name: 'Como marco', markPoint: true, rules: [] }
+    expect(activeCueFlow({ cueFlows: [...BUNDLED_FLOWS, learned] })).toBe(MIX_IN)
+  })
+
+  it('keeps the Mi flujo an earlier Surco stored for settings that name no flow', () => {
+    expect(activeCueFlow({ cueFlows: [...BUNDLED_FLOWS, MY_FLOW] })).toBe(MY_FLOW)
   })
 
   it('runs the default flow for main while the editor is in Manual, since completing on close is its own switch', () => {
@@ -523,13 +629,14 @@ describe('bundled flows stay pristine', () => {
   const pristine = structuredClone(BUNDLED_FLOWS)
 
   it('hands out copies from normalizeCueFlows so editing a flow never corrupts the defaults', () => {
+    const at = BUNDLED_FLOWS.indexOf(MIX_IN)
     const fromEmpty = normalizeCueFlows(undefined)
-    fromEmpty[0].rules[0].bars = 99
-    fromEmpty[0].rules.pop()
+    fromEmpty[at].rules[0].bars = 99
+    fromEmpty[at].rules.pop()
     const withoutDefault = normalizeCueFlows([{ id: 'x', name: 'A', rules: [] }])
-    withoutDefault[0].rules[0].bars = 99
+    withoutDefault[at].rules[0].bars = 99
     expect(BUNDLED_FLOWS).toEqual(pristine)
-    expect(MIX_IN).toEqual(pristine[0])
+    expect(MIX_IN).toEqual(pristine[at])
   })
 
   it('hands out copies from restoreDefaultFlow and activeCueFlow', () => {
@@ -690,5 +797,14 @@ describe('the conditions a repetition has in a rule', () => {
       repeat: 1,
       whenEach: ['before:32'],
     })
+  })
+})
+
+// Every opt-in a shipped rule carries is one that fits it, so the rule an edit hands on is the
+// rule as shipped wherever the edit leaves it as it was, and no shipped flow marks otherwise.
+describe('the opt-ins a rule keeps through an edit', () => {
+  it('keeps every shipped rule exactly as it ships', () => {
+    for (const f of BUNDLED_FLOWS)
+      for (const r of f.rules) expect(withOptInsThatFit(r), f.id).toEqual(r)
   })
 })

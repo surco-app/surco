@@ -120,7 +120,6 @@ import type { CueActions } from '../lib/commands'
 import { mapWithConcurrency } from '../lib/concurrency'
 import { type DetailSource, detailSourceOf } from '../lib/cueDetail'
 import { forgetStaleDrafts } from '../lib/cueDrafts'
-import { flowName } from '../lib/cueFlowName'
 import { type CueKey, cueKeyAction } from '../lib/cueKeys'
 import {
   adjacentCall,
@@ -138,22 +137,25 @@ import {
 import { CUE_PROGRAMS, cueProgramOf, programsOfSave, storedBy } from '../lib/cuePrograms'
 import { expectCueSave, forgetCueSave, onCueSaveEchoed } from '../lib/cueSaveEcho'
 import {
-  autoFittedGrid,
   autoMarkAnswered,
   autoMarkOf,
+  autoToldOn,
   cueDraftKey,
   cueSessionGeneration,
   draftsToSave,
   forgetAutoMark,
   forgetDraft,
   forgetDrafts,
-  keepAutoFittedGrid,
+  type GridReplaced,
   keepAutoGridPressed,
   keepAutoMark,
   keepAutoMarkAnswered,
+  keepAutoSaveTried,
+  keepAutoTold,
   keepCueSaveRefused,
   keepDraft,
   keepPlayhead,
+  keepQueueRefused,
   keepSavingAll,
   keptAutoGridPressed,
   keptDraftKey,
@@ -167,6 +169,7 @@ import {
   unsavedCueTracks,
   useCueFocus,
   useCueSaveRefused,
+  useQueueRefused,
   useSavingAll,
   useUnsavedCueTracks,
 } from '../lib/cueSession'
@@ -182,12 +185,20 @@ import {
   takeHeldFocus,
 } from '../lib/focusHold'
 import { forgetGridReviews } from '../lib/forgetGridReviews'
-import { type GridAdjustResult, judgeAuto, leftForTempo, splitsOneTempo } from '../lib/gridAdjust'
+import {
+  type GridAdjustResult,
+  judgeAuto,
+  leftForTempo,
+  splitsOneTempo,
+  storesTheSame,
+  worstMsOf,
+} from '../lib/gridAdjust'
 import { gridAsideReason } from '../lib/gridAsideReason'
 import { auditCheckOf } from '../lib/gridAuditCheck'
 import { gridRefIn } from '../lib/gridCollection'
 import { nextGridGesture, pendingShiftMs, springStep } from '../lib/gridDrag'
 import { gridGate } from '../lib/gridGate'
+import { gridMoveMs, gridResultView } from '../lib/gridResultView'
 import {
   isAdjusted,
   leftAnew,
@@ -215,7 +226,7 @@ import { claimKeys } from '../lib/spaceClaim'
 import { replacedEntryOf, savedReviews, shiftShownIn } from '../lib/toReview'
 import { AnalysisShiftNotice, type AnalysisShiftState } from './AnalysisShiftNotice'
 import { CueDeck, CueMoves, CuePlayButton, DeckDivider } from './CueDeck'
-import { AutoSaid, type AutoSaidState, AutoWorking, CueGridControls } from './CueGridControls'
+import { CueGridControls } from './CueGridControls'
 import { CueGridStrip } from './CueGridStrip'
 import { CueOffGridBar } from './CueOffGridBar'
 import { CuePalette } from './CuePalette'
@@ -223,6 +234,9 @@ import { CuePhraseBand } from './CuePhraseBand'
 import { CuesSkeleton, STRIP_ROW_HEIGHT } from './CuesSkeleton'
 import { CueWave } from './CueWave'
 import { CueWaveDetail, CueZoom } from './CueWaveDetail'
+import { flowOption } from './FlowRow'
+import { AUTO_BOX, FLOW_LINE, FLOW_PICKER_ROOM, flowPair, flowPickerWhole } from './flowPickerRoom'
+import { GridFitControl } from './GridFitControl'
 import { GridReviewNotice } from './GridReviewNotice'
 import { ReplacedNotice, ReplacedPill, ReplacedReason } from './ReplacedPill'
 import { ReviewedButton } from './ReplacedReview'
@@ -728,6 +742,21 @@ export function AtHead<T>({
   return <>{children(at)}</>
 }
 
+// What a grid read back may differ by from the beats written and still be them: the half
+// millisecond rekordbox's rounding allows. Traktor keeps the tempo to six decimals and the
+// first downbeat to the microsecond, Engine each beat in samples. The written beats before
+// the first held one are the fit's first line before 0:00, which neither keeps.
+const READ_BACK_MS = 0.5
+const READ_BACK_TAIL_BEATS = 2
+function holdsTheBeats(held: number[], beats: number[]): boolean {
+  if (held.length === 0) return false
+  const laid = beats.filter((ms) => ms > held[0] - READ_BACK_MS)
+  return (
+    Math.abs(held.length - laid.length) <= READ_BACK_TAIL_BEATS &&
+    held.every((ms, i) => i >= laid.length || Math.abs(laid[i] - ms) <= READ_BACK_MS)
+  )
+}
+
 function Editing({
   read,
   queued,
@@ -888,6 +917,7 @@ function Editing({
       strong: read.strong,
       phrases: read.phrases,
       soundFromMs: read.soundFromMs,
+      soundToMs: read.soundToMs,
       flows,
       lettersByTime: settings.cueLettersByTime,
       slots: cueProgramOf(cue.contentId).slots,
@@ -1098,20 +1128,18 @@ function Editing({
     setPinned({ grid: next, pins: [...pins, at].sort((a, b) => a - b) })
   }
   const fitGridTo = (next: EditableGrid) => {
-    keepAutoFittedGrid(cue.contentId, next)
     dispatch({
       type: 'fit-grid',
       grid: next,
       beats: gridBeats(next, read.durationMs).map((b) => b.ms),
     })
   }
-  // The DJ fits the grid before marking cues or CALLs, so Auto asks to come first until the
-  // grid is the one it left. Not on a grid the check reads on the kicks: pressed there it
-  // leaves the grid as it is, and a button that asks for a press that does nothing is wrong.
-  const readsFine = gridCheck?.kind === 'measured' && !needsFix
-  const asksForAuto =
-    needsFix ||
-    (gridFit !== null && !readsFine && !sameGrid(state.grid, autoFittedGrid(cue.contentId) ?? null))
+  // Cuadrar asks to be pressed only where the check taken on opening says what is wrong with the
+  // grid, and its slot says it: how many ms off the beats, or another tempo, which it hears with
+  // no figure. A grid the check could not measure lit it with nothing beside it, and the press
+  // answered there were no beats to measure; one on another tempo has real work for a press.
+  const off = needsFix ? (gridCheck?.kind === 'tempo' ? 'tempo' : worstMsOf(gridCheck)) : null
+  const asksForAuto = off !== null
   const [menu, setMenu] = useState<{ ms: number; x: number; y: number } | null>(null)
   const [markMenu, setMarkMenu] = useState<{
     key: string
@@ -1390,6 +1418,10 @@ function Editing({
     const beats = fit ? gridBeats(to, read.durationMs).map((b) => b.ms) : undefined
     setFitThenAccept(null)
     keepAutoMarkAnswered(cue.contentId)
+    // Placed on a fitted grid, the cues join the fit's own step, as one undo takes both back.
+    if (acceptTold.current && autoSaid?.result === acceptTold.current)
+      setAutoSaid({ ...autoSaid, placedAt: state.past.length + (fit ? 0 : 1) })
+    acceptTold.current = null
     dispatch(
       batchOf(
         ms.map((at) => carriedMs(from, to, at, beats)),
@@ -1403,6 +1435,8 @@ function Editing({
   // in between runs the Accept of the last render, which knew of no judgement under way.
   const acceptingRef = useRef(false)
   const [accepting, setAccepting] = useState(false)
+  // What the judgement of the press told, until the cues it placed are in the draft.
+  const acceptTold = useRef<GridAdjustResult | null>(null)
   const settleAccept = () => {
     if (!acceptingRef.current) return
     acceptingRef.current = false
@@ -1444,7 +1478,13 @@ function Editing({
         return
       }
       const left = leftForTempo(landed, fitted, gridFit.bpm)
-      if (left) setAutoSaid({ contentId: cue.contentId, grid: landed, result: left })
+      if (left)
+        setAutoSaid({
+          contentId: cue.contentId,
+          grid: landed,
+          result: left,
+          placedAt: state.past.length + 1,
+        })
     }
     // A jump in flight unpresses the toggle as it starts, so the toggle is pressed here only if
     // the DJ pressed it again mid jump: the suggestions go onto the grid the jump lands on, with
@@ -1510,6 +1550,7 @@ function Editing({
     setAccepting(true)
     setJudgedAccept(pressed)
     const verdict = await judgeOnScreen(was, fitted, heardBpm)
+    acceptTold.current = verdict
     setJudgedAccept(null)
     // Left to throw, placing would leave Accept busy for good.
     try {
@@ -1534,6 +1575,9 @@ function Editing({
           settleAccept()
           return
         }
+        // Squared as a press of Cuadrar squares it, and told beside Cuadrar the same way. Nothing
+        // is drawn under it: the DJ asked for marks, not for the grid.
+        setAutoSaid({ contentId: fittedOn, grid: fitted, result: verdict })
         fitGridTo(fitted)
         setFitThenAccept({ from: now, to: fitted, ms, fit: true })
         return
@@ -1610,6 +1654,7 @@ function Editing({
   const editorRef = useRef<HTMLFieldSetElement>(null)
   const keysId = useId()
   const focusEditor = useCallback(() => editorRef.current?.focus(), [])
+  const flowNameRef = useRef<HTMLSpanElement>(null)
   // The editor column is rebuilt for every track, so an editor that leaves with the focus hands
   // it to the one mounted next: Space keeps playing the cue preview, not the mini-player.
   // Leaving is read before the node is gone. Taking waits for the column to place its scroll,
@@ -1712,7 +1757,7 @@ function Editing({
     ctx,
     gridPressed,
   ])
-  // Back as opened, the draft is forgotten and with it Fit the grid too as the DJ left it, so the
+  // Back as opened, the draft is forgotten and with it Align the grid too as the DJ left it, so the
   // editor mounted anew starts pressed: pressed again here, folding it does not change Return.
   useEffect(() => {
     if (unchanged) setGridPressed(true)
@@ -2043,6 +2088,24 @@ function Editing({
   // A save the program turned down for this track, Save all's included, told whenever the
   // track is opened until its draft is saved or discarded.
   const refusedKept = useCueSaveRefused(cue.contentId)
+  // The library queue keeps a save it could not write (the collection read-only, its backup
+  // failed) and tells the window, while the track reads as saved since its save waits there.
+  // Not saved for as long as that save still waits; a new save starts over.
+  const queueRefused = useQueueRefused(cue.contentId)
+  // The queue tells every window, whatever tracks it held: only a track with a save waiting
+  // there had it turned down. Read off the cache, which the save refreshed before the queue ran.
+  useEffect(() => {
+    const waits = () =>
+      (queryClient.getQueryData<QueuedCues | null>(queuedCuesQuery(cue.contentId).queryKey) ??
+        null) !== null
+    return window.api.dj.onCueQueueApplied(programOf(cue.contentId), (applied) => {
+      if ('refused' in applied) {
+        if (waits()) keepQueueRefused(cue.contentId, true, cue.path)
+      } else if (applied.cues?.includes(cue.path)) keepQueueRefused(cue.contentId, false)
+      else if (applied.rest && waits()) keepQueueRefused(cue.contentId, true, cue.path)
+    })
+  }, [cue.contentId, cue.path, queryClient])
+  const queueRefusedHere = queueRefused && queued !== null
   const { review } = useReviewReplaced()
   // A save mid jump lands it first, so what follows the save takes the landed draft and not
   // the one this render still holds.
@@ -2053,6 +2116,11 @@ function Editing({
   ): Promise<boolean> => {
     await handingOver
     onSaveTried()
+    keepQueueRefused(cue.contentId, false)
+    keepAutoSaveTried(asked)
+    const tried = autoToldOn(cue.contentId)
+    if (tried && asked.some((r) => r.contentId === cue.contentId))
+      keepSaid({ contentId: cue.contentId, ...tried })
     // A grid the DJ moved, on a track he answers with this save, is his review of it. Not a
     // grid Auto saved by itself, nor a twin's, whose grid nobody looked at.
     const keptNow = new Map(keptDrafts().map((d) => [d.contentId, d.draft]))
@@ -2086,6 +2154,11 @@ function Editing({
       }),
     )
     forgetDrafts(reqs.map((r) => r.contentId))
+    // The editor opens again on what was saved, with no undo left to take Auto mark's press
+    // back, so what that press said stays for as long as the grid saved is the one it squared.
+    const told = autoToldOn(cue.contentId)
+    if (told?.placedAt !== undefined && reqs.some((r) => r.contentId === cue.contentId))
+      keepAutoTold(cue.contentId, { ...told, placedAt: undefined })
     // A saved track is the DJ's answer for it, even emptied: the save opens the editor again on
     // a track with no cues, and suggestions arriving then would undo what they just decided.
     // Not so a grid Auto saved by itself: the DJ decided nothing about the cues there.
@@ -2269,25 +2342,86 @@ function Editing({
   // when nothing else waits to be saved on the track and its old grid was measured on the kicks.
   const latest = useRef(state)
   latest.current = state
-  const [autoSaid, setAutoSaid] = useState<{
+  const [autoSaid, keepSaid] = useState(() => {
+    const told = autoToldOn(cue.contentId)
+    return told ? { contentId: cue.contentId, ...told } : null
+  })
+  const setAutoSaid = (told: {
     contentId: string
     grid: EditableGrid
     result: GridAdjustResult
-  } | null>(null)
+    before?: GridReplaced
+    placedAt?: number
+    cuesMs?: number[]
+    tried?: boolean
+  }) => {
+    keepAutoTold(told.contentId, {
+      grid: told.grid,
+      result: told.result,
+      before: told.before,
+      placedAt: told.placedAt,
+      cuesMs: told.cuesMs,
+      tried: told.tried,
+    })
+    keepSaid(told)
+  }
   // Said of the grid it judged: once the track or the grid changes it is about nothing on screen.
+  // Told by value, as the grid the editor opens on after a save is that grid read back. rekordbox
+  // keeps each beat as a whole millisecond, so what it read back is the grid judged when it
+  // stores the very beats that grid rounds to, as the judgement weighs a save. Traktor and Engine
+  // keep the beats from the first one in the track and read the grid from the first downbeat
+  // they hold, which is another anchor whenever the fit's lies before 0:00 or past the first bar.
+  const readBackOf = (told: EditableGrid) => {
+    if (!sameGrid(state.grid, programGrid)) return false
+    const beats = gridBeats(told, read.durationMs).map((b) => b.ms)
+    return rekordboxGrid ? storesTheSame(programBeats, beats) : holdsTheBeats(programBeats, beats)
+  }
   const said =
-    autoSaid?.contentId === cue.contentId && autoSaid.grid === state.grid ? autoSaid.result : null
-  const fitSaid: AutoSaidState | null =
-    said === null || said.kind === 'adjusted'
-      ? null
-      : said.kind === 'review'
-        ? {
-            tone: 'aside',
-            label: gridAsideReason(tr, i18n.language, cue.contentId, said.reason),
-          }
-        : said.kind === 'unmeasured'
-          ? { tone: 'unmeasured', label: tr('editor.cues.gridBatch.unmeasured') }
-          : { tone: 'on', label: tr('editor.cues.gridBatch.on') }
+    autoSaid?.contentId === cue.contentId &&
+    (sameGrid(autoSaid.grid, state.grid) || readBackOf(autoSaid.grid)) &&
+    !(autoSaid.placedAt !== undefined && state.past.length < autoSaid.placedAt) &&
+    (autoSaid.cuesMs ?? []).every((ms) => state.cues.some((c) => c.ms === ms))
+      ? autoSaid.result
+      : null
+  // A press on this very grid already said a press does nothing here, so the light that asks for
+  // one would promise what the next press cannot keep. Another grid is another question. A split
+  // is not one of these: Accept tells it of the grid as it was, and a press of Cuadrar lays it.
+  const pressedForNothing =
+    said?.kind === 'fine' ||
+    said?.kind === 'unmeasured' ||
+    (said?.kind === 'review' && said.reason.kind !== 'split')
+  const litForAuto = asksForAuto && !pressedForNothing
+  const saveFailedSays =
+    saveFailed || saveRefused || refusedKept || queueRefusedHere
+      ? tr(copyOf(cue.contentId).saveFailed)
+      : null
+  // Only a save of the squared grid that did not go through: a failed save of the cues before
+  // the press is about a grid nobody tried to save, which stays squared on screen.
+  const unsavedSays = autoSaid?.tried ? saveFailedSays : null
+  // The program answers the save after the press was told as adjusted, so the slot turning to
+  // «not saved» is news of its own for the live region. Opened already so, it is not.
+  const unsavedShown = said?.kind === 'adjusted' && unsavedSays !== null
+  // The save of the grid a press adjusted is part of the press: until it comes back the button
+  // is at work as its slot is, and a second press would judge the grid it has just laid.
+  const fitSaving = saving && said?.kind === 'adjusted'
+  const unsavedBefore = useRef(unsavedShown)
+  useEffect(() => {
+    if (unsavedShown && !unsavedBefore.current) setPressesAnswered((n) => n + 1)
+    unsavedBefore.current = unsavedShown
+  }, [unsavedShown])
+  // What Cuadrar says beside it. How far off the beats the grid reads is the check already
+  // taken on opening the track, so it is told before any press without measuring anything more.
+  const gridViewWhile = (measuringNow: boolean) =>
+    gridResultView(tr, i18n.language, cue.contentId, {
+      result: said,
+      // The tick says the grid is in the program, so it waits for the save to come back taken.
+      measuring: measuringNow || fitSaving,
+      otherAudio,
+      gate,
+      noKicks,
+      off,
+      saveFailed: unsavedSays,
+    })
   // The judgement waits for a fresh reading of the grid, so the button shows it is working and
   // a second press meanwhile starts no second judgement. The verdict comes back only while the
   // grid and cues on screen are still the ones judged: what the DJ did while Surco measured is
@@ -2298,6 +2432,9 @@ function Editing({
   // flashed over the label on every press. It shows after the wait Play's spinner takes; the
   // ref above still turns a second press away at once.
   const [judgingShown, setJudgingShown] = useState(false)
+  // The presses of Cuadrar that came back with a verdict, for its live region to say each once.
+  // Counted beside what it says, in the same render, so the region reads the press's verdict.
+  const [pressesAnswered, setPressesAnswered] = useState(0)
   useEffect(() => {
     if (!judging) {
       setJudgingShown(false)
@@ -2310,6 +2447,7 @@ function Editing({
     was: EditableGrid,
     next: EditableGrid,
     heardBpm: number,
+    pressed = false,
   ): Promise<GridAdjustResult | null> => {
     const pressedOn = state
     const fittedOn = cue.contentId
@@ -2338,10 +2476,15 @@ function Editing({
       )
         return null
       if (verdict.kind === 'adjusted') return verdict
-      // Still the grid Auto left, or the button would go on asking for a press that changes
-      // nothing.
-      keepAutoFittedGrid(fittedOn, was)
-      setAutoSaid({ contentId: fittedOn, grid: was, result: verdict })
+      setAutoSaid({
+        contentId: fittedOn,
+        grid: was,
+        result: verdict,
+        ...(verdict.kind === 'review' && verdict.reason.kind === 'cueJump'
+          ? { cuesMs: pressedOn.cues.map((c) => c.ms) }
+          : {}),
+      })
+      if (pressed) setPressesAnswered((n) => n + 1)
       return verdict
     } catch (error) {
       window.api.logError(String(error))
@@ -2359,12 +2502,19 @@ function Editing({
   )
   const autoFit = async (next: EditableGrid) => {
     const was = state.grid
-    if (!was || !gridFit || judgingRef.current) return
+    if (!was || !gridFit || judgingRef.current || savingRef.current) return
     const aloneAtPress = aloneNow.current()
     const fittedOn = cue.contentId
     const adjustedBefore = gridReview && isAdjusted(gridReview) ? gridReview : null
-    const verdict = await judgeOnScreen(was, next, gridFit.bpm)
+    // As the editor draws it at the press, so a save's read back changes none of its lines.
+    const drawnAtPress = grid
+    const verdict = await judgeOnScreen(was, next, gridFit.bpm, true)
     if (verdict?.kind !== 'adjusted') return
+    const before = {
+      grid: was,
+      beats: drawnAtPress,
+      moveMs: gridMoveMs(was, next, read.durationMs),
+    }
     // Suggestions or a save that came while Surco measured are work in hand by now as much.
     const alone = aloneAtPress && aloneNow.current()
     // Drawn at once, so the save below writes the draft on screen and not one a render behind.
@@ -2374,9 +2524,12 @@ function Editing({
     })
     // The DJ sees the split over the wave and saves it himself, or not.
     if (splitsOneTempo(was, next)) {
-      setAutoSaid({ contentId: fittedOn, grid: next, result: SPLIT })
+      setAutoSaid({ contentId: fittedOn, grid: next, result: SPLIT, before })
+      setPressesAnswered((n) => n + 1)
       return
     }
+    setAutoSaid({ contentId: fittedOn, grid: next, result: verdict, before })
+    setPressesAnswered((n) => n + 1)
     if (!alone || verdict.beforeMs === null) return
     // Only the draft that was judged is saved unasked, cues and all.
     const shown = latest.current
@@ -2458,6 +2611,10 @@ function Editing({
     setSaveFailed(put === null || put.failed)
     setGridNotBack(put !== null && put.skipped.length > 0)
   }
+  // What Cuadrar's slot says in this layout, so the notice leaves out what it would say again.
+  const slotSays = gridViewWhile(
+    maximized ? measuringFit || judgingShown : fitPending || measuringFit || judgingShown,
+  ).sentence
   // The analysis is of this recording but sits a few frames off the file, edited since. The DJ
   // keeps editing and saving by ear; the notice says by how much and offers to relocate. The
   // measure decodes the file, so it is asked only of such a track, once per file and analysis.
@@ -2534,6 +2691,8 @@ function Editing({
       entry={{ contentId: cue.contentId, at: 0, state: OTHER_AUDIO_ASIDE }}
       busy={saving}
       notBack={gridNotBack}
+      told
+      folded={!maximized}
       canGoBack={otherAudioBack !== undefined}
       onBack={() => {
         focusEditor()
@@ -2547,6 +2706,13 @@ function Editing({
         entry={gridReview}
         busy={saving}
         notBack={gridNotBack}
+        // The slot's sentence for a press's verdict is this line for the same reason, so they
+        // match only with the same figures too: a newer figure beside it leaves the batch's own.
+        told={
+          gridReview.state.kind === 'aside' &&
+          gridAsideReason(tr, i18n.language, cue.contentId, gridReview.state.reason) === slotSays
+        }
+        folded={!maximized}
         onBack={() => {
           focusEditor()
           void putReviewedGridBack()
@@ -2668,10 +2834,13 @@ function Editing({
   const saveMenu = useSplitMenu()
   const discardable = !unchanged || queued !== null
   const severalUnsaved = unsavedTracks > 1
-  const flowOptions = [
-    ...flows.map((f) => ({ value: f.id, label: flowName(f, tr) })),
-    { value: MANUAL_CUE_FLOW, label: tr('editor.cues.manualMode'), divided: true },
-  ]
+  const flowOptions = useMemo(
+    () => [
+      ...flows.map((f) => flowOption(f, tr, 'cues-flow', ctx.slots)),
+      { value: MANUAL_CUE_FLOW, label: tr('editor.cues.manualMode'), divided: true },
+    ],
+    [flows, tr, ctx.slots],
+  )
   const discardButton =
     discardable &&
     (maximized ? (
@@ -2910,6 +3079,10 @@ function Editing({
       </svg>
     </button>
   )
+  // Accept and remove-all share Auto mark's box with the count. Accept can be undone with ⌘Z
+  // and remove-all cannot, so accept comes first and is the larger target, keeping its fill as
+  // the answer Return gives; remove-all follows, smaller and dim. Removing one at a time is the
+  // larger ✕ on each suggestion's own label on the wave.
   const autoAccept = (
     <button
       type="button"
@@ -2921,7 +3094,9 @@ function Editing({
         acceptProposals()
         focusEditor()
       }}
-      className="press relative flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-[var(--color-accent)] px-2.5 font-semibold text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] aria-disabled:cursor-default aria-disabled:opacity-40 aria-disabled:hover:bg-[var(--color-accent)]"
+      className={`press relative flex shrink-0 items-center justify-center rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] aria-disabled:cursor-default aria-disabled:opacity-40 aria-disabled:hover:bg-[var(--color-accent)] ${
+        maximized ? 'h-8 w-8' : 'h-6 w-6'
+      }`}
     >
       <Tooltip
         label={otherAudio && gridOff ? gridOff : acceptLabel}
@@ -2937,8 +3112,9 @@ function Editing({
       <span
         data-testid="cues-auto-accept-label"
         style={accepting || lengthPending ? { visibility: 'hidden' } : undefined}
+        className="flex"
       >
-        {tr('editor.cues.auto.acceptOne')}
+        <Check className="h-3 w-3" strokeWidth={3} aria-hidden="true" />
       </span>
     </button>
   )
@@ -2947,67 +3123,63 @@ function Editing({
     setProposed(null)
     focusEditor()
   }
-  const reviewBar = proposals.length > 0 && (
-    <div
-      data-testid="cues-auto-review"
-      className="mb-2 flex items-center justify-between gap-3 rounded-lg border border-[var(--color-accent)]/35 bg-[var(--color-accent)]/10 px-3 py-1.5 text-xs"
+  const autoDiscard = (
+    <button
+      type="button"
+      data-testid="cues-auto-discard"
+      aria-label={discardLabel}
+      onClick={discardProposals}
+      className={`press flex shrink-0 items-center justify-center text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg ${
+        maximized ? 'h-7 w-7 rounded-lg' : 'h-5 w-5 rounded-md'
+      }`}
     >
-      <span className="flex min-w-0 items-center gap-3">
-        <span className="shrink-0 whitespace-nowrap font-semibold text-fg">
-          {tr('editor.cues.auto.count', { count: proposals.length })}
-        </span>
-        {confidence && <span className="truncate text-fg-dim">{confidence}</span>}
-        {autoGridToggle}
-      </span>
-      <span className="flex shrink-0 items-center gap-3">
-        {autoAccept}
-        <button
-          type="button"
-          data-testid="cues-auto-discard"
-          aria-label={discardLabel}
-          onClick={discardProposals}
-          className="press shrink-0 whitespace-nowrap rounded px-1 text-fg-dim hover:text-fg"
-        >
-          <Tooltip label={discardLabel} />
-          {tr('editor.cues.auto.drop')}
-        </button>
-      </span>
-    </div>
+      <Tooltip label={discardLabel} />
+      <X className="h-3.5 w-3.5" aria-hidden="true" />
+    </button>
+  )
+  const spark = (working: boolean) => (
+    <svg
+      data-testid="cues-auto-glyph"
+      data-working={working || undefined}
+      viewBox="0 0 16 16"
+      className={`h-3 w-3 shrink-0 text-[var(--color-accent)] ${working ? 'auto-working' : ''}`}
+      aria-hidden="true"
+    >
+      <path d="M8 1 9.6 6.4 15 8 9.6 9.6 8 15 6.4 9.6 1 8 6.4 6.4Z" fill="currentColor" />
+    </svg>
   )
   const reviewInline = proposals.length > 0 && (
     <div
       data-testid="cues-auto-review"
-      // It takes Auto mark's place as Auto mark is drawn there, with no fill and its count in the
-      // accent, so the header stays flat; Accept keeps its fill as the answer it waits for.
-      className={`flex shrink-0 items-center gap-2 whitespace-nowrap pr-1 text-xs ${autoHeight}`}
+      // Drawn as Auto mark is in full screen, with no fill and its count in the accent, so the
+      // header stays flat; the count is a figure, and its words are read out and in its tooltip.
+      className={`flex items-center gap-1 whitespace-nowrap text-xs ${maximized ? 'h-8 pl-3' : 'h-6 pl-2'}`}
     >
       <span
         data-testid="cues-auto-count"
         className="relative flex items-center gap-1.5 font-semibold text-[var(--color-accent)]"
       >
-        {confidence && <Tooltip label={confidence} />}
-        <svg viewBox="0 0 16 16" className="h-3 w-3 text-[var(--color-accent)]" aria-hidden="true">
-          <path d="M8 1 9.6 6.4 15 8 9.6 9.6 8 15 6.4 9.6 1 8 6.4 6.4Z" fill="currentColor" />
-        </svg>
-        {tr('editor.cues.auto.count', { count: proposals.length })}
+        <Tooltip label={confidence ?? tr('editor.cues.auto.count', { count: proposals.length })} />
+        {spark(false)}
+        <span
+          data-testid="cues-auto-count-n"
+          aria-hidden="true"
+          className="min-w-[2ch] tabular-nums"
+        >
+          {proposals.length}
+        </span>
+        <span className="sr-only">{tr('editor.cues.auto.count', { count: proposals.length })}</span>
       </span>
       {confidence && (
         <span data-testid="cues-auto-confidence" className="sr-only">
           {confidence}
         </span>
       )}
+      <span className="flex items-center gap-1">
+        {autoAccept}
+        {autoDiscard}
+      </span>
       {autoGridToggle}
-      {autoAccept}
-      <button
-        type="button"
-        data-testid="cues-auto-discard"
-        aria-label={discardLabel}
-        onClick={discardProposals}
-        className="press flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg"
-      >
-        <Tooltip label={discardLabel} />
-        <X className="h-3.5 w-3.5" aria-hidden="true" />
-      </button>
     </div>
   )
   const autoControl = (
@@ -3023,8 +3195,10 @@ function Editing({
         focusEditor()
       }}
       // Full screen draws it as a word in the accent with its icon, no fill, as the mix decks
-      // draw their controls; the folded row keeps the fill.
-      className={`press relative flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs font-semibold disabled:opacity-40 ${
+      // draw their controls; the folded row keeps the fill. Reading, it takes no press and keeps
+      // its word and its weight, its spark breathing as Cuadrar's bars do: dim says it cannot
+      // be used.
+      className={`press relative flex w-full items-center justify-center gap-1.5 whitespace-nowrap text-xs font-semibold [&:disabled:not([aria-busy=true])]:opacity-40 ${
         maximized
           ? 'text-[var(--color-accent)] hover:bg-[var(--color-hover)] disabled:hover:bg-transparent'
           : 'bg-[var(--color-accent-soft)] text-fg hover:bg-[var(--color-accent-soft-hover)] hover:text-[var(--color-on-row-selected)] disabled:hover:bg-[var(--color-accent-soft)] disabled:hover:text-fg'
@@ -3037,73 +3211,55 @@ function Editing({
       ) : (
         !(readsAudio || words) && <Tooltip label={tr(copy.autoUnanalysed)} />
       )}
-      {autoReading && (
-        <Loader2
-          data-testid="cues-auto-mark-spinner"
-          className="absolute inset-0 m-auto h-3 w-3 animate-spin text-fg-faint"
-          aria-hidden="true"
-        />
-      )}
+      {spark(autoReading)}
+      <span data-testid="cues-auto-mark-label">{tr('editor.cues.auto.button')}</span>
+    </button>
+  )
+  // One box for Auto mark's three states, as wide as the widest from the first paint: the
+  // word (the invisible sizer, as long as each language makes it) or the suggestions, whose
+  // least width is AUTO_BOX. Neither the suggestions coming nor their answer moves Cuadrar
+  // beside it, and folded no bar over the waves comes and goes with them. Idle or reading, Auto
+  // mark fills the box, so no empty strip is left before Cuadrar.
+  const autoBox = (
+    <span
+      data-testid="cues-auto-box"
+      style={{ minWidth: maximized ? AUTO_BOX.full : AUTO_BOX.folded }}
+      className="grid shrink-0"
+    >
       <span
-        data-testid="cues-auto-mark-label"
-        style={autoReading ? { visibility: 'hidden' } : undefined}
-        className="flex items-center gap-1.5"
+        data-testid="cues-auto-sizer"
+        aria-hidden="true"
+        className={`invisible col-start-1 row-start-1 flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold ${autoHeight}`}
       >
-        <svg viewBox="0 0 16 16" className="h-3 w-3 text-[var(--color-accent)]" aria-hidden="true">
-          <path d="M8 1 9.6 6.4 15 8 9.6 9.6 8 15 6.4 9.6 1 8 6.4 6.4Z" fill="currentColor" />
-        </svg>
+        <span className="h-3 w-3" />
         {tr('editor.cues.auto.button')}
       </span>
-    </button>
+      <span className="col-start-1 row-start-1 flex min-w-0">{reviewInline || autoControl}</span>
+    </span>
   )
   // A fit not read yet is work under way, not a button that cannot be used: the editor a save
   // mounts anew waits a frame for its audit before it asks for the fit, and dimmed for that
   // frame it faded back in under the DJ's pointer.
-  const fitBusy = fitPending || measuringFit || judgingShown
+  const fitBusy = fitPending || measuringFit || judgingShown || fitSaving
+  const foldedView = gridViewWhile(fitBusy)
   const fitGridControl = (
-    <button
-      type="button"
-      data-testid="cues-fit-grid"
-      data-needs-fix={asksForAuto ? 'true' : undefined}
-      aria-busy={fitBusy || undefined}
-      disabled={!state.grid || !gridFit || fitBusy}
-      onClick={() =>
+    <GridFitControl
+      testid="cues-fit-grid"
+      view={foldedView}
+      folded
+      lit={litForAuto}
+      busy={fitBusy}
+      disabled={gridOff !== null || !state.grid || !gridFit}
+      label={gridOff ?? foldedView.sentence}
+      answered={pressesAnswered}
+      onPress={() =>
         state.grid &&
         gridFit &&
         void autoFit(
           autoFitGrid(state.grid, gridFit, head.get(), programBeats, rekordboxGrid, programGrid),
         )
       }
-      // The room kept after the label for the reason dot is 6 px on the right only, so the
-      // padding leans the other way and the word sits in the middle, at the same width.
-      // Busy, it takes no press and no hover but is not dimmed: dim says it cannot be used.
-      className="press relative flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-[var(--color-line-strong)] pl-[11px] pr-[5px] text-xs font-medium text-fg-muted enabled:hover:bg-[var(--color-hover)] [&:disabled:not([aria-busy=true])]:opacity-40 data-[needs-fix=true]:border-[var(--color-accent)] data-[needs-fix=true]:bg-[var(--color-accent)] data-[needs-fix=true]:font-semibold data-[needs-fix=true]:text-[var(--color-on-accent)]"
-    >
-      <Tooltip label={gridOff ?? fitSaid?.label ?? tr('editor.cues.grid.autoHint')} />
-      {/* Lit, the label goes bold: its bold width is kept unlit too, so the button never
-          changes size when it lights up. */}
-      <span className="grid">
-        <span
-          data-testid="cues-fit-grid-sizer"
-          aria-hidden="true"
-          className="invisible col-start-1 row-start-1 font-semibold"
-        >
-          {tr('editor.cues.grid.fit')}
-        </span>
-        <span data-testid="cues-fit-grid-label" className="col-start-1 row-start-1">
-          {tr('editor.cues.grid.fit')}
-        </span>
-      </span>
-      {/* The reason's dot sits in the corner over the gap this keeps after the label: laid
-          over the label it covered its last letter. Kept with no dot too, so the button is
-          as wide with a reason as without. */}
-      <span data-testid="cues-fit-grid-said-room" aria-hidden="true" className="w-0 shrink-0" />
-      {fitBusy ? (
-        <AutoWorking testid="cues-fit-grid-working" />
-      ) : (
-        fitSaid && <AutoSaid testid="cues-fit-grid-said" said={fitSaid} />
-      )}
-    </button>
+    />
   )
   const actions = (
     <div data-testid="cues-actions" className="flex shrink-0 items-center gap-1">
@@ -3162,6 +3318,13 @@ function Editing({
       }}
     </AtHead>
   )
+  // The grid Cuadrar replaced when it put one on screen itself, adjusted or split, drawn under
+  // the new one while what it said is still about the grid on screen: from the very verdict the
+  // slot reads, so undo, redo, a hand edit, Discard and another track take it away and bring it
+  // back with the slot. Accept lays its fits without it, and nothing is drawn for them.
+  const fitReplaced = said !== null && !otherAudio ? autoSaid?.before : undefined
+  const gridBefore =
+    fitReplaced && state.grid && !sameGrid(fitReplaced.grid, state.grid) ? fitReplaced : undefined
   // Slid by the playhead outside React, as the decks' waves are: drawn again on every frame of
   // playing, the maximized editor spent five times the decks' script time.
   const detail = (
@@ -3198,6 +3361,7 @@ function Editing({
       canAcceptProposals={acceptFits}
       onDropProposal={removeProposal}
       gridDrag={maximized && gridOff === null && state.grid ? gridDragOf(state.grid) : undefined}
+      gridBefore={gridBefore}
     />
   )
   // Bars of the program's grid to cues placed on another audio say nothing of the file that
@@ -3210,25 +3374,64 @@ function Editing({
     const toCall = toCallAt(ms)
     return `${cueClock(ms)}|${toCall === null ? '' : wholeBars(toCall)}`
   }
-  // In the folded header the flow, Fit grid and Auto mark wrap onto a second line when the
-  // panel is narrower than the three side by side, as German at the window's minimum width.
+  // One width whatever the flow is called, set by the language and the panel (FLOW_PICKER_ROOM):
+  // as wide as its name, picking another wrapped Auto mark or Cuadrar onto another line and
+  // moved the wave 40 px.
+  // Its tooltip says the name only where the button cuts it.
+  const pickedFlow = flowOptions.find((o) => o.value === (manual ? MANUAL_CUE_FLOW : shownFlow))
+  const flowPicker = (room: string, full: boolean) => (
+    <span
+      data-testid="cues-flow-box"
+      style={
+        full
+          ? undefined
+          : ({ '--flow-picker': `${flowPickerWhole(i18n.language)}px` } as React.CSSProperties)
+      }
+      className={`relative flex ${room}`}
+    >
+      {pickedFlow && (
+        <Tooltip
+          label={pickedFlow.label}
+          showIf={() => {
+            const name = flowNameRef.current
+            return !!name && name.scrollWidth > name.clientWidth
+          }}
+        />
+      )}
+      <Select
+        testid="cues-flow"
+        fullWidth
+        bare
+        lead={full ? tr('editor.cues.flow') : undefined}
+        label={tr('editor.cues.flow')}
+        value={manual ? MANUAL_CUE_FLOW : shownFlow}
+        onChange={pickOption}
+        onClosed={full ? focusEditor : undefined}
+        options={flowOptions}
+        labelRef={flowNameRef}
+      />
+    </span>
+  )
+  // In the folded header the flow, Auto mark and Cuadrar hold one line from the header where
+  // they fit at all (FLOW_LINE), the picker giving way; under it the flow and Auto mark keep a
+  // row together (FLOW_PAIR) and Cuadrar takes the next, and only where even that does not fit,
+  // as at the window's minimum width, do they wrap further rather than run past the panel.
+  // Neither depends on the state. Cuadrar's slot comes last, so at rest its empty room is no
+  // gap between two controls.
   const flowControl = (
     <span
       data-testid="cues-flow-menu"
       data-wrap={!maximized || undefined}
-      className={`flex min-w-0 items-center gap-2 ${maximized ? '' : 'flex-wrap'}`}
+      className={`flex min-w-0 items-center gap-2 ${maximized ? '' : FLOW_LINE.folded}`}
     >
-      <Select
-        testid="cues-flow"
-        portal
-        bare
-        label={tr('editor.cues.flow')}
-        value={manual ? MANUAL_CUE_FLOW : shownFlow}
-        onChange={pickOption}
-        options={flowOptions}
-      />
+      <span
+        data-testid="cues-flow-pair"
+        className={`flex min-w-0 items-center gap-2 ${flowPair(i18n.language)}`}
+      >
+        {flowPicker(FLOW_PICKER_ROOM.folded, false)}
+        {autoBox}
+      </span>
       {fitGridControl}
-      {autoControl}
     </span>
   )
   const addCallButton = manual && (
@@ -3367,18 +3570,8 @@ function Editing({
   )
   const toolbar = (
     <div data-testid="cues-toolbar" className="flex shrink-0 items-center gap-2">
-      <Select
-        testid="cues-flow"
-        portal
-        bare
-        lead={tr('editor.cues.flow')}
-        label={tr('editor.cues.flow')}
-        value={manual ? MANUAL_CUE_FLOW : shownFlow}
-        onChange={pickOption}
-        onClosed={focusEditor}
-        options={flowOptions}
-      />
-      {reviewInline || autoControl}
+      {flowPicker(FLOW_PICKER_ROOM.full, true)}
+      {autoBox}
       <span className="flex-1" />
       <AtHead head={head} of={clockAt}>
         {(shown) => {
@@ -3522,8 +3715,8 @@ function Editing({
       ) : (
         <>
           <div data-testid="cues-bars-layer" {...handoff}>
-            {gridNotice && <div className="mb-2">{gridNotice}</div>}
-            {reviewBar}
+            {/* Its own width tells where Cuadrar's slot has room for its words (SLOT_ROOM). */}
+            {gridNotice && <div className="@container mb-2">{gridNotice}</div>}
             {offGridBar}
           </div>
           {/* The skeleton already draws this surface and its divider, so on arrival they stay
@@ -3765,7 +3958,7 @@ function Editing({
           {tr(copy.queuedStale)}
         </p>
       )}
-      {(saveFailed || saveRefused || refusedKept) && (
+      {(saveFailed || saveRefused || refusedKept || queueRefusedHere) && (
         <p data-testid="cues-save-failed" className="mt-2 text-xs text-warn">
           {tr(copy.saveFailed)}
         </p>
@@ -3917,9 +4110,10 @@ function Editing({
                               disabledReason={gridOff}
                               measuredBpm={provisional?.bpm}
                               fit={gridFit}
-                              measuring={measuringFit || judgingShown}
-                              needsFix={asksForAuto}
-                              said={fitSaid}
+                              measuring={measuringFit || judgingShown || fitSaving}
+                              needsFix={litForAuto}
+                              view={gridViewWhile(measuringFit || judgingShown)}
+                              answered={pressesAnswered}
                               playheadMs={playheadMs}
                               livePlayheadMs={head.get}
                               onChange={setGrid}
@@ -4288,36 +4482,41 @@ export function CuesSection({
       }
       ref={sectionRef}
     >
+      {/* The header's own width decides whether Cuadrar's slot has room for its words
+          (SLOT_ROOM): the folded editor is as wide as the panel the DJ left it. A box of its
+          own, so the section's menus and bars stay out of the query's containment. */}
       {!full && (
-        <SectionHeader
-          sectionId="cues"
-          maximizable
-          title={tr('editor.cues.title')}
-          open={open}
-          onToggle={onToggle}
-          help={[
-            tr('editor.cues.help'),
-            ...(provisional && provisionalHelp ? [tr(provisionalHelp)] : []),
-            ...(colourHelp ? [tr(colourHelp)] : []),
-          ].join(' ')}
-          status={
-            provisional || replacedShift ? (
-              <>
-                {provisional && <ProvisionalMark bpm={provisional.bpm} />}
-                {replacedShift && <ReplacedPill shift={replacedShift} />}
-              </>
-            ) : undefined
-          }
-          titleMark={<HeaderSaveMark unsaved={unsaved} saved={saveEcho.saved} />}
-          titleMarkLabel={
-            unsaved
-              ? tr('editor.cues.unsaved')
-              : saveEcho.saved
-                ? tr('editor.cues.saved')
-                : undefined
-          }
-          statusAction={<span ref={setHeaderSlot} className="flex min-w-0 items-center" />}
-        />
+        <div data-testid="cues-header-room" className="@container">
+          <SectionHeader
+            sectionId="cues"
+            maximizable
+            title={tr('editor.cues.title')}
+            open={open}
+            onToggle={onToggle}
+            help={[
+              tr('editor.cues.help'),
+              ...(provisional && provisionalHelp ? [tr(provisionalHelp)] : []),
+              ...(colourHelp ? [tr(colourHelp)] : []),
+            ].join(' ')}
+            status={
+              provisional || replacedShift ? (
+                <>
+                  {provisional && <ProvisionalMark bpm={provisional.bpm} />}
+                  {replacedShift && <ReplacedPill shift={replacedShift} />}
+                </>
+              ) : undefined
+            }
+            titleMark={<HeaderSaveMark unsaved={unsaved} saved={saveEcho.saved} />}
+            titleMarkLabel={
+              unsaved
+                ? tr('editor.cues.unsaved')
+                : saveEcho.saved
+                  ? tr('editor.cues.saved')
+                  : undefined
+            }
+            statusAction={<span ref={setHeaderSlot} className="flex min-w-0 items-center" />}
+          />
+        </div>
       )}
       {/* Full screen draws its own header in place of SectionHeader, so the overlay dialog's
       name comes from here. */}

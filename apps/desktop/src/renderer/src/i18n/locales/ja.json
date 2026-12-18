@@ -1376,8 +1376,9 @@
         "discard_one": "提案を取り消す",
         "discard_other": "提案を取り消す",
         "ask": "ここでブレイクしますか？ {{time}}",
+        "askTime": "{{time}}？",
         "acceptOne": "採用",
-        "grid": "グリッドも調整",
+        "grid": "グリッドも合わせる",
         "drop": "削除",
         "unanalysed": "rekordbox の解析なし",
         "none": "Surco はこのトラックのブレイク位置を見つけられません",
@@ -1432,15 +1433,15 @@
         "measuring": "グリッドを測定中… {{done}} / {{total}}",
         "checkAgain": "もう一度確認",
         "progress": "{{done}} / {{total}}",
-        "adjust_one": "{{count}} トラックを調整",
-        "adjust_other": "{{count}} トラックを調整",
+        "adjust_one": "{{count}} トラックを合わせる",
+        "adjust_other": "{{count}} トラックを合わせる",
         "unmeasured": "測定できる拍なし",
         "tempo": "Surco には {{heard}} BPM に聞こえ、{{program}} では {{bpm}}",
         "otherAudio": "{{program}} でもう一度解析してください",
         "shiftedAudio": "{{program}}は別の音声を解析しました",
         "cueJump": "キューが {{ms}} ms 動いてしまいます",
-        "noBetter": "調整しても良くなりません",
-        "split": "調整すると区間に分かれます",
+        "noBetter": "合わせても良くなりません",
+        "split": "合わせると区間に分かれます",
         "locked": "{{program}} でロックされています",
         "unsaved": "{{program}} は変更を保存しませんでした",
         "off": "拍からずれている",
@@ -1450,9 +1451,9 @@
         "notListed_one": "保存した {{count}} トラックを「要確認」に記録できませんでした",
         "notListed_other": "保存した {{count}} トラックを「要確認」に記録できませんでした",
         "undo": "元に戻す",
-        "adjustedRow": "調整して保存済み",
+        "adjustedRow": "合わせて保存済み",
         "asideRow": "未変更、手動で確認",
-        "pendingRow": "調整済み（未保存）",
+        "pendingRow": "合わせ済み（未保存）",
         "wereOn": "もともと拍に合っている",
         "inReview_one": "「要確認」にあります",
         "inReview_other": "{{count}} トラックが「要確認」にあります",
@@ -1467,7 +1468,7 @@
         "from": "{{time}}から{{shift}}"
       },
       "gridReview": {
-        "adjusted": "Surco が {{date}} にこのグリッドを調整しました",
+        "adjusted": "Surco が {{date}} にこのグリッドを合わせました",
         "stretches_one": "{{count}} 区間",
         "stretches_other": "{{count}} 区間",
         "back": "元に戻す",
@@ -1571,9 +1572,8 @@
         "widen": "グリッドを広げる（BPMを下げる）",
         "narrow": "グリッドを狭める（BPMを上げる）",
         "downbeat": "再生位置を小節の1拍目に",
-        "auto": "自動",
         "autoHint": "グリッドを拍に合わせる",
-        "fit": "グリッドを調整",
+        "fit": "合わせる",
         "groupTempo": "テンポ",
         "groupMove": "移動",
         "groupWidth": "開く・閉じる",
@@ -1593,7 +1593,36 @@
         "virtualdj": "VirtualDJ のビートグリッドは VirtualDJ のもので、ここでは変更できません",
         "pin": "固定",
         "pinHint": "再生位置に最も近い拍に固定 (G)。⇧ で再生位置ちょうどに",
-        "window": "{{time}}、グリッド {{ms}}"
+        "window": "{{time}}、グリッド {{ms}}",
+        "result": {
+          "words": {
+            "off": "{{ms}} ms ずれ",
+            "measuring": "測定中",
+            "on": "もう合っている",
+            "adjusted": "合わせた、{{ms}}",
+            "adjustedBare": "合わせた",
+            "noBetter": "良くならない",
+            "tempo": "鳴りは{{heard}}、表記は{{bpm}}",
+            "cueJump": "キューが {{ms}} ms 動く",
+            "split": "区間が必要",
+            "unmeasured": "拍なし",
+            "otherAudio": "別の音声",
+            "fixed": "{{program}}で変更",
+            "notYet": "まだできない",
+            "provisional": "未解析",
+            "draft": "保存か破棄",
+            "varying": "複数のテンポ",
+            "offTempo": "テンポ違い"
+          },
+          "sentence": {
+            "off": "グリッドが拍から {{ms}} ms ずれています。押すと合わせます",
+            "measuring": "トラックの拍を測定中",
+            "on": "グリッドはすでに拍に合っていました。変更していません",
+            "adjusted": "グリッドを合わせました。拍から {{before}} ms ずれていたのが、今は {{after}} ms です",
+            "adjustedNow": "グリッドを合わせました。今は拍から {{after}} ms です",
+            "adjustedBare": "グリッドを拍に合わせました"
+          }
+        }
       },
       "offGrid": {
         "before": "{{ms}} ms 早い",
@@ -3895,7 +3924,26 @@
       "mix-in-3x64": "Mix in 64 ×3",
       "mine": "マイフロー",
       "one-at-32": "32 にキューを1つ",
-      "calls-only": "CALL のみ"
+      "calls-only": "CALL のみ",
+      "solo-drops": "ドロップのみ",
+      "frases-rekordbox": "rekordbox のフレーズ",
+      "despues-del-drop": "ドロップの後",
+      "entrada-y-drop": "スタートとドロップ",
+      "entrada-y-salida": "スタートとミックスアウト"
+    },
+    "description": {
+      "solo-drops": "各ドロップに CALL",
+      "frases-rekordbox": "各ドロップに CALL、アウトロの始まりにホットキュー",
+      "mix-in-32": "8 小節前にホットキュー",
+      "mix-in": "16 小節前にホットキュー",
+      "despues-del-drop": "16 小節後にホットキュー",
+      "entrada-y-drop": "スタートと 16 小節前",
+      "entrada-y-salida": "スタート、ドロップ前、アウトロ開始",
+      "mix-in-3x64": "16、32、48 小節前"
+    },
+    "tag": {
+      "rekordbox": "rekordbox",
+      "rekordboxHint": "アウトロなどフレーズに付くマークには rekordbox のフレーズ解析が必要です"
     }
   },
   "copies": {

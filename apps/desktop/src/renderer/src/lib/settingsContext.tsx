@@ -3,8 +3,8 @@ import { createContext, useContext, useEffect, useMemo, useRef } from 'react'
 import {
   BUNDLED_FLOWS,
   type CueFlow,
-  DEFAULT_CUE_FLOW_ID,
   keepLegacyFlow,
+  NEW_INSTALL_CUE_FLOW_ID,
   normalizeCueFlows,
 } from '../../../shared/cueFlows'
 import {
@@ -205,7 +205,7 @@ const DEFAULTS: ResolvedSettings = {
   declick: DEFAULT_DECLICK,
   editorSections: DEFAULT_EDITOR_SECTIONS,
   cueFlows: BUNDLED_FLOWS,
-  activeCueFlow: DEFAULT_CUE_FLOW_ID,
+  activeCueFlow: NEW_INSTALL_CUE_FLOW_ID,
   cueJumpBars: DEFAULT_CUE_JUMP_BARS,
   cueQuantize: DEFAULT_CUE_QUANTIZE,
   cueGridTolerance: DEFAULT_CUE_GRID_TOLERANCE,

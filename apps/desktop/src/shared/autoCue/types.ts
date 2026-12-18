@@ -9,7 +9,9 @@ export interface DropInput {
 export interface DropProposal {
   ms: number
   sure: boolean
-  quietBars: number
+  // Bars of weak bass heard before the drop. Left out by an engine that never listens for the
+  // bass, so the editor never says there was no break when nobody looked.
+  quietBars?: number
 }
 
 export interface DropPicking {

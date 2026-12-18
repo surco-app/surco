@@ -1376,8 +1376,9 @@
         "discard_one": "Retirer la proposition",
         "discard_other": "Retirer les propositions",
         "ask": "Ça décolle ici ? {{time}}",
+        "askTime": "{{time}} ?",
         "acceptOne": "Accepter",
-        "grid": "Ajuster aussi la grille",
+        "grid": "Caler aussi la grille",
         "drop": "Retirer",
         "unanalysed": "Pas d’analyse rekordbox",
         "none": "Surco ne trouve pas où ce morceau décolle",
@@ -1432,15 +1433,15 @@
         "measuring": "Mesure de la grille… {{done}} sur {{total}}",
         "checkAgain": "Vérifier à nouveau",
         "progress": "{{done}} sur {{total}}",
-        "adjust_one": "Ajuster {{count}} morceau",
-        "adjust_other": "Ajuster {{count}} morceaux",
+        "adjust_one": "Caler {{count}} morceau",
+        "adjust_other": "Caler {{count}} morceaux",
         "unmeasured": "Pas de temps à mesurer",
         "tempo": "Surco entend {{heard}} BPM et {{program}} indique {{bpm}}",
         "otherAudio": "Analyse-le de nouveau dans {{program}}",
         "shiftedAudio": "{{program}} a analysé un autre audio",
         "cueJump": "Un cue bougerait de {{ms}} ms",
-        "noBetter": "L’ajustement ne l’améliore pas",
-        "split": "L’ajustement la découpe en tronçons",
+        "noBetter": "La caler ne l’améliore pas",
+        "split": "La caler la découpe en tronçons",
         "locked": "Verrouillée dans {{program}}",
         "unsaved": "{{program}} n’a pas enregistré le changement",
         "off": "Hors des temps",
@@ -1450,9 +1451,9 @@
         "notListed_one": "{{count}} enregistré n’a pas pu être noté dans À vérifier",
         "notListed_other": "{{count}} enregistrés n’ont pas pu être notés dans À vérifier",
         "undo": "Annuler",
-        "adjustedRow": "Ajustés et enregistrés",
+        "adjustedRow": "Calés et enregistrés",
         "asideRow": "Intacts, à revoir à la main",
-        "pendingRow": "Ajustés, non enregistrés",
+        "pendingRow": "Calés, non enregistrés",
         "wereOn": "Déjà sur les temps",
         "inReview_one": "Il est dans À vérifier",
         "inReview_other": "Les {{count}} sont dans À vérifier",
@@ -1467,7 +1468,7 @@
         "from": "{{shift}} dès {{time}}"
       },
       "gridReview": {
-        "adjusted": "Surco a ajusté cette grille le {{date}}",
+        "adjusted": "Surco a calé cette grille le {{date}}",
         "stretches_one": "{{count}} tronçon",
         "stretches_other": "{{count}} tronçons",
         "back": "Rétablir",
@@ -1571,9 +1572,8 @@
         "widen": "Élargir la grille, baisse le BPM",
         "narrow": "Resserrer la grille, monte le BPM",
         "downbeat": "Premier temps sur la tête de lecture",
-        "auto": "Auto",
         "autoHint": "Caler la grille sur les temps",
-        "fit": "Ajuster la grille",
+        "fit": "Caler",
         "groupTempo": "Tempo",
         "groupMove": "Décaler",
         "groupWidth": "Ouvrir et fermer",
@@ -1593,7 +1593,36 @@
         "virtualdj": "La grille de VirtualDJ vient de VirtualDJ et ne peut pas être modifiée ici",
         "pin": "Épingler",
         "pinHint": "Épingler le temps le plus proche de la tête de lecture (G). Avec ⇧, pile sur la tête de lecture",
-        "window": "{{time}}, grille {{ms}}"
+        "window": "{{time}}, grille {{ms}}",
+        "result": {
+          "words": {
+            "off": "{{ms}} ms à côté",
+            "measuring": "Mesure en cours",
+            "on": "Déjà calée",
+            "adjusted": "Calée, {{ms}}",
+            "adjustedBare": "Calée",
+            "noBetter": "Pas mieux",
+            "tempo": "Sonne à {{heard}}, pas {{bpm}}",
+            "cueJump": "Bougerait un cue {{ms}} ms",
+            "split": "Demande des tronçons",
+            "unmeasured": "Aucun temps",
+            "otherAudio": "Autre audio",
+            "fixed": "Se règle dans {{program}}",
+            "notYet": "Pas encore possible",
+            "provisional": "Pas analysé",
+            "draft": "Enregistre ou annule",
+            "varying": "Plusieurs tempos",
+            "offTempo": "Autre tempo"
+          },
+          "sentence": {
+            "off": "La grille est à {{ms}} ms des temps. Appuie pour la caler",
+            "measuring": "Mesure des temps du morceau",
+            "on": "La grille était déjà sur les temps. Rien n’a été touché",
+            "adjusted": "Grille calée. Elle était à {{before}} ms des temps et maintenant à {{after}} ms",
+            "adjustedNow": "Grille calée. Elle est maintenant à {{after}} ms des temps",
+            "adjustedBare": "Grille calée sur les temps"
+          }
+        }
       },
       "offGrid": {
         "before": "{{ms}} ms en avance",
@@ -3895,7 +3924,26 @@
       "mix-in-3x64": "Mix in 64 ×3",
       "mine": "Mon flux",
       "one-at-32": "Un cue à 32",
-      "calls-only": "CALL seulement"
+      "calls-only": "CALL seulement",
+      "solo-drops": "Drops seulement",
+      "frases-rekordbox": "Phrases de rekordbox",
+      "despues-del-drop": "Après le drop",
+      "entrada-y-drop": "Entrée et drop",
+      "entrada-y-salida": "Entrée et sortie"
+    },
+    "description": {
+      "solo-drops": "Un CALL sur chaque drop",
+      "frases-rekordbox": "Un CALL sur chaque drop et un hot cue là où l’outro commence",
+      "mix-in-32": "Hot cue 8 mesures avant",
+      "mix-in": "Hot cue 16 mesures avant",
+      "despues-del-drop": "Hot cue 16 mesures après",
+      "entrada-y-drop": "Début et 16 mesures avant",
+      "entrada-y-salida": "Début, avant le drop et là où l’outro commence",
+      "mix-in-3x64": "16, 32 et 48 mesures avant"
+    },
+    "tag": {
+      "rekordbox": "rekordbox",
+      "rekordboxHint": "Les marques sur les phrases, comme celle de l’outro, ont besoin de l’analyse des phrases de rekordbox"
     }
   },
   "copies": {

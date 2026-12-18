@@ -15,3 +15,16 @@ export const CUE_SLOTS: Record<DjProgram, CueSlots> = {
   serato: HOT_ONLY,
   virtualdj: HOT_ONLY,
 }
+
+// The slots no program of a selection goes past: the fewest hot cue letters, a CALL beside each
+// hot cue only if every program takes one, and the lowest CALL cap. What fits these is placed in
+// every program of the selection.
+export function strictestSlots(all: CueSlots[]): CueSlots {
+  if (all.length === 0) return ALL_SLOTS
+  const caps = all.flatMap((s) => (s.calls === undefined ? [] : [s.calls]))
+  return {
+    kinds: all.reduce((a, s) => (s.kinds.length < a.length ? s.kinds : a), all[0].kinds),
+    pairCalls: all.every((s) => s.pairCalls),
+    ...(caps.length > 0 ? { calls: Math.min(...caps) } : {}),
+  }
+}

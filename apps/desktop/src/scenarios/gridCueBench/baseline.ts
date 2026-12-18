@@ -1,7 +1,18 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { BUNDLED_FLOWS, DEFAULT_CUE_FLOW_ID, MY_FLOW_ID } from '../../shared/cueFlows'
+import {
+  AFTER_THE_DROP,
+  DEFAULT_CUE_FLOW_ID,
+  DROPS_ONLY,
+  MIX_IN,
+  MIX_IN_3X64,
+  MIX_IN_32,
+  MY_FLOW_ID,
+  REKORDBOX_PHRASES,
+  START_AND_DROP,
+  START_AND_END,
+} from '../../shared/cueFlows'
 import { DEFAULT_CUE_GRID_TOLERANCE } from '../../shared/cueGrid'
 import { type CueMetrics, type CueRunOptions, runCues } from './cueRun'
 import type { BenchEngine } from './engines'
@@ -131,15 +142,37 @@ function gridVariants(durationMs: number, toleranceMs: number): Record<string, G
   }
 }
 
-const CUE_RUNS: CueRunOptions[] = BUNDLED_FLOWS.flatMap((flow) =>
+// The three Mix in flows the baseline and the recipes' hand-written cues were measured on.
+const CUE_RUNS: CueRunOptions[] = [MIX_IN, MIX_IN_32, MIX_IN_3X64].flatMap((flow) =>
   (['truth', 'program'] as const).flatMap((grid) =>
     (['sure', 'all'] as const).map((accept) => ({ flowId: flow.id, grid, accept })),
   ),
 )
-const cueRunsOf = (recipe: Recipe): CueRunOptions[] =>
-  recipe.leadSilenceMs
-    ? [...CUE_RUNS, { flowId: MY_FLOW_ID, grid: 'program', accept: 'all' }]
-    : CUE_RUNS
+// The flows shipped after them run on the public engine alone: the private engine's figures live
+// in its own repo and keep the ones they have. That engine never calls a proposal sure, so only
+// 'all' places anything, and it proposes only from rekordbox phrases, so only a recipe with them
+// gets these runs. Each asks for a second Auto mark, which must change nothing.
+const NEW_FLOW_RUNS: CueRunOptions[] = [
+  DROPS_ONLY,
+  REKORDBOX_PHRASES,
+  AFTER_THE_DROP,
+  START_AND_DROP,
+  START_AND_END,
+].flatMap((flow) =>
+  (['truth', 'program'] as const).map((grid) => ({
+    flowId: flow.id,
+    grid,
+    accept: 'all' as const,
+    secondPass: true,
+  })),
+)
+export const cueRunsOf = (recipe: Recipe, engine: BenchEngine['name']): CueRunOptions[] => [
+  ...CUE_RUNS,
+  ...(recipe.leadSilenceMs
+    ? [{ flowId: MY_FLOW_ID, grid: 'program' as const, accept: 'all' as const }]
+    : []),
+  ...(engine === 'basic' && recipe.phrases ? NEW_FLOW_RUNS : []),
+]
 
 const hundredths = (x: number): number => Math.round(x * 100) / 100 + 0
 
@@ -196,9 +229,9 @@ export async function runBench(
     const grid: Record<string, GridMetrics> = {}
     for (const [name, options] of Object.entries(gridVariants(track.truth.durationMs, toleranceMs)))
       grid[name] = await runGrid(track, recipe, options)
-    for (const [i, { engine }] of engines.entries()) {
+    for (const [i, { name, engine }] of engines.entries()) {
       const cues: Record<string, CueMetrics> = {}
-      for (const options of cueRunsOf(recipe))
+      for (const options of cueRunsOf(recipe, name))
         cues[`${options.flowId}/${options.grid}/${options.accept}`] = runCues(
           track,
           recipe,
@@ -248,6 +281,7 @@ const UP_WORSE = new Set([
   'outside',
   'savedWorse',
   'secondPassMoves',
+  'secondPassChanges',
   'wrongBefore',
   'wrongOutcome',
   'cuesInSilence',

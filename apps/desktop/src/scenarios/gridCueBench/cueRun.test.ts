@@ -3,7 +3,7 @@ import { REKORDBOX_BEAT_AFTER_RISE_MS } from '../../main/beatGrid'
 import { basicEngine } from '../../shared/autoCue/basic'
 import type { AutoCueEngine } from '../../shared/autoCue/engine'
 import type { DropProposal } from '../../shared/autoCue/types'
-import { MY_FLOW_ID } from '../../shared/cueFlows'
+import { MY_FLOW_ID, START_AND_DROP } from '../../shared/cueFlows'
 import { type CueMetrics, cueCounts, perfectOf, runCues } from './cueRun'
 import type { GridAlteration, Recipe, Section, Truth } from './recipe'
 import { synthTrack } from './synth'
@@ -157,6 +157,22 @@ describe('runCues', () => {
 
     expect(metrics.cues.expected).toBe(3)
     expect(metrics.perfect).toBe(true)
+  })
+
+  // Auto mark runs again on a track it already marked, in a batch or on a second click, and a
+  // flow that moves or adds a cue each time leaves the DJ a track that never settles.
+  it('counts what a second Auto mark changes, only when asked', () => {
+    const engine = engineOf(sureDrops, textbookTrack.truth)
+    const run = (secondPass: boolean) =>
+      runCues(textbookTrack, textbook, engine, {
+        flowId: START_AND_DROP.id,
+        grid: 'program',
+        accept: 'all',
+        secondPass,
+      })
+
+    expect(run(true).secondPassChanges).toBe(0)
+    expect(run(false)).not.toHaveProperty('secondPassChanges')
   })
 
   // The app no longer places a cue before the sound, so the bench is handed one directly: a CALL

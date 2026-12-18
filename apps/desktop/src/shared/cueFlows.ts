@@ -24,6 +24,35 @@ export interface CueRule {
   color: FlowColor
   gap?: number
   whenEach?: string[]
+  // Opt-in, so a rule saved before it places what it always did: no cue after the last beat
+  // that sounds, where the program tells it.
+  inMusic?: true
+  // Opt-in too, for the way out: only the last run of the phrase counts, at its first phrase, and
+  // only after the last drop. rekordbox may split one outro into phrases in a row, break it with
+  // another and resume it, or call a stretch mid-track an outro.
+  lastRun?: true
+  // Opt-in for a rule that counts from drops: rekordbox leaves a CALL in the first bar of every
+  // track it analyses, and that CALL is no drop to count from.
+  pastFirstBar?: true
+  // Opt-in for a start rule: a hot cue the track already has at the start is taken as the start
+  // cue as it is, colour and letter, instead of being restyled or getting a second one beside it.
+  keepsCue?: true
+}
+
+// The opt-ins have no control in Settings, so an edit that leaves a rule where one no longer
+// fits drops it: the last run is the way out of an outro, the first bar is skipped among drops,
+// and the DJ's own start is kept by a hot start cue on the first beat that sounds. Staying in
+// the music fits every rule. A rule as shipped comes out unchanged.
+export function withOptInsThatFit(rule: CueRule): CueRule {
+  const { lastRun, pastFirstBar, keepsCue, ...rest } = rule
+  return {
+    ...rest,
+    ...(lastRun && rule.from === 'outro' ? { lastRun } : {}),
+    ...(pastFirstBar && rule.from === 'drop' ? { pastFirstBar } : {}),
+    ...(keepsCue && rule.from === 'first-beat' && rule.bars === 0 && rule.place !== 'call'
+      ? { keepsCue }
+      : {}),
+  }
 }
 
 export interface ForeignRule {
@@ -165,8 +194,94 @@ export const MIX_IN_3X64: CueFlow = {
 
 export const CALLS_ONLY: CueFlow = { id: 'calls-only', name: '', markPoint: true, rules: [] }
 
+// The same as the retired Solo CALL under a new id, so the migration that drops an untouched
+// Solo CALL never takes this one away. The DJ who keeps the hot cues free marks drops only.
+export const DROPS_ONLY: CueFlow = { id: 'solo-drops', name: '', markPoint: true, rules: [] }
+
+// The way out: a red hot cue where rekordbox says the outro starts. Only rekordbox analyses
+// phrases: on a track without them the rule finds no outro and places nothing, with nothing to
+// say it failed. A hot cue and not a CALL, since Surco reads a lone CALL as a drop and another
+// flow would count a mix-in cue back from it. Shared by every flow that mixes out there.
+const OUTRO_CUE: CueRule = {
+  from: 'outro',
+  direction: 'back',
+  bars: 0,
+  repeat: 1,
+  when: 'always',
+  place: 'hot',
+  color: { fixed: 42 },
+  inMusic: true,
+  lastRun: true,
+}
+
+export const REKORDBOX_PHRASES: CueFlow = {
+  id: 'frases-rekordbox',
+  name: '',
+  markPoint: true,
+  rules: [OUTRO_CUE],
+}
+
+export const AFTER_THE_DROP: CueFlow = {
+  id: 'despues-del-drop',
+  name: '',
+  markPoint: true,
+  rules: [
+    {
+      from: 'drop',
+      direction: 'forward',
+      bars: 16,
+      repeat: 1,
+      when: 'fits',
+      place: 'hot',
+      color: { fixed: 35 },
+      inMusic: true,
+      pastFirstBar: true,
+    },
+  ],
+}
+
+// The start cue reads where the sound starts, so it never loads the deck on silence. It is
+// asked for always, not only when no countdown reaches before the first drop as Mi flujo's.
+const START_CUE: CueRule = {
+  from: 'first-beat',
+  direction: 'back',
+  bars: 0,
+  repeat: 1,
+  when: 'always',
+  place: 'hot',
+  color: { fixed: 32 },
+  inMusic: true,
+  keepsCue: true,
+}
+
+export const START_AND_DROP: CueFlow = {
+  id: 'entrada-y-drop',
+  name: '',
+  markPoint: true,
+  rules: [START_CUE, { ...structuredClone(MIX_IN.rules[0]), inMusic: true, pastFirstBar: true }],
+}
+
+export const START_AND_END: CueFlow = {
+  id: 'entrada-y-salida',
+  name: '',
+  markPoint: true,
+  rules: [...structuredClone(START_AND_DROP.rules), OUTRO_CUE],
+}
+
+// The flow a choice that is gone falls back to: every install before Entrada y drop shipped ran
+// Mix in 64 there, so an existing install keeps marking the same cues.
 export const DEFAULT_CUE_FLOW_ID = MIX_IN.id
-export const BUNDLED_FLOWS: CueFlow[] = [MIX_IN, MIX_IN_32, MIX_IN_3X64]
+export const NEW_INSTALL_CUE_FLOW_ID = START_AND_DROP.id
+export const BUNDLED_FLOWS: CueFlow[] = [
+  DROPS_ONLY,
+  REKORDBOX_PHRASES,
+  MIX_IN_32,
+  MIX_IN,
+  AFTER_THE_DROP,
+  START_AND_DROP,
+  START_AND_END,
+  MIX_IN_3X64,
+]
 const LEGACY_FLOWS: CueFlow[] = [MY_FLOW, ONE_AT_32]
 
 const HIGH_MOOD: Record<number, PhraseKind> = {
@@ -376,6 +491,10 @@ function ruleOf(value: unknown): CueRule | null {
     color,
     ...(gap === undefined ? {} : { gap }),
     ...(whenEach.length === 0 ? {} : { whenEach }),
+    ...(r.inMusic === true ? { inMusic: true as const } : {}),
+    ...(r.lastRun === true ? { lastRun: true as const } : {}),
+    ...(r.pastFirstBar === true ? { pastFirstBar: true as const } : {}),
+    ...(r.keepsCue === true ? { keepsCue: true as const } : {}),
   }
 }
 
@@ -441,11 +560,24 @@ export function normalizeCueFlows(value: unknown): CueFlow[] {
       ...rulesOf(f),
     })
   }
-  const bundled = BUNDLED_FLOWS.map((b) => flows.find((f) => f.id === b.id) ?? structuredClone(b))
+  const bundled = BUNDLED_FLOWS.map((b) => {
+    const stored = flows.find((f) => f.id === b.id)
+    return !stored || sameFlow(withoutOptIns(stored), withoutOptIns(b))
+      ? structuredClone(b)
+      : stored
+  })
   return [...bundled, ...flows.filter((f) => !BUNDLED_FLOWS.some((b) => b.id === f.id))]
 }
 
 const sameFlow = (a: CueFlow, b: CueFlow): boolean => JSON.stringify(a) === JSON.stringify(b)
+
+// An older Surco sharing the synced folder writes a shipped flow back without the fields it does
+// not know. Equal to the shipped one but for them, it is the shipped one, fields included; a flow
+// the DJ edited differs in something else and stays as stored.
+const withoutOptIns = (f: CueFlow): CueFlow => ({
+  ...f,
+  rules: f.rules.map(({ inMusic, lastRun, pastFirstBar, keepsCue, ...r }) => r),
+})
 
 const MIX_IN_AT_64: CueFlow = { ...MIX_IN, rules: [{ ...MIX_IN.rules[0], bars: 64 }] }
 
@@ -478,11 +610,13 @@ export function keepLegacyFlow(flows: CueFlow[], active: string): CueFlow[] {
 
 export function activeCueFlow(settings: { cueFlows?: CueFlow[]; activeCueFlow?: string }): CueFlow {
   const flows = settings.cueFlows ?? normalizeCueFlows(undefined)
+  const fresh = settings.activeCueFlow === undefined && flows.every((f) => isBundledFlow(f.id))
+  const fallback = fresh ? START_AND_DROP : MIX_IN
   return (
     flows.find((f) => f.id === settings.activeCueFlow) ??
     flows.find((f) => f.id === MY_FLOW_ID) ??
-    flows.find((f) => f.id === DEFAULT_CUE_FLOW_ID) ??
-    structuredClone(MIX_IN)
+    flows.find((f) => f.id === fallback.id) ??
+    structuredClone(fallback)
   )
 }
 

@@ -9,7 +9,7 @@ import { LAYER } from '../lib/layers'
 import { ignoreDisabledClick, menuItems, menuStep } from '../lib/menuStep'
 import { type MenuPlacement, placeMenu, useCloseOnMove } from './menuPlacement'
 
-interface SelectOption {
+export interface SelectOption {
   value: string
   label: string
   // Optional leading glyph, so a menu (e.g. the track sort) reads at a glance like the
@@ -26,6 +26,17 @@ interface SelectOption {
   note?: string
   divided?: boolean
   disabled?: boolean
+  // A row the caller draws in place of the label, icon, note and count, for options that show
+  // more than a name (a cue flow with what it places). Drawn only while the menu is open, since
+  // it may cost a plan to build. The trigger still shows the label; the row names itself, as
+  // its drawing is not for reading out.
+  row?: () => SelectRow
+}
+
+interface SelectRow {
+  node: React.ReactNode
+  label: string
+  note?: string
 }
 
 interface Props {
@@ -61,6 +72,8 @@ interface Props {
   steady?: boolean
   lead?: string
   onClosed?: () => void
+  // The shown option's text, for a caller that asks whether the trigger cuts it.
+  labelRef?: React.Ref<HTMLSpanElement>
 }
 
 // A themed replacement for the native <select>, whose dropdown is drawn by the OS
@@ -84,6 +97,7 @@ export function Select({
   steady = false,
   lead,
   onClosed,
+  labelRef,
 }: Props): React.JSX.Element {
   const { t: tr } = useTranslation()
   const [open, setOpen] = useState(false)
@@ -125,7 +139,7 @@ export function Select({
   }, [open, pos])
 
   // An inline menu hangs from its trigger and moves with it, so it has nothing to dismiss.
-  useCloseOnMove(open && portaled, listRef, setOpen)
+  useCloseOnMove(open && portaled, listRef, setOpen, () => triggerRef.current)
 
   function toggle(): void {
     if (open) {
@@ -190,7 +204,8 @@ export function Select({
     showOption(listRef.current, items[next])
   }
 
-  const list = (
+  // Built only while open, since a row may cost a plan to draw.
+  const list = () => (
     <div
       ref={listRef}
       role="listbox"
@@ -237,52 +252,63 @@ export function Select({
           {label}
         </div>
       )}
-      {options.map((o) => (
-        <Fragment key={o.value}>
-          {o.divided && (
-            <hr
-              data-testid={`${testid}-separator`}
-              className="my-1 h-px border-0 bg-[var(--color-line)]"
-            />
-          )}
-          <button
-            type="button"
-            role="option"
-            aria-selected={o.value === value}
-            aria-disabled={o.disabled || undefined}
-            aria-description={o.note}
-            data-testid={`${testid}-option-${o.value}`}
-            onClick={(e) => {
-              setByPointer(e.detail > 0)
-              choose(o.value)
-            }}
-            className="flex w-full items-center gap-2 whitespace-nowrap rounded-md px-2 py-1.5 text-left text-xs text-fg hover:bg-[var(--color-hover)] aria-disabled:opacity-40 aria-disabled:hover:bg-transparent"
-          >
-            {o.icon && <o.icon aria-hidden="true" className="h-4 w-4 shrink-0" />}
-            {hinted ? (
-              <>
-                <span className="w-3 shrink-0">{o.hint && o.label}</span>
-                <span className="flex-1 font-mono text-fg-faint">{o.hint ?? o.label}</span>
-              </>
-            ) : (
-              <span className="flex-1">{o.label}</span>
+      {options.map((o) => {
+        const row = o.row?.()
+        return (
+          <Fragment key={o.value}>
+            {o.divided && (
+              <hr
+                data-testid={`${testid}-separator`}
+                className="my-1 h-px border-0 bg-[var(--color-line)]"
+              />
             )}
-            {o.note && <span className="text-fg-faint">{o.note}</span>}
-            {o.count !== undefined && (
-              <span
-                data-testid={`${testid}-option-${o.value}-count`}
-                className="tabular-nums text-fg-dim"
-              >
-                {o.count}
-              </span>
-            )}
-            <Check
-              aria-hidden="true"
-              className={`size-3 shrink-0 ${o.value === value ? '' : 'invisible'}`}
-            />
-          </button>
-        </Fragment>
-      ))}
+            <button
+              type="button"
+              role="option"
+              aria-selected={o.value === value}
+              aria-disabled={o.disabled || undefined}
+              aria-description={row ? row.note : o.note}
+              aria-label={row?.label}
+              data-quiet-focus={row ? true : undefined}
+              data-testid={`${testid}-option-${o.value}`}
+              onClick={(e) => {
+                setByPointer(e.detail > 0)
+                choose(o.value)
+              }}
+              className={`flex w-full items-center gap-2 whitespace-nowrap rounded-md px-2 text-left text-xs text-fg hover:bg-[var(--color-hover)] aria-disabled:opacity-40 aria-disabled:hover:bg-transparent ${row ? 'py-1' : 'py-1.5'}`}
+            >
+              {row ? (
+                row.node
+              ) : (
+                <>
+                  {o.icon && <o.icon aria-hidden="true" className="h-4 w-4 shrink-0" />}
+                  {hinted ? (
+                    <>
+                      <span className="w-3 shrink-0">{o.hint && o.label}</span>
+                      <span className="flex-1 font-mono text-fg-faint">{o.hint ?? o.label}</span>
+                    </>
+                  ) : (
+                    <span className="flex-1">{o.label}</span>
+                  )}
+                  {o.note && <span className="text-fg-faint">{o.note}</span>}
+                  {o.count !== undefined && (
+                    <span
+                      data-testid={`${testid}-option-${o.value}-count`}
+                      className="tabular-nums text-fg-dim"
+                    >
+                      {o.count}
+                    </span>
+                  )}
+                </>
+              )}
+              <Check
+                aria-hidden="true"
+                className={`size-3 shrink-0 ${o.value === value ? '' : 'invisible'}`}
+              />
+            </button>
+          </Fragment>
+        )
+      })}
     </div>
   )
 
@@ -344,6 +370,8 @@ export function Select({
         {lead && <span className="shrink-0 text-fg-dim">{lead}</span>}
         {(selected?.short ?? selected?.label) && (
           <span
+            ref={labelRef}
+            data-testid={`${testid}-label`}
             data-align={plain ? 'center' : 'left'}
             className={`min-w-0 flex-1 truncate data-[align=center]:text-center data-[align=left]:text-left ${lead ? 'font-semibold text-fg' : ''} ${labelClass}`}
           >
@@ -381,14 +409,14 @@ export function Select({
           createPortal(
             <>
               {backdrop}
-              {list}
+              {list()}
             </>,
             document.body,
           )
         ) : (
           <>
             {backdrop}
-            {list}
+            {list()}
           </>
         ))}
     </div>

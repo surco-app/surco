@@ -1376,8 +1376,9 @@
         "discard_one": "Vorschlag entfernen",
         "discard_other": "Vorschläge entfernen",
         "ask": "Drop hier? {{time}}",
+        "askTime": "{{time}}?",
         "acceptOne": "Übernehmen",
-        "grid": "Raster auch anpassen",
+        "grid": "Raster auch ausrichten",
         "drop": "Entfernen",
         "unanalysed": "Keine rekordbox-Analyse",
         "none": "Surco findet den Drop in diesem Track nicht",
@@ -1432,15 +1433,15 @@
         "measuring": "Raster wird gemessen… {{done}} von {{total}}",
         "checkAgain": "Erneut prüfen",
         "progress": "{{done}} von {{total}}",
-        "adjust_one": "{{count}} Track anpassen",
-        "adjust_other": "{{count}} Tracks anpassen",
+        "adjust_one": "{{count}} Track ausrichten",
+        "adjust_other": "{{count}} Tracks ausrichten",
         "unmeasured": "Keine Beats zum Messen",
         "tempo": "Surco hört {{heard}} BPM und {{program}} sagt {{bpm}}",
         "otherAudio": "Analysiere ihn in {{program}} neu",
         "shiftedAudio": "{{program}} hat anderes Audio analysiert",
         "cueJump": "Ein Cue würde sich um {{ms}} ms verschieben",
-        "noBetter": "Die Anpassung macht ihn nicht besser",
-        "split": "Die Anpassung teilt ihn in Abschnitte",
+        "noBetter": "Das Ausrichten macht ihn nicht besser",
+        "split": "Das Ausrichten teilt ihn in Abschnitte",
         "locked": "In {{program}} gesperrt",
         "unsaved": "{{program}} hat die Änderung nicht gespeichert",
         "off": "Neben den Beats",
@@ -1450,9 +1451,9 @@
         "notListed_one": "{{count}} gespeicherter konnte nicht in Zu prüfen eingetragen werden",
         "notListed_other": "{{count}} gespeicherte konnten nicht in Zu prüfen eingetragen werden",
         "undo": "Rückgängig",
-        "adjustedRow": "Angepasst und gespeichert",
+        "adjustedRow": "Ausgerichtet und gespeichert",
         "asideRow": "Unverändert, von Hand prüfen",
-        "pendingRow": "Angepasst, nicht gespeichert",
+        "pendingRow": "Ausgerichtet, nicht gespeichert",
         "wereOn": "Schon auf den Beats",
         "inReview_one": "Steht in Zu prüfen",
         "inReview_other": "Alle {{count}} stehen in Zu prüfen",
@@ -1467,7 +1468,7 @@
         "from": "{{shift}} ab {{time}}"
       },
       "gridReview": {
-        "adjusted": "Surco hat dieses Raster am {{date}} angepasst",
+        "adjusted": "Surco hat dieses Raster am {{date}} ausgerichtet",
         "stretches_one": "{{count}} Abschnitt",
         "stretches_other": "{{count}} Abschnitte",
         "back": "Zurücksetzen",
@@ -1571,9 +1572,8 @@
         "widen": "Raster weiten, senkt die BPM",
         "narrow": "Raster verengen, erhöht die BPM",
         "downbeat": "Taktanfang auf den Abspielkopf",
-        "auto": "Auto",
-        "autoHint": "Raster an die Beats anpassen",
-        "fit": "Raster anpassen",
+        "autoHint": "Raster an den Beats ausrichten",
+        "fit": "Ausrichten",
         "groupTempo": "Tempo",
         "groupMove": "Verschieben",
         "groupWidth": "Öffnen und schließen",
@@ -1593,7 +1593,36 @@
         "virtualdj": "Das Raster von VirtualDJ kommt aus VirtualDJ und lässt sich hier nicht ändern",
         "pin": "Anheften",
         "pinHint": "Den Schlag am nächsten zum Abspielkopf anheften (G). Mit ⇧ genau am Abspielkopf",
-        "window": "{{time}}, Raster {{ms}}"
+        "window": "{{time}}, Raster {{ms}}",
+        "result": {
+          "words": {
+            "off": "{{ms}} ms daneben",
+            "measuring": "Misst",
+            "on": "Sitzt schon",
+            "adjusted": "Sitzt jetzt, {{ms}}",
+            "adjustedBare": "Sitzt jetzt",
+            "noBetter": "Nicht besser",
+            "tempo": "Klingt {{heard}}, nicht {{bpm}}",
+            "cueJump": "Cue würde {{ms}} ms rücken",
+            "split": "Braucht Abschnitte",
+            "unmeasured": "Keine Beats",
+            "otherAudio": "Anderes Audio",
+            "fixed": "In {{program}} ändern",
+            "notYet": "Noch nicht möglich",
+            "provisional": "Nicht analysiert",
+            "draft": "Speichere oder verwirf",
+            "varying": "Mehrere Tempi",
+            "offTempo": "Anderes Tempo"
+          },
+          "sentence": {
+            "off": "Das Raster liegt {{ms}} ms neben den Beats. Drück, um es auszurichten",
+            "measuring": "Die Beats des Tracks werden gemessen",
+            "on": "Das Raster saß schon auf den Beats. Nichts wurde geändert",
+            "adjusted": "Raster ausgerichtet. Es lag {{before}} ms neben den Beats, jetzt {{after}} ms",
+            "adjustedNow": "Raster ausgerichtet. Es liegt jetzt {{after}} ms neben den Beats",
+            "adjustedBare": "Raster an den Beats ausgerichtet"
+          }
+        }
       },
       "offGrid": {
         "before": "{{ms}} ms zu früh",
@@ -3895,7 +3924,26 @@
       "mix-in-3x64": "Mix in 64 ×3",
       "mine": "Mein Ablauf",
       "one-at-32": "Ein Cue bei 32",
-      "calls-only": "Nur CALL"
+      "calls-only": "Nur CALL",
+      "solo-drops": "Nur Drops",
+      "frases-rekordbox": "rekordbox-Phrasen",
+      "despues-del-drop": "Nach dem Drop",
+      "entrada-y-drop": "Start und Drop",
+      "entrada-y-salida": "Start und Ausstieg"
+    },
+    "description": {
+      "solo-drops": "Ein CALL auf jedem Drop",
+      "frases-rekordbox": "Ein CALL auf jedem Drop und ein Hot Cue, wo das Outro beginnt",
+      "mix-in-32": "Hot Cue 8 Takte davor",
+      "mix-in": "Hot Cue 16 Takte davor",
+      "despues-del-drop": "Hot Cue 16 Takte danach",
+      "entrada-y-drop": "Start und 16 Takte davor",
+      "entrada-y-salida": "Start, vor dem Drop und wo das Outro beginnt",
+      "mix-in-3x64": "16, 32 und 48 Takte davor"
+    },
+    "tag": {
+      "rekordbox": "rekordbox",
+      "rekordboxHint": "Marken auf Phrasen, wie die am Outro, brauchen die Phrasenanalyse von rekordbox"
     }
   },
   "copies": {

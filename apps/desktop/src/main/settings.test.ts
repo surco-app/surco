@@ -46,10 +46,10 @@ import { join } from 'node:path'
 import { app } from 'electron'
 import {
   activeCueFlow,
+  BUNDLED_FLOWS,
   CALLS_ONLY,
   type CueFlow,
   MIX_IN,
-  MIX_IN_3X64,
   MIX_IN_32,
   MY_FLOW,
   ONE_AT_32,
@@ -152,6 +152,11 @@ describe('defaults for a fresh install', () => {
   it('leaves the load-time clean-ups off', () => {
     expect(defaults.autoCleanSpacing).toBe(false)
     expect(defaults.autoCleanCase).toBe(false)
+  })
+
+  // Approved on 17/12: a start cue, then the mix-in cue and the CALL of each drop.
+  it('starts on Entrada y drop', () => {
+    expect(defaults.activeCueFlow).toBe('entrada-y-drop')
   })
 })
 
@@ -838,6 +843,18 @@ describe('shortcutOverrides', () => {
 })
 
 describe('replaceSettings', () => {
+  // A backup without the active flow was exported before flows existed, by an install that ran
+  // Mix in 64, as a settings file without it is read. Restoring it put that DJ on the new
+  // install's Entrada y drop.
+  it('restores a backup from before flows on Mix in 64, as the install that exported it ran', () => {
+    saveSettings({ activeCueFlow: 'entrada-y-drop' })
+    replaceSettings({ theme: 'dark' })
+    expect(getSettings().activeCueFlow).toBe('mix-in')
+    expect(activeCueFlow(getSettings()).id).toBe('mix-in')
+    replaceSettings({ theme: 'dark', activeCueFlow: 'entrada-y-drop' })
+    expect(getSettings().activeCueFlow).toBe('entrada-y-drop')
+  })
+
   // An imported backup is an untrusted input boundary, same as a renderer patch: a
   // corrupted file with string values under stats/conversionCount must not resurrect
   // or corrupt this machine's lifetime tallies. recordStat/recordConversion then do
@@ -1739,9 +1756,17 @@ describe('cue flows', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
+  it('starts a new install, with no settings file yet, on Entrada y drop', () => {
+    rmSync(join(app.getPath('userData'), 'settings.json'), { force: true })
+    expect(getSettings().activeCueFlow).toBe('entrada-y-drop')
+    expect(activeCueFlow(getSettings()).id).toBe('entrada-y-drop')
+  })
+
+  // A file without the key was written before flows existed, by an install that ran Mix in 64:
+  // the new default is for a new install only.
   it('gives a settings file from before flows the one bundled flow, active', () => {
     writeFileSync(join(app.getPath('userData'), 'settings.json'), JSON.stringify({}))
-    expect(getSettings().cueFlows.map((f) => f.id)).toEqual(['mix-in', 'mix-in-32', 'mix-in-3x64'])
+    expect(getSettings().cueFlows.map((f) => f.id)).toEqual(BUNDLED_FLOWS.map((f) => f.id))
     expect(getSettings().activeCueFlow).toBe('mix-in')
   })
 
@@ -1751,9 +1776,7 @@ describe('cue flows', () => {
       JSON.stringify({ cueFlows: [{ id: 'x', name: 'Solo 64', rules: [] }], activeCueFlow: 'x' }),
     )
     expect(getSettings().cueFlows.map((f) => f.id)).toEqual([
-      'mix-in',
-      'mix-in-32',
-      'mix-in-3x64',
+      ...BUNDLED_FLOWS.map((f) => f.id),
       'x',
     ])
     expect(getSettings().activeCueFlow).toBe('x')
@@ -1765,7 +1788,7 @@ describe('cue flows', () => {
       join(app.getPath('userData'), 'settings.json'),
       JSON.stringify({ cueFlows: [mine, ONE_AT_32, CALLS_ONLY], activeCueFlow: 'mine' }),
     )
-    expect(getSettings().cueFlows).toEqual([MIX_IN, MIX_IN_32, MIX_IN_3X64, mine])
+    expect(getSettings().cueFlows).toEqual([...BUNDLED_FLOWS, mine])
     expect(getSettings().activeCueFlow).toBe('mine')
   })
 
@@ -1774,7 +1797,7 @@ describe('cue flows', () => {
       join(app.getPath('userData'), 'settings.json'),
       JSON.stringify({ cueFlows: [MY_FLOW, ONE_AT_32, CALLS_ONLY], activeCueFlow: 'one-at-32' }),
     )
-    expect(getSettings().cueFlows).toEqual([MIX_IN, MIX_IN_32, MIX_IN_3X64, MY_FLOW])
+    expect(getSettings().cueFlows).toEqual([...BUNDLED_FLOWS, MY_FLOW])
     expect(getSettings().activeCueFlow).toBe('mix-in')
   })
 
@@ -1785,7 +1808,7 @@ describe('cue flows', () => {
       JSON.stringify({ cueFlows: [MY_FLOW, shipped, CALLS_ONLY], activeCueFlow: 'mix-in' }),
     )
     migrateMixInBars()
-    expect(getSettings().cueFlows).toEqual([MIX_IN, MIX_IN_32, MIX_IN_3X64, MY_FLOW])
+    expect(getSettings().cueFlows).toEqual([...BUNDLED_FLOWS, MY_FLOW])
     expect(getSettings().activeCueFlow).toBe('mix-in')
     expect(getSettings().mixInBarsMigrated).toBe(true)
   })
@@ -1796,7 +1819,7 @@ describe('cue flows', () => {
     const at64: CueFlow = { ...MIX_IN, rules: [{ ...MIX_IN.rules[0], bars: 64 }] }
     saveSettings({ cueFlows: [at64, MIX_IN_32] })
     migrateMixInBars()
-    expect(getSettings().cueFlows[0]).toEqual(at64)
+    expect(getSettings().cueFlows.find((f) => f.id === at64.id)).toEqual(at64)
   })
 
   it('drops an untouched Solo CALL, moving the choice to Mix in 64 when it was the one in use, since Surco no longer offers it', () => {
@@ -1804,7 +1827,7 @@ describe('cue flows', () => {
       join(app.getPath('userData'), 'settings.json'),
       JSON.stringify({ cueFlows: [MY_FLOW, CALLS_ONLY], activeCueFlow: 'calls-only' }),
     )
-    expect(getSettings().cueFlows).toEqual([MIX_IN, MIX_IN_32, MIX_IN_3X64, MY_FLOW])
+    expect(getSettings().cueFlows).toEqual([...BUNDLED_FLOWS, MY_FLOW])
     expect(getSettings().activeCueFlow).toBe('mix-in')
   })
 
@@ -1814,7 +1837,7 @@ describe('cue flows', () => {
       JSON.stringify({ activeCueFlow: 'calls-only' }),
     )
     expect(getSettings().activeCueFlow).toBe('mix-in')
-    expect(getSettings().cueFlows.map((f) => f.id)).toEqual(['mix-in', 'mix-in-32', 'mix-in-3x64'])
+    expect(getSettings().cueFlows.map((f) => f.id)).toEqual(BUNDLED_FLOWS.map((f) => f.id))
   })
 
   it('keeps a Solo CALL the DJ edited or renamed as a flow of the DJ', () => {
@@ -1824,13 +1847,13 @@ describe('cue flows', () => {
       join(app.getPath('userData'), 'settings.json'),
       JSON.stringify({ cueFlows: [renamed], activeCueFlow: 'calls-only' }),
     )
-    expect(getSettings().cueFlows).toEqual([MIX_IN, MIX_IN_32, MIX_IN_3X64, renamed])
+    expect(getSettings().cueFlows).toEqual([...BUNDLED_FLOWS, renamed])
     expect(getSettings().activeCueFlow).toBe('calls-only')
     writeFileSync(
       join(app.getPath('userData'), 'settings.json'),
       JSON.stringify({ cueFlows: [edited], activeCueFlow: 'mine' }),
     )
-    expect(getSettings().cueFlows).toEqual([MIX_IN, MIX_IN_32, MIX_IN_3X64, edited, MY_FLOW])
+    expect(getSettings().cueFlows).toEqual([...BUNDLED_FLOWS, edited, MY_FLOW])
   })
 
   it('keeps a Mix in 64 the DJ edited as the DJ made it', () => {
@@ -1839,7 +1862,9 @@ describe('cue flows', () => {
       join(app.getPath('userData'), 'settings.json'),
       JSON.stringify({ cueFlows: [edited], activeCueFlow: 'mix-in' }),
     )
-    expect(getSettings().cueFlows).toEqual([edited, MIX_IN_32, MIX_IN_3X64])
+    expect(getSettings().cueFlows).toEqual(
+      BUNDLED_FLOWS.map((f) => (f.id === edited.id ? edited : f)),
+    )
   })
 
   it('keeps a Una cue a 32 the DJ edited or renamed as a flow of the DJ, never losing it', () => {
@@ -1850,7 +1875,7 @@ describe('cue flows', () => {
         join(app.getPath('userData'), 'settings.json'),
         JSON.stringify({ cueFlows: [stored], activeCueFlow: 'one-at-32' }),
       )
-      expect(getSettings().cueFlows).toEqual([MIX_IN, MIX_IN_32, MIX_IN_3X64, stored])
+      expect(getSettings().cueFlows).toEqual([...BUNDLED_FLOWS, stored])
       expect(getSettings().activeCueFlow).toBe('one-at-32')
     }
   })
@@ -1860,7 +1885,7 @@ describe('cue flows', () => {
       join(app.getPath('userData'), 'settings.json'),
       JSON.stringify({ cueFlows: [MIX_IN, ONE_AT_32], activeCueFlow: 'one-at-32' }),
     )
-    expect(getSettings().cueFlows).toEqual([MIX_IN, MIX_IN_32, MIX_IN_3X64])
+    expect(getSettings().cueFlows).toEqual(BUNDLED_FLOWS)
     expect(getSettings().activeCueFlow).toBe('mix-in')
   })
 
@@ -1869,7 +1894,7 @@ describe('cue flows', () => {
       join(app.getPath('userData'), 'settings.json'),
       JSON.stringify({ activeCueFlow: 'mine' }),
     )
-    expect(getSettings().cueFlows).toEqual([MIX_IN, MIX_IN_32, MIX_IN_3X64, MY_FLOW])
+    expect(getSettings().cueFlows).toEqual([...BUNDLED_FLOWS, MY_FLOW])
     expect(activeCueFlow(getSettings())).toEqual(MY_FLOW)
   })
 
@@ -1882,9 +1907,7 @@ describe('cue flows', () => {
     )
     setConfigDir(dir)
     expect(getSettings().cueFlows.map((f) => f.id)).toEqual([
-      'mix-in',
-      'mix-in-32',
-      'mix-in-3x64',
+      ...BUNDLED_FLOWS.map((f) => f.id),
       'mine',
     ])
     expect(activeCueFlow(getSettings())).toEqual(MY_FLOW)

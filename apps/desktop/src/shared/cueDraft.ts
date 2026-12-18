@@ -74,6 +74,7 @@ export interface DraftContext {
   strong: StrongPart[]
   phrases: FlowPhrase[]
   soundFromMs?: number
+  soundToMs?: number
   flows: CueFlow[]
   lettersByTime?: boolean
   slots?: CueSlots
@@ -182,6 +183,7 @@ export function draftPoints(
     strong: ctx.strong,
     phrases: ctx.phrases,
     soundFromMs: ctx.soundFromMs,
+    soundToMs: ctx.soundToMs,
     drops: draftDrops(state.cues, state.locked),
     byHand: handPoints(state),
   })
@@ -267,6 +269,7 @@ function withoutPoint(state: CueDraft, ctx: DraftContext, key: string): DraftCue
     strong: ctx.strong,
     phrases: ctx.phrases,
     soundFromMs: ctx.soundFromMs,
+    soundToMs: ctx.soundToMs,
     byHand: handPoints(state),
   }
   const flow = flowById(ctx, flowId)
@@ -331,6 +334,7 @@ function regenerate(
     strong: ctx.strong,
     phrases: ctx.phrases,
     soundFromMs: ctx.soundFromMs,
+    soundToMs: ctx.soundToMs,
     flow,
     kept: state.placed,
     slots: ctx.slots,
@@ -383,6 +387,7 @@ function deletedFlowCues(
     strong: ctx.strong,
     phrases: ctx.phrases,
     soundFromMs: ctx.soundFromMs,
+    soundToMs: ctx.soundToMs,
     byHand: handPoints(state),
   }
   const drops = flowDrops(flow, { ...track, drops: draftDrops(state.cues, state.locked) })
@@ -420,6 +425,7 @@ function fillMissing(
       strong: ctx.strong,
       phrases: ctx.phrases,
       soundFromMs: ctx.soundFromMs,
+      soundToMs: ctx.soundToMs,
       flow,
       slots: ctx.slots,
       byHand,
@@ -504,6 +510,7 @@ function placeOnce(
     strong: ctx.strong,
     phrases: ctx.phrases,
     soundFromMs: ctx.soundFromMs,
+    soundToMs: ctx.soundToMs,
     flow,
     point: ms,
     slots: ctx.slots,
@@ -879,6 +886,7 @@ function rejectsOf(state: CueDraft, action: DraftAction, ctx: DraftContext): Rej
     strong: ctx.strong,
     phrases: ctx.phrases,
     soundFromMs: ctx.soundFromMs,
+    soundToMs: ctx.soundToMs,
     byHand: action.byHand ? [...handPoints(state), ms] : handPoints(state),
   }
   const drops = draftDrops(state.cues, state.locked)

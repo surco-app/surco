@@ -350,10 +350,21 @@ describe('Select full-width menu placement', () => {
 
   // Captured on the way down, so a scroll inside the editor's own column counts too, not
   // just one on the window: that inner scroller is what moves the album-match rows.
-  it('closes when an ancestor scrolls under an open menu', () => {
+  it('closes when an ancestor scrolls its trigger away under an open menu', () => {
     openAt(132)
+    screen.getByTestId('pick').getBoundingClientRect = () =>
+      ({ top: 60, bottom: 92, left: 20, width: 200, height: 32 }) as DOMRect
     fireEvent.scroll(document.body)
     expect(screen.queryByTestId('pick-listbox')).toBeNull()
+  })
+
+  // A scroll somewhere else, or the browser's scroll anchoring keeping the trigger where it
+  // was while something above it loads, strands nothing: the flow picker opened right after a
+  // track loaded closed under the DJ's click as the editor settled.
+  it('stays open when a scroll leaves its trigger where it was', () => {
+    openAt(132)
+    fireEvent.scroll(document.body)
+    expect(screen.getByTestId('pick-listbox')).toBeInTheDocument()
   })
 
   // artexjay, 12/10: on a deluxe release the album-match picker closed as soon as he
@@ -633,5 +644,29 @@ describe('Select entrance', () => {
     fireEvent.pointerDown(window)
     fireEvent.click(screen.getByTestId('sort'))
     expect(screen.getByTestId('sort-listbox')).toHaveAttribute('data-bare', 'false')
+  })
+
+  // The accent fill of a focused option drowned the colours a drawn row carries; a plain
+  // option keeps the fill of a native menu.
+  it('marks a drawn row for the quiet focus and leaves a plain option to the accent fill', () => {
+    render(
+      <Select
+        value="drawn"
+        options={[
+          {
+            value: 'drawn',
+            label: 'Drawn',
+            row: () => ({ node: <span>Drawn</span>, label: 'Drawn' }),
+          },
+          { value: 'plain', label: 'Plain' },
+        ]}
+        onChange={() => {}}
+        label="Flow"
+        testid="flow"
+      />,
+    )
+    fireEvent.click(screen.getByTestId('flow'))
+    expect(screen.getByTestId('flow-option-drawn')).toHaveAttribute('data-quiet-focus')
+    expect(screen.getByTestId('flow-option-plain')).not.toHaveAttribute('data-quiet-focus')
   })
 })

@@ -16,7 +16,9 @@ function dropProposals(input: DropInput): DropProposal[] {
     if (last !== undefined && bar - last < MIN_BARS_APART) return
     bars.push(bar)
   })
-  return bars.map((bar) => ({ ms: downbeats[bar], sure: false, quietBars: 0 }))
+  // Phrases are rekordbox's reading, not a listen for the bass: no quietBars, so no reason is
+  // claimed for these drops.
+  return bars.map((bar) => ({ ms: downbeats[bar], sure: false }))
 }
 
 export const basicEngine: AutoCueEngine = {

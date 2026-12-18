@@ -7,9 +7,10 @@ import {
   wantedOfDraft,
 } from '../../../shared/cueDraft'
 import { SAME_POSITION_MS, type WantedCue } from '../../../shared/cueRules'
-import type { EditableGrid } from '../../../shared/gridEdit'
+import { type EditableGrid, sameGrid } from '../../../shared/gridEdit'
 import type { GridLeft, GridReview, GridWas } from '../../../shared/gridReview'
 import type { QueuedCues, SaveCuesRequest, TrackCueRow } from '../../../shared/types'
+import type { GridAdjustResult } from './gridAdjust'
 import type { GridGateKey } from './gridGate'
 
 export type AutoMark =
@@ -66,6 +67,11 @@ const drafts = new Map<
 // Tracks whose kept draft the program refused to save. It lasts as long as the draft: saved
 // or discarded, there is nothing left that it turned down.
 const refusedSaves = new Set<string>()
+// Tracks whose save the library queue kept but could not write (the collection read-only, its
+// backup failed). The track reads as saved, since its save waits there, and the editor that
+// made it is mounted anew while the queue changes, so it is kept here until the next save or
+// until the queue writes the file, which the window hears whatever track is open.
+const queueRefused = new Map<string, string>()
 // A Save all still writing or checking its tracks. It outlasts the editor that started it,
 // which mounts anew once the open track reads as saved, and every editor waits for it. Told
 // only to the editors: the App listens to the drafts and would repaint for nothing.
@@ -77,12 +83,36 @@ let marks: ReadonlyMap<string, AutoMark> = new Map()
 const answeredAutoMarks = new Set<string>()
 let adjusts: ReadonlyMap<string, GridAdjust> = new Map()
 const playheads = new Map<string, number>()
-// Fit the grid too as the DJ left it on a draft. The editor mounts anew on folding or opening
+// Align the grid too as the DJ left it on a draft. The editor mounts anew on folding or opening
 // full screen, and pressed again there it would fit over a grid they moved by hand. It lives
 // as long as the draft: saved or discarded, the hand-moved grid is written or gone.
 const autoGridPressed = new Map<string, { draftKey: string; pressed: boolean }>()
-// The grid Auto last left on each track. Auto asks to come first until the grid is this one. It lasts the session only, so after a restart Auto asks again.
-const autoFitted = new Map<string, EditableGrid>()
+// What Cuadrar last said on each track, and of which grid. Its own save mounts the editor anew
+// on what the program holds, and what it said is still true while that grid is the one judged.
+// `before`: the grid Cuadrar replaced when it put one on screen itself, kept as the beats the
+// editor drew and the move it made, which the zoomed wave shows under the new one.
+export type GridReplaced = {
+  grid: EditableGrid
+  beats: { ms: number; beat: number }[]
+  moveMs: number | null
+}
+// placedAt: the draft's undo depth once Auto mark placed its cues after telling this, so the
+// undo that takes those cues back takes what it said with them.
+// cuesMs: where the cues stood that a cue that would move was judged among. It is said while
+// a cue still stands at each: one taken away or moved may have been that cue, and cues placed
+// or relettered since leave it where it was.
+// tried: the last save of the track went out with the squared grid, so a failure of it is told
+// beside Cuadrar. A save without it, once that grid is in the program, is of the cues alone.
+type AutoTold = {
+  grid: EditableGrid
+  result: GridAdjustResult
+  before?: GridReplaced
+  placedAt?: number
+  cuesMs?: number[]
+  tried?: boolean
+}
+
+const autoTold = new Map<string, AutoTold>()
 let focus: { contentId: string; ms: number } | null = null
 const listeners = new Set<() => void>()
 let unsaved: ReadonlySet<string> = new Set()
@@ -284,12 +314,23 @@ export function keepAutoGridPressed(contentId: string, draftKey: string, pressed
   autoGridPressed.set(contentId, { draftKey, pressed })
 }
 
-export function autoFittedGrid(contentId: string): EditableGrid | undefined {
-  return autoFitted.get(contentId)
+export function autoToldOn(contentId: string): AutoTold | undefined {
+  return autoTold.get(contentId)
 }
 
-export function keepAutoFittedGrid(contentId: string, grid: EditableGrid): void {
-  autoFitted.set(contentId, grid)
+export function keepAutoTold(contentId: string, told: AutoTold): void {
+  autoTold.set(contentId, told)
+}
+
+// A save goes out from the editor, the list or on quit: «Sin guardar» beside Cuadrar is about
+// it only when it carries the grid a press of Cuadrar squared.
+export function keepAutoSaveTried(reqs: { contentId: string; grid?: EditableGrid }[]): void {
+  for (const r of reqs) {
+    const told = autoTold.get(r.contentId)
+    if (told?.result.kind !== 'adjusted') continue
+    const tried = r.grid !== undefined && sameGrid(told.grid, r.grid)
+    autoTold.set(r.contentId, { ...told, tried: tried || undefined })
+  }
 }
 
 export function keepSavingAll(running: boolean): void {
@@ -322,6 +363,23 @@ export function useCueSaveRefused(contentId: string): boolean {
     subscribeCueDrafts,
     () => refusedSaves.has(contentId) && drafts.has(contentId),
   )
+}
+
+export function keepQueueRefused(contentId: string, refused: boolean, path = ''): void {
+  if (queueRefused.has(contentId) === refused) return
+  if (refused) queueRefused.set(contentId, path)
+  else queueRefused.delete(contentId)
+  notify()
+}
+
+export function keepQueueWritten(paths: string[]): void {
+  const written = [...queueRefused].filter(([, path]) => paths.includes(path))
+  for (const [contentId] of written) queueRefused.delete(contentId)
+  if (written.length > 0) notify()
+}
+
+export function useQueueRefused(contentId: string): boolean {
+  return useSyncExternalStore(subscribeCueDrafts, () => queueRefused.has(contentId))
 }
 
 export function forgetDraft(contentId: string): void {
@@ -467,10 +525,11 @@ export function resetCueSession(): void {
   for (const reset of resets) reset()
   drafts.clear()
   refusedSaves.clear()
+  queueRefused.clear()
   generation++
   keepSavingAll(false)
   autoGridPressed.clear()
-  autoFitted.clear()
+  autoTold.clear()
   playheads.clear()
   focus = null
   marks = new Map()

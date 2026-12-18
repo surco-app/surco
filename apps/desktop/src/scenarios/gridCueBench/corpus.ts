@@ -532,7 +532,8 @@ interface Row {
 // A grid locked by the DJ in rekordbox (docs/rejilla-propia-medicion.md).
 const LOCKED = 233
 
-// The app's settings on a fresh install (settings.ts), the ones the batch and Auto mark read.
+// Mix in 64, the flow every install ran before Entrada y drop became a new install's, kept so
+// the corpus figures stay comparable; the tolerance is the app's default (settings.ts).
 const FLOW_ID = DEFAULT_CUE_FLOW_ID
 const TOLERANCE_MS = DEFAULT_CUE_GRID_TOLERANCE
 

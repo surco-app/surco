@@ -540,6 +540,21 @@ const offbeatFolded = (offsetMs: number, period: number): number => {
     : offsetMs
 }
 
+// Past a quarter beat from the beat Surco hears, the grid's lines name the other side as the
+// kick, which keeps a grid on the kick where the detector hears the offbeat. A little past it
+// they sit about as near either side and name nothing, and the audit, folded at a quarter beat,
+// cannot tell the offbeat from the kick either: a grid 110 ms late at 140 was moved onto the
+// offbeat and saved half a beat off. There Auto leaves the grid. A sixteenth of a beat is six
+// times the worst miss of the heard beat over the bench's tracks (0.010 of a beat), and ends
+// short of a grid 60 ms off the kick at 140, which is still moved there when the detector hears
+// the offbeat (0.36 of a beat from the beat heard).
+const SIDE_UNCLEAR_BEATS = 1 / 16
+
+const sideUnclear = (offsetMs: number, period: number): boolean => {
+  const fromHeard = Math.abs(offsetMs - Math.round(offsetMs / period) * period)
+  return fromHeard > period / 4 && fromHeard < period * (1 / 4 + SIDE_UNCLEAR_BEATS)
+}
+
 // A grid at double or half the tempo heard has its lines on beats of the fit, or the fit's beats
 // on its lines, so the phase still says where its kicks are. At any other tempo it says nothing.
 type TempoKin = 'same' | 'octave' | 'none'
@@ -592,6 +607,7 @@ export function fitGrid(
         : nearestOn(heard, zone.anchorMs, periodOf(zone.bpm)))
     const span =
       kin === 'same' ? periodOf(fit.bpm) : Math.min(periodOf(fit.bpm), periodOf(zone.bpm))
+    if (sideUnclear(off, span)) return null
     const beatAt = heard - off + offbeatFolded(off, span)
     return {
       bpm: tempo,
@@ -853,6 +869,7 @@ export function autoFitGrid(
     (kicks.length >= 2
       ? nearestBeatMs(heard, kicks)
       : nearestOn(heard, base.anchorMs, periodOf(base.bpm)))
+  if (sideUnclear(off, fitPeriod)) return grid
   const beatAt = heard - off + offbeatFolded(off, fitPeriod)
   const flip = beatAt - heard
   const first = {
