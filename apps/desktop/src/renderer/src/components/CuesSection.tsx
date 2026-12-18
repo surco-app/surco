@@ -2130,6 +2130,11 @@ function Editing({
       }),
     )
     forgetDrafts(reqs.map((r) => r.contentId))
+    // The editor opens again on what was saved, with no undo left to take Auto mark's press
+    // back, so what that press said stays for as long as the grid saved is the one it squared.
+    const told = autoToldOn(cue.contentId)
+    if (told?.placedAt !== undefined && reqs.some((r) => r.contentId === cue.contentId))
+      keepAutoTold(cue.contentId, { ...told, placedAt: undefined })
     // A saved track is the DJ's answer for it, even emptied: the save opens the editor again on
     // a track with no cues, and suggestions arriving then would undo what they just decided.
     // Not so a grid Auto saved by itself: the DJ decided nothing about the cues there.

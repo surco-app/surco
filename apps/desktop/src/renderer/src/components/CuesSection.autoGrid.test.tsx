@@ -307,6 +307,24 @@ describe('the grid fix inside the Auto mark suggestions', () => {
     expect(save).not.toHaveBeenCalled()
   })
 
+  // The undo that takes Auto mark's press back takes «Cuadrada» with it. Saving leaves no undo:
+  // the editor opens again on what the program holds, and «Cuadrada» went with the save though
+  // the grid saved was the one squared, as it stays after a press of Cuadrar that saved.
+  it('keeps saying the grid was squared once the DJ saves what the Auto mark press placed', async () => {
+    const { save } = setup(LATE)
+    await ready()
+    await waitFor(() =>
+      expect(screen.getByTestId('cues-fit-grid')).toHaveAttribute('data-needs-fix', 'true'),
+    )
+    await pressAutoMark()
+    await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('adjusted'))
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.queryByTestId('cues-unsaved')).toBeNull())
+    await new Promise((r) => setTimeout(r, 50))
+    expect(toldBy('cues-fit-grid')).toBe('adjusted')
+  })
+
   // The audio of a program that reads it lands after the press: by then the DJ may be on
   // another track, which never asked for those marks.
   it('places nothing on the track opened next when the read ends after leaving', async () => {
