@@ -4,7 +4,13 @@ import { settleSeparators, withoutBreaks } from '../shared/separatorRefs'
 import { TRAKTOR_BUILT_IN, TRAKTOR_HISTORY, traktorKey } from '../shared/traktorContent'
 import type { PlaylistAddReport, PlaylistTrackRef, RekordboxEditRefusal } from '../shared/types'
 import type { RekordboxMeta } from './rekordboxMetadata'
-import { type EditOp, type OpOutcome, opRank, type TrackOp } from './rekordboxQueueOps'
+import {
+  type EditOp,
+  type OpOutcome,
+  opRank,
+  type QueueOp,
+  type TrackOp,
+} from './rekordboxQueueOps'
 import { attr, escapeAttr, volumeOf, withAttr } from './traktorNml'
 import {
   type ModelNode,
@@ -334,13 +340,19 @@ function applyTrack(op: TrackOp, model: PlaylistModel | null, src: Sources): OpO
   return { id: op.id, applied: true, notices }
 }
 
-// The mount folders, under /Volumes, of the files the ops would add: the disks whose volume
-// names the edit needs read before it.
-export function traktorMountsOf(ops: readonly { kind: string; path?: string }[]): string[] {
-  const mounts = ops.flatMap((op) =>
-    op.kind === 'track' && op.path ? [traktorMountOf(op.path) ?? ''] : [],
-  )
-  return [...new Set(mounts.filter(Boolean))]
+// The mount folders, under /Volumes, of every file the ops name, the tracks a playlist edit
+// adds by path too: the disks whose volume names the edit needs read before it. Llevar makes
+// its playlists in batches of their own, with no track op in them.
+export function traktorMountsOf(ops: readonly QueueOp[]): string[] {
+  const paths: string[] = []
+  for (const op of ops)
+    if (op.kind === 'track' || op.kind === 'edit')
+      onDisks(op, (path) => {
+        paths.push(path)
+        return path
+      })
+  const mounts = paths.flatMap((path) => traktorMountOf(path) ?? [])
+  return [...new Set(mounts)]
 }
 
 export function traktorMountOf(path: string): string | null {

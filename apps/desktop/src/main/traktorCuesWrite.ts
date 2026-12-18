@@ -22,6 +22,15 @@ export interface TraktorCuesWriteDeps {
 
 const ATTEMPTS = 3
 
+// The names of the disks a batch's paths are on, asked once for all of them.
+export async function traktorDisksFor(
+  ops: QueueOp[],
+  volumeNames: TraktorCuesWriteDeps['volumeNames'],
+): Promise<VolumeNames> {
+  const mounts = traktorMountsOf(ops)
+  return volumeNames && mounts.length > 0 ? volumeNames(mounts) : { names: {}, silent: [] }
+}
+
 const stampOf = (path: string): Promise<string | null> =>
   stat(path).then(
     (s) => `${s.mtimeMs}:${s.size}`,
@@ -52,11 +61,7 @@ export async function applyTraktorBatch(
   const original = await read()
   if (original === null) return { ok: false, reason: 'unreadable' }
   const now = deps.now?.() ?? new Date()
-  const mounts = traktorMountsOf(ops)
-  const disks: VolumeNames =
-    deps.volumeNames && mounts.length > 0
-      ? await deps.volumeNames(mounts)
-      : { names: {}, silent: [] }
+  const disks = await traktorDisksFor(ops, deps.volumeNames)
   // An op taken out of the queue after the queue handed it over (an undo) is left out, both
   // before asking Traktor to close and again once it has.
   const plan = async (nml: string): Promise<TraktorBatchPlan> => {

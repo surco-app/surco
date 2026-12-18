@@ -8,7 +8,7 @@ import type { ContentFacts } from './rekordboxContentAdd'
 import { rekordboxMetaFrom } from './rekordboxMetadata'
 import type { EditOp, TrackOp } from './rekordboxQueueOps'
 import { findEntries, volumeOf } from './traktorNml'
-import { applyTraktorEdits } from './traktorPlaylistEdit'
+import { applyTraktorEdits, traktorMountsOf } from './traktorPlaylistEdit'
 import { PLAYLISTS_SAMPLE, playlistRow } from './traktorPlaylistFixture'
 import {
   nodeById,
@@ -59,6 +59,30 @@ const rows = (doc: string, id: string) =>
   readTraktorPlaylist(doc, id, 'HD').map((e) => (e.separator ? '|' : e.path?.split('/').pop()))
 const outsidePlaylists = (doc: string) =>
   doc.slice(0, doc.indexOf('<PLAYLISTS>')) + doc.slice(doc.indexOf('</PLAYLISTS>'))
+
+describe('traktorMountsOf', () => {
+  // Llevar makes its playlists in batches of their own, naming tracks by path: a batch with no
+  // track op still needs the names of the disks those paths are on.
+  it('names the disks of the tracks a playlist edit adds by path, not only of track ops', () => {
+    const create = {
+      id: 'c',
+      kind: 'edit',
+      label: 'Set',
+      stamps: {},
+      edit: {
+        kind: 'create',
+        parentId: 'root',
+        name: 'Set',
+        folder: false,
+        tracks: [
+          { paths: ['/Volumes/USB 1/m/z.flac'] },
+          { paths: ['/Volumes/Macintosh HD/u/a.mp3'] },
+        ],
+      },
+    } as EditOp
+    expect(traktorMountsOf([create])).toEqual(['USB 1', 'Macintosh HD'])
+  })
+})
 
 describe('applyTraktorEdits', () => {
   it('creates a playlist and a folder where the DJ asked, leaving everything else as it was', () => {
