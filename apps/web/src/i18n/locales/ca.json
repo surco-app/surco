@@ -1151,6 +1151,37 @@
         "shotCaption": "«Marcar automàticament» proposa on esclata la pista, amb el teu flux a punt per acceptar."
       },
       {
+        "id": "llevar",
+        "group": "out",
+        "title": "Porta la teva biblioteca a un altre programa",
+        "s": "Les teves pistes, cues i playlists d'un programa de DJ a un altre, en qualsevol direcció.",
+        "body": [
+          "Fes clic dret en una playlist, una carpeta o la col·lecció de l'arbre, o en diverses pistes de la llista, i tria «Portar a ›» i el programa."
+        ],
+        "steps": [
+          {
+            "lead": "Mira el pla.",
+            "text": "Surco et diu quantes pistes ja són al destí, quantes són noves i quines playlists es creen."
+          },
+          {
+            "lead": "Prem Portar.",
+            "text": "Surco fa una còpia de seguretat i escriu. Si el programa de destí és obert, espera que el tanquis."
+          },
+          {
+            "lead": "No era això?",
+            "text": "Desfer deixa el destí com estava."
+          }
+        ],
+        "points": [
+          "Una pista que és en cinc playlists viatja una sola vegada, i les playlists només viatgen si les tries.",
+          "Els cues que la pista ja tenia al destí se substitueixen pels de l'origen, i cauen al cop encara que cada programa llegeixi l'àudio amb el seu propi desfasament.",
+          "El que no hi cap es queda fora amb un avís, com els CALL fora de rekordbox, la H a Traktor o una pista en un disc que no respon.",
+          "Les llistes intel·ligents i l'historial no viatgen. A Engine DJ, una pista nova rep els cues quan la tornes a portar després d'analitzar-la."
+        ],
+        "shot": "llevar-ca.webp",
+        "shotCaption": "El pla abans de portar una playlist de rekordbox a Traktor."
+      },
+      {
         "id": "tracklist",
         "group": "out",
         "title": "Enganxa el tracklist de la teva sessió",

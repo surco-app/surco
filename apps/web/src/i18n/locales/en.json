@@ -1151,6 +1151,37 @@
         "shotCaption": "Auto mark suggests where the track drops, with your flow ready to accept."
       },
       {
+        "id": "llevar",
+        "group": "out",
+        "title": "Take your library to another program",
+        "s": "Your tracks, cues and playlists from one DJ program to another, either way.",
+        "body": [
+          "Right-click a playlist, a folder or the collection in the tree, or several tracks in the list, and pick «Take to ›» and the program."
+        ],
+        "steps": [
+          {
+            "lead": "Check the plan.",
+            "text": "Surco tells you how many tracks the destination already has, how many are new and which playlists it creates."
+          },
+          {
+            "lead": "Press Take.",
+            "text": "Surco makes a backup and writes. If the destination program is open, it waits until you close it."
+          },
+          {
+            "lead": "Not what you wanted?",
+            "text": "Undo leaves the destination as it was."
+          }
+        ],
+        "points": [
+          "A track in five playlists travels once, and playlists only travel when you pick them.",
+          "The cues the track already had in the destination are replaced by the source's, and land on the beat even though each program reads the audio with its own offset.",
+          "What doesn't fit stays out with a notice, like CALL cues outside rekordbox, H in Traktor or a track on a disk that doesn't answer.",
+          "Smart lists and history don't travel. In Engine DJ, a new track gets its cues when you take it again after analysing it."
+        ],
+        "shot": "llevar-en.webp",
+        "shotCaption": "The plan before taking a rekordbox playlist to Traktor."
+      },
+      {
         "id": "tracklist",
         "group": "out",
         "title": "Paste your set's tracklist",

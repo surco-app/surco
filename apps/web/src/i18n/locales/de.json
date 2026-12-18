@@ -1153,6 +1153,37 @@
         "shotCaption": "Auto-Markieren schlägt vor, wo der Track droppt, mit deinem Ablauf bereit zum Annehmen."
       },
       {
+        "id": "llevar",
+        "group": "out",
+        "title": "Deine Bibliothek in ein anderes Programm übernehmen",
+        "s": "Deine Tracks, Cues und Playlists von einem DJ-Programm ins andere, in beide Richtungen.",
+        "body": [
+          "Klicke mit rechts auf eine Playlist, einen Ordner oder die Sammlung im Baum, oder auf mehrere Tracks in der Liste, und wähle «Übernehmen in ›» und das Programm."
+        ],
+        "steps": [
+          {
+            "lead": "Sieh dir den Plan an.",
+            "text": "Surco sagt dir, wie viele Tracks das Ziel schon hat, wie viele neu sind und welche Playlists entstehen."
+          },
+          {
+            "lead": "Drück Übernehmen.",
+            "text": "Surco legt ein Backup an und schreibt. Ist das Zielprogramm offen, wartet es, bis du es schließt."
+          },
+          {
+            "lead": "Doch nicht?",
+            "text": "Rückgängig lässt das Ziel, wie es war."
+          }
+        ],
+        "points": [
+          "Ein Track in fünf Playlists reist nur einmal, und Playlists reisen nur, wenn du sie wählst.",
+          "Die Cues, die der Track im Ziel schon hatte, werden durch die der Quelle ersetzt und liegen auf dem Beat, auch wenn jedes Programm das Audio mit eigenem Versatz liest.",
+          "Was nicht passt, bleibt mit einem Hinweis draußen, etwa CALL-Cues außerhalb von rekordbox, H in Traktor oder ein Track auf einem Laufwerk, das nicht antwortet.",
+          "Smart Lists und Verlauf reisen nicht mit. In Engine DJ bekommt ein neuer Track seine Cues, wenn du ihn nach der Analyse noch einmal übernimmst."
+        ],
+        "shot": "llevar-de.webp",
+        "shotCaption": "Der Plan, bevor eine rekordbox-Playlist in Traktor übernommen wird."
+      },
+      {
         "id": "tracklist",
         "group": "out",
         "title": "Füge die Tracklist deines Sets ein",

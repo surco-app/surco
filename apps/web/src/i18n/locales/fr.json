@@ -1153,6 +1153,37 @@
         "shotCaption": "Marquage auto suggère où le morceau décolle, avec ton flux prêt à accepter."
       },
       {
+        "id": "llevar",
+        "group": "out",
+        "title": "Transfère ta bibliothèque vers un autre logiciel",
+        "s": "Tes morceaux, cues et playlists d'un logiciel de DJ à l'autre, dans les deux sens.",
+        "body": [
+          "Fais un clic droit sur une playlist, un dossier ou la collection dans l'arbre, ou sur plusieurs morceaux de la liste, et choisis «Transférer vers ›» puis le logiciel."
+        ],
+        "steps": [
+          {
+            "lead": "Regarde le plan.",
+            "text": "Surco te dit combien de morceaux la destination a déjà, combien sont nouveaux et quelles playlists il crée."
+          },
+          {
+            "lead": "Appuie sur Transférer.",
+            "text": "Surco fait une sauvegarde et écrit. Si le logiciel de destination est ouvert, il attend que tu le fermes."
+          },
+          {
+            "lead": "Ce n'était pas ça ?",
+            "text": "Annuler remet la destination comme elle était."
+          }
+        ],
+        "points": [
+          "Un morceau présent dans cinq playlists ne voyage qu'une fois, et les playlists ne voyagent que si tu les choisis.",
+          "Les cues que le morceau avait déjà dans la destination sont remplacés par ceux de la source, et tombent sur le temps même si chaque logiciel lit l'audio avec son propre décalage.",
+          "Ce qui ne rentre pas reste dehors avec un avis, comme les CALL hors de rekordbox, le H dans Traktor ou un morceau sur un disque qui ne répond pas.",
+          "Les listes intelligentes et l'historique ne voyagent pas. Dans Engine DJ, un nouveau morceau reçoit ses cues quand tu le transfères à nouveau après l'avoir analysé."
+        ],
+        "shot": "llevar-fr.webp",
+        "shotCaption": "Le plan avant de transférer une playlist rekordbox vers Traktor."
+      },
+      {
         "id": "tracklist",
         "group": "out",
         "title": "Colle la tracklist de ton set",
