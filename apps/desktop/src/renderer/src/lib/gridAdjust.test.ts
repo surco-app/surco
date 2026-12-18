@@ -680,14 +680,14 @@ describe('adjustGrid', () => {
   })
 
   // A 128 BPM grid moved 45 ms late by hand and saved: its first line sits at 43.4 ms, and the
-  // line Auto puts back before it falls at -1.6 ms, before the track starts. A cue on that first
-  // beat would be carried there, and rekordbox refuses a cue before 0:00, so the press read as
-  // done while the save failed. The fit is set aside instead, saying the cue would have to move.
+  // line Auto puts back before it falls at -1.6 ms, before the track starts. rekordbox refuses a
+  // cue before 0:00, and a track that starts on the kick should not be set aside for 1.6 ms: the
+  // cue on that first beat is laid at 0:00 and the fit goes ahead.
   it.each([
     ['a hot cue', 1],
     ['a memory cue', 0],
   ])(
-    'sets aside a fit that would carry %s on the first beat to before the start of the track',
+    'fixes a grid whose fit would carry %s on the first beat a hair before the start, laying it at 0:00',
     async (_cue, kind) => {
       const bpm = 128
       const grid = { bpm, anchorMs: 43.4 }
@@ -697,6 +697,29 @@ describe('adjustGrid', () => {
         grid,
       }
       const result = await adjust(draft, { bpm, firstMs: -1.6 }, beats, true)
+      expect(result.kind).toBe('adjusted')
+      if (result.kind !== 'adjusted') return
+      expect(result.draft.cues[0].ms).toBe(0)
+    },
+  )
+
+  // 5.6 ms before the start is further off the kick than the strictest tolerance a DJ can pick,
+  // so laying the cue at 0:00 would put it off its beat: the fit is set aside, as rekordbox
+  // would refuse the cue where the fit carries it.
+  it.each([
+    ['a hot cue', 1],
+    ['a memory cue', 0],
+  ])(
+    'sets aside a fit that would carry %s on the first beat further before the start than a hair',
+    async (_cue, kind) => {
+      const bpm = 128
+      const grid = { bpm, anchorMs: 43.4 }
+      const beats = gridBeats(grid, DURATION_MS).map((b) => b.ms)
+      const draft: GriddedDraft = {
+        ...startDraft([{ id: 'c0', ms: beats[0], kind, color: null }], MY_FLOW.id, [], grid),
+        grid,
+      }
+      const result = await adjust(draft, { bpm, firstMs: -5.6 }, beats, true)
       expect(result.kind === 'review' && result.reason.kind).toBe('cueJump')
     },
   )

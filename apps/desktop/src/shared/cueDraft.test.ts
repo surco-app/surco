@@ -1794,6 +1794,40 @@ describe('fitting the grid to the beats', () => {
     expect(s.cues[0].ms).toBe(0)
   })
 
+  // A track that starts on the kick, with its grid moved 45 ms late by hand: the fit's first line
+  // falls 1.6 ms before 0:00, and rekordbox refuses any cue there. A cue on that first beat is
+  // laid at 0:00, closer to the kick than the strictest tolerance a DJ can pick, so the track is
+  // squared instead of set aside.
+  it('lays at 0:00 a cue the fit carries a hair before the start of the track', () => {
+    const start = startDraft([{ id: 'a', ms: 43.4, kind: HOT_KINDS[0], color: null }], 'mine', [], {
+      bpm: 128,
+      anchorMs: 43.4,
+    })
+    const fit = { bpm: 128, anchorMs: -1.6 }
+    const s = run(start, {
+      type: 'fit-grid',
+      grid: fit,
+      beats: gridBeats(fit, 300000).map((b) => b.ms),
+    })
+    expect(s.cues[0].ms).toBe(0)
+  })
+
+  // Laid at 0:00 a cue that far before the start would sit off its kick by more than a DJ allows,
+  // so it is left where the fit carries it, for the judgement of the fit to set aside.
+  it('leaves before the start a cue the fit carries further back than the strictest tolerance', () => {
+    const start = startDraft([{ id: 'a', ms: 43.4, kind: HOT_KINDS[0], color: null }], 'mine', [], {
+      bpm: 128,
+      anchorMs: 43.4,
+    })
+    const fit = { bpm: 128, anchorMs: -5.6 }
+    const s = run(start, {
+      type: 'fit-grid',
+      grid: fit,
+      beats: gridBeats(fit, 300000).map((b) => b.ms),
+    })
+    expect(s.cues[0].ms).toBeCloseTo(-5.6, 6)
+  })
+
   it('still puts a cue that was off the old grid on the nearest fitted beat', () => {
     const start = startDraft(
       [{ id: 'a', ms: 32180, kind: HOT_KINDS[0], color: null }],

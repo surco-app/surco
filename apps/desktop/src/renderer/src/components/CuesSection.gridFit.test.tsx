@@ -1310,18 +1310,32 @@ describe('Auto judging the fit before it touches the grid', () => {
   })
 
   // A grid moved 45 ms late by hand and saved has its first beat at 43.4 ms; the line Auto puts
-  // back before it falls at -1.6 ms. The press showed «Cuadrada» while rekordbox refused the
-  // save of the cue it carried before 0:00. Nothing is laid or saved, and the slot says why.
-  it('leaves the grid as it is when the fit would carry a cue before the start of the track', async () => {
+  // back before it falls at -1.6 ms. rekordbox refuses the save of a cue before 0:00, and a track
+  // that starts on the kick should not be left unsquared for 1.6 ms: the cue on that first beat
+  // is saved at 0:00 with the fitted grid.
+  const startingOnTheKick = () => {
     const period = 60000 / 128
     const grid = Array.from({ length: 760 }, (_, i) => ({
       ms: Math.round(43.4 + i * period),
       beat: (i % 4) + 1,
     }))
-    const { save } = setup(
-      { bpm: 128, firstMs: -1.6 },
-      { ...READ, grid, cues: [{ id: 'c1', ms: grid[0].ms, kind: 1, color: 0 }] },
-    )
+    return { ...READ, grid, cues: [{ id: 'c1', ms: grid[0].ms, kind: 1, color: 0 }] }
+  }
+
+  it('saves the fit with the cue at 0:00 when it would carry it a hair before the start of the track', async () => {
+    const { save } = setup({ bpm: 128, firstMs: -1.6 }, startingOnTheKick())
+    await pressed()
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    const [request] = save.mock.calls[0][0]
+    expect(request.grid?.anchorMs).toBeCloseTo(-1.6, 1)
+    expect(request.wanted.map((c) => c.ms)).toEqual([0])
+  })
+
+  // Laid at 0:00 a cue carried 5.6 ms before the start would sit off its kick by more than the
+  // strictest tolerance a DJ can pick, and rekordbox refuses it where the fit carries it. Nothing
+  // is laid or saved, and the slot says why.
+  it('leaves the grid as it is when the fit would carry a cue further before the start than a hair', async () => {
+    const { save } = setup({ bpm: 128, firstMs: -5.6 }, startingOnTheKick())
     await pressed()
     await untouched(save)
     said('cueJump', /A cue would move \d+ ms/)
