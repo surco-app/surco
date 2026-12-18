@@ -252,8 +252,6 @@ export function rekordboxClone() {
   return join(dir, 'master.db')
 }
 
-let rekordboxNode
-
 async function openFromRekordbox(page) {
   await page.click('[data-testid="source-rail-rekordbox"]')
   await page.waitForTimeout(3000)
@@ -270,10 +268,7 @@ async function openFromRekordbox(page) {
     await page.click(`[data-testid="${next}"]`)
     await page.waitForTimeout(1200)
     const row = page.locator('[data-testid="track-row"]', { hasText: 'Pray (W.I.P' })
-    if (await row.count()) {
-      rekordboxNode = next
-      return row.first().click()
-    }
+    if (await row.count()) return row.first().click()
   }
 }
 
@@ -326,7 +321,10 @@ export const LIBRARY_SCENES = {
   // Shot on the plan and closed before Llevar, so Traktor's collection is only read.
   llevar: {
     run: async (_app, page) => {
-      await page.click(`[data-testid="${rekordboxNode}"]`, { button: 'right' })
+      await page
+        .locator('[data-testid^="source-node-"]', { hasText: /^MATCHING$/ })
+        .first()
+        .click({ button: 'right' })
       await page.hover('[data-testid="source-tree-take-to"]')
       await page.click('[data-testid="source-tree-take-to-traktor"]')
       await page.locator('[data-testid="transfer-summary"]').waitFor({ timeout: 120000 })
