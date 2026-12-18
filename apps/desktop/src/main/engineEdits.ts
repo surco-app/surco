@@ -75,6 +75,22 @@ function badListName(db: Database, parent: number, name: string, self = 0): bool
   )
 }
 
+// A folder holding a track as a row of its own cannot also count it for a list inside it
+// (UNIQUE(listId, databaseUuid, trackId)): appendToList would keep the own row and the count
+// would be lost. How Engine settles that is unmeasured, so such an edit writes nothing.
+function ownRowIn(db: Database, folders: number[], tracks: number[]): boolean {
+  if (folders.length === 0 || tracks.length === 0) return false
+  return (
+    rows(
+      db,
+      `SELECT 1 FROM PlaylistEntity WHERE membershipReference = 0
+        AND listId IN (${folders.map(() => '?').join(',')})
+        AND trackId IN (${tracks.map(() => '?').join(',')}) LIMIT 1`,
+      [...folders, ...tracks],
+    ).length > 0
+  )
+}
+
 function holdsTracks(db: Database, id: number): boolean {
   return rows(db, 'SELECT 1 FROM PlaylistEntity WHERE listId = ? LIMIT 1', [id]).length > 0
 }
@@ -133,7 +149,7 @@ function fill(
   libraryDir: string,
   tracks: PlaylistTrackRef[],
   key: (path: string) => string,
-): { report: PlaylistAddReport; breaksLeftOut: boolean } {
+): { report: PlaylistAddReport; breaksLeftOut: boolean } | 'read-only' {
   const resolved = resolveTracks(db, libraryDir, tracks, key)
   const present = new Set(
     rows(db, 'SELECT trackId FROM PlaylistEntity WHERE listId = ?', [listId]).map((r) =>
@@ -149,10 +165,11 @@ function fill(
   }
   const kept = order.filter((id) => id === null || !present.has(id))
   const adds = kept.filter((id) => id !== null)
+  const folders = foldersAbove(db, [listId])
+  if (ownRowIn(db, folders, adds)) return 'read-only'
   const uuid = uuidOf(db)
   for (const id of adds) appendToList(db, listId, id, uuid)
-  for (const folder of foldersAbove(db, [listId]))
-    for (const id of adds) recountFolder(db, folder, id, uuid)
+  for (const folder of folders) for (const id of adds) recountFolder(db, folder, id, uuid)
   return {
     report: {
       added: adds.length,
@@ -196,7 +213,9 @@ function create(
     parent,
   ])
   if (!edit.tracks) return { applied: true, createdId: String(id) }
-  const { report, breaksLeftOut } = fill(db, id, libraryDir, edit.tracks, key)
+  const filled = fill(db, id, libraryDir, edit.tracks, key)
+  if (filled === 'read-only') return { applied: false, reason: 'read-only' }
+  const { report, breaksLeftOut } = filled
   return { applied: true, createdId: String(id), report, ...(breaksLeftOut && { breaksLeftOut }) }
 }
 
@@ -209,7 +228,9 @@ function add(
   const list = listOf(db, edit.playlistId)
   if (!list) return { applied: false, reason: 'stale' }
   if (holdsFolderRows(db, list.id)) return { applied: false, reason: 'read-only' }
-  const { report, breaksLeftOut } = fill(db, list.id, libraryDir, edit.tracks, key)
+  const filled = fill(db, list.id, libraryDir, edit.tracks, key)
+  if (filled === 'read-only') return { applied: false, reason: 'read-only' }
+  const { report, breaksLeftOut } = filled
   if (report.added === 0) return { applied: false, reason: 'nothing-to-add', report }
   return { applied: true, report, ...(breaksLeftOut && { breaksLeftOut }) }
 }
@@ -517,8 +538,6 @@ function placed(
   return at < 0 ? null : [...rest.slice(0, at), node, ...rest.slice(at)]
 }
 
-// As for create, a list dropped inside a playlist holding tracks would turn them into a
-// folder's.
 function destination(db: Database, parentId: string): List | 'root' | EngineEditDone {
   if (parentId === 'root') return 'root'
   const list = listOf(db, parentId)
@@ -526,6 +545,8 @@ function destination(db: Database, parentId: string): List | 'root' | EngineEdit
   return list
 }
 
+// As for create, a list dropped inside a playlist holding tracks would turn them into a
+// folder's.
 function intoTracks(db: Database, parent: number): boolean {
   return parent !== 0 && !hasVisibleChild(db, parent) && holdsTracks(db, parent)
 }
@@ -564,6 +585,7 @@ function moveList(db: Database, edit: MoveEdit, now: Date): EngineEditDone {
     return { applied: false, reason: 'bad-name' }
   const oldPath = pathOfList(db, list.id)
   const left = foldersFrom(db, list.parent)
+  const gaining = foldersFrom(db, parent)
   const tracks = [
     ...new Set(
       rows(
@@ -573,6 +595,8 @@ function moveList(db: Database, edit: MoveEdit, now: Date): EngineEditDone {
       ).map((r) => Number(r[0])),
     ),
   ]
+  if (parent !== list.parent && ownRowIn(db, [...left, ...gaining], tracks))
+    return { applied: false, reason: 'read-only' }
   const after = order.slice(order.findIndex((s) => same(s, node)) + 1).find((s) => 'list' in s)
   const ahead = after && 'list' in after ? after.list : 0
   const was = Number(rows(db, 'SELECT nextListId FROM Playlist WHERE id = ?', [list.id])[0][0])
@@ -605,9 +629,7 @@ function moveList(db: Database, edit: MoveEdit, now: Date): EngineEditDone {
     )
     const depth = (folder: number): number => foldersAbove(db, [folder]).length
     const uuid = uuidOf(db)
-    for (const folder of [...new Set([...left, ...foldersAbove(db, [list.id])])].sort(
-      (a, b) => depth(b) - depth(a),
-    ))
+    for (const folder of [...new Set([...left, ...gaining])].sort((a, b) => depth(b) - depth(a)))
       for (const id of tracks) recountFolder(db, folder, id, uuid)
   }
   rewriteSmartPointers(db, parent, order)

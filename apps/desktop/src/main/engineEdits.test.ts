@@ -1881,4 +1881,136 @@ describe('Engine DJ playlist edits', () => {
       expect(readFileSync(dbFile(dir)).equals(before)).toBe(true)
     },
   )
+
+  // A folder that holds a track as a row of its own cannot also count it for a list inside it
+  // (UNIQUE(listId, databaseUuid, trackId)), and what Engine does then is unmeasured.
+  it('refuses a move that would count a track in a folder holding it as a row of its own as read-only', async () => {
+    const dir = await library(true)
+    withBases2(dir)
+    exec(
+      dir,
+      `UPDATE PlaylistEntity SET nextEntityId = 12 WHERE id = 11;
+       INSERT INTO PlaylistEntity (id, listId, trackId, databaseUuid, nextEntityId, membershipReference)
+         VALUES (12, 7, 2, 'fixture-uuid', 0, 0)`,
+    )
+    const before = readFileSync(dbFile(dir))
+    const result = await applyEngineCuesBatch(dir, [move('5', '7', null)], deps())
+    expect(result).toMatchObject({
+      wrote: false,
+      outcomes: [{ applied: false, reason: 'read-only' }],
+    })
+    expect(readFileSync(dbFile(dir)).equals(before)).toBe(true)
+  })
+
+  it('refuses tracks for a list whose folder holds one of them as a row of its own as read-only', async () => {
+    const dir = await library(true)
+    exec(
+      dir,
+      `UPDATE PlaylistEntity SET nextEntityId = 20 WHERE id = 6;
+       INSERT INTO PlaylistEntity (id, listId, trackId, databaseUuid, nextEntityId, membershipReference)
+         VALUES (20, 1, 4, 'fixture-uuid', 0, 0)`,
+    )
+    const before = readFileSync(dbFile(dir))
+    const result = await applyEngineCuesBatch(
+      dir,
+      [op({ kind: 'add', playlistId: '2', tracks: [{ contentId: 'engine:4', paths: [] }] })],
+      deps(),
+    )
+    expect(result).toMatchObject({
+      wrote: false,
+      outcomes: [{ applied: false, reason: 'read-only' }],
+    })
+    expect(readFileSync(dbFile(dir)).equals(before)).toBe(true)
+  })
+
+  it('moves a playlist between two folders of one folder, leaving that folder’s rows as they were', async () => {
+    const dir = await library(true)
+    exec(
+      dir,
+      `UPDATE Playlist SET nextListId = 9 WHERE id = 3;
+       INSERT INTO Playlist (id, title, parentListId, isPersisted, nextListId, isExplicitlyExported) VALUES
+         (9, 'A', 1, 1, 10, 1),
+         (10, 'B', 1, 1, 0, 1);
+       UPDATE Playlist SET parentListId = 9, nextListId = 0 WHERE id = 2;
+       INSERT INTO PlaylistEntity (id, listId, trackId, databaseUuid, nextEntityId, membershipReference)
+         VALUES (21, 9, 1, 'fixture-uuid', 0, 1)`,
+    )
+    const bases = () =>
+      raw(
+        dir,
+        'SELECT id, trackId, nextEntityId, membershipReference AS ref FROM PlaylistEntity WHERE listId = 1 ORDER BY id',
+      )
+    const before = bases()
+    await applyEngineCuesBatch(dir, [move('2', '10', null)], deps())
+    expect(bases()).toEqual(before)
+    expect(refs(dir).filter((r) => [9, 10].includes((r as { listId: number }).listId))).toEqual([
+      { listId: 10, trackId: 1, ref: 1 },
+    ])
+  })
+
+  it('moves a playlist into an empty list, which becomes its folder and counts its tracks', async () => {
+    const dir = await library(true)
+    exec(
+      dir,
+      `UPDATE Playlist SET nextListId = 9 WHERE id = 6;
+       INSERT INTO Playlist (id, title, parentListId, isPersisted, nextListId, isExplicitlyExported)
+         VALUES (9, 'Empty', 0, 1, 0, 1)`,
+    )
+    atStamp()
+    await applyEngineCuesBatch(dir, [move('5', '9', null)], deps())
+    expect(lists(dir).filter((l) => [5, 9].includes(l.id))).toEqual([
+      { id: 5, parent: 9, next: 0 },
+      { id: 9, parent: 0, next: 0 },
+    ])
+    expect(refs(dir).filter((r) => (r as { listId: number }).listId === 9)).toEqual([
+      { listId: 9, trackId: 1, ref: 1 },
+      { listId: 9, trackId: 2, ref: 1 },
+    ])
+    expect(edited(dir)).toEqual([
+      { id: 5, lastEditTime: STAMP },
+      { id: 9, lastEditTime: STAMP },
+    ])
+  })
+
+  // Engine's own trigger (trigger_after_update_isPersistParent) shows every list above a
+  // visible list that moves in.
+  it('moves a playlist into a hidden list, which Engine’s trigger then shows', async () => {
+    const dir = await library(true)
+    exec(
+      dir,
+      `UPDATE Playlist SET nextListId = 9 WHERE id = 6;
+       INSERT INTO Playlist (id, title, parentListId, isPersisted, nextListId, isExplicitlyExported)
+         VALUES (9, 'Hidden', 0, 0, 0, 1)`,
+    )
+    await applyEngineCuesBatch(dir, [move('5', '9', null)], deps())
+    expect(
+      raw(dir, 'SELECT id, parentListId AS parent, isPersisted FROM Playlist WHERE id IN (5, 9)'),
+    ).toEqual([
+      { id: 5, parent: 9, isPersisted: 1 },
+      { id: 9, parent: 0, isPersisted: 1 },
+    ])
+    expect(names(tree(dir))).toEqual(['Bases', 'Warm up', 'Hidden'])
+  })
+
+  it('moves a playlist to the head of another folder’s visible lists, behind a hidden list at the head of its chain', async () => {
+    const dir = await library(true)
+    exec(
+      dir,
+      `INSERT INTO Playlist (id, title, parentListId, isPersisted, nextListId, isExplicitlyExported)
+         VALUES (9, 'Hidden', 1, 0, 2, 1)`,
+    )
+    await applyEngineCuesBatch(dir, [move('5', '1', '2')], deps())
+    expect(lists(dir).filter((l) => l.parent === 1 || l.id === 5)).toEqual([
+      { id: 2, parent: 1, next: 3 },
+      { id: 3, parent: 1, next: 0 },
+      { id: 5, parent: 1, next: 2 },
+      { id: 9, parent: 1, next: 5 },
+    ])
+    expect(names(tree(dir)[0].children ?? [])).toEqual(['House', '2K', '24'])
+    expect(refs(dir).filter((r) => (r as { listId: number }).listId === 1)).toEqual([
+      { listId: 1, trackId: 1, ref: 2 },
+      { listId: 1, trackId: 2, ref: 1 },
+      { listId: 1, trackId: 3, ref: 1 },
+    ])
+  })
 })
