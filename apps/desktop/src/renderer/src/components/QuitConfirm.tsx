@@ -217,13 +217,13 @@ function QuitDialog({
     setFailed(result.program ?? 'unknown')
   }
 
-  const discard = (className: string): React.JSX.Element => (
+  const discard = (primary: boolean): React.JSX.Element => (
     <button
       type="button"
       data-testid="quit-discard"
       disabled={savingHere}
       onClick={() => answer(ask.id, true)}
-      className={className}
+      className={primary ? PRIMARY : SECONDARY}
     >
       {tr(cues ? 'quit.discard' : busy ? 'quit.quitAnyway' : 'quit.quit')}
     </button>
@@ -307,7 +307,7 @@ function QuitDialog({
         )}
       </div>
       <div className="mt-6 flex items-center justify-end gap-2">
-        {cues && discard(SECONDARY)}
+        {cues && discard(false)}
         <button
           ref={cancelRef}
           type="button"
@@ -350,7 +350,7 @@ function QuitDialog({
             )}
           </button>
         ) : (
-          discard(PRIMARY)
+          discard(true)
         )}
       </div>
     </ModalShell>
