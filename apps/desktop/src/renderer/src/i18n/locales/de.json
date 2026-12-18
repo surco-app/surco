@@ -4276,6 +4276,9 @@
     "quitAnyway": "Trotzdem beenden",
     "keepConverting": "Weiter konvertieren",
     "keepExporting": "Weiter exportieren",
+    "playingTitle": "Wiedergabe läuft",
+    "quit": "Beenden",
+    "keepListening": "Weiterhören",
     "saveFailed": "Speichern fehlgeschlagen. Die Cues sind weiterhin nicht gespeichert"
   },
   "transfer": {
