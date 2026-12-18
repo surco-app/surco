@@ -1,7 +1,12 @@
 import { randomBytes } from 'node:crypto'
 import { statSync } from 'node:fs'
 import { settleSeparators, withoutBreaks } from '../shared/separatorRefs'
-import { TRAKTOR_BUILT_IN, TRAKTOR_HISTORY, traktorKey } from '../shared/traktorContent'
+import {
+  TRAKTOR_BUILT_IN,
+  TRAKTOR_HISTORY,
+  traktorContentId,
+  traktorKey,
+} from '../shared/traktorContent'
 import type { PlaylistAddReport, PlaylistTrackRef, RekordboxEditRefusal } from '../shared/types'
 import type { RekordboxMeta } from './rekordboxMetadata'
 import {
@@ -303,7 +308,10 @@ function applyTrack(op: TrackOp, model: PlaylistModel | null, src: Sources): OpO
     return { id: op.id, applied: false, notices: [{ code: diskless, track: op.label }] }
   if (!key || !model)
     return { id: op.id, applied: false, notices: [{ code: 'not-in-library', track: op.label }] }
-  if (op.add && op.wanted.length === 0) return { id: op.id, applied: true, notices: [] }
+  // The entry a track added is told by its id, so a later step finds it exactly, never by a
+  // path search that a disk not answering could send to another disk's entry.
+  const entry = op.add ? { contentId: traktorContentId(key) } : {}
+  if (op.add && op.wanted.length === 0) return { id: op.id, applied: true, ...entry, notices: [] }
   const notices: OpOutcome['notices'] = []
   const lists = playlistsOf(model)
   const holding = lists.filter((l) => l.rows.some((r) => r.key === key))
@@ -337,7 +345,7 @@ function applyTrack(op: TrackOp, model: PlaylistModel | null, src: Sources): OpO
     node.rows = node.rows.filter((r) => r.key !== key)
     node.dirty = true
   }
-  return { id: op.id, applied: true, notices }
+  return { id: op.id, applied: true, ...entry, notices }
 }
 
 // The mount folders, under /Volumes, of every file the ops name, the tracks a playlist edit

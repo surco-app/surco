@@ -125,6 +125,9 @@ interface Run {
   // Travelling playlists the destination already held with nothing to replace them, so one
   // found there afterwards is not taken as made.
   there?: string[]
+  // The id of the entry each new track's add made, where the writer tells it: found by it,
+  // never by a path search.
+  entries?: Record<string, string>
   // Tracks of playlists the destination made short of rows the result told no reason for,
   // looked up once more before the result.
   short?: string[]
@@ -307,7 +310,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     ])
     for (const track of r.added) {
       if (notAdded.has(track.path)) continue
-      const contentId = there?.found.get(track.path)
+      const contentId = r.entries?.[track.path] ?? there?.found.get(track.path)
       if (!contentId) {
         r.notFound.push(track.path)
         continue
@@ -692,6 +695,8 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
       outcome?.reason === 'stale' || outcome?.notices.some((n) => n.code === 'cues-changed')
     if (role.kind === 'track') {
       if (applied) r.arrived = (r.arrived ?? 0) + 1
+      if (applied && outcome?.contentId)
+        r.entries = { ...r.entries, [role.path]: outcome.contentId }
       if (!outcome || applied) return
       const refusal = outcome.notices
         .map((n) => CANNOT_ADD[n.code as keyof typeof CANNOT_ADD])

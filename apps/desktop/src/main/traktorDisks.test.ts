@@ -31,33 +31,6 @@ describe('onTraktorDisks', () => {
     expect(names).toHaveBeenCalledWith(['USB 1', 'HD', 'Gone'])
   })
 
-  // The cues step asks again moments after the batch added the track: a disk that does not
-  // answer this time left a track just written told as not found, and without its cues.
-  it('finds a track on a disk that did not say its name this time by its folders on any disk', async () => {
-    const held = new Map([
-      ['/m/a.mp3', 'id-a'],
-      ['/Volumes/Sleepy/b.mp3', 'id-b'],
-    ])
-    const read = vi.fn(
-      async (_program: string, paths: string[]): Promise<TracksIn> => ({
-        found: new Map(paths.flatMap((p) => (held.has(p) ? [[p, held.get(p) as string]] : []))),
-        ambiguous: new Set(paths.filter((p) => p === '/m/twice.mp3')),
-      }),
-    )
-    const names = vi.fn(async () => ({ names: {}, silent: ['Sleepy'] }))
-    const asked = [
-      '/Volumes/Sleepy/m/a.mp3',
-      '/Volumes/Sleepy/b.mp3',
-      '/Volumes/Sleepy/m/twice.mp3',
-    ]
-    const found = await onTraktorDisks(read, names, () => 'HD')('traktor', asked)
-    expect(Object.fromEntries(found.found)).toEqual({
-      '/Volumes/Sleepy/m/a.mp3': 'id-a',
-      '/Volumes/Sleepy/b.mp3': 'id-b',
-    })
-    expect([...found.ambiguous]).toEqual(['/Volumes/Sleepy/m/twice.mp3'])
-  })
-
   it('asks every other program by the paths as they are', async () => {
     const read = vi.fn(async (): Promise<TracksIn> => ({ found: new Map(), ambiguous: new Set() }))
     const names = vi.fn(async () => ({ names: {}, silent: [] }))

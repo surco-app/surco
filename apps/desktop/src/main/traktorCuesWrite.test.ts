@@ -513,8 +513,8 @@ describe('applyTraktorBatch', () => {
     expect(written).not.toContain('c.flac')
     const planned = await vi.mocked(runTraktorBatchPlan).mock.results.at(-1)?.value
     expect(planned.outcomes).toEqual([
-      { id: 'a', applied: true, notices: [] },
-      { id: 'b', applied: true, notices: [] },
+      { id: 'a', applied: true, contentId: 'traktor:USB/:a.flac', notices: [] },
+      { id: 'b', applied: true, contentId: 'traktor:USB/:b.flac', notices: [] },
       { id: 'c', applied: false, notices: [{ code: 'disk-not-answering', track: 'c' }] },
     ])
     expect(volumeNames).toHaveBeenCalledTimes(1)
