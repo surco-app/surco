@@ -214,6 +214,25 @@ export async function readTransfer(
   // for not answering, and a sleeping NAS no longer stalls the plan track by track.
   const silentDisks = new Set<string>()
   const silent = new Set<string>()
+  // The boot disk is not one place: a cloud folder or a share mounted under home can keep
+  // its files waiting while the internal disk answers. A file that waits silences its folder
+  // and below, so a hung share holds one thread and not one per track; with two of them still
+  // waiting home itself is in trouble, and a third question could take the threads every file
+  // read in Surco waits on, so home is asked no more and its tracks are told.
+  const hungFolders: string[] = []
+  let stillHung = 0
+  const bootAnswer = async (path: string, found: () => Promise<boolean>, bound: number) => {
+    if (stillHung >= 2 || hungFolders.some((folder) => path.startsWith(`${folder}/`)))
+      return 'timeout'
+    const asked = found()
+    const answer = await bounded(asked, bound)
+    if (answer === 'timeout') {
+      hungFolders.push(path.slice(0, path.lastIndexOf('/')))
+      stillHung++
+      void asked.finally(() => stillHung--)
+    }
+    return answer
+  }
   for (const path of paths) {
     const disk = diskOfPath(path)
     const found = () =>
@@ -225,10 +244,8 @@ export async function readTransfer(
     const answer = silentDisks.has(disk)
       ? 'timeout'
       : disk === '/'
-        ? await bounded(found(), bound)
+        ? await bootAnswer(path, found, bound)
         : await askDisk(disk, found, bound)
-    // The boot disk is not one place: a cloud folder or a share mounted under home can keep
-    // one file waiting while the internal disk answers, so only that file is told.
     if (answer === 'timeout') {
       if (disk !== '/') silentDisks.add(disk)
       silent.add(path)

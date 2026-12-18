@@ -308,18 +308,74 @@ describe('readTransfer', () => {
     expect(addsOn.mock.calls[0][1]).toEqual(['/m/a.mp3'])
   })
 
-  // A cloud folder at home can keep one file waiting: the rest of the boot disk's tracks, on
+  // A cloud folder at home can keep its files waiting: the rest of the boot disk's tracks, on
   // the internal SSD, still go.
-  it('tells only the file that kept the boot disk waiting, not every track at home', async () => {
+  it('tells only the folder that kept the boot disk waiting, not every track at home', async () => {
     const stat = vi.fn((path: string) =>
-      path === '/m/a.mp3' ? new Promise<never>(() => {}) : Promise.resolve({}),
+      path.startsWith('/m/cloud/') ? new Promise<never>(() => {}) : Promise.resolve({}),
     )
+    const deps = fakeDeps({
+      traktor: { ...traktor, ids: { ...traktor.ids, '/m/cloud/x.mp3': 'traktor:x' } },
+    })
     const plan = await readTransfer(
-      { from: 'traktor', to: 'rekordbox', paths: ['/m/a.mp3', '/m/b.mp3'] },
-      { ...fakeDeps({ traktor }), stat, diskBoundMs: 20 },
+      { from: 'traktor', to: 'rekordbox', paths: ['/m/cloud/x.mp3', '/m/b.mp3'] },
+      { ...deps, stat, diskBoundMs: 20 },
     )
-    expect(plan.warnings.silentDisk).toEqual(['/m/a.mp3'])
+    expect(plan.warnings.silentDisk).toEqual(['/m/cloud/x.mp3'])
     expect(plan.added.map((t) => t.path)).toEqual(['/m/b.mp3'])
+  })
+
+  // A share mounted under home that hangs held one of libuv's four threads per track: after
+  // four, every file read in Surco waited, and the healthy tracks of the internal disk were
+  // told as not answering too. The folder that hung is asked no more; the others still are.
+  it('asks a hung folder under home once, and still carries the healthy tracks elsewhere at home', async () => {
+    const hung = [
+      ...Array.from({ length: 5 }, (_, i) => `/Users/dj/NAS/m/h${i}.mp3`),
+      '/Users/dj/NAS/m/deep/h5.mp3',
+    ]
+    const healthy = ['/Users/dj/Music/a.mp3', '/Users/dj/Music/b.mp3', '/Users/dj/c.mp3']
+    const all = [...hung.slice(0, 3), healthy[0], ...hung.slice(3), ...healthy.slice(1)]
+    const stat = vi.fn((path: string) =>
+      path.includes('/NAS/') ? new Promise<never>(() => {}) : Promise.resolve({}),
+    )
+    const deps = fakeDeps({
+      traktor: { ...traktor, ids: Object.fromEntries(all.map((p) => [p, `traktor:${p}`])) },
+    })
+    const plan = await readTransfer(
+      { from: 'traktor', to: 'rekordbox', paths: all },
+      { ...deps, stat, diskBoundMs: 20 },
+    )
+    expect(plan.warnings.silentDisk.sort()).toEqual([...hung].sort())
+    expect(plan.added.map((t) => t.path).sort()).toEqual([...healthy].sort())
+    expect(stat.mock.calls.filter(([p]) => p.includes('/NAS/'))).toHaveLength(1)
+  })
+
+  // Two folders that hang say home itself is in trouble: a third question could take the
+  // threads every file read in Surco waits on, so the tracks not yet asked are told instead.
+  it('stops asking home after two hung folders, and tells the tracks it did not ask', async () => {
+    const paths = [
+      '/Users/dj/A/a.mp3',
+      '/Users/dj/Music/ok.mp3',
+      '/Users/dj/B/b.mp3',
+      '/Users/dj/C/c.mp3',
+    ]
+    const stat = vi.fn((path: string) =>
+      /\/(A|B|C)\//.test(path) ? new Promise<never>(() => {}) : Promise.resolve({}),
+    )
+    const deps = fakeDeps({
+      traktor: { ...traktor, ids: Object.fromEntries(paths.map((p) => [p, `traktor:${p}`])) },
+    })
+    const plan = await readTransfer(
+      { from: 'traktor', to: 'rekordbox', paths },
+      { ...deps, stat, diskBoundMs: 20 },
+    )
+    expect(plan.added.map((t) => t.path)).toEqual(['/Users/dj/Music/ok.mp3'])
+    expect(plan.warnings.silentDisk).toEqual([
+      '/Users/dj/A/a.mp3',
+      '/Users/dj/B/b.mp3',
+      '/Users/dj/C/c.mp3',
+    ])
+    expect(stat.mock.calls.map(([p]) => p)).not.toContain('/Users/dj/C/c.mp3')
   })
 
   // A new plan with a NAS still hung took one more thread each time the modal opened.
