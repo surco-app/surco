@@ -584,6 +584,23 @@ describe('createTransferRunner', () => {
       })
     })
 
+    // A warning that travels with a track (no grid, no cues to carry…) says nothing of a row
+    // missing: the most common plan carries one, and the line kept quiet.
+    it('tells the playlist as incomplete when the row it lost is of a track with a warning that travels', async () => {
+      const s = setup()
+      const warned = plan({
+        playlists: peak.playlists,
+        warnings: { ...peak.warnings, noGrid: ['/m/b.mp3'], unanalysed: ['/m/b.mp3'] },
+      })
+      await s.runner.start(warned, 'traktor')
+      while (s.queued.length > 0) await s.apply('traktor', short({ added: 1, notInCollection: 1 }))
+      expect(s.events.at(-1)).toMatchObject({
+        phase: 'done',
+        playlists: 0,
+        incompletePlaylists: ['Peak'],
+      })
+    })
+
     it('counts the playlist made when the rows it lacks were already told for their reason', async () => {
       const s = await run({}, (op) =>
         op.kind === 'track'

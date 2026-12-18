@@ -442,25 +442,33 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
   })
 
   // The tracks the result names with a reason, from the plan on.
-  const toldOf = (r: Run): Set<string> =>
-    new Set([
-      ...r.notFound,
-      ...(r.unreadable ?? []),
-      ...r.refused,
-      ...(r.failed ?? []),
-      ...(r.taken ?? []),
-      ...Object.values(r.cannotAdd ?? {}).flat(),
-      ...Object.values(r.warnings ?? {}).flatMap((v) => (Array.isArray(v) ? v : [])),
-    ])
+  // Only the run's own lists: a playlist carries only tracks that travel, so a plan warning
+  // on one of them (no grid, unanalysed…) never says why its row is missing. Built once per
+  // run, when the first playlist comes back short: the tracks' lists are settled by then.
+  const told = new WeakMap<Run, Set<string>>()
+  const toldOf = (r: Run): Set<string> => {
+    let set = told.get(r)
+    if (!set) {
+      set = new Set([
+        ...r.notFound,
+        ...(r.unreadable ?? []),
+        ...r.refused,
+        ...(r.failed ?? []),
+        ...(r.taken ?? []),
+        ...Object.values(r.cannotAdd ?? {}).flat(),
+      ])
+      told.set(r, set)
+    }
+    return set
+  }
 
   // A track a playlist was made without that the destination does not hold is told as not
   // found; one it does hold is in the playlist told as not written.
   const tellShort = async (r: Run): Promise<void> => {
     if (!r.short?.length) return
     const there = await deps.tracksIn(r.to, r.short).catch(() => null)
-    const told = toldOf(r)
     for (const path of r.short)
-      if (there && !there.found.has(path) && !told.has(path)) r.notFound.push(path)
+      if (there && !there.found.has(path) && !r.notFound.includes(path)) r.notFound.push(path)
     r.short = []
   }
 
@@ -732,6 +740,10 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     // written, so it is never told as not written.
     const report = outcome?.report
     const lost = report ? report.notInCollection + report.ambiguous : 0
+    if (lost === 0) {
+      r.made += 1
+      return
+    }
     const told = toldOf(r)
     const unexplained = (role.tracks ?? []).filter((t) => !told.has(t))
     if (lost > (role.tracks ?? []).length - unexplained.length) {
