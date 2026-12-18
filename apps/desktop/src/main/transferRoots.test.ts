@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { access } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { boundedRootLibraries } from './transferRoots'
 
 describe('boundedRootLibraries', () => {
@@ -27,7 +27,11 @@ describe('boundedRootLibraries', () => {
         path.includes('Sleepy') ? new Promise<never>(() => {}) : access(path, mode),
       timeoutMs: 20,
     }
+    const asking = vi.spyOn(probe, 'access')
     const roots = await boundedRootLibraries({ home, virtualdjDir: vdj, volumes, probe })
+    await boundedRootLibraries({ home, virtualdjDir: vdj, volumes, probe })
+    // The hung disk holds one question, never one more per plan.
+    expect(asking.mock.calls.filter(([path]) => path.includes('Sleepy'))).toHaveLength(1)
     expect(roots.serato).toEqual([
       { dir: join(home, 'Music', '_Serato_'), root: '/' },
       { dir: join(volumes, 'USB', '_Serato_'), root: join(volumes, 'USB') },

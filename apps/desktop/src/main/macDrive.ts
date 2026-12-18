@@ -104,6 +104,29 @@ export function diskOfPath(path: string): string {
   )
 }
 
+const waiting = new Map<string, Promise<unknown>>()
+
+// One question at a time per disk, across plans and batches: a question a hung disk never
+// answers holds one of libuv's four threads, and asking it again would soon hold them all,
+// with every file read in Surco waiting behind them. A disk whose question still waits is
+// told as not answering, unasked.
+export async function askDisk<T>(
+  disk: string,
+  ask: () => Promise<T>,
+  ms: number,
+): Promise<T | 'timeout'> {
+  const before = waiting.get(disk)
+  if (before && (await bounded(before, ms)) === 'timeout') return 'timeout'
+  const asked = ask()
+  waiting.set(disk, asked)
+  asked
+    .finally(() => {
+      if (waiting.get(disk) === asked) waiting.delete(disk)
+    })
+    .catch(() => {})
+  return bounded(asked, ms)
+}
+
 // What the promise answers, or 'timeout' once ms passed without an answer.
 export function bounded<T>(promise: Promise<T>, ms: number): Promise<T | 'timeout'> {
   let timer: NodeJS.Timeout | undefined
@@ -144,15 +167,12 @@ export async function askDrives(
   }
   await Promise.all(
     [...spellings].map(async ([drive, names]) => {
-      let timer: NodeJS.Timeout | undefined
-      const silent = new Promise<DriveFacts>((done) => {
-        timer = setTimeout(() => done({ link: null, access: 'silent' }), probe.timeoutMs)
-      })
-      const facts = await Promise.race([
-        askedFacts(drive, probe).catch((): DriveFacts => ({ link: null, access: 'silent' })),
-        silent,
-      ])
-      clearTimeout(timer)
+      const answer = await askDisk(
+        drive,
+        () => askedFacts(drive, probe).catch((): DriveFacts => ({ link: null, access: 'silent' })),
+        probe.timeoutMs,
+      )
+      const facts: DriveFacts = answer === 'timeout' ? { link: null, access: 'silent' } : answer
       for (const name of names) drives.set(name, facts)
     }),
   )

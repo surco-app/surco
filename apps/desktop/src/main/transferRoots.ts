@@ -1,7 +1,7 @@
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { RootLibraries } from './libraryFileUse'
-import { bounded, DISK_PROBE, type DriveProbe } from './macDrive'
+import { askDisk, bounded, DISK_PROBE, type DriveProbe } from './macDrive'
 import { seratoLibraryRoots } from './seratoLibrary'
 import { virtualdjDriveRoots } from './virtualdjLibrary'
 
@@ -24,26 +24,30 @@ export async function boundedRootLibraries({
     probe.timeoutMs,
   )
   const drives = names === 'timeout' ? [] : names.map((name) => join(volumes, name))
-  const files = [
-    join(home, 'Music', '_Serato_'),
-    join(virtualdjDir, 'database.xml'),
-    ...drives.flatMap((drive) => [
-      join(drive, '_Serato_'),
-      join(drive, 'VirtualDJ', 'database.xml'),
-    ]),
-  ]
-  const there = await Promise.all(
-    files.map((file) =>
-      bounded(
-        probe.access(file, 0).then(
-          () => true,
-          () => false,
-        ),
+  const has = (file: string): Promise<boolean> =>
+    probe.access(file, 0).then(
+      () => true,
+      () => false,
+    )
+  const held = new Set<string>()
+  await Promise.all([
+    ...[join(home, 'Music', '_Serato_'), join(virtualdjDir, 'database.xml')].map(async (file) => {
+      if ((await bounded(has(file), probe.timeoutMs)) === true) held.add(file)
+    }),
+    // A disk's two files are asked one after the other, as one question to that disk.
+    ...drives.map(async (drive) => {
+      const files = [join(drive, '_Serato_'), join(drive, 'VirtualDJ', 'database.xml')]
+      const there = await askDisk(
+        drive,
+        async () => [await has(files[0]), await has(files[1])],
         probe.timeoutMs,
-      ),
-    ),
-  )
-  const held = new Set(files.filter((_, i) => there[i] === true))
+      )
+      if (there === 'timeout') return
+      files.forEach((file, i) => {
+        if (there[i]) held.add(file)
+      })
+    }),
+  ])
   const exists = (file: string): boolean => held.has(file)
   return {
     serato: seratoLibraryRoots(home, drives, exists),

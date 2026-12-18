@@ -243,7 +243,12 @@ export async function readTransfer(
   ])
   const tracks: TransferSourceTrack[] = []
   const inDestination: TransferInput['inDestination'] = new Map()
-  const refusal = await deps.addsOn(to, paths)
+  // The tracks of a disk that did not answer are told already: asking it again what the
+  // destination can add would only wait on it once more.
+  const refusal = await deps.addsOn(
+    to,
+    paths.filter((path) => !silent.has(path)),
+  )
   for (const path of paths) {
     const sourceId = source.found.get(path)
     const cues = sourceId ? await deps.cues[from].trackCues(sourceId) : null

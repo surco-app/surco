@@ -295,14 +295,17 @@ describe('readTransfer', () => {
     const stat = vi.fn((path: string) =>
       path.startsWith('/Volumes/NAS/') ? new Promise<never>(() => {}) : Promise.resolve({}),
     )
+    const addsOn = vi.fn(async (_to: string, _paths: string[]) => () => null)
     const plan = await readTransfer(
       { from: 'traktor', to: 'rekordbox', paths: ['/m/a.mp3', ...nas] },
-      { ...deps, stat, diskBoundMs: 20 },
+      { ...deps, stat, addsOn, diskBoundMs: 20 },
     )
     expect(plan.warnings.silentDisk).toEqual(nas)
     expect(plan.warnings.missing).toEqual([])
     expect(plan.added.map((t) => t.path)).toEqual(['/m/a.mp3'])
     expect(stat.mock.calls.filter(([p]) => p.startsWith('/Volumes/NAS/'))).toHaveLength(1)
+    // Its tracks are told already: the check of what the destination can add asks it no more.
+    expect(addsOn.mock.calls[0][1]).toEqual(['/m/a.mp3'])
   })
 
   // A cloud folder at home can keep one file waiting: the rest of the boot disk's tracks, on
