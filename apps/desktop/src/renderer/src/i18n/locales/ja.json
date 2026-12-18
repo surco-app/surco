@@ -4339,7 +4339,9 @@
       "refused_one": "{{count}} 件は {{program}} で変更されたため書き込みませんでした",
       "refused_other": "{{count}} 件は {{program}} で変更されたため書き込みませんでした",
       "failed_one": "{{count}} 件は {{program}} に書き込めませんでした",
-      "failed_other": "{{count}} 件は {{program}} に書き込めませんでした"
+      "failed_other": "{{count}} 件は {{program}} に書き込めませんでした",
+      "incomplete_one": "{{program}} のプレイリスト {{count}} 件が不完全です",
+      "incomplete_other": "{{program}} のプレイリスト {{count}} 件が不完全です"
     },
     "failed": {
       "busy": "別の選択を移しています",

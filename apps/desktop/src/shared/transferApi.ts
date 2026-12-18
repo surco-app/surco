@@ -35,6 +35,8 @@ export type TransferEvent =
       // Refused by the destination's writer for any other reason.
       failed: string[]
       failedPlaylists: string[]
+      // Written by the destination short of rows the result tells no other reason for.
+      incompletePlaylists: string[]
       // The plan's, so the result lists again what did not fit.
       warnings: TransferPlan['warnings']
     }

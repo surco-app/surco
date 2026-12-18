@@ -4339,7 +4339,9 @@
       "refused_one": "{{count}} não foi escrita porque mudou em {{program}}",
       "refused_other": "{{count}} não foram escritas porque mudaram em {{program}}",
       "failed_one": "{{count}} não pôde ser escrita em {{program}}",
-      "failed_other": "{{count}} não puderam ser escritas em {{program}}"
+      "failed_other": "{{count}} não puderam ser escritas em {{program}}",
+      "incomplete_one": "{{count}} playlist incompleta no {{program}}",
+      "incomplete_other": "{{count}} playlists incompletas no {{program}}"
     },
     "failed": {
       "busy": "Outra seleção já está sendo levada",

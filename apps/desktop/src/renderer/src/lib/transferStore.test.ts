@@ -18,6 +18,7 @@ const DONE: TransferEvent = {
   cannotAdd: {},
   failed: [],
   failedPlaylists: [],
+  incompletePlaylists: [],
   warnings: {
     missing: [],
     unreadable: [],

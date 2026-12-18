@@ -355,6 +355,7 @@ describe('createTransferRunner', () => {
       cannotAdd: {},
       failed: [],
       failedPlaylists: [],
+      incompletePlaylists: [],
       warnings: plan().warnings,
     })
   })
@@ -538,7 +539,8 @@ describe('createTransferRunner', () => {
   })
 
   // A playlist the destination made without some of its tracks is not done: counted as made,
-  // it reached the program short of rows and nothing told the DJ which.
+  // it reached the program short of rows and nothing told the DJ which. It was written, so
+  // it is told as incomplete, never as not written.
   describe('a playlist made short of rows', () => {
     const short = (report: Partial<OpOutcome['report']>) => (op: QueueOp) =>
       op.kind === 'edit' && op.edit.kind === 'create'
@@ -556,7 +558,7 @@ describe('createTransferRunner', () => {
       return s
     }
 
-    it('tells the rows the destination does not hold as not found, and the playlist as not written', async () => {
+    it('tells the rows the destination does not hold as not found, and the playlist as incomplete', async () => {
       const hidden: string[] = []
       const s = await run({ hidden }, (op) => {
         if (op.kind === 'edit') hidden.push('/m/b.mp3')
@@ -566,17 +568,19 @@ describe('createTransferRunner', () => {
         phase: 'done',
         playlists: 0,
         notFound: ['/m/b.mp3'],
-        failedPlaylists: ['Peak'],
+        failedPlaylists: [],
+        incompletePlaylists: ['Peak'],
       })
     })
 
-    it('tells the playlist as not written when the rows it lost are held after all', async () => {
+    it('tells the playlist as incomplete when the rows it lost are held after all', async () => {
       const s = await run({}, short({ added: 1, notInCollection: 1 }))
       expect(s.events.at(-1)).toMatchObject({
         phase: 'done',
         playlists: 0,
         notFound: [],
-        failedPlaylists: ['Peak'],
+        failedPlaylists: [],
+        incompletePlaylists: ['Peak'],
       })
     })
 
@@ -594,6 +598,7 @@ describe('createTransferRunner', () => {
         playlists: 1,
         cannotAdd: { readOnlyDisk: ['/m/b.mp3'] },
         failedPlaylists: [],
+        incompletePlaylists: [],
       })
     })
   })
@@ -1064,6 +1069,7 @@ describe('createTransferRunner', () => {
       cannotAdd: {},
       failed: [],
       failedPlaylists: [],
+      incompletePlaylists: [],
       warnings: plan().warnings,
     })
   })

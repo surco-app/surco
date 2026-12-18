@@ -512,6 +512,7 @@ describe('TransferModal after Llevar', () => {
       cannotAdd: {},
       failed: [],
       failedPlaylists: [],
+      incompletePlaylists: [],
       warnings: plan().warnings,
       ...over,
     })
@@ -572,6 +573,18 @@ describe('TransferModal after Llevar', () => {
     expect(failed).toHaveTextContent('b.mp3')
     expect(failed).toHaveTextContent('Sets')
     expect(failed).not.toHaveTextContent('cambi')
+  })
+
+  // The destination wrote the playlist, short of some rows: «could not write» would be false,
+  // and the DJ would look for a playlist that is there.
+  it('says a playlist made short of rows is incomplete, apart from what could not be written', async () => {
+    const store = createTransferStore()
+    done(store, { incompletePlaylists: ['Bolos/Set'], failedPlaylists: ['Sets'] })
+    await show(PLAYLISTS, store)
+    const incomplete = screen.getByTestId('transfer-done-incomplete')
+    expect(incomplete).toHaveTextContent('1 playlist incompleta en rekordbox')
+    expect(incomplete).toHaveTextContent('Bolos/Set')
+    expect(screen.getByTestId('transfer-done-failed')).not.toHaveTextContent('Bolos/Set')
   })
 
   // The file reads fine; a refusal for its disk said as «could not write» or «could not read»

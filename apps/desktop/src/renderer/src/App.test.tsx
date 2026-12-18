@@ -2606,6 +2606,7 @@ describe('App Traktor cues', () => {
       cannotAdd: {},
       failed: [],
       failedPlaylists: [],
+      incompletePlaylists: [],
       warnings: {
         missing: [],
         unreadable: [],
@@ -2678,6 +2679,7 @@ describe('App Traktor cues', () => {
       cannotAdd: {},
       failed: [],
       failedPlaylists: [],
+      incompletePlaylists: [],
       warnings: {
         missing: [],
         unreadable: [],
@@ -2748,6 +2750,7 @@ describe('App Traktor cues', () => {
       cannotAdd: {},
       failed: [],
       failedPlaylists: [],
+      incompletePlaylists: [],
       warnings: {
         missing: [],
         unreadable: [],

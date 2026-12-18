@@ -209,6 +209,7 @@ describe('Llevar a Traktor with tracks on a disk mounted under another folder na
       notFound: [],
       failed: [],
       failedPlaylists: [],
+      incompletePlaylists: [],
     }
     expect(await t.runner.start(await t.plan(), 'traktor', 'rekordbox')).toBe('started')
     await t.writeAll()

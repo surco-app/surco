@@ -556,6 +556,18 @@ export function TransferModal({
                 />
               </li>
             )}
+            {d.incompletePlaylists.length > 0 && (
+              <li>
+                <Folded
+                  testId="transfer-done-incomplete"
+                  summary={tr('transfer.done.incomplete', {
+                    count: d.incompletePlaylists.length,
+                    program,
+                  })}
+                  names={d.incompletePlaylists}
+                />
+              </li>
+            )}
             {failed.length > 0 && (
               <li>
                 <Folded

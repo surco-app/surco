@@ -106,6 +106,8 @@ interface Run {
   // New tracks whose add the DJ took out of the queue: nothing more is asked of them, nor told.
   taken?: string[]
   failedPlaylists?: string[]
+  // Made by the destination short of rows the result tells no other reason for.
+  incompletePlaylists?: string[]
   // The plan's, for the result to list again.
   warnings?: TransferPlan['warnings']
   // New tracks heard written in pass 1; pass 2 counts them in tracks once it finds them.
@@ -478,6 +480,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
       cannotAdd: r.cannotAdd ?? {},
       failed: r.failed ?? [],
       failedPlaylists: r.failedPlaylists ?? [],
+      incompletePlaylists: r.incompletePlaylists ?? [],
       warnings: { ...NO_WARNINGS, ...r.warnings },
     })
   }
@@ -720,14 +723,15 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     if (role.folder && outcome?.createdId) r.folders[keyOf(role.playlist)] = outcome.createdId
     if (role.folder) return
     // A row the destination left out for a reason the result already tells is the reason
-    // that track did not go; any other row left out leaves the playlist not written.
+    // that track did not go; any other row left out leaves the playlist incomplete. It was
+    // written, so it is never told as not written.
     const report = outcome?.report
     const lost = report ? report.notInCollection + report.ambiguous : 0
     const told = toldOf(r)
     const unexplained = (role.tracks ?? []).filter((t) => !told.has(t))
     if (lost > (role.tracks ?? []).length - unexplained.length) {
       r.short = [...new Set([...(r.short ?? []), ...unexplained])]
-      refuse(r, role.playlist.join('/'))
+      r.incompletePlaylists = [...(r.incompletePlaylists ?? []), role.playlist.join('/')]
       return
     }
     r.made += 1
