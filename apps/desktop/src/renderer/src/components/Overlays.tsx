@@ -270,6 +270,7 @@ export function Overlays({
             destructive={activeModal.confirm.destructive}
             dontAskAgainLabel={activeModal.confirm.dontAskAgainLabel}
             onConfirm={activeModal.confirm.onConfirm}
+            onCancel={activeModal.confirm.onCancel}
             onClose={close}
           />
         )}

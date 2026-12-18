@@ -15,6 +15,7 @@ export interface ConfirmModal {
   destructive?: boolean
   dontAskAgainLabel?: string
   onConfirm: (dontAskAgain?: boolean) => void
+  onCancel?: () => void
 }
 
 // The one modal/overlay currently open, or null. A single discriminated union (instead
