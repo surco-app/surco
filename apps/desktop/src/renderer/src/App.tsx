@@ -313,6 +313,7 @@ import type { PlayerColumnId, PlayerColumns } from './lib/playerColumns'
 import {
   alreadyIn,
   moveBefore,
+  notIn,
   playlistIdsUnder,
   reopenedPlaylist,
   stepBefore,
@@ -5937,32 +5938,35 @@ export default function App(): React.JSX.Element {
   // rekordbox asks before it adds a track the playlist already holds, so Surco does too: a
   // drop by reflex must not leave a second copy. Only what the playlist had counts, and a
   // playlist that cannot be read is added to as before rather than holding the gesture up.
+  // Skipping sends the rest still with repeats: a writer told not to repeat would also drop
+  // the second play of a pasted set that repeats a track on purpose.
   const addByHand = useStableCallback(
     async (
       node: SourceNode,
       tracks: PlaylistTrackRef[],
-      send: (repeats: typeof askRepeats) => Promise<unknown>,
+      send: (tracks: PlaylistTrackRef[], repeats: typeof askRepeats) => Promise<unknown>,
     ) => {
-      if (!askRepeats) return send(false)
-      const held = await window.api.dj.playlist(editProgram, node.id).then(
-        (entries) => alreadyIn(entries, tracks),
-        () => 0,
-      )
-      if (held === 0) return send(askRepeats)
+      if (!askRepeats) return send(tracks, false)
+      const entries = await window.api.dj.playlist(editProgram, node.id).catch(() => [])
+      const held = alreadyIn(entries, tracks)
+      if (held === 0) return send(tracks, askRepeats)
+      const fresh = notIn(entries, tracks)
       overlays.openConfirm({
         title: tr('confirm.repeatsTitle', { count: held, name: node.name }),
         message: tr('confirm.repeatsMessage', { count: held }),
         confirmLabel: tr('confirm.repeatsSkip'),
         cancelLabel: tr('confirm.repeatsAddAnyway'),
-        onConfirm: () => void send(false),
-        onCancel: () => void send(askRepeats),
+        onConfirm: () => {
+          if (fresh.length > 0) void send(fresh, askRepeats)
+        },
+        onCancel: () => void send(tracks, askRepeats),
       })
     },
   )
   const addToRekordbox = useStableCallback((node: SourceNode, targets: TrackItem[]) => {
     const tracks = targets.map(trackRef)
-    void addByHand(node, tracks, (repeats) =>
-      editRekordbox({ kind: 'add', playlistId: node.id, tracks, ...repeats }, node.name),
+    void addByHand(node, tracks, (sent, repeats) =>
+      editRekordbox({ kind: 'add', playlistId: node.id, tracks: sent, ...repeats }, node.name),
     )
   })
   // Tracks dropped on a playlist in the tree: the rows a drag out of the list recorded
@@ -6010,8 +6014,8 @@ export default function App(): React.JSX.Element {
             return t ? trackRef(t) : { paths: [p] }
           })
     if (tracks.length > 0)
-      void addByHand(node, tracks, (repeats) =>
-        editRekordbox({ kind: 'add', playlistId: node.id, tracks, ...repeats }, node.name),
+      void addByHand(node, tracks, (sent, repeats) =>
+        editRekordbox({ kind: 'add', playlistId: node.id, tracks: sent, ...repeats }, node.name),
       )
   })
   const createInRekordbox = useStableCallback((parentId: string, name: string, folder: boolean) => {
@@ -6071,10 +6075,10 @@ export default function App(): React.JSX.Element {
       }
       // The question about repeats comes before the one about closing the program, as on a
       // drop: a DJ who backs out of the add is not asked to close rekordbox for nothing.
-      await addByHand(node, tracks, async (repeats) => {
+      await addByHand(node, tracks, async (sent, repeats) => {
         await askToApplyEdit()
         return editRekordboxAfterAsking(
-          { kind: 'add', playlistId: node.id, tracks, ...repeats },
+          { kind: 'add', playlistId: node.id, tracks: sent, ...repeats },
           node.name,
         )
       })

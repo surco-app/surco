@@ -43,19 +43,38 @@ export function stepBefore(
   return order.slice(j + 2).find((k) => !moving.has(k)) ?? null
 }
 
-// How many of the tracks being added the playlist already holds, so the DJ is asked about
-// repeats only when there are some. A track counts by its collection entry or by any of its
-// files (the converted one included, since a conversion moves the entry to it).
+// The entry of the playlist a track being added already is, if any. A track counts by its
+// collection entry or by any of its files (the converted one included, since a conversion
+// moves the entry to it). Both copies of a track the set plays twice find the same entry.
+function heldIn(entries: SourcePlaylistEntry[]): (t: PlaylistTrackRef) => number | undefined {
+  const ids = new Map<string, number>()
+  const files = new Map<string, number>()
+  entries.forEach((e, i) => {
+    if (e.separator) return
+    if (e.contentId && !ids.has(e.contentId)) ids.set(e.contentId, i)
+    const file = e.path?.normalize('NFC')
+    if (file && !files.has(file)) files.set(file, i)
+  })
+  return (t) =>
+    (t.contentId !== undefined ? ids.get(t.contentId) : undefined) ??
+    t.paths.map((p) => files.get(p.normalize('NFC'))).find((i) => i !== undefined)
+}
+
+// How many tracks the playlist already holds of those being added, so the DJ is asked about
+// repeats only when there are some. A track the set plays twice is one track there.
 export function alreadyIn(entries: SourcePlaylistEntry[], tracks: PlaylistTrackRef[]): number {
-  const ids = new Set(entries.flatMap((e) => (!e.separator && e.contentId ? [e.contentId] : [])))
-  const files = new Set(
-    entries.flatMap((e) => (!e.separator && e.path ? [e.path.normalize('NFC')] : [])),
-  )
-  return tracks.filter(
-    (t) =>
-      (t.contentId !== undefined && ids.has(t.contentId)) ||
-      t.paths.some((p) => files.has(p.normalize('NFC'))),
-  ).length
+  const held = heldIn(entries)
+  return new Set(tracks.map(held).filter((i) => i !== undefined)).size
+}
+
+// The tracks being added that the playlist does not hold yet, in their order: «Saltar
+// repetidas» leaves out what the playlist had and keeps a repeat the set itself plays.
+export function notIn(
+  entries: SourcePlaylistEntry[],
+  tracks: PlaylistTrackRef[],
+): PlaylistTrackRef[] {
+  const held = heldIn(entries)
+  return tracks.filter((t) => held(t) === undefined)
 }
 
 const REFUSED: Record<Exclude<RekordboxEditRefusal, 'nothing-to-add'>, string> = {

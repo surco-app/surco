@@ -12777,13 +12777,15 @@ describe('App source playlists', () => {
       tracks: [{ contentId: 'c-l1', paths: ['/m/a.wav'] }],
     }
 
-    it('asks before adding, and Enter adds the track without a second copy', async () => {
+    it('asks before adding, and Enter leaves the playlist as it was', async () => {
       const edit = await openWithHouse(ALPHA_IN_HOUSE)
       dropFirstRowOnHouse()
       await waitFor(() => expect(confirmTitle()).toHaveTextContent('1 track is already in “House”'))
       expect(edit).not.toHaveBeenCalled()
       fireEvent.submit(screen.getByTestId('confirm-ok').closest('form') as HTMLFormElement)
-      await waitFor(() => expect(edit).toHaveBeenCalledExactlyOnceWith(ALPHA_ADD, 'House'))
+      await waitFor(() => expect(confirmTitle()).toBeNull())
+      await act(async () => {})
+      expect(edit).not.toHaveBeenCalled()
     })
 
     it('adds the track again when the DJ picks Add anyway', async () => {
@@ -12830,9 +12832,17 @@ describe('App source playlists', () => {
         expect(confirmTitle()).toHaveTextContent('2 tracks are already in “House”'),
       )
       fireEvent.submit(screen.getByTestId('confirm-ok').closest('form') as HTMLFormElement)
-      await waitFor(() => expect(edit).toHaveBeenCalledTimes(1))
-      expect(edit.mock.calls[0][0]).toMatchObject({ kind: 'add', playlistId: 'h' })
-      expect(edit.mock.calls[0][0]).not.toHaveProperty('repeats')
+      await waitFor(() =>
+        expect(edit).toHaveBeenCalledExactlyOnceWith(
+          {
+            kind: 'add',
+            playlistId: 'h',
+            tracks: [{ contentId: 'c-l3', paths: ['/m/c.wav'] }],
+            repeats: true,
+          },
+          'House',
+        ),
+      )
     })
   })
 
@@ -26478,7 +26488,7 @@ describe('paste tracklist from the tree', () => {
         .mocked(window.api.dj.playlist)
         .mockResolvedValue([{ path: '/m/a.wav', separator: false, contentId: '41', meta: {} }])
 
-    it('asks before adding it to the playlist, and Enter adds it without a second copy', async () => {
+    it('asks before adding it to the playlist, and Enter adds nothing when it was all there', async () => {
       const edit = openRekordboxTree()
       holdingIt()
       await pasteAndAdd('f')
@@ -26489,9 +26499,53 @@ describe('paste tracklist from the tree', () => {
       )
       expect(edit).not.toHaveBeenCalled()
       fireEvent.submit(screen.getByTestId('confirm-ok').closest('form') as HTMLFormElement)
+      await waitFor(() => expect(document.getElementById('confirm-title')).toBeNull())
+      await act(async () => {})
+      expect(edit).not.toHaveBeenCalled()
+      expect(window.api.dj.askToApply).not.toHaveBeenCalled()
+    })
+
+    // A set that plays a track twice was pasted so: skipping what the playlist already had
+    // must not take that second play away too.
+    it('skips only what the playlist held and keeps the set’s own repeat', async () => {
+      const edit = openRekordboxTree()
+      holdingIt()
+      vi.mocked(window.api.dj.collection).mockResolvedValue([
+        {
+          contentId: '41',
+          path: '/m/a.wav',
+          title: 'Silent Tears (Extended Mix)',
+          artist: 'Jessy',
+        },
+        { contentId: '42', path: '/m/b.wav', title: 'Gowan (Original Mix)', artist: 'Kora' },
+      ])
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
+      fireEvent.contextMenu(await screen.findByTestId('source-node-f'))
+      fireEvent.click(screen.getByTestId('source-tree-paste-tracklist'))
+      fireEvent.change(await screen.findByTestId('paste-tracklist-text'), {
+        target: {
+          value: [
+            'Jessy - Silent Tears (Extended Mix)',
+            'Kora - Gowan (Original Mix)',
+            'Jessy - Silent Tears (Extended Mix)',
+            'Kora - Gowan (Original Mix)',
+          ].join('\n'),
+        },
+      })
+      fireEvent.click(screen.getByTestId('paste-tracklist-search'))
+      await waitFor(() => expect(screen.getByTestId('paste-tracklist-add')).toBeEnabled())
+      fireEvent.click(screen.getByTestId('paste-tracklist-add'))
+      await waitFor(() =>
+        expect(document.getElementById('confirm-title')).toHaveTextContent(
+          '1 track is already in “Factory”',
+        ),
+      )
+      fireEvent.submit(screen.getByTestId('confirm-ok').closest('form') as HTMLFormElement)
+      const gowan = { contentId: '42', paths: ['/m/b.wav'] }
       await waitFor(() =>
         expect(edit).toHaveBeenCalledExactlyOnceWith(
-          { kind: 'add', playlistId: 'f', tracks: [{ contentId: '41', paths: ['/m/a.wav'] }] },
+          { kind: 'add', playlistId: 'f', tracks: [gowan, gowan], repeats: true },
           'Factory',
         ),
       )
