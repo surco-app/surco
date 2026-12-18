@@ -266,10 +266,11 @@ describe('SourceTree', () => {
     expect(screen.getByTestId('source-tree-menu')).toBeInTheDocument()
   })
 
-  it('offers only what Engine DJ can write: no folder to create and no rename, but delete stays', () => {
+  it('offers only what Engine DJ can write: no folder to create, but rename and delete stay', () => {
     const edit = {
       onCreate: vi.fn(),
       onDropTracks: vi.fn(),
+      onRename: vi.fn(),
       onDelete: vi.fn(),
       folders: false as const,
     }
@@ -289,7 +290,7 @@ describe('SourceTree', () => {
     expect(screen.queryByTestId('source-tree-new-folder')).not.toBeInTheDocument()
     fireEvent.contextMenu(screen.getByTestId('source-node-cant'))
     expect(screen.queryByTestId('source-tree-new-folder-inside')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('source-tree-rename')).not.toBeInTheDocument()
+    expect(screen.getByTestId('source-tree-rename')).toBeInTheDocument()
     expect(screen.getByTestId('source-tree-delete')).toBeInTheDocument()
   })
 

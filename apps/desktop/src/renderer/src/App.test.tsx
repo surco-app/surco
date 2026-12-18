@@ -1721,6 +1721,48 @@ describe('App Engine DJ cues', () => {
     expect(screen.getByTestId('source-tree-rename')).toBeInTheDocument()
   })
 
+  it.each([
+    ['an Engine DJ playlist', '7', 'Friday'],
+    ['an Engine DJ smart list', 'engine-smart:x-ext', 'Extended'],
+  ])(
+    'renames %s by its own id, so the rename lands on that list in Engine',
+    async (_what, id, was) => {
+      openEngine({
+        dj: djReads({
+          engine: {
+            tree: vi.fn<ProgramReads['tree']>().mockResolvedValue([
+              { id: '7', name: 'Friday', kind: 'playlist', count: 2 },
+              {
+                id: 'engine-smart:x-ext',
+                name: 'Extended',
+                kind: 'playlist',
+                count: 3,
+                smart: true,
+              },
+            ]),
+            editPlaylist: vi
+              .fn<ProgramReads['editPlaylist']>()
+              .mockResolvedValue({ applied: true }),
+          },
+        }),
+      })
+      await renderApp()
+      fireEvent.click(await screen.findByTestId('source-rail-engine'))
+      fireEvent.contextMenu(await screen.findByTestId(`source-node-${id}`))
+      fireEvent.click(screen.getByTestId('source-tree-rename'))
+      const field = await screen.findByTestId('source-tree-rename-field')
+      fireEvent.change(field, { target: { value: 'Peak time' } })
+      fireEvent.keyDown(field, { key: 'Enter' })
+      await waitFor(() =>
+        expect(window.api.dj.editPlaylist).toHaveBeenCalledWith(
+          'engine',
+          { kind: 'rename', playlistId: id, name: 'Peak time' },
+          was,
+        ),
+      )
+    },
+  )
+
   it('offers pasting a tracklist into Engine DJ, since Surco reads its collection to find the tracks', async () => {
     openEngine()
     await renderApp()
