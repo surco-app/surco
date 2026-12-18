@@ -6,8 +6,10 @@ import Database from 'better-sqlite3-multiple-ciphers'
 import log from 'electron-log/main'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RekordboxPlaylistEdit, SourceNode } from '../shared/types'
+import { loadSqlJs } from './engine'
 import { ENGINE_3_SCHEMA } from './engine3Fixture'
 import { applyEngineCuesBatch } from './engineCuesWrite'
+import { rewriteSmartPointers } from './engineEdits'
 import { openEngineDb, readEnginePlaylist, readEngineTree } from './enginePlaylists'
 import { writeEngineLibraryFixture } from './enginePlaylistsFixture'
 import { isEngineDjRunning } from './engineProcess'
@@ -93,6 +95,40 @@ function raw<T>(dir: string, sql: string): T[] {
     db.close()
   }
 }
+
+function exec(dir: string, sql: string): void {
+  const db = new Database(dbFile(dir))
+  try {
+    db.exec(sql)
+  } finally {
+    db.close()
+  }
+}
+
+const RULES = `{"match":"all","rules":[{"col":"album","con":"LIKE","param":"'%Extended%'","v":"2.20.0"}],"rv":2}`
+
+function smartLists(
+  dir: string,
+  lists: { uuid: string; parent: string; nextPath?: string; nextUuid?: string }[],
+): void {
+  const db = new Database(dbFile(dir))
+  try {
+    const insert = db.prepare(
+      `INSERT INTO Smartlist (listUuid, title, parentPlaylistPath, nextPlaylistPath, nextListUuid, rules)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    )
+    for (const l of lists)
+      insert.run(l.uuid, l.uuid, l.parent, l.nextPath ?? '', l.nextUuid ?? '', RULES)
+  } finally {
+    db.close()
+  }
+}
+
+const pointers = (dir: string) =>
+  raw(
+    dir,
+    'SELECT listUuid, parentPlaylistPath AS parent, nextPlaylistPath AS nextPath, nextListUuid AS nextUuid FROM Smartlist ORDER BY listUuid',
+  )
 
 const refs = (dir: string) =>
   raw(
@@ -326,6 +362,133 @@ describe('Engine DJ playlist edits', () => {
     await applyEngineCuesBatch(dir, [op({ kind: 'delete', playlistId: '2' })], deps())
     expect(names(tree(dir)[0].children ?? [])).toEqual(['24'])
     expect(refs(dir)).toEqual([{ listId: 1, trackId: 3, ref: 1 }])
+  })
+
+  it('deletes an Engine smart list and hands its place to the one before it', async () => {
+    const dir = await library(true)
+    smartLists(dir, [
+      { uuid: 'a', parent: '', nextUuid: 'b' },
+      { uuid: 'b', parent: '', nextUuid: 'c' },
+      { uuid: 'c', parent: '' },
+    ])
+    const result = await applyEngineCuesBatch(
+      dir,
+      [op({ kind: 'delete', playlistId: 'engine-smart:b' })],
+      deps(),
+    )
+    expect(result).toMatchObject({ ok: true, wrote: true, outcomes: [{ applied: true }] })
+    expect(pointers(dir)).toEqual([
+      { listUuid: 'a', parent: '', nextPath: '', nextUuid: 'c' },
+      { listUuid: 'c', parent: '', nextPath: '', nextUuid: '' },
+    ])
+  })
+
+  it('deletes the smart lists under a deleted Engine folder, as Engine does', async () => {
+    const dir = await library(true)
+    smartLists(dir, [
+      { uuid: 'in-folder', parent: 'Bases;', nextPath: 'Bases;24;' },
+      { uuid: 'in-child', parent: 'Bases;2K;' },
+      { uuid: 'beside', parent: 'Bases 2;' },
+      { uuid: 'top', parent: '' },
+    ])
+    await applyEngineCuesBatch(dir, [op({ kind: 'delete', playlistId: '1' })], deps())
+    expect(pointers(dir)).toEqual([
+      { listUuid: 'beside', parent: 'Bases 2;', nextPath: '', nextUuid: '' },
+      { listUuid: 'top', parent: '', nextPath: '', nextUuid: '' },
+    ])
+  })
+
+  it('repoints a smart list at the playlist that followed a deleted one, hidden or not, so it keeps its place', async () => {
+    const dir = await library(true)
+    exec(
+      dir,
+      "INSERT INTO Playlist (id, title, parentListId, isPersisted, nextListId, isExplicitlyExported) VALUES (7, 'Hidden', 0, 0, 6, 1)",
+    )
+    smartLists(dir, [
+      { uuid: 'first', parent: '', nextUuid: 'second' },
+      { uuid: 'second', parent: '', nextPath: 'House;' },
+    ])
+    await applyEngineCuesBatch(dir, [op({ kind: 'delete', playlistId: '5' })], deps())
+    expect(raw(dir, 'SELECT nextListId FROM Playlist WHERE id = 1')).toEqual([{ nextListId: 7 }])
+    expect(pointers(dir)).toEqual([
+      { listUuid: 'first', parent: '', nextPath: '', nextUuid: 'second' },
+      { listUuid: 'second', parent: '', nextPath: 'Hidden;', nextUuid: '' },
+    ])
+  })
+
+  it('repoints a smart list in front of a deleted last playlist at the first smart list of the end, as Engine does', async () => {
+    const dir = await library(true)
+    smartLists(dir, [
+      { uuid: 'before-last', parent: '', nextPath: 'Warm up;' },
+      { uuid: 'end-1', parent: '', nextUuid: 'end-2' },
+      { uuid: 'end-2', parent: '' },
+    ])
+    await applyEngineCuesBatch(dir, [op({ kind: 'delete', playlistId: '6' })], deps())
+    expect(pointers(dir)).toEqual([
+      { listUuid: 'before-last', parent: '', nextPath: '', nextUuid: 'end-1' },
+      { listUuid: 'end-1', parent: '', nextPath: '', nextUuid: 'end-2' },
+      { listUuid: 'end-2', parent: '', nextPath: '', nextUuid: '' },
+    ])
+  })
+
+  it('rewrites smart lists into a new order even when one takes a pointer another still holds, which Engine’s UNIQUE constraint would refuse', async () => {
+    const dir = await library(true)
+    smartLists(dir, [
+      { uuid: 'c', parent: '', nextUuid: 'b' },
+      { uuid: 'b', parent: '', nextUuid: 'a' },
+      { uuid: 'a', parent: '' },
+    ])
+    const db = new (await loadSqlJs()).Database(readFileSync(dbFile(dir)))
+    rewriteSmartPointers(db, 0, [
+      { list: 1 },
+      { list: 5 },
+      { list: 6 },
+      { smart: 'a' },
+      { smart: 'b' },
+      { smart: 'c' },
+    ])
+    expect(
+      db.exec('SELECT listUuid, nextPlaylistPath, nextListUuid FROM Smartlist ORDER BY listUuid')[0]
+        .values,
+    ).toEqual([
+      ['a', '', 'b'],
+      ['b', '', 'c'],
+      ['c', '', ''],
+    ])
+    db.close()
+  })
+
+  it('refuses a delete of a smart list in a library older than the measured schema, whose writes nobody has seen', async () => {
+    const dir = await library(true)
+    smartLists(dir, [{ uuid: 'x-ext', parent: '' }])
+    exec(dir, 'UPDATE Information SET schemaVersionMajor = 2')
+    const before = readFileSync(dbFile(dir))
+    const result = await applyEngineCuesBatch(
+      dir,
+      [op({ kind: 'delete', playlistId: SMART })],
+      deps(),
+    )
+    expect(result).toMatchObject({
+      ok: true,
+      wrote: false,
+      outcomes: [{ applied: false, reason: 'read-only' }],
+    })
+    expect(readFileSync(dbFile(dir)).equals(before)).toBe(true)
+  })
+
+  it('deletes a playlist in a library older than the measured schema as before, leaving its smart lists as they are', async () => {
+    const dir = await library(true)
+    smartLists(dir, [
+      { uuid: 'in-folder', parent: 'Bases;' },
+      { uuid: 'top', parent: '', nextPath: 'House;' },
+    ])
+    exec(dir, 'UPDATE Information SET schemaVersionMajor = 2')
+    await applyEngineCuesBatch(dir, [op({ kind: 'delete', playlistId: '1' })], deps())
+    expect(raw(dir, 'SELECT id FROM Playlist ORDER BY id')).toEqual([{ id: 5 }, { id: 6 }])
+    expect(pointers(dir)).toEqual([
+      { listUuid: 'in-folder', parent: 'Bases;', nextPath: '', nextUuid: '' },
+      { listUuid: 'top', parent: '', nextPath: 'House;', nextUuid: '' },
+    ])
   })
 
   it('adds tracks at the end of a playlist, counting the ones already in it', async () => {
@@ -588,7 +751,6 @@ describe('Engine DJ playlist edits', () => {
       { kind: 'add', playlistId: SMART, tracks: [{ contentId: 'engine:1', paths: [] }] },
     ],
     ['a list created inside it', { kind: 'create', parentId: SMART, name: 'X', folder: false }],
-    ['its delete', { kind: 'delete', playlistId: SMART }],
     ['its rename', { kind: 'rename', playlistId: SMART, name: 'X' }],
     ['its move', { kind: 'moveNode', playlistId: SMART, parentId: 'root', beforeId: null }],
     ['a row taken out of it', { kind: 'remove', playlistId: SMART, linkIds: ['1'] }],

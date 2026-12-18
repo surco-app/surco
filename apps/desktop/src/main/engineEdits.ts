@@ -10,6 +10,7 @@ import type {
 import { lastId } from './engine'
 import { appendToList } from './engineLibrary'
 import { engineRowFinder } from './engineRepoint'
+import { chainOrder, type EngineSibling, mergeSiblings, smartPointers } from './engineSiblings'
 import { foldersAbove, recountFolder, trackRows } from './engineTrackPlaylists'
 
 export type EngineEditDone =
@@ -187,9 +188,108 @@ function subtree(db: Database, id: number): number[] {
   return [...children.flatMap((c) => subtree(db, c)), id]
 }
 
+// Only the writes measured on Engine's 3.x schema (Engine 5.3) are made to smart lists.
+export function schemaMeasured(db: Database): boolean {
+  return Number(rows(db, 'SELECT schemaVersionMajor FROM Information')[0]?.[0] ?? 0) >= 3
+}
+
+export function pathOfList(db: Database, id: number): string {
+  let path = ''
+  const seen = new Set<number>()
+  for (let at = id; at !== 0 && !seen.has(at); ) {
+    seen.add(at)
+    const row = rows(db, 'SELECT title, parentListId FROM Playlist WHERE id = ?', [at])[0]
+    if (!row) break
+    path = `${String(row[0])};${path}`
+    at = Number(row[1])
+  }
+  return path
+}
+
+function siblingsOf(db: Database, parent: number): EngineSibling[] {
+  const lists = chainOrder(
+    rows(db, 'SELECT id, nextListId FROM Playlist WHERE parentListId = ?', [parent]).map((r) => ({
+      id: Number(r[0]),
+      next: Number(r[1]),
+    })),
+  ).map((l) => ({ id: l.id, path: pathOfList(db, l.id) }))
+  const smart = rows(
+    db,
+    `SELECT listUuid, coalesce(nextPlaylistPath, ''), coalesce(nextListUuid, '') FROM Smartlist
+      WHERE coalesce(parentPlaylistPath, '') = ?`,
+    [pathOfList(db, parent)],
+  ).map((r) => ({ id: String(r[0]), nextPath: String(r[1]), nextUuid: String(r[2]) }))
+  return mergeSiblings(lists, smart)
+}
+
+// Engine keeps each smart list's place by what follows it, so after a change under a parent
+// every smart list there is pointed again at what now follows it. The ones that change are
+// cleared first: UNIQUE(parentPlaylistPath, nextPlaylistPath, nextListUuid) would otherwise
+// refuse a pointer another of them still holds until its own turn comes.
+export function rewriteSmartPointers(
+  db: Database,
+  parent: number,
+  order: EngineSibling[] = siblingsOf(db, parent),
+): void {
+  const path = pathOfList(db, parent)
+  const held = new Map(
+    rows(
+      db,
+      `SELECT listUuid, coalesce(nextPlaylistPath, ''), coalesce(nextListUuid, '') FROM Smartlist
+        WHERE coalesce(parentPlaylistPath, '') = ?`,
+      [path],
+    ).map((r) => [String(r[0]), `${String(r[1])}\n${String(r[2])}`]),
+  )
+  const changed = [...smartPointers(order, (id) => pathOfList(db, id))].filter(
+    ([uuid, p]) => held.get(uuid) !== `${p.nextPlaylistPath}\n${p.nextListUuid}`,
+  )
+  for (const [uuid] of changed)
+    db.run('UPDATE Smartlist SET nextPlaylistPath = NULL, nextListUuid = NULL WHERE listUuid = ?', [
+      uuid,
+    ])
+  for (const [uuid, p] of changed)
+    db.run('UPDATE Smartlist SET nextPlaylistPath = ?, nextListUuid = ? WHERE listUuid = ?', [
+      p.nextPlaylistPath,
+      p.nextListUuid,
+      uuid,
+    ])
+}
+
+function parentAt(db: Database, path: string): number | undefined {
+  if (path === '') return 0
+  return rows(db, 'SELECT id FROM Playlist')
+    .map((r) => Number(r[0]))
+    .find((id) => pathOfList(db, id) === path)
+}
+
+// Engine deletes a smart list's row and hands its place to the one before it.
+function removeSmart(db: Database, uuid: string): EngineEditDone {
+  if (!schemaMeasured(db)) return { applied: false, reason: 'read-only' }
+  const found = rows(
+    db,
+    "SELECT coalesce(parentPlaylistPath, '') FROM Smartlist WHERE listUuid = ?",
+    [uuid],
+  )[0]
+  const parent = found ? parentAt(db, String(found[0])) : undefined
+  if (parent === undefined) return { applied: false, reason: 'stale' }
+  const order = siblingsOf(db, parent).filter((s) => !('smart' in s && s.smart === uuid))
+  db.run('DELETE FROM Smartlist WHERE listUuid = ?', [uuid])
+  rewriteSmartPointers(db, parent, order)
+  return { applied: true }
+}
+
 function remove(db: Database, edit: Extract<RekordboxPlaylistEdit, { kind: 'delete' }>) {
+  const smart = engineSmartListUuid(edit.playlistId)
+  if (smart !== null) return removeSmart(db, smart)
   const list = listOf(db, edit.playlistId)
   if (!list) return { applied: false as const, reason: 'stale' as const }
+  const measured = schemaMeasured(db)
+  // A smart list that stood in front of the deleted playlist keeps its place in the merged
+  // order, so the order is read while the playlist is still there to be found by its path.
+  const order = measured
+    ? siblingsOf(db, list.parent).filter((s) => !('list' in s && s.list === list.id))
+    : []
+  const path = pathOfList(db, list.id)
   const doomed = subtree(db, list.id)
   const tracks = [
     ...new Set(
@@ -210,14 +310,21 @@ function remove(db: Database, edit: Extract<RekordboxPlaylistEdit, { kind: 'dele
       id,
     ])
   }
+  // Engine takes the smart lists filed under the playlist and under every list inside it.
+  if (measured) {
+    db.run('DELETE FROM Smartlist WHERE substr(parentPlaylistPath, 1, length(?)) = ?', [path, path])
+    rewriteSmartPointers(db, list.parent, order)
+  }
   const uuid = uuidOf(db)
   for (let folder = list.parent; folder !== 0; folder = listOf(db, String(folder))?.parent ?? 0)
     for (const id of tracks) recountFolder(db, folder, id, uuid)
   return { applied: true as const }
 }
 
-// Engine fills a smart list from its rules, so nothing Surco writes may land in one.
+// Engine fills a smart list from its rules, so nothing Surco writes may land in one. Deleting
+// one writes nothing into it.
 export function touchesSmartList(edit: RekordboxPlaylistEdit): boolean {
+  if (edit.kind === 'delete') return false
   const ids = [
     'playlistId' in edit ? edit.playlistId : null,
     'parentId' in edit ? edit.parentId : null,

@@ -533,10 +533,8 @@ export const SourceTree = memo(function SourceTree({
       !pendingNode &&
       renaming !== node.id
     const dropEdit = fixedAs === 'locked' ? undefined : nodeEdit
-    // rekordbox lets Surco rename and delete a smart playlist; Engine DJ keeps its smart lists
-    // to itself, so main refuses every edit there.
-    const smartEditable = smart && engineSmartListUuid(node.id) === null
-    const menuEdit = fixedAs === null ? (smartEditable ? edit : nodeEdit) : undefined
+    // rekordbox lets Surco rename and delete a smart playlist; Engine DJ, only delete one.
+    const menuEdit = fixedAs === null ? (smart ? edit : nodeEdit) : undefined
     const pasteOnly = fixedAs === 'tracks-only' && nodeEdit?.onPasteTracklist ? nodeEdit : undefined
     // Any set the DJ made, read-only or locked included, but none of Surco's own views over
     // the whole library.
@@ -1207,17 +1205,19 @@ export const SourceTree = memo(function SourceTree({
                     )}
                   </div>
                 )}
-                {!menu.pasteOnly && edit?.onRename && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    data-testid="source-tree-rename"
-                    onClick={() => startRename(menu.node)}
-                    className="block w-full rounded px-3 py-1.5 text-left text-sm hover:bg-[var(--color-hover)]"
-                  >
-                    {tr('sources.tree.rename')}
-                  </button>
-                )}
+                {!menu.pasteOnly &&
+                  edit?.onRename &&
+                  engineSmartListUuid(menu.node.id) === null && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      data-testid="source-tree-rename"
+                      onClick={() => startRename(menu.node)}
+                      className="block w-full rounded px-3 py-1.5 text-left text-sm hover:bg-[var(--color-hover)]"
+                    >
+                      {tr('sources.tree.rename')}
+                    </button>
+                  )}
                 {!menu.pasteOnly && (
                   <button
                     type="button"
