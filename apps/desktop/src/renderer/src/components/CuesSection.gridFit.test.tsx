@@ -755,6 +755,32 @@ describe('Auto saving the grid it fitted', () => {
     await new Promise((r) => setTimeout(r, 50))
     expect(save).toHaveBeenCalledTimes(1)
   })
+  // The tick says the grid is in the program. While the save Cuadrar started has not ended, the
+  // slot keeps the look of work under way; once it is through and taken, it says «Cuadrada».
+  it('keeps the slot at work while the save of the adjusted grid runs, and ticks once it is taken', async () => {
+    let release = () => {}
+    let taken = 0
+    const save = vi.fn<Api['cues']['save']>(
+      () =>
+        new Promise((done) => {
+          release = () => {
+            taken++
+            done({ skipped: [] })
+          }
+        }),
+    )
+    setup(LATE, () => (taken > 0 ? FITTED : READ), save)
+    await fitted()
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    const box = screen.getByTestId('cues-fit-grid-slot').className
+    const button = fitButton().className
+    expect(toldBy('cues-fit-grid')).toBe('measuring')
+    act(() => release())
+    await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('adjusted'))
+    expect(screen.getByTestId('cues-fit-grid-slot').className).toBe(box)
+    expect(fitButton().className).toBe(button)
+  })
+
   // rekordbox refused the save of the grid Cuadrar adjusted, and the slot went on saying
   // «Cuadrada» with a tick beside «save failed». It says the grid is not saved, and a screen
   // reader hears that once after the verdict it heard first.

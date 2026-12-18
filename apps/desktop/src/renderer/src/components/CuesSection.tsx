@@ -2351,7 +2351,8 @@ function Editing({
   const gridViewWhile = (measuringNow: boolean) =>
     gridResultView(tr, i18n.language, cue.contentId, {
       result: said,
-      measuring: measuringNow,
+      // The tick says the grid is in the program, so it waits for the save to come back taken.
+      measuring: measuringNow || (saving && said?.kind === 'adjusted'),
       otherAudio,
       gate,
       noKicks,
