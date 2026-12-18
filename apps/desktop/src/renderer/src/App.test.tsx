@@ -7238,7 +7238,9 @@ describe('App source playlists', () => {
               { id: 'f', name: 'Factory', kind: 'playlist', count: 3 },
               { id: 'h', name: 'House', kind: 'playlist', count: 0 },
             ]),
-            playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue(FACTORY_ENTRIES),
+            playlist: vi
+              .fn<ProgramReads['playlist']>()
+              .mockImplementation(async (id) => (id === 'h' ? [] : FACTORY_ENTRIES)),
           },
         },
         over.dj as DjApi | undefined,
@@ -10036,7 +10038,7 @@ describe('App source playlists', () => {
               playlist: vi
                 .fn<ProgramReads['playlist']>()
                 .mockImplementation(async (id) =>
-                  id === RECENTLY_ADDED_ID ? RECENT_ENTRIES : FACTORY_ENTRIES,
+                  id === RECENTLY_ADDED_ID ? RECENT_ENTRIES : id === 'h' ? [] : FACTORY_ENTRIES,
                 ),
             },
           },
@@ -12745,6 +12747,95 @@ describe('App source playlists', () => {
     expect(screen.getByTestId('source-rail-rekordbox')).toHaveAttribute('aria-pressed', 'true')
   })
 
+  // Jesús's report: a track dropped again on a playlist that held it went in a second time
+  // without a word. rekordbox asks first, and so does Surco; Enter keeps one copy, as the
+  // DJ who drops by reflex expects, and a second copy is a choice made on purpose.
+  describe('adding tracks the playlist already holds', () => {
+    const ALPHA_IN_HOUSE = [{ ...linked('/m/a.wav', 'h1'), contentId: 'c-l1' }]
+    const openWithHouse = async (house: typeof FACTORY_ENTRIES) => {
+      const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+      await openFactory({
+        dj: djReads({
+          rekordbox: {
+            editPlaylist: edit,
+            playlist: vi.fn(async (id: string) => (id === 'h' ? house : FACTORY_ENTRIES)),
+          },
+        }),
+      })
+      return edit
+    }
+    const dropFirstRowOnHouse = () => {
+      fireEvent.dragStart(rowWrapper(0), { dataTransfer: fakeDataTransfer() })
+      const house = screen.getByTestId('source-node-h')
+      fireEvent.dragOver(house, { dataTransfer: fakeDataTransfer() })
+      fireEvent.drop(house, { dataTransfer: fakeDataTransfer() })
+    }
+    const confirmTitle = () => document.getElementById('confirm-title')
+    const ALPHA_ADD = {
+      kind: 'add',
+      playlistId: 'h',
+      tracks: [{ contentId: 'c-l1', paths: ['/m/a.wav'] }],
+    }
+
+    it('asks before adding, and Enter adds the track without a second copy', async () => {
+      const edit = await openWithHouse(ALPHA_IN_HOUSE)
+      dropFirstRowOnHouse()
+      await waitFor(() => expect(confirmTitle()).toHaveTextContent('1 track is already in “House”'))
+      expect(edit).not.toHaveBeenCalled()
+      fireEvent.submit(screen.getByTestId('confirm-ok').closest('form') as HTMLFormElement)
+      await waitFor(() => expect(edit).toHaveBeenCalledExactlyOnceWith(ALPHA_ADD, 'House'))
+    })
+
+    it('adds the track again when the DJ picks Add anyway', async () => {
+      const edit = await openWithHouse(ALPHA_IN_HOUSE)
+      dropFirstRowOnHouse()
+      fireEvent.click(await screen.findByTestId('confirm-cancel'))
+      await waitFor(() =>
+        expect(edit).toHaveBeenCalledExactlyOnceWith({ ...ALPHA_ADD, repeats: true }, 'House'),
+      )
+    })
+
+    it('adds nothing when the question is closed with Escape', async () => {
+      const edit = await openWithHouse(ALPHA_IN_HOUSE)
+      dropFirstRowOnHouse()
+      await screen.findByTestId('confirm-ok')
+      fireEvent.keyDown(window, { key: 'Escape' })
+      await waitFor(() => expect(confirmTitle()).toBeNull())
+      await act(async () => {})
+      expect(edit).not.toHaveBeenCalled()
+    })
+
+    it('asks nothing and adds with repeats when the playlist does not hold the track', async () => {
+      const edit = await openWithHouse([])
+      dropFirstRowOnHouse()
+      await waitFor(() =>
+        expect(edit).toHaveBeenCalledExactlyOnceWith({ ...ALPHA_ADD, repeats: true }, 'House'),
+      )
+      expect(confirmTitle()).toBeNull()
+    })
+
+    it('asks the same when the tracks are added from the row menu, counting those it holds', async () => {
+      const edit = await openWithHouse([
+        ...ALPHA_IN_HOUSE,
+        { ...linked('/m/b.wav', 'h2'), contentId: 'c-l2' },
+      ])
+      const rows = screen.getAllByTestId('track-row')
+      fireEvent.click(rows[0])
+      fireEvent.click(rows[1], { metaKey: true })
+      fireEvent.click(rows[2], { metaKey: true })
+      fireEvent.contextMenu(rows[0])
+      fireEvent.click(await screen.findByTestId('track-menu-add-to'))
+      fireEvent.click(screen.getByTestId('track-menu-playlist-h'))
+      await waitFor(() =>
+        expect(confirmTitle()).toHaveTextContent('2 tracks are already in “House”'),
+      )
+      fireEvent.submit(screen.getByTestId('confirm-ok').closest('form') as HTMLFormElement)
+      await waitFor(() => expect(edit).toHaveBeenCalledTimes(1))
+      expect(edit.mock.calls[0][0]).toMatchObject({ kind: 'add', playlistId: 'h' })
+      expect(edit.mock.calls[0][0]).not.toHaveProperty('repeats')
+    })
+  })
+
   it('creates a playlist named in the tree', async () => {
     const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
     await openFactory({ dj: djReads({ rekordbox: { editPlaylist: edit } }) })
@@ -12976,7 +13067,9 @@ describe('App source playlists', () => {
           editPlaylist: edit,
           playlist: vi
             .fn<ProgramReads['playlist']>()
-            .mockResolvedValue([...FACTORY_ENTRIES, linked('/m/a.wav', 'l4')]),
+            .mockImplementation(async (id) =>
+              id === 'h' ? [] : [...FACTORY_ENTRIES, linked('/m/a.wav', 'l4')],
+            ),
         },
       }),
     })
@@ -14377,6 +14470,19 @@ describe('App source playlists', () => {
         await waitFor(() => expect(edit).toHaveBeenCalled())
         expect(edit.mock.calls[0][0]).toMatchObject({ kind: 'add', playlistId: 'h' })
         expect(edit.mock.calls[0][0]).not.toHaveProperty('repeats')
+      })
+
+      // Its writer skips the repeat whatever the DJ answers, so asking would offer a choice
+      // that does nothing.
+      it('adds a row the playlist already holds without asking', async () => {
+        const edit = await openOnce()
+        fireEvent.dragStart(rowWrapper(0), { dataTransfer: fakeDataTransfer() })
+        const house = screen.getByTestId('source-node-h')
+        fireEvent.dragOver(house, { dataTransfer: fakeDataTransfer() })
+        fireEvent.drop(house, { dataTransfer: fakeDataTransfer() })
+        await waitFor(() => expect(edit).toHaveBeenCalled())
+        expect(window.api.dj.playlist).not.toHaveBeenCalledWith(program, 'h')
+        expect(document.getElementById('confirm-title')).toBeNull()
       })
     },
   )
@@ -26363,6 +26469,43 @@ describe('paste tracklist from the tree', () => {
     await waitFor(() =>
       expect(screen.queryByTestId('paste-tracklist-dialog')).not.toBeInTheDocument(),
     )
+  })
+
+  // Only what the playlist already had counts: a set that plays a track twice was pasted so.
+  describe('with a matched track the playlist already holds', () => {
+    const holdingIt = () =>
+      vi
+        .mocked(window.api.dj.playlist)
+        .mockResolvedValue([{ path: '/m/a.wav', separator: false, contentId: '41', meta: {} }])
+
+    it('asks before adding it to the playlist, and Enter adds it without a second copy', async () => {
+      const edit = openRekordboxTree()
+      holdingIt()
+      await pasteAndAdd('f')
+      await waitFor(() =>
+        expect(document.getElementById('confirm-title')).toHaveTextContent(
+          '1 track is already in “Factory”',
+        ),
+      )
+      expect(edit).not.toHaveBeenCalled()
+      fireEvent.submit(screen.getByTestId('confirm-ok').closest('form') as HTMLFormElement)
+      await waitFor(() =>
+        expect(edit).toHaveBeenCalledExactlyOnceWith(
+          { kind: 'add', playlistId: 'f', tracks: [{ contentId: '41', paths: ['/m/a.wav'] }] },
+          'Factory',
+        ),
+      )
+    })
+
+    // A new playlist holds nothing yet, whatever the folder it goes in holds.
+    it('never asks when the tracks go into a new playlist', async () => {
+      const edit = openRekordboxTree()
+      holdingIt()
+      await pasteAndAdd('sets', 'Mi set')
+      await waitFor(() => expect(edit).toHaveBeenCalledTimes(1))
+      expect(edit.mock.calls[0][0]).toMatchObject({ kind: 'create', repeats: true })
+      expect(document.getElementById('confirm-title')).toBeNull()
+    })
   })
 
   it('closes the tracklist modal on Escape, like every other dialog', async () => {

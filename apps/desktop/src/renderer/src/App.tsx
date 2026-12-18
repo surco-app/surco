@@ -310,7 +310,13 @@ import {
 } from './lib/phraseCountBatch'
 import { isMacOS, isWindows } from './lib/platform'
 import type { PlayerColumnId, PlayerColumns } from './lib/playerColumns'
-import { moveBefore, playlistIdsUnder, reopenedPlaylist, stepBefore } from './lib/playlistEdits'
+import {
+  alreadyIn,
+  moveBefore,
+  playlistIdsUnder,
+  reopenedPlaylist,
+  stepBefore,
+} from './lib/playlistEdits'
 import {
   blockGroupsOf,
   blocksWith,
@@ -5928,10 +5934,35 @@ export default function App(): React.JSX.Element {
   // pastes a set that plays it twice, means another row, as the program itself would add.
   // Not where a playlist holds a track once: the writer would skip the repeat without a word.
   const askRepeats = SOURCE_PROGRAMS[editProgram].repeats && { repeats: true as const }
+  // rekordbox asks before it adds a track the playlist already holds, so Surco does too: a
+  // drop by reflex must not leave a second copy. Only what the playlist had counts, and a
+  // playlist that cannot be read is added to as before rather than holding the gesture up.
+  const addByHand = useStableCallback(
+    async (
+      node: SourceNode,
+      tracks: PlaylistTrackRef[],
+      send: (repeats: typeof askRepeats) => Promise<unknown>,
+    ) => {
+      if (!askRepeats) return send(false)
+      const held = await window.api.dj.playlist(editProgram, node.id).then(
+        (entries) => alreadyIn(entries, tracks),
+        () => 0,
+      )
+      if (held === 0) return send(askRepeats)
+      overlays.openConfirm({
+        title: tr('confirm.repeatsTitle', { count: held, name: node.name }),
+        message: tr('confirm.repeatsMessage', { count: held }),
+        confirmLabel: tr('confirm.repeatsSkip'),
+        cancelLabel: tr('confirm.repeatsAddAnyway'),
+        onConfirm: () => void send(false),
+        onCancel: () => void send(askRepeats),
+      })
+    },
+  )
   const addToRekordbox = useStableCallback((node: SourceNode, targets: TrackItem[]) => {
-    void editRekordbox(
-      { kind: 'add', playlistId: node.id, tracks: targets.map(trackRef), ...askRepeats },
-      node.name,
+    const tracks = targets.map(trackRef)
+    void addByHand(node, tracks, (repeats) =>
+      editRekordbox({ kind: 'add', playlistId: node.id, tracks, ...repeats }, node.name),
     )
   })
   // Tracks dropped on a playlist in the tree: the rows a drag out of the list recorded
@@ -5979,7 +6010,9 @@ export default function App(): React.JSX.Element {
             return t ? trackRef(t) : { paths: [p] }
           })
     if (tracks.length > 0)
-      void editRekordbox({ kind: 'add', playlistId: node.id, tracks, ...askRepeats }, node.name)
+      void addByHand(node, tracks, (repeats) =>
+        editRekordbox({ kind: 'add', playlistId: node.id, tracks, ...repeats }, node.name),
+      )
   })
   const createInRekordbox = useStableCallback((parentId: string, name: string, folder: boolean) => {
     void editRekordbox({ kind: 'create', parentId, name, folder }, name)
@@ -6021,8 +6054,8 @@ export default function App(): React.JSX.Element {
     async (tracks: PlaylistTrackRef[], newName: string | null) => {
       if (!pasteTracklist) return
       const { node, create } = pasteTracklist
-      await askToApplyEdit()
-      if (create && newName)
+      if (create && newName) {
+        await askToApplyEdit()
         await editRekordboxAfterAsking(
           {
             kind: 'create',
@@ -6034,11 +6067,17 @@ export default function App(): React.JSX.Element {
           },
           newName,
         )
-      else
-        await editRekordboxAfterAsking(
-          { kind: 'add', playlistId: node.id, tracks, ...askRepeats },
+        return
+      }
+      // The question about repeats comes before the one about closing the program, as on a
+      // drop: a DJ who backs out of the add is not asked to close rekordbox for nothing.
+      await addByHand(node, tracks, async (repeats) => {
+        await askToApplyEdit()
+        return editRekordboxAfterAsking(
+          { kind: 'add', playlistId: node.id, tracks, ...repeats },
           node.name,
         )
+      })
     },
   )
   const moveInTree = useStableCallback(
