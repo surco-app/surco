@@ -843,6 +843,18 @@ describe('shortcutOverrides', () => {
 })
 
 describe('replaceSettings', () => {
+  // A backup without the active flow was exported before flows existed, by an install that ran
+  // Mix in 64, as a settings file without it is read. Restoring it put that DJ on the new
+  // install's Entrada y drop.
+  it('restores a backup from before flows on Mix in 64, as the install that exported it ran', () => {
+    saveSettings({ activeCueFlow: 'entrada-y-drop' })
+    replaceSettings({ theme: 'dark' })
+    expect(getSettings().activeCueFlow).toBe('mix-in')
+    expect(activeCueFlow(getSettings()).id).toBe('mix-in')
+    replaceSettings({ theme: 'dark', activeCueFlow: 'entrada-y-drop' })
+    expect(getSettings().activeCueFlow).toBe('entrada-y-drop')
+  })
+
   // An imported backup is an untrusted input boundary, same as a renderer patch: a
   // corrupted file with string values under stats/conversionCount must not resurrect
   // or corrupt this machine's lifetime tallies. recordStat/recordConversion then do

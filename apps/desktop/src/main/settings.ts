@@ -694,9 +694,14 @@ const MACHINE_STATE_KEYS = [
   'headphones',
 ] as const satisfies readonly (keyof Settings)[]
 
+// A backup comes from an install that already ran, so one without the active flow is read as a
+// settings file without it is: from before flows, on Mix in 64.
 export function replaceSettings(imported: Partial<Settings>): Settings {
   const current = getSettings()
-  const next = mergeSettings(defaults, sanitizeSettingsPatch(imported))
+  const next = mergeSettings(
+    { ...defaults, activeCueFlow: DEFAULT_CUE_FLOW_ID },
+    sanitizeSettingsPatch(imported),
+  )
   for (const key of INTERNAL_ONLY_KEYS) next[key] = current[key] as never
   for (const key of MACHINE_STATE_KEYS) next[key] = current[key] as never
   for (const key of MACHINE_PATH_KEYS) {
