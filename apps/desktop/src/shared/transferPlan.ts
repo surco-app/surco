@@ -145,6 +145,10 @@ export interface TransferPlan {
     // The tracks the CALLs and the hot cues that do not fit belong to.
     callsIn: string[]
     slotsIn: string[]
+    // Rows a playlist repeats that a Serato crate or an Engine list cannot hold, and the
+    // tracks they repeat.
+    repeats: number
+    repeatsIn: string[]
   }
 }
 
@@ -224,6 +228,8 @@ export function transferPlanner(input: TransferInput): {
       slots: 0,
       callsIn: [],
       slotsIn: [],
+      repeats: 0,
+      repeatsIn: [],
     },
   }
   const seen = new Set<string>()
@@ -298,6 +304,22 @@ export function transferPlanner(input: TransferInput): {
       tracks: p.tracks.filter((path) => carried.has(path)),
       replaces: input.existingPlaylists.has(p.path.join('\u0000')),
     }))
+    // A Serato crate holds a file once and Engine's lists are unique per track (its schema's
+    // C_NAME_UNIQUE_FOR_LIST): there a repeat is left out, and told.
+    if (to === 'serato' || to === 'engine') {
+      const repeated = new Set<string>()
+      for (const p of plan.playlists) {
+        const inList = new Set<string>()
+        for (const path of p.tracks) {
+          if (inList.has(path)) {
+            plan.warnings.repeats++
+            repeated.add(path)
+          }
+          inList.add(path)
+        }
+      }
+      plan.warnings.repeatsIn = [...repeated]
+    }
     plan.counts.existing = plan.existing.length
     plan.counts.added = plan.added.length
     // The headline counts the tracks something is written for; the lines of the held back

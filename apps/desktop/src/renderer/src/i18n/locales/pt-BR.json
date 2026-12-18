@@ -4302,6 +4302,8 @@
       "calls_other": "{{count}} CALL ficam de fora",
       "slots_one": "{{count}} hot cue não cabe no {{program}}",
       "slots_other": "{{count}} hot cues não cabem no {{program}}",
+      "repeats_one": "{{count}} linha repetida não cabe no {{program}}",
+      "repeats_other": "{{count}} linhas repetidas não cabem no {{program}}",
       "unreadable_one": "{{count}} não pôde ser lida",
       "unreadable_other": "{{count}} não puderam ser lidas",
       "unmeasured_one": "{{count}} não leva cues · relógio de {{program}} sem medir",

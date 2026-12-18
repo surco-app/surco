@@ -503,6 +503,8 @@ function planOf(to: DjProgram, files: string[]): TransferPlan {
       slots: 0,
       callsIn: [],
       slotsIn: [],
+      repeats: 0,
+      repeatsIn: [],
     },
   }
 }

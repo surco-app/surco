@@ -184,6 +184,8 @@ function traktor() {
         slots: 0,
         callsIn: [],
         slotsIn: [],
+        repeats: 0,
+        repeatsIn: [],
       },
     }
   }

@@ -122,6 +122,26 @@ describe('transferPlanner', () => {
     expect(plan.playlists.every((p) => p.tracks.includes('/m/a.mp3'))).toBe(true)
   })
 
+  // A Serato crate and an Engine list hold a track once: the rows a playlist repeats are left
+  // out there, and the plan says how many, under the tracks they repeat.
+  it('tells the repeated rows a Serato crate or an Engine list cannot hold, and none elsewhere', () => {
+    const lists = [
+      { path: ['90s'], tracks: ['/m/a.mp3', '/m/b.mp3', '/m/a.mp3', '/m/a.mp3'] },
+      { path: ['Peak'], tracks: ['/m/b.mp3', '/m/b.mp3'] },
+    ]
+    const tracks = [track('/m/a.mp3'), track('/m/b.mp3')]
+    for (const to of ['serato', 'engine'] as const) {
+      const plan = planTransfer(input({ to, tracks, playlists: lists }))
+      expect(plan.warnings.repeats).toBe(3)
+      expect(plan.warnings.repeatsIn).toEqual(['/m/a.mp3', '/m/b.mp3'])
+    }
+    for (const to of ['traktor', 'virtualdj', 'rekordbox'] as const) {
+      const plan = planTransfer(input({ to, tracks, playlists: lists }))
+      expect(plan.warnings.repeats).toBe(0)
+      expect(plan.warnings.repeatsIn).toEqual([])
+    }
+  })
+
   it('a playlist inside an unselected folder keeps its folder path', () => {
     const plan = planTransfer(
       input({ playlists: [{ path: ['Clubs', 'Verano', 'Warm up'], tracks: [] }] }),

@@ -53,6 +53,8 @@ const planOf = (contentId: string): TransferPlan => ({
     slots: 0,
     callsIn: [],
     slotsIn: [],
+    repeats: 0,
+    repeatsIn: [],
   },
 })
 

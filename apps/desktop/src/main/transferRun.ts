@@ -171,6 +171,8 @@ const NO_WARNINGS: TransferPlan['warnings'] = {
   slots: 0,
   callsIn: [],
   slotsIn: [],
+  repeats: 0,
+  repeatsIn: [],
 }
 
 const labelOf = (path: string): string => basename(path, extname(path))

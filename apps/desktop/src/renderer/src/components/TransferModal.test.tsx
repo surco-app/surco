@@ -56,6 +56,8 @@ const plan = (over: Partial<TransferPlan> = {}): TransferPlan => ({
     slots: 0,
     callsIn: [],
     slotsIn: [],
+    repeats: 0,
+    repeatsIn: [],
   },
   ...over,
 })
@@ -187,6 +189,8 @@ describe('TransferModal choosing', () => {
           slots: 9,
           callsIn: ['/m/Calls.mp3'],
           slotsIn: ['/m/Slots.mp3'],
+          repeats: 0,
+          repeatsIn: [],
         },
       }),
     )
@@ -227,6 +231,19 @@ describe('TransferModal choosing', () => {
       expect(screen.getByTestId(`transfer-warning-${kind}`).tagName).toBe('DETAILS')
     expect(screen.getByTestId('transfer-warning-calls')).toHaveTextContent('Calls.mp3')
     expect(screen.getByTestId('transfer-warning-slots')).toHaveTextContent('Slots.mp3')
+  })
+
+  // A Serato crate holds a track once: the DJ must know before Llevar that the rows a playlist
+  // repeats do not arrive, and which tracks they repeat.
+  it('says how many repeated rows do not fit in the program, folded over their tracks', async () => {
+    transfer.plan.mockResolvedValue(
+      plan({ warnings: { ...plan().warnings, repeats: 8, repeatsIn: ['/m/Again.wav'] } }),
+    )
+    await show({ ...PLAYLISTS, to: 'serato' })
+    const repeats = screen.getByTestId('transfer-warning-repeats')
+    expect(repeats.tagName).toBe('DETAILS')
+    expect(repeats).toHaveTextContent('8 filas repetidas no caben en Serato')
+    expect(repeats).toHaveTextContent('Again.wav')
   })
 
   // Engine refuses cues on a track it has not analysed: the DJ must know before Llevar that

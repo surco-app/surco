@@ -4302,6 +4302,8 @@
       "calls_other": "{{count}} 件の CALL は移せません",
       "slots_one": "{{count}} 件のホットキューは {{program}} に入りきりません",
       "slots_other": "{{count}} 件のホットキューは {{program}} に入りきりません",
+      "repeats_one": "繰り返しの {{count}} 行は {{program}} に入りません",
+      "repeats_other": "繰り返しの {{count}} 行は {{program}} に入りません",
       "unreadable_one": "{{count}} 件を読み込めませんでした",
       "unreadable_other": "{{count}} 件を読み込めませんでした",
       "unmeasured_one": "{{count}} 件はキューを持っていきません · {{program}} のクロックが未測定",

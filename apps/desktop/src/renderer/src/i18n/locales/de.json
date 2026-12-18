@@ -4302,6 +4302,8 @@
       "calls_other": "{{count}} CALLs bleiben draußen",
       "slots_one": "{{count}} Hot Cue passt nicht in {{program}}",
       "slots_other": "{{count}} Hot Cues passen nicht in {{program}}",
+      "repeats_one": "{{count}} wiederholte Zeile passt nicht in {{program}}",
+      "repeats_other": "{{count}} wiederholte Zeilen passen nicht in {{program}}",
       "unreadable_one": "{{count}} konnte nicht gelesen werden",
       "unreadable_other": "{{count}} konnten nicht gelesen werden",
       "unmeasured_one": "{{count}} nimmt keine Cues mit · Uhr von {{program}} nicht gemessen",

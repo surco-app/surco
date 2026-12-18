@@ -2624,6 +2624,8 @@ describe('App Traktor cues', () => {
         slots: 0,
         callsIn: [],
         slotsIn: [],
+        repeats: 0,
+        repeatsIn: [],
       },
     })
     try {
@@ -2697,6 +2699,8 @@ describe('App Traktor cues', () => {
         slots: 0,
         callsIn: [],
         slotsIn: [],
+        repeats: 0,
+        repeatsIn: [],
       },
     })
     try {
@@ -2768,6 +2772,8 @@ describe('App Traktor cues', () => {
         slots: 0,
         callsIn: [],
         slotsIn: [],
+        repeats: 0,
+        repeatsIn: [],
       },
     })
     try {

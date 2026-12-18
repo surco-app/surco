@@ -71,6 +71,8 @@ const plan = (over: Partial<TransferPlan> = {}): TransferPlan => ({
     slots: 0,
     callsIn: [],
     slotsIn: [],
+    repeats: 0,
+    repeatsIn: [],
   },
   ...over,
 })
@@ -593,6 +595,23 @@ describe('createTransferRunner', () => {
         phase: 'done',
         notFound: [],
         incompletePlaylists: ['Peak'],
+      })
+    })
+
+    // A repeat a Serato crate cannot hold has its own line in the plan: it is no lost row.
+    it('counts the playlist made when the destination left out only the rows it repeats', async () => {
+      const s = setup()
+      await s.runner.start(
+        plan({
+          playlists: [{ path: ['Peak'], tracks: ['/m/a.mp3', '/m/a.mp3'], replaces: false }],
+        }),
+        'serato',
+      )
+      while (s.queued.length > 0) await s.apply('serato', short({ added: 1, already: 1 }))
+      expect(s.events.at(-1)).toMatchObject({
+        phase: 'done',
+        playlists: 1,
+        incompletePlaylists: [],
       })
     })
 

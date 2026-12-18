@@ -116,6 +116,7 @@ const KEY_OF: Partial<Record<(typeof LISTED)[number], string>> = {
 const COUNTED = [
   ['calls', 'callsIn'],
   ['slots', 'slotsIn'],
+  ['repeats', 'repeatsIn'],
 ] as const
 
 type Warnings = TransferPlan['warnings']

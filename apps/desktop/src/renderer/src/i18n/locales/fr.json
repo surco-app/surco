@@ -4302,6 +4302,8 @@
       "calls_other": "{{count}} CALL restent de côté",
       "slots_one": "{{count}} hot cue ne rentre pas dans {{program}}",
       "slots_other": "{{count}} hot cues ne rentrent pas dans {{program}}",
+      "repeats_one": "{{count}} ligne répétée ne tient pas dans {{program}}",
+      "repeats_other": "{{count}} lignes répétées ne tiennent pas dans {{program}}",
       "unreadable_one": "{{count}} illisible",
       "unreadable_other": "{{count}} illisibles",
       "unmeasured_one": "{{count}} n’emporte pas de cues · horloge de {{program}} non mesurée",

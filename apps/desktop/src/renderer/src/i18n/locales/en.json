@@ -4302,6 +4302,8 @@
       "calls_other": "{{count}} CALLs left out",
       "slots_one": "{{count}} hot cue doesn't fit in {{program}}",
       "slots_other": "{{count}} hot cues don't fit in {{program}}",
+      "repeats_one": "{{count}} repeated row doesn't fit in {{program}}",
+      "repeats_other": "{{count}} repeated rows don't fit in {{program}}",
       "unreadable_one": "{{count}} couldn't be read",
       "unreadable_other": "{{count}} couldn't be read",
       "unmeasured_one": "{{count}} carries no cues · {{program}}'s clock not measured yet",
