@@ -99,6 +99,8 @@ interface Planned {
   op: QueueOp
   write: (db: Database) => EngineEditDone | undefined
   notices: RekordboxQueueNotice[]
+  // The playlist of an edit that, tried on the library as it was, changes nothing.
+  unchangedIn?: string
 }
 
 type Plan = { outcome: OpOutcome } | Planned
@@ -116,7 +118,7 @@ function row(db: Database, trackId: number): EnginePerformance | null {
   }
 }
 
-function plan(db: Database, op: QueueOp, libraryDir: string, alone: boolean): Plan {
+function plan(db: Database, op: QueueOp, libraryDir: string): Plan {
   if (op.kind === 'track') {
     const key = pathKey({ realPath: (p: string) => realpathSync(p) })
     const lists = planEngineTrackPlaylists(db, libraryDir, op, key)
@@ -149,10 +151,6 @@ function plan(db: Database, op: QueueOp, libraryDir: string, alone: boolean): Pl
       db.exec('ROLLBACK TO engine_edit; RELEASE engine_edit')
     }
     if (!done.applied) return { outcome: { id: op.id, notices: [], ...done } }
-    // A drop onto a row's own place writes nothing, so it must not cost the DJ a closed Engine.
-    // Each edit is tried alone on the library as it was, so one that only looks unchanged
-    // because another edit of the batch moves the same playlist first is written all the same.
-    if (done.unchanged && alone) return { outcome: { id: op.id, applied: true, notices: [] } }
     // Logged at the write only: the edit is also tried out while planning, twice when the
     // batch waits for Engine to quit.
     return {
@@ -168,6 +166,7 @@ function plan(db: Database, op: QueueOp, libraryDir: string, alone: boolean): Pl
         return kept
       },
       notices: [],
+      ...(done.unchanged && 'playlistId' in op.edit && { unchangedIn: op.edit.playlistId }),
     }
   }
   const refused = (code: 'cues-changed' | 'cues-invalid'): Plan => ({
@@ -282,18 +281,28 @@ async function openPlanned(
   const outcomes = new Map<string, OpOutcome>()
   const planned: Planned[] = []
   const turn = turns(pause)
-  const edited = (op: QueueOp): string | null =>
-    op.kind === 'edit' && 'playlistId' in op.edit ? op.edit.playlistId : null
-  const named = ops.map(edited)
   for (const op of ops) {
     await turn(op)
-    const id = edited(op)
-    const alone = id === null || named.filter((n) => n === id).length === 1
-    const p = plan(db, op, dirname(dirname(dbPath)), alone)
+    const p = plan(db, op, dirname(dirname(dbPath)))
     if ('outcome' in p) outcomes.set(op.id, p.outcome)
     else planned.push(p)
   }
-  return { db, outcomes, planned }
+  // A drop onto a row's own place writes nothing, so it must not cost the DJ a closed Engine.
+  // Each edit is tried alone on the library as it was, so one that only looks unchanged
+  // because another edit of the batch changes the same playlist first is written all the same.
+  const changed = new Set(
+    planned.flatMap((p) =>
+      p.unchangedIn === undefined && p.op.kind === 'edit' && 'playlistId' in p.op.edit
+        ? [p.op.edit.playlistId]
+        : [],
+    ),
+  )
+  const kept = planned.filter((p) => {
+    if (p.unchangedIn === undefined || changed.has(p.unchangedIn)) return true
+    outcomes.set(p.op.id, { id: p.op.id, applied: true, notices: [] })
+    return false
+  })
+  return { db, outcomes, planned: kept }
 }
 
 async function writeEngineCuesBatch(

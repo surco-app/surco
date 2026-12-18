@@ -1021,6 +1021,95 @@ describe('Engine DJ playlist edits', () => {
     expect(readFileSync(dbFile(dir)).equals(before)).toBe(true)
   })
 
+  it('leaves Engine DJ open for a move that changes nothing, batched with an edit of the same playlist that is refused', async () => {
+    const dir = await library(true)
+    withC(dir)
+    const before = readFileSync(dbFile(dir))
+    const asked = deps()
+    const result = await applyEngineCuesBatch(
+      dir,
+      [
+        op({ kind: 'move', playlistId: '5', linkIds: ['2'], beforeLinkId: '8' }),
+        op({ kind: 'add', playlistId: '5', tracks: [{ contentId: 'engine:1', paths: [] }] }, 'e2'),
+      ],
+      asked,
+    )
+    expect(result).toMatchObject({
+      ok: true,
+      wrote: false,
+      outcomes: [
+        { id: 'e1', applied: true },
+        { id: 'e2', applied: false, reason: 'nothing-to-add' },
+      ],
+    })
+    expect(asked.ensureClosed).not.toHaveBeenCalled()
+    expect(readFileSync(dbFile(dir)).equals(before)).toBe(true)
+  })
+
+  const hiddenUnder = (dir: string, parent: number) =>
+    exec(
+      dir,
+      `INSERT INTO Playlist (id, title, parentListId, isPersisted, nextListId, isExplicitlyExported)
+         VALUES (9, 'Hidden', ${parent}, 0, 0, 1)`,
+    )
+
+  it('adds tracks to a playlist whose only list inside is hidden and holds nothing, as the tree shows it a playlist', async () => {
+    const dir = await library(true)
+    hiddenUnder(dir, 5)
+    const result = await applyEngineCuesBatch(
+      dir,
+      [op({ kind: 'add', playlistId: '5', tracks: [{ contentId: 'engine:3', paths: [] }] })],
+      deps(),
+    )
+    expect(result).toMatchObject({ wrote: true, outcomes: [{ applied: true }] })
+    expect(titles(dir, '5')).toEqual(['b', 'a', 'c'])
+  })
+
+  it('refuses tracks for a playlist that holds tracks counted for a hidden list inside it', async () => {
+    const dir = await library(true)
+    hiddenUnder(dir, 5)
+    exec(
+      dir,
+      `INSERT INTO PlaylistEntity (id, listId, trackId, databaseUuid, nextEntityId, membershipReference)
+         VALUES (10, 9, 3, 'fixture-uuid', 0, 0), (11, 5, 3, 'fixture-uuid', 0, 1);
+       UPDATE PlaylistEntity SET nextEntityId = 11 WHERE id = 2`,
+    )
+    const result = await applyEngineCuesBatch(
+      dir,
+      [op({ kind: 'add', playlistId: '5', tracks: [{ contentId: 'engine:4', paths: [] }] })],
+      deps(),
+    )
+    expect(result).toMatchObject({
+      wrote: false,
+      outcomes: [{ applied: false, reason: 'read-only' }],
+    })
+  })
+
+  it('refuses a list inside a playlist with tracks whose only list inside is hidden, which would turn its tracks into a folder', async () => {
+    const dir = await library(true)
+    hiddenUnder(dir, 5)
+    const result = await applyEngineCuesBatch(
+      dir,
+      [op({ kind: 'create', parentId: '5', name: 'X', folder: false })],
+      deps(),
+    )
+    expect(result).toMatchObject({
+      wrote: false,
+      outcomes: [{ applied: false, reason: 'read-only' }],
+    })
+  })
+
+  it('creates a list inside an empty list whose only list inside is hidden, a folder still waiting for what goes in it', async () => {
+    const dir = await library(true)
+    hiddenUnder(dir, 6)
+    const result = await applyEngineCuesBatch(
+      dir,
+      [op({ kind: 'create', parentId: '6', name: 'X', folder: false })],
+      deps(),
+    )
+    expect(result).toMatchObject({ wrote: true, outcomes: [{ applied: true }] })
+  })
+
   it('moves rows before another row', async () => {
     const dir = await library(true)
     withC(dir)

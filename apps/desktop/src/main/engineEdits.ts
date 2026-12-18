@@ -45,18 +45,20 @@ function listOf(db: Database, id: string): List | null {
 // playlist, and its rows are its own unless one is counted for a list inside it.
 function holdsFolderRows(db: Database, id: number): boolean {
   return (
-    rows(
-      db,
-      `SELECT 1 FROM Playlist WHERE parentListId = ? AND coalesce(isPersisted, 1) = 1
-        UNION ALL SELECT 1 FROM PlaylistEntity WHERE listId = ? AND membershipReference > 0
-        LIMIT 1`,
-      [id, id],
-    ).length > 0
+    rows(db, 'SELECT 1 FROM PlaylistEntity WHERE listId = ? AND membershipReference > 0 LIMIT 1', [
+      id,
+    ]).length > 0 || hasVisibleChild(db, id)
   )
 }
 
-function hasChildren(db: Database, id: number): boolean {
-  return rows(db, 'SELECT 1 FROM Playlist WHERE parentListId = ? LIMIT 1', [id]).length > 0
+function hasVisibleChild(db: Database, id: number): boolean {
+  return (
+    rows(
+      db,
+      'SELECT 1 FROM Playlist WHERE parentListId = ? AND coalesce(isPersisted, 1) = 1 LIMIT 1',
+      [id],
+    ).length > 0
+  )
 }
 
 function holdsTracks(db: Database, id: number): boolean {
@@ -162,7 +164,7 @@ function create(
   if (edit.parentId !== 'root') {
     const list = listOf(db, edit.parentId)
     if (!list) return { applied: false, reason: 'stale' }
-    if (!hasChildren(db, list.id) && holdsTracks(db, list.id))
+    if (!hasVisibleChild(db, list.id) && holdsTracks(db, list.id))
       return { applied: false, reason: 'read-only' }
     parent = list.id
   }
@@ -197,7 +199,7 @@ function add(
 ): EngineEditDone {
   const list = listOf(db, edit.playlistId)
   if (!list) return { applied: false, reason: 'stale' }
-  if (hasChildren(db, list.id)) return { applied: false, reason: 'read-only' }
+  if (holdsFolderRows(db, list.id)) return { applied: false, reason: 'read-only' }
   const { report, breaksLeftOut } = fill(db, list.id, libraryDir, edit.tracks, key)
   if (report.added === 0) return { applied: false, reason: 'nothing-to-add', report }
   return { applied: true, report, ...(breaksLeftOut && { breaksLeftOut }) }
