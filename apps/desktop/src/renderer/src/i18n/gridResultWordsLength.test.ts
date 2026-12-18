@@ -13,7 +13,7 @@ const LOCALES = { de, en, es, fr, ja, 'pt-BR': ptBR, ca, it: itIT }
 const columns = (text: string): number =>
   [...text].reduce((sum, ch) => sum + (/[　-鿿＀-￯]/.test(ch) ? 2 : 1), 0)
 
-// Cuadrar's slot is 176 px and its words get 158 of them beside the icon, at 12 px. Each
+// Cuadrar's button is 192 px and its words get 158 of them beside the icon, at 12 px. Each
 // budget is the columns of that language's longest words measured in the system font with the
 // widest figures there are (888 ms, a tempo of 188,5, VirtualDJ), all of them within 152 px,
 // so a few pixels of the font's own rounding still fit. Words past it are cut, never shortened
@@ -41,12 +41,24 @@ const filled = (text: string, key: string): string =>
     key === 'adjusted' && name === 'ms' ? '888 → 888 ms' : WIDEST[name],
   )
 
-describe('Cuadrar’s words fit its slot whole in every language', () => {
+describe('Cuadrar’s words fit its button whole in every language', () => {
   for (const [lang, strings] of Object.entries(LOCALES)) {
     const words: Record<string, string> = strings.editor.cues.grid.result.words
-    it.each(Object.entries(words))(`keeps the ${lang} %s words within the slot`, (key, text) => {
+    it.each(Object.entries(words))(`keeps the ${lang} %s words within the button`, (key, text) => {
       const shown = filled(text, key)
       expect(columns(shown), shown).toBeLessThanOrEqual(BUDGET[lang as keyof typeof LOCALES])
     })
+  }
+
+  // A grid off the beats asks for the press: the word and what it would mend share the room.
+  for (const [lang, strings] of Object.entries(LOCALES)) {
+    const { fit, result } = strings.editor.cues.grid
+    it.each(['off', 'offTempo'] as const)(
+      `keeps the ${lang} word and its %s words within the button`,
+      (key) => {
+        const shown = `${fit} ${filled(result.words[key], key)}`
+        expect(columns(shown), shown).toBeLessThanOrEqual(BUDGET[lang as keyof typeof LOCALES])
+      },
+    )
   }
 })

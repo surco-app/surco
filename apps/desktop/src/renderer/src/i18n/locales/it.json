@@ -1596,7 +1596,7 @@
         "window": "{{time}}, griglia {{ms}}",
         "result": {
           "words": {
-            "off": "{{ms}} ms fuori",
+            "off": "{{ms}} ms",
             "measuring": "Misurazione",
             "on": "Già allineata",
             "adjusted": "Allineata, {{ms}}",

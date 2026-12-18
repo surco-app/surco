@@ -31,6 +31,7 @@ const review = (reason: Extract<GridAdjustResult, { kind: 'review' }>['reason'])
 const STATES: [string, Partial<At>, { lit?: boolean; busy?: boolean; disabled?: boolean }][] = [
   ['idle', {}, {}],
   ['off', { off: 18 }, { lit: true }],
+  ['offTempo', { off: 'tempo' }, { lit: true }],
   ['measuring', { measuring: true }, { busy: true }],
   ['on', { result: { kind: 'fine' } }, {}],
   ['adjusted', { result: { kind: 'adjusted', draft: {} as never, beforeMs: 12, afterMs: 2 } }, {}],
@@ -64,46 +65,89 @@ function show(at: Partial<At>, folded: boolean, over: (typeof STATES)[number][2]
 
 describe('GridFitControl', () => {
   // The owner's rule: no control grows, shrinks or pushes the wave when its state changes. The
-  // button and the slot are drawn with the same box in every state; only colour and content move.
+  // button says what came of Cuadrar inside one box, the same in every state; only colour and
+  // content move.
   it.each([
     ['folded', true],
     ['full screen', false],
-  ])('keeps the button and the slot in one box through every state, %s', (_name, folded) => {
+  ])('keeps the button in one box through every state, %s', (_name, folded) => {
     const boxes = new Set<string>()
     for (const [, at, over] of STATES) {
       const { unmount } = show(at, folded, over)
-      boxes.add(
-        `${screen.getByTestId('fit').className}|${screen.getByTestId('fit-slot').className}`,
-      )
+      boxes.add(screen.getByTestId('fit').className)
       unmount()
     }
     expect(boxes.size).toBe(1)
     const [box] = boxes
     expect(box).toContain(folded ? 'h-6' : 'h-7')
-    expect(box).toContain('w-[176px]')
+    expect(box).toContain('w-[192px]')
   })
 
-  // A state told in the button instead of beside it would change its width, so the button holds
-  // its icon and its word and nothing else, whatever happened.
+  // One control says it all: the state sits inside the button, never in a slot beside it, so
+  // the line keeps the room the slot took. Rest and a grid off the beats ask for the press and
+  // name it; anything else tells what happened, and the button is still named Cuadrar.
   it.each(STATES)(
-    'tells %s only inside the slot, named Cuadrar and described by the whole sentence',
+    'tells %s inside the button, named Cuadrar and described by the whole sentence',
     (kind, at, over) => {
       const { view } = show(at, false, over)
       const button = screen.getByTestId('fit')
-      expect(button).toHaveTextContent(/^Cuadrar$/)
-      // Voice control finds the button by the word it shows; the sentence is its description.
+      // Voice control finds the button by its word; the sentence is its description.
       expect(button).toHaveAccessibleName('Cuadrar')
       expect(button).toHaveAccessibleDescription(view.sentence)
-      expect(screen.getByTestId('fit-slot')).toHaveAttribute('data-kind', kind)
+      const slot = screen.getByTestId('fit-slot')
+      expect(button).toContainElement(slot)
+      expect(slot).toHaveAttribute('data-kind', kind)
+      const asks = kind === 'idle' || kind === 'off' || kind === 'offTempo'
+      expect(screen.getByTestId('fit-label')).toHaveClass(asks ? 'inline' : 'min-[1530px]:hidden')
       if (kind === 'idle') {
-        expect(screen.queryByTestId('fit-slot-said')).toBeNull()
+        expect(screen.queryByTestId('fit-slot-words')).toBeNull()
         return
       }
-      expect(screen.getByTestId('fit-slot')).toContainElement(screen.getByTestId('fit-slot-icon'))
       expect(screen.getByTestId('fit-slot-words')).toHaveTextContent(view.words)
-      expect(screen.getByTestId('fit-slot-said')).toHaveAttribute('data-tone', view.tone)
+      expect(screen.getByTestId('fit-slot')).toHaveAttribute('data-tone', view.tone)
     },
   )
+
+  // A grid off the beats asks for the press and says by how much in the same button.
+  it('asks to align a grid off the beats with the figure beside the word', () => {
+    show({ off: 18 }, false, { lit: true })
+    expect(screen.getByTestId('fit')).toHaveTextContent(/^Cuadrar18 ms$/)
+  })
+
+  // The verdict stays on screen under the pointer that pressed; only a pointer that comes to the
+  // button afterwards sees the action again, as a button that has answered still takes a press.
+  it('shows the action again to a pointer that comes back after the verdict, not to the one that pressed', () => {
+    const control = (answered: number) => {
+      const view = gridResultView(i18n.getFixedT('es'), 'es', '201', {
+        ...AT,
+        result: { kind: 'fine' },
+      })
+      return (
+        <GridFitControl
+          testid="fit"
+          view={view}
+          folded={false}
+          lit={false}
+          busy={false}
+          disabled={false}
+          label={view.sentence}
+          answered={answered}
+          onPress={vi.fn()}
+        />
+      )
+    }
+    const shown = render(control(0))
+    const button = screen.getByTestId('fit')
+    fireEvent.pointerEnter(button)
+    shown.rerender(control(1))
+    expect(screen.getByTestId('fit-slot')).toHaveAttribute('data-kind', 'on')
+    fireEvent.pointerLeave(button)
+    fireEvent.pointerEnter(button)
+    expect(screen.getByTestId('fit-slot')).toHaveAttribute('data-kind', 'idle')
+    expect(screen.getByTestId('fit-label')).toHaveClass('inline')
+    fireEvent.pointerLeave(button)
+    expect(screen.getByTestId('fit-slot')).toHaveAttribute('data-kind', 'on')
+  })
 
   // Dimmed says it cannot be used. Measuring it is in use: a second press waits, the word stays
   // at full strength, and the slot says what it is doing.
@@ -111,7 +155,7 @@ describe('GridFitControl', () => {
     const { onPress } = show({ measuring: true }, true, { busy: true })
     const button = screen.getByTestId('fit')
     expect(button).toHaveAttribute('aria-busy', 'true')
-    expect(button).toHaveClass('[&:disabled:not([aria-busy=true])]:opacity-40')
+    expect(screen.getByTestId('fit-label')).not.toHaveClass('opacity-40')
     fireEvent.click(button)
     expect(onPress).not.toHaveBeenCalled()
     expect(screen.getByTestId('fit-slot-words')).toHaveTextContent('Midiendo')
@@ -123,12 +167,18 @@ describe('GridFitControl', () => {
     expect(screen.getByTestId('fit-slot-icon').querySelector('.auto-working')).toBeInTheDocument()
   })
 
-  // Other audio: the button stays where it is, dimmed, and the slot says why.
+  // Other audio: the button stays where it is, its word dimmed, and says why.
   it('stays visible but dimmed on other audio, with the slot saying so', () => {
     show({ otherAudio: true }, true, { disabled: true })
     expect(screen.getByTestId('fit')).toBeDisabled()
     expect(screen.getByTestId('fit')).not.toHaveAttribute('aria-busy')
     expect(screen.getByTestId('fit-slot-words')).toHaveTextContent('Otro audio')
+    // Only the word dims: the reason is what the DJ reads, so it keeps its own tone.
+    expect(screen.getByTestId('fit-label')).toHaveClass('opacity-40')
+    expect(screen.getByTestId('fit-slot-words')).not.toHaveClass('opacity-40')
+    expect(screen.getByTestId('fit')).not.toHaveClass(
+      '[&:disabled:not([aria-busy=true])]:opacity-40',
+    )
   })
 
   // A disabled button takes no pointer, so a tooltip inside it never shows. Other audio's way
@@ -187,6 +237,15 @@ describe('GridFitControl', () => {
     shown.unmount()
     render(control({ result: { kind: 'fine' } }, 7))
     expect(screen.getByTestId('fit-announce')).toHaveTextContent(/^$/)
+  })
+
+  // A press on a lit button measures inside the accent fill: the state's own tone, faint grey,
+  // all but vanished on it, so a lit button draws what it says in the fill's own ink.
+  it('draws what it says in the fill’s ink while lit, never the state’s tone over the accent', () => {
+    show({ measuring: true }, true, { lit: true, busy: true })
+    expect(screen.getByTestId('fit')).toHaveAttribute('data-needs-fix', 'true')
+    expect(screen.getByTestId('fit-slot-icon')).not.toHaveClass('text-fg-faint')
+    expect(screen.getByTestId('fit-slot-words')).not.toHaveClass('text-fg-faint')
   })
 
   // Lit means off the beats. A verdict that the grid is already on them stands against that, so

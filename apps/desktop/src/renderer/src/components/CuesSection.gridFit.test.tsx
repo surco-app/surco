@@ -153,8 +153,8 @@ const ready = () => waitFor(() => expect(screen.getByTestId('cue-detail')).toBeI
 const fitButton = () => screen.getByTestId('cues-fit-grid')
 
 describe('Ajustar rejilla in the folded section', () => {
-  // The slot comes last in the group, so an empty one at rest is no gap between two controls.
-  it('sits in the folded header after Auto marcar, its slot last in the group', async () => {
+  // Cuadrar comes last in the group and says what came of it inside itself.
+  it('sits in the folded header after Auto marcar, last in the group, saying it all inside', async () => {
     setup(LATE)
     await ready()
     const header = screen.getByTestId('cues-flow-menu')
@@ -164,24 +164,22 @@ describe('Ajustar rejilla in the folded section', () => {
         Node.DOCUMENT_POSITION_PRECEDING,
     ).toBeTruthy()
     expect(header.lastElementChild).toBe(screen.getByTestId('cues-fit-grid-control'))
-    expect(screen.getByTestId('cues-fit-grid-control').lastElementChild).toBe(
-      screen.getByTestId('cues-fit-grid-slot'),
-    )
+    expect(fitButton()).toContainElement(screen.getByTestId('cues-fit-grid-slot'))
     expect(fitButton()).toHaveTextContent('Align')
   })
 
-  // The folded header keeps the lines main gave it: the slot's words show only where the flow,
-  // Auto marcar, Cuadrar and the words all fit on the title's line, read from the header's own
-  // width, and the icon alone holds its place elsewhere.
-  it('keeps only the slot’s icon where the folded header has no room for its words', async () => {
+  // The folded header keeps the lines main gave it: the button's words show only where the flow,
+  // Auto marcar and Cuadrar with its words all fit on the title's line, read from the header's
+  // own width, and the state's icon beside the word holds its place elsewhere.
+  it('keeps only the state’s icon and the word where the folded header has no room for the words', async () => {
     setup(LATE)
     await ready()
     expect(screen.getByTestId('cues-header-room')).toHaveClass('@container')
     expect(screen.getByTestId('cues-header-room')).toContainElement(fitButton())
-    expect(screen.getByTestId('cues-fit-grid-slot')).toHaveClass('w-3', '@[734px]:w-[176px]')
+    expect(fitButton()).toHaveClass('@[734px]:w-[192px]')
     await waitFor(() => expect(screen.getByTestId('cues-fit-grid-slot-words')).toBeInTheDocument())
     expect(screen.getByTestId('cues-fit-grid-slot-words')).toHaveClass('hidden', '@[734px]:inline')
-    expect(screen.getByTestId('cues-fit-grid-glyph')).toHaveClass('hidden', '@[734px]:block')
+    expect(screen.getByTestId('cues-fit-grid-slot-icon')).not.toHaveClass('hidden')
   })
 
   it('lights up when the grid sits off the kicks and fixes it without opening full screen', async () => {
@@ -209,23 +207,20 @@ describe('Ajustar rejilla in the folded section', () => {
     expect(fitButton().className).not.toMatch(/data-\[needs-fix=true\]:font-/)
   })
 
-  // The reason used to be a dot in the button's corner. It is now said beside the button, in a
-  // slot held at its width with or without a reason, so nothing after it moves.
-  it('keeps the slot beside the button with or without a reason', async () => {
+  // The reason used to be a dot in the button's corner, then words in a slot beside it. It is
+  // now said inside the button, which keeps its box with or without a reason, so nothing after
+  // it moves.
+  it('keeps the button’s box with or without a reason', async () => {
     const { gridAudit } = setup(LATE)
     await ready()
     await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
-    const slot = () => screen.getByTestId('cues-fit-grid-slot')
-    const box = slot().className
-    expect(slot()).toHaveAttribute('aria-hidden', 'true')
-    expect(fitButton()).not.toContainElement(slot())
-    expect(
-      fitButton().compareDocumentPosition(slot()) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
+    const box = fitButton().className.replace('data-needs-fix', '')
+    expect(screen.getByTestId('cues-fit-grid-slot')).toHaveAttribute('aria-hidden', 'true')
+    expect(fitButton()).toContainElement(screen.getByTestId('cues-fit-grid-slot'))
     gridAudit.mockImplementation(async () => null)
     fireEvent.click(fitButton())
     await waitFor(() => expect(tellsVerdict('cues-fit-grid')).toBe(true))
-    expect(slot().className).toBe(box)
+    expect(fitButton().className.replace('data-needs-fix', '')).toBe(box)
   })
 
   // rekordbox writes each beat rounded to the millisecond. A fit that reads on the kicks only
@@ -356,7 +351,7 @@ describe('Ajustar rejilla in the folded section', () => {
     expect(fitButton()).not.toHaveAttribute('data-needs-fix')
   })
 
-  it('keeps its word and says in the slot it is measuring while Surco still reads the file, so it reads as waiting and the button never changes width', async () => {
+  it('says it is measuring while Surco still reads the file, so it reads as waiting and the button never changes width', async () => {
     let finish: (fit: GridFit | null) => void = () => {}
     setup(new Promise<GridFit | null>((resolve) => (finish = resolve)))
     await ready()
@@ -907,7 +902,7 @@ describe('Auto saving the grid it fitted', () => {
       await fitted()
       await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
       await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('unsaved'))
-      expect(screen.getByTestId('cues-fit-grid-slot-said')).toHaveAttribute('data-tone', 'warn')
+      expect(screen.getByTestId('cues-fit-grid-slot')).toHaveAttribute('data-tone', 'warn')
       expect(screen.getByTestId('cues-save-failed')).toBeInTheDocument()
       // Written once the collection can be written again, the queue says so: saved.
       const written: RekordboxQueueApplied = {
@@ -960,7 +955,7 @@ describe('Auto saving the grid it fitted', () => {
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
     await screen.findByTestId('cues-save-failed')
     await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('unsaved'))
-    expect(screen.getByTestId('cues-fit-grid-slot-said')).toHaveAttribute('data-tone', 'warn')
+    expect(screen.getByTestId('cues-fit-grid-slot')).toHaveAttribute('data-tone', 'warn')
     expect(fitButton()).toHaveAccessibleDescription(
       'Could not save to rekordbox. The cues are still not saved',
     )
@@ -1186,8 +1181,8 @@ describe('Auto judging the fit before it touches the grid', () => {
     await pressed()
     await untouched(save)
     said('on', 'The grid was already on the beats. Nothing was changed')
-    // Said beside the button and not in it, so the button never changes width.
-    expect(fitButton()).not.toContainElement(screen.getByTestId('cues-fit-grid-slot'))
+    // Said inside the button, in the box it keeps whatever it says.
+    expect(fitButton()).toContainElement(screen.getByTestId('cues-fit-grid-slot'))
   })
 
   it('leaves the grid as it is when the fit does not read closer to the kicks, and says so', async () => {
@@ -1449,24 +1444,20 @@ describe('Auto judging the fit before it touches the grid', () => {
     expect(accept).not.toHaveBeenCalled()
   })
 
-  // Full screen has the same slot beside its button, held with or without a reason.
-  it('keeps the slot beside the button in full screen too, with or without a reason', async () => {
+  // Full screen's button says it inside too, in one box with or without a reason.
+  it('keeps the button’s box in full screen too, with or without a reason', async () => {
     const { gridAudit } = setup(LATE)
     await ready()
     fireEvent.click(screen.getByTestId('section-maximize'))
     await waitFor(() => expect(screen.getByTestId('cues-grid-auto')).toBeEnabled())
-    const slot = () => screen.getByTestId('cues-grid-auto-slot')
-    const box = slot().className
-    expect(slot()).toHaveAttribute('aria-hidden', 'true')
-    expect(screen.getByTestId('cues-grid-auto')).not.toContainElement(slot())
-    expect(
-      screen.getByTestId('cues-grid-auto').compareDocumentPosition(slot()) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
+    const button = () => screen.getByTestId('cues-grid-auto')
+    const box = button().className
+    expect(screen.getByTestId('cues-grid-auto-slot')).toHaveAttribute('aria-hidden', 'true')
+    expect(button()).toContainElement(screen.getByTestId('cues-grid-auto-slot'))
     gridAudit.mockImplementation(async () => null)
-    fireEvent.click(screen.getByTestId('cues-grid-auto'))
+    fireEvent.click(button())
     await waitFor(() => expect(tellsVerdict('cues-grid-auto')).toBe(true))
-    expect(slot().className).toBe(box)
+    expect(button().className).toBe(box)
   })
 
   it('says it on the Auto of full screen too, and stops once the grid changes', async () => {
@@ -1479,7 +1470,7 @@ describe('Auto judging the fit before it touches the grid', () => {
     expect(screen.getByTestId('cues-grid-auto')).toHaveAccessibleDescription(
       'The grid was already on the beats. Nothing was changed',
     )
-    expect(screen.getByTestId('cues-grid-auto')).not.toContainElement(
+    expect(screen.getByTestId('cues-grid-auto')).toContainElement(
       screen.getByTestId('cues-grid-auto-slot'),
     )
     fireEvent.click(screen.getByTestId('cues-grid-right'))
@@ -1776,7 +1767,7 @@ describe('Auto while it judges', () => {
     }
   }
 
-  it('keeps its word and says in the slot it is measuring while it judges, takes no second press, and settles on the verdict', async () => {
+  it('says it is measuring while it judges, takes no second press, and settles on the verdict', async () => {
     const { gridAudit } = setup(LATE)
     await ready()
     await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
@@ -2038,7 +2029,7 @@ describe('Auto splitting a grid of one tempo', () => {
     setup(SPEEDS_UP)
     await pressed()
     await waitFor(() => expect(fitButton()).not.toHaveAttribute('data-needs-fix'))
-    expect(screen.getByTestId('cues-fit-grid-slot-said')).toHaveAttribute('data-tone', 'warn')
+    expect(screen.getByTestId('cues-fit-grid-slot')).toHaveAttribute('data-tone', 'warn')
   })
 
   // A grid the program already had in stretches is not one played at a fixed tempo.

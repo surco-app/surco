@@ -1596,7 +1596,7 @@
         "window": "{{time}}、グリッド {{ms}}",
         "result": {
           "words": {
-            "off": "{{ms}} ms ずれ",
+            "off": "{{ms}} ms",
             "measuring": "測定中",
             "on": "もう合っている",
             "adjusted": "合わせた、{{ms}}",

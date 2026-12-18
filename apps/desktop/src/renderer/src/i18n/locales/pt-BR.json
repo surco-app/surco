@@ -1596,7 +1596,7 @@
         "window": "{{time}}, grade {{ms}}",
         "result": {
           "words": {
-            "off": "{{ms}} ms fora",
+            "off": "{{ms}} ms",
             "measuring": "Medindo",
             "on": "Já alinhada",
             "adjusted": "Alinhada, {{ms}}",

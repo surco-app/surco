@@ -1596,7 +1596,7 @@
         "window": "{{time}}, graella {{ms}}",
         "result": {
           "words": {
-            "off": "{{ms}} ms fora",
+            "off": "{{ms}} ms",
             "measuring": "Mesurant",
             "on": "Ja quadra",
             "adjusted": "Quadrada, {{ms}}",

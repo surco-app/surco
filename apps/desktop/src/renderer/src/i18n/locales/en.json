@@ -1596,7 +1596,7 @@
         "window": "{{time}}, grid {{ms}}",
         "result": {
           "words": {
-            "off": "{{ms}} ms off",
+            "off": "{{ms}} ms",
             "measuring": "Measuring",
             "on": "Already on",
             "adjusted": "Aligned, {{ms}}",

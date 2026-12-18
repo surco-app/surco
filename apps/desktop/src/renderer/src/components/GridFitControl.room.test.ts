@@ -10,7 +10,7 @@ const FINE_TOOLS = 288
 const FINE_BUTTON = 28
 const WINDOW_OVER_LINE = 73
 const AUTO = { margin: 6, padding: 16, gap: 6 }
-const CUADRAR = { margin: 6, padding: 16, glyph: 12, glyphGap: 6, slotGap: 8, icon: 12, slot: 176 }
+const CUADRAR = { margin: 6, padding: 16, icon: 12, gap: 8, box: 192 }
 const WORD = { autoJa: 23.84, auto: 27.52, ja: 46.1, de: 63.8 }
 
 const room = (window: number) => {
@@ -24,11 +24,7 @@ function lineAt(window: number, word: number, auto: number): number {
   const { fineIn, words } = room(window)
   const autoWas = AUTO.margin + AUTO.padding + AUTO.gap + auto
   const cuadrar =
-    CUADRAR.margin +
-    CUADRAR.padding +
-    word +
-    CUADRAR.slotGap +
-    (words ? CUADRAR.glyph + CUADRAR.glyphGap + CUADRAR.slot : CUADRAR.icon)
+    CUADRAR.margin + (words ? CUADRAR.box : CUADRAR.padding + CUADRAR.icon + CUADRAR.gap + word)
   return LINE - autoWas + cuadrar - (fineIn ? 0 : FINE_TOOLS - FINE_BUTTON)
 }
 
@@ -44,7 +40,7 @@ describe('the deck line fits the window wherever Cuadrar’s slot and the fine t
   // 14 px to spare with German's word on a line as long as Japanese's.
   it('keeps the fine tools only where the compact line has 14 px to spare', () => {
     const autoWas = AUTO.margin + AUTO.padding + AUTO.gap + WORD.autoJa
-    const compact = CUADRAR.margin + CUADRAR.padding + WORD.de + CUADRAR.slotGap + CUADRAR.icon
+    const compact = CUADRAR.margin + CUADRAR.padding + CUADRAR.icon + CUADRAR.gap + WORD.de
     const spareIn = (w: number) => w - WINDOW_OVER_LINE - (LINE - autoWas + compact)
     expect(spareIn(DECK_LINE.fineFold)).toBeGreaterThanOrEqual(14)
     expect(spareIn(DECK_LINE.fineFold - 1)).toBeLessThan(14)
@@ -58,8 +54,8 @@ describe('the deck line fits the window wherever Cuadrar’s slot and the fine t
   it('writes those widths in the classes the line is drawn with', () => {
     const { fineFold, wordsFolded, wordsInline } = DECK_LINE
     const span = `min-[${wordsFolded}px]:max-[${fineFold}px]`
-    expect(SLOT_ROOM.full.slot).toBe(`w-3 ${span}:w-[176px] min-[${wordsInline}px]:w-[176px]`)
+    expect(SLOT_ROOM.full.box).toBe(`${span}:w-[192px] min-[${wordsInline}px]:w-[192px]`)
     expect(SLOT_ROOM.full.words).toBe(`hidden ${span}:inline min-[${wordsInline}px]:inline`)
-    expect(SLOT_ROOM.full.glyph).toBe(`hidden ${span}:block min-[${wordsInline}px]:block`)
+    expect(SLOT_ROOM.full.told).toBe(`${span}:hidden min-[${wordsInline}px]:hidden`)
   })
 })

@@ -1596,7 +1596,7 @@
         "window": "{{time}}, Raster {{ms}}",
         "result": {
           "words": {
-            "off": "{{ms}} ms daneben",
+            "off": "{{ms}} ms",
             "measuring": "Misst",
             "on": "Sitzt schon",
             "adjusted": "Sitzt jetzt, {{ms}}",

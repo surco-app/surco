@@ -1596,7 +1596,7 @@
         "window": "{{time}}, rejilla {{ms}}",
         "result": {
           "words": {
-            "off": "{{ms}} ms fuera",
+            "off": "{{ms}} ms",
             "measuring": "Midiendo",
             "on": "Ya cuadra",
             "adjusted": "Cuadrada, {{ms}}",

@@ -1596,7 +1596,7 @@
         "window": "{{time}}, grille {{ms}}",
         "result": {
           "words": {
-            "off": "{{ms}} ms à côté",
+            "off": "{{ms}} ms",
             "measuring": "Mesure en cours",
             "on": "Déjà calée",
             "adjusted": "Calée, {{ms}}",

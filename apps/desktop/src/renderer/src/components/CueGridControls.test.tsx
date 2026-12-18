@@ -73,10 +73,11 @@ describe('CueGridControls', () => {
     expect(screen.getByTestId('cues-grid-fine-panel')).toHaveClass('min-[1362px]:flex')
   })
 
-  // The fine tools never give way to Cuadrar's slot: the slot does. Where the line has no room
-  // for its 176 px it keeps only the icon, by the window's width and never by what it says, and
-  // the words come back wherever there is room, with the fine tools folded or beside them.
-  it('keeps only the slot’s icon where the deck line has no room for its words', () => {
+  // The fine tools never give way to Cuadrar's words: the words do. Where the line has no room
+  // for the button's 192 px it keeps only the state's icon beside its word, by the window's width
+  // and never by what it says, and the words come back wherever there is room, with the fine
+  // tools folded or beside them.
+  it('keeps only the state’s icon and the word where the deck line has no room for the words', () => {
     setup({
       view: gridResultView(i18n.t, 'es', '201', {
         result: { kind: 'fine' },
@@ -87,14 +88,16 @@ describe('CueGridControls', () => {
         off: null,
       }),
     })
-    const slot = screen.getByTestId('cues-grid-auto-slot')
-    expect(slot).toHaveClass('w-3', 'min-[1270px]:max-[1362px]:w-[176px]', 'min-[1530px]:w-[176px]')
+    expect(screen.getByTestId('cues-grid-auto')).toHaveClass(
+      'min-[1270px]:max-[1362px]:w-[192px]',
+      'min-[1530px]:w-[192px]',
+    )
     const words = screen.getByTestId('cues-grid-auto-slot-words')
     expect(words).toHaveClass('hidden', 'min-[1270px]:max-[1362px]:inline', 'min-[1530px]:inline')
     expect(screen.getByTestId('cues-grid-auto-slot-icon')).not.toHaveClass('hidden')
-    // Compact: the button's glyph goes exactly where the words go, and comes back with them.
-    const glyph = screen.getByTestId('cues-grid-auto-glyph')
-    expect(glyph).toHaveClass('hidden', 'min-[1270px]:max-[1362px]:block', 'min-[1530px]:block')
+    // Compact: the word comes back exactly where the words go, and goes with them.
+    const label = screen.getByTestId('cues-grid-auto-label')
+    expect(label).toHaveClass('min-[1270px]:max-[1362px]:hidden', 'min-[1530px]:hidden')
   })
 
   // A container query on the deck line made Chromium stop drawing its controls when a notice
@@ -425,9 +428,9 @@ describe('CueGridControls', () => {
   })
 
   // Measuring a track takes seconds, and a dimmed Auto with nothing moving read as broken; a
-  // spinner over a hidden word left a dim box nobody could name. The word stays and the slot
-  // beside it says it is measuring, so nothing changes size when the result lands.
-  it('keeps the word and says in the slot that it is measuring while the audio is measured', () => {
+  // spinner over a hidden word left a dim box nobody could name. The button keeps its name and
+  // says it is measuring in the same box, so nothing changes size when the result lands.
+  it('keeps the name and says it is measuring while the audio is measured', () => {
     const viewWith = (measuring: boolean) =>
       gridResultView(i18n.t, 'es', '201', {
         result: null,

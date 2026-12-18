@@ -3416,8 +3416,7 @@ function Editing({
   // they fit at all (FLOW_LINE), the picker giving way; under it the flow and Auto mark keep a
   // row together (FLOW_PAIR) and Cuadrar takes the next, and only where even that does not fit,
   // as at the window's minimum width, do they wrap further rather than run past the panel.
-  // Neither depends on the state. Cuadrar's slot comes last, so at rest its empty room is no
-  // gap between two controls.
+  // Neither depends on the state. Cuadrar comes last and keeps one box whatever it says.
   const flowControl = (
     <span
       data-testid="cues-flow-menu"
