@@ -1690,6 +1690,79 @@ describe('Engine DJ playlist edits', () => {
     ])
   })
 
+  // The tree draws the smart lists filed under a playlist that holds tracks right after it, as
+  // its siblings, so a drop on one of them names it with the playlist's parent.
+  it('moves a playlist dropped on a smart list filed under a sibling playlist right after that playlist', async () => {
+    const dir = await library(true)
+    smartLists(dir, [
+      { uuid: 'r', parent: '', nextPath: 'Bases;' },
+      { uuid: 's', parent: 'House;' },
+    ])
+    const result = await applyEngineCuesBatch(dir, [move('1', 'root', 'engine-smart:s')], deps())
+    expect(result).toMatchObject({ ok: true, wrote: true, outcomes: [{ applied: true }] })
+    expect(lists(dir).filter((l) => l.parent === 0)).toEqual([
+      { id: 1, parent: 0, next: 6 },
+      { id: 5, parent: 0, next: 1 },
+      { id: 6, parent: 0, next: 0 },
+    ])
+    expect(pointers(dir)).toEqual([
+      { listUuid: 'r', parent: '', nextPath: 'House;', nextUuid: '' },
+      { listUuid: 's', parent: 'House;', nextPath: '', nextUuid: '' },
+    ])
+    expect(tree(dir).map((n) => n.id)).toEqual(['engine-smart:r', '5', 'engine-smart:s', '1', '6'])
+  })
+
+  it('moves a smart list dropped on a smart list filed under a sibling playlist right after that playlist', async () => {
+    const dir = await library(true)
+    smartLists(dir, [
+      { uuid: 'r', parent: '', nextPath: 'Bases;' },
+      { uuid: 's', parent: 'House;' },
+    ])
+    const result = await applyEngineCuesBatch(
+      dir,
+      [move('engine-smart:r', 'root', 'engine-smart:s')],
+      deps(),
+    )
+    expect(result).toMatchObject({ ok: true, wrote: true, outcomes: [{ applied: true }] })
+    expect(pointers(dir)).toEqual([
+      { listUuid: 'r', parent: '', nextPath: 'Warm up;', nextUuid: '' },
+      { listUuid: 's', parent: 'House;', nextPath: '', nextUuid: '' },
+    ])
+    expect(tree(dir).map((n) => n.id)).toEqual(['1', '5', 'engine-smart:s', 'engine-smart:r', '6'])
+  })
+
+  it('moves a playlist dropped on a smart list filed under the last playlist of its level to the end', async () => {
+    const dir = await library(true)
+    exec(
+      dir,
+      `INSERT INTO PlaylistEntity (id, listId, trackId, databaseUuid, nextEntityId, membershipReference)
+         VALUES (20, 6, 4, 'fixture-uuid', 0, 0)`,
+    )
+    smartLists(dir, [{ uuid: 's', parent: 'Warm up;' }])
+    const result = await applyEngineCuesBatch(dir, [move('1', 'root', 'engine-smart:s')], deps())
+    expect(result).toMatchObject({ ok: true, wrote: true, outcomes: [{ applied: true }] })
+    expect(tree(dir).map((n) => n.id)).toEqual(['5', '6', 'engine-smart:s', '1'])
+  })
+
+  it.each([
+    ['itself', '5'],
+    ['the playlist right before it', '6'],
+  ])(
+    'leaves a playlist where it is when it is dropped on a smart list filed under %s',
+    async (_label, moved) => {
+      const dir = await library(true)
+      smartLists(dir, [{ uuid: 's', parent: 'House;' }])
+      const before = readFileSync(dbFile(dir))
+      const result = await applyEngineCuesBatch(
+        dir,
+        [move(moved, 'root', 'engine-smart:s')],
+        deps(),
+      )
+      expect(result).toMatchObject({ ok: true, wrote: false, outcomes: [{ applied: true }] })
+      expect(readFileSync(dbFile(dir)).equals(before)).toBe(true)
+    },
+  )
+
   it('carries the smart lists under a moved playlist to its new path', async () => {
     const dir = await library(true)
     withBases2(dir)

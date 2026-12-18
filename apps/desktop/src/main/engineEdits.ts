@@ -1,5 +1,5 @@
 import type { Database, SqlValue } from 'sql.js'
-import { engineSmartListUuid, engineTrackId } from '../shared/engineContent'
+import { engineSmartListId, engineSmartListUuid, engineTrackId } from '../shared/engineContent'
 import { moveBefore, reorderedEntries } from '../shared/playlistOrder'
 import { settleSeparators } from '../shared/separatorRefs'
 import type {
@@ -554,6 +554,30 @@ function placed(
   return at < 0 ? null : [...rest.slice(0, at), node, ...rest.slice(at)]
 }
 
+// The tree draws the smart lists filed under a playlist that holds tracks right after it, as
+// its siblings, so a drop on one of them comes with the playlist's parent and lands right
+// after the playlist: before whatever follows it there, or last when nothing does.
+function droppedBefore(
+  db: Database,
+  order: EngineSibling[],
+  node: EngineSibling,
+  beforeId: string | null,
+): string | null {
+  const smart = beforeId === null ? null : engineSmartListUuid(beforeId)
+  if (smart === null || !hasSmartlists(db) || order.some((s) => same(s, { smart }))) return beforeId
+  const found = rows(
+    db,
+    "SELECT coalesce(parentPlaylistPath, '') FROM Smartlist WHERE listUuid = ?",
+    [smart],
+  )[0]
+  const holder = found ? parentAt(db, String(found[0])) : undefined
+  const at = order.findIndex((s) => 'list' in s && s.list === holder)
+  if (at < 0) return beforeId
+  const next = order.slice(at + 1).find((s) => !same(s, node))
+  if (next === undefined) return null
+  return 'list' in next ? String(next.list) : engineSmartListId(next.smart)
+}
+
 function destination(db: Database, parentId: string): List | 'root' | EngineEditDone {
   if (parentId === 'root') return 'root'
   const list = listOf(db, parentId)
@@ -586,7 +610,8 @@ function moveList(db: Database, edit: MoveEdit, now: Date): EngineEditDone {
   if (intoTracks(db, parent)) return { applied: false, reason: 'read-only' }
   const node: EngineSibling = { list: list.id }
   const from = siblingsOf(db, list.parent)
-  const order = placed(parent === list.parent ? from : siblingsOf(db, parent), node, edit.beforeId)
+  const target = parent === list.parent ? from : siblingsOf(db, parent)
+  const order = placed(target, node, droppedBefore(db, target, node, edit.beforeId))
   if (!order) return { applied: false, reason: 'stale' }
   if (parent === list.parent && order.every((s, i) => same(s, from[i])))
     return { applied: true, unchanged: true }
@@ -670,7 +695,8 @@ function moveSmart(db: Database, uuid: string, edit: MoveEdit): EngineEditDone {
   const node: EngineSibling = { smart: uuid }
   const was = parentAt(db, String(found[1]))
   const from = was === undefined ? [] : siblingsOf(db, was)
-  const order = placed(was === parent ? from : siblingsOf(db, parent), node, edit.beforeId)
+  const target = was === parent ? from : siblingsOf(db, parent)
+  const order = placed(target, node, droppedBefore(db, target, node, edit.beforeId))
   if (!order) return { applied: false, reason: 'stale' }
   if (was === parent && order.every((s, i) => same(s, from[i])))
     return { applied: true, unchanged: true }
