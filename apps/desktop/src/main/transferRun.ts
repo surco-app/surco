@@ -465,11 +465,13 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
   // A track a playlist was made without that the destination does not hold is told as not
   // found; one it does hold is in the playlist told as not written.
   const tellShort = async (r: Run): Promise<void> => {
-    if (!r.short?.length) return
-    const there = await deps.tracksIn(r.to, r.short).catch(() => null)
-    for (const path of r.short)
-      if (there && !there.found.has(path) && !r.notFound.includes(path)) r.notFound.push(path)
+    // A track its add placed travelled, even if its path no longer finds it there.
+    const short = (r.short ?? []).filter((path) => !r.entries?.[path])
     r.short = []
+    if (!short.length) return
+    const there = await deps.tracksIn(r.to, short).catch(() => null)
+    for (const path of short)
+      if (there && !there.found.has(path) && !r.notFound.includes(path)) r.notFound.push(path)
   }
 
   const finish = async (r: Run): Promise<void> => {

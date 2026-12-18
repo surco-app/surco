@@ -573,6 +573,21 @@ describe('createTransferRunner', () => {
       })
     })
 
+    // A track its add placed in the program travelled, even when its path no longer finds it
+    // there (the disk's name stopped answering): telling it as not found too says both.
+    it('never tells a track its add placed in the program as not found', async () => {
+      const s = await run({ hidden: ['/m/b.mp3'] }, (op) =>
+        op.kind === 'track'
+          ? { contentId: 'b-entry' }
+          : short({ added: 1, notInCollection: 1 })(op),
+      )
+      expect(s.events.at(-1)).toMatchObject({
+        phase: 'done',
+        notFound: [],
+        incompletePlaylists: ['Peak'],
+      })
+    })
+
     it('tells the playlist as incomplete when the rows it lost are held after all', async () => {
       const s = await run({}, short({ added: 1, notInCollection: 1 }))
       expect(s.events.at(-1)).toMatchObject({
