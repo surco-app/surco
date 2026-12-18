@@ -497,6 +497,8 @@ export function TransferModal({
     const failed = [...d.failed.map(baseName), ...d.failedPlaylists]
     const landed = d.tracks > 0 || d.playlists > 0
     const listsLead = d.tracks === 0 && d.playlists > 0
+    // A check over «could not write» reads as all done, and the DJ never reads the lines below.
+    const shortOfIt = failed.length > 0 || changed.length > 0 || d.incompletePlaylists.length > 0
     // A track whose file or cues could not be read while planning is as unread as one the run
     // could not read, and one the writer found on a disk it keeps no library on reads as the
     // plan's own line.
@@ -515,7 +517,7 @@ export function TransferModal({
               data-testid="transfer-done-tracks"
               className="flex items-center gap-2.5 text-xl tabular-nums"
             >
-              {landed ? (
+              {landed && !shortOfIt ? (
                 <Check
                   data-testid="transfer-done-check"
                   size={20}
@@ -523,7 +525,12 @@ export function TransferModal({
                   className="shrink-0 text-good"
                 />
               ) : (
-                <CircleAlert size={20} aria-hidden="true" className="shrink-0 text-warn" />
+                <CircleAlert
+                  data-testid="transfer-done-alert"
+                  size={20}
+                  aria-hidden="true"
+                  className="shrink-0 text-warn"
+                />
               )}
               {listsLead
                 ? tr('transfer.playlists', { count: d.playlists })

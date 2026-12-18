@@ -635,6 +635,27 @@ describe('TransferModal after Llevar', () => {
     expect(screen.queryByTestId('transfer-done-check')).toBeNull()
   })
 
+  // A green «54 pistas en Serato» over «1 no se pudo escribir» reads as all done: the DJ
+  // closes the window and never looks at the lines that say otherwise.
+  it('leads with the amber alert when something could not be written or a playlist is incomplete', async () => {
+    for (const over of [
+      { failed: ['/m/b.mp3'] },
+      { failedPlaylists: ['Sets'] },
+      { refused: ['/m/a.mp3'] },
+      { incompletePlaylists: ['MATCHING/90s'] },
+    ]) {
+      const store = createTransferStore()
+      done(store, over)
+      await show(PLAYLISTS, store)
+      expect(screen.getByTestId('transfer-done-tracks')).toHaveTextContent(
+        '8.000 pistas en rekordbox',
+      )
+      expect(screen.queryByTestId('transfer-done-check')).toBeNull()
+      expect(screen.getByTestId('transfer-done-alert')).toBeInTheDocument()
+      cleanup()
+    }
+  })
+
   // «0 pistas» over a plan that still writes playlists reads as nothing to do: the playlists
   // take the headline, once.
   it('leads with the playlists when no track gets anything written', async () => {
