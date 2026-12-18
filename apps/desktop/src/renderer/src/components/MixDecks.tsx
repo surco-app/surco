@@ -2384,6 +2384,7 @@ export const PlayerDecks = memo(function PlayerDecks({
           x={menu.x}
           y={menu.y}
           label={tr('view.stackedWaves')}
+          keyboard={false}
           items={[
             {
               id: 'stacked-waves',

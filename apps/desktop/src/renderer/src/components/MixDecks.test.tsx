@@ -2958,6 +2958,21 @@ describe('the decks in a short window', () => {
     expect(onToggleStacked).toHaveBeenCalledTimes(1)
   })
 
+  // The menu only opens from a right click, and a ring drawn on the control the DJ was on
+  // reads as a stray selection after a mouse gesture.
+  it('returns the focus without a ring when the stacked waves menu closes', () => {
+    renderDecks(mixOf(), { stacked: true, onToggleStacked: vi.fn() })
+    const bar = screen.getByTestId('mix-bar')
+    const opener = within(bar).getAllByRole('button')[0]
+    opener.focus()
+    fireEvent.contextMenu(bar)
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+    fireEvent.keyDown(screen.getByTestId('view-menu'), { key: 'Escape' })
+    const back = focus.mock.contexts.indexOf(opener)
+    expect(focus.mock.calls[back]).toEqual([{ focusVisible: false }])
+    focus.mockRestore()
+  })
+
   it('leaves the right click to what already uses it inside the decks', () => {
     renderDecks(mixOf(), { stacked: true, onToggleStacked: vi.fn() })
     const wave = deck('a').getByTestId('cue-wave')
