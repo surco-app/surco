@@ -79,3 +79,7 @@ export function smartPointers(
   })
   return out
 }
+
+// Engine 3.x libraries made before smart lists existed have no Smartlist table at all.
+export const SMARTLIST_TABLE =
+  "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'Smartlist'"

@@ -24,6 +24,7 @@ import {
   type Linked,
   mergeSiblings,
   type PointedSmart,
+  SMARTLIST_TABLE,
 } from './engineSiblings'
 import { engineSmartListContent } from './engineSmartList'
 
@@ -102,10 +103,7 @@ interface SmartRow {
 }
 
 function hasSmartlists(db: EngineDb): boolean {
-  return (
-    db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'Smartlist'").get() !==
-    undefined
-  )
+  return db.prepare(SMARTLIST_TABLE).get() !== undefined
 }
 
 // Engine files a smart list under the titles of its folders from the top, each followed by

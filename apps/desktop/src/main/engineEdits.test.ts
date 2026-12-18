@@ -527,6 +527,52 @@ describe('Engine DJ playlist edits', () => {
     ])
   })
 
+  // Engine 3.x libraries made before smart lists existed have no Smartlist table at all, and
+  // the tree reads them as having none.
+  it('deletes, renames and moves playlists in a library with no smart list table', async () => {
+    const dir = await library(true)
+    exec(dir, 'DROP TABLE Smartlist')
+    const result = await applyEngineCuesBatch(
+      dir,
+      [
+        op({ kind: 'delete', playlistId: '2' }, 'e1'),
+        op({ kind: 'rename', playlistId: '5', name: 'Deep' }, 'e2'),
+        op({ kind: 'moveNode', playlistId: '6', parentId: 'root', beforeId: '1' }, 'e3'),
+      ],
+      deps(),
+    )
+    expect(result).toMatchObject({
+      ok: true,
+      wrote: true,
+      outcomes: [{ applied: true }, { applied: true }, { applied: true }],
+    })
+    expect(names(tree(dir))).toEqual(['Warm up', 'Bases', 'Deep'])
+    expect(names(tree(dir)[1].children ?? [])).toEqual(['24'])
+  })
+
+  it('says a smart list is gone in a library with no smart list table, instead of failing the batch', async () => {
+    const dir = await library(true)
+    exec(dir, 'DROP TABLE Smartlist')
+    const result = await applyEngineCuesBatch(
+      dir,
+      [
+        op({ kind: 'delete', playlistId: SMART }, 'e1'),
+        op({ kind: 'rename', playlistId: SMART, name: 'X' }, 'e2'),
+        op({ kind: 'moveNode', playlistId: SMART, parentId: 'root', beforeId: null }, 'e3'),
+      ],
+      deps(),
+    )
+    expect(result).toMatchObject({
+      ok: true,
+      wrote: false,
+      outcomes: [
+        { applied: false, reason: 'stale' },
+        { applied: false, reason: 'stale' },
+        { applied: false, reason: 'stale' },
+      ],
+    })
+  })
+
   it('adds tracks at the end of a playlist, counting the ones already in it', async () => {
     const dir = await library(true)
     const result = await applyEngineCuesBatch(

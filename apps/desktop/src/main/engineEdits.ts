@@ -11,7 +11,13 @@ import type {
 import { lastId } from './engine'
 import { appendToList } from './engineLibrary'
 import { engineRowFinder } from './engineRepoint'
-import { chainOrder, type EngineSibling, mergeSiblings, smartPointers } from './engineSiblings'
+import {
+  chainOrder,
+  type EngineSibling,
+  mergeSiblings,
+  SMARTLIST_TABLE,
+  smartPointers,
+} from './engineSiblings'
 import { foldersAbove, recountFolder, trackRows } from './engineTrackPlaylists'
 
 export type EngineEditDone =
@@ -247,6 +253,10 @@ export function schemaMeasured(db: Database): boolean {
   return Number(rows(db, 'SELECT schemaVersionMajor FROM Information')[0]?.[0] ?? 0) >= 3
 }
 
+function hasSmartlists(db: Database): boolean {
+  return rows(db, SMARTLIST_TABLE).length > 0
+}
+
 export function pathOfList(db: Database, id: number): string {
   let path = ''
   const seen = new Set<number>()
@@ -267,12 +277,14 @@ function siblingsOf(db: Database, parent: number): EngineSibling[] {
       next: Number(r[1]),
     })),
   ).map((l) => ({ id: l.id, path: pathOfList(db, l.id) }))
-  const smart = rows(
-    db,
-    `SELECT listUuid, coalesce(nextPlaylistPath, ''), coalesce(nextListUuid, '') FROM Smartlist
-      WHERE coalesce(parentPlaylistPath, '') = ?`,
-    [pathOfList(db, parent)],
-  ).map((r) => ({ id: String(r[0]), nextPath: String(r[1]), nextUuid: String(r[2]) }))
+  const smart = hasSmartlists(db)
+    ? rows(
+        db,
+        `SELECT listUuid, coalesce(nextPlaylistPath, ''), coalesce(nextListUuid, '') FROM Smartlist
+          WHERE coalesce(parentPlaylistPath, '') = ?`,
+        [pathOfList(db, parent)],
+      ).map((r) => ({ id: String(r[0]), nextPath: String(r[1]), nextUuid: String(r[2]) }))
+    : []
   return mergeSiblings(lists, smart)
 }
 
@@ -285,6 +297,7 @@ export function rewriteSmartPointers(
   parent: number,
   order: EngineSibling[] = siblingsOf(db, parent),
 ): void {
+  if (!hasSmartlists(db)) return
   const path = pathOfList(db, parent)
   const held = new Map(
     rows(
@@ -326,6 +339,7 @@ function parentAt(db: Database, path: string): number | undefined {
 // a folder that is gone has no siblings left to hand it to.
 function removeSmart(db: Database, uuid: string): EngineEditDone {
   if (!schemaMeasured(db)) return { applied: false, reason: 'read-only' }
+  if (!hasSmartlists(db)) return { applied: false, reason: 'stale' }
   const found = rows(
     db,
     "SELECT coalesce(parentPlaylistPath, '') FROM Smartlist WHERE listUuid = ?",
@@ -347,7 +361,7 @@ function remove(db: Database, edit: Extract<RekordboxPlaylistEdit, { kind: 'dele
   if (smart !== null) return removeSmart(db, smart)
   const list = listOf(db, edit.playlistId)
   if (!list) return { applied: false as const, reason: 'stale' as const }
-  const measured = schemaMeasured(db)
+  const measured = schemaMeasured(db) && hasSmartlists(db)
   // A smart list that stood in front of the deleted playlist keeps its place in the merged
   // order, so the order is read while the playlist is still there to be found by its path.
   const order = measured
@@ -461,6 +475,7 @@ function editRows(db: Database, edit: RowEdit, now: Date): EngineEditDone {
 
 function renameSmart(db: Database, uuid: string, name: string): EngineEditDone {
   if (!schemaMeasured(db)) return { applied: false, reason: 'read-only' }
+  if (!hasSmartlists(db)) return { applied: false, reason: 'stale' }
   const found = rows(
     db,
     "SELECT title, coalesce(parentPlaylistPath, '') FROM Smartlist WHERE listUuid = ?",
@@ -506,6 +521,7 @@ function rename(
 }
 
 function repath(db: Database, old: string, next: string): void {
+  if (!hasSmartlists(db)) return
   for (const column of ['parentPlaylistPath', 'nextPlaylistPath'])
     db.run(
       `UPDATE Smartlist SET ${column} = ? || substr(${column}, length(?) + 1)
@@ -640,6 +656,7 @@ function moveList(db: Database, edit: MoveEdit, now: Date): EngineEditDone {
 // The moved one lets go of its pointers first, so UNIQUE(parentPlaylistPath,
 // nextPlaylistPath, nextListUuid) never sees two of them pointing at the same place.
 function moveSmart(db: Database, uuid: string, edit: MoveEdit): EngineEditDone {
+  if (!hasSmartlists(db)) return { applied: false, reason: 'stale' }
   const found = rows(
     db,
     "SELECT title, coalesce(parentPlaylistPath, '') FROM Smartlist WHERE listUuid = ?",
