@@ -195,7 +195,14 @@ const exited = (child: ChildProcess | undefined): Promise<void> =>
 
 const niceDecode = (file: string, args: string[], opts?: RunOpts) => {
   const { onChild, ...execOpts } = opts ?? {}
-  const started = execFileAsync(file, backgroundThreads(file, args), execOpts as never)
+  // A bound or an abort must end the child, and SIGTERM does not always: on Linux an ffmpeg
+  // blocked opening a source that never answers (a fifo with no writer, a stalled mount)
+  // takes SIGTERM as a request, the open restarts, and the promise waits for an exit that
+  // never comes. Windows already ends the child outright.
+  const started = execFileAsync(file, backgroundThreads(file, args), {
+    killSignal: 'SIGKILL',
+    ...execOpts,
+  } as never)
   const pending = Object.assign(
     started.catch(async (err) => {
       await exited(started.child)
@@ -258,7 +265,7 @@ export const run = (async (file: string, args: string[], opts?: RunOpts) => {
 // ffmpeg/ffprobe decode block forever. Without a bound, the analysisLimiter slot — and
 // the renderer's quality-sweep slot awaiting it — never frees, so the whole "Analizar
 // calidad" sweep freezes mid-run while CPU falls to idle. execFile's own timeout kills
-// the child (SIGTERM) and rejects, so the hung file is dropped and the sweep moves on.
+// the child (SIGKILL) and rejects, so the hung file is dropped and the sweep moves on.
 // Generous on purpose: a working decode of a long track over a slow-but-alive drive
 // still finishes well under this, while a true stall is effectively infinite. Only the
 // analysis reads carry it — conversions can legitimately run for minutes, so they keep
