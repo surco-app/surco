@@ -1,5 +1,5 @@
 import log from 'electron-log/main'
-import { addedPaths, askDrives, type DriveProbe } from './macDrive'
+import { askDrives, type DriveProbe, trackPaths } from './macDrive'
 import { type BatchResult, type OpOutcome, opRank, type QueueOp } from './rekordboxQueueOps'
 import {
   applySeratoEdit,
@@ -27,7 +27,7 @@ export async function applySeratoLibraryOps(
   if (!(await deps.ensureClosed())) return { ok: false, reason: 'cancelled' }
   const draft = createSeratoDraft()
   const roots = deps.roots()
-  await askDrives(addedPaths(ops), deps.volumes, roots, draft, deps.probe)
+  await askDrives(trackPaths(ops), deps.volumes, roots, draft, deps.probe)
   const outcomes = new Map<string, OpOutcome>()
   const now = new Date()
   const rank = (op: QueueOp): number => (op.kind === 'edit' ? -1 : opRank(op))

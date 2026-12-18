@@ -137,9 +137,10 @@ export async function askDrives(
   )
 }
 
-// The paths a batch adds, whose disks it asks before writing.
-export const addedPaths = (ops: readonly QueueOp[]): string[] =>
-  ops.flatMap((op) => (op.kind === 'track' && op.add ? [op.path] : []))
+// The paths of a batch's tracks, added or only going into playlists, whose disks it asks
+// before writing.
+export const trackPaths = (ops: readonly QueueOp[]): string[] =>
+  ops.flatMap((op) => (op.kind === 'track' ? [op.path] : []))
 
 export function macDriveOf(
   path: string,

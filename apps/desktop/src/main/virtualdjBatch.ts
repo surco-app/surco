@@ -1,4 +1,4 @@
-import { addedPaths, askDrives, type DriveProbe } from './macDrive'
+import { askDrives, type DriveProbe, trackPaths } from './macDrive'
 import type { BatchResult, OpOutcome, QueueOp, TrackOp } from './rekordboxQueueOps'
 import { applyVirtualdjCueOp } from './virtualdjCuesWrite'
 import { applyVirtualdjDraftOps, type VirtualdjCommitDeps } from './virtualdjLibraryWrite'
@@ -39,7 +39,7 @@ export async function applyVirtualdjBatch(ops: QueueOp[], deps: Deps): Promise<B
           : op.kind === 'tags'
             ? applyVirtualdjTags(draft, op, roots)
             : applyVirtualdjCueOp(draft, op, roots),
-      (draft, roots) => askDrives(addedPaths(database), deps.volumes, roots, draft, deps.probe),
+      (draft, roots) => askDrives(trackPaths(database), deps.volumes, roots, draft, deps.probe),
     )
   if (!first.ok) return first
   const placed = new Map(first.outcomes.map((o) => [o.id, o]))

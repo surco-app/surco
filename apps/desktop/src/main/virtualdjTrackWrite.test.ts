@@ -390,6 +390,32 @@ describe('applyVirtualdjBatch with a converted track', () => {
     expect(parseVirtualdjDatabase(lib.database()).at(-1)?.path).toBe(home)
   })
 
+  // A conversion with playlists chosen sends a track that is not being added but goes into
+  // playlists: its disk is asked off the main thread too.
+  it('asks the disk of a track going only into playlists off the main thread too', async () => {
+    const lib = library()
+    const probe = {
+      lstat: () => new Promise<never>(() => {}),
+      readlink: async () => '/',
+      access: () => new Promise<never>(() => {}),
+      timeoutMs: 20,
+    }
+    const result = await applyVirtualdjBatch(
+      [
+        added(join(lib.volumes, 'Sleepy', 'a.flac'), {
+          id: 'nas',
+          add: undefined,
+          wanted: [{ id: 'Viernes', name: 'Viernes' }],
+        }),
+      ],
+      { ...lib.deps, probe },
+    )
+    expect(result).toMatchObject({
+      ok: true,
+      outcomes: [{ id: 'nas', applied: false, notices: [{ code: 'disk-not-answering' }] }],
+    })
+  })
+
   // A disk unplugged between the plan and the write is not one Surco cannot write on.
   it('tells a track on a drive no longer plugged in as not found', () => {
     const lib = library()
