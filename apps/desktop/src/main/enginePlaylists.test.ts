@@ -188,10 +188,17 @@ describe('readEngineTree with smart lists', () => {
         id: '1',
         name: 'Bases',
         kind: 'folder',
-        count: 5,
+        count: 4,
         children: [
-          { id: '2', name: 'Sub', kind: 'playlist', count: 0 },
-          { id: 'engine-smart:c-nested', name: 'Nested', kind: 'playlist', smart: true },
+          {
+            id: '2',
+            name: 'Sub',
+            kind: 'folder',
+            count: 1,
+            children: [
+              { id: 'engine-smart:c-nested', name: 'Nested', kind: 'playlist', smart: true },
+            ],
+          },
           { id: '3', name: 'Deep', kind: 'playlist', count: 0 },
           { id: 'engine-smart:b-zeta', name: 'Zeta', kind: 'playlist', smart: true },
           { id: 'engine-smart:a-alpha', name: 'Alpha', kind: 'playlist', smart: true },
@@ -246,6 +253,48 @@ describe('readEngineTree with smart lists', () => {
     expect(readEnginePlaylist(db, dir, '1', join(dir, 'art')).map((r) => r.preview?.title)).toEqual(
       ['Night Train'],
     )
+    db.close()
+  })
+
+  it('folds a group that holds only smart lists, as Engine does, so they never spill out of it into the tree', async () => {
+    const dir = await library({
+      tracks: TRACKS,
+      playlists: [
+        { id: 1, title: 'Smart', parentListId: 0, nextListId: 2 },
+        { id: 2, title: 'House', parentListId: 0, nextListId: 0 },
+      ],
+      entities: [],
+      smartlists: [
+        {
+          listUuid: 'a-alpha',
+          title: 'Alpha',
+          parentPlaylistPath: 'Smart;',
+          nextListUuid: '',
+          rules: EXTENDED,
+        },
+        {
+          listUuid: 'b-zeta',
+          title: 'Zeta',
+          parentPlaylistPath: 'Smart;',
+          nextListUuid: 'a-alpha',
+          rules: PEAK,
+        },
+      ],
+    })
+    const db = opened(dir)
+    expect(readEngineTree(db)).toEqual([
+      {
+        id: '1',
+        name: 'Smart',
+        kind: 'folder',
+        count: 2,
+        children: [
+          { id: 'engine-smart:b-zeta', name: 'Zeta', kind: 'playlist', smart: true },
+          { id: 'engine-smart:a-alpha', name: 'Alpha', kind: 'playlist', smart: true },
+        ],
+      },
+      { id: '2', name: 'House', kind: 'playlist', count: 0 },
+    ])
     db.close()
   })
 
