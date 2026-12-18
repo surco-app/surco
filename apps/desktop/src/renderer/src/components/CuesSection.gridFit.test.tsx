@@ -1020,6 +1020,28 @@ describe('Auto saving the grid it fitted', () => {
     expect([...unsavedCueTracks()]).toEqual(['103'])
   })
 
+  // «Sin guardar» beside Cuadrar is about a save of the grid it squared that did not go through.
+  // A save of the cues that failed before the press said it of a grid nobody had tried to save,
+  // which is on screen squared and waits for the DJ's save like any change.
+  it('says squared, not unsaved, after a save that failed before the press, until a save of it fails too', async () => {
+    const save = vi.fn<Api['cues']['save']>(async () => {
+      throw new Error('locked')
+    })
+    setup(LATE, READ, save)
+    await ready()
+    fireEvent.click(screen.getByTestId('cues-clear-all'))
+    fireEvent.click(screen.getByTestId('cues-save'))
+    expect(await screen.findByTestId('cues-save-failed')).toBeInTheDocument()
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    fireEvent.click(fitButton())
+    await waitFor(() => expect(['adjusted', 'unsaved']).toContain(toldBy('cues-fit-grid')))
+    expect(toldBy('cues-fit-grid')).toBe('adjusted')
+    expect(save).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('unsaved'))
+  })
+
   // A program that wrote only part of a save changes the track all the same, and the editor is
   // mounted anew on it: the draft has to come back under the key the track has now.
   it("keeps the DJ's own save unsaved when the program wrote only part of it", async () => {

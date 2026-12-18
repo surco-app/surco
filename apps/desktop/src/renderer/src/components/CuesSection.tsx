@@ -2116,6 +2116,13 @@ function Editing({
     await handingOver
     onSaveTried()
     keepQueueRefused(cue.contentId, false)
+    // A save of the grid a press squared is the one «Sin guardar» beside Cuadrar is about.
+    for (const r of asked) {
+      const told = autoToldOn(r.contentId)
+      if (told?.result.kind !== 'adjusted' || !r.grid || !sameGrid(told.grid, r.grid)) continue
+      keepAutoTold(r.contentId, { ...told, tried: true })
+      if (r.contentId === cue.contentId) keepSaid({ contentId: r.contentId, ...told, tried: true })
+    }
     // A grid the DJ moved, on a track he answers with this save, is his review of it. Not a
     // grid Auto saved by itself, nor a twin's, whose grid nobody looked at.
     const keptNow = new Map(keptDrafts().map((d) => [d.contentId, d.draft]))
@@ -2348,6 +2355,7 @@ function Editing({
     before?: GridReplaced
     placedAt?: number
     cuesMs?: number[]
+    tried?: boolean
   }) => {
     keepAutoTold(told.contentId, {
       grid: told.grid,
@@ -2355,6 +2363,7 @@ function Editing({
       before: told.before,
       placedAt: told.placedAt,
       cuesMs: told.cuesMs,
+      tried: told.tried,
     })
     keepSaid(told)
   }
@@ -2388,9 +2397,12 @@ function Editing({
     saveFailed || saveRefused || refusedKept || queueRefusedHere
       ? tr(copyOf(cue.contentId).saveFailed)
       : null
+  // Only a save of the squared grid that did not go through: a failed save of the cues before
+  // the press is about a grid nobody tried to save, which stays squared on screen.
+  const unsavedSays = autoSaid?.tried ? saveFailedSays : null
   // The program answers the save after the press was told as adjusted, so the slot turning to
   // «not saved» is news of its own for the live region. Opened already so, it is not.
-  const unsavedShown = said?.kind === 'adjusted' && saveFailedSays !== null
+  const unsavedShown = said?.kind === 'adjusted' && unsavedSays !== null
   // The save of the grid a press adjusted is part of the press: until it comes back the button
   // is at work as its slot is, and a second press would judge the grid it has just laid.
   const fitSaving = saving && said?.kind === 'adjusted'
@@ -2410,7 +2422,7 @@ function Editing({
       gate,
       noKicks,
       off,
-      saveFailed: saveFailedSays,
+      saveFailed: unsavedSays,
     })
   // The judgement waits for a fresh reading of the grid, so the button shows it is working and
   // a second press meanwhile starts no second judgement. The verdict comes back only while the

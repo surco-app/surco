@@ -100,12 +100,14 @@ export type GridReplaced = {
 // cuesMs: where the cues stood that a cue that would move was judged among. It is said while
 // a cue still stands at each: one taken away or moved may have been that cue, and cues placed
 // or relettered since leave it where it was.
+// tried: a save of the squared grid went out, the one a failure of is told beside Cuadrar.
 type AutoTold = {
   grid: EditableGrid
   result: GridAdjustResult
   before?: GridReplaced
   placedAt?: number
   cuesMs?: number[]
+  tried?: boolean
 }
 
 const autoTold = new Map<string, AutoTold>()
