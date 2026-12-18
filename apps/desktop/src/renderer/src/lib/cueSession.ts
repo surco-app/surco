@@ -91,7 +91,14 @@ export type GridReplaced = {
   beats: { ms: number; beat: number }[]
   moveMs: number | null
 }
-type AutoTold = { grid: EditableGrid; result: GridAdjustResult; before?: GridReplaced }
+// placedAt: the draft's undo depth once Auto mark placed its cues after telling this, so the
+// undo that takes those cues back takes what it said with them.
+type AutoTold = {
+  grid: EditableGrid
+  result: GridAdjustResult
+  before?: GridReplaced
+  placedAt?: number
+}
 
 const autoTold = new Map<string, AutoTold>()
 let focus: { contentId: string; ms: number } | null = null

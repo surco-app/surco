@@ -535,6 +535,33 @@ describe('Accept judging the grid fit it lays first', () => {
     expect(save).not.toHaveBeenCalled()
   })
 
+  // Auto mark placed its CALLs on the grid as it was and the slot said why the grid stayed. ⌘Z
+  // took the CALLs back and the slot went on saying the press's verdict over a track as it
+  // opened, with the light off, as if a press of Cuadrar had said it. Undone, the press is gone
+  // and the slot says what it said before it; redone, the verdict comes back with the CALLs.
+  it('says again what it said before the press once its single undo takes the press back', async () => {
+    const { save } = setup({ bpm: 120.6, firstMs: 46 }, '103', LATE, GRID, 'bar', [
+      { id: 'c1', ms: 300000, kind: 1, color: 0 },
+    ])
+    await ready()
+    await waitFor(() =>
+      expect(screen.getByTestId('cues-fit-grid')).toHaveAttribute('data-needs-fix', 'true'),
+    )
+    const before = toldBy('cues-fit-grid')
+    await pressAutoMark()
+    await waitFor(() => expect(placed()).toEqual(expect.arrayContaining(DROPS)))
+    said('cueJump', /A cue would move \d+ ms/)
+    const editor = screen.getByTestId('cues-editor')
+    fireEvent.keyDown(editor, { key: 'z', metaKey: true })
+    await waitFor(() => expect(placed()).toEqual([]))
+    expect(toldBy('cues-fit-grid')).toBe(before)
+    expect(screen.getByTestId('cues-fit-grid')).toHaveAttribute('data-needs-fix', 'true')
+    fireEvent.keyDown(editor, { key: 'Z', metaKey: true, shiftKey: true })
+    await waitFor(() => expect(placed()).toEqual(expect.arrayContaining(DROPS)))
+    expect(toldBy('cues-fit-grid')).toBe('cueJump')
+    expect(save).not.toHaveBeenCalled()
+  })
+
   // A tempo heard that has nothing to do with the grid's leaves Auto nothing to lay, so Accept
   // places the suggestions at once on the grid as it is, and says why the toggle did nothing.
   it('places the suggestions on the grid as it is when Surco hears another tempo', async () => {
@@ -551,6 +578,22 @@ describe('Accept judging the grid fit it lays first', () => {
     expect(vi.mocked(judgeAuto).mock.calls.length).toBe(judged)
     said('tempo', 'Surco hears 121.5 BPM and rekordbox says 120')
     expect(save).not.toHaveBeenCalled()
+  })
+
+  it('says again what it said before Accept once the undo takes back what it placed on another tempo', async () => {
+    suggested()
+    setup({ bpm: 121.5, firstMs: 46 }, '103', LATE, GRID, 'bar', [
+      { id: 'c1', ms: 300000, kind: 1, color: 0 },
+    ])
+    await ready()
+    await suggest()
+    await waitFor(() => expect(toggle()).toBeInTheDocument())
+    const before = toldBy('cues-fit-grid')
+    fireEvent.click(screen.getByTestId('cues-auto-accept'))
+    said('tempo', 'Surco hears 121.5 BPM and rekordbox says 120')
+    undo()
+    await waitFor(() => expect(placed()).toEqual([]))
+    expect(toldBy('cues-fit-grid')).toBe(before)
   })
 
   it('places the suggestions on the grid as it is when the fresh reading measures nothing', async () => {

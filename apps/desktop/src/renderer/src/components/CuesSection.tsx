@@ -1400,6 +1400,9 @@ function Editing({
     const beats = fit ? gridBeats(to, read.durationMs).map((b) => b.ms) : undefined
     setFitThenAccept(null)
     keepAutoMarkAnswered(cue.contentId)
+    if (acceptTold.current && autoSaid?.result === acceptTold.current)
+      setAutoSaid({ ...autoSaid, placedAt: state.past.length + 1 })
+    acceptTold.current = null
     dispatch(
       batchOf(
         ms.map((at) => carriedMs(from, to, at, beats)),
@@ -1413,6 +1416,8 @@ function Editing({
   // in between runs the Accept of the last render, which knew of no judgement under way.
   const acceptingRef = useRef(false)
   const [accepting, setAccepting] = useState(false)
+  // What the judgement of the press told, until the cues it placed are in the draft.
+  const acceptTold = useRef<GridAdjustResult | null>(null)
   const settleAccept = () => {
     if (!acceptingRef.current) return
     acceptingRef.current = false
@@ -1454,7 +1459,13 @@ function Editing({
         return
       }
       const left = leftForTempo(landed, fitted, gridFit.bpm)
-      if (left) setAutoSaid({ contentId: cue.contentId, grid: landed, result: left })
+      if (left)
+        setAutoSaid({
+          contentId: cue.contentId,
+          grid: landed,
+          result: left,
+          placedAt: state.past.length + 1,
+        })
     }
     // A jump in flight unpresses the toggle as it starts, so the toggle is pressed here only if
     // the DJ pressed it again mid jump: the suggestions go onto the grid the jump lands on, with
@@ -1520,6 +1531,7 @@ function Editing({
     setAccepting(true)
     setJudgedAccept(pressed)
     const verdict = await judgeOnScreen(was, fitted, heardBpm)
+    acceptTold.current = verdict
     setJudgedAccept(null)
     // Left to throw, placing would leave Accept busy for good.
     try {
@@ -2289,8 +2301,14 @@ function Editing({
     grid: EditableGrid
     result: GridAdjustResult
     before?: GridReplaced
+    placedAt?: number
   }) => {
-    keepAutoTold(told.contentId, { grid: told.grid, result: told.result, before: told.before })
+    keepAutoTold(told.contentId, {
+      grid: told.grid,
+      result: told.result,
+      before: told.before,
+      placedAt: told.placedAt,
+    })
     keepSaid(told)
   }
   // Said of the grid it judged: once the track or the grid changes it is about nothing on screen.
@@ -2306,7 +2324,8 @@ function Editing({
     )
   const said =
     autoSaid?.contentId === cue.contentId &&
-    (sameGrid(autoSaid.grid, state.grid) || readBackOf(autoSaid.grid))
+    (sameGrid(autoSaid.grid, state.grid) || readBackOf(autoSaid.grid)) &&
+    !(autoSaid.placedAt !== undefined && state.past.length < autoSaid.placedAt)
       ? autoSaid.result
       : null
   // A press on this very grid already said a press does nothing here, so the light that asks for
