@@ -78,7 +78,11 @@ export function TrackListSkeleton({
             >
               {playerColumns.shown.map((id) =>
                 id === 'cover' ? (
-                  <span key={id} className={`${COVER_SIZE.row} rounded-md ${BAR}`} />
+                  <span
+                    key={id}
+                    data-testid="track-row-skeleton-cover"
+                    className={`${COVER_SIZE.row} rounded-md ${BAR}`}
+                  />
                 ) : id === 'title' ? (
                   <span key={id} className={`h-2.5 ${BAR}`} style={{ width: title }} />
                 ) : id === 'artist' ? (

@@ -74,6 +74,7 @@ import {
 } from './ListRow'
 import { TrackContextMenu } from './TrackContextMenu'
 import { TrackList } from './TrackList'
+import { TrackListSkeleton } from './TrackListSkeleton'
 
 const bindings = resolveBindings()
 
@@ -131,8 +132,8 @@ function rowPxFromClasses(waves: boolean, compact: boolean): number {
   )
 }
 // A row in columns is one line as tall as its cover, plus its padding and the gap under it.
-const columnRowPx = (): number =>
-  classPx(COVER_SIZE.row, 'h', true) + 2 * classPx(COLUMN_ROW, 'py', true) + ROW_GAP_PX
+const columnRowPx = (compact = true): number =>
+  classPx(COVER_SIZE.row, 'h', compact) + 2 * classPx(COLUMN_ROW, 'py', compact) + ROW_GAP_PX
 const ROW_SIZES = [
   { waves: true, compact: false },
   { waves: true, compact: true },
@@ -2296,6 +2297,62 @@ describe('TrackList in columns', () => {
       ])
       const grid = [...row.children].map((n) => n.getAttribute('data-testid'))
       expect(grid.indexOf('list-position')).toBeLessThan(grid.indexOf('track-status'))
+    })
+
+    // Under Compact the player's row shrinks to 28 px so more tracks fit under the decks; the
+    // cue marks must then share the wave's line, as a second line would not fit.
+    it('draws the preview on one 16 px line with the cues over the wave under Compact', () => {
+      renderList(
+        [
+          track({
+            id: 'a',
+            duration: 287,
+            sourcePreview: {
+              title: 'a',
+              artist: 'DJ',
+              durationSec: 287,
+              cues: [{ ms: 1000, kind: 1, color: null }],
+            },
+          }),
+        ],
+        null,
+        [],
+        {
+          player: true,
+          columns: true,
+          density: 'compact',
+          playerColumns: { shown: shownColumns(undefined), widths: {} },
+        },
+      )
+      const cell = screen.getByTestId('row-col-preview')
+      expect(classPx(cell.className, 'h', true)).toBe(16)
+      expect(cell).toContainElement(screen.getByTestId('track-hot-cue'))
+      expect(screen.getByTestId('track-hot-cue').style.top).toBe('0px')
+      expect(classPx(cell.className, 'h', false)).toBe(28)
+    })
+
+    it('shrinks the cover to 22 px under Compact and leaves it at 28 px under Normal', () => {
+      expect(classPx(COVER_SIZE.row, 'h', true)).toBe(22)
+      expect(classPx(COVER_SIZE.row, 'h', false)).toBe(28)
+    })
+
+    it('draws the loading rows of the player as tall as its real rows under Compact', () => {
+      render(
+        <TrackListSkeleton
+          testid="sk"
+          label="Loading"
+          showWaves={false}
+          showLocation={false}
+          columns
+        />,
+      )
+      const skeleton = screen.getAllByTestId('track-row-skeleton')[0]
+      const cover = within(skeleton).getByTestId('track-row-skeleton-cover')
+      const rowPx =
+        classPx(cover.className, 'h', true) +
+        2 * classPx(skeleton.className, 'py', true) +
+        ROW_GAP_PX
+      expect(rowPx).toBe(estimatedRowPx(false, true, true))
     })
 
     // Every cell sits under its name only if the row lays them out in the columns' own order.
@@ -4669,10 +4726,16 @@ describe('TrackList past a few hundred rows', () => {
   )
 
   // The player's rows in columns are shorter than any other, and the scrollbar must know it.
+  it('keeps the rows in columns at 34 px under Normal density', () => {
+    expect(columnRowPx(false)).toBe(34)
+    expect(estimatedRowPx(false, false, true)).toBe(34)
+  })
+
   it('sizes the whole list as rows in columns really measure', () => {
     rowPx = columnRowPx()
     renderScrolled(many(1000), { showWaves: false, columns: true })
     expect(rowPx).toBe(estimatedRowPx(false, true, true))
+    expect(rowPx).toBe(28)
     expect(screen.getByTestId('track-list-window').style.height).toBe(`${1000 * rowPx}px`)
     expect(screen.getAllByTestId('track-row').length).toBeLessThan(40)
   })
