@@ -690,6 +690,7 @@ function moveSmart(db: Database, uuid: string, edit: MoveEdit): EngineEditDone {
     [uuid],
   )[0]
   if (!found) return { applied: false, reason: 'stale' }
+  if (edit.beforeId === edit.playlistId) return { applied: true, unchanged: true }
   const into = destination(db, edit.parentId)
   if (typeof into === 'object' && 'applied' in into) return into
   const parent = into === 'root' ? 0 : into.id

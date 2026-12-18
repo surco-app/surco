@@ -1777,6 +1777,27 @@ describe('Engine DJ playlist edits', () => {
     expect(readFileSync(dbFile(dir)).equals(before)).toBe(true)
   })
 
+  it.each([
+    ['at the top level', ''],
+    ['filed under a playlist that holds tracks', 'House;'],
+  ])(
+    'leaves a smart list %s where it is when it is dropped on itself, without closing Engine',
+    async (_label, parent) => {
+      const dir = await library(true)
+      smartLists(dir, [{ uuid: 's', parent }])
+      const before = readFileSync(dbFile(dir))
+      const closing = deps()
+      const result = await applyEngineCuesBatch(
+        dir,
+        [move('engine-smart:s', 'root', 'engine-smart:s')],
+        closing,
+      )
+      expect(result).toMatchObject({ ok: true, wrote: false, outcomes: [{ applied: true }] })
+      expect(closing.ensureClosed).not.toHaveBeenCalled()
+      expect(readFileSync(dbFile(dir)).equals(before)).toBe(true)
+    },
+  )
+
   it('carries the smart lists under a moved playlist to its new path', async () => {
     const dir = await library(true)
     withBases2(dir)
