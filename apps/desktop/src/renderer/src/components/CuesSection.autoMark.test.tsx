@@ -566,7 +566,6 @@ describe('Auto marcar', () => {
     expect(pair()).toContainElement(screen.getByTestId('cues-flow-box'))
     expect(pair()).toContainElement(screen.getByTestId('cues-auto-box'))
     expect(pair()).not.toContainElement(screen.getByTestId('cues-fit-grid'))
-    expect(screen.getByTestId('cues-flow-menu')).toHaveClass('max-w-full')
     expect(pair()).toHaveClass('max-w-full', 'flex-wrap', '@[245px]:flex-nowrap')
     try {
       await act(() => i18n.changeLanguage('de'))

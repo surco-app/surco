@@ -29,10 +29,7 @@ export const FLOW_PICKER_ROOM = {
   folded: 'shrink min-w-[52px] w-[var(--flow-picker)]',
   full: 'shrink-0 w-[218px]',
 }
-// The line is held to the header's width. That alone did not keep the section's fold button
-// on its row in the app: SectionHeader does, by keeping that button out of the title's
-// wrapping row (section-header-status).
-export const FLOW_LINE = { folded: 'max-w-full flex-wrap @[393px]:flex-nowrap' }
+export const FLOW_LINE = { folded: 'flex-wrap @[393px]:flex-nowrap' }
 // Under that header the flow and Auto marcar keep a row together, the picker giving way, from
 // the header where its floor and that language's Auto marcar fit (64 px of help and maximize,
 // the floor, a gap, the box), so only Cuadrar goes to the next row and the line takes two rows.

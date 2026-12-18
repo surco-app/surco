@@ -222,7 +222,7 @@ describe('the flow picker keeps one width in each language that its folded line 
     const { full, floor } = FLOW_PICKER
     expect(FLOW_PICKER_ROOM.folded).toBe(`shrink min-w-[${floor}px] w-[var(--flow-picker)]`)
     expect(FLOW_PICKER_ROOM.full).toBe(`shrink-0 w-[${full}px]`)
-    expect(FLOW_LINE.folded).toBe(`max-w-full flex-wrap @[${NARROWEST}px]:flex-nowrap`)
+    expect(FLOW_LINE.folded).toBe(`flex-wrap @[${NARROWEST}px]:flex-nowrap`)
   })
 
   // Full screen has the room: the widest shipped name in each language, semibold after the
