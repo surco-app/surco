@@ -198,6 +198,33 @@ async function heldTwice(
   return twice
 }
 
+// The boot disk is not one place: a cloud folder or a share mounted under home can keep its
+// files waiting while the internal disk answers. A file that waits silences its folder and
+// below for as long as its question waits, across plans and the run, so a hung share holds
+// one thread and not one per track or per preview. With two still waiting home itself is in
+// trouble, and a third question could take the threads every file read in Surco waits on, so
+// home is asked no more until one answers.
+const hungHome = new Map<string, Promise<unknown>>()
+
+async function askHome(
+  path: string,
+  found: () => Promise<boolean>,
+  bound: number,
+): Promise<boolean | 'timeout'> {
+  const under = [...hungHome.keys()].some((key) => path.startsWith(`${key}/`))
+  if (under || hungHome.size >= 2) return 'timeout'
+  const asked = found()
+  const answer = await bounded(asked, bound)
+  if (answer === 'timeout') {
+    const key = path.slice(0, path.lastIndexOf('/'))
+    hungHome.set(key, asked)
+    void asked.finally(() => {
+      if (hungHome.get(key) === asked) hungHome.delete(key)
+    })
+  }
+  return answer
+}
+
 // stale: a newer plan was asked, so this one stops at its next turn with 'superseded'.
 export async function readTransfer(
   req: TransferRequest,
@@ -214,25 +241,6 @@ export async function readTransfer(
   // for not answering, and a sleeping NAS no longer stalls the plan track by track.
   const silentDisks = new Set<string>()
   const silent = new Set<string>()
-  // The boot disk is not one place: a cloud folder or a share mounted under home can keep
-  // its files waiting while the internal disk answers. A file that waits silences its folder
-  // and below, so a hung share holds one thread and not one per track; with two of them still
-  // waiting home itself is in trouble, and a third question could take the threads every file
-  // read in Surco waits on, so home is asked no more and its tracks are told.
-  const hungFolders: string[] = []
-  let stillHung = 0
-  const bootAnswer = async (path: string, found: () => Promise<boolean>, bound: number) => {
-    if (stillHung >= 2 || hungFolders.some((folder) => path.startsWith(`${folder}/`)))
-      return 'timeout'
-    const asked = found()
-    const answer = await bounded(asked, bound)
-    if (answer === 'timeout') {
-      hungFolders.push(path.slice(0, path.lastIndexOf('/')))
-      stillHung++
-      void asked.finally(() => stillHung--)
-    }
-    return answer
-  }
   for (const path of paths) {
     const disk = diskOfPath(path)
     const found = () =>
@@ -241,13 +249,14 @@ export async function readTransfer(
         () => false,
       )
     const bound = deps.diskBoundMs ?? DISK_BOUND_MS
+    const boot = disk === '/'
     const answer = silentDisks.has(disk)
       ? 'timeout'
-      : disk === '/'
-        ? await bootAnswer(path, found, bound)
+      : boot
+        ? await askHome(path, found, bound)
         : await askDisk(disk, found, bound)
     if (answer === 'timeout') {
-      if (disk !== '/') silentDisks.add(disk)
+      if (!boot) silentDisks.add(disk)
       silent.add(path)
     } else if (answer) onDisk.push(path)
     await turn()

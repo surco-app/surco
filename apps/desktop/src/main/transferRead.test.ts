@@ -36,6 +36,15 @@ interface Library {
 
 const empty: Library = { tree: [], playlists: {}, ids: {} }
 
+// A question home never answers outlives its test in the plan's memory of hung folders: each
+// test answers its own at the end, so the next one starts with home answering.
+const hanging: (() => void)[] = []
+const hang = () => new Promise<object>((done) => hanging.push(() => done({})))
+afterEach(async () => {
+  for (const answer of hanging.splice(0)) answer()
+  await new Promise((r) => setTimeout(r, 0))
+})
+
 function fakeDeps(
   libraries: Partial<Record<DjProgram, Library>>,
   missing: string[] = [],
@@ -312,7 +321,7 @@ describe('readTransfer', () => {
   // the internal SSD, still go.
   it('tells only the folder that kept the boot disk waiting, not every track at home', async () => {
     const stat = vi.fn((path: string) =>
-      path.startsWith('/m/cloud/') ? new Promise<never>(() => {}) : Promise.resolve({}),
+      path.startsWith('/m/cloud/') ? hang() : Promise.resolve({}),
     )
     const deps = fakeDeps({
       traktor: { ...traktor, ids: { ...traktor.ids, '/m/cloud/x.mp3': 'traktor:x' } },
@@ -335,9 +344,7 @@ describe('readTransfer', () => {
     ]
     const healthy = ['/Users/dj/Music/a.mp3', '/Users/dj/Music/b.mp3', '/Users/dj/c.mp3']
     const all = [...hung.slice(0, 3), healthy[0], ...hung.slice(3), ...healthy.slice(1)]
-    const stat = vi.fn((path: string) =>
-      path.includes('/NAS/') ? new Promise<never>(() => {}) : Promise.resolve({}),
-    )
+    const stat = vi.fn((path: string) => (path.includes('/NAS/') ? hang() : Promise.resolve({})))
     const deps = fakeDeps({
       traktor: { ...traktor, ids: Object.fromEntries(all.map((p) => [p, `traktor:${p}`])) },
     })
@@ -359,9 +366,7 @@ describe('readTransfer', () => {
       '/Users/dj/B/b.mp3',
       '/Users/dj/C/c.mp3',
     ]
-    const stat = vi.fn((path: string) =>
-      /\/(A|B|C)\//.test(path) ? new Promise<never>(() => {}) : Promise.resolve({}),
-    )
+    const stat = vi.fn((path: string) => (/\/(A|B|C)\//.test(path) ? hang() : Promise.resolve({})))
     const deps = fakeDeps({
       traktor: { ...traktor, ids: Object.fromEntries(paths.map((p) => [p, `traktor:${p}`])) },
     })
@@ -376,6 +381,31 @@ describe('readTransfer', () => {
       '/Users/dj/C/c.mp3',
     ])
     expect(stat.mock.calls.map(([p]) => p)).not.toContain('/Users/dj/C/c.mp3')
+  })
+
+  // The preview is planned again at every tick in the tree and Llevar plans once more: a hung
+  // share asked again by each plan soon held every thread a file read in Surco waits on.
+  it('asks a hung folder under home once across plans, and again once it answered', async () => {
+    const paths = [
+      '/Users/dj/NAS/ArtistA/a.mp3',
+      '/Users/dj/NAS/ArtistB/b.mp3',
+      '/Users/dj/NAS/ArtistC/c.mp3',
+    ]
+    let shareHung = true
+    const stat = vi.fn((path: string) =>
+      shareHung && path.includes('/NAS/') ? hang() : Promise.resolve({}),
+    )
+    const deps = fakeDeps({
+      traktor: { ...traktor, ids: Object.fromEntries(paths.map((p) => [p, `traktor:${p}`])) },
+    })
+    const plan = () =>
+      readTransfer({ from: 'traktor', to: 'rekordbox', paths }, { ...deps, stat, diskBoundMs: 20 })
+    for (const _ of [1, 2, 3]) expect((await plan()).warnings.silentDisk).toEqual(paths)
+    expect(stat).toHaveBeenCalledTimes(2)
+    shareHung = false
+    for (const answer of hanging.splice(0)) answer()
+    await new Promise((r) => setTimeout(r, 0))
+    expect((await plan()).added.map((t) => t.path)).toEqual(paths)
   })
 
   // A new plan with a NAS still hung took one more thread each time the modal opened.
