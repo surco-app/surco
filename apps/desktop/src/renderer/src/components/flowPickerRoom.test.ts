@@ -161,23 +161,8 @@ describe('the flow picker keeps one width in each language that its folded line 
     expect(SLOT_ROOM.folded.slot).toBe(`w-3 @[${from}px]:w-[176px]`)
   })
 
-  // The section header folds on a click anywhere its row is free: a button after the flow's line
-  // that takes the line's gap back with its own margin (gap-x-3, -ml-3) and has no width of its
-  // own. It wraps when the line's width before shrinking, the picker as wide as its longest name,
-  // is more than the header leaves; then it took a third row 12 px high plus the gap and the wave
-  // sat 8.2 px lower, at every header up to where the picker no longer gives way (1,440 in ca, de
-  // and ja). This sums the line's width only: the compiled app showed it is not how Chromium
-  // wraps that button, which SectionHeader now keeps out of the wrapping row altogether
-  // (SectionHeader.test.tsx, section-header-status).
-  const LEAD_GAP = 12
-  const FOLD_MARGIN = -12
   const clamped = (cls: string, wanted: number, room: number) =>
     cls.split(' ').includes('max-w-full') ? Math.min(wanted, room) : wanted
-  const foldWraps = (lang: Lang, header: number) => {
-    const room = header - RIGHT
-    const line = clamped(FLOW_LINE.folded, compactLine(lang, FLOW_PICKER_WHOLE[lang]), room)
-    return line + LEAD_GAP + FOLD_MARGIN > room
-  }
 
   // Under the header where the line holds, it wraps. The flow and Auto marcar stay together, the
   // picker giving way down to its floor, so Cuadrar is the one that goes to a second row: alone,
@@ -197,13 +182,8 @@ describe('the flow picker keeps one width in each language that its folded line 
   const UNDER = Array.from({ length: NARROWEST - MINIMUM }, (_, i) => MINIMUM + i)
 
   describe('the folded header keeps its rows', () => {
-    it.each(LANGS)('leaves the fold button on the flow’s line from 393 px in %s', (lang) => {
-      expect(HEADERS.filter((h) => foldWraps(lang, h))).toEqual([])
-    })
-
     it.each(LANGS)('wraps the line under 393 px to two rows wherever two hold it in %s', (lang) => {
       for (const h of UNDER) {
-        expect(foldWraps(lang, h), `${h} px`).toBe(false)
         if (pairFits(lang, h)) expect(rowsUnder(lang, h), `${h} px`).toBeLessThanOrEqual(2)
       }
       expect(pairFrom(lang)).toBe(Math.ceil(RIGHT + FLOW_PICKER.floor + GAP + auto(lang)))
