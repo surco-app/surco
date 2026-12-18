@@ -24,11 +24,13 @@ interface EditorPicks {
   normalizeRef: React.RefObject<NormalizeConfig | null>
   declickRef: React.RefObject<DeclickConfig | null>
   convertLabelRef: React.RefObject<string>
+  batchUpdatesRef: React.RefObject<boolean>
   onFormatChange: (format: FormatSetting | null) => void
   onDestinationChange: (destination: Destination, byHand?: boolean) => void
   onNormalizeChange: (n: NormalizeConfig) => void
   onDeclickChange: (d: DeclickConfig) => void
   onConvertLabelChange: (label: string) => void
+  onBatchUpdatesChange: (updates: boolean) => void
   subscribeConvertLabel: (onChange: () => void) => () => void
   rememberedPick: (trackId: string) => RememberedPick | undefined
   // Called when the selection empties: the picks belong to the track that was open, and a
@@ -73,6 +75,9 @@ export function useEditorPicks(
   const normalizeRef = useRef<NormalizeConfig | null>(null)
   const declickRef = useRef<DeclickConfig | null>(null)
   const convertLabelRef = useRef('')
+  // Whether the selection's batch would only update its files, so the run says so wherever
+  // it is shown, not only in the footer that started it.
+  const batchUpdatesRef = useRef(false)
   const convertLabelListeners = useRef(new Set<() => void>())
 
   const onFormatChange = useStableCallback((format: FormatSetting | null) => {
@@ -123,6 +128,9 @@ export function useEditorPicks(
     convertLabelRef.current = label
     for (const onChange of convertLabelListeners.current) onChange()
   })
+  const onBatchUpdatesChange = useStableCallback((updates: boolean) => {
+    batchUpdatesRef.current = updates
+  })
   const subscribeConvertLabel = useStableCallback((onChange: () => void) => {
     convertLabelListeners.current.add(onChange)
     return () => {
@@ -136,6 +144,7 @@ export function useEditorPicks(
     destinationPickRef.current = null
     normalizeRef.current = null
     declickRef.current = null
+    batchUpdatesRef.current = false
   })
 
   return {
@@ -145,11 +154,13 @@ export function useEditorPicks(
     normalizeRef,
     declickRef,
     convertLabelRef,
+    batchUpdatesRef,
     onFormatChange,
     onDestinationChange,
     onNormalizeChange,
     onDeclickChange,
     onConvertLabelChange,
+    onBatchUpdatesChange,
     subscribeConvertLabel,
     rememberedPick,
     reset,

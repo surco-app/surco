@@ -511,6 +511,7 @@ const api: Api = {
   },
   setDockFrames: (frames: DockIconFrames): void => ipcRenderer.send('dock:frames', frames),
   setDockPlaying: (playing: boolean): void => ipcRenderer.send('dock:playing', playing),
+  setPlaybackSounding: (sounding: boolean): void => ipcRenderer.send('playback:sounding', sounding),
 }
 
 contextBridge.exposeInMainWorld('api', api)

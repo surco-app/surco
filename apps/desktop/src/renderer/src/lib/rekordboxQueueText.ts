@@ -63,6 +63,7 @@ const NOTICES: Record<RekordboxQueueNotice['code'], NoticeWords> = {
   'cues-write-failed': { title: 'queueNotice.cuesNotSaved', why: 'queueNotice.why.notWritten' },
   'cues-file-busy': { title: 'queueNotice.cuesNotSaved', why: 'queueNotice.why.fileBusy' },
   'cues-old-block': { title: 'queueNotice.cuesNotSaved', why: 'queueNotice.why.oldBlock' },
+  'cues-no-wave': { title: 'queueNotice.cuesNotSaved', why: 'queueNotice.why.noWave' },
   'cues-calls-dropped': { title: 'queueNotice.callsNotSaved', why: 'queueNotice.why.hotCuesOnly' },
   'cues-slot-dropped': { title: 'queueNotice.cueHNotSaved', why: 'queueNotice.why.sevenButtons' },
   'cues-adjusted': { title: 'queueNotice.cuesMoved', why: 'queueNotice.why.furthest' },

@@ -34,6 +34,7 @@ export type ViewPrefs = {
   matchingDismissed: string[]
   suggestionsOpen: boolean
   showListWaves: boolean
+  showStackedWaves: boolean
   toReviewShown: boolean
 }
 
@@ -58,6 +59,7 @@ export function viewPrefsOf(settings: Settings | null): ViewPrefs {
     matchingDismissed: settings?.matchingDismissed ?? [],
     suggestionsOpen: settings?.matchingSuggestionsOpen ?? true,
     showListWaves: settings?.showListWaves ?? true,
+    showStackedWaves: settings?.showStackedWaves ?? true,
     toReviewShown: settings?.toReviewShown ?? true,
   }
 }

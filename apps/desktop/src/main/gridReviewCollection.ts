@@ -49,6 +49,7 @@ export function underTheOpenCollection(
     remove: (refs) => store.remove(refs.map(toKeep)),
     accept: (ref, gridFingerprint) => store.accept(toKeep(ref), gridFingerprint),
     reviewAudio: (ref, audio) => store.reviewAudio(toKeep(ref), audio),
+    forgetAudio: (refs) => store.forgetAudio(refs.map(toKeep)),
     replace: (expected, next) => store.replace(toKeep(expected), next && toKeep(next)),
   }
 }

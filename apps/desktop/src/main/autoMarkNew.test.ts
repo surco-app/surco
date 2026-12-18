@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DropInput, DropProposal, DropTaste } from '../shared/autoCue'
 import { type CueFlow, MANUAL_CUE_FLOW, MIX_IN, normalizeCueFlows } from '../shared/cueFlows'
 import type { DjProgram } from '../shared/djProgram'
+import { gridReviewKey, reviewedAudioOf } from '../shared/gridReview'
 import type { RekordboxQueueState, SurcoGrid, TrackCues } from '../shared/types'
 import { type AutoMarkDeps, markPending, settleMarks } from './autoMarkNew'
 import { createAutoMarkPending } from './autoMarkPending'
@@ -67,6 +68,7 @@ function setup(
     cueFlows?: CueFlow[]
     state?: RekordboxQueueState
     ownAnalysed?: string[]
+    audioReviewed?: Record<string, string>
   } = {},
 ) {
   const pending = createAutoMarkPending(memoryStore())
@@ -114,6 +116,11 @@ function setup(
     queue: () => queue,
     taste: () => null,
     unsaved: () => new Set(over.unsaved ?? []),
+    reviews: () => ({
+      entries: [],
+      accepted: {},
+      ...(over.audioReviewed ? { audioReviewed: over.audioReviewed } : {}),
+    }),
     provisional,
     newId: () => 'op-1',
   }
@@ -347,6 +354,24 @@ describe('markPending', () => {
     await markPending('rekordbox', deps)
     expect(queue.enqueue).not.toHaveBeenCalled()
     expect(pending.of('rekordbox')).toHaveLength(1)
+  })
+
+  // Its analysis sits a few frames off the file, edited since: cues placed on it land off the
+  // music by as much. Reviewed by the DJ on this file and analysis, it is marked as any track.
+  it('waits on a track a few frames off its file until the DJ reviews it', async () => {
+    const fine = { analysisMs: 389_170, fileMs: 389_302, format: 'lossless' as const }
+    const held = setup('rekordbox', { read: read(fine) })
+    await markPending('rekordbox', held.deps)
+    expect(held.queue.enqueue).not.toHaveBeenCalled()
+    expect(held.pending.of('rekordbox')).toHaveLength(1)
+    const reviewed = setup('rekordbox', {
+      read: read(fine),
+      audioReviewed: {
+        [gridReviewKey({ collection: '/c', contentId: '101' })]: reviewedAudioOf(fine),
+      },
+    })
+    await markPending('rekordbox', reviewed.deps)
+    expect(reviewed.queue.enqueue).toHaveBeenCalledOnce()
   })
 
   // rekordbox's marks are read from its own wave, decoding nothing that could give the file's

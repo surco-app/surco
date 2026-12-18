@@ -6,7 +6,7 @@ import { quantizePoints } from '../../../shared/cueBeats'
 import { type DraftContext, reduceDraft, startDraft } from '../../../shared/cueDraft'
 import { MIX_IN, normalizeCueFlows } from '../../../shared/cueFlows'
 import { ALL_SLOTS } from '../../../shared/cueRules'
-import { type GridReviews, gridReviewKey } from '../../../shared/gridReview'
+import { type GridReviews, gridReviewKey, reviewedAudioOf } from '../../../shared/gridReview'
 import type { LibraryTracks, TrackCues } from '../../../shared/types'
 import { gridReviewsQuery } from '../hooks/useGridReviews'
 import { trackCuesQuery } from '../hooks/useTrackCues'
@@ -20,7 +20,6 @@ import {
   unsavedCueTracks,
 } from './cueSession'
 import { quitSaveSettled, saveAllCueDrafts, saveCueDrafts } from './saveCueDrafts'
-import { reviewedAudioOf } from './shiftedAudioHeld'
 
 const recordCueEdits = vi.hoisted(() => vi.fn())
 vi.mock('./cueTasteEdits', () => ({ recordCueEdits }))
@@ -207,8 +206,8 @@ describe('saving every pending draft on quit, with no editor open', () => {
     // answered on the audio it was relocated on, or the editor would offer to relocate it again.
     it('answers a relocated track the program took on its file and analysis, and no other', async () => {
       const { api, client } = setup()
-      const reviewAudio = vi.fn<Api['gridReviews']['reviewAudio']>(async () => true)
-      api.gridReviews.reviewAudio = reviewAudio
+      const answerRelocated = vi.fn<Api['cues']['answerRelocated']>(async () => true)
+      api.cues.answerRelocated = answerRelocated
       api.cues.trackCues = vi.fn<Api['cues']['trackCues']>(async (id) =>
         id === '104'
           ? { ...shifted, cues: [{ id: 'x', ms: 1000, kind: 1, color: 22 }] }
@@ -221,20 +220,20 @@ describe('saving every pending draft on quit, with no editor open', () => {
       keep('engine:7', '/m/c.wav')
       // Answered before the save resolves: on quit the app goes as soon as it does.
       await saveAllCueDrafts(client, SETTINGS)
-      expect(reviewAudio).toHaveBeenCalledWith(
+      expect(answerRelocated).toHaveBeenCalledWith(
         { collection: '', contentId: '104' },
         reviewedAudioOf(shifted),
       )
-      expect(reviewAudio).toHaveBeenCalledOnce()
+      expect(answerRelocated).toHaveBeenCalledOnce()
     })
 
     // Without the read it was relocated on, which audio to answer is not known: the track is
     // left unanswered, and that leaves a trace.
     it('logs a relocated track saved with no read to answer it on', async () => {
       const { api, client } = setup()
-      const reviewAudio = vi.fn<Api['gridReviews']['reviewAudio']>(async () => true)
+      const answerRelocated = vi.fn<Api['cues']['answerRelocated']>(async () => true)
       const logError = vi.fn<Api['logError']>()
-      api.gridReviews.reviewAudio = reviewAudio
+      api.cues.answerRelocated = answerRelocated
       api.logError = logError
       api.cues.trackCues = vi.fn<Api['cues']['trackCues']>(async (id) => ({
         ...READ,
@@ -243,19 +242,24 @@ describe('saving every pending draft on quit, with no editor open', () => {
       }))
       keep('106', '/m/a.wav', { ...handPlaced(), relocated: [{ fromMs: 0, shiftMs: 132 }] })
       await saveAllCueDrafts(client, SETTINGS)
-      expect(reviewAudio).not.toHaveBeenCalled()
+      expect(answerRelocated).not.toHaveBeenCalled()
       expect(logError).toHaveBeenCalledWith(expect.stringContaining('106'))
     })
 
-    it('leaves unsaved a relocated draft of a track analysed on another audio altogether', async () => {
+    // Relocated, the draft sits on today's audio and its save writes today's wave under it: the
+    // analysis is of the file again. Not relocated, the DJ's draft on it waits.
+    it('saves a relocated draft of a track analysed on another audio altogether, and not one that was not relocated', async () => {
       const { save, client } = setup()
       keep('104', '/m/a.wav', { ...handPlaced(), relocated: [{ fromMs: 0, shiftMs: 132 }] })
-      client.setQueryData(trackCuesQuery('104').queryKey, {
+      keep('105', '/m/b.wav', handPlaced())
+      client.setQueryData(trackCuesQuery('104').queryKey, { ...shifted, fileMs: 411_340 })
+      client.setQueryData(trackCuesQuery('105').queryKey, {
         ...shifted,
+        contentId: '105',
         fileMs: 411_340,
       })
       await saveAllCueDrafts(client, SETTINGS)
-      expect(savedIds(save)).toEqual([])
+      expect(savedIds(save)).toEqual(['104'])
     })
   })
 

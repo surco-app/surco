@@ -65,7 +65,6 @@ import {
 import { errorWithKey } from '../shared/errorKeys'
 import { insideFolder } from '../shared/format'
 import { MEDIA_SCHEME } from '../shared/media'
-import { analysedOtherAudio } from '../shared/otherAudio'
 import { resolveBindings } from '../shared/shortcutDefaults'
 import { chordToAccelerator } from '../shared/shortcuts'
 import type {
@@ -321,6 +320,8 @@ import { rekordboxQueueSection } from './rekordboxQueueIpc'
 import type { QueueOp } from './rekordboxQueueOps'
 import { createSessionBackup } from './rekordboxSessionBackup'
 import { rekordboxShiftOfFile } from './rekordboxTimeline'
+import { todayWavesRunner, wavesWritten } from './rekordboxWaveWrite'
+import { takeBackAnswers, takeBackUnapplied } from './relocatedAnswers'
 import { entryStillAt } from './removeEverywhere'
 import { statBumpOf, windowSnapshotOf } from './rendererInput'
 import { registerReplacedIpc } from './replacedIpc'
@@ -375,6 +376,7 @@ import {
 import { MUSIC_ANSWER_MS, registerShellIpc } from './shellIpc'
 import { sourceStat } from './sourceStat'
 import { createStickyConflict } from './stickyConflict'
+import { leftAloneAmong } from './surcoLeavesAlone'
 import { surcoSeparatorFile } from './surcoSeparator'
 import { createSurcoTrash } from './surcoTrash'
 import { snapshotTagsInWorker, tagChangeDetail } from './tagChanges'
@@ -451,6 +453,7 @@ import { dirRoots, FolderWatcher } from './watcher'
 import { createWindowConfirm } from './windowConfirm'
 import { loadWindowState, resolveWindowBounds, saveWindowState } from './windowState'
 import {
+  analysisWavesInThread,
   ownAnalysisInThread,
   readRekordbox,
   readTraktor,
@@ -643,6 +646,9 @@ const gridReviewStore = underTheOpenCollection(
   createGridReviewStore(join(app.getPath('userData'), 'grid-reviews.json')),
   { configured: () => getSettings().rekordboxDbPath ?? '', found: () => findRekordboxCollection() },
 )
+const answersTakenBack = (changed: boolean): void => {
+  if (changed) broadcast('gridReviews:changed', null)
+}
 const leaveOutAndTell = (program: CueProgram, paths: string[]): void => {
   if (leaveOutWhereStayed(replacedStore, program, paths)) broadcast('replaced:changed', null)
 }
@@ -806,6 +812,7 @@ const autoMarker = createAutoMarker({
   },
   taste: () => cueTaste.profile()?.taste ?? null,
   unsaved: () => unsavedCueTracks,
+  reviews: () => gridReviewStore.list(),
   provisional: { add: (entry) => provisionalCues.add(entry) },
   review: replacedStore,
   listed: () => broadcast('replaced:changed', null),
@@ -830,6 +837,14 @@ const ownAnalysis = createOwnAnalysis({
     limit: (task) => analysisLimiter.run(task, 'low'),
     work: ownAnalysisInThread,
   }),
+})
+// A save the DJ waits on, so its decode goes ahead of the background passes.
+const todayWaves = todayWavesRunner({
+  ffmpegPath,
+  properties: probeProperties,
+  duration: (path) => probeDuration(path),
+  shift: rekordboxShiftOfFile,
+  work: analysisWavesInThread,
 })
 const ownAnalysisFolders = {
   queued: (): QueueOp[] => rekordboxQueue.everyQueuedOp(),
@@ -900,6 +915,7 @@ const programQueueDeps: ProgramQueueDeps = {
   broadcast,
   settled: queueSettled,
   discarded: (program, ops) => {
+    if (program === 'rekordbox') answersTakenBack(takeBackAnswers(ops, gridReviewStore))
     autoMarker.discarded(
       program,
       ops.map((op) => op.id),
@@ -910,6 +926,7 @@ const programQueueDeps: ProgramQueueDeps = {
       .catch((err) => log.warn(`transfer did not hear a queue discard: ${String(err)}`))
   },
   dropped: (program, op) => {
+    if (program === 'rekordbox') answersTakenBack(takeBackAnswers([op], gridReviewStore))
     transferRunner
       ?.dropped(program, op)
       .catch((err) => log.warn(`transfer did not hear an op taken out: ${String(err)}`))
@@ -949,6 +966,10 @@ const programQueues = {
               stillQueued,
               sessionBackup: (path) => sessions.rekordbox.ensure(path),
               realPath: (p: string) => realpathSync(p),
+              waves: todayWaves,
+            }).then((result) => {
+              for (const file of wavesWritten(ops, result)) todayWaves.forget(file)
+              return result
             }),
           {
             enabled: () => getSettings().rekordboxOwnAnalysis,
@@ -969,6 +990,8 @@ const programQueues = {
         stack: stackRepoint,
         ordered: true,
         onDiscard: (list) => leaveOutAndTell('rekordbox', discardLeftBehind(list)),
+        onSettled: (ops, outcomes) =>
+          answersTakenBack(takeBackUnapplied(ops, outcomes, gridReviewStore)),
       },
       alwaysWatch: () =>
         getSettings().completeCuesOnClose ||
@@ -982,10 +1005,12 @@ const programQueues = {
           flow: () => activeCueFlow(getSettings()),
           queue: rekordboxQueue,
           unsaved: () => unsavedCueTracks,
-          otherAudio: async (ids) => {
-            const lengths = (await cueSources.rekordbox.lengthsOf?.(ids)) ?? {}
-            return new Set(ids.filter((id) => analysedOtherAudio(lengths[id] ?? {})))
-          },
+          otherAudio: (ids) =>
+            leftAloneAmong(
+              ids,
+              async (some) => (await cueSources.rekordbox.lengthsOf?.(some)) ?? {},
+              () => gridReviewStore.list(),
+            ),
         })
         adjustProvisionalCues()
         void awaiting.settle()
@@ -1266,6 +1291,7 @@ const cueSources = {
       applyQuietly: () => applyEngineCueQueueQuietly(),
       words: cachedCueWaveWords,
       fileMs: fileLengthMs,
+      reviews: () => gridReviewStore.list(),
     },
     rekordboxCollectionPath,
     cachedBeatGrid,
@@ -1280,6 +1306,7 @@ const cueSources = {
       words: cachedCueWaveWords,
       fine: cachedCueWaveFine,
       fileMs: fileLengthMs,
+      reviews: () => gridReviewStore.list(),
     },
     rekordboxCollectionPath,
     cachedBeatGrid,
@@ -1292,6 +1319,7 @@ const cueSources = {
       words: cachedCueWaveWords,
       fine: cachedCueWaveFine,
       fileMs: fileLengthMs,
+      reviews: () => gridReviewStore.list(),
     },
     rekordboxCollectionPath,
   ),
@@ -1301,6 +1329,7 @@ const cueSources = {
       words: cachedCueWaveWords,
       fine: cachedCueWaveFine,
       fileMs: fileLengthMs,
+      reviews: () => gridReviewStore.list(),
       beatGrid: cachedBeatGrid,
       queue: virtualdjCueQueue,
       applyQuietly: () => programQueues.virtualdj.applyQuietly(),
@@ -1457,8 +1486,8 @@ const ensureClosed = createEnsureClosed({
 
 const quitConfirm = createQuitConfirm({
   ipc: ipcMain,
-  native: async (win, running, exporting, unsavedCues) => {
-    const options = quitDialog(createMenuT(menuLocale()), running, exporting, unsavedCues)
+  native: async (win, running, exporting, unsavedCues, playing) => {
+    const options = quitDialog(createMenuT(menuLocale()), running, exporting, unsavedCues, playing)
     const { response } = await (win
       ? dialog.showMessageBox(win, options)
       : dialog.showMessageBox(options))
@@ -1529,6 +1558,7 @@ function buildAppMenu(win: BrowserWindow): void {
     windows: process.platform === 'win32',
     view: {
       listWaves: getSettings().showListWaves,
+      stackedWaves: getSettings().showStackedWaves ?? true,
       listPositions: getSettings().showListPositions,
       railNames: getSettings().showRailNames,
       sidebar: getSettings().showSidebar,
@@ -1636,12 +1666,13 @@ function createWindow(): BrowserWindow {
         virtualdjCueQueue.settled(),
       ]).then(() => undefined),
     unsavedCues: () => unsavedCueTracks.size,
+    playing: () => sounding,
     onConfirm: () => {
       cueSavesClosed = true
     },
     // Staying turns down an update's quit too: the next plain quit must not install it.
-    confirm: (running, exporting, unsavedCues) =>
-      quitConfirm(win, running, exporting, unsavedCues).then((quit) => {
+    confirm: (running, exporting, unsavedCues, playing) =>
+      quitConfirm(win, running, exporting, unsavedCues, playing).then((quit) => {
         if (!quit) updateQuitting = false
         return quit
       }),
@@ -1661,6 +1692,14 @@ function createWindow(): BrowserWindow {
   // The renderer dies with the window without sending a final pause, so a track
   // playing at close would otherwise leave the Dock animating forever.
   win.on('closed', stopDockAnimation)
+  // A page that dies or a window that closes never says it stopped, and silence must not
+  // keep asking on the next quit.
+  win.on('closed', () => {
+    sounding = false
+  })
+  win.webContents.on('render-process-gone', () => {
+    sounding = false
+  })
   win.on('closed', dropBatchHolds)
   win.webContents.on('render-process-gone', dropBatchHolds)
   buildAppMenu(win)
@@ -1733,6 +1772,9 @@ function watcherFor(win: BrowserWindow): FolderWatcher {
 let dockFrames: NativeImage[] = []
 let dockResting: NativeImage | null = null
 let dockPlaying = false
+// Whether the list's player or a deck is sounding, as the page reports it: quitting asks first
+// then, as rekordbox does, so a stray ⌘Q never cuts the music in the room.
+let sounding = false
 let dockTimer: NodeJS.Timeout | null = null
 
 function syncDockAnimation(): void {
@@ -1823,6 +1865,10 @@ function registerIpc(): void {
     // Frames can land after the first play already started (they rasterize async),
     // so apply the current state instead of waiting for the next play/pause.
     syncDockAnimation()
+  })
+
+  ipcMain.on('playback:sounding', (_e, on: unknown) => {
+    sounding = on === true
   })
 
   ipcMain.on('dock:playing', (_e, playing: boolean) => {
@@ -2304,6 +2350,8 @@ function registerIpc(): void {
       libraryTracksOf(file, libraryLocations(), { realPath: (p: string) => realpathSync(p) }),
     sources: cueSources,
     settle: (program) => programQueues[program].settle(),
+    reviews: gridReviewStore,
+    reviewsChanged: () => broadcast('gridReviews:changed', null),
   })
   commentsWriting = comments.commentsWriting
   stopComments = comments.stopComments

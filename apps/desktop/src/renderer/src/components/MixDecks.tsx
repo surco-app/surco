@@ -101,6 +101,7 @@ import { useSplitMenu } from './SplitButton'
 import { Tooltip } from './Tooltip'
 import { TrackCover } from './TrackCover'
 import { UnanalyzedRing } from './UnanalyzedRing'
+import { ViewMenu } from './ViewMenu'
 import { WaveformSkeleton } from './WaveformSkeleton'
 
 // After a jump or a seek the deck lands once its file has answered; the playhead keeps
@@ -1339,6 +1340,19 @@ function DeckPanel({
             }}
           />
           <Played head={head} durationMs={deck.durationMs} />
+          {/* A press past what is decoded is not taken (the deck would draw the head there and
+              jump back), so that part stays dim until the decode reaches it. */}
+          {deck.decodedMs !== Number.POSITIVE_INFINITY && (
+            <span
+              data-testid="mix-overview-undecoded"
+              aria-hidden="true"
+              style={{
+                left: `${Math.min(100, Math.max(0, (deck.decodedMs / Math.max(deck.durationMs, 1)) * 100))}%`,
+                right: 0,
+              }}
+              className="pointer-events-none absolute inset-y-0 bg-[var(--color-field)]/75"
+            />
+          )}
           {deck.loopState.on && (
             <span
               data-testid="mix-overview-loop"
@@ -2155,6 +2169,7 @@ export function MixDecks({
   compact,
   short = false,
   tiny = false,
+  stacked = true,
   overlayOpen = false,
 }: {
   mix: Decks
@@ -2167,6 +2182,7 @@ export function MixDecks({
   compact: boolean
   short?: boolean
   tiny?: boolean
+  stacked?: boolean
   overlayOpen?: boolean
 }): React.JSX.Element {
   // Both decks show the same number of bars: with sync B's bars last as long as A's, so
@@ -2191,7 +2207,7 @@ export function MixDecks({
       data-compact={compact || undefined}
       className="flex min-h-0 flex-1 flex-col"
     >
-      {!short && (
+      {stacked && !short && (
         <div
           data-testid="mix-lanes"
           style={{ gridTemplateRows: laneRowsOf(compact) }}
@@ -2334,6 +2350,8 @@ export const PlayerDecks = memo(function PlayerDecks({
   loadKeys,
   deckKeys,
   overlayOpen,
+  stacked = true,
+  onToggleStacked,
 }: {
   mix: Decks
   onSave: (track: CollectionTrack) => void
@@ -2343,17 +2361,29 @@ export const PlayerDecks = memo(function PlayerDecks({
   loadKeys?: { a: string; b: string }
   deckKeys?: Record<string, string>
   overlayOpen?: boolean
+  stacked?: boolean
+  onToggleStacked?: () => void
 }): React.JSX.Element {
+  const { t: tr } = useTranslation()
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const compact = useCompactDecks()
   const short = useShortDecks()
   const tiny = useTinyDecks()
   return (
-    <PlayerDecksFrame>
+    <PlayerDecksFrame
+      onContextMenu={(e) => {
+        // The waves, pads and cues open their own menus and take the click first.
+        if (e.defaultPrevented) return
+        e.preventDefault()
+        setMenu({ x: e.clientX, y: e.clientY })
+      }}
+    >
       <MixDecks
         mix={mix}
         compact={compact}
         short={short}
         tiny={tiny}
+        stacked={stacked}
         onSave={onSave}
         edit={edit}
         covers={covers}
@@ -2362,6 +2392,23 @@ export const PlayerDecks = memo(function PlayerDecks({
         deckKeys={deckKeys}
         overlayOpen={overlayOpen}
       />
+      {menu && (
+        <ViewMenu
+          x={menu.x}
+          y={menu.y}
+          label={tr('view.stackedWaves')}
+          keyboard={false}
+          items={[
+            {
+              id: 'stacked-waves',
+              label: tr('view.stackedWaves'),
+              checked: stacked,
+              onToggle: () => onToggleStacked?.(),
+            },
+          ]}
+          onClose={() => setMenu(null)}
+        />
+      )}
     </PlayerDecksFrame>
   )
 })

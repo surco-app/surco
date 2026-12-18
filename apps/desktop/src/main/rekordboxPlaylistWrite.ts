@@ -8,6 +8,7 @@ import {
   flowOutcome,
   hotCuesFit,
   isEmptyChange,
+  relocatedMs,
   validWantedSet,
   type WantedCue,
 } from '../shared/cueRules'
@@ -25,6 +26,7 @@ import type {
   TrackCues,
 } from '../shared/types'
 import { backupOf } from './libraryBackups'
+import { reindexedPhrases } from './phraseReindex'
 import { idsNamedBy, madePlaylistIds, touchedBy } from './queueMade'
 import {
   type AnalysisPlan,
@@ -104,6 +106,7 @@ import {
 } from './rekordboxQueueOps'
 import { rekordboxStamp, takeLocalUsn } from './rekordboxRows'
 import { checkpointCollection, restoreCollection, writeBackup } from './rekordboxSessionBackup'
+import { type AnalysisWaves, waveSpanMs, writeWaveFiles } from './rekordboxWaveWrite'
 import { replaceFile } from './replaceFile'
 
 // Writes a batch of organising operations into the user's rekordbox collection, the one
@@ -130,6 +133,8 @@ export interface PlaylistWriteDeps extends FindOptions {
   writeXml?: (path: string, text: string) => Promise<void>
   stillQueued?: (id: string) => boolean
   pause?: () => Promise<void>
+  // Today's waveforms of a track's file, for a save relocated onto today's audio.
+  waves?: (file: string) => Promise<AnalysisWaves | null>
 }
 
 // An op only adds to the draft's sets, and they keep their order, so undoing a failed op
@@ -205,6 +210,11 @@ interface Planned {
   cues?: CueChangeSet
   grid?: GridWrite
   anlz?: AnlzPaths
+  waves?: AnalysisWaves
+  // A relocated save's phrases moved onto the beats of the grid it leaves (phraseReindex.ts),
+  // from the analysis bytes read when the waves are written, not on the plan: that runs on the
+  // main thread, once on the probe and again inside the transaction.
+  phrases?: (ext: Buffer) => Buffer | null
   comment?: string
   analysis?: AnalysisPlan
 }
@@ -415,28 +425,58 @@ export function queuedWanted(op: CuesOp, read: TrackCues): WantedCue[] | null {
   return out.status === 'too-many' ? null : out.wanted
 }
 
-function planCuesOp(probe: Db, op: CuesOp, shareDir: string): Plan {
+// A loop a relocated save moved, by its piece as validWantedSet holds it to, moves its end with
+// the piece of audio the end marks, which a jump between the two may make another.
+function withLoopEnds(db: Db, op: CuesOp, cues: CueChangeSet): CueChangeSet {
+  const pieces = op.relocated
+  if (!pieces || cues.update.every((u) => u.ms === undefined)) return cues
+  const outOf = db.prepare(
+    `SELECT OutMsec FROM djmdCue WHERE ID = ? AND ContentID = ? AND coalesce(rb_local_deleted, 0) = 0`,
+  )
+  return {
+    ...cues,
+    update: cues.update.map((u) => {
+      if (u.ms === undefined) return u
+      const out = (outOf.get(u.id, op.contentId) as { OutMsec: number | null } | undefined)?.OutMsec
+      return out === null || out === undefined || out < 0
+        ? u
+        : { ...u, outMs: relocatedMs(out, pieces) }
+    }),
+  }
+}
+
+// spanMs: the length of today's audio a relocated save writes its wave for, known once the
+// wave is drawn. The grid is laid to its end: the old analysis's span would leave the end of a
+// longer file without beats, or put beats past the end of a shorter one.
+function planCuesOp(probe: Db, op: CuesOp, shareDir: string, spanMs?: number): Plan {
   const changed = (code: 'cues-changed' | 'cues-too-many' | 'cues-invalid'): Plan => ({
     outcome: { id: op.id, applied: false, notices: [{ code, track: op.label }] },
   })
+  // A relocated save also rewrites the analysis's waves, so it needs the analysis as much as a
+  // grid does.
+  const analysis = !!op.grid || !!op.relocated
   const read =
-    op.wanted && !op.grid ? null : readTrackCues(probe, shareDir, op.contentId, { wave: false })
+    op.wanted && !analysis ? null : readTrackCues(probe, shareDir, op.contentId, { wave: false })
   const live = read ?? readLiveCues(probe, op.contentId)
   if (!live || live.fingerprint !== op.fingerprint) return changed('cues-changed')
-  const anlz = op.grid ? anlzPathsOf(probe, shareDir, op.contentId) : null
-  if (op.grid && (!read?.analysed || read.gridFingerprint !== op.gridFingerprint || !anlz))
-    return changed('cues-changed')
+  const anlz = analysis ? anlzPathsOf(probe, shareDir, op.contentId) : null
+  if (analysis && (!read?.analysed || !anlz)) return changed('cues-changed')
+  if (op.grid && read?.gridFingerprint !== op.gridFingerprint) return changed('cues-changed')
+  // The editor sends every relocated save with its grid (cueDraft.ts gridRequestOf): rekordbox's
+  // phrases are reindexed onto the grid the save writes, and with none they would stay on the
+  // old audio's grid while cues and wave move onto today's.
+  if (op.relocated?.length && !op.grid) return changed('cues-invalid')
   if (!read?.analysed && op.wanted === undefined) return changed('cues-changed')
   if (op.wanted === undefined && op.drops === undefined) return changed('cues-invalid')
   const wanted = op.wanted ?? (read ? queuedWanted(op, read) : null)
   if (wanted === null) return changed('cues-too-many')
-  const valid = validWantedSet(wanted, live.cues)
+  const valid = validWantedSet(wanted, live.cues, op.relocated)
   if (!valid.ok) {
     log.warn(`rekordbox cues: refused the queued set for ${op.contentId} (${valid.reason})`)
     return changed('cues-invalid')
   }
   if (!hotCuesFit(wanted, live.cues)) return changed('cues-too-many')
-  const cues = diffCues(live.cues, wanted)
+  const cues = withLoopEnds(probe, op, diffCues(live.cues, wanted))
   if (!op.grid || !anlz || !read) {
     if (isEmptyChange(cues))
       return { outcome: { id: op.id, applied: true, notices: op.notices ?? [] } }
@@ -451,17 +491,34 @@ function planCuesOp(probe: Db, op: CuesOp, shareDir: string): Plan {
     Number.isFinite(z.anchorMs) &&
     (z.fromMs === undefined || Number.isFinite(z.fromMs))
   if (!zones.every(sane)) return changed('cues-invalid')
-  const tempos = gridTempos(op.grid, read.durationMs)
+  const durationMs = spanMs ?? read.durationMs
+  const tempos = gridTempos(op.grid, durationMs)
   // The editor reads PQTZ's whole milliseconds back and fits a line through them, so a floored
   // save would come back about half a millisecond early and creep on every edit; rounded, it
   // reads back where it was saved.
-  const beats = gridBeats(op.grid, read.durationMs).map((b, i) => ({
+  const beats = gridBeats(op.grid, durationMs).map((b, i) => ({
     ms: Math.round(b.ms),
     beat: b.beat,
     bpm: tempos[i],
   }))
   if (beats.length < 2) return changed('cues-invalid')
-  return { op, cues, grid: { beats, bpm }, anlz }
+  return {
+    op,
+    cues,
+    grid: { beats, bpm },
+    anlz,
+    ...(op.relocated?.length
+      ? {
+          phrases: (ext: Buffer) =>
+            reindexedPhrases(
+              ext,
+              read.grid.map((b) => b.ms),
+              beats.map((b) => b.ms),
+              op.relocated ?? [],
+            ),
+        }
+      : {}),
+  }
 }
 
 function planOp(
@@ -472,9 +529,10 @@ function planOp(
   shareDir: string,
   dependent: boolean,
   finder: () => TrackFinder,
+  spanMs?: number,
 ): Plan {
   if (op.kind === 'track') return planTrack(probe, xml, op, find, dependent, finder)
-  if (op.kind === 'cues') return planCuesOp(probe, op, shareDir)
+  if (op.kind === 'cues') return planCuesOp(probe, op, shareDir, spanMs)
   if (op.kind === 'tags')
     return { outcome: { id: op.id, applied: false, reason: 'write-failed', notices: [] } }
   if (op.kind === 'match') return planMatch(probe, op)
@@ -902,6 +960,16 @@ function writeOp(
   if (planned.op.kind === 'cues') {
     applyCueChanges(db, planned.op.contentId, planned.cues as CueChangeSet, { now })
     if (planned.grid) applyGridBpm(db, planned.op.contentId, planned.grid.bpm, { now })
+    // rekordbox reads a track's length off the file when it imports it and never again: the
+    // analysis now on today's audio takes the row's length with it, in whole seconds as a
+    // repoint writes it.
+    const spanMs = planned.waves && waveSpanMs(planned.waves)
+    if (spanMs) {
+      const stamp = rekordboxStamp(now)
+      db.prepare(
+        'UPDATE djmdContent SET Length = ?, rb_local_usn = ?, updated_at = ? WHERE ID = ?',
+      ).run(Math.floor(spanMs / 1000), takeLocalUsn(db, stamp), stamp, planned.op.contentId)
+    }
     return { id: planned.op.id, applied: true, notices: planned.op.notices ?? [] }
   }
   return writeEdit(db, draft, planned, now)
@@ -1052,6 +1120,25 @@ async function applyRekordboxWrite(
     probe.close()
   }
   const inOrder = (): OpOutcome[] => ops.map((op) => outcomes.get(op.id) as OpOutcome)
+  // Drawn while rekordbox may still be open, so the DJ is not asked to close it for a decode. A
+  // save with no wave to write is refused whole: rekordbox would keep cues and grid on today's
+  // audio under the old audio's wave.
+  for (const p of [...planned]) {
+    if (p.op.kind !== 'cues' || !p.op.relocated || !p.anlz) continue
+    const waves = (await deps.waves?.(p.op.path)) ?? null
+    if (waves) {
+      p.waves = waves
+      continue
+    }
+    log.warn(`rekordbox cues: no waveform of today's audio for ${p.op.contentId}, save refused`)
+    planned.splice(planned.indexOf(p), 1)
+    outcomes.set(p.op.id, {
+      id: p.op.id,
+      applied: false,
+      reason: 'write-failed',
+      notices: [{ code: 'cues-no-wave', track: p.op.label }],
+    })
+  }
   if (planned.length === 0) return { ok: true, wrote: false, outcomes: inOrder() }
 
   if (hasXml && planned.some(needsNode) && !(await xmlTakesNode(xmlPath)))
@@ -1085,9 +1172,18 @@ async function applyRekordboxWrite(
       continue
     }
     if (p.op.kind !== 'edit') {
-      const again = planOp(db, xml, p.op, deps, shareDir, dependent.has(p.op.id), finder)
+      const again = planOp(
+        db,
+        xml,
+        p.op,
+        deps,
+        shareDir,
+        dependent.has(p.op.id),
+        finder,
+        p.waves && waveSpanMs(p.waves),
+      )
       if ('outcome' in again) outcomes.set(p.op.id, again.outcome)
-      else stillPlanned.push(again)
+      else stillPlanned.push(p.waves ? { ...again, waves: p.waves } : again)
       continue
     }
     const changed = changedOutcome(db, xml, p.op)
@@ -1108,7 +1204,7 @@ async function applyRekordboxWrite(
   }
   let xmlWritten = false
   let anyApplied = false
-  const gridFiles: string[] = []
+  const anlzFiles: string[] = []
   // Each analysis's files go in before the transaction, like the grid's, and come out again on
   // their own when that one operation fails, so the rest of the batch still goes through.
   const created: CreationLog = []
@@ -1129,8 +1225,10 @@ async function applyRekordboxWrite(
     }
   }
   try {
-    for (const p of toWrite.values())
-      if (p.grid && p.anlz) await writeGridFiles(p.anlz, p.grid, gridFiles)
+    for (const p of toWrite.values()) {
+      if (p.grid && p.anlz) await writeGridFiles(p.anlz, p.grid, anlzFiles)
+      if (p.waves && p.anlz) await writeWaveFiles(p.anlz, p.waves, anlzFiles, p.phrases)
+    }
     db.exec('BEGIN')
     for (const op of ops) {
       const p = toWrite.get(op.id)
@@ -1185,7 +1283,7 @@ async function applyRekordboxWrite(
     if (!known && !(await restoreCollection(collectionPath)))
       return { ok: false, reason: 'write-unknown' }
     await removeAnalysisFiles(created)
-    if (!(await restoreGridFiles(gridFiles))) return { ok: false, reason: 'write-unknown' }
+    if (!(await restoreGridFiles(anlzFiles))) return { ok: false, reason: 'write-unknown' }
     if (isReadOnly(err)) return { ok: false, reason: 'read-only' }
     log.warn(`rekordbox batch failed: ${String(err)}`)
     return { ok: false, reason: 'write-failed' }

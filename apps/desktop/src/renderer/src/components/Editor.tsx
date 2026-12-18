@@ -103,6 +103,7 @@ import { baseName } from '../lib/baseName'
 import {
   type BatchPick,
   batchFormats,
+  batchKeepsFormats,
   batchSkips,
   batchUpdatesInPlace,
   batchWritePlace,
@@ -299,6 +300,9 @@ interface Props {
   convertHint?: string
   processHint?: string
   batchRun?: { done: number; total: number } | null
+  // The running batch only updates its files: fixed by App when it started, so opening
+  // another track mid-run keeps the verb.
+  batchUpdating?: boolean
   onCancelBatch?: () => void
   // Reports the format chosen in the split-button menu so the keyboard convert
   // shortcuts (⌘⏎ / ⌘⇧⏎) and convert all export in it too, instead of the Settings
@@ -320,6 +324,8 @@ interface Props {
   onDeclickChange?: (declick: DeclickConfig) => void
   // Reports the convert button's label, so the palette names the same action.
   onConvertLabelChange?: (label: string) => void
+  // Reports whether the selection's batch would only update its files.
+  onBatchUpdatesChange?: (updates: boolean) => void
   onAddToAppleMusic: () => void
   // Offers the files a conversion left behind (the original, the files a replacement
   // superseded, the old Apple Music copy) for the Trash in one confirmed step. Confirmation
@@ -503,6 +509,7 @@ export const Editor = memo(function Editor({
   convertHint,
   processHint,
   batchRun,
+  batchUpdating,
   onCancelBatch,
   onFormatChange,
   onDestinationChange,
@@ -510,6 +517,7 @@ export const Editor = memo(function Editor({
   onNormalizeChange,
   onDeclickChange,
   onConvertLabelChange,
+  onBatchUpdatesChange,
   onAddToAppleMusic,
   onCleanUp,
   resultsFolded,
@@ -1668,9 +1676,19 @@ export const Editor = memo(function Editor({
       ),
     [batchReady, batchPick, normalizeCfg, declickCfg, normalize, declick],
   )
+  useEffect(() => {
+    onBatchUpdatesChange?.(isMulti && batchUpdates)
+  }, [onBatchUpdatesChange, isMulti, batchUpdates])
   const batchWrites = useMemo(
     () =>
       batchFormats(batchReady, batchPick, (t) =>
+        jobAudio(t, normalizeCfg, declickCfg, { normalize, declick }),
+      ),
+    [batchReady, batchPick, normalizeCfg, declickCfg, normalize, declick],
+  )
+  const batchKeeps = useMemo(
+    () =>
+      batchKeepsFormats(batchReady, batchPick, (t) =>
         jobAudio(t, normalizeCfg, declickCfg, { normalize, declick }),
       ),
     [batchReady, batchPick, normalizeCfg, declickCfg, normalize, declick],
@@ -3164,6 +3182,7 @@ export const Editor = memo(function Editor({
           tagsOnly={tagsOnlyExport}
           batchUpdates={batchUpdates}
           batchFormats={batchWrites}
+          batchKeepsFormats={batchKeeps}
           offerSource={offerSource}
           clearAfterBatch={clearListAfterConvert}
           onToggleClearAfterBatch={onToggleClearList}
@@ -3237,6 +3256,7 @@ export const Editor = memo(function Editor({
           convertHint={convertHint}
           processHint={processHint}
           batchRun={batchRun}
+          batchUpdating={batchUpdating}
           onCancelBatch={onCancelBatch}
           onAddToAppleMusic={isMulti ? onAddAllToAppleMusic : onAddToAppleMusic}
           staleMusicCopy={staleMusicCopy}

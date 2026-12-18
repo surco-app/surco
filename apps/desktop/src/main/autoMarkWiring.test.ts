@@ -96,6 +96,7 @@ function setup(
     queue: () => queue,
     taste: () => null,
     unsaved: () => new Set(),
+    reviews: () => ({ entries: [], accepted: {} }),
     provisional: { add: vi.fn() },
     newId: () => `op-${++ids}`,
     review,

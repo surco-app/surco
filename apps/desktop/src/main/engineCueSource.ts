@@ -1,5 +1,6 @@
 import { realpathSync } from 'node:fs'
 import { SAME_CLOCK_FILE } from '../shared/gridEdit'
+import type { GridReviews } from '../shared/gridReview'
 import type { CueQueue, CueSource } from './cueSource'
 import { engineDropInput } from './engineDropInput'
 import { keyOf } from './rekordboxPlaylistsIpc'
@@ -13,6 +14,7 @@ export function engineCueSource(
     applyQuietly: () => void
     words: (file: string, priority?: 'high' | 'low') => Promise<Uint16Array | null>
     fileMs?: (file: string) => Promise<number | null>
+    reviews?: () => GridReviews
   },
   collection: () => string,
   beatGrid: BeatGridOf,
@@ -39,6 +41,7 @@ export function engineCueSource(
         realPath: (p) => realpathSync(p),
         words: (file) => engine.words(file, priority),
         fileMs: engine.fileMs,
+        reviews: engine.reviews,
       })
     },
     auditionLead: async () => 0,

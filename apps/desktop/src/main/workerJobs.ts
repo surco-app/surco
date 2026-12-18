@@ -14,10 +14,16 @@ import { readGenreFrame, setGenreFrame } from './genreFrame'
 import { bandEnergiesDb } from './hfShelf'
 import type { VolumeNames } from './macVolumeName'
 import { detectKey } from './musicalKey'
-import { type OwnAnalysisJob, type OwnAnalysisRun, runOwnAnalysis } from './ownAnalysis'
+import {
+  type OwnAnalysisJob,
+  type OwnAnalysisRun,
+  runAnalysisWaves,
+  runOwnAnalysis,
+} from './ownAnalysis'
 import { versionMatch } from './pairLag'
 import type { QueueOp } from './rekordboxQueueOps'
 import { type RekordboxReadName, runRekordboxRead } from './rekordboxReads'
+import type { AnalysisWaves } from './rekordboxWaveWrite'
 import { masterShiftOf, type ReplaceWindow, replaceShiftOf } from './replaceShiftMeasure'
 import { readSeratoTrackCues } from './seratoCues'
 import type { SeratoLibraryRoot } from './seratoLibrary'
@@ -178,6 +184,9 @@ export type WorkerJob =
   // (ownAnalysisThread.ts), never in the shared pool, and the caller queues it through
   // analysisLimiter at 'low', so its decodes wait behind those of the track the user looks at.
   | ({ type: 'ownAnalysis' } & OwnAnalysisJob)
+  // The waveforms alone of a track relocated onto today's audio, saved by the DJ: one decode at
+  // the file's rate up to 48 kHz, and every waveform over it.
+  | ({ type: 'analysisWaves' } & OwnAnalysisJob)
   | { type: 'setTagFields'; file: string; changes: TagFieldChange[] }
   | { type: 'setSeratoMarkers'; file: string; payload: Uint8Array }
   | {
@@ -236,6 +245,7 @@ export type WorkerJobResult =
   | ReplaceShift
   | Float32Array
   | OwnAnalysisRun
+  | AnalysisWaves
   | TraktorBatchPlan
   | OtherAudioShift
 
@@ -281,6 +291,8 @@ export function runWorkerJob(job: WorkerJob): WorkerJobResult | Promise<WorkerJo
       return runCueWaveFine(job.input, job.ffmpegPath, job.sampleRate, job.channels, job.timeoutMs)
     case 'ownAnalysis':
       return runOwnAnalysis(job)
+    case 'analysisWaves':
+      return runAnalysisWaves(job)
     case 'killChannelScan':
       killScansFor(job.input)
       return null

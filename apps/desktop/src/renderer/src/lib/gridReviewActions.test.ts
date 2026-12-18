@@ -11,6 +11,7 @@ import {
   type GridReviewEntry,
   type GridReviews,
   gridReviewKey,
+  reviewedAudioOf,
 } from '../../../shared/gridReview'
 import { traktorContentId } from '../../../shared/traktorContent'
 import type { SaveCuesRequest, TrackCues } from '../../../shared/types'
@@ -28,7 +29,6 @@ import {
   reviewGrid,
   surcoSavesGrid,
 } from './gridReviewActions'
-import { reviewedAudioOf } from './shiftedAudioHeld'
 
 const DURATION_MS = 300000
 const OLD: EditableGrid = { bpm: 145, anchorMs: 102 }

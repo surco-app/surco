@@ -403,6 +403,8 @@ export interface Settings {
   // full-file decode entirely. Persisted so the choice sticks across tracks and restarts.
   showWaveform: boolean
   showListWaves: boolean
+  // Optional so a settings.json from before it reads as on: the stacked A/B lanes over the decks.
+  showStackedWaves?: boolean
   // undefined means the player's default columns; widths are the ones the DJ fitted by hand.
   playerColumns?: string[]
   playerColumnWidths: Record<string, number>
@@ -1453,6 +1455,7 @@ export type RekordboxQueueNotice =
         // Another process held the file past every retry.
         | 'cues-file-busy'
         | 'cues-old-block'
+        | 'cues-no-wave'
         | 'cues-slot-dropped'
         | 'not-in-library'
         | 'tags-not-in-library'

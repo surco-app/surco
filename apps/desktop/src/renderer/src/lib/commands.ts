@@ -343,6 +343,7 @@ export interface CommandDeps {
   // Rotates the UI theme through system → light → dark; global chrome, so it's always live.
   toggleTheme: () => void
   toggleListWaves: () => void
+  toggleStackedWaves: () => void
   toggleListPositions: () => void
   toggleRailNames: () => void
   toggleSidebar: () => void
@@ -510,6 +511,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
     toggleLanguage,
     toggleTheme,
     toggleListWaves,
+    toggleStackedWaves,
     toggleListPositions,
     toggleRailNames,
     toggleSidebar,
@@ -1300,6 +1302,14 @@ export function buildCommands(deps: CommandDeps): Command[] {
       hint: hintFor('toggle-list-waves'),
       enabled: true,
       run: toggleListWaves,
+    },
+    {
+      id: 'toggle-stacked-waves',
+      group: 'app',
+      title: tr('commands.toggleStackedWaves'),
+      hint: hintFor('toggle-stacked-waves'),
+      enabled: true,
+      run: toggleStackedWaves,
     },
     {
       id: 'toggle-list-positions',

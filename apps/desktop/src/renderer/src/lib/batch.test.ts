@@ -6,6 +6,7 @@ import { buildLibraryIndex } from './appleMusicLibrary'
 import {
   type BatchPick,
   batchFormats,
+  batchKeepsFormats,
   batchUpdatesInPlace,
   batchWritesTagsOnly,
   canProcessTrack,
@@ -196,6 +197,34 @@ describe('convertGate', () => {
     const gate = convertGate(tracks, ['title', 'artist'], [], index)
     expect(gate.ready).toEqual([])
     expect(gate.mixed).toBe(true)
+  })
+
+  // A Music track is updated where it is: it neither replaces another copy nor is added. Read
+  // by title, a song Music holds twice counted as ambiguous and held a WAV+AIFF pair back.
+  it('leaves library tracks out of the replace or add decision', () => {
+    const index = buildLibraryIndex([
+      { title: 'Summer In Space', artist: '2 Fabiola', persistentId: 'PID1' },
+      { title: 'Summer In Space', artist: '2 Fabiola', persistentId: 'PID2' },
+    ])
+    const music = (id: string, inputPath: string) => ({
+      ...track(id, 'idle', { title: 'Summer In Space', artist: '2 Fabiola' }),
+      inputPath,
+      fromAppleMusic: true,
+    })
+    const tracks = [music('a', '/m/a.aiff'), music('b', '/m/b.wav')]
+    const gate = convertGate(tracks, ['title', 'artist'], [], index)
+    expect(gate.mixed).toBe(false)
+    expect(gate.ready.map((t) => t.id)).toEqual(['a', 'b'])
+  })
+
+  it('still holds back loose tracks that mix replacing with adding beside a library track', () => {
+    const index = buildLibraryIndex([{ title: 'Sunrise', artist: 'Halo', persistentId: 'PID2' }])
+    const tracks = [
+      track('a', 'idle', { title: 'Sunrise', artist: 'Halo' }),
+      track('b', 'idle', { title: 'Unknown Song', artist: 'Nobody' }),
+      { ...track('c', 'idle', { title: 'Other', artist: 'X' }), fromAppleMusic: true },
+    ]
+    expect(convertGate(tracks, ['title', 'artist'], [], index).mixed).toBe(true)
   })
 
   // The done menu's Convert is a deliberate re-run over converted tracks, so the
@@ -546,6 +575,42 @@ describe('batchFormats', () => {
 
   it('names nothing with nothing to write', () => {
     expect(batchFormats([], pick(), quiet)).toEqual([])
+  })
+})
+
+// A rekordbox WAV and a rekordbox AIFF under an AIFF default both stay as they are, yet the
+// button read AIFF and the DJ believed the WAV had been converted.
+describe('batchKeepsFormats', () => {
+  const quiet = (): object => ({})
+  const pick = (over: Partial<BatchPick> = {}): BatchPick => ({
+    format: 'aiff',
+    formatByHand: false,
+    settings: {
+      outputFormat: 'aiff',
+      keepMp3Sources: false,
+      overwriteOriginal: false,
+      convertBesideOriginal: false,
+      addToAppleMusic: false,
+      outputDir: '/out',
+    },
+    macOS: true,
+    ...over,
+  })
+  const wav = { ...track('w', 'idle'), inputPath: '/w.wav', programs: ['rekordbox' as const] }
+  const aiff = { ...track('a', 'idle'), inputPath: '/a.aiff', programs: ['rekordbox' as const] }
+  const looseWav = { ...track('l', 'idle'), inputPath: '/l.wav' }
+
+  it('holds when every track the run writes stays in its own format', () => {
+    expect(batchKeepsFormats([wav, aiff], pick(), quiet)).toBe(true)
+  })
+
+  it('fails when any track is converted', () => {
+    expect(batchKeepsFormats([wav, looseWav], pick(), quiet)).toBe(false)
+    expect(batchKeepsFormats([wav, aiff], pick({ formatByHand: true }), quiet)).toBe(false)
+  })
+
+  it('fails with nothing to write', () => {
+    expect(batchKeepsFormats([], pick(), quiet)).toBe(false)
   })
 })
 

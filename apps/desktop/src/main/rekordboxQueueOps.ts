@@ -65,6 +65,9 @@ export interface CuesOp extends Omit<SaveCuesRequest, 'wanted'> {
   drops?: number[]
   previousDrops?: number[]
   notices?: RekordboxQueueNotice[]
+  // On a relocated save, what its track was answered on before it, by gridReviewKey
+  // (relocatedAnswers.ts).
+  answeredBefore?: Record<string, string>
 }
 
 export interface TagsOp {

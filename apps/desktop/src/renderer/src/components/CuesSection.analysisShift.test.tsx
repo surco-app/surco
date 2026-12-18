@@ -8,14 +8,19 @@ import { type OtherAudioShift, relocatedGrid } from '../../../shared/analysisShi
 import { startDraft } from '../../../shared/cueDraft'
 import { type CueFlow, MY_FLOW } from '../../../shared/cueFlows'
 import { editableGridOf } from '../../../shared/gridEdit'
-import { type GridReviewEntry, type GridReviews, gridReviewKey } from '../../../shared/gridReview'
+import {
+  type GridRef,
+  type GridReviewEntry,
+  type GridReviews,
+  gridReviewKey,
+} from '../../../shared/gridReview'
 import type { QueuedCues, TrackCues } from '../../../shared/types'
 import '../i18n'
+import { reviewedAudioOf } from '../../../shared/gridReview'
 import { resetEditorSections } from '../hooks/useEditorSections'
 import { forgetAutoSavedGrid } from '../lib/autoSavedGrid'
 import { cueDraftKey, keepDraft, resetCueSession } from '../lib/cueSession'
 import { SettingsProvider } from '../lib/settingsContext'
-import { reviewedAudioOf } from '../lib/shiftedAudioHeld'
 import { installApi } from '../test/api'
 import { CuesSection } from './CuesSection'
 
@@ -100,7 +105,7 @@ function setup({
 } = {}) {
   let reviews: GridReviews = { entries, accepted: {}, ...(audioReviewed ? { audioReviewed } : {}) }
   const changed = new Set<() => void>()
-  const reviewAudio = vi.fn<Api['gridReviews']['reviewAudio']>(async (ref, audio) => {
+  const answer = async (ref: GridRef, audio: string): Promise<boolean> => {
     reviews = {
       ...reviews,
       entries: reviews.entries.filter((e) => e.contentId !== ref.contentId),
@@ -108,7 +113,9 @@ function setup({
     }
     for (const listener of changed) listener()
     return true
-  })
+  }
+  const reviewAudio = vi.fn<Api['gridReviews']['reviewAudio']>(answer)
+  const answerRelocated = vi.fn<Api['cues']['answerRelocated']>(answer)
   const accept = vi.fn<Api['gridReviews']['accept']>(async () => true)
   let queuedNow = queued
   // rekordbox is open: what is saved waits in its queue, and the track reads as saved.
@@ -143,6 +150,7 @@ function setup({
       trackCues: vi.fn<Api['cues']['trackCues']>(async () => read),
       queued: async () => queuedNow,
       analysisShift,
+      answerRelocated,
       save,
       liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
         Object.fromEntries(
@@ -166,7 +174,7 @@ function setup({
   const leaveQueue = () => {
     queuedNow = null
   }
-  return { analysisShift, reviewAudio, accept, save, client, leaveQueue }
+  return { analysisShift, reviewAudio, answerRelocated, accept, save, client, leaveQueue }
 }
 
 const ready = () => waitFor(() => expect(screen.getByTestId('cue-detail')).toBeInTheDocument())
@@ -291,14 +299,14 @@ describe('the editor on a track whose analysis sits a few frames off its file', 
   // queue the draft is no longer marked relocated, and offering Relocate again would move the
   // cues a second time. The program taking the save answers the track on this audio.
   it('takes a saved relocation as the answer for this file and analysis, never offering it again', async () => {
-    const { reviewAudio, client, leaveQueue } = setup()
+    const { answerRelocated, client, leaveQueue } = setup()
     await maximize()
     await stateIs('measured')
     fireEvent.click(screen.getByTestId('cues-analysis-shift-relocate'))
     await stateIs('relocated')
     fireEvent.click(screen.getByTestId('cues-save'))
     await waitFor(() =>
-      expect(reviewAudio).toHaveBeenCalledWith(
+      expect(answerRelocated).toHaveBeenCalledWith(
         { collection: '', contentId: '103' },
         reviewedAudioOf(READ),
       ),
@@ -321,7 +329,7 @@ describe('the editor on a track whose analysis sits a few frames off its file', 
         fingerprint: 'f0',
       },
     )
-    const { reviewAudio } = setup()
+    const { answerRelocated } = setup()
     await maximize()
     await stateIs('measured')
     fireEvent.click(screen.getByTestId('cues-analysis-shift-relocate'))
@@ -329,7 +337,7 @@ describe('the editor on a track whose analysis sits a few frames off its file', 
     fireEvent.click(screen.getByTestId('cues-save-more'))
     fireEvent.click(await screen.findByTestId('cues-save-all'))
     await waitFor(() =>
-      expect(reviewAudio).toHaveBeenCalledWith(
+      expect(answerRelocated).toHaveBeenCalledWith(
         { collection: '', contentId: '103' },
         reviewedAudioOf(READ),
       ),
@@ -337,7 +345,7 @@ describe('the editor on a track whose analysis sits a few frames off its file', 
   })
 
   it("answers nothing for a save that moved nothing onto today's audio", async () => {
-    const { reviewAudio, save } = setup()
+    const { reviewAudio, answerRelocated, save } = setup()
     await maximize()
     await stateIs('measured')
     fireEvent.click(screen.getByTestId('cues-pad-B'))
@@ -345,6 +353,7 @@ describe('the editor on a track whose analysis sits a few frames off its file', 
     await waitFor(() => expect(save).toHaveBeenCalled())
     await new Promise((r) => setTimeout(r, 30))
     expect(reviewAudio).not.toHaveBeenCalled()
+    expect(answerRelocated).not.toHaveBeenCalled()
   })
 
   // A grid of one beat has nothing to relocate from: the button would do nothing.
@@ -391,6 +400,15 @@ describe('the editor on a track whose analysis sits a few frames off its file', 
     expect(screen.queryByTestId('cues-analysis-shift-relocate')).toBeNull()
     expect(screen.queryByTestId('cues-analysis-shift-figure')).toBeNull()
     expect(await notice()).toHaveTextContent('rekordbox analysed other audio')
+  })
+
+  // Its save writes today's wave under the moved cues; a file Surco cannot draw a wave for
+  // would have it refused, so the DJ answers it by ear.
+  it("offers only Reviewed when today's wave of the file cannot be drawn", async () => {
+    setup({ measure: { ...SURE, relocatable: false } })
+    await maximize()
+    await stateIs('unsure')
+    expect(screen.queryByTestId('cues-analysis-shift-relocate')).toBeNull()
   })
 
   it('reads a track it could not measure as not sure', async () => {
@@ -458,17 +476,129 @@ describe('the editor on a track whose analysis sits a few frames off its file', 
   })
 })
 
-// A track analysed on another audio altogether keeps the notice it had: only analysing it again
-// in rekordbox mends it.
+// A track analysed on another audio altogether keeps the notice it had, only analysing it again
+// in rekordbox mends it, unless the measure finds it is the same music moved piece by piece and
+// can vouch for it: then it is relocated as a track a few frames off is.
 describe('the editor on a track analysed on another audio altogether', () => {
-  it('keeps the notice of today, measuring nothing and offering no Relocate', async () => {
-    const { analysisShift } = setup({ read: { ...READ, fileMs: 411_340 } })
+  const COARSE: TrackCues = { ...READ, fileMs: 411_340 }
+
+  it('keeps the notice of today, offering no Relocate, when the measure is not sure', async () => {
+    const { analysisShift } = setup({ read: COARSE, measure: UNSURE })
+    await ready()
+    await waitFor(() => expect(analysisShift).toHaveBeenCalledWith('103'))
+    expect(await screen.findByTestId('grid-review-line')).toHaveTextContent(
+      'Analyse it again in rekordbox',
+    )
+    await new Promise((r) => setTimeout(r, 30))
+    expect(screen.queryByTestId('grid-review-done')).toBeNull()
+    expect(screen.queryByTestId('cues-analysis-shift-notice')).toBeNull()
+  })
+
+  it("keeps the notice of today when today's wave of the file cannot be drawn", async () => {
+    const { analysisShift } = setup({ read: COARSE, measure: { ...SURE, relocatable: false } })
+    await ready()
+    await waitFor(() => expect(analysisShift).toHaveBeenCalledWith('103'))
+    expect(await screen.findByTestId('grid-review-line')).toHaveTextContent(
+      'Analyse it again in rekordbox',
+    )
+    await new Promise((r) => setTimeout(r, 30))
+    expect(screen.queryByTestId('cues-analysis-shift-notice')).toBeNull()
+  })
+
+  it('keeps the notice of today while the measure is on its way', async () => {
+    setup({ read: COARSE, measure: new Promise(() => {}) })
     await ready()
     expect(await screen.findByTestId('grid-review-line')).toHaveTextContent(
       'Analyse it again in rekordbox',
     )
-    expect(screen.queryByTestId('grid-review-done')).toBeNull()
     expect(screen.queryByTestId('cues-analysis-shift-notice')).toBeNull()
-    expect(analysisShift).not.toHaveBeenCalled()
+  })
+
+  it('tells by how much each piece moved and offers Relocate when the measure is sure', async () => {
+    setup({ read: COARSE })
+    await maximize()
+    await stateIs('measured')
+    expect(screen.queryByTestId('grid-review-notice')).toBeNull()
+    expect(screen.getByTestId('cues-analysis-shift-figure')).toHaveTextContent(
+      '−75 ms · +70 ms from 2:39',
+    )
+    expect(screen.queryByTestId('cues-analysis-shift-reviewed')).toBeNull()
+    expect(screen.queryByTestId('cue-wave-hot-A')).toBeNull()
+  })
+
+  // Relocated, the cues and the grid are on the audio that plays: the editor shows them and lets
+  // the DJ mark and save on them, as on any track.
+  it('shows the cues and lets the DJ mark and save once relocated', async () => {
+    const { save } = setup({ read: COARSE })
+    await maximize()
+    await stateIs('measured')
+    fireEvent.click(screen.getByTestId('cues-analysis-shift-relocate'))
+    await stateIs('relocated')
+    expect(screen.getByTestId('cue-wave-hot-A')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('cues-pad-B'))
+    expect(screen.getByTestId('cues-pad-B')).toHaveAttribute('data-set', 'true')
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(save).toHaveBeenCalled())
+    const req = save.mock.calls[0][0][0]
+    expect(req.relocated).toEqual(PIECES)
+    expect(req.grid).toEqual(relocatedGrid(editableGridOf(GRID) ?? { bpm: 0, anchorMs: 0 }, PIECES))
+    expect(req.wanted).toContainEqual(expect.objectContaining({ ms: 32000 - 75.4 }))
+  })
+
+  it('hides the cues again when the relocation is taken back with ⌘Z', async () => {
+    setup({ read: COARSE })
+    await maximize()
+    await stateIs('measured')
+    fireEvent.click(screen.getByTestId('cues-analysis-shift-relocate'))
+    await stateIs('relocated')
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'z', metaKey: true })
+    await stateIs('measured')
+    expect(screen.queryByTestId('cue-wave-hot-A')).toBeNull()
+  })
+
+  // The draft of another audio is let go when the track is told apart; a relocated one is on
+  // today's audio and stays to be saved, coming back to the editor.
+  it('keeps a relocated draft when the editor opens the track again', async () => {
+    setup({ read: COARSE })
+    await maximize()
+    await stateIs('measured')
+    fireEvent.click(screen.getByTestId('cues-analysis-shift-relocate'))
+    await stateIs('relocated')
+    cleanup()
+    setup({ read: COARSE })
+    await ready()
+    await stateIs('relocated')
+  })
+
+  // A grid Surco saved into that analysis was fitted on today's audio, not stored on the old
+  // one: relocating it would move it off. The notice keeps the way back to rekordbox's grid.
+  it('offers no Relocate over a grid Surco saved there, only the way back', async () => {
+    const saved: GridReviewEntry = {
+      collection: '',
+      contentId: '103',
+      path: '/m/g.aiff',
+      label: 'Music After Death',
+      at: 1,
+      state: {
+        kind: 'adjusted',
+        beforeMs: 38,
+        afterMs: 3,
+        zones: 1,
+        was: {
+          grid: { bpm: 120, anchorMs: 40 },
+          cues: READ.cues.map(({ ms, kind, color }) => ({ ms, kind, color })),
+          flowId: 'mine',
+        },
+        left: {
+          grid: { bpm: 120, anchorMs: 0 },
+          cues: READ.cues.map(({ ms, kind }) => ({ ms, kind })),
+        },
+      },
+    }
+    setup({ read: COARSE, entries: [saved] })
+    await ready()
+    expect(await screen.findByTestId('grid-review-back')).toBeInTheDocument()
+    await new Promise((r) => setTimeout(r, 30))
+    expect(screen.queryByTestId('cues-analysis-shift-notice')).toBeNull()
   })
 })
