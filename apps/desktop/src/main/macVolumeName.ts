@@ -1,9 +1,7 @@
 import { execFile } from 'node:child_process'
 import { join } from 'node:path'
-import { promisify } from 'node:util'
 import { type DiskutilInfo, parsePlist } from './usbVolumes'
 
-const run = promisify(execFile)
 // A disk asleep or a share gone keeps diskutil waiting; the plan and the batch go on without
 // it after this long, and say so.
 const TIMEOUT_MS = 3000
@@ -16,22 +14,44 @@ export interface VolumeNameDeps {
   mounts: () => Promise<Answer<string>>
 }
 
-const timedOut = (e: unknown): boolean => (e as { killed?: boolean }).killed === true
+type Spawn = (
+  file: string,
+  args: string[],
+  done: (error: Error | null, stdout: string) => void,
+) => { kill: (signal: NodeJS.Signals) => unknown }
+
+const spawnFile: Spawn = (file, args, done) =>
+  execFile(file, args, { encoding: 'utf8' }, (error, stdout) => done(error, stdout))
+
+// A child's timeout only asks it to end, and its answer waits until it does: diskutil stuck in
+// the kernel on a hung share never does. The answer comes at the bound regardless, and the
+// child is killed.
+export function boundedRun(
+  file: string,
+  args: string[],
+  ms: number,
+  spawn: Spawn = spawnFile,
+): Promise<Answer<string>> {
+  return new Promise((answer) => {
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL')
+      answer('timeout')
+    }, ms)
+    const child = spawn(file, args, (error, stdout) => {
+      clearTimeout(timer)
+      answer(error ? null : stdout)
+    })
+  })
+}
 
 export const DARWIN_VOLUME_NAMES: VolumeNameDeps = {
-  info: (mount) =>
-    run('diskutil', ['info', '-plist', mount], { timeout: TIMEOUT_MS }).then(
-      (r) => {
-        const info = parsePlist(r.stdout) as DiskutilInfo | null
-        return info && info.Error !== true ? info : null
-      },
-      (e) => (timedOut(e) ? 'timeout' : null),
-    ),
-  mounts: () =>
-    run('/sbin/mount', [], { timeout: TIMEOUT_MS }).then(
-      (r) => r.stdout,
-      (e) => (timedOut(e) ? 'timeout' : null),
-    ),
+  info: async (mount) => {
+    const out = await boundedRun('diskutil', ['info', '-plist', mount], TIMEOUT_MS)
+    if (out === 'timeout' || out === null) return out
+    const info = parsePlist(out) as DiskutilInfo | null
+    return info && info.Error !== true ? info : null
+  },
+  mounts: () => boundedRun('/sbin/mount', [], TIMEOUT_MS),
 }
 
 export function parseMounts(text: string): Map<string, string> {

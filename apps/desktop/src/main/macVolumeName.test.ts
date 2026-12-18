@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { macVolumeName, macVolumeNames, parseMounts } from './macVolumeName'
+import { boundedRun, macVolumeName, macVolumeNames, parseMounts } from './macVolumeName'
 
 const MOUNT = `/dev/disk3s1s1 on / (apfs, sealed, local, read-only, journaled)
 /dev/disk5s1 on /Volumes/USB 1 (msdos, local, nodev, nosuid, noowners, noatime)
@@ -75,5 +75,33 @@ describe('macVolumeNames', () => {
       mounts: async () => 'timeout',
     })
     expect(names).toEqual({ names: { 'USB 1': 'USB' }, silent: ['Public-1'] })
+  })
+})
+
+describe('boundedRun', () => {
+  // diskutil stuck in the kernel on a hung SMB share does not end when told to: the plan and
+  // the batch go on at the bound all the same, and the child is killed.
+  it('answers timeout at the bound even when the child never ends, and kills it', async () => {
+    const kill = vi.fn()
+    const spawn = vi.fn(() => ({ kill }))
+    const started = Date.now()
+    expect(await boundedRun('diskutil', ['info'], 20, spawn)).toBe('timeout')
+    expect(Date.now() - started).toBeLessThan(1000)
+    expect(kill).toHaveBeenCalledWith('SIGKILL')
+  })
+
+  it('answers what the child printed, or null when it failed', async () => {
+    const ok = vi.fn((_f: string, _a: string[], done: (e: Error | null, out: string) => void) => {
+      done(null, 'out')
+      return { kill: vi.fn() }
+    })
+    expect(await boundedRun('mount', [], 20, ok)).toBe('out')
+    const failed = vi.fn(
+      (_f: string, _a: string[], done: (e: Error | null, out: string) => void) => {
+        done(new Error('no'), '')
+        return { kill: vi.fn() }
+      },
+    )
+    expect(await boundedRun('mount', [], 20, failed)).toBeNull()
   })
 })
