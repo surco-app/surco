@@ -6435,7 +6435,9 @@ export default function App(): React.JSX.Element {
       openName: crateOpen && playlist && canEdit(sourceEdit, 'remove') ? playlist.name : null,
       canInsertSeparator: insertsSeparator,
       onAddTo: (node) => addToRekordbox(node, menuTargets(track.id)),
-      onInsertSeparator: () => insertSeparatorAt(rowKey),
+      ...(canEdit(sourceEdit, 'insertSeparator') && {
+        onInsertSeparator: () => insertSeparatorAt(rowKey),
+      }),
       // Only where separators are drawn (the playlist's own order): under another sort the
       // one "above" is neither on screen nor above the row as shown.
       onRemoveSeparatorAbove:

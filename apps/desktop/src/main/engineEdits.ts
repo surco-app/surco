@@ -1,5 +1,6 @@
 import type { Database, SqlValue } from 'sql.js'
 import { engineSmartListUuid, engineTrackId } from '../shared/engineContent'
+import { moveBefore, reorderedEntries } from '../shared/playlistOrder'
 import { settleSeparators } from '../shared/separatorRefs'
 import type {
   PlaylistAddReport,
@@ -14,7 +15,13 @@ import { chainOrder, type EngineSibling, mergeSiblings, smartPointers } from './
 import { foldersAbove, recountFolder, trackRows } from './engineTrackPlaylists'
 
 export type EngineEditDone =
-  | { applied: true; createdId?: string; report?: PlaylistAddReport; breaksLeftOut?: true }
+  | {
+      applied: true
+      createdId?: string
+      report?: PlaylistAddReport
+      breaksLeftOut?: true
+      unchanged?: true
+    }
   | { applied: false; reason: RekordboxEditRefusal; report?: PlaylistAddReport }
 
 interface List {
@@ -331,6 +338,79 @@ function remove(db: Database, edit: Extract<RekordboxPlaylistEdit, { kind: 'dele
   return { applied: true as const }
 }
 
+type RowEdit = Extract<RekordboxPlaylistEdit, { kind: 'remove' | 'move' | 'reorder' }>
+
+// A folder's rows are the tracks of the lists inside it, counted by membershipReference, not
+// an order the DJ made: they are left to the lists that hold them, even in a folder that also
+// holds tracks of its own.
+function rowsOf(db: Database, edit: RowEdit): { list: List; order: string[] } | EngineEditDone {
+  if (!schemaMeasured(db)) return { applied: false, reason: 'read-only' }
+  const list = listOf(db, edit.playlistId)
+  if (!list) return { applied: false, reason: 'stale' }
+  if (hasChildren(db, list.id)) return { applied: false, reason: 'read-only' }
+  const order = chainOrder(
+    rows(db, 'SELECT id, nextEntityId FROM PlaylistEntity WHERE listId = ?', [list.id]).map(
+      (r) => ({ id: Number(r[0]), next: Number(r[1]) }),
+    ),
+  ).map((r) => String(r.id))
+  const named =
+    edit.kind === 'move' && edit.beforeLinkId !== null
+      ? [...edit.linkIds, edit.beforeLinkId]
+      : edit.linkIds
+  if (named.some((id) => !order.includes(id)) || new Set(edit.linkIds).size !== edit.linkIds.length)
+    return { applied: false, reason: 'stale' }
+  return { list, order }
+}
+
+function stamp(db: Database, listId: number, now: Date): void {
+  db.run('UPDATE Playlist SET lastEditTime = ? WHERE id = ?', [editTime(now), listId])
+}
+
+// Engine's BEFORE DELETE trigger hands a row's nextEntityId to the one before it, so each row
+// goes with a plain DELETE. Engine stamps the playlist and recounts the folders above it, but
+// leaves their lastEditTime as it was.
+function removeRows(db: Database, list: List, linkIds: string[], now: Date): void {
+  const tracks = linkIds.map((id) =>
+    Number(rows(db, 'SELECT trackId FROM PlaylistEntity WHERE id = ?', [Number(id)])[0][0]),
+  )
+  for (const id of linkIds) db.run('DELETE FROM PlaylistEntity WHERE id = ?', [Number(id)])
+  const uuid = uuidOf(db)
+  for (const folder of foldersAbove(db, [list.id]))
+    for (const id of tracks) recountFolder(db, folder, id, uuid)
+  stamp(db, list.id, now)
+}
+
+function relinkRows(db: Database, order: string[]): void {
+  for (const [i, id] of order.entries())
+    db.run('UPDATE PlaylistEntity SET nextEntityId = ? WHERE id = ?', [
+      Number(order[i + 1] ?? 0),
+      Number(id),
+    ])
+}
+
+// Engine reorders a playlist by its nextEntityId chain alone, and stamps the playlist. The
+// order is worked out as rekordbox's writer does, so the list draws what lands in Engine.
+function editRows(db: Database, edit: RowEdit, now: Date): EngineEditDone {
+  const found = rowsOf(db, edit)
+  if ('applied' in found) return found
+  const { list, order } = found
+  if (edit.kind === 'remove') {
+    removeRows(db, list, edit.linkIds, now)
+    return { applied: true }
+  }
+  const next =
+    edit.kind === 'move'
+      ? (moveBefore(order, (id) => id, new Set(edit.linkIds), edit.beforeLinkId) ?? order)
+      : reorderedEntries(
+          order.map((linkId) => ({ linkId })),
+          edit.linkIds,
+        ).map((e) => e.linkId)
+  if (next.every((id, i) => id === order[i])) return { applied: true, unchanged: true }
+  relinkRows(db, next)
+  stamp(db, list.id, now)
+  return { applied: true }
+}
+
 // Engine fills a smart list from its rules, so nothing Surco writes may land in one. Deleting
 // one writes nothing into it.
 export function touchesSmartList(edit: RekordboxPlaylistEdit): boolean {
@@ -353,7 +433,7 @@ export function applyEngineEdit(
   if (edit.kind === 'create') return create(db, edit, libraryDir, key, now)
   if (edit.kind === 'add') return add(db, edit, libraryDir, key)
   if (edit.kind === 'delete') return remove(db, edit)
-  // Engine's playlists are read-only for ordering: nothing here writes the order of their rows,
-  // so a reorder (like a move) is refused instead of being guessed from the neighbouring writers.
+  if (edit.kind === 'remove' || edit.kind === 'move' || edit.kind === 'reorder')
+    return editRows(db, edit, now)
   return { applied: false, reason: 'read-only' }
 }

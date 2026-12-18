@@ -621,6 +621,35 @@ describe('readEnginePlaylist', () => {
     db.close()
   })
 
+  it('names each Engine playlist row by its PlaylistEntity id, so edits can point at it', async () => {
+    const dir = await library({
+      tracks: TRACKS.map((t) => ({ ...t, album: 'Extended', dateAdded: Date.now() / 1000 })),
+      playlists: [{ id: 1, title: 'P', parentListId: 0, nextListId: 0 }],
+      entities: [
+        { id: 7, listId: 1, trackId: 2, nextEntityId: 9 },
+        { id: 9, listId: 1, trackId: 1, nextEntityId: 0 },
+      ],
+      smartlists: [
+        {
+          listUuid: 'x-ext',
+          title: 'Extended',
+          parentPlaylistPath: '',
+          nextListUuid: '',
+          rules: EXTENDED,
+        },
+      ],
+    })
+    const db = opened(dir)
+    const art = join(dir, 'art')
+    expect(readEnginePlaylist(db, dir, '1', art).map((r) => r.linkId)).toEqual(['7', '9'])
+    for (const id of [RECENTLY_ADDED_ID, ALL_TRACKS_ID, 'engine-smart:x-ext']) {
+      const rows = readEnginePlaylist(db, dir, id, art)
+      expect(rows).toHaveLength(3)
+      expect(rows.map((r) => r.linkId)).toEqual([undefined, undefined, undefined])
+    }
+    db.close()
+  })
+
   it('still returns every row when the entity chain loops, so a damaged playlist never hangs the read', async () => {
     const dir = await library({
       tracks: TRACKS,
@@ -657,7 +686,7 @@ describe('readEnginePlaylist', () => {
     })
     const db = opened(dir)
     expect(readEnginePlaylist(db, dir, '1', join(dir, 'art'))).toEqual([
-      { path: null, separator: false, meta: {} },
+      { path: null, separator: false, meta: {}, linkId: '1' },
     ])
     db.close()
   })

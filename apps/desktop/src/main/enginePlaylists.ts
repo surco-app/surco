@@ -401,6 +401,7 @@ export function readEnginePlaylist(
   now: Date = new Date(),
 ): SourcePlaylistEntry[] {
   const smart = engineSmartListUuid(id)
+  const linked = id !== RECENTLY_ADDED_ID && id !== ALL_TRACKS_ID && smart === null
   const rows =
     id === RECENTLY_ADDED_ID
       ? readRecentRows(db, now)
@@ -416,7 +417,8 @@ export function readEnginePlaylist(
     artDir,
   )
   return rows.map((r) => {
-    if (!r.path) return { path: null, separator: false, meta: {} }
+    const link = linked && { linkId: String(r.id) }
+    if (!r.path) return { path: null, separator: false, meta: {}, ...link }
     const cover = r.albumArtId ? covers.get(r.albumArtId) : undefined
     const contentId = engineContentId(r.trackId)
     const perf = readEnginePerformance(db, r.trackId)
@@ -436,6 +438,7 @@ export function readEnginePlaylist(
       meta: metaOf(r),
       contentId,
       preview,
+      ...link,
     }
   })
 }

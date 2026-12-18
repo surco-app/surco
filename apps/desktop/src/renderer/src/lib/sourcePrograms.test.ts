@@ -146,7 +146,14 @@ describe('SOURCE_PROGRAMS says what each DJ program allows in its tab', () => {
 
   it('offers on Engine DJ only the edits its writer can do, so no menu leads to a refusal', () => {
     const edit = SOURCE_PROGRAMS.engine.edit
-    expect(edit && [...(edit.kinds ?? [])].sort()).toEqual(['add', 'create', 'delete'])
+    expect(edit && [...(edit.kinds ?? [])].sort()).toEqual([
+      'add',
+      'create',
+      'delete',
+      'move',
+      'remove',
+      'reorder',
+    ])
     expect(edit?.folders).toBe(false)
     for (const program of ['rekordbox', 'traktor', 'serato'] as const) {
       expect(SOURCE_PROGRAMS[program].edit?.kinds).toBeUndefined()
@@ -274,19 +281,21 @@ describe('the features page table says where pasting a tracklist and the automat
 })
 
 describe('canEdit', () => {
-  // Engine DJ's database has no playlist order, no folders and no rename Surco can write
-  // safely: offering a move or a rename there would hand the DJ an edit that never lands,
-  // or one that breaks the library Engine reads on the decks.
-  it.each(['move', 'reorder', 'rename', 'moveNode', 'remove', 'insertSeparator'] as const)(
-    'refuses %s in Engine DJ, which only takes creating, adding and deleting',
+  // Engine DJ has no folders and no rename Surco writes yet: offering one there would hand
+  // the DJ an edit that never lands, or one that breaks the library Engine reads on the decks.
+  it.each(['rename', 'moveNode', 'insertSeparator'] as const)(
+    'refuses %s in Engine DJ, whose writer does not take it',
     (kind) => {
       expect(canEdit(SOURCE_PROGRAMS.engine.edit, kind)).toBe(false)
     },
   )
 
-  it.each(['create', 'add', 'delete'] as const)('lets Engine DJ take %s', (kind) => {
-    expect(canEdit(SOURCE_PROGRAMS.engine.edit, kind)).toBe(true)
-  })
+  it.each(['create', 'add', 'delete', 'remove', 'move', 'reorder'] as const)(
+    'lets Engine DJ take %s',
+    (kind) => {
+      expect(canEdit(SOURCE_PROGRAMS.engine.edit, kind)).toBe(true)
+    },
+  )
 
   // rekordbox, Traktor, Serato and VirtualDJ name no kinds: every organising action the
   // tree and the list offer is one their writer knows.

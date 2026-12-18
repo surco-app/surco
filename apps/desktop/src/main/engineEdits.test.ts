@@ -769,9 +769,24 @@ describe('Engine DJ playlist edits', () => {
       'read-only',
     ],
     [
-      'a reorder of a playlist, since Engine has no writer for the order of its rows',
-      { kind: 'reorder', playlistId: '5', linkIds: ['1', '2'] },
-      'read-only',
+      'a row taken out of a playlist that does not hold it',
+      { kind: 'remove', playlistId: '5', linkIds: ['1', '3'] },
+      'stale',
+    ],
+    [
+      'a move before a row the playlist does not hold',
+      { kind: 'move', playlistId: '5', linkIds: ['1'], beforeLinkId: '3' },
+      'stale',
+    ],
+    [
+      'a reorder that names a row twice',
+      { kind: 'reorder', playlistId: '5', linkIds: ['2', '2'] },
+      'stale',
+    ],
+    [
+      'a reorder of a playlist that is gone',
+      { kind: 'reorder', playlistId: '99', linkIds: ['1'] },
+      'stale',
     ],
   ])('refuses %s and leaves the library untouched', async (_what, edit, reason) => {
     const dir = await library(true)
@@ -806,6 +821,187 @@ describe('Engine DJ playlist edits', () => {
       const result = await applyEngineCuesBatch(dir, [op(edit)], deps())
       expect(result).toMatchObject({
         ok: true,
+        wrote: false,
+        outcomes: [{ applied: false, reason: 'read-only' }],
+      })
+      expect(readFileSync(dbFile(dir)).equals(before)).toBe(true)
+    },
+  )
+
+  const STAMP = '2026-12-18 23:30:00'
+  const atStamp = () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-18T23:30:00Z'))
+  }
+  const edited = (dir: string) =>
+    raw(dir, 'SELECT id, lastEditTime FROM Playlist WHERE lastEditTime IS NOT NULL ORDER BY id')
+  const chain = (dir: string, list: number) =>
+    raw(
+      dir,
+      `SELECT id, nextEntityId AS next FROM PlaylistEntity WHERE listId = ${list} ORDER BY id`,
+    )
+  const withC = (dir: string) =>
+    exec(
+      dir,
+      `INSERT INTO PlaylistEntity (id, listId, trackId, databaseUuid, nextEntityId, membershipReference)
+         VALUES (8, 5, 3, 'fixture-uuid', 0, 0);
+       UPDATE PlaylistEntity SET nextEntityId = 8 WHERE id = 2`,
+    )
+
+  it('takes a track out of an Engine playlist and out of the folders above when no other list there holds it', async () => {
+    const dir = await library(true)
+    exec(
+      dir,
+      `INSERT INTO PlaylistEntity (id, listId, trackId, databaseUuid, nextEntityId, membershipReference)
+         VALUES (7, 3, 1, 'fixture-uuid', 5, 0);
+       UPDATE PlaylistEntity SET membershipReference = 2 WHERE id = 4`,
+    )
+    atStamp()
+    const result = await applyEngineCuesBatch(
+      dir,
+      [
+        op({ kind: 'remove', playlistId: '2', linkIds: ['3'] }),
+        op({ kind: 'remove', playlistId: '3', linkIds: ['5'] }, 'e2'),
+      ],
+      deps(),
+    )
+    expect(result).toMatchObject({
+      ok: true,
+      wrote: true,
+      outcomes: [{ applied: true }, { applied: true }],
+    })
+    expect(titles(dir, '2')).toEqual([])
+    expect(titles(dir, '3')).toEqual(['a'])
+    expect(chain(dir, 3)).toEqual([{ id: 7, next: 0 }])
+    expect(refs(dir)).toEqual([{ listId: 1, trackId: 1, ref: 1 }])
+    expect(raw(dir, 'SELECT trackId FROM PlaylistEntity WHERE listId = 1')).toEqual([
+      { trackId: 1 },
+    ])
+    expect(edited(dir)).toEqual([
+      { id: 2, lastEditTime: STAMP },
+      { id: 3, lastEditTime: STAMP },
+    ])
+  })
+
+  it('reorders an Engine playlist by relinking nextEntityId only', async () => {
+    const dir = await library(true)
+    withC(dir)
+    atStamp()
+    const result = await applyEngineCuesBatch(
+      dir,
+      [op({ kind: 'reorder', playlistId: '5', linkIds: ['8', '1'] })],
+      deps(),
+    )
+    expect(result).toMatchObject({ ok: true, wrote: true, outcomes: [{ applied: true }] })
+    expect(titles(dir, '5')).toEqual(['c', 'b', 'a'])
+    expect(chain(dir, 5)).toEqual([
+      { id: 1, next: 2 },
+      { id: 2, next: 0 },
+      { id: 8, next: 1 },
+    ])
+    expect(edited(dir)).toEqual([{ id: 5, lastEditTime: STAMP }])
+  })
+
+  // The list sends every row it read, the ones with no file too: a reorder naming only the
+  // rows with a file would send the others to the end of the DJ's playlist.
+  it('keeps a row with no file in its place when the playlist is reordered', async () => {
+    const dir = await library(true)
+    withC(dir)
+    exec(
+      dir,
+      `UPDATE Track SET path = NULL WHERE id = 3;
+       UPDATE PlaylistEntity SET nextEntityId = 8 WHERE id = 1;
+       UPDATE PlaylistEntity SET nextEntityId = 2 WHERE id = 8;
+       UPDATE PlaylistEntity SET nextEntityId = 0 WHERE id = 2`,
+    )
+    const rowsOf = () => read(dir, (db) => readEnginePlaylist(db, dir, '5', join(dir, 'art')))
+    const before = rowsOf()
+    expect(before.map((e) => e.preview?.title ?? null)).toEqual(['b', null, 'a'])
+    const [b, gone, a] = before.map((e) => e.linkId ?? '')
+    await applyEngineCuesBatch(
+      dir,
+      [
+        op({
+          kind: 'reorder',
+          playlistId: '5',
+          linkIds: [a, gone, b].filter((id) => id !== ''),
+        }),
+      ],
+      deps(),
+    )
+    expect(rowsOf().map((e) => e.preview?.title ?? null)).toEqual(['a', null, 'b'])
+  })
+
+  it('leaves Engine DJ open and the library untouched for a move or a reorder that changes nothing', async () => {
+    const dir = await library(true)
+    withC(dir)
+    const before = readFileSync(dbFile(dir))
+    const asked = deps()
+    const result = await applyEngineCuesBatch(
+      dir,
+      [
+        op({ kind: 'move', playlistId: '5', linkIds: ['2'], beforeLinkId: '8' }),
+        op({ kind: 'move', playlistId: '5', linkIds: ['1', '2'], beforeLinkId: '2' }, 'e2'),
+        op({ kind: 'reorder', playlistId: '5', linkIds: ['1', '2'] }, 'e3'),
+      ],
+      asked,
+    )
+    expect(result).toMatchObject({
+      ok: true,
+      wrote: false,
+      outcomes: [{ applied: true }, { applied: true }, { applied: true }],
+    })
+    expect(asked.ensureClosed).not.toHaveBeenCalled()
+    expect(readFileSync(dbFile(dir)).equals(before)).toBe(true)
+  })
+
+  it('moves rows before another row', async () => {
+    const dir = await library(true)
+    withC(dir)
+    await applyEngineCuesBatch(
+      dir,
+      [op({ kind: 'move', playlistId: '5', linkIds: ['1'], beforeLinkId: '8' })],
+      deps(),
+    )
+    expect(titles(dir, '5')).toEqual(['a', 'b', 'c'])
+    await applyEngineCuesBatch(
+      dir,
+      [op({ kind: 'move', playlistId: '5', linkIds: ['2', '1'], beforeLinkId: null })],
+      deps(),
+    )
+    expect(titles(dir, '5')).toEqual(['c', 'a', 'b'])
+  })
+
+  it.each<RekordboxPlaylistEdit>([
+    { kind: 'remove', playlistId: '1', linkIds: ['4'] },
+    { kind: 'reorder', playlistId: '1', linkIds: ['6', '4'] },
+    { kind: 'move', playlistId: '1', linkIds: ['6'], beforeLinkId: '4' },
+  ])(
+    "refuses to reorder or take tracks out of an Engine folder, whose rows are its lists' ($kind)",
+    async (edit) => {
+      const dir = await library(true)
+      const before = readFileSync(dbFile(dir))
+      const result = await applyEngineCuesBatch(dir, [op(edit)], deps())
+      expect(result).toMatchObject({
+        wrote: false,
+        outcomes: [{ applied: false, reason: 'read-only' }],
+      })
+      expect(readFileSync(dbFile(dir)).equals(before)).toBe(true)
+    },
+  )
+
+  it.each<RekordboxPlaylistEdit>([
+    { kind: 'remove', playlistId: '5', linkIds: ['1'] },
+    { kind: 'reorder', playlistId: '5', linkIds: ['2'] },
+    { kind: 'move', playlistId: '5', linkIds: ['2'], beforeLinkId: '1' },
+  ])(
+    'refuses $kind on a playlist in a library older than the measured schema, whose writes nobody has seen',
+    async (edit) => {
+      const dir = await library(true)
+      exec(dir, 'UPDATE Information SET schemaVersionMajor = 2')
+      const before = readFileSync(dbFile(dir))
+      const result = await applyEngineCuesBatch(dir, [op(edit)], deps())
+      expect(result).toMatchObject({
         wrote: false,
         outcomes: [{ applied: false, reason: 'read-only' }],
       })

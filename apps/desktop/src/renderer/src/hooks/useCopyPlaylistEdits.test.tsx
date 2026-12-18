@@ -392,19 +392,34 @@ describe('useCopyPlaylistEdits', () => {
     expect(hook.result.current.queued.size).toBe(0)
   })
 
-  it('never removes from Engine DJ, which cannot take a track out of a playlist', async () => {
-    const { hook, dj } = setup({ library: 'engine', membership: { [COPY]: ['p1'] } })
-    expect(hook.result.current.canRemove).toBe(false)
+  it('takes the copy out of an Engine DJ playlist, now that Engine takes a track out', async () => {
+    const { hook, dj } = setup({
+      library: 'engine',
+      playlists: [[row(COPY, '12')]],
+      membership: { [COPY]: ['p1'] },
+    })
+    expect(hook.result.current.canRemove).toBe(true)
     await act(() => hook.result.current.toggle([COPY], { id: 'p1', name: 'Verano' }, false))
-    expect(dj.editPlaylist).not.toHaveBeenCalled()
-    expect(dj.playlist).not.toHaveBeenCalled()
+    expect(dj.editPlaylist).toHaveBeenCalledWith(
+      'engine',
+      { kind: 'remove', playlistId: 'p1', linkIds: ['12'] },
+      'Verano',
+    )
   })
 
-  it('adds to Engine DJ without Undo, since Engine cannot take it back out', async () => {
-    const { hook, reportUndo, reportNotice } = setup({ library: 'engine', edits: [ADDED_ONE] })
+  it('adds to Engine DJ with an Undo that takes the track back out, as in rekordbox', async () => {
+    const { hook, dj, undo } = setup({
+      library: 'engine',
+      edits: [ADDED_ONE],
+      playlists: [[], [row(COPY, '12')]],
+    })
     await act(() => hook.result.current.toggle([COPY], { id: 'p1', name: 'Verano' }, true))
-    expect(reportNotice).toHaveBeenCalledWith(expect.stringContaining('Verano'))
-    expect(reportUndo).not.toHaveBeenCalled()
+    await undo()
+    expect(dj.editPlaylist).toHaveBeenLastCalledWith(
+      'engine',
+      { kind: 'remove', playlistId: 'p1', linkIds: ['12'] },
+      'Verano',
+    )
   })
 
   it('undoes on the copy it edited even after the DJ moved to another track', async () => {

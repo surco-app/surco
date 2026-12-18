@@ -758,7 +758,7 @@ describe('openPlaylistEditsOf', () => {
   // An open playlist of rekordbox, Traktor (once saveable), Serato or VirtualDJ is the DJ's
   // own crate: its rows may be taken out and dragged into another order, and those edits
   // land in the program.
-  it.each(['rekordbox', 'traktor', 'serato', 'virtualdj'] as const)(
+  it.each(['rekordbox', 'traktor', 'engine', 'serato', 'virtualdj'] as const)(
     'lets the DJ take rows out of a %s crate and reorder it',
     (program) => {
       const edits = openPlaylistEditsOf(ctx(program))
@@ -768,15 +768,6 @@ describe('openPlaylistEditsOf', () => {
       expect(edits.reorderEnabled).toBe(true)
     },
   )
-
-  // Engine DJ's database keeps no order Surco can write and takes no removal: a drag or a
-  // remove there would show a change that never reaches the decks.
-  it('lets the DJ neither reorder an Engine DJ playlist nor take rows out of it', () => {
-    const edits = openPlaylistEditsOf(ctx('engine'))
-    expect(edits.crateOpen).toBe(true)
-    expect(edits.removablePlaylist).toBeNull()
-    expect(edits.reorderEnabled).toBe(false)
-  })
 
   // Traktor before its collection is confirmed, Apple Music and the files: nothing open is
   // a crate Surco writes, so a remove there only drops rows from Surco's list.

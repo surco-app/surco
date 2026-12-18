@@ -20,7 +20,8 @@ export interface TrackPlaylistMenu {
   openName: string | null
   canInsertSeparator: boolean
   onAddTo: (node: SourceNode) => void
-  onInsertSeparator: () => void
+  // Only where the program's writer takes a separator at all.
+  onInsertSeparator?: () => void
   // Only for a row with a separator right above it.
   onRemoveSeparatorAbove?: () => void
   onRemove: () => void
@@ -695,7 +696,7 @@ export function TrackContextMenu({
         )}
         {playlist && (
           <>
-            {playlist.openName !== null && (
+            {playlist.openName !== null && playlist.onInsertSeparator && (
               <MenuItem
                 onHover={leaveSub}
                 testid="track-menu-insert-separator"
@@ -706,7 +707,7 @@ export function TrackContextMenu({
                     ? undefined
                     : tr('sources.edit.refused.noSeparator')
                 }
-                onClick={() => run(playlist.onInsertSeparator)}
+                onClick={() => run(() => playlist.onInsertSeparator?.())}
               />
             )}
             {playlist.openName !== null && playlist.onRemoveSeparatorAbove && (

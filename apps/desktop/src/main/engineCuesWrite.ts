@@ -149,6 +149,8 @@ function plan(db: Database, op: QueueOp, libraryDir: string): Plan {
       db.exec('ROLLBACK TO engine_edit; RELEASE engine_edit')
     }
     if (!done.applied) return { outcome: { id: op.id, notices: [], ...done } }
+    // A drop onto a row's own place writes nothing, so it must not cost the DJ a closed Engine.
+    if (done.unchanged) return { outcome: { id: op.id, applied: true, notices: [] } }
     // Logged at the write only: the edit is also tried out while planning, twice when the
     // batch waits for Engine to quit.
     return {

@@ -2004,7 +2004,8 @@ describe('App Engine DJ cues', () => {
     expect(copyText).not.toHaveBeenCalled()
   })
 
-  it('lets an Engine DJ row go to another playlist but never offers removing it from the open one', async () => {
+  it('takes an Engine DJ row out of the open playlist by its PlaylistEntity id, and still sends it to another one', async () => {
+    const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
     openEngine({
       dj: djReads({
         engine: {
@@ -2012,6 +2013,11 @@ describe('App Engine DJ cues', () => {
             { id: '7', name: 'Friday', kind: 'playlist', count: 2 },
             { id: '8', name: 'Saturday', kind: 'playlist', count: 0 },
           ]),
+          playlist: vi.fn<ProgramReads['playlist']>().mockResolvedValue([
+            { path: '/m/a.wav', separator: false, meta: {}, contentId: 'engine:11', linkId: '21' },
+            { path: '/m/b.wav', separator: false, meta: {}, contentId: 'engine:12', linkId: '22' },
+          ]),
+          editPlaylist: edit,
         },
       }),
     })
@@ -2019,10 +2025,18 @@ describe('App Engine DJ cues', () => {
     fireEvent.click(await screen.findByTestId('source-rail-engine'))
     fireEvent.click(await screen.findByTestId('source-node-7'))
     const rows = await screen.findAllByTestId('track-row')
-    fireEvent.contextMenu(rows[0])
+    fireEvent.contextMenu(rows[1])
     expect(await screen.findByTestId('track-menu-add-to')).toBeInTheDocument()
-    expect(screen.queryByTestId('track-menu-remove-from')).not.toBeInTheDocument()
     expect(screen.queryByTestId('track-menu-insert-separator')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('track-menu-remove-from'))
+    const ok = screen.queryByTestId('confirm-ok')
+    if (ok) fireEvent.click(ok)
+    await waitFor(() =>
+      expect(edit).toHaveBeenCalledWith(
+        { kind: 'remove', playlistId: '7', linkIds: ['22'] },
+        'Friday',
+      ),
+    )
   })
 
   it('turns the open Engine DJ tab into the missing-library notice when its database goes, with no USB export from it', async () => {
