@@ -152,13 +152,37 @@ describe('askDisk', () => {
     expect(await next).toBe('next')
   })
 
-  // macOS takes a disk's name in any case and Unicode form: one disk, one question.
-  it('takes every spelling of a disk for the same disk', async () => {
-    const ask = vi.fn(() => new Promise<never>(() => {}))
-    await askDisk('/Volumes/Mu\u0301sica', ask, 20)
-    expect(await askDisk('/Volumes/MÚSICA', ask, 20)).toBe('timeout')
-    expect(ask).toHaveBeenCalledTimes(1)
-  })
+  const onPlatform = async (platform: NodeJS.Platform, body: () => Promise<void>) => {
+    const original = process.platform
+    Object.defineProperty(process, 'platform', { value: platform, configurable: true })
+    try {
+      await body()
+    } finally {
+      Object.defineProperty(process, 'platform', { value: original, configurable: true })
+    }
+  }
+
+  // macOS and Windows take a disk's name in any case and Unicode form: one disk, one question.
+  it.each(['darwin', 'win32'] as const)(
+    'takes every spelling of a disk for the same disk on %s',
+    (platform) =>
+      onPlatform(platform, async () => {
+        const ask = vi.fn(() => new Promise<never>(() => {}))
+        await askDisk(`/Volumes/Mu\u0301sica-${platform}`, ask, 20)
+        expect(await askDisk(`/Volumes/MÚSICA-${platform}`, ask, 20)).toBe('timeout')
+        expect(ask).toHaveBeenCalledTimes(1)
+      }),
+  )
+
+  // Linux names are case-sensitive: two mounts that differ only in case are two disks, and a
+  // hung one must not keep the other from being asked.
+  it('asks each case of a name as its own disk on Linux', () =>
+    onPlatform('linux', async () => {
+      const ask = vi.fn(() => new Promise<never>(() => {}))
+      await askDisk('/mnt/Música', ask, 20)
+      await askDisk('/mnt/MÚSICA', ask, 20)
+      expect(ask).toHaveBeenCalledTimes(2)
+    }))
 
   it('asks again once the earlier question was answered', async () => {
     const ask = vi.fn(async () => 'yes')
