@@ -2859,6 +2859,12 @@
     "removeFromPlaylistMessage": "{{program}} のプレイリストから外されます。ファイルとコレクションの他の部分はそのままです。",
     "removeFromMatchingMessage": "Matching のペアが解除されます。ファイルはそのままです。",
     "removeFromPlaylistConfirm": "外す",
+    "repeatsTitle_one": "{{count}} トラックはすでに「{{name}}」にあります",
+    "repeatsTitle_other": "{{count}} トラックはすでに「{{name}}」にあります",
+    "repeatsMessage_one": "もう一度追加しますか？",
+    "repeatsMessage_other": "もう一度追加しますか？",
+    "repeatsSkip": "重複をスキップ",
+    "repeatsAddAnyway": "そのまま追加",
     "similarTitle": "「似た響きの曲」をオンにしますか？",
     "similarMessage": "Surcoは{{mb}} MBをダウンロードし、バックグラウンドであなたの音楽を聴いて、似た響きの曲を探します。すべてあなたのコンピューター内に残ります。",
     "similarConfirm": "ダウンロード",
@@ -4278,6 +4284,9 @@
     "quitAnyway": "それでも終了",
     "keepConverting": "変換を続ける",
     "keepExporting": "エクスポートを続ける",
+    "playingTitle": "再生中",
+    "quit": "終了",
+    "keepListening": "再生を続ける",
     "saveFailed": "保存できませんでした。キューはまだ保存されていません"
   },
   "transfer": {

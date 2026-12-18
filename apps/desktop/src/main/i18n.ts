@@ -103,6 +103,9 @@ interface MenuStrings {
   quitCuesMessage: string
   quitCuesDetail: string
   quitCuesCancel: string
+  quitPlayingMessage: string
+  quitPlayingConfirm: string
+  quitPlayingCancel: string
   dialogConfigDir: string
   dialogPickTracks: string
   dialogOutputDir: string
@@ -236,6 +239,9 @@ const strings: Record<MenuLang, MenuStrings> = {
     quitCuesMessage: 'Hay cues sin guardar',
     quitCuesDetail: 'Si sales ahora se perderán los cambios de cues que no has guardado.',
     quitCuesCancel: 'Volver a los cues',
+    quitPlayingMessage: 'Reproduciendo',
+    quitPlayingConfirm: 'Salir',
+    quitPlayingCancel: 'Seguir escuchando',
     dialogConfigDir: 'Carpeta de configuración',
     dialogPickTracks: 'Selecciona pistas',
     dialogOutputDir: 'Carpeta de salida',
@@ -364,6 +370,9 @@ const strings: Record<MenuLang, MenuStrings> = {
     quitCuesMessage: 'Some cues are not saved',
     quitCuesDetail: 'If you quit now, the cue changes you have not saved will be lost.',
     quitCuesCancel: 'Back to the cues',
+    quitPlayingMessage: 'Now playing',
+    quitPlayingConfirm: 'Quit',
+    quitPlayingCancel: 'Keep listening',
     dialogConfigDir: 'Settings folder',
     dialogPickTracks: 'Choose tracks',
     dialogOutputDir: 'Output folder',
@@ -494,6 +503,9 @@ const strings: Record<MenuLang, MenuStrings> = {
     quitCuesDetail:
       'Wenn du jetzt beendest, gehen die nicht gespeicherten Cue-Änderungen verloren.',
     quitCuesCancel: 'Zurück zu den Cues',
+    quitPlayingMessage: 'Wiedergabe läuft',
+    quitPlayingConfirm: 'Beenden',
+    quitPlayingCancel: 'Weiterhören',
     dialogConfigDir: 'Einstellungsordner',
     dialogPickTracks: 'Tracks auswählen',
     dialogOutputDir: 'Ausgabeordner',
@@ -625,6 +637,9 @@ const strings: Record<MenuLang, MenuStrings> = {
     quitCuesDetail:
       'Si tu quittes maintenant, les modifications de cues non enregistrées seront perdues.',
     quitCuesCancel: 'Revenir aux cues',
+    quitPlayingMessage: 'Lecture en cours',
+    quitPlayingConfirm: 'Quitter',
+    quitPlayingCancel: "Continuer l'écoute",
     dialogConfigDir: 'Dossier de configuration',
     dialogPickTracks: 'Choisis des morceaux',
     dialogOutputDir: 'Dossier de sortie',
@@ -753,6 +768,9 @@ const strings: Record<MenuLang, MenuStrings> = {
     quitCuesMessage: 'Há cues não salvos',
     quitCuesDetail: 'Se você sair agora, as alterações de cues não salvas serão perdidas.',
     quitCuesCancel: 'Voltar aos cues',
+    quitPlayingMessage: 'Tocando agora',
+    quitPlayingConfirm: 'Sair',
+    quitPlayingCancel: 'Continuar ouvindo',
     dialogConfigDir: 'Pasta de configuração',
     dialogPickTracks: 'Escolha faixas',
     dialogOutputDir: 'Pasta de saída',

@@ -108,7 +108,11 @@ describe('seratoLeadOfFile', () => {
     expect(await seratoLeadOfFile(m4a('lossless.m4a', 'alac'), 44100)).toBe(0)
   })
 
-  async function m4aWithPriming(name: string, sampleRate: number, priming: number): Promise<string> {
+  async function m4aWithPriming(
+    name: string,
+    sampleRate: number,
+    priming: number,
+  ): Promise<string> {
     const file = m4a(name, 'aac', ['-ar', String(sampleRate)])
     const bytes = await readFile(file)
     const mediaTimeAt = bytes.indexOf('elst', 0, 'latin1') + 16
@@ -118,12 +122,18 @@ describe('seratoLeadOfFile', () => {
   }
 
   it('puts Serato 2112 samples before Surco on an AAC M4A, the priming of the measured aac_at files', async () => {
-    expect(await seratoLeadOfFile(await m4aWithPriming('p2112.m4a', 44100, 2112), 44100)).toBeCloseTo(-47.89, 2)
-    expect(await seratoLeadOfFile(await m4aWithPriming('p2112-48.m4a', 48000, 2112), 48000)).toBeCloseTo(-44, 2)
+    expect(
+      await seratoLeadOfFile(await m4aWithPriming('p2112.m4a', 44100, 2112), 44100),
+    ).toBeCloseTo(-47.89, 2)
+    expect(
+      await seratoLeadOfFile(await m4aWithPriming('p2112-48.m4a', 48000, 2112), 48000),
+    ).toBeCloseTo(-44, 2)
   })
 
   it('puts Serato 1024 samples before Surco on an AAC M4A primed 1024, the 03/11 measurement', async () => {
-    expect(await seratoLeadOfFile(await m4aWithPriming('p1024.m4a', 44100, 1024), 44100)).toBeCloseTo(-23.22, 2)
+    expect(
+      await seratoLeadOfFile(await m4aWithPriming('p1024.m4a', 44100, 1024), 44100),
+    ).toBeCloseTo(-23.22, 2)
   })
 
   it('gives an AAC M4A with no edit list and no iTunSMPB no lead, because there is no priming to drop', async () => {

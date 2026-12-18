@@ -82,7 +82,7 @@ function mount(client = new QueryClient()) {
 
 function askNow(question: Partial<QuitAsk> = {}, mounted = false): void {
   if (!mounted) mount()
-  act(() => ask({ id: 4, running: 0, exporting: false, ...question }))
+  act(() => ask({ id: 4, running: 0, exporting: false, playing: false, ...question }))
 }
 
 const pending = (): { resolve: (result: CueDraftsSaveAll) => void } => {
@@ -128,7 +128,7 @@ describe('QuitConfirm', () => {
     unsaved('/m/strings.wav')
     unsaved('/m/spastik.wav')
     mount(client)
-    act(() => ask({ id: 4, running: 0, exporting: false }))
+    act(() => ask({ id: 4, running: 0, exporting: false, playing: false }))
     const rows = screen.getAllByTestId('quit-track')
     expect(rows).toHaveLength(1)
     expect(rows[0]).toHaveTextContent('Strings of Life')
@@ -145,7 +145,7 @@ describe('QuitConfirm', () => {
     })
     unsaved('/m/spastik.wav')
     mount(client)
-    act(() => ask({ id: 4, running: 0, exporting: false }))
+    act(() => ask({ id: 4, running: 0, exporting: false, playing: false }))
     expect(screen.getByTestId('quit-track')).toHaveTextContent('Spastik')
   })
 
@@ -157,7 +157,7 @@ describe('QuitConfirm', () => {
     })
     unsaved('/m/spastik.wav')
     mount(client)
-    act(() => ask({ id: 4, running: 0, exporting: false }))
+    act(() => ask({ id: 4, running: 0, exporting: false, playing: false }))
     expect(screen.queryByTestId('quit-dialog')).not.toBeInTheDocument()
     expect(answer).toHaveBeenCalledWith(4, true)
   })
@@ -335,7 +335,7 @@ describe('QuitConfirm', () => {
       resetCueSession()
       return { ok: true }
     })
-    ask({ id: 5, running: 0, exporting: false })
+    ask({ id: 5, running: 0, exporting: false, playing: false })
     await waitFor(() => expect(answer).toHaveBeenCalledWith(5, true))
   })
 
@@ -370,7 +370,7 @@ describe('QuitConfirm', () => {
     unsaved('/m/strings.wav')
     const save = earlierSave()
     askNow({ id: 5 })
-    act(() => ask({ id: 6, running: 0, exporting: false }))
+    act(() => ask({ id: 6, running: 0, exporting: false, playing: false }))
     resetCueSession()
     await save.land()
     expect(answer).toHaveBeenCalledWith(6, true)
@@ -426,6 +426,33 @@ describe('QuitConfirm', () => {
     askNow({ exporting: true })
     expect(screen.getByTestId('quit-cancel')).toHaveTextContent('Keep exporting')
     expect(screen.getByTestId('quit-discard')).toHaveTextContent('Quit anyway')
+  })
+
+  // Quitting cut the music in the room with no word, as rekordbox never does. Only the music
+  // is at stake, so the dialog says just that, and a reflex Enter keeps it playing.
+  it('asks to quit or keep listening while music plays', () => {
+    askNow({ playing: true })
+    expect(screen.getByRole('heading')).toHaveTextContent('Now playing')
+    expect(screen.getByTestId('quit-discard')).toHaveTextContent('Quit')
+    expect(screen.getByTestId('quit-cancel')).toHaveTextContent('Keep listening')
+    expect(screen.getByTestId('quit-cancel')).toHaveFocus()
+    expect(screen.queryByTestId('quit-save')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('quit-cancel'))
+    expect(answer).toHaveBeenCalledWith(4, false)
+  })
+
+  it('quits when the DJ chooses to stop the music', () => {
+    askNow({ playing: true })
+    fireEvent.click(screen.getByTestId('quit-discard'))
+    expect(answer).toHaveBeenCalledWith(4, true)
+  })
+
+  // The cues are what is lost; the music stops either way, so the question stays the cues one.
+  it('asks about the unsaved cues when music plays too', () => {
+    unsaved('/m/strings.wav')
+    askNow({ playing: true })
+    expect(screen.getByTestId('quit-save')).toHaveFocus()
+    expect(screen.getByTestId('quit-discard')).toHaveTextContent('Quit without saving')
   })
 
   // German's «Ohne Speichern beenden» broke onto three lines; a button label must stay on one

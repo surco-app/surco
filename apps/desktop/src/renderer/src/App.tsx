@@ -166,6 +166,7 @@ import { useMetaUndo } from './hooks/useMetaUndo'
 import { fitOverflow } from './hooks/useMiddleTruncatedTitle'
 import { type DeckTrack, useMixDecks } from './hooks/useMixDecks'
 import { type SettingsTab, useOverlays } from './hooks/useOverlays'
+import { usePlaybackSounding } from './hooks/usePlaybackSounding'
 import { usePlayer } from './hooks/usePlayer'
 import { usePlayerColumns } from './hooks/usePlayerColumns'
 import { usePlaylistReadPriority } from './hooks/usePlaylistReadPriority'
@@ -310,7 +311,14 @@ import {
 } from './lib/phraseCountBatch'
 import { isMacOS, isWindows } from './lib/platform'
 import type { PlayerColumnId, PlayerColumns } from './lib/playerColumns'
-import { moveBefore, playlistIdsUnder, reopenedPlaylist, stepBefore } from './lib/playlistEdits'
+import {
+  alreadyIn,
+  moveBefore,
+  notIn,
+  playlistIdsUnder,
+  reopenedPlaylist,
+  stepBefore,
+} from './lib/playlistEdits'
 import {
   blockGroupsOf,
   blocksWith,
@@ -5485,6 +5493,7 @@ export default function App(): React.JSX.Element {
   // turns playing while hidden is stopped as it does.
   const decksHidden = playerMode && !inPlayer
   const decksSounding = mix.a.playing || mix.b.playing
+  usePlaybackSounding(audioRef, decksSounding)
   useEffect(() => {
     if (decksHidden && decksSounding) stopDecksRef.current()
   }, [decksHidden, decksSounding])
@@ -5940,10 +5949,38 @@ export default function App(): React.JSX.Element {
   // pastes a set that plays it twice, means another row, as the program itself would add.
   // Not where a playlist holds a track once: the writer would skip the repeat without a word.
   const askRepeats = SOURCE_PROGRAMS[editProgram].repeats && { repeats: true as const }
+  // rekordbox asks before it adds a track the playlist already holds, so Surco does too: a
+  // drop by reflex must not leave a second copy. Only what the playlist had counts, and a
+  // playlist that cannot be read is added to as before rather than holding the gesture up.
+  // Skipping sends the rest still with repeats: a writer told not to repeat would also drop
+  // the second play of a pasted set that repeats a track on purpose.
+  const addByHand = useStableCallback(
+    async (
+      node: SourceNode,
+      tracks: PlaylistTrackRef[],
+      send: (tracks: PlaylistTrackRef[], repeats: typeof askRepeats) => Promise<unknown>,
+    ) => {
+      if (!askRepeats) return send(tracks, false)
+      const entries = await window.api.dj.playlist(editProgram, node.id).catch(() => [])
+      const held = alreadyIn(entries, tracks)
+      if (held === 0) return send(tracks, askRepeats)
+      const fresh = notIn(entries, tracks)
+      overlays.openConfirm({
+        title: tr('confirm.repeatsTitle', { count: held, name: node.name }),
+        message: tr('confirm.repeatsMessage', { count: held }),
+        confirmLabel: tr('confirm.repeatsSkip'),
+        cancelLabel: tr('confirm.repeatsAddAnyway'),
+        onConfirm: () => {
+          if (fresh.length > 0) void send(fresh, askRepeats)
+        },
+        onCancel: () => void send(tracks, askRepeats),
+      })
+    },
+  )
   const addToRekordbox = useStableCallback((node: SourceNode, targets: TrackItem[]) => {
-    void editRekordbox(
-      { kind: 'add', playlistId: node.id, tracks: targets.map(trackRef), ...askRepeats },
-      node.name,
+    const tracks = targets.map(trackRef)
+    void addByHand(node, tracks, (sent, repeats) =>
+      editRekordbox({ kind: 'add', playlistId: node.id, tracks: sent, ...repeats }, node.name),
     )
   })
   // Tracks dropped on a playlist in the tree: the rows a drag out of the list recorded
@@ -5991,7 +6028,9 @@ export default function App(): React.JSX.Element {
             return t ? trackRef(t) : { paths: [p] }
           })
     if (tracks.length > 0)
-      void editRekordbox({ kind: 'add', playlistId: node.id, tracks, ...askRepeats }, node.name)
+      void addByHand(node, tracks, (sent, repeats) =>
+        editRekordbox({ kind: 'add', playlistId: node.id, tracks: sent, ...repeats }, node.name),
+      )
   })
   const createInRekordbox = useStableCallback((parentId: string, name: string, folder: boolean) => {
     void editRekordbox({ kind: 'create', parentId, name, folder }, name)
@@ -6033,8 +6072,8 @@ export default function App(): React.JSX.Element {
     async (tracks: PlaylistTrackRef[], newName: string | null) => {
       if (!pasteTracklist) return
       const { node, create } = pasteTracklist
-      await askToApplyEdit()
-      if (create && newName)
+      if (create && newName) {
+        await askToApplyEdit()
         await editRekordboxAfterAsking(
           {
             kind: 'create',
@@ -6046,11 +6085,17 @@ export default function App(): React.JSX.Element {
           },
           newName,
         )
-      else
-        await editRekordboxAfterAsking(
-          { kind: 'add', playlistId: node.id, tracks, ...askRepeats },
+        return
+      }
+      // The question about repeats comes before the one about closing the program, as on a
+      // drop: a DJ who backs out of the add is not asked to close rekordbox for nothing.
+      await addByHand(node, tracks, async (sent, repeats) => {
+        await askToApplyEdit()
+        return editRekordboxAfterAsking(
+          { kind: 'add', playlistId: node.id, tracks: sent, ...repeats },
           node.name,
         )
+      })
     },
   )
   const moveInTree = useStableCallback(

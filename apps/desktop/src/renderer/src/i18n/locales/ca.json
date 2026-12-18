@@ -2859,6 +2859,12 @@
     "removeFromPlaylistMessage": "Es treuen de la playlist a {{program}}. Els fitxers i la resta de la col·lecció no canvien.",
     "removeFromMatchingMessage": "Es desfan les seves parelles de matching. Els fitxers no canvien.",
     "removeFromPlaylistConfirm": "Treure",
+    "repeatsTitle_one": "{{count}} pista ja és a «{{name}}»",
+    "repeatsTitle_other": "{{count}} pistes ja són a «{{name}}»",
+    "repeatsMessage_one": "La tornes a afegir?",
+    "repeatsMessage_other": "Les tornes a afegir?",
+    "repeatsSkip": "Saltar repetides",
+    "repeatsAddAnyway": "Afegir igualment",
     "similarTitle": "Vols activar «Sonen semblant»?",
     "similarMessage": "Surco baixa {{mb}} MB i escolta la teva música en segon pla per trobar les pistes que sonen semblant. Tot es queda al teu ordinador.",
     "similarConfirm": "Baixa",
@@ -4278,6 +4284,9 @@
     "quitAnyway": "Sortir igualment",
     "keepConverting": "Continuar convertint",
     "keepExporting": "Continuar exportant",
+    "playingTitle": "S'està reproduint",
+    "quit": "Sortir",
+    "keepListening": "Continuar escoltant",
     "saveFailed": "No s'ha pogut desar. Els cues continuen sense desar"
   },
   "transfer": {

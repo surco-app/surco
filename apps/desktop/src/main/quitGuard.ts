@@ -7,8 +7,15 @@ interface QuitGuardDeps {
   // Whether a USB export is running right now.
   exporting?: () => boolean
   unsavedCues?: () => number
+  // Whether the list's player or a deck is sounding right now.
+  playing?: () => boolean
   // Ask the user whether to quit anyway; resolves true to go ahead.
-  confirm: (running: number, exporting: boolean, unsavedCues: number) => Promise<boolean>
+  confirm: (
+    running: number,
+    exporting: boolean,
+    unsavedCues: number,
+    playing: boolean,
+  ) => Promise<boolean>
   // Once the user agreed: stop the USB export and resolve when it has reported.
   settle?: () => Promise<void>
   // How long the close waits for settle before going ahead anyway.
@@ -46,6 +53,7 @@ export function createQuitGuard(deps: QuitGuardDeps): QuitGuard {
   let asking: Promise<boolean> | null = null
   const writing = (): boolean => deps.writing?.() ?? false
   const unsavedCues = (): number => deps.unsavedCues?.() ?? 0
+  const playing = (): boolean => deps.playing?.() ?? false
   const running = (): number => Math.max(deps.count(), deps.batchOpen?.() ? 1 : 0)
   const within = async (work: (() => Promise<void>) | undefined): Promise<void> => {
     if (!work) return
@@ -61,11 +69,14 @@ export function createQuitGuard(deps: QuitGuardDeps): QuitGuard {
     if (writing()) await within(deps.finishWriting)
   }
   return {
-    mustAsk: () => !confirmed && (running() > 0 || exporting() || writing() || unsavedCues() > 0),
+    mustAsk: () =>
+      !confirmed && (running() > 0 || exporting() || writing() || unsavedCues() > 0 || playing()),
     async ask() {
-      const quiet = running() === 0 && !exporting() && unsavedCues() === 0
+      const quiet = running() === 0 && !exporting() && unsavedCues() === 0 && !playing()
       asking ??= (
-        quiet ? Promise.resolve(true) : deps.confirm(running(), exporting(), unsavedCues())
+        quiet
+          ? Promise.resolve(true)
+          : deps.confirm(running(), exporting(), unsavedCues(), playing())
       )
         .then(async (quit) => {
           if (quit) {
@@ -89,20 +100,35 @@ export function quitDialog(
   running: number,
   exporting: boolean,
   unsavedCues: number,
+  playing: boolean,
 ) {
   const details = [
     running > 0 ? t('quitBusyDetail').replace('{n}', String(running)) : null,
     exporting ? t('quitUsbDetail') : null,
     unsavedCues > 0 ? t('quitCuesDetail') : null,
   ]
+  // Music playing is only the headline when nothing else is lost: the other questions already
+  // stop the quit, and the music stops with it either way.
+  const onlyPlaying = playing && running === 0 && !exporting && unsavedCues === 0
   return {
     type: 'warning' as const,
-    message:
-      running > 0 ? t('quitBusyMessage') : exporting ? t('quitUsbMessage') : t('quitCuesMessage'),
+    message: onlyPlaying
+      ? t('quitPlayingMessage')
+      : running > 0
+        ? t('quitBusyMessage')
+        : exporting
+          ? t('quitUsbMessage')
+          : t('quitCuesMessage'),
     detail: details.filter(Boolean).join('\n\n'),
     buttons: [
-      t('quitBusyConfirm'),
-      running > 0 ? t('quitBusyCancel') : exporting ? t('quitUsbCancel') : t('quitCuesCancel'),
+      onlyPlaying ? t('quitPlayingConfirm') : t('quitBusyConfirm'),
+      onlyPlaying
+        ? t('quitPlayingCancel')
+        : running > 0
+          ? t('quitBusyCancel')
+          : exporting
+            ? t('quitUsbCancel')
+            : t('quitCuesCancel'),
     ],
     // Keep converting is the default: an absent-minded Return on this dialog must
     // not be what throws away a batch that has been running for minutes.
