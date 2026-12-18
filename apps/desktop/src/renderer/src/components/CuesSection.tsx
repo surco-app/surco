@@ -2119,7 +2119,8 @@ function Editing({
     keepQueueRefused(cue.contentId, false)
     keepAutoSaveTried(asked)
     const tried = autoToldOn(cue.contentId)
-    if (tried?.tried) keepSaid({ contentId: cue.contentId, ...tried })
+    if (tried && asked.some((r) => r.contentId === cue.contentId))
+      keepSaid({ contentId: cue.contentId, ...tried })
     // A grid the DJ moved, on a track he answers with this save, is his review of it. Not a
     // grid Auto saved by itself, nor a twin's, whose grid nobody looked at.
     const keptNow = new Map(keptDrafts().map((d) => [d.contentId, d.draft]))

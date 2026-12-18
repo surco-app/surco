@@ -100,7 +100,8 @@ export type GridReplaced = {
 // cuesMs: where the cues stood that a cue that would move was judged among. It is said while
 // a cue still stands at each: one taken away or moved may have been that cue, and cues placed
 // or relettered since leave it where it was.
-// tried: a save of the squared grid went out, the one a failure of is told beside Cuadrar.
+// tried: the last save of the track went out with the squared grid, so a failure of it is told
+// beside Cuadrar. A save without it, once that grid is in the program, is of the cues alone.
 type AutoTold = {
   grid: EditableGrid
   result: GridAdjustResult
@@ -320,13 +321,14 @@ export function keepAutoTold(contentId: string, told: AutoTold): void {
   autoTold.set(contentId, told)
 }
 
-// A save went out with the grid a press of Cuadrar squared, from the editor, the list or on
-// quit: «Sin guardar» beside Cuadrar is about that save.
+// A save goes out from the editor, the list or on quit: «Sin guardar» beside Cuadrar is about
+// it only when it carries the grid a press of Cuadrar squared.
 export function keepAutoSaveTried(reqs: { contentId: string; grid?: EditableGrid }[]): void {
   for (const r of reqs) {
     const told = autoTold.get(r.contentId)
-    if (told?.result.kind === 'adjusted' && r.grid && sameGrid(told.grid, r.grid))
-      autoTold.set(r.contentId, { ...told, tried: true })
+    if (told?.result.kind !== 'adjusted') continue
+    const tried = r.grid !== undefined && sameGrid(told.grid, r.grid)
+    autoTold.set(r.contentId, { ...told, tried: tried || undefined })
   }
 }
 

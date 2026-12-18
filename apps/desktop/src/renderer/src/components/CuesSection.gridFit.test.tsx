@@ -1023,6 +1023,30 @@ describe('Auto saving the grid it fitted', () => {
   // «Sin guardar» beside Cuadrar is about a save of the grid it squared that did not go through.
   // A save of the cues that failed before the press said it of a grid nobody had tried to save,
   // which is on screen squared and waits for the DJ's save like any change.
+  // The grid Cuadrar squared was saved and taken. A later save of the cues alone that failed
+  // turned the slot to «Sin guardar», though the grid it speaks of is in the program.
+  it('keeps saying squared once its grid is saved, when a later save of the cues alone fails', async () => {
+    let taken = 0
+    const save = vi.fn<Api['cues']['save']>(async () => {
+      if (taken > 0) throw new Error('locked')
+      taken++
+      return { skipped: [] }
+    })
+    setup(LATE, () => (taken > 0 ? FITTED : READ), save)
+    await ready()
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    fireEvent.click(fitButton())
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeEnabled())
+    await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('adjusted'))
+    fireEvent.click(screen.getByTestId('cues-clear-all'))
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2))
+    expect(save.mock.calls[1][0][0].grid).toBeUndefined()
+    expect(await screen.findByTestId('cues-save-failed')).toBeInTheDocument()
+    expect(toldBy('cues-fit-grid')).toBe('adjusted')
+  })
+
   it('says squared, not unsaved, after a save that failed before the press, until a save of it fails too', async () => {
     const save = vi.fn<Api['cues']['save']>(async () => {
       throw new Error('locked')
