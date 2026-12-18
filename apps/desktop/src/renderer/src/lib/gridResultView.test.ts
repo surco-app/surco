@@ -47,7 +47,7 @@ describe('gridResultView', () => {
   })
 
   // The owner had to ask what the dot meant. The grid check already read on opening says how
-  // far off it is, so the button says it before any press, beside its word, with the figure heard.
+  // far off it is, so the button tells it before any press by its icon, and the tooltip says the figure heard.
   it('tells how far off the beats the grid reads before any press', () => {
     expect(viewOf({ off: 18.4 })).toMatchObject({
       kind: 'off',
@@ -72,9 +72,9 @@ describe('gridResultView', () => {
     ).toBe('noBetter')
   })
 
-  // Pressed, the word on the button stays and the slot says Surco is at it: a dimmed button
+  // Pressed, the icon says Surco is at it and the tooltip says what: a dimmed button
   // reads as one that cannot be used.
-  it('says it is measuring while the judgement is out, over any earlier word', () => {
+  it('says it is measuring while the judgement is out, over any earlier reading', () => {
     expect(viewOf({ measuring: true, off: 18, result: { kind: 'fine' } })).toMatchObject({
       kind: 'measuring',
       tone: 'faint',
@@ -152,6 +152,7 @@ describe('gridResultView', () => {
       icon: 'notEqual',
       sentence: 'Surco oye 138 BPM y rekordbox dice 146,2',
     })
+    expect(viewOf(tempo, 'en').sentence).toBe('Surco hears 138 BPM and rekordbox says 146.2')
   })
 
   it('tells a fit that would move a cue, with how far', () => {
@@ -202,8 +203,8 @@ describe('gridResultView', () => {
     ).toBe('noBetter')
   })
 
-  // An off button with an empty slot left the reason to a tooltip nobody hovers. Each reason
-  // the editor turns Cuadrar off for is told beside it, quiet, as the sketch's «Bloqueada».
+  // Each reason the editor turns Cuadrar off for is told by a quiet lock icon, and its tooltip
+  // and description give the sentence with the program's name.
   it.each([
     ['fixed', 'editor.cues.grid.serato', 'serato:/m/a.mp3', 'Serato'],
     ['fixed', 'editor.cues.grid.virtualdj', 'virtualdj:/m/a.mp3', 'VirtualDJ'],
