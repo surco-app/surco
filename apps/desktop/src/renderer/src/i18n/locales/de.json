@@ -1610,7 +1610,7 @@
             "fixed": "In {{program}} ändern",
             "notYet": "Noch nicht möglich",
             "provisional": "Nicht analysiert",
-            "draft": "Erst speichern",
+            "draft": "Speichere oder verwirf",
             "varying": "Mehrere Tempi",
             "offTempo": "Anderes Tempo"
           },
