@@ -1640,21 +1640,10 @@ describe('ConvertFooter batch verb', () => {
     onCancelBatch: vi.fn(),
   })
 
-  it('says it updates while running a batch the button called Update', () => {
-    const updating = cloneElement(selection, { batchUpdates: true, batchFormats: ['wav'] })
-    const { rerender } = render(updating)
-    rerender(cloneElement(updating, { batchRun: run }))
-    expect(screen.getByTestId('batch-run-progress')).toHaveTextContent(
-      i18n.t('header.updatingCount', run),
-    )
-  })
-
-  // Tracks leave the plan as they finish, which could turn the verb mid-run.
-  it('keeps the verb the batch started with while it runs', () => {
-    const updating = cloneElement(selection, { batchUpdates: true, batchFormats: ['wav'] })
-    const { rerender } = render(updating)
-    rerender(cloneElement(updating, { batchRun: run }))
-    rerender(cloneElement(updating, { batchRun: run, batchUpdates: false }))
+  // App fixes the verb when the batch starts, so the footer shows that one, not what the
+  // selection would do now that tracks have left the plan.
+  it('says it updates while running a batch App started as an update', () => {
+    render(cloneElement(selection, { batchRun: run, batchUpdating: true, batchUpdates: false }))
     expect(screen.getByTestId('batch-run-progress')).toHaveTextContent(
       i18n.t('header.updatingCount', run),
     )

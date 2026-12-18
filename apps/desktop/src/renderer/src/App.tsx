@@ -1133,11 +1133,13 @@ export default function App(): React.JSX.Element {
     normalizeRef: editorNormalizeRef,
     declickRef: editorDeclickRef,
     convertLabelRef: editorConvertLabelRef,
+    batchUpdatesRef: editorBatchUpdatesRef,
     onFormatChange,
     onDestinationChange,
     onNormalizeChange,
     onDeclickChange,
     onConvertLabelChange,
+    onBatchUpdatesChange,
     subscribeConvertLabel,
     rememberedPick,
     reset: resetEditorPicks,
@@ -4051,9 +4053,14 @@ export default function App(): React.JSX.Element {
       document.querySelector<HTMLElement>('[data-testid="track-row"][tabindex="0"]')
     target?.focus()
   })
+  // The verb the batch started with, fixed for the whole run: tracks leave the plan as they
+  // finish, and the DJ may open another track, either of which would turn an update into
+  // "Converting…" halfway through.
+  const batchUpdating = useRef(false)
+  if (!batching) batchUpdating.current = editorBatchUpdatesRef.current
   const batchStrip = (
     <div ref={batchStripRef} className={FOOTER_BAR}>
-      <BatchRun progress={batchProgress} onCancel={cancelBatch} />
+      <BatchRun progress={batchProgress} updating={batchUpdating.current} onCancel={cancelBatch} />
     </div>
   )
 
@@ -7374,6 +7381,7 @@ export default function App(): React.JSX.Element {
                   onShowSkipped={onShowSkipped}
                   batching={batching}
                   batchProgress={batchProgress}
+                  batchUpdating={batchUpdating.current}
                   analysis={analysis}
                   analysisSlowed={analysisSlowed}
                   allAnalyzed={allAnalyzed}
@@ -8051,6 +8059,7 @@ export default function App(): React.JSX.Element {
                               convertHint={hintFor('process-all')}
                               processHint={hintFor('process-current')}
                               batchRun={batching ? batchProgress : null}
+                              batchUpdating={batchUpdating.current}
                               onCancelBatch={cancelBatch}
                               onFormatChange={onFormatChange}
                               onDestinationChange={onDestinationChange}
@@ -8060,6 +8069,7 @@ export default function App(): React.JSX.Element {
                               onNormalizeChange={onNormalizeChange}
                               onDeclickChange={onDeclickChange}
                               onConvertLabelChange={onConvertLabelChange}
+                              onBatchUpdatesChange={onBatchUpdatesChange}
                               onAddToAppleMusic={onAddSelectedToAppleMusic}
                               onCleanUp={onCleanUp}
                               resultsFolded={resultsFolded}

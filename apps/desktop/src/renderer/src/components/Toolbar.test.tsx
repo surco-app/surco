@@ -318,6 +318,13 @@ describe('Toolbar', () => {
     expect(screen.getByRole('status').textContent).toBe(name)
   })
 
+  it('announces an update, not a conversion, when the batch only rewrites tags', () => {
+    renderBar({ batching: true, batchUpdating: true, batchProgress: { done: 1, total: 2 } })
+    expect(screen.getByRole('status').textContent).toBe(
+      i18n.t('header.updatingCount', { done: 1, total: 2 }),
+    )
+  })
+
   // The three sweeps read in the order the work happens: judge the files, fill their tags,
   // then fix what is still wrong. Review used to sit two levels down in the list's menu,
   // the least visible of the three although it is where every fix ends up.
