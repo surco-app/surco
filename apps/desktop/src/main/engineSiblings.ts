@@ -26,7 +26,7 @@ export type EngineSibling = { list: number } | { smart: string }
 
 export interface ChainedList {
   id: number
-  path: string
+  path: string | null
 }
 
 export interface PointedSmart {
@@ -46,7 +46,7 @@ export function mergeSiblings(lists: ChainedList[], smart: PointedSmart[]): Engi
     if (group && group[group.length - 1].nextUuid === s.id) group.push(s)
     else groups.push([s])
   }
-  const known = new Set(lists.map((l) => l.path))
+  const known = new Set(lists.flatMap((l) => (l.path === null ? [] : [l.path])))
   const before = new Map<string, PointedSmart[][]>()
   const atEnd: PointedSmart[][] = []
   for (const group of groups) {
@@ -57,7 +57,7 @@ export function mergeSiblings(lists: ChainedList[], smart: PointedSmart[]): Engi
   const smartOf = (group: PointedSmart[]): EngineSibling[] => group.map((s) => ({ smart: s.id }))
   return [
     ...lists.flatMap((l): EngineSibling[] => [
-      ...(before.get(l.path) ?? []).flatMap(smartOf),
+      ...(l.path === null ? [] : (before.get(l.path) ?? [])).flatMap(smartOf),
       { list: l.id },
     ]),
     ...atEnd.flatMap(smartOf),

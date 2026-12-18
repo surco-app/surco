@@ -61,14 +61,19 @@ describe('mergeSiblings', () => {
 
   it('does not loop on smart lists that point at each other', () => {
     const order = mergeSiblings(lists, [smart('a', '', 'b'), smart('b', '', 'a')])
-    expect(order).toHaveLength(5)
+    expect(order).toEqual([{ list: 1 }, { list: 2 }, { list: 3 }, { smart: 'a' }, { smart: 'b' }])
   })
+})
+
+it('never matches a playlist without a resolvable path to a smart list that points at the end', () => {
+  const order = mergeSiblings([{ id: 1, path: null }, lists[1]], [smart('s')])
+  expect(order).toEqual([{ list: 1 }, { list: 2 }, { smart: 's' }])
 })
 
 describe('smartPointers', () => {
   it('gives back the pointers mergeSiblings read, for a playlist, a smart list and the end', () => {
     const input = [smart('a', '', 'b'), smart('b', 'Canta;25;'), smart('c')]
-    const pointers = smartPointers(mergeSiblings(lists, input), (id) => lists[id - 1].path)
+    const pointers = smartPointers(mergeSiblings(lists, input), (id) => lists[id - 1].path ?? '')
     expect(pointers.get('a')).toEqual({ nextPlaylistPath: '', nextListUuid: 'b' })
     expect(pointers.get('b')).toEqual({ nextPlaylistPath: 'Canta;25;', nextListUuid: '' })
     expect(pointers.get('c')).toEqual({ nextPlaylistPath: '', nextListUuid: '' })

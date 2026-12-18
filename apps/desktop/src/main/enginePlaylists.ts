@@ -186,7 +186,7 @@ export function readEngineTree(db: EngineDb): SourceNode[] {
   const build = (parent: number): SourceNode[] => {
     const lists = chainOrder(byParent.get(parent) ?? [])
     const byId = new Map(lists.map((r) => [r.id, r]))
-    const chained: ChainedList[] = lists.map((r) => ({ id: r.id, path: paths.get(r.id) ?? '' }))
+    const chained: ChainedList[] = lists.map((r) => ({ id: r.id, path: paths.get(r.id) ?? null }))
     return mergeSiblings(chained, smart.pointers.get(parent) ?? []).flatMap(
       (sibling): SourceNode[] => {
         if ('smart' in sibling) {
