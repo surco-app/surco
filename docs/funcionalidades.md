@@ -3392,7 +3392,9 @@ tempo es otro; la frase es la de la lista, «El BPM de la rejilla no encaja con 
 pulsarlo dice los dos tempos o cuánto movería un cue, o la cuadra. Antes también se iluminaba, con
 el hueco vacío, en pistas cuya lectura falló o no pudo medir, y al pulsarlo contestaba «Sin
 golpes»; ahora ahí se queda apagado y vacío. Tras una pulsación que dice que pulsar no hace nada en esa rejilla («No mejora», «Ya cuadra»,
-«Sin golpes») el botón se apaga, y vuelve a iluminarse solo con otra rejilla. Con el botón apagado el hueco dice por qué, atenuado
+«Sin golpes», «Movería un cue», los dos tempos) el botón se apaga, y vuelve a iluminarse solo con
+otra rejilla. «Pide tramos» no lo apaga: dicho por Aceptar, la rejilla sigue como estaba y
+«Cuadrar» sí la parte. Con el botón apagado el hueco dice por qué, atenuado
 («Se cambia en Serato», «Sin analizar», «Varios tempos», «Guarda o descarta», «Aún no se puede»,
 «Sin golpes»). Donde la línea no tiene sitio para los 176 px el hueco se queda en su icono, con el
 mismo color y la frase en el tooltip, y el botón deja su icono y se queda en su palabra: a pantalla
@@ -3400,10 +3402,16 @@ completa por el ancho de la ventana, con palabras de 1.270 a 1.361 px y desde 1.
 fino» se pliega por debajo de 1.362 px (antes 1.295), donde la línea en japonés, sin el icono del
 botón, aún deja 14 px; plegado por el ancho de la cabecera, con palabras desde 734 px, y el hueco
 va el último del grupo (`DECK_LINE`, `SLOT_ROOM`). El botón no se enciende junto a «Ya cuadra». El resultado sigue tras
-guardar aunque rekordbox redondee los golpes al milisegundo (`storesTheSame`). Si el programa
-rechaza el guardado de la rejilla cuadrada, o falla, el hueco no dice «Cuadrada» con el visto: dice
-«Sin guardar» en aviso, con la frase de guardado fallido en el tooltip, y el lector de pantalla lo
-dice una vez. No cuadra una rejilla cuyo ajuste llevaría un cue antes del inicio de la pista (una
+guardar aunque rekordbox redondee los golpes al milisegundo (`storesTheSame`). Mientras corre
+el guardado que «Cuadrar» lanza, el hueco sigue con el aspecto de trabajo («Midiendo») y pone el
+visto solo cuando vuelve aceptado. Si el programa rechaza el guardado de la rejilla cuadrada, o
+falla, el hueco no dice «Cuadrada» con el visto: dice «Sin guardar» en aviso, con la frase de
+guardado fallido en el tooltip, y el lector de pantalla lo dice una vez. Lo mismo cuando la cola de
+la biblioteca se queda el guardado sin poder escribirlo (la colección de solo lectura, su copia
+fallida): hasta ahora el editor lo daba por guardado porque espera en la cola; ahora también sale
+el aviso de guardado fallido bajo el editor, y se quitan los dos en cuanto la cola escribe la pista
+o el DJ vuelve a guardar. Lo que «Auto marcar» dice de su paso por la rejilla se va con el ⌘Z que
+quita los cues que colocó y vuelve con el rehacer. No cuadra una rejilla cuyo ajuste llevaría un cue antes del inicio de la pista (una
 rejilla movida a mano unos ms tarde deja su primera línea justo por debajo de 0): rekordbox no
 guarda un cue ahí, así que dice «Movería un cue» y la deja como estaba (`judgeFitted`). Cuando
 «Cuadrar» pone él mismo una rejilla en pantalla, cuadrada o partida en tramos, la onda ampliada,
