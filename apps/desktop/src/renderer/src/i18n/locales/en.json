@@ -1010,7 +1010,7 @@
     "qualityFactCut": "Codec cut ~{{cutoff}}",
     "qualityFactRegenerated": "Possibly regenerated highs",
     "qualityFactShelf": "Flat highs, inconclusive",
-    "qualityFactShort": "Short of ~20 kHz",
+    "qualityFactShort": "Below ~20 kHz",
     "qualityFactHiRes": "Real {{rate}}",
     "qualityFactUpsampled": "Probably upsampled",
     "qualityFactResolutionUnknown": "Hi-res unverified",
