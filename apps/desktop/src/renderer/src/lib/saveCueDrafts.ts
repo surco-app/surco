@@ -13,6 +13,7 @@ import {
   forgetDrafts,
   keepAutoMarkAnswered,
   keepAutoSaveTried,
+  keepQueueRefused,
   keptDrafts,
   keptRelocated,
   unsavedCueTracks,
@@ -104,6 +105,8 @@ export async function saveCueDrafts(
   const restores = opts.restores ? { restores: true } : undefined
   let skipped = new Set<string>()
   keepAutoSaveTried(reqs)
+  // A new save starts over, as one from the editor does.
+  for (const r of reqs) keepQueueRefused(r.contentId, false)
   const saved = await askToApply(programs)
     .then(() => window.api.cues.save(reqs, restores))
     .then(

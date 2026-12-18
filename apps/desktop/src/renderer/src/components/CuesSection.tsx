@@ -2100,9 +2100,9 @@ function Editing({
         null) !== null
     return window.api.dj.onCueQueueApplied(programOf(cue.contentId), (applied) => {
       if ('refused' in applied) {
-        if (waits()) keepQueueRefused(cue.contentId, true)
+        if (waits()) keepQueueRefused(cue.contentId, true, cue.path)
       } else if (applied.cues?.includes(cue.path)) keepQueueRefused(cue.contentId, false)
-      else if (applied.rest && waits()) keepQueueRefused(cue.contentId, true)
+      else if (applied.rest && waits()) keepQueueRefused(cue.contentId, true, cue.path)
     })
   }, [cue.contentId, cue.path, queryClient])
   const queueRefusedHere = queueRefused && queued !== null

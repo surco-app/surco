@@ -69,8 +69,9 @@ const drafts = new Map<
 const refusedSaves = new Set<string>()
 // Tracks whose save the library queue kept but could not write (the collection read-only, its
 // backup failed). The track reads as saved, since its save waits there, and the editor that
-// made it is mounted anew while the queue changes, so it is kept here until the next save.
-const queueRefused = new Set<string>()
+// made it is mounted anew while the queue changes, so it is kept here until the next save or
+// until the queue writes the file, which the window hears whatever track is open.
+const queueRefused = new Map<string, string>()
 // A Save all still writing or checking its tracks. It outlasts the editor that started it,
 // which mounts anew once the open track reads as saved, and every editor waits for it. Told
 // only to the editors: the App listens to the drafts and would repaint for nothing.
@@ -364,11 +365,17 @@ export function useCueSaveRefused(contentId: string): boolean {
   )
 }
 
-export function keepQueueRefused(contentId: string, refused: boolean): void {
+export function keepQueueRefused(contentId: string, refused: boolean, path = ''): void {
   if (queueRefused.has(contentId) === refused) return
-  if (refused) queueRefused.add(contentId)
+  if (refused) queueRefused.set(contentId, path)
   else queueRefused.delete(contentId)
   notify()
+}
+
+export function keepQueueWritten(paths: string[]): void {
+  const written = [...queueRefused].filter(([, path]) => paths.includes(path))
+  for (const [contentId] of written) queueRefused.delete(contentId)
+  if (written.length > 0) notify()
 }
 
 export function useQueueRefused(contentId: string): boolean {

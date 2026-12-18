@@ -7,6 +7,7 @@ import type { Api } from '../../../preload/api'
 import type { RekordboxQueueApplied, RekordboxQueueState } from '../../../shared/types'
 import '../i18n'
 import { expectCueSave, forgetCueSave, onCueSaveEchoed } from '../lib/cueSaveEcho'
+import { keepQueueRefused, resetCueSession, useQueueRefused } from '../lib/cueSession'
 import { djReads, installApi, type ProgramReads } from '../test/api'
 import {
   ENGINE_CUE_QUEUE,
@@ -72,6 +73,23 @@ function setup(over: Partial<ProgramReads> = {}, apiOver: Partial<Api> = {}) {
 }
 
 describe('useRekordboxQueue', () => {
+  // The editor of a track the queue could not write marks it, and only that editor cleared it.
+  // Written while another track was open, the mark stayed, and a later save of it waiting in the
+  // queue read as refused. The window hears every write, so it clears the tracks written.
+  it('clears the refusal of a track once the queue writes it, whatever editor is open', () => {
+    resetCueSession()
+    const { applied } = setup()
+    const refused = renderHook(() => [useQueueRefused('103'), useQueueRefused('104')])
+    act(() => {
+      keepQueueRefused('103', true, '/m/a.wav')
+      keepQueueRefused('104', true, '/m/b.wav')
+    })
+    expect(refused.result.current).toEqual([true, true])
+    act(() => applied({ tracks: 1, changes: 0, notices: [], written: [], cues: ['/m/a.wav'] }))
+    expect(refused.result.current).toEqual([false, true])
+    resetCueSession()
+  })
+
   it('tells main it listens only after subscribing to what lands, so the startup apply reaches the window', async () => {
     let listening = false
     const seen: boolean[] = []
