@@ -1,7 +1,7 @@
 import { type OtherAudioPiece, relocatedGrid, shiftAt } from './analysisShift'
 import { withCutFirstBeat } from './cueBeats'
 import { type CueFlow, type FlowPhrase, MIX_IN } from './cueFlows'
-import { nearestBeatMs } from './cueGrid'
+import { CUE_GRID_TOLERANCE, nearestBeatMs } from './cueGrid'
 import {
   ALL_SLOTS,
   type CueSlots,
@@ -584,6 +584,14 @@ export function carriedMs(
   )
 }
 
+// rekordbox refuses a cue before 0:00, and a track that starts on the kick has the first line of
+// a fit a hair before it. A cue the fit carries there is laid at 0:00, no further off its kick
+// than the strictest tolerance a DJ can pick; one carried further back is left before the start
+// for the judgement of the fit to set aside.
+const BEFORE_START_MS = Math.min(...CUE_GRID_TOLERANCE)
+
+const keptInTrack = (ms: number): number => (ms < 0 && ms >= -BEFORE_START_MS ? 0 : ms)
+
 // Where a cue on a beat of the draft's grid sits on the program's. Auto at twice the stored
 // tempo has a beat between every two of the program's, which no beat of it carries onto: it
 // sits halfway between where the beats either side of it carry.
@@ -663,7 +671,8 @@ function step(state: CueDraft, action: DraftAction, ctx: DraftContext): CueDraft
               c.ms,
               action.type === 'fit-grid' ? action.beats : undefined,
             )
-      return ms === c.ms ? c : { ...c, ms }
+      const kept = action.type === 'fit-grid' ? keptInTrack(ms) : ms
+      return kept === c.ms ? c : { ...c, ms: kept }
     })
     const keys = moved.filter((c, i) => c !== state.cues[i]).map((c) => c.key)
     const since = before ?? state
