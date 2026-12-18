@@ -24,14 +24,14 @@ Todo se lanza desde `apps/desktop`.
 |---|---|---|---|
 | Puerta | `npx vitest run src/scenarios/gridCueBench/gridCueBench.test.ts` | unos 20 s | Pasa las 31 recetas del núcleo y compara con la línea base. Imprime el tiempo de CPU que tardó. También corre dentro de `npm test`. |
 | Barrido | `npm run bench:sweep` | unos 40 min | Cada receta del núcleo a 5 tempos, 3 desplazamientos del primer golpe y 3 semillas, más las dos recetas largas, con tolerancias de 5, 10 y 20 ms. Imprime una tabla resumen por tolerancia y motor. No tiene línea base ni falla por cifras. |
-| Actualizar | `npm run bench:update` | unos 20 s | Imprime cada cifra que va a aceptar, agrupada por receta, y reescribe `src/scenarios/gridCueBench/baseline.json` y, si está el motor privado, `brain/bench-baseline.json`. Se niega a escribir sin `SURCO_BENCH_ACCEPT=1` si se mueve algo más que una receta o una cifra nueva (ver Regla para actualizar). |
+| Actualizar | `npm run bench:update` | unos 20 s | Imprime cada cifra que va a aceptar, agrupada por receta, y reescribe `src/scenarios/gridCueBench/baseline.json` y, si está el motor privado, `brain/baselines/<rama>.json`, el de la rama en la que estás. Se niega a escribir sin `SURCO_BENCH_ACCEPT=1` si se mueve algo más que una receta o una cifra nueva (ver Regla para actualizar). |
 
 Sin la carpeta `brain` la puerta pasa igual. Las dos pruebas del motor privado se saltan y el resto no depende de él.
 
 La puerta tiene siete pruebas.
 
 - `holds every figure the baseline has` compara la pasada del motor público con `baseline.json`.
-- `holds the private engine's figures when it is there` hace lo mismo con `brain/bench-baseline.json`.
+- `holds the private engine's figures when it is there` hace lo mismo con `brain/baselines/<rama>.json`, o con `brain/baselines/main.json` si la rama no tiene el suyo.
 - `explains every miss with a known gap and marks no gap that is gone` exige que toda receta que no cumple lo que espera lleve su marca de fallo conocido y que ninguna marca sobre.
 - `explains every miss of the private engine in its own file` hace lo mismo con `brain/bench-gaps.json`.
 - `gives the same figures twice` vuelve a pasar tres recetas y exige cifras idénticas.
@@ -98,7 +98,7 @@ El resumen de cada motor se calcula sobre `zones-batch` y sobre la pasada de ref
 | `cuesInSilence`, `cuesExtra` | Cues en silencio y de sobra. | 1 y 2 |
 | `perfectTracks` | Pistas con todos sus cues perfectos. | 8 |
 
-Las cifras del motor privado viven en `brain/bench-baseline.json` y no se copian aquí.
+Las cifras del motor privado viven en `brain/baselines/` y no se copian aquí. Hay un fichero por rama porque todos los worktrees comparten el mismo `brain`: así, lo que un hilo acepta en su rama no rompe el test de main ni el de otro hilo. Al mergear en main una rama que aceptó cifras propias, se copia su fichero encima de `main.json`; si no se copia, el test de main falla y su mensaje lo recuerda.
 
 ## Cuándo una receta cumple lo que espera
 

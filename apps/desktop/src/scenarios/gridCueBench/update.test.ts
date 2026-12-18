@@ -1,4 +1,5 @@
-import { existsSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { describe, it } from 'vitest'
 import {
   baselineJson,
@@ -24,7 +25,7 @@ describe.skipIf(process.env.SURCO_BENCH_UPDATE !== '1')('bench baseline', () => 
     const held: string[] = []
     for (const run of runs) {
       const path = baselinePath(run.engine)
-      if (!existsSync(path)) continue
+      if (!existsSync(path) && !existsSync(baselinePath(run.engine, undefined, 'main'))) continue
       const drifts = compareToBaseline(run, readBaseline(run.engine), CORE_RECIPES)
       // console.log does not reach the terminal in this suite; stdout does.
       process.stdout.write(`${run.engine}: ${drifts.length} drifts\n${driftsByRecipe(drifts)}\n`)
@@ -40,6 +41,9 @@ describe.skipIf(process.env.SURCO_BENCH_UPDATE !== '1')('bench baseline', () => 
           ...held,
         ].join('\n'),
       )
-    for (const run of runs) writeFileSync(baselinePath(run.engine), baselineJson(run))
+    for (const run of runs) {
+      mkdirSync(dirname(baselinePath(run.engine)), { recursive: true })
+      writeFileSync(baselinePath(run.engine), baselineJson(run))
+    }
   }, 600_000)
 })

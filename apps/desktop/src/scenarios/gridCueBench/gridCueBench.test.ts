@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import {
   type BenchRun,
+  branchFiguresBeside,
   compareToBaseline,
   driftMessage,
   gapProblems,
@@ -32,7 +33,8 @@ const runOf = (engine: BenchEngine['name']): BenchRun => {
 
 function holdsBaseline(engine: BenchEngine['name']): void {
   const drifts = compareToBaseline(runOf(engine), readBaseline(engine), CORE_RECIPES)
-  expect(drifts, driftMessage(drifts)).toEqual([])
+  const beside = engine === 'brain' ? branchFiguresBeside() : ''
+  expect(drifts, [driftMessage(drifts), beside].filter(Boolean).join('\n')).toEqual([])
 }
 
 beforeAll(async () => {

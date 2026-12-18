@@ -1,10 +1,12 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import {
   type BenchRun,
   baselineJson,
+  baselinePath,
+  branchFiguresBeside,
   compareToBaseline,
   driftMessage,
   driftsByRecipe,
@@ -462,13 +464,44 @@ describe('reading the committed files', () => {
   afterAll(() => rmSync(root, { recursive: true, force: true }))
 
   it("names the update script when the private engine's baseline is not there", () => {
-    expect(() => readBaseline('brain', root)).toThrow(/npm run bench:update/)
+    expect(() => readBaseline('brain', root, 'main')).toThrow(/npm run bench:update/)
   })
 
   it('names the update script, the path and the shape when the gaps file is not there', () => {
     expect(() => readPrivateGaps(root)).toThrow(/npm run bench:update/)
     expect(() => readPrivateGaps(root)).toThrow(join(root, 'brain', 'bench-gaps.json'))
     expect(() => readPrivateGaps(root)).toThrow(/recipe id/)
+  })
+})
+
+// The private engine is one checkout shared by every worktree, so its figures are kept per
+// branch: a thread that accepts new figures on its branch leaves main's and every other
+// thread's as they were, and a branch that accepted none reads main's.
+describe("the private engine's figures per branch", () => {
+  const root = mkdtempSync(join(tmpdir(), 'bench-branches-'))
+  const baselines = join(root, 'brain', 'baselines')
+  mkdirSync(baselines, { recursive: true })
+  afterAll(() => rmSync(root, { recursive: true, force: true }))
+  const figures = (engine: string) => JSON.stringify({ engine, recipes: [], summary: {} })
+  writeFileSync(join(baselines, 'main.json'), figures('main'))
+  writeFileSync(join(baselines, 'auto-ui-flujos.json'), figures('branch'))
+
+  it('writes a branch to its own file, a slash in its name kept out of the path', () => {
+    expect(baselinePath('brain', root, 'auto-ui-flujos')).toBe(
+      join(baselines, 'auto-ui-flujos.json'),
+    )
+    expect(baselinePath('brain', root, 'fix/grid')).toBe(join(baselines, 'fix-grid.json'))
+  })
+
+  it("reads a branch's own figures, and main's for a branch that accepted none", () => {
+    expect(readBaseline('brain', root, 'auto-ui-flujos').engine).toBe('branch')
+    expect(readBaseline('brain', root, 'zonas-sin-salto').engine).toBe('main')
+  })
+
+  it('names on main the branches whose figures it may have merged, and on a branch none', () => {
+    expect(branchFiguresBeside(root, 'main')).toMatch(/auto-ui-flujos\.json/)
+    expect(branchFiguresBeside(root, 'main')).toMatch(/main\.json/)
+    expect(branchFiguresBeside(root, 'auto-ui-flujos')).toBe('')
   })
 })
 
