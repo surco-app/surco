@@ -993,6 +993,36 @@ describe('Auto judging the fit before it touches the grid', () => {
     },
   )
 
+  // A press that answers a cue would move, or another tempo, laid nothing: the next press on
+  // that grid asks the same and answers the same, so the light that asked for it goes out, as
+  // after «No mejora». Moving the grid asks again.
+  it.each([
+    ['cueJump', { bpm: 120.6, firstMs: 0 }, [{ id: 'c1', ms: 300000, kind: 1, color: 0 }]],
+    ['tempo', { bpm: 160, firstMs: 46 }, []],
+  ] as const)(
+    'stops asking for a press once a press said %s on this grid, and asks again once the grid moves',
+    async (kind, fit, cues) => {
+      const { gridAudit } = setup(fit, { ...READ, cues: [...cues] })
+      gridAudit.mockImplementation(async (_id, beats) => auditHeard(LATE, beats))
+      await ready()
+      await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+      const box = screen.getByTestId('cues-fit-grid-slot').className
+      const button = fitButton().className
+      fireEvent.click(fitButton())
+      await waitFor(() => expect(toldBy('cues-fit-grid')).toBe(kind))
+      expect(fitButton()).not.toHaveAttribute('data-needs-fix')
+      expect(screen.getByTestId('cues-fit-grid-slot').className).toBe(box)
+      expect(fitButton().className).toBe(button)
+      fireEvent.click(screen.getByTestId('section-maximize'))
+      await waitFor(() => expect(screen.getByTestId('cues-grid-auto')).toBeEnabled())
+      expect(screen.getByTestId('cues-grid-auto')).not.toHaveAttribute('data-needs-fix')
+      fireEvent.click(screen.getByTestId('cues-grid-right'))
+      await waitFor(() =>
+        expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('data-needs-fix', 'true'),
+      )
+    },
+  )
+
   it('leaves the grid as it is when the fit would move a cue off its beat, and says how far', async () => {
     const { save } = setup(
       { bpm: 120.6, firstMs: 0 },

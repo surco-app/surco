@@ -2310,11 +2310,12 @@ function Editing({
       ? autoSaid.result
       : null
   // A press on this very grid already said a press does nothing here, so the light that asks for
-  // one would promise what the next press cannot keep. Another grid is another question.
+  // one would promise what the next press cannot keep. Another grid is another question. A split
+  // is not one of these: Accept tells it of the grid as it was, and a press of Cuadrar lays it.
   const pressedForNothing =
     said?.kind === 'fine' ||
     said?.kind === 'unmeasured' ||
-    (said?.kind === 'review' && said.reason.kind === 'noBetter')
+    (said?.kind === 'review' && said.reason.kind !== 'split')
   const litForAuto = asksForAuto && !pressedForNothing
   const saveFailedSays =
     saveFailed || saveRefused || refusedKept ? tr(copyOf(cue.contentId).saveFailed) : null
