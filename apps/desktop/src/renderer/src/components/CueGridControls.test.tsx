@@ -64,7 +64,7 @@ describe('CueGridControls', () => {
   // Without ×2 and ×½ the whole deck line needs 1,221 px (Japanese), measured in the app with
   // the grid offsets shown. No part of it changes width with its state, so that is also its
   // widest. Folded at 1,216, the clear-all button stuck 4.5 px out past the wave in windows of
-  // 1,289 to 1,293 px. The line is 73 px narrower than the window. Cuadrar at its most compact
+  // 1,289 to 1,293 px. The line is 73 px narrower than the window. Cuadrar
   // takes up to 54 px more than Auto did in Japanese (German's word on that line), and the line keeps 14 px to spare,
   // so a 1,362 px window (DECK_LINE.fineFold).
   it('folds the fine tools only when the deck line is narrower than the tools need', () => {
@@ -73,11 +73,9 @@ describe('CueGridControls', () => {
     expect(screen.getByTestId('cues-grid-fine-panel')).toHaveClass('min-[1362px]:flex')
   })
 
-  // The fine tools never give way to Cuadrar's words: the words do. Where the line has no room
-  // for the button's 192 px it keeps only the state's icon beside its word, by the window's width
-  // and never by what it says, and the words come back wherever there is room, with the fine
-  // tools folded or beside them.
-  it('keeps only the state’s icon and the word where the deck line has no room for the words', () => {
+  // Cuadrar is never wider than its icon and its word, whatever the window: the fine tools fold
+  // by the window's width and the button never takes room from them, nor writes the state.
+  it('keeps Cuadrar to its icon and its word in every window', () => {
     setup({
       view: gridResultView(i18n.t, 'es', '201', {
         result: { kind: 'fine' },
@@ -88,16 +86,10 @@ describe('CueGridControls', () => {
         off: null,
       }),
     })
-    expect(screen.getByTestId('cues-grid-auto')).toHaveClass(
-      'min-[1270px]:max-[1362px]:w-[192px]',
-      'min-[1530px]:w-[192px]',
-    )
-    const words = screen.getByTestId('cues-grid-auto-slot-words')
-    expect(words).toHaveClass('hidden', 'min-[1270px]:max-[1362px]:inline', 'min-[1530px]:inline')
+    expect(screen.getByTestId('cues-grid-auto').className).not.toMatch(/w-\[/)
+    expect(screen.queryByTestId('cues-grid-auto-slot-words')).toBeNull()
     expect(screen.getByTestId('cues-grid-auto-slot-icon')).not.toHaveClass('hidden')
-    // Compact: the word comes back exactly where the words go, and goes with them.
-    const label = screen.getByTestId('cues-grid-auto-label')
-    expect(label).toHaveClass('min-[1270px]:max-[1362px]:hidden', 'min-[1530px]:hidden')
+    expect(screen.getByTestId('cues-grid-auto-label').className).not.toContain('min-[')
   })
 
   // A container query on the deck line made Chromium stop drawing its controls when a notice

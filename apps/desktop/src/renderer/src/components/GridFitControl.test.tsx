@@ -80,38 +80,34 @@ describe('GridFitControl', () => {
     expect(boxes.size).toBe(1)
     const [box] = boxes
     expect(box).toContain(folded ? 'h-6' : 'h-7')
-    expect(box).toContain('w-[192px]')
+    expect(box).not.toMatch(/w-\[/)
   })
 
-  // One control says it all: the state sits inside the button, never in a slot beside it, so
-  // the line keeps the room the slot took. Rest and a grid off the beats ask for the press and
-  // name it; anything else tells what happened, and the button is still named Cuadrar.
+  // The state is told by the icon's tone beside the word and by the tooltip, never by words in
+  // the button: the same compact button in every width, so a state never changes what the DJ reads.
   it.each(STATES)(
-    'tells %s inside the button, named Cuadrar and described by the whole sentence',
+    'shows %s as the icon’s tone beside the word Cuadrar, named Cuadrar and described by the whole sentence',
     (kind, at, over) => {
       const { view } = show(at, false, over)
       const button = screen.getByTestId('fit')
-      // Voice control finds the button by its word; the sentence is its description.
       expect(button).toHaveAccessibleName('Cuadrar')
       expect(button).toHaveAccessibleDescription(view.sentence)
       const slot = screen.getByTestId('fit-slot')
       expect(button).toContainElement(slot)
       expect(slot).toHaveAttribute('data-kind', kind)
-      const asks = kind === 'idle' || kind === 'off' || kind === 'offTempo'
-      expect(screen.getByTestId('fit-label')).toHaveClass(asks ? 'inline' : 'min-[1530px]:hidden')
-      if (kind === 'idle') {
-        expect(screen.queryByTestId('fit-slot-words')).toBeNull()
-        return
-      }
-      expect(screen.getByTestId('fit-slot-words')).toHaveTextContent(view.words)
-      expect(screen.getByTestId('fit-slot')).toHaveAttribute('data-tone', view.tone)
+      expect(slot).toHaveAttribute('data-tone', view.tone)
+      const label = screen.getByTestId('fit-label')
+      expect(label).not.toHaveClass('hidden')
+      expect(label.className).not.toContain('min-[')
+      expect(screen.queryByTestId('fit-slot-words')).toBeNull()
     },
   )
 
   // A grid off the beats asks for the press and says by how much in the same button.
-  it('asks to align a grid off the beats with the figure beside the word', () => {
+  it('asks to align a grid off the beats with the bars beside the word', () => {
     show({ off: 18 }, false, { lit: true })
-    expect(screen.getByTestId('fit')).toHaveTextContent(/^Cuadrar18 ms$/)
+    expect(screen.getByTestId('fit')).toHaveTextContent(/^Cuadrar$/)
+    expect(screen.getByTestId('fit-slot-icon')).toHaveAttribute('data-icon', 'grid')
   })
 
   // The verdict stays on screen under the pointer that pressed; only a pointer that comes to the
@@ -144,7 +140,7 @@ describe('GridFitControl', () => {
     fireEvent.pointerLeave(button)
     fireEvent.pointerEnter(button)
     expect(screen.getByTestId('fit-slot')).toHaveAttribute('data-kind', 'idle')
-    expect(screen.getByTestId('fit-label')).toHaveClass('inline')
+    expect(screen.getByTestId('fit-slot-icon')).toHaveAttribute('data-icon', 'grid')
     fireEvent.pointerLeave(button)
     expect(screen.getByTestId('fit-slot')).toHaveAttribute('data-kind', 'on')
   })
@@ -158,7 +154,7 @@ describe('GridFitControl', () => {
     expect(screen.getByTestId('fit-label')).not.toHaveClass('opacity-40')
     fireEvent.click(button)
     expect(onPress).not.toHaveBeenCalled()
-    expect(screen.getByTestId('fit-slot-words')).toHaveTextContent('Midiendo')
+    expect(screen.getByTestId('fit-slot-icon')).toHaveAttribute('data-icon', 'working')
   })
 
   // The bars breathe as the old working dot did; reduced motion stills them (.auto-working).
@@ -168,14 +164,14 @@ describe('GridFitControl', () => {
   })
 
   // Other audio: the button stays where it is, its word dimmed, and says why.
-  it('stays visible but dimmed on other audio, with the slot saying so', () => {
+  it('stays visible but dimmed on other audio, with the icon saying so', () => {
     show({ otherAudio: true }, true, { disabled: true })
     expect(screen.getByTestId('fit')).toBeDisabled()
     expect(screen.getByTestId('fit')).not.toHaveAttribute('aria-busy')
-    expect(screen.getByTestId('fit-slot-words')).toHaveTextContent('Otro audio')
-    // Only the word dims: the reason is what the DJ reads, so it keeps its own tone.
+    expect(screen.getByTestId('fit-slot-icon')).toHaveAttribute('data-icon', 'other')
+    expect(screen.getByTestId('fit-slot')).toHaveAttribute('data-tone', 'warn')
     expect(screen.getByTestId('fit-label')).toHaveClass('opacity-40')
-    expect(screen.getByTestId('fit-slot-words')).not.toHaveClass('opacity-40')
+    expect(screen.getByTestId('fit-slot-icon')).not.toHaveClass('opacity-40')
     expect(screen.getByTestId('fit')).not.toHaveClass(
       '[&:disabled:not([aria-busy=true])]:opacity-40',
     )
@@ -245,7 +241,6 @@ describe('GridFitControl', () => {
     show({ measuring: true }, true, { lit: true, busy: true })
     expect(screen.getByTestId('fit')).toHaveAttribute('data-needs-fix', 'true')
     expect(screen.getByTestId('fit-slot-icon')).not.toHaveClass('text-fg-faint')
-    expect(screen.getByTestId('fit-slot-words')).not.toHaveClass('text-fg-faint')
   })
 
   // Lit means off the beats. A verdict that the grid is already on them stands against that, so

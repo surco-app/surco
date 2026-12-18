@@ -168,17 +168,15 @@ describe('Ajustar rejilla in the folded section', () => {
     expect(fitButton()).toHaveTextContent('Align')
   })
 
-  // The folded header keeps the lines main gave it: the button's words show only where the flow,
-  // Auto marcar and Cuadrar with its words all fit on the title's line, read from the header's
-  // own width, and the state's icon beside the word holds its place elsewhere.
-  it('keeps only the state’s icon and the word where the folded header has no room for the words', async () => {
+  // The folded header keeps the lines main gave it: Cuadrar is its icon and its word at every
+  // width, so the header never takes a line that main's did not.
+  it('keeps Cuadrar to the state’s icon and the word in the folded header', async () => {
     setup(LATE)
     await ready()
     expect(screen.getByTestId('cues-header-room')).toHaveClass('@container')
     expect(screen.getByTestId('cues-header-room')).toContainElement(fitButton())
-    expect(fitButton()).toHaveClass('@[734px]:w-[192px]')
-    await waitFor(() => expect(screen.getByTestId('cues-fit-grid-slot-words')).toBeInTheDocument())
-    expect(screen.getByTestId('cues-fit-grid-slot-words')).toHaveClass('hidden', '@[734px]:inline')
+    expect(fitButton().className).not.toMatch(/w-\[/)
+    expect(screen.queryByTestId('cues-fit-grid-slot-words')).toBeNull()
     expect(screen.getByTestId('cues-fit-grid-slot-icon')).not.toHaveClass('hidden')
   })
 
@@ -309,7 +307,7 @@ describe('Ajustar rejilla in the folded section', () => {
       await waitFor(() => expect(fitButton()).toBeEnabled())
       await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
       expect(toldBy('cues-fit-grid')).toBe('offTempo')
-      expect(screen.getByTestId('cues-fit-grid-slot-words')).toHaveTextContent('Other tempo')
+      expect(screen.getByTestId('cues-fit-grid-slot')).toHaveAttribute('data-kind', 'offTempo')
       expect(fitButton()).toHaveAccessibleDescription("The grid's BPM doesn't match the audio")
     } finally {
       if (real) vi.mocked(checkOfAudit).mockImplementation(real)
@@ -321,7 +319,7 @@ describe('Ajustar rejilla in the folded section', () => {
     await ready()
     await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
     expect(toldBy('cues-fit-grid')).toBe('off')
-    expect(screen.getByTestId('cues-fit-grid-slot-words')).toHaveTextContent(/46 ms/)
+    expect(screen.getByTestId('cues-fit-grid-slot-icon')).toHaveAttribute('data-icon', 'grid')
   })
 
   // Auto leaves a grid alone when the tempo Surco hears has nothing to do with it. The button
@@ -486,9 +484,7 @@ describe('Auto saving the grid it fitted', () => {
     await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeEnabled())
     await new Promise((r) => setTimeout(r, 50))
     expect(toldBy('cues-fit-grid')).toBe('adjusted')
-    expect(screen.getByTestId('cues-fit-grid-slot-words')).toHaveTextContent(
-      /^Aligned, \d+ → \d+ ms$/,
-    )
+    expect(screen.getByTestId('cues-fit-grid-slot-icon')).toHaveAttribute('data-icon', 'check')
     expect(fitButton()).toHaveAccessibleDescription(/^Grid aligned\. It was \d+ ms off the beats/)
   })
 

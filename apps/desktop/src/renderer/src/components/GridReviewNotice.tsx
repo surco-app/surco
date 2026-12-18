@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next'
 import type { GridReviewEntry } from '../../../shared/gridReview'
 import { gridAsideReason } from '../lib/gridAsideReason'
 import { ACTION } from './GridBatchBlock'
-import { SLOT_ROOM } from './GridFitControl'
 import { GridReviewPill } from './GridReviewPill'
 
 // What Surco did to this track's grid with nobody watching, on the track itself: the pill
@@ -13,8 +12,6 @@ export function GridReviewNotice({
   entry,
   busy,
   notBack,
-  told = false,
-  folded = false,
   canGoBack,
   onBack,
   onDone,
@@ -22,9 +19,6 @@ export function GridReviewNotice({
   entry: Pick<GridReviewEntry, 'contentId' | 'at' | 'state'>
   busy: boolean
   notBack: boolean
-  // Cuadrar's slot tells this reason too, so the notice keeps only what the slot does not say.
-  told?: boolean
-  folded?: boolean
   // A grid Surco saved goes back from here even when the notice tells another reason.
   canGoBack?: boolean
   onBack: () => void
@@ -55,11 +49,6 @@ export function GridReviewNotice({
   // pill and line do not fit side by side the line goes under the pill, whole. The width is the
   // panel's, so the notice keeps one height on a track whatever happens there.
   const wraps = !reviewable
-  // Where the slot says it in words. Where the slot keeps only its icon, the notice still does.
-  const saidBeside = told ? SLOT_ROOM[folded ? 'folded' : 'full'].told : ''
-  // Other audio's pill only names it, and the slot does that; the line is what mends it. Any
-  // other line is the reason the slot tells, and the pill stays to name what Reviewed answers.
-  const otherAudio = !reviewable
   return (
     <div
       data-testid="grid-review-notice"
@@ -70,7 +59,7 @@ export function GridReviewNotice({
         wraps ? 'min-h-7 flex-wrap gap-x-2 gap-y-0.5 py-1' : 'h-7 gap-2'
       } ${adjusted ? 'bg-[var(--color-good)]/10' : 'bg-[var(--color-warn)]/10'}`}
     >
-      <GridReviewPill state={state} className={otherAudio ? saidBeside : ''} />
+      <GridReviewPill state={state} />
       {notBack ? (
         <span data-testid="grid-review-not-back" className="min-w-0 truncate text-warn">
           {tr('editor.cues.gridBatch.notBack', { count: 1 })}
@@ -78,9 +67,7 @@ export function GridReviewNotice({
       ) : (
         <span
           data-testid="grid-review-line"
-          className={`min-w-0 text-fg ${wraps ? 'whitespace-normal' : 'truncate'} ${
-            otherAudio || adjusted ? '' : saidBeside
-          }`}
+          className={`min-w-0 text-fg ${wraps ? 'whitespace-normal' : 'truncate'}`}
         >
           {line}
         </span>

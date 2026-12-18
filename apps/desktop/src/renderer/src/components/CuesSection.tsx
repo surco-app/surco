@@ -193,7 +193,6 @@ import {
   storesTheSame,
   worstMsOf,
 } from '../lib/gridAdjust'
-import { gridAsideReason } from '../lib/gridAsideReason'
 import { auditCheckOf } from '../lib/gridAuditCheck'
 import { gridRefIn } from '../lib/gridCollection'
 import { nextGridGesture, pendingShiftMs, springStep } from '../lib/gridDrag'
@@ -2611,10 +2610,6 @@ function Editing({
     setSaveFailed(put === null || put.failed)
     setGridNotBack(put !== null && put.skipped.length > 0)
   }
-  // What Cuadrar's slot says in this layout, so the notice leaves out what it would say again.
-  const slotSays = gridViewWhile(
-    maximized ? measuringFit || judgingShown : fitPending || measuringFit || judgingShown,
-  ).sentence
   // The analysis is of this recording but sits a few frames off the file, edited since. The DJ
   // keeps editing and saving by ear; the notice says by how much and offers to relocate. The
   // measure decodes the file, so it is asked only of such a track, once per file and analysis.
@@ -2691,8 +2686,6 @@ function Editing({
       entry={{ contentId: cue.contentId, at: 0, state: OTHER_AUDIO_ASIDE }}
       busy={saving}
       notBack={gridNotBack}
-      told
-      folded={!maximized}
       canGoBack={otherAudioBack !== undefined}
       onBack={() => {
         focusEditor()
@@ -2706,13 +2699,6 @@ function Editing({
         entry={gridReview}
         busy={saving}
         notBack={gridNotBack}
-        // The slot's sentence for a press's verdict is this line for the same reason, so they
-        // match only with the same figures too: a newer figure beside it leaves the batch's own.
-        told={
-          gridReview.state.kind === 'aside' &&
-          gridAsideReason(tr, i18n.language, cue.contentId, gridReview.state.reason) === slotSays
-        }
-        folded={!maximized}
         onBack={() => {
           focusEditor()
           void putReviewedGridBack()
@@ -3714,8 +3700,7 @@ function Editing({
       ) : (
         <>
           <div data-testid="cues-bars-layer" {...handoff}>
-            {/* Its own width tells where Cuadrar's slot has room for its words (SLOT_ROOM). */}
-            {gridNotice && <div className="@container mb-2">{gridNotice}</div>}
+            {gridNotice && <div className="mb-2">{gridNotice}</div>}
             {offGridBar}
           </div>
           {/* The skeleton already draws this surface and its divider, so on arrival they stay
@@ -4481,9 +4466,9 @@ export function CuesSection({
       }
       ref={sectionRef}
     >
-      {/* The header's own width decides whether Cuadrar's slot has room for its words
-          (SLOT_ROOM): the folded editor is as wide as the panel the DJ left it. A box of its
-          own, so the section's menus and bars stay out of the query's containment. */}
+      {/* The header's own width decides where the flow picker and Auto marcar share a row
+          (flowPickerRoom): the folded editor is as wide as the panel the DJ left it. A box of
+          its own, so the section's menus and bars stay out of the query's containment. */}
       {!full && (
         <div data-testid="cues-header-room" className="@container">
           <SectionHeader
