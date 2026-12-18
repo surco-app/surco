@@ -4284,7 +4284,9 @@
     "quitAnyway": "Sair mesmo assim",
     "keepConverting": "Continuar convertendo",
     "keepExporting": "Continuar exportando",
-    "playingTitle": "Tocando agora",
+    "playingTitle": "Sair do Surco?",
+    "playingOne": "{{title}} vai parar de tocar.",
+    "playingDecks": "Os dois decks vão parar de tocar.",
     "quit": "Sair",
     "keepListening": "Continuar ouvindo",
     "saveFailed": "Não foi possível salvar. Os cues continuam sem salvar"

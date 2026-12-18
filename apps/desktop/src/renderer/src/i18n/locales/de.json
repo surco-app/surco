@@ -4284,7 +4284,9 @@
     "quitAnyway": "Trotzdem beenden",
     "keepConverting": "Weiter konvertieren",
     "keepExporting": "Weiter exportieren",
-    "playingTitle": "Wiedergabe läuft",
+    "playingTitle": "Surco beenden?",
+    "playingOne": "{{title}} hört auf zu spielen.",
+    "playingDecks": "Beide Decks hören auf zu spielen.",
     "quit": "Beenden",
     "keepListening": "Weiterhören",
     "saveFailed": "Speichern fehlgeschlagen. Die Cues sind weiterhin nicht gespeichert"

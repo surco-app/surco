@@ -5494,6 +5494,14 @@ export default function App(): React.JSX.Element {
   const decksHidden = playerMode && !inPlayer
   const decksSounding = mix.a.playing || mix.b.playing
   usePlaybackSounding(audioRef, decksSounding)
+  const quitNowPlaying = useStableCallback((): string[] => {
+    const list =
+      playerTrack && audioRef.current?.paused === false ? [rowDisplay(playerTrack).title] : []
+    const decks = [mix.a, mix.b].flatMap((deck) =>
+      deck.playing && deck.track ? [deck.track.title] : [],
+    )
+    return [...list, ...decks]
+  })
   useEffect(() => {
     if (decksHidden && decksSounding) stopDecksRef.current()
   }, [decksHidden, decksSounding])
@@ -8408,7 +8416,7 @@ export default function App(): React.JSX.Element {
                 )}
               </ModalExit>
             </Suspense>
-            <QuitConfirm trackOf={quitTrackOf} />
+            <QuitConfirm trackOf={quitTrackOf} nowPlaying={quitNowPlaying} />
             {/* After every other dialog, so a close question raised by one of them sits on top. */}
             <DjCloseConfirm />
             {confettiBurst > 0 && <Confetti key={confettiBurst} />}

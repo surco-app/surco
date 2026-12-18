@@ -4284,7 +4284,9 @@
     "quitAnyway": "Quitter quand même",
     "keepConverting": "Continuer la conversion",
     "keepExporting": "Continuer l’export",
-    "playingTitle": "Lecture en cours",
+    "playingTitle": "Quitter Surco ?",
+    "playingOne": "{{title}} s’arrêtera.",
+    "playingDecks": "Les deux decks s’arrêteront.",
     "quit": "Quitter",
     "keepListening": "Continuer l’écoute",
     "saveFailed": "Impossible d’enregistrer. Les cues ne sont toujours pas enregistrés"

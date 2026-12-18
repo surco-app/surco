@@ -4284,7 +4284,9 @@
     "quitAnyway": "Esci comunque",
     "keepConverting": "Continua a convertire",
     "keepExporting": "Continua a esportare",
-    "playingTitle": "In riproduzione",
+    "playingTitle": "Uscire da Surco?",
+    "playingOne": "{{title}} smetterà di suonare.",
+    "playingDecks": "Entrambi i deck smetteranno di suonare.",
     "quit": "Esci",
     "keepListening": "Continua ad ascoltare",
     "saveFailed": "Impossibile salvare. I cue restano non salvati"

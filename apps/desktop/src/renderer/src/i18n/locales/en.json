@@ -4284,7 +4284,9 @@
     "quitAnyway": "Quit anyway",
     "keepConverting": "Keep converting",
     "keepExporting": "Keep exporting",
-    "playingTitle": "Now playing",
+    "playingTitle": "Quit Surco?",
+    "playingOne": "{{title}} will stop playing.",
+    "playingDecks": "Both decks will stop playing.",
     "quit": "Quit",
     "keepListening": "Keep listening",
     "saveFailed": "Could not save. The cues are still not saved"

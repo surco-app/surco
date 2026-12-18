@@ -54,6 +54,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  sounding = []
   cleanup()
   resetCueSession()
 })
@@ -72,10 +73,12 @@ function unsaved(path: string, label = path): void {
   })
 }
 
+let sounding: string[] = []
+
 function mount(client = new QueryClient()) {
   return render(
     <QueryClientProvider client={client}>
-      <QuitConfirm trackOf={(path) => LIBRARY[path]} />
+      <QuitConfirm trackOf={(path) => LIBRARY[path]} nowPlaying={() => sounding} />
     </QueryClientProvider>,
   )
 }
@@ -432,13 +435,28 @@ describe('QuitConfirm', () => {
   // is at stake, so the dialog says just that, and a reflex Enter keeps it playing.
   it('asks to quit or keep listening while music plays', () => {
     askNow({ playing: true })
-    expect(screen.getByRole('heading')).toHaveTextContent('Now playing')
+    expect(screen.getByRole('heading')).toHaveTextContent('Quit Surco?')
     expect(screen.getByTestId('quit-discard')).toHaveTextContent('Quit')
     expect(screen.getByTestId('quit-cancel')).toHaveTextContent('Keep listening')
     expect(screen.getByTestId('quit-cancel')).toHaveFocus()
     expect(screen.queryByTestId('quit-save')).not.toBeInTheDocument()
     fireEvent.click(screen.getByTestId('quit-cancel'))
     expect(answer).toHaveBeenCalledWith(4, false)
+  })
+
+  // The question says what stops, so the DJ answers knowing which track the room loses.
+  it('names the track that stops playing', () => {
+    sounding = ['Strings of Life']
+    askNow({ playing: true })
+    expect(screen.getByTestId('quit-playing')).toHaveTextContent(
+      'Strings of Life will stop playing.',
+    )
+  })
+
+  it('says both decks stop when both are playing', () => {
+    sounding = ['Strings of Life', 'Spastik']
+    askNow({ playing: true })
+    expect(screen.getByTestId('quit-playing')).toHaveTextContent('Both decks will stop playing.')
   })
 
   it('quits when the DJ chooses to stop the music', () => {
