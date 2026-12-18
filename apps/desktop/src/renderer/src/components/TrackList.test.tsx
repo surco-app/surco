@@ -2336,6 +2336,19 @@ describe('TrackList in columns', () => {
       expect(classPx(COVER_SIZE.row, 'h', false)).toBe(22)
     })
 
+    // The play button stands over the cover on hover: a larger one stuck out of the cover
+    // and out of the 26 px row.
+    it('sizes the hover play over a player row as its cover', () => {
+      renderList([track({ id: 'a' })], null, [], {
+        player: true,
+        columns: true,
+        density: 'compact',
+        playerColumns: { shown: shownColumns(undefined), widths: {} },
+      })
+      const play = screen.getByTestId('track-play')
+      expect(classPx(play.className, 'h', true)).toBe(classPx(COVER_SIZE.row, 'h', true))
+    })
+
     it('draws the loading rows of the player as tall as its real rows under Compact', () => {
       render(
         <TrackListSkeleton

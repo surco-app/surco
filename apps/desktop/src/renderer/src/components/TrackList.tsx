@@ -1852,7 +1852,7 @@ const TrackRow = memo(function TrackRow({
             // overlay to a render surface even at opacity-0, and dozens of backdrop-filter
             // layers inside the scroller are a known compositor jank source. A slightly
             // denser plain fill keeps the glyph readable over any cover.
-            className={`absolute top-1/2 ${columns ? 'left-[3.125rem]' : 'left-2.5'} flex ${showWaves ? 'h-16 w-16 compact:h-12 compact:w-12' : columns ? 'h-7 w-7' : 'h-10 w-10 compact:h-8 compact:w-8'} -translate-y-1/2 items-center justify-center rounded-md bg-scrim/65 text-on-scrim opacity-0 transition-[opacity,scale] motion-safe:active:scale-[0.97] pointer-events-none hover:bg-scrim/75 group-hover:pointer-events-auto group-hover:opacity-100`}
+            className={`absolute top-1/2 ${columns ? 'left-[3.125rem]' : 'left-2.5'} flex ${showWaves ? 'h-16 w-16 compact:h-12 compact:w-12' : columns ? COVER_SIZE.row : 'h-10 w-10 compact:h-8 compact:w-8'} -translate-y-1/2 items-center justify-center rounded-md bg-scrim/65 text-on-scrim opacity-0 transition-[opacity,scale] motion-safe:active:scale-[0.97] pointer-events-none hover:bg-scrim/75 group-hover:pointer-events-auto group-hover:opacity-100`}
           >
             <Play
               className={`${columns ? 'h-3.5 w-3.5' : 'h-5 w-5'} fill-current`}
