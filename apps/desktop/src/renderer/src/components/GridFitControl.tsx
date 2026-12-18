@@ -119,8 +119,8 @@ function Glyph({
 }
 
 // Cuadrar is always its compact form: the state's icon, in its tone, beside its word, in every
-// width and in both editors. The state's words stay in the tooltip and the description; written
-// in the button they made it 192 px wide wherever there was room, and the DJ found it ugly.
+// width and in both editors. The state's words stay in the tooltip and the description: written
+// in the button they made it 192 px wide wherever there was room.
 //
 // Full screen reads the window, as the deck line's fine tools do (CueGridControls). The deck
 // line is 1,221 px in Japanese, its widest, measured in the app with Auto and the fine tools in
@@ -206,8 +206,7 @@ export function GridFitControl({
           data-kind={kind}
           data-tone={view.tone}
           aria-hidden="true"
-          // 8 px, the gap the slot's icon kept from the word when it sat beside the button, so
-          // the button is as wide as the two were and the header's lines stay as measured.
+          // 8 px between the icon and the word, the width the header's lines were measured with.
           className="flex items-center gap-2"
         >
           <Glyph icon={icon} testid={`${testid}-slot-icon`} className={tone} />

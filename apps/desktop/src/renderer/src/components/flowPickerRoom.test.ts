@@ -20,9 +20,9 @@ import {
 
 // The folded header's line in each language: Auto marcar's and Cuadrar's words in the system
 // font at 12 px semibold as Chromium measures them, the longest shipped flow name at 12 px
-// regular as the picker draws it, the rest from the classes. A word that
-// changes in a language is measured again before this passes. The help and maximize take 64 px
-// off the right of the header; the title and its gap 62 when the controls share its line.
+// regular as the picker draws it, the rest from the classes. A word that changes in a language
+// is measured again before this passes. The help and maximize take 64 px off the right of the
+// header.
 const WORDS = {
   es: {
     strings: es,

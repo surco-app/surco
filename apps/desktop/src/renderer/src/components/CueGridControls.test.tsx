@@ -64,9 +64,9 @@ describe('CueGridControls', () => {
   // Without ×2 and ×½ the whole deck line needs 1,221 px (Japanese), measured in the app with
   // the grid offsets shown. No part of it changes width with its state, so that is also its
   // widest. Folded at 1,216, the clear-all button stuck 4.5 px out past the wave in windows of
-  // 1,289 to 1,293 px. The line is 73 px narrower than the window. Cuadrar
-  // takes up to 54 px more than Auto did in Japanese (German's word on that line), and the line keeps 14 px to spare,
-  // so a 1,362 px window (DECK_LINE.fineFold).
+  // 1,289 to 1,293 px. The line is 73 px narrower than the window. Cuadrar takes
+  // up to 54 px more than Auto did in Japanese (German's word on that line), and the line keeps
+  // 14 px to spare, so a 1,362 px window (DECK_LINE.fineFold).
   it('folds the fine tools only when the deck line is narrower than the tools need', () => {
     setup()
     expect(screen.getByTestId('cues-grid-fine')).toHaveClass('min-[1362px]:hidden')
