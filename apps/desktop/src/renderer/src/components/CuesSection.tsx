@@ -741,6 +741,21 @@ export function AtHead<T>({
   return <>{children(at)}</>
 }
 
+// What a grid read back may differ by from the beats written and still be them: the half
+// millisecond rekordbox's rounding allows. Traktor keeps the tempo to six decimals and the
+// first downbeat to the microsecond, Engine each beat in samples. The written beats before
+// the first held one are the fit's first line before 0:00, which neither keeps.
+const READ_BACK_MS = 0.5
+const READ_BACK_TAIL_BEATS = 2
+function holdsTheBeats(held: number[], beats: number[]): boolean {
+  if (held.length === 0) return false
+  const laid = beats.filter((ms) => ms > held[0] - READ_BACK_MS)
+  return (
+    Math.abs(held.length - laid.length) <= READ_BACK_TAIL_BEATS &&
+    held.every((ms, i) => i >= laid.length || Math.abs(laid[i] - ms) <= READ_BACK_MS)
+  )
+}
+
 function Editing({
   read,
   queued,
@@ -2346,14 +2361,14 @@ function Editing({
   // Said of the grid it judged: once the track or the grid changes it is about nothing on screen.
   // Told by value, as the grid the editor opens on after a save is that grid read back. rekordbox
   // keeps each beat as a whole millisecond, so what it read back is the grid judged when it
-  // stores the very beats that grid rounds to, as the judgement weighs a save.
-  const readBackOf = (told: EditableGrid) =>
-    rekordboxGrid &&
-    sameGrid(state.grid, programGrid) &&
-    storesTheSame(
-      programBeats,
-      gridBeats(told, read.durationMs).map((b) => b.ms),
-    )
+  // stores the very beats that grid rounds to, as the judgement weighs a save. Traktor and Engine
+  // keep the beats from the first one in the track and read the grid from the first downbeat
+  // they hold, which is another anchor whenever the fit's lies before 0:00 or past the first bar.
+  const readBackOf = (told: EditableGrid) => {
+    if (!sameGrid(state.grid, programGrid)) return false
+    const beats = gridBeats(told, read.durationMs).map((b) => b.ms)
+    return rekordboxGrid ? storesTheSame(programBeats, beats) : holdsTheBeats(programBeats, beats)
+  }
   const said =
     autoSaid?.contentId === cue.contentId &&
     (sameGrid(autoSaid.grid, state.grid) || readBackOf(autoSaid.grid)) &&

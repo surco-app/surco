@@ -99,6 +99,7 @@ function setup(
   save = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] })),
   queued: QueuedCues | null = null,
   gridReviews?: Api['gridReviews'],
+  first = '103',
 ) {
   const gridFit = vi.fn<Api['cues']['gridFit']>(async () => fit)
   const gridAudit = vi.fn<Api['cues']['gridAudit']>(async (_id, beats) => {
@@ -137,7 +138,7 @@ function setup(
       </SettingsProvider>
     </QueryClientProvider>
   )
-  const view = render(tree('103'))
+  const view = render(tree(first))
   return {
     gridFit,
     gridAudit,
@@ -818,6 +819,59 @@ describe('Auto saving the grid it fitted', () => {
       expect(screen.getByTestId(button)).not.toHaveAttribute('aria-busy')
       expect(screen.getByTestId(`${button}-slot`).className).toBe(box)
       expect(screen.getByTestId(button).className).toBe(look)
+    },
+  )
+
+  // Traktor keeps a grid as its first downbeat within the first bar and the tempo to six
+  // decimals, Engine as beats in samples from the first one in the track. A fit that moved the
+  // first downbeat before 0:00 reads back from another downbeat, and «Cuadrada» went with the
+  // save, though the beats Traktor or Engine hold are those of the grid it squared.
+  it.each([
+    ['Traktor', 'traktor:HD/:m/:g.wav'],
+    ['Engine', 'engine:7'],
+  ] as const)(
+    'keeps telling the adjustment once the editor opens on the grid %s saved',
+    async (program, contentId) => {
+      const late = GRID.map((b) => ({ ...b, ms: b.ms + 20 }))
+      const heldBy = (anchorMs: number, bpm: number) => {
+        const period = 60000 / bpm
+        const bar = 4 * period
+        if (program === 'Traktor') {
+          const start = Number((((anchorMs % bar) + bar) % bar).toFixed(6))
+          const step = 60000 / Number(bpm.toFixed(6))
+          return Array.from({ length: 800 }, (_, i) => i - Math.floor(start / step))
+            .map((n) => ({ ms: start + n * step, beat: (((n % 4) + 4) % 4) + 1 }))
+            .filter((b) => b.ms <= READ.durationMs)
+        }
+        const rate = 44100
+        const first = Math.ceil(-anchorMs / period)
+        return Array.from({ length: 800 }, (_, i) => first + i)
+          .map((k) => ({
+            ms: ((((anchorMs + k * period) / 1000) * rate) / rate) * 1000,
+            beat: (((k % 4) + 4) % 4) + 1,
+          }))
+          .filter((b) => b.ms <= READ.durationMs)
+      }
+      let held: TrackCues = { ...READ, grid: late, clockLeadMs: 0 }
+      const save = vi.fn<Api['cues']['save']>(async ([req]) => {
+        held = {
+          ...held,
+          cues: req.wanted.map((c, i) => ({ ...c, id: c.id ?? `s${i}` })),
+          grid: req.grid ? heldBy(req.grid.anchorMs, req.grid.bpm) : held.grid,
+          fingerprint: `${held.fingerprint}+`,
+        }
+        return { skipped: [] }
+      })
+      setup({ bpm: 120, firstMs: -26 }, () => held, save, null, undefined, contentId)
+      await ready()
+      await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+      fireEvent.click(fitButton())
+      await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+      expect(save.mock.calls[0][0][0].grid?.anchorMs).toBeLessThan(0)
+      await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeEnabled())
+      await new Promise((r) => setTimeout(r, 50))
+      expect(screen.queryByTestId('cues-save-failed')).toBeNull()
+      expect(toldBy('cues-fit-grid')).toBe('adjusted')
     },
   )
 
