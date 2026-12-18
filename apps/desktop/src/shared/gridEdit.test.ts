@@ -640,6 +640,20 @@ describe('a grid a little more than a quarter beat from the kick heard', () => {
         expect(fitted.anchorMs, `${off}`).toBeCloseTo(3 + 4 * period, 6)
       }
     })
+
+    // Past a sixteenth beat beyond the quarter the program's lines sit clearly nearer one side,
+    // and that is the kick the program analysed: on Onirik the detector hears the offbeat. A
+    // wider band would hand those grids back off the kick for good.
+    it(`still moves a grid just past that band onto the beat its lines sit nearer at ${bpm} BPM`, () => {
+      for (const off of [period * (1 / 4 + 1 / 16) + 2, -(period * (1 / 4 + 1 / 16) + 2)]) {
+        const grid = { bpm, anchorMs: 3 + 4 * period + off }
+        const program = drawn(grid, 300000)
+        const nearer = 3 + 4 * period + (Math.sign(off) * period) / 2
+        expect(fitGrid(grid, fit, 0, program).anchorMs, `${off}`).toBeCloseTo(nearer, 6)
+        expect(autoFitGrid(grid, fit, 0, program, true).anchorMs, `${off}`).toBeCloseTo(nearer, 6)
+        expect(Math.abs(nearer - grid.anchorMs)).toBeLessThan(period / 4)
+      }
+    })
   }
 })
 
