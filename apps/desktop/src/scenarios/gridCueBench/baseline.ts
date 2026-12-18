@@ -49,12 +49,20 @@ const DRIFT_SLACK_MS = 0.5
 const BENCH_UPDATE = 'npm run bench:update'
 const DESKTOP = resolve(__dirname, '../../..')
 const MAIN = 'main'
-// The worktree's branch; a detached checkout (a release gate) reads main's figures.
+// The worktree's branch; a detached checkout (a release gate) and a copy outside git read
+// main's figures.
 const currentBranch = (root: string): string => {
-  const branch = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: root })
-    .toString()
-    .trim()
-  return branch === 'HEAD' ? MAIN : branch
+  try {
+    const branch = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], {
+      cwd: root,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
+      .toString()
+      .trim()
+    return branch === 'HEAD' ? MAIN : branch
+  } catch {
+    return MAIN
+  }
 }
 const branchFigures = (root: string): string => join(root, 'brain', 'baselines')
 // The public engine's figures live with the bench; the private engine's live in its own repo,

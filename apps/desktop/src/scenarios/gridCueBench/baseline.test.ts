@@ -493,6 +493,11 @@ describe("the private engine's figures per branch", () => {
     expect(baselinePath('brain', root, 'fix/grid')).toBe(join(baselines, 'fix-grid.json'))
   })
 
+  // A copy of the app outside git, with the private engine beside it, has no branch to ask.
+  it("reads main's figures where git cannot name a branch", () => {
+    expect(baselinePath('brain', root)).toBe(join(baselines, 'main.json'))
+  })
+
   it("reads a branch's own figures, and main's for a branch that accepted none", () => {
     expect(readBaseline('brain', root, 'auto-ui-flujos').engine).toBe('branch')
     expect(readBaseline('brain', root, 'zonas-sin-salto').engine).toBe('main')
