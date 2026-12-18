@@ -15,7 +15,6 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { useTranslation } from 'react-i18next'
 import { ALL_TRACKS_ID } from '../../../shared/allTracks'
 import type { DjProgram } from '../../../shared/djProgram'
-import { engineSmartListUuid } from '../../../shared/engineContent'
 import { MATCHING_ID } from '../../../shared/matching'
 import { RECENTLY_ADDED_ID } from '../../../shared/recentlyAdded'
 import { TO_REVIEW_ID } from '../../../shared/toReview'
@@ -1204,20 +1203,17 @@ export const SourceTree = memo(function SourceTree({
                     )}
                   </div>
                 )}
-                {/* rekordbox lets Surco rename a smart playlist; main does not rename an Engine one yet. */}
-                {!menu.pasteOnly &&
-                  edit?.onRename &&
-                  engineSmartListUuid(menu.node.id) === null && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      data-testid="source-tree-rename"
-                      onClick={() => startRename(menu.node)}
-                      className="block w-full rounded px-3 py-1.5 text-left text-sm hover:bg-[var(--color-hover)]"
-                    >
-                      {tr('sources.tree.rename')}
-                    </button>
-                  )}
+                {!menu.pasteOnly && edit?.onRename && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-testid="source-tree-rename"
+                    onClick={() => startRename(menu.node)}
+                    className="block w-full rounded px-3 py-1.5 text-left text-sm hover:bg-[var(--color-hover)]"
+                  >
+                    {tr('sources.tree.rename')}
+                  </button>
+                )}
                 {!menu.pasteOnly && (
                   <button
                     type="button"

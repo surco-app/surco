@@ -152,6 +152,7 @@ describe('SOURCE_PROGRAMS says what each DJ program allows in its tab', () => {
       'delete',
       'move',
       'remove',
+      'rename',
       'reorder',
     ])
     expect(edit?.folders).toBe(false)
@@ -281,16 +282,16 @@ describe('the features page table says where pasting a tracklist and the automat
 })
 
 describe('canEdit', () => {
-  // Engine DJ has no folders and no rename Surco writes yet: offering one there would hand
-  // the DJ an edit that never lands, or one that breaks the library Engine reads on the decks.
-  it.each(['rename', 'moveNode', 'insertSeparator'] as const)(
+  // Engine DJ has no folders and no move of a list Surco writes yet: offering one there would
+  // hand the DJ an edit that never lands, or one that breaks the library Engine reads on the decks.
+  it.each(['moveNode', 'insertSeparator'] as const)(
     'refuses %s in Engine DJ, whose writer does not take it',
     (kind) => {
       expect(canEdit(SOURCE_PROGRAMS.engine.edit, kind)).toBe(false)
     },
   )
 
-  it.each(['create', 'add', 'delete', 'remove', 'move', 'reorder'] as const)(
+  it.each(['create', 'add', 'delete', 'remove', 'move', 'reorder', 'rename'] as const)(
     'lets Engine DJ take %s',
     (kind) => {
       expect(canEdit(SOURCE_PROGRAMS.engine.edit, kind)).toBe(true)
@@ -434,11 +435,12 @@ describe('programEditsOf', () => {
     expect(edits.readsCollection).toBe(false)
   })
 
-  // Engine DJ keeps flat playlists and no order Surco can write: renaming, moving a
-  // playlist or making folders would leave Engine's database in a shape the decks misread.
-  it('keeps Engine DJ’s tree flat, without renaming or moving playlists', () => {
+  // Engine DJ keeps flat playlists and no order Surco can write: moving a playlist or making
+  // folders would leave Engine's database in a shape the decks misread. A rename is written
+  // the way Engine writes it, smart list paths included.
+  it('keeps Engine DJ’s tree flat, renaming playlists but not moving them', () => {
     const edits = programEditsOf(ctx('engine'))
-    expect(edits.canRename).toBe(false)
+    expect(edits.canRename).toBe(true)
     expect(edits.canMoveNode).toBe(false)
     expect(edits.noFolders).toBe(true)
   })

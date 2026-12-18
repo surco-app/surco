@@ -1731,7 +1731,7 @@ describe('SourceTree copy tracklist', () => {
     expect(screen.getByTestId('source-tree-copy-tracklist')).toBeInTheDocument()
   })
 
-  it('offers Delete on an Engine smart list beside Copy tracklist, and nothing main still refuses there', () => {
+  it('offers Rename and Delete on an Engine smart list beside Copy tracklist, and nothing main still refuses there', () => {
     const edit = {
       onCreate: vi.fn(),
       onDropTracks: vi.fn(),
@@ -1750,6 +1750,7 @@ describe('SourceTree copy tracklist', () => {
     const items = within(screen.getByTestId('source-tree-menu')).getAllByRole('menuitem')
     expect(items.map((i) => i.getAttribute('data-testid'))).toEqual([
       'source-tree-copy-tracklist',
+      'source-tree-rename',
       'source-tree-delete',
     ])
   })

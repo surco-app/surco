@@ -146,7 +146,7 @@ export const SOURCE_PROGRAMS: {
       save: (...args) => window.api.dj.editPlaylist('engine', ...args),
       messagePrefix: 'sources.editEngine.',
       gate: 'none',
-      kinds: new Set(['create', 'add', 'delete', 'remove', 'move', 'reorder']),
+      kinds: new Set(['create', 'add', 'delete', 'remove', 'move', 'reorder', 'rename']),
       folders: false,
     },
     fixedNode: null,

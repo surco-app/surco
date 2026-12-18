@@ -1709,7 +1709,7 @@ describe('App Engine DJ cues', () => {
     await waitFor(() => expect(chips()).toEqual([null, '2 proposals']))
   })
 
-  it('offers in Engine DJ only what Surco can write there: new playlists and delete, no folders or rename', async () => {
+  it('offers in Engine DJ only what Surco can write there: new playlists, rename and delete, no folders', async () => {
     openEngine()
     await renderApp()
     fireEvent.click(await screen.findByTestId('source-rail-engine'))
@@ -1718,7 +1718,7 @@ describe('App Engine DJ cues', () => {
     expect(screen.queryByTestId('source-tree-new-folder')).not.toBeInTheDocument()
     fireEvent.contextMenu(screen.getByTestId('source-node-7'))
     expect(screen.getByTestId('source-tree-delete')).toBeInTheDocument()
-    expect(screen.queryByTestId('source-tree-rename')).not.toBeInTheDocument()
+    expect(screen.getByTestId('source-tree-rename')).toBeInTheDocument()
   })
 
   it('offers pasting a tracklist into Engine DJ, since Surco reads its collection to find the tracks', async () => {

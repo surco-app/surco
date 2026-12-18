@@ -738,6 +738,11 @@ describe('Engine DJ playlist edits', () => {
     ],
     ['an empty name', { kind: 'create', parentId: 'root', name: '  ', folder: false }, 'bad-name'],
     [
+      'a name holding the ; Engine joins smart list paths with',
+      { kind: 'create', parentId: 'root', name: 'Peak;Time', folder: false },
+      'bad-name',
+    ],
+    [
       'a list inside a parent that is gone',
       { kind: 'create', parentId: '99', name: 'X', folder: false },
       'stale',
@@ -758,10 +763,22 @@ describe('Engine DJ playlist edits', () => {
       'read-only',
     ],
     ['a delete of a list that is gone', { kind: 'delete', playlistId: '99' }, 'stale'],
+    ['a rename of a list that is gone', { kind: 'rename', playlistId: '99', name: 'X' }, 'stale'],
     [
-      'a rename, not written to Engine yet',
-      { kind: 'rename', playlistId: '5', name: 'X' },
-      'read-only',
+      'a rename of a smart list that is gone',
+      { kind: 'rename', playlistId: 'engine-smart:gone', name: 'X' },
+      'stale',
+    ],
+    [
+      'a rename onto a name another list at that level has, which Engine’s schema forbids',
+      { kind: 'rename', playlistId: '5', name: ' Warm up ' },
+      'bad-name',
+    ],
+    ['a rename to an empty name', { kind: 'rename', playlistId: '5', name: '  ' }, 'bad-name'],
+    [
+      'a rename to a name holding the ; Engine joins smart list paths with',
+      { kind: 'rename', playlistId: '5', name: 'Peak;Time' },
+      'bad-name',
     ],
     [
       'a move of a list, not written to Engine yet',
@@ -802,7 +819,6 @@ describe('Engine DJ playlist edits', () => {
       { kind: 'add', playlistId: SMART, tracks: [{ contentId: 'engine:1', paths: [] }] },
     ],
     ['a list created inside it', { kind: 'create', parentId: SMART, name: 'X', folder: false }],
-    ['its rename', { kind: 'rename', playlistId: SMART, name: 'X' }],
     ['its move', { kind: 'moveNode', playlistId: SMART, parentId: 'root', beforeId: null }],
     ['a row taken out of it', { kind: 'remove', playlistId: SMART, linkIds: ['1'] }],
   ])(
@@ -1190,4 +1206,230 @@ describe('Engine DJ playlist edits', () => {
       { lastEditTime: '2026-12-18 23:30:00' },
     ])
   })
+
+  // As measured in Engine 5.3: Cantaditas (with 25 and a hidden Sub inside) beside Cantaditas 2.
+  const withCantaditas = (dir: string) =>
+    exec(
+      dir,
+      `UPDATE Playlist SET nextListId = 7 WHERE id = 6;
+       INSERT INTO Playlist (id, title, parentListId, isPersisted, nextListId, lastEditTime, isExplicitlyExported) VALUES
+         (7, 'Cantaditas', 0, 1, 10, '2026-01-01 00:00:00', 1),
+         (8, '25', 7, 1, 9, '2026-01-01 00:00:00', 1),
+         (9, 'Sub', 7, 0, 0, '2026-01-01 00:00:00', 1),
+         (10, 'Cantaditas 2', 0, 1, 0, '2026-01-01 00:00:00', 1)`,
+    )
+
+  it('renames an Engine playlist and rewrites the path of every smart list under it, in both pointers', async () => {
+    const dir = await library(true)
+    withCantaditas(dir)
+    smartLists(dir, [
+      { uuid: 'in', parent: 'Cantaditas;', nextPath: 'Cantaditas;25;' },
+      { uuid: 'deep', parent: 'Cantaditas;Sub;' },
+      { uuid: 'beside-it', parent: '', nextPath: 'Cantaditas;' },
+      { uuid: 'other', parent: 'Cantaditas 2;' },
+      { uuid: 'before-other', parent: '', nextPath: 'Cantaditas 2;' },
+    ])
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-18T23:30:00Z'))
+    const result = await applyEngineCuesBatch(
+      dir,
+      [op({ kind: 'rename', playlistId: '7', name: ' Canta ' })],
+      deps(),
+    )
+    expect(result).toMatchObject({ ok: true, wrote: true, outcomes: [{ applied: true }] })
+    expect(
+      raw(dir, 'SELECT id, title, lastEditTime FROM Playlist WHERE id >= 7 ORDER BY id'),
+    ).toEqual([
+      { id: 7, title: 'Canta', lastEditTime: '2026-12-18 23:30:00' },
+      { id: 8, title: '25', lastEditTime: '2026-01-01 00:00:00' },
+      { id: 9, title: 'Sub', lastEditTime: '2026-01-01 00:00:00' },
+      { id: 10, title: 'Cantaditas 2', lastEditTime: '2026-01-01 00:00:00' },
+    ])
+    expect(pointers(dir)).toEqual([
+      { listUuid: 'before-other', parent: '', nextPath: 'Cantaditas 2;', nextUuid: '' },
+      { listUuid: 'beside-it', parent: '', nextPath: 'Canta;', nextUuid: '' },
+      { listUuid: 'deep', parent: 'Canta;Sub;', nextPath: '', nextUuid: '' },
+      { listUuid: 'in', parent: 'Canta;', nextPath: 'Canta;25;', nextUuid: '' },
+      { listUuid: 'other', parent: 'Cantaditas 2;', nextPath: '', nextUuid: '' },
+    ])
+  })
+
+  // A title is not a pattern: one holding LIKE's wildcards must not drag along the smart lists
+  // of a playlist whose title it would match as one.
+  it('rewrites only the paths under the renamed playlist when its title holds a wildcard', async () => {
+    const dir = await library(true)
+    exec(
+      dir,
+      `UPDATE Playlist SET nextListId = 7 WHERE id = 6;
+       INSERT INTO Playlist (id, title, parentListId, isPersisted, nextListId, isExplicitlyExported) VALUES
+         (7, '5_%', 0, 1, 8, 1),
+         (8, '5a off', 0, 1, 0, 1)`,
+    )
+    smartLists(dir, [
+      { uuid: 'in', parent: '5_%;' },
+      { uuid: 'look-alike', parent: '5a off;', nextPath: '5a off;' },
+    ])
+    await applyEngineCuesBatch(dir, [op({ kind: 'rename', playlistId: '7', name: 'Peak' })], deps())
+    expect(pointers(dir)).toEqual([
+      { listUuid: 'in', parent: 'Peak;', nextPath: '', nextUuid: '' },
+      { listUuid: 'look-alike', parent: '5a off;', nextPath: '5a off;', nextUuid: '' },
+    ])
+  })
+
+  it('renames a playlist inside a folder and the smart lists under it, keeping the folder in their path', async () => {
+    const dir = await library(true)
+    smartLists(dir, [
+      { uuid: 'in', parent: 'Bases;2K;' },
+      { uuid: 'beside', parent: 'Bases;', nextPath: 'Bases;2K;' },
+    ])
+    await applyEngineCuesBatch(
+      dir,
+      [op({ kind: 'rename', playlistId: '2', name: '2K Tools' })],
+      deps(),
+    )
+    expect(raw(dir, 'SELECT title FROM Playlist WHERE parentListId = 1 ORDER BY id')).toEqual([
+      { title: '2K Tools' },
+      { title: '24' },
+    ])
+    expect(pointers(dir)).toEqual([
+      { listUuid: 'beside', parent: 'Bases;', nextPath: 'Bases;2K Tools;', nextUuid: '' },
+      { listUuid: 'in', parent: 'Bases;2K Tools;', nextPath: '', nextUuid: '' },
+    ])
+  })
+
+  it('renames an Engine smart list without touching its edit time', async () => {
+    const dir = await library(true)
+    smartLists(dir, [
+      { uuid: 'x-ext', parent: '', nextUuid: 'y' },
+      { uuid: 'y', parent: '' },
+    ])
+    exec(dir, "UPDATE Smartlist SET lastEditTime = '2026-01-01 00:00:00'")
+    const result = await applyEngineCuesBatch(
+      dir,
+      [op({ kind: 'rename', playlistId: SMART, name: ' Extended mixes ' })],
+      deps(),
+    )
+    expect(result).toMatchObject({ ok: true, wrote: true, outcomes: [{ applied: true }] })
+    expect(
+      raw(dir, 'SELECT listUuid, title, lastEditTime FROM Smartlist ORDER BY listUuid'),
+    ).toEqual([
+      { listUuid: 'x-ext', title: 'Extended mixes', lastEditTime: '2026-01-01 00:00:00' },
+      { listUuid: 'y', title: 'y', lastEditTime: '2026-01-01 00:00:00' },
+    ])
+    expect(pointers(dir)).toEqual([
+      { listUuid: 'x-ext', parent: '', nextPath: '', nextUuid: 'y' },
+      { listUuid: 'y', parent: '', nextPath: '', nextUuid: '' },
+    ])
+  })
+
+  // Engine's UNIQUE(title, parentPlaylistPath) is on smart lists alone and UNIQUE(title,
+  // parentListId) on playlists alone, so a smart list may share a name with a playlist beside it.
+  it('renames a smart list to the name of a playlist at its level, which Engine’s schema allows', async () => {
+    const dir = await library(true)
+    smartLists(dir, [{ uuid: 'x-ext', parent: '' }])
+    const result = await applyEngineCuesBatch(
+      dir,
+      [op({ kind: 'rename', playlistId: SMART, name: 'House' })],
+      deps(),
+    )
+    expect(result).toMatchObject({ outcomes: [{ applied: true }] })
+    expect(raw(dir, 'SELECT title FROM Smartlist')).toEqual([{ title: 'House' }])
+  })
+
+  it.each<[string, string]>([
+    ['a name another smart list at that level has', ' y '],
+    ['an empty name', '  '],
+  ])(
+    'refuses to rename an Engine smart list to %s as bad-name, leaving the library untouched',
+    async (_what, name) => {
+      const dir = await library(true)
+      smartLists(dir, [
+        { uuid: 'x-ext', parent: '', nextUuid: 'y' },
+        { uuid: 'y', parent: '' },
+        { uuid: 'z', parent: 'Bases;' },
+      ])
+      const before = readFileSync(dbFile(dir))
+      const result = await applyEngineCuesBatch(
+        dir,
+        [op({ kind: 'rename', playlistId: SMART, name })],
+        deps(),
+      )
+      expect(result).toMatchObject({
+        wrote: false,
+        outcomes: [{ applied: false, reason: 'bad-name' }],
+      })
+      expect(readFileSync(dbFile(dir)).equals(before)).toBe(true)
+    },
+  )
+
+  it('renames a smart list to the name of one in another folder', async () => {
+    const dir = await library(true)
+    smartLists(dir, [
+      { uuid: 'x-ext', parent: '' },
+      { uuid: 'z', parent: 'Bases;' },
+    ])
+    const result = await applyEngineCuesBatch(
+      dir,
+      [op({ kind: 'rename', playlistId: SMART, name: 'z' })],
+      deps(),
+    )
+    expect(result).toMatchObject({ outcomes: [{ applied: true }] })
+    expect(raw(dir, 'SELECT title FROM Smartlist ORDER BY listUuid')).toEqual([
+      { title: 'z' },
+      { title: 'z' },
+    ])
+  })
+
+  it.each<RekordboxPlaylistEdit>([
+    { kind: 'rename', playlistId: '5', name: ' House ' },
+    { kind: 'rename', playlistId: SMART, name: 'x-ext ' },
+  ])(
+    'leaves Engine DJ open and the library untouched for a rename to the name it has ($playlistId)',
+    async (edit) => {
+      const dir = await library(true)
+      smartLists(dir, [{ uuid: 'x-ext', parent: '' }])
+      const before = readFileSync(dbFile(dir))
+      const asked = deps()
+      const result = await applyEngineCuesBatch(dir, [op(edit)], asked)
+      expect(result).toEqual({
+        ok: true,
+        wrote: false,
+        outcomes: [{ id: 'e1', applied: true, notices: [] }],
+      })
+      expect(asked.ensureClosed).not.toHaveBeenCalled()
+      expect(readFileSync(dbFile(dir)).equals(before)).toBe(true)
+    },
+  )
+
+  it('writes a rename back to the name it had after a rename away in the same batch', async () => {
+    const dir = await library(true)
+    await applyEngineCuesBatch(
+      dir,
+      [
+        op({ kind: 'rename', playlistId: '5', name: 'Deep' }, 'e1'),
+        op({ kind: 'rename', playlistId: '5', name: 'House' }, 'e2'),
+      ],
+      deps(),
+    )
+    expect(raw(dir, 'SELECT title FROM Playlist WHERE id = 5')).toEqual([{ title: 'House' }])
+  })
+
+  it.each<RekordboxPlaylistEdit>([
+    { kind: 'rename', playlistId: '5', name: 'Deep' },
+    { kind: 'rename', playlistId: SMART, name: 'Deep' },
+  ])(
+    'refuses a rename of $playlistId in a library older than the measured schema, whose writes nobody has seen',
+    async (edit) => {
+      const dir = await library(true)
+      smartLists(dir, [{ uuid: 'x-ext', parent: '' }])
+      exec(dir, 'UPDATE Information SET schemaVersionMajor = 2')
+      const before = readFileSync(dbFile(dir))
+      const result = await applyEngineCuesBatch(dir, [op(edit)], deps())
+      expect(result).toMatchObject({
+        wrote: false,
+        outcomes: [{ applied: false, reason: 'read-only' }],
+      })
+      expect(readFileSync(dbFile(dir)).equals(before)).toBe(true)
+    },
+  )
 })

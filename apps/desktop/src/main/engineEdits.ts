@@ -61,6 +61,20 @@ function hasVisibleChild(db: Database, id: number): boolean {
   )
 }
 
+// Engine files smart lists by the titles of the playlists above them joined with ';', so a
+// title holding one would make every path under it read as another folder.
+function badListName(db: Database, parent: number, name: string, self = 0): boolean {
+  return (
+    name === '' ||
+    name.includes(';') ||
+    rows(db, 'SELECT 1 FROM Playlist WHERE parentListId = ? AND title = ? AND id != ?', [
+      parent,
+      name,
+      self,
+    ]).length > 0
+  )
+}
+
 function holdsTracks(db: Database, id: number): boolean {
   return rows(db, 'SELECT 1 FROM PlaylistEntity WHERE listId = ? LIMIT 1', [id]).length > 0
 }
@@ -169,12 +183,7 @@ function create(
     parent = list.id
   }
   const name = edit.name.trim()
-  if (
-    name === '' ||
-    rows(db, 'SELECT 1 FROM Playlist WHERE parentListId = ? AND title = ?', [parent, name]).length >
-      0
-  )
-    return { applied: false, reason: 'bad-name' }
+  if (badListName(db, parent, name)) return { applied: false, reason: 'bad-name' }
   db.run('UPDATE Playlist SET nextListId = -1 WHERE parentListId = ? AND nextListId = 0', [parent])
   db.run(
     `INSERT INTO Playlist (title, parentListId, isPersisted, nextListId, lastEditTime,
@@ -429,10 +438,61 @@ function editRows(db: Database, edit: RowEdit, now: Date): EngineEditDone {
   return { applied: true }
 }
 
+function renameSmart(db: Database, uuid: string, name: string): EngineEditDone {
+  if (!schemaMeasured(db)) return { applied: false, reason: 'read-only' }
+  const found = rows(
+    db,
+    "SELECT title, coalesce(parentPlaylistPath, '') FROM Smartlist WHERE listUuid = ?",
+    [uuid],
+  )[0]
+  if (!found) return { applied: false, reason: 'stale' }
+  if (name === String(found[0])) return { applied: true, unchanged: true }
+  if (
+    name === '' ||
+    rows(
+      db,
+      "SELECT 1 FROM Smartlist WHERE coalesce(parentPlaylistPath, '') = ? AND title = ? AND listUuid != ?",
+      [String(found[1]), name, uuid],
+    ).length > 0
+  )
+    return { applied: false, reason: 'bad-name' }
+  db.run('UPDATE Smartlist SET title = ? WHERE listUuid = ?', [name, uuid])
+  return { applied: true }
+}
+
+// Engine files smart lists by the titles of the playlists above them, so renaming a playlist
+// rewrites that prefix in every smart list under it, hidden lists included, and in every one
+// that points at it or a list inside it as the playlist that follows.
+function rename(
+  db: Database,
+  edit: Extract<RekordboxPlaylistEdit, { kind: 'rename' }>,
+  now: Date,
+): EngineEditDone {
+  const name = edit.name.trim()
+  const smart = engineSmartListUuid(edit.playlistId)
+  if (smart !== null) return renameSmart(db, smart, name)
+  if (!schemaMeasured(db)) return { applied: false, reason: 'read-only' }
+  const list = listOf(db, edit.playlistId)
+  if (!list) return { applied: false, reason: 'stale' }
+  const old = pathOfList(db, list.id)
+  const next = `${pathOfList(db, list.parent)}${name};`
+  if (next === old) return { applied: true, unchanged: true }
+  if (badListName(db, list.parent, name, list.id)) return { applied: false, reason: 'bad-name' }
+  db.run('UPDATE Playlist SET title = ? WHERE id = ?', [name, list.id])
+  stamp(db, list.id, now)
+  for (const column of ['parentPlaylistPath', 'nextPlaylistPath'])
+    db.run(
+      `UPDATE Smartlist SET ${column} = ? || substr(${column}, length(?) + 1)
+        WHERE substr(${column}, 1, length(?)) = ?`,
+      [next, old, old, old],
+    )
+  return { applied: true }
+}
+
 // Engine fills a smart list from its rules, so nothing Surco writes may land in one. Deleting
-// one writes nothing into it.
+// or renaming one writes nothing into it.
 export function touchesSmartList(edit: RekordboxPlaylistEdit): boolean {
-  if (edit.kind === 'delete') return false
+  if (edit.kind === 'delete' || edit.kind === 'rename') return false
   const ids = [
     'playlistId' in edit ? edit.playlistId : null,
     'parentId' in edit ? edit.parentId : null,
@@ -453,5 +513,6 @@ export function applyEngineEdit(
   if (edit.kind === 'delete') return remove(db, edit)
   if (edit.kind === 'remove' || edit.kind === 'move' || edit.kind === 'reorder')
     return editRows(db, edit, now)
+  if (edit.kind === 'rename') return rename(db, edit, now)
   return { applied: false, reason: 'read-only' }
 }
