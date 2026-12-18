@@ -16,6 +16,9 @@ interface Props {
   dontAskAgainLabel?: string
   backdropCloses?: boolean
   onConfirm: (dontAskAgain: boolean) => void
+  // A second answer in the cancel slot (e.g. "add anyway"). Only the button runs it; Esc and
+  // the backdrop dismiss without choosing.
+  onCancel?: () => void
   onClose: () => void
 }
 
@@ -43,6 +46,7 @@ export function ConfirmDialog({
   dontAskAgainLabel,
   backdropCloses,
   onConfirm,
+  onCancel,
   onClose,
 }: Props): React.JSX.Element {
   const { t: tr } = useTranslation()
@@ -105,7 +109,10 @@ export function ConfirmDialog({
           ref={cancelRef}
           type="button"
           data-testid="confirm-cancel"
-          onClick={onClose}
+          onClick={() => {
+            onCancel?.()
+            onClose()
+          }}
           className={DIALOG_CANCEL}
         >
           {cancelLabel ?? tr('common.cancel')}

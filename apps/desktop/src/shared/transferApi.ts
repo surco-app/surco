@@ -1,5 +1,5 @@
 import type { DjProgram } from './djProgram'
-import type { TransferPlan, TransferRequest } from './transferPlan'
+import type { AddRefusal, TransferPlan, TransferRequest } from './transferPlan'
 import type { RestoreResult } from './types'
 
 export const TRANSFER_PLAN = 'transfer:plan'
@@ -30,9 +30,15 @@ export type TransferEvent =
       // Changed in the destination since it was read, so left as the DJ has it there.
       refused: string[]
       refusedPlaylists: string[]
+      // New tracks the destination's writer would not take, by the plan's reason.
+      cannotAdd: Partial<Record<AddRefusal, string[]>>
       // Refused by the destination's writer for any other reason.
       failed: string[]
+      // Cues not written because another process held the file past every retry.
+      busy?: string[]
       failedPlaylists: string[]
+      // Written by the destination short of rows the result tells no other reason for.
+      incompletePlaylists: string[]
       // The plan's, so the result lists again what did not fit.
       warnings: TransferPlan['warnings']
     }

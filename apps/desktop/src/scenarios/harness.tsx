@@ -727,6 +727,7 @@ function virtualdjQueueInMemory(checks: { current?: QueueChecks }): RekordboxQue
     applyBatch: (_library, ops, ensureClosed, stillQueued) =>
       applyVirtualdjBatch(ops, {
         roots: virtualdjRoots,
+        volumes: join(app.getPath('userData'), 'Volumes'),
         backupDir,
         ensureClosed,
         stillQueued,
@@ -763,6 +764,7 @@ function seratoQueueInMemory(checks: { current?: QueueChecks }): RekordboxQueue 
     applyBatch: (_library, ops, ensureClosed, stillQueued) =>
       applySeratoBatch(ops, {
         roots: seratoRoots,
+        volumes: join(app.getPath('userData'), 'Volumes'),
         backupDir: join(app.getPath('userData'), 'serato-backups'),
         ensureClosed,
         stillQueued,

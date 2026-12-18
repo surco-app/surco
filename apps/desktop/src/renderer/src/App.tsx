@@ -166,6 +166,7 @@ import { useMetaUndo } from './hooks/useMetaUndo'
 import { fitOverflow } from './hooks/useMiddleTruncatedTitle'
 import { type DeckTrack, useMixDecks } from './hooks/useMixDecks'
 import { type SettingsTab, useOverlays } from './hooks/useOverlays'
+import { usePlaybackSounding } from './hooks/usePlaybackSounding'
 import { usePlayer } from './hooks/usePlayer'
 import { usePlayerColumns } from './hooks/usePlayerColumns'
 import { usePlaylistReadPriority } from './hooks/usePlaylistReadPriority'
@@ -310,7 +311,14 @@ import {
 } from './lib/phraseCountBatch'
 import { isMacOS, isWindows } from './lib/platform'
 import type { PlayerColumnId, PlayerColumns } from './lib/playerColumns'
-import { moveBefore, playlistIdsUnder, reopenedPlaylist, stepBefore } from './lib/playlistEdits'
+import {
+  alreadyIn,
+  moveBefore,
+  notIn,
+  playlistIdsUnder,
+  reopenedPlaylist,
+  stepBefore,
+} from './lib/playlistEdits'
 import {
   blockGroupsOf,
   blocksWith,
@@ -1017,6 +1025,7 @@ export default function App(): React.JSX.Element {
     matchingDismissed,
     suggestionsOpen,
     showListWaves,
+    showStackedWaves,
     toReviewShown,
   } = viewPrefsOf(settings)
   // Refs so the prefetch callback can stay stable (memoized rows depend on it)
@@ -1133,11 +1142,13 @@ export default function App(): React.JSX.Element {
     normalizeRef: editorNormalizeRef,
     declickRef: editorDeclickRef,
     convertLabelRef: editorConvertLabelRef,
+    batchUpdatesRef: editorBatchUpdatesRef,
     onFormatChange,
     onDestinationChange,
     onNormalizeChange,
     onDeclickChange,
     onConvertLabelChange,
+    onBatchUpdatesChange,
     subscribeConvertLabel,
     rememberedPick,
     reset: resetEditorPicks,
@@ -4051,9 +4062,18 @@ export default function App(): React.JSX.Element {
       document.querySelector<HTMLElement>('[data-testid="track-row"][tabindex="0"]')
     target?.focus()
   })
+  // The verb the batch started with, fixed for the whole run: tracks leave the plan as they
+  // finish, and the DJ may open another track, either of which would turn an update into
+  // "Converting…" halfway through.
+  // Read on the render the run starts, not on every idle one: the editor reports its verb in
+  // an effect after it renders, so an idle render can still hold the last selection's.
+  const batchUpdating = useRef(false)
+  const wasBatching = useRef(false)
+  if (batching && !wasBatching.current) batchUpdating.current = editorBatchUpdatesRef.current
+  wasBatching.current = batching
   const batchStrip = (
     <div ref={batchStripRef} className={FOOTER_BAR}>
-      <BatchRun progress={batchProgress} onCancel={cancelBatch} />
+      <BatchRun progress={batchProgress} updating={batchUpdating.current} onCancel={cancelBatch} />
     </div>
   )
 
@@ -5473,6 +5493,15 @@ export default function App(): React.JSX.Element {
   // turns playing while hidden is stopped as it does.
   const decksHidden = playerMode && !inPlayer
   const decksSounding = mix.a.playing || mix.b.playing
+  usePlaybackSounding(audioRef, decksSounding)
+  const quitNowPlaying = useStableCallback((): string[] => {
+    const list =
+      playerTrack && audioRef.current?.paused === false ? [rowDisplay(playerTrack).title] : []
+    const decks = [mix.a, mix.b].flatMap((deck) =>
+      deck.playing && deck.track ? [deck.track.title] : [],
+    )
+    return [...list, ...decks]
+  })
   useEffect(() => {
     if (decksHidden && decksSounding) stopDecksRef.current()
   }, [decksHidden, decksSounding])
@@ -5928,10 +5957,38 @@ export default function App(): React.JSX.Element {
   // pastes a set that plays it twice, means another row, as the program itself would add.
   // Not where a playlist holds a track once: the writer would skip the repeat without a word.
   const askRepeats = SOURCE_PROGRAMS[editProgram].repeats && { repeats: true as const }
+  // rekordbox asks before it adds a track the playlist already holds, so Surco does too: a
+  // drop by reflex must not leave a second copy. Only what the playlist had counts, and a
+  // playlist that cannot be read is added to as before rather than holding the gesture up.
+  // Skipping sends the rest still with repeats: a writer told not to repeat would also drop
+  // the second play of a pasted set that repeats a track on purpose.
+  const addByHand = useStableCallback(
+    async (
+      node: SourceNode,
+      tracks: PlaylistTrackRef[],
+      send: (tracks: PlaylistTrackRef[], repeats: typeof askRepeats) => Promise<unknown>,
+    ) => {
+      if (!askRepeats) return send(tracks, false)
+      const entries = await window.api.dj.playlist(editProgram, node.id).catch(() => [])
+      const held = alreadyIn(entries, tracks)
+      if (held === 0) return send(tracks, askRepeats)
+      const fresh = notIn(entries, tracks)
+      overlays.openConfirm({
+        title: tr('confirm.repeatsTitle', { count: held, name: node.name }),
+        message: tr('confirm.repeatsMessage', { count: held }),
+        confirmLabel: tr('confirm.repeatsSkip'),
+        cancelLabel: tr('confirm.repeatsAddAnyway'),
+        onConfirm: () => {
+          if (fresh.length > 0) void send(fresh, askRepeats)
+        },
+        onCancel: () => void send(tracks, askRepeats),
+      })
+    },
+  )
   const addToRekordbox = useStableCallback((node: SourceNode, targets: TrackItem[]) => {
-    void editRekordbox(
-      { kind: 'add', playlistId: node.id, tracks: targets.map(trackRef), ...askRepeats },
-      node.name,
+    const tracks = targets.map(trackRef)
+    void addByHand(node, tracks, (sent, repeats) =>
+      editRekordbox({ kind: 'add', playlistId: node.id, tracks: sent, ...repeats }, node.name),
     )
   })
   // Tracks dropped on a playlist in the tree: the rows a drag out of the list recorded
@@ -5979,7 +6036,9 @@ export default function App(): React.JSX.Element {
             return t ? trackRef(t) : { paths: [p] }
           })
     if (tracks.length > 0)
-      void editRekordbox({ kind: 'add', playlistId: node.id, tracks, ...askRepeats }, node.name)
+      void addByHand(node, tracks, (sent, repeats) =>
+        editRekordbox({ kind: 'add', playlistId: node.id, tracks: sent, ...repeats }, node.name),
+      )
   })
   const createInRekordbox = useStableCallback((parentId: string, name: string, folder: boolean) => {
     void editRekordbox({ kind: 'create', parentId, name, folder }, name)
@@ -6021,8 +6080,8 @@ export default function App(): React.JSX.Element {
     async (tracks: PlaylistTrackRef[], newName: string | null) => {
       if (!pasteTracklist) return
       const { node, create } = pasteTracklist
-      await askToApplyEdit()
-      if (create && newName)
+      if (create && newName) {
+        await askToApplyEdit()
         await editRekordboxAfterAsking(
           {
             kind: 'create',
@@ -6034,11 +6093,17 @@ export default function App(): React.JSX.Element {
           },
           newName,
         )
-      else
-        await editRekordboxAfterAsking(
-          { kind: 'add', playlistId: node.id, tracks, ...askRepeats },
+        return
+      }
+      // The question about repeats comes before the one about closing the program, as on a
+      // drop: a DJ who backs out of the add is not asked to close rekordbox for nothing.
+      await addByHand(node, tracks, async (sent, repeats) => {
+        await askToApplyEdit()
+        return editRekordboxAfterAsking(
+          { kind: 'add', playlistId: node.id, tracks: sent, ...repeats },
           node.name,
         )
+      })
     },
   )
   const moveInTree = useStableCallback(
@@ -6392,7 +6457,9 @@ export default function App(): React.JSX.Element {
   })
   // Llevar a offers the other programs the rail draws. Held by its names, since the rail's
   // list is a new array whenever Settings change and the tree is memoized.
-  const takeKey = sourceProgram ? takeTargetsOf(sourceProgram, browser.sources).join(' ') : ''
+  const takeKey = sourceProgram
+    ? takeTargetsOf(sourceProgram, browser.sources, window.api.platform).join(' ')
+    : ''
   const takeTargets = useMemo(
     () => (takeKey === '' ? [] : (takeKey.split(' ') as DjProgram[])),
     [takeKey],
@@ -6701,6 +6768,9 @@ export default function App(): React.JSX.Element {
     saveSettings({ theme: order[(order.indexOf(current) + 1) % order.length] })
   })
   const toggleListWaves = useStableCallback(() => saveSettings({ showListWaves: !showListWaves }))
+  const toggleStackedWaves = useStableCallback(() =>
+    saveSettings({ showStackedWaves: !showStackedWaves }),
+  )
   const toggleListPositions = useStableCallback(() =>
     saveSettings({ showListPositions: !showListPositions }),
   )
@@ -6977,6 +7047,7 @@ export default function App(): React.JSX.Element {
       toggleLanguage: () => void i18n.changeLanguage(nextLocale(i18n.language)),
       toggleTheme,
       toggleListWaves,
+      toggleStackedWaves,
       toggleListPositions,
       toggleRailNames,
       toggleSidebar,
@@ -7374,6 +7445,7 @@ export default function App(): React.JSX.Element {
                   onShowSkipped={onShowSkipped}
                   batching={batching}
                   batchProgress={batchProgress}
+                  batchUpdating={batchUpdating.current}
                   analysis={analysis}
                   analysisSlowed={analysisSlowed}
                   allAnalyzed={allAnalyzed}
@@ -7409,7 +7481,7 @@ export default function App(): React.JSX.Element {
                 />
               </div>
               {inPlayer && (
-                <Suspense fallback={<PlayerDecksPlaceholder />}>
+                <Suspense fallback={<PlayerDecksPlaceholder stacked={showStackedWaves} />}>
                   <PlayerDecks
                     mix={mix}
                     onSave={savePlayerPair}
@@ -7419,6 +7491,8 @@ export default function App(): React.JSX.Element {
                     loadKeys={deckLoadKeys}
                     deckKeys={deckKeys}
                     overlayOpen={overlayOpen}
+                    stacked={showStackedWaves}
+                    onToggleStacked={toggleStackedWaves}
                   />
                 </Suspense>
               )}
@@ -8051,6 +8125,7 @@ export default function App(): React.JSX.Element {
                               convertHint={hintFor('process-all')}
                               processHint={hintFor('process-current')}
                               batchRun={batching ? batchProgress : null}
+                              batchUpdating={batchUpdating.current}
                               onCancelBatch={cancelBatch}
                               onFormatChange={onFormatChange}
                               onDestinationChange={onDestinationChange}
@@ -8060,6 +8135,7 @@ export default function App(): React.JSX.Element {
                               onNormalizeChange={onNormalizeChange}
                               onDeclickChange={onDeclickChange}
                               onConvertLabelChange={onConvertLabelChange}
+                              onBatchUpdatesChange={onBatchUpdatesChange}
                               onAddToAppleMusic={onAddSelectedToAppleMusic}
                               onCleanUp={onCleanUp}
                               resultsFolded={resultsFolded}
@@ -8342,7 +8418,7 @@ export default function App(): React.JSX.Element {
                 )}
               </ModalExit>
             </Suspense>
-            <QuitConfirm trackOf={quitTrackOf} />
+            <QuitConfirm trackOf={quitTrackOf} nowPlaying={quitNowPlaying} />
             {/* After every other dialog, so a close question raised by one of them sits on top. */}
             <DjCloseConfirm />
             {confettiBurst > 0 && <Confetti key={confettiBurst} />}

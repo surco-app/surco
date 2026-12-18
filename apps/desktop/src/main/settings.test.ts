@@ -138,6 +138,11 @@ describe('defaults for a fresh install', () => {
     expect(defaults.addToAppleMusic).toBe(false)
   })
 
+  // The lanes over the decks are what the player has always shown; hiding them is the DJ's choice.
+  it('keeps the stacked waves over the decks on a fresh install', () => {
+    expect(defaults.showStackedWaves).toBe(true)
+  })
+
   it('keeps MP3 and M4A sources in their format', () => {
     expect(defaults.keepMp3Sources).toBe(true)
   })
@@ -2034,6 +2039,7 @@ describe('settingsPatchEffects', () => {
       { shortcutOverrides: {} },
       { language: 'de' },
       { showListWaves: false },
+      { showStackedWaves: false },
       { showListPositions: true },
       { showRailNames: false },
       { showSidebar: true },

@@ -1,13 +1,20 @@
 import { describe, expect, it } from 'vitest'
-import type { RekordboxPlaylistEdit, SourceNode, SourcePlaylistEntry } from '../../../shared/types'
+import type {
+  PlaylistTrackRef,
+  RekordboxPlaylistEdit,
+  SourceNode,
+  SourcePlaylistEntry,
+} from '../../../shared/types'
 import i18n from '../i18n'
 import {
+  alreadyIn,
   editedTree,
   editMessage,
   isPendingNode,
   moveBefore,
   movedCrateId,
   movedEntries,
+  notIn,
   PENDING_NODE,
   refusalMessage,
   reopenedPlaylist,
@@ -495,5 +502,82 @@ describe('reopenedPlaylist', () => {
         '/',
       ),
     ).toBeNull()
+  })
+})
+
+describe('alreadyIn', () => {
+  const entry = (over: Partial<SourcePlaylistEntry>): SourcePlaylistEntry => ({
+    path: null,
+    separator: false,
+    meta: {},
+    ...over,
+  })
+  const ref = (over: Partial<PlaylistTrackRef>): PlaylistTrackRef => ({ paths: [], ...over })
+
+  it('counts a track the playlist holds by its collection entry, whatever its file is called now', () => {
+    const entries = [entry({ contentId: '7', path: '/m/old.wav' })]
+    expect(alreadyIn(entries, [ref({ contentId: '7', paths: ['/m/new.wav'] })])).toBe(1)
+  })
+
+  it('counts a track the playlist holds by its file, so a drag from another list still warns', () => {
+    const entries = [entry({ path: '/m/a.wav' })]
+    expect(alreadyIn(entries, [ref({ paths: ['/m/a.wav'] }), ref({ paths: ['/m/b.wav'] })])).toBe(1)
+  })
+
+  it('counts the converted file too, because a conversion moves the collection entry to it', () => {
+    const entries = [entry({ path: '/m/a.flac' })]
+    expect(alreadyIn(entries, [ref({ paths: ['/m/a.wav', '/m/a.flac'] })])).toBe(1)
+  })
+
+  it('matches a path written with accents either way, since macOS and rekordbox disagree on it', () => {
+    const entries = [entry({ path: '/m/Canción.mp3'.normalize('NFD') })]
+    expect(alreadyIn(entries, [ref({ paths: ['/m/Canción.mp3'.normalize('NFC')] })])).toBe(1)
+  })
+
+  it('ignores separators and entries with no file, which are not tracks the DJ would repeat', () => {
+    const entries = [entry({ separator: true, path: '/m/a.wav' }), entry({ path: null })]
+    expect(alreadyIn(entries, [ref({ paths: ['/m/a.wav'] }), ref({ paths: [] })])).toBe(0)
+  })
+
+  it('does not count a track repeated inside the set when the playlist lacks it', () => {
+    const twice = [ref({ paths: ['/m/a.wav'] }), ref({ paths: ['/m/a.wav'] })]
+    expect(alreadyIn([], twice)).toBe(0)
+  })
+
+  // The question names how many tracks the playlist already had: a set that plays one of
+  // them twice is still one track there, not two.
+  it('counts a held track once when the set plays it twice', () => {
+    const entries = [entry({ contentId: '7', path: '/m/a.wav' })]
+    const twice = [ref({ contentId: '7', paths: ['/m/a.wav'] }), ref({ paths: ['/m/a.wav'] })]
+    expect(alreadyIn(entries, twice)).toBe(1)
+  })
+})
+
+describe('notIn', () => {
+  const entry = (over: Partial<SourcePlaylistEntry>): SourcePlaylistEntry => ({
+    path: null,
+    separator: false,
+    meta: {},
+    ...over,
+  })
+  const ref = (over: Partial<PlaylistTrackRef>): PlaylistTrackRef => ({ paths: [], ...over })
+
+  // «Saltar repetidas» leaves out only what the playlist had: a repeat the pasted set plays on
+  // purpose stays, in its place.
+  it('drops every copy of a held track and keeps the set’s own repeats in order', () => {
+    const entries = [entry({ contentId: '7', path: '/m/a.wav' })]
+    const b = ref({ paths: ['/m/b.wav'] })
+    const set = [ref({ contentId: '7', paths: ['/m/a.wav'] }), b, ref({ paths: ['/m/a.wav'] }), b]
+    expect(notIn(entries, set)).toEqual([b, b])
+  })
+
+  it('matches as alreadyIn does, by collection entry or by any of the files', () => {
+    const entries = [entry({ contentId: '7', path: '/m/old.wav' }), entry({ path: '/m/a.flac' })]
+    const set = [
+      ref({ contentId: '7', paths: ['/m/new.wav'] }),
+      ref({ paths: ['/m/a.wav', '/m/a.flac'] }),
+      ref({ paths: ['/m/c.wav'] }),
+    ]
+    expect(notIn(entries, set)).toEqual([ref({ paths: ['/m/c.wav'] })])
   })
 })

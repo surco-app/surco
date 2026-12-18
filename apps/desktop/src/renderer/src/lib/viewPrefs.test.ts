@@ -31,6 +31,7 @@ describe('viewPrefsOf', () => {
       matchingDismissed: [],
       suggestionsOpen: true,
       showListWaves: true,
+      showStackedWaves: true,
       toReviewShown: true,
     })
   })
@@ -80,6 +81,7 @@ describe('viewPrefsOf', () => {
         matchingDismissed,
         matchingSuggestionsOpen: false,
         showListWaves: false,
+        showStackedWaves: false,
         toReviewShown: false,
       }),
     )
@@ -103,6 +105,7 @@ describe('viewPrefsOf', () => {
       matchingDismissed,
       suggestionsOpen: false,
       showListWaves: false,
+      showStackedWaves: false,
       toReviewShown: false,
     })
     expect(prefs.customFields).toBe(customFields)

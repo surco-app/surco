@@ -1,19 +1,27 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
+import { posix } from 'node:path'
 import log from 'electron-log/main'
 import type { LibraryRepointResult } from './libraryRepointFlush'
+import { DRIVE_NOTICE, type DriveAccess, macDriveOf, throughBootLink } from './macDrive'
 import type { RekordboxRepoint } from './rekordboxBatch'
 import type { OpOutcome, TagsOp, TrackOp } from './rekordboxQueueOps'
 import type { SeratoTagField } from './seratoDatabaseWrite'
 import { songIn } from './virtualdjCuesWrite'
 import { parseVirtualdjDatabase } from './virtualdjDatabase'
 import {
+  virtualdjEmptyDatabase,
   virtualdjLengthWritable,
   virtualdjSongBlock,
   virtualdjTakesSongs,
   withVirtualdjSongMoved,
   withVirtualdjTags,
 } from './virtualdjDatabaseWrite'
-import { type VirtualdjRoot, virtualdjPathOf, virtualdjStoredPath } from './virtualdjLibrary'
+import {
+  isVirtualdjHome,
+  type VirtualdjRoot,
+  virtualdjPathOf,
+  virtualdjStoredPath,
+} from './virtualdjLibrary'
 import {
   commitVirtualdjDraft,
   createVirtualdjDraft,
@@ -154,10 +162,33 @@ function heldBy(draft: VirtualdjDraft, root: VirtualdjRoot): Held | null {
 const heldAnywhere = (draft: VirtualdjDraft, roots: VirtualdjRoot[], path: string): boolean =>
   roots.some((root) => heldBy(draft, root)?.keys.has(virtualdjPathKey(path)))
 
+// A Mac drive with no VirtualDJ database yet gets the one VirtualDJ would make there, in the
+// draft, once a track of the batch is going in on that drive: empty is that database.
+function newDriveRoot(
+  draft: VirtualdjDraft,
+  path: string,
+  roots: VirtualdjRoot[],
+  volumes: string,
+): { root: VirtualdjRoot; path: string; access: DriveAccess; empty?: string } | null {
+  const on = macDriveOf(path, volumes, roots, draft)
+  const home = roots.find(isVirtualdjHome)
+  if (!on || !home || home.root !== '/') return null
+  const found = { path: on.path, access: on.access }
+  const known = roots.find((r) => r.root === on.drive)
+  if (known) return { ...found, root: known }
+  const root: VirtualdjRoot = { dir: posix.join(on.drive, 'VirtualDJ'), root: on.drive }
+  if (draft.read(virtualdjDatabaseOf(root)) !== null) return { ...found, root }
+  const homeXml = draft.read(virtualdjDatabaseOf(home))
+  const empty = homeXml === null ? null : virtualdjEmptyDatabase(homeXml)
+  if (empty === null) return null
+  return { ...found, root, empty }
+}
+
 export function applyVirtualdjTrack(
   draft: VirtualdjDraft,
   op: TrackOp,
   roots: VirtualdjRoot[],
+  volumes: string,
 ): OpOutcome {
   const done: OpOutcome = { id: op.id, applied: true, notices: [] }
   const notAdded: OpOutcome = {
@@ -177,14 +208,33 @@ export function applyVirtualdjTrack(
         playlist: target.name,
       })),
     }
-  const root = virtualdjRootFor(op.path, roots)
-  const held = root && heldBy(draft, root)
-  const size = sizeOf(op.path)
-  if (!root || !held || !op.meta || size === null) return notAdded
+  // How VirtualDJ stores a network path is not measured: no database takes one new.
+  if (/^[\\/]{2}/.test(op.path))
+    return { ...notAdded, notices: [{ code: 'network-path', track: op.label }] }
+  // A disk that did not answer is not read either: reading it would hang the batch.
+  if (macDriveOf(op.path, volumes, roots, draft)?.access === 'silent')
+    return { ...notAdded, notices: [{ code: 'disk-not-answering', track: op.label }] }
+  const onDrive = newDriveRoot(draft, op.path, roots, volumes)
+  const file = onDrive?.path ?? throughBootLink(op.path, volumes, draft)
+  const root = onDrive?.root ?? virtualdjRootFor(file, roots)
+  if (!root) return { ...notAdded, notices: [{ code: 'disk-unknown', track: op.label }] }
+  const empty = onDrive?.empty
+  const held =
+    empty === undefined ? heldBy(draft, root) : { xml: empty, keys: new Set(), stored: new Set() }
+  const size = sizeOf(file)
+  if (size === null) return { ...notAdded, notices: [{ code: 'file-missing', track: op.label }] }
+  if (!held || !op.meta) return notAdded
   // The songs added before this one spell their paths after the ones held, so the database
   // as read spells this one the same.
-  const path = virtualdjStoredPath(root, op.path, held.xml)
-  if (!virtualdjTakesSongs(held.xml) || held.stored.has(path)) return notAdded
+  const path = virtualdjStoredPath(root, file, held.xml)
+  // Held under another spelling of the drive's name: already there.
+  if (held.stored.has(path)) return done
+  // Writing there would fail the whole batch, the other disks' tracks with it.
+  if (onDrive && onDrive.access !== 'writable')
+    return { ...notAdded, notices: [{ code: DRIVE_NOTICE[onDrive.access], track: op.label }] }
+  if (!virtualdjTakesSongs(held.xml))
+    return { ...notAdded, notices: [{ code: 'library-unwritable', track: op.label }] }
+  if (empty !== undefined) draft.write(virtualdjDatabaseOf(root), empty)
   draft.append(
     virtualdjDatabaseOf(root),
     virtualdjSongBlock({
@@ -196,8 +246,9 @@ export function applyVirtualdjTrack(
       genre: op.meta.genre,
     }),
   )
-  held.stored.add(path)
-  held.keys.add(virtualdjPathKey(virtualdjPathOf(root, path)))
+  const heldNow = heldBy(draft, root) ?? held
+  heldNow.stored.add(path)
+  heldNow.keys.add(virtualdjPathKey(virtualdjPathOf(root, path)))
   return done
 }
 

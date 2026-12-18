@@ -2,6 +2,7 @@ import { ALL_TRACKS_ID } from '../shared/allTracks'
 import type { DjReadMain } from '../shared/djApi'
 import type { DjProgram } from '../shared/djProgram'
 import {
+  type PlanRefusal,
   type TransferInput,
   type TransferPlan,
   type TransferPlaylist,
@@ -13,6 +14,7 @@ import {
 import type { SourceNode } from '../shared/types'
 import type { CueReader } from './cueSource'
 import type { TracksIn } from './libraryFileUse'
+import { askDisk, bounded, DISK_BOUND_MS, diskOfPath } from './macDrive'
 
 export interface TransferReadDeps {
   read: Record<DjProgram, Pick<DjReadMain, 'tree' | 'playlist'>>
@@ -21,6 +23,11 @@ export interface TransferReadDeps {
   pathKey: (path: string) => string
   leadOf: (program: DjProgram, file: string) => Promise<number | null>
   stat: (path: string) => Promise<unknown>
+  // Whether the destination can add a file it does not hold yet, asked once per plan.
+  addsOn: (to: DjProgram, paths: string[]) => Promise<(path: string) => PlanRefusal | null>
+  platform: string
+  // How long a disk is waited on for a file before its tracks are told as not answering.
+  diskBoundMs?: number
 }
 
 const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
@@ -191,6 +198,45 @@ async function heldTwice(
   return twice
 }
 
+const systemDrive = () => process.env.SystemDrive?.toUpperCase() ?? 'C:'
+
+// The boot disk is not one place: a cloud folder or a share mounted under home can keep its
+// files waiting while the internal disk answers. A file that waits silences its folder and
+// below for as long as its question waits, across plans and the run, so a hung share holds
+// one thread and not one per track or per preview. With two still waiting home itself is in
+// trouble, and a third question could take the threads every file read in Surco waits on, so
+// home is asked no more until one answers.
+const hungHome = new Map<string, Promise<unknown>>()
+
+// A file in home or at the root names no folder of its own: silencing it would tell all home.
+function hungFolderOf(path: string): string {
+  const end = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
+  const folder = path.slice(0, end)
+  const depth = folder.split(/[\\/]/).filter((part) => part && !/^[A-Za-z]:$/.test(part)).length
+  return depth > 2 ? folder : path
+}
+
+async function askHome(
+  path: string,
+  found: () => Promise<boolean>,
+  bound: number,
+): Promise<boolean | 'timeout'> {
+  const under = [...hungHome.keys()].some(
+    (key) => path === key || path.startsWith(`${key}/`) || path.startsWith(`${key}\\`),
+  )
+  if (under || hungHome.size >= 2) return 'timeout'
+  const asked = found()
+  const answer = await bounded(asked, bound)
+  if (answer === 'timeout') {
+    const key = hungFolderOf(path)
+    hungHome.set(key, asked)
+    void asked.finally(() => {
+      if (hungHome.get(key) === asked) hungHome.delete(key)
+    })
+  }
+  return answer
+}
+
 // stale: a newer plan was asked, so this one stops at its next turn with 'superseded'.
 export async function readTransfer(
   req: TransferRequest,
@@ -199,13 +245,32 @@ export async function readTransfer(
 ): Promise<TransferPlan> {
   const turn = turnUnless(stale)
   const { from, to } = req
+  // How Serato keeps a library on Windows is not measured: no crate or cue is written there.
+  if (to === 'serato' && deps.platform === 'win32') throw new Error('not-on-windows')
   const { tracks: paths, playlists } = await selection(req, deps.read[from], turn)
   const onDisk: string[] = []
+  // A disk that kept one file waiting past the bound is asked no more: its tracks are told
+  // for not answering, and a sleeping NAS no longer stalls the plan track by track.
+  const silentDisks = new Set<string>()
+  const silent = new Set<string>()
   for (const path of paths) {
-    await deps.stat(path).then(
-      () => onDisk.push(path),
-      () => {},
-    )
+    const disk = diskOfPath(path)
+    const found = () =>
+      deps.stat(path).then(
+        () => true,
+        () => false,
+      )
+    const bound = deps.diskBoundMs ?? DISK_BOUND_MS
+    const boot = disk === '/' || (deps.platform === 'win32' && disk === systemDrive())
+    const answer = silentDisks.has(disk)
+      ? 'timeout'
+      : boot
+        ? await askHome(path, found, bound)
+        : await askDisk(disk, found, bound)
+    if (answer === 'timeout') {
+      if (!boot) silentDisks.add(disk)
+      silent.add(path)
+    } else if (answer) onDisk.push(path)
     await turn()
   }
   const source = await deps.tracksIn(from, onDisk)
@@ -218,6 +283,12 @@ export async function readTransfer(
   ])
   const tracks: TransferSourceTrack[] = []
   const inDestination: TransferInput['inDestination'] = new Map()
+  // The tracks of a disk that did not answer are told already: asking it again what the
+  // destination can add would only wait on it once more.
+  const refusal = await deps.addsOn(
+    to,
+    paths.filter((path) => !silent.has(path)),
+  )
   for (const path of paths) {
     const sourceId = source.found.get(path)
     const cues = sourceId ? await deps.cues[from].trackCues(sourceId) : null
@@ -226,11 +297,14 @@ export async function readTransfer(
     const leadTo = writes ? await deps.leadOf(to, path) : null
     const contentId = destination.found.get(path)
     const there = writes && contentId ? await deps.cues[to].trackCues(contentId) : null
+    const cannotAdd = writes && !contentId ? refusal(path) : null
     tracks.push({
       path,
+      ...(silent.has(path) ? { silent: true as const } : {}),
       cues,
       ...(sourceId && !cues ? { unreadable: true as const } : {}),
       ...(writes && contentId && !there ? { unreadableTo: true as const } : {}),
+      ...(cannotAdd ? { cannotAdd } : {}),
       leadFrom,
       leadTo,
     })

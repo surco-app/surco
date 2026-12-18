@@ -243,6 +243,7 @@ import { followingAll, librarySizeFollower } from './librarySizeFollow'
 import { serialLibraryFlush } from './libraryTagSync'
 import { registerListReviewIpc } from './listReviewIpc'
 import { listReviewDeps } from './listReviewWiring'
+import { macVolumeNames } from './macVolumeName'
 import { registerMatchingIpc } from './matchingIpc'
 import { createMatchingStore, followConversion } from './matchingStore'
 import { createMediaAccess } from './mediaAccess'
@@ -383,6 +384,7 @@ import { sendLogsTo } from './threadLog'
 import { createTmpManifest } from './tmpManifest'
 import { traktorCueSource } from './traktorCueSource'
 import { applyTraktorBatch } from './traktorCuesWrite'
+import { onTraktorDisks } from './traktorDisks'
 import { bootVolumeName, syncCollection } from './traktorNmlLibrary'
 import {
   cachedTraktorDetection,
@@ -401,7 +403,9 @@ import {
 import { traktorEdit } from './traktorPlaylistEditIpc'
 import { nmlPath } from './traktorPlaylists'
 import { traktorRead } from './traktorPlaylistsIpc'
+import { addsOnFor } from './transferAdds'
 import { registerTransferIpc } from './transferIpc'
+import { boundedRootLibraries } from './transferRoots'
 import type { TransferRunner } from './transferRun'
 import { registerTrashIpc } from './trashIpc'
 import { wireUpdateDelivery } from './updateDelivery'
@@ -452,6 +456,7 @@ import {
   analysisWavesInThread,
   ownAnalysisInThread,
   readRekordbox,
+  readTraktor,
   releaseOwnAnalysisThread,
   runInWorker,
 } from './worker'
@@ -583,6 +588,9 @@ const seratoCopies = () => ({
   backupDir: join(app.getPath('userData'), 'serato-backups'),
   roots: seratoRoots,
 })
+// What Traktor names each disk mounted in /Volumes, every disk asked at once.
+const traktorVolumeNames = (mounts: string[]) => macVolumeNames('/Volumes', mounts)
+
 function seratoRoots() {
   try {
     const volumes = readdirSync('/Volumes').map((name) => join('/Volumes', name))
@@ -1051,7 +1059,12 @@ const programQueues = {
         collection: traktorWritePath,
         configured: () => getSettings().traktorNmlPath,
         applyBatch: (nml, ops, ensureClosed, stillQueued) =>
-          applyTraktorBatch(nml, ops, { ensureClosed, stillQueued, session: sessions.traktor }),
+          applyTraktorBatch(nml, ops, {
+            ensureClosed,
+            stillQueued,
+            session: sessions.traktor,
+            volumeNames: traktorVolumeNames,
+          }),
         repoint: async (nml, patches) => {
           let write: TraktorWrite = 'failed'
           const results = await syncQueuedPatches(
@@ -1089,6 +1102,7 @@ const programQueues = {
         applyBatch: (_library, ops, ensureClosed, stillQueued) =>
           applySeratoBatch(ops, {
             roots: seratoRoots,
+            volumes: '/Volumes',
             backupDir: join(app.getPath('userData'), 'serato-backups'),
             ensureClosed,
             stillQueued,
@@ -1130,6 +1144,7 @@ const programQueues = {
         applyBatch: (_library, ops, ensureClosed, stillQueued) =>
           applyVirtualdjBatch(ops, {
             roots: virtualdjRoots,
+            volumes: '/Volumes',
             backupDir: join(app.getPath('userData'), 'virtualdj-backups'),
             ensureClosed,
             stillQueued,
@@ -1471,8 +1486,8 @@ const ensureClosed = createEnsureClosed({
 
 const quitConfirm = createQuitConfirm({
   ipc: ipcMain,
-  native: async (win, running, exporting, unsavedCues) => {
-    const options = quitDialog(createMenuT(menuLocale()), running, exporting, unsavedCues)
+  native: async (win, running, exporting, unsavedCues, playing) => {
+    const options = quitDialog(createMenuT(menuLocale()), running, exporting, unsavedCues, playing)
     const { response } = await (win
       ? dialog.showMessageBox(win, options)
       : dialog.showMessageBox(options))
@@ -1543,6 +1558,7 @@ function buildAppMenu(win: BrowserWindow): void {
     windows: process.platform === 'win32',
     view: {
       listWaves: getSettings().showListWaves,
+      stackedWaves: getSettings().showStackedWaves ?? true,
       listPositions: getSettings().showListPositions,
       railNames: getSettings().showRailNames,
       sidebar: getSettings().showSidebar,
@@ -1650,12 +1666,13 @@ function createWindow(): BrowserWindow {
         virtualdjCueQueue.settled(),
       ]).then(() => undefined),
     unsavedCues: () => unsavedCueTracks.size,
+    playing: () => sounding,
     onConfirm: () => {
       cueSavesClosed = true
     },
     // Staying turns down an update's quit too: the next plain quit must not install it.
-    confirm: (running, exporting, unsavedCues) =>
-      quitConfirm(win, running, exporting, unsavedCues).then((quit) => {
+    confirm: (running, exporting, unsavedCues, playing) =>
+      quitConfirm(win, running, exporting, unsavedCues, playing).then((quit) => {
         if (!quit) updateQuitting = false
         return quit
       }),
@@ -1675,6 +1692,14 @@ function createWindow(): BrowserWindow {
   // The renderer dies with the window without sending a final pause, so a track
   // playing at close would otherwise leave the Dock animating forever.
   win.on('closed', stopDockAnimation)
+  // A page that dies or a window that closes never says it stopped, and silence must not
+  // keep asking on the next quit.
+  win.on('closed', () => {
+    sounding = false
+  })
+  win.webContents.on('render-process-gone', () => {
+    sounding = false
+  })
   win.on('closed', dropBatchHolds)
   win.webContents.on('render-process-gone', dropBatchHolds)
   buildAppMenu(win)
@@ -1747,6 +1772,9 @@ function watcherFor(win: BrowserWindow): FolderWatcher {
 let dockFrames: NativeImage[] = []
 let dockResting: NativeImage | null = null
 let dockPlaying = false
+// Whether the list's player or a deck is sounding, as the page reports it: quitting asks first
+// then, as rekordbox does, so a stray ⌘Q never cuts the music in the room.
+let sounding = false
 let dockTimer: NodeJS.Timeout | null = null
 
 function syncDockAnimation(): void {
@@ -1837,6 +1865,10 @@ function registerIpc(): void {
     // Frames can land after the first play already started (they rasterize async),
     // so apply the current state instead of waiting for the next play/pause.
     syncDockAnimation()
+  })
+
+  ipcMain.on('playback:sounding', (_e, on: unknown) => {
+    sounding = on === true
   })
 
   ipcMain.on('dock:playing', (_e, playing: boolean) => {
@@ -3229,10 +3261,32 @@ function registerIpc(): void {
     },
   }
   registerCopiesIpc(copiesPrograms, broadcast, rekordboxBatchOpen)
-  const tracksIn = (program: DjProgram, paths: string[]) =>
-    libraryTracksIn(program, libraryLocations(), paths, {
-      realPath: (p: string) => realpathSync(p),
-    })
+  // On a Mac each disk's library is looked for off the main thread and for a short while: a
+  // sleeping NAS froze Surco while Llevar planned.
+  const transferRoots = (): Promise<RootLibraries> =>
+    process.platform === 'win32'
+      ? Promise.resolve(rootLibraries())
+      : boundedRootLibraries({
+          home: app.getPath('home'),
+          virtualdjDir: virtualdjDir(),
+          volumes: '/Volumes',
+        })
+  const tracksIn = onTraktorDisks(
+    async (program: DjProgram, paths: string[]) =>
+      libraryTracksIn(
+        program,
+        {
+          rekordbox: rekordboxCollectionPath(),
+          engine: getSettings().engineLibraryDir,
+          traktor: traktorReadPath(),
+          ...(await transferRoots()),
+        },
+        paths,
+        { realPath: (p: string) => realpathSync(p) },
+      ),
+    traktorVolumeNames,
+    bootVolumeName,
+  )
   const reads = Object.fromEntries(
     DJ_PROGRAMS.map((program) => [program, djTable[program].read]),
   ) as Record<DjProgram, DjReadMain>
@@ -3244,6 +3298,17 @@ function registerIpc(): void {
       pathKey: pathKey({ realPath: (p: string) => realpathSync(p) }),
       leadOf: programLeadOfFile,
       stat: (path) => stat(path),
+      addsOn: addsOnFor({
+        platform: process.platform,
+        volumes: '/Volumes',
+        seratoRoots: async () => (await transferRoots()).serato,
+        volumeNames: traktorVolumeNames,
+        bootVolume: bootVolumeName,
+        traktorDisks: () => readTraktor(getSettings().traktorNmlPath, '', 'disks', undefined),
+        engineLibraryDir: () => getSettings().engineLibraryDir,
+        virtualdjRoots: async () => (await transferRoots()).virtualdj,
+      }),
+      platform: process.platform,
     },
     run: {
       queue: (program) => {

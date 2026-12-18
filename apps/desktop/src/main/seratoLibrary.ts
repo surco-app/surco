@@ -33,11 +33,15 @@ export interface SeratoLibrary {
   unreadable: string[]
 }
 
-export function seratoLibraryRoots(home: string, volumes: string[]): SeratoLibraryRoot[] {
+export function seratoLibraryRoots(
+  home: string,
+  volumes: string[],
+  exists: (path: string) => boolean = existsSync,
+): SeratoLibraryRoot[] {
   return [
     { dir: join(home, 'Music', '_Serato_'), root: '/' },
     ...volumes.map((volume) => ({ dir: join(volume, '_Serato_'), root: volume })),
-  ].filter((r) => existsSync(r.dir))
+  ].filter((r) => exists(r.dir))
 }
 
 const parsed = new Map<string, { mtimeMs: number; size: number; value: unknown }>()

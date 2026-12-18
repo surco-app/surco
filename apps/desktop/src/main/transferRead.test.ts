@@ -36,6 +36,15 @@ interface Library {
 
 const empty: Library = { tree: [], playlists: {}, ids: {} }
 
+// A question home never answers outlives its test in the plan's memory of hung folders: each
+// test answers its own at the end, so the next one starts with home answering.
+const hanging: (() => void)[] = []
+const hang = () => new Promise<object>((done) => hanging.push(() => done({})))
+afterEach(async () => {
+  for (const answer of hanging.splice(0)) answer()
+  await new Promise((r) => setTimeout(r, 0))
+})
+
 function fakeDeps(
   libraries: Partial<Record<DjProgram, Library>>,
   missing: string[] = [],
@@ -74,6 +83,8 @@ function fakeDeps(
       if (missing.includes(path)) throw new Error('ENOENT')
       return {}
     },
+    addsOn: async () => () => null,
+    platform: 'darwin',
   }
 }
 
@@ -174,6 +185,43 @@ describe('readTransfer', () => {
     expect(plan.added.map((t) => t.path)).toEqual(['/m/a.mp3', '/m/c.mp3'])
   })
 
+  // How Serato keeps a library on Windows is not measured: neither its crates nor the cues of
+  // the tracks it holds may be written there, whatever window asked.
+  it('refuses a transfer into Serato on Windows before reading anything', async () => {
+    const deps = fakeDeps({ traktor })
+    const tracksIn = vi.fn(deps.tracksIn)
+    deps.tracksIn = tracksIn
+    deps.platform = 'win32'
+    await expect(
+      readTransfer({ from: 'traktor', to: 'serato', playlistIds: ['techno'] }, deps),
+    ).rejects.toThrow('not-on-windows')
+    expect(tracksIn).not.toHaveBeenCalled()
+    deps.platform = 'darwin'
+    await expect(
+      readTransfer({ from: 'traktor', to: 'serato', playlistIds: ['techno'] }, deps),
+    ).resolves.toBeDefined()
+  })
+
+  // The destination's own word on each file it lacks: a file it cannot add is told in the plan,
+  // while one it holds still takes its cues.
+  it('asks the destination whether it can add each file it does not hold', async () => {
+    const rekordbox: Library = { tree: [], playlists: {}, ids: { '/m/a.mp3': '42' } }
+    const deps = fakeDeps({ traktor, rekordbox })
+    const asked: string[] = []
+    deps.addsOn = async (to) => (path) => {
+      asked.push(`${to} ${path}`)
+      return 'networkPath'
+    }
+    const plan = await readTransfer(
+      { from: 'traktor', to: 'rekordbox', paths: ['/m/a.mp3', '/m/b.mp3'] },
+      deps,
+    )
+    expect(asked).toEqual(['rekordbox /m/b.mp3'])
+    expect(plan.existing.map((t) => t.path)).toEqual(['/m/a.mp3'])
+    expect(plan.warnings.networkPath).toEqual(['/m/b.mp3'])
+    expect(plan.added).toEqual([])
+  })
+
   // Serato's reader answers its first row for a file, so a second copy would go unseen and
   // the transfer would write to one of two tracks the DJ cannot tell apart.
   it('a Serato destination holding a file twice reports it ambiguous', async () => {
@@ -241,6 +289,167 @@ describe('readTransfer', () => {
     )
     expect(plan.warnings.missing).toEqual(['/m/b.mp3'])
     expect(plan.added.map((t) => t.path)).toEqual(['/m/a.mp3'])
+  })
+
+  // A sleeping NAS keeps a stat waiting tens of seconds, and Llevar read every track of it:
+  // each disk gets a short while, and its tracks are told for not answering, not as missing.
+  it('tells the tracks on a disk that does not answer in time, asking it no more', async () => {
+    const nas = ['/Volumes/NAS/x.mp3', '/Volumes/NAS/y.mp3']
+    const deps = fakeDeps({
+      traktor: {
+        ...traktor,
+        ids: { ...traktor.ids, [nas[0]]: 'traktor:x', [nas[1]]: 'traktor:y' },
+      },
+    })
+    const stat = vi.fn((path: string) =>
+      path.startsWith('/Volumes/NAS/') ? new Promise<never>(() => {}) : Promise.resolve({}),
+    )
+    const addsOn = vi.fn(async (_to: string, _paths: string[]) => () => null)
+    const plan = await readTransfer(
+      { from: 'traktor', to: 'rekordbox', paths: ['/m/a.mp3', ...nas] },
+      { ...deps, stat, addsOn, diskBoundMs: 20 },
+    )
+    expect(plan.warnings.silentDisk).toEqual(nas)
+    expect(plan.warnings.missing).toEqual([])
+    expect(plan.added.map((t) => t.path)).toEqual(['/m/a.mp3'])
+    expect(stat.mock.calls.filter(([p]) => p.startsWith('/Volumes/NAS/'))).toHaveLength(1)
+    // Its tracks are told already: the check of what the destination can add asks it no more.
+    expect(addsOn.mock.calls[0][1]).toEqual(['/m/a.mp3'])
+  })
+
+  // A cloud folder at home can keep its files waiting: the rest of the boot disk's tracks, on
+  // the internal SSD, still go.
+  it('tells only the folder that kept the boot disk waiting, not every track at home', async () => {
+    const stat = vi.fn((path: string) =>
+      path.startsWith('/m/cloud/') ? hang() : Promise.resolve({}),
+    )
+    const deps = fakeDeps({
+      traktor: { ...traktor, ids: { ...traktor.ids, '/m/cloud/x.mp3': 'traktor:x' } },
+    })
+    const plan = await readTransfer(
+      { from: 'traktor', to: 'rekordbox', paths: ['/m/cloud/x.mp3', '/m/b.mp3'] },
+      { ...deps, stat, diskBoundMs: 20 },
+    )
+    expect(plan.warnings.silentDisk).toEqual(['/m/cloud/x.mp3'])
+    expect(plan.added.map((t) => t.path)).toEqual(['/m/b.mp3'])
+  })
+
+  // A share mounted under home that hangs held one of libuv's four threads per track: after
+  // four, every file read in Surco waited, and the healthy tracks of the internal disk were
+  // told as not answering too. The folder that hung is asked no more; the others still are.
+  it('asks a hung folder under home once, and still carries the healthy tracks elsewhere at home', async () => {
+    const hung = [
+      ...Array.from({ length: 5 }, (_, i) => `/Users/dj/NAS/m/h${i}.mp3`),
+      '/Users/dj/NAS/m/deep/h5.mp3',
+    ]
+    const healthy = ['/Users/dj/Music/a.mp3', '/Users/dj/Music/b.mp3', '/Users/dj/c.mp3']
+    const all = [...hung.slice(0, 3), healthy[0], ...hung.slice(3), ...healthy.slice(1)]
+    const stat = vi.fn((path: string) => (path.includes('/NAS/') ? hang() : Promise.resolve({})))
+    const deps = fakeDeps({
+      traktor: { ...traktor, ids: Object.fromEntries(all.map((p) => [p, `traktor:${p}`])) },
+    })
+    const plan = await readTransfer(
+      { from: 'traktor', to: 'rekordbox', paths: all },
+      { ...deps, stat, diskBoundMs: 20 },
+    )
+    expect(plan.warnings.silentDisk.sort()).toEqual([...hung].sort())
+    expect(plan.added.map((t) => t.path).sort()).toEqual([...healthy].sort())
+    expect(stat.mock.calls.filter(([p]) => p.includes('/NAS/'))).toHaveLength(1)
+  })
+
+  // Two folders that hang say home itself is in trouble: a third question could take the
+  // threads every file read in Surco waits on, so the tracks not yet asked are told instead.
+  it('stops asking home after two hung folders, and tells the tracks it did not ask', async () => {
+    const paths = [
+      '/Users/dj/A/a.mp3',
+      '/Users/dj/Music/ok.mp3',
+      '/Users/dj/B/b.mp3',
+      '/Users/dj/C/c.mp3',
+    ]
+    const stat = vi.fn((path: string) => (/\/(A|B|C)\//.test(path) ? hang() : Promise.resolve({})))
+    const deps = fakeDeps({
+      traktor: { ...traktor, ids: Object.fromEntries(paths.map((p) => [p, `traktor:${p}`])) },
+    })
+    const plan = await readTransfer(
+      { from: 'traktor', to: 'rekordbox', paths },
+      { ...deps, stat, diskBoundMs: 20 },
+    )
+    expect(plan.added.map((t) => t.path)).toEqual(['/Users/dj/Music/ok.mp3'])
+    expect(plan.warnings.silentDisk).toEqual([
+      '/Users/dj/A/a.mp3',
+      '/Users/dj/B/b.mp3',
+      '/Users/dj/C/c.mp3',
+    ])
+    expect(stat.mock.calls.map(([p]) => p)).not.toContain('/Users/dj/C/c.mp3')
+  })
+
+  // The preview is planned again at every tick in the tree and Llevar plans once more: a hung
+  // share asked again by each plan soon held every thread a file read in Surco waits on.
+  it('asks a hung folder under home once across plans, and again once it answered', async () => {
+    const paths = [
+      '/Users/dj/NAS/ArtistA/a.mp3',
+      '/Users/dj/NAS/ArtistB/b.mp3',
+      '/Users/dj/NAS/ArtistC/c.mp3',
+    ]
+    let shareHung = true
+    const stat = vi.fn((path: string) =>
+      shareHung && path.includes('/NAS/') ? hang() : Promise.resolve({}),
+    )
+    const deps = fakeDeps({
+      traktor: { ...traktor, ids: Object.fromEntries(paths.map((p) => [p, `traktor:${p}`])) },
+    })
+    const plan = () =>
+      readTransfer({ from: 'traktor', to: 'rekordbox', paths }, { ...deps, stat, diskBoundMs: 20 })
+    for (const _ of [1, 2, 3]) expect((await plan()).warnings.silentDisk).toEqual(paths)
+    expect(stat).toHaveBeenCalledTimes(2)
+    shareHung = false
+    for (const answer of hanging.splice(0)) answer()
+    await new Promise((r) => setTimeout(r, 0))
+    expect((await plan()).added.map((t) => t.path)).toEqual(paths)
+  })
+
+  // A file in home itself names no folder of its own: silencing home would tell every track.
+  it('tells only a hung file that sits in home itself, not all of home', async () => {
+    const paths = ['/Users/dj/x.mp3', '/Users/dj/Music/ok.mp3']
+    const stat = vi.fn((path: string) => (path === paths[0] ? hang() : Promise.resolve({})))
+    const deps = fakeDeps({
+      traktor: { ...traktor, ids: Object.fromEntries(paths.map((p) => [p, `traktor:${p}`])) },
+    })
+    const plan = await readTransfer(
+      { from: 'traktor', to: 'rekordbox', paths },
+      { ...deps, stat, diskBoundMs: 20 },
+    )
+    expect(plan.warnings.silentDisk).toEqual(['/Users/dj/x.mp3'])
+    expect(plan.added.map((t) => t.path)).toEqual(['/Users/dj/Music/ok.mp3'])
+  })
+
+  // On Windows the system drive is home too: a OneDrive file that hangs is one folder, not C:.
+  it('tells only the folder of a hung OneDrive file on Windows, not all of the system drive', async () => {
+    const paths = ['C:\\Users\\dj\\OneDrive\\x.mp3', 'C:\\Users\\dj\\Music\\ok.mp3']
+    const stat = vi.fn((path: string) => (path.includes('OneDrive') ? hang() : Promise.resolve({})))
+    const deps = fakeDeps({
+      traktor: { ...traktor, ids: Object.fromEntries(paths.map((p) => [p, `traktor:${p}`])) },
+    })
+    const plan = await readTransfer(
+      { from: 'traktor', to: 'rekordbox', paths },
+      { ...deps, platform: 'win32', stat, diskBoundMs: 20 },
+    )
+    expect(plan.warnings.silentDisk).toEqual([paths[0]])
+    expect(plan.added.map((t) => t.path)).toEqual([paths[1]])
+  })
+
+  // A new plan with a NAS still hung took one more thread each time the modal opened.
+  it('does not ask again, in a new plan, a disk whose question still waits', async () => {
+    const stat = vi.fn((path: string) =>
+      path.startsWith('/Volumes/Hung/') ? new Promise<never>(() => {}) : Promise.resolve({}),
+    )
+    const deps = { ...fakeDeps({ traktor }), stat, diskBoundMs: 20 }
+    for (const _ of [1, 2])
+      await readTransfer(
+        { from: 'traktor', to: 'rekordbox', paths: ['/Volumes/Hung/a.mp3', '/m/a.mp3'] },
+        deps,
+      )
+    expect(stat.mock.calls.filter(([p]) => p.startsWith('/Volumes/Hung/'))).toHaveLength(1)
   })
 
   it('a playlist the destination already has at the same path is replaced', async () => {

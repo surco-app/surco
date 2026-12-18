@@ -463,6 +463,64 @@ describe('applyTraktorBatch', () => {
     expect(await readFile(file, 'utf8')).toContain(`KEY="${KEY}"`)
   })
 
+  // macOS mounts a second disk named USB as «USB 1»: Traktor names the disk by its own name,
+  // read once per disk before the collection is worked out on its thread.
+  it('names a new track’s disk by its volume name, asking every disk once, and tells a disk that does not answer', async () => {
+    const file = await onDisk(
+      doc.replace(
+        '</COLLECTION></NML>',
+        '</COLLECTION><PLAYLISTS><NODE TYPE="FOLDER" NAME="$ROOT"><SUBNODES COUNT="0"></SUBNODES></NODE></PLAYLISTS></NML>',
+      ),
+    )
+    const volumeNames = vi.fn(async (_mounts: string[]) => ({
+      names: { 'USB 1': 'USB' },
+      silent: ['Gone'],
+    }))
+    let written = ''
+    const track = (id: string, path: string): TrackOp => ({
+      id,
+      kind: 'track',
+      path,
+      label: id,
+      facts: null,
+      meta: rekordboxMetaFrom({ ...emptyMetadata(), artist: 'Danny Gibson', title: id }),
+      add: true,
+      wanted: [],
+      known: [],
+      stamps: {},
+    })
+    // The write is refused so nothing touches the audio files, which name a real mount.
+    await applyTraktorBatch(
+      file,
+      [
+        track('a', '/Volumes/USB 1/a.flac'),
+        track('b', '/Volumes/USB 1/b.flac'),
+        track('c', '/Volumes/Gone/c.flac'),
+      ],
+      {
+        session,
+        ensureClosed: async () => true,
+        bootVolume: 'Macintosh HD',
+        volumeNames,
+        write: async (_path, text) => {
+          written = text
+          return 'write-failed' as const
+        },
+      },
+    )
+    expect(written).toContain('FILE="a.flac" VOLUME="USB" VOLUMEID="USB"')
+    expect(written).toContain('FILE="b.flac" VOLUME="USB" VOLUMEID="USB"')
+    expect(written).not.toContain('c.flac')
+    const planned = await vi.mocked(runTraktorBatchPlan).mock.results.at(-1)?.value
+    expect(planned.outcomes).toEqual([
+      { id: 'a', applied: true, contentId: 'traktor:USB/:a.flac', notices: [] },
+      { id: 'b', applied: true, contentId: 'traktor:USB/:b.flac', notices: [] },
+      { id: 'c', applied: false, notices: [{ code: 'disk-not-answering', track: 'c' }] },
+    ])
+    expect(volumeNames).toHaveBeenCalledTimes(1)
+    expect(volumeNames.mock.calls[0][0].sort()).toEqual(['Gone', 'USB 1'])
+  })
+
   // Measured 29/10/2026 with Traktor Play 4.5.1: a track Surco added to the collection
   // showed no cover, loaded and analysed or not, while the same file imported by Traktor
   // did. Traktor only builds a cover for a file it finds newer than the collection it
@@ -497,6 +555,42 @@ describe('applyTraktorBatch', () => {
     expect(result).toMatchObject({ ok: true, wrote: true })
     expect(await readFile(file, 'utf8')).toContain('FILE="love.flac"')
     expect((await stat(audio)).mtimeMs).toBeGreaterThan((await stat(file)).mtimeMs)
+  })
+
+  // Vicent, 18/12: Llevar a never changes the DJ's audio, not even its date for a cover. The
+  // files are often on a NAS rekordbox reads too, and a new date reads as a changed file.
+  it('leaves the date of a track Llevar a carries as it was', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'surco-traktorcarry-'))
+    const audio = join(dir, 'love.flac')
+    await writeFile(audio, 'audio')
+    const past = new Date(Date.now() - 3600_000)
+    await utimes(audio, past, past)
+    const file = await onDisk(
+      doc.replace(
+        '</COLLECTION></NML>',
+        '</COLLECTION><PLAYLISTS><NODE TYPE="FOLDER" NAME="$ROOT"><SUBNODES COUNT="1"><NODE TYPE="PLAYLIST" NAME="Friday"><PLAYLIST ENTRIES="0" TYPE="LIST" UUID="fri"></PLAYLIST></NODE></SUBNODES></NODE></PLAYLISTS></NML>',
+      ),
+    )
+    const track: TrackOp = {
+      id: 't1',
+      kind: 'track',
+      path: audio,
+      label: 'Love Ya',
+      facts: null,
+      meta: rekordboxMetaFrom({ ...emptyMetadata(), artist: 'Danny Gibson', title: 'Love Ya' }),
+      wanted: [{ id: 'fri', name: 'Friday' }],
+      known: [],
+      stamps: {},
+      carried: true,
+    }
+    const result = await applyTraktorBatch(file, [track], {
+      session,
+      ensureClosed: async () => true,
+      bootVolume: 'Macintosh HD',
+    })
+    expect(result).toMatchObject({ ok: true, wrote: true })
+    expect(await readFile(file, 'utf8')).toContain('FILE="love.flac"')
+    expect((await stat(audio)).mtimeMs).toBe(past.getTime())
   })
 
   it('reads the collection again after Traktor quits, so what Traktor saved on quitting is kept and a set it changed is refused', async () => {

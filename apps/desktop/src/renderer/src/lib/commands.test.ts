@@ -110,6 +110,7 @@ function makeDeps(overrides: Partial<CommandDeps> = {}): CommandDeps {
     toggleLanguage: () => {},
     toggleTheme: () => {},
     toggleListWaves: () => {},
+    toggleStackedWaves: () => {},
     toggleListPositions: () => {},
     toggleRailNames: () => {},
     toggleSidebar: () => {},

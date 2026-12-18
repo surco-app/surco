@@ -164,3 +164,34 @@ describe('ConfirmDialog with no message', () => {
     expect(screen.getByTestId('confirm-cancel')).toHaveTextContent('Cancel')
   })
 })
+
+// "Añadir igualmente" sits in the cancel slot but is an answer of its own: it must run its
+// action, while Esc and the backdrop stay a plain "do nothing".
+describe('ConfirmDialog with a cancel action', () => {
+  it('runs the cancel action and closes when the cancel button is pressed', () => {
+    const onCancel = vi.fn()
+    const { onClose, onConfirm } = renderDialog({ onCancel })
+    fireEvent.click(screen.getByTestId('confirm-cancel'))
+    expect(onCancel).toHaveBeenCalledOnce()
+    expect(onClose).toHaveBeenCalledOnce()
+    expect(onConfirm).not.toHaveBeenCalled()
+  })
+
+  // Esc is handled by App's global chain, which closes the overlay without reaching the
+  // dialog, so the backdrop is the dismissal the dialog itself can see.
+  it('closes without running the cancel action when dismissed from the backdrop', () => {
+    const onCancel = vi.fn()
+    const { onClose } = renderDialog({ onCancel, backdropCloses: true })
+    fireEvent.click(screen.getByTestId('confirm-backdrop'))
+    expect(onClose).toHaveBeenCalled()
+    expect(onCancel).not.toHaveBeenCalled()
+  })
+
+  it('confirms on Enter and leaves the cancel action alone', () => {
+    const onCancel = vi.fn()
+    const { onConfirm } = renderDialog({ onCancel })
+    fireEvent.submit(screen.getByTestId('confirm-ok').closest('form') as HTMLFormElement)
+    expect(onConfirm).toHaveBeenCalledOnce()
+    expect(onCancel).not.toHaveBeenCalled()
+  })
+})

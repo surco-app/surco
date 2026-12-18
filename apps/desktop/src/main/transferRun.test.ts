@@ -60,12 +60,19 @@ const plan = (over: Partial<TransferPlan> = {}): TransferPlan => ({
     ambiguous: [],
     noGrid: [],
     unanalysed: [],
+    unknownDisk: [],
+    networkPath: [],
+    readOnlyDisk: [],
+    formatRefused: [],
+    silentDisk: [],
     unmeasuredFrom: [],
     unmeasuredTo: [],
     calls: 0,
     slots: 0,
     callsIn: [],
     slotsIn: [],
+    repeats: 0,
+    repeatsIn: [],
   },
   ...over,
 })
@@ -281,6 +288,14 @@ describe('createTransferRunner', () => {
     })
   })
 
+  // Llevar a takes the DJ's own audio as it is: its files, on a NAS another program reads
+  // too, keep their dates whatever program they go to.
+  it('marks every track it adds as carried, so no writer touches its file', async () => {
+    const { runner, enqueued } = setup()
+    await runner.start(plan(), 'traktor')
+    expect(enqueued[0].find((op) => op.kind === 'track')).toMatchObject({ carried: true })
+  })
+
   // With no track to write, «0 pistas» while it waits reads as nothing to take: the window
   // leads with the playlists, and after a relaunch only this event tells it how many.
   it('tells how many playlists it takes along with the tracks', async () => {
@@ -347,8 +362,10 @@ describe('createTransferRunner', () => {
       unreadable: [],
       refused: [],
       refusedPlaylists: [],
+      cannotAdd: {},
       failed: [],
       failedPlaylists: [],
+      incompletePlaylists: [],
       warnings: plan().warnings,
     })
   })
@@ -485,6 +502,230 @@ describe('createTransferRunner', () => {
     expect(events.at(-1)).toMatchObject({ unreadable: ['/m/b.mp3'], refused: [], failed: [] })
   })
 
+  // The file reads fine: what is missing is a library on its disk, and «could not read» or
+  // «could not write» would send the DJ looking at the file or at the program instead.
+  it('lists a new track refused for a disk the program does not know under that reason', async () => {
+    const { runner, apply, events } = setup()
+    await runner.start(plan(), 'traktor')
+    await apply('traktor', (op) =>
+      op.kind === 'track'
+        ? {
+            applied: false,
+            notices: [{ code: 'disk-unknown', track: 'b' }] as OpOutcome['notices'],
+          }
+        : {},
+    )
+    await apply('traktor')
+    expect(events.at(-1)).toMatchObject({
+      phase: 'done',
+      cannotAdd: { unknownDisk: ['/m/b.mp3'] },
+      unreadable: [],
+      failed: [],
+      notFound: [],
+    })
+  })
+
+  // A disk macOS mounts read-only (NTFS, a locked card, a read-only share) is no fault of the
+  // file nor of the program: the DJ has to see it is the disk.
+  it('lists a new track refused for a disk Surco cannot write on under that reason', async () => {
+    const { runner, apply, events } = setup()
+    await runner.start(plan(), 'serato')
+    await apply('serato', (op) =>
+      op.kind === 'track'
+        ? {
+            applied: false,
+            notices: [{ code: 'disk-read-only', track: 'b' }] as OpOutcome['notices'],
+          }
+        : {},
+    )
+    await apply('serato')
+    expect(events.at(-1)).toMatchObject({
+      phase: 'done',
+      cannotAdd: { readOnlyDisk: ['/m/b.mp3'] },
+      unreadable: [],
+      failed: [],
+      notFound: [],
+    })
+  })
+
+  // A playlist the destination made without some of its tracks is not done: counted as made,
+  // it reached the program short of rows and nothing told the DJ which. It was written, so
+  // it is told as incomplete, never as not written.
+  describe('a playlist made short of rows', () => {
+    const short = (report: Partial<OpOutcome['report']>) => (op: QueueOp) =>
+      op.kind === 'edit' && op.edit.kind === 'create'
+        ? {
+            report: { added: 0, already: 0, notInCollection: 0, ambiguous: 0, ...report },
+          }
+        : {}
+    const peak = plan({
+      playlists: [{ path: ['Peak'], tracks: ['/m/a.mp3', '/m/b.mp3'], replaces: false }],
+    })
+    const run = async (world: Partial<World>, answer: (op: QueueOp) => Partial<OpOutcome>) => {
+      const s = setup(world)
+      await s.runner.start(peak, 'traktor')
+      while (s.queued.length > 0) await s.apply('traktor', answer)
+      return s
+    }
+
+    it('tells the rows the destination does not hold as not found, and the playlist as incomplete', async () => {
+      const hidden: string[] = []
+      const s = await run({ hidden }, (op) => {
+        if (op.kind === 'edit') hidden.push('/m/b.mp3')
+        return short({ added: 1, notInCollection: 1 })(op)
+      })
+      expect(s.events.at(-1)).toMatchObject({
+        phase: 'done',
+        playlists: 0,
+        notFound: ['/m/b.mp3'],
+        failedPlaylists: [],
+        incompletePlaylists: ['Peak'],
+      })
+    })
+
+    // A track its add placed in the program travelled, even when its path no longer finds it
+    // there (the disk's name stopped answering): telling it as not found too says both.
+    it('never tells a track its add placed in the program as not found', async () => {
+      const s = await run({ hidden: ['/m/b.mp3'] }, (op) =>
+        op.kind === 'track'
+          ? { contentId: 'b-entry' }
+          : short({ added: 1, notInCollection: 1 })(op),
+      )
+      expect(s.events.at(-1)).toMatchObject({
+        phase: 'done',
+        notFound: [],
+        incompletePlaylists: ['Peak'],
+      })
+    })
+
+    // A repeat a Serato crate cannot hold has its own line in the plan: it is no lost row.
+    it('counts the playlist made when the destination left out only the rows it repeats', async () => {
+      const s = setup()
+      await s.runner.start(
+        plan({
+          playlists: [{ path: ['Peak'], tracks: ['/m/a.mp3', '/m/a.mp3'], replaces: false }],
+        }),
+        'serato',
+      )
+      while (s.queued.length > 0) await s.apply('serato', short({ added: 1, already: 1 }))
+      expect(s.events.at(-1)).toMatchObject({
+        phase: 'done',
+        playlists: 1,
+        incompletePlaylists: [],
+      })
+    })
+
+    it('tells the playlist as incomplete when the rows it lost are held after all', async () => {
+      const s = await run({}, short({ added: 1, notInCollection: 1 }))
+      expect(s.events.at(-1)).toMatchObject({
+        phase: 'done',
+        playlists: 0,
+        notFound: [],
+        failedPlaylists: [],
+        incompletePlaylists: ['Peak'],
+      })
+    })
+
+    // A warning that travels with a track (no grid, no cues to carry…) says nothing of a row
+    // missing: the most common plan carries one, and the line kept quiet.
+    it('tells the playlist as incomplete when the row it lost is of a track with a warning that travels', async () => {
+      const s = setup()
+      const warned = plan({
+        playlists: peak.playlists,
+        warnings: { ...peak.warnings, noGrid: ['/m/b.mp3'], unanalysed: ['/m/b.mp3'] },
+      })
+      await s.runner.start(warned, 'traktor')
+      while (s.queued.length > 0) await s.apply('traktor', short({ added: 1, notInCollection: 1 }))
+      expect(s.events.at(-1)).toMatchObject({
+        phase: 'done',
+        playlists: 0,
+        incompletePlaylists: ['Peak'],
+      })
+    })
+
+    it('counts the playlist made when the rows it lacks were already told for their reason', async () => {
+      const s = await run({}, (op) =>
+        op.kind === 'track'
+          ? {
+              applied: false,
+              notices: [{ code: 'disk-read-only', track: 'b' }] as OpOutcome['notices'],
+            }
+          : short({ added: 1, notInCollection: 1 })(op),
+      )
+      expect(s.events.at(-1)).toMatchObject({
+        phase: 'done',
+        playlists: 1,
+        cannotAdd: { readOnlyDisk: ['/m/b.mp3'] },
+        failedPlaylists: [],
+        incompletePlaylists: [],
+      })
+    })
+  })
+
+  it('lists a new track on a network path under that reason', async () => {
+    const { runner, apply, events } = setup()
+    await runner.start(plan(), 'traktor')
+    await apply('traktor', (op) =>
+      op.kind === 'track'
+        ? {
+            applied: false,
+            notices: [{ code: 'network-path', track: 'b' }] as OpOutcome['notices'],
+          }
+        : {},
+    )
+    await apply('traktor')
+    expect(events.at(-1)).toMatchObject({ cannotAdd: { networkPath: ['/m/b.mp3'] }, failed: [] })
+  })
+
+  it('lists a new track on a disk that did not answer under that reason', async () => {
+    const { runner, apply, events } = setup()
+    await runner.start(plan(), 'traktor')
+    await apply('traktor', (op) =>
+      op.kind === 'track'
+        ? {
+            applied: false,
+            notices: [{ code: 'disk-not-answering', track: 'b' }] as OpOutcome['notices'],
+          }
+        : {},
+    )
+    await apply('traktor')
+    expect(events.at(-1)).toMatchObject({ cannotAdd: { silentDisk: ['/m/b.mp3'] }, failed: [] })
+  })
+
+  it('lists a new track refused for its format under that reason', async () => {
+    const { runner, apply, events } = setup()
+    await runner.start(plan(), 'serato')
+    await apply('serato', (op) =>
+      op.kind === 'track'
+        ? {
+            applied: false,
+            notices: [{ code: 'format-refused', track: 'b' }] as OpOutcome['notices'],
+          }
+        : {},
+    )
+    await apply('serato')
+    expect(events.at(-1)).toMatchObject({
+      cannotAdd: { formatRefused: ['/m/b.mp3'] },
+      unreadable: [],
+      failed: [],
+    })
+  })
+
+  it('lists a new track whose file went missing before the write as not found, once', async () => {
+    const { runner, apply, events } = setup()
+    await runner.start(plan(), 'virtualdj')
+    await apply('virtualdj', (op) =>
+      op.kind === 'track'
+        ? {
+            applied: false,
+            notices: [{ code: 'file-missing', track: 'b' }] as OpOutcome['notices'],
+          }
+        : {},
+    )
+    await apply('virtualdj')
+    expect(events.at(-1)).toMatchObject({ phase: 'done', notFound: ['/m/b.mp3'], failed: [] })
+  })
+
   it('tells cues refused as changed apart from cues the writer could not take', async () => {
     const { runner, apply, events } = setup()
     await runner.start(
@@ -512,6 +753,33 @@ describe('createTransferRunner', () => {
       refused: ['/m/a.mp3'],
       failed: ['/m/c.mp3'],
     })
+  })
+
+  // A file a NAS kept busy past every retry needs only another go: told as «could not write»
+  // it sends the DJ to the file.
+  it('tells cues whose file stayed busy apart from cues the writer could not take', async () => {
+    const { runner, apply, events } = setup()
+    await runner.start(
+      plan({
+        existing: [
+          { ...plan().existing[0], path: '/m/a.mp3', contentId: 'a1' },
+          { ...plan().existing[0], path: '/m/c.mp3', contentId: 'c1' },
+        ],
+        added: [],
+      }),
+      'serato',
+    )
+    await apply('serato', (op) =>
+      op.kind === 'cues'
+        ? {
+            applied: false,
+            notices: [
+              { code: op.contentId === 'a1' ? 'cues-file-busy' : 'cues-write-failed', track: 'x' },
+            ] as OpOutcome['notices'],
+          }
+        : {},
+    )
+    expect(events.at(-1)).toMatchObject({ busy: ['/m/a.mp3'], failed: ['/m/c.mp3'] })
   })
 
   // The headline counts what is in the program now, so a new track counts once it is there,
@@ -583,6 +851,7 @@ describe('createTransferRunner', () => {
         name: 'Peak',
         folder: false,
         tracks: [{ paths: ['/m/a.mp3'] }],
+        repeats: true,
       },
       { kind: 'create', parentId: 'made1', name: 'Warm', folder: true },
     ])
@@ -594,6 +863,7 @@ describe('createTransferRunner', () => {
         name: 'Early',
         folder: false,
         tracks: [{ paths: ['/m/a.mp3'] }, { paths: ['/m/b.mp3'] }],
+        repeats: true,
       },
     ])
     await apply('traktor')
@@ -661,6 +931,7 @@ describe('createTransferRunner', () => {
         name: 'Peak',
         folder: false,
         tracks: [{ paths: ['/m/a.mp3'] }],
+        repeats: true,
       },
     ])
   })
@@ -705,6 +976,39 @@ describe('createTransferRunner', () => {
     await after.runner.resume()
     expect(after.enqueued).toHaveLength(0)
     expect(after.hold).not.toHaveBeenCalled()
+  })
+
+  // A run an earlier Surco left halfway holds none of the plan's newer lists, and the window
+  // reads every one of them to show the result.
+  it('tells the result of a run an earlier Surco saved with fewer warning lists, those lists empty', async () => {
+    const saved = { text: null as string | null }
+    const first = setup({ running: true }, saved)
+    await first.runner.start(plan(), 'rekordbox')
+    const stored = JSON.parse(saved.text ?? '{}')
+    for (const kind of [
+      'unknownDisk',
+      'networkPath',
+      'readOnlyDisk',
+      'formatRefused',
+      'silentDisk',
+    ])
+      delete stored.run.warnings[kind]
+    saved.text = JSON.stringify(stored)
+    const next = setup({ library: first.w.library }, saved)
+    next.queued.push(...first.queued)
+    await next.runner.resume()
+    await next.apply('rekordbox')
+    await next.apply('rekordbox')
+    expect(next.events.at(-1)).toMatchObject({
+      phase: 'done',
+      warnings: {
+        unknownDisk: [],
+        networkPath: [],
+        readOnlyDisk: [],
+        formatRefused: [],
+        silentDisk: [],
+      },
+    })
   })
 
   // Reopened after a relaunch, the window has no reading of its own to take the numbers from.
@@ -851,8 +1155,10 @@ describe('createTransferRunner', () => {
       unreadable: [],
       refused: ['/m/a.mp3'],
       refusedPlaylists: [],
+      cannotAdd: {},
       failed: [],
       failedPlaylists: [],
+      incompletePlaylists: [],
       warnings: plan().warnings,
     })
   })
@@ -1553,6 +1859,7 @@ describe('createTransferRunner', () => {
                 name: 'Peak',
                 folder: false,
                 tracks: [{ paths: ['/m/a.mp3'] }],
+                repeats: true,
               },
             ]
           : [],
@@ -1587,6 +1894,7 @@ describe('createTransferRunner', () => {
         name: 'Peak',
         folder: false,
         tracks: [{ paths: ['/m/a.mp3'] }],
+        repeats: true,
       },
     ])
   })

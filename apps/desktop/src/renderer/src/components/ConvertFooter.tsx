@@ -132,6 +132,7 @@ interface ConvertFooterProps {
   convertHint?: string
   processHint?: string
   batchRun?: { done: number; total: number } | null
+  batchUpdating?: boolean
   onCancelBatch?: () => void
   onAddToAppleMusic?: () => void
   // The library copy this track's add superseded (the old rip the fresh copy replaces),
@@ -208,6 +209,7 @@ export function ConvertFooter({
   convertHint,
   processHint,
   batchRun,
+  batchUpdating = false,
   onCancelBatch,
   onAddToAppleMusic,
   staleMusicCopy,
@@ -397,10 +399,6 @@ export function ConvertFooter({
   // survive re-renders but not that remount, which is exactly the boundary wanted.
   const prevShowDone = useRef(showDone)
   const running = !!batchRun && !!onCancelBatch
-  // The verb the batch started with: tracks leave the plan as they finish, which would turn
-  // an update into "Converting…" halfway through.
-  const runUpdates = useRef(isMulti && batchUpdates)
-  if (!batchRun) runUpdates.current = isMulti && batchUpdates
   const prevRunning = useRef(running)
   const swapped = useRef(false)
   const footerRef = useRef<HTMLDivElement>(null)
@@ -544,7 +542,7 @@ export function ConvertFooter({
           </button>
         )}
         {batchRun && onCancelBatch ? (
-          <BatchRun progress={batchRun} updating={runUpdates.current} onCancel={onCancelBatch} />
+          <BatchRun progress={batchRun} updating={batchUpdating} onCancel={onCancelBatch} />
         ) : showDone ? (
           // One line, always, ordered by what matters after an export. On the left, the
           // outcome in words, which is also the way to the library copy; the clean-up of what

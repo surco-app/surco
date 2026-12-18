@@ -591,4 +591,6 @@ export interface Api {
   // frames — main has no DOM to render the SVG — and reports play/pause.
   setDockFrames: (frames: DockIconFrames) => void
   setDockPlaying: (playing: boolean) => void
+  // Whether the list's player or a deck is sounding, so quitting asks first.
+  setPlaybackSounding: (sounding: boolean) => void
 }

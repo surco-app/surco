@@ -562,6 +562,90 @@ describe('Serato queue text', () => {
     )
   })
 
+  // The file reads fine: what is missing is a library on its disk, and that is what the row
+  // must say, in every program's queue and every language.
+  it('says a track was not added because the program does not know its disk yet', () => {
+    expect(rows([{ code: 'disk-unknown', track: 'Tengo' }], SERATO_QUEUE_WORDS)?.[0]).toMatchObject(
+      {
+        title: '1 track not added to Serato',
+        sub: "Serato doesn't know that drive yet · Tengo",
+      },
+    )
+    expect(
+      rows(
+        [{ code: 'disk-unknown', track: 'Tengo' }],
+        VIRTUALDJ_QUEUE_WORDS,
+        fixedT('es', es),
+      )?.[0],
+    ).toMatchObject({
+      title: '1 pista no se añadió a VirtualDJ',
+      sub: 'VirtualDJ aún no conoce ese disco · Tengo',
+    })
+    for (const [lng, bundle] of Object.entries(LOCALES)) {
+      const r = rows(
+        [{ code: 'disk-unknown', track: 'Tengo' }],
+        SERATO_QUEUE_WORDS,
+        fixedT(lng, bundle),
+      )?.[0]
+      expect(r?.sub, lng).toContain('Serato')
+      expect(r?.sub, lng).not.toContain('queueNotice')
+    }
+  })
+
+  it('says a track was not added because Surco cannot write on its disk', () => {
+    expect(
+      rows([{ code: 'disk-read-only', track: 'Tengo' }], SERATO_QUEUE_WORDS)?.[0],
+    ).toMatchObject({
+      title: '1 track not added to Serato',
+      sub: "Surco can't write to that drive · Tengo",
+    })
+    for (const [lng, bundle] of Object.entries(LOCALES)) {
+      const r = rows(
+        [{ code: 'disk-read-only', track: 'Tengo' }],
+        VIRTUALDJ_QUEUE_WORDS,
+        fixedT(lng, bundle),
+      )?.[0]
+      expect(r?.sub, lng).not.toBe('Tengo')
+      expect(r?.sub, lng).not.toContain('queueNotice')
+    }
+  })
+
+  it('says a track was not added because it is on a network path', () => {
+    expect(
+      rows([{ code: 'network-path', track: 'Tengo' }], VIRTUALDJ_QUEUE_WORDS)?.[0],
+    ).toMatchObject({
+      title: '1 track not added to VirtualDJ',
+      sub: "It's on a network path Surco can't write to VirtualDJ yet · Tengo",
+    })
+  })
+
+  it('says a track was not added because its drive did not answer', () => {
+    expect(
+      rows([{ code: 'disk-not-answering', track: 'Tengo' }], VIRTUALDJ_QUEUE_WORDS)?.[0],
+    ).toMatchObject({
+      title: '1 track not added to VirtualDJ',
+      sub: "That drive isn't answering · Tengo",
+    })
+  })
+
+  it('says a track was not added to Serato for its format', () => {
+    expect(
+      rows([{ code: 'format-refused', track: 'Tengo' }], SERATO_QUEUE_WORDS)?.[0],
+    ).toMatchObject({
+      title: '1 track not added to Serato',
+      sub: "Serato doesn't take that format · Tengo",
+    })
+  })
+
+  it('says a track was not written when the database cannot take it', () => {
+    expect(
+      rows([{ code: 'library-unwritable', track: 'Tengo' }], VIRTUALDJ_QUEUE_WORDS)?.[0],
+    ).toMatchObject({
+      title: '1 track not added to VirtualDJ',
+      sub: "Couldn't write to VirtualDJ · Tengo",
+    })
+  })
+
   it('says only that a track was not added to Serato, since Serato gives no reason', () => {
     expect(rows([{ code: 'not-added', track: 'Tengo' }], SERATO_QUEUE_WORDS)?.[0]).toMatchObject({
       title: '1 track not added to Serato',

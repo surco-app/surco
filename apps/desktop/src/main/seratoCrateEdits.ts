@@ -1,13 +1,14 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { settleSeparators } from '../shared/separatorRefs'
-import { buildSeratoCrate } from '../shared/serato'
+import { buildSeratoCrate, textFrame } from '../shared/serato'
 import type {
   PlaylistAddReport,
   RekordboxEditRefusal,
   RekordboxPlaylistEdit,
   RekordboxQueueNotice,
 } from '../shared/types'
+import { DRIVE_NOTICE, type DriveAccess, macDriveOf, throughBootLink } from './macDrive'
 import type { CrateStamp, EditOp, OpOutcome, TagsOp, TrackOp } from './rekordboxQueueOps'
 import {
   type CrateTrack,
@@ -196,6 +197,23 @@ function writeRows(
 
 type Refused = { refused: RekordboxEditRefusal; report?: PlaylistAddReport }
 
+// Serato reads a crate of a disk's tracks from that disk's own _Serato_, the folders above it
+// included, and shows the copies on each disk as one crate: a playlist with tracks on a disk
+// that has no crate for it yet gets one there, as Serato makes it.
+function onDisk(
+  draft: SeratoDraft,
+  id: string,
+  root: SeratoLibraryRoot,
+  roots: SeratoLibraryRoot[],
+): void {
+  if (!roots.some((r) => draft.exists(crateFileOf(r, id)))) return
+  const parts = id.split('%%')
+  for (let depth = 1; depth <= parts.length; depth++) {
+    const file = crateFileOf(root, parts.slice(0, depth).join('%%'))
+    if (!draft.exists(file)) draft.write(file, buildSeratoCrate([], file))
+  }
+}
+
 function addTracks(
   draft: SeratoDraft,
   edit: Extract<TrackEdit, { kind: 'add' }>,
@@ -215,6 +233,7 @@ function addTracks(
     const crateFile = root ? crateFileOf(root, edit.playlistId) : null
     let list = crateFile ? lists.get(crateFile) : undefined
     if (root && crateFile && !list) {
+      if (!draft.exists(crateFile)) onDisk(draft, edit.playlistId, root, roots)
       const crate = workingCrate(draft, crateFile)
       if (crate === 'stale' || crate === 'unreadable') return { refused: crate }
       if (crate === 'gone') gone = true
@@ -541,18 +560,53 @@ function fileInCrates(
   return notices
 }
 
+// The database Serato leaves on a drive with no tracks yet: its version header alone.
+const EMPTY_DATABASE = textFrame('vrsn', '2.0/Serato Scratch LIVE Database')
+
+// Serato keeps a drive's tracks in _Serato_ at the drive's root and takes one another program
+// made there (USB spike of 11/12), so a Mac drive without one gets the empty database, in the
+// draft, once a track of the batch is going in on that drive.
+function seratoDriveRoot(
+  draft: SeratoDraft,
+  path: string,
+  roots: SeratoLibraryRoot[],
+  volumes: string,
+): { root: SeratoLibraryRoot; path: string; access: DriveAccess } | null {
+  const on = macDriveOf(path, volumes, roots, draft)
+  if (!on) return null
+  const root = roots.find((r) => r.root === on.drive) ?? {
+    dir: join(on.drive, '_Serato_'),
+    root: on.drive,
+  }
+  return { root, path: on.path, access: on.access }
+}
+
 export function applySeratoTrack(
   draft: SeratoDraft,
   op: TrackOp,
   roots: SeratoLibraryRoot[],
   now: Date,
+  volumes: string,
 ): OpOutcome {
   const notAdded: OpOutcome = {
     id: op.id,
     applied: false,
     notices: [{ code: 'not-added', track: op.label }],
   }
-  const root = seratoRootOf(op.path, roots)
+  // How Serato stores a Windows or network path is not measured: no library takes one new.
+  if (op.add && !op.path.startsWith('/'))
+    return {
+      ...notAdded,
+      notices: [
+        { code: /^[\\/]{2}/.test(op.path) ? 'network-path' : 'disk-unknown', track: op.label },
+      ],
+    }
+  // A disk that did not answer is not read either: reading it would hang the batch.
+  if (op.add && macDriveOf(op.path, volumes, roots, draft)?.access === 'silent')
+    return { ...notAdded, notices: [{ code: 'disk-not-answering', track: op.label }] }
+  const onDrive = op.add ? seratoDriveRoot(draft, op.path, roots, volumes) : null
+  const file = onDrive?.path ?? (op.add ? throughBootLink(op.path, volumes, draft) : op.path)
+  const root = onDrive?.root ?? seratoRootOf(file, roots)
   if (!root && !op.add && op.wanted.length > 0)
     return {
       id: op.id,
@@ -564,9 +618,19 @@ export function applySeratoTrack(
       })),
     }
   const database = root && join(root.dir, DATABASE)
-  if (!root || !database || !draft.exists(database)) return notAdded
-  const path = seratoPathOn(op.path, root)
-  const paths = heldPaths(draft, database)
+  const fresh = !!onDrive && !!database && !draft.exists(database)
+  if (!root || !database || (!fresh && !draft.exists(database)))
+    return { ...notAdded, notices: [{ code: 'disk-unknown', track: op.label }] }
+  const path = seratoPathOn(file, root)
+  const paths = fresh ? new Set<string>() : heldPaths(draft, database)
+  // Writing there would fail the whole batch, the other disks' tracks with it; a track the
+  // drive already holds, with no crate to write there, needs no write.
+  if (
+    onDrive &&
+    onDrive.access !== 'writable' &&
+    (!paths?.has(path.normalize('NFC')) || op.wanted.length > 0)
+  )
+    return { ...notAdded, notices: [{ code: DRIVE_NOTICE[onDrive.access], track: op.label }] }
   if (!paths?.has(path.normalize('NFC')) && (op.add || op.wanted.length > 0)) {
     if (op.from && draftHolds(draft, roots, op.from))
       return {
@@ -593,7 +657,9 @@ export function applySeratoTrack(
         ),
       }
     const type = seratoFileType(op.path)
-    if (!op.meta || !type || !paths) return notAdded
+    if (!type) return { ...notAdded, notices: [{ code: 'format-refused', track: op.label }] }
+    if (!op.meta || !paths) return notAdded
+    if (fresh) draft.write(database, EMPTY_DATABASE)
     draft.append(
       database,
       seratoTrackEntry({
@@ -606,7 +672,7 @@ export function applySeratoTrack(
         addedAt: Math.floor(now.getTime() / 1000),
       }),
     )
-    paths.add(path.normalize('NFC'))
+    heldPaths(draft, database)?.add(path.normalize('NFC'))
   }
   if (op.wanted.length === 0 && op.known.length === 0)
     return { id: op.id, applied: true, notices: [] }

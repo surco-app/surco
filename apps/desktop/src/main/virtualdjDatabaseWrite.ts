@@ -292,6 +292,16 @@ export function virtualdjSongBlock(song: NewVirtualdjSong): string {
   ].join(NL)
 }
 
+// The database VirtualDJ makes at a drive's root the first time it meets a track there (measured
+// on a NAS, docs/virtualdj-medidas.md): its own header, copied from the home database, which
+// it writes the same way, and no songs yet.
+export function virtualdjEmptyDatabase(home: string): string | null {
+  const declaration = home.match(/^\uFEFF?(<\?xml[^>]*\?>)/)?.[1]
+  const open = home.match(/<VirtualDJ_Database\b[^>]*>/)?.[0]
+  if (!declaration || !open) return null
+  return [declaration, open.replace(/\s*\/>$/, '>'), DATABASE_CLOSE, ''].join(NL)
+}
+
 // Songs go in at the end of the database, in the order given.
 export function withVirtualdjSongs(xml: string, blocks: string[]): string {
   const at = xml.lastIndexOf(DATABASE_CLOSE)

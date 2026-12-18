@@ -17,7 +17,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ALL_TRACKS_ID } from '../../../shared/allTracks'
 import type { DjProgram } from '../../../shared/djProgram'
-import type { TransferPlan, TransferRequest } from '../../../shared/transferPlan'
+import type { AddRefusal, TransferPlan, TransferRequest } from '../../../shared/transferPlan'
 import type { SourceNode } from '../../../shared/types'
 import { baseName } from '../lib/baseName'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
@@ -80,15 +80,30 @@ function failureText(reason: string, to: DjProgram, tr: TFunction, landed = 0): 
       return tr('transfer.failed.discarded')
     case 'unreadable':
       return tr('transfer.failed.unreadable', { program })
+    case 'not-on-windows':
+      return tr('transfer.failed.notOnWindows', { program })
     default:
       return tr('transfer.failed.other', { program })
   }
 }
 
+const REFUSALS: AddRefusal[] = [
+  'unknownDisk',
+  'networkPath',
+  'readOnlyDisk',
+  'formatRefused',
+  'silentDisk',
+]
+
 const LISTED = [
   'missing',
   'unreadable',
   'ambiguous',
+  'unknownDisk',
+  'networkPath',
+  'readOnlyDisk',
+  'formatRefused',
+  'silentDisk',
   'unmeasuredFrom',
   'unmeasuredTo',
   'noGrid',
@@ -101,6 +116,7 @@ const KEY_OF: Partial<Record<(typeof LISTED)[number], string>> = {
 const COUNTED = [
   ['calls', 'callsIn'],
   ['slots', 'slotsIn'],
+  ['repeats', 'repeatsIn'],
 ] as const
 
 type Warnings = TransferPlan['warnings']
@@ -480,14 +496,21 @@ export function TransferModal({
     const program = LIBRARY_NAME[d.to]
     const changed = [...d.refused.map(baseName), ...d.refusedPlaylists]
     const failed = [...d.failed.map(baseName), ...d.failedPlaylists]
+    const busy = (d.busy ?? []).map(baseName)
     const landed = d.tracks > 0 || d.playlists > 0
     const listsLead = d.tracks === 0 && d.playlists > 0
+    // A check over «could not write» reads as all done, and the DJ never reads the lines below.
+    const shortOfIt =
+      failed.length > 0 || busy.length > 0 || changed.length > 0 || d.incompletePlaylists.length > 0
     // A track whose file or cues could not be read while planning is as unread as one the run
-    // could not read.
+    // could not read, and one the writer found on a disk it keeps no library on reads as the
+    // plan's own line.
     const warnings = {
       ...d.warnings,
       unreadable: [...new Set([...d.warnings.unreadable, ...d.unreadable])],
     }
+    for (const kind of REFUSALS)
+      warnings[kind] = [...new Set([...d.warnings[kind], ...(d.cannotAdd[kind] ?? [])])]
     // Laid out as the plan, so the lines both show stay where they were when Llevar was pressed.
     return frame(
       <div className="flex flex-col gap-3.5">
@@ -497,7 +520,7 @@ export function TransferModal({
               data-testid="transfer-done-tracks"
               className="flex items-center gap-2.5 text-xl tabular-nums"
             >
-              {landed ? (
+              {landed && !shortOfIt ? (
                 <Check
                   data-testid="transfer-done-check"
                   size={20}
@@ -505,7 +528,12 @@ export function TransferModal({
                   className="shrink-0 text-good"
                 />
               ) : (
-                <CircleAlert size={20} aria-hidden="true" className="shrink-0 text-warn" />
+                <CircleAlert
+                  data-testid="transfer-done-alert"
+                  size={20}
+                  aria-hidden="true"
+                  className="shrink-0 text-warn"
+                />
               )}
               {listsLead
                 ? tr('transfer.playlists', { count: d.playlists })
@@ -538,12 +566,33 @@ export function TransferModal({
                 />
               </li>
             )}
+            {d.incompletePlaylists.length > 0 && (
+              <li>
+                <Folded
+                  testId="transfer-done-incomplete"
+                  summary={tr('transfer.done.incomplete', {
+                    count: d.incompletePlaylists.length,
+                    program,
+                  })}
+                  names={d.incompletePlaylists}
+                />
+              </li>
+            )}
             {failed.length > 0 && (
               <li>
                 <Folded
                   testId="transfer-done-failed"
                   summary={tr('transfer.done.failed', { count: failed.length, program })}
                   names={failed}
+                />
+              </li>
+            )}
+            {busy.length > 0 && (
+              <li>
+                <Folded
+                  testId="transfer-done-busy"
+                  summary={tr('transfer.done.busy', { count: busy.length })}
+                  names={busy}
                 />
               </li>
             )}

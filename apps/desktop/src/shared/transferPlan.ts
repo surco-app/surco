@@ -32,11 +32,47 @@ export function travellingTree(
   )
 }
 
+// Why a destination cannot take a file it does not hold yet, told before Llevar.
+export type AddRefusal =
+  | 'unknownDisk'
+  | 'networkPath'
+  | 'readOnlyDisk'
+  | 'formatRefused'
+  | 'silentDisk'
+
+// A track on a disk no longer plugged in is not found, told among the missing files.
+export type PlanRefusal = AddRefusal | 'missing'
+
+// drives: the letters, upper case, the destination already keeps tracks or its library on.
+// On a Mac every writer takes any disk it can write on: rekordbox and Engine store the path,
+// and Traktor, Serato and VirtualDJ name the disk or make its library there; whether the disk
+// takes a write is asked of the disk itself, in main. On Windows only rekordbox's
+// way is known: Traktor names a drive by an id only Traktor works out, Engine stores a path
+// relative to its library that cannot cross drives, VirtualDJ keeps a drive's tracks in a
+// database Surco does not make there, and how any program writes a network path is not
+// measured. Serato never comes here on Windows: readTransfer refuses it whole.
+export function addRefusal(
+  to: DjProgram,
+  path: string,
+  platform: string,
+  drives: ReadonlySet<string>,
+): AddRefusal | null {
+  if (platform !== 'win32') return null
+  if (/^[\\/]{2}/.test(path)) return 'networkPath'
+  if (to === 'rekordbox') return null
+  const letter = path.match(/^([A-Za-z]):/)?.[1]
+  return letter && drives.has(letter.toUpperCase()) ? null : 'unknownDisk'
+}
+
 export interface TransferSourceTrack {
   path: string
   cues: TrackCues | null
+  // The destination does not hold the file and cannot add it.
+  cannotAdd?: PlanRefusal
   // The source holds the file but its cues could not be read.
   unreadable?: true
+  // The file's disk did not answer in time, so nothing of it was read.
+  silent?: true
   // The destination holds the file but its cues could not be read, so none are written over.
   unreadableTo?: true
   leadFrom: number | null
@@ -93,8 +129,15 @@ export interface TransferPlan {
     noGrid: string[]
     // Travel without cues until the destination analyses them.
     unanalysed: string[]
-    // Stay behind: the source's clock, then the destination's, is still to be measured for
-    // these files; a file missing both is the source's.
+    // Not taken by the destination, each for its reason.
+    unknownDisk: string[]
+    networkPath: string[]
+    readOnlyDisk: string[]
+    formatRefused: string[]
+    silentDisk: string[]
+    // Carry no cues or grid, so a file the destination holds keeps its own: the source's
+    // clock, then the destination's, is still to be measured for these files; a file missing
+    // both is the source's.
     unmeasuredFrom: string[]
     unmeasuredTo: string[]
     calls: number
@@ -102,6 +145,10 @@ export interface TransferPlan {
     // The tracks the CALLs and the hot cues that do not fit belong to.
     callsIn: string[]
     slotsIn: string[]
+    // Rows a playlist repeats that a Serato crate or an Engine list cannot hold, and the
+    // tracks they repeat.
+    repeats: number
+    repeatsIn: string[]
   }
 }
 
@@ -170,12 +217,19 @@ export function transferPlanner(input: TransferInput): {
       ambiguous: [],
       noGrid: [],
       unanalysed: [],
+      unknownDisk: [],
+      networkPath: [],
+      readOnlyDisk: [],
+      formatRefused: [],
+      silentDisk: [],
       unmeasuredFrom: [],
       unmeasuredTo: [],
       calls: 0,
       slots: 0,
       callsIn: [],
       slotsIn: [],
+      repeats: 0,
+      repeatsIn: [],
     },
   }
   const seen = new Set<string>()
@@ -183,6 +237,10 @@ export function transferPlanner(input: TransferInput): {
   const add = (source: TransferSourceTrack): void => {
     if (seen.has(source.path)) return
     seen.add(source.path)
+    if (source.silent) {
+      plan.warnings.silentDisk.push(source.path)
+      return
+    }
     if (input.ambiguous.has(source.path)) {
       plan.warnings.ambiguous.push(source.path)
       return
@@ -201,6 +259,10 @@ export function transferPlanner(input: TransferInput): {
       return
     }
     const there = input.inDestination.get(source.path)
+    if (!there && source.cannotAdd) {
+      plan.warnings[source.cannotAdd].push(source.path)
+      return
+    }
     const takes = there?.analysed ? { cues: true, grid: true } : ON_UNANALYSED[to]
     if (!takes.cues) {
       plan.warnings.unanalysed.push(source.path)
@@ -211,6 +273,7 @@ export function transferPlanner(input: TransferInput): {
       if (source.leadFrom === null) plan.warnings.unmeasuredFrom.push(source.path)
       else plan.warnings.unmeasuredTo.push(source.path)
       if (there) held.push(source.path)
+      else plan.added.push({ path: source.path, wanted: [], bare: true })
       return
     }
     const shiftMs = source.leadTo - source.leadFrom
@@ -241,6 +304,22 @@ export function transferPlanner(input: TransferInput): {
       tracks: p.tracks.filter((path) => carried.has(path)),
       replaces: input.existingPlaylists.has(p.path.join('\u0000')),
     }))
+    // A Serato crate holds a file once and Engine's lists are unique per track (its schema's
+    // C_NAME_UNIQUE_FOR_LIST): there a repeat is left out, and told.
+    if (to === 'serato' || to === 'engine') {
+      const repeated = new Set<string>()
+      for (const p of plan.playlists) {
+        const inList = new Set<string>()
+        for (const path of p.tracks) {
+          if (inList.has(path)) {
+            plan.warnings.repeats++
+            repeated.add(path)
+          }
+          inList.add(path)
+        }
+      }
+      plan.warnings.repeatsIn = [...repeated]
+    }
     plan.counts.existing = plan.existing.length
     plan.counts.added = plan.added.length
     // The headline counts the tracks something is written for; the lines of the held back

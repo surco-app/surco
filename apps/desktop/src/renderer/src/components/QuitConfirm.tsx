@@ -14,7 +14,7 @@ import {
   saveAllCueDrafts,
 } from '../lib/saveCueDrafts'
 import { useAppSettings } from '../lib/settingsContext'
-import { DIALOG_BUTTON, DIALOG_CANCEL, DIALOG_CHROME, DIALOG_OK } from './ConfirmDialog'
+import { DIALOG_BUTTON, DIALOG_OK } from './ConfirmDialog'
 import { djCloseQuestionShowing } from './DjCloseConfirm'
 import { ModalExit, ModalShell } from './ModalShell'
 
@@ -25,6 +25,8 @@ export interface QuitTrack {
 
 interface Question {
   ask: QuitAsk
+  // The titles sounding when the question came, read then so the line never changes under the DJ.
+  sounding: string[]
   tracks: (QuitTrack & { contentId: string })[]
   // An earlier Save and quit the DJ cancelled is still writing; what is pending is only
   // known once it lands.
@@ -46,17 +48,21 @@ const SAVE_FAILED: Record<DjProgram, string> = {
 
 // A long translation («Ohne Speichern beenden») wrapped a label onto three lines. Labels stay
 // on one line and the dialog widens for them instead: German's row measures about 580 px.
-const PANEL = `w-fit min-w-[440px] max-w-[600px] ${DIALOG_CHROME}`
-const SECONDARY = `${DIALOG_CANCEL} whitespace-nowrap disabled:opacity-40`
-// The transparent border gives it the outlined buttons' height, so the row lines up.
-const PRIMARY = `${DIALOG_BUTTON} ${DIALOG_OK} whitespace-nowrap border border-transparent`
+// Drawn as a plain alert: no frame of its own (the modal shadow carries the edge), the way out
+// as plain text and the one action filled, all together on the right.
+const PANEL = 'w-fit min-w-[440px] max-w-[600px] rounded-2xl bg-[var(--color-panel)] p-6'
+const SECONDARY =
+  'press whitespace-nowrap rounded-lg px-4 py-2 text-sm font-medium hover:bg-[var(--color-hover)] disabled:opacity-40'
+const PRIMARY = `${DIALOG_BUTTON} ${DIALOG_OK} whitespace-nowrap`
 
 // The main process's "quit with work pending?" question, in Surco's own dialog so it can
 // name the tracks whose cues would be lost and save them before quitting.
 export function QuitConfirm({
   trackOf,
+  nowPlaying,
 }: {
   trackOf: (path: string) => QuitTrack | undefined
+  nowPlaying: () => string[]
 }): React.JSX.Element {
   const [question, setQuestion] = useState<Question | null>(null)
   const answered = useRef(new Set<number>())
@@ -86,10 +92,10 @@ export function QuitConfirm({
           contentId,
           ...(trackOf(path) ?? { title: label, artist: '' }),
         }))
-    // Main's count of unsaved cues is only what this page reported, so with no draft left
-    // and nothing running, quitting loses nothing and there is nothing to ask.
+    // Main's count of unsaved cues is only what this page reported, so with no draft left,
+    // nothing running and no music playing, quitting loses nothing and there is nothing to ask.
     const losesNothing = (ask: QuitAsk, tracks: Question['tracks']): boolean =>
-      tracks.length === 0 && ask.running === 0 && !ask.exporting
+      tracks.length === 0 && ask.running === 0 && !ask.exporting && !ask.playing
     return window.api.quit.onAsk((ask) => {
       const tracks = pendingTracks()
       // A save running with no track left unsaved has nothing to do with this question.
@@ -101,7 +107,7 @@ export function QuitConfirm({
       }
       asked.current.add(ask.id)
       currentId.current = ask.id
-      setQuestion({ ask, tracks, waiting })
+      setQuestion({ ask, tracks, waiting, sounding: ask.playing ? nowPlaying() : [] })
       if (!waiting) return
       void quitSaveSettled().then((result) => {
         if (answered.current.has(ask.id) || currentId.current !== ask.id) return
@@ -109,11 +115,11 @@ export function QuitConfirm({
         if (losesNothing(ask, left)) return answer(ask.id, true)
         const failed = result?.ok === false ? (result.program ?? 'unknown') : undefined
         setQuestion((q) =>
-          q?.ask.id === ask.id ? { ask, tracks: left, waiting: false, failed } : q,
+          q?.ask.id === ask.id ? { ...q, tracks: left, waiting: false, failed } : q,
         )
       })
     })
-  }, [trackOf, answer, client])
+  }, [trackOf, nowPlaying, answer, client])
   useEffect(
     () =>
       window.api.quit.onWithdrawn((id) => {
@@ -161,7 +167,7 @@ export function QuitConfirm({
 }
 
 function QuitDialog({
-  question: { ask, tracks, waiting, failed: earlierFailed },
+  question: { ask, tracks, waiting, sounding, failed: earlierFailed },
   answer,
 }: {
   question: Question
@@ -183,9 +189,10 @@ function QuitDialog({
   // After the shell's focus trap. Enter saves when only cues are at stake, but a conversion
   // can have run for minutes, so then a reflex Enter only cancels.
   // While an earlier save runs Save does nothing, so Enter cancels then too.
+  // With only music playing, Enter keeps it playing.
   useEffect(() => {
-    ;(busy || waiting ? cancelRef : saveRef).current?.focus()
-  }, [busy, waiting])
+    ;(busy || waiting || !cues ? cancelRef : saveRef).current?.focus()
+  }, [busy, waiting, cues])
 
   // Sent once the dialog is up and not when the question arrives: main then shows its window
   // and stops waiting to ask in the native box instead.
@@ -209,6 +216,18 @@ function QuitDialog({
     setSaving(false)
     setFailed(result.program ?? 'unknown')
   }
+
+  const discard = (primary: boolean): React.JSX.Element => (
+    <button
+      type="button"
+      data-testid="quit-discard"
+      disabled={savingHere}
+      onClick={() => answer(ask.id, true)}
+      className={primary ? PRIMARY : SECONDARY}
+    >
+      {tr(cues ? 'quit.discard' : busy ? 'quit.quitAnyway' : 'quit.quit')}
+    </button>
+  )
 
   const list = cues && (
     <ul className={`${busy ? 'mt-2 ml-[26px]' : 'mt-4'} flex flex-col gap-0.5 text-section`}>
@@ -242,7 +261,7 @@ function QuitDialog({
       {/* Zero intrinsic width, so only the buttons decide how wide the dialog grows. */}
       <div className="w-0 min-w-full">
         <h2 id="quit-title" className="break-words text-base font-semibold">
-          {tr(busy ? 'quit.busyTitle' : 'quit.cuesTitle')}
+          {tr(busy ? 'quit.busyTitle' : cues ? 'quit.cuesTitle' : 'quit.playingTitle')}
         </h2>
         {busy ? (
           <div className="mt-3 flex flex-col gap-2 text-sm text-fg-dim">
@@ -262,8 +281,19 @@ function QuitDialog({
               </Line>
             )}
           </div>
+        ) : cues ? (
+          <p className="mt-2 break-words text-sm leading-6 text-fg-dim">{tr('quit.cuesMessage')}</p>
         ) : (
-          <p className="mt-2 break-words text-sm text-fg-dim">{tr('quit.cuesMessage')}</p>
+          sounding.length > 0 && (
+            <p
+              data-testid="quit-playing"
+              className="mt-2 break-words text-sm leading-6 text-fg-dim"
+            >
+              {sounding.length > 1
+                ? tr('quit.playingDecks')
+                : tr('quit.playingOne', { title: sounding[0] })}
+            </p>
+          )
         )}
         {list}
         {failed && (
@@ -276,29 +306,26 @@ function QuitDialog({
           </p>
         )}
       </div>
-      <div className="mt-6 flex items-center gap-2">
-        <button
-          type="button"
-          data-testid="quit-discard"
-          disabled={savingHere}
-          onClick={() => answer(ask.id, true)}
-          className={SECONDARY}
-        >
-          {tr(cues ? 'quit.discard' : 'quit.quitAnyway')}
-        </button>
-        <div className="flex-1" />
+      <div className="mt-6 flex items-center justify-end gap-2">
+        {cues && discard(false)}
         <button
           ref={cancelRef}
           type="button"
           data-testid="quit-cancel"
           onClick={() => answer(ask.id, false)}
-          className={cues ? SECONDARY : PRIMARY}
+          className={SECONDARY}
         >
           {tr(
-            cues ? 'common.cancel' : ask.running > 0 ? 'quit.keepConverting' : 'quit.keepExporting',
+            cues
+              ? 'common.cancel'
+              : ask.running > 0
+                ? 'quit.keepConverting'
+                : ask.exporting
+                  ? 'quit.keepExporting'
+                  : 'quit.keepListening',
           )}
         </button>
-        {cues && (
+        {cues ? (
           <button
             ref={saveRef}
             type="button"
@@ -322,6 +349,8 @@ function QuitDialog({
               />
             )}
           </button>
+        ) : (
+          discard(true)
         )}
       </div>
     </ModalShell>

@@ -1,3 +1,4 @@
+import { askDrives, type DriveProbe, trackPaths } from './macDrive'
 import type { BatchResult, OpOutcome, QueueOp, TrackOp } from './rekordboxQueueOps'
 import { applyVirtualdjCueOp } from './virtualdjCuesWrite'
 import { applyVirtualdjDraftOps, type VirtualdjCommitDeps } from './virtualdjLibraryWrite'
@@ -5,9 +6,12 @@ import { applyVirtualdjListOps } from './virtualdjListsWrite'
 import { applyVirtualdjTags, applyVirtualdjTrack } from './virtualdjTrackWrite'
 
 type Deps = VirtualdjCommitDeps & {
+  // Where the Mac mounts drives, for a drive with no VirtualDJ database yet.
+  volumes: string
   ensureClosed: () => Promise<boolean>
   stillQueued?: (id: string) => boolean
   pause?: () => Promise<void>
+  probe?: DriveProbe
 }
 
 const withLists = (op: QueueOp, placed: OpOutcome | undefined): op is TrackOp =>
@@ -26,12 +30,16 @@ export async function applyVirtualdjBatch(ops: QueueOp[], deps: Deps): Promise<B
   const database = ops.filter((op) => op.kind !== 'edit')
   let first: BatchResult = { ok: true, wrote: false, outcomes: [] }
   if (database.length > 0)
-    first = await applyVirtualdjDraftOps(database, deps, (draft, op, roots) =>
-      op.kind === 'track'
-        ? applyVirtualdjTrack(draft, op, roots)
-        : op.kind === 'tags'
-          ? applyVirtualdjTags(draft, op, roots)
-          : applyVirtualdjCueOp(draft, op, roots),
+    first = await applyVirtualdjDraftOps(
+      database,
+      deps,
+      (draft, op, roots) =>
+        op.kind === 'track'
+          ? applyVirtualdjTrack(draft, op, roots, deps.volumes)
+          : op.kind === 'tags'
+            ? applyVirtualdjTags(draft, op, roots)
+            : applyVirtualdjCueOp(draft, op, roots),
+      (draft, roots) => askDrives(trackPaths(database), deps.volumes, roots, draft, deps.probe),
     )
   if (!first.ok) return first
   const placed = new Map(first.outcomes.map((o) => [o.id, o]))
