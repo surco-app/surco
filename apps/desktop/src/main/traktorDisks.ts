@@ -16,7 +16,7 @@ export function onTraktorDisks(
   return async (program, paths) => {
     if (program !== 'traktor') return tracksIn(program, paths)
     const mounts = [...new Set(paths.map(traktorMountOf).filter((m) => m !== null))]
-    const { names } = await volumeNames(mounts)
+    const { names, silent } = await volumeNames(mounts)
     const boot = bootVolume()
     const asTraktor = paths.map((path) => traktorPathOn(path, names, boot))
     const read = await tracksIn(program, asTraktor)
@@ -25,6 +25,21 @@ export function onTraktorDisks(
       const id = read.found.get(asTraktor[i])
       if (id !== undefined) out.found.set(path, id)
       if (read.ambiguous.has(asTraktor[i])) out.ambiguous.add(path)
+    })
+    // A disk that did not say its name this time is looked for by the file's folders on any
+    // disk: a track the batch added moments before is not told as not found for it, and one
+    // on two disks is told as held twice.
+    const unnamed = paths.filter((path) => {
+      const mount = traktorMountOf(path)
+      return mount !== null && silent.includes(mount) && !out.found.has(path)
+    })
+    if (unnamed.length === 0) return out
+    const anyDisk = unnamed.map((path) => path.slice(`/Volumes/${traktorMountOf(path)}`.length))
+    const again = await tracksIn(program, anyDisk)
+    unnamed.forEach((path, i) => {
+      const id = again.found.get(anyDisk[i])
+      if (id !== undefined) out.found.set(path, id)
+      if (again.ambiguous.has(anyDisk[i])) out.ambiguous.add(path)
     })
     return out
   }
