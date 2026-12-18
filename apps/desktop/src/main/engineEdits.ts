@@ -556,7 +556,8 @@ function placed(
 
 // The tree draws the smart lists filed under a playlist that holds tracks right after it, as
 // its siblings, so a drop on one of them comes with the playlist's parent and lands right
-// after the playlist: before whatever follows it there, or last when nothing does.
+// after the playlist: before whatever follows it there, or last when nothing does. One inside
+// a folder is drawn inside it, so naming it with the folder's parent stays stale.
 function droppedBefore(
   db: Database,
   order: EngineSibling[],
@@ -572,7 +573,7 @@ function droppedBefore(
   )[0]
   const holder = found ? parentAt(db, String(found[0])) : undefined
   const at = order.findIndex((s) => 'list' in s && s.list === holder)
-  if (at < 0) return beforeId
+  if (at < 0 || holder === undefined || !intoTracks(db, holder)) return beforeId
   const next = order.slice(at + 1).find((s) => !same(s, node))
   if (next === undefined) return null
   return 'list' in next ? String(next.list) : engineSmartListId(next.smart)

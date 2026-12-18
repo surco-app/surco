@@ -1763,6 +1763,20 @@ describe('Engine DJ playlist edits', () => {
     },
   )
 
+  // A smart list inside a folder is drawn inside it, never as one of the folder's siblings, so
+  // a drop naming it with the folder's parent comes from a tree that is out of date.
+  it('refuses as stale a playlist dropped on a smart list inside a folder, named with the folder’s parent', async () => {
+    const dir = await library(true)
+    smartLists(dir, [{ uuid: 's', parent: 'Bases;' }])
+    const before = readFileSync(dbFile(dir))
+    const result = await applyEngineCuesBatch(dir, [move('6', 'root', 'engine-smart:s')], deps())
+    expect(result).toMatchObject({
+      wrote: false,
+      outcomes: [{ applied: false, reason: 'stale' }],
+    })
+    expect(readFileSync(dbFile(dir)).equals(before)).toBe(true)
+  })
+
   it('carries the smart lists under a moved playlist to its new path', async () => {
     const dir = await library(true)
     withBases2(dir)
