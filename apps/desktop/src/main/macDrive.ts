@@ -115,16 +115,26 @@ export async function askDisk<T>(
   ask: () => Promise<T>,
   ms: number,
 ): Promise<T | 'timeout'> {
-  const before = waiting.get(disk)
-  if (before && (await bounded(before, ms)) === 'timeout') return 'timeout'
+  // macOS and Windows take a disk's name in any case and Unicode form: one disk, one key.
+  const key =
+    process.platform === 'linux' ? disk.normalize('NFC') : disk.normalize('NFC').toLowerCase()
+  const deadline = Date.now() + ms
+  for (let before = waiting.get(key); before; before = waiting.get(key))
+    if (
+      (await bounded(
+        before.catch(() => {}),
+        deadline - Date.now(),
+      )) === 'timeout'
+    )
+      return 'timeout'
   const asked = ask()
-  waiting.set(disk, asked)
+  waiting.set(key, asked)
   asked
     .finally(() => {
-      if (waiting.get(disk) === asked) waiting.delete(disk)
+      if (waiting.get(key) === asked) waiting.delete(key)
     })
     .catch(() => {})
-  return bounded(asked, ms)
+  return bounded(asked, deadline - Date.now())
 }
 
 // What the promise answers, or 'timeout' once ms passed without an answer.

@@ -109,6 +109,57 @@ describe('askDisk', () => {
     expect(ask).toHaveBeenCalledTimes(1)
   })
 
+  // The DJ waits for one bound at most, never one for the earlier question and another.
+  it('waits at most the bound once, the earlier question counted in it', async () => {
+    let answer: (v: string) => void = () => {}
+    void askDisk('/Volumes/Slow', () => new Promise<string>((done) => (answer = done)), 1000)
+    const started = Date.now()
+    const second = askDisk('/Volumes/Slow', () => new Promise<never>(() => {}), 100)
+    setTimeout(() => answer('late'), 80)
+    expect(await second).toBe('timeout')
+    expect(Date.now() - started).toBeLessThan(150)
+  })
+
+  // Two questions at once to a hung disk take two of the four threads every file read waits on.
+  it('never has two questions to one disk waiting at once', async () => {
+    let answer: (v: string) => void = () => {}
+    void askDisk('/Volumes/Busy', () => new Promise<string>((done) => (answer = done)), 500)
+    let open = 0
+    let most = 0
+    const next = async () => {
+      most = Math.max(most, ++open)
+      await new Promise((r) => setTimeout(r, 5))
+      open--
+      return 'next'
+    }
+    const both = Promise.all([
+      askDisk('/Volumes/Busy', next, 500),
+      askDisk('/Volumes/Busy', next, 500),
+    ])
+    answer('first')
+    expect(await both).toEqual(['next', 'next'])
+    expect(most).toBe(1)
+  })
+
+  // A file the disk refused is an answer: the next track's question is still asked.
+  it('asks again after an earlier question that failed', async () => {
+    let fail: (e: Error) => void = () => {}
+    void askDisk('/Volumes/Refused', () => new Promise<string>((_, no) => (fail = no)), 100).catch(
+      () => {},
+    )
+    const next = askDisk('/Volumes/Refused', async () => 'next', 100)
+    fail(new Error('EACCES'))
+    expect(await next).toBe('next')
+  })
+
+  // macOS takes a disk's name in any case and Unicode form: one disk, one question.
+  it('takes every spelling of a disk for the same disk', async () => {
+    const ask = vi.fn(() => new Promise<never>(() => {}))
+    await askDisk('/Volumes/Mu\u0301sica', ask, 20)
+    expect(await askDisk('/Volumes/MÚSICA', ask, 20)).toBe('timeout')
+    expect(ask).toHaveBeenCalledTimes(1)
+  })
+
   it('asks again once the earlier question was answered', async () => {
     const ask = vi.fn(async () => 'yes')
     expect(await askDisk('/Volumes/Quick', ask, 20)).toBe('yes')
