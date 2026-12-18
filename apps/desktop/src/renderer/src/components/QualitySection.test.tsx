@@ -1304,3 +1304,111 @@ describe('QualitySection announcements', () => {
     expect(status).toHaveTextContent(i18n.t('editor.spectrumCutoff', { cutoff: '16.0 kHz' }))
   })
 })
+
+// 18/12 Vicent disliked the three full sentences stacked under the spectrogram, each in its
+// own format. The findings now read as one line of short facts beside the image's own chip;
+// the sentence that proves each one moves to its tooltip and stays in the text a screen
+// reader hears, so nothing measured is lost, only the wall of prose.
+describe('facts line under the spectrogram', () => {
+  const labels = (): string[] =>
+    screen.getAllByTestId('quality-fact-label').map((el) => el.textContent ?? '')
+
+  it('sums up a good 48 kHz real 24-bit file as three short facts on one line', async () => {
+    renderSection({
+      image: '',
+      cutoffHz: 21000,
+      sampleRateHz: 48000,
+      processed: false,
+      hasKnee: false,
+      fineStepDb: 7,
+      resolution: 'hires',
+      bitsUsage: 'full',
+      bitsLowPct: 99.6,
+    })
+    await screen.findByTestId('quality-facts')
+    expect(labels()).toEqual([
+      i18n.t('editor.qualityFactNoCut'),
+      i18n.t('editor.qualityFactHiRes', { rate: '48 kHz' }),
+      i18n.t('editor.qualityFactBitsFull'),
+    ])
+    expect(screen.getByTestId('quality-bits-full')).toHaveTextContent(
+      i18n.t('editor.qualityBitsFull', { pct: 99.6 }),
+    )
+  })
+
+  it('names the problems of a fake-lossless upsampled padded file in a few words each', async () => {
+    renderSection(
+      {
+        image: '',
+        cutoffHz: 16000,
+        sampleRateHz: 48000,
+        processed: false,
+        hasKnee: true,
+        fineStepDb: 43,
+        resolution: 'upsampled',
+        bitsUsage: 'padded16',
+        bitsLowPct: 0,
+      },
+      '/m/a.flac',
+    )
+    await screen.findByTestId('quality-facts')
+    expect(labels()).toEqual([
+      i18n.t('editor.qualityFactCut', { cutoff: '16.0 kHz' }),
+      i18n.t('editor.qualityFactUpsampled'),
+      i18n.t('editor.qualityFactBitsPadded'),
+    ])
+  })
+
+  it('keeps the short words free of the long sentence, which only the tooltip and screen reader carry', async () => {
+    renderSection(
+      {
+        image: '',
+        cutoffHz: 16000,
+        sampleRateHz: 44100,
+        processed: false,
+        hasKnee: true,
+        fineStepDb: 43,
+      },
+      '/m/a.flac',
+    )
+    const evidence = await screen.findByTestId('quality-evidence')
+    const label = evidence.querySelector('[data-testid="quality-fact-label"]')
+    expect(label).toHaveAttribute('aria-hidden', 'true')
+    expect(label).not.toHaveTextContent(
+      i18n.t('editor.qualityEvidenceTranscode', { cutoff: '16.0 kHz' }),
+    )
+    expect(evidence).toHaveTextContent(
+      i18n.t('editor.qualityEvidenceTranscode', { cutoff: '16.0 kHz' }),
+    )
+  })
+
+  it('says regenerated highs, a flat shelf and unverified checks in their own short words', async () => {
+    renderSection({
+      image: '',
+      cutoffHz: 16000,
+      sampleRateHz: 96000,
+      processed: true,
+      hasKnee: false,
+      humpPeakHz: 19000,
+      resolution: 'unknown',
+      bitsUsage: 'unknown',
+    })
+    await screen.findByTestId('quality-facts')
+    expect(labels()).toEqual([
+      i18n.t('editor.qualityFactRegenerated'),
+      i18n.t('editor.qualityFactResolutionUnknown'),
+      i18n.t('editor.qualityFactBitsUnknown'),
+    ])
+    cleanup()
+    renderSection({
+      image: '',
+      cutoffHz: 21000,
+      sampleRateHz: 44100,
+      processed: false,
+      hasKnee: false,
+      flatShelf: true,
+    })
+    await screen.findByTestId('quality-facts')
+    expect(labels()).toEqual([i18n.t('editor.qualityFactShelf')])
+  })
+})

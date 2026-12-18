@@ -23,7 +23,7 @@ import {
 import { renderQualityReport } from '../lib/qualityReport'
 import { useToast } from '../lib/toastContext'
 import type { TrackItem } from '../types'
-import { LoudnessReadout } from './LoudnessReadout'
+import { GRADE_MARK, LoudnessReadout } from './LoudnessReadout'
 import { LoudnessSkeleton } from './LoudnessSkeleton'
 import { SectionBody } from './SectionBody'
 import { SectionHeader } from './SectionHeader'
@@ -55,11 +55,42 @@ const qualityCaption: Record<Verdict, string> = {
   processed: 'editor.qualityCaptionProcessed',
 }
 
-const EVIDENCE_BORDER = {
-  good: 'var(--color-good)',
-  warn: 'var(--color-warn)',
-  danger: 'var(--color-danger)',
-  neutral: 'var(--color-line-strong)',
+type FactTone = 'good' | 'warn' | 'danger' | 'neutral'
+
+// The facts line shares the loudness rows' marks, so the whole section speaks one visual
+// language: a reassurance or a plain fact is the quiet dot, a suspicion the amber triangle,
+// a proven problem the red square.
+const FACT_MARK = {
+  good: GRADE_MARK.good,
+  neutral: GRADE_MARK.good,
+  warn: GRADE_MARK.warn,
+  danger: GRADE_MARK.bad,
+} as const
+
+// The short words for each verdict sentence, whether it came with measured evidence or
+// is a cached analysis's older caption. Two sentences for one finding share their words.
+const CODEC_FACT: Record<string, { label: string; tone: FactTone }> = {
+  'editor.qualityEvidenceGood': { label: 'editor.qualityFactNoCut', tone: 'good' },
+  'editor.qualityCaptionGenuine': { label: 'editor.qualityFactNoCut', tone: 'good' },
+  'editor.qualityEvidenceTranscode': { label: 'editor.qualityFactCut', tone: 'danger' },
+  'editor.qualityCaptionTranscode': { label: 'editor.qualityFactCut', tone: 'danger' },
+  'editor.qualityCaptionBad': { label: 'editor.qualityFactCut', tone: 'danger' },
+  'editor.qualityEvidenceLossy': { label: 'editor.qualityFactCut', tone: 'neutral' },
+  'editor.qualityCaptionLossy': { label: 'editor.qualityFactCut', tone: 'neutral' },
+  'editor.qualityEvidenceTeeth': { label: 'editor.qualityFactRegenerated', tone: 'warn' },
+  'editor.qualityEvidenceHump': { label: 'editor.qualityFactRegenerated', tone: 'warn' },
+  'editor.qualityCaptionProcessed': { label: 'editor.qualityFactRegenerated', tone: 'warn' },
+  'editor.qualityEvidenceShelf': { label: 'editor.qualityFactShelf', tone: 'neutral' },
+  'editor.qualityCaptionWarn': { label: 'editor.qualityFactShort', tone: 'warn' },
+}
+
+const RESOLUTION_FACT = {
+  'editor.qualityUpsampled': { label: 'editor.qualityFactUpsampled', tone: 'warn' },
+  'editor.qualityHiRes': { label: 'editor.qualityFactHiRes', tone: 'good' },
+  'editor.qualityResolutionUnknown': {
+    label: 'editor.qualityFactResolutionUnknown',
+    tone: 'neutral',
+  },
 } as const
 
 const RESOLUTION_TESTID = {
@@ -263,6 +294,56 @@ export function QualitySection({
     resolutionKey && spectrum
       ? tr(resolutionKey, { rate: formatSampleRate(spectrum.sampleRateHz, i18n.language) })
       : null
+  // One line of short facts under the spectrogram: codec, rate, depth. Each keeps the
+  // sentence that proves it for its tooltip and for screen readers, and appears under the
+  // same conditions the sentence did (findings always, reassurances with hints only).
+  const codecKey = shownEvidence ? shownEvidence.key : !evidence && caption ? captionKey : null
+  const codecFact = codecKey ? CODEC_FACT[codecKey] : undefined
+  const cutoffText = spectrum?.cutoffHz != null ? formatKHz(spectrum.cutoffHz, i18n.language) : ''
+  const facts: { testid: string; tone: FactTone; label: string; sentence: string }[] = []
+  if (codecFact && caption)
+    facts.push({
+      testid: shownEvidence ? 'quality-evidence' : 'quality-caption',
+      tone: shownEvidence ? shownEvidence.tone : codecFact.tone,
+      label: tr(codecFact.label, { cutoff: cutoffText }),
+      sentence: caption,
+    })
+  if (resolutionKey && resolutionText && spectrum)
+    facts.push({
+      testid: RESOLUTION_TESTID[resolutionKey],
+      tone: RESOLUTION_FACT[resolutionKey].tone,
+      label: tr(RESOLUTION_FACT[resolutionKey].label, {
+        rate: formatSampleRate(spectrum.sampleRateHz, i18n.language),
+      }),
+      sentence: resolutionText,
+    })
+  if (spectrum?.bitsUsage === 'padded16')
+    facts.push({
+      testid: 'quality-bits-padded',
+      tone: 'neutral',
+      label: tr('editor.qualityFactBitsPadded'),
+      sentence: [
+        tr('editor.qualityBitsPadded'),
+        showHints && tr('editor.qualityBitsPaddedWhy'),
+        showHints && tr('editor.qualityBitsPaddedNote'),
+      ]
+        .filter(Boolean)
+        .join(' '),
+    })
+  else if (spectrum?.bitsUsage === 'full' && showHints)
+    facts.push({
+      testid: 'quality-bits-full',
+      tone: 'good',
+      label: tr('editor.qualityFactBitsFull'),
+      sentence: tr('editor.qualityBitsFull', { pct: spectrum.bitsLowPct ?? 0 }),
+    })
+  else if (spectrum?.bitsUsage === 'unknown' && showHints)
+    facts.push({
+      testid: 'quality-bits-unknown',
+      tone: 'neutral',
+      label: tr('editor.qualityFactBitsUnknown'),
+      sentence: tr('editor.qualityBitsUnknown'),
+    })
   // Composes the shareable PNG (the verdict's proof for a "is this file fake?" thread)
   // and hands it to the save dialog. Guarded against double-clicks while composing.
   const [savingReport, setSavingReport] = useState(false)
@@ -406,65 +487,35 @@ export function QualitySection({
                   )}
                   {/* Only when the verdict needs justifying: a full-band good file is
                       already said twice (green badge, cutoff chip), so its caption
-                      would be the third telling of the same fact. With measured
-                      evidence available, the numbered claim replaces the caption
-                      outright; saying "cut at 16 kHz" twice would be noise. */}
-                  {shownEvidence ? (
+                      would be the third telling of the same fact. The rate line stays
+                      beside a green "good" badge so it doesn't read as a clean bill of
+                      hi-res, and a file that declares a high rate always gets an answer:
+                      confirmed, denied, or an honest "couldn't tell". */}
+                  {facts.length > 0 && (
                     <div
-                      data-testid="quality-evidence"
-                      data-tone={shownEvidence.tone}
-                      className="mt-2 border-l-2 pl-2.5 text-xs"
-                      style={{ borderColor: EVIDENCE_BORDER[shownEvidence.tone] }}
+                      data-testid="quality-facts"
+                      className="mt-2 flex flex-wrap gap-x-3.5 gap-y-1 text-xs text-fg-dim"
                     >
-                      <p className="text-fg-dim">{caption}</p>
+                      {facts.map((f) => (
+                        <span
+                          key={f.testid}
+                          data-testid={f.testid}
+                          data-tone={f.tone}
+                          className="relative inline-flex items-center gap-1.5 rounded"
+                        >
+                          <span
+                            aria-hidden="true"
+                            className={`shrink-0 ${FACT_MARK[f.tone].className}`}
+                          />
+                          <span aria-hidden="true" data-testid="quality-fact-label">
+                            {f.label}
+                          </span>
+                          <span className="sr-only">{f.sentence}</span>
+                          <Tooltip label={f.sentence} />
+                        </span>
+                      ))}
                     </div>
-                  ) : (
-                    !evidence && caption && <p className="mt-2 text-xs text-fg-dim">{caption}</p>
                   )}
-                  {/* Orthogonal to the codec verdict: the bandwidth claim, not the
-                      fidelity. Stated beside a green "good" badge so it doesn't read as
-                      a clean bill of hi-res. A file that declares a
-                      high rate always gets an answer here — confirmed, denied, or an honest
-                      "couldn't tell" — because saying nothing left a real hi-res file looking
-                      exactly like one nobody analysed. A plain 44.1 kHz file makes no claim to
-                      check, so it stays silent rather than gaining a line that says nothing. */}
-                  {resolutionKey && (
-                    <p
-                      data-testid={RESOLUTION_TESTID[resolutionKey]}
-                      className="mt-2 text-xs text-fg-dim"
-                    >
-                      {resolutionText}
-                    </p>
-                  )}
-                  {/* The bit-depth verdict: which bytes actually carry signal in the
-                      scanned minute. Padding is a finding, so its one line always shows;
-                      the reading behind it and what converting will do ride the hints
-                      toggle, as do a confirmed real depth (reassurance) and an unverified
-                      one (no finding to state). */}
-                  {spectrum.bitsUsage === 'padded16' ? (
-                    <div
-                      data-testid="quality-bits-padded"
-                      data-tone="neutral"
-                      className="mt-2 border-l-2 pl-2.5 text-xs"
-                      style={{ borderColor: EVIDENCE_BORDER.neutral }}
-                    >
-                      <p className="text-fg-dim">{tr('editor.qualityBitsPadded')}</p>
-                      {showHints && (
-                        <>
-                          <p className="mt-1 text-fg-muted">{tr('editor.qualityBitsPaddedWhy')}</p>
-                          <p className="mt-1 text-fg-muted">{tr('editor.qualityBitsPaddedNote')}</p>
-                        </>
-                      )}
-                    </div>
-                  ) : spectrum.bitsUsage === 'full' && showHints ? (
-                    <p data-testid="quality-bits-full" className="mt-2 text-xs text-fg-dim">
-                      {tr('editor.qualityBitsFull', { pct: spectrum.bitsLowPct ?? 0 })}
-                    </p>
-                  ) : spectrum.bitsUsage === 'unknown' && showHints ? (
-                    <p data-testid="quality-bits-unknown" className="mt-2 text-xs text-fg-dim">
-                      {tr('editor.qualityBitsUnknown')}
-                    </p>
-                  ) : null}
                   {/* The corrected-rate plan card: what the policy will do to THIS
                       file, said before it happens and beside the verdict that
                       decided it. Same visual family as the normalize and trim plans,
