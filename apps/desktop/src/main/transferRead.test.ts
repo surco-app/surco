@@ -408,6 +408,21 @@ describe('readTransfer', () => {
     expect((await plan()).added.map((t) => t.path)).toEqual(paths)
   })
 
+  // A file in home itself names no folder of its own: silencing home would tell every track.
+  it('tells only a hung file that sits in home itself, not all of home', async () => {
+    const paths = ['/Users/dj/x.mp3', '/Users/dj/Music/ok.mp3']
+    const stat = vi.fn((path: string) => (path === paths[0] ? hang() : Promise.resolve({})))
+    const deps = fakeDeps({
+      traktor: { ...traktor, ids: Object.fromEntries(paths.map((p) => [p, `traktor:${p}`])) },
+    })
+    const plan = await readTransfer(
+      { from: 'traktor', to: 'rekordbox', paths },
+      { ...deps, stat, diskBoundMs: 20 },
+    )
+    expect(plan.warnings.silentDisk).toEqual(['/Users/dj/x.mp3'])
+    expect(plan.added.map((t) => t.path)).toEqual(['/Users/dj/Music/ok.mp3'])
+  })
+
   // A new plan with a NAS still hung took one more thread each time the modal opened.
   it('does not ask again, in a new plan, a disk whose question still waits', async () => {
     const stat = vi.fn((path: string) =>

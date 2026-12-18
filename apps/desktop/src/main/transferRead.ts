@@ -206,17 +206,24 @@ async function heldTwice(
 // home is asked no more until one answers.
 const hungHome = new Map<string, Promise<unknown>>()
 
+// A file in home or at the root names no folder of its own: silencing it would tell all home.
+function hungFolderOf(path: string): string {
+  const folder = path.slice(0, path.lastIndexOf('/'))
+  const depth = folder.split('/').filter(Boolean).length
+  return depth > 2 ? folder : path
+}
+
 async function askHome(
   path: string,
   found: () => Promise<boolean>,
   bound: number,
 ): Promise<boolean | 'timeout'> {
-  const under = [...hungHome.keys()].some((key) => path.startsWith(`${key}/`))
+  const under = [...hungHome.keys()].some((key) => path === key || path.startsWith(`${key}/`))
   if (under || hungHome.size >= 2) return 'timeout'
   const asked = found()
   const answer = await bounded(asked, bound)
   if (answer === 'timeout') {
-    const key = path.slice(0, path.lastIndexOf('/'))
+    const key = hungFolderOf(path)
     hungHome.set(key, asked)
     void asked.finally(() => {
       if (hungHome.get(key) === asked) hungHome.delete(key)
