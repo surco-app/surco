@@ -617,6 +617,7 @@ function moveList(db: Database, edit: MoveEdit, now: Date): EngineEditDone {
     return { applied: true, unchanged: true }
   const title = String(rows(db, 'SELECT title FROM Playlist WHERE id = ?', [list.id])[0][0])
   if (
+    parent !== list.parent &&
     rows(db, 'SELECT 1 FROM Playlist WHERE parentListId = ? AND title = ? AND id != ?', [
       parent,
       title,
