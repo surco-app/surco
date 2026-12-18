@@ -75,7 +75,7 @@ export interface TransferRunner {
 type Role =
   | { kind: 'track'; path: string }
   | { kind: 'cues'; path: string; added?: true }
-  | { kind: 'delete' | 'create'; playlist: string[]; folder: boolean }
+  | { kind: 'delete' | 'create'; playlist: string[]; folder: boolean; tracks?: string[] }
 
 // What a transfer still has to do, kept in userData so a quit between passes loses nothing.
 // step 0 is pass 1; step 1 writes the new tracks' cues and deletes the playlists it replaces;
@@ -123,6 +123,9 @@ interface Run {
   // Travelling playlists the destination already held with nothing to replace them, so one
   // found there afterwards is not taken as made.
   there?: string[]
+  // Tracks of playlists the destination made short of rows the result told no reason for,
+  // looked up once more before the result.
+  short?: string[]
   // The copy undo puts back, noted once the first write settled: Copias keeps only the last
   // few, so looking for it later could find a newer one in its place.
   copyId?: string
@@ -381,7 +384,9 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
             },
         name,
       )
-      r.ops[op.id] = { kind: 'create', playlist: path, folder }
+      r.ops[op.id] = folder
+        ? { kind: 'create', playlist: path, folder }
+        : { kind: 'create', playlist: path, folder, tracks: p.tracks }
       ops.push(op)
     }
     return ops
@@ -431,7 +436,31 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     ...(r.copyId ? { copyId: r.copyId } : {}),
   })
 
+  // The tracks the result names with a reason, from the plan on.
+  const toldOf = (r: Run): Set<string> =>
+    new Set([
+      ...r.notFound,
+      ...(r.unreadable ?? []),
+      ...r.refused,
+      ...(r.failed ?? []),
+      ...(r.taken ?? []),
+      ...Object.values(r.cannotAdd ?? {}).flat(),
+      ...Object.values(r.warnings ?? {}).flatMap((v) => (Array.isArray(v) ? v : [])),
+    ])
+
+  // A track a playlist was made without that the destination does not hold is told as not
+  // found; one it does hold is in the playlist told as not written.
+  const tellShort = async (r: Run): Promise<void> => {
+    if (!r.short?.length) return
+    const there = await deps.tracksIn(r.to, r.short).catch(() => null)
+    const told = toldOf(r)
+    for (const path of r.short)
+      if (there && !there.found.has(path) && !told.has(path)) r.notFound.push(path)
+    r.short = []
+  }
+
   const finish = async (r: Run): Promise<void> => {
+    await tellShort(r)
     const listed = await pin(r)
     run = null
     last = ended(r, listed)
@@ -689,7 +718,19 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     }
     if (role.kind === 'delete') return
     if (role.folder && outcome?.createdId) r.folders[keyOf(role.playlist)] = outcome.createdId
-    if (!role.folder) r.made += 1
+    if (role.folder) return
+    // A row the destination left out for a reason the result already tells is the reason
+    // that track did not go; any other row left out leaves the playlist not written.
+    const report = outcome?.report
+    const lost = report ? report.notInCollection + report.ambiguous : 0
+    const told = toldOf(r)
+    const unexplained = (role.tracks ?? []).filter((t) => !told.has(t))
+    if (lost > (role.tracks ?? []).length - unexplained.length) {
+      r.short = [...new Set([...(r.short ?? []), ...unexplained])]
+      refuse(r, role.playlist.join('/'))
+      return
+    }
+    r.made += 1
   }
 
   const hearWritten = (r: Run, outcomes: OpOutcome[]): void => {

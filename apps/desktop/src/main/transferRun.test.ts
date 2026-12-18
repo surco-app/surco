@@ -537,6 +537,67 @@ describe('createTransferRunner', () => {
     })
   })
 
+  // A playlist the destination made without some of its tracks is not done: counted as made,
+  // it reached the program short of rows and nothing told the DJ which.
+  describe('a playlist made short of rows', () => {
+    const short = (report: Partial<OpOutcome['report']>) => (op: QueueOp) =>
+      op.kind === 'edit' && op.edit.kind === 'create'
+        ? {
+            report: { added: 0, already: 0, notInCollection: 0, ambiguous: 0, ...report },
+          }
+        : {}
+    const peak = plan({
+      playlists: [{ path: ['Peak'], tracks: ['/m/a.mp3', '/m/b.mp3'], replaces: false }],
+    })
+    const run = async (world: Partial<World>, answer: (op: QueueOp) => Partial<OpOutcome>) => {
+      const s = setup(world)
+      await s.runner.start(peak, 'traktor')
+      while (s.queued.length > 0) await s.apply('traktor', answer)
+      return s
+    }
+
+    it('tells the rows the destination does not hold as not found, and the playlist as not written', async () => {
+      const hidden: string[] = []
+      const s = await run({ hidden }, (op) => {
+        if (op.kind === 'edit') hidden.push('/m/b.mp3')
+        return short({ added: 1, notInCollection: 1 })(op)
+      })
+      expect(s.events.at(-1)).toMatchObject({
+        phase: 'done',
+        playlists: 0,
+        notFound: ['/m/b.mp3'],
+        failedPlaylists: ['Peak'],
+      })
+    })
+
+    it('tells the playlist as not written when the rows it lost are held after all', async () => {
+      const s = await run({}, short({ added: 1, notInCollection: 1 }))
+      expect(s.events.at(-1)).toMatchObject({
+        phase: 'done',
+        playlists: 0,
+        notFound: [],
+        failedPlaylists: ['Peak'],
+      })
+    })
+
+    it('counts the playlist made when the rows it lacks were already told for their reason', async () => {
+      const s = await run({}, (op) =>
+        op.kind === 'track'
+          ? {
+              applied: false,
+              notices: [{ code: 'disk-read-only', track: 'b' }] as OpOutcome['notices'],
+            }
+          : short({ added: 1, notInCollection: 1 })(op),
+      )
+      expect(s.events.at(-1)).toMatchObject({
+        phase: 'done',
+        playlists: 1,
+        cannotAdd: { readOnlyDisk: ['/m/b.mp3'] },
+        failedPlaylists: [],
+      })
+    })
+  })
+
   it('lists a new track on a network path under that reason', async () => {
     const { runner, apply, events } = setup()
     await runner.start(plan(), 'traktor')
