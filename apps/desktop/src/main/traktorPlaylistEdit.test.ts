@@ -661,6 +661,20 @@ describe('playlists chosen in the editor for a track', () => {
     expect(rows(nml, 'dnb')).toEqual(['c.mp3'])
   })
 
+  // The boot disk's name is by definition the folder in /Volumes that links to /: no disk
+  // name needs reading for it, and a track there with tags was added a second time.
+  it('finds a track reached through the boot disk’s link with no disk name read', () => {
+    const { nml, outcomes } = applyTraktorEdits(
+      DOC,
+      [track({ path: '/Volumes/HD/m/c.mp3', meta: loveYa, add: true })],
+      'HD',
+      now,
+      {},
+    )
+    expect(outcome(outcomes)).toMatchObject({ applied: true })
+    expect(nml.match(/FILE="c\.mp3"/g)).toHaveLength(1)
+  })
+
   // A guessed name is a disk Traktor does not know: the track is refused for its disk.
   it('refuses a track on a disk whose volume name could not be read, for its disk', () => {
     const { nml, outcomes } = applyTraktorEdits(

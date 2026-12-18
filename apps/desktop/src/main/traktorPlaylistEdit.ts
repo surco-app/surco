@@ -479,10 +479,14 @@ export function traktorPathOn(
   bootVolume: string,
 ): string {
   const mount = traktorMountOf(path)
-  const name = mount === null ? undefined : volumeNames[mount]
-  if (mount === null || !name) return path
+  if (mount === null) return path
+  const boot = bootVolume.normalize('NFC')
   const rest = path.slice(`/Volumes/${mount}`.length)
-  return name.normalize('NFC') === bootVolume.normalize('NFC') ? rest : `/Volumes/${name}${rest}`
+  // The boot disk's name is the folder in /Volumes that links to /, with no name to read.
+  if (boot && mount.normalize('NFC') === boot) return rest
+  const name = volumeNames[mount]
+  if (!name) return path
+  return name.normalize('NFC') === boot ? rest : `/Volumes/${name}${rest}`
 }
 
 function onDisks(op: EditOp | TrackOp, on: (path: string) => string): EditOp | TrackOp {
