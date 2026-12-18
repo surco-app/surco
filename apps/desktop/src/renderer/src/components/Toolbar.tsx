@@ -34,6 +34,7 @@ interface Props {
   onShowSkipped: () => void
   batching: boolean
   batchProgress: { done: number; total: number }
+  batchUpdating?: boolean
   // Progress of the analyze-quality sweep (null when idle) and whether every track is
   // already analyzed (which, when idle, disables the button).
   analysis: { done: number; total: number; stage?: 'quality' | 'details' } | null
@@ -93,6 +94,7 @@ export const Toolbar = memo(function Toolbar({
   onShowSkipped,
   batching,
   batchProgress,
+  batchUpdating = false,
   analysis,
   analysisSlowed,
   allAnalyzed,
@@ -143,7 +145,10 @@ export const Toolbar = memo(function Toolbar({
       <div role="status" className="sr-only">
         <span>
           {batching
-            ? tr('header.convertingCount', { done: batchProgress.done, total: batchProgress.total })
+            ? tr(batchUpdating ? 'header.updatingCount' : 'header.convertingCount', {
+                done: batchProgress.done,
+                total: batchProgress.total,
+              })
             : ''}
         </span>
         <span>{spoken('import')}</span>
