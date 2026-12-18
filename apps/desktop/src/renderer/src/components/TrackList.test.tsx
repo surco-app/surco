@@ -132,7 +132,7 @@ function rowPxFromClasses(waves: boolean, compact: boolean): number {
   )
 }
 // A row in columns is one line as tall as its cover, plus its padding and the gap under it.
-const columnRowPx = (compact = true): number =>
+const columnRowPx = (compact: boolean): number =>
   classPx(COVER_SIZE.row, 'h', compact) + 2 * classPx(COLUMN_ROW, 'py', compact) + ROW_GAP_PX
 const ROW_SIZES = [
   { waves: true, compact: false },
@@ -2301,7 +2301,7 @@ describe('TrackList in columns', () => {
 
     // Under Compact the player's row shrinks to 28 px so more tracks fit under the decks; the
     // cue marks must then share the wave's line, as a second line would not fit.
-    it('draws the preview on one 16 px line with the cues over the wave under Compact', () => {
+    it('draws the preview on one 16 px line with the cues over the wave', () => {
       renderList(
         [
           track({
@@ -2328,12 +2328,12 @@ describe('TrackList in columns', () => {
       expect(classPx(cell.className, 'h', true)).toBe(16)
       expect(cell).toContainElement(screen.getByTestId('track-hot-cue'))
       expect(screen.getByTestId('track-hot-cue').style.top).toBe('0px')
-      expect(classPx(cell.className, 'h', false)).toBe(28)
+      expect(classPx(cell.className, 'h', false)).toBe(16)
     })
 
-    it('shrinks the cover to 22 px under Compact and leaves it at 28 px under Normal', () => {
+    it('sizes the cover at 22 px whatever the density, as the player list is always compact', () => {
       expect(classPx(COVER_SIZE.row, 'h', true)).toBe(22)
-      expect(classPx(COVER_SIZE.row, 'h', false)).toBe(28)
+      expect(classPx(COVER_SIZE.row, 'h', false)).toBe(22)
     })
 
     it('draws the loading rows of the player as tall as its real rows under Compact', () => {
@@ -4726,13 +4726,13 @@ describe('TrackList past a few hundred rows', () => {
   )
 
   // The player's rows in columns are shorter than any other, and the scrollbar must know it.
-  it('keeps the rows in columns at 34 px under Normal density', () => {
-    expect(columnRowPx(false)).toBe(34)
-    expect(estimatedRowPx(false, false, true)).toBe(34)
+  it('sizes the rows in columns at 28 px under either density, as the player list is always compact', () => {
+    expect(columnRowPx(false)).toBe(28)
+    expect(estimatedRowPx(false, false, true)).toBe(28)
   })
 
   it('sizes the whole list as rows in columns really measure', () => {
-    rowPx = columnRowPx()
+    rowPx = columnRowPx(true)
     renderScrolled(many(1000), { showWaves: false, columns: true })
     expect(rowPx).toBe(estimatedRowPx(false, true, true))
     expect(rowPx).toBe(28)

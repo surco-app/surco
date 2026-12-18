@@ -1285,13 +1285,14 @@ const TrackRow = memo(function TrackRow({
       case 'cover':
         return null
       case 'preview':
-        // Under Compact the row is 28 px, so the cell is one 16 px line: the cue marks sit at
-        // its top over the wave, which RowWave shrinks to 13 px, instead of in a line of their own.
+        // The player's list is always compact, so its row is 28 px and the cell one 16 px line:
+        // the cue marks sit at its top over the wave, which RowWave shrinks to 13 px, instead
+        // of in a line of their own.
         return (
           <span
             key={id}
             data-testid="row-col-preview"
-            className="relative block h-7 min-w-0 overflow-hidden compact:h-4"
+            className="relative block h-4 min-w-0 overflow-hidden"
           >
             <RowWave
               request={{ path: t.inputPath, analysisPath: t.sourcePreview?.analysisPath }}

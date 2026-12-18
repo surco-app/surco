@@ -27,10 +27,11 @@ export const COLUMN_ROW = 'grid items-center gap-2 px-2.5 py-0.5'
 
 // A row's height plus the 2 px gap under it, for the rows the browser hasn't laid out yet:
 // rowTextHeight plus rowBox's padding (a row with waves is never tight), or a row in columns'
-// cover plus its padding. The test rebuilds these from those classes, so a change there that
+// cover plus its padding. The player's list is always compact (the app forces it there), so a
+// row in columns is 28 px whatever the Density setting. The test rebuilds these from those classes, so a change there that
 // leaves this behind fails it.
 export function estimatedRowPx(waves: boolean, compact: boolean, columns = false): number {
-  if (columns) return compact ? 28 : 34
+  if (columns) return 28
   if (waves) return compact ? 62 : 82
   return compact ? 42 : 58
 }
@@ -73,7 +74,7 @@ export const ROW_TRAILING = 'shrink-0 text-right text-xs tabular-nums text-fg-di
 export const PILL_TEXT = 'text-label font-semibold leading-4'
 
 export const COVER_SIZE = {
-  row: 'h-7 w-7 compact:h-[22px] compact:w-[22px]',
+  row: 'h-[22px] w-[22px]',
   small: 'h-8 w-8',
   medium: 'h-10 w-10 compact:h-8 compact:w-8',
   large: 'h-16 w-16 compact:h-12 compact:w-12',
