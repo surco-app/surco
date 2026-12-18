@@ -322,6 +322,20 @@ describe('readTransfer', () => {
     expect(plan.added.map((t) => t.path)).toEqual(['/m/b.mp3'])
   })
 
+  // A new plan with a NAS still hung took one more thread each time the modal opened.
+  it('does not ask again, in a new plan, a disk whose question still waits', async () => {
+    const stat = vi.fn((path: string) =>
+      path.startsWith('/Volumes/Hung/') ? new Promise<never>(() => {}) : Promise.resolve({}),
+    )
+    const deps = { ...fakeDeps({ traktor }), stat, diskBoundMs: 20 }
+    for (const _ of [1, 2])
+      await readTransfer(
+        { from: 'traktor', to: 'rekordbox', paths: ['/Volumes/Hung/a.mp3', '/m/a.mp3'] },
+        deps,
+      )
+    expect(stat.mock.calls.filter(([p]) => p.startsWith('/Volumes/Hung/'))).toHaveLength(1)
+  })
+
   it('a playlist the destination already has at the same path is replaced', async () => {
     const rekordbox: Library = {
       tree: [{ id: '9', name: 'Techno', kind: 'playlist' }],

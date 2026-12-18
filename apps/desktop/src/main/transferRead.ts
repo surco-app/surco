@@ -14,7 +14,7 @@ import {
 import type { SourceNode } from '../shared/types'
 import type { CueReader } from './cueSource'
 import type { TracksIn } from './libraryFileUse'
-import { bounded, DISK_BOUND_MS, diskOfPath } from './macDrive'
+import { askDisk, bounded, DISK_BOUND_MS, diskOfPath } from './macDrive'
 
 export interface TransferReadDeps {
   read: Record<DjProgram, Pick<DjReadMain, 'tree' | 'playlist'>>
@@ -216,15 +216,17 @@ export async function readTransfer(
   const silent = new Set<string>()
   for (const path of paths) {
     const disk = diskOfPath(path)
+    const found = () =>
+      deps.stat(path).then(
+        () => true,
+        () => false,
+      )
+    const bound = deps.diskBoundMs ?? DISK_BOUND_MS
     const answer = silentDisks.has(disk)
       ? 'timeout'
-      : await bounded(
-          deps.stat(path).then(
-            () => true,
-            () => false,
-          ),
-          deps.diskBoundMs ?? DISK_BOUND_MS,
-        )
+      : disk === '/'
+        ? await bounded(found(), bound)
+        : await askDisk(disk, found, bound)
     // The boot disk is not one place: a cloud folder or a share mounted under home can keep
     // one file waiting while the internal disk answers, so only that file is told.
     if (answer === 'timeout') {
