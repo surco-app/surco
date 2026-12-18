@@ -97,11 +97,15 @@ export type GridReplaced = {
 }
 // placedAt: the draft's undo depth once Auto mark placed its cues after telling this, so the
 // undo that takes those cues back takes what it said with them.
+// cuesMs: where the cues stood that a cue that would move was judged among. It is said while
+// a cue still stands at each: one taken away or moved may have been that cue, and cues placed
+// or relettered since leave it where it was.
 type AutoTold = {
   grid: EditableGrid
   result: GridAdjustResult
   before?: GridReplaced
   placedAt?: number
+  cuesMs?: number[]
 }
 
 const autoTold = new Map<string, AutoTold>()

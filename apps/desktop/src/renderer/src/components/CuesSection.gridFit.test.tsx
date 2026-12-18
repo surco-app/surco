@@ -1138,6 +1138,40 @@ describe('Auto judging the fit before it touches the grid', () => {
     },
   )
 
+  // «Movería un cue» is said of the cues it was judged with. The DJ deleted that cue and the
+  // slot went on saying it with the light out, in both layouts and on coming back to the track,
+  // when a press would now square the grid. Undone, the cue is back and so is what was said.
+  it('stops saying a cue would move once the DJ takes that cue away, and asks for a press again', async () => {
+    const { gridAudit, show } = setup(
+      { bpm: 120.6, firstMs: 0 },
+      { ...READ, cues: [{ id: 'c1', ms: 300000, kind: 1, color: 0 }] },
+    )
+    gridAudit.mockImplementation(async (_id, beats) => auditHeard(LATE, beats))
+    await ready()
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    fireEvent.click(fitButton())
+    await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('cueJump'))
+    fireEvent.click(screen.getByTestId('cue-wave-hot-A'), { clientX: 300 })
+    fireEvent.click(screen.getByTestId('cues-delete'))
+    expect(screen.queryByTestId('cue-wave-hot-A')).toBeNull()
+    await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('off'))
+    expect(fitButton()).toHaveAttribute('data-needs-fix', 'true')
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await waitFor(() => expect(screen.getByTestId('cues-grid-auto')).toBeEnabled())
+    expect(toldBy('cues-grid-auto')).toBe('off')
+    expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('data-needs-fix', 'true')
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    show('104')
+    await ready()
+    show('103')
+    await waitFor(() => expect(fitButton()).toBeEnabled())
+    expect(toldBy('cues-fit-grid')).toBe('off')
+    expect(fitButton()).toHaveAttribute('data-needs-fix', 'true')
+    fireEvent.click(screen.getByTestId('cues-step-back'))
+    await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('cueJump'))
+    expect(fitButton()).not.toHaveAttribute('data-needs-fix')
+  })
+
   it('leaves the grid as it is when the fit would move a cue off its beat, and says how far', async () => {
     const { save } = setup(
       { bpm: 120.6, firstMs: 0 },

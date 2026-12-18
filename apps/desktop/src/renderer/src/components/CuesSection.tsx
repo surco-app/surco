@@ -2323,12 +2323,14 @@ function Editing({
     result: GridAdjustResult
     before?: GridReplaced
     placedAt?: number
+    cuesMs?: number[]
   }) => {
     keepAutoTold(told.contentId, {
       grid: told.grid,
       result: told.result,
       before: told.before,
       placedAt: told.placedAt,
+      cuesMs: told.cuesMs,
     })
     keepSaid(told)
   }
@@ -2346,7 +2348,8 @@ function Editing({
   const said =
     autoSaid?.contentId === cue.contentId &&
     (sameGrid(autoSaid.grid, state.grid) || readBackOf(autoSaid.grid)) &&
-    !(autoSaid.placedAt !== undefined && state.past.length < autoSaid.placedAt)
+    !(autoSaid.placedAt !== undefined && state.past.length < autoSaid.placedAt) &&
+    (autoSaid.cuesMs ?? []).every((ms) => state.cues.some((c) => c.ms === ms))
       ? autoSaid.result
       : null
   // A press on this very grid already said a press does nothing here, so the light that asks for
@@ -2439,7 +2442,14 @@ function Editing({
       )
         return null
       if (verdict.kind === 'adjusted') return verdict
-      setAutoSaid({ contentId: fittedOn, grid: was, result: verdict })
+      setAutoSaid({
+        contentId: fittedOn,
+        grid: was,
+        result: verdict,
+        ...(verdict.kind === 'review' && verdict.reason.kind === 'cueJump'
+          ? { cuesMs: pressedOn.cues.map((c) => c.ms) }
+          : {}),
+      })
       if (pressed) setPressesAnswered((n) => n + 1)
       return verdict
     } catch (error) {
