@@ -1982,6 +1982,15 @@ describe('CueWaveDetail grid before Cuadrar', () => {
     expect(oldLines()).toHaveLength(0)
   })
 
+  // The figure is how far the lines drawn under the new grid moved. Where the zoom draws none
+  // of them, it named a move of lines nowhere on the wave.
+  it('says the move only at the zooms that draw the grid it had', () => {
+    const { rerender } = setup({ bars: 64, gridBefore: oldGrid(shifted(-200), 200) })
+    expect(shiftSaid()).toBeNull()
+    rerender({ bars: 8 })
+    expect(shiftSaid()).toBe('+200 ms')
+  })
+
   // The grid in hand is being moved by the DJ, and a grab shows every beat at once: the old
   // ones would burst onto the wave before the first move even edits the grid.
   it('draws no old lines while a grid line is in hand', () => {

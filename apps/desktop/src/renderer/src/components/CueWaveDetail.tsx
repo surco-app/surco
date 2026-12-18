@@ -767,8 +767,9 @@ export function CueWaveDetail({
     return shown
   }, [ghostOn, gridBefore, lo, hi, beatsShown, lines, drawnMs, span, stageWidth, apartPx])
   // A figure only where the fit moved a grid of one tempo and kept it, handed over with the grid.
-  // With another tempo or stretches the move differs along the track and the lines tell it.
-  const moveMs = gridBefore && gridGrab === null ? gridBefore.moveMs : null
+  // With another tempo or stretches the move differs along the track and the lines tell it. Only
+  // at the zooms that draw the grid it had: it is how far those lines moved.
+  const moveMs = ghostOn && gridBefore ? gridBefore.moveMs : null
   const syncLatest = useRef(sync)
   syncLatest.current = sync
   useLayoutEffect(() => syncLatest.current(false))
