@@ -2862,7 +2862,7 @@
     "repeatsTitle_other": "{{count}} Tracks sind schon in „{{name}}“",
     "repeatsMessage_one": "Fügst du ihn noch einmal hinzu?",
     "repeatsMessage_other": "Fügst du sie noch einmal hinzu?",
-    "repeatsSkip": "Wiederholte überspringen",
+    "repeatsSkip": "Doppelte überspringen",
     "repeatsAddAnyway": "Trotzdem hinzufügen",
     "similarTitle": "„Klingt ähnlich“ aktivieren?",
     "similarMessage": "Surco lädt {{mb}} MB herunter und hört deine Musik im Hintergrund, um Tracks zu finden, die ähnlich klingen. Alles bleibt auf deinem Computer.",
