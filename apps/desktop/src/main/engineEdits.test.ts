@@ -13,7 +13,7 @@ import { rewriteSmartPointers } from './engineEdits'
 import { openEngineDb, readEnginePlaylist, readEngineTree } from './enginePlaylists'
 import { writeEngineLibraryFixture } from './enginePlaylistsFixture'
 import { isEngineDjRunning } from './engineProcess'
-import type { EditOp } from './rekordboxQueueOps'
+import type { EditOp, TrackOp } from './rekordboxQueueOps'
 
 vi.mock('./engineProcess', () => ({ isEngineDjRunning: vi.fn(async () => false) }))
 beforeEach(() => vi.mocked(isEngineDjRunning).mockResolvedValue(false))
@@ -2011,6 +2011,45 @@ describe('Engine DJ playlist edits', () => {
       { listId: 1, trackId: 1, ref: 2 },
       { listId: 1, trackId: 2, ref: 1 },
       { listId: 1, trackId: 3, ref: 1 },
+    ])
+  })
+
+  // An earlier op of the batch can give the folder a row of its own for a track the new list
+  // brings, which only shows once the batch is written: the list must not be left behind empty.
+  it('leaves no empty playlist behind when a new list is refused at the write for a track its folder now holds as its own', async () => {
+    const dir = await library(true)
+    const filed: TrackOp = {
+      id: 't1',
+      kind: 'track',
+      path: at(dir, 'b.mp3'),
+      label: 'b',
+      facts: null,
+      wanted: [{ id: '1', name: 'Bases' }],
+      known: [],
+      stamps: {},
+    }
+    const result = await applyEngineCuesBatch(
+      dir,
+      [
+        filed,
+        op({
+          kind: 'create',
+          parentId: '1',
+          name: 'Session',
+          folder: false,
+          tracks: [{ contentId: 'engine:2', paths: [] }],
+        }),
+      ],
+      deps(),
+    )
+    expect(result).toMatchObject({
+      wrote: true,
+      outcomes: [{ applied: true }, { applied: false, reason: 'read-only' }],
+    })
+    expect(raw(dir, "SELECT id FROM Playlist WHERE title = 'Session'")).toEqual([])
+    expect(lists(dir).filter((l) => l.parent === 1)).toEqual([
+      { id: 2, parent: 1, next: 3 },
+      { id: 3, parent: 1, next: 0 },
     ])
   })
 })

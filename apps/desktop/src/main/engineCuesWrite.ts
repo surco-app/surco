@@ -366,7 +366,17 @@ async function writeEngineCuesBatch(
     const turn = turns(pause)
     for (const p of planned) {
       await turn(p.op)
-      done.set(p.op.id, p.write(db))
+      // An edit can be refused halfway once the ops before it have changed the library (a new
+      // list is already in the chain when its tracks are refused), and the file is written
+      // whole: what it wrote before refusing must not reach Engine.
+      db.exec('SAVEPOINT engine_write')
+      const written = p.write(db)
+      db.exec(
+        written?.applied === false
+          ? 'ROLLBACK TO engine_write; RELEASE engine_write'
+          : 'RELEASE engine_write',
+      )
+      done.set(p.op.id, written)
     }
     try {
       await assertEngineClosed(dbPath)
