@@ -1,6 +1,6 @@
 import { constants } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
-import { askDrives, type DriveProbe, macDriveOf, throughBootLink } from './macDrive'
+import { askDrives, type DriveProbe, diskOfPath, macDriveOf, throughBootLink } from './macDrive'
 
 const VOLUMES = '/surco-no-such-volumes'
 
@@ -71,5 +71,15 @@ describe('askDrives', () => {
     )
     expect(macDriveOf(path, VOLUMES, [], scope)).toBeNull()
     expect(throughBootLink(path, VOLUMES, scope)).toBe('/Users/dj/a.mp3')
+  })
+})
+
+describe('diskOfPath', () => {
+  // One disk that does not answer stops the plan asking it, never the other disks.
+  it('names each disk a path can be on once', () => {
+    expect(diskOfPath('/Volumes/NAS/m/a.mp3')).toBe('/Volumes/NAS')
+    expect(diskOfPath('d:\\Music\\a.mp3')).toBe('D:')
+    expect(diskOfPath('\\\\nas\\music\\a.mp3')).toBe('\\\\nas\\music')
+    expect(diskOfPath('/Users/dj/a.mp3')).toBe('/')
   })
 })

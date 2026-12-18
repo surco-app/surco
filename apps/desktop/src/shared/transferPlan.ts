@@ -71,6 +71,8 @@ export interface TransferSourceTrack {
   cannotAdd?: PlanRefusal
   // The source holds the file but its cues could not be read.
   unreadable?: true
+  // The file's disk did not answer in time, so nothing of it was read.
+  silent?: true
   // The destination holds the file but its cues could not be read, so none are written over.
   unreadableTo?: true
   leadFrom: number | null
@@ -229,6 +231,10 @@ export function transferPlanner(input: TransferInput): {
   const add = (source: TransferSourceTrack): void => {
     if (seen.has(source.path)) return
     seen.add(source.path)
+    if (source.silent) {
+      plan.warnings.silentDisk.push(source.path)
+      return
+    }
     if (input.ambiguous.has(source.path)) {
       plan.warnings.ambiguous.push(source.path)
       return

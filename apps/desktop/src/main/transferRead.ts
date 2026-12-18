@@ -14,6 +14,7 @@ import {
 import type { SourceNode } from '../shared/types'
 import type { CueReader } from './cueSource'
 import type { TracksIn } from './libraryFileUse'
+import { bounded, DISK_BOUND_MS, diskOfPath } from './macDrive'
 
 export interface TransferReadDeps {
   read: Record<DjProgram, Pick<DjReadMain, 'tree' | 'playlist'>>
@@ -25,6 +26,8 @@ export interface TransferReadDeps {
   // Whether the destination can add a file it does not hold yet, asked once per plan.
   addsOn: (to: DjProgram, paths: string[]) => Promise<(path: string) => PlanRefusal | null>
   platform: string
+  // How long a disk is waited on for a file before its tracks are told as not answering.
+  diskBoundMs?: number
 }
 
 const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
@@ -207,11 +210,25 @@ export async function readTransfer(
   if (to === 'serato' && deps.platform === 'win32') throw new Error('not-on-windows')
   const { tracks: paths, playlists } = await selection(req, deps.read[from], turn)
   const onDisk: string[] = []
+  // A disk that kept one file waiting past the bound is asked no more: its tracks are told
+  // for not answering, and a sleeping NAS no longer stalls the plan track by track.
+  const silentDisks = new Set<string>()
+  const silent = new Set<string>()
   for (const path of paths) {
-    await deps.stat(path).then(
-      () => onDisk.push(path),
-      () => {},
-    )
+    const disk = diskOfPath(path)
+    const answer = silentDisks.has(disk)
+      ? 'timeout'
+      : await bounded(
+          deps.stat(path).then(
+            () => true,
+            () => false,
+          ),
+          deps.diskBoundMs ?? DISK_BOUND_MS,
+        )
+    if (answer === 'timeout') {
+      silentDisks.add(disk)
+      silent.add(path)
+    } else if (answer) onDisk.push(path)
     await turn()
   }
   const source = await deps.tracksIn(from, onDisk)
@@ -236,6 +253,7 @@ export async function readTransfer(
     const cannotAdd = writes && !contentId ? refusal(path) : null
     tracks.push({
       path,
+      ...(silent.has(path) ? { silent: true as const } : {}),
       cues,
       ...(sourceId && !cues ? { unreadable: true as const } : {}),
       ...(writes && contentId && !there ? { unreadableTo: true as const } : {}),

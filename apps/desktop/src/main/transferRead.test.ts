@@ -282,6 +282,29 @@ describe('readTransfer', () => {
     expect(plan.added.map((t) => t.path)).toEqual(['/m/a.mp3'])
   })
 
+  // A sleeping NAS keeps a stat waiting tens of seconds, and Llevar read every track of it:
+  // each disk gets a short while, and its tracks are told for not answering, not as missing.
+  it('tells the tracks on a disk that does not answer in time, asking it no more', async () => {
+    const nas = ['/Volumes/NAS/x.mp3', '/Volumes/NAS/y.mp3']
+    const deps = fakeDeps({
+      traktor: {
+        ...traktor,
+        ids: { ...traktor.ids, [nas[0]]: 'traktor:x', [nas[1]]: 'traktor:y' },
+      },
+    })
+    const stat = vi.fn((path: string) =>
+      path.startsWith('/Volumes/NAS/') ? new Promise<never>(() => {}) : Promise.resolve({}),
+    )
+    const plan = await readTransfer(
+      { from: 'traktor', to: 'rekordbox', paths: ['/m/a.mp3', ...nas] },
+      { ...deps, stat, diskBoundMs: 20 },
+    )
+    expect(plan.warnings.silentDisk).toEqual(nas)
+    expect(plan.warnings.missing).toEqual([])
+    expect(plan.added.map((t) => t.path)).toEqual(['/m/a.mp3'])
+    expect(stat.mock.calls.filter(([p]) => p.startsWith('/Volumes/NAS/'))).toHaveLength(1)
+  })
+
   it('a playlist the destination already has at the same path is replaced', async () => {
     const rekordbox: Library = {
       tree: [{ id: '9', name: 'Techno', kind: 'playlist' }],

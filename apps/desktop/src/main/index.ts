@@ -403,6 +403,7 @@ import { nmlPath } from './traktorPlaylists'
 import { traktorRead } from './traktorPlaylistsIpc'
 import { addsOnFor } from './transferAdds'
 import { registerTransferIpc } from './transferIpc'
+import { boundedRootLibraries } from './transferRoots'
 import type { TransferRunner } from './transferRun'
 import { registerTrashIpc } from './trashIpc'
 import { wireUpdateDelivery } from './updateDelivery'
@@ -3212,11 +3213,29 @@ function registerIpc(): void {
     },
   }
   registerCopiesIpc(copiesPrograms, broadcast, rekordboxBatchOpen)
+  // On a Mac each disk's library is looked for off the main thread and for a short while: a
+  // sleeping NAS froze Surco while Llevar planned.
+  const transferRoots = (): Promise<RootLibraries> =>
+    process.platform === 'win32'
+      ? Promise.resolve(rootLibraries())
+      : boundedRootLibraries({
+          home: app.getPath('home'),
+          virtualdjDir: virtualdjDir(),
+          volumes: '/Volumes',
+        })
   const tracksIn = onTraktorDisks(
-    (program: DjProgram, paths: string[]) =>
-      libraryTracksIn(program, libraryLocations(), paths, {
-        realPath: (p: string) => realpathSync(p),
-      }),
+    async (program: DjProgram, paths: string[]) =>
+      libraryTracksIn(
+        program,
+        {
+          rekordbox: rekordboxCollectionPath(),
+          engine: getSettings().engineLibraryDir,
+          traktor: traktorReadPath(),
+          ...(await transferRoots()),
+        },
+        paths,
+        { realPath: (p: string) => realpathSync(p) },
+      ),
     traktorVolumeNames,
     bootVolumeName,
   )
@@ -3234,12 +3253,12 @@ function registerIpc(): void {
       addsOn: addsOnFor({
         platform: process.platform,
         volumes: '/Volumes',
-        seratoRoots,
+        seratoRoots: async () => (await transferRoots()).serato,
         volumeNames: traktorVolumeNames,
         bootVolume: bootVolumeName,
         traktorDisks: () => readTraktor(getSettings().traktorNmlPath, '', 'disks', undefined),
         engineLibraryDir: () => getSettings().engineLibraryDir,
-        virtualdjRoots,
+        virtualdjRoots: async () => (await transferRoots()).virtualdj,
       }),
       platform: process.platform,
     },

@@ -17,13 +17,13 @@ export interface AddsOnDeps {
   platform: string
   // Where the Mac mounts drives.
   volumes: string
-  seratoRoots: () => SeratoLibraryRoot[]
+  seratoRoots: () => SeratoLibraryRoot[] | Promise<SeratoLibraryRoot[]>
   // The volume names of the disks mounted at <volumes>/<mount>, every disk asked at once.
   volumeNames: (mounts: string[]) => Promise<VolumeNames>
   // The disks the Traktor collection lends an id to, read on the collection's thread.
   traktorDisks: () => Promise<{ letters: string[]; volumes: string[] }>
   engineLibraryDir: () => string
-  virtualdjRoots: () => VirtualdjRoot[]
+  virtualdjRoots: () => VirtualdjRoot[] | Promise<VirtualdjRoot[]>
   // The boot disk's name, which Traktor writes for a track at home; empty when unread.
   bootVolume: () => string
   probe?: DriveProbe
@@ -41,7 +41,9 @@ async function drivesOf(to: DjProgram, deps: AddsOnDeps): Promise<Set<string>> {
   }
   if (to === 'engine') return new Set(letterOf(deps.engineLibraryDir()))
   if (to === 'virtualdj')
-    return new Set(deps.virtualdjRoots().flatMap((r) => letterOf(r.root === '/' ? r.dir : r.root)))
+    return new Set(
+      (await deps.virtualdjRoots()).flatMap((r) => letterOf(r.root === '/' ? r.dir : r.root)),
+    )
   return new Set()
 }
 
@@ -90,7 +92,7 @@ async function seratoAdds(
   deps: AddsOnDeps,
   paths: string[],
 ): Promise<(path: string) => PlanRefusal | null> {
-  const roots = deps.seratoRoots()
+  const roots = await deps.seratoRoots()
   const scope = {}
   await askDrives(paths, deps.volumes, roots, scope, deps.probe)
   const homeRoot = (path: string) =>
@@ -113,7 +115,7 @@ async function virtualdjAdds(
   deps: AddsOnDeps,
   paths: string[],
 ): Promise<(path: string) => PlanRefusal | null> {
-  const roots = deps.virtualdjRoots()
+  const roots = await deps.virtualdjRoots()
   const home = roots.find((r) => r.root === '/')
   const scope = {}
   await askDrives(paths, deps.volumes, roots, scope, deps.probe)

@@ -90,7 +90,28 @@ export interface DriveProbe {
 
 // A sleeping NAS or a share gone keeps a question waiting tens of seconds: the plan goes on
 // without it after this long.
-export const DISK_PROBE: DriveProbe = { lstat, readlink, access, timeoutMs: 3000 }
+export const DISK_BOUND_MS = 3000
+export const DISK_PROBE: DriveProbe = { lstat, readlink, access, timeoutMs: DISK_BOUND_MS }
+
+// The disk a path is on, for asking it once: a mount under /Volumes, a Windows drive letter or
+// network share, or the boot disk.
+export function diskOfPath(path: string): string {
+  return (
+    path.match(/^\/Volumes\/[^/]+/)?.[0] ??
+    path.match(/^[A-Za-z]:/)?.[0]?.toUpperCase() ??
+    path.match(/^[\\/]{2}[^\\/]+[\\/][^\\/]+/)?.[0] ??
+    '/'
+  )
+}
+
+// What the promise answers, or 'timeout' once ms passed without an answer.
+export function bounded<T>(promise: Promise<T>, ms: number): Promise<T | 'timeout'> {
+  let timer: NodeJS.Timeout | undefined
+  const late = new Promise<'timeout'>((done) => {
+    timer = setTimeout(() => done('timeout'), ms)
+  })
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer))
+}
 
 async function askedFacts(drive: string, probe: DriveProbe): Promise<DriveFacts> {
   const entry = await probe.lstat(drive).catch(() => null)
