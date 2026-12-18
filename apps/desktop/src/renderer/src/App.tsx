@@ -4056,8 +4056,12 @@ export default function App(): React.JSX.Element {
   // The verb the batch started with, fixed for the whole run: tracks leave the plan as they
   // finish, and the DJ may open another track, either of which would turn an update into
   // "Converting…" halfway through.
+  // Read on the render the run starts, not on every idle one: the editor reports its verb in
+  // an effect after it renders, so an idle render can still hold the last selection's.
   const batchUpdating = useRef(false)
-  if (!batching) batchUpdating.current = editorBatchUpdatesRef.current
+  const wasBatching = useRef(false)
+  if (batching && !wasBatching.current) batchUpdating.current = editorBatchUpdatesRef.current
+  wasBatching.current = batching
   const batchStrip = (
     <div ref={batchStripRef} className={FOOTER_BAR}>
       <BatchRun progress={batchProgress} updating={batchUpdating.current} onCancel={cancelBatch} />
