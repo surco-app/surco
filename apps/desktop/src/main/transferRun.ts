@@ -103,6 +103,8 @@ interface Run {
   cannotAdd?: Partial<Record<AddRefusal, string[]>>
   // Refused by the writer for any other reason.
   failed?: string[]
+  // Cues not written because another process held the file past every retry.
+  busy?: string[]
   // New tracks whose add the DJ took out of the queue: nothing more is asked of them, nor told.
   taken?: string[]
   failedPlaylists?: string[]
@@ -493,6 +495,7 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
       refusedPlaylists: r.refusedPlaylists,
       cannotAdd: r.cannotAdd ?? {},
       failed: r.failed ?? [],
+      ...(r.busy?.length ? { busy: r.busy } : {}),
       failedPlaylists: r.failedPlaylists ?? [],
       incompletePlaylists: r.incompletePlaylists ?? [],
       warnings: { ...NO_WARNINGS, ...r.warnings },
@@ -724,6 +727,8 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     if (role.kind === 'cues') {
       if (applied && !role.added) r.tracks += 1
       else if (!applied && changed) r.refused.push(role.path)
+      else if (!applied && outcome?.notices.some((n) => n.code === 'cues-file-busy'))
+        r.busy = [...(r.busy ?? []), role.path]
       else if (!applied) fails(r, role.path)
       return
     }

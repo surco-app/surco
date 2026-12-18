@@ -4238,6 +4238,7 @@
       "tooMany": "Más de 8 hot cues. Quita una marca",
       "notCues": "Surco no pudo leerlos como cues",
       "notWritten": "Surco no pudo escribir el archivo",
+      "fileBusy": "El archivo estaba ocupado. Vuelve a probar",
       "oldBlock": "{{program}} guarda una copia antigua. Mueve un cue allí y vuelve a guardar",
       "hotCuesOnly": "{{program}} solo guarda hot cues",
       "sevenButtons": "{{program}} tiene 7 botones para los cues de Surco",
@@ -4340,6 +4341,8 @@
       "refused_other": "{{count}} no se escribieron porque cambiaron en {{program}}",
       "failed_one": "{{count}} no se pudo escribir en {{program}}",
       "failed_other": "{{count}} no se pudieron escribir en {{program}}",
+      "busy_one": "{{count}} no se pudo escribir porque su archivo estaba ocupado",
+      "busy_other": "{{count}} no se pudieron escribir porque sus archivos estaban ocupados",
       "incomplete_one": "{{count}} playlist incompleta en {{program}}",
       "incomplete_other": "{{count}} playlists incompletas en {{program}}"
     },

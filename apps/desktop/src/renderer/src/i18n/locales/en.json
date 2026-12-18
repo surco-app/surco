@@ -4238,6 +4238,7 @@
       "tooMany": "More than 8 hot cues. Remove a mark",
       "notCues": "Surco could not read them as cues",
       "notWritten": "Surco could not write the file",
+      "fileBusy": "The file was busy. Try again",
       "oldBlock": "{{program}} keeps an older copy. Move a cue there and save again",
       "hotCuesOnly": "{{program}} only keeps hot cues",
       "sevenButtons": "{{program}} has 7 buttons for Surco's cues",
@@ -4340,6 +4341,8 @@
       "refused_other": "{{count}} not written because they changed in {{program}}",
       "failed_one": "{{count}} couldn't be written to {{program}}",
       "failed_other": "{{count}} couldn't be written to {{program}}",
+      "busy_one": "{{count}} couldn't be written because its file was busy",
+      "busy_other": "{{count}} couldn't be written because their files were busy",
       "incomplete_one": "{{count}} incomplete playlist in {{program}}",
       "incomplete_other": "{{count}} incomplete playlists in {{program}}"
     },

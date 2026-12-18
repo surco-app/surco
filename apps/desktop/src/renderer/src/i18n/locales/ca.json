@@ -4238,6 +4238,7 @@
       "tooMany": "Més de 8 hot cues. Treu una marca",
       "notCues": "Surco no els ha pogut llegir com a cues",
       "notWritten": "Surco no ha pogut escriure el fitxer",
+      "fileBusy": "El fitxer estava ocupat. Torna-ho a provar",
       "oldBlock": "{{program}} guarda una còpia antiga. Mou-hi un cue i torna a desar",
       "hotCuesOnly": "{{program}} només desa hot cues",
       "sevenButtons": "{{program}} té 7 botons per als cues de Surco",
@@ -4340,6 +4341,8 @@
       "refused_other": "{{count}} no s'han escrit perquè han canviat a {{program}}",
       "failed_one": "{{count}} no s'ha pogut escriure a {{program}}",
       "failed_other": "{{count}} no s'han pogut escriure a {{program}}",
+      "busy_one": "{{count}} no s'ha pogut escriure perquè el seu fitxer estava ocupat",
+      "busy_other": "{{count}} no s'han pogut escriure perquè els seus fitxers estaven ocupats",
       "incomplete_one": "{{count}} playlist incompleta a {{program}}",
       "incomplete_other": "{{count}} playlists incompletes a {{program}}"
     },

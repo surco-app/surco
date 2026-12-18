@@ -4238,6 +4238,7 @@
       "tooMany": "Mehr als 8 Hot Cues. Entferne eine Marke",
       "notCues": "Surco konnte sie nicht als Cues lesen",
       "notWritten": "Surco konnte die Datei nicht schreiben",
+      "fileBusy": "Die Datei war belegt. Versuch es noch einmal",
       "oldBlock": "{{program}} hat eine ältere Kopie. Verschieb dort einen Cue und speichere erneut",
       "hotCuesOnly": "{{program}} speichert nur Hot Cues",
       "sevenButtons": "{{program}} hat 7 Tasten für die Cues von Surco",
@@ -4340,6 +4341,8 @@
       "refused_other": "{{count}} nicht geschrieben, weil sie sich in {{program}} geändert haben",
       "failed_one": "{{count}} konnte nicht in {{program}} geschrieben werden",
       "failed_other": "{{count}} konnten nicht in {{program}} geschrieben werden",
+      "busy_one": "{{count}} konnte nicht geschrieben werden, weil die Datei belegt war",
+      "busy_other": "{{count}} konnten nicht geschrieben werden, weil die Dateien belegt waren",
       "incomplete_one": "{{count}} unvollständige Playlist in {{program}}",
       "incomplete_other": "{{count}} unvollständige Playlists in {{program}}"
     },

@@ -4238,6 +4238,7 @@
       "tooMany": "ホットキューが 8 個を超えます。マークを 1 つ外してください",
       "notCues": "Surco がキューとして読み込めませんでした",
       "notWritten": "Surco がファイルに書き込めませんでした",
+      "fileBusy": "ファイルが使用中でした。もう一度試してください",
       "oldBlock": "{{program}} に古いコピーがあります。そこでキューを動かしてもう一度保存してください",
       "hotCuesOnly": "{{program}} はホットキューしか保持しません",
       "sevenButtons": "{{program}} の Surco 用キューボタンは 7 個です",
@@ -4340,6 +4341,8 @@
       "refused_other": "{{count}} 件は {{program}} で変更されたため書き込みませんでした",
       "failed_one": "{{count}} 件は {{program}} に書き込めませんでした",
       "failed_other": "{{count}} 件は {{program}} に書き込めませんでした",
+      "busy_one": "{{count}} 件はファイルが使用中だったため書き込めませんでした",
+      "busy_other": "{{count}} 件はファイルが使用中だったため書き込めませんでした",
       "incomplete_one": "{{program}} のプレイリスト {{count}} 件が不完全です",
       "incomplete_other": "{{program}} のプレイリスト {{count}} 件が不完全です"
     },

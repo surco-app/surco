@@ -495,10 +495,12 @@ export function TransferModal({
     const program = LIBRARY_NAME[d.to]
     const changed = [...d.refused.map(baseName), ...d.refusedPlaylists]
     const failed = [...d.failed.map(baseName), ...d.failedPlaylists]
+    const busy = (d.busy ?? []).map(baseName)
     const landed = d.tracks > 0 || d.playlists > 0
     const listsLead = d.tracks === 0 && d.playlists > 0
     // A check over «could not write» reads as all done, and the DJ never reads the lines below.
-    const shortOfIt = failed.length > 0 || changed.length > 0 || d.incompletePlaylists.length > 0
+    const shortOfIt =
+      failed.length > 0 || busy.length > 0 || changed.length > 0 || d.incompletePlaylists.length > 0
     // A track whose file or cues could not be read while planning is as unread as one the run
     // could not read, and one the writer found on a disk it keeps no library on reads as the
     // plan's own line.
@@ -581,6 +583,15 @@ export function TransferModal({
                   testId="transfer-done-failed"
                   summary={tr('transfer.done.failed', { count: failed.length, program })}
                   names={failed}
+                />
+              </li>
+            )}
+            {busy.length > 0 && (
+              <li>
+                <Folded
+                  testId="transfer-done-busy"
+                  summary={tr('transfer.done.busy', { count: busy.length })}
+                  names={busy}
                 />
               </li>
             )}

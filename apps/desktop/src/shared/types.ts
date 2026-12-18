@@ -1450,6 +1450,8 @@ export type RekordboxQueueNotice =
         | 'cues-too-many'
         | 'cues-invalid'
         | 'cues-write-failed'
+        // Another process held the file past every retry.
+        | 'cues-file-busy'
         | 'cues-old-block'
         | 'cues-slot-dropped'
         | 'not-in-library'

@@ -575,6 +575,23 @@ describe('TransferModal after Llevar', () => {
     expect(failed).not.toHaveTextContent('cambi')
   })
 
+  // A file a NAS kept busy needs only another go: the line names that reason, apart from
+  // what could not be written, and the headline is amber.
+  it('says a track whose file stayed busy was not written for that, apart from the failures', async () => {
+    const store = createTransferStore()
+    done(store, { busy: ['/m/Love.wav'], failed: ['/m/b.mp3'] })
+    await show(PLAYLISTS, store)
+    const busy = screen.getByTestId('transfer-done-busy')
+    expect(busy).toHaveTextContent('1 no se pudo escribir porque su archivo estaba ocupado')
+    expect(busy).toHaveTextContent('Love.wav')
+    expect(screen.getByTestId('transfer-done-failed')).not.toHaveTextContent('Love.wav')
+    cleanup()
+    const alone = createTransferStore()
+    done(alone, { busy: ['/m/Love.wav'] })
+    await show(PLAYLISTS, alone)
+    expect(screen.getByTestId('transfer-done-alert')).toBeInTheDocument()
+  })
+
   // The destination wrote the playlist, short of some rows: «could not write» would be false,
   // and the DJ would look for a playlist that is there.
   it('says a playlist made short of rows is incomplete, apart from what could not be written', async () => {

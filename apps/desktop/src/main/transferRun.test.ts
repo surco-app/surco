@@ -736,6 +736,33 @@ describe('createTransferRunner', () => {
     })
   })
 
+  // A file a NAS kept busy past every retry needs only another go: told as «could not write»
+  // it sends the DJ to the file.
+  it('tells cues whose file stayed busy apart from cues the writer could not take', async () => {
+    const { runner, apply, events } = setup()
+    await runner.start(
+      plan({
+        existing: [
+          { ...plan().existing[0], path: '/m/a.mp3', contentId: 'a1' },
+          { ...plan().existing[0], path: '/m/c.mp3', contentId: 'c1' },
+        ],
+        added: [],
+      }),
+      'serato',
+    )
+    await apply('serato', (op) =>
+      op.kind === 'cues'
+        ? {
+            applied: false,
+            notices: [
+              { code: op.contentId === 'a1' ? 'cues-file-busy' : 'cues-write-failed', track: 'x' },
+            ] as OpOutcome['notices'],
+          }
+        : {},
+    )
+    expect(events.at(-1)).toMatchObject({ busy: ['/m/a.mp3'], failed: ['/m/c.mp3'] })
+  })
+
   // The headline counts what is in the program now, so a new track counts once it is there,
   // whether or not its cues could follow.
   it('counts a new track once it is in the program, even with its cues refused', async () => {
