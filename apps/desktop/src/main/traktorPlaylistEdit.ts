@@ -389,6 +389,8 @@ function collectionEntry(
   eol: string,
   now: Date,
   playtime = '',
+  // Where the file is mounted, when Traktor names it otherwise: its size is read there.
+  file = path,
 ): NewEntry | null {
   const loc = locationOf(path)
   if (!loc.file) return null
@@ -396,7 +398,7 @@ function collectionEntry(
   const seconds = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds()
   let kb = ''
   try {
-    kb = String(Math.round(statSync(path).size / 1024))
+    kb = String(Math.round(statSync(file).size / 1024))
   } catch {}
   const year = Number.parseInt(meta.year, 10)
   const location = `<LOCATION${attrs([
@@ -588,7 +590,7 @@ export function applyTraktorEdits(
         op.id,
         mount !== null && silentMounts.includes(mount) ? 'disk-not-answering' : 'disk-unknown',
       )
-    const entry = disk && collectionEntry(op.path, op.meta, disk, eol, now)
+    const entry = disk && collectionEntry(op.path, op.meta, disk, eol, now, '', original)
     if (!entry) continue
     blocks.push(entry.block)
     const path = traktorFileOf(entry.block, bootVolume).normalize('NFC')
