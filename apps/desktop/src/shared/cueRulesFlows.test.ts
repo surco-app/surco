@@ -771,6 +771,20 @@ describe('the shipped flows on the example track', () => {
       ])
     })
 
+    // A track that starts sounding past the first seconds: the DJ's start on the second beat
+    // that sounds is no cue of the plan and is past those seconds, so the whole track went to
+    // manual and the flow was never laid around it. The cue stays where the DJ put it.
+    it('lays the flow around the DJ’s own start where the music starts past the first seconds', () => {
+      const from = BEAT_MS * 11
+      const own = { id: 'own', ms: from + BEAT_MS, kind: 1, color: 5 }
+      const out = marks(START_AND_DROP, phrases, { existing: [own], soundFromMs: from })
+      expect(out.filter((c) => c.kind !== 0)).toEqual([
+        own,
+        hot(DROPS[0] - 16 * BAR_MS, 2, 22),
+        hot(DROPS[1] - 16 * BAR_MS, 3, 22),
+      ])
+    })
+
     it('keeps a hot cue right on the first beat that sounds as the start, with no second one', () => {
       const onIt = { id: 'on', ms: BEAT_MS * 2, kind: 1, color: 1 }
       const out = marks(START_AND_DROP, phrases, { existing: [onIt], soundFromMs: BEAT_MS * 2 })

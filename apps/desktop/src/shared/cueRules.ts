@@ -670,11 +670,24 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
     ),
   )
   const hotOf = (p: FlowPlan) => p.cues.filter((c) => c.place !== 'call')
+  const start = flow.rules.find((r) => r.from === 'first-beat' && r.place !== 'call')
+  const firstBeat = firstBeatOf({ beats, soundFromMs })
+  // A start rule that keeps the cue it finds takes the DJ's own start as the start cue, colour
+  // and letter as they are: one from the first beat that sounds to a bar after it. A cue in the
+  // silence before the music is not a start, and the one Surco left on the grid's first beat
+  // still moves to the first beat that sounds as the start cue.
+  const firstIndex = beats.indexOf(firstBeat)
+  const barOn = beatMsAt(beats, firstIndex + BEATS_PER_BAR)
+  const inStartBar = (h: ExistingCue): boolean =>
+    !h.loop && h.ms >= firstBeat - SAME_POSITION_MS && h.ms <= barOn + SAME_POSITION_MS
+  // Such a start is the plan's own start cue, wherever the music starts: past the first seconds
+  // it fit no plan, and the whole track was left to the DJ with no flow laid around it.
   const fits = hot.every(
     (h) =>
       input.kept?.includes(h.id) ||
       fitsPlan([h.ms], hotOf(plan)) ||
-      oldPlans.some((old) => fitsPlan([h.ms], hotOf(old))),
+      oldPlans.some((old) => fitsPlan([h.ms], hotOf(old))) ||
+      (start?.keepsCue === true && inStartBar(h)),
   )
   // A drop the flow's own CALL lands on was left out of the marked drops as that CALL, so it is
   // no drop the DJ took away: leaving every cue as it was keeps it, as the plan does.
@@ -694,11 +707,9 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
   })
   if (!fits) return manual()
 
-  const start = flow.rules.find((r) => r.from === 'first-beat' && r.place !== 'call')
   // The start cue Surco left on the first beat of the grid before it looked for the first one
   // that sounds. It is that same cue the plan now wants further in, so it is moved there: kept
   // where it was, the track would get a second start cue beside one that loads on silence.
-  const firstBeat = firstBeatOf({ beats, soundFromMs })
   const inSilence =
     beats.length > 0 &&
     firstBeat !== beats[0] &&
@@ -727,20 +738,8 @@ export function flowOutcome(input: FlowInput): FlowOutcome {
     ? hotOf(plan).find((c) => c.rule === flow.rules.indexOf(start))
     : undefined
   const others = hotOf(plan).filter((c) => c !== planStart)
-  // A start rule that keeps the cue it finds takes the DJ's own start as the start cue, colour
-  // and letter as they are: one from the first beat that sounds to a bar after it. A cue in the
-  // silence before the music is not a start, and the one Surco left on the grid's first beat
-  // still moves to the first beat that sounds as the start cue.
-  const firstIndex = beats.indexOf(firstBeat)
-  const barOn = beatMsAt(beats, firstIndex + BEATS_PER_BAR)
   const ownStarts = start?.keepsCue
-    ? hot.filter(
-        (h) =>
-          !h.loop &&
-          others.every((p) => !near(h.ms, p.ms)) &&
-          h.ms >= firstBeat - SAME_POSITION_MS &&
-          h.ms <= barOn + SAME_POSITION_MS,
-      )
+    ? hot.filter((h) => inStartBar(h) && others.every((p) => !near(h.ms, p.ms)))
     : []
   // Such a rule never restyles a cue either: the other hot cues of the first seconds, which an
   // older start rule took as starts and recoloured, stay as the DJ left them. With the DJ's own
