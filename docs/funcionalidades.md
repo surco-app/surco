@@ -3410,8 +3410,11 @@ guardado fallido en el tooltip, y el lector de pantalla lo dice una vez. Lo mism
 la biblioteca se queda el guardado sin poder escribirlo (la colección de solo lectura, su copia
 fallida): hasta ahora el editor lo daba por guardado porque espera en la cola; ahora también sale
 el aviso de guardado fallido bajo el editor, y se quitan los dos en cuanto la cola escribe la pista
-o el DJ vuelve a guardar. Lo que «Auto marcar» dice de su paso por la rejilla se va con el ⌘Z que
-quita los cues que colocó y vuelve con el rehacer. No cuadra una rejilla cuyo ajuste llevaría un cue antes del inicio de la pista (una
+o el DJ vuelve a guardar. Cuando «Auto marcar» cuadra la rejilla antes de colocar, el hueco dice
+«Cuadrada, a → b ms» con el visto, igual que tras una pulsación de «Cuadrar» que deja la rejilla
+sin guardar, sin dibujar debajo la rejilla de antes y sin que el botón ni el hueco cambien de
+tamaño. Lo que «Auto marcar» dice de su paso por la rejilla se va con el ⌘Z que quita los cues que
+colocó y vuelve con el rehacer. No cuadra una rejilla cuyo ajuste llevaría un cue antes del inicio de la pista (una
 rejilla movida a mano unos ms tarde deja su primera línea justo por debajo de 0): rekordbox no
 guarda un cue ahí, así que dice «Movería un cue» y la deja como estaba (`judgeFitted`). Cuando
 «Cuadrar» pone él mismo una rejilla en pantalla, cuadrada o partida en tramos, la onda ampliada,
