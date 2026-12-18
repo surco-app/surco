@@ -490,10 +490,10 @@ describe('usePlaylistsSpec on a library copy', () => {
     expect(editPlaylist).not.toHaveBeenCalled()
   })
 
-  it('locks the copy playlists in Engine DJ, which cannot take a track out', async () => {
+  it('locks no copy playlist in Engine DJ, which takes a track out as rekordbox does', async () => {
     const engine = onCopy({ library: 'engine' })
     await waitFor(() => expect(engine.hook.result.current?.single.value).toHaveLength(1))
-    expect(engine.hook.result.current?.locked).toEqual(['p1'])
+    expect(engine.hook.result.current?.locked).toBeUndefined()
     const rekordbox = onCopy()
     await waitFor(() => expect(rekordbox.hook.result.current?.single.value).toHaveLength(1))
     expect(rekordbox.hook.result.current?.locked).toBeUndefined()
@@ -613,7 +613,7 @@ describe('usePlaylistsSpec on a library copy', () => {
       )
     })
 
-    it('locks in Engine DJ the playlists every selected track is in through its copy', async () => {
+    it('locks no playlist in Engine DJ for the selected tracks’ copies, since Engine takes a track out', async () => {
       const other = '/r/b.aiff'
       const { hook } = onCopy({
         library: 'engine',
@@ -623,7 +623,7 @@ describe('usePlaylistsSpec on a library copy', () => {
         membership: { [COPY]: ['p1', 'p2'], [other]: ['p1'] },
       })
       await waitFor(() => expect(hook.result.current?.bulk.states).toHaveLength(2))
-      expect(hook.result.current?.locked).toEqual(['p1'])
+      expect(hook.result.current?.locked).toBeUndefined()
     })
 
     it('tells the bulk field how many tracks are selected, so a locked row speaks of all of them', async () => {
