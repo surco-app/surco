@@ -76,7 +76,7 @@ const DJ_QUESTION: DjConfirmClose = {
 function mountAsApp(): void {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <QuitConfirm trackOf={() => undefined} />
+      <QuitConfirm trackOf={() => undefined} nowPlaying={() => []} />
       <DjCloseConfirm />
     </QueryClientProvider>,
   )

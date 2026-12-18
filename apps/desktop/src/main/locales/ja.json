@@ -90,7 +90,7 @@
   "quitCuesMessage": "保存されていないキューがあります",
   "quitCuesDetail": "今すぐ終了すると、保存していないキューの変更は失われます。",
   "quitCuesCancel": "キューに戻る",
-  "quitPlayingMessage": "再生中",
+  "quitPlayingMessage": "Surcoを終了しますか？",
   "quitPlayingConfirm": "終了",
   "quitPlayingCancel": "再生を続ける",
   "dialogConfigDir": "設定フォルダー",

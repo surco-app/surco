@@ -90,7 +90,7 @@
   "quitCuesMessage": "Ci sono cue non salvati",
   "quitCuesDetail": "Se esci ora perderai le modifiche ai cue che non hai salvato.",
   "quitCuesCancel": "Torna ai cue",
-  "quitPlayingMessage": "In riproduzione",
+  "quitPlayingMessage": "Uscire da Surco?",
   "quitPlayingConfirm": "Esci",
   "quitPlayingCancel": "Continua ad ascoltare",
   "dialogConfigDir": "Cartella di configurazione",
