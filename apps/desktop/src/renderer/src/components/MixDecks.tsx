@@ -1340,6 +1340,19 @@ function DeckPanel({
             }}
           />
           <Played head={head} durationMs={deck.durationMs} />
+          {/* A press past what is decoded is not taken (the deck would draw the head there and
+              jump back), so that part stays dim until the decode reaches it. */}
+          {deck.decodedMs !== Number.POSITIVE_INFINITY && (
+            <span
+              data-testid="mix-overview-undecoded"
+              aria-hidden="true"
+              style={{
+                left: `${Math.min(100, Math.max(0, (deck.decodedMs / Math.max(deck.durationMs, 1)) * 100))}%`,
+                right: 0,
+              }}
+              className="pointer-events-none absolute inset-y-0 bg-[var(--color-field)]/75"
+            />
+          )}
           {deck.loopState.on && (
             <span
               data-testid="mix-overview-loop"

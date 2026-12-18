@@ -438,6 +438,22 @@ describe('the two decks', () => {
     ).toBe('var(--color-warn-label)')
   })
 
+  // A press on the overview past what the deck has decoded is not taken: with nothing drawn,
+  // the first seconds after loading read as a wave that ignores the click.
+  it('dims the part of the overview the deck has not decoded yet, like a progress bar', () => {
+    const mix = mixOf()
+    mix.a = { ...mix.a, decodedMs: 75_000 }
+    renderDecks(mix)
+    const rest = within(deck('a').getByTestId('mix-overview-a')).getByTestId(
+      'mix-overview-undecoded',
+    )
+    expect(rest.style.left).toBe('25%')
+    expect(rest.style.right).toBe('0px')
+    expect(
+      within(deck('b').getByTestId('mix-overview-b')).queryByTestId('mix-overview-undecoded'),
+    ).toBeNull()
+  })
+
   it('draws no loop on a deck whose loop is off', () => {
     renderDecks(mixOf())
     expect(screen.queryByTestId('mix-overview-loop')).toBeNull()
