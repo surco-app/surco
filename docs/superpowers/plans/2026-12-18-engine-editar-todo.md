@@ -43,7 +43,7 @@
 
 ---
 
-### Tarea 1: orden mezclado de playlists y smart lists (lector)
+### Task 1: orden mezclado de playlists y smart lists (lector)
 
 **Files:**
 - Create: `src/main/engineSiblings.ts`
@@ -74,7 +74,7 @@
 - [ ] **Step 8:** pasa todo `enginePlaylists.test.ts` y también `engineReads.test.ts`, `engineUsbExport.test.ts` y `engineUsbDb.test.ts`.
 - [ ] **Step 9: commit** `Place Engine smart lists where Engine keeps them among playlists`.
 
-### Tarea 2: `lastEditTime` en UTC
+### Task 2: `lastEditTime` en UTC
 
 **Files:** Modify `src/main/engineEdits.ts` (`editTime`). Test: `src/main/engineEdits.test.ts`.
 
@@ -84,7 +84,7 @@
 - [ ] **Step 4:** PASS.
 - [ ] **Step 5: commit** `Stamp Engine lists with UTC edit times, as Engine does`.
 
-### Tarea 3: borrar smart lists y no dejarlas huérfanas
+### Task 3: borrar smart lists y no dejarlas huérfanas
 
 **Files:** Modify `src/main/engineEdits.ts`, `src/renderer/src/components/SourceTree.tsx` (`smartEditable`). Tests: `src/main/engineEdits.test.ts`, `src/renderer/src/components/SourceTree.test.tsx`.
 
@@ -111,7 +111,7 @@
 - [ ] **Step 6:** PASS en `engineEdits.test.ts`, `engineCuesWrite.test.ts` y `SourceTree.test.tsx`.
 - [ ] **Step 7: commit** `Delete Engine smart lists, and the ones under a deleted folder`.
 
-### Tarea 4: quitar y reordenar pistas
+### Task 4: quitar y reordenar pistas
 
 **Files:** Modify `src/main/enginePlaylists.ts` (`readPlaylistRows` y `readEnginePlaylist`, que pasan a dar `linkId`), `src/main/engineEdits.ts` y `src/renderer/src/lib/sourcePrograms.ts` (`kinds`). Tests: `src/main/enginePlaylists.test.ts` y `src/main/engineEdits.test.ts`.
 
@@ -135,7 +135,7 @@
 - [ ] **Step 5:** PASS, más `src/renderer/src/lib/playlistView.test.ts`.
 - [ ] **Step 6: commit** `Take tracks out of Engine playlists and reorder them`.
 
-### Tarea 5: renombrar
+### Task 5: renombrar
 
 **Files:** Modify `src/main/engineEdits.ts` y `sourcePrograms.ts` (`'rename'`). Tests: `engineEdits.test.ts`, `SourceTree.test.tsx`.
 
@@ -151,7 +151,7 @@
 - [ ] **Step 6:** PASS.
 - [ ] **Step 7: commit** `Rename Engine playlists and smart lists`.
 
-### Tarea 6: mover en el árbol
+### Task 6: mover en el árbol
 
 **Files:** Modify `src/main/engineEdits.ts`, `SourceTree.tsx` (arrastrar smart lists de Engine; no soltar dentro de una smart list) y `sourcePrograms.ts` (`'moveNode'`). Tests: `engineEdits.test.ts`, `SourceTree.test.tsx`.
 
@@ -185,12 +185,12 @@
 - [ ] **Step 6:** PASS en todos los tests de Engine y de `SourceTree`.
 - [ ] **Step 7: commit** `Move Engine playlists and smart lists in the tree`.
 
-### Tarea 7: actualizar la spec
+### Task 7: actualizar la spec
 
 - [ ] Hay que apuntar en la spec que el objetivo 6 («crear carpetas») se cae porque Engine no tiene carpetas, que la interfaz ofrece las operaciones y main rechaza las de esquema antiguo, y las correcciones medidas (`nextPlaylistPath`).
 - [ ] **Commit** `Note what measuring Engine changed in the design`.
 
-### Tarea 8: puerta y prueba real
+### Task 8: puerta y prueba real
 
 - [ ] Suite entera, tres `tsc`, `biome` de desktop y web, y build web, todo con el candado (`ci-pasos-antes-de-main`). Mirar el código de salida, no solo el resumen.
 - [ ] Prueba real en Engine. Antes, copia de `~/Music/Engine Library/Database2`. Con la app compilada en el Escritorio 2 (`quietLaunch`), hacer desde Surco cada operación:
