@@ -2364,6 +2364,9 @@ function Editing({
   // The program answers the save after the press was told as adjusted, so the slot turning to
   // «not saved» is news of its own for the live region. Opened already so, it is not.
   const unsavedShown = said?.kind === 'adjusted' && saveFailedSays !== null
+  // The save of the grid a press adjusted is part of the press: until it comes back the button
+  // is at work as its slot is, and a second press would judge the grid it has just laid.
+  const fitSaving = saving && said?.kind === 'adjusted'
   const unsavedBefore = useRef(unsavedShown)
   useEffect(() => {
     if (unsavedShown && !unsavedBefore.current) setPressesAnswered((n) => n + 1)
@@ -2375,7 +2378,7 @@ function Editing({
     gridResultView(tr, i18n.language, cue.contentId, {
       result: said,
       // The tick says the grid is in the program, so it waits for the save to come back taken.
-      measuring: measuringNow || (saving && said?.kind === 'adjusted'),
+      measuring: measuringNow || fitSaving,
       otherAudio,
       gate,
       noKicks,
@@ -2455,7 +2458,7 @@ function Editing({
   )
   const autoFit = async (next: EditableGrid) => {
     const was = state.grid
-    if (!was || !gridFit || judgingRef.current) return
+    if (!was || !gridFit || judgingRef.current || savingRef.current) return
     const aloneAtPress = aloneNow.current()
     const fittedOn = cue.contentId
     const adjustedBefore = gridReview && isAdjusted(gridReview) ? gridReview : null
@@ -3193,7 +3196,7 @@ function Editing({
   // A fit not read yet is work under way, not a button that cannot be used: the editor a save
   // mounts anew waits a frame for its audit before it asks for the fit, and dimmed for that
   // frame it faded back in under the DJ's pointer.
-  const fitBusy = fitPending || measuringFit || judgingShown
+  const fitBusy = fitPending || measuringFit || judgingShown || fitSaving
   const foldedView = gridViewWhile(fitBusy)
   const fitGridControl = (
     <GridFitControl
@@ -4063,7 +4066,7 @@ function Editing({
                               disabledReason={gridOff}
                               measuredBpm={provisional?.bpm}
                               fit={gridFit}
-                              measuring={measuringFit || judgingShown}
+                              measuring={measuringFit || judgingShown || fitSaving}
                               needsFix={litForAuto}
                               view={gridViewWhile(measuringFit || judgingShown)}
                               answered={pressesAnswered}

@@ -781,6 +781,46 @@ describe('Auto saving the grid it fitted', () => {
     expect(fitButton().className).toBe(button)
   })
 
+  // A second press while the save of the first ran judged the grid it had just laid, said
+  // «Ya cuadra» over «Cuadrada» and kept the tick when rekordbox then refused the save. The
+  // button is at work as its slot is until the save comes back, and takes no press.
+  it.each([
+    ['folded', 'cues-fit-grid'],
+    ['full screen', 'cues-grid-auto'],
+  ] as const)(
+    'takes no second press %s while the save of the grid it adjusted runs, and tells a refusal as not saved',
+    async (layout, button) => {
+      let release = () => {}
+      const save = vi.fn<Api['cues']['save']>(
+        () =>
+          new Promise((done) => {
+            release = () => done({ skipped: [] })
+          }),
+      )
+      setup(LATE, READ, save)
+      await ready()
+      if (layout === 'full screen') fireEvent.click(screen.getByTestId('section-maximize'))
+      await waitFor(() =>
+        expect(screen.getByTestId(button)).toHaveAttribute('data-needs-fix', 'true'),
+      )
+      const box = screen.getByTestId(`${button}-slot`).className
+      const look = screen.getByTestId(button).className
+      fireEvent.click(screen.getByTestId(button))
+      await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+      const judged = vi.mocked(judgeAuto).mock.calls.length
+      expect(screen.getByTestId(button)).toHaveAttribute('aria-busy', 'true')
+      fireEvent.click(screen.getByTestId(button))
+      await new Promise((r) => setTimeout(r, 50))
+      expect(vi.mocked(judgeAuto).mock.calls.length).toBe(judged)
+      expect(toldBy(button)).toBe('measuring')
+      act(() => release())
+      await waitFor(() => expect(toldBy(button)).toBe('unsaved'))
+      expect(screen.getByTestId(button)).not.toHaveAttribute('aria-busy')
+      expect(screen.getByTestId(`${button}-slot`).className).toBe(box)
+      expect(screen.getByTestId(button).className).toBe(look)
+    },
+  )
+
   // The library queue keeps a save it could not write (the collection read-only, its backup
   // failed) and says so to the window, not to the editor: the slot said «Cuadrada» with the
   // tick over a grid still waiting in the queue. It says it is not saved, as main's notice does.
