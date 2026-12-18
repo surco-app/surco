@@ -1402,8 +1402,9 @@ function Editing({
     const beats = fit ? gridBeats(to, read.durationMs).map((b) => b.ms) : undefined
     setFitThenAccept(null)
     keepAutoMarkAnswered(cue.contentId)
+    // Placed on a fitted grid, the cues join the fit's own step, as one undo takes both back.
     if (acceptTold.current && autoSaid?.result === acceptTold.current)
-      setAutoSaid({ ...autoSaid, placedAt: state.past.length + 1 })
+      setAutoSaid({ ...autoSaid, placedAt: state.past.length + (fit ? 0 : 1) })
     acceptTold.current = null
     dispatch(
       batchOf(
@@ -1558,6 +1559,9 @@ function Editing({
           settleAccept()
           return
         }
+        // Squared as a press of Cuadrar squares it, and told beside Cuadrar the same way. Nothing
+        // is drawn under it: the DJ asked for marks, not for the grid.
+        setAutoSaid({ contentId: fittedOn, grid: fitted, result: verdict })
         fitGridTo(fitted)
         setFitThenAccept({ from: now, to: fitted, ms, fit: true })
         return

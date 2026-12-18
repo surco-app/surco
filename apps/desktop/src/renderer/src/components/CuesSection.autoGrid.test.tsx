@@ -276,6 +276,37 @@ describe('the grid fix inside the Auto mark suggestions', () => {
     expect(screen.queryByTestId('cues-unsaved')).toBeNull()
   })
 
+  // Auto mark's grid step squares the grid as Cuadrar would, and Cuadrar's slot went on saying
+  // how far off the grid it replaced was. It says what a press of Cuadrar that leaves the grid
+  // unsaved says, with nothing beside the button changing size; the single undo takes it back
+  // with the grid and the cues, and the redo brings it again.
+  it('says beside Cuadrar that the grid was squared when the Auto mark press squares it', async () => {
+    const { save } = setup(LATE)
+    await ready()
+    const button = () => screen.getByTestId('cues-fit-grid')
+    const slot = () => screen.getByTestId('cues-fit-grid-slot')
+    await waitFor(() => expect(button()).toHaveAttribute('data-needs-fix', 'true'))
+    const before = toldBy('cues-fit-grid')
+    const boxes = [button().className, slot().className]
+    await pressAutoMark()
+    await waitFor(() => expect(placed().length).toBeGreaterThan(0))
+    await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('adjusted'))
+    expect(button()).toHaveAccessibleDescription(
+      /^Grid aligned\. It was \d+ ms off the beats and is now \d+ ms/,
+    )
+    expect([button().className, slot().className]).toEqual(boxes)
+    expect(screen.queryAllByTestId('cue-detail-grid-before')).toEqual([])
+    const editor = screen.getByTestId('cues-editor')
+    fireEvent.keyDown(editor, { key: 'z', metaKey: true })
+    await waitFor(() => expect(placed()).toEqual([]))
+    expect(toldBy('cues-fit-grid')).toBe(before)
+    expect([button().className, slot().className]).toEqual(boxes)
+    fireEvent.keyDown(editor, { key: 'Z', metaKey: true, shiftKey: true })
+    await waitFor(() => expect(placed().length).toBeGreaterThan(0))
+    expect(toldBy('cues-fit-grid')).toBe('adjusted')
+    expect(save).not.toHaveBeenCalled()
+  })
+
   // The audio of a program that reads it lands after the press: by then the DJ may be on
   // another track, which never asked for those marks.
   it('places nothing on the track opened next when the read ends after leaving', async () => {
