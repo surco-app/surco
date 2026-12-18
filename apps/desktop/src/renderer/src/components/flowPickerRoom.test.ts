@@ -17,13 +17,12 @@ import {
   flowPair,
   flowPickerWhole,
 } from './flowPickerRoom'
-import { SLOT_ROOM } from './GridFitControl'
 
 // The folded header's line in each language: Auto marcar's and Cuadrar's words in the system
 // font at 12 px semibold as Chromium measures them, the longest shipped flow name at 12 px
-// regular as the picker draws it, the rest from the classes. A word that
-// changes in a language is measured again before this passes. The help and maximize take 64 px
-// off the right of the header; the title and its gap 62 when the controls share its line.
+// regular as the picker draws it, the rest from the classes. A word that changes in a language
+// is measured again before this passes. The help and maximize take 64 px off the right of the
+// header.
 const WORDS = {
   es: {
     strings: es,
@@ -78,10 +77,8 @@ type Lang = keyof typeof WORDS
 const LANGS = Object.keys(WORDS) as Lang[]
 
 const RIGHT = 64
-const TITLE = 62
 const GAP = 8
 const BUTTON = { padding: 16, glyph: 12, glyphGap: 6 }
-const CUADRAR_WORDS = 192
 // The folded header (cues-header-room) at a 1280 px window, as the compiled app measures it:
 // 393 px, the 413 px panel less its padding. It is the narrowest where the four controls can
 // share a line at all: at 1,080 Catalan's Auto marcar and Cuadrar alone are wider than the line.
@@ -90,13 +87,10 @@ const NARROWEST = 393
 // Auto marcar's box is its word's button or the suggestions, whichever is wider.
 const auto = (lang: Lang) =>
   Math.max(BUTTON.padding + BUTTON.glyph + BUTTON.glyphGap + WORDS[lang].auto[1], AUTO_BOX.folded)
-// Compact, Cuadrar is the state's icon 8 px from its word, the gap the slot's icon kept beside
-// it; with the words, one box whatever it says.
+// Cuadrar is the state's icon 8 px from its word, whatever the state is.
 const cuadrarCompact = (lang: Lang) => BUTTON.padding + BUTTON.glyph + GAP + WORDS[lang].fit[1]
 const compactLine = (lang: Lang, picker: number) =>
   picker + GAP + auto(lang) + GAP + cuadrarCompact(lang)
-const wordsLine = (lang: Lang, picker: number) =>
-  TITLE + picker + GAP + auto(lang) + GAP + CUADRAR_WORDS
 // The picker is the one that gives way: its width is what the line leaves once Auto marcar
 // and Cuadrar have theirs, at most the width that shows its language's longest shipped name
 // whole (the name plus the button's 34 px of padding, gap and chevron), never under the floor
@@ -152,16 +146,6 @@ describe('the flow picker keeps one width in each language that its folded line 
     expect(FLOW_PICKER_WHOLE[lang]).toBeGreaterThanOrEqual(whole)
     expect(FLOW_PICKER_WHOLE[lang]).toBeLessThan(whole + 1)
   })
-
-  it.each(LANGS)(
-    'leaves Cuadrar’s words their line wherever the button shows them in %s',
-    (lang) => {
-      const from = Number(/@\[(\d+)px\]/.exec(SLOT_ROOM.folded.box)?.[1])
-      for (const h of HEADERS.filter((h) => h >= from))
-        expect(wordsLine(lang, pickerAt(lang, h)), `${h} px`).toBeLessThanOrEqual(h - RIGHT - 1)
-      expect(SLOT_ROOM.folded.box).toBe(`@[${from}px]:w-[192px]`)
-    },
-  )
 
   const clamped = (cls: string, wanted: number, room: number) =>
     cls.split(' ').includes('max-w-full') ? Math.min(wanted, room) : wanted

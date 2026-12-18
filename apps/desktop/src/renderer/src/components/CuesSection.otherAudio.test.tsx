@@ -317,19 +317,19 @@ describe('the editor on a track whose program analysed another audio', () => {
     expect(screen.queryByTestId('grid-review-done')).toBeNull()
   })
 
-  // Cuadrar's slot says «Other audio» in words wherever it has room, read from the same width
-  // as the notice's, so there the pill gives way and the line that mends it stays.
-  it('lets the pill give way to the slot beside Cuadrar, in both editors', async () => {
+  // Cuadrar tells «Other audio» by its icon alone, so the pill and the line that mends it stay
+  // in both editors.
+  it('keeps the pill and the line beside Cuadrar, in both editors', async () => {
     setup()
     await ready()
     await screen.findByTestId('grid-review-notice')
     expect(screen.getByTestId('cues-fit-grid-slot')).toHaveAttribute('data-kind', 'otherAudio')
-    expect(screen.getByTestId('grid-review-notice').parentElement).toHaveClass('@container')
-    expect(screen.getByTestId('grid-review-pill')).toHaveClass('@[734px]:hidden')
+    expect(screen.getByTestId('grid-review-pill').className).not.toMatch(/:hidden/)
     expect(screen.getByTestId('grid-review-line').className).not.toMatch(/:hidden/)
     await maximize()
     await screen.findByTestId('grid-review-notice')
-    expect(screen.getByTestId('grid-review-pill')).toHaveClass('min-[1530px]:hidden')
+    expect(screen.getByTestId('grid-review-pill').className).not.toMatch(/:hidden/)
+    expect(screen.getByTestId('grid-review-line').className).not.toMatch(/:hidden/)
   })
 
   it('tells it in the notices of the full editor too', async () => {

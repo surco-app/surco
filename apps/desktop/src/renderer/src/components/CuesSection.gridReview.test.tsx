@@ -195,9 +195,9 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
   })
 
   // The batch set the track aside for a cue it would move, and Cuadrar, pressed on the same
-  // grid, says the same beside it. The line gives way where the slot says it in words; the pill
-  // and Reviewed stay. Where Cuadrar says something else, the line is the only one to say it.
-  it('lets the reason line give way where Cuadrar’s slot tells the same reason', async () => {
+  // grid, shows it by its icon alone, so the line stays the only words for the reason in both
+  // editors, with the pill and Reviewed.
+  it('keeps the reason line where Cuadrar’s slot shows the same reason', async () => {
     keepAutoTold('103', {
       grid: NEW,
       result: { kind: 'review', reason: { kind: 'cueJump', ms: 41 } },
@@ -208,39 +208,13 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
     await waitFor(() =>
       expect(screen.getByTestId('cues-fit-grid-slot')).toHaveAttribute('data-kind', 'cueJump'),
     )
-    expect(screen.getByTestId('grid-review-line')).toHaveClass('@[734px]:hidden')
+    expect(screen.getByTestId('grid-review-line').className).not.toMatch(/:hidden/)
     expect(screen.getByTestId('grid-review-pill').className).not.toMatch(/:hidden/)
     expect(screen.getByTestId('grid-review-done')).toBeInTheDocument()
     fireEvent.click(screen.getByTestId('section-maximize'))
     await waitFor(() =>
       expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'true'),
     )
-    expect(screen.getByTestId('grid-review-line')).toHaveClass('min-[1530px]:hidden')
-  })
-
-  // The batch noted a cue moving 12 ms and a press now says 40: the slot's figure is newer, and
-  // hiding the line would take the batch's figure away with nothing saying it. The line gives
-  // way only to the same reason with the same figures.
-  it('keeps the reason line where Cuadrar’s slot tells the same reason with other figures', async () => {
-    keepAutoTold('103', {
-      grid: NEW,
-      result: { kind: 'review', reason: { kind: 'cueJump', ms: 12 } },
-    })
-    setup({ entries: [ASIDE] })
-    await ready()
-    await notice()
-    await waitFor(() =>
-      expect(screen.getByTestId('cues-fit-grid-slot')).toHaveAttribute('data-kind', 'cueJump'),
-    )
-    expect(screen.getByTestId('grid-review-line').className).not.toMatch(/:hidden/)
-  })
-
-  it('keeps the reason line where Cuadrar’s slot says something else', async () => {
-    setup({ entries: [ASIDE] })
-    await ready()
-    await notice()
-    await settled()
-    expect(screen.getByTestId('cues-fit-grid-slot')).not.toHaveAttribute('data-kind', 'cueJump')
     expect(screen.getByTestId('grid-review-line').className).not.toMatch(/:hidden/)
   })
 

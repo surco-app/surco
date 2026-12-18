@@ -1604,25 +1604,6 @@
         "pinHint": "Fixar a batida mais próxima do cursor (G). Com ⇧, exatamente no cursor",
         "window": "{{time}}, grade {{ms}}",
         "result": {
-          "words": {
-            "off": "{{ms}} ms",
-            "measuring": "Medindo",
-            "on": "Já alinhada",
-            "adjusted": "Alinhada, {{ms}}",
-            "adjustedBare": "Alinhada",
-            "noBetter": "Não melhora",
-            "tempo": "Soa {{heard}}, não {{bpm}}",
-            "cueJump": "Moveria um cue {{ms}} ms",
-            "split": "Pede trechos",
-            "unmeasured": "Sem batidas",
-            "otherAudio": "Outro áudio",
-            "fixed": "Mude no {{program}}",
-            "notYet": "Ainda não dá",
-            "provisional": "Sem análise",
-            "draft": "Salve ou descarte",
-            "varying": "Vários andamentos",
-            "offTempo": "Outro tempo"
-          },
           "sentence": {
             "off": "A grade está {{ms}} ms fora das batidas. Aperte para alinhá-la",
             "measuring": "Medindo as batidas da faixa",

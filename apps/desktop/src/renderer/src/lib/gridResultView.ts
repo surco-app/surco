@@ -4,7 +4,6 @@ import type { EditableGrid } from '../../../shared/gridEdit'
 import type { GridAdjustResult } from './gridAdjust'
 import { gridAsideReason } from './gridAsideReason'
 import type { GridGateKey } from './gridGate'
-import { formatUpTo } from './numberFormat'
 import { LIBRARY_NAME } from './reviewLibraries'
 
 export type GridResultKind =
@@ -46,8 +45,6 @@ export interface GridResultView {
   kind: GridResultKind
   tone: GridResultTone
   icon: GridResultIcon
-  // Two or three words beside the button, read without a tooltip.
-  words: string
   // The whole of it, for the tooltip and the screen reader.
   sentence: string
 }
@@ -82,8 +79,6 @@ export function gridResultView(
     saveFailed?: string | null
   },
 ): GridResultView {
-  const words = (key: string, values?: Record<string, unknown>) =>
-    tr(`editor.cues.grid.result.words.${key}`, values)
   const sentence = (key: string, values?: Record<string, unknown>) =>
     tr(`editor.cues.grid.result.sentence.${key}`, values)
   const { result } = at
@@ -93,7 +88,6 @@ export function gridResultView(
       kind: 'otherAudio',
       tone: 'warn',
       icon: 'other',
-      words: words('otherAudio'),
       sentence: tr('editor.cues.grid.otherAudio', { program }),
     }
   if (at.gate !== null && at.gate !== 'editor.cues.grid.otherAudio') {
@@ -102,7 +96,6 @@ export function gridResultView(
       kind,
       tone: 'faint',
       icon: 'lock',
-      words: words(kind, { program }),
       sentence: tr(at.gate, { program }),
     }
   }
@@ -111,17 +104,15 @@ export function gridResultView(
       kind: 'measuring',
       tone: 'faint',
       icon: 'working',
-      words: words('measuring'),
       sentence: sentence('measuring'),
     }
   if (result?.kind === 'fine')
-    return { kind: 'on', tone: 'good', icon: 'check', words: words('on'), sentence: sentence('on') }
+    return { kind: 'on', tone: 'good', icon: 'check', sentence: sentence('on') }
   if (result?.kind === 'unmeasured' || (result === null && at.noKicks))
     return {
       kind: 'unmeasured',
       tone: 'faint',
       icon: 'ring',
-      words: words('unmeasured'),
       sentence: tr('editor.cues.gridBatch.unmeasured'),
     }
   // The adjusted grid is on screen but not in the program: told as done, the tick read as saved.
@@ -130,7 +121,6 @@ export function gridResultView(
       kind: 'unsaved',
       tone: 'warn',
       icon: 'dot',
-      words: tr('editor.cues.unsaved'),
       sentence: at.saveFailed,
     }
   if (result?.kind === 'adjusted') {
@@ -139,17 +129,11 @@ export function gridResultView(
     // the one before alone would read as where the grid is now.
     const told =
       afterMs === null
-        ? { words: words('adjustedBare'), sentence: sentence('adjustedBare') }
+        ? sentence('adjustedBare')
         : beforeMs === null
-          ? {
-              words: words('adjusted', { ms: `${afterMs} ms` }),
-              sentence: sentence('adjustedNow', { after: afterMs }),
-            }
-          : {
-              words: words('adjusted', { ms: `${Math.round(beforeMs)} → ${afterMs} ms` }),
-              sentence: sentence('adjusted', { before: Math.round(beforeMs), after: afterMs }),
-            }
-    return { kind: 'adjusted', tone: 'accent', icon: 'check', ...told }
+          ? sentence('adjustedNow', { after: afterMs })
+          : sentence('adjusted', { before: Math.round(beforeMs), after: afterMs })
+    return { kind: 'adjusted', tone: 'accent', icon: 'check', sentence: told }
   }
   if (result?.kind === 'review') {
     const { reason } = result
@@ -159,7 +143,6 @@ export function gridResultView(
         kind: 'noBetter',
         tone: 'faint',
         icon: 'equal',
-        words: words('noBetter'),
         sentence: told,
       }
     if (reason.kind === 'tempo')
@@ -167,10 +150,6 @@ export function gridResultView(
         kind: 'tempo',
         tone: 'warn',
         icon: 'notEqual',
-        words: words('tempo', {
-          heard: formatUpTo(reason.heardBpm, 1, language),
-          bpm: formatUpTo(reason.programBpm, 1, language),
-        }),
         sentence: told,
       }
     if (reason.kind === 'cueJump')
@@ -178,10 +157,9 @@ export function gridResultView(
         kind: 'cueJump',
         tone: 'warn',
         icon: 'cue',
-        words: words('cueJump', { ms: Math.round(Math.abs(reason.ms)) }),
         sentence: told,
       }
-    return { kind: 'split', tone: 'warn', icon: 'split', words: words('split'), sentence: told }
+    return { kind: 'split', tone: 'warn', icon: 'split', sentence: told }
   }
   if (typeof at.off === 'number') {
     const ms = Math.round(at.off)
@@ -189,7 +167,6 @@ export function gridResultView(
       kind: 'off',
       tone: 'warn',
       icon: 'dot',
-      words: words('off', { ms }),
       sentence: sentence('off', { ms }),
     }
   }
@@ -198,14 +175,12 @@ export function gridResultView(
       kind: 'offTempo',
       tone: 'warn',
       icon: 'notEqual',
-      words: words('offTempo'),
       sentence: tr('trackList.gridTempo'),
     }
   return {
     kind: 'idle',
     tone: 'muted',
     icon: 'grid',
-    words: '',
     sentence: tr('editor.cues.grid.autoHint'),
   }
 }

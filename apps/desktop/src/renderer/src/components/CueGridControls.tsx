@@ -300,8 +300,8 @@ export function CueGridControls({
           part of it changes width with its state (the offsets keep the width of −888, Cuadrar
           its width at each window), so that is its widest. Narrower than 1,362 px, the fine
           tools fold behind one button and the same buttons open as a panel over it, so the
-          line never runs off the window at its smallest size. Cuadrar gives way first, to its
-          word and the state's icon (DECK_LINE, SLOT_ROOM). Read from the window, 73 px
+          line never runs off the window at its smallest size. Cuadrar gives way to nothing: it is
+          always its word and the state's icon (DECK_LINE). Read from the window, 73 px
           wider than the line in the full editor as measured in the app, and not from a container query,
           which made Chromium drop the whole line when a notice appeared above it. */}
       <div className="relative flex items-center">

@@ -1604,25 +1604,6 @@
         "pinHint": "Den Schlag am nächsten zum Abspielkopf anheften (G). Mit ⇧ genau am Abspielkopf",
         "window": "{{time}}, Raster {{ms}}",
         "result": {
-          "words": {
-            "off": "{{ms}} ms",
-            "measuring": "Misst",
-            "on": "Sitzt schon",
-            "adjusted": "Sitzt jetzt, {{ms}}",
-            "adjustedBare": "Sitzt jetzt",
-            "noBetter": "Nicht besser",
-            "tempo": "Klingt {{heard}}, nicht {{bpm}}",
-            "cueJump": "Cue würde {{ms}} ms rücken",
-            "split": "Braucht Abschnitte",
-            "unmeasured": "Keine Beats",
-            "otherAudio": "Anderes Audio",
-            "fixed": "In {{program}} ändern",
-            "notYet": "Noch nicht möglich",
-            "provisional": "Nicht analysiert",
-            "draft": "Speichere oder verwirf",
-            "varying": "Mehrere Tempi",
-            "offTempo": "Anderes Tempo"
-          },
           "sentence": {
             "off": "Das Raster liegt {{ms}} ms neben den Beats. Drück, um es auszurichten",
             "measuring": "Die Beats des Tracks werden gemessen",

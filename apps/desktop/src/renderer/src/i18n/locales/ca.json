@@ -1604,25 +1604,6 @@
         "pinHint": "Clavar el cop més proper al capçal (G). Amb ⇧, just al capçal",
         "window": "{{time}}, graella {{ms}}",
         "result": {
-          "words": {
-            "off": "{{ms}} ms",
-            "measuring": "Mesurant",
-            "on": "Ja quadra",
-            "adjusted": "Quadrada, {{ms}}",
-            "adjustedBare": "Quadrada",
-            "noBetter": "No millora",
-            "tempo": "Sona a {{heard}}, no a {{bpm}}",
-            "cueJump": "Mouria un cue {{ms}} ms",
-            "split": "Demana trams",
-            "unmeasured": "Sense cops",
-            "otherAudio": "Un altre àudio",
-            "fixed": "Es canvia a {{program}}",
-            "notYet": "Encara no es pot",
-            "provisional": "Sense analitzar",
-            "draft": "Desa o descarta",
-            "varying": "Diversos tempos",
-            "offTempo": "Un altre tempo"
-          },
           "sentence": {
             "off": "La graella va {{ms}} ms fora dels cops. Prem per quadrar-la",
             "measuring": "Mesurant els cops de la pista",

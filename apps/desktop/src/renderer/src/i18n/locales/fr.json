@@ -1604,25 +1604,6 @@
         "pinHint": "Épingler le temps le plus proche de la tête de lecture (G). Avec ⇧, pile sur la tête de lecture",
         "window": "{{time}}, grille {{ms}}",
         "result": {
-          "words": {
-            "off": "{{ms}} ms",
-            "measuring": "Mesure en cours",
-            "on": "Déjà calée",
-            "adjusted": "Calée, {{ms}}",
-            "adjustedBare": "Calée",
-            "noBetter": "Pas mieux",
-            "tempo": "Sonne à {{heard}}, pas {{bpm}}",
-            "cueJump": "Bougerait un cue {{ms}} ms",
-            "split": "Demande des tronçons",
-            "unmeasured": "Aucun temps",
-            "otherAudio": "Autre audio",
-            "fixed": "Se règle dans {{program}}",
-            "notYet": "Pas encore possible",
-            "provisional": "Pas analysé",
-            "draft": "Enregistre ou annule",
-            "varying": "Plusieurs tempos",
-            "offTempo": "Autre tempo"
-          },
           "sentence": {
             "off": "La grille est à {{ms}} ms des temps. Appuie pour la caler",
             "measuring": "Mesure des temps du morceau",
