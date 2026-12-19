@@ -8,6 +8,7 @@
     "scopeVisible_one": "S’applique à {{count}} morceau visible",
     "scopeVisible_other": "S’applique aux {{count}} morceaux visibles",
     "change": "Changer",
+    "choose": "Choisir…",
     "close": "Fermer",
     "copy": "Copier",
     "more_one": "{{count}} de plus",

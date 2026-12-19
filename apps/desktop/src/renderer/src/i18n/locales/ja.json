@@ -8,6 +8,7 @@
     "scopeVisible_one": "表示中の {{count}} トラックに適用",
     "scopeVisible_other": "表示中の {{count}} トラックに適用",
     "change": "変更",
+    "choose": "選択…",
     "close": "閉じる",
     "copy": "コピー",
     "more_one": "他 {{count}} 件",

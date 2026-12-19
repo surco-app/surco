@@ -8,6 +8,7 @@
     "scopeVisible_one": "Applies to the {{count}} visible track",
     "scopeVisible_other": "Applies to the {{count}} visible tracks",
     "change": "Change",
+    "choose": "Choose…",
     "close": "Close",
     "copy": "Copy",
     "more_one": "{{count}} more",

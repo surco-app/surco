@@ -8,6 +8,7 @@
     "scopeVisible_one": "Gilt für {{count}} sichtbaren Track",
     "scopeVisible_other": "Gilt für die {{count}} sichtbaren Tracks",
     "change": "Ändern",
+    "choose": "Auswählen…",
     "close": "Schließen",
     "copy": "Kopieren",
     "more_one": "{{count}} weitere",

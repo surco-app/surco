@@ -8,6 +8,7 @@
     "scopeVisible_one": "Se aplica a {{count}} pista visible",
     "scopeVisible_other": "Se aplica a las {{count}} pistas visibles",
     "change": "Cambiar",
+    "choose": "Elegir…",
     "close": "Cerrar",
     "copy": "Copiar",
     "more_one": "{{count}} más",
