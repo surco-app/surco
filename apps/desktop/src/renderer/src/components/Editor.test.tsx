@@ -721,7 +721,7 @@ describe('Editor cues section', () => {
     renderEditor({ id: 'a' }, 'wav', {
       rekordboxCue: { contentId: '103', path: '/music/a.wav', label: 'a' },
     })
-    expect(follows('editor-group-metadata', 'cues-section')).toBe(true)
+    expect(follows('metadata-block', 'cues-section')).toBe(true)
     expect(screen.getAllByTestId('cues-section')).toHaveLength(1)
   })
 
@@ -735,7 +735,7 @@ describe('Editor cues section', () => {
       rekordboxCue: { contentId: '103', path: '/music/a.wav', label: 'a' },
       editorSections: custom,
     })
-    expect(follows('editor-group-metadata', 'cues-section')).toBe(true)
+    expect(follows('metadata-block', 'cues-section')).toBe(true)
   })
 })
 
@@ -10785,9 +10785,18 @@ describe('Editor maximized section motion', () => {
 describe('Editor section groups', () => {
   it('labels a group heading at each phase of the default section order', () => {
     renderEditor({ id: 'a' })
-    // The pinned metadata form opens File; the audio sections and the file-name
-    // section each announce their phase as the group changes down the list.
-    expect(screen.getByTestId('editor-group-metadata')).toBeInTheDocument()
+    // The audio sections and the file-name section each announce their phase as the
+    // group changes down the list.
+    expect(screen.getByTestId('editor-group-audio')).toBeInTheDocument()
+    expect(screen.getByTestId('editor-group-output')).toBeInTheDocument()
+  })
+
+  // A "File" label right above the collapsible Metadata header read like an empty field,
+  // so the editor opens straight on Metadata.
+  it('opens on the Metadata section with no File heading above it', () => {
+    renderEditor({ id: 'a' })
+    expect(screen.queryByTestId('editor-group-metadata')).toBeNull()
+    expect(screen.getByTestId('metadata-block')).toBeInTheDocument()
     expect(screen.getByTestId('editor-group-audio')).toBeInTheDocument()
     expect(screen.getByTestId('editor-group-output')).toBeInTheDocument()
   })
