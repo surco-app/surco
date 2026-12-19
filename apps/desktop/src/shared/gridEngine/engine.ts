@@ -19,6 +19,8 @@ export interface GridLaying {
 }
 
 export interface GridEngine {
+  // An engine that lays nothing is never handed a laying, so nothing reads the track for it.
+  readonly lays: boolean
   measure(input: GridMeasureInput): GridEngineData | undefined
   laysOnHeard(laying: GridLaying): boolean
   wantsMeasure(laying: GridLaying): boolean

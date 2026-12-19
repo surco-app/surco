@@ -755,7 +755,39 @@ describe('a grid the engine lays on the beat it hears', () => {
         autoFitGrid(grid, fit, 0, drawn(grid, 300000), zones, null, { engine })
       expect(engine.laysOnHeard).toHaveBeenCalledTimes(2)
     })
+
+    // The engine the app is built with without the private one lays nothing, and every Cuadrar,
+    // batch and bench pass lays grids: reading the track for it would be work thrown away.
+    it(`neither reads the track for an engine that lays nothing nor asks it at ${bpm} BPM`, () => {
+      const phases = readings(50)
+      const read = vi.spyOn(phases, 'map')
+      const engine: GridEngine = {
+        ...fixtureGridEngine,
+        lays: false,
+        laysOnHeard: vi.fn(() => true),
+        wantsMeasure: vi.fn(() => true),
+      }
+      const grid = { bpm, anchorMs: kick + (3 / 8) * period }
+      for (const zones of [false, true])
+        expect(
+          autoFitGrid(grid, { ...fit, phases }, 0, drawn(grid, 300000), zones, null, {
+            engine,
+            watched: true,
+          }),
+          `${zones}`,
+        ).toEqual(
+          autoFitGrid(grid, fit, 0, drawn(grid, 300000), zones, null, { engine: basicGridEngine }),
+        )
+      expect(read).not.toHaveBeenCalled()
+      expect(engine.laysOnHeard).not.toHaveBeenCalled()
+      expect(engine.wantsMeasure).not.toHaveBeenCalled()
+    })
   }
+
+  it('tells which engines lay anything', () => {
+    expect(basicGridEngine.lays).toBe(false)
+    expect(fixtureGridEngine.lays).toBe(true)
+  })
 
   // What the engine is handed is the tempo and, for each reading, the beat heard and the
   // program's line nearest it along the track, so it can tell where the lines sit everywhere and

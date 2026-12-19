@@ -663,7 +663,8 @@ export function fitGrid(
   // A zone left alone hands back the very grid given, which is how callers tell nothing moved.
   if (tempoKinOf(bpm, zoneAt(grid, atMs ?? 0).bpm) === 'none') return grid
   const { watched = false, engine = gridEngine } = lay
-  const onHeard = laysOnHeard(gridLayingOf(grid, fit, atMs ?? 0, kicks, false), engine)
+  const onHeard =
+    engine.lays && laysOnHeard(gridLayingOf(grid, fit, atMs ?? 0, kicks, false), engine)
   let crossed = false
   const fitted = editAt(grid, atMs ?? 0, (zone) => {
     const kin = tempoKinOf(bpm, zone.bpm)
@@ -945,7 +946,7 @@ export function autoFitGrid(
       ? nearestBeatMs(heard, kicks)
       : nearestOn(heard, base.anchorMs, periodOf(base.bpm)))
   const { watched = false, engine = gridEngine } = lay
-  const onHeard = laysOnHeard(gridLayingOf(grid, fit, atMs, kicks, true), engine)
+  const onHeard = engine.lays && laysOnHeard(gridLayingOf(grid, fit, atMs, kicks, true), engine)
   const beatAt = beatFor(heard, off, fitPeriod, onHeard, watched)
   if (beatAt === null) return grid
   const flip = beatAt - heard
