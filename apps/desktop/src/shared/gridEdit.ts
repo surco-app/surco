@@ -24,6 +24,9 @@ export interface GridFit {
   engineData?: GridEngineData
 }
 
+// 'engine': the grid engine asked for the track to be heard again for its data.
+export type GridFitPriority = 'high' | 'low' | 'engine'
+
 export const SAME_CLOCK_FILE = /\.(wav|aif|aiff|flac)$/i
 
 export const GRID_BPM_MIN = 40

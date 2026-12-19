@@ -5,8 +5,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { HOT_KINDS } from '../shared/cueRules'
 import { nearestHotCueColor } from '../shared/rekordboxCueColors'
 import { anlzFile, pqtzSection, pssiSection, pwv5Section } from './anlzFixture'
-import type { BeatGridFit } from './beatGrid'
 import { ORGANISE_FIXTURE, writeRekordboxPlaylistFixture } from './rekordboxPlaylistsFixture'
+import type { BeatGridOf } from './sameClockGrid'
 import { virtualdjCueSource } from './virtualdjCueSource'
 
 const { lists } = vi.hoisted(() => ({ lists: { reads: 0 } }))
@@ -58,8 +58,7 @@ function source(
   words: (file: string, priority?: 'high' | 'low') => Promise<Uint16Array | null> = async () =>
     null,
   fine?: (file: string) => Promise<Uint8Array | null>,
-  beatGrid: (file: string, priority?: 'high' | 'low') => Promise<BeatGridFit | null> = async () =>
-    null,
+  beatGrid: BeatGridOf = async () => null,
   rekordbox: { collection: string; fileMs: (file: string) => Promise<number | null> } = {
     collection: '',
     fileMs: async () => null,
@@ -201,7 +200,7 @@ describe('virtualdjCueSource', () => {
   it('measures Surco’s grid at the priority asked, so marking new tracks in the background waits for the editor', async () => {
     const dir = library(song('/m/a.wav', ''))
     const words = vi.fn(async (_file: string, _priority?: 'high' | 'low') => new Uint16Array([3]))
-    const beatGrid = vi.fn(async (_file: string, _priority?: 'high' | 'low') => ({
+    const beatGrid = vi.fn<BeatGridOf>(async () => ({
       bpm: 120,
       firstMs: 100,
     }))

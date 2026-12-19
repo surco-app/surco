@@ -11,7 +11,7 @@ import type { DjApi } from '../shared/djApi'
 import type { CueProgram, LibraryProgram } from '../shared/djProgram'
 import type { FeedbackForm, FeedbackOutcome } from '../shared/feedback'
 import type { GridAudit, GridAuditPriority } from '../shared/gridAudit'
-import type { GridFit } from '../shared/gridEdit'
+import type { GridFit, GridFitPriority } from '../shared/gridEdit'
 import type { GridRef, GridReviewEntry, GridReviews } from '../shared/gridReview'
 import type { QuitApi } from '../shared/quitApi'
 import type { FitSounds, SimilarStatus } from '../shared/similar'
@@ -111,7 +111,7 @@ export interface CuesApi {
   auditionLead: (contentId: string) => Promise<number>
   deckLead: (contentId: string) => Promise<number>
   surcoGrid: (contentId: string) => Promise<SurcoGrid | null>
-  gridFit: (contentId: string, priority?: 'high' | 'low') => Promise<GridFit | null>
+  gridFit: (contentId: string, priority?: GridFitPriority) => Promise<GridFit | null>
   gridAudit: (
     contentId: string,
     beats: number[],

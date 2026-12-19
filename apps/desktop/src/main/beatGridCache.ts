@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { basename } from 'node:path'
 import type { GridAudit, GridAuditPriority } from '../shared/gridAudit'
+import type { GridFitPriority } from '../shared/gridEdit'
 import { activity } from './activity'
 import { BEAT_GRID_NAMESPACE, cachedAnalysis, peekAnalysis, storeAnalysis } from './analysisCache'
 import { analysisLimiter } from './analysisLimiter'
@@ -39,14 +40,31 @@ async function heardAgain<T extends { detector?: number }>(
   return fresh
 }
 
+// Files heard again for the grid engine this session, heard or not: a file that cannot be
+// heard, or a fit kept by another build, is not decoded on every press.
+const measuredForEngine = new Set<string>()
+
+const withoutEngineData = ({ engineData: _, ...rest }: BeatGridFit): string => JSON.stringify(rest)
+
+// 'engine': the grid engine asked for its data on a fit kept without it. That one track is heard
+// again once, and the fit kept anew only when it is the one kept but for the data, as the same
+// detector on the same audio gives.
 export async function cachedBeatGrid(
   file: string,
-  priority: 'high' | 'low' = 'high',
+  priority: GridFitPriority = 'high',
 ): Promise<BeatGridFit | null> {
-  const measure = () =>
-    shown(file, () => analysisLimiter.run(() => measureBeatGrid(file), priority))
+  const queue = priority === 'low' ? 'low' : 'high'
+  const measure = () => shown(file, () => analysisLimiter.run(() => measureBeatGrid(file), queue))
   const kept = await cachedAnalysis(BEAT_GRID_NAMESPACE, file, measure, () => true)
-  return heardAgain(BEAT_GRID_NAMESPACE, file, priority, kept, measure)
+  const fit = await heardAgain(BEAT_GRID_NAMESPACE, file, queue, kept, measure)
+  if (priority !== 'engine' || !fit || fit.engineData !== undefined || measuredForEngine.has(file))
+    return fit
+  measuredForEngine.add(file)
+  const fresh = await measure().catch(() => null)
+  if (fresh?.engineData === undefined || withoutEngineData(fresh) !== withoutEngineData(fit))
+    return fit
+  await storeAnalysis(BEAT_GRID_NAMESPACE, file, fresh)
+  return fresh
 }
 
 type KeptAudit = Omit<GridAudit, 'periodMs'>
