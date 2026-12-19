@@ -1450,6 +1450,7 @@
         "shiftedAudio": "{{program}} ha analizzato un altro audio",
         "cueJump": "Un cue si sposterebbe di {{ms}} ms",
         "noBetter": "Allinearla non la migliora",
+        "inEditor": "Allineala nell'editor",
         "split": "Allinearla la divide in tratti",
         "locked": "Bloccata in {{program}}",
         "unsaved": "{{program}} non ha salvato la modifica",

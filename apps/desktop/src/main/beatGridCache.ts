@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { basename } from 'node:path'
 import type { GridAudit, GridAuditPriority } from '../shared/gridAudit'
+import type { GridFitPriority } from '../shared/gridEdit'
 import { activity } from './activity'
 import { BEAT_GRID_NAMESPACE, cachedAnalysis, peekAnalysis, storeAnalysis } from './analysisCache'
 import { analysisLimiter } from './analysisLimiter'
@@ -39,14 +40,56 @@ async function heardAgain<T extends { detector?: number }>(
   return fresh
 }
 
+// Files heard again for the grid engine this session, heard or not: a file that cannot be
+// heard, or a fit kept by another build, is not decoded on every press.
+const measuredForEngine = new Set<string>()
+
+// A second ask while the file is being heard for the engine, from another editor on the same
+// track, waits for that same hearing instead of getting the fit without the data.
+const hearingForEngine = new Map<string, Promise<BeatGridFit | null>>()
+
+const withoutEngineData = ({ engineData: _, ...rest }: BeatGridFit): string => JSON.stringify(rest)
+
+// reheard: the file was heard again for the engine and gave another fit than the one kept, which
+// stays. Kept on the entry, so a later session does not decode it again for nothing; a fit kept
+// anew by any other path is written without it. A build that does not know it reads past it.
+type KeptFit = BeatGridFit & { reheard?: true }
+
+const servedFit = (kept: KeptFit | null): BeatGridFit | null => {
+  if (!kept) return kept
+  const { reheard: _, ...fit } = kept
+  return fit
+}
+
+// 'engine': the grid engine asked for its data on a fit kept without it. That one track is heard
+// again once, and the fit kept anew only when it is the one kept but for the data, as the same
+// detector on the same audio gives.
 export async function cachedBeatGrid(
   file: string,
-  priority: 'high' | 'low' = 'high',
+  priority: GridFitPriority = 'high',
 ): Promise<BeatGridFit | null> {
-  const measure = () =>
-    shown(file, () => analysisLimiter.run(() => measureBeatGrid(file), priority))
-  const kept = await cachedAnalysis(BEAT_GRID_NAMESPACE, file, measure, () => true)
-  return heardAgain(BEAT_GRID_NAMESPACE, file, priority, kept, measure)
+  const queue = priority === 'low' ? 'low' : 'high'
+  const measure = () => shown(file, () => analysisLimiter.run(() => measureBeatGrid(file), queue))
+  const kept = await cachedAnalysis<KeptFit | null>(BEAT_GRID_NAMESPACE, file, measure, () => true)
+  const stored = await heardAgain<KeptFit>(BEAT_GRID_NAMESPACE, file, queue, kept, measure)
+  const fit = servedFit(stored)
+  if (priority !== 'engine' || !fit || fit.engineData !== undefined) return fit
+  const hearing = hearingForEngine.get(file)
+  if (hearing) return hearing
+  if (measuredForEngine.has(file) || stored?.reheard) return fit
+  measuredForEngine.add(file)
+  const heard = (async () => {
+    const fresh = await measure().catch(() => null)
+    if (fresh?.engineData === undefined) return fit
+    if (withoutEngineData(fresh) !== withoutEngineData(fit)) {
+      await storeAnalysis(BEAT_GRID_NAMESPACE, file, { ...fit, reheard: true })
+      return fit
+    }
+    await storeAnalysis(BEAT_GRID_NAMESPACE, file, fresh)
+    return fresh
+  })().finally(() => hearingForEngine.delete(file))
+  hearingForEngine.set(file, heard)
+  return heard
 }
 
 type KeptAudit = Omit<GridAudit, 'periodMs'>

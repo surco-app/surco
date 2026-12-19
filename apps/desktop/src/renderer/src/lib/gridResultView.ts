@@ -15,6 +15,7 @@ export type GridResultKind =
   | 'adjusted'
   | 'unsaved'
   | 'noBetter'
+  | 'editor'
   | 'tempo'
   | 'cueJump'
   | 'split'
@@ -138,9 +139,9 @@ export function gridResultView(
   if (result?.kind === 'review') {
     const { reason } = result
     const told = gridAsideReason(tr, language, contentId, reason)
-    if (reason.kind === 'noBetter')
+    if (reason.kind === 'noBetter' || reason.kind === 'editor')
       return {
-        kind: 'noBetter',
+        kind: reason.kind,
         tone: 'faint',
         icon: 'equal',
         sentence: told,

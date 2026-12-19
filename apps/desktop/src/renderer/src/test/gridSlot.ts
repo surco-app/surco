@@ -10,6 +10,7 @@ const VERDICTS: GridResultKind[] = [
   'on',
   'adjusted',
   'noBetter',
+  'editor',
   'tempo',
   'cueJump',
   'split',

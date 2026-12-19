@@ -66,6 +66,14 @@ describe('isGridReviewEntry', () => {
     expect(isGridReviewEntry(aside({ kind: 'cueJump', ms: 900 }))).toBe(true)
     expect(isGridReviewEntry(aside({ kind: 'noBetter', beforeMs: 30, afterMs: 28 }))).toBe(true)
     expect(isGridReviewEntry(aside({ kind: 'gate', key: 'someGate' }))).toBe(true)
+    expect(isGridReviewEntry(aside({ kind: 'editor', beforeMs: 60 }))).toBe(true)
+    expect(isGridReviewEntry(aside({ kind: 'editor', beforeMs: null }))).toBe(true)
+  })
+
+  // An entry read back with a figure nobody measured would show that figure in To review.
+  it('refuses a track left for the editor with a distance that is no number', () => {
+    expect(isGridReviewEntry(aside({ kind: 'editor', beforeMs: 'far' }))).toBe(false)
+    expect(isGridReviewEntry(aside({ kind: 'editor' }))).toBe(false)
   })
 
   // A save rekordbox refused left the grid as it was, off the beats. Dropped by the store,

@@ -2228,6 +2228,7 @@ export interface QueuedCues {
   grid?: EditableGrid
   gridFingerprint?: string
   relocated?: OtherAudioPiece[]
+  ownLines?: true
 }
 
 export interface SaveCuesRequest {
@@ -2245,6 +2246,10 @@ export interface SaveCuesRequest {
   handGridIn?: string
   // The draft was moved onto today's audio from an analysis of another one.
   relocated?: OtherAudioPiece[]
+  // The grid is read on its own lines (gridEdit.ts readsOnOwnLines). The editor keeps that on the
+  // grid object, which the save loses in the queue, over IPC and across a restart, so it rides
+  // here until the program takes the grid and its lines become the program's.
+  ownLines?: true
 }
 
 export interface SaveCommentRequest {

@@ -771,6 +771,20 @@ describe('Grid over several selected tracks', () => {
     expect(onOpen).toHaveBeenCalledWith('202')
   })
 
+  // A track the batch would not square by itself is squared by Cuadrar in the editor: the row
+  // says so, and opens it there as any other.
+  it('sends a track the batch left for the editor to the editor, by its row', async () => {
+    const { onOpen } = setup({
+      checks: { '201': LATE, '202': LATE, '203': ON_BEATS },
+      entries: [asideEntry('201', { kind: 'editor', beforeMs: 60 })],
+    })
+    fireEvent.click(await screen.findByTestId('grid-batch-aside'))
+    const [item] = screen.getAllByTestId('grid-batch-aside-item')
+    expect(item).toHaveTextContent('Club RobbersCuádrala en el editorVerla')
+    fireEvent.click(screen.getByTestId('grid-batch-aside-open'))
+    expect(onOpen).toHaveBeenCalledWith('201')
+  })
+
   // Where To review is shown the row takes the DJ there, the one place that lists them.
   it('goes to To review from the row, with no list of its own, when it is shown', async () => {
     const { onShowReview } = setup({ entries: [asideEntry('201')], toReview: true })

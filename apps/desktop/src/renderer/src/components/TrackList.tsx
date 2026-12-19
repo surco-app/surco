@@ -65,6 +65,7 @@ import { moveBefore } from '../lib/playlistEdits'
 import { orderKeysOf, rowKeys, trackIdOfKey } from '../lib/playlistView'
 import { STAGE_PROGRESS } from '../lib/progress'
 import { fileExtension } from '../lib/properties'
+import { formatDb } from '../lib/quality'
 import {
   clearDraggedRows,
   draggedDeckTrack,
@@ -75,11 +76,20 @@ import {
   setDraggedRows,
 } from '../lib/reorderDrag'
 import { rowDisplay } from '../lib/rowDisplay'
+import { figureOfSort, nextFigure, type RowFigure } from '../lib/rowFigure'
 import { rowTextCut } from '../lib/rowTextCut'
 import { type ClickMods, rowAfterRemoval } from '../lib/selection'
 import { hasStagedEdits } from '../lib/sessionEdits'
 import { useAppSettings } from '../lib/settingsContext'
-import { bpmOf, sourceFormat, type TrackQuality, trackQuality, unanalysedIn } from '../lib/triage'
+import {
+  bpmOf,
+  type SortDir,
+  sourceFormat,
+  type TrackQuality,
+  type TrackSort,
+  trackQuality,
+  unanalysedIn,
+} from '../lib/triage'
 import type { TrackItem } from '../types'
 import { CleanSpark } from './CleanSpark'
 import { FitMark, TypeMark } from './FitCells'
@@ -223,6 +233,9 @@ interface Props {
   reference?: { bpm?: number; key?: string }
   // Each row's score against the reference, drawn in the player's Encaje and type columns.
   fitOf?: ReadonlyMap<string, RowFit>
+  // The list's order: the slot beside a row's title shows the value it sorts on.
+  sortBy?: TrackSort
+  sortDir?: SortDir
 }
 
 export type MenuState = {
@@ -488,6 +501,8 @@ interface RowProps {
   fit: RowFit | undefined
   // The gap above this row offers a separator there.
   onInsertAbove?: (rowKey: string) => void
+  figure: RowFigure
+  onCycleFigure: () => void
 }
 
 // Laid over the edge of the row or separator it points at, never in the flow between them:
@@ -528,6 +543,16 @@ export const TEXT_OF: Record<
   remixer: (t) => t.meta.remixArtist,
   mixName: (t) => t.meta.mixName,
   comment: (t) => t.meta.comment,
+}
+
+// One width per figure, so every title in the list ends at the same line whatever the row holds.
+const FIGURE_WIDTH: Record<RowFigure, string> = {
+  duration: 'min-w-[34px]',
+  bpm: 'min-w-[34px]',
+  year: 'min-w-[34px]',
+  loudness: 'min-w-[34px]',
+  rating: 'min-w-[60px]',
+  dateAdded: 'min-w-[52px]',
 }
 
 // These columns give way when the list is narrow, so their text cuts inside the cell.
@@ -623,6 +648,8 @@ const TrackRow = memo(function TrackRow({
   keyFit,
   fit,
   onInsertAbove,
+  figure,
+  onCycleFigure,
 }: RowProps): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const quality = trackQuality(t)
@@ -1277,6 +1304,43 @@ const TrackRow = memo(function TrackRow({
   )
   const template = columns ? gridTemplate(layout.shown, layout.widths) : ''
   const stars = Number(t.meta.rating) || 0
+  const ratingStars = stars > 0 && (
+    <span
+      role="img"
+      aria-label={tr('editor.ratingStars', { count: stars })}
+      className="flex text-warn"
+    >
+      {Array.from({ length: stars }, (_, i) => (
+        <Star
+          // biome-ignore lint/suspicious/noArrayIndexKey: the stars are identical and never reorder
+          key={i}
+          className="h-3 w-3"
+          fill="currentColor"
+          strokeWidth={1.6}
+          aria-hidden="true"
+        />
+      ))}
+    </span>
+  )
+  const addedText =
+    addedAt !== undefined &&
+    new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short' }).format(addedAt)
+  const figureShown = (): React.ReactNode => {
+    switch (figure) {
+      case 'duration':
+        return duration
+      case 'bpm':
+        return bpm !== null && Math.round(bpm)
+      case 'year':
+        return t.meta.year
+      case 'rating':
+        return ratingStars
+      case 'loudness':
+        return t.lufs !== undefined && formatDb(t.lufs, i18n.language)
+      case 'dateAdded':
+        return addedText
+    }
+  }
   // The number and the cover are drawn before the cells, outside the text the primary row's
   // colours and the cut-name tooltip look into, so they have no cell here.
   const cellOf = (id: PlayerColumnId): React.ReactNode => {
@@ -1386,24 +1450,7 @@ const TrackRow = memo(function TrackRow({
             data-testid="row-col-rating"
             className="flex min-w-0 items-center overflow-hidden"
           >
-            {stars > 0 && (
-              <span
-                role="img"
-                aria-label={tr('editor.ratingStars', { count: stars })}
-                className="flex text-warn"
-              >
-                {Array.from({ length: stars }, (_, i) => (
-                  <Star
-                    // biome-ignore lint/suspicious/noArrayIndexKey: the stars are identical and never reorder
-                    key={i}
-                    className="h-3 w-3"
-                    fill="currentColor"
-                    strokeWidth={1.6}
-                    aria-hidden="true"
-                  />
-                ))}
-              </span>
-            )}
+            {ratingStars}
           </span>
         )
       case 'fileType':
@@ -1419,8 +1466,7 @@ const TrackRow = memo(function TrackRow({
       case 'dateAdded':
         return (
           <span key={id} data-testid="row-col-dateAdded" className={OPTIONAL_FIGURE}>
-            {addedAt !== undefined &&
-              new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short' }).format(addedAt)}
+            {addedText}
           </span>
         )
       case 'fit':
@@ -1539,6 +1585,12 @@ const TrackRow = memo(function TrackRow({
               onOpenBackup(t)
               return
             }
+            // Only on a row already selected, as Finder renames only a name already selected:
+            // the click that picks a track never changes what the list shows.
+            if ((e.target as Element).closest('[data-row-figure]')) {
+              if (e.detail < 2) onCycleFigure()
+              return
+            }
             onSelect(rowKey, { meta: e.metaKey || e.ctrlKey, shift: e.shiftKey })
           }}
           onKeyDown={(e) => {
@@ -1598,7 +1650,8 @@ const TrackRow = memo(function TrackRow({
             e.preventDefault()
             onRemoveKey(rowKey)
           }}
-          onDoubleClick={() => {
+          onDoubleClick={(e) => {
+            if ((e.target as Element).closest('[data-row-figure]')) return
             if (!onLoadB) onActivate(t)
             else if (loadable) onLoadB(t.id)
           }}
@@ -1682,9 +1735,20 @@ const TrackRow = memo(function TrackRow({
                     <span className="relative block min-w-0 flex-1 truncate">{titleText}</span>
                     <span
                       data-testid="track-duration-slot"
-                      className={`min-w-[34px] ${ROW_TRAILING}`}
+                      className={`flex justify-end ${FIGURE_WIDTH[figure]} ${ROW_TRAILING}`}
                     >
-                      {duration}
+                      {selected ? (
+                        <span
+                          data-testid="track-figure"
+                          data-row-figure
+                          className="group/dot relative flex justify-end hover:text-fg"
+                        >
+                          {figureShown()}
+                          <Tooltip label={tr(`sidebar.sort.${figure}`)} align="end" scope="dot" />
+                        </span>
+                      ) : (
+                        figureShown()
+                      )}
                     </span>
                   </span>
                   {/* With a filter's note the line's gaps close by 2 px and the artist keeps
@@ -1993,8 +2057,21 @@ export const TrackList = memo(function TrackList({
   offDeck,
   reference,
   fitOf,
+  sortBy = 'import',
+  sortDir = 'asc',
 }: Props): React.JSX.Element {
   const [menu, setMenu] = useState<MenuState | null>(null)
+  // Vicent: «si re-ordenamos, coge el valor del orden». A figure picked by clicking holds only
+  // until the order changes, which brings back the value the new order sorts on.
+  const order = `${sortBy}|${sortDir}`
+  const [picked, setPicked] = useState<{ order: string; figure: RowFigure } | null>(null)
+  if (picked !== null && picked.order !== order) setPicked(null)
+  const figure =
+    picked?.order === order ? picked.figure : figureOfSort(sortBy, addedOf !== undefined)
+  const cycleFigure = useCallback(
+    () => setPicked({ order, figure: nextFigure(figure, addedOf !== undefined) }),
+    [order, figure, addedOf],
+  )
   const [refocusId, setRefocusId] = useState<string | null>(null)
   useEffect(() => {
     if (refocusId === null) return
@@ -2367,7 +2444,7 @@ export const TrackList = memo(function TrackList({
         density={density}
         columns={columns}
         layout={playerColumns}
-        addedAt={columns ? addedOf?.get(t.id) : undefined}
+        addedAt={columns || figure === 'dateAdded' ? addedOf?.get(t.id) : undefined}
         position={positions?.[i]}
         onSelect={select}
         onActivate={onActivate}
@@ -2410,6 +2487,8 @@ export const TrackList = memo(function TrackList({
         onInsertAbove={
           i > 0 && !separatorBefore?.get(keys[i])?.length ? reorder?.onInsertSeparator : undefined
         }
+        figure={figure}
+        onCycleFigure={cycleFigure}
       />
     </Fragment>
   )

@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { basicGridEngine } from '../../shared/gridEngine/basic'
+import type { GridEngine } from '../../shared/gridEngine/engine'
+import { fixtureGridEngine } from '../../shared/gridEngine/fixture'
 import { beatErrors, largestJump, movedBeyondSlack, readsWorse, runGrid } from './gridRun'
 import type { GridAlteration, Recipe, Truth } from './recipe'
 import { synthTrack } from './synth'
@@ -370,4 +373,61 @@ describe('a grid shifted a little past a quarter beat', () => {
       }
     })
   }
+})
+
+// The bench runs the grid with each engine: the fit is the engine's, as its data rides on it,
+// while the decode and the audits are the audio's alone and are shared.
+describe('runGrid with a grid engine', () => {
+  const bpm = 128
+  const threeEighths = Math.round((3 / 8) * (60000 / bpm))
+  const across = recipe(
+    { kind: 'shifted', ms: threeEighths },
+    {
+      bpm,
+      sections: [
+        { kind: 'kicks', bars: 16 },
+        { kind: 'drop', bars: 32 },
+        { kind: 'outro', bars: 16 },
+      ],
+    },
+  )
+  const track = synthTrack(across)
+
+  // In front of the DJ the engine's word lays the grid on the beat it hears, across the
+  // program's lines; a batch nobody watches leaves it for review instead, for the editor.
+  it('saves a grid 3/8 of a beat off on the beat the engine hears from the editor, and the batch leaves it', async () => {
+    const editor = await runGrid(
+      track,
+      across,
+      { zones: false, caller: 'editor', atMs: 0 },
+      fixtureGridEngine,
+    )
+    expect(editor.outcome).toBe('saved')
+    expect(editor.errorAfterMs?.p90).toBeLessThan(3)
+    const batch = await runGrid(track, across, { zones: false, caller: 'batch' }, fixtureGridEngine)
+    expect(batch.outcome).toBe('review')
+    expect(batch.review).toBe('editor')
+    expect(batch.kept).toBe(true)
+    expect(batch.errorAfterMs).toBeNull()
+  })
+
+  it('hears a track once for each grid engine, whatever the passes', async () => {
+    const counted = (): GridEngine => ({ ...basicGridEngine, measure: vi.fn(() => undefined) })
+    const one = counted()
+    const other = counted()
+    for (const caller of ['batch', 'editor'] as const) {
+      await runGrid(lateTrack, late, { zones: true, caller }, one)
+      await runGrid(lateTrack, late, { zones: false, caller }, one)
+    }
+    await runGrid(lateTrack, late, { zones: true, caller: 'batch' }, other)
+    expect(one.measure).toHaveBeenCalledTimes(1)
+    expect(other.measure).toHaveBeenCalledTimes(1)
+  })
+
+  it('gives the same figures with the public grid engine named as with none', async () => {
+    for (const caller of ['batch', 'editor'] as const)
+      expect(await runGrid(lateTrack, late, { zones: true, caller }, basicGridEngine)).toEqual(
+        await runGrid(lateTrack, late, { zones: true, caller }),
+      )
+  })
 })

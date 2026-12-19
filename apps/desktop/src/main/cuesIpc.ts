@@ -4,7 +4,7 @@ import type { DropInput } from '../shared/autoCue'
 import type { CueFlow } from '../shared/cueFlows'
 import { CUE_PROGRAMS, type CueProgram, type LibraryProgram, programOf } from '../shared/djProgram'
 import type { GridAudit, GridAuditPriority } from '../shared/gridAudit'
-import type { GridFit } from '../shared/gridEdit'
+import type { GridFit, GridFitPriority } from '../shared/gridEdit'
 import { isGridRef } from '../shared/gridReview'
 import { type AudioLengths, analysedOtherAudio } from '../shared/otherAudio'
 import type { CommentMode } from '../shared/phraseCount'
@@ -134,7 +134,7 @@ export function registerCuesIpc(host: {
   })
   ipcMain.handle(
     'cues:gridFit',
-    async (_e, contentId: string, priority: 'high' | 'low' = 'high'): Promise<GridFit | null> => {
+    async (_e, contentId: string, priority: GridFitPriority = 'high'): Promise<GridFit | null> => {
       const source = sourceOf(contentId)
       return source ? source.gridFit(contentId, priority) : null
     },
@@ -169,6 +169,7 @@ export function registerCuesIpc(host: {
     if (!source || !op || (op.wanted === undefined && op.drops === undefined)) return null
     const grid = {
       ...(op.grid ? { grid: op.grid, gridFingerprint: op.gridFingerprint } : {}),
+      ...(op.grid && op.ownLines ? { ownLines: op.ownLines } : {}),
       ...(op.relocated ? { relocated: op.relocated } : {}),
     }
     if (op.wanted) return { wanted: op.wanted, fingerprint: op.fingerprint, ...grid }

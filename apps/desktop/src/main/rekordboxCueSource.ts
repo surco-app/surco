@@ -1,10 +1,10 @@
 import { existsSync } from 'node:fs'
 import type { OtherAudioFormat } from '../shared/analysisShift'
-import type { GridFit } from '../shared/gridEdit'
+import type { GridFit, GridFitPriority } from '../shared/gridEdit'
 import type { AudioLengths } from '../shared/otherAudio'
 import type { LiveCues } from '../shared/types'
 import { analysisShiftOf, fileFormatOf } from './analysisShiftMeasure'
-import { type BeatGridFit, provisionalGrid, REKORDBOX_BEAT_AFTER_RISE_MS } from './beatGrid'
+import { provisionalGrid, REKORDBOX_BEAT_AFTER_RISE_MS } from './beatGrid'
 import type { CueQueue, CueSource } from './cueSource'
 import { CUE_WAVE_FINE_PER_SECOND } from './cueWaveFine'
 import { shiftedWords } from './cueWords'
@@ -24,13 +24,13 @@ import {
 import { keyOf, withCollection } from './rekordboxPlaylistsIpc'
 import { queuedWanted } from './rekordboxPlaylistWrite'
 import { rekordboxLeadOfFile, rekordboxShiftOfFile } from './rekordboxTimeline'
-import { type GridAuditOf, sameClockAudit, shiftedFit } from './sameClockGrid'
+import { type BeatGridOf, type GridAuditOf, sameClockAudit, shiftedFit } from './sameClockGrid'
 
 export function rekordboxCueSource(host: {
   collection: () => string
   queue: CueQueue
   applyQuietly: () => void
-  beatGrid: (file: string, priority?: 'high' | 'low') => Promise<BeatGridFit | null>
+  beatGrid: BeatGridOf
   gridAudit: GridAuditOf
   words: (file: string, priority?: 'high' | 'low' | 'renew') => Promise<Uint16Array | null>
   fine?: (file: string) => Promise<Uint8Array | null>
@@ -71,7 +71,7 @@ export function rekordboxCueSource(host: {
   }
   const gridFit = async (
     contentId: string,
-    priority: 'high' | 'low' = 'high',
+    priority: GridFitPriority = 'high',
   ): Promise<GridFit | null> => {
     const row = await audioRowOf(contentId)
     if (!row) return null
