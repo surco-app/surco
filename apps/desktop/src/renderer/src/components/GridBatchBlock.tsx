@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Check, ChevronRight, Grid2x2Check } from 'lucide-react'
+import { Check, ChevronRight, Grid2x2Check, Save } from 'lucide-react'
 import type React from 'react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type GridCheck, needsGridFix } from '../../../shared/gridAudit'
 import { gridFingerprintOf, readGridsAgain } from '../hooks/useGridChecks'
@@ -24,6 +24,7 @@ import {
 import { acceptedGrid, isAdjusted, putGridBack, reviewGrid } from '../lib/gridReviewActions'
 import { surcoLeavesAlone } from '../lib/saveCueDrafts'
 import { useAppSettings } from '../lib/settingsContext'
+import { Tooltip } from './Tooltip'
 
 const PRIMARY =
   'press inline-flex items-center gap-2 rounded-lg bg-[var(--color-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)] disabled:opacity-40'
@@ -122,6 +123,7 @@ export function GridBatchBlock({
   const { t: tr, i18n } = useTranslation()
   const [asidesOpen, setAsidesOpen] = useState(false)
   const [checked, setChecked] = useState<number | null>(null)
+  const saveWordRef = useRef<HTMLSpanElement>(null)
   const queryClient = useQueryClient()
   const settings = useAppSettings()
   const ids = targets.map((t) => t.contentId)
@@ -331,14 +333,32 @@ export function GridBatchBlock({
               label={tr('editor.cues.gridBatch.pendingRow')}
               count={inRow('pending')}
             >
+              {/* Under 19rem its word took what the label needed (58 px left in German): the
+                  icon stays, named by the word. */}
               <button
                 type="button"
                 data-testid="grid-batch-save"
+                aria-label={tr('editor.cues.saveShort')}
                 disabled={busy}
                 onClick={() => void save()}
-                className={ACTION}
+                className={`${ACTION} relative flex items-center`}
               >
-                {tr('editor.cues.saveShort')}
+                <Tooltip
+                  label={tr('editor.cues.saveShort')}
+                  showIf={() => saveWordRef.current?.offsetWidth === 0}
+                />
+                <Save
+                  data-testid="grid-batch-save-icon"
+                  className="h-3.5 w-3.5 @[19rem]:hidden"
+                  aria-hidden="true"
+                />
+                <span
+                  ref={saveWordRef}
+                  data-testid="grid-batch-save-word"
+                  className="hidden @[19rem]:inline"
+                >
+                  {tr('editor.cues.saveShort')}
+                </span>
               </button>
             </Row>
           )}

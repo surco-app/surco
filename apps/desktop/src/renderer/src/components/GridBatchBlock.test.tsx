@@ -872,6 +872,21 @@ describe('Grid over several selected tracks', () => {
     )
   })
 
+  // In the 197 px panel «Ausgerichtet, nicht gespeichert» had 58 px beside Speichern: the
+  // button keeps its icon there, named by its word, and the label its two lines.
+  it('keeps Save to its icon in a narrow block, named by its word', async () => {
+    setup({ results: { '201': 'pending' } })
+    fireEvent.click(screen.getByTestId('grid-batch-adjust'))
+    const save = await screen.findByTestId('grid-batch-save')
+    expect(save).toHaveAccessibleName('Guardar')
+    const word = within(save).getByTestId('grid-batch-save-word')
+    expect(word).toHaveTextContent('Guardar')
+    expect(word).toHaveClass('hidden', '@[19rem]:inline')
+    expect(within(save).getByTestId('grid-batch-save-icon').getAttribute('class')).toMatch(
+      /@\[19rem\]:hidden/,
+    )
+  })
+
   it('speaks of the one track when a single one is in To review', async () => {
     setup({ toReview: true, entries: [asideEntry('202')] })
     expect(await screen.findByTestId('grid-batch-in-review')).toHaveTextContent(
