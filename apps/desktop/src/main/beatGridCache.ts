@@ -50,6 +50,17 @@ const hearingForEngine = new Map<string, Promise<BeatGridFit | null>>()
 
 const withoutEngineData = ({ engineData: _, ...rest }: BeatGridFit): string => JSON.stringify(rest)
 
+// reheard: the file was heard again for the engine and gave another fit than the one kept, which
+// stays. Kept on the entry, so a later session does not decode it again for nothing; a fit kept
+// anew by any other path is written without it. A build that does not know it reads past it.
+type KeptFit = BeatGridFit & { reheard?: true }
+
+const servedFit = (kept: KeptFit | null): BeatGridFit | null => {
+  if (!kept) return kept
+  const { reheard: _, ...fit } = kept
+  return fit
+}
+
 // 'engine': the grid engine asked for its data on a fit kept without it. That one track is heard
 // again once, and the fit kept anew only when it is the one kept but for the data, as the same
 // detector on the same audio gives.
@@ -59,17 +70,21 @@ export async function cachedBeatGrid(
 ): Promise<BeatGridFit | null> {
   const queue = priority === 'low' ? 'low' : 'high'
   const measure = () => shown(file, () => analysisLimiter.run(() => measureBeatGrid(file), queue))
-  const kept = await cachedAnalysis(BEAT_GRID_NAMESPACE, file, measure, () => true)
-  const fit = await heardAgain(BEAT_GRID_NAMESPACE, file, queue, kept, measure)
+  const kept = await cachedAnalysis<KeptFit | null>(BEAT_GRID_NAMESPACE, file, measure, () => true)
+  const stored = await heardAgain<KeptFit>(BEAT_GRID_NAMESPACE, file, queue, kept, measure)
+  const fit = servedFit(stored)
   if (priority !== 'engine' || !fit || fit.engineData !== undefined) return fit
   const hearing = hearingForEngine.get(file)
   if (hearing) return hearing
-  if (measuredForEngine.has(file)) return fit
+  if (measuredForEngine.has(file) || stored?.reheard) return fit
   measuredForEngine.add(file)
   const heard = (async () => {
     const fresh = await measure().catch(() => null)
-    if (fresh?.engineData === undefined || withoutEngineData(fresh) !== withoutEngineData(fit))
+    if (fresh?.engineData === undefined) return fit
+    if (withoutEngineData(fresh) !== withoutEngineData(fit)) {
+      await storeAnalysis(BEAT_GRID_NAMESPACE, file, { ...fit, reheard: true })
       return fit
+    }
     await storeAnalysis(BEAT_GRID_NAMESPACE, file, fresh)
     return fresh
   })().finally(() => hearingForEngine.delete(file))
