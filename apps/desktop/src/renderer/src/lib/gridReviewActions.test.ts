@@ -458,6 +458,17 @@ describe('rejudgeAside', () => {
     expect(reviews.entries).toEqual([tempo])
   })
 
+  // Squared in the editor and saved, or still off: the entry left for the editor goes and stays
+  // as one set aside for doing no better does, or To review keeps a track squared since.
+  it('takes out an entry left for the editor once its grid reads fine, and keeps it with the figure read now', async () => {
+    const editor = withReason({ kind: 'editor', beforeMs: 60 })
+    const { reviews } = setup([editor])
+    await rejudgeAside(editor, OFF, 10)
+    expect(reviews.entries).toEqual([withReason({ kind: 'editor', beforeMs: 14 })])
+    await rejudgeAside(reviews.entries[0], FINE, 10)
+    expect(reviews.entries).toEqual([])
+  })
+
   it('writes nothing when the figures read now are the ones the entry has', async () => {
     const same = withReason({ kind: 'noBetter', beforeMs: 14, afterMs: 18 })
     const { api } = setup([same])

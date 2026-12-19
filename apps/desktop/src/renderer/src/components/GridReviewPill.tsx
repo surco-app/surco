@@ -16,7 +16,7 @@ function figures(beforeMs: number | null, afterMs: number | null): string | null
 // nothing measured, no tempo at odds and no analysis of another audio gets the mark alone, as
 // any word there would be a claim nobody measured.
 function asideFigure(reason: GridAside, tr: TFunction): string | null {
-  if (reason.kind === 'noBetter') return figures(reason.beforeMs, null)
+  if (reason.kind === 'noBetter' || reason.kind === 'editor') return figures(reason.beforeMs, null)
   if (reason.kind === 'cueJump') return `${Math.round(Math.abs(reason.ms))} ms`
   if (reason.kind === 'otherAudio' || reason.kind === 'shiftedAudio')
     return tr('editor.cues.gridReview.otherAudio')

@@ -468,6 +468,29 @@ describe('Auto saving the grid it fitted', () => {
     expect(request.wanted.map((c) => Math.round(c.ms))).toEqual([32046])
   })
 
+  // Hearing a track again is for an engine that asks for it. The engine the app is built with by
+  // default asks for nothing, so Cuadrar never decodes a track on top of its fit.
+  it('never asks to hear the track again for an engine, even on a fit kept with no engine’s data', async () => {
+    const phases = Array.from({ length: 40 }, (_, i) => ({ ms: 9000 * (i + 1), firstMs: 187.5 }))
+    const { save, gridFit } = setup({ bpm: 120, firstMs: 187.5, phases })
+    await fitted()
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    expect(gridFit).toHaveBeenCalled()
+    expect(gridFit.mock.calls.filter(([, priority]) => priority === 'engine')).toEqual([])
+  })
+
+  // With the engine the app is built with by default no grid is read on its own lines, so the
+  // save that waits in the program's queue is the one it always was, key for key.
+  it('saves with no flag for reading the grid on its own lines, even where the fit carries an engine’s data', async () => {
+    const phases = Array.from({ length: 40 }, (_, i) => ({ ms: 9000 * (i + 1), firstMs: 187.5 }))
+    const { save } = setup({ bpm: 120, firstMs: 187.5, phases, engineData: { lays: 1 } })
+    await fitted()
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    const [request] = save.mock.calls[0][0]
+    expect(request.grid).toBeDefined()
+    expect(request).not.toHaveProperty('ownLines')
+  })
+
   // The DJ needs to see that the grid changed and by how much. The save opens the editor again
   // on what the program holds, and the slot still says it while that is the grid Cuadrar left.
   it('tells the adjustment beside Cuadrar, and still once the editor opens on what rekordbox saved', async () => {

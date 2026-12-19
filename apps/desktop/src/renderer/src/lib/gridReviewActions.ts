@@ -204,10 +204,10 @@ export async function rejudgeAside(
     await window.api.gridReviews.replace(entry, { ...entry, state: OTHER_AUDIO_ASIDE })
     return
   }
-  if (reason.kind !== 'tempo' && reason.kind !== 'noBetter') return
+  if (reason.kind !== 'tempo' && reason.kind !== 'noBetter' && reason.kind !== 'editor') return
   const next = !needsGridFix(check, toleranceMs)
     ? null
-    : reason.kind === 'noBetter'
+    : reason.kind !== 'tempo'
       ? { ...reason, beforeMs: worstMsOf(check) }
       : { ...reason, heardBpm: await heardBpmNow(entry.contentId, reason.heardBpm) }
   if (next !== null && JSON.stringify(next) === JSON.stringify(reason)) return

@@ -14,6 +14,7 @@ import {
   START_AND_END,
 } from '../../shared/cueFlows'
 import { DEFAULT_CUE_GRID_TOLERANCE } from '../../shared/cueGrid'
+import type { GridEngine } from '../../shared/gridEngine/engine'
 import { type CueMetrics, type CueRunOptions, runCues } from './cueRun'
 import type { BenchEngine } from './engines'
 import { type GridMetrics, type GridRunOptions, runGrid } from './gridRun'
@@ -215,8 +216,8 @@ function summaryOf(recipes: Recipe[], runs: RecipeRun[]): BenchSummary {
   }
 }
 
-// One track at a time, each synthesized once: the grid does not depend on the engine, so it is
-// run once and every engine's run carries it, and a long track is let go before the next.
+// One track at a time, each synthesized once, and a long track is let go before the next. The
+// grid is run once for each grid engine, and engines that share one carry the same grid run.
 export async function runBench(
   recipes: Recipe[],
   engines: BenchEngine[],
@@ -226,10 +227,17 @@ export async function runBench(
   const runs = engines.map((): RecipeRun[] => [])
   for (const recipe of sorted) {
     const track = synthTrack(recipe)
-    const grid: Record<string, GridMetrics> = {}
-    for (const [name, options] of Object.entries(gridVariants(track.truth.durationMs, toleranceMs)))
-      grid[name] = await runGrid(track, recipe, options)
-    for (const [i, { name, engine }] of engines.entries()) {
+    const grids = new Map<GridEngine, Record<string, GridMetrics>>()
+    for (const [i, { name, engine, grid: gridEngine }] of engines.entries()) {
+      let grid = grids.get(gridEngine)
+      if (!grid) {
+        const variants = gridVariants(track.truth.durationMs, toleranceMs)
+        const ran: Record<string, GridMetrics> = {}
+        for (const [variant, options] of Object.entries(variants))
+          ran[variant] = await runGrid(track, recipe, options, gridEngine)
+        grids.set(gridEngine, ran)
+        grid = ran
+      }
       const cues: Record<string, CueMetrics> = {}
       for (const options of cueRunsOf(recipe, name))
         cues[`${options.flowId}/${options.grid}/${options.accept}`] = runCues(

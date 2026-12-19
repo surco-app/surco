@@ -1450,6 +1450,7 @@
         "shiftedAudio": "{{program}} va analitzar un altre àudio",
         "cueJump": "Un cue es mouria {{ms}} ms",
         "noBetter": "Quadrar-la no la millora",
+        "inEditor": "Quadra-la a l'editor",
         "split": "Quadrar-la la parteix en trams",
         "locked": "Bloquejada a {{program}}",
         "unsaved": "{{program}} no ha desat el canvi",

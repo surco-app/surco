@@ -181,6 +181,7 @@ async function planOne(
           ? {
               grid: queuedGrid,
               gridFingerprint: queued.gridFingerprint ?? gridRead.gridFingerprint,
+              ...(queued.ownLines ? { ownLines: queued.ownLines } : {}),
             }
           : {}),
         ...(queued.relocated ? { relocated: queued.relocated } : {}),

@@ -9,6 +9,8 @@ export type GridReview =
   // The fit would cut a grid of one tempo into stretches, which only the DJ saves: the batch
   // leaves the track as it is, and the editor lays the split unsaved.
   | { kind: 'split' }
+  // The batch leaves the grid as it is, and Cuadrar in the editor lays it. beforeMs as noBetter's.
+  | { kind: 'editor'; beforeMs: number | null }
 
 export type GridAside =
   | GridReview
@@ -157,6 +159,7 @@ function isAside(v: unknown): boolean {
   if (v.kind === 'tempo') return areNumbers(v, ['heardBpm', 'programBpm'])
   if (v.kind === 'cueJump') return isNumber(v.ms)
   if (v.kind === 'noBetter') return areMeasures(v)
+  if (v.kind === 'editor') return v.beforeMs === null || isNumber(v.beforeMs)
   if (v.kind === 'unsaved' || v.kind === 'locked' || v.kind === 'split') return true
   if (v.kind === 'otherAudio' || v.kind === 'shiftedAudio') return true
   return v.kind === 'gate' && isName(v.key)

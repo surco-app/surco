@@ -56,6 +56,14 @@ describe('GridReviewPill', () => {
     expect(pill).toHaveAttribute('data-state', 'aside')
   })
 
+  it('shows how far off the batch read a grid it left for the editor', () => {
+    render(<GridReviewPill state={aside({ kind: 'editor', beforeMs: 59.7 })} />)
+    expect(screen.getByTestId('grid-review-pill')).toHaveTextContent('60 ms')
+    cleanup()
+    render(<GridReviewPill state={aside({ kind: 'editor', beforeMs: null })} />)
+    expect(screen.getByTestId('grid-review-pill')).toHaveTextContent('')
+  })
+
   it('shows how far a cue would have jumped, whichever way', () => {
     render(<GridReviewPill state={aside({ kind: 'cueJump', ms: -41.6 })} />)
     expect(screen.getByTestId('grid-review-pill')).toHaveTextContent(/^42 ms$/)

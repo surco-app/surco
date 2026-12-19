@@ -2,6 +2,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
+import { basicEngine } from '../../shared/autoCue/basic'
+import { basicGridEngine } from '../../shared/gridEngine/basic'
+import { fixtureGridEngine } from '../../shared/gridEngine/fixture'
 import {
   type BenchRun,
   baselineJson,
@@ -17,10 +20,13 @@ import {
   type RecipeRun,
   readBaseline,
   readPrivateGaps,
+  runBench,
 } from './baseline'
 import type { CueMetrics } from './cueRun'
+import type { BenchEngine } from './engines'
 import type { GridMetrics } from './gridRun'
 import type { Recipe } from './recipe'
+import { CORE_RECIPES } from './recipes'
 
 const grid = (over: Partial<GridMetrics> = {}): GridMetrics => ({
   before: 'fine',
@@ -580,4 +586,30 @@ describe('baselineJson', () => {
     expect(baselineJson(run)).toContain('"kickReturns": [1, 0, 0, 0],')
     expect(JSON.parse(baselineJson(run))).toEqual(run)
   })
+})
+
+// The grid is run with each engine's grid engine, and costs the bench its CPU: two engines that
+// lay the grid with the very same one carry one run of it, while one that lays it otherwise is
+// measured on its own.
+describe('runBench with grid engines', () => {
+  const short = CORE_RECIPES.filter((r) => r.id === 'clean-180')
+  const engine = (name: BenchEngine['name'], grid: BenchEngine['grid']): BenchEngine => ({
+    name,
+    engine: basicEngine,
+    grid,
+  })
+
+  it('runs the grid once for engines that share a grid engine, and apart for one that does not', async () => {
+    const shared = await runBench(short, [
+      engine('basic', basicGridEngine),
+      engine('brain', basicGridEngine),
+    ])
+    expect(shared[1].recipes[0].grid).toBe(shared[0].recipes[0].grid)
+    const apart = await runBench(short, [
+      engine('basic', basicGridEngine),
+      engine('brain', fixtureGridEngine),
+    ])
+    expect(apart[1].recipes[0].grid).not.toBe(apart[0].recipes[0].grid)
+    expect(apart[0].recipes[0].grid).toEqual(shared[0].recipes[0].grid)
+  }, 120_000)
 })

@@ -1618,6 +1618,31 @@ describe('registerCuesIpc', () => {
     })
   })
 
+  // The editor reads the grid it saved on its own lines so again, reopened over the queue or
+  // after a restart, while the program has not taken it yet.
+  it('reports the queued grid with the flag it was saved with', async () => {
+    const wanted = [{ ms: 1000, kind: 0, color: null }]
+    const grid = { bpm: 120.5, anchorMs: 40 }
+    const queued = savedOp({ wanted, grid, gridFingerprint: 'g0', ownLines: true })
+    registerWithSources({
+      collection: () => '/c/master.db',
+      queue: queue({ cuesOp: (id) => (id === '103' ? queued : undefined) }),
+      applyQuietly: quietly(),
+      flow: () => MY_FLOW,
+      beatGrid: async () => null,
+      words: async () => null,
+      provisional: { add: vi.fn() },
+      twins: async () => ({}),
+    })
+    expect(await handler('cues:queued')({}, '103')).toEqual({
+      wanted,
+      fingerprint: 'F1',
+      grid,
+      gridFingerprint: 'g0',
+      ownLines: true,
+    })
+  })
+
   it('reports that the queued save was relocated onto today’s audio, so reopening it never offers to relocate again', async () => {
     const wanted = [{ ms: 1000, kind: 0, color: null }]
     const grid = { bpm: 120.5, anchorMs: 40 }

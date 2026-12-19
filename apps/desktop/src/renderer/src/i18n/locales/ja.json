@@ -1450,6 +1450,7 @@
         "shiftedAudio": "{{program}}は別の音声を解析しました",
         "cueJump": "キューが {{ms}} ms 動いてしまいます",
         "noBetter": "合わせても良くなりません",
+        "inEditor": "エディタで合わせる",
         "split": "合わせると区間に分かれます",
         "locked": "{{program}} でロックされています",
         "unsaved": "{{program}} は変更を保存しませんでした",

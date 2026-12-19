@@ -37,10 +37,15 @@ const measureBeatGrid = vi.hoisted(() => vi.fn())
 vi.mock('./ffmpeg', () => ({ measureGridAudit, measureBeatGrid }))
 
 import { activity } from './activity'
-import { storeAnalysis } from './analysisCache'
+import { BEAT_GRID_NAMESPACE, peekAnalysis, storeAnalysis } from './analysisCache'
 import { analysisLimiter } from './analysisLimiter'
 import { GRID_DETECTOR } from './beatGrid'
 import { cachedBeatGrid, cachedGridAudit } from './beatGridCache'
+
+const laterSession = async (): Promise<typeof import('./beatGridCache')> => {
+  vi.resetModules()
+  return import('./beatGridCache')
+}
 
 function track(): string {
   const file = join(mkdtempSync(join(tmpdir(), 'surco-grid-audit-src-')), 'a.wav')
@@ -113,6 +118,159 @@ describe('cachedGridAudit', () => {
     await cachedGridAudit(file, [0, 500, 1000], 0)
     expect(await cachedBeatGrid(file)).toEqual(fit)
     expect(measureBeatGrid).not.toHaveBeenCalled()
+  })
+})
+
+// The grid engine's data came after detector 4 without a new detector, as hearing the library
+// again is what DJs complain about: a fit kept without it stays as it is.
+describe('a fit kept before the grid engine had its data', () => {
+  it('is served as it was kept, with nothing heard again', async () => {
+    const file = track()
+    await storeAnalysis(BEAT_GRID_NAMESPACE, file, fit)
+    measureBeatGrid.mockReset().mockResolvedValue({ ...fit, engineData: { lays: 1 } })
+    expect(await cachedBeatGrid(file, 'high')).toEqual(fit)
+    expect(await cachedBeatGrid(file, 'low')).toEqual(fit)
+    expect(await cachedBeatGrid(file)).not.toHaveProperty('engineData')
+    expect(measureBeatGrid).not.toHaveBeenCalled()
+  })
+
+  it('keeps the engine data of a fit heard now', async () => {
+    const file = track()
+    measureBeatGrid.mockReset().mockResolvedValue({ ...fit, engineData: { lays: 1 } })
+    await cachedBeatGrid(file, 'high')
+    measureBeatGrid.mockReset()
+    expect((await cachedBeatGrid(file, 'low'))?.engineData).toEqual({ lays: 1 })
+    expect(measureBeatGrid).not.toHaveBeenCalled()
+  })
+})
+
+// Only the engine asking, on a press of Cuadrar, hears a track again for its data: that one
+// track, once, and the fit with the data takes the place of the one kept.
+describe('a fit kept without its engine data, asked for it', () => {
+  it('is heard again once and kept with it', async () => {
+    const file = track()
+    await storeAnalysis(BEAT_GRID_NAMESPACE, file, fit)
+    const heard = { ...fit, engineData: { lays: 1 } }
+    measureBeatGrid.mockReset().mockResolvedValue(heard)
+    expect(await cachedBeatGrid(file, 'engine')).toEqual(heard)
+    expect(await cachedBeatGrid(file, 'engine')).toEqual(heard)
+    expect(await cachedBeatGrid(file, 'low')).toEqual(heard)
+    expect(measureBeatGrid).toHaveBeenCalledTimes(1)
+  })
+
+  // Two editors on the same track, folded and in full screen, can both press while the track is
+  // heard: the second waits for that same hearing rather than squaring without the data.
+  it('is heard once for two asks at the same time, and both get the data', async () => {
+    const file = track()
+    await storeAnalysis(BEAT_GRID_NAMESPACE, file, fit)
+    const heard = { ...fit, engineData: { lays: 1 } }
+    let done: (value: typeof heard) => void = () => {}
+    measureBeatGrid.mockReset().mockReturnValue(
+      new Promise((resolve) => {
+        done = resolve
+      }),
+    )
+    const first = cachedBeatGrid(file, 'engine')
+    await vi.waitFor(() => expect(measureBeatGrid).toHaveBeenCalledTimes(1))
+    const second = cachedBeatGrid(file, 'engine')
+    done(heard)
+    expect(await first).toEqual(heard)
+    expect(await second).toEqual(heard)
+    expect(measureBeatGrid).toHaveBeenCalledTimes(1)
+  })
+
+  it('is not heard again when the fit kept has its data already', async () => {
+    const file = track()
+    await storeAnalysis(BEAT_GRID_NAMESPACE, file, { ...fit, engineData: { lays: 0 } })
+    measureBeatGrid.mockReset().mockResolvedValue({ ...fit, engineData: { lays: 1 } })
+    expect(await cachedBeatGrid(file, 'engine')).toEqual({ ...fit, engineData: { lays: 0 } })
+    expect(measureBeatGrid).not.toHaveBeenCalled()
+  })
+
+  // The same detector on the same audio gives the same fit. One that differs in anything but the
+  // engine data was kept by another build, and swapping it would change what the DJ already saw.
+  it('keeps the fit it had, and does not ask again, when the one heard differs in more than the data', async () => {
+    const file = track()
+    await storeAnalysis(BEAT_GRID_NAMESPACE, file, fit)
+    measureBeatGrid.mockReset().mockResolvedValue({ ...fit, firstMs: 13, engineData: { lays: 1 } })
+    expect(await cachedBeatGrid(file, 'engine')).toEqual(fit)
+    expect(await cachedBeatGrid(file, 'engine')).toEqual(fit)
+    expect(await cachedBeatGrid(file, 'low')).toEqual(fit)
+    expect(measureBeatGrid).toHaveBeenCalledTimes(1)
+  })
+
+  // The fit heard differs on every hearing of that file, so hearing it again on the first press of
+  // each session would decode the whole track for nothing.
+  it('is not heard again in a later session when the one heard differed in more than the data', async () => {
+    const file = track()
+    await storeAnalysis(BEAT_GRID_NAMESPACE, file, fit)
+    measureBeatGrid.mockReset().mockResolvedValue({ ...fit, firstMs: 13, engineData: { lays: 1 } })
+    await cachedBeatGrid(file, 'engine')
+    const later = await laterSession()
+    expect(await later.cachedBeatGrid(file, 'engine')).toEqual(fit)
+    expect(await later.cachedBeatGrid(file, 'high')).toEqual(fit)
+    expect(measureBeatGrid).toHaveBeenCalledTimes(1)
+  })
+
+  it('is heard again in a later session when the session before had nothing from the engine', async () => {
+    const file = track()
+    await storeAnalysis(BEAT_GRID_NAMESPACE, file, fit)
+    measureBeatGrid.mockReset().mockResolvedValue({ ...fit, firstMs: 13 })
+    await cachedBeatGrid(file, 'engine')
+    expect(await peekAnalysis(BEAT_GRID_NAMESPACE, file)).toEqual(fit)
+    const later = await laterSession()
+    const heard = { ...fit, engineData: { lays: 1 } }
+    measureBeatGrid.mockResolvedValue(heard)
+    expect(await later.cachedBeatGrid(file, 'engine')).toEqual(heard)
+    expect(measureBeatGrid).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps the fit it had, and does not ask again, when the file cannot be heard', async () => {
+    for (const fails of [
+      () => measureBeatGrid.mockResolvedValue(null),
+      () => measureBeatGrid.mockRejectedValue(new Error('ENOENT')),
+    ]) {
+      const file = track()
+      await storeAnalysis(BEAT_GRID_NAMESPACE, file, fit)
+      measureBeatGrid.mockReset()
+      fails()
+      expect(await cachedBeatGrid(file, 'engine')).toEqual(fit)
+      expect(await cachedBeatGrid(file, 'engine')).toEqual(fit)
+      expect(measureBeatGrid).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  // An engine with no opinion gives no data: there is nothing new to keep, and the fit the DJ
+  // already saw stays the one kept.
+  it('keeps nothing new when the fit heard comes without data', async () => {
+    const file = track()
+    await storeAnalysis(BEAT_GRID_NAMESPACE, file, fit)
+    measureBeatGrid.mockReset().mockResolvedValue({ ...fit, firstMs: 13 })
+    expect(await cachedBeatGrid(file, 'engine')).toEqual(fit)
+    expect(await cachedBeatGrid(file, 'low')).toEqual(fit)
+    expect(measureBeatGrid).toHaveBeenCalledTimes(1)
+  })
+
+  // The readings of the grid are kept apart from the fit, under the beats they read: the fit
+  // kept anew leaves every one of them as it was, with nothing heard again for them.
+  it('leaves the readings of its grid as they were', async () => {
+    const file = track()
+    await storeAnalysis(BEAT_GRID_NAMESPACE, file, fit)
+    measureGridAudit.mockReset().mockResolvedValue({ ...run, fit: null })
+    const before = await cachedGridAudit(file, [0, 500, 1000], 0)
+    measureBeatGrid.mockReset().mockResolvedValue({ ...fit, engineData: { lays: 1 } })
+    await cachedBeatGrid(file, 'engine')
+    measureGridAudit.mockReset()
+    expect(await cachedGridAudit(file, [0, 500, 1000], 0, 'high')).toEqual(before)
+    expect(measureGridAudit).not.toHaveBeenCalled()
+  })
+
+  it('is heard again as any fit of an older detector is', async () => {
+    const file = track()
+    await storeAnalysis(BEAT_GRID_NAMESPACE, file, heardBefore)
+    const heard = { ...fit, engineData: { lays: 1 } }
+    measureBeatGrid.mockReset().mockResolvedValue(heard)
+    expect(await cachedBeatGrid(file, 'engine')).toEqual(heard)
   })
 })
 

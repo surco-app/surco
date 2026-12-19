@@ -291,7 +291,9 @@ export function CueGridControls({
             tooltip={!disabledReason}
             answered={answered}
             onPress={() =>
-              grid && fit && onFit(autoFitGrid(grid, fit, pressedAt(), kicks, zones, bars))
+              grid &&
+              fit &&
+              onFit(autoFitGrid(grid, fit, pressedAt(), kicks, zones, bars, { watched: true }))
             }
           />
         </span>

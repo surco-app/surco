@@ -5,9 +5,11 @@ import {
   type EditableGrid,
   type GridFit,
   gridBeats,
+  readsOnOwnLines,
   SAME_TEMPO_RATIO,
   sameGrid,
 } from '../../../shared/gridEdit'
+import type { GridEngine } from '../../../shared/gridEngine'
 import type { GridReview } from '../../../shared/gridReview'
 
 type Fitted =
@@ -68,8 +70,10 @@ export async function adjustGrid(input: {
   zones: boolean
   wholeMs?: boolean
   checkOf: (beats: number[], kicks?: number[], asWritten?: boolean) => Promise<GridCheck | null>
+  engine?: GridEngine
 }): Promise<GridAdjustResult> {
-  const { draft, beats, fitOf, kicks, zones, ...rest } = input
+  const { draft, beats, fitOf, kicks, zones, engine, ...rest } = input
+  let heard = null as GridFit | null
   const result = await judgeAuto({
     ...rest,
     draft,
@@ -77,14 +81,28 @@ export async function adjustGrid(input: {
     fitted: async () => {
       const fit = await fitOf()
       // A fit an older detector left is no fit to save on with nobody looking.
-      return fit && !fit.stale
-        ? { grid: autoFitGrid(draft.grid, fit, 0, kicks, zones), heardBpm: fit.bpm }
-        : null
+      if (!fit || fit.stale) return null
+      heard = fit
+      return {
+        grid: autoFitGrid(draft.grid, fit, 0, kicks, zones, null, { engine }),
+        heardBpm: fit.bpm,
+      }
     },
   })
   // The batch leaves the split for the DJ to see in the editor.
   if (result.kind === 'adjusted' && splitsOneTempo(draft.grid, result.draft.grid))
     return { kind: 'review', reason: { kind: 'split' } }
+  // A grid the batch leaves as it is because only Cuadrar, in front of the DJ, may lay it: told
+  // as no better it would read false over the very button that squares it.
+  if (
+    result.kind === 'review' &&
+    result.reason.kind === 'noBetter' &&
+    heard !== null &&
+    readsOnOwnLines(
+      autoFitGrid(draft.grid, heard, 0, kicks, zones, null, { engine, watched: true }),
+    )
+  )
+    return { kind: 'review', reason: { kind: 'editor', beforeMs: result.reason.beforeMs } }
   return result
 }
 
@@ -117,7 +135,9 @@ export async function judgeAuto(input: {
   checkOf: (beats: number[], kicks?: number[], asWritten?: boolean) => Promise<GridCheck | null>
 }): Promise<GridAdjustResult> {
   const { draft, ctx, was, stored, fitted, durationMs, toleranceMs, wholeMs, checkOf } = input
-  const before = await checkOf(was)
+  // A draft's grid read on its own lines is read so here too: on the program's lines it would sit
+  // half a beat off however well it sits on the beat.
+  const before = await (readsOnOwnLines(draft.grid) ? checkOf(was, was) : checkOf(was))
   if (before === null) return { kind: 'unmeasured' }
   if (!needsGridFix(before, toleranceMs)) return { kind: 'fine' }
   // Asked only now: the reading above heard the track and kept the fit of that same decode, so
@@ -125,16 +145,29 @@ export async function judgeAuto(input: {
   const fit = await fitted()
   if (!fit) return { kind: 'unmeasured' }
   const { grid, heardBpm } = fit
+  // Told by the fit that laid the grid, and not worked out again here.
+  const ownLines = readsOnOwnLines(grid)
   const left = leftForTempo(draft.grid, grid, heardBpm)
   if (left) return left
   const otherTempo = hearsOtherTempo(heardBpm, draft.grid.bpm)
+  // The audit settles each half of the beat on the lines it is given, the program's by default,
+  // and a fit laid across them then reads half a beat off however well it sits. Read against the
+  // fit's own lines, the grid before shows how far off it really was.
+  const judgedBefore = ownLines
+    ? await checkOf(
+        was,
+        gridBeats(grid, durationMs).map((b) => b.ms),
+      )
+    : before
+  if (judgedBefore === null) return { kind: 'unmeasured' }
   return judgeFitted({
     draft,
     ctx,
     was,
     stored,
     grid,
-    before,
+    before: judgedBefore,
+    ownLines,
     otherTempo,
     heardBpm,
     durationMs,
@@ -153,6 +186,8 @@ export async function judgeFitted(input: {
   stored?: number[]
   grid: EditableGrid
   before: GridCheck
+  // The grid reads on its own lines, not on the program's (readsOnOwnLines).
+  ownLines?: boolean
   otherTempo: boolean
   heardBpm: number
   durationMs: number
@@ -168,6 +203,7 @@ export async function judgeFitted(input: {
     stored,
     grid,
     before,
+    ownLines,
     otherTempo,
     heardBpm,
     durationMs,
@@ -213,7 +249,7 @@ export async function judgeFitted(input: {
   }
   // A fit is heard as Surco would write it: rekordbox's stored grid is heard with the fractions of
   // PQT2, which a save sets to zero, so a fit on the stored milliseconds must not borrow them.
-  const fitted = closerMs(await checkOf(beats, undefined, true))
+  const fitted = closerMs(await checkOf(beats, ownLines ? beats : undefined, true))
   if (typeof fitted !== 'number') return fitted
   // «I Believe In Dreams» read as off tempo on the stored beats and on the kicks on the fit,
   // which was those beats with their decimals. Saved, nothing changed, and told as adjusted

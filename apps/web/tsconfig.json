@@ -12,7 +12,10 @@
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
-    "noFallthroughCasesInSwitch": true
+    "noFallthroughCasesInSwitch": true,
+    "paths": {
+      "@surco/grid-engine-impl": ["../desktop/src/shared/gridEngine/basic.ts"]
+    }
   },
   "include": ["src", "scripts", "api", "vite.config.ts"]
 }

@@ -1,5 +1,5 @@
 import { type CueDraft, draftGridChanged } from '../../../shared/cueDraft'
-import { type EditableGrid, sameGrid } from '../../../shared/gridEdit'
+import { type EditableGrid, queuedGridOf, sameGrid } from '../../../shared/gridEdit'
 import type { QueuedCues, TrackCues } from '../../../shared/types'
 import { keptDraftOn } from './cueSession'
 
@@ -27,7 +27,7 @@ export function appliedGrid(
       gridFingerprint: read.gridFingerprint,
       changed: draftGridChanged(kept),
     }
-  const queuedGrid = fresh ? queued.grid : undefined
+  const queuedGrid = fresh ? queuedGridOf(queued) : undefined
   const grid = queuedGrid ?? programGrid
   return {
     kept,

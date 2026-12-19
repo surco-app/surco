@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { basicEngine } from '../../shared/autoCue/basic'
+import { basicGridEngine } from '../../shared/gridEngine/basic'
 import { benchEngines } from './engines'
 
 const DESKTOP = resolve(__dirname, '../../..')
@@ -14,6 +15,14 @@ const ENGINE_SOURCE = `export default {
   dropProposals: () => [{ ms: 1234, sure: true, quietBars: 0 }],
   tasteTrackOf: () => null,
   tuneDropTaste: () => null,
+}
+`
+
+const GRID_SOURCE = `export default {
+  lays: true,
+  measure: () => ({ from: 7 }),
+  laysOnHeard: () => true,
+  wantsMeasure: () => false,
 }
 `
 
@@ -51,6 +60,47 @@ describe('benchEngines', () => {
     expect(brain.dropProposals({ grid: [], phrases: [], words: new Uint16Array(0) }, null)).toEqual(
       [{ ms: 1234, sure: true, quietBars: 0 }],
     )
+  })
+
+  // Each engine lays the grid with its own grid engine, so the bench measures the grid it ships.
+  it('lays the grid with the public grid engine where there is no brain', async () => {
+    const engines = await benchEngines(freshRoot())
+
+    expect(engines[0].grid).toBe(basicGridEngine)
+  })
+
+  it('lays the private grid with brain/grid.ts when it is there', async () => {
+    const root = freshRoot()
+    mkdirSync(join(root, 'brain'))
+    writeFileSync(join(root, 'brain', 'index.ts'), ENGINE_SOURCE)
+    writeFileSync(join(root, 'brain', 'grid.ts'), GRID_SOURCE)
+
+    const engines = await benchEngines(root)
+
+    expect(engines[0].grid).toBe(basicGridEngine)
+    expect(engines[1].grid.lays).toBe(true)
+    expect(
+      engines[1].grid.measure({
+        low: new Float32Array(0),
+        full: new Float32Array(0),
+        sampleRate: 1,
+        hop: 1,
+        fit: { bpm: 120, firstMs: 0, phases: [] },
+      }),
+    ).toEqual({ from: 7 })
+  })
+
+  // A brain checkout from before it had a grid engine still benches its cues, and its grid is
+  // the very one the public engine lays, so the bench measures that grid once for both.
+  it('lays the private grid with the public grid engine while the brain has no grid.ts', async () => {
+    const root = freshRoot()
+    mkdirSync(join(root, 'brain'))
+    writeFileSync(join(root, 'brain', 'index.ts'), ENGINE_SOURCE)
+
+    const engines = await benchEngines(root)
+
+    expect(engines.map((e) => e.name)).toEqual(['basic', 'brain'])
+    expect(engines[1].grid).toBe(basicGridEngine)
   })
 
   // The builds ship the private engine: when it is checked out, the bench must reach it.

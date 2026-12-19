@@ -28,7 +28,15 @@ import {
 } from './cueFlows'
 import { callsFull, type ExistingCue, HOT_KINDS, validWantedSet } from './cueRules'
 import { CUE_SLOTS } from './cueSlots'
-import { gridBeats } from './gridEdit'
+import {
+  autoFitGrid,
+  type EditableGrid,
+  gridBeats,
+  pinGrid,
+  readsOnOwnLines,
+  shiftGrid,
+} from './gridEdit'
+import { fixtureGridEngine } from './gridEngine/fixture'
 import { TRAKTOR_SLOTS } from './traktorContent'
 
 const beats = Array.from({ length: 800 }, (_, i) => i * 500)
@@ -2183,5 +2191,94 @@ describe('relocate', () => {
     expect(back.grid).toEqual(start.grid)
     expect(back.relocated).toBeUndefined()
     expect(run(back, { type: 'redo' }).relocated).toEqual(pieces)
+  })
+})
+
+// The editor reads the grid Cuadrar laid on its own lines that way for as long as that grid is
+// the draft's: through an undo and its redo, and through the DJ's touch-ups, but not once he moves
+// it to another beat.
+describe('the grid Cuadrar laid on its own lines', () => {
+  const phases = Array.from({ length: 40 }, (_, i) => ({ ms: 9000 * (i + 1), firstMs: 0 }))
+  const program = { bpm: 120, anchorMs: 187.5 }
+  const laid = autoFitGrid(
+    program,
+    { bpm: 120, firstMs: 0, phases, engineData: { lays: 1 } },
+    0,
+    gridBeats(program, 400000).map((b) => b.ms),
+    false,
+    null,
+    { engine: fixtureGridEngine, watched: true },
+  )
+  const fitted = () =>
+    run(startDraft([], 'mine', [], program), {
+      type: 'fit-grid',
+      grid: laid,
+      beats: gridBeats(laid, 400000).map((b) => b.ms),
+    })
+
+  it('is the grid the draft holds once fitted', () => {
+    expect(readsOnOwnLines(fitted().grid)).toBe(true)
+  })
+
+  it('comes back with the redo after an undo', () => {
+    const undone = run(fitted(), { type: 'undo' })
+    expect(readsOnOwnLines(undone.grid)).toBe(false)
+    expect(readsOnOwnLines(run(undone, { type: 'redo' }).grid)).toBe(true)
+  })
+
+  it('is no longer the grid once the DJ moves it half a beat, by a step or a drag', () => {
+    const moved = shiftGrid(laid, 250)
+    expect(readsOnOwnLines(run(fitted(), { type: 'set-grid', grid: moved }).grid)).toBe(false)
+    expect(readsOnOwnLines(run(fitted(), { type: 'set-grid', grid: moved, gesture: 1 }).grid)).toBe(
+      false,
+    )
+  })
+
+  // A nudge keeps the lines it was read on, so the reading stays with them.
+  it('stays read on its own lines through a nudge, by a step or a drag', () => {
+    const moved = shiftGrid(laid, 5)
+    expect(readsOnOwnLines(run(fitted(), { type: 'set-grid', grid: moved }).grid)).toBe(true)
+    expect(readsOnOwnLines(run(fitted(), { type: 'set-grid', grid: moved, gesture: 1 }).grid)).toBe(
+      true,
+    )
+  })
+
+  // A drag is measured from where it began, so small steps never add up to another beat.
+  it('is no longer the grid once a drag takes it half a beat in small steps', () => {
+    let draft = fitted()
+    for (let ms = 10; ms <= 250; ms += 10)
+      draft = run(draft, { type: 'set-grid', grid: shiftGrid(laid, ms), gesture: 1 })
+    expect(readsOnOwnLines(draft.grid)).toBe(false)
+  })
+
+  // The flag rides with the save into the program's queue, where the grid waits as data, so it
+  // comes back from there read on its own lines too.
+  it('is saved with the flag that reads it on its own lines, and a grid moved off them with none', () => {
+    expect(gridRequestOf(fitted())).toMatchObject({ grid: laid, ownLines: true })
+    const moved = run(fitted(), { type: 'set-grid', grid: shiftGrid(laid, 250) })
+    expect(gridRequestOf(moved).grid).toEqual(shiftGrid(laid, 250))
+    expect(gridRequestOf(moved)).not.toHaveProperty('ownLines')
+  })
+
+  // With zones, once two points are pinned in a zone, the next G pins an anchor at the nearer one
+  // and bends the grid on from it onto the new point. The lines stay within a quarter beat of where
+  // they were read, so the reading stays.
+  it('stays read on its own lines through G pinning an anchor with zones', () => {
+    const pins = [10000, 20002, 30001]
+    const steps: EditableGrid[] = []
+    for (const [i, ms] of pins.entries()) {
+      const next = pinGrid(steps[i - 1] ?? laid, pins.slice(0, i), ms, true)
+      if (!next) throw new Error(`G pins ${ms}`)
+      steps.push(next)
+    }
+    expect(steps[2].zones).toHaveLength((laid.zones?.length ?? 0) + 1)
+    const pinned = steps.reduce((draft, grid) => run(draft, { type: 'set-grid', grid }), fitted())
+    expect(readsOnOwnLines(pinned.grid)).toBe(true)
+  })
+
+  it('stays read on its own lines through a second nudge after the first', () => {
+    const once = run(fitted(), { type: 'set-grid', grid: shiftGrid(laid, 5) })
+    const twice = run(once, { type: 'set-grid', grid: shiftGrid(laid, 10) })
+    expect(readsOnOwnLines(twice.grid)).toBe(true)
   })
 })

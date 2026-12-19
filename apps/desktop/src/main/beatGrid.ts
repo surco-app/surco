@@ -1,5 +1,11 @@
 import { AUDIT_STEP_BEATS, type GridAudit } from '../shared/gridAudit'
 import { START_SLACK_MS } from '../shared/gridEdit'
+import {
+  type GridEngine,
+  type GridEngineData,
+  type GridMeasureInput,
+  gridEngine,
+} from '../shared/gridEngine'
 import type { GridSignals } from '../shared/gridSure'
 import { settleHalves } from '../shared/halfBeat'
 import { detectBpm } from './tempo'
@@ -58,6 +64,9 @@ export interface BeatGridFit {
   phases?: { ms: number; firstMs: number }[]
   fine?: { ms: number; firstMs: number }[]
   detector?: number
+  // What the engine the app is built with read from the audio. A fit kept before it read anything
+  // has none, and is read as it always was.
+  engineData?: GridEngineData
 }
 
 function energy(pcm: Float32Array, hop = HOP): Float32Array {
@@ -217,20 +226,44 @@ function bandsOf(pcm: Float32Array, sampleRate: number, hop: number): Bands {
   }
 }
 
-export function fitBeatGrid(pcm: Float32Array, sampleRate: number): BeatGridFit | null {
+// The engine is a module of its own, out of the public tests' reach. One that fails reads nothing,
+// and the track keeps the fit the public detector heard instead of going unmeasured.
+function measured(engine: GridEngine, input: GridMeasureInput): GridEngineData | undefined {
+  try {
+    return engine.measure(input)
+  } catch {
+    return undefined
+  }
+}
+
+export function fitBeatGrid(
+  pcm: Float32Array,
+  sampleRate: number,
+  engine: GridEngine = gridEngine,
+): BeatGridFit | null {
   const coarse = detectBpm(pcm.subarray(0, sampleRate * COARSE_SECONDS), sampleRate)
   if (!coarse) return null
   const { bpm } = coarse
   const periodFrames = (60 * sampleRate) / HOP / bpm
   const bands = bandsOf(pcm, sampleRate, HOP)
   const periodMs = 60000 / bpm
-  return {
+  const fit = {
     bpm,
     firstMs: steepestRise(bands, periodFrames) * periodMs,
     phases: phasesOf(bands, periodFrames, periodMs, sampleRate),
     fine: finePhasesOf(pcm, bpm, sampleRate),
     detector: GRID_DETECTOR,
   }
+  const engineData = measured(engine, {
+    low: bands.low,
+    full: bands.full,
+    sampleRate,
+    hop: HOP,
+    fit: { bpm, firstMs: fit.firstMs, phases: fit.phases },
+  })
+  // No key at all when the engine reads nothing: the cache compares fits, and the basic engine
+  // has to keep exactly the fit this detector always kept.
+  return engineData === undefined ? fit : { ...fit, engineData }
 }
 
 function finePhasesOf(

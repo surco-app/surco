@@ -2,7 +2,7 @@ import type { OtherAudioFormat, OtherAudioShift } from '../shared/analysisShift'
 import type { DropInput } from '../shared/autoCue'
 import type { WantedCue } from '../shared/cueRules'
 import type { GridAudit, GridAuditPriority } from '../shared/gridAudit'
-import type { GridFit } from '../shared/gridEdit'
+import type { GridFit, GridFitPriority } from '../shared/gridEdit'
 import type { AudioLengths } from '../shared/otherAudio'
 import type { FineWave, LiveCues, SurcoGrid, TrackCues } from '../shared/types'
 import type { AnalysisShiftPriority } from './analysisShiftMeasure'
@@ -39,7 +39,7 @@ export interface CueReader {
   // timeline: the shift the fine wave is drawn with, so a deck sounds where the wave shows.
   deckLead(contentId: string): Promise<number>
   surcoGrid(contentId: string, priority?: 'high' | 'low'): Promise<SurcoGrid | null>
-  gridFit(contentId: string, priority: 'high' | 'low'): Promise<GridFit | null>
+  gridFit(contentId: string, priority: GridFitPriority): Promise<GridFit | null>
   // asWritten: the beats are a grid Surco would save, heard as the save leaves them.
   gridAudit(
     contentId: string,
