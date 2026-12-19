@@ -22,6 +22,7 @@ import { forgetAutoSavedGrid } from '../lib/autoSavedGrid'
 import { cueDraftKey, keepDraft, resetCueSession } from '../lib/cueSession'
 import { SettingsProvider } from '../lib/settingsContext'
 import { installApi } from '../test/api'
+import { findInNotice } from '../test/gridReviewNotice'
 import { CuesSection } from './CuesSection'
 
 const KEPT: CueFlow[] = [MY_FLOW]
@@ -486,7 +487,7 @@ describe('the editor on a track analysed on another audio altogether', () => {
     const { analysisShift } = setup({ read: COARSE, measure: UNSURE })
     await ready()
     await waitFor(() => expect(analysisShift).toHaveBeenCalledWith('103'))
-    expect(await screen.findByTestId('grid-review-line')).toHaveTextContent(
+    expect(await findInNotice('grid-review-line')).toHaveTextContent(
       'Analyse it again in rekordbox',
     )
     await new Promise((r) => setTimeout(r, 30))
@@ -498,7 +499,7 @@ describe('the editor on a track analysed on another audio altogether', () => {
     const { analysisShift } = setup({ read: COARSE, measure: { ...SURE, relocatable: false } })
     await ready()
     await waitFor(() => expect(analysisShift).toHaveBeenCalledWith('103'))
-    expect(await screen.findByTestId('grid-review-line')).toHaveTextContent(
+    expect(await findInNotice('grid-review-line')).toHaveTextContent(
       'Analyse it again in rekordbox',
     )
     await new Promise((r) => setTimeout(r, 30))
@@ -508,7 +509,7 @@ describe('the editor on a track analysed on another audio altogether', () => {
   it('keeps the notice of today while the measure is on its way', async () => {
     setup({ read: COARSE, measure: new Promise(() => {}) })
     await ready()
-    expect(await screen.findByTestId('grid-review-line')).toHaveTextContent(
+    expect(await findInNotice('grid-review-line')).toHaveTextContent(
       'Analyse it again in rekordbox',
     )
     expect(screen.queryByTestId('cues-analysis-shift-notice')).toBeNull()
@@ -597,7 +598,7 @@ describe('the editor on a track analysed on another audio altogether', () => {
     }
     setup({ read: COARSE, entries: [saved] })
     await ready()
-    expect(await screen.findByTestId('grid-review-back')).toBeInTheDocument()
+    expect(await findInNotice('grid-review-back')).toBeInTheDocument()
     await new Promise((r) => setTimeout(r, 30))
     expect(screen.queryByTestId('cues-analysis-shift-notice')).toBeNull()
   })

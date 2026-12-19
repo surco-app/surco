@@ -3,6 +3,7 @@ import { CircleAlert, CircleCheck } from 'lucide-react'
 import type React from 'react'
 import { useTranslation } from 'react-i18next'
 import type { GridAside, GridReviewEntry } from '../../../shared/gridReview'
+import { Glyph } from './GridFitControl'
 import { pillShape } from './ReplacedPill'
 import { Tooltip } from './Tooltip'
 
@@ -23,18 +24,26 @@ function asideFigure(reason: GridAside, tr: TFunction): string | null {
   return reason.kind === 'tempo' ? tr('editor.cues.gridReview.tempo') : null
 }
 
+export const pillFigure = (state: GridReviewEntry['state'], tr: TFunction): string | null =>
+  state.kind === 'adjusted' ? figures(state.beforeMs, state.afterMs) : asideFigure(state.reason, tr)
+
 // The list's rows are 16 px lines, so the pill keeps to that height wherever it is drawn.
 // `mark`: on a row, a pill whose words push the chips out in every language is its mark alone,
 // named by this sentence.
 // `said`: in a notice, what its line says, for the pill to carry when the line is out of sight.
+// `bare`: its mark alone, where whoever holds it names it (the folded editor's header).
 export function GridReviewPill({
   state,
   mark,
   said,
+  bare,
+  testid = 'grid-review-pill',
 }: {
   state: GridReviewEntry['state']
   mark?: string
   said?: { label: string; hidden: () => boolean }
+  bare?: boolean
+  testid?: string
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const good = state.kind === 'adjusted'
@@ -45,7 +54,7 @@ export function GridReviewPill({
   )
     return (
       <span
-        data-testid="grid-review-pill"
+        data-testid={testid}
         data-state={state.kind}
         role="img"
         aria-label={mark}
@@ -55,23 +64,28 @@ export function GridReviewPill({
         <Tooltip label={mark} align="end" scope="dot" />
       </span>
     )
-  const figure =
-    state.kind === 'adjusted'
-      ? figures(state.beforeMs, state.afterMs)
-      : asideFigure(state.reason, tr)
+  const figure = pillFigure(state, tr)
+  // Bare, another audio takes the mark Cuadrar shows for it, or it would read as a grid a few
+  // ms off.
+  const elsewhere =
+    bare &&
+    state.kind === 'aside' &&
+    (state.reason.kind === 'otherAudio' || state.reason.kind === 'shiftedAudio')
   const drawn = (
     <>
       {good ? (
         <CircleCheck className="h-3 w-3" aria-hidden="true" />
+      ) : elsewhere ? (
+        <Glyph icon="other" />
       ) : (
         <CircleAlert className="h-3 w-3" aria-hidden="true" />
       )}
-      {figure}
+      {!bare && figure}
     </>
   )
   return said ? (
     <span
-      data-testid="grid-review-pill"
+      data-testid={testid}
       data-state={state.kind}
       role="img"
       aria-label={[figure, said.label].filter(Boolean).join(' · ')}
@@ -82,8 +96,9 @@ export function GridReviewPill({
     </span>
   ) : (
     <span
-      data-testid="grid-review-pill"
+      data-testid={testid}
       data-state={state.kind}
+      data-bare={bare || undefined}
       className={`${pillShape(good)} leading-3`}
     >
       {drawn}

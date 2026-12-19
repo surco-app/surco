@@ -236,7 +236,8 @@ import { CueWaveDetail, CueZoom } from './CueWaveDetail'
 import { flowOption } from './FlowRow'
 import { AUTO_BOX, FLOW_LINE, FLOW_PICKER_ROOM, flowPair, flowPickerWhole } from './flowPickerRoom'
 import { GridFitControl } from './GridFitControl'
-import { GridReviewNotice } from './GridReviewNotice'
+import { GridReviewBadge } from './GridReviewBadge'
+import { GridReviewNotice, type GridReviewProps } from './GridReviewNotice'
 import { ReplacedNotice, ReplacedPill, ReplacedReason } from './ReplacedPill'
 import { ReviewedButton } from './ReplacedReview'
 import { SectionBody } from './SectionBody'
@@ -773,6 +774,7 @@ function Editing({
   onDiscard,
   onRestore,
   headerSlot,
+  asideSlot,
   saveEcho,
   provisional,
   ownWords,
@@ -806,6 +808,8 @@ function Editing({
   onDiscard: () => void
   onRestore: () => void
   headerSlot: HTMLElement | null
+  // Beside the folded header's title: where the folded editor tells what To review holds.
+  asideSlot: HTMLElement | null
   saveEcho: ReturnType<typeof useCueSaveEcho>
   provisional?: SurcoGrid
   // Surco's own overview of the file, for a track whose program analysed another audio.
@@ -2679,43 +2683,42 @@ function Editing({
     />
   )
   // The notice goes with its entry, so the editor takes the focus back while it still can.
-  const gridNotice = shiftNotice ? (
-    shiftNotice
-  ) : coarse ? (
-    <GridReviewNotice
-      entry={{ contentId: cue.contentId, at: 0, state: OTHER_AUDIO_ASIDE }}
-      busy={saving}
-      notBack={gridNotBack}
-      canGoBack={otherAudioBack !== undefined}
-      onBack={() => {
-        focusEditor()
-        void putReviewedGridBack()
-      }}
-      onDone={() => {}}
-    />
-  ) : (
-    gridReview && (
-      <GridReviewNotice
-        entry={gridReview}
-        busy={saving}
-        notBack={gridNotBack}
-        onBack={() => {
-          focusEditor()
-          void putReviewedGridBack()
-        }}
-        onDone={() => {
-          focusEditor()
-          reviewGrid(queryClient, gridReview, read.gridFingerprint).catch((error) =>
-            window.api.logError(String(error)),
-          )
-          // The DJ has looked at the track, so what Surco had to say of its conversion is
-          // answered with it, as the Reviewed of that notice answers this one.
-          if (replaced)
-            review(replaced.newPath).catch((error) => window.api.logError(String(error)))
-        }}
-      />
-    )
-  )
+  const reviewNotice: GridReviewProps | null = shiftNotice
+    ? null
+    : coarse
+      ? {
+          entry: { contentId: cue.contentId, at: 0, state: OTHER_AUDIO_ASIDE },
+          busy: saving,
+          notBack: gridNotBack,
+          canGoBack: otherAudioBack !== undefined,
+          onBack: () => {
+            focusEditor()
+            void putReviewedGridBack()
+          },
+          onDone: () => {},
+        }
+      : gridReview
+        ? {
+            entry: gridReview,
+            busy: saving,
+            notBack: gridNotBack,
+            onBack: () => {
+              focusEditor()
+              void putReviewedGridBack()
+            },
+            onDone: () => {
+              focusEditor()
+              reviewGrid(queryClient, gridReview, read.gridFingerprint).catch((error) =>
+                window.api.logError(String(error)),
+              )
+              // The DJ has looked at the track, so what Surco had to say of its conversion is
+              // answered with it, as the Reviewed of that notice answers this one.
+              if (replaced)
+                review(replaced.newPath).catch((error) => window.api.logError(String(error)))
+            },
+          }
+        : null
+  const gridNotice = shiftNotice || (reviewNotice && <GridReviewNotice {...reviewNotice} />)
   const copy = copyOf(cue.contentId)
   const savesInAll = (contentId: string) =>
     savable(contentId) &&
@@ -3700,7 +3703,7 @@ function Editing({
       ) : (
         <>
           <div data-testid="cues-bars-layer" {...handoff}>
-            {gridNotice && <div className="mb-2">{gridNotice}</div>}
+            {shiftNotice && <div className="mb-2">{shiftNotice}</div>}
             {offGridBar}
           </div>
           {/* The skeleton already draws this surface and its divider, so on arrival they stay
@@ -3725,6 +3728,13 @@ function Editing({
         </>
       )}
       {!maximized && headerSlot && createPortal(flowControl, headerSlot)}
+      {!maximized &&
+        asideSlot &&
+        reviewNotice &&
+        createPortal(
+          <GridReviewBadge key={cue.contentId} {...reviewNotice} onGone={focusEditor} />,
+          asideSlot,
+        )}
       {menu !== null && (
         <div
           ref={menuRef}
@@ -4332,6 +4342,7 @@ export function CuesSection({
     pauseSound()
   }, [maximized, pauseSound])
   const [headerSlot, setHeaderSlot] = useState<HTMLSpanElement | null>(null)
+  const [asideSlot, setAsideSlot] = useState<HTMLSpanElement | null>(null)
   const moveHead = (ms: number) => {
     follow(ms)
     audition.seek(ms)
@@ -4439,6 +4450,7 @@ export function CuesSection({
         onSaved={onSaved}
         onRestore={() => setMaximized(null)}
         headerSlot={headerSlot}
+        asideSlot={asideSlot}
         saveEcho={saveEcho}
         handoff={handoff}
         saveRefused={refusedHere?.standing ?? false}
@@ -4499,6 +4511,7 @@ export function CuesSection({
                   : undefined
             }
             statusAction={<span ref={setHeaderSlot} className="flex min-w-0 items-center" />}
+            titleAside={<span ref={setAsideSlot} className="flex min-w-0 flex-1 items-center" />}
           />
         </div>
       )}

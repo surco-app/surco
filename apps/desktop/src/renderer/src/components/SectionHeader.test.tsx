@@ -132,6 +132,31 @@ describe('SectionHeader folded row', () => {
     expect(onToggle).toHaveBeenCalledTimes(1)
   })
 
+  // The folded cue editor's notice is a pill beside the title. Its place is there on every
+  // track, with or without a notice, so nothing moves when one comes or goes: a box the width of
+  // the pill's mark after the title, which takes the title's line where the state control went
+  // under it and nothing of it where the control shares the line.
+  it('keeps a place for a pill after the title, on the title’s line', () => {
+    header({
+      statusAction: <span data-testid="state">a long flow name</span>,
+      titleAside: <span data-testid="aside">pill</span>,
+    })
+    const lead = screen.getByTestId('section-header-lead')
+    const aside = screen.getByTestId('section-title-aside')
+    expect(aside.parentElement).toBe(lead)
+    expect(aside.previousElementSibling).toBe(screen.getByRole('heading', { level: 3 }))
+    expect(aside.nextElementSibling).toBe(screen.getByTestId('section-header-status'))
+    expect(aside).toContainElement(screen.getByTestId('aside'))
+    expect(aside).toHaveClass('min-w-7', 'basis-7', 'grow', 'shrink-0')
+    expect(screen.getByRole('heading', { level: 3 })).not.toContainElement(aside)
+    expect(screen.getByTestId('section-header-status')).toHaveClass('grow-[999]')
+  })
+
+  it('keeps no place for a pill in a header that has none', () => {
+    header({ statusAction: <span data-testid="state">a long flow name</span> })
+    expect(screen.queryByTestId('section-title-aside')).toBeNull()
+  })
+
   it('says whether a section is maximized by its name alone, not also as a pressed state', () => {
     header({ maximizable: true, sectionId: 'cues' })
     expect(screen.getByTestId('section-maximize')).not.toHaveAttribute('aria-pressed')

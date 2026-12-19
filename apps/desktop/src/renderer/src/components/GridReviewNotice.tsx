@@ -6,17 +6,7 @@ import { gridAsideReason } from '../lib/gridAsideReason'
 import { ACTION } from './GridBatchBlock'
 import { GridReviewPill } from './GridReviewPill'
 
-// What Surco did to this track's grid with nobody watching, on the track itself: the pill
-// with what it measured, one line, and the actions as words. One line tall in both editors,
-// so it shares the full editor's notices row without moving the wave.
-export function GridReviewNotice({
-  entry,
-  busy,
-  notBack,
-  canGoBack,
-  onBack,
-  onDone,
-}: {
+export type GridReviewProps = {
   entry: Pick<GridReviewEntry, 'contentId' | 'at' | 'state'>
   busy: boolean
   notBack: boolean
@@ -24,7 +14,13 @@ export function GridReviewNotice({
   canGoBack?: boolean
   onBack: () => void
   onDone: () => void
-}): React.JSX.Element {
+}
+
+// What the notice says and offers, the same in its row and in the folded editor's pill.
+export function useGridReviewWords({
+  entry,
+  canGoBack,
+}: Pick<GridReviewProps, 'entry' | 'canGoBack'>) {
   const { t: tr, i18n } = useTranslation()
   const { state } = entry
   const adjusted = state.kind === 'adjusted'
@@ -45,12 +41,40 @@ export function GridReviewNotice({
     state.kind === 'adjusted'
       ? [date, ...stretches].join(' · ')
       : gridAsideReason(tr, i18n.language, entry.contentId, state.reason)
+  const named = adjusted ? tr('editor.cues.gridReview.adjusted', { date }) : line
+  return {
+    adjusted,
+    reviewable,
+    line,
+    named,
+    // The whole of what Surco says, for where the line itself is not on screen.
+    whole: adjusted ? [named, ...stretches].join(' · ') : line,
+    notBackLine: tr('editor.cues.gridBatch.notBack', { count: 1 }),
+    goesBack: adjusted || !!canGoBack,
+    backLabel: tr('editor.cues.gridReview.back'),
+    doneLabel: tr('editor.cues.replaced.reviewed'),
+  }
+}
+
+// What Surco did to this track's grid with nobody watching, on the track itself: the pill
+// with what it measured, one line, and the actions as words. One line tall, so it shares the
+// full editor's notices row without moving the wave; the folded editor shows it as a pill in
+// its header instead (GridReviewBadge).
+export function GridReviewNotice({
+  entry,
+  busy,
+  notBack,
+  canGoBack,
+  onBack,
+  onDone,
+}: GridReviewProps): React.JSX.Element {
+  const { state } = entry
+  const { adjusted, reviewable, line, named, whole, notBackLine, goesBack, backLabel, doneLabel } =
+    useGridReviewWords({ entry, canGoBack })
   // The line is the only thing the DJ can act on for another audio, so it is never cut: where
   // pill and line do not fit side by side the line goes under the pill, whole. The width is the
   // panel's, so the notice keeps one height on a track whatever happens there.
   const wraps = !reviewable
-  const named = adjusted ? tr('editor.cues.gridReview.adjusted', { date }) : line
-  const notBackLine = tr('editor.cues.gridBatch.notBack', { count: 1 })
   // Everywhere else the line is whole or out of sight, never cut («Cuadr…» at a 1,080 px window
   // with the results open): in a box one line tall it follows an empty first item, so a line
   // wider than the box goes to a second line, clipped, and the pill carries its words. Nothing
@@ -59,7 +83,7 @@ export function GridReviewNotice({
   const said = wraps
     ? undefined
     : {
-        label: notBack ? notBackLine : adjusted ? [named, ...stretches].join(' · ') : line,
+        label: notBack ? notBackLine : whole,
         hidden: () => {
           const room = roomRef.current
           return !!room && room.scrollHeight > room.clientHeight
@@ -102,7 +126,7 @@ export function GridReviewNotice({
           {text}
         </span>
       )}
-      {(adjusted || canGoBack) && (
+      {goesBack && (
         <button
           type="button"
           data-testid="grid-review-back"
@@ -110,7 +134,7 @@ export function GridReviewNotice({
           onClick={onBack}
           className={ACTION}
         >
-          {tr('editor.cues.gridReview.back')}
+          {backLabel}
         </button>
       )}
       {reviewable && (
@@ -121,7 +145,7 @@ export function GridReviewNotice({
           onClick={onDone}
           className={ACTION}
         >
-          {tr('editor.cues.replaced.reviewed')}
+          {doneLabel}
         </button>
       )}
     </div>

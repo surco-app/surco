@@ -94,7 +94,7 @@ function useAnnounced(view: GridResultView, answered: number): string {
   return said
 }
 
-function Glyph({
+export function Glyph({
   icon,
   testid,
   className = '',

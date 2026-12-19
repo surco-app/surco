@@ -52,6 +52,11 @@ interface SectionHeaderProps {
   // controls along under the pointer. Its words ride the title's tooltip.
   titleMark?: React.ReactNode
   titleMarkLabel?: string
+  // A pill that comes and goes beside the title (the folded cue editor's notice). Its place is
+  // kept on every track, the width of the pill's mark, so neither its coming nor its going moves
+  // the section's controls or what is under them. It takes the rest of the title's line where
+  // the state control went under the title, and none of it where they share the line.
+  titleAside?: React.ReactNode
   // Why a section is off, for the ones that stay in place without anything to show. The
   // button stays focusable, so the reason is reachable by keyboard and read as its
   // description instead of taking a line of visible text on every folded header.
@@ -87,6 +92,7 @@ export function SectionHeader({
   statusAction,
   titleMark,
   titleMarkLabel,
+  titleAside,
   disabledReason,
 }: SectionHeaderProps): React.JSX.Element {
   const { t: tr } = useTranslation()
@@ -255,10 +261,18 @@ export function SectionHeader({
               {!statusAction && summaryNode}
             </button>
           </h3>
+          {titleAside !== undefined && (
+            <div
+              data-testid="section-title-aside"
+              className="flex min-h-6 min-w-7 shrink-0 grow basis-7 items-center"
+            >
+              {titleAside}
+            </div>
+          )}
           {statusAction && (
             <div
               data-testid="section-header-status"
-              className="flex min-w-0 grow flex-nowrap items-center"
+              className={`flex min-w-0 flex-nowrap items-center ${titleAside === undefined ? 'grow' : 'grow-[999]'}`}
             >
               {statusAction}
               {/* The rest of the row still folds the section for a pointer, as the one button
