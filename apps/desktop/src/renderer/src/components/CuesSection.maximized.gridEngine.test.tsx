@@ -1,0 +1,216 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Api } from '../../../preload/api'
+import { CALLS_ONLY, type CueFlow, MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
+import type { GridFit } from '../../../shared/gridEdit'
+import type { TrackCues } from '../../../shared/types'
+import { resetEditorSections } from '../hooks/useEditorSections'
+import '../i18n'
+import { resetCueSession } from '../lib/cueSession'
+import { SettingsProvider } from '../lib/settingsContext'
+import { takeShortcutUndo } from '../lib/shortcutUndo'
+import { installApi } from '../test/api'
+import { auditHeard } from '../test/heardGrid'
+import { CuesSection } from './CuesSection'
+
+// The whole file runs with an engine that has an opinion. Full screen with the engine the app
+// is built with by default is in CuesSection.maximized.test.tsx, untouched.
+vi.mock('../../../shared/gridEngine', async () => {
+  const { fixtureGridEngine } = await import('../../../shared/gridEngine/fixture')
+  return { gridEngine: fixtureGridEngine }
+})
+
+const KEPT: CueFlow[] = [MY_FLOW, ONE_AT_32, CALLS_ONLY]
+const GRID = Array.from({ length: 800 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 }))
+const READ: TrackCues = {
+  contentId: '103',
+  analysed: true,
+  grid: GRID,
+  strong: [],
+  phrases: [],
+  cues: [],
+  wave: null,
+  durationMs: 400000,
+  fingerprint: 'f0',
+  gridFingerprint: '',
+}
+const TRACK = { title: 'Pray', artist: 'Gowan', bpm: '120', key: '6A' }
+// The beat heard 3/8 of a beat past the program's lines at 120 BPM: nearer their offbeat.
+const PHASES = Array.from({ length: 40 }, (_, i) => ({ ms: 9000 * (i + 1), firstMs: 187.5 }))
+const KEPT_FIT: GridFit = { bpm: 120, firstMs: 187.5, phases: PHASES }
+const LAYS: GridFit = { ...KEPT_FIT, engineData: { lays: 1 } }
+
+afterEach(() => {
+  cleanup()
+  takeShortcutUndo()
+  resetEditorSections()
+  resetCueSession()
+  vi.unstubAllGlobals()
+})
+
+beforeEach(() => {
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+    left: 0,
+    top: 0,
+    width: 400,
+    height: 80,
+    right: 400,
+    bottom: 80,
+    x: 0,
+    y: 0,
+    toJSON: () => ({}),
+  })
+})
+
+function setup(gridFit: Api['cues']['gridFit']) {
+  installApi({
+    cues: {
+      trackCues: vi.fn<Api['cues']['trackCues']>(async () => READ),
+      queued: vi.fn<Api['cues']['queued']>(async () => null),
+      waveDetail: vi.fn<Api['cues']['waveDetail']>(async () => null),
+      gridAudit: vi.fn<Api['cues']['gridAudit']>(async (id, beats) => {
+        const fit = await gridFit(id)
+        return fit ? auditHeard(fit, beats) : null
+      }),
+      gridFit,
+    },
+  })
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={client}>
+      <SettingsProvider settings={{ cueFlows: KEPT, activeCueFlow: 'mine' }}>
+        <CuesSection
+          cue={{ contentId: '103', path: '/m/g.wav', label: 'Gowan' }}
+          open
+          onToggle={vi.fn()}
+          track={TRACK}
+        />
+      </SettingsProvider>
+    </QueryClientProvider>,
+  )
+}
+
+const ready = () => waitFor(() => expect(screen.getByTestId('cue-wave')).toBeInTheDocument())
+const maximize = async () => {
+  await ready()
+  fireEvent.click(screen.getByTestId('section-maximize'))
+  await waitFor(() =>
+    expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'true'),
+  )
+}
+const editor = () => screen.getByTestId('cues-editor')
+const key = (k: string, mods: Record<string, boolean> = {}) =>
+  fireEvent.keyDown(document.activeElement ?? editor(), { key: k, ...mods })
+const bars = () => screen.getAllByTestId('cue-detail-bar').map((b) => Number(b.dataset.ms))
+const askedEngine = (gridFit: ReturnType<typeof vi.fn<Api['cues']['gridFit']>>) =>
+  gridFit.mock.calls.filter(([, priority]) => priority === 'engine').length
+
+describe('full screen Cuadrar with a grid engine that lays on the beat it hears', () => {
+  // The grid Cuadrar laid on the beat the engine hears sits across the program's lines. The
+  // magnet read on those lines would take that beat for the offbeat and pull a nudged line half
+  // a beat away from it.
+  it('keeps the magnet on the beat the engine laid the grid on, and ⌘Z takes it all back', async () => {
+    const gridFit = vi.fn<Api['cues']['gridFit']>(async () => LAYS)
+    setup(gridFit)
+    await maximize()
+    await waitFor(() => expect(screen.getByTestId('cues-grid-magnet')).toBeEnabled())
+    key('m')
+    fireEvent.click(screen.getByTestId('cues-grid-auto'))
+    await waitFor(() => expect(bars()[0] % 500).toBeCloseTo(187.5, 3))
+    fireEvent.mouseDown(screen.getByTestId('cue-detail'), { button: 0, clientX: 100, altKey: true })
+    fireEvent.mouseMove(window, { clientX: 110 })
+    expect(screen.getByTestId('cue-detail-grid-delta')).toHaveAttribute('data-snapped', 'true')
+    fireEvent.mouseUp(window)
+    expect(bars()[0] % 500).toBeCloseTo(187.5, 3)
+    key('z', { metaKey: true })
+    key('z', { metaKey: true })
+    expect(bars().every((ms) => ms % 2000 === 0)).toBe(true)
+    expect(askedEngine(gridFit)).toBe(0)
+  })
+
+  it('keeps the magnet on that beat when Cuadrar laid the grid folded and the DJ opens full screen', async () => {
+    const gridFit = vi.fn<Api['cues']['gridFit']>(async () => LAYS)
+    setup(gridFit)
+    await ready()
+    await waitFor(() =>
+      expect(screen.getByTestId('cues-fit-grid')).toHaveAttribute('data-needs-fix', 'true'),
+    )
+    key('m')
+    fireEvent.click(screen.getByTestId('cues-fit-grid'))
+    await maximize()
+    await waitFor(() => expect(bars()[0] % 500).toBeCloseTo(187.5, 3))
+    await waitFor(() => expect(screen.getByTestId('cues-grid-magnet')).toBeEnabled())
+    fireEvent.mouseDown(screen.getByTestId('cue-detail'), { button: 0, clientX: 100, altKey: true })
+    fireEvent.mouseMove(window, { clientX: 110 })
+    fireEvent.mouseUp(window)
+    expect(bars()[0] % 500).toBeCloseTo(187.5, 3)
+    expect(askedEngine(gridFit)).toBe(0)
+  })
+
+  it('hears the track again for the data its kept fit lacks when Cuadrar is pressed in full screen', async () => {
+    const gridFit = vi.fn<Api['cues']['gridFit']>(async (_id, priority) =>
+      priority === 'engine' ? LAYS : KEPT_FIT,
+    )
+    setup(gridFit)
+    await maximize()
+    await waitFor(() => expect(screen.getByTestId('cues-grid-auto')).toBeEnabled())
+    key('m')
+    fireEvent.click(screen.getByTestId('cues-grid-auto'))
+    await waitFor(() => expect(bars()[0] % 500).toBeCloseTo(187.5, 3))
+    expect(askedEngine(gridFit)).toBe(1)
+  })
+
+  describe('while Cuadrar hears the track again for the engine', () => {
+    const hearing = () => {
+      let heard: () => void = () => {}
+      const gridFit = vi.fn<Api['cues']['gridFit']>((_id, priority) =>
+        priority === 'engine'
+          ? new Promise((resolve) => {
+              heard = () => resolve(LAYS)
+            })
+          : Promise.resolve(KEPT_FIT),
+      )
+      setup(gridFit)
+      return { gridFit, heard: () => heard() }
+    }
+
+    it('keeps the grid the DJ moved meanwhile', async () => {
+      const { gridFit, heard } = hearing()
+      await maximize()
+      await waitFor(() => expect(screen.getByTestId('cues-grid-auto')).toBeEnabled())
+      key('m')
+      fireEvent.click(screen.getByTestId('cues-grid-auto'))
+      await waitFor(() => expect(askedEngine(gridFit)).toBe(1))
+      key('ArrowRight', { altKey: true })
+      expect(bars()[0] % 500).toBe(5)
+      heard()
+      await new Promise((r) => setTimeout(r, 300))
+      expect(bars()[0] % 500).toBe(5)
+      expect(askedEngine(gridFit)).toBe(1)
+    })
+
+    // Opening full screen mounts the editor anew, which drops the press as any other step of the
+    // DJ's would. What was heard stays, so the next press squares at once with no hearing.
+    it('lays nothing when the DJ opened full screen meanwhile, and the next press squares with what was heard', async () => {
+      const { gridFit, heard } = hearing()
+      await ready()
+      await waitFor(() =>
+        expect(screen.getByTestId('cues-fit-grid')).toHaveAttribute('data-needs-fix', 'true'),
+      )
+      key('m')
+      fireEvent.click(screen.getByTestId('cues-fit-grid'))
+      await waitFor(() => expect(askedEngine(gridFit)).toBe(1))
+      await maximize()
+      heard()
+      await new Promise((r) => setTimeout(r, 300))
+      expect(bars()[0] % 500).toBe(0)
+      await waitFor(() => expect(screen.getByTestId('cues-grid-auto')).toBeEnabled())
+      fireEvent.click(screen.getByTestId('cues-grid-auto'))
+      await waitFor(() => expect(bars()[0] % 500).toBeCloseTo(187.5, 3))
+      expect(askedEngine(gridFit)).toBe(1)
+    })
+  })
+})

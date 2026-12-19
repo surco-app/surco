@@ -60,12 +60,16 @@ import {
   type EditableGrid,
   editAt,
   editableGridOf,
+  type GridFit,
   gridBeats,
+  gridLayingOf,
   pinGrid,
+  readsOnOwnLines,
   sameGrid,
   shiftGrid,
   zoneAt,
 } from '../../../shared/gridEdit'
+import { gridEngine } from '../../../shared/gridEngine'
 import {
   audioReviewedIn,
   type GridReviewEntry,
@@ -985,13 +989,17 @@ function Editing({
   )
   const fitPending = gridOff === null && (fitting || (auditing && gridFit === null))
   const measuringFit = gridOff === null && gridFit === null && !noKicks
+  // The readings settle each half of the beat on the program's lines, except on a grid the grid
+  // engine laid across them: read on the program's lines it sits half a beat off, so it is read
+  // on its own, as the decision that laid it did.
+  const judgedBeats = readsOnOwnLines(state.grid) ? ctx.beats : programBeats
   const gridCheck = useMemo(
-    () => (audit ? checkOfAudit(audit, programBeats, shiftMs) : null),
-    [audit, programBeats, shiftMs],
+    () => (audit ? checkOfAudit(audit, judgedBeats, shiftMs) : null),
+    [audit, judgedBeats, shiftMs],
   )
   const offsetsAt = (ms: number) => {
-    const here = audit && auditNear(audit, programBeats, ms)
-    const end = audit && auditNear(audit, programBeats, read.durationMs)
+    const here = audit && auditNear(audit, judgedBeats, ms)
+    const end = audit && auditNear(audit, judgedBeats, read.durationMs)
     return here && end ? { hereMs: here.gridMs + shiftMs, endMs: end.gridMs + shiftMs } : null
   }
   const tolerance = settings.cueGridTolerance
@@ -1041,10 +1049,10 @@ function Editing({
     armed: dragArmed,
     kickNear:
       gridFit && settings.cueGridMagnet
-        ? (ms: number) => detectedBeatNear(gridFit, ms, programBeats)
+        ? (ms: number) => detectedBeatNear(gridFit, ms, judgedBeats)
         : undefined,
     // The jump goes to the kicks that were heard, with the magnet on or off.
-    kickAt: gridFit ? (ms: number) => detectedBeatNear(gridFit, ms, programBeats) : undefined,
+    kickAt: gridFit ? (ms: number) => detectedBeatNear(gridFit, ms, judgedBeats) : undefined,
     onPress: stopGridJump,
     onJump: (lineMs: number, deltaMs: number) => {
       stopGridJump()
@@ -1117,7 +1125,7 @@ function Editing({
   const pin = (exact: boolean) => {
     if (!state.grid || gridOff !== null) return
     const playheadMs = head.get()
-    const detected = gridFit ? detectedBeatNear(gridFit, playheadMs, programBeats) : playheadMs
+    const detected = gridFit ? detectedBeatNear(gridFit, playheadMs, judgedBeats) : playheadMs
     const period = gridFit ? 60000 / gridFit.bpm : 0
     const at = !exact && Math.abs(detected - playheadMs) <= period / 4 ? detected : playheadMs
     if (pins.some((p) => Math.abs(p - at) < 1)) return
@@ -1461,6 +1469,8 @@ function Editing({
     const landed = finishGridJump().grid
     const ms = proposals.map((p) => p.ms)
     if (gridOffered && gridPressed && state.grid && landed === state.grid && gridFit) {
+      // Laid as the batch lays it, never across the program's lines on the grid engine's word:
+      // the DJ asked for marks, and only Cuadrar is pressed for the grid.
       const fitted = autoFitGrid(
         landed,
         gridFit,
@@ -2581,6 +2591,41 @@ function Editing({
         review: adjustedBefore ?? undefined,
       })
   }
+  const squareAt = (grid: EditableGrid, fit: GridFit, atMs: number) =>
+    autoFitGrid(grid, fit, atMs, programBeats, rekordboxGrid, programGrid, { watched: true })
+  // A track measured before the grid engine had its say has a fit without the engine's data.
+  // Where the engine asks for it, Cuadrar hears that one track again first, as working as a
+  // judgement: only on this press, where the DJ asked for the grid and sees it land, never in a
+  // batch, an Accept or the background. Heard once per track; with no data it squares as before.
+  // Where the engine asks nothing the press goes to autoFit before anything else, as it always
+  // did. atMs: the playhead at the press, which runs on while the track is heard again.
+  const pressCuadrar = async (next: EditableGrid, atMs: number) => {
+    const was = state.grid
+    if (
+      !was ||
+      !gridFit ||
+      gridFit.stale ||
+      !gridEngine.lays ||
+      !gridEngine.wantsMeasure(gridLayingOf(was, gridFit, atMs, programBeats, rekordboxGrid))
+    ) {
+      void autoFit(next)
+      return
+    }
+    if (judgingRef.current || savingRef.current) return
+    const fittedOn = cue.contentId
+    judgingRef.current = true
+    setJudging(true)
+    const heard = await window.api.cues.gridFit(fittedOn, 'engine').catch(() => null)
+    judgingRef.current = false
+    setJudging(false)
+    // Kept for the track even when the press is dropped below, so the next press needs no
+    // hearing. What the DJ did meanwhile (another track, a grid moved, full screen opened, which
+    // mounts the editor anew) is newer than the press, which then lays nothing.
+    if (heard?.engineData !== undefined)
+      queryClient.setQueryData(gridFitQuery(fittedOn).queryKey, heard)
+    if (shownTrack.current !== fittedOn || latest.current.grid !== was) return
+    void autoFit(heard?.engineData === undefined ? next : squareAt(was, heard, atMs))
+  }
   // A save leaves the draft no step to go back: the editor opens again on what the program
   // holds. Undo right after Auto saved puts the grid and cues back as they were and saves them.
   const autoSaved = useAutoSavedGrid(cue.contentId)
@@ -3238,13 +3283,10 @@ function Editing({
       disabled={gridOff !== null || !state.grid || !gridFit}
       label={gridOff ?? foldedView.sentence}
       answered={pressesAnswered}
-      onPress={() =>
-        state.grid &&
-        gridFit &&
-        void autoFit(
-          autoFitGrid(state.grid, gridFit, head.get(), programBeats, rekordboxGrid, programGrid),
-        )
-      }
+      onPress={() => {
+        const atMs = head.get()
+        if (state.grid && gridFit) void pressCuadrar(squareAt(state.grid, gridFit, atMs), atMs)
+      }}
     />
   )
   const actions = (
@@ -4101,7 +4143,7 @@ function Editing({
                               playheadMs={playheadMs}
                               livePlayheadMs={head.get}
                               onChange={setGrid}
-                              onFit={(next) => void autoFit(next)}
+                              onFit={(next) => void pressCuadrar(next, head.get())}
                               onDone={focusEditor}
                               zones={rekordboxGrid}
                               kicks={programBeats}
