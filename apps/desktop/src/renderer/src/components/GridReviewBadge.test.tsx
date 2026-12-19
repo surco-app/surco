@@ -145,12 +145,35 @@ describe('GridReviewBadge', () => {
     expect(screen.getByTestId('grid-review-done')).toHaveAttribute('aria-disabled', 'true')
   })
 
-  it('says in the menu that the grid did not go back', () => {
+  it('says in the menu, first, that the grid did not go back', () => {
     show(adjusted, { notBack: true })
     open()
+    const menu = screen.getByTestId('grid-review-menu')
+    expect(menu.firstElementChild).toHaveAttribute('data-testid', 'grid-review-not-back')
     expect(screen.getByTestId('grid-review-not-back')).toHaveTextContent(
       '1 could not be put back because it changed since',
     )
+  })
+
+  // The menu closes as Back is pressed, and a way back that skips the track is no failed save:
+  // without this the closed pill looked as before, as if the press had done nothing.
+  it('tells by the closed pill that the grid did not go back, in its tone and its name', () => {
+    sizerWidth(58)
+    show(adjusted, { notBack: true, room: 200 })
+    const pill = screen.getByTestId('grid-review-pill')
+    expect(pill).toHaveAttribute('data-warn', 'true')
+    expect(pill.className).toMatch(/text-warn/)
+    expect(pill).toHaveTextContent('38 → 3 ms')
+    expect(screen.getByTestId('grid-review-open')).toHaveAccessibleName(
+      /^38 → 3 ms · 1 could not be put back because it changed since/,
+    )
+  })
+
+  it('keeps the pill as wide as before when it tells the grid did not go back', () => {
+    sizerWidth(58)
+    show(adjusted, { notBack: true, room: 200 })
+    const sizer = screen.getByTestId('grid-review-pill-sizer')
+    expect(sizer.className).toBe(screen.getByTestId('grid-review-pill').className)
   })
 
   it('closes on Escape and hands the focus back to the pill', () => {

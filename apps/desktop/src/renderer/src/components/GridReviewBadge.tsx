@@ -37,7 +37,10 @@ export function GridReviewBadge({
   const [pos, setPos] = useState<MenuPlacement | null>(null)
   useCloseOnMove(open, menuRef, setOpen, () => toggleRef.current)
   useKeepInWindow(open, pos, menuRef, setPos)
-  const named = [pillFigure(state, tr), whole].filter(Boolean).join(' · ')
+  // A way back that skipped the track is no failed save, and the menu closes as Back is
+  // pressed: the closed pill says it, or the press looked like it did nothing.
+  const told = notBack ? notBackLine : whole
+  const named = [pillFigure(state, tr), told].filter(Boolean).join(' · ')
   const actions = goesBack || reviewable
   // With nothing to press, the menu itself takes the focus, so Escape still reaches it.
   useEffect(() => {
@@ -98,7 +101,7 @@ export function GridReviewBadge({
         aria-hidden="true"
         className="pointer-events-none invisible absolute top-0 left-0"
       >
-        <GridReviewPill state={state} testid="grid-review-pill-sizer" />
+        <GridReviewPill state={state} warn={notBack} testid="grid-review-pill-sizer" />
       </span>
       <button
         type="button"
@@ -114,8 +117,8 @@ export function GridReviewBadge({
         }}
         className="press relative flex shrink-0 items-center rounded-full"
       >
-        <GridReviewPill state={state} bare={bare} />
-        {!open && <Tooltip label={whole} />}
+        <GridReviewPill state={state} bare={bare} warn={notBack} />
+        {!open && <Tooltip label={told} />}
       </button>
       {open &&
         pos &&
@@ -133,14 +136,14 @@ export function GridReviewBadge({
             style={{ top: pos.top, bottom: pos.bottom, left: pos.left, maxHeight: pos.maxHeight }}
             className={`${MENU_SURFACE} animate-pop-flat fixed z-50 w-64 max-w-[calc(100vw-16px)] overflow-y-auto ${pos.bottom !== undefined ? 'origin-bottom-left' : 'origin-top-left'} outline-none`}
           >
-            <p data-testid="grid-review-line" className="px-3 py-1.5 text-xs text-fg">
-              {whole}
-            </p>
             {notBack && (
-              <p data-testid="grid-review-not-back" className="px-3 pb-1.5 text-xs text-warn">
+              <p data-testid="grid-review-not-back" className="px-3 pt-1.5 text-xs text-warn">
                 {notBackLine}
               </p>
             )}
+            <p data-testid="grid-review-line" className="px-3 py-1.5 text-xs text-fg">
+              {whole}
+            </p>
             {actions && <hr className="my-1 h-px border-0 bg-[var(--color-line)]" />}
             {goesBack && (
               <button
