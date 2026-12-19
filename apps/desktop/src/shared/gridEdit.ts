@@ -1,6 +1,6 @@
 import { nearestBeatMs } from './cueGrid'
 import { type GridEngine, gridEngine } from './gridEngine'
-import type { GridEngineData, GridLaying } from './gridEngine/engine'
+import { engineSays, type GridEngineData, type GridLaying } from './gridEngine/engine'
 import { settleHalves } from './halfBeat'
 
 export interface GridZone {
@@ -649,7 +649,7 @@ export function gridLayingOf(
 
 // Only at the tempo heard is the beat heard a line of the grid, so only there is it asked.
 const laysOnHeard = (laying: GridLaying, engine: GridEngine): boolean =>
-  laying.sameTempo && engine.laysOnHeard(laying)
+  laying.sameTempo && engineSays(() => engine.laysOnHeard(laying))
 
 // Where the beat goes for the beat heard, off its nearest line of the program, or null where Auto
 // leaves the grid. On the engine's word the beat goes where it is heard. Where that is across the

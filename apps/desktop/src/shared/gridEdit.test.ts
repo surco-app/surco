@@ -751,6 +751,30 @@ describe('a grid the engine lays on the beat it hears', () => {
       expect(engine.laysOnHeard).not.toHaveBeenCalled()
     })
 
+    // The engine is another module, out of the public tests' reach: one that fails lays as the
+    // basic one does, and Cuadrar, the batch and Accept carry on.
+    it(`lays as the basic engine where the engine fails at ${bpm} BPM`, () => {
+      const engine: GridEngine = {
+        ...fixtureGridEngine,
+        laysOnHeard: () => {
+          throw new Error('engine')
+        },
+      }
+      const grid = { bpm, anchorMs: heard + (3 / 8) * period }
+      const lay = { engine, watched: true }
+      const basic = { engine: basicGridEngine, watched: true }
+      for (const zones of [false, true]) {
+        const auto = autoFitGrid(grid, fit, 0, drawn(grid, 300000), zones, null, lay)
+        expect(auto, `${zones}`).toEqual(
+          autoFitGrid(grid, fit, 0, drawn(grid, 300000), zones, null, basic),
+        )
+        expect(readsOnOwnLines(auto)).toBe(false)
+      }
+      expect(fitGrid(grid, fit, 0, drawn(grid, 300000), null, lay)).toEqual(
+        fitGrid(grid, fit, 0, drawn(grid, 300000), null, basic),
+      )
+    })
+
     it(`asks the engine once for each grid it lays at ${bpm} BPM`, () => {
       const engine: GridEngine = { ...fixtureGridEngine, laysOnHeard: vi.fn(() => false) }
       const grid = { bpm, anchorMs: heard + (3 / 8) * period }

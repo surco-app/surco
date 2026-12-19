@@ -71,6 +71,7 @@ import {
   zoneAt,
 } from '../../../shared/gridEdit'
 import { gridEngine } from '../../../shared/gridEngine'
+import { engineSays } from '../../../shared/gridEngine/engine'
 import {
   audioReviewedIn,
   type GridReviewEntry,
@@ -2607,7 +2608,9 @@ function Editing({
       !gridFit ||
       gridFit.stale ||
       !gridEngine.lays ||
-      !gridEngine.wantsMeasure(gridLayingOf(was, gridFit, atMs, programBeats, rekordboxGrid))
+      !engineSays(() =>
+        gridEngine.wantsMeasure(gridLayingOf(was, gridFit, atMs, programBeats, rekordboxGrid)),
+      )
     ) {
       void autoFit(next)
       return

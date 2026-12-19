@@ -213,6 +213,18 @@ describe('fitBeatGrid with a grid engine', () => {
     expect(input.fit).toEqual({ bpm: fit?.bpm, firstMs: fit?.firstMs, phases: fit?.phases })
   })
 
+  // The engine is another module, out of the public tests' reach: one that fails leaves the fit
+  // the public detector heard, so the track is still measured.
+  it('keeps the public fit, with no engineData, when the engine fails', () => {
+    const failing: GridEngine = {
+      ...fixtureGridEngine,
+      measure: () => {
+        throw new Error('engine')
+      },
+    }
+    expect(fitBeatGrid(pcm, SR, failing)).toEqual(fitBeatGrid(pcm, SR, basicGridEngine))
+  })
+
   // A fit kept on disk is heard again to add what the engine reads, and taken only when it is the
   // one kept but for that: the same audio has to give the same fit, after a trip through JSON.
   it('gives the same fit every time the same audio is heard, as kept on disk', () => {

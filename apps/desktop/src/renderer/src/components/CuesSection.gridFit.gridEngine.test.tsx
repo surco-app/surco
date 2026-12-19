@@ -368,6 +368,20 @@ describe('Cuadrar with a grid engine that lays on the beat it hears', () => {
       expect(askedEngine(gridFit)).toBe(0)
     })
 
+    // The engine is another module, out of the public tests' reach: one that fails asks for
+    // nothing, and Cuadrar squares as it does with the basic engine.
+    it('hears nothing again where the engine fails, and squares as it does today', async () => {
+      vi.spyOn(fixtureGridEngine, 'wantsMeasure').mockImplementation(() => {
+        throw new Error('engine')
+      })
+      const save = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
+      const { gridFit } = setup(KEPT_FIT, SHIFTED, save)
+      await fitted()
+      await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+      expect(Math.abs(offLine(save.mock.calls[0][0][0].grid?.anchorMs ?? -1))).toBeCloseTo(250, 3)
+      expect(askedEngine(gridFit)).toBe(0)
+    })
+
     it('hears nothing again on opening the track', async () => {
       const { gridFit } = setup(KEPT_FIT)
       await ready()
