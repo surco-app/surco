@@ -57,10 +57,18 @@ function Row({
   children?: React.ReactNode
 }): React.JSX.Element {
   const tone = warn ? 'text-warn' : 'text-fg-muted'
+  // Not cut: in the 197 px panel of a 1,080 px window with the results open a label too long
+  // for one line takes two, which the row's 32 px hold, so no row changes height. A third would
+  // run into the next row, so the row clips there instead.
   const body = (
     <>
       {mark}
-      <span className="min-w-0 truncate">{label}</span>
+      <span
+        data-testid={`${testid}-label`}
+        className="line-clamp-2 min-w-0 text-balance whitespace-normal leading-tight"
+      >
+        {label}
+      </span>
       <span className="ml-auto flex shrink-0 items-center gap-3">
         {children}
         <span className={`tabular-nums ${warn ? '' : 'text-fg'}`}>{count}</span>
@@ -458,7 +466,10 @@ export function GridBatchBlock({
               onClick={onShowReview}
               className={`press flex min-w-0 items-center gap-3 text-fg-dim ${onShowReview ? '' : 'invisible'}`}
             >
-              <span className="min-w-0 truncate">
+              <span
+                data-testid="grid-batch-in-review-label"
+                className="min-w-0 text-balance whitespace-normal text-left leading-tight"
+              >
                 {tr('editor.cues.gridBatch.inReview', { count: listed })}
               </span>
               <span className="shrink-0 text-[var(--color-accent)]">

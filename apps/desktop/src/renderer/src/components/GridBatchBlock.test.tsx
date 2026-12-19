@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { startDraft } from '../../../shared/cueDraft'
 import type { GridCheck } from '../../../shared/gridAudit'
@@ -378,6 +378,24 @@ describe('Grid over several selected tracks', () => {
     expect(screen.queryByTestId('grid-batch-show')).not.toBeInTheDocument()
     expect(screen.queryByTestId('grid-batch-adjust')).not.toBeInTheDocument()
     expect(screen.getByTestId('grid-batch-on')).toHaveTextContent('Ya iban con los golpes2')
+  })
+
+  // At a 1,080 px window with the results open the panel is 197 px, and «Sin tocar, para
+  // revisar a mano» lost its last words in six languages. A label that does not fit takes a
+  // second line inside its row, whole, and the row keeps its height.
+  it('keeps every row label whole, on two lines inside the row where one is not enough', async () => {
+    setup({ results: { '201': NO_BETTER } })
+    fireEvent.click(screen.getByTestId('grid-batch-adjust'))
+    const row = await screen.findByTestId('grid-batch-aside')
+    const label = screen.getByTestId('grid-batch-aside-label')
+    expect(row).toContainElement(label)
+    expect(label).toHaveTextContent(/^Sin tocar, para revisar a mano$/)
+    expect(label.className).not.toMatch(/truncate/)
+    expect(label.className).toMatch(/whitespace-normal/)
+    expect(label.className).toMatch(/leading-tight/)
+    expect(label.className).toMatch(/line-clamp-2/)
+    expect(row.className).toMatch(/\bh-8\b/)
+    expect(screen.getByTestId('grid-batch-on-label').className).not.toMatch(/truncate/)
   })
 
   // 257 tracks off a NAS take minutes, and the greyed button alone read as a press that did nothing.
@@ -820,6 +838,16 @@ describe('Grid over several selected tracks', () => {
     )
     fireEvent.click(screen.getByTestId('grid-batch-in-review'))
     expect(onShowReview).toHaveBeenCalledTimes(3)
+  })
+
+  // «Las 2 están en Para revisar» was cut beside Verlas in the 197 px panel: whole, on two lines.
+  it('keeps the To review line whole beside its link', async () => {
+    setup({ toReview: true, entries: [asideEntry('202')] })
+    const label = within(await screen.findByTestId('grid-batch-in-review')).getByTestId(
+      'grid-batch-in-review-label',
+    )
+    expect(label.className).not.toMatch(/truncate/)
+    expect(label.className).toMatch(/whitespace-normal/)
   })
 
   it('speaks of the one track when a single one is in To review', async () => {
