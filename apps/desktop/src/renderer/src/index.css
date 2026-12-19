@@ -900,14 +900,10 @@ textarea {
   }
 }
 
-/* The convert button's two faces. Blocked, it names the missing field on a neutral
-   ground, with the amber dot as the only warning; once the field is filled the accent
-   fades in and the action rolls down into place. The fade has no direction on purpose: a left-to-right sweep read as
-   a percentage completing, on the same button that is the convert's progress bar. It
-   is asymmetric: it arrives unhurried and leaves at once, since losing the ready state
-   needs no ceremony. The two labels share
-   one grid cell and trade places with a short travel and a light blur, so they read as
-   one label changing rather than two crossing. */
+/* The convert button's accent fill. The fade has no direction on purpose: a left-to-right
+   sweep read as a percentage completing, on the same button that is the convert's progress
+   bar. It is asymmetric: it arrives unhurried and leaves at once, since losing the ready
+   state needs no ceremony. */
 .process-fill {
   position: absolute;
   inset: 0;
@@ -937,21 +933,6 @@ button:hover > .process-fill {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  transition:
-    transform var(--duration-panel) var(--ease-standard),
-    opacity var(--duration-state) var(--ease-standard),
-    filter var(--duration-state) var(--ease-standard);
-}
-.process-wrap:not([data-blocked]) .process-face-blocked,
-.process-wrap[data-blocked] .process-face-action {
-  opacity: 0;
-  filter: blur(2px);
-}
-.process-wrap:not([data-blocked]) .process-face-blocked {
-  transform: translateY(25px);
-}
-.process-wrap[data-blocked] .process-face-action {
-  transform: translateY(-25px);
 }
 
 /* A press on the blocked button: a sideways shake whose swings shrink to nothing, a
@@ -986,14 +967,6 @@ button:hover > .process-fill {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .process-face > * {
-    transition: opacity var(--duration-state) var(--ease-standard);
-  }
-  .process-wrap:not([data-blocked]) .process-face-blocked,
-  .process-wrap[data-blocked] .process-face-action {
-    transform: none;
-    filter: none;
-  }
   .animate-blocked-shake {
     animation: none;
   }

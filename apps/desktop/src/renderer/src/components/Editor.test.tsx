@@ -3208,10 +3208,10 @@ describe('Editor multi-select', () => {
 
   // With nothing ready the button was a greyed "Convert 0 of 2" that did nothing; one track
   // in the same spot names what is missing and a press takes the DJ to the field.
-  it('wears the blocked face of one track when nothing is ready, and a press focuses the missing field', () => {
+  it('names what one track is missing when nothing is ready, and a press focuses the missing field', () => {
     renderMulti({ requiredFields: ['artist'], visibleFields: ['title', 'album', 'artist'] })
-    expect(screen.getByTestId('process-blocked-face')).toHaveTextContent(
-      i18n.t('editor.missingOne', { field: i18n.t('fields.artist') }),
+    expect(screen.getByTestId('process-btn')).toHaveAccessibleName(
+      new RegExp(`^${i18n.t('editor.missingOne', { field: i18n.t('fields.artist') })} · `),
     )
     fireEvent.click(screen.getByTestId('process-btn'))
     expect(document.activeElement).toBe(screen.getByTestId('field-artist'))
@@ -3433,7 +3433,9 @@ describe('Editor multi-select', () => {
     expect(screen.getByTestId('batch-plan-blocked')).toHaveTextContent(
       i18n.t('editor.mixedReplaceSelection'),
     )
-    expect(screen.queryByTestId('process-blocked-face')).toBeNull()
+    expect(screen.getByTestId('process-btn')).not.toHaveAccessibleName(
+      new RegExp(i18n.t('editor.missingOne', { field: i18n.t('fields.artist') })),
+    )
     fireEvent.click(screen.getByTestId('process-btn'))
     expect(document.activeElement).not.toBe(screen.getByTestId('field-artist'))
   })

@@ -20,11 +20,9 @@ import {
   FORMAT_TOGGLE_BOX,
   FORMAT_TOGGLE_BOX_NAME,
   SPLIT_BODY,
-  SPLIT_BODY_QUIET,
   SPLIT_BODY_READY,
   SPLIT_TOGGLE_DIMMED,
   SPLIT_TOGGLE_FORMAT,
-  SPLIT_TOGGLE_QUIET,
   SPLIT_TOGGLE_READY,
   useSplitMenu,
 } from './SplitButton'
@@ -283,18 +281,17 @@ export function ExportButton({
     return () => onLabelChange?.('')
   }, [reportedLabel, onLabelChange])
   const shownBlocked = softBlocked && blockedLabel ? blockedLabel : undefined
-  // The face keeps the last blocking text after it clears, so it can roll out of view
-  // instead of vanishing the instant the field is filled.
-  const [lastBlocked, setLastBlocked] = useState(blockedLabel)
-  if (blockedLabel && blockedLabel !== lastBlocked) setLastBlocked(blockedLabel)
   const [shaking, setShaking] = useState(false)
-  // Only the prominent idle button swaps faces; the quiet re-export and the progress bar
-  // keep their own looks.
+  // Only the prominent idle button wears the accent fill and the dimmed blocked look; the
+  // quiet re-export and the progress bar keep their own looks.
   const swapsFace = !quiet && !liveStage
+  // A face that swapped to "Missing Artist" stopped reading as a button (19/12): the verb
+  // stays, dimmed, and what is missing goes to the hover and the name.
   const faceBlocked = swapsFace && !!shownBlocked
+  const blockedTip = faceBlocked ? shownBlocked : incompleteReason
   // The better-copy warning, on the tone and the dot alike, only while Replace can be pressed.
   const warnTone = !!warnLabel && !liveStage && !faceBlocked && !comparing
-  const toggleDimmed = swapsFace && (softBlocked || libraryHeld) && !faceBlocked
+  const toggleDimmed = swapsFace && (softBlocked || libraryHeld)
   // The fill is decorative, and a button flattens any role nested in it, so how far the
   // export has come is spoken as part of the button's name instead of a progressbar.
   const progressText = liveStage
@@ -441,12 +438,11 @@ export function ExportButton({
       <div
         data-testid="process-btn-wrap"
         ref={ref}
-        data-blocked={faceBlocked || undefined}
         data-shaking={shaking}
         onAnimationEnd={(e) => {
           if (e.animationName === 'blocked-shake') setShaking(false)
         }}
-        className={`group relative flex flex-1 ${swapsFace ? 'process-wrap' : ''} ${shaking ? 'animate-blocked-shake' : ''}`}
+        className={`group relative flex flex-1 ${shaking ? 'animate-blocked-shake' : ''}`}
       >
         <button
           type="button"
@@ -503,12 +499,12 @@ export function ExportButton({
                 ? // The dimmed track + accent fill replace the usual disabled fade: the
                   // button reads as a progress bar, not as a greyed-out control.
                   'press relative -mr-px flex-1 overflow-hidden rounded-l-lg bg-[color-mix(in_srgb,var(--color-accent)_40%,var(--color-ink))] py-2.5 text-sm font-medium text-[var(--color-on-accent)] disabled:pointer-events-none'
-                : `${SPLIT_BODY} ${faceBlocked ? SPLIT_BODY_QUIET : SPLIT_BODY_READY}`
+                : // Dimmed without pointer-events-none: the press still has to reach the
+                  // editor and lead to the missing field.
+                  `${SPLIT_BODY} ${faceBlocked ? 'text-[var(--color-on-accent)] opacity-40' : SPLIT_BODY_READY}`
           }
         >
-          {swapsFace && (
-            <span aria-hidden="true" data-on={!faceBlocked || undefined} className="process-fill" />
-          )}
+          {swapsFace && <span aria-hidden="true" data-on className="process-fill" />}
           {liveStage && (
             <span
               ref={progressRef}
@@ -523,20 +519,7 @@ export function ExportButton({
             cancel handler the stage label just stays. */}
           {swapsFace ? (
             <span className="process-face min-w-0 max-w-full px-3">
-              {lastBlocked && (
-                <span
-                  data-testid={faceBlocked ? 'process-blocked-face' : undefined}
-                  aria-hidden={!faceBlocked || undefined}
-                  className="process-face-blocked"
-                >
-                  <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-warn" />
-                  {lastBlocked}
-                </span>
-              )}
-              <span
-                aria-hidden={faceBlocked || undefined}
-                className="process-face-action min-w-0 max-w-full"
-              >
+              <span className="min-w-0 max-w-full">
                 {warnTone && (
                   // In the label's own ink: the amber on the accent fill measured 1.26:1 in
                   // dark and 1.06:1 in light. The word and the name already say the warning.
@@ -588,14 +571,14 @@ export function ExportButton({
                 ? // Matches the body's progress-bar look, or the split button would read
                   // as half-faded while the fill keeps the body vivid.
                   `press relative flex items-center justify-center ${FORMAT_TOGGLE_BOX} rounded-r-lg bg-[color-mix(in_srgb,var(--color-accent)_40%,var(--color-ink))] before:absolute before:inset-y-2.5 before:left-0 before:z-10 before:w-px before:bg-[var(--color-on-accent)]/20 text-[var(--color-on-accent)] disabled:pointer-events-none`
-                : `${SPLIT_TOGGLE_FORMAT} ${faceBlocked ? SPLIT_TOGGLE_QUIET : toggleDimmed ? SPLIT_TOGGLE_DIMMED : SPLIT_TOGGLE_READY}`
+                : `${SPLIT_TOGGLE_FORMAT} ${toggleDimmed ? SPLIT_TOGGLE_DIMMED : SPLIT_TOGGLE_READY}`
           }
         >
           {swapsFace && (
             <span
               aria-hidden="true"
               data-testid="process-format-fill"
-              data-on={(!faceBlocked && !toggleDimmed) || undefined}
+              data-on={!toggleDimmed || undefined}
               className="process-fill"
             />
           )}
@@ -605,7 +588,7 @@ export function ExportButton({
             className={`relative h-3 w-3 ${keyed ? '' : 'transition-transform'} ${open ? 'rotate-180' : ''}`}
           />
         </button>
-        {incomplete && incompleteReason && <Tooltip label={incompleteReason} />}
+        {incomplete && blockedTip && <Tooltip label={blockedTip} />}
         {softBlocked && incompleteReason && (
           <span id={reasonId} className="sr-only">
             {incompleteReason}

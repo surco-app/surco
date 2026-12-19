@@ -311,9 +311,10 @@ describe('ConvertFooter done footer stays on one line', () => {
 })
 
 describe('ConvertFooter blocked by missing fields', () => {
-  // The full reason can list every required field; its short form goes on the main
-  // button's face, so the footer stays one control tall and the button keeps its width.
-  it('puts the short form of what is missing on the main button', () => {
+  // The full reason can list every required field; its short form rides the main button's
+  // name while the face keeps its verb, so the footer stays one control tall and the
+  // button still reads as the button.
+  it('names the short form of what is missing on the main button', () => {
     render(
       footer(
         false,
@@ -321,7 +322,8 @@ describe('ConvertFooter blocked by missing fields', () => {
         '6 required fields missing',
       ),
     )
-    expect(screen.getByTestId('process-btn')).toHaveTextContent('6 required fields missing')
+    expect(screen.getByTestId('process-btn')).toHaveAccessibleName(/^6 required fields missing · /)
+    expect(screen.getByTestId('process-btn')).not.toHaveTextContent('missing')
   })
 
   it('keeps the action on the button when the track is ready to convert', () => {
@@ -1548,7 +1550,7 @@ describe('ConvertFooter selection split button', () => {
 
   // With nothing ready the button wore a greyed "Convert 0 of 2" that did nothing; one
   // track in the same spot names what is missing and takes the DJ to it.
-  it('wears the blocked face of one track when nothing is ready, and a press goes to the field', () => {
+  it('names what one track is missing when nothing is ready, and a press goes to the field', () => {
     const onBlockedPress = vi.fn()
     const onConvertSelection = vi.fn()
     render(
@@ -1560,7 +1562,8 @@ describe('ConvertFooter selection split button', () => {
         onConvertSelection,
       }),
     )
-    expect(screen.getByTestId('process-blocked-face')).toHaveTextContent('Falta Artista')
+    expect(screen.getByTestId('process-btn')).toHaveAccessibleName(/^Falta Artista · /)
+    expect(screen.getByTestId('process-btn')).not.toHaveTextContent('Falta Artista')
     expect(screen.getByTestId('batch-plan-blocked')).toHaveTextContent('2 fuera')
     fireEvent.click(screen.getByTestId('process-btn'))
     expect(onBlockedPress).toHaveBeenCalledOnce()
