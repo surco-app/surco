@@ -28,7 +28,14 @@ import {
 } from './cueFlows'
 import { callsFull, type ExistingCue, HOT_KINDS, validWantedSet } from './cueRules'
 import { CUE_SLOTS } from './cueSlots'
-import { autoFitGrid, gridBeats, readsOnOwnLines, shiftGrid } from './gridEdit'
+import {
+  autoFitGrid,
+  type EditableGrid,
+  gridBeats,
+  pinGrid,
+  readsOnOwnLines,
+  shiftGrid,
+} from './gridEdit'
 import { fixtureGridEngine } from './gridEngine/fixture'
 import { TRAKTOR_SLOTS } from './traktorContent'
 
@@ -2251,6 +2258,22 @@ describe('the grid Cuadrar laid on its own lines', () => {
     const moved = run(fitted(), { type: 'set-grid', grid: shiftGrid(laid, 250) })
     expect(gridRequestOf(moved).grid).toEqual(shiftGrid(laid, 250))
     expect(gridRequestOf(moved)).not.toHaveProperty('ownLines')
+  })
+
+  // With zones, once two points are pinned in a zone, the next G pins an anchor at the nearer one
+  // and bends the grid on from it onto the new point. The lines stay within a quarter beat of where
+  // they were read, so the reading stays.
+  it('stays read on its own lines through G pinning an anchor with zones', () => {
+    const pins = [10000, 20002, 30001]
+    const steps: EditableGrid[] = []
+    for (const [i, ms] of pins.entries()) {
+      const next = pinGrid(steps[i - 1] ?? laid, pins.slice(0, i), ms, true)
+      if (!next) throw new Error(`G pins ${ms}`)
+      steps.push(next)
+    }
+    expect(steps[2].zones).toHaveLength((laid.zones?.length ?? 0) + 1)
+    const pinned = steps.reduce((draft, grid) => run(draft, { type: 'set-grid', grid }), fitted())
+    expect(readsOnOwnLines(pinned.grid)).toBe(true)
   })
 
   it('stays read on its own lines through a second nudge after the first', () => {

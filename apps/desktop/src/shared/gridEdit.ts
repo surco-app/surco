@@ -581,11 +581,13 @@ function linesNear(from: number[], to: number[], grid: EditableGrid, untilMs: nu
   })
 }
 
-// A touch-up of the DJ's: the same zones, and inside the track no line of either grid a quarter
-// beat or more from the other's nearest line. Past a quarter beat a line sits nearer another beat,
-// and a grid split, joined, doubled or halved is another grid, not the one it was.
+// A touch-up of the DJ's: the same zones or one anchor more, as G pins with zones, and inside the
+// track no line of either grid a quarter beat or more from the other's nearest line. Past a quarter
+// beat a line sits nearer another beat, and a grid joined, doubled or halved is another grid, not
+// the one it was.
 export function isTouchUp(was: EditableGrid, now: EditableGrid, untilMs: number): boolean {
-  if (zonesOf(was).length !== zonesOf(now).length) return false
+  const added = zonesOf(now).length - zonesOf(was).length
+  if (added !== 0 && added !== 1) return false
   const slowest = Math.min(...[...zonesOf(was), ...zonesOf(now)].map((z) => z.bpm))
   const reach = untilMs + 2 * periodOf(slowest)
   const before = gridBeats(was, reach).map((b) => b.ms)

@@ -2103,7 +2103,23 @@ describe('a touch-up of a grid', () => {
     ],
     ['at double the tempo', { bpm: 240, anchorMs: 187.5 }, false],
     ['at half the tempo', { bpm: 60, anchorMs: 187.5 }, false],
-    ['split into zones', zoned, false],
+    ['with an anchor added where its lines already are', zoned, true],
+    [
+      'with an anchor added and the zone after it moved half a beat',
+      { ...grid, zones: [{ fromMs: 200000, bpm, anchorMs: 200437.5 }] },
+      false,
+    ],
+    [
+      'with two anchors added at once',
+      {
+        ...grid,
+        zones: [
+          { fromMs: 100000, bpm, anchorMs: 100187.5 },
+          { fromMs: 200000, bpm, anchorMs: 200187.5 },
+        ],
+      },
+      false,
+    ],
   ])('is a touch-up %s: %s', (_case, now, touched) => {
     expect(isTouchUp(grid, now as EditableGrid, until)).toBe(touched)
   })
