@@ -26,12 +26,15 @@ function asideFigure(reason: GridAside, tr: TFunction): string | null {
 // The list's rows are 16 px lines, so the pill keeps to that height wherever it is drawn.
 // `mark`: on a row, a pill whose words push the chips out in every language is its mark alone,
 // named by this sentence.
+// `said`: in a notice, what its line says, for the pill to carry when the line is out of sight.
 export function GridReviewPill({
   state,
   mark,
+  said,
 }: {
   state: GridReviewEntry['state']
   mark?: string
+  said?: { label: string; hidden: () => boolean }
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const good = state.kind === 'adjusted'
@@ -52,20 +55,38 @@ export function GridReviewPill({
         <Tooltip label={mark} align="end" scope="dot" />
       </span>
     )
-  return (
-    <span
-      data-testid="grid-review-pill"
-      data-state={state.kind}
-      className={`${pillShape(good)} leading-3`}
-    >
+  const figure =
+    state.kind === 'adjusted'
+      ? figures(state.beforeMs, state.afterMs)
+      : asideFigure(state.reason, tr)
+  const drawn = (
+    <>
       {good ? (
         <CircleCheck className="h-3 w-3" aria-hidden="true" />
       ) : (
         <CircleAlert className="h-3 w-3" aria-hidden="true" />
       )}
-      {state.kind === 'adjusted'
-        ? figures(state.beforeMs, state.afterMs)
-        : asideFigure(state.reason, tr)}
+      {figure}
+    </>
+  )
+  return said ? (
+    <span
+      data-testid="grid-review-pill"
+      data-state={state.kind}
+      role="img"
+      aria-label={[figure, said.label].filter(Boolean).join(' · ')}
+      className={`${pillShape(good)} leading-3`}
+    >
+      <Tooltip label={said.label} showIf={said.hidden} />
+      {drawn}
+    </span>
+  ) : (
+    <span
+      data-testid="grid-review-pill"
+      data-state={state.kind}
+      className={`${pillShape(good)} leading-3`}
+    >
+      {drawn}
     </span>
   )
 }
