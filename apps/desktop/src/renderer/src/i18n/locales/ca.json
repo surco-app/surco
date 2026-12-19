@@ -3946,11 +3946,9 @@
       "failed": "L'última còpia ha fallat",
       "untouched": "No el toca"
     },
-    "facts": {
-      "state": "Estat",
-      "last": "Última còpia",
-      "kept": "Desades"
-    },
+    "lastBackup": "Última còpia {{when}}",
+    "savedCount_one": "{{count}} desada",
+    "savedCount_other": "{{count}} desades",
     "reason": {
       "run": "Abans de convertir",
       "cues": "Abans de desar cues",
@@ -3992,7 +3990,6 @@
     "music": {
       "title": "Fitxers de música",
       "state": "Originals desats",
-      "kept": "Desats",
       "summary_one": "{{count}} fitxer · {{size}} de {{max}}",
       "summary_other": "{{count}} fitxers · {{size}} de {{max}}",
       "show": "Veure els fitxers",

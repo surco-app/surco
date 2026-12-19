@@ -3946,11 +3946,9 @@
       "failed": "直前のバックアップに失敗しました",
       "untouched": "対象外"
     },
-    "facts": {
-      "state": "状態",
-      "last": "最後のバックアップ",
-      "kept": "保存数"
-    },
+    "lastBackup": "最後のバックアップ {{when}}",
+    "savedCount_one": "{{count}} 件保存",
+    "savedCount_other": "{{count}} 件保存",
     "reason": {
       "run": "変換の前",
       "cues": "キューを保存する前",
@@ -3992,7 +3990,6 @@
     "music": {
       "title": "音楽ファイル",
       "state": "オリジナルを保存済み",
-      "kept": "保存数",
       "summary_one": "{{count}} 件のファイル · {{size}} / {{max}}",
       "summary_other": "{{count}} 件のファイル · {{size}} / {{max}}",
       "show": "ファイルを表示",

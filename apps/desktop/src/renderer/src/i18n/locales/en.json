@@ -3946,11 +3946,9 @@
       "failed": "The last backup failed",
       "untouched": "Leaves it alone"
     },
-    "facts": {
-      "state": "Status",
-      "last": "Last backup",
-      "kept": "Saved"
-    },
+    "lastBackup": "Last backup {{when}}",
+    "savedCount_one": "{{count}} saved",
+    "savedCount_other": "{{count}} saved",
     "reason": {
       "run": "Before converting",
       "cues": "Before saving cues",
@@ -3992,7 +3990,6 @@
     "music": {
       "title": "Music files",
       "state": "Originals kept",
-      "kept": "Saved",
       "summary_one": "{{count}} file · {{size}} of {{max}}",
       "summary_other": "{{count}} files · {{size}} of {{max}}",
       "show": "Show files",

@@ -3946,11 +3946,9 @@
       "failed": "Das letzte Backup ist fehlgeschlagen",
       "untouched": "Fasst es nicht an"
     },
-    "facts": {
-      "state": "Status",
-      "last": "Letztes Backup",
-      "kept": "Gespeichert"
-    },
+    "lastBackup": "Letztes Backup {{when}}",
+    "savedCount_one": "{{count}} gespeichert",
+    "savedCount_other": "{{count}} gespeichert",
     "reason": {
       "run": "Vor dem Konvertieren",
       "cues": "Vor dem Speichern von Cues",
@@ -3992,7 +3990,6 @@
     "music": {
       "title": "Musikdateien",
       "state": "Originale gespeichert",
-      "kept": "Gespeichert",
       "summary_one": "{{count}} Datei · {{size}} von {{max}}",
       "summary_other": "{{count}} Dateien · {{size}} von {{max}}",
       "show": "Dateien anzeigen",

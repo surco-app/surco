@@ -3946,11 +3946,9 @@
       "failed": "A última cópia falhou",
       "untouched": "Não mexe nele"
     },
-    "facts": {
-      "state": "Estado",
-      "last": "Última cópia",
-      "kept": "Guardadas"
-    },
+    "lastBackup": "Última cópia {{when}}",
+    "savedCount_one": "{{count}} guardada",
+    "savedCount_other": "{{count}} guardadas",
     "reason": {
       "run": "Antes de converter",
       "cues": "Antes de salvar cues",
@@ -3992,7 +3990,6 @@
     "music": {
       "title": "Arquivos de música",
       "state": "Originais guardados",
-      "kept": "Guardados",
       "summary_one": "{{count}} arquivo · {{size}} de {{max}}",
       "summary_other": "{{count}} arquivos · {{size}} de {{max}}",
       "show": "Ver arquivos",

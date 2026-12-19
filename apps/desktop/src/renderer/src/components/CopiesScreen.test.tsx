@@ -125,7 +125,9 @@ describe('CopiesScreen', () => {
     ).toBeInTheDocument()
     expect(screen.queryByTestId('copies-state-ok-traktor')).not.toBeInTheDocument()
     expect(screen.getByTestId('copies-last-rekordbox')).toHaveTextContent(when(latest.takenAt))
-    expect(screen.getByTestId('copies-kept-rekordbox')).toHaveTextContent(/^2$/)
+    expect(screen.getByTestId('copies-kept-rekordbox')).toHaveTextContent(
+      i18n.t('copies.savedCount', { count: 2 }),
+    )
     expect(screen.getByTestId('copies-state-traktor')).toHaveTextContent(
       i18n.t('copies.state.pending', { count: 3, program: i18n.t('sources.traktor') }),
     )
@@ -191,11 +193,29 @@ describe('CopiesScreen', () => {
     expect(onRestore).toHaveBeenCalledWith('serato', 'new')
   })
 
-  it('drops the last backup row of a program before its first copy', () => {
-    renderScreen([program('engine')], { trash: { ...musicTrash(), entries: [] } })
+  // "0 saved" beside a program that has never been backed up is a number that says
+  // nothing; the line keeps only its state until there is something to count.
+  it('says how many backups only when there are some', () => {
+    renderScreen([program('engine'), program('rekordbox', { copies: [latest, older] })], {
+      trash: { ...musicTrash(), entries: [] },
+    })
     expect(screen.getByTestId('copies-state-engine')).toBeInTheDocument()
     expect(screen.queryByTestId('copies-last-engine')).not.toBeInTheDocument()
-    expect(screen.getByTestId('copies-kept-engine')).toHaveTextContent(/^0$/)
+    expect(screen.queryByTestId('copies-kept-engine')).not.toBeInTheDocument()
+    expect(screen.getByTestId('copies-section-engine')).not.toHaveTextContent(/\d/)
+    expect(screen.getByTestId('copies-kept-rekordbox')).toHaveTextContent('2 saved')
+  })
+
+  // Uppercase labels over every value turned each program into a form; the one muted line
+  // under the name reads as a sentence instead.
+  it('shows no capitalised fact labels', () => {
+    renderScreen([program('rekordbox', { copies: [latest] }), program('engine')])
+    const screenText = screen.getByTestId('copies-screen')
+    expect(screenText).not.toHaveTextContent('Status')
+    expect(screenText).not.toHaveTextContent('Saved')
+    expect(screen.getByTestId('copies-last-rekordbox')).toHaveTextContent(
+      i18n.t('copies.lastBackup', { when: `on ${when(latest.takenAt)}` }),
+    )
   })
 
   it('offers no buttons for a program with nothing to show or restore, so none of them is dead', () => {
@@ -237,7 +257,7 @@ describe('CopiesScreen', () => {
     renderScreen([program('traktor', { restore: before, copies: [newer] })])
     expect(screen.getByTestId('copies-last-traktor')).toHaveTextContent(when(newer.takenAt))
     expect(screen.getByTestId('copies-kept-traktor')).toHaveTextContent(
-      `1 · ${i18n.t('copies.reason.restore')}`,
+      `${i18n.t('copies.savedCount', { count: 1 })} · ${i18n.t('copies.reason.restore')}`,
     )
   })
 
@@ -247,7 +267,7 @@ describe('CopiesScreen', () => {
     const before = copy({ id: 'before', takenAt: new Date(2026, 10, 18, 23, 59).getTime() })
     renderScreen([program('rekordbox', { copies: [today, yesterday, before] })])
     expect(screen.getByTestId('copies-last-rekordbox')).toHaveTextContent(
-      i18n.t('copies.today', { time: clock(today.takenAt) }),
+      i18n.t('copies.inSentence.today', { time: clock(today.takenAt) }),
     )
     fireEvent.click(screen.getByTestId('copies-toggle-rekordbox'))
     expect(screen.getByTestId('copies-item-yday')).toHaveTextContent(
@@ -321,7 +341,9 @@ describe('CopiesScreen', () => {
       i18n.t('copies.refused.running', { program: i18n.t('sources.rekordbox') }),
     )
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(screen.getByTestId('copies-kept-rekordbox')).toHaveTextContent(/^1$/)
+    expect(screen.getByTestId('copies-kept-rekordbox')).toHaveTextContent(
+      i18n.t('copies.savedCount', { count: 1 }),
+    )
   })
 
   it('the confirmation names the time the library goes back to', () => {
@@ -479,12 +501,18 @@ describe('CopiesScreen', () => {
     expect(screen.getByTestId('copies-restore-engine')).toBeEnabled()
   })
 
-  it('says briefly that Surco leaves the program alone and links to where that is changed', () => {
+  // Every program Surco leaves alone repeated the same link; one in the footer, beside
+  // the folder link, reaches the same tab without saying it four times.
+  it('links to Settings once, from the footer, not from every program', () => {
     const open = vi.fn()
     render(
       <OpenSettingsProvider open={open}>
         <CopiesScreen
-          programs={[program('engine', { untouched: true }), program('rekordbox')]}
+          programs={[
+            program('engine', { untouched: true }),
+            program('traktor', { untouched: true }),
+            program('rekordbox'),
+          ]}
           trash={musicTrash()}
           onRestore={vi.fn()}
           onReveal={vi.fn()}
@@ -494,8 +522,9 @@ describe('CopiesScreen', () => {
     expect(screen.getByTestId('copies-state-engine')).toHaveTextContent(
       i18n.t('copies.state.untouched'),
     )
-    expect(screen.queryByTestId('copies-settings-rekordbox')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByTestId('copies-settings-engine'))
+    expect(screen.getAllByTestId(/^copies-settings/)).toHaveLength(1)
+    expect(screen.queryByTestId('copies-settings-engine')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('copies-settings'))
     expect(open).toHaveBeenCalledWith('programs')
   })
 
@@ -532,9 +561,6 @@ describe('CopiesScreen', () => {
 
   it('shows how many music originals are kept, how much they weigh and the room they get', () => {
     renderScreen([])
-    expect(screen.getByTestId('copies-section-music')).toHaveTextContent(
-      i18n.t('copies.music.kept'),
-    )
     expect(screen.getByTestId('copies-kept-music')).toHaveTextContent(
       i18n.t('copies.music.summary', { count: 1, size: '1 MB', max: '10 GB' }),
     )
