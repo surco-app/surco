@@ -105,6 +105,8 @@ const editor = () => screen.getByTestId('cues-editor')
 const key = (k: string, mods: Record<string, boolean> = {}) =>
   fireEvent.keyDown(document.activeElement ?? editor(), { key: k, ...mods })
 const bars = () => screen.getAllByTestId('cue-detail-bar').map((b) => Number(b.dataset.ms))
+const windows = () => screen.queryAllByTestId(/^cues-grid-window-/)
+const warned = (el: HTMLElement) => el.style.color === 'var(--color-warn)'
 const askedEngine = (gridFit: ReturnType<typeof vi.fn<Api['cues']['gridFit']>>) =>
   gridFit.mock.calls.filter(([, priority]) => priority === 'engine').length
 
@@ -128,6 +130,23 @@ describe('full screen Cuadrar with a grid engine that lays on the beat it hears'
     key('z', { metaKey: true })
     key('z', { metaKey: true })
     expect(bars().every((ms) => ms % 2000 === 0)).toBe(true)
+    expect(askedEngine(gridFit)).toBe(0)
+  })
+
+  // The windows under the wave read the grid as the button does: on its own lines, so a grid
+  // the button tells as squared is not painted off the beat.
+  it('paints the windows under the wave on the beat once the grid sits where the engine laid it', async () => {
+    const gridFit = vi.fn<Api['cues']['gridFit']>(async () => LAYS)
+    setup(gridFit)
+    await maximize()
+    await waitFor(() => expect(screen.getByTestId('cues-grid-auto')).toBeEnabled())
+    await waitFor(() => expect(windows().length).toBeGreaterThan(0))
+    expect(windows().some(warned)).toBe(true)
+    fireEvent.click(screen.getByTestId('cues-grid-auto'))
+    await waitFor(() => expect(bars()[0] % 500).toBeCloseTo(187.5, 3))
+    await new Promise((r) => setTimeout(r, 600))
+    expect(windows().length).toBeGreaterThan(0)
+    expect(windows().filter(warned)).toEqual([])
     expect(askedEngine(gridFit)).toBe(0)
   })
 

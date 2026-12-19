@@ -3724,7 +3724,7 @@ function Editing({
                   {(stripMs) => (
                     <CueGridStrip
                       audit={audit}
-                      kicks={programBeats}
+                      kicks={judgedBeats}
                       durationMs={read.durationMs}
                       tolerance={tolerance}
                       playheadMs={stripMs}
