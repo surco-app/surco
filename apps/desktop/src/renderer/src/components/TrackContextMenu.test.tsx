@@ -187,12 +187,13 @@ describe('TrackContextMenu info', () => {
 
   it('names it as Explorer does on Windows', () => {
     const api = window.api as unknown as { platform: string }
+    const original = api.platform
     api.platform = 'win32'
     try {
       renderMenu()
       expect(screen.getByTestId('track-menu-info')).toHaveTextContent('Properties')
     } finally {
-      api.platform = 'darwin'
+      api.platform = original
     }
   })
 })
