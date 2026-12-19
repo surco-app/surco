@@ -10779,9 +10779,9 @@ describe('Editor maximized section motion', () => {
   })
 })
 
-// The editor is a flat list of same-weight sections; the group headings make its
-// three phases (describe the file → operate on the audio → name the output) visible
-// so the eye can find where audio work begins instead of scanning every header.
+// The editor is a flat list of same-weight sections; the Audio and Output headings mark
+// where audio work and the file name begin (Metadata opens the editor with no heading)
+// so the eye can find them instead of scanning every header.
 describe('Editor section groups', () => {
   it('labels a group heading at each phase of the default section order', () => {
     renderEditor({ id: 'a' })
@@ -10797,8 +10797,6 @@ describe('Editor section groups', () => {
     renderEditor({ id: 'a' })
     expect(screen.queryByTestId('editor-group-metadata')).toBeNull()
     expect(screen.getByTestId('metadata-block')).toBeInTheDocument()
-    expect(screen.getByTestId('editor-group-audio')).toBeInTheDocument()
-    expect(screen.getByTestId('editor-group-output')).toBeInTheDocument()
   })
 
   // A reordered list can split one phase into several runs (an audio section moved up

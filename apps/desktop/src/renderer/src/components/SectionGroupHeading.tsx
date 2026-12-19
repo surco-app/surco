@@ -1,6 +1,6 @@
 import type React from 'react'
 
-// The label that opens a phase of the editor (File / Audio / Output). The editor is a
+// The label that opens a phase of the editor (Audio / Output; the opening Metadata phase has no heading of its own). The editor is a
 // flat list of same-weight sections; without a marker the eye can't tell where
 // "describe the file" ends and "operate on the audio" begins.
 //
