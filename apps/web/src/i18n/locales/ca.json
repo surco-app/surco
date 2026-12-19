@@ -103,7 +103,7 @@
           {
             "t": "Freqüència automàtica",
             "s": "Torna a 44,1 i a 16 bits el que estava farcit, i deixa intacte el que és genuí.",
-            "d": "El mode «Automàtic» reescriu a 44,1 només les pistes que s'han mesurat com a reescalades; el que és genuí i el que és dubtós surt intacte. I la profunditat «Automàtic» desa com a 16 bits reals, sense pèrdues, l'àudio de 16 bits farcit fins a 24; «Igual que l'origen» conserva el contenidor tal com és."
+            "d": "El mode «Automàtic» reescriu a 44,1 només les pistes que s'han mesurat com a reescalades; el que és genuí i el que és dubtós surt intacte. I la profunditat «Automàtica» desa com a 16 bits reals, sense pèrdues, l'àudio de 16 bits farcit fins a 24; «Igual que l'origen» conserva el contenidor tal com és."
           }
         ]
       },

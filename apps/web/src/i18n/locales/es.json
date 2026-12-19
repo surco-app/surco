@@ -103,7 +103,7 @@
           {
             "t": "Frecuencia automática",
             "s": "Devuelve a 44,1 y a 16 bits lo que estaba inflado, y deja intacto lo genuino.",
-            "d": "El modo «Automático» reescribe a 44,1 solo las pistas medidas como reescaladas; lo genuino y lo dudoso sale intacto. Y la profundidad «Automático» guarda como 16 bits reales, sin pérdidas, el audio de 16 bits rellenado a 24; «igual que el origen» conserva el contenedor tal cual."
+            "d": "El modo «Automático» reescribe a 44,1 solo las pistas medidas como reescaladas; lo genuino y lo dudoso sale intacto. Y la profundidad «Automática» guarda como 16 bits reales, sin pérdidas, el audio de 16 bits rellenado a 24; «igual que el origen» conserva el contenedor tal cual."
           }
         ]
       },

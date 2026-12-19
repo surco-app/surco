@@ -987,7 +987,7 @@
     "qualityBitsPill": "Bits preenchidos",
     "qualityBitsPadded": "Declara 24 bits, mas o áudio é de 16 bits preenchido.",
     "qualityBitsPaddedWhy": "Quase nenhuma amostra usa o byte baixo no primeiro minuto.",
-    "qualityBitsPaddedNote": "Com “Automático” é salvo em 16 bits, sem perda audível.",
+    "qualityBitsPaddedNote": "Com “Automática” é salvo em 16 bits, sem perda audível.",
     "qualityBitsFull": "O byte baixo é usado em {{pct}}% do primeiro minuto. Não há preenchimento.",
     "qualityBitsUnknown": "Não foi possível verificar se os 24 bits são reais.",
     "qualityConvertHead": "Ao converter",
@@ -2136,9 +2136,9 @@
       "16": "16 bits",
       "24": "24 bits",
       "source": "Igual à origem",
-      "corrected": "Automático"
+      "corrected": "Automática"
     },
-    "bitDepthHint": "“Igual à origem” mantém a profundidade exata do arquivo, incluindo o preenchimento. Reduzir para 16 bits aplica dither. “Automático” grava sem perdas, como 16 bits reais, um arquivo que comprovadamente só tem áudio de 16 bits preenchido até 24; o áudio de 24 bits genuíno mantém a profundidade. Um arquivo de 32 bits é gravado em 24, o máximo que os players de DJ carregam.",
+    "bitDepthHint": "“Igual à origem” mantém a profundidade exata do arquivo, incluindo o preenchimento. Reduzir para 16 bits aplica dither. “Automática” grava sem perdas, como 16 bits reais, um arquivo que comprovadamente só tem áudio de 16 bits preenchido até 24; o áudio de 24 bits genuíno mantém a profundidade. Um arquivo de 32 bits é gravado em 24, o máximo que os players de DJ carregam.",
     "bitDepthApplies": "Usado ao converter para AIFF, WAV, FLAC ou ALAC; o MP3 não tem profundidade de bits.",
     "sampleRate": "Taxa de amostragem",
     "sampleRates": {

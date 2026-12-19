@@ -987,7 +987,7 @@
     "qualityBitsPill": "Bits farcits",
     "qualityBitsPadded": "Declara 24 bits, però l'àudio és de 16 bits farcit.",
     "qualityBitsPaddedWhy": "Gairebé cap mostra no fa servir el byte baix durant el primer minut.",
-    "qualityBitsPaddedNote": "Amb «Automàtic» es desa a 16 bits, sense pèrdua audible.",
+    "qualityBitsPaddedNote": "Amb «Automàtica» es desa a 16 bits, sense pèrdua audible.",
     "qualityBitsFull": "El byte baix es fa servir en el {{pct}} % del primer minut. No hi ha farciment.",
     "qualityBitsUnknown": "No s'ha pogut verificar si els 24 bits són reals.",
     "qualityConvertHead": "En convertir",
@@ -2136,9 +2136,9 @@
       "16": "16 bits",
       "24": "24 bits",
       "source": "Igual que l'origen",
-      "corrected": "Automàtic"
+      "corrected": "Automàtica"
     },
-    "bitDepthHint": "«Igual que l'origen» conserva la profunditat exacta del fitxer, farciment inclòs. En reduir a 16 bits s'aplica dither. «Automàtic» escriu com a 16 bits reals, sense pèrdua, un fitxer que demostradament porta àudio de 16 bits farcit fins a 24. L'àudio de 24 bits genuí conserva la seva profunditat. Un fitxer de 32 bits s'escriu a 24, el màxim que carreguen els reproductors de DJ.",
+    "bitDepthHint": "«Igual que l'origen» conserva la profunditat exacta del fitxer, farciment inclòs. En reduir a 16 bits s'aplica dither. «Automàtica» escriu com a 16 bits reals, sense pèrdua, un fitxer que demostradament porta àudio de 16 bits farcit fins a 24. L'àudio de 24 bits genuí conserva la seva profunditat. Un fitxer de 32 bits s'escriu a 24, el màxim que carreguen els reproductors de DJ.",
     "bitDepthApplies": "Es fa servir en convertir a AIFF, WAV, FLAC o ALAC. L'MP3 no té profunditat de bits.",
     "sampleRate": "Freqüència de mostreig",
     "sampleRates": {
