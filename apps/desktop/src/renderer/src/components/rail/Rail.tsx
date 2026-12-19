@@ -153,8 +153,9 @@ export function Rail({
                       onHide(menu.source)
                       setMenu(null)
                     }}
-                    className="block w-full rounded px-3 py-1.5 text-left text-sm text-fg hover:bg-[var(--color-hover)]"
+                    className="flex w-full items-center gap-2 rounded py-1.5 pr-3 pl-2 text-left text-sm text-fg hover:bg-[var(--color-hover)]"
                   >
+                    <span aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
                     {tr(`sources.hide.${menu.source}`)}
                   </button>
                   <hr className="my-1 h-px border-0 bg-[var(--color-line)]" />
