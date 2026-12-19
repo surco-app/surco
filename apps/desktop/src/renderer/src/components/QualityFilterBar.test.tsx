@@ -867,7 +867,7 @@ describe('QualityFilterBar', () => {
     const trigger = screen.getByTestId('quality-filter-trigger')
     expect(trigger).toHaveTextContent(/^All$/)
     expect(trigger).toHaveAccessibleName(expect.stringContaining('498'))
-    expect(screen.getByTestId('track-position')).toHaveTextContent('‒/498')
+    expect(screen.getByTestId('track-position')).toHaveTextContent(/^498$/)
   })
 
   // With several axes active no single per-axis count describes the intersection, so the
@@ -1035,10 +1035,10 @@ describe('QualityFilterBar', () => {
 
   // The counter must stay visible even when the selected track is filtered out of the
   // current bucket: the user relies on it to know how many tracks are left to go through,
-  // so it falls back to "‒/total" rather than disappearing.
-  it('still shows the total (‒/total) when no selected track is in the current view', () => {
-    renderBar({ selectedPosition: null, visibleCount: 4 })
-    expect(screen.getByTestId('track-position')).toHaveTextContent('‒/4')
+  // so it falls back to the bare total rather than disappearing.
+  it('shows just the total while no track is selected, not a placeholder that reads as a glitch', () => {
+    renderBar({ selectedPosition: null, visibleCount: 297 })
+    expect(screen.getByTestId('track-position')).toHaveTextContent(/^297$/)
   })
 
   it('hides the counter only when there are no tracks in view at all', () => {
