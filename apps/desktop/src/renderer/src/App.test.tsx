@@ -4090,6 +4090,18 @@ describe('App quality triage', () => {
     })
   })
 
+  it('shows a sweep once, in the toolbar pill, without the line repeating it', async () => {
+    setApi({
+      loudness: vi.fn(() => new Promise<null>(() => {})),
+      readTags: vi.fn().mockResolvedValue({ title: 'Song', artist: 'Artist' }),
+      getSettings: vi.fn().mockResolvedValue(settings({ autoAnalyze: true })),
+    })
+    await renderApp()
+    await addTwoTracks()
+    expect(await screen.findByTestId('sweep-icon-analyze')).toBeInTheDocument()
+    expect(screen.queryByTestId('top-progress')).toBeNull()
+  })
+
   it('holds the auto-analysis sweep until every read of the import lands, then runs every pass on each track, even the one whose spectrum the editor already measured', async () => {
     let releaseB: () => void = () => {}
     const bRead = new Promise<void>((r) => {

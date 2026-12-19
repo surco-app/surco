@@ -21,20 +21,6 @@ interface SweepProgress {
   total: number
 }
 
-// Collapses the app's long-running sweeps into one top-bar value: the first running sweep
-// drives it; an idle sweep (total 0) contributes nothing. Importing tags has no fixed total,
-// so when nothing determinate is running it yields an indeterminate bar (fraction null) that
-// animates instead of filling. Returns null when the app is idle, so the bar can render nothing.
-export function topBarProgress(
-  sweeps: Array<SweepProgress | null | undefined>,
-  importing: boolean,
-): { fraction: number | null } | null {
-  const lead = sweeps.find((s): s is SweepProgress => !!s && s.total > 0)
-  if (lead) return { fraction: lead.done / lead.total }
-  if (importing) return { fraction: null }
-  return null
-}
-
 export type SweepTask =
   | { kind: 'import'; done: number; total: number }
   | { kind: 'analyze'; done: number; total: number; stage?: 'quality' | 'details' }

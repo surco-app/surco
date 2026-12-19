@@ -340,7 +340,7 @@ import {
   trackIdOfKey,
 } from './lib/playlistView'
 import { needsDiscogsPrefetch } from './lib/prefetch'
-import { similarSweep, sweepTasks, topBarProgress } from './lib/progress'
+import { similarSweep, sweepTasks } from './lib/progress'
 import { withCachedQualityTag } from './lib/qualityTag'
 import {
   clearWrittenPlaylists,
@@ -7361,8 +7361,6 @@ export default function App(): React.JSX.Element {
       review !== null && !batching ? <MusicReviewToolbarAction busy={reviewBusy} /> : undefined,
     [review, batching, reviewBusy],
   )
-  // Drives the slim top bar: it follows the sweep the toolbar pill leads with,
-  // and a fresh drop still reading its tags shows as an indeterminate run.
   const { showList } = showListOf({
     copiesOpen,
     browser,
@@ -7371,18 +7369,18 @@ export default function App(): React.JSX.Element {
     playerMounted: player.mounted,
   })
   const similarSweepProgress = similarSweep(similarStatus, similarProgress)
-  const progress = topBarProgress(
-    [
-      ...sweepTasks({
-        importing: importProgress,
-        analysis,
-        matching,
-        similar: similarSweepProgress,
-      }),
-      batchProgress,
-    ],
-    anyLoadingMeta,
-  )
+  // The slim top line is only for work no other indicator shows: a fresh drop reading its
+  // tags before any total is known. Sweeps live in the toolbar pill and a batch in the main
+  // button, so the line would repeat them.
+  const readingBeforeTotal =
+    anyLoadingMeta &&
+    !(batchProgress && batchProgress.total > 0) &&
+    sweepTasks({
+      importing: importProgress,
+      analysis,
+      matching,
+      similar: similarSweepProgress,
+    }).length === 0
 
   return (
     <SettingsProvider settings={settings}>
@@ -7442,7 +7440,7 @@ export default function App(): React.JSX.Element {
               <div className="relative">
                 <MusicReviewTopProgress
                   fallback={
-                    progress ? <TopProgressBar fraction={progress.fraction} /> : <UsbTopProgress />
+                    readingBeforeTotal ? <TopProgressBar fraction={null} /> : <UsbTopProgress />
                   }
                 />
                 <Toolbar
