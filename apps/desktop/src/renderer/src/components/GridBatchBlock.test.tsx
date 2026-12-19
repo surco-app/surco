@@ -850,6 +850,28 @@ describe('Grid over several selected tracks', () => {
     expect(label.className).toMatch(/whitespace-normal/)
   })
 
+  // At 197 px no language has room for the line and its links on one line, and the undo comes
+  // and goes beside them: under 19rem the words take their own line and the links the one
+  // under it, undo or not, so the block keeps its height as the batch goes on.
+  it('gives the To review words a line of their own and the links the next in a narrow block', async () => {
+    setup({ toReview: true, entries: [asideEntry('202')] })
+    const link = await screen.findByTestId('grid-batch-in-review')
+    expect(screen.getByTestId('grid-batch')).toHaveClass('@container')
+    expect(link).toHaveClass('@max-[19rem]:flex-col', '@max-[19rem]:items-start')
+    expect(link.parentElement).toHaveClass('relative', '@max-[19rem]:min-h-[34px]')
+  })
+
+  it('puts Undo in the links’ line of a narrow block, off the words’ line', async () => {
+    setup({ results: { '201': 'pending' } })
+    fireEvent.click(screen.getByTestId('grid-batch-adjust'))
+    const undo = await screen.findByTestId('grid-batch-undo')
+    expect(undo).toHaveClass(
+      '@max-[19rem]:absolute',
+      '@max-[19rem]:right-0',
+      '@max-[19rem]:bottom-0',
+    )
+  })
+
   it('speaks of the one track when a single one is in To review', async () => {
     setup({ toReview: true, entries: [asideEntry('202')] })
     expect(await screen.findByTestId('grid-batch-in-review')).toHaveTextContent(

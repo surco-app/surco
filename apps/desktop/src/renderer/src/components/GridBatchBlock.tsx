@@ -235,7 +235,10 @@ export function GridBatchBlock({
       return { failed: false }
     })
   return (
-    <div data-testid="grid-batch" className="mt-5 border-t border-[var(--color-line)] pt-4">
+    <div
+      data-testid="grid-batch"
+      className="@container mt-5 border-t border-[var(--color-line)] pt-4"
+    >
       <div className="flex items-baseline justify-between gap-3 pr-5.5">
         <p className="text-sm font-medium text-fg-muted">{tr('editor.cues.gridBatch.title')}</p>
         {/* The word and the count share one cell, so the heading never shifts between them. */}
@@ -455,8 +458,11 @@ export function GridBatchBlock({
           {tr('editor.cues.gridBatch.notBack', { count: notBack })}
         </p>
       )}
+      {/* Under 19rem (the 197 px panel) no language has room for the words and the links on one
+          line, and the undo comes and goes: the words take a line and the links the next, undo
+          or not, so the block keeps its height as the batch goes on. */}
       {(reviewLine || undoable) && (
-        <div className="mt-3 flex items-center gap-3 text-xs">
+        <div className="relative mt-3 flex items-center gap-3 text-xs @max-[19rem]:min-h-[34px]">
           {reviewLine && (
             <button
               type="button"
@@ -464,7 +470,7 @@ export function GridBatchBlock({
               disabled={!onShowReview}
               aria-hidden={onShowReview ? undefined : true}
               onClick={onShowReview}
-              className={`press flex min-w-0 items-center gap-3 text-fg-dim ${onShowReview ? '' : 'invisible'}`}
+              className={`press flex min-w-0 items-center gap-3 text-fg-dim @max-[19rem]:flex-col @max-[19rem]:items-start @max-[19rem]:gap-0.5 ${onShowReview ? '' : 'invisible'}`}
             >
               <span
                 data-testid="grid-batch-in-review-label"
@@ -483,7 +489,7 @@ export function GridBatchBlock({
               data-testid="grid-batch-undo"
               disabled={busy}
               onClick={() => void undo()}
-              className={`${ACTION} ml-auto`}
+              className={`${ACTION} ml-auto @max-[19rem]:absolute @max-[19rem]:right-0 @max-[19rem]:bottom-0`}
             >
               {tr('editor.cues.gridBatch.undo')}
             </button>
