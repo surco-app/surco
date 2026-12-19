@@ -123,7 +123,9 @@ export async function judgeAuto(input: {
   checkOf: (beats: number[], kicks?: number[], asWritten?: boolean) => Promise<GridCheck | null>
 }): Promise<GridAdjustResult> {
   const { draft, ctx, was, stored, fitted, durationMs, toleranceMs, wholeMs, checkOf } = input
-  const before = await checkOf(was)
+  // A draft's grid read on its own lines is read so here too: on the program's lines it would sit
+  // half a beat off however well it sits on the beat.
+  const before = await (readsOnOwnLines(draft.grid) ? checkOf(was, was) : checkOf(was))
   if (before === null) return { kind: 'unmeasured' }
   if (!needsGridFix(before, toleranceMs)) return { kind: 'fine' }
   // Asked only now: the reading above heard the track and kept the fit of that same decode, so

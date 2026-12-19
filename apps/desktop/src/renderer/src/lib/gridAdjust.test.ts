@@ -1018,6 +1018,27 @@ describe('a grid the engine laid on its own lines', () => {
     expect(verdict).toMatchObject({ kind: 'review', reason: { kind: 'noBetter' } })
   })
 
+  // Pressed again on the grid it laid, Cuadrar reads that grid on its own lines too: it sits on
+  // the beat, and read on the program's lines it would look half a beat off and say no better.
+  it('reads the grid it laid as fine on a second press', async () => {
+    const program = { bpm: BPM, anchorMs: (3 / 8) * period }
+    const first = draftOn(program, [32, 160])
+    const programBeats = ctxOf(first).beats
+    const laid = laidInEditor(first, programBeats)
+    const draft = { ...first, grid: laid }
+    const own = gridBeats(laid, DURATION_MS).map((b) => b.ms)
+    const verdict = await judgeAuto({
+      draft,
+      ctx: { ...ctxOf(first), beats: own },
+      was: own,
+      fitted: async () => ({ grid: laidInEditor(draft, programBeats), heardBpm: fit.bpm }),
+      durationMs: DURATION_MS,
+      toleranceMs: TOLERANCE_MS,
+      checkOf: (beats, kicks) => heardOn(fit, kicks ?? programBeats)(beats),
+    })
+    expect(verdict).toEqual({ kind: 'fine' })
+  })
+
   // A batch saves with nobody looking: the engine handed to adjustGrid leaves the grid where it
   // was, which without it would have been moved half a beat away onto the other side.
   it('leaves the grid as it was in a batch run with the engine', async () => {
