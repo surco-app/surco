@@ -106,6 +106,12 @@ describe('readingBeforeTotal', () => {
     )
   })
 
+  it('keeps the line when the batch is idle with nothing counted yet', () => {
+    expect(readingBeforeTotal({ loadingMeta: true, tasks: [], batch: { done: 0, total: 0 } })).toBe(
+      true,
+    )
+  })
+
   it('draws nothing when no file is being read', () => {
     expect(readingBeforeTotal({ loadingMeta: false, tasks: [], batch: null })).toBe(false)
   })
