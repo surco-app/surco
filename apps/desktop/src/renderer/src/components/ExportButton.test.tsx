@@ -232,12 +232,14 @@ describe('ExportButton', () => {
     vi.useFakeTimers()
     try {
       const onBlockedPress = vi.fn()
+      const onProcess = vi.fn()
       render(
         <ExportButton
           {...baseProps}
           incomplete
           incompleteReason="Missing required fields: Artist"
           blockedLabel="Missing Artist"
+          onProcess={onProcess}
           onBlockedPress={onBlockedPress}
         />,
       )
@@ -250,6 +252,7 @@ describe('ExportButton', () => {
       expect(screen.getByRole('tooltip')).toHaveTextContent(/^Missing Artist$/)
       fireEvent.click(btn)
       expect(onBlockedPress).toHaveBeenCalledOnce()
+      expect(onProcess).not.toHaveBeenCalled()
     } finally {
       vi.useRealTimers()
     }

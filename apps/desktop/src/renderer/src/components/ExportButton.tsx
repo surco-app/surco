@@ -285,8 +285,8 @@ export function ExportButton({
   // Only the prominent idle button wears the accent fill and the dimmed blocked look; the
   // quiet re-export and the progress bar keep their own looks.
   const swapsFace = !quiet && !liveStage
-  // A face that swapped to "Missing Artist" stopped reading as a button (19/12): the verb
-  // stays, dimmed, and what is missing goes to the hover and the name.
+  // Blocked, the face keeps its verb, dimmed, so it still reads as the button; what is
+  // missing goes to the hover and the name.
   const faceBlocked = swapsFace && !!shownBlocked
   const blockedTip = faceBlocked ? shownBlocked : incompleteReason
   // The better-copy warning, on the tone and the dot alike, only while Replace can be pressed.
