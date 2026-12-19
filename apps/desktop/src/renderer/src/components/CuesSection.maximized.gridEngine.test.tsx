@@ -65,10 +65,14 @@ beforeEach(() => {
   })
 })
 
-function setup(gridFit: Api['cues']['gridFit'], queued: QueuedCues | null = null) {
+function setup(
+  gridFit: Api['cues']['gridFit'],
+  queued: QueuedCues | null = null,
+  read: TrackCues = READ,
+) {
   installApi({
     cues: {
-      trackCues: vi.fn<Api['cues']['trackCues']>(async () => READ),
+      trackCues: vi.fn<Api['cues']['trackCues']>(async () => read),
       queued: vi.fn<Api['cues']['queued']>(async () => queued),
       waveDetail: vi.fn<Api['cues']['waveDetail']>(async () => null),
       gridAudit: vi.fn<Api['cues']['gridAudit']>(async (id, beats) => {
@@ -176,6 +180,29 @@ describe('full screen Cuadrar with a grid engine that lays on the beat it hears'
       fireEvent.mouseUp(window)
       expect(bars()[0] % 500).toBeCloseTo(187.5, 3)
     }
+    expect(askedEngine(gridFit)).toBe(0)
+  })
+
+  // The beat heard 3 ms into the track, 3/8 of a beat past the program's lines: nudged back, the
+  // grid's first line falls before 0, and the grid is still the one Cuadrar laid.
+  it('reads the grid as squared after the DJ nudges its first line back past the start of the track', async () => {
+    const early: GridFit = {
+      bpm: 120,
+      firstMs: 3,
+      phases: PHASES.map((p) => ({ ...p, firstMs: 3 })),
+      engineData: { lays: 1 },
+    }
+    const gridFit = vi.fn<Api['cues']['gridFit']>(async () => early)
+    setup(gridFit, null, { ...READ, grid: GRID.map((b) => ({ ...b, ms: b.ms + 315.5 })) })
+    await maximize()
+    await waitFor(() => expect(screen.getByTestId('cues-grid-auto')).toBeEnabled())
+    fireEvent.click(screen.getByTestId('cues-grid-auto'))
+    await waitFor(() => expect(bars()[0] % 500).toBeCloseTo(3, 3))
+    key('ArrowLeft', { altKey: true })
+    key('ArrowLeft', { altKey: true })
+    expect(bars()[0] % 500).toBeCloseTo(493, 3)
+    await new Promise((r) => setTimeout(r, 600))
+    expect(screen.getByTestId('cues-grid-auto')).not.toHaveAttribute('data-needs-fix')
     expect(askedEngine(gridFit)).toBe(0)
   })
 

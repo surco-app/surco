@@ -2137,6 +2137,32 @@ describe('a touch-up of a grid', () => {
     expect(isTouchUp(grid, shiftGrid(grid, 5), 0)).toBe(false)
   })
 
+  // A first line a few ms into the track nudged back falls before 0, and one a few ms before it
+  // nudged on comes in: the line is the same, only the track's edge cuts it from one grid.
+  it.each([
+    ['a first line at 3 ms nudged back 10 ms', { bpm, anchorMs: 3 }, -10, true],
+    ['a first line at -3 ms nudged on 10 ms', { bpm, anchorMs: -3 }, 10, true],
+    ['a first line at 3 ms moved back a quarter beat', { bpm, anchorMs: 3 }, -125, false],
+    ['a first line at -3 ms moved on half a beat', { bpm, anchorMs: -3 }, 250, false],
+  ])('at the start of the track, is a touch-up %s: %s', (_case, start, by, touched) => {
+    expect(isTouchUp(start, shiftGrid(start, by as number), until)).toBe(touched)
+  })
+
+  // A zone's first line can sit a few ms past where the zone begins: nudged back, the zone before
+  // takes that span and the line is cut, though it moved no more than the rest.
+  it.each([
+    ['nudged back over the start of its zone', 200253, 200243, true],
+    ['nudged on over the start of its zone', 200243, 200253, true],
+    ['moved half a beat over the start of its zone', 200253, 200003, false],
+  ])('is a touch-up of a zone %s: %s', (_case, wasAnchor, nowAnchor, touched) => {
+    const base = { bpm, anchorMs: 437.5 }
+    const zone = (anchorMs: number): EditableGrid => ({
+      ...base,
+      zones: [{ fromMs: 200000, bpm, anchorMs }],
+    })
+    expect(isTouchUp(zone(wasAnchor as number), zone(nowAnchor as number), until)).toBe(touched)
+  })
+
   const laid = autoFitGrid(
     grid,
     {

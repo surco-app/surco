@@ -569,15 +569,16 @@ const ownLines = new WeakSet<EditableGrid>()
 export const readsOnOwnLines = (grid: EditableGrid | null): boolean =>
   grid !== null && ownLines.has(grid)
 
-// Whether every line of from inside the track, (0, untilMs), has one of to within a quarter of
-// grid's beat. Both run in order, and to reaches past both ends, so a line the track's edge cuts
-// from one grid and not the other is not taken for a moved one.
-function linesNear(from: number[], to: number[], grid: EditableGrid, untilMs: number): boolean {
-  let j = 0
+// Whether every line of from inside the track, (0, untilMs), lies within a quarter of grid's beat
+// of the lines of to's zone there. That zone's lines are taken as running on past 0 and past the
+// zone's own edges, so a line the track's start or a zone's start cuts from one grid and not the
+// other is not taken for a moved one.
+function linesNear(from: number[], to: EditableGrid, grid: EditableGrid, untilMs: number): boolean {
   return from.every((ms) => {
     if (ms <= 0 || ms >= untilMs) return true
-    while (j + 1 < to.length && Math.abs(to[j + 1] - ms) <= Math.abs(to[j] - ms)) j++
-    return Math.abs(to[j] - ms) < periodOf(zoneAt(grid, ms).bpm) / 4
+    const zone = zoneAt(to, ms)
+    const off = Math.abs(nearestOn(ms, zone.anchorMs, periodOf(zone.bpm)) - ms)
+    return off < periodOf(zoneAt(grid, ms).bpm) / 4
   })
 }
 
@@ -588,12 +589,10 @@ function linesNear(from: number[], to: number[], grid: EditableGrid, untilMs: nu
 export function isTouchUp(was: EditableGrid, now: EditableGrid, untilMs: number): boolean {
   const added = zonesOf(now).length - zonesOf(was).length
   if (added !== 0 && added !== 1) return false
-  const slowest = Math.min(...[...zonesOf(was), ...zonesOf(now)].map((z) => z.bpm))
-  const reach = untilMs + 2 * periodOf(slowest)
-  const before = gridBeats(was, reach).map((b) => b.ms)
-  const after = gridBeats(now, reach).map((b) => b.ms)
+  const before = gridBeats(was, untilMs).map((b) => b.ms)
+  const after = gridBeats(now, untilMs).map((b) => b.ms)
   if (!before.some((ms) => ms > 0 && ms < untilMs)) return false
-  return linesNear(after, before, was, untilMs) && linesNear(before, after, was, untilMs)
+  return linesNear(after, was, was, untilMs) && linesNear(before, now, was, untilMs)
 }
 
 // A grid read on its own lines stays so through the DJ's touch-ups: the lines it was read on are
