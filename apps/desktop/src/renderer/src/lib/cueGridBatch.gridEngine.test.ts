@@ -21,7 +21,7 @@ const BPM = 145
 const DURATION_MS = 300000
 const PERIOD = 60000 / BPM
 const ON_TIME: EditableGrid = { bpm: BPM, anchorMs: 4 }
-// The beat heard 3/8 of a beat past the program's lines: nearer their offbeat.
+// The beat heard 3/8 of a beat past the program's lines.
 const HEARD_MS = 4 + (3 / 8) * PERIOD
 const PHASES = Array.from({ length: 40 }, (_, i) => ({ ms: 6800 * (i + 1), firstMs: HEARD_MS }))
 

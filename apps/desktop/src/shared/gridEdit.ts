@@ -714,10 +714,10 @@ export function fitGrid(
         : nearestOn(heard, zone.anchorMs, periodOf(zone.bpm)))
     const span =
       kin === 'same' ? periodOf(fit.bpm) : Math.min(periodOf(fit.bpm), periodOf(zone.bpm))
-    const sure = kin === 'same' && onHeard
-    const beatAt = beatFor(heard, off, span, sure, watched)
+    const laysHeard = kin === 'same' && onHeard
+    const beatAt = beatFor(heard, off, span, laysHeard, watched)
     if (beatAt === null) return null
-    crossed = sure && offbeatFolded(off, span) !== off
+    crossed = laysHeard && offbeatFolded(off, span) !== off
     return {
       bpm: tempo,
       anchorMs: nearestOn(barFrom(bars, zone, beatAt), beatAt, periodOf(tempo)),

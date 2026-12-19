@@ -161,7 +161,7 @@ const autoMarked = async (fit: GridFit) => {
 // so there the grid stays where the program has it, as the batch leaves it, and no track is
 // heard again for the engine.
 describe('Accept and Auto marcar with a grid engine that lays on the beat it hears', () => {
-  // The beat heard 40 ms short of the program's offbeat: across their lines.
+  // The beat heard 210 ms past the program's lines, where the engine lays across them.
   const phases = Array.from({ length: 40 }, (_, i) => ({ ms: 9000 * (i + 1), firstMs: 210 }))
   const across: GridFit = { bpm: 120, firstMs: 210, phases, engineData: { lays: 1 } }
   const kept: GridFit = { bpm: 120, firstMs: 210, phases }

@@ -1040,7 +1040,7 @@ describe('a grid the engine laid on its own lines', () => {
   })
 
   // A batch saves with nobody looking: the engine handed to adjustGrid leaves the grid where it
-  // was, which without it would have been moved half a beat away onto the other side.
+  // was, which without it would have been moved.
   it('leaves the grid as it was in a batch run with the engine', async () => {
     const draft = draftOn({ bpm: BPM, anchorMs: (3 / 8) * period }, [32, 160])
     const kicks = ctxOf(draft).beats

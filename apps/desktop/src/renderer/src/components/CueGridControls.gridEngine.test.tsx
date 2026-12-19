@@ -20,7 +20,7 @@ beforeEach(async () => {
 
 describe('CueGridControls with a grid engine that lays on the beat it hears', () => {
   // The DJ sees the grid land over the wave and has ⌘Z, so full screen's Cuadrar lays the grid
-  // where the engine hears the beat, over the side the program's lines sit nearer.
+  // on the beat the engine laid, whatever the program's lines say.
   it('puts a grid 3/8 of a beat off onto the beat the engine lays', () => {
     const phases = Array.from({ length: 50 }, (_, i) => ({ ms: 4000 + i * 6400, firstMs: 0 }))
     const onFit = vi.fn<(grid: EditableGrid) => void>()

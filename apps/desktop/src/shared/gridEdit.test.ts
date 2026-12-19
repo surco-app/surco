@@ -671,7 +671,7 @@ describe('a grid a little more than a quarter beat from the kick heard', () => {
 describe('a grid the engine lays on the beat it hears', () => {
   for (const bpm of [128, 140]) {
     const period = 60000 / bpm
-    const kick = 3 + 4 * period
+    const heard = 3 + 4 * period
     const readings = (count: number) =>
       Array.from({ length: count }, (_, i) => ({ ms: 6800 * (i + 1), firstMs: 3 }))
     const fit: GridFit = { bpm, firstMs: 3, phases: readings(50), engineData: { lays: 1 } }
@@ -684,17 +684,17 @@ describe('a grid the engine lays on the beat it hears', () => {
 
     it(`puts a grid across the program's lines onto the beat heard in front of the DJ, and tells it, at ${bpm} BPM`, () => {
       for (const off of past) {
-        const grid = { bpm, anchorMs: kick + off }
+        const grid = { bpm, anchorMs: heard + off }
         for (const zones of [false, true]) {
           const fitted = laid(grid, zones, true)
-          expect(fitted.anchorMs, `${off} ${zones}`).toBeCloseTo(kick, 6)
+          expect(fitted.anchorMs, `${off} ${zones}`).toBeCloseTo(heard, 6)
           expect(readsOnOwnLines(fitted), `${off} ${zones}`).toBe(true)
         }
         const at = fitGrid(grid, fit, 30000, drawn(grid, 300000), null, {
           engine: fixtureGridEngine,
           watched: true,
         })
-        expect(at.anchorMs, `${off}`).toBeCloseTo(kick, 6)
+        expect(at.anchorMs, `${off}`).toBeCloseTo(heard, 6)
         expect(readsOnOwnLines(at), `${off}`).toBe(true)
       }
     })
@@ -703,7 +703,7 @@ describe('a grid the engine lays on the beat it hears', () => {
     // to see the move: it hands back the very grid, which is how callers tell nothing moved.
     it(`hands back the very grid it was given with nobody watching at ${bpm} BPM`, () => {
       for (const off of past) {
-        const grid = { bpm, anchorMs: kick + off }
+        const grid = { bpm, anchorMs: heard + off }
         for (const zones of [false, true]) {
           expect(laid(grid, zones), `${off} ${zones}`).toBe(grid)
           expect(readsOnOwnLines(laid(grid, zones)), `${off} ${zones}`).toBe(false)
@@ -711,23 +711,23 @@ describe('a grid the engine lays on the beat it hears', () => {
       }
     })
 
-    // A grid moved on its own side of the program's lines reads on them as ever.
+    // A grid moved without crossing the program's lines reads on them as ever.
     it(`tells nothing of a grid it moved without crossing the program's lines at ${bpm} BPM`, () => {
-      const grid = { bpm, anchorMs: kick + 12 }
+      const grid = { bpm, anchorMs: heard + 12 }
       for (const zones of [false, true])
         for (const watched of [false, true]) {
           const fitted = laid(grid, zones, watched)
-          expect(fitted.anchorMs, `${zones} ${watched}`).toBeCloseTo(kick, 6)
+          expect(fitted.anchorMs, `${zones} ${watched}`).toBeCloseTo(heard, 6)
           expect(readsOnOwnLines(fitted), `${zones} ${watched}`).toBe(false)
         }
-      expect(readsOnOwnLines({ bpm, anchorMs: kick })).toBe(false)
+      expect(readsOnOwnLines({ bpm, anchorMs: heard })).toBe(false)
       expect(readsOnOwnLines(null)).toBe(false)
     })
 
     it(`lays a fit the engine has no data on as it ever did at ${bpm} BPM`, () => {
       const { engineData: _, ...kept } = fit
       for (const off of past) {
-        const grid = { bpm, anchorMs: kick + off }
+        const grid = { bpm, anchorMs: heard + off }
         for (const zones of [false, true])
           expect(laid(grid, zones, true, kept), `${off} ${zones}`).toEqual(
             autoFitGrid(grid, kept, 0, drawn(grid, 300000), zones),
@@ -740,7 +740,7 @@ describe('a grid the engine lays on the beat it hears', () => {
     it(`does not ask the engine about a grid at another tempo at ${bpm} BPM`, () => {
       const engine: GridEngine = { ...fixtureGridEngine, laysOnHeard: vi.fn(() => true) }
       for (const gridBpm of [bpm / 2, bpm * 1.03]) {
-        const grid = { bpm: gridBpm, anchorMs: kick + (3 / 8) * period }
+        const grid = { bpm: gridBpm, anchorMs: heard + (3 / 8) * period }
         for (const zones of [false, true])
           expect(
             autoFitGrid(grid, fit, 0, drawn(grid, 300000), zones, null, { engine, watched: true }),
@@ -752,7 +752,7 @@ describe('a grid the engine lays on the beat it hears', () => {
 
     it(`asks the engine once for each grid it lays at ${bpm} BPM`, () => {
       const engine: GridEngine = { ...fixtureGridEngine, laysOnHeard: vi.fn(() => false) }
-      const grid = { bpm, anchorMs: kick + (3 / 8) * period }
+      const grid = { bpm, anchorMs: heard + (3 / 8) * period }
       for (const zones of [false, true])
         autoFitGrid(grid, fit, 0, drawn(grid, 300000), zones, null, { engine })
       expect(engine.laysOnHeard).toHaveBeenCalledTimes(2)
@@ -769,7 +769,7 @@ describe('a grid the engine lays on the beat it hears', () => {
         laysOnHeard: vi.fn(() => true),
         wantsMeasure: vi.fn(() => true),
       }
-      const grid = { bpm, anchorMs: kick + (3 / 8) * period }
+      const grid = { bpm, anchorMs: heard + (3 / 8) * period }
       for (const zones of [false, true])
         expect(
           autoFitGrid(grid, { ...fit, phases }, 0, drawn(grid, 300000), zones, null, {
@@ -827,7 +827,7 @@ describe('a grid the engine lays on the beat it hears', () => {
 })
 
 // The engine the app is built without has no opinion, and Auto has to lay every grid exactly as
-// v1.54.0 did: these are the grids it laid then, from a beat on the kick to 7/16 of a beat off it
+// v1.54.0 did: these are the grids it laid then, from on the beat heard to 7/16 of a beat off it
 // on either side, with the playhead's zone and over the whole track. A fit carrying engine data
 // and a DJ watching change nothing.
 describe('Auto with the basic grid engine', () => {
@@ -998,7 +998,7 @@ describe('Auto with the basic grid engine', () => {
   const of = (grid: EditableGrid, laid: EditableGrid): EditableGrid | 'same' =>
     laid === grid ? 'same' : laid
 
-  it('lays every grid a fixed number of sixteenths off the kick as v1.54.0 did', () => {
+  it('lays every grid a fixed number of sixteenths off the beat heard as v1.54.0 did', () => {
     const laid: (EditableGrid | 'same')[][] = []
     for (const bpm of [128, 140]) {
       const period = 60000 / bpm

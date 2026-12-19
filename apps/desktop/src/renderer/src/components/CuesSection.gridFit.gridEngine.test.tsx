@@ -38,7 +38,7 @@ const READ: TrackCues = {
   fingerprint: 'f0',
   gridFingerprint: 'g0',
 }
-// The program's lines 3/8 of a beat past the kick at 120 BPM: nearer the offbeat than the kick.
+// The program's lines 3/8 of a beat past the beat heard at 120 BPM.
 const OFF = 187.5
 const SHIFTED: TrackCues = {
   ...READ,
@@ -138,14 +138,14 @@ const fitted = async () => {
   await waitFor(() => expect(lit()).toBe(true))
   fireEvent.click(fitButton())
 }
-const onKick = (anchorMs: number) => anchorMs - Math.round(anchorMs / 500) * 500
+const offLine = (anchorMs: number) => anchorMs - Math.round(anchorMs / 500) * 500
 // Told against the lines it was really off, 3/8 of a beat, and not the 1/8 the program's lines
 // would make of it.
 const TOLD = /^Grid aligned\. It was 188 ms off the beats and is now 0 ms/
 
 describe('Cuadrar with a grid engine that lays on the beat it hears', () => {
-  // The DJ is told how far off the grid really was, and the grid lands on the kick across the
-  // program's lines, where the engine heard it.
+  // The DJ is told how far off the grid really was, and the grid lands on the beat the engine
+  // laid.
   it('saves a grid 3/8 of a beat off onto the beat the engine lays, telling how far off it really was', async () => {
     let taken = 0
     const save = vi.fn<Api['cues']['save']>(async () => {
@@ -157,7 +157,7 @@ describe('Cuadrar with a grid engine that lays on the beat it hears', () => {
     await fitted()
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
     const [request] = save.mock.calls[0][0]
-    expect(onKick(request.grid?.anchorMs ?? -1)).toBeCloseTo(0, 3)
+    expect(offLine(request.grid?.anchorMs ?? -1)).toBeCloseTo(0, 3)
     expect(request.wanted.map((c) => Math.round(c.ms))).toEqual([32000])
     await waitFor(() => expect(fitButton()).toHaveAccessibleDescription(TOLD))
     expect(askedEngine(gridFit)).toBe(0)
@@ -237,7 +237,7 @@ describe('Cuadrar with a grid engine that lays on the beat it hears', () => {
       gridFit.mockImplementation(async (_id, priority) => (priority === 'engine' ? LAYS : KEPT_FIT))
       await fitted()
       await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
-      expect(onKick(save.mock.calls[0][0][0].grid?.anchorMs ?? -1)).toBeCloseTo(0, 3)
+      expect(offLine(save.mock.calls[0][0][0].grid?.anchorMs ?? -1)).toBeCloseTo(0, 3)
       expect(askedEngine(gridFit)).toBe(1)
     })
 
@@ -259,7 +259,7 @@ describe('Cuadrar with a grid engine that lays on the beat it hears', () => {
       const { gridFit } = setup(KEPT_FIT, SHIFTED, save)
       await fitted()
       await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
-      expect(Math.abs(onKick(save.mock.calls[0][0][0].grid?.anchorMs ?? -1))).toBeCloseTo(250, 3)
+      expect(Math.abs(offLine(save.mock.calls[0][0][0].grid?.anchorMs ?? -1))).toBeCloseTo(250, 3)
       expect(askedEngine(gridFit)).toBe(1)
     })
 

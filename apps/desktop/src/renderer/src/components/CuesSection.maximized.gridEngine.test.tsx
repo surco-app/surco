@@ -38,7 +38,7 @@ const READ: TrackCues = {
   gridFingerprint: '',
 }
 const TRACK = { title: 'Pray', artist: 'Gowan', bpm: '120', key: '6A' }
-// The beat heard 3/8 of a beat past the program's lines at 120 BPM: nearer their offbeat.
+// The beat heard 3/8 of a beat past the program's lines at 120 BPM.
 const PHASES = Array.from({ length: 40 }, (_, i) => ({ ms: 9000 * (i + 1), firstMs: 187.5 }))
 const KEPT_FIT: GridFit = { bpm: 120, firstMs: 187.5, phases: PHASES }
 const LAYS: GridFit = { ...KEPT_FIT, engineData: { lays: 1 } }
@@ -111,9 +111,8 @@ const askedEngine = (gridFit: ReturnType<typeof vi.fn<Api['cues']['gridFit']>>) 
   gridFit.mock.calls.filter(([, priority]) => priority === 'engine').length
 
 describe('full screen Cuadrar with a grid engine that lays on the beat it hears', () => {
-  // The grid Cuadrar laid on the beat the engine hears sits across the program's lines. The
-  // magnet read on those lines would take that beat for the offbeat and pull a nudged line half
-  // a beat away from it.
+  // The grid Cuadrar laid on the beat the engine laid is read on its own lines. The magnet read
+  // on the program's lines would pull a nudged line away from that beat.
   it('keeps the magnet on the beat the engine laid the grid on, and ⌘Z takes it all back', async () => {
     const gridFit = vi.fn<Api['cues']['gridFit']>(async () => LAYS)
     setup(gridFit)
