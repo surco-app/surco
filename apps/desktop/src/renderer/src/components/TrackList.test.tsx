@@ -215,6 +215,8 @@ function renderList(
     noteOf,
     otherAudioOf,
     reviewProgram,
+    sortBy,
+    sortDir,
   }: {
     canPasteMeta?: boolean
     bindings?: Map<string, Chord>
@@ -258,6 +260,8 @@ function renderList(
     noteOf?: (t: TrackItem) => GridNote | GridNote[] | undefined
     otherAudioOf?: (t: TrackItem) => boolean
     reviewProgram?: string
+    sortBy?: triage.TrackSort
+    sortDir?: triage.SortDir
   } = {},
 ) {
   const onSelect = vi.fn()
@@ -321,6 +325,8 @@ function renderList(
       noteOf={noteOf}
       otherAudioOf={otherAudioOf}
       reviewProgram={reviewProgram}
+      sortBy={sortBy}
+      sortDir={sortDir}
       // Composed here exactly as App composes it: the list owns when/where the menu
       // opens, the caller owns what it offers.
       renderMenu={(menu, close) => (
@@ -1472,6 +1478,95 @@ describe('TrackList', () => {
   it('omits the duration until it has been probed', () => {
     renderList([track({ id: 'a' })])
     expect(screen.queryByTestId('track-duration')).toBeNull()
+  })
+
+  // Sorted by BPM, a list that hides each track's BPM leaves the DJ guessing where the 124s
+  // end. The value the list is sorted on takes the duration's place beside the title.
+  it('shows the sorted value where the duration goes', () => {
+    renderList([track({ id: 'a', duration: 287, meta: { bpm: '124' } })], null, [], {
+      sortBy: 'bpm',
+      sortDir: 'desc',
+    })
+    expect(screen.getByTestId('track-duration-slot')).toHaveTextContent(/^124$/)
+  })
+
+  it('keeps the duration for a sort with no figure of its own', () => {
+    renderList([track({ id: 'a', duration: 287, meta: { bpm: '124' } })], null, [], {
+      sortBy: 'artist',
+      sortDir: 'asc',
+    })
+    expect(screen.getByTestId('track-duration-slot')).toHaveTextContent(/^4:47$/)
+  })
+
+  // Any order can leave the DJ wanting another figure on screen: a click on the selected
+  // row's figure moves every row to the next one, as the iPhone's Stocks app does.
+  it('moves every row to the next figure when the selected row’s figure is clicked', () => {
+    const { onSelect } = renderList(
+      [
+        track({ id: 'a', duration: 287, meta: { bpm: '124', year: '1998' } }),
+        track({ id: 'b', duration: 300, meta: { bpm: '128', year: '2019' } }),
+      ],
+      'a',
+      ['a'],
+      { sortBy: 'bpm', sortDir: 'desc' },
+    )
+    const [first, second] = screen.getAllByTestId('track-duration-slot')
+    fireEvent.click(within(first).getByTestId('track-figure'))
+    expect(first).toHaveTextContent(/^1998$/)
+    expect(second).toHaveTextContent(/^2019$/)
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  // On a row not yet selected the click is the row's: it selects it, as anywhere else on the
+  // row, so picking a track never changes what the list shows.
+  it('leaves the figure alone when the click lands on a row not selected', () => {
+    renderList(
+      [
+        track({ id: 'a', duration: 287, meta: { bpm: '124' } }),
+        track({ id: 'b', duration: 300, meta: { bpm: '128' } }),
+      ],
+      'a',
+      ['a'],
+      { sortBy: 'bpm', sortDir: 'desc' },
+    )
+    const [first, second] = screen.getAllByTestId('track-duration-slot')
+    expect(within(first).getByTestId('track-figure')).toBeInTheDocument()
+    expect(within(second).queryByTestId('track-figure')).toBeNull()
+  })
+
+  // Vicent: «si re-ordenamos, coge el valor del orden». A new order shows its own value
+  // again, whatever figure the clicks had reached.
+  it('goes back to the sorted value when the order changes', () => {
+    const { rerender } = renderList(
+      [track({ id: 'a', duration: 287, meta: { bpm: '124', year: '1998' } })],
+      'a',
+      ['a'],
+      { sortBy: 'bpm', sortDir: 'desc' },
+    )
+    fireEvent.click(screen.getByTestId('track-figure'))
+    fireEvent.click(screen.getByTestId('track-figure'))
+    rerender({ sortBy: 'year', sortDir: 'asc' })
+    expect(screen.getByTestId('track-duration-slot')).toHaveTextContent(/^1998$/)
+    rerender({ sortBy: 'bpm', sortDir: 'desc' })
+    expect(screen.getByTestId('track-duration-slot')).toHaveTextContent(/^124$/)
+  })
+
+  it('draws the rating as stars and the date added from the playlist', () => {
+    const added = new Date(2026, 11, 12).getTime()
+    renderList([track({ id: 'a', meta: { rating: '4' } })], null, [], {
+      sortBy: 'rating',
+      sortDir: 'asc',
+    })
+    expect(screen.getByRole('img', { name: '4 stars' })).toBeInTheDocument()
+    cleanup()
+    renderList([track({ id: 'a' })], null, [], {
+      sortBy: 'dateAdded',
+      sortDir: 'desc',
+      addedOf: new Map([['a', added]]),
+    })
+    expect(screen.getByTestId('track-duration-slot')).toHaveTextContent(
+      new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short' }).format(added),
+    )
   })
 
   it('paints a row opened from rekordbox complete while its file is still being read', () => {

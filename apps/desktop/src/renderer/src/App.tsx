@@ -7965,6 +7965,8 @@ export default function App(): React.JSX.Element {
                                 offDeck={offDeck}
                                 reference={fitReference ?? undefined}
                                 fitOf={inPlayer ? fitScores : undefined}
+                                sortBy={sortBy}
+                                sortDir={sortDir}
                               />
                               {filterActive && (
                                 // Under the last row, where a short list ends and the eye
