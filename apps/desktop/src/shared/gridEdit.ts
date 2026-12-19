@@ -1,5 +1,6 @@
 import { nearestBeatMs } from './cueGrid'
-import type { GridEngineData } from './gridEngine/engine'
+import { type GridEngine, gridEngine } from './gridEngine'
+import type { GridEngineData, GridLaying } from './gridEngine/engine'
 import { settleHalves } from './halfBeat'
 
 export interface GridZone {
@@ -560,6 +561,66 @@ const sideUnclear = (offsetMs: number, period: number): boolean => {
   return fromHeard > period / 4 && fromHeard < period * (1 / 4 + SIDE_UNCLEAR_BEATS)
 }
 
+// The grids laid on the beat heard across the program's lines, by the engine's word and in front
+// of the DJ. Kept on the grid itself, so whoever reads it after reads it on its own lines by the
+// very decision that laid it there, and not by working that out again.
+const ownLines = new WeakSet<EditableGrid>()
+
+export const readsOnOwnLines = (grid: EditableGrid | null): boolean =>
+  grid !== null && ownLines.has(grid)
+
+// watched: the DJ pressed Cuadrar, sees the move over the wave and can undo it.
+export interface GridLay {
+  watched?: boolean
+  engine?: GridEngine
+}
+
+// What the grid engine is told, and nothing of what it decides: whether the zone laid is at the
+// tempo heard (any zone, with zones), and each reading's beat heard with the program's line
+// nearest it, along the whole track and not only at the playhead.
+export function gridLayingOf(
+  grid: EditableGrid,
+  fit: GridFit,
+  atMs: number,
+  kicks: number[],
+  zones: boolean,
+): GridLaying {
+  const sameTempo = zones
+    ? zonesOf(grid).some((zone) => tempoKinOf(fit.bpm, zone.bpm) === 'same')
+    : tempoKinOf(driftCorrectedBpm(fit), zoneAt(grid, atMs).bpm) === 'same'
+  const period = periodOf(fit.bpm)
+  const lineNear = (ms: number) => {
+    if (kicks.length >= 2) return nearestBeatMs(ms, kicks)
+    const zone = zoneAt(grid, ms)
+    return nearestOn(ms, zone.anchorMs, periodOf(zone.bpm))
+  }
+  const readings = (fit.phases ?? []).map((p) => {
+    const heardMs = nearestOn(p.ms, p.firstMs, period)
+    return { heardMs, lineMs: lineNear(heardMs) }
+  })
+  return { fit, sameTempo, readings }
+}
+
+// Only at the tempo heard is the beat heard a line of the grid, so only there is it asked.
+const laysOnHeard = (laying: GridLaying, engine: GridEngine): boolean =>
+  laying.sameTempo && engine.laysOnHeard(laying)
+
+// Where the beat goes for the beat heard, off its nearest line of the program, or null where Auto
+// leaves the grid. On the engine's word the beat goes where it is heard. Where that is across the
+// program's lines it goes there only in front of the DJ: a batch saves with nobody looking, and
+// where the engine and the program's lines name different beats it saves neither.
+function beatFor(
+  heard: number,
+  off: number,
+  span: number,
+  onHeard: boolean,
+  watched: boolean,
+): number | null {
+  if (onHeard) return watched || offbeatFolded(off, span) === off ? heard : null
+  if (sideUnclear(off, span)) return null
+  return heard - off + offbeatFolded(off, span)
+}
+
 // A grid at double or half the tempo heard has its lines on beats of the fit, or the fit's beats
 // on its lines, so the phase still says where its kicks are. At any other tempo it says nothing.
 type TempoKin = 'same' | 'octave' | 'none'
@@ -592,6 +653,7 @@ export function fitGrid(
   atMs?: number,
   kicks: number[] = [],
   bars: EditableGrid | null = null,
+  lay: GridLay = {},
 ): EditableGrid {
   const first =
     atMs === undefined
@@ -600,6 +662,9 @@ export function fitGrid(
   const bpm = driftCorrectedBpm(fit)
   // A zone left alone hands back the very grid given, which is how callers tell nothing moved.
   if (tempoKinOf(bpm, zoneAt(grid, atMs ?? 0).bpm) === 'none') return grid
+  const { watched = false, engine = gridEngine } = lay
+  const onHeard = laysOnHeard(gridLayingOf(grid, fit, atMs ?? 0, kicks, false), engine)
+  let crossed = false
   const fitted = editAt(grid, atMs ?? 0, (zone) => {
     const kin = tempoKinOf(bpm, zone.bpm)
     const tempo = kin === 'same' ? bpm : zone.bpm
@@ -612,14 +677,18 @@ export function fitGrid(
         : nearestOn(heard, zone.anchorMs, periodOf(zone.bpm)))
     const span =
       kin === 'same' ? periodOf(fit.bpm) : Math.min(periodOf(fit.bpm), periodOf(zone.bpm))
-    if (sideUnclear(off, span)) return null
-    const beatAt = heard - off + offbeatFolded(off, span)
+    const sure = kin === 'same' && onHeard
+    const beatAt = beatFor(heard, off, span, sure, watched)
+    if (beatAt === null) return null
+    crossed = sure && offbeatFolded(off, span) !== off
     return {
       bpm: tempo,
       anchorMs: nearestOn(barFrom(bars, zone, beatAt), beatAt, periodOf(tempo)),
     }
   })
-  return fitted ?? grid
+  if (!fitted) return grid
+  if (crossed) ownLines.add(fitted)
+  return fitted
 }
 
 const BREAK_MS = 4
@@ -845,10 +914,11 @@ export function autoFitGrid(
   kicks: number[],
   zones: boolean,
   bars: EditableGrid | null = null,
+  lay: GridLay = {},
 ): EditableGrid {
   // Without zones Auto only moves the zone under the playhead, so that zone's tempo is the one
   // that has to be kin to what Surco hears, not the first zone's.
-  if (!zones) return fitGrid(grid, fit, atMs, kicks, bars)
+  if (!zones) return fitGrid(grid, fit, atMs, kicks, bars, lay)
   // With zones Auto lays the whole grid anew at the tempo heard, so any zone that counts that
   // tempo vouches for it, and the new grid starts from that zone's own lines.
   const kins = zonesOf(grid).map((zone) => tempoKinOf(fit.bpm, zone.bpm))
@@ -860,7 +930,7 @@ export function autoFitGrid(
   const fitPeriod = periodOf(fit.bpm)
   const { cuts, line } = bentFit(steady, fitPeriod)
   if (cuts.length === 0) {
-    const laid = fitGrid(base, fit, atMs, kicks, bars)
+    const laid = fitGrid(base, fit, atMs, kicks, bars, lay)
     return holdsEvery(laid, fit, steady) ? laid : grid
   }
   const lines = line.slopes.map((slope, segment) => ({
@@ -874,8 +944,10 @@ export function autoFitGrid(
     (kicks.length >= 2
       ? nearestBeatMs(heard, kicks)
       : nearestOn(heard, base.anchorMs, periodOf(base.bpm)))
-  if (sideUnclear(off, fitPeriod)) return grid
-  const beatAt = heard - off + offbeatFolded(off, fitPeriod)
+  const { watched = false, engine = gridEngine } = lay
+  const onHeard = laysOnHeard(gridLayingOf(grid, fit, atMs, kicks, true), engine)
+  const beatAt = beatFor(heard, off, fitPeriod, onHeard, watched)
+  if (beatAt === null) return grid
   const flip = beatAt - heard
   const first = {
     bpm: 60000 / lines[0].period,
@@ -900,7 +972,9 @@ export function autoFitGrid(
     out.push(zone)
     previous = zone
   })
-  return { ...first, zones: out }
+  const bent = { ...first, zones: out }
+  if (onHeard && offbeatFolded(off, fitPeriod) !== off) ownLines.add(bent)
+  return bent
 }
 
 export function gridOffsets(

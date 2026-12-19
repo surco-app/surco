@@ -28,7 +28,8 @@ import {
 } from './cueFlows'
 import { callsFull, type ExistingCue, HOT_KINDS, validWantedSet } from './cueRules'
 import { CUE_SLOTS } from './cueSlots'
-import { gridBeats } from './gridEdit'
+import { autoFitGrid, gridBeats, readsOnOwnLines, shiftGrid } from './gridEdit'
+import { fixtureGridEngine } from './gridEngine/fixture'
 import { TRAKTOR_SLOTS } from './traktorContent'
 
 const beats = Array.from({ length: 800 }, (_, i) => i * 500)
@@ -2183,5 +2184,46 @@ describe('relocate', () => {
     expect(back.grid).toEqual(start.grid)
     expect(back.relocated).toBeUndefined()
     expect(run(back, { type: 'redo' }).relocated).toEqual(pieces)
+  })
+})
+
+// The editor reads the grid Cuadrar laid on its own lines that way for as long as that very grid
+// is the draft's: through an undo and its redo, and never once the DJ moves it, which makes it
+// his grid and no longer the engine's.
+describe('the grid Cuadrar laid on its own lines', () => {
+  const phases = Array.from({ length: 40 }, (_, i) => ({ ms: 9000 * (i + 1), firstMs: 0 }))
+  const program = { bpm: 120, anchorMs: 187.5 }
+  const laid = autoFitGrid(
+    program,
+    { bpm: 120, firstMs: 0, phases, engineData: { lays: 1 } },
+    0,
+    gridBeats(program, 400000).map((b) => b.ms),
+    false,
+    null,
+    { engine: fixtureGridEngine, watched: true },
+  )
+  const fitted = () =>
+    run(startDraft([], 'mine', [], program), {
+      type: 'fit-grid',
+      grid: laid,
+      beats: gridBeats(laid, 400000).map((b) => b.ms),
+    })
+
+  it('is the grid the draft holds once fitted', () => {
+    expect(readsOnOwnLines(fitted().grid)).toBe(true)
+  })
+
+  it('comes back with the redo after an undo', () => {
+    const undone = run(fitted(), { type: 'undo' })
+    expect(readsOnOwnLines(undone.grid)).toBe(false)
+    expect(readsOnOwnLines(run(undone, { type: 'redo' }).grid)).toBe(true)
+  })
+
+  it('is no longer the grid once the DJ moves it, by a step or a drag', () => {
+    const moved = shiftGrid(laid, 5)
+    expect(readsOnOwnLines(run(fitted(), { type: 'set-grid', grid: moved }).grid)).toBe(false)
+    expect(readsOnOwnLines(run(fitted(), { type: 'set-grid', grid: moved, gesture: 1 }).grid)).toBe(
+      false,
+    )
   })
 })

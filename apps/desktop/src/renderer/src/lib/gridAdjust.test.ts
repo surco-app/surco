@@ -3,7 +3,15 @@ import { type CueDraft, type DraftContext, startDraft } from '../../../shared/cu
 import { MY_FLOW } from '../../../shared/cueFlows'
 import { HOT_KINDS } from '../../../shared/cueRules'
 import { checkOfAudit, type GridCheck } from '../../../shared/gridAudit'
-import { autoFitGrid, type EditableGrid, type GridFit, gridBeats } from '../../../shared/gridEdit'
+import {
+  autoFitGrid,
+  type EditableGrid,
+  type GridFit,
+  gridBeats,
+  readsOnOwnLines,
+} from '../../../shared/gridEdit'
+import type { GridEngine } from '../../../shared/gridEngine/engine'
+import { fixtureGridEngine } from '../../../shared/gridEngine/fixture'
 import { adjustGrid, judgeAuto, judgeFitted } from './gridAdjust'
 
 const BPM = 145
@@ -947,5 +955,91 @@ describe('a fit that would split the grid into stretches', () => {
     const draft = draftOn(twoStretches, [32, 160, 400])
     const result = await adjust(draft, speedsUp, kicksOf(twoStretches), true)
     expect(result.kind).toBe('adjusted')
+  })
+})
+
+// The judgement settles each half of the beat on the program's lines. A grid the engine laid
+// across them in front of the DJ sits half a beat off those lines however well it sits on the
+// beat heard, and read that way it was never taken. The grid tells it reads on its own lines,
+// and then the grid before and the fit are both read against those.
+describe('a grid the engine laid on its own lines', () => {
+  const period = 60000 / BPM
+  const fit: GridFit = {
+    bpm: BPM,
+    firstMs: 0,
+    phases: Array.from({ length: 40 }, (_, i) => ({ ms: 6800 * (i + 1), firstMs: 0 })),
+    engineData: { lays: 1 },
+  }
+  const judgeIn = async (laidOf: (draft: GriddedDraft, program: number[]) => EditableGrid) => {
+    const share = 3 / 8
+    const draft = draftOn({ bpm: BPM, anchorMs: share * period }, [32, 160])
+    const program = ctxOf(draft).beats
+    const grid = laidOf(draft, program)
+    const asked: (number[] | undefined)[] = []
+    const verdict = await judgeAuto({
+      draft,
+      ctx: ctxOf(draft),
+      was: program,
+      fitted: async () => ({ grid, heardBpm: fit.bpm }),
+      durationMs: DURATION_MS,
+      toleranceMs: TOLERANCE_MS,
+      checkOf: (beats, kicks) => {
+        asked.push(kicks)
+        return heardOn(fit, kicks ?? program)(beats)
+      },
+    })
+    return { draft, grid, verdict, asked }
+  }
+  const laidInEditor = (draft: GriddedDraft, program: number[]) =>
+    autoFitGrid(draft.grid, fit, 0, program, false, null, {
+      engine: fixtureGridEngine,
+      watched: true,
+    })
+
+  it('is taken with the grid before read on its lines, and tells how far off it really was', async () => {
+    const { draft, grid, verdict, asked } = await judgeIn(laidInEditor)
+    expect(readsOnOwnLines(grid)).toBe(true)
+    expect(verdict).toMatchObject({ kind: 'adjusted', beforeMs: Math.round((3 / 8) * period) })
+    if (verdict.kind !== 'adjusted') return
+    expect(verdict.draft.grid?.anchorMs).toBeCloseTo(0, 3)
+    expect(verdict.afterMs).toBeLessThanOrEqual(1)
+    const own = gridBeats(grid, DURATION_MS).map((b) => b.ms)
+    expect(asked.slice(1, 3)).toEqual([own, own])
+    const was = msByKey(draft)
+    for (const [key, ms] of msByKey(verdict.draft))
+      expect(ms - (was.get(key) ?? 0)).toBeCloseTo(-(3 / 8) * period, 3)
+  })
+
+  it('is set aside when the same grid does not tell it reads on its own lines', async () => {
+    const { grid, verdict } = await judgeIn((draft, program) => ({
+      ...laidInEditor(draft, program),
+    }))
+    expect(readsOnOwnLines(grid)).toBe(false)
+    expect(verdict).toMatchObject({ kind: 'review', reason: { kind: 'noBetter' } })
+  })
+
+  // A batch saves with nobody looking: the engine handed to adjustGrid leaves the grid where it
+  // was, which without it would have been moved half a beat away onto the other side.
+  it('leaves the grid as it was in a batch run with the engine', async () => {
+    const draft = draftOn({ bpm: BPM, anchorMs: (3 / 8) * period }, [32, 160])
+    const kicks = ctxOf(draft).beats
+    const run = (engine?: GridEngine) =>
+      adjustGrid({
+        draft,
+        ctx: ctxOf(draft),
+        beats: kicks,
+        fitOf: async () => fit,
+        kicks,
+        durationMs: DURATION_MS,
+        toleranceMs: TOLERANCE_MS,
+        zones: false,
+        checkOf: heardOn(fit, kicks),
+        engine,
+      })
+    expect(await run(fixtureGridEngine)).toMatchObject({
+      kind: 'review',
+      reason: { kind: 'noBetter' },
+    })
+    expect(await run()).not.toMatchObject({ kind: 'review', reason: { kind: 'noBetter' } })
   })
 })
