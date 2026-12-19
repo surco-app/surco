@@ -20813,9 +20813,11 @@ describe('App stats', () => {
     )
   })
 
-  it('opens Settings on the stats tab from the toolbar button', async () => {
+  it('opens Settings on the stats tab from the palette', async () => {
     await renderApp()
-    fireEvent.click(await screen.findByTestId('open-stats'))
+    fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })
+    fireEvent.change(await screen.findByTestId('palette-input'), { target: { value: 'Stats' } })
+    fireEvent.click(screen.getAllByTestId('palette-item')[0])
     await waitFor(() =>
       expect(screen.getByTestId('settings-tab-stats')).toHaveAttribute('aria-selected', 'true'),
     )

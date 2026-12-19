@@ -4139,7 +4139,6 @@ export default function App(): React.JSX.Element {
     removeTargets(shownOnly(editScope(selectedTracks, selected)), shownSelectedRows()),
   )
   const onOpenPalette = useStableCallback(overlays.openPalette)
-  const onOpenStats = useStableCallback(() => openSettings('stats'))
   const onOpenSettings = useStableCallback(openSettings)
   // The toolbar's "add a token" fix (shown when auto-match is on but no token is set) opens
   // Settings straight to Search, where the Discogs token lives.
@@ -7475,12 +7474,10 @@ export default function App(): React.JSX.Element {
                   onReview={onReviewAll}
                   canReview={canReviewList}
                   onPalette={onOpenPalette}
-                  onStats={onOpenStats}
                   onActivity={onToggleActivity}
                   activityRunning={activityRunning}
                   onSettings={onOpenSettings}
                   onHelp={overlays.openHelp}
-                  onFeedback={overlays.openFeedback}
                   primary={reviewAction}
                   usbPill={usbPill}
                   awaitingPill={awaitingPill}
