@@ -2066,7 +2066,8 @@ export const TrackList = memo(function TrackList({
   const order = `${sortBy}|${sortDir}`
   const [picked, setPicked] = useState<{ order: string; figure: RowFigure } | null>(null)
   if (picked !== null && picked.order !== order) setPicked(null)
-  const figure = picked?.order === order ? picked.figure : figureOfSort(sortBy)
+  const figure =
+    picked?.order === order ? picked.figure : figureOfSort(sortBy, addedOf !== undefined)
   const cycleFigure = useCallback(
     () => setPicked({ order, figure: nextFigure(figure, addedOf !== undefined) }),
     [order, figure, addedOf],

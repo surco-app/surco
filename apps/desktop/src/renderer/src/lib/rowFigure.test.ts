@@ -5,11 +5,11 @@ describe('figureOfSort', () => {
   // A DJ who sorts by BPM wants to read each row's BPM: the order is only useful when the
   // value it sorts on can be seen beside every title.
   it('shows the value the list is sorted on', () => {
-    expect(figureOfSort('bpm')).toBe('bpm')
-    expect(figureOfSort('year')).toBe('year')
-    expect(figureOfSort('rating')).toBe('rating')
-    expect(figureOfSort('loudness')).toBe('loudness')
-    expect(figureOfSort('dateAdded')).toBe('dateAdded')
+    expect(figureOfSort('bpm', true)).toBe('bpm')
+    expect(figureOfSort('year', true)).toBe('year')
+    expect(figureOfSort('rating', true)).toBe('rating')
+    expect(figureOfSort('loudness', true)).toBe('loudness')
+    expect(figureOfSort('dateAdded', true)).toBe('dateAdded')
   })
 
   // Text sorts and the ones the row already shows elsewhere (key, format, quality) leave
@@ -25,8 +25,14 @@ describe('figureOfSort', () => {
       'format',
       'quality',
     ] as const) {
-      expect(figureOfSort(sort)).toBe('duration')
+      expect(figureOfSort(sort, true)).toBe('duration')
     }
+  })
+
+  // A list left sorted by date added after leaving the playlist has no dates to show: an
+  // empty slot on every row would hide the duration for nothing.
+  it('keeps the duration when sorted by date added in a list without dates', () => {
+    expect(figureOfSort('dateAdded', false)).toBe('duration')
   })
 })
 
