@@ -1450,6 +1450,7 @@
         "shiftedAudio": "{{program}} analysed other audio",
         "cueJump": "A cue would move {{ms}} ms",
         "noBetter": "Aligning it does not improve it",
+        "inEditor": "Align it in the editor",
         "split": "Aligning it splits it into stretches",
         "locked": "Locked in {{program}}",
         "unsaved": "{{program}} did not save the change",

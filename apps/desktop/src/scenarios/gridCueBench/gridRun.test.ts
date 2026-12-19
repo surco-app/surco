@@ -394,7 +394,7 @@ describe('runGrid with a grid engine', () => {
   const track = synthTrack(across)
 
   // In front of the DJ the engine's word lays the grid on the beat it hears, across the
-  // program's lines; a batch nobody watches leaves it for review instead.
+  // program's lines; a batch nobody watches leaves it for review instead, for the editor.
   it('saves a grid 3/8 of a beat off on the beat the engine hears from the editor, and the batch leaves it', async () => {
     const editor = await runGrid(
       track,
@@ -406,7 +406,7 @@ describe('runGrid with a grid engine', () => {
     expect(editor.errorAfterMs?.p90).toBeLessThan(3)
     const batch = await runGrid(track, across, { zones: false, caller: 'batch' }, fixtureGridEngine)
     expect(batch.outcome).toBe('review')
-    expect(batch.review).toBe('noBetter')
+    expect(batch.review).toBe('editor')
     expect(batch.kept).toBe(true)
     expect(batch.errorAfterMs).toBeNull()
   })

@@ -20,6 +20,13 @@ describe('labels in narrow slots fit whole in every language, so none is cut or 
       expect(columns(hint), hint).toBeLessThanOrEqual(columns('Chercher un réglage'))
     })
 
+    // Both fill the same To review row and the same editor notice, where the no-better reason is
+    // seen whole at the narrowest window.
+    it(`keeps the ${lang} reason that sends a track to the editor no wider than the no-better one`, () => {
+      const { inEditor, noBetter } = strings.editor.cues.gridBatch
+      expect(columns(inEditor), inEditor).toBeLessThanOrEqual(columns(noBetter))
+    })
+
     it(`keeps the ${lang} review field header on one line like «Field»`, () => {
       const header = strings.musicReview.detail.field
       expect(columns(header), header).toBeLessThanOrEqual(columns('Field'))

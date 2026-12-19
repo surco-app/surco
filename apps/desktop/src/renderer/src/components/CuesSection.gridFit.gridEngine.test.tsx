@@ -7,6 +7,7 @@ import type { Api } from '../../../preload/api'
 import { type CueFlow, MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
 import { autoFitGrid, editableGridOf, type GridFit } from '../../../shared/gridEdit'
 import { fixtureGridEngine } from '../../../shared/gridEngine/fixture'
+import type { GridReviewEntry } from '../../../shared/gridReview'
 import type { TrackCues } from '../../../shared/types'
 import '../i18n'
 import { resetEditorSections } from '../hooks/useEditorSections'
@@ -91,9 +92,10 @@ function setup(
   read: TrackCues | (() => TrackCues) = SHIFTED,
   save = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] })),
   first = '103',
+  reviews: Partial<Api['gridReviews']> = {},
 ) {
   const gridFit = vi.fn<Api['cues']['gridFit']>(async () => fit)
-  installApi({
+  const api = installApi({
     cues: {
       trackCues: vi.fn<Api['cues']['trackCues']>(async (id) => ({
         ...(typeof read === 'function' ? read() : read),
@@ -112,6 +114,7 @@ function setup(
       save,
     },
   })
+  Object.assign(api.gridReviews, reviews)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const tree = (contentId: string) => (
     <QueryClientProvider client={client}>
@@ -171,6 +174,37 @@ describe('Cuadrar with a grid engine that lays on the beat it hears', () => {
     await fitted()
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
     expect(save.mock.calls[0][0][0]).toMatchObject({ ownLines: true })
+  })
+
+  // The batch sent the track here to be squared: once Cuadrar squares and saves it, the notice
+  // that asked for it, and the track's place in To review, would ask for what is done.
+  it('takes away the notice of a track the batch left for the editor once Cuadrar squares and saves it', async () => {
+    let stored: GridReviewEntry[] = [
+      {
+        collection: '',
+        contentId: '103',
+        path: '/m/g.wav',
+        label: 'Gowan',
+        at: 1,
+        state: { kind: 'aside', reason: { kind: 'editor', beforeMs: 63 } },
+      },
+    ]
+    const remove = vi.fn<Api['gridReviews']['remove']>(async () => {
+      stored = []
+      return true
+    })
+    const save = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
+    setup(LAYS, SHIFTED, save, '103', {
+      list: async () => ({ entries: structuredClone(stored), accepted: {} }),
+      remove,
+    })
+    expect(await screen.findByTestId('grid-review-line')).toHaveTextContent(
+      'Align it in the editor',
+    )
+    await fitted()
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(remove).toHaveBeenCalledWith([{ collection: '', contentId: '103' }]))
+    await waitFor(() => expect(screen.queryByTestId('grid-review-notice')).toBeNull())
   })
 
   // With other changes waiting nothing is saved, and the grid laid across the program's lines

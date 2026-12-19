@@ -99,7 +99,10 @@ describe('Ajustar rejilla with a grid engine that lays on the beat it hears', ()
       engineData: { lays: 1 },
     })
     await adjustGrids(client, [target], settings)
-    expect(gridAdjusts().get('204')?.kind).toBe('review')
+    expect(gridAdjusts().get('204')).toMatchObject({
+      kind: 'review',
+      reason: { kind: 'editor' },
+    })
     expect([...unsavedCueTracks()]).toEqual([])
     expect(askedEngine(gridFit)).toBe(0)
   })

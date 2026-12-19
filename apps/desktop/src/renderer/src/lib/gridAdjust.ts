@@ -73,6 +73,7 @@ export async function adjustGrid(input: {
   engine?: GridEngine
 }): Promise<GridAdjustResult> {
   const { draft, beats, fitOf, kicks, zones, engine, ...rest } = input
+  let heard = null as GridFit | null
   const result = await judgeAuto({
     ...rest,
     draft,
@@ -80,17 +81,28 @@ export async function adjustGrid(input: {
     fitted: async () => {
       const fit = await fitOf()
       // A fit an older detector left is no fit to save on with nobody looking.
-      return fit && !fit.stale
-        ? {
-            grid: autoFitGrid(draft.grid, fit, 0, kicks, zones, null, { engine }),
-            heardBpm: fit.bpm,
-          }
-        : null
+      if (!fit || fit.stale) return null
+      heard = fit
+      return {
+        grid: autoFitGrid(draft.grid, fit, 0, kicks, zones, null, { engine }),
+        heardBpm: fit.bpm,
+      }
     },
   })
   // The batch leaves the split for the DJ to see in the editor.
   if (result.kind === 'adjusted' && splitsOneTempo(draft.grid, result.draft.grid))
     return { kind: 'review', reason: { kind: 'split' } }
+  // A grid the batch leaves as it is because only Cuadrar, in front of the DJ, may lay it: told
+  // as no better it would read false over the very button that squares it.
+  if (
+    result.kind === 'review' &&
+    result.reason.kind === 'noBetter' &&
+    heard !== null &&
+    readsOnOwnLines(
+      autoFitGrid(draft.grid, heard, 0, kicks, zones, null, { engine, watched: true }),
+    )
+  )
+    return { kind: 'review', reason: { kind: 'editor', beforeMs: result.reason.beforeMs } }
   return result
 }
 

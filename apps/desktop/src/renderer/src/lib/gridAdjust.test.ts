@@ -1040,8 +1040,10 @@ describe('a grid the engine laid on its own lines', () => {
   })
 
   // A batch saves with nobody looking: the engine handed to adjustGrid leaves the grid where it
-  // was, which without it would have been moved.
-  it('leaves the grid as it was in a batch run with the engine', async () => {
+  // was, which without it would have been moved. Told as no better, the DJ read a lie over a
+  // Cuadrar that does square it: the reason sends them to the editor, with how far off the batch
+  // read it.
+  it('leaves the grid as it was in a batch run with the engine, for the editor to square', async () => {
     const draft = draftOn({ bpm: BPM, anchorMs: (3 / 8) * period }, [32, 160])
     const kicks = ctxOf(draft).beats
     const run = (engine?: GridEngine) =>
@@ -1057,10 +1059,31 @@ describe('a grid the engine laid on its own lines', () => {
         checkOf: heardOn(fit, kicks),
         engine,
       })
-    expect(await run(fixtureGridEngine)).toMatchObject({
+    expect(await run(fixtureGridEngine)).toEqual({
       kind: 'review',
-      reason: { kind: 'noBetter' },
+      reason: { kind: 'editor', beforeMs: expect.closeTo((1 / 8) * period, 0) },
     })
     expect(await run()).not.toMatchObject({ kind: 'review', reason: { kind: 'noBetter' } })
+  })
+
+  // Where the batch lays the very grid the editor would, the editor cannot do better either:
+  // sending the DJ there would be the lie the other way round.
+  it('still tells no better where the editor would lay the grid the batch laid', async () => {
+    const draft = draftOn({ bpm: BPM, anchorMs: 40 }, [32, 160])
+    const kicks = ctxOf(draft).beats
+    const before = heardOn(fit, kicks)
+    const result = await adjustGrid({
+      draft,
+      ctx: ctxOf(draft),
+      beats: kicks,
+      fitOf: async () => fit,
+      kicks,
+      durationMs: DURATION_MS,
+      toleranceMs: TOLERANCE_MS,
+      zones: false,
+      checkOf: () => before(kicks),
+      engine: fixtureGridEngine,
+    })
+    expect(result).toMatchObject({ kind: 'review', reason: { kind: 'noBetter' } })
   })
 })

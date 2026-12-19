@@ -68,6 +68,7 @@ const VERDICTS: ReadonlySet<GridResultKind> = new Set([
   'adjusted',
   'unsaved',
   'noBetter',
+  'editor',
   'tempo',
   'cueJump',
   'split',

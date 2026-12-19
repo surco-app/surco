@@ -143,6 +143,17 @@ describe('gridResultView', () => {
     })
   })
 
+  // Only the batch leaves a track for the editor, yet a verdict of its kind is told in its own
+  // words and never as a split, the reason the view would fall to.
+  it('tells a track left for the editor as quietly as one no better, in its own words', () => {
+    expect(viewOf(review({ kind: 'editor', beforeMs: 60 }))).toMatchObject({
+      kind: 'editor',
+      tone: 'faint',
+      icon: 'equal',
+      sentence: 'Cuádrala en el editor',
+    })
+  })
+
   // Both tempos, written as the app writes a BPM in the DJ's language.
   it('tells a tempo heard apart from the program with both tempos in the decimals of the language', () => {
     const tempo = review({ kind: 'tempo', heardBpm: 138, programBpm: 146.2 })

@@ -97,6 +97,23 @@ describe('GridReviewNotice', () => {
     expect(screen.getByTestId('grid-review-done')).toBeEnabled()
   })
 
+  // Over a lit Cuadrar that does square it, «does not improve it» read as a lie: the line sends
+  // the DJ to the button beside it, and the pill keeps the figure the batch read.
+  it('sends a track the batch left for the editor to Cuadrar, in each language', async () => {
+    const editor: GridReviewEntry = {
+      ...aside,
+      state: { kind: 'aside', reason: { kind: 'editor', beforeMs: 60 } },
+    }
+    show(editor)
+    expect(screen.getByTestId('grid-review-line')).toHaveTextContent(/^Align it in the editor$/)
+    expect(screen.getByTestId('grid-review-pill')).toHaveTextContent('60 ms')
+    expect(screen.getByTestId('grid-review-done')).toBeEnabled()
+    cleanup()
+    await i18n.changeLanguage('es')
+    show(editor)
+    expect(screen.getByTestId('grid-review-line')).toHaveTextContent(/^Cuádrala en el editor$/)
+  })
+
   // Hidden while saving, the words would make the line jump; pressed twice, the save would
   // run over itself.
   it('keeps both actions in place and disabled while the way back is being saved', () => {
