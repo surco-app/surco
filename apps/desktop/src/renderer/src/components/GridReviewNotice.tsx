@@ -111,9 +111,18 @@ export function GridReviewNotice({
       <GridReviewPill state={state} said={said} />
       {wraps ? (
         <>
-          <span data-testid="grid-review-line" className="min-w-0 whitespace-normal text-fg">
-            {line}
-          </span>
+          {notBack ? (
+            <span
+              data-testid="grid-review-not-back"
+              className="min-w-0 whitespace-normal text-warn"
+            >
+              {notBackLine}
+            </span>
+          ) : (
+            <span data-testid="grid-review-line" className="min-w-0 whitespace-normal text-fg">
+              {line}
+            </span>
+          )}
           <span className="flex-1" />
         </>
       ) : (

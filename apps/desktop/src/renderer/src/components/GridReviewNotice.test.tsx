@@ -131,6 +131,29 @@ describe('GridReviewNotice', () => {
     expect(screen.queryByTestId('grid-review-line')).toBeNull()
   })
 
+  // Another audio's notice wraps its line under the pill, and the way back can still fail
+  // there: what failed goes in the line's place, or the press looked like it did nothing.
+  it('says the grid did not go back on a notice that wraps its line too', () => {
+    const otherAudio: GridReviewEntry = {
+      ...aside,
+      state: { kind: 'aside', reason: { kind: 'otherAudio' } },
+    }
+    render(
+      <GridReviewNotice
+        entry={otherAudio}
+        busy={false}
+        notBack
+        canGoBack
+        onBack={vi.fn()}
+        onDone={vi.fn()}
+      />,
+    )
+    const notBack = screen.getByTestId('grid-review-not-back')
+    expect(notBack).toHaveTextContent('1 could not be put back because it changed since')
+    expect(notBack).toHaveClass('whitespace-normal')
+    expect(screen.queryByTestId('grid-review-line')).toBeNull()
+  })
+
   // A reason cut to «Cuadr…» says nothing and reads as a fault: in a folded editor too narrow
   // for it, the line goes whole out of sight, on a second line of a box one line tall, and the
   // pill and the actions keep their place.
