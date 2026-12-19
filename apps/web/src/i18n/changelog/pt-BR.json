@@ -1,5 +1,64 @@
 [
   {
+    "version": "1.54",
+    "date": "December 19, 2026",
+    "title": "Grade e cues em um clique",
+    "items": [
+      {
+        "text": "“Auto” e “Ajustar grade” agora se chamam “Alinhar”. O ícone mostra como foi e, ao passar o mouse, a quantos ms das batidas a grade estava e a quantos está agora. Depois de alinhar, a onda desenha a grade de antes por baixo, para você ver o que mudou.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Alinhar não põe mais a grade nos contratempos quando o bumbo volta um pouco atrasado depois de uma pausa, nem tira das batidas um trecho que estava nelas. Com várias faixas, “Verificar de novo” relê a grade que o seu programa tem agora.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Cinco fluxos novos em “Marcar automático”, de “Só drops” a “Entrada e saída”. O menu de fluxos desenha numa faixa de exemplo as marcas que cada um põe. Uma instalação nova começa em “Entrada e drop”, e se você já usava o Surco continua com o seu fluxo.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Clicar em “Marcar automático” coloca de uma vez tudo o que encontra, sem passar por “Aceitar”. Se não gostar, um ⌘Z tira tudo, grade incluída. O que o Surco propõe sozinho, ao abrir uma faixa ou em várias de uma vez, continua esperando você aceitar.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Se você mudou o áudio de uma faixa depois que o rekordbox a analisou, o Surco avisa em vez de alinhar sobre uma análise que já não vale. Se a diferença é pequena, “Realinhar” leva seus cues e a grade para o áudio de hoje em um clique. Se é grande, pede que você analise a faixa de novo no rekordbox.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Faixas com mais de 8 hot cues seus agora salvam a grade e as mudanças do Surco, e todos os seus hot cues ficam. Se o seu programa não aceitar um salvamento, o editor avisa e você não perde nada, também ao salvar várias faixas de uma vez.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Ao tirar um duplicado, seus cues continuam no lugar mesmo que a cópia que você mantém seja outro rip. O Surco mede a diferença entre os dois áudios e move os cues só o necessário no rekordbox, Engine DJ, Traktor e VirtualDJ. A faixa vai para “Para revisar” para você conferir.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Leve sua biblioteca de um programa de DJ para outro com clique direito › “Levar para”, numa playlist ou em algumas faixas. Os cues e as playlists viajam com suas pastas, e as faixas que faltam são adicionadas. Se não gostar do resultado, “Desfazer” deixa tudo como estava.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Organize o Engine DJ pelo Surco como o rekordbox. Renomeie e mova na árvore playlists e playlists inteligentes, apague playlists inteligentes, tire faixas de uma playlist e mude a ordem delas.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Mais faixas à vista enquanto você prepara um set. A lista do Player tem linhas mais baixas, e um clique direito nos decks esconde as “Ondas empilhadas”. Onde você via 14 faixas agora vê até 23.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "No Player, o tom das faixas que combinam com o deck fica preenchido de verde e o resto se apaga. “Encaixe com” também sobe as faixas com uma subida longa quando a do deck tem uma.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Os pads de hot cue e as marcas da onda pequena do deck respondem assim que você clica, com mais área para acertar. As faixas carregadas ganham a cor do seu deck e levam a letra dele, e o tempo do deck mostra uma casa decimal, como num CDJ.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Dois avisos novos. Se você sair com música tocando, o Surco pergunta antes, com “Continuar ouvindo” à mão. Se adicionar a uma playlist faixas que ela já tem, você escolhe “Pular repetidas” ou “Adicionar mesmo assim”, como no rekordbox.",
+        "in": "1.54.0"
+      }
+    ]
+  },
+  {
     "version": "1.53",
     "date": "December 16, 2026",
     "title": "Um grid confiável",

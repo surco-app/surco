@@ -1,5 +1,64 @@
 [
   {
+    "version": "1.54",
+    "date": "December 19, 2026",
+    "title": "Grille et cues en un clic",
+    "items": [
+      {
+        "text": "« Auto » et « Ajuster la grille » s’appellent désormais « Caler ». Son icône te dit comment ça s’est passé et, au survol, à combien de ms des temps était la grille et à combien elle est maintenant. Après le calage, l’onde dessine l’ancienne grille en dessous, pour que tu voies ce qui a changé.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Caler ne met plus la grille sur les contretemps quand la grosse caisse revient un peu en retard après une pause, et ne sort plus des temps un passage qui était dessus. Avec plusieurs morceaux, « Vérifier à nouveau » relit la grille que ton logiciel a maintenant.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Cinq nouveaux flux dans « Marquage auto », de « Drops seulement » à « Entrée et sortie ». Le menu des flux dessine sur un morceau d’exemple les marques que place chacun. Une nouvelle installation démarre sur « Entrée et drop », et si tu utilisais déjà Surco, tu gardes ton flux.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Appuyer sur « Marquage auto » place d’un coup tout ce qu’il trouve, sans passer par « Accepter ». Si ça ne te convient pas, un ⌘Z retire tout, grille comprise. Ce que Surco propose tout seul, à l’ouverture d’un morceau ou sur plusieurs à la fois, attend toujours que tu l’acceptes.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Si tu as changé l’audio d’un morceau après son analyse par rekordbox, Surco te prévient au lieu de caler sur une analyse qui ne vaut plus. Si l’écart est petit, « Recaler » ramène tes cues et la grille sur l’audio d’aujourd’hui en un clic. S’il est grand, il te demande de réanalyser le morceau dans rekordbox.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Les morceaux avec plus de 8 hot cues à toi enregistrent maintenant la grille et les changements de Surco, et tous tes hot cues restent. Si ton logiciel refuse un enregistrement, l’éditeur te le dit et tu ne perds rien, même en enregistrant plusieurs morceaux à la fois.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Quand tu retires un doublon, tes cues restent à leur place même si la copie que tu gardes est un autre rip. Surco mesure l’écart entre les deux fichiers audio et décale les cues d’autant dans rekordbox, Engine DJ, Traktor et VirtualDJ. Le morceau va dans « À vérifier » pour que tu le contrôles.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Emmène ta bibliothèque d’un logiciel DJ à un autre avec clic droit › « Transférer vers », sur une playlist ou sur des morceaux. Les cues et les playlists voyagent avec leurs dossiers, et les morceaux qui manquent sont ajoutés. Si le résultat ne te plaît pas, « Annuler » remet tout comme avant.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Organise Engine DJ depuis Surco comme rekordbox. Renomme et déplace dans l’arborescence les playlists et les playlists intelligentes, supprime des playlists intelligentes, retire des morceaux d’une playlist et change leur ordre.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Plus de morceaux à l’écran quand tu prépares un set. La liste du Lecteur a des lignes plus basses, et un clic droit sur les decks masque les « Ondes empilées ». Là où tu voyais 14 morceaux, tu en vois maintenant jusqu’à 23.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Dans le Lecteur, la tonalité des morceaux qui s’accordent avec le deck se remplit de vert et le reste s’estompe. « Accord avec » fait aussi remonter les morceaux avec une longue montée quand celui du deck en a une.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Les pads de hot cue et les marques de la petite onde du deck répondent dès que tu appuies, avec plus de place pour viser. Les morceaux chargés prennent la couleur de leur deck et portent sa lettre, et le tempo du deck affiche une décimale, comme sur un CDJ.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Deux nouvelles questions. Si tu quittes pendant que la musique joue, Surco te demande d’abord, avec « Continuer l’écoute » à portée de main. Si tu ajoutes à une playlist des morceaux qu’elle a déjà, tu choisis « Ignorer les doublons » ou « Ajouter quand même », comme dans rekordbox.",
+        "in": "1.54.0"
+      }
+    ]
+  },
+  {
     "version": "1.53",
     "date": "December 16, 2026",
     "title": "Une grille fiable",

@@ -1,5 +1,64 @@
 [
   {
+    "version": "1.54",
+    "date": "December 19, 2026",
+    "title": "Graella i cues en un clic",
+    "items": [
+      {
+        "text": "«Auto» i «Ajustar la graella» ara es diuen «Quadrar». La seva icona et diu com ha anat i, en passar-hi el ratolí, a quants ms dels cops anava la graella i a quants va ara. Després de quadrar, l'ona dibuixa a sota la graella d'abans, perquè vegis què ha canviat.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Quadrar ja no porta la graella als contratemps quan el bombo torna una mica tard després d'una pausa, ni treu dels cops un tram que anava bé. Amb diverses pistes, «Comprova-ho de nou» rellegeix la graella que té ara el teu programa.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Cinc fluxos nous a «Marcar automàticament», de «Només drops» a «Entrada i sortida». El menú de fluxos dibuixa sobre una pista d'exemple quines marques posa cadascun. Una instal·lació nova comença amb «Entrada i drop», i si ja feies servir Surco continues amb el teu flux.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Prémer «Marcar automàticament» col·loca d'un cop tot el que troba, sense passar per «Acceptar». Si no et convenç, un ⌘Z ho treu tot, graella inclosa. El que Surco proposa tot sol, en obrir una pista o amb diverses alhora, continua esperant que ho acceptis.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Si vas canviar l'àudio d'una pista després que rekordbox l'analitzés, Surco t'avisa en lloc de quadrar sobre una anàlisi que ja no val. Si la diferència és petita, «Recol·locar» porta els teus cues i la graella a l'àudio d'avui en un clic. Si és gran, et demana que la tornis a analitzar a rekordbox.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Les pistes amb més de 8 hot cues teus ja desen la graella i els canvis de Surco, i els teus hot cues s'hi queden tots. Si el teu programa no accepta un desament, l'editor t'ho diu i no perds el que has fet, també en desar diverses pistes alhora.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "En treure un duplicat, els teus cues continuen al seu lloc encara que la còpia que et quedes sigui un altre rip. Surco mesura la diferència entre els dos àudios i mou els cues just el que cal a rekordbox, Engine DJ, Traktor i VirtualDJ. La pista queda a «Per revisar» perquè ho comprovis.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Porta la teva biblioteca d'un programa DJ a un altre amb clic dret › «Portar a», en una playlist o en unes pistes. Hi viatgen els cues i les playlists amb les seves carpetes, i les pistes que hi falten s'hi afegeixen. Si no t'agrada, «Desfer» ho deixa tot com estava.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Organitza Engine DJ des de Surco com rekordbox. Canvia el nom i mou a l'arbre playlists i llistes intel·ligents, esborra llistes intel·ligents, treu pistes d'una playlist i canvia'n l'ordre.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Veus més pistes mentre prepares una sessió. Les files de la llista del Reproductor són més baixes, i amb clic dret sobre els decks pots amagar les «Ones apilades». On veies 14 pistes ara en veus fins a 23.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Al Reproductor, la tonalitat de les pistes que encaixen amb el deck s'omple de verd i la resta s'apaga. «Encaix amb» també puja les pistes amb una pujada llarga quan la del deck en té una.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Els pads de hot cue i les marques de l'ona petita del deck responen tan bon punt prems, amb més zona per encertar. Les pistes carregades es tenyeixen del color del seu deck i en porten la lletra, i el tempo del deck mostra un decimal, com en un CDJ.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Dos avisos nous. Si surts amb música sonant, Surco t'ho pregunta abans i tens «Continuar escoltant» a mà. Si afegeixes a una playlist pistes que ja té, tries «Saltar repetides» o «Afegir igualment», com a rekordbox.",
+        "in": "1.54.0"
+      }
+    ]
+  },
+  {
     "version": "1.53",
     "date": "December 16, 2026",
     "title": "Una graella de fiar",

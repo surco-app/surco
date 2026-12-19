@@ -1,5 +1,64 @@
 [
   {
+    "version": "1.54",
+    "date": "December 19, 2026",
+    "title": "Griglia e cue in un clic",
+    "items": [
+      {
+        "text": "«Auto» e «Adatta la griglia» ora si chiamano «Allinea». La sua icona ti dice com'è andata e, passandoci sopra col mouse, a quanti ms dai beat era la griglia e a quanti è ora. Dopo l'allineamento, l'onda disegna sotto la griglia di prima, così vedi cosa è cambiato.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Allinea non mette più la griglia sui controtempi quando la cassa torna un po' in ritardo dopo una pausa, e non porta più fuori dai beat un tratto che ci stava sopra. Con più brani, «Ricontrolla» rilegge la griglia che il tuo programma ha adesso.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Cinque nuovi flussi in «Auto marca», da «Solo drop» a «Entrata e uscita». Il menu dei flussi disegna su un brano di esempio quali segni mette ciascuno. Una nuova installazione parte con «Entrata e drop», e se usavi già Surco tieni il tuo flusso.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Premere «Auto marca» mette in una volta tutto quello che trova, senza passare da «Accetta». Se non ti convince, un ⌘Z toglie tutto, griglia compresa. Quello che Surco propone da solo, all'apertura di un brano o su più brani insieme, aspetta ancora che lo accetti.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Se hai cambiato l'audio di un brano dopo che rekordbox l'ha analizzato, Surco ti avvisa invece di allineare su un'analisi che non vale più. Se la differenza è piccola, «Riallinea» porta i tuoi cue e la griglia sull'audio di oggi con un clic. Se è grande, ti chiede di rianalizzarlo in rekordbox.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "I brani con più di 8 hot cue tuoi ora salvano la griglia e le modifiche di Surco, e tutti i tuoi hot cue restano. Se il tuo programma non accetta un salvataggio, l'editor te lo dice e non perdi niente, anche quando salvi più brani insieme.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Quando togli un doppione, i tuoi cue restano al loro posto anche se la copia che tieni è un altro rip. Surco misura la differenza tra i due audio e sposta i cue proprio di quella in rekordbox, Engine DJ, Traktor e VirtualDJ. Il brano finisce in «Da rivedere» così lo controlli.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Porta la tua libreria da un programma DJ a un altro con clic destro › «Porta in», su una playlist o su alcuni brani. Viaggiano i cue e le playlist con le loro cartelle, e i brani che mancano vengono aggiunti. Se il risultato non ti piace, «Annulla» rimette tutto com'era.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Organizza Engine DJ da Surco come rekordbox. Rinomina e sposta nell'albero playlist e playlist intelligenti, elimina playlist intelligenti, togli brani da una playlist e cambia il loro ordine.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Più brani a vista mentre prepari un set. La lista del Player ha righe più basse, e con un clic destro sui deck nascondi le «Onde in pila». Dove vedevi 14 brani ora ne vedi fino a 23.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Nel Player, la tonalità dei brani che legano con il deck si riempie di verde e il resto si spegne. «Intesa con» fa anche salire i brani con una lunga salita quando quello del deck ne ha una.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "I pad di hot cue e i segni dell'onda piccola del deck rispondono appena premi, con più spazio per centrarli. I brani caricati prendono il colore del loro deck e ne portano la lettera, e il tempo del deck mostra un decimale, come su un CDJ.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Due nuovi avvisi. Se esci mentre suona la musica, Surco chiede prima, con «Continua ad ascoltare» a portata di mano. Se aggiungi a una playlist brani che ha già, scegli «Salta i ripetuti» o «Aggiungi comunque», come in rekordbox.",
+        "in": "1.54.0"
+      }
+    ]
+  },
+  {
     "version": "1.53",
     "date": "December 16, 2026",
     "title": "Una griglia di cui fidarti",

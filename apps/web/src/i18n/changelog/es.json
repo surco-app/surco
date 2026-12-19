@@ -1,5 +1,64 @@
 [
   {
+    "version": "1.54",
+    "date": "19 de diciembre de 2026",
+    "title": "Rejilla y cues en un clic",
+    "items": [
+      {
+        "text": "«Auto» y «Ajustar rejilla» pasan a llamarse «Cuadrar». Su icono te dice cómo ha ido y, al pasar el ratón, a cuántos ms de los golpes iba la rejilla y a cuántos va ahora. Tras cuadrar, la onda dibuja debajo la rejilla de antes, para que veas qué ha cambiado.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Cuadrar ya no lleva la rejilla a los contratiempos cuando el bombo vuelve un poco tarde tras una pausa, ni saca de los golpes un tramo que iba bien. Con varias pistas, «Comprobar otra vez» relee la rejilla que tiene ahora tu programa.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Cinco flujos nuevos en «Auto marcar», de «Solo drops» a «Entrada y salida». El menú de flujos dibuja sobre una pista de ejemplo qué marcas pone cada uno. Una instalación nueva empieza con «Entrada y drop», y si ya usabas Surco sigues con tu flujo.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Pulsar «Auto marcar» coloca de una vez todo lo que encuentra, sin pasar por «Aceptar». Si no te convence, un ⌘Z lo quita todo, rejilla incluida. Lo que Surco propone solo, al abrir una pista o con varias a la vez, sigue esperando a que lo aceptes.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Si cambiaste el audio de una pista después de que rekordbox la analizara, Surco te avisa en vez de cuadrar sobre un análisis que ya no vale. Si la diferencia es pequeña, «Recolocar» lleva tus cues y la rejilla al audio de hoy en un clic. Si es grande, te pide que la vuelvas a analizar en rekordbox.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Las pistas con más de 8 hot cues tuyos ya guardan la rejilla y los cambios de Surco, y tus hot cues se quedan todos. Si tu programa no acepta un guardado, el editor te lo dice y no pierdes lo que hiciste, también al guardar varias pistas a la vez.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Al quitar un duplicado, tus cues siguen en su sitio aunque la copia que te quedas sea otro rip. Surco mide la diferencia entre los dos audios y mueve los cues lo justo en rekordbox, Engine DJ, Traktor y VirtualDJ. La pista queda en «Para revisar» para que lo compruebes.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Lleva tu biblioteca de un programa DJ a otro con clic derecho › «Llevar a», en una playlist o en unas pistas. Viajan los cues y las playlists con sus carpetas, y las pistas que faltan se dan de alta. Si no te gusta, «Deshacer» lo deja todo como estaba.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Organiza Engine DJ desde Surco como rekordbox. Renombra y mueve en el árbol playlists y listas inteligentes, borra listas inteligentes, quita pistas de una playlist y cambia su orden.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Ves más pistas al preparar una sesión. Las filas de la lista del Reproductor son más bajas, y con clic derecho sobre los decks puedes quitar las «Ondas apiladas». Donde veías 14 pistas ahora ves hasta 23.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "En el Reproductor, la tonalidad de las pistas que encajan con el deck se rellena de verde y el resto se apaga. «Encaje con» también sube las pistas con una subida larga cuando la del deck la tiene.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Los pads de hot cue y las marcas de la onda pequeña del deck responden en cuanto pulsas, con más zona para acertar. Las pistas cargadas se tiñen del color de su deck y llevan su letra, y el tempo del deck muestra un decimal, como en un CDJ.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Dos avisos nuevos. Si sales con música sonando, Surco te pregunta antes y tienes «Seguir escuchando» a mano. Si añades a una playlist pistas que ya tiene, eliges «Saltar repetidas» o «Añadir igualmente», como en rekordbox.",
+        "in": "1.54.0"
+      }
+    ]
+  },
+  {
     "version": "1.53",
     "date": "December 16, 2026",
     "title": "Una rejilla de fiar",

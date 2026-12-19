@@ -1,5 +1,64 @@
 [
   {
+    "version": "1.54",
+    "date": "December 19, 2026",
+    "title": "Raster und Cues mit einem Klick",
+    "items": [
+      {
+        "text": "„Auto“ und „Raster anpassen“ heißen jetzt „Ausrichten“. Sein Symbol zeigt dir, wie es gelaufen ist, und wenn du mit der Maus darüberfährst, wie viele ms das Raster neben den Beats lag und wie viele jetzt. Nach dem Ausrichten zeichnet die Wellenform das alte Raster darunter, damit du siehst, was sich geändert hat.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Ausrichten legt das Raster nicht mehr auf die Offbeats, wenn die Bassdrum nach einer Pause etwas zu spät zurückkommt, und schiebt keinen Abschnitt mehr von den Beats, der schon darauf lag. Bei mehreren Tracks liest „Erneut prüfen“ das Raster, das dein Programm jetzt hat.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Fünf neue Abläufe in „Auto-Markieren“, von „Nur Drops“ bis „Start und Ausstieg“. Das Menü der Abläufe zeigt an einem Beispieltrack, welche Marken jeder setzt. Eine neue Installation startet mit „Start und Drop“, und wenn du Surco schon genutzt hast, bleibt dein Ablauf.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Ein Druck auf „Auto-Markieren“ setzt alles, was es findet, auf einmal, ohne den Umweg über „Übernehmen“. Gefällt es dir nicht, nimmt ein ⌘Z alles zurück, Raster inklusive. Was Surco von selbst vorschlägt, beim Öffnen eines Tracks oder für mehrere auf einmal, wartet weiter darauf, dass du es übernimmst.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Hast du das Audio eines Tracks geändert, nachdem rekordbox ihn analysiert hat, warnt dich Surco, statt auf einer Analyse auszurichten, die nicht mehr passt. Ist der Unterschied klein, bringt „Neu ausrichten“ deine Cues und das Raster mit einem Klick auf das heutige Audio. Ist er groß, bittet Surco dich, den Track in rekordbox neu zu analysieren.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Tracks mit mehr als 8 eigenen Hot Cues speichern jetzt das Raster und die Änderungen von Surco, und alle deine Hot Cues bleiben. Nimmt dein Programm eine Speicherung nicht an, sagt es dir der Editor und du verlierst nichts, auch wenn du mehrere Tracks auf einmal speicherst.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Entfernst du ein Duplikat, bleiben deine Cues an ihrem Platz, auch wenn die Kopie, die du behältst, ein anderer Rip ist. Surco misst den Unterschied zwischen beiden Audiodateien und verschiebt die Cues genau so weit, in rekordbox, Engine DJ, Traktor und VirtualDJ. Der Track landet in „Zu prüfen“, damit du ihn kontrollierst.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Bring deine Bibliothek per Rechtsklick › „Übernehmen in“ von einem DJ-Programm in ein anderes, auf einer Playlist oder auf einigen Tracks. Cues und Playlists reisen mit ihren Ordnern mit, und fehlende Tracks werden angelegt. Gefällt dir das Ergebnis nicht, stellt „Rückgängig“ alles wieder her.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Organisiere Engine DJ aus Surco heraus wie rekordbox. Benenne Playlists und intelligente Playlists um und verschiebe sie im Baum, lösche intelligente Playlists, nimm Tracks aus einer Playlist und ändere ihre Reihenfolge.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Mehr Tracks im Blick, während du ein Set vorbereitest. Die Liste im Player hat niedrigere Zeilen, und ein Rechtsklick auf die Decks blendet „Gestapelte Wellenformen“ aus. Wo du 14 Tracks gesehen hast, siehst du jetzt bis zu 23.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Im Player füllt sich die Tonart der Tracks, die zum Deck passen, grün, der Rest wird blasser. „Passung mit“ hebt außerdem Tracks mit einem langen Aufbau hervor, wenn der Track im Deck einen hat.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Hot-Cue-Pads und die Marken in der kleinen Wellenform des Decks reagieren sofort beim Drücken, mit mehr Fläche zum Treffen. Geladene Tracks sind in der Farbe ihres Decks getönt und tragen seinen Buchstaben, und das Tempo des Decks zeigt eine Nachkommastelle, wie ein CDJ.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Zwei neue Rückfragen. Beendest du Surco, während Musik läuft, fragt es vorher, und „Weiterhören“ liegt griffbereit. Fügst du einer Playlist Tracks hinzu, die sie schon hat, wählst du „Doppelte überspringen“ oder „Trotzdem hinzufügen“, wie in rekordbox.",
+        "in": "1.54.0"
+      }
+    ]
+  },
+  {
     "version": "1.53",
     "date": "December 16, 2026",
     "title": "Ein Raster, dem du trauen kannst",

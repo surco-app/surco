@@ -1,5 +1,64 @@
 [
   {
+    "version": "1.54",
+    "date": "December 19, 2026",
+    "title": "Grid and cues in one click",
+    "items": [
+      {
+        "text": "“Auto” and “Fit grid” are now “Align”. Its icon tells you how it went and, when you hover it, how many ms off the beats the grid was and how many it is now. After aligning, the wave draws the old grid underneath, so you see what changed.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Align no longer puts the grid on the offbeats when the kick comes back a little late after a pause, and no longer pulls a stretch that was on the beats off them. With several tracks, “Check again” reads the grid your program holds now.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Five new flows in “Auto mark”, from “Drops only” to “Start and way out”. The flow menu draws the marks each one places on an example track. A new install starts on “Start and drop”, and if you already used Surco you keep your flow.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Pressing “Auto mark” places everything it finds in one go, with no “Accept” step. If you don't like it, one ⌘Z takes it all back, grid included. What Surco suggests on its own, when you open a track or for several at once, still waits for you to accept it.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "If you changed a track's audio after rekordbox analysed it, Surco warns you instead of aligning on an analysis that no longer fits. If the difference is small, “Relocate” moves your cues and grid onto today's audio in one click. If it is large, it asks you to analyse the track again in rekordbox.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Tracks with more than 8 of your hot cues now save the grid and Surco's changes, and all your hot cues stay. If your program does not take a save, the editor tells you and you lose nothing, also when saving several tracks at once.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Remove a duplicate and your cues stay in place even when the copy you keep is another rip. Surco measures the difference between the two audio files and moves the cues just that much in rekordbox, Engine DJ, Traktor and VirtualDJ. The track goes to “To review” so you can check it.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Take your library from one DJ program to another with right click › “Take to”, on a playlist or on some tracks. Cues and playlists travel with their folders, and missing tracks are added. If you don't like the result, “Undo” puts everything back.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Organise Engine DJ from Surco as you do rekordbox. Rename and move playlists and smart lists in the tree, delete smart lists, take tracks out of a playlist and change their order.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "See more tracks while you prepare a set. The Player list has lower rows, and a right click on the decks hides the “Stacked waves”. Where you saw 14 tracks you now see up to 23.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "In the Player, the key of the tracks that mix with the deck fills in green and the rest fade. “Fit with” also lifts tracks with a long build when the deck track has one.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Hot cue pads and the marks on the deck's small wave respond the moment you press, with more room to hit them. Loaded tracks are tinted in their deck's colour and carry its letter, and the deck tempo shows one decimal, as on a CDJ.",
+        "in": "1.54.0"
+      },
+      {
+        "text": "Two new prompts. Quit while music is playing and Surco asks first, with “Keep listening” at hand. Add tracks a playlist already holds and you choose “Skip repeats” or “Add anyway”, as in rekordbox.",
+        "in": "1.54.0"
+      }
+    ]
+  },
+  {
     "version": "1.53",
     "date": "December 16, 2026",
     "title": "A grid you can trust",
