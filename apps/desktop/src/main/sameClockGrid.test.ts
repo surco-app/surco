@@ -32,6 +32,17 @@ describe('shiftedFit', () => {
     })
   })
 
+  // The engine's reading does not depend on where the program's clock starts, so it rides along
+  // untouched; a fit kept before any engine read it must stay without the key, as it was.
+  it('carries what the grid engine read, and adds nothing to a fit it never read', () => {
+    expect(shiftedFit({ bpm: 128, firstMs: 10, engineData: { lays: 1 } }, 7).engineData).toEqual({
+      lays: 1,
+    })
+    expect(shiftedFit({ bpm: 128, firstMs: 10, detector: GRID_DETECTOR }, 7)).not.toHaveProperty(
+      'engineData',
+    )
+  })
+
   // main hands back the fit it had when the file cannot be heard again: the editor may show it,
   // Auto must not save on it.
   it('tells a fit an older detector heard as stale, and a current one as not', () => {

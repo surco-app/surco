@@ -1,4 +1,5 @@
 import { nearestBeatMs } from './cueGrid'
+import type { GridEngineData } from './gridEngine/engine'
 import { settleHalves } from './halfBeat'
 
 export interface GridZone {
@@ -20,6 +21,7 @@ export interface GridFit {
   fine?: { ms: number; firstMs: number }[]
   // Heard by an older detector, handed back because the file could not be heard again now.
   stale?: boolean
+  engineData?: GridEngineData
 }
 
 export const SAME_CLOCK_FILE = /\.(wav|aif|aiff|flac)$/i

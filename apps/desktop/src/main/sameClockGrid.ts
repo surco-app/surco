@@ -47,6 +47,7 @@ export function shiftedFit(fit: BeatGridFit, lead: number): GridFit {
     firstMs: fit.firstMs + lead,
     phases: fit.phases?.map(shift),
     fine: fit.fine?.map(shift),
+    ...(fit.engineData === undefined ? {} : { engineData: fit.engineData }),
     ...(fit.detector === GRID_DETECTOR ? {} : { stale: true }),
   }
 }

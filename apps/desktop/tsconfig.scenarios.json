@@ -14,7 +14,8 @@
     "resolveJsonModule": true,
     "paths": {
       "@/*": ["./src/renderer/src/*"],
-      "@surco/auto-cue-impl": ["./src/shared/autoCue/basic.ts"]
+      "@surco/auto-cue-impl": ["./src/shared/autoCue/basic.ts"],
+      "@surco/grid-engine-impl": ["./src/shared/gridEngine/basic.ts"]
     }
   },
   "include": [

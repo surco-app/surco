@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { basicGridEngine } from '../shared/gridEngine/basic'
+import type { GridEngine, GridMeasureInput } from '../shared/gridEngine/engine'
+import { fixtureGridEngine } from '../shared/gridEngine/fixture'
 import {
   auditGrid,
   fitBeatGrid,
@@ -170,6 +173,51 @@ describe('fitBeatGrid', () => {
 
   it('fits nothing on silence rather than a confident-looking grid', () => {
     expect(fitBeatGrid(new Float32Array(SR * 30), SR)).toBeNull()
+  })
+})
+
+// The app is built with an engine that may read more from the audio than the public detector does.
+// The basic one reads nothing, and then the fit has to be exactly what this version kept, key for
+// key: the cache compares fits and a stray key would have every track heard again.
+describe('fitBeatGrid with a grid engine', () => {
+  const pcm = kickThenBass(140, 190, 30)
+
+  it('keeps no engineData key with the basic engine, and the same keys as before there was an engine', () => {
+    const fit = fitBeatGrid(pcm, SR, basicGridEngine)
+    expect(fit).not.toHaveProperty('engineData')
+    expect(Object.keys(fit ?? {})).toEqual(['bpm', 'firstMs', 'phases', 'fine', 'detector'])
+    expect(fitBeatGrid(pcm, SR)).toEqual(fit)
+  })
+
+  it('adds what an engine read to the fit and leaves the rest as the public detector heard it', () => {
+    const plain = fitBeatGrid(pcm, SR, basicGridEngine)
+    expect(fitBeatGrid(pcm, SR, fixtureGridEngine)).toEqual({ ...plain, engineData: { lays: 1 } })
+  })
+
+  it('hands the engine the bands it was cut into with their hop and sample rate, and the fit it read them on', () => {
+    const inputs: GridMeasureInput[] = []
+    const spy: GridEngine = {
+      ...basicGridEngine,
+      measure: (input) => {
+        inputs.push(input)
+        return undefined
+      },
+    }
+    const fit = fitBeatGrid(pcm, SR, spy)
+    expect(inputs).toHaveLength(1)
+    const [input] = inputs
+    expect(input.sampleRate).toBe(SR)
+    expect(input.hop).toBeGreaterThan(0)
+    expect(input.low.length).toBe(Math.floor(pcm.length / input.hop))
+    expect(input.full.length).toBe(input.low.length)
+    expect(input.fit).toEqual({ bpm: fit?.bpm, firstMs: fit?.firstMs, phases: fit?.phases })
+  })
+
+  // A fit kept on disk is heard again to add what the engine reads, and taken only when it is the
+  // one kept but for that: the same audio has to give the same fit, after a trip through JSON.
+  it('gives the same fit every time the same audio is heard, as kept on disk', () => {
+    const kept = JSON.parse(JSON.stringify(fitBeatGrid(pcm, SR, fixtureGridEngine)))
+    expect(fitBeatGrid(pcm, SR, fixtureGridEngine)).toEqual(kept)
   })
 })
 

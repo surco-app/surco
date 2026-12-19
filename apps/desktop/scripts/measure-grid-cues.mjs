@@ -44,10 +44,11 @@ const bundle = async (stdin, plugins = []) => {
 }
 
 // The engine the app itself is built with: the private one when it is checked out.
-const { autoCueImpl } = await bundle({
-  contents: `export { autoCueImpl } from ${JSON.stringify(join(root, 'scripts/autoCueImpl.ts'))}`,
+const { autoCueImpl, gridEngineImpl } = await bundle({
+  contents: `export { autoCueImpl, gridEngineImpl } from ${JSON.stringify(join(root, 'scripts/autoCueImpl.ts'))}`,
 })
 const engineEntry = autoCueImpl(root, process.env)
+const gridEngineEntry = gridEngineImpl(root, process.env)
 const engine = engineEntry.includes(`${join(root, 'brain')}`) ? 'privado' : 'público'
 
 // Electron is not there. settings.ts lays its defaults on the music, home and documents folders
@@ -58,6 +59,7 @@ const stand = {
   name: 'corpus-stand-ins',
   setup(b) {
     b.onResolve({ filter: /^@surco\/auto-cue-impl$/ }, () => ({ path: engineEntry }))
+    b.onResolve({ filter: /^@surco\/grid-engine-impl$/ }, () => ({ path: gridEngineEntry }))
     b.onResolve({ filter: /^electron$/ }, () => ({ path: 'electron', namespace: 'stand' }))
     b.onResolve({ filter: /^electron-log(\/main)?$/ }, () => ({ path: 'log', namespace: 'stand' }))
     b.onResolve({ filter: /\?nodeWorker$/ }, () => ({ path: 'worker', namespace: 'stand' }))
