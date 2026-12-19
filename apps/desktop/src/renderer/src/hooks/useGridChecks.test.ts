@@ -6,10 +6,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import { startDraft } from '../../../shared/cueDraft'
 import { type GridAudit, type GridCheck, needsGridFix } from '../../../shared/gridAudit'
-import { type EditableGrid, editableGridOf, gridBeats } from '../../../shared/gridEdit'
-import type { TrackCues } from '../../../shared/types'
+import {
+  type EditableGrid,
+  editableGridOf,
+  type GridFit,
+  gridBeats,
+  queuedGridOf,
+} from '../../../shared/gridEdit'
+import type { QueuedCues, TrackCues } from '../../../shared/types'
 import { cueDraftKey, keepDraft, resetCueSession } from '../lib/cueSession'
 import { installApi } from '../test/api'
+import { auditHeard } from '../test/heardGrid'
 import {
   gridFingerprintOf,
   onSweptGridCheck,
@@ -515,6 +522,91 @@ describe('useGridChecks', () => {
     void client.invalidateQueries({ queryKey: trackCuesQuery('102').queryKey })
     await act(async () => held?.())
     await waitFor(() => expect(needsFix(result.current.checkOf('t2'))).toBe(true))
+  })
+
+  // A grid the editor reads on its own lines is read so in the list too: on the program's lines a
+  // grid laid across them reads half a beat off however well it sits, and the track freshly
+  // fixed in the editor showed in the list as off until the program took the save.
+  describe('over a grid read on its own lines', () => {
+    const ON_TIME: EditableGrid = { bpm: BPM, anchorMs: 4 }
+    const HEARD_MS = 4 + (3 / 8) * PERIOD
+    const FIT: GridFit = { bpm: BPM, firstMs: HEARD_MS }
+    const LAID: EditableGrid = { bpm: BPM, anchorMs: HEARD_MS }
+    const waiting = (flag: { ownLines?: true }): QueuedCues =>
+      JSON.parse(
+        JSON.stringify({
+          wanted: [],
+          fingerprint: 'f0',
+          grid: LAID,
+          gridFingerprint: 'q',
+          ...flag,
+        }),
+      )
+
+    function setupLaid(queued: QueuedCues | null) {
+      const gridAudit = vi.fn<Api['cues']['gridAudit']>(async (_id, beats) =>
+        auditHeard(FIT, beats),
+      )
+      installApi({
+        cues: {
+          trackCues: async (id) => ({
+            ...readOn(id, 0),
+            grid: gridBeats(ON_TIME, DURATION_MS),
+          }),
+          gridAudit,
+          queued: async (id) => (id === '102' ? queued : null),
+        },
+      })
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      const wrapper = ({ children }: { children: ReactNode }) =>
+        createElement(QueryClientProvider, { client }, children)
+      return { gridAudit, client, wrapper }
+    }
+
+    it('finds the grid waiting in the program’s queue on the beat', async () => {
+      const { wrapper } = setupLaid(waiting({ ownLines: true }))
+      const { result } = renderHook(() => useGridChecks(ENTRIES, true), { wrapper })
+      await waitFor(() => expect(result.current.done).toBe(3))
+      expect(needsFix(result.current.checkOf('t2'))).toBe(false)
+    })
+
+    it('reads the same grid queued with no flag on the program’s lines', async () => {
+      const { wrapper } = setupLaid(waiting({}))
+      const { result } = renderHook(() => useGridChecks(ENTRIES, true), { wrapper })
+      await waitFor(() => expect(result.current.done).toBe(3))
+      expect(needsFix(result.current.checkOf('t2'))).toBe(true)
+    })
+
+    it('finds the unsaved draft of that grid on the beat', async () => {
+      const { wrapper } = setupLaid(null)
+      const { result } = renderHook(() => useGridChecks(ENTRIES, true), { wrapper })
+      await waitFor(() => expect(result.current.done).toBe(3))
+      const laid = queuedGridOf({ grid: { ...LAID }, ownLines: true }) as EditableGrid
+      act(() => {
+        keepDraft(
+          '102',
+          cueDraftKey('102', 'f0', null),
+          startDraft([], 'f', [], laid, 'g0', ON_TIME),
+          {
+            path: '/m/102.mp3',
+            label: '102',
+            fingerprint: 'f0',
+          },
+        )
+      })
+      await waitFor(() => expect(result.current.checkOf('t2')).toBeDefined())
+      expect(needsFix(result.current.checkOf('t2'))).toBe(false)
+    })
+
+    it('keeps it on the beat when the editor hears that grid again', async () => {
+      const { gridAudit, client, wrapper } = setupLaid(waiting({ ownLines: true }))
+      const { result } = renderHook(() => useGridChecks(ENTRIES, true), { wrapper })
+      await waitFor(() => expect(result.current.done).toBe(3))
+      const beats = gridBeats(LAID, DURATION_MS).map((b) => b.ms)
+      await act(() => client.fetchQuery(gridAuditQuery('102', beats)))
+      expect(gridAudit).toHaveBeenCalledTimes(4)
+      expect(needsFix(result.current.checkOf('t2'))).toBe(false)
+    })
   })
 })
 

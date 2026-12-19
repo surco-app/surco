@@ -2,7 +2,12 @@ import { type QueryClient, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import type { OtherAudioFormat } from '../../../shared/analysisShift'
 import type { GridCheck } from '../../../shared/gridAudit'
-import { type EditableGrid, editableGridOf, gridBeats } from '../../../shared/gridEdit'
+import {
+  type EditableGrid,
+  editableGridOf,
+  gridBeats,
+  readsOnOwnLines,
+} from '../../../shared/gridEdit'
 import { analysedOtherAudio } from '../../../shared/otherAudio'
 import type { QueuedCues, TrackCueRow } from '../../../shared/types'
 import { appliedGrid } from '../lib/appliedGrid'
@@ -110,7 +115,10 @@ function tellSwept(contentId: string, key: string, read: GridRead, check: GridCh
   for (const listener of swept) listener(contentId, check, lengthsOf(read))
 }
 
-function auditedBeats(contentId: string, read: GridRead): { beats: number[]; key: string } | null {
+function auditedBeats(
+  contentId: string,
+  read: GridRead,
+): { beats: number[]; kicks: number[]; key: string } | null {
   if (!read.analysed || cueProgramOf(contentId).fixedGrid) return null
   const { grid, changed } = appliedGrid(
     contentId,
@@ -121,18 +129,18 @@ function auditedBeats(contentId: string, read: GridRead): { beats: number[]; key
   const gate = gridGate({ contentId, read, grid, onSurcoGrid: keptOnSurcoGrid(contentId) })
   if (gate !== null || grid === null) return null
   const beats = changed ? gridBeats(grid, read.durationMs).map((b) => b.ms) : read.kicks
-  return { beats, key: `${contentId}|${beatsKey(beats)}` }
+  // Judged on the lines the editor judges it on.
+  const kicks = readsOnOwnLines(grid) ? beats : read.kicks
+  return { beats, kicks, key: `${contentId}|${beatsKey(beats)}` }
 }
 
 async function audit(
   contentId: string,
-  beats: number[],
-  key: string,
+  { beats, kicks, key }: { beats: number[]; kicks: number[]; key: string },
   read: GridRead,
 ): Promise<void> {
   if (checks.has(key) || auditing.has(key)) return
   auditing.add(key)
-  const { kicks } = read
   const heard = await gridAuditOf(contentId, beats, 'low').catch(() => null)
   const check = measuredCheckOf(heard, kicks)
   checks.set(key, check)
@@ -181,7 +189,8 @@ onGridHeard((contentId, beats, heard) => {
       void gridAuditOf(contentId, read.kicks, 'high').catch(() => null)
     return
   }
-  checks.set(key, measuredCheckOf(heard, read.kicks))
+  const audited = auditedBeats(contentId, read)
+  checks.set(key, measuredCheckOf(heard, audited?.key === key ? audited.kicks : read.kicks))
   noticeMeasured()
 })
 
@@ -193,8 +202,7 @@ function checkOfContent(contentId: string): GridCheck | null | undefined {
   const audited = auditedBeats(contentId, read)
   if (!audited) return null
   const check = checks.get(audited.key)
-  if (check === undefined)
-    void audit(contentId, audited.beats, audited.key, read).then(noticeMeasured)
+  if (check === undefined) void audit(contentId, audited, read).then(noticeMeasured)
   return check
 }
 
@@ -232,7 +240,7 @@ async function measure(client: QueryClient, contentId: string, fresh = false): P
   const queued = read ? await client.fetchQuery({ ...queuedCuesQuery(contentId), ...again }) : null
   queues.set(contentId, queued)
   const audited = read && auditedBeats(contentId, read)
-  if (audited) await audit(contentId, audited.beats, audited.key, read)
+  if (audited) await audit(contentId, audited, read)
   reads.set(contentId, read)
   // The lengths agreeing are told even when nothing of the grid is heard (a grid gated or with no
   // kicks after the program analysed the track again): an entry for another audio asks no more.
