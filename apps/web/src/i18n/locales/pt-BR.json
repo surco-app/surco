@@ -103,7 +103,7 @@
           {
             "t": "Taxa de amostragem automática",
             "s": "Devolve a 44,1 e a 16 bits o que estava inflado e deixa intacto o que é genuíno.",
-            "d": "O modo \"Automático\" regrava em 44,1 só as faixas medidas como reamostradas para cima; os arquivos genuínos e os que não dá para verificar saem intactos. E a profundidade \"Automática\" salva o áudio de 16 bits preenchido até 24 como 16 bits reais, sem perdas; \"Igual à origem\" mantém o contêiner como está."
+            "d": "A opção \"Automática\" regrava em 44,1 só as faixas medidas como reamostradas para cima; os arquivos genuínos e os que não dá para verificar saem intactos. E a profundidade \"Automática\" salva o áudio de 16 bits preenchido até 24 como 16 bits reais, sem perdas; \"Igual à origem\" mantém o contêiner como está."
           }
         ]
       },
