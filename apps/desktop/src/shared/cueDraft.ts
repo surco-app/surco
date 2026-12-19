@@ -22,7 +22,14 @@ import {
   type WantedCue,
   withinCalls,
 } from './cueRules'
-import { carryOntoGrid, type EditableGrid, gridBeats, sameGrid, zoneAt } from './gridEdit'
+import {
+  carryOntoGrid,
+  type EditableGrid,
+  gridBeats,
+  linesCarriedOver,
+  sameGrid,
+  zoneAt,
+} from './gridEdit'
 import { HOT_CUE_DEFAULT_INDEX } from './rekordboxCueColors'
 import type { SaveCuesRequest, TrackCues } from './types'
 
@@ -658,6 +665,10 @@ function step(state: CueDraft, action: DraftAction, ctx: DraftContext): CueDraft
     // step, a cue whose beat went past the start of the track was left behind near 0:00, and
     // the grid coming back in bigger steps no longer had a beat near it to take it along.
     const before = sameGesture ? state.past[state.past.length - 1] : undefined
+    // Measured from the grid before the gesture began, so a drag's small steps never add up to
+    // another beat unseen.
+    if (action.type === 'set-grid')
+      linesCarriedOver((before ?? state).grid, action.grid, ctx.beats[ctx.beats.length - 1] ?? 0)
     const moved = state.cues.map((c) => {
       if (state.locked.includes(c.key)) return c
       const was = before?.cues.find((o) => o.key === c.key)

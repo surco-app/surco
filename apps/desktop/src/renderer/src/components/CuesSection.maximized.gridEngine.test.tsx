@@ -150,6 +150,36 @@ describe('full screen Cuadrar with a grid engine that lays on the beat it hears'
     expect(askedEngine(gridFit)).toBe(0)
   })
 
+  // A nudge keeps the lines the grid was read on, so it is still read on them: Cuadrar stays
+  // dark, the windows on the beat, and the magnet of every drag after it pulls onto that beat.
+  it('reads the grid as squared after the DJ nudges it, and drag after drag the magnet keeps to that beat', async () => {
+    const gridFit = vi.fn<Api['cues']['gridFit']>(async () => LAYS)
+    setup(gridFit)
+    await maximize()
+    await waitFor(() => expect(screen.getByTestId('cues-grid-magnet')).toBeEnabled())
+    key('m')
+    fireEvent.click(screen.getByTestId('cues-grid-auto'))
+    await waitFor(() => expect(bars()[0] % 500).toBeCloseTo(187.5, 3))
+    key('ArrowRight', { altKey: true })
+    expect(bars()[0] % 500).toBeCloseTo(192.5, 3)
+    await new Promise((r) => setTimeout(r, 600))
+    expect(screen.getByTestId('cues-grid-auto')).not.toHaveAttribute('data-needs-fix')
+    expect(windows().length).toBeGreaterThan(0)
+    expect(windows().filter(warned)).toEqual([])
+    for (const _drag of [1, 2]) {
+      fireEvent.mouseDown(screen.getByTestId('cue-detail'), {
+        button: 0,
+        clientX: 100,
+        altKey: true,
+      })
+      fireEvent.mouseMove(window, { clientX: 110 })
+      expect(screen.getByTestId('cue-detail-grid-delta')).toHaveAttribute('data-snapped', 'true')
+      fireEvent.mouseUp(window)
+      expect(bars()[0] % 500).toBeCloseTo(187.5, 3)
+    }
+    expect(askedEngine(gridFit)).toBe(0)
+  })
+
   it('keeps the magnet on that beat when Cuadrar laid the grid folded and the DJ opens full screen', async () => {
     const gridFit = vi.fn<Api['cues']['gridFit']>(async () => LAYS)
     setup(gridFit)

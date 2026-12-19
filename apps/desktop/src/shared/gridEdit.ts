@@ -569,6 +569,42 @@ const ownLines = new WeakSet<EditableGrid>()
 export const readsOnOwnLines = (grid: EditableGrid | null): boolean =>
   grid !== null && ownLines.has(grid)
 
+// Whether every line of from inside the track, (0, untilMs), has one of to within a quarter of
+// grid's beat. Both run in order, and to reaches past both ends, so a line the track's edge cuts
+// from one grid and not the other is not taken for a moved one.
+function linesNear(from: number[], to: number[], grid: EditableGrid, untilMs: number): boolean {
+  let j = 0
+  return from.every((ms) => {
+    if (ms <= 0 || ms >= untilMs) return true
+    while (j + 1 < to.length && Math.abs(to[j + 1] - ms) <= Math.abs(to[j] - ms)) j++
+    return Math.abs(to[j] - ms) < periodOf(zoneAt(grid, ms).bpm) / 4
+  })
+}
+
+// A touch-up of the DJ's: the same zones, and inside the track no line of either grid a quarter
+// beat or more from the other's nearest line. Past a quarter beat a line sits nearer another beat,
+// and a grid split, joined, doubled or halved is another grid, not the one it was.
+export function isTouchUp(was: EditableGrid, now: EditableGrid, untilMs: number): boolean {
+  if (zonesOf(was).length !== zonesOf(now).length) return false
+  const slowest = Math.min(...[...zonesOf(was), ...zonesOf(now)].map((z) => z.bpm))
+  const reach = untilMs + 2 * periodOf(slowest)
+  const before = gridBeats(was, reach).map((b) => b.ms)
+  const after = gridBeats(now, reach).map((b) => b.ms)
+  if (!before.some((ms) => ms > 0 && ms < untilMs)) return false
+  return linesNear(after, before, was, untilMs) && linesNear(before, after, was, untilMs)
+}
+
+// A grid read on its own lines stays so through the DJ's touch-ups: the lines it was read on are
+// still the ones it has. Anything more and it is read on the program's lines again.
+export function linesCarriedOver(
+  was: EditableGrid | null,
+  now: EditableGrid,
+  untilMs: number,
+): EditableGrid {
+  if (was !== null && ownLines.has(was) && isTouchUp(was, now, untilMs)) ownLines.add(now)
+  return now
+}
+
 // watched: the DJ pressed Cuadrar, sees the move over the wave and can undo it.
 export interface GridLay {
   watched?: boolean

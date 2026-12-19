@@ -14,6 +14,8 @@ import {
   gridLayingOf,
   gridOffsets,
   gridTempos,
+  isTouchUp,
+  linesCarriedOver,
   pinGrid,
   readsOnOwnLines,
   retempoGrid,
@@ -2048,5 +2050,75 @@ describe('Auto on a track whose kicks come back 0.45 of a beat late after a paus
       [325000, 189.4],
     ])
       expect(offKick(auto, ms, d), `at ${ms}`).toBeLessThanOrEqual(5)
+  })
+})
+
+// A grid read on its own lines stays so while the DJ only touches it up: the lines it was read
+// on are still the ones it has. Past a quarter beat a line sits nearer another beat, and a grid
+// of another shape is another grid, so there the reading starts again on the program's lines.
+describe('a touch-up of a grid', () => {
+  const bpm = 120
+  const grid: EditableGrid = { bpm, anchorMs: 187.5 }
+  const until = 400000
+  const zoned: EditableGrid = { ...grid, zones: [{ fromMs: 200000, bpm, anchorMs: 200187.5 }] }
+
+  it.each([
+    ['nudged 5 ms', shiftGrid(grid, 5), true],
+    ['nudged back 5 ms', shiftGrid(grid, -5), true],
+    ['moved just short of a quarter beat', shiftGrid(grid, 124), true],
+    ['on its downbeat a beat on', shiftGrid(grid, 500), true],
+    ['laid from a line two beats on, 5 ms back', shiftGrid(grid, 995), true],
+    ['at a tempo a hair off over the track', { bpm: 120.005, anchorMs: 187.5 }, true],
+    ['moved a quarter beat', shiftGrid(grid, 125), false],
+    ['moved half a beat', shiftGrid(grid, 250), false],
+    [
+      'at a tempo that drifts a quarter beat away along the track',
+      { bpm: 120.1, anchorMs: 187.5 },
+      false,
+    ],
+    ['at double the tempo', { bpm: 240, anchorMs: 187.5 }, false],
+    ['at half the tempo', { bpm: 60, anchorMs: 187.5 }, false],
+    ['split into zones', zoned, false],
+  ])('is a touch-up %s: %s', (_case, now, touched) => {
+    expect(isTouchUp(grid, now as EditableGrid, until)).toBe(touched)
+  })
+
+  it('is no touch-up where a zone is taken away', () => {
+    expect(isTouchUp(zoned, grid, until)).toBe(false)
+  })
+
+  it('is a touch-up of a zoned grid nudged in one zone', () => {
+    const nudged = { ...zoned, zones: [{ fromMs: 200000, bpm, anchorMs: 200192.5 }] }
+    expect(isTouchUp(zoned, nudged, until)).toBe(true)
+  })
+
+  it('says nothing of grids with no line to compare', () => {
+    expect(isTouchUp(grid, shiftGrid(grid, 5), 0)).toBe(false)
+  })
+
+  const laid = autoFitGrid(
+    grid,
+    {
+      bpm,
+      firstMs: 0,
+      phases: Array.from({ length: 40 }, (_, i) => ({ ms: 9000 * (i + 1), firstMs: 0 })),
+      engineData: { lays: 1 },
+    },
+    0,
+    drawn(grid, until),
+    false,
+    null,
+    { engine: fixtureGridEngine, watched: true },
+  )
+
+  it('carries the reading on its own lines over to a touch-up of a grid read so', () => {
+    expect(readsOnOwnLines(laid)).toBe(true)
+    expect(readsOnOwnLines(linesCarriedOver(laid, shiftGrid(laid, 5), until))).toBe(true)
+  })
+
+  it('carries nothing past a touch-up, nor from a grid read on the program’s lines', () => {
+    expect(readsOnOwnLines(linesCarriedOver(laid, shiftGrid(laid, 250), until))).toBe(false)
+    expect(readsOnOwnLines(linesCarriedOver(grid, shiftGrid(grid, 5), until))).toBe(false)
+    expect(readsOnOwnLines(linesCarriedOver(null, shiftGrid(grid, 5), until))).toBe(false)
   })
 })

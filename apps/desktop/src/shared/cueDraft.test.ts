@@ -2187,9 +2187,9 @@ describe('relocate', () => {
   })
 })
 
-// The editor reads the grid Cuadrar laid on its own lines that way for as long as that very grid
-// is the draft's: through an undo and its redo, and never once the DJ moves it, which makes it
-// his grid and no longer the engine's.
+// The editor reads the grid Cuadrar laid on its own lines that way for as long as that grid is
+// the draft's: through an undo and its redo, and through the DJ's touch-ups, but not once he moves
+// it to another beat.
 describe('the grid Cuadrar laid on its own lines', () => {
   const phases = Array.from({ length: 40 }, (_, i) => ({ ms: 9000 * (i + 1), firstMs: 0 }))
   const program = { bpm: 120, anchorMs: 187.5 }
@@ -2219,11 +2219,34 @@ describe('the grid Cuadrar laid on its own lines', () => {
     expect(readsOnOwnLines(run(undone, { type: 'redo' }).grid)).toBe(true)
   })
 
-  it('is no longer the grid once the DJ moves it, by a step or a drag', () => {
-    const moved = shiftGrid(laid, 5)
+  it('is no longer the grid once the DJ moves it half a beat, by a step or a drag', () => {
+    const moved = shiftGrid(laid, 250)
     expect(readsOnOwnLines(run(fitted(), { type: 'set-grid', grid: moved }).grid)).toBe(false)
     expect(readsOnOwnLines(run(fitted(), { type: 'set-grid', grid: moved, gesture: 1 }).grid)).toBe(
       false,
     )
+  })
+
+  // A nudge keeps the lines it was read on, so the reading stays with them.
+  it('stays read on its own lines through a nudge, by a step or a drag', () => {
+    const moved = shiftGrid(laid, 5)
+    expect(readsOnOwnLines(run(fitted(), { type: 'set-grid', grid: moved }).grid)).toBe(true)
+    expect(readsOnOwnLines(run(fitted(), { type: 'set-grid', grid: moved, gesture: 1 }).grid)).toBe(
+      true,
+    )
+  })
+
+  // A drag is measured from where it began, so small steps never add up to another beat.
+  it('is no longer the grid once a drag takes it half a beat in small steps', () => {
+    let draft = fitted()
+    for (let ms = 10; ms <= 250; ms += 10)
+      draft = run(draft, { type: 'set-grid', grid: shiftGrid(laid, ms), gesture: 1 })
+    expect(readsOnOwnLines(draft.grid)).toBe(false)
+  })
+
+  it('stays read on its own lines through a second nudge after the first', () => {
+    const once = run(fitted(), { type: 'set-grid', grid: shiftGrid(laid, 5) })
+    const twice = run(once, { type: 'set-grid', grid: shiftGrid(laid, 10) })
+    expect(readsOnOwnLines(twice.grid)).toBe(true)
   })
 })
