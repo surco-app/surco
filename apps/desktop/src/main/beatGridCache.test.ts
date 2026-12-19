@@ -153,6 +153,27 @@ describe('a fit kept without its engine data, asked for it', () => {
     expect(measureBeatGrid).toHaveBeenCalledTimes(1)
   })
 
+  // Two editors on the same track, folded and in full screen, can both press while the track is
+  // heard: the second waits for that same hearing rather than squaring without the data.
+  it('is heard once for two asks at the same time, and both get the data', async () => {
+    const file = track()
+    await storeAnalysis(BEAT_GRID_NAMESPACE, file, fit)
+    const heard = { ...fit, engineData: { lays: 1 } }
+    let done: (value: typeof heard) => void = () => {}
+    measureBeatGrid.mockReset().mockReturnValue(
+      new Promise((resolve) => {
+        done = resolve
+      }),
+    )
+    const first = cachedBeatGrid(file, 'engine')
+    await vi.waitFor(() => expect(measureBeatGrid).toHaveBeenCalledTimes(1))
+    const second = cachedBeatGrid(file, 'engine')
+    done(heard)
+    expect(await first).toEqual(heard)
+    expect(await second).toEqual(heard)
+    expect(measureBeatGrid).toHaveBeenCalledTimes(1)
+  })
+
   it('is not heard again when the fit kept has its data already', async () => {
     const file = track()
     await storeAnalysis(BEAT_GRID_NAMESPACE, file, { ...fit, engineData: { lays: 0 } })
