@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { EMBEDDING_TOTAL_BYTES } from '../../../shared/embeddingAssets'
-import { similarSweep, sweepTasks } from './progress'
+import { readingBeforeTotal, similarSweep, sweepTasks } from './progress'
 
 describe('sweepTasks', () => {
   it('is empty while nothing runs, so the pill stays hidden', () => {
@@ -87,5 +87,26 @@ describe('similarSweep', () => {
   it('hands over to the listening run once the engine is ready', () => {
     expect(similarSweep({ state: 'ready' }, { done: 3, total: 10 })).toEqual({ done: 3, total: 10 })
     expect(similarSweep({ state: 'ready' }, null)).toBeNull()
+  })
+})
+
+describe('readingBeforeTotal', () => {
+  it('keeps the line while tags are read and nothing else shows progress yet', () => {
+    expect(readingBeforeTotal({ loadingMeta: true, tasks: [], batch: null })).toBe(true)
+  })
+
+  it('hides the line once the pill lists the import, so the progress is shown once', () => {
+    const tasks = sweepTasks({ importing: { done: 1, total: 4 }, analysis: null, matching: null })
+    expect(readingBeforeTotal({ loadingMeta: true, tasks, batch: null })).toBe(false)
+  })
+
+  it('hides the line while the main button counts a batch', () => {
+    expect(readingBeforeTotal({ loadingMeta: true, tasks: [], batch: { done: 1, total: 3 } })).toBe(
+      false,
+    )
+  })
+
+  it('draws nothing when no file is being read', () => {
+    expect(readingBeforeTotal({ loadingMeta: false, tasks: [], batch: null })).toBe(false)
   })
 })

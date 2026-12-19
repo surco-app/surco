@@ -340,7 +340,7 @@ import {
   trackIdOfKey,
 } from './lib/playlistView'
 import { needsDiscogsPrefetch } from './lib/prefetch'
-import { similarSweep, sweepTasks } from './lib/progress'
+import { readingBeforeTotal, similarSweep, sweepTasks } from './lib/progress'
 import { withCachedQualityTag } from './lib/qualityTag'
 import {
   clearWrittenPlaylists,
@@ -7372,15 +7372,16 @@ export default function App(): React.JSX.Element {
   // The slim top line is only for work no other indicator shows: a fresh drop reading its
   // tags before any total is known. Sweeps live in the toolbar pill and a batch in the main
   // button, so the line would repeat them.
-  const readingBeforeTotal =
-    anyLoadingMeta &&
-    !(batchProgress && batchProgress.total > 0) &&
-    sweepTasks({
+  const readingFiles = readingBeforeTotal({
+    loadingMeta: anyLoadingMeta,
+    tasks: sweepTasks({
       importing: importProgress,
       analysis,
       matching,
       similar: similarSweepProgress,
-    }).length === 0
+    }),
+    batch: batchProgress,
+  })
 
   return (
     <SettingsProvider settings={settings}>
@@ -7439,9 +7440,7 @@ export default function App(): React.JSX.Element {
             >
               <div className="relative">
                 <MusicReviewTopProgress
-                  fallback={
-                    readingBeforeTotal ? <TopProgressBar fraction={null} /> : <UsbTopProgress />
-                  }
+                  fallback={readingFiles ? <TopProgressBar fraction={null} /> : <UsbTopProgress />}
                 />
                 <Toolbar
                   hintFor={hintFor}

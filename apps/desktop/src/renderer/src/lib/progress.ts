@@ -21,6 +21,20 @@ interface SweepProgress {
   total: number
 }
 
+// The slim top line is for reading files before any total is known. Once the pill lists a
+// task or the main button counts a batch, that indicator already says it.
+export function readingBeforeTotal({
+  loadingMeta,
+  tasks,
+  batch,
+}: {
+  loadingMeta: boolean
+  tasks: SweepTask[]
+  batch: SweepProgress | null
+}): boolean {
+  return loadingMeta && tasks.length === 0 && !(batch && batch.total > 0)
+}
+
 export type SweepTask =
   | { kind: 'import'; done: number; total: number }
   | { kind: 'analyze'; done: number; total: number; stage?: 'quality' | 'details' }
