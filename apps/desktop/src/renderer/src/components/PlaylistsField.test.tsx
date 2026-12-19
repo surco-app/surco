@@ -175,6 +175,30 @@ describe('PlaylistsField for Traktor and Engine DJ', () => {
     expect(openSettings).toHaveBeenCalledWith('programs', 'traktor')
     expect(screen.queryByTestId('playlists-popover')).toBeNull()
   })
+
+  // Dressed as a bordered box it read as a value already typed into a field, when it is
+  // the one step that gets the collection confirmed.
+  it('reads as an action, not as a value typed in a field', () => {
+    const openSettings = vi.fn()
+    render(
+      <OpenSettingsProvider open={openSettings}>
+        <PlaylistsField
+          library="rekordbox"
+          disabled="unconfirmed"
+          label="Playlists"
+          tree={TREE}
+          options={OPTIONS}
+          value={[]}
+          onChange={vi.fn()}
+        />
+      </OpenSettingsProvider>,
+    )
+    const setUp = screen.getByTestId('playlists-set-up')
+    expect(setUp).not.toHaveAttribute('role', 'combobox')
+    expect(setUp).toHaveAccessibleName(i18n.t('editor.playlists.setUp'))
+    fireEvent.click(setUp)
+    expect(openSettings).toHaveBeenCalledWith('programs', 'rekordbox')
+  })
 })
 
 describe('PlaylistsField while the collection is checked', () => {

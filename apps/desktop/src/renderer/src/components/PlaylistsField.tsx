@@ -165,7 +165,7 @@ function TreeField({
             type="button"
             data-testid="playlists-set-up"
             onClick={() => openSettings('programs', library)}
-            className="press flex h-[34px] compact:h-[30px] w-full items-center rounded-lg border border-[var(--color-line-strong)] px-2.5 text-sm text-fg-muted hover:bg-[var(--color-line)] hover:text-fg"
+            className="press flex h-[34px] compact:h-[30px] w-full items-center text-left text-sm text-[var(--color-accent)] hover:underline"
           >
             <Tooltip label={tr('editor.playlists.unconfirmed')} />
             {tr('editor.playlists.setUp')}
