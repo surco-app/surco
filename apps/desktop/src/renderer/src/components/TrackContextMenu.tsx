@@ -806,7 +806,7 @@ export function TrackContextMenu({
         <MenuItem
           onHover={leaveSub}
           testid="track-menu-info"
-          label={tr('trackList.context.info')}
+          label={tr(isWin ? 'trackList.context.infoWin' : 'trackList.context.info')}
           disabled={multi}
           onClick={() => run(() => onInfo(track))}
         />

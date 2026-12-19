@@ -791,7 +791,8 @@
     },
     "context": {
       "backup": "Restaurar la còpia de seguretat…",
-      "info": "Informació",
+      "info": "Obtenir informació",
+      "infoWin": "Propietats",
       "reveal": "Mostrar al Finder",
       "revealWin": "Mostrar a l'Explorador",
       "open": "Obrir el fitxer",

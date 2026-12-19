@@ -791,7 +791,8 @@
     },
     "context": {
       "backup": "バックアップを復元…",
-      "info": "情報",
+      "info": "情報を見る",
+      "infoWin": "プロパティ",
       "reveal": "Finderで表示",
       "revealWin": "エクスプローラーで表示",
       "open": "ファイルを開く",

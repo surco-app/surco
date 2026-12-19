@@ -791,7 +791,8 @@
     },
     "context": {
       "backup": "Restaurar la copia de seguridad…",
-      "info": "Información",
+      "info": "Obtener información",
+      "infoWin": "Propiedades",
       "reveal": "Mostrar en Finder",
       "revealWin": "Mostrar en el Explorador",
       "open": "Abrir archivo",

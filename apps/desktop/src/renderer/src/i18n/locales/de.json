@@ -792,6 +792,7 @@
     "context": {
       "backup": "Sicherungskopie wiederherstellen…",
       "info": "Informationen",
+      "infoWin": "Eigenschaften",
       "reveal": "Im Finder zeigen",
       "revealWin": "Im Explorer zeigen",
       "open": "Datei öffnen",
