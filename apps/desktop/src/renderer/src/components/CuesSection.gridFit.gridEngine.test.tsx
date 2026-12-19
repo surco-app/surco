@@ -15,6 +15,7 @@ import { forgetAutoSavedGrid } from '../lib/autoSavedGrid'
 import { keptDraftOn, resetCueSession } from '../lib/cueSession'
 import { SettingsProvider } from '../lib/settingsContext'
 import { installApi } from '../test/api'
+import { findInNotice } from '../test/gridReviewNotice'
 import { auditHeard } from '../test/heardGrid'
 import { CuesSection } from './CuesSection'
 
@@ -198,13 +199,16 @@ describe('Cuadrar with a grid engine that lays on the beat it hears', () => {
       list: async () => ({ entries: structuredClone(stored), accepted: {} }),
       remove,
     })
-    expect(await screen.findByTestId('grid-review-line')).toHaveTextContent(
-      'Align it in the editor',
-    )
+    const pill = await screen.findByTestId('grid-review-open')
+    expect(pill).toHaveTextContent('63 ms')
+    expect(pill).toHaveAccessibleName(/^63 ms · Align it in the editor/)
+    expect(await findInNotice('grid-review-line')).toHaveTextContent('Align it in the editor')
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
     await fitted()
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(remove).toHaveBeenCalledWith([{ collection: '', contentId: '103' }]))
     await waitFor(() => expect(screen.queryByTestId('grid-review-notice')).toBeNull())
+    expect(screen.queryByTestId('grid-review-open')).toBeNull()
   })
 
   // With other changes waiting nothing is saved, and the grid laid across the program's lines
