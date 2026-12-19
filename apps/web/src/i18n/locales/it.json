@@ -101,9 +101,9 @@
             "d": "Una cartella, accanto all'originale o Apple Music. E in rekordbox, Engine DJ, Traktor, Serato e VirtualDJ scegli se il brano viene aggiornato o anche aggiunto. Un brano che il tuo programma DJ usa già non ha destinazione. Surco lo aggiorna dov'è."
           },
           {
-            "t": "Frequenza corretta",
+            "t": "Frequenza automatica",
             "s": "Riporta a 44,1 e a 16 bit ciò che era gonfiato, e lascia intatto ciò che è autentico.",
-            "d": "La modalità «Corretta» riscrive a 44,1 solo i brani misurati come ricampionati. Quelli autentici e quelli dubbi restano intatti. E la profondità «Corretta» salva a 16 bit reali, senza perdite, l'audio a 16 bit riempito a 24, mentre «uguale all'originale» lascia il contenitore così com'è."
+            "d": "La modalità «Automatica» riscrive a 44,1 solo i brani misurati come ricampionati. Quelli autentici e quelli dubbi restano intatti. E la profondità «Automatico» salva a 16 bit reali, senza perdite, l'audio a 16 bit riempito a 24, mentre «uguale all'originale» lascia il contenitore così com'è."
           }
         ]
       },

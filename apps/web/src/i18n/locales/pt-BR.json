@@ -101,9 +101,9 @@
             "d": "Uma pasta, ao lado do original ou Apple Music. E no rekordbox, no Engine DJ, no Traktor, no Serato e no VirtualDJ você escolhe se a faixa é atualizada ou também adicionada. Uma faixa que o seu software de DJ já usa não tem destino. O Surco a atualiza onde ela está."
           },
           {
-            "t": "Taxa de amostragem corrigida",
+            "t": "Taxa de amostragem automática",
             "s": "Devolve a 44,1 e a 16 bits o que estava inflado e deixa intacto o que é genuíno.",
-            "d": "O modo \"Corrigido\" regrava em 44,1 só as faixas medidas como reamostradas para cima; os arquivos genuínos e os que não dá para verificar saem intactos. E a profundidade \"Corrigido\" salva o áudio de 16 bits preenchido até 24 como 16 bits reais, sem perdas; \"Igual à origem\" mantém o contêiner como está."
+            "d": "O modo \"Automático\" regrava em 44,1 só as faixas medidas como reamostradas para cima; os arquivos genuínos e os que não dá para verificar saem intactos. E a profundidade \"Automático\" salva o áudio de 16 bits preenchido até 24 como 16 bits reais, sem perdas; \"Igual à origem\" mantém o contêiner como está."
           }
         ]
       },

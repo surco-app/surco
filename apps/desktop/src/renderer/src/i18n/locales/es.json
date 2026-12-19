@@ -987,7 +987,7 @@
     "qualityBitsPill": "Bits rellenados",
     "qualityBitsPadded": "Declara 24 bits, pero el audio es de 16 bits rellenado.",
     "qualityBitsPaddedWhy": "Casi ninguna muestra usa el byte bajo en el primer minuto.",
-    "qualityBitsPaddedNote": "Con «Corregido» se guarda a 16 bits, sin pérdida audible.",
+    "qualityBitsPaddedNote": "Con «Automático» se guarda a 16 bits, sin pérdida audible.",
     "qualityBitsFull": "El byte bajo se usa en el {{pct}} % del primer minuto. No hay relleno.",
     "qualityBitsUnknown": "No se pudo verificar si los 24 bits son reales.",
     "qualityConvertHead": "Al convertir",
@@ -2136,18 +2136,18 @@
       "16": "16 bits",
       "24": "24 bits",
       "source": "Igual que el origen",
-      "corrected": "Corregido"
+      "corrected": "Automático"
     },
-    "bitDepthHint": "«Igual que el origen» conserva la profundidad exacta del archivo, relleno incluido. Al reducir a 16 bits se aplica dither. «Corregido» escribe como 16 bits reales, sin pérdidas, un archivo que demostradamente lleva audio de 16 bits rellenado a 24; el audio de 24 bits genuino conserva su profundidad. Un archivo de 32 bits se escribe a 24, lo máximo que cargan los reproductores DJ.",
+    "bitDepthHint": "«Igual que el origen» conserva la profundidad exacta del archivo, relleno incluido. Al reducir a 16 bits se aplica dither. «Automático» escribe como 16 bits reales, sin pérdidas, un archivo que demostradamente lleva audio de 16 bits rellenado a 24; el audio de 24 bits genuino conserva su profundidad. Un archivo de 32 bits se escribe a 24, lo máximo que cargan los reproductores DJ.",
     "bitDepthApplies": "Se usa al convertir a AIFF, WAV, FLAC o ALAC; el MP3 no tiene profundidad de bits.",
     "sampleRate": "Frecuencia de muestreo",
     "sampleRates": {
       "44100": "44,1 kHz",
       "48000": "48 kHz",
       "source": "Igual que el origen",
-      "corrected": "Corregido"
+      "corrected": "Automática"
     },
-    "sampleRateHint": "«Igual que el origen» nunca remuestrea. Fija una frecuencia para unificar tu biblioteca. «Corregido» reescribe a 44,1 los archivos medidos como reescalados desde 44,1 kHz; los hi-res confirmados y los no verificados conservan su frecuencia (solo recodificaciones).",
+    "sampleRateHint": "«Igual que el origen» nunca remuestrea. Fija una frecuencia para unificar tu biblioteca. «Automática» reescribe a 44,1 los archivos medidos como reescalados desde 44,1 kHz; los hi-res confirmados y los no verificados conservan su frecuencia (solo recodificaciones).",
     "flacCompression": "Compresión FLAC",
     "flacCompressions": {
       "0": "Rápida",

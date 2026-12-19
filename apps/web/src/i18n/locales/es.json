@@ -101,9 +101,9 @@
             "d": "Una carpeta, junto al original o Apple Music. Y en rekordbox, Engine DJ, Traktor, Serato y VirtualDJ eliges si la pista se actualiza o también se añade. Una pista que ya usa tu programa de DJ no tiene destino. Surco la actualiza donde está."
           },
           {
-            "t": "Frecuencia corregida",
+            "t": "Frecuencia automática",
             "s": "Devuelve a 44,1 y a 16 bits lo que estaba inflado, y deja intacto lo genuino.",
-            "d": "El modo «Corregido» reescribe a 44,1 solo las pistas medidas como reescaladas; lo genuino y lo dudoso sale intacto. Y la profundidad «Corregido» guarda como 16 bits reales, sin pérdidas, el audio de 16 bits rellenado a 24; «igual que el origen» conserva el contenedor tal cual."
+            "d": "El modo «Automático» reescribe a 44,1 solo las pistas medidas como reescaladas; lo genuino y lo dudoso sale intacto. Y la profundidad «Automático» guarda como 16 bits reales, sin pérdidas, el audio de 16 bits rellenado a 24; «igual que el origen» conserva el contenedor tal cual."
           }
         ]
       },
