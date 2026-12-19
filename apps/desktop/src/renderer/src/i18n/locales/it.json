@@ -8,6 +8,7 @@
     "scopeVisible_one": "Si applica a {{count}} brano visibile",
     "scopeVisible_other": "Si applica ai {{count}} brani visibili",
     "change": "Cambia",
+    "choose": "Scegli…",
     "close": "Chiudi",
     "copy": "Copia",
     "more_one": "altri {{count}}",
@@ -179,8 +180,6 @@
     "paletteLabel": "Comandi",
     "settings": "Impostazioni",
     "help": "Aiuto e domande",
-    "feedback": "Invia un commento",
-    "stats": "Statistiche",
     "activity": "Attività",
     "selectAll": "Seleziona tutto",
     "revealSelected": "Vai al brano selezionato",
@@ -793,7 +792,8 @@
     },
     "context": {
       "backup": "Ripristina la copia di sicurezza…",
-      "info": "Informazioni",
+      "info": "Ottieni informazioni",
+      "infoWin": "Proprietà",
       "reveal": "Mostra nel Finder",
       "revealWin": "Mostra in Esplora file",
       "open": "Apri file",
@@ -989,7 +989,7 @@
     "qualityBitsPill": "Bit riempiti",
     "qualityBitsPadded": "Dichiara 24 bit, ma l'audio è a 16 bit riempito.",
     "qualityBitsPaddedWhy": "Quasi nessun campione usa il byte basso nel primo minuto.",
-    "qualityBitsPaddedNote": "Con «Corretta» si salva a 16 bit, senza perdita udibile.",
+    "qualityBitsPaddedNote": "Con «Automatica» si salva a 16 bit, senza perdita udibile.",
     "qualityBitsFull": "Il byte basso è usato nel {{pct}} % del primo minuto. Non c'è riempimento.",
     "qualityBitsUnknown": "Non è stato possibile verificare se i 24 bit sono reali.",
     "qualityConvertHead": "Alla conversione",
@@ -2138,18 +2138,18 @@
       "16": "16 bit",
       "24": "24 bit",
       "source": "Come l'originale",
-      "corrected": "Corretta"
+      "corrected": "Automatica"
     },
-    "bitDepthHint": "«Come l'originale» conserva la profondità esatta del file, riempimento compreso. Scendendo a 16 bit si applica il dither. «Corretta» scrive come 16 bit reali, senza perdite, un file che risulta contenere audio a 16 bit riempito fino a 24. L'audio a 24 bit autentico conserva la sua profondità. Un file a 32 bit viene scritto a 24, il massimo che leggono i lettori per DJ.",
+    "bitDepthHint": "«Come l'originale» conserva la profondità esatta del file, riempimento compreso. Scendendo a 16 bit si applica il dither. «Automatica» scrive come 16 bit reali, senza perdite, un file che risulta contenere audio a 16 bit riempito fino a 24. L'audio a 24 bit autentico conserva la sua profondità. Un file a 32 bit viene scritto a 24, il massimo che leggono i lettori per DJ.",
     "bitDepthApplies": "Si usa quando converti in AIFF, WAV, FLAC o ALAC. L'MP3 non ha profondità di bit.",
     "sampleRate": "Frequenza di campionamento",
     "sampleRates": {
       "44100": "44,1 kHz",
       "48000": "48 kHz",
       "source": "Come l'originale",
-      "corrected": "Corretta"
+      "corrected": "Automatica"
     },
-    "sampleRateHint": "«Come l'originale» non ricampiona mai. Fissa una frequenza per uniformare la tua libreria. «Corretta» riscrive a 44,1 i file misurati come ricampionati da 44,1 kHz. Gli hi-res confermati e quelli non verificati conservano la loro frequenza (solo ricodifiche).",
+    "sampleRateHint": "«Come l'originale» non ricampiona mai. Fissa una frequenza per uniformare la tua libreria. «Automatica» riscrive a 44,1 i file misurati come ricampionati da 44,1 kHz. Gli hi-res confermati e quelli non verificati conservano la loro frequenza (solo ricodifiche).",
     "flacCompression": "Compressione FLAC",
     "flacCompressions": {
       "0": "Veloce",
@@ -3948,11 +3948,9 @@
       "failed": "L'ultima copia non è riuscita",
       "untouched": "Non lo tocca"
     },
-    "facts": {
-      "state": "Stato",
-      "last": "Ultima copia",
-      "kept": "Conservate"
-    },
+    "lastBackup": "Ultima copia {{when}}",
+    "savedCount_one": "{{count}} conservata",
+    "savedCount_other": "{{count}} conservate",
     "reason": {
       "run": "Prima di convertire",
       "cues": "Prima di salvare i cue",
@@ -3994,7 +3992,6 @@
     "music": {
       "title": "File musicali",
       "state": "Originali conservati",
-      "kept": "Conservati",
       "summary_one": "{{count}} file · {{size}} di {{max}}",
       "summary_other": "{{count}} file · {{size}} di {{max}}",
       "show": "Mostra file",

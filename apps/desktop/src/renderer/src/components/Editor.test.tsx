@@ -721,7 +721,7 @@ describe('Editor cues section', () => {
     renderEditor({ id: 'a' }, 'wav', {
       rekordboxCue: { contentId: '103', path: '/music/a.wav', label: 'a' },
     })
-    expect(follows('editor-group-metadata', 'cues-section')).toBe(true)
+    expect(follows('metadata-block', 'cues-section')).toBe(true)
     expect(screen.getAllByTestId('cues-section')).toHaveLength(1)
   })
 
@@ -735,7 +735,7 @@ describe('Editor cues section', () => {
       rekordboxCue: { contentId: '103', path: '/music/a.wav', label: 'a' },
       editorSections: custom,
     })
-    expect(follows('editor-group-metadata', 'cues-section')).toBe(true)
+    expect(follows('metadata-block', 'cues-section')).toBe(true)
   })
 })
 
@@ -3208,10 +3208,10 @@ describe('Editor multi-select', () => {
 
   // With nothing ready the button was a greyed "Convert 0 of 2" that did nothing; one track
   // in the same spot names what is missing and a press takes the DJ to the field.
-  it('wears the blocked face of one track when nothing is ready, and a press focuses the missing field', () => {
+  it('names what one track is missing when nothing is ready, and a press focuses the missing field', () => {
     renderMulti({ requiredFields: ['artist'], visibleFields: ['title', 'album', 'artist'] })
-    expect(screen.getByTestId('process-blocked-face')).toHaveTextContent(
-      i18n.t('editor.missingOne', { field: i18n.t('fields.artist') }),
+    expect(screen.getByTestId('process-btn')).toHaveAccessibleName(
+      new RegExp(`^${i18n.t('editor.missingOne', { field: i18n.t('fields.artist') })} · `),
     )
     fireEvent.click(screen.getByTestId('process-btn'))
     expect(document.activeElement).toBe(screen.getByTestId('field-artist'))
@@ -3433,7 +3433,9 @@ describe('Editor multi-select', () => {
     expect(screen.getByTestId('batch-plan-blocked')).toHaveTextContent(
       i18n.t('editor.mixedReplaceSelection'),
     )
-    expect(screen.queryByTestId('process-blocked-face')).toBeNull()
+    expect(screen.getByTestId('process-btn')).not.toHaveAccessibleName(
+      new RegExp(i18n.t('editor.missingOne', { field: i18n.t('fields.artist') })),
+    )
     fireEvent.click(screen.getByTestId('process-btn'))
     expect(document.activeElement).not.toBe(screen.getByTestId('field-artist'))
   })
@@ -10777,17 +10779,24 @@ describe('Editor maximized section motion', () => {
   })
 })
 
-// The editor is a flat list of same-weight sections; the group headings make its
-// three phases (describe the file → operate on the audio → name the output) visible
-// so the eye can find where audio work begins instead of scanning every header.
+// The editor is a flat list of same-weight sections; the Audio and Output headings mark
+// where audio work and the file name begin (Metadata opens the editor with no heading)
+// so the eye can find them instead of scanning every header.
 describe('Editor section groups', () => {
   it('labels a group heading at each phase of the default section order', () => {
     renderEditor({ id: 'a' })
-    // The pinned metadata form opens File; the audio sections and the file-name
-    // section each announce their phase as the group changes down the list.
-    expect(screen.getByTestId('editor-group-metadata')).toBeInTheDocument()
+    // The audio sections and the file-name section each announce their phase as the
+    // group changes down the list.
     expect(screen.getByTestId('editor-group-audio')).toBeInTheDocument()
     expect(screen.getByTestId('editor-group-output')).toBeInTheDocument()
+  })
+
+  // A "File" label right above the collapsible Metadata header read like an empty field,
+  // so the editor opens straight on Metadata.
+  it('opens on the Metadata section with no File heading above it', () => {
+    renderEditor({ id: 'a' })
+    expect(screen.queryByTestId('editor-group-metadata')).toBeNull()
+    expect(screen.getByTestId('metadata-block')).toBeInTheDocument()
   })
 
   // A reordered list can split one phase into several runs (an audio section moved up

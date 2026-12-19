@@ -8,6 +8,7 @@
     "scopeVisible_one": "Applies to the {{count}} visible track",
     "scopeVisible_other": "Applies to the {{count}} visible tracks",
     "change": "Change",
+    "choose": "Choose…",
     "close": "Close",
     "copy": "Copy",
     "more_one": "{{count}} more",
@@ -179,8 +180,6 @@
     "paletteLabel": "Commands",
     "settings": "Settings",
     "help": "Help & FAQ",
-    "feedback": "Send feedback",
-    "stats": "Stats",
     "activity": "Activity",
     "selectAll": "Select all",
     "revealSelected": "Scroll to the selected track",
@@ -793,7 +792,8 @@
     },
     "context": {
       "backup": "Restore the backup…",
-      "info": "Info",
+      "info": "Get Info",
+      "infoWin": "Properties",
       "reveal": "Reveal in Finder",
       "revealWin": "Show in File Explorer",
       "open": "Open file",
@@ -989,7 +989,7 @@
     "qualityBitsPill": "Padded depth",
     "qualityBitsPadded": "Declared 24-bit, but the audio is padded 16-bit.",
     "qualityBitsPaddedWhy": "Almost no sample uses the low byte in the first minute.",
-    "qualityBitsPaddedNote": "With “Corrected” it is saved as 16-bit, with no audible loss.",
+    "qualityBitsPaddedNote": "With “Automatic” it is saved as 16-bit, with no audible loss.",
     "qualityBitsFull": "The low byte is used in {{pct}}% of the first minute. No padding.",
     "qualityBitsUnknown": "Could not verify whether the 24 bits are real.",
     "qualityConvertHead": "On convert",
@@ -2138,18 +2138,18 @@
       "16": "16-bit",
       "24": "24-bit",
       "source": "Same as source",
-      "corrected": "Corrected"
+      "corrected": "Automatic"
     },
-    "bitDepthHint": "“Same as source” keeps the file's exact depth, padding included. Reducing to 16-bit applies dither. “Corrected” writes a file proven to carry 16-bit audio padded to 24 as true 16-bit, losslessly; genuine 24-bit audio keeps its depth. A 32-bit file is written at 24 bits, the most DJ players load.",
+    "bitDepthHint": "“Same as source” keeps the file's exact depth, padding included. Reducing to 16-bit applies dither. “Automatic” writes a file proven to carry 16-bit audio padded to 24 as true 16-bit, losslessly; genuine 24-bit audio keeps its depth. A 32-bit file is written at 24 bits, the most DJ players load.",
     "bitDepthApplies": "Used when converting to AIFF, WAV, FLAC or ALAC; MP3 has no bit depth.",
     "sampleRate": "Sample rate",
     "sampleRates": {
       "44100": "44.1 kHz",
       "48000": "48 kHz",
       "source": "Same as source",
-      "corrected": "Corrected"
+      "corrected": "Automatic"
     },
-    "sampleRateHint": "“Same as source” never resamples. Pin a rate to unify your library for gear that expects one. “Corrected” rewrites files measured as upsampled from 44.1 kHz back at 44.1; confirmed hi-res and unverified files keep their rate (re-encodes only).",
+    "sampleRateHint": "“Same as source” never resamples. Pin a rate to unify your library for gear that expects one. “Automatic” rewrites files measured as upsampled from 44.1 kHz back at 44.1; confirmed hi-res and unverified files keep their rate (re-encodes only).",
     "flacCompression": "FLAC compression",
     "flacCompressions": {
       "0": "Fast",
@@ -3948,11 +3948,9 @@
       "failed": "The last backup failed",
       "untouched": "Leaves it alone"
     },
-    "facts": {
-      "state": "Status",
-      "last": "Last backup",
-      "kept": "Saved"
-    },
+    "lastBackup": "Last backup {{when}}",
+    "savedCount_one": "{{count}} saved",
+    "savedCount_other": "{{count}} saved",
     "reason": {
       "run": "Before converting",
       "cues": "Before saving cues",
@@ -3994,7 +3992,6 @@
     "music": {
       "title": "Music files",
       "state": "Originals kept",
-      "kept": "Saved",
       "summary_one": "{{count}} file · {{size}} of {{max}}",
       "summary_other": "{{count}} files · {{size}} of {{max}}",
       "show": "Show files",

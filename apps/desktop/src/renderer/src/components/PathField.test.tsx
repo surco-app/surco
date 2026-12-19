@@ -2,6 +2,7 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import '../i18n'
 import { stubTextMeasure } from '../test/measureText'
 import { hoverTooltip } from '../test/tooltip'
 import { PathField } from './PathField'
@@ -35,6 +36,16 @@ describe('PathField', () => {
     render(<PathField value="" onChange={vi.fn()} testid="f" emptyLabel="Sin elegir" />)
 
     expect(screen.getByTestId('f')).toHaveTextContent('Sin elegir')
+  })
+
+  // "Change" promises something to replace; with nothing set yet the button is the first
+  // pick, and says so.
+  it('asks to choose when nothing is set yet, and to change once there is a path', () => {
+    const { rerender } = render(<PathField value="" onChange={vi.fn()} testid="f" />)
+    expect(screen.getByTestId('f-change')).toHaveTextContent('Choose…')
+
+    rerender(<PathField value="/dj/master.db" onChange={vi.fn()} testid="f" />)
+    expect(screen.getByTestId('f-change')).toHaveTextContent('Change')
   })
 
   // Nothing can be typed here — the value only ever comes from the picker. As a real input

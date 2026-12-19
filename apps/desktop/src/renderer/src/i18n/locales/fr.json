@@ -8,6 +8,7 @@
     "scopeVisible_one": "S’applique à {{count}} morceau visible",
     "scopeVisible_other": "S’applique aux {{count}} morceaux visibles",
     "change": "Changer",
+    "choose": "Choisir…",
     "close": "Fermer",
     "copy": "Copier",
     "more_one": "{{count}} de plus",
@@ -179,8 +180,6 @@
     "paletteLabel": "Commandes",
     "settings": "Réglages",
     "help": "Aide et FAQ",
-    "feedback": "Envoyer un commentaire",
-    "stats": "Statistiques",
     "activity": "Activité",
     "selectAll": "Tout sélectionner",
     "revealSelected": "Aller au morceau sélectionné",
@@ -793,7 +792,8 @@
     },
     "context": {
       "backup": "Restaurer la copie de sauvegarde…",
-      "info": "Informations",
+      "info": "Lire les informations",
+      "infoWin": "Propriétés",
       "reveal": "Afficher dans le Finder",
       "revealWin": "Afficher dans l’Explorateur",
       "open": "Ouvrir le fichier",
@@ -989,7 +989,7 @@
     "qualityBitsPill": "Bits de remplissage",
     "qualityBitsPadded": "Déclaré en 24 bits, mais l’audio est du 16 bits complété.",
     "qualityBitsPaddedWhy": "Presque aucun échantillon n’utilise l’octet bas pendant la première minute.",
-    "qualityBitsPaddedNote": "Avec « Corrigé », le fichier est enregistré en 16 bits, sans perte audible.",
+    "qualityBitsPaddedNote": "Avec « Automatique », le fichier est enregistré en 16 bits, sans perte audible.",
     "qualityBitsFull": "L’octet bas est utilisé dans {{pct}} % de la première minute. Pas de remplissage.",
     "qualityBitsUnknown": "Impossible de vérifier si les 24 bits sont réels.",
     "qualityConvertHead": "À la conversion",
@@ -2138,18 +2138,18 @@
       "16": "16 bits",
       "24": "24 bits",
       "source": "Comme la source",
-      "corrected": "Corrigé"
+      "corrected": "Automatique"
     },
-    "bitDepthHint": "« Comme la source » conserve la profondeur exacte du fichier, remplissage compris. Réduire à 16 bits applique un dither. « Corrigé » écrit en vrai 16 bits, sans perte, un fichier dont on a vérifié que l’audio est du 16 bits complété en 24 ; l’audio 24 bits authentique garde sa profondeur. Un fichier 32 bits est écrit en 24 bits, le maximum que chargent les lecteurs DJ.",
+    "bitDepthHint": "« Comme la source » conserve la profondeur exacte du fichier, remplissage compris. Réduire à 16 bits applique un dither. « Automatique » écrit en vrai 16 bits, sans perte, un fichier dont on a vérifié que l’audio est du 16 bits complété en 24 ; l’audio 24 bits authentique garde sa profondeur. Un fichier 32 bits est écrit en 24 bits, le maximum que chargent les lecteurs DJ.",
     "bitDepthApplies": "S’applique à la conversion en AIFF, WAV, FLAC ou ALAC ; le MP3 n’a pas de profondeur de bits.",
     "sampleRate": "Fréquence d’échantillonnage",
     "sampleRates": {
       "44100": "44,1 kHz",
       "48000": "48 kHz",
       "source": "Comme la source",
-      "corrected": "Corrigé"
+      "corrected": "Automatique"
     },
-    "sampleRateHint": "« Comme la source » ne rééchantillonne jamais. Fixe une fréquence pour unifier ta bibliothèque pour du matériel qui en attend une seule. « Corrigé » réécrit à 44,1 les fichiers mesurés comme suréchantillonnés depuis 44,1 kHz ; le hi-res confirmé et le non vérifié gardent leur fréquence (réencodages seulement).",
+    "sampleRateHint": "« Comme la source » ne rééchantillonne jamais. Fixe une fréquence pour unifier ta bibliothèque pour du matériel qui en attend une seule. « Automatique » réécrit à 44,1 les fichiers mesurés comme suréchantillonnés depuis 44,1 kHz ; le hi-res confirmé et le non vérifié gardent leur fréquence (réencodages seulement).",
     "flacCompression": "Compression FLAC",
     "flacCompressions": {
       "0": "Rapide",
@@ -3948,11 +3948,9 @@
       "failed": "La dernière sauvegarde a échoué",
       "untouched": "N’y touche pas"
     },
-    "facts": {
-      "state": "État",
-      "last": "Dernière sauvegarde",
-      "kept": "Conservées"
-    },
+    "lastBackup": "Dernière sauvegarde {{when}}",
+    "savedCount_one": "{{count}} conservée",
+    "savedCount_other": "{{count}} conservées",
     "reason": {
       "run": "Avant la conversion",
       "cues": "Avant l’enregistrement des cues",
@@ -3994,7 +3992,6 @@
     "music": {
       "title": "Fichiers de musique",
       "state": "Originaux conservés",
-      "kept": "Conservés",
       "summary_one": "{{count}} fichier · {{size}} sur {{max}}",
       "summary_other": "{{count}} fichiers · {{size}} sur {{max}}",
       "show": "Voir les fichiers",

@@ -1,11 +1,9 @@
 import {
   Activity,
-  ChartColumn,
   CircleQuestionMark,
   Gauge,
   Loader2,
   type LucideIcon,
-  MessageSquare,
   Settings as SettingsIcon,
   Snail,
   Sparkles,
@@ -61,14 +59,12 @@ interface Props {
   onReview: () => void
   canReview: boolean
   onPalette: () => void
-  onStats: () => void
   onActivity: () => void
   // True while any background work (search, cover download, conversion) is in flight,
   // for the dot on the activity button — the same signal the panel's rows show.
   activityRunning: boolean
   onSettings: () => void
   onHelp: () => void
-  onFeedback: () => void
   primary?: React.ReactNode
   // The USB export's pill (UsbExportPill), which subscribes to the export itself; the
   // toolbar only places it, so a byte tick never re-renders the toolbar.
@@ -114,12 +110,10 @@ export const Toolbar = memo(function Toolbar({
   onReview,
   canReview,
   onPalette,
-  onStats,
   onActivity,
   activityRunning,
   onSettings,
   onHelp,
-  onFeedback,
   primary,
   usbPill,
   awaitingPill,
@@ -353,21 +347,11 @@ export const Toolbar = memo(function Toolbar({
           )}
           <Tooltip label={tr('header.palette')} align="end" />
         </button>
-        {/* Split the command launcher from the app-level views (stats, activity, settings)
+        {/* Split the command launcher from the app-level views (activity, settings, help)
             so the header reads as three groups (track actions, command, app) instead of one
             undifferentiated run of icons. Space does the grouping, as in a macOS toolbar;
             the one hairline left is the one before the main action. */}
         <div aria-hidden="true" className="w-2" />
-        <button
-          type="button"
-          data-testid="open-stats"
-          onClick={onStats}
-          className="press group relative flex h-8 w-8 items-center justify-center rounded-lg text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg"
-          aria-label={tr('header.stats')}
-        >
-          <ChartColumn className="h-4 w-4" aria-hidden="true" />
-          <Tooltip label={tr('header.stats')} hint={hintFor('stats')} align="end" />
-        </button>
         <button
           type="button"
           data-testid="open-activity"
@@ -404,16 +388,6 @@ export const Toolbar = memo(function Toolbar({
         >
           <CircleQuestionMark className="h-4 w-4" aria-hidden="true" />
           <Tooltip label={tr('header.help')} align="end" />
-        </button>
-        <button
-          type="button"
-          data-testid="open-feedback"
-          onClick={() => onFeedback()}
-          className="press group relative flex h-8 w-8 items-center justify-center rounded-lg text-fg-muted hover:bg-[var(--color-hover)] hover:text-fg"
-          aria-label={tr('header.feedback')}
-        >
-          <MessageSquare className="h-4 w-4" aria-hidden="true" />
-          <Tooltip label={tr('header.feedback')} align="end" />
         </button>
         {primary}
       </div>

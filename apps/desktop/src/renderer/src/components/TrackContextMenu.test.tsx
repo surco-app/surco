@@ -179,6 +179,23 @@ describe('TrackContextMenu info', () => {
     expect(props.onInfo).toHaveBeenCalledWith(track)
     expect(props.onClose).toHaveBeenCalled()
   })
+
+  it('names the info entry as the Finder does on a Mac', () => {
+    renderMenu()
+    expect(screen.getByTestId('track-menu-info')).toHaveTextContent('Get Info')
+  })
+
+  it('names it as Explorer does on Windows', () => {
+    const api = window.api as unknown as { platform: string }
+    const original = api.platform
+    api.platform = 'win32'
+    try {
+      renderMenu()
+      expect(screen.getByTestId('track-menu-info')).toHaveTextContent('Properties')
+    } finally {
+      api.platform = original
+    }
+  })
 })
 
 describe('TrackContextMenu keyboard', () => {

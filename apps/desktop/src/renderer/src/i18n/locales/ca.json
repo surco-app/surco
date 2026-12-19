@@ -8,6 +8,7 @@
     "scopeVisible_one": "S'aplica a {{count}} pista visible",
     "scopeVisible_other": "S'aplica a les {{count}} pistes visibles",
     "change": "Canviar",
+    "choose": "Tria…",
     "close": "Tancar",
     "copy": "Copiar",
     "more_one": "{{count}} més",
@@ -179,8 +180,6 @@
     "paletteLabel": "Ordres",
     "settings": "Configuració",
     "help": "Ajuda i preguntes",
-    "feedback": "Enviar comentaris",
-    "stats": "Estadístiques",
     "activity": "Activitat",
     "selectAll": "Seleccionar-ho tot",
     "revealSelected": "Anar a la pista seleccionada",
@@ -793,7 +792,8 @@
     },
     "context": {
       "backup": "Restaurar la còpia de seguretat…",
-      "info": "Informació",
+      "info": "Obtenir informació",
+      "infoWin": "Propietats",
       "reveal": "Mostrar al Finder",
       "revealWin": "Mostrar a l'Explorador",
       "open": "Obrir el fitxer",
@@ -989,7 +989,7 @@
     "qualityBitsPill": "Bits farcits",
     "qualityBitsPadded": "Declara 24 bits, però l'àudio és de 16 bits farcit.",
     "qualityBitsPaddedWhy": "Gairebé cap mostra no fa servir el byte baix durant el primer minut.",
-    "qualityBitsPaddedNote": "Amb «Corregit» es desa a 16 bits, sense pèrdua audible.",
+    "qualityBitsPaddedNote": "Amb «Automàtica» es desa a 16 bits, sense pèrdua audible.",
     "qualityBitsFull": "El byte baix es fa servir en el {{pct}} % del primer minut. No hi ha farciment.",
     "qualityBitsUnknown": "No s'ha pogut verificar si els 24 bits són reals.",
     "qualityConvertHead": "En convertir",
@@ -2138,18 +2138,18 @@
       "16": "16 bits",
       "24": "24 bits",
       "source": "Igual que l'origen",
-      "corrected": "Corregit"
+      "corrected": "Automàtica"
     },
-    "bitDepthHint": "«Igual que l'origen» conserva la profunditat exacta del fitxer, farciment inclòs. En reduir a 16 bits s'aplica dither. «Corregit» escriu com a 16 bits reals, sense pèrdua, un fitxer que demostradament porta àudio de 16 bits farcit fins a 24. L'àudio de 24 bits genuí conserva la seva profunditat. Un fitxer de 32 bits s'escriu a 24, el màxim que carreguen els reproductors de DJ.",
+    "bitDepthHint": "«Igual que l'origen» conserva la profunditat exacta del fitxer, farciment inclòs. En reduir a 16 bits s'aplica dither. «Automàtica» escriu com a 16 bits reals, sense pèrdua, un fitxer que demostradament porta àudio de 16 bits farcit fins a 24. L'àudio de 24 bits genuí conserva la seva profunditat. Un fitxer de 32 bits s'escriu a 24, el màxim que carreguen els reproductors de DJ.",
     "bitDepthApplies": "Es fa servir en convertir a AIFF, WAV, FLAC o ALAC. L'MP3 no té profunditat de bits.",
     "sampleRate": "Freqüència de mostreig",
     "sampleRates": {
       "44100": "44,1 kHz",
       "48000": "48 kHz",
       "source": "Igual que l'origen",
-      "corrected": "Corregida"
+      "corrected": "Automàtica"
     },
-    "sampleRateHint": "«Igual que l'origen» no remostreja mai. Fixa una freqüència per unificar la biblioteca. «Corregida» reescriu a 44,1 els fitxers mesurats com a reescalats des de 44,1 kHz. Els hi-res confirmats i els no verificats conserven la seva freqüència (només recodificacions).",
+    "sampleRateHint": "«Igual que l'origen» no remostreja mai. Fixa una freqüència per unificar la biblioteca. «Automàtica» reescriu a 44,1 els fitxers mesurats com a reescalats des de 44,1 kHz. Els hi-res confirmats i els no verificats conserven la seva freqüència (només recodificacions).",
     "flacCompression": "Compressió FLAC",
     "flacCompressions": {
       "0": "Ràpida",
@@ -3948,11 +3948,9 @@
       "failed": "L'última còpia ha fallat",
       "untouched": "No el toca"
     },
-    "facts": {
-      "state": "Estat",
-      "last": "Última còpia",
-      "kept": "Desades"
-    },
+    "lastBackup": "Última còpia {{when}}",
+    "savedCount_one": "{{count}} desada",
+    "savedCount_other": "{{count}} desades",
     "reason": {
       "run": "Abans de convertir",
       "cues": "Abans de desar cues",
@@ -3994,7 +3992,6 @@
     "music": {
       "title": "Fitxers de música",
       "state": "Originals desats",
-      "kept": "Desats",
       "summary_one": "{{count}} fitxer · {{size}} de {{max}}",
       "summary_other": "{{count}} fitxers · {{size}} de {{max}}",
       "show": "Veure els fitxers",
