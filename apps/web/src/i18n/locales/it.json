@@ -259,7 +259,7 @@
           {
             "t": "Rinumera",
             "s": "Salva nella playlist del tuo programma DJ l’ordine in cui hai la lista.",
-            "d": "Nel Player, la colonna «#» numera i brani di una playlist e un clic lì torna al suo ordine. Ordina la lista come vuoi e, con clic destro su «#», «Rinumera» scrive quell’ordine nella playlist di rekordbox, Traktor, Serato o VirtualDJ. In Engine DJ non c’è."
+            "d": "Nel Player, la colonna «#» numera i brani di una playlist e un clic lì torna al suo ordine. Ordina la lista come vuoi e, con clic destro su «#», «Rinumera» scrive quell’ordine nella playlist di rekordbox, Traktor, Engine DJ, Serato o VirtualDJ."
           },
           {
             "t": "Sessione automatica",
@@ -288,8 +288,8 @@
           },
           {
             "t": "La griglia, al suo posto",
-            "s": "Correggi la griglia di un brano a mano o con Auto, e il filtro «Griglia sbagliata» ti dice quali.",
-            "d": "Con la sezione dei cue ingrandita sposti la griglia, cambi il BPM, metti il primo tempo sulla testina o premi «Auto», che la allinea ai beat, e vedi quanto devia qui e alla fine del brano. Puoi anche trascinarla sulla forma d'onda con ⌥, e con «Calamita sul colpo» si aggancia alla cassa. «Fissa» (G) la blocca sul beat più vicino alla testina, o proprio sulla testina con ⇧. Un secondo punto lontano dal primo conta i beat tra i due e ricava il BPM esatto, e in rekordbox un terzo apre un tratto con il suo tempo. Sei controlli sotto la forma d'onda dell'intero brano ti dicono se resta sulla cassa per tutto il pezzo, e premendone uno la testina va su quel beat. Auto dà la stessa risposta da qualsiasi punto del brano e prende la cassa dalla griglia analizzata dal tuo programma, quindi non la sposta mai di mezzo tempo sul controtempo. Viene salvata in rekordbox, Traktor ed Engine DJ, e in rekordbox anche a tratti con il loro tempo. Il filtro «Griglia sbagliata» trova i brani la cui griglia non cade sui beat. In Traktor ed Engine DJ, per ora, per WAV, AIFF e FLAC, e in Traktor anche per gli MP3 creati con iTunes. Surco blocca la griglia che salva, e salva anche sopra una griglia già bloccata nel programma. «Auto» misura la regolazione prima di toccare la griglia e la cambia solo se migliora. Se no, la lascia e ti dice perché. Con più brani selezionati, «Regola» salva in una volta le griglie che migliorano e lascia intatte quelle dubbie. Finiscono tutte in «Da rivedere», dove puoi annullare qualsiasi regolazione. «Adatta la griglia» c'è anche nell'editor dei cue piccolo."
+            "s": "Correggi la griglia di un brano a mano o con «Allinea», e il filtro «Griglia sbagliata» ti dice quali.",
+            "d": "Con la sezione dei cue ingrandita sposti la griglia, cambi il BPM, metti il primo tempo sulla testina o premi «Allinea», che la allinea ai beat, e vedi quanto devia qui e alla fine del brano. Puoi anche trascinarla sulla forma d'onda con ⌥, e con «Calamita sul colpo» si aggancia alla cassa. «Fissa» (G) la blocca sul beat più vicino alla testina, o proprio sulla testina con ⇧. Un secondo punto lontano dal primo conta i beat tra i due e ricava il BPM esatto, e in rekordbox un terzo apre un tratto con il suo tempo. Sei controlli sotto la forma d'onda dell'intero brano ti dicono se resta sulla cassa per tutto il pezzo, e premendone uno la testina va su quel beat. «Allinea» dà la stessa risposta da qualsiasi punto del brano e prende la cassa dalla griglia analizzata dal tuo programma, quindi non la sposta mai di mezzo tempo sul controtempo. Viene salvata in rekordbox, Traktor ed Engine DJ, e in rekordbox anche a tratti con il loro tempo. Il filtro «Griglia sbagliata» trova i brani la cui griglia non cade sui beat. In Traktor ed Engine DJ, per ora, per WAV, AIFF e FLAC, e in Traktor anche per gli MP3 creati con iTunes. Surco blocca la griglia che salva, e salva anche sopra una griglia già bloccata nel programma. «Allinea» misura la regolazione prima di toccare la griglia e la cambia solo se migliora. Se no, la lascia e ti dice perché. Con più brani selezionati, «Allinea N brani» salva in una volta le griglie che migliorano e lascia intatte quelle dubbie. Finiscono tutte in «Da rivedere», dove puoi annullare qualsiasi regolazione. «Allinea» c'è anche nell'editor dei cue piccolo. Dopo l'allineamento, l'onda disegna sotto la griglia di prima."
           },
           {
             "t": "La tua collezione di rekordbox",
@@ -323,8 +323,8 @@
           },
           {
             "t": "Le tue playlist di Engine DJ",
-            "s": "Apri le tue playlist di Engine DJ, mettici gli hot cue ed esportale su chiavetta USB.",
-            "d": "Le apri in Surco e metti gli hot cue ai loro brani con lo stesso editor, «Marcatura automatica» compresa. I CALL no, perché Engine DJ salva solo hot cue. E le esporti su una chiavetta USB con la loro libreria Engine, pronta per il lettore. Nell'editor scegli in quali playlist va ogni brano, e se Engine DJ non lo aveva, Surco lo aggiunge alla tua libreria quando lo converti. Le sue playlist intelligenti compaiono con i brani scelti dalle loro regole, in sola lettura, e vanno anche su USB."
+            "s": "Apri e organizza le tue playlist di Engine DJ, mettici gli hot cue ed esportale su chiavetta USB.",
+            "d": "Le apri in Surco e metti gli hot cue ai loro brani con lo stesso editor, «Marcatura automatica» compresa. I CALL no, perché Engine DJ salva solo hot cue. Le organizzi anche da qui. Crei, rinomini, sposti ed elimini playlist, e aggiungi, togli e riordini brani. Se Engine DJ è aperto, le modifiche aspettano che lo chiudi. E le esporti su una chiavetta USB con la loro libreria Engine, pronta per il lettore. Nell'editor scegli in quali playlist va ogni brano, e se Engine DJ non lo aveva, Surco lo aggiunge alla tua libreria quando lo converti. Le sue playlist intelligenti compaiono con i brani scelti dalle loro regole, puoi rinominarle, spostarle ed eliminarle, e vanno anche su USB."
           },
           {
             "t": "Engine DJ (Denon)",
@@ -340,6 +340,11 @@
             "t": "File per rekordbox, Serato e M3U8",
             "s": "Esporta playlist per rekordbox, Serato e M3U8.",
             "d": "Contengono percorsi e metadati, senza cue né valutazioni. La crate di Serato, solo percorsi."
+          },
+          {
+            "t": "Porta in un altro programma",
+            "s": "Porta brani e playlist da un programma DJ a un altro, con i loro cue.",
+            "d": "Con clic destro su una playlist, una cartella o alcuni brani, «Porta in» li porta in rekordbox, Traktor, Engine DJ, Serato o VirtualDJ, in qualsiasi direzione. Prima di scrivere vedi il piano, quanti brani ci sono già e quanti sono nuovi. Viaggiano i cue e, in rekordbox, Traktor ed Engine DJ, anche la griglia. Le playlist si rifanno con le loro cartelle e i brani che mancano vengono aggiunti. Se il programma è aperto, aspetta che lo chiudi, e Annulla rimette la destinazione com'era. Le playlist intelligenti, la cronologia e le stelle non viaggiano."
           }
         ]
       },
@@ -376,7 +381,7 @@
           {
             "t": "Intesa con Auto, A o B",
             "s": "Ogni brano della lista riceve un voto da 0 a 100 % rispetto al deck che scegli.",
-            "d": "Intesa confronta ogni brano con un deck. Parte da «No», e scegliendo Auto, A o B si accende. In Auto è il Master, o quello che ha un brano, e con A o B lo fissi tu. Il voto conta se è una base o un vocale, la tonalità, quanto si deve spostare il tempo, se suonano simili e se li metti già insieme. Una coppia salvata vale 100 %. Ordina la lista per Intesa e salgono quelli che si abbinano meglio."
+            "d": "Intesa confronta ogni brano con un deck. Parte da «No», e scegliendo Auto, A o B si accende. In Auto è il Master, o quello che ha un brano, e con A o B lo fissi tu. Il voto conta se è una base o un vocale, la tonalità, quanto si deve spostare il tempo, se suonano simili e se li metti già insieme. Se il brano del deck ha una lunga salita prima del drop, conta anche se l'altro ne ha una simile. Una coppia salvata vale 100 %. Ordina la lista per Intesa e salgono quelli che si abbinano meglio."
           },
           {
             "t": "Basi e vocali",
@@ -1130,7 +1135,7 @@
         "steps": [
           {
             "lead": "Scegli un flusso.",
-            "text": "Ce ne sono tre già pronti, Mix in 64, Mix in 32 e Mix in 64 ×3, e in Impostazioni › Cue Surco impara il tuo dai cue che hai già."
+            "text": "Ce ne sono diversi già pronti, come Mix in 64 o Entrata e drop, e in Impostazioni › Cue Surco impara il tuo dai cue che hai già."
           },
           {
             "lead": "Fai clic dove parte il brano.",

@@ -259,7 +259,7 @@
           {
             "t": "Renumber track order",
             "s": "Saves the order your list shows into your DJ program's playlist.",
-            "d": "In the Player, the “#” column numbers a playlist's tracks and a click on it goes back to its order. Sort the list however you like, then right-click “#” and “Renumber track order” writes that order into the rekordbox, Traktor, Serato or VirtualDJ playlist. Engine DJ doesn't have it."
+            "d": "In the Player, the “#” column numbers a playlist's tracks and a click on it goes back to its order. Sort the list however you like, then right-click “#” and “Renumber track order” writes that order into the rekordbox, Traktor, Engine DJ, Serato or VirtualDJ playlist."
           },
           {
             "t": "Automatic session",
@@ -288,8 +288,8 @@
           },
           {
             "t": "The grid, in place",
-            "s": "Fix a track's beat grid by hand or with Auto, and the “Bad grid” filter tells you which ones.",
-            "d": "With the cues section maximized you move the grid, change the BPM, put the downbeat at the playhead or hit “Auto”, which fits it to the beats, and see how far it is off here and at the end of the track. You can also drag it on the wave with ⌥, and “Snap to the kick” sticks it to the kick. “Pin” (G) fixes it on the beat nearest the playhead, or right at the playhead with ⇧. A second pin far from the first counts the beats between them and gives the exact BPM, and in rekordbox a third one opens a stretch with its own tempo. Six checks under the whole-track wave tell you whether it stays on the kick all through the track, and clicking one takes the playhead to that beat. Auto gives the same answer from anywhere in the track and takes the kick from the grid your program analyzed, so it never shifts the grid half a beat onto the offbeat. It saves to rekordbox, Traktor and Engine DJ, and in rekordbox also in stretches with their own tempo. The “Bad grid” filter pulls out the tracks whose grid misses the beats. In Traktor and Engine DJ, for now, for WAV, AIFF and FLAC, and in Traktor also for MP3s made with iTunes. Surco leaves the grid it saves locked, and also saves over one that was already locked in the program. “Auto” measures the fit before touching the grid and only changes it when it gets better. If not, it leaves the grid and tells you why. With several tracks selected, “Adjust” saves at once the grids that get better and leaves the doubtful ones untouched. They all go to “To review”, where you can put any adjustment back. “Fit grid” is also in the small cue editor."
+            "s": "Fix a track's beat grid by hand or with Align, and the “Bad grid” filter tells you which ones.",
+            "d": "With the cues section maximized you move the grid, change the BPM, put the downbeat at the playhead or hit “Align”, which fits it to the beats, and see how far it is off here and at the end of the track. You can also drag it on the wave with ⌥, and “Snap to the kick” sticks it to the kick. “Pin” (G) fixes it on the beat nearest the playhead, or right at the playhead with ⇧. A second pin far from the first counts the beats between them and gives the exact BPM, and in rekordbox a third one opens a stretch with its own tempo. Six checks under the whole-track wave tell you whether it stays on the kick all through the track, and clicking one takes the playhead to that beat. “Align” gives the same answer from anywhere in the track and takes the kick from the grid your program analyzed, so it never shifts the grid half a beat onto the offbeat. It saves to rekordbox, Traktor and Engine DJ, and in rekordbox also in stretches with their own tempo. The “Bad grid” filter pulls out the tracks whose grid misses the beats. In Traktor and Engine DJ, for now, for WAV, AIFF and FLAC, and in Traktor also for MP3s made with iTunes. Surco leaves the grid it saves locked, and also saves over one that was already locked in the program. “Align” measures the fit before touching the grid and only changes it when it gets better. If not, it leaves the grid and tells you why. With several tracks selected, “Align N tracks” saves at once the grids that get better and leaves the doubtful ones untouched. They all go to “To review”, where you can put any adjustment back. “Align” is also in the small cue editor. After aligning, the wave draws the old grid underneath."
           },
           {
             "t": "Your rekordbox collection",
@@ -323,8 +323,8 @@
           },
           {
             "t": "Your Engine DJ playlists",
-            "s": "Open your Engine DJ playlists, set hot cues and export them to a USB drive.",
-            "d": "Open them in Surco and set hot cues on their tracks with the same editor, Auto mark included. Not CALL points, since Engine DJ keeps only hot cues. And export them to a USB drive with its Engine library, ready for the player. In the editor you pick which playlists each track goes in, and if Engine DJ didn't have it, Surco adds it to your library when you convert it. Its smart lists show with the tracks their rules pick, read-only, and go to the USB too."
+            "s": "Open and organize your Engine DJ playlists, set hot cues and export them to a USB drive.",
+            "d": "Open them in Surco and set hot cues on their tracks with the same editor, Auto mark included. Not CALL points, since Engine DJ keeps only hot cues. You organize them from here too. Create, rename, move and delete playlists, and add, remove and reorder tracks. If Engine DJ is open, changes wait until you close it. And export them to a USB drive with its Engine library, ready for the player. In the editor you pick which playlists each track goes in, and if Engine DJ didn't have it, Surco adds it to your library when you convert it. Its smart lists show with the tracks their rules pick, you can rename, move and delete them, and they go to the USB too."
           },
           {
             "t": "Engine DJ (Denon)",
@@ -340,6 +340,11 @@
             "t": "Files for rekordbox, Serato, M3U8",
             "s": "Exports playlists for rekordbox, Serato and M3U8.",
             "d": "Paths and metadata, no cues, no ratings. Serato's crate, paths only."
+          },
+          {
+            "t": "Take to another program",
+            "s": "Take your tracks and playlists from one DJ program to another, cues included.",
+            "d": "Right-click a playlist, a folder or some tracks and “Take to” moves them into rekordbox, Traktor, Engine DJ, Serato or VirtualDJ, in any direction. Before anything is written you see the plan, how many tracks are already there and how many are new. Cues travel, and in rekordbox, Traktor and Engine DJ so does the grid. Playlists are rebuilt with their folders and missing tracks are added. If the program is open it waits for you to close it, and Undo puts the destination back as it was. Smart lists, history and star ratings don't travel."
           }
         ]
       },
@@ -376,7 +381,7 @@
           {
             "t": "Fit with Auto, A or B",
             "s": "Every track in the list gets a score from 0 to 100% against the deck you choose.",
-            "d": "Fit compares each track with one deck. It starts on “Off”, and picking Auto, A or B turns it on. In Auto it is the Master, or whichever has a track, and with A or B you fix it yourself. The score counts whether it is an instrumental or a vocal, the key, how far the tempo has to move, whether they sound alike and whether you already play them together. A saved pair is worth 100%. Sort the list by Fit and the best matches rise."
+            "d": "Fit compares each track with one deck. It starts on “Off”, and picking Auto, A or B turns it on. In Auto it is the Master, or whichever has a track, and with A or B you fix it yourself. The score counts whether it is an instrumental or a vocal, the key, how far the tempo has to move, whether they sound alike and whether you already play them together. If the deck track has a long build before the drop, it also counts whether the other has a similar one. A saved pair is worth 100%. Sort the list by Fit and the best matches rise."
           },
           {
             "t": "Instrumentals and vocals",
@@ -1130,7 +1135,7 @@
         "steps": [
           {
             "lead": "Pick a flow.",
-            "text": "Three come ready-made, Mix in 64, Mix in 32 and Mix in 64 ×3, and in Settings › Cues Surco learns yours from the cues you already have."
+            "text": "Several come ready-made, like Mix in 64 or Start and drop, and in Settings › Cues Surco learns yours from the cues you already have."
           },
           {
             "lead": "Click where the track drops.",

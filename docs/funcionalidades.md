@@ -6,7 +6,7 @@ evidencia en `fichero:línea`. Lo que aquí no está, no se puede prometer en la
 Documento de referencia: sirve para redactar la home, llenar `/funciones` y
 saber qué NO decir.
 
-**Última revisión: 16 de diciembre de 2026** (v1.53.0: Auto juzga el ajuste de la rejilla antes de tocarla y dice por qué la deja; el lote «Ajustar N pistas» guarda lo que mejora, aparta lo dudoso, lo bloqueado en rekordbox y los tramos de una rejilla de un solo tempo, y todo queda en «Para revisar» con «Volver a la anterior»; lectura continua de la rejilla, la de rekordbox con sus fracciones de PQT2, y tempo que no se tuerce con un break largo; «Cues fuera de la rejilla» pasa a «Cues mal», con cues en el silencio y fuera del 1 del compás en rekordbox; en rekordbox el cue de inicio va al primer golpe que suena; preescucha por auriculares en el Reproductor; listas inteligentes de Engine DJ; «Retirar el archivo de origen» en Ajustes › Destino; «Todas las pistas» primera del árbol y lista de inicio de cada programa DJ; antes v1.52.0: Serato sigue las conversiones y los duplicados quitados como los otros programas y tiene sus copias en Copias; «Salida de audio» en Ajustes › General; «Copiar tracklist» en el clic derecho de una playlist; el Mac no se duerme mientras Surco convierte; profundidad, frecuencia, formato del nombre y nombres sin acentos aplicados también a las pistas que usa un programa, con el renombrado solo si todos los programas que la usan pueden seguirla; antes v1.51.0: columnas a elegir en la lista del reproductor con clic derecho en sus nombres y ajuste de ancho con doble clic; «#» en las demás listas del reproductor; «Alinear los drops» con el drop más cercano al cabezal en los dos decks; «Convertir» en el menú también sobre una copia de la misma grabación; antes v1.50.0: el deck suena en cuanto se descodifican sus primeros segundos, sin esperar a la pista entera; la pista del minirreproductor pasa al deck A al entrar en el Reproductor; el título de un deck se arrastra a una playlist del árbol; el deck lleva la carátula de su fila, la de Apple Music incluida; salir con cues sin guardar abre un diálogo propio con las pistas y «Guardar y salir»; vaciar la búsqueda vuelve a la fila elegida; en rekordbox no se pasa de diez CALL; antes v1.49.0: modo «Reproductor», con dos decks y un mixer sobre la lista de la pestaña de un programa de DJ, cargados arrastrando una fila, con doble clic o desde el menú de la fila, con Sync, Master, Quantize, loops, saltos, hot cues y bloqueo de tono, ondas, cues y rejilla del programa, y la rejilla de Surco en rekordbox, Traktor y VirtualDJ cuando el programa no analizó la pista; salir del reproductor expulsa los decks; «Encaje con» No · Auto · A · B, que ordena la lista por tipo, tono, tempo y sonido frente al deck de referencia; columna «#» con el puesto en la playlist y «Renumerar», que escribe el orden en pantalla en rekordbox, Traktor, Serato o VirtualDJ; réplica de la cola de rekordbox, que enseña al momento en el árbol, las playlists y el campo Playlists lo que se escribirá al cerrarlo; la misma pista dos veces en una playlist, con una fila por copia, salvo en Engine DJ y Serato; lupa en cada línea de «Pegar tracklist…» y la misma pista añadida en cada línea que la nombra; pastilla y filtro «Esperan a rekordbox»; separador propio de Surco, puesto entre los bloques de una playlist creada desde Matching en rekordbox, Traktor y VirtualDJ, y un + entre dos filas en rekordbox y Traktor; un filtro por pestaña y búsqueda o filtro de Tracks quitado si esconde lo recién añadido; «Auto» de la rejilla resaltado hasta usarlo y «Ajuste fino» plegado en una ventana estrecha; botón que dice «Convertir» junto a otra versión y «Sustituir» cuando el archivo abierto es mejor que la copia. Antes, el 5 de diciembre, v1.48.0: «Suenan parecido», que se enciende en Ajustes › Opciones o desde la tarjeta de Matching tras preguntar, descarga YAMNet y onnxruntime-web, unos 31 MB con hash fijado, solo al activarlo, escucha en segundo plano la colección de la pestaña abierta en un hilo propio y se pausa con un programa de DJ abierto y Surco detrás, pone bajo las sugerencias de Matching las 5 pistas de la colección que más se parecen con su tono y su BPM marcados si mezclan, y abre con «Buscar parecidas» en el clic derecho la lista ordenada por sonido, todo en el equipo y borrado al apagarlo; Matching con varias pistas seleccionadas, con sus parejas comunes y «Emparejar entre sí», buscador que nombra el programa de la pestaña y parejas que esperan a que rekordbox se cierre ya listadas entre las parejas; con un programa de DJ abierto los cambios esperan en su cola sin preguntar, con el aviso «Se aplica al cerrar» y «Cerrar ahora» en rekordbox, Traktor y Engine DJ, y la pregunta de cerrar que queda sale en un diálogo de Surco, con el cuadro nativo de reserva; «En tu biblioteca» siempre a la vista con una fila por biblioteca activa y «No la tienes», copias empatadas de Apple Music desplegadas en subfilas, «No se puede medir» cuando Music cerrado no pudo localizar la copia, Music cerrado que ya no se abre para carátulas ni ubicaciones y una copia sin pérdida frente a una con pérdida de banda completa que miden igual en «Misma calidad»; fila de Tracks atenuada cuando falta su archivo en vez del aviso que los contaba, «Rejilla mal» sin error en ese caso y pistas de rekordbox renombradas, con `FileNameL` desfasado, que vuelven a encontrarse; «Marcar las pistas nuevas con mi flujo» en Ajustes › Cues, apagado de serie, que marca lo que una conversión da de alta y lo deja en «Para revisar»; género o agrupación tecleado con varias pistas que se añade a todas sin pulsar Intro; búsqueda que conserva las letras de cualquier alfabeto; playlist vacía con nombre de rayas dibujada como separador; anillos del estado vacío que se paran, lista repintada como mucho cada 500 ms en el barrido, poda de la caché por tramos y disco de arranque leído una vez por lectura de Traktor; revisado el 5 de diciembre con lo que entró después: «Para revisar» que se oculta con «Mostrar Para revisar» en Ajustes › Cues o con el clic derecho, con «Deshacer», sin perder sus pistas y sin leer «Todas las pistas» para ella mientras está oculta; conversión junto a la copia que tenían los programas medida contra ella, que dice «El fichero nuevo cuadra con el viejo» o cuántos ms antes o después empieza el audio nuevo, o que no pudo comparar, sin mover ningún cue; «Suenan parecido» que pone primero, entre las más cercanas, las del tipo contrario, bases para una cantada y cantadas para una base, con una sonda de voz sobre la huella, y deja en orden de sonido una colección pequeña; «Actualizar» en su sitio sobre una fila suelta que lista un programa de DJ que conserva su profundidad y su frecuencia para no perder su análisis. Antes, el 2 de diciembre, v1.47.0: rejilla movida a mano en el editor de cues maximizado, arrastrándola con ⌥ o con «Arrastrar la rejilla», con «Imán al golpe», lupa sobre el bombo, Escape que cancela, botones de mover que repiten mientras se pulsan con un solo deshacer y doble clic que lleva al bombo la línea más cercana; primer tiempo de cada compás en rojo sobre la onda y el resto como marcas cortas, con menos líneas en el zoom lejano; dos dedos en el trackpad que mueven el cabezal por la onda; propuestas de Auto marcar que llegan solas al abrir a pantalla completa una pista sin cues, con «Sugerir marcas al abrir una pista sin cues» en Ajustes › Cues, que no vuelven tras aceptarlas, quitarlas o guardar en esa sesión, y «Ajustar también la rejilla» en su barra; ⌘S que guarda los cues; bloque «Frases» en Ajustes › Cues con «Mostrar bajo los cues» y «Poner en el comentario al guardar los cues», que pone el recuento en el comentario del formulario; flujo de serie «Mix in 64 ×3»; AIFF servido como WAV por rangos, sin convertirlo entero, clic en la onda del reproductor que mueve una pista parada, teclas multimedia que pasan por el Play/Pausa del reproductor y pista que falla que se recarga una vez y luego se para; «Eliminar» en la pestaña de Apple Music, que pregunta, saca la pista de Music, de Traktor y VirtualDJ y de las playlists de rekordbox y Engine DJ y manda el archivo a la papelera; menús «Catálogos», con recuento por catálogo y ⌥ clic, y de formatos en la columna de resultados, que escriben los ajustes de búsqueda, y catálogos propios del auto-emparejado; carpetas como submenús en «Añadir a playlist»; «¿Agrupas tu música?» en el asistente; playlists de rekordbox de Cloud Library Sync (`Attribute = -128`) listadas como normales; biblioteca de Apple Music movida que ya no da sus pistas por perdidas. v1.46.0: dos botones según si un programa usa la pista; una pista que usa un programa de DJ o Apple Music no tiene destino, «Actualizar» la reescribe en su sitio con su nombre y sin que los ajustes de profundidad y frecuencia recodifiquen su audio, y «Convertir» a otro formato la escribe en su propia carpeta, los programas la siguen con sus playlists y sus cues y el fichero anterior se retira cuando nada lo usa; Surco lo sabe leyendo las bibliotecas en disco aunque la fila llegue suelta; un archivo que no usa ningún programa va al destino elegido también en su formato, con la carpeta de salida copiado allí con el patrón de nombre y el original intacto, salvo si ya está dentro de esa carpeta; pasar a MP3 un original sin pérdida de la biblioteca pregunta antes con «Qué se guarda» en «Nunca»; botón de una sola palabra, «Convertir», «Actualizar», «Añadir» o «Sustituir», con un punto de aviso en «Sustituir» cuando la copia de la biblioteca es mejor; «Mover a la papelera» y «Limpiar el archivo anterior» que dejan un fichero que usa un programa de DJ o Apple Music y dicen por qué; playlists de una pista de rekordbox o Traktor convertida que se releen cuando se escribe la biblioteca; flecha por campo que devuelve lo que sustituyó un lanzamiento; «Pegar tracklist…» que lista las líneas que faltan, atenuadas, y deja buscarlas en la colección; exportar a USB que antes escribe lo que Surco tenía en cola para el programa, o se niega, y sin el aviso del CDJ-2000 para FLAC y hi-res; normalización cuyo limitador ya no retrasa el audio 5 ms bajo los cues; origen de 20 bits escrito en WAV y AIFF a 24 bits; álbum retirado de Deezer dado por perdido. v1.45.0: el campo Playlists del editor actúa sobre la copia que ya tiene un programa de DJ, mete la copia en playlists o la saca al momento, con Deshacer que la devuelve a su sitio, Traktor bloqueado hasta confirmar su colección y las playlists que el programa no puede quitar marcadas con dónde quitarlas; campos vacíos rellenados con la copia de la misma grabación en Apple Music o en un programa de DJ, y con otra versión solo la agrupación, la carátula y sus playlists, con la carátula elegida a mano por encima; «Actualizar» y «Sustituir» en el menú del botón de convertir sobre esa copia, Actualizar que reescribe sus etiquetas en su sitio sin tocar su audio y elegir en el menú que solo cambia lo que hace el botón; pistas de un programa de DJ que se abren en su propio formato, como las de Apple Music; cues de Traktor que ya no se mueven al guardar una pista sobre sí misma o renombrada; conversión junto a una copia que ya tenía un programa de DJ que entra en «Para revisar», tenga cues o no; editor de cues que recoge el análisis de rekordbox en cuanto termina, sin reiniciar; Discogs que prueba el álbum de la etiqueta cuando fallan las búsquedas por artista y título; avisos de la cola de un programa de DJ con una fila por motivo, que se van solos; menús que se recorren con las flechas, Inicio y Fin, y Tab que los cierra y sigue; muro de códec poco profundo sobre un suelo plano por debajo de 18,5 kHz calificado como con pérdidas; dos copias del mismo master con un hueco de silencio contadas como la misma grabación, «Son el mismo» para dos copias del mismo master que nada separa y «Misma calidad» cuando no consta que lo sean. v1.44.0: «Guardar y siguiente» en el botón partido de guardar cues, recordado, y guardar sin cerrar el editor; Aceptar las propuestas sin guardar; la pista que suena en la reproducción en curso de macOS con las teclas multimedia; playlists cuyos archivos no están en el disco, que lo dicen y cuentan cuántos faltan. v1.43.0: sección «En tu biblioteca» del editor, que encuentra la pista de Tracks en cada programa de DJ activo y en Apple Music y dice de cada copia si es la misma, mejor, peor, otra versión o no se encuentra, y se abre para comparar espectros; «Guardar N comentarios» que escribe el recuento de frases también en el archivo, con «Archivo y rekordbox» o «Solo en rekordbox» y «Delante del comentario» o «Sustituir el comentario», progreso en el botón y cancelar con un clic; editor de varias pistas con los campos del lanzamiento editables, los de cada pista en su sitio de solo lectura, pegar metadatos, puntuar todas, numerar en orden de lista, los valores distintos escritos en el campo y el mismo botón partido de formato y destino que con una; conversión que conserva las etiquetas que Surco no gestiona con todos sus valores, los nombres de orden y los átomos de M4A, y deja fuera las cifras de sonoridad de otro audio; ⌘Z y ⇧⌘Z para lo tecleado en un campo; Comentario en varias líneas; «Restaurar las etiquetas de antes» y «Copiar ruta del archivo» en «Más»; auto-emparejado que deja en paz las pistas editadas a mano; páginas de sello de Bandcamp que ya no ponen el sello de artista y coincidencias retenidas si el artista contradice al del archivo; Apple Music que busca también en las tiendas del Reino Unido y Estados Unidos, también en Windows; cada fuente con su búsqueda; números también en Tracks; ⌘+ que agranda la ventana y se para en el mayor zoom que cabe; pistas sustituidas por un fichero mejor («Actualizar»): Traktor, también con solo «Actualizar y añadir», y Serato, con sus cues y su rejilla y el aviso de que pierde las estrellas, siguen al fichero nuevo como ya hacían rekordbox, Engine DJ y VirtualDJ; Surco mide cuánto se movió el audio y, si la medida es fiable, mueve los cues en los cinco programas, y si no, los deja como estaban y hace que rekordbox, Engine DJ y VirtualDJ analicen la pista otra vez; nodo «Para revisar» en la pestaña de cada programa, con «Revisada» y la pastilla del editor; nombres de cues de Traktor que se conservan al moverlos; antes, el 21 de noviembre, v1.42.0: «Guardar N comentarios en rekordbox» tras «Poner frases en los comentarios», que escribe solo el recuento en la columna Comentarios de rekordbox, delante de lo que ya tiene, sin tocar archivos ni otros campos; progreso de la conversión como la onda de la fila que se llena y progreso del lote dentro del botón de cancelar; archivo sin etiquetas buscado por la carpeta «Artista - Álbum» y sin la cara del vinilo del nombre; lo añadido entra seleccionado y quita la búsqueda que lo escondía, y abrir otra playlist limpia la búsqueda; «Explicaciones en línea» que también esconde las de Ajustes; antes, el 20 de noviembre, v1.41.0: vista previa del flujo de cues sobre cualquier pista de la colección de cualquier programa activo, con o sin marcas, colgada de los puntos de Auto marcar cuando no tiene, que dice qué hot cues añade y cuáles quita y enseña con «Ahora» los que tiene la pista; flujo hecho desde los cues de una sola pista con «Desde «título»»; condiciones propias y combinables en cada cuadro de color de una regla, con secciones y sin otro cue N compases antes o después; reglas que se reordenan arrastrando su número o con Alt y las flechas; frases de rekordbox de vuelta bajo la onda del editor de cues; sesión automática que cuenta la fecha de alta de los cinco programas y las escuchas de rekordbox y Traktor, y «Reabrir la última sesión»; «Pegar tracklist…» que encuentra las pistas de Engine DJ, «Copiar las que faltan» y playlist nueva desde tracklist creada con sus pistas en una escritura; orden por «Sonoridad», filtros «Bits rellenados», «Posible reescalado» y los de Auto marcar a los que lleva su recuento, y «Rellenar BPM y tonalidad»; canal sin señal nombrado en el balance; borrar en un disco sin papelera sin preguntar, con «Deshacer» desde Copias; carátulas de baja resolución sustituidas también en el barrido; pista ya en el formato editada en su sitio otra vez, patrón de nombre que renombra el original con «Editar el original» y «Igual que el origen» que se queda; Ctrl+Shift+B para la barra lateral fuera de macOS; texto de hi-res que solo dice lo medido; antes, el 19 de noviembre, v1.40.0: orden de la lista por álbum y por fecha de alta, fichas `{currentYear}` y `{currentMonth}` en el nombre de archivo, barra de la lista en una fila con «Crear playlist» y el plegado de las sugerencias de Matching como iconos, el botón de convertir que dice «Añadir» cuando la pista entra en Apple Music y «Actualizar» cuando solo cambian etiquetas, y el número de cada pista sobre su carátula en una playlist vista en su orden, con «Mostrar números» en el menú de vista; antes, el 18 de noviembre, v1.39.0: avisos apilados abajo a la izquierda, junto a la barra de fuentes, que se despliegan bajo el puntero; «Guardado» junto al botón de guardar cues; «Hacer matching» con tres o más pistas seleccionadas, que las guarda como un bloque encabezado por la primera en pantalla; buscador de Matching siempre a la vista en el editor, sin «Añadir»; «Frases» en una línea con un icono que las pone en el comentario; la lista se desplaza al arrastrar una fila hasta su borde; antes, el 17 de noviembre, v1.38.0: selector de formato de un clic y menú de destino en el pie del lote, sin la frase de resumen; botón «Actualizar N seleccionadas» cuando el lote solo reescribe etiquetas sobre el original; ajuste «Vaciar la lista al terminar un lote»; lo que se añade a la lista entra seleccionado; géneros aplicados siempre a la vista; una selección ya convertida y editada recupera el botón; Traktor sin bloqueos con bibliotecas grandes; antes, el 16 de noviembre, v1.37.0: quitar filas de la lista y rellenar desde el nombre del archivo sin preguntar, con «Deshacer» en el aviso que junta varias quitadas seguidas; «Mover a la Papelera» sin preguntar cuando todos los ficheros tienen papelera; avisos de sobrescribir y de recodificar que se silencian con «No volver a preguntar» y vuelven desde Ajustes › Avanzado; motivo del fallo de una fila en su idioma; zoom con pellizco o ⌘ y rueda en «Recorte de silencio»; avisos arriba a la derecha que se cierran deslizando dos dedos; carpetas importadas en orden natural y aviso de carpeta sin audio; renombrar y borrar listas inteligentes de rekordbox; antes, el 15 de noviembre, v1.36.0: Matching en bloques, cada uno una pista y las que se guardaron tras ella en ese orden, con «Invertir orden», «Quitar del bloque» y «Fusionar bloques» en el menú de la fila, búsqueda por bloques enteros; editor de cues que mantiene su forma mientras carga; antes, el 14 de noviembre, v1.35.0: Matching de rekordbox leído, escrito y en cadenas, también en Traktor, Engine DJ, Serato y VirtualDJ con parejas que guarda Surco, parejas sugeridas de lo pinchado seguido, sesión que encadena las parejas y avisa si no puede alternar bases y vocales; listas inteligentes de rekordbox leídas, de solo lectura y exportables a USB; frases de 32 golpes entre CALLs en el comentario; botón de formato dentro del campo Título y sin puntuación suelta de un campo vacío; «Rejilla mal» medido sobre la rejilla del propio programa; catalán e italiano; antes, el 12 de noviembre, con un programa de DJ abierto Surco pregunta «Cerrar <programa> y aplicar» o «Aplicar al cerrarlo» antes de dejar el cambio esperando en la cola; v1.34.0: VirtualDJ como quinto programa de DJ, en beta, con su pestaña, listas editables, cues, conversión que lo sigue, USB y Copias, en macOS y, sin probar en un Windows real, también en Windows, y la tabla por programa de `/funciones`; título, artista, álbum y género que llegan a Serato al actualizar una pista en su sitio; menú de clic derecho en la onda ampliada y en cada cue del editor; botón de convertir que solo nombra la acción con el destino en una línea aparte; densidad «Compacta»; ocultar la barra lateral, los nombres de las fuentes y las ondas de la lista; playlists de cualquier fuente en la paleta; biblioteca de DJ que se abre en «Añadidas recientemente»; antes, el 11 de noviembre, v1.33.0, bloque «Rejilla» en el panel de Cues con varias pistas que ajusta solo las que tienen la rejilla fuera de los golpes, mueve con ella los cues y CALL sin guardar hasta «Guardar» y aparta con su motivo las que el ajuste descolocaría, con «Deshacer el ajuste»; «Rejilla mal» con el mismo criterio de corrida y deriva, medido en la ventana, que ve corridas grandes que antes se escapaban; «Ajustar rejilla» en la cabecera del editor de cues pequeño, antes de «Auto marcar»; convertir pistas de rekordbox y Traktor con el programa abierto, con los cambios en cola sin preguntar; montar una sesión con rekordbox, Traktor, Serato o Engine DJ abierto, esperando en la cola; crear playlists, añadir pistas y borrar playlists en Engine DJ; tonalidad en cada fila en la notación elegida, ahora Alfanumérica o Clásica, y lectura de grafías como Abm, Gbmin o Ab Major; sesiones que se ven como cualquier playlist, sin línea de motivos, candados ni «Cambiar», con «Rehacer» que solo conserva la pista de arranque y bases y vocales que se alternan antes que el tono; diálogo «Enviar comentarios»; «Comentario» editable con varias pistas; antes v1.32.0, sesión automática que sortea sus pistas en vez de tomar siempre la mejor, aprende de las Mezcladas el margen de tempo y el peso del tono, sube poco a poco de tempo, da su parte del set a las playlists de apertura, cierre y fijas, abre siempre con un vocal, no aprende de las sesiones que escribió Surco y no repite un tema en dos ficheros, «Sesión desde esta pista…» y candados que «Rehacer» respeta, grupos Bases y Vocales, quitar una pista de una playlist abierta la quita siempre de la playlist; antes v1.31.0, «Sesión automática…» que monta una playlist en rekordbox, Traktor o Serato con papeles por playlist, combos de las Mezcladas, gusto, Camelot y pistas nuevas, con el porqué de cada pista y «Cambiar»; «Clavar» la rejilla y seis comprobaciones bajo la onda de toda la pista, Auto que ya no salta medio golpe al contratiempo, onda ampliada de los cues medida del audio a 1000 niveles por segundo, Play al instante; antes v1.30.0, Auto marcar que aprende solo del DJ sin botón de aprender y con las ediciones de cues compartidas entre Macs por la carpeta de ajustes, rejilla que Surco deja bloqueada en rekordbox, Traktor y Engine DJ y que se puede corregir y guardar encima aunque esté bloqueada, cues que acompañan a la rejilla al cambiarla, asistente de primer arranque que pregunta si es el primer Mac y trae los ajustes sincronizados, restaurar una copia que conserva las rutas de este Mac que no existen en la copia; antes v1.29.0, playlists y carpetas que se mueven arrastrándolas en el árbol de rekordbox, Traktor y Serato, árbol que pinta crear, renombrar, borrar y mover antes de que el programa escriba, aviso con «Deshacer» tras Buscar y reemplazar, rellenar toda la lista y los botones de Tag, revisión del tracklist con una casilla por fila y filtros por nivel, lectura de tracklists de YouTube escritos a mano, Ajustes en diez filas, botón de ayuda en la barra de herramientas, acciones de archivo de la cabecera de metadatos en «Más acciones»; antes v1.28.0, «Pegar tracklist…» sobre una playlist de rekordbox, Traktor o Serato y «Nueva playlist desde tracklist…» sobre una carpeta, con revisión por niveles antes de escribir; en las pestañas de los programas de DJ «Convertir» solo convierte lo seleccionado, ⌘⏎ convierte la selección, el botón y el plan del editor dicen qué se queda fuera; antes v1.27.0, menú de filtros por secciones con búsqueda y filtros puestos bajo la barra, filtros «Escucha», «Selección» y «Estrellas» y orden por estrellas, filtro «Mejor que Music», «Rejilla mal» y «Mejor que Music» medidos con el análisis y con anillo de progreso, sesión reabierta con filtros, orden, búsqueda, selección, escuchadas y posición, barrido en dos fases a un hilo que solo se frena con un programa de DJ abierto; antes v1.26.0, pestaña «Programas de DJ» en Ajustes y pregunta por el programa al empezar, condiciones «hasta la marca anterior» y «si no viene otro cue en los siguientes» en los flujos, vista previa del flujo sobre la pista seleccionada con cues que se quedan fuera, flujo aprendido desde el +, Auto marcar a más de 32 compases entre propuestas, copiar y pegar metadatos y Mostrar en Finder desde la cabecera, pistas fuera de «Convertir todas» por campo obligatorio, análisis que solo se pausa con un programa de DJ abierto; antes v1.25.0, campo «Calidad» con el veredicto del análisis, autocomprobación de las playlists de rekordbox, Traktor y Engine DJ, búsqueda solo de lo seleccionado fuera de la pestaña de ficheros y columna de resultados plegable, recuentos de los filtros combinados, la playlist abierta se analiza primero; antes v1.24.0, USB de Pioneer desde Serato y Traktor, crates de Serato editables, ajuste «Biblioteca de Serato» con Actualizar y Actualizar y añadir, crates de Serato elegidos en el editor, «Auto» de la rejilla que lleva los cues al golpe, Auto marcar en pistas que rekordbox no ha analizado; antes v1.23.0, cues de Serato escritos en el fichero con Serato cerrado, editor y flujos de cues en Serato, cues de Serato conservados al convertir, rejilla de Serato leída, Music relee una pista reescrita en su sitio, original renombrado que se queda si otro programa lo usa, título, artista, álbum y género cambiados al convertir que llegan a Traktor y Engine DJ, cambios de biblioteca que sobreviven a una recarga; antes v1.22.0, ajuste de la rejilla en el editor de cues maximizado con guardado en rekordbox, Traktor y Engine DJ, filtro «Rejilla mal», cues fuera del golpe señalados y «Al golpe», pestaña de Serato de solo lectura, MP3 de iTunes a tiempo en Traktor; antes v1.21.0, filtro «Cues fuera de la rejilla» en rekordbox, Traktor y Engine DJ con su tolerancia en Ajustes › Cues; antes v1.20.0, espectros de las dos copias en la comparación con la biblioteca, editor de cues sin vista previa en reposo, barra de propuestas de Auto marcar, un solo Guardar en el editor plegado, reproductor que se cierra al cambiar de pestaña; antes v1.19.0, filtro Incompletas en la revisión, valores de un campo mezclado, deshacer «Borrar metadatos», 32 bits a 24 bajo «Corregido», fechas y auto-match recordados; antes filtro Daños en «Revisar metadatos de la lista…»; antes v1.18.0, autocomprobación tras convertir, sustituir al cambiar de formato, pantalla Copias, carpeta Artista/Álbum en Music, grouping y totales; antes v1.17.0, elección por programa de DJ, cola de Engine DJ abierto, búsqueda en Ajustes, deshacer y rehacer, «Antes:» por campo, archivos dañados, orden por BPM/tonalidad/año/calidad). Levantado por primera vez el
+**Última revisión: 19 de diciembre de 2026** (v1.54.0: «Auto» y «Ajustar rejilla» pasan a «Cuadrar», un botón compacto que dice su estado con el icono y la frase en el tooltip, dibuja la rejilla de antes bajo la onda y ya no lleva a los contratiempos el bombo que vuelve tarde tras una pausa; «Comprobar otra vez» en el bloque Rejilla; cinco flujos nuevos, Entrada y drop de serie en una instalación nueva y el menú de flujos con su ejemplo dibujado; «Auto marcar» coloca al pulsar; aviso y «Recolocar» cuando rekordbox analizó otro audio; más de 8 hot cues del DJ y guardados comprobados, también «Guardar N pistas»; quitar un duplicado mide el desfase como un Sustituir; «Llevar a» otro programa DJ; Engine DJ renombra, mueve, quita y reordena, y sus listas inteligentes se renombran, mueven y borran; reproductor con filas de 28 px, «Ondas apiladas», filas cargadas teñidas con su letra, tono en verde, tempo con un decimal, pads al pulsar y subidas en Encaje; aviso al salir con música y al añadir repetidas; línea de datos cortos en Calidad; antes v1.53.0: Auto juzga el ajuste de la rejilla antes de tocarla y dice por qué la deja; el lote «Ajustar N pistas» guarda lo que mejora, aparta lo dudoso, lo bloqueado en rekordbox y los tramos de una rejilla de un solo tempo, y todo queda en «Para revisar» con «Volver a la anterior»; lectura continua de la rejilla, la de rekordbox con sus fracciones de PQT2, y tempo que no se tuerce con un break largo; «Cues fuera de la rejilla» pasa a «Cues mal», con cues en el silencio y fuera del 1 del compás en rekordbox; en rekordbox el cue de inicio va al primer golpe que suena; preescucha por auriculares en el Reproductor; listas inteligentes de Engine DJ; «Retirar el archivo de origen» en Ajustes › Destino; «Todas las pistas» primera del árbol y lista de inicio de cada programa DJ; antes v1.52.0: Serato sigue las conversiones y los duplicados quitados como los otros programas y tiene sus copias en Copias; «Salida de audio» en Ajustes › General; «Copiar tracklist» en el clic derecho de una playlist; el Mac no se duerme mientras Surco convierte; profundidad, frecuencia, formato del nombre y nombres sin acentos aplicados también a las pistas que usa un programa, con el renombrado solo si todos los programas que la usan pueden seguirla; antes v1.51.0: columnas a elegir en la lista del reproductor con clic derecho en sus nombres y ajuste de ancho con doble clic; «#» en las demás listas del reproductor; «Alinear los drops» con el drop más cercano al cabezal en los dos decks; «Convertir» en el menú también sobre una copia de la misma grabación; antes v1.50.0: el deck suena en cuanto se descodifican sus primeros segundos, sin esperar a la pista entera; la pista del minirreproductor pasa al deck A al entrar en el Reproductor; el título de un deck se arrastra a una playlist del árbol; el deck lleva la carátula de su fila, la de Apple Music incluida; salir con cues sin guardar abre un diálogo propio con las pistas y «Guardar y salir»; vaciar la búsqueda vuelve a la fila elegida; en rekordbox no se pasa de diez CALL; antes v1.49.0: modo «Reproductor», con dos decks y un mixer sobre la lista de la pestaña de un programa de DJ, cargados arrastrando una fila, con doble clic o desde el menú de la fila, con Sync, Master, Quantize, loops, saltos, hot cues y bloqueo de tono, ondas, cues y rejilla del programa, y la rejilla de Surco en rekordbox, Traktor y VirtualDJ cuando el programa no analizó la pista; salir del reproductor expulsa los decks; «Encaje con» No · Auto · A · B, que ordena la lista por tipo, tono, tempo y sonido frente al deck de referencia; columna «#» con el puesto en la playlist y «Renumerar», que escribe el orden en pantalla en rekordbox, Traktor, Serato o VirtualDJ; réplica de la cola de rekordbox, que enseña al momento en el árbol, las playlists y el campo Playlists lo que se escribirá al cerrarlo; la misma pista dos veces en una playlist, con una fila por copia, salvo en Engine DJ y Serato; lupa en cada línea de «Pegar tracklist…» y la misma pista añadida en cada línea que la nombra; pastilla y filtro «Esperan a rekordbox»; separador propio de Surco, puesto entre los bloques de una playlist creada desde Matching en rekordbox, Traktor y VirtualDJ, y un + entre dos filas en rekordbox y Traktor; un filtro por pestaña y búsqueda o filtro de Tracks quitado si esconde lo recién añadido; «Auto» de la rejilla resaltado hasta usarlo y «Ajuste fino» plegado en una ventana estrecha; botón que dice «Convertir» junto a otra versión y «Sustituir» cuando el archivo abierto es mejor que la copia. Antes, el 5 de diciembre, v1.48.0: «Suenan parecido», que se enciende en Ajustes › Opciones o desde la tarjeta de Matching tras preguntar, descarga YAMNet y onnxruntime-web, unos 31 MB con hash fijado, solo al activarlo, escucha en segundo plano la colección de la pestaña abierta en un hilo propio y se pausa con un programa de DJ abierto y Surco detrás, pone bajo las sugerencias de Matching las 5 pistas de la colección que más se parecen con su tono y su BPM marcados si mezclan, y abre con «Buscar parecidas» en el clic derecho la lista ordenada por sonido, todo en el equipo y borrado al apagarlo; Matching con varias pistas seleccionadas, con sus parejas comunes y «Emparejar entre sí», buscador que nombra el programa de la pestaña y parejas que esperan a que rekordbox se cierre ya listadas entre las parejas; con un programa de DJ abierto los cambios esperan en su cola sin preguntar, con el aviso «Se aplica al cerrar» y «Cerrar ahora» en rekordbox, Traktor y Engine DJ, y la pregunta de cerrar que queda sale en un diálogo de Surco, con el cuadro nativo de reserva; «En tu biblioteca» siempre a la vista con una fila por biblioteca activa y «No la tienes», copias empatadas de Apple Music desplegadas en subfilas, «No se puede medir» cuando Music cerrado no pudo localizar la copia, Music cerrado que ya no se abre para carátulas ni ubicaciones y una copia sin pérdida frente a una con pérdida de banda completa que miden igual en «Misma calidad»; fila de Tracks atenuada cuando falta su archivo en vez del aviso que los contaba, «Rejilla mal» sin error en ese caso y pistas de rekordbox renombradas, con `FileNameL` desfasado, que vuelven a encontrarse; «Marcar las pistas nuevas con mi flujo» en Ajustes › Cues, apagado de serie, que marca lo que una conversión da de alta y lo deja en «Para revisar»; género o agrupación tecleado con varias pistas que se añade a todas sin pulsar Intro; búsqueda que conserva las letras de cualquier alfabeto; playlist vacía con nombre de rayas dibujada como separador; anillos del estado vacío que se paran, lista repintada como mucho cada 500 ms en el barrido, poda de la caché por tramos y disco de arranque leído una vez por lectura de Traktor; revisado el 5 de diciembre con lo que entró después: «Para revisar» que se oculta con «Mostrar Para revisar» en Ajustes › Cues o con el clic derecho, con «Deshacer», sin perder sus pistas y sin leer «Todas las pistas» para ella mientras está oculta; conversión junto a la copia que tenían los programas medida contra ella, que dice «El fichero nuevo cuadra con el viejo» o cuántos ms antes o después empieza el audio nuevo, o que no pudo comparar, sin mover ningún cue; «Suenan parecido» que pone primero, entre las más cercanas, las del tipo contrario, bases para una cantada y cantadas para una base, con una sonda de voz sobre la huella, y deja en orden de sonido una colección pequeña; «Actualizar» en su sitio sobre una fila suelta que lista un programa de DJ que conserva su profundidad y su frecuencia para no perder su análisis. Antes, el 2 de diciembre, v1.47.0: rejilla movida a mano en el editor de cues maximizado, arrastrándola con ⌥ o con «Arrastrar la rejilla», con «Imán al golpe», lupa sobre el bombo, Escape que cancela, botones de mover que repiten mientras se pulsan con un solo deshacer y doble clic que lleva al bombo la línea más cercana; primer tiempo de cada compás en rojo sobre la onda y el resto como marcas cortas, con menos líneas en el zoom lejano; dos dedos en el trackpad que mueven el cabezal por la onda; propuestas de Auto marcar que llegan solas al abrir a pantalla completa una pista sin cues, con «Sugerir marcas al abrir una pista sin cues» en Ajustes › Cues, que no vuelven tras aceptarlas, quitarlas o guardar en esa sesión, y «Ajustar también la rejilla» en su barra; ⌘S que guarda los cues; bloque «Frases» en Ajustes › Cues con «Mostrar bajo los cues» y «Poner en el comentario al guardar los cues», que pone el recuento en el comentario del formulario; flujo de serie «Mix in 64 ×3»; AIFF servido como WAV por rangos, sin convertirlo entero, clic en la onda del reproductor que mueve una pista parada, teclas multimedia que pasan por el Play/Pausa del reproductor y pista que falla que se recarga una vez y luego se para; «Eliminar» en la pestaña de Apple Music, que pregunta, saca la pista de Music, de Traktor y VirtualDJ y de las playlists de rekordbox y Engine DJ y manda el archivo a la papelera; menús «Catálogos», con recuento por catálogo y ⌥ clic, y de formatos en la columna de resultados, que escriben los ajustes de búsqueda, y catálogos propios del auto-emparejado; carpetas como submenús en «Añadir a playlist»; «¿Agrupas tu música?» en el asistente; playlists de rekordbox de Cloud Library Sync (`Attribute = -128`) listadas como normales; biblioteca de Apple Music movida que ya no da sus pistas por perdidas. v1.46.0: dos botones según si un programa usa la pista; una pista que usa un programa de DJ o Apple Music no tiene destino, «Actualizar» la reescribe en su sitio con su nombre y sin que los ajustes de profundidad y frecuencia recodifiquen su audio, y «Convertir» a otro formato la escribe en su propia carpeta, los programas la siguen con sus playlists y sus cues y el fichero anterior se retira cuando nada lo usa; Surco lo sabe leyendo las bibliotecas en disco aunque la fila llegue suelta; un archivo que no usa ningún programa va al destino elegido también en su formato, con la carpeta de salida copiado allí con el patrón de nombre y el original intacto, salvo si ya está dentro de esa carpeta; pasar a MP3 un original sin pérdida de la biblioteca pregunta antes con «Qué se guarda» en «Nunca»; botón de una sola palabra, «Convertir», «Actualizar», «Añadir» o «Sustituir», con un punto de aviso en «Sustituir» cuando la copia de la biblioteca es mejor; «Mover a la papelera» y «Limpiar el archivo anterior» que dejan un fichero que usa un programa de DJ o Apple Music y dicen por qué; playlists de una pista de rekordbox o Traktor convertida que se releen cuando se escribe la biblioteca; flecha por campo que devuelve lo que sustituyó un lanzamiento; «Pegar tracklist…» que lista las líneas que faltan, atenuadas, y deja buscarlas en la colección; exportar a USB que antes escribe lo que Surco tenía en cola para el programa, o se niega, y sin el aviso del CDJ-2000 para FLAC y hi-res; normalización cuyo limitador ya no retrasa el audio 5 ms bajo los cues; origen de 20 bits escrito en WAV y AIFF a 24 bits; álbum retirado de Deezer dado por perdido. v1.45.0: el campo Playlists del editor actúa sobre la copia que ya tiene un programa de DJ, mete la copia en playlists o la saca al momento, con Deshacer que la devuelve a su sitio, Traktor bloqueado hasta confirmar su colección y las playlists que el programa no puede quitar marcadas con dónde quitarlas; campos vacíos rellenados con la copia de la misma grabación en Apple Music o en un programa de DJ, y con otra versión solo la agrupación, la carátula y sus playlists, con la carátula elegida a mano por encima; «Actualizar» y «Sustituir» en el menú del botón de convertir sobre esa copia, Actualizar que reescribe sus etiquetas en su sitio sin tocar su audio y elegir en el menú que solo cambia lo que hace el botón; pistas de un programa de DJ que se abren en su propio formato, como las de Apple Music; cues de Traktor que ya no se mueven al guardar una pista sobre sí misma o renombrada; conversión junto a una copia que ya tenía un programa de DJ que entra en «Para revisar», tenga cues o no; editor de cues que recoge el análisis de rekordbox en cuanto termina, sin reiniciar; Discogs que prueba el álbum de la etiqueta cuando fallan las búsquedas por artista y título; avisos de la cola de un programa de DJ con una fila por motivo, que se van solos; menús que se recorren con las flechas, Inicio y Fin, y Tab que los cierra y sigue; muro de códec poco profundo sobre un suelo plano por debajo de 18,5 kHz calificado como con pérdidas; dos copias del mismo master con un hueco de silencio contadas como la misma grabación, «Son el mismo» para dos copias del mismo master que nada separa y «Misma calidad» cuando no consta que lo sean. v1.44.0: «Guardar y siguiente» en el botón partido de guardar cues, recordado, y guardar sin cerrar el editor; Aceptar las propuestas sin guardar; la pista que suena en la reproducción en curso de macOS con las teclas multimedia; playlists cuyos archivos no están en el disco, que lo dicen y cuentan cuántos faltan. v1.43.0: sección «En tu biblioteca» del editor, que encuentra la pista de Tracks en cada programa de DJ activo y en Apple Music y dice de cada copia si es la misma, mejor, peor, otra versión o no se encuentra, y se abre para comparar espectros; «Guardar N comentarios» que escribe el recuento de frases también en el archivo, con «Archivo y rekordbox» o «Solo en rekordbox» y «Delante del comentario» o «Sustituir el comentario», progreso en el botón y cancelar con un clic; editor de varias pistas con los campos del lanzamiento editables, los de cada pista en su sitio de solo lectura, pegar metadatos, puntuar todas, numerar en orden de lista, los valores distintos escritos en el campo y el mismo botón partido de formato y destino que con una; conversión que conserva las etiquetas que Surco no gestiona con todos sus valores, los nombres de orden y los átomos de M4A, y deja fuera las cifras de sonoridad de otro audio; ⌘Z y ⇧⌘Z para lo tecleado en un campo; Comentario en varias líneas; «Restaurar las etiquetas de antes» y «Copiar ruta del archivo» en «Más»; auto-emparejado que deja en paz las pistas editadas a mano; páginas de sello de Bandcamp que ya no ponen el sello de artista y coincidencias retenidas si el artista contradice al del archivo; Apple Music que busca también en las tiendas del Reino Unido y Estados Unidos, también en Windows; cada fuente con su búsqueda; números también en Tracks; ⌘+ que agranda la ventana y se para en el mayor zoom que cabe; pistas sustituidas por un fichero mejor («Actualizar»): Traktor, también con solo «Actualizar y añadir», y Serato, con sus cues y su rejilla y el aviso de que pierde las estrellas, siguen al fichero nuevo como ya hacían rekordbox, Engine DJ y VirtualDJ; Surco mide cuánto se movió el audio y, si la medida es fiable, mueve los cues en los cinco programas, y si no, los deja como estaban y hace que rekordbox, Engine DJ y VirtualDJ analicen la pista otra vez; nodo «Para revisar» en la pestaña de cada programa, con «Revisada» y la pastilla del editor; nombres de cues de Traktor que se conservan al moverlos; antes, el 21 de noviembre, v1.42.0: «Guardar N comentarios en rekordbox» tras «Poner frases en los comentarios», que escribe solo el recuento en la columna Comentarios de rekordbox, delante de lo que ya tiene, sin tocar archivos ni otros campos; progreso de la conversión como la onda de la fila que se llena y progreso del lote dentro del botón de cancelar; archivo sin etiquetas buscado por la carpeta «Artista - Álbum» y sin la cara del vinilo del nombre; lo añadido entra seleccionado y quita la búsqueda que lo escondía, y abrir otra playlist limpia la búsqueda; «Explicaciones en línea» que también esconde las de Ajustes; antes, el 20 de noviembre, v1.41.0: vista previa del flujo de cues sobre cualquier pista de la colección de cualquier programa activo, con o sin marcas, colgada de los puntos de Auto marcar cuando no tiene, que dice qué hot cues añade y cuáles quita y enseña con «Ahora» los que tiene la pista; flujo hecho desde los cues de una sola pista con «Desde «título»»; condiciones propias y combinables en cada cuadro de color de una regla, con secciones y sin otro cue N compases antes o después; reglas que se reordenan arrastrando su número o con Alt y las flechas; frases de rekordbox de vuelta bajo la onda del editor de cues; sesión automática que cuenta la fecha de alta de los cinco programas y las escuchas de rekordbox y Traktor, y «Reabrir la última sesión»; «Pegar tracklist…» que encuentra las pistas de Engine DJ, «Copiar las que faltan» y playlist nueva desde tracklist creada con sus pistas en una escritura; orden por «Sonoridad», filtros «Bits rellenados», «Posible reescalado» y los de Auto marcar a los que lleva su recuento, y «Rellenar BPM y tonalidad»; canal sin señal nombrado en el balance; borrar en un disco sin papelera sin preguntar, con «Deshacer» desde Copias; carátulas de baja resolución sustituidas también en el barrido; pista ya en el formato editada en su sitio otra vez, patrón de nombre que renombra el original con «Editar el original» y «Igual que el origen» que se queda; Ctrl+Shift+B para la barra lateral fuera de macOS; texto de hi-res que solo dice lo medido; antes, el 19 de noviembre, v1.40.0: orden de la lista por álbum y por fecha de alta, fichas `{currentYear}` y `{currentMonth}` en el nombre de archivo, barra de la lista en una fila con «Crear playlist» y el plegado de las sugerencias de Matching como iconos, el botón de convertir que dice «Añadir» cuando la pista entra en Apple Music y «Actualizar» cuando solo cambian etiquetas, y el número de cada pista sobre su carátula en una playlist vista en su orden, con «Mostrar números» en el menú de vista; antes, el 18 de noviembre, v1.39.0: avisos apilados abajo a la izquierda, junto a la barra de fuentes, que se despliegan bajo el puntero; «Guardado» junto al botón de guardar cues; «Hacer matching» con tres o más pistas seleccionadas, que las guarda como un bloque encabezado por la primera en pantalla; buscador de Matching siempre a la vista en el editor, sin «Añadir»; «Frases» en una línea con un icono que las pone en el comentario; la lista se desplaza al arrastrar una fila hasta su borde; antes, el 17 de noviembre, v1.38.0: selector de formato de un clic y menú de destino en el pie del lote, sin la frase de resumen; botón «Actualizar N seleccionadas» cuando el lote solo reescribe etiquetas sobre el original; ajuste «Vaciar la lista al terminar un lote»; lo que se añade a la lista entra seleccionado; géneros aplicados siempre a la vista; una selección ya convertida y editada recupera el botón; Traktor sin bloqueos con bibliotecas grandes; antes, el 16 de noviembre, v1.37.0: quitar filas de la lista y rellenar desde el nombre del archivo sin preguntar, con «Deshacer» en el aviso que junta varias quitadas seguidas; «Mover a la Papelera» sin preguntar cuando todos los ficheros tienen papelera; avisos de sobrescribir y de recodificar que se silencian con «No volver a preguntar» y vuelven desde Ajustes › Avanzado; motivo del fallo de una fila en su idioma; zoom con pellizco o ⌘ y rueda en «Recorte de silencio»; avisos arriba a la derecha que se cierran deslizando dos dedos; carpetas importadas en orden natural y aviso de carpeta sin audio; renombrar y borrar listas inteligentes de rekordbox; antes, el 15 de noviembre, v1.36.0: Matching en bloques, cada uno una pista y las que se guardaron tras ella en ese orden, con «Invertir orden», «Quitar del bloque» y «Fusionar bloques» en el menú de la fila, búsqueda por bloques enteros; editor de cues que mantiene su forma mientras carga; antes, el 14 de noviembre, v1.35.0: Matching de rekordbox leído, escrito y en cadenas, también en Traktor, Engine DJ, Serato y VirtualDJ con parejas que guarda Surco, parejas sugeridas de lo pinchado seguido, sesión que encadena las parejas y avisa si no puede alternar bases y vocales; listas inteligentes de rekordbox leídas, de solo lectura y exportables a USB; frases de 32 golpes entre CALLs en el comentario; botón de formato dentro del campo Título y sin puntuación suelta de un campo vacío; «Rejilla mal» medido sobre la rejilla del propio programa; catalán e italiano; antes, el 12 de noviembre, con un programa de DJ abierto Surco pregunta «Cerrar <programa> y aplicar» o «Aplicar al cerrarlo» antes de dejar el cambio esperando en la cola; v1.34.0: VirtualDJ como quinto programa de DJ, en beta, con su pestaña, listas editables, cues, conversión que lo sigue, USB y Copias, en macOS y, sin probar en un Windows real, también en Windows, y la tabla por programa de `/funciones`; título, artista, álbum y género que llegan a Serato al actualizar una pista en su sitio; menú de clic derecho en la onda ampliada y en cada cue del editor; botón de convertir que solo nombra la acción con el destino en una línea aparte; densidad «Compacta»; ocultar la barra lateral, los nombres de las fuentes y las ondas de la lista; playlists de cualquier fuente en la paleta; biblioteca de DJ que se abre en «Añadidas recientemente»; antes, el 11 de noviembre, v1.33.0, bloque «Rejilla» en el panel de Cues con varias pistas que ajusta solo las que tienen la rejilla fuera de los golpes, mueve con ella los cues y CALL sin guardar hasta «Guardar» y aparta con su motivo las que el ajuste descolocaría, con «Deshacer el ajuste»; «Rejilla mal» con el mismo criterio de corrida y deriva, medido en la ventana, que ve corridas grandes que antes se escapaban; «Ajustar rejilla» en la cabecera del editor de cues pequeño, antes de «Auto marcar»; convertir pistas de rekordbox y Traktor con el programa abierto, con los cambios en cola sin preguntar; montar una sesión con rekordbox, Traktor, Serato o Engine DJ abierto, esperando en la cola; crear playlists, añadir pistas y borrar playlists en Engine DJ; tonalidad en cada fila en la notación elegida, ahora Alfanumérica o Clásica, y lectura de grafías como Abm, Gbmin o Ab Major; sesiones que se ven como cualquier playlist, sin línea de motivos, candados ni «Cambiar», con «Rehacer» que solo conserva la pista de arranque y bases y vocales que se alternan antes que el tono; diálogo «Enviar comentarios»; «Comentario» editable con varias pistas; antes v1.32.0, sesión automática que sortea sus pistas en vez de tomar siempre la mejor, aprende de las Mezcladas el margen de tempo y el peso del tono, sube poco a poco de tempo, da su parte del set a las playlists de apertura, cierre y fijas, abre siempre con un vocal, no aprende de las sesiones que escribió Surco y no repite un tema en dos ficheros, «Sesión desde esta pista…» y candados que «Rehacer» respeta, grupos Bases y Vocales, quitar una pista de una playlist abierta la quita siempre de la playlist; antes v1.31.0, «Sesión automática…» que monta una playlist en rekordbox, Traktor o Serato con papeles por playlist, combos de las Mezcladas, gusto, Camelot y pistas nuevas, con el porqué de cada pista y «Cambiar»; «Clavar» la rejilla y seis comprobaciones bajo la onda de toda la pista, Auto que ya no salta medio golpe al contratiempo, onda ampliada de los cues medida del audio a 1000 niveles por segundo, Play al instante; antes v1.30.0, Auto marcar que aprende solo del DJ sin botón de aprender y con las ediciones de cues compartidas entre Macs por la carpeta de ajustes, rejilla que Surco deja bloqueada en rekordbox, Traktor y Engine DJ y que se puede corregir y guardar encima aunque esté bloqueada, cues que acompañan a la rejilla al cambiarla, asistente de primer arranque que pregunta si es el primer Mac y trae los ajustes sincronizados, restaurar una copia que conserva las rutas de este Mac que no existen en la copia; antes v1.29.0, playlists y carpetas que se mueven arrastrándolas en el árbol de rekordbox, Traktor y Serato, árbol que pinta crear, renombrar, borrar y mover antes de que el programa escriba, aviso con «Deshacer» tras Buscar y reemplazar, rellenar toda la lista y los botones de Tag, revisión del tracklist con una casilla por fila y filtros por nivel, lectura de tracklists de YouTube escritos a mano, Ajustes en diez filas, botón de ayuda en la barra de herramientas, acciones de archivo de la cabecera de metadatos en «Más acciones»; antes v1.28.0, «Pegar tracklist…» sobre una playlist de rekordbox, Traktor o Serato y «Nueva playlist desde tracklist…» sobre una carpeta, con revisión por niveles antes de escribir; en las pestañas de los programas de DJ «Convertir» solo convierte lo seleccionado, ⌘⏎ convierte la selección, el botón y el plan del editor dicen qué se queda fuera; antes v1.27.0, menú de filtros por secciones con búsqueda y filtros puestos bajo la barra, filtros «Escucha», «Selección» y «Estrellas» y orden por estrellas, filtro «Mejor que Music», «Rejilla mal» y «Mejor que Music» medidos con el análisis y con anillo de progreso, sesión reabierta con filtros, orden, búsqueda, selección, escuchadas y posición, barrido en dos fases a un hilo que solo se frena con un programa de DJ abierto; antes v1.26.0, pestaña «Programas de DJ» en Ajustes y pregunta por el programa al empezar, condiciones «hasta la marca anterior» y «si no viene otro cue en los siguientes» en los flujos, vista previa del flujo sobre la pista seleccionada con cues que se quedan fuera, flujo aprendido desde el +, Auto marcar a más de 32 compases entre propuestas, copiar y pegar metadatos y Mostrar en Finder desde la cabecera, pistas fuera de «Convertir todas» por campo obligatorio, análisis que solo se pausa con un programa de DJ abierto; antes v1.25.0, campo «Calidad» con el veredicto del análisis, autocomprobación de las playlists de rekordbox, Traktor y Engine DJ, búsqueda solo de lo seleccionado fuera de la pestaña de ficheros y columna de resultados plegable, recuentos de los filtros combinados, la playlist abierta se analiza primero; antes v1.24.0, USB de Pioneer desde Serato y Traktor, crates de Serato editables, ajuste «Biblioteca de Serato» con Actualizar y Actualizar y añadir, crates de Serato elegidos en el editor, «Auto» de la rejilla que lleva los cues al golpe, Auto marcar en pistas que rekordbox no ha analizado; antes v1.23.0, cues de Serato escritos en el fichero con Serato cerrado, editor y flujos de cues en Serato, cues de Serato conservados al convertir, rejilla de Serato leída, Music relee una pista reescrita en su sitio, original renombrado que se queda si otro programa lo usa, título, artista, álbum y género cambiados al convertir que llegan a Traktor y Engine DJ, cambios de biblioteca que sobreviven a una recarga; antes v1.22.0, ajuste de la rejilla en el editor de cues maximizado con guardado en rekordbox, Traktor y Engine DJ, filtro «Rejilla mal», cues fuera del golpe señalados y «Al golpe», pestaña de Serato de solo lectura, MP3 de iTunes a tiempo en Traktor; antes v1.21.0, filtro «Cues fuera de la rejilla» en rekordbox, Traktor y Engine DJ con su tolerancia en Ajustes › Cues; antes v1.20.0, espectros de las dos copias en la comparación con la biblioteca, editor de cues sin vista previa en reposo, barra de propuestas de Auto marcar, un solo Guardar en el editor plegado, reproductor que se cierra al cambiar de pestaña; antes v1.19.0, filtro Incompletas en la revisión, valores de un campo mezclado, deshacer «Borrar metadatos», 32 bits a 24 bajo «Corregido», fechas y auto-match recordados; antes filtro Daños en «Revisar metadatos de la lista…»; antes v1.18.0, autocomprobación tras convertir, sustituir al cambiar de formato, pantalla Copias, carpeta Artista/Álbum en Music, grouping y totales; antes v1.17.0, elección por programa de DJ, cola de Engine DJ abierto, búsqueda en Ajustes, deshacer y rehacer, «Antes:» por campo, archivos dañados, orden por BPM/tonalidad/año/calidad). Levantado por primera vez el
 2026-07-30 y revisado contra el código el 2026-09-02, cuando cinco releases lo
 habían dejado atrás: daba por perdidos cues que hoy se conservan y publicaba
 umbrales del espectro que el código había recalibrado.
@@ -738,6 +738,16 @@ sospechas dicen «posibles agudos regenerados». Con «Explicaciones en línea»
 apagado queda una línea por hallazgo: se ocultan la línea tranquilizadora del caso
 sano y las líneas didácticas de los bits (`QualitySection.tsx:241-243`, `:400-415`).
 El informe PNG usa las mismas líneas que la sección.
+
+**Una línea de datos cortos** (v1.54.0). Bajo el espectrograma, lo medido se lee en una sola línea
+de datos cortos con la marca de las filas de loudness (punto tranquilo, triángulo ámbar o cuadrado
+rojo): el códec («Sin corte de códec», «Corte de códec en ~16 kHz», «Posibles agudos regenerados»,
+«Agudos planos, no concluyente», «Por debajo de ~20 kHz»), la frecuencia («96 kHz reales»,
+«Probablemente reescalado», «Alta resolución sin verificar») y los bits («24 bits reales», «16 bits
+rellenados», «24 bits sin verificar»). Cada dato lleva en su tooltip y para el lector de pantalla la
+frase entera que lo prueba, y sale en las mismas condiciones que la frase: los hallazgos siempre, lo
+tranquilizador solo con «Explicaciones en línea» (`facts`, `CODEC_FACT`, `RESOLUTION_FACT`,
+`QualitySection.tsx`; `editor.qualityFact*`; `4505dd1ff`). No cambia ningún veredicto.
 
 **Archivo dañado** (nuevo en v1.17.0). Si el fichero deja de decodificarse antes de su
 duración declarada, el análisis lo marca dañado en vez de graduarlo como sano
@@ -1730,15 +1740,17 @@ pistas). Una lista cuyas reglas no se entienden no se muestra, en vez de mostrar
 (`count === null`, `rekordboxPlaylists.ts:95`).
 
 **Listas inteligentes de Engine DJ**. Engine las guarda aparte de sus playlists, en la tabla
-`Smartlist`, y Surco las enseña en el árbol detrás de las playlists de su carpeta y en el orden
-de Engine (`smartListsByParent`, `enginePlaylists.ts:124`). Como en rekordbox, solo hay reglas,
+`Smartlist`, y Surco las enseña en el árbol donde Engine las pone, entre o detrás de las
+playlists de su carpeta y en su orden (`smartListsByParent`, `enginePlaylists.ts:124`; `90c22357c`).
+Un grupo con solo listas inteligentes se ve como carpeta, como en Engine (`1f86c345b`). Como en rekordbox, solo hay reglas,
 y Surco las traduce a una consulta sobre la colección (`engineSmartListContent`,
 `engineSmartList.ts:118`). Lee los 14 campos de Engine (álbum, artista, comentario, género,
 sello, título, tipo de fichero, BPM, año, duración, estrellas, fecha de alta, tonalidad y
 rejilla) y las abre con la pista más nueva primero (`readSmartRows`, `enginePlaylists.ts:358`).
-Son de solo lectura, sin renombrar, borrar, arrastrar, soltar ni pegar; su menú solo copia el
-tracklist (`smartEditable`, `SourceTree.tsx:476`), y el proceso principal rechaza cualquier
-cambio dirigido a una (`touchesSmartList`, `engineEdits.ts:213`). Se exportan a un USB con las
+Hasta v1.53 eran de solo lectura. Desde v1.54.0 se renombran, se mueven en el árbol y se borran
+como Engine (ver «Playlists de Engine DJ» en §11); siguen sin admitir añadir, quitar, reordenar ni
+pegar pistas, porque las llenan sus reglas, y el proceso principal rechaza esos cambios
+(`touchesSmartList`, `engineEdits.ts`). Se exportan a un USB con las
 pistas que cumplen las reglas (`engineUsbSource.ts:56`). Una lista con la regla de Stems sale
 en el árbol pero se abre vacía, porque solo Engine sabe qué pistas tienen stems, y lo dice en
 una línea (`sources.engineStems`, `openNeedsStems`, `App.tsx:3139`). Una lista con cualquier
@@ -1750,7 +1762,8 @@ muestras de color, o la marca de «no analizada». Las pistas sin fichero en el 
 cuentan en un aviso (`sources.missing*`).
 
 **Añadidas recientemente** (nuevo en v1.10.0). Va con un reloj, en Apple Music la primera del
-árbol y en los programas de DJ, desde v1.53.0, detrás de «Todas las pistas» y de «Para revisar»
+árbol y en los programas de DJ, desde v1.54.0, detrás de «Todas las pistas» y delante de «Para
+revisar» y Matching (`0ea38a535`; en v1.53.0 iba detrás de «Para revisar»)
 (`shownTree`, `useSourceBrowser.ts:301-335`), y
 lista las pistas que entraron en la colección en los últimos 30 días, de la más nueva a la
 más antigua (`StockDate`, `RECENT`, `rekordboxPlaylists.ts:171`, `:194`). Es de solo lectura: no se
@@ -2612,7 +2625,12 @@ en la copia elegida aunque una edición renumere las filas (`repeats: true`,
 `lib/sourcePrograms.ts:113`, `:139`, `:204`; `b6b517647`, `4a044d596`, `dec371887`). Añadir a mano
 (soltar, «Añadir a playlist», pegar un tracklist) pide la repetición; las escrituras automáticas
 (convertir, una sesión, la cola aplicada otra vez) no, así que repetirlas no duplica nada (`repeats`
-en `add` y `create`, `shared/types.ts:1335-1339`). El recuento del árbol y el de la cabecera de la
+en `add` y `create`, `shared/types.ts:1335-1339`). Desde v1.54.0, al soltar pistas o con «Añadir a
+playlist», si la playlist ya tiene alguna Surco pregunta antes, como rekordbox: «N pistas ya están en
+“…”», con «Saltar repetidas» (por defecto, con Intro), que añade solo las que no tenía, y «Añadir
+igualmente». Pegar un tracklist solo pregunta por las que ya estaban en la playlist, no por las que
+el propio set repite (`confirm.repeats*`, `App.tsx:5985`; `alreadyIn`, `lib/playlistEdits.ts`;
+`1b4d24964`, `0122247b7`). El recuento del árbol y el de la cabecera de la
 lista cuentan filas, como rekordbox (`60d5130a7`, `42e6b6351`). En cualquier otra lista, Tracks
 incluida, una pista sale una sola vez. **Engine DJ y Serato no admiten repetidas**, porque Engine DJ guarda
 las filas de una playlist por pista y un crate de Serato lista cada archivo una vez, así que ningún
@@ -2659,21 +2677,31 @@ con ese nombre, sin distinguir mayúsculas, o si se suelta dentro de sí mismo
 (`seratoNameTaken`, `seratoCrateEdits.ts:73`; `:357`). Si el crate movido estaba abierto, se
 reabre bajo su nombre nuevo cuando Serato ya lo ha escrito (`movedCrateId`,
 `playlistEdits.ts:141`). Si Surco mismo quita o mueve la playlist que estaba abierta, la lista no
-avisa de que «ya no está» (`ownRemovals.ts`). Engine DJ no lo ofrece, porque Surco no mueve
-sus playlists.
+avisa de que «ya no está» (`ownRemovals.ts`). Desde v1.54.0 Engine DJ también mueve playlists,
+carpetas y listas inteligentes (ver «Playlists de Engine DJ»).
 
 **Playlists de Engine DJ** (nuevo en v1.33.0). En la pestaña de Engine DJ se crean playlists,
-se les añaden pistas (soltándolas o desde el menú de la pista) y se borran, y solo eso: no hay
-carpetas nuevas, renombrar, mover, quitar una pista, reordenar ni separadores, y el árbol solo
-ofrece lo que el escritor sabe hacer (`kinds`, `folders: false`, `lib/sourcePrograms.ts:142`;
-`editCan`, `App.tsx`). Se escribe en la base de Engine por su cola, la misma de los cues y las
+se les añaden pistas (soltándolas o desde el menú de la pista) y se borran. Desde v1.54.0 también
+se renombran y se mueven en el árbol playlists, carpetas y listas inteligentes, se borran listas
+inteligentes (y las que cuelgan de una carpeta borrada), se quitan pistas de una playlist y se
+reordenan, también con «Renumerar», y tras añadir pistas sale «Deshacer» (`kinds`,
+`lib/sourcePrograms.ts:149-158`; `engineEdits.ts`; `2aae2b8a6`, `6b2b9739c`, `de6eb3d2e`,
+`d8fbb8cd1`; diseño en `docs/superpowers/specs/2026-12-18-engine-editar-todo-design.md`). Cada
+operación escribe lo que Engine 5.3 escribe al hacerla él, medido en una biblioteca de prueba, y
+solo con el esquema medido (`schemaVersionMajor` 3 o más; con otro, main la rechaza como solo
+lectura). Siguen sin existir crear carpetas (Engine no tiene esa operación; una carpeta es una
+playlist que contiene otras), separadores, la misma pista dos veces y editar las reglas de una lista
+inteligente, que no admite añadir, quitar ni reordenar porque la llenan sus reglas. Se rechazan el
+punto y coma en los nombres, mover una lista dentro de sí misma y una edición que contaría dos veces
+una pista en una carpeta. Probado en Engine DJ 5.3 real el 18/12 con la biblioteca de prueba
+restaurada idéntica después (`folders: false`, `editCan`, `App.tsx`). Se escribe en la base de Engine por su cola, la misma de los cues y las
 altas (`applyEngineEdit`, `engineEdits.ts:199`; `engineEdit`, `enginePlaylistEditIpc.ts:10`).
 Una pista que no está en la biblioteca de Engine no se da de alta: se cuenta y se avisa
 (`notInCollection`, `engineEdits.ts:52`). Con Engine DJ abierto, una edición del árbol o una
 sesión esperan en la cola sin preguntar, con el aviso y su «Cerrar ahora» (v1.48.0; antes pedía
 cerrarlo una vez) (`createAskToApply`, `djProcesses.ts:185-197`; `applyEditOps`,
-`enginePlaylistEditIpc.ts`). Solo hay tests contra copias de la base
-(`engineEdits.test.ts`); no está probado en un Engine DJ real.
+`enginePlaylistEditIpc.ts`). Crear, añadir y borrar playlists solo tienen tests contra copias de la
+base (`engineEdits.test.ts`); las operaciones de v1.54.0 se probaron además en Engine DJ 5.3.
 
 **Pegar un tracklist** (nuevo en v1.28.0). En el menú de una playlist de rekordbox, Traktor,
 Serato, VirtualDJ y, desde v1.41.0, Engine DJ, «Pegar tracklist…» abre un modal de dos pasos (`PasteTracklistModal.tsx`): se pega
@@ -2801,6 +2829,45 @@ también `masterPlaylists6.xml`. Un fallo se deshace con el rollback de SQLite; 
 solo se repone desde la copia si su estado es desconocido (`rekordboxPlaylistWrite.ts:67-75`,
 `:109-114`). Si ni eso es posible, el aviso dice cómo reponer la copia a mano
 (`sources.edit.refused.writeUnknown`).
+
+### Llevar a otro programa
+
+Nuevo en v1.54.0. Lleva pistas y playlists de rekordbox, Traktor, Engine DJ, Serato o VirtualDJ a
+cualquier otro de ellos. Se abre con clic derecho › «Llevar a ›» en una playlist, una carpeta o la
+colección del árbol, o en varias pistas de la lista; el submenú solo ofrece los programas que la
+barra lateral enseña, nunca el de origen (`ab20bc700`, `dcb683f16`; `TransferModal.tsx`; diseño en
+`docs/superpowers/specs/2026-12-16-llevar-a-otro-programa-design.md`). El modal enseña el árbol con
+casillas y el plan: cuántas pistas ya están en el destino (sus cues se sustituyen), cuántas son
+nuevas, qué playlists se crean y los avisos plegados (`shared/transferPlan.ts`; `transfer.*`).
+
+**Qué viaja.** Cada pista viaja una vez, con sus cues y, en rekordbox, Traktor y Engine DJ, con su
+rejilla, la del origen, que sustituye a la del destino; Serato y VirtualDJ no reciben rejilla. Una
+pista que el destino no tiene se da de alta (en Engine DJ recibe sus cues cuando se lleva otra vez
+después de que Engine la analice). Las playlists solo viajan si se eligen, rehechas con sus carpetas
+y en su orden, y una playlist con el mismo nombre en el destino se sustituye; las filas repetidas
+viajan donde el destino las admite y se avisa en Serato y Engine DJ (`0b3de2b45`, `78349dcd2`).
+Las listas inteligentes, el historial, las etiquetas, las estrellas y el color de pista no viajan.
+Los CALL solo existen en rekordbox, y en otros destinos se quedan fuera con aviso (a rekordbox van
+como mucho diez, `83596662a`); Traktor recibe 7 hot cues porque su pad 1 es la rejilla, y lo que no
+cabe se avisa. Los cues se colocan con el desfase de cada programa medido por formato
+(`53f78bdfb`, `c916981eb`, `12aa2ffd3`); una pista en un formato cuyo reloj no está medido en el
+destino (MP3 sin etiqueta de LAME o de otro codificador, VBR, ALAC, M4A sin el priming medido)
+viaja sin cues y se cuenta (`36fda2175`, `2585c2f1d`, `d03e186d5`).
+
+**Discos.** Pistas en un NAS, en un disco externo o en el disco del sistema: Surco pregunta a cada
+disco una vez y con un límite fuera del hilo principal, y las pistas de un disco que no responde, de
+uno donde no puede escribir o que el destino aún no conoce quedan fuera con su motivo
+(`0ea14a821`, `d86924575`, `52c3735df`). En Windows Serato no es destino y las rutas de red se
+rechazan en Serato y VirtualDJ (`f9064c8a4`, `f3ea248ce`).
+
+**Escritura y vuelta atrás.** Se escribe por la cola de cada programa, con su copia de seguridad
+antes, en dos pasadas y por tandas para no congelar Surco (rekordbox por tandas de unas 300 pistas,
+medido con 8.000; `c52e4305b`, `ecb0cec3b`). Con el destino abierto espera a que se cierre y «En
+segundo plano» deja la píldora de la cola. «Deshacer» del resultado deja el destino como estaba con
+la copia de su primera escritura, y «Cancelar» lo para mientras nada se ha escrito (`4be923430`,
+`2da97eefa`). Probado de verdad el 18/12 con 54 pistas de un NAS de rekordbox a Traktor, Engine DJ,
+VirtualDJ y Serato, con copias; Serato y VirtualDJ con un NAS dormido pueden tardar en responder,
+como en el resto de la app.
 
 ### Copiar tracklist
 
@@ -3195,6 +3262,17 @@ desplaza el cabezal y los saltos ese frame, 26 ms a 44,1 kHz (`rekordboxLeadMs`,
 en M4A, WAV, AIFF y MP3 de ffmpeg ya coincidían. Un MP3 sin cabecera sigue saltando con
 algo de error, porque Chromium no puede buscar en él con exactitud.
 
+**Más de 8 hot cues y guardados comprobados** (v1.54.0). Una pista con más de 8 hot cues del DJ
+(rekordbox rechazaba entero el guardado con «cues-too-many») guarda la rejilla y los cambios de
+Surco y conserva todos los hot cues del DJ; el límite solo frena los que añadiría Surco
+(`hotCuesFit`, `shared/cueRules.ts:453`; `5edca270f`), y Mi flujo conserva las letras del DJ
+pasada la H (`ca019e5bf`). El guardado del DJ en el editor ya no se da por hecho al encolarlo: espera
+a que el programa escriba y relee la pista, comparando solo lo que ese programa guarda; si no
+coincide, el borrador se queda sin guardar con «No se pudo guardar en …» (`saveTaken`,
+`lib/saveTaken.ts`; `fc653b1d6`, `bb9fda56d`). «Guardar N pistas» comprueba igual cada pista, cuatro a
+la vez, sigue ocupado hasta la última y avisa al abrir una que el programa rechazó, hasta que se
+guarda o se descarta (`b13d988cb`, `2355d1e4b`).
+
 ### Frases entre CALLs
 
 Nuevo en v1.35.0. Al pie de los cues del editor, «Frases» (hasta v1.38, «Frases entre CALLs»)
@@ -3378,45 +3456,40 @@ Cues y en ámbar fuera, con un clic que lleva allí el cabezal (`CueGridStrip.ts
 cabecera plegada lleva «Ajustar rejilla», hoy «Cuadrar», tras «Auto marcar» (`cues-fit-grid`,
 `CuesSection.tsx:2160-2175`). Hace lo mismo que «Auto». Los dos se llaman ahora «Cuadrar», en el
 editor plegado y a pantalla completa, y el lote «Cuadrar N pistas» (`editor.cues.grid.fit`,
-`editor.cues.gridBatch.adjust`). El resultado ya no es un punto en la esquina del botón. A su lado hay un hueco
-de 176 px reservado siempre, vacío en reposo, que dice con un icono y dos o tres palabras cuánto va
-fuera antes de pulsar, que está midiendo, que ya cuadra, cuánto la ha movido, que no mejora, los
-dos tempos, cuánto movería un cue, que pide tramos, que no hay golpes u otro audio; la frase entera
-va en el tooltip y en la descripción del botón, que se llama siempre «Cuadrar», y un aviso para
-lectores de pantalla la dice una vez por cada pulsación que da un resultado, haya medido o no, y
-nada al abrir la pista o volver a ella (`gridResultView`,
-`lib/gridResultView.ts`; `GridFitControl.tsx`). «Cuadrar» se ilumina solo cuando la lectura
-tomada al abrir la pista dice qué le pasa a la rejilla, y entonces el hueco lo dice: cuántos ms va
-fuera («18 ms fuera») u otro tempo («Otro tempo», sin cifras, porque la lectura solo sabe que el
-tempo es otro; la frase es la de la lista, «El BPM de la rejilla no encaja con el audio»). Ahí
-pulsarlo dice los dos tempos o cuánto movería un cue, o la cuadra. Antes también se iluminaba, con
-el hueco vacío, en pistas cuya lectura falló o no pudo medir, y al pulsarlo contestaba «Sin
-golpes»; ahora ahí se queda apagado y vacío. Tras una pulsación que dice que pulsar no hace nada en esa rejilla («No mejora», «Ya cuadra»,
-«Sin golpes», «Movería un cue», los dos tempos) el botón se apaga, y vuelve a iluminarse solo con
-otra rejilla. «Pide tramos» no lo apaga: dicho por Aceptar, la rejilla sigue como estaba y
-«Cuadrar» sí la parte. Con el botón apagado el hueco dice por qué, atenuado
-(«Se cambia en Serato», «Sin analizar», «Varios tempos», «Guarda o descarta», «Aún no se puede»,
-«Sin golpes»). Donde la línea no tiene sitio para los 176 px el hueco se queda en su icono, con el
-mismo color y la frase en el tooltip, y el botón deja su icono y se queda en su palabra: a pantalla
-completa por el ancho de la ventana, con palabras de 1.270 a 1.361 px y desde 1.530 px; «Ajuste
-fino» se pliega por debajo de 1.362 px (antes 1.295), donde la línea en japonés, sin el icono del
-botón, aún deja 14 px; plegado por el ancho de la cabecera, con palabras desde 734 px, y el hueco
-va el último del grupo (`DECK_LINE`, `SLOT_ROOM`). El botón no se enciende junto a «Ya cuadra». El resultado sigue tras
-guardar aunque rekordbox redondee los golpes al milisegundo (`storesTheSame`). Mientras corre
-el guardado que «Cuadrar» lanza, el hueco sigue con el aspecto de trabajo («Midiendo») y pone el
-visto solo cuando vuelve aceptado. Si el programa rechaza el guardado de la rejilla cuadrada, o
-falla, el hueco no dice «Cuadrada» con el visto: dice «Sin guardar» en aviso, con la frase de
-guardado fallido en el tooltip, y el lector de pantalla lo dice una vez. Lo mismo cuando la cola de
-la biblioteca se queda el guardado sin poder escribirlo (la colección de solo lectura, su copia
-fallida): hasta ahora el editor lo daba por guardado porque espera en la cola; ahora también sale
-el aviso de guardado fallido bajo el editor, y se quitan los dos en cuanto la cola escribe la pista
-o el DJ vuelve a guardar. Cuando «Auto marcar» cuadra la rejilla antes de colocar, el hueco dice
-«Cuadrada, a → b ms» con el visto, igual que tras una pulsación de «Cuadrar» que deja la rejilla
-sin guardar, sin dibujar debajo la rejilla de antes y sin que el botón ni el hueco cambien de
-tamaño. Lo que «Auto marcar» dice de su paso por la rejilla se va con el ⌘Z que quita los cues que
-colocó y vuelve con el rehacer. No cuadra una rejilla cuyo ajuste llevaría un cue antes del inicio de la pista (una
-rejilla movida a mano unos ms tarde deja su primera línea justo por debajo de 0): rekordbox no
-guarda un cue ahí, así que dice «Movería un cue» y la deja como estaba (`judgeFitted`). Cuando
+`editor.cues.gridBatch.adjust`). El resultado ya no es un punto en la esquina del botón: desde
+v1.54.0 el botón es siempre compacto, un icono y la palabra «Cuadrar», del mismo ancho en todos los
+estados, en el editor plegado y a pantalla completa, y el estado lo dice el icono por su forma y su
+color: las barras de la rejilla en reposo o cuando va fuera, barras que laten mientras mide, un
+visto verde si ya cuadra, un visto en acento si la ha cuadrado, un punto ámbar si el guardado no
+pasó, = atenuado si no mejora, ≠ ámbar si oye otro tempo, una flecha ámbar si movería un cue, un
+corte si pide tramos, un aro si no hay golpes, dos ondas si es otro audio y un candado con el botón
+apagado (`gridResultView`, `lib/gridResultView.ts`; `GridFitControl.tsx`; diseño en
+`docs/superpowers/specs/2026-12-18-cuadrar-compacto-design.md`). Nunca escribe el estado en
+palabras: la frase entera («Rejilla cuadrada. Iba a 18 ms de los golpes y ahora a 2 ms», «Cuadrarla
+no la mejora», «Surco oye N BPM y rekordbox dice M», el motivo de un botón apagado) va en el
+tooltip y en la descripción accesible del botón, que se llama siempre «Cuadrar», y un aviso para
+lectores de pantalla la dice una vez por cada pulsación que da un resultado, y nada al abrir la
+pista o volver a ella. Durante el desarrollo de v1.54.0, sin llegar a publicarse, el estado fue
+un hueco de 176 px con dos o tres palabras al lado del botón. «Cuadrar» se ilumina en acento solo
+cuando la lectura tomada al abrir la pista dice cuántos ms va fuera u otro tempo; en una pista cuya
+lectura falló o no pudo medir se queda apagado. Tras una pulsación que dice que pulsar no hace nada
+en esa rejilla (no mejora, ya cuadra, sin golpes, movería un cue, los dos tempos) el botón se apaga,
+y vuelve a iluminarse solo con otra rejilla; «pide tramos» no lo apaga. Con el botón apagado su
+palabra se atenúa y el tooltip dice por qué. «Ajuste fino» se pliega por debajo de 1.362 px de
+ventana (`DECK_LINE.fineFold`). El resultado sigue tras guardar aunque rekordbox redondee los
+golpes al milisegundo (`storesTheSame`). Mientras corre el guardado que «Cuadrar» lanza, el botón
+sigue con el aspecto de trabajo y no admite otra pulsación, y pone el visto solo cuando el guardado
+vuelve aceptado. Si el programa rechaza el guardado de la rejilla cuadrada, o falla, o la cola de la
+biblioteca se lo queda sin poder escribirlo (la colección de solo lectura, su copia fallida), el
+icono es el punto ámbar de «sin guardar» con la frase de guardado fallido en el tooltip, y también
+sale el aviso de guardado fallido bajo el editor; se quitan en cuanto la cola escribe la pista o el
+DJ vuelve a guardar. Cuando «Auto marcar» cuadra la rejilla antes de colocar, el botón da el mismo
+resultado que una pulsación de «Cuadrar», sin dibujar debajo la rejilla de antes, y lo que «Auto
+marcar» dice de su paso por la rejilla se va con el ⌘Z que quita los cues que colocó y vuelve con el
+rehacer. No cuadra una rejilla cuyo ajuste llevaría un cue antes del inicio de la pista: rekordbox
+no guarda un cue ahí, así que dice «Movería un cue» y la deja como estaba (`judgeFitted`); un cue
+que el ajuste llevaría menos de 5 ms antes del inicio se deja en 0:00 y la rejilla sí se cuadra
+(`a8a71f05e`). Cuando
 «Cuadrar» pone él mismo una rejilla en pantalla, cuadrada o partida en tramos, la onda ampliada,
 plegada y a pantalla completa, dibuja debajo la rejilla que tenía tal como se veía al pulsar, en
 discontinuo y atenuada y con la forma de la rejilla viva, con las muescas cortas en cada golpe y la
@@ -3425,18 +3498,13 @@ dibuja la línea vieja que cae a menos de medio píxel de su línea nueva, ni co
 solo una línea cada cuatro compases, ni con una línea de la rejilla en la mano. En la esquina de
 abajo a la derecha dice cuánto la movió («+46 ms»), lo que se movió la rejilla dentro del compás
 en el primer golpe, solo si sin tramos ese movimiento cambia menos de 1 ms del primer golpe al
-último. Antes pedía el mismo tempo exacto y la cifra no salía nunca, porque el ajuste deja el tempo
-con decimales: 130 contra 130,0017 en 6 minutos se separan 4,7 ms y no hay cifra, 130,0001 se
-separa 0,3 ms y sí. Con tramos o un tempo que se separa más no hay cifra, porque el movimiento
-cambia a lo largo de la pista y lo cuentan las líneas. Sigue igual tras el guardado y la relectura de
-rekordbox, se va y vuelve con lo que dice el hueco (deshacer, rehacer, mover la rejilla a mano,
+último. Con tramos o un tempo que se separa más no hay cifra, porque el movimiento cambia a lo
+largo de la pista y lo cuentan las líneas. Sigue igual tras el guardado y la relectura de
+rekordbox, se va y vuelve con el resultado del botón (deshacer, rehacer, mover la rejilla a mano,
 Descartar, otra pista) y no cuenta para colocar cues ni para coger líneas (`gridBefore`,
-`CueWaveDetail.tsx`; `gridMoveMs`). Con «Otro tempo» o «Movería un cue» no se dibuja nada, porque
-«Cuadrar» no ha puesto ninguna rejilla en pantalla y una propuesta no es una rejilla de antes; lo
-que Aceptar cuadra tampoco lo dibuja. Los avisos de «Para
-revisar» no repiten lo que ya dice el hueco: la línea del motivo se esconde donde el hueco lo dice
-en palabras y se quedan la pastilla y «Revisado»; en otro audio se esconde la pastilla y queda «Vuelve
-a analizarla en …» (`GridReviewNotice.tsx`). Hasta v1.48.0 iba en acento solo cuando la
+`CueWaveDetail.tsx`; `gridMoveMs`). Con otro tempo o «Movería un cue» no se dibuja nada, porque
+«Cuadrar» no ha puesto ninguna rejilla en pantalla; lo que Aceptar cuadra tampoco lo dibuja. Los
+avisos de «Para revisar» dicen su motivo entero con su pastilla (`GridReviewNotice.tsx`). Hasta v1.48.0 iba en acento solo cuando la
 pista lo necesitaba según el criterio de «Rejilla mal» (`needsFix`). Mientras falta la medida de los
 golpes queda deshabilitado.
 
@@ -3489,6 +3557,23 @@ ese lote, también tras reiniciar (`undoAdjustedGrids`, `cueGridBatch.ts:306`). 
 DJ movió y guardó él mismo cuenta como revisada y el lote no la vuelve a tocar (`42a4c0e05`,
 `5ece60d49`). El banco sintético de rejilla y cues mide el juicio (`scenarios/gridCueBench`); no
 está medido sobre una biblioteca real cuántas aparta.
+
+**«Comprobar otra vez»** (v1.54.0). En la cabecera del bloque «Rejilla» con varias pistas, relee la
+rejilla que cada programa guarda ahora, por si el DJ la cambió allí, y solo vuelve a medir las que
+cambiaron; no vuelve a oír el audio de las demás, porque las mismas líneas sobre el mismo audio dan
+la misma cifra (`checkAgain`, `GridBatchBlock.tsx:186`; `readGridsAgain`). Si la relectura falla, el
+bloque devuelve «Comprobar otra vez» y «Cuadrar» (`afa794e5a`).
+
+**Cuadrar tras una pausa y en lo que ya iba bien** (v1.54.0). Cuando el bombo vuelve tras una pausa
+entre un cuarto y medio golpe más tarde que la línea de antes, «Cuadrar» ya no lo toma por un
+contratiempo ni pone esa parte de la rejilla sobre los contratiempos: las lecturas se asientan por
+tramos y no una a una (`settleHalves`, `shared/halfBeat.ts:94`), y un tramo de charles de hasta 24
+golpes tras la pausa no arrastra la rejilla (`03d1090cf`). Una rejilla algo más de un cuarto de golpe
+fuera del bombo se deja, en vez de llevarla al contratiempo (`85fdd2d5a`); la zona entre un cuarto y
+medio golpe sigue siendo un hueco conocido. Y un ajuste que saca de los golpes un tramo que iba en
+ellos no se da por mejor (`putsOffWhatWasOn`, `lib/gridAdjust.ts`, `shared/gridAudit.ts`). Todo ello
+lo vigila el banco sintético (`scenarios/gridCueBench`); no está medido sobre una biblioteca real
+cuántas pistas cambian.
 
 **Zonas, solo en rekordbox.** Una rejilla con varios tempos o un compás que se reinicia se lee
 como hasta 8 zonas, cada una con su tempo y su ancla; todo edita la zona bajo el cabezal y
@@ -3640,6 +3725,30 @@ mientras cuenta alguna pista o está puesto (`awaitingRekordbox`, `lib/triage.ts
 `HIDDEN_WHEN_EMPTY`, `QualityFilterBar.tsx:133-139`). Surco no analiza la pista por rekordbox, y la
 pastilla solo recuerda que falta abrirlo para que lo haga.
 
+### Análisis hecho sobre otro audio
+
+Nuevo en v1.54.0, solo rekordbox. Si el fichero cambió después de que rekordbox lo analizara (otro
+máster, unos ms recortados, un silencio más largo), su rejilla, su onda y sus cues son de otro audio.
+Surco lo detecta de dos maneras:
+
+- **Diferencia grande** (la duración del análisis y la del fichero se separan más de un 2 % y más de
+  1 s, leída de la cabecera del fichero sin descodificarlo). El editor enseña solo la onda propia de
+  Surco, sin rejilla, frases ni cues del programa; Cuadrar, Auto marcar, Aceptar y Guardar quedan
+  cerrados, y main rechaza cualquier escritura de cues, rejilla o comentario de esa pista
+  (`otherAudioOf`, `main/cuesIpc.ts:57`). El aviso dice «rekordbox analizó otro audio. Vuelve a
+  analizarla allí.», el lote la aparta con ese motivo y la fila lo enseña como icono
+  (`8315d0655`, `0ebdbb3a9`, `e34899652`).
+- **Diferencia pequeña** (unos frames). Surco mide por tramos cuánto se movió el audio frente a la
+  onda del análisis (`shared/analysisShift.ts`) y el editor enseña «rekordbox analizó otro audio» con
+  la cifra de cada tramo (`AnalysisShiftNotice.tsx`). Si la medida es segura ofrece «Recolocar», que
+  lleva los cues, los loops, la rejilla y las frases de cada tramo al audio de hoy en el borrador; al
+  guardar, Surco escribe en el análisis de rekordbox la onda del fichero actual
+  (`282feaf32`, `eb31bc63c`, `9c9af1b94`). El lote y los caminos automáticos la dejan sin tocar
+  hasta que el DJ la revisa (`842a65401`, `dd2702716`).
+
+Probado por Vicent en una pista real («Music After Death»); unas diez pistas de su colección tienen
+el análisis de otro audio.
+
 ### Flujos de cues
 
 Un flujo es una lista de reglas que, a partir de un punto, pone hot cues y CALL
@@ -3649,7 +3758,8 @@ hot cue (`findDrops`, `shared/cueRules.ts:37`), o lo propone Auto marcar (abajo)
 **Flujos incluidos:** «Mix in 64», una hot cue 16 compases (64 golpes) antes del punto,
 «Mix in 32», a 8 compases, y «Mix in 64 ×3», tres hot cues con su CALL a 16, 32 y 48 compases,
 en azul, verde y rojo (`MIX_IN`, `MIX_IN_32`, `MIX_IN_3X64`, `BUNDLED_FLOWS`, `shared/cueFlows.ts:124-169`). Los tres
-aparecen también en una instalación anterior, delante de los flujos propios. Cada regla elige
+aparecen también en una instalación anterior, delante de los flujos propios. Desde v1.54.0 vienen once
+(«Cinco flujos más y el de serie», abajo). Cada regla elige
 desde dónde cuenta (el punto, el primer o último golpe, o cada intro, subida, bajada,
 estribillo u outro del análisis de frases de rekordbox), el sentido, la distancia en compases,
 cuántas veces repite, una condición (siempre, si cabe, si no hay otra cue en ese compás, si no
@@ -3666,6 +3776,21 @@ marcas». Se aprende de esa única pista, la cuenta atrás de hot cues antes de 
 de inicio, y de las condiciones posibles se queda con la que reproduce los hot cues de la pista
 con menos diferencias (`learnFlowFromTrack`, `shared/learnFlow.ts:383`; `flowFromTrack`,
 `lib/cueExample.ts:104`). Solo probado en tests (`learnFlowFromTrack.test.ts`).
+
+**Cinco flujos más y el de serie** (v1.54.0). Vienen once flujos: Mix in 64, Mix in 32, Mix in
+64 ×3, Mi flujo, Un cue a 32, Solo CALL y, nuevos, Solo drops (un CALL en cada drop), Frases de
+rekordbox (un CALL en cada drop y un hot cue donde empieza el outro), Después del drop (hot cue 16
+compases después), Entrada y drop (inicio y 16 compases antes) y Entrada y salida (inicio, antes
+del drop y donde empieza el outro) (`cueFlows.builtIn`, `shared/cueFlows.ts`; `1cede91af`). La marca
+del outro sale del análisis de frases de rekordbox y el menú lo avisa con la etiqueta «rekordbox»;
+ningún cue de estos flujos cae después de que acabe la música (`d558928b8`, `45ba64e4f`). Una
+instalación nueva empieza en Entrada y drop; una que ya tenía ajustes sigue en su flujo, y unos
+ajustes sin flujo guardado se leen como Mix in 64 (`NEW_INSTALL_CUE_FLOW_ID`,
+`shared/cueFlows.ts:274`; `baseOf`, `main/settings.ts`; `2f6a8f4e9`). El menú de flujos dibuja lo
+que cada uno pone sobre una pista de ejemplo, con su descripción de una línea y cuántos hot cues y
+CALL deja en el programa de la pista o de la selección (`fde203415`, `2d398173b`). Medidos en el
+banco sintético con una segunda pasada de Auto marcar que no debe cambiar nada (`7323aea5b`); no
+probados en la colección de Vicent.
 
 **Botón del flujo en el editor de cues.** Su ancho nunca sale del nombre del flujo elegido; un
 nombre que no cabe acaba en puntos suspensivos y el nombre accesible lo dice entero, y el tooltip
@@ -5014,6 +5139,28 @@ la lista dos decks y un mixer para probar una mezcla antes de pincharla (`player
   Copias abiertas desde el reproductor tapan los decks sin vaciarlos, pero los paran
   (`decksHidden`, `App.tsx:5187-5191`).
 
+- **Aviso al salir con música** (v1.54.0). Salir de Surco mientras suena el reproductor de la lista o un deck pregunta antes «¿Salir de Surco?», con la pista
+  que se dejará de oír, o «Se dejarán de oír los dos decks», y «Salir» o «Seguir escuchando», que es
+  la salida segura y la que toman Intro y Escape. Las preescuchas no cuentan. Si además hay
+  conversiones, un USB o cues sin guardar sale el aviso de siempre, y todos los avisos de salir tienen
+  ahora el mismo dibujo de alerta (`quit.playing*`, `QuitConfirm.tsx:264`; `e416d361e`, `099292ca4`).
+- **Más pistas a la vista** (v1.54.0). La lista del reproductor va siempre compacta y sus filas miden
+  28 px, con los cues sobre la mini onda en una línea y la carátula a 22 px (`estimatedRowPx`,
+  `ListRow.tsx:33`; `84d89d98a`). Con clic derecho sobre los decks, o en el menú Ver, «Ondas apiladas»
+  quita los carriles de onda apilados sobre los decks; se guarda en los ajustes y de serie se ven
+  (`showStackedWaves`, `main/settings.ts:191`; `view.stackedWaves`, `MixDecks.tsx:2399`; `appMenu.ts`).
+  Medido en la app compilada a 1.560 × 1.150 px: de 14 filas a la vista a 17 con la fila de 28 px y a
+  23 sin los carriles.
+- **Decks y lista, de un vistazo** (v1.54.0). Las filas de las pistas cargadas se tiñen del color de
+  su deck (azul A, ámbar B) y llevan su letra en lugar del número de fila (`82b03496e`,
+  `a9d26b390`). Con un deck de referencia, la pastilla de tono de las pistas que encajan con él se
+  rellena de verde y las demás se apagan, en vez de un punto en cada fila (`keyFit`,
+  `TrackList.tsx:487`; `a2faeb986`). El tempo del deck lleva un decimal, como un CDJ (`19486946a`).
+  Los pads A a H y las marcas de la onda de toda la pista responden al pulsar, sin hueco muerto entre
+  pads y con 24 px de zona en cada marca; el editor de cues no cambia (`0719dca77`). La parte de la
+  onda de toda la pista que aún no se ha descodificado se ve apagada, porque un salto allí espera a la
+  descodificación (`mix-overview-undecoded`, `MixDecks.tsx:1347`; `89e8c4c02`).
+
 **«Encaje con»** (v1.49.0). En la barra de la lista, un segmentado «No · Auto · A · B» (en la app,
 «No» en vez de «Off») enciende Encaje y elige el deck de referencia. Auto toma el Master si tiene
 pista y si no el deck cargado, A o B lo fijan, y una línea bajo la letra dice a cuál sigue Auto
@@ -5023,7 +5170,11 @@ Encaje encendido y algún deck cargado la lista pasa a ordenarse por la columna 
 activación; un orden que el DJ elija después se respeta, y el de antes vuelve al apagarlo o al vaciarse
 los dos decks (`orderOnDecks`, `lib/orderOnDecks.ts`; `fitActive`, `App.tsx:3071`). La nota de cada
 fila va de 0 a 100 y pesa el tipo (base o cantada) un 45 %, el tempo un 25 %, el tono un 20 % y el
-sonido un 10 %; un tipo complementario suma, así que con una base en el deck suben las cantadas y al
+sonido un 10 %, y desde v1.54.0, solo cuando la pista del deck tiene una subida larga hasta el drop
+(16 compases o más, `LONG_RISE_BARS`), entra también la subida, con el mismo peso que el tempo y
+los pesos repartidos de nuevo: una candidata con una subida parecida suma y una sin
+medir cuenta como neutra (`rise`, `FIT_WEIGHTS`, `shared/fit.ts:15`; `riseBars`, `shared/rise.ts`;
+`main/risesIpc.ts`, que la lee de la onda de color ya guardada sin descodificar); un tipo complementario suma, así que con una base en el deck suben las cantadas y al
 revés; un tono compatible suma; el tempo vale menos cuanto más hay que moverlo y nada pasado un 6 %;
 lo que no se puede juzgar cuenta como neutro; una pareja guardada vale 100 y una que el DJ pincha
 seguida sube a mitad de camino hacia 100 (`FIT_WEIGHTS`, `TEMPO_LIMIT`, `fitScore`, `shared/fit.ts`;
@@ -5040,11 +5191,11 @@ playlist tiene dos veces lleva los dos puestos. En las demás listas del reprodu
 las pistas, una lista inteligente o un ranking) lleva el puesto en el orden propio de esa lista, que
 no se puede renumerar (v1.51.0; `ownPositions`, `lib/playlistView.ts`; `listPositions`, `App.tsx`). Pulsar «#» vuelve al orden de la
 playlist. Con clic derecho en «#», «Renumerar» escribe en la playlist del programa el orden que se ve
-en pantalla, en rekordbox, Traktor, Serato o VirtualDJ, y tras escribirlo la lista vuelve a «#»
+en pantalla, en rekordbox, Traktor, Serato, VirtualDJ y, desde v1.54.0, Engine DJ, y tras escribirlo la lista vuelve a «#»
 (`RenumberMenu`, `TrackListHeader.tsx:199-256`; edición `reorder`, `renumberInRekordbox`,
 `App.tsx:5888-5907`). Se atenúa con el motivo en estos casos y en este orden, «Esta lista no se puede
-reordenar» (Engine DJ, que no reordena, una lista inteligente o un crate de Serato repartido en dos
-discos), «Vacía la búsqueda para renumerar», «Hay pistas de la playlist que no se ven» (una fila
+reordenar» (una lista inteligente o un crate de Serato repartido en dos discos; Engine DJ reordena
+desde v1.54.0), «Vacía la búsqueda para renumerar», «Hay pistas de la playlist que no se ven» (una fila
 sin archivo, que acabaría al final) y «La lista ya está en el orden de la playlist»
 (`renumberReason`, `lib/playlistView.ts:146-167`; `App.tsx:5874-5884`). Con el programa abierto espera
 en su cola como cualquier edición. Solo existe en el modo Reproductor, donde la lista tiene columnas.
@@ -5561,8 +5712,9 @@ Recopilado de los cinco informes. Cada punto está verificado.
 34. **Auto marcar propone, no decide.** Encuentra en torno al 68 % de los drops y en torno
     al 70 % de sus propuestas aciertan; el usuario acepta o quita cada una. Desde v1.47.0 las
     propuestas llegan solas al abrir a pantalla completa una pista sin cues, pero siguen siendo
-    propuestas: nada se coloca ni se guarda sin aceptar y guardar. No decir «pone los
-    cues solo» ni «detecta el drop». Necesita el análisis de rekordbox. Del ajuste a cada DJ
+    propuestas: nada se coloca ni se guarda sin aceptar y guardar. Desde v1.54.0 pulsar «Auto
+    marcar» coloca en el borrador lo que encuentra, seguro y dudoso, como si se aceptara, y un ⌘Z lo
+    quita; sigue sin guardarse hasta «Guardar». No decir «pone los cues solo» ni «detecta el drop». Necesita el análisis de rekordbox. Del ajuste a cada DJ
     (v1.15.0) no prometer una mejora concreta: solo está medido con gustos simulados sobre una
     colección; lo cierto es que nunca se adopta si no acierta más en sus propias pistas.
 35. **Las cues sin análisis de rekordbox van sobre una rejilla aproximada.** Cae a 10 ms o
@@ -5598,22 +5750,23 @@ Recopilado de los cinco informes. Cada punto está verificado.
     viaja lo que se marca con un flujo, no las cues puestas a mano ni los puntos que se quitan.
     Medido de rekordbox a Engine DJ con AIFF; con Traktor y con MP3 no se ha medido.
 43. **Mover playlists y carpetas tiene límites por programa.** No mueve listas inteligentes
-    ni, en Traktor, Preparation, HISTORY, _LOOPS y _RECORDINGS; no mete nada dentro de una
-    playlist ni de sí mismo; y Engine DJ no lo ofrece. En Serato los crates no tienen orden,
+    en rekordbox ni en Traktor, ni en Traktor Preparation, HISTORY, _LOOPS y _RECORDINGS; no mete
+    nada dentro de una playlist ni de sí mismo. Engine DJ mueve desde v1.54.0 playlists, carpetas y
+    listas inteligentes, donde Engine las pondría. En Serato los crates no tienen orden,
     así que se pueden mover bajo otro crate o a la raíz pero no colocar entre dos: no decir
     «reordena tus crates», y mover uno cambia el nombre de su archivo y los de sus subcrates.
     No decir que el programa lo ve al instante: el árbol de Surco se pinta antes, pero el
     programa lo recibe cuando se escribe, y con el programa abierto el cambio espera en la cola.
-44. **Engine DJ solo crea playlists, les añade pistas y las borra** (v1.33.0). No crea
-    carpetas, no renombra, no mueve, no quita pistas de una playlist ni la reordena. La única
-    excepción es «Eliminar» en la pestaña de Apple Music (v1.47.0), que saca la pista de todas
-    sus playlists de Engine DJ a la vez, y para eso pide cerrar Engine DJ en vez de esperar en la
-    cola. «Pegar
-    tracklist…» sí encuentra sus pistas desde v1.41.0, solo probado en tests. No decir «organiza
-    Engine DJ como rekordbox». Escribir
+44. **Engine DJ no crea carpetas ni edita las reglas de sus listas inteligentes** (v1.54.0). Desde
+    v1.54.0 crea, renombra, mueve y borra playlists, renombra, mueve y borra listas inteligentes, y
+    quita y reordena pistas, probado en Engine DJ 5.3 real con una biblioteca de prueba y solo con
+    el esquema medido (en uno más antiguo se rechaza). Una carpeta nueva no existe porque Engine no
+    tiene esa operación: es una playlist que contiene otras. Hasta v1.53 solo creaba, añadía y
+    borraba. «Pegar tracklist…» sí encuentra sus pistas desde v1.41.0, solo probado en tests. No
+    decir «organiza Engine DJ igual que rekordbox» sin esos límites. Escribir
     con Engine DJ abierto no existe: el cambio espera en la cola hasta que se cierra. Solo
     probado en tests, no en un Engine DJ real. Desde v1.49.0 tampoco admite la misma pista dos
-    veces, separadores ni «Renumerar».
+    veces ni separadores; «Renumerar» sí desde v1.54.0.
 45. **La sesión automática ya no explica cada pista ni deja fijarlas** (v1.33.0). No hay
     línea de motivos, candados ni «Cambiar»; «Rehacer» redibuja la sesión entera y solo
     conserva la pista de arranque. La fila muestra la tonalidad, no el tempo. Con el programa
@@ -5730,8 +5883,8 @@ Recopilado de los cinco informes. Cada punto está verificado.
     parecido» (punto 57). Sin ese ajuste, o con pistas sin escuchar, cuentan como neutros, así que
     «si suena una base suben las cantadas» solo vale con él encendido y la colección escuchada. Solo
     ordena la playlist abierta. No decir que «sabe qué mezcla bien» ni que recomienda música.
-61. **«Renumerar» no existe en Engine DJ** (v1.49.0), que no reordena playlists, ni en las listas
-    inteligentes, y no corre con una búsqueda puesta ni si alguna pista de la playlist no se ve en la
+61. **«Renumerar» no existe en las listas inteligentes** (v1.49.0; en Engine DJ existe desde
+    v1.54.0), y no corre con una búsqueda puesta ni si alguna pista de la playlist no se ve en la
     lista. Solo está en el modo Reproductor. Con el programa abierto espera en su cola.
 62. **La réplica de la cola es solo de rekordbox y solo en Surco** (v1.49.0). Lo que espera se ve
     en Surco al momento, pero rekordbox no lo tiene hasta que se cierra y la cola se escribe, como
@@ -5748,4 +5901,16 @@ Recopilado de los cinco informes. Cada punto está verificado.
     decide cuándo una rejilla es segura devuelve siempre que no, a falta de medir sus umbrales, así
     que no escribe ningún análisis (`gridIsSure`, `shared/gridSure.ts:17-24`). La pastilla
     «Esperan a rekordbox» solo recuerda que falta abrir rekordbox. No decir que Surco analiza,
-    pone la rejilla o la onda en rekordbox por su cuenta.
+    pone la rejilla o la onda en rekordbox por su cuenta. La única onda que Surco escribe en un
+    análisis de rekordbox es la del fichero actual al guardar una pista recolocada con «Recolocar»
+    (v1.54.0, «Análisis hecho sobre otro audio» en §11), y solo cuando el DJ lo pulsa y guarda.
+65. **«Llevar a» no sincroniza** (v1.54.0). Lleva lo que hay en ese momento; un cue cambiado
+    después en cualquiera de los dos programas no viaja solo. No lleva etiquetas, estrellas, color
+    de pista, listas inteligentes ni historial, Serato y VirtualDJ no reciben rejilla, y una pista
+    en un formato cuyo reloj no está medido en el destino viaja sin cues. En Windows Serato no es
+    destino. Probado de verdad una vez, con 54 pistas de un NAS de rekordbox a los otros cuatro
+    programas; de Traktor, Engine DJ, Serato o VirtualDJ hacia rekordbox solo hay tests. No decir
+    «pasa tu biblioteca entera tal cual» ni «en cualquier formato».
+66. **Recolocar y el aviso de otro audio son solo de rekordbox** (v1.54.0). En los otros programas
+    Surco no compara el análisis con el fichero. Recolocar solo se ofrece cuando la medida es segura;
+    con una diferencia grande pide reanalizar en rekordbox y no edita nada.

@@ -259,7 +259,7 @@
           {
             "t": "Renumerar",
             "s": "Guarda en la playlist de tu programa DJ el orden en que tienes la lista.",
-            "d": "En el Reproductor, la columna «#» numera las pistas de una playlist y un clic en ella vuelve a su orden. Ordena la lista como quieras y, con clic derecho en «#», «Renumerar» escribe ese orden en la playlist de rekordbox, Traktor, Serato o VirtualDJ. En Engine DJ no está."
+            "d": "En el Reproductor, la columna «#» numera las pistas de una playlist y un clic en ella vuelve a su orden. Ordena la lista como quieras y, con clic derecho en «#», «Renumerar» escribe ese orden en la playlist de rekordbox, Traktor, Engine DJ, Serato o VirtualDJ."
           },
           {
             "t": "Sesión automática",
@@ -288,8 +288,8 @@
           },
           {
             "t": "La rejilla, en su sitio",
-            "s": "Corrige la rejilla de una pista a mano o con Auto, y el filtro «Rejilla mal» te dice cuáles.",
-            "d": "Con la sección de cues maximizada mueves la rejilla, cambias el BPM, pones el primer tiempo en el cabezal o das a «Auto», que la cuadra con los golpes, y ves cuánto se desvía aquí y al final de la pista. También la arrastras sobre la onda con ⌥, y con «Imán al golpe» se pega al bombo. «Clavar» (G) la fija en el golpe más cercano al cabezal, o justo en el cabezal con ⇧. Un segundo clavo lejos del primero cuenta los golpes entre los dos y saca el BPM exacto, y en rekordbox un tercero abre un tramo con su propio tempo. Seis comprobaciones bajo la onda de toda la pista te dicen si sigue sobre el bombo a lo largo del tema, y al pulsar una el cabezal va a ese golpe. Auto da la misma respuesta desde cualquier punto de la pista y toma el bombo de la rejilla que analizó tu programa, así que nunca la corre medio tiempo hacia el contratiempo. Se guarda en rekordbox, Traktor y Engine DJ, y en rekordbox también por tramos con su propio tempo. El filtro «Rejilla mal» saca las pistas cuya rejilla no cae en los golpes. En Traktor y Engine DJ, de momento, para WAV, AIFF y FLAC, y en Traktor también para los MP3 creados con iTunes. Surco deja bloqueada la rejilla que guarda, y también guarda sobre una que ya estuviera bloqueada en el programa. «Auto» mide el ajuste antes de tocar la rejilla y solo la cambia si queda mejor. Si no, la deja y te dice por qué. Con varias pistas seleccionadas, «Ajustar» guarda de una vez las rejillas que mejoran y deja sin tocar las dudosas. Todas quedan en «Para revisar», donde devuelves cualquier ajuste a como estaba. «Ajustar rejilla» también está en el editor de cues pequeño."
+            "s": "Corrige la rejilla de una pista a mano o con «Cuadrar», y el filtro «Rejilla mal» te dice cuáles.",
+            "d": "Con la sección de cues maximizada mueves la rejilla, cambias el BPM, pones el primer tiempo en el cabezal o das a «Cuadrar», que la cuadra con los golpes, y ves cuánto se desvía aquí y al final de la pista. También la arrastras sobre la onda con ⌥, y con «Imán al golpe» se pega al bombo. «Clavar» (G) la fija en el golpe más cercano al cabezal, o justo en el cabezal con ⇧. Un segundo clavo lejos del primero cuenta los golpes entre los dos y saca el BPM exacto, y en rekordbox un tercero abre un tramo con su propio tempo. Seis comprobaciones bajo la onda de toda la pista te dicen si sigue sobre el bombo a lo largo del tema, y al pulsar una el cabezal va a ese golpe. «Cuadrar» da la misma respuesta desde cualquier punto de la pista y toma el bombo de la rejilla que analizó tu programa, así que nunca la corre medio tiempo hacia el contratiempo. Se guarda en rekordbox, Traktor y Engine DJ, y en rekordbox también por tramos con su propio tempo. El filtro «Rejilla mal» saca las pistas cuya rejilla no cae en los golpes. En Traktor y Engine DJ, de momento, para WAV, AIFF y FLAC, y en Traktor también para los MP3 creados con iTunes. Surco deja bloqueada la rejilla que guarda, y también guarda sobre una que ya estuviera bloqueada en el programa. «Cuadrar» mide el ajuste antes de tocar la rejilla y solo la cambia si queda mejor. Si no, la deja y te dice por qué. Con varias pistas seleccionadas, «Cuadrar N pistas» guarda de una vez las rejillas que mejoran y deja sin tocar las dudosas. Todas quedan en «Para revisar», donde devuelves cualquier ajuste a como estaba. «Cuadrar» también está en el editor de cues pequeño. Tras cuadrar, la onda dibuja debajo la rejilla de antes."
           },
           {
             "t": "Tu colección de rekordbox",
@@ -323,8 +323,8 @@
           },
           {
             "t": "Tus playlists de Engine DJ",
-            "s": "Abre tus playlists de Engine DJ, pon hot cues y expórtalas a un USB.",
-            "d": "Las abres en Surco y pones hot cues a sus pistas con el mismo editor, Auto marcar incluido. Los CALL no, porque Engine DJ solo guarda hot cues. Y las exportas a un USB con su biblioteca de Engine, lista para el reproductor. En el editor eliges en qué playlists va cada pista, y si Engine DJ no la tenía, Surco la añade a tu biblioteca al convertirla. Sus listas inteligentes salen con las pistas que eligen sus reglas, de solo lectura, y también van al USB."
+            "s": "Abre y organiza tus playlists de Engine DJ, pon hot cues y expórtalas a un USB.",
+            "d": "Las abres en Surco y pones hot cues a sus pistas con el mismo editor, Auto marcar incluido. Los CALL no, porque Engine DJ solo guarda hot cues. También las organizas desde aquí. Creas, renombras, mueves y borras playlists, y añades, quitas y reordenas pistas. Si Engine DJ está abierto, los cambios esperan a que lo cierres. Y las exportas a un USB con su biblioteca de Engine, lista para el reproductor. En el editor eliges en qué playlists va cada pista, y si Engine DJ no la tenía, Surco la añade a tu biblioteca al convertirla. Sus listas inteligentes salen con las pistas que eligen sus reglas, las renombras, las mueves y las borras, y también van al USB."
           },
           {
             "t": "Engine DJ (Denon)",
@@ -340,6 +340,11 @@
             "t": "Archivos para rekordbox, Serato y M3U8",
             "s": "Exporta playlists para rekordbox, Serato y M3U8.",
             "d": "Llevan rutas y metadatos, sin cues ni puntuación. El crate de Serato, solo rutas."
+          },
+          {
+            "t": "Llevar a otro programa",
+            "s": "Lleva tus pistas y playlists de un programa DJ a otro, con sus cues.",
+            "d": "Con clic derecho en una playlist, una carpeta o unas pistas, «Llevar a» las pasa a rekordbox, Traktor, Engine DJ, Serato o VirtualDJ, en cualquier dirección. Antes de escribir ves el plan, cuántas pistas ya están y cuántas son nuevas. Viajan los cues y, en rekordbox, Traktor y Engine DJ, la rejilla. Las playlists se rehacen con sus carpetas y las pistas que faltan se dan de alta. Si el programa está abierto, espera a que lo cierres, y Deshacer deja el destino como estaba. Las listas inteligentes, el historial y las estrellas no viajan."
           }
         ]
       },
@@ -376,7 +381,7 @@
           {
             "t": "Encaje con Auto, A o B",
             "s": "Cada pista de la lista lleva una nota de 0 a 100 % frente al deck que elijas.",
-            "d": "Encaje compara cada pista con un deck. Empieza en «No», y al elegir Auto, A o B se enciende. En Auto es el Master, o el que tenga pista, y con A o B lo fijas tú. La nota cuenta si es una base o una cantada, el tono, cuánto hay que mover el tempo, si suenan parecido y si ya las pinchas juntas. Una pareja guardada vale 100 %. Ordena la lista por Encaje y suben las que mejor casan."
+            "d": "Encaje compara cada pista con un deck. Empieza en «No», y al elegir Auto, A o B se enciende. En Auto es el Master, o el que tenga pista, y con A o B lo fijas tú. La nota cuenta si es una base o una cantada, el tono, cuánto hay que mover el tempo, si suenan parecido y si ya las pinchas juntas. Si la pista del deck tiene una subida larga antes del drop, también cuenta si la otra tiene una parecida. Una pareja guardada vale 100 %. Ordena la lista por Encaje y suben las que mejor casan."
           },
           {
             "t": "Bases y cantadas",
@@ -1130,7 +1135,7 @@
         "steps": [
           {
             "lead": "Elige un flujo.",
-            "text": "Vienen tres hechos, Mix in 64, Mix in 32 y Mix in 64 ×3, y en Ajustes › Cues Surco aprende el tuyo de los cues que tienes."
+            "text": "Vienen varios hechos, como Mix in 64 o Entrada y drop, y en Ajustes › Cues Surco aprende el tuyo de los cues que tienes."
           },
           {
             "lead": "Haz clic donde rompe la pista.",

@@ -259,7 +259,7 @@
           {
             "t": "Renumerar",
             "s": "Salva na playlist do seu programa de DJ a ordem em que a lista está.",
-            "d": "No Player, a coluna “#” numera as faixas de uma playlist e um clique nela volta à sua ordem. Ordene a lista como quiser e, com clique direito em “#”, “Renumerar” grava essa ordem na playlist do rekordbox, Traktor, Serato ou VirtualDJ. O Engine DJ não tem."
+            "d": "No Player, a coluna “#” numera as faixas de uma playlist e um clique nela volta à sua ordem. Ordene a lista como quiser e, com clique direito em “#”, “Renumerar” grava essa ordem na playlist do rekordbox, Traktor, Engine DJ, Serato ou VirtualDJ."
           },
           {
             "t": "Sessão automática",
@@ -288,8 +288,8 @@
           },
           {
             "t": "A grade no lugar",
-            "s": "Corrija a grade de uma faixa à mão ou com Auto, e o filtro “Grade errada” mostra quais.",
-            "d": "Com a seção de cues maximizada, você move a grade, muda o BPM, põe o primeiro tempo no cursor ou clica em “Auto”, que a encaixa nas batidas, e vê quanto ela se desvia aqui e no fim da faixa. Você também arrasta a grade sobre a onda com ⌥, e “Ímã na batida” gruda ela no bumbo. “Fixar” (G) prende a grade na batida mais próxima do cursor, ou exatamente no cursor com ⇧. Um segundo alfinete longe do primeiro conta as batidas entre os dois e dá o BPM exato, e no rekordbox um terceiro abre um trecho com tempo próprio. Seis verificações embaixo da onda da faixa inteira dizem se ela continua sobre o bumbo ao longo da música, e clicar numa leva o cursor até essa batida. O Auto dá a mesma resposta de qualquer ponto da faixa e pega o bumbo da grade que o seu programa analisou, então nunca desloca a grade meio tempo para o contratempo. Ela é salva no rekordbox, no Traktor e no Engine DJ, e no rekordbox também em trechos com tempo próprio. O filtro “Grade errada” separa as faixas cuja grade não cai nas batidas. No Traktor e no Engine DJ, por enquanto, para WAV, AIFF e FLAC, e no Traktor também para MP3 criados com o iTunes. O Surco deixa travada a grade que salva e também salva por cima de uma que já estava travada no programa. “Auto” mede o ajuste antes de mexer na grade e só a muda se ela ficar melhor. Se não, deixa como está e diz por quê. Com várias faixas selecionadas, “Ajustar” salva de uma vez as grades que melhoram e não mexe nas duvidosas. Todas ficam em “Para revisar”, onde você desfaz qualquer ajuste. “Ajustar grade” também está no editor de cues pequeno."
+            "s": "Corrija a grade de uma faixa à mão ou com “Alinhar”, e o filtro “Grade errada” mostra quais.",
+            "d": "Com a seção de cues maximizada, você move a grade, muda o BPM, põe o primeiro tempo no cursor ou clica em “Alinhar”, que a encaixa nas batidas, e vê quanto ela se desvia aqui e no fim da faixa. Você também arrasta a grade sobre a onda com ⌥, e “Ímã na batida” gruda ela no bumbo. “Fixar” (G) prende a grade na batida mais próxima do cursor, ou exatamente no cursor com ⇧. Um segundo alfinete longe do primeiro conta as batidas entre os dois e dá o BPM exato, e no rekordbox um terceiro abre um trecho com tempo próprio. Seis verificações embaixo da onda da faixa inteira dizem se ela continua sobre o bumbo ao longo da música, e clicar numa leva o cursor até essa batida. O “Alinhar” dá a mesma resposta de qualquer ponto da faixa e pega o bumbo da grade que o seu programa analisou, então nunca desloca a grade meio tempo para o contratempo. Ela é salva no rekordbox, no Traktor e no Engine DJ, e no rekordbox também em trechos com tempo próprio. O filtro “Grade errada” separa as faixas cuja grade não cai nas batidas. No Traktor e no Engine DJ, por enquanto, para WAV, AIFF e FLAC, e no Traktor também para MP3 criados com o iTunes. O Surco deixa travada a grade que salva e também salva por cima de uma que já estava travada no programa. “Alinhar” mede o ajuste antes de mexer na grade e só a muda se ela ficar melhor. Se não, deixa como está e diz por quê. Com várias faixas selecionadas, “Alinhar N faixas” salva de uma vez as grades que melhoram e não mexe nas duvidosas. Todas ficam em “Para revisar”, onde você desfaz qualquer ajuste. “Alinhar” também está no editor de cues pequeno. Depois de alinhar, a onda desenha a grade de antes por baixo."
           },
           {
             "t": "Sua coleção do rekordbox",
@@ -323,8 +323,8 @@
           },
           {
             "t": "Suas playlists do Engine DJ",
-            "s": "Abra suas playlists do Engine DJ, coloque hot cues e exporte-as para um drive USB.",
-            "d": "Abra-as no Surco e coloque hot cues nas faixas delas com o mesmo editor, Marcar automático incluído. Pontos CALL não, porque o Engine DJ só guarda hot cues. E exporte-as para um drive USB com a biblioteca do Engine, prontas para o player. No editor você escolhe em quais playlists cada faixa entra, e se o Engine DJ não a tinha, o Surco a adiciona à sua biblioteca ao convertê-la. As playlists inteligentes dele aparecem com as faixas que suas regras escolhem, só de leitura, e também vão para o USB."
+            "s": "Abra e organize suas playlists do Engine DJ, coloque hot cues e exporte-as para um drive USB.",
+            "d": "Abra-as no Surco e coloque hot cues nas faixas delas com o mesmo editor, Marcar automático incluído. Pontos CALL não, porque o Engine DJ só guarda hot cues. Você também as organiza daqui. Cria, renomeia, move e apaga playlists, e adiciona, tira e reordena faixas. Se o Engine DJ estiver aberto, as mudanças esperam você fechá-lo. E exporte-as para um drive USB com a biblioteca do Engine, prontas para o player. No editor você escolhe em quais playlists cada faixa entra, e se o Engine DJ não a tinha, o Surco a adiciona à sua biblioteca ao convertê-la. As playlists inteligentes dele aparecem com as faixas que suas regras escolhem, você pode renomeá-las, movê-las e apagá-las, e também vão para o USB."
           },
           {
             "t": "Engine DJ (Denon)",
@@ -340,6 +340,11 @@
             "t": "Arquivos para rekordbox, Serato, M3U8",
             "s": "Exporta playlists para rekordbox, Serato e M3U8.",
             "d": "Caminhos e metadados, sem cues, sem avaliações. O crate do Serato, só caminhos."
+          },
+          {
+            "t": "Levar para outro programa",
+            "s": "Leve suas faixas e playlists de um programa de DJ para outro, com seus cues.",
+            "d": "Com clique direito numa playlist, numa pasta ou em algumas faixas, “Levar para” as leva para o rekordbox, Traktor, Engine DJ, Serato ou VirtualDJ, em qualquer direção. Antes de gravar você vê o plano, quantas faixas já estão lá e quantas são novas. Os cues viajam e, no rekordbox, Traktor e Engine DJ, a grade também. As playlists são refeitas com suas pastas e as faixas que faltam são adicionadas. Se o programa estiver aberto, espera você fechá-lo, e Desfazer deixa o destino como estava. Playlists inteligentes, histórico e estrelas não viajam."
           }
         ]
       },
@@ -376,7 +381,7 @@
           {
             "t": "Encaixe com Auto, A ou B",
             "s": "Cada faixa da lista recebe uma nota de 0 a 100 % em relação ao deck que você escolher.",
-            "d": "O Encaixe compara cada faixa com um deck. Começa em “Desligado”, e ao escolher Auto, A ou B ele liga. Em Auto é o Master, ou o que tiver faixa, e com A ou B você o fixa. A nota conta se é uma base ou uma cantada, o tom, quanto é preciso mover o tempo, se soam parecido e se você já toca as duas juntas. Um par salvo vale 100 %. Ordene a lista por Encaixe e sobem as que combinam melhor."
+            "d": "O Encaixe compara cada faixa com um deck. Começa em “Desligado”, e ao escolher Auto, A ou B ele liga. Em Auto é o Master, ou o que tiver faixa, e com A ou B você o fixa. A nota conta se é uma base ou uma cantada, o tom, quanto é preciso mover o tempo, se soam parecido e se você já toca as duas juntas. Se a faixa do deck tem uma subida longa antes do drop, também conta se a outra tem uma parecida. Um par salvo vale 100 %. Ordene a lista por Encaixe e sobem as que combinam melhor."
           },
           {
             "t": "Bases e cantadas",
@@ -1130,7 +1135,7 @@
         "steps": [
           {
             "lead": "Escolha um fluxo.",
-            "text": "Três já vêm prontos, Mix in 64, Mix in 32 e Mix in 64 ×3, e em Ajustes › Cues o Surco aprende o seu a partir dos cues que você já tem."
+            "text": "Vários já vêm prontos, como Mix in 64 ou Entrada e drop, e em Ajustes › Cues o Surco aprende o seu a partir dos cues que você já tem."
           },
           {
             "lead": "Clique no drop.",

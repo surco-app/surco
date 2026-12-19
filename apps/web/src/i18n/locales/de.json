@@ -259,7 +259,7 @@
           {
             "t": "Reihenfolge neu nummerieren",
             "s": "Speichert die Reihenfolge deiner Liste in der Playlist deines DJ-Programms.",
-            "d": "Im Player nummeriert die Spalte „#“ die Tracks einer Playlist, und ein Klick darauf bringt dich zu ihrer Reihenfolge zurück. Sortier die Liste, wie du willst, dann Rechtsklick auf „#“, und „Reihenfolge neu nummerieren“ schreibt diese Reihenfolge in die Playlist von rekordbox, Traktor, Serato oder VirtualDJ. Engine DJ hat das nicht."
+            "d": "Im Player nummeriert die Spalte „#“ die Tracks einer Playlist, und ein Klick darauf bringt dich zu ihrer Reihenfolge zurück. Sortier die Liste, wie du willst, dann Rechtsklick auf „#“, und „Reihenfolge neu nummerieren“ schreibt diese Reihenfolge in die Playlist von rekordbox, Traktor, Engine DJ, Serato oder VirtualDJ."
           },
           {
             "t": "Automatische Session",
@@ -288,8 +288,8 @@
           },
           {
             "t": "Das Raster, wo es hingehört",
-            "s": "Korrigiere das Beat-Raster von Hand oder mit Auto, der Filter „Raster falsch“ zeigt dir, welche.",
-            "d": "Mit maximiertem Cue-Abschnitt verschiebst du das Raster, änderst die BPM, setzt den ersten Beat an den Abspielkopf oder drückst „Auto“, das es an die Beats anpasst, und siehst, wie weit es hier und am Ende des Tracks danebenliegt. Du kannst es auch mit ⌥ auf der Wellenform ziehen, und mit „Am Kick einrasten“ bleibt es an der Kick hängen. „Anheften“ (G) setzt es auf den Schlag, der dem Abspielkopf am nächsten ist, mit ⇧ genau auf den Abspielkopf. Eine zweite Nadel weit von der ersten zählt die Schläge dazwischen und ergibt die genauen BPM, und in rekordbox öffnet eine dritte einen Abschnitt mit eigenem Tempo. Sechs Prüfpunkte unter der Wellenform des ganzen Tracks zeigen dir, ob es durch den ganzen Track auf der Kick bleibt, und ein Klick auf einen bringt den Abspielkopf zu diesem Schlag. Auto gibt von jeder Stelle im Track dieselbe Antwort und nimmt die Kick aus dem Raster, das dein Programm analysiert hat, verschiebt das Raster also nie um einen halben Schlag auf den Offbeat. Gespeichert wird in rekordbox, Traktor und Engine DJ, in rekordbox auch in Abschnitten mit eigenem Tempo. Der Filter „Raster falsch“ zeigt dir die Tracks, deren Raster die Beats verfehlt. In Traktor und Engine DJ vorerst für WAV, AIFF und FLAC, in Traktor auch für MP3s, die mit iTunes erstellt wurden. Surco lässt das Raster, das es speichert, gesperrt und speichert auch über ein Raster, das im Programm schon gesperrt war. „Auto“ misst die Anpassung, bevor es das Raster anrührt, und ändert es nur, wenn es besser wird. Sonst lässt es das Raster und sagt dir, warum. Bei mehreren ausgewählten Tracks speichert „Anpassen“ auf einmal die Raster, die besser werden, und lässt die zweifelhaften unberührt. Alle landen in „Zu prüfen“, wo du jede Anpassung zurücknehmen kannst. „Raster anpassen“ gibt es auch im kleinen Cue-Editor."
+            "s": "Korrigiere das Beat-Raster von Hand oder mit „Ausrichten“, der Filter „Raster falsch“ zeigt dir, welche.",
+            "d": "Mit maximiertem Cue-Abschnitt verschiebst du das Raster, änderst die BPM, setzt den ersten Beat an den Abspielkopf oder drückst „Ausrichten“, das es an die Beats anpasst, und siehst, wie weit es hier und am Ende des Tracks danebenliegt. Du kannst es auch mit ⌥ auf der Wellenform ziehen, und mit „Am Kick einrasten“ bleibt es an der Kick hängen. „Anheften“ (G) setzt es auf den Schlag, der dem Abspielkopf am nächsten ist, mit ⇧ genau auf den Abspielkopf. Eine zweite Nadel weit von der ersten zählt die Schläge dazwischen und ergibt die genauen BPM, und in rekordbox öffnet eine dritte einen Abschnitt mit eigenem Tempo. Sechs Prüfpunkte unter der Wellenform des ganzen Tracks zeigen dir, ob es durch den ganzen Track auf der Kick bleibt, und ein Klick auf einen bringt den Abspielkopf zu diesem Schlag. „Ausrichten“ gibt von jeder Stelle im Track dieselbe Antwort und nimmt die Kick aus dem Raster, das dein Programm analysiert hat, verschiebt das Raster also nie um einen halben Schlag auf den Offbeat. Gespeichert wird in rekordbox, Traktor und Engine DJ, in rekordbox auch in Abschnitten mit eigenem Tempo. Der Filter „Raster falsch“ zeigt dir die Tracks, deren Raster die Beats verfehlt. In Traktor und Engine DJ vorerst für WAV, AIFF und FLAC, in Traktor auch für MP3s, die mit iTunes erstellt wurden. Surco lässt das Raster, das es speichert, gesperrt und speichert auch über ein Raster, das im Programm schon gesperrt war. „Ausrichten“ misst die Anpassung, bevor es das Raster anrührt, und ändert es nur, wenn es besser wird. Sonst lässt es das Raster und sagt dir, warum. Bei mehreren ausgewählten Tracks speichert „N Tracks ausrichten“ auf einmal die Raster, die besser werden, und lässt die zweifelhaften unberührt. Alle landen in „Zu prüfen“, wo du jede Anpassung zurücknehmen kannst. „Ausrichten“ gibt es auch im kleinen Cue-Editor. Nach dem Ausrichten zeichnet die Wellenform das alte Raster darunter."
           },
           {
             "t": "Deine rekordbox-Sammlung",
@@ -323,8 +323,8 @@
           },
           {
             "t": "Deine Engine-DJ-Playlists",
-            "s": "Öffne deine Engine-DJ-Playlists, setz Hot Cues und exportiere sie auf ein USB-Laufwerk.",
-            "d": "Öffne sie in Surco und setze Hot Cues auf ihren Tracks mit demselben Editor, Auto-Markieren inklusive. Keine CALL-Punkte, denn Engine DJ speichert nur Hot Cues. Und exportiere sie mit ihrer Engine-Bibliothek auf ein USB-Laufwerk, bereit für den Player. Im Editor wählst du, in welche Playlists jeder Track kommt, und fehlt er in Engine DJ, nimmt Surco ihn beim Konvertieren in deine Bibliothek auf. Seine intelligenten Playlists erscheinen mit den Tracks, die ihre Regeln auswählen, schreibgeschützt, und kommen auch mit auf den USB-Stick."
+            "s": "Öffne und ordne deine Engine-DJ-Playlists, setz Hot Cues und exportiere sie auf ein USB-Laufwerk.",
+            "d": "Öffne sie in Surco und setze Hot Cues auf ihren Tracks mit demselben Editor, Auto-Markieren inklusive. Keine CALL-Punkte, denn Engine DJ speichert nur Hot Cues. Du ordnest sie auch von hier aus. Du legst Playlists an, benennst sie um, verschiebst und löschst sie und fügst Tracks hinzu, entfernst sie und ordnest sie neu. Ist Engine DJ offen, warten die Änderungen, bis du es schließt. Und exportiere sie mit ihrer Engine-Bibliothek auf ein USB-Laufwerk, bereit für den Player. Im Editor wählst du, in welche Playlists jeder Track kommt, und fehlt er in Engine DJ, nimmt Surco ihn beim Konvertieren in deine Bibliothek auf. Seine intelligenten Playlists erscheinen mit den Tracks, die ihre Regeln auswählen, du kannst sie umbenennen, verschieben und löschen, und sie kommen auch mit auf den USB-Stick."
           },
           {
             "t": "Engine DJ (Denon)",
@@ -340,6 +340,11 @@
             "t": "Dateien für rekordbox, Serato, M3U8",
             "s": "Exportiert Listen für rekordbox, Serato und M3U8.",
             "d": "Pfade und Metadaten, keine Cues, keine Bewertungen. Das Crate von Serato nur mit Pfaden."
+          },
+          {
+            "t": "In ein anderes Programm übernehmen",
+            "s": "Bring deine Tracks und Playlists von einem DJ-Programm in ein anderes, mit ihren Cues.",
+            "d": "Mit Rechtsklick auf eine Playlist, einen Ordner oder einige Tracks bringt „Übernehmen in“ sie nach rekordbox, Traktor, Engine DJ, Serato oder VirtualDJ, in jede Richtung. Bevor etwas geschrieben wird, siehst du den Plan, wie viele Tracks schon da sind und wie viele neu. Die Cues reisen mit, in rekordbox, Traktor und Engine DJ auch das Raster. Playlists werden mit ihren Ordnern neu angelegt, fehlende Tracks kommen dazu. Ist das Programm offen, wartet Surco, bis du es schließt, und Rückgängig stellt das Ziel wieder her. Intelligente Playlists, Verlauf und Sterne reisen nicht mit."
           }
         ]
       },
@@ -376,7 +381,7 @@
           {
             "t": "Passung mit Auto, A oder B",
             "s": "Jeder Track der Liste bekommt eine Note von 0 bis 100 % gegenüber dem Deck, das du wählst.",
-            "d": "Passung vergleicht jeden Track mit einem Deck. Sie startet auf „Aus“, und mit Auto, A oder B schaltest du sie ein. In Auto ist es der Master oder das Deck mit einem Track, mit A oder B legst du es selbst fest. Die Note zählt, ob es ein Instrumental oder Gesang ist, die Tonart, wie weit das Tempo bewegt werden muss, ob sie ähnlich klingen und ob du sie schon zusammen auflegst. Ein gespeichertes Paar zählt 100 %. Sortierst du die Liste nach Passung, steigen die besten Treffer nach oben."
+            "d": "Passung vergleicht jeden Track mit einem Deck. Sie startet auf „Aus“, und mit Auto, A oder B schaltest du sie ein. In Auto ist es der Master oder das Deck mit einem Track, mit A oder B legst du es selbst fest. Die Note zählt, ob es ein Instrumental oder Gesang ist, die Tonart, wie weit das Tempo bewegt werden muss, ob sie ähnlich klingen und ob du sie schon zusammen auflegst. Hat der Track im Deck einen langen Aufbau vor dem Drop, zählt auch, ob der andere einen ähnlichen hat. Ein gespeichertes Paar zählt 100 %. Sortierst du die Liste nach Passung, steigen die besten Treffer nach oben."
           },
           {
             "t": "Instrumentals und Gesang",
@@ -1132,7 +1137,7 @@
         "steps": [
           {
             "lead": "Wähle einen Ablauf.",
-            "text": "Drei Abläufe sind schon fertig, Mix in 64, Mix in 32 und Mix in 64 ×3, und unter Einstellungen › Cues lernt Surco deinen aus den Cues, die du schon hast."
+            "text": "Mehrere Abläufe sind schon fertig, etwa Mix in 64 oder Start und Drop, und unter Einstellungen › Cues lernt Surco deinen aus den Cues, die du schon hast."
           },
           {
             "lead": "Klick auf den Drop.",

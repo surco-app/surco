@@ -259,7 +259,7 @@
           {
             "t": "Renuméroter",
             "s": "Enregistre l’ordre de ta liste dans la playlist de ton logiciel DJ.",
-            "d": "Dans le Lecteur, la colonne « # » numérote les morceaux d’une playlist et un clic dessus revient à son ordre. Trie la liste comme tu veux, puis clic droit sur « # » et « Renuméroter » écrit cet ordre dans la playlist de rekordbox, Traktor, Serato ou VirtualDJ. Engine DJ ne l’a pas."
+            "d": "Dans le Lecteur, la colonne « # » numérote les morceaux d’une playlist et un clic dessus revient à son ordre. Trie la liste comme tu veux, puis clic droit sur « # » et « Renuméroter » écrit cet ordre dans la playlist de rekordbox, Traktor, Engine DJ, Serato ou VirtualDJ."
           },
           {
             "t": "Session automatique",
@@ -288,8 +288,8 @@
           },
           {
             "t": "La grille, à sa place",
-            "s": "Corrige la grille d’un morceau à la main ou avec Auto, et le filtre « Grille fausse » te dit lesquels.",
-            "d": "Avec la section des cues agrandie, tu déplaces la grille, tu changes le BPM, tu mets le premier temps sur la tête de lecture ou tu lances « Auto », qui la cale sur les temps, et tu vois de combien elle s’écarte ici et à la fin du morceau. Tu peux aussi la faire glisser sur la forme d’onde avec ⌥, et « Aimanter sur le kick » la colle au kick. « Épingler » (G) la fixe sur le temps le plus proche de la tête de lecture, ou pile sur la tête de lecture avec ⇧. Une deuxième épingle loin de la première compte les temps entre les deux et donne le BPM exact, et dans rekordbox une troisième ouvre un tronçon avec son propre tempo. Six contrôles sous l'onde de toute la piste te disent si elle reste sur le kick tout au long du morceau, et un clic sur l'un d'eux amène la tête de lecture sur ce temps. Auto donne la même réponse depuis n'importe quel endroit du morceau et prend le kick dans la grille que ton logiciel a analysée, donc il ne décale jamais la grille d'un demi-temps sur le contretemps. Elle s’enregistre dans rekordbox, Traktor et Engine DJ, et dans rekordbox aussi par tronçons avec leur propre tempo. Le filtre « Grille fausse » te sort les morceaux dont la grille rate les temps. Dans Traktor et Engine DJ, pour l’instant, pour le WAV, l’AIFF et le FLAC, et dans Traktor aussi pour les MP3 créés avec iTunes. Surco laisse verrouillée la grille qu'il enregistre, et enregistre aussi par-dessus une grille déjà verrouillée dans le logiciel. « Auto » mesure l'ajustement avant de toucher la grille et ne la change que si elle en sort meilleure. Sinon, il la laisse et te dit pourquoi. Avec plusieurs morceaux sélectionnés, « Ajuster » enregistre d'un coup les grilles qui s'améliorent et laisse les douteuses intactes. Toutes vont dans « À vérifier », où tu peux annuler n'importe quel ajustement. « Ajuster la grille » est aussi dans le petit éditeur de cues."
+            "s": "Corrige la grille d’un morceau à la main ou avec « Caler », et le filtre « Grille fausse » te dit lesquels.",
+            "d": "Avec la section des cues agrandie, tu déplaces la grille, tu changes le BPM, tu mets le premier temps sur la tête de lecture ou tu lances « Caler », qui la cale sur les temps, et tu vois de combien elle s’écarte ici et à la fin du morceau. Tu peux aussi la faire glisser sur la forme d’onde avec ⌥, et « Aimanter sur le kick » la colle au kick. « Épingler » (G) la fixe sur le temps le plus proche de la tête de lecture, ou pile sur la tête de lecture avec ⇧. Une deuxième épingle loin de la première compte les temps entre les deux et donne le BPM exact, et dans rekordbox une troisième ouvre un tronçon avec son propre tempo. Six contrôles sous l'onde de toute la piste te disent si elle reste sur le kick tout au long du morceau, et un clic sur l'un d'eux amène la tête de lecture sur ce temps. « Caler » donne la même réponse depuis n'importe quel endroit du morceau et prend le kick dans la grille que ton logiciel a analysée, donc il ne décale jamais la grille d'un demi-temps sur le contretemps. Elle s’enregistre dans rekordbox, Traktor et Engine DJ, et dans rekordbox aussi par tronçons avec leur propre tempo. Le filtre « Grille fausse » te sort les morceaux dont la grille rate les temps. Dans Traktor et Engine DJ, pour l’instant, pour le WAV, l’AIFF et le FLAC, et dans Traktor aussi pour les MP3 créés avec iTunes. Surco laisse verrouillée la grille qu'il enregistre, et enregistre aussi par-dessus une grille déjà verrouillée dans le logiciel. « Caler » mesure l'ajustement avant de toucher la grille et ne la change que si elle en sort meilleure. Sinon, il la laisse et te dit pourquoi. Avec plusieurs morceaux sélectionnés, « Caler N morceaux » enregistre d'un coup les grilles qui s'améliorent et laisse les douteuses intactes. Toutes vont dans « À vérifier », où tu peux annuler n'importe quel ajustement. « Caler » est aussi dans le petit éditeur de cues. Après le calage, l’onde dessine l’ancienne grille en dessous."
           },
           {
             "t": "Ta collection rekordbox",
@@ -323,8 +323,8 @@
           },
           {
             "t": "Tes playlists Engine DJ",
-            "s": "Ouvre tes playlists Engine DJ, place des hot cues et exporte-les sur une clé USB.",
-            "d": "Ouvre-les dans Surco et place des hot cues sur leurs morceaux avec le même éditeur, marquage auto compris. Pas de CALL, puisqu’Engine DJ ne garde que les hot cues. Et exporte-les sur une clé USB avec sa bibliothèque Engine, prêtes pour le lecteur. Dans l’éditeur, tu choisis dans quelles playlists va chaque morceau, et si Engine DJ ne l’avait pas, Surco l’ajoute à ta bibliothèque en le convertissant. Ses playlists intelligentes apparaissent avec les morceaux que leurs règles choisissent, en lecture seule, et partent aussi sur la clé USB."
+            "s": "Ouvre et organise tes playlists Engine DJ, place des hot cues et exporte-les sur une clé USB.",
+            "d": "Ouvre-les dans Surco et place des hot cues sur leurs morceaux avec le même éditeur, marquage auto compris. Pas de CALL, puisqu’Engine DJ ne garde que les hot cues. Tu les organises aussi d’ici. Tu crées, renommes, déplaces et supprimes des playlists, et tu ajoutes, retires et réordonnes des morceaux. Si Engine DJ est ouvert, les changements attendent que tu le fermes. Et exporte-les sur une clé USB avec sa bibliothèque Engine, prêtes pour le lecteur. Dans l’éditeur, tu choisis dans quelles playlists va chaque morceau, et si Engine DJ ne l’avait pas, Surco l’ajoute à ta bibliothèque en le convertissant. Ses playlists intelligentes apparaissent avec les morceaux que leurs règles choisissent, tu peux les renommer, les déplacer et les supprimer, et elles partent aussi sur la clé USB."
           },
           {
             "t": "Engine DJ (Denon)",
@@ -340,6 +340,11 @@
             "t": "Fichiers pour rekordbox, Serato, M3U8",
             "s": "Exporte des listes pour rekordbox, Serato et M3U8.",
             "d": "Chemins et métadonnées, sans cues ni notes. Pour la crate Serato, chemins uniquement."
+          },
+          {
+            "t": "Transférer vers un autre logiciel",
+            "s": "Emmène tes morceaux et tes playlists d’un logiciel DJ à un autre, avec leurs cues.",
+            "d": "Clic droit sur une playlist, un dossier ou des morceaux, et « Transférer vers » les emmène dans rekordbox, Traktor, Engine DJ, Serato ou VirtualDJ, dans n’importe quel sens. Avant d’écrire, tu vois le plan, combien de morceaux y sont déjà et combien sont nouveaux. Les cues voyagent, et la grille aussi dans rekordbox, Traktor et Engine DJ. Les playlists sont refaites avec leurs dossiers et les morceaux qui manquent sont ajoutés. Si le logiciel est ouvert, Surco attend que tu le fermes, et Annuler remet la destination comme avant. Les playlists intelligentes, l’historique et les étoiles ne voyagent pas."
           }
         ]
       },
@@ -376,7 +381,7 @@
           {
             "t": "Accord avec Auto, A ou B",
             "s": "Chaque morceau de la liste reçoit une note de 0 à 100 % face au deck que tu choisis.",
-            "d": "Accord compare chaque morceau à un deck. Il démarre sur « Désactivé », et choisir Auto, A ou B l'active. En Auto, c'est le Master, ou celui qui a un morceau, et avec A ou B tu le fixes toi-même. La note compte si c'est un instrumental ou une voix, la tonalité, de combien il faut bouger le tempo, s'ils sonnent pareil et si tu les passes déjà ensemble. Une paire enregistrée vaut 100 %. Trie la liste par Accord et les meilleurs accords remontent."
+            "d": "Accord compare chaque morceau à un deck. Il démarre sur « Désactivé », et choisir Auto, A ou B l'active. En Auto, c'est le Master, ou celui qui a un morceau, et avec A ou B tu le fixes toi-même. La note compte si c'est un instrumental ou une voix, la tonalité, de combien il faut bouger le tempo, s'ils sonnent pareil et si tu les passes déjà ensemble. Si le morceau du deck a une longue montée avant le drop, elle compte aussi si l’autre en a une semblable. Une paire enregistrée vaut 100 %. Trie la liste par Accord et les meilleurs accords remontent."
           },
           {
             "t": "Instrumentaux et voix",
@@ -1132,7 +1137,7 @@
         "steps": [
           {
             "lead": "Choisis un flux.",
-            "text": "Trois sont fournis, Mix in 64, Mix in 32 et Mix in 64 ×3, et dans Réglages › Cues Surco apprend le tien à partir des cues que tu as déjà."
+            "text": "Plusieurs sont fournis, comme Mix in 64 ou Entrée et drop, et dans Réglages › Cues Surco apprend le tien à partir des cues que tu as déjà."
           },
           {
             "lead": "Clique là où le morceau décolle.",
