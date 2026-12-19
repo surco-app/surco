@@ -16,6 +16,7 @@ import { forgetAutoSavedGrid, keepAutoSavedGrid } from '../lib/autoSavedGrid'
 import { keepAutoMark, resetCueSession, unsavedCueTracks } from '../lib/cueSession'
 import { SettingsProvider } from '../lib/settingsContext'
 import { type ApiOverrides, installApi } from '../test/api'
+import { findInNotice, inNotice } from '../test/gridReviewNotice'
 import { CuesSection } from './CuesSection'
 
 const KEPT: CueFlow[] = [MY_FLOW]
@@ -309,11 +310,10 @@ describe('the editor on a track whose program analysed another audio', () => {
     setup()
     await ready()
     const notice = await screen.findByTestId('grid-review-notice')
-    expect(screen.getByTestId('cues-bars-layer')).toContainElement(notice)
+    expect(screen.getByTestId('section-title-aside')).toContainElement(notice)
+    expect(screen.getByTestId('cues-bars-layer')).not.toContainElement(notice)
     expect(screen.getByTestId('grid-review-pill')).toHaveTextContent('other audio')
-    expect(screen.getByTestId('grid-review-line')).toHaveTextContent(
-      'Analyse it again in rekordbox',
-    )
+    expect(inNotice('grid-review-line')).toHaveTextContent('Analyse it again in rekordbox')
     expect(screen.queryByTestId('grid-review-done')).toBeNull()
   })
 
@@ -325,11 +325,11 @@ describe('the editor on a track whose program analysed another audio', () => {
     await screen.findByTestId('grid-review-notice')
     expect(screen.getByTestId('cues-fit-grid-slot')).toHaveAttribute('data-kind', 'otherAudio')
     expect(screen.getByTestId('grid-review-pill').className).not.toMatch(/:hidden/)
-    expect(screen.getByTestId('grid-review-line').className).not.toMatch(/:hidden/)
+    expect(inNotice('grid-review-line').className).not.toMatch(/:hidden/)
     await maximize()
     await screen.findByTestId('grid-review-notice')
     expect(screen.getByTestId('grid-review-pill').className).not.toMatch(/:hidden/)
-    expect(screen.getByTestId('grid-review-line').className).not.toMatch(/:hidden/)
+    expect(inNotice('grid-review-line').className).not.toMatch(/:hidden/)
   })
 
   it('tells it in the notices of the full editor too', async () => {
@@ -347,9 +347,7 @@ describe('the editor on a track whose program analysed another audio', () => {
     setup(READ, 'read', 'mine', [TEMPO])
     await ready()
     await waitFor(() =>
-      expect(screen.getByTestId('grid-review-line')).toHaveTextContent(
-        'Analyse it again in rekordbox',
-      ),
+      expect(inNotice('grid-review-line')).toHaveTextContent('Analyse it again in rekordbox'),
     )
     await new Promise((r) => setTimeout(r, 30))
     expect(screen.getAllByTestId('grid-review-notice')).toHaveLength(1)
@@ -510,7 +508,7 @@ describe('the editor on a track whose program analysed another audio', () => {
     }
     const { save } = setup(READ, 'read', 'mine', [adjusted])
     await ready()
-    const back = await screen.findByTestId('grid-review-back')
+    const back = await findInNotice('grid-review-back')
     expect(screen.getByTestId('grid-review-pill')).toHaveTextContent('other audio')
     expect(screen.queryByTestId('grid-review-done')).toBeNull()
     fireEvent.click(back)
@@ -586,9 +584,7 @@ describe('the editor when main refuses a save on another audio', () => {
     fireEvent.click(screen.getByTestId('cues-save'))
     await waitFor(() => expect(save).toHaveBeenCalled())
     await waitFor(() =>
-      expect(screen.getByTestId('grid-review-line')).toHaveTextContent(
-        'Analyse it again in rekordbox',
-      ),
+      expect(inNotice('grid-review-line')).toHaveTextContent('Analyse it again in rekordbox'),
     )
     expect(remove).not.toHaveBeenCalled()
     expect(screen.queryByTestId('cues-save-failed')).toBeNull()

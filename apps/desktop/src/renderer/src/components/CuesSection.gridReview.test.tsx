@@ -27,6 +27,7 @@ import {
 import { SettingsProvider } from '../lib/settingsContext'
 import { takeShortcutUndo } from '../lib/shortcutUndo'
 import { type ApiOverrides, installApi } from '../test/api'
+import { findInNotice, inNotice } from '../test/gridReviewNotice'
 import { CuesSection } from './CuesSection'
 
 const KEPT: CueFlow[] = [MY_FLOW, ONE_AT_32]
@@ -183,13 +184,16 @@ const notice = () => screen.findByTestId('grid-review-notice')
 const settled = () => new Promise((resolve) => setTimeout(resolve, 20))
 
 describe('the grid Surco adjusted or set aside, on the open track', () => {
-  // Surco saved this grid with nobody watching. Open, the track itself has to say so.
-  it('says what Surco did above the folded editor', async () => {
+  // Surco saved this grid with nobody watching. Open, the track itself has to say so: folded,
+  // by a pill beside the title, where its coming and going moves nothing (as a row over the
+  // wave it pushed the wave 36 px down).
+  it('says what Surco did beside the folded editor’s title, with nothing over the wave', async () => {
     const { gridReviews } = setup({ entries: [OF_ANOTHER, ADJUSTED] })
     await ready()
     expect(await notice()).toHaveAttribute('data-state', 'adjusted')
     expect(screen.getByTestId('grid-review-pill')).toHaveTextContent('38 → 3 ms')
-    expect(screen.getByTestId('cues-bars-layer')).toContainElement(await notice())
+    expect(screen.getByTestId('section-title-aside')).toContainElement(await notice())
+    expect(screen.getByTestId('cues-bars-layer')).not.toContainElement(await notice())
     await settled()
     expect(gridReviews.remove).not.toHaveBeenCalled()
   })
@@ -208,14 +212,14 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
     await waitFor(() =>
       expect(screen.getByTestId('cues-fit-grid-slot')).toHaveAttribute('data-kind', 'cueJump'),
     )
-    expect(screen.getByTestId('grid-review-line').className).not.toMatch(/:hidden/)
+    expect(inNotice('grid-review-line').className).not.toMatch(/:hidden/)
     expect(screen.getByTestId('grid-review-pill').className).not.toMatch(/:hidden/)
-    expect(screen.getByTestId('grid-review-done')).toBeInTheDocument()
+    expect(inNotice('grid-review-done')).toBeInTheDocument()
     fireEvent.click(screen.getByTestId('section-maximize'))
     await waitFor(() =>
       expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'true'),
     )
-    expect(screen.getByTestId('grid-review-line').className).not.toMatch(/:hidden/)
+    expect(inNotice('grid-review-line').className).not.toMatch(/:hidden/)
   })
 
   it('says it in the notices of the full editor too, where there is no header to hold it', async () => {
@@ -226,7 +230,7 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
       expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'true'),
     )
     expect(screen.getByTestId('cues-notices')).toContainElement(await notice())
-    expect(screen.getByTestId('grid-review-line')).toHaveTextContent('A cue would move 41 ms')
+    expect(inNotice('grid-review-line')).toHaveTextContent('A cue would move 41 ms')
   })
 
   // Content id 103 of another rekordbox database is another track: its notice here would
@@ -285,7 +289,7 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
     expect(settle).toHaveBeenCalledWith('103')
     await settled()
     expect(gridReviews.remove).not.toHaveBeenCalled()
-    expect(screen.getByTestId('grid-review-back')).toBeEnabled()
+    expect(inNotice('grid-review-back')).toBeEnabled()
   })
 
   // Changes of the DJ's still unsaved sit on the grid Surco left: the track reads otherwise
@@ -319,8 +323,8 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
     expect(await notice()).toBeInTheDocument()
     await settled()
     expect(gridReviews.remove).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByTestId('grid-review-back'))
-    expect(await screen.findByTestId('grid-review-not-back')).toBeInTheDocument()
+    fireEvent.click(inNotice('grid-review-back'))
+    expect(await findInNotice('grid-review-not-back')).toBeInTheDocument()
     expect(save).not.toHaveBeenCalled()
     expect(gridReviews.remove).not.toHaveBeenCalled()
     expect(screen.queryByTestId('cues-save-failed')).toBeNull()
@@ -343,15 +347,15 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
     })
     await ready()
     await notice()
-    fireEvent.click(screen.getByTestId('grid-review-back'))
+    fireEvent.click(inNotice('grid-review-back'))
     await waitFor(() => expect(save).toHaveBeenCalled())
     expect(save.mock.calls[0][0][0]).toMatchObject({
       contentId: '103',
       grid: OLD,
       wanted: [{ id: 'c1', ms: 32040, kind: 1 }],
     })
-    expect(screen.getByTestId('grid-review-back')).toBeDisabled()
-    expect(screen.getByTestId('grid-review-done')).toBeDisabled()
+    expect(inNotice('grid-review-back')).toHaveAttribute('aria-disabled', 'true')
+    expect(inNotice('grid-review-done')).toHaveAttribute('aria-disabled', 'true')
     taken()
     await waitFor(() => expect(gridReviews.remove).toHaveBeenCalledWith([REF]))
     expect(reviews.entries).toEqual([])
@@ -369,10 +373,10 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
     })
     await ready()
     await notice()
-    fireEvent.click(screen.getByTestId('grid-review-back'))
+    fireEvent.click(inNotice('grid-review-back'))
     expect(await screen.findByTestId('cues-save-failed')).toBeInTheDocument()
     expect(gridReviews.remove).not.toHaveBeenCalled()
-    expect(screen.getByTestId('grid-review-back')).toBeEnabled()
+    expect(inNotice('grid-review-back')).toBeEnabled()
     expect(screen.queryByTestId('grid-review-not-back')).toBeNull()
   })
 
@@ -381,8 +385,8 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
     const { gridReviews } = setup({ entries: [ASIDE] })
     await ready()
     await notice()
-    screen.getByTestId('grid-review-done').focus()
-    fireEvent.click(screen.getByTestId('grid-review-done'))
+    inNotice('grid-review-done').focus()
+    fireEvent.click(inNotice('grid-review-done'))
     await waitFor(() => expect(gridReviews.accept).toHaveBeenCalledWith(REF, 'g-left'))
     await waitFor(() => expect(screen.queryByTestId('grid-review-notice')).toBeNull())
     expect(document.activeElement).toBe(screen.getByTestId('cues-editor'))
@@ -392,7 +396,7 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
     const { gridReviews, save } = setup({ entries: [ADJUSTED] })
     await ready()
     await notice()
-    fireEvent.click(screen.getByTestId('grid-review-done'))
+    fireEvent.click(inNotice('grid-review-done'))
     await waitFor(() => expect(gridReviews.remove).toHaveBeenCalledWith([REF]))
     await waitFor(() => expect(screen.queryByTestId('grid-review-notice')).toBeNull())
     expect(gridReviews.accept).not.toHaveBeenCalled()
@@ -492,7 +496,7 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
     await ready()
     await notice()
     await screen.findByTestId('cues-reviewed')
-    fireEvent.click(screen.getByTestId('grid-review-done'))
+    fireEvent.click(inNotice('grid-review-done'))
     await waitFor(() => expect(gridReviews.accept).toHaveBeenCalledWith(REF, 'g-left'))
     await waitFor(() => expect(reviewReplaced).toHaveBeenCalledWith('/m/g.wav', undefined))
     await waitFor(() => expect(screen.queryByTestId('cues-reviewed')).toBeNull())
@@ -503,7 +507,7 @@ describe('the grid Surco adjusted or set aside, on the open track', () => {
     const { gridReviews } = setup({ entries: [ASIDE], api: { reviewReplaced } })
     await ready()
     await notice()
-    fireEvent.click(screen.getByTestId('grid-review-done'))
+    fireEvent.click(inNotice('grid-review-done'))
     await waitFor(() => expect(gridReviews.accept).toHaveBeenCalled())
     expect(reviewReplaced).not.toHaveBeenCalled()
   })

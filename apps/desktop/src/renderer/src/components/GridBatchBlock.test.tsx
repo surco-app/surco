@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { startDraft } from '../../../shared/cueDraft'
 import type { GridCheck } from '../../../shared/gridAudit'
@@ -378,6 +378,24 @@ describe('Grid over several selected tracks', () => {
     expect(screen.queryByTestId('grid-batch-show')).not.toBeInTheDocument()
     expect(screen.queryByTestId('grid-batch-adjust')).not.toBeInTheDocument()
     expect(screen.getByTestId('grid-batch-on')).toHaveTextContent('Ya iban con los golpes2')
+  })
+
+  // At a 1,080 px window with the results open the panel is 197 px, and «Sin tocar, para
+  // revisar a mano» lost its last words in six languages. A label that does not fit takes a
+  // second line inside its row, whole, and the row keeps its height.
+  it('keeps every row label whole, on two lines inside the row where one is not enough', async () => {
+    setup({ results: { '201': NO_BETTER } })
+    fireEvent.click(screen.getByTestId('grid-batch-adjust'))
+    const row = await screen.findByTestId('grid-batch-aside')
+    const label = screen.getByTestId('grid-batch-aside-label')
+    expect(row).toContainElement(label)
+    expect(label).toHaveTextContent(/^Sin tocar, para revisar a mano$/)
+    expect(label.className).not.toMatch(/truncate/)
+    expect(label.className).toMatch(/whitespace-normal/)
+    expect(label.className).toMatch(/leading-tight/)
+    expect(label.className).toMatch(/line-clamp-2/)
+    expect(row.className).toMatch(/\bh-8\b/)
+    expect(screen.getByTestId('grid-batch-on-label').className).not.toMatch(/truncate/)
   })
 
   // 257 tracks off a NAS take minutes, and the greyed button alone read as a press that did nothing.
@@ -834,6 +852,53 @@ describe('Grid over several selected tracks', () => {
     )
     fireEvent.click(screen.getByTestId('grid-batch-in-review'))
     expect(onShowReview).toHaveBeenCalledTimes(3)
+  })
+
+  // «Las 2 están en Para revisar» was cut beside Verlas in the 197 px panel: whole, on two lines.
+  it('keeps the To review line whole beside its link', async () => {
+    setup({ toReview: true, entries: [asideEntry('202')] })
+    const label = within(await screen.findByTestId('grid-batch-in-review')).getByTestId(
+      'grid-batch-in-review-label',
+    )
+    expect(label.className).not.toMatch(/truncate/)
+    expect(label.className).toMatch(/whitespace-normal/)
+  })
+
+  // At 197 px no language has room for the line and its links on one line, and the undo comes
+  // and goes beside them: under 19rem the words take their own line and the links the one
+  // under it, undo or not, so the block keeps its height as the batch goes on.
+  it('gives the To review words a line of their own and the links the next in a narrow block', async () => {
+    setup({ toReview: true, entries: [asideEntry('202')] })
+    const link = await screen.findByTestId('grid-batch-in-review')
+    expect(screen.getByTestId('grid-batch')).toHaveClass('@container')
+    expect(link).toHaveClass('@max-[19rem]:flex-col', '@max-[19rem]:items-start')
+    expect(link.parentElement).toHaveClass('relative', '@max-[19rem]:min-h-[34px]')
+  })
+
+  it('puts Undo in the links’ line of a narrow block, off the words’ line', async () => {
+    setup({ results: { '201': 'pending' } })
+    fireEvent.click(screen.getByTestId('grid-batch-adjust'))
+    const undo = await screen.findByTestId('grid-batch-undo')
+    expect(undo).toHaveClass(
+      '@max-[19rem]:absolute',
+      '@max-[19rem]:right-0',
+      '@max-[19rem]:bottom-0',
+    )
+  })
+
+  // In the 197 px panel «Ausgerichtet, nicht gespeichert» had 58 px beside Speichern: the
+  // button keeps its icon there, named by its word, and the label its two lines.
+  it('keeps Save to its icon in a narrow block, named by its word', async () => {
+    setup({ results: { '201': 'pending' } })
+    fireEvent.click(screen.getByTestId('grid-batch-adjust'))
+    const save = await screen.findByTestId('grid-batch-save')
+    expect(save).toHaveAccessibleName('Guardar')
+    const word = within(save).getByTestId('grid-batch-save-word')
+    expect(word).toHaveTextContent('Guardar')
+    expect(word).toHaveClass('hidden', '@[19rem]:inline')
+    expect(within(save).getByTestId('grid-batch-save-icon').getAttribute('class')).toMatch(
+      /@\[19rem\]:hidden/,
+    )
   })
 
   it('speaks of the one track when a single one is in To review', async () => {
