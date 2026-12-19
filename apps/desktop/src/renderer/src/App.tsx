@@ -340,7 +340,7 @@ import {
   trackIdOfKey,
 } from './lib/playlistView'
 import { needsDiscogsPrefetch } from './lib/prefetch'
-import { similarSweep, sweepTasks, topBarProgress } from './lib/progress'
+import { readingBeforeTotal, similarSweep, sweepTasks } from './lib/progress'
 import { withCachedQualityTag } from './lib/qualityTag'
 import {
   clearWrittenPlaylists,
@@ -4139,7 +4139,6 @@ export default function App(): React.JSX.Element {
     removeTargets(shownOnly(editScope(selectedTracks, selected)), shownSelectedRows()),
   )
   const onOpenPalette = useStableCallback(overlays.openPalette)
-  const onOpenStats = useStableCallback(() => openSettings('stats'))
   const onOpenSettings = useStableCallback(openSettings)
   // The toolbar's "add a token" fix (shown when auto-match is on but no token is set) opens
   // Settings straight to Search, where the Discogs token lives.
@@ -7362,8 +7361,6 @@ export default function App(): React.JSX.Element {
       review !== null && !batching ? <MusicReviewToolbarAction busy={reviewBusy} /> : undefined,
     [review, batching, reviewBusy],
   )
-  // Drives the slim top bar: it follows the sweep the toolbar pill leads with,
-  // and a fresh drop still reading its tags shows as an indeterminate run.
   const { showList } = showListOf({
     copiesOpen,
     browser,
@@ -7372,18 +7369,19 @@ export default function App(): React.JSX.Element {
     playerMounted: player.mounted,
   })
   const similarSweepProgress = similarSweep(similarStatus, similarProgress)
-  const progress = topBarProgress(
-    [
-      ...sweepTasks({
-        importing: importProgress,
-        analysis,
-        matching,
-        similar: similarSweepProgress,
-      }),
-      batchProgress,
-    ],
-    anyLoadingMeta,
-  )
+  // The slim top line is only for work no other indicator shows: a fresh drop reading its
+  // tags before any total is known. Sweeps live in the toolbar pill and a batch in the main
+  // button, so the line would repeat them.
+  const readingFiles = readingBeforeTotal({
+    loadingMeta: anyLoadingMeta,
+    tasks: sweepTasks({
+      importing: importProgress,
+      analysis,
+      matching,
+      similar: similarSweepProgress,
+    }),
+    batch: batchProgress,
+  })
 
   return (
     <SettingsProvider settings={settings}>
@@ -7442,9 +7440,7 @@ export default function App(): React.JSX.Element {
             >
               <div className="relative">
                 <MusicReviewTopProgress
-                  fallback={
-                    progress ? <TopProgressBar fraction={progress.fraction} /> : <UsbTopProgress />
-                  }
+                  fallback={readingFiles ? <TopProgressBar fraction={null} /> : <UsbTopProgress />}
                 />
                 <Toolbar
                   hintFor={hintFor}
@@ -7475,12 +7471,10 @@ export default function App(): React.JSX.Element {
                   onReview={onReviewAll}
                   canReview={canReviewList}
                   onPalette={onOpenPalette}
-                  onStats={onOpenStats}
                   onActivity={onToggleActivity}
                   activityRunning={activityRunning}
                   onSettings={onOpenSettings}
                   onHelp={overlays.openHelp}
-                  onFeedback={overlays.openFeedback}
                   primary={reviewAction}
                   usbPill={usbPill}
                   awaitingPill={awaitingPill}

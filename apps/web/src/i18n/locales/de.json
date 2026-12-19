@@ -101,9 +101,9 @@
             "d": "Ein Ordner, neben dem Original oder Apple Music. Und für rekordbox, Engine DJ, Traktor, Serato und VirtualDJ wählst du, ob der Track aktualisiert oder auch hinzugefügt wird. Ein Track, den deine DJ-Software schon nutzt, hat kein Ziel. Surco aktualisiert ihn dort, wo er liegt."
           },
           {
-            "t": "Korrigierte Abtastrate",
+            "t": "Automatische Abtastrate",
             "s": "Bringt Aufgeblähtes zurück auf 44,1 kHz und 16 Bit und lässt Echtes unverändert.",
-            "d": "Der Modus „Korrigiert“ schreibt nur die Tracks mit 44,1 kHz neu, die als hochgerechnet gemessen wurden. Echte und nicht prüfbare Dateien bleiben unverändert. Und „Korrigiert“ bei der Bittiefe speichert auf 24 Bit aufgefülltes 16-Bit-Audio verlustfrei als echtes 16 Bit. „Wie die Quelle“ lässt den Container, wie er ist."
+            "d": "Der Modus „Automatisch“ schreibt nur die Tracks mit 44,1 kHz neu, die als hochgerechnet gemessen wurden. Echte und nicht prüfbare Dateien bleiben unverändert. Und „Automatisch“ bei der Bittiefe speichert auf 24 Bit aufgefülltes 16-Bit-Audio verlustfrei als echtes 16 Bit. „Wie die Quelle“ lässt den Container, wie er ist."
           }
         ]
       },

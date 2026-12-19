@@ -2657,15 +2657,8 @@ export const Editor = memo(function Editor({
               </button>
             </div>
           )}
-          {/* The pinned library section and metadata form open the "File" phase; the mapped
+          {/* The editor opens straight on the library and metadata sections; the mapped
               sections below label "Audio" and "Output" as the group changes down the list. */}
-          {!isMulti && (
-            <SectionGroupHeading
-              label={tr('editor.groupMetadata')}
-              testid="editor-group-metadata"
-              first
-            />
-          )}
           {showLibrary && (
             <LibrarySection
               open={sectionOpen.library}

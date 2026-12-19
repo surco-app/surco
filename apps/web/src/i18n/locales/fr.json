@@ -101,9 +101,9 @@
             "d": "Un dossier, à côté de l’original ou Apple Music. Et pour rekordbox, Engine DJ, Traktor, Serato et VirtualDJ, tu choisis si le morceau est mis à jour ou aussi ajouté. Un morceau que ton logiciel DJ utilise déjà n’a pas de destination. Surco le met à jour là où il est."
           },
           {
-            "t": "Fréquence corrigée",
+            "t": "Fréquence automatique",
             "s": "Ramène en 44,1 et 16 bits ce qui était suréchantillonné ou complété, et laisse intact ce qui est authentique.",
-            "d": "Le mode « Corrigé » réécrit en 44,1 uniquement les morceaux mesurés comme suréchantillonnés ; les fichiers authentiques et invérifiables ressortent intacts. Et la profondeur de bits « Corrigé » enregistre l’audio 16 bits complété en 24 en vrai 16 bits, sans perte ; « Comme la source » garde le conteneur tel quel."
+            "d": "Le mode « Automatique » réécrit en 44,1 uniquement les morceaux mesurés comme suréchantillonnés ; les fichiers authentiques et invérifiables ressortent intacts. Et la profondeur de bits « Automatique » enregistre l’audio 16 bits complété en 24 en vrai 16 bits, sans perte ; « Comme la source » garde le conteneur tel quel."
           }
         ]
       },

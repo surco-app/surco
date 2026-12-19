@@ -4090,6 +4090,18 @@ describe('App quality triage', () => {
     })
   })
 
+  it('shows a sweep once, in the toolbar pill, without the line repeating it', async () => {
+    setApi({
+      loudness: vi.fn(() => new Promise<null>(() => {})),
+      readTags: vi.fn().mockResolvedValue({ title: 'Song', artist: 'Artist' }),
+      getSettings: vi.fn().mockResolvedValue(settings({ autoAnalyze: true })),
+    })
+    await renderApp()
+    await addTwoTracks()
+    expect(await screen.findByTestId('sweep-icon-analyze')).toBeInTheDocument()
+    expect(screen.queryByTestId('top-progress')).toBeNull()
+  })
+
   it('holds the auto-analysis sweep until every read of the import lands, then runs every pass on each track, even the one whose spectrum the editor already measured', async () => {
     let releaseB: () => void = () => {}
     const bRead = new Promise<void>((r) => {
@@ -5544,7 +5556,7 @@ describe('App source rail', () => {
     fireEvent.click(await screen.findByTestId('source-node-f'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
 
-    expect(screen.getByTestId('track-position')).toHaveTextContent('‒/1')
+    expect(screen.getByTestId('track-position')).toHaveTextContent(/^1$/)
     expect(screen.getByTestId('quality-filter-trigger')).toHaveTextContent(/^All$/)
   })
 
@@ -15893,15 +15905,15 @@ describe('App track position', () => {
   })
 
   // Narrowing the view (a filter or, here, a search) can drop the selected track out of
-  // sight, which used to hide the counter entirely. It must stay visible as "‒/total" so
+  // sight, which used to hide the counter entirely. It must stay visible as the bare total so
   // the DJ still sees how many tracks the current view holds to go through.
-  it('keeps the counter visible as ‒/total when the selection is filtered out of the view', async () => {
+  it('keeps the counter visible as the total when the selection is filtered out of the view', async () => {
     await renderApp()
     const rows = await addTwoTracks()
     fireEvent.click(rows[0])
     expect(screen.getByTestId('track-position')).toHaveTextContent('1/2')
     fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'b' } })
-    await waitFor(() => expect(screen.getByTestId('track-position')).toHaveTextContent('‒/1'))
+    await waitFor(() => expect(screen.getByTestId('track-position')).toHaveTextContent(/^1$/))
   })
 })
 
@@ -20813,9 +20825,11 @@ describe('App stats', () => {
     )
   })
 
-  it('opens Settings on the stats tab from the toolbar button', async () => {
+  it('opens Settings on the stats tab from the palette', async () => {
     await renderApp()
-    fireEvent.click(await screen.findByTestId('open-stats'))
+    fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })
+    fireEvent.change(await screen.findByTestId('palette-input'), { target: { value: 'Stats' } })
+    fireEvent.click(screen.getAllByTestId('palette-item')[0])
     await waitFor(() =>
       expect(screen.getByTestId('settings-tab-stats')).toHaveAttribute('aria-selected', 'true'),
     )

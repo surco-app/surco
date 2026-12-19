@@ -225,29 +225,41 @@ describe('ExportButton', () => {
     }
   })
 
-  // What blocks the convert is said on the button's own face, so it never takes width from
-  // the button beside it. The action stays in the name, voiced after the visible words so
-  // voice control still finds the button by what it shows.
-  it('says what blocks it on its face and keeps the action in its name', () => {
-    render(
-      <ExportButton
-        {...baseProps}
-        incomplete
-        incompleteReason="Missing required fields: Title, Artist, Year"
-        blockedLabel="3 required fields missing"
-      />,
-    )
-    const btn = screen.getByTestId('process-btn')
-    expect(screen.getByTestId('process-blocked-face')).toHaveTextContent(
-      '3 required fields missing',
-    )
-    expect(btn).toContainElement(screen.getByTestId('process-blocked-face'))
-    expect(btn).toHaveAccessibleName(/^3 required fields missing · Convert/)
+  // A face that swapped to "Missing Artist" stopped reading as a button at all. The verb
+  // stays, dimmed, so the DJ still sees what the button does; what is missing moves to the
+  // hover and stays in the name, and a press still leads to the field.
+  it('keeps the verb on its face while a field is missing, and names the field in its tooltip', () => {
+    vi.useFakeTimers()
+    try {
+      const onBlockedPress = vi.fn()
+      const onProcess = vi.fn()
+      render(
+        <ExportButton
+          {...baseProps}
+          incomplete
+          incompleteReason="Missing required fields: Artist"
+          blockedLabel="Missing Artist"
+          onProcess={onProcess}
+          onBlockedPress={onBlockedPress}
+        />,
+      )
+      const btn = screen.getByTestId('process-btn')
+      expect(btn).toHaveTextContent(/^Convert$/)
+      expect(btn).not.toHaveTextContent('Missing Artist')
+      expect(btn).toHaveAccessibleName(/^Missing Artist · Convert/)
+      hover(screen.getByTestId('process-btn-wrap'))
+      act(() => vi.advanceTimersByTime(400))
+      expect(screen.getByRole('tooltip')).toHaveTextContent(/^Missing Artist$/)
+      fireEvent.click(btn)
+      expect(onBlockedPress).toHaveBeenCalledOnce()
+      expect(onProcess).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('shows the action on its face once nothing blocks it', () => {
     render(<ExportButton {...baseProps} incomplete={false} />)
-    expect(screen.queryByTestId('process-blocked-face')).toBeNull()
     expect(screen.getByTestId('process-btn')).toHaveAccessibleName(/^Convert/)
   })
 
@@ -833,8 +845,8 @@ describe('ExportButton library copy', () => {
     expect(onLibraryAction).toHaveBeenCalledWith('replace')
   })
 
-  // Blocked on missing fields the face says what is missing; a warning dot beside it read as
-  // a second, unexplained problem.
+  // Blocked on missing fields the button already names what is missing; a warning dot on it
+  // read as a second, unexplained problem.
   it('shows the better-copy dot only while Replace can be pressed', () => {
     const props = {
       ...baseProps,

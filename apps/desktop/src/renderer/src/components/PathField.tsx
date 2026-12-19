@@ -59,7 +59,7 @@ export function PathField({
         // instead of stacking a second one against it.
         className="press shrink-0 rounded-r-lg border-[var(--color-input-border)] border-l px-3 py-2 text-sm text-fg-muted hover:bg-[var(--color-line)] hover:text-fg"
       >
-        {tr('common.change')}
+        {tr(value ? 'common.change' : 'common.choose')}
       </button>
     </div>
   )

@@ -51,12 +51,10 @@ function renderBar(over: Partial<Props> = {}): Props {
     onReview: vi.fn(),
     canReview: true,
     onPalette: vi.fn(),
-    onStats: vi.fn(),
     onActivity: vi.fn(),
     activityRunning: false,
     onSettings: vi.fn(),
     onHelp: vi.fn(),
-    onFeedback: vi.fn(),
     player: false,
     onPlayer: vi.fn(),
     ...over,
@@ -376,16 +374,21 @@ describe('Toolbar', () => {
     expect(screen.getByTestId('open-palette').querySelector('svg')).toBeNull()
   })
 
-  // The menus gained these entries, but the bar is where the user has always found them:
-  // the palette, the stats and the activity log stay one click away.
-  it('opens the palette, the stats and the activity log from the bar', () => {
+  it('opens the palette and the activity log from the bar', () => {
     const props = renderBar()
     fireEvent.click(screen.getByTestId('open-palette'))
-    fireEvent.click(screen.getByTestId('open-stats'))
     fireEvent.click(screen.getByTestId('open-activity'))
     expect(props.onPalette).toHaveBeenCalledOnce()
-    expect(props.onStats).toHaveBeenCalledOnce()
     expect(props.onActivity).toHaveBeenCalledOnce()
+  })
+
+  it('keeps three app icons, since Stats lives in Settings and feedback in Help', () => {
+    renderBar()
+    expect(screen.getByTestId('open-activity')).toBeInTheDocument()
+    expect(screen.getByTestId('open-settings')).toBeInTheDocument()
+    expect(screen.getByTestId('open-help')).toBeInTheDocument()
+    expect(screen.queryByTestId('open-stats')).toBeNull()
+    expect(screen.queryByTestId('open-feedback')).toBeNull()
   })
 
   // The help only opened by typing "ayuda" into the command palette, so a DJ who had never
@@ -394,12 +397,6 @@ describe('Toolbar', () => {
     const props = renderBar()
     fireEvent.click(screen.getByTestId('open-help'))
     expect(props.onHelp).toHaveBeenCalledOnce()
-  })
-
-  it('opens the feedback dialog from the bar, so a DJ who never opens the menu can still write', () => {
-    const props = renderBar()
-    fireEvent.click(screen.getByTestId('open-feedback'))
-    expect(props.onFeedback).toHaveBeenCalledOnce()
   })
 
   // The backups icon counted every copy Surco keeps, so it climbed with each conversion

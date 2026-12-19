@@ -21,18 +21,18 @@ interface SweepProgress {
   total: number
 }
 
-// Collapses the app's long-running sweeps into one top-bar value: the first running sweep
-// drives it; an idle sweep (total 0) contributes nothing. Importing tags has no fixed total,
-// so when nothing determinate is running it yields an indeterminate bar (fraction null) that
-// animates instead of filling. Returns null when the app is idle, so the bar can render nothing.
-export function topBarProgress(
-  sweeps: Array<SweepProgress | null | undefined>,
-  importing: boolean,
-): { fraction: number | null } | null {
-  const lead = sweeps.find((s): s is SweepProgress => !!s && s.total > 0)
-  if (lead) return { fraction: lead.done / lead.total }
-  if (importing) return { fraction: null }
-  return null
+// The slim top line is for reading files before any total is known. Once the pill lists a
+// task or the main button counts a batch, that indicator already says it.
+export function readingBeforeTotal({
+  loadingMeta,
+  tasks,
+  batch,
+}: {
+  loadingMeta: boolean
+  tasks: SweepTask[]
+  batch: SweepProgress | null
+}): boolean {
+  return loadingMeta && tasks.length === 0 && !(batch && batch.total > 0)
 }
 
 export type SweepTask =

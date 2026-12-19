@@ -101,9 +101,9 @@
             "d": "A folder, beside the original or Apple Music. And in rekordbox, Engine DJ, Traktor, Serato and VirtualDJ you choose whether the track gets updated or added too. A track your DJ software already uses has no destination. Surco updates it where it is."
           },
           {
-            "t": "Corrected sample rate",
+            "t": "Automatic sample rate",
             "s": "Brings upsampled or padded files back to 44.1 and 16-bit, and leaves genuine ones untouched.",
-            "d": "The \"Corrected\" mode rewrites at 44.1 only the tracks measured as upsampled; genuine and unverifiable files come out untouched. And \"Corrected\" bit depth saves 16-bit audio padded to 24 as true 16-bit, losslessly; \"same as source\" keeps the container as it is."
+            "d": "The \"Automatic\" mode rewrites at 44.1 only the tracks measured as upsampled; genuine and unverifiable files come out untouched. And \"Automatic\" bit depth saves 16-bit audio padded to 24 as true 16-bit, losslessly; \"same as source\" keeps the container as it is."
           }
         ]
       },

@@ -672,7 +672,7 @@ export function FilterBar({
             data-testid={`${counterTestId}-position`}
             className="relative ml-auto self-center pr-0.5 pl-1 text-xs tabular-nums text-fg-faint"
           >
-            {`‒/${formatCount(visibleCount, i18n.language)}`}
+            {formatCount(visibleCount, i18n.language)}
           </span>
         ))
       )}
