@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import { HOT_KINDS } from '../../../shared/cueRules'
 import { type EditableGrid, type GridFit, gridBeats } from '../../../shared/gridEdit'
-import type { TrackCues } from '../../../shared/types'
+import type { QueuedCues, TrackCues } from '../../../shared/types'
 import { installApi, testSettings } from '../test/api'
 import { auditHeard } from '../test/heardGrid'
 import { adjustGrids } from './cueGridBatch'
@@ -62,7 +62,7 @@ const settings = {
 
 afterEach(resetCueSession)
 
-function setup(fit: GridFit) {
+function setup(fit: GridFit, queued: QueuedCues | null = null) {
   const gridFit = vi.fn<Api['cues']['gridFit']>(async () => fit)
   installApi({
     gridReviews: {
@@ -76,7 +76,7 @@ function setup(fit: GridFit) {
     },
     cues: {
       trackCues: vi.fn<Api['cues']['trackCues']>(async () => readOn('204', ON_TIME)),
-      queued: vi.fn<Api['cues']['queued']>(async () => null),
+      queued: vi.fn<Api['cues']['queued']>(async () => queued),
       gridFit,
       gridAudit: vi.fn<Api['cues']['gridAudit']>(async (_id, beats) => auditHeard(fit, beats)),
     },
@@ -112,5 +112,39 @@ describe('Ajustar rejilla with a grid engine that lays on the beat it hears', ()
     expect(gridAdjusts().get('204')).toBeDefined()
     expect(gridFit).toHaveBeenCalled()
     expect(askedEngine(gridFit)).toBe(0)
+  })
+
+  // The grid the editor's Cuadrar laid across the program's lines waits in the program's queue.
+  // The batch reads it on its own lines, as the editor does, and so finds it on the beat.
+  describe('over the grid Cuadrar laid, still waiting in the program’s queue', () => {
+    const fit = { bpm: BPM, firstMs: HEARD_MS, phases: PHASES, engineData: { lays: 1 } }
+    const waiting = (flag: { ownLines?: true }): QueuedCues =>
+      JSON.parse(
+        JSON.stringify({
+          wanted: readOn('204', ON_TIME).cues.map(({ id, ms, kind, color }) => ({
+            id,
+            ms,
+            kind,
+            color,
+          })),
+          fingerprint: 'f0',
+          grid: { bpm: BPM, anchorMs: HEARD_MS },
+          gridFingerprint: 'g0',
+          ...flag,
+        }),
+      )
+
+    it('finds it on the beat and sends it to nobody to review', async () => {
+      const { gridFit, client } = setup(fit, waiting({ ownLines: true }))
+      await adjustGrids(client, [target], settings)
+      expect(gridAdjusts().get('204')?.kind).toBe('fine')
+      expect(askedEngine(gridFit)).toBe(0)
+    })
+
+    it('reads the same grid saved with no flag on the program’s lines', async () => {
+      const { client } = setup(fit, waiting({}))
+      await adjustGrids(client, [target], settings)
+      expect(gridAdjusts().get('204')?.kind).not.toBe('fine')
+    })
   })
 })

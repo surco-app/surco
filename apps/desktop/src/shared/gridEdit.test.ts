@@ -17,6 +17,7 @@ import {
   isTouchUp,
   linesCarriedOver,
   pinGrid,
+  queuedGridOf,
   readsOnOwnLines,
   retempoGrid,
   sameGrid,
@@ -2120,5 +2121,25 @@ describe('a touch-up of a grid', () => {
     expect(readsOnOwnLines(linesCarriedOver(laid, shiftGrid(laid, 250), until))).toBe(false)
     expect(readsOnOwnLines(linesCarriedOver(grid, shiftGrid(grid, 5), until))).toBe(false)
     expect(readsOnOwnLines(linesCarriedOver(null, shiftGrid(grid, 5), until))).toBe(false)
+  })
+})
+
+// A save waits in the program's queue as data: it comes back over IPC, or after a restart, as
+// another object than the grid the editor read on its own lines, and only its flag tells so.
+describe('a grid back from the program’s queue', () => {
+  const grid: EditableGrid = { bpm: 120, anchorMs: 0 }
+
+  it('reads on its own lines when it was saved so', () => {
+    const back = queuedGridOf({ grid: { ...grid }, ownLines: true })
+    expect(back).toEqual(grid)
+    expect(readsOnOwnLines(back ?? null)).toBe(true)
+  })
+
+  it('reads on the program’s lines when it was saved with no flag', () => {
+    expect(readsOnOwnLines(queuedGridOf({ grid: { ...grid } }) ?? null)).toBe(false)
+  })
+
+  it('is no grid where the save carries none', () => {
+    expect(queuedGridOf({ ownLines: true })).toBeUndefined()
   })
 })

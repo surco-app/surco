@@ -169,6 +169,7 @@ export function registerCuesIpc(host: {
     if (!source || !op || (op.wanted === undefined && op.drops === undefined)) return null
     const grid = {
       ...(op.grid ? { grid: op.grid, gridFingerprint: op.gridFingerprint } : {}),
+      ...(op.grid && op.ownLines ? { ownLines: op.ownLines } : {}),
       ...(op.relocated ? { relocated: op.relocated } : {}),
     }
     if (op.wanted) return { wanted: op.wanted, fingerprint: op.fingerprint, ...grid }

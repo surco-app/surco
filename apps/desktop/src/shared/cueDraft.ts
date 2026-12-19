@@ -27,6 +27,7 @@ import {
   type EditableGrid,
   gridBeats,
   linesCarriedOver,
+  readsOnOwnLines,
   sameGrid,
   zoneAt,
 } from './gridEdit'
@@ -161,12 +162,17 @@ export function draftGridEdited(state: CueDraft): boolean {
 
 export function gridRequestOf(
   state: CueDraft,
-): Pick<SaveCuesRequest, 'grid' | 'gridFingerprint' | 'relocated'> {
+): Pick<SaveCuesRequest, 'grid' | 'gridFingerprint' | 'relocated' | 'ownLines'> {
   const relocated = state.relocated ? { relocated: state.relocated } : {}
   // A relocated save carries its grid even where it reads as the base one: main reindexes
   // rekordbox's phrases onto the grid it writes and refuses a relocated save with none.
   if (!state.grid || (!state.relocated && !draftGridChanged(state))) return relocated
-  return { grid: state.grid, gridFingerprint: state.baseGridFingerprint, ...relocated }
+  return {
+    grid: state.grid,
+    gridFingerprint: state.baseGridFingerprint,
+    ...relocated,
+    ...(readsOnOwnLines(state.grid) ? { ownLines: true as const } : {}),
+  }
 }
 
 export function draftDrops(cues: DraftCue[], locked: string[] = []): number[] {

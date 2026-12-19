@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import { CALLS_ONLY, type CueFlow, MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
 import type { GridFit } from '../../../shared/gridEdit'
-import type { TrackCues } from '../../../shared/types'
+import type { QueuedCues, TrackCues } from '../../../shared/types'
 import { resetEditorSections } from '../hooks/useEditorSections'
 import '../i18n'
 import { resetCueSession } from '../lib/cueSession'
@@ -65,11 +65,11 @@ beforeEach(() => {
   })
 })
 
-function setup(gridFit: Api['cues']['gridFit']) {
+function setup(gridFit: Api['cues']['gridFit'], queued: QueuedCues | null = null) {
   installApi({
     cues: {
       trackCues: vi.fn<Api['cues']['trackCues']>(async () => READ),
-      queued: vi.fn<Api['cues']['queued']>(async () => null),
+      queued: vi.fn<Api['cues']['queued']>(async () => queued),
       waveDetail: vi.fn<Api['cues']['waveDetail']>(async () => null),
       gridAudit: vi.fn<Api['cues']['gridAudit']>(async (id, beats) => {
         const fit = await gridFit(id)
@@ -259,6 +259,59 @@ describe('full screen Cuadrar with a grid engine that lays on the beat it hears'
       fireEvent.click(screen.getByTestId('cues-grid-auto'))
       await waitFor(() => expect(bars()[0] % 500).toBeCloseTo(187.5, 3))
       expect(askedEngine(gridFit)).toBe(1)
+    })
+  })
+
+  // With the program open the save waits in its queue, and the editor opens again on the grid it
+  // sent, back as data: over IPC, or after a restart, never the object Cuadrar laid. Read on the
+  // program's lines, which have not moved yet, it would look off again.
+  describe('the grid Cuadrar laid, waiting in the program’s queue', () => {
+    const waiting = (flag: { ownLines?: true }): QueuedCues =>
+      JSON.parse(
+        JSON.stringify({
+          wanted: [],
+          fingerprint: READ.fingerprint,
+          grid: { bpm: 120, anchorMs: 187.5 },
+          gridFingerprint: '',
+          ...flag,
+        }),
+      )
+    const settled = () => new Promise((r) => setTimeout(r, 600))
+
+    it('is read on its own lines again: Cuadrar dark, the windows on the beat and the magnet on it', async () => {
+      const gridFit = vi.fn<Api['cues']['gridFit']>(async () => LAYS)
+      setup(gridFit, waiting({ ownLines: true }))
+      await ready()
+      await waitFor(() => expect(bars()[0] % 500).toBeCloseTo(187.5, 3))
+      await settled()
+      expect(screen.getByTestId('cues-fit-grid')).not.toHaveAttribute('data-needs-fix')
+      await maximize()
+      await waitFor(() => expect(windows().length).toBeGreaterThan(0))
+      await settled()
+      expect(windows().filter(warned)).toEqual([])
+      expect(screen.getByTestId('cues-grid-auto')).not.toHaveAttribute('data-needs-fix')
+      key('m')
+      fireEvent.mouseDown(screen.getByTestId('cue-detail'), {
+        button: 0,
+        clientX: 100,
+        altKey: true,
+      })
+      fireEvent.mouseMove(window, { clientX: 110 })
+      expect(screen.getByTestId('cue-detail-grid-delta')).toHaveAttribute('data-snapped', 'true')
+      fireEvent.mouseUp(window)
+      expect(bars()[0] % 500).toBeCloseTo(187.5, 3)
+      expect(askedEngine(gridFit)).toBe(0)
+    })
+
+    // The same grid saved with no flag is one the DJ placed there by hand, read on the program's
+    // lines as always.
+    it('is read on the program’s lines when it was saved with no flag', async () => {
+      const gridFit = vi.fn<Api['cues']['gridFit']>(async () => LAYS)
+      setup(gridFit, waiting({}))
+      await ready()
+      await waitFor(() =>
+        expect(screen.getByTestId('cues-fit-grid')).toHaveAttribute('data-needs-fix', 'true'),
+      )
     })
   })
 })

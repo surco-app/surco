@@ -163,6 +163,16 @@ describe('Cuadrar with a grid engine that lays on the beat it hears', () => {
     expect(askedEngine(gridFit)).toBe(0)
   })
 
+  // The save waits in the program's queue as data, so the flag goes with it for the editor to
+  // read that grid on its own lines again when it opens over the queue.
+  it('saves the grid it laid across the program’s lines with the flag that reads it on its own lines', async () => {
+    const save = vi.fn<Api['cues']['save']>(async () => ({ skipped: [] }))
+    setup(LAYS, SHIFTED, save)
+    await fitted()
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    expect(save.mock.calls[0][0][0]).toMatchObject({ ownLines: true })
+  })
+
   // With other changes waiting nothing is saved, and the grid laid across the program's lines
   // waits on screen. Read on the program's lines it would look off again: Cuadrar lit for a
   // second press that only says it cannot do better.

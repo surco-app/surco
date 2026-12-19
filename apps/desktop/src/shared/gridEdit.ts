@@ -605,6 +605,16 @@ export function linesCarriedOver(
   return now
 }
 
+// A grid saved read on its own lines waits in the program's queue as data and comes back from it,
+// over IPC or after a restart, as another object: the flag it was saved with marks it again.
+export function queuedGridOf(queued: {
+  grid?: EditableGrid
+  ownLines?: true
+}): EditableGrid | undefined {
+  if (queued.grid && queued.ownLines) ownLines.add(queued.grid)
+  return queued.grid
+}
+
 // watched: the DJ pressed Cuadrar, sees the move over the wave and can undo it.
 export interface GridLay {
   watched?: boolean

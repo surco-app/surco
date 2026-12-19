@@ -2244,6 +2244,15 @@ describe('the grid Cuadrar laid on its own lines', () => {
     expect(readsOnOwnLines(draft.grid)).toBe(false)
   })
 
+  // The flag rides with the save into the program's queue, where the grid waits as data, so it
+  // comes back from there read on its own lines too.
+  it('is saved with the flag that reads it on its own lines, and a grid moved off them with none', () => {
+    expect(gridRequestOf(fitted())).toMatchObject({ grid: laid, ownLines: true })
+    const moved = run(fitted(), { type: 'set-grid', grid: shiftGrid(laid, 250) })
+    expect(gridRequestOf(moved).grid).toEqual(shiftGrid(laid, 250))
+    expect(gridRequestOf(moved)).not.toHaveProperty('ownLines')
+  })
+
   it('stays read on its own lines through a second nudge after the first', () => {
     const once = run(fitted(), { type: 'set-grid', grid: shiftGrid(laid, 5) })
     const twice = run(once, { type: 'set-grid', grid: shiftGrid(laid, 10) })

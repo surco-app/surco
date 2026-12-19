@@ -130,6 +130,21 @@ describe('placing a flow in the other DJ programs', () => {
     for (const c of traktor.request.wanted) expect((c.ms - 200) % 500).toBe(0)
   })
 
+  // Replacing that save, the twin's would drop the flag the grid was saved with, and the editor
+  // would read the grid on the program's lines again while it waits.
+  it('keeps in its save the flag the DJ’s queued grid was saved with', async () => {
+    const { client } = setup({ rekordbox: '103', traktor: TRAKTOR })
+    const grid = { bpm: 120, anchorMs: 200 }
+    window.api.cues.queued = vi.fn<Api['cues']['queued']>(async (id) =>
+      id === TRAKTOR
+        ? { wanted: [], fingerprint: 'f0', grid, gridFingerprint: 'g1', ownLines: true }
+        : null,
+    )
+    const [traktor] = await twinPlans(client, SOURCE, settings())
+    if (traktor.status !== 'planned') throw new Error('the twin must be planned')
+    expect(traktor.request).toMatchObject({ grid, ownLines: true })
+  })
+
   it('keeps the twin’s save as it was when the DJ queued no grid for it', async () => {
     const { client } = setup({ rekordbox: '103', traktor: TRAKTOR })
     window.api.cues.queued = vi.fn<Api['cues']['queued']>(async (id) =>
