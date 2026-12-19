@@ -37,6 +37,7 @@ import {
   type GridFit,
   gridBeats,
 } from '../../shared/gridEdit'
+import { type GridEngine, gridEngine } from '../../shared/gridEngine'
 import type { GridSignals } from '../../shared/gridSure'
 import { programGridOf } from './programGrid'
 import type { Recipe, SynthTrack, Truth } from './recipe'
@@ -88,10 +89,11 @@ const WAV_LEAD_MS = rekordboxShiftMs('.wav', Buffer.alloc(0), 44100)
 
 // What the app keeps per file between presses: the decode at the detector's rate, the fit
 // (BEAT_GRID_NAMESPACE) and each audit by the beats it was asked on (grid-audit-v1-<hash>).
-// Surco's own grid is a property of the audio alone, so it is kept with them.
+// The fit is kept per grid engine, whose data rides on it; the decode, the audits and Surco's
+// own grid are properties of the audio alone, so every engine shares them.
 interface Heard {
   pcm: Float32Array
-  fit: BeatGridFit | null
+  fits: Map<GridEngine, BeatGridFit | null>
   audits: Map<string, Promise<GridAudit | null>>
   own?: ReturnType<typeof ownBeatGrid>
 }
@@ -100,15 +102,27 @@ const heardTracks = new WeakMap<SynthTrack, Heard>()
 function heardOf(track: SynthTrack): Heard {
   const kept = heardTracks.get(track)
   if (kept) return kept
-  const pcm = toDetectorRate(track.pcm)
-  const heard = { pcm, fit: fitBeatGrid(pcm, TEMPO_SAMPLE_RATE), audits: new Map() }
+  const heard = { pcm: toDetectorRate(track.pcm), fits: new Map(), audits: new Map() }
   heardTracks.set(track, heard)
   return heard
 }
 
+function fitOf(heard: Heard, engine: GridEngine): BeatGridFit | null {
+  const kept = heard.fits.get(engine)
+  if (kept !== undefined) return kept
+  const fit = fitBeatGrid(heard.pcm, TEMPO_SAMPLE_RATE, engine)
+  heard.fits.set(engine, fit)
+  return fit
+}
+
 // cachedGridAudit's measure, with the decode and the fit already in hand: heardPerMinute counts
-// the fit's fine phases over the decoded minutes, as beatGridCache does.
-function auditOf(heard: Heard, beats: number[]): Promise<GridAudit | null> {
+// the fit's fine phases over the decoded minutes, as beatGridCache does. An engine's data is all
+// that sets one engine's fit apart from another's, so the audit is the same for every engine.
+function auditOf(
+  heard: Heard,
+  fit: BeatGridFit | null,
+  beats: number[],
+): Promise<GridAudit | null> {
   const key = beatsKey(beats)
   const kept = heard.audits.get(key)
   if (kept) return kept
@@ -118,7 +132,7 @@ function auditOf(heard: Heard, beats: number[]): Promise<GridAudit | null> {
     beats,
     async (_file, asked, leadMs) => ({
       ...auditGrid(heard.pcm, TEMPO_SAMPLE_RATE, asked, leadMs),
-      heardPerMinute: minutes > 0 ? (heard.fit?.fine?.length ?? 0) / minutes : 0,
+      heardPerMinute: minutes > 0 ? (fit?.fine?.length ?? 0) / minutes : 0,
       detector: GRID_DETECTOR,
     }),
     'high',
@@ -128,8 +142,8 @@ function auditOf(heard: Heard, beats: number[]): Promise<GridAudit | null> {
   return audit
 }
 
-const appFitOf = (heard: Heard): Promise<GridFit | null> =>
-  sameClockFit(BENCH_FILE, async () => heard.fit, 'high', WAV_LEAD_MS)
+const appFitOf = (fit: BeatGridFit | null): Promise<GridFit | null> =>
+  sameClockFit(BENCH_FILE, async () => fit, 'high', WAV_LEAD_MS)
 
 function nearestTruth(ms: number, truth: number[]): number {
   let lo = 0
@@ -315,18 +329,20 @@ const asStored = (beats: Beat[], zones: boolean): Beat[] =>
 // its tracks are analysed, measured and on a program that lets Auto edit the grid.
 async function batchPass(
   heard: Heard,
+  engine: GridEngine,
   session: Session,
   truth: Truth,
   zones: boolean,
   toleranceMs: number,
 ): Promise<Pass> {
   const { draft, ctx, kicks } = session
+  const heardFit = fitOf(heard, engine)
   const checkOf = async (beats: number[], on = kicks) =>
-    judgedCheckOf(await auditOf(heard, beats), on)
+    judgedCheckOf(await auditOf(heard, heardFit, beats), on)
   const before = await checkOf(kicks)
   if (draft.grid === null) return { before, result: { kind: 'unmeasured' }, fitted: null }
   const gridded = { ...draft, grid: draft.grid }
-  const fit = await appFitOf(heard)
+  const fit = await appFitOf(heardFit)
   const result = await adjustGrid({
     draft: gridded,
     beats: kicks,
@@ -342,11 +358,14 @@ async function batchPass(
     // The zones variants stand for rekordbox, which writes each beat to the millisecond.
     wholeMs: zones,
     checkOf,
+    engine,
   })
   if (result.kind === 'adjusted') return { before, result, fitted: result.draft.grid }
   // adjustGrid keeps the grid it put up for review to itself; the same pure call gives it back.
   const fitted =
-    result.kind === 'review' && fit ? autoFitGrid(gridded.grid, fit, 0, kicks, zones) : null
+    result.kind === 'review' && fit
+      ? autoFitGrid(gridded.grid, fit, 0, kicks, zones, null, { engine })
+      : null
   return { before, result, fitted: fitted === gridded.grid ? null : fitted }
 }
 
@@ -359,6 +378,7 @@ async function batchPass(
 // wanted to move it.
 async function editorPass(
   heard: Heard,
+  engine: GridEngine,
   session: Session,
   truth: Truth,
   zones: boolean,
@@ -366,14 +386,16 @@ async function editorPass(
   atMs: number,
 ): Promise<Pass> {
   const { draft, ctx, kicks, programGrid } = session
+  const heardFit = fitOf(heard, engine)
   const checkOf = async (beats: number[], on = kicks) =>
-    judgedCheckOf(await auditOf(heard, beats), on)
-  const audit = await auditOf(heard, ctx.beats)
+    judgedCheckOf(await auditOf(heard, heardFit, beats), on)
+  const audit = await auditOf(heard, heardFit, ctx.beats)
   const before = audit ? checkOfAudit(audit, kicks) : null
   const was = draft.grid
-  const fit = await appFitOf(heard)
+  const fit = await appFitOf(heardFit)
   if (!was || !fit) return { before, result: { kind: 'unmeasured' }, fitted: null }
-  const next = autoFitGrid(was, fit, atMs, kicks, zones, programGrid)
+  // Cuadrar's press: the DJ sees the grid land and has ⌘Z.
+  const next = autoFitGrid(was, fit, atMs, kicks, zones, programGrid, { watched: true, engine })
   const result = await judgeAuto({
     draft: { ...draft, grid: was },
     ctx,
@@ -415,10 +437,10 @@ function outcomeOf(pass: Pass): Pick<GridMetrics, 'outcome' | 'review'> {
   }
 }
 
-function ownOf(heard: Heard, truth: Truth): GridMetrics['own'] {
+function ownOf(heard: Heard, fit: BeatGridFit | null, truth: Truth): GridMetrics['own'] {
   if (heard.own === undefined)
-    heard.own = heard.fit
-      ? ownBeatGrid(heard.pcm, TEMPO_SAMPLE_RATE, heard.fit, WAV_LEAD_MS, truth.durationMs)
+    heard.own = fit
+      ? ownBeatGrid(heard.pcm, TEMPO_SAMPLE_RATE, fit, WAV_LEAD_MS, truth.durationMs)
       : null
   const errors = heard.own && readingOf(heard.own.beats, truth).error
   if (!heard.own || !errors) return null
@@ -433,14 +455,15 @@ export async function runGrid(
   track: SynthTrack,
   recipe: Recipe,
   options: GridRunOptions,
+  engine: GridEngine = gridEngine,
 ): Promise<GridMetrics> {
   const { truth } = track
   const { zones, caller, atMs = 0, toleranceMs = DEFAULT_CUE_GRID_TOLERANCE } = options
   const heard = heardOf(track)
   const pass = (session: Session) =>
     caller === 'batch'
-      ? batchPass(heard, session, truth, zones, toleranceMs)
-      : editorPass(heard, session, truth, zones, toleranceMs, atMs)
+      ? batchPass(heard, engine, session, truth, zones, toleranceMs)
+      : editorPass(heard, engine, session, truth, zones, toleranceMs, atMs)
   // programGridOf lays the program on the true hits; the app's grids sit
   // REKORDBOX_BEAT_AFTER_RISE_MS after them, so an exact program reads exact to the app too.
   const read = asStored(
@@ -480,6 +503,6 @@ export async function runGrid(
     savedWorse: outcome === 'saved' && readsWorse(afterReading, beforeReading),
     secondPassMoves:
       after !== null && secondGrid !== null && movedBeyondSlack(secondGrid, after, truth),
-    own: ownOf(heard, truth),
+    own: ownOf(heard, fitOf(heard, engine), truth),
   }
 }

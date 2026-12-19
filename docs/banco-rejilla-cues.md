@@ -16,6 +16,7 @@ Qué recorre cada receta.
 - En las recetas con silencio antes de la música, una pasada más con Mi flujo (`mine`, `MY_FLOW`). Una instalación nueva no lo trae. Su regla de cue de inicio mira dónde empieza a sonar la pista, y solo se nota con silencio delante.
 - Los otros cinco flujos de serie («Solo drops», «Frases de rekordbox», «Después del drop», «Entrada y drop» y «Entrada y salida») pasan por el banco solo con el motor público. Corren en las recetas con frases de rekordbox, sobre las dos rejillas y aceptando todas las propuestas, y cada pasada vuelve a planear el flujo sobre lo que dejó. Sus marcas se fijan además una a una en `src/shared/cueRulesFlows.test.ts`.
 - Dos motores de drops. El público (`src/shared/autoCue/basic.ts`) no oye el audio, solo propone desde las frases `chorus` de rekordbox y nunca da una propuesta por segura. El privado vive en `apps/desktop/brain`, un repo aparte, y el banco lo usa solo cuando esa carpeta existe.
+- Dos motores de rejilla. El público (`src/shared/gridEngine/basic.ts`) no opina. El privado vive en `brain`, y sus cifras en su repo.
 
 ## Cómo se lanza
 
