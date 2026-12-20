@@ -18909,9 +18909,9 @@ describe('App player mode', () => {
     }
   })
 
-  // The player has no filter to show or clear, so a filter left in Lista must not make an empty
-  // playlist read «no match» there: only a search hides rows in the player.
-  it('does not call an empty playlist in the player filtered by a Lista filter', async () => {
+  // The filter is one for both views, so a playlist it empties reads «no match» in the player as
+  // in Lista, with the reset beside it: after the reset the DJ learns the playlist itself is empty.
+  it('calls an empty playlist under a Lista filter no match in the player too, until it is reset', async () => {
     openTraktor(undefined, vi.fn<ProgramReads['playlist']>().mockResolvedValue([]), [
       { id: 'u1', name: 'Saturday', kind: 'playlist', count: 0 },
     ])
@@ -18925,7 +18925,72 @@ describe('App player mode', () => {
     await screen.findByText(i18n.t('sidebar.search.empty'))
     toPlayer()
     await waitFor(() => expect(screen.getByTestId('list-columns')).toBeInTheDocument())
-    expect(screen.queryByText(i18n.t('sidebar.search.empty'))).toBeNull()
+    screen.getByText(i18n.t('sidebar.search.empty'))
+    fireEvent.click(screen.getByTestId('reset-view'))
+    expect(await screen.findByTestId('player-empty-playlist')).toHaveTextContent(
+      i18n.t('sources.emptyPlaylist'),
+    )
+  })
+
+  // A DJ filters in Lista (five stars, no BPM) and goes to the player to read the columns of just
+  // those tracks: the player keeps the filter and names it with a chip, and dropping the chip
+  // there drops the filter in Lista too, since it is one filter.
+  it('narrows the player by the Lista filter, names it with a chip, and its ✕ clears it everywhere', async () => {
+    openTraktor()
+    window.api.readTags = vi.fn(async (path: string) => ({
+      ...emptyMetadata(),
+      ...(path === '/m/a.wav' ? { bpm: '128' } : {}),
+    }))
+    await openPlaylist()
+    fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-tags'))
+    fireEvent.click(screen.getByTestId('quality-filter-noBpm'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    toPlayer()
+    await screen.findByTestId('list-columns')
+    expect(screen.getAllByTestId('track-row')).toHaveLength(1)
+    expect(
+      within(screen.getAllByTestId('track-row')[0]).getByTestId('row-col-title'),
+    ).toHaveTextContent('b')
+    const chips = within(screen.getByTestId('track-list-toolbar')).getByTestId('player-filters')
+    within(chips).getByTestId('active-filter-tags')
+    fireEvent.click(within(chips).getByTestId('active-filter-tags-remove'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    expect(screen.queryByTestId('player-filters')).toBeNull()
+    fireEvent.click(screen.getByTestId('player-switch-list'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    expect(screen.getByTestId('quality-filter-trigger')).toHaveTextContent(/^All$/)
+  })
+
+  // The head says how big the playlist the DJ is working from is: a filter makes it a smaller
+  // playlist, so the count follows it, while a search only looks for a row in it and leaves the
+  // count alone.
+  it('heads the player list with the count the filter leaves, whatever the search', async () => {
+    openTraktor()
+    window.api.readTags = vi.fn(async (path: string) => ({
+      ...emptyMetadata(),
+      ...(path === '/m/a.wav' ? { bpm: '128' } : {}),
+    }))
+    await openPlaylist()
+    toPlayer()
+    const head = await screen.findByTestId('list-head-title')
+    expect(head).toHaveTextContent(i18n.t('trackList.headCount', { count: 2, shown: '2' }))
+    fireEvent.click(screen.getByTestId('player-switch-list'))
+    fireEvent.click(screen.getByTestId('quality-filter-trigger'))
+    fireEvent.click(screen.getByTestId('quality-filter-section-tags'))
+    fireEvent.click(screen.getByTestId('quality-filter-noBpm'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    toPlayer()
+    await waitFor(() =>
+      expect(screen.getByTestId('list-head-title')).toHaveTextContent(
+        i18n.t('trackList.headCount', { count: 1, shown: '1' }),
+      ),
+    )
+    fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'zzzz' } })
+    await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
+    expect(screen.getByTestId('list-head-title')).toHaveTextContent(
+      i18n.t('trackList.headCount', { count: 1, shown: '1' }),
+    )
   })
 
   // Lista says an empty playlist in the pane beside the list, which the player does not have, so
@@ -19895,9 +19960,9 @@ describe('App player mode', () => {
       expect(titles()).toEqual(['b', 'c', 'a'])
     })
 
-    // A filter set in Lista is for tidying a list, and the player has no filter to show or clear:
-    // it lists the whole playlist, and Lista still has the filter when the DJ goes back.
-    it('lists the whole playlist in the player whatever the filter says, and gives it back in Lista', async () => {
+    // The filter is one for both views: what the DJ narrowed in Lista stays narrowed in the
+    // player, named by its chip, and Lista still has it when the DJ goes back.
+    it('keeps the Lista filter in the player, with its chip, and gives it back in Lista', async () => {
       await loadedOnA()
       fireEvent.click(screen.getByTestId('player-switch-list'))
       fireEvent.click(screen.getByTestId('quality-filter-trigger'))
@@ -19905,29 +19970,32 @@ describe('App player mode', () => {
       fireEvent.click(screen.getByTestId('quality-filter-noBpm'))
       await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
       toPlayer()
-      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
-      expect(screen.queryByTestId('active-filters')).toBeNull()
+      await screen.findByTestId('list-columns')
+      expect(screen.queryAllByTestId('track-row')).toHaveLength(0)
+      within(screen.getByTestId('player-filters')).getByTestId('active-filter-tags')
       fireEvent.click(screen.getByTestId('player-switch-list'))
       await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
       expect(screen.getByTestId('quality-filter-trigger')).not.toHaveTextContent(/^All$/)
     })
 
-    // In the player an empty list comes only from the search, so the reset clears it alone: the
-    // filter set in Lista is the DJ's and is still there when they go back.
-    it('resets only the search in the player and leaves the Lista filter', async () => {
+    // The reset is the way out of an empty list wherever it shows: in the player the filter
+    // hides rows as the search does, so the reset clears both there too, as it does in Lista.
+    it('resets the search and the filter in the player, as in Lista', async () => {
       await loadedOnA()
       fireEvent.click(screen.getByTestId('player-switch-list'))
       fireEvent.click(screen.getByTestId('quality-filter-trigger'))
       fireEvent.click(screen.getByTestId('quality-filter-section-tags'))
       fireEvent.click(screen.getByTestId('quality-filter-noBpm'))
       toPlayer()
-      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+      await screen.findByTestId('list-columns')
       fireEvent.change(screen.getByTestId('track-search'), { target: { value: 'zzzz' } })
       fireEvent.click(await screen.findByTestId('reset-view'))
       await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+      expect(screen.getByTestId('track-search')).toHaveValue('')
+      expect(screen.queryByTestId('player-filters')).toBeNull()
       fireEvent.click(screen.getByTestId('player-switch-list'))
-      await waitFor(() => expect(screen.queryAllByTestId('track-row')).toHaveLength(0))
-      expect(screen.getByTestId('quality-filter-trigger')).not.toHaveTextContent(/^All$/)
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(3))
+      expect(screen.getByTestId('quality-filter-trigger')).toHaveTextContent(/^All$/)
     })
 
     // The reference track is on its deck, not a candidate: its own row has no score, a dash and

@@ -378,17 +378,47 @@ export function ActiveFilters({
   if (active.length < 2) return null
   return (
     <ul data-testid="active-filters" className="flex flex-wrap gap-1 px-2 pb-2">
-      {active.map(({ axis, Icon, label }) => (
-        <FilterChip
-          key={axis}
-          testid={`active-filter-${axis}`}
-          Icon={Icon}
-          label={label}
-          onRemove={() => onChange({ ...value, [axis]: null })}
-        />
-      ))}
+      {removableChips(active, value, onChange)}
     </ul>
   )
+}
+
+// The player has no filter button to say a filter is on, so its row names even a lone one.
+// The chips sit between the title and the controls and give up their room before the search
+// does.
+export function PlayerFilters({
+  value,
+  onChange,
+  librarySource,
+}: {
+  value: FilterSelection
+  onChange: (next: FilterSelection) => void
+  librarySource: LibrarySource
+}): React.JSX.Element | null {
+  const { t: tr } = useTranslation()
+  const active = activeFilters(value, librarySource, tr)
+  if (active.length === 0) return null
+  return (
+    <ul data-testid="player-filters" className="flex min-w-0 items-center gap-1">
+      {removableChips(active, value, onChange)}
+    </ul>
+  )
+}
+
+function removableChips(
+  active: ReturnType<typeof activeFilters>,
+  value: FilterSelection,
+  onChange: (next: FilterSelection) => void,
+): React.JSX.Element[] {
+  return active.map(({ axis, Icon, label }) => (
+    <FilterChip
+      key={axis}
+      testid={`active-filter-${axis}`}
+      Icon={Icon}
+      label={label}
+      onRemove={() => onChange({ ...value, [axis]: null })}
+    />
+  ))
 }
 
 interface Props {
