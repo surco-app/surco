@@ -18934,7 +18934,8 @@ describe('App player mode', () => {
 
   // A DJ filters in Lista (five stars, no BPM) and goes to the player to read the columns of just
   // those tracks: the player keeps the filter and names it with a chip, and dropping the chip
-  // there drops the filter in Lista too, since it is one filter.
+  // there drops the filter in Lista too, since it is one filter. The chip's ✕ is the one way to
+  // clear it there: a second clear button under the rows would say the same thing twice.
   it('narrows the player by the Lista filter, names it with a chip, and its ✕ clears it everywhere', async () => {
     openTraktor()
     window.api.readTags = vi.fn(async (path: string) => ({
@@ -18954,6 +18955,7 @@ describe('App player mode', () => {
     ).toHaveTextContent('b')
     const chips = within(screen.getByTestId('track-list-toolbar')).getByTestId('player-filters')
     within(chips).getByTestId('active-filter-tags')
+    expect(screen.queryByTestId('clear-filters')).toBeNull()
     fireEvent.click(within(chips).getByTestId('active-filter-tags-remove'))
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
     expect(screen.queryByTestId('player-filters')).toBeNull()

@@ -5548,8 +5548,8 @@ export default function App(): React.JSX.Element {
   }, [inPlayer])
   // The reveal armed above is spent with the order's return, whether that moved rows or not: left
   // armed, a later change of rows with the same row picked would scroll the list under the DJ.
-  // While the row is not in the rows yet (a filter Lista applies again hides it) the reveal stays:
-  // it is the one that brings the row into view when it arrives, as selectSource arms it too.
+  // While the row is not in the rows yet the reveal stays: it is the one that brings the row into
+  // view when it arrives, as selectSource arms it too.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only the order's return spends it; the rows are read as they are then.
   useEffect(() => {
     if (!revealAfterRestore.current || pickedSort === 'fit') return
@@ -7985,9 +7985,11 @@ export default function App(): React.JSX.Element {
                                 sortDir={sortDir}
                                 sortPicks={sortPicks}
                               />
-                              {filterActive && (
+                              {filterActive && !inPlayer && (
                                 // Under the last row, where a short list ends and the eye
                                 // asks where the rest went. The search clears from its field.
+                                // The player names each filter with a chip and its ✕ in the
+                                // toolbar, so a second way to clear them there is noise.
                                 <button
                                   type="button"
                                   data-testid="clear-filters"
