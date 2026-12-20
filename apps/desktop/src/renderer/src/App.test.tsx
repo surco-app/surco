@@ -7410,6 +7410,26 @@ describe('App source playlists', () => {
       )
     })
 
+    it("writes the order on screen from the foot of Lista's sort menu and goes back to the playlist order", async () => {
+      const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+      await openFactory({ dj: djReads({ rekordbox: { editPlaylist: edit } }) })
+      fireEvent.click(screen.getByTestId('track-sort'))
+      fireEvent.click(screen.getByTestId('track-sort-option-name'))
+      fireEvent.click(screen.getByTestId('track-sort-direction'))
+      await waitFor(() => expect(titles()[0]).toContain('Charlie'))
+      fireEvent.click(screen.getByTestId('track-sort'))
+      fireEvent.click(screen.getByTestId('track-sort-option-renumber'))
+      await waitFor(() =>
+        expect(edit).toHaveBeenCalledWith(
+          { kind: 'reorder', playlistId: 'f', linkIds: ['l3', 'l2', 'l1'] },
+          'Factory',
+        ),
+      )
+      await waitFor(() =>
+        expect(screen.getByTestId('track-sort')).toHaveTextContent(i18n.t('sidebar.sort.import')),
+      )
+    })
+
     // The write can wait on the close-the-program dialog; by the time it lands the DJ may be
     // somewhere else, and the order they picked there is not ours to change.
     it('leaves the order alone when another playlist is open by the time the write lands', async () => {

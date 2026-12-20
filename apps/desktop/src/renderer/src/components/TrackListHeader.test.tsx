@@ -1274,6 +1274,41 @@ describe('TrackListHeader in the player', () => {
 
 // Renumbering writes the order on screen into the playlist, so it sits where rekordbox puts it,
 // on the «#» that names that order, and works whether or not that order is the one in use.
+// In Lista the sort menu is where a DJ is when the order is the one wanted, so Renumerar sits
+// at its foot: hidden in the Player's # menu alone, nobody found it.
+describe('TrackListHeader Renumerar in the Lista sort menu', () => {
+  it('writes the order on screen into the playlist instead of sorting', () => {
+    const onRun = vi.fn()
+    const setSortBy = vi.fn()
+    renderHeader({ sortBy: 'year', setSortBy, renumber: { reason: null, onRun } })
+    fireEvent.click(screen.getByTestId('track-sort'))
+    const item = screen.getByTestId('track-sort-option-renumber')
+    expect(item).toHaveTextContent(i18n.t('trackList.renumber.label'))
+    fireEvent.click(item)
+    expect(onRun).toHaveBeenCalledTimes(1)
+    expect(setSortBy).not.toHaveBeenCalled()
+  })
+
+  it('stays dimmed with its reason, and a click on it writes nothing', () => {
+    const onRun = vi.fn()
+    const setSortBy = vi.fn()
+    renderHeader({ sortBy: 'year', setSortBy, renumber: { reason: 'search', onRun } })
+    fireEvent.click(screen.getByTestId('track-sort'))
+    const item = screen.getByTestId('track-sort-option-renumber')
+    expect(item).toHaveAttribute('aria-disabled', 'true')
+    expect(item).toHaveTextContent(i18n.t('trackList.renumber.search'))
+    fireEvent.click(item)
+    expect(onRun).not.toHaveBeenCalled()
+    expect(setSortBy).not.toHaveBeenCalled()
+  })
+
+  it('is not offered outside a playlist', () => {
+    renderHeader({ sortBy: 'year' })
+    fireEvent.click(screen.getByTestId('track-sort'))
+    expect(screen.queryByTestId('track-sort-option-renumber')).toBeNull()
+  })
+})
+
 describe('TrackListHeader renumber menu', () => {
   const ready = { reason: null, onRun: vi.fn() } as const
   const order = () => screen.getByTestId('list-column-order')
