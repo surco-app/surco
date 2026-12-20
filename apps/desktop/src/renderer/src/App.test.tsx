@@ -4072,6 +4072,26 @@ describe('App quality triage', () => {
     await waitFor(() => expect(spectrogram.mock.calls.length).toBeGreaterThan(baseline))
   })
 
+  // Picking the order already in use is how a DJ lost in the clicks on a row's value gets
+  // the sorted value back, so the menu has to count the pick even when nothing changes.
+  it('brings back the sorted value beside the title when the same order is picked again', async () => {
+    setApi({
+      readTags: vi
+        .fn()
+        .mockResolvedValue({ ...emptyMetadata(), title: 'T', bpm: '124', year: '1998' }),
+    })
+    await renderApp()
+    await addTwoTracks()
+    fireEvent.click(screen.getByTestId('track-sort'))
+    fireEvent.click(screen.getByTestId('track-sort-option-bpm'))
+    await waitFor(() => expect(screen.getByTestId('track-figure')).toHaveTextContent(/^124$/))
+    fireEvent.click(screen.getByTestId('track-figure'))
+    expect(screen.getByTestId('track-figure')).toHaveTextContent(/^1998$/)
+    fireEvent.click(screen.getByTestId('track-sort'))
+    fireEvent.click(screen.getByTestId('track-sort-option-bpm'))
+    expect(screen.getByTestId('track-figure')).toHaveTextContent(/^124$/)
+  })
+
   // With autoAnalyze on, importing must warm every heavy analysis on disk — not just the
   // spectrum the old prefetch warmed — so reopening the crate never re-decodes. loudness is
   // one of the sweep-only probes, so its call proves the full sweep ran, not the old path.
