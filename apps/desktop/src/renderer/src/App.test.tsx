@@ -4084,12 +4084,13 @@ describe('App quality triage', () => {
     await addTwoTracks()
     fireEvent.click(screen.getByTestId('track-sort'))
     fireEvent.click(screen.getByTestId('track-sort-option-bpm'))
-    await waitFor(() => expect(screen.getByTestId('track-figure')).toHaveTextContent(/^124$/))
-    fireEvent.click(screen.getByTestId('track-figure'))
-    expect(screen.getByTestId('track-figure')).toHaveTextContent(/^1998$/)
+    const figures = () => screen.getAllByTestId('track-figure').map((f) => f.textContent)
+    await waitFor(() => expect(figures()).toEqual(['124', '124']))
+    fireEvent.click(screen.getAllByTestId('track-figure')[0])
+    expect(figures()).toEqual(['1998', '1998'])
     fireEvent.click(screen.getByTestId('track-sort'))
     fireEvent.click(screen.getByTestId('track-sort-option-bpm'))
-    expect(screen.getByTestId('track-figure')).toHaveTextContent(/^124$/)
+    expect(figures()).toEqual(['124', '124'])
   })
 
   // With autoAnalyze on, importing must warm every heavy analysis on disk — not just the
