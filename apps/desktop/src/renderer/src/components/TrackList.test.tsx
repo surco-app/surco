@@ -1517,10 +1517,30 @@ describe('TrackList', () => {
     expect(onSelect).not.toHaveBeenCalled()
   })
 
-  // On a row not yet selected the click is the row's: it selects it, as anywhere else on the
-  // row, so picking a track never changes what the list shows.
-  it('leaves the figure alone when the click lands on a row not selected', () => {
-    renderList(
+  // Vicent could not find how to change the figure while it only answered on the selected row.
+  // As in the iPhone's Stocks app, the figure of any row is the switch: a click on it moves
+  // every row on and leaves the selection where it was.
+  it('moves every row on from the figure of a row not selected, without selecting it', () => {
+    const { onSelect } = renderList(
+      [
+        track({ id: 'a', duration: 287, meta: { bpm: '124', year: '1998' } }),
+        track({ id: 'b', duration: 300, meta: { bpm: '128', year: '2019' } }),
+      ],
+      'a',
+      ['a'],
+      { sortBy: 'bpm', sortDir: 'desc' },
+    )
+    const [first, second] = screen.getAllByTestId('track-duration-slot')
+    expect(within(first).getByTestId('track-figure')).toBeInTheDocument()
+    fireEvent.click(within(second).getByTestId('track-figure'))
+    expect(first).toHaveTextContent(/^1998$/)
+    expect(second).toHaveTextContent(/^2019$/)
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  // Only the figure is the switch: the rest of a row not selected still picks the track.
+  it('selects a row not selected when the click lands beside its figure', () => {
+    const { onSelect } = renderList(
       [
         track({ id: 'a', duration: 287, meta: { bpm: '124' } }),
         track({ id: 'b', duration: 300, meta: { bpm: '128' } }),
@@ -1529,9 +1549,52 @@ describe('TrackList', () => {
       ['a'],
       { sortBy: 'bpm', sortDir: 'desc' },
     )
+    fireEvent.click(screen.getAllByTestId('track-title-line')[1])
+    expect(onSelect).toHaveBeenCalledWith('b', { meta: false, shift: false })
+    expect(screen.getAllByTestId('track-duration-slot')[1]).toHaveTextContent(/^128$/)
+  })
+
+  // Sorted by a value a track lacks, an empty slot left nothing to click and read as a row
+  // still loading. The dash says the value is missing and is the switch all the same.
+  it('marks a missing figure with a dash that still moves every row on', () => {
+    renderList(
+      [
+        track({ id: 'a', duration: 287, meta: { year: '1998', rating: '3' } }),
+        track({ id: 'b', duration: 300, meta: { year: '' } }),
+      ],
+      null,
+      [],
+      { sortBy: 'year', sortDir: 'asc' },
+    )
     const [first, second] = screen.getAllByTestId('track-duration-slot')
-    expect(within(first).getByTestId('track-figure')).toBeInTheDocument()
-    expect(within(second).queryByTestId('track-figure')).toBeNull()
+    expect(second).toHaveTextContent(/^–$/)
+    fireEvent.click(within(second).getByTestId('track-figure'))
+    expect(within(first).getByRole('img', { name: '3 stars' })).toBeInTheDocument()
+    expect(second).toHaveTextContent(/^–$/)
+  })
+
+  // A duration not read yet is on its way, not missing: a dash on every row of a playlist
+  // being read would flicker in and out as the probes land.
+  it('leaves the slot empty while the duration is still being read', () => {
+    renderList([track({ id: 'a' })], null, [], { sortBy: 'name', sortDir: 'asc' })
+    expect(screen.getByTestId('track-duration-slot')).toHaveTextContent(/^$/)
+  })
+
+  // A quick double click on the figure is two taps on the switch, not "play this": it must
+  // neither load the track nor jump two figures at once.
+  it('neither plays the track nor skips a figure on a double click of the figure', () => {
+    const { onActivate } = renderList(
+      [track({ id: 'a', duration: 287, meta: { bpm: '124', year: '1998' } })],
+      null,
+      [],
+      { sortBy: 'bpm', sortDir: 'desc' },
+    )
+    const figure = screen.getByTestId('track-figure')
+    fireEvent.click(figure, { detail: 1 })
+    fireEvent.click(figure, { detail: 2 })
+    fireEvent.doubleClick(figure)
+    expect(onActivate).not.toHaveBeenCalled()
+    expect(screen.getByTestId('track-duration-slot')).toHaveTextContent(/^1998$/)
   })
 
   // Vicent: «si re-ordenamos, coge el valor del orden». A new order shows its own value

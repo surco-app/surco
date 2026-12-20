@@ -1342,6 +1342,17 @@ const TrackRow = memo(function TrackRow({
         return addedText
     }
   }
+  const shownFigure = figureShown()
+  // A duration not read yet is on its way and leaves the slot empty: a dash on every row of a
+  // playlist being read would flicker as the probes land. Any other value the track lacks shows
+  // the dash, so the slot still says what is missing and still has something to click.
+  const figureMissing =
+    shownFigure === undefined || shownFigure === null || shownFigure === false || shownFigure === ''
+  const figureValue = !figureMissing ? (
+    shownFigure
+  ) : figure === 'duration' ? undefined : (
+    <span className="text-fg-faint group-hover/dot:text-fg">–</span>
+  )
   // The number and the cover are drawn before the cells, outside the text the primary row's
   // colours and the cut-name tooltip look into, so they have no cell here.
   const cellOf = (id: PlayerColumnId): React.ReactNode => {
@@ -1586,8 +1597,9 @@ const TrackRow = memo(function TrackRow({
               onOpenBackup(t)
               return
             }
-            // Only on a row already selected, as Finder renames only a name already selected:
-            // the click that picks a track never changes what the list shows.
+            // The figure of any row is the switch, as in the iPhone's Stocks app: a click on it
+            // moves every row to the next figure and leaves the selection alone, the rest of
+            // the row still picks the track.
             if ((e.target as Element).closest('[data-row-figure]')) {
               if (e.detail < 2) onCycleFigure()
               return
@@ -1738,17 +1750,20 @@ const TrackRow = memo(function TrackRow({
                       data-testid="track-duration-slot"
                       className={`flex justify-end ${FIGURE_WIDTH[figure]} ${ROW_TRAILING}`}
                     >
-                      {selected ? (
+                      {figureValue !== undefined && (
+                        // The padding is there at rest too, and the negative margin hands its
+                        // width back, so the fill that comes with the hover grows around the text
+                        // without moving it or the title. line-strong is a tint of the ink, not
+                        // panel-2: on dark panel-2 is the very fill of a hovered row and close to
+                        // the selected rows' blue, where it would not show.
                         <span
                           data-testid="track-figure"
                           data-row-figure
-                          className="group/dot relative flex justify-end hover:text-fg"
+                          className="group/dot press relative -mx-1 flex justify-end rounded px-1 hover:bg-[var(--color-line-strong)] hover:text-fg"
                         >
-                          {figureShown()}
+                          {figureValue}
                           <Tooltip label={tr(`sidebar.sort.${figure}`)} align="end" scope="dot" />
                         </span>
-                      ) : (
-                        figureShown()
                       )}
                     </span>
                   </span>
