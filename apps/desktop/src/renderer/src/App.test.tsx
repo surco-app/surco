@@ -7768,9 +7768,9 @@ describe('App source playlists', () => {
       expect(screen.queryByTestId('source-rail-rekordbox')).toBeNull()
     })
 
-    // The player shows no filter, so the waiting tracks could only be shown by leaving it, and
-    // leaving the player unmounts the decks and stops the music.
-    it('dims Show tracks in the player, and a click there leaves the tab, playlist and list as they were', async () => {
+    // The player shows the filter as a chip with its ✕, so the waiting tracks open right there:
+    // leaving the player would unmount the decks and stop the music.
+    it('shows the waiting tracks in the player without leaving it, their filter as a chip', async () => {
       await openWaiting()
       fireEvent.click(await screen.findByTestId('source-rail-rekordbox'))
       fireEvent.click(await screen.findByTestId('source-node-f'))
@@ -7779,17 +7779,12 @@ describe('App source playlists', () => {
       expect(screen.getByTestId('mix-decks')).toBeInTheDocument()
       fireEvent.click(await screen.findByTestId('rekordbox-awaiting-pill'))
       const show = screen.getByTestId('rekordbox-awaiting-show')
-      expect(show).toHaveAttribute('aria-disabled', 'true')
+      expect(show).not.toHaveAttribute('aria-disabled', 'true')
       fireEvent.click(show)
-      await act(async () => {
-        await new Promise((r) => setTimeout(r, 50))
-      })
+      await waitingRows()
       expect(screen.getByTestId('mix-decks')).toBeInTheDocument()
       expect(screen.getByTestId('source-rail-rekordbox')).toHaveAttribute('aria-pressed', 'true')
-      expect(screen.getByTestId('source-node-f')).toHaveAttribute('aria-current', 'true')
-      expect(titles()).toHaveLength(2)
-      fireEvent.click(screen.getByTestId('player-switch-list'))
-      expect(titles()).toHaveLength(2)
+      expect(screen.getByTestId('active-filter-attention')).toBeInTheDocument()
     })
 
     it('asks whether rekordbox is running when the menu opens, and dims the open button if it is', async () => {
