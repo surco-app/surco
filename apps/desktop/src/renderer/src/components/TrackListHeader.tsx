@@ -61,7 +61,7 @@ import type { FilterSelection, FilterTab, TrackSort } from '../lib/triage'
 import type { TrackItem } from '../types'
 import { FitReference, type FitReferenceProps } from './FitReference'
 import { type MenuPlacement, placeMenu, useCloseOnMove, useKeepInWindow } from './menuPlacement'
-import { ActiveFilters, QualityFilterBar, SimilarLead } from './QualityFilterBar'
+import { ActiveFilters, PlayerFilters, QualityFilterBar, SimilarLead } from './QualityFilterBar'
 import { SearchInput } from './SearchInput'
 import { Select } from './Select'
 import { useSplitMenu } from './SplitButton'
@@ -119,6 +119,8 @@ interface Props {
   holdSort: () => void
   restoreHeldSort: () => void
   tracks: TrackItem[]
+  // The player's head count: the playlist the filter leaves, before the search.
+  headCount?: number
   // The rows on screen: a track a playlist holds twice is two of them, as the pill counts.
   visibleRows: TrackItem[]
   selectedId: string | null
@@ -476,6 +478,7 @@ export function TrackListHeader({
   holdSort,
   restoreHeldSort,
   tracks,
+  headCount,
   visibleRows,
   selectedId,
   selectedIds,
@@ -938,13 +941,18 @@ export function TrackListHeader({
               {name}{' '}
               <span className="font-normal text-fg-faint">
                 {tr('trackList.headCount', {
-                  count: tracks.length,
-                  shown: formatCount(tracks.length, i18n.language),
+                  count: headCount ?? tracks.length,
+                  shown: formatCount(headCount ?? tracks.length, i18n.language),
                 })}
               </span>
             </h2>
           )}
           {similar && <SimilarLead similar={similar} />}
+          <PlayerFilters
+            value={filterSelection}
+            onChange={setFilterSelection}
+            librarySource={librarySource}
+          />
           {viewAction}
           {fit && <FitReference {...fit} />}
           {searchField(crowded ? 'w-32 shrink-0' : 'w-40 shrink-0')}

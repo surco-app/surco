@@ -64,6 +64,7 @@ function renderHeader(over: Partial<Parameters<typeof TrackListHeader>[0]> = {})
       sortDir="asc"
       toggleSortDir={() => {}}
       tracks={[track]}
+      headCount={1}
       visibleRows={[track]}
       selectedId="t1"
       selectedIds={['t1']}
@@ -824,7 +825,7 @@ describe('TrackListHeader in the player', () => {
     renderHeader({
       player: true,
       name: 'Recently added',
-      tracks: [track, { id: 't2' } as TrackItem],
+      headCount: 2,
     })
     const toolbar = screen.getByTestId('track-list-toolbar')
     const head = within(toolbar).getByTestId('list-head-title')
@@ -880,15 +881,60 @@ describe('TrackListHeader in the player', () => {
     expect(options('genre')).toContain('genre')
   })
 
-  // A filter set in Lista does not narrow the player's list, so its chips would name a narrowing
-  // that is not there.
-  it('draws no chips for a filter the player does not apply', () => {
-    const filters = { ...EMPTY_FILTER, quality: 'suspect', tags: 'noCover' } as typeof EMPTY_FILTER
-    renderHeader({ player: true, filterSelection: filters })
-    expect(screen.queryByTestId('active-filters')).toBeNull()
+  // The player has no filter button to say a filter is on, so even one filter gets its chip:
+  // without it the DJ would read a short playlist as the whole one, and the ✕ is the only way to
+  // drop it without going back to Lista.
+  it('shows a lone filter as a chip in the player row, whose ✕ drops just that filter', () => {
+    const setFilterSelection = vi.fn()
+    const filters = { ...EMPTY_FILTER, stars: 'stars5', tags: 'noCover' } as typeof EMPTY_FILTER
+    renderHeader({
+      player: true,
+      filterSelection: { ...EMPTY_FILTER, stars: 'stars5' } as typeof EMPTY_FILTER,
+      setFilterSelection,
+    })
+    const row = within(screen.getByTestId('track-list-toolbar')).getByTestId('player-filters')
+    expect(within(row).getAllByRole('listitem')).toHaveLength(1)
+    fireEvent.click(within(row).getByTestId('active-filter-stars-remove'))
+    expect(setFilterSelection).toHaveBeenCalledWith(EMPTY_FILTER)
     cleanup()
-    renderHeader({ filterSelection: filters })
-    screen.getByTestId('active-filters')
+    renderHeader({ player: true, filterSelection: filters, setFilterSelection })
+    const both = screen.getByTestId('player-filters')
+    expect(
+      within(both)
+        .getAllByRole('listitem')
+        .map((chip) => chip.getAttribute('data-testid')),
+    ).toEqual(['active-filter-stars', 'active-filter-tags'])
+    fireEvent.click(within(both).getByTestId('active-filter-tags-remove'))
+    expect(setFilterSelection).toHaveBeenLastCalledWith({ ...filters, tags: null })
+    expect(screen.queryByTestId('active-filters')).toBeNull()
+  })
+
+  // The title says which playlist, the chips say what narrows it, so both come before the
+  // controls; a Similar to list keeps its own chip first, as the list it names comes first.
+  it('lays the filter chips after the title or the Similar to chip, before the search', () => {
+    const filters = { ...EMPTY_FILTER, stars: 'stars5' } as typeof EMPTY_FILTER
+    const order = () =>
+      [...screen.getByTestId('track-list-toolbar').children].map((el) =>
+        el.getAttribute('data-testid'),
+      )
+    renderHeader({ player: true, name: 'Saturday', filterSelection: filters })
+    const plain = order()
+    expect(plain.indexOf('list-head-title')).toBeLessThan(plain.indexOf('player-filters'))
+    expect(plain.indexOf('player-filters')).toBeLessThan(plain.indexOf('fit-reference'))
+    cleanup()
+    renderHeader({
+      player: true,
+      filterSelection: filters,
+      similar: { title: 'Alpha', onClose: vi.fn() },
+    })
+    const similar = order()
+    expect(similar.indexOf('similar-lead')).toBeLessThan(similar.indexOf('player-filters'))
+  })
+
+  // With no filter on there is nothing to name, and an empty list would still take a gap.
+  it('draws no filter row in the player while no filter is on', () => {
+    renderHeader({ player: true })
+    expect(screen.queryByTestId('player-filters')).toBeNull()
   })
 
   // Lista keeps the bar it has: the filter, the order menu with its direction, the counter, the

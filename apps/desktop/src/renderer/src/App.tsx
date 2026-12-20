@@ -3230,10 +3230,7 @@ export default function App(): React.JSX.Element {
   // the review's detail lives where the editor does, which the player hides. The player comes
   // back when they close.
   const inPlayer = decksShown && sourceProgram !== null
-  // A filter set in Lista is for tidying a list, and the player has nowhere to show or clear it:
-  // the player lists the whole playlist, narrowed only by the search.
-  const appliedFilter = inPlayer ? EMPTY_FILTER : filterSelection
-  const filterActive = filterNarrows(appliedFilter)
+  const filterActive = filterNarrows(filterSelection)
   // Off whenever the player is entered: loading a track must not reorder a playlist the DJ
   // numbered by hand, so Encaje is something they turn on.
   const [fitOn, setFitOn] = useState(false)
@@ -3274,7 +3271,7 @@ export default function App(): React.JSX.Element {
     showListPositions,
     autoAnalyze: settings?.autoAnalyze,
     analyzeAsked,
-    filterSelection: appliedFilter,
+    filterSelection,
     librarySource,
     sourceProgram,
     selectedTracks,
@@ -3483,7 +3480,7 @@ export default function App(): React.JSX.Element {
   const cueSilenceOf = useSilentCues(silentEntries, settings?.rekordboxDbPath)
   const gridNoteOf = useMemo(() => {
     const tolerance = settings?.cueGridTolerance ?? DEFAULT_CUE_GRID_TOLERANCE
-    if (appliedFilter.attention === 'offGrid')
+    if (filterSelection.attention === 'offGrid')
       return (t: TrackItem) => {
         const contentId = playlistContentOf?.get(t.id)
         return cueNotes(
@@ -3494,7 +3491,7 @@ export default function App(): React.JSX.Element {
           i18n.language,
         )
       }
-    if (appliedFilter.attention !== 'badGrid') return undefined
+    if (filterSelection.attention !== 'badGrid') return undefined
     return gridNoteReader(
       playlistContentOf,
       gridCheckOf,
@@ -3503,7 +3500,7 @@ export default function App(): React.JSX.Element {
       i18n.language,
     )
   }, [
-    appliedFilter.attention,
+    filterSelection.attention,
     gridCheckOf,
     cueSilenceOf,
     playlistContentOf,
@@ -3521,7 +3518,7 @@ export default function App(): React.JSX.Element {
   )
   // The selection reaches the filter only while it filters by it: every click or arrow
   // moves the selection, and rebuilding the facts recounts every filter over the whole list.
-  const filteredSelection = appliedFilter.selection ? selectedIdSet : null
+  const filteredSelection = filterSelection.selection ? selectedIdSet : null
   const awaitingRekordbox = useRekordboxAwaiting()
   // Matched the way the program copies are: by pathKey, so case and Unicode form never hide a row.
   const awaitingKeys = useMemo(
@@ -3549,8 +3546,8 @@ export default function App(): React.JSX.Element {
     setFilterSelection({ ...EMPTY_FILTER, attention: 'awaitingRekordbox' })
     setSearch('')
   })
-  // Showing the waiting tracks needs the list's filter, which the player does not apply, and
-  // leaving the player unmounts the decks and stops the music.
+  // Showing the waiting tracks means leaving the player, which unmounts the decks and stops the
+  // music.
   const canShowAwaiting = browser.sources.includes('rekordbox') && !inPlayer
   const openRekordbox = useStableCallback(() => {
     void window.api.dj.openRekordbox()
@@ -3627,8 +3624,8 @@ export default function App(): React.JSX.Element {
   const filterFactsRef = useRef(filterFacts)
   filterFactsRef.current = filterFacts
   const autoMatchScope = useMemo(
-    () => autoMatchScopeOf(sweepScope, deferredSearch, appliedFilter, filterFactsRef),
-    [sweepScope, deferredSearch, appliedFilter],
+    () => autoMatchScopeOf(sweepScope, deferredSearch, filterSelection, filterFactsRef),
+    [sweepScope, deferredSearch, filterSelection],
   )
   useEffect(() => {
     scopeAutoMatch(autoMatchScope)
@@ -3636,8 +3633,8 @@ export default function App(): React.JSX.Element {
   // A row whose art is not read yet is not known to have none, so the filter leaves it out
   // until it is: picking it reads the art of every row of the list in the background.
   useEffect(() => {
-    if (appliedFilter.tags === 'noCover') readCoversInBackground(scopeTracks.map((t) => t.id))
-  }, [appliedFilter.tags, scopeTracks, readCoversInBackground])
+    if (filterSelection.tags === 'noCover') readCoversInBackground(scopeTracks.map((t) => t.id))
+  }, [filterSelection.tags, scopeTracks, readCoversInBackground])
   const qualityTally = useMemo(
     () => qualityCounts(scopeTracks, filterFacts),
     [scopeTracks, filterFacts],
@@ -3676,7 +3673,7 @@ export default function App(): React.JSX.Element {
   // renders when a pick made under the pointer is still waiting for the order to catch up.
   const listHovered = useRef(false)
   const [heldRelease, setHeldRelease] = useState(0)
-  const filterKey = filterSessionKey(appliedFilter)
+  const filterKey = filterSessionKey(filterSelection)
   // The reference track's saved and played pairs arrive from reads made further down, so they
   // come back up in state. None of them is waited for: a row gains its score as they arrive, and
   // the order catches up once the pointer is off the list.
@@ -3696,6 +3693,7 @@ export default function App(): React.JSX.Element {
     rows: sortedTracks,
     separatorBefore: shownSeparators,
     hidesNone,
+    filteredCount,
   } = useMemo(() => {
     // Reset the pinned set the moment any filter axis changes, so each filter session
     // starts from the live verdicts; within a session filterWithSticky keeps already-shown
@@ -3704,7 +3702,7 @@ export default function App(): React.JSX.Element {
       stickyFilter.current = filterKey
       stickyIds.current = new Set()
     }
-    const filtered = filterWithSticky(scopeRows, appliedFilter, stickyIds.current, filterFacts)
+    const filtered = filterWithSticky(scopeRows, filterSelection, stickyIds.current, filterFacts)
     const shown = new Set(filtered)
     // A Similar to view opened in Matching lists a ranking, not Matching's blocks.
     const inBlocks =
@@ -3731,10 +3729,17 @@ export default function App(): React.JSX.Element {
       ),
       separatorBefore: found.separatorBefore,
       hidesNone: filtered.length === scopeRows.length,
+      // Only the player's head reads it, so Lista pays for no extra pass.
+      filteredCount: !inPlayer
+        ? undefined
+        : inBlocks
+          ? distinctById(filtered).length
+          : filtered.length,
     }
   }, [
+    inPlayer,
     scopeRows,
-    appliedFilter,
+    filterSelection,
     filterKey,
     filterFacts,
     deferredSearch,
@@ -3821,8 +3826,8 @@ export default function App(): React.JSX.Element {
     setAnnouncedResults({ ...resultsNow.current, key: searchedKey })
   }, [searchedKey])
   const outsideFilterIds = useMemo(
-    () => outsideFilter(visibleTracks, appliedFilter, filterFacts),
-    [visibleTracks, appliedFilter, filterFacts],
+    () => outsideFilter(visibleTracks, filterSelection, filterFacts),
+    [visibleTracks, filterSelection, filterFacts],
   )
   // Find & Replace overwrites text tags across many rows, so it obeys the same rule as the
   // other bulk actions: a deliberate multi-selection when there is one, else the visible
@@ -4028,7 +4033,7 @@ export default function App(): React.JSX.Element {
     return i < 0 ? null : i + 1
   }, [visibleKeys, selectedKey])
   usePruneSelection({
-    filterSelection: appliedFilter,
+    filterSelection,
     deferredSearch,
     searchSettled: deferredSearch === search,
     source: browser.source,
@@ -5543,8 +5548,8 @@ export default function App(): React.JSX.Element {
   }, [inPlayer])
   // The reveal armed above is spent with the order's return, whether that moved rows or not: left
   // armed, a later change of rows with the same row picked would scroll the list under the DJ.
-  // While the row is not in the rows yet (a filter Lista applies again hides it) the reveal stays:
-  // it is the one that brings the row into view when it arrives, as selectSource arms it too.
+  // While the row is not in the rows yet the reveal stays: it is the one that brings the row into
+  // view when it arrives, as selectSource arms it too.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only the order's return spends it; the rows are read as they are then.
   useEffect(() => {
     if (!revealAfterRestore.current || pickedSort === 'fit') return
@@ -7792,6 +7797,9 @@ export default function App(): React.JSX.Element {
                             // holds a track twice; Matching repeats a track per block and
                             // goes on counting its tracks.
                             tracks={matchingOpen ? scopeTracks : scopeRows}
+                            // The player's head counts the playlist the filter leaves: a search
+                            // only looks for a row in it, so it does not shrink the count.
+                            headCount={filteredCount}
                             visibleRows={visibleRows}
                             selectedId={selectedId}
                             selectedIds={selectedKeys}
@@ -7883,7 +7891,7 @@ export default function App(): React.JSX.Element {
                                   data-testid="reset-view"
                                   onClick={() => {
                                     setSearch('')
-                                    if (!inPlayer) setFilterSelection(EMPTY_FILTER)
+                                    setFilterSelection(EMPTY_FILTER)
                                   }}
                                   className={LIST_ACTION}
                                 >
@@ -7977,9 +7985,11 @@ export default function App(): React.JSX.Element {
                                 sortDir={sortDir}
                                 sortPicks={sortPicks}
                               />
-                              {filterActive && (
+                              {filterActive && !inPlayer && (
                                 // Under the last row, where a short list ends and the eye
                                 // asks where the rest went. The search clears from its field.
+                                // The player names each filter with a chip and its ✕ in the
+                                // toolbar, so a second way to clear them there is noise.
                                 <button
                                   type="button"
                                   data-testid="clear-filters"
