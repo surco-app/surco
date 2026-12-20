@@ -66,8 +66,9 @@ function gapToEntrySec(candidateSec: number, entrySec: number): number {
 // the lead — often spelled shorter ("Head Horny's & Miguel Serna"), so requiring every
 // co-artist's word to appear would read the collaboration as not-owned. "presents" is a
 // separator and not just trailing noise because the lone word sits between two real names,
-// so neither side is a subset of the other unless we cut on it.
-const COLLAB_SEP = /\s*[,&]\s*|\s+(?:feat\.?|featuring|ft\.?|presents|pres\.?)\s+/i
+// so neither side is a subset of the other unless we cut on it. A semicolon is how a FLAC
+// joins two artists ("Head Horny's; DJ Miguel Serna").
+const COLLAB_SEP = /\s*[,&;]\s*|\s+(?:feat\.?|featuring|ft\.?|presents|pres\.?)\s+/i
 
 // Small spelled-out numbers, for the digit↔word equivalence below ("A7" == "A Seven").
 const NUMBER_WORDS: Record<string, string> = {
@@ -132,6 +133,19 @@ function foldArtist(artist: string): string {
 // plain library name.
 function primaryArtist(artist: string): string {
   return foldArtist(cleanName(artist.split(COLLAB_SEP)[0]))
+}
+
+// The acts credited after the lead, folded, each as its words. A label or Discogs credit can
+// lead with an act the library leaves out ("Rockola, Head Horny's & DJ Miguel Serna" filed
+// as "Head Horny's & Miguel Serna"), so any of them in the library credit vouches for the
+// artist. Only acts of three letters or more: a shorter one is found inside nearly any credit.
+function coArtists(artist: string): string[][] {
+  return artist
+    .split(COLLAB_SEP)
+    .slice(1)
+    .map((act) => foldArtist(cleanName(act)))
+    .filter((act) => act.replace(/ /g, '').length >= 3)
+    .map((act) => act.split(' '))
 }
 
 // A trailing parenthesised or bracketed version suffix — "(Happy House)", "[Radio Edit]".
@@ -292,6 +306,7 @@ function libraryMatchScore(
   candidate: {
     parts: { base: string; suffix: string }
     primaryWords: string[]
+    coArtists: string[][]
     durationSec?: number
   },
 ): number {
@@ -316,7 +331,12 @@ function libraryMatchScore(
   )
     return 1
   if (candidate.primaryWords.length === 0) return 0
-  const artist = artistMatch(candidate.primaryWords, entry.artist) ? 1 : 0
+  const entryWords = new Set(entry.artist.split(' '))
+  const artist =
+    artistMatch(candidate.primaryWords, entry.artist) ||
+    candidate.coArtists.some((act) => act.every((w) => entryWords.has(w)))
+      ? 1
+      : 0
   let weighted = LIBRARY_WEIGHTS.title * title + LIBRARY_WEIGHTS.artist * artist
   let total = LIBRARY_WEIGHTS.title + LIBRARY_WEIGHTS.artist
   if (candidate.durationSec !== undefined && entry.durationSec !== undefined) {
@@ -335,7 +355,12 @@ function candidateEntries(
   index: AppleMusicIndex,
   candidate: { title: string; artist: string; durationSec?: number },
 ): {
-  cand: { parts: { base: string; suffix: string }; primaryWords: string[]; durationSec?: number }
+  cand: {
+    parts: { base: string; suffix: string }
+    primaryWords: string[]
+    coArtists: string[][]
+    durationSec?: number
+  }
   entries: Set<LibraryEntry>
 } | null {
   const primary = primaryArtist(candidate.artist)
@@ -344,6 +369,7 @@ function candidateEntries(
   const cand = {
     parts,
     primaryWords: primary ? primary.split(' ') : [],
+    coArtists: coArtists(candidate.artist),
     durationSec: candidate.durationSec,
   }
   const entries = new Set<LibraryEntry>()
