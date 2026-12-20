@@ -6,7 +6,6 @@ import { scrollBehavior } from '../lib/motion'
 import { trackIdOfKey } from '../lib/playlistView'
 import { pageScrollTop } from '../lib/scroll'
 import type { Selection } from '../lib/selection'
-import type { TrackItem } from '../types'
 import { useStableCallback } from './useStableCallback'
 
 // A row's height plus the gap the list leaves under it, read off the list so a change to its
@@ -30,9 +29,6 @@ interface Params {
   selectsByTrack?: () => boolean
   setSelection: (selection: Selection) => void
   continuousPlayback: boolean
-  // The floating player reserves the list's bottom strip, so paging must account for it.
-  playerVisible: boolean
-  playerTrack: TrackItem | null
   closePlayer: () => void
   // Starts the playing track over. The player follows the track selected, so it starts
   // nothing when the row that plays next is another copy of the track that just ended.
@@ -64,6 +60,13 @@ interface ListNavigation {
   onTrackEnded: () => void
 }
 
+// The floating player covers the list's foot, card and fade, and the list reserves that strip
+// as its own bottom padding, which tracks the card's real height. A fixed guess fell short once
+// the card grew, and a row stepped to landed half under the fade.
+function playerReserve(container: HTMLElement): number {
+  return Number.parseFloat(getComputedStyle(container).paddingBottom) || 0
+}
+
 // Keyboard/continuous-playback navigation over the visible list: move the selection by a
 // step, follow it with DOM focus, and page the scroll pane to keep the row in view.
 export function useListNavigation({
@@ -73,8 +76,6 @@ export function useListNavigation({
   selectsByTrack,
   setSelection,
   continuousPlayback,
-  playerVisible,
-  playerTrack,
   closePlayer,
   replay,
   rowEls,
@@ -114,8 +115,7 @@ export function useListNavigation({
       rowBottom: rRect.bottom - cRect.top,
       viewport: container.clientHeight,
       headerH: header?.offsetHeight ?? 0,
-      // The floating player reserves the list's bottom 128px (pb-32 above).
-      footerH: playerVisible && playerTrack ? 128 : 0,
+      footerH: playerReserve(container),
       rowStep: rowStepOf(row),
       scrollTop: container.scrollTop,
     })
@@ -187,7 +187,7 @@ export function useListNavigation({
     const cRect = container.getBoundingClientRect()
     const rRect = row.getBoundingClientRect()
     const headerH = qualityFilterRef.current?.offsetHeight ?? 0
-    const footerH = playerVisible && playerTrack ? 128 : 0
+    const footerH = playerReserve(container)
     const rowTop = rRect.top - cRect.top
     const rowBottom = rRect.bottom - cRect.top
     const visibleBottom = container.clientHeight - footerH
