@@ -6307,7 +6307,7 @@ export default function App(): React.JSX.Element {
   onScreen.current = { playlistId: browser.playlist?.id, sortBy, inPlayer }
   const renumberInRekordbox = useStableCallback(async () => {
     if (!browser.playlist) return
-    const launched = { playlistId: browser.playlist.id, sortBy }
+    const launched = { playlistId: browser.playlist.id, sortBy, inPlayer }
     const result = await editRekordbox(
       {
         kind: 'reorder',
@@ -6319,15 +6319,18 @@ export default function App(): React.JSX.Element {
     const now = onScreen.current
     if (
       result.applied &&
-      now.inPlayer &&
+      now.inPlayer === launched.inPlayer &&
       now.playlistId === launched.playlistId &&
       now.sortBy === launched.sortBy
     )
       setSortBy('import')
   })
+  // The Player offers it in the # menu on any tab; Lista at the foot of its sort menu, and only
+  // over a playlist, the one place it can mean anything there.
   const renumber = useMemo(
-    () => (inPlayer ? { reason: renumberReason, onRun: renumberInRekordbox } : undefined),
-    [inPlayer, renumberReason, renumberInRekordbox],
+    () =>
+      inPlayer || crateOpen ? { reason: renumberReason, onRun: renumberInRekordbox } : undefined,
+    [inPlayer, crateOpen, renumberReason, renumberInRekordbox],
   )
   // Rows asked out of a playlist and not answered yet, each as its playlist and link. The
   // answer comes once the playlist is read again; until then such a row is still on screen,

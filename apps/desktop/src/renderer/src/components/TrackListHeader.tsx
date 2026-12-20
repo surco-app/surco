@@ -158,6 +158,9 @@ interface Props {
   onFocusList: () => void
 }
 
+// Not a sort: the sort menu's last entry, which writes the order on screen into the playlist.
+const RENUMBER = 'renumber'
+
 const LIST_COMMAND_ICONS: [string, LucideIcon][] = [
   ['number-tracks', ListOrdered],
   ['strip-numbering', Hash],
@@ -685,7 +688,10 @@ export function TrackListHeader({
         portal
         steady
         value={sortBy}
-        onChange={(v) => setSortBy(v as TrackSort)}
+        onChange={(v) => {
+          if (v === RENUMBER) renumber?.onRun()
+          else setSortBy(v as TrackSort)
+        }}
         label={tr('sidebar.sort.label')}
         options={[
           { value: 'import', label: tr('sidebar.sort.import'), icon: ArrowDownUp },
@@ -710,6 +716,18 @@ export function TrackListHeader({
             icon: CalendarPlus,
             disabled: !hasAddedDates,
           },
+          ...(renumber && !player
+            ? [
+                {
+                  value: RENUMBER,
+                  label: tr('trackList.renumber.label'),
+                  icon: ListOrdered,
+                  divided: true,
+                  disabled: renumber.reason !== null,
+                  note: renumber.reason ? tr(`trackList.renumber.${renumber.reason}`) : undefined,
+                },
+              ]
+            : []),
         ]}
       />
       <button
