@@ -1551,6 +1551,21 @@ describe('TrackList', () => {
     expect(screen.getByTestId('track-duration-slot')).toHaveTextContent(/^124$/)
   })
 
+  // Picking the order already in use is how a DJ who has lost track of the clicks gets the
+  // sorted value back, so the pick counts even when the order itself stays the same.
+  it('goes back to the sorted value when the same order is picked again', () => {
+    const { rerender } = renderList(
+      [track({ id: 'a', duration: 287, meta: { bpm: '124', year: '1998' } })],
+      'a',
+      ['a'],
+      { sortBy: 'bpm', sortDir: 'desc' },
+    )
+    fireEvent.click(screen.getByTestId('track-figure'))
+    expect(screen.getByTestId('track-duration-slot')).toHaveTextContent(/^1998$/)
+    rerender({ sortBy: 'bpm', sortDir: 'desc', sortPicks: 1 })
+    expect(screen.getByTestId('track-duration-slot')).toHaveTextContent(/^124$/)
+  })
+
   it('draws the rating as stars and the date added from the playlist', () => {
     const added = new Date(2026, 11, 12).getTime()
     renderList([track({ id: 'a', meta: { rating: '4' } })], null, [], {
