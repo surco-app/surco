@@ -3870,8 +3870,6 @@ export default function App(): React.JSX.Element {
     selectsByTrack: useStableCallback(() => removablePlaylist === null),
     setSelection,
     continuousPlayback,
-    playerVisible,
-    playerTrack,
     closePlayer,
     replay,
     rowEls,
