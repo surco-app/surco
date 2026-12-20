@@ -7621,8 +7621,12 @@ export default function App(): React.JSX.Element {
                       // Keeps the rows' own layers (the separator gap rides z-10 over its row)
                       // inside the list: the small player floats over the list's foot without a
                       // layer of its own, and a row under it drew its gap over the waveform.
+                      // The reserve also clears the 1.5rem fade the player paints above its card:
+                      // a row stepped to with the arrows stopped at the card's edge, half under
+                      // the fade with its selection outline cut. The -1.5rem fallback keeps the
+                      // reserve at zero while there is no player.
                       style={{ isolation: 'isolate' }}
-                      className={`min-h-0 flex-1 pb-[var(--player-space,0px)] scroll-pb-[var(--player-space,0px)] ${review !== null ? 'flex flex-col overflow-hidden' : 'overflow-y-auto'}`}
+                      className={`min-h-0 flex-1 pb-[calc(var(--player-space,-1.5rem)+1.5rem)] scroll-pb-[calc(var(--player-space,-1.5rem)+1.5rem)] ${review !== null ? 'flex flex-col overflow-hidden' : 'overflow-y-auto'}`}
                     >
                       {review !== null ? (
                         <MusicReviewColumn
