@@ -235,6 +235,7 @@ interface Props {
   fitOf?: ReadonlyMap<string, RowFit>
   // The list's order: the slot beside a row's title shows the value it sorts on.
   sortBy?: TrackSort
+  sortPicks?: number
   sortDir?: SortDir
 }
 
@@ -2059,11 +2060,13 @@ export const TrackList = memo(function TrackList({
   fitOf,
   sortBy = 'import',
   sortDir = 'asc',
+  sortPicks = 0,
 }: Props): React.JSX.Element {
   const [menu, setMenu] = useState<MenuState | null>(null)
   // Vicent: «si re-ordenamos, coge el valor del orden». A figure picked by clicking holds only
-  // until the order changes, which brings back the value the new order sorts on.
-  const order = `${sortBy}|${sortDir}`
+  // until the order changes, which brings back the value the new order sorts on. Picking the
+  // order already in use counts too: it is how a DJ lost in the clicks gets that value back.
+  const order = `${sortBy}|${sortDir}|${sortPicks}`
   const [picked, setPicked] = useState<{ order: string; figure: RowFigure } | null>(null)
   if (picked !== null && picked.order !== order) setPicked(null)
   const figure =

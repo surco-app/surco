@@ -924,11 +924,16 @@ export default function App(): React.JSX.Element {
       // An order picked by hand ends the wait for the switch's first scores, or a later first
       // scoring would be let through under the pointer.
       awaitingFitScores.current = false
-      store.setState({ sortBy: v, sortDir: initialSortDir(v) })
+      store.setState({
+        sortBy: v,
+        sortDir: initialSortDir(v),
+        sortPicks: store.getState().sortPicks + 1,
+      })
     },
     [store],
   )
   const sortDir = useAppStore(store, (s) => s.sortDir)
+  const sortPicks = useAppStore(store, (s) => s.sortPicks)
   const toggleSortDir = useCallback(() => {
     sortSetByDecks.current = ''
     awaitingFitScores.current = false
@@ -7967,6 +7972,7 @@ export default function App(): React.JSX.Element {
                                 fitOf={inPlayer ? fitScores : undefined}
                                 sortBy={sortBy}
                                 sortDir={sortDir}
+                                sortPicks={sortPicks}
                               />
                               {filterActive && (
                                 // Under the last row, where a short list ends and the eye
