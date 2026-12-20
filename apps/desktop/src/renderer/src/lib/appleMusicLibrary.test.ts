@@ -276,6 +276,23 @@ describe('isInLibrary — version-aware scoring with duration', () => {
     ).toBe(false)
   })
 
+  // Reported 20/12: "Good Vibration (Hard House Mix)" (6:25.7) read as owned because the
+  // library holds "Good Vibration (Klubbed Mix)" (6:23.7), another mix of the same EP. Two
+  // named mixes two seconds apart are two cuts; only a length that coincides makes them one
+  // recording filed under another name.
+  it('does not match two named versions whose lengths are close but not the same recording', () => {
+    const idx = buildLibraryIndex([
+      { title: 'Good Vibration (Klubbed Mix)', artist: 'Alfredo Pareja', durationSec: 383.706 },
+    ])
+    expect(
+      isInLibrary(idx, {
+        title: 'Good Vibration (Hard House Mix)',
+        artist: 'Alfredo Pareja',
+        durationSec: 385.707,
+      }),
+    ).toBe(false)
+  })
+
   // The same exact version (identical suffix) is owned even when the probed length differs
   // by a few seconds — a gap, fade or encoder rounding shifts the duration without it being
   // a different cut. Identical full title wins; duration only ever separates differing ones.

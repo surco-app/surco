@@ -200,16 +200,21 @@ function baseTitlesMatch(a: string, b: string): boolean {
 // within ONE_SIDED_VERSION_APART_SEC (a base-only rip of the versioned library copy is the
 // same cut). 0.6 when the bases match but the versions differ: each names a different one,
 // or only one names it and the lengths are far apart. Not enough to own on title alone, so
-// the duration separator and the threshold decide (two distinct remixes with far-apart
-// lengths fall through; the same remix with a drifted length is rescued by the duration
-// score).
+// the duration separator and the threshold decide. Two named versions with both lengths
+// known are one recording only when the lengths coincide: two mixes of one EP sat 2 s apart
+// ("Good Vibration", Hard House against Klubbed, 20/12), so closeness alone can't own them.
+// In a real library (20/12) every named pair 1 to 8 s apart was two cuts ("Club Vocal Mix"
+// against "Extended Hitradio Full Vocal Mix", "Version 1" against "Version 2"), while the
+// same mix spelled two ways ("Klubb Mix", "Klubbmix") sat 0.00 s apart.
 function titleScore(
   candidate: { base: string; suffix: string },
   entry: { base: string; suffix: string },
   lengthsFarApart: boolean,
+  sameRecordingLength: boolean | undefined,
 ): number {
   if (!baseTitlesMatch(candidate.base, entry.base)) return 0
-  if (candidate.suffix && entry.suffix && candidate.suffix !== entry.suffix) return 0.6
+  if (candidate.suffix && entry.suffix && candidate.suffix !== entry.suffix)
+    return sameRecordingLength === false ? 0 : 0.6
   if (candidate.suffix !== entry.suffix && lengthsFarApart) return 0.6
   return 1
 }
@@ -294,7 +299,11 @@ function libraryMatchScore(
     candidate.durationSec !== undefined &&
     entry.durationSec !== undefined &&
     gapToEntrySec(candidate.durationSec, entry.durationSec) >= ONE_SIDED_VERSION_APART_SEC
-  const title = titleScore(candidate.parts, entry.parts, lengthsFarApart)
+  const sameRecordingLength =
+    candidate.durationSec !== undefined && entry.durationSec !== undefined
+      ? gapToEntrySec(candidate.durationSec, entry.durationSec) <= SAME_RECORDING_SEC
+      : undefined
+  const title = titleScore(candidate.parts, entry.parts, lengthsFarApart, sameRecordingLength)
   if (title === 0) return 0
   if (
     title === 1 &&
