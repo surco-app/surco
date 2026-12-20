@@ -120,7 +120,7 @@ interface Props {
   restoreHeldSort: () => void
   tracks: TrackItem[]
   // The player's head count: the playlist the filter leaves, before the search.
-  headCount: number
+  headCount?: number
   // The rows on screen: a track a playlist holds twice is two of them, as the pill counts.
   visibleRows: TrackItem[]
   selectedId: string | null
@@ -941,8 +941,8 @@ export function TrackListHeader({
               {name}{' '}
               <span className="font-normal text-fg-faint">
                 {tr('trackList.headCount', {
-                  count: headCount,
-                  shown: formatCount(headCount, i18n.language),
+                  count: headCount ?? tracks.length,
+                  shown: formatCount(headCount ?? tracks.length, i18n.language),
                 })}
               </span>
             </h2>

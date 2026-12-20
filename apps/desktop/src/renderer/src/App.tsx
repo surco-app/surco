@@ -3729,9 +3729,15 @@ export default function App(): React.JSX.Element {
       ),
       separatorBefore: found.separatorBefore,
       hidesNone: filtered.length === scopeRows.length,
-      filteredCount: inBlocks ? distinctById(filtered).length : filtered.length,
+      // Only the player's head reads it, so Lista pays for no extra pass.
+      filteredCount: !inPlayer
+        ? undefined
+        : inBlocks
+          ? distinctById(filtered).length
+          : filtered.length,
     }
   }, [
+    inPlayer,
     scopeRows,
     filterSelection,
     filterKey,
