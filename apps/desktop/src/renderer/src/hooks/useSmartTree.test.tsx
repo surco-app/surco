@@ -81,6 +81,11 @@ describe('useSmartTree', () => {
     })
   })
 
+  it('refuses in the tree a rename only a synced program would refuse', () => {
+    expect(setUp({ syncSerato: true }).hook.result.current.smart?.nameRefused('a / b')).toBe(true)
+    expect(setUp().hook.result.current.smart?.nameRefused('a / b')).toBe(false)
+  })
+
   it('refuses in the dialog a name only a synced program would refuse', () => {
     const named = (sync: { syncSerato?: boolean }) => {
       const { hook } = setUp(sync)

@@ -36,6 +36,7 @@ function setup({ canCreate = true, editable = true, crates = false } = {}) {
     onRename: vi.fn(),
     onDuplicate: vi.fn(),
     onDelete: vi.fn(),
+    nameRefused: (name: string) => name.includes('/'),
   }
   render(
     <SourceTree
@@ -151,6 +152,26 @@ describe('SourceTree with Surco smart lists', () => {
     expect(edit.onDelete).not.toHaveBeenCalled()
   })
 
+  // A synced program would refuse the name on every sync, so the tree holds it back like the
+  // rules dialog does.
+  it('marks a rename a synced program would refuse and does not send it', () => {
+    const { smart } = setup()
+    openMenu('bm')
+    fireEvent.click(screen.getByTestId('source-tree-rename'))
+    const field = screen.getByTestId('source-tree-rename-field')
+    expect(field).not.toHaveAttribute('aria-invalid', 'true')
+    fireEvent.change(field, { target: { value: 'Bases / 140' } })
+    expect(field).toHaveAttribute('aria-invalid', 'true')
+    expect(field).toHaveAccessibleName('Name not accepted by a program you sync')
+    fireEvent.keyDown(field, { key: 'Enter' })
+    expect(smart.onRename).not.toHaveBeenCalled()
+    expect(screen.getByTestId('source-tree-rename-field')).toBeInTheDocument()
+    fireEvent.change(field, { target: { value: 'Bases 140' } })
+    expect(field).not.toHaveAttribute('aria-invalid', 'true')
+    fireEvent.keyDown(field, { key: 'Enter' })
+    expect(smart.onRename).toHaveBeenCalledWith('bm', 'Bases 140')
+  })
+
   // Pasting a tracklist or filling with a session would add tracks the next sync takes out.
   it('offers no way to add tracks from a Surco list’s menu', () => {
     setup()
@@ -193,6 +214,7 @@ describe('SourceTree with Surco smart lists', () => {
           onRename: vi.fn(),
           onDuplicate: vi.fn(),
           onDelete: vi.fn(),
+          nameRefused: () => false,
         }}
       />,
     )

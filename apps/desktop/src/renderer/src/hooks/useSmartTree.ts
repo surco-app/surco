@@ -92,6 +92,16 @@ export function useSmartTree(
     setCounts({})
   }, [])
 
+  const nameRefused = useCallback(
+    (name: string): boolean =>
+      DJ_PROGRAMS.some(
+        (p) =>
+          settings?.[DJ_REACH_SETTINGS[p].sync] === true &&
+          playlistNameRefused(p, name, window.api.platform),
+      ),
+    [settings],
+  )
+
   // Kept between renders: the tree is memoised and App renders often.
   const smart = useMemo((): TreeSmart | undefined => {
     if (!program) return undefined
@@ -119,8 +129,9 @@ export function useSmartTree(
         const list = byPlaylist.get(playlistId)
         if (list) window.api.smartLists.remove(list.id).catch(logRefusal('delete'))
       },
+      nameRefused,
     }
-  }, [program, byPlaylist, synced, dropCounts])
+  }, [program, byPlaylist, synced, dropCounts, nameRefused])
 
   const modal: SmartListModalProps | null = editing
     ? {
@@ -128,12 +139,7 @@ export function useSmartTree(
         counts,
         visibleFields: settings?.visibleFields ?? [],
         customFields: settings?.customFields ?? [],
-        nameRefused: (name) =>
-          DJ_PROGRAMS.some(
-            (p) =>
-              settings?.[DJ_REACH_SETTINGS[p].sync] === true &&
-              playlistNameRefused(p, name, window.api.platform),
-          ),
+        nameRefused,
         onPreview: (rules: SmartListRules) => {
           asked.current += 1
           const mine = asked.current

@@ -144,6 +144,8 @@ export const SourceTree = memo(function SourceTree({
     onRename(playlistId: string, name: string): void
     onDuplicate(playlistId: string): void
     onDelete(playlistId: string): void
+    // Whether a program the lists are synced to would refuse a playlist of this name.
+    nameRefused(name: string): boolean
   }
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
@@ -223,6 +225,7 @@ export const SourceTree = memo(function SourceTree({
     setCreating(null)
   }
   const [renaming, setRenaming] = useState<string | null>(null)
+  const [renameRefused, setRenameRefused] = useState(false)
   const [cutName, setCutName] = useState<string | null>(null)
   const measureName = (row: HTMLElement, id: string): void => {
     const name = row.querySelector<HTMLElement>('[data-node-name]')
@@ -244,20 +247,29 @@ export const SourceTree = memo(function SourceTree({
   const startRename = (node: SourceNode): void => {
     setMenu(null)
     renameTarget.current = node.id
+    setRenameRefused(false)
     setRenaming(node.id)
   }
-  const commitRename = (node: SourceNode, value: string): void => {
-    if (renameTarget.current !== node.id) return
+  const refusedRename = (node: SourceNode, value: string): boolean =>
+    smart?.idsHere.has(node.id) === true && smart.nameRefused(value.trim())
+  const cancelRename = (): void => {
     renameTarget.current = null
+    setRenameRefused(false)
     setRenaming(null)
+  }
+  // A Surco list's name a synced program refuses stays in the field on Enter, marked, and is
+  // dropped when the field is left.
+  const commitRename = (node: SourceNode, value: string, leaving: boolean): void => {
+    if (renameTarget.current !== node.id) return
+    if (refusedRename(node, value)) {
+      if (leaving) cancelRename()
+      return
+    }
+    cancelRename()
     const name = value.trim()
     if (!name || name === node.name) return
     if (smart?.idsHere.has(node.id)) smart.onRename(node.id, name)
     else edit?.onRename?.(node, name)
-  }
-  const cancelRename = (): void => {
-    renameTarget.current = null
-    setRenaming(null)
   }
   const deleteMessage = (node: SourceNode): string => {
     if (smart?.idsHere.has(node.id)) return tr('sources.smart.deleteMessage', { name: node.name })
@@ -648,10 +660,12 @@ export const SourceTree = memo(function SourceTree({
             <input
               ref={focusField}
               data-testid="source-tree-rename-field"
-              aria-label={tr('sources.tree.name')}
+              aria-label={tr(renameRefused ? 'sources.smart.nameRefused' : 'sources.tree.name')}
+              aria-invalid={renameRefused}
               defaultValue={node.name}
+              onChange={(e) => setRenameRefused(refusedRename(node, e.currentTarget.value))}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') commitRename(node, e.currentTarget.value)
+                if (e.key === 'Enter') commitRename(node, e.currentTarget.value, false)
                 if (e.key === 'Escape') {
                   e.stopPropagation()
                   cancelRename()
@@ -659,9 +673,9 @@ export const SourceTree = memo(function SourceTree({
               }}
               onBlur={(e) => {
                 if (!document.hasFocus()) return
-                commitRename(node, e.currentTarget.value)
+                commitRename(node, e.currentTarget.value, true)
               }}
-              className="h-[27px] w-full rounded-md border border-[var(--color-accent)] bg-[var(--color-field)] px-2 text-xs outline-none"
+              className={`h-[27px] w-full rounded-md border bg-[var(--color-field)] px-2 text-xs outline-none ${renameRefused ? 'border-[var(--color-danger)]' : 'border-[var(--color-accent)]'}`}
             />
           </div>
         ) : (
