@@ -159,9 +159,42 @@ describe('smartFieldClass', () => {
   })
 })
 
+describe('contains on multi-value fields', () => {
+  it('finds text inside a whole value, which has does not', () => {
+    const t = tags({ grouping: 'Bases Raras' })
+    expect(one({ field: 'grouping', op: 'has', value: 'Bases' }, t)).toBe(false)
+    expect(one({ field: 'grouping', op: 'contains', value: 'bases' }, t)).toBe(true)
+    expect(one({ field: 'grouping', op: 'notContains', value: 'Bases' }, t)).toBe(false)
+  })
+
+  it('looks across separators and emoji in the raw value', () => {
+    expect(
+      one(
+        { field: 'grouping', op: 'contains', value: 'Bases' },
+        tags({ grouping: 'Bases,Tribal' }),
+      ),
+    ).toBe(true)
+    expect(
+      one(
+        { field: 'grouping', op: 'contains', value: 'Bases' },
+        tags({ grouping: 'Bases 🎧 Noche Factory' }),
+      ),
+    ).toBe(true)
+    expect(
+      one({ field: 'genre', op: 'notContains', value: 'House' }, tags({ genre: 'Techno' })),
+    ).toBe(true)
+  })
+
+  it('matches nothing with an empty value', () => {
+    expect(one({ field: 'genre', op: 'notContains', value: ' ' }, tags({ genre: 'House' }))).toBe(
+      false,
+    )
+  })
+})
+
 describe('smartOpsFor', () => {
   it('returns the ops of each class', () => {
-    expect(smartOpsFor('multi')).toEqual(['has', 'hasNot'])
+    expect(smartOpsFor('multi')).toEqual(['has', 'hasNot', 'contains', 'notContains'])
     expect(smartOpsFor('text')).toEqual(['is', 'isNot', 'contains', 'notContains', 'startsWith'])
     expect(smartOpsFor('number')).toEqual(['eq', 'gt', 'lt', 'between'])
     expect(smartOpsFor('key')).toEqual(['keyIs', 'keyIn'])
