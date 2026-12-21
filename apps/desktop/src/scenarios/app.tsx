@@ -115,6 +115,7 @@ function shellApi(
     rekordboxCollection: async () => '',
     setDockPlaying: () => {},
     setPlaybackSounding: () => {},
+    setHeldPaths: () => {},
     setDockFrames: () => {},
     cancelJob: () => {},
     reveal: async () => {},

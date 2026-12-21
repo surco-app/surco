@@ -31,6 +31,7 @@ import { runSeratoRead, type SeratoReadName } from './seratoReads'
 import { carrySeratoCues, type SeratoCarryOutcome, setSeratoMarkers } from './seratoTags'
 import {
   type FieldWrite,
+  groupingHome,
   heldComment,
   setTagFields,
   type TagFieldChange,
@@ -203,6 +204,7 @@ export type WorkerJob =
   | { type: 'setGenreFrame'; file: string; changes: TagFieldChange[] }
   | { type: 'tagFieldsHeld'; file: string; changes: TagFieldChange[] }
   | { type: 'heldComment'; file: string }
+  | { type: 'groupingHome'; file: string }
   | { type: 'tagLibRead'; file: string }
   // Every value of a source's multi-value ID3 frames, which a save keeps (see keepId3Values).
   | { type: 'id3Values'; file: string }
@@ -230,6 +232,7 @@ export type WorkerJobResult =
   | string[]
   | FieldWrite[]
   | boolean[]
+  | boolean
   | string
   | { peaks: number[]; rms: number[] }
   | FullScan
@@ -370,6 +373,8 @@ export function runWorkerJob(job: WorkerJob): WorkerJobResult | Promise<WorkerJo
       return tagFieldsHeld(job.file, job.changes)
     case 'heldComment':
       return heldComment(job.file)
+    case 'groupingHome':
+      return groupingHome(job.file)
     case 'tagLibRead':
       return readTagLibFields(job.file)
     case 'id3Values':
