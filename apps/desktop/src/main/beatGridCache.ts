@@ -41,11 +41,9 @@ async function heardAgain<T extends { detector?: number }>(
 }
 
 // Files heard again for the grid engine this session, heard or not: a file that cannot be
-// heard, or a fit kept by another build, is not decoded on every press.
-const measuredForEngine = new Set<string>()
-
-// A second ask while the file is being heard for the engine, from another editor on the same
-// track, waits for that same hearing instead of getting the fit without the data.
+// heard, or a fit kept by another build, is not decoded on every press. A second ask, from
+// another editor on the same track, gets what that hearing gave instead of the fit without the
+// data, also when it read the fit kept before the hearing stored the data and ended after it.
 const hearingForEngine = new Map<string, Promise<BeatGridFit | null>>()
 
 const withoutEngineData = ({ engineData: _, ...rest }: BeatGridFit): string => JSON.stringify(rest)
@@ -75,9 +73,11 @@ export async function cachedBeatGrid(
   const fit = servedFit(stored)
   if (priority !== 'engine' || !fit || fit.engineData !== undefined) return fit
   const hearing = hearingForEngine.get(file)
-  if (hearing) return hearing
-  if (measuredForEngine.has(file) || stored?.reheard) return fit
-  measuredForEngine.add(file)
+  if (hearing) {
+    const got = await hearing.catch(() => null)
+    return got && withoutEngineData(got) === withoutEngineData(fit) ? got : fit
+  }
+  if (stored?.reheard) return fit
   const heard = (async () => {
     const fresh = await measure().catch(() => null)
     if (fresh?.engineData === undefined) return fit
@@ -87,7 +87,7 @@ export async function cachedBeatGrid(
     }
     await storeAnalysis(BEAT_GRID_NAMESPACE, file, fresh)
     return fresh
-  })().finally(() => hearingForEngine.delete(file))
+  })()
   hearingForEngine.set(file, heard)
   return heard
 }
