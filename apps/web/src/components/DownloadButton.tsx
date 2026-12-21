@@ -235,11 +235,20 @@ export default function DownloadButton({
             <DownloadArrow />
             {t('download.viewDownloads')}
           </a>
-        ) : href ? (
+        ) : href || settled ? (
+          // With no installer resolved (GitHub's 60-an-hour API limit, or no build for this
+          // OS) the button still leads somewhere: the release page loads without the API.
           <a
-            href={href}
+            href={href ?? RELEASES}
+            data-testid="download-cta"
             className={primary}
-            onClick={() => trackDownload({ href, os, location, ...(version ? { version } : {}) })}
+            onClick={() =>
+              trackDownload(
+                href
+                  ? { href, os, location, ...(version ? { version } : {}) }
+                  : { href: RELEASES, os, location },
+              )
+            }
           >
             <DownloadArrow />
             {t('download.cta', { os: LABEL[os] })}

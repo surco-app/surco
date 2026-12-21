@@ -74,6 +74,27 @@ describe('DownloadButton leading slot', () => {
   })
 })
 
+describe('DownloadButton when GitHub refuses the releases list', () => {
+  // GitHub allows 60 unauthenticated API calls an hour per IP, so a shared office or a
+  // visitor browsing several pages gets a 403. The button stayed a spinner forever and
+  // nobody could download; the release page still works without the API, so it leads there.
+  it('turns the spinner into a working link to the release page', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: false, status: 403, json: async () => ({}) })),
+    )
+    const container = await render(
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15',
+    )
+    expect(container.querySelector('[aria-busy="true"]')).toBeNull()
+    const cta = container.querySelector('[data-testid="download-cta"]')
+    expect(cta?.getAttribute('href')).toBe(
+      'https://github.com/surco-app/surco-releases/releases/latest',
+    )
+    expect(cta?.textContent).toBe('Descargar para Mac')
+  })
+})
+
 describe('DownloadButton other Mac builds', () => {
   // Safari and Firefox can't tell the CPU, so an Intel or Monterey owner only gets the
   // right build if they spot the other ones. At the end of the facts row, in its grey
