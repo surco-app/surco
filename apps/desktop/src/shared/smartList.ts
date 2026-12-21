@@ -41,7 +41,8 @@ export type SmartLink =
 export interface SmartList extends SmartListRules {
   id: string
   name: string
-  placeIn?: { program: DjProgram; parentId: string }
+  // library: the one parentId belongs to; name: that folder's name, for any other library.
+  placeIn?: { program: DjProgram; parentId: string; library?: string; name?: string }
   links: Partial<Record<DjProgram, SmartLink>>
 }
 

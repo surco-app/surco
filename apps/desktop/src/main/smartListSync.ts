@@ -207,10 +207,20 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
   }
 
   // The folder chosen in one program is matched by name in the others, which have their own ids.
+  // A folder id means that folder only in the library it was chosen in; anywhere else the list
+  // goes by the folder's name, kept from when that library was read.
+  const placedHere = (list: SmartList): boolean =>
+    list.placeIn?.library === undefined ||
+    list.placeIn.library === store.library(list.placeIn.program)
+  const placed = (list: SmartList): SmartList =>
+    placedHere(list) ? list : { ...list, placeIn: undefined }
   const placeInFolder = (list: SmartList, views: Map<DjProgram, ProgramView>): string | null => {
     if (!list.placeIn || list.placeIn.parentId === 'root') return null
+    if (!placedHere(list)) return list.placeIn.name ?? null
     const tree = views.get(list.placeIn.program)?.tree
-    return (tree && findNode(tree, list.placeIn.parentId)?.name) ?? null
+    const name = (tree && findNode(tree, list.placeIn.parentId)?.name) ?? null
+    if (name !== null && name !== list.placeIn.name) store.setPlaceName(list.id, name)
+    return name ?? list.placeIn.name ?? null
   }
 
   const entriesOf = async (
@@ -266,7 +276,7 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     views: Map<DjProgram, ProgramView>,
   ): Promise<{ adopt: string; parentId: string } | 'create' | 'wait'> => {
     const held = heldByOthers(program, list.id)
-    const parentId = createParent(list, program, view.tree, placeInFolder(list, views))
+    const parentId = createParent(placed(list), program, view.tree, placeInFolder(list, views))
     const named = playlistsNamed(view.tree, list.name).filter(({ node }) => !held.has(node.id))
     if (named.length === 0) return 'create'
     const only = named.length === 1 ? named[0] : undefined
@@ -337,7 +347,12 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
       }
       if (adopted === null) store.clearLink(start.id, program)
       else {
-        const parentId = createParent(start, program, view.tree, placeInFolder(start, views))
+        const parentId = createParent(
+          placed(start),
+          program,
+          view.tree,
+          placeInFolder(start, views),
+        )
         store.setLink(start.id, program, linkTo(program, adopted, parentId, view.tree))
       }
       state.wrote = true
@@ -364,7 +379,7 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     // every pass until the program closes.
     if (linked && 'playlistId' in linked && deps.editsQueued(program, linked.playlistId)) return
     const plan = planSmartList({
-      list,
+      list: placed(list),
       program,
       tree: view.tree,
       entries: await entriesOf(program, list),

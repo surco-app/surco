@@ -15,6 +15,8 @@ export interface SmartListStore {
   linkedElsewhere(id: string, program: DjProgram): boolean
   // The library the program uses now, whose links the lists are handed out with.
   library(program: DjProgram): string
+  // The name of the folder the list was placed in, read from the library it was chosen in.
+  setPlaceName(id: string, name: string): void
   // Removing a list keeps every link it had: the sync deletes each playlist once its program
   // is on with that library, then unburies it.
   remove(id: string): SmartList | undefined
@@ -134,7 +136,26 @@ export function createSmartListStore(
       const lists = load()
       const id = list.id ?? randomUUID()
       const previous = lists.find((l) => l.id === id)
-      let saved: StoredList = { ...list, id, libraries: previous?.libraries ?? {} }
+      const place = list.placeIn
+      const samePlace =
+        place &&
+        previous?.placeIn?.program === place.program &&
+        previous.placeIn.parentId === place.parentId
+          ? previous.placeIn
+          : undefined
+      let saved: StoredList = {
+        ...list,
+        ...(place && {
+          placeIn: {
+            program: place.program,
+            parentId: place.parentId,
+            library: samePlace?.library ?? libraryOf(place.program),
+            ...(samePlace?.name !== undefined && { name: samePlace.name }),
+          },
+        }),
+        id,
+        libraries: previous?.libraries ?? {},
+      }
       if (links) {
         for (const program of DJ_PROGRAMS) saved = withLink(saved, program, links[program])
       }
@@ -152,6 +173,13 @@ export function createSmartListStore(
       write(lists.map((l) => (l.id === id ? withLink(l, program, undefined) : l)))
     },
     library: libraryOf,
+    setPlaceName: (id, name) => {
+      const lists = load()
+      const found = lists.find((l) => l.id === id)
+      if (!found?.placeIn || found.placeIn.name === name) return
+      const placeIn = { ...found.placeIn, name }
+      write(lists.map((l) => (l.id === id ? { ...l, placeIn } : l)))
+    },
     linkedElsewhere: (id, program) => {
       const found = load().find((l) => l.id === id)
       return Object.keys(found?.libraries[program] ?? {}).some((lib) => lib !== libraryOf(program))

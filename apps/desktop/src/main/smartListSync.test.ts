@@ -847,6 +847,28 @@ describe('createSmartSync', () => {
     expect(scoped.get('techno')?.links.engine).toBeUndefined()
   })
 
+  it('places a list chosen in a folder of one library by that folder name in another', async () => {
+    const { fakes, list, deps } = await setup(['engine'])
+    let library = '/A'
+    const scoped = createSmartListStore(
+      join(await mkdtemp(join(tmpdir(), 'surco-lib-')), 's.json'),
+      () => library,
+    )
+    scoped.save({ ...list, placeIn: { program: 'engine', parentId: '3' }, links: {} })
+    fakes.engine.tree = [{ id: '3', name: 'Sets', kind: 'folder', children: [] }]
+    const sync = createSmartSync({ ...deps, store: scoped })
+    await sync.run()
+    expect(fakes.engine.saves[0]).toMatchObject({ kind: 'create', parentId: '3' })
+    library = '/B'
+    fakes.engine.saves = []
+    fakes.engine.tree = [
+      { id: '3', name: 'Mine', kind: 'folder', children: [] },
+      { id: '9', name: 'Sets', kind: 'folder', children: [] },
+    ]
+    await sync.run()
+    expect(fakes.engine.saves[0]).toMatchObject({ kind: 'create', parentId: '9' })
+  })
+
   it('syncs only the lists asked for', async () => {
     const { fakes, store, sync } = await setup(['rekordbox'])
     store.save({ id: 'techno', name: 'Techno', match: 'all', rules: [] })
