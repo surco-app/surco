@@ -4658,5 +4658,12 @@
     "invalid": "Dieser Link enthält keine Markierweise, die Surco lesen kann.",
     "newer": "Diese Markierweise stammt aus einer neueren Version von Surco. Aktualisiere Surco, um sie zu öffnen.",
     "drop": "Drop"
+  },
+  "markingWays": {
+    "metaTitle": "Markierweisen · Surco",
+    "metaDescription": "Markierweisen für Cues in Surco, bereit zum Öffnen, mit einer Wellenform, die zeigt, wo jeder Cue landet.",
+    "title": "Markierweisen",
+    "intro": "Abläufe, die deine Cues von allein setzen. Öffne einen in Surco und er wird zu deinen Abläufen hinzugefügt, ohne deine anzutasten.",
+    "closing": "Hast du eine Markierweise, die funktioniert? Teile sie aus Surco mit Link kopieren und <share>schick sie uns</share>."
   }
 }

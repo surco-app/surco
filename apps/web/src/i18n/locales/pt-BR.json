@@ -4652,5 +4652,12 @@
     "invalid": "Este link não traz nenhum jeito de marcar que o Surco consiga ler.",
     "newer": "Este jeito de marcar é de uma versão mais nova do Surco. Atualize o Surco para abri-lo.",
     "drop": "drop"
+  },
+  "markingWays": {
+    "metaTitle": "Jeitos de marcar · Surco",
+    "metaDescription": "Jeitos de marcar cues no Surco, prontos para abrir e usar, com a onda mostrando onde cada cue fica.",
+    "title": "Jeitos de marcar",
+    "intro": "Fluxos que colocam seus cues sozinhos. Abra um no Surco e ele é adicionado aos seus fluxos sem mexer nos seus.",
+    "closing": "Você tem um jeito de marcar que funciona? Compartilhe pelo Surco com Copiar link e <share>mande para a gente</share>."
   }
 }

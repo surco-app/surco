@@ -4660,5 +4660,12 @@
     "invalid": "Aquest enllaç no porta cap manera de marcar que Surco pugui llegir.",
     "newer": "Aquesta manera de marcar és d'una versió més nova de Surco. Actualitza Surco per obrir-la.",
     "drop": "drop"
+  },
+  "markingWays": {
+    "metaTitle": "Maneres de marcar · Surco",
+    "metaDescription": "Maneres de marcar els cues de Surco a punt per obrir i fer servir, amb l'ona que dibuixa on posa cada cue.",
+    "title": "Maneres de marcar",
+    "intro": "Fluxos que col·loquen els teus cues sols. Obre'l a Surco i s'afegeix als teus fluxos sense tocar els teus.",
+    "closing": "Tens una manera de marcar que funciona? Comparteix-la des de Surco amb Copia l'enllaç i <share>envia'ns-la</share>."
   }
 }

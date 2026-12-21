@@ -4644,5 +4644,12 @@
     "invalid": "This link carries no marking way Surco can read.",
     "newer": "This marking way is from a newer version of Surco. Update Surco to open it.",
     "drop": "drop"
+  },
+  "markingWays": {
+    "metaTitle": "Marking ways · Surco",
+    "metaDescription": "Ways of marking cues in Surco, ready to open and use, each with a wave that shows where it puts every cue.",
+    "title": "Marking ways",
+    "intro": "Flows that place your cues for you. Open one in Surco and it is added to your flows without touching yours.",
+    "closing": "Do you have a way of marking that works? Share it from Surco with Copy link and <share>send it to us</share>."
   }
 }
