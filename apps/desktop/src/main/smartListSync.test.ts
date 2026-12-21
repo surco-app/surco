@@ -1081,6 +1081,36 @@ describe('createSmartSync', () => {
     expect(await sync.nameTaken({ name: 'Warm' })).toBe(true)
   })
 
+  // The rules dialog closes only once this answers, and a rekordbox tree read waits seconds while
+  // the index reads tags off a network drive. rekordbox and Traktor take any name.
+  it('tells a name free without reading a tree when no synced program refuses a second one', async () => {
+    const { fakes, sync } = await setup(['rekordbox', 'traktor'])
+    for (const program of ['rekordbox', 'traktor'] as const)
+      fakes[program].program.read.tree = () => new Promise(() => {})
+    expect(
+      await sync.nameTaken({ name: 'House', placeIn: { program: 'rekordbox', parentId: 'f' } }),
+    ).toBe(false)
+  })
+
+  it('reads the tree of a program that takes any name only for the folder the list goes in', async () => {
+    const { fakes, sync } = await setup(['engine', 'rekordbox'])
+    fakes.engine.tree.push({
+      id: '7',
+      name: 'Sets',
+      kind: 'folder',
+      children: [{ id: '8', name: 'Warm', kind: 'playlist' }],
+    })
+    fakes.rekordbox.tree.push({ id: 'f', name: 'Sets', kind: 'folder', children: [] })
+    const rekordboxTree = vi.spyOn(fakes.rekordbox.program.read, 'tree')
+    expect(
+      await sync.nameTaken({ name: 'Warm', placeIn: { program: 'rekordbox', parentId: 'root' } }),
+    ).toBe(false)
+    expect(rekordboxTree).not.toHaveBeenCalled()
+    expect(
+      await sync.nameTaken({ name: 'Warm', placeIn: { program: 'rekordbox', parentId: 'f' } }),
+    ).toBe(true)
+  })
+
   it('stops writing to a program whose library is switched during a pass', async () => {
     const { fakes, list, deps } = await setup(['engine'])
     let library = '/A'

@@ -239,6 +239,19 @@ describe('analysis cache with remembered dates', () => {
     configureFileSignatures(null)
   })
 
+  it('asks the date for the list peeks through the shared stat queue, as without remembered dates', async () => {
+    const file = await makeFile()
+    const mtimeOf = vi.fn(async (p: string) => (await stat(p)).mtimeMs)
+    configureFileSignatures({ mtimeOf, fresh: vi.fn() })
+
+    await peekAnalysis('demo', file, { urgent: true })
+    await peekVerdict('demo', file, (entry) => entry)
+    configureFileSignatures(null)
+
+    expect(mtimeOf).toHaveBeenNthCalledWith(1, file, { urgent: true })
+    expect(mtimeOf).toHaveBeenNthCalledWith(2, file, { urgent: false })
+  })
+
   it('keys a fresh computation by the date the disk gives now', async () => {
     const file = await makeFile()
     const stale = (await stat(file)).mtimeMs - 60_000

@@ -897,8 +897,15 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
         placeIn: samePlace ? saved?.placeIn : draft.placeIn,
         links: saved?.links ?? {},
       }
+      // A tree read can wait seconds behind the tags read off a network drive, and the rules
+      // dialog waits for this answer. A program that takes a second playlist of a name tells
+      // nothing, except the name of the folder the list goes in, which the others look for.
+      const refusing = editable().filter((program) => playlistNameTaken(program, name, [name]))
+      if (refusing.length === 0) return false
+      const folder = list.placeIn && list.placeIn.parentId !== 'root' ? list.placeIn.program : null
       const views = new Map<DjProgram, ProgramView>()
       for (const program of editable()) {
+        if (!refusing.includes(program) && program !== folder) continue
         try {
           const tree = await table[program].read.tree()
           views.set(program, {
