@@ -4,7 +4,7 @@ import type { Language } from '../i18n'
 import { trackDonate, trackGithubClick } from '../lib/analytics'
 import { CONVERT_PAGES } from '../lib/convertPages'
 import { PAGES } from '../lib/nav'
-import { FOOTER_PRODUCT_PAGES, productPath } from '../lib/productPages'
+import { FOOTER_LEARN_PAGES, FOOTER_PRODUCT_PAGES, productPath } from '../lib/productPages'
 import { GITHUB_REPO } from '../lib/seo'
 
 export default function Footer() {
@@ -20,8 +20,8 @@ export default function Footer() {
 
   return (
     <footer className="relative mt-10 border-t border-line/60">
-      <div className="mx-auto grid max-w-6xl gap-8 px-6 sm:px-10 py-14 sm:grid-cols-2 lg:grid-cols-[1.8fr_1fr_1fr_1fr]">
-        <div>
+      <div className="mx-auto grid max-w-6xl grid-cols-2 gap-8 px-6 sm:px-10 py-14 lg:grid-cols-[1.4fr_repeat(4,minmax(max-content,1fr))]">
+        <div className="col-span-2 lg:col-span-1">
           <div className="flex items-center gap-2.5">
             <img src="/logo.svg" alt="" width={48} height={48} className="h-9 w-9" />
             <span className="text-xl font-semibold tracking-tight">Surco</span>
@@ -63,6 +63,25 @@ export default function Footer() {
                   {t('nav.faq')}
                 </a>
               </li>
+              {FOOTER_PRODUCT_PAGES.map((id) => (
+                <li key={id}>
+                  <a
+                    href={productPath(id, lang)}
+                    data-testid={`footer-${id}`}
+                    className="inline-block py-1.5 -my-1.5 transition-colors hover:text-fg"
+                  >
+                    {t(`productPages.${id}.crumb`)}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        </div>
+
+        <div>
+          <h3 className="text-sm font-medium text-faint">{t('footer.learnHeading')}</h3>
+          <nav aria-label={t('footer.learnHeading')}>
+            <ul className="mt-4 space-y-2.5 text-sm text-muted">
               <li>
                 <a
                   href={guideHref}
@@ -89,7 +108,7 @@ export default function Footer() {
                   {t('markingWays.title')}
                 </a>
               </li>
-              {FOOTER_PRODUCT_PAGES.map((id) => (
+              {FOOTER_LEARN_PAGES.map((id) => (
                 <li key={id}>
                   <a
                     href={productPath(id, lang)}
@@ -100,6 +119,33 @@ export default function Footer() {
                   </a>
                 </li>
               ))}
+            </ul>
+          </nav>
+        </div>
+
+        <div>
+          <h3 className="text-sm font-medium text-faint">{t('footer.convertHeading')}</h3>
+          <nav aria-label={t('footer.convertHeading')}>
+            <ul className="mt-4 space-y-2.5 text-sm text-muted">
+              {CONVERT_PAGES.map((page) => (
+                <li key={page}>
+                  <a
+                    href={PAGES[page][lang]}
+                    data-testid={`footer-${page}`}
+                    className="inline-block py-1.5 -my-1.5 transition-colors hover:text-fg"
+                  >
+                    {t(`footer.${page}`)}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        </div>
+
+        <div>
+          <h3 className="text-sm font-medium text-faint">{t('footer.projectHeading')}</h3>
+          <nav aria-label={t('footer.projectHeading')}>
+            <ul className="mt-4 space-y-2.5 text-sm text-muted">
               <li>
                 <a
                   href={changelogHref}
@@ -129,63 +175,38 @@ export default function Footer() {
                   {t('nav.donar')}
                 </a>
               </li>
+              <li>
+                <a
+                  href={GITHUB_REPO}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="footer-github"
+                  onClick={() => trackGithubClick('footer')}
+                  className="inline-block py-1.5 -my-1.5 transition-colors hover:text-fg"
+                >
+                  GitHub
+                </a>
+              </li>
+              <li>
+                <a
+                  href="mailto:hello@vicent.io"
+                  className="inline-block py-1.5 -my-1.5 transition-colors hover:text-fg"
+                >
+                  hello@vicent.io
+                </a>
+              </li>
+              <li>
+                <a
+                  href="https://vicent.io"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-block py-1.5 -my-1.5 transition-colors hover:text-fg"
+                >
+                  vicent.io
+                </a>
+              </li>
             </ul>
           </nav>
-        </div>
-
-        <div>
-          <h3 className="text-sm font-medium text-faint">{t('footer.convertHeading')}</h3>
-          <nav aria-label={t('footer.convertHeading')}>
-            <ul className="mt-4 space-y-2.5 text-sm text-muted">
-              {CONVERT_PAGES.map((page) => (
-                <li key={page}>
-                  <a
-                    href={PAGES[page][lang]}
-                    data-testid={`footer-${page}`}
-                    className="inline-block py-1.5 -my-1.5 transition-colors hover:text-fg"
-                  >
-                    {t(`footer.${page}`)}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </nav>
-        </div>
-
-        <div>
-          <h3 className="text-sm font-medium text-faint">{t('footer.contactHeading')}</h3>
-          <ul className="mt-4 space-y-2.5 text-sm text-muted">
-            <li>
-              <a
-                href="mailto:hello@vicent.io"
-                className="inline-block py-1.5 -my-1.5 transition-colors hover:text-fg"
-              >
-                hello@vicent.io
-              </a>
-            </li>
-            <li>
-              <a
-                href="https://vicent.io"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-block py-1.5 -my-1.5 transition-colors hover:text-fg"
-              >
-                vicent.io
-              </a>
-            </li>
-            <li>
-              <a
-                href={GITHUB_REPO}
-                target="_blank"
-                rel="noopener noreferrer"
-                data-testid="footer-github"
-                onClick={() => trackGithubClick('footer')}
-                className="inline-block py-1.5 -my-1.5 transition-colors hover:text-fg"
-              >
-                GitHub
-              </a>
-            </li>
-          </ul>
         </div>
       </div>
 

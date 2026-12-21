@@ -57,7 +57,41 @@ describe('header navigation', () => {
 
   it('wraps the footer link columns in labelled navigation landmarks', () => {
     const labels = [...render(Footer).matchAll(/<nav aria-label="([^"]+)"/g)].map((m) => m[1])
-    expect(labels).toEqual(['Producto', 'Convertir'])
+    expect(labels).toEqual(['Producto', 'Aprende', 'Convertir', 'Proyecto'])
+  })
+
+  // One long Producto column mixed what Surco is with how to learn it and who makes it, so
+  // a visitor scanning for the guide read past fourteen links. Each column now answers one
+  // question, and the reading pages sit together under Aprende.
+  it('groups the footer links by what the visitor is after', () => {
+    const footer = render(Footer)
+    const column = (label: string) => {
+      const start = footer.indexOf(`<nav aria-label="${label}"`)
+      expect(start, label).toBeGreaterThan(-1)
+      return hrefs(footer.slice(start, footer.indexOf('</nav>', start)))
+    }
+    expect(column('Producto')).toEqual([
+      PAGES.features.es,
+      `${PAGES.features.es}#instalar`,
+      `${PAGES.features.es}#faq`,
+      '/detector-flac-falsos',
+      '/etiquetador-discogs',
+    ])
+    expect(column('Aprende')).toEqual([
+      PAGES.guide.es,
+      PAGES.useCases.es,
+      PAGES.markingWays.es,
+      '/comparativa',
+      '/datos',
+    ])
+    expect(column('Proyecto')).toEqual([
+      PAGES.changelog.es,
+      PAGES.stats.es,
+      DONATE_URL,
+      GITHUB_REPO,
+      'mailto:hello@vicent.io',
+      'https://vicent.io',
+    ])
   })
 
   it('shows the language as its short code and names it for screen readers', () => {

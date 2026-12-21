@@ -608,7 +608,8 @@
   "footer": {
     "tagline": "Convert, tag and organize your DJ tracks, ready to play in seconds.",
     "product": "Product",
-    "contactHeading": "Contact",
+    "learnHeading": "Learn",
+    "projectHeading": "Project",
     "copyright": "© 2026 Surco · getsurco.app",
     "slogan": "your music, in order",
     "convertHeading": "Convert",
