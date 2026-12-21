@@ -293,7 +293,9 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
   // were kept lacks. It is looked for under the parent it was put in, then under the folder at
   // the names it had, then anywhere, and taken only where a single playlist of its name is.
   // Found anywhere, the playlist may as well be one the DJ made of that name: it is taken only
-  // when the rules pick every track in it, and otherwise the link waits as it is.
+  // when the rules pick every track in it, and otherwise the link waits as it is. Two or more
+  // of the name leave it unclear which one is the list's, so the link waits too; it is dropped
+  // only when the name is nowhere in the tree.
   const followed = async (
     program: DjProgram,
     list: SmartList,
@@ -323,9 +325,10 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
       if (parent === null) continue
       const under = named.filter(({ parentId }) => parentId === parent)
       if (under.length === 1) return linkTo(program, under[0].node.id, parent, tree)
-      if (under.length > 1) return null
+      if (under.length > 1) return 'wait'
     }
-    if (named.length !== 1) return null
+    if (named.length === 0) return null
+    if (named.length > 1) return 'wait'
     return (await holdsOnlyMatches(program, list, named[0].node.id, view.collection))
       ? linkTo(program, named[0].node.id, named[0].parentId, tree)
       : 'wait'

@@ -803,6 +803,22 @@ describe('createSmartSync', () => {
     expect(fakes.serato.saves).toEqual([])
   })
 
+  it('waits rather than drop a crate when two crates of its name stand elsewhere', async () => {
+    const { fakes, store, sync } = await setup(['serato'])
+    for (const parent of ['Gigs', 'Radio'])
+      fakes.serato.tree.push({
+        id: parent,
+        name: parent,
+        kind: 'folder',
+        children: [{ id: `${parent}%%House`, name: 'House', kind: 'playlist' }],
+      })
+    const link = { playlistId: 'Sets%%House', parentId: 'Sets', parentPath: ['Sets'] }
+    store.setLink('house', 'serato', link)
+    await sync.run()
+    expect(store.get('house')?.links.serato).toEqual(link)
+    expect(fakes.serato.saves).toEqual([])
+  })
+
   it('still drops a Serato crate the DJ deleted', async () => {
     const { fakes, store, sync } = await setup(['serato'])
     fakes.serato.tree.push({ id: 'Mine', name: 'Mine', kind: 'playlist' })
