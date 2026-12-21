@@ -20,7 +20,7 @@ export default function Footer() {
 
   return (
     <footer className="relative mt-10 border-t border-line/60">
-      <div className="mx-auto grid max-w-6xl grid-cols-2 gap-8 px-6 sm:px-10 py-14 lg:grid-cols-[1.4fr_repeat(4,minmax(max-content,1fr))]">
+      <div className="mx-auto grid max-w-6xl grid-cols-[max-content_1fr] gap-x-6 gap-y-8 px-6 sm:px-10 py-14 sm:grid-cols-2 sm:gap-x-8 lg:grid-cols-[1.4fr_repeat(4,minmax(max-content,1fr))]">
         <div className="col-span-2 lg:col-span-1">
           <div className="flex items-center gap-2.5">
             <img src="/logo.svg" alt="" width={48} height={48} className="h-9 w-9" />
