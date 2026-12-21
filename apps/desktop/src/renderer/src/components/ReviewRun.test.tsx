@@ -332,6 +332,14 @@ describe('runProgress', () => {
     advancing: false,
   })
 
+  it('fills on the way as far as the tracks decided, not as far as the DJ stepped', () => {
+    expect(runProgress(run(2, {})).from).toBe(0)
+    expect(runProgress(run(2, { '101': 'left' })).from).toBe(0.25)
+    expect(
+      runProgress({ ...run(2, { '101': 'left', '103': 'accepted' }), advancing: true }),
+    ).toEqual({ from: 0.25, to: 0.5 })
+  })
+
   it('fills at the end as far as the tracks decided', () => {
     expect(runProgress(run(4, {})).from).toBe(0)
     expect(runProgress(run(4, { '101': 'left' })).from).toBe(0.25)

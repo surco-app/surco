@@ -335,18 +335,15 @@ export function ReviewRunEnd({
   )
 }
 
-// The line fills as far as the tracks answered, and while the run waits it grows to the next.
-// At the end it is as full as the tracks decided: the place reached says nothing of them.
+// The line fills as far as the tracks decided, wherever the DJ stepped, and while the run waits
+// on the one just decided it grows to take it in.
 export function runProgress(run: ReviewRun): { from: number; to: number | null } {
   const total = run.queue.length
-  const on = run.queue[run.at]
-  const done =
-    run.at >= total
-      ? Object.keys(run.decided).length
-      : run.at + (on && on.contentId in run.decided && !run.advancing ? 1 : 0)
+  const decided = Object.keys(run.decided).length
+  const done = run.advancing ? decided - 1 : decided
   return {
-    from: total === 0 ? 1 : Math.min(done, total) / total,
-    to: run.advancing && total > 0 ? Math.min(run.at + 1, total) / total : null,
+    from: total === 0 ? 1 : Math.min(Math.max(done, 0), total) / total,
+    to: run.advancing && total > 0 ? Math.min(decided, total) / total : null,
   }
 }
 
