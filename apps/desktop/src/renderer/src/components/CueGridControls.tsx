@@ -287,7 +287,9 @@ export function CueGridControls({
             testid="cues-grid-auto"
             view={view}
             folded={false}
-            lit={needsFix && !off}
+            // Off in a quick review there is nothing to accept: the accent fill asking for a press
+            // drew its word faint over the accent.
+            lit={needsFix && !off && !fitOff}
             busy={measuring}
             disabled={off || fit === null || fitOff}
             label={disabledReason ?? view.sentence}

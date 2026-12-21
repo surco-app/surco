@@ -356,12 +356,29 @@ describe('a track under a quick review', () => {
     expect(window.api.cues.save).toHaveBeenCalledTimes(1)
   })
 
+  // Lit, its word and mark were drawn faint over the accent fill, all but unreadable in the
+  // light theme. With nothing to accept it is the bare word of its rest, as off anywhere else.
+  it('lights Cuadrar in the run only where there is something to accept', async () => {
+    arrive(item('101', { kind: 'split' }, PROPOSAL), {
+      more: [item('102', { kind: 'cueJump', ms: 48 })],
+    })
+    await maximize()
+    await enabled('review-run-accept')
+    expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('data-needs-fix', 'true')
+    key('d')
+    await waitFor(() =>
+      expect(screen.getByTestId('cues-grid-auto-slot')).toHaveAttribute('data-kind', 'untouched'),
+    )
+    expect(screen.getByTestId('cues-grid-auto')).not.toHaveAttribute('data-needs-fix')
+  })
+
   it('keeps Cuadrar off in the run where there is nothing to accept', async () => {
     arrive(item('101', { kind: 'cueJump', ms: 48 }))
     await maximize()
     await waitFor(() => expect(window.api.cues.gridFit).toHaveBeenCalled())
     await new Promise((r) => setTimeout(r, 50))
     expect(screen.getByTestId('cues-grid-auto')).toBeDisabled()
+    expect(screen.getByTestId('cues-grid-auto')).not.toHaveAttribute('data-needs-fix')
     endReviewRun()
     await waitFor(() => expect(screen.getByTestId('cues-grid-auto')).toBeEnabled())
   })
