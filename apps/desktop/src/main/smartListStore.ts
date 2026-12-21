@@ -1,0 +1,52 @@
+import { readFileSync, renameSync, writeFileSync } from 'node:fs'
+import type { DjProgram } from '../shared/djProgram'
+import type { SmartLink, SmartList } from '../shared/smartList'
+
+export interface SmartListStore {
+  all(): SmartList[]
+  get(id: string): SmartList | undefined
+  save(list: Omit<SmartList, 'links'> & { links?: SmartList['links'] }): SmartList
+  setLink(id: string, program: DjProgram, link: SmartLink): void
+  remove(id: string): SmartList | undefined
+}
+
+interface StoreFile {
+  version: 1
+  lists: SmartList[]
+}
+
+export function createSmartListStore(file: string): SmartListStore {
+  const load = (): SmartList[] => {
+    try {
+      const data = JSON.parse(readFileSync(file, 'utf8')) as Partial<StoreFile>
+      return Array.isArray(data.lists) ? data.lists : []
+    } catch {
+      return []
+    }
+  }
+  const write = (lists: SmartList[]): void => {
+    const tmp = `${file}.tmp`
+    writeFileSync(tmp, JSON.stringify({ version: 1, lists } satisfies StoreFile))
+    renameSync(tmp, file)
+  }
+  return {
+    all: load,
+    get: (id) => load().find((l) => l.id === id),
+    save: (list) => {
+      const lists = load()
+      const previous = lists.find((l) => l.id === list.id)
+      const saved: SmartList = { ...list, links: list.links ?? previous?.links ?? {} }
+      write(previous ? lists.map((l) => (l.id === list.id ? saved : l)) : [...lists, saved])
+      return saved
+    },
+    setLink: (id, program, link) => {
+      write(load().map((l) => (l.id === id ? { ...l, links: { ...l.links, [program]: link } } : l)))
+    },
+    remove: (id) => {
+      const lists = load()
+      const gone = lists.find((l) => l.id === id)
+      if (gone) write(lists.filter((l) => l.id !== id))
+      return gone
+    },
+  }
+}

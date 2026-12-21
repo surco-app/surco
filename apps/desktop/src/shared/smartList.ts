@@ -1,5 +1,6 @@
 import { camelotOf } from './camelot'
 import { DEFAULT_SEPARATOR, GENRE_WHOLE, splitCsv } from './csv'
+import type { DjProgram } from './djProgram'
 import { yearFromDate } from './tagFields'
 import type { TrackMetadata } from './types'
 
@@ -28,6 +29,15 @@ export interface SmartRule {
 export interface SmartListRules {
   match: 'all' | 'any'
   rules: SmartRule[]
+}
+
+export type SmartLink = { playlistId: string } | { opId: string } | { dropped: true }
+
+export interface SmartList extends SmartListRules {
+  id: string
+  name: string
+  placeIn?: { program: DjProgram; parentId: string }
+  links: Partial<Record<DjProgram, SmartLink>>
 }
 
 export type SmartFieldClass = 'multi' | 'number' | 'key' | 'text'
