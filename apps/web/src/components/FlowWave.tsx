@@ -1,11 +1,5 @@
-import {
-  EXAMPLE_DROP,
-  EXAMPLE_DURATION_MS,
-  EXAMPLE_WAVE,
-  examplePlan,
-} from '@surco/shared/cueExampleTrack'
-import type { SharedFlow } from '@surco/shared/cueFlowPackage'
-import { HOT_KINDS } from '@surco/shared/cueRules'
+import { EXAMPLE_DROP, EXAMPLE_DURATION_MS, EXAMPLE_WAVE } from '@surco/shared/cueExampleTrack'
+import { type FlowOutcome, HOT_KINDS } from '@surco/shared/cueRules'
 import { hotCueColor, MEMORY_CUE_COLOR, padLetterColor } from '@surco/shared/rekordboxCueColors'
 import { useTranslation } from 'react-i18next'
 
@@ -13,12 +7,9 @@ const LETTERS = 'ABCDEFGH'
 
 const left = (ms: number): string => `${(ms / EXAMPLE_DURATION_MS) * 100}%`
 
-// examplePlan wants a flow of the DJ's own list; a shared one has no id there.
-const SHARED_ID = 'shared'
-
-export default function FlowWave({ flow, height }: { flow: SharedFlow; height: number }) {
+// Draws examplePlan's outcome, the cues Surco puts on its example track.
+export default function FlowWave({ plan, height }: { plan: FlowOutcome; height: number }) {
   const { t } = useTranslation()
-  const plan = examplePlan({ ...flow, id: SHARED_ID })
   const cues = plan.status === 'too-many' ? [] : plan.wanted
   const hot = cues.filter((c) => c.kind !== 0)
   const calls = [...new Set(cues.filter((c) => c.kind === 0).map((c) => c.ms))]

@@ -1,4 +1,4 @@
-import { type CueFlow, normalizeFlowBody, type SharedFlow } from './cueFlows'
+import { type CueFlow, normalizeFlowBody, type SharedFlow, sameFlowRules } from './cueFlows'
 
 export type { SharedFlow }
 
@@ -69,16 +69,13 @@ export function packOfLink(link: string): string | null {
   return text.includes('/') || text.includes('#') ? null : fromFragment(text)
 }
 
-const rulesOf = (flow: SharedFlow): string =>
-  JSON.stringify({ markPoint: flow.markPoint, rules: flow.rules, foreign: flow.foreign })
-
 export function addImportedFlow(
   flows: CueFlow[],
   incoming: SharedFlow,
   newId: string,
   nameOf: (f: CueFlow) => string,
 ): { flows: CueFlow[]; id: string } {
-  const same = flows.find((f) => rulesOf(f) === rulesOf(incoming))
+  const same = flows.find((f) => sameFlowRules(f, incoming))
   if (same) return { flows, id: same.id }
   const taken = new Set(flows.map(nameOf))
   let name = incoming.name

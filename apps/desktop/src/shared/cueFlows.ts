@@ -544,6 +544,11 @@ function rulesOf(f: Record<string, unknown>): Pick<CueFlow, 'rules' | 'foreign'>
 
 export type SharedFlow = Omit<CueFlow, 'id'>
 
+const rulesKey = (flow: SharedFlow): string =>
+  JSON.stringify({ markPoint: flow.markPoint, rules: flow.rules, foreign: flow.foreign })
+
+export const sameFlowRules = (a: SharedFlow, b: SharedFlow): boolean => rulesKey(a) === rulesKey(b)
+
 export function normalizeFlowBody(raw: Record<string, unknown>): SharedFlow {
   return {
     name: typeof raw.name === 'string' ? raw.name : '',

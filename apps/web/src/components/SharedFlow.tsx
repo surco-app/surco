@@ -6,10 +6,10 @@ import {
   packOfLink,
   unpackCueFlow,
 } from '@surco/shared/cueFlowPackage'
-import { BUNDLED_FLOWS } from '@surco/shared/cueFlows'
+import { BUNDLED_FLOWS, sameFlowRules } from '@surco/shared/cueFlows'
 import { cueRuleSentence } from '@surco/shared/cueRuleSentence'
 import type { i18n as I18n } from 'i18next'
-import { type MouseEvent, type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { I18nextProvider, useTranslation } from 'react-i18next'
 import { LANGUAGES, type Language, loadI18n } from '../i18n'
 import { type CueFlowWords, loadCueFlowWords } from '../lib/cueFlowWords'
@@ -22,9 +22,6 @@ import Header from './Header'
 import Kicker from './Kicker'
 
 type Shared = { pack: string; flow: Flow } | { error: 'invalid' | 'newer' }
-
-const rulesOf = (flow: Flow): string =>
-  JSON.stringify({ markPoint: flow.markPoint, rules: flow.rules, foreign: flow.foreign })
 
 function readHash(): Shared {
   const pack = packOfLink(window.location.hash.slice(1))
@@ -60,9 +57,10 @@ function FlowView({ pack, flow, words }: { pack: string; flow: Flow; words: CueF
   const { t, i18n } = useTranslation()
   const file = useFile(pack)
   // The shipped line promises the marks of the flow as Surco ships it, as Surco itself shows it.
-  const shipped = BUNDLED_FLOWS.find((b) => rulesOf(b) === rulesOf(flow))
+  const shipped = BUNDLED_FLOWS.find((b) => sameFlowRules(b, flow))
   const name =
     flow.name || (shipped ? words(`cueFlows.builtIn.${shipped.id}`) : words('cueFlows.unnamed'))
+  // examplePlan wants a flow of the DJ's own list; a shared one has no id there.
   const plan = examplePlan({ ...flow, id: 'shared' })
 
   return (
@@ -83,7 +81,7 @@ function FlowView({ pack, flow, words }: { pack: string; flow: Flow; words: CueF
         </p>
       )}
       <div className="mt-10">
-        <FlowWave flow={flow} height={128} />
+        <FlowWave plan={plan} height={128} />
       </div>
       {plan.status === 'too-many' && (
         <p data-testid="shared-flow-too-many" className="mt-2 text-sm text-amber">
@@ -189,22 +187,13 @@ export default function SharedFlowPage({ i18n, children }: { i18n: I18n; childre
     }
   }, [lng])
 
-  // Every language in the header's menu leads to this same address, where the browser loads
-  // nothing: the language it remembers is applied here.
-  const onLanguage = (e: MouseEvent) => {
-    const code = (e.target as Element).closest('a[hreflang]')?.getAttribute('hreflang')
-    const chosen = LANGUAGES.find((l) => l === code)
-    if (chosen) setLng(chosen)
-  }
-
   return (
     <I18nextProvider i18n={loaded?.i18n ?? i18n}>
       {children}
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: listens for the header's own language links, which stay the controls */}
-      {/* biome-ignore lint/a11y/useKeyWithClickEvents: the links it listens for fire click on Enter too */}
-      <div className="min-h-screen bg-bg text-fg antialiased" onClick={onLanguage}>
-        {/* Built anew in the new language: no page load closes the menu the choice was made in. */}
-        <Header key={loaded?.i18n.language} alternates={ONE_ADDRESS} />
+      <div className="min-h-screen bg-bg text-fg antialiased">
+        {/* One address for every language, so the choice is applied here, and the header is
+            built anew in it: no page load closes the menu the choice was made in. */}
+        <Header key={loaded?.i18n.language} alternates={ONE_ADDRESS} onLanguage={setLng} />
         <main id="main" className="mx-auto max-w-3xl px-6 pt-12 pb-20 sm:px-10 sm:pt-16">
           {loaded && <SharedFlowBody words={loaded.words} />}
         </main>

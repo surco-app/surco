@@ -24,14 +24,13 @@ async function draw(flow: typeof MIX_IN_3X64): Promise<HTMLElement> {
   const i18n = await loadI18n('es')
   const container = document.createElement('div')
   document.body.append(container)
-  const { id: _id, ...shared } = flow
   await act(async () => {
     root = createRoot(container)
     root.render(
       createElement(
         I18nextProvider,
         { i18n },
-        createElement(FlowWave, { flow: shared, height: 96 }),
+        createElement(FlowWave, { plan: examplePlan(flow), height: 96 }),
       ),
     )
   })

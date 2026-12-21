@@ -27,9 +27,8 @@ export function suggestedLanguage(
   const onOther = (lng: Language) =>
     lng !== 'es' && (pathname === HOME[lng] || pathname.startsWith(`${HOME[lng]}/`))
   if (LANGUAGES.some(onOther)) return null
-  const base = language.toLowerCase().split('-')[0]
-  if (base === 'es') return null
-  return LANGUAGES.find((lng) => lng.toLowerCase().split('-')[0] === base) ?? 'en'
+  const visitor = visitorLanguage(null, language)
+  return visitor === 'es' ? null : visitor
 }
 
 export function savedLanguage(): string | null {

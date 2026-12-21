@@ -97,13 +97,16 @@ describe('shared flow page', () => {
 
   it('opens the same flow in Surco, and offers it as a file when Surco does not open', async () => {
     const files: Blob[] = []
-    Object.assign(URL, {
-      createObjectURL: (blob: Blob) => {
-        files.push(blob)
-        return 'blob:flow'
+    vi.stubGlobal(
+      'URL',
+      class extends URL {
+        static createObjectURL(blob: Blob) {
+          files.push(blob)
+          return 'blob:flow'
+        }
+        static revokeObjectURL() {}
       },
-      revokeObjectURL: () => {},
-    })
+    )
     const container = await openPage(hashOf(PACK))
     await settle(container, 'shared-flow')
     expect(byId(container, 'shared-flow-open')?.getAttribute('href')).toBe(cueFlowAppLink(PACK))
