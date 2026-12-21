@@ -59,6 +59,7 @@ export default function Header({
   const featuresHref = PAGES.features[lang]
   const guideHref = PAGES.guide[lang]
   const useCasesHref = PAGES.useCases[lang]
+  const markingWaysHref = PAGES.markingWays[lang]
   const changelogHref = PAGES.changelog[lang]
 
   useEffect(() => {
@@ -188,6 +189,13 @@ export default function Header({
               className="transition-colors hover:text-fg"
             >
               {t('nav.casos')}
+            </a>
+            <a
+              href={markingWaysHref}
+              data-testid="header-marking-ways"
+              className="transition-colors hover:text-fg"
+            >
+              {t('markingWays.title')}
             </a>
             <a href={changelogHref} className="transition-colors hover:text-fg">
               {t('nav.cambios')}
@@ -444,6 +452,14 @@ export default function Header({
             className="block py-3 text-sm text-muted transition-colors hover:text-fg active:text-fg"
           >
             {t('nav.casos')}
+          </a>
+          <a
+            href={markingWaysHref}
+            data-testid="header-mobile-marking-ways"
+            onClick={() => setOpen(false)}
+            className="block py-3 text-sm text-muted transition-colors hover:text-fg active:text-fg"
+          >
+            {t('markingWays.title')}
           </a>
           <a
             href={changelogHref}
