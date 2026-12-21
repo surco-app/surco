@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
 import { type DownloadLocation, trackDownload } from '../lib/analytics'
 import { downloadState } from '../lib/downloadState'
 import { fetchInstallerReleasesCached, pickInstallerRelease } from '../lib/downloads'
@@ -146,33 +146,44 @@ export default function DownloadButton({
   ].filter((fact): fact is string => fact !== null)
 
   const alternatives = showAlternatives && otherMacHref && (
-    <span data-testid="download-alternatives">
-      {t('download.alsoFor')}{' '}
-      <a
-        href={otherMacHref}
-        data-testid="download-other-mac"
-        className={altLink}
-        onClick={() =>
-          trackDownload({
-            href: otherMacHref,
-            os,
-            location,
-            ...(version ? { version } : {}),
-          })
-        }
-      >
-        {t('download.macWith', { chip: otherChip })}
-      </a>
-      <span aria-hidden="true"> · </span>
-      <a
-        href={montereyHref}
-        data-testid="download-monterey"
-        className={altLink}
-        onClick={() => trackDownload({ href: montereyHref, os, location, version: 'v1.2.3' })}
-      >
-        {t('download.monterey')}
-      </a>
-    </span>
+    <p
+      data-testid="download-alternatives"
+      className={`mt-2.5 text-sm text-muted ${center ? 'text-center' : ''}`}
+    >
+      <Trans
+        i18nKey="download.otherMac"
+        values={{ chip: otherChip }}
+        components={{
+          other: (
+            <a
+              href={otherMacHref}
+              data-testid="download-other-mac"
+              className={altLink}
+              onClick={() =>
+                trackDownload({
+                  href: otherMacHref,
+                  os,
+                  location,
+                  ...(version ? { version } : {}),
+                })
+              }
+            >
+              {otherChip}
+            </a>
+          ),
+          monterey: (
+            <a
+              href={montereyHref}
+              data-testid="download-monterey"
+              className={altLink}
+              onClick={() => trackDownload({ href: montereyHref, os, location, version: 'v1.2.3' })}
+            >
+              macOS 12
+            </a>
+          ),
+        }}
+      />
+    </p>
   )
 
   return (
@@ -310,24 +321,16 @@ export default function DownloadButton({
             ) : state === 'unsupported' ? (
               <p data-testid="download-unsupported">{t('download.unsupported')}</p>
             ) : (
-              <>
-                {facts.length > 0 && (
-                  <span data-testid="download-facts" className="font-mono text-faint tabular-nums">
-                    {facts.map((fact) => fact.replaceAll(' ', '\u00a0')).join(' · ')}
-                  </span>
-                )}
-                {alternatives && (
-                  <span aria-hidden="true" className="hidden sm:inline">
-                    ·
-                  </span>
-                )}
-                {alternatives}
-              </>
+              facts.length > 0 && (
+                <span data-testid="download-facts" className="font-mono text-faint tabular-nums">
+                  {facts.map((fact) => fact.replaceAll(' ', '\u00a0')).join(' · ')}
+                </span>
+              )
             )}
           </div>
         </>
       )}
-      {!showMeta && alternatives && <p className="mt-2 text-sm text-faint">{alternatives}</p>}
+      {alternatives}
     </>
   )
 }
