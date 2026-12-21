@@ -7,6 +7,7 @@ import { readCueWaveDetail, readTrackCues } from './rekordboxCues'
 import { openRekordboxDb } from './rekordboxDb'
 import { keyOf } from './rekordboxPlaylistsIpc'
 import { markedIds } from './rekordboxReads'
+import { rekordboxStampMs, statementOf } from './rekordboxRows'
 import { readRekordbox } from './worker'
 
 type Db = InstanceType<typeof Database>
@@ -14,6 +15,28 @@ type Db = InstanceType<typeof Database>
 export interface CollectionMarks {
   learn: LearnTrack[]
   taste: TasteTrack[]
+}
+
+// The newest change rekordbox made to a track's cues. Each row carries its own offset, so
+// they are compared as instants, not as text. Deleted cue rows count too: taking a drop away
+// is a change, and a row kept as deleted may be its only trace.
+function cuesChangedAt(db: Db, contentId: string): string | undefined {
+  const stamps = (
+    statementOf(db, 'SELECT updated_at FROM djmdCue WHERE ContentID = ?').all(contentId) as {
+      updated_at: string | null
+    }[]
+  ).map((r) => r.updated_at)
+  try {
+    const list = statementOf(db, 'SELECT updated_at FROM contentCue WHERE ContentID = ?').all(
+      contentId,
+    ) as { updated_at: string | null }[]
+    stamps.push(...list.map((r) => r.updated_at))
+  } catch {
+    // Reading the marks never needed this table: a collection without it is still read, dated
+    // by its cue rows alone.
+  }
+  const newest = Math.max(0, ...stamps.map((s) => rekordboxStampMs(s ?? '')))
+  return newest > 0 ? new Date(newest).toISOString() : undefined
 }
 
 export async function readCollectionMarks(
@@ -40,7 +63,7 @@ export async function readCollectionMarks(
     const words = drops.length > 0 ? readCueWaveDetail(db, shareDir, contentId) : null
     const track =
       words && autoCue.tasteTrackOf({ grid: read.grid, phrases: read.phrases, words }, drops)
-    if (track) out.taste.push(track)
+    if (track) out.taste.push({ ...track, changedAt: cuesChangedAt(db, contentId) })
   }
   return out
 }

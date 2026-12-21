@@ -7,7 +7,11 @@ import type { DropInput, TasteTrack } from '../shared/autoCue'
 import { anlzFile, pqtzSection, pssiSection, pwavSection, pwv5Section } from './anlzFixture'
 import { openRekordboxDb } from './rekordboxDb'
 import { markedTracks, readCollectionMarks, readCollectionMarksAt } from './rekordboxLearnFlow'
-import { ORGANISE_FIXTURE, writeRekordboxPlaylistFixture } from './rekordboxPlaylistsFixture'
+import {
+  FIXTURE_STAMP,
+  ORGANISE_FIXTURE,
+  writeRekordboxPlaylistFixture,
+} from './rekordboxPlaylistsFixture'
 
 const tasteTrackOf = vi.hoisted(() =>
   vi.fn(
@@ -76,7 +80,47 @@ describe('readCollectionMarks', () => {
     expect(input.grid.map((b) => b.ms)).toEqual(BEATS)
     expect(input.phrases).toEqual(marks.learn[0].phrases)
     expect(input.words.length).toBeGreaterThan(0)
-    expect(marks.taste).toEqual([{ key: 'lesson', candidates: [], drops: [16000] }])
+    expect(marks.taste).toEqual([
+      { key: 'lesson', candidates: [], drops: [16000], changedAt: '2026-01-01T00:00:00.000Z' },
+    ])
+  })
+
+  // rekordbox stamps each cue row and the track's cue list with their own offset: compared as
+  // text, '10:00 +02:00' reads later than '09:30 +00:00' though it is 08:00 UTC. A cue deleted
+  // in rekordbox is a change too, and its row stays with the date it went.
+  it('dates a track by its newest cue change, its cue list and deleted cues included', async () => {
+    const { path, share } = await collectionAt([{ ID: 'd', InMsec: 16000, Kind: 0 }])
+    const changedAt = async () => {
+      const db = openRekordboxDb(path, { readonly: true })
+      if (!db) throw new Error('did not open')
+      try {
+        return (await readCollectionMarks(db, share, async () => {})).taste[0].changedAt
+      } finally {
+        db.close()
+      }
+    }
+    const writable = openRekordboxDb(path)
+    if (!writable) throw new Error('did not open')
+    const deleted = writable.prepare(
+      `INSERT INTO djmdCue (ID, ContentID, InMsec, Kind, rb_local_deleted, created_at, updated_at)
+       VALUES (?, '103', ?, 0, 1, ?, ?)`,
+    )
+    deleted.run('ahead', 32000, FIXTURE_STAMP, '2026-03-01 10:00:00.000 +02:00')
+    deleted.run('newest', 48000, FIXTURE_STAMP, '2026-03-01 09:30:00.000 +00:00')
+    const list = writable.prepare(
+      `INSERT OR REPLACE INTO contentCue (ID, ContentID, Cues, rb_cue_count, created_at, updated_at)
+       VALUES ('cc', '103', '[]', 0, ?, ?)`,
+    )
+    list.run(FIXTURE_STAMP, '2026-03-01 08:00:00.000 +01:00')
+    writable.close()
+    expect(await changedAt()).toBe('2026-03-01T09:30:00.000Z')
+    const again = openRekordboxDb(path)
+    if (!again) throw new Error('did not open')
+    again
+      .prepare(`UPDATE contentCue SET updated_at = ? WHERE ID = 'cc'`)
+      .run('2026-03-01 11:00:00.000 +01:00')
+    again.close()
+    expect(await changedAt()).toBe('2026-03-01T10:00:00.000Z')
   })
 
   it('keeps no lesson for Auto when its engine makes none of the track, as the basic engine never does', async () => {

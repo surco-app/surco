@@ -80,6 +80,30 @@ function parse(text: string | null): Saved {
   }
 }
 
+const sameDrops = (a: number[], b: number[]) =>
+  new Set(a).size === new Set(b).size && a.every((d) => b.includes(d))
+
+// What each track teaches: an edit wins over rekordbox's reading of the same track, another
+// Mac's first and this Mac's over it, unless rekordbox changed the track's drops after the edit
+// was saved. Without both dates the edit wins, as edits from before they were dated did.
+export function lessonsToLearn(
+  collection: TasteTrack[],
+  others: TasteTrack[],
+  own: TasteTrack[],
+): TasteTrack[] {
+  const edits = new Map([...others, ...own].map((t) => [t.key, t]))
+  const byKey = new Map(collection.map((t) => [t.key, t]))
+  for (const edit of edits.values()) {
+    const read = byKey.get(edit.key)
+    const newer =
+      !!read &&
+      Date.parse(read.changedAt ?? '') > Date.parse(edit.savedAt ?? '') &&
+      !sameDrops(read.drops, edit.drops)
+    if (!newer) byKey.set(edit.key, edit)
+  }
+  return [...byKey.values()]
+}
+
 function flowFacts(collection: CollectionMarks) {
   const learned = learnFlow(collection.learn)
   if (!learned) return { flow: null, coverage: null, paired: null, start: null }
@@ -165,13 +189,10 @@ export function createCueTaste(
     saved = { ...saved, sinceLearn: 0, corrections: 0 }
     const collection = (await deps.readCollection(rest)) ?? { learn: [], taste: [] }
     await rest()
-    const byKey = new Map(collection.taste.map((t) => [t.key, t]))
     const others = othersEdits()
     saved = { ...saved, othersSeen: others.length }
-    for (const edit of others) byKey.set(edit.key, edit)
-    for (const edit of saved.edits) byKey.set(edit.key, edit)
     const tuned = autoCue.canLearn
-      ? await deps.tune([...byKey.values()])
+      ? await deps.tune(lessonsToLearn(collection.taste, others, saved.edits))
       : { taste: saved.profile?.taste ?? null, check: saved.profile?.check ?? null }
     const profile: CueProfile = {
       learnedAt: now().toISOString(),
@@ -215,7 +236,10 @@ export function createCueTaste(
         .length,
     }),
     record(track, learnNow) {
-      const edits = [...saved.edits.filter((e) => e.key !== track.key), track].slice(-MAX_EDITS)
+      const edits = [
+        ...saved.edits.filter((e) => e.key !== track.key),
+        { ...track, savedAt: now().toISOString() },
+      ].slice(-MAX_EDITS)
       const corrected = track.outcome === 'corrected' || track.outcome === 'manual'
       saved = {
         ...saved,
