@@ -154,7 +154,7 @@ export function openDuringRun(
   selected: ReadonlySet<string>,
   run: ReviewRun | null,
 ): ReadonlySet<string> {
-  return run ? new Set([...selected, ...run.queue.map((i) => i.path)]) : selected
+  return run ? new Set([...selected, ...run.queue.map((i) => i.path.normalize('NFC'))]) : selected
 }
 
 // Kept here and not in a component: a save through the program's queue mounts the editor anew

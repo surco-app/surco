@@ -222,6 +222,15 @@ describe('openDuringRun', () => {
     ).toEqual(['/a', '/b', '/c'])
     expect(openDuringRun(new Set(['/a']), null)).toEqual(new Set(['/a']))
   })
+
+  // To review keeps a row open by its path in NFC: an entry written in NFD would leave the list
+  // under the run, and the editor of the track on screen with it.
+  it('keeps open a queued row whose path was kept decomposed', () => {
+    const decomposed = '/m/Café.wav'
+    expect(openDuringRun(new Set(), run(['1'], { paths: [decomposed] }))).toEqual(
+      new Set([decomposed.normalize('NFC')]),
+    )
+  })
 })
 
 describe('the run kept for the app', () => {
