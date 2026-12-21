@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { gridBeats } from './gridEdit'
 import {
+  type GridAside,
   type GridLeft,
   type GridReviewEntry,
   gridRefOf,
   gridReviewKey,
   isGridReviewEntry,
+  mayPropose,
+  proposalOf,
   readsAsLeft,
 } from './gridReview'
 
@@ -32,14 +35,27 @@ const adjusted: GridReviewEntry = {
   },
 }
 
-const aside = (reason: unknown): unknown => ({
+const aside = (reason: unknown, proposed?: unknown): unknown => ({
   collection: '',
   contentId: 'rb:2',
   path: '/m/b.flac',
   label: 'B',
   at: 6,
-  state: { kind: 'aside', reason },
+  state: proposed === undefined ? { kind: 'aside', reason } : { kind: 'aside', reason, proposed },
 })
+
+const REASONS: Record<GridAside['kind'], GridAside> = {
+  tempo: { kind: 'tempo', heardBpm: 140, programBpm: 70 },
+  cueJump: { kind: 'cueJump', ms: 900 },
+  noBetter: { kind: 'noBetter', beforeMs: 30, afterMs: 28 },
+  split: { kind: 'split' },
+  editor: { kind: 'editor', beforeMs: 40 },
+  gate: { kind: 'gate', key: 'someGate' },
+  unsaved: { kind: 'unsaved' },
+  locked: { kind: 'locked' },
+  otherAudio: { kind: 'otherAudio' },
+  shiftedAudio: { kind: 'shiftedAudio' },
+}
 
 describe('gridReviewKey', () => {
   // The same content id in two rekordbox databases is two tracks: one key for both would
@@ -148,6 +164,50 @@ describe('isGridReviewEntry', () => {
     expect(isGridReviewEntry(aside({ kind: 'tempo', heardBpm: 140 }))).toBe(false)
     expect(isGridReviewEntry(aside({ kind: 'gate', key: '' }))).toBe(false)
     expect(isGridReviewEntry(aside(null))).toBe(false)
+  })
+})
+
+// The quick review draws the kept proposal on arrival: one read wrong would draw a grid
+// nobody fitted, and one that broke the entry would drop the track out of To review.
+describe('proposalOf', () => {
+  it('reads a proposal kept on a set-aside entry', () => {
+    const e = aside(
+      { kind: 'split' },
+      { grid: { bpm: 128, anchorMs: 12 }, heardBpm: 128, on: 'fp1' },
+    )
+    expect(isGridReviewEntry(e)).toBe(true)
+    expect(proposalOf(e as GridReviewEntry)).toEqual({
+      grid: { bpm: 128, anchorMs: 12 },
+      heardBpm: 128,
+      on: 'fp1',
+    })
+  })
+
+  it('keeps an entry whose proposal is malformed, and reads no proposal from it', () => {
+    for (const proposed of [
+      { grid: { bpm: 'x' } },
+      { grid: { bpm: 128, anchorMs: 12 }, heardBpm: 'fast', on: 'fp1' },
+      { grid: { bpm: 128, anchorMs: 12 }, heardBpm: 128, on: '' },
+      null,
+    ]) {
+      const e = aside({ kind: 'editor', beforeMs: 40 }, proposed)
+      expect(isGridReviewEntry(e)).toBe(true)
+      expect(proposalOf(e as GridReviewEntry)).toBeNull()
+    }
+  })
+
+  it('reads no proposal from an entry written before proposals, nor from an adjusted one', () => {
+    expect(proposalOf(aside({ kind: 'split' }) as GridReviewEntry)).toBeNull()
+    expect(proposalOf(adjusted)).toBeNull()
+  })
+
+  // Every other reason is one Cuadrar refuses, or one the DJ locked: a proposal there would
+  // let one key write a grid the editor itself would not.
+  it('proposes only for a split, a grid for the editor and a save the program did not take', () => {
+    const proposing = Object.values(REASONS)
+      .filter(mayPropose)
+      .map((r) => r.kind)
+    expect(proposing.sort()).toEqual(['editor', 'split', 'unsaved'])
   })
 })
 
