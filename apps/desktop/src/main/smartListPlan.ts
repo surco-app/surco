@@ -1,0 +1,98 @@
+import type { DjProgram } from '../shared/djProgram'
+import { matchesSmartList, type SmartList, type SmartSeparators } from '../shared/smartList'
+import type { RekordboxPlaylistEdit, SourceNode, SourcePlaylistEntry } from '../shared/types'
+import type { IndexedTags } from './tagIndex'
+
+export interface PlanInput {
+  list: SmartList
+  program: DjProgram
+  tree: SourceNode[]
+  entries: SourcePlaylistEntry[] | null
+  collection: string[]
+  tagsOf(path: string): IndexedTags
+  indexComplete: boolean
+  separators: SmartSeparators
+  placeInFolder: string | null
+}
+
+export type SmartPlan =
+  | { kind: 'wait' }
+  | { kind: 'drop' }
+  | { kind: 'edits'; edits: RekordboxPlaylistEdit[] }
+
+const nfc = (path: string): string => path.normalize('NFC')
+
+function findNode(nodes: SourceNode[], id: string): SourceNode | null {
+  for (const node of nodes) {
+    if (node.id === id) return node
+    const inside = node.children ? findNode(node.children, id) : null
+    if (inside) return inside
+  }
+  return null
+}
+
+function findFolder(nodes: SourceNode[], name: string): SourceNode | null {
+  for (const node of nodes) {
+    if (node.kind === 'folder' && node.name.toLowerCase() === name.toLowerCase()) return node
+    const inside = node.children ? findFolder(node.children, name) : null
+    if (inside) return inside
+  }
+  return null
+}
+
+export function placementParent(tree: SourceNode[], folderName: string | null): string {
+  if (folderName === null) return 'root'
+  return findFolder(tree, folderName)?.id ?? 'root'
+}
+
+export function planSmartList(input: PlanInput): SmartPlan {
+  const { list, program, tree, entries, collection, tagsOf, separators } = input
+  const link = list.links[program]
+  const matches = (path: string): boolean => {
+    const tags = tagsOf(path)
+    return tags !== 'unknown' && matchesSmartList(list, tags, separators)
+  }
+
+  if (!link) {
+    if (!input.indexComplete) return { kind: 'wait' }
+    const parentId =
+      list.placeIn?.program === program
+        ? list.placeIn.parentId
+        : placementParent(tree, input.placeInFolder)
+    const tracks = collection.filter(matches).map((path) => ({ paths: [path] }))
+    return {
+      kind: 'edits',
+      edits: [{ kind: 'create', parentId, name: list.name, folder: false, tracks }],
+    }
+  }
+  if ('opId' in link) return { kind: 'wait' }
+  if ('dropped' in link) return { kind: 'edits', edits: [] }
+
+  const node = findNode(tree, link.playlistId)
+  if (!node) return { kind: 'drop' }
+
+  const edits: RekordboxPlaylistEdit[] = []
+  if (node.name !== list.name) {
+    edits.push({ kind: 'rename', playlistId: link.playlistId, name: list.name })
+  }
+
+  const present = (entries ?? []).filter((e) => !e.separator && e.path !== null)
+  const inCollection = new Map(collection.map((path) => [nfc(path), path]))
+  const presentPaths = new Set(present.map((e) => nfc(e.path as string)))
+
+  const linkIds = present.flatMap((e) => {
+    const own = inCollection.get(nfc(e.path as string))
+    if (own === undefined || e.linkId === undefined) return []
+    const tags = tagsOf(own)
+    if (tags === 'unknown' || matchesSmartList(list, tags, separators)) return []
+    return [e.linkId]
+  })
+  if (linkIds.length > 0) edits.push({ kind: 'remove', playlistId: link.playlistId, linkIds })
+
+  const tracks = collection
+    .filter((path) => !presentPaths.has(nfc(path)) && matches(path))
+    .map((path) => ({ paths: [path] }))
+  if (tracks.length > 0) edits.push({ kind: 'add', playlistId: link.playlistId, tracks })
+
+  return { kind: 'edits', edits }
+}
