@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { detectMacArch, detectOS, installerSuffix, macInstallers, montereyUrl } from './os'
+import {
+  detectMacArch,
+  detectOS,
+  directInstallerUrl,
+  installerSuffix,
+  macInstallers,
+  montereyUrl,
+} from './os'
 
 describe('detectOS', () => {
   afterEach(() => {
@@ -150,6 +157,23 @@ describe('montereyUrl', () => {
   it('opens the release with both builds when the CPU is unknown', () => {
     expect(montereyUrl(undefined)).toBe(
       'https://github.com/surco-app/surco-releases/releases/tag/v1.2.3',
+    )
+  })
+})
+
+describe('directInstallerUrl', () => {
+  // GitHub's API answers 60 calls an hour per IP. Past that the button still has to hand
+  // over an installer, so it builds the asset URL from the version this site was built with;
+  // the asset names are the ones electron-builder uploads with every release.
+  it('names the installer each platform downloads for a version', () => {
+    const base = 'https://github.com/surco-app/surco-releases/releases/download/v1.54.0'
+    expect(directInstallerUrl('arm64.dmg', '1.54.0')).toBe(`${base}/Surco-1.54.0-arm64.dmg`)
+    expect(directInstallerUrl('x64.dmg', '1.54.0')).toBe(`${base}/Surco-1.54.0-x64.dmg`)
+    expect(directInstallerUrl(installerSuffix('windows'), '1.54.0')).toBe(
+      `${base}/Surco-1.54.0-Setup.exe`,
+    )
+    expect(directInstallerUrl(installerSuffix('linux'), '1.54.0')).toBe(
+      `${base}/Surco-1.54.0-x86_64.AppImage`,
     )
   })
 })

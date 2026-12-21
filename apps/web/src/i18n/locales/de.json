@@ -700,9 +700,7 @@
     "macRequirement": "macOS 13 oder neuer",
     "otherMac": "Ist dein Mac ein <other>{{chip}}</other>-Mac oder auf <monterey>macOS 12</monterey>?",
     "smartscreen": "Wenn du das Installationsprogramm öffnest, zeigt Windows „Der Computer wurde durch Windows geschützt“. Klick auf „Weitere Informationen“ und dann auf „Trotzdem ausführen“. Das ist SmartScreen, das den Herausgeber nicht kennt. Mit der Datei ist alles in Ordnung.",
-    "unsupported": "Für dein System gibt es noch kein Installationsprogramm.",
-    "unreachable": "Wir konnten die Downloads gerade nicht abrufen.",
-    "unreachableLink": "Von GitHub herunterladen"
+    "unsupported": "Für dein System gibt es noch kein Installationsprogramm."
   },
   "guide": {
     "metaTitle": "So nutzt du Surco: Schritt-für-Schritt-Anleitung",

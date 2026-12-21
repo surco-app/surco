@@ -3,6 +3,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import desktop from '../../../desktop/package.json'
 import { loadI18n } from '../i18n'
 import DownloadButton from './DownloadButton'
 
@@ -76,9 +77,9 @@ describe('DownloadButton leading slot', () => {
 
 describe('DownloadButton when GitHub refuses the releases list', () => {
   // GitHub allows 60 unauthenticated API calls an hour per IP, so a shared office or a
-  // visitor browsing several pages gets a 403. The button stayed a spinner forever and
-  // nobody could download; the release page still works without the API, so it leads there.
-  it('turns the spinner into a working link to the release page', async () => {
+  // visitor browsing several pages gets a 403. The button stayed a spinner forever, and
+  // then only opened the release page; the installer itself downloads without the API.
+  it('still downloads the installer of the version this site was built with', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => ({ ok: false, status: 403, json: async () => ({}) })),
@@ -89,7 +90,7 @@ describe('DownloadButton when GitHub refuses the releases list', () => {
     expect(container.querySelector('[aria-busy="true"]')).toBeNull()
     const cta = container.querySelector('[data-testid="download-cta"]')
     expect(cta?.getAttribute('href')).toBe(
-      'https://github.com/surco-app/surco-releases/releases/latest',
+      `https://github.com/surco-app/surco-releases/releases/download/v${desktop.version}/Surco-${desktop.version}-arm64.dmg`,
     )
     expect(cta?.textContent).toBe('Descargar para Mac')
   })
