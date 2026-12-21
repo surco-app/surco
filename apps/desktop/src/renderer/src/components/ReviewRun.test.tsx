@@ -184,9 +184,7 @@ describe('ReviewRunHeader', () => {
   // The pill came out as a mark alone, or a mark and a figure: the sketch says why in words.
   it('says the reason in its short words, with the figure there is', () => {
     const { rerender } = render(
-      <ReviewRunHeader
-        {...head({ entry: asideEntry('101', { kind: 'editor', beforeMs: 47 }) })}
-      />,
+      <ReviewRunHeader {...head({ entry: asideEntry('101', { kind: 'editor', beforeMs: 47 }) })} />,
     )
     expect(screen.getByTestId('review-run-pill')).toHaveTextContent('Cuádrala en el editor47 ms')
     rerender(<ReviewRunHeader {...head({ entry: asideEntry('101', { kind: 'split' }) })} />)
