@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
-import type { DjProgram } from '../shared/djProgram'
+import { DJ_PROGRAMS, type DjProgram } from '../shared/djProgram'
 import type { SmartLink, SmartList } from '../shared/smartList'
 
 export interface SmartListStore {
@@ -11,68 +11,124 @@ export interface SmartListStore {
   ): SmartList
   setLink(id: string, program: DjProgram, link: SmartLink): void
   clearLink(id: string, program: DjProgram): void
+  // Whether the list has a link in this program to a library other than the one in use.
+  linkedElsewhere(id: string, program: DjProgram): boolean
   remove(id: string): SmartList | undefined
+}
+
+type LibraryLinks = Partial<Record<DjProgram, Record<string, SmartLink>>>
+
+interface StoredList extends Omit<SmartList, 'links'> {
+  libraries: LibraryLinks
 }
 
 interface StoreFile {
   version: 1
-  lists: SmartList[]
+  lists: StoredList[]
 }
 
-export function createSmartListStore(file: string): SmartListStore {
-  const load = (): SmartList[] => {
+// A link saved before links named their library. It belongs to no library Surco can name, so
+// the list goes through the same adoption as after a library switch.
+const UNKNOWN_LIBRARY = '\u0000unknown'
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null
+
+function storedOf(raw: Record<string, unknown>): StoredList {
+  const { links, libraries, ...rest } = raw
+  const fromOld: LibraryLinks = {}
+  if (!isObject(libraries) && isObject(links)) {
+    for (const program of DJ_PROGRAMS) {
+      const link = links[program]
+      if (isObject(link)) fromOld[program] = { [UNKNOWN_LIBRARY]: link as SmartLink }
+    }
+  }
+  return {
+    ...(rest as unknown as Omit<SmartList, 'links'>),
+    libraries: isObject(libraries) ? (libraries as LibraryLinks) : fromOld,
+  }
+}
+
+// Engine DJ numbers its playlists per database and Serato and VirtualDJ name them, so an id
+// means the list's playlist only in the library it was written to. libraryOf names the library
+// each program uses now; the lists are handed out with that library's links only.
+export function createSmartListStore(
+  file: string,
+  libraryOf: (program: DjProgram) => string = () => '',
+): SmartListStore {
+  const load = (): StoredList[] => {
     try {
-      const data = JSON.parse(readFileSync(file, 'utf8')) as Partial<StoreFile>
+      const data = JSON.parse(readFileSync(file, 'utf8')) as { lists?: unknown }
       return Array.isArray(data.lists)
-        ? data.lists.filter(
-            (l): l is SmartList =>
-              typeof l === 'object' &&
-              l !== null &&
-              typeof l.id === 'string' &&
-              typeof l.name === 'string',
-          )
+        ? data.lists
+            .filter(
+              (l): l is Record<string, unknown> =>
+                isObject(l) && typeof l.id === 'string' && typeof l.name === 'string',
+            )
+            .map(storedOf)
         : []
     } catch {
       return []
     }
   }
-  const write = (lists: SmartList[]): void => {
+  const write = (lists: StoredList[]): void => {
     const tmp = `${file}.tmp`
     writeFileSync(tmp, JSON.stringify({ version: 1, lists } satisfies StoreFile))
     renameSync(tmp, file)
   }
+  const shown = ({ libraries, ...list }: StoredList): SmartList => {
+    const links: SmartList['links'] = {}
+    for (const program of DJ_PROGRAMS) {
+      const link = libraries[program]?.[libraryOf(program)]
+      if (link) links[program] = link
+    }
+    return { ...list, links }
+  }
+  const withLink = (
+    stored: StoredList,
+    program: DjProgram,
+    link: SmartLink | undefined,
+  ): StoredList => {
+    const { [libraryOf(program)]: _old, ...others } = stored.libraries[program] ?? {}
+    const here = link ? { ...others, [libraryOf(program)]: link } : others
+    return { ...stored, libraries: { ...stored.libraries, [program]: here } }
+  }
   return {
-    all: load,
-    get: (id) => load().find((l) => l.id === id),
-    save: (list) => {
+    all: () => load().map(shown),
+    get: (id) => {
+      const found = load().find((l) => l.id === id)
+      return found && shown(found)
+    },
+    save: ({ links, ...list }) => {
       const lists = load()
       const id = list.id ?? randomUUID()
       const previous = lists.find((l) => l.id === id)
-      const saved: SmartList = { ...list, id, links: list.links ?? previous?.links ?? {} }
+      let saved: StoredList = { ...list, id, libraries: previous?.libraries ?? {} }
+      if (links) {
+        for (const program of DJ_PROGRAMS) saved = withLink(saved, program, links[program])
+      }
       write(previous ? lists.map((l) => (l.id === id ? saved : l)) : [...lists, saved])
-      return saved
+      return shown(saved)
     },
     setLink: (id, program, link) => {
       const lists = load()
       if (!lists.some((l) => l.id === id)) return
-      write(lists.map((l) => (l.id === id ? { ...l, links: { ...l.links, [program]: link } } : l)))
+      write(lists.map((l) => (l.id === id ? withLink(l, program, link) : l)))
     },
     clearLink: (id, program) => {
       const lists = load()
-      if (!lists.some((l) => l.id === id && l.links[program])) return
-      write(
-        lists.map((l) => {
-          if (l.id !== id) return l
-          const { [program]: _gone, ...links } = l.links
-          return { ...l, links }
-        }),
-      )
+      if (!lists.some((l) => l.id === id && l.libraries[program]?.[libraryOf(program)])) return
+      write(lists.map((l) => (l.id === id ? withLink(l, program, undefined) : l)))
+    },
+    linkedElsewhere: (id, program) => {
+      const found = load().find((l) => l.id === id)
+      return Object.keys(found?.libraries[program] ?? {}).some((lib) => lib !== libraryOf(program))
     },
     remove: (id) => {
       const lists = load()
       const gone = lists.find((l) => l.id === id)
       if (gone) write(lists.filter((l) => l.id !== id))
-      return gone
+      return gone && shown(gone)
     },
   }
 }

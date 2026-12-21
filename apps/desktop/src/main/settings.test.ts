@@ -2080,6 +2080,10 @@ describe('settingsPatchEffects', () => {
       { syncVirtualdj: true },
       { groupingSeparator: ';' },
       { genreSeparator: '/' },
+      { rekordboxDbPath: '/Volumes/USB/master.db' },
+      { engineLibraryDir: '/Volumes/USB/Engine Library' },
+      { traktorNmlPath: '/Volumes/USB/collection.nml' },
+      { virtualdjLibraryDir: '/Volumes/USB/VirtualDJ' },
     ] as Partial<Settings>[])
       expect(settingsPatchEffects(patch).syncSmartLists).toBe(true)
     expect(settingsPatchEffects({ addToRekordbox: true }).syncSmartLists).toBe(false)

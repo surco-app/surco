@@ -181,6 +181,14 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
       if (adopted === null) store.clearLink(start.id, program)
       else store.setLink(start.id, program, { playlistId: adopted })
       state.wrote = true
+    } else if (!link && store.linkedElsewhere(start.id, program)) {
+      // Made in another library: this one may be a copy of it, already holding the playlist.
+      const found = adoptable(program, start, view, views)
+      if (found === 'wait') return
+      if (found !== 'create') {
+        store.setLink(start.id, program, { playlistId: found.adopt })
+        state.wrote = true
+      }
     }
     const list = store.get(start.id)
     if (!list) return

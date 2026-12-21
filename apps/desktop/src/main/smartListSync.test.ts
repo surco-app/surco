@@ -217,9 +217,9 @@ describe('createSmartSync', () => {
   })
 
   it('adopts the playlist of a lost create whose name the program trimmed', async () => {
-    const { fakes, store, deps, sync } = await setup(['engine'])
+    const { fakes, store, deps, list, sync } = await setup(['engine'])
     fakes.engine.tree.push({ id: '6', name: 'House', kind: 'playlist' })
-    store.save({ ...store.get('house')!, name: 'House ' })
+    store.save({ ...list, name: 'House ' })
     store.setLink('house', 'engine', { opId: 'q1' })
     vi.mocked(deps.createdIdOf).mockReturnValue('lost')
     await sync.run(['house'])
@@ -437,6 +437,43 @@ describe('createSmartSync', () => {
     expect(fakes.engine.saves).toEqual([])
     expect(fakes.engine.collectionCalls).toBe(0)
     expect(store.get('house')?.links.virtualdj).toEqual({ playlistId: 'virtualdj-1' })
+  })
+
+  it('never touches a playlist of another library that has the id of the list playlist', async () => {
+    const { fakes, list, deps } = await setup(['engine'])
+    let library = '/A'
+    const scoped = createSmartListStore(
+      join(await mkdtemp(join(tmpdir(), 'surco-lib-')), 's.json'),
+      () => library,
+    )
+    scoped.save({ ...list, links: {} })
+    scoped.setLink('house', 'engine', { playlistId: '5' })
+    library = '/B'
+    fakes.engine.tree.push({ id: '5', name: 'Warm up', kind: 'playlist' })
+    fakes.engine.playlists.set('5', ['/m/techno.mp3'])
+    await createSmartSync({ ...deps, store: scoped }).run()
+    expect(fakes.engine.saves.filter((e) => 'playlistId' in e && e.playlistId === '5')).toEqual([])
+    expect(fakes.engine.playlists.get('5')).toEqual(['/m/techno.mp3'])
+    expect(scoped.get('house')?.links.engine).toEqual({ playlistId: 'engine-1' })
+    library = '/A'
+    expect(scoped.get('house')?.links.engine).toEqual({ playlistId: '5' })
+  })
+
+  it('takes the only playlist of the name in a library the list moved to, rather than a copy', async () => {
+    const { fakes, list, deps } = await setup(['engine'])
+    let library = '/A'
+    const scoped = createSmartListStore(
+      join(await mkdtemp(join(tmpdir(), 'surco-lib-')), 's.json'),
+      () => library,
+    )
+    scoped.save({ ...list, links: {} })
+    scoped.setLink('house', 'engine', { playlistId: '5' })
+    library = '/B'
+    fakes.engine.tree.push({ id: '8', name: 'House', kind: 'playlist' })
+    fakes.engine.playlists.set('8', ['/m/house.mp3'])
+    await createSmartSync({ ...deps, store: scoped }).run()
+    expect(fakes.engine.saves.filter((e) => e.kind === 'create')).toEqual([])
+    expect(scoped.get('house')?.links.engine).toEqual({ playlistId: '8' })
   })
 
   it('syncs only the lists asked for', async () => {

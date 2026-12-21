@@ -83,6 +83,37 @@ describe('createSmartListStore', () => {
     expect(existsSync(file)).toBe(false)
   })
 
+  it('keeps a link to the library it was made in, so another library never sees it as the list', async () => {
+    const file = await fileIn()
+    let library = '/A'
+    const store = createSmartListStore(file, () => library)
+    store.save(draft('a'))
+    store.setLink('a', 'engine', { playlistId: '5' })
+    library = '/B'
+    expect(store.get('a')?.links).toEqual({})
+    expect(store.linkedElsewhere('a', 'engine')).toBe(true)
+    expect(store.linkedElsewhere('a', 'rekordbox')).toBe(false)
+    store.setLink('a', 'engine', { playlistId: '9' })
+    library = '/A'
+    expect(createSmartListStore(file, () => library).get('a')?.links).toEqual({
+      engine: { playlistId: '5' },
+    })
+  })
+
+  it('reads a link saved before links had a library as one from an unknown library', async () => {
+    const file = await fileIn()
+    await writeFile(
+      file,
+      JSON.stringify({
+        version: 1,
+        lists: [{ ...draft('a'), links: { engine: { playlistId: '5' } } }],
+      }),
+    )
+    const store = createSmartListStore(file, () => '/A')
+    expect(store.get('a')?.links).toEqual({})
+    expect(store.linkedElsewhere('a', 'engine')).toBe(true)
+  })
+
   it('clearLink forgets one program link, so a discarded create is made again', async () => {
     const store = createSmartListStore(await fileIn())
     store.save(draft('a'))

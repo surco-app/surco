@@ -374,6 +374,7 @@ import {
   setConfigDir,
   settingsForRenderer,
   settingsPatchEffects,
+  smartListLibrary,
 } from './settings'
 import { MUSIC_ANSWER_MS, registerShellIpc } from './shellIpc'
 import { registerSmartListIpc } from './smartListIpc'
@@ -647,7 +648,10 @@ const broadcast = (channel: string, payload: unknown): void => {
 const FILE_CHECK_DELAY_MS = 3000
 const fileDatesStore = fileStore(join(app.getPath('userData'), 'file-dates.json'))
 const matchingStore = createMatchingStore(join(app.getPath('userData'), 'matching-pairs.json'))
-const smartListStore = createSmartListStore(join(app.getPath('userData'), 'smart-lists.json'))
+const smartListStore = createSmartListStore(
+  join(app.getPath('userData'), 'smart-lists.json'),
+  (program) => smartListLibrary(getSettings(), program),
+)
 const tagIndex = createTagIndex(join(app.getPath('userData'), 'tag-index.json'), {
   stamp: async (path) => {
     try {
@@ -1948,7 +1952,11 @@ function registerIpc(): void {
     if (effects.clearAutoMarkPending) autoMarkPending.clearWaiting()
     const queues = { rekordbox: rekordboxQueue, engine: engineCueQueue, traktor: traktorCueQueue }
     for (const program of effects.announce) queues[program].announce()
-    if (effects.syncSmartLists) syncSmartLists()
+    if (effects.syncSmartLists) {
+      // A library switch changes which links the windows' lists carry, before any sync writes.
+      broadcast('smartLists:changed', null)
+      syncSmartLists()
+    }
     return settingsForRenderer(next)
   })
 
