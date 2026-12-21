@@ -43,6 +43,7 @@ export function createFileSignatures(deps: Deps): FileSignatures {
   const dates = new Map(Object.entries(deps.load()))
   const verified = new Set<string>()
   const queued = new Set<string>()
+  const asking = new Map<string, Promise<number>>()
   let scheduled = false
   let dirty = false
 
@@ -93,9 +94,17 @@ export function createFileSignatures(deps: Deps): FileSignatures {
     async mtimeOf(path, queue) {
       const known = dates.get(path)
       if (known === undefined) {
-        const mtimeMs = (await deps.stat(path, queue)).mtimeMs
-        record(path, mtimeMs)
-        return mtimeMs
+        const running = asking.get(path)
+        if (running) return running
+        const asked = deps
+          .stat(path, queue)
+          .then(({ mtimeMs }) => {
+            record(path, mtimeMs)
+            return mtimeMs
+          })
+          .finally(() => asking.delete(path))
+        asking.set(path, asked)
+        return asked
       }
       checkLater(path)
       return known

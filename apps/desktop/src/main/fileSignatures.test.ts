@@ -60,6 +60,16 @@ describe('fileSignatures', () => {
     expect(stat).toHaveBeenNthCalledWith(2, '/nas/b.wav', undefined)
   })
 
+  // The list peeks three caches of each track at once: three questions to the NAS for one date.
+  it('asks the disk once for a file never seen that is looked up several times at once', async () => {
+    const { signatures, stat } = setup({}, { '/nas/a.wav': 100 })
+
+    const dates = await Promise.all([1, 2, 3].map(() => signatures.mtimeOf('/nas/a.wav')))
+
+    expect(dates).toEqual([100, 100, 100])
+    expect(stat).toHaveBeenCalledOnce()
+  })
+
   it('checks a remembered date in the background and says nothing when it still holds', async () => {
     const { signatures, onChanged, verify, verifyStat } = setup(
       { '/nas/a.wav': 100 },
