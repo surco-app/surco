@@ -222,15 +222,26 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
   // (a pass with none reads nothing). Counts asked meanwhile share the read, and are pending
   // until it ends rather than wait minutes on a big collection.
   const reading = new Map<DjProgram, Promise<string[]>>()
+  // Tracks the counts tried to read once, whatever came of it: a file offline or unreadable,
+  // read again for every count, would keep the count pending and asking again for ever.
+  const tried = new Set<string>()
   const readingUnseen = (program: DjProgram, collection: string[]): Promise<string[]> => {
     const running = reading.get(program)
     if (running) return running
-    const unseen = index.unseen(collection)
+    const unseen = index
+      .unseen(collection)
+      .then((paths) => paths.filter((path) => !tried.has(nfc(path))))
     reading.set(program, unseen)
     void unseen
       .then(async (paths) => {
-        if (paths.length > 0) await index.refresh(paths)
-        return paths.length > 0
+        if (paths.length === 0) return false
+        try {
+          await index.refresh(paths)
+        } catch (error) {
+          console.warn(`smart lists: ${program} tags unread`, error)
+        }
+        for (const path of paths) tried.add(nfc(path))
+        return true
       })
       .catch((error) => {
         console.warn(`smart lists: ${program} tags unread`, error)
