@@ -16,7 +16,9 @@ import {
   autoMarkAnswered,
   autoToldOn,
   cueDraftKey,
+  forgetAutoMark,
   forgetDrafts,
+  keepAutoMark,
   keepAutoTold,
   keepDraft,
   keepQueueRefused,
@@ -168,6 +170,42 @@ describe('saving every pending draft on quit, with no editor open', () => {
     expect(
       forgetCoveredRefusals.mock.calls[0][1].map((e: { contentId: string }) => e.contentId),
     ).toEqual(['103', 'engine:7'])
+  })
+
+  // A track the batch half answered still holds suggestions nobody looked at: learning from it
+  // would teach a «no» where the DJ said nothing.
+  it('learns nothing from a track saved while suggestions the batch left on it wait for an answer', async () => {
+    const { client } = setup()
+    keep('103', '/m/a.wav')
+    keep('engine:7', '/m/b.wav')
+    keepAutoMark('103', {
+      kind: 'proposed',
+      proposals: [{ ms: 64000, sure: false, quietBars: 1 }],
+    })
+    await saveAllCueDrafts(client, SETTINGS)
+    expect(recordCueEdits.mock.calls[0][1].map((e: { contentId: string }) => e.contentId)).toEqual([
+      'engine:7',
+    ])
+    expect(
+      forgetCoveredRefusals.mock.calls[0][1].map((e: { contentId: string }) => e.contentId),
+    ).toEqual(['103', 'engine:7'])
+  })
+
+  // What the DJ left unanswered is told by when he pressed Save: suggestions forgotten while
+  // the save ran were still waiting when he chose to save.
+  it('decides it by what waited when the save began', async () => {
+    const { client, save } = setup()
+    keep('103', '/m/a.wav')
+    keepAutoMark('103', {
+      kind: 'proposed',
+      proposals: [{ ms: 64000, sure: false, quietBars: 1 }],
+    })
+    save.mockImplementation(async () => {
+      forgetAutoMark('103')
+      return { skipped: [] }
+    })
+    await saveAllCueDrafts(client, SETTINGS)
+    expect(recordCueEdits.mock.calls[0][1]).toEqual([])
   })
 
   // A draft kept from before the track was told apart sits on a grid and phrases of another

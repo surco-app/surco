@@ -1143,6 +1143,33 @@ describe('Cues over several selected tracks', () => {
     expect(recordCueEdits.mock.calls[0][1]).toEqual([{ contentId: '103', draft: marked }])
   })
 
+  // Accepting the sure ones leaves the doubtful ones for the DJ to look at: saved before he
+  // does, the track would teach Auto a «no» to suggestions nobody answered.
+  it('teaches Auto nothing from a track saved with doubtful suggestions still waiting', async () => {
+    recordCueEdits.mockClear()
+    const { saveRekordboxCues } = setup()
+    act(() => {
+      keepAutoMark('103', {
+        kind: 'proposed',
+        proposals: [
+          { ms: bar(64), sure: true, quietBars: 8 },
+          { ms: bar(128), sure: false, quietBars: 1 },
+        ],
+      })
+      keepAutoMark('104', {
+        kind: 'proposed',
+        proposals: [{ ms: bar(32), sure: false, quietBars: 0 }],
+      })
+    })
+    fireEvent.click(screen.getByTestId('cues-batch-accept-sure'))
+    await waitFor(() => expect([...unsavedCueTracks()]).toEqual(['103']))
+    await clickSave()
+    await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalledTimes(1))
+    expect(saveRekordboxCues.mock.calls[0][0].map((r) => r.contentId)).toEqual(['103'])
+    await waitFor(() => expect(recordCueEdits).toHaveBeenCalledTimes(1))
+    expect(recordCueEdits.mock.calls[0][1]).toEqual([])
+  })
+
   // Marking thirteen tracks from rekordbox's list reaches Traktor and Engine DJ too, so the
   // DJ sees beforehand how many tracks each program gets and saves them all at once.
   it('counts what each program gets and saves the flow in all of them', async () => {

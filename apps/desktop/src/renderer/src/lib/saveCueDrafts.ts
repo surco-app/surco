@@ -9,6 +9,7 @@ import { askTraktorCanSave } from './askTraktorCanSave'
 import { forgetStaleDrafts } from './cueDrafts'
 import { cueProgramOf, programsOfSave, storedBy } from './cuePrograms'
 import {
+  autoMarkOf,
   draftsToSave,
   forgetDrafts,
   keepAutoMarkAnswered,
@@ -73,6 +74,11 @@ export async function saveCueDrafts(
   if (mine.length === 0) return null
   // What `mine` was built from, taken before any wait: a draft edited later was not written.
   const sent = new Map(keptDrafts().map((d) => [d.contentId, d.draft]))
+  // A track that still holds suggestions nobody answered is half done: learning from it would
+  // teach a «no» where the DJ said nothing. Told now, as a wait could answer them meanwhile.
+  const waiting = new Set(
+    mine.map((r) => r.contentId).filter((id) => autoMarkOf(id)?.kind === 'proposed'),
+  )
   const locked = mine.find((r) => !savable(r.contentId))
   if (locked) return { ok: false, program: programOf(locked.contentId) }
   const mineIds = new Set(mine.map((r) => r.contentId))
@@ -123,7 +129,10 @@ export async function saveCueDrafts(
   const written = [...sent]
     .filter(([contentId]) => mineIds.has(contentId) && !skipped.has(contentId))
     .map(([contentId, draft]) => ({ contentId, draft }))
-  void recordCueEdits(client, written)
+  void recordCueEdits(
+    client,
+    written.filter(({ contentId }) => !waiting.has(contentId)),
+  )
   void forgetCoveredRefusals(client, written)
   // A track edited again while the save ran, or a twin the DJ started editing meanwhile,
   // keeps its draft and stays unanswered: its pending cues are not what was written. One
