@@ -74,6 +74,20 @@ export function macInstallers(arch: MacArch | undefined): { primary: string; sec
 // opens on macOS 12 (Monterey), so it stays reachable for those Macs.
 const MONTEREY_VERSION = '1.2.3'
 
+// The asset name tail behind each installer suffix, as electron-builder uploads it. The
+// suffixes stay loose for matching older releases; a URL built without the API needs the
+// exact name.
+const ASSET_TAIL: Record<string, string> = {
+  'arm64.dmg': 'arm64.dmg',
+  'x64.dmg': 'x64.dmg',
+  '.exe': 'Setup.exe',
+  '.AppImage': 'x86_64.AppImage',
+}
+
+export function directInstallerUrl(suffix: string, version: string): string {
+  return `https://github.com/surco-app/surco-releases/releases/download/v${version}/Surco-${version}-${ASSET_TAIL[suffix]}`
+}
+
 const MONTEREY_RELEASE = `https://github.com/surco-app/surco-releases/releases/tag/v${MONTEREY_VERSION}`
 
 // With an unknown CPU there is no installer to pick: a Monterey Mac is as likely Intel as

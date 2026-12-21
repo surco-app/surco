@@ -700,9 +700,7 @@
     "macRequirement": "macOS 13 ou posterior",
     "otherMac": "Seu Mac é <other>{{chip}}</other> ou tem <monterey>macOS 12</monterey>?",
     "smartscreen": "Ao abrir o instalador, o Windows vai mostrar “O Windows protegeu o computador”. Clique em “Mais informações” e depois em “Executar assim mesmo”. É o SmartScreen avisando que não reconhece o editor, não que haja algo errado com o arquivo.",
-    "unsupported": "Ainda não há instalador para o seu sistema.",
-    "unreachable": "Não conseguimos verificar os downloads agora.",
-    "unreachableLink": "Baixe pelo GitHub"
+    "unsupported": "Ainda não há instalador para o seu sistema."
   },
   "guide": {
     "metaTitle": "Como usar o Surco: guia passo a passo",
