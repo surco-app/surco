@@ -36,8 +36,8 @@ export interface SmartSyncDeps {
 
 export interface SmartSync {
   // paths: the files whose tags changed, the only ones read again; without it every track of
-  // every collection is checked against the disk.
-  run(only?: string[], paths?: string[]): Promise<void>
+  // every collection is checked against the disk. programs: the only programs read and written.
+  run(only?: string[], paths?: string[], programs?: DjProgram[]): Promise<void>
   followEdit(program: DjProgram, edit: RekordboxPlaylistEdit, result: RekordboxEditResult): void
   remove(list: SmartList): Promise<void>
   previewCounts(rules: SmartListRules): Promise<Partial<Record<DjProgram, number>>>
@@ -563,8 +563,12 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     return done
   }
 
-  const pass = async (only: Set<string> | null, paths: Set<string> | null): Promise<void> => {
-    const programs = editable()
+  const pass = async (
+    only: Set<string> | null,
+    paths: Set<string> | null,
+    among: Set<DjProgram> | null,
+  ): Promise<void> => {
+    const programs = editable().filter((program) => !among || among.has(program))
     if (paths) await index.refresh([...paths])
     const views = new Map<DjProgram, ProgramView>()
     for (const program of programs) {
@@ -597,10 +601,11 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
   let pending: {
     only: Set<string> | null
     paths: Set<string> | null
+    programs: Set<DjProgram> | null
     done: Promise<void>
   } | null = null
 
-  const union = (a: Set<string> | null, b: Set<string> | null): Set<string> | null =>
+  const union = <T>(a: Set<T> | null, b: Set<T> | null): Set<T> | null =>
     a && b ? new Set([...a, ...b]) : null
 
   const enqueue = (task: () => Promise<void>): Promise<void> => {
@@ -638,22 +643,24 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     }
   }
 
-  const run = (only?: string[], paths?: string[]): Promise<void> => {
+  const run = (only?: string[], paths?: string[], programs?: DjProgram[]): Promise<void> => {
     const wanted = only ? new Set(only) : null
     const changedPaths = paths ? new Set(paths) : null
+    const among = programs ? new Set(programs) : null
     if (pending) {
       pending.only = union(pending.only, wanted)
       pending.paths = union(pending.paths, changedPaths)
+      pending.programs = union(pending.programs, among)
       return pending.done
     }
-    if (!tail) return enqueue(() => pass(wanted, changedPaths))
+    if (!tail) return enqueue(() => pass(wanted, changedPaths, among))
     // Calls during a pass share a single follow-up pass, which still reads the programs
     // afresh after whatever the running pass wrote.
-    const next = { only: wanted, paths: changedPaths, done: Promise.resolve() }
+    const next = { only: wanted, paths: changedPaths, programs: among, done: Promise.resolve() }
     pending = next
     next.done = enqueue(() => {
       pending = null
-      return pass(next.only, next.paths)
+      return pass(next.only, next.paths, next.programs)
     })
     return next.done
   }
@@ -683,8 +690,8 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
         const link = l.links[program]
         return link !== undefined && 'playlistId' in link
       })
-      // No tag changed: the pass only finds the playlists again.
-      if (result.applied && linkedHere) void run(undefined, [])
+      // No tag changed and no other program moved: the pass only finds the playlists again there.
+      if (result.applied && linkedHere) void run(undefined, [], [program])
     },
 
     remove: (list) =>

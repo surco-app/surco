@@ -733,6 +733,33 @@ describe('createSmartSync', () => {
     expect(serato.saves).toEqual([])
   })
 
+  // A crate moved in Serato changes no other program, whose collections can take long to read.
+  it('reads only the program a crate was moved in to follow the move', async () => {
+    const { fakes, store, deps, sync } = await setup(['serato', 'rekordbox'])
+    const serato = fakes.serato
+    serato.answer = renameByName(serato)
+    serato.tree.push(
+      { id: 'House', name: 'House', kind: 'playlist' },
+      { id: 'Sets', name: 'Sets', kind: 'folder', children: [] },
+    )
+    serato.playlists.set('House', ['/m/house.mp3'])
+    store.setLink('house', 'serato', { playlistId: 'House', parentId: 'root', parentPath: [] })
+    const table = followingSmartMoves(deps.table, sync.followEdit)
+    await table.serato.edit?.save(
+      { kind: 'moveNode', playlistId: 'House', parentId: 'Sets', beforeId: null },
+      undefined,
+    )
+    await vi.waitFor(() =>
+      expect(store.get('house')?.links.serato).toEqual({
+        playlistId: 'Sets%%House',
+        parentId: 'Sets',
+        parentPath: ['Sets'],
+      }),
+    )
+    expect(fakes.rekordbox.collectionCalls).toBe(0)
+    expect(fakes.rekordbox.saves).toEqual([])
+  })
+
   // Ids of named-id programs: each name joined to the names above it.
   const renumber = (fake: FakeProgram, sep: string): void => {
     const walk = (nodes: SourceNode[], parentId: string): SourceNode[] =>
