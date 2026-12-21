@@ -37,6 +37,17 @@ interface ProgramView {
   tree: SourceNode[]
 }
 
+function playlistsNamed(
+  nodes: SourceNode[],
+  name: string,
+  parentId = 'root',
+): { node: SourceNode; parentId: string }[] {
+  return nodes.flatMap((node) => [
+    ...(node.kind === 'playlist' && !node.smart && node.name === name ? [{ node, parentId }] : []),
+    ...playlistsNamed(node.children ?? [], name, node.id),
+  ])
+}
+
 function findNode(nodes: SourceNode[], id: string): SourceNode | null {
   for (const node of nodes) {
     if (node.id === id) return node
@@ -103,13 +114,14 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
 
   // Recreating blindly would duplicate a playlist written before a restart, and taking any
   // playlist of that name could take the DJ's own and empty it. Only a single playlist of the
-  // name, where the create would have put it and held by no other smart list, is taken.
+  // name, where the create would have put it and held by no other smart list, is taken. With none
+  // anywhere nothing can be harmed, so the list is made again; anything else waits.
   const adoptable = (
     program: DjProgram,
     list: SmartList,
     view: ProgramView,
     views: Map<DjProgram, ProgramView>,
-  ): string | null => {
+  ): string | 'create' | 'wait' => {
     const held = new Set(
       store.all().flatMap((other) => {
         const link = other.links[program]
@@ -117,13 +129,10 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
       }),
     )
     const parentId = createParent(list, program, view.tree, placeInFolder(list, views))
-    const siblings =
-      parentId === 'root' ? view.tree : (findNode(view.tree, parentId)?.children ?? [])
-    const candidates = siblings.filter(
-      (node) =>
-        node.kind === 'playlist' && !node.smart && node.name === list.name && !held.has(node.id),
-    )
-    return candidates.length === 1 ? (candidates[0] as SourceNode).id : null
+    const named = playlistsNamed(view.tree, list.name).filter(({ node }) => !held.has(node.id))
+    if (named.length === 0) return 'create'
+    const only = named.length === 1 ? named[0] : undefined
+    return only && only.parentId === parentId ? only.node.id : 'wait'
   }
 
   const syncList = async (
@@ -137,11 +146,12 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     if (link && 'opId' in link) {
       const createdId = deps.createdIdOf(program, link.opId)
       if (createdId === undefined) return
-      const adopted = createdId === 'lost' ? adoptable(program, start, view, views) : createdId
-      if (createdId === 'lost' && adopted === null) {
+      const found = createdId === 'lost' ? adoptable(program, start, view, views) : createdId
+      if (found === 'wait') {
         console.warn(`smart list ${start.id}: ${program} queued create lost, no single playlist`)
         return
       }
+      const adopted = found === 'create' ? null : found
       if (adopted === null) store.clearLink(start.id, program)
       else store.setLink(start.id, program, { playlistId: adopted })
       state.wrote = true

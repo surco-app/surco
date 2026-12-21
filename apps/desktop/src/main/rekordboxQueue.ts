@@ -354,6 +354,10 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
   }
   let editOutcomes = new Map<string, OpOutcome>()
   let olderEditOutcomes = new Map<string, OpOutcome>()
+  // A discarded edit is known never to be written: without this, whoever peeks for it (a smart
+  // list's queued create) could not tell it from one written before a restart. Kept apart from
+  // the outcomes so what outcomeOf answers is unchanged, and never rotated since discards are rare.
+  const discardedEdits = new Set<string>()
 
   // The collection in use, or the one the settings name while its drive is unplugged. A
   // queue made while no collection was known belongs to whichever is found.
@@ -396,11 +400,7 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
   const clear = (gone: CollectionQueue<R>[]): void => {
     const dropped = gone.flatMap((q) => q.repoints)
     const droppedOps = gone.flatMap((q) => q.ops)
-    // A discarded edit is known never to be written: without an outcome, whoever waits for it
-    // (a smart list's queued create) could not tell it from one written before a restart.
-    for (const op of droppedOps)
-      if (op.kind === 'edit')
-        editOutcomes.set(op.id, { id: op.id, applied: false, reason: 'cancelled', notices: [] })
+    for (const op of droppedOps) if (op.kind === 'edit') discardedEdits.add(op.id)
     for (const q of gone) {
       if (q.ops.length > 0) opsChanged(q)
       q.repoints = []
@@ -860,7 +860,12 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
       olderEditOutcomes.delete(id)
       return outcome
     },
-    peekOutcome: (id) => editOutcomes.get(id) ?? olderEditOutcomes.get(id),
+    peekOutcome: (id) =>
+      editOutcomes.get(id) ??
+      olderEditOutcomes.get(id) ??
+      (discardedEdits.has(id)
+        ? { id, applied: false, reason: 'cancelled', notices: [] }
+        : undefined),
     busy: () => pending > 0,
     settled: () => chain.then(() => undefined),
     apply(ensureClosed, opts) {

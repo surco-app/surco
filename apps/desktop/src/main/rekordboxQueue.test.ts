@@ -1803,6 +1803,14 @@ describe('cues in the queue', () => {
     expect(q.peekOutcome('e2')?.applied).toBe(false)
   })
 
+  // Whoever awaited an edit that was then discarded keeps hearing what it always heard.
+  it('leaves outcomeOf without an answer for a discarded edit', () => {
+    const q = createRekordboxQueue(deps())
+    q.enqueue([rename])
+    q.discard()
+    expect(q.outcomeOf('e1')).toBeUndefined()
+  })
+
   it('forgets the outcome of an edit nobody asked for once two more applies ran, so edits a queue wrote on its own after the DJ closed the program do not pile up', async () => {
     const q = createRekordboxQueue(deps())
     q.enqueue([rename])

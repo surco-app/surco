@@ -199,12 +199,7 @@ describe('createSmartSync', () => {
     rb.tree.push(
       { id: '5', name: 'House', kind: 'playlist' },
       { id: '6', name: 'House', kind: 'playlist' },
-      {
-        id: 'f',
-        name: 'Sets',
-        kind: 'folder',
-        children: [{ id: '7', name: 'House', kind: 'playlist' }],
-      },
+      { id: 'f', name: 'Sets', kind: 'folder', children: [] },
     )
     rb.playlists.set('5', [])
     rb.playlists.set('6', ['/m/house.mp3'])
@@ -232,14 +227,30 @@ describe('createSmartSync', () => {
     warn.mockRestore()
   })
 
-  it('keeps waiting when a lost queued create left no playlist, rather than risk a duplicate', async () => {
+  it('creates again when a lost queued create left no playlist', async () => {
     const { fakes, store, deps, sync } = await setup(['rekordbox'])
+    store.setLink('house', 'rekordbox', { opId: 'q1' })
+    vi.mocked(deps.createdIdOf).mockReturnValue('lost')
+    await sync.run()
+    expect(fakes.rekordbox.saves.map((e) => e.kind)).toEqual(['create'])
+    expect(store.get('house')?.links.rekordbox).toEqual({ playlistId: 'rekordbox-1' })
+  })
+
+  it('keeps waiting when the only playlist of the name is not where the create would go', async () => {
+    const { fakes, store, deps, sync } = await setup(['rekordbox'])
+    fakes.rekordbox.tree.push({
+      id: 'f',
+      name: 'Sets',
+      kind: 'folder',
+      children: [{ id: '7', name: 'House', kind: 'playlist' }],
+    })
     store.setLink('house', 'rekordbox', { opId: 'q1' })
     vi.mocked(deps.createdIdOf).mockReturnValue('lost')
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     await sync.run()
     expect(fakes.rekordbox.saves).toEqual([])
     expect(store.get('house')?.links.rekordbox).toEqual({ opId: 'q1' })
+    expect(warn).toHaveBeenCalled()
     warn.mockRestore()
   })
 
