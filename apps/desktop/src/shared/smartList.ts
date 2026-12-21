@@ -1,0 +1,170 @@
+import { camelotOf } from './camelot'
+import { DEFAULT_SEPARATOR, GENRE_WHOLE, splitCsv } from './csv'
+import { yearFromDate } from './tagFields'
+import type { TrackMetadata } from './types'
+
+export type SmartOp =
+  | 'is'
+  | 'isNot'
+  | 'contains'
+  | 'notContains'
+  | 'startsWith'
+  | 'has'
+  | 'hasNot'
+  | 'eq'
+  | 'gt'
+  | 'lt'
+  | 'between'
+  | 'keyIs'
+  | 'keyIn'
+
+export interface SmartRule {
+  field: string
+  op: SmartOp
+  value: string
+  value2?: string
+}
+
+export interface SmartListRules {
+  match: 'all' | 'any'
+  rules: SmartRule[]
+}
+
+export type SmartFieldClass = 'multi' | 'number' | 'key' | 'text'
+
+export interface SmartSeparators {
+  grouping: string
+  genre: string
+}
+
+// Fields the DJ programs cannot filter on, so a smart list on them could not be synced.
+export const SMART_EXCLUDED_FIELDS: readonly string[] = [
+  'comment',
+  'trackNumber',
+  'discNumber',
+  'trackTotal',
+  'discTotal',
+  'copyright',
+  'encodedBy',
+  'isrc',
+  'discogsReleaseId',
+  'discogsUrl',
+]
+
+const NUMBER_FIELDS: readonly string[] = ['year', 'originalYear', 'bpm', 'rating', 'energy']
+
+export function smartFieldClass(field: string): SmartFieldClass {
+  if (field === 'grouping' || field === 'genre') return 'multi'
+  if (NUMBER_FIELDS.includes(field)) return 'number'
+  if (field === 'key') return 'key'
+  return 'text'
+}
+
+const OPS: Record<SmartFieldClass, SmartOp[]> = {
+  multi: ['has', 'hasNot'],
+  text: ['is', 'isNot', 'contains', 'notContains', 'startsWith'],
+  number: ['eq', 'gt', 'lt', 'between'],
+  key: ['keyIs', 'keyIn'],
+}
+
+export function smartOpsFor(cls: SmartFieldClass): SmartOp[] {
+  return [...OPS[cls]]
+}
+
+export function smartFields(visibleFields: string[]): string[] {
+  return visibleFields.filter((f) => !SMART_EXCLUDED_FIELDS.includes(f))
+}
+
+function rawValue(field: string, tags: TrackMetadata): string {
+  const own = (tags as unknown as Record<string, unknown>)[field]
+  if (typeof own === 'string') return own
+  return tags.custom?.[field] ?? ''
+}
+
+function lower(text: string): string {
+  return text.trim().toLowerCase()
+}
+
+function matchesMulti(rule: SmartRule, raw: string, separators: SmartSeparators): boolean {
+  const isGenre = rule.field === 'genre'
+  const parts = splitCsv(
+    raw,
+    isGenre ? GENRE_WHOLE : [],
+    (isGenre ? separators.genre : separators.grouping) || DEFAULT_SEPARATOR,
+  )
+  const wanted = lower(rule.value)
+  const found = wanted !== '' && parts.some((p) => lower(p) === wanted)
+  return rule.op === 'has' ? found : !found
+}
+
+function matchesText(rule: SmartRule, raw: string): boolean {
+  const have = lower(raw)
+  const wanted = lower(rule.value)
+  switch (rule.op) {
+    case 'is':
+      return wanted !== '' && have === wanted
+    case 'isNot':
+      return have !== wanted
+    case 'contains':
+      return wanted !== '' && have.includes(wanted)
+    case 'notContains':
+      return !have.includes(wanted)
+    case 'startsWith':
+      return wanted !== '' && have.startsWith(wanted)
+    default:
+      return false
+  }
+}
+
+function matchesNumber(rule: SmartRule, raw: string): boolean {
+  const have = Number.parseFloat(
+    rule.field === 'year' || rule.field === 'originalYear' ? yearFromDate(raw) : raw,
+  )
+  const a = Number.parseFloat(rule.value)
+  if (Number.isNaN(have) || Number.isNaN(a)) return false
+  switch (rule.op) {
+    case 'eq':
+      return have === a
+    case 'gt':
+      return have > a
+    case 'lt':
+      return have < a
+    case 'between': {
+      const b = Number.parseFloat(rule.value2 ?? '')
+      return !Number.isNaN(b) && have >= a && have <= b
+    }
+    default:
+      return false
+  }
+}
+
+function matchesKey(rule: SmartRule, raw: string): boolean {
+  const have = camelotOf(raw)
+  if (have === null) return false
+  if (rule.op === 'keyIs') return camelotOf(rule.value) === have
+  if (rule.op === 'keyIn') return rule.value.split(',').some((k) => camelotOf(k) === have)
+  return false
+}
+
+function matchesRule(rule: SmartRule, tags: TrackMetadata, separators: SmartSeparators): boolean {
+  const raw = rawValue(rule.field, tags)
+  switch (smartFieldClass(rule.field)) {
+    case 'multi':
+      return matchesMulti(rule, raw, separators)
+    case 'number':
+      return matchesNumber(rule, raw)
+    case 'key':
+      return matchesKey(rule, raw)
+    default:
+      return matchesText(rule, raw)
+  }
+}
+
+export function matchesSmartList(
+  list: SmartListRules,
+  tags: TrackMetadata,
+  separators: SmartSeparators,
+): boolean {
+  const test = (rule: SmartRule) => matchesRule(rule, tags, separators)
+  return list.match === 'all' ? list.rules.every(test) : list.rules.some(test)
+}
