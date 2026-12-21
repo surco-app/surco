@@ -48,6 +48,9 @@ export interface SmartList extends SmartListRules {
   links: Partial<Record<DjProgram, SmartLink>>
 }
 
+// null: the program's collection is still being read, so a number would undercount.
+export type SmartListCounts = Partial<Record<DjProgram, number | null>>
+
 export type SmartFieldClass = 'multi' | 'number' | 'key' | 'text'
 
 export interface SmartSeparators {

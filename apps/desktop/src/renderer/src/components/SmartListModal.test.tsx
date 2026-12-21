@@ -2,8 +2,7 @@
 import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { DjProgram } from '../../../shared/djProgram'
-import type { SmartList } from '../../../shared/smartList'
+import type { SmartList, SmartListCounts } from '../../../shared/smartList'
 import '../i18n'
 import { SmartListModal } from './SmartListModal'
 
@@ -27,7 +26,7 @@ function renderModal(
   over: {
     initial?: SmartList
     visibleFields?: string[]
-    counts?: Partial<Record<DjProgram, number>>
+    counts?: SmartListCounts
     nameRefused?: (name: string) => boolean
     nameTaken?: (name: string) => Promise<boolean>
   } = {},
@@ -321,5 +320,18 @@ describe('SmartListModal', () => {
     expect(screen.getByTestId('smart-count-rekordbox')).toHaveAccessibleName('rekordbox, 47 tracks')
     expect(screen.getByTestId('smart-count-traktor')).toHaveAccessibleName('Traktor, 1 track')
     expect(screen.queryByTestId('smart-count-engine')).toBeNull()
+  })
+
+  // A number while the tags are still being read would undercount: the program shows it is
+  // still reading, in the same place, until main sends the real count. Saving need not wait,
+  // since the sync waits for the tags before it writes.
+  it('shows a program still reading its tracks as pending, not as a number', () => {
+    renderModal({ initial: LIST, counts: { rekordbox: null, traktor: 3 } })
+    const pending = screen.getByTestId('smart-count-rekordbox')
+    expect(pending).toHaveAccessibleName('rekordbox, reading tracks')
+    expect(pending).not.toHaveTextContent(/\d/)
+    expect(screen.getByTestId('smart-count-rekordbox-pending')).toBeInTheDocument()
+    expect(screen.getByTestId('smart-count-traktor')).toHaveTextContent('3')
+    expect(screen.getByTestId('smart-save')).toBeEnabled()
   })
 })

@@ -2424,6 +2424,7 @@ function registerIpc(): void {
             op.kind === 'edit' && 'playlistId' in op.edit && op.edit.playlistId === playlistId,
         ),
     changed: () => broadcast('smartLists:changed', null),
+    indexed: () => broadcast('smartLists:indexed', null),
   })
   registerSmartListIpc({
     store: smartListStore,

@@ -3331,6 +3331,7 @@
       "save": "Save",
       "count_one": "{{program}}, {{count}} track",
       "count_other": "{{program}}, {{count}} tracks",
+      "counting": "{{program}}, reading tracks",
       "new": "New smart list",
       "editRules": "Edit rules…",
       "duplicate": "Duplicate",

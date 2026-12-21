@@ -1,10 +1,11 @@
-import { X } from 'lucide-react'
+import { Loader2, X } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DJ_PROGRAMS, type DjProgram } from '../../../shared/djProgram'
+import { DJ_PROGRAMS } from '../../../shared/djProgram'
 import {
   type SmartList,
+  type SmartListCounts,
   type SmartListRules,
   type SmartOp,
   type SmartRule,
@@ -25,7 +26,7 @@ import { LIBRARY_ICON } from './SourceIcons'
 
 export interface SmartListModalProps {
   initial?: SmartList
-  counts: Partial<Record<DjProgram, number>>
+  counts: SmartListCounts
   visibleFields: string[]
   customFields: readonly CustomField[]
   // Whether a program the lists are synced to would refuse a playlist of this name.
@@ -321,17 +322,30 @@ export function SmartListModal({
       <div className="flex items-center gap-4 pt-1">
         {shown.map((p) => {
           const Icon = LIBRARY_ICON[p]
-          const count = counts[p] ?? 0
+          const count = counts[p]
+          const program = tr(`sources.${p}`)
           return (
             <span
               key={p}
               role="img"
               data-testid={`smart-count-${p}`}
-              aria-label={tr('sources.smart.count', { program: tr(`sources.${p}`), count })}
+              aria-label={
+                count === null
+                  ? tr('sources.smart.counting', { program })
+                  : tr('sources.smart.count', { program, count })
+              }
               className="flex items-center gap-1.5 text-section text-fg-muted tabular-nums"
             >
               <Icon size={14} />
-              {count}
+              {count === null ? (
+                <Loader2
+                  data-testid={`smart-count-${p}-pending`}
+                  aria-hidden="true"
+                  className="size-3 shrink-0 animate-spin text-fg-faint motion-reduce:animate-none"
+                />
+              ) : (
+                count
+              )}
             </span>
           )
         })}

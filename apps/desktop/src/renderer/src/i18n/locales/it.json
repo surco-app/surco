@@ -3331,6 +3331,7 @@
       "save": "Salva",
       "count_one": "{{program}}, {{count}} brano",
       "count_other": "{{program}}, {{count}} brani",
+      "counting": "{{program}}, lettura dei brani",
       "new": "Nuova lista smart",
       "editRules": "Modifica regole…",
       "duplicate": "Duplica",

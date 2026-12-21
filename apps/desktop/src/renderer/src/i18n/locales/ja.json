@@ -3331,6 +3331,7 @@
       "save": "保存",
       "count_one": "{{program}}、{{count}}曲",
       "count_other": "{{program}}、{{count}}曲",
+      "counting": "{{program}}、曲を読み込み中",
       "new": "新規スマートリスト",
       "editRules": "ルールを編集…",
       "duplicate": "複製",

@@ -3331,6 +3331,7 @@
       "save": "Salvar",
       "count_one": "{{program}}, {{count}} faixa",
       "count_other": "{{program}}, {{count}} faixas",
+      "counting": "{{program}}, lendo as faixas",
       "new": "Nova lista inteligente",
       "editRules": "Editar regras…",
       "duplicate": "Duplicar",

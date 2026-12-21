@@ -3331,6 +3331,7 @@
       "save": "Guardar",
       "count_one": "{{program}}, {{count}} pista",
       "count_other": "{{program}}, {{count}} pistas",
+      "counting": "{{program}}, leyendo las pistas",
       "new": "Nueva lista inteligente",
       "editRules": "Editar reglas…",
       "duplicate": "Duplicar",

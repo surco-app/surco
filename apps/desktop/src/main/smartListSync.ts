@@ -5,6 +5,7 @@ import {
   matchesSmartList,
   type SmartLink,
   type SmartList,
+  type SmartListCounts,
   type SmartListRules,
   type SmartSeparators,
 } from '../shared/smartList'
@@ -33,6 +34,8 @@ export interface SmartSyncDeps {
   // them; elsewhere the playlist still reads as before them.
   editsQueued(program: DjProgram, playlistId: string): boolean
   changed(): void
+  // The tracks a count waited on are read: the open rules dialog asks for its counts again.
+  indexed(): void
 }
 
 export interface SmartSync {
@@ -42,7 +45,7 @@ export interface SmartSync {
   run(only?: string[], paths?: string[] | 'all', programs?: DjProgram[]): Promise<void>
   followEdit(program: DjProgram, edit: RekordboxPlaylistEdit, result: RekordboxEditResult): void
   remove(list: SmartList): Promise<void>
-  previewCounts(rules: SmartListRules): Promise<Partial<Record<DjProgram, number>>>
+  previewCounts(rules: SmartListRules): Promise<SmartListCounts>
   // The name of every playlist and folder in the programs the lists are written to.
   takenNames(): Promise<Set<string>>
   // Whether a program the lists are written to would refuse the list's name where its playlist
@@ -213,6 +216,42 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     const paths = tracks.flatMap((t) => (t.path === null ? [] : [t.path]))
     lastCollections.set(program, paths)
     return paths
+  }
+
+  // The dialog's counts read the tracks the index has not seen, whether or not a list exists
+  // (a pass with none reads nothing). Counts asked meanwhile share the read, and are pending
+  // until it ends rather than wait minutes on a big collection.
+  const reading = new Map<DjProgram, Promise<string[]>>()
+  // Tracks the counts tried to read once, whatever came of it: a file offline or unreadable,
+  // read again for every count, would keep the count pending and asking again for ever.
+  const tried = new Set<string>()
+  const readingUnseen = (program: DjProgram, collection: string[]): Promise<string[]> => {
+    const running = reading.get(program)
+    if (running) return running
+    const unseen = index
+      .unseen(collection)
+      .then((paths) => paths.filter((path) => !tried.has(nfc(path))))
+    reading.set(program, unseen)
+    void unseen
+      .then(async (paths) => {
+        if (paths.length === 0) return false
+        try {
+          await index.refresh(paths)
+        } catch (error) {
+          console.warn(`smart lists: ${program} tags unread`, error)
+        }
+        for (const path of paths) tried.add(nfc(path))
+        return true
+      })
+      .catch((error) => {
+        console.warn(`smart lists: ${program} tags unread`, error)
+        return false
+      })
+      .then((read) => {
+        reading.delete(program)
+        if (read) deps.indexed()
+      })
+    return unseen
   }
 
   // An unplugged drive or a missing database reads as an empty library, every playlist of the
@@ -863,12 +902,17 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     },
 
     async previewCounts(rules) {
-      const counts: Partial<Record<DjProgram, number>> = {}
+      const counts: SmartListCounts = {}
       const separators = deps.separators()
       for (const program of editable()) {
         try {
           const collection = lastCollections.get(program) ?? (await collectionOf(program))
           if (collection === null) continue
+          const unseen = readingUnseen(program, collection)
+          if ((await unseen).length > 0 && reading.get(program) === unseen) {
+            counts[program] = null
+            continue
+          }
           counts[program] = collection.filter((path) => {
             const tags = index.tagsOf(path)
             return tags !== 'unknown' && matchesSmartList(rules, tags, separators)

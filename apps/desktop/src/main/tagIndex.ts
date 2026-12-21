@@ -15,6 +15,8 @@ export interface TagIndex {
   forget(paths: string[]): void
   tagsOf(path: string): IndexedTags
   complete(paths: string[]): boolean
+  // The paths the index has no entry for, once the saved index is read.
+  unseen(paths: string[]): Promise<string[]>
   // Whether entries wait to be written, and writing them now, as Surco quits.
   pending(): boolean
   flush(): Promise<void>
@@ -152,6 +154,10 @@ export function createTagIndex(
     },
     tagsOf: (path) => entries.get(key(path))?.tags ?? 'unknown',
     complete: (paths) => paths.every((path) => entries.has(key(path))),
+    async unseen(paths) {
+      await load()
+      return paths.filter((path) => !entries.has(key(path)))
+    },
     pending: () => dirty,
     flush() {
       const run = queueTail.then(save)

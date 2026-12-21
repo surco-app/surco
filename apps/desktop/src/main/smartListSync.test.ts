@@ -21,7 +21,7 @@ import {
   type QueuedCreate,
   type SmartSyncDeps,
 } from './smartListSync'
-import type { TagIndex } from './tagIndex'
+import { createTagIndex, type TagIndex } from './tagIndex'
 
 const PROGRAMS: DjProgram[] = ['rekordbox', 'traktor', 'engine', 'serato', 'virtualdj']
 
@@ -112,6 +112,7 @@ function fakeIndex(): TagIndex {
     forget: () => {},
     tagsOf: (path) => TAGS[path] ?? 'unknown',
     complete: () => true,
+    unseen: async () => [],
     pending: () => false,
     flush: async () => {},
   }
@@ -135,6 +136,7 @@ async function setup(enabled: DjProgram[] = ['rekordbox', 'traktor']) {
     dropQueued: vi.fn(),
     editsQueued: () => false,
     changed: vi.fn(),
+    indexed: vi.fn(),
   }
   const list = store.save({
     id: 'house',
@@ -1405,6 +1407,131 @@ describe('createSmartSync', () => {
     fakes.rekordbox.collection = ['/m/techno.mp3']
     expect(await sync.previewCounts(rules)).toEqual({ rekordbox: 1 })
     expect(fakes.rekordbox.collectionCalls).toBe(afterPass)
+  })
+
+  // With no list yet the index was never built: counting on it showed 0 for a collection full of
+  // matches. A count is shown only once every track of its collection was read.
+  it('counts a program as pending while its unseen tracks are read, then asks the dialog to count again', async () => {
+    const { fakes, deps } = await setup(['rekordbox', 'traktor'])
+    fakes.traktor.collection = []
+    let release: () => void = () => {}
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    const reads: string[] = []
+    const dir = await mkdtemp(join(tmpdir(), 'surco-smartsync-'))
+    const index = createTagIndex(join(dir, 'tag-index.json'), {
+      stamp: async () => '1:1',
+      read: async (path) => {
+        reads.push(path)
+        await gate
+        return TAGS[path] ?? null
+      },
+      write: async () => {},
+    })
+    const sync = createSmartSync({ ...deps, index })
+    const rules = {
+      match: 'all' as const,
+      rules: [{ field: 'genre', op: 'has' as const, value: 'House' }],
+    }
+    expect(await sync.previewCounts(rules)).toEqual({ rekordbox: null, traktor: 0 })
+    expect(await sync.previewCounts(rules)).toEqual({ rekordbox: null, traktor: 0 })
+    expect(deps.indexed).not.toHaveBeenCalled()
+    release()
+    await vi.waitFor(() => expect(deps.indexed).toHaveBeenCalledTimes(1))
+    expect(await sync.previewCounts(rules)).toEqual({ rekordbox: 1, traktor: 0 })
+    expect(reads.sort()).toEqual(['/m/house.mp3', '/m/techno.mp3'])
+    expect(deps.indexed).toHaveBeenCalledTimes(1)
+  })
+
+  // Checking the stamp of every indexed track again, on a network drive, would hold the counts
+  // up for minutes on every open of the dialog.
+  it('reads for the counts only the tracks the index has not seen', async () => {
+    const { fakes, deps } = await setup(['rekordbox'])
+    fakes.rekordbox.collection = ['/m/house.mp3', '/m/techno.mp3', '/m/new.mp3']
+    const dir = await mkdtemp(join(tmpdir(), 'surco-smartsync-'))
+    const file = join(dir, 'tag-index.json')
+    const before = createTagIndex(file, {
+      stamp: async () => '1:1',
+      read: async (path) => TAGS[path] ?? null,
+    })
+    await before.refresh(['/m/house.mp3', '/m/techno.mp3'])
+    await before.flush()
+    const stamped: string[] = []
+    const index = createTagIndex(file, {
+      stamp: async (path) => {
+        stamped.push(path)
+        return '1:1'
+      },
+      read: async () => ({ genre: 'House' }) as TrackMetadata,
+      write: async () => {},
+    })
+    const sync = createSmartSync({ ...deps, index })
+    const rules = {
+      match: 'all' as const,
+      rules: [{ field: 'genre', op: 'has' as const, value: 'House' }],
+    }
+    await sync.previewCounts(rules)
+    await vi.waitFor(() => expect(deps.indexed).toHaveBeenCalled())
+    expect(stamped).toEqual(['/m/new.mp3'])
+    expect(await sync.previewCounts(rules)).toEqual({ rekordbox: 2 })
+  })
+
+  // A file whose stat or read fails, or an index that keeps no entry for it, must not make the
+  // dialog read it again on every count: the count would wait, and ask again, for ever.
+  it('counts once the unseen tracks were tried, even those the index could not read', async () => {
+    const { fakes, deps } = await setup(['rekordbox'])
+    fakes.rekordbox.collection = ['/m/house.mp3', '/m/gone.mp3']
+    const dir = await mkdtemp(join(tmpdir(), 'surco-smartsync-'))
+    const real = createTagIndex(join(dir, 'tag-index.json'), {
+      stamp: async (path) => {
+        if (path === '/m/gone.mp3') throw new Error('offline')
+        return '1:1'
+      },
+      read: async (path) => TAGS[path] ?? null,
+      write: async () => {},
+    })
+    const refresh = vi.fn(real.refresh)
+    const index: TagIndex = {
+      ...real,
+      refresh,
+      unseen: async (paths) =>
+        paths.filter((p) => p === '/m/gone.mp3' || real.tagsOf(p) === 'unknown'),
+    }
+    const sync = createSmartSync({ ...deps, index })
+    const rules = {
+      match: 'all' as const,
+      rules: [{ field: 'genre', op: 'has' as const, value: 'House' }],
+    }
+    expect(await sync.previewCounts(rules)).toEqual({ rekordbox: null })
+    await vi.waitFor(() => expect(deps.indexed).toHaveBeenCalledTimes(1))
+    expect(await sync.previewCounts(rules)).toEqual({ rekordbox: 1 })
+    expect(await sync.previewCounts(rules)).toEqual({ rekordbox: 1 })
+    expect(refresh).toHaveBeenCalledTimes(1)
+    expect(deps.indexed).toHaveBeenCalledTimes(1)
+  })
+
+  it('counts what the index knows when reading the unseen tracks fails, instead of pending for ever', async () => {
+    const { deps } = await setup(['rekordbox'])
+    const index: TagIndex = {
+      refresh: async () => {
+        throw new Error('disk gone')
+      },
+      forget: () => {},
+      tagsOf: (path) => TAGS[path] ?? 'unknown',
+      complete: () => false,
+      unseen: async (paths) => paths,
+      pending: () => false,
+      flush: async () => {},
+    }
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const sync = createSmartSync({ ...deps, index })
+    const rules = {
+      match: 'all' as const,
+      rules: [{ field: 'genre', op: 'has' as const, value: 'House' }],
+    }
+    expect(await sync.previewCounts(rules)).toEqual({ rekordbox: null })
+    await vi.waitFor(() => expect(deps.indexed).toHaveBeenCalledTimes(1))
+    expect(await sync.previewCounts(rules)).toEqual({ rekordbox: 1 })
+    warn.mockRestore()
   })
 })
 

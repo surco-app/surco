@@ -1211,6 +1211,7 @@ function scenarioApi(
         throw new Error('scenario: smart lists are not wired')
       },
       onChanged: () => () => {},
+      onIndexed: () => () => {},
     },
     traktorCanSave: async () => false,
     usbVolumes: async () => ({ volumes: [], lastKey: null }),
