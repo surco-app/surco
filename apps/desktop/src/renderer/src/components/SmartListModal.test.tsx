@@ -12,7 +12,16 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-const VISIBLE = ['title', 'artist', 'grouping', 'bpm', 'key', 'comment', 'isrc']
+const VISIBLE = [
+  'title',
+  'artist',
+  'grouping',
+  'bpm',
+  'key',
+  'comment',
+  'isrc',
+  'rekordboxPlaylists',
+]
 
 function renderModal(
   over: {
@@ -168,7 +177,7 @@ describe('SmartListModal', () => {
   it('opens an existing list ready to edit with Save', () => {
     const { onSave } = renderModal({ initial: LIST })
     expect(screen.getByTestId('smart-name')).toHaveValue('Bases makina')
-    expect(screen.getByTestId('smart-match-any')).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByTestId('smart-match-any')).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByTestId('smart-rule-0-field')).toHaveTextContent('Grouping')
     expect(screen.getByTestId('smart-rule-0-op')).toHaveTextContent('has')
     expect(screen.getByTestId('smart-rule-0-value')).toHaveValue('Bases')

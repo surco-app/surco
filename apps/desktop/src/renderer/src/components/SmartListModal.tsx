@@ -18,6 +18,7 @@ import { useLatest } from '../hooks/useLatest'
 import { labeledFields } from '../lib/fields'
 import { DIALOG_BUTTON, DIALOG_CHROME, DIALOG_OK } from './ConfirmDialog'
 import { ModalShell } from './ModalShell'
+import { SegmentedControl } from './SegmentedControl'
 import { Select, type SelectOption } from './Select'
 import { LIBRARY_ICON } from './SourceIcons'
 
@@ -35,8 +36,12 @@ type Row = { id: number; rule: SmartRule }
 
 const PREVIEW_WAIT_MS = 300
 
-const FIELD = 'h-8 rounded-md border bg-[var(--color-field)] px-2.5 text-xs outline-none'
-const ROW_INPUT = `${FIELD} min-w-0 flex-1 border-[var(--color-line)] focus:border-[var(--color-accent)]`
+const MATCHES = ['all', 'any'] as const
+
+const FIELD =
+  'rounded-md border bg-[var(--color-field)] px-2.5 outline-none focus:border-[var(--color-accent)]'
+const NAME_INPUT = `${FIELD} h-[34px] border-[var(--color-input-border)] text-sm`
+const ROW_INPUT = `${FIELD} h-8 min-w-0 flex-1 border-[var(--color-line)] text-section`
 const LINK =
   'press text-sm text-[var(--color-accent)] hover:text-[var(--color-accent-hover)] disabled:opacity-40'
 
@@ -69,7 +74,14 @@ export function SmartListModal({
   )
   // Only fields with a form label: the playlist fields also sit in visibleFields, and they are
   // not tags a rule can read.
-  const offered = smartFields(visibleFields).filter((key) => labels.has(key))
+  const offered = useMemo(
+    () => smartFields(visibleFields).filter((key) => labels.has(key)),
+    [visibleFields, labels],
+  )
+  const offeredOptions = useMemo(
+    (): SelectOption[] => offered.map((key) => ({ value: key, label: labels.get(key) ?? key })),
+    [offered, labels],
+  )
   const nextId = useRef(0)
   const row = (rule: SmartRule): Row => {
     nextId.current += 1
@@ -126,45 +138,38 @@ export function SmartListModal({
           value={name}
           onChange={(e) => setName(e.target.value)}
           spellCheck={false}
-          className={`${FIELD} h-[34px] border-[var(--color-input-border)] text-sm focus:border-[var(--color-accent)]`}
+          className={NAME_INPUT}
         />
       </label>
 
       <div className="flex items-center gap-2.5 text-sm">
         <span className="text-fg-muted">{tr('sources.smart.match')}</span>
-        <div role="radiogroup" aria-label={tr('sources.smart.matchLabel')} className="flex gap-0.5">
-          {(['all', 'any'] as const).map((m) => (
-            // biome-ignore lint/a11y/useSemanticElements: a segmented control, which a native radio cannot be drawn as
-            <button
-              key={m}
-              type="button"
-              role="radio"
-              aria-checked={match === m}
-              data-testid={`smart-match-${m}`}
-              onClick={() => setMatch(m)}
-              className="press rounded-md px-2.5 py-1 text-fg-faint hover:text-fg aria-checked:bg-[var(--color-accent-soft)] aria-checked:text-fg"
-            >
-              {tr(`sources.smart.${m}`)}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          compact
+          options={MATCHES}
+          value={match}
+          onChange={setMatch}
+          testidPrefix="smart-match"
+          label={tr('sources.smart.matchLabel')}
+          labelFor={(m) => tr(`sources.smart.${m}`)}
+        />
       </div>
 
       <div className="flex min-h-0 flex-col">
-        <div className="min-h-0 overflow-y-auto">
+        <div className="max-h-[245px] min-h-0 overflow-y-auto">
           {rows.map(({ id, rule }, i) => {
-            const fieldOptions: SelectOption[] = offered.map((key) => ({
-              value: key,
-              label: labels.get(key) ?? key,
-            }))
             // A field hidden from the form after the rule was made stays the rule's field,
             // dimmed in its menu, so the list keeps matching what it matched.
-            if (!offered.includes(rule.field))
-              fieldOptions.push({
-                value: rule.field,
-                label: labels.get(rule.field) ?? rule.field,
-                disabled: true,
-              })
+            const fieldOptions = offered.includes(rule.field)
+              ? offeredOptions
+              : [
+                  ...offeredOptions,
+                  {
+                    value: rule.field,
+                    label: labels.get(rule.field) ?? rule.field,
+                    disabled: true,
+                  },
+                ]
             const opOptions = smartOpsFor(smartFieldClass(rule.field)).map((op) => ({
               value: op,
               label: tr(`sources.smart.ops.${op}`),
@@ -181,6 +186,7 @@ export function SmartListModal({
                     options={fieldOptions}
                     onChange={(field) => change(id, (r) => setField(r, field))}
                     label={tr('sources.smart.field')}
+                    labelClass="text-section"
                     testid={`smart-rule-${i}-field`}
                   />
                 </div>
@@ -191,6 +197,7 @@ export function SmartListModal({
                     options={opOptions}
                     onChange={(op) => change(id, (r) => withOp(r, op as SmartOp))}
                     label={tr('sources.smart.op')}
+                    labelClass="text-section"
                     testid={`smart-rule-${i}-op`}
                   />
                 </div>
@@ -245,7 +252,7 @@ export function SmartListModal({
               role="img"
               data-testid={`smart-count-${p}`}
               aria-label={tr('sources.smart.count', { program: tr(`sources.${p}`), count })}
-              className="flex items-center gap-1.5 text-xs text-fg-muted tabular-nums"
+              className="flex items-center gap-1.5 text-section text-fg-muted tabular-nums"
             >
               <Icon size={14} />
               {count}
