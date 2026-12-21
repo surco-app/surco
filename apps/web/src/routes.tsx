@@ -374,6 +374,16 @@ function LocalizedStats({ lng }: { lng: Language }) {
   )
 }
 
+function SharedFlowHead() {
+  const { t } = useTranslation()
+  return (
+    <Head>
+      <html lang={t('meta.htmlLang')} />
+      <title>{`${t('sharedFlow.kicker')} · Surco`}</title>
+    </Head>
+  )
+}
+
 function NotFoundPage() {
   return (
     <>
@@ -458,6 +468,24 @@ export const routes: RouteRecord[] = [
             <DonateCancel />
           </NoIndex>
         ),
+        entry: 'src/routes.tsx',
+      },
+      // The flow a DJ shared travels in the hash, which never reaches the server, so the page is
+      // one English shell for every language and only the browser draws the flow.
+      {
+        path: 'marcar',
+        lazy: async () => {
+          const { default: SharedFlowPage } = await import('./components/SharedFlow')
+          return {
+            element: (
+              <NoIndex>
+                <SharedFlowPage i18n={await loadI18n('en')}>
+                  <SharedFlowHead />
+                </SharedFlowPage>
+              </NoIndex>
+            ),
+          }
+        },
         entry: 'src/routes.tsx',
       },
       {

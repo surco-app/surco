@@ -54,6 +54,7 @@ type ContentGroup =
   | 'alternative'
   | 'compare'
   | 'facts'
+  | 'marking-ways'
   | 'other'
 
 const PAGE_GROUP: Partial<Record<Page, ContentGroup>> = {
@@ -66,6 +67,7 @@ const PAGE_GROUP: Partial<Record<Page, ContentGroup>> = {
   wavToAiff: 'convert',
   flacToMp3: 'convert',
   wavToMp3: 'convert',
+  markingWays: 'marking-ways',
 }
 
 const PRODUCT_GROUP: Record<ProductPageId, ContentGroup> = {

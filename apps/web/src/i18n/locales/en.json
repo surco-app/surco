@@ -4633,5 +4633,16 @@
       "closing": "Try it on your own library.",
       "related": ["All features", "Guide", "Compare", "Privacy"]
     }
+  },
+  "sharedFlow": {
+    "kicker": "Shared marking way",
+    "markingWays": "Marking ways",
+    "open": "Open in Surco",
+    "download": "Download file",
+    "notOpening": "Doesn’t open?",
+    "getSurco": "Download Surco",
+    "invalid": "This link carries no marking way Surco can read.",
+    "newer": "This marking way is from a newer version of Surco. Update Surco to open it.",
+    "drop": "drop"
   }
 }

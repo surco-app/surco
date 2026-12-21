@@ -4641,5 +4641,16 @@
       "closing": "Teste na sua própria biblioteca.",
       "related": ["Todas as funções", "Guia", "Comparar", "Privacidade"]
     }
+  },
+  "sharedFlow": {
+    "kicker": "Jeito de marcar compartilhado",
+    "markingWays": "Jeitos de marcar",
+    "open": "Abrir no Surco",
+    "download": "Baixar arquivo",
+    "notOpening": "Não abre?",
+    "getSurco": "Baixe o Surco",
+    "invalid": "Este link não traz nenhum jeito de marcar que o Surco consiga ler.",
+    "newer": "Este jeito de marcar é de uma versão mais nova do Surco. Atualize o Surco para abri-lo.",
+    "drop": "drop"
   }
 }

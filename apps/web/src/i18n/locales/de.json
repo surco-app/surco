@@ -4647,5 +4647,16 @@
       "closing": "Probier es mit deiner eigenen Bibliothek.",
       "related": ["Alle Funktionen", "Anleitung", "Vergleich", "Datenschutz"]
     }
+  },
+  "sharedFlow": {
+    "kicker": "Geteilte Markierweise",
+    "markingWays": "Markierweisen",
+    "open": "In Surco öffnen",
+    "download": "Datei herunterladen",
+    "notOpening": "Öffnet sich nicht?",
+    "getSurco": "Lade Surco herunter",
+    "invalid": "Dieser Link enthält keine Markierweise, die Surco lesen kann.",
+    "newer": "Diese Markierweise stammt aus einer neueren Version von Surco. Aktualisiere Surco, um sie zu öffnen.",
+    "drop": "Drop"
   }
 }

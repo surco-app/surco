@@ -24,7 +24,8 @@ function locs(xml: string): string[] {
 // would be nonsense. The 404 page is what a broken link lands on, never an answer to a search;
 // '*' is the same page once the client router hydrates on a path the site does not have,
 // which otherwise replaced it with React Router's bare "Unexpected Application Error".
-const EXCLUDED = ['/donate/cancel', '/donate/completed', '/404', '/*']
+// /marcar draws a cue flow a DJ shared in its link's hash: without one it is an empty page.
+const EXCLUDED = ['/donate/cancel', '/donate/completed', '/404', '/*', '/marcar']
 
 describe('sitemap', () => {
   it('lists every indexable route', () => {

@@ -4649,5 +4649,16 @@
       "closing": "Prova'l amb la teva pròpia biblioteca.",
       "related": ["Totes les funcions", "Guia", "Comparativa", "Privadesa"]
     }
+  },
+  "sharedFlow": {
+    "kicker": "Manera de marcar compartida",
+    "markingWays": "Maneres de marcar",
+    "open": "Obrir a Surco",
+    "download": "Baixar el fitxer",
+    "notOpening": "No s'obre?",
+    "getSurco": "Baixa Surco",
+    "invalid": "Aquest enllaç no porta cap manera de marcar que Surco pugui llegir.",
+    "newer": "Aquesta manera de marcar és d'una versió més nova de Surco. Actualitza Surco per obrir-la.",
+    "drop": "drop"
   }
 }

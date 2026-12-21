@@ -31,6 +31,10 @@ export const PAGES = {
   wavToMp3: localized('/convertir/wav-a-mp3', '/convert/wav-to-mp3'),
   privacy: localized('/privacidad', '/privacy'),
   stats: localized('/estadisticas', '/stats'),
+  markingWays: localized('/maneras-de-marcar', '/marking-ways'),
 }
+
+// One address for every language: Surco copies the same link whatever language it runs in.
+export const SHARED_FLOW_PATH = '/marcar'
 
 export type Page = keyof typeof PAGES
