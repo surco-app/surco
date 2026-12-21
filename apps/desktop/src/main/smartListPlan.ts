@@ -71,12 +71,14 @@ export function planSmartList(input: PlanInput): SmartPlan {
   const node = findNode(tree, link.playlistId)
   if (!node) return { kind: 'drop' }
 
+  if (entries === null) return { kind: 'wait' }
+
   const edits: RekordboxPlaylistEdit[] = []
   if (node.name !== list.name) {
     edits.push({ kind: 'rename', playlistId: link.playlistId, name: list.name })
   }
 
-  const present = (entries ?? []).filter((e) => !e.separator && e.path !== null)
+  const present = entries.filter((e) => !e.separator && e.path !== null)
   const inCollection = new Map(collection.map((path) => [nfc(path), path]))
   const presentPaths = new Set(present.map((e) => nfc(e.path as string)))
 

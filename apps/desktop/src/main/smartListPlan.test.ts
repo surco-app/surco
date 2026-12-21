@@ -210,11 +210,11 @@ describe('planSmartList', () => {
     expect(plan).toEqual({ kind: 'edits', edits: [] })
   })
 
-  it('treats missing entries as empty, since the playlist is there', () => {
+  it('waits when the playlist contents could not be read, so tracks are not added twice', () => {
     const plan = planSmartList(
       input({ entries: null, collection: ['/a.mp3'], tagsOf: tagsFrom({ '/a.mp3': house }) }),
     )
-    expect(plan).toMatchObject({ edits: [{ kind: 'add' }] })
+    expect(plan).toEqual({ kind: 'wait' })
   })
 })
 
