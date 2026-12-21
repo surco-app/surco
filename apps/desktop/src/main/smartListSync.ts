@@ -43,7 +43,7 @@ function playlistsNamed(
   parentId = 'root',
 ): { node: SourceNode; parentId: string }[] {
   return nodes.flatMap((node) => [
-    ...(node.kind === 'playlist' && !node.smart && node.name === name ? [{ node, parentId }] : []),
+    ...(node.kind === 'playlist' && !node.smart && node.name.trim() === name.trim() ? [{ node, parentId }] : []),
     ...playlistsNamed(node.children ?? [], name, node.id),
   ])
 }

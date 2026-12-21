@@ -80,6 +80,13 @@ describe('registerSmartListIpc', () => {
     expect(sync.previewCounts).not.toHaveBeenCalled()
   })
 
+  it('saves the name trimmed, since the programs trim it and would be renamed every sync', async () => {
+    const { store } = await setup()
+    const saved = (await invoke('smartLists:save', { ...HOUSE, name: '  House  ' })) as SmartList
+    expect(saved.name).toBe('House')
+    expect(store.get(saved.id)?.name).toBe('House')
+  })
+
   it('saves and starts a sync for that list only, so the other lists are not rewritten', async () => {
     const { store, sync } = await setup()
     const saved = (await invoke('smartLists:save', HOUSE)) as { id: string }

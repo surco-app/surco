@@ -216,6 +216,16 @@ describe('createSmartSync', () => {
     expect(rb.saves.filter((e) => e.kind === 'create')).toEqual([])
   })
 
+  it('adopts the playlist of a lost create whose name the program trimmed', async () => {
+    const { fakes, store, deps, sync } = await setup(['engine'])
+    fakes.engine.tree.push({ id: '6', name: 'House', kind: 'playlist' })
+    store.save({ ...store.get('house')!, name: 'House ' })
+    store.setLink('house', 'engine', { opId: 'q1' })
+    vi.mocked(deps.createdIdOf).mockReturnValue('lost')
+    await sync.run(['house'])
+    expect(store.get('house')?.links.engine).toEqual({ playlistId: '6' })
+  })
+
   it('does not adopt when two playlists share the name, since one may be the DJ own', async () => {
     const { fakes, store, deps, sync } = await setup(['rekordbox'])
     const rb = fakes.rekordbox

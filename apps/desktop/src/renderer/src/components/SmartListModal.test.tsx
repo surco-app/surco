@@ -159,6 +159,13 @@ describe('SmartListModal', () => {
   })
 
   // A second value left behind by "between" would ride along into a rule that has no use for it.
+  it('saves the name without the spaces around it, as every program would store it', () => {
+    const { onSave } = renderModal({ initial: LIST })
+    type('smart-name', '  Deep  ')
+    fireEvent.click(screen.getByTestId('smart-save'))
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ name: 'Deep' }))
+  })
+
   it('drops the second value when the rule stops being between', () => {
     const { onSave } = renderModal()
     type('smart-name', 'Rápidas')

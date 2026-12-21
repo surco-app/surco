@@ -40,6 +40,13 @@ function input(over: Partial<PlanInput> = {}): PlanInput {
 }
 
 describe('planSmartList', () => {
+  it('does not rename a playlist whose name differs only by spaces the program trimmed', () => {
+    const plan = planSmartList(
+      input({ list: list({ name: ' House ', links: { rekordbox: { playlistId: 'p1' } } }) }),
+    )
+    expect(plan).toEqual({ kind: 'edits', edits: [] })
+  })
+
   it('creates the playlist where the user made it', () => {
     const plan = planSmartList(
       input({

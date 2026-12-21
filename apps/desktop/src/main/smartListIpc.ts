@@ -57,7 +57,7 @@ function listOf(raw: unknown): Omit<SmartList, 'links' | 'id'> & { id?: string }
   if (placeIn !== undefined && !isPlace(placeIn)) throw new Error('smart list place is malformed')
   return {
     ...(id !== undefined ? { id } : {}),
-    name,
+    name: name.trim(),
     ...rulesOf(raw),
     ...(placeIn !== undefined
       ? { placeIn: { program: placeIn.program, parentId: placeIn.parentId } }

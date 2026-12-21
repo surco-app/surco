@@ -126,7 +126,7 @@ export function SmartListModal({
 
   function save(): void {
     if (!valid) return
-    onSave({ name, match, rules })
+    onSave({ name: name.trim(), match, rules })
     onClose()
   }
 

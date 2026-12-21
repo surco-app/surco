@@ -84,8 +84,9 @@ export function planSmartList(input: PlanInput): SmartPlan {
   if (entries === null) return { kind: 'wait' }
 
   const edits: RekordboxPlaylistEdit[] = []
-  if (node.name !== list.name) {
-    edits.push({ kind: 'rename', playlistId: link.playlistId, name: list.name })
+  // Engine DJ and VirtualDJ store a name trimmed; comparing untrimmed would rename it every pass.
+  if (node.name.trim() !== list.name.trim()) {
+    edits.push({ kind: 'rename', playlistId: link.playlistId, name: list.name.trim() })
   }
 
   const present = entries.filter((e) => !e.separator && e.path !== null)
