@@ -67,11 +67,23 @@ describe('marking ways copy', () => {
     )
   })
 
+  // The intro follows a plural, «flows»; a singular pronoun there points at nothing.
+  it('asks to open one of the flows in Catalan and Italian, not an «it» with nothing to point at', async () => {
+    const intro = async (lng: (typeof LANGUAGES)[number]) =>
+      (await render(lng)).querySelector('[data-testid="marking-ways-intro"]')?.textContent
+    expect(await intro('ca')).toBe(
+      "Fluxos que col·loquen els teus cues sols. Obre'n un a Surco i s'afegeix als teus fluxos sense tocar els teus.",
+    )
+    expect(await intro('it')).toBe(
+      'Flussi che mettono i tuoi cue da soli. Aprine uno in Surco e viene aggiunto ai tuoi flussi senza toccare i tuoi.',
+    )
+  })
+
   it('speaks Spanish as the brief words it', async () => {
     const doc = await render('es')
     expect(doc.querySelector('h1')?.textContent).toBe('Maneras de marcar')
     expect(doc.querySelector('[data-testid="marking-ways-intro"]')?.textContent).toBe(
-      'Flujos que colocan tus cues solos. Ábrelo en Surco y se añade a tus flujos sin tocar los tuyos.',
+      'Flujos que colocan tus cues solos. Abre uno en Surco y se añade a tus flujos sin tocar los tuyos.',
     )
     expect(doc.querySelector('[data-testid="marking-ways-closing"]')?.textContent).toBe(
       '¿Tienes una manera de marcar que funciona? Compártela desde Surco con Copiar enlace y mándanosla.',
