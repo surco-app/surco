@@ -189,4 +189,21 @@ describe('createTagIndex', () => {
     expect(restarted.complete(['/a'])).toBe(false)
     expect(restarted.complete(['/b'])).toBe(true)
   })
+
+  it('reads the file by the path it was given, not its normalized key', async () => {
+    const nfd = '/Canción.mp3'.normalize('NFD')
+    const seen: string[] = []
+    const deps: TagIndexDeps = {
+      stamp: async (p) => {
+        seen.push(p)
+        return '1:1'
+      },
+      read: async (p) => {
+        seen.push(p)
+        return tags(p)
+      },
+    }
+    await createTagIndex(await fileIn(), deps).refresh([nfd])
+    expect(seen).toEqual([nfd, nfd])
+  })
 })

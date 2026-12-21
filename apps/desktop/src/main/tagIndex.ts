@@ -76,7 +76,10 @@ export function createTagIndex(file: string, deps: TagIndexDeps): TagIndex {
 
   const refreshAll = async (paths: string[]): Promise<void> => {
     await load()
-    const queue = [...new Set(paths.map(key))]
+    // Se deduplica por clave NFC, pero se lee con la ruta recibida: en SMB el nombre en disco puede ser NFD.
+    const firstByKey = new Map<string, string>()
+    for (const path of paths) if (!firstByKey.has(key(path))) firstByKey.set(key(path), path)
+    const queue = [...firstByKey.values()]
     const worker = async (): Promise<void> => {
       for (let path = queue.shift(); path !== undefined; path = queue.shift()) {
         await refreshOne(path)
