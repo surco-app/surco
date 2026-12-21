@@ -3310,6 +3310,7 @@
     "smart": {
       "title": "Llista intel·ligent",
       "name": "Nom",
+      "nameRefused": "Nom que no accepta un programa que sincronitzes",
       "match": "Compleix",
       "matchLabel": "Com es combinen",
       "all": "totes",

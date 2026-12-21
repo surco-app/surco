@@ -3310,6 +3310,7 @@
     "smart": {
       "title": "Smart list",
       "name": "Name",
+      "nameRefused": "Name not accepted by a program you sync",
       "match": "Match",
       "matchLabel": "How the rules combine",
       "all": "all",

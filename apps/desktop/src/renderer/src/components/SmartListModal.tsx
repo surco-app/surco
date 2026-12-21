@@ -27,6 +27,8 @@ export interface SmartListModalProps {
   counts: Partial<Record<DjProgram, number>>
   visibleFields: string[]
   customFields: readonly CustomField[]
+  // Whether a program the lists are synced to would refuse a playlist of this name.
+  nameRefused(name: string): boolean
   onPreview(rules: SmartListRules): void
   onIncomplete(): void
   onSave(list: { name: string } & SmartListRules): void
@@ -43,7 +45,7 @@ const ALL_OPS = (['multi', 'text', 'number', 'key'] as const).flatMap(smartOpsFo
 
 const FIELD =
   'rounded-md border bg-[var(--color-field)] px-2.5 outline-none focus:border-[var(--color-accent)]'
-const NAME_INPUT = `${FIELD} h-[34px] border-[var(--color-input-border)] text-sm`
+const NAME_INPUT = `${FIELD} h-[34px] text-sm`
 const ROW_INPUT = `${FIELD} h-8 min-w-0 flex-1 border-[var(--color-line)] text-section`
 const LINK =
   'press text-sm text-[var(--color-accent)] hover:text-[var(--color-accent-hover)] disabled:opacity-40'
@@ -66,6 +68,7 @@ export function SmartListModal({
   counts,
   visibleFields,
   customFields,
+  nameRefused,
   onPreview,
   onIncomplete,
   onSave,
@@ -100,7 +103,8 @@ export function SmartListModal({
   const [rows, setRows] = useState<Row[]>(() => (initial?.rules ?? [blank()]).map(row))
 
   const rules = useMemo(() => rows.map((r) => r.rule), [rows])
-  const valid = filled(name) && complete(rules)
+  const badName = filled(name) && nameRefused(name.trim())
+  const valid = filled(name) && !badName && complete(rules)
 
   const asked = useMemo(() => ({ match, rules }), [match, rules])
   const settled = useDebouncedValue(asked, PREVIEW_WAIT_MS)
@@ -147,8 +151,10 @@ export function SmartListModal({
           data-testid="smart-name"
           value={name}
           onChange={(e) => setName(e.target.value)}
+          aria-invalid={badName}
+          aria-label={badName ? tr('sources.smart.nameRefused') : undefined}
           spellCheck={false}
-          className={NAME_INPUT}
+          className={`${NAME_INPUT} ${badName ? 'border-[var(--color-danger)]' : 'border-[var(--color-input-border)]'}`}
         />
       </label>
 

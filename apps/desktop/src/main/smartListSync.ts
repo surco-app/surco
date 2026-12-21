@@ -41,6 +41,8 @@ export interface SmartSync {
   followEdit(program: DjProgram, edit: RekordboxPlaylistEdit, result: RekordboxEditResult): void
   remove(list: SmartList): Promise<void>
   previewCounts(rules: SmartListRules): Promise<Partial<Record<DjProgram, number>>>
+  // The name of every playlist and folder in the programs the lists are written to.
+  takenNames(): Promise<Set<string>>
 }
 
 interface ProgramView {
@@ -492,6 +494,24 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
       exclusive(() => removeNow(list)).catch((error) =>
         console.warn('smart lists: remove failed', error),
       ),
+
+    async takenNames() {
+      const names = new Set<string>()
+      const add = (nodes: SourceNode[]): void => {
+        for (const node of nodes) {
+          names.add(node.name)
+          add(node.children ?? [])
+        }
+      }
+      for (const program of editable()) {
+        try {
+          add(await table[program].read.tree())
+        } catch (error) {
+          console.warn(`smart lists: ${program} tree unreadable`, error)
+        }
+      }
+      return names
+    },
 
     async previewCounts(rules) {
       const counts: Partial<Record<DjProgram, number>> = {}

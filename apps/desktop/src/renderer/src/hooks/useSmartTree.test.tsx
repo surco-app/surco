@@ -18,7 +18,7 @@ const BASES: SmartList = {
   links: { rekordbox: { playlistId: 'p9' }, traktor: { opId: 'op1' } },
 }
 
-function setUp(over: { syncRekordbox?: boolean } = {}) {
+function setUp(over: { syncRekordbox?: boolean; syncSerato?: boolean } = {}) {
   let changed: () => void = () => {}
   const preview = vi.fn()
   const api = installApi({
@@ -38,7 +38,11 @@ function setUp(over: { syncRekordbox?: boolean } = {}) {
   const wrapper = ({ children }: { children: React.ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   )
-  const settings = { ...testSettings, syncRekordbox: over.syncRekordbox ?? true }
+  const settings = {
+    ...testSettings,
+    syncRekordbox: over.syncRekordbox ?? true,
+    syncSerato: over.syncSerato ?? false,
+  }
   const hook = renderHook(() => useSmartTree('rekordbox', settings), { wrapper })
   return { api, client, hook, preview, changed: () => changed() }
 }
@@ -67,6 +71,16 @@ describe('useSmartTree', () => {
       ...RULES,
       placeIn: BASES.placeIn,
     })
+  })
+
+  it('refuses in the dialog a name only a synced program would refuse', () => {
+    const named = (sync: { syncSerato?: boolean }) => {
+      const { hook } = setUp(sync)
+      act(() => hook.result.current.smart?.onCreate('root'))
+      return hook.result.current.modal?.nameRefused('Bases / Makina')
+    }
+    expect(named({ syncSerato: true })).toBe(true)
+    expect(named({ syncSerato: false })).toBe(false)
   })
 
   it('creates a list in the folder it was asked from', () => {

@@ -635,6 +635,18 @@ describe('createSmartSync', () => {
     expect(traktor.saves.map((e) => e.kind)).toEqual(['remove', 'add'])
   })
 
+  it('names every playlist and folder of the synced programs, for a copy to keep clear of', async () => {
+    const { fakes, sync } = await setup(['rekordbox'])
+    fakes.rekordbox.tree.push({
+      id: 'f',
+      name: 'Sets',
+      kind: 'folder',
+      children: [{ id: 'p', name: 'House (2)', kind: 'playlist' }],
+    })
+    fakes.traktor.tree.push({ id: 't', name: 'Off', kind: 'playlist' })
+    expect([...(await sync.takenNames())].sort()).toEqual(['House (2)', 'Sets'])
+  })
+
   it('syncs only the lists asked for', async () => {
     const { fakes, store, sync } = await setup(['rekordbox'])
     store.save({ id: 'techno', name: 'Techno', match: 'all', rules: [] })

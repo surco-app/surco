@@ -1,5 +1,7 @@
 import { ipcMain } from 'electron'
 import { DJ_PROGRAMS, type DjProgram } from '../shared/djProgram'
+import { playlistNameRefused } from '../shared/playlistNames'
+import { uniqueName } from '../shared/sessionName'
 import {
   SMART_EXCLUDED_FIELDS,
   type SmartList,
@@ -50,9 +52,13 @@ const isPlace = (place: unknown): place is NonNullable<SmartList['placeIn']> => 
 
 // Links are never taken from the renderer: the store keeps the ones it holds, so a save can
 // neither point a list at a foreign playlist nor forget the playlists it already made.
-function listOf(raw: unknown): Omit<SmartList, 'links' | 'id'> & { id?: string } {
+function listOf(
+  raw: unknown,
+  refused: (name: string) => boolean,
+): Omit<SmartList, 'links' | 'id'> & { id?: string } {
   const { id, name, placeIn } = (raw ?? {}) as Record<string, unknown>
   if (!filled(name)) throw new Error('smart list name is empty')
+  if (refused(name.trim())) throw new Error('smart list name is refused by a program')
   if (id !== undefined && !filled(id)) throw new Error('smart list id is malformed')
   if (placeIn !== undefined && !isPlace(placeIn)) throw new Error('smart list place is malformed')
   return {
@@ -67,12 +73,17 @@ function listOf(raw: unknown): Omit<SmartList, 'links' | 'id'> & { id?: string }
 
 export function registerSmartListIpc(deps: {
   store: SmartListStore
-  sync: Pick<SmartSync, 'run' | 'remove' | 'previewCounts'>
+  sync: Pick<SmartSync, 'run' | 'remove' | 'previewCounts' | 'takenNames'>
+  enabled(): DjProgram[]
+  platform: string
   // The windows read the lists again only when told, and a save that changes no playlist
   // would never make the sync tell them.
   changed(): void
 }): void {
   const { store, sync } = deps
+  // A program that refuses the name would refuse the list's playlist on every sync, silently.
+  const refused = (name: string): boolean =>
+    deps.enabled().some((program) => playlistNameRefused(program, name, deps.platform))
   const saveAndSync = (list: Omit<SmartList, 'links' | 'id'> & { id?: string }): SmartList => {
     const saved = store.save(list)
     deps.changed()
@@ -80,7 +91,7 @@ export function registerSmartListIpc(deps: {
     return saved
   }
   ipcMain.handle('smartLists:list', () => store.all())
-  ipcMain.handle('smartLists:save', (_e, list: unknown) => saveAndSync(listOf(list)))
+  ipcMain.handle('smartLists:save', (_e, list: unknown) => saveAndSync(listOf(list, refused)))
   ipcMain.handle('smartLists:remove', (_e, id: unknown) => {
     if (typeof id !== 'string') return
     const removed = store.remove(id)
@@ -88,11 +99,15 @@ export function registerSmartListIpc(deps: {
     deps.changed()
     void sync.remove(removed)
   })
-  ipcMain.handle('smartLists:duplicate', (_e, id: unknown) => {
+  // Engine DJ, Serato and VirtualDJ refuse a second playlist of a name in one folder, so the
+  // copy takes a name no list and no playlist of any program has.
+  ipcMain.handle('smartLists:duplicate', async (_e, id: unknown) => {
     const source = typeof id === 'string' ? store.get(id) : undefined
     if (!source) throw new Error('smart list not found')
     const { id: _id, links: _links, ...copy } = source
-    return saveAndSync(copy)
+    const taken = await sync.takenNames()
+    for (const list of store.all()) taken.add(list.name)
+    return saveAndSync({ ...copy, name: uniqueName(copy.name, taken) })
   })
   ipcMain.handle('smartLists:preview', (_e, rules: unknown) => sync.previewCounts(rulesOf(rules)))
 }

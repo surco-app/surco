@@ -28,6 +28,7 @@ function renderModal(
     initial?: SmartList
     visibleFields?: string[]
     counts?: Partial<Record<DjProgram, number>>
+    nameRefused?: (name: string) => boolean
   } = {},
 ) {
   const onSave = vi.fn()
@@ -40,6 +41,7 @@ function renderModal(
       counts={over.counts ?? {}}
       visibleFields={over.visibleFields ?? VISIBLE}
       customFields={[]}
+      nameRefused={over.nameRefused ?? (() => false)}
       onPreview={onPreview}
       onIncomplete={onIncomplete}
       onSave={onSave}
@@ -117,6 +119,21 @@ describe('SmartListModal', () => {
     type('smart-rule-0-value', 'Aladino')
     expect(screen.getByTestId('smart-save')).toBeDisabled()
     type('smart-name', 'Aladino')
+    expect(screen.getByTestId('smart-save')).toBeEnabled()
+  })
+
+  it('marks a name a synced program would refuse and does not save it', () => {
+    const { onSave } = renderModal({ initial: LIST, nameRefused: (name) => name.includes('/') })
+    const field = screen.getByTestId('smart-name')
+    expect(field).not.toHaveAttribute('aria-invalid', 'true')
+    type('smart-name', ' Bases / Makina ')
+    expect(field).toHaveAttribute('aria-invalid', 'true')
+    expect(field).toHaveAccessibleName('Name not accepted by a program you sync')
+    expect(screen.getByTestId('smart-save')).toBeDisabled()
+    fireEvent.submit(screen.getByTestId('smart-modal'))
+    expect(onSave).not.toHaveBeenCalled()
+    type('smart-name', 'Bases makina')
+    expect(field).not.toHaveAttribute('aria-invalid', 'true')
     expect(screen.getByTestId('smart-save')).toBeEnabled()
   })
 

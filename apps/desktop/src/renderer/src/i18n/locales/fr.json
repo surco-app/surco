@@ -3310,6 +3310,7 @@
     "smart": {
       "title": "Liste intelligente",
       "name": "Nom",
+      "nameRefused": "Nom refusé par un programme que tu synchronises",
       "match": "Respecte",
       "matchLabel": "Comment les règles se combinent",
       "all": "toutes",

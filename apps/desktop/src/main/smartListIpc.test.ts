@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 
+import type { DjProgram } from '../shared/djProgram'
 import type { SmartList } from '../shared/smartList'
 import { registerSmartListIpc } from './smartListIpc'
 import { createSmartListStore } from './smartListStore'
@@ -26,16 +27,17 @@ const HOUSE: Omit<SmartList, 'id' | 'links'> = {
   rules: [{ field: 'genre', op: 'has', value: 'House' }],
 }
 
-async function setup() {
+async function setup(enabled: DjProgram[] = ['rekordbox']) {
   const dir = await mkdtemp(join(tmpdir(), 'surco-smartipc-'))
   const store = createSmartListStore(join(dir, 'smart-lists.json'))
   const sync = {
     run: vi.fn(async () => {}),
     remove: vi.fn(async () => {}),
     previewCounts: vi.fn(async () => ({ rekordbox: 3 })),
+    takenNames: vi.fn(async () => new Set<string>()),
   }
   const changed = vi.fn()
-  registerSmartListIpc({ store, sync, changed })
+  registerSmartListIpc({ store, sync, changed, enabled: () => enabled, platform: 'darwin' })
   return { store, sync, changed }
 }
 
@@ -116,8 +118,27 @@ describe('registerSmartListIpc', () => {
     store.setLink(first.id, 'rekordbox', { playlistId: '7' })
     const copy = (await invoke('smartLists:duplicate', first.id)) as { id: string }
     expect(copy.id).not.toBe(first.id)
-    expect(store.get(copy.id)).toEqual({ ...HOUSE, id: copy.id, links: {} })
+    expect(store.get(copy.id)).toEqual({ ...HOUSE, name: 'House (2)', id: copy.id, links: {} })
     expect(sync.run).toHaveBeenCalledWith([copy.id])
+  })
+
+  it('rejects a name a synced program would refuse, which would never reach it', async () => {
+    const serato = await setup(['rekordbox', 'serato'])
+    await expect(invoke('smartLists:save', { ...HOUSE, name: 'Bases / Makina' })).rejects.toThrow()
+    expect(serato.store.all()).toEqual([])
+    const rekordbox = await setup(['rekordbox'])
+    await invoke('smartLists:save', { ...HOUSE, name: 'Bases / Makina' })
+    expect(rekordbox.store.all().map((l) => l.name)).toEqual(['Bases / Makina'])
+  })
+
+  it('names a copy apart from every list and playlist, so no program refuses it as taken', async () => {
+    const { store, sync } = await setup()
+    const first = store.save(HOUSE)
+    sync.takenNames.mockResolvedValue(new Set(['House (2)']))
+    const copy = (await invoke('smartLists:duplicate', first.id)) as SmartList
+    expect(copy.name).toBe('House (3)')
+    const again = (await invoke('smartLists:duplicate', first.id)) as SmartList
+    expect(again.name).toBe('House (4)')
   })
 
   it('removes the list and deletes its playlists through the sync, links included', async () => {

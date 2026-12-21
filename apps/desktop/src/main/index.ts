@@ -2395,6 +2395,10 @@ function registerIpc(): void {
       }),
     },
   } satisfies DjMainTable
+  const smartListPrograms = (): DjProgram[] => {
+    const settings = getSettings()
+    return DJ_PROGRAMS.filter((program) => settings[DJ_REACH_SETTINGS[program].sync])
+  }
   registerDjIpc(
     followingSmartMoves(djTable, (program, edit, result) =>
       smartSync?.followEdit(program, edit, result),
@@ -2404,10 +2408,7 @@ function registerIpc(): void {
     store: smartListStore,
     index: tagIndex,
     table: djTable,
-    enabled: () => {
-      const settings = getSettings()
-      return DJ_PROGRAMS.filter((program) => settings[DJ_REACH_SETTINGS[program].sync])
-    },
+    enabled: smartListPrograms,
     separators: () => {
       const settings = getSettings()
       return { grouping: settings.groupingSeparator, genre: settings.genreSeparator }
@@ -2428,6 +2429,8 @@ function registerIpc(): void {
     store: smartListStore,
     sync: smartSync,
     changed: () => broadcast('smartLists:changed', null),
+    enabled: smartListPrograms,
+    platform: process.platform,
   })
   const embeddings = registerEmbeddingIpc({ broadcast, dates: fileSignatures })
   flushEmbeddings = embeddings.flush

@@ -1,8 +1,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type React from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { DjProgram } from '../../../shared/djProgram'
+import { DJ_PROGRAMS, type DjProgram } from '../../../shared/djProgram'
 import { DJ_REACH_SETTINGS } from '../../../shared/djSettings'
+import { playlistNameRefused } from '../../../shared/playlistNames'
 import { type SmartList, type SmartListRules, smartPlaylistIds } from '../../../shared/smartList'
 import type { Settings } from '../../../shared/types'
 import type { SmartListModalProps } from '../components/SmartListModal'
@@ -123,6 +124,12 @@ export function useSmartTree(
         counts,
         visibleFields: settings?.visibleFields ?? [],
         customFields: settings?.customFields ?? [],
+        nameRefused: (name) =>
+          DJ_PROGRAMS.some(
+            (p) =>
+              settings?.[DJ_REACH_SETTINGS[p].sync] === true &&
+              playlistNameRefused(p, name, window.api.platform),
+          ),
         onPreview: (rules: SmartListRules) => {
           asked.current += 1
           const mine = asked.current
