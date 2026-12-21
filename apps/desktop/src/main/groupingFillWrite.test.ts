@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 vi.mock('electron', () => ({ app: { isPackaged: false } }))
 vi.mock('./settings', () => ({ getSettings: () => ({ traktorNmlPath: '' }) }))
 
-import { rewriteTagFields } from './musicFieldWrite'
+import { rewriteTagFields, tagRewriteBusy } from './musicFieldWrite'
 import { groupingFillWritable } from './musicGroupingFill'
 import { configureOriginalKeeper } from './originalKeeper'
 import { diffSnapshots, snapshotTags } from './tagSnapshot'
@@ -171,4 +171,45 @@ describe('which files a grouping from Music is written into', () => {
       expect(await groupingFillWritable(join(dir, `x.${ext}`))).toBe(false)
     },
   )
+})
+
+const commentOf = (file: string): string => {
+  const f = TagFile.createFromPath(file)
+  try {
+    return f.tag.comment ?? ''
+  } finally {
+    f.dispose()
+  }
+}
+
+// The fill, the comment count, Revisar lista and the genre fix each copy the file, write the
+// copy and rename it over: two at once on one file would each start from the original, and
+// the rename landing last would throw the other's field away.
+describe('two tag rewrites of one file at once', () => {
+  it('lands both, the second starting from what the first wrote', async () => {
+    const file = make('race', 'mp3', ['-c:a', 'libmp3lame', '-id3v2_version', '3'], false)
+    const fill = rewriteTagFields(
+      file,
+      [{ field: 'grouping', from: '', to: 'Bases' }],
+      undefined,
+      undefined,
+      'setTagFields',
+      false,
+    )
+    const count = rewriteTagFields(file, [{ field: 'comment', from: '', to: '4 cues' }])
+    expect(tagRewriteBusy(file)).toBe(true)
+
+    await Promise.all([fill, count])
+
+    expect(groupingOf(file)).toBe('Bases')
+    expect(commentOf(file)).toBe('4 cues')
+    expect(tagRewriteBusy(file)).toBe(false)
+  })
+
+  it('tells a path busy whatever normal form names it', async () => {
+    const file = make('Café', 'mp3', ['-c:a', 'libmp3lame', '-id3v2_version', '3'], false)
+    const write = rewriteTagFields(file, [{ field: 'comment', from: '', to: 'x' }])
+    expect(tagRewriteBusy(file.normalize('NFD'))).toBe(true)
+    await write
+  })
 })

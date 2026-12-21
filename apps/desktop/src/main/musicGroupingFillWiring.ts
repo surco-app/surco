@@ -1,7 +1,12 @@
 import { stat } from 'node:fs/promises'
 import log from 'electron-log/main'
 import type { MetaRead, Settings } from '../shared/types'
-import { type Rewritten, rewriteTagFields, type TmpTracking } from './musicFieldWrite'
+import {
+  type Rewritten,
+  rewriteTagFields,
+  type TmpTracking,
+  tagRewriteBusy,
+} from './musicFieldWrite'
 import {
   type GroupingFillDeps,
   groupingFillEnabled,
@@ -34,7 +39,8 @@ export function groupingFillDeps(env: GroupingFillEnv): GroupingFillDeps {
     enabled: () => groupingFillEnabled(env.platform, env.settings()),
     musicRunning: env.musicRunning,
     readMusic: env.readMusic,
-    busy: env.held,
+    // Another rewrite would only queue it behind a write the DJ asked for: it waits a round.
+    busy: (path) => env.held(path) || tagRewriteBusy(path),
     writable: groupingFillWritable,
     // The file as it is now, not the date remembered from an earlier session: readMeta's cache
     // is keyed by that date, and a stale one would answer with the tags read back then.

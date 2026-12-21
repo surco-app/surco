@@ -29,13 +29,54 @@ export type Rewritten = (file: string, fromBytes: number, engineShift?: EngineSh
 // only rewrites the frames it was handed, so DJ data it was not handed stays byte for byte.
 // keepsOriginal false is for a write nobody asked for, such as a grouping filled from Music:
 // a copy in Copias per file would fill the store with whole WAVs for one empty field.
-export async function rewriteTagFields(
+export function rewriteTagFields(
   file: string,
   changes: TagFieldChange[],
   tracking?: TmpTracking,
   rewritten?: Rewritten,
   job: 'setTagFields' | 'setGenreFrame' = 'setTagFields',
   keepsOriginal = true,
+): Promise<{ outcomes: FieldWrite[]; backup?: TrashEntry }> {
+  return oneRewriteAtATime(file, () =>
+    rewriteNow(file, changes, tracking, rewritten, job, keepsOriginal),
+  )
+}
+
+// Every rewrite copies the file, writes the copy and renames it over. Two at once on one file
+// (the Music grouping fill and a comment count, say) would both start from the original, and
+// the rename landing last would drop the other's field: each waits for the one before it.
+const rewrites = new Map<string, Promise<unknown>>()
+
+const rewriteKey = (path: string): string => path.normalize('NFC')
+
+function oneRewriteAtATime<T>(file: string, run: () => Promise<T>): Promise<T> {
+  const key = rewriteKey(file)
+  const before = rewrites.get(key) ?? Promise.resolve()
+  // Let go before the caller resumes, so a file is never told busy by a write already done.
+  const mine = before
+    .catch(() => undefined)
+    .then(run)
+    .finally(() => {
+      if (rewrites.get(key) === settled) rewrites.delete(key)
+    })
+  const settled = mine.catch(() => undefined)
+  rewrites.set(key, settled)
+  return mine
+}
+
+// Whether a tag rewrite is on the file or waiting for one, for a writer that would rather
+// come back later than queue.
+export function tagRewriteBusy(path: string): boolean {
+  return rewrites.has(rewriteKey(path))
+}
+
+async function rewriteNow(
+  file: string,
+  changes: TagFieldChange[],
+  tracking: TmpTracking | undefined,
+  rewritten: Rewritten | undefined,
+  job: 'setTagFields' | 'setGenreFrame',
+  keepsOriginal: boolean,
 ): Promise<{ outcomes: FieldWrite[]; backup?: TrashEntry }> {
   const tmp = convertTmpPath(file, extname(file))
   tracking?.track(tmp)

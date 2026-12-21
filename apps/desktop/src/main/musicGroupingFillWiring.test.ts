@@ -11,6 +11,7 @@ vi.mock('electron-log/main', () => ({ default: { warn: vi.fn(), error: vi.fn(), 
 vi.mock('./settings', () => ({ getSettings: () => ({ traktorNmlPath: '' }) }))
 
 import type { MetaRead } from '../shared/types'
+import { rewriteTagFields } from './musicFieldWrite'
 import { createGroupingFill } from './musicGroupingFill'
 import {
   type GroupingFillEnv,
@@ -93,6 +94,14 @@ describe('the fill wired to the rest of Surco', () => {
     expect(e.fresh).toHaveBeenLastCalledWith(file)
     expect(e.forget).toHaveBeenCalledWith([file])
     expect(e.syncSmartLists).toHaveBeenCalledWith(undefined, [file])
+  })
+
+  it('leaves for a later round a file another tag rewrite is on', async () => {
+    const file = wavWithId3('busy.wav')
+    const comment = rewriteTagFields(file, [{ field: 'comment', from: '', to: '4 cues' }])
+    expect(groupingFillDeps(env(file)).busy(file)).toBe(true)
+    await comment
+    expect(groupingFillDeps(env(file)).busy(file)).toBe(false)
   })
 
   it('reads a file it cannot reach as unread, not as a file without a grouping', async () => {
