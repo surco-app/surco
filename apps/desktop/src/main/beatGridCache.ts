@@ -41,10 +41,15 @@ async function heardAgain<T extends { detector?: number }>(
 }
 
 // Files heard again for the grid engine this session, heard or not: a file that cannot be
-// heard, or a fit kept by another build, is not decoded on every press. A second ask, from
-// another editor on the same track, gets what that hearing gave instead of the fit without the
-// data, also when it read the fit kept before the hearing stored the data and ended after it.
+// heard, or a fit kept by another build, is not decoded on every press.
+const measuredForEngine = new Set<string>()
+
+// A second ask, from another editor on the same track, gets what that hearing gave instead of
+// the fit without the data, also when it read the fit kept before the hearing stored the data
+// and ended after it. The hearing is held while any ask of the file is under way, no longer:
+// a fit with its engine data is large, and the one kept on disk has the data by then.
 const hearingForEngine = new Map<string, Promise<BeatGridFit | null>>()
+const askingForEngine = new Map<string, number>()
 
 const withoutEngineData = ({ engineData: _, ...rest }: BeatGridFit): string => JSON.stringify(rest)
 
@@ -66,6 +71,21 @@ export async function cachedBeatGrid(
   file: string,
   priority: GridFitPriority = 'high',
 ): Promise<BeatGridFit | null> {
+  if (priority !== 'engine') return fitOf(file, priority)
+  askingForEngine.set(file, (askingForEngine.get(file) ?? 0) + 1)
+  try {
+    return await fitOf(file, priority)
+  } finally {
+    const left = (askingForEngine.get(file) ?? 1) - 1
+    if (left > 0) askingForEngine.set(file, left)
+    else {
+      askingForEngine.delete(file)
+      hearingForEngine.delete(file)
+    }
+  }
+}
+
+async function fitOf(file: string, priority: GridFitPriority): Promise<BeatGridFit | null> {
   const queue = priority === 'low' ? 'low' : 'high'
   const measure = () => shown(file, () => analysisLimiter.run(() => measureBeatGrid(file), queue))
   const kept = await cachedAnalysis<KeptFit | null>(BEAT_GRID_NAMESPACE, file, measure, () => true)
@@ -77,7 +97,8 @@ export async function cachedBeatGrid(
     const got = await hearing.catch(() => null)
     return got && withoutEngineData(got) === withoutEngineData(fit) ? got : fit
   }
-  if (stored?.reheard) return fit
+  if (measuredForEngine.has(file) || stored?.reheard) return fit
+  measuredForEngine.add(file)
   const heard = (async () => {
     const fresh = await measure().catch(() => null)
     if (fresh?.engineData === undefined) return fit

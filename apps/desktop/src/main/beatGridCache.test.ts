@@ -221,6 +221,19 @@ describe('a fit kept without its engine data, asked for it', () => {
     expect(measureBeatGrid).toHaveBeenCalledTimes(1)
   })
 
+  // A fit with its engine data is large; once every ask was served the memory lets it go, and a
+  // later ask gives what is kept on disk.
+  it('holds no heard fit in memory once every ask was served', async () => {
+    const file = track()
+    await storeAnalysis(BEAT_GRID_NAMESPACE, file, fit)
+    const heard = { ...fit, engineData: { lays: 1 } }
+    measureBeatGrid.mockReset().mockResolvedValue(heard)
+    expect(await cachedBeatGrid(file, 'engine')).toEqual(heard)
+    await storeAnalysis(BEAT_GRID_NAMESPACE, file, fit)
+    expect(await cachedBeatGrid(file, 'engine')).toEqual(fit)
+    expect(measureBeatGrid).toHaveBeenCalledTimes(1)
+  })
+
   it('is not heard again when the fit kept has its data already', async () => {
     const file = track()
     await storeAnalysis(BEAT_GRID_NAMESPACE, file, { ...fit, engineData: { lays: 0 } })
