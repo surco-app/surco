@@ -1,4 +1,4 @@
-import { mkdtemp } from 'node:fs/promises'
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -34,6 +34,44 @@ describe('createTagIndex', () => {
     stamps['/a'] = '2:1'
     await index.refresh(['/a', '/b'])
     expect(reads).toEqual(['/a', '/b', '/a'])
+  })
+
+  it('keeps only the fields a rule can read, so the index does not copy every comment', async () => {
+    const file = await fileIn()
+    const full = {
+      title: 'Aladino',
+      genre: 'Makina',
+      comment: 'a long comment',
+      isrc: 'ES1234',
+      custom: { vinyl: 'VG+' },
+    } as unknown as TrackMetadata
+    const index = createTagIndex(file, { stamp: async () => '1:1', read: async () => full })
+    await index.refresh(['/a'])
+    const kept = { title: 'Aladino', genre: 'Makina', custom: { vinyl: 'VG+' } }
+    expect(index.tagsOf('/a')).toEqual(kept)
+    expect(await readFile(file, 'utf8')).not.toContain('a long comment')
+  })
+
+  it('reads an index saved with every field, keeping its entries but not the fields', async () => {
+    const file = await fileIn()
+    await writeFile(
+      file,
+      JSON.stringify({
+        version: 1,
+        entries: { '/a': { stamp: '1:1', tags: { title: 'Aladino', comment: 'old' } } },
+      }),
+    )
+    const reads: string[] = []
+    const index = createTagIndex(file, {
+      stamp: async () => '1:1',
+      read: async (p) => {
+        reads.push(p)
+        return null
+      },
+    })
+    await index.refresh(['/a'])
+    expect(reads).toEqual([])
+    expect(index.tagsOf('/a')).toEqual({ title: 'Aladino' })
   })
 
   it('marks missing files unknown instead of empty, so a rule never matches invented tags', async () => {
