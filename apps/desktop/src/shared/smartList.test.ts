@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { matchesSmartList, type SmartListRules, type SmartRule, smartFields } from './smartList'
+import {
+  matchesSmartList,
+  type SmartListRules,
+  type SmartRule,
+  smartFieldClass,
+  smartFields,
+  smartOpsFor,
+} from './smartList'
 import type { TrackMetadata } from './types'
 
 const tags = (over: Partial<TrackMetadata> = {}): TrackMetadata =>
@@ -47,12 +54,25 @@ describe('matchesSmartList', () => {
     expect(one({ field: 'genre', op: 'has', value: 'Folk, World, & Country' }, folk)).toBe(true)
   })
 
-  it('never matches an empty rule value on has, is, contains or startsWith', () => {
-    const t = tags({ grouping: 'A / B', artist: 'X' })
-    expect(one({ field: 'grouping', op: 'has', value: '' }, t)).toBe(false)
-    expect(one({ field: 'artist', op: 'is', value: '' }, t)).toBe(false)
-    expect(one({ field: 'artist', op: 'contains', value: '' }, t)).toBe(false)
-    expect(one({ field: 'artist', op: 'startsWith', value: '' }, t)).toBe(false)
+  it('never matches an empty rule value on any op because the rule is incomplete', () => {
+    const t = tags({ grouping: 'A / B', artist: 'X', bpm: '120', key: '8A' })
+    const ops = [
+      ['grouping', 'has'],
+      ['grouping', 'hasNot'],
+      ['artist', 'is'],
+      ['artist', 'isNot'],
+      ['artist', 'contains'],
+      ['artist', 'notContains'],
+      ['artist', 'startsWith'],
+      ['bpm', 'eq'],
+      ['key', 'keyIs'],
+      ['key', 'keyIn'],
+    ] as const
+    for (const [field, op] of ops) expect(one({ field, op, value: '' }, t)).toBe(false)
+  })
+
+  it('never matches keyIs on an empty key', () => {
+    expect(one({ field: 'key', op: 'keyIs', value: 'Am' }, tags({ key: '' }))).toBe(false)
   })
 
   it('compares text without case', () => {
@@ -116,5 +136,31 @@ describe('smartFields', () => {
       'title',
       'grouping',
     ])
+  })
+})
+
+describe('smartFieldClass', () => {
+  it('classifies rating, energy, year, originalYear and bpm as numbers', () => {
+    for (const f of ['rating', 'energy', 'year', 'originalYear', 'bpm'])
+      expect(smartFieldClass(f)).toBe('number')
+  })
+
+  it('classifies grouping and genre as multi and key as key', () => {
+    expect(smartFieldClass('grouping')).toBe('multi')
+    expect(smartFieldClass('genre')).toBe('multi')
+    expect(smartFieldClass('key')).toBe('key')
+  })
+
+  it('falls back to text for custom field ids', () => {
+    expect(smartFieldClass('mood')).toBe('text')
+  })
+})
+
+describe('smartOpsFor', () => {
+  it('returns the ops of each class', () => {
+    expect(smartOpsFor('multi')).toEqual(['has', 'hasNot'])
+    expect(smartOpsFor('text')).toEqual(['is', 'isNot', 'contains', 'notContains', 'startsWith'])
+    expect(smartOpsFor('number')).toEqual(['eq', 'gt', 'lt', 'between'])
+    expect(smartOpsFor('key')).toEqual(['keyIs', 'keyIn'])
   })
 })

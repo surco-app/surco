@@ -93,7 +93,7 @@ function matchesMulti(rule: SmartRule, raw: string, separators: SmartSeparators)
     (isGenre ? separators.genre : separators.grouping) || DEFAULT_SEPARATOR,
   )
   const wanted = lower(rule.value)
-  const found = wanted !== '' && parts.some((p) => lower(p) === wanted)
+  const found = parts.some((p) => lower(p) === wanted)
   return rule.op === 'has' ? found : !found
 }
 
@@ -102,15 +102,15 @@ function matchesText(rule: SmartRule, raw: string): boolean {
   const wanted = lower(rule.value)
   switch (rule.op) {
     case 'is':
-      return wanted !== '' && have === wanted
+      return have === wanted
     case 'isNot':
       return have !== wanted
     case 'contains':
-      return wanted !== '' && have.includes(wanted)
+      return have.includes(wanted)
     case 'notContains':
       return !have.includes(wanted)
     case 'startsWith':
-      return wanted !== '' && have.startsWith(wanted)
+      return have.startsWith(wanted)
     default:
       return false
   }
@@ -147,6 +147,8 @@ function matchesKey(rule: SmartRule, raw: string): boolean {
 }
 
 function matchesRule(rule: SmartRule, tags: TrackMetadata, separators: SmartSeparators): boolean {
+  // An empty value is an incomplete rule, so it matches nothing, negative ops included.
+  if (rule.value.trim() === '') return false
   const raw = rawValue(rule.field, tags)
   switch (smartFieldClass(rule.field)) {
     case 'multi':
