@@ -373,10 +373,12 @@ const NOT_A_MENU = new Set([
 const OPENS_AT_ONCE = new Set([
   'components/CueDeck.tsx: cues-pad-colours',
   'components/CuesSection.tsx: cues-menu',
+  'components/MetaMoreMenu.tsx: meta-more-submenu',
   'components/SourceTree.tsx: source-tree-menu',
   'components/SourceTree.tsx: source-tree-take-to-programs',
   'components/TrackContextMenu.tsx: track-menu',
   'components/TrackContextMenu.tsx: track-menu-playlists',
+  'components/TrackContextMenu.tsx: track-menu-search-on-sites',
   'components/TrackContextMenu.tsx: track-menu-take-to-programs',
   'components/TrackContextMenu.tsx: testid',
   'components/TrackListHeader.tsx: list-column-order-menu',

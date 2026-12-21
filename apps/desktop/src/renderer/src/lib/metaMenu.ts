@@ -2,6 +2,7 @@ import type { TFunction } from 'i18next'
 import type { LucideIcon } from 'lucide-react'
 import type { MetaTextKey } from '../../../shared/types'
 import type { MetaMenuItem } from '../components/MetaMoreMenu'
+import { INLINE_WEB_SEARCHES, type WebSearchTarget, webSearchSite } from './webSearch'
 
 export type MoreItemsContext = {
   isMulti: boolean
@@ -12,6 +13,8 @@ export type MoreItemsContext = {
     Copy: LucideIcon
     Link: LucideIcon
     Globe: LucideIcon
+    Search: LucideIcon
+    ExternalLink: LucideIcon
     Braces: LucideIcon
     ClipboardCopy: LucideIcon
     ClipboardPaste: LucideIcon
@@ -20,7 +23,9 @@ export type MoreItemsContext = {
   onReveal: () => void
   onCopyFilename: () => void
   onCopyPath: () => void
-  onSearchWeb: () => void
+  searchTargets: WebSearchTarget[]
+  onSearchWeb: (target: WebSearchTarget) => void
+  onOpenDiscogs: (() => void) | undefined
   onApplyTitleFormat: (() => void) | undefined
   titleFormat: string
   onCopyMeta: () => void
@@ -41,7 +46,9 @@ export function moreItems({
   onReveal,
   onCopyFilename,
   onCopyPath,
+  searchTargets,
   onSearchWeb,
+  onOpenDiscogs,
   onApplyTitleFormat,
   titleFormat,
   onCopyMeta,
@@ -78,13 +85,7 @@ export function moreItems({
             Icon: icons.Link,
             onSelect: onCopyPath,
           },
-          {
-            id: 'search-web',
-            testid: 'search-web-btn',
-            label: tr('editor.searchWeb'),
-            Icon: icons.Globe,
-            onSelect: onSearchWeb,
-          },
+          ...webItems(tr, icons, searchTargets, onSearchWeb, onOpenDiscogs),
         ]),
     ...(onApplyTitleFormat && titleFormat.trim() !== ''
       ? [
@@ -132,4 +133,55 @@ export function moreItems({
         ]
       : []),
   ]
+}
+
+// The web group: the matched Discogs release first, since it needs no search, then the
+// searches, as rows of their own while they are few and folded into "Search on" past that.
+function webItems(
+  tr: TFunction,
+  icons: MoreItemsContext['icons'],
+  targets: WebSearchTarget[],
+  onSearchWeb: (target: WebSearchTarget) => void,
+  onOpenDiscogs: (() => void) | undefined,
+): MetaMenuItem[] {
+  const idOf = (target: WebSearchTarget): string =>
+    target === 'google' ? 'search-web' : `search-web-${target}`
+  const open: MetaMenuItem[] = onOpenDiscogs
+    ? [
+        {
+          id: 'open-discogs',
+          testid: 'open-discogs-btn',
+          label: tr('editor.openOnDiscogs'),
+          Icon: icons.ExternalLink,
+          onSelect: onOpenDiscogs,
+        },
+      ]
+    : []
+  const searches: MetaMenuItem[] =
+    targets.length <= INLINE_WEB_SEARCHES
+      ? targets.map((target) => ({
+          id: idOf(target),
+          testid: `${idOf(target)}-btn`,
+          label: tr('editor.searchWeb', { site: webSearchSite(tr, target) }),
+          Icon: target === 'google' ? icons.Globe : icons.Search,
+          onSelect: () => onSearchWeb(target),
+        }))
+      : [
+          {
+            id: 'search-on',
+            testid: 'search-on-btn',
+            label: tr('editor.searchOn'),
+            Icon: icons.Search,
+            children: targets.map((target, i) => ({
+              id: idOf(target),
+              testid: `${idOf(target)}-btn`,
+              label: webSearchSite(tr, target),
+              onSelect: () => onSearchWeb(target),
+              separatorBefore: i === 1,
+            })),
+          },
+        ]
+  return [...open, ...searches].map((item, i) =>
+    i === 0 ? { ...item, separatorBefore: true } : item,
+  )
 }

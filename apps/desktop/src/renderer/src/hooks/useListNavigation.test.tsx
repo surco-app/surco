@@ -32,8 +32,6 @@ function setup(selectedId: string | null, selectedMounted = true, mountAfterFram
       selectedIds: new Set(selectedId ? [selectedId] : []),
       setSelection,
       continuousPlayback: false,
-      playerVisible: false,
-      playerTrack: null,
       closePlayer: vi.fn(),
       replay: vi.fn(),
       rowEls,
@@ -141,8 +139,6 @@ describe('useListNavigation after a keyboard range', () => {
         selectsByTrack: () => selectsByTrack,
         setSelection,
         continuousPlayback: false,
-        playerVisible: false,
-        playerTrack: null,
         closePlayer: vi.fn(),
         replay: vi.fn(),
         rowEls,
@@ -222,8 +218,6 @@ describe('useListNavigation across renders', () => {
         selectedIds: new Set([selectedId]),
         setSelection: vi.fn(),
         continuousPlayback: false,
-        playerVisible: false,
-        playerTrack: null,
         closePlayer: vi.fn(),
         replay: vi.fn(),
         rowEls: { current: new Map<string, HTMLButtonElement>() },
@@ -268,8 +262,6 @@ describe('useListNavigation paging', () => {
         selectedIds: new Set(selectedId ? [selectedId] : []),
         setSelection,
         continuousPlayback: false,
-        playerVisible: false,
-        playerTrack: null,
         closePlayer: vi.fn(),
         replay: vi.fn(),
         rowEls,
@@ -342,8 +334,6 @@ describe('useListNavigation scrolling', () => {
         selectedIds: new Set([selectedId]),
         setSelection: vi.fn(),
         continuousPlayback: false,
-        playerVisible: false,
-        playerTrack: null,
         closePlayer: vi.fn(),
         replay: vi.fn(),
         rowEls,
@@ -386,6 +376,55 @@ describe('useListNavigation scrolling', () => {
   })
 })
 
+// The floating player covers the list's foot, and the list reserves that strip as its bottom
+// padding. A row stepped onto inside the strip sat under the card's fade, half hidden, with
+// its selection outline cut.
+describe('useListNavigation under the floating player', () => {
+  function playerSetup(nextTop: number) {
+    const rowEls = { current: new Map<string, HTMLButtonElement>() }
+    const place = (id: string, top: number) => {
+      const el = document.createElement('button')
+      el.getBoundingClientRect = () => new DOMRect(0, top, 300, 80)
+      document.body.append(el)
+      rowEls.current.set(id, el)
+    }
+    place('t0', nextTop - 82)
+    place('t1', nextTop)
+    const container = document.createElement('div')
+    container.style.paddingBottom = '192px'
+    container.getBoundingClientRect = () => new DOMRect(0, 0, 300, 600)
+    Object.defineProperty(container, 'clientHeight', { value: 600 })
+    container.scrollTo = vi.fn()
+    const { result } = renderHook(() =>
+      useListNavigation({
+        visibleKeys: keys,
+        selectedId: 't0',
+        selectedIds: new Set(['t0']),
+        setSelection: vi.fn(),
+        continuousPlayback: false,
+        closePlayer: vi.fn(),
+        replay: vi.fn(),
+        rowEls,
+        listScrollRef: { current: container },
+        qualityFilterRef: { current: null },
+      }),
+    )
+    return { result, container }
+  }
+
+  it('scrolls a row that would end inside the strip the player reserves', () => {
+    const { result, container } = playerSetup(340)
+    act(() => result.current.moveSelection(1))
+    expect(container.scrollTo).toHaveBeenCalled()
+  })
+
+  it('leaves the list still when the row ends above the reserved strip', () => {
+    const { result, container } = playerSetup(320)
+    act(() => result.current.moveSelection(1))
+    expect(container.scrollTo).not.toHaveBeenCalled()
+  })
+})
+
 describe('useListNavigation reveal on entering the player', () => {
   function farRowSetup() {
     const row = document.createElement('button')
@@ -402,8 +441,6 @@ describe('useListNavigation reveal on entering the player', () => {
         selectedIds: new Set(['t1']),
         setSelection: vi.fn(),
         continuousPlayback: false,
-        playerVisible: false,
-        playerTrack: null,
         closePlayer: vi.fn(),
         replay: vi.fn(),
         rowEls: { current: new Map([['t1', row]]) },
@@ -447,8 +484,6 @@ describe('useListNavigation over a playlist that holds a track twice', () => {
         selectedIds: new Set(selectedId ? [selectedId] : []),
         setSelection,
         continuousPlayback: over.continuousPlayback ?? false,
-        playerVisible: false,
-        playerTrack: null,
         closePlayer,
         replay,
         rowEls,
@@ -506,8 +541,6 @@ describe('useListNavigation over a playlist that holds a track twice', () => {
         selectedIds: new Set(['a~1']),
         setSelection,
         continuousPlayback: false,
-        playerVisible: false,
-        playerTrack: null,
         closePlayer: vi.fn(),
         replay: vi.fn(),
         rowEls,

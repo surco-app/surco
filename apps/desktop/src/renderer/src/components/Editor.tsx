@@ -6,6 +6,7 @@ import {
   ClipboardPaste,
   Copy,
   Eraser,
+  ExternalLink,
   Folder,
   Globe,
   Link,
@@ -192,6 +193,7 @@ import { supersededFile } from '../lib/supersededFile'
 import { proposeAlbumClean } from '../lib/textClean'
 import type { AutoMarkKind } from '../lib/triage'
 import { fileHoldsTrack } from '../lib/upToDate'
+import { discogsReleasePage, type WebSearchTarget, webSearchTargets } from '../lib/webSearch'
 import type { FieldCleanup, TrackItem } from '../types'
 import { ConvertFooter } from './ConvertFooter'
 import { CopyComparison } from './CopyComparison'
@@ -386,9 +388,12 @@ interface Props {
   // into a search box. App owns the pattern and clipboard, so the editor just signals intent.
   onCopyFilename: () => void
   onCopyPath: (track: TrackItem) => void
-  // Opens a Google search for the same name in the default browser — the one-click twin of
-  // copy-then-paste. App owns the pattern and the hand-off, so the editor just signals intent.
-  onSearchWeb: () => void
+  // Opens a search for the same name on Google or one of the enabled sources, in the default
+  // browser: the one-click twin of copy-then-paste. App owns the pattern and the hand-off, so
+  // the editor just signals intent.
+  onSearchWeb: (target: WebSearchTarget) => void
+  // Opens the Discogs release the track was matched against.
+  onOpenDiscogs: () => void
   onCopyMeta: () => void
   onPasteMeta: () => void
   // The title of the track whose tags sit in App's clipboard: null while nothing is copied.
@@ -561,6 +566,7 @@ export const Editor = memo(function Editor({
   onCopyFilename,
   onCopyPath,
   onSearchWeb,
+  onOpenDiscogs,
   onCopyMeta,
   onPasteMeta,
   copiedMetaTitle,
@@ -2049,11 +2055,24 @@ export const Editor = memo(function Editor({
     isMulti,
     tr,
     revealKey: revealCommandKey(),
-    icons: { Folder, Copy, Link, Globe, Braces, ClipboardCopy, ClipboardPaste, Undo2 },
+    icons: {
+      Folder,
+      Copy,
+      Link,
+      Globe,
+      Search,
+      ExternalLink,
+      Braces,
+      ClipboardCopy,
+      ClipboardPaste,
+      Undo2,
+    },
     onReveal: () => window.api.reveal(item.inputPath),
     onCopyFilename,
     onCopyPath: () => onCopyPath(item),
+    searchTargets: webSearchTargets(searchProviders, beatportConnected),
     onSearchWeb,
+    onOpenDiscogs: discogsReleasePage(item.meta) ? onOpenDiscogs : undefined,
     onApplyTitleFormat,
     titleFormat,
     onCopyMeta,
