@@ -1,0 +1,235 @@
+{
+  "settings": {
+    "cueFlows": {
+      "flows": "Flux",
+      "newFlow": "Nouveau flux",
+      "newFromLearned": "À partir de ta façon de marquer",
+      "newFromTrack": "À partir de « {{track}} »",
+      "newFlowName": "Flux {{n}}",
+      "addFlow": "Ajouter un flux",
+      "rename": "Renommer",
+      "moreActions": "Plus d’actions pour le flux",
+      "name": "Nom",
+      "use": "Définir par défaut",
+      "inUse": "Par défaut",
+      "delete": "Supprimer le flux",
+      "copyLink": "Copier le lien",
+      "exportFile": "Exporter le fichier…",
+      "exportFailed": "Impossible d’enregistrer le fichier du flux. {{reason}}",
+      "importFile": "Importer un fichier…",
+      "linkCopied": "Lien copié",
+      "notAFlow": "Ce n’est pas un flux Surco.",
+      "newerFlow": "Ce flux vient d’une version plus récente de Surco. Mets Surco à jour pour l’ouvrir.",
+      "restore": "Rétablir",
+      "rules": "Règles",
+      "addRule": "Ajouter une règle",
+      "removeRule": "Retirer la règle",
+      "moveRule": "Déplacer la règle {{n}}",
+      "moveRuleHint": "Fais glisser pour changer l’ordre",
+      "noRules": "Aucune règle. Le flux ne met qu’un CALL là où tu marques.",
+      "preview": "Aperçu",
+      "exampleTrack": "Morceau d’exemple",
+      "searchCollection": "Rechercher dans ta collection {{program}}",
+      "previewProgram": "Logiciel",
+      "noTrackFound": "Aucun morceau avec ce nom",
+      "loadingTracks": "Lecture de ta collection…",
+      "noMark": "{{label}} n’a encore aucune marque, l’aperçu utilise donc le morceau d’exemple",
+      "findingPoints": "Recherche des points du morceau…",
+      "autoPoint": "Point trouvé par Marquage auto",
+      "compareSame": "Les mêmes hot cues que ce morceau a déjà",
+      "diffNew_one": "{{count}} nouveau",
+      "diffNew_other": "{{count}} nouveaux",
+      "diffGone_one": "{{count}} retiré",
+      "diffGone_other": "{{count}} retirés",
+      "diffBoth": "{{added}} et {{gone}}",
+      "diffGoneNow_one": "{{count}} que le flux retirerait",
+      "diffGoneNow_other": "{{count}} que le flux retirerait",
+      "diffNewHint": "Nouveau avec ce flux. Le morceau ne l’a pas",
+      "diffGoneHint": "Le morceau a le {{letter}} et le flux ne le placerait pas",
+      "previewMode": {
+        "label": "Ce qui est dessiné",
+        "flow": "Avec le flux",
+        "now": "Maintenant"
+      },
+      "leftOut": {
+        "back_one": "Règle {{rule}}, {{count}} mesure en arrière",
+        "back_other": "Règle {{rule}}, {{count}} mesures en arrière",
+        "forward_one": "Règle {{rule}}, {{count}} mesure en avant",
+        "forward_other": "Règle {{rule}}, {{count}} mesures en avant",
+        "reason": {
+          "strong": "Dans un refrain",
+          "point": "Au-delà d’une autre marque",
+          "start": "Avant le début du morceau",
+          "end": "Après la fin du morceau",
+          "section": "Hors de cette section",
+          "near": "Un autre cue trop près"
+        }
+      },
+      "tooMany": "Ce flux demande {{count}} hot cues et rekordbox en accepte 8",
+      "block": {
+        "from": "Depuis",
+        "direction": "Sens",
+        "bars": "Distance",
+        "repeat": "Répéter",
+        "when": "Condition",
+        "gap": "Mesures devant",
+        "place": "Placer",
+        "colorMode": "Couleur",
+        "color": "Couleur {{n}}"
+      },
+      "from": {
+        "drop": "Depuis là où tu marques",
+        "first-beat": "Depuis le premier temps du morceau",
+        "last-beat": "Depuis le dernier temps du morceau",
+        "intro": "Depuis chaque intro",
+        "up": "Depuis chaque montée",
+        "down": "Depuis chaque descente",
+        "chorus": "Depuis chaque refrain",
+        "outro": "Depuis chaque outro"
+      },
+      "direction": {
+        "back": "en arrière",
+        "forward": "en avant"
+      },
+      "bars_one": "{{count}} mesure",
+      "bars_other": "{{count}} mesures",
+      "barsZero": "sur le même temps",
+      "repeat_one": "une fois",
+      "repeat_other": "{{count}} fois",
+      "repeatEdge": "jusqu’au bord",
+      "when": {
+        "always": "toujours",
+        "fits": "si ça rentre",
+        "previous": "jusqu’à la marque précédente",
+        "room": "si aucun autre cue n’arrive juste après",
+        "clear": "si aucun autre cue ne tombe sur cette mesure",
+        "first": "s’il n’y en a pas avant là où tu marques"
+      },
+      "whenHint": {
+        "always": "Chaque répétition, même par-dessus une autre marque",
+        "fits": "S’arrête à la marque précédente et aux refrains que rekordbox repère. Sur les marques que tu poses à la main, seulement à la marque précédente",
+        "previous": "Traverse les refrains de rekordbox sans marque et s’arrête à la marque précédente ou au refrain où elle se trouve. Sur les marques que tu poses à la main, seulement à la marque précédente",
+        "room": "Le laisse de côté si une règle plus haut pose un cue dans les mesures que tu choisis",
+        "clear": "Le laisse de côté si une règle plus haut pose un cue à moins d’une mesure",
+        "first": "Seulement avant la première marque, si aucune règle plus haut n’y pose de cue"
+      },
+      "whenEach": {
+        "fits": "si ça rentre",
+        "before_one": "sans autre cue {{bars}} mesure avant",
+        "before_other": "sans autre cue dans les {{bars}} mesures précédentes",
+        "after_one": "sans autre cue {{bars}} mesure après",
+        "after_other": "sans autre cue dans les {{bars}} mesures suivantes",
+        "beforeAny": "sans autre cue dans les mesures précédentes",
+        "afterAny": "sans autre cue dans les mesures suivantes",
+        "beforeShort": "sans cue avant",
+        "afterShort": "sans cue après",
+        "in": "dans {{sections}}",
+        "only": "Seulement dans",
+        "lineAll": "Seulement {{conditions}}."
+      },
+      "section": {
+        "intro": "intro",
+        "up": "montée",
+        "down": "descente",
+        "chorus": "refrain",
+        "outro": "outro"
+      },
+      "inSection": {
+        "intro": "une intro",
+        "up": "une montée",
+        "down": "une descente",
+        "chorus": "un refrain",
+        "outro": "un outro"
+      },
+      "whenEachLead": ". ",
+      "place": {
+        "hot": "hot cue",
+        "call": "CALL",
+        "both": "hot cue + CALL"
+      },
+      "colorMode": {
+        "fixed": "une couleur",
+        "each": "une couleur par répétition"
+      },
+      "learnedName": "Appris de ma collection",
+      "fromTrackName": "Comme « {{track}} »",
+      "learnFailed": "Impossible de lire la collection rekordbox",
+      "sentence": {
+        "every": "toutes les",
+        "put": "placer",
+        "roomLead": "si aucun autre cue n’arrive dans les",
+        "roomBars_one": "{{count}} mesure",
+        "roomBars_other": "{{count}} mesures",
+        "roomAfter": ""
+      },
+      "manual": {
+        "title": "Éditeur manuel",
+        "jump": "Saut des flèches ← →",
+        "unit": "En mesures",
+        "quantize": "Quantifier",
+        "gridTolerance": "Tolérance de la grille",
+        "gridToleranceUnit": "Pour le filtre Cues hors de la grille"
+      },
+      "lettersByTime": "Lettres dans l’ordre du morceau",
+      "autoMarkNew": "Marquer les nouveaux morceaux avec mon flux",
+      "autoMarkNewHint": "Après l’enregistrement d’un nouveau morceau, Surco y place ton flux et le range dans À vérifier.",
+      "toReviewShown": "Afficher À vérifier",
+      "toReviewShownHint": "Ici arrivent les morceaux que Surco a convertis ou remplacés et ceux qu’il a marqués avec ton flux, pour que tu vérifies leurs cues. Si tu la masques, Surco les garde.",
+      "lettersByTimeHint": "A est toujours le premier cue du morceau. Désactive-le si chaque lettre est un pad fixe pour toi.",
+      "autoMarkOnOpen": "Suggérer des marques à l’ouverture d’un morceau sans cues",
+      "phrases": {
+        "title": "Phrases",
+        "show": "Afficher sous les cues",
+        "auto": "Mettre dans le commentaire à l’enregistrement des cues",
+        "autoHint": "Chaque fois que tu enregistres les cues, le décompte se place devant ce que tu as écrit dans le commentaire."
+      },
+      "markPoint": "Mettre un CALL là où tu marques",
+      "targets": {
+        "title": "Appliquer aussi les flux dans",
+        "hint": "Le logiciel dans lequel tu marques reçoit toujours les cues. Surco cherche le même morceau dans les autres par son fichier et y place le flux avec la grille et les cues qu’il a déjà. Les cues placés à la main restent dans le logiciel où tu les places.",
+        "gets": {
+          "rekordbox": "Hot cues et CALL",
+          "traktor": "Hot cues seulement, en bleu, de A à G",
+          "engine": "Hot cues seulement",
+          "serato": "Hot cues seulement, de A à H",
+          "virtualdj": "Hot cues seulement, de A à H"
+        },
+        "caveat": {
+          "traktor": "Traktor lit sa collection au démarrage, donc Surco te demandera de le fermer à l’enregistrement",
+          "serato": "Si Serato est ouvert, Surco les enregistre quand tu le fermes",
+          "virtualdj": "Si VirtualDJ est ouvert, Surco les enregistre quand tu le fermes"
+        }
+      }
+    }
+  },
+  "cueFlows": {
+    "unnamed": "Flux sans nom",
+    "builtIn": {
+      "mix-in": "Mix in 64",
+      "mix-in-32": "Mix in 32",
+      "mix-in-3x64": "Mix in 64 ×3",
+      "mine": "Mon flux",
+      "one-at-32": "Un cue à 32",
+      "calls-only": "CALL seulement",
+      "solo-drops": "Drops seulement",
+      "frases-rekordbox": "Phrases de rekordbox",
+      "despues-del-drop": "Après le drop",
+      "entrada-y-drop": "Entrée et drop",
+      "entrada-y-salida": "Entrée et sortie"
+    },
+    "description": {
+      "solo-drops": "Un CALL sur chaque drop",
+      "frases-rekordbox": "Un CALL sur chaque drop et un hot cue là où l’outro commence",
+      "mix-in-32": "Hot cue 8 mesures avant",
+      "mix-in": "Hot cue 16 mesures avant",
+      "despues-del-drop": "Hot cue 16 mesures après",
+      "entrada-y-drop": "Début et 16 mesures avant",
+      "entrada-y-salida": "Début, avant le drop et là où l’outro commence",
+      "mix-in-3x64": "16, 32 et 48 mesures avant"
+    },
+    "tag": {
+      "rekordbox": "rekordbox",
+      "rekordboxHint": "Les marques sur les phrases, comme celle de l’outro, ont besoin de l’analyse des phrases de rekordbox"
+    }
+  }
+}

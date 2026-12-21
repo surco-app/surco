@@ -1,0 +1,235 @@
+{
+  "settings": {
+    "cueFlows": {
+      "flows": "Fluxos",
+      "newFlow": "Flux nou",
+      "newFromLearned": "A partir de com marques",
+      "newFromTrack": "A partir de «{{track}}»",
+      "newFlowName": "Flux {{n}}",
+      "addFlow": "Afegir un flux",
+      "rename": "Canviar el nom",
+      "moreActions": "Més accions del flux",
+      "name": "Nom",
+      "use": "Posar per defecte",
+      "inUse": "Per defecte",
+      "delete": "Esborrar el flux",
+      "copyLink": "Copiar l'enllaç",
+      "exportFile": "Exportar el fitxer…",
+      "exportFailed": "No s'ha pogut desar el fitxer del flux. {{reason}}",
+      "importFile": "Importar un fitxer…",
+      "linkCopied": "Enllaç copiat",
+      "notAFlow": "Això no és un flux de Surco.",
+      "newerFlow": "Aquest flux és d'una versió més nova de Surco. Actualitza Surco per obrir-lo.",
+      "restore": "Restablir",
+      "rules": "Regles",
+      "addRule": "Afegir una regla",
+      "removeRule": "Treure la regla",
+      "moveRule": "Moure la regla {{n}}",
+      "moveRuleHint": "Arrossega per canviar l'ordre",
+      "noRules": "Sense regles. El flux només posa un CALL on marques.",
+      "preview": "Previsualització",
+      "exampleTrack": "Pista d'exemple",
+      "searchCollection": "Cerca a la teva col·lecció de {{program}}",
+      "previewProgram": "Programa",
+      "noTrackFound": "Cap pista amb aquest nom",
+      "loadingTracks": "Llegint la teva col·lecció…",
+      "noMark": "{{label}} encara no té cap marca, així que la previsualització fa servir la pista d'exemple",
+      "findingPoints": "Buscant els punts de la pista…",
+      "autoPoint": "Punt que troba Marcar automàticament",
+      "compareSame": "Els mateixos hot cues que té ara aquesta pista",
+      "diffNew_one": "{{count}} nou",
+      "diffNew_other": "{{count}} nous",
+      "diffGone_one": "{{count}} que es treu",
+      "diffGone_other": "{{count}} que es treuen",
+      "diffBoth": "{{added}} i {{gone}}",
+      "diffGoneNow_one": "{{count}} que el flux trauria",
+      "diffGoneNow_other": "{{count}} que el flux trauria",
+      "diffNewHint": "Nou amb aquest flux. La pista no el té",
+      "diffGoneHint": "La pista té el {{letter}} i el flux no el posaria",
+      "previewMode": {
+        "label": "Què es dibuixa",
+        "flow": "Amb el flux",
+        "now": "Ara"
+      },
+      "leftOut": {
+        "back_one": "Regla {{rule}}, {{count}} compàs enrere",
+        "back_other": "Regla {{rule}}, {{count}} compassos enrere",
+        "forward_one": "Regla {{rule}}, {{count}} compàs endavant",
+        "forward_other": "Regla {{rule}}, {{count}} compassos endavant",
+        "reason": {
+          "strong": "Dins d'una tornada",
+          "point": "Passa d'una altra marca",
+          "start": "Abans que comenci la pista",
+          "end": "Després que acabi la pista",
+          "section": "Fora d'aquesta secció",
+          "near": "Un altre cue massa a prop"
+        }
+      },
+      "tooMany": "Aquest flux demana {{count}} hot cues i rekordbox n'admet 8",
+      "block": {
+        "from": "Des de",
+        "direction": "Sentit",
+        "bars": "Distància",
+        "repeat": "Repetir",
+        "when": "Condició",
+        "gap": "Compassos per davant",
+        "place": "Posar",
+        "colorMode": "Color",
+        "color": "Color {{n}}"
+      },
+      "from": {
+        "drop": "Des d'on marques",
+        "first-beat": "Des del primer cop de la pista",
+        "last-beat": "Des de l'últim cop de la pista",
+        "intro": "Des de cada intro",
+        "up": "Des de cada pujada",
+        "down": "Des de cada baixada",
+        "chorus": "Des de cada tornada",
+        "outro": "Des de cada outro"
+      },
+      "direction": {
+        "back": "cap enrere",
+        "forward": "cap endavant"
+      },
+      "bars_one": "{{count}} compàs",
+      "bars_other": "{{count}} compassos",
+      "barsZero": "al mateix cop",
+      "repeat_one": "1 vegada",
+      "repeat_other": "{{count}} vegades",
+      "repeatEdge": "fins a la vora",
+      "when": {
+        "always": "sempre",
+        "fits": "si hi cap",
+        "previous": "fins a la marca anterior",
+        "room": "si no ve un altre cue just després",
+        "clear": "si no hi ha cap altre cue en aquest compàs",
+        "first": "si no n'hi ha cap altre abans d'on marques"
+      },
+      "whenHint": {
+        "always": "Cada repetició, encara que passi per sobre d'una altra marca",
+        "fits": "S'atura a la marca anterior i a les tornades que marca rekordbox. A les marques que poses a mà, només a la marca anterior",
+        "previous": "Travessa les tornades de rekordbox sense marca i s'atura a la marca anterior o a la tornada on és. A les marques que poses a mà, només a la marca anterior",
+        "room": "El deixa fora si una regla de dalt posa un cue en els compassos que triïs",
+        "clear": "El deixa fora si una regla de dalt posa un cue a menys d'un compàs",
+        "first": "Només abans de la primera marca, si cap regla de dalt no hi posa un cue"
+      },
+      "whenEach": {
+        "fits": "si hi cap",
+        "before_one": "sense cap altre cue {{bars}} compàs abans",
+        "before_other": "sense cap altre cue en els {{bars}} compassos anteriors",
+        "after_one": "sense cap altre cue {{bars}} compàs després",
+        "after_other": "sense cap altre cue en els {{bars}} compassos següents",
+        "beforeAny": "sense cap altre cue en els compassos anteriors",
+        "afterAny": "sense cap altre cue en els compassos següents",
+        "beforeShort": "sense cue abans",
+        "afterShort": "sense cue després",
+        "in": "en {{sections}}",
+        "only": "Només en",
+        "lineAll": "Només {{conditions}}."
+      },
+      "section": {
+        "intro": "intro",
+        "up": "pujada",
+        "down": "baixada",
+        "chorus": "tornada",
+        "outro": "outro"
+      },
+      "inSection": {
+        "intro": "una intro",
+        "up": "una pujada",
+        "down": "una baixada",
+        "chorus": "una tornada",
+        "outro": "un outro"
+      },
+      "whenEachLead": ". ",
+      "place": {
+        "hot": "hot cue",
+        "call": "CALL",
+        "both": "hot cue + CALL"
+      },
+      "colorMode": {
+        "fixed": "un color",
+        "each": "un color per repetició"
+      },
+      "learnedName": "Après de la meva col·lecció",
+      "fromTrackName": "Com «{{track}}»",
+      "learnFailed": "No s'ha pogut llegir la col·lecció de rekordbox",
+      "sentence": {
+        "every": "cada",
+        "put": "posa",
+        "roomLead": "si no ve un altre cue en els següents",
+        "roomBars_one": "{{count}} compàs",
+        "roomBars_other": "{{count}} compassos",
+        "roomAfter": ""
+      },
+      "manual": {
+        "title": "Editor manual",
+        "jump": "Salt de les fletxes ← →",
+        "unit": "En compassos",
+        "quantize": "Quantitzar",
+        "gridTolerance": "Tolerància de la graella",
+        "gridToleranceUnit": "Per al filtre Cues fora de la graella"
+      },
+      "lettersByTime": "Lletres en l'ordre de la pista",
+      "autoMarkNew": "Marca les pistes noves amb el meu flux",
+      "autoMarkNewHint": "En desar una pista nova, Surco hi posa el teu flux i la deixa a Per revisar.",
+      "toReviewShown": "Mostra Per revisar",
+      "toReviewShownHint": "Aquí van les pistes que Surco ha convertit o substituït i les que ha marcat amb el teu flux, perquè comprovis els cues. Si l’amagues, Surco les continua guardant.",
+      "lettersByTimeHint": "L'A sempre és el primer cue de la pista. Apaga-ho si per a tu cada lletra és un pad fix.",
+      "autoMarkOnOpen": "Suggerir marques en obrir una pista sense cues",
+      "phrases": {
+        "title": "Frases",
+        "show": "Mostrar sota els cues",
+        "auto": "Posar al comentari en desar els cues",
+        "autoHint": "Cada vegada que deses els cues, el recompte va davant del que tinguis escrit al comentari."
+      },
+      "markPoint": "Posar un CALL on marques",
+      "targets": {
+        "title": "Aplicar els fluxos també a",
+        "hint": "El programa des del qual marques sempre rep els cues. Surco cerca la mateixa pista als altres pel seu fitxer i hi posa el flux amb la graella i els cues que ja té allà. Els cues que poses a mà es queden al programa on els marques.",
+        "gets": {
+          "rekordbox": "Hot cues i CALL",
+          "traktor": "Només hot cues, en blau, de l'A a la G",
+          "engine": "Només hot cues",
+          "serato": "Només hot cues, de l'A a l'H",
+          "virtualdj": "Només hot cues, de l'A a l'H"
+        },
+        "caveat": {
+          "traktor": "Traktor llegeix la seva col·lecció en arrencar, així que en desar Surco et demanarà que el tanquis",
+          "serato": "Si Serato és obert, Surco els desa quan el tanques",
+          "virtualdj": "Si VirtualDJ és obert, Surco els desa quan el tanques"
+        }
+      }
+    }
+  },
+  "cueFlows": {
+    "unnamed": "Flux sense nom",
+    "builtIn": {
+      "mix-in": "Mix in 64",
+      "mix-in-32": "Mix in 32",
+      "mix-in-3x64": "Mix in 64 ×3",
+      "mine": "El meu flux",
+      "one-at-32": "Un cue a 32",
+      "calls-only": "Només CALL",
+      "solo-drops": "Només drops",
+      "frases-rekordbox": "Frases de rekordbox",
+      "despues-del-drop": "Després del drop",
+      "entrada-y-drop": "Entrada i drop",
+      "entrada-y-salida": "Entrada i sortida"
+    },
+    "description": {
+      "solo-drops": "Un CALL a cada drop",
+      "frases-rekordbox": "Un CALL a cada drop i un hot cue on comença l'outro",
+      "mix-in-32": "Hot cue 8 compassos abans",
+      "mix-in": "Hot cue 16 compassos abans",
+      "despues-del-drop": "Hot cue 16 compassos després",
+      "entrada-y-drop": "Inici i 16 compassos abans",
+      "entrada-y-salida": "Inici, abans del drop i on comença l'outro",
+      "mix-in-3x64": "16, 32 i 48 compassos abans"
+    },
+    "tag": {
+      "rekordbox": "rekordbox",
+      "rekordboxHint": "Les marques de les frases, com la de l'outro, necessiten l'anàlisi de frases de rekordbox"
+    }
+  }
+}
