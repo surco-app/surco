@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -20,7 +20,7 @@ vi.mock('./settings', () => ({ getSettings: () => ({ traktorNmlPath: '' }) }))
 vi.mock('./rekordboxProcess', () => ({ isRekordboxRunning: vi.fn(async () => false) }))
 vi.mock('./traktorProcess', () => ({ isTraktorRunning: vi.fn(async () => false) }))
 
-import type { DjMainTable, DjReadMain } from '../shared/djApi'
+import type { DjEditMain, DjMainTable, DjReadMain } from '../shared/djApi'
 import type { SourceNode } from '../shared/types'
 import { readMeta } from './ffmpeg'
 import { writeRekordboxPlaylistFixture } from './rekordboxPlaylistsFixture'
@@ -63,6 +63,27 @@ function setGrouping(path: string, grouping: string): void {
   } finally {
     file.dispose()
   }
+  // The index notices a change by mtime and size; a retag can keep the size and land in the
+  // same mtime tick, so the mtime is pushed past the old one as a real save would.
+  const later = new Date(statSync(path).mtimeMs + 1000)
+  utimesSync(path, later, later)
+}
+
+// Every path the sync asks a program to put in a playlist, so the test sees what the sync sends
+// and not only what the writer, which also skips paths outside its collection, lets through.
+function askedPaths(edit: DjEditMain): { edit: DjEditMain; asked: string[] } {
+  const asked: string[] = []
+  return {
+    asked,
+    edit: {
+      ...edit,
+      save: (change, label) => {
+        if (change.kind === 'add' || change.kind === 'create')
+          asked.push(...(change.tracks ?? []).flatMap((t) => t.paths))
+        return edit.save(change, label)
+      },
+    },
+  }
 }
 
 function traktorEntry(path: string): string {
@@ -94,7 +115,8 @@ function writeRekordboxFixture(): void {
   })
 }
 
-// Kept in memory, with the options each program's queue has in production.
+// The queue file lives in memory, since the test is about the edits it applies, not what it
+// keeps across a restart; ordered and addsTracks are as in production.
 function memoryQueue(
   collection: string,
   own: Pick<Parameters<typeof createRekordboxQueue>[0], 'applyBatch' | 'ordered' | 'addsTracks'>,
@@ -178,22 +200,21 @@ describe('smart lists on real rekordbox and Traktor collections', () => {
       ),
       traktor: traktorRead(() => traktorNml, { bootVolume: () => BOOT }),
     }
-    const table = {
-      rekordbox: {
-        read: reads.rekordbox,
-        edit: rekordboxEdit(() => rekordboxDb, {
-          isRunning: async () => false,
-          queue: rekordboxQueue,
-        }),
-      },
-      traktor: {
-        read: reads.traktor,
-        edit: traktorEdit({
+    const edits = {
+      rekordbox: askedPaths(
+        rekordboxEdit(() => rekordboxDb, { isRunning: async () => false, queue: rekordboxQueue }),
+      ),
+      traktor: askedPaths(
+        traktorEdit({
           collection: () => traktorNml,
           queue: traktorQueue,
           isRunning: async () => false,
         }),
-      },
+      ),
+    }
+    const table = {
+      rekordbox: { read: reads.rekordbox, edit: edits.rekordbox.edit },
+      traktor: { read: reads.traktor, edit: edits.traktor.edit },
     } as Partial<DjMainTable> as DjMainTable
     const store = createSmartListStore(join(dir, 'smart-lists.json'))
     const index = createTagIndex(join(dir, 'tag-index.json'), {
@@ -246,8 +267,8 @@ describe('smart lists on real rekordbox and Traktor collections', () => {
     )
     expect(await tracksIn(reads.traktor, 'Bases')).toEqual(pathsOf('both', 'melody', 'onlyTraktor'))
 
-    // Each program's writer also skips a path it does not hold, so this is the guarantee the
-    // DJ sees whichever side would let one through: neither collection gained a track.
+    expect(edits.rekordbox.asked.filter((p) => !pathsOf(...IN_REKORDBOX).includes(p))).toEqual([])
+    expect(edits.traktor.asked.filter((p) => !pathsOf(...IN_TRAKTOR).includes(p))).toEqual([])
     const held = async (read: DjReadMain): Promise<string[]> =>
       ((await read.collection?.()) ?? []).flatMap((t) => (t.path ? [t.path] : [])).sort()
     expect(await held(reads.rekordbox)).toEqual(pathsOf(...IN_REKORDBOX))
