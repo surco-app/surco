@@ -421,10 +421,22 @@ describe('createSmartSync', () => {
   })
 
   it('marks the list dropped when its playlist was deleted in the program, so Surco does not recreate it', async () => {
-    const { store, sync } = await setup(['rekordbox'])
+    const { fakes, store, sync } = await setup(['rekordbox'])
+    fakes.rekordbox.tree.push({ id: 'mine', name: 'Mine', kind: 'playlist' })
     store.setLink('house', 'rekordbox', { playlistId: 'gone' })
     await sync.run()
     expect(store.get('house')?.links.rekordbox).toEqual({ dropped: true })
+  })
+
+  it('leaves a program whose library is not there, so an unplugged drive does not drop or recreate the list', async () => {
+    const { fakes, store, sync } = await setup(['engine', 'virtualdj'])
+    fakes.engine.program.read.available = () => false
+    store.setLink('house', 'engine', { playlistId: '5' })
+    await sync.run()
+    expect(store.get('house')?.links.engine).toEqual({ playlistId: '5' })
+    expect(fakes.engine.saves).toEqual([])
+    expect(fakes.engine.collectionCalls).toBe(0)
+    expect(store.get('house')?.links.virtualdj).toEqual({ playlistId: 'virtualdj-1' })
   })
 
   it('syncs only the lists asked for', async () => {

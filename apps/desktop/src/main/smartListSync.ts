@@ -104,7 +104,10 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     return tracks.flatMap((t) => (t.path === null ? [] : [t.path]))
   }
 
+  // An unplugged drive or a missing database reads as an empty library, every playlist of the
+  // lists seemingly deleted by the DJ.
   const viewOf = async (program: DjProgram): Promise<ProgramView | null> => {
+    if (!(await table[program].read.available())) return null
     const collection = await collectionOf(program)
     if (collection === null) return null
     await index.refresh(collection)

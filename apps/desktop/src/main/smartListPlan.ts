@@ -31,6 +31,9 @@ function findNode(nodes: SourceNode[], id: string): SourceNode | null {
   return null
 }
 
+const hasPlaylist = (nodes: SourceNode[]): boolean =>
+  nodes.some((node) => node.kind === 'playlist' || hasPlaylist(node.children ?? []))
+
 function findFolder(nodes: SourceNode[], name: string): SourceNode | null {
   for (const node of nodes) {
     if (node.kind === 'folder' && node.name.toLowerCase() === name.toLowerCase()) return node
@@ -79,7 +82,9 @@ export function planSmartList(input: PlanInput): SmartPlan {
   if ('dropped' in link) return { kind: 'edits', edits: [] }
 
   const node = findNode(tree, link.playlistId)
-  if (!node) return { kind: 'drop' }
+  // Engine DJ and VirtualDJ read a library that is not there as one without playlists; only a
+  // tree that still holds some can tell that the DJ deleted this one.
+  if (!node) return hasPlaylist(tree) ? { kind: 'drop' } : { kind: 'wait' }
 
   if (entries === null) return { kind: 'wait' }
 

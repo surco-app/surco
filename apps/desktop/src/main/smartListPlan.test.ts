@@ -207,7 +207,16 @@ describe('planSmartList', () => {
   })
 
   it('drops a playlist deleted in the program', () => {
-    expect(planSmartList(input({ tree: [] }))).toEqual({ kind: 'drop' })
+    expect(planSmartList(input({ tree: [{ id: 'p9', name: 'Mine', kind: 'playlist' }] }))).toEqual({
+      kind: 'drop',
+    })
+  })
+
+  it('waits when the program shows no playlist at all, as an unplugged library reads', () => {
+    expect(planSmartList(input({ tree: [] }))).toEqual({ kind: 'wait' })
+    expect(
+      planSmartList(input({ tree: [{ id: 'f', name: 'Sets', kind: 'folder', children: [] }] })),
+    ).toEqual({ kind: 'wait' })
   })
 
   it('leaves a dropped program alone', () => {
