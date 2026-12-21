@@ -13,15 +13,16 @@ import {
   type FlowRepeat,
   fitWhenEach,
   formatRepeatWhen,
-  MAX_RULE_REPEAT,
   NEAR_BARS,
   type RepeatWhen,
   ROOM_GAP,
   RULE_BARS,
   repeatWhenOf,
+  slotCount,
   withOptInsThatFit,
   withRepeatWhen,
 } from '../../../shared/cueFlows'
+import { repeatConditions } from '../../../shared/cueRuleSentence'
 import { hotCueColor } from '../../../shared/rekordboxCueColors'
 import { useKeyedChange } from '../hooks/useKeyedChange'
 import { FLOAT_SURFACE, MENU_SURFACE } from '../lib/floatSurface'
@@ -72,11 +73,6 @@ function conditionsFor(rule: CueRule): FlowCondition[] {
 function withCondition(rule: CueRule, when: FlowCondition): CueRule {
   const { gap, ...rest } = rule
   return when === 'room' ? { ...rest, when, gap: gap ?? ROOM_GAP } : { ...rest, when }
-}
-
-function slotCount(rule: CueRule): number {
-  if ('fixed' in rule.color) return 1
-  return rule.repeat === 'edge' ? 3 : Math.min(rule.repeat, MAX_RULE_REPEAT, 8)
 }
 
 export const MENU_GAP = 4
@@ -147,30 +143,6 @@ export function CueRuleRow({
   const [nearBars, setNearBars] = useState<Record<string, number>>({})
   const whenAt = (slot: number): RepeatWhen => repeatWhenOf(rule, slot + 1)
   const own = (slot: number): boolean => formatRepeatWhen(whenAt(slot)) !== 'rule'
-  const list = (items: string[], type: 'conjunction' | 'disjunction'): string =>
-    new Intl.ListFormat(i18n.language, { type }).format(items)
-  const conditionsOf = (when: RepeatWhen): string =>
-    list(
-      [
-        ...(when.fits ? [tr('settings.cueFlows.whenEach.fits')] : []),
-        ...(['before', 'after'] as const).flatMap((side) =>
-          when[side] === null
-            ? []
-            : [tr(`settings.cueFlows.whenEach.${side}`, { count: when[side], bars: when[side] })],
-        ),
-        ...(when.sections.length === 0
-          ? []
-          : [
-              tr('settings.cueFlows.whenEach.in', {
-                sections: list(
-                  when.sections.map((s) => tr(`settings.cueFlows.inSection.${s}`)),
-                  'disjunction',
-                ),
-              }),
-            ]),
-      ],
-      'conjunction',
-    )
   useEffect(() => {
     if (open === null) return
     const onDown = (e: MouseEvent) => {
@@ -561,7 +533,7 @@ export function CueRuleRow({
                     data-testid={`${id}-color-${slot}`}
                     aria-label={
                       own(slot)
-                        ? `${tr('settings.cueFlows.block.color', { n: slot + 1 })}${tr('settings.cueFlows.whenEachLead')}${tr('settings.cueFlows.whenEach.lineAll', { conditions: conditionsOf(whenAt(slot)) })}`
+                        ? `${tr('settings.cueFlows.block.color', { n: slot + 1 })}${tr('settings.cueFlows.whenEachLead')}${tr('settings.cueFlows.whenEach.lineAll', { conditions: repeatConditions(whenAt(slot), tr, i18n.language) })}`
                         : tr('settings.cueFlows.block.color', { n: slot + 1 })
                     }
                     aria-expanded={open === `color-${slot}`}

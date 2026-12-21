@@ -444,6 +444,11 @@ export function fitWhenEach(rule: CueRule, words: string[] = rule.whenEach ?? []
   return each.length === 0 ? rest : { ...rest, whenEach: each }
 }
 
+export function slotCount(rule: Pick<CueRule, 'repeat' | 'color'>): number {
+  if ('fixed' in rule.color) return 1
+  return rule.repeat === 'edge' ? 3 : Math.min(rule.repeat, MAX_RULE_REPEAT, 8)
+}
+
 export function repeatWhenOf(rule: CueRule, repetition: number): RepeatWhen {
   const word = rule.whenEach?.[sharesWhen(rule) ? 0 : repetition - 1]
   return (word === undefined ? null : readWhen(word)) ?? NO_WHEN
