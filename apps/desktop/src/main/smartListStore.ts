@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import type { DjProgram } from '../shared/djProgram'
 import type { SmartLink, SmartList } from '../shared/smartList'
@@ -5,7 +6,9 @@ import type { SmartLink, SmartList } from '../shared/smartList'
 export interface SmartListStore {
   all(): SmartList[]
   get(id: string): SmartList | undefined
-  save(list: Omit<SmartList, 'links'> & { links?: SmartList['links'] }): SmartList
+  save(
+    list: Omit<SmartList, 'links' | 'id'> & { id?: string; links?: SmartList['links'] },
+  ): SmartList
   setLink(id: string, program: DjProgram, link: SmartLink): void
   remove(id: string): SmartList | undefined
 }
@@ -34,9 +37,10 @@ export function createSmartListStore(file: string): SmartListStore {
     get: (id) => load().find((l) => l.id === id),
     save: (list) => {
       const lists = load()
-      const previous = lists.find((l) => l.id === list.id)
-      const saved: SmartList = { ...list, links: list.links ?? previous?.links ?? {} }
-      write(previous ? lists.map((l) => (l.id === list.id ? saved : l)) : [...lists, saved])
+      const id = list.id ?? randomUUID()
+      const previous = lists.find((l) => l.id === id)
+      const saved: SmartList = { ...list, id, links: list.links ?? previous?.links ?? {} }
+      write(previous ? lists.map((l) => (l.id === id ? saved : l)) : [...lists, saved])
       return saved
     },
     setLink: (id, program, link) => {

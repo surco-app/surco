@@ -51,4 +51,14 @@ describe('createSmartListStore', () => {
     expect(store.all()).toEqual([])
     expect(store.remove('a')).toBeUndefined()
   })
+
+  it('assigns a new id to a list saved without one', async () => {
+    const store = createSmartListStore(await fileIn())
+    const { id: _omit, ...noId } = draft('x')
+    const first = store.save(noId)
+    const second = store.save(noId)
+    expect(first.id).toBeTruthy()
+    expect(second.id).not.toBe(first.id)
+    expect(store.all()).toHaveLength(2)
+  })
 })
