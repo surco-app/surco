@@ -48,6 +48,14 @@ describe('createCueRefusals', () => {
     expect(refusals.refusals()[0]).toEqual({ track: 'k@400', ms: 5 })
   })
 
+  it('forgets a refusal asked under its track a second longer or shorter', () => {
+    const refusals = createCueRefusals(memoryStore())
+    refusals.refuse({ track: 'k@246', ms: 128000 })
+    refusals.refuse({ track: 'k@248', ms: 128000 })
+    refusals.forgetRefusals([{ track: 'k@245', ms: 128000 }])
+    expect(refusals.refusals()).toEqual([{ track: 'k@248', ms: 128000 }])
+  })
+
   it('forgets exactly the refusals asked, and writes nothing when none was there', () => {
     const store = memoryStore()
     const refusals = createCueRefusals(store)

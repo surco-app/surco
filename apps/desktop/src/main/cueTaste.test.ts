@@ -528,6 +528,22 @@ describe('createCueTaste', () => {
       expect(sent.map((t) => t.key)).toEqual(['mine'])
     })
 
+    it('meets the edit of a track read a second shorter by rekordbox', async () => {
+      const collection: CollectionMarks = {
+        learn: [],
+        taste: [{ ...track('new', [4]), track: 't@245', changedAt: at(9) }],
+      }
+      const tune = vi.fn(async () => TUNED)
+      const taste = createCueTaste(
+        memoryStore(),
+        deps({ readCollection: async () => collection, tune }),
+      )
+      taste.record({ ...track('old', [12]), track: 't@246' }, false)
+      await taste.learn()
+      const sent = (tune.mock.calls[0] as unknown as [TasteTrack[]])[0]
+      expect(sent.map((t) => t.key)).toEqual(['old'])
+    })
+
     it('stamps each saved edit with when it was saved', () => {
       const store = memoryStore()
       createCueTaste(store, deps()).record(track('a'), false)
@@ -541,6 +557,24 @@ describe('createCueTaste', () => {
     const taste = createCueTaste(memoryStore(), deps())
     taste.record({ ...track('old', [12]), track: 't@400' }, false)
     taste.record({ ...track('new', [4]), track: 't@400' }, false)
+    expect(taste.edits().count).toBe(1)
+  })
+
+  // The length in a track's name moves by a second between rekordbox's analysed span and its
+  // whole length: the lesson saved under one is forgotten under the other.
+  it('forgets the lesson of a track named a second longer, and not one two seconds off', () => {
+    const taste = createCueTaste(memoryStore(), deps())
+    taste.record({ ...track('a'), track: 't@246' }, false)
+    taste.record({ ...track('b'), track: 'u@246' }, false)
+    taste.forget('t@245')
+    taste.forget('u@244')
+    expect(taste.edits().count).toBe(1)
+  })
+
+  it('replaces the edit of a track saved again a second shorter', () => {
+    const taste = createCueTaste(memoryStore(), deps())
+    taste.record({ ...track('old', [12]), track: 't@246' }, false)
+    taste.record({ ...track('new', [4]), track: 't@245' }, false)
     expect(taste.edits().count).toBe(1)
   })
 

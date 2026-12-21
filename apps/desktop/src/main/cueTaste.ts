@@ -4,6 +4,7 @@ import { autoCue, type TasteTrack, type TunedTaste } from '../shared/autoCue'
 import { fingerprintOf, roundedCandidates } from '../shared/autoCue/tasteTracks'
 import type { CueProfile } from '../shared/cueProfile'
 import { diagnoseLearnFlow, learnFlow } from '../shared/learnFlow'
+import { sameRefusalTrack } from '../shared/proposalRefusals'
 import type { CollectionMarks } from './rekordboxLearnFlow'
 import type { QueueStore } from './rekordboxQueue'
 
@@ -72,7 +73,9 @@ const sameDrops = (a: number[], b: number[]) =>
 // The key follows the candidates, which a new analysis or a grid moved by hand changes: the
 // track's own name tells it, and only lessons saved before they carried one go by key.
 const sameTrack = (a: TasteTrack, b: TasteTrack) =>
-  a.track !== undefined && b.track !== undefined ? a.track === b.track : a.key === b.key
+  a.track !== undefined && b.track !== undefined
+    ? sameRefusalTrack(a.track, b.track)
+    : a.key === b.key
 
 // What each track teaches: an edit wins over rekordbox's reading of the same track, another
 // Mac's first and this Mac's over it, unless rekordbox changed the track's drops after the edit
@@ -263,7 +266,9 @@ export function createCueTaste(
     },
     // Saving a track empty takes its lesson back without counting as one: the DJ taught nothing.
     forget(track) {
-      const edits = saved.edits.filter((e) => e.track !== track)
+      const edits = saved.edits.filter(
+        (e) => e.track === undefined || !sameRefusalTrack(e.track, track),
+      )
       if (edits.length === saved.edits.length) return
       saved = { ...saved, edits }
       save()

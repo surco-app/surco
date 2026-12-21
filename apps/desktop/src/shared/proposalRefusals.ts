@@ -6,8 +6,21 @@ export interface ProposalRefusal {
   ms: number
 }
 
+const secondsOf = (track: string) => Number(track.slice(track.indexOf('@') + 1))
+
+// rekordbox gives a track its analysed span or its whole length, and a new analysis moves the
+// span: the same track can come with a length a second off the one its ✕ or lesson was named by.
+export function sameRefusalTrack(a: string, b: string): boolean {
+  const at = a.indexOf('@')
+  return (
+    at >= 0 &&
+    a.slice(0, at + 1) === b.slice(0, b.indexOf('@') + 1) &&
+    Math.abs(secondsOf(a) - secondsOf(b)) <= 1
+  )
+}
+
 export const sameRefusal = (a: ProposalRefusal, b: ProposalRefusal) =>
-  a.track === b.track && a.ms === b.ms
+  sameRefusalTrack(a.track, b.track) && a.ms === b.ms
 
 const REFUSAL_BEATS = 4
 
@@ -29,7 +42,7 @@ export function refusedMsOf(
   durationMs: number,
 ): number[] {
   const track = refusalTrackOf(contentId, durationMs)
-  return refusals.filter((r) => r.track === track).map((r) => r.ms)
+  return refusals.filter((r) => sameRefusalTrack(r.track, track)).map((r) => r.ms)
 }
 
 // Measured in beats of the current grid, so a proposal a new analysis moves by a beat or

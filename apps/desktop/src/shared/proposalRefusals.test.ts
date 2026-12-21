@@ -4,6 +4,7 @@ import {
   refusalTrackOf,
   refusedMsOf,
   refusedUnder,
+  sameRefusalTrack,
   withoutRefused,
 } from './proposalRefusals'
 
@@ -48,5 +49,20 @@ describe('proposal refusals', () => {
         400000,
       ),
     ).toEqual([1])
+  })
+
+  // rekordbox gives a track its analysed span or its whole length, and a new analysis moves the
+  // span: 245.6 s and 245.4 s round to two seconds, and are one track.
+  it('takes lengths a second apart for the same track, and two seconds apart for another', () => {
+    const at246 = refusalTrackOf('103', 245600)
+    expect(sameRefusalTrack(at246, refusalTrackOf('103', 245400))).toBe(true)
+    expect(sameRefusalTrack(at246, refusalTrackOf('103', 244400))).toBe(false)
+    expect(sameRefusalTrack(at246, refusalTrackOf('104', 245600))).toBe(false)
+  })
+
+  it('keeps a ✕ given at a length a second off the one read now', () => {
+    const refused = [{ track: refusalTrackOf('103', 245600), ms: 1 }]
+    expect(refusedMsOf(refused, '103', 245400)).toEqual([1])
+    expect(refusedMsOf(refused, '103', 243400)).toEqual([])
   })
 })

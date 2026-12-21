@@ -153,6 +153,25 @@ describe('forgetCoveredRefusals', () => {
     ])
   })
 
+  it('forgets a ✕ given while the track read a second longer', async () => {
+    const at246 = { track: refusalTrackOf('103', 245600), ms: bar(64) }
+    const save = async (durationMs: number) => {
+      const { client, forgetRefusals } = covering([at246])
+      vi.mocked(window.api.cues.trackCues).mockResolvedValue({ ...READ, durationMs })
+      client.setQueryData(cueRefusalsQuery.queryKey, [at246])
+      await forgetCoveredRefusals(client, [
+        { contentId: '103', draft: drafted([{ ms: bar(64), kind: 0 }]) },
+      ])
+      return { forgetRefusals, left: client.getQueryData(cueRefusalsQuery.queryKey) }
+    }
+    const near = await save(245400)
+    expect(near.forgetRefusals).toHaveBeenCalledTimes(1)
+    expect(near.left).toEqual([])
+    const far = await save(243400)
+    expect(far.forgetRefusals).not.toHaveBeenCalled()
+    expect(far.left).toEqual([at246])
+  })
+
   it('reads the refusals when nothing read them yet', async () => {
     const { client, forgetRefusals } = covering()
     await forgetCoveredRefusals(client, [
