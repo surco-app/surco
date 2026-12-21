@@ -2564,6 +2564,7 @@
       "summary_other": "Aprendido de {{tracks}} pistas que ya marcaste",
       "autoFound": "Encuentra {{found}} de cada 10 sitios donde marcas",
       "autoTuned": "Ajustado a ti. Sin ajustar encontraba {{before}} de cada 10",
+      "autoTunedRight": "Ajustado a ti. Acierta {{right}} de cada 10 que propone",
       "corrections": "Tus correcciones",
       "correctionsValue": "{{corrected}} de {{total}} pistas guardadas",
       "correctionsSub": "Auto aprende de ellas solo",

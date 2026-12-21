@@ -934,6 +934,44 @@ describe('Auto marcar', () => {
     expect(placed).toEqual(after)
   })
 
+  // The detector hands its proposals in no set order: by score, or from the last bar back with
+  // some tastes. Which point each cue lands on and which letter it gets come from time alone,
+  // in the ghosts, in Accept and in a press of Auto mark.
+  it('places the same cues with the same letters whatever order the proposals come in', async () => {
+    const marks = (prefix: string) =>
+      screen
+        .queryAllByTestId(new RegExp(`^${prefix}(hot|call)-`))
+        .map((el) => `${el.dataset.testid?.replace(prefix, '')}@${el.style.left}`)
+        .sort()
+    const placedFor = async (list: DropProposal[]) => {
+      suggested(list)
+      setup()
+      await ready()
+      await reviewing()
+      const ghosts = marks('cue-wave-ghost-')
+      fireEvent.click(screen.getByTestId('cues-auto-accept'))
+      const accepted = marks('cue-wave-')
+      cleanup()
+      resetEditorSections()
+      resetCueSession()
+      dropProposals.mockReturnValue(list)
+      setup()
+      await ready()
+      await pressAutoMark()
+      await waitFor(() => expect(marks('cue-wave-').length).toBeGreaterThan(0))
+      const pressed = marks('cue-wave-')
+      cleanup()
+      resetEditorSections()
+      resetCueSession()
+      return { ghosts, accepted, pressed }
+    }
+    const inOrder = await placedFor(found(bar(64), bar(128)))
+    expect(inOrder.ghosts.some((m) => m.startsWith('hot-A@'))).toBe(true)
+    expect(inOrder.accepted).toEqual(inOrder.ghosts)
+    expect(inOrder.pressed).toEqual(inOrder.ghosts)
+    expect(await placedFor(found(bar(128), bar(64)))).toEqual(inOrder)
+  })
+
   it('leaves out a proposal in the bar of a CALL already there, so it never moves or doubles a point', async () => {
     suggested()
     setup({ read: { ...READ, cues: [{ id: 'c1', ms: bar(64) + 1000, kind: 0, color: null }] } })

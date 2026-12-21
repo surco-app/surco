@@ -226,6 +226,25 @@ describe('CueProfileCard', () => {
     expect(auto).toHaveTextContent('4')
   })
 
+  it('says how often a taste that finds a little less is right, instead of comparing finds', async () => {
+    const tuned: CueProfile = {
+      ...PROFILE,
+      taste: { trees: [[[0.5]]], picking: { threshold: -1, spacingBars: 33, maxDrops: 4 } },
+      check: {
+        tracks: 1306,
+        checked: 380,
+        before: { found: 0.77, right: 0.81 },
+        after: { found: 0.72, right: 0.86 },
+      },
+    }
+    setup(read({ profile: tuned }))
+    const auto = await openDetails('cue-profile-auto')
+    expect(auto).toHaveTextContent('7 in 10')
+    expect(auto).toHaveTextContent('Tuned to you')
+    expect(auto).toHaveTextContent('9 in 10 of its suggestions are right')
+    expect(auto).not.toHaveTextContent('Untuned')
+  })
+
   it('says Auto needs more marked tracks before it can be tuned', async () => {
     setup(read({ profile: { ...PROFILE, check: null } }))
     expect(await openDetails('cue-profile-auto')).toHaveTextContent('30')

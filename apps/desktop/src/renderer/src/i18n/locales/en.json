@@ -2564,6 +2564,7 @@
       "summary_other": "Learned from {{tracks}} tracks you already marked",
       "autoFound": "Finds {{found}} in 10 of the places you mark",
       "autoTuned": "Tuned to you. Untuned it found {{before}} in 10",
+      "autoTunedRight": "Tuned to you. {{right}} in 10 of its suggestions are right",
       "corrections": "Your corrections",
       "correctionsValue": "{{corrected}} of {{total}} saved tracks",
       "correctionsSub": "Auto learns from them on its own",

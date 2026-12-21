@@ -2564,6 +2564,7 @@
       "summary_other": "Aprendido de {{tracks}} faixas que você já marcou",
       "autoFound": "Encontra {{found}} de cada 10 lugares onde você marca",
       "autoTuned": "Ajustado a você. Sem ajuste encontrava {{before}} de cada 10",
+      "autoTunedRight": "Ajustado a você. Acerta {{right}} de cada 10 sugestões",
       "corrections": "Suas correções",
       "correctionsValue": "{{corrected}} de {{total}} faixas salvas",
       "correctionsSub": "O Auto aprende sozinho com elas",
