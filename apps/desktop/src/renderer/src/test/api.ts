@@ -372,6 +372,10 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
     onNotAudioSkipped: unsubscribe,
     takePendingFiles: async () => [],
     onOpenFiles: unsubscribe,
+    takePendingCueFlows: async () => [],
+    onCueFlow: unsubscribe,
+    openCueFlowFile: async () => {},
+    importCueFlow: async () => {},
     onFoldersChanged: unsubscribe,
     unwatchFolders: async () => {},
     getLastSession: async () => ({ paths: [], edits: {} }),
@@ -537,6 +541,7 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
     exportSettings: async () => null,
     importSettings: async () => null,
     exportQualityReport: async () => null,
+    exportCueFlow: async () => null,
     exportStatsImage: async () => null,
     prepareCoverDrag: async () => null,
     copyCoverImage: async () => false,
@@ -631,6 +636,7 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
     setDockFrames: noop,
     setDockPlaying: noop,
     setPlaybackSounding: noop,
+    setHeldPaths: noop,
     ...over,
   }
 }

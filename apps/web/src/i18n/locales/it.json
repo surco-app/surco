@@ -4638,5 +4638,23 @@
       "closing": "Provalo sulla tua libreria.",
       "related": ["Tutte le funzioni", "Guida", "Confronto", "Privacy"]
     }
+  },
+  "sharedFlow": {
+    "kicker": "Modo di marcare condiviso",
+    "markingWays": "Modi di marcare",
+    "open": "Apri in Surco",
+    "download": "Scarica il file",
+    "notOpening": "Non si apre?",
+    "getSurco": "Scarica Surco",
+    "invalid": "Questo link non contiene nessun modo di marcare che Surco possa leggere.",
+    "newer": "Questo modo di marcare è di una versione più recente di Surco. Aggiorna Surco per aprirlo.",
+    "drop": "drop"
+  },
+  "markingWays": {
+    "metaTitle": "Modi di marcare · Surco",
+    "metaDescription": "Modi di marcare i cue in Surco, pronti da aprire, con l'onda che mostra dove mette ogni cue.",
+    "title": "Modi di marcare",
+    "intro": "Flussi che mettono i tuoi cue da soli. Aprine uno in Surco e viene aggiunto ai tuoi flussi senza toccare i tuoi.",
+    "closing": "Hai un modo di marcare che funziona? Condividilo da Surco con Copia link e <share>mandacelo</share>."
   }
 }

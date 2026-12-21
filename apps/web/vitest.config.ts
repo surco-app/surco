@@ -9,6 +9,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@surco/grid-engine-impl': resolve(__dirname, '../desktop/src/shared/gridEngine/basic.ts'),
+      '@surco/shared': resolve(__dirname, '../desktop/src/shared'),
     },
   },
   test: {

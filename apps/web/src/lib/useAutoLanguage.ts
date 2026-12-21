@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { LANGUAGES, type Language } from '../i18n'
-import { HOME } from './nav'
+import { HOME, SHARED_FLOW_PATH } from './nav'
 
 // First-visit language suggestion for the marketing site. With no saved choice, a
 // browser in another language on a Spanish page is offered that language when the
@@ -23,12 +23,27 @@ export function suggestedLanguage(
   pathname: string,
   language: string,
 ): Language | null {
-  if (saved) return null
+  if (saved || pathname === SHARED_FLOW_PATH) return null
   const onOther = (lng: Language) =>
     lng !== 'es' && (pathname === HOME[lng] || pathname.startsWith(`${HOME[lng]}/`))
   if (LANGUAGES.some(onOther)) return null
+  const visitor = visitorLanguage(null, language)
+  return visitor === 'es' ? null : visitor
+}
+
+export function savedLanguage(): string | null {
+  try {
+    return localStorage.getItem(KEY)
+  } catch {
+    return null
+  }
+}
+
+// For a page with one address for every language, which can only speak the visitor's own.
+export function visitorLanguage(saved: string | null, language: string): Language {
+  const chosen = LANGUAGES.find((lng) => lng === saved)
+  if (chosen) return chosen
   const base = language.toLowerCase().split('-')[0]
-  if (base === 'es') return null
   return LANGUAGES.find((lng) => lng.toLowerCase().split('-')[0] === base) ?? 'en'
 }
 

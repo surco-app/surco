@@ -30,7 +30,7 @@ Mapped to the events the brief asks for:
 
 ## 2. Changes to make (small, no new dependencies)
 
-1. **Done.** **Content group per page type.** Send `content_group` with every `page_view`: `home`, `features`, `guide`, `use-case`, `convert`, `changelog`, `product` (fake FLAC detector, Discogs tagger), `alternative`, `compare`, `facts`, and `other` for privacy, stats and the rest (`contentGroup` in `src/lib/analytics.ts`). Then "downloads by landing page type" is one GA4 exploration. Implement next to the existing manual `page_view`, with a test on the path-to-group mapping.
+1. **Done.** **Content group per page type.** Send `content_group` with every `page_view`: `home`, `features`, `guide`, `use-case`, `convert`, `changelog`, `product` (fake FLAC detector, Discogs tagger), `alternative`, `compare`, `facts`, `marking-ways` (the marking ways DJs share), and `other` for privacy, stats and the rest (`contentGroup` in `src/lib/analytics.ts`). Then "downloads by landing page type" is one GA4 exploration. Implement next to the existing manual `page_view`, with a test on the path-to-group mapping.
 2. **Done.** **`file_download` on the new pages** with new `DownloadLocation` values (`product-hero`, `product-closing`) so each landing page's CTA can be compared.
 3. **Done.** **`github_click`** on links to the repository and to new issues, with location.
 4. **UTM convention for links Surco places itself** (no UTMs on internal links):

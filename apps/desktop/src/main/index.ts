@@ -96,6 +96,7 @@ import {
 import { analysisLimiter } from './analysisLimiter'
 import { registerAppleMusicIpc } from './appleMusicIpc'
 import { loadLibraryCache } from './appleMusicLibraryCache'
+import { locateMusicTracks, musicLocationNow, readMusicGroupings } from './appleMusicPlaylists'
 import {
   addToAppleMusic,
   appleMusicEntry,
@@ -104,6 +105,7 @@ import {
   appleMusicLimiter,
   appleMusicMediaFolder,
   batchMusicRunner,
+  buildMusicRunningScript,
   type ClosedMusicFacts,
   carryOverToAppleMusicCopy,
   closedMusicFacts,
@@ -149,6 +151,14 @@ import {
   wireUnresponsive,
 } from './crashGuards'
 import { createCrashState } from './crashState'
+import {
+  cueFlowArgs,
+  isCueFlowPath,
+  readCueFlowFile,
+  registersAppScheme,
+  routeCueFlow,
+  textOfAppLink,
+} from './cueFlowIncoming'
 import { createCueRefusals } from './cueRefusals'
 import { registerCuesIpc } from './cuesIpc'
 import { createCueTaste } from './cueTaste'
@@ -251,12 +261,14 @@ import { registerMatchingIpc } from './matchingIpc'
 import { createMatchingStore, followConversion } from './matchingStore'
 import { createMediaAccess } from './mediaAccess'
 import { serveMedia } from './mediaProtocol'
-import { releaseMediaFile, trackMediaStream } from './mediaStreams'
+import { mediaFileHeld, releaseMediaFile, trackMediaStream } from './mediaStreams'
 import { mediaWriteSettled } from './mediaWrites'
 import { createMemoryWatch, processSamples } from './memoryWatch'
 import { createMoments } from './moments'
 import { isIssuedPair } from './musicDuplicates'
 import { rewriteTagFields } from './musicFieldWrite'
+import { createGroupingFill } from './musicGroupingFill'
+import { groupingFillDeps, scheduleGroupingFill, volumeAnswers } from './musicGroupingFillWiring'
 import { musicReviewLog } from './musicReviewLog'
 import { isInternalNavigation, isWebUrl } from './navigation'
 import { beginNmlBatch, foldNmlBatch, nmlBatchOutputs, redirectNmlPatch } from './nmlBatch'
@@ -645,6 +657,9 @@ let embeddingsPending: () => boolean = () => false
 // Comment writes to the audio files run from the cues IPC, registered inside whenReady.
 let commentsWriting: () => boolean = () => false
 let stopComments: () => Promise<void> = async () => {}
+// The grouping fill from Music, built inside whenReady; the quit waits for a write landing.
+let groupingFillPending: () => boolean = () => false
+let stopGroupingFill: () => Promise<void> = async () => {}
 let updateQuitting = false
 const broadcast = (channel: string, payload: unknown): void => {
   for (const win of BrowserWindow.getAllWindows())
@@ -1304,6 +1319,18 @@ const whenDjIdle = (): Promise<void> =>
     }
     check()
   })
+// Idle for the DJ and nothing sounding: a deck left playing on its own is a set going on.
+const whenFillIdle = async (): Promise<void> => {
+  await whenDjIdle()
+  while (sounding) {
+    await new Promise((resolve) => setTimeout(resolve, DJ_IDLE_CHECK_MS).unref())
+    await whenDjIdle()
+  }
+}
+// Late enough that the opening reads of every collection have gone first, and often enough
+// that a grouping typed in Music reaches the smart lists within minutes.
+const GROUPING_FILL_FIRST_MS = 2 * 60_000
+const GROUPING_FILL_EVERY_MS = 10 * 60_000
 const cueTaste = createCueTaste(fileStore(join(app.getPath('userData'), 'cue-taste.json')), {
   marked: markedRekordboxTracks,
   readCollection: (rest) =>
@@ -1502,26 +1529,67 @@ const surcoTrash = createSurcoTrash(join(app.getPath('userData'), 'trash'), () =
   trashLimits(getSettings()),
 )
 configureBackupStore(surcoTrash, () => getSettings().backupPolicy, trashWithoutRoom)
+// Up means drained, not loaded: the page finishes loading before React subscribes to
+// open-files, and a push in that gap is lost. The list subscribes as it drains files:pending.
+let filesDrained = false
 function openFile(path: string): void {
   mediaAccess.allow(path)
   const win = BrowserWindow.getAllWindows()[0]
   routeOpenedFile(path, {
-    window: () => (win ? { loading: win.webContents.isLoading() } : null),
+    window: () => (win ? { drained: filesDrained } : null),
     ready: () => app.isReady(),
     createWindow,
     send: (paths) => win?.webContents.send('open-files', paths),
     pending: pendingFiles,
   })
 }
+// A shared cue flow takes the same cold-launch path as an opened audio file: buffered
+// until the renderer drains cueFlow:pending on mount, pushed on cue-flow once it is up.
+// Up means drained, not loaded: the page finishes loading before React subscribes, and a
+// push in that gap is lost. The renderer subscribes first and drains right after.
+const pendingCueFlows: string[] = []
+let cueFlowsDrained = false
+function takeCueFlow(text: string): void {
+  const win = BrowserWindow.getAllWindows()[0]
+  routeCueFlow(text, {
+    window: () => (win ? { drained: cueFlowsDrained } : null),
+    ready: () => app.isReady(),
+    createWindow,
+    send: (flow) => win?.webContents.send('cue-flow', flow),
+    pending: pendingCueFlows,
+  })
+}
+async function openCueFlowFile(path: string): Promise<void> {
+  takeCueFlow((await readCueFlowFile(path)) ?? '')
+}
 app.on('open-file', (event, path) => {
   event.preventDefault()
-  openFile(path)
+  if (isCueFlowPath(path)) void openCueFlowFile(path)
+  else openFile(path)
 })
-// Windows has no open-file: "Open with Surco" arrives as argv, on a cold launch here and
-// to the running instance through second-instance above.
+// A clicked surcoapp:// link on macOS. On a cold launch it fires before app ready, which
+// is why it is registered here at module load next to open-file.
+app.on('open-url', (event, url) => {
+  event.preventDefault()
+  takeCueFlow(textOfAppLink(url))
+})
+if (
+  registersAppScheme({
+    platform: process.platform,
+    packaged: app.isPackaged,
+    windowsStore: process.windowsStore === true,
+  })
+)
+  app.setAsDefaultProtocolClient('surcoapp')
+// Windows has no open-file or open-url: "Open with Surco" and a clicked surcoapp:// link
+// arrive as argv, on a cold launch here and to the running instance through
+// second-instance above.
 function openFilesFromArgv(argv: string[]): void {
   if (process.platform !== 'win32') return
   for (const path of filesFromArgv(argv, existsSync)) openFile(path)
+  const { files, links } = cueFlowArgs(argv, existsSync)
+  for (const path of files) void openCueFlowFile(path)
+  for (const link of links) takeCueFlow(textOfAppLink(link))
 }
 openFilesFromArgv(process.argv)
 
@@ -1717,6 +1785,9 @@ function createWindow(): BrowserWindow {
   // (or lets the databases finish) and closes once baken has reported.
   // Each window starts with cue saves open: a window closed on macOS leaves Surco running.
   cueSavesClosed = false
+  // A new window, or a reload of this one, has a renderer that is not listening yet.
+  cueFlowsDrained = false
+  filesDrained = false
   const quitGuard = createQuitGuard({
     count: activeConversions.count,
     batchOpen: rekordboxBatchOpen,
@@ -1801,6 +1872,10 @@ function createWindow(): BrowserWindow {
     const nml = foldNmlBatch()
     if (rekordbox || nml) endConversionBatch?.(win.webContents)
   })
+  win.webContents.on('did-start-loading', () => {
+    cueFlowsDrained = false
+    filesDrained = false
+  })
 
   if (process.env.ELECTRON_RENDERER_URL) {
     win.loadURL(process.env.ELECTRON_RENDERER_URL)
@@ -1846,6 +1921,8 @@ let dockPlaying = false
 // Whether the list's player or a deck is sounding, as the page reports it: quitting asks first
 // then, as rekordbox does, so a stray ⌘Q never cuts the music in the room.
 let sounding = false
+// The files a deck or an audition holds, as the page reports them, NFC.
+let heldPaths = new Set<string>()
 let dockTimer: NodeJS.Timeout | null = null
 
 function syncDockAnimation(): void {
@@ -1940,6 +2017,13 @@ function registerIpc(): void {
 
   ipcMain.on('playback:sounding', (_e, on: unknown) => {
     sounding = on === true
+  })
+  ipcMain.on('playback:held', (_e, paths: unknown) => {
+    heldPaths = new Set(
+      Array.isArray(paths)
+        ? paths.filter((p): p is string => typeof p === 'string').map((p) => p.normalize('NFC'))
+        : [],
+    )
   })
 
   ipcMain.on('dock:playing', (_e, playing: boolean) => {
@@ -2139,7 +2223,15 @@ function registerIpc(): void {
 
   // Drains the cold-launch open-file buffer; the renderer calls this once on mount so
   // files chosen via "Open With Surco" before it existed land in the list.
-  ipcMain.handle('files:pending', () => pendingFiles.splice(0))
+  ipcMain.handle('files:pending', () => {
+    filesDrained = true
+    return pendingFiles.splice(0)
+  })
+  ipcMain.handle('cueFlow:pending', () => {
+    cueFlowsDrained = true
+    return pendingCueFlows.splice(0)
+  })
+  ipcMain.handle('cueFlow:openFile', (_e, path: string) => openCueFlowFile(path))
 
   ipcMain.handle('dialog:pickOutputDir', async () => {
     const { canceled, filePaths } = await dialog.showOpenDialog({
@@ -2194,7 +2286,7 @@ function registerIpc(): void {
     findRekordboxCollection({ configured: getSettings().rekordboxDbPath }),
   )
 
-  registerExportIpc(() => createMenuT(menuLocale()))
+  registerExportIpc(() => createMenuT(menuLocale()), takeCueFlow)
 
   // The Engine-library counterpart of applemusic:library: the title/artist/duration
   // snapshot the renderer matches the crate against when Engine DJ is the destination.
@@ -2226,7 +2318,7 @@ function registerIpc(): void {
       rootLibraries,
       pending: pendingLibraryTargets,
     })
-  registerAppleMusicIpc({
+  const { musicReads } = registerAppleMusicIpc({
     libraryHolds: djLibrariesHold,
     trackTmp: tmpManifest.track,
     untrackTmp: tmpManifest.untrack,
@@ -2468,6 +2560,50 @@ function registerIpc(): void {
   })
   commentsWriting = comments.commentsWriting
   stopComments = comments.stopComments
+  // Music keeps a WAV's grouping in its library only, and smart lists read the file: the
+  // grouping is written into files without one, unseen, and only while Music is already open.
+  const groupingFill = createGroupingFill(
+    groupingFillDeps({
+      platform: process.platform,
+      settings: getSettings,
+      musicRunning: async () =>
+        (await appleMusicLimiter.run(() => runOsascript(buildMusicRunningScript()))).trim() ===
+        'true',
+      musicReads,
+      readRows: () => readMusicGroupings(),
+      locateTracks: (tracks) => locateMusicTracks(tracks),
+      locationNow: (persistentId) => musicLocationNow(persistentId),
+      held: (p) =>
+        heldPaths.has(p.normalize('NFC')) ||
+        mediaFileHeld(p) ||
+        activeConversions.isConverting(p) ||
+        outputReservations.holds(p) ||
+        seratoWriting.has(p),
+      writing: (p) => seratoWriting.idle(p),
+      readMeta,
+      fresh: (p) => fileSignatures.fresh(p),
+      carry: async (p, from, to) => {
+        await carryAnalysis(p, from, to, AUDIO_ONLY_NAMESPACES)
+        await embeddings.carry(p, from, to)
+      },
+      forget: (paths) => tagIndex.forget(paths),
+      syncSmartLists,
+      idle: whenFillIdle,
+      reachable: (volume) => volumeAnswers(volume),
+      tmp: tmpManifest,
+      followLibrarySize,
+    }),
+  )
+  const stopFillRounds = scheduleGroupingFill(
+    groupingFill.round,
+    GROUPING_FILL_FIRST_MS,
+    GROUPING_FILL_EVERY_MS,
+  )
+  groupingFillPending = groupingFill.pending
+  stopGroupingFill = () => {
+    stopFillRounds()
+    return groupingFill.stop()
+  }
   registerCueTasteIpc({
     taste: cueTaste,
     marked: markedRekordboxTracks,
@@ -3758,6 +3894,18 @@ app.on(
   holdQuitUntilFlushed({
     pending: () => commentsWriting(),
     flush: () => stopComments(),
+    quit: quitAgain,
+    limitMs: 60_000,
+  }),
+)
+
+// The same for a grouping filled from Music: only the write landing is waited for, and no
+// other starts.
+app.on(
+  'will-quit',
+  holdQuitUntilFlushed({
+    pending: () => groupingFillPending(),
+    flush: () => stopGroupingFill(),
     quit: quitAgain,
     limitMs: 60_000,
   }),

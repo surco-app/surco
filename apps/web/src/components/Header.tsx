@@ -16,13 +16,16 @@ const FLOATING_SHADOW = 'shadow-[0_16px_40px_color-mix(in_srgb,var(--color-scrim
 // `page` marks which standalone page renders the header; section links then
 // point back to the landing instead of to anchors that don't exist here. Pages
 // outside PAGES, like the English product pages, pass only `alternates`, and are
-// just as far from the landing's anchors.
+// just as far from the landing's anchors. A page that speaks every language at one address
+// passes `onLanguage` and switches in place.
 export default function Header({
   page,
   alternates,
+  onLanguage,
 }: {
   page?: Page
   alternates?: Record<Language, string>
+  onLanguage?: (code: Language) => void
 }) {
   const { t, i18n } = useTranslation()
   const [scrolled, setScrolled] = useState(false)
@@ -43,6 +46,11 @@ export default function Header({
   // A manual choice persists, and landing-page section ids survive the switch.
   const switchLanguage = (code: Language) => (e: React.MouseEvent) => {
     rememberLanguage(code)
+    if (onLanguage) {
+      e.preventDefault()
+      onLanguage(code)
+      return
+    }
     if (typeof window !== 'undefined' && window.location.hash) {
       e.preventDefault()
       window.location.href = languageHref(code) + window.location.hash

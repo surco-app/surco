@@ -4649,5 +4649,23 @@
       "closing": "Prova'l amb la teva pròpia biblioteca.",
       "related": ["Totes les funcions", "Guia", "Comparativa", "Privadesa"]
     }
+  },
+  "sharedFlow": {
+    "kicker": "Manera de marcar compartida",
+    "markingWays": "Maneres de marcar",
+    "open": "Obrir a Surco",
+    "download": "Baixar el fitxer",
+    "notOpening": "No s'obre?",
+    "getSurco": "Baixa Surco",
+    "invalid": "Aquest enllaç no porta cap manera de marcar que Surco pugui llegir.",
+    "newer": "Aquesta manera de marcar és d'una versió més nova de Surco. Actualitza Surco per obrir-la.",
+    "drop": "drop"
+  },
+  "markingWays": {
+    "metaTitle": "Maneres de marcar · Surco",
+    "metaDescription": "Maneres de marcar els cues de Surco a punt per obrir i fer servir, amb l'ona que dibuixa on posa cada cue.",
+    "title": "Maneres de marcar",
+    "intro": "Fluxos que col·loquen els teus cues sols. Obre'n un a Surco i s'afegeix als teus fluxos sense tocar els teus.",
+    "closing": "Tens una manera de marcar que funciona? Comparteix-la des de Surco amb Copiar l'enllaç i <share>envia'ns-la</share>."
   }
 }

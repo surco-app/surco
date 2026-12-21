@@ -6,6 +6,13 @@ import { useTranslation } from 'react-i18next'
 import { ALL_TRACKS_ID } from '../../../shared/allTracks'
 import type { DropTaste } from '../../../shared/autoCue'
 import { dropsOnGrid, withoutCallInBar } from '../../../shared/autoMarkAccept'
+import {
+  EXAMPLE_DURATION_MS,
+  EXAMPLE_GRID,
+  EXAMPLE_TRACK,
+  EXAMPLE_WAVE,
+  examplePlan,
+} from '../../../shared/cueExampleTrack'
 import type { CueFlow } from '../../../shared/cueFlows'
 import { rejectedCues } from '../../../shared/cueRules'
 import { type DjProgram, programOf } from '../../../shared/djProgram'
@@ -15,18 +22,7 @@ import { readAllTracksOf } from '../hooks/useSourceBrowser'
 import { useTrackCues } from '../hooks/useTrackCues'
 import { HEAVY_PROBE_GC_MS } from '../lib/analysisQueries'
 import { dropInputOf } from '../lib/cueAutoMark'
-import {
-  collectionChoices,
-  EXAMPLE_DURATION_MS,
-  EXAMPLE_GRID,
-  EXAMPLE_TRACK,
-  EXAMPLE_WAVE,
-  examplePlan,
-  hotDiff,
-  samePosition,
-  trackOfCues,
-  trackPlan,
-} from '../lib/cueExample'
+import { collectionChoices, hotDiff, samePosition, trackOfCues, trackPlan } from '../lib/cueExample'
 import { MENU_SURFACE } from '../lib/floatSurface'
 import { lastInputWasKeyboard } from '../lib/inputModality'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'

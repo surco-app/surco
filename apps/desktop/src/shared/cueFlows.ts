@@ -444,6 +444,16 @@ export function fitWhenEach(rule: CueRule, words: string[] = rule.whenEach ?? []
   return each.length === 0 ? rest : { ...rest, whenEach: each }
 }
 
+export function colorAt(color: FlowColor, slot: number): number {
+  if ('fixed' in color) return color.fixed
+  return color.each[slot] ?? color.each[color.each.length - 1] ?? 1
+}
+
+export function slotCount(rule: Pick<CueRule, 'repeat' | 'color'>): number {
+  if ('fixed' in rule.color) return 1
+  return rule.repeat === 'edge' ? 3 : Math.min(rule.repeat, MAX_RULE_REPEAT, 8)
+}
+
 export function repeatWhenOf(rule: CueRule, repetition: number): RepeatWhen {
   const word = rule.whenEach?.[sharesWhen(rule) ? 0 : repetition - 1]
   return (word === undefined ? null : readWhen(word)) ?? NO_WHEN
@@ -537,6 +547,30 @@ function rulesOf(f: Record<string, unknown>): Pick<CueFlow, 'rules' | 'foreign'>
   return foreign.length > 0 ? { rules, foreign } : { rules }
 }
 
+export type SharedFlow = Omit<CueFlow, 'id'>
+
+// Keys sorted, so the same rules rebuilt by an edit in another key order give the same key.
+const sortedKeys = (_: string, value: unknown): unknown =>
+  value && typeof value === 'object' && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+    : value
+
+const rulesKey = (flow: SharedFlow): string =>
+  JSON.stringify(
+    { markPoint: flow.markPoint, rules: flow.rules, foreign: flow.foreign },
+    sortedKeys,
+  )
+
+export const sameFlowRules = (a: SharedFlow, b: SharedFlow): boolean => rulesKey(a) === rulesKey(b)
+
+export function normalizeFlowBody(raw: Record<string, unknown>): SharedFlow {
+  return {
+    name: typeof raw.name === 'string' ? raw.name : '',
+    markPoint: typeof raw.markPoint === 'boolean' ? raw.markPoint : true,
+    ...rulesOf(raw),
+  }
+}
+
 export function normalizeCueFlows(value: unknown): CueFlow[] {
   if (!Array.isArray(value)) return structuredClone(BUNDLED_FLOWS)
   const seen = new Set<string>()
@@ -553,12 +587,7 @@ export function normalizeCueFlows(value: unknown): CueFlow[] {
     )
       continue
     seen.add(f.id)
-    flows.push({
-      id: f.id,
-      name: typeof f.name === 'string' ? f.name : '',
-      markPoint: typeof f.markPoint === 'boolean' ? f.markPoint : true,
-      ...rulesOf(f),
-    })
+    flows.push({ id: f.id, ...normalizeFlowBody(f) })
   }
   const bundled = BUNDLED_FLOWS.map((b) => {
     const stored = flows.find((f) => f.id === b.id)

@@ -8,6 +8,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite-react-ssg build",
     "preview": "vite preview",
+    "sync:cue-words": "node scripts/syncCueFlowWords.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "lint": "biome lint src",

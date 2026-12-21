@@ -87,7 +87,7 @@ export function registerAppleMusicIpc(
     allowMedia?: (path: string) => void
     libraryHolds?: (path: string) => Promise<LibraryHold>
   } = {},
-): void {
+): { musicReads: ReturnType<typeof createConcurrencyLimiter> } {
   // The whole-library snapshot the renderer matches the crate against to flag which
   // tracks are already owned; empty off macOS, where there is no library to read.
   // Each successful dump is persisted so the next session can seed its index from
@@ -571,4 +571,6 @@ export function registerAppleMusicIpc(
       ),
     )
   })
+  // The Music grouping fill reads the library behind these same reads, at low priority.
+  return { musicReads }
 }
