@@ -4,7 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { DropInput, TasteTrack } from '../shared/autoCue'
+import { draftDrops, startDraft } from '../shared/cueDraft'
 import { anlzFile, pqtzSection, pssiSection, pwavSection, pwv5Section } from './anlzFixture'
+import { readTrackCues } from './rekordboxCues'
 import { openRekordboxDb } from './rekordboxDb'
 import { markedTracks, readCollectionMarks, readCollectionMarksAt } from './rekordboxLearnFlow'
 import {
@@ -27,7 +29,9 @@ vi.mock('../shared/autoCue', async (importOriginal) => {
 const ANLZ = '/PIONEER/USBANLZ/219/e40e4/ANLZ0000.DAT'
 const BEATS = Array.from({ length: 64 }, (_, i) => i * 500)
 
-async function collectionAt(cueRows: { ID: string; InMsec: number; Kind: number }[]) {
+type CueRow = { ID: string; InMsec: number; Kind: number; OutMsec?: number }
+
+async function collectionAt(cueRows: CueRow[]) {
   const dir = await mkdtemp(join(tmpdir(), 'surco-rblearn-'))
   const path = join(dir, 'master.db')
   writeRekordboxPlaylistFixture(path, {
@@ -57,7 +61,7 @@ async function collectionAt(cueRows: { ID: string; InMsec: number; Kind: number 
   return { path, share }
 }
 
-async function collection(cueRows: { ID: string; InMsec: number; Kind: number }[]) {
+async function collection(cueRows: CueRow[]) {
   const { path, share } = await collectionAt(cueRows)
   const db = openRekordboxDb(path, { readonly: true })
   if (!db) throw new Error('did not open')
@@ -137,6 +141,26 @@ describe('readCollectionMarks', () => {
       { ID: 'c', InMsec: 8000, Kind: 0 },
     ])
     expect((await readCollectionMarks(db, share, async () => {})).taste).toEqual([])
+  })
+
+  // A memory loop is no point the DJ marked to mix at: the editor keeps it apart and never
+  // takes it for a drop, and rekordbox's reading of the same track must teach what an edit would.
+  it('takes no memory loop for a drop, as the editor does not', async () => {
+    const { db, share } = await collection([
+      { ID: 'loop', InMsec: 16000, Kind: 0, OutMsec: 20000 },
+      { ID: 'd', InMsec: 24000, Kind: 0 },
+    ])
+    const read = readTrackCues(db, share, '103', { wave: false })
+    if (!read) throw new Error('not read')
+    const editor = startDraft(
+      read.cues,
+      'mine',
+      read.cues.filter((c) => c.loop).map((c) => c.id),
+    )
+    tasteTrackOf.mockClear()
+    await readCollectionMarks(db, share, async () => {})
+    expect(draftDrops(editor.cues, editor.locked)).toEqual([24000])
+    expect(tasteTrackOf.mock.calls[0][1]).toEqual([24000])
   })
 
   it('pauses between tracks so the app keeps answering while a large collection is read', async () => {

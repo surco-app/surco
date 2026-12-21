@@ -56,8 +56,10 @@ export async function readCollectionMarks(
       phrases: read.phrases,
       soundFromMs: read.soundFromMs,
     })
+    // A memory loop is kept apart in the editor and never read as a drop there: a lesson from
+    // rekordbox must say what an edit of the same cues would.
     const drops = findDrops(
-      read.cues.filter((c) => c.kind === 0).map((c) => c.ms),
+      read.cues.filter((c) => c.kind === 0 && !c.loop).map((c) => c.ms),
       read.cues.filter((c) => c.kind !== 0).map((c) => c.ms),
     )
     const words = drops.length > 0 ? readCueWaveDetail(db, shareDir, contentId) : null
