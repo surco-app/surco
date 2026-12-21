@@ -1477,7 +1477,22 @@
         "done_other": "Geprüft"
       },
       "reviewRun": {
-        "start": "Prüfen"
+        "start": "Prüfen",
+        "leave": "Belassen",
+        "leaveLabel": "So lassen, wie er ist ({{key}})",
+        "acceptLabel": "Ausrichten und speichern ({{key}})",
+        "accepted": "Ausgerichtet",
+        "left": "Unverändert",
+        "reviewed_one": "{{count}} geprüft",
+        "reviewed_other": "{{count}} geprüft",
+        "squared_one": "{{count}} ausgerichtet",
+        "squared_other": "{{count}} ausgerichtet",
+        "untouched_one": "{{count}} unverändert",
+        "untouched_other": "{{count}} unverändert",
+        "notReviewed_one": "{{count}} nicht geprüft",
+        "notReviewed_other": "{{count}} nicht geprüft",
+        "exit": "Beenden",
+        "exitLabel": "Prüfen beenden (Esc)"
       },
       "analysisShift": {
         "relocate": "Neu ausrichten",

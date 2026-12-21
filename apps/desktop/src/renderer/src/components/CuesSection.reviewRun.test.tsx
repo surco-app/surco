@@ -2,7 +2,7 @@
 import '@testing-library/jest-dom/vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import { startDraft } from '../../../shared/cueDraft'
 import { MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
@@ -11,9 +11,10 @@ import type { GridAside, GridProposal, GridReviewEntry } from '../../../shared/g
 import type { TrackCues } from '../../../shared/types'
 import { resetEditorSections } from '../hooks/useEditorSections'
 import { trackCuesQuery } from '../hooks/useTrackCues'
-import '../i18n'
+import i18n from '../i18n'
 import { keepDraft, resetCueSession } from '../lib/cueSession'
 import { editorFitOf, judgeAuto } from '../lib/gridAdjust'
+import { putGridsBack } from '../lib/putGridsBack'
 import {
   dispatchRun,
   endReviewRun,
@@ -37,6 +38,10 @@ vi.mock('../../../shared/autoCue', async (importOriginal) => {
       dropProposals: () => [{ ms: 128000, sure: true, quietBars: 8 }],
     },
   }
+})
+vi.mock('../lib/putGridsBack', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../lib/putGridsBack')>()
+  return { ...real, putGridsBack: vi.fn(real.putGridsBack) }
 })
 vi.mock('../lib/gridAdjust', async (importOriginal) => {
   const real = await importOriginal<typeof import('../lib/gridAdjust')>()
@@ -67,6 +72,13 @@ const FIT = editorFitOf(PROGRAM_GRID, LATE, 0, BEATS, true, PROGRAM_GRID)
 const PROPOSAL: GridProposal = { grid: FIT, heardBpm: 120, on: FP }
 
 const judged = vi.mocked(judgeAuto)
+let audios: {
+  play: ReturnType<typeof vi.fn>
+  pause: ReturnType<typeof vi.fn>
+  onloadedmetadata: (() => void) | null
+}[] = []
+
+beforeAll(() => i18n.changeLanguage('es'))
 
 afterEach(() => {
   cleanup()
@@ -75,6 +87,7 @@ afterEach(() => {
   resetCueSession()
   judged.mockClear()
   vi.unstubAllGlobals()
+  audios = []
 })
 
 beforeEach(() => {
@@ -88,6 +101,9 @@ beforeEach(() => {
       pause = vi.fn<() => void>()
       load = vi.fn<() => void>()
       removeAttribute = vi.fn<(name: string) => void>()
+      constructor() {
+        audios.push(this)
+      }
     },
   )
   vi.stubGlobal('requestAnimationFrame', () => 1)
@@ -128,6 +144,7 @@ function arrive(
     more = [],
     save,
     words = null,
+    saveThen,
   }: {
     judged?: 'noBetter'
     keptDraft?: boolean
@@ -136,6 +153,7 @@ function arrive(
     more?: ReviewItem[]
     save?: (client: QueryClient) => Api['cues']['save']
     words?: Uint16Array | null
+    saveThen?: 'stay' | 'next'
   } = {},
 ) {
   if (verdict === 'noBetter')
@@ -183,6 +201,7 @@ function arrive(
     },
   })
   startReviewRun([first, ...more])
+  const onStepTrack = vi.fn()
   const tree = (id: string) => (
     <QueryClientProvider client={client}>
       <SettingsProvider
@@ -192,12 +211,14 @@ function arrive(
           cue={{ contentId: id, path: `/m/${id}.wav`, label: `Track ${id}` }}
           open
           onToggle={vi.fn()}
+          onStepTrack={onStepTrack}
+          saveThen={saveThen}
         />
       </SettingsProvider>
     </QueryClientProvider>
   )
   const view = render(tree(first.contentId))
-  return { client, show: (id: string) => view.rerender(tree(id)) }
+  return { client, onStepTrack, show: (id: string) => view.rerender(tree(id)) }
 }
 
 const maximize = async () => {
@@ -209,6 +230,8 @@ const maximize = async () => {
 }
 const enabled = (testid: string) =>
   waitFor(() => expect(screen.getByTestId(testid)).toBeEnabled(), { timeout: 3000 })
+const key = (k: string, more: Partial<KeyboardEventInit> = {}) =>
+  fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: k, ...more })
 const savedGridOf = (save: Api['cues']['save']) => vi.mocked(save).mock.calls[0][0][0].grid
 const judgedGrids = () =>
   Promise.all(judged.mock.calls.map(([input]) => input.fitted().then((f) => f?.grid)))
@@ -406,5 +429,220 @@ describe('a track under a quick review', () => {
     await maximize()
     expect(screen.queryByTestId('review-run-accept')).not.toBeInTheDocument()
     expect(screen.queryByTestId('review-run-leave')).not.toBeInTheDocument()
+  })
+})
+
+describe('the screen of a quick review', () => {
+  it('accepts with A and moves on by itself after the wait', async () => {
+    arrive(item('101', { kind: 'split' }, PROPOSAL), { more: [item('102', { kind: 'split' })] })
+    await maximize()
+    await enabled('review-run-accept')
+    key('a')
+    await waitFor(() => expect(reviewRunNow()?.advancing).toBe(true))
+    expect(reviewRunNow()?.at).toBe(0)
+    expect(reviewRunNow()?.decided['101']).toBe('accepted')
+    await waitFor(() => expect(reviewRunNow()?.at).toBe(1), { timeout: 2000 })
+  })
+
+  // The DJ who already saw what was decided does not wait for the line to reach the end.
+  it('moves on at once when a key cuts the wait', async () => {
+    arrive(item('101', { kind: 'cueJump', ms: 48 }), { more: [item('102', { kind: 'split' })] })
+    await maximize()
+    await waitFor(() => expect(screen.getByTestId('review-run-leave')).toBeEnabled())
+    key('d')
+    await waitFor(() => expect(reviewRunNow()?.advancing).toBe(true))
+    key('x')
+    expect(reviewRunNow()).toMatchObject({ at: 1, advancing: false })
+  })
+
+  it('tells in Cuadrar’s slot what the DJ decided while the run waits', async () => {
+    arrive(item('101', { kind: 'split' }, PROPOSAL), { more: [item('102', { kind: 'split' })] })
+    await maximize()
+    await enabled('review-run-accept')
+    key('a')
+    await waitFor(() =>
+      expect(screen.getByTestId('cues-grid-auto-slot')).toHaveAttribute('data-kind', 'squared'),
+    )
+    expect(screen.getByTestId('review-run-progress-next')).toBeInTheDocument()
+    expect(screen.getByTestId('review-run-undo').parentElement).not.toHaveClass('invisible')
+  })
+
+  it('undoes the last decision with ⌘Z and goes back to that track', async () => {
+    const { show } = arrive(item('101', { kind: 'cueJump', ms: 48 }), {
+      more: [item('102', { kind: 'split' })],
+    })
+    await maximize()
+    await waitFor(() => expect(screen.getByTestId('review-run-leave')).toBeEnabled())
+    key('d')
+    await waitFor(() => expect(reviewRunNow()?.advancing).toBe(true))
+    key('ArrowRight')
+    show('102')
+    await waitFor(() =>
+      expect(screen.getByTestId('review-run-position')).toHaveTextContent('2 de 2'),
+    )
+    key('z', { metaKey: true })
+    await waitFor(() => expect(reviewRunNow()).toMatchObject({ at: 0, decided: {}, history: [] }))
+    expect(window.api.gridReviews.add).toHaveBeenCalled()
+  })
+
+  // Review Focus 5: the program no longer holds what was saved, so nothing is given back and the
+  // decision stays, said beside Undo.
+  it('keeps the decision and says so when the grid cannot be put back', async () => {
+    arrive(item('101', { kind: 'split' }, PROPOSAL), { more: [item('102', { kind: 'split' })] })
+    vi.mocked(putGridsBack).mockResolvedValueOnce({ back: [], skipped: ['101'], failed: false })
+    await maximize()
+    await enabled('review-run-accept')
+    key('a')
+    await waitFor(() => expect(reviewRunNow()?.advancing).toBe(true))
+    key('z', { metaKey: true })
+    await waitFor(() =>
+      expect(screen.getByTestId('review-run-not-back')).not.toHaveClass('invisible'),
+    )
+    expect(reviewRunNow()?.decided['101']).toBe('accepted')
+    expect(window.api.gridReviews.add).not.toHaveBeenCalled()
+  })
+
+  // Review Focus 4
+  it('does not accept with an A typed in the BPM field', async () => {
+    arrive(item('101', { kind: 'split' }, PROPOSAL))
+    await maximize()
+    await enabled('review-run-accept')
+    fireEvent.click(screen.getByTestId('cues-grid-bpm'))
+    fireEvent.keyDown(screen.getByTestId('cues-grid-bpm-input'), { key: 'a' })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(window.api.cues.save).not.toHaveBeenCalled()
+    expect(reviewRunNow()?.decided).toEqual({})
+  })
+
+  it('steps tracks with ← and → without deciding, and keeps ↓ from the list', async () => {
+    const { onStepTrack } = arrive(item('101', { kind: 'split' }, PROPOSAL), {
+      more: [item('102', { kind: 'split' })],
+    })
+    await maximize()
+    key('ArrowRight')
+    expect(reviewRunNow()).toMatchObject({ at: 1, decided: {} })
+    key('ArrowLeft')
+    expect(reviewRunNow()?.at).toBe(0)
+    expect(key('ArrowDown')).toBe(false)
+    expect(key('j')).toBe(false)
+    expect(onStepTrack).not.toHaveBeenCalled()
+  })
+
+  // Saving and stepping would leave the queue for the next row of the list.
+  it('saves with ⌘S and stays on the track under review', async () => {
+    const { onStepTrack } = arrive(item('101', { kind: 'cueJump', ms: 48 }), {
+      saveThen: 'next',
+    })
+    await maximize()
+    key('m')
+    await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+    key('s', { metaKey: true })
+    await waitFor(() => expect(window.api.cues.save).toHaveBeenCalledTimes(1))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(onStepTrack).not.toHaveBeenCalled()
+  })
+
+  it('stops what plays when it moves to the next track', async () => {
+    const { show } = arrive(item('101', { kind: 'split' }, PROPOSAL), {
+      more: [item('102', { kind: 'split' })],
+    })
+    await maximize()
+    key(' ')
+    act(() => audios[0].onloadedmetadata?.())
+    await waitFor(() => expect(audios[0].play).toHaveBeenCalled())
+    const paused = audios[0].pause.mock.calls.length
+    key('ArrowRight')
+    show('102')
+    await waitFor(() => expect(audios[0].pause.mock.calls.length).toBeGreaterThan(paused))
+  })
+
+  it('closes the full screen from its ✕, which ends the run in the app', async () => {
+    arrive(item('101', { kind: 'split' }, PROPOSAL))
+    await maximize()
+    fireEvent.click(screen.getByTestId('review-run-exit'))
+    await waitFor(() =>
+      expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-maximized', 'false'),
+    )
+  })
+
+  it('puts the run’s header and bar in place of the editor’s, and the bar under the wave', async () => {
+    arrive(item('101', { kind: 'split' }, PROPOSAL))
+    await maximize()
+    expect(screen.queryByTestId('cues-header')).not.toBeInTheDocument()
+    expect(screen.getByTestId('review-run-header')).toHaveTextContent('Track 101')
+    const bar = screen.getByTestId('review-run-bar')
+    expect(screen.getByTestId('cue-detail').compareDocumentPosition(bar)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+    expect(screen.getByTestId('cues-actions')).toBeInTheDocument()
+  })
+
+  // Arriving is a state like the others: the header and bar are there before the track is read.
+  it('holds the run’s header and bar while the next track is still being read', async () => {
+    const { show } = arrive(item('101', { kind: 'split' }, PROPOSAL), {
+      more: [item('102', { kind: 'split' })],
+    })
+    await maximize()
+    vi.mocked(window.api.cues.trackCues).mockImplementation(() => new Promise(() => {}))
+    act(() => dispatchRun({ type: 'step', dir: 1 }))
+    show('102')
+    expect(await screen.findByTestId('cues-skeleton')).toHaveAttribute('data-maximized', 'true')
+    expect(screen.getByTestId('review-run-header')).toBeInTheDocument()
+    expect(screen.getByTestId('review-run-position')).toHaveTextContent('2 de 2')
+    expect(screen.getByTestId('review-run-accept')).toHaveAttribute('aria-busy', 'true')
+    expect(screen.getByTestId('review-run-bar')).toBeInTheDocument()
+  })
+
+  it('slides the next track in from the side it comes from, and only fades it with reduced motion', async () => {
+    const animate = vi.fn()
+    Element.prototype.animate = animate as unknown as Element['animate']
+    try {
+      const { show } = arrive(item('101', { kind: 'split' }, PROPOSAL), {
+        more: [item('102', { kind: 'split' })],
+      })
+      await maximize()
+      act(() => dispatchRun({ type: 'step', dir: 1 }))
+      show('102')
+      await waitFor(() => expect(animate).toHaveBeenCalled())
+      expect(animate.mock.calls[0][0][0]).toMatchObject({ transform: 'translateX(16px)' })
+      expect(animate.mock.calls[0][1]).toMatchObject({ duration: 160 })
+      animate.mockClear()
+      vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduce') }))
+      act(() => dispatchRun({ type: 'step', dir: -1 }))
+      show('101')
+      await waitFor(() => expect(animate).toHaveBeenCalled())
+      for (const [frames] of animate.mock.calls)
+        for (const frame of frames) expect(frame).not.toHaveProperty('transform')
+    } finally {
+      delete (Element.prototype as { animate?: unknown }).animate
+    }
+  })
+
+  it('sums up the run at its end, with nothing of the editor to act on behind it', async () => {
+    arrive(item('101', { kind: 'cueJump', ms: 48 }))
+    await maximize()
+    await waitFor(() => expect(screen.getByTestId('review-run-leave')).toBeEnabled())
+    key('d')
+    await waitFor(() => expect(reviewRunNow()?.advancing).toBe(true))
+    key('x')
+    expect(await screen.findByTestId('review-run-end')).toHaveTextContent(
+      '1 repasada · 1 sin tocar',
+    )
+    expect(screen.getByTestId('review-run-position')).toHaveTextContent('1 de 1')
+    expect(screen.getByTestId('review-run-name')).toHaveClass('invisible')
+    expect(screen.getByTestId('review-run-accept')).toBeDisabled()
+    expect(screen.getByTestId('review-run-leave')).toBeDisabled()
+    expect(screen.getByTestId('review-run-next')).toBeDisabled()
+    expect(screen.getByTestId('review-run-prev')).toBeEnabled()
+    expect(screen.getByTestId('cues-editor')).toHaveAttribute('data-run-end', 'true')
+    key(' ')
+    act(() => {
+      for (const a of audios) a.onloadedmetadata?.()
+    })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(audios.every((a) => a.play.mock.calls.length === 0)).toBe(true)
+    key('ArrowLeft')
+    await waitFor(() => expect(screen.queryByTestId('review-run-end')).not.toBeInTheDocument())
+    expect(screen.getByTestId('cue-detail')).toBeInTheDocument()
   })
 })

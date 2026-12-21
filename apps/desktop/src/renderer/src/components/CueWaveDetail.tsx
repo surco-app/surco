@@ -37,7 +37,7 @@ import { GhostCall } from './GhostCall'
 import { Tooltip } from './Tooltip'
 
 const STAGE_MIN_HEIGHT = '160px'
-const STAGE_MAX_HEIGHT = '360px'
+export const STAGE_MAX_HEIGHT = '360px'
 const COMPACT_HEIGHT = '96px'
 const WAVE_SPAN = 0.8
 const STRIP_WINDOWS = 3

@@ -219,12 +219,21 @@ import {
 import { markHandGrids } from '../lib/handGrid'
 import { ownsKeystroke } from '../lib/keymap'
 import { ignoreDisabledClick, menuItems, menuStep } from '../lib/menuStep'
+import { prefersReducedMotion, standardEasing } from '../lib/motion'
 import { formatFixed } from '../lib/numberFormat'
 import { handOverSavedCues, type SavedCues } from '../lib/phraseCountBatch'
 import { isMacOS } from '../lib/platform'
 import { cueRefusalsQuery, forgetCoveredRefusals, refuseProposal } from '../lib/proposalRefusals'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
-import { dispatchRun, proposalToJudge, useReviewRun } from '../lib/reviewRun'
+import {
+  dispatchRun,
+  proposalToJudge,
+  type RunKey,
+  runKeyOf,
+  runSummary,
+  useReviewRun,
+} from '../lib/reviewRun'
+import { undoDecision } from '../lib/reviewRunActions'
 import { cueLetter } from '../lib/rowCues'
 import { readsOtherAudio, surcoLeavesAlone } from '../lib/saveCueDrafts'
 import { saveTaken } from '../lib/saveTaken'
@@ -251,6 +260,13 @@ import { GridReviewBadge } from './GridReviewBadge'
 import { GridReviewNotice, type GridReviewProps } from './GridReviewNotice'
 import { ReplacedNotice, ReplacedPill, ReplacedReason } from './ReplacedPill'
 import { ReviewedButton } from './ReplacedReview'
+import {
+  ReviewRunBar,
+  ReviewRunEnd,
+  ReviewRunHeader,
+  runProgress,
+  useRunAdvance,
+} from './ReviewRun'
 import { SectionBody } from './SectionBody'
 import { MAXIMIZED_TITLE_ID, SectionHeader } from './SectionHeader'
 import { Select } from './Select'
@@ -444,8 +460,6 @@ const SAVED_FEEDBACK_MS = 2000
 // A DJ stepping through tracks in full screen passes most of them in a moment; in a program
 // that reads audio, proposing on its own at once would queue a decode for every track passed.
 const AUTO_MARK_SETTLE_MS = 400
-const REVIEW_ACTION =
-  'press h-8 rounded-md px-3 text-sm text-[var(--color-accent)] outline-none hover:bg-[var(--color-hover)] disabled:opacity-40'
 // The full-screen slot over the overview holds its height whatever bar shows in it, so a bar
 // arriving or leaving never moves the waves; its bars share one line no taller than this.
 const NOTICES_HEIGHT = '36px'
@@ -958,6 +972,9 @@ function Editing({
   const reviewing = maximized && runAt?.contentId === cue.contentId ? runAt : null
   const reviewKey = reviewing && reviewRun ? `${reviewRun.id}|${reviewing.contentId}` : null
   const reviewDecided = reviewing ? reviewRun?.decided[reviewing.contentId] : undefined
+  // While a run lasts the full editor is its screen, also on its way from one track to the next.
+  const runOn = maximized && reviewRun !== null
+  const runEnd = runOn && reviewRun !== null && reviewRun.at >= reviewRun.queue.length
   const replacedShift = replaced ? shiftShownIn(replaced, programOf(cue.contentId)) : null
   const gate = gridGate({
     contentId: cue.contentId,
@@ -2051,12 +2068,29 @@ function Editing({
   const onKey = (e: React.KeyboardEvent) => {
     if (maximized) {
       const target = e.target as HTMLElement
-      if (
+      const typing =
         ownsKeystroke(target, e) ||
-        target.closest('[aria-haspopup="listbox"]') ||
-        target.closest('[role="menu"]')
-      )
-        return
+        target.closest('[aria-haspopup="listbox"]') !== null ||
+        target.closest('[role="menu"]') !== null
+      if (runOn && reviewRun) {
+        const runKey = runKeyOf(e, {
+          typing,
+          draftSteps: state.past.length,
+          advancing: reviewRun.advancing,
+        })
+        if (runKey) {
+          e.preventDefault()
+          onRunKey(runKey)
+          return
+        }
+        // Behind the summary nothing of the editor answers: its track is out of sight, and
+        // Space there would sound it.
+        if (runEnd && !typing && !e.metaKey && !e.ctrlKey && e.key !== 'Escape') {
+          e.preventDefault()
+          return
+        }
+      }
+      if (typing) return
       const key = cueKeyAction(e)
       if (!key) return
       e.preventDefault()
@@ -2480,6 +2514,7 @@ function Editing({
       noKicks,
       off,
       saveFailed: unsavedSays,
+      decided: reviewDecided,
     })
   // The judgement waits for a fresh reading of the grid, so the button shows it is working and
   // a second press meanwhile starts no second judgement. The verdict comes back only while the
@@ -2765,6 +2800,7 @@ function Editing({
       ? reviewJudged.proposal
       : null
   const reviewAcceptable = reviewProposal !== null && aloneNow.current() && !saving
+  const hadProposal = reviewJudged?.key === reviewKey && reviewJudged?.proposal != null
   const proposedGrid = reviewProposal ? gridBeats(reviewProposal.grid, read.durationMs) : null
   const proposedCues = reviewProposal?.verdict.draft.cues.map((c) => ({
     ...c,
@@ -2806,6 +2842,39 @@ function Editing({
   // Putting back or undoing what Surco wrote restores what the program held, so the other
   // audio's gate on saving does not hold it.
   const puttable = (contentId: string) => canSave || cueProgramOf(contentId).collectionGate === null
+  // The run's last decision, taken back from whichever track is on screen. A grid the program no
+  // longer holds as Surco saved it is not given back, and the decision stays.
+  const [runNotBack, setRunNotBack] = useState(false)
+  const undoRunStep = async () => {
+    const step = reviewRun?.history.at(-1)
+    const item = step && reviewRun?.queue.find((i) => i.contentId === step.contentId)
+    if (!step || !item || savingRef.current) return
+    savingRef.current = true
+    setSaving(true)
+    const put = await undoDecision(queryClient, twinSettings, puttable, step, item.entry).catch(
+      (error) => {
+        window.api.logError(String(error))
+        return 'failed' as const
+      },
+    )
+    savingRef.current = false
+    setSaving(false)
+    setRunNotBack(put === 'skipped')
+    setSaveFailed(put === 'failed')
+    if (put === 'undone') dispatchRun({ type: 'undone', contentId: step.contentId })
+  }
+  const onRunKey = (key: Exclude<RunKey, null>) => {
+    if (key === 'accept') void acceptReviewed()
+    else if (key === 'leave') void leaveReviewed()
+    else if (key === 'next' || key === 'prev')
+      dispatchRun({ type: 'step', dir: key === 'next' ? 1 : -1 })
+    else if (key === 'advance') dispatchRun({ type: 'advance' })
+    else if (key === 'undo') void undoRunStep()
+  }
+  const { pause: pauseAudition } = audition
+  useEffect(() => {
+    if (runEnd) pauseAudition()
+  }, [runEnd, pauseAudition])
   const [autoNotBack, setAutoNotBack] = useState(false)
   const undoAutoSave = async () => {
     if (savingRef.current) return
@@ -3845,6 +3914,7 @@ function Editing({
       data-testid="cues-editor"
       data-holds-focus
       data-maximized={maximized ? 'true' : 'false'}
+      data-run-end={runEnd || undefined}
       tabIndex={-1}
       aria-label={tr('editor.cues.title')}
       aria-describedby={keysId}
@@ -3854,7 +3924,20 @@ function Editing({
       <p id={keysId} className="sr-only">
         {tr('editor.cues.keys.description')}
       </p>
-      {maximized && header}
+      {maximized &&
+        (runOn && reviewRun ? (
+          <ReviewRunHeader
+            at={reviewRun.at}
+            total={reviewRun.queue.length}
+            label={runAt?.label ?? null}
+            entry={runAt?.entry ?? null}
+            progress={runProgress(reviewRun)}
+            onExit={onRestore}
+            actions={actions}
+          />
+        ) : (
+          header
+        ))}
       {maximized ? (
         <>
           {toolbar}
@@ -3930,29 +4013,39 @@ function Editing({
               )}
             </div>
           </div>
-          {detail}
-          {reviewing && (
-            <div data-testid="review-run-actions" className="flex shrink-0 justify-center gap-3">
-              <button
-                type="button"
-                data-testid="review-run-leave"
-                disabled={reviewDecided !== undefined}
-                onClick={() => void leaveReviewed()}
-                className={REVIEW_ACTION}
-              >
-                {tr('editor.cues.replaced.reviewed')}
-              </button>
-              <button
-                type="button"
-                data-testid="review-run-accept"
-                disabled={!reviewAcceptable}
-                aria-busy={reviewMeasuring || saving}
-                onClick={() => void acceptReviewed()}
-                className={REVIEW_ACTION}
-              >
-                {tr('editor.cues.auto.acceptOne')}
-              </button>
-            </div>
+          {runEnd && reviewRun ? (
+            <ReviewRunEnd summary={runSummary(reviewRun)} onExit={onRestore} />
+          ) : (
+            detail
+          )}
+          {runOn && reviewRun && (
+            <ReviewRunBar
+              canPrev={reviewRun.at > 0}
+              canNext={reviewRun.at < reviewRun.queue.length}
+              // While the run waits to move on, both keep the look they had when pressed; a
+              // second press does nothing, as the track is already decided.
+              canLeave={reviewing !== null && (reviewDecided === undefined || reviewRun.advancing)}
+              accept={
+                reviewing === null
+                  ? 'off'
+                  : reviewDecided !== undefined
+                    ? reviewRun.advancing && (reviewDecided === 'accepted' || hadProposal)
+                      ? 'on'
+                      : 'off'
+                    : reviewMeasuring || saving
+                      ? 'busy'
+                      : reviewAcceptable
+                        ? 'on'
+                        : 'off'
+              }
+              undoable={reviewRun.history.length > 0}
+              notBack={runNotBack}
+              onPrev={() => dispatchRun({ type: 'step', dir: -1 })}
+              onNext={() => dispatchRun({ type: 'step', dir: 1 })}
+              onLeave={() => void leaveReviewed()}
+              onAccept={() => void acceptReviewed()}
+              onUndo={() => void undoRunStep()}
+            />
           )}
         </>
       ) : (
@@ -4507,6 +4600,10 @@ export function CuesSection({
   )
   const { maximized: whole, setMaximized } = useMaximizedSection()
   const maximized = open && whole === 'cues'
+  const run = useReviewRun()
+  useRunAdvance(run)
+  const runOn = maximized && run !== null
+  const runEnd = runOn && run !== null && run.at >= run.queue.length
   const unsaved = useUnsavedCueTracks().has(cue.contentId)
   useAnalysisArrival(cue.contentId, wantsSurcoGrid && !unsaved)
   const gridEntry = useGridReviews(useAppSettings()).entries.find(
@@ -4616,7 +4713,10 @@ export function CuesSection({
     moveHeadRef.current(focus.ms)
   }, [focus, cue.contentId])
   const toggle = useRef(() => {})
-  toggle.current = () => audition.toggle(head.get())
+  // Behind the summary at the end of a run the track is out of sight, and nothing of it sounds.
+  toggle.current = () => {
+    if (!runEnd) audition.toggle(head.get())
+  }
   useEffect(() => {
     if (!maximized) return
     return claimKeys({ ...HIDDEN_SECTION_KEYS, play: () => toggle.current() }, { over: true })
@@ -4637,6 +4737,30 @@ export function CuesSection({
       el.removeEventListener('focusout', leave)
     }
   }, [])
+  // The next track of a run comes in from the side it lies on, the header and bar staying put.
+  // Keyed on the track and not on the editor, which mounts anew when a save goes through the
+  // program's queue: that is no arrival.
+  const runNow = useLatest(runOn ? run : null)
+  const shownTrack = useRef(cue.contentId)
+  useLayoutEffect(() => {
+    const was = shownTrack.current
+    shownTrack.current = cue.contentId
+    const queue = runNow.current?.queue
+    if (was === cue.contentId || !queue) return
+    const from = queue.findIndex((i) => i.contentId === was)
+    const to = queue.findIndex((i) => i.contentId === cue.contentId)
+    if (from === -1 || to === -1) return
+    const frames = prefersReducedMotion()
+      ? [{ opacity: 0.4 }, { opacity: 1 }]
+      : [
+          { opacity: 0, transform: `translateX(${to > from ? 16 : -16}px)` },
+          { opacity: 1, transform: 'none' },
+        ]
+    const body = sectionRef.current?.querySelectorAll(
+      '[data-maximized="true"] > :not([data-run-keep])',
+    )
+    for (const el of body ?? []) el.animate?.(frames, { duration: 160, easing: standardEasing() })
+  }, [cue.contentId, runNow])
   const editable =
     !isError &&
     shown !== undefined &&
@@ -4676,6 +4800,38 @@ export function CuesSection({
         label={cue.label}
         headerSlot={headerSlot}
         onRestore={() => setMaximized(null)}
+        run={
+          runOn && run
+            ? {
+                header: (
+                  <ReviewRunHeader
+                    at={run.at}
+                    total={run.queue.length}
+                    label={run.queue[run.at]?.label ?? null}
+                    entry={run.queue[run.at]?.entry ?? null}
+                    progress={runProgress(run)}
+                    onExit={() => setMaximized(null)}
+                    actions={null}
+                  />
+                ),
+                bar: (
+                  <ReviewRunBar
+                    canPrev={run.at > 0}
+                    canNext={run.at < run.queue.length}
+                    canLeave={false}
+                    accept="busy"
+                    undoable={false}
+                    notBack={false}
+                    onPrev={() => dispatchRun({ type: 'step', dir: -1 })}
+                    onNext={() => dispatchRun({ type: 'step', dir: 1 })}
+                    onLeave={() => {}}
+                    onAccept={() => {}}
+                    onUndo={() => {}}
+                  />
+                ),
+              }
+            : undefined
+        }
       />
     ) : !shown.analysed || shown.grid.length === 0 ? (
       <p data-testid="cues-unanalysed" className="text-xs text-fg-dim">
@@ -4705,7 +4861,8 @@ export function CuesSection({
         onGridMagnet={onGridMagnet}
         onFlow={onFlow}
         actionsRef={actionsRef}
-        saveThen={saveThen}
+        // Saving and stepping would leave the run's queue for the next row of the list.
+        saveThen={runOn ? 'stay' : saveThen}
         onSaveThen={onSaveThen}
         onStepTrack={onStepTrack}
         onSaved={onSaved}

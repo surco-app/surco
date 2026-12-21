@@ -1,6 +1,15 @@
-import { ListChecks } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, CircleAlert, ListChecks, Loader2, X } from 'lucide-react'
 import type React from 'react'
+import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { GridReviewEntry } from '../../../shared/gridReview'
+import { gridAsideReason } from '../lib/gridAsideReason'
+import { isMacOS } from '../lib/platform'
+import { ADVANCE_MS, dispatchRun, type ReviewRun, type runSummary } from '../lib/reviewRun'
+import { formatShortcut } from '../lib/shortcuts'
+import { STAGE_MAX_HEIGHT } from './CueWaveDetail'
+import { GridReviewPill } from './GridReviewPill'
+import { Tooltip } from './Tooltip'
 
 export function ReviewRunStart({ onStart }: { onStart: () => void }): React.JSX.Element {
   const { t: tr } = useTranslation()
@@ -15,4 +24,312 @@ export function ReviewRunStart({ onStart }: { onStart: () => void }): React.JSX.
       {tr('editor.cues.reviewRun.start')}
     </button>
   )
+}
+
+function Key({ children, onAccent = false }: { children: string; onAccent?: boolean }) {
+  return (
+    <kbd
+      className={`flex h-4 min-w-[18px] shrink-0 items-center justify-center rounded px-1 font-sans text-label font-medium ${
+        onAccent
+          ? 'bg-[color-mix(in_srgb,var(--color-on-accent)_14%,transparent)] text-[var(--color-on-accent)]'
+          : 'bg-[var(--color-line)] text-fg-faint'
+      }`}
+    >
+      {children}
+    </kbd>
+  )
+}
+
+const ARROW =
+  'press flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-fg-muted transition-colors enabled:hover:bg-[var(--color-hover)] enabled:hover:text-fg disabled:opacity-40'
+
+export function ReviewRunHeader({
+  at,
+  total,
+  label,
+  entry,
+  progress,
+  onExit,
+  actions,
+}: {
+  at: number
+  total: number
+  label: string | null
+  entry: GridReviewEntry | null
+  progress: { from: number; to: number | null }
+  onExit: () => void
+  actions: React.ReactNode
+}): React.JSX.Element {
+  const { t: tr, i18n } = useTranslation()
+  const reason =
+    entry?.state.kind === 'aside'
+      ? gridAsideReason(tr, i18n.language, entry.contentId, entry.state.reason)
+      : null
+  return (
+    <div data-run-keep className="flex shrink-0 flex-col">
+      <div data-testid="review-run-header" className="flex h-12 shrink-0 items-center gap-3">
+        <button
+          type="button"
+          data-testid="review-run-exit"
+          aria-label={tr('editor.cues.reviewRun.exitLabel')}
+          onClick={onExit}
+          className={ARROW}
+        >
+          <X className="h-4 w-4" aria-hidden="true" />
+        </button>
+        {/* The count keeps the room of its widest figures, so the name never moves along. */}
+        <span className="grid shrink-0 whitespace-nowrap text-section tabular-nums text-fg">
+          <span
+            data-testid="review-run-position-sizer"
+            aria-hidden="true"
+            className="invisible col-start-1 row-start-1"
+          >
+            {tr('editor.cues.gridBatch.progress', { done: 88, total: 88 })}
+          </span>
+          <span
+            data-testid="review-run-position"
+            aria-live="polite"
+            className="col-start-1 row-start-1"
+          >
+            {tr('editor.cues.gridBatch.progress', { done: Math.min(at + 1, total), total })}
+          </span>
+        </span>
+        <span
+          data-testid="review-run-name"
+          className={`w-56 shrink-0 truncate text-section text-fg-muted ${label === null ? 'invisible' : ''}`}
+        >
+          {label ?? ' '}
+        </span>
+        <span
+          data-testid="review-run-pill-slot"
+          className={`flex min-w-0 items-center ${entry && reason ? '' : 'invisible'}`}
+        >
+          {entry && reason && (
+            <GridReviewPill
+              state={entry.state}
+              said={{ label: reason, hidden: () => true }}
+              testid="review-run-pill"
+            />
+          )}
+        </span>
+        <span className="min-w-2 flex-1" />
+        {actions}
+      </div>
+      <div
+        data-testid="review-run-progress"
+        aria-hidden="true"
+        className="relative h-0.5 shrink-0 overflow-hidden rounded-full bg-[var(--color-line)]"
+      >
+        <span
+          data-testid="review-run-progress-done"
+          className="absolute inset-0 origin-left bg-[var(--color-accent)]"
+          style={{ transform: `scaleX(${progress.from})` }}
+        />
+        {progress.to !== null && (
+          <span
+            data-testid="review-run-progress-next"
+            className="review-run-grow absolute inset-0 origin-left bg-[var(--color-accent)] opacity-60"
+            style={
+              {
+                '--from': progress.from,
+                '--to': progress.to,
+                animationDuration: `${ADVANCE_MS}ms`,
+              } as React.CSSProperties
+            }
+          />
+        )}
+      </div>
+    </div>
+  )
+}
+
+// Every slot holds its place and size in every state: the hands rest on A and D for a whole
+// run, and a control that moved would take the next press somewhere else.
+export function ReviewRunBar({
+  canPrev,
+  canNext,
+  canLeave,
+  accept,
+  undoable,
+  notBack,
+  onPrev,
+  onNext,
+  onLeave,
+  onAccept,
+  onUndo,
+}: {
+  canPrev: boolean
+  canNext: boolean
+  canLeave: boolean
+  accept: 'on' | 'off' | 'busy'
+  undoable: boolean
+  notBack: boolean
+  onPrev(): void
+  onNext(): void
+  onLeave(): void
+  onAccept(): void
+  onUndo(): void
+}): React.JSX.Element {
+  const { t: tr } = useTranslation()
+  const undoKey = formatShortcut(['mod', 'z'], isMacOS())
+  const notBackSays = tr('editor.cues.gridBatch.notBack', { count: 1 })
+  return (
+    <div
+      data-testid="review-run-bar"
+      data-run-keep
+      className="grid h-16 shrink-0 grid-cols-[1fr_auto_1fr] items-center"
+    >
+      <span />
+      <span className="flex items-center gap-3">
+        <button
+          type="button"
+          data-testid="review-run-prev"
+          aria-label={`${tr('commands.prev')} (←)`}
+          disabled={!canPrev}
+          onClick={onPrev}
+          className={ARROW}
+        >
+          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          data-testid="review-run-leave"
+          aria-label={tr('editor.cues.reviewRun.leaveLabel', { key: 'D' })}
+          disabled={!canLeave}
+          onClick={onLeave}
+          className="press flex h-9 w-[132px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold text-fg-muted transition-colors enabled:hover:bg-[var(--color-hover)] enabled:hover:text-fg disabled:opacity-40"
+        >
+          {tr('editor.cues.reviewRun.leave')}
+          <Key>D</Key>
+        </button>
+        {/* Busy takes no press but is not dimmed: dim says it cannot be used. */}
+        <button
+          type="button"
+          data-testid="review-run-accept"
+          aria-label={tr('editor.cues.reviewRun.acceptLabel', { key: 'A' })}
+          aria-busy={accept === 'busy' || undefined}
+          disabled={accept !== 'on'}
+          onClick={onAccept}
+          className={`press flex h-9 w-[132px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-[var(--color-accent)] px-3 text-xs font-semibold text-[var(--color-on-accent)] transition-colors enabled:hover:bg-[var(--color-accent-hover)] ${accept === 'off' ? 'opacity-40' : ''}`}
+        >
+          {tr('editor.cues.auto.acceptOne')}
+          {accept === 'busy' ? (
+            <span
+              data-testid="review-run-accept-busy"
+              className="flex h-4 w-[18px] shrink-0 items-center justify-center"
+            >
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+            </span>
+          ) : (
+            <Key onAccent>A</Key>
+          )}
+        </button>
+        <button
+          type="button"
+          data-testid="review-run-next"
+          aria-label={`${tr('commands.next')} (→)`}
+          disabled={!canNext}
+          onClick={onNext}
+          className={ARROW}
+        >
+          <ChevronRight className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </span>
+      <span className="flex justify-end">
+        <span
+          className={`flex w-[124px] shrink-0 items-center justify-end gap-1.5 whitespace-nowrap ${undoable ? '' : 'invisible'}`}
+        >
+          <span
+            data-testid="review-run-not-back"
+            role="img"
+            aria-label={notBackSays}
+            className={`relative flex shrink-0 text-warn ${notBack ? '' : 'invisible'}`}
+          >
+            <Tooltip label={notBackSays} />
+            <CircleAlert className="h-3.5 w-3.5" aria-hidden="true" />
+          </span>
+          <button
+            type="button"
+            data-testid="review-run-undo"
+            aria-label={`${tr('editor.cues.gridBatch.undo')} (${undoKey})`}
+            tabIndex={undoable ? undefined : -1}
+            onClick={onUndo}
+            className="press text-xs font-semibold text-[var(--color-accent)] transition-colors hover:text-[var(--color-accent-hover)]"
+          >
+            {tr('editor.cues.gridBatch.undo')}
+          </button>
+          <Key>{undoKey}</Key>
+        </span>
+      </span>
+    </div>
+  )
+}
+
+export function ReviewRunEnd({
+  summary,
+  onExit,
+}: {
+  summary: ReturnType<typeof runSummary>
+  onExit: () => void
+}): React.JSX.Element {
+  const { t: tr } = useTranslation()
+  const told = [
+    summary.reviewed > 0 && tr('editor.cues.reviewRun.reviewed', { count: summary.reviewed }),
+    summary.accepted > 0 && tr('editor.cues.reviewRun.squared', { count: summary.accepted }),
+    summary.left > 0 && tr('editor.cues.reviewRun.untouched', { count: summary.left }),
+  ].filter((s): s is string => s !== false)
+  const skipped =
+    summary.notReviewed > 0
+      ? tr('editor.cues.reviewRun.notReviewed', { count: summary.notReviewed })
+      : null
+  // Sized as the wave it stands in for, so the bar under it does not move.
+  return (
+    <div
+      data-testid="review-run-end"
+      data-run-keep
+      style={{ maxHeight: STAGE_MAX_HEIGHT }}
+      className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3"
+    >
+      <Check className="h-5 w-5 text-good" aria-hidden="true" />
+      <p data-testid="review-run-end-summary" className="text-base tabular-nums text-fg">
+        {told.join(' · ')}
+        {skipped && (
+          <span className="text-fg-faint">
+            {told.length > 0 ? ' · ' : ''}
+            {skipped}
+          </span>
+        )}
+      </p>
+      <button
+        type="button"
+        data-testid="review-run-end-exit"
+        aria-label={tr('editor.cues.reviewRun.exitLabel')}
+        onClick={onExit}
+        className="press flex items-center gap-1.5 text-xs font-semibold text-[var(--color-accent)] transition-colors hover:text-[var(--color-accent-hover)]"
+      >
+        {tr('editor.cues.reviewRun.exit')}
+        <Key>Esc</Key>
+      </button>
+    </div>
+  )
+}
+
+// The line fills as far as the tracks answered, and while the run waits it grows to the next.
+export function runProgress(run: ReviewRun): { from: number; to: number | null } {
+  const total = run.queue.length
+  const on = run.queue[run.at]
+  const done = run.at + (on && on.contentId in run.decided && !run.advancing ? 1 : 0)
+  return {
+    from: total === 0 ? 1 : Math.min(done, total) / total,
+    to: run.advancing && total > 0 ? Math.min(run.at + 1, total) / total : null,
+  }
+}
+
+export function useRunAdvance(run: ReviewRun | null): void {
+  const advancing = run?.advancing === true
+  useEffect(() => {
+    if (!advancing) return
+    const timer = setTimeout(() => dispatchRun({ type: 'advance' }), ADVANCE_MS)
+    return () => clearTimeout(timer)
+  }, [advancing])
 }

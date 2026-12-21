@@ -456,6 +456,37 @@ textarea {
   }
 }
 
+/* A quick review moving on by itself: the line grows to the next track for as long as the run
+   waits (ADVANCE_MS, set inline), linear so it reads as time. Reduced motion shows where it ends;
+   the wait itself stays. */
+.review-run-grow {
+  animation-name: review-run-grow;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+@keyframes review-run-grow {
+  from {
+    transform: scaleX(var(--from));
+  }
+  to {
+    transform: scaleX(var(--to));
+  }
+}
+
+/* At the end of a run the summary stands where the wave stood: the editor around it keeps its
+   room, out of sight, so the header and bar do not move. */
+[data-run-end="true"] > :not([data-run-keep]) {
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .review-run-grow {
+    animation: none;
+    transform: scaleX(var(--to));
+  }
+}
+
 /* A conversion's phase progress, drawn as a ring closing round the row's cover (see TrackList).
    The filled arc and its faint track are one conic gradient masked to a 2px band, so the ring
    costs one element. --progress is registered so the arc eases from one phase to the next

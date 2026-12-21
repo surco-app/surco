@@ -1477,7 +1477,22 @@
         "done_other": "Revisades"
       },
       "reviewRun": {
-        "start": "Repassar"
+        "start": "Repassar",
+        "leave": "Deixar",
+        "leaveLabel": "Deixa-la com està ({{key}})",
+        "acceptLabel": "Quadrar i desar ({{key}})",
+        "accepted": "Quadrada",
+        "left": "Sense tocar",
+        "reviewed_one": "{{count}} repassada",
+        "reviewed_other": "{{count}} repassades",
+        "squared_one": "{{count}} quadrada",
+        "squared_other": "{{count}} quadrades",
+        "untouched_one": "{{count}} sense tocar",
+        "untouched_other": "{{count}} sense tocar",
+        "notReviewed_one": "{{count}} sense repassar",
+        "notReviewed_other": "{{count}} sense repassar",
+        "exit": "Sortir",
+        "exitLabel": "Sortir del repàs (Esc)"
       },
       "analysisShift": {
         "relocate": "Recol·locar",

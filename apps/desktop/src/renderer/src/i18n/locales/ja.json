@@ -1477,7 +1477,22 @@
         "done_other": "確認済み"
       },
       "reviewRun": {
-        "start": "確認する"
+        "start": "確認する",
+        "leave": "そのまま",
+        "leaveLabel": "そのままにする ({{key}})",
+        "acceptLabel": "合わせて保存 ({{key}})",
+        "accepted": "合わせ済み",
+        "left": "未変更",
+        "reviewed_one": "{{count}} トラック確認済み",
+        "reviewed_other": "{{count}} トラック確認済み",
+        "squared_one": "{{count}} トラック合わせ済み",
+        "squared_other": "{{count}} トラック合わせ済み",
+        "untouched_one": "{{count}} トラック未変更",
+        "untouched_other": "{{count}} トラック未変更",
+        "notReviewed_one": "{{count}} トラック未確認",
+        "notReviewed_other": "{{count}} トラック未確認",
+        "exit": "終了",
+        "exitLabel": "確認を終了 (Esc)"
       },
       "analysisShift": {
         "relocate": "再配置",

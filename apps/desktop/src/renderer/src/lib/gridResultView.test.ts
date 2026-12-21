@@ -242,6 +242,20 @@ describe('gridResultView', () => {
       sentence: 'Sin golpes que medir',
     })
   })
+
+  // Under a quick review the DJ answered the track, and that answer is what the slot tells while
+  // the run moves on: anything older would read as the question still open.
+  it('says Squared or Untouched once the DJ decided, before anything else', () => {
+    expect(viewOf({ measuring: true, decided: 'accepted' })).toEqual({
+      kind: 'squared',
+      tone: 'accent',
+      icon: 'check',
+      sentence: 'Cuadrada',
+    })
+    expect(viewOf({ otherAudio: true, gate: 'editor.cues.grid.varying', decided: 'left' })).toEqual(
+      { kind: 'untouched', tone: 'faint', icon: 'ring', sentence: 'Sin tocar' },
+    )
+  })
 })
 
 // The figure on the wave says how far Cuadrar moved the grid. Read beat against nearest beat a

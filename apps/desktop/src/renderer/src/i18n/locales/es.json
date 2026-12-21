@@ -1477,7 +1477,22 @@
         "done_other": "Revisadas"
       },
       "reviewRun": {
-        "start": "Repasar"
+        "start": "Repasar",
+        "leave": "Dejar",
+        "leaveLabel": "Dejarla como está ({{key}})",
+        "acceptLabel": "Cuadrar y guardar ({{key}})",
+        "accepted": "Cuadrada",
+        "left": "Sin tocar",
+        "reviewed_one": "{{count}} repasada",
+        "reviewed_other": "{{count}} repasadas",
+        "squared_one": "{{count}} cuadrada",
+        "squared_other": "{{count}} cuadradas",
+        "untouched_one": "{{count}} sin tocar",
+        "untouched_other": "{{count}} sin tocar",
+        "notReviewed_one": "{{count}} sin repasar",
+        "notReviewed_other": "{{count}} sin repasar",
+        "exit": "Salir",
+        "exitLabel": "Salir del repaso (Esc)"
       },
       "analysisShift": {
         "relocate": "Recolocar",

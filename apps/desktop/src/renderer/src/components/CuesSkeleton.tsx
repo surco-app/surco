@@ -27,65 +27,81 @@ function Measuring(): React.JSX.Element {
   )
 }
 
+// Under a quick review the run's header and bar stand where the editor will have them, so
+// arriving at a track not yet read moves nothing.
+export interface SkeletonRun {
+  header: React.ReactNode
+  bar: React.ReactNode
+}
+
 function Maximized({
   track,
   label,
   measuring,
   onRestore,
+  run,
 }: {
   track?: CueTrackInfo
   label: string
   measuring: boolean
   onRestore: () => void
+  run?: SkeletonRun
 }): React.JSX.Element {
   const { t } = useTranslation()
   return (
     <>
-      <div className="flex shrink-0 items-center gap-3 border-b border-[var(--color-line)] pb-3">
-        {track?.cover ? (
-          <img src={track.cover} alt="" className="h-10 w-10 shrink-0 rounded-md object-cover" />
-        ) : (
-          <div
+      {run ? (
+        run.header
+      ) : (
+        <div className="flex shrink-0 items-center gap-3 border-b border-[var(--color-line)] pb-3">
+          {track?.cover ? (
+            <img src={track.cover} alt="" className="h-10 w-10 shrink-0 rounded-md object-cover" />
+          ) : (
+            <div
+              aria-hidden="true"
+              className="h-10 w-10 shrink-0 rounded-md bg-[var(--color-panel-2)]"
+            />
+          )}
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <div
+              data-testid="cues-skeleton-title"
+              className="truncate text-base font-semibold text-fg"
+            >
+              {track?.title || label}
+            </div>
+            <div className="flex min-w-0 items-center gap-1.5 text-xs">
+              {track?.artist && (
+                <>
+                  <span data-testid="cues-skeleton-artist" className="truncate text-fg-dim">
+                    {track.artist}
+                  </span>
+                  <span aria-hidden="true" className="text-fg-faint">
+                    ·
+                  </span>
+                </>
+              )}
+              <Pill className="h-2.5 w-8" />
+            </div>
+          </div>
+          <span className="flex-1" />
+          <Pill className="h-6 w-6" />
+          <Pill className="h-7 w-36" />
+          <span
             aria-hidden="true"
-            className="h-10 w-10 shrink-0 rounded-md bg-[var(--color-panel-2)]"
+            className="mx-1 h-5 w-px shrink-0 bg-[var(--color-line-strong)]"
           />
-        )}
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <div
-            data-testid="cues-skeleton-title"
-            className="truncate text-base font-semibold text-fg"
+          <Pill className="h-8 w-8" />
+          <button
+            type="button"
+            data-testid="section-maximize"
+            aria-label={t('editor.sectionRestore')}
+            onClick={onRestore}
+            className="press flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-fg-faint transition-colors hover:bg-[var(--color-line-strong)] hover:text-fg"
           >
-            {track?.title || label}
-          </div>
-          <div className="flex min-w-0 items-center gap-1.5 text-xs">
-            {track?.artist && (
-              <>
-                <span data-testid="cues-skeleton-artist" className="truncate text-fg-dim">
-                  {track.artist}
-                </span>
-                <span aria-hidden="true" className="text-fg-faint">
-                  ·
-                </span>
-              </>
-            )}
-            <Pill className="h-2.5 w-8" />
-          </div>
+            <Minimize2 className="h-4 w-4" aria-hidden="true" />
+          </button>
         </div>
-        <span className="flex-1" />
-        <Pill className="h-6 w-6" />
-        <Pill className="h-7 w-36" />
-        <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-[var(--color-line-strong)]" />
-        <Pill className="h-8 w-8" />
-        <button
-          type="button"
-          data-testid="section-maximize"
-          aria-label={t('editor.sectionRestore')}
-          onClick={onRestore}
-          className="press flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-fg-faint transition-colors hover:bg-[var(--color-line-strong)] hover:text-fg"
-        >
-          <Minimize2 className="h-4 w-4" aria-hidden="true" />
-        </button>
-      </div>
+      )}
       <div className="flex h-8 shrink-0 items-center gap-2">
         <Pill className="h-7 w-28" />
         <Pill className="h-8 w-28" />
@@ -118,6 +134,7 @@ function Maximized({
           <WaveformSkeleton testid="cues-skeleton-detail" />
         </div>
       </div>
+      {run?.bar}
       <div className="mt-3 flex shrink-0 items-center gap-x-2">
         <Pill className="h-6 w-6" />
         <Pill className="h-7 w-72" />
@@ -159,6 +176,7 @@ export function CuesSkeleton({
   label,
   headerSlot,
   onRestore,
+  run,
 }: {
   maximized: boolean
   measuring: boolean
@@ -166,6 +184,7 @@ export function CuesSkeleton({
   label: string
   headerSlot: HTMLElement | null
   onRestore: () => void
+  run?: SkeletonRun
 }): React.JSX.Element {
   return (
     <div
@@ -174,7 +193,13 @@ export function CuesSkeleton({
       className={maximized ? 'flex min-h-0 flex-1 flex-col gap-3' : undefined}
     >
       {maximized ? (
-        <Maximized track={track} label={label} measuring={measuring} onRestore={onRestore} />
+        <Maximized
+          track={track}
+          label={label}
+          measuring={measuring}
+          onRestore={onRestore}
+          run={run}
+        />
       ) : (
         <Folded measuring={measuring} />
       )}
