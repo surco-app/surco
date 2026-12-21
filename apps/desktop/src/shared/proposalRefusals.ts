@@ -9,12 +9,18 @@ export interface ProposalRefusal {
 export const sameRefusal = (a: ProposalRefusal, b: ProposalRefusal) =>
   a.track === b.track && a.ms === b.ms
 
-export const REFUSAL_BEATS = 4
+const REFUSAL_BEATS = 4
+
+// The part of a track's name its length does not change: enough to tell whether a track has
+// any ✕ before reading it.
+export function refusalPrefixOf(contentId: string): string {
+  return `${hashOf(contentId).toString(36)}${hashOf(`#${contentId}`).toString(36)}@`
+}
 
 // A content id alone can name another track in another collection, so the length to the
 // second goes with it; both are hashed so the file never holds a path.
 export function refusalTrackOf(contentId: string, durationMs: number): string {
-  return `${hashOf(contentId).toString(36)}${hashOf(`#${contentId}`).toString(36)}@${Math.round(durationMs / 1000)}`
+  return `${refusalPrefixOf(contentId)}${Math.round(durationMs / 1000)}`
 }
 
 export function refusedMsOf(

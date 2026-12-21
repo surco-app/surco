@@ -40,7 +40,7 @@ function setup(refuse: Api['refuseProposal'] = async () => {}) {
 describe('refuseProposal', () => {
   // The editor and the batch read the refusals from the cache, so a ✕ counts at once,
   // before main has written it.
-  it('remembers the refusal in the cache and in the taste file', async () => {
+  it('remembers the refusal in the cache and in its file', async () => {
     const { client, refuseProposalApi } = setup()
     client.setQueryData(cueRefusalsQuery.queryKey, [{ track: T103, ms: 1000 }])
     refuseProposal(client, '103', 400000, 128000)
@@ -49,6 +49,44 @@ describe('refuseProposal', () => {
       { track: T103, ms: 128000 },
     ])
     expect(refuseProposalApi).toHaveBeenCalledWith({ track: T103, ms: 128000 })
+  })
+
+  // The first read of the refusals can still be on its way when the DJ gives a ✕: landing
+  // after it, that read would drop the ✕ and the suggestion would come back.
+  it('keeps a ✕ given while the first read of the refusals is on its way', async () => {
+    const { client } = setup()
+    let answer: (r: ProposalRefusal[]) => void = () => {}
+    vi.mocked(window.api).cueRefusals = vi.fn<Api['cueRefusals']>(
+      () =>
+        new Promise((r) => {
+          answer = r
+        }),
+    )
+    const reading = client.prefetchQuery(cueRefusalsQuery)
+    refuseProposal(client, '103', 400000, 128000)
+    answer([])
+    await reading
+    expect(client.getQueryData(cueRefusalsQuery.queryKey)).toEqual([{ track: T103, ms: 128000 }])
+  })
+
+  // The read it stopped held the ✕ given on other days: read again once main keeps the new one.
+  it('reads again the refusals it stopped reading, the new ✕ among them', async () => {
+    const { client } = setup()
+    const old = { track: T104, ms: 1000 }
+    let first = true
+    vi.mocked(window.api).cueRefusals = vi.fn<Api['cueRefusals']>(async () => {
+      if (!first) return [old, { track: T103, ms: 128000 }]
+      first = false
+      return new Promise(() => {})
+    })
+    void client.prefetchQuery(cueRefusalsQuery)
+    refuseProposal(client, '103', 400000, 128000)
+    await vi.waitFor(() =>
+      expect(client.getQueryData(cueRefusalsQuery.queryKey)).toEqual([
+        old,
+        { track: T103, ms: 128000 },
+      ]),
+    )
   })
 
   it('logs a refusal main could not keep instead of failing the ✕', async () => {

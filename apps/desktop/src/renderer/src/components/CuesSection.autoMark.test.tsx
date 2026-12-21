@@ -1031,12 +1031,32 @@ describe('Auto marcar on its own in full screen', () => {
     })
     await ready()
     await openFull()
-    await wordsLoaded()
+    await waitFor(() => expect(window.api.cues.waveDetail).toHaveBeenCalled())
     await new Promise((r) => setTimeout(r, 20))
     expect(reviewBar()).toBeNull()
     answer([{ track: refusalTrackOf('103', READ.durationMs), ms: bar(64) }])
     await waitFor(() => expect(reviewBar()).toBeInTheDocument())
     expect(proposals()).toEqual([`cue-wave-proposal-${bar(128)}`])
+  })
+
+  // Pressed before the ✕ given on this track are read, Auto mark would place what the DJ removed.
+  it('lets Auto mark be pressed only once the refused suggestions are read', async () => {
+    let answer: (r: ProposalRefusal[]) => void = () => {}
+    setup({
+      refusals: new Promise<ProposalRefusal[]>((r) => {
+        answer = r
+      }),
+    })
+    await ready()
+    await waitFor(() => expect(window.api.cues.waveDetail).toHaveBeenCalled())
+    await new Promise((r) => setTimeout(r, 20))
+    fireEvent.click(autoButton())
+    await new Promise((r) => setTimeout(r, 20))
+    expect(calls()).toEqual([])
+    answer([{ track: refusalTrackOf('103', READ.durationMs), ms: bar(64) }])
+    await pressAutoMark()
+    await waitFor(() => expect(calls()).toContain(`cue-wave-call-${bar(128)}`))
+    expect(calls()).not.toContain(`cue-wave-call-${bar(64)}`)
   })
 
   it('does not make the track unsaved, since suggestions are not the DJ’s work until Accept', async () => {

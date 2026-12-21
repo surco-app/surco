@@ -1358,7 +1358,9 @@ function Editing({
         setAutoNote('unanalysed')
       })
   }
-  const autoMarkEnabled = !saveOff && !lengthPending && (readsAudio ? !readingAudio : !!words)
+  // Not before the ✕ given on this track are read: a press then would place what the DJ removed.
+  const autoMarkEnabled =
+    !saveOff && !lengthPending && refusals !== undefined && (readsAudio ? !readingAudio : !!words)
   const autoReading = readingAudio || lengthPending
   // The audio is read after the DJ may have started: what lands then is only proposed while
   // the draft is still as it opened and nothing has answered the track, or their next Return
@@ -1396,13 +1398,13 @@ function Editing({
     autoTimer.current = undefined
   }, [settings.cueAutoMarkOnOpen])
   // Decided once per opening, as soon as what the suggestions depend on is known (the profile
-  // they learn from, the ✕ given on this track, the wave to detect on), and recorded whether it runs or not: a track that
-  // opened with cues or with kept suggestions is not untouched after an accept and an undo.
+  // they learn from, the ✕ given on this track, the wave to detect on), and recorded whether it
+  // runs or not: a track that opened with cues or with kept suggestions is not untouched after
+  // an accept and an undo.
   useEffect(() => {
     if (
       !maximized ||
       profileRead === undefined ||
-      refusals === undefined ||
       !autoMarkEnabled ||
       autoRan.current.has(cue.contentId)
     )

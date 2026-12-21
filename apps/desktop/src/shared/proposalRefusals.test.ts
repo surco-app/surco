@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { refusalTrackOf, refusedMsOf, refusedUnder, withoutRefused } from './proposalRefusals'
+import {
+  refusalPrefixOf,
+  refusalTrackOf,
+  refusedMsOf,
+  refusedUnder,
+  withoutRefused,
+} from './proposalRefusals'
 
 const GRID = Array.from({ length: 800 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 }))
 const bar = (n: number) => n * 2000
@@ -11,6 +17,12 @@ describe('proposal refusals', () => {
     expect(refusalTrackOf('103', 400000)).not.toBe(refusalTrackOf('103', 401000))
     expect(refusalTrackOf('103', 400000)).not.toBe(refusalTrackOf('104', 400000))
     expect(refusalTrackOf('traktor:/Music/a.mp3', 1000)).not.toContain('Music')
+  })
+
+  // A batch save tells whether a track has any ✕ before reading its length.
+  it('names the part every length of a track shares, and no other track', () => {
+    expect(refusalTrackOf('103', 400000).startsWith(refusalPrefixOf('103'))).toBe(true)
+    expect(refusalTrackOf('1034', 400000).startsWith(refusalPrefixOf('103'))).toBe(false)
   })
 
   // A proposal moved by a beat or two after a new grid is still the one the DJ removed.

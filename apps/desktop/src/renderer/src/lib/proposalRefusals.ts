@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { type CueDraft, draftDrops } from '../../../shared/cueDraft'
 import {
   type ProposalRefusal,
+  refusalPrefixOf,
   refusalTrackOf,
   refusedMsOf,
   refusedUnder,
@@ -24,16 +25,23 @@ export function refuseProposal(
   ms: number,
 ): void {
   const refusal = { track: refusalTrackOf(contentId, durationMs), ms }
+  // A first read still on its way would land after the ✕ and drop it. Stopped, it is taken
+  // again once main keeps the ✕, as it also held the ones given on other days.
+  const reading = client.getQueryState(cueRefusalsQuery.queryKey)?.fetchStatus === 'fetching'
+  void client.cancelQueries({ queryKey: cueRefusalsQuery.queryKey })
   client.setQueryData<ProposalRefusal[]>(cueRefusalsQuery.queryKey, (all = []) =>
     all.some((r) => sameRefusal(r, refusal)) ? all : [...all, refusal],
   )
-  window.api.refuseProposal(refusal).catch((error) => window.api.logError(String(error)))
+  window.api
+    .refuseProposal(refusal)
+    .catch((error) => window.api.logError(String(error)))
+    .then(() => {
+      if (reading) void client.refetchQueries({ queryKey: cueRefusalsQuery.queryKey })
+    })
 }
 
 // The track part of a refusal is known without its length, so the cues of a track are read
 // only when it has some ✕: every track a batch saves passes here.
-const hashedTrackOf = (contentId: string) => `${refusalTrackOf(contentId, 0).split('@')[0]}@`
-
 export async function forgetCoveredRefusals(
   client: QueryClient,
   saved: { contentId: string; draft: CueDraft }[],
@@ -43,8 +51,8 @@ export async function forgetCoveredRefusals(
     const covered = (
       await Promise.all(
         saved.map(async ({ contentId, draft }) => {
-          const hashed = hashedTrackOf(contentId)
-          if (!all.some((r) => r.track.startsWith(hashed))) return []
+          const prefix = refusalPrefixOf(contentId)
+          if (!all.some((r) => r.track.startsWith(prefix))) return []
           const read = await client.fetchQuery(trackCuesQuery(contentId))
           if (!read) return []
           const track = refusalTrackOf(contentId, read.durationMs)
