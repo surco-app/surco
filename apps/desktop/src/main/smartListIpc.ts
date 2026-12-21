@@ -23,7 +23,13 @@ const isRule = (rule: unknown): rule is SmartRule => {
 
 function rulesOf(raw: unknown): SmartListRules {
   const { match, rules } = (raw ?? {}) as Record<string, unknown>
-  if ((match !== 'all' && match !== 'any') || !Array.isArray(rules) || !rules.every(isRule))
+  // A list without rules would put the whole collection into the program.
+  if (
+    (match !== 'all' && match !== 'any') ||
+    !Array.isArray(rules) ||
+    rules.length === 0 ||
+    !rules.every(isRule)
+  )
     throw new Error('smart list rules are malformed')
   return {
     match,

@@ -152,6 +152,8 @@ export interface RekordboxQueue<R extends QueuedRepoint = RekordboxRepoint> {
   // What waits for every collection, the one in use or not.
   everyQueuedOp: () => QueueOp[]
   outcomeOf: (id: string) => OpOutcome | undefined
+  // The same answer without taking it: a reader that asks again must not find it gone.
+  peekOutcome: (id: string) => OpOutcome | undefined
   busy: () => boolean
   settled: () => Promise<void>
   apply: (ensureClosed: () => Promise<boolean>, opts?: { manual?: boolean }) => Promise<QueueApply>
@@ -394,6 +396,11 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
   const clear = (gone: CollectionQueue<R>[]): void => {
     const dropped = gone.flatMap((q) => q.repoints)
     const droppedOps = gone.flatMap((q) => q.ops)
+    // A discarded edit is known never to be written: without an outcome, whoever waits for it
+    // (a smart list's queued create) could not tell it from one written before a restart.
+    for (const op of droppedOps)
+      if (op.kind === 'edit')
+        editOutcomes.set(op.id, { id: op.id, applied: false, reason: 'cancelled', notices: [] })
     for (const q of gone) {
       if (q.ops.length > 0) opsChanged(q)
       q.repoints = []
@@ -853,6 +860,7 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
       olderEditOutcomes.delete(id)
       return outcome
     },
+    peekOutcome: (id) => editOutcomes.get(id) ?? olderEditOutcomes.get(id),
     busy: () => pending > 0,
     settled: () => chain.then(() => undefined),
     apply(ensureClosed, opts) {

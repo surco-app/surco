@@ -10,6 +10,7 @@ import type {
   SourceNode,
   TrackMetadata,
 } from '../shared/types'
+import { createRekordboxQueue } from './rekordboxQueue'
 import type { OpOutcome, QueueOp } from './rekordboxQueueOps'
 import { createSmartListStore, type SmartListStore } from './smartListStore'
 import { createdIdInQueue, createSmartSync, type SmartSyncDeps } from './smartListSync'
@@ -197,11 +198,12 @@ describe('createSmartSync', () => {
     store.setLink('other', 'rekordbox', { playlistId: '5' })
     rb.tree.push(
       { id: '5', name: 'House', kind: 'playlist' },
+      { id: '6', name: 'House', kind: 'playlist' },
       {
         id: 'f',
         name: 'Sets',
         kind: 'folder',
-        children: [{ id: '6', name: 'House', kind: 'playlist' }],
+        children: [{ id: '7', name: 'House', kind: 'playlist' }],
       },
     )
     rb.playlists.set('5', [])
@@ -213,13 +215,69 @@ describe('createSmartSync', () => {
     expect(rb.saves.filter((e) => e.kind === 'create')).toEqual([])
   })
 
-  it('creates again when a lost queued create left no playlist', async () => {
+  it('does not adopt when two playlists share the name, since one may be the DJ own', async () => {
+    const { fakes, store, deps, sync } = await setup(['rekordbox'])
+    const rb = fakes.rekordbox
+    rb.tree.push(
+      { id: '6', name: 'House', kind: 'playlist' },
+      { id: '7', name: 'House', kind: 'playlist' },
+    )
+    store.setLink('house', 'rekordbox', { opId: 'q1' })
+    vi.mocked(deps.createdIdOf).mockReturnValue('lost')
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await sync.run()
+    expect(store.get('house')?.links.rekordbox).toEqual({ opId: 'q1' })
+    expect(rb.saves).toEqual([])
+    expect(warn).toHaveBeenCalled()
+    warn.mockRestore()
+  })
+
+  it('keeps waiting when a lost queued create left no playlist, rather than risk a duplicate', async () => {
     const { fakes, store, deps, sync } = await setup(['rekordbox'])
     store.setLink('house', 'rekordbox', { opId: 'q1' })
     vi.mocked(deps.createdIdOf).mockReturnValue('lost')
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     await sync.run()
-    expect(fakes.rekordbox.saves.map((e) => e.kind)).toEqual(['create'])
+    expect(fakes.rekordbox.saves).toEqual([])
+    expect(store.get('house')?.links.rekordbox).toEqual({ opId: 'q1' })
+    warn.mockRestore()
+  })
+
+  it('does not adopt a hand-made playlist after the queue was discarded', async () => {
+    const { fakes, store, deps } = await setup(['rekordbox'])
+    const rb = fakes.rekordbox
+    let text: string | null = null
+    const queue = createRekordboxQueue({
+      store: {
+        read: () => text,
+        write: (t) => {
+          text = t
+        },
+        setAside: () => {},
+      },
+      collection: () => '/c/master.db',
+      applyBatch: async () => ({ ok: true, wrote: true, outcomes: [] }),
+      repoint: async () => [],
+      nodeStamps: async () => ({}),
+      onChange: () => {},
+    })
+    queue.enqueue([
+      {
+        id: 'q1',
+        kind: 'edit',
+        edit: { kind: 'create', parentId: 'root', name: 'House', folder: false },
+        stamps: {},
+      },
+    ])
+    queue.discard()
+    deps.createdIdOf = (_p, opId) => createdIdInQueue(queue, opId)
+    rb.tree.push({ id: 'mine', name: 'House', kind: 'playlist' })
+    rb.playlists.set('mine', ['/m/techno.mp3'])
+    store.setLink('house', 'rekordbox', { opId: 'q1' })
+    await createSmartSync(deps).run()
     expect(store.get('house')?.links.rekordbox).toEqual({ playlistId: 'rekordbox-1' })
+    expect(rb.playlists.get('mine')).toEqual(['/m/techno.mp3'])
+    expect(rb.saves.map((e) => e.kind)).toEqual(['create'])
   })
 
   it('coalesces overlapping runs, so a burst of changes does not duplicate playlists', async () => {
@@ -462,7 +520,7 @@ describe('createSmartSync', () => {
 
 describe('createdIdInQueue', () => {
   const queue = (outcome: OpOutcome | undefined, queued: string[], busy = false) => ({
-    outcomeOf: vi.fn(() => outcome),
+    peekOutcome: vi.fn(() => outcome),
     busy: () => busy,
     everyQueuedOp: () => queued.map((id) => ({ id }) as QueueOp),
   })

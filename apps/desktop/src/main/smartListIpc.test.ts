@@ -72,6 +72,14 @@ describe('registerSmartListIpc', () => {
     expect(sync.previewCounts).not.toHaveBeenCalled()
   })
 
+  it('rejects a list without rules, which would copy the whole collection into the program', async () => {
+    const { store, sync } = await setup()
+    await expect(invoke('smartLists:save', { ...HOUSE, rules: [] })).rejects.toThrow()
+    await expect(invoke('smartLists:preview', { match: 'any', rules: [] })).rejects.toThrow()
+    expect(store.all()).toEqual([])
+    expect(sync.previewCounts).not.toHaveBeenCalled()
+  })
+
   it('saves and starts a sync for that list only, so the other lists are not rewritten', async () => {
     const { store, sync } = await setup()
     const saved = (await invoke('smartLists:save', HOUSE)) as { id: string }

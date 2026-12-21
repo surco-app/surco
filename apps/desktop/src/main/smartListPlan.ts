@@ -45,6 +45,18 @@ export function placementParent(tree: SourceNode[], folderName: string | null): 
   return findFolder(tree, folderName)?.id ?? 'root'
 }
 
+// Where a create for this list goes in this program, the parent an adoption looks under too.
+export function createParent(
+  list: SmartList,
+  program: DjProgram,
+  tree: SourceNode[],
+  placeInFolder: string | null,
+): string {
+  const chosen = list.placeIn?.program === program ? list.placeIn.parentId : null
+  if (chosen === null) return placementParent(tree, placeInFolder)
+  return chosen === 'root' || findNode(tree, chosen) ? chosen : 'root'
+}
+
 export function planSmartList(input: PlanInput): SmartPlan {
   const { list, program, tree, entries, collection, tagsOf, separators } = input
   const link = list.links[program]
@@ -56,13 +68,7 @@ export function planSmartList(input: PlanInput): SmartPlan {
 
   if (!link) {
     if (!input.indexComplete) return { kind: 'wait' }
-    const chosen = list.placeIn?.program === program ? list.placeIn.parentId : null
-    const parentId =
-      chosen === null
-        ? placementParent(tree, input.placeInFolder)
-        : chosen === 'root' || findNode(tree, chosen)
-          ? chosen
-          : 'root'
+    const parentId = createParent(list, program, tree, input.placeInFolder)
     const tracks = collection.filter(matches).map((path) => ({ paths: [path] }))
     return {
       kind: 'edits',

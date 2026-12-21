@@ -10,7 +10,7 @@ import {
 import type { RekordboxEditResult, SourceNode, SourcePlaylistEntry } from '../shared/types'
 import type { RekordboxQueue } from './rekordboxQueue'
 import { editResultOfOutcome } from './rekordboxQueueOps'
-import { planSmartList } from './smartListPlan'
+import { createParent, planSmartList } from './smartListPlan'
 import type { SmartListStore } from './smartListStore'
 import type { TagIndex } from './tagIndex'
 
@@ -37,13 +37,6 @@ interface ProgramView {
   tree: SourceNode[]
 }
 
-function playlistsNamed(nodes: SourceNode[], name: string): SourceNode[] {
-  return nodes.flatMap((node) => [
-    ...(node.kind === 'playlist' && !node.smart && node.name === name ? [node] : []),
-    ...playlistsNamed(node.children ?? [], name),
-  ])
-}
-
 function findNode(nodes: SourceNode[], id: string): SourceNode | null {
   for (const node of nodes) {
     if (node.id === id) return node
@@ -54,18 +47,18 @@ function findNode(nodes: SourceNode[], id: string): SourceNode | null {
 }
 
 export function createdIdInQueue(
-  queue: Pick<RekordboxQueue, 'outcomeOf' | 'busy' | 'everyQueuedOp'>,
+  queue: Pick<RekordboxQueue, 'peekOutcome' | 'busy' | 'everyQueuedOp'>,
   opId: string,
 ): string | null | undefined | 'lost' {
-  const outcome = queue.outcomeOf(opId)
+  const outcome = queue.peekOutcome(opId)
   if (outcome) {
     const result = editResultOfOutcome(outcome)
     if (!result.applied) return null
     return result.createdId ?? 'lost'
   }
   if (queue.busy() || queue.everyQueuedOp().some((op) => op.id === opId)) return undefined
-  // Outcomes live in memory only: a create gone from the queue without one may have been
-  // written before a restart, or discarded; only the program's tree can tell which.
+  // A discard records its outcome, so a create gone without one was most likely written before a
+  // restart: outcomes live in memory only. Only the program's tree can tell.
   return 'lost'
 }
 
@@ -108,16 +101,29 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     }
   }
 
-  // Recreating blindly would duplicate a playlist written before a restart, so the one of the
-  // list's name that no other smart list holds is taken as the create's.
-  const adoptable = (program: DjProgram, list: SmartList, view: ProgramView): string | null => {
+  // Recreating blindly would duplicate a playlist written before a restart, and taking any
+  // playlist of that name could take the DJ's own and empty it. Only a single playlist of the
+  // name, where the create would have put it and held by no other smart list, is taken.
+  const adoptable = (
+    program: DjProgram,
+    list: SmartList,
+    view: ProgramView,
+    views: Map<DjProgram, ProgramView>,
+  ): string | null => {
     const held = new Set(
       store.all().flatMap((other) => {
         const link = other.links[program]
         return other.id !== list.id && link && 'playlistId' in link ? [link.playlistId] : []
       }),
     )
-    return playlistsNamed(view.tree, list.name).find((node) => !held.has(node.id))?.id ?? null
+    const parentId = createParent(list, program, view.tree, placeInFolder(list, views))
+    const siblings =
+      parentId === 'root' ? view.tree : (findNode(view.tree, parentId)?.children ?? [])
+    const candidates = siblings.filter(
+      (node) =>
+        node.kind === 'playlist' && !node.smart && node.name === list.name && !held.has(node.id),
+    )
+    return candidates.length === 1 ? (candidates[0] as SourceNode).id : null
   }
 
   const syncList = async (
@@ -131,7 +137,11 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     if (link && 'opId' in link) {
       const createdId = deps.createdIdOf(program, link.opId)
       if (createdId === undefined) return
-      const adopted = createdId === 'lost' ? adoptable(program, start, view) : createdId
+      const adopted = createdId === 'lost' ? adoptable(program, start, view, views) : createdId
+      if (createdId === 'lost' && adopted === null) {
+        console.warn(`smart list ${start.id}: ${program} queued create lost, no single playlist`)
+        return
+      }
       if (adopted === null) store.clearLink(start.id, program)
       else store.setLink(start.id, program, { playlistId: adopted })
       state.wrote = true

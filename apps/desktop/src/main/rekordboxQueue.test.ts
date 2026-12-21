@@ -1775,6 +1775,34 @@ describe('cues in the queue', () => {
     expect(q.outcomeOf('e1')).toBeUndefined()
   })
 
+  // A smart list reads its queued create's outcome on every run, and a removal reads it too:
+  // the first read taking it would leave the next one unable to tell what was written.
+  it('lets an outcome be read again without taking it', async () => {
+    const q = createRekordboxQueue(deps())
+    q.enqueue([rename])
+    await q.apply(async () => true)
+    expect(q.peekOutcome('e1')).toEqual({ id: 'e1', applied: true, notices: [] })
+    expect(q.peekOutcome('e1')).toEqual({ id: 'e1', applied: true, notices: [] })
+    expect(q.outcomeOf('e1')).toEqual({ id: 'e1', applied: true, notices: [] })
+  })
+
+  // Without it a discarded create looks like one written before a restart, and a smart list
+  // would go looking for its playlist by name, where it could take the DJ's own.
+  it('records a discarded edit as never written', () => {
+    const q = createRekordboxQueue(deps())
+    q.enqueue([rename])
+    q.discard()
+    expect(q.peekOutcome('e1')).toEqual({
+      id: 'e1',
+      applied: false,
+      reason: 'cancelled',
+      notices: [],
+    })
+    q.enqueue([{ ...rename, id: 'e2' }])
+    q.discardCurrent()
+    expect(q.peekOutcome('e2')?.applied).toBe(false)
+  })
+
   it('forgets the outcome of an edit nobody asked for once two more applies ran, so edits a queue wrote on its own after the DJ closed the program do not pile up', async () => {
     const q = createRekordboxQueue(deps())
     q.enqueue([rename])

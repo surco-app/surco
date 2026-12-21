@@ -666,8 +666,9 @@ let smartSync: SmartSync | null = null
 const syncSmartLists = (only?: string[]): void => {
   smartSync?.run(only).catch((err) => log.warn(`smart lists did not sync: ${String(err)}`))
 }
-// onClosed fires just before the watch applies the program's queue: waiting for that apply lets
-// this run read the playlists a queued create made, instead of waiting for the next trigger.
+// onClosed fires just before the watch may apply the program's queue. Waiting for the queue to
+// settle usually lets this run read a queued create's playlist; when the apply starts later,
+// the create keeps waiting and the next trigger links it.
 const syncSmartListsOnClose = (program: CueProgram): void => {
   setTimeout(() => {
     void programQueues[program].queue.settled().then(() => syncSmartLists())
