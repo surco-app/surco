@@ -51,7 +51,7 @@ const repeatLabel = (repeat: FlowRepeat, t: Translate): string =>
 // kept, in the row's order: its distance, and the conditions its repetition has of its own.
 function colorWords(rule: CueRule, t: Translate, language: string): string {
   const slots = Array.from({ length: slotCount(rule) }, (_, i) => i)
-  const shown = rule.direction === 'back' ? slots.reverse() : slots
+  const shown = rule.direction === 'back' ? [...slots].reverse() : slots
   const each = !('fixed' in rule.color)
   return shown
     .map((slot) => {
