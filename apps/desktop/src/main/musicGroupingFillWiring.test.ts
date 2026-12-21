@@ -70,6 +70,7 @@ function env(file: string, over: Partial<GroupingFillEnv> = {}): GroupingFillEnv
     musicReads: createConcurrencyLimiter(1),
     readRows: async () => [{ persistentId: 'P1', grouping: 'Bases', modified: '1' }],
     locateTracks: async () => new Map([['P1', file]]),
+    locationNow: async () => file,
     held: () => false,
     writing: async () => {},
     readMeta: async (path) => metaOf(path),
@@ -172,6 +173,17 @@ describe('the fill wired to the rest of Surco', () => {
     release()
     await Promise.all([holding, rows, locate, playlist])
     expect(order).toEqual(['playlist', 'fill rows', 'fill locate'])
+  })
+
+  it("takes a file as still Music's only when Music names it now, in either normal form", async () => {
+    const deps = groupingFillDeps(
+      env('/m/Café.wav', { locationNow: async () => '/m/Cafe\u0301.wav' }),
+    )
+    expect(await deps.stillAt('P1', '/m/Café.wav')).toBe(true)
+    const moved = groupingFillDeps(env('/m/a.wav', { locationNow: async () => '/n/a.wav' }))
+    expect(await moved.stillAt('P1', '/m/a.wav')).toBe(false)
+    const gone = groupingFillDeps(env('/m/a.wav', { locationNow: async () => null }))
+    expect(await gone.stillAt('P1', '/m/a.wav')).toBe(false)
   })
 
   it('reads a file it cannot reach as unread, not as a file without a grouping', async () => {

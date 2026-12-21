@@ -79,6 +79,8 @@ export interface GroupingFillDeps {
   idle: () => Promise<void>
   // Whether a mounted volume answers at all, asked once a file on it could not be read.
   reachable: (volume: string) => Promise<boolean>
+  // Whether Music still plays this file for the track, asked right before writing it.
+  stillAt: (persistentId: string, path: string) => Promise<boolean>
 }
 
 // The mounted volume a file lives on; null for the startup disk, which is always there.
@@ -167,6 +169,8 @@ export function createGroupingFill(deps: GroupingFillDeps): { round: () => Promi
       if (!deps.enabled()) break
       if (deps.busy(path)) continue
       try {
+        const owner = atFile.get(key)?.[0]?.persistentId
+        if (!owner || !(await deps.stillAt(owner, path))) continue
         if (!(await deps.writable(path))) {
           settle(key)
           continue

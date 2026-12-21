@@ -112,6 +112,7 @@ function harness(over: Partial<GroupingFillDeps> = {}) {
     sync: vi.fn(),
     idle: async () => {},
     reachable: vi.fn(async () => true),
+    stillAt: vi.fn(async () => true),
     ...over,
   }
   return { deps, files, fill: createGroupingFill(deps) }
@@ -328,5 +329,14 @@ describe('a round of the fill', () => {
     vi.mocked(deps.readMusic).mockResolvedValue([track('/m/a.wav', 'Bases', '2')])
     await fill.round()
     expect(deps.locate).toHaveBeenCalledTimes(2)
+  })
+
+  // Consolidate copies the files into Music's folder and leaves the originals: a file kept from
+  // before can be one Music no longer plays, and is never written.
+  it('writes nothing into a file Music no longer uses', async () => {
+    const { deps, fill } = harness({ stillAt: vi.fn(async () => false) })
+    expect(await fill.round()).toEqual([])
+    expect(deps.write).not.toHaveBeenCalled()
+    expect(deps.stillAt).toHaveBeenCalledWith('/m/a.wav', '/m/a.wav')
   })
 })

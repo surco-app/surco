@@ -96,7 +96,7 @@ import {
 import { analysisLimiter } from './analysisLimiter'
 import { registerAppleMusicIpc } from './appleMusicIpc'
 import { loadLibraryCache } from './appleMusicLibraryCache'
-import { locateMusicTracks, readMusicGroupings } from './appleMusicPlaylists'
+import { locateMusicTracks, musicLocationNow, readMusicGroupings } from './appleMusicPlaylists'
 import {
   addToAppleMusic,
   appleMusicEntry,
@@ -2501,6 +2501,7 @@ function registerIpc(): void {
       musicReads,
       readRows: () => readMusicGroupings(),
       locateTracks: (tracks) => locateMusicTracks(tracks),
+      locationNow: (persistentId) => musicLocationNow(persistentId),
       held: (p) =>
         heldPaths.has(p.normalize('NFC')) ||
         mediaFileHeld(p) ||

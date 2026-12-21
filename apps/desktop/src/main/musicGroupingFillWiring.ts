@@ -23,6 +23,7 @@ export interface GroupingFillEnv {
   musicReads: { run: <T>(task: () => Promise<T>, priority: 'low') => Promise<T> }
   readRows: () => Promise<MusicTrackGrouping[]>
   locateTracks: (tracks: MusicTrackGrouping[]) => Promise<Map<string, string>>
+  locationNow: (persistentId: string) => Promise<string | null>
   // A deck or an audition holds the file, a stream or decode has it open, or a conversion is on it.
   held: (path: string) => boolean
   // Resolves once no other write of Surco's is landing on the file.
@@ -89,6 +90,10 @@ export function groupingFillDeps(env: GroupingFillEnv): GroupingFillDeps {
     sync: (paths) => env.syncSmartLists(undefined, paths),
     idle: env.idle,
     reachable: env.reachable,
+    stillAt: async (persistentId, path) => {
+      const now = await env.musicReads.run(() => env.locationNow(persistentId), 'low')
+      return now !== null && now.normalize('NFC') === path.normalize('NFC')
+    },
   }
 }
 

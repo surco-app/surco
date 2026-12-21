@@ -13,6 +13,7 @@ import { app } from 'electron'
 import {
   buildLibraryGroupingsScript,
   locateMusicTracks,
+  musicLocationNow,
   readMusicGroupings,
 } from './appleMusicPlaylists'
 
@@ -92,7 +93,7 @@ describe('locating the grouped tracks', () => {
     await locateMusicTracks([track('AAAAAAAAAAAAAAA1', 1)], run)
     run.mockClear()
 
-    expect(await locateMusicTracks([track('AAAAAAAAAAAAAAA1', 1)], run)).toEqual(
+    expect(await locateMusicTracks([track('AAAAAAAAAAAAAAA1', 1)], run, async () => true)).toEqual(
       new Map([['AAAAAAAAAAAAAAA1', '/m/a.wav']]),
     )
     expect(locationReads(run)).toEqual([])
@@ -109,5 +110,30 @@ describe('locating the grouped tracks', () => {
       new Map([['AAAAAAAAAAAAAAA1', '/n/a.wav']]),
     )
     expect(locationReads(run)).toHaveLength(1)
+  })
+
+  // Consolidating or moving the library rewrites every location without touching a modified
+  // date: a file kept from before would be the copy Music no longer plays.
+  it('finds the file again when Music moved the folder its kept file was in', async () => {
+    const run = vi.fn()
+    const old = '/Volumes/Old/Music/Media.localized/a.wav'
+    const moved = '/Volumes/New/Music/Media.localized/a.wav'
+    serve(run, [], { AAAAAAAAAAAAAAA1: old })
+    const mounts = async () => ['/Volumes/Old', '/Volumes/New']
+    await locateMusicTracks([track('AAAAAAAAAAAAAAA1', 1)], run, async () => true, mounts)
+    serve(run, [], { AAAAAAAAAAAAAAA1: moved })
+
+    expect(
+      await locateMusicTracks([track('AAAAAAAAAAAAAAA1', 1)], run, async () => false, mounts),
+    ).toEqual(new Map([['AAAAAAAAAAAAAAA1', moved]]))
+  })
+
+  it('asks Music where one track is now, past every kept file', async () => {
+    const run = vi.fn()
+    serve(run, [], { AAAAAAAAAAAAAAA1: '/m/a.wav' })
+    await locateMusicTracks([track('AAAAAAAAAAAAAAA1', 1)], run, async () => true)
+    serve(run, [], { AAAAAAAAAAAAAAA1: '/n/a.wav' })
+    expect(await musicLocationNow('AAAAAAAAAAAAAAA1', run)).toBe('/n/a.wav')
+    expect(await musicLocationNow('AAAAAAAAAAAAAAA2', run)).toBeNull()
   })
 })
