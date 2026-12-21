@@ -163,6 +163,13 @@ describe('a round of the fill', () => {
     expect(deps.readGrouping).not.toHaveBeenCalled()
   })
 
+  it('tries again next round a file found busy at the last moment', async () => {
+    const write = vi.fn().mockResolvedValueOnce('busy').mockResolvedValue('written')
+    const { fill } = harness({ write })
+    expect(await fill.round()).toEqual([])
+    expect(await fill.round()).toEqual(['/m/a.wav'])
+  })
+
   it('leaves alone a file whose format has no place for the grouping', async () => {
     const { deps, fill } = harness({ writable: async () => false })
     expect(await fill.round()).toEqual([])

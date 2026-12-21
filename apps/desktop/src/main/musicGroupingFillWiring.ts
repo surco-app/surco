@@ -59,6 +59,8 @@ export function groupingFillDeps(env: GroupingFillEnv): GroupingFillDeps {
     write: async (path, grouping) => {
       await env.writing(path)
       const from = (await stat(path)).mtimeMs
+      // Checked again after the last wait: a deck may have loaded the file meanwhile.
+      if (env.held(path) || tagRewriteBusy(path)) return 'busy'
       const { outcomes } = await rewriteTagFields(
         path,
         [{ field: 'grouping', from: '', to: grouping }],

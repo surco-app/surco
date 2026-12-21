@@ -63,7 +63,8 @@ export interface GroupingFillDeps {
   writable: (path: string) => Promise<boolean>
   // The file's own grouping now, '' for none; null when the file could not be read.
   readGrouping: (path: string) => Promise<string | null>
-  write: (path: string, grouping: string) => Promise<'written' | 'unchanged'>
+  // busy: something took the file between the round's check and the write; tried next round.
+  write: (path: string, grouping: string) => Promise<'written' | 'unchanged' | 'busy'>
   forget: (paths: string[]) => void
   sync: (paths: string[]) => void
   idle: () => Promise<void>
@@ -118,7 +119,9 @@ export function createGroupingFill(deps: GroupingFillDeps): { round: () => Promi
           settled.set(key, grouping)
           continue
         }
-        if ((await deps.write(path, grouping)) === 'written') {
+        const outcome = await deps.write(path, grouping)
+        if (outcome === 'busy') continue
+        if (outcome === 'written') {
           written.push(path)
           untold.push(path)
           if (untold.length >= TOLD_EVERY) tell()

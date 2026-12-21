@@ -127,6 +127,19 @@ describe('the fill wired to the rest of Surco', () => {
     expect(e.forget).not.toHaveBeenCalled()
   })
 
+  it('leaves the file alone when a deck loads it while the write waited', async () => {
+    const file = wavWithId3('loaded.wav')
+    let held = false
+    const e = env(file, {
+      held: () => held,
+      writing: async () => {
+        held = true
+      },
+    })
+    expect(await groupingFillDeps(e).write(file, 'Bases')).toBe('busy')
+    expect(metaOf(file).tags.grouping).toBe('')
+  })
+
   it('reads a file it cannot reach as unread, not as a file without a grouping', async () => {
     const e = env(join(dir, 'gone.wav'), {
       fresh: vi.fn(async () => {
