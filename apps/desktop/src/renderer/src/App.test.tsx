@@ -2514,6 +2514,7 @@ describe('App Traktor cues', () => {
   it('leaves Surco smart lists out of the track menu’s Add to playlist', async () => {
     openTraktor({
       traktorCanSave: vi.fn<Api['traktorCanSave']>().mockResolvedValue(true),
+      getSettings: vi.fn().mockResolvedValue(settings({ syncTraktor: true })),
       smartLists: {
         ...stubApi().smartLists,
         list: async () => [
@@ -9949,6 +9950,7 @@ describe('App source playlists', () => {
   it('takes no row out of a Surco smart list, from the menu or the keyboard', async () => {
     const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
     await openFactory({
+      getSettings: vi.fn().mockResolvedValue(settings({ syncRekordbox: true })),
       smartLists: {
         ...stubApi().smartLists,
         list: async () => [
