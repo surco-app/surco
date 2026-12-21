@@ -17,6 +17,7 @@ import {
   type GroupingFillEnv,
   groupingFillDeps,
   scheduleGroupingFill,
+  volumeAnswers,
 } from './musicGroupingFillWiring'
 
 const FF = ffmpegStatic as unknown as string
@@ -74,6 +75,7 @@ function env(file: string, over: Partial<GroupingFillEnv> = {}): GroupingFillEnv
     forget: vi.fn(),
     syncSmartLists: vi.fn(),
     idle: async () => {},
+    reachable: async () => true,
     ...over,
   }
 }
@@ -201,5 +203,17 @@ describe('when the rounds run', () => {
     await vi.advanceTimersByTimeAsync(11_000)
     expect(round).toHaveBeenCalledTimes(2)
     stop()
+  })
+})
+
+// A share asleep can hold a stat for the SMB timeout: past a short wait it counts as gone.
+describe('volumeAnswers', () => {
+  it('answers for a folder that is there and not for one that is gone', async () => {
+    expect(await volumeAnswers(dir)).toBe(true)
+    expect(await volumeAnswers(join(dir, 'gone'))).toBe(false)
+  })
+
+  it('gives up on a volume that does not answer in time', async () => {
+    expect(await volumeAnswers(dir, 0, () => new Promise(() => {}))).toBe(false)
   })
 })

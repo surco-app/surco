@@ -100,6 +100,7 @@ function harness(over: Partial<GroupingFillDeps> = {}) {
     forget: vi.fn(),
     sync: vi.fn(),
     idle: async () => {},
+    reachable: vi.fn(async () => true),
     ...over,
   }
   return { deps, files, fill: createGroupingFill(deps) }
@@ -202,6 +203,40 @@ describe('a round of the fill', () => {
     files.set('/m/a.wav', '')
     expect(await fill.round()).toEqual(['/m/a.wav'])
     expect(deps.write).toHaveBeenCalledTimes(1)
+  })
+
+  // A file on a share that went away would be asked for on every round of the session.
+  it('stops reading a file that could not be read twice', async () => {
+    const { deps, files, fill } = harness()
+    files.set('/m/a.wav', null)
+    await fill.round()
+    await fill.round()
+    await fill.round()
+    expect(deps.readGrouping).toHaveBeenCalledTimes(2)
+  })
+
+  it('skips the rest of a volume that is gone for the round, without holding it against its files', async () => {
+    const rows = [
+      { path: '/Volumes/NAS/a.wav', grouping: 'Bases' },
+      { path: '/Volumes/NAS/b.wav', grouping: 'Bases' },
+      { path: '/m/c.wav', grouping: 'Bases' },
+    ]
+    const { deps, fill } = harness({
+      readMusic: async () => rows,
+      readGrouping: vi.fn(async (path: string) => (path.startsWith('/Volumes/NAS/') ? null : '')),
+      reachable: vi.fn(async () => false),
+    })
+    expect(await fill.round()).toEqual(['/m/c.wav'])
+    expect(deps.readGrouping).toHaveBeenCalledTimes(2)
+    expect(deps.reachable).toHaveBeenCalledWith('/Volumes/NAS')
+    await fill.round()
+    await fill.round()
+    expect(vi.mocked(deps.readGrouping).mock.calls.map(([p]) => p)).toEqual([
+      '/Volumes/NAS/a.wav',
+      '/m/c.wav',
+      '/Volumes/NAS/a.wav',
+      '/Volumes/NAS/a.wav',
+    ])
   })
 
   it('leaves a file that failed twice alone for the rest of the session', async () => {

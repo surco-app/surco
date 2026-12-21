@@ -1,4 +1,4 @@
-import { stat } from 'node:fs/promises'
+import { access, stat } from 'node:fs/promises'
 import log from 'electron-log/main'
 import type { MetaRead, Settings } from '../shared/types'
 import {
@@ -31,6 +31,7 @@ export interface GroupingFillEnv {
   forget: (paths: string[]) => void
   syncSmartLists: (only: undefined, paths: string[]) => void
   idle: () => Promise<void>
+  reachable: (volume: string) => Promise<boolean>
   tmp?: TmpTracking
   followLibrarySize?: Rewritten
 }
@@ -83,6 +84,7 @@ export function groupingFillDeps(env: GroupingFillEnv): GroupingFillDeps {
     forget: env.forget,
     sync: (paths) => env.syncSmartLists(undefined, paths),
     idle: env.idle,
+    reachable: env.reachable,
   }
 }
 
@@ -113,4 +115,22 @@ export function scheduleGroupingFill(
     stopped = true
     clearTimeout(timer)
   }
+}
+
+// A share asleep can hold a check for the SMB timeout, tens of seconds; one that has not
+// answered within the wait counts as gone for the round.
+export function volumeAnswers(
+  volume: string,
+  waitMs = 2000,
+  check: (path: string) => Promise<unknown> = access,
+): Promise<boolean> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), waitMs)
+    check(volume)
+      .then(
+        () => resolve(true),
+        () => resolve(false),
+      )
+      .finally(() => clearTimeout(timer))
+  })
 }

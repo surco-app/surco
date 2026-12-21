@@ -68,7 +68,12 @@ export interface GroupingFillDeps {
   forget: (paths: string[]) => void
   sync: (paths: string[]) => void
   idle: () => Promise<void>
+  // Whether a mounted volume answers at all, asked once a file on it could not be read.
+  reachable: (volume: string) => Promise<boolean>
 }
+
+// The mounted volume a file lives on; null for the startup disk, which is always there.
+const volumeOf = (path: string): string | null => /^\/Volumes\/[^/]+/.exec(path)?.[0] ?? null
 
 const MAX_FAILURES = 2
 const TOLD_EVERY = 10
@@ -90,14 +95,23 @@ export function createGroupingFill(deps: GroupingFillDeps): { round: () => Promi
     // A Music that quit while the library was read may have been quit to edit it elsewhere.
     if (!(await deps.musicRunning())) return []
     const fileGrouping = new Map<string, string>()
+    const gone = new Set<string>()
     for (const row of rows) {
       const key = nfc(row.path)
-      if (fileGrouping.has(key)) continue
+      const volume = volumeOf(row.path)
+      if (fileGrouping.has(key) || (volume && gone.has(volume))) continue
       await deps.idle()
       if (!deps.enabled()) return []
       if (deps.busy(row.path)) continue
       const own = await deps.readGrouping(row.path).catch(() => null)
-      if (own === null) continue
+      // A whole share that went away waits for the next round without counting against its
+      // files; a file that could not be read on a volume that answers counts like a failed
+      // write, so a dead file is not asked for on every round of the session.
+      if (own === null) {
+        if (volume && !(await deps.reachable(volume))) gone.add(volume)
+        else failures.set(key, (failures.get(key) ?? 0) + 1)
+        continue
+      }
       fileGrouping.set(key, own)
       if (own.trim()) settled.set(key, row.grouping.trim())
     }

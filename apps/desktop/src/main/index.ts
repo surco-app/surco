@@ -259,7 +259,7 @@ import { createMoments } from './moments'
 import { isIssuedPair } from './musicDuplicates'
 import { rewriteTagFields } from './musicFieldWrite'
 import { createGroupingFill } from './musicGroupingFill'
-import { groupingFillDeps, scheduleGroupingFill } from './musicGroupingFillWiring'
+import { groupingFillDeps, scheduleGroupingFill, volumeAnswers } from './musicGroupingFillWiring'
 import { musicReviewLog } from './musicReviewLog'
 import { isInternalNavigation, isWebUrl } from './navigation'
 import { beginNmlBatch, foldNmlBatch, nmlBatchOutputs, redirectNmlPatch } from './nmlBatch'
@@ -2515,6 +2515,7 @@ function registerIpc(): void {
       forget: (paths) => tagIndex.forget(paths),
       syncSmartLists,
       idle: whenFillIdle,
+      reachable: (volume) => volumeAnswers(volume),
       tmp: tmpManifest,
       followLibrarySize,
     }),
