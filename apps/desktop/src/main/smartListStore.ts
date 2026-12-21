@@ -13,6 +13,8 @@ export interface SmartListStore {
   clearLink(id: string, program: DjProgram): void
   // Whether the list has a link in this program to a library other than the one in use.
   linkedElsewhere(id: string, program: DjProgram): boolean
+  // The library the program uses now, whose links the lists are handed out with.
+  library(program: DjProgram): string
   // Removing a list keeps every link it had: the sync deletes each playlist once its program
   // is on with that library, then unburies it.
   remove(id: string): SmartList | undefined
@@ -149,6 +151,7 @@ export function createSmartListStore(
       if (!lists.some((l) => l.id === id && l.libraries[program]?.[libraryOf(program)])) return
       write(lists.map((l) => (l.id === id ? withLink(l, program, undefined) : l)))
     },
+    library: libraryOf,
     linkedElsewhere: (id, program) => {
       const found = load().find((l) => l.id === id)
       return Object.keys(found?.libraries[program] ?? {}).some((lib) => lib !== libraryOf(program))

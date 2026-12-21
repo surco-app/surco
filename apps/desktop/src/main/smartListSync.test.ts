@@ -828,6 +828,25 @@ describe('createSmartSync', () => {
     expect([...(await sync.takenNames())].sort()).toEqual(['House (2)', 'Sets'])
   })
 
+  it('stops writing to a program whose library is switched during a pass', async () => {
+    const { fakes, list, deps } = await setup(['engine'])
+    let library = '/A'
+    const scoped = createSmartListStore(
+      join(await mkdtemp(join(tmpdir(), 'surco-lib-')), 's.json'),
+      () => library,
+    )
+    scoped.save({ ...list, links: {} })
+    scoped.save({ ...list, id: 'techno', name: 'Techno', links: {} })
+    fakes.engine.answer = (edit) => {
+      if (edit.kind === 'create') library = '/B'
+      return undefined
+    }
+    await createSmartSync({ ...deps, store: scoped }).run()
+    expect(fakes.engine.saves.map((e) => e.kind)).toEqual(['create'])
+    expect(scoped.get('house')?.links.engine).toBeUndefined()
+    expect(scoped.get('techno')?.links.engine).toBeUndefined()
+  })
+
   it('syncs only the lists asked for', async () => {
     const { fakes, store, sync } = await setup(['rekordbox'])
     store.save({ id: 'techno', name: 'Techno', match: 'all', rules: [] })

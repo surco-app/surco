@@ -48,6 +48,8 @@ export interface SmartSync {
 interface ProgramView {
   collection: string[]
   tree: SourceNode[]
+  // The library read: a switch in Ajustes during the pass makes every id in the view foreign.
+  library: string
 }
 
 // Serato and VirtualDJ take a playlist's id from its name and the names above it, so a rename
@@ -196,11 +198,12 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
   // An unplugged drive or a missing database reads as an empty library, every playlist of the
   // lists seemingly deleted by the DJ.
   const viewOf = async (program: DjProgram, sweep: boolean): Promise<ProgramView | null> => {
+    const library = store.library(program)
     if (!(await table[program].read.available())) return null
     const collection = await collectionOf(program)
     if (collection === null) return null
     if (sweep) await index.refresh(collection)
-    return { collection, tree: await table[program].read.tree() }
+    return { collection, tree: await table[program].read.tree(), library }
   }
 
   // The folder chosen in one program is matched by name in the others, which have their own ids.
@@ -308,6 +311,9 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     return named.length === 1 ? linkTo(program, named[0].node.id, named[0].parentId, tree) : null
   }
 
+  const switched = (program: DjProgram, view: ProgramView): boolean =>
+    store.library(program) !== view.library
+
   const syncList = async (
     program: DjProgram,
     start: SmartList,
@@ -315,6 +321,7 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     views: Map<DjProgram, ProgramView>,
     state: { wrote: boolean },
   ): Promise<void> => {
+    if (switched(program, view)) return
     const link = start.links[program]
     if (link && 'opId' in link) {
       const created = deps.createdIdOf(program, link.opId)
@@ -381,8 +388,11 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
       return true
     }
     for (const edit of plan.edits) {
-      if (!store.get(list.id)) return
+      if (!store.get(list.id) || switched(program, view)) return
       const result = await save(edit, list.name)
+      // The playlist was written to the library read; its link would land on the new one. Left
+      // unlinked, it is adopted when that library is back, its tracks all the list's.
+      if (switched(program, view)) return
       if (refused(edit.kind, result)) return
       state.wrote = true
       if (edit.kind === 'rename' && result.applied && NAMED_IDS.includes(program)) {
@@ -432,6 +442,7 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
   const sweepBuried = async (program: DjProgram, view: ProgramView): Promise<void> => {
     const { tree, collection } = view
     for (const { listId, name, link, rules } of store.buried(program)) {
+      if (store.library(program) !== view.library) return
       try {
         let playlistId = 'playlistId' in link ? link.playlistId : null
         if ('opId' in link) {
@@ -480,6 +491,7 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
       for (const [program, view] of views) {
         await sweepBuried(program, view)
         for (const list of store.all()) {
+          if (switched(program, view)) break
           if (only && !only.has(list.id)) continue
           try {
             await syncList(program, list, view, views, state)
