@@ -5,6 +5,7 @@ import {
   refusalTrackOf,
   refusedMsOf,
   refusedUnder,
+  sameRefusal,
 } from '../../../shared/proposalRefusals'
 import { trackCuesQuery } from '../hooks/useTrackCues'
 
@@ -15,8 +16,6 @@ export const cueRefusalsQuery = {
   queryFn: (): Promise<ProposalRefusal[]> => window.api.cueRefusals().catch(() => []),
   staleTime: Number.POSITIVE_INFINITY,
 }
-
-const sameRefusal = (a: ProposalRefusal, b: ProposalRefusal) => a.track === b.track && a.ms === b.ms
 
 export function refuseProposal(
   client: QueryClient,

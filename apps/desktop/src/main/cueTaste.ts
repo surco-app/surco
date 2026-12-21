@@ -4,7 +4,7 @@ import { autoCue, type TasteTrack, type TunedTaste } from '../shared/autoCue'
 import { fingerprintOf, roundedCandidates } from '../shared/autoCue/tasteTracks'
 import type { CueProfile } from '../shared/cueProfile'
 import { diagnoseLearnFlow, learnFlow } from '../shared/learnFlow'
-import type { ProposalRefusal } from '../shared/proposalRefusals'
+import { type ProposalRefusal, sameRefusal } from '../shared/proposalRefusals'
 import type { CollectionMarks } from './rekordboxLearnFlow'
 import type { QueueStore } from './rekordboxQueue'
 
@@ -57,8 +57,6 @@ function isRefusal(r: unknown): r is ProposalRefusal {
   const x = r as Partial<ProposalRefusal> | null
   return typeof x?.track === 'string' && Number.isFinite(x.ms)
 }
-
-const sameRefusal = (a: ProposalRefusal, b: ProposalRefusal) => a.track === b.track && a.ms === b.ms
 
 function parse(text: string | null): Saved {
   const empty: Saved = { profile: null, edits: [], sinceLearn: 0 }

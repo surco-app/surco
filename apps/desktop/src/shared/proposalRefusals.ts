@@ -6,6 +6,9 @@ export interface ProposalRefusal {
   ms: number
 }
 
+export const sameRefusal = (a: ProposalRefusal, b: ProposalRefusal) =>
+  a.track === b.track && a.ms === b.ms
+
 export const REFUSAL_BEATS = 4
 
 // A content id alone can name another track in another collection, so the length to the
