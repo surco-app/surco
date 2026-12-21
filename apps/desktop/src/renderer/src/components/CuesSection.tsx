@@ -79,6 +79,7 @@ import {
   readsAsLeft,
 } from '../../../shared/gridReview'
 import { analysedOtherAudio, audioUnproven, shiftedAudio } from '../../../shared/otherAudio'
+import { refusedMsOf, withoutRefused } from '../../../shared/proposalRefusals'
 import { hotCueColor } from '../../../shared/rekordboxCueColors'
 import type { ToReviewEntry } from '../../../shared/toReview'
 import type {
@@ -219,6 +220,7 @@ import { ignoreDisabledClick, menuItems, menuStep } from '../lib/menuStep'
 import { formatFixed } from '../lib/numberFormat'
 import { handOverSavedCues, type SavedCues } from '../lib/phraseCountBatch'
 import { isMacOS } from '../lib/platform'
+import { cueRefusalsQuery, refuseProposal } from '../lib/proposalRefusals'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { cueLetter } from '../lib/rowCues'
 import { readsOtherAudio, surcoLeavesAlone } from '../lib/saveCueDrafts'
@@ -1227,6 +1229,11 @@ function Editing({
   })
   const profileRead = useCueProfile()
   const taste = profileRead?.profile?.taste ?? null
+  const { data: refusals } = useQuery(cueRefusalsQuery)
+  const refused = useMemo(
+    () => refusedMsOf(refusals ?? [], cue.contentId, read.durationMs),
+    [refusals, cue.contentId, read.durationMs],
+  )
   const [autoNote, setAutoNote] = useState<'none' | 'marked' | 'unanalysed' | null>(() => {
     const kept = autoMarkOf(cue.contentId)
     if (kept?.kind === 'unanalysed' && readsAudio) return 'unanalysed'
@@ -1297,13 +1304,16 @@ function Editing({
     () => (proposals.length > 0 ? ghostOf(state, acceptAll, ctx) : null),
     [proposals, acceptAll, state, ctx],
   )
+  // What the DJ removed with its ✕ on this track stays away. When that is all there is, nothing
+  // is said: «marked» speaks of CALLs, and the DJ knows what they removed.
   const proposeFrom = (input: DropInput, silent: boolean) => {
-    const found = dropsOnGrid(input, barGrid, taste, read.soundFromMs)
+    const all = dropsOnGrid(input, barGrid, taste, read.soundFromMs)
+    const found = withoutRefused(all, refused, barGrid)
     if (silent && found.length === 0) return
     const note =
-      found.length === 0
+      all.length === 0
         ? 'none'
-        : withoutCallInBar(found, state.cues, barGrid).length === 0
+        : found.length > 0 && withoutCallInBar(found, state.cues, barGrid).length === 0
           ? 'marked'
           : null
     if (note) keepAutoMark(cue.contentId, { kind: note })
@@ -1386,12 +1396,13 @@ function Editing({
     autoTimer.current = undefined
   }, [settings.cueAutoMarkOnOpen])
   // Decided once per opening, as soon as what the suggestions depend on is known (the profile
-  // they learn from, the wave to detect on), and recorded whether it runs or not: a track that
+  // they learn from, the ✕ given on this track, the wave to detect on), and recorded whether it runs or not: a track that
   // opened with cues or with kept suggestions is not untouched after an accept and an undo.
   useEffect(() => {
     if (
       !maximized ||
       profileRead === undefined ||
+      refusals === undefined ||
       !autoMarkEnabled ||
       autoRan.current.has(cue.contentId)
     )
@@ -1628,6 +1639,7 @@ function Editing({
   // Taking the last one away with its ✕ answers them all, as Remove does.
   const removeProposal = (ms: number) => {
     if (proposals.every((p) => p.ms === ms)) keepAutoMarkAnswered(cue.contentId)
+    refuseProposal(queryClient, cue.contentId, read.durationMs, ms)
     dropProposal(ms)
   }
   // A suggestion the draft refuses (no room for its CALL) stays waiting for an answer.

@@ -13,6 +13,7 @@ import type { CueFlow } from '../../../shared/cueFlows'
 import { MANUAL_CUE_FLOW } from '../../../shared/cueFlows'
 import { type CueQuantize, quantizeOf } from '../../../shared/cueQuantize'
 import { analysedOtherAudio } from '../../../shared/otherAudio'
+import { refusedMsOf, withoutRefused } from '../../../shared/proposalRefusals'
 import {
   cueDropInputQuery,
   cueProfileQuery,
@@ -34,6 +35,7 @@ import {
   unsavedCueTracks,
 } from './cueSession'
 import { liveCuesOf } from './liveCuesOf'
+import { cueRefusalsQuery } from './proposalRefusals'
 import { heldOnShiftedAudio } from './shiftedAudioHeld'
 
 export async function learnedTaste(client: QueryClient) {
@@ -70,8 +72,10 @@ async function autoMarkOne(client: QueryClient, contentId: string): Promise<Auto
     keptDraftOn(contentId, read, queued)?.cues ??
     (queued && queued.fingerprint === read.fingerprint ? queued.wanted : read.cues)
   const grid = withCutFirstBeat(read.grid)
-  const found = dropsOnGrid(input, grid, await learnedTaste(client), read.soundFromMs)
-  if (found.length === 0) return { kind: 'none' }
+  const all = dropsOnGrid(input, grid, await learnedTaste(client), read.soundFromMs)
+  if (all.length === 0) return { kind: 'none' }
+  const refusals = await client.fetchQuery(cueRefusalsQuery)
+  const found = withoutRefused(all, refusedMsOf(refusals, contentId, read.durationMs), grid)
   const open = withoutCallInBar(found, cues, grid)
   return open.length === 0 ? { kind: 'marked' } : { kind: 'proposed', proposals: open }
 }

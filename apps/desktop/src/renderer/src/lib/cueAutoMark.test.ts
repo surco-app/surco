@@ -10,6 +10,7 @@ import { MIX_IN, MIX_IN_32, normalizeCueFlows } from '../../../shared/cueFlows'
 import type { CueProfile } from '../../../shared/cueProfile'
 import { ALL_SLOTS } from '../../../shared/cueRules'
 import { type GridReviews, gridReviewKey, reviewedAudioOf } from '../../../shared/gridReview'
+import { type ProposalRefusal, refusalTrackOf } from '../../../shared/proposalRefusals'
 import type { QueuedCues, TrackCues } from '../../../shared/types'
 import { gridReviewsQuery } from '../hooks/useGridReviews'
 import { installApi } from '../test/api'
@@ -73,7 +74,9 @@ function setup({
   queued = {},
   dropInputs = {},
   profile = null,
+  refusals = [],
 }: {
+  refusals?: ProposalRefusal[]
   reads?: Record<string, TrackCues | null>
   words?: Record<string, Uint16Array | null>
   queued?: Record<string, QueuedCues | null>
@@ -103,6 +106,7 @@ function setup({
       edits: { count: 0, sinceLearn: 0, corrected: 0 },
       marked: 0,
     })),
+    cueRefusals: vi.fn<Api['cueRefusals']>(async () => refusals),
   })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return { api, client }
@@ -125,6 +129,34 @@ describe('Auto marcar over several tracks', () => {
     const { client } = setup({ reads: { '103': { ...READ, soundFromMs: bar(2) } } })
     await autoMarkTracks(client, ['103'])
     expect(autoMarkOf('103')).toEqual(proposed(bar(64)))
+  })
+
+  // A ✕ is the DJ's answer for that track: proposing it again in a batch would ask twice.
+  it('leaves out a break removed with its ✕ on that track', async () => {
+    const { client } = setup({
+      refusals: [{ track: refusalTrackOf('103', READ.durationMs), ms: bar(64) }],
+    })
+    await autoMarkTracks(client, ['103'])
+    expect(autoMarkOf('103')).toEqual({ kind: 'proposed', proposals: [sure(bar(128))] })
+  })
+
+  it('reads a track whose every break was removed with its ✕ as already marked', async () => {
+    const { client } = setup({
+      refusals: [bar(64), bar(128)].map((ms) => ({
+        track: refusalTrackOf('103', READ.durationMs),
+        ms,
+      })),
+    })
+    await autoMarkTracks(client, ['103'])
+    expect(autoMarkOf('103')).toEqual({ kind: 'marked' })
+  })
+
+  it('keeps proposing a break removed on another track', async () => {
+    const { client } = setup({
+      refusals: [{ track: refusalTrackOf('104', READ.durationMs), ms: bar(64) }],
+    })
+    await autoMarkTracks(client, ['103'])
+    expect(autoMarkOf('103')).toEqual(proposed(bar(64), bar(128)))
   })
 
   it('reads each track’s grid, phrases and detailed wave, as the editor’s button does', async () => {

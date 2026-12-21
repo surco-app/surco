@@ -8,6 +8,7 @@ import type { DropInput, DropProposal, DropTaste } from '../../../shared/autoCue
 import { startDraft } from '../../../shared/cueDraft'
 import { type CueFlow, MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
 import type { CueProfile } from '../../../shared/cueProfile'
+import { type ProposalRefusal, refusalTrackOf } from '../../../shared/proposalRefusals'
 import type { Settings, TrackCues } from '../../../shared/types'
 import { resetEditorSections } from '../hooks/useEditorSections'
 import i18n from '../i18n'
@@ -94,7 +95,9 @@ function setup({
   actionsRef,
   profile = null,
   platform = 'darwin',
+  refusals = [],
 }: {
+  refusals?: ProposalRefusal[] | Promise<ProposalRefusal[]>
   platform?: 'darwin' | 'win32'
   profile?: CueProfile | null
   read?: TrackCues
@@ -128,6 +131,8 @@ function setup({
       edits: { count: 0, sinceLearn: 0, corrected: 0 },
       marked: 0,
     })),
+    cueRefusals: vi.fn<Api['cueRefusals']>(async () => refusals),
+    refuseProposal: vi.fn<Api['refuseProposal']>(async () => {}),
   })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const tree = (cue = { contentId: '103', path: '/m/g.wav', label: 'Gowan' }) => (
@@ -827,10 +832,9 @@ describe('Auto marcar', () => {
     expect(realMarks()).toHaveLength(0)
   })
 
-  // A suggestion the DJ took away is answered: moving the zoomed wave elsewhere, accepting the
-  // rest or undoing that accept never brings it back; only pressing Auto mark again, which
-  // places what it finds, puts it there.
-  it('keeps a removed suggestion away until Auto mark is pressed again', async () => {
+  // A suggestion the DJ took away is answered for that track: moving the zoomed wave elsewhere,
+  // accepting the rest, undoing that accept or pressing Auto mark again never brings it back.
+  it('keeps a removed suggestion away, also when Auto mark is pressed again', async () => {
     suggested()
     setup()
     await ready()
@@ -850,9 +854,45 @@ describe('Auto marcar', () => {
     expect(screen.queryByTestId(`cue-wave-call-${bar(128)}`)).toBeNull()
     expect(proposals()).toEqual([])
     fireEvent.click(autoButton())
-    await waitFor(() => expect(calls()).toContain(`cue-wave-call-${bar(64)}`))
-    expect(calls()).toContain(`cue-wave-call-${bar(128)}`)
+    await waitFor(() => expect(calls()).toContain(`cue-wave-call-${bar(128)}`))
+    expect(calls()).not.toContain(`cue-wave-call-${bar(64)}`)
     expect(proposals()).toEqual([])
+    expect(window.api.refuseProposal).toHaveBeenCalledWith({
+      track: refusalTrackOf('103', READ.durationMs),
+      ms: bar(64),
+    })
+  })
+
+  // Remove and ⌘Z answer this pass only, so the next Auto mark still offers those breaks.
+  it('remembers nothing when the DJ removes all suggestions at once or undoes Auto mark', async () => {
+    suggested()
+    setup()
+    await ready()
+    await reviewing()
+    fireEvent.click(screen.getByTestId('cues-auto-discard'))
+    fireEvent.click(autoButton())
+    await waitFor(() => expect(calls()).toContain(`cue-wave-call-${bar(64)}`))
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'z', metaKey: true })
+    await waitFor(() => expect(calls()).toEqual([]))
+    expect(window.api.refuseProposal).not.toHaveBeenCalled()
+    fireEvent.click(autoButton())
+    await waitFor(() => expect(calls()).toContain(`cue-wave-call-${bar(64)}`))
+  })
+
+  it('proposes nothing and says nothing when every break it finds was removed with its ✕', async () => {
+    setup({
+      refusals: [bar(64), bar(128)].map((ms) => ({
+        track: refusalTrackOf('103', READ.durationMs),
+        ms,
+      })),
+    })
+    await ready()
+    await pressAutoMark()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(calls()).toEqual([])
+    expect(proposals()).toEqual([])
+    expect(screen.queryByTestId('cues-auto-none')).toBeNull()
+    expect(screen.queryByTestId('cues-auto-marked')).toBeNull()
   })
 
   // Taking a suggestion away takes its flow marks with it and nothing else: the marks of the
@@ -966,6 +1006,32 @@ describe('Auto marcar on its own in full screen', () => {
     await openFull()
     await waitFor(() => expect(reviewBar()).toBeInTheDocument())
     expect(proposals()).toEqual([`cue-wave-proposal-${bar(64)}`, `cue-wave-proposal-${bar(128)}`])
+  })
+
+  it('does not bring back on another day what the DJ removed with its ✕', async () => {
+    setup({ refusals: [{ track: refusalTrackOf('103', READ.durationMs), ms: bar(64) }] })
+    await ready()
+    await openFull()
+    await waitFor(() => expect(reviewBar()).toBeInTheDocument())
+    expect(proposals()).toEqual([`cue-wave-proposal-${bar(128)}`])
+  })
+
+  // Proposing before the refusals are read would bring back, on opening, what the DJ removed.
+  it('waits for the refused suggestions before proposing on its own', async () => {
+    let answer: (r: ProposalRefusal[]) => void = () => {}
+    setup({
+      refusals: new Promise<ProposalRefusal[]>((r) => {
+        answer = r
+      }),
+    })
+    await ready()
+    await openFull()
+    await wordsLoaded()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(reviewBar()).toBeNull()
+    answer([{ track: refusalTrackOf('103', READ.durationMs), ms: bar(64) }])
+    await waitFor(() => expect(reviewBar()).toBeInTheDocument())
+    expect(proposals()).toEqual([`cue-wave-proposal-${bar(128)}`])
   })
 
   it('does not make the track unsaved, since suggestions are not the DJ’s work until Accept', async () => {
