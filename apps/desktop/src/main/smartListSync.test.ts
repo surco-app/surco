@@ -354,11 +354,43 @@ describe('createSmartSync', () => {
     })
     await sync.run(undefined, ['/m/house.mp3'])
     expect(refreshed).toEqual([['/m/house.mp3']])
-    await sync.run()
+    await sync.run(undefined, 'all')
     expect(refreshed.slice(1)).toEqual([
       ['/m/house.mp3', '/m/techno.mp3'],
       ['/m/house.mp3', '/m/techno.mp3'],
     ])
+  })
+
+  // Reading every tag of every collection can take minutes on a network drive: only launch asks
+  // for it, and every other pass reads only the files the index has not seen.
+  it('reads only the files the index has not seen when no full sweep is asked for', async () => {
+    const { deps } = await setup(['rekordbox'])
+    const refreshed: string[][] = []
+    const sync = createSmartSync({
+      ...deps,
+      index: {
+        ...fakeIndex(),
+        refresh: async (paths) => void refreshed.push(paths),
+        complete: (paths) => paths.every((path) => path === '/m/house.mp3'),
+      },
+    })
+    await sync.run()
+    expect(refreshed).toEqual([['/m/techno.mp3']])
+  })
+
+  it('reads no collection and no tag while there is no list and nothing left to delete', async () => {
+    const { fakes, store, deps } = await setup(['rekordbox', 'traktor'])
+    store.remove('house')
+    const refreshed: string[][] = []
+    const sync = createSmartSync({
+      ...deps,
+      index: { ...fakeIndex(), refresh: async (paths) => void refreshed.push(paths) },
+    })
+    await sync.run(undefined, 'all')
+    await sync.run(undefined, ['/m/house.mp3'])
+    expect(fakes.rekordbox.collectionCalls).toBe(0)
+    expect(fakes.traktor.collectionCalls).toBe(0)
+    expect(refreshed).toEqual([])
   })
 
   it('makes a follow-up pass full when any call during a pass asks for a full one', async () => {
@@ -380,7 +412,7 @@ describe('createSmartSync', () => {
     })
     const first = sync.run(undefined, ['/a.mp3'])
     const second = sync.run(undefined, ['/b.mp3'])
-    const third = sync.run()
+    const third = sync.run(undefined, 'all')
     release()
     await Promise.all([first, second, third])
     expect(refreshed).toEqual([['/a.mp3'], ['/m/house.mp3', '/m/techno.mp3']])

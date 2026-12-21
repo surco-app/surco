@@ -261,7 +261,7 @@ describe('smart lists on real rekordbox and Traktor collections', () => {
 
     setGrouping(paths.melody, 'Melodía / Bases')
     setGrouping(paths.bases, 'Melodía')
-    await sync.run()
+    await sync.run(undefined, 'all')
 
     expect(await tracksIn(reads.rekordbox, 'Bases')).toEqual(
       pathsOf('both', 'melody', 'onlyRekordbox'),

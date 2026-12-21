@@ -674,7 +674,7 @@ const tagIndex = createTagIndex(join(app.getPath('userData'), 'tag-index.json'),
 })
 // Built with the DJ table inside registerIpc; the queue watches below fire only after that.
 let smartSync: SmartSync | null = null
-const syncSmartLists = (only?: string[], paths?: string[]): void => {
+const syncSmartLists = (only?: string[], paths?: string[] | 'all'): void => {
   smartSync?.run(only, paths).catch((err) => log.warn(`smart lists did not sync: ${String(err)}`))
 }
 // onClosed fires just before the watch may apply the program's queue. Waiting for the queue to
@@ -3574,8 +3574,10 @@ app.whenReady().then(() => {
   // run. Once the window is up and in the background: those temps sit in the user's own
   // folders, and a stale NAS mount there used to hold the launch on a black screen.
   createWindow().once('show', () => {
-    // After the first paint: reading every collection must not hold the window back.
-    setTimeout(() => syncSmartLists(), 0)
+    // After the first paint: reading every collection must not hold the window back. Only here
+    // is every tag read again, for what changed on disk while Surco was closed; later passes
+    // read the files Surco wrote and the ones the index has not seen.
+    setTimeout(() => syncSmartLists(undefined, 'all'), 0)
     tmpManifest.sweepOrphans().catch((err) => log.warn('tmp manifest sweep failed', String(err)))
     recoverSeratoTemps(seratoRoots())
     transferRunner

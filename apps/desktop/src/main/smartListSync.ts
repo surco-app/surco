@@ -35,14 +35,23 @@ export interface SmartSyncDeps {
 }
 
 export interface SmartSync {
-  // paths: the files whose tags changed, the only ones read again; without it every track of
-  // every collection is checked against the disk. programs: the only programs read and written.
-  run(only?: string[], paths?: string[], programs?: DjProgram[]): Promise<void>
+  // paths: the files whose tags changed, the only ones read again; 'all', every track of every
+  // collection checked against the disk, as at launch; without it, only the tracks the index has
+  // not seen yet. programs: the only programs read and written.
+  run(only?: string[], paths?: string[] | 'all', programs?: DjProgram[]): Promise<void>
   followEdit(program: DjProgram, edit: RekordboxPlaylistEdit, result: RekordboxEditResult): void
   remove(list: SmartList): Promise<void>
   previewCounts(rules: SmartListRules): Promise<Partial<Record<DjProgram, number>>>
   // The name of every playlist and folder in the programs the lists are written to.
   takenNames(): Promise<Set<string>>
+}
+
+// What a pass reads again from the disk before matching: every track, the tracks not seen yet, and
+// the files named.
+interface Sweep {
+  every: boolean
+  unseen: boolean
+  paths: Set<string>
 }
 
 interface ProgramView {
@@ -202,12 +211,16 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
 
   // An unplugged drive or a missing database reads as an empty library, every playlist of the
   // lists seemingly deleted by the DJ.
-  const viewOf = async (program: DjProgram, sweep: boolean): Promise<ProgramView | null> => {
+  const viewOf = async (program: DjProgram, sweep: Sweep): Promise<ProgramView | null> => {
     const library = store.library(program)
     if (!(await table[program].read.available())) return null
     const collection = await collectionOf(program)
     if (collection === null) return null
-    if (sweep) await index.refresh(collection)
+    if (sweep.every) await index.refresh(collection)
+    else if (sweep.unseen) {
+      const unseen = collection.filter((path) => !index.complete([path]))
+      if (unseen.length > 0) await index.refresh(unseen)
+    }
     return { collection, tree: await table[program].read.tree(), library }
   }
 
@@ -565,15 +578,17 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
 
   const pass = async (
     only: Set<string> | null,
-    paths: Set<string> | null,
+    sweep: Sweep,
     among: Set<DjProgram> | null,
   ): Promise<void> => {
     const programs = editable().filter((program) => !among || among.has(program))
-    if (paths) await index.refresh([...paths])
+    // With nothing to write and nothing to delete, a pass would only read the collections.
+    if (store.all().length === 0 && programs.every((p) => store.buried(p).length === 0)) return
+    if (!sweep.every && sweep.paths.size > 0) await index.refresh([...sweep.paths])
     const views = new Map<DjProgram, ProgramView>()
     for (const program of programs) {
       try {
-        const view = await viewOf(program, paths === null)
+        const view = await viewOf(program, sweep)
         if (view) views.set(program, view)
       } catch (error) {
         console.warn(`smart lists: ${program} unreadable`, error)
@@ -600,7 +615,7 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
   let tail: Promise<void> | null = null
   let pending: {
     only: Set<string> | null
-    paths: Set<string> | null
+    sweep: Sweep
     programs: Set<DjProgram> | null
     done: Promise<void>
   } | null = null
@@ -643,24 +658,36 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     }
   }
 
-  const run = (only?: string[], paths?: string[], programs?: DjProgram[]): Promise<void> => {
+  const run = (
+    only?: string[],
+    paths?: string[] | 'all',
+    programs?: DjProgram[],
+  ): Promise<void> => {
     const wanted = only ? new Set(only) : null
-    const changedPaths = paths ? new Set(paths) : null
+    const sweep: Sweep = {
+      every: paths === 'all',
+      unseen: paths === undefined,
+      paths: new Set(Array.isArray(paths) ? paths : []),
+    }
     const among = programs ? new Set(programs) : null
     if (pending) {
       pending.only = union(pending.only, wanted)
-      pending.paths = union(pending.paths, changedPaths)
+      pending.sweep = {
+        every: pending.sweep.every || sweep.every,
+        unseen: pending.sweep.unseen || sweep.unseen,
+        paths: new Set([...pending.sweep.paths, ...sweep.paths]),
+      }
       pending.programs = union(pending.programs, among)
       return pending.done
     }
-    if (!tail) return enqueue(() => pass(wanted, changedPaths, among))
+    if (!tail) return enqueue(() => pass(wanted, sweep, among))
     // Calls during a pass share a single follow-up pass, which still reads the programs
     // afresh after whatever the running pass wrote.
-    const next = { only: wanted, paths: changedPaths, programs: among, done: Promise.resolve() }
+    const next = { only: wanted, sweep, programs: among, done: Promise.resolve() }
     pending = next
     next.done = enqueue(() => {
       pending = null
-      return pass(next.only, next.paths, next.programs)
+      return pass(next.only, next.sweep, next.programs)
     })
     return next.done
   }
