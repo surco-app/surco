@@ -149,6 +149,7 @@ import {
   wireUnresponsive,
 } from './crashGuards'
 import { createCrashState } from './crashState'
+import { createCueRefusals } from './cueRefusals'
 import { registerCuesIpc } from './cuesIpc'
 import { createCueTaste } from './cueTaste'
 import { registerCueTasteIpc } from './cueTasteIpc'
@@ -1310,6 +1311,7 @@ const cueTaste = createCueTaste(fileStore(join(app.getPath('userData'), 'cue-tas
   shared: createSharedEdits(getConfigDir),
   onLearned: () => broadcast('cues:profileChanged', null),
 })
+const cueRefusals = createCueRefusals(fileStore(join(app.getPath('userData'), 'cue-refusals.json')))
 const adjustProvisionalCues = (): void => {
   adjustProvisional({
     list: provisionalCues,
@@ -2468,6 +2470,7 @@ function registerIpc(): void {
     taste: cueTaste,
     marked: markedRekordboxTracks,
     learnFromEdits: () => getSettings().cueLearnFromEdits,
+    refusals: cueRefusals,
   })
   ipcMain.handle('traktor:canSave', () => traktorWritePath() !== '')
   registerRowWavesIpc(rekordboxCollectionPath)

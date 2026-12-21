@@ -6,7 +6,6 @@ import {
   type CueTasteDeps,
   createCueTaste,
   MAX_EDITS,
-  MAX_REFUSALS,
   RELEARN_AFTER_CORRECTIONS,
   RELEARN_EVERY,
   SHARE_AFTER_MS,
@@ -516,65 +515,6 @@ describe('createCueTaste', () => {
     taste.forget('nothing')
     expect(write).not.toHaveBeenCalled()
     expect(taste.edits().count).toBe(1)
-  })
-
-  describe('suggestions removed with their cross', () => {
-    const r = { track: 'k@400', ms: 128000 }
-
-    it('remembers each suggestion the DJ refused across restarts', () => {
-      const store = memoryStore()
-      createCueTaste(store, deps()).refuse(r)
-      expect(createCueTaste(store, deps()).refusals()).toEqual([r])
-    })
-
-    it('keeps a refusal once', () => {
-      const taste = createCueTaste(memoryStore(), deps())
-      taste.refuse(r)
-      taste.refuse({ ...r })
-      expect(taste.refusals()).toHaveLength(1)
-    })
-
-    it('keeps only the latest, so the file stays small', () => {
-      const taste = createCueTaste(memoryStore(), deps())
-      for (let i = 0; i < MAX_REFUSALS + 5; i++) taste.refuse({ track: 'k@400', ms: i })
-      expect(taste.refusals()).toHaveLength(MAX_REFUSALS)
-      expect(taste.refusals()[0]).toEqual({ track: 'k@400', ms: 5 })
-    })
-
-    it('never shares refusals with other Macs, since the track ids belong to this library', () => {
-      vi.useFakeTimers()
-      const shared = {
-        write: vi.fn<(machine: string, edits: TasteTrack[]) => void>(),
-        readOthers: vi.fn<(machine: string) => TasteTrack[]>(() => []),
-      }
-      const taste = createCueTaste(memoryStore(), deps({ shared }))
-      taste.refuse(r)
-      vi.advanceTimersByTime(SHARE_AFTER_MS)
-      expect(shared.write).not.toHaveBeenCalled()
-      vi.useRealTimers()
-    })
-
-    it('forgets exactly the refusals asked', () => {
-      const taste = createCueTaste(memoryStore(), deps())
-      const other = { track: 'k@400', ms: 256000 }
-      taste.refuse(r)
-      taste.refuse(other)
-      taste.forgetRefusals([{ ...r }, { track: 'j@400', ms: 256000 }])
-      expect(taste.refusals()).toEqual([other])
-    })
-
-    it('reads a file from before refusals as none', () => {
-      const store = memoryStore(JSON.stringify({ version: 1, profile: null, edits: [] }))
-      expect(createCueTaste(store, deps()).refusals()).toEqual([])
-    })
-
-    it('keeps refusals through a learning', async () => {
-      const store = memoryStore()
-      const taste = createCueTaste(store, deps())
-      taste.refuse(r)
-      await taste.learn()
-      expect(createCueTaste(store, deps()).refusals()).toEqual([r])
-    })
   })
 
   describe('across Macs', () => {

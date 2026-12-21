@@ -1,12 +1,13 @@
 import { ipcMain } from 'electron'
 import type { CueProfileRead, TasteTrack } from '../shared/cueProfile'
-import type { ProposalRefusal } from '../shared/proposalRefusals'
+import { type CueRefusals, isRefusal } from './cueRefusals'
 import type { CueTaste } from './cueTaste'
 
 export function registerCueTasteIpc(host: {
   taste: CueTaste
   marked: () => number | Promise<number>
   learnFromEdits: () => boolean
+  refusals: CueRefusals
 }): void {
   ipcMain.handle(
     'cues:profile',
@@ -21,9 +22,11 @@ export function registerCueTasteIpc(host: {
     host.taste.record(track, host.learnFromEdits()),
   )
   ipcMain.handle('cues:forgetEdit', (_e, track: string) => host.taste.forget(track))
-  ipcMain.handle('cues:refusals', () => host.taste.refusals())
-  ipcMain.handle('cues:refuse', (_e, r: ProposalRefusal) => host.taste.refuse(r))
-  ipcMain.handle('cues:forgetRefusals', (_e, rs: ProposalRefusal[]) =>
-    host.taste.forgetRefusals(rs),
+  ipcMain.handle('cues:refusals', () => host.refusals.refusals())
+  ipcMain.handle('cues:refuse', (_e, r: unknown) => {
+    if (isRefusal(r)) host.refusals.refuse(r)
+  })
+  ipcMain.handle('cues:forgetRefusals', (_e, rs: unknown) =>
+    host.refusals.forgetRefusals(Array.isArray(rs) ? rs.filter(isRefusal) : []),
   )
 }
