@@ -95,6 +95,9 @@ const LOCATE_EVERY = 25
 export function createGroupingFill(deps: GroupingFillDeps): { round: () => Promise<string[]> } {
   const settled = new Map<string, string>()
   const failures = new Map<string, number>()
+  // Tracks that resolved to no file (streamed, or lost by Music), by the modified date they
+  // had: asked again only once Music changes them.
+  const fileless = new Map<string, string>()
   const failed = (key: string): void => {
     failures.set(key, (failures.get(key) ?? 0) + 1)
   }
@@ -102,7 +105,10 @@ export function createGroupingFill(deps: GroupingFillDeps): { round: () => Promi
   const round = async (): Promise<string[]> => {
     if (!deps.enabled() || !(await deps.musicRunning())) return []
     const rows = (await deps.readMusic()).filter(
-      (row) => row.grouping.trim() && settled.get(row.persistentId) !== row.grouping.trim(),
+      (row) =>
+        row.grouping.trim() &&
+        settled.get(row.persistentId) !== row.grouping.trim() &&
+        fileless.get(row.persistentId) !== row.modified,
     )
     // A Music that quit while the library was read may have been quit to edit it elsewhere.
     if (!(await deps.musicRunning())) return []
@@ -114,7 +120,8 @@ export function createGroupingFill(deps: GroupingFillDeps): { round: () => Promi
       const paths = await deps.locate(some)
       for (const row of some) {
         const path = paths.get(row.persistentId)
-        if (path && (failures.get(nfc(path)) ?? 0) < MAX_FAILURES)
+        if (!path) fileless.set(row.persistentId, row.modified)
+        else if ((failures.get(nfc(path)) ?? 0) < MAX_FAILURES)
           located.push({ persistentId: row.persistentId, path, grouping: row.grouping.trim() })
       }
     }

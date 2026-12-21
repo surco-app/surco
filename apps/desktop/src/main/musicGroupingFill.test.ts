@@ -317,4 +317,16 @@ describe('a round of the fill', () => {
     await fill.round()
     expect(deps.locate).not.toHaveBeenCalled()
   })
+
+  // A streamed track, or one whose file Music lost, has no file to resolve: asking again
+  // each round would ask the NAS for nothing until Music changes the track.
+  it('asks no more where the file is for a track that has none, until Music modifies it', async () => {
+    const { deps, fill } = harness({ locate: vi.fn(async () => new Map<string, string>()) })
+    await fill.round()
+    await fill.round()
+    expect(deps.locate).toHaveBeenCalledTimes(1)
+    vi.mocked(deps.readMusic).mockResolvedValue([track('/m/a.wav', 'Bases', '2')])
+    await fill.round()
+    expect(deps.locate).toHaveBeenCalledTimes(2)
+  })
 })
