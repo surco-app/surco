@@ -7370,15 +7370,16 @@ export default function App(): React.JSX.Element {
     void window.api.takePendingFiles().then(openFromOs)
     return window.api.onOpenFiles(openFromOs)
   }, [openFromOs])
-  // A flow that arrives before the settings load, or over a modal it must not replace, waits
-  // here: at launch the wizard may still open over it.
-  const waitingCueFlow = useRef<SharedFlow | null>(null)
+  // Flows queue here in the order they came and reach Settings › Cues together once nothing
+  // holds them back: the settings not loaded yet, or a modal they must not replace (at launch
+  // the wizard may still open over them). Handing each one over on its own would keep only the
+  // last, as every opening of Settings replaces the one before it.
+  const [arrivedCueFlows, setArrivedCueFlows] = useState<SharedFlow[]>([])
   const flowMustWait = (): boolean =>
     settings === null || KEEPS_FLOW_WAITING.has(overlays.activeModal?.type ?? '')
   const openCueFlow = useStableCallback((text: string) => {
     const unpacked = unpackCueFlow(text)
-    if (unpacked.ok && flowMustWait()) waitingCueFlow.current = unpacked.flow
-    else if (unpacked.ok) overlays.openSettings('cues', undefined, unpacked.flow)
+    if (unpacked.ok) setArrivedCueFlows((arrived) => [...arrived, unpacked.flow])
     else if (unpacked.reason === 'newer') setNotice(tr('settings.cueFlows.newerFlow'))
     else toastReporter.reportError(tr('settings.cueFlows.notAFlow'))
   })
@@ -7390,13 +7391,12 @@ export default function App(): React.JSX.Element {
     })
     return stop
   }, [openCueFlow])
-  // biome-ignore lint/correctness/useExhaustiveDependencies: flowMustWait reads these two, which are what can let a waiting flow through.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: flowMustWait reads these two, which are what can let the waiting flows through.
   useEffect(() => {
-    const waiting = waitingCueFlow.current
-    if (!waiting || flowMustWait()) return
-    waitingCueFlow.current = null
-    overlays.openSettings('cues', undefined, waiting)
-  }, [settings, overlays.activeModal])
+    if (arrivedCueFlows.length === 0 || flowMustWait()) return
+    setArrivedCueFlows([])
+    overlays.openSettings('cues', undefined, arrivedCueFlows)
+  }, [arrivedCueFlows, settings, overlays.activeModal])
   // One source per opening: it remembers what it wrote and trashed until the review closes,
   // and it keeps to the rows it opened on. Picking another playlist while it is open does
   // not move it: what the menu said it would touch is what it touches.

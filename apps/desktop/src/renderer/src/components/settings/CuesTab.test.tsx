@@ -113,7 +113,7 @@ function Harness({
   track?: { contentId: string; label: string }
   inWindow?: DjProgram
   hidden?: DjProgram[]
-  incoming?: SharedFlow
+  incoming?: SharedFlow[]
   onPatch?: (key: string, value: unknown) => void
 }) {
   const [draft, setDraft] = useState({
@@ -2574,7 +2574,7 @@ describe('sharing cue flows', () => {
   it('adds a flow that comes in at the end and shows it, leaving the default as it was', () => {
     installApi()
     const onPatch = vi.fn()
-    render(<Harness incoming={SHARED} onPatch={onPatch} />)
+    render(<Harness incoming={[SHARED]} onPatch={onPatch} />)
     expect(onPatch).toHaveBeenCalledTimes(1)
     expect(onPatch).toHaveBeenCalledWith('cueFlows', expect.any(Array))
     expect(last?.cueFlows).toHaveLength(KEPT.length + 1)
@@ -2585,11 +2585,20 @@ describe('sharing cue flows', () => {
     expect(screen.getByTestId('cue-flow-picker')).toHaveTextContent('Ana')
   })
 
+  // Flows that arrive together are each one the DJ chose to open; the list keeps their order.
+  it('adds flows that come in together in their order and shows the last', () => {
+    installApi()
+    const second = { ...SHARED, markPoint: !SHARED.markPoint, name: 'Ben' }
+    render(<Harness incoming={[SHARED, second]} />)
+    expect(last?.cueFlows.slice(KEPT.length).map((f) => f.name)).toEqual(['Ana', 'Ben'])
+    expect(screen.getByTestId('cue-flow-picker')).toHaveTextContent('Ben')
+  })
+
   it('shows the flow the DJ already has when the one that comes in has the same rules, adding nothing', () => {
     installApi()
     const onPatch = vi.fn()
     const { id: _id, ...body } = ONE_AT_32
-    render(<Harness incoming={{ ...body, name: 'Otro' }} onPatch={onPatch} />)
+    render(<Harness incoming={[{ ...body, name: 'Otro' }]} onPatch={onPatch} />)
     expect(onPatch).not.toHaveBeenCalled()
     expect(last?.cueFlows).toEqual(KEPT)
     expect(screen.getByTestId('cue-flow-picker')).toHaveTextContent(flowName(ONE_AT_32, i18n.t))
@@ -2600,7 +2609,7 @@ describe('sharing cue flows', () => {
     const { rerender } = render(<Harness />)
     startRename()
     fireEvent.change(screen.getByTestId('cue-flow-name'), { target: { value: 'Mi set' } })
-    rerender(<Harness incoming={SHARED} />)
+    rerender(<Harness incoming={[SHARED]} />)
     expect(last?.cueFlows.find((f) => f.id === 'mine')?.name).toBe('Mi set')
     expect(last?.cueFlows.at(-1)?.name).toBe('Ana')
     expect(screen.getByTestId('cue-flow-picker')).toHaveTextContent('Ana')

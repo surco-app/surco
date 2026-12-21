@@ -49,7 +49,7 @@ interface Props {
   rekordboxCollection: string
   cueTrack?: { contentId: string; label: string }
   cueProgram?: DjProgram
-  incoming?: SharedFlow
+  incoming?: SharedFlow[]
 }
 
 const NEW_RULE: CueRule = {
@@ -222,13 +222,16 @@ export function CuesTab({
   }
 
   // Once per arrival: joined to the flows of the render it came in, so a later edit of the
-  // list never brings it back.
+  // list never brings it back. Flows that arrived together are added in the order they came,
+  // and the last one is shown.
   // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on the arrival alone, not on every edit of the list.
   useEffect(() => {
-    if (!incoming) return
-    const added = addImportedFlow(flows, incoming, crypto.randomUUID(), (f) => flowName(f, tr))
-    if (added.flows !== flows) patch('cueFlows', added.flows)
-    select(added.id)
+    if (!incoming || incoming.length === 0) return
+    let next = { flows, id: '' }
+    for (const flow of incoming)
+      next = addImportedFlow(next.flows, flow, crypto.randomUUID(), (f) => flowName(f, tr))
+    if (next.flows !== flows) patch('cueFlows', next.flows)
+    select(next.id)
   }, [incoming])
 
   // Each copy counts up, so a second one while the first confirmation still shows raises it

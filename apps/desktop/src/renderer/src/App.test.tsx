@@ -30055,6 +30055,39 @@ describe('App shared cue flows', () => {
     expect(screen.getByTestId('settings-tab-cues')).toHaveAttribute('aria-selected', 'true')
   })
 
+  // Each flow is one the DJ chose to open: two clicked links must leave two flows, never only
+  // the last one, whether they wait for the window or for a wizard to close.
+  const BEN = packCueFlow({ ...ANA, markPoint: true }, 'Ben')
+  const savedNames = () =>
+    (vi.mocked(window.api.saveSettings).mock.calls.at(-1)?.[0]?.cueFlows ?? []).map(
+      (f: CueFlow) => f.name,
+    )
+
+  it('adds every flow that came in before the window was listening, showing the last', async () => {
+    setApi({
+      ...listening(),
+      takePendingCueFlows: vi.fn<Api['takePendingCueFlows']>().mockResolvedValue([pack, BEN]),
+    })
+    await renderApp()
+    expect(await screen.findByTestId('cue-flow-picker')).toHaveTextContent('Ben')
+    await waitFor(() => expect(savedNames()).toEqual(expect.arrayContaining(['Ana', 'Ben'])))
+  })
+
+  it('adds every flow that arrived during onboarding once it closes', async () => {
+    setApi({
+      ...listening(),
+      getSettings: vi.fn().mockResolvedValue(settings({ hasSeenOnboarding: false })),
+    })
+    await renderApp()
+    await screen.findByTestId('onboarding-skip')
+    arrive(pack)
+    arrive(BEN)
+    await act(async () => {})
+    fireEvent.click(screen.getByTestId('onboarding-skip'))
+    expect(await screen.findByTestId('cue-flow-picker')).toHaveTextContent('Ben')
+    await waitFor(() => expect(savedNames()).toEqual(expect.arrayContaining(['Ana', 'Ben'])))
+  })
+
   it('asks to update Surco for a flow from a newer version, opening nothing', async () => {
     setApi(listening())
     await renderApp()

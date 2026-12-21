@@ -70,7 +70,7 @@ interface Props {
   cueTrack?: { contentId: string; label: string }
   cueProgram?: DjProgram
   similarListening?: { done: number; total: number } | null
-  incoming?: SharedFlow
+  incoming?: SharedFlow[]
 }
 
 export function SettingsModal({
