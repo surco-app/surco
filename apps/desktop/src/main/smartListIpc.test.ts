@@ -35,6 +35,7 @@ async function setup(enabled: DjProgram[] = ['rekordbox']) {
     remove: vi.fn(async () => {}),
     previewCounts: vi.fn(async () => ({ rekordbox: 3 })),
     takenNames: vi.fn(async () => new Set<string>()),
+    nameTaken: vi.fn(async () => false),
   }
   const changed = vi.fn()
   registerSmartListIpc({ store, sync, changed, enabled: () => enabled, platform: 'darwin' })
@@ -52,6 +53,23 @@ describe('registerSmartListIpc', () => {
     ).rejects.toThrow()
     expect(store.all()).toEqual([])
     expect(sync.run).not.toHaveBeenCalled()
+  })
+
+  // Engine DJ, Serato and VirtualDJ would refuse the playlist on every sync, silently.
+  it('rejects a name another playlist has where the list playlist would go', async () => {
+    const { store, sync } = await setup(['engine'])
+    sync.nameTaken.mockResolvedValue(true)
+    await expect(
+      invoke('smartLists:save', { ...HOUSE, placeIn: { program: 'engine', parentId: '3' } }),
+    ).rejects.toThrow()
+    expect(sync.nameTaken).toHaveBeenCalledWith({
+      name: 'House',
+      placeIn: { program: 'engine', parentId: '3' },
+    })
+    expect(store.all()).toEqual([])
+    expect(sync.run).not.toHaveBeenCalled()
+    expect(await invoke('smartLists:nameTaken', { name: ' House ' })).toBe(true)
+    expect(sync.nameTaken).toHaveBeenLastCalledWith({ name: 'House' })
   })
 
   it('rejects an empty name, which would make a playlist the DJ cannot find', async () => {
@@ -188,6 +206,7 @@ describe('registerSmartListIpc', () => {
         remove: vi.fn(async () => {}),
         previewCounts: vi.fn(async () => ({})),
         takenNames: vi.fn(async () => new Set<string>()),
+        nameTaken: vi.fn(async () => false),
       },
       changed: vi.fn(),
       enabled: () => ['engine'],

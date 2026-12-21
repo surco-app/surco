@@ -1,5 +1,6 @@
 import type { DjMainTable } from '../shared/djApi'
 import type { DjProgram } from '../shared/djProgram'
+import { playlistNameTaken } from '../shared/playlistNames'
 import {
   matchesSmartList,
   type SmartLink,
@@ -44,6 +45,9 @@ export interface SmartSync {
   previewCounts(rules: SmartListRules): Promise<Partial<Record<DjProgram, number>>>
   // The name of every playlist and folder in the programs the lists are written to.
   takenNames(): Promise<Set<string>>
+  // Whether a program the lists are written to would refuse the list's name where its playlist
+  // is or would be made, taken there by another playlist.
+  nameTaken(list: SmartListDraft): Promise<boolean>
 }
 
 // What a pass reads again from the disk before matching: every track, the tracks not seen yet, and
@@ -53,6 +57,8 @@ interface Sweep {
   unseen: boolean
   paths: Set<string>
 }
+
+type SmartListDraft = Pick<SmartList, 'name'> & Partial<Pick<SmartList, 'id' | 'placeIn'>>
 
 interface ProgramView {
   collection: string[]
@@ -817,6 +823,43 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
         }
       }
       return names
+    },
+
+    async nameTaken(draft) {
+      const name = draft.name.trim()
+      const saved = draft.id === undefined ? undefined : store.get(draft.id)
+      const samePlace =
+        draft.placeIn &&
+        saved?.placeIn?.program === draft.placeIn.program &&
+        saved.placeIn.parentId === draft.placeIn.parentId
+      const list: SmartList = {
+        match: 'all',
+        rules: [],
+        ...saved,
+        id: draft.id ?? '',
+        name,
+        placeIn: samePlace ? saved?.placeIn : draft.placeIn,
+        links: saved?.links ?? {},
+      }
+      const views = new Map<DjProgram, ProgramView>()
+      for (const program of editable()) {
+        try {
+          const tree = await table[program].read.tree()
+          views.set(program, { tree, collection: [], library: store.library(program) })
+        } catch (error) {
+          console.warn(`smart lists: ${program} tree unreadable`, error)
+        }
+      }
+      return [...views].some(([program, { tree }]) => {
+        const link = list.links[program]
+        const own = link && 'playlistId' in link && findNode(tree, link.playlistId) ? link : null
+        const parent = own
+          ? parentOf(tree, own.playlistId)
+          : createParent(placed(list), program, tree, placeInFolder(list, views))
+        const siblings = parent === 'root' ? tree : (findNode(tree, parent ?? '')?.children ?? [])
+        const names = siblings.filter((n) => n.id !== own?.playlistId).map((n) => n.name)
+        return playlistNameTaken(program, name, names)
+      })
     },
 
     async previewCounts(rules) {

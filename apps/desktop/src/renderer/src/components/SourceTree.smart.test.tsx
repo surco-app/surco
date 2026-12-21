@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { SourceNode } from '../../../shared/types'
 import '../i18n'
@@ -37,6 +37,7 @@ function setup({ canCreate = true, editable = true, crates = false } = {}) {
     onDuplicate: vi.fn(),
     onDelete: vi.fn(),
     nameRefused: (name: string) => name.includes('/'),
+    nameTaken: vi.fn(async (_playlistId: string, name: string) => name === 'Warm'),
   }
   render(
     <SourceTree
@@ -129,14 +130,14 @@ describe('SourceTree with Surco smart lists', () => {
 
   // The list lives in every synced program: renaming or deleting it in one program alone
   // would leave the others out of step, and the next sync would bring it back.
-  it('renames and deletes through the smart list, not the program', () => {
+  it('renames and deletes through the smart list, not the program', async () => {
     const { edit, smart } = setup()
     openMenu('bm')
     fireEvent.click(screen.getByTestId('source-tree-rename'))
     const field = screen.getByTestId('source-tree-rename-field')
     fireEvent.change(field, { target: { value: 'Bases 140' } })
     fireEvent.keyDown(field, { key: 'Enter' })
-    expect(smart.onRename).toHaveBeenCalledWith('bm', 'Bases 140')
+    await waitFor(() => expect(smart.onRename).toHaveBeenCalledWith('bm', 'Bases 140'))
     expect(edit.onRename).not.toHaveBeenCalled()
 
     openMenu('bm')
@@ -154,7 +155,24 @@ describe('SourceTree with Surco smart lists', () => {
 
   // A synced program would refuse the name on every sync, so the tree holds it back like the
   // rules dialog does.
-  it('marks a rename a synced program would refuse and does not send it', () => {
+  // Engine DJ, Serato and VirtualDJ refuse a second playlist of a name in one folder.
+  it('marks a rename to a name another playlist has beside the list and does not send it', async () => {
+    const { smart } = setup()
+    openMenu('bm')
+    fireEvent.click(screen.getByTestId('source-tree-rename'))
+    const field = screen.getByTestId('source-tree-rename-field')
+    fireEvent.change(field, { target: { value: 'Warm' } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+    await waitFor(() => expect(field).toHaveAttribute('aria-invalid', 'true'))
+    expect(smart.nameTaken).toHaveBeenCalledWith('bm', 'Warm')
+    expect(field).toHaveAccessibleName('Name not accepted by a program you sync')
+    expect(smart.onRename).not.toHaveBeenCalled()
+    fireEvent.change(field, { target: { value: 'Bases 140' } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+    await waitFor(() => expect(smart.onRename).toHaveBeenCalledWith('bm', 'Bases 140'))
+  })
+
+  it('marks a rename a synced program would refuse and does not send it', async () => {
     const { smart } = setup()
     openMenu('bm')
     fireEvent.click(screen.getByTestId('source-tree-rename'))
@@ -169,7 +187,7 @@ describe('SourceTree with Surco smart lists', () => {
     fireEvent.change(field, { target: { value: 'Bases 140' } })
     expect(field).not.toHaveAttribute('aria-invalid', 'true')
     fireEvent.keyDown(field, { key: 'Enter' })
-    expect(smart.onRename).toHaveBeenCalledWith('bm', 'Bases 140')
+    await waitFor(() => expect(smart.onRename).toHaveBeenCalledWith('bm', 'Bases 140'))
   })
 
   // Pasting a tracklist or filling with a session would add tracks the next sync takes out.
@@ -215,6 +233,7 @@ describe('SourceTree with Surco smart lists', () => {
           onDuplicate: vi.fn(),
           onDelete: vi.fn(),
           nameRefused: () => false,
+          nameTaken: async () => false,
         }}
       />,
     )

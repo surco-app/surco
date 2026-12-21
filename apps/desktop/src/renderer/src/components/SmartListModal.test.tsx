@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DjProgram } from '../../../shared/djProgram'
 import type { SmartList } from '../../../shared/smartList'
@@ -29,6 +29,7 @@ function renderModal(
     visibleFields?: string[]
     counts?: Partial<Record<DjProgram, number>>
     nameRefused?: (name: string) => boolean
+    nameTaken?: (name: string) => Promise<boolean>
   } = {},
 ) {
   const onSave = vi.fn()
@@ -42,6 +43,7 @@ function renderModal(
       visibleFields={over.visibleFields ?? VISIBLE}
       customFields={[]}
       nameRefused={over.nameRefused ?? (() => false)}
+      nameTaken={over.nameTaken ?? (async () => false)}
       onPreview={onPreview}
       onIncomplete={onIncomplete}
       onSave={onSave}
@@ -137,6 +139,24 @@ describe('SmartListModal', () => {
     expect(screen.getByTestId('smart-save')).toBeEnabled()
   })
 
+  // Engine DJ, Serato and VirtualDJ refuse a second playlist of a name in one folder.
+  it('marks a name another playlist has where the list goes and does not save it', async () => {
+    const nameTaken = vi.fn(async (name: string) => name === 'Warm')
+    const { onSave, onClose } = renderModal({ initial: LIST, nameTaken })
+    const field = screen.getByTestId('smart-name')
+    type('smart-name', ' Warm ')
+    await waitFor(() => expect(field).toHaveAttribute('aria-invalid', 'true'))
+    expect(field).toHaveAccessibleName('Name not accepted by a program you sync')
+    expect(screen.getByTestId('smart-save')).toBeDisabled()
+    type('smart-name', 'Bases makina')
+    expect(field).not.toHaveAttribute('aria-invalid', 'true')
+    type('smart-name', 'Warm')
+    fireEvent.submit(screen.getByTestId('smart-modal'))
+    await waitFor(() => expect(field).toHaveAttribute('aria-invalid', 'true'))
+    expect(onSave).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
   it('marks a number that is not one, and a range that ends below its start, and does not save', () => {
     renderModal({ initial: LIST })
     pick('smart-rule-0-field', 'bpm')
@@ -174,7 +194,7 @@ describe('SmartListModal', () => {
     expect(screen.getByTestId('smart-save')).toBeDisabled()
   })
 
-  it('saves the rules as typed', () => {
+  it('saves the rules as typed', async () => {
     const { onSave, onClose } = renderModal()
     type('smart-name', 'Bases makina')
     pick('smart-rule-0-field', 'grouping')
@@ -185,26 +205,30 @@ describe('SmartListModal', () => {
     type('smart-rule-1-value', '135')
     type('smart-rule-1-value2', '145')
     fireEvent.click(screen.getByTestId('smart-save'))
-    expect(onSave).toHaveBeenCalledWith({
-      name: 'Bases makina',
-      match: 'all',
-      rules: [
-        { field: 'grouping', op: 'has', value: 'Bases' },
-        { field: 'bpm', op: 'between', value: '135', value2: '145' },
-      ],
-    })
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith({
+        name: 'Bases makina',
+        match: 'all',
+        rules: [
+          { field: 'grouping', op: 'has', value: 'Bases' },
+          { field: 'bpm', op: 'between', value: '135', value2: '145' },
+        ],
+      }),
+    )
     expect(onClose).toHaveBeenCalled()
   })
 
   // A second value left behind by "between" would ride along into a rule that has no use for it.
-  it('saves the name without the spaces around it, as every program would store it', () => {
+  it('saves the name without the spaces around it, as every program would store it', async () => {
     const { onSave } = renderModal({ initial: LIST })
     type('smart-name', '  Deep  ')
     fireEvent.click(screen.getByTestId('smart-save'))
-    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ name: 'Deep' }))
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ name: 'Deep' })),
+    )
   })
 
-  it('drops the second value when the rule stops being between', () => {
+  it('drops the second value when the rule stops being between', async () => {
     const { onSave } = renderModal()
     type('smart-name', 'Rápidas')
     pick('smart-rule-0-field', 'bpm')
@@ -214,14 +238,16 @@ describe('SmartListModal', () => {
     pick('smart-rule-0-op', 'gt')
     expect(screen.queryByTestId('smart-rule-0-value2')).toBeNull()
     fireEvent.click(screen.getByTestId('smart-save'))
-    expect(onSave).toHaveBeenCalledWith({
-      name: 'Rápidas',
-      match: 'all',
-      rules: [{ field: 'bpm', op: 'gt', value: '135' }],
-    })
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith({
+        name: 'Rápidas',
+        match: 'all',
+        rules: [{ field: 'bpm', op: 'gt', value: '135' }],
+      }),
+    )
   })
 
-  it('opens an existing list ready to edit with Save', () => {
+  it('opens an existing list ready to edit with Save', async () => {
     const { onSave } = renderModal({ initial: LIST })
     expect(screen.getByTestId('smart-name')).toHaveValue('Bases makina')
     expect(screen.getByTestId('smart-match-any')).toHaveAttribute('aria-pressed', 'true')
@@ -231,14 +257,16 @@ describe('SmartListModal', () => {
     expect(screen.getByTestId('smart-save')).toHaveTextContent('Save')
     fireEvent.click(screen.getByTestId('smart-match-all'))
     fireEvent.click(screen.getByTestId('smart-save'))
-    expect(onSave).toHaveBeenCalledWith({
-      name: 'Bases makina',
-      match: 'all',
-      rules: [
-        { field: 'grouping', op: 'has', value: 'Bases' },
-        { field: 'mood', op: 'is', value: 'Dark' },
-      ],
-    })
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith({
+        name: 'Bases makina',
+        match: 'all',
+        rules: [
+          { field: 'grouping', op: 'has', value: 'Bases' },
+          { field: 'mood', op: 'is', value: 'Dark' },
+        ],
+      }),
+    )
   })
 
   // A fixed width cut "does not contain" in German, French and Japanese. The rule menu keeps

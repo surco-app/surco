@@ -30,6 +30,9 @@ export interface SmartListModalProps {
   customFields: readonly CustomField[]
   // Whether a program the lists are synced to would refuse a playlist of this name.
   nameRefused(name: string): boolean
+  // Whether a playlist where the list's goes has the name already, in a program that refuses a
+  // second one there.
+  nameTaken(name: string): Promise<boolean>
   onPreview(rules: SmartListRules): void
   onIncomplete(): void
   onSave(list: { name: string } & SmartListRules): void
@@ -72,6 +75,7 @@ export function SmartListModal({
   visibleFields,
   customFields,
   nameRefused,
+  nameTaken,
   onPreview,
   onIncomplete,
   onSave,
@@ -106,7 +110,26 @@ export function SmartListModal({
   const [rows, setRows] = useState<Row[]>(() => (initial?.rules ?? [blank()]).map(row))
 
   const rules = useMemo(() => rows.map((r) => r.rule), [rows])
-  const badName = filled(name) && nameRefused(name.trim())
+  const typed = name.trim()
+  // The last name found taken: asked once the DJ stops typing, and again on save, since a name
+  // saved before the answer would be refused with nothing shown.
+  const [taken, setTaken] = useState<string | null>(null)
+  const askTaken = useLatest(nameTaken)
+  const settledName = useDebouncedValue(typed, PREVIEW_WAIT_MS)
+  useEffect(() => {
+    if (!filled(settledName)) return
+    let live = true
+    askTaken.current(settledName).then(
+      (yes) => {
+        if (live && yes) setTaken(settledName)
+      },
+      () => {},
+    )
+    return () => {
+      live = false
+    }
+  }, [settledName, askTaken])
+  const badName = filled(name) && (nameRefused(typed) || taken === typed)
   const valid =
     filled(name) &&
     !badName &&
@@ -135,9 +158,13 @@ export function SmartListModal({
     return withOp({ ...rule, field }, ops.includes(rule.op) ? rule.op : ops[0])
   }
 
-  function save(): void {
+  async function save(): Promise<void> {
     if (!valid) return
-    onSave({ name: name.trim(), match, rules })
+    if (await nameTaken(typed).catch(() => false)) {
+      setTaken(typed)
+      return
+    }
+    onSave({ name: typed, match, rules })
     onClose()
   }
 
@@ -150,7 +177,7 @@ export function SmartListModal({
       dialogTestId="smart-modal"
       label={tr('sources.smart.title')}
       className={`flex w-[600px] flex-col gap-4 ${DIALOG_CHROME}`}
-      onSubmit={save}
+      onSubmit={() => void save()}
     >
       <label className="flex flex-col gap-1.5">
         <span className="text-xs text-fg-muted">{tr('sources.smart.name')}</span>

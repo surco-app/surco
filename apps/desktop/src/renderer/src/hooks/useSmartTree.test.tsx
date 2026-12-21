@@ -28,6 +28,7 @@ function setUp(over: { syncRekordbox?: boolean; syncSerato?: boolean } = {}) {
       remove: vi.fn(async () => {}),
       duplicate: vi.fn(async () => BASES),
       preview,
+      nameTaken: vi.fn(async () => true),
       onChanged: (cb) => {
         changed = cb
         return () => {}
@@ -84,6 +85,24 @@ describe('useSmartTree', () => {
   it('refuses in the tree a rename only a synced program would refuse', () => {
     expect(setUp({ syncSerato: true }).hook.result.current.smart?.nameRefused('a / b')).toBe(true)
     expect(setUp().hook.result.current.smart?.nameRefused('a / b')).toBe(false)
+  })
+
+  // Main tells a name taken where the playlist is, or where a new list would make it.
+  it('asks main whether a name is taken where the list is or will be', async () => {
+    const { api, hook } = setUp()
+    await waitFor(() => expect(hook.result.current.smart?.idsHere.has('p9')).toBe(true))
+    expect(await hook.result.current.smart?.nameTaken('p9', 'Warm')).toBe(true)
+    expect(api.smartLists.nameTaken).toHaveBeenLastCalledWith({
+      id: 'smart-bases',
+      name: 'Warm',
+      placeIn: BASES.placeIn,
+    })
+    act(() => hook.result.current.smart?.onCreate('f2'))
+    await hook.result.current.modal?.nameTaken('Warm')
+    expect(api.smartLists.nameTaken).toHaveBeenLastCalledWith({
+      name: 'Warm',
+      placeIn: { program: 'rekordbox', parentId: 'f2' },
+    })
   })
 
   it('refuses in the dialog a name only a synced program would refuse', () => {

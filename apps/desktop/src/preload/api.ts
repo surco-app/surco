@@ -163,6 +163,9 @@ export interface SmartListsApi {
   duplicate: (id: string) => Promise<SmartList>
   // Known matching tracks in each program written to, counted as the sync would add them.
   preview: (rules: SmartListRules) => Promise<Partial<Record<DjProgram, number>>>
+  // Whether a program that refuses a second playlist of a name in one folder has one of this
+  // name where the list's playlist is or would go.
+  nameTaken: (list: Pick<SmartListDraft, 'id' | 'name' | 'placeIn'>) => Promise<boolean>
   onChanged: (cb: () => void) => () => void
 }
 

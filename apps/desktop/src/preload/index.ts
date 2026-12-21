@@ -291,6 +291,8 @@ const api: Api = {
     duplicate: (id: string): Promise<SmartList> => ipcRenderer.invoke('smartLists:duplicate', id),
     preview: (rules: SmartListRules): Promise<Partial<Record<DjProgram, number>>> =>
       ipcRenderer.invoke('smartLists:preview', rules),
+    nameTaken: (list: Pick<SmartListDraft, 'id' | 'name' | 'placeIn'>): Promise<boolean> =>
+      ipcRenderer.invoke('smartLists:nameTaken', list),
     onChanged: (cb: () => void): (() => void) => {
       const handler = () => cb()
       ipcRenderer.on('smartLists:changed', handler)

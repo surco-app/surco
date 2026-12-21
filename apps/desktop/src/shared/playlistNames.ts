@@ -34,3 +34,20 @@ export function playlistNameRefused(program: DjProgram, name: string, platform: 
       return name.trim() === ''
   }
 }
+
+// Whether a playlist of this name would be refused among these names of one folder, by the
+// writer's own rule: Engine DJ compares the titles as stored, Serato the crate file names case
+// folded, VirtualDJ the list file names in NFC case folded. rekordbox and Traktor take both.
+export function playlistNameTaken(program: DjProgram, name: string, names: string[]): boolean {
+  const fold = (n: string): string => n.normalize('NFC').toLowerCase()
+  switch (program) {
+    case 'engine':
+      return names.includes(name)
+    case 'serato':
+      return names.some((n) => n.toLowerCase() === name.toLowerCase())
+    case 'virtualdj':
+      return names.some((n) => fold(n) === fold(name))
+    default:
+      return false
+  }
+}

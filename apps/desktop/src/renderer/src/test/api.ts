@@ -458,6 +458,7 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
       remove: async () => {},
       duplicate: async (id) => ({ id: `${id}-copy`, name: '', match: 'all', rules: [], links: {} }),
       preview: async () => ({}),
+      nameTaken: async () => false,
       onChanged: () => () => {},
     },
     addMatchingPair: async () => {},

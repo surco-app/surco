@@ -1017,6 +1017,30 @@ describe('createSmartSync', () => {
     expect([...(await sync.takenNames())].sort()).toEqual(['House (2)', 'Sets'])
   })
 
+  // Engine DJ, Serato and VirtualDJ refuse a second playlist of a name in one folder: a list of
+  // such a name would be refused on every pass, so the dialog refuses it first.
+  it('tells a name taken where the list playlist would go in a program that refuses a second one', async () => {
+    const { fakes, store, sync } = await setup(['engine', 'serato', 'rekordbox'])
+    fakes.engine.tree.push({ id: '4', name: 'Warm', kind: 'playlist' })
+    fakes.serato.tree.push({
+      id: 'Sets',
+      name: 'Sets',
+      kind: 'folder',
+      children: [{ id: 'Sets%%peak', name: 'peak', kind: 'playlist' }],
+    })
+    fakes.rekordbox.tree.push({ id: 'r1', name: 'Deep', kind: 'playlist' })
+    expect(await sync.nameTaken({ name: 'Warm' })).toBe(true)
+    expect(await sync.nameTaken({ name: 'warm' })).toBe(false)
+    expect(await sync.nameTaken({ name: 'Peak' })).toBe(false)
+    expect(
+      await sync.nameTaken({ name: 'Peak', placeIn: { program: 'serato', parentId: 'Sets' } }),
+    ).toBe(true)
+    expect(await sync.nameTaken({ name: 'Deep' })).toBe(false)
+    store.setLink('house', 'engine', { playlistId: '4' })
+    expect(await sync.nameTaken({ id: 'house', name: 'Warm' })).toBe(false)
+    expect(await sync.nameTaken({ name: 'Warm' })).toBe(true)
+  })
+
   it('stops writing to a program whose library is switched during a pass', async () => {
     const { fakes, list, deps } = await setup(['engine'])
     let library = '/A'

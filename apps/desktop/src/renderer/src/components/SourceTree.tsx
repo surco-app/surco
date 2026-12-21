@@ -146,6 +146,8 @@ export const SourceTree = memo(function SourceTree({
     onDelete(playlistId: string): void
     // Whether a program the lists are synced to would refuse a playlist of this name.
     nameRefused(name: string): boolean
+    // Whether another playlist beside the list's has the name, in a program that refuses that.
+    nameTaken(playlistId: string, name: string): Promise<boolean>
   }
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
@@ -258,18 +260,34 @@ export const SourceTree = memo(function SourceTree({
     setRenaming(null)
   }
   // A Surco list's name a synced program refuses stays in the field on Enter, marked, and is
-  // dropped when the field is left.
+  // dropped when the field is left. So is a name another playlist has beside it, which only main
+  // can tell.
   const commitRename = (node: SourceNode, value: string, leaving: boolean): void => {
     if (renameTarget.current !== node.id) return
-    if (refusedRename(node, value)) {
+    const refuse = (): void => {
       if (leaving) cancelRename()
+      else setRenameRefused(true)
+    }
+    if (refusedRename(node, value)) {
+      refuse()
       return
     }
-    cancelRename()
     const name = value.trim()
-    if (!name || name === node.name) return
-    if (smart?.idsHere.has(node.id)) smart.onRename(node.id, name)
-    else edit?.onRename?.(node, name)
+    const send = (): void => {
+      cancelRename()
+      if (!name || name === node.name) return
+      if (smart?.idsHere.has(node.id)) smart.onRename(node.id, name)
+      else edit?.onRename?.(node, name)
+    }
+    if (!smart?.idsHere.has(node.id) || !name || name === node.name) {
+      send()
+      return
+    }
+    smart.nameTaken(node.id, name).then((taken) => {
+      if (renameTarget.current !== node.id) return
+      if (taken) refuse()
+      else send()
+    }, send)
   }
   const deleteMessage = (node: SourceNode): string => {
     if (smart?.idsHere.has(node.id)) return tr('sources.smart.deleteMessage', { name: node.name })

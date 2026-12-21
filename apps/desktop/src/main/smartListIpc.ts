@@ -75,7 +75,7 @@ function listOf(
 
 export function registerSmartListIpc(deps: {
   store: SmartListStore
-  sync: Pick<SmartSync, 'run' | 'remove' | 'previewCounts' | 'takenNames'>
+  sync: Pick<SmartSync, 'run' | 'remove' | 'previewCounts' | 'takenNames' | 'nameTaken'>
   enabled(): DjProgram[]
   platform: string
   // The windows read the lists again only when told, and a save that changes no playlist
@@ -93,7 +93,31 @@ export function registerSmartListIpc(deps: {
     return saved
   }
   ipcMain.handle('smartLists:list', () => store.all())
-  ipcMain.handle('smartLists:save', (_e, list: unknown) => saveAndSync(listOf(list, refused)))
+  // Where the playlist is or would go, as the sync sees it; the list's rules play no part.
+  const placeOf = (list: { id?: string; name: string; placeIn?: SmartList['placeIn'] }) => ({
+    ...(list.id !== undefined && { id: list.id }),
+    name: list.name,
+    ...(list.placeIn && { placeIn: list.placeIn }),
+  })
+  ipcMain.handle('smartLists:save', async (_e, raw: unknown) => {
+    const list = listOf(raw, refused)
+    if (await sync.nameTaken(placeOf(list)))
+      throw new Error('smart list name is taken where its playlist goes')
+    return saveAndSync(list)
+  })
+  ipcMain.handle('smartLists:nameTaken', (_e, raw: unknown) => {
+    const { id, name, placeIn } = (raw ?? {}) as Record<string, unknown>
+    if (!filled(name)) return false
+    return sync.nameTaken(
+      placeOf({
+        name: name.trim(),
+        ...(typeof id === 'string' && { id }),
+        ...(isPlace(placeIn) && {
+          placeIn: { program: placeIn.program, parentId: placeIn.parentId },
+        }),
+      }),
+    )
+  })
   ipcMain.handle('smartLists:remove', (_e, id: unknown) => {
     if (typeof id !== 'string') return
     const removed = store.remove(id)

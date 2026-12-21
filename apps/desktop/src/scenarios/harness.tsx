@@ -1207,6 +1207,9 @@ function scenarioApi(
       preview: async () => {
         throw new Error('scenario: smart lists are not wired')
       },
+      nameTaken: async () => {
+        throw new Error('scenario: smart lists are not wired')
+      },
       onChanged: () => () => {},
     },
     traktorCanSave: async () => false,

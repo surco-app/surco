@@ -130,6 +130,12 @@ export function useSmartTree(
         if (list) window.api.smartLists.remove(list.id).catch(logRefusal('delete'))
       },
       nameRefused,
+      nameTaken: async (playlistId, name) => {
+        const list = byPlaylist.get(playlistId)
+        return list
+          ? window.api.smartLists.nameTaken({ id: list.id, name, placeIn: list.placeIn })
+          : false
+      },
     }
   }, [program, byPlaylist, synced, dropCounts, nameRefused])
 
@@ -140,6 +146,12 @@ export function useSmartTree(
         visibleFields: settings?.visibleFields ?? [],
         customFields: settings?.customFields ?? [],
         nameRefused,
+        nameTaken: (name) =>
+          window.api.smartLists.nameTaken(
+            'list' in editing
+              ? { id: editing.list.id, name, placeIn: editing.list.placeIn }
+              : { name, placeIn: editing.place },
+          ),
         onPreview: (rules: SmartListRules) => {
           asked.current += 1
           const mine = asked.current
