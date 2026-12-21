@@ -208,6 +208,77 @@ describe('createSmartSync', () => {
     ).toEqual(['Disco', 'House', 'Techno'])
   })
 
+  it('keeps syncing the other lists when one list fails, and still reports the link it resolved', async () => {
+    const { fakes, store, deps, sync } = await setup(['rekordbox'])
+    const rb = fakes.rekordbox
+    store.save({ id: 'techno', name: 'Techno', match: 'all', rules: [] })
+    store.setLink('house', 'rekordbox', { opId: 'q1' })
+    rb.tree.push({ id: 'r1', name: 'House', kind: 'playlist' })
+    rb.playlists.set('r1', [])
+    vi.mocked(deps.createdIdOf).mockReturnValue('r1')
+    rb.answer = (edit) => {
+      if (edit.kind === 'add') throw new Error('disk full')
+      return undefined
+    }
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await sync.run()
+    warn.mockRestore()
+    expect(store.get('house')?.links.rekordbox).toEqual({ playlistId: 'r1' })
+    expect(rb.saves.map((e) => (e.kind === 'create' ? e.name : e.kind))).toEqual(['add', 'Techno'])
+    expect(deps.changed).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports a resolved link even when the next save of that list throws', async () => {
+    const { fakes, store, deps, sync } = await setup(['rekordbox'])
+    const rb = fakes.rekordbox
+    store.setLink('house', 'rekordbox', { opId: 'q1' })
+    rb.tree.push({ id: 'r1', name: 'House', kind: 'playlist' })
+    rb.playlists.set('r1', [])
+    vi.mocked(deps.createdIdOf).mockReturnValue('r1')
+    rb.answer = () => {
+      throw new Error('disk full')
+    }
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await sync.run()
+    warn.mockRestore()
+    expect(store.get('house')?.links.rekordbox).toEqual({ playlistId: 'r1' })
+    expect(deps.changed).toHaveBeenCalledTimes(1)
+  })
+
+  it('drops a list whose create gave no id, so every run does not add another copy', async () => {
+    const { fakes, store, sync } = await setup(['rekordbox'])
+    fakes.rekordbox.answer = (edit) => (edit.kind === 'create' ? { applied: true } : undefined)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await sync.run()
+    await sync.run()
+    expect(warn).toHaveBeenCalled()
+    warn.mockRestore()
+    expect(store.get('house')?.links.rekordbox).toEqual({ dropped: true })
+    expect(fakes.rekordbox.saves.map((e) => e.kind)).toEqual(['create'])
+  })
+
+  it('warns when the delete of an orphan playlist is refused', async () => {
+    const { fakes, store, list, sync } = await setup(['rekordbox'])
+    const rb = fakes.rekordbox
+    let release = () => {}
+    rb.gate = new Promise((resolve) => {
+      release = resolve
+    })
+    rb.answer = (edit) =>
+      edit.kind === 'delete' ? { applied: false, reason: 'rekordbox-running' } : undefined
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const running = sync.run()
+    await vi.waitFor(() => expect(rb.saves).toHaveLength(1))
+    store.remove('house')
+    release()
+    await Promise.all([running, sync.remove(list)])
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('refused delete'),
+      'rekordbox-running',
+    )
+    warn.mockRestore()
+  })
+
   it('keeps going when one program fails, so a broken library does not stop the others', async () => {
     const { fakes, store, sync } = await setup()
     fakes.traktor.program.read.tree = () => {
@@ -275,7 +346,12 @@ describe('createSmartSync', () => {
     await vi.waitFor(() => expect(rb.saves).toHaveLength(1))
     store.remove('house')
     const removing = sync.remove({ ...list, links: { rekordbox: { playlistId: 'r1' } } })
-    await new Promise((resolve) => setTimeout(resolve, 10))
+    let removed = false
+    void removing.then(() => {
+      removed = true
+    })
+    await vi.waitFor(() => expect(rb.saves).toHaveLength(1))
+    expect(removed).toBe(false)
     expect(rb.saves).toHaveLength(1)
     release()
     await Promise.all([running, removing])
@@ -319,7 +395,7 @@ describe('createSmartSync', () => {
     expect(fakes.serato.saves).toEqual([])
   })
 
-  it('counts only known matching tracks per program', async () => {
+  it('counts only known matching tracks per program, each collection path as the planner would add it', async () => {
     const { fakes, sync } = await setup(['rekordbox', 'traktor', 'engine'])
     fakes.traktor.collection = ['/m/house.mp3', '/m/unread.mp3', '/m/techno.mp3', '/m/house.mp3']
     fakes.engine.program.read.collection = () => {

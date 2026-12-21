@@ -6,7 +6,7 @@ import {
   type SmartListRules,
   type SmartSeparators,
 } from '../shared/smartList'
-import type { SourceNode, SourcePlaylistEntry } from '../shared/types'
+import type { RekordboxEditResult, SourceNode, SourcePlaylistEntry } from '../shared/types'
 import { planSmartList } from './smartListPlan'
 import type { SmartListStore } from './smartListStore'
 import type { TagIndex } from './tagIndex'
@@ -85,18 +85,18 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     start: SmartList,
     view: ProgramView,
     views: Map<DjProgram, ProgramView>,
-  ): Promise<boolean> => {
-    let wrote = false
+    state: { wrote: boolean },
+  ): Promise<void> => {
     const link = start.links[program]
     if (link && 'opId' in link) {
       const createdId = deps.createdIdOf(program, link.opId)
-      if (createdId === undefined) return false
+      if (createdId === undefined) return
       if (createdId === null) store.clearLink(start.id, program)
       else store.setLink(start.id, program, { playlistId: createdId })
-      wrote = true
+      state.wrote = true
     }
     const list = store.get(start.id)
-    if (!list) return wrote
+    if (!list) return
     const plan = planSmartList({
       list,
       program,
@@ -108,37 +108,42 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
       separators: deps.separators(),
       placeInFolder: placeInFolder(list, views),
     })
-    if (plan.kind === 'wait') return wrote
+    if (plan.kind === 'wait') return
     if (plan.kind === 'drop') {
       store.setLink(list.id, program, { dropped: true })
-      return true
+      state.wrote = true
+      return
     }
     const save = table[program].edit?.save
-    if (!save) return wrote
+    if (!save) return
+    const refused = (kind: string, result: RekordboxEditResult): boolean => {
+      if (result.applied || 'queued' in result) return false
+      console.warn(`smart list ${list.id}: ${program} refused ${kind}`, result.reason)
+      return true
+    }
     for (const edit of plan.edits) {
-      if (!store.get(list.id)) return wrote
+      if (!store.get(list.id)) return
       const result = await save(edit, list.name)
-      if (!result.applied && !('queued' in result)) {
-        console.warn(`smart list ${list.id}: ${program} refused ${edit.kind}`, result.reason)
-        return wrote
-      }
-      wrote = true
+      if (refused(edit.kind, result)) return
+      state.wrote = true
       if (edit.kind !== 'create') continue
       if (result.applied) {
         if (result.createdId === undefined) {
+          // Without the id Surco cannot recognise this playlist, so another run would create
+          // a second copy; the list stops syncing to this program instead.
           console.warn(`smart list ${list.id}: ${program} created no id`)
+          store.setLink(list.id, program, { dropped: true })
         } else if (store.get(list.id)) {
           store.setLink(list.id, program, { playlistId: result.createdId })
         } else {
           // The list was removed while this create was being written; remove() could not know
           // this playlist, so it is deleted here or it would be left orphaned in the program.
-          await save({ kind: 'delete', playlistId: result.createdId }, list.name)
+          refused('delete', await save({ kind: 'delete', playlistId: result.createdId }, list.name))
         }
       } else if ('queued' in result) {
         store.setLink(list.id, program, { opId: result.opId })
       }
     }
-    return wrote
   }
 
   const pass = async (only: Set<string> | null): Promise<void> => {
@@ -152,18 +157,18 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
         console.warn(`smart lists: ${program} unreadable`, error)
       }
     }
-    let wrote = false
+    const state = { wrote: false }
     for (const [program, view] of views) {
-      try {
-        for (const list of store.all()) {
-          if (only && !only.has(list.id)) continue
-          if (await syncList(program, list, view, views)) wrote = true
+      for (const list of store.all()) {
+        if (only && !only.has(list.id)) continue
+        try {
+          await syncList(program, list, view, views, state)
+        } catch (error) {
+          console.warn(`smart list ${list.id}: ${program} sync failed`, error)
         }
-      } catch (error) {
-        console.warn(`smart lists: ${program} sync failed`, error)
       }
     }
-    if (wrote) deps.changed()
+    if (state.wrote) deps.changed()
   }
 
   let tail: Promise<void> | null = null
