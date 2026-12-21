@@ -65,7 +65,7 @@ export function createTagIndex(file: string, deps: TagIndexDeps): TagIndex {
       stamp = await deps.stamp(path)
       const known = entries.get(key(path))
       if (known && known.stamp === stamp && (stamp === null || known.tags !== null)) return
-      // Una lectura fallida no se da por buena: se reintenta en el siguiente refresh por si era transitoria.
+      // A failed read is not kept as the answer: the next refresh tries again, in case it was transient.
       if (stamp !== null) tags = await deps.read(path)
     } catch {
       tags = null
@@ -76,7 +76,7 @@ export function createTagIndex(file: string, deps: TagIndexDeps): TagIndex {
 
   const refreshAll = async (paths: string[]): Promise<void> => {
     await load()
-    // Se deduplica por clave NFC, pero se lee con la ruta recibida: en SMB el nombre en disco puede ser NFD.
+    // Deduplicated by NFC key, but read with the path given: on SMB the name on disk may be NFD.
     const firstByKey = new Map<string, string>()
     for (const path of paths) if (!firstByKey.has(key(path))) firstByKey.set(key(path), path)
     const queue = [...firstByKey.values()]
@@ -91,7 +91,7 @@ export function createTagIndex(file: string, deps: TagIndexDeps): TagIndex {
 
   return {
     refresh(paths) {
-      // Dos refresh solapados leerían las mismas rutas y pisarían el fichero a la vez.
+      // Two overlapping refreshes would read the same paths and write the file over each other.
       const run = queueTail.then(() => refreshAll(paths))
       queueTail = run.catch(() => {})
       return run
