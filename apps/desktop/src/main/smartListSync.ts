@@ -345,6 +345,10 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     state: { wrote: boolean },
   ): Promise<void> => {
     if (switched(program, view)) return
+    // Every link is written to the library this view was read from, and every save or delete
+    // waits for no read in between: the program may switch library during any await, and its
+    // playlist ids name other playlists there.
+    const { library } = view
     const link = start.links[program]
     if (link && 'opId' in link) {
       const created = deps.createdIdOf(program, link.opId)
@@ -358,7 +362,7 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
         }
         if (found !== 'create') adopted = found.adopt
       }
-      if (adopted === null) store.clearLink(start.id, program)
+      if (adopted === null) store.clearLink(start.id, program, library)
       else {
         const parentId = createParent(
           placed(start),
@@ -366,7 +370,7 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
           view.tree,
           placeInFolder(start, views),
         )
-        store.setLink(start.id, program, linkTo(program, adopted, parentId, view.tree))
+        store.setLink(start.id, program, linkTo(program, adopted, parentId, view.tree), library)
       }
       state.wrote = true
     } else if (!link && store.linkedElsewhere(start.id, program)) {
@@ -374,18 +378,25 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
       const found = await adoptable(program, start, view, views)
       if (found === 'wait') return
       if (found !== 'create') {
-        store.setLink(start.id, program, linkTo(program, found.adopt, found.parentId, view.tree))
+        store.setLink(
+          start.id,
+          program,
+          linkTo(program, found.adopt, found.parentId, view.tree),
+          library,
+        )
         state.wrote = true
       }
     }
+    if (switched(program, view)) return
     const current = store.get(start.id)
     if (!current) return
     const moved = await followed(program, current, view)
     if (moved === 'wait') return
     if (moved) {
-      store.setLink(current.id, program, moved)
+      store.setLink(current.id, program, moved, library)
       state.wrote = true
     }
+    if (switched(program, view)) return
     const named = store.get(start.id)
     if (!named) return
     const refusal = named.links[program]
@@ -394,8 +405,8 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
         if (!('playlistId' in refusal)) return
       } else if ('playlistId' in refusal) {
         const { refusedName: _gone, ...link } = refusal
-        store.setLink(named.id, program, link)
-      } else store.clearLink(named.id, program)
+        store.setLink(named.id, program, link, library)
+      } else store.clearLink(named.id, program, library)
     }
     const kept = store.get(start.id)
     if (!kept) return
@@ -422,7 +433,7 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     })
     if (plan.kind === 'wait') return
     if (plan.kind === 'drop') {
-      store.setLink(list.id, program, { dropped: true })
+      store.setLink(list.id, program, { dropped: true }, library)
       state.wrote = true
       return
     }
@@ -431,14 +442,20 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     const refused = (kind: string, result: RekordboxEditResult): boolean => {
       if (result.applied || 'queued' in result) return false
       console.warn(`smart list ${list.id}: ${program} refused ${kind}`, result.reason)
-      // Asked again it would be refused again, every pass, until the DJ renames the list.
-      if (result.reason === 'bad-name' && (kind === 'create' || kind === 'rename')) {
+      // Asked again it would be refused again, every pass, until the DJ renames the list. After a
+      // switch the link at hand is the other library's; the next pass there is refused again.
+      if (
+        result.reason === 'bad-name' &&
+        (kind === 'create' || kind === 'rename') &&
+        !switched(program, view)
+      ) {
         const now = store.get(list.id)?.links[program]
         const refusedName = list.name.trim()
         store.setLink(
           list.id,
           program,
           now && 'playlistId' in now ? { ...now, refusedName } : { refusedName },
+          library,
         )
       }
       return true
@@ -446,12 +463,10 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     for (const edit of plan.edits) {
       if (!store.get(list.id) || switched(program, view)) return
       const result = await save(edit, list.name)
-      // The playlist was written to the library read; its link would land on the new one. Left
-      // unlinked, it is adopted when that library is back, its tracks all the list's.
-      if (switched(program, view)) return
       if (refused(edit.kind, result)) return
       state.wrote = true
       if (edit.kind === 'rename' && result.applied && NAMED_IDS.includes(program)) {
+        if (switched(program, view)) return
         // The rest of the plan names the old id: plan again on the tree the rename left.
         const fresh = { ...view, tree: await table[program].read.tree() }
         views.set(program, fresh)
@@ -463,42 +478,46 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
           // Without the id Surco cannot recognise this playlist, so another run would create
           // a second copy; the list stops syncing to this program instead.
           console.warn(`smart list ${list.id}: ${program} created no id`)
-          store.setLink(list.id, program, { dropped: true })
+          store.setLink(list.id, program, { dropped: true }, library)
         } else if (store.get(list.id)) {
           store.setLink(
             list.id,
             program,
             linkTo(program, result.createdId, edit.parentId, view.tree),
+            library,
           )
-        } else {
+        } else if (!switched(program, view)) {
           // The list was removed while this create was being written; remove() could not know
           // this playlist, so it is deleted here or it would be left orphaned in the program.
           refused('delete', await save({ kind: 'delete', playlistId: result.createdId }, list.name))
         }
       } else if ('queued' in result) {
-        store.setLink(list.id, program, { opId: result.opId })
+        store.setLink(list.id, program, { opId: result.opId }, library)
       }
     }
   }
 
   // A delete written or queued settles the playlist; a refusal leaves it for the next pass.
+  // The id names the playlist in the library given; after a switch it may name another.
   const deleteLeft = async (
     program: DjProgram,
     listId: string,
     name: string,
     playlistId: string,
+    library: string,
   ): Promise<void> => {
+    if (store.library(program) !== library) return
     const result = await table[program].edit?.save({ kind: 'delete', playlistId }, name)
-    if (!result || result.applied || 'queued' in result) store.unbury(listId, program)
+    if (!result || result.applied || 'queued' in result) store.unbury(listId, program, library)
     else console.warn(`smart list ${listId}: ${program} refused delete`, result.reason)
   }
 
   // A queued create that never lands leaves nothing to delete, and so does a playlist the DJ
   // already deleted.
   const sweepBuried = async (program: DjProgram, view: ProgramView): Promise<void> => {
-    const { tree, collection } = view
+    const { tree, collection, library } = view
     for (const { listId, name, link, rules } of store.buried(program)) {
-      if (store.library(program) !== view.library) return
+      if (switched(program, view)) return
       try {
         let playlistId = 'playlistId' in link ? link.playlistId : null
         if ('opId' in link) {
@@ -506,14 +525,15 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
           if (typeof created === 'object') playlistId = created.id
           else deps.dropQueued(program, link.opId)
         }
-        if (playlistId === null || !findNode(tree, playlistId)) store.unbury(listId, program)
+        if (playlistId === null || !findNode(tree, playlistId))
+          store.unbury(listId, program, library)
         else if (
           // A crate named like the list, made by hand since, takes the very same id here.
           NAMED_IDS.includes(program) &&
           !(rules && (await holdsOnlyMatches(program, rules, playlistId, collection)))
         )
-          store.unbury(listId, program)
-        else await deleteLeft(program, listId, name, playlistId)
+          store.unbury(listId, program, library)
+        else await deleteLeft(program, listId, name, playlistId, library)
       } catch (error) {
         console.warn(`smart list ${listId}: ${program} delete failed`, error)
       }
@@ -583,6 +603,7 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
   const removeNow = async (list: SmartList): Promise<void> => {
     const programs = editable()
     for (const [program, link] of Object.entries(list.links) as [DjProgram, SmartLink][]) {
+      const library = store.library(program)
       let playlistId = 'playlistId' in link ? link.playlistId : null
       if ('opId' in link) {
         // A create still queued would land after the list is gone, a playlist Surco no longer
@@ -591,13 +612,13 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
         if (typeof created === 'object') playlistId = created.id
         else {
           deps.dropQueued(program, link.opId)
-          store.unbury(list.id, program)
+          store.unbury(list.id, program, library)
         }
       }
       // A program that is off keeps the list's tombstone until it is on again (sweepBuried).
       if (playlistId === null || !programs.includes(program)) continue
       try {
-        await deleteLeft(program, list.id, list.name, playlistId)
+        await deleteLeft(program, list.id, list.name, playlistId, library)
       } catch (error) {
         console.warn(`smart list ${list.id}: ${program} delete failed`, error)
       }

@@ -879,6 +879,53 @@ describe('createSmartSync', () => {
     expect(scoped.get('techno')?.links.engine).toBeUndefined()
   })
 
+  it('drops a list only in the library its playlist went missing from, when the library is switched while it is read', async () => {
+    const { fakes, list, deps } = await setup(['engine'])
+    let library = '/B'
+    const scoped = createSmartListStore(
+      join(await mkdtemp(join(tmpdir(), 'surco-lib-')), 's.json'),
+      () => library,
+    )
+    scoped.save({ ...list, links: {} })
+    scoped.setLink('house', 'engine', { playlistId: '7' })
+    library = '/A'
+    scoped.setLink('house', 'engine', { playlistId: '5' })
+    fakes.engine.tree.push({ id: '9', name: 'Warm up', kind: 'playlist' })
+    const read = fakes.engine.program.read.playlist
+    fakes.engine.program.read.playlist = (id) => {
+      library = '/B'
+      return read(id)
+    }
+    await createSmartSync({ ...deps, store: scoped }).run()
+    expect(fakes.engine.saves).toEqual([])
+    expect(scoped.get('house')?.links.engine).toEqual({ playlistId: '7' })
+    library = '/A'
+    expect(scoped.get('house')?.links.engine).toEqual({ dropped: true })
+  })
+
+  it('never deletes a removed list crate by its path in a library switched to while its tracks are read', async () => {
+    const { fakes, list, deps } = await setup(['virtualdj'])
+    let library = '/A'
+    const scoped = createSmartListStore(
+      join(await mkdtemp(join(tmpdir(), 'surco-lib-')), 's.json'),
+      () => library,
+    )
+    scoped.save({ ...list, links: {} })
+    scoped.setLink('house', 'virtualdj', { playlistId: 'House', parentId: 'root', parentPath: [] })
+    scoped.remove('house')
+    fakes.virtualdj.tree.push({ id: 'House', name: 'House', kind: 'playlist' })
+    fakes.virtualdj.playlists.set('House', ['/m/house.mp3'])
+    const read = fakes.virtualdj.program.read.playlist
+    fakes.virtualdj.program.read.playlist = (id) => {
+      library = '/B'
+      return read(id)
+    }
+    await createSmartSync({ ...deps, store: scoped }).run()
+    expect(fakes.virtualdj.saves).toEqual([])
+    library = '/A'
+    expect(scoped.buried('virtualdj').map((b) => b.listId)).toEqual(['house'])
+  })
+
   it('places a list chosen in a folder of one library by that folder name in another', async () => {
     const { fakes, list, deps } = await setup(['engine'])
     let library = '/A'

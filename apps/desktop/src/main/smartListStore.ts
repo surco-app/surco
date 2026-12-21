@@ -9,8 +9,10 @@ export interface SmartListStore {
   save(
     list: Omit<SmartList, 'links' | 'id'> & { id?: string; links?: SmartList['links'] },
   ): SmartList
-  setLink(id: string, program: DjProgram, link: SmartLink): void
-  clearLink(id: string, program: DjProgram): void
+  // A pass writes to the library it read, given here: the program may have switched to another
+  // since, whose playlist ids are not the ones the pass saw.
+  setLink(id: string, program: DjProgram, link: SmartLink, library?: string): void
+  clearLink(id: string, program: DjProgram, library?: string): void
   // Whether the list has a link in this program to a library other than the one in use.
   linkedElsewhere(id: string, program: DjProgram): boolean
   // The library the program uses now, whose links the lists are handed out with.
@@ -21,7 +23,7 @@ export interface SmartListStore {
   // is on with that library, then unburies it.
   remove(id: string): SmartList | undefined
   buried(program: DjProgram): Buried[]
-  unbury(listId: string, program: DjProgram): void
+  unbury(listId: string, program: DjProgram, library?: string): void
 }
 
 export interface Buried {
@@ -107,8 +109,12 @@ export function createSmartListStore(
     writeFileSync(tmp, JSON.stringify({ version: 1, lists, tombstones } satisfies StoreFile))
     renameSync(tmp, file)
   }
-  const isHere = (t: Tombstone, listId: string, program: DjProgram): boolean =>
-    t.listId === listId && t.program === program && t.library === libraryOf(program)
+  const isHere = (
+    t: Tombstone,
+    listId: string,
+    program: DjProgram,
+    library = libraryOf(program),
+  ): boolean => t.listId === listId && t.program === program && t.library === library
   const shown = ({ libraries, ...list }: StoredList): SmartList => {
     const links: SmartList['links'] = {}
     for (const program of DJ_PROGRAMS) {
@@ -121,9 +127,10 @@ export function createSmartListStore(
     stored: StoredList,
     program: DjProgram,
     link: SmartLink | undefined,
+    library = libraryOf(program),
   ): StoredList => {
-    const { [libraryOf(program)]: _old, ...others } = stored.libraries[program] ?? {}
-    const here = link ? { ...others, [libraryOf(program)]: link } : others
+    const { [library]: _old, ...others } = stored.libraries[program] ?? {}
+    const here = link ? { ...others, [library]: link } : others
     return { ...stored, libraries: { ...stored.libraries, [program]: here } }
   }
   return {
@@ -162,15 +169,15 @@ export function createSmartListStore(
       write(previous ? lists.map((l) => (l.id === id ? saved : l)) : [...lists, saved])
       return shown(saved)
     },
-    setLink: (id, program, link) => {
+    setLink: (id, program, link, library) => {
       const lists = load()
       if (!lists.some((l) => l.id === id)) return
-      write(lists.map((l) => (l.id === id ? withLink(l, program, link) : l)))
+      write(lists.map((l) => (l.id === id ? withLink(l, program, link, library) : l)))
     },
-    clearLink: (id, program) => {
+    clearLink: (id, program, library = libraryOf(program)) => {
       const lists = load()
-      if (!lists.some((l) => l.id === id && l.libraries[program]?.[libraryOf(program)])) return
-      write(lists.map((l) => (l.id === id ? withLink(l, program, undefined) : l)))
+      if (!lists.some((l) => l.id === id && l.libraries[program]?.[library])) return
+      write(lists.map((l) => (l.id === id ? withLink(l, program, undefined, library) : l)))
     },
     library: libraryOf,
     setPlaceName: (id, name) => {
@@ -214,12 +221,12 @@ export function createSmartListStore(
       read()
         .tombstones.filter((t) => isHere(t, t.listId, program))
         .map(({ listId, name, link, rules }) => ({ listId, name, link, rules })),
-    unbury: (listId, program) => {
+    unbury: (listId, program, library) => {
       const { lists, tombstones } = read()
-      if (!tombstones.some((t) => isHere(t, listId, program))) return
+      if (!tombstones.some((t) => isHere(t, listId, program, library))) return
       write(
         lists,
-        tombstones.filter((t) => !isHere(t, listId, program)),
+        tombstones.filter((t) => !isHere(t, listId, program, library)),
       )
     },
   }
