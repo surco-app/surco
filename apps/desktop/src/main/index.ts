@@ -377,7 +377,7 @@ import {
 import { MUSIC_ANSWER_MS, registerShellIpc } from './shellIpc'
 import { registerSmartListIpc } from './smartListIpc'
 import { createSmartListStore } from './smartListStore'
-import { createdIdInQueue, createSmartSync, type SmartSync } from './smartListSync'
+import { createdIdInQueue, createSmartSync, forgetDiscarded, type SmartSync } from './smartListSync'
 import { sourceStat } from './sourceStat'
 import { createStickyConflict } from './stickyConflict'
 import { leftAloneAmong } from './surcoLeavesAlone'
@@ -954,6 +954,16 @@ const programQueueDeps: ProgramQueueDeps = {
       ops.map((op) => op.id),
     )
     if (program === 'rekordbox') void discardAnalyses(ops, ownAnalysisFolders)
+    if (
+      forgetDiscarded(
+        smartListStore,
+        program,
+        ops.map((op) => op.id),
+      )
+    ) {
+      broadcast('smartLists:changed', null)
+      syncSmartLists()
+    }
     transferRunner
       ?.discarded(program, ops)
       .catch((err) => log.warn(`transfer did not hear a queue discard: ${String(err)}`))

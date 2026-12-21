@@ -68,9 +68,26 @@ export function createdIdInQueue(
     return result.createdId ?? 'lost'
   }
   if (queue.busy() || queue.everyQueuedOp().some((op) => op.id === opId)) return undefined
-  // A discard records its outcome, so a create gone without one was most likely written before a
-  // restart: outcomes live in memory only. Only the program's tree can tell.
+  // A discard clears the smart list's link (forgetDiscarded), so a create gone without an outcome
+  // was most likely written before a restart: outcomes live in memory only. Only the program's
+  // tree can tell.
   return 'lost'
+}
+
+// The queue remembers a discard only until Surco quits; the link must not outlive it, or after a
+// restart the create would read as lost and a playlist of the DJ's could be adopted.
+export function forgetDiscarded(
+  store: Pick<SmartListStore, 'all' | 'clearLink'>,
+  program: DjProgram,
+  opIds: string[],
+): boolean {
+  const gone = new Set(opIds)
+  const lists = store.all().filter((list) => {
+    const link = list.links[program]
+    return link !== undefined && 'opId' in link && gone.has(link.opId)
+  })
+  for (const list of lists) store.clearLink(list.id, program)
+  return lists.length > 0
 }
 
 export function createSmartSync(deps: SmartSyncDeps): SmartSync {
@@ -121,7 +138,7 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     list: SmartList,
     view: ProgramView,
     views: Map<DjProgram, ProgramView>,
-  ): string | 'create' | 'wait' => {
+  ): { adopt: string } | 'create' | 'wait' => {
     const held = new Set(
       store.all().flatMap((other) => {
         const link = other.links[program]
@@ -132,7 +149,7 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     const named = playlistsNamed(view.tree, list.name).filter(({ node }) => !held.has(node.id))
     if (named.length === 0) return 'create'
     const only = named.length === 1 ? named[0] : undefined
-    return only && only.parentId === parentId ? only.node.id : 'wait'
+    return only && only.parentId === parentId ? { adopt: only.node.id } : 'wait'
   }
 
   const syncList = async (
@@ -146,12 +163,15 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     if (link && 'opId' in link) {
       const createdId = deps.createdIdOf(program, link.opId)
       if (createdId === undefined) return
-      const found = createdId === 'lost' ? adoptable(program, start, view, views) : createdId
-      if (found === 'wait') {
-        console.warn(`smart list ${start.id}: ${program} queued create lost, no single playlist`)
-        return
+      let adopted = createdId === 'lost' ? null : createdId
+      if (createdId === 'lost') {
+        const found = adoptable(program, start, view, views)
+        if (found === 'wait') {
+          console.warn(`smart list ${start.id}: ${program} queued create lost, no single playlist`)
+          return
+        }
+        if (found !== 'create') adopted = found.adopt
       }
-      const adopted = found === 'create' ? null : found
       if (adopted === null) store.clearLink(start.id, program)
       else store.setLink(start.id, program, { playlistId: adopted })
       state.wrote = true

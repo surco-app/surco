@@ -13,7 +13,12 @@ import type {
 import { createRekordboxQueue } from './rekordboxQueue'
 import type { OpOutcome, QueueOp } from './rekordboxQueueOps'
 import { createSmartListStore, type SmartListStore } from './smartListStore'
-import { createdIdInQueue, createSmartSync, type SmartSyncDeps } from './smartListSync'
+import {
+  createdIdInQueue,
+  createSmartSync,
+  forgetDiscarded,
+  type SmartSyncDeps,
+} from './smartListSync'
 import type { TagIndex } from './tagIndex'
 
 const PROGRAMS: DjProgram[] = ['rekordbox', 'traktor', 'engine', 'serato', 'virtualdj']
@@ -564,5 +569,30 @@ describe('createdIdInQueue', () => {
   // out of the program for good, and recreating it could duplicate a playlist already written.
   it('answers lost for a create that left the queue without an outcome', () => {
     expect(createdIdInQueue(queue(undefined, ['other']), 'q')).toBe('lost')
+  })
+})
+
+describe('forgetDiscarded', () => {
+  it('clears the link of a discarded queued create so a restart cannot adopt', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'surco-smartforget-'))
+    const store = createSmartListStore(join(dir, 'smart-lists.json'))
+    const rules = { match: 'all' as const, rules: [] }
+    store.save({ id: 'a', name: 'A', ...rules, links: { rekordbox: { opId: 'q1' } } })
+    store.save({ id: 'b', name: 'B', ...rules, links: { rekordbox: { opId: 'q2' } } })
+    store.save({
+      id: 'c',
+      name: 'C',
+      ...rules,
+      links: { rekordbox: { playlistId: 'q1' }, traktor: { opId: 'q1' } },
+    })
+    expect(forgetDiscarded(store, 'rekordbox', ['q1', 'other'])).toBe(true)
+    const reopened = createSmartListStore(join(dir, 'smart-lists.json'))
+    expect(reopened.get('a')?.links).toEqual({})
+    expect(reopened.get('b')?.links).toEqual({ rekordbox: { opId: 'q2' } })
+    expect(reopened.get('c')?.links).toEqual({
+      rekordbox: { playlistId: 'q1' },
+      traktor: { opId: 'q1' },
+    })
+    expect(forgetDiscarded(store, 'rekordbox', ['q9'])).toBe(false)
   })
 })
