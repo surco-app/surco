@@ -582,8 +582,10 @@ describe('the screen of a quick review', () => {
     const { show } = arrive(item('101', { kind: 'split' }, PROPOSAL), {
       more: [item('102', { kind: 'split' })],
     })
+    const cues = vi.mocked(window.api.cues.trackCues)
+    const real = cues.getMockImplementation()
+    cues.mockImplementation((id) => (id === '102' || !real ? new Promise(() => {}) : real(id)))
     await maximize()
-    vi.mocked(window.api.cues.trackCues).mockImplementation(() => new Promise(() => {}))
     act(() => dispatchRun({ type: 'step', dir: 1 }))
     show('102')
     expect(await screen.findByTestId('cues-skeleton')).toHaveAttribute('data-maximized', 'true')
@@ -644,5 +646,23 @@ describe('the screen of a quick review', () => {
     key('ArrowLeft')
     await waitFor(() => expect(screen.queryByTestId('review-run-end')).not.toBeInTheDocument())
     expect(screen.getByTestId('cue-detail')).toBeInTheDocument()
+  })
+
+  it('reads the next track of the run while the DJ looks at this one', async () => {
+    arrive(item('101', { kind: 'split' }, PROPOSAL), { more: [item('102', { kind: 'split' })] })
+    await maximize()
+    await waitFor(() => expect(window.api.cues.trackCues).toHaveBeenCalledWith('102'))
+    await waitFor(() =>
+      expect(window.api.cues.gridAudit).toHaveBeenCalledWith('102', BEATS, 'high'),
+    )
+  })
+
+  it('reads nothing ahead on the last track of the run', async () => {
+    arrive(item('101', { kind: 'split' }, PROPOSAL))
+    await maximize()
+    await enabled('review-run-accept')
+    await new Promise((r) => setTimeout(r, 50))
+    const asked = vi.mocked(window.api.cues.trackCues).mock.calls.map(([id]) => id)
+    expect(asked.every((id) => id === '101')).toBe(true)
   })
 })

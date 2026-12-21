@@ -225,6 +225,7 @@ import { handOverSavedCues, type SavedCues } from '../lib/phraseCountBatch'
 import { isMacOS } from '../lib/platform'
 import { cueRefusalsQuery, forgetCoveredRefusals, refuseProposal } from '../lib/proposalRefusals'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
+import { nextToPrefetch, prefetchWhenIdle } from '../lib/reviewPrefetch'
 import {
   dispatchRun,
   proposalToJudge,
@@ -4604,6 +4605,12 @@ export function CuesSection({
   useRunAdvance(run)
   const runOn = maximized && run !== null
   const runEnd = runOn && run !== null && run.at >= run.queue.length
+  // Read ahead once the track under review is the one on screen, so «next» opens at once.
+  const nextUp =
+    runOn && run && run.queue[run.at]?.contentId === cue.contentId ? nextToPrefetch(run) : null
+  useEffect(() => {
+    if (nextUp) return prefetchWhenIdle(queryClient, nextUp)
+  }, [nextUp, queryClient])
   const unsaved = useUnsavedCueTracks().has(cue.contentId)
   useAnalysisArrival(cue.contentId, wantsSurcoGrid && !unsaved)
   const gridEntry = useGridReviews(useAppSettings()).entries.find(
