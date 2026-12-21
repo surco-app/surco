@@ -56,6 +56,9 @@
   --color-fg-muted: #a9b1d6;
   --color-fg-dim: #9aa5ce;
   --color-fg-faint: #8e96bc;
+  /* The program's grid under a quick review, dashed in fg-dim: 3:1 on the stage in each theme,
+     still under the proposal drawn solid. */
+  --grid-before-opacity: 0.6;
   --color-good: #9ece6a;
   --color-warn: #e0af68;
   --color-danger: #f7768e;
@@ -143,6 +146,7 @@
   --color-fg-muted: #424245;
   --color-fg-dim: #4a4a4d;
   --color-fg-faint: #5a5a5e;
+  --grid-before-opacity: 0.65;
   --color-good: #237a39;
   --color-warn: #a34b03;
   --color-danger: #c40316;

@@ -3701,7 +3701,11 @@ function Editing({
   const fitReplaced = said !== null && !otherAudio ? autoSaid?.before : undefined
   const gridBefore =
     reviewProposal && state.grid
-      ? { beats: grid, moveMs: gridMoveMs(state.grid, reviewProposal.grid, read.durationMs) }
+      ? {
+          beats: grid,
+          moveMs: gridMoveMs(state.grid, reviewProposal.grid, read.durationMs),
+          program: true as const,
+        }
       : fitReplaced && state.grid && !sameGrid(fitReplaced.grid, state.grid)
         ? fitReplaced
         : undefined

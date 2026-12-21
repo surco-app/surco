@@ -261,7 +261,9 @@ export function CueWaveDetail({
   // look at: placing, snapping and grabbing go by `grid`.
   // `moveMs`: the one move of a grid of one tempo kept at its tempo, null where it differs along
   // the track and no figure is told.
-  gridBefore?: { beats: { ms: number; beat: number }[]; moveMs: number | null }
+  // program: the program's grid under a quick review, judged against the proposal over it,
+  // drawn at the strength its theme gives it (--grid-before-opacity) instead of half.
+  gridBefore?: { beats: { ms: number; beat: number }[]; moveMs: number | null; program?: true }
 }): React.JSX.Element {
   const { t } = useTranslation()
   const whyOf = (quietBars: number) =>
@@ -1075,12 +1077,12 @@ export function CueWaveDetail({
                 style={{
                   left: pct(b.ms),
                   top: `${WAVE_MARK_LANE_PX}px`,
-                  opacity: GRID_BEFORE_OPACITY,
+                  ...(gridBefore?.program ? {} : { opacity: GRID_BEFORE_OPACITY }),
                   ...(b.beat === 1 ? { borderColor: 'var(--color-fg-dim)' } : {}),
                 }}
                 className={`pointer-events-none absolute bottom-0 w-px ${
                   b.beat === 1 ? 'border-l border-dashed' : ''
-                }`}
+                } ${gridBefore?.program ? 'opacity-[var(--grid-before-opacity)]' : ''}`}
               >
                 {b.beat !== 1 &&
                   (['top', 'bottom'] as const).map((end) => (
