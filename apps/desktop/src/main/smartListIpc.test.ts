@@ -78,6 +78,15 @@ describe('registerSmartListIpc', () => {
     expect(store.all()).toEqual([])
   })
 
+  it('accepts contains on grouping, a multi-value field', async () => {
+    const { store } = await setup()
+    await invoke('smartLists:save', {
+      ...HOUSE,
+      rules: [{ field: 'grouping', op: 'contains', value: 'Bases' }],
+    })
+    expect(store.all()).toHaveLength(1)
+  })
+
   it('rejects a rule with no value, and a between with no upper bound, as incomplete', async () => {
     const { store, sync } = await setup()
     await expect(
