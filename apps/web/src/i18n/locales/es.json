@@ -3917,6 +3917,7 @@
     "weeklyHeading": "Instalaciones nuevas por semana",
     "partialWeek": "Semana incompleta",
     "partialWeekNote": "semana incompleta",
+    "trend": "Tendencia",
     "usageHeading": "Equipos que usan Surco",
     "usageFigure_one": "<n>{{total}}</n> equipo se actualizó a la {{version}}",
     "usageFigure_other": "<n>{{total}}</n> equipos se actualizaron a la {{version}}",

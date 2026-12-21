@@ -3914,6 +3914,7 @@
     "weeklyHeading": "週ごとの新規インストール",
     "partialWeek": "7 日に満たない週",
     "partialWeekNote": "7 日に満たない週",
+    "trend": "傾向",
     "usageHeading": "Surco を使っているコンピュータ",
     "usageFigure_one": "<n>{{total}}</n>台のコンピュータが {{version}} にアップデートされました",
     "usageFigure_other": "<n>{{total}}</n>台のコンピュータが {{version}} にアップデートされました",

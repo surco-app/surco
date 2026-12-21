@@ -3915,6 +3915,7 @@
     "weeklyHeading": "Nuove installazioni a settimana",
     "partialWeek": "Settimana incompleta",
     "partialWeekNote": "settimana incompleta",
+    "trend": "Tendenza",
     "usageHeading": "Computer che usano Surco",
     "usageFigure_one": "<n>{{total}}</n> computer si è aggiornato alla {{version}}",
     "usageFigure_other": "<n>{{total}}</n> computer si sono aggiornati alla {{version}}",
