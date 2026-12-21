@@ -123,6 +123,7 @@ function llevar(start: string, names: { plan: Names; batch: Names; run: Names })
         virtualdjRoots: () => [],
       }),
       platform: 'darwin',
+      smartListIds: () => new Set(),
     })
   const queued: QueueOp[] = []
   const events: TransferEvent[] = []

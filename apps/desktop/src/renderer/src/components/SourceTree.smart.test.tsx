@@ -168,6 +168,42 @@ describe('SourceTree with Surco smart lists', () => {
     expect(smart.onEdit).toHaveBeenCalledWith('bm')
   })
 
+  // A Surco list reaches every synced program through its sync; taken along it would land a
+  // second time as a fixed playlist.
+  it('offers no Llevar a on a folder holding only Surco lists', () => {
+    render(
+      <SourceTree
+        width={236}
+        title="rekordbox"
+        source="rekordbox"
+        nodes={[
+          { id: 'sets', name: 'Sets', kind: 'folder', count: 1, children: [NODES[1]] },
+          NODES[3],
+        ]}
+        failed={false}
+        selectedId={null}
+        onSelect={vi.fn()}
+        onTakeTo={vi.fn()}
+        takeTargets={['traktor']}
+        smart={{
+          idsHere: new Set(['bm']),
+          canCreate: true,
+          onCreate: vi.fn(),
+          onEdit: vi.fn(),
+          onRename: vi.fn(),
+          onDuplicate: vi.fn(),
+          onDelete: vi.fn(),
+        }}
+      />,
+    )
+    openMenu('sets')
+    expect(screen.queryByTestId('source-tree-take-to')).not.toBeInTheDocument()
+    const menu = screen.queryByTestId('source-tree-menu')
+    if (menu) fireEvent.keyDown(menu, { key: 'Escape' })
+    openMenu('house')
+    expect(screen.getByTestId('source-tree-take-to')).toBeInTheDocument()
+  })
+
   it('creates a smart list at the top and inside a folder', () => {
     const { smart } = setup()
     fireEvent.click(screen.getByTestId('source-tree-new-smart'))

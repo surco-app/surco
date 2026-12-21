@@ -10,10 +10,18 @@ export type TransferRequest =
   | { from: DjProgram; to: DjProgram; playlistIds: string[] }
   | { from: DjProgram; to: DjProgram; paths: string[] }
 
+const NO_SURCO_LISTS: ReadonlySet<string> = new Set()
+
 // Smart lists are rules of their program, and Traktor's built-ins (HISTORY, Preparation,
-// _LOOPS, _RECORDINGS) are its own, so neither is rebuilt elsewhere as a fixed list.
-export function travels(program: DjProgram, node: SourceNode, atRoot: boolean): boolean {
-  if (node.smart || node.unsupported) return false
+// _LOOPS, _RECORDINGS) are its own, so neither is rebuilt elsewhere as a fixed list. Surco's
+// own lists (surco, their playlist ids here) already reach every synced program.
+export function travels(
+  program: DjProgram,
+  node: SourceNode,
+  atRoot: boolean,
+  surco: ReadonlySet<string> = NO_SURCO_LISTS,
+): boolean {
+  if (node.smart || node.unsupported || surco.has(node.id)) return false
   return !(program === 'traktor' && atRoot && TRAKTOR_BUILT_IN.has(node.name))
 }
 
@@ -22,12 +30,13 @@ export function travellingTree(
   program: DjProgram,
   nodes: SourceNode[],
   atRoot = true,
+  surco: ReadonlySet<string> = NO_SURCO_LISTS,
 ): SourceNode[] {
   return nodes.flatMap((node) =>
-    !travels(program, node, atRoot)
+    !travels(program, node, atRoot, surco)
       ? []
       : node.children
-        ? [{ ...node, children: travellingTree(program, node.children, false) }]
+        ? [{ ...node, children: travellingTree(program, node.children, false, surco) }]
         : [node],
   )
 }

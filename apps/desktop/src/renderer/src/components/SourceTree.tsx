@@ -711,9 +711,9 @@ export const SourceTree = memo(function SourceTree({
               const takes =
                 takeable &&
                 (!isFolder ||
-                  flattenPlaylists(travellingTree(source, node.children ?? [], false)).some(
-                    (h) => !isSeparatorPlaylist(h.node),
-                  ))
+                  flattenPlaylists(
+                    travellingTree(source, node.children ?? [], false, smart?.idsHere),
+                  ).some((h) => !isSeparatorPlaylist(h.node)))
               if (copyOnly && !copyable && !takes) return
               e.preventDefault()
               menuOpener.current = e.currentTarget

@@ -764,6 +764,7 @@ describe.skipIf(!ON)('taking 8.000 tracks into each DJ program', () => {
             stat: (path) => stat(path),
             addsOn: async () => () => null,
             platform: process.platform,
+            smartListIds: () => new Set(),
           }
           const from = performance.now()
           mark(`plan into ${label}`)

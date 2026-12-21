@@ -26,6 +26,7 @@ export interface TransferReadDeps {
   // Whether the destination can add a file it does not hold yet, asked once per plan.
   addsOn: (to: DjProgram, paths: string[]) => Promise<(path: string) => PlanRefusal | null>
   platform: string
+  smartListIds: (program: DjProgram) => ReadonlySet<string>
   // How long a disk is waited on for a file before its tracks are told as not answering.
   diskBoundMs?: number
 }
@@ -127,15 +128,16 @@ function playlistsIn(
   program: DjProgram,
   nodes: SourceNode[],
   wanted: (id: string) => boolean,
+  surco: ReadonlySet<string>,
   parents: string[] = [],
   selected = false,
 ): { id: string; path: string[] }[] {
   return nodes.flatMap((node) => {
-    if (!travels(program, node, parents.length === 0)) return []
+    if (!travels(program, node, parents.length === 0, surco)) return []
     const path = [...parents, node.name]
     const chosen = selected || wanted(node.id)
     if (node.kind === 'folder')
-      return playlistsIn(program, node.children ?? [], wanted, path, chosen)
+      return playlistsIn(program, node.children ?? [], wanted, surco, path, chosen)
     return chosen ? [{ id: node.id, path }] : []
   })
 }
@@ -148,12 +150,13 @@ async function pathsOf(read: Pick<DjReadMain, 'playlist'>, id: string): Promise<
 async function selection(
   req: TransferRequest,
   read: Pick<DjReadMain, 'tree' | 'playlist'>,
+  surco: ReadonlySet<string>,
   turn: Turn,
 ): Promise<{ tracks: string[]; playlists: TransferPlaylist[] }> {
   if ('paths' in req) return { tracks: [...new Set(req.paths)], playlists: [] }
   const all = req.playlistIds.includes(ALL_TRACKS_ID)
   const ids = new Set(req.playlistIds)
-  const picked = playlistsIn(req.from, await read.tree(), (id) => all || ids.has(id))
+  const picked = playlistsIn(req.from, await read.tree(), (id) => all || ids.has(id), surco)
   const playlists: TransferPlaylist[] = []
   for (const { id, path } of picked) {
     playlists.push({ path, tracks: await pathsOf(read, id) })
@@ -247,7 +250,12 @@ export async function readTransfer(
   const { from, to } = req
   // How Serato keeps a library on Windows is not measured: no crate or cue is written there.
   if (to === 'serato' && deps.platform === 'win32') throw new Error('not-on-windows')
-  const { tracks: paths, playlists } = await selection(req, deps.read[from], turn)
+  const { tracks: paths, playlists } = await selection(
+    req,
+    deps.read[from],
+    deps.smartListIds(from),
+    turn,
+  )
   const onDisk: string[] = []
   // A disk that kept one file waiting past the bound is asked no more: its tracks are told
   // for not answering, and a sleeping NAS no longer stalls the plan track by track.

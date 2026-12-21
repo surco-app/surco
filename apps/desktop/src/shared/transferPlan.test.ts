@@ -5,8 +5,9 @@ import {
   type TransferInput,
   type TransferSourceTrack,
   transferPlanner,
+  travellingTree,
 } from './transferPlan'
-import type { TrackCueRow, TrackCues } from './types'
+import type { SourceNode, TrackCueRow, TrackCues } from './types'
 
 const planTransfer = (input: TransferInput) => {
   const planner = transferPlanner(input)
@@ -62,6 +63,25 @@ const input = (over: Partial<TransferInput>): TransferInput => ({
 // A track the destination holds and has analysed, so its cues and grid can be replaced.
 const held = (path: string, analysed = true) =>
   new Map([[path, { contentId: 'dst-1', fingerprint: 'f', gridFingerprint: 'g', analysed }]])
+
+describe('travellingTree', () => {
+  it('leaves out the Surco lists, which reach every program through their sync', () => {
+    const tree: SourceNode[] = [
+      {
+        id: 'f',
+        name: 'Sets',
+        kind: 'folder',
+        children: [
+          { id: 'mine', name: 'Mine', kind: 'playlist' },
+          { id: 'surco', name: 'House', kind: 'playlist' },
+        ],
+      },
+    ]
+    expect(travellingTree('engine', tree, true, new Set(['surco']))).toEqual([
+      { ...tree[0], children: [{ id: 'mine', name: 'Mine', kind: 'playlist' }] },
+    ])
+  })
+})
 
 describe('carryCues', () => {
   it('drops CALLs into a program that has none and counts them', () => {

@@ -3424,6 +3424,7 @@ function registerIpc(): void {
         virtualdjRoots: async () => (await transferRoots()).virtualdj,
       }),
       platform: process.platform,
+      smartListIds: (program) => smartPlaylistIds(smartListStore.all(), program),
     },
     run: {
       queue: (program) => {
