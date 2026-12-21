@@ -51,6 +51,16 @@ describe('refuseProposal', () => {
     expect(refuseProposalApi).toHaveBeenCalledWith({ track: T103, ms: 128000 })
   })
 
+  // Auto mark waits for this answer before it can be pressed: a call that throws before it
+  // returns a promise must still answer, or the button stays off for good.
+  it('reads no refusals when asking for them throws at once', async () => {
+    const { client } = setup()
+    vi.mocked(window.api).cueRefusals = vi.fn<Api['cueRefusals']>(() => {
+      throw new Error('not wired')
+    })
+    await expect(client.fetchQuery(cueRefusalsQuery)).resolves.toEqual([])
+  })
+
   // The first read of the refusals can still be on its way when the DJ gives a ✕: landing
   // after it, that read would drop the ✕ and the suggestion would come back.
   it('keeps a ✕ given while the first read of the refusals is on its way', async () => {

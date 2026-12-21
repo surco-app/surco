@@ -10,11 +10,17 @@ import {
 } from '../../../shared/proposalRefusals'
 import { trackCuesQuery } from '../hooks/useTrackCues'
 
-// An unreadable file is read as no refusals: Auto mark waits for this answer before
-// proposing on its own, and must not wait forever.
+// An unreadable file, or a call that throws before it answers, is read as no refusals: Auto
+// mark waits for this answer before proposing on its own, and must not wait forever.
 export const cueRefusalsQuery = {
   queryKey: ['cue-refusals'] as const,
-  queryFn: (): Promise<ProposalRefusal[]> => window.api.cueRefusals().catch(() => []),
+  queryFn: async (): Promise<ProposalRefusal[]> => {
+    try {
+      return await window.api.cueRefusals()
+    } catch {
+      return []
+    }
+  },
   staleTime: Number.POSITIVE_INFINITY,
 }
 
