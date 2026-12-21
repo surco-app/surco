@@ -228,6 +228,7 @@ import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { nextToPrefetch, prefetchWhenIdle } from '../lib/reviewPrefetch'
 import {
   dispatchRun,
+  judgingPointMs,
   proposalToJudge,
   type RunKey,
   reviewRunNow,
@@ -489,11 +490,20 @@ type ReviewJudged = {
   proposal: { grid: EditableGrid; verdict: GridAdjustResult & { kind: 'adjusted' } } | null
 }
 const reviewJudgedKept = new Map<string, ReviewJudged>()
+// The tracks of a run whose wave was already opened where it can be judged: one the DJ comes
+// back to opens where they left it.
+const reviewPlaced = new Set<string>()
+const ofRun = (key: string) => key.split('|')[0]
 function keepReviewJudged(judged: ReviewJudged): void {
-  const run = judged.key.split('|')[0]
   for (const key of reviewJudgedKept.keys())
-    if (key.split('|')[0] !== run) reviewJudgedKept.delete(key)
+    if (ofRun(key) !== ofRun(judged.key)) reviewJudgedKept.delete(key)
   reviewJudgedKept.set(judged.key, judged)
+}
+function placeReviewed(key: string): boolean {
+  if (reviewPlaced.has(key)) return false
+  for (const was of reviewPlaced) if (ofRun(was) !== ofRun(key)) reviewPlaced.delete(was)
+  reviewPlaced.add(key)
+  return true
 }
 
 function useCueSaveEcho(cue: { contentId: string; path: string }): {
@@ -2840,6 +2850,11 @@ function Editing({
         proposal: verdict?.kind === 'adjusted' ? { grid: proposed.grid, verdict } : null,
       })
     })()
+  })
+  useEffect(() => {
+    if (!reviewKey || !audit || auditStale || !placeReviewed(reviewKey)) return
+    const ms = judgingPointMs(audit.windows, grid)
+    if (ms !== null) onPlayhead(ms)
   })
   const reviewMeasuring =
     reviewKey !== null &&

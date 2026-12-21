@@ -7,6 +7,7 @@ import {
   ADVANCE_MS,
   dispatchRun,
   endReviewRun,
+  judgingPointMs,
   openDuringRun,
   proposalToJudge,
   type ReviewDecision,
@@ -75,6 +76,33 @@ const k = (
 ) => ({ key, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...mods })
 
 afterEach(endReviewRun)
+
+// The detail wave opened at 0:00, half of it empty and the proposal over the intro, where no
+// kick tells whether a grid is right.
+describe('judgingPointMs', () => {
+  const beats = Array.from({ length: 64 }, (_, i) => ({ ms: 1000 + i * 500, beat: (i % 4) + 1 }))
+
+  it('opens on the bar of the first kicks heard', () => {
+    expect(
+      judgingPointMs(
+        [
+          { ms: 9200, offsetMs: 30 },
+          { ms: 5700, offsetMs: 40 },
+        ],
+        beats,
+      ),
+    ).toBe(5000)
+  })
+
+  it('opens on the first beat when the kicks come before the first bar', () => {
+    expect(judgingPointMs([{ ms: 1200, offsetMs: 30 }], beats.slice(1))).toBe(1500)
+  })
+
+  it('leaves the wave where it was with no kicks heard or no grid', () => {
+    expect(judgingPointMs([], beats)).toBeNull()
+    expect(judgingPointMs([{ ms: 1200, offsetMs: 30 }], [])).toBeNull()
+  })
+})
 
 describe('reviewQueueOf', () => {
   // An adjusted track has nothing to decide: in the queue it would cost the DJ a key for nothing.

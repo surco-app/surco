@@ -12,7 +12,7 @@ import type { QueuedCues, RekordboxQueueApplied, TrackCues } from '../../../shar
 import { resetEditorSections } from '../hooks/useEditorSections'
 import { trackCuesQuery } from '../hooks/useTrackCues'
 import i18n from '../i18n'
-import { keepDraft, resetCueSession } from '../lib/cueSession'
+import { keepDraft, keptPlayhead, resetCueSession } from '../lib/cueSession'
 import { editorFitOf, judgeAuto } from '../lib/gridAdjust'
 import { putGridsBack } from '../lib/putGridsBack'
 import {
@@ -244,6 +244,24 @@ describe('a track under a quick review', () => {
     expect(screen.queryByTestId('cues-unsaved')).not.toBeInTheDocument()
     expect(screen.getByTestId('review-run-accept')).toBeEnabled()
     expect(window.api.cues.save).not.toHaveBeenCalled()
+  })
+
+  it('opens the wave on the first bar with kicks heard, and leaves it where the DJ moved it', async () => {
+    const { show } = arrive(item('101', { kind: 'split' }, PROPOSAL), {
+      more: [item('102', { kind: 'split' })],
+    })
+    await maximize()
+    await waitFor(() => expect(keptPlayhead('101')).toBe(4000))
+    key('ArrowRight', { shiftKey: true })
+    const moved = keptPlayhead('101')
+    expect(moved).not.toBe(4000)
+    act(() => dispatchRun({ type: 'step', dir: 1 }))
+    show('102')
+    await waitFor(() => expect(keptPlayhead('102')).toBe(4000))
+    act(() => dispatchRun({ type: 'step', dir: -1 }))
+    show('101')
+    await new Promise((r) => setTimeout(r, 50))
+    expect(keptPlayhead('101')).toBe(moved)
   })
 
   it('accepts by judging with Cuadrar’s own judgement and saving through the editor’s save', async () => {

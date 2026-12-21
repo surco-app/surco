@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import type { GridAudit } from '../../../shared/gridAudit'
 import {
   type GridProposal,
   type GridReviewEntry,
@@ -136,6 +137,19 @@ export function proposalToJudge(
   if (state.kind !== 'aside' || !mayPropose(state.reason)) return null
   const kept = proposalOf(item.entry)
   return kept && kept.on === at.gridFingerprint && at.onProgramGrid ? kept : 'compute'
+}
+
+// Where a track under review opens: the bar of the first kicks the reading of its grid heard,
+// where the program's grid and the proposal can be told apart by ear and by eye. Kicks before
+// the first bar open on the first beat. Nothing heard leaves the wave where it was.
+export function judgingPointMs(
+  windows: GridAudit['windows'],
+  beats: readonly { ms: number; beat: number }[],
+): number | null {
+  if (windows.length === 0 || beats.length === 0) return null
+  const first = Math.min(...windows.map((w) => w.ms))
+  const bar = beats.findLast((b) => b.beat === 1 && b.ms <= first)
+  return bar?.ms ?? beats[0].ms
 }
 
 export function runSelectStep(
