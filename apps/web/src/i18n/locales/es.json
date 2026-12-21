@@ -608,7 +608,8 @@
   "footer": {
     "tagline": "Convierte, etiqueta y organiza tus pistas de DJ, listas para pinchar en segundos.",
     "product": "Producto",
-    "contactHeading": "Contacto",
+    "learnHeading": "Aprende",
+    "projectHeading": "Proyecto",
     "copyright": "© 2026 Surco · getsurco.app",
     "slogan": "tu música, en orden",
     "convertHeading": "Convertir",
@@ -1501,6 +1502,7 @@
     "cues": {
       "title": "Marca el drop. El resto de cues se pone solo.",
       "lede": "Haz clic donde rompe la pista, o deja que Auto marcar lo encuentre. Tu flujo coloca los demás cues igual en cada pista y Surco los guarda en rekordbox, Engine DJ, Traktor, Serato o VirtualDJ.",
+      "moreWays": "Mira otras maneras de marcar →",
       "unsaved": "Sin guardar",
       "flow": "Flujo",
       "flowName": "Subidón",

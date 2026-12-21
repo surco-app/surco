@@ -608,7 +608,8 @@
   "footer": {
     "tagline": "DJトラックを変換・タグ付け・整理。数秒でプレイの準備が整います。",
     "product": "製品",
-    "contactHeading": "お問い合わせ",
+    "learnHeading": "学ぶ",
+    "projectHeading": "プロジェクト",
     "copyright": "© 2026 Surco · getsurco.app",
     "slogan": "音楽を、きちんと整理",
     "convertHeading": "変換",
@@ -1503,6 +1504,7 @@
     "cues": {
       "title": "ドロップを指定するだけ。残りのキューは自動で配置。",
       "lede": "トラックのドロップ位置をクリックするか、自動マークに探させましょう。残りのキューはフローがどのトラックにも同じように配置し、Surcoがrekordbox、Engine DJ、Traktor、Serato、VirtualDJに保存します。",
+      "moreWays": "ほかのマークの付け方を見る →",
       "unsaved": "未保存",
       "flow": "フロー",
       "flowName": "Subidón",

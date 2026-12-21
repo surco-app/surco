@@ -608,7 +608,8 @@
   "footer": {
     "tagline": "Convert, tag and organize your DJ tracks, ready to play in seconds.",
     "product": "Product",
-    "contactHeading": "Contact",
+    "learnHeading": "Learn",
+    "projectHeading": "Project",
     "copyright": "© 2026 Surco · getsurco.app",
     "slogan": "your music, in order",
     "convertHeading": "Convert",
@@ -1501,6 +1502,7 @@
     "cues": {
       "title": "Mark the drop. The rest of the cues place themselves.",
       "lede": "Click where the track drops, or let Auto mark find it. Your flow places the other cues the same way on every track and Surco saves them to rekordbox, Engine DJ, Traktor, Serato or VirtualDJ.",
+      "moreWays": "See other ways to mark →",
       "unsaved": "Not saved",
       "flow": "Flow",
       "flowName": "Subidón",

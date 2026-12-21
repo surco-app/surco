@@ -34,6 +34,7 @@ export default function App() {
   const { t, i18n } = useTranslation()
   const featuresHref = PAGES.features[i18n.language as Language]
   const statsHref = PAGES.stats[i18n.language as Language]
+  const markingWaysHref = PAGES.markingWays[i18n.language as Language]
 
   return (
     <div id="top" className="min-h-screen overflow-x-clip bg-bg text-fg antialiased">
@@ -101,6 +102,15 @@ export default function App() {
             copy="cues"
             points={['oneClick', 'yourFlow', 'programs']}
             scene={<CuesScene />}
+            more={
+              <a
+                href={markingWaysHref}
+                data-testid="cues-marking-ways"
+                className="font-medium text-fg underline-offset-4 hover:underline"
+              >
+                {t('home.cues.moreWays')}
+              </a>
+            }
           >
             <GridScene />
           </Spotlight>

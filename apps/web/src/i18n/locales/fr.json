@@ -608,7 +608,8 @@
   "footer": {
     "tagline": "Convertis, tague et range tes morceaux DJ, prêts à jouer en quelques secondes.",
     "product": "Produit",
-    "contactHeading": "Contact",
+    "learnHeading": "Apprendre",
+    "projectHeading": "Projet",
     "copyright": "© 2026 Surco · getsurco.app",
     "slogan": "ta musique, en ordre",
     "convertHeading": "Convertir",
@@ -1503,6 +1504,7 @@
     "cues": {
       "title": "Marque le drop. Le reste des cues se place tout seul.",
       "lede": "Clique là où le morceau décolle, ou laisse Marquage auto le trouver. Ton flux place les autres cues de la même façon sur chaque morceau et Surco les enregistre dans rekordbox, Engine DJ, Traktor, Serato ou VirtualDJ.",
+      "moreWays": "Découvre d’autres façons de marquer →",
       "unsaved": "Non enregistré",
       "flow": "Flux",
       "flowName": "Subidón",

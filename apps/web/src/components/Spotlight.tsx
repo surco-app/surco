@@ -11,6 +11,7 @@ export default function Spotlight({
   copy,
   points,
   scene,
+  more,
   children,
 }: {
   id: string
@@ -18,6 +19,7 @@ export default function Spotlight({
   copy: 'cues' | 'replace' | 'sync' | 'matching' | 'player'
   points: readonly string[]
   scene: ReactNode
+  more?: ReactNode
   children?: ReactNode
 }) {
   const { t } = useTranslation()
@@ -51,6 +53,7 @@ export default function Spotlight({
           </li>
         ))}
       </ul>
+      {more && <p className="mt-6 text-center text-sm">{more}</p>}
       {children && (
         <div className="mt-6">
           <Replayable>{children}</Replayable>
