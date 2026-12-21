@@ -10,8 +10,9 @@ import type {
   SourceNode,
   TrackMetadata,
 } from '../shared/types'
+import type { OpOutcome, QueueOp } from './rekordboxQueueOps'
 import { createSmartListStore, type SmartListStore } from './smartListStore'
-import { createSmartSync, type SmartSyncDeps } from './smartListSync'
+import { createdIdInQueue, createSmartSync, type SmartSyncDeps } from './smartListSync'
 import type { TagIndex } from './tagIndex'
 
 const PROGRAMS: DjProgram[] = ['rekordbox', 'traktor', 'engine', 'serato', 'virtualdj']
@@ -121,6 +122,7 @@ async function setup(enabled: DjProgram[] = ['rekordbox', 'traktor']) {
     enabled: () => enabled,
     separators: () => ({ grouping: ',', genre: ',' }),
     createdIdOf: vi.fn(() => undefined),
+    dropQueued: vi.fn(),
     changed: vi.fn(),
   }
   const list = store.save({
@@ -395,6 +397,22 @@ describe('createSmartSync', () => {
     expect(fakes.serato.saves).toEqual([])
   })
 
+  it('drops the queued create of a removed list, even in a program turned off, so it never lands as an orphan', async () => {
+    const { fakes, deps, list, sync } = await setup(['rekordbox'])
+    await sync.remove({ ...list, links: { rekordbox: { opId: 'q1' }, traktor: { opId: 'q2' } } })
+    expect(deps.dropQueued).toHaveBeenCalledWith('rekordbox', 'q1')
+    expect(deps.dropQueued).toHaveBeenCalledWith('traktor', 'q2')
+    expect(fakes.rekordbox.saves).toEqual([])
+  })
+
+  it('deletes the playlist a queued create already made, since no run linked it to the list yet', async () => {
+    const { fakes, deps, list, sync } = await setup(['rekordbox'])
+    vi.mocked(deps.createdIdOf).mockReturnValue('77')
+    await sync.remove({ ...list, links: { rekordbox: { opId: 'q1' } } })
+    expect(fakes.rekordbox.saves).toEqual([{ kind: 'delete', playlistId: '77' }])
+    expect(deps.dropQueued).not.toHaveBeenCalled()
+  })
+
   it('counts only known matching tracks per program, each collection path as the planner would add it', async () => {
     const { fakes, sync } = await setup(['rekordbox', 'traktor', 'engine'])
     fakes.traktor.collection = ['/m/house.mp3', '/m/unread.mp3', '/m/techno.mp3', '/m/house.mp3']
@@ -407,5 +425,39 @@ describe('createSmartSync', () => {
     })
     expect(counts).toEqual({ rekordbox: 1, traktor: 2 })
     for (const p of PROGRAMS) expect(fakes[p].saves).toEqual([])
+  })
+})
+
+describe('createdIdInQueue', () => {
+  const queue = (outcome: OpOutcome | undefined, queued: string[], busy = false) => ({
+    outcomeOf: vi.fn(() => outcome),
+    busy: () => busy,
+    everyQueuedOp: () => queued.map((id) => ({ id }) as QueueOp),
+  })
+
+  it('answers the id a written create made', () => {
+    expect(
+      createdIdInQueue(queue({ id: 'q', applied: true, createdId: '9', notices: [] }, []), 'q'),
+    ).toBe('9')
+  })
+
+  it('answers null for a refused create, so the next run creates the list again', () => {
+    expect(
+      createdIdInQueue(
+        queue({ id: 'q', applied: false, reason: 'write-failed', notices: [] }, []),
+        'q',
+      ),
+    ).toBeNull()
+  })
+
+  it('waits while the create is still queued or the queue is writing', () => {
+    expect(createdIdInQueue(queue(undefined, ['q']), 'q')).toBeUndefined()
+    expect(createdIdInQueue(queue(undefined, [], true), 'q')).toBeUndefined()
+  })
+
+  // A discarded queue leaves no outcome: waiting for it would keep the list out of the program
+  // for good.
+  it('answers null for a create that left the queue without an outcome', () => {
+    expect(createdIdInQueue(queue(undefined, ['other']), 'q')).toBeNull()
   })
 })

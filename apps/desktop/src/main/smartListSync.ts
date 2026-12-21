@@ -2,11 +2,14 @@ import type { DjMainTable } from '../shared/djApi'
 import type { DjProgram } from '../shared/djProgram'
 import {
   matchesSmartList,
+  type SmartLink,
   type SmartList,
   type SmartListRules,
   type SmartSeparators,
 } from '../shared/smartList'
 import type { RekordboxEditResult, SourceNode, SourcePlaylistEntry } from '../shared/types'
+import type { RekordboxQueue } from './rekordboxQueue'
+import { editResultOfOutcome } from './rekordboxQueueOps'
 import { planSmartList } from './smartListPlan'
 import type { SmartListStore } from './smartListStore'
 import type { TagIndex } from './tagIndex'
@@ -18,6 +21,7 @@ export interface SmartSyncDeps {
   enabled(): DjProgram[]
   separators(): SmartSeparators
   createdIdOf(program: DjProgram, opId: string): string | null | undefined
+  dropQueued(program: DjProgram, opId: string): void
   changed(): void
 }
 
@@ -38,6 +42,20 @@ function findNode(nodes: SourceNode[], id: string): SourceNode | null {
     const inside = node.children ? findNode(node.children, id) : null
     if (inside) return inside
   }
+  return null
+}
+
+export function createdIdInQueue(
+  queue: Pick<RekordboxQueue, 'outcomeOf' | 'busy' | 'everyQueuedOp'>,
+  opId: string,
+): string | null | undefined {
+  const outcome = queue.outcomeOf(opId)
+  if (outcome) {
+    const result = editResultOfOutcome(outcome)
+    return result.applied && result.createdId ? result.createdId : null
+  }
+  if (queue.busy() || queue.everyQueuedOp().some((op) => op.id === opId)) return undefined
+  // Gone without an outcome: the DJ discarded the queue, so the playlist was never made.
   return null
 }
 
@@ -187,11 +205,19 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
   }
 
   const removeNow = async (list: SmartList): Promise<void> => {
-    for (const program of editable()) {
-      const link = list.links[program]
-      if (!link || !('playlistId' in link)) continue
+    const programs = editable()
+    for (const [program, link] of Object.entries(list.links) as [DjProgram, SmartLink][]) {
+      let playlistId = 'playlistId' in link ? link.playlistId : null
+      if ('opId' in link) {
+        // A create still queued would land after the list is gone, a playlist Surco no longer
+        // knows; one already written but not yet linked is deleted like a linked one.
+        const created = deps.createdIdOf(program, link.opId)
+        if (typeof created === 'string') playlistId = created
+        else deps.dropQueued(program, link.opId)
+      }
+      if (playlistId === null || !programs.includes(program)) continue
       try {
-        await table[program].edit?.save({ kind: 'delete', playlistId: link.playlistId }, list.name)
+        await table[program].edit?.save({ kind: 'delete', playlistId }, list.name)
       } catch (error) {
         console.warn(`smart list ${list.id}: ${program} delete failed`, error)
       }

@@ -62,6 +62,7 @@ import {
   programOf,
   type WritableProgram,
 } from '../shared/djProgram'
+import { DJ_REACH_SETTINGS } from '../shared/djSettings'
 import { errorWithKey } from '../shared/errorKeys'
 import { insideFolder } from '../shared/format'
 import { MEDIA_SCHEME } from '../shared/media'
@@ -374,12 +375,16 @@ import {
   settingsPatchEffects,
 } from './settings'
 import { MUSIC_ANSWER_MS, registerShellIpc } from './shellIpc'
+import { registerSmartListIpc } from './smartListIpc'
+import { createSmartListStore } from './smartListStore'
+import { createdIdInQueue, createSmartSync, type SmartSync } from './smartListSync'
 import { sourceStat } from './sourceStat'
 import { createStickyConflict } from './stickyConflict'
 import { leftAloneAmong } from './surcoLeavesAlone'
 import { surcoSeparatorFile } from './surcoSeparator'
 import { createSurcoTrash } from './surcoTrash'
 import { snapshotTagsInWorker, tagChangeDetail } from './tagChanges'
+import { createTagIndex } from './tagIndex'
 import { sendLogsTo } from './threadLog'
 import { createTmpManifest } from './tmpManifest'
 import { traktorCueSource } from './traktorCueSource'
@@ -641,6 +646,33 @@ const broadcast = (channel: string, payload: unknown): void => {
 const FILE_CHECK_DELAY_MS = 3000
 const fileDatesStore = fileStore(join(app.getPath('userData'), 'file-dates.json'))
 const matchingStore = createMatchingStore(join(app.getPath('userData'), 'matching-pairs.json'))
+const smartListStore = createSmartListStore(join(app.getPath('userData'), 'smart-lists.json'))
+const tagIndex = createTagIndex(join(app.getPath('userData'), 'tag-index.json'), {
+  stamp: async (path) => {
+    try {
+      const { mtimeMs, size } = await stat(path)
+      return `${mtimeMs}:${size}`
+    } catch {
+      return null
+    }
+  },
+  read: async (path) => {
+    const meta = await readMeta(path)
+    return meta.failed || meta.missing ? null : meta.tags
+  },
+})
+// Built with the DJ table inside registerIpc; the queue watches below fire only after that.
+let smartSync: SmartSync | null = null
+const syncSmartLists = (only?: string[]): void => {
+  smartSync?.run(only).catch((err) => log.warn(`smart lists did not sync: ${String(err)}`))
+}
+// onClosed fires just before the watch applies the program's queue: waiting for that apply lets
+// this run read the playlists a queued create made, instead of waiting for the next trigger.
+const syncSmartListsOnClose = (program: CueProgram): void => {
+  setTimeout(() => {
+    void programQueues[program].queue.settled().then(() => syncSmartLists())
+  }, 0)
+}
 const replacedStore = createReplacedStore(join(app.getPath('userData'), 'replaced-tracks.json'))
 const gridReviewStore = underTheOpenCollection(
   createGridReviewStore(join(app.getPath('userData'), 'grid-reviews.json')),
@@ -1015,6 +1047,7 @@ const programQueues = {
         adjustProvisionalCues()
         void awaiting.settle()
         void settleOwnRekordboxAnalysed().finally(() => autoMarker.mark('rekordbox'))
+        syncSmartListsOnClose('rekordbox')
       },
       // rekordbox may still be writing its collection just after it quits.
       onStillClosed: () => void awaiting.retry(),
@@ -1047,7 +1080,10 @@ const programQueues = {
         onDiscard: (list) => leaveOutAndTell('engine', discardLeftBehind(list)),
       },
       alwaysWatch: () => autoMarker.waiting('engine'),
-      onClosed: () => void autoMarker.mark('engine'),
+      onClosed: () => {
+        void autoMarker.mark('engine')
+        syncSmartListsOnClose('engine')
+      },
     },
     programQueueDeps,
   ),
@@ -1089,7 +1125,10 @@ const programQueues = {
           leaveOutAndTell('traktor', discardedRelocations(patches, bootVolumeName())),
       },
       alwaysWatch: () => autoMarker.waiting('traktor'),
-      onClosed: () => void autoMarker.mark('traktor'),
+      onClosed: () => {
+        void autoMarker.mark('traktor')
+        syncSmartListsOnClose('traktor')
+      },
     },
     programQueueDeps,
   ),
@@ -1130,7 +1169,10 @@ const programQueues = {
         onDiscard: (list) => leaveOutAndTell('serato', discardLeftBehind(list)),
       },
       alwaysWatch: () => autoMarker.waiting('serato'),
-      onClosed: () => void autoMarker.mark('serato'),
+      onClosed: () => {
+        void autoMarker.mark('serato')
+        syncSmartListsOnClose('serato')
+      },
     },
     programQueueDeps,
   ),
@@ -1178,7 +1220,10 @@ const programQueues = {
         onDiscard: (list) => leaveOutAndTell('virtualdj', discardLeftBehind(list)),
       },
       alwaysWatch: () => autoMarker.waiting('virtualdj'),
-      onClosed: () => void autoMarker.mark('virtualdj'),
+      onClosed: () => {
+        void autoMarker.mark('virtualdj')
+        syncSmartListsOnClose('virtualdj')
+      },
     },
     programQueueDeps,
   ),
@@ -1891,6 +1936,7 @@ function registerIpc(): void {
     if (effects.clearAutoMarkPending) autoMarkPending.clearWaiting()
     const queues = { rekordbox: rekordboxQueue, engine: engineCueQueue, traktor: traktorCueQueue }
     for (const program of effects.announce) queues[program].announce()
+    if (effects.syncSmartLists) syncSmartLists()
     return settingsForRenderer(next)
   })
 
@@ -2324,6 +2370,23 @@ function registerIpc(): void {
     },
   } satisfies DjMainTable
   registerDjIpc(djTable)
+  smartSync = createSmartSync({
+    store: smartListStore,
+    index: tagIndex,
+    table: djTable,
+    enabled: () => {
+      const settings = getSettings()
+      return DJ_PROGRAMS.filter((program) => settings[DJ_REACH_SETTINGS[program].sync])
+    },
+    separators: () => {
+      const settings = getSettings()
+      return { grouping: settings.groupingSeparator, genre: settings.genreSeparator }
+    },
+    createdIdOf: (program, opId) => createdIdInQueue(programQueues[program].queue, opId),
+    dropQueued: (program, opId) => programQueues[program].queue.drop(opId),
+    changed: () => broadcast('smartLists:changed', null),
+  })
+  registerSmartListIpc({ store: smartListStore, sync: smartSync })
   const embeddings = registerEmbeddingIpc({ broadcast, dates: fileSignatures })
   flushEmbeddings = embeddings.flush
   embeddingsPending = embeddings.pending
@@ -2572,6 +2635,7 @@ function registerIpc(): void {
         await verifyRegistry
           .afterFlush(outcome, upTo)
           .catch((err) => log.warn(`verification after the batch failed: ${String(err)}`))
+        syncSmartLists()
       }
       return outcome.rekordbox !== 'later'
     })
@@ -2610,7 +2674,7 @@ function registerIpc(): void {
         state: traktorCueQueue.state,
         applyQuietly: () => applyTraktorCueQueueQuietly(),
       },
-    ),
+    ).finally(() => syncSmartLists()),
   )
 
   // Read only, for the duplicate detail: what each enabled library holds for each copy.
@@ -3007,6 +3071,7 @@ function registerIpc(): void {
             }),
     }).then((result) => {
       followConversion(matchingStore, job, result, existsSync)
+      if (!result.skipped) tagIndex.forget([job.inputPath])
       keepReplacedForReview(
         replacedStore,
         job,
@@ -3457,6 +3522,8 @@ app.whenReady().then(() => {
   // run. Once the window is up and in the background: those temps sit in the user's own
   // folders, and a stale NAS mount there used to hold the launch on a black screen.
   createWindow().once('show', () => {
+    // After the first paint: reading every collection must not hold the window back.
+    setTimeout(() => syncSmartLists(), 0)
     tmpManifest.sweepOrphans().catch((err) => log.warn('tmp manifest sweep failed', String(err)))
     recoverSeratoTemps(seratoRoots())
     transferRunner

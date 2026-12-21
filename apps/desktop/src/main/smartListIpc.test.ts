@@ -1,0 +1,126 @@
+import { mkdtemp } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { ipcMain } from 'electron'
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
+
+import type { SmartList } from '../shared/smartList'
+import { registerSmartListIpc } from './smartListIpc'
+import { createSmartListStore } from './smartListStore'
+
+function handler(channel: string): (...args: unknown[]) => unknown {
+  const call = [...vi.mocked(ipcMain.handle).mock.calls].reverse().find(([n]) => n === channel)
+  if (!call) throw new Error(`${channel} not registered`)
+  return call[1] as (...args: unknown[]) => unknown
+}
+
+// As ipcMain.handle does, a handler that throws answers the renderer with a rejection.
+const invoke = async (channel: string, ...args: unknown[]): Promise<unknown> =>
+  handler(channel)({}, ...args)
+
+const HOUSE: Omit<SmartList, 'id' | 'links'> = {
+  name: 'House',
+  match: 'all',
+  rules: [{ field: 'genre', op: 'has', value: 'House' }],
+}
+
+async function setup() {
+  const dir = await mkdtemp(join(tmpdir(), 'surco-smartipc-'))
+  const store = createSmartListStore(join(dir, 'smart-lists.json'))
+  const sync = {
+    run: vi.fn(async () => {}),
+    remove: vi.fn(async () => {}),
+    previewCounts: vi.fn(async () => ({ rekordbox: 3 })),
+  }
+  registerSmartListIpc({ store, sync })
+  return { store, sync }
+}
+
+describe('registerSmartListIpc', () => {
+  it('rejects a rule whose op does not fit its field, since no program could filter on it', async () => {
+    const { store, sync } = await setup()
+    await expect(
+      invoke('smartLists:save', {
+        ...HOUSE,
+        rules: [{ field: 'grouping', op: 'gt', value: '3' }],
+      }),
+    ).rejects.toThrow()
+    expect(store.all()).toEqual([])
+    expect(sync.run).not.toHaveBeenCalled()
+  })
+
+  it('rejects an empty name, which would make a playlist the DJ cannot find', async () => {
+    const { store } = await setup()
+    await expect(invoke('smartLists:save', { ...HOUSE, name: '  ' })).rejects.toThrow()
+    expect(store.all()).toEqual([])
+  })
+
+  it('rejects a rule with no value, and a between with no upper bound, as incomplete', async () => {
+    const { store, sync } = await setup()
+    await expect(
+      invoke('smartLists:save', { ...HOUSE, rules: [{ field: 'genre', op: 'has', value: '' }] }),
+    ).rejects.toThrow()
+    await expect(
+      invoke('smartLists:preview', {
+        match: 'all',
+        rules: [{ field: 'bpm', op: 'between', value: '120' }],
+      }),
+    ).rejects.toThrow()
+    expect(store.all()).toEqual([])
+    expect(sync.previewCounts).not.toHaveBeenCalled()
+  })
+
+  it('saves and starts a sync for that list only, so the other lists are not rewritten', async () => {
+    const { store, sync } = await setup()
+    const saved = (await invoke('smartLists:save', HOUSE)) as { id: string }
+    expect(store.all()).toEqual([{ ...HOUSE, id: saved.id, links: {} }])
+    expect(sync.run).toHaveBeenCalledWith([saved.id])
+    expect(await invoke('smartLists:list')).toEqual(store.all())
+  })
+
+  it('keeps the links of a list saved again, so its playlists are updated and not duplicated', async () => {
+    const { store } = await setup()
+    const first = store.save(HOUSE)
+    store.setLink(first.id, 'rekordbox', { playlistId: '7' })
+    await invoke('smartLists:save', {
+      ...HOUSE,
+      id: first.id,
+      name: 'Deep',
+      links: { rekordbox: { playlistId: 'forged' } },
+    })
+    expect(store.get(first.id)?.name).toBe('Deep')
+    expect(store.get(first.id)?.links).toEqual({ rekordbox: { playlistId: '7' } })
+  })
+
+  it('duplicate copies rules without links, so the copy gets playlists of its own', async () => {
+    const { store, sync } = await setup()
+    const first = store.save(HOUSE)
+    store.setLink(first.id, 'rekordbox', { playlistId: '7' })
+    const copy = (await invoke('smartLists:duplicate', first.id)) as { id: string }
+    expect(copy.id).not.toBe(first.id)
+    expect(store.get(copy.id)).toEqual({ ...HOUSE, id: copy.id, links: {} })
+    expect(sync.run).toHaveBeenCalledWith([copy.id])
+  })
+
+  it('removes the list and deletes its playlists through the sync, links included', async () => {
+    const { store, sync } = await setup()
+    const first = store.save(HOUSE)
+    store.setLink(first.id, 'rekordbox', { playlistId: '7' })
+    await invoke('smartLists:remove', first.id)
+    expect(store.all()).toEqual([])
+    expect(sync.remove).toHaveBeenCalledWith({
+      ...HOUSE,
+      id: first.id,
+      links: { rekordbox: { playlistId: '7' } },
+    })
+  })
+
+  it('previews the counts per program for valid rules', async () => {
+    const { sync } = await setup()
+    const rules = { match: 'any', rules: HOUSE.rules }
+    expect(await invoke('smartLists:preview', rules)).toEqual({ rekordbox: 3 })
+    expect(sync.previewCounts).toHaveBeenCalledWith(rules)
+  })
+})

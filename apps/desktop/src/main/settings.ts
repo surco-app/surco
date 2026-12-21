@@ -857,6 +857,18 @@ const QUEUE_LIBRARY_PATHS = [
   ['traktor', 'traktorNmlPath'],
 ] as const satisfies readonly (readonly [string, keyof Settings])[]
 
+// Where the smart lists are written and which tracks each holds.
+const SMART_LIST_SETTINGS = [
+  'syncRekordbox',
+  'syncTraktor',
+  'syncEngineDj',
+  'syncSerato',
+  'syncVirtualdj',
+  'groupingSeparator',
+  'genreSeparator',
+  'visibleFields',
+] as const satisfies readonly (keyof Settings)[]
+
 // Rebinding a shortcut changes the menu accelerators, and pinning a language changes every
 // menu label, so both need the menu rebuilt from the freshly saved settings.
 export function settingsPatchEffects(patch: Partial<Settings>) {
@@ -867,5 +879,6 @@ export function settingsPatchEffects(patch: Partial<Settings>) {
       ([program]) => program,
     ),
     clearAutoMarkPending: patch.cueAutoMarkNew === false,
+    syncSmartLists: SMART_LIST_SETTINGS.some((key) => patch[key] !== undefined),
   }
 }
