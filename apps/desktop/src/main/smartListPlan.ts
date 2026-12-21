@@ -1,6 +1,11 @@
 import type { DjProgram } from '../shared/djProgram'
 import { matchesSmartList, type SmartList, type SmartSeparators } from '../shared/smartList'
-import type { RekordboxPlaylistEdit, SourceNode, SourcePlaylistEntry } from '../shared/types'
+import type {
+  PlaylistTrackRef,
+  RekordboxPlaylistEdit,
+  SourceNode,
+  SourcePlaylistEntry,
+} from '../shared/types'
 import type { IndexedTags } from './tagIndex'
 
 export interface PlanInput {
@@ -9,6 +14,12 @@ export interface PlanInput {
   tree: SourceNode[]
   entries: SourcePlaylistEntry[] | null
   collection: string[]
+  // Named by its id, a track needs no lookup by path, which on a network drive resolves every
+  // file through its folders in the main process.
+  idOf?(path: string): string | undefined
+  // Two rows of the collection for one file: the program refuses to guess which one a playlist
+  // takes, so asking would only resolve the file on the drive again on every pass.
+  heldTwice?(path: string): boolean
   tagsOf(path: string): IndexedTags
   indexComplete: boolean
   separators: SmartSeparators
@@ -72,12 +83,16 @@ export function planSmartList(input: PlanInput): SmartPlan {
     const tags = tagsOf(path)
     return tags === 'unknown' ? null : matchesSmartList(list, tags, separators)
   }
-  const matches = (path: string): boolean => verdictOf(path) === true
+  const matches = (path: string): boolean => verdictOf(path) === true && !input.heldTwice?.(path)
+  const refOf = (path: string): PlaylistTrackRef => {
+    const contentId = input.idOf?.(path)
+    return contentId === undefined ? { paths: [path] } : { contentId, paths: [path] }
+  }
 
   if (!link) {
     if (!input.indexComplete) return { kind: 'wait' }
     const parentId = createParent(list, program, tree, input.placeInFolder)
-    const tracks = collection.filter(matches).map((path) => ({ paths: [path] }))
+    const tracks = collection.filter(matches).map(refOf)
     return {
       kind: 'edits',
       edits: [{ kind: 'create', parentId, name: list.name, folder: false, tracks }],
@@ -113,7 +128,7 @@ export function planSmartList(input: PlanInput): SmartPlan {
 
   const tracks = collection
     .filter((path) => !presentPaths.has(nfc(path)) && matches(path))
-    .map((path) => ({ paths: [path] }))
+    .map(refOf)
   if (tracks.length > 0) edits.push({ kind: 'add', playlistId: link.playlistId, tracks })
 
   return { kind: 'edits', edits }
