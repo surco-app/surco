@@ -229,12 +229,15 @@ import { nextToPrefetch, prefetchWhenIdle } from '../lib/reviewPrefetch'
 import {
   dispatchRun,
   judgingPointMs,
+  keepRunSaving,
   proposalToJudge,
   type RunKey,
   reviewRunNow,
   runKeyOf,
+  runSavingNow,
   runSummary,
   useReviewRun,
+  useRunSaving,
 } from '../lib/reviewRun'
 import { undoDecision } from '../lib/reviewRunActions'
 import { cueLetter } from '../lib/rowCues'
@@ -1004,6 +1007,7 @@ function Editing({
   const reviewing = maximized && runAt?.contentId === cue.contentId ? runAt : null
   const reviewKey = reviewing && reviewRun ? `${reviewRun.id}|${reviewing.contentId}` : null
   const reviewDecided = reviewing ? reviewRun?.decided[reviewing.contentId] : undefined
+  const runSaving = useRunSaving(reviewKey)
   // While a run lasts the full editor is its screen, also on its way from one track to the next.
   const runOn = maximized && reviewRun !== null
   const runEnd = runOn && reviewRun !== null && reviewRun.at >= reviewRun.queue.length
@@ -2532,7 +2536,7 @@ function Editing({
   const unsavedShown = said?.kind === 'adjusted' && unsavedSays !== null
   // The save of the grid a press adjusted is part of the press: until it comes back the button
   // is at work as its slot is, and a second press would judge the grid it has just laid.
-  const fitSaving = saving && said?.kind === 'adjusted'
+  const fitSaving = (saving && said?.kind === 'adjusted') || runSaving
   const unsavedBefore = useRef(unsavedShown)
   useEffect(() => {
     if (unsavedShown && !unsavedBefore.current) setPressesAnswered((n) => n + 1)
@@ -2905,18 +2909,28 @@ function Editing({
     const { was, cues: wasCues, beats } = reviewHere
     const contentId = reviewing.contentId
     const before = { grid: was, beats, moveMs: gridMoveMs(was, next, read.durationMs) }
-    finishGridJump()
-    if (!sameGrid(state.grid, next)) flushSync(() => fitGridTo(next))
-    setAutoSaid({ contentId, grid: next, result: verdict, before })
-    const saved = await saveFitted(next, verdict, latest.current, { grid: was, cues: wasCues })
-    // From here and not from the editor's state: a save through the program's queue mounts the
-    // editor anew before it answers.
-    if (saved && !saved.refused)
-      dispatchRun({ type: 'decided', step: { contentId, kind: 'accepted', before: saved.before } })
+    const savingKey = reviewKey as string
+    keepRunSaving(savingKey, true)
+    try {
+      finishGridJump()
+      if (!sameGrid(state.grid, next)) flushSync(() => fitGridTo(next))
+      setAutoSaid({ contentId, grid: next, result: verdict, before })
+      const saved = await saveFitted(next, verdict, latest.current, { grid: was, cues: wasCues })
+      // From here and not from the editor's state: a save through the program's queue mounts
+      // the editor anew before it answers.
+      if (saved && !saved.refused)
+        dispatchRun({
+          type: 'decided',
+          step: { contentId, kind: 'accepted', before: saved.before },
+        })
+    } finally {
+      keepRunSaving(savingKey, false)
+    }
   }
   // An Accept still saving is the track's decision already.
   const leaveReviewed = async () => {
-    if (!reviewing || reviewDecided !== undefined || savingRef.current) return
+    if (!reviewing || reviewDecided !== undefined || savingRef.current || runSavingNow(reviewKey))
+      return
     const { contentId, entry } = reviewing
     try {
       await reviewGrid(queryClient, entry, read.gridFingerprint)
@@ -4119,7 +4133,8 @@ function Editing({
               // While the run waits to move on, both keep the look they had when pressed; a
               // second press does nothing, as the track is already decided.
               canLeave={
-                reviewing !== null && (reviewDecided === undefined ? !saving : reviewRun.advancing)
+                reviewing !== null &&
+                (reviewDecided === undefined ? !saving && !runSaving : reviewRun.advancing)
               }
               accept={
                 reviewing === null
@@ -4128,7 +4143,7 @@ function Editing({
                     ? reviewRun.advancing && (reviewDecided === 'accepted' || hadProposal)
                       ? 'on'
                       : 'off'
-                    : reviewMeasuring || saving
+                    : reviewMeasuring || saving || runSaving
                       ? 'busy'
                       : reviewAcceptable
                         ? 'on'

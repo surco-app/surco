@@ -197,6 +197,28 @@ export function endReviewRun(): void {
 
 export const reviewRunNow = (): ReviewRun | null => current
 
+// The Accepts saving, by run and track: the save mounts the editor anew before it answers, and
+// the editor mounted anew still shows it saving, with no state of its own in between.
+let saving: ReadonlySet<string> = new Set()
+
+export function keepRunSaving(key: string, on: boolean): void {
+  if (saving.has(key) === on) return
+  saving = on ? new Set([...saving, key]) : new Set([...saving].filter((k) => k !== key))
+  for (const listener of listeners) listener()
+}
+
+export const runSavingNow = (key: string | null): boolean => key !== null && saving.has(key)
+
+export function useRunSaving(key: string | null): boolean {
+  return useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    () => runSavingNow(key),
+  )
+}
+
 export function useReviewRun(): ReviewRun | null {
   return useSyncExternalStore((listener) => {
     listeners.add(listener)

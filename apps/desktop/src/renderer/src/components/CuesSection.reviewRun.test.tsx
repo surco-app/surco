@@ -483,6 +483,45 @@ describe('a track under a quick review', () => {
     )
   })
 
+  // The slot went measuring, adjusted, on, measuring and squared in 200 ms as the save went
+  // through the program's queue and the editor mounted anew: it is saving, then what came of it.
+  it('tells an Accept as saving and then squared, with nothing in between', async () => {
+    arrive(item('101', { kind: 'split' }, PROPOSAL), {
+      more: [item('102', { kind: 'split' })],
+      save: (client) => async (reqs) => {
+        const r = reqs[0]
+        const now = savedRead({ ...READ, contentId: r.contentId }, r)
+        client.setQueryData(trackCuesQuery(r.contentId).queryKey, now)
+        vi.mocked(window.api.cues.trackCues).mockImplementation(async () => now)
+        await new Promise((resolve) => setTimeout(resolve, 20))
+        return { skipped: [] }
+      },
+    })
+    await maximize()
+    await enabled('review-run-accept')
+    const kinds: string[] = []
+    const accepts: string[] = []
+    const seen = () => {
+      const kind = screen.queryByTestId('cues-grid-auto-slot')?.getAttribute('data-kind')
+      if (kind && kinds.at(-1) !== kind) kinds.push(kind)
+      const accept = screen.queryByTestId('review-run-accept')
+      const state = accept?.getAttribute('aria-busy')
+        ? 'busy'
+        : accept?.hasAttribute('disabled')
+          ? 'off'
+          : 'on'
+      if (accept && accepts.at(-1) !== state) accepts.push(state)
+    }
+    const watch = new MutationObserver(seen)
+    watch.observe(document.body, { subtree: true, childList: true, attributes: true })
+    key('a')
+    await waitFor(() => expect(reviewRunNow()?.decided['101']).toBe('accepted'))
+    await new Promise((r) => setTimeout(r, 50))
+    watch.disconnect()
+    expect(kinds).toEqual(['measuring', 'squared'])
+    expect(accepts).toEqual(['busy', 'on'])
+  })
+
   // Review Focus 1
   it('records the Accept even when the save mounts the editor anew before it answers', async () => {
     arrive(item('101', { kind: 'split' }, PROPOSAL), {
