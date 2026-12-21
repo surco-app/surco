@@ -7,6 +7,7 @@ import type { ContentFacts } from './rekordboxContentAdd'
 import {
   appliedPart,
   createRekordboxQueue,
+  DISCARDS_KEPT,
   type QueueApply,
   type QueueDeps,
   type QueueStore,
@@ -1801,6 +1802,17 @@ describe('cues in the queue', () => {
     q.enqueue([{ ...rename, id: 'e2' }])
     q.discardCurrent()
     expect(q.peekOutcome('e2')?.applied).toBe(false)
+  })
+
+  // Discards are remembered for the whole session: without a bound, every cancelled transfer of
+  // thousands of tracks would stay in memory until Surco quits.
+  it('remembers only the latest discarded edits', () => {
+    const q = createRekordboxQueue(deps())
+    q.enqueue(Array.from({ length: DISCARDS_KEPT + 1 }, (_, i) => ({ ...rename, id: `e${i}` })))
+    q.discard()
+    expect(q.peekOutcome('e0')).toBeUndefined()
+    expect(q.peekOutcome('e1')?.applied).toBe(false)
+    expect(q.peekOutcome(`e${DISCARDS_KEPT}`)?.applied).toBe(false)
   })
 
   // Whoever awaited an edit that was then discarded keeps hearing what it always heard.

@@ -327,6 +327,8 @@ export function withoutOp(result: Applied, id: string): Applied {
   }
 }
 
+export const DISCARDS_KEPT = 1000
+
 export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>(
   deps: QueueDeps<R>,
 ): RekordboxQueue<R> {
@@ -356,8 +358,15 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
   let olderEditOutcomes = new Map<string, OpOutcome>()
   // A discarded edit is known never to be written: without this, whoever peeks for it (a smart
   // list's queued create) could not tell it from one written before a restart. Kept apart from
-  // the outcomes so what outcomeOf answers is unchanged, and never rotated since discards are rare.
+  // the outcomes so what outcomeOf answers is unchanged. A smart list forgets a discarded create
+  // as the discard is heard (forgetDiscarded), so only the latest need remembering.
   const discardedEdits = new Set<string>()
+  const discarded = (id: string): void => {
+    discardedEdits.add(id)
+    if (discardedEdits.size <= DISCARDS_KEPT) return
+    const oldest = discardedEdits.values().next().value
+    if (oldest !== undefined) discardedEdits.delete(oldest)
+  }
 
   // The collection in use, or the one the settings name while its drive is unplugged. A
   // queue made while no collection was known belongs to whichever is found.
@@ -400,7 +409,7 @@ export function createRekordboxQueue<R extends QueuedRepoint = RekordboxRepoint>
   const clear = (gone: CollectionQueue<R>[]): void => {
     const dropped = gone.flatMap((q) => q.repoints)
     const droppedOps = gone.flatMap((q) => q.ops)
-    for (const op of droppedOps) if (op.kind === 'edit') discardedEdits.add(op.id)
+    for (const op of droppedOps) if (op.kind === 'edit') discarded(op.id)
     for (const q of gone) {
       if (q.ops.length > 0) opsChanged(q)
       q.repoints = []
