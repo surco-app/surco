@@ -1505,6 +1505,7 @@
     "cues": {
       "title": "Markier den Drop. Die übrigen Cues setzen sich selbst.",
       "lede": "Klick dorthin, wo der Track droppt, oder lass Auto-Markieren die Stelle finden. Dein Ablauf setzt die übrigen Cues in jedem Track gleich, und Surco speichert sie in rekordbox, Engine DJ, Traktor, Serato oder VirtualDJ.",
+      "moreWays": "Sieh dir andere Markierweisen an →",
       "unsaved": "Nicht gespeichert",
       "flow": "Ablauf",
       "flowName": "Subidón",

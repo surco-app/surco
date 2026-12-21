@@ -1503,6 +1503,7 @@
     "cues": {
       "title": "Marque o drop. O resto dos cues se posiciona sozinho.",
       "lede": "Clique onde a faixa explode ou deixe o Marcar automático encontrar. Seu fluxo posiciona os outros cues do mesmo jeito em cada faixa e o Surco os salva no rekordbox, Engine DJ, Traktor, Serato ou VirtualDJ.",
+      "moreWays": "Veja outros jeitos de marcar →",
       "unsaved": "Não salvo",
       "flow": "Fluxo",
       "flowName": "Subidón",

@@ -1503,6 +1503,7 @@
     "cues": {
       "title": "Marca el drop. La resta de cues es posen sols.",
       "lede": "Fes clic on esclata la pista, o deixa que «Marcar automàticament» el trobi. El teu flux col·loca els altres cues igual a cada pista i Surco els desa a rekordbox, Engine DJ, Traktor, Serato o VirtualDJ.",
+      "moreWays": "Mira altres maneres de marcar →",
       "unsaved": "Sense desar",
       "flow": "Flux",
       "flowName": "Pujada",
