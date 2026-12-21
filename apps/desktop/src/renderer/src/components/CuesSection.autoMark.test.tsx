@@ -934,9 +934,8 @@ describe('Auto marcar', () => {
     expect(placed).toEqual(after)
   })
 
-  // The detector hands its proposals in no set order: by score, or from the last bar back with
-  // some tastes. Which point each cue lands on and which letter it gets come from time alone,
-  // in the ghosts, in Accept and in a press of Auto mark.
+  // The proposals do not arrive in a fixed order. Which point each cue lands on and which letter
+  // it gets come from time alone, in the ghosts, in Accept and in a press of Auto mark.
   it('places the same cues with the same letters whatever order the proposals come in', async () => {
     const marks = (prefix: string) =>
       screen
