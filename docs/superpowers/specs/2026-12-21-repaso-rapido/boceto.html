@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Surco · Repaso rápido · boceto</title>
+<style>
+:root{
+  --ink:#16161e;--panel:#1a1b26;--panel-2:#292e42;--hover:#292e42;--field:#14141b;
+  --line:rgba(192,202,245,.09);--line-strong:rgba(192,202,245,.16);--input-border:#737aa2;
+  --accent:#7aa2f7;--accent-hover:#96b2f6;--accent-soft:#283457;--row-selected:#394b70;
+  --fg:#c0caf5;--muted:#a9b1d6;--dim:#9aa5ce;--faint:#8e96bc;
+  --good:#9ece6a;--warn:#e0af68;--danger:#f7768e;--on-accent:#16161e;--call:#e62828;
+  --fast:120ms;--state:200ms;--panel-d:240ms;--ease:cubic-bezier(.2,0,0,1);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--ink);color:var(--fg);font:13px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,sans-serif;letter-spacing:-.01em;-webkit-font-smoothing:antialiased}
+.num{font-variant-numeric:tabular-nums}
+.wrap{width:min(1232px,calc(100% - 48px));margin:0 auto}
+header.top{padding:28px 0 14px}
+h1{font-size:20px;font-weight:500;margin:0 0 6px;letter-spacing:-.015em}
+.lead{font-size:14px;color:var(--muted);max-width:820px;margin:0}
+.tabs{position:sticky;top:0;z-index:30;background:var(--ink);padding:8px 0}
+.tabs .wrap{display:flex;gap:4px;flex-wrap:wrap}
+.tab{appearance:none;border:0;background:transparent;color:var(--dim);font:inherit;font-size:13px;height:28px;padding:0 12px;border-radius:6px;cursor:pointer;transition:background-color var(--fast) var(--ease),color var(--fast) var(--ease)}
+.tab:hover{background:var(--hover);color:var(--fg)}
+.tab[aria-selected=true]{background:var(--panel-2);color:var(--fg)}
+section.sec{display:none;padding-bottom:64px}
+section.sec.on{display:block}
+h2{font-size:16px;font-weight:500;margin:18px 0 4px}
+h3{font-size:14px;font-weight:500;margin:26px 0 10px;display:flex;align-items:center;gap:8px}
+.sub{color:var(--faint);font-size:12px;margin:0 0 14px;max-width:860px}
+.tag{font-size:11px;letter-spacing:.01em;color:var(--faint);border-radius:4px;padding:1px 6px;background:var(--panel-2)}
+.cap{font-size:12px;color:var(--faint);margin-top:8px;max-width:900px}
+.cap b{font-weight:500;color:var(--muted)}
+.meas{font-size:11px;color:var(--faint);margin-top:4px;letter-spacing:.01em}
+.meas.ok::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--good);margin-right:6px;vertical-align:1px}
+.meas.bad::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--danger);margin-right:6px;vertical-align:1px}
+.cols2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.cols3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+@media (max-width:1100px){.cols3{grid-template-columns:1fr 1fr}}
+.frame{background:var(--panel);border-radius:12px;padding:16px;min-width:0}
+.cell{min-width:0}
+button{font:inherit;color:inherit;cursor:pointer}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.seg{display:inline-flex;gap:2px;align-items:center}
+.seg button{appearance:none;border:0;background:transparent;color:var(--dim);height:24px;padding:0 10px;border-radius:6px;font-size:12px}
+.seg button[aria-pressed=true]{background:var(--panel-2);color:var(--fg)}
+.seg button:hover{color:var(--fg)}
+.toolbar{display:flex;align-items:center;gap:16px;margin:0 0 10px;font-size:12px;color:var(--faint);flex-wrap:wrap}
+.keys{color:var(--faint);font-size:12px}
+
+/* Controles de la app */
+.press{transition:transform var(--fast) var(--ease),background-color var(--fast) var(--ease),color var(--fast) var(--ease),opacity var(--fast) var(--ease)}
+.press:active:not(:disabled){transform:scale(.97)}
+.ib{appearance:none;border:0;background:transparent;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:6px;color:var(--dim);flex-shrink:0;padding:0}
+.ib:hover:not(:disabled){background:var(--hover);color:var(--fg)}
+.ib:disabled{opacity:.4;cursor:default}
+.ib.s32{width:32px;height:32px;border-radius:8px}
+.word{appearance:none;border:0;background:transparent;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-size:12px;font-weight:600;color:var(--muted);border-radius:6px;white-space:nowrap;flex-shrink:0;padding:0 10px}
+.word:hover:not(:disabled){background:var(--hover);color:var(--fg)}
+.word:disabled{opacity:.4;cursor:default}
+.primary{appearance:none;border:0;display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:8px;background:var(--accent);color:var(--on-accent);font-size:12px;font-weight:600;flex-shrink:0;white-space:nowrap;padding:0 12px}
+.primary:hover:not(:disabled){background:var(--accent-hover)}
+.primary:disabled{opacity:.4;cursor:default}
+.action{appearance:none;border:0;background:transparent;color:var(--accent);font-size:12px;font-weight:600;padding:0;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.action:hover{color:var(--accent-hover)}
+kbd{font:inherit;font-size:11px;font-weight:500;letter-spacing:.01em;display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:16px;padding:0 4px;border-radius:4px;background:rgba(192,202,245,.08);color:var(--faint)}
+.primary kbd{background:rgba(22,22,30,.14);color:var(--on-accent)}
+.pill{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;border-radius:999px;padding:2px 8px;font-size:11px;font-weight:600;letter-spacing:.01em;flex-shrink:1;min-width:0;overflow:hidden;line-height:12px}
+.pill.warn{background:color-mix(in srgb,var(--warn) 14%,transparent);color:var(--warn)}
+.pill.good{background:color-mix(in srgb,var(--good) 14%,transparent);color:var(--good)}
+.pill.soft{background:rgba(192,202,245,.08);color:var(--faint)}
+.pill .fig{font-weight:600;color:var(--fg);opacity:.9}
+.field{display:inline-flex;align-items:center;justify-content:center;height:28px;width:72px;border-radius:6px;background:var(--field);box-shadow:inset 0 0 0 1px var(--input-border);font-size:12px;color:var(--fg)}
+.dot{width:6px;height:6px;border-radius:50%;display:inline-block;flex-shrink:0}
+.inv{visibility:hidden}
+
+/* Pantalla de repaso */
+.scr{background:var(--panel);border-radius:12px;padding:0 16px 16px;position:relative;overflow:hidden}
+.qh{display:flex;align-items:center;gap:12px;height:48px}
+.qh .cnt{width:64px;font-size:13px;color:var(--fg);flex-shrink:0}
+.qh .nm{width:84px;font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;flex-shrink:0}
+.qh .sp{flex:1;min-width:8px}
+.qh .acts{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.qprog{height:2px;border-radius:2px;background:var(--line);margin:0 0 14px;position:relative;overflow:hidden}
+.qprog i{position:absolute;left:0;top:0;bottom:0;background:var(--accent);transform-origin:left;width:100%}
+.qprog i.next{opacity:.6}
+.qprog i.go{animation:grow var(--adv,600ms) linear forwards}
+@keyframes grow{from{transform:scaleX(var(--from))}to{transform:scaleX(var(--to))}}
+.undo{display:inline-flex;align-items:center;gap:6px;width:124px;justify-content:flex-end;flex-shrink:0}
+.content{height:352px;position:relative}
+.content.enter-next{animation:enterN 160ms var(--ease)}
+.content.enter-prev{animation:enterP 160ms var(--ease)}
+@keyframes enterN{from{opacity:.0;transform:translateX(16px)}to{opacity:1;transform:none}}
+@keyframes enterP{from{opacity:.0;transform:translateX(-16px)}to{opacity:1;transform:none}}
+.etop{display:flex;align-items:center;gap:12px;height:32px;font-size:13px}
+.etop .flow{display:inline-flex;align-items:center;gap:8px;width:220px;color:var(--faint)}
+.etop .flow b{color:var(--fg);font-weight:600}
+.etop .flow .ch{margin-left:auto;color:var(--dim);display:inline-flex}
+.etop .am{color:var(--accent);font-weight:600;display:inline-flex;align-items:center;gap:6px}
+.etop .time{font-size:16px;color:var(--fg);font-weight:500}
+.etop .zoom{display:inline-flex;align-items:center;gap:8px;color:var(--muted)}
+.etop .vr{width:1px;height:20px;background:var(--line-strong)}
+.ov{margin-top:12px;height:40px;position:relative;border-radius:6px;overflow:hidden;background:var(--panel)}
+.ov svg,.dw svg{display:block}
+.strip{height:16px;margin-top:2px;position:relative}
+.strip span{position:absolute;top:0;height:16px;border-radius:3px;font-size:10px;line-height:16px;padding-left:4px;color:var(--muted);overflow:hidden;white-space:nowrap}
+.grow{display:flex;align-items:center;gap:8px;height:32px;margin-top:12px}
+.slot{display:inline-flex;align-items:center;gap:6px;width:176px;height:28px;font-size:12px;white-space:nowrap;overflow:hidden;flex-shrink:0}
+.tg{appearance:none;border:0;background:transparent;width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;padding:0;border-radius:6px;color:var(--faint)}
+.tg:hover{color:var(--fg)}
+.tg.on{color:var(--accent)}
+.dw{margin-top:8px;height:200px;position:relative}
+.corner{position:absolute;right:4px;bottom:4px;border-radius:6px;background:var(--panel);padding:2px 6px;font-size:11px;font-weight:600;color:var(--accent);letter-spacing:.01em}
+.fadeout{animation:fadeout 200ms var(--ease) forwards}
+@keyframes fadeout{to{opacity:0}}
+.bar1{height:64px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;margin-top:12px}
+.bar1 .mid{display:flex;align-items:center;gap:12px}
+.bar1 .right{display:flex;justify-content:flex-end}
+.btn-t{width:132px;height:36px}
+.btn-h{width:108px;height:28px}
+.end{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
+.end .big{font-size:16px;color:var(--fg)}
+.end .big .z{color:var(--faint)}
+.live:focus{outline:none}
+.flash{animation:flash 240ms var(--ease)}
+@keyframes flash{from{background:var(--panel-2)}to{background:transparent}}
+
+/* Miniaturas */
+.thumb{position:relative;overflow:hidden;border-radius:12px}
+.thumb>.in{transform-origin:0 0;position:absolute;left:0;top:0;width:1184px}
+
+/* Lista Para revisar */
+.app{display:grid;grid-template-columns:184px 1fr;background:var(--panel);border-radius:12px;overflow:hidden;height:356px}
+.side{background:var(--ink);padding:12px 8px;font-size:13px;color:var(--muted)}
+.side .g{font-size:11px;color:var(--faint);padding:8px 8px 4px;letter-spacing:.01em}
+.side .it{display:flex;align-items:center;gap:8px;height:28px;padding:0 8px;border-radius:6px}
+.side .it .c{margin-left:auto;font-size:11px;color:var(--faint)}
+.side .it.sel{background:var(--row-selected);color:var(--fg)}
+.side .it.sel .c{color:var(--fg)}
+.list{padding:12px 16px}
+.list .lh{display:flex;align-items:center;gap:12px;height:32px}
+.list .lh .t{font-size:16px;color:var(--fg)}
+.list .r{display:flex;align-items:center;gap:12px;height:32px;padding:0 8px;border-radius:6px;font-size:13px}
+.list .r+.r{box-shadow:0 -1px 0 var(--line)}
+.list .r .a{color:var(--faint);width:120px}
+.list .r .sp{flex:1}
+
+/* Bloque del lote */
+.bb{width:340px;font-size:12px;flex-shrink:0}
+.bb .ttl{display:flex;align-items:center;height:20px;font-size:13px;color:var(--muted)}
+.bb .prog{height:2px;border-radius:2px;background:var(--line);margin:8px 0 4px;overflow:hidden}
+.bb .prog i{display:block;height:100%;background:var(--accent);transform-origin:left}
+.bb .ptxt{height:18px;color:var(--dim);white-space:nowrap;overflow:hidden}
+.bb .grp{font-size:11px;color:var(--faint);margin:10px 0 2px;letter-spacing:.01em;height:16px}
+.bb .r{display:flex;align-items:center;gap:10px;height:28px;color:var(--muted)}
+.bb .r+.r{box-shadow:0 -1px 0 var(--line)}
+.bb .r .mk{width:12px;display:inline-flex;justify-content:center;flex-shrink:0}
+.bb .r .lb{flex:1;min-width:0;overflow:hidden;white-space:nowrap}
+.bb .r .c{width:3ch;text-align:right;color:var(--fg)}
+.bb .r .tail{width:52px;display:flex;justify-content:flex-end;flex-shrink:0}
+.bb .r.zero{color:var(--faint)}
+.bb .r.zero .c{color:var(--faint);opacity:.6}
+.bb .r.zero .mk{opacity:.4}
+.bb .foot{display:flex;align-items:center;gap:12px;margin-top:12px;height:32px}
+.bb .foot .primary{width:200px;height:30px;justify-content:flex-start}
+.bb .foot .primary .pn{margin-left:auto;min-width:3ch;text-align:right}
+.bb .ln{display:flex;align-items:center;gap:8px;height:24px;margin-top:4px;color:var(--dim);white-space:nowrap}
+.bb2{width:280px;font-size:11px}
+.bb2 .ttl{font-size:12px;color:var(--muted);height:18px;display:flex;align-items:center;gap:8px}
+.bb2 .r{display:flex;align-items:center;gap:8px;height:24px;color:var(--muted)}
+.bb2 .r+.r{box-shadow:0 -1px 0 var(--line)}
+.bb2 .r .lb{flex:1}
+.bb2 .r .c{color:var(--fg)}
+.bb2 .b{margin-top:8px;display:flex;gap:8px;align-items:center}
+.bb2 .b .primary{height:26px;font-size:11px;padding:0 10px}
+.bb2 .gap{height:14px}
+.bb2 .ln{height:22px;display:flex;align-items:center;gap:6px;color:var(--dim)}
+.alt{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start}
+.alt .frame{padding:12px}
+
+@media (prefers-reduced-motion:reduce){
+  .content.enter-next,.content.enter-prev{animation:fadeonly 120ms linear}
+  .press:active:not(:disabled){transform:none}
+  .qprog i.go{animation:none;transform:scaleX(var(--to))}
+}
+@keyframes fadeonly{from{opacity:.4}to{opacity:1}}
+</style>
+</head>
+<body>
+<header class="top wrap">
+  <h1>Repaso rápido, boceto</h1>
+  <p class="lead">Una cola con las pistas que el lote dejó en Para revisar. Cada una se abre ya con la rejilla de antes (tenue y discontinua) y la que propone Surco (normal). Una tecla la cuadra y guarda, otra la deja como está, y pasas a la siguiente. En las pestañas 2 y 4 las teclas funcionan de verdad sobre una cola de 5 pistas.</p>
+</header>
+
+<nav class="tabs" aria-label="Secciones">
+  <div class="wrap" role="tablist">
+    <button class="tab" role="tab" data-tab="entrar" aria-selected="true">1 · Entrar</button>
+    <button class="tab" role="tab" data-tab="repasar" aria-selected="false">2 · Repasar una pista</button>
+    <button class="tab" role="tab" data-tab="motivos" aria-selected="false">3 · Cada motivo</button>
+    <button class="tab" role="tab" data-tab="despues" aria-selected="false">4 · Después de decidir</button>
+    <button class="tab" role="tab" data-tab="oir" aria-selected="false">5 · Oír los golpes</button>
+    <button class="tab" role="tab" data-tab="lote" aria-selected="false">6 · Varias pistas, un bloque</button>
+  </div>
+</nav>
+
+<main class="wrap">
+
+<section class="sec on" id="entrar" role="tabpanel">
+  <h2>Entrar</h2>
+  <p class="sub">La misma palabra, «Repasar», en los dos sitios donde ya ves las apartadas. Abre el editor de cues a pantalla completa en la primera de la cola.</p>
+  <div class="cols2">
+    <div class="cell">
+      <div class="frame" id="in-block"></div>
+      <div class="cap"><b>Desde el bloque del lote.</b> Al terminar, la línea de las apartadas cambia «Verlas» por «Repasar». Las 11 de la cola son estas 11.</div>
+    </div>
+    <div class="cell">
+      <div id="in-list"></div>
+      <div class="cap"><b>Desde Para revisar.</b> «Repasar» va una vez, junto al título, no en cada fila. Coge solo las 11 apartadas (ámbar). Las cuadradas por el lote, las sustituidas y las marcadas se quedan en la lista como hoy.</div>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="repasar" role="tabpanel">
+  <h2>Repasar una pista</h2>
+  <p class="sub">Elige dónde van las acciones. Prueba con el teclado, A cuadra y guarda, D la deja, → y ← cambian de pista, ⌘Z deshace la última. Espacio suena como hoy en el editor.</p>
+  <div class="toolbar">
+    <div class="seg" role="group" aria-label="Variante de acciones">
+      <button class="press" data-var="v1" aria-pressed="true">V1 · Abajo</button>
+      <button class="press" data-var="v2" aria-pressed="false">V2 · En la cabecera</button>
+    </div>
+    <span class="keys">Cola de ejemplo de 5 pistas · sin avance solo</span>
+    <button class="action" id="rp-reset">Empezar de nuevo</button>
+  </div>
+  <div id="rp-live" class="live" tabindex="0" aria-label="Repaso de ejemplo, usa el teclado"></div>
+  <div class="meas num" id="rp-meas"></div>
+  <div class="cap" id="rp-cap"></div>
+</section>
+
+<section class="sec" id="motivos" role="tabpanel">
+  <h2>Cada motivo</h2>
+  <p class="sub">La misma pantalla en cuatro pistas. Cambia la pastilla y lo dibujado, nada cambia de sitio ni de tamaño. Variante V1.</p>
+  <div class="cols2" id="mot-grid"></div>
+  <div class="meas num" id="mot-meas"></div>
+</section>
+
+<section class="sec" id="despues" role="tabpanel">
+  <h2>Después de decidir</h2>
+  <p class="sub">Al aceptar, el hueco dice «Cuadrada» y aparece Deshacer. La diferencia está en quién pasa a la siguiente.</p>
+  <div class="cols2" id="aft-grid"></div>
+  <h3>Pruébalo</h3>
+  <div class="toolbar">
+    <div class="seg" role="group" aria-label="Avance">
+      <button class="press" data-adv="a" aria-pressed="true">(a) Avanza sola</button>
+      <button class="press" data-adv="b" aria-pressed="false">(b) Se queda</button>
+    </div>
+    <div class="seg" role="group" aria-label="Variante de acciones">
+      <button class="press" data-var4="v1" aria-pressed="true">V1</button>
+      <button class="press" data-var4="v2" aria-pressed="false">V2</button>
+    </div>
+    <span class="keys">A, D, → , ← y ⌘Z</span>
+    <button class="action" id="af-reset">Empezar de nuevo</button>
+  </div>
+  <div id="af-live" class="live" tabindex="0" aria-label="Repaso de ejemplo con avance, usa el teclado"></div>
+  <div class="meas num" id="af-meas"></div>
+  <h3>Final de la cola</h3>
+  <div id="af-end"></div>
+  <div class="cap"><b>Final.</b> El recuento ocupa el sitio de la onda, con la misma altura. ← vuelve a la última y ⌘Z sigue deshaciendo. Salir (Esc) te deja en Para revisar.</div>
+</section>
+
+<section class="sec" id="oir" role="tabpanel">
+  <h2>Oír los golpes</h2>
+  <p class="sub">Opcional y lo más caro. Dos iconos sueltos a la derecha de la fila de la rejilla, sin caja, con el estado por color. Púlsalos en el dibujo.</p>
+  <div id="oir-a"></div>
+  <div class="cap"><b>En reposo.</b> Clic apagado (gris). Oyes y ves la propuesta, el icono de las dos rejillas en azul.</div>
+  <div style="height:16px"></div>
+  <div id="oir-b"></div>
+  <div class="cap"><b>Sonando, con clic y oyendo la de antes.</b> El clic cae sobre cada golpe de la rejilla que oyes (K). Tab alterna antes y después, y la que oyes pasa a dibujarse entera. Es la parte más cara de hacer, y un clic que llegue unos milisegundos tarde (Bluetooth, NAS) engañaría justo en lo que estás juzgando.</div>
+</section>
+
+<section class="sec" id="lote" role="tabpanel">
+  <h2>Varias pistas, un bloque</h2>
+  <p class="sub">El bloque único del 17/12 con los nombres de fila de hoy. Todas las filas siempre, las que están a cero atenuadas, y mide lo mismo trabajando y al terminar.</p>
+  <div class="cols3" id="bb-gal"></div>
+  <div class="meas num" id="bb-meas"></div>
+  <h3><span class="tag">Como está en la rama de selección múltiple</span></h3>
+  <div class="alt" id="alt-gal"></div>
+  <div class="meas num" id="alt-meas"></div>
+  <div class="cap">Dos bloques, «Rejilla» y «Marcas», con dos botones con caja. Las filas entran y salen según la cifra, así que los bloques crecen y encogen entre momentos.</div>
+</section>
+
+</main>
+
+<script>
+(function(){
+const C={accent:'#7aa2f7',good:'#9ece6a',warn:'#e0af68',danger:'#f7768e',faint:'#8e96bc',fg:'#c0caf5',muted:'#a9b1d6',dim:'#9aa5ce',call:'#e62828',panel:'#1a1b26',panel2:'#292e42'};
+const CUE={A:'#3ceb50',B:'#ffa000'};
+const $=s=>document.querySelector(s);
+const REDUCED=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function ic(name,color='currentColor',size=12){
+  const s=`width="${size}" height="${size}" viewBox="0 0 12 12" fill="none" stroke="${color}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"`;
+  switch(name){
+    case 'grid':return `<svg ${s}><path d="M3 2v8M6 2v8M9 2v8"/></svg>`;
+    case 'check':return `<svg ${s}><path d="M2.5 6.4l2.4 2.4 4.6-5"/></svg>`;
+    case 'neq':return `<svg ${s}><path d="M2.5 4.6h7M2.5 7.6h7M8 2l-4 8"/></svg>`;
+    case 'cue':return `<svg ${s}><path d="M1.8 6h7.4M7 3.6L9.4 6 7 8.4"/></svg>`;
+    case 'ring':return `<svg ${s}><circle cx="6" cy="6" r="3.4"/></svg>`;
+    case 'other':return `<svg ${s}><path d="M1 4.5q1.25-2.5 2.5 0t2.5 0 2.5 0 2.5 0"/><path d="M1 8.5q1.25-2.5 2.5 0t2.5 0 2.5 0 2.5 0" opacity=".55"/></svg>`;
+    case 'dotfill':return `<svg ${s}><circle cx="6" cy="6" r="3" fill="${color}" stroke="none"/></svg>`;
+    case 'x':return `<svg ${s}><path d="M3.2 3.2l5.6 5.6M8.8 3.2L3.2 8.8"/></svg>`;
+    case 'chev':return `<svg ${s}><path d="M3.5 4.8L6 7.2l2.5-2.4"/></svg>`;
+    case 'chevl':return `<svg ${s}><path d="M7.2 3L4.2 6l3 3"/></svg>`;
+    case 'chevr':return `<svg ${s}><path d="M4.8 3l3 3-3 3"/></svg>`;
+    case 'spark':return `<svg width="${size}" height="${size}" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1 9.6 6.4 15 8 9.6 9.6 8 15 6.4 9.6 1 8 6.4 6.4Z" fill="${color}"/></svg>`;
+    case 'sparkline':return `<svg width="${size}" height="${size}" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 9.3 6.7 14.2 8 9.3 9.3 8 14.2 6.7 9.3 1.8 8 6.7 6.7Z" fill="none" stroke="${color}" stroke-width="1.3" stroke-linejoin="round"/></svg>`;
+    case 'minus':return `<svg ${s}><path d="M3 6h6"/></svg>`;
+    case 'sliders':return `<svg ${s}><path d="M3 2v8M9 2v8M6 2v8"/><path d="M1.8 7.5h2.4M7.8 4h2.4M4.8 5.5h2.4"/></svg>`;
+    case 'nudgeL':return `<svg ${s}><path d="M7 3L4 6l3 3"/></svg>`;
+    case 'nudgeR':return `<svg ${s}><path d="M5 3l3 3-3 3"/></svg>`;
+    case 'swap':return `<svg ${s}><path d="M2 4h8M8 2l2 2-2 2M10 8H2M4 6L2 8l2 2"/></svg>`;
+    case 'queue':return `<svg ${s}><path d="M2 3h8M2 6h8M2 9h4"/><path d="M8 7.6l2 1.4-2 1.4z" fill="${color}"/></svg>`;
+    case 'metro':return `<svg width="${size+2}" height="${size+2}" viewBox="0 0 14 14" fill="none" stroke="${color}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 1.8h4l2.6 10.4H2.4z"/><path d="M7 9.6l3.2-6"/></svg>`;
+    case 'abNew':return `<svg width="${size+2}" height="${size+2}" viewBox="0 0 14 14" fill="none" stroke="${color}" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3.5 2v10M7 2v10M10.5 2v10"/></svg>`;
+    case 'abOld':return `<svg width="${size+2}" height="${size+2}" viewBox="0 0 14 14" fill="none" stroke="${color}" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="1.6 1.8" aria-hidden="true"><path d="M3.5 2v10M7 2v10M10.5 2v10"/></svg>`;
+  }
+  return '';
+}
+
+function rng(seed){let s=seed%2147483647;if(s<=0)s+=2147483646;return()=>(s=s*16807%2147483647)/2147483647}
+
+/* ---------- pistas de ejemplo ---------- */
+/* kind: off | tempo | cue | none. Tiempos en ms, golpes del audio en k*T. */
+const T5=[
+ {n:'Pista 1',kind:'off',bpm:128,oldBpm:128,oldOff:47,newOff:2,move:'−45 ms',field:'128,00',fieldNew:'128,00',
+  pill:{tone:'warn',icon:'dotfill',text:'Fuera de los golpes',fig:'47 → 2 ms'},full:'La rejilla va 47 ms fuera de los golpes. Cuadrada iría a 2 ms',cues:[{t:'A',beat:0}],calls:[8],seed:3},
+ {n:'Pista 2',kind:'tempo',bpm:138,oldBpm:146.2,oldOff:0,newOff:0,move:null,field:'146,20',fieldNew:'138,00',
+  pill:{tone:'warn',icon:'neq',text:'Suena a 138, no a 146,2'},full:'Surco oye 138 BPM y rekordbox dice 146,2',cues:[{t:'A',beat:0}],calls:[12],seed:5},
+ {n:'Pista 3',kind:'cue',bpm:126,oldBpm:126,oldOff:50,newOff:2,move:'−48 ms',field:'126,00',fieldNew:'126,00',
+  pill:{tone:'warn',icon:'cue',text:'Un cue se movería 48 ms'},full:'Un cue se movería 48 ms',cues:[{t:'A',beat:4,moves:true},{t:'B',beat:12}],calls:[],seed:7},
+ {n:'Pista 4',kind:'none',bpm:124,oldBpm:124,oldOff:23,newOff:null,move:null,field:'124,00',fieldNew:'124,00',
+  pill:{tone:'warn',icon:'other',text:'rekordbox analizó otro audio'},full:'rekordbox analizó otro audio. Vuelve a analizarla allí',cues:[{t:'A',beat:0}],calls:[8],seed:9},
+ {n:'Pista 5',kind:'off',bpm:124,oldBpm:124,oldOff:-31,newOff:1,move:'+32 ms',field:'124,00',fieldNew:'124,00',
+  pill:{tone:'warn',icon:'dotfill',text:'Fuera de los golpes',fig:'31 → 1 ms'},full:'La rejilla va 31 ms fuera de los golpes. Cuadrada iría a 1 ms',cues:[{t:'A',beat:0}],calls:[4],seed:11},
+];
+const hasProposal=t=>t.kind!=='none';
+
+/* ---------- onda general ---------- */
+function energy(t){
+  if(t<0.5||t>358)return 0.02;
+  if(t<32)return .34; if(t<90)return .56; if(t<105)return .62; if(t<120)return .17;
+  if(t<210)return .92; if(t<240)return .6; if(t<255)return .17; if(t<300)return .94;
+  if(t<345)return .46; return .24;
+}
+const SECTIONS=[[0,32,'Intro','d'],[32,60,'Chorus','c'],[60,90,'Down','d'],[90,105,'Up','u'],[105,120,'Down','d'],[120,210,'Up','u'],[210,240,'Down','d'],[240,255,'Up','u'],[255,345,'Chorus','c'],[345,360,'Outro','d']];
+function overview(W,tr){
+  const H=40,r=rng(tr.seed*13+1);let d='';const step=2;
+  for(let x=1;x<W;x+=step){const t=x/W*360;const a=Math.max(.03,energy(t)*(.7+.3*r()));const hh=a*(H-10)*.95;d+=`M${x} ${(10+(H-10-hh)/2).toFixed(1)}v${hh.toFixed(1)}`;}
+  const X=t=>t/360*W;
+  let s=`<svg width="${W}" height="${H}" aria-hidden="true">`;
+  s+=`<rect x="${X(72)}" y="10" width="${X(8)}" height="${H-10}" fill="${C.fg}" fill-opacity=".08"/>`;
+  s+=`<path d="${d}" stroke="${C.accent}" stroke-opacity=".85" stroke-width="1.4"/>`;
+  s+=`<path d="M${X(72).toFixed(1)} 10V${H}" stroke="${C.fg}" stroke-width="1"/>`;
+  for(const t of [120,255])s+=`<path d="M${X(t)-5} 1h10l-5 7z" fill="${C.call}"/>`;
+  [[64,'A'],[248,'B']].forEach(([t,L])=>{s+=`<rect x="${X(t)-6}" y="0" width="12" height="12" rx="2.5" fill="${CUE[L]}"/><text x="${X(t)}" y="9.2" font-size="9" font-weight="600" text-anchor="middle" font-family="-apple-system,system-ui,sans-serif" fill="#16161e">${L}</text>`;});
+  return s+'</svg>';
+}
+function strip(W){
+  const bg={c:'color-mix(in srgb,#7aa2f7 42%,#1a1b26)',u:'rgba(169,177,214,.2)',d:'rgba(169,177,214,.1)'};
+  return SECTIONS.map(([a,b,l,k])=>`<span style="left:${(a/360*W+1).toFixed(1)}px;width:${((b-a)/360*W-2).toFixed(1)}px;background:${bg[k]};${k==='c'?'color:#c0caf5':''}">${l}</span>`).join('');
+}
+
+/* ---------- onda ampliada con rejilla ---------- */
+/* show: 'review' (antes tenue + propuesta), 'accepted', 'left', 'only-old', 'hear-old' */
+function detail(W,tr,show,opts={}){
+  const H=200,lane=22,wh=H-lane,cy=lane+wh/2;
+  const T=60000/tr.bpm,beats=16,span=beats*T,from=-0.35*T;
+  const X=ms=>(ms-from)/span*W;
+  const r=rng(tr.seed);
+  let d='';
+  for(let x=0.5;x<W;x+=1.5){
+    const ms=from+x/W*span;const k=Math.floor(ms/T);const p=((ms%T)+T)%T/T;
+    let a;
+    const inBreak=k>=8&&k<11;
+    if(tr.kind==='none'){
+      const p2=(((ms-0.37*T)%T)+T)%T/T;
+      a=.16+.55*Math.exp(-p*10)+.45*Math.exp(-p2*12)+.08*r();
+    }else if(inBreak){a=.04+.06*r()+.14*Math.exp(-(((p+.5)%1))*14);}
+    else{a=.13+.8*Math.exp(-p*9)+.16*Math.exp(-Math.abs(p-.5)*30)+.09*r();if(k===11)a*=.55+.45*p;}
+    a=Math.min(1,a);const hh=a*wh*.92;
+    d+=`M${x.toFixed(1)} ${(cy-hh/2).toFixed(1)}v${hh.toFixed(1)}`;
+  }
+  let s=`<svg width="${W}" height="${H}" aria-hidden="true"><path d="${d}" stroke="${C.accent}" stroke-opacity=".85" stroke-width="1.1"/>`;
+  const gridAt=(bpm,off)=>{const Tg=60000/bpm;const out=[];for(let k=-2;k<40;k++){const ms=k*Tg+off;if(ms<from-1||ms>from+span+1)continue;out.push({ms,bar:((k%4)+4)%4===0,k});}return out;};
+  const drawGrid=(g,style,cls='')=>{
+    let o=`<g class="${cls}">`;
+    for(const b of g){const x=X(b.ms).toFixed(1);
+      if(style==='new'){
+        if(b.bar)o+=`<path d="M${x} ${lane}V${H}" stroke="${C.danger}" stroke-opacity=".9" stroke-width="1"/>`;
+        else o+=`<path d="M${x} ${lane}v7M${x} ${H}v-7" stroke="${C.dim}" stroke-opacity=".75" stroke-width="1"/>`;
+      }else{
+        if(b.bar)o+=`<path d="M${x} ${lane}V${H}" stroke="${C.dim}" stroke-opacity=".5" stroke-width="1" stroke-dasharray="3 3"/>`;
+        else o+=`<path d="M${x} ${lane}v7M${x} ${H}v-7" stroke="${C.dim}" stroke-opacity=".5" stroke-width="1" stroke-dasharray="2 2"/>`;
+      }}
+    return o+'</g>';
+  };
+  const oldG=gridAt(tr.oldBpm,tr.oldOff);
+  const newG=hasProposal(tr)?gridAt(tr.bpm,tr.newOff):[];
+  let numsFrom=newG.length?newG:oldG;
+  if(show==='review'){s+=drawGrid(oldG,'old');s+=drawGrid(newG,'new');}
+  else if(show==='accepted'){s+=drawGrid(oldG,'old',opts.fresh?'fadeout':'inv');s+=drawGrid(newG,'new');}
+  else if(show==='left'||show==='only-old'){s+=drawGrid(oldG,'new');numsFrom=oldG;}
+  else if(show==='hear-old'){s+=drawGrid(newG,'old');s+=drawGrid(oldG,'new');numsFrom=oldG;}
+  let bar=33;
+  const markXs=[...tr.calls.map(c=>X(c*T+(show==='accepted'?tr.newOff:tr.oldOff))),...tr.cues.map(c=>X(c.beat*(60000/tr.oldBpm)+tr.oldOff))];
+  for(const b of numsFrom)if(b.bar){const n=bar++;if(markXs.some(m=>Math.abs(X(b.ms)+8-m)<16))continue;s+=`<text x="${(X(b.ms)+3).toFixed(1)}" y="12" font-size="10" fill="${C.fg}" fill-opacity=".45" font-family="-apple-system,system-ui,sans-serif" style="font-variant-numeric:tabular-nums">${n}</text>`;}
+  for(const c of tr.calls){const x=X(c*T+(show==='accepted'?tr.newOff:tr.oldOff));s+=`<path d="M${x-5} 4h10l-5 7z" fill="${C.call}"/>`;}
+  for(const c of tr.cues){
+    const at=c.beat*(60000/tr.oldBpm)+tr.oldOff;
+    const now=(show==='accepted'&&c.moves)?c.beat*T+tr.newOff:at;
+    const chip=(x,L,ghost)=>ghost
+      ?`<rect x="${x-6.25}" y="4.75" width="12.5" height="12.5" rx="2.5" fill="${C.panel2}" stroke="${CUE[L]}" stroke-width="1.5"/><text x="${x}" y="14.2" font-size="9" font-weight="600" text-anchor="middle" font-family="-apple-system,system-ui,sans-serif" fill="${C.fg}">${L}</text>`
+      :`<rect x="${x-7}" y="4" width="14" height="14" rx="3" fill="${CUE[c.t]}"/><text x="${x}" y="14.2" font-size="10" font-weight="600" text-anchor="middle" font-family="-apple-system,system-ui,sans-serif" fill="#16161e">${L}</text>`;
+    s+=`<path d="M${X(now).toFixed(1)} 18V${H}" stroke="${CUE[c.t]}" stroke-opacity=".55" stroke-width="1"/>`;
+    s+=chip(X(now),c.t,false);
+    if(show==='review'&&c.moves)s+=chip(X(c.beat*T+tr.newOff),c.t,true);
+  }
+  s+=`<path d="M${(W*(opts.play??.5)).toFixed(1)} ${lane}V${H}" stroke="${C.fg}" stroke-width="1"/>`;
+  return s+'</svg>';
+}
+
+/* ---------- pantalla de repaso ---------- */
+/* cfg: tr, idx, total, variant, status (open|accepted|left|end), fresh, undo, adv:{from,to}, summary, play, clic, hear, toggles */
+function keyHint(k){return `<kbd>${k}</kbd>`;}
+function screen(cfg,W){
+  const tr=cfg.tr,st=cfg.status,inner=W-32,end=st==='end';
+  const prop=tr&&hasProposal(tr);
+  const decided=st==='accepted'||st==='left';
+  const accDis=end||!prop;
+  const lefDis=end;
+  const p=tr?.pill;
+  const pill=(!end&&p)?`<span class="pill ${p.tone}" title="${tr.full}" aria-label="${tr.full}">${ic(p.icon,'currentColor',10)}<span>${p.text}</span>${p.fig?`<span class="fig num">${p.fig}</span>`:''}</span>`:`<span class="pill soft inv">·</span>`;
+  const undo=`<span class="undo ${cfg.undo?'':'inv'}" data-m="undo"><button class="action press" data-act="undo" ${cfg.undo?'':'tabindex="-1"'}>Deshacer</button>${keyHint('⌘Z')}</span>`;
+  const prevB=(cls)=>`<button class="ib ${cls} press" data-act="prev" aria-label="Pista anterior (←)" ${cfg.idx===0&&!end?'disabled':''}>${ic('chevl','currentColor',14)}</button>`;
+  const nextB=(cls)=>`<button class="ib ${cls} press" ${cfg.adv?'style="color:var(--accent)"':''} data-act="next" aria-label="Pista siguiente (→)" ${end?'disabled':''}>${ic('chevr','currentColor',14)}</button>`;
+  const dejar=(cls)=>`<button class="word ${cls} press" data-act="leave" data-m="dejar" ${lefDis?'disabled':''} aria-label="Dejar como está y marcarla revisada (D)">Dejar ${keyHint('D')}</button>`;
+  const aceptar=(cls)=>`<button class="primary ${cls} press" data-act="accept" data-m="aceptar" ${accDis?'disabled':''} aria-label="Aceptar, cuadrar y guardar (A)">Aceptar ${keyHint('A')}</button>`;
+  const v2=cfg.variant==='v2';
+  const from=cfg.adv?cfg.adv.from:(cfg.idx+(decided||end?1:0))/cfg.total;
+  let head=`<div class="qh" data-m="header">
+    <button class="ib press" aria-label="Salir del repaso (Esc)">${ic('x','currentColor',14)}</button>
+    <span class="cnt num" aria-live="polite">${end?cfg.total:cfg.idx+1} de ${cfg.total}</span>
+    <span class="nm">${end?'':tr.n}</span>${pill}<span class="sp"></span>
+    ${v2?`${undo}<span class="acts">${prevB('')}${nextB('')}${dejar('btn-h')}${aceptar('btn-h')}</span>`:''}
+  </div>
+  <div class="qprog" aria-hidden="true"><i style="transform:scaleX(${from})"></i>${cfg.adv?`<i class="next go" style="--from:${cfg.adv.from};--to:${cfg.adv.to};--adv:${cfg.adv.ms||600}ms;${cfg.adv.static?`animation:none;transform:scaleX(${cfg.adv.static})`:''}"></i>`:''}</div>`;
+  let body;
+  if(end){
+    const sm=cfg.summary;
+    body=`<div class="content" data-m="content"><div class="end">
+      <span style="color:var(--good)">${ic('check','currentColor',20)}</span>
+      <span class="big num">${sm.done} ${sm.done===1?'repasada':'repasadas'}${sm.acc?` · ${sm.acc} ${sm.acc===1?'cuadrada':'cuadradas'}`:''}${sm.left?` · ${sm.left} sin tocar`:''}${sm.skip?` <span class="z">· ${sm.skip} sin repasar</span>`:''}</span>
+      <button class="action press">Salir ${keyHint('Esc')}</button></div></div>`;
+  }else{
+    const show=cfg.hear==='old'?'hear-old':!prop?'only-old':st==='accepted'?'accepted':st==='left'?'left':'review';
+    let slot='';
+    if(st==='accepted')slot=`<span style="color:var(--accent);display:inline-flex">${ic('check')}</span><span style="color:var(--accent)">Cuadrada</span>`;
+    else if(st==='left')slot=`<span style="color:var(--faint);display:inline-flex">${ic('ring')}</span><span style="color:var(--faint)">Sin tocar</span>`;
+    const toggles=cfg.toggles?`<button class="tg ${cfg.clic?'on':''}" data-act="clic" aria-pressed="${!!cfg.clic}" aria-label="${cfg.clic?'Clic sobre los golpes encendido':'Clic sobre los golpes apagado'} (K)" title="Clic sobre los golpes (K)">${ic('metro')}</button>
+      <button class="tg ${cfg.hear==='old'?'':'on'}" data-act="hear" aria-label="${cfg.hear==='old'?'Oyes la rejilla de antes':'Oyes la rejilla propuesta'} (Tab)" title="Antes y después (Tab)">${cfg.hear==='old'?ic('abOld',C.dim):ic('abNew')}</button>`:'';
+    body=`<div class="content ${cfg.enter?'enter-'+cfg.enter:''}" data-m="content">
+      <div class="etop">
+        <span class="flow">Flujo <b>Mix in 64</b><span class="ch">${ic('chev')}</span></span>
+        <span class="am">${ic('spark','currentColor',12)} Auto marcar</span>
+        <span style="flex:1"></span>
+        <span class="time num">1:12.0</span>
+        <span class="zoom">${ic('swap')} 4 compases ${ic('chev')}</span>
+        <span class="vr"></span>
+        <span class="ib" style="width:24px;height:24px">${ic('sliders')}</span>
+        <span class="seg"><button aria-pressed="true" tabindex="-1">Compás</button><button aria-pressed="false" tabindex="-1">Golpe</button></span>
+      </div>
+      <div class="ov">${overview(inner,tr)}</div>
+      <div class="strip">${strip(inner)}</div>
+      <div class="grow">
+        <span class="ib">${ic('nudgeL')}</span><span class="field num">${st==='accepted'?tr.fieldNew:tr.field}</span><span class="ib">${ic('nudgeR')}</span>
+        <span style="width:4px"></span>
+        <span class="word" style="height:28px;width:92px">${ic('grid')}Cuadrar</span>
+        <span class="slot" data-m="slot">${slot}</span>
+        <span style="flex:1"></span>${toggles}
+        <span class="ib">${ic('sliders')}</span>
+      </div>
+      <div class="dw" data-m="onda">${detail(inner,tr,show,{fresh:cfg.fresh,play:cfg.play})}${(tr.move&&(show==='review'||show==='accepted'))?`<span class="corner num">${tr.move}</span>`:''}</div>
+    </div>`;
+  }
+  const foot=v2?'':`<div class="bar1" data-m="barra"><span></span><span class="mid">${prevB('s32')}${dejar('btn-t')}${aceptar('btn-t')}${nextB('s32')}</span><span class="right">${undo}</span></div>`;
+  return `<div class="scr" style="width:${W}px" data-m="pantalla">${head}${body}${foot}</div>`;
+}
+
+/* ---------- medir ---------- */
+function measure(root,store){
+  const out={};
+  root.querySelectorAll('[data-m]').forEach(e=>{const r=e.getBoundingClientRect();const k=e.dataset.m;if(out[k])return;out[k]=`${Math.round(r.width)}×${Math.round(r.height)}`;});
+  for(const k in out){(store[k]??=new Set()).add(out[k]);}
+  return out;
+}
+function measLine(el,store,states){
+  const keys=Object.keys(store);
+  const bad=keys.filter(k=>store[k].size>1);
+  const names={pantalla:'Pantalla',header:'Cabecera',content:'Zona de la onda',onda:'Onda',aceptar:'Aceptar',dejar:'Dejar',barra:'Barra',undo:'Deshacer',slot:'Hueco'};
+  const txt=keys.filter(k=>names[k]).map(k=>`${names[k]} ${[...store[k]].join(' / ')}`).join(' · ');
+  el.textContent=`${txt} px · ${bad.length?'cambia '+bad.map(k=>names[k]||k).join(', '):'igual en '+states+(states===1?' estado visto':' estados vistos')}`;
+  el.className='meas num '+(bad.length?'bad':'ok');
+  console.log('[medida]',el.id,bad.length?'CAMBIA':'igual',txt);
+}
+
+/* ---------- motor de la cola ---------- */
+function makeQueue(root,measEl,opt){
+  const q={i:0,dec:T5.map(()=>null),hist:[],variant:'v1',auto:!!opt.auto,timer:null,adv:null,fresh:false,enter:null,end:false,store:{},seen:0};
+  function W(){return Math.min(root.parentElement.clientWidth,1232);}
+  function summary(){const acc=q.dec.filter(d=>d==='accepted').length,left=q.dec.filter(d=>d==='left').length;return{done:acc+left,acc,left,skip:T5.length-acc-left};}
+  function render(){
+    const tr=T5[q.i];
+    const cfg=q.end?{status:'end',idx:T5.length-1,total:T5.length,variant:q.variant,summary:summary(),undo:q.hist.length>0}
+      :{tr,idx:q.i,total:T5.length,variant:q.variant,status:q.dec[q.i]||'open',fresh:q.fresh,undo:q.hist.length>0,adv:q.adv,enter:q.enter};
+    root.innerHTML=screen(cfg,W());
+    q.fresh=false;q.enter=null;
+    q.seen++;
+    measure(root,q.store);measLine(measEl,q.store,q.seen);
+  }
+  function clearAdv(){if(q.timer){clearTimeout(q.timer);q.timer=null;}q.adv=null;}
+  function go(dir){
+    clearAdv();
+    if(q.end){if(dir<0){q.end=false;q.i=T5.length-1;q.enter='prev';}render();return;}
+    if(dir>0&&q.i===T5.length-1){q.end=true;render();return;}
+    const n=q.i+dir;if(n<0)return;q.i=n;q.enter=dir>0?'next':'prev';render();
+  }
+  function decide(kind){
+    if(q.end)return;
+    const tr=T5[q.i];
+    if(kind==='accepted'&&!hasProposal(tr))return;
+    clearAdv();
+    q.hist.push({i:q.i,prev:q.dec[q.i]});q.dec[q.i]=kind;q.fresh=kind==='accepted';
+    if(q.auto){
+      const ms=REDUCED?400:600;
+      q.adv={from:(q.i+1)/T5.length,to:Math.min(1,(q.i+2)/T5.length),ms};
+      q.timer=setTimeout(()=>{q.timer=null;q.adv=null;go(1);},ms);
+    }
+    render();
+  }
+  function undo(){
+    clearAdv();
+    const h=q.hist.pop();if(!h)return;
+    q.end=false;const dir=h.i<q.i?'prev':h.i>q.i?'next':null;q.i=h.i;q.dec[h.i]=h.prev;q.enter=dir;render();
+  }
+  function key(e){
+    const k=e.key.toLowerCase();
+    if((e.metaKey||e.ctrlKey)&&k==='z'){e.preventDefault();undo();return true;}
+    if(e.metaKey||e.ctrlKey||e.altKey)return false;
+    if(k==='a'){decide('accepted');return true;}
+    if(k==='d'){decide('left');return true;}
+    if(e.key==='ArrowRight'){e.preventDefault();go(1);return true;}
+    if(e.key==='ArrowLeft'){e.preventDefault();go(-1);return true;}
+    return false;
+  }
+  root.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b||b.disabled)return;
+    const a=b.dataset.act;if(a==='accept')decide('accepted');else if(a==='leave')decide('left');else if(a==='next')go(1);else if(a==='prev')go(-1);else if(a==='undo')undo();});
+  q.render=render;q.key=key;
+  q.reset=()=>{clearAdv();q.i=0;q.dec=T5.map(()=>null);q.hist=[];q.end=false;render();};
+  q.setVariant=v=>{q.variant=v;q.store={};q.seen=0;render();};
+  q.setAuto=a=>{q.auto=a;clearAdv();render();};
+  return q;
+}
+
+/* ---------- miniaturas ---------- */
+function thumb(cfg){return `<div class="thumb" data-thumb><div class="in">${screen(cfg,1184)}</div></div>`;}
+function fitThumbs(){
+  document.querySelectorAll('section.sec.on [data-thumb]').forEach(t=>{
+    const w=t.parentElement.clientWidth;const s=Math.min(1,w/1184);const inn=t.firstElementChild;
+    inn.style.transform=`scale(${s})`;t.style.width=(1184*s)+'px';t.style.height=(inn.offsetHeight*s)+'px';
+  });
+}
+
+/* ---------- 1 Entrar ---------- */
+const GR=[
+ {k:'saved',l:'Cuadradas y guardadas',m:()=>ic('check',C.good)},
+ {k:'aside',l:'Sin tocar, para revisar a mano',m:()=>`<span class="dot" style="background:${C.warn}"></span>`},
+ {k:'pending',l:'Cuadradas sin guardar',m:()=>`<span class="dot" style="background:${C.accent}"></span>`},
+ {k:'off',l:'Fuera de los golpes',m:()=>`<span class="dot" style="background:${C.warn}"></span>`},
+ {k:'on',l:'Con los golpes',l2:'Ya iban con los golpes',m:()=>`<span class="dot" style="background:${C.good}"></span>`},
+ {k:'none',l:'Sin golpes que medir',m:()=>`<span class="dot" style="box-shadow:inset 0 0 0 1px ${C.faint}"></span>`},
+];
+const CR=[
+ {k:'prop',l:'Con propuestas',m:()=>ic('spark',C.accent)},
+ {k:'marked',l:'Ya marcada',m:()=>ic('check',C.good)},
+ {k:'noprop',l:'Sin propuestas',m:()=>ic('sparkline',C.faint)},
+ {k:'noan',l:'Sin análisis',m:()=>ic('minus',C.faint)},
+];
+function bb(s){
+  const rows=(defs,vals,after)=>defs.map(d=>{const n=vals[d.k]||0;const tail=d.k==='prop'&&s.acceptOn?`<button class="action press">Aceptar</button>`:'';
+    return `<div class="r ${n===0?'zero':''}"><span class="mk">${d.m()}</span><span class="lb">${after&&d.l2?d.l2:d.l}</span><span class="c num">${n}</span><span class="tail">${tail}</span></div>`}).join('');
+  return `<div class="bb" data-m="bloque">
+    <div class="ttl">Rejilla y cues</div>
+    <div class="prog" style="${s.p?'':'visibility:hidden'}"><i style="transform:scaleX(${s.p||0})"></i></div>
+    <div class="ptxt num ${s.pt?'':'inv'}">${s.pt||'0 de 0'}</div>
+    <div class="grp">Rejilla</div>${rows(GR,s.g,s.after)}
+    <div class="grp">Cues · Mix in 64</div>${rows(CR,s.c,s.after)}
+    <div class="foot"><button class="primary press" ${s.bs!=='on'?'disabled':''}>${ic('grid','currentColor')}<span>Cuadrar y marcar</span><span class="pn num">${s.btn}</span></button><span style="flex:1"></span><button class="action press ${s.undo?'':'inv'}">Deshacer</button></div>
+    <div class="ln num ${s.aside?'':'inv'}"><span>Las ${s.aside||0} están en Para revisar</span><button class="action press" data-enter>${ic('queue','currentColor')}Repasar</button></div>
+    <div class="ln num ${s.cuesDone?'':'inv'}"><span style="color:var(--good);display:inline-flex">${ic('check')}</span><span>${s.cuesDone||''}</span><button class="action press">Deshacer</button></div>
+  </div>`;
+}
+const BB=[
+ {n:'En reposo',cap:'Medido y con trabajo. El botón dice cuántas va a tocar.',g:{off:25,on:13,none:2},c:{prop:8,marked:30,noprop:1,noan:1},btn:33,bs:'on'},
+ {n:'Midiendo',cap:'La línea avanza y las cifras se llenan. Botón apagado con «–».',p:.4,pt:'16 de 40 · Pista 16',g:{off:9,on:6,none:1},c:{prop:3,marked:13},btn:'–',bs:'off'},
+ {n:'Terminado, con apartadas',cap:'14 cuadradas y guardadas, 11 apartadas. «Repasar» abre la cola. Quedan 2 dudosas de cues.',g:{saved:14,aside:11,on:13,none:2},c:{prop:2,marked:36,noprop:1,noan:1},btn:0,bs:'off',undo:true,aside:11,after:true,acceptOn:true},
+ {n:'Tras aceptar los cues',cap:'La línea de los cues guardados ocupa su hueco, que ya estaba reservado.',g:{saved:14,aside:11,on:13,none:2},c:{marked:38,noprop:1,noan:1},btn:0,bs:'off',undo:true,aside:11,after:true,cuesDone:'6 cues guardados en 2 pistas'},
+ {n:'Todo a cero',cap:'Nada que hacer. Botón apagado con 0, filas en cero atenuadas.',g:{on:38,none:2},c:{marked:39,noan:1},btn:0,bs:'off'},
+];
+function renderEntrar(){
+  $('#in-block').innerHTML=bb(BB[2]);
+  const rows=[['Pista 1','warn','dotfill','47 ms',''],['Pista 2','warn','neq','tempo',''],['Pista 3','warn','cue','48 ms',''],['Pista 4','warn','other','otro audio',''],['Pista 5','warn','dotfill','31 ms',''],['Pista 12','good','check','38 → 3 ms',''],['Pista 13','soft','','Sustituida',''],['Pista 14','soft','spark','Marcada','']];
+  $('#in-list').innerHTML=`<div class="app"><div class="side">
+    <div class="g">Biblioteca</div>
+    <div class="it">rekordbox<span class="c num">2.418</span></div>
+    <div class="it">Music<span class="c num">1.905</span></div>
+    <div class="it">Archivos</div>
+    <div class="g">Surco</div>
+    <div class="it sel">Para revisar<span class="c num">27</span></div>
+    </div><div class="list">
+    <div class="lh"><span class="t">Para revisar</span><span style="flex:1"></span><button class="action press" data-enter>${ic('queue','currentColor')}Repasar</button></div>
+    ${rows.map(r=>`<div class="r"><span>${r[0]}</span><span class="sp"></span><span class="pill ${r[1]}">${r[2]?ic(r[2],'currentColor',10):''}<span>${r[3]}</span>${r[4]?`<span class="fig num">${r[4]}</span>`:''}</span></div>`).join('')}
+  </div></div>`;
+  document.querySelectorAll('[data-enter]').forEach(b=>b.onclick=()=>show('repasar'));
+}
+
+/* ---------- 2 Repasar ---------- */
+const rp=makeQueue($('#rp-live'),$('#rp-meas'),{auto:false});
+const CAPS={v1:'<b>V1 · Abajo.</b> Dos botones centrados bajo la onda, como un transporte, con la tecla en una pastilla. Deshacer aparece a la derecha en un hueco reservado. La cabecera solo dice dónde estás y por qué está aquí.',
+ v2:'<b>V2 · En la cabecera.</b> Todo en la línea de arriba, a la derecha del progreso, sin barra abajo. La onda gana 76 px, pero acción y motivo quedan lejos de la onda que estás mirando.'};
+document.querySelectorAll('[data-var]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-var]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));rp.setVariant(b.dataset.var);$('#rp-cap').innerHTML=CAPS[b.dataset.var];$('#rp-live').focus({preventScroll:true});});
+$('#rp-reset').onclick=()=>{rp.reset();$('#rp-live').focus({preventScroll:true});};
+$('#rp-cap').innerHTML=CAPS.v1;
+
+/* ---------- 3 Motivos ---------- */
+const MOTCAP=[
+ '<b>Fuera de los golpes.</b> Iba a 47 ms y cuadrada va a 2. La esquina dice cuánto se mueve.',
+ '<b>Otro tempo.</b> Las líneas de antes se van separando de los golpes. La propuesta lleva la rejilla a 138, el campo cambia al aceptar.',
+ '<b>Movería un cue.</b> Tu A en su sitio y, con borde, dónde quedaría. Aceptar lo mueve con la rejilla.',
+ '<b>Sin propuesta.</b> rekordbox analizó otro audio, no hay nada que cuadrar. Aceptar se queda en su sitio, apagado. Solo Dejar o pasar.'];
+function renderMotivos(){
+  $('#mot-grid').innerHTML=[0,1,2,3].map(i=>`<div class="cell">${thumb({tr:T5[i],idx:2,total:11,variant:'v1',status:'open'})}<div class="cap">${MOTCAP[i]}</div></div>`).join('');
+  fitThumbs();
+  const store={};document.querySelectorAll('#mot-grid .scr').forEach(s=>measure(s,store));measLine($('#mot-meas'),store,4);
+}
+
+/* ---------- 4 Después ---------- */
+const af=makeQueue($('#af-live'),$('#af-meas'),{auto:true});
+function renderDespues(){
+  $('#aft-grid').innerHTML=`<div class="cell">${thumb({tr:T5[0],idx:2,total:11,variant:'v1',status:'accepted',undo:true,adv:{from:3/11,to:4/11,static:3.55/11}})}<div class="cap"><b>(a) Avanza sola.</b> Guarda, enseña «Cuadrada» un instante (600 ms) mientras la línea de progreso llega a la siguiente, y pasa. Cualquier tecla lo corta. Rápido, pero ves el resultado poco tiempo.</div></div>
+  <div class="cell">${thumb({tr:T5[0],idx:2,total:11,variant:'v1',status:'accepted',undo:true})}<div class="cap"><b>(b) Se queda.</b> Guarda y se queda con la rejilla nueva en pantalla hasta que pulsas →. Una tecla más por pista, y es como funciona hoy Para revisar (15/12, sin avance solo).</div></div>`;
+  $('#af-end').innerHTML=thumb({status:'end',idx:10,total:11,variant:'v1',undo:true,summary:{done:11,acc:8,left:3,skip:0}});
+  fitThumbs();
+}
+document.querySelectorAll('[data-adv]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-adv]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));af.setAuto(b.dataset.adv==='a');$('#af-live').focus({preventScroll:true});});
+document.querySelectorAll('[data-var4]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-var4]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));af.setVariant(b.dataset.var4);$('#af-live').focus({preventScroll:true});});
+$('#af-reset').onclick=()=>{af.reset();$('#af-live').focus({preventScroll:true});};
+
+/* ---------- 5 Oír ---------- */
+const oir={a:{clic:false,hear:'new',play:.5},b:{clic:true,hear:'old',play:.62}};
+function renderOir(){
+  const W=Math.min($('#oir-a').parentElement.clientWidth,1232);
+  for(const k of ['a','b']){const o=oir[k];
+    $('#oir-'+k).innerHTML=screen({tr:T5[0],idx:2,total:11,variant:'v1',status:'open',toggles:true,clic:o.clic,hear:o.hear,play:o.play},W);}
+  const store={};['#oir-a','#oir-b'].forEach(s=>measure($(s),store));
+}
+['a','b'].forEach(k=>$('#oir-'+k).addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;
+  if(b.dataset.act==='clic')oir[k].clic=!oir[k].clic;else if(b.dataset.act==='hear')oir[k].hear=oir[k].hear==='old'?'new':'old';else return;renderOir();}));
+
+/* ---------- 6 Lote ---------- */
+function bb2(kind,s){
+  if(kind==='grid'){
+    const rows=[['Cuadradas y guardadas',s.saved,ic('check',C.good)],['Sin tocar, para revisar a mano',s.aside,`<span class="dot" style="background:${C.warn}"></span>`],['Fuera de los golpes',s.off,`<span class="dot" style="background:${C.warn}"></span>`],[s.after?'Ya iban con los golpes':'Con los golpes',s.on,`<span class="dot" style="background:${C.good}"></span>`],['Sin golpes que medir',s.none,`<span class="dot" style="box-shadow:inset 0 0 0 1px ${C.faint}"></span>`]].filter(r=>r[1]>0);
+    return `<div class="bb2" data-m="rejilla"><div class="ttl">Rejilla<span style="flex:1"></span><span style="color:var(--faint)">${s.meas?s.meas:'Comprobar otra vez'}</span></div>
+      ${s.measuring?`<div class="ln">Midiendo la rejilla… ${s.measuring}</div>`:''}
+      ${rows.map(r=>`<div class="r"><span style="width:12px;display:inline-flex;justify-content:center">${r[2]}</span><span class="lb">${r[0]}</span><span class="c num">${r[1]}</span></div>`).join('')}
+      ${s.gbtn?`<div class="b"><button class="primary" ${s.measuring?'disabled':''}>Cuadrar ${s.gbtn} pistas</button></div>`:''}
+      ${s.aside?`<div class="ln">Las ${s.aside} están en Para revisar <span class="action">Verlas</span> <span class="action">Deshacer</span></div>`:''}</div>`;
+  }
+  const rows=[['Con propuestas',s.prop,false,C.accent],['Ya marcadas',s.marked,true,C.good],['Sin corte claro',s.noclear,false,C.warn],['Sin marcar',s.nomark,false,C.faint]].filter(r=>r[2]||r[1]>0);
+  return `<div class="bb2" data-m="marcas"><div class="ttl">Cues<span style="flex:1"></span><span style="color:var(--faint)">Mix in 64 ⌄</span></div>
+    ${rows.map(r=>`<div class="r"><span style="width:12px;display:inline-flex;justify-content:center"><span class="dot" style="background:${r[3]}"></span></span><span class="lb">${r[0]}</span><span class="c num">${r[1]||0}</span></div>`).join('')}
+    ${s.mbtn?`<div class="b"><button class="primary">Marcar ${s.mbtn} pistas</button></div>`:''}
+    ${s.prop?`<div class="b"><button class="primary">Aceptar ${s.prop} cues ▾</button><span class="action">Quitar</span></div>`:''}
+    ${s.done?`<div class="ln"><span style="color:var(--good)">✓</span>${s.done} · <span class="action">Deshacer</span></div>`:''}</div>`;
+}
+const ALT=[
+ {n:'En reposo',g:{off:25,on:13,none:2,gbtn:25},m:{marked:30,mbtn:10}},
+ {n:'Midiendo',g:{off:9,on:6,none:1,measuring:'16 de 40',meas:'16 de 40'},m:{marked:13}},
+ {n:'Terminado, con apartadas',g:{saved:14,aside:11,on:13,none:2,after:true},m:{prop:8,marked:30,noclear:1,nomark:1}},
+ {n:'Tras aceptar los cues',g:{saved:14,aside:11,on:13,none:2,after:true},m:{marked:38,noclear:1,nomark:1,done:'8 cues guardados en 3 pistas'}},
+ {n:'Todo a cero',g:{on:38,none:2},m:{marked:39,nomark:1}},
+];
+function renderLote(){
+  $('#bb-gal').innerHTML=BB.map(s=>`<div class="frame">${bb(s)}<div class="cap"><b>${s.n}.</b> ${s.cap}</div></div>`).join('');
+  const store={};document.querySelectorAll('#bb-gal .bb').forEach(b=>{const r=b.getBoundingClientRect();(store.bloque??=new Set()).add(`${Math.round(r.width)}×${Math.round(r.height)}`);});
+  const el=$('#bb-meas');const ok=store.bloque.size===1;el.className='meas num '+(ok?'ok':'bad');el.textContent=`Bloque ${[...store.bloque].join(' / ')} px · ${ok?'igual en los 5 momentos':'cambia'}`;
+  console.log('[medida] bloque único',el.textContent);
+  $('#alt-gal').innerHTML=ALT.map(s=>`<div class="frame"><div style="font-size:11px;color:var(--faint);margin-bottom:8px">${s.n}</div>${bb2('grid',s.g)}<div style="height:14px"></div>${bb2('marks',s.m)}</div>`).join('');
+  const hs=[...document.querySelectorAll('#alt-gal .frame')].map(f=>Math.round(f.getBoundingClientRect().height));
+  const el2=$('#alt-meas');el2.className='meas num bad';el2.textContent=`Alto de los dos bloques en cada momento ${hs.join(' / ')} px`;
+  console.log('[medida] dos bloques',el2.textContent);
+}
+
+/* ---------- pestañas y teclado ---------- */
+const tabs=[...document.querySelectorAll('.tab')];
+const RENDER={entrar:renderEntrar,repasar:()=>{rp.render();},motivos:renderMotivos,despues:()=>{renderDespues();af.render();},oir:renderOir,lote:renderLote};
+let cur='entrar';
+function show(id){cur=id;tabs.forEach(t=>t.setAttribute('aria-selected',String(t.dataset.tab===id)));document.querySelectorAll('section.sec').forEach(s=>s.classList.toggle('on',s.id===id));history.replaceState(null,'','#'+id);RENDER[id]();
+  if(id==='repasar')$('#rp-live').focus({preventScroll:true});if(id==='despues')$('#af-live').focus({preventScroll:true});}
+tabs.forEach(t=>t.addEventListener('click',()=>show(t.dataset.tab)));
+document.addEventListener('keydown',e=>{
+  if(e.target.closest&&e.target.closest('.tabs'))return;
+  const q=cur==='repasar'?rp:cur==='despues'?af:null;
+  if(cur==='oir'){const k=e.key.toLowerCase();if(k==='k'){oir.b.clic=!oir.b.clic;renderOir();}else if(e.key==='Tab'&&!e.shiftKey&&document.activeElement===document.body){}return;}
+  if(q&&q.key(e))e.stopPropagation();
+});
+let rt;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(()=>RENDER[cur](),80);});
+const start=(location.hash||'#entrar').slice(1);
+show(RENDER[start]?start:'entrar');
+window.__boceto={show,rp,af};
+})();
+</script>
+</body>
+</html>
