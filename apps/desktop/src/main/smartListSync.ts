@@ -569,16 +569,43 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
 
   // A queued create that never lands leaves nothing to delete, and so does a playlist the DJ
   // already deleted.
+  // A create that left no outcome may have been written before a restart: the playlist it made
+  // is the only one of the list's name where the create would have put it, holding only tracks
+  // the rules pick. Anything else may be the DJ's and is left alone.
+  const madeByLostCreate = async (
+    program: DjProgram,
+    list: SmartList,
+    view: ProgramView,
+  ): Promise<string | null> => {
+    const views = new Map([[program, view]])
+    const parentId = createParent(placed(list), program, view.tree, placeInFolder(list, views))
+    const held = heldByOthers(program, list.id)
+    const here = playlistsNamed(view.tree, list.name).filter(
+      ({ node, parentId: parent }) => parent === parentId && !held.has(node.id),
+    )
+    const [only] = here
+    if (here.length !== 1 || only === undefined) return null
+    return (await holdsOnlyMatches(program, list, only.node.id, view.collection))
+      ? only.node.id
+      : null
+  }
+
   const sweepBuried = async (program: DjProgram, view: ProgramView): Promise<void> => {
     const { tree, collection, library } = view
-    for (const { listId, name, link, rules } of store.buried(program)) {
+    for (const { listId, name, link, rules, placeIn } of store.buried(program)) {
       if (switched(program, view)) return
       try {
         let playlistId = 'playlistId' in link ? link.playlistId : null
         if ('opId' in link) {
           const created = deps.createdIdOf(program, link.opId)
           if (typeof created === 'object') playlistId = created.id
-          else deps.dropQueued(program, link.opId)
+          else {
+            deps.dropQueued(program, link.opId)
+            if (created === 'lost' && rules) {
+              const gone = { id: listId, name, ...rules, ...(placeIn && { placeIn }), links: {} }
+              playlistId = await madeByLostCreate(program, gone, view)
+            }
+          }
         }
         if (playlistId === null || !findNode(tree, playlistId))
           store.unbury(listId, program, library)
@@ -674,7 +701,15 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
         if (typeof created === 'object') playlistId = created.id
         else {
           deps.dropQueued(program, link.opId)
-          store.unbury(list.id, program, library)
+          // A program that is off looks for what a lost create made once it is on (sweepBuried).
+          if (created === 'lost' && !programs.includes(program)) continue
+          const view =
+            created === 'lost'
+              ? await viewOf(program, { every: false, unseen: false, paths: new Set() })
+              : null
+          if (created === 'lost' && view === null) continue
+          playlistId = view && (await madeByLostCreate(program, { ...list, links: {} }, view))
+          if (playlistId === null) store.unbury(list.id, program, library)
         }
       }
       // A program that is off keeps the list's tombstone until it is on again (sweepBuried).

@@ -32,6 +32,8 @@ export interface Buried {
   link: SmartLink
   // Kept to tell the list's playlist from one of the same name the DJ made since.
   rules?: SmartListRules
+  // Where its create would have put it, to find what a create that left no outcome made.
+  placeIn?: SmartList['placeIn']
 }
 
 interface Tombstone extends Buried {
@@ -204,6 +206,7 @@ export function createSmartListStore(
                   listId: id,
                   name: gone.name,
                   rules: { match: gone.match, rules: gone.rules },
+                  ...(gone.placeIn && { placeIn: gone.placeIn }),
                   program,
                   library,
                   link,
@@ -220,7 +223,13 @@ export function createSmartListStore(
     buried: (program) =>
       read()
         .tombstones.filter((t) => isHere(t, t.listId, program))
-        .map(({ listId, name, link, rules }) => ({ listId, name, link, rules })),
+        .map(({ listId, name, link, rules, placeIn }) => ({
+          listId,
+          name,
+          link,
+          rules,
+          ...(placeIn && { placeIn }),
+        })),
     unbury: (listId, program, library) => {
       const { lists, tombstones } = read()
       if (!tombstones.some((t) => isHere(t, listId, program, library))) return

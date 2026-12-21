@@ -1294,6 +1294,44 @@ describe('createSmartSync', () => {
     expect(store.buried('traktor')).toEqual([])
   })
 
+  // A create written before a restart leaves no outcome: the playlist it made, of the list's
+  // name where the list would be and holding only its tracks, would be left orphaned.
+  it('deletes the playlist a lost create made when its list is removed', async () => {
+    const { fakes, deps, list, sync } = await setup(['rekordbox'])
+    vi.mocked(deps.createdIdOf).mockReturnValue('lost')
+    fakes.rekordbox.tree.push({ id: 'r5', name: 'House', kind: 'playlist' })
+    fakes.rekordbox.playlists.set('r5', ['/m/house.mp3'])
+    await sync.remove({ ...list, links: { rekordbox: { opId: 'q1' } } })
+    expect(fakes.rekordbox.saves).toEqual([{ kind: 'delete', playlistId: 'r5' }])
+  })
+
+  it('leaves a DJ playlist of the name alone when a removed list create was lost', async () => {
+    const { fakes, deps, store, list, sync } = await setup(['rekordbox'])
+    vi.mocked(deps.createdIdOf).mockReturnValue('lost')
+    fakes.rekordbox.tree.push({ id: 'r5', name: 'House', kind: 'playlist' })
+    fakes.rekordbox.playlists.set('r5', ['/m/techno.mp3'])
+    store.setLink('house', 'rekordbox', { opId: 'q1' })
+    store.remove('house')
+    await sync.remove({ ...list, links: { rekordbox: { opId: 'q1' } } })
+    expect(fakes.rekordbox.saves).toEqual([])
+    expect(store.buried('rekordbox')).toEqual([])
+  })
+
+  it('deletes the playlist a lost create made once the program of a removed list is on again', async () => {
+    const enabled: DjProgram[] = ['traktor']
+    const { fakes, store, deps } = await setup(enabled)
+    const sync = createSmartSync({ ...deps, enabled: () => enabled })
+    vi.mocked(deps.createdIdOf).mockReturnValue('lost')
+    fakes.rekordbox.tree.push({ id: 'r5', name: 'House', kind: 'playlist' })
+    fakes.rekordbox.playlists.set('r5', ['/m/house.mp3'])
+    store.setLink('house', 'rekordbox', { opId: 'q1' })
+    store.remove('house')
+    enabled.push('rekordbox')
+    await sync.run()
+    expect(fakes.rekordbox.saves).toEqual([{ kind: 'delete', playlistId: 'r5' }])
+    expect(store.buried('rekordbox')).toEqual([])
+  })
+
   it('drops the queued create of a removed list, even in a program turned off, so it never lands as an orphan', async () => {
     const { fakes, deps, list, sync } = await setup(['rekordbox'])
     await sync.remove({ ...list, links: { rekordbox: { opId: 'q1' }, traktor: { opId: 'q2' } } })
