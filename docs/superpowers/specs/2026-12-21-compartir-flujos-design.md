@@ -14,7 +14,7 @@ No viajan «Tu forma de marcar» (árboles entrenados con las marcas de cada DJ,
 
 - A. Fichero `.surcoflow` y galería curada en la web. Sin servidor. Un fichero suelto en un chat no dice nada hasta abrirlo.
 - B. Galería abierta: publicar desde Surco a la web. Necesita almacenamiento, moderación y decidir qué datos del DJ se publican. Descartada por ahora.
-- C. Enlace `surco.app/marcar#…` con el flujo dentro del propio enlace; la web lo dibuja y ofrece «Abrir en Surco». Sin servidor, se entiende sin tener Surco abierto.
+- C. Enlace `getsurco.app/marcar#…` con el flujo dentro del propio enlace; la web lo dibuja y ofrece «Abrir en Surco». Sin servidor, se entiende sin tener Surco abierto.
 
 Vicent eligió A y C juntas. Son el mismo paquete con dos envoltorios.
 
@@ -64,7 +64,7 @@ Primera entrega aparte, después de Surco.
 
 ## Enlace y orden de publicación
 
-- «Copiar enlace» copia `https://surco.app/marcar#<base64url>`, una ruta neutra; la web la muestra en el idioma del visitante como hace con el resto. (Decisión mía.)
+- «Copiar enlace» copia `https://getsurco.app/marcar#<base64url>`, una ruta neutra; la web la muestra en el idioma del visitante como hace con el resto. (Decisión mía.)
 - Las dos entregas se construyen por orden, pero la versión de Surco que trae «Copiar enlace» no se publica hasta que la página `/marcar` esté desplegada. (Decisión mía; el tag lo sigue decidiendo Vicent.)
 
 ## Plataformas

@@ -5,7 +5,8 @@ export type { SharedFlow }
 export const CUE_FLOW_PACKAGE_VERSION = 1
 export const CUE_FLOW_EXT = '.surcoflow'
 
-const WEB_LINK = 'https://surco.app/marcar#'
+const WEB_LINK = 'https://getsurco.app/marcar#'
+const WEB_LINK_PATTERN = /^https?:\/\/(?:www\.)?getsurco\.app\/marcar\/?#/i
 const APP_LINK = 'surcoapp://flow/'
 const FRAGMENT = /^[A-Za-z0-9_-]+$/
 
@@ -63,7 +64,8 @@ export function packOfLink(link: string): string | null {
     .replace(/[).,;]+$/, '')
     .replace(/%23/gi, '#')
   if (text.startsWith(APP_LINK)) return fromFragment(text.slice(APP_LINK.length))
-  if (text.startsWith(WEB_LINK)) return fromFragment(text.slice(WEB_LINK.length))
+  const web = WEB_LINK_PATTERN.exec(text)
+  if (web) return fromFragment(text.slice(web[0].length))
   return text.includes('/') || text.includes('#') ? null : fromFragment(text)
 }
 

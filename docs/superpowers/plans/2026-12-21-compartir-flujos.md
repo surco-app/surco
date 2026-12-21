@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** A DJ exports a cue flow as a `.surcoflow` file or a `https://surco.app/marcar#…` link, another DJ imports it into Surco (menu, drop, double click, `surcoapp://` link), and the website draws shared flows and lists a curated set.
+**Goal:** A DJ exports a cue flow as a `.surcoflow` file or a `https://getsurco.app/marcar#…` link, another DJ imports it into Surco (menu, drop, double click, `surcoapp://` link), and the website draws shared flows and lists a curated set.
 
 **Architecture:** One versioned JSON package (`shared/cueFlowPackage.ts`) wrapped as a file or as base64url in a link. Every way in funnels through main (`main/cueFlowIncoming.ts`), which sends the package text to the renderer on one channel; App unpacks it and opens Settings › Cues with the flow handed to `CuesTab`, which adds it to the draft. The website reuses `apps/desktop/src/shared` for the package, the example track and the plan, and a synced copy of the desktop's rule words.
 
@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - Package: `{ "surcoflow": 1, "flow": { "name", "markPoint", "rules", "foreign"? } }`; no `id`, no description, no machine settings, never «Tu forma de marcar».
-- Link to share: `https://surco.app/marcar#<base64url of the package JSON>`. App link: `surcoapp://flow/<same base64url>`. Never register or accept `surco://` from outside (it is `MEDIA_SCHEME`).
+- Link to share: `https://getsurco.app/marcar#<base64url of the package JSON>`. App link: `surcoapp://flow/<same base64url>`. Never register or accept `surco://` from outside (it is `MEDIA_SCHEME`).
 - Import adds a flow with a new id at the end, selects it in Settings › Cues, never sets it as default, never overwrites; same rules as an existing flow selects that one; name taken gets ` 2`, ` 3`… No confirmation. Settings has no ⌘Z; «Borrar flujo» removes it.
 - Copy in all eight desktop locales and eight web locales, tuteo, no em dash, no explanatory colon. Menu labels exactly «Copiar enlace», «Exportar archivo…», «Importar archivo…»; tooltip «Enlace copiado»; web «Abrir en Surco», «Descargar archivo», «¿No se abre? Descarga Surco», «Maneras de marcar».
 - Platforms: macOS, Windows NSIS and appx get file association + protocol; Linux AppImage gets neither. Only macOS is tested; say so.
@@ -70,8 +70,8 @@ Behavior-preserving move so the web can draw a flow with the same code.
   - `refuses a newer package`: `unpackCueFlow('{"surcoflow":2,"flow":{"rules":[]}}')` → `{ ok: false, reason: 'newer' }`.
   - `refuses what is not a flow`: `''`, `'null'`, `'{"surcoflow":1}'`, `'{"surcoflow":1,"flow":{"rules":"x"}}'`, `'\u0000PNG'` → `reason: 'invalid'`.
   - `keeps a rule it does not know`: a v1 package with one known rule and `{ from: 'future-thing' }` → `flow.foreign` holds the unknown rule at its position.
-  - `link round-trip with non-ASCII names`: name `'Entrada à 32 ×3 «ñ»'`; `packOfLink(cueFlowWebLink(p)) === p` and same for `cueFlowAppLink`; web link starts with `https://surco.app/marcar#`, app link with `surcoapp://flow/`; the fragment matches `/^[A-Za-z0-9_-]+$/`.
-  - `link pasted by a chat`: `packOfLink(link + ').')`, `packOfLink(' ' + link + '\n')`, `packOfLink(link.replace('#', '%23'))` all return `p`; `packOfLink('surco://media/x')`, `packOfLink('surcoapp://other/abc')`, `packOfLink('https://surco.app/marcar#@@@')` return null.
+  - `link round-trip with non-ASCII names`: name `'Entrada à 32 ×3 «ñ»'`; `packOfLink(cueFlowWebLink(p)) === p` and same for `cueFlowAppLink`; web link starts with `https://getsurco.app/marcar#`, app link with `surcoapp://flow/`; the fragment matches `/^[A-Za-z0-9_-]+$/`.
+  - `link pasted by a chat`: `packOfLink(link + ').')`, `packOfLink(' ' + link + '\n')`, `packOfLink(link.replace('#', '%23'))` all return `p`; `packOfLink('surco://media/x')`, `packOfLink('surcoapp://other/abc')`, `packOfLink('https://getsurco.app/marcar#@@@')` return null.
   - `addImportedFlow appends, never overwrites`: result has the old flows untouched plus one with `newId` last; returned id is `newId`.
   - `addImportedFlow renames a taken name`: names `'Mi flujo'` and `'Mi flujo 2'` exist → new one is `'Mi flujo 3'` (compare with `nameOf`, so a bundled flow's translated name counts).
   - `addImportedFlow reuses same rules`: incoming with the rules and markPoint of an existing flow → flows unchanged, id of that flow.
@@ -131,7 +131,7 @@ The web must say each rule in the same words as Settings.
 - Produces: `openSettings(tab?: SettingsTab, program?: DjProgram, incoming?: SharedFlow)`; `ActiveModal` settings gains `incoming?: SharedFlow`; `CuesTab` prop `incoming?: SharedFlow`.
 
 - [ ] **Step 1: Write failing tests:**
-  - CuesTab `copies a link to the flow`: open …, click `cue-flow-copy-link` → `window.api.copyText` called once with a string starting `https://surco.app/marcar#` whose `packOfLink` unpacks to the shown flow and its shown name; tooltip `Enlace copiado` visible on `cue-flow-more`.
+  - CuesTab `copies a link to the flow`: open …, click `cue-flow-copy-link` → `window.api.copyText` called once with a string starting `https://getsurco.app/marcar#` whose `packOfLink` unpacks to the shown flow and its shown name; tooltip `Enlace copiado` visible on `cue-flow-more`.
   - CuesTab `exports the flow`: click `cue-flow-export` → `window.api.exportCueFlow(pack, flowName)` called.
   - CuesTab `+ always opens a menu with Importar archivo…`: with no learned or track offer, clicking `cue-flow-add` opens the menu; `cue-flow-import` calls `window.api.importCueFlow`.
   - CuesTab `adds an incoming flow and selects it`: `incoming` given → `patch('cueFlows', …)` once with the flow appended, picker shows its name, `activeCueFlow` not patched.
@@ -180,7 +180,7 @@ The web must say each rule in the same words as Settings.
   - `bad hash`: invalid → message and link to Maneras de marcar; newer → message to update Surco.
   - `hashchange` re-renders the new flow.
 - [ ] **Step 2:** Run from `apps/web`. Expected: FAIL.
-- [ ] **Step 3:** Implement following the boceto artboard «Web, surco.app/marcar#…» and the web's own components (`Header`, `Footer`, tokens in `index.css`).
+- [ ] **Step 3:** Implement following the boceto artboard «Web, getsurco.app/marcar#…» and the web's own components (`Header`, `Footer`, tokens in `index.css`).
 - [ ] **Step 4:** Run tests, lint, build web. Expected: PASS.
 - [ ] **Step 5:** Commit `Draw a shared cue flow on the website`.
 

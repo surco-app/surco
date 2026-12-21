@@ -2470,7 +2470,7 @@ describe('sharing cue flows', () => {
     await act(async () => {})
     expect(copyText).toHaveBeenCalledTimes(1)
     const link = copyText.mock.calls[0][0]
-    expect(link.startsWith('https://surco.app/marcar#')).toBe(true)
+    expect(link.startsWith('https://getsurco.app/marcar#')).toBe(true)
     const unpacked = unpackCueFlow(packOfLink(link) ?? '')
     expect(unpacked.ok && unpacked.flow.name).toBe('My flow')
     expect(unpacked.ok && unpacked.flow.rules).toEqual(MY_FLOW.rules)
@@ -2528,7 +2528,7 @@ describe('sharing cue flows', () => {
     fireEvent.click(screen.getByTestId('cue-flow-export'))
     expect(screen.queryByRole('menu')).toBeNull()
     expect(exportCueFlow).toHaveBeenCalledWith(packCueFlow(MY_FLOW, 'My flow'), 'My flow')
-    expect(cueFlowWebLink(exportCueFlow.mock.calls[0][0])).toContain('https://surco.app/marcar#')
+    expect(cueFlowWebLink(exportCueFlow.mock.calls[0][0])).toContain('https://getsurco.app/marcar#')
   })
 
   it('opens a menu from + even with nothing learned and no track to copy, so Importar archivo… is always there', () => {

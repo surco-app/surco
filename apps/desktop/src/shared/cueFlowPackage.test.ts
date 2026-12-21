@@ -86,7 +86,7 @@ describe('flow links', () => {
   const app = cueFlowAppLink(p)
 
   it('round-trips non-ASCII names through the web and app links', () => {
-    expect(web.startsWith('https://surco.app/marcar#')).toBe(true)
+    expect(web.startsWith('https://getsurco.app/marcar#')).toBe(true)
     expect(app.startsWith('surcoapp://flow/')).toBe(true)
     expect(packOfLink(web)).toBe(p)
     expect(packOfLink(app)).toBe(p)
@@ -103,7 +103,21 @@ describe('flow links', () => {
   it('refuses links that are not a flow', () => {
     expect(packOfLink('surco://media/x')).toBeNull()
     expect(packOfLink('surcoapp://other/abc')).toBeNull()
-    expect(packOfLink('https://surco.app/marcar#@@@')).toBeNull()
+    expect(packOfLink('https://getsurco.app/marcar#@@@')).toBeNull()
+  })
+
+  it('accepts the site with www, plain http or a trailing slash', () => {
+    const fragment = web.split('#')[1]
+    expect(packOfLink(`https://www.getsurco.app/marcar#${fragment}`)).toBe(p)
+    expect(packOfLink(`http://getsurco.app/marcar#${fragment}`)).toBe(p)
+    expect(packOfLink(`https://getsurco.app/marcar/#${fragment}`)).toBe(p)
+  })
+
+  it('refuses a domain the site does not own', () => {
+    const fragment = web.split('#')[1]
+    expect(packOfLink(`https://surco.app/marcar#${fragment}`)).toBeNull()
+    expect(packOfLink(`https://evilgetsurco.app/marcar#${fragment}`)).toBeNull()
+    expect(packOfLink(`https://getsurco.app/other#${fragment}`)).toBeNull()
   })
 })
 
