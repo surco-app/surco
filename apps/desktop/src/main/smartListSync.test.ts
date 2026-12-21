@@ -525,6 +525,7 @@ describe('createSmartSync', () => {
     expect(store.get('house')?.links.virtualdj).toEqual({
       playlistId: 'virtualdj-1',
       parentId: 'root',
+      parentPath: [],
     })
   })
 
@@ -615,9 +616,17 @@ describe('createSmartSync', () => {
     serato.playlists.set('Old', ['/m/house.mp3'])
     store.setLink('house', 'serato', { playlistId: 'Old', parentId: 'root' })
     await sync.run()
-    expect(store.get('house')?.links.serato).toEqual({ playlistId: 'House', parentId: 'root' })
+    expect(store.get('house')?.links.serato).toEqual({
+      playlistId: 'House',
+      parentId: 'root',
+      parentPath: [],
+    })
     await sync.run()
-    expect(store.get('house')?.links.serato).toEqual({ playlistId: 'House', parentId: 'root' })
+    expect(store.get('house')?.links.serato).toEqual({
+      playlistId: 'House',
+      parentId: 'root',
+      parentPath: [],
+    })
     expect(serato.saves.map((e) => e.kind)).toEqual(['rename'])
   })
 
@@ -626,7 +635,11 @@ describe('createSmartSync', () => {
     fakes.virtualdj.tree.push({ id: 'House', name: 'House', kind: 'playlist' })
     store.setLink('house', 'virtualdj', { playlistId: 'Old', parentId: 'root' })
     await sync.run()
-    expect(store.get('house')?.links.virtualdj).toEqual({ playlistId: 'House', parentId: 'root' })
+    expect(store.get('house')?.links.virtualdj).toEqual({
+      playlistId: 'House',
+      parentId: 'root',
+      parentPath: [],
+    })
   })
 
   it('follows a Serato crate dragged into another crate in the tree', async () => {
@@ -647,8 +660,132 @@ describe('createSmartSync', () => {
     expect(store.get('house')?.links.serato).toEqual({
       playlistId: 'Sets%%House',
       parentId: 'Sets',
+      parentPath: ['Sets'],
     })
   })
+
+  // Ids of named-id programs: each name joined to the names above it.
+  const renumber = (fake: FakeProgram, sep: string): void => {
+    const walk = (nodes: SourceNode[], parentId: string): SourceNode[] =>
+      nodes.map((node) => {
+        const id = parentId === 'root' ? node.name : `${parentId}${sep}${node.name}`
+        if (id !== node.id && fake.playlists.has(node.id)) {
+          fake.playlists.set(id, fake.playlists.get(node.id) ?? [])
+          fake.playlists.delete(node.id)
+        }
+        return node.children ? { ...node, id, children: walk(node.children, id) } : { ...node, id }
+      })
+    fake.tree = walk(fake.tree, 'root')
+  }
+  const editsByName = (fake: FakeProgram, sep: string) => (edit: RekordboxPlaylistEdit) => {
+    if (edit.kind !== 'rename' && edit.kind !== 'moveNode') return undefined
+    const take = (nodes: SourceNode[]): SourceNode | undefined => {
+      for (const [i, node] of nodes.entries()) {
+        if (node.id === edit.playlistId) return nodes.splice(i, 1)[0]
+        const inside = take(node.children ?? [])
+        if (inside) return inside
+      }
+      return undefined
+    }
+    const find = (nodes: SourceNode[], id: string): SourceNode | undefined =>
+      nodes.find((n) => n.id === id) ??
+      nodes.map((n) => find(n.children ?? [], id)).find((n) => n !== undefined)
+    if (edit.kind === 'rename') {
+      const node = find(fake.tree, edit.playlistId)
+      if (!node) return { applied: false as const, reason: 'stale' as const }
+      node.name = edit.name
+    } else {
+      const node = take(fake.tree)
+      if (!node) return { applied: false as const, reason: 'stale' as const }
+      const parent = find(fake.tree, edit.parentId)
+      if (parent) parent.children = [...(parent.children ?? []), node]
+      else fake.tree.push(node)
+    }
+    renumber(fake, sep)
+    return { applied: true as const }
+  }
+  const NAMED: [DjProgram, string][] = [
+    ['serato', '%%'],
+    ['virtualdj', '/'],
+  ]
+  const setsTree = (sep: string): SourceNode[] => [
+    {
+      id: 'Sets',
+      name: 'Sets',
+      kind: 'folder',
+      children: [{ id: `Sets${sep}House`, name: 'House', kind: 'playlist' }],
+    },
+    { id: 'Old', name: 'Old', kind: 'folder', children: [] },
+  ]
+
+  for (const [program, sep] of NAMED) {
+    it(`follows a ${program} list whose folder is renamed from Surco`, async () => {
+      const { fakes, store, deps, sync } = await setup([program])
+      const fake = fakes[program]
+      fake.answer = editsByName(fake, sep)
+      fake.tree = setsTree(sep)
+      fake.playlists.set(`Sets${sep}House`, ['/m/house.mp3'])
+      store.setLink('house', program, {
+        playlistId: `Sets${sep}House`,
+        parentId: 'Sets',
+        parentPath: ['Sets'],
+      })
+      const table = followingSmartMoves(deps.table, sync.followEdit)
+      await table[program].edit?.save(
+        { kind: 'rename', playlistId: 'Sets', name: 'Gigs' },
+        undefined,
+      )
+      await sync.run()
+      expect(store.get('house')?.links[program]).toEqual({
+        playlistId: `Gigs${sep}House`,
+        parentId: 'Gigs',
+        parentPath: ['Gigs'],
+      })
+    })
+
+    it(`follows a ${program} list whose folder is moved into another`, async () => {
+      const { fakes, store, deps, sync } = await setup([program])
+      const fake = fakes[program]
+      fake.answer = editsByName(fake, sep)
+      fake.tree = setsTree(sep)
+      store.setLink('house', program, {
+        playlistId: `Sets${sep}House`,
+        parentId: 'Sets',
+        parentPath: ['Sets'],
+      })
+      const table = followingSmartMoves(deps.table, sync.followEdit)
+      await table[program].edit?.save(
+        { kind: 'moveNode', playlistId: 'Sets', parentId: 'Old', beforeId: null },
+        undefined,
+      )
+      await sync.run()
+      expect(store.get('house')?.links[program]).toEqual({
+        playlistId: `Old${sep}Sets${sep}House`,
+        parentId: `Old${sep}Sets`,
+        parentPath: ['Old', 'Sets'],
+      })
+    })
+
+    it(`follows a ${program} list whose folder the DJ renamed inside the program`, async () => {
+      const { fakes, store, sync } = await setup([program])
+      const fake = fakes[program]
+      fake.tree = setsTree(sep)
+      store.setLink('house', program, {
+        playlistId: `Sets${sep}House`,
+        parentId: 'Sets',
+        parentPath: ['Sets'],
+      })
+      const sets = fake.tree[0]
+      if (sets) sets.name = 'Gigs'
+      renumber(fake, sep)
+      await sync.run()
+      expect(store.get('house')?.links[program]).toEqual({
+        playlistId: `Gigs${sep}House`,
+        parentId: 'Gigs',
+        parentPath: ['Gigs'],
+      })
+    })
+  }
 
   it('still drops a Serato crate the DJ deleted', async () => {
     const { fakes, store, sync } = await setup(['serato'])

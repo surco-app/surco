@@ -31,9 +31,10 @@ export interface SmartListRules {
   rules: SmartRule[]
 }
 
-// parentId: where the playlist was last put, kept only where a rename or a move changes its id.
+// parentId and parentPath (the names from the top down to it): where the playlist was last
+// put, kept only where a rename or a move of it or of a folder above changes its id.
 export type SmartLink =
-  | { playlistId: string; parentId?: string }
+  | { playlistId: string; parentId?: string; parentPath?: string[] }
   | { opId: string }
   | { dropped: true }
 
