@@ -70,15 +70,17 @@ export function useSmartTree(
     [queryClient],
   )
 
+  const synced = program !== null && settings?.[DJ_REACH_SETTINGS[program].sync] === true
+  // A program the lists are not synced to holds what they left there as the DJ's own playlists.
   const byPlaylist = useMemo(() => {
     const map = new Map<string, SmartList>()
-    if (!program) return map
+    if (!program || !synced) return map
     for (const list of lists ?? []) {
       const link = list.links[program]
       if (link && 'playlistId' in link) map.set(link.playlistId, list)
     }
     return map
-  }, [lists, program])
+  }, [lists, program, synced])
 
   const [editing, setEditing] = useState<Editing | null>(null)
   const [counts, setCounts] = useState<Partial<Record<DjProgram, number>>>({})
@@ -90,7 +92,6 @@ export function useSmartTree(
     setCounts({})
   }, [])
 
-  const canCreate = program !== null && settings?.[DJ_REACH_SETTINGS[program].sync] === true
   // Kept between renders: the tree is memoised and App renders often.
   const smart = useMemo((): TreeSmart | undefined => {
     if (!program) return undefined
@@ -100,7 +101,7 @@ export function useSmartTree(
     }
     return {
       idsHere: new Set(byPlaylist.keys()),
-      canCreate,
+      canCreate: synced,
       onCreate: (parentId) => open({ place: { program, parentId } }),
       onEdit: (playlistId) => {
         const list = byPlaylist.get(playlistId)
@@ -119,7 +120,7 @@ export function useSmartTree(
         if (list) window.api.smartLists.remove(list.id).catch(logRefusal('delete'))
       },
     }
-  }, [program, byPlaylist, canCreate, dropCounts])
+  }, [program, byPlaylist, synced, dropCounts])
 
   const modal: SmartListModalProps | null = editing
     ? {

@@ -54,6 +54,14 @@ describe('useSmartTree', () => {
     expect(hook.result.current.smart?.idsHere.size).toBe(1)
   })
 
+  // With the sync off Surco no longer keeps that playlist up to date, so it is the DJ's again.
+  it('marks no playlist where the program does not sync', async () => {
+    const { api, hook } = setUp({ syncRekordbox: false })
+    await waitFor(() => expect(api.smartLists.list).toHaveBeenCalled())
+    await act(async () => {})
+    expect(hook.result.current.smart?.idsHere.size).toBe(0)
+  })
+
   // A list made where the program is not synced would never be written there.
   it('offers creating only where the program syncs', () => {
     expect(setUp({ syncRekordbox: false }).hook.result.current.smart?.canCreate).toBe(false)
