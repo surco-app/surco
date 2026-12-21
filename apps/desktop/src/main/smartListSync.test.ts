@@ -869,6 +869,40 @@ describe('createSmartSync', () => {
     expect(fakes.engine.saves[0]).toMatchObject({ kind: 'create', parentId: '9' })
   })
 
+  it('does not ask again for a create a program refused for its name until the name changes', async () => {
+    const { fakes, store, list: saved, sync } = await setup(['serato'])
+    const { links: _links, ...list } = saved
+    fakes.serato.answer = (edit) =>
+      edit.kind === 'create' && edit.name.includes('/')
+        ? { applied: false, reason: 'bad-name' }
+        : undefined
+    store.save({ ...list, name: 'Bases / Makina' })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await sync.run()
+    await sync.run()
+    expect(fakes.serato.saves.map((e) => e.kind)).toEqual(['create'])
+    expect(warn).toHaveBeenCalledTimes(1)
+    warn.mockRestore()
+    store.save({ ...list, name: 'Bases makina' })
+    await sync.run()
+    expect(fakes.serato.saves.map((e) => e.kind)).toEqual(['create', 'create'])
+    expect(store.get('house')?.links.serato).toMatchObject({ playlistId: 'serato-1' })
+  })
+
+  it('keeps a playlist in step without asking again for a rename its program refused', async () => {
+    const { fakes, store, sync } = await setup(['virtualdj'])
+    const vdj = fakes.virtualdj
+    vdj.tree.push({ id: 'Old', name: 'Old', kind: 'playlist' })
+    store.setLink('house', 'virtualdj', { playlistId: 'Old', parentId: 'root', parentPath: [] })
+    vdj.answer = (edit) =>
+      edit.kind === 'rename' ? { applied: false, reason: 'bad-name' } : undefined
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await sync.run()
+    await sync.run()
+    warn.mockRestore()
+    expect(vdj.saves.map((e) => e.kind)).toEqual(['rename', 'add'])
+  })
+
   it('syncs only the lists asked for', async () => {
     const { fakes, store, sync } = await setup(['rekordbox'])
     store.save({ id: 'techno', name: 'Techno', match: 'all', rules: [] })

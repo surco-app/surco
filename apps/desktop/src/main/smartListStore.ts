@@ -190,7 +190,7 @@ export function createSmartListStore(
       if (!gone) return undefined
       const left = DJ_PROGRAMS.flatMap((program) =>
         Object.entries(gone.libraries[program] ?? {}).flatMap(([library, link]) =>
-          'dropped' in link
+          !('playlistId' in link) && !('opId' in link)
             ? []
             : [
                 {

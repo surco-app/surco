@@ -372,8 +372,25 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
       store.setLink(current.id, program, moved)
       state.wrote = true
     }
-    const list = store.get(start.id)
-    if (!list) return
+    const named = store.get(start.id)
+    if (!named) return
+    const refusal = named.links[program]
+    if (refusal && 'refusedName' in refusal) {
+      if (refusal.refusedName === named.name.trim()) {
+        if (!('playlistId' in refusal)) return
+      } else if ('playlistId' in refusal) {
+        const { refusedName: _gone, ...link } = refusal
+        store.setLink(named.id, program, link)
+      } else store.clearLink(named.id, program)
+    }
+    const kept = store.get(start.id)
+    if (!kept) return
+    const keptLink = kept.links[program]
+    // A name the program refused stays the playlist's own there until the list's name changes.
+    const list =
+      keptLink && 'playlistId' in keptLink && keptLink.refusedName !== undefined
+        ? { ...kept, name: findNode(view.tree, keptLink.playlistId)?.name ?? kept.name }
+        : kept
     const linked = list.links[program]
     // Planned against a playlist read without them, the same edits would be queued again on
     // every pass until the program closes.
@@ -400,6 +417,16 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     const refused = (kind: string, result: RekordboxEditResult): boolean => {
       if (result.applied || 'queued' in result) return false
       console.warn(`smart list ${list.id}: ${program} refused ${kind}`, result.reason)
+      // Asked again it would be refused again, every pass, until the DJ renames the list.
+      if (result.reason === 'bad-name' && (kind === 'create' || kind === 'rename')) {
+        const now = store.get(list.id)?.links[program]
+        const refusedName = list.name.trim()
+        store.setLink(
+          list.id,
+          program,
+          now && 'playlistId' in now ? { ...now, refusedName } : { refusedName },
+        )
+      }
       return true
     }
     for (const edit of plan.edits) {

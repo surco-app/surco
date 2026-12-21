@@ -85,6 +85,7 @@ export function planSmartList(input: PlanInput): SmartPlan {
   }
   if ('opId' in link) return { kind: 'wait' }
   if ('dropped' in link) return { kind: 'edits', edits: [] }
+  if (!('playlistId' in link)) return { kind: 'wait' }
 
   const node = findNode(tree, link.playlistId)
   // Engine DJ and VirtualDJ read a library that is not there as one without playlists; only a

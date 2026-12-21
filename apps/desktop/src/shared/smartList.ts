@@ -33,10 +33,12 @@ export interface SmartListRules {
 
 // parentId and parentPath (the names from the top down to it): where the playlist was last
 // put, kept only where a rename or a move of it or of a folder above changes its id.
+// refusedName: the name the program refused, not asked for again until the list's name changes.
 export type SmartLink =
-  | { playlistId: string; parentId?: string; parentPath?: string[] }
+  | { playlistId: string; parentId?: string; parentPath?: string[]; refusedName?: string }
   | { opId: string }
   | { dropped: true }
+  | { refusedName: string }
 
 export interface SmartList extends SmartListRules {
   id: string
