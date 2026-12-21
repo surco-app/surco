@@ -3,6 +3,7 @@ import type { DropInput, DropProposal, DropTaste } from '../shared/autoCue'
 import { type CueFlow, MANUAL_CUE_FLOW, MIX_IN, normalizeCueFlows } from '../shared/cueFlows'
 import type { DjProgram } from '../shared/djProgram'
 import { gridReviewKey, reviewedAudioOf } from '../shared/gridReview'
+import { type ProposalRefusal, refusalTrackOf } from '../shared/proposalRefusals'
 import type { RekordboxQueueState, SurcoGrid, TrackCues } from '../shared/types'
 import { type AutoMarkDeps, markPending, settleMarks } from './autoMarkNew'
 import { createAutoMarkPending } from './autoMarkPending'
@@ -69,6 +70,7 @@ function setup(
     state?: RekordboxQueueState
     ownAnalysed?: string[]
     audioReviewed?: Record<string, string>
+    refused?: ProposalRefusal[]
   } = {},
 ) {
   const pending = createAutoMarkPending(memoryStore())
@@ -115,6 +117,7 @@ function setup(
     source: () => source,
     queue: () => queue,
     taste: () => null,
+    refused: () => over.refused ?? [],
     unsaved: () => new Set(over.unsaved ?? []),
     reviews: () => ({
       entries: [],
@@ -208,6 +211,26 @@ describe('markPending', () => {
     await markPending('engine', deps)
     const [[ops]] = queue.enqueue.mock.calls as unknown as [[CuesOp[]]]
     expect(ops[0].wanted?.map((c) => c.ms)).not.toContain(bar(64) + 500)
+  })
+
+  // Opened while it waited, a ✕ there answers that break for the track: marked on its own
+  // afterwards, it must not get back what the DJ removed.
+  it('leaves out what the DJ removed with its ✕ on that track, a second of length either way', async () => {
+    dropProposals.mockReturnValue([
+      { ms: bar(64), sure: true, quietBars: 8 },
+      { ms: bar(128), sure: true, quietBars: 8 },
+    ])
+    const { deps, queue } = setup('rekordbox', {
+      refused: [
+        { track: refusalTrackOf('101', 401_000), ms: bar(64) },
+        { track: refusalTrackOf('102', 400_000), ms: bar(128) },
+      ],
+    })
+    await markPending('rekordbox', deps)
+    const [[ops]] = queue.enqueue.mock.calls as unknown as [[CuesOp[]]]
+    const calls = ops[0].wanted?.filter((c) => c.kind === 0).map((c) => c.ms)
+    expect(calls).not.toContain(bar(64))
+    expect(calls).toContain(bar(128))
   })
 
   it('marks an analysed track on its program’s grid without calling it provisional', async () => {

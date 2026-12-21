@@ -2571,6 +2571,7 @@
       "summary_other": "Gelernt aus {{tracks}} Tracks, die du schon markiert hast",
       "autoFound": "Findet {{found}} von 10 Stellen, die du markierst",
       "autoTuned": "An dich angepasst. Vorher fand es {{before}} von 10",
+      "autoTunedRight": "An dich angepasst. Richtig bei {{right}} von 10 Vorschlägen",
       "corrections": "Deine Korrekturen",
       "correctionsValue": "{{corrected}} von {{total}} gespeicherten Titeln",
       "correctionsSub": "Auto lernt von selbst daraus",

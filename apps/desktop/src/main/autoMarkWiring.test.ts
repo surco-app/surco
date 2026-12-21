@@ -95,6 +95,7 @@ function setup(
     source: () => source,
     queue: () => queue,
     taste: () => null,
+    refused: () => [],
     unsaved: () => new Set(),
     reviews: () => ({ entries: [], accepted: {} }),
     provisional: { add: vi.fn() },

@@ -2571,6 +2571,7 @@
       "summary_other": "Après de {{tracks}} pistes que ja vas marcar",
       "autoFound": "Troba {{found}} de cada 10 llocs on marques",
       "autoTuned": "Ajustat a tu. Sense ajustar en trobava {{before}} de cada 10",
+      "autoTunedRight": "Ajustat a tu. Encerta {{right}} de cada 10 que proposa",
       "corrections": "Les teves correccions",
       "correctionsValue": "{{corrected}} de {{total}} pistes desades",
       "correctionsSub": "Auto n'aprèn sol",

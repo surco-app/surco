@@ -13,6 +13,7 @@ import type { FeedbackForm, FeedbackOutcome } from '../shared/feedback'
 import type { GridAudit, GridAuditPriority } from '../shared/gridAudit'
 import type { GridFit, GridFitPriority } from '../shared/gridEdit'
 import type { GridRef, GridReviewEntry, GridReviews } from '../shared/gridReview'
+import type { ProposalRefusal } from '../shared/proposalRefusals'
 import type { QuitApi } from '../shared/quitApi'
 import type { FitSounds, SimilarStatus } from '../shared/similar'
 import type { SmartList, SmartListCounts, SmartListRules } from '../shared/smartList'
@@ -395,6 +396,10 @@ export interface Api {
   cueProfile: () => Promise<CueProfileRead>
   learnCueProfile: () => Promise<CueProfile>
   recordCueEdit: (track: TasteTrack) => Promise<void>
+  forgetCueEdit: (track: string) => Promise<void>
+  cueRefusals: () => Promise<ProposalRefusal[]>
+  refuseProposal: (r: ProposalRefusal) => Promise<void>
+  forgetRefusals: (rs: ProposalRefusal[]) => Promise<void>
   onCueProfileChanged: (cb: () => void) => () => void
   traktorCanSave: () => Promise<boolean>
   // The USB export (macOS and Windows). Volumes come by stable identifier; the event feeds

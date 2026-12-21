@@ -16,7 +16,9 @@ import {
   autoMarkAnswered,
   autoToldOn,
   cueDraftKey,
+  forgetAutoMark,
   forgetDrafts,
+  keepAutoMark,
   keepAutoTold,
   keepDraft,
   keepQueueRefused,
@@ -28,6 +30,25 @@ import { quitSaveSettled, saveAllCueDrafts, saveCueDrafts } from './saveCueDraft
 
 const recordCueEdits = vi.hoisted(() => vi.fn())
 vi.mock('./cueTasteEdits', () => ({ recordCueEdits }))
+const forgetCoveredRefusals = vi.hoisted(() => vi.fn())
+vi.mock('./proposalRefusals', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./proposalRefusals')>()),
+  forgetCoveredRefusals,
+}))
+
+const engine = vi.hoisted(() => ({ canLearn: false }))
+vi.mock('../../../shared/autoCue', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../shared/autoCue')>()
+  return {
+    ...actual,
+    autoCue: {
+      ...actual.autoCue,
+      get canLearn() {
+        return engine.canLearn
+      },
+    },
+  }
+})
 
 const GRID = Array.from({ length: 800 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 }))
 const READ: TrackCues = {
@@ -77,6 +98,8 @@ const keep = (contentId: string, path: string, draft = handPlaced()) =>
 afterEach(() => {
   resetCueSession()
   recordCueEdits.mockReset()
+  forgetCoveredRefusals.mockReset()
+  engine.canLearn = false
 })
 
 function setup({
@@ -151,6 +174,90 @@ describe('saving every pending draft on quit, with no editor open', () => {
     expect(savedIds(save)).toEqual(['103', 'engine:7'])
     expect([...unsavedCueTracks()]).toEqual([])
     expect(recordCueEdits).toHaveBeenCalledOnce()
+  })
+
+  // A drop saved from the list or on quit answers a ✕ there as one saved in the editor does.
+  it('lets every track it wrote forget the suggestions removed where a drop now sits', async () => {
+    const { client } = setup()
+    keep('103', '/m/a.wav')
+    keep('engine:7', '/m/b.wav')
+    await saveAllCueDrafts(client, SETTINGS)
+    expect(
+      forgetCoveredRefusals.mock.calls[0][1].map((e: { contentId: string }) => e.contentId),
+    ).toEqual(['103', 'engine:7'])
+  })
+
+  // A track the batch half answered still holds suggestions nobody looked at: learning from it
+  // would teach a «no» where the DJ said nothing.
+  it('learns nothing from a track saved while suggestions the batch left on it wait for an answer', async () => {
+    const { client } = setup()
+    keep('103', '/m/a.wav')
+    keep('engine:7', '/m/b.wav')
+    keepAutoMark('103', {
+      kind: 'proposed',
+      proposals: [{ ms: 64000, sure: false, quietBars: 1 }],
+    })
+    await saveAllCueDrafts(client, SETTINGS)
+    expect(recordCueEdits.mock.calls[0][1].map((e: { contentId: string }) => e.contentId)).toEqual([
+      'engine:7',
+    ])
+    expect(
+      forgetCoveredRefusals.mock.calls[0][1].map((e: { contentId: string }) => e.contentId),
+    ).toEqual(['103', 'engine:7'])
+  })
+
+  // What the DJ left unanswered is told by when he pressed Save: suggestions forgotten while
+  // the save ran were still waiting when he chose to save.
+  it('decides it by what waited when the save began', async () => {
+    const { client, save } = setup()
+    keep('103', '/m/a.wav')
+    keepAutoMark('103', {
+      kind: 'proposed',
+      proposals: [{ ms: 64000, sure: false, quietBars: 1 }],
+    })
+    save.mockImplementation(async () => {
+      forgetAutoMark('103')
+      return { skipped: [] }
+    })
+    await saveAllCueDrafts(client, SETTINGS)
+    expect(recordCueEdits.mock.calls[0][1]).toEqual([])
+  })
+
+  // Before the save, the drafts gone stale are read from the program: suggestions forgotten
+  // while that read ran were as much waiting when the DJ chose to save.
+  it('decides it before reading which drafts went stale', async () => {
+    const { client, api } = setup()
+    keep('103', '/m/a.wav')
+    keepAutoMark('103', {
+      kind: 'proposed',
+      proposals: [{ ms: 64000, sure: false, quietBars: 1 }],
+    })
+    vi.mocked(api.cues.liveCues).mockImplementation(async (ids) => {
+      forgetAutoMark('103')
+      return Object.fromEntries(ids.map((id) => [id, { cues: [], fingerprint: 'f0' }]))
+    })
+    await saveAllCueDrafts(client, SETTINGS)
+    expect(recordCueEdits.mock.calls[0][1]).toEqual([])
+  })
+
+  // Saving many tracks left without drops would read each one in the main process only to
+  // name the lesson to forget, with an engine that learns as with one that does not.
+  it('reads nothing to forget the lessons of the tracks it saves without drops', async () => {
+    engine.canLearn = true
+    const real = await vi.importActual<typeof import('./cueTasteEdits')>('./cueTasteEdits')
+    recordCueEdits.mockImplementation(real.recordCueEdits)
+    const { client, api } = setup()
+    const waveDetail = vi.spyOn(api.cues, 'waveDetail')
+    const dropInput = vi.spyOn(api.cues, 'dropInput')
+    keep('103', '/m/a.wav')
+    keep('104', '/m/c.wav')
+    keep('engine:7', '/m/b.wav')
+    await saveAllCueDrafts(client, SETTINGS)
+    await vi.waitFor(() => expect(recordCueEdits).toHaveBeenCalledOnce())
+    await recordCueEdits.mock.results[0].value
+    expect(api.cues.trackCues).not.toHaveBeenCalled()
+    expect(waveDetail).not.toHaveBeenCalled()
+    expect(dropInput).not.toHaveBeenCalled()
   })
 
   // A draft kept from before the track was told apart sits on a grid and phrases of another

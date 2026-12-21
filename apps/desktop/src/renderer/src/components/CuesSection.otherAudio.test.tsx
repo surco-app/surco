@@ -4,10 +4,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
+import { relocatedGrid } from '../../../shared/analysisShift'
 import { type CueFlow, MY_FLOW } from '../../../shared/cueFlows'
+import { editableGridOf } from '../../../shared/gridEdit'
 import type { GridReviewEntry } from '../../../shared/gridReview'
+import { refusalTrackOf } from '../../../shared/proposalRefusals'
 import type { ReplacedEntry } from '../../../shared/toReview'
-import type { TrackCues, WaveformResult } from '../../../shared/types'
+import type { QueuedCues, TrackCues, WaveformResult } from '../../../shared/types'
 import '../i18n'
 import { reviewedAudioOf } from '../../../shared/gridReview'
 import { resetEditorSections } from '../hooks/useEditorSections'
@@ -96,6 +99,7 @@ function setup(
   flow = 'mine',
   entries: GridReviewEntry[] = [],
   api: ApiOverrides = {},
+  queued: QueuedCues | null = null,
 ) {
   const accept = vi.fn<Api['gridReviews']['accept']>(async () => true)
   const remove = vi.fn<Api['gridReviews']['remove']>(async () => true)
@@ -126,6 +130,7 @@ function setup(
       waveDetail,
       surcoGrid,
       save,
+      queued: async () => queued,
       liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) =>
         Object.fromEntries(
           ids.map((id) => [id, { cues: READ.cues, fingerprint: READ.fingerprint }]),
@@ -665,5 +670,34 @@ describe('the editor while Surco reads the length of the file', () => {
     const auto = await screen.findByTestId('cues-auto-mark')
     await waitFor(() => expect(auto).toBeEnabled())
     expect(auto).not.toHaveAttribute('aria-busy')
+  })
+})
+
+// Relocated onto the file that plays, the track can take suggestions, though the editor shows the
+// file's length. A ✕ is looked up by the length the program read, as a batch and a save find it.
+describe('a suggestion removed on a track relocated off another audio', () => {
+  it('is remembered by the length the program read, not the length of the file', async () => {
+    const pieces = [{ fromMs: 0, shiftMs: -75 }]
+    const relocated: QueuedCues = {
+      wanted: READ.cues.map(({ id, ms, kind, color }) => ({ id, ms, kind, color })),
+      fingerprint: 'f0',
+      grid: relocatedGrid(editableGridOf(GRID) ?? { bpm: 0, anchorMs: 0 }, pieces),
+      gridFingerprint: 'g0',
+      relocated: pieces,
+    }
+    keepAutoMark('103', {
+      kind: 'proposed',
+      proposals: [{ ms: 128_000, sure: true, quietBars: 8 }],
+    })
+    const refuseProposal = vi.fn<Api['refuseProposal']>(async () => {})
+    setup(READ, 'read', 'mine', [], { refuseProposal }, relocated)
+    await maximize()
+    fireEvent.mouseDown(screen.getByTestId('cue-wave'), { button: 0, clientX: 128 })
+    fireEvent.mouseUp(window, { clientX: 128 })
+    fireEvent.click(await screen.findByTestId('cue-proposal-drop-128000'))
+    expect(refuseProposal).toHaveBeenCalledWith({
+      track: refusalTrackOf('103', READ.durationMs),
+      ms: 128_000,
+    })
   })
 })

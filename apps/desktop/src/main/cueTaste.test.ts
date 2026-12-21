@@ -406,6 +406,196 @@ describe('createCueTaste', () => {
     expect(taste.edits().count).toBe(1)
   })
 
+  // A track saved with no drop left has no lesson to give, and the old one says drops the DJ
+  // took away: kept, it would go on teaching them here and on his other Macs.
+  it('forgets the lesson of a track saved empty, so it neither teaches nor counts', async () => {
+    vi.useFakeTimers()
+    const shared = {
+      write: vi.fn<(machine: string, edits: TasteTrack[]) => void>(),
+      readOthers: vi.fn<(machine: string) => TasteTrack[]>(() => []),
+    }
+    const tune = vi.fn(async () => TUNED)
+    const taste = createCueTaste(memoryStore(), deps({ shared, tune }))
+    taste.record({ ...track('a'), track: 'ta@400' }, false)
+    taste.record({ ...track('b'), track: 'tb@400' }, false)
+    taste.forget('ta@400')
+    expect(taste.edits()).toEqual({ count: 1, sinceLearn: 2, corrected: 0 })
+    vi.advanceTimersByTime(SHARE_AFTER_MS)
+    expect(shared.write.mock.calls.map(([, edits]) => edits.map((e) => e.key))).toEqual([['b']])
+    vi.useRealTimers()
+    await taste.learn()
+    const sent = (tune.mock.calls[0] as unknown as [TasteTrack[]])[0]
+    expect(sent.map((t) => t.key)).toEqual(['b'])
+  })
+
+  describe('a rekordbox reading against a saved edit', () => {
+    const at = (h: number) => `2026-10-28T${String(h).padStart(2, '0')}:00:00.000Z`
+
+    // A DJ who edited a track in Surco and later changed its drops in rekordbox meant the
+    // rekordbox ones. With the same drops the edit stays: it carries how he answered Auto.
+    it('lets a rekordbox reading newer than the saved edit win, only when its drops differ', async () => {
+      const collection: CollectionMarks = {
+        learn: [],
+        taste: [
+          { ...track('103', [4]), changedAt: at(11) },
+          { ...track('104', [4]), changedAt: at(9) },
+          { ...track('105', [12]), changedAt: at(11) },
+          track('106', [4]),
+        ],
+      }
+      const tune = vi.fn(async () => TUNED)
+      const taste = createCueTaste(
+        memoryStore(),
+        deps({ readCollection: async () => collection, tune }),
+      )
+      for (const k of ['103', '104', '105', '106'])
+        taste.record({ ...track(k, [12]), outcome: 'corrected' }, false)
+      await taste.learn()
+      const sent = (tune.mock.calls[0] as unknown as [TasteTrack[]])[0]
+      expect(sent.map((t) => [t.key, t.drops, t.outcome])).toEqual([
+        ['103', [4], undefined],
+        ['104', [12], 'corrected'],
+        ['105', [12], 'corrected'],
+        ['106', [12], 'corrected'],
+      ])
+    })
+
+    it('tells drops apart as a set, so the same drops in another order are no change', async () => {
+      const collection: CollectionMarks = {
+        learn: [],
+        taste: [{ ...track('103', [12, 4]), changedAt: at(11) }],
+      }
+      const tune = vi.fn(async () => TUNED)
+      const taste = createCueTaste(
+        memoryStore(),
+        deps({ readCollection: async () => collection, tune }),
+      )
+      taste.record({ ...track('103', [4, 12]), outcome: 'corrected' }, false)
+      await taste.learn()
+      const sent = (tune.mock.calls[0] as unknown as [TasteTrack[]])[0]
+      expect(sent.map((t) => t.outcome)).toEqual(['corrected'])
+    })
+
+    // An edit from a version that did not date them could be older or newer than any reading:
+    // it wins, as every edit did before.
+    it('keeps an edit saved before edits had a date over any reading', async () => {
+      const old = { ...track('103', [12]), outcome: 'corrected' as const }
+      const store = memoryStore(JSON.stringify({ version: 1, profile: null, edits: [old] }))
+      const key = fingerprintOf(old.candidates)
+      const collection: CollectionMarks = {
+        learn: [],
+        taste: [{ ...track(key, [4]), changedAt: at(11) }],
+      }
+      const tune = vi.fn(async () => TUNED)
+      await createCueTaste(store, deps({ readCollection: async () => collection, tune })).learn()
+      const sent = (tune.mock.calls[0] as unknown as [TasteTrack[]])[0]
+      expect(sent.map((t) => [t.drops, t.outcome])).toEqual([[[12], 'corrected']])
+    })
+
+    // A new analysis or a grid moved by hand changes the candidates, and with them the key:
+    // matched by key, the reading and the edit of one track would both teach.
+    it('weighs a reading against the edit of the same track even when their keys differ', async () => {
+      const learnWith = async (changedAt: string) => {
+        const collection: CollectionMarks = {
+          learn: [],
+          taste: [{ ...track('new', [4]), track: 't@400', changedAt }],
+        }
+        const tune = vi.fn(async () => TUNED)
+        const taste = createCueTaste(
+          memoryStore(),
+          deps({ readCollection: async () => collection, tune }),
+        )
+        taste.record({ ...track('old', [12]), track: 't@400', outcome: 'corrected' }, false)
+        await taste.learn()
+        return (tune.mock.calls[0] as unknown as [TasteTrack[]])[0].map((t) => [t.key, t.drops])
+      }
+      expect(await learnWith(at(11))).toEqual([['new', [4]]])
+      expect(await learnWith(at(9))).toEqual([['old', [12]]])
+    })
+
+    it("lets this Mac's edit of a track win over another Mac's under another key", async () => {
+      const shared = {
+        write: vi.fn<(machine: string, edits: TasteTrack[]) => void>(),
+        readOthers: vi.fn<(machine: string) => TasteTrack[]>(() => [
+          { ...track('theirs', [4]), track: 't@400' },
+        ]),
+      }
+      const tune = vi.fn(async () => TUNED)
+      const taste = createCueTaste(memoryStore(), deps({ shared, tune }))
+      taste.record({ ...track('mine', [12]), track: 't@400' }, false)
+      await taste.learn()
+      const sent = (tune.mock.calls[0] as unknown as [TasteTrack[]])[0]
+      expect(sent.map((t) => t.key)).toEqual(['mine'])
+    })
+
+    it('meets the edit of a track read a second shorter by rekordbox', async () => {
+      const collection: CollectionMarks = {
+        learn: [],
+        taste: [{ ...track('new', [4]), track: 't@245', changedAt: at(9) }],
+      }
+      const tune = vi.fn(async () => TUNED)
+      const taste = createCueTaste(
+        memoryStore(),
+        deps({ readCollection: async () => collection, tune }),
+      )
+      taste.record({ ...track('old', [12]), track: 't@246' }, false)
+      await taste.learn()
+      const sent = (tune.mock.calls[0] as unknown as [TasteTrack[]])[0]
+      expect(sent.map((t) => t.key)).toEqual(['old'])
+    })
+
+    it('stamps each saved edit with when it was saved', () => {
+      const store = memoryStore()
+      createCueTaste(store, deps()).record(track('a'), false)
+      expect(JSON.parse(store.read() ?? '').edits[0].savedAt).toBe('2026-10-28T10:00:00.000Z')
+    })
+  })
+
+  // Saved again after a new analysis, the track's key is another: kept by key, the old edit
+  // would stay and the track would teach twice.
+  it('replaces the edit of a track saved again under another key', () => {
+    const taste = createCueTaste(memoryStore(), deps())
+    taste.record({ ...track('old', [12]), track: 't@400' }, false)
+    taste.record({ ...track('new', [4]), track: 't@400' }, false)
+    expect(taste.edits().count).toBe(1)
+  })
+
+  // The length in a track's name moves by a second between rekordbox's analysed span and its
+  // whole length: the lesson saved under one is forgotten under the other.
+  it('forgets the lesson of a track named a second longer, and not one two seconds off', () => {
+    const taste = createCueTaste(memoryStore(), deps())
+    taste.record({ ...track('a'), track: 't@246' }, false)
+    taste.record({ ...track('b'), track: 'u@246' }, false)
+    taste.forget('t@245')
+    taste.forget('u@244')
+    expect(taste.edits().count).toBe(1)
+  })
+
+  it('replaces the edit of a track saved again a second shorter', () => {
+    const taste = createCueTaste(memoryStore(), deps())
+    taste.record({ ...track('old', [12]), track: 't@246' }, false)
+    taste.record({ ...track('new', [4]), track: 't@245' }, false)
+    expect(taste.edits().count).toBe(1)
+  })
+
+  // Edits saved before they named their track cannot be told by it: they stay, as they did.
+  it('keeps an edit that does not name its track when a track is saved empty', () => {
+    const taste = createCueTaste(memoryStore(), deps())
+    taste.record(track('a'), false)
+    taste.forget('a')
+    expect(taste.edits().count).toBe(1)
+  })
+
+  it('writes nothing when the track saved empty had no lesson', () => {
+    const store = memoryStore()
+    const taste = createCueTaste(store, deps())
+    taste.record(track('a'), false)
+    const write = vi.spyOn(store, 'write')
+    taste.forget('nothing')
+    expect(write).not.toHaveBeenCalled()
+    expect(taste.edits().count).toBe(1)
+  })
+
   describe('across Macs', () => {
     const sharedWith = (others: TasteTrack[] = []) => ({
       write: vi.fn<(machine: string, edits: TasteTrack[]) => void>(),
@@ -419,7 +609,9 @@ describe('createCueTaste', () => {
       taste.record(track('a'), false)
       expect(shared.write).not.toHaveBeenCalled()
       vi.advanceTimersByTime(SHARE_AFTER_MS)
-      expect(shared.write).toHaveBeenLastCalledWith('mac-a', [track('a')])
+      expect(shared.write).toHaveBeenLastCalledWith('mac-a', [
+        { ...track('a'), savedAt: '2026-10-28T10:00:00.000Z' },
+      ])
       vi.useRealTimers()
     })
 

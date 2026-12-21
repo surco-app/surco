@@ -232,9 +232,17 @@ export function CueProfileCard({ read, onLearned, synced, patch }: Props): React
                 sub={
                   !check
                     ? tr('settings.cueProfile.autoFewHint', { count: autoCue.minTasteTracks })
-                    : profile.taste
-                      ? tr('settings.cueProfile.autoTuned', { before: tenths(check.before.found) })
-                      : tr('settings.cueProfile.autoGeneral')
+                    : !profile.taste
+                      ? tr('settings.cueProfile.autoGeneral')
+                      : // A taste tuned to fewer, surer suggestions can find a little less than
+                        // untuned: what it gains is how often it is right, so that is what it says.
+                        tenths(check.after.found) < tenths(check.before.found)
+                        ? tr('settings.cueProfile.autoTunedRight', {
+                            right: tenths(check.after.right),
+                          })
+                        : tr('settings.cueProfile.autoTuned', {
+                            before: tenths(check.before.found),
+                          })
                 }
               >
                 {check

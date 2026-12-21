@@ -5,6 +5,7 @@ import type { WindowSnapshot } from '../shared/diagnostics'
 import type { LibraryProgram } from '../shared/djProgram'
 import type { FeedbackForm, FeedbackOutcome } from '../shared/feedback'
 import type { GridRef, GridReviewEntry, GridReviews } from '../shared/gridReview'
+import type { ProposalRefusal } from '../shared/proposalRefusals'
 import type { SimilarStatus } from '../shared/similar'
 import type { SmartList, SmartListCounts, SmartListRules } from '../shared/smartList'
 import type { ToReviewEntry } from '../shared/toReview'
@@ -329,6 +330,11 @@ const api: Api = {
   cueProfile: (): Promise<CueProfileRead> => ipcRenderer.invoke('cues:profile'),
   learnCueProfile: (): Promise<CueProfile> => ipcRenderer.invoke('cues:learn'),
   recordCueEdit: (track: TasteTrack): Promise<void> => ipcRenderer.invoke('cues:recordEdit', track),
+  forgetCueEdit: (track: string): Promise<void> => ipcRenderer.invoke('cues:forgetEdit', track),
+  cueRefusals: (): Promise<ProposalRefusal[]> => ipcRenderer.invoke('cues:refusals'),
+  refuseProposal: (r: ProposalRefusal): Promise<void> => ipcRenderer.invoke('cues:refuse', r),
+  forgetRefusals: (rs: ProposalRefusal[]): Promise<void> =>
+    ipcRenderer.invoke('cues:forgetRefusals', rs),
   onCueProfileChanged: (cb: () => void) => {
     const listener = (): void => cb()
     ipcRenderer.on('cues:profileChanged', listener)

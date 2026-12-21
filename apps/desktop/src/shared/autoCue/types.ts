@@ -36,6 +36,13 @@ export interface TasteTrack {
   candidates: { bar: number; features: number[] }[]
   drops: number[]
   outcome?: TasteOutcome
+  // When an edit was saved and when rekordbox last changed the track's cues: a DJ who moves
+  // drops in rekordbox after editing them in Surco means the newer ones.
+  savedAt?: string
+  changedAt?: string
+  // The track an edit was saved on, so saving it later without drops takes the lesson back
+  // without reading the track again. Edits from before it was kept cannot be told this way.
+  track?: string
 }
 
 export interface TasteRates {

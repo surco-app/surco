@@ -57,7 +57,19 @@ function analysisPathsOf(db: Db, ids: string[]): { contentId: string; analysisPa
 
 const membership = collectionMemo(membershipSnapshot)
 const queueView = createQueueView(undefined, membership)
-const marked = collectionMemo((db) => markedIds(db).length)
+// A memory loop is no drop (readCollectionMarks), so a track with only loops is not counted.
+const marked = collectionMemo(
+  (db) =>
+    (
+      db
+        .prepare(
+          `SELECT COUNT(DISTINCT ContentID) AS n FROM djmdCue
+            WHERE coalesce(rb_local_deleted, 0) = 0 AND Kind = 0
+              AND (OutMsec IS NULL OR OutMsec = -1)`,
+        )
+        .get() as { n: number }
+    ).n,
+)
 
 const collectionDump = collectionMemo(readRekordboxCollection)
 

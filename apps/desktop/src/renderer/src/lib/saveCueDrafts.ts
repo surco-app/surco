@@ -9,6 +9,7 @@ import { askTraktorCanSave } from './askTraktorCanSave'
 import { forgetStaleDrafts } from './cueDrafts'
 import { cueProgramOf, programsOfSave, storedBy } from './cuePrograms'
 import {
+  autoMarkOf,
   draftsToSave,
   forgetDrafts,
   keepAutoMarkAnswered,
@@ -23,6 +24,7 @@ import { type TwinSettings, twinPlansOf } from './cueTwins'
 import { forgetGridReviews } from './forgetGridReviews'
 import type { CollectionSettings } from './gridCollection'
 import { markHandGrids } from './handGrid'
+import { forgetCoveredRefusals } from './proposalRefusals'
 import { saveTaken } from './saveTaken'
 import { answerRelocated, heldOnShiftedAudio, type ShiftedRead } from './shiftedAudioHeld'
 
@@ -67,6 +69,11 @@ export async function saveCueDrafts(
   savable: (contentId: string) => boolean,
   opts: { answered?: boolean | ((contentId: string) => boolean); restores?: boolean } = {},
 ): Promise<CueDraftsSaved | null> {
+  // A track that still holds suggestions nobody answered is half done: learning from it would
+  // teach a «no» where the DJ said nothing. Told now, as a wait could answer them meanwhile.
+  const waiting = new Set(
+    [...unsavedCueTracks()].filter((id) => autoMarkOf(id)?.kind === 'proposed'),
+  )
   await forgetStaleDrafts(client)
   const mine = draftsToSave().filter((r) => pick(r.contentId))
   if (mine.length === 0) return null
@@ -119,12 +126,14 @@ export async function saveCueDrafts(
   if (!saved) return programs.length === 1 ? { ok: false, program: programs[0] } : { ok: false }
   // Read again, a track main turned away shows the notice that says why it was not written.
   for (const id of skipped) void client.invalidateQueries({ queryKey: trackCuesQuery(id).queryKey })
+  const written = [...sent]
+    .filter(([contentId]) => mineIds.has(contentId) && !skipped.has(contentId))
+    .map(([contentId, draft]) => ({ contentId, draft }))
   void recordCueEdits(
     client,
-    [...sent]
-      .filter(([contentId]) => mineIds.has(contentId) && !skipped.has(contentId))
-      .map(([contentId, draft]) => ({ contentId, draft })),
+    written.filter(({ contentId }) => !waiting.has(contentId)),
   )
+  void forgetCoveredRefusals(client, written)
   // A track edited again while the save ran, or a twin the DJ started editing meanwhile,
   // keeps its draft and stays unanswered: its pending cues are not what was written. One
   // whose draft was discarded meanwhile has no other cues than the written ones.

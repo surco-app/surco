@@ -2571,6 +2571,7 @@
       "summary_other": "マーク済みの {{tracks}} トラックから学習",
       "autoFound": "あなたがマークする位置の 10 か所中 {{found}} か所を検出",
       "autoTuned": "あなたに調整済み。調整前は 10 か所中 {{before}} か所",
+      "autoTunedRight": "あなたに調整済み。提案の 10 件中 {{right}} 件が的中",
       "corrections": "あなたの修正",
       "correctionsValue": "保存した {{total}} 曲のうち {{corrected}} 曲",
       "correctionsSub": "Auto はそこから自動で学びます",

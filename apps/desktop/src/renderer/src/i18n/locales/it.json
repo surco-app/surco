@@ -2571,6 +2571,7 @@
       "summary_other": "Imparato da {{tracks}} brani che hai già marcato",
       "autoFound": "Trova {{found}} punti su 10 di quelli dove marchi",
       "autoTuned": "Adattato a te. Senza adattamento ne trovava {{before}} su 10",
+      "autoTunedRight": "Adattato a te. Azzecca {{right}} su 10 delle sue proposte",
       "corrections": "Le tue correzioni",
       "correctionsValue": "{{corrected}} su {{total}} brani salvati",
       "correctionsSub": "Auto impara da sola da queste",

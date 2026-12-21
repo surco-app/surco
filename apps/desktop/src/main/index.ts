@@ -159,6 +159,7 @@ import {
   routeCueFlow,
   textOfAppLink,
 } from './cueFlowIncoming'
+import { createCueRefusals } from './cueRefusals'
 import { registerCuesIpc } from './cuesIpc'
 import { createCueTaste } from './cueTaste'
 import { registerCueTasteIpc } from './cueTasteIpc'
@@ -870,6 +871,7 @@ const autoMarker = createAutoMarker({
     }
   },
   taste: () => cueTaste.profile()?.taste ?? null,
+  refused: () => cueRefusals.refusals(),
   unsaved: () => unsavedCueTracks,
   reviews: () => gridReviewStore.list(),
   provisional: { add: (entry) => provisionalCues.add(entry) },
@@ -1331,12 +1333,14 @@ const GROUPING_FILL_FIRST_MS = 2 * 60_000
 const GROUPING_FILL_EVERY_MS = 10 * 60_000
 const cueTaste = createCueTaste(fileStore(join(app.getPath('userData'), 'cue-taste.json')), {
   marked: markedRekordboxTracks,
-  readCollection: (rest) => readCollectionMarksAt(rekordboxCollectionPath(), rest),
+  readCollection: (rest) =>
+    readCollectionMarksAt(rekordboxCollectionPath(), rest, (id) => !!rekordboxQueue.cuesOp(id)),
   whenIdle: whenDjIdle,
   tune: (tracks) => runInWorker<TunedTaste | null>({ type: 'tuneDrops', tracks }),
   shared: createSharedEdits(getConfigDir),
   onLearned: () => broadcast('cues:profileChanged', null),
 })
+const cueRefusals = createCueRefusals(fileStore(join(app.getPath('userData'), 'cue-refusals.json')))
 const adjustProvisionalCues = (): void => {
   adjustProvisional({
     list: provisionalCues,
@@ -2604,6 +2608,7 @@ function registerIpc(): void {
     taste: cueTaste,
     marked: markedRekordboxTracks,
     learnFromEdits: () => getSettings().cueLearnFromEdits,
+    refusals: cueRefusals,
   })
   ipcMain.handle('traktor:canSave', () => traktorWritePath() !== '')
   registerRowWavesIpc(rekordboxCollectionPath)

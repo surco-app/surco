@@ -20,6 +20,7 @@ import { reduceDraft, startDraft } from '../../../shared/cueDraft'
 import { CALLS_ONLY, type CueFlow, MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
 import type { CueJumpBars } from '../../../shared/cueJump'
 import type { CueQuantize } from '../../../shared/cueQuantize'
+import { refusalTrackOf } from '../../../shared/proposalRefusals'
 import { resolveBindings } from '../../../shared/shortcutDefaults'
 import type { ReplacedEntry } from '../../../shared/toReview'
 import type { Settings, SurcoGrid, TrackCues } from '../../../shared/types'
@@ -41,6 +42,7 @@ import {
 import { recordCueEdits } from '../lib/cueTasteEdits'
 import { gridGate } from '../lib/gridGate'
 import type { SavedCues } from '../lib/phraseCountBatch'
+import { cueRefusalsQuery } from '../lib/proposalRefusals'
 import { SettingsProvider } from '../lib/settingsContext'
 import { takeShortcutUndo } from '../lib/shortcutUndo'
 import { claimKeys, runKeyClaim } from '../lib/spaceClaim'
@@ -3837,6 +3839,54 @@ describe('CuesSection maximized grid', () => {
       fireEvent.click(screen.getByTestId('cue-wave-suggestion-drop-128005'))
       expect(chip(128005)).toBeNull()
       expect(chip(256005)).toBeInTheDocument()
+    })
+
+    // The ✕ is kept where the suggestion sits on the program's grid, where the batch and the
+    // next day's opening look for it: kept on a grid moved a bar by hand and then thrown away,
+    // the suggestion came back a bar from its ✕.
+    it('stay away after a ✕ given on a grid moved a bar, the move discarded', async () => {
+      const { rerender } = await suggested({ cueGridMagnet: false })
+      const refuse = vi.spyOn(window.api, 'refuseProposal')
+      fireEvent.mouseDown(screen.getByTestId('cue-detail'), {
+        button: 0,
+        clientX: 100,
+        altKey: true,
+      })
+      fireEvent.mouseMove(window, { clientX: 125 })
+      fireEvent.mouseUp(window)
+      fireEvent.mouseEnter(screen.getByTestId('cue-wave-suggestion-hit-130000'))
+      fireEvent.click(screen.getByTestId('cue-wave-suggestion-drop-130000'))
+      expect(refuse).toHaveBeenCalledWith({
+        track: refusalTrackOf('103', READ.durationMs),
+        ms: 128000,
+      })
+      fireEvent.click(screen.getByTestId('cues-undo'))
+      rerender({ cue: { contentId: '104', path: '/m/h.wav', label: 'Other' } })
+      act(() => resetCueSession())
+      dropProposals.mockReturnValueOnce(DROPS.map((ms) => ({ ms, sure: true, quietBars: 8 })))
+      rerender({ cue: { contentId: '103', path: '/m/g.wav', label: 'Gowan' } })
+      await waitFor(() => expect(chip(256000)).toBeInTheDocument())
+      expect(chip(128000)).toBeNull()
+    })
+
+    it('leave out what Auto mark finds on a grid moved a bar where a ✕ stands on the program grid', async () => {
+      const { client } = await suggested({ cueGridMagnet: false }, fitAt(46, 121), [])
+      client.setQueryData(cueRefusalsQuery.queryKey, [
+        { track: refusalTrackOf('103', READ.durationMs), ms: 128000 },
+      ])
+      fireEvent.mouseDown(screen.getByTestId('cue-detail'), {
+        button: 0,
+        clientX: 100,
+        altKey: true,
+      })
+      fireEvent.mouseMove(window, { clientX: 125 })
+      fireEvent.mouseUp(window)
+      dropProposals.mockReturnValueOnce(
+        [130000, 258000].map((ms) => ({ ms, sure: true, quietBars: 8 })),
+      )
+      fireEvent.click(screen.getByTestId('cues-auto-mark'))
+      await waitFor(() => expect(placed()).toContain(258000))
+      expect(placed()).not.toContain(130000)
     })
 
     // Align the grid too carries the suggestions onto the fitted grid itself: carried once more
