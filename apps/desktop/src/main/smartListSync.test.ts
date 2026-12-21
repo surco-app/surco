@@ -112,6 +112,8 @@ function fakeIndex(): TagIndex {
     forget: () => {},
     tagsOf: (path) => TAGS[path] ?? 'unknown',
     complete: () => true,
+    pending: () => false,
+    flush: async () => {},
   }
 }
 

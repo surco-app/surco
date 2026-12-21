@@ -3731,6 +3731,18 @@ app.on(
   }),
 )
 
+// The tag index is written a moment after its last refresh; quitting first would read every
+// tag of the collection again on the next launch.
+app.on(
+  'will-quit',
+  holdQuitUntilFlushed({
+    pending: () => tagIndex.pending(),
+    flush: () => tagIndex.flush(),
+    quit: quitAgain,
+    limitMs: 2000,
+  }),
+)
+
 // Quitting between a comment's rename and carrying the track's analysis over would analyse
 // it again on the next launch. Only a real quit stops the batch: on macOS closing the window
 // leaves Surco running, and the writes carry on. The files not started are left as they

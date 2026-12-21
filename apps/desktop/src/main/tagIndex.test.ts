@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { TrackMetadata } from '../shared/types'
 import { createTagIndex, type TagIndexDeps } from './tagIndex'
 
@@ -47,6 +47,7 @@ describe('createTagIndex', () => {
     } as unknown as TrackMetadata
     const index = createTagIndex(file, { stamp: async () => '1:1', read: async () => full })
     await index.refresh(['/a'])
+    await index.flush()
     const kept = { title: 'Aladino', genre: 'Makina', custom: { vinyl: 'VG+' } }
     expect(index.tagsOf('/a')).toEqual(kept)
     expect(await readFile(file, 'utf8')).not.toContain('a long comment')
@@ -99,12 +100,47 @@ describe('createTagIndex', () => {
   it('survives a restart, so reopening the app does not reread the collection', async () => {
     const file = await fileIn()
     const first = fakeDeps({ '/a': '1:1' })
-    await createTagIndex(file, first.deps).refresh(['/a'])
+    const before = createTagIndex(file, first.deps)
+    await before.refresh(['/a'])
+    await before.flush()
     const second = fakeDeps({ '/a': '1:1' })
     const index = createTagIndex(file, second.deps)
     await index.refresh(['/a'])
     expect(second.reads).toEqual([])
     expect(index.tagsOf('/a')).toEqual(tags('/a'))
+  })
+
+  // The whole index is written each time, tens of megabytes for a big collection: refreshes in a
+  // row, one per tag saved, are written once.
+  it('writes the index once for refreshes in a row, and at once when flushed', async () => {
+    const writes: string[] = []
+    const { deps } = fakeDeps({ '/a': '1:1', '/b': '1:1' })
+    const index = createTagIndex(await fileIn(), {
+      ...deps,
+      write: async (_file, text) => void writes.push(text),
+    })
+    await index.refresh(['/a'])
+    await index.refresh(['/b'])
+    expect(writes).toEqual([])
+    expect(index.pending()).toBe(true)
+    await index.flush()
+    expect(writes).toHaveLength(1)
+    expect(writes[0]).toContain('/b')
+    expect(index.pending()).toBe(false)
+    await index.flush()
+    expect(writes).toHaveLength(1)
+  })
+
+  it('writes the index on its own a moment after the last refresh', async () => {
+    const writes: string[] = []
+    const { deps } = fakeDeps({ '/a': '1:1' })
+    const index = createTagIndex(
+      await fileIn(),
+      { ...deps, write: async (_file, text) => void writes.push(text) },
+      { saveDelayMs: 10 },
+    )
+    await index.refresh(['/a'])
+    await vi.waitFor(() => expect(writes).toHaveLength(1))
   })
 
   it('reads at most four at a time, so the disk and the main thread are not flooded', async () => {
@@ -178,7 +214,9 @@ describe('createTagIndex', () => {
         return tags(p)
       },
     }
-    await createTagIndex(file, deps).refresh(['/a', '/bad', '/b'])
+    const before = createTagIndex(file, deps)
+    await before.refresh(['/a', '/bad', '/b'])
+    await before.flush()
     const restarted = createTagIndex(file, fakeDeps({}).deps)
     await restarted.refresh([])
     expect(restarted.tagsOf('/a')).toEqual(tags('/a'))
@@ -222,6 +260,7 @@ describe('createTagIndex', () => {
     await first.refresh(['/a', '/b'])
     first.forget(['/a'])
     await first.refresh([])
+    await first.flush()
     const restarted = createTagIndex(file, fakeDeps({}).deps)
     await restarted.refresh([])
     expect(restarted.complete(['/a'])).toBe(false)

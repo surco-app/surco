@@ -7,6 +7,7 @@ export type IndexedTags = TrackMetadata | 'unknown'
 export interface TagIndexDeps {
   stamp(path: string): Promise<string | null>
   read(path: string): Promise<TrackMetadata | null>
+  write?(file: string, text: string): Promise<void>
 }
 
 export interface TagIndex {
@@ -14,6 +15,9 @@ export interface TagIndex {
   forget(paths: string[]): void
   tagsOf(path: string): IndexedTags
   complete(paths: string[]): boolean
+  // Whether entries wait to be written, and writing them now, as Surco quits.
+  pending(): boolean
+  flush(): Promise<void>
 }
 
 interface Entry {
@@ -28,6 +32,16 @@ interface IndexFile {
 
 const PARALLEL_READS = 4
 
+// The whole index is written each time, tens of megabytes for a big collection (about 35 ms to
+// serialise 50,000 tracks), so the refreshes of a batch of tag saves share one write.
+const SAVE_DELAY_MS = 2000
+
+async function writeAtomically(file: string, text: string): Promise<void> {
+  const tmp = `${file}.tmp`
+  await writeFile(tmp, text)
+  await rename(tmp, file)
+}
+
 const key = (path: string): string => path.normalize('NFC')
 
 // Only what a rule can read: comments and the like would make the file a copy of every tag of
@@ -39,11 +53,17 @@ function ruleFields(tags: TrackMetadata | null): TrackMetadata | null {
   ) as unknown as TrackMetadata
 }
 
-export function createTagIndex(file: string, deps: TagIndexDeps): TagIndex {
+export function createTagIndex(
+  file: string,
+  deps: TagIndexDeps,
+  { saveDelayMs = SAVE_DELAY_MS }: { saveDelayMs?: number } = {},
+): TagIndex {
   const entries = new Map<string, Entry>()
   let loaded: Promise<void> | undefined
   let dirty = false
   let queueTail: Promise<void> = Promise.resolve()
+  let timer: ReturnType<typeof setTimeout> | null = null
+  const write = deps.write ?? writeAtomically
 
   const load = (): Promise<void> => {
     loaded ??= readFile(file, 'utf8')
@@ -64,11 +84,27 @@ export function createTagIndex(file: string, deps: TagIndexDeps): TagIndex {
   }
 
   const save = async (): Promise<void> => {
-    const tmp = `${file}.tmp`
-    const data: IndexFile = { version: 1, entries: Object.fromEntries(entries) }
-    await writeFile(tmp, JSON.stringify(data))
-    await rename(tmp, file)
+    if (timer) clearTimeout(timer)
+    timer = null
+    if (!dirty) return
     dirty = false
+    const data: IndexFile = { version: 1, entries: Object.fromEntries(entries) }
+    try {
+      await write(file, JSON.stringify(data))
+    } catch (error) {
+      dirty = true
+      throw error
+    }
+  }
+  const saveSoon = (): void => {
+    if (!dirty || timer) return
+    timer = setTimeout(() => {
+      timer = null
+      // In the queue, so a write never overlaps a refresh's or another write.
+      const run = queueTail.then(save)
+      queueTail = run.catch((error) => console.warn('tag index not saved', error))
+    }, saveDelayMs)
+    timer.unref?.()
   }
 
   const refreshOne = async (path: string): Promise<void> => {
@@ -99,7 +135,7 @@ export function createTagIndex(file: string, deps: TagIndexDeps): TagIndex {
       }
     }
     await Promise.all(Array.from({ length: PARALLEL_READS }, worker))
-    if (dirty) await save()
+    saveSoon()
   }
 
   return {
@@ -116,5 +152,11 @@ export function createTagIndex(file: string, deps: TagIndexDeps): TagIndex {
     },
     tagsOf: (path) => entries.get(key(path))?.tags ?? 'unknown',
     complete: (paths) => paths.every((path) => entries.has(key(path))),
+    pending: () => dirty,
+    flush() {
+      const run = queueTail.then(save)
+      queueTail = run.catch(() => {})
+      return run
+    },
   }
 }
