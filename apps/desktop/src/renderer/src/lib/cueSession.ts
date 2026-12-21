@@ -8,7 +8,7 @@ import {
 } from '../../../shared/cueDraft'
 import { SAME_POSITION_MS, type WantedCue } from '../../../shared/cueRules'
 import { type EditableGrid, sameGrid } from '../../../shared/gridEdit'
-import type { GridLeft, GridReview, GridWas } from '../../../shared/gridReview'
+import type { GridLeft, GridProposal, GridReview, GridWas } from '../../../shared/gridReview'
 import type { QueuedCues, SaveCuesRequest, TrackCueRow } from '../../../shared/types'
 import type { GridAdjustResult } from './gridAdjust'
 import type { GridGateKey } from './gridGate'
@@ -50,6 +50,7 @@ export type GridAdjust =
         | { kind: 'locked' }
         | { kind: 'otherAudio' }
         | { kind: 'shiftedAudio' }
+      proposed?: GridProposal
     }
   | { kind: 'unmeasured' }
 

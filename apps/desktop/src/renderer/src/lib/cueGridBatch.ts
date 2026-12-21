@@ -3,7 +3,7 @@ import { quantizePoints, withCutFirstBeat } from '../../../shared/cueBeats'
 import { startDraft } from '../../../shared/cueDraft'
 import { programOf } from '../../../shared/djProgram'
 import { editableGridOf, gridBeats } from '../../../shared/gridEdit'
-import type { GridReviewEntry } from '../../../shared/gridReview'
+import type { GridProposal, GridReviewEntry } from '../../../shared/gridReview'
 import { analysedOtherAudio, audioUnproven } from '../../../shared/otherAudio'
 import { gridFitQuery, queuedCuesQuery, trackCuesQuery } from '../hooks/useTrackCues'
 import { appliedGrid } from './appliedGrid'
@@ -114,6 +114,7 @@ async function adjustOne(
     wholeMs: programOf(contentId) === 'rekordbox',
     checkOf: (beats, kicks = read.grid.map((b) => b.ms), asWritten = false) =>
       auditCheckOf(contentId, beats, 'high', kicks, asWritten),
+    propose: { bars: programGrid, on: read.gridFingerprint },
   })
   // A split the batch leaves is still told as locked first: the lock is the DJ's own word.
   const split = result.kind === 'review' && result.reason.kind === 'split'
@@ -215,12 +216,13 @@ const asideOf = (
   target: AutoMarkTarget,
   reason: (GridAdjust & { kind: 'review' })['reason'],
   at: number,
+  proposed?: GridProposal,
 ): GridReviewEntry => ({
   ...gridRefIn(settings, target.contentId),
   path: target.path,
   label: target.label,
   at,
-  state: { kind: 'aside', reason },
+  state: proposed ? { kind: 'aside', reason, proposed } : { kind: 'aside', reason },
 })
 
 // What the batch left for the DJ to look at by hand goes to To review, with the reason.
@@ -233,7 +235,9 @@ export async function keepGridAsides(
 ): Promise<void> {
   const asides = targets.flatMap((target) => {
     const adjust = gridAdjusts().get(target.contentId)
-    return adjust?.kind === 'review' ? [asideOf(settings, target, adjust.reason, at)] : []
+    return adjust?.kind === 'review'
+      ? [asideOf(settings, target, adjust.reason, at, adjust.proposed)]
+      : []
   })
   if (asides.length > 0) await window.api.gridReviews.add(asides)
 }

@@ -876,6 +876,25 @@ describe('Ajustar rejilla saving what it adjusted', () => {
     expect(entryOf('201')).toMatchObject({ state: { kind: 'aside', reason: { kind: 'split' } } })
   })
 
+  // The quick review draws the kept proposal on arrival, and only on the grid it was fitted on.
+  // A locked grid gets none: one key in a fast review would write over the DJ's lock.
+  it('writes the proposal into the set-aside entry of a split, and none into a locked one', async () => {
+    const { client } = saving(
+      {
+        '201': readOn('201', ONE_TEMPO_RIP),
+        '202': { ...readOn('202', ONE_TEMPO_RIP), gridLockedByDj: true },
+      },
+      { fits: { '201': SPEEDS_UP, '202': SPEEDS_UP } },
+    )
+    await runGridBatch(client, ['201', '202'].map(targetOf), settings)
+    expect(entryOf('201')?.state).toMatchObject({
+      kind: 'aside',
+      reason: { kind: 'split' },
+      proposed: { heardBpm: SPEEDS_UP.bpm, on: 'g0' },
+    })
+    expect(entryOf('202')?.state).toEqual({ kind: 'aside', reason: { kind: 'locked' } })
+  })
+
   // The recording jumps 60 ms late 27 s in, and the program's grid is on the kicks before it.
   // The fit follows the music after the jump: saved, the intro a DJ mixes in on, right before,
   // would sit 60 ms off.

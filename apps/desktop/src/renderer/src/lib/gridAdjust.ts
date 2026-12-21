@@ -10,13 +10,13 @@ import {
   sameGrid,
 } from '../../../shared/gridEdit'
 import type { GridEngine } from '../../../shared/gridEngine'
-import type { GridReview } from '../../../shared/gridReview'
+import type { GridProposal, GridReview } from '../../../shared/gridReview'
 
 type Fitted =
   // How far off the beats the grid was and is now, in whole milliseconds. Null where no
   // distance was measured: as a number it would be a figure nobody heard.
   | { kind: 'adjusted'; draft: CueDraft; beforeMs: number | null; afterMs: number | null }
-  | { kind: 'review'; reason: GridReview }
+  | { kind: 'review'; reason: GridReview; proposed?: GridProposal }
 
 export type GridAdjustResult = { kind: 'fine' } | { kind: 'unmeasured' } | Fitted
 
@@ -57,6 +57,22 @@ const stretchesOf = (grid: EditableGrid | null): number => (grid?.zones?.length 
 export const splitsOneTempo = (was: EditableGrid, fitted: EditableGrid | null): boolean =>
   stretchesOf(was) === 1 && stretchesOf(fitted) > 1
 
+// The fit the editor's Cuadrar lays: the DJ is watching, and the bars are the program's.
+export function editorFitOf(
+  grid: EditableGrid,
+  fit: GridFit,
+  atMs: number,
+  programBeats: number[],
+  rekordboxGrid: boolean,
+  programGrid: EditableGrid | null,
+  engine?: GridEngine,
+): EditableGrid {
+  return autoFitGrid(grid, fit, atMs, programBeats, rekordboxGrid, programGrid, {
+    watched: true,
+    engine,
+  })
+}
+
 export async function adjustGrid(input: {
   draft: CueDraft & { grid: EditableGrid }
   ctx: DraftContext
@@ -71,8 +87,11 @@ export async function adjustGrid(input: {
   wholeMs?: boolean
   checkOf: (beats: number[], kicks?: number[], asWritten?: boolean) => Promise<GridCheck | null>
   engine?: GridEngine
+  // Keep on a track left to the DJ the grid Cuadrar would lay there, bars being the program's
+  // grid and on its fingerprint, for a review to draw it without measuring again.
+  propose?: { bars: EditableGrid | null; on: string }
 }): Promise<GridAdjustResult> {
-  const { draft, beats, fitOf, kicks, zones, engine, ...rest } = input
+  const { draft, beats, fitOf, kicks, zones, engine, propose, ...rest } = input
   let heard = null as GridFit | null
   const result = await judgeAuto({
     ...rest,
@@ -89,20 +108,34 @@ export async function adjustGrid(input: {
       }
     },
   })
+  // Kept only where Cuadrar's own judgement takes it, so accepting it saves nothing the editor
+  // would not have saved.
+  const asideFor = async (reason: GridReview): Promise<GridAdjustResult> => {
+    if (!propose || heard === null) return { kind: 'review', reason }
+    const heardBpm = heard.bpm
+    const grid = editorFitOf(draft.grid, heard, 0, kicks, zones, propose.bars, engine)
+    const verdict = await judgeAuto({
+      ...rest,
+      draft,
+      was: beats,
+      fitted: async () => ({ grid, heardBpm }),
+    })
+    return verdict.kind === 'adjusted'
+      ? { kind: 'review', reason, proposed: { grid, heardBpm, on: propose.on } }
+      : { kind: 'review', reason }
+  }
   // The batch leaves the split for the DJ to see in the editor.
   if (result.kind === 'adjusted' && splitsOneTempo(draft.grid, result.draft.grid))
-    return { kind: 'review', reason: { kind: 'split' } }
+    return asideFor({ kind: 'split' })
   // A grid the batch leaves as it is because only Cuadrar, in front of the DJ, may lay it: told
   // as no better it would read false over the very button that squares it.
   if (
     result.kind === 'review' &&
     result.reason.kind === 'noBetter' &&
     heard !== null &&
-    readsOnOwnLines(
-      autoFitGrid(draft.grid, heard, 0, kicks, zones, null, { engine, watched: true }),
-    )
+    readsOnOwnLines(editorFitOf(draft.grid, heard, 0, kicks, zones, null, engine))
   )
-    return { kind: 'review', reason: { kind: 'editor', beforeMs: result.reason.beforeMs } }
+    return asideFor({ kind: 'editor', beforeMs: result.reason.beforeMs })
   return result
 }
 

@@ -193,6 +193,7 @@ import {
 } from '../lib/focusHold'
 import { forgetGridReviews } from '../lib/forgetGridReviews'
 import {
+  editorFitOf,
   type GridAdjustResult,
   judgeAuto,
   leftForTempo,
@@ -2631,7 +2632,7 @@ function Editing({
       })
   }
   const squareAt = (grid: EditableGrid, fit: GridFit, atMs: number) =>
-    autoFitGrid(grid, fit, atMs, programBeats, rekordboxGrid, programGrid, { watched: true })
+    editorFitOf(grid, fit, atMs, programBeats, rekordboxGrid, programGrid)
   // A track measured before the grid engine had its say has a fit without the engine's data.
   // Where the engine asks for it, Cuadrar hears that one track again first, as working as a
   // judgement: only on this press, where the DJ asked for the grid and sees it land, never in a
