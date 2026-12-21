@@ -172,6 +172,18 @@ describe('forgetCoveredRefusals', () => {
     expect(far.left).toEqual([at246])
   })
 
+  // A ✕ is kept on the program's grid: a drop saved on a grid the DJ moved a bar lands on it
+  // where that drop sits on the program's grid, not where the moved grid drew it.
+  it('forgets the refusal a drop saved on a grid moved a bar lands on, measured on the program grid', async () => {
+    const { client, forgetRefusals } = covering()
+    const moved = {
+      ...drafted([{ ms: bar(64) + 2000, kind: 0 }]),
+      grid: { bpm: 120, anchorMs: 2000 },
+    }
+    await forgetCoveredRefusals(client, [{ contentId: '103', draft: moved }])
+    expect(forgetRefusals).toHaveBeenCalledWith([{ track: T103, ms: bar(64) }])
+  })
+
   it('reads the refusals when nothing read them yet', async () => {
     const { client, forgetRefusals } = covering()
     await forgetCoveredRefusals(client, [

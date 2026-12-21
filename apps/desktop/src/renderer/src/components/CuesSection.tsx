@@ -28,7 +28,7 @@ import { useTranslation } from 'react-i18next'
 import type { DropInput, DropProposal } from '../../../shared/autoCue'
 import { dropsOnGrid, withoutCallInBar } from '../../../shared/autoMarkAccept'
 import { withBars } from '../../../shared/barPhase'
-import { quantizePoints } from '../../../shared/cueBeats'
+import { quantizePoints, withCutFirstBeat } from '../../../shared/cueBeats'
 import {
   beatsOfDraft,
   type CueDraft,
@@ -1238,6 +1238,15 @@ function Editing({
     () => refusedMsOf(refusals ?? [], cue.contentId, programMs),
     [refusals, cue.contentId, programMs],
   )
+  // A ✕ is kept where its suggestion sits on the program's grid, where the batch finds it and a
+  // save forgets it: kept on a grid moved by hand, it would be off by the move once that draft
+  // is thrown away.
+  const onProgramGrid = (from: EditableGrid | null, ms: number) =>
+    from && programGrid ? carriedMs(from, programGrid, ms) : ms
+  const programBars = useMemo(
+    () => (programGrid ? withCutFirstBeat(read.grid) : null),
+    [programGrid, read.grid],
+  )
   const [autoNote, setAutoNote] = useState<'none' | 'marked' | 'unanalysed' | null>(() => {
     const kept = autoMarkOf(cue.contentId)
     if (kept?.kind === 'unanalysed' && readsAudio) return 'unanalysed'
@@ -1312,7 +1321,9 @@ function Editing({
   // is said: «marked» speaks of CALLs, and the DJ knows what they removed.
   const proposeFrom = (input: DropInput, silent: boolean) => {
     const all = dropsOnGrid(input, barGrid, taste, read.soundFromMs)
-    const found = withoutRefused(all, refused, barGrid)
+    const onProgram = all.map((p) => ({ ...p, ms: onProgramGrid(state.grid, p.ms) }))
+    const left = withoutRefused(onProgram, refused, programBars ?? barGrid)
+    const found = all.filter((_, i) => left.includes(onProgram[i]))
     if (silent && found.length === 0) return
     const note =
       all.length === 0
@@ -1645,7 +1656,8 @@ function Editing({
   // Taking the last one away with its ✕ answers them all, as Remove does.
   const removeProposal = (ms: number) => {
     if (proposals.every((p) => p.ms === ms)) keepAutoMarkAnswered(cue.contentId)
-    refuseProposal(queryClient, cue.contentId, programMs, ms)
+    const p = (proposed ?? []).find((q) => onDraftGrid(q).ms === ms)
+    refuseProposal(queryClient, cue.contentId, programMs, onProgramGrid(proposedOn, p?.ms ?? ms))
     dropProposal(ms)
   }
   // A suggestion the draft refuses (no room for its CALL) stays waiting for an answer.

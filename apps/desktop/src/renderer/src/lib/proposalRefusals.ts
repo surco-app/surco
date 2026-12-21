@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
-import { type CueDraft, draftDrops } from '../../../shared/cueDraft'
+import { type CueDraft, carriedMs, draftDrops } from '../../../shared/cueDraft'
+import { editableGridOf } from '../../../shared/gridEdit'
 import {
   type ProposalRefusal,
   refusalPrefixOf,
@@ -62,11 +63,14 @@ export async function forgetCoveredRefusals(
           const read = await client.fetchQuery(trackCuesQuery(contentId))
           if (!read) return []
           const track = refusalTrackOf(contentId, read.durationMs)
-          return refusedUnder(
-            refusedMsOf(all, contentId, read.durationMs),
-            draftDrops(draft.cues, draft.locked),
-            read.grid,
-          ).map((ms) => ({ track, ms }))
+          // The ✕ sit on the program's grid: a drop on a grid the DJ moved is measured there too.
+          const program = editableGridOf(read.grid)
+          const drops = draftDrops(draft.cues, draft.locked).map((ms) =>
+            draft.grid && program ? carriedMs(draft.grid, program, ms) : ms,
+          )
+          return refusedUnder(refusedMsOf(all, contentId, read.durationMs), drops, read.grid).map(
+            (ms) => ({ track, ms }),
+          )
         }),
       )
     ).flat()
