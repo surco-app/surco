@@ -340,6 +340,7 @@ function renderList(
           canConvert
           onConvert={vi.fn()}
           onSearch={onSearch}
+          searchTargets={['google']}
           onSearchWeb={onSearchWeb}
           onStartOver={onStartOver}
           onCopyMeta={onCopyMeta}

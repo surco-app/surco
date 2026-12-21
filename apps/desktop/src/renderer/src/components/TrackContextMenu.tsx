@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { DjProgram } from '../../../shared/djProgram'
@@ -10,6 +10,7 @@ import { ignoreDisabledClick, menuItems, menuStep } from '../lib/menuStep'
 import { isWindows } from '../lib/platform'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { isSeparatorPlaylist } from '../lib/separatorPlaylist'
+import { INLINE_WEB_SEARCHES, type WebSearchTarget, webSearchSite } from '../lib/webSearch'
 import type { TrackItem } from '../types'
 
 // What the menu offers for the open rekordbox crate. Present only while rekordbox is the
@@ -40,7 +41,11 @@ interface Props {
   canConvert: boolean
   onConvert: () => void
   onSearch: (id: string) => void
-  onSearchWeb: (track: TrackItem) => void
+  // Google and the sources turned on in Settings, in the order the menu lists them.
+  searchTargets: WebSearchTarget[]
+  onSearchWeb: (track: TrackItem, target: WebSearchTarget) => void
+  // Only for a track matched on Discogs: opens that release.
+  onOpenDiscogs?: (track: TrackItem) => void
   onStartOver: (track: TrackItem) => void
   onStartSession?: (track: TrackItem) => void
   onMatch?: () => void
@@ -93,6 +98,9 @@ const SUBMENU_CLOSE_DELAY_MS = 250
 const FOLDER_GAP = 4
 const FOLDER_RISE = 5
 type Side = 'right' | 'left'
+
+const searchTestid = (target: WebSearchTarget): string =>
+  target === 'google' ? 'track-menu-search-web' : `track-menu-search-web-${target}`
 
 function MenuItem({
   label,
@@ -371,7 +379,9 @@ export function TrackContextMenu({
   canConvert,
   onConvert,
   onSearch,
+  searchTargets,
   onSearchWeb,
+  onOpenDiscogs,
   onStartOver,
   onStartSession,
   onMatch,
@@ -403,14 +413,14 @@ export function TrackContextMenu({
   const menuRef = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState({ x, y })
   const isWin = isWindows()
-  const [openSub, setOpenSub] = useState<'addTo' | 'takeTo' | null>(null)
+  const [openSub, setOpenSub] = useState<'addTo' | 'takeTo' | 'searchOn' | null>(null)
   const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(closeTimer.current), [])
   const keepSub = (): void => clearTimeout(closeTimer.current)
   // Resting on the item and clicking it both come here, so neither undoes the other: the
   // pointer has opened the submenu by the time the click lands, and a click that toggled
   // shut it again.
-  const hoverSub = (which: 'addTo' | 'takeTo'): void => {
+  const hoverSub = (which: 'addTo' | 'takeTo' | 'searchOn'): void => {
     keepSub()
     if (openSub !== which) setSub(SUBMENU_REST)
     setOpenSub(which)
@@ -598,13 +608,63 @@ export function TrackContextMenu({
           disabled={multi}
           onClick={() => run(() => onSearch(track.id))}
         />
-        <MenuItem
-          onHover={leaveSub}
-          testid="track-menu-search-web"
-          label={tr('trackList.context.searchWeb')}
-          disabled={multi}
-          onClick={() => run(() => onSearchWeb(track))}
-        />
+        {onOpenDiscogs && (
+          <MenuItem
+            onHover={leaveSub}
+            testid="track-menu-open-discogs"
+            label={tr('trackList.context.openOnDiscogs')}
+            disabled={multi}
+            onClick={() => run(() => onOpenDiscogs(track))}
+          />
+        )}
+        {searchTargets.length <= INLINE_WEB_SEARCHES ? (
+          searchTargets.map((target) => (
+            <MenuItem
+              key={target}
+              onHover={leaveSub}
+              testid={searchTestid(target)}
+              label={tr('trackList.context.searchWeb', { site: webSearchSite(tr, target) })}
+              disabled={multi}
+              onClick={() => run(() => onSearchWeb(track, target))}
+            />
+          ))
+        ) : (
+          <div className="relative">
+            <MenuItem
+              testid="track-menu-search-on"
+              label={`${tr('trackList.context.searchOn')} ›`}
+              disabled={multi}
+              expanded={openSub === 'searchOn'}
+              onHover={multi ? leaveSub : () => hoverSub('searchOn')}
+              onClick={() => hoverSub('searchOn')}
+            />
+            {openSub === 'searchOn' && (
+              <div
+                ref={subRef}
+                role="menu"
+                aria-label={tr('trackList.context.searchOn')}
+                data-testid="track-menu-search-on-sites"
+                onPointerEnter={keepSub}
+                data-side={sub.side}
+                style={{ top: sub.top }}
+                className={`${MENU_SURFACE} absolute min-w-[160px] ${
+                  sub.side === 'right' ? 'left-full ml-1' : 'right-full mr-1'
+                }`}
+              >
+                {searchTargets.map((target, i) => (
+                  <Fragment key={target}>
+                    {i === 1 && <hr className="my-1 h-px border-0 bg-[var(--color-line)]" />}
+                    <MenuItem
+                      testid={searchTestid(target)}
+                      label={webSearchSite(tr, target)}
+                      onClick={() => run(() => onSearchWeb(track, target))}
+                    />
+                  </Fragment>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         <MenuItem
           onHover={leaveSub}
           testid="track-menu-copy-meta"

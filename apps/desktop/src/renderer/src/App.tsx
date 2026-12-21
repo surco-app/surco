@@ -436,6 +436,12 @@ import { detectTrim } from './lib/trim'
 import { isRunning } from './lib/usbExport'
 import { connectUsbExportFeed, usbExportStore, useUsbExportState } from './lib/usbExportStore'
 import { DEFAULT_SEARCH_PROVIDERS, viewPrefsOf } from './lib/viewPrefs'
+import {
+  discogsReleasePage,
+  type WebSearchTarget,
+  webSearchTargets,
+  webSearchUrl,
+} from './lib/webSearch'
 import type { CopiedTags, TrackItem } from './types'
 
 // Hovering counts as intent only after the cursor rests briefly, so sweeping the
@@ -4567,22 +4573,30 @@ export default function App(): React.JSX.Element {
   const onTrimDetectedAll = useStableCallback(() => {
     void onTrimDetected()
   })
-  // The copy button's one-click twin: opens a Google search for the same name in the
-  // default browser. window.open routes through the main process's window-open handler
-  // (shell.openExternal), the same path every external link takes. The editor button acts
-  // on the current selection; the track context menu passes the right-clicked track.
-  const searchTrackWeb = useStableCallback((track: TrackItem) => {
+  // The copy button's one-click twin: opens a search for the same name on Google or one of
+  // the enabled sources in the default browser. window.open routes through the main process's
+  // window-open handler (shell.openExternal), the same path every external link takes. The
+  // editor button acts on the current selection; the track context menu passes the
+  // right-clicked track.
+  const searchTrackWeb = useStableCallback((track: TrackItem, target: WebSearchTarget) => {
     const name = renderOutputName(
       settings?.filenameFormat ?? '{artist} - {title}',
       effectiveMeta(track, settings?.customFields ?? []),
     )
     if (name) {
       const query = name.split('/').pop() ?? name
-      window.open(`https://www.google.com/search?q=${encodeURIComponent(query)}`)
+      window.open(webSearchUrl(target, query))
     }
   })
-  const onSearchWeb = useStableCallback(() => {
-    if (selected) searchTrackWeb(selected)
+  const onSearchWeb = useStableCallback((target: WebSearchTarget) => {
+    if (selected) searchTrackWeb(selected, target)
+  })
+  const openDiscogsPage = useStableCallback((track: TrackItem) => {
+    const page = discogsReleasePage(track.meta)
+    if (page) window.open(page)
+  })
+  const onOpenDiscogs = useStableCallback(() => {
+    if (selected) openDiscogsPage(selected)
   })
   const { data: programRunning = false } = useQuery({
     queryKey: [`${sourceProgram}-running`],
@@ -6578,7 +6592,12 @@ export default function App(): React.JSX.Element {
           canConvert={targets.length > 1 ? canProcessAll : canProcessSelected}
           onConvert={() => convertFromMenu(menu.track)}
           onSearch={onSearchTrack}
+          searchTargets={webSearchTargets(
+            settings?.searchProviders ?? DEFAULT_SEARCH_PROVIDERS,
+            !!settings?.beatportUsername,
+          )}
           onSearchWeb={searchTrackWeb}
+          onOpenDiscogs={discogsReleasePage(menu.track.meta) ? openDiscogsPage : undefined}
           onStartOver={startOverTrack}
           onStartSession={sessionProgram && browser.playlist ? openSessionFromTrack : undefined}
           onMatch={
@@ -8182,6 +8201,7 @@ export default function App(): React.JSX.Element {
                               onCopyFilename={onCopyFilename}
                               onCopyPath={onCopyPath}
                               onSearchWeb={onSearchWeb}
+                              onOpenDiscogs={onOpenDiscogs}
                               onCopyMeta={onCopySelectedMeta}
                               onPasteMeta={onPasteSelectedMeta}
                               copiedMetaTitle={copiedMeta ? (copiedMeta.meta.title ?? '') : null}

@@ -304,6 +304,7 @@ function renderEditor(
   onCopyFilename: ReturnType<typeof vi.fn>
   onCopyPath: ReturnType<typeof vi.fn>
   onSearchWeb: ReturnType<typeof vi.fn>
+  onOpenDiscogs: ReturnType<typeof vi.fn>
   onCopyMeta: ReturnType<typeof vi.fn>
   onPasteMeta: ReturnType<typeof vi.fn>
   onExportCollection: ReturnType<typeof vi.fn>
@@ -341,6 +342,7 @@ function renderEditor(
   const onCopyFilename = vi.fn()
   const onCopyPath = vi.fn()
   const onSearchWeb = vi.fn()
+  const onOpenDiscogs = vi.fn()
   const onCopyMeta = vi.fn()
   const onPasteMeta = vi.fn()
   const onExportCollection = vi.fn()
@@ -397,6 +399,7 @@ function renderEditor(
         onCopyFilename={onCopyFilename}
         onCopyPath={onCopyPath}
         onSearchWeb={onSearchWeb}
+        onOpenDiscogs={onOpenDiscogs}
         onCopyMeta={onCopyMeta}
         onPasteMeta={onPasteMeta}
         copiedMetaTitle={props.copiedMetaTitle ?? null}
@@ -473,6 +476,7 @@ function renderEditor(
     onCopyFilename,
     onCopyPath,
     onSearchWeb,
+    onOpenDiscogs,
     onCopyMeta,
     onPasteMeta,
     onRecordUndo,
@@ -1321,7 +1325,44 @@ describe('Editor search web', () => {
     const { onSearchWeb } = renderEditor({ id: 'a' })
     openMore()
     fireEvent.click(screen.getByTestId('search-web-btn'))
-    expect(onSearchWeb).toHaveBeenCalledTimes(1)
+    expect(onSearchWeb).toHaveBeenCalledWith('google')
+  })
+
+  // Beside Google, each source turned on in Settings gets its own search, so the release
+  // can be looked up where the user actually buys and checks records.
+  it('searches each enabled source', () => {
+    const { onSearchWeb } = renderEditor({ id: 'a' }, 'wav', {
+      searchProviders: ['discogs', 'bandcamp'],
+    })
+    openMore()
+    expect(screen.getByTestId('search-web-discogs-btn')).toHaveTextContent('Search on Discogs')
+    fireEvent.click(screen.getByTestId('search-web-bandcamp-btn'))
+    expect(onSearchWeb).toHaveBeenCalledWith('bandcamp')
+  })
+
+  // A sources list switched off in Settings must not come back through this menu.
+  it('leaves out the sources that are turned off', () => {
+    renderEditor({ id: 'a' }, 'wav', { searchProviders: ['bandcamp'] })
+    openMore()
+    expect(screen.queryByTestId('search-web-discogs-btn')).toBeNull()
+    expect(screen.getByTestId('search-web-bandcamp-btn')).toBeInTheDocument()
+  })
+})
+
+describe('Editor open on Discogs', () => {
+  // The track already names its Discogs release, so its page is one click away instead of
+  // a search that lists every pressing.
+  it('opens the release of a track matched on Discogs', () => {
+    const { onOpenDiscogs } = renderEditor({ id: 'a', meta: { discogsReleaseId: '2406512' } })
+    openMore()
+    fireEvent.click(screen.getByTestId('open-discogs-btn'))
+    expect(onOpenDiscogs).toHaveBeenCalledTimes(1)
+  })
+
+  it('has no Discogs page to open for a track never matched there', () => {
+    renderEditor({ id: 'a' })
+    openMore()
+    expect(screen.queryByTestId('open-discogs-btn')).toBeNull()
   })
 })
 
@@ -2096,6 +2137,7 @@ function MultiHarness() {
         onCopyFilename={vi.fn()}
         onCopyPath={vi.fn()}
         onSearchWeb={vi.fn()}
+        onOpenDiscogs={vi.fn()}
         onCopyMeta={vi.fn()}
         onPasteMeta={vi.fn()}
         copiedMetaTitle={null}
@@ -2521,6 +2563,7 @@ describe('Editor multi-select', () => {
           onCopyFilename={vi.fn()}
           onCopyPath={vi.fn()}
           onSearchWeb={vi.fn()}
+          onOpenDiscogs={vi.fn()}
           onCopyMeta={vi.fn()}
           onPasteMeta={vi.fn()}
           copiedMetaTitle={null}
@@ -4097,6 +4140,7 @@ describe('Editor format for an m4a under the keep setting', () => {
         onCopyFilename={vi.fn()}
         onCopyPath={vi.fn()}
         onSearchWeb={vi.fn()}
+        onOpenDiscogs={vi.fn()}
         onCopyMeta={vi.fn()}
         onPasteMeta={vi.fn()}
         copiedMetaTitle={null}
@@ -4368,6 +4412,7 @@ describe('Editor export control', () => {
           onCopyFilename={vi.fn()}
           onCopyPath={vi.fn()}
           onSearchWeb={vi.fn()}
+          onOpenDiscogs={vi.fn()}
           onCopyMeta={vi.fn()}
           onPasteMeta={vi.fn()}
           copiedMetaTitle={null}
@@ -4496,6 +4541,7 @@ describe('Editor export control', () => {
             onCopyFilename={vi.fn()}
             onCopyPath={vi.fn()}
             onSearchWeb={vi.fn()}
+            onOpenDiscogs={vi.fn()}
             onCopyMeta={vi.fn()}
             onPasteMeta={vi.fn()}
             copiedMetaTitle={null}
@@ -6197,6 +6243,7 @@ describe('Editor Discogs apply', () => {
         onCopyFilename={vi.fn()}
         onCopyPath={vi.fn()}
         onSearchWeb={vi.fn()}
+        onOpenDiscogs={vi.fn()}
         onCopyMeta={vi.fn()}
         onPasteMeta={vi.fn()}
         copiedMetaTitle={null}
@@ -11042,6 +11089,7 @@ describe('the under-edit guard across a track switch', () => {
         onCopyFilename={vi.fn()}
         onCopyPath={vi.fn()}
         onSearchWeb={vi.fn()}
+        onOpenDiscogs={vi.fn()}
         onCopyMeta={vi.fn()}
         onPasteMeta={vi.fn()}
         copiedMetaTitle={null}
@@ -11259,6 +11307,7 @@ describe('Editor two buttons', () => {
           onCopyFilename={vi.fn()}
           onCopyPath={vi.fn()}
           onSearchWeb={vi.fn()}
+          onOpenDiscogs={vi.fn()}
           onCopyMeta={vi.fn()}
           onPasteMeta={vi.fn()}
           copiedMetaTitle={null}

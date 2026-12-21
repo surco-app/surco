@@ -9,6 +9,7 @@ vi.hoisted(() => {
 })
 
 import i18n from '../i18n'
+import type { WebSearchTarget } from '../lib/webSearch'
 import type { TrackItem } from '../types'
 import { TrackContextMenu } from './TrackContextMenu'
 
@@ -31,6 +32,7 @@ function renderMenu(over: Record<string, unknown> = {}) {
     y: 0,
     onClose: vi.fn(),
     onSearch: vi.fn(),
+    searchTargets: ['google'] as WebSearchTarget[],
     onSearchWeb: vi.fn(),
     onStartOver: vi.fn(),
     onCopyMeta: vi.fn(),
@@ -73,6 +75,7 @@ describe('TrackContextMenu layer', () => {
         y={0}
         onClose={vi.fn()}
         onSearch={vi.fn()}
+        searchTargets={['google']}
         onSearchWeb={vi.fn()}
         onStartOver={vi.fn()}
         onCopyMeta={vi.fn()}
@@ -301,8 +304,55 @@ describe('TrackContextMenu search web', () => {
     const onClose = vi.fn()
     const props = renderMenu({ onSearchWeb, onClose })
     fireEvent.click(screen.getByTestId('track-menu-search-web'))
-    expect(onSearchWeb).toHaveBeenCalledWith(props.track)
+    expect(onSearchWeb).toHaveBeenCalledWith(props.track, 'google')
     expect(onClose).toHaveBeenCalled()
+  })
+
+  // The same rule as the editor's «…» menu: a few searches are rows of their own.
+  it('lists up to three searches as rows of their own', () => {
+    const props = renderMenu({ searchTargets: ['google', 'discogs', 'bandcamp'] })
+    expect(screen.getByTestId('track-menu-search-web')).toHaveTextContent('Search on Google')
+    expect(screen.getByTestId('track-menu-search-web-discogs')).toHaveTextContent(
+      'Search on Discogs',
+    )
+    fireEvent.click(screen.getByTestId('track-menu-search-web-bandcamp'))
+    expect(props.onSearchWeb).toHaveBeenCalledWith(props.track, 'bandcamp')
+    expect(screen.queryByTestId('track-menu-search-on')).toBeNull()
+  })
+
+  it('folds four or more searches into one submenu', () => {
+    const props = renderMenu({ searchTargets: ['google', 'discogs', 'bandcamp', 'deezer'] })
+    expect(screen.queryByTestId('track-menu-search-web')).toBeNull()
+    const row = screen.getByTestId('track-menu-search-on')
+    expect(row).toHaveTextContent('Search on')
+    fireEvent.click(row)
+    const sites = screen.getByTestId('track-menu-search-on-sites')
+    expect(
+      Array.from(sites.querySelectorAll('[role="menuitem"]')).map((el) => el.textContent),
+    ).toEqual(['Google', 'Discogs', 'Bandcamp', 'Deezer'])
+    fireEvent.click(screen.getByTestId('track-menu-search-web-deezer'))
+    expect(props.onSearchWeb).toHaveBeenCalledWith(props.track, 'deezer')
+  })
+
+  // A selection has no one name to search, as the Google row already knew.
+  it('greys the searches out for a selection', () => {
+    renderMenu({ multi: true, searchTargets: ['google', 'discogs', 'bandcamp', 'deezer'] })
+    expect(screen.getByTestId('track-menu-search-on')).toHaveAttribute('aria-disabled', 'true')
+  })
+})
+
+describe('TrackContextMenu open on Discogs', () => {
+  it('opens the release of a track matched on Discogs', () => {
+    const onOpenDiscogs = vi.fn()
+    const props = renderMenu({ onOpenDiscogs })
+    expect(screen.getByTestId('track-menu-open-discogs')).toHaveTextContent('Open on Discogs')
+    fireEvent.click(screen.getByTestId('track-menu-open-discogs'))
+    expect(onOpenDiscogs).toHaveBeenCalledWith(props.track)
+  })
+
+  it('has no Discogs row for a track never matched there', () => {
+    renderMenu()
+    expect(screen.queryByTestId('track-menu-open-discogs')).toBeNull()
   })
 })
 
