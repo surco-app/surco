@@ -116,6 +116,7 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     const save = table[program].edit?.save
     if (!save) return wrote
     for (const edit of plan.edits) {
+      if (!store.get(list.id)) return wrote
       const result = await save(edit, list.name)
       if (!result.applied && !('queued' in result)) {
         console.warn(`smart list ${list.id}: ${program} refused ${edit.kind}`, result.reason)
@@ -126,8 +127,12 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
       if (result.applied) {
         if (result.createdId === undefined) {
           console.warn(`smart list ${list.id}: ${program} created no id`)
-        } else {
+        } else if (store.get(list.id)) {
           store.setLink(list.id, program, { playlistId: result.createdId })
+        } else {
+          // The list was removed while this create was being written; remove() could not know
+          // this playlist, so it is deleted here or it would be left orphaned in the program.
+          await save({ kind: 'delete', playlistId: result.createdId }, list.name)
         }
       } else if ('queued' in result) {
         store.setLink(list.id, program, { opId: result.opId })
@@ -161,17 +166,31 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     if (wrote) deps.changed()
   }
 
-  let active: Promise<void> | null = null
+  let tail: Promise<void> | null = null
   let pending: { only: Set<string> | null; done: Promise<void> } | null = null
 
-  const start = (only: Set<string> | null): Promise<void> => {
-    const current = pass(only)
+  // Runs and removals share one chain: a run writing while a list is removed could recreate
+  // or refill its playlist after the delete, an orphan the user cannot manage from Surco.
+  const enqueue = (task: () => Promise<void>): Promise<void> => {
+    const done = (tail ? tail.then(task) : task())
       .catch((error) => console.warn('smart lists: sync failed', error))
       .finally(() => {
-        if (active === current) active = null
+        if (tail === done) tail = null
       })
-    active = current
-    return current
+    tail = done
+    return done
+  }
+
+  const removeNow = async (list: SmartList): Promise<void> => {
+    for (const program of editable()) {
+      const link = list.links[program]
+      if (!link || !('playlistId' in link)) continue
+      try {
+        await table[program].edit?.save({ kind: 'delete', playlistId: link.playlistId }, list.name)
+      } catch (error) {
+        console.warn(`smart list ${list.id}: ${program} delete failed`, error)
+      }
+    }
   }
 
   return {
@@ -182,32 +201,19 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
         pending.only = queued && wanted ? new Set([...queued, ...wanted]) : null
         return pending.done
       }
-      if (!active) return start(wanted)
-      // One pass at a time; calls during a pass share a single follow-up pass, which
-      // still reads the programs afresh after whatever the running pass wrote.
+      if (!tail) return enqueue(() => pass(wanted))
+      // Calls during a pass share a single follow-up pass, which still reads the programs
+      // afresh after whatever the running pass wrote.
       const next = { only: wanted, done: Promise.resolve() }
-      next.done = active.then(() => {
-        pending = null
-        return start(next.only)
-      })
       pending = next
+      next.done = enqueue(() => {
+        pending = null
+        return pass(next.only)
+      })
       return next.done
     },
 
-    async remove(list) {
-      for (const program of editable()) {
-        const link = list.links[program]
-        if (!link || !('playlistId' in link)) continue
-        try {
-          await table[program].edit?.save(
-            { kind: 'delete', playlistId: link.playlistId },
-            list.name,
-          )
-        } catch (error) {
-          console.warn(`smart list ${list.id}: ${program} delete failed`, error)
-        }
-      }
-    },
+    remove: (list) => enqueue(() => removeNow(list)),
 
     async previewCounts(rules) {
       const counts: Partial<Record<DjProgram, number>> = {}

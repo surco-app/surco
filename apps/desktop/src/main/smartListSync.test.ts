@@ -28,6 +28,7 @@ interface FakeProgram {
   saves: RekordboxPlaylistEdit[]
   collection: string[]
   answer?: (edit: RekordboxPlaylistEdit) => RekordboxEditResult | undefined
+  gate?: Promise<void>
   collectionCalls: number
 }
 
@@ -43,6 +44,7 @@ function fakeProgram(prefix: string): FakeProgram {
   }
   const save = async (edit: RekordboxPlaylistEdit): Promise<RekordboxEditResult> => {
     fake.saves.push(edit)
+    await fake.gate
     const custom = fake.answer?.(edit)
     if (custom) return custom
     switch (edit.kind) {
@@ -257,6 +259,47 @@ describe('createSmartSync', () => {
     store.setLink('house', 'rekordbox', { dropped: true })
     await sync.run()
     expect(deps.changed).not.toHaveBeenCalled()
+  })
+
+  it('does not write a list removed while a run is in flight, so no orphan playlist is left behind', async () => {
+    const { fakes, store, list, sync } = await setup(['rekordbox'])
+    const rb = fakes.rekordbox
+    rb.tree.push({ id: 'r1', name: 'Old', kind: 'playlist' })
+    rb.playlists.set('r1', [])
+    store.setLink('house', 'rekordbox', { playlistId: 'r1' })
+    let release = () => {}
+    rb.gate = new Promise((resolve) => {
+      release = resolve
+    })
+    const running = sync.run()
+    await vi.waitFor(() => expect(rb.saves).toHaveLength(1))
+    store.remove('house')
+    const removing = sync.remove({ ...list, links: { rekordbox: { playlistId: 'r1' } } })
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(rb.saves).toHaveLength(1)
+    release()
+    await Promise.all([running, removing])
+    expect(rb.saves).toEqual([
+      { kind: 'rename', playlistId: 'r1', name: 'House' },
+      { kind: 'delete', playlistId: 'r1' },
+    ])
+  })
+
+  it('deletes a playlist created for a list removed while it was being created', async () => {
+    const { fakes, store, list, sync } = await setup(['rekordbox'])
+    const rb = fakes.rekordbox
+    let release = () => {}
+    rb.gate = new Promise((resolve) => {
+      release = resolve
+    })
+    const running = sync.run()
+    await vi.waitFor(() => expect(rb.saves).toHaveLength(1))
+    store.remove('house')
+    const removing = sync.remove(list)
+    release()
+    await Promise.all([running, removing])
+    expect(rb.saves.map((e) => e.kind)).toEqual(['create', 'delete'])
+    expect(rb.tree).toEqual([])
   })
 
   it('deletes the playlist in every program when the list is removed', async () => {
