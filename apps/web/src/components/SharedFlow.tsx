@@ -6,8 +6,15 @@ import {
   packOfLink,
   unpackCueFlow,
 } from '@surco/shared/cueFlowPackage'
-import { BUNDLED_FLOWS, sameFlowRules } from '@surco/shared/cueFlows'
+import {
+  BUNDLED_FLOWS,
+  type CueRule,
+  colorAt,
+  sameFlowRules,
+  slotCount,
+} from '@surco/shared/cueFlows'
 import { cueRuleSentence } from '@surco/shared/cueRuleSentence'
+import { hotCueColor } from '@surco/shared/rekordboxCueColors'
 import type { i18n as I18n } from 'i18next'
 import { type ReactNode, useEffect, useState } from 'react'
 import { I18nextProvider, useTranslation } from 'react-i18next'
@@ -50,6 +57,32 @@ function GetSurco({ label }: { label: string }) {
     >
       {label}
     </a>
+  )
+}
+
+// The squares the Settings row shows after «un color»: one for a fixed colour, one per
+// repetition otherwise, nearest the origin last when the rule counts back, as the row does.
+// A rule that only places memory cues has no colour to show.
+function RuleColors({ rule, index }: { rule: CueRule; index: number }) {
+  if (rule.place === 'call') return null
+  const slots = Array.from({ length: slotCount(rule) }, (_, i) => i)
+  const shown = rule.direction === 'back' ? [...slots].reverse() : slots
+  return (
+    <span className="ml-1.5 inline-flex items-center gap-1 align-middle">
+      {shown.map((slot) => {
+        const colour = hotCueColor(colorAt(rule.color, slot))
+        return (
+          <span
+            key={slot}
+            data-testid={`shared-flow-rule-${index}-color-${slot}`}
+            data-colour={colour}
+            aria-hidden="true"
+            style={{ backgroundColor: colour }}
+            className="inline-block size-3 rounded-[3px]"
+          />
+        )
+      })}
+    </span>
   )
 }
 
@@ -97,6 +130,7 @@ function FlowView({ pack, flow, words }: { pack: string; flow: Flow; words: CueF
             className="py-3 text-sm leading-relaxed text-subtle"
           >
             {cueRuleSentence(rule, words, i18n.language)}
+            <RuleColors rule={rule} index={i} />
           </li>
         ))}
       </ol>

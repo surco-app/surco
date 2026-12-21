@@ -3,6 +3,7 @@ import { EXAMPLE_DURATION_MS, examplePlan } from '@surco/shared/cueExampleTrack'
 import { cueFlowAppLink, cueFlowWebLink, packCueFlow } from '@surco/shared/cueFlowPackage'
 import { MIX_IN_3X64 } from '@surco/shared/cueFlows'
 import { cueRuleSentence } from '@surco/shared/cueRuleSentence'
+import { hotCueColor } from '@surco/shared/rekordboxCueColors'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -80,6 +81,36 @@ describe('shared flow page', () => {
       .sort((a, b) => a - b)
     expect(drawn.length).toBe(planned.length)
     for (const [i, x] of drawn.entries()) expect(x).toBeCloseTo(planned[i], 6)
+  })
+
+  // The sentence ends on «un color» or «un color por repetición»: without the squares the
+  // desktop row shows there, the page names a colour it never shows. Same squares, same order.
+  it("shows each rule's colour squares after its sentence, as the Settings row does", async () => {
+    const flow = {
+      ...MIX_IN_3X64,
+      rules: [
+        MIX_IN_3X64.rules[0],
+        { ...MIX_IN_3X64.rules[0], direction: 'forward' as const, color: { fixed: 5 } },
+        { ...MIX_IN_3X64.rules[0], place: 'call' as const },
+      ],
+    }
+    const container = await openPage(hashOf(packCueFlow(flow, NAME)))
+    await settle(container, 'shared-flow')
+    const squares = (rule: number) =>
+      [
+        ...container.querySelectorAll<HTMLElement>(
+          `[data-testid^="shared-flow-rule-${rule}-color-"]`,
+        ),
+      ].map((s) => [s.dataset.testid, s.dataset.colour])
+    expect(squares(0)).toEqual([
+      ['shared-flow-rule-0-color-2', hotCueColor(42)],
+      ['shared-flow-rule-0-color-1', hotCueColor(22)],
+      ['shared-flow-rule-0-color-0', hotCueColor(1)],
+    ])
+    expect(squares(1)).toEqual([['shared-flow-rule-1-color-0', hotCueColor(5)]])
+    expect(squares(2)).toEqual([])
+    const square = byId(container, 'shared-flow-rule-0-color-2')
+    expect(square?.getAttribute('aria-hidden')).toBe('true')
   })
 
   // The shipped line promises the marks of the flow as Surco ships it; a DJ's own rules mark
