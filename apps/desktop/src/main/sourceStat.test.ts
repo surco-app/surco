@@ -26,6 +26,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 
 import { peekAnalysis } from './analysisCache'
 import { expandPaths } from './expand'
+import { resolvePlayable } from './playback'
 import { loadLastSession, saveLastSession } from './session'
 
 const paths = Array.from({ length: 40 }, (_, i) => `/Volumes/NAS/${i}.wav`)
@@ -56,6 +57,15 @@ describe('stats of the tracks on disk', () => {
     const opening = expandPaths(paths)
     const mine = '/Volumes/NAS/selected.wav'
     await peekAnalysis('readmeta-v5', mine, { urgent: true })
+    await opening
+    expect(counter.order.indexOf(mine)).toBeLessThanOrEqual(3)
+    expect(counter.max).toBeLessThanOrEqual(3)
+  })
+
+  it('takes the player\'s look at the selected track through the queue too, ahead of a playlist, since a fourth stat on a NAS that does not answer held every thread for a minute', async () => {
+    const opening = expandPaths(paths)
+    const mine = '/Volumes/NAS/selected.wav'
+    await resolvePlayable(mine).catch(() => {})
     await opening
     expect(counter.order.indexOf(mine)).toBeLessThanOrEqual(3)
     expect(counter.max).toBeLessThanOrEqual(3)

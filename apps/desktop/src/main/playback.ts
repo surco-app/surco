@@ -1,10 +1,10 @@
 import { rmSync } from 'node:fs'
-import { stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type AiffLayout, parseAiffFile } from './aiffWav'
 import { stripFlacPicture, transcodeAiffToWav } from './ffmpeg'
 import { flacHasUnreadablePicture } from './flac'
+import { sourceStat } from './sourceStat'
 import { tmpName } from './tmp'
 import { wavSignatureFile } from './wavHeader'
 
@@ -31,8 +31,10 @@ export interface PlaybackDeps {
 }
 
 const defaultDeps: PlaybackDeps = {
+  // The selected track's date on a NAS: through the shared queue, ahead of a playlist's,
+  // since one more stat beside three that hang leaves no libuv thread to anything else.
   version: async (p) => {
-    const { mtimeMs, size } = await stat(p)
+    const { mtimeMs, size } = await sourceStat(p, { urgent: true })
     return `${mtimeMs}:${size}`
   },
   aiffLayout: parseAiffFile,
