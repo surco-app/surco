@@ -767,6 +767,7 @@ function holdsTheBeats(held: number[], beats: number[]): boolean {
 
 function Editing({
   read,
+  programMs,
   queued,
   cue,
   draftKey,
@@ -819,6 +820,9 @@ function Editing({
   // Beside the folded header's title: where the folded editor tells what To review holds.
   asideSlot: HTMLElement | null
   saveEcho: ReturnType<typeof useCueSaveEcho>
+  // The length the program read, which names the track for a ✕ wherever one is looked up: the
+  // editor may show the file's own length instead.
+  programMs: number
   provisional?: SurcoGrid
   // Surco's own overview of the file, for a track whose program analysed another audio.
   ownWords?: Uint16Array | null
@@ -1231,8 +1235,8 @@ function Editing({
   const taste = profileRead?.profile?.taste ?? null
   const { data: refusals } = useQuery(cueRefusalsQuery)
   const refused = useMemo(
-    () => refusedMsOf(refusals ?? [], cue.contentId, read.durationMs),
-    [refusals, cue.contentId, read.durationMs],
+    () => refusedMsOf(refusals ?? [], cue.contentId, programMs),
+    [refusals, cue.contentId, programMs],
   )
   const [autoNote, setAutoNote] = useState<'none' | 'marked' | 'unanalysed' | null>(() => {
     const kept = autoMarkOf(cue.contentId)
@@ -1641,7 +1645,7 @@ function Editing({
   // Taking the last one away with its ✕ answers them all, as Remove does.
   const removeProposal = (ms: number) => {
     if (proposals.every((p) => p.ms === ms)) keepAutoMarkAnswered(cue.contentId)
-    refuseProposal(queryClient, cue.contentId, read.durationMs, ms)
+    refuseProposal(queryClient, cue.contentId, programMs, ms)
     dropProposal(ms)
   }
   // A suggestion the draft refuses (no room for its CALL) stays waiting for an answer.
@@ -4500,6 +4504,7 @@ export function CuesSection({
       <Editing
         key={`${draftKey}|${round}|${refusedHere?.n ?? 0}`}
         read={shown}
+        programMs={(read ?? shown).durationMs}
         provisional={provisional}
         ownWords={otherAudio ? (surco?.words ?? null) : undefined}
         replaced={replaced}
