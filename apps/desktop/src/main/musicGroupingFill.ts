@@ -81,6 +81,7 @@ export interface GroupingFillDeps {
   reachable: (volume: string) => Promise<boolean>
   // Whether Music still plays this file for the track, asked right before writing it.
   stillAt: (persistentId: string, path: string) => Promise<boolean>
+  log: { info: (message: string) => void; warn: (message: string) => void }
 }
 
 // The mounted volume a file lives on; null for the startup disk, which is always there.
@@ -90,10 +91,11 @@ const MAX_FAILURES = 2
 const TOLD_EVERY = 10
 const LOCATE_EVERY = 25
 
-// One round reads Music's whole library at once, then locates and reads the files a few at a
-// time, each step only once the DJ is idle. A track is settled once for the grouping Music
-// holds: its file written, found with a grouping of its own, or with no place for one. It is
-// looked at again only when Music's grouping for it changes.
+// One round reads Music's whole library at once, then locates a few tracks at a time and reads
+// and writes their files before locating the next few, each step only once the DJ is idle. A
+// track is settled once for the grouping Music holds: its file written, found with a grouping of
+// its own, or with no place for one. It is looked at again only when Music's grouping for it
+// changes.
 export interface GroupingFill {
   round: () => Promise<string[]>
   // A write is landing now.
@@ -117,55 +119,18 @@ export function createGroupingFill(deps: GroupingFillDeps): GroupingFill {
 
   const round = async (): Promise<string[]> => {
     if (!live() || !(await deps.musicRunning())) return []
-    const rows = (await deps.readMusic()).filter(
+    const music = (await deps.readMusic()).filter((row) => row.grouping.trim())
+    const rows = music.filter(
       (row) =>
-        row.grouping.trim() &&
         settled.get(row.persistentId) !== row.grouping.trim() &&
         fileless.get(row.persistentId) !== row.modified,
     )
     // A Music that quit while the library was read may have been quit to edit it elsewhere.
     if (!(await deps.musicRunning())) return []
-    const located: (MusicGrouping & { persistentId: string })[] = []
-    for (let at = 0; at < rows.length; at += LOCATE_EVERY) {
-      const some = rows.slice(at, at + LOCATE_EVERY)
-      await deps.idle()
-      if (!live()) return []
-      const paths = await deps.locate(some)
-      for (const row of some) {
-        const path = paths.get(row.persistentId)
-        if (!path) fileless.set(row.persistentId, row.modified)
-        else if ((failures.get(nfc(path)) ?? 0) < MAX_FAILURES)
-          located.push({ persistentId: row.persistentId, path, grouping: row.grouping.trim() })
-      }
-    }
-    const atFile = new Map<string, typeof located>()
-    for (const row of located)
-      atFile.set(nfc(row.path), [...(atFile.get(nfc(row.path)) ?? []), row])
-    // Every track on the file is settled for its own grouping.
-    const settle = (key: string): void => {
-      for (const row of atFile.get(key) ?? []) settled.set(row.persistentId, row.grouping)
-    }
-    const fileGrouping = new Map<string, string>()
-    const gone = new Set<string>()
-    for (const row of located) {
-      const key = nfc(row.path)
-      const volume = volumeOf(row.path)
-      if (fileGrouping.has(key) || (volume && gone.has(volume))) continue
-      await deps.idle()
-      if (!live()) return []
-      if (deps.busy(row.path)) continue
-      const own = await deps.readGrouping(row.path).catch(() => null)
-      // A whole share that went away waits for the next round without counting against its
-      // files; a file that could not be read on a volume that answers counts like a failed
-      // write, so a dead file is not asked for on every round of the session.
-      if (own === null) {
-        if (volume && !(await deps.reachable(volume))) gone.add(volume)
-        else failed(key)
-        continue
-      }
-      fileGrouping.set(key, own)
-      if (own.trim()) settle(key)
-    }
+    deps.log.info(
+      `grouping from Music: ${music.length} tracks with a grouping, ${rows.length} to check`,
+    )
+    const count = { written: 0, had: 0, unreachable: 0, busy: 0, failed: 0 }
     const written: string[] = []
     let untold: string[] = []
     const tell = (): void => {
@@ -174,35 +139,106 @@ export function createGroupingFill(deps: GroupingFillDeps): GroupingFill {
       deps.sync(untold)
       untold = []
     }
-    for (const { path, grouping } of groupingWrites(located, fileGrouping)) {
+    const gone = new Set<string>()
+    const seen = new Set<string>()
+    // Each file is read and written right away, a batch of tracks located at a time: on a slow
+    // NAS a round reading every file first showed nothing for many minutes.
+    const fill = async (rowsAt: (MusicGrouping & { persistentId: string })[]): Promise<boolean> => {
+      const { path } = rowsAt[0]
       const key = nfc(path)
+      // Every track on the file is settled for its own grouping.
+      const settle = (): void => {
+        for (const row of rowsAt) settled.set(row.persistentId, row.grouping)
+      }
+      const volume = volumeOf(path)
+      if (volume && gone.has(volume)) {
+        count.unreachable++
+        return true
+      }
       await deps.idle()
-      if (!live()) break
-      if (deps.busy(path)) continue
+      if (!live()) return false
+      if (deps.busy(path)) {
+        count.busy++
+        return true
+      }
+      const own = await deps.readGrouping(path).catch(() => null)
+      // A whole share that went away waits for the next round without counting against its
+      // files; a file that could not be read on a volume that answers counts like a failed
+      // write, so a dead file is not asked for on every round of the session.
+      if (own === null) {
+        if (volume && !(await deps.reachable(volume))) gone.add(volume)
+        else failed(key)
+        count.unreachable++
+        return true
+      }
+      if (own.trim()) {
+        settle()
+        count.had++
+        return true
+      }
+      const [fillWith] = groupingWrites(rowsAt, new Map([[key, own]]))
+      if (!fillWith) return true
+      await deps.idle()
+      if (!live()) return false
+      if (deps.busy(path)) {
+        count.busy++
+        return true
+      }
       try {
-        const owner = atFile.get(key)?.[0]?.persistentId
-        if (!owner || !(await deps.stillAt(owner, path))) continue
+        if (!(await deps.stillAt(rowsAt[0].persistentId, path))) return true
         if (!(await deps.writable(path))) {
-          settle(key)
-          continue
+          settle()
+          return true
         }
-        const write = deps.write(path, grouping)
+        const write = deps.write(path, fillWith.grouping)
         landing = write
         const outcome = await write.finally(() => {
           landing = null
         })
-        if (outcome === 'busy') continue
+        if (outcome === 'busy') {
+          count.busy++
+          return true
+        }
         if (outcome === 'written') {
+          count.written++
+          deps.log.info(`grouping from Music written: ${path}`)
           written.push(path)
           untold.push(path)
           if (untold.length >= TOLD_EVERY) tell()
         }
-        settle(key)
-      } catch {
+        settle()
+      } catch (err) {
         failed(key)
+        count.failed++
+        deps.log.warn(`grouping from Music not written: ${path}: ${String(err)}`)
+      }
+      return true
+    }
+    chunks: for (let at = 0; at < rows.length; at += LOCATE_EVERY) {
+      const some = rows.slice(at, at + LOCATE_EVERY)
+      await deps.idle()
+      if (!live()) break
+      const paths = await deps.locate(some)
+      // Two entries in Music on one file are decided together, from the file's own rows.
+      const atFile = new Map<string, (MusicGrouping & { persistentId: string })[]>()
+      for (const row of some) {
+        const path = paths.get(row.persistentId)
+        if (!path) fileless.set(row.persistentId, row.modified)
+        else if ((failures.get(nfc(path)) ?? 0) < MAX_FAILURES && !seen.has(nfc(path)))
+          atFile.set(nfc(path), [
+            ...(atFile.get(nfc(path)) ?? []),
+            { persistentId: row.persistentId, path, grouping: row.grouping.trim() },
+          ])
+      }
+      for (const [key, rowsAt] of atFile) {
+        seen.add(key)
+        if (!(await fill(rowsAt))) break chunks
       }
     }
     tell()
+    deps.log.info(
+      `grouping from Music round ended: ${count.written} written, ${count.had} already had one, ${count.unreachable} unreachable, ${count.busy} busy, ${count.failed} failed`,
+    )
     return written
   }
   return {
