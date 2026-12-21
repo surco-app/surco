@@ -132,11 +132,14 @@ export function usePlaylistsSpec(
   const allOptions = useRekordboxPlaylistOptions(shown, library)
   const surco = useSmartPlaylistIds(library)
   const tree = useMemo(
-    () => fullTree && (surco.size > 0 ? withoutPlaylists(fullTree, surco) : fullTree),
+    () => fullTree && surco && (surco.size > 0 ? withoutPlaylists(fullTree, surco) : fullTree),
     [fullTree, surco],
   )
   const options = useMemo(
-    () => allOptions && (surco.size > 0 ? allOptions.filter((o) => !surco.has(o.id)) : allOptions),
+    () =>
+      allOptions &&
+      surco &&
+      (surco.size > 0 ? allOptions.filter((o) => !surco.has(o.id)) : allOptions),
     [allOptions, surco],
   )
   const paths = useMemo(
@@ -151,7 +154,9 @@ export function usePlaylistsSpec(
   const fullMembership = useRekordboxMembership(paths, shown, library)
   const membership = useMemo(
     () =>
-      fullMembership && surco.size > 0 ? membershipWithout(fullMembership, surco) : fullMembership,
+      fullMembership && surco && surco.size > 0
+        ? membershipWithout(fullMembership, surco)
+        : fullMembership,
     [fullMembership, surco],
   )
   const { toggle, queued } = useCopyPlaylistEdits(library, membership)

@@ -31,10 +31,14 @@ export const smartListsQuery = {
 
 const NONE: ReadonlySet<string> = new Set()
 
-// The playlists Surco's lists own in one program, kept out of every picker that adds tracks.
-export function useSmartPlaylistIds(program: DjProgram | null): ReadonlySet<string> {
+// The playlists Surco's lists own in one program, kept out of every picker that adds tracks;
+// undefined until the lists are read, so a picker can wait rather than offer one of them.
+export function useSmartPlaylistIds(program: DjProgram | null): ReadonlySet<string> | undefined {
   const { data } = useQuery(smartListsQuery)
-  return useMemo(() => (program && data ? smartPlaylistIds(data, program) : NONE), [data, program])
+  return useMemo(
+    () => (data === undefined ? undefined : program ? smartPlaylistIds(data, program) : NONE),
+    [data, program],
+  )
 }
 
 const draftOf = (list: SmartList) => ({

@@ -256,7 +256,7 @@ describe('usePlaylistsSpec', () => {
   function spec(
     library: 'engine' | 'traktor',
     canSave = true,
-    smartLists: SmartList[] = [],
+    smartLists: SmartList[] | Promise<SmartList[]> = [],
     engineMembership: Membership = {},
   ) {
     settings = { traktorNmlPath: '' }
@@ -290,7 +290,7 @@ describe('usePlaylistsSpec', () => {
         },
       }),
       traktorCanSave: vi.fn<Api['traktorCanSave']>(async () => canSave),
-      smartLists: { ...stubApi().smartLists, list: async () => smartLists },
+      smartLists: { ...stubApi().smartLists, list: () => Promise.resolve(smartLists) },
     })
     return renderHook(
       () =>
@@ -334,6 +334,23 @@ describe('usePlaylistsSpec', () => {
     expect(changed).toHaveBeenLastCalledWith({
       playlists: { engine: { targets: [], base: ['7'] } },
     })
+  })
+
+  // Until Surco's lists are known a Surco list would show as a plain playlist to tick, and an
+  // edit then would add the track to it or take it out: the field waits, as for its tree.
+  it('does not offer playlists before the smart lists are known', async () => {
+    let answer: (lists: SmartList[]) => void = () => {}
+    const hook = spec(
+      'engine',
+      true,
+      new Promise<SmartList[]>((resolve) => {
+        answer = resolve
+      }),
+    )
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(hook.result.current).toBeUndefined()
+    await act(async () => answer([]))
+    await waitFor(() => expect(hook.result.current).toBeDefined())
   })
 
   it('lets a track Engine DJ does not have yet be sent to its playlists, since converting adds it to the collection', async () => {

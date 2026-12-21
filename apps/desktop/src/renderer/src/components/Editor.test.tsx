@@ -150,6 +150,8 @@ beforeEach(() => {
       accept: async () => {},
       onChanged: () => () => {},
     },
+    // The playlists fields wait for Surco's own smart lists before offering anything.
+    smartLists: { list: async () => [], onChanged: () => () => {} },
     // The repair section subscribes to render progress on mount, so the bridge
     // must hand back an unsubscribe even in tests that never open it.
     onDeclickPreviewProgress: vi.fn().mockReturnValue(() => {}),
