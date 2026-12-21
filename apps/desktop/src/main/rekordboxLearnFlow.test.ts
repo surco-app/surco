@@ -234,6 +234,13 @@ describe('markedTracks', () => {
     expect(await markedTracks(path)).toBe(1)
   })
 
+  // A memory loop is no drop: a track marked only with loops has nothing to teach Auto, and
+  // counting it would promise lessons the collection does not hold.
+  it('counts no track whose only memory cue is a loop', async () => {
+    const { path } = await collectionAt([{ ID: 'loop', InMsec: 16000, Kind: 0, OutMsec: 20000 }])
+    expect(await markedTracks(path)).toBe(0)
+  })
+
   it('counts nothing without a collection', async () => {
     expect(await markedTracks('')).toBe(0)
   })
