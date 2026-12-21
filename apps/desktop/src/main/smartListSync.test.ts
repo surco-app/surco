@@ -794,6 +794,25 @@ describe('createSmartSync', () => {
     expect(counts).toEqual({ rekordbox: 1, traktor: 2 })
     for (const p of PROGRAMS) expect(fakes[p].saves).toEqual([])
   })
+
+  // The counts follow every keystroke of the rules: reading each collection each time would
+  // make typing wait on the libraries.
+  it('counts on the collections the last pass read, reading one only when there is none', async () => {
+    const { fakes, sync } = await setup(['rekordbox'])
+    const rules = {
+      match: 'all' as const,
+      rules: [{ field: 'genre', op: 'has' as const, value: 'House' }],
+    }
+    await sync.previewCounts(rules)
+    expect(fakes.rekordbox.collectionCalls).toBe(1)
+    await sync.previewCounts(rules)
+    expect(fakes.rekordbox.collectionCalls).toBe(1)
+    await sync.run()
+    const afterPass = fakes.rekordbox.collectionCalls
+    fakes.rekordbox.collection = ['/m/techno.mp3']
+    expect(await sync.previewCounts(rules)).toEqual({ rekordbox: 1 })
+    expect(fakes.rekordbox.collectionCalls).toBe(afterPass)
+  })
 })
 
 describe('createdIdInQueue', () => {

@@ -153,11 +153,16 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
   const { store, index, table } = deps
   const editable = (): DjProgram[] => deps.enabled().filter((p) => table[p].edit)
 
+  // What each program's collection held when last read, which the counts of the rules dialog
+  // reuse while the DJ types.
+  const lastCollections = new Map<DjProgram, string[]>()
   const collectionOf = async (program: DjProgram): Promise<string[] | null> => {
     const read = table[program].read.collection
     if (!read) return null
     const tracks = await read()
-    return tracks.flatMap((t) => (t.path === null ? [] : [t.path]))
+    const paths = tracks.flatMap((t) => (t.path === null ? [] : [t.path]))
+    lastCollections.set(program, paths)
+    return paths
   }
 
   // An unplugged drive or a missing database reads as an empty library, every playlist of the
@@ -518,7 +523,7 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
       const separators = deps.separators()
       for (const program of editable()) {
         try {
-          const collection = await collectionOf(program)
+          const collection = lastCollections.get(program) ?? (await collectionOf(program))
           if (collection === null) continue
           counts[program] = collection.filter((path) => {
             const tags = index.tagsOf(path)
