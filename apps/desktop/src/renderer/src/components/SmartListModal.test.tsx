@@ -98,7 +98,7 @@ describe('SmartListModal', () => {
     pick('smart-rule-0-field', 'bpm')
     expect(optionsOf('smart-rule-0-op')).toEqual(['eq', 'gt', 'lt', 'between'])
     pick('smart-rule-0-field', 'grouping')
-    expect(optionsOf('smart-rule-0-op')).toEqual(['has', 'hasNot'])
+    expect(optionsOf('smart-rule-0-op')).toEqual(['has', 'hasNot', 'contains', 'notContains'])
   })
 
   // Hiding a field in the form must not break a list built on it: the rule keeps working, and

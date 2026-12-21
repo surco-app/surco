@@ -46,7 +46,7 @@ const PREVIEW_WAIT_MS = 300
 
 const MATCHES = ['all', 'any'] as const
 
-const ALL_OPS = (['multi', 'text', 'number', 'key'] as const).flatMap(smartOpsFor)
+const ALL_OPS = [...new Set((['multi', 'text', 'number', 'key'] as const).flatMap(smartOpsFor))]
 
 const FIELD =
   'rounded-md border bg-[var(--color-field)] px-2.5 outline-none focus:border-[var(--color-accent)]'
