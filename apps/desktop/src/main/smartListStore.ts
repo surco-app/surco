@@ -22,7 +22,15 @@ export function createSmartListStore(file: string): SmartListStore {
   const load = (): SmartList[] => {
     try {
       const data = JSON.parse(readFileSync(file, 'utf8')) as Partial<StoreFile>
-      return Array.isArray(data.lists) ? data.lists : []
+      return Array.isArray(data.lists)
+        ? data.lists.filter(
+            (l): l is SmartList =>
+              typeof l === 'object' &&
+              l !== null &&
+              typeof l.id === 'string' &&
+              typeof l.name === 'string',
+          )
+        : []
     } catch {
       return []
     }
@@ -44,7 +52,9 @@ export function createSmartListStore(file: string): SmartListStore {
       return saved
     },
     setLink: (id, program, link) => {
-      write(load().map((l) => (l.id === id ? { ...l, links: { ...l.links, [program]: link } } : l)))
+      const lists = load()
+      if (!lists.some((l) => l.id === id)) return
+      write(lists.map((l) => (l.id === id ? { ...l, links: { ...l.links, [program]: link } } : l)))
     },
     remove: (id) => {
       const lists = load()

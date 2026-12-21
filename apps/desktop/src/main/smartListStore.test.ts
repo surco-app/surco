@@ -1,10 +1,9 @@
+import { existsSync } from 'node:fs'
 import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { createSmartListStore } from './smartListStore'
-
-vi.mock('electron-log/main', () => ({ default: { warn: vi.fn(), info: vi.fn(), error: vi.fn() } }))
 
 async function fileIn(): Promise<string> {
   return join(await mkdtemp(join(tmpdir(), 'surco-smartstore-')), 'smart-lists.json')
@@ -60,5 +59,27 @@ describe('createSmartListStore', () => {
     expect(first.id).toBeTruthy()
     expect(second.id).not.toBe(first.id)
     expect(store.all()).toHaveLength(2)
+  })
+
+  it('skips malformed entries in the file, so one bad entry does not hide the good lists', async () => {
+    const file = await fileIn()
+    await writeFile(
+      file,
+      JSON.stringify({
+        version: 1,
+        lists: [null, 3, { id: 1, name: 'x' }, { ...draft('ok'), links: {} }],
+      }),
+    )
+    expect(
+      createSmartListStore(file)
+        .all()
+        .map((l) => l.id),
+    ).toEqual(['ok'])
+  })
+
+  it('does not write when linking an unknown list', async () => {
+    const file = await fileIn()
+    createSmartListStore(file).setLink('nope', 'rekordbox', { playlistId: '1' })
+    expect(existsSync(file)).toBe(false)
   })
 })
