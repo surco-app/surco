@@ -117,4 +117,76 @@ describe('createTagIndex', () => {
     await index.refresh(['/a'])
     expect(index.tagsOf('/a')).toEqual(tags('/a'))
   })
+
+  it('retries a failed read on the next refresh even with the same stamp', async () => {
+    let attempts = 0
+    const deps: TagIndexDeps = {
+      stamp: async () => '1:1',
+      read: async (p) => (++attempts === 1 ? null : tags(p)),
+    }
+    const index = createTagIndex(await fileIn(), deps)
+    await index.refresh(['/a'])
+    expect(index.tagsOf('/a')).toBe('unknown')
+    await index.refresh(['/a'])
+    expect(index.tagsOf('/a')).toEqual(tags('/a'))
+  })
+
+  it('keeps other files when one read throws', async () => {
+    const file = await fileIn()
+    const deps: TagIndexDeps = {
+      stamp: async () => '1:1',
+      read: async (p) => {
+        if (p === '/bad') throw new Error('boom')
+        return tags(p)
+      },
+    }
+    await createTagIndex(file, deps).refresh(['/a', '/bad', '/b'])
+    const restarted = createTagIndex(file, fakeDeps({}).deps)
+    await restarted.refresh([])
+    expect(restarted.tagsOf('/a')).toEqual(tags('/a'))
+    expect(restarted.tagsOf('/b')).toEqual(tags('/b'))
+    expect(restarted.tagsOf('/bad')).toBe('unknown')
+    expect(restarted.complete(['/bad'])).toBe(true)
+  })
+
+  it('marks a path unknown when its stamp throws', async () => {
+    const deps: TagIndexDeps = {
+      stamp: async () => {
+        throw new Error('EACCES')
+      },
+      read: async (p) => tags(p),
+    }
+    const index = createTagIndex(await fileIn(), deps)
+    await index.refresh(['/a'])
+    expect(index.tagsOf('/a')).toBe('unknown')
+  })
+
+  it('serialises overlapping refreshes, so nothing is read twice or written concurrently', async () => {
+    const { deps, reads } = fakeDeps({ '/a': '1:1', '/b': '1:1' })
+    const index = createTagIndex(await fileIn(), deps)
+    await Promise.all([index.refresh(['/a', '/b', '/a']), index.refresh(['/a', '/b'])])
+    expect(reads.sort()).toEqual(['/a', '/b'])
+  })
+
+  it('finds a path given in NFD after indexing it in NFC', async () => {
+    const { deps } = fakeDeps({ '/Canción.mp3': '1:1' })
+    const index = createTagIndex(await fileIn(), deps)
+    await index.refresh(['/Canción.mp3'.normalize('NFC')])
+    expect(index.tagsOf('/Canción.mp3'.normalize('NFD'))).toEqual(
+      tags('/Canción.mp3'.normalize('NFC')),
+    )
+    expect(index.complete(['/Canción.mp3'.normalize('NFD')])).toBe(true)
+  })
+
+  it('forget survives a restart after the next refresh', async () => {
+    const file = await fileIn()
+    const first = createTagIndex(file, fakeDeps({ '/a': '1:1', '/b': '1:1' }).deps)
+    await first.refresh(['/a', '/b'])
+    first.forget(['/a'])
+    await first.refresh([])
+    const restarted = createTagIndex(file, fakeDeps({}).deps)
+    await restarted.refresh([])
+    expect(restarted.complete(['/a'])).toBe(false)
+    expect(restarted.complete(['/b'])).toBe(true)
+  })
 })

@@ -33,6 +33,7 @@ export function createTagIndex(file: string, deps: TagIndexDeps): TagIndex {
   const entries = new Map<string, Entry>()
   let loaded: Promise<void> | undefined
   let dirty = false
+  let queueTail: Promise<void> = Promise.resolve()
 
   const load = (): Promise<void> => {
     loaded ??= readFile(file, 'utf8')
@@ -58,29 +59,39 @@ export function createTagIndex(file: string, deps: TagIndexDeps): TagIndex {
   }
 
   const refreshOne = async (path: string): Promise<void> => {
-    const stamp = await deps.stamp(path)
-    const known = entries.get(key(path))
-    if (known && known.stamp === stamp && (stamp === null || known.tags !== null)) return
-    if (stamp === null) {
-      entries.set(key(path), { stamp: null, tags: null })
-    } else {
+    let stamp: string | null = null
+    let tags: TrackMetadata | null = null
+    try {
+      stamp = await deps.stamp(path)
+      const known = entries.get(key(path))
+      if (known && known.stamp === stamp && (stamp === null || known.tags !== null)) return
       // Una lectura fallida no se da por buena: se reintenta en el siguiente refresh por si era transitoria.
-      entries.set(key(path), { stamp, tags: await deps.read(path) })
+      if (stamp !== null) tags = await deps.read(path)
+    } catch {
+      tags = null
     }
+    entries.set(key(path), { stamp, tags })
     dirty = true
   }
 
-  return {
-    async refresh(paths) {
-      await load()
-      const queue = [...paths]
-      const worker = async (): Promise<void> => {
-        for (let path = queue.shift(); path !== undefined; path = queue.shift()) {
-          await refreshOne(path)
-        }
+  const refreshAll = async (paths: string[]): Promise<void> => {
+    await load()
+    const queue = [...new Set(paths.map(key))]
+    const worker = async (): Promise<void> => {
+      for (let path = queue.shift(); path !== undefined; path = queue.shift()) {
+        await refreshOne(path)
       }
-      await Promise.all(Array.from({ length: PARALLEL_READS }, worker))
-      if (dirty) await save()
+    }
+    await Promise.all(Array.from({ length: PARALLEL_READS }, worker))
+    if (dirty) await save()
+  }
+
+  return {
+    refresh(paths) {
+      // Dos refresh solapados leerían las mismas rutas y pisarían el fichero a la vez.
+      const run = queueTail.then(() => refreshAll(paths))
+      queueTail = run.catch(() => {})
+      return run
     },
     forget(paths) {
       for (const path of paths) {
