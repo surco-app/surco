@@ -5,8 +5,8 @@ import { readTagFormats } from './tagFormats'
 const FILLED_EXTS = new Set(['.mp3', '.wav', '.aif', '.aiff', '.flac', '.m4a'])
 
 // A WAV keeps a grouping only in an ID3 chunk. One with nothing but an INFO list would get a
-// new chunk mirroring the list, the artist landing as album artist, and a DJ program that
-// reads that chunk first would lose the artist: a write nobody asked for leaves it alone.
+// new chunk, which mirrors only the fields setTagFields knows: a program reading the chunk
+// before the list would stop seeing the rest. A write nobody asked for leaves such a file alone.
 export async function groupingFillWritable(path: string): Promise<boolean> {
   const ext = extname(path).toLowerCase()
   if (!FILLED_EXTS.has(ext)) return false

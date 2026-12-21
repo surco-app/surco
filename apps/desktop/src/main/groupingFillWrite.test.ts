@@ -149,9 +149,9 @@ describe('writing the grouping Music holds into a file without one', () => {
   })
 })
 
-// A WAV whose tags are only an INFO list has nowhere to keep a grouping: TagLib would add an ID3
-// chunk mirroring the INFO list, with the artist as album artist, and a DJ program reading
-// that chunk first would lose the artist. Nobody asked for this write, so it is left alone.
+// A WAV whose tags are only an INFO list has nowhere to keep a grouping: a new ID3 chunk mirrors
+// only some of the list, and a DJ program reading that chunk first would stop seeing the rest.
+// Nobody asked for this write, so it is left alone.
 describe('which files a grouping from Music is written into', () => {
   it('writes into a WAV that already has an ID3 chunk', async () => {
     expect(await groupingFillWritable(id3OnlyWav())).toBe(true)
