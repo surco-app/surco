@@ -20,7 +20,8 @@ export interface SmartSyncDeps {
   table: DjMainTable
   enabled(): DjProgram[]
   separators(): SmartSeparators
-  createdIdOf(program: DjProgram, opId: string): string | null | undefined
+  // 'lost': the queued create left no outcome Surco can read (a restart, or the queue moved on).
+  createdIdOf(program: DjProgram, opId: string): string | null | undefined | 'lost'
   dropQueued(program: DjProgram, opId: string): void
   changed(): void
 }
@@ -36,6 +37,13 @@ interface ProgramView {
   tree: SourceNode[]
 }
 
+function playlistsNamed(nodes: SourceNode[], name: string): SourceNode[] {
+  return nodes.flatMap((node) => [
+    ...(node.kind === 'playlist' && !node.smart && node.name === name ? [node] : []),
+    ...playlistsNamed(node.children ?? [], name),
+  ])
+}
+
 function findNode(nodes: SourceNode[], id: string): SourceNode | null {
   for (const node of nodes) {
     if (node.id === id) return node
@@ -48,15 +56,17 @@ function findNode(nodes: SourceNode[], id: string): SourceNode | null {
 export function createdIdInQueue(
   queue: Pick<RekordboxQueue, 'outcomeOf' | 'busy' | 'everyQueuedOp'>,
   opId: string,
-): string | null | undefined {
+): string | null | undefined | 'lost' {
   const outcome = queue.outcomeOf(opId)
   if (outcome) {
     const result = editResultOfOutcome(outcome)
-    return result.applied && result.createdId ? result.createdId : null
+    if (!result.applied) return null
+    return result.createdId ?? 'lost'
   }
   if (queue.busy() || queue.everyQueuedOp().some((op) => op.id === opId)) return undefined
-  // Gone without an outcome: the DJ discarded the queue, so the playlist was never made.
-  return null
+  // Outcomes live in memory only: a create gone from the queue without one may have been
+  // written before a restart, or discarded; only the program's tree can tell which.
+  return 'lost'
 }
 
 export function createSmartSync(deps: SmartSyncDeps): SmartSync {
@@ -98,6 +108,18 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     }
   }
 
+  // Recreating blindly would duplicate a playlist written before a restart, so the one of the
+  // list's name that no other smart list holds is taken as the create's.
+  const adoptable = (program: DjProgram, list: SmartList, view: ProgramView): string | null => {
+    const held = new Set(
+      store.all().flatMap((other) => {
+        const link = other.links[program]
+        return other.id !== list.id && link && 'playlistId' in link ? [link.playlistId] : []
+      }),
+    )
+    return playlistsNamed(view.tree, list.name).find((node) => !held.has(node.id))?.id ?? null
+  }
+
   const syncList = async (
     program: DjProgram,
     start: SmartList,
@@ -109,8 +131,9 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     if (link && 'opId' in link) {
       const createdId = deps.createdIdOf(program, link.opId)
       if (createdId === undefined) return
-      if (createdId === null) store.clearLink(start.id, program)
-      else store.setLink(start.id, program, { playlistId: createdId })
+      const adopted = createdId === 'lost' ? adoptable(program, start, view) : createdId
+      if (adopted === null) store.clearLink(start.id, program)
+      else store.setLink(start.id, program, { playlistId: adopted })
       state.wrote = true
     }
     const list = store.get(start.id)
@@ -212,7 +235,7 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
         // A create still queued would land after the list is gone, a playlist Surco no longer
         // knows; one already written but not yet linked is deleted like a linked one.
         const created = deps.createdIdOf(program, link.opId)
-        if (typeof created === 'string') playlistId = created
+        if (created !== undefined && created !== null && created !== 'lost') playlistId = created
         else deps.dropQueued(program, link.opId)
       }
       if (playlistId === null || !programs.includes(program)) continue

@@ -190,6 +190,38 @@ describe('createSmartSync', () => {
     expect(store.get('house')?.links.rekordbox).toEqual({ playlistId: 'rekordbox-1' })
   })
 
+  it('adopts the playlist of a queued create lost across a restart, so it is not duplicated', async () => {
+    const { fakes, store, deps, sync } = await setup(['rekordbox'])
+    const rb = fakes.rekordbox
+    store.save({ id: 'other', name: 'House', match: 'all', rules: [] })
+    store.setLink('other', 'rekordbox', { playlistId: '5' })
+    rb.tree.push(
+      { id: '5', name: 'House', kind: 'playlist' },
+      {
+        id: 'f',
+        name: 'Sets',
+        kind: 'folder',
+        children: [{ id: '6', name: 'House', kind: 'playlist' }],
+      },
+    )
+    rb.playlists.set('5', [])
+    rb.playlists.set('6', ['/m/house.mp3'])
+    store.setLink('house', 'rekordbox', { opId: 'q1' })
+    vi.mocked(deps.createdIdOf).mockReturnValue('lost')
+    await sync.run(['house'])
+    expect(store.get('house')?.links.rekordbox).toEqual({ playlistId: '6' })
+    expect(rb.saves.filter((e) => e.kind === 'create')).toEqual([])
+  })
+
+  it('creates again when a lost queued create left no playlist', async () => {
+    const { fakes, store, deps, sync } = await setup(['rekordbox'])
+    store.setLink('house', 'rekordbox', { opId: 'q1' })
+    vi.mocked(deps.createdIdOf).mockReturnValue('lost')
+    await sync.run()
+    expect(fakes.rekordbox.saves.map((e) => e.kind)).toEqual(['create'])
+    expect(store.get('house')?.links.rekordbox).toEqual({ playlistId: 'rekordbox-1' })
+  })
+
   it('coalesces overlapping runs, so a burst of changes does not duplicate playlists', async () => {
     const { fakes, sync } = await setup()
     const runs = [sync.run(), sync.run(), sync.run()]
@@ -441,6 +473,10 @@ describe('createdIdInQueue', () => {
     ).toBe('9')
   })
 
+  it('answers lost for a written create that gave no id, so the sync looks for it by name', () => {
+    expect(createdIdInQueue(queue({ id: 'q', applied: true, notices: [] }, []), 'q')).toBe('lost')
+  })
+
   it('answers null for a refused create, so the next run creates the list again', () => {
     expect(
       createdIdInQueue(
@@ -455,9 +491,9 @@ describe('createdIdInQueue', () => {
     expect(createdIdInQueue(queue(undefined, [], true), 'q')).toBeUndefined()
   })
 
-  // A discarded queue leaves no outcome: waiting for it would keep the list out of the program
-  // for good.
-  it('answers null for a create that left the queue without an outcome', () => {
-    expect(createdIdInQueue(queue(undefined, ['other']), 'q')).toBeNull()
+  // Outcomes are kept in memory only: waiting for one lost to a restart would keep the list
+  // out of the program for good, and recreating it could duplicate a playlist already written.
+  it('answers lost for a create that left the queue without an outcome', () => {
+    expect(createdIdInQueue(queue(undefined, ['other']), 'q')).toBe('lost')
   })
 })

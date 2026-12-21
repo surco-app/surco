@@ -2070,7 +2070,7 @@ describe('settingsPatchEffects', () => {
   })
 
   // Ajustes always apply: turning a program on must create every smart list there, and a new
-  // separator or field set changes which tracks each list holds.
+  // separator changes which tracks each list holds.
   it('syncs the smart lists for the settings that decide where they go and what they hold', () => {
     for (const patch of [
       { syncRekordbox: true },
@@ -2080,10 +2080,10 @@ describe('settingsPatchEffects', () => {
       { syncVirtualdj: true },
       { groupingSeparator: ';' },
       { genreSeparator: '/' },
-      { visibleFields: ['genre'] },
     ] as Partial<Settings>[])
       expect(settingsPatchEffects(patch).syncSmartLists).toBe(true)
     expect(settingsPatchEffects({ addToRekordbox: true }).syncSmartLists).toBe(false)
+    expect(settingsPatchEffects({ visibleFields: ['genre'] }).syncSmartLists).toBe(false)
   })
 
   // Tracks left waiting would be marked the day the setting is turned on again, long after

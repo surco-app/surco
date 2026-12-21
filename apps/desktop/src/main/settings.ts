@@ -866,7 +866,6 @@ const SMART_LIST_SETTINGS = [
   'syncVirtualdj',
   'groupingSeparator',
   'genreSeparator',
-  'visibleFields',
 ] as const satisfies readonly (keyof Settings)[]
 
 // Rebinding a shortcut changes the menu accelerators, and pinning a language changes every
