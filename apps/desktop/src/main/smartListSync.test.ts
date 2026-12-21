@@ -664,6 +664,75 @@ describe('createSmartSync', () => {
     })
   })
 
+  // The name the program refused stays refused wherever the crate goes, or every pass after the
+  // move would ask for it again.
+  it('keeps the name a program refused on a Serato crate moved from Surco', async () => {
+    const { fakes, store, deps, sync } = await setup(['serato'])
+    const serato = fakes.serato
+    serato.answer = renameByName(serato)
+    serato.tree.push(
+      { id: 'Old', name: 'Old', kind: 'playlist' },
+      { id: 'Sets', name: 'Sets', kind: 'folder', children: [] },
+    )
+    serato.playlists.set('Old', ['/m/house.mp3'])
+    store.setLink('house', 'serato', {
+      playlistId: 'Old',
+      parentId: 'root',
+      parentPath: [],
+      refusedName: 'House',
+    })
+    const table = followingSmartMoves(deps.table, sync.followEdit)
+    await table.serato.edit?.save(
+      { kind: 'moveNode', playlistId: 'Old', parentId: 'Sets', beforeId: null },
+      undefined,
+    )
+    await sync.run()
+    expect(store.get('house')?.links.serato).toEqual({
+      playlistId: 'Sets%%Old',
+      parentId: 'Sets',
+      parentPath: ['Sets'],
+      refusedName: 'House',
+    })
+    expect(serato.saves.map((e) => e.kind)).toEqual(['moveNode'])
+  })
+
+  it('keeps the name a program refused on a Serato crate whose folder the DJ renamed', async () => {
+    const { fakes, store, sync } = await setup(['serato'])
+    const serato = fakes.serato
+    serato.tree = [
+      {
+        id: 'Sets',
+        name: 'Sets',
+        kind: 'folder',
+        children: [{ id: 'Sets%%Old', name: 'Old', kind: 'playlist' }],
+      },
+    ]
+    serato.playlists.set('Sets%%Old', ['/m/house.mp3'])
+    store.setLink('house', 'serato', {
+      playlistId: 'Sets%%Old',
+      parentId: 'Sets',
+      parentPath: ['Sets'],
+      refusedName: 'House',
+    })
+    serato.tree = [
+      {
+        id: 'Gigs',
+        name: 'Gigs',
+        kind: 'folder',
+        children: [{ id: 'Gigs%%Old', name: 'Old', kind: 'playlist' }],
+      },
+    ]
+    serato.playlists.set('Gigs%%Old', ['/m/house.mp3'])
+    await sync.run()
+    expect(store.get('house')?.links.serato).toEqual({
+      playlistId: 'Gigs%%Old',
+      parentId: 'Gigs',
+      parentPath: ['Gigs'],
+      refusedName: 'House',
+    })
+    expect(serato.saves).toEqual([])
+  })
+
   // Ids of named-id programs: each name joined to the names above it.
   const renumber = (fake: FakeProgram, sep: string): void => {
     const walk = (nodes: SourceNode[], parentId: string): SourceNode[] =>

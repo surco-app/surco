@@ -85,6 +85,11 @@ const linkTo = (
   return parentPath ? { playlistId, parentId, parentPath } : { playlistId, parentId }
 }
 
+// The playlist's own name, the last of the names its id is made of: neither program allows the
+// separator in a name.
+const ownName = (program: DjProgram, id: string): string =>
+  id.split(program === 'serato' ? '%%' : '/').pop() ?? id
+
 function parentOf(nodes: SourceNode[], id: string, parentId = 'root'): string | null {
   for (const node of nodes) {
     if (node.id === id) return parentId
@@ -304,6 +309,14 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     const { tree } = view
     const link = list.links[program]
     if (!NAMED_IDS.includes(program) || !link || !('playlistId' in link)) return null
+    // A playlist whose new name the program refused still has its old one, and the refusal
+    // goes with it wherever it is found, or every pass would ask for that name again.
+    const { refusedName } = link
+    const relinked = (playlistId: string, parentId: string): SmartLink => ({
+      ...linkTo(program, playlistId, parentId, tree),
+      ...(refusedName !== undefined && { refusedName }),
+    })
+    const name = refusedName === undefined ? list.name : ownName(program, link.playlistId)
     if (findNode(tree, link.playlistId)) {
       if (link.parentId !== undefined && link.parentPath !== undefined) return null
       // A move still queued has named its parent already; only what is missing is filled in.
@@ -311,10 +324,10 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
         link.parentId !== undefined && (link.parentId === 'root' || findNode(tree, link.parentId))
           ? link.parentId
           : parentOf(tree, link.playlistId)
-      return parentId === null ? null : linkTo(program, link.playlistId, parentId, tree)
+      return parentId === null ? null : relinked(link.playlistId, parentId)
     }
     const held = heldByOthers(program, list.id)
-    const named = playlistsNamed(tree, list.name).filter(({ node }) => !held.has(node.id))
+    const named = playlistsNamed(tree, name).filter(({ node }) => !held.has(node.id))
     const parents = [
       link.parentId !== undefined && (link.parentId === 'root' || findNode(tree, link.parentId))
         ? link.parentId
@@ -324,13 +337,13 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     for (const parent of parents) {
       if (parent === null) continue
       const under = named.filter(({ parentId }) => parentId === parent)
-      if (under.length === 1) return linkTo(program, under[0].node.id, parent, tree)
+      if (under.length === 1) return relinked(under[0].node.id, parent)
       if (under.length > 1) return 'wait'
     }
     if (named.length === 0) return null
     if (named.length > 1) return 'wait'
     return (await holdsOnlyMatches(program, list, named[0].node.id, view.collection))
-      ? linkTo(program, named[0].node.id, named[0].parentId, tree)
+      ? relinked(named[0].node.id, named[0].parentId)
       : 'wait'
   }
 
@@ -659,8 +672,13 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
         const link = l.links[program]
         return link && 'playlistId' in link && link.playlistId === edit.playlistId
       })
-      if (list && edit.kind === 'moveNode')
-        store.setLink(list.id, program, { playlistId: edit.playlistId, parentId: edit.parentId })
+      const link = list?.links[program]
+      if (list && link && 'playlistId' in link && edit.kind === 'moveNode')
+        store.setLink(list.id, program, {
+          playlistId: edit.playlistId,
+          parentId: edit.parentId,
+          ...(link.refusedName !== undefined && { refusedName: link.refusedName }),
+        })
       const linkedHere = store.all().some((l) => {
         const link = l.links[program]
         return link !== undefined && 'playlistId' in link
