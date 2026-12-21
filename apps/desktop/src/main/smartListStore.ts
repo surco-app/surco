@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { DJ_PROGRAMS, type DjProgram } from '../shared/djProgram'
-import type { SmartLink, SmartList } from '../shared/smartList'
+import type { SmartLink, SmartList, SmartListRules } from '../shared/smartList'
 
 export interface SmartListStore {
   all(): SmartList[]
@@ -24,6 +24,8 @@ export interface Buried {
   listId: string
   name: string
   link: SmartLink
+  // Kept to tell the list's playlist from one of the same name the DJ made since.
+  rules?: SmartListRules
 }
 
 interface Tombstone extends Buried {
@@ -157,7 +159,18 @@ export function createSmartListStore(
       if (!gone) return undefined
       const left = DJ_PROGRAMS.flatMap((program) =>
         Object.entries(gone.libraries[program] ?? {}).flatMap(([library, link]) =>
-          'dropped' in link ? [] : [{ listId: id, name: gone.name, program, library, link }],
+          'dropped' in link
+            ? []
+            : [
+                {
+                  listId: id,
+                  name: gone.name,
+                  rules: { match: gone.match, rules: gone.rules },
+                  program,
+                  library,
+                  link,
+                },
+              ],
         ),
       )
       write(
@@ -169,7 +182,7 @@ export function createSmartListStore(
     buried: (program) =>
       read()
         .tombstones.filter((t) => isHere(t, t.listId, program))
-        .map(({ listId, name, link }) => ({ listId, name, link })),
+        .map(({ listId, name, link, rules }) => ({ listId, name, link, rules })),
     unbury: (listId, program) => {
       const { lists, tombstones } = read()
       if (!tombstones.some((t) => isHere(t, listId, program))) return

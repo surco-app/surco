@@ -16,6 +16,8 @@ const draft = (id: string, name = 'House') => ({
   rules: [{ field: 'genre', op: 'has' as const, value: 'House' }],
 })
 
+const HOUSE_RULES = { match: draft('a').match, rules: draft('a').rules }
+
 describe('createSmartListStore', () => {
   it('persists lists across instances, so a smart list is still there tomorrow', async () => {
     const file = await fileIn()
@@ -126,14 +128,14 @@ describe('createSmartListStore', () => {
     store.remove('a')
     const reopened = createSmartListStore(file, () => library)
     expect(reopened.buried('traktor')).toEqual([
-      { listId: 'a', name: 'House', link: { playlistId: 'u' } },
+      { listId: 'a', name: 'House', link: { playlistId: 'u' }, rules: HOUSE_RULES },
     ])
     expect(reopened.buried('engine')).toEqual([])
     reopened.unbury('a', 'traktor')
     expect(reopened.buried('traktor')).toEqual([])
     library = '/A'
     expect(reopened.buried('traktor')).toEqual([
-      { listId: 'a', name: 'House', link: { playlistId: 't' } },
+      { listId: 'a', name: 'House', link: { playlistId: 't' }, rules: HOUSE_RULES },
     ])
   })
 

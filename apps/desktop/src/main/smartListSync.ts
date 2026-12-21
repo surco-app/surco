@@ -385,8 +385,9 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
 
   // A queued create that never lands leaves nothing to delete, and so does a playlist the DJ
   // already deleted.
-  const sweepBuried = async (program: DjProgram, tree: SourceNode[]): Promise<void> => {
-    for (const { listId, name, link } of store.buried(program)) {
+  const sweepBuried = async (program: DjProgram, view: ProgramView): Promise<void> => {
+    const { tree, collection } = view
+    for (const { listId, name, link, rules } of store.buried(program)) {
       try {
         let playlistId = 'playlistId' in link ? link.playlistId : null
         if ('opId' in link) {
@@ -395,6 +396,12 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
           else deps.dropQueued(program, link.opId)
         }
         if (playlistId === null || !findNode(tree, playlistId)) store.unbury(listId, program)
+        else if (
+          // A crate named like the list, made by hand since, takes the very same id here.
+          NAMED_IDS.includes(program) &&
+          !(rules && (await holdsOnlyMatches(program, rules, playlistId, collection)))
+        )
+          store.unbury(listId, program)
         else await deleteLeft(program, listId, name, playlistId)
       } catch (error) {
         console.warn(`smart list ${listId}: ${program} delete failed`, error)
@@ -427,7 +434,7 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     const state = { wrote: false }
     await exclusive(async () => {
       for (const [program, view] of views) {
-        await sweepBuried(program, view.tree)
+        await sweepBuried(program, view)
         for (const list of store.all()) {
           if (only && !only.has(list.id)) continue
           try {

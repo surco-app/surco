@@ -796,6 +796,33 @@ describe('createSmartSync', () => {
     expect(fakes.traktor.saves).toHaveLength(1)
   })
 
+  it('forgets a removed list without deleting a crate of its name the DJ made again by hand', async () => {
+    const enabled: DjProgram[] = ['rekordbox']
+    const { fakes, store, deps } = await setup(enabled)
+    const sync = createSmartSync({ ...deps, enabled: () => enabled })
+    fakes.serato.tree.push({ id: 'House', name: 'House', kind: 'playlist' })
+    fakes.serato.playlists.set('House', ['/m/techno.mp3'])
+    store.setLink('house', 'serato', { playlistId: 'House', parentId: 'root' })
+    store.remove('house')
+    enabled.push('serato')
+    await sync.run()
+    expect(fakes.serato.saves).toEqual([])
+    expect(store.buried('serato')).toEqual([])
+  })
+
+  it('deletes the crate a removed list left in Serato while its tracks are still the list own', async () => {
+    const enabled: DjProgram[] = ['rekordbox']
+    const { fakes, store, deps } = await setup(enabled)
+    const sync = createSmartSync({ ...deps, enabled: () => enabled })
+    fakes.serato.tree.push({ id: 'House', name: 'House', kind: 'playlist' })
+    fakes.serato.playlists.set('House', ['/m/house.mp3'])
+    store.setLink('house', 'serato', { playlistId: 'House', parentId: 'root' })
+    store.remove('house')
+    enabled.push('serato')
+    await sync.run()
+    expect(fakes.serato.saves).toEqual([{ kind: 'delete', playlistId: 'House' }])
+  })
+
   it('forgets a removed list whose playlist the DJ already deleted, without asking the program', async () => {
     const enabled: DjProgram[] = ['rekordbox']
     const { fakes, store, deps } = await setup(enabled)
