@@ -159,6 +159,7 @@ export function Overlays({
             onSettingsReplaced={setSettings}
             initialTab={activeModal.tab}
             initialProgram={activeModal.program}
+            incoming={activeModal.incoming}
             playlistLibraries={playlistLibraries}
             cueTrack={cueTrack}
             cueProgram={cueProgram}

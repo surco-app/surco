@@ -94,6 +94,14 @@ const api: Api = {
     ipcRenderer.on('open-files', listener)
     return () => ipcRenderer.removeListener('open-files', listener)
   },
+  takePendingCueFlows: (): Promise<string[]> => ipcRenderer.invoke('cueFlow:pending'),
+  onCueFlow: (cb: (text: string) => void) => {
+    const listener = (_e: unknown, text: string): void => cb(text)
+    ipcRenderer.on('cue-flow', listener)
+    return () => ipcRenderer.removeListener('cue-flow', listener)
+  },
+  openCueFlowFile: (path: string): Promise<void> => ipcRenderer.invoke('cueFlow:openFile', path),
+  importCueFlow: (): Promise<void> => ipcRenderer.invoke('dialog:importCueFlow'),
   onFoldersChanged: (cb: (root: string, files: string[]) => void) => {
     const listener = (_e: unknown, root: string, files: string[]): void => cb(root, files)
     ipcRenderer.on('folders:changed', listener)
@@ -148,6 +156,8 @@ const api: Api = {
   importSettings: () => ipcRenderer.invoke('dialog:importSettings'),
   exportQualityReport: (dataUrl: string, baseName: string): Promise<string | null> =>
     ipcRenderer.invoke('dialog:exportQualityReport', dataUrl, baseName),
+  exportCueFlow: (text: string, baseName: string): Promise<string | null> =>
+    ipcRenderer.invoke('dialog:exportCueFlow', text, baseName),
   exportStatsImage: (dataUrl: string): Promise<string | null> =>
     ipcRenderer.invoke('dialog:exportStatsImage', dataUrl),
   search: (

@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next'
 import { ALL_TRACKS_ID } from '../../shared/allTracks'
 import { autoMatchAvailable, autoMatchProviders } from '../../shared/autoMatch'
 import { trashLimits } from '../../shared/backupPolicy'
+import { CUE_FLOW_EXT, type SharedFlow, unpackCueFlow } from '../../shared/cueFlowPackage'
 import { DEFAULT_CUE_GRID_TOLERANCE } from '../../shared/cueGrid'
 import type { CueJumpBars } from '../../shared/cueJump'
 import type { CueQuantize } from '../../shared/cueQuantize'
@@ -453,6 +454,18 @@ const PLAYER_LEAVE_MS = 200
 const NOTICE_NAMES = 3
 const QUEUE_PILL_ORDER = CUE_PROGRAMS
 const inFiles = (t: TrackItem): boolean => !!t.inFiles
+const isCueFlowFile = (path: string): boolean => path.toLowerCase().endsWith(CUE_FLOW_EXT)
+// Settings replaces whatever modal is open, and these would lose the DJ's work or choice with
+// it: the wizard, a pending confirm, typed text, export options.
+const KEEPS_FLOW_WAITING = new Set<string>([
+  'onboarding',
+  'confirm',
+  'findReplace',
+  'stripNumbering',
+  'rename',
+  'feedback',
+  'export',
+])
 const putsPhrasesAfterSave = (s: Settings | null | undefined): boolean =>
   !!s?.cuePhrasesShown && !!s.cuePhrasesAuto
 
@@ -2235,7 +2248,10 @@ export default function App(): React.JSX.Element {
     // A separator let go outside the list carries no files; it is not an import either.
     if (own || isReorderDrag(e) || isTreeNodeDrag(e)) return
     const dropped = Array.from(e.dataTransfer.files).map((f) => window.api.getPathForFile(f))
-    await watchLoad(() => addToWorkingList(dropped))
+    const flowFiles = dropped.filter(isCueFlowFile)
+    for (const path of flowFiles) void window.api.openCueFlowFile(path)
+    const audio = dropped.filter((path) => !isCueFlowFile(path))
+    if (flowFiles.length === 0 || audio.length > 0) await watchLoad(() => addToWorkingList(audio))
   }
 
   // Warms a hovered track's spectrum and waveform so opening it is instant. Debounced
@@ -7354,6 +7370,35 @@ export default function App(): React.JSX.Element {
     void window.api.takePendingFiles().then(openFromOs)
     return window.api.onOpenFiles(openFromOs)
   }, [openFromOs])
+  // Flows queue here in the order they came and reach Settings › Cues together once nothing
+  // holds them back: the settings not loaded yet, or a modal they must not replace (at launch
+  // the wizard may still open over them). Handing each one over on its own would keep only the
+  // last, as every opening of Settings replaces the one before it.
+  const [arrivedCueFlows, setArrivedCueFlows] = useState<SharedFlow[]>([])
+  const flowMustWait = (): boolean =>
+    settings === null || KEEPS_FLOW_WAITING.has(overlays.activeModal?.type ?? '')
+  const openCueFlow = useStableCallback((text: string) => {
+    const unpacked = unpackCueFlow(text)
+    if (unpacked.ok) setArrivedCueFlows((arrived) => [...arrived, unpacked.flow])
+    else if (unpacked.reason === 'newer') setNotice(tr('settings.cueFlows.newerFlow'))
+    else toastReporter.reportError(tr('settings.cueFlows.notAFlow'))
+  })
+  // Listening first, then taking what arrived before: a flow pushed in between is not lost.
+  useEffect(() => {
+    const stop = window.api.onCueFlow(openCueFlow)
+    void window.api.takePendingCueFlows().then((texts) => {
+      for (const text of texts) openCueFlow(text)
+    })
+    return stop
+  }, [openCueFlow])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: flowMustWait reads these two, which are what can let the waiting flows through.
+  useEffect(() => {
+    if (arrivedCueFlows.length === 0 || flowMustWait()) return
+    // Only what is handed over leaves the queue: a flow pushed after this render committed
+    // is already queued behind it and goes in the next hand-over.
+    setArrivedCueFlows((now) => now.slice(arrivedCueFlows.length))
+    overlays.openSettings('cues', undefined, arrivedCueFlows)
+  }, [arrivedCueFlows, settings, overlays.activeModal])
   // One source per opening: it remembers what it wrote and trashed until the review closes,
   // and it keeps to the rows it opened on. Picking another playlist while it is open does
   // not move it: what the menu said it would touch is what it touches.

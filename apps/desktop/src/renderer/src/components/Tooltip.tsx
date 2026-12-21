@@ -24,6 +24,7 @@ export function Tooltip({
   hint,
   hoverOnly = false,
   showIf,
+  shown,
 }: {
   label: string
   // An optional keyboard chord (e.g. "⌘O"), shown dimmed after the label so a control's
@@ -38,6 +39,11 @@ export function Tooltip({
   // Asked when the pointer or focus arrives, never while rendering, so a trigger can measure
   // its own layout (is the text cut?) without every row paying for it up front.
   showIf?: () => boolean
+  // Raised with no pointer or focus on the trigger, to confirm an action that just ended (a
+  // link copied from its menu). It hangs under the trigger with its right edge on the
+  // trigger's, so a button at the right edge of a dialog keeps it inside the dialog. The
+  // trigger takes it down by emptying the label.
+  shown?: boolean
 }): React.JSX.Element {
   const markerRef = useRef<HTMLSpanElement>(null)
   const [pos, setPos] = useState<{ x: number; y: number; flipX: boolean } | null>(null)
@@ -48,6 +54,7 @@ export function Tooltip({
   // closure state the trigger's listeners do instead of only clearing the position.
   const hideRef = useRef<() => void>(() => setPos(null))
   const revealRef = useRef<() => void>(() => {})
+  const revealAtEndRef = useRef<() => void>(() => {})
   const focusHeldRef = useRef(false)
   const showIfRef = useRef(showIf)
   showIfRef.current = showIf
@@ -181,6 +188,13 @@ export function Tooltip({
     }
     hideRef.current = onLeave
     revealRef.current = reveal
+    revealAtEndRef.current = () => {
+      clearTimer()
+      shown = true
+      setInstant(true)
+      const r = trigger.getBoundingClientRect()
+      setPos({ x: r.right + OFFSET, y: r.bottom, flipX: true })
+    }
     trigger.addEventListener('pointerenter', onEnter)
     // An editable trigger opts out of the focus reveal (it would cover the text being
     // typed); the pointer listeners above still give it a normal hover hint.
@@ -204,6 +218,10 @@ export function Tooltip({
       setPos(null)
     }
   }, [hoverOnly])
+
+  useEffect(() => {
+    if (shown) revealAtEndRef.current()
+  }, [shown])
 
   // A trigger's text can change while it holds the focus (a select hands the focus back before
   // it draws the option just picked), and the focus asked about the text before the change.

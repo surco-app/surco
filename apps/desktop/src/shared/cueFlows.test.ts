@@ -26,6 +26,7 @@ import {
   repeatWhenOf,
   restoreDefaultFlow,
   START_AND_DROP,
+  sameFlowRules,
   withOptInsThatFit,
   withRepeatWhen,
 } from './cueFlows'
@@ -806,5 +807,34 @@ describe('the opt-ins a rule keeps through an edit', () => {
   it('keeps every shipped rule exactly as it ships', () => {
     for (const f of BUNDLED_FLOWS)
       for (const r of f.rules) expect(withOptInsThatFit(r), f.id).toEqual(r)
+  })
+})
+
+// A flow marks the same cues whatever it is called: the shipped description, the dedupe on
+// import and the website all ask this one question, so they can never disagree.
+describe('sameFlowRules', () => {
+  it('takes a renamed flow with the same rules as the same', () => {
+    expect(sameFlowRules(MIX_IN, { ...MIX_IN, name: 'Mía' })).toBe(true)
+  })
+
+  // Editing a rule in Settings rebuilds it with spreads, which can reorder its keys; the same
+  // rules in another key order must still be the same flow, or a re-import adds a copy.
+  it('takes the same rules with their keys in another order as the same', () => {
+    const reordered = {
+      ...MIX_IN,
+      rules: MIX_IN.rules.map((r) => Object.fromEntries(Object.entries(r).reverse()) as typeof r),
+      foreign: [{ rule: { b: 1, a: 2 }, at: 1 }],
+    }
+    expect(
+      sameFlowRules({ ...MIX_IN, foreign: [{ at: 1, rule: { a: 2, b: 1 } }] }, reordered),
+    ).toBe(true)
+  })
+
+  it('tells apart a flow whose rules, point or foreign rules differ', () => {
+    expect(sameFlowRules(MIX_IN, MIX_IN_32)).toBe(false)
+    expect(sameFlowRules(MIX_IN, { ...MIX_IN, markPoint: false })).toBe(false)
+    expect(sameFlowRules(MIX_IN, { ...MIX_IN, foreign: [{ at: 1, rule: { from: 'x' } }] })).toBe(
+      false,
+    )
   })
 })

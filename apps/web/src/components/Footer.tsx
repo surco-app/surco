@@ -16,6 +16,7 @@ export default function Footer() {
   const changelogHref = PAGES.changelog[lang]
   const privacyHref = PAGES.privacy[lang]
   const statsHref = PAGES.stats[lang]
+  const markingWaysHref = PAGES.markingWays[lang]
 
   return (
     <footer className="relative mt-10 border-t border-line/60">
@@ -77,6 +78,15 @@ export default function Footer() {
                   className="inline-block py-1.5 -my-1.5 transition-colors hover:text-fg"
                 >
                   {t('nav.casos')}
+                </a>
+              </li>
+              <li>
+                <a
+                  href={markingWaysHref}
+                  data-testid="footer-marking-ways"
+                  className="inline-block py-1.5 -my-1.5 transition-colors hover:text-fg"
+                >
+                  {t('markingWays.title')}
                 </a>
               </li>
               {FOOTER_PRODUCT_PAGES.map((id) => (

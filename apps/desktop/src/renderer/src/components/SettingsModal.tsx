@@ -2,6 +2,7 @@ import { Search, X } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { SharedFlow } from '../../../shared/cueFlowPackage'
 import type { DjProgram } from '../../../shared/djProgram'
 import { findConflicts, resolveBindings } from '../../../shared/shortcutDefaults'
 import type { PlaylistLibrary, Settings, ThemePref } from '../../../shared/types'
@@ -69,6 +70,7 @@ interface Props {
   cueTrack?: { contentId: string; label: string }
   cueProgram?: DjProgram
   similarListening?: { done: number; total: number } | null
+  incoming?: SharedFlow[]
 }
 
 export function SettingsModal({
@@ -83,9 +85,21 @@ export function SettingsModal({
   cueTrack,
   cueProgram,
   similarListening = null,
+  incoming,
 }: Props): React.JSX.Element {
   const { t: tr } = useTranslation()
   const [tab, setTab] = useState<SettingsTab>(initialTab ?? 'general')
+  // A flow can arrive while Settings is already open on another tab. It is handed to Cues
+  // until the DJ leaves that tab: Cues mounts again on the way back, and would add it again.
+  const [arrived, setArrived] = useState(incoming)
+  useEffect(() => {
+    if (!incoming) return
+    setArrived(incoming)
+    setTab('cues')
+  }, [incoming])
+  useEffect(() => {
+    if (tab !== 'cues') setArrived(undefined)
+  }, [tab])
   // A bottom fade cues that a tab scrolls — Conversion's normalization block sat below
   // the fold with no hint. Recomputed on `tab` so swapping to a shorter/taller tab
   // refreshes it without a scroll event.
@@ -612,6 +626,7 @@ export function SettingsModal({
                   rekordboxCollection={rekordboxCollection}
                   cueTrack={cueTrack}
                   cueProgram={cueProgram}
+                  incoming={arrived}
                 />
               )}
               {tab === 'fields' && (

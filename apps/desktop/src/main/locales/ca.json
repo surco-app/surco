@@ -109,5 +109,8 @@
   "dialogStatsFileName": "Les meves estadístiques de Surco.png",
   "dialogExportM3u": "Exporta a M3U8",
   "dialogExportSettings": "Exporta la configuració",
-  "dialogImportSettings": "Importa la configuració"
+  "dialogImportSettings": "Importa la configuració",
+  "dialogExportCueFlow": "Exporta el flux",
+  "dialogImportCueFlow": "Importa un flux",
+  "cueFlowFileType": "Flux de Surco"
 }

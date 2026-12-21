@@ -492,3 +492,29 @@ describe('Tooltip flip', () => {
     }
   })
 })
+
+// A confirmation raised with `shown` belongs to the button, not to a pointer: it hangs under
+// the button with its right edge on the button's, so a button at the right edge of a dialog
+// keeps it inside the dialog whatever the length of the words in each language.
+describe('Tooltip shown', () => {
+  function Confirmed({ shown }: { shown: boolean }) {
+    return (
+      <button type="button" data-testid="trigger">
+        Go
+        <Tooltip label={shown ? 'Link copied' : ''} shown={shown} />
+      </button>
+    )
+  }
+
+  it('lines its right edge up with the right edge of its button, just under it', () => {
+    const { rerender } = render(<Confirmed shown={false} />)
+    const trigger = screen.getByTestId('trigger')
+    trigger.getBoundingClientRect = () =>
+      ({ left: 500, right: 540, top: 12, bottom: 40, width: 40, height: 28 }) as DOMRect
+    rerender(<Confirmed shown />)
+    const tip = screen.getByRole('tooltip')
+    expect(tip.style.left).toBe('540px')
+    expect(tip.style.transform).toBe('translate(-100%, 0)')
+    expect(Number.parseFloat(tip.style.top)).toBeGreaterThan(40)
+  })
+})

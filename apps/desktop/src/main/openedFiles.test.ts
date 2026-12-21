@@ -25,15 +25,18 @@ describe('routeOpenedFile', () => {
     expect(d.createWindow).not.toHaveBeenCalled()
   })
 
-  it('buffers for a window still loading, whose list drains the buffer once it mounts', () => {
-    const d = deps({ window: () => ({ loading: true }) })
+  // The page can finish loading before React subscribes to open-files; a push in that gap
+  // reaches no one, so even a loaded window gets nothing pushed until its list has drained
+  // the buffer, which it does as it starts listening.
+  it('buffers for a window whose list has not drained yet, which it does once it mounts', () => {
+    const d = deps({ window: () => ({ drained: false }) })
     routeOpenedFile('/m/a.wav', d)
     expect(d.pending).toEqual(['/m/a.wav'])
     expect(d.send).not.toHaveBeenCalled()
   })
 
   it('hands the file straight to a window that is up', () => {
-    const d = deps({ window: () => ({ loading: false }) })
+    const d = deps({ window: () => ({ drained: true }) })
     routeOpenedFile('/m/a.wav', d)
     expect(d.send).toHaveBeenCalledWith(['/m/a.wav'])
     expect(d.pending).toEqual([])
