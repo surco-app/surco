@@ -15,6 +15,7 @@ import {
   bulkPlaylistState,
   effectivePlaylists,
   type Membership,
+  membershipWithout,
   type PlaylistOption,
   type PlaylistsEdit,
   playlistOptions,
@@ -145,7 +146,14 @@ export function usePlaylistsSpec(
         : [],
     [shown, tracks, copyPathOf, library],
   )
-  const membership = useRekordboxMembership(paths, shown, library)
+  // Without Surco's lists in the base too: a playlist the field never offers would read as
+  // one the DJ unticked, and the edit would take the track out of it.
+  const fullMembership = useRekordboxMembership(paths, shown, library)
+  const membership = useMemo(
+    () =>
+      fullMembership && surco.size > 0 ? membershipWithout(fullMembership, surco) : fullMembership,
+    [fullMembership, surco],
+  )
   const { toggle, queued } = useCopyPlaylistEdits(library, membership)
   const { t: tr } = useTranslation()
   const { reportError } = useToast()

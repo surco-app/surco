@@ -5,6 +5,7 @@ import { smartPlaylistIds } from '../../../shared/smartList'
 import type { PlaylistLibrary } from '../../../shared/types'
 import {
   type Membership,
+  membershipWithout,
   type PlaylistsEdit,
   playlistOptions,
   playlistsEdit,
@@ -69,8 +70,8 @@ export function useVersionCopyPlaylists({ item, copies, onChange, onRecordUndo }
     const edits: PlaylistsEdit['playlists'][] = []
     for (const program of ready) {
       const i = due.indexOf(program)
-      const membership = memberships[i].data as Membership
       const surco = smartPlaylistIds(smartLists ?? [], program)
+      const membership = membershipWithout(memberships[i].data as Membership, surco)
       const options = playlistOptions(trees[i].data ?? []).filter((o) => !surco.has(o.id))
       // The open file may sit in the program too: the staged picks replace what the field
       // showed, so its own playlists stay in them or the convert would take it out of those.

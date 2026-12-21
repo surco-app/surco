@@ -34,10 +34,16 @@ const makina = [
 function programs(
   membership: ProgramReads['membership'],
   traktor?: ProgramReads['membership'],
-  smartLists: SmartList[] = [],
+  smartLists: SmartList[] | 'fails' = [],
 ) {
   installApi({
-    smartLists: { ...stubApi().smartLists, list: async () => smartLists },
+    smartLists: {
+      ...stubApi().smartLists,
+      list: async () => {
+        if (smartLists === 'fails') throw new Error('store unreadable')
+        return smartLists
+      },
+    },
     dj: djReads({
       rekordbox: {
         available: async () => true,
@@ -114,6 +120,67 @@ describe('useVersionCopyPlaylists', () => {
           links: { rekordbox: { playlistId: '3000' } },
         },
       ],
+    )
+    const onChange = vi.fn()
+    renderHook(
+      () =>
+        useVersionCopyPlaylists({
+          item: track(),
+          copies: { rekordbox: '/r/strobe.mp3' },
+          onChange,
+        }),
+      { wrapper },
+    )
+    await waitFor(() => expect(onChange).toHaveBeenCalled())
+    expect(onChange).toHaveBeenCalledWith({
+      playlists: { rekordbox: { targets: [{ id: '3001', name: 'Bases' }], base: [] } },
+      copyPlaylistsFilled: ['rekordbox'],
+    })
+  })
+
+  // The open file already sits in a Surco list: left in the base while the field never offers
+  // it, the convert would read it as unticked and take the file out.
+  it('keeps a Surco smart list the file is in out of the staged base', async () => {
+    programs(
+      vi.fn<ProgramReads['membership']>(async () => ({
+        '/new/strobe.flac': ['3000'],
+        '/r/strobe.mp3': ['3001'],
+      })),
+      undefined,
+      [
+        {
+          id: 's',
+          name: 'Makina',
+          match: 'all',
+          rules: [{ field: 'genre', op: 'has', value: 'Makina' }],
+          links: { rekordbox: { playlistId: '3000' } },
+        },
+      ],
+    )
+    const onChange = vi.fn()
+    renderHook(
+      () =>
+        useVersionCopyPlaylists({
+          item: track(),
+          copies: { rekordbox: '/r/strobe.mp3' },
+          onChange,
+        }),
+      { wrapper },
+    )
+    await waitFor(() => expect(onChange).toHaveBeenCalled())
+    expect(onChange).toHaveBeenCalledWith({
+      playlists: { rekordbox: { targets: [{ id: '3001', name: 'Bases' }], base: [] } },
+      copyPlaylistsFilled: ['rekordbox'],
+    })
+  })
+
+  // A smart list store main cannot read must not stop the other version's playlists from
+  // reaching the new file: with no Surco list known, none is left out.
+  it('stages the copy’s playlists when the smart lists cannot be read', async () => {
+    programs(
+      vi.fn<ProgramReads['membership']>(async () => ({ '/r/strobe.mp3': ['3001'] })),
+      undefined,
+      'fails',
     )
     const onChange = vi.fn()
     renderHook(

@@ -24,7 +24,9 @@ export interface TrackPlaylistMenu {
   onInsertSeparator?: () => void
   // Only for a row with a separator right above it.
   onRemoveSeparatorAbove?: () => void
-  onRemove: () => void
+  // Absent where a row taken out would come back: one of Surco's smart lists, refilled by its
+  // rules. The menu then takes the row out of the list on screen only.
+  onRemove?: () => void
 }
 
 interface Props {
@@ -820,7 +822,7 @@ export function TrackContextMenu({
           />
         )}
         <hr className="my-1 h-px border-0 bg-[var(--color-line)]" />
-        {!musicTab && !(playlist && playlist.openName !== null) && (
+        {!musicTab && !(playlist?.openName != null && playlist.onRemove) && (
           <MenuItem
             onHover={leaveSub}
             testid="track-menu-remove"
@@ -828,13 +830,13 @@ export function TrackContextMenu({
             onClick={() => run(() => onRemove(track.id))}
           />
         )}
-        {playlist && playlist.openName !== null && (
+        {playlist?.openName != null && playlist.onRemove && (
           <MenuItem
             onHover={leaveSub}
             testid="track-menu-remove-from"
             danger
             label={tr('sources.menu.removeFrom', { name: playlist.openName })}
-            onClick={() => run(playlist.onRemove)}
+            onClick={() => run(() => playlist.onRemove?.())}
           />
         )}
         {musicTab ? (

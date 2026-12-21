@@ -252,7 +252,13 @@ describe('the Serato crates field', () => {
 describe('usePlaylistsSpec', () => {
   const fresh = { id: 't1', inputPath: '/m/new.flac', meta: {} } as TrackItem
   let settings: Partial<Settings> = {}
-  function spec(library: 'engine' | 'traktor', canSave = true, smartLists: SmartList[] = []) {
+  const changed = vi.fn()
+  function spec(
+    library: 'engine' | 'traktor',
+    canSave = true,
+    smartLists: SmartList[] = [],
+    engineMembership: Membership = {},
+  ) {
     settings = { traktorNmlPath: '' }
     const client = new QueryClient()
     const withSettings = ({ children }: { children: React.ReactNode }) => (
@@ -273,7 +279,7 @@ describe('usePlaylistsSpec', () => {
               children: [{ id: '9', name: 'Bases makina', kind: 'playlist', count: 47 }],
             },
           ]),
-          membership: vi.fn<ProgramReads['membership']>(async () => ({})),
+          membership: vi.fn<ProgramReads['membership']>(async () => engineMembership),
         },
         traktor: {
           available: vi.fn<ProgramReads['available']>(async () => true),
@@ -288,7 +294,7 @@ describe('usePlaylistsSpec', () => {
     })
     return renderHook(
       () =>
-        usePlaylistsSpec(library, { shown: true, item: fresh, tracks: [fresh], onChange: vi.fn() }),
+        usePlaylistsSpec(library, { shown: true, item: fresh, tracks: [fresh], onChange: changed }),
       { wrapper: withSettings },
     )
   }
@@ -308,6 +314,26 @@ describe('usePlaylistsSpec', () => {
     await waitFor(() => expect(hook.result.current?.options.map((o) => o.id)).toEqual(['7']))
     expect(JSON.stringify(hook.result.current?.tree)).not.toContain('"9"')
     expect(hook.result.current?.tree.map((n) => n.id)).toEqual(['7', 'f1'])
+  })
+
+  // The track sits in a Surco list by its rules: the field shows no chip to take it out, and
+  // no edit made in the field takes it out either, since the next sync would put it back.
+  it('never takes a track out of a Surco smart list from the field', async () => {
+    const list: SmartList = {
+      id: 's',
+      name: 'Bases makina',
+      match: 'all',
+      rules: [{ field: 'bpm', op: 'gt', value: '135' }],
+      links: { engine: { playlistId: '9' } },
+    }
+    const hook = spec('engine', true, [list], { '/m/new.flac': ['7', '9'] })
+    await waitFor(() =>
+      expect(hook.result.current?.single.value).toEqual([{ id: '7', name: 'Friday' }]),
+    )
+    act(() => hook.result.current?.single.onChange([]))
+    expect(changed).toHaveBeenLastCalledWith({
+      playlists: { engine: { targets: [], base: ['7'] } },
+    })
   })
 
   it('lets a track Engine DJ does not have yet be sent to its playlists, since converting adds it to the collection', async () => {

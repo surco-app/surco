@@ -15,9 +15,18 @@ type Editing = { list: SmartList } | { place: NonNullable<SmartList['placeIn']> 
 
 const SMART_LISTS_KEY = ['smart-lists']
 
+// A store main cannot read counts as no lists: the pickers and the version copy go on as
+// before smart lists existed rather than wait for ever.
 export const smartListsQuery = {
   queryKey: SMART_LISTS_KEY,
-  queryFn: () => window.api.smartLists.list(),
+  queryFn: async (): Promise<SmartList[]> => {
+    try {
+      return await window.api.smartLists.list()
+    } catch (error) {
+      window.api.logError(`smart lists unread: ${String(error)}`)
+      return []
+    }
+  },
 }
 
 const NONE: ReadonlySet<string> = new Set()

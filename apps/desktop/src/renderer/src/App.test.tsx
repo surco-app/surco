@@ -9944,6 +9944,40 @@ describe('App source playlists', () => {
     )
   })
 
+  // Surco's sync puts back every track its rules pick, so a row taken out of one of its smart
+  // lists by hand would return: neither the menu nor ⌫ takes a row out of the playlist.
+  it('takes no row out of a Surco smart list, from the menu or the keyboard', async () => {
+    const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+    await openFactory({
+      smartLists: {
+        ...stubApi().smartLists,
+        list: async () => [
+          {
+            id: 'smart-1',
+            name: 'Factory',
+            match: 'all',
+            rules: [{ field: 'artist', op: 'is', value: 'DJ' }],
+            links: { rekordbox: { playlistId: 'f' } },
+          },
+        ],
+      },
+      dj: djReads({ rekordbox: { editPlaylist: edit } }),
+    })
+    await screen.findByTestId('source-node-surco-smart-icon')
+    const rows = screen.getAllByTestId('track-row')
+    fireEvent.contextMenu(rows[0])
+    await screen.findByTestId('track-menu-add-to')
+    expect(screen.queryByTestId('track-menu-remove-from')).not.toBeInTheDocument()
+    expect(screen.getByTestId('track-menu-insert-separator')).toBeInTheDocument()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.click(rows[1])
+    fireEvent.keyDown(rows[1], { key: 'Backspace' })
+    const ok = screen.queryByTestId('confirm-ok')
+    if (ok) fireEvent.click(ok)
+    await act(async () => {})
+    expect(edit).not.toHaveBeenCalled()
+  })
+
   it('says the change waits and re-reads the playlist when rekordbox stays open', async () => {
     const load = vi.fn<ProgramReads['playlist']>().mockResolvedValue(FACTORY_ENTRIES)
     const edit = vi

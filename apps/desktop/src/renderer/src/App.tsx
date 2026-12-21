@@ -1510,6 +1510,7 @@ export default function App(): React.JSX.Element {
     traktorNmlPath,
     checksTraktorCollection,
   } = openProgramOf({ browser, settings })
+  const smartTree = useSmartTree(sourceProgram, settings)
   // The column's menu leaves auto-match on the list it had, frozen here the first time the
   // two part (see Settings.autoMatchProviders).
   const saveSearchProviders = useStableCallback((on: SearchProviderId[]): void =>
@@ -4823,6 +4824,7 @@ export default function App(): React.JSX.Element {
     // Its rows are a ranking of the whole collection, so a drop, reorder or removal there
     // would edit the playlist underneath with rows it never held.
     openSmart: openSmart || similarTo !== null,
+    surcoSmart: !!browser.playlist && smartTree.smart?.idsHere.has(browser.playlist.id) === true,
     folderRows: openFolderRows,
     selectedContentId,
     sortBy,
@@ -6172,7 +6174,6 @@ export default function App(): React.JSX.Element {
       readsCollection,
     ],
   )
-  const smartTree = useSmartTree(sourceProgram, settings)
   const selectTreePlaylist = useStableCallback((node: SourceNode, folders: string[]) => {
     setSidebarPeek(false)
     selectPlaylist(node, folders)
@@ -6542,7 +6543,7 @@ export default function App(): React.JSX.Element {
               if (above?.length) removeSeparator(above[above.length - 1])
             }
           : undefined,
-      onRemove: () => removeFromPlaylist(menuRows(rowKey)),
+      ...(removablePlaylist && { onRemove: () => removeFromPlaylist(menuRows(rowKey)) }),
     }
   }
   const loadedInPlayer = (track: TrackItem): boolean =>
