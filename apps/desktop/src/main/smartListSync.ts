@@ -680,6 +680,17 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
       // A program that is off keeps the list's tombstone until it is on again (sweepBuried).
       if (playlistId === null || !programs.includes(program)) continue
       try {
+        // A crate named like the list, made by hand since, takes the very same id here.
+        if (NAMED_IDS.includes(program)) {
+          const collection = await collectionOf(program)
+          if (
+            collection === null ||
+            !(await holdsOnlyMatches(program, list, playlistId, collection))
+          ) {
+            store.unbury(list.id, program, library)
+            continue
+          }
+        }
         await deleteLeft(program, list.id, list.name, playlistId, library)
       } catch (error) {
         console.warn(`smart list ${list.id}: ${program} delete failed`, error)

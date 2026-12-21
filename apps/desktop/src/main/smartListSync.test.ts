@@ -1256,6 +1256,18 @@ describe('createSmartSync', () => {
     expect(store.buried('serato')).toEqual([])
   })
 
+  it('removes a list without deleting a crate of its name the DJ made again by hand while Serato is on', async () => {
+    const { fakes, store, sync } = await setup(['serato'])
+    fakes.serato.tree.push({ id: 'House', name: 'House', kind: 'playlist' })
+    fakes.serato.playlists.set('House', ['/m/techno.mp3'])
+    store.setLink('house', 'serato', { playlistId: 'House', parentId: 'root', parentPath: [] })
+    const removed = store.remove('house')
+    if (!removed) throw new Error('not removed')
+    await sync.remove(removed)
+    expect(fakes.serato.saves).toEqual([])
+    expect(store.buried('serato')).toEqual([])
+  })
+
   it('deletes the crate a removed list left in Serato while its tracks are still the list own', async () => {
     const enabled: DjProgram[] = ['rekordbox']
     const { fakes, store, deps } = await setup(enabled)
