@@ -9,6 +9,12 @@ import { ALL_TRACKS_ID } from '../../../../shared/allTracks'
 import type { DropInput, DropProposal, DropTaste } from '../../../../shared/autoCue'
 import { dropsOnGrid } from '../../../../shared/autoMarkAccept'
 import {
+  EXAMPLE_DROP,
+  EXAMPLE_DURATION_MS,
+  EXAMPLE_GRID,
+  exampleBar,
+} from '../../../../shared/cueExampleTrack'
+import {
   BUNDLED_FLOWS,
   CALLS_ONLY,
   type CueFlow,
@@ -24,13 +30,7 @@ import { hotCueColor } from '../../../../shared/rekordboxCueColors'
 import { traktorContentId } from '../../../../shared/traktorContent'
 import type { SourcePlaylistEntry, TrackCues } from '../../../../shared/types'
 import i18n from '../../i18n'
-import {
-  EXAMPLE_DROP,
-  EXAMPLE_DURATION_MS,
-  EXAMPLE_GRID,
-  exampleBar,
-  flowFromTrack,
-} from '../../lib/cueExample'
+import { flowFromTrack } from '../../lib/cueExample'
 import { createQueryClient } from '../../lib/queryClient'
 import type { SyncedDraft } from '../../lib/settingsDraft'
 import { djReads, installApi, type ProgramReads } from '../../test/api'
