@@ -4,8 +4,8 @@
 // that way is checked against the disk in the background, once per session, and a file found
 // changed or gone is reported so its row is read again.
 export interface FileSignatures {
-  // The remembered date, or the disk's when there is none.
-  mtimeOf: (path: string) => Promise<number>
+  // The remembered date, or the disk's when there is none, asked through the queue if given.
+  mtimeOf: (path: string, queue?: StatQueue) => Promise<number>
   // Always the disk's date: for work about to be computed or written from the file now.
   fresh: (path: string) => Promise<number>
   // Whether the file changed or went away since its date was last seen; asked before a write.
@@ -20,10 +20,14 @@ export interface FileSignatures {
   flush: () => void
 }
 
+export interface StatQueue {
+  urgent: boolean
+}
+
 interface Deps {
   load: () => Record<string, number>
   save: (dates: Record<string, number>) => void
-  stat: (path: string) => Promise<{ mtimeMs: number }>
+  stat: (path: string, queue?: StatQueue) => Promise<{ mtimeMs: number }>
   // The background check's way of asking: a queue that never floods a NAS.
   verifyStat: (path: string) => Promise<{ mtimeMs: number }>
   onChanged: (files: { changed: string[]; gone: string[] }) => void
@@ -86,10 +90,10 @@ export function createFileSignatures(deps: Deps): FileSignatures {
   }
 
   return {
-    async mtimeOf(path) {
+    async mtimeOf(path, queue) {
       const known = dates.get(path)
       if (known === undefined) {
-        const mtimeMs = (await deps.stat(path)).mtimeMs
+        const mtimeMs = (await deps.stat(path, queue)).mtimeMs
         record(path, mtimeMs)
         return mtimeMs
       }

@@ -48,6 +48,18 @@ describe('fileSignatures', () => {
     expect(save).toHaveBeenLastCalledWith({ '/nas/a.wav': 100 })
   })
 
+  // The list's peeks ask for a few thousand dates at once: through the shared stat queue they
+  // leave libuv's threads to every other read, which otherwise waited seconds behind a NAS.
+  it('asks the disk for a file never seen the way its caller asks', async () => {
+    const { signatures, stat } = setup({}, { '/nas/a.wav': 100, '/nas/b.wav': 200 })
+
+    await signatures.mtimeOf('/nas/a.wav', { urgent: false })
+    await signatures.mtimeOf('/nas/b.wav')
+
+    expect(stat).toHaveBeenNthCalledWith(1, '/nas/a.wav', { urgent: false })
+    expect(stat).toHaveBeenNthCalledWith(2, '/nas/b.wav', undefined)
+  })
+
   it('checks a remembered date in the background and says nothing when it still holds', async () => {
     const { signatures, onChanged, verify, verifyStat } = setup(
       { '/nas/a.wav': 100 },
