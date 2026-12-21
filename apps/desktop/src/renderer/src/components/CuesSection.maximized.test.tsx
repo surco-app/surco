@@ -42,6 +42,7 @@ import {
 import { recordCueEdits } from '../lib/cueTasteEdits'
 import { gridGate } from '../lib/gridGate'
 import type { SavedCues } from '../lib/phraseCountBatch'
+import { cueRefusalsQuery } from '../lib/proposalRefusals'
 import { SettingsProvider } from '../lib/settingsContext'
 import { takeShortcutUndo } from '../lib/shortcutUndo'
 import { claimKeys, runKeyClaim } from '../lib/spaceClaim'
@@ -3866,6 +3867,26 @@ describe('CuesSection maximized grid', () => {
       rerender({ cue: { contentId: '103', path: '/m/g.wav', label: 'Gowan' } })
       await waitFor(() => expect(chip(256000)).toBeInTheDocument())
       expect(chip(128000)).toBeNull()
+    })
+
+    it('leave out what Auto mark finds on a grid moved a bar where a ✕ stands on the program grid', async () => {
+      const { client } = await suggested({ cueGridMagnet: false }, fitAt(46, 121), [])
+      client.setQueryData(cueRefusalsQuery.queryKey, [
+        { track: refusalTrackOf('103', READ.durationMs), ms: 128000 },
+      ])
+      fireEvent.mouseDown(screen.getByTestId('cue-detail'), {
+        button: 0,
+        clientX: 100,
+        altKey: true,
+      })
+      fireEvent.mouseMove(window, { clientX: 125 })
+      fireEvent.mouseUp(window)
+      dropProposals.mockReturnValueOnce(
+        [130000, 258000].map((ms) => ({ ms, sure: true, quietBars: 8 })),
+      )
+      fireEvent.click(screen.getByTestId('cues-auto-mark'))
+      await waitFor(() => expect(placed()).toContain(258000))
+      expect(placed()).not.toContain(130000)
     })
 
     // Align the grid too carries the suggestions onto the fitted grid itself: carried once more
