@@ -21,7 +21,7 @@ export interface SmartSyncDeps {
   enabled(): DjProgram[]
   separators(): SmartSeparators
   // 'lost': the queued create left no outcome Surco can read (a restart, or the queue moved on).
-  createdIdOf(program: DjProgram, opId: string): string | null | undefined | 'lost'
+  createdIdOf(program: DjProgram, opId: string): QueuedCreate
   dropQueued(program: DjProgram, opId: string): void
   changed(): void
 }
@@ -57,17 +57,20 @@ function findNode(nodes: SourceNode[], id: string): SourceNode | null {
   return null
 }
 
+// Kept apart from playlist ids, which some programs take from names a DJ can type.
+export type QueuedCreate = { id: string } | 'refused' | 'waiting' | 'lost'
+
 export function createdIdInQueue(
   queue: Pick<RekordboxQueue, 'peekOutcome' | 'busy' | 'everyQueuedOp'>,
   opId: string,
-): string | null | undefined | 'lost' {
+): QueuedCreate {
   const outcome = queue.peekOutcome(opId)
   if (outcome) {
     const result = editResultOfOutcome(outcome)
-    if (!result.applied) return null
-    return result.createdId ?? 'lost'
+    if (!result.applied) return 'refused'
+    return result.createdId ? { id: result.createdId } : 'lost'
   }
-  if (queue.busy() || queue.everyQueuedOp().some((op) => op.id === opId)) return undefined
+  if (queue.busy() || queue.everyQueuedOp().some((op) => op.id === opId)) return 'waiting'
   // A discard clears the smart list's link (forgetDiscarded), so a create gone without an outcome
   // was most likely written before a restart: outcomes live in memory only. Only the program's
   // tree can tell.
@@ -161,10 +164,10 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
   ): Promise<void> => {
     const link = start.links[program]
     if (link && 'opId' in link) {
-      const createdId = deps.createdIdOf(program, link.opId)
-      if (createdId === undefined) return
-      let adopted = createdId === 'lost' ? null : createdId
-      if (createdId === 'lost') {
+      const created = deps.createdIdOf(program, link.opId)
+      if (created === 'waiting') return
+      let adopted = typeof created === 'object' ? created.id : null
+      if (created === 'lost') {
         const found = adoptable(program, start, view, views)
         if (found === 'wait') {
           console.warn(`smart list ${start.id}: ${program} queued create lost, no single playlist`)
@@ -275,7 +278,7 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
         // A create still queued would land after the list is gone, a playlist Surco no longer
         // knows; one already written but not yet linked is deleted like a linked one.
         const created = deps.createdIdOf(program, link.opId)
-        if (created !== undefined && created !== null && created !== 'lost') playlistId = created
+        if (typeof created === 'object') playlistId = created.id
         else deps.dropQueued(program, link.opId)
       }
       if (playlistId === null || !programs.includes(program)) continue

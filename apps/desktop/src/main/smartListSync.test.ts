@@ -17,6 +17,7 @@ import {
   createdIdInQueue,
   createSmartSync,
   forgetDiscarded,
+  type QueuedCreate,
   type SmartSyncDeps,
 } from './smartListSync'
 import type { TagIndex } from './tagIndex'
@@ -127,7 +128,7 @@ async function setup(enabled: DjProgram[] = ['rekordbox', 'traktor']) {
     table,
     enabled: () => enabled,
     separators: () => ({ grouping: ',', genre: ',' }),
-    createdIdOf: vi.fn(() => undefined),
+    createdIdOf: vi.fn((): QueuedCreate => 'waiting'),
     dropQueued: vi.fn(),
     changed: vi.fn(),
   }
@@ -179,7 +180,7 @@ describe('createSmartSync', () => {
 
     rb.tree.push({ id: '77', name: 'House', kind: 'playlist' })
     rb.playlists.set('77', [])
-    vi.mocked(deps.createdIdOf).mockReturnValue('77')
+    vi.mocked(deps.createdIdOf).mockReturnValue({ id: '77' })
     await sync.run()
     expect(store.get('house')?.links.rekordbox).toEqual({ playlistId: '77' })
     expect(rb.saves).toEqual([
@@ -190,7 +191,7 @@ describe('createSmartSync', () => {
   it('recreates after a discarded queued create, so the list does not stay missing for good', async () => {
     const { fakes, store, deps, sync } = await setup(['rekordbox'])
     store.setLink('house', 'rekordbox', { opId: 'q1' })
-    vi.mocked(deps.createdIdOf).mockReturnValue(null)
+    vi.mocked(deps.createdIdOf).mockReturnValue('refused')
     await sync.run()
     expect(fakes.rekordbox.saves.map((e) => e.kind)).toEqual(['create'])
     expect(store.get('house')?.links.rekordbox).toEqual({ playlistId: 'rekordbox-1' })
@@ -323,7 +324,7 @@ describe('createSmartSync', () => {
     store.setLink('house', 'rekordbox', { opId: 'q1' })
     rb.tree.push({ id: 'r1', name: 'House', kind: 'playlist' })
     rb.playlists.set('r1', [])
-    vi.mocked(deps.createdIdOf).mockReturnValue('r1')
+    vi.mocked(deps.createdIdOf).mockReturnValue({ id: 'r1' })
     rb.answer = (edit) => {
       if (edit.kind === 'add') throw new Error('disk full')
       return undefined
@@ -342,7 +343,7 @@ describe('createSmartSync', () => {
     store.setLink('house', 'rekordbox', { opId: 'q1' })
     rb.tree.push({ id: 'r1', name: 'House', kind: 'playlist' })
     rb.playlists.set('r1', [])
-    vi.mocked(deps.createdIdOf).mockReturnValue('r1')
+    vi.mocked(deps.createdIdOf).mockReturnValue({ id: 'r1' })
     rb.answer = () => {
       throw new Error('disk full')
     }
@@ -513,7 +514,7 @@ describe('createSmartSync', () => {
 
   it('deletes the playlist a queued create already made, since no run linked it to the list yet', async () => {
     const { fakes, deps, list, sync } = await setup(['rekordbox'])
-    vi.mocked(deps.createdIdOf).mockReturnValue('77')
+    vi.mocked(deps.createdIdOf).mockReturnValue({ id: '77' })
     await sync.remove({ ...list, links: { rekordbox: { opId: 'q1' } } })
     expect(fakes.rekordbox.saves).toEqual([{ kind: 'delete', playlistId: '77' }])
     expect(deps.dropQueued).not.toHaveBeenCalled()
@@ -544,25 +545,25 @@ describe('createdIdInQueue', () => {
   it('answers the id a written create made', () => {
     expect(
       createdIdInQueue(queue({ id: 'q', applied: true, createdId: '9', notices: [] }, []), 'q'),
-    ).toBe('9')
+    ).toEqual({ id: '9' })
   })
 
   it('answers lost for a written create that gave no id, so the sync looks for it by name', () => {
     expect(createdIdInQueue(queue({ id: 'q', applied: true, notices: [] }, []), 'q')).toBe('lost')
   })
 
-  it('answers null for a refused create, so the next run creates the list again', () => {
+  it('answers refused for a refused create, so the next run creates the list again', () => {
     expect(
       createdIdInQueue(
         queue({ id: 'q', applied: false, reason: 'write-failed', notices: [] }, []),
         'q',
       ),
-    ).toBeNull()
+    ).toBe('refused')
   })
 
   it('waits while the create is still queued or the queue is writing', () => {
-    expect(createdIdInQueue(queue(undefined, ['q']), 'q')).toBeUndefined()
-    expect(createdIdInQueue(queue(undefined, [], true), 'q')).toBeUndefined()
+    expect(createdIdInQueue(queue(undefined, ['q']), 'q')).toBe('waiting')
+    expect(createdIdInQueue(queue(undefined, [], true), 'q')).toBe('waiting')
   })
 
   // Outcomes are kept in memory only: waiting for one lost to a restart would keep the list
