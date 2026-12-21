@@ -1,0 +1,160 @@
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, statSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import ffmpegStatic from 'ffmpeg-static'
+import { File as TagFile, TagTypes } from 'node-taglib-sharp'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('electron', () => ({ app: { isPackaged: false } }))
+vi.mock('electron-log/main', () => ({ default: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }))
+vi.mock('./settings', () => ({ getSettings: () => ({ traktorNmlPath: '' }) }))
+
+import type { MetaRead } from '../shared/types'
+import { createGroupingFill } from './musicGroupingFill'
+import {
+  type GroupingFillEnv,
+  groupingFillDeps,
+  scheduleGroupingFill,
+} from './musicGroupingFillWiring'
+
+const FF = ffmpegStatic as unknown as string
+const dir = mkdtempSync(join(tmpdir(), 'surco-grouping-wiring-'))
+
+function wavWithId3(name: string): string {
+  const file = join(dir, name)
+  execFileSync(FF, [
+    '-y',
+    '-v',
+    'error',
+    '-f',
+    'lavfi',
+    '-i',
+    'sine=d=1',
+    '-c:a',
+    'pcm_s16le',
+    file,
+  ])
+  const f = TagFile.createFromPath(file)
+  try {
+    f.getTag(TagTypes.Id3v2, true).title = 'Happiness'
+    f.save()
+  } finally {
+    f.dispose()
+  }
+  return file
+}
+
+const metaOf = (file: string): MetaRead => {
+  const f = TagFile.createFromPath(file)
+  try {
+    return {
+      tags: { grouping: f.tag.grouping ?? '' },
+      duration: null,
+      cover: null,
+      foreignTags: [],
+    } as unknown as MetaRead
+  } finally {
+    f.dispose()
+  }
+}
+
+function env(file: string, over: Partial<GroupingFillEnv> = {}): GroupingFillEnv {
+  return {
+    platform: 'darwin',
+    settings: () => ({ hiddenSources: [], addToAppleMusic: false }),
+    musicRunning: async () => true,
+    readMusic: async () => [{ path: file, grouping: 'Bases' }],
+    held: () => false,
+    writing: async () => {},
+    readMeta: async (path) => metaOf(path),
+    fresh: vi.fn(async (path: string) => statSync(path).mtimeMs),
+    carry: vi.fn(async () => {}),
+    forget: vi.fn(),
+    syncSmartLists: vi.fn(),
+    idle: async () => {},
+    ...over,
+  }
+}
+
+// Once a grouping lands in a file, the smart lists must see it at once: the tag index forgets
+// the file and the lists sync for it. The analyses carry to the new date, or the decks would
+// measure the whole track again for one tag.
+describe('the fill wired to the rest of Surco', () => {
+  it('writes the file, carries its analyses and has the smart lists read it again', async () => {
+    const file = wavWithId3('a.wav')
+    const before = statSync(file).mtimeMs
+    const e = env(file)
+
+    expect(await createGroupingFill(groupingFillDeps(e)).round()).toEqual([file])
+
+    expect(metaOf(file).tags.grouping).toBe('Bases')
+    expect(e.carry).toHaveBeenCalledWith(file, before, statSync(file).mtimeMs)
+    expect(e.fresh).toHaveBeenLastCalledWith(file)
+    expect(e.forget).toHaveBeenCalledWith([file])
+    expect(e.syncSmartLists).toHaveBeenCalledWith(undefined, [file])
+  })
+
+  it('reads a file it cannot reach as unread, not as a file without a grouping', async () => {
+    const e = env(join(dir, 'gone.wav'), {
+      fresh: vi.fn(async () => {
+        throw Object.assign(new Error('gone'), { code: 'EHOSTDOWN' })
+      }),
+    })
+    expect(await groupingFillDeps(e).readGrouping(join(dir, 'gone.wav'))).toBeNull()
+  })
+
+  it('holds back while a write to the file is landing', async () => {
+    const file = wavWithId3('b.wav')
+    const order: string[] = []
+    const e = env(file, {
+      writing: async () => {
+        order.push('waited')
+      },
+      carry: vi.fn(async () => {
+        order.push('written')
+      }),
+    })
+    await groupingFillDeps(e).write(file, 'Bases')
+    expect(order).toEqual(['waited', 'written'])
+  })
+})
+
+describe('when the rounds run', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('runs the first round after a while and the next ones at a slow pace, never two at once', async () => {
+    vi.useFakeTimers()
+    let finish = (): void => {}
+    const round = vi.fn(
+      () =>
+        new Promise<string[]>((resolve) => {
+          finish = () => resolve([])
+        }),
+    )
+    const stop = scheduleGroupingFill(round, 1_000, 10_000)
+
+    await vi.advanceTimersByTimeAsync(999)
+    expect(round).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(round).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(round).toHaveBeenCalledTimes(1)
+    finish()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(round).toHaveBeenCalledTimes(2)
+    stop()
+    finish()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(round).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps going after a round that failed', async () => {
+    vi.useFakeTimers()
+    const round = vi.fn().mockRejectedValueOnce(new Error('osascript')).mockResolvedValue([])
+    const stop = scheduleGroupingFill(round, 1_000, 10_000)
+    await vi.advanceTimersByTimeAsync(11_000)
+    expect(round).toHaveBeenCalledTimes(2)
+    stop()
+  })
+})
