@@ -353,11 +353,40 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
       if (under.length === 1) return relinked(under[0].node.id, parent)
       if (under.length > 1) return 'wait'
     }
-    if (named.length === 0) return null
+    if (named.length === 0) return renamedByHand(program, list, view, held, parents)
     if (named.length > 1) return 'wait'
     return (await holdsOnlyMatches(program, list, named[0].node.id, view.collection))
       ? relinked(named[0].node.id, named[0].parentId)
       : 'wait'
+  }
+
+  // Renamed by the DJ inside the program, the playlist has a name Surco does not know: it is the
+  // only playlist under the list's parent, held by no other list, whose tracks the rules all
+  // pick. Linked again, the plan gives it back the list's name. An empty one tells nothing.
+  const renamedByHand = async (
+    program: DjProgram,
+    list: SmartList,
+    view: ProgramView,
+    held: Set<string>,
+    parents: (string | null)[],
+  ): Promise<SmartLink | null> => {
+    const link = list.links[program]
+    const parent = parents.find((id) => id !== null)
+    if (!link || !('playlistId' in link) || parent === undefined || parent === null) return null
+    const siblings = parent === 'root' ? view.tree : (findNode(view.tree, parent)?.children ?? [])
+    const found: string[] = []
+    for (const node of siblings) {
+      if (node.kind !== 'playlist' || held.has(node.id)) continue
+      const entries = await table[program].read.playlist(node.id)
+      if (!entries.some((entry) => !entry.separator)) continue
+      if (await holdsOnlyMatches(program, list, node.id, view.collection)) found.push(node.id)
+    }
+    const [only] = found
+    if (found.length !== 1 || only === undefined) return null
+    return {
+      ...linkTo(program, only, parent, view.tree),
+      ...(link.refusedName !== undefined && { refusedName: link.refusedName }),
+    }
   }
 
   const switched = (program: DjProgram, view: ProgramView): boolean =>

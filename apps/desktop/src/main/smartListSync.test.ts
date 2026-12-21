@@ -894,6 +894,33 @@ describe('createSmartSync', () => {
       })
     })
 
+    it(`names back a ${program} list the DJ renamed inside the program`, async () => {
+      const { fakes, store, sync } = await setup([program])
+      const fake = fakes[program]
+      fake.answer = editsByName(fake, sep)
+      fake.tree = setsTree(sep)
+      const sets = fake.tree[0]
+      sets?.children?.push({ id: `Sets${sep}Mine`, name: 'Mine', kind: 'playlist' })
+      fake.playlists.set(`Sets${sep}House`, ['/m/house.mp3'])
+      fake.playlists.set(`Sets${sep}Mine`, ['/m/techno.mp3'])
+      store.setLink('house', program, {
+        playlistId: `Sets${sep}House`,
+        parentId: 'Sets',
+        parentPath: ['Sets'],
+      })
+      const house = sets?.children?.[0]
+      if (house) house.name = 'Warm'
+      renumber(fake, sep)
+      await sync.run()
+      expect(fake.saves).toEqual([{ kind: 'rename', playlistId: `Sets${sep}Warm`, name: 'House' }])
+      expect(store.get('house')?.links[program]).toEqual({
+        playlistId: `Sets${sep}House`,
+        parentId: 'Sets',
+        parentPath: ['Sets'],
+      })
+      expect(fake.playlists.get(`Sets${sep}Mine`)).toEqual(['/m/techno.mp3'])
+    })
+
     it(`follows a ${program} list whose folder the DJ renamed inside the program`, async () => {
       const { fakes, store, sync } = await setup([program])
       const fake = fakes[program]
