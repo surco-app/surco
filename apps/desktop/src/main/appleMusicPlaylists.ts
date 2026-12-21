@@ -598,6 +598,65 @@ export async function readLibraryPlaylist(
   return parsePlaylistTracks(`${stdout.slice(0, at + 1)}${body.join(RS)}`)
 }
 
+// Every library track with a grouping, from the database in one read: Music keeps a WAV's
+// grouping in its library and never writes it into the file (measured: 589 WAVs grouped
+// «Bases» in Music, none with a grouping on disk). Three bulk columns, as the playlist read;
+// the grouping sits between two fields of fixed shape, so a tab or newline in it reads whole.
+export function buildLibraryGroupingsScript(): string {
+  return [
+    "ObjC.import('iTunesLibrary')",
+    "const hex = (n) => BigInt(n).toString(16).toUpperCase().padStart(16, '0')",
+    "const lib = $.ITLibrary.libraryWithAPIVersionError('1.0', null)",
+    'const lists = lib.allPlaylists',
+    'let found = null',
+    'for (let i = 0; i < lists.count && !found; i++) {',
+    '  const p = lists.objectAtIndex(i)',
+    '  if (p.master) found = p',
+    '}',
+    "if (!found) throw new Error('library playlist not in the library database')",
+    'const col = (key) => ObjC.deepUnwrap(found.items.valueForKeyPath(key)) || []',
+    "const groupings = col('grouping')",
+    "const pids = col('persistentID.description')",
+    "const modified = col('modifiedDate')",
+    'const rows = []',
+    'groupings.forEach((g, i) => {',
+    "  if (typeof g === 'string' && g.trim())",
+    "    rows.push([hex(pids[i]), g, modified[i] ? String(modified[i].getTime()) : ''].join('\\u001f'))",
+    '})',
+    "rows.join('\\u001e')",
+  ].join('\n')
+}
+
+const PID_FIELD = /^[0-9A-F]{16}$/
+
+// The file of each grouped track is the one resolved before unless Music modified the track
+// since, as for a playlist; only the rest are asked of the NAS.
+export async function readMusicGroupings(
+  run: typeof runOsascript = runOsascript,
+): Promise<{ path: string; grouping: string }[]> {
+  const stdout = await run(buildLibraryGroupingsScript(), {
+    maxBuffer: 64 * 1024 * 1024,
+    language: 'JavaScript',
+  })
+  const rows = stdout
+    .replace(/\n$/, '')
+    .split(RS)
+    .flatMap((row) => {
+      const pid = row.slice(0, 16)
+      const last = row.lastIndexOf(US)
+      const grouping = row.slice(17, last).trim()
+      if (!PID_FIELD.test(pid) || row[16] !== US || last <= 16 || !grouping) return []
+      return [{ pid, grouping, modified: row.slice(last + 1) }]
+    })
+  let known = loadTrackLocations()
+  const stale = rows.filter((r) => known[r.pid]?.modified !== r.modified)
+  if (stale.length > 0)
+    known = await resolveAgain(new Map(stale.map((r) => [r.pid, r.modified])), run)
+  return rows.flatMap((r) =>
+    known[r.pid]?.path ? [{ path: known[r.pid].path, grouping: r.grouping }] : [],
+  )
+}
+
 // Which tracks every playlist holds, by persistent ID, from the library database: no file is
 // resolved, which is what made reading a playlist off a NAS slow.
 export function buildPlaylistMembersScript(): string {
