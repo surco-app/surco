@@ -138,6 +138,17 @@ export function proposalToJudge(
   return kept && kept.on === at.gridFingerprint && at.onProgramGrid ? kept : 'compute'
 }
 
+export function runSelectStep(
+  contentId: string,
+  view: { contentOf: ReadonlyMap<string, string> | undefined; visible: readonly string[] },
+): { do: 'select'; id: string } | { do: 'show' } | { do: 'give-up' } {
+  for (const [id, of] of view.contentOf ?? []) {
+    if (of !== contentId) continue
+    return view.visible.includes(id) ? { do: 'select', id } : { do: 'show' }
+  }
+  return { do: 'give-up' }
+}
+
 // A row of To review closed under the run would unmount the editor of the track on screen.
 export function openDuringRun(
   selected: ReadonlySet<string>,

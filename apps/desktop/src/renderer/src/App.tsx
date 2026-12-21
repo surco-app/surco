@@ -112,6 +112,7 @@ import { QuitConfirm } from './components/QuitConfirm'
 import { RekordboxAwaitingPill } from './components/RekordboxAwaitingPill'
 import { RekordboxQueuePill } from './components/RekordboxQueuePill'
 import { ResizeHandle } from './components/ResizeHandle'
+import { ReviewRunStart } from './components/ReviewRun'
 import { SessionBand } from './components/SessionBand'
 import type { SessionDestination } from './components/SessionWizard'
 import { SidebarPanel } from './components/SidebarPanel'
@@ -367,6 +368,13 @@ import {
 import { contentDeficit } from './lib/resize'
 import { revealStep, revealTrackStep } from './lib/revealCue'
 import { LIBRARY_NAME } from './lib/reviewLibraries'
+import {
+  endReviewRun,
+  reviewQueueOf,
+  runSelectStep,
+  startReviewRun,
+  useReviewRun,
+} from './lib/reviewRun'
 import { scopedMusicSource } from './lib/reviewSource'
 import {
   duplicatesDetail,
@@ -4733,6 +4741,18 @@ export default function App(): React.JSX.Element {
   const showGridReview = useStableCallback(() => {
     if (toReviewNode) selectPlaylist(toReviewNode, [])
   })
+  // In the order of the rows the DJ sees, as the list stands.
+  const reviewQueueHere = useMemo(
+    () =>
+      inToReview && !inPlayer && playlistScope
+        ? reviewQueueOf(
+            gridReviews.entries,
+            visibleTracks.flatMap((t) => playlistScope.contentOf.get(t.id) ?? []),
+          )
+        : [],
+    [inToReview, inPlayer, playlistScope, gridReviews.entries, visibleTracks],
+  )
+  const startRunHere = useStableCallback(() => startReviewRun(reviewQueueHere))
   const autoMarkSelected = useStableCallback(() => {
     const ids = selectedTracks.flatMap((t) => {
       const contentId = playlistScope?.contentOf.get(t.id)
@@ -7234,6 +7254,81 @@ export default function App(): React.JSX.Element {
     setSelection,
     showRevealed,
   ])
+  const run = useReviewRun()
+  const runShown = useRef<{
+    id: number
+    at: number
+    opened: boolean
+    back: { selection: Selection; filter: FilterSelection; search: string }
+  } | null>(null)
+  const leaveRun = useStableCallback(() => {
+    const back = runShown.current?.back
+    runShown.current = null
+    endReviewRun()
+    if (!back) return
+    if (back.filter !== filterSelection) setFilterSelection(back.filter)
+    if (back.search !== search) setSearch(back.search)
+    setSelection(back.selection)
+  })
+  useEffect(() => {
+    if (!run) {
+      runShown.current = null
+      return
+    }
+    let shown = runShown.current
+    if (shown?.id !== run.id) {
+      shown = runShown.current = {
+        id: run.id,
+        at: -1,
+        opened: false,
+        back: { selection, filter: filterSelection, search },
+      }
+    }
+    if (shown.opened && maximized === null) {
+      leaveRun()
+      return
+    }
+    const item = run.queue[run.at]
+    if (!item) return
+    if (shown.at === run.at) {
+      // The DJ picked another row under the run: the editor is no longer on its queue.
+      if (selectedId && playlistScope?.contentOf.get(selectedId) !== item.contentId) leaveRun()
+      return
+    }
+    const step = runSelectStep(item.contentId, {
+      contentOf: playlistScope?.contentOf,
+      visible: visibleTracks.map((t) => t.id),
+    })
+    if (step.do === 'give-up') {
+      leaveRun()
+      return
+    }
+    if (step.do === 'show') {
+      setFilterSelection(EMPTY_FILTER)
+      setSearch('')
+      return
+    }
+    shown.at = run.at
+    setSelection({ ids: [step.id], anchor: step.id })
+    if (!shown.opened) {
+      shown.opened = true
+      setMaximized('cues')
+    }
+  }, [
+    run,
+    maximized,
+    selection,
+    selectedId,
+    filterSelection,
+    search,
+    playlistScope,
+    visibleTracks,
+    leaveRun,
+    setFilterSelection,
+    setSearch,
+    setSelection,
+    setMaximized,
+  ])
   const onRevealIn = useStableCallback((source: PlaylistSource) => {
     if (selected) setRevealingTrack({ source, trackId: selected.id })
   })
@@ -7750,7 +7845,9 @@ export default function App(): React.JSX.Element {
                               ) : undefined
                             }
                             listAction={
-                              matchingOpen && editableSource !== null ? (
+                              reviewQueueHere.length > 0 ? (
+                                <ReviewRunStart onStart={startRunHere} />
+                              ) : matchingOpen && editableSource !== null ? (
                                 <MatchingCreate
                                   tracks={scopeTracks.length}
                                   selected={scopeTracks.some((t) => selectedIdSet.has(t.id))}

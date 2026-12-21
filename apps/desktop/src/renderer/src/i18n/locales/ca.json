@@ -1476,6 +1476,9 @@
         "done_one": "Revisada",
         "done_other": "Revisades"
       },
+      "reviewRun": {
+        "start": "Repassar"
+      },
       "analysisShift": {
         "relocate": "Recol·locar",
         "relocated": "Recol·locada a l'àudio d'avui",

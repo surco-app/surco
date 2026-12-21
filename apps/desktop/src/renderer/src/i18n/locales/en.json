@@ -1476,6 +1476,9 @@
         "done_one": "Reviewed",
         "done_other": "Reviewed"
       },
+      "reviewRun": {
+        "start": "Review"
+      },
       "analysisShift": {
         "relocate": "Relocate",
         "relocated": "Relocated onto today's audio",

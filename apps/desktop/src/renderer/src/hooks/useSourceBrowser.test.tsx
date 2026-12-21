@@ -12,6 +12,7 @@ import { RECENTLY_ADDED_ID } from '../../../shared/recentlyAdded'
 import { type ReplacedEntry, TO_REVIEW_ID } from '../../../shared/toReview'
 import type { PlaylistSource, SourceNode } from '../../../shared/types'
 import { markOwnRemovals, takeOwnRemoval } from '../lib/ownRemovals'
+import { endReviewRun, reviewQueueOf, startReviewRun } from '../lib/reviewRun'
 import type { DjReads, ProgramReads } from '../test/api'
 import { useRekordboxMembership } from './useRekordboxPlaylists'
 import { readPlaylistAfresh, useSourceBrowser } from './useSourceBrowser'
@@ -19,6 +20,7 @@ import { readPlaylistAfresh, useSourceBrowser } from './useSourceBrowser'
 afterEach(cleanup)
 afterEach(() => vi.unstubAllEnvs())
 afterEach(() => takeOwnRemoval('house'))
+afterEach(endReviewRun)
 
 function stubbedOnly(...layers: DjReads[]): DjApi {
   const pick = <K extends keyof ProgramReads>(p: DjProgram, op: K): ProgramReads[K] => {
@@ -121,10 +123,12 @@ function setup(
     hidden: PlaylistSource[]
     folders: string[] | null
     replaced: ReplacedEntry[]
+    reviews: GridReviewEntry[]
   } = {
     hidden: hiddenSources,
     folders: null,
     replaced: replacedEntries,
+    reviews: gridReviews,
   }
   ;(window as unknown as { api: unknown }).api = {
     platform,
@@ -152,7 +156,7 @@ function setup(
         matchingPathPairs,
         libraryFolders: state.folders,
         replacedEntries: state.replaced,
-        gridReviews,
+        gridReviews: state.reviews,
       }),
     {
       wrapper,
@@ -172,6 +176,10 @@ function setup(
     },
     replace: (next: ReplacedEntry[]) => {
       state.replaced = next
+      hook.rerender()
+    },
+    review: (next: GridReviewEntry[]) => {
+      state.reviews = next
       hook.rerender()
     },
   }
@@ -646,6 +654,36 @@ describe('useSourceBrowser', () => {
       await waitFor(() =>
         expect(result.current.entries?.map((e) => e.path)).toEqual(['/m/c.flac', '/out/a.aiff']),
       )
+    })
+
+    // A decided track leaves To review under the quick review, and with its row the editor the
+    // review is showing would unmount, the tracks after it moving up under the DJ.
+    it('keeps the rows of a quick review in To review while it lasts', async () => {
+      const aside = (contentId: string, path: string): GridReviewEntry => ({
+        collection: '',
+        contentId,
+        path,
+        label: `Track ${contentId}`,
+        at: 1,
+        state: { kind: 'aside', reason: { kind: 'cueJump', ms: 40 } },
+      })
+      const entries = [aside('7', '/m/c.flac'), aside('8', '/m/a.flac')]
+      const rows = [
+        { ...row('/m/a.flac'), contentId: '8' },
+        { ...row('/m/c.flac'), contentId: '7' },
+      ]
+      const playlist = vi.fn(async (id: string) => (id === ALL_TRACKS_ID ? rows : []))
+      const { result, review } = setup(rekordbox(playlist), 'darwin', () => {}, [], [], [], entries)
+      act(() => result.current.selectSource('rekordbox'))
+      await waitFor(() => expect(result.current.tree?.[2]?.id).toBe(TO_REVIEW_ID))
+      act(() => result.current.selectPlaylist(result.current.tree?.[2] as SourceNode, []))
+      await waitFor(() => expect(result.current.entries).toHaveLength(2))
+      act(() => startReviewRun(reviewQueueOf(entries, ['7', '8'])))
+      review([entries[1]])
+      await act(async () => {})
+      expect(result.current.entries?.map((e) => e.path)).toEqual(['/m/c.flac', '/m/a.flac'])
+      act(() => endReviewRun())
+      await waitFor(() => expect(result.current.entries?.map((e) => e.path)).toEqual(['/m/a.flac']))
     })
 
     // Reviewing the last track is the DJ finishing the job; telling them the list went

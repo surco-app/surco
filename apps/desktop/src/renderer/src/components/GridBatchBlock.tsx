@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Check, ChevronRight, Grid2x2Check, Save } from 'lucide-react'
+import { Check, ChevronRight, Grid2x2Check, ListChecks, Save } from 'lucide-react'
 import type React from 'react'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -22,6 +22,7 @@ import {
   useGridSaveFailed,
 } from '../lib/gridBatchRun'
 import { acceptedGrid, isAdjusted, putGridBack, reviewGrid } from '../lib/gridReviewActions'
+import { reviewQueueOf, startReviewRun } from '../lib/reviewRun'
 import { surcoLeavesAlone } from '../lib/saveCueDrafts'
 import { useAppSettings } from '../lib/settingsContext'
 import { Tooltip } from './Tooltip'
@@ -489,7 +490,11 @@ export function GridBatchBlock({
               data-testid="grid-batch-in-review"
               disabled={!onShowReview}
               aria-hidden={onShowReview ? undefined : true}
-              onClick={onShowReview}
+              onClick={
+                inRow('aside') > 0
+                  ? () => startReviewRun(reviewQueueOf(reviews.entries, ids))
+                  : onShowReview
+              }
               className={`press flex min-w-0 items-center gap-3 text-fg-dim @max-[19rem]:flex-col @max-[19rem]:items-start @max-[19rem]:gap-0.5 ${onShowReview ? '' : 'invisible'}`}
             >
               <span
@@ -498,8 +503,15 @@ export function GridBatchBlock({
               >
                 {tr('editor.cues.gridBatch.inReview', { count: listed })}
               </span>
-              <span className="shrink-0 text-[var(--color-accent)]">
-                {tr('editor.cues.gridBatch.seeThem', { count: listed })}
+              <span className="flex shrink-0 items-center gap-1 text-[var(--color-accent)]">
+                {inRow('aside') > 0 ? (
+                  <>
+                    <ListChecks className="h-3.5 w-3.5" aria-hidden="true" />
+                    {tr('editor.cues.reviewRun.start')}
+                  </>
+                ) : (
+                  tr('editor.cues.gridBatch.seeThem', { count: listed })
+                )}
               </span>
             </button>
           )}

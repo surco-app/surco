@@ -15,6 +15,7 @@ import {
   reviewQueueOf,
   reviewRunNow,
   runKeyOf,
+  runSelectStep,
   runSummary,
   startReviewRun,
   stepRun,
@@ -251,5 +252,23 @@ describe('the run kept for the app', () => {
 
   it('waits the time the decision is shown for', () => {
     expect(ADVANCE_MS).toBe(600)
+  })
+})
+
+describe('runSelectStep', () => {
+  // The run moves the list's selection, and the editor follows it: a row hidden by the search
+  // or the filter has to be shown first, and a track no longer listed ends the walk there.
+  it('selects the row of the track, shows a hidden one first, and gives up on one not listed', () => {
+    const contentOf = new Map([
+      ['t1', '101'],
+      ['t2', '102'],
+    ])
+    expect(runSelectStep('102', { contentOf, visible: ['t1', 't2'] })).toEqual({
+      do: 'select',
+      id: 't2',
+    })
+    expect(runSelectStep('102', { contentOf, visible: ['t1'] })).toEqual({ do: 'show' })
+    expect(runSelectStep('109', { contentOf, visible: ['t1', 't2'] })).toEqual({ do: 'give-up' })
+    expect(runSelectStep('101', { contentOf: undefined, visible: [] })).toEqual({ do: 'give-up' })
   })
 })

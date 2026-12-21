@@ -1476,6 +1476,9 @@
         "done_one": "確認済み",
         "done_other": "確認済み"
       },
+      "reviewRun": {
+        "start": "確認する"
+      },
       "analysisShift": {
         "relocate": "再配置",
         "relocated": "今の音声に再配置しました",

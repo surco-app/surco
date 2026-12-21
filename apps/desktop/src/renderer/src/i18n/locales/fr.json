@@ -1476,6 +1476,9 @@
         "done_one": "Vérifié",
         "done_other": "Vérifiés"
       },
+      "reviewRun": {
+        "start": "Vérifier"
+      },
       "analysisShift": {
         "relocate": "Recaler",
         "relocated": "Recalé sur l'audio actuel",
