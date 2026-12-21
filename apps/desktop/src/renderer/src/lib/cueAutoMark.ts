@@ -54,7 +54,7 @@ export async function dropInputOf(
   return words ? { grid: read.grid, phrases: read.phrases, words } : null
 }
 
-async function autoMarkOne(client: QueryClient, contentId: string): Promise<AutoMark> {
+async function autoMarkOne(client: QueryClient, contentId: string): Promise<AutoMark | null> {
   const read = await client.fetchQuery(trackCuesQuery(contentId)).catch(() => null)
   // An analysis of another audio is none for this file: its breaks are the other audio's. One a
   // few frames off has them off the music until the DJ relocates or reviews it.
@@ -76,6 +76,8 @@ async function autoMarkOne(client: QueryClient, contentId: string): Promise<Auto
   if (all.length === 0) return { kind: 'none' }
   const refusals = await client.fetchQuery(cueRefusalsQuery)
   const found = withoutRefused(all, refusedMsOf(refusals, contentId, read.durationMs), grid)
+  // Every break refused is neither «already marked» (no CALL has to be there) nor «found none».
+  if (found.length === 0) return null
   const open = withoutCallInBar(found, cues, grid)
   return open.length === 0 ? { kind: 'marked' } : { kind: 'proposed', proposals: open }
 }
@@ -83,7 +85,9 @@ async function autoMarkOne(client: QueryClient, contentId: string): Promise<Auto
 export async function autoMarkTracks(client: QueryClient, contentIds: string[]): Promise<void> {
   for (const [i, contentId] of contentIds.entries()) {
     if (i > 0) await new Promise((resolve) => setTimeout(resolve, 0))
-    keepAutoMark(contentId, await autoMarkOne(client, contentId))
+    const mark = await autoMarkOne(client, contentId)
+    if (mark) keepAutoMark(contentId, mark)
+    else forgetAutoMark(contentId)
   }
 }
 

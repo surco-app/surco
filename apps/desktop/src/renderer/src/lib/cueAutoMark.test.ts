@@ -19,6 +19,7 @@ import {
   autoMarkOf,
   cueDraftKey,
   draftsToSave,
+  keepAutoMark,
   keepDraft,
   resetCueSession,
   subscribeCueDrafts,
@@ -140,15 +141,18 @@ describe('Auto marcar over several tracks', () => {
     expect(autoMarkOf('103')).toEqual({ kind: 'proposed', proposals: [sure(bar(128))] })
   })
 
-  it('reads a track whose every break was removed with its ✕ as already marked', async () => {
+  // A track without a single CALL is not «already marked», and Auto did find breaks there: with
+  // every one of them refused there is nothing true to say, so the track sits in no row.
+  it('leaves a track whose every break was removed with its ✕ with nothing to say', async () => {
     const { client } = setup({
       refusals: [bar(64), bar(128)].map((ms) => ({
         track: refusalTrackOf('103', READ.durationMs),
         ms,
       })),
     })
+    keepAutoMark('103', { kind: 'proposed', proposals: found(bar(64)) })
     await autoMarkTracks(client, ['103'])
-    expect(autoMarkOf('103')).toEqual({ kind: 'marked' })
+    expect(autoMarkOf('103')).toBeUndefined()
   })
 
   it('keeps proposing a break removed on another track', async () => {
