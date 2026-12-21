@@ -1506,11 +1506,14 @@ const surcoTrash = createSurcoTrash(join(app.getPath('userData'), 'trash'), () =
   trashLimits(getSettings()),
 )
 configureBackupStore(surcoTrash, () => getSettings().backupPolicy, trashWithoutRoom)
+// Up means drained, not loaded: the page finishes loading before React subscribes to
+// open-files, and a push in that gap is lost. The list subscribes as it drains files:pending.
+let filesDrained = false
 function openFile(path: string): void {
   mediaAccess.allow(path)
   const win = BrowserWindow.getAllWindows()[0]
   routeOpenedFile(path, {
-    window: () => (win ? { loading: win.webContents.isLoading() } : null),
+    window: () => (win ? { drained: filesDrained } : null),
     ready: () => app.isReady(),
     createWindow,
     send: (paths) => win?.webContents.send('open-files', paths),
@@ -1761,6 +1764,7 @@ function createWindow(): BrowserWindow {
   cueSavesClosed = false
   // A new window, or a reload of this one, has a renderer that is not listening yet.
   cueFlowsDrained = false
+  filesDrained = false
   const quitGuard = createQuitGuard({
     count: activeConversions.count,
     batchOpen: rekordboxBatchOpen,
@@ -1847,6 +1851,7 @@ function createWindow(): BrowserWindow {
   })
   win.webContents.on('did-start-loading', () => {
     cueFlowsDrained = false
+    filesDrained = false
   })
 
   if (process.env.ELECTRON_RENDERER_URL) {
@@ -2186,7 +2191,10 @@ function registerIpc(): void {
 
   // Drains the cold-launch open-file buffer; the renderer calls this once on mount so
   // files chosen via "Open With Surco" before it existed land in the list.
-  ipcMain.handle('files:pending', () => pendingFiles.splice(0))
+  ipcMain.handle('files:pending', () => {
+    filesDrained = true
+    return pendingFiles.splice(0)
+  })
   ipcMain.handle('cueFlow:pending', () => {
     cueFlowsDrained = true
     return pendingCueFlows.splice(0)
