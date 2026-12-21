@@ -1,12 +1,12 @@
 import { autoMatchAvailable, autoMatchProviders } from '../../../shared/autoMatch'
 import type { BackupPolicy } from '../../../shared/backupPolicy'
+import { DEFAULT_SEPARATOR } from '../../../shared/csv'
 import type { CueGridTolerance } from '../../../shared/cueGrid'
 import type { CueJumpBars } from '../../../shared/cueJump'
 import type { CueQuantize } from '../../../shared/cueQuantize'
 import { normalizeImportFields } from '../../../shared/defaults'
 import { normalizeEditorSections } from '../../../shared/editorSections'
 import type { CustomField, PlaylistSource, Settings } from '../../../shared/types'
-import { DEFAULT_SEPARATOR } from './csv'
 import type { DjAddKey, DjSyncKey } from './djReach'
 
 // The synced staged fields in their editable forms (presets as comma text, the cover cap
