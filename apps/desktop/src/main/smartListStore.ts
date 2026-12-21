@@ -10,6 +10,7 @@ export interface SmartListStore {
     list: Omit<SmartList, 'links' | 'id'> & { id?: string; links?: SmartList['links'] },
   ): SmartList
   setLink(id: string, program: DjProgram, link: SmartLink): void
+  clearLink(id: string, program: DjProgram): void
   remove(id: string): SmartList | undefined
 }
 
@@ -55,6 +56,17 @@ export function createSmartListStore(file: string): SmartListStore {
       const lists = load()
       if (!lists.some((l) => l.id === id)) return
       write(lists.map((l) => (l.id === id ? { ...l, links: { ...l.links, [program]: link } } : l)))
+    },
+    clearLink: (id, program) => {
+      const lists = load()
+      if (!lists.some((l) => l.id === id && l.links[program])) return
+      write(
+        lists.map((l) => {
+          if (l.id !== id) return l
+          const { [program]: _gone, ...links } = l.links
+          return { ...l, links }
+        }),
+      )
     },
     remove: (id) => {
       const lists = load()

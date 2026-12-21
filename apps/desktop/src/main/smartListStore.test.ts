@@ -82,4 +82,13 @@ describe('createSmartListStore', () => {
     createSmartListStore(file).setLink('nope', 'rekordbox', { playlistId: '1' })
     expect(existsSync(file)).toBe(false)
   })
+
+  it('clearLink forgets one program link, so a discarded create is made again', async () => {
+    const store = createSmartListStore(await fileIn())
+    store.save(draft('a'))
+    store.setLink('a', 'rekordbox', { opId: 'q1' })
+    store.setLink('a', 'traktor', { playlistId: 't' })
+    store.clearLink('a', 'rekordbox')
+    expect(store.get('a')?.links).toEqual({ traktor: { playlistId: 't' } })
+  })
 })
