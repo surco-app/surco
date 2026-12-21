@@ -228,6 +228,32 @@ describe('createSmartSync', () => {
     expect(store.get('house')?.links.engine).toEqual({ playlistId: '6' })
   })
 
+  it('creates a new playlist beside a hand-made one of the name whose tracks the rules do not pick', async () => {
+    const { fakes, store, deps, sync } = await setup(['rekordbox'])
+    const rb = fakes.rekordbox
+    rb.tree.push({ id: '6', name: 'House', kind: 'playlist' })
+    rb.playlists.set('6', ['/m/house.mp3', '/m/techno.mp3'])
+    store.setLink('house', 'rekordbox', { opId: 'q1' })
+    vi.mocked(deps.createdIdOf).mockReturnValue('lost')
+    await sync.run()
+    expect(rb.playlists.get('6')).toEqual(['/m/house.mp3', '/m/techno.mp3'])
+    expect(rb.saves.filter((e) => 'playlistId' in e && e.playlistId === '6')).toEqual([])
+    expect(rb.saves.map((e) => e.kind)).toEqual(['create'])
+    expect(store.get('house')?.links.rekordbox).toEqual({ playlistId: 'rekordbox-1' })
+  })
+
+  it('does not take a playlist holding a track whose tags are unknown', async () => {
+    const { fakes, store, deps, sync } = await setup(['rekordbox'])
+    const rb = fakes.rekordbox
+    rb.collection.push('/m/unread.mp3')
+    rb.tree.push({ id: '6', name: 'House', kind: 'playlist' })
+    rb.playlists.set('6', ['/m/house.mp3', '/m/unread.mp3'])
+    store.setLink('house', 'rekordbox', { opId: 'q1' })
+    vi.mocked(deps.createdIdOf).mockReturnValue('lost')
+    await sync.run()
+    expect(store.get('house')?.links.rekordbox).toEqual({ playlistId: 'rekordbox-1' })
+  })
+
   it('does not adopt when two playlists share the name, since one may be the DJ own', async () => {
     const { fakes, store, deps, sync } = await setup(['rekordbox'])
     const rb = fakes.rekordbox
@@ -520,6 +546,24 @@ describe('createSmartSync', () => {
     expect(scoped.get('house')?.links.engine).toEqual({ playlistId: 'engine-1' })
     library = '/A'
     expect(scoped.get('house')?.links.engine).toEqual({ playlistId: '5' })
+  })
+
+  it('leaves a DJ playlist of the name in another library alone when the rules do not pick its tracks', async () => {
+    const { fakes, list, deps } = await setup(['engine'])
+    let library = '/A'
+    const scoped = createSmartListStore(
+      join(await mkdtemp(join(tmpdir(), 'surco-lib-')), 's.json'),
+      () => library,
+    )
+    scoped.save({ ...list, links: {} })
+    scoped.setLink('house', 'engine', { playlistId: '5' })
+    library = '/B'
+    fakes.engine.tree.push({ id: '8', name: 'House', kind: 'playlist' })
+    fakes.engine.playlists.set('8', ['/m/techno.mp3'])
+    await createSmartSync({ ...deps, store: scoped }).run()
+    expect(fakes.engine.playlists.get('8')).toEqual(['/m/techno.mp3'])
+    expect(fakes.engine.saves.map((e) => e.kind)).toEqual(['create'])
+    expect(scoped.get('house')?.links.engine).toEqual({ playlistId: 'engine-1' })
   })
 
   it('takes the only playlist of the name in a library the list moved to, rather than a copy', async () => {

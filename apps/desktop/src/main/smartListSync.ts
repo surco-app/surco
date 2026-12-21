@@ -104,6 +104,8 @@ function playlistsNamed(
   ])
 }
 
+const nfc = (path: string): string => path.normalize('NFC')
+
 function findNode(nodes: SourceNode[], id: string): SourceNode | null {
   for (const node of nodes) {
     if (node.id === id) return node
@@ -208,18 +210,43 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
       }),
     )
 
-  const adoptable = (
+  // Whether the list's rules pick every track of the playlist in this collection: the one test
+  // that tells Surco's own playlist from a DJ's playlist of the same name. An empty playlist
+  // passes; a track whose tags are not known, or that is not in the collection, does not.
+  const holdsOnlyMatches = async (
+    program: DjProgram,
+    rules: SmartListRules,
+    playlistId: string,
+    collection: string[],
+  ): Promise<boolean> => {
+    const entries = await table[program].read.playlist(playlistId)
+    const inCollection = new Map(collection.map((path) => [nfc(path), path]))
+    const separators = deps.separators()
+    return entries.every((entry) => {
+      if (entry.separator) return true
+      const own = entry.path === null ? undefined : inCollection.get(nfc(entry.path))
+      const tags = own === undefined ? 'unknown' : index.tagsOf(own)
+      return tags !== 'unknown' && matchesSmartList(rules, tags, separators)
+    })
+  }
+
+  const adoptable = async (
     program: DjProgram,
     list: SmartList,
     view: ProgramView,
     views: Map<DjProgram, ProgramView>,
-  ): { adopt: string; parentId: string } | 'create' | 'wait' => {
+  ): Promise<{ adopt: string; parentId: string } | 'create' | 'wait'> => {
     const held = heldByOthers(program, list.id)
     const parentId = createParent(list, program, view.tree, placeInFolder(list, views))
     const named = playlistsNamed(view.tree, list.name).filter(({ node }) => !held.has(node.id))
     if (named.length === 0) return 'create'
     const only = named.length === 1 ? named[0] : undefined
-    return only && only.parentId === parentId ? { adopt: only.node.id, parentId } : 'wait'
+    if (!only || only.parentId !== parentId) return 'wait'
+    // A playlist of the name with a track the rules would not pick is the DJ's: Surco makes its
+    // own beside it rather than empty it.
+    return (await holdsOnlyMatches(program, list, only.node.id, view.collection))
+      ? { adopt: only.node.id, parentId }
+      : 'create'
   }
 
   // The link as the tree now shows it in a program of named ids: found again after a rename or
@@ -254,7 +281,7 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
       if (created === 'waiting') return
       let adopted = typeof created === 'object' ? created.id : null
       if (created === 'lost') {
-        const found = adoptable(program, start, view, views)
+        const found = await adoptable(program, start, view, views)
         if (found === 'wait') {
           console.warn(`smart list ${start.id}: ${program} queued create lost, no single playlist`)
           return
@@ -269,7 +296,7 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
       state.wrote = true
     } else if (!link && store.linkedElsewhere(start.id, program)) {
       // Made in another library: this one may be a copy of it, already holding the playlist.
-      const found = adoptable(program, start, view, views)
+      const found = await adoptable(program, start, view, views)
       if (found === 'wait') return
       if (found !== 'create') {
         store.setLink(start.id, program, linkTo(program, found.adopt, found.parentId))
