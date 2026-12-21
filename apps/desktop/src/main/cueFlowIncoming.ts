@@ -13,7 +13,7 @@ export const CUE_FLOW_MAX_PENDING = 10
 const APP_SCHEME = 'surcoapp://'
 
 export interface CueFlowRouteDeps {
-  window: () => { loading: boolean } | null
+  window: () => { drained: boolean } | null
   ready: () => boolean
   createWindow: () => void
   send: (text: string) => void
@@ -54,7 +54,7 @@ export function textOfAppLink(link: string): string {
 
 export function routeCueFlow(text: string, deps: CueFlowRouteDeps): void {
   const win = deps.window()
-  if (win && !win.loading) {
+  if (win?.drained) {
     deps.send(text)
     return
   }

@@ -1519,11 +1519,14 @@ function openFile(path: string): void {
 }
 // A shared cue flow takes the same cold-launch path as an opened audio file: buffered
 // until the renderer drains cueFlow:pending on mount, pushed on cue-flow once it is up.
+// Up means drained, not loaded: the page finishes loading before React subscribes, and a
+// push in that gap is lost. The renderer subscribes first and drains right after.
 const pendingCueFlows: string[] = []
+let cueFlowsDrained = false
 function takeCueFlow(text: string): void {
   const win = BrowserWindow.getAllWindows()[0]
   routeCueFlow(text, {
-    window: () => (win ? { loading: win.webContents.isLoading() } : null),
+    window: () => (win ? { drained: cueFlowsDrained } : null),
     ready: () => app.isReady(),
     createWindow,
     send: (flow) => win?.webContents.send('cue-flow', flow),
@@ -1756,6 +1759,8 @@ function createWindow(): BrowserWindow {
   // (or lets the databases finish) and closes once baken has reported.
   // Each window starts with cue saves open: a window closed on macOS leaves Surco running.
   cueSavesClosed = false
+  // A new window, or a reload of this one, has a renderer that is not listening yet.
+  cueFlowsDrained = false
   const quitGuard = createQuitGuard({
     count: activeConversions.count,
     batchOpen: rekordboxBatchOpen,
@@ -1839,6 +1844,9 @@ function createWindow(): BrowserWindow {
     const rekordbox = foldRekordboxBatch()
     const nml = foldNmlBatch()
     if (rekordbox || nml) endConversionBatch?.(win.webContents)
+  })
+  win.webContents.on('did-start-loading', () => {
+    cueFlowsDrained = false
   })
 
   if (process.env.ELECTRON_RENDERER_URL) {
@@ -2179,7 +2187,10 @@ function registerIpc(): void {
   // Drains the cold-launch open-file buffer; the renderer calls this once on mount so
   // files chosen via "Open With Surco" before it existed land in the list.
   ipcMain.handle('files:pending', () => pendingFiles.splice(0))
-  ipcMain.handle('cueFlow:pending', () => pendingCueFlows.splice(0))
+  ipcMain.handle('cueFlow:pending', () => {
+    cueFlowsDrained = true
+    return pendingCueFlows.splice(0)
+  })
   ipcMain.handle('cueFlow:openFile', (_e, path: string) => openCueFlowFile(path))
 
   ipcMain.handle('dialog:pickOutputDir', async () => {

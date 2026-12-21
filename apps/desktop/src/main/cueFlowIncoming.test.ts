@@ -96,8 +96,11 @@ describe('routeCueFlow', () => {
     expect(d.createWindow).not.toHaveBeenCalled()
   })
 
-  it('buffers for a window still loading, which drains the buffer once it mounts', () => {
-    const d = deps({ window: () => ({ loading: true }) })
+  // The page can finish loading before React subscribes; a push in that gap reaches no one,
+  // so even a loaded window gets nothing pushed until its renderer has drained the buffer,
+  // which it does right after it starts listening.
+  it('buffers for a window whose renderer has not drained yet, which it does once it mounts', () => {
+    const d = deps({ window: () => ({ drained: false }) })
     routeCueFlow('{"a":1}', d)
     expect(d.pending).toEqual(['{"a":1}'])
     expect(d.send).not.toHaveBeenCalled()
@@ -106,14 +109,14 @@ describe('routeCueFlow', () => {
   // Links clicked over and over while the window loads must not pile up in main without
   // end; the renderer only needs the latest few when it mounts.
   it('keeps only the latest flows while the window is not up', () => {
-    const d = deps({ window: () => ({ loading: true }) })
+    const d = deps({ window: () => ({ drained: false }) })
     for (let i = 0; i < CUE_FLOW_MAX_PENDING + 5; i++) routeCueFlow(String(i), d)
     expect(d.pending).toHaveLength(CUE_FLOW_MAX_PENDING)
     expect(d.pending.at(-1)).toBe(String(CUE_FLOW_MAX_PENDING + 4))
   })
 
   it('hands the package straight to a window that is up', () => {
-    const d = deps({ window: () => ({ loading: false }) })
+    const d = deps({ window: () => ({ drained: true }) })
     routeCueFlow('{"a":1}', d)
     expect(d.send).toHaveBeenCalledWith('{"a":1}')
     expect(d.pending).toEqual([])
