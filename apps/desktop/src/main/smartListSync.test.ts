@@ -158,7 +158,7 @@ describe('createSmartSync', () => {
           parentId: 'root',
           name: 'House',
           folder: false,
-          tracks: [{ paths: ['/m/house.mp3'] }],
+          tracks: [{ contentId: '0', paths: ['/m/house.mp3'] }],
         },
       ])
     }
@@ -169,6 +169,44 @@ describe('createSmartSync', () => {
       traktor: { playlistId: 'traktor-1' },
     })
     expect(deps.changed).toHaveBeenCalledTimes(1)
+  })
+
+  // Found by path, every track is resolved through its folders: about 30 ms a file on a network
+  // drive, seconds of a frozen app for a list of hundreds, in the main process.
+  it('names each track by the id the collection read gave it, so no file is resolved by path', async () => {
+    const { fakes, sync } = await setup(['rekordbox'])
+    fakes.rekordbox.collection = ['/m/techno.mp3', '/m/house.mp3']
+    await sync.run()
+    expect(fakes.rekordbox.saves).toEqual([
+      expect.objectContaining({
+        kind: 'create',
+        tracks: [{ contentId: '1', paths: ['/m/house.mp3'] }],
+      }),
+    ])
+
+    fakes.rekordbox.saves = []
+    fakes.rekordbox.playlists.set('rekordbox-1', [])
+    await sync.run()
+    expect(fakes.rekordbox.saves).toEqual([
+      {
+        kind: 'add',
+        playlistId: 'rekordbox-1',
+        tracks: [{ contentId: '1', paths: ['/m/house.mp3'] }],
+      },
+    ])
+  })
+
+  // Two rows of the collection for one file: which one the playlist takes is the program's
+  // call, as when the track was found by path, never Surco's guess.
+  it('leaves a file the collection holds twice to be found by path', async () => {
+    const { fakes, sync } = await setup(['rekordbox'])
+    fakes.rekordbox.collection = ['/m/house.mp3', '/m/techno.mp3', '/m/house.mp3'.normalize('NFD')]
+    await sync.run()
+    expect(fakes.rekordbox.saves).toEqual([
+      expect.objectContaining({
+        tracks: [{ paths: ['/m/house.mp3'] }, { paths: ['/m/house.mp3'.normalize('NFD')] }],
+      }),
+    ])
   })
 
   it('waits for a queued create, so the program open never gets the list twice', async () => {
@@ -190,7 +228,7 @@ describe('createSmartSync', () => {
     await sync.run()
     expect(store.get('house')?.links.rekordbox).toEqual({ playlistId: '77' })
     expect(rb.saves).toEqual([
-      { kind: 'add', playlistId: '77', tracks: [{ paths: ['/m/house.mp3'] }] },
+      { kind: 'add', playlistId: '77', tracks: [{ contentId: '0', paths: ['/m/house.mp3'] }] },
     ])
   })
 
