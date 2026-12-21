@@ -3919,6 +3919,7 @@
     "weeklyHeading": "New installs per week",
     "partialWeek": "Partial week",
     "partialWeekNote": "partial week",
+    "trend": "Trend",
     "usageHeading": "Computers using Surco",
     "usageFigure_one": "<n>{{total}}</n> computer updated to {{version}}",
     "usageFigure_other": "<n>{{total}}</n> computers updated to {{version}}",

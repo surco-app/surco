@@ -296,6 +296,30 @@ describe('stats page', () => {
     expect(html).not.toContain('stats-partial-legend')
   })
 
+  it('draws a dashed trend over the new installs and names it in the legend, so growth reads past the spikes', async () => {
+    const html = render(StatsView, { stats })
+    const weekly = html.slice(
+      html.indexOf('data-testid="stats-weekly"'),
+      html.indexOf('data-testid="stats-usage"'),
+    )
+    expect(weekly).toMatch(/<polyline[^>]*data-testid="stats-trend"[^>]*stroke-dasharray/)
+    expect(text(weekly, 'stats-trend-legend-label')).toBe('Tendencia')
+    for (const lang of LANGUAGES) {
+      const translated = renderIn(await loadI18n(lang), StatsView, { stats })
+      expect(text(translated, 'stats-trend-legend-label'), lang).toBeTruthy()
+      expect(translated, lang).not.toContain('stats.trend')
+    }
+  })
+
+  it('keeps the trend off the computers-updating chart, whose bars follow releases, not weeks of growth', () => {
+    const html = render(StatsView, { stats })
+    const usage = html.slice(
+      html.indexOf('data-testid="stats-usage"'),
+      html.indexOf('data-testid="stats-versions"'),
+    )
+    expect(usage).not.toContain('stats-trend')
+  })
+
   it('draws the computers updating each week as its own chart, apart from new installs', () => {
     expect(render(StatsView, { stats })).toContain('data-testid="stats-usage"')
   })

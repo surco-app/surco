@@ -7,7 +7,9 @@ import {
   type StatsRelease,
   usage,
   versions,
+  type Week,
   weeklyInstalls,
+  weeklyTrend,
 } from './stats'
 
 const asset = (name: string, download_count: number) => ({ name, download_count })
@@ -252,5 +254,41 @@ describe('weeklyInstalls', () => {
   it('leaves whole weeks unmarked when the data runs Monday to Sunday', () => {
     const weeks = weeklyInstalls([day('2026-10-05', 10), day('2026-10-18', 20)])
     expect(weeks.some((w) => w.partial)).toBe(false)
+  })
+})
+
+const week = (n: number, total: number, partial?: true): Week => ({
+  week: `2026-10-${String(5 + n * 7).padStart(2, '0')}`,
+  mac: total,
+  windows: 0,
+  ...(partial ? { partial } : {}),
+})
+
+// Installs grow by a share of what came before, not by a fixed number, so the trend is fitted
+// on a log scale. A straight line through the counts started below zero in June and was
+// dragged up by two one-off spikes above almost every week of November.
+describe('weeklyTrend', () => {
+  it('follows growth that doubles each week exactly, since that is the shape it models', () => {
+    const trend = weeklyTrend([week(0, 10), week(1, 20), week(2, 40)])
+    expect(trend.map((v) => Math.round(v))).toEqual([10, 20, 40])
+  })
+
+  it('leaves partial weeks out of the fit, since a short week reads as a drop, yet still covers them', () => {
+    const trend = weeklyTrend([week(0, 1, true), week(1, 20), week(2, 40), week(3, 2, true)])
+    expect(trend.map((v) => Math.round(v))).toEqual([10, 20, 40, 80])
+  })
+
+  it('lifts a flat run by under a half for one tenfold spike, where the average of the counts more than doubles', () => {
+    const weeks = Array.from({ length: 8 }, (_, n) => week(n, n === 4 ? 200 : 20))
+    expect(weeklyTrend(weeks).every((v) => v < 30)).toBe(true)
+  })
+
+  it('never drops below zero, even after weeks with no installs', () => {
+    const trend = weeklyTrend([week(0, 0), week(1, 0), week(2, 5), week(3, 30)])
+    expect(trend.every((v) => v > 0)).toBe(true)
+  })
+
+  it('draws nothing with fewer than two whole weeks, since one point has no direction', () => {
+    expect(weeklyTrend([week(0, 5, true), week(1, 10), week(2, 3, true)])).toEqual([])
   })
 })

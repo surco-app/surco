@@ -3919,6 +3919,7 @@
     "weeklyHeading": "Instal·lacions noves per setmana",
     "partialWeek": "Setmana incompleta",
     "partialWeekNote": "setmana incompleta",
+    "trend": "Tendència",
     "usageHeading": "Equips que fan servir Surco",
     "usageFigure_one": "<n>{{total}}</n> equip s'ha actualitzat a la {{version}}",
     "usageFigure_other": "<n>{{total}}</n> equips s'han actualitzat a la {{version}}",
