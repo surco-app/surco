@@ -3306,6 +3306,39 @@
         "writeUnknown": "Não foi possível salvar nem desfazer a mudança, então a biblioteca pode ter mudado. Antes de abrir o Serato, recupere os crates da cópia mais recente na pasta serato-backups dos dados do Surco",
         "badName": "Esse nome não serve para um crate. Não pode ficar vazio, repetido nem conter / ou %%"
       }
+    },
+    "smart": {
+      "title": "Lista inteligente",
+      "name": "Nome",
+      "match": "Cumpre",
+      "matchLabel": "Como as regras se combinam",
+      "all": "todas",
+      "any": "alguma",
+      "field": "Campo",
+      "op": "Regra",
+      "value": "Valor",
+      "valueTo": "Até",
+      "removeRule": "Remover regra",
+      "addRule": "Adicionar regra",
+      "create": "Criar",
+      "save": "Salvar",
+      "count_one": "{{program}}, {{count}} faixa",
+      "count_other": "{{program}}, {{count}} faixas",
+      "ops": {
+        "is": "é",
+        "isNot": "não é",
+        "contains": "contém",
+        "notContains": "não contém",
+        "startsWith": "começa com",
+        "has": "tem",
+        "hasNot": "não tem",
+        "eq": "é",
+        "gt": "maior que",
+        "lt": "menor que",
+        "between": "entre",
+        "keyIs": "é",
+        "keyIn": "é uma de"
+      }
     }
   },
   "engineIssue": {

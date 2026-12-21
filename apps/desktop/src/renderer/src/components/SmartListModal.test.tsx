@@ -1,0 +1,219 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { DjProgram } from '../../../shared/djProgram'
+import type { SmartList } from '../../../shared/smartList'
+import '../i18n'
+import { SmartListModal } from './SmartListModal'
+
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
+
+const VISIBLE = ['title', 'artist', 'grouping', 'bpm', 'key', 'comment', 'isrc']
+
+function renderModal(
+  over: {
+    initial?: SmartList
+    visibleFields?: string[]
+    counts?: Partial<Record<DjProgram, number>>
+  } = {},
+) {
+  const onSave = vi.fn()
+  const onClose = vi.fn()
+  const onPreview = vi.fn()
+  render(
+    <SmartListModal
+      initial={over.initial}
+      counts={over.counts ?? {}}
+      visibleFields={over.visibleFields ?? VISIBLE}
+      customFields={[]}
+      onPreview={onPreview}
+      onSave={onSave}
+      onClose={onClose}
+    />,
+  )
+  return { onSave, onClose, onPreview }
+}
+
+const optionsOf = (testid: string): string[] => {
+  fireEvent.click(screen.getByTestId(testid))
+  const values = within(screen.getByTestId(`${testid}-listbox`))
+    .getAllByRole('option')
+    .map((o) => (o.getAttribute('data-testid') ?? '').replace(`${testid}-option-`, ''))
+  fireEvent.click(screen.getByTestId(`${testid}-backdrop`))
+  return values
+}
+
+const pick = (testid: string, value: string): void => {
+  fireEvent.click(screen.getByTestId(testid))
+  fireEvent.click(screen.getByTestId(`${testid}-option-${value}`))
+}
+
+const type = (testid: string, value: string): void => {
+  fireEvent.change(screen.getByTestId(testid), { target: { value } })
+}
+
+const LIST: SmartList = {
+  id: 'smart-1',
+  name: 'Bases makina',
+  match: 'any',
+  rules: [
+    { field: 'grouping', op: 'has', value: 'Bases' },
+    { field: 'mood', op: 'is', value: 'Dark' },
+  ],
+  links: {},
+}
+
+describe('SmartListModal', () => {
+  // A rule on a field the DJ programs cannot filter on could never be synced, and a field the
+  // user hid from the form is one they do not tag, so neither is offered.
+  it("offers only the form's visible fields without the excluded ones", () => {
+    renderModal()
+    expect(optionsOf('smart-rule-0-field')).toEqual(['title', 'artist', 'grouping', 'bpm', 'key'])
+    fireEvent.click(screen.getByTestId('smart-rule-0-field'))
+    expect(screen.getByTestId('smart-rule-0-field-option-grouping')).toHaveTextContent('Grouping')
+  })
+
+  // "contains" means nothing on a BPM and "greater than" nothing on an artist: each kind of
+  // field gets only the rules that can match it.
+  it('changes the rule menu with the field class', () => {
+    renderModal()
+    pick('smart-rule-0-field', 'bpm')
+    expect(optionsOf('smart-rule-0-op')).toEqual(['eq', 'gt', 'lt', 'between'])
+    pick('smart-rule-0-field', 'grouping')
+    expect(optionsOf('smart-rule-0-op')).toEqual(['has', 'hasNot'])
+  })
+
+  // Hiding a field in the form must not break a list built on it: the rule keeps working, and
+  // the field stays in its menu, dimmed, so the user sees what the rule is about.
+  it('shows a hidden field already used as dimmed, not gone', () => {
+    renderModal({ initial: LIST })
+    expect(screen.getByTestId('smart-rule-1-field')).toHaveTextContent('Mood')
+    fireEvent.click(screen.getByTestId('smart-rule-1-field'))
+    expect(screen.getByTestId('smart-rule-1-field-option-mood')).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
+    fireEvent.click(screen.getByTestId('smart-rule-1-field-backdrop'))
+    expect(screen.getByTestId('smart-save')).toBeEnabled()
+  })
+
+  it('disables save without a name', () => {
+    renderModal()
+    type('smart-rule-0-value', 'Aladino')
+    expect(screen.getByTestId('smart-save')).toBeDisabled()
+    type('smart-name', 'Aladino')
+    expect(screen.getByTestId('smart-save')).toBeEnabled()
+  })
+
+  // Main refuses these, and a list without rules would pour the whole collection into every
+  // program, so the button says no before the save would fail.
+  it('disables save while a rule is incomplete or there is no rule', () => {
+    renderModal()
+    type('smart-name', 'Bases makina')
+    expect(screen.getByTestId('smart-save')).toBeDisabled()
+    pick('smart-rule-0-field', 'bpm')
+    pick('smart-rule-0-op', 'between')
+    type('smart-rule-0-value', '135')
+    expect(screen.getByTestId('smart-save')).toBeDisabled()
+    type('smart-rule-0-value2', '145')
+    expect(screen.getByTestId('smart-save')).toBeEnabled()
+    fireEvent.click(screen.getByTestId('smart-rule-0-remove'))
+    expect(screen.getByTestId('smart-save')).toBeDisabled()
+  })
+
+  it('saves the rules as typed', () => {
+    const { onSave, onClose } = renderModal()
+    type('smart-name', 'Bases makina')
+    pick('smart-rule-0-field', 'grouping')
+    type('smart-rule-0-value', 'Bases')
+    fireEvent.click(screen.getByTestId('smart-add-rule'))
+    pick('smart-rule-1-field', 'bpm')
+    pick('smart-rule-1-op', 'between')
+    type('smart-rule-1-value', '135')
+    type('smart-rule-1-value2', '145')
+    fireEvent.click(screen.getByTestId('smart-save'))
+    expect(onSave).toHaveBeenCalledWith({
+      name: 'Bases makina',
+      match: 'all',
+      rules: [
+        { field: 'grouping', op: 'has', value: 'Bases' },
+        { field: 'bpm', op: 'between', value: '135', value2: '145' },
+      ],
+    })
+    expect(onClose).toHaveBeenCalled()
+  })
+
+  // A second value left behind by "between" would ride along into a rule that has no use for it.
+  it('drops the second value when the rule stops being between', () => {
+    const { onSave } = renderModal()
+    type('smart-name', 'Rápidas')
+    pick('smart-rule-0-field', 'bpm')
+    pick('smart-rule-0-op', 'between')
+    type('smart-rule-0-value', '135')
+    type('smart-rule-0-value2', '145')
+    pick('smart-rule-0-op', 'gt')
+    expect(screen.queryByTestId('smart-rule-0-value2')).toBeNull()
+    fireEvent.click(screen.getByTestId('smart-save'))
+    expect(onSave).toHaveBeenCalledWith({
+      name: 'Rápidas',
+      match: 'all',
+      rules: [{ field: 'bpm', op: 'gt', value: '135' }],
+    })
+  })
+
+  it('opens an existing list ready to edit with Save', () => {
+    const { onSave } = renderModal({ initial: LIST })
+    expect(screen.getByTestId('smart-name')).toHaveValue('Bases makina')
+    expect(screen.getByTestId('smart-match-any')).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByTestId('smart-rule-0-field')).toHaveTextContent('Grouping')
+    expect(screen.getByTestId('smart-rule-0-op')).toHaveTextContent('has')
+    expect(screen.getByTestId('smart-rule-0-value')).toHaveValue('Bases')
+    expect(screen.getByTestId('smart-save')).toHaveTextContent('Save')
+    fireEvent.click(screen.getByTestId('smart-match-all'))
+    fireEvent.click(screen.getByTestId('smart-save'))
+    expect(onSave).toHaveBeenCalledWith({
+      name: 'Bases makina',
+      match: 'all',
+      rules: [
+        { field: 'grouping', op: 'has', value: 'Bases' },
+        { field: 'mood', op: 'is', value: 'Dark' },
+      ],
+    })
+  })
+
+  it('says Create on a new list', () => {
+    renderModal()
+    expect(screen.getByTestId('smart-save')).toHaveTextContent('Create')
+  })
+
+  // Main refuses to count incomplete rules, and asking on every keystroke would read every
+  // collection once per letter, so the counts are asked once the typing settles.
+  it('asks for the counts once the rules are complete and the typing settles', () => {
+    vi.useFakeTimers()
+    const { onPreview } = renderModal()
+    type('smart-rule-0-value', 'Aladino')
+    act(() => vi.advanceTimersByTime(299))
+    expect(onPreview).not.toHaveBeenCalled()
+    act(() => vi.advanceTimersByTime(1))
+    expect(onPreview).toHaveBeenCalledTimes(1)
+    expect(onPreview).toHaveBeenCalledWith({
+      match: 'all',
+      rules: [{ field: 'title', op: 'is', value: 'Aladino' }],
+    })
+    type('smart-rule-0-value', '')
+    act(() => vi.advanceTimersByTime(300))
+    expect(onPreview).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows each program count with its name read out', () => {
+    renderModal({ counts: { rekordbox: 47, traktor: 1 } })
+    expect(screen.getByTestId('smart-count-rekordbox')).toHaveTextContent('47')
+    expect(screen.getByTestId('smart-count-rekordbox')).toHaveAccessibleName('rekordbox, 47 tracks')
+    expect(screen.getByTestId('smart-count-traktor')).toHaveAccessibleName('Traktor, 1 track')
+    expect(screen.queryByTestId('smart-count-engine')).toBeNull()
+  })
+})

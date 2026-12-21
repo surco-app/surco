@@ -3306,6 +3306,39 @@
         "writeUnknown": "The change could not be saved or undone, so the library may have changed. Before opening Serato, restore the crates from the most recent copy in the serato-backups folder in Surco's data",
         "badName": "That name won't work for a crate. It can't be empty, repeated or contain / or %%"
       }
+    },
+    "smart": {
+      "title": "Smart list",
+      "name": "Name",
+      "match": "Match",
+      "matchLabel": "How the rules combine",
+      "all": "all",
+      "any": "any",
+      "field": "Field",
+      "op": "Rule",
+      "value": "Value",
+      "valueTo": "To",
+      "removeRule": "Remove rule",
+      "addRule": "Add rule",
+      "create": "Create",
+      "save": "Save",
+      "count_one": "{{program}}, {{count}} track",
+      "count_other": "{{program}}, {{count}} tracks",
+      "ops": {
+        "is": "is",
+        "isNot": "is not",
+        "contains": "contains",
+        "notContains": "does not contain",
+        "startsWith": "starts with",
+        "has": "has",
+        "hasNot": "does not have",
+        "eq": "is",
+        "gt": "greater than",
+        "lt": "less than",
+        "between": "between",
+        "keyIs": "is",
+        "keyIn": "is one of"
+      }
     }
   },
   "engineIssue": {

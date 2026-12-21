@@ -3306,6 +3306,39 @@
         "writeUnknown": "Le changement n’a pu être ni enregistré ni annulé, la bibliothèque a donc pu changer. Avant d’ouvrir Serato, restaure les crates depuis la copie la plus récente dans le dossier serato-backups des données de Surco",
         "badName": "Ce nom ne convient pas pour un crate. Il ne peut pas être vide, en double ni contenir / ou %%"
       }
+    },
+    "smart": {
+      "title": "Liste intelligente",
+      "name": "Nom",
+      "match": "Respecte",
+      "matchLabel": "Comment les règles se combinent",
+      "all": "toutes",
+      "any": "au moins une",
+      "field": "Champ",
+      "op": "Règle",
+      "value": "Valeur",
+      "valueTo": "Jusqu’à",
+      "removeRule": "Retirer la règle",
+      "addRule": "Ajouter une règle",
+      "create": "Créer",
+      "save": "Enregistrer",
+      "count_one": "{{program}}, {{count}} morceau",
+      "count_other": "{{program}}, {{count}} morceaux",
+      "ops": {
+        "is": "est",
+        "isNot": "n’est pas",
+        "contains": "contient",
+        "notContains": "ne contient pas",
+        "startsWith": "commence par",
+        "has": "a",
+        "hasNot": "n’a pas",
+        "eq": "est",
+        "gt": "supérieur à",
+        "lt": "inférieur à",
+        "between": "entre",
+        "keyIs": "est",
+        "keyIn": "est l’une de"
+      }
     }
   },
   "engineIssue": {

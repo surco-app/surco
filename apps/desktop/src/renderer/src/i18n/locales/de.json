@@ -3306,6 +3306,39 @@
         "writeUnknown": "Die Änderung ließ sich weder speichern noch rückgängig machen, die Bibliothek kann sich also geändert haben. Stelle vor dem Öffnen von Serato die Crates aus der neuesten Kopie im Ordner serato-backups in den Surco-Daten wieder her",
         "badName": "Dieser Name ist für ein Crate nicht zulässig. Er darf nicht leer sein, nicht doppelt vorkommen und weder / noch %% enthalten"
       }
+    },
+    "smart": {
+      "title": "Intelligente Liste",
+      "name": "Name",
+      "match": "Erfüllt",
+      "matchLabel": "Wie die Regeln kombiniert werden",
+      "all": "alle",
+      "any": "eine",
+      "field": "Feld",
+      "op": "Regel",
+      "value": "Wert",
+      "valueTo": "Bis",
+      "removeRule": "Regel entfernen",
+      "addRule": "Regel hinzufügen",
+      "create": "Erstellen",
+      "save": "Speichern",
+      "count_one": "{{program}}, {{count}} Track",
+      "count_other": "{{program}}, {{count}} Tracks",
+      "ops": {
+        "is": "ist",
+        "isNot": "ist nicht",
+        "contains": "enthält",
+        "notContains": "enthält nicht",
+        "startsWith": "beginnt mit",
+        "has": "hat",
+        "hasNot": "hat nicht",
+        "eq": "ist",
+        "gt": "größer als",
+        "lt": "kleiner als",
+        "between": "zwischen",
+        "keyIs": "ist",
+        "keyIn": "ist eine von"
+      }
     }
   },
   "engineIssue": {

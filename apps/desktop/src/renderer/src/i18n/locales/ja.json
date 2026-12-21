@@ -3306,6 +3306,39 @@
         "writeUnknown": "変更を保存も取り消しもできなかったため、ライブラリが変更されている可能性があります。Serato を開く前に、Surco のデータ内の serato-backups フォルダーにある最新のコピーからクレートを復元してください",
         "badName": "この名前はクレートには使えません。空にすることも、重複させることも、/ や %% を含めることもできません"
       }
+    },
+    "smart": {
+      "title": "スマートリスト",
+      "name": "名前",
+      "match": "条件",
+      "matchLabel": "ルールの組み合わせ方",
+      "all": "すべて一致",
+      "any": "いずれか一致",
+      "field": "項目",
+      "op": "ルール",
+      "value": "値",
+      "valueTo": "まで",
+      "removeRule": "ルールを削除",
+      "addRule": "ルールを追加",
+      "create": "作成",
+      "save": "保存",
+      "count_one": "{{program}}、{{count}}曲",
+      "count_other": "{{program}}、{{count}}曲",
+      "ops": {
+        "is": "が次と一致する",
+        "isNot": "が次と一致しない",
+        "contains": "が次を含む",
+        "notContains": "が次を含まない",
+        "startsWith": "が次で始まる",
+        "has": "に次がある",
+        "hasNot": "に次がない",
+        "eq": "が次と等しい",
+        "gt": "が次より大きい",
+        "lt": "が次より小さい",
+        "between": "が次の範囲内",
+        "keyIs": "が次と一致する",
+        "keyIn": "が次のいずれか"
+      }
     }
   },
   "engineIssue": {

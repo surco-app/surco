@@ -1,0 +1,270 @@
+import { X } from 'lucide-react'
+import type React from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { DJ_PROGRAMS, type DjProgram } from '../../../shared/djProgram'
+import {
+  type SmartList,
+  type SmartListRules,
+  type SmartOp,
+  type SmartRule,
+  smartFieldClass,
+  smartFields,
+  smartOpsFor,
+} from '../../../shared/smartList'
+import type { CustomField } from '../../../shared/types'
+import { useDebouncedValue } from '../hooks/useDebouncedValue'
+import { useLatest } from '../hooks/useLatest'
+import { labeledFields } from '../lib/fields'
+import { DIALOG_BUTTON, DIALOG_CHROME, DIALOG_OK } from './ConfirmDialog'
+import { ModalShell } from './ModalShell'
+import { Select, type SelectOption } from './Select'
+import { LIBRARY_ICON } from './SourceIcons'
+
+export interface SmartListModalProps {
+  initial?: SmartList
+  counts: Partial<Record<DjProgram, number>>
+  visibleFields: string[]
+  customFields: readonly CustomField[]
+  onPreview(rules: SmartListRules): void
+  onSave(list: { name: string } & SmartListRules): void
+  onClose(): void
+}
+
+type Row = { id: number; rule: SmartRule }
+
+const PREVIEW_WAIT_MS = 300
+
+const FIELD = 'h-8 rounded-md border bg-[var(--color-field)] px-2.5 text-xs outline-none'
+const ROW_INPUT = `${FIELD} min-w-0 flex-1 border-[var(--color-line)] focus:border-[var(--color-accent)]`
+const LINK =
+  'press text-sm text-[var(--color-accent)] hover:text-[var(--color-accent-hover)] disabled:opacity-40'
+
+const filled = (text: string | undefined): boolean => (text ?? '').trim() !== ''
+
+// The same checks main runs before it saves or counts: an empty value, a "between" without its
+// second end, or no rule at all would be refused there.
+const complete = (rules: readonly SmartRule[]): boolean =>
+  rules.length > 0 &&
+  rules.every((r) => filled(r.value) && (r.op !== 'between' || filled(r.value2)))
+
+function withOp(rule: SmartRule, op: SmartOp): SmartRule {
+  const { value2, ...rest } = rule
+  return op === 'between' ? { ...rest, op, value2: value2 ?? '' } : { ...rest, op }
+}
+
+export function SmartListModal({
+  initial,
+  counts,
+  visibleFields,
+  customFields,
+  onPreview,
+  onSave,
+  onClose,
+}: SmartListModalProps): React.JSX.Element {
+  const { t: tr } = useTranslation()
+  const labels = useMemo(
+    () => new Map(labeledFields(customFields, tr).map((f) => [f.key, f.label])),
+    [customFields, tr],
+  )
+  // Only fields with a form label: the playlist fields also sit in visibleFields, and they are
+  // not tags a rule can read.
+  const offered = smartFields(visibleFields).filter((key) => labels.has(key))
+  const nextId = useRef(0)
+  const row = (rule: SmartRule): Row => {
+    nextId.current += 1
+    return { id: nextId.current, rule }
+  }
+  const blank = (): SmartRule => {
+    const field = offered[0] ?? 'title'
+    return { field, op: smartOpsFor(smartFieldClass(field))[0], value: '' }
+  }
+  const [name, setName] = useState(initial?.name ?? '')
+  const [match, setMatch] = useState<SmartListRules['match']>(initial?.match ?? 'all')
+  const [rows, setRows] = useState<Row[]>(() => (initial?.rules ?? [blank()]).map(row))
+
+  const rules = useMemo(() => rows.map((r) => r.rule), [rows])
+  const valid = filled(name) && complete(rules)
+
+  const asked = useMemo(() => ({ match, rules }), [match, rules])
+  const settled = useDebouncedValue(asked, PREVIEW_WAIT_MS)
+  const preview = useLatest(onPreview)
+  useEffect(() => {
+    if (complete(settled.rules)) preview.current(settled)
+  }, [settled, preview])
+
+  function change(id: number, next: (rule: SmartRule) => SmartRule): void {
+    setRows((all) => all.map((r) => (r.id === id ? { ...r, rule: next(r.rule) } : r)))
+  }
+
+  function setField(rule: SmartRule, field: string): SmartRule {
+    const ops = smartOpsFor(smartFieldClass(field))
+    return withOp({ ...rule, field }, ops.includes(rule.op) ? rule.op : ops[0])
+  }
+
+  function save(): void {
+    if (!valid) return
+    onSave({ name, match, rules })
+    onClose()
+  }
+
+  const shown = DJ_PROGRAMS.filter((p) => counts[p] !== undefined)
+
+  return (
+    <ModalShell
+      onClose={onClose}
+      backdropTestId="smart-backdrop"
+      dialogTestId="smart-modal"
+      label={tr('sources.smart.title')}
+      className={`flex w-[600px] flex-col gap-4 ${DIALOG_CHROME}`}
+      onSubmit={save}
+    >
+      <label className="flex flex-col gap-1.5">
+        <span className="text-xs text-fg-muted">{tr('sources.smart.name')}</span>
+        <input
+          data-testid="smart-name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          spellCheck={false}
+          className={`${FIELD} h-[34px] border-[var(--color-input-border)] text-sm focus:border-[var(--color-accent)]`}
+        />
+      </label>
+
+      <div className="flex items-center gap-2.5 text-sm">
+        <span className="text-fg-muted">{tr('sources.smart.match')}</span>
+        <div role="radiogroup" aria-label={tr('sources.smart.matchLabel')} className="flex gap-0.5">
+          {(['all', 'any'] as const).map((m) => (
+            // biome-ignore lint/a11y/useSemanticElements: a segmented control, which a native radio cannot be drawn as
+            <button
+              key={m}
+              type="button"
+              role="radio"
+              aria-checked={match === m}
+              data-testid={`smart-match-${m}`}
+              onClick={() => setMatch(m)}
+              className="press rounded-md px-2.5 py-1 text-fg-faint hover:text-fg aria-checked:bg-[var(--color-accent-soft)] aria-checked:text-fg"
+            >
+              {tr(`sources.smart.${m}`)}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="flex min-h-0 flex-col">
+        <div className="min-h-0 overflow-y-auto">
+          {rows.map(({ id, rule }, i) => {
+            const fieldOptions: SelectOption[] = offered.map((key) => ({
+              value: key,
+              label: labels.get(key) ?? key,
+            }))
+            // A field hidden from the form after the rule was made stays the rule's field,
+            // dimmed in its menu, so the list keeps matching what it matched.
+            if (!offered.includes(rule.field))
+              fieldOptions.push({
+                value: rule.field,
+                label: labels.get(rule.field) ?? rule.field,
+                disabled: true,
+              })
+            const opOptions = smartOpsFor(smartFieldClass(rule.field)).map((op) => ({
+              value: op,
+              label: tr(`sources.smart.ops.${op}`),
+            }))
+            return (
+              <div
+                key={id}
+                className="flex items-center gap-2 border-b border-[var(--color-line)] py-2"
+              >
+                <div className="w-[140px] shrink-0">
+                  <Select
+                    fullWidth
+                    value={rule.field}
+                    options={fieldOptions}
+                    onChange={(field) => change(id, (r) => setField(r, field))}
+                    label={tr('sources.smart.field')}
+                    testid={`smart-rule-${i}-field`}
+                  />
+                </div>
+                <div className="w-[110px] shrink-0">
+                  <Select
+                    fullWidth
+                    value={rule.op}
+                    options={opOptions}
+                    onChange={(op) => change(id, (r) => withOp(r, op as SmartOp))}
+                    label={tr('sources.smart.op')}
+                    testid={`smart-rule-${i}-op`}
+                  />
+                </div>
+                <input
+                  data-testid={`smart-rule-${i}-value`}
+                  aria-label={tr('sources.smart.value')}
+                  value={rule.value}
+                  onChange={(e) => change(id, (r) => ({ ...r, value: e.target.value }))}
+                  spellCheck={false}
+                  className={ROW_INPUT}
+                />
+                {rule.op === 'between' && (
+                  <input
+                    data-testid={`smart-rule-${i}-value2`}
+                    aria-label={tr('sources.smart.valueTo')}
+                    value={rule.value2 ?? ''}
+                    onChange={(e) => change(id, (r) => ({ ...r, value2: e.target.value }))}
+                    spellCheck={false}
+                    className={ROW_INPUT}
+                  />
+                )}
+                <button
+                  type="button"
+                  data-testid={`smart-rule-${i}-remove`}
+                  aria-label={tr('sources.smart.removeRule')}
+                  onClick={() => setRows((all) => all.filter((r) => r.id !== id))}
+                  className="press flex size-7 shrink-0 items-center justify-center rounded-md text-fg-faint hover:bg-[var(--color-hover)] hover:text-fg"
+                >
+                  <X aria-hidden="true" className="size-4" />
+                </button>
+              </div>
+            )
+          })}
+        </div>
+        <button
+          type="button"
+          data-testid="smart-add-rule"
+          onClick={() => setRows((all) => [...all, row(blank())])}
+          className={`${LINK} self-start pt-2.5`}
+        >
+          {tr('sources.smart.addRule')}
+        </button>
+      </div>
+
+      <div className="flex items-center gap-4 pt-1">
+        {shown.map((p) => {
+          const Icon = LIBRARY_ICON[p]
+          const count = counts[p] ?? 0
+          return (
+            <span
+              key={p}
+              role="img"
+              data-testid={`smart-count-${p}`}
+              aria-label={tr('sources.smart.count', { program: tr(`sources.${p}`), count })}
+              className="flex items-center gap-1.5 text-xs text-fg-muted tabular-nums"
+            >
+              <Icon size={14} />
+              {count}
+            </span>
+          )
+        })}
+        <span className="flex-1" />
+        <button type="button" data-testid="smart-cancel" onClick={onClose} className={LINK}>
+          {tr('common.cancel')}
+        </button>
+        <button
+          type="submit"
+          data-testid="smart-save"
+          disabled={!valid}
+          className={`${DIALOG_BUTTON} ${DIALOG_OK}`}
+        >
+          {tr(initial ? 'sources.smart.save' : 'sources.smart.create')}
+        </button>
+      </div>
+    </ModalShell>
+  )
+}
