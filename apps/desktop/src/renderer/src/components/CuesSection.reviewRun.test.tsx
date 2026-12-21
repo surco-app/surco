@@ -703,6 +703,35 @@ describe('the screen of a quick review', () => {
     expect(onStepTrack).not.toHaveBeenCalled()
   })
 
+  // ⌘S took the track off To review and the run went on offering Accept on it. Saved by hand,
+  // the track is answered: as untouched when only its cues were saved, as squared when its grid
+  // was, and either counts at the end and can be undone.
+  it('takes a save by hand of the cues alone as the track left untouched', async () => {
+    arrive(item('101', { kind: 'cueJump', ms: 48 }), { more: [item('102', { kind: 'split' })] })
+    await maximize()
+    key('m')
+    await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+    key('s', { metaKey: true })
+    await waitFor(() => expect(reviewRunNow()?.decided['101']).toBe('left'))
+    expect(window.api.cues.save).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes a save by hand of a grid moved as the track squared, with the way back', async () => {
+    arrive(item('101', { kind: 'cueJump', ms: 48 }), { more: [item('102', { kind: 'split' })] })
+    await maximize()
+    fireEvent.click(screen.getByTestId('cues-grid-bpm'))
+    const input = screen.getByTestId('cues-grid-bpm-input')
+    fireEvent.change(input, { target: { value: '121' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+    key('s', { metaKey: true })
+    await waitFor(() => expect(reviewRunNow()?.decided['101']).toBe('accepted'))
+    expect(reviewRunNow()?.history[0].before).toMatchObject({
+      contentId: '101',
+      grid: PROGRAM_GRID,
+    })
+  })
+
   it('stops what plays when it moves to the next track', async () => {
     const { show } = arrive(item('101', { kind: 'split' }, PROPOSAL), {
       more: [item('102', { kind: 'split' })],
