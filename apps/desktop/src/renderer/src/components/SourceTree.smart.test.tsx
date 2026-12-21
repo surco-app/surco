@@ -59,14 +59,15 @@ const openMenu = (id: string) =>
   fireEvent.contextMenu(screen.getByTestId(`source-node-${id}`), { clientX: 10, clientY: 10 })
 
 describe('SourceTree with Surco smart lists', () => {
-  // The DJ must tell at a glance which lists Surco keeps filled from rules (accent) from the
-  // program's own smart lists, which Surco only reads (grey).
-  it('marks Surco lists with the accent filter icon and native ones in grey', () => {
+  // Every icon in the tree is grey, as the DJ asked: a Surco list wears the same funnel as the
+  // program's own smart lists, and only its menu (Editar reglas…) tells it apart.
+  it('marks Surco lists and native ones with the same grey filter icon', () => {
     setup()
     const surco = within(screen.getByTestId('source-node-bm')).getByTestId(
       'source-node-surco-smart-icon',
     )
-    expect(surco).toHaveClass('text-[var(--color-accent)]')
+    expect(surco).toHaveClass('text-fg-faint')
+    expect(surco).not.toHaveClass('text-[var(--color-accent)]')
     expect(
       within(screen.getByTestId('source-node-bm')).queryByTestId('source-node-smart-icon'),
     ).toBeNull()

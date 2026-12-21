@@ -837,7 +837,7 @@ export const SourceTree = memo(function SourceTree({
                     role="img"
                     aria-label={tr('sources.smart.title')}
                     data-testid="source-node-surco-smart-icon"
-                    className="shrink-0 text-[var(--color-accent)]"
+                    className="shrink-0 text-fg-faint"
                   />
                 )}
                 {matching && (
