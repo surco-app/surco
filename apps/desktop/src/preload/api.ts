@@ -207,6 +207,12 @@ export interface Api {
   onNotAudioSkipped: (cb: (count: number) => void) => () => void
   takePendingFiles: () => Promise<string[]>
   onOpenFiles: (cb: (paths: string[]) => void) => () => void
+  // A shared cue flow as package text, from a .surcoflow file or a surcoapp:// link. Empty
+  // text means what arrived was not a flow.
+  takePendingCueFlows: () => Promise<string[]>
+  onCueFlow: (cb: (text: string) => void) => () => void
+  openCueFlowFile: (path: string) => Promise<void>
+  importCueFlow: () => Promise<void>
   onFoldersChanged: (cb: (root: string, files: string[]) => void) => () => void
   unwatchFolders: () => Promise<void>
   // The reopen-last-session pair: get returns the paths saved when the app last ran
@@ -458,6 +464,7 @@ export interface Api {
     { ok: true; settings: Settings } | { ok: false; error: string } | null
   >
   exportQualityReport: (dataUrl: string, baseName: string) => Promise<string | null>
+  exportCueFlow: (text: string, baseName: string) => Promise<string | null>
   exportStatsImage: (dataUrl: string) => Promise<string | null>
   prepareCoverDrag: (src: {
     coverUrl?: string

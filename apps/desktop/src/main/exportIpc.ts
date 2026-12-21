@@ -4,6 +4,7 @@ import { errorWithKey } from '../shared/errorKeys'
 import { buildSeratoCrate } from '../shared/serato'
 import type { Settings } from '../shared/types'
 import { activity } from './activity'
+import { CUE_FLOW_EXT, readCueFlowFile } from './cueFlowIncoming'
 import type { createMenuT } from './i18n'
 import { defaults, getSettings, replaceSettings, settingsForRenderer } from './settings'
 
@@ -29,6 +30,16 @@ export function applyImportedSettings(raw: unknown): Settings {
 }
 
 type MenuT = () => ReturnType<typeof createMenuT>
+
+// The base name comes from track metadata or a flow name, which can carry path separators.
+function safeBaseName(baseName: string): string {
+  return (
+    baseName
+      .replace(/[/\\:*?"<>|]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim() || 'Surco'
+  )
+}
 
 // The panels are the main process's own windows, out of the renderer's i18next reach, so
 // their titles resolve through the menu strings in the language Surco is set to.
@@ -98,21 +109,15 @@ export function collectionExporters(menuT: MenuT) {
   }
 }
 
-export function registerExportIpc(menuT: MenuT): void {
+export function registerExportIpc(menuT: MenuT, takeCueFlow: (text: string) => void): void {
   // Writes the shareable audio-quality report the renderer composed (a PNG data URL):
   // the spectrogram with its verdict, ready to drop in a forum thread. Returns the saved
   // path, or null when cancelled — same shape as the other exports.
   ipcMain.handle('dialog:exportQualityReport', async (_e, dataUrl: string, baseName: string) => {
     const base64 = dataUrl.replace(/^data:image\/png;base64,/, '')
-    // The base name comes from track metadata, which can carry path separators.
-    const safe =
-      baseName
-        .replace(/[/\\:*?"<>|]/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim() || 'Surco'
     const { canceled, filePath } = await dialog.showSaveDialog({
       title: menuT()('dialogSaveQualityReport'),
-      defaultPath: `${safe}.png`,
+      defaultPath: `${safeBaseName(baseName)}.png`,
       filters: [{ name: 'PNG', extensions: ['png'] }],
     })
     if (canceled || !filePath) return null
@@ -147,6 +152,29 @@ export function registerExportIpc(menuT: MenuT): void {
       detail: filePath,
     })
     return filePath
+  })
+
+  ipcMain.handle('dialog:exportCueFlow', async (_e, text: string, baseName: string) => {
+    const { canceled, filePath } = await dialog.showSaveDialog({
+      title: menuT()('dialogExportCueFlow'),
+      defaultPath: `${safeBaseName(baseName)}${CUE_FLOW_EXT}`,
+      filters: [{ name: menuT()('cueFlowFileType'), extensions: [CUE_FLOW_EXT.slice(1)] }],
+    })
+    if (canceled || !filePath) return null
+    await writeFile(filePath, text, 'utf8')
+    return filePath
+  })
+
+  // A file Surco cannot read still goes on as empty text, so the user hears it is not a
+  // flow rather than the dialog closing on nothing.
+  ipcMain.handle('dialog:importCueFlow', async () => {
+    const { canceled, filePaths } = await dialog.showOpenDialog({
+      title: menuT()('dialogImportCueFlow'),
+      filters: [{ name: menuT()('cueFlowFileType'), extensions: [CUE_FLOW_EXT.slice(1)] }],
+      properties: ['openFile'],
+    })
+    if (canceled || filePaths.length === 0) return
+    takeCueFlow((await readCueFlowFile(filePaths[0])) ?? '')
   })
 
   ipcMain.handle('dialog:exportSettings', async () => {

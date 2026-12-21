@@ -1,0 +1,61 @@
+import { readFile, stat } from 'node:fs/promises'
+import { extname } from 'node:path'
+import { packOfLink } from '../shared/cueFlowPackage'
+
+export const CUE_FLOW_EXT = '.surcoflow'
+// A flow is a few KB of JSON; the cap keeps a renamed or hostile file from being read
+// whole into memory and pushed across IPC.
+export const CUE_FLOW_MAX_BYTES = 256 * 1024
+
+const APP_SCHEME = 'surcoapp://'
+
+export interface CueFlowRouteDeps {
+  window: () => { loading: boolean } | null
+  ready: () => boolean
+  createWindow: () => void
+  send: (text: string) => void
+  pending: string[]
+}
+
+const isCueFlowPath = (path: string): boolean => extname(path).toLowerCase() === CUE_FLOW_EXT
+
+// Windows hands a double-clicked .surcoflow and a clicked surcoapp:// link over as argv,
+// laid out like the audio files filesFromArgv takes. surco:// is the internal media
+// scheme and is never accepted from outside.
+export function cueFlowArgs(
+  argv: string[],
+  exists: (path: string) => boolean,
+): { files: string[]; links: string[] } {
+  const args = argv.slice(1).filter((arg) => !arg.startsWith('-'))
+  return {
+    files: args.filter((arg) => isCueFlowPath(arg) && exists(arg)),
+    links: args.filter((arg) => arg.toLowerCase().startsWith(APP_SCHEME)),
+  }
+}
+
+// packOfLink takes only the surcoapp://flow/ host from a scheme URL. Anything else still
+// goes on as empty text so the renderer tells the user it is not a flow instead of the
+// click doing nothing.
+export function textOfAppLink(link: string): string {
+  return packOfLink(link) ?? ''
+}
+
+export function routeCueFlow(text: string, deps: CueFlowRouteDeps): void {
+  const win = deps.window()
+  if (win && !win.loading) {
+    deps.send(text)
+    return
+  }
+  deps.pending.push(text)
+  if (!win && deps.ready()) deps.createWindow()
+}
+
+export async function readCueFlowFile(path: string): Promise<string | null> {
+  if (!isCueFlowPath(path)) return null
+  try {
+    if ((await stat(path)).size > CUE_FLOW_MAX_BYTES) return null
+    return await readFile(path, 'utf8')
+  } catch {
+    return null
+  }
+}

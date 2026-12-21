@@ -109,5 +109,8 @@
   "dialogStatsFileName": "Surcoの統計.png",
   "dialogExportM3u": "M3U8 にエクスポート",
   "dialogExportSettings": "設定をエクスポート",
-  "dialogImportSettings": "設定をインポート"
+  "dialogImportSettings": "設定をインポート",
+  "dialogExportCueFlow": "フローをエクスポート",
+  "dialogImportCueFlow": "フローをインポート",
+  "cueFlowFileType": "Surco フロー"
 }

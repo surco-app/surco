@@ -123,6 +123,9 @@ interface MenuStrings {
   dialogExportM3u: string
   dialogExportSettings: string
   dialogImportSettings: string
+  dialogExportCueFlow: string
+  dialogImportCueFlow: string
+  cueFlowFileType: string
 }
 
 const strings: Record<MenuLang, MenuStrings> = {
@@ -259,6 +262,9 @@ const strings: Record<MenuLang, MenuStrings> = {
     dialogExportM3u: 'Exporta a M3U8',
     dialogExportSettings: 'Exporta la configuración',
     dialogImportSettings: 'Importa la configuración',
+    dialogExportCueFlow: 'Exporta el flujo',
+    dialogImportCueFlow: 'Importa un flujo',
+    cueFlowFileType: 'Flujo de Surco',
   },
   en: {
     settings: 'Settings…',
@@ -390,6 +396,9 @@ const strings: Record<MenuLang, MenuStrings> = {
     dialogExportM3u: 'Export to M3U8',
     dialogExportSettings: 'Export the settings',
     dialogImportSettings: 'Import the settings',
+    dialogExportCueFlow: 'Export the flow',
+    dialogImportCueFlow: 'Import a flow',
+    cueFlowFileType: 'Surco flow',
   },
   de: {
     settings: 'Einstellungen…',
@@ -523,6 +532,9 @@ const strings: Record<MenuLang, MenuStrings> = {
     dialogExportM3u: 'Als M3U8 exportieren',
     dialogExportSettings: 'Einstellungen exportieren',
     dialogImportSettings: 'Einstellungen importieren',
+    dialogExportCueFlow: 'Ablauf exportieren',
+    dialogImportCueFlow: 'Ablauf importieren',
+    cueFlowFileType: 'Surco-Ablauf',
   },
   fr: {
     settings: 'Réglages…',
@@ -657,6 +669,9 @@ const strings: Record<MenuLang, MenuStrings> = {
     dialogExportM3u: 'Exporter en M3U8',
     dialogExportSettings: 'Exporter la configuration',
     dialogImportSettings: 'Importer la configuration',
+    dialogExportCueFlow: 'Exporter le flux',
+    dialogImportCueFlow: 'Importer un flux',
+    cueFlowFileType: 'Flux Surco',
   },
   'pt-BR': {
     settings: 'Ajustes…',
@@ -788,6 +803,9 @@ const strings: Record<MenuLang, MenuStrings> = {
     dialogExportM3u: 'Exportar para M3U8',
     dialogExportSettings: 'Exportar a configuração',
     dialogImportSettings: 'Importar a configuração',
+    dialogExportCueFlow: 'Exportar o fluxo',
+    dialogImportCueFlow: 'Importar um fluxo',
+    cueFlowFileType: 'Fluxo do Surco',
   },
 }
 

@@ -21,7 +21,7 @@ import {
   writeFile,
 } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, extname, join } from 'node:path'
 import {
   app,
   autoUpdater,
@@ -149,6 +149,13 @@ import {
   wireUnresponsive,
 } from './crashGuards'
 import { createCrashState } from './crashState'
+import {
+  CUE_FLOW_EXT,
+  cueFlowArgs,
+  readCueFlowFile,
+  routeCueFlow,
+  textOfAppLink,
+} from './cueFlowIncoming'
 import { registerCuesIpc } from './cuesIpc'
 import { createCueTaste } from './cueTaste'
 import { registerCueTasteIpc } from './cueTasteIpc'
@@ -1509,15 +1516,43 @@ function openFile(path: string): void {
     pending: pendingFiles,
   })
 }
+// A shared cue flow takes the same cold-launch path as an opened audio file: buffered
+// until the renderer drains cueFlow:pending on mount, pushed on cue-flow once it is up.
+const pendingCueFlows: string[] = []
+function takeCueFlow(text: string): void {
+  const win = BrowserWindow.getAllWindows()[0]
+  routeCueFlow(text, {
+    window: () => (win ? { loading: win.webContents.isLoading() } : null),
+    ready: () => app.isReady(),
+    createWindow,
+    send: (flow) => win?.webContents.send('cue-flow', flow),
+    pending: pendingCueFlows,
+  })
+}
+async function openCueFlowFile(path: string): Promise<void> {
+  takeCueFlow((await readCueFlowFile(path)) ?? '')
+}
 app.on('open-file', (event, path) => {
   event.preventDefault()
-  openFile(path)
+  if (extname(path).toLowerCase() === CUE_FLOW_EXT) void openCueFlowFile(path)
+  else openFile(path)
 })
-// Windows has no open-file: "Open with Surco" arrives as argv, on a cold launch here and
-// to the running instance through second-instance above.
+// A clicked surcoapp:// link on macOS. On a cold launch it fires before app ready, which
+// is why it is registered here at module load next to open-file.
+app.on('open-url', (event, url) => {
+  event.preventDefault()
+  takeCueFlow(textOfAppLink(url))
+})
+if (app.isPackaged) app.setAsDefaultProtocolClient('surcoapp')
+// Windows has no open-file or open-url: "Open with Surco" and a clicked surcoapp:// link
+// arrive as argv, on a cold launch here and to the running instance through
+// second-instance above.
 function openFilesFromArgv(argv: string[]): void {
   if (process.platform !== 'win32') return
   for (const path of filesFromArgv(argv, existsSync)) openFile(path)
+  const { files, links } = cueFlowArgs(argv, existsSync)
+  for (const path of files) void openCueFlowFile(path)
+  for (const link of links) takeCueFlow(textOfAppLink(link))
 }
 openFilesFromArgv(process.argv)
 
@@ -2136,6 +2171,8 @@ function registerIpc(): void {
   // Drains the cold-launch open-file buffer; the renderer calls this once on mount so
   // files chosen via "Open With Surco" before it existed land in the list.
   ipcMain.handle('files:pending', () => pendingFiles.splice(0))
+  ipcMain.handle('cueFlow:pending', () => pendingCueFlows.splice(0))
+  ipcMain.handle('cueFlow:openFile', (_e, path: string) => openCueFlowFile(path))
 
   ipcMain.handle('dialog:pickOutputDir', async () => {
     const { canceled, filePaths } = await dialog.showOpenDialog({
@@ -2190,7 +2227,7 @@ function registerIpc(): void {
     findRekordboxCollection({ configured: getSettings().rekordboxDbPath }),
   )
 
-  registerExportIpc(() => createMenuT(menuLocale()))
+  registerExportIpc(() => createMenuT(menuLocale()), takeCueFlow)
 
   // The Engine-library counterpart of applemusic:library: the title/artist/duration
   // snapshot the renderer matches the crate against when Engine DJ is the destination.
