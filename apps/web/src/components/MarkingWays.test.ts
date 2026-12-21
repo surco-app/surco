@@ -58,6 +58,15 @@ describe.each(LANGUAGES)('marking ways page in %s', (lng) => {
 })
 
 describe('marking ways copy', () => {
+  // The closing line tells a DJ which menu entry to press, so it has to read as Surco's own.
+  it.each(LANGUAGES)('names the Copy link entry as Surco says it in %s', async (lng) => {
+    const words = await loadCueFlowWords(lng)
+    const doc = await render(lng)
+    expect(doc.querySelector('[data-testid="marking-ways-closing"]')?.textContent).toContain(
+      words('settings.cueFlows.copyLink'),
+    )
+  })
+
   it('speaks Spanish as the brief words it', async () => {
     const doc = await render('es')
     expect(doc.querySelector('h1')?.textContent).toBe('Maneras de marcar')

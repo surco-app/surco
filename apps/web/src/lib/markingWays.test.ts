@@ -1,4 +1,9 @@
-import { cueFlowAppLink, cueFlowWebLink, unpackCueFlow } from '@surco/shared/cueFlowPackage'
+import {
+  cueFlowAppLink,
+  cueFlowWebLink,
+  packCueFlow,
+  unpackCueFlow,
+} from '@surco/shared/cueFlowPackage'
 import { BUNDLED_FLOWS, sameFlowRules } from '@surco/shared/cueFlows'
 import { describe, expect, it } from 'vitest'
 import { LANGUAGES } from '../i18n'
@@ -43,7 +48,6 @@ describe.each(LANGUAGES)('marking ways in %s', (lng) => {
 describe('a pack added from a shared link', () => {
   it('is listed under the name it was shared with', async () => {
     const words = await loadCueFlowWords('es')
-    const { packCueFlow } = await import('@surco/shared/cueFlowPackage')
     const pack = packCueFlow(BUNDLED_FLOWS[0], 'De un colega')
     const [row] = markingWayRows([{ pack }], words)
     expect(row.name).toBe('De un colega')
