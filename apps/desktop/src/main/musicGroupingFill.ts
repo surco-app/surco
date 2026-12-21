@@ -94,7 +94,18 @@ const LOCATE_EVERY = 25
 // time, each step only once the DJ is idle. A track is settled once for the grouping Music
 // holds: its file written, found with a grouping of its own, or with no place for one. It is
 // looked at again only when Music's grouping for it changes.
-export function createGroupingFill(deps: GroupingFillDeps): { round: () => Promise<string[]> } {
+export interface GroupingFill {
+  round: () => Promise<string[]>
+  // A write is landing now.
+  pending: () => boolean
+  // No other write starts; resolves once the one landing now, if any, is done.
+  stop: () => Promise<void>
+}
+
+export function createGroupingFill(deps: GroupingFillDeps): GroupingFill {
+  let stopped = false
+  let landing: Promise<unknown> | null = null
+  const live = (): boolean => !stopped && deps.enabled()
   const settled = new Map<string, string>()
   const failures = new Map<string, number>()
   // Tracks that resolved to no file (streamed, or lost by Music), by the modified date they
@@ -105,7 +116,7 @@ export function createGroupingFill(deps: GroupingFillDeps): { round: () => Promi
   }
 
   const round = async (): Promise<string[]> => {
-    if (!deps.enabled() || !(await deps.musicRunning())) return []
+    if (!live() || !(await deps.musicRunning())) return []
     const rows = (await deps.readMusic()).filter(
       (row) =>
         row.grouping.trim() &&
@@ -118,7 +129,7 @@ export function createGroupingFill(deps: GroupingFillDeps): { round: () => Promi
     for (let at = 0; at < rows.length; at += LOCATE_EVERY) {
       const some = rows.slice(at, at + LOCATE_EVERY)
       await deps.idle()
-      if (!deps.enabled()) return []
+      if (!live()) return []
       const paths = await deps.locate(some)
       for (const row of some) {
         const path = paths.get(row.persistentId)
@@ -141,7 +152,7 @@ export function createGroupingFill(deps: GroupingFillDeps): { round: () => Promi
       const volume = volumeOf(row.path)
       if (fileGrouping.has(key) || (volume && gone.has(volume))) continue
       await deps.idle()
-      if (!deps.enabled()) return []
+      if (!live()) return []
       if (deps.busy(row.path)) continue
       const own = await deps.readGrouping(row.path).catch(() => null)
       // A whole share that went away waits for the next round without counting against its
@@ -166,7 +177,7 @@ export function createGroupingFill(deps: GroupingFillDeps): { round: () => Promi
     for (const { path, grouping } of groupingWrites(located, fileGrouping)) {
       const key = nfc(path)
       await deps.idle()
-      if (!deps.enabled()) break
+      if (!live()) break
       if (deps.busy(path)) continue
       try {
         const owner = atFile.get(key)?.[0]?.persistentId
@@ -175,7 +186,11 @@ export function createGroupingFill(deps: GroupingFillDeps): { round: () => Promi
           settle(key)
           continue
         }
-        const outcome = await deps.write(path, grouping)
+        const write = deps.write(path, grouping)
+        landing = write
+        const outcome = await write.finally(() => {
+          landing = null
+        })
         if (outcome === 'busy') continue
         if (outcome === 'written') {
           written.push(path)
@@ -190,5 +205,12 @@ export function createGroupingFill(deps: GroupingFillDeps): { round: () => Promi
     tell()
     return written
   }
-  return { round }
+  return {
+    round,
+    pending: () => landing !== null,
+    stop: async () => {
+      stopped = true
+      await landing?.catch(() => undefined)
+    },
+  }
 }

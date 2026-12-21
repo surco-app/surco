@@ -648,6 +648,9 @@ let embeddingsPending: () => boolean = () => false
 // Comment writes to the audio files run from the cues IPC, registered inside whenReady.
 let commentsWriting: () => boolean = () => false
 let stopComments: () => Promise<void> = async () => {}
+// The grouping fill from Music, built inside whenReady; the quit waits for a write landing.
+let groupingFillPending: () => boolean = () => false
+let stopGroupingFill: () => Promise<void> = async () => {}
 let updateQuitting = false
 const broadcast = (channel: string, payload: unknown): void => {
   for (const win of BrowserWindow.getAllWindows())
@@ -2523,7 +2526,16 @@ function registerIpc(): void {
       followLibrarySize,
     }),
   )
-  scheduleGroupingFill(groupingFill.round, GROUPING_FILL_FIRST_MS, GROUPING_FILL_EVERY_MS)
+  const stopFillRounds = scheduleGroupingFill(
+    groupingFill.round,
+    GROUPING_FILL_FIRST_MS,
+    GROUPING_FILL_EVERY_MS,
+  )
+  groupingFillPending = groupingFill.pending
+  stopGroupingFill = () => {
+    stopFillRounds()
+    return groupingFill.stop()
+  }
   registerCueTasteIpc({
     taste: cueTaste,
     marked: markedRekordboxTracks,
@@ -3813,6 +3825,18 @@ app.on(
   holdQuitUntilFlushed({
     pending: () => commentsWriting(),
     flush: () => stopComments(),
+    quit: quitAgain,
+    limitMs: 60_000,
+  }),
+)
+
+// The same for a grouping filled from Music: only the write landing is waited for, and no
+// other starts.
+app.on(
+  'will-quit',
+  holdQuitUntilFlushed({
+    pending: () => groupingFillPending(),
+    flush: () => stopGroupingFill(),
     quit: quitAgain,
     limitMs: 60_000,
   }),

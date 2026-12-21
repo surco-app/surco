@@ -340,3 +340,39 @@ describe('a round of the fill', () => {
     expect(deps.stillAt).toHaveBeenCalledWith('/m/a.wav', '/m/a.wav')
   })
 })
+
+// Quitting between a write's rename and carrying the analyses over would analyse the track
+// again next launch: the quit waits for the write in progress, and starts no other.
+describe('stopping the fill for a quit', () => {
+  it('tells a write in progress and waits for it, then writes no more', async () => {
+    let finish = (): void => {}
+    const write = vi.fn(
+      () =>
+        new Promise<'written'>((resolve) => {
+          finish = () => resolve('written')
+        }),
+    )
+    const { fill } = harness({
+      readMusic: async () => [track('/m/a.wav'), track('/m/b.wav')],
+      readGrouping: async () => '',
+      write,
+    })
+    const round = fill.round()
+    await vi.waitFor(() => expect(write).toHaveBeenCalledTimes(1))
+    expect(fill.pending()).toBe(true)
+
+    let stopped = false
+    const stop = fill.stop().then(() => {
+      stopped = true
+    })
+    await Promise.resolve()
+    expect(stopped).toBe(false)
+    finish()
+    await stop
+    await round
+
+    expect(fill.pending()).toBe(false)
+    expect(write).toHaveBeenCalledTimes(1)
+    expect(await fill.round()).toEqual([])
+  })
+})
