@@ -319,6 +319,64 @@ describe('createSmartSync', () => {
     }
   })
 
+  it('reads again only the files whose tags were saved, not every track of every collection', async () => {
+    const { deps } = await setup()
+    const refreshed: string[][] = []
+    const sync = createSmartSync({
+      ...deps,
+      index: { ...fakeIndex(), refresh: async (paths) => void refreshed.push(paths) },
+    })
+    await sync.run(undefined, ['/m/house.mp3'])
+    expect(refreshed).toEqual([['/m/house.mp3']])
+    await sync.run()
+    expect(refreshed.slice(1)).toEqual([
+      ['/m/house.mp3', '/m/techno.mp3'],
+      ['/m/house.mp3', '/m/techno.mp3'],
+    ])
+  })
+
+  it('makes a follow-up pass full when any call during a pass asks for a full one', async () => {
+    const { deps } = await setup(['rekordbox'])
+    const refreshed: string[][] = []
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const sync = createSmartSync({
+      ...deps,
+      index: {
+        ...fakeIndex(),
+        refresh: async (paths) => {
+          refreshed.push(paths)
+          await gate
+        },
+      },
+    })
+    const first = sync.run(undefined, ['/a.mp3'])
+    const second = sync.run(undefined, ['/b.mp3'])
+    const third = sync.run()
+    release()
+    await Promise.all([first, second, third])
+    expect(refreshed).toEqual([['/a.mp3'], ['/m/house.mp3', '/m/techno.mp3']])
+  })
+
+  it('removes a list while a full pass still reads the tags, so the delete does not wait for it', async () => {
+    const { fakes, list, deps } = await setup(['rekordbox'])
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const sync = createSmartSync({
+      ...deps,
+      index: { ...fakeIndex(), refresh: () => gate },
+    })
+    const running = sync.run()
+    await sync.remove({ ...list, links: { rekordbox: { playlistId: 'r9' } } })
+    expect(fakes.rekordbox.saves).toEqual([{ kind: 'delete', playlistId: 'r9' }])
+    release()
+    await running
+  })
+
   it('widens the follow-up pass to every list when any queued call asks for all', async () => {
     const { fakes, store, sync } = await setup(['rekordbox'])
     store.save({ id: 'techno', name: 'Techno', match: 'all', rules: [] })

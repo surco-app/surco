@@ -35,7 +35,9 @@ export interface SmartSyncDeps {
 }
 
 export interface SmartSync {
-  run(only?: string[]): Promise<void>
+  // paths: the files whose tags changed, the only ones read again; without it every track of
+  // every collection is checked against the disk.
+  run(only?: string[], paths?: string[]): Promise<void>
   followEdit(program: DjProgram, edit: RekordboxPlaylistEdit, result: RekordboxEditResult): void
   remove(list: SmartList): Promise<void>
   previewCounts(rules: SmartListRules): Promise<Partial<Record<DjProgram, number>>>
@@ -158,11 +160,11 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
 
   // An unplugged drive or a missing database reads as an empty library, every playlist of the
   // lists seemingly deleted by the DJ.
-  const viewOf = async (program: DjProgram): Promise<ProgramView | null> => {
+  const viewOf = async (program: DjProgram, sweep: boolean): Promise<ProgramView | null> => {
     if (!(await table[program].read.available())) return null
     const collection = await collectionOf(program)
     if (collection === null) return null
-    await index.refresh(collection)
+    if (sweep) await index.refresh(collection)
     return { collection, tree: await table[program].read.tree() }
   }
 
@@ -366,37 +368,55 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     }
   }
 
-  const pass = async (only: Set<string> | null): Promise<void> => {
+  // Writes of a pass and removals take turns: a pass writing while a list is removed could
+  // recreate or refill its playlist after the delete, an orphan the user cannot manage from
+  // Surco. Reading the tags, which on a network drive can take minutes, holds up no removal.
+  let writing: Promise<void> = Promise.resolve()
+  const exclusive = (task: () => Promise<void>): Promise<void> => {
+    const done = writing.then(task)
+    writing = done.catch(() => {})
+    return done
+  }
+
+  const pass = async (only: Set<string> | null, paths: Set<string> | null): Promise<void> => {
     const programs = editable()
+    if (paths) await index.refresh([...paths])
     const views = new Map<DjProgram, ProgramView>()
     for (const program of programs) {
       try {
-        const view = await viewOf(program)
+        const view = await viewOf(program, paths === null)
         if (view) views.set(program, view)
       } catch (error) {
         console.warn(`smart lists: ${program} unreadable`, error)
       }
     }
     const state = { wrote: false }
-    for (const [program, view] of views) {
-      await sweepBuried(program, view.tree)
-      for (const list of store.all()) {
-        if (only && !only.has(list.id)) continue
-        try {
-          await syncList(program, list, view, views, state)
-        } catch (error) {
-          console.warn(`smart list ${list.id}: ${program} sync failed`, error)
+    await exclusive(async () => {
+      for (const [program, view] of views) {
+        await sweepBuried(program, view.tree)
+        for (const list of store.all()) {
+          if (only && !only.has(list.id)) continue
+          try {
+            await syncList(program, list, view, views, state)
+          } catch (error) {
+            console.warn(`smart list ${list.id}: ${program} sync failed`, error)
+          }
         }
       }
-    }
+    })
     if (state.wrote) deps.changed()
   }
 
   let tail: Promise<void> | null = null
-  let pending: { only: Set<string> | null; done: Promise<void> } | null = null
+  let pending: {
+    only: Set<string> | null
+    paths: Set<string> | null
+    done: Promise<void>
+  } | null = null
 
-  // Runs and removals share one chain: a run writing while a list is removed could recreate
-  // or refill its playlist after the delete, an orphan the user cannot manage from Surco.
+  const union = (a: Set<string> | null, b: Set<string> | null): Set<string> | null =>
+    a && b ? new Set([...a, ...b]) : null
+
   const enqueue = (task: () => Promise<void>): Promise<void> => {
     const done = (tail ? tail.then(task) : task())
       .catch((error) => console.warn('smart lists: sync failed', error))
@@ -431,21 +451,22 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     }
   }
 
-  const run = (only?: string[]): Promise<void> => {
+  const run = (only?: string[], paths?: string[]): Promise<void> => {
     const wanted = only ? new Set(only) : null
+    const changedPaths = paths ? new Set(paths) : null
     if (pending) {
-      const queued = pending.only
-      pending.only = queued && wanted ? new Set([...queued, ...wanted]) : null
+      pending.only = union(pending.only, wanted)
+      pending.paths = union(pending.paths, changedPaths)
       return pending.done
     }
-    if (!tail) return enqueue(() => pass(wanted))
+    if (!tail) return enqueue(() => pass(wanted, changedPaths))
     // Calls during a pass share a single follow-up pass, which still reads the programs
     // afresh after whatever the running pass wrote.
-    const next = { only: wanted, done: Promise.resolve() }
+    const next = { only: wanted, paths: changedPaths, done: Promise.resolve() }
     pending = next
     next.done = enqueue(() => {
       pending = null
-      return pass(next.only)
+      return pass(next.only, next.paths)
     })
     return next.done
   }
@@ -467,7 +488,10 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
       if (result.applied) void run([list.id])
     },
 
-    remove: (list) => enqueue(() => removeNow(list)),
+    remove: (list) =>
+      exclusive(() => removeNow(list)).catch((error) =>
+        console.warn('smart lists: remove failed', error),
+      ),
 
     async previewCounts(rules) {
       const counts: Partial<Record<DjProgram, number>> = {}

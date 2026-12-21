@@ -674,8 +674,8 @@ const tagIndex = createTagIndex(join(app.getPath('userData'), 'tag-index.json'),
 })
 // Built with the DJ table inside registerIpc; the queue watches below fire only after that.
 let smartSync: SmartSync | null = null
-const syncSmartLists = (only?: string[]): void => {
-  smartSync?.run(only).catch((err) => log.warn(`smart lists did not sync: ${String(err)}`))
+const syncSmartLists = (only?: string[], paths?: string[]): void => {
+  smartSync?.run(only, paths).catch((err) => log.warn(`smart lists did not sync: ${String(err)}`))
 }
 // onClosed fires just before the watch may apply the program's queue. Waiting for the queue to
 // settle usually lets this run read a queued create's playlist; when the apply starts later,
@@ -2716,7 +2716,12 @@ function registerIpc(): void {
         state: traktorCueQueue.state,
         applyQuietly: () => applyTraktorCueQueueQuietly(),
       },
-    ).finally(() => syncSmartLists()),
+    ).finally(() =>
+      syncSmartLists(
+        undefined,
+        updates.map((update) => update.path),
+      ),
+    ),
   )
 
   // Read only, for the duplicate detail: what each enabled library holds for each copy.
