@@ -15,6 +15,13 @@ import {
   exampleBar,
 } from '../../../../shared/cueExampleTrack'
 import {
+  cueFlowWebLink,
+  packCueFlow,
+  packOfLink,
+  type SharedFlow,
+  unpackCueFlow,
+} from '../../../../shared/cueFlowPackage'
+import {
   BUNDLED_FLOWS,
   CALLS_ONLY,
   type CueFlow,
@@ -31,6 +38,7 @@ import { traktorContentId } from '../../../../shared/traktorContent'
 import type { SourcePlaylistEntry, TrackCues } from '../../../../shared/types'
 import i18n from '../../i18n'
 import { flowFromTrack } from '../../lib/cueExample'
+import { flowName } from '../../lib/cueFlowName'
 import { createQueryClient } from '../../lib/queryClient'
 import type { SyncedDraft } from '../../lib/settingsDraft'
 import { djReads, installApi, type ProgramReads } from '../../test/api'
@@ -95,6 +103,8 @@ function Harness({
   track,
   inWindow,
   hidden = [],
+  incoming,
+  onPatch,
 }: {
   active?: string
   collection?: string
@@ -103,6 +113,8 @@ function Harness({
   track?: { contentId: string; label: string }
   inWindow?: DjProgram
   hidden?: DjProgram[]
+  incoming?: SharedFlow
+  onPatch?: (key: string, value: unknown) => void
 }) {
   const [draft, setDraft] = useState({
     cueFlows: flows,
@@ -130,10 +142,14 @@ function Harness({
     <QueryClientProvider client={client}>
       <CuesTab
         synced={draft as unknown as SyncedDraft}
-        patch={(key, value) => setDraft((d) => ({ ...d, [key]: value }))}
+        patch={(key, value) => {
+          onPatch?.(key, value)
+          setDraft((d) => ({ ...d, [key]: value }))
+        }}
         rekordboxCollection={collection}
         cueTrack={track}
         cueProgram={inWindow}
+        incoming={incoming}
       />
     </QueryClientProvider>
   )
@@ -187,6 +203,14 @@ const previewGlue = async () => {
 const openPicker = () => fireEvent.click(screen.getByTestId('cue-flow-picker'))
 const openAdd = () => fireEvent.click(screen.getByTestId('cue-flow-add'))
 const openMore = () => fireEvent.click(screen.getByTestId('cue-flow-more'))
+const newFlow = () => {
+  openAdd()
+  fireEvent.click(screen.getByTestId('cue-flow-add-new'))
+}
+const addItems = () =>
+  within(screen.getByRole('menu'))
+    .getAllByRole('menuitem')
+    .map((i) => i.dataset.testid)
 const pick = (id: string) => {
   openPicker()
   fireEvent.click(screen.getByTestId(`cue-flow-${id}`))
@@ -1012,7 +1036,7 @@ describe('CuesTab', () => {
 
   it('creates a flow straight into naming it, the way a new folder opens in Finder, and makes it the one in use', () => {
     render(<Harness />)
-    openAdd()
+    newFlow()
     expect(screen.getByTestId('cue-flow-name')).toHaveFocus()
     fireEvent.change(screen.getByTestId('cue-flow-name'), { target: { value: 'Mis 64' } })
     fireEvent.keyDown(screen.getByTestId('cue-flow-name'), { key: 'Enter' })
@@ -1032,7 +1056,7 @@ describe('CuesTab', () => {
     expect(last?.cueFlows.find((f) => f.id === 'mine')?.name).toBe('Mi set')
     expect(screen.getByTestId('cue-flow-name')).toHaveValue('Mi set')
     fireEvent.blur(screen.getByTestId('cue-flow-name'))
-    openAdd()
+    newFlow()
     fireEvent.change(screen.getByTestId('cue-flow-name'), { target: { value: 'Otro' } })
     expect(screen.getByTestId('cue-flow-name')).toHaveValue('Otro')
     expect(last?.cueFlows.at(-1)?.name).toBe('Otro')
@@ -1225,7 +1249,7 @@ describe('CuesTab', () => {
     expect(card).toHaveTextContent('Cues fuera de la rejilla')
   })
 
-  it('keeps the invitation to teach Surco at the end of the tab while nothing was learned, since the flow is what the tab is for, and + only makes a new flow', async () => {
+  it('keeps the invitation to teach Surco at the end of the tab while nothing was learned, since the flow is what the tab is for, and + only makes a new flow or imports one', async () => {
     installApi()
     render(<Harness collection="/rb/master.db" />)
     const card = await screen.findByTestId('cue-profile')
@@ -1236,8 +1260,7 @@ describe('CuesTab', () => {
     ).toBeTruthy()
     expect(within(card).getByRole('heading')).toHaveTextContent('Surco will learn how you mark')
     openAdd()
-    expect(screen.queryByRole('menu')).toBeNull()
-    expect(screen.getByTestId('cue-flow-name')).toHaveFocus()
+    expect(addItems()).toEqual(['cue-flow-add-new', 'cue-flow-import'])
   })
 
   it('keeps what Surco learned in the same place at the end of the tab once it learned, under its own section title', async () => {
@@ -1467,12 +1490,16 @@ describe('CuesTab', () => {
     expect(screen.queryByTestId('cue-profile-use-flow')).toBeNull()
     openAdd()
     const items = within(screen.getByRole('menu')).getAllByRole('menuitem')
-    expect(items.map((i) => i.dataset.testid)).toEqual(['cue-flow-add-new', 'cue-flow-add-learned'])
+    expect(items.map((i) => i.dataset.testid)).toEqual([
+      'cue-flow-add-new',
+      'cue-flow-add-learned',
+      'cue-flow-import',
+    ])
     fireEvent.click(screen.getByTestId('cue-flow-add-new'))
     expect(screen.getByTestId('cue-flow-name')).toHaveFocus()
   })
 
-  it('makes + a plain new flow again once a flow like the learned one exists, since there is nothing left to offer', async () => {
+  it('offers nothing learned from + once a flow like the learned one exists, since there is nothing left to offer', async () => {
     installApi({
       cueProfile: vi.fn<Api['cueProfile']>(async () => ({
         profile: LEARNED,
@@ -1483,17 +1510,15 @@ describe('CuesTab', () => {
     render(<Harness collection="/rb/master.db" flows={[MIX_IN, ONE_AT_32]} active={MIX_IN.id} />)
     await screen.findByTestId('cue-profile')
     openAdd()
-    expect(screen.queryByRole('menu')).toBeNull()
-    expect(screen.getByTestId('cue-flow-name')).toHaveFocus()
+    expect(addItems()).toEqual(['cue-flow-add-new', 'cue-flow-import'])
   })
 
   it('offers no flow from a track while the preview shows the example track, which nobody marked', async () => {
     installApi({ dj: glueCollection(), cues: { trackCues: async () => MARKED_BY_HAND } })
     render(<Harness flows={[MIX_IN]} active={MIX_IN.id} collection="/rb/master.db" />)
     openAdd()
-    expect(screen.queryByRole('menu')).toBeNull()
-    expect(screen.getByTestId('cue-flow-name')).toHaveFocus()
-    fireEvent.keyDown(screen.getByTestId('cue-flow-name'), { key: 'Enter' })
+    expect(addItems()).toEqual(['cue-flow-add-new', 'cue-flow-import'])
+    openAdd()
     await previewGlue()
     openAdd()
     expect(screen.getByTestId('cue-flow-add-track')).toBeInTheDocument()
@@ -1501,8 +1526,7 @@ describe('CuesTab', () => {
     fireEvent.click(screen.getByTestId('cue-preview-track'))
     fireEvent.click(screen.getByTestId('cue-preview-track-option-example'))
     openAdd()
-    expect(screen.queryByTestId('cue-flow-add-track')).toBeNull()
-    expect(screen.getByTestId('cue-flow-name')).toHaveFocus()
+    expect(addItems()).toEqual(['cue-flow-add-new', 'cue-flow-import'])
   })
 
   it('offers from + a flow from the track in the preview, named by its title so the DJ knows which marks it copies', async () => {
@@ -1511,7 +1535,11 @@ describe('CuesTab', () => {
     await previewGlue()
     openAdd()
     const items = within(screen.getByRole('menu')).getAllByRole('menuitem')
-    expect(items.map((i) => i.dataset.testid)).toEqual(['cue-flow-add-new', 'cue-flow-add-track'])
+    expect(items.map((i) => i.dataset.testid)).toEqual([
+      'cue-flow-add-new',
+      'cue-flow-add-track',
+      'cue-flow-import',
+    ])
     expect(items[1]).toHaveAccessibleName('From “Bicep, Glue”')
   })
 
@@ -1576,8 +1604,7 @@ describe('CuesTab', () => {
     render(<Harness flows={[MIX_IN]} active={MIX_IN.id} collection="/rb/master.db" />)
     await previewGlue()
     openAdd()
-    expect(screen.queryByRole('menu')).toBeNull()
-    expect(screen.getByTestId('cue-flow-name')).toHaveFocus()
+    expect(addItems()).toEqual(['cue-flow-add-new', 'cue-flow-import'])
   })
 
   it('offers no flow from a track once a flow with those rules exists, so + never makes the same flow twice', async () => {
@@ -1586,8 +1613,7 @@ describe('CuesTab', () => {
     render(<Harness flows={[MIX_IN, twin]} active={MIX_IN.id} collection="/rb/master.db" />)
     await previewGlue()
     openAdd()
-    expect(screen.queryByRole('menu')).toBeNull()
-    expect(screen.getByTestId('cue-flow-name')).toHaveFocus()
+    expect(addItems()).toEqual(['cue-flow-add-new', 'cue-flow-import'])
   })
 
   it('lists the flow from the track after the learned one, the plain new flow still first', async () => {
@@ -1609,6 +1635,7 @@ describe('CuesTab', () => {
       'cue-flow-add-new',
       'cue-flow-add-learned',
       'cue-flow-add-track',
+      'cue-flow-import',
     ])
   })
 
@@ -2389,5 +2416,123 @@ describe('CuesTab flat rows', () => {
       'border-b',
       'border-[var(--color-line)]',
     )
+  })
+})
+
+// A DJ shares a flow by link or file and imports one the same way. What arrives joins the list
+// for the DJ to try in the preview: it never becomes the default on its own, since that would
+// change the cues every new track gets without the DJ choosing it.
+describe('sharing cue flows', () => {
+  const SHARED: SharedFlow = {
+    name: 'Ana',
+    markPoint: false,
+    rules: [
+      {
+        from: 'drop',
+        direction: 'back',
+        bars: 8,
+        repeat: 2,
+        when: 'fits',
+        place: 'both',
+        color: { fixed: 3 },
+      },
+    ],
+  }
+
+  it('lists Copiar enlace and Exportar archivo… between Cambiar nombre and Borrar flujo', () => {
+    installApi()
+    render(<Harness />)
+    openMore()
+    const items = within(screen.getByRole('menu')).getAllByRole('menuitem')
+    expect(items.map((i) => i.dataset.testid)).toEqual([
+      'cue-flow-use',
+      'cue-flow-rename',
+      'cue-flow-copy-link',
+      'cue-flow-export',
+      'cue-flow-delete',
+    ])
+  })
+
+  it('copies a link that opens the flow on the web under the name the DJ sees, and says so over … for a moment', async () => {
+    const copyText = vi.fn<Api['copyText']>(async () => {})
+    installApi({ copyText })
+    vi.useFakeTimers()
+    afterTest = () => vi.useRealTimers()
+    render(<Harness />)
+    openMore()
+    fireEvent.click(screen.getByTestId('cue-flow-copy-link'))
+    expect(screen.queryByRole('menu')).toBeNull()
+    act(() => screen.getByTestId('cue-flow-more').blur())
+    await act(async () => {})
+    expect(copyText).toHaveBeenCalledTimes(1)
+    const link = copyText.mock.calls[0][0]
+    expect(link.startsWith('https://surco.app/marcar#')).toBe(true)
+    const unpacked = unpackCueFlow(packOfLink(link) ?? '')
+    expect(unpacked.ok && unpacked.flow.name).toBe('My flow')
+    expect(unpacked.ok && unpacked.flow.rules).toEqual(MY_FLOW.rules)
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Link copied')
+    expect(screen.getByTestId('cue-flow-more')).toHaveAccessibleDescription('Link copied')
+    act(() => vi.advanceTimersByTime(1500))
+    expect(screen.queryByRole('tooltip')).toBeNull()
+  })
+
+  it('exports the flow as a file named after it', () => {
+    const exportCueFlow = vi.fn<Api['exportCueFlow']>(async () => null)
+    installApi({ exportCueFlow })
+    render(<Harness />)
+    openMore()
+    fireEvent.click(screen.getByTestId('cue-flow-export'))
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(exportCueFlow).toHaveBeenCalledWith(packCueFlow(MY_FLOW, 'My flow'), 'My flow')
+    expect(cueFlowWebLink(exportCueFlow.mock.calls[0][0])).toContain('https://surco.app/marcar#')
+  })
+
+  it('opens a menu from + even with nothing learned and no track to copy, so Importar archivo… is always there', () => {
+    const importCueFlow = vi.fn<Api['importCueFlow']>(async () => {})
+    installApi({ importCueFlow })
+    render(<Harness />)
+    openAdd()
+    const items = within(screen.getByRole('menu')).getAllByRole('menuitem')
+    expect(items.map((i) => i.dataset.testid)).toEqual(['cue-flow-add-new', 'cue-flow-import'])
+    expect(screen.getByTestId('cue-flow-add')).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(screen.getByTestId('cue-flow-import'))
+    expect(importCueFlow).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(last?.cueFlows).toEqual(KEPT)
+  })
+
+  it('adds a flow that comes in at the end and shows it, leaving the default as it was', () => {
+    installApi()
+    const onPatch = vi.fn()
+    render(<Harness incoming={SHARED} onPatch={onPatch} />)
+    expect(onPatch).toHaveBeenCalledTimes(1)
+    expect(onPatch).toHaveBeenCalledWith('cueFlows', expect.any(Array))
+    expect(last?.cueFlows).toHaveLength(KEPT.length + 1)
+    const added = last?.cueFlows.at(-1)
+    expect(added).toMatchObject({ ...SHARED })
+    expect(KEPT.map((f) => f.id)).not.toContain(added?.id)
+    expect(last?.activeCueFlow).toBe('mine')
+    expect(screen.getByTestId('cue-flow-picker')).toHaveTextContent('Ana')
+  })
+
+  it('shows the flow the DJ already has when the one that comes in has the same rules, adding nothing', () => {
+    installApi()
+    const onPatch = vi.fn()
+    const { id: _id, ...body } = ONE_AT_32
+    render(<Harness incoming={{ ...body, name: 'Otro' }} onPatch={onPatch} />)
+    expect(onPatch).not.toHaveBeenCalled()
+    expect(last?.cueFlows).toEqual(KEPT)
+    expect(screen.getByTestId('cue-flow-picker')).toHaveTextContent(flowName(ONE_AT_32, i18n.t))
+  })
+
+  it('keeps the name being typed when a flow comes in mid-rename', () => {
+    installApi()
+    const { rerender } = render(<Harness />)
+    startRename()
+    fireEvent.change(screen.getByTestId('cue-flow-name'), { target: { value: 'Mi set' } })
+    rerender(<Harness incoming={SHARED} />)
+    expect(last?.cueFlows.find((f) => f.id === 'mine')?.name).toBe('Mi set')
+    expect(last?.cueFlows.at(-1)?.name).toBe('Ana')
+    expect(screen.getByTestId('cue-flow-picker')).toHaveTextContent('Ana')
   })
 })

@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import type { SharedFlow } from '../../../shared/cueFlowPackage'
 import type { DjProgram } from '../../../shared/djProgram'
 import type { SettingsTab } from '../lib/settingsTabs'
 import type { TrackItem } from '../types'
@@ -22,7 +23,7 @@ export interface ConfirmModal {
 // of a boolean per modal) makes the "only one open at a time" invariant impossible to
 // break, and lets the keyboard/overlay logic read a single value.
 export type ActiveModal =
-  | { type: 'settings'; tab: SettingsTab; program?: DjProgram }
+  | { type: 'settings'; tab: SettingsTab; program?: DjProgram; incoming?: SharedFlow }
   | { type: 'onboarding' }
   | { type: 'donateNudge' }
   | { type: 'whatsNew'; lastSeen: string }
@@ -40,7 +41,7 @@ export type ActiveModal =
 
 export interface Overlays {
   activeModal: ActiveModal
-  openSettings: (tab?: SettingsTab, program?: DjProgram) => void
+  openSettings: (tab?: SettingsTab, program?: DjProgram, incoming?: SharedFlow) => void
   openOnboarding: () => void
   openDonateNudge: () => void
   openWhatsNew: (lastSeen: string) => void
@@ -69,8 +70,8 @@ export interface Overlays {
 export function useOverlays(): Overlays {
   const [activeModal, setActiveModal] = useState<ActiveModal>(null)
   const openSettings = useCallback(
-    (tab: SettingsTab = 'general', program?: DjProgram) =>
-      setActiveModal({ type: 'settings', tab, program }),
+    (tab: SettingsTab = 'general', program?: DjProgram, incoming?: SharedFlow) =>
+      setActiveModal({ type: 'settings', tab, program, incoming }),
     [],
   )
   const openOnboarding = useCallback(() => setActiveModal({ type: 'onboarding' }), [])

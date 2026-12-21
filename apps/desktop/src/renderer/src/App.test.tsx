@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { BUNDLED_FLOWS } from '../../shared/cueFlows'
+import { packCueFlow } from '../../shared/cueFlowPackage'
+import { BUNDLED_FLOWS, type CueFlow } from '../../shared/cueFlows'
 import { WINDOW_MIN_SIZE } from '../../shared/windowSize'
 import '@testing-library/jest-dom/vitest'
 import { type QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -558,6 +559,9 @@ function setApi(over: Record<string, unknown> = {}): void {
     sourceChanged: vi.fn<Api['sourceChanged']>().mockResolvedValue(false),
     unwatchFolders: vi.fn().mockResolvedValue(undefined),
     takePendingFiles: vi.fn().mockResolvedValue([]),
+    takePendingCueFlows: vi.fn<Api['takePendingCueFlows']>().mockResolvedValue([]),
+    onCueFlow: () => () => {},
+    openCueFlowFile: vi.fn<Api['openCueFlowFile']>().mockResolvedValue(undefined),
     getLastSession: vi.fn<Api['getLastSession']>().mockResolvedValue({ paths: [], edits: {} }),
     saveLastSession: vi.fn().mockResolvedValue(undefined),
     loadPreviousSession: vi.fn<Api['loadPreviousSession']>().mockResolvedValue(null),
@@ -29937,5 +29941,124 @@ describe('App custom field typed over a selection', () => {
         'true',
       ),
     )
+  })
+})
+
+// A flow shared as a file or a link lands in Settings › Cues, added and shown for the DJ to try,
+// whichever way it came in. One that cannot be read says why instead of doing nothing.
+describe('App shared cue flows', () => {
+  const ANA: CueFlow = {
+    id: 'theirs',
+    name: '',
+    markPoint: false,
+    rules: [
+      {
+        from: 'drop',
+        direction: 'back',
+        bars: 8,
+        repeat: 2,
+        when: 'fits',
+        place: 'both',
+        color: { fixed: 3 },
+      },
+    ],
+  }
+  const pack = packCueFlow(ANA, 'Ana')
+  let deliver: ((text: string) => void) | null = null
+  const listening = () => ({
+    onCueProfileChanged: () => () => {},
+    cueProfile: async () => ({
+      profile: null,
+      edits: { count: 0, sinceLearn: 0, corrected: 0 },
+      marked: 0,
+    }),
+    onCueFlow: (cb: (text: string) => void) => {
+      deliver = cb
+      return () => {
+        deliver = null
+      }
+    },
+  })
+  const arrive = (text: string) => act(() => deliver?.(text))
+
+  beforeEach(() => {
+    deliver = null
+  })
+
+  it('opens Settings on Cues with a flow that arrives, added and shown but not made the default', async () => {
+    setApi(listening())
+    await renderApp()
+    await screen.findByTestId('add-files')
+    arrive(pack)
+    expect(await screen.findByTestId('settings-tab-cues')).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByTestId('cue-flow-picker')).toHaveTextContent('Ana')
+    await waitFor(() =>
+      expect(window.api.saveSettings).toHaveBeenCalledWith(
+        expect.objectContaining({
+          cueFlows: expect.arrayContaining([expect.objectContaining({ name: 'Ana' })]),
+        }),
+      ),
+    )
+    const saved = vi.mocked(window.api.saveSettings).mock.calls.at(-1)?.[0]
+    expect(saved?.activeCueFlow ?? 'mine').toBe('mine')
+  })
+
+  it('opens a flow that came in before the window was listening', async () => {
+    setApi({
+      ...listening(),
+      takePendingCueFlows: vi.fn<Api['takePendingCueFlows']>().mockResolvedValue([pack]),
+    })
+    await renderApp()
+    expect(await screen.findByTestId('cue-flow-picker')).toHaveTextContent('Ana')
+  })
+
+  it('moves an open Settings to Cues for a flow that arrives, and adds it once even after the DJ changes it, leaves Cues and comes back', async () => {
+    setApi(listening())
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('open-settings'))
+    fireEvent.click(await screen.findByTestId('settings-tab-editor'))
+    arrive(pack)
+    expect(await screen.findByTestId('cue-flow-picker')).toHaveTextContent('Ana')
+    fireEvent.click(screen.getByTestId('cue-rule-add'))
+    fireEvent.click(screen.getByTestId('settings-tab-editor'))
+    fireEvent.click(await screen.findByTestId('settings-tab-cues'))
+    fireEvent.click(await screen.findByTestId('cue-flow-picker'))
+    expect(screen.getAllByRole('menuitemradio', { name: /^Ana/ })).toHaveLength(1)
+  })
+
+  it('says a file or link that is not a flow is not one, and opens nothing', async () => {
+    setApi(listening())
+    await renderApp()
+    await screen.findByTestId('add-files')
+    for (const text of ['', 'not a flow']) {
+      arrive(text)
+      expect(await screen.findByTestId('app-error')).toHaveTextContent(
+        i18n.t('settings.cueFlows.notAFlow'),
+      )
+    }
+    expect(screen.queryByTestId('settings-tab-cues')).toBeNull()
+  })
+
+  it('asks to update Surco for a flow from a newer version, opening nothing', async () => {
+    setApi(listening())
+    await renderApp()
+    await screen.findByTestId('add-files')
+    arrive(JSON.stringify({ surcoflow: 99, flow: { rules: [] } }))
+    expect(await screen.findByTestId('app-notice')).toHaveTextContent(
+      i18n.t('settings.cueFlows.newerFlow'),
+    )
+    expect(screen.queryByTestId('settings-tab-cues')).toBeNull()
+  })
+
+  it('opens a dropped flow file as a flow and adds only the audio dropped with it to the list', async () => {
+    setApi({ getPathForFile: vi.fn((f: File) => `/m/${f.name}`) })
+    await renderApp()
+    fireEvent.drop(await screen.findByTestId('empty-dropzone'), {
+      dataTransfer: fakeDataTransfer([new File([''], 'a.wav'), new File([''], 'Ana.SurcoFlow')]),
+    })
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    expect(window.api.openCueFlowFile).toHaveBeenCalledWith('/m/Ana.SurcoFlow')
+    expect(window.api.openCueFlowFile).toHaveBeenCalledTimes(1)
+    expect(window.api.expandPaths).toHaveBeenCalledWith(['/m/a.wav'], true)
   })
 })

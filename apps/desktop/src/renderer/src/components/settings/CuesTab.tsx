@@ -3,6 +3,12 @@ import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
+  addImportedFlow,
+  cueFlowWebLink,
+  packCueFlow,
+  type SharedFlow,
+} from '../../../../shared/cueFlowPackage'
+import {
   activeCueFlow,
   type CueFlow,
   type CueRule,
@@ -42,6 +48,7 @@ interface Props {
   rekordboxCollection: string
   cueTrack?: { contentId: string; label: string }
   cueProgram?: DjProgram
+  incoming?: SharedFlow
 }
 
 const NEW_RULE: CueRule = {
@@ -73,6 +80,8 @@ const QUANTIZE_LABEL: Record<CueQuantize, string> = {
   beat: 'editor.cues.quantizeBeat',
 }
 const GROUP = 'divide-y divide-[var(--color-line)]'
+const AFTER_LINE = 'mt-1 border-t border-[var(--color-line)]'
+const LINK_COPIED_MS = 1500
 
 export function CuesTab({
   synced,
@@ -80,6 +89,7 @@ export function CuesTab({
   rekordboxCollection,
   cueTrack,
   cueProgram,
+  incoming,
 }: Props): React.JSX.Element {
   const { t: tr } = useTranslation()
   const [current, setCurrent] = useState(synced.activeCueFlow)
@@ -99,6 +109,9 @@ export function CuesTab({
     marks?: number[]
   } | null>(null)
   const nameRef = useRef<HTMLInputElement>(null)
+  const [linkCopied, setLinkCopied] = useState(false)
+  const linkCopiedTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(linkCopiedTimer.current), [])
   useEffect(() => {
     if (moved === null) return
     rulesRef.current?.querySelector<HTMLElement>(`[data-testid="cue-rule-${moved}-move"]`)?.focus()
@@ -204,6 +217,27 @@ export function CuesTab({
     setCurrent(DEFAULT_CUE_FLOW_ID)
   }
 
+  // Once per arrival: joined to the flows of the render it came in, so a later edit of the
+  // list never brings it back.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on the arrival alone, not on every edit of the list.
+  useEffect(() => {
+    if (!incoming) return
+    const added = addImportedFlow(flows, incoming, crypto.randomUUID(), (f) => flowName(f, tr))
+    if (added.flows !== flows) patch('cueFlows', added.flows)
+    select(added.id)
+  }, [incoming])
+
+  const copyLink = () => {
+    window.api.copyText(cueFlowWebLink(packCueFlow(flow, flowName(flow, tr)))).then(
+      () => {
+        setLinkCopied(true)
+        clearTimeout(linkCopiedTimer.current)
+        linkCopiedTimer.current = setTimeout(() => setLinkCopied(false), LINK_COPIED_MS)
+      },
+      () => {},
+    )
+  }
+
   const inUse = synced.activeCueFlow === MANUAL_CUE_FLOW ? null : activeCueFlow(synced).id
   return (
     <div className="flex flex-col gap-5">
@@ -296,15 +330,15 @@ export function CuesTab({
               data-testid="cue-flow-add"
               ref={add.toggleRef}
               aria-label={tr('settings.cueFlows.newFlow')}
-              aria-haspopup={offered || fromTrack ? 'menu' : undefined}
-              aria-expanded={offered || fromTrack ? add.open : undefined}
-              onClick={() => (offered || fromTrack ? add.setOpen((v) => !v) : create())}
+              aria-haspopup="menu"
+              aria-expanded={add.open}
+              onClick={() => add.setOpen((v) => !v)}
               className={`${SETTINGS_ICON_ACTION} aria-expanded:text-[var(--color-accent)]`}
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               {!add.open && <Tooltip label={tr('settings.cueFlows.newFlow')} />}
             </button>
-            {(offered || fromTrack) && add.open && (
+            {add.open && (
               <div
                 ref={add.menuRef}
                 data-bare={add.keyed}
@@ -358,6 +392,18 @@ export function CuesTab({
                     </span>
                   </button>
                 )}
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="cue-flow-import"
+                  onClick={() => {
+                    add.setOpen(false)
+                    void window.api.importCueFlow()
+                  }}
+                  className={`${SPLIT_ITEM} ${AFTER_LINE}`}
+                >
+                  {tr('settings.cueFlows.importFile')}
+                </button>
               </div>
             )}
           </div>
@@ -373,6 +419,10 @@ export function CuesTab({
               className={`${SETTINGS_ICON_ACTION} aria-expanded:text-[var(--color-accent)]`}
             >
               <Ellipsis className="h-3.5 w-3.5" aria-hidden="true" />
+              <Tooltip
+                label={linkCopied ? tr('settings.cueFlows.linkCopied') : ''}
+                shown={linkCopied}
+              />
             </button>
             {more.open && (
               <div
@@ -409,6 +459,31 @@ export function CuesTab({
                 >
                   {tr('settings.cueFlows.rename')}
                 </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="cue-flow-copy-link"
+                  onClick={() => {
+                    more.setOpen(false)
+                    copyLink()
+                  }}
+                  className={`${SPLIT_ITEM} ${AFTER_LINE}`}
+                >
+                  {tr('settings.cueFlows.copyLink')}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="cue-flow-export"
+                  onClick={() => {
+                    more.setOpen(false)
+                    const name = flowName(flow, tr)
+                    void window.api.exportCueFlow(packCueFlow(flow, name), name)
+                  }}
+                  className={SPLIT_ITEM}
+                >
+                  {tr('settings.cueFlows.exportFile')}
+                </button>
                 {isBundledFlow(flow.id) ? (
                   <button
                     type="button"
@@ -418,7 +493,7 @@ export function CuesTab({
                       more.setOpen(false)
                       patch('cueFlows', restoreDefaultFlow(flows, flow.id))
                     }}
-                    className={`${SPLIT_ITEM} mt-1 border-t border-[var(--color-line)]`}
+                    className={`${SPLIT_ITEM} ${AFTER_LINE}`}
                   >
                     {tr('settings.cueFlows.restore')}
                   </button>
@@ -431,7 +506,7 @@ export function CuesTab({
                       more.setOpen(false)
                       remove()
                     }}
-                    className={`${SPLIT_ITEM} mt-1 border-t border-[var(--color-line)] text-danger`}
+                    className={`${SPLIT_ITEM} ${AFTER_LINE} text-danger`}
                   >
                     {tr('settings.cueFlows.delete')}
                   </button>

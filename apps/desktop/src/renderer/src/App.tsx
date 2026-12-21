@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next'
 import { ALL_TRACKS_ID } from '../../shared/allTracks'
 import { autoMatchAvailable, autoMatchProviders } from '../../shared/autoMatch'
 import { trashLimits } from '../../shared/backupPolicy'
+import { unpackCueFlow } from '../../shared/cueFlowPackage'
 import { DEFAULT_CUE_GRID_TOLERANCE } from '../../shared/cueGrid'
 import type { CueJumpBars } from '../../shared/cueJump'
 import type { CueQuantize } from '../../shared/cueQuantize'
@@ -453,6 +454,7 @@ const PLAYER_LEAVE_MS = 200
 const NOTICE_NAMES = 3
 const QUEUE_PILL_ORDER = CUE_PROGRAMS
 const inFiles = (t: TrackItem): boolean => !!t.inFiles
+const isCueFlowFile = (path: string): boolean => path.toLowerCase().endsWith('.surcoflow')
 const putsPhrasesAfterSave = (s: Settings | null | undefined): boolean =>
   !!s?.cuePhrasesShown && !!s.cuePhrasesAuto
 
@@ -2235,7 +2237,10 @@ export default function App(): React.JSX.Element {
     // A separator let go outside the list carries no files; it is not an import either.
     if (own || isReorderDrag(e) || isTreeNodeDrag(e)) return
     const dropped = Array.from(e.dataTransfer.files).map((f) => window.api.getPathForFile(f))
-    await watchLoad(() => addToWorkingList(dropped))
+    const flowFiles = dropped.filter(isCueFlowFile)
+    for (const path of flowFiles) void window.api.openCueFlowFile(path)
+    const audio = dropped.filter((path) => !isCueFlowFile(path))
+    if (flowFiles.length === 0 || audio.length > 0) await watchLoad(() => addToWorkingList(audio))
   }
 
   // Warms a hovered track's spectrum and waveform so opening it is instant. Debounced
@@ -7354,6 +7359,20 @@ export default function App(): React.JSX.Element {
     void window.api.takePendingFiles().then(openFromOs)
     return window.api.onOpenFiles(openFromOs)
   }, [openFromOs])
+  const openCueFlow = useStableCallback((text: string) => {
+    const unpacked = unpackCueFlow(text)
+    if (unpacked.ok) overlays.openSettings('cues', undefined, unpacked.flow)
+    else if (unpacked.reason === 'newer') setNotice(tr('settings.cueFlows.newerFlow'))
+    else toastReporter.reportError(tr('settings.cueFlows.notAFlow'))
+  })
+  // Listening first, then taking what arrived before: a flow pushed in between is not lost.
+  useEffect(() => {
+    const stop = window.api.onCueFlow(openCueFlow)
+    void window.api.takePendingCueFlows().then((texts) => {
+      for (const text of texts) openCueFlow(text)
+    })
+    return stop
+  }, [openCueFlow])
   // One source per opening: it remembers what it wrote and trashed until the review closes,
   // and it keeps to the rows it opened on. Picking another playlist while it is open does
   // not move it: what the menu said it would touch is what it touches.

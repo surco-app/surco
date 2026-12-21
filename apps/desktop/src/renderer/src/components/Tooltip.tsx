@@ -24,6 +24,7 @@ export function Tooltip({
   hint,
   hoverOnly = false,
   showIf,
+  shown,
 }: {
   label: string
   // An optional keyboard chord (e.g. "⌘O"), shown dimmed after the label so a control's
@@ -38,6 +39,9 @@ export function Tooltip({
   // Asked when the pointer or focus arrives, never while rendering, so a trigger can measure
   // its own layout (is the text cut?) without every row paying for it up front.
   showIf?: () => boolean
+  // Raised with no pointer or focus on the trigger, to confirm an action that just ended (a
+  // link copied from its menu). The trigger takes it down by emptying the label.
+  shown?: boolean
 }): React.JSX.Element {
   const markerRef = useRef<HTMLSpanElement>(null)
   const [pos, setPos] = useState<{ x: number; y: number; flipX: boolean } | null>(null)
@@ -204,6 +208,10 @@ export function Tooltip({
       setPos(null)
     }
   }, [hoverOnly])
+
+  useEffect(() => {
+    if (shown) revealRef.current()
+  }, [shown])
 
   // A trigger's text can change while it holds the focus (a select hands the focus back before
   // it draws the option just picked), and the focus asked about the text before the change.
