@@ -1,9 +1,8 @@
 import { constants } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { extname } from 'node:path'
-import { packOfLink } from '../shared/cueFlowPackage'
+import { CUE_FLOW_EXT, packOfLink } from '../shared/cueFlowPackage'
 
-export const CUE_FLOW_EXT = '.surcoflow'
 // A flow is a few KB of JSON; the cap keeps a renamed or hostile file from being read
 // whole into memory and pushed across IPC.
 export const CUE_FLOW_MAX_BYTES = 256 * 1024

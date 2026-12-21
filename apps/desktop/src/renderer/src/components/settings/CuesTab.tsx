@@ -28,6 +28,7 @@ import { flowName } from '../../lib/cueFlowName'
 import { CUE_PROGRAMS } from '../../lib/cuePrograms'
 import { FLOW_TO } from '../../lib/cueTwins'
 import { MENU_SURFACE } from '../../lib/floatSurface'
+import { mainErrorMessage } from '../../lib/ipcError'
 import { ignoreDisabledClick } from '../../lib/menuStep'
 import { offeredHere } from '../../lib/platform'
 import { LIBRARY_NAME } from '../../lib/reviewLibraries'
@@ -109,7 +110,8 @@ export function CuesTab({
     marks?: number[]
   } | null>(null)
   const nameRef = useRef<HTMLInputElement>(null)
-  const [linkCopied, setLinkCopied] = useState(false)
+  const [linkCopied, setLinkCopied] = useState(0)
+  const [exportError, setExportError] = useState('')
   const linkCopiedTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(linkCopiedTimer.current), [])
   useEffect(() => {
@@ -227,15 +229,28 @@ export function CuesTab({
     select(added.id)
   }, [incoming])
 
+  // Each copy counts up, so a second one while the first confirmation still shows raises it
+  // again instead of leaving the DJ unsure the link was taken.
   const copyLink = () => {
-    window.api.copyText(cueFlowWebLink(packCueFlow(flow, flowName(flow, tr)))).then(
-      () => {
-        setLinkCopied(true)
-        clearTimeout(linkCopiedTimer.current)
-        linkCopiedTimer.current = setTimeout(() => setLinkCopied(false), LINK_COPIED_MS)
-      },
-      () => {},
-    )
+    void window.api.copyText(cueFlowWebLink(packCueFlow(flow, flowName(flow, tr)))).then(() => {
+      setLinkCopied((n) => n + 1)
+      clearTimeout(linkCopiedTimer.current)
+      linkCopiedTimer.current = setTimeout(() => setLinkCopied(0), LINK_COPIED_MS)
+    })
+  }
+
+  // Said beside the flow, as Settings does for its own backup: without it a failed write
+  // closes the dialog on nothing.
+  const exportFlow = async () => {
+    setExportError('')
+    const name = flowName(flow, tr)
+    try {
+      await window.api.exportCueFlow(packCueFlow(flow, name), name)
+    } catch (e) {
+      setExportError(
+        tr('settings.cueFlows.exportFailed', { reason: mainErrorMessage(e, tr, String(e)) }),
+      )
+    }
   }
 
   const inUse = synced.activeCueFlow === MANUAL_CUE_FLOW ? null : activeCueFlow(synced).id
@@ -329,21 +344,21 @@ export function CuesTab({
               type="button"
               data-testid="cue-flow-add"
               ref={add.toggleRef}
-              aria-label={tr('settings.cueFlows.newFlow')}
+              aria-label={tr('settings.cueFlows.addFlow')}
               aria-haspopup="menu"
               aria-expanded={add.open}
               onClick={() => add.setOpen((v) => !v)}
               className={`${SETTINGS_ICON_ACTION} aria-expanded:text-[var(--color-accent)]`}
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              {!add.open && <Tooltip label={tr('settings.cueFlows.newFlow')} />}
+              {!add.open && <Tooltip label={tr('settings.cueFlows.addFlow')} />}
             </button>
             {add.open && (
               <div
                 ref={add.menuRef}
                 data-bare={add.keyed}
                 role="menu"
-                aria-label={tr('settings.cueFlows.newFlow')}
+                aria-label={tr('settings.cueFlows.addFlow')}
                 onKeyDown={add.onMenuKeyDown}
                 className={`${DROP_MENU} right-0 w-60`}
               >
@@ -420,8 +435,9 @@ export function CuesTab({
             >
               <Ellipsis className="h-3.5 w-3.5" aria-hidden="true" />
               <Tooltip
+                key={linkCopied}
                 label={linkCopied ? tr('settings.cueFlows.linkCopied') : ''}
-                shown={linkCopied}
+                shown={linkCopied > 0}
               />
             </button>
             {more.open && (
@@ -477,8 +493,7 @@ export function CuesTab({
                   data-testid="cue-flow-export"
                   onClick={() => {
                     more.setOpen(false)
-                    const name = flowName(flow, tr)
-                    void window.api.exportCueFlow(packCueFlow(flow, name), name)
+                    void exportFlow()
                   }}
                   className={SPLIT_ITEM}
                 >
@@ -515,6 +530,11 @@ export function CuesTab({
             )}
           </div>
         </div>
+        {exportError && (
+          <p role="alert" data-testid="cue-flow-export-error" className="text-sm text-danger">
+            {exportError}
+          </p>
+        )}
       </div>
 
       <div data-testid="cue-flow-bench">

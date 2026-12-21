@@ -15,7 +15,7 @@ import { useTranslation } from 'react-i18next'
 import { ALL_TRACKS_ID } from '../../shared/allTracks'
 import { autoMatchAvailable, autoMatchProviders } from '../../shared/autoMatch'
 import { trashLimits } from '../../shared/backupPolicy'
-import { unpackCueFlow } from '../../shared/cueFlowPackage'
+import { CUE_FLOW_EXT, type SharedFlow, unpackCueFlow } from '../../shared/cueFlowPackage'
 import { DEFAULT_CUE_GRID_TOLERANCE } from '../../shared/cueGrid'
 import type { CueJumpBars } from '../../shared/cueJump'
 import type { CueQuantize } from '../../shared/cueQuantize'
@@ -454,7 +454,18 @@ const PLAYER_LEAVE_MS = 200
 const NOTICE_NAMES = 3
 const QUEUE_PILL_ORDER = CUE_PROGRAMS
 const inFiles = (t: TrackItem): boolean => !!t.inFiles
-const isCueFlowFile = (path: string): boolean => path.toLowerCase().endsWith('.surcoflow')
+const isCueFlowFile = (path: string): boolean => path.toLowerCase().endsWith(CUE_FLOW_EXT)
+// Settings replaces whatever modal is open, and these would lose the DJ's work or choice with
+// it: the wizard, a pending confirm, typed text, export options.
+const KEEPS_FLOW_WAITING = new Set<string>([
+  'onboarding',
+  'confirm',
+  'findReplace',
+  'stripNumbering',
+  'rename',
+  'feedback',
+  'export',
+])
 const putsPhrasesAfterSave = (s: Settings | null | undefined): boolean =>
   !!s?.cuePhrasesShown && !!s.cuePhrasesAuto
 
@@ -7359,9 +7370,15 @@ export default function App(): React.JSX.Element {
     void window.api.takePendingFiles().then(openFromOs)
     return window.api.onOpenFiles(openFromOs)
   }, [openFromOs])
+  // A flow that arrives before the settings load, or over a modal it must not replace, waits
+  // here: at launch the wizard may still open over it.
+  const waitingCueFlow = useRef<SharedFlow | null>(null)
+  const flowMustWait = (): boolean =>
+    settings === null || KEEPS_FLOW_WAITING.has(overlays.activeModal?.type ?? '')
   const openCueFlow = useStableCallback((text: string) => {
     const unpacked = unpackCueFlow(text)
-    if (unpacked.ok) overlays.openSettings('cues', undefined, unpacked.flow)
+    if (unpacked.ok && flowMustWait()) waitingCueFlow.current = unpacked.flow
+    else if (unpacked.ok) overlays.openSettings('cues', undefined, unpacked.flow)
     else if (unpacked.reason === 'newer') setNotice(tr('settings.cueFlows.newerFlow'))
     else toastReporter.reportError(tr('settings.cueFlows.notAFlow'))
   })
@@ -7373,6 +7390,13 @@ export default function App(): React.JSX.Element {
     })
     return stop
   }, [openCueFlow])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: flowMustWait reads these two, which are what can let a waiting flow through.
+  useEffect(() => {
+    const waiting = waitingCueFlow.current
+    if (!waiting || flowMustWait()) return
+    waitingCueFlow.current = null
+    overlays.openSettings('cues', undefined, waiting)
+  }, [settings, overlays.activeModal])
   // One source per opening: it remembers what it wrote and trashed until the review closes,
   // and it keeps to the rows it opened on. Picking another playlist while it is open does
   // not move it: what the menu said it would touch is what it touches.

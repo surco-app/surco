@@ -1,10 +1,11 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { dialog, ipcMain } from 'electron'
+import { CUE_FLOW_EXT } from '../shared/cueFlowPackage'
 import { errorWithKey } from '../shared/errorKeys'
 import { buildSeratoCrate } from '../shared/serato'
 import type { Settings } from '../shared/types'
 import { activity } from './activity'
-import { CUE_FLOW_EXT, readCueFlowFile } from './cueFlowIncoming'
+import { readCueFlowFile } from './cueFlowIncoming'
 import type { createMenuT } from './i18n'
 import { defaults, getSettings, replaceSettings, settingsForRenderer } from './settings'
 

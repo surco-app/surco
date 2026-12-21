@@ -30000,7 +30000,7 @@ describe('App shared cue flows', () => {
       ),
     )
     const saved = vi.mocked(window.api.saveSettings).mock.calls.at(-1)?.[0]
-    expect(saved?.activeCueFlow ?? 'mine').toBe('mine')
+    expect(saved).toHaveProperty('activeCueFlow', settings().activeCueFlow)
   })
 
   it('opens a flow that came in before the window was listening', async () => {
@@ -30037,6 +30037,22 @@ describe('App shared cue flows', () => {
       )
     }
     expect(screen.queryByTestId('settings-tab-cues')).toBeNull()
+  })
+
+  it('waits for onboarding to close before opening a flow that arrives during it, so the wizard is not thrown away', async () => {
+    setApi({
+      ...listening(),
+      getSettings: vi.fn().mockResolvedValue(settings({ hasSeenOnboarding: false })),
+    })
+    await renderApp()
+    await screen.findByTestId('onboarding-skip')
+    arrive(pack)
+    await act(async () => {})
+    expect(screen.getByTestId('onboarding-skip')).toBeInTheDocument()
+    expect(screen.queryByTestId('cue-flow-picker')).toBeNull()
+    fireEvent.click(screen.getByTestId('onboarding-skip'))
+    expect(await screen.findByTestId('cue-flow-picker')).toHaveTextContent('Ana')
+    expect(screen.getByTestId('settings-tab-cues')).toHaveAttribute('aria-selected', 'true')
   })
 
   it('asks to update Surco for a flow from a newer version, opening nothing', async () => {

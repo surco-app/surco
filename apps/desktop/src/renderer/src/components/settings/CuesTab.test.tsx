@@ -1411,16 +1411,20 @@ describe('CuesTab', () => {
     })
   })
 
-  it('names + in Surco’s own tooltip, not the native one', async () => {
+  it('names + in Surco’s own tooltip, not the native one, as adding a flow since its menu also imports one', async () => {
     installApi()
     render(<Harness />)
     const add = screen.getByTestId('cue-flow-add')
     expect(add).not.toHaveAttribute('title')
+    expect(add).toHaveAccessibleName('Add flow')
     act(() => add.focus())
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('New flow')
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Add flow')
+    openAdd()
+    expect(screen.getByRole('menu')).toHaveAccessibleName('Add flow')
+    expect(screen.getByTestId('cue-flow-add-new')).toHaveTextContent('New flow')
   })
 
-  it('keeps the tooltip of + down when its menu closes and the focus comes back to it, so «New flow» is not left hanging over a button nobody is pointing at', async () => {
+  it('keeps the tooltip of + down when its menu closes and the focus comes back to it, so «Add flow» is not left hanging over a button nobody is pointing at', async () => {
     installApi({
       cueProfile: vi.fn<Api['cueProfile']>(async () => ({
         profile: LEARNED,
@@ -1445,7 +1449,7 @@ describe('CuesTab', () => {
     expect(screen.queryByRole('tooltip')).toBeNull()
     act(() => add.blur())
     act(() => add.focus())
-    expect(screen.getByRole('tooltip')).toHaveTextContent('New flow')
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Add flow')
   })
 
   it('selects the flow made from what was learned, so the DJ sees it right away', async () => {
@@ -2474,6 +2478,46 @@ describe('sharing cue flows', () => {
     expect(screen.getByTestId('cue-flow-more')).toHaveAccessibleDescription('Link copied')
     act(() => vi.advanceTimersByTime(1500))
     expect(screen.queryByRole('tooltip')).toBeNull()
+  })
+
+  it('confirms every copy of the link, even a second one while the first confirmation still shows', async () => {
+    const copyText = vi.fn<Api['copyText']>(async () => {})
+    installApi({ copyText })
+    vi.useFakeTimers()
+    afterTest = () => vi.useRealTimers()
+    render(<Harness />)
+    const copy = async () => {
+      openMore()
+      fireEvent.click(screen.getByTestId('cue-flow-copy-link'))
+      act(() => screen.getByTestId('cue-flow-more').blur())
+      await act(async () => {})
+    }
+    await copy()
+    act(() => vi.advanceTimersByTime(1000))
+    await copy()
+    expect(copyText).toHaveBeenCalledTimes(2)
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Link copied')
+    act(() => vi.advanceTimersByTime(1000))
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Link copied')
+    act(() => vi.advanceTimersByTime(500))
+    expect(screen.queryByRole('tooltip')).toBeNull()
+  })
+
+  it('says beside the flow when its file could not be written, and clears it on the next export', async () => {
+    const exportCueFlow = vi
+      .fn<Api['exportCueFlow']>()
+      .mockRejectedValueOnce(new Error('EACCES: permission denied'))
+      .mockResolvedValue('/x/My flow.surcoflow')
+    installApi({ exportCueFlow })
+    render(<Harness />)
+    openMore()
+    fireEvent.click(screen.getByTestId('cue-flow-export'))
+    const error = await screen.findByTestId('cue-flow-export-error')
+    expect(error).toHaveAttribute('role', 'alert')
+    expect(error).toHaveTextContent(/^Couldn.t save the flow file\. /)
+    openMore()
+    fireEvent.click(screen.getByTestId('cue-flow-export'))
+    await waitFor(() => expect(screen.queryByTestId('cue-flow-export-error')).toBeNull())
   })
 
   it('exports the flow as a file named after it', () => {

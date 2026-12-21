@@ -3,6 +3,7 @@ import { type CueFlow, normalizeFlowBody, type SharedFlow } from './cueFlows'
 export type { SharedFlow }
 
 export const CUE_FLOW_PACKAGE_VERSION = 1
+export const CUE_FLOW_EXT = '.surcoflow'
 
 const WEB_LINK = 'https://surco.app/marcar#'
 const APP_LINK = 'surcoapp://flow/'
