@@ -3,11 +3,14 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type React from 'react'
 import { useRef } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { holdForAudition } from '../lib/auditionHolds'
 import { usePlaybackSounding } from './usePlaybackSounding'
+
+const setHeldPaths = vi.fn()
 
 function setApi(): ReturnType<typeof vi.fn> {
   const setPlaybackSounding = vi.fn()
-  ;(window as unknown as { api: unknown }).api = { setPlaybackSounding }
+  ;(window as unknown as { api: unknown }).api = { setPlaybackSounding, setHeldPaths }
   return setPlaybackSounding
 }
 
@@ -65,5 +68,30 @@ describe('usePlaybackSounding', () => {
     fireEvent.play(screen.getByTestId('audio'))
     rerender(<Harness decks={false} />)
     expect(sounding).toHaveBeenLastCalledWith(true)
+  })
+})
+
+// Main fills groupings from Music into files on its own, and must never write under a track a
+// deck holds: only this page knows which files the decks and auditions hold.
+describe('usePlaybackSounding, the files held', () => {
+  it('tells main each file a deck loads and lets go of', () => {
+    setApi()
+    render(<Harness decks={false} />)
+    expect(setHeldPaths).toHaveBeenLastCalledWith([])
+
+    const letGo = holdForAudition('/m/a.wav', () => {}, Symbol('deck'))
+    expect(setHeldPaths).toHaveBeenLastCalledWith(['/m/a.wav'])
+    letGo()
+    expect(setHeldPaths).toHaveBeenLastCalledWith([])
+  })
+
+  it('stops telling once the page is gone', () => {
+    setApi()
+    render(<Harness decks={false} />)
+    cleanup()
+    setHeldPaths.mockClear()
+
+    holdForAudition('/m/b.wav', () => {})()
+    expect(setHeldPaths).not.toHaveBeenCalled()
   })
 })
