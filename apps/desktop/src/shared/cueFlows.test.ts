@@ -817,6 +817,19 @@ describe('sameFlowRules', () => {
     expect(sameFlowRules(MIX_IN, { ...MIX_IN, name: 'Mía' })).toBe(true)
   })
 
+  // Editing a rule in Settings rebuilds it with spreads, which can reorder its keys; the same
+  // rules in another key order must still be the same flow, or a re-import adds a copy.
+  it('takes the same rules with their keys in another order as the same', () => {
+    const reordered = {
+      ...MIX_IN,
+      rules: MIX_IN.rules.map((r) => Object.fromEntries(Object.entries(r).reverse()) as typeof r),
+      foreign: [{ rule: { b: 1, a: 2 }, at: 1 }],
+    }
+    expect(
+      sameFlowRules({ ...MIX_IN, foreign: [{ at: 1, rule: { a: 2, b: 1 } }] }, reordered),
+    ).toBe(true)
+  })
+
   it('tells apart a flow whose rules, point or foreign rules differ', () => {
     expect(sameFlowRules(MIX_IN, MIX_IN_32)).toBe(false)
     expect(sameFlowRules(MIX_IN, { ...MIX_IN, markPoint: false })).toBe(false)

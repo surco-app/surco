@@ -544,8 +544,17 @@ function rulesOf(f: Record<string, unknown>): Pick<CueFlow, 'rules' | 'foreign'>
 
 export type SharedFlow = Omit<CueFlow, 'id'>
 
+// Keys sorted, so the same rules rebuilt by an edit in another key order give the same key.
+const sortedKeys = (_: string, value: unknown): unknown =>
+  value && typeof value === 'object' && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+    : value
+
 const rulesKey = (flow: SharedFlow): string =>
-  JSON.stringify({ markPoint: flow.markPoint, rules: flow.rules, foreign: flow.foreign })
+  JSON.stringify(
+    { markPoint: flow.markPoint, rules: flow.rules, foreign: flow.foreign },
+    sortedKeys,
+  )
 
 export const sameFlowRules = (a: SharedFlow, b: SharedFlow): boolean => rulesKey(a) === rulesKey(b)
 
