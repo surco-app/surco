@@ -52,6 +52,7 @@ function setup() {
   const recordCueEdit = vi.fn<Api['recordCueEdit']>(async () => {})
   installApi({
     recordCueEdit,
+    forgetCueEdit: vi.fn<Api['forgetCueEdit']>(async () => {}),
     cues: {
       waveDetail: vi.fn<Api['cues']['waveDetail']>(async () => WORDS),
     },
@@ -95,11 +96,31 @@ describe('recordCueEdits', () => {
     expect(recordCueEdit.mock.calls[0][0]).toMatchObject({ drops: [bar(32)] })
   })
 
-  it('learns nothing from a save without a marked point, and reads nothing for it', async () => {
+  // The lesson is told by the track's candidates, not by its drops: asked with its first
+  // downbeat, the engine names the lesson an earlier save left, and that one goes.
+  it('learns nothing from a save without a marked point, and forgets the lesson the track had', async () => {
     const { client, recordCueEdit } = setup()
+    const forgetCueEdit = vi.mocked(window.api.forgetCueEdit)
+    client.setQueryData(trackCuesQuery('103').queryKey, READ)
+    client.setQueryData(cueWaveDetailQuery('103').queryKey, WORDS)
     await recordCueEdits(client, [{ contentId: '103', draft: drafted([{ ms: bar(16), kind: 1 }]) }])
     expect(recordCueEdit).not.toHaveBeenCalled()
-    expect(window.api.cues.waveDetail).not.toHaveBeenCalled()
+    expect(tasteTrackOf).toHaveBeenCalledWith(
+      { grid: GRID, phrases: READ.phrases, words: WORDS },
+      [0],
+    )
+    expect(forgetCueEdit).toHaveBeenCalledWith('lesson')
+  })
+
+  it('forgets nothing where the engine makes no lessons, as the basic engine never does', async () => {
+    const { client, recordCueEdit } = setup()
+    tasteTrackOf.mockReturnValueOnce(null)
+    client.setQueryData(trackCuesQuery('103').queryKey, READ)
+    client.setQueryData(cueWaveDetailQuery('103').queryKey, WORDS)
+    await recordCueEdits(client, [{ contentId: '103', draft: drafted([]) }])
+    expect(tasteTrackOf).toHaveBeenCalledTimes(1)
+    expect(window.api.forgetCueEdit).not.toHaveBeenCalled()
+    expect(recordCueEdit).not.toHaveBeenCalled()
   })
 
   it('reads the wave again when the window let it go, so a track edited a while ago still teaches Auto when it is saved', async () => {

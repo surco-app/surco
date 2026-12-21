@@ -407,6 +407,38 @@ describe('createCueTaste', () => {
     expect(taste.edits().count).toBe(1)
   })
 
+  // A track saved with no drop left has no lesson to give, and the old one says drops the DJ
+  // took away: kept, it would go on teaching them here and on his other Macs.
+  it('forgets the lesson of a track saved empty, so it neither teaches nor counts', async () => {
+    vi.useFakeTimers()
+    const shared = {
+      write: vi.fn<(machine: string, edits: TasteTrack[]) => void>(),
+      readOthers: vi.fn<(machine: string) => TasteTrack[]>(() => []),
+    }
+    const tune = vi.fn(async () => TUNED)
+    const taste = createCueTaste(memoryStore(), deps({ shared, tune }))
+    taste.record(track('a'), false)
+    taste.record(track('b'), false)
+    taste.forget('a')
+    expect(taste.edits()).toEqual({ count: 1, sinceLearn: 2, corrected: 0 })
+    vi.advanceTimersByTime(SHARE_AFTER_MS)
+    expect(shared.write.mock.calls.map(([, edits]) => edits.map((e) => e.key))).toEqual([['b']])
+    vi.useRealTimers()
+    await taste.learn()
+    const sent = (tune.mock.calls[0] as unknown as [TasteTrack[]])[0]
+    expect(sent.map((t) => t.key)).toEqual(['b'])
+  })
+
+  it('writes nothing when the track saved empty had no lesson', () => {
+    const store = memoryStore()
+    const taste = createCueTaste(store, deps())
+    taste.record(track('a'), false)
+    const write = vi.spyOn(store, 'write')
+    taste.forget('nothing')
+    expect(write).not.toHaveBeenCalled()
+    expect(taste.edits().count).toBe(1)
+  })
+
   describe('suggestions removed with their cross', () => {
     const r = { track: 'k@400', ms: 128000 }
 

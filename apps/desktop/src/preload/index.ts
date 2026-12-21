@@ -320,6 +320,7 @@ const api: Api = {
   cueProfile: (): Promise<CueProfileRead> => ipcRenderer.invoke('cues:profile'),
   learnCueProfile: (): Promise<CueProfile> => ipcRenderer.invoke('cues:learn'),
   recordCueEdit: (track: TasteTrack): Promise<void> => ipcRenderer.invoke('cues:recordEdit', track),
+  forgetCueEdit: (key: string): Promise<void> => ipcRenderer.invoke('cues:forgetEdit', key),
   cueRefusals: (): Promise<ProposalRefusal[]> => ipcRenderer.invoke('cues:refusals'),
   refuseProposal: (r: ProposalRefusal): Promise<void> => ipcRenderer.invoke('cues:refuse', r),
   forgetRefusals: (rs: ProposalRefusal[]): Promise<void> =>

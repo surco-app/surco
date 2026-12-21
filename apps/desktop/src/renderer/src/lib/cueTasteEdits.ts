@@ -30,10 +30,18 @@ export async function recordCueEdits(
   await Promise.all(
     saved.map(async ({ contentId, draft }) => {
       const drops = draftDrops(draft.cues, draft.locked)
-      if (drops.length === 0) return
       try {
         const input = await inputOf(client, contentId)
-        const track = input && autoCue.tasteTrackOf(input, drops, { taste })
+        if (!input) return
+        if (drops.length === 0) {
+          // A lesson is named by the track's candidates, not by its drops: any downbeat asks
+          // the engine for the name the lesson an earlier save left goes by.
+          const first = input.grid.find((b) => b.beat === 1)
+          const old = first && autoCue.tasteTrackOf(input, [first.ms])
+          if (old) await window.api.forgetCueEdit(old.key)
+          return
+        }
+        const track = autoCue.tasteTrackOf(input, drops, { taste })
         if (track) await window.api.recordCueEdit(track)
       } catch (e: unknown) {
         window.api.logError(

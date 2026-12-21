@@ -477,6 +477,7 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
       throw new Error('no collection to learn from')
     },
     recordCueEdit: async () => {},
+    forgetCueEdit: async () => {},
     cueRefusals: async () => [],
     refuseProposal: async () => {},
     forgetRefusals: async () => {},

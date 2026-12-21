@@ -390,6 +390,7 @@ export interface Api {
   cueProfile: () => Promise<CueProfileRead>
   learnCueProfile: () => Promise<CueProfile>
   recordCueEdit: (track: TasteTrack) => Promise<void>
+  forgetCueEdit: (key: string) => Promise<void>
   cueRefusals: () => Promise<ProposalRefusal[]>
   refuseProposal: (r: ProposalRefusal) => Promise<void>
   forgetRefusals: (rs: ProposalRefusal[]) => Promise<void>

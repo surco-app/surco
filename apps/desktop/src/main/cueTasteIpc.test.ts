@@ -24,6 +24,7 @@ function taste(): CueTaste {
     refusals: vi.fn(() => [REFUSAL]),
     refuse: vi.fn(),
     forgetRefusals: vi.fn(),
+    forget: vi.fn(),
   }
 }
 
@@ -69,5 +70,12 @@ describe('registerCueTasteIpc', () => {
     handlers.get('cues:forgetRefusals')?.({}, [REFUSAL])
     expect(t.refuse).toHaveBeenCalledWith(REFUSAL)
     expect(t.forgetRefusals).toHaveBeenCalledWith([REFUSAL])
+  })
+
+  it('forgets the lesson of a track the DJ saved without drops', () => {
+    const t = taste()
+    registerCueTasteIpc({ taste: t, marked: () => 0, learnFromEdits: () => true })
+    handlers.get('cues:forgetEdit')?.({}, 'lesson')
+    expect(t.forget).toHaveBeenCalledWith('lesson')
   })
 })
