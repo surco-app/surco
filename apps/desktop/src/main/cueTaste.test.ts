@@ -417,9 +417,9 @@ describe('createCueTaste', () => {
     }
     const tune = vi.fn(async () => TUNED)
     const taste = createCueTaste(memoryStore(), deps({ shared, tune }))
-    taste.record(track('a'), false)
-    taste.record(track('b'), false)
-    taste.forget('a')
+    taste.record({ ...track('a'), track: 'ta@400' }, false)
+    taste.record({ ...track('b'), track: 'tb@400' }, false)
+    taste.forget('ta@400')
     expect(taste.edits()).toEqual({ count: 1, sinceLearn: 2, corrected: 0 })
     vi.advanceTimersByTime(SHARE_AFTER_MS)
     expect(shared.write.mock.calls.map(([, edits]) => edits.map((e) => e.key))).toEqual([['b']])
@@ -498,6 +498,14 @@ describe('createCueTaste', () => {
       createCueTaste(store, deps()).record(track('a'), false)
       expect(JSON.parse(store.read() ?? '').edits[0].savedAt).toBe('2026-10-28T10:00:00.000Z')
     })
+  })
+
+  // Edits saved before they named their track cannot be told by it: they stay, as they did.
+  it('keeps an edit that does not name its track when a track is saved empty', () => {
+    const taste = createCueTaste(memoryStore(), deps())
+    taste.record(track('a'), false)
+    taste.forget('a')
+    expect(taste.edits().count).toBe(1)
   })
 
   it('writes nothing when the track saved empty had no lesson', () => {

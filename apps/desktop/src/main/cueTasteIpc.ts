@@ -20,7 +20,7 @@ export function registerCueTasteIpc(host: {
   ipcMain.handle('cues:recordEdit', (_e, track: TasteTrack) =>
     host.taste.record(track, host.learnFromEdits()),
   )
-  ipcMain.handle('cues:forgetEdit', (_e, key: string) => host.taste.forget(key))
+  ipcMain.handle('cues:forgetEdit', (_e, track: string) => host.taste.forget(track))
   ipcMain.handle('cues:refusals', () => host.taste.refusals())
   ipcMain.handle('cues:refuse', (_e, r: ProposalRefusal) => host.taste.refuse(r))
   ipcMain.handle('cues:forgetRefusals', (_e, rs: ProposalRefusal[]) =>

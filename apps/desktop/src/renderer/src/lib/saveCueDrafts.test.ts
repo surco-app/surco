@@ -36,6 +36,20 @@ vi.mock('./proposalRefusals', async (importOriginal) => ({
   forgetCoveredRefusals,
 }))
 
+const engine = vi.hoisted(() => ({ canLearn: false }))
+vi.mock('../../../shared/autoCue', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../shared/autoCue')>()
+  return {
+    ...actual,
+    autoCue: {
+      ...actual.autoCue,
+      get canLearn() {
+        return engine.canLearn
+      },
+    },
+  }
+})
+
 const GRID = Array.from({ length: 800 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 }))
 const READ: TrackCues = {
   contentId: '103',
@@ -85,6 +99,7 @@ afterEach(() => {
   resetCueSession()
   recordCueEdits.mockReset()
   forgetCoveredRefusals.mockReset()
+  engine.canLearn = false
 })
 
 function setup({
@@ -223,6 +238,26 @@ describe('saving every pending draft on quit, with no editor open', () => {
     })
     await saveAllCueDrafts(client, SETTINGS)
     expect(recordCueEdits.mock.calls[0][1]).toEqual([])
+  })
+
+  // Saving many tracks left without drops would read each one in the main process only to
+  // name the lesson to forget, with an engine that learns as with one that does not.
+  it('reads nothing to forget the lessons of the tracks it saves without drops', async () => {
+    engine.canLearn = true
+    const real = await vi.importActual<typeof import('./cueTasteEdits')>('./cueTasteEdits')
+    recordCueEdits.mockImplementation(real.recordCueEdits)
+    const { client, api } = setup()
+    const waveDetail = vi.spyOn(api.cues, 'waveDetail')
+    const dropInput = vi.spyOn(api.cues, 'dropInput')
+    keep('103', '/m/a.wav')
+    keep('104', '/m/c.wav')
+    keep('engine:7', '/m/b.wav')
+    await saveAllCueDrafts(client, SETTINGS)
+    await vi.waitFor(() => expect(recordCueEdits).toHaveBeenCalledOnce())
+    await recordCueEdits.mock.results[0].value
+    expect(api.cues.trackCues).not.toHaveBeenCalled()
+    expect(waveDetail).not.toHaveBeenCalled()
+    expect(dropInput).not.toHaveBeenCalled()
   })
 
   // A draft kept from before the track was told apart sits on a grid and phrases of another

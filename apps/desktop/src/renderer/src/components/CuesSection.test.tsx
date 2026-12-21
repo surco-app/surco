@@ -51,6 +51,23 @@ import { savedRead } from '../test/savedRead'
 import { hoverTooltip } from '../test/tooltip'
 import { CuesSection } from './CuesSection'
 
+const engine = vi.hoisted(() => ({ canLearn: false }))
+vi.mock('../../../shared/autoCue', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../shared/autoCue')>()
+  return {
+    ...actual,
+    autoCue: {
+      ...actual.autoCue,
+      get canLearn() {
+        return engine.canLearn
+      },
+    },
+  }
+})
+afterEach(() => {
+  engine.canLearn = false
+})
+
 vi.mock('../lib/cueTasteEdits', async (importOriginal) => {
   const real = await importOriginal<typeof import('../lib/cueTasteEdits')>()
   return { ...real, recordCueEdits: vi.fn(real.recordCueEdits) }
@@ -719,6 +736,37 @@ describe('CuesSection', () => {
     await waitFor(() => expect(reads()).toHaveLength(2))
     release.get(reads()[1])?.()
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
+  })
+
+  // Forgetting the lesson of a track saved without drops reads nothing: with an engine that
+  // learns, a Save all of many such tracks would read each one at once in the main process, and
+  // cross the reads Save all takes one after another.
+  it('reads nothing more of the tracks Save all leaves without drops, with an engine that learns', async () => {
+    engine.canLearn = true
+    keepUnopened(['104', '105'])
+    const onSaved = vi.fn()
+    const waveDetail = vi.fn<Api['cues']['waveDetail']>(async () => null)
+    const dropInput = vi.fn<Api['cues']['dropInput']>(async () => null)
+    const { rekordboxTrackCues } = setup(
+      READ,
+      null,
+      undefined,
+      { cues: { ...liveCuesOfRead().cues, waveDetail, dropInput } },
+      { onSaved },
+    )
+    await ready()
+    saveAll()
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
+    await Promise.all(vi.mocked(recordCueEdits).mock.results.map((r) => r.value))
+    const unopened = (calls: [string][]) => calls.filter(([id]) => id !== '103')
+    expect(unopened(rekordboxTrackCues.mock.calls).sort()).toEqual([
+      ['104'],
+      ['104'],
+      ['105'],
+      ['105'],
+    ])
+    expect(unopened(waveDetail.mock.calls)).toEqual([])
+    expect(dropInput).not.toHaveBeenCalled()
   })
 
   // A track the batch half answered still holds suggestions nobody looked at: Save all writes

@@ -40,7 +40,7 @@ export interface CueTaste {
   refusals: () => ProposalRefusal[]
   refuse: (r: ProposalRefusal) => void
   forgetRefusals: (rs: ProposalRefusal[]) => void
-  forget: (key: string) => void
+  forget: (track: string) => void
 }
 
 interface Saved {
@@ -260,8 +260,8 @@ export function createCueTaste(
       if (othersChanged || firstTime) learnInBackground()
     },
     // Saving a track empty takes its lesson back without counting as one: the DJ taught nothing.
-    forget(key) {
-      const edits = saved.edits.filter((e) => e.key !== key)
+    forget(track) {
+      const edits = saved.edits.filter((e) => e.track !== track)
       if (edits.length === saved.edits.length) return
       saved = { ...saved, edits }
       save()
