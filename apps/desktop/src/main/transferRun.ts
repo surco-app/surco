@@ -41,6 +41,8 @@ export interface TransferRunDeps {
   tracksIn: (program: DjProgram, paths: string[]) => Promise<TracksIn>
   cues: Record<DjProgram, Pick<CueReader, 'trackCues'>>
   read: Record<DjProgram, Pick<DjReadMain, 'tree'>>
+  // The playlists Surco's own smart lists own in a program: never replaced or filled here.
+  smartListIds: (program: DjProgram) => ReadonlySet<string>
   meta: (path: string) => Promise<RekordboxMeta | null>
   facts: (path: string, meta: RekordboxMeta) => Promise<ContentFacts | null>
   copies: (program: DjProgram) => Promise<LibraryCopy[]>
@@ -189,14 +191,19 @@ function folderIds(nodes: SourceNode[], parents: string[] = []): Record<string, 
 }
 
 // The playlist a travelling one replaces is the one at the same place with the same name;
-// a smart list there is the DJ's rule and stays.
-function playlistAt(nodes: SourceNode[], path: string[]): string | undefined {
+// a smart list there, the program's or Surco's, is the DJ's rule and stays.
+function playlistAt(
+  nodes: SourceNode[],
+  path: string[],
+  surco: ReadonlySet<string>,
+): string | undefined {
   const [name, ...rest] = path
   const named = nodes.filter((n) => n.name === name)
-  if (rest.length === 0) return named.find((n) => n.kind === 'playlist' && !n.smart)?.id
+  if (rest.length === 0)
+    return named.find((n) => n.kind === 'playlist' && !n.smart && !surco.has(n.id))?.id
   for (const node of named) {
     if (node.kind !== 'folder') continue
-    const id = playlistAt(node.children ?? [], rest)
+    const id = playlistAt(node.children ?? [], rest, surco)
     if (id) return id
   }
   return undefined
@@ -334,11 +341,12 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
     if (r.playlists.length === 0) return ops
     const tree = await deps.read[r.to].tree()
     r.folders = folderIds(tree)
+    const surco = deps.smartListIds(r.to)
     r.there = r.playlists
-      .filter((p) => !p.replaces && playlistAt(tree, p.path))
+      .filter((p) => !p.replaces && playlistAt(tree, p.path, surco))
       .map((p) => keyOf(p.path))
     for (const p of r.playlists) {
-      const id = p.replaces ? playlistAt(tree, p.path) : undefined
+      const id = p.replaces ? playlistAt(tree, p.path, surco) : undefined
       if (!id) continue
       const op = edit({ kind: 'delete', playlistId: id }, p.path[p.path.length - 1])
       r.ops[op.id] = { kind: 'delete', playlist: p.path, folder: false }
@@ -677,14 +685,15 @@ export function createTransferRunner(deps: TransferRunDeps): TransferRunner {
   const hear = async (r: Run, roles: Role[]): Promise<void> => {
     const tree = await deps.read[r.to].tree()
     const folders = folderIds(tree)
+    const surco = deps.smartListIds(r.to)
     for (const role of roles) {
       if (role.kind !== 'delete' && role.kind !== 'create') continue
       // Engine reads a folder it made as an empty playlist until something is inside it.
       const id =
         role.kind === 'create' && role.folder
           ? (folders[keyOf(role.playlist)] ??
-            (r.to === 'engine' ? playlistAt(tree, role.playlist) : undefined))
-          : playlistAt(tree, role.playlist)
+            (r.to === 'engine' ? playlistAt(tree, role.playlist, surco) : undefined))
+          : playlistAt(tree, role.playlist, surco)
       const landed =
         role.kind === 'delete'
           ? id === undefined

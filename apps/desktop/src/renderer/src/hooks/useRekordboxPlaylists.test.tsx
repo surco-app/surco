@@ -4,12 +4,13 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import type React from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
+import type { SmartList } from '../../../shared/smartList'
 import type { PlaylistLibrary, RekordboxEditResult, Settings } from '../../../shared/types'
 import '../i18n'
 import { type Membership, rekordboxPathOf } from '../lib/rekordboxPlaylists'
 import { SettingsProvider } from '../lib/settingsContext'
 import { ToastProvider } from '../lib/toastContext'
-import { djReads, installApi, type ProgramReads } from '../test/api'
+import { djReads, installApi, type ProgramReads, stubApi } from '../test/api'
 import type { TrackItem } from '../types'
 import {
   useLibraryAvailable,
@@ -251,7 +252,13 @@ describe('the Serato crates field', () => {
 describe('usePlaylistsSpec', () => {
   const fresh = { id: 't1', inputPath: '/m/new.flac', meta: {} } as TrackItem
   let settings: Partial<Settings> = {}
-  function spec(library: 'engine' | 'traktor', canSave = true) {
+  const changed = vi.fn()
+  function spec(
+    library: 'engine' | 'traktor',
+    canSave = true,
+    smartLists: SmartList[] | Promise<SmartList[]> = [],
+    engineMembership: Membership = {},
+  ) {
     settings = { traktorNmlPath: '' }
     const client = new QueryClient()
     const withSettings = ({ children }: { children: React.ReactNode }) => (
@@ -265,8 +272,14 @@ describe('usePlaylistsSpec', () => {
           available: vi.fn<ProgramReads['available']>(async () => true),
           tree: vi.fn<ProgramReads['tree']>(async () => [
             { id: '7', name: 'Friday', kind: 'playlist', count: 1 },
+            {
+              id: 'f1',
+              name: 'BASES',
+              kind: 'folder',
+              children: [{ id: '9', name: 'Bases makina', kind: 'playlist', count: 47 }],
+            },
           ]),
-          membership: vi.fn<ProgramReads['membership']>(async () => ({})),
+          membership: vi.fn<ProgramReads['membership']>(async () => engineMembership),
         },
         traktor: {
           available: vi.fn<ProgramReads['available']>(async () => true),
@@ -277,13 +290,68 @@ describe('usePlaylistsSpec', () => {
         },
       }),
       traktorCanSave: vi.fn<Api['traktorCanSave']>(async () => canSave),
+      smartLists: { ...stubApi().smartLists, list: () => Promise.resolve(smartLists) },
     })
     return renderHook(
       () =>
-        usePlaylistsSpec(library, { shown: true, item: fresh, tracks: [fresh], onChange: vi.fn() }),
+        usePlaylistsSpec(library, { shown: true, item: fresh, tracks: [fresh], onChange: changed }),
       { wrapper: withSettings },
     )
   }
+
+  // Surco fills its own smart lists from their rules: a track ticked into one would be taken
+  // out again at the next sync, so the field offers them neither in its search nor its tree.
+  it('offers no Surco smart list of the program as a playlist to add to', async () => {
+    const hook = spec('engine', true, [
+      {
+        id: 's',
+        name: 'Bases makina',
+        match: 'all',
+        rules: [{ field: 'bpm', op: 'gt', value: '135' }],
+        links: { engine: { playlistId: '9' }, rekordbox: { playlistId: '7' } },
+      },
+    ])
+    await waitFor(() => expect(hook.result.current?.options.map((o) => o.id)).toEqual(['7']))
+    expect(JSON.stringify(hook.result.current?.tree)).not.toContain('"9"')
+    expect(hook.result.current?.tree.map((n) => n.id)).toEqual(['7', 'f1'])
+  })
+
+  // The track sits in a Surco list by its rules: the field shows no chip to take it out, and
+  // no edit made in the field takes it out either, since the next sync would put it back.
+  it('never takes a track out of a Surco smart list from the field', async () => {
+    const list: SmartList = {
+      id: 's',
+      name: 'Bases makina',
+      match: 'all',
+      rules: [{ field: 'bpm', op: 'gt', value: '135' }],
+      links: { engine: { playlistId: '9' } },
+    }
+    const hook = spec('engine', true, [list], { '/m/new.flac': ['7', '9'] })
+    await waitFor(() =>
+      expect(hook.result.current?.single.value).toEqual([{ id: '7', name: 'Friday' }]),
+    )
+    act(() => hook.result.current?.single.onChange([]))
+    expect(changed).toHaveBeenLastCalledWith({
+      playlists: { engine: { targets: [], base: ['7'] } },
+    })
+  })
+
+  // Until Surco's lists are known a Surco list would show as a plain playlist to tick, and an
+  // edit then would add the track to it or take it out: the field waits, as for its tree.
+  it('does not offer playlists before the smart lists are known', async () => {
+    let answer: (lists: SmartList[]) => void = () => {}
+    const hook = spec(
+      'engine',
+      true,
+      new Promise<SmartList[]>((resolve) => {
+        answer = resolve
+      }),
+    )
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(hook.result.current).toBeUndefined()
+    await act(async () => answer([]))
+    await waitFor(() => expect(hook.result.current).toBeDefined())
+  })
 
   it('lets a track Engine DJ does not have yet be sent to its playlists, since converting adds it to the collection', async () => {
     const hook = spec('engine')

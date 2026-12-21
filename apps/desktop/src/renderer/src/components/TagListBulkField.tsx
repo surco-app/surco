@@ -2,6 +2,7 @@ import { ChevronRight } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { csvHas, toggleCsv } from '../../../shared/csv'
 import type { TrackMetadata } from '../../../shared/types'
 import { useLatest } from '../hooks/useLatest'
 import {
@@ -13,7 +14,6 @@ import {
   tagsOf,
   toggleTagListAll,
 } from '../lib/bulkEdit'
-import { csvHas, toggleCsv } from '../lib/csv'
 import { holdPendingEdit } from '../lib/pendingEdits'
 import type { TrackItem } from '../types'
 import { FIELD_BOX_CLASS, FIELD_LABEL_BESIDE_CLASS, focusFieldBeside } from './Field'

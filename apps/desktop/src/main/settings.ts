@@ -24,6 +24,7 @@ import {
   DEFAULT_REQUIRED_FIELDS,
   SEARCH_PROVIDERS,
 } from '../shared/defaults'
+import type { DjProgram } from '../shared/djProgram'
 import { DEFAULT_EDITOR_SECTIONS } from '../shared/editorSections'
 import { normalizeHiddenSources } from '../shared/hiddenSources'
 import { normalizeMatchingDismissed } from '../shared/matchingSuggestions'
@@ -857,6 +858,31 @@ const QUEUE_LIBRARY_PATHS = [
   ['traktor', 'traktorNmlPath'],
 ] as const satisfies readonly (readonly [string, keyof Settings])[]
 
+// The library each program reads, which names the library a smart list's link belongs to.
+// Serato has no setting: its crates are always in the home folder's library.
+const SMART_LIBRARY_SETTINGS = {
+  rekordbox: 'rekordboxDbPath',
+  engine: 'engineLibraryDir',
+  traktor: 'traktorNmlPath',
+  virtualdj: 'virtualdjLibraryDir',
+} as const satisfies Partial<Record<DjProgram, keyof Settings>>
+
+export function smartListLibrary(settings: Settings, program: DjProgram): string {
+  return program === 'serato' ? '' : settings[SMART_LIBRARY_SETTINGS[program]]
+}
+
+// Where the smart lists are written and which tracks each holds.
+const SMART_LIST_SETTINGS = [
+  ...Object.values(SMART_LIBRARY_SETTINGS),
+  'syncRekordbox',
+  'syncTraktor',
+  'syncEngineDj',
+  'syncSerato',
+  'syncVirtualdj',
+  'groupingSeparator',
+  'genreSeparator',
+] as const satisfies readonly (keyof Settings)[]
+
 // Rebinding a shortcut changes the menu accelerators, and pinning a language changes every
 // menu label, so both need the menu rebuilt from the freshly saved settings.
 export function settingsPatchEffects(patch: Partial<Settings>) {
@@ -867,5 +893,6 @@ export function settingsPatchEffects(patch: Partial<Settings>) {
       ([program]) => program,
     ),
     clearAutoMarkPending: patch.cueAutoMarkNew === false,
+    syncSmartLists: SMART_LIST_SETTINGS.some((key) => patch[key] !== undefined),
   }
 }

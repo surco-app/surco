@@ -35,6 +35,20 @@ const auditBefore = { windows: [{ ms: 6000, offsetMs: 105 }], total: 1, heardPer
 const measureGridAudit = vi.hoisted(() => vi.fn())
 const measureBeatGrid = vi.hoisted(() => vi.fn())
 vi.mock('./ffmpeg', () => ({ measureGridAudit, measureBeatGrid }))
+// Holds a read of the kept fit past its return, as a busy disk does, so an ask can be made to
+// see the fit as it was before a hearing that ends meanwhile.
+const slowRead = vi.hoisted(() => ({ until: null as Promise<void> | null }))
+vi.mock('./analysisCache', async (original) => {
+  const real = await original<typeof import('./analysisCache')>()
+  return {
+    ...real,
+    cachedAnalysis: async (...args: Parameters<typeof real.cachedAnalysis>) => {
+      const kept = await real.cachedAnalysis(...args)
+      if (slowRead.until) await slowRead.until
+      return kept
+    },
+  }
+})
 
 import { activity } from './activity'
 import { BEAT_GRID_NAMESPACE, peekAnalysis, storeAnalysis } from './analysisCache'
@@ -176,6 +190,47 @@ describe('a fit kept without its engine data, asked for it', () => {
     done(heard)
     expect(await first).toEqual(heard)
     expect(await second).toEqual(heard)
+    expect(measureBeatGrid).toHaveBeenCalledTimes(1)
+  })
+
+  // Under load the second ask can read the fit kept before the hearing stored the data and only
+  // look for the hearing after it ended: it still gets the data, not the fit without it.
+  it('gives the data to a second ask whose read ends after the hearing did', async () => {
+    const file = track()
+    await storeAnalysis(BEAT_GRID_NAMESPACE, file, fit)
+    const heard = { ...fit, engineData: { lays: 1 } }
+    let done: (value: typeof heard) => void = () => {}
+    measureBeatGrid.mockReset().mockReturnValue(
+      new Promise((resolve) => {
+        done = resolve
+      }),
+    )
+    const first = cachedBeatGrid(file, 'engine')
+    await vi.waitFor(() => expect(measureBeatGrid).toHaveBeenCalledTimes(1))
+    let release: () => void = () => {}
+    slowRead.until = new Promise((resolve) => {
+      release = resolve
+    })
+    const second = cachedBeatGrid(file, 'engine')
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    slowRead.until = null
+    done(heard)
+    expect(await first).toEqual(heard)
+    release()
+    expect(await second).toEqual(heard)
+    expect(measureBeatGrid).toHaveBeenCalledTimes(1)
+  })
+
+  // A fit with its engine data is large; once every ask was served the memory lets it go, and a
+  // later ask gives what is kept on disk.
+  it('holds no heard fit in memory once every ask was served', async () => {
+    const file = track()
+    await storeAnalysis(BEAT_GRID_NAMESPACE, file, fit)
+    const heard = { ...fit, engineData: { lays: 1 } }
+    measureBeatGrid.mockReset().mockResolvedValue(heard)
+    expect(await cachedBeatGrid(file, 'engine')).toEqual(heard)
+    await storeAnalysis(BEAT_GRID_NAMESPACE, file, fit)
+    expect(await cachedBeatGrid(file, 'engine')).toEqual(fit)
     expect(measureBeatGrid).toHaveBeenCalledTimes(1)
   })
 

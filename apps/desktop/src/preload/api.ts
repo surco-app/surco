@@ -15,6 +15,7 @@ import type { GridFit, GridFitPriority } from '../shared/gridEdit'
 import type { GridRef, GridReviewEntry, GridReviews } from '../shared/gridReview'
 import type { QuitApi } from '../shared/quitApi'
 import type { FitSounds, SimilarStatus } from '../shared/similar'
+import type { SmartList, SmartListRules } from '../shared/smartList'
 import type { ToReviewEntry } from '../shared/toReview'
 import type { TransferApi } from '../shared/transferApi'
 import type {
@@ -149,6 +150,22 @@ export interface GridReviewsApi {
   reviewAudio: (ref: GridRef, audio: string) => Promise<boolean>
   // Writes next, or takes the entry out, only while expected is still the entry held.
   replace: (expected: GridReviewEntry, next: GridReviewEntry | null) => Promise<boolean>
+  onChanged: (cb: () => void) => () => void
+}
+
+// A list as the editor sends it: the id only when it already exists, the links never.
+export type SmartListDraft = Omit<SmartList, 'id' | 'links'> & { id?: string }
+
+export interface SmartListsApi {
+  list: () => Promise<SmartList[]>
+  save: (list: SmartListDraft) => Promise<SmartList>
+  remove: (id: string) => Promise<void>
+  duplicate: (id: string) => Promise<SmartList>
+  // Known matching tracks in each program written to, counted as the sync would add them.
+  preview: (rules: SmartListRules) => Promise<Partial<Record<DjProgram, number>>>
+  // Whether a program that refuses a second playlist of a name in one folder has one of this
+  // name where the list's playlist is or would go.
+  nameTaken: (list: Pick<SmartListDraft, 'id' | 'name' | 'placeIn'>) => Promise<boolean>
   onChanged: (cb: () => void) => () => void
 }
 
@@ -359,6 +376,7 @@ export interface Api {
   reviewReplaced: (path: string, programs?: DjProgram[]) => Promise<ToReviewEntry | null>
   restoreReplaced: (entry: ToReviewEntry) => Promise<void>
   gridReviews: GridReviewsApi
+  smartLists: SmartListsApi
   addMatchingPair: (a: string, b: string) => Promise<void>
   removeMatchingPair: (a: string, b: string) => Promise<void>
   removeMatchingPairs: (pairs: [string, string][]) => Promise<void>

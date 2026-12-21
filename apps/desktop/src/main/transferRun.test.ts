@@ -85,6 +85,7 @@ interface World {
   hidden: string[]
   noCues: string[]
   treeFails: boolean
+  surco: string[]
 }
 
 function setup(world: Partial<World> = {}, saved: { text: string | null } = { text: null }) {
@@ -96,6 +97,7 @@ function setup(world: Partial<World> = {}, saved: { text: string | null } = { te
     hidden: [],
     noCues: [],
     treeFails: false,
+    surco: [],
     ...world,
   }
   const queued: QueueOp[] = []
@@ -172,6 +174,7 @@ function setup(world: Partial<World> = {}, saved: { text: string | null } = { te
         },
       ]),
     ) as TransferRunDeps['read'],
+    smartListIds: () => new Set(w.surco),
     meta: async () => META,
     facts: async (path, meta) =>
       ({ path, meta }) as unknown as Awaited<ReturnType<TransferRunDeps['facts']>>,
@@ -934,6 +937,22 @@ describe('createTransferRunner', () => {
         repeats: true,
       },
     ])
+  })
+
+  // Surco keeps that list filled from its rules in every program: replaced, it would come back
+  // empty of the travelling tracks at the next sync, so the travelling playlist lands beside it.
+  it('never replaces a Surco smart list that shares the travelling playlist’s name', async () => {
+    const tree: SourceNode[] = [{ id: 'p9', name: 'Peak', kind: 'playlist' }]
+    const { runner, enqueued, apply } = setup({ tree, surco: ['p9'] })
+    await runner.start(
+      plan({ playlists: [{ path: ['Peak'], tracks: ['/m/a.mp3'], replaces: true }] }),
+      'virtualdj',
+    )
+    await apply('virtualdj')
+    await apply('virtualdj')
+    const all = enqueued.flatMap((ops) => edits(ops))
+    expect(all).not.toContainEqual(expect.objectContaining({ kind: 'delete' }))
+    expect(all).toContainEqual(expect.objectContaining({ kind: 'create', name: 'Peak' }))
   })
 
   it('keeps a playlist whose deletion was refused rather than making a second one', async () => {

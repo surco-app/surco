@@ -35,6 +35,25 @@ export function playlistOptions(tree: readonly SourceNode[]): PlaylistOption[] {
   return out
 }
 
+// Membership without the given playlists, so an edit built on it never names them.
+export function membershipWithout(membership: Membership, ids: ReadonlySet<string>): Membership {
+  return Object.fromEntries(
+    Object.entries(membership).map(([path, of]) => [path, of.filter((id) => !ids.has(id))]),
+  )
+}
+
+// The tree without the given playlists, for pickers that must not offer them.
+export function withoutPlaylists(
+  tree: readonly SourceNode[],
+  ids: ReadonlySet<string>,
+): SourceNode[] {
+  return tree.flatMap((node) =>
+    ids.has(node.id)
+      ? []
+      : [node.children ? { ...node, children: withoutPlaylists(node.children, ids) } : node],
+  )
+}
+
 const fold = (text: string): string =>
   text
     .normalize('NFD')

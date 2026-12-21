@@ -192,6 +192,7 @@ import { useSimilarIndex } from './hooks/useSimilarIndex'
 import { useSimilarStatus } from './hooks/useSimilarStatus'
 import { useSimilarTracks } from './hooks/useSimilarTracks'
 import { useSkeletonHandoff } from './hooks/useSkeletonHandoff'
+import { useSmartTree } from './hooks/useSmartTree'
 import { readAllTracksOf, readPlaylistAfresh, useSourceBrowser } from './hooks/useSourceBrowser'
 import { cachedSpectrumOf, spectrogramOptions } from './hooks/useSpectrogram'
 import { useStableCallback } from './hooks/useStableCallback'
@@ -591,6 +592,9 @@ const TransferModal = lazyChunk(() =>
 )
 const PasteTracklistModal = lazyChunk(() =>
   import('./components/PasteTracklistModal').then((m) => ({ default: m.PasteTracklistModal })),
+)
+const SmartListModal = lazyChunk(() =>
+  import('./components/SmartListModal').then((m) => ({ default: m.SmartListModal })),
 )
 const SessionWizard = lazyChunk(() =>
   import('./components/SessionWizard').then((m) => ({ default: m.SessionWizard })),
@@ -1512,6 +1516,7 @@ export default function App(): React.JSX.Element {
     traktorNmlPath,
     checksTraktorCollection,
   } = openProgramOf({ browser, settings })
+  const smartTree = useSmartTree(sourceProgram, settings)
   // The column's menu leaves auto-match on the list it had, frozen here the first time the
   // two part (see Settings.autoMatchProviders).
   const saveSearchProviders = useStableCallback((on: SearchProviderId[]): void =>
@@ -4831,6 +4836,7 @@ export default function App(): React.JSX.Element {
     // Its rows are a ranking of the whole collection, so a drop, reorder or removal there
     // would edit the playlist underneath with rows it never held.
     openSmart: openSmart || similarTo !== null,
+    surcoSmart: !!browser.playlist && smartTree.smart?.idsHere.has(browser.playlist.id) === true,
     folderRows: openFolderRows,
     selectedContentId,
     sortBy,
@@ -6506,6 +6512,8 @@ export default function App(): React.JSX.Element {
       (browser.tree ?? []).filter(
         (n) => n.id !== RECENTLY_ADDED_ID && n.id !== TO_REVIEW_ID && n.id !== MATCHING_ID,
       ),
+      true,
+      smartTree.smart?.idsHere,
     )
     const travelling = (of: SourceNode[]): SourceNode | undefined =>
       of.find((n) => n.id === node.id) ??
@@ -6529,6 +6537,7 @@ export default function App(): React.JSX.Element {
           h.node.id !== MATCHING_ID &&
           h.node.id !== TO_REVIEW_ID &&
           !h.node.smart &&
+          !smartTree.smart?.idsHere.has(h.node.id) &&
           fixed?.(h.node) !== 'locked',
       ),
       openName: crateOpen && playlist && canEdit(sourceEdit, 'remove') ? playlist.name : null,
@@ -6548,7 +6557,7 @@ export default function App(): React.JSX.Element {
               if (above?.length) removeSeparator(above[above.length - 1])
             }
           : undefined,
-      onRemove: () => removeFromPlaylist(menuRows(rowKey)),
+      ...(removablePlaylist && { onRemove: () => removeFromPlaylist(menuRows(rowKey)) }),
     }
   }
   const loadedInPlayer = (track: TrackItem): boolean =>
@@ -7556,6 +7565,7 @@ export default function App(): React.JSX.Element {
                   selectTreePlaylist={selectTreePlaylist}
                   editableSource={editableSource}
                   treeEdit={treeEdit}
+                  smart={smartTree.smart}
                   fixed={fixed}
                   treeUsbProgram={treeUsbProgram}
                   exportTreeToUsb={exportTreeToUsb}
@@ -8412,6 +8422,7 @@ export default function App(): React.JSX.Element {
                   />
                 )}
               </ModalExit>
+              <ModalExit>{smartTree.modal && <SmartListModal {...smartTree.modal} />}</ModalExit>
               <ModalExit>
                 {pasteTracklist && editableSource && (
                   <PasteTracklistModal

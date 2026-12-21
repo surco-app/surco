@@ -44,9 +44,12 @@ async function heardAgain<T extends { detector?: number }>(
 // heard, or a fit kept by another build, is not decoded on every press.
 const measuredForEngine = new Set<string>()
 
-// A second ask while the file is being heard for the engine, from another editor on the same
-// track, waits for that same hearing instead of getting the fit without the data.
+// A second ask, from another editor on the same track, gets what that hearing gave instead of
+// the fit without the data, also when it read the fit kept before the hearing stored the data
+// and ended after it. The hearing is held while any ask of the file is under way, no longer:
+// a fit with its engine data is large, and the one kept on disk has the data by then.
 const hearingForEngine = new Map<string, Promise<BeatGridFit | null>>()
+const askingForEngine = new Map<string, number>()
 
 const withoutEngineData = ({ engineData: _, ...rest }: BeatGridFit): string => JSON.stringify(rest)
 
@@ -68,6 +71,21 @@ export async function cachedBeatGrid(
   file: string,
   priority: GridFitPriority = 'high',
 ): Promise<BeatGridFit | null> {
+  if (priority !== 'engine') return fitOf(file, priority)
+  askingForEngine.set(file, (askingForEngine.get(file) ?? 0) + 1)
+  try {
+    return await fitOf(file, priority)
+  } finally {
+    const left = (askingForEngine.get(file) ?? 1) - 1
+    if (left > 0) askingForEngine.set(file, left)
+    else {
+      askingForEngine.delete(file)
+      hearingForEngine.delete(file)
+    }
+  }
+}
+
+async function fitOf(file: string, priority: GridFitPriority): Promise<BeatGridFit | null> {
   const queue = priority === 'low' ? 'low' : 'high'
   const measure = () => shown(file, () => analysisLimiter.run(() => measureBeatGrid(file), queue))
   const kept = await cachedAnalysis<KeptFit | null>(BEAT_GRID_NAMESPACE, file, measure, () => true)
@@ -75,7 +93,10 @@ export async function cachedBeatGrid(
   const fit = servedFit(stored)
   if (priority !== 'engine' || !fit || fit.engineData !== undefined) return fit
   const hearing = hearingForEngine.get(file)
-  if (hearing) return hearing
+  if (hearing) {
+    const got = await hearing.catch(() => null)
+    return got && withoutEngineData(got) === withoutEngineData(fit) ? got : fit
+  }
   if (measuredForEngine.has(file) || stored?.reheard) return fit
   measuredForEngine.add(file)
   const heard = (async () => {
@@ -87,7 +108,7 @@ export async function cachedBeatGrid(
     }
     await storeAnalysis(BEAT_GRID_NAMESPACE, file, fresh)
     return fresh
-  })().finally(() => hearingForEngine.delete(file))
+  })()
   hearingForEngine.set(file, heard)
   return heard
 }

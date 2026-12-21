@@ -87,6 +87,7 @@ export const SourceTree = memo(function SourceTree({
   onTakeTo,
   takeTargets = [],
   compactSearch = false,
+  smart,
 }: {
   width: number
   title: string
@@ -133,6 +134,21 @@ export const SourceTree = memo(function SourceTree({
   // Under the decks the search field is a magnifier in the header: the field costs a row the
   // decks need, and the player's tree is browsed more than searched.
   compactSearch?: boolean
+  // Surco's own smart lists, which it writes into every synced program as plain playlists.
+  // They are renamed, duplicated and deleted as one list across programs, never here alone.
+  smart?: {
+    idsHere: ReadonlySet<string>
+    canCreate: boolean
+    onCreate(parentId: string): void
+    onEdit(playlistId: string): void
+    onRename(playlistId: string, name: string): void
+    onDuplicate(playlistId: string): void
+    onDelete(playlistId: string): void
+    // Whether a program the lists are synced to would refuse a playlist of this name.
+    nameRefused(name: string): boolean
+    // Whether another playlist beside the list's has the name, in a program that refuses that.
+    nameTaken(playlistId: string, name: string): Promise<boolean>
+  }
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const [query, setQuery] = useState('')
@@ -211,6 +227,7 @@ export const SourceTree = memo(function SourceTree({
     setCreating(null)
   }
   const [renaming, setRenaming] = useState<string | null>(null)
+  const [renameRefused, setRenameRefused] = useState(false)
   const [cutName, setCutName] = useState<string | null>(null)
   const measureName = (row: HTMLElement, id: string): void => {
     const name = row.querySelector<HTMLElement>('[data-node-name]')
@@ -232,20 +249,48 @@ export const SourceTree = memo(function SourceTree({
   const startRename = (node: SourceNode): void => {
     setMenu(null)
     renameTarget.current = node.id
+    setRenameRefused(false)
     setRenaming(node.id)
   }
-  const commitRename = (node: SourceNode, value: string): void => {
-    if (renameTarget.current !== node.id) return
-    renameTarget.current = null
-    setRenaming(null)
-    const name = value.trim()
-    if (name && name !== node.name) edit?.onRename?.(node, name)
-  }
+  const refusedRename = (node: SourceNode, value: string): boolean =>
+    smart?.idsHere.has(node.id) === true && smart.nameRefused(value.trim())
   const cancelRename = (): void => {
     renameTarget.current = null
+    setRenameRefused(false)
     setRenaming(null)
   }
+  // A Surco list's name a synced program refuses stays in the field on Enter, marked, and is
+  // dropped when the field is left. So is a name another playlist has beside it, which only main
+  // can tell.
+  const commitRename = (node: SourceNode, value: string, leaving: boolean): void => {
+    if (renameTarget.current !== node.id) return
+    const refuse = (): void => {
+      if (leaving) cancelRename()
+      else setRenameRefused(true)
+    }
+    if (refusedRename(node, value)) {
+      refuse()
+      return
+    }
+    const name = value.trim()
+    const send = (): void => {
+      cancelRename()
+      if (!name || name === node.name) return
+      if (smart?.idsHere.has(node.id)) smart.onRename(node.id, name)
+      else edit?.onRename?.(node, name)
+    }
+    if (!smart?.idsHere.has(node.id) || !name || name === node.name) {
+      send()
+      return
+    }
+    smart.nameTaken(node.id, name).then((taken) => {
+      if (renameTarget.current !== node.id) return
+      if (taken) refuse()
+      else send()
+    }, send)
+  }
   const deleteMessage = (node: SourceNode): string => {
+    if (smart?.idsHere.has(node.id)) return tr('sources.smart.deleteMessage', { name: node.name })
     if (edit?.crates) {
       const { playlists, folders } = subtreeCounts(node)
       const subcrates = playlists + folders
@@ -279,6 +324,7 @@ export const SourceTree = memo(function SourceTree({
     copyable: boolean
     copyOnly: boolean
     takeable: boolean
+    surco: boolean
   } | null>(null)
   const [takeOpen, setTakeOpen] = useState(false)
   const [takeSide, setTakeSide] = useState<'right' | 'left'>('right')
@@ -517,12 +563,15 @@ export const SourceTree = memo(function SourceTree({
     const all = node.id === ALL_TRACKS_ID
     const matching = node.id === MATCHING_ID
     const review = node.id === TO_REVIEW_ID
-    const smart = node.smart === true
+    const surco = smart?.idsHere.has(node.id) === true
+    // To the program a Surco list is a plain playlist, whatever flag a reader may set on it.
+    const nativeSmart = node.smart === true && !surco
     // Surco writes an Engine smart list's place among its siblings as Engine does; rekordbox's
     // writer moves none. Its rules fill it, so it is never a folder to drop into.
-    const movableSmart = smart && engineSmartListUuid(node.id) !== null
+    const movableSmart = nativeSmart && engineSmartListUuid(node.id) !== null
     const pendingNode = isPendingNode(node.id)
-    const nodeEdit = recent || all || matching || review || smart || pendingNode ? undefined : edit
+    const nodeEdit =
+      recent || all || matching || review || nativeSmart || pendingNode ? undefined : edit
     const fixedAs = fixed?.(node) ?? null
     const canDrag =
       Boolean(edit?.onMove) &&
@@ -531,12 +580,13 @@ export const SourceTree = memo(function SourceTree({
       !all &&
       !matching &&
       !review &&
-      (!smart || movableSmart) &&
+      (!nativeSmart || movableSmart) &&
       fixedAs === null &&
       !pendingNode &&
       renaming !== node.id
-    const dropEdit = fixedAs === 'locked' ? undefined : nodeEdit
-    const menuEdit = fixedAs === null ? (smart ? edit : nodeEdit) : undefined
+    // Its rules decide what a Surco list holds, so tracks dropped in would leave at the next sync.
+    const dropEdit = fixedAs === 'locked' || surco ? undefined : nodeEdit
+    const menuEdit = fixedAs === null ? (nativeSmart ? edit : nodeEdit) : undefined
     const pasteOnly = fixedAs === 'tracks-only' && nodeEdit?.onPasteTracklist ? nodeEdit : undefined
     // Any set the DJ made, read-only or locked included, but none of Surco's own views over
     // the whole library.
@@ -562,7 +612,8 @@ export const SourceTree = memo(function SourceTree({
       !recent &&
       !matching &&
       !review &&
-      !smart &&
+      !nativeSmart &&
+      !surco &&
       !node.unsupported &&
       fixedAs === null &&
       !pendingNode
@@ -576,7 +627,10 @@ export const SourceTree = memo(function SourceTree({
         all ||
         matching ||
         review ||
-        (smart && !movableSmart) ||
+        (nativeSmart && !movableSmart) ||
+        // A Serato crate dropped on a crate nests inside it, and a Surco list holds only
+        // what its rules pick.
+        (surco && edit.crates) ||
         pendingNode ||
         draggedIds.has(node.id) ||
         crateNameTaken(node.children)
@@ -624,10 +678,12 @@ export const SourceTree = memo(function SourceTree({
             <input
               ref={focusField}
               data-testid="source-tree-rename-field"
-              aria-label={tr('sources.tree.name')}
+              aria-label={tr(renameRefused ? 'sources.smart.nameRefused' : 'sources.tree.name')}
+              aria-invalid={renameRefused}
               defaultValue={node.name}
+              onChange={(e) => setRenameRefused(refusedRename(node, e.currentTarget.value))}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') commitRename(node, e.currentTarget.value)
+                if (e.key === 'Enter') commitRename(node, e.currentTarget.value, false)
                 if (e.key === 'Escape') {
                   e.stopPropagation()
                   cancelRename()
@@ -635,9 +691,9 @@ export const SourceTree = memo(function SourceTree({
               }}
               onBlur={(e) => {
                 if (!document.hasFocus()) return
-                commitRename(node, e.currentTarget.value)
+                commitRename(node, e.currentTarget.value, true)
               }}
-              className="h-[27px] w-full rounded-md border border-[var(--color-accent)] bg-[var(--color-field)] px-2 text-xs outline-none"
+              className={`h-[27px] w-full rounded-md border bg-[var(--color-field)] px-2 text-xs outline-none ${renameRefused ? 'border-[var(--color-danger)]' : 'border-[var(--color-accent)]'}`}
             />
           </div>
         ) : (
@@ -663,15 +719,33 @@ export const SourceTree = memo(function SourceTree({
             onPointerEnter={(e) => measureName(e.currentTarget, node.id)}
             onFocus={(e) => measureName(e.currentTarget, node.id)}
             data-dragging={dragging === node.id || undefined}
+            onDoubleClick={surco ? () => smart?.onEdit(node.id) : undefined}
             onContextMenu={(e) => {
+              if (surco) {
+                e.preventDefault()
+                menuOpener.current = e.currentTarget
+                setTakeOpen(false)
+                setMenu({
+                  node,
+                  x: e.clientX,
+                  y: e.clientY,
+                  pasteOnly: false,
+                  hideOnly: false,
+                  copyable: false,
+                  copyOnly: false,
+                  takeable: false,
+                  surco: true,
+                })
+                return
+              }
               const hideOnly = review && onHideToReview !== undefined
               const copyOnly = !menuEdit && !pasteOnly && !hideOnly
               const takes =
                 takeable &&
                 (!isFolder ||
-                  flattenPlaylists(travellingTree(source, node.children ?? [], false)).some(
-                    (h) => !isSeparatorPlaylist(h.node),
-                  ))
+                  flattenPlaylists(
+                    travellingTree(source, node.children ?? [], false, smart?.idsHere),
+                  ).some((h) => !isSeparatorPlaylist(h.node)))
               if (copyOnly && !copyable && !takes) return
               e.preventDefault()
               menuOpener.current = e.currentTarget
@@ -685,6 +759,7 @@ export const SourceTree = memo(function SourceTree({
                 copyable,
                 copyOnly,
                 takeable: takes,
+                surco: false,
               })
             }}
             data-drop-target={dropOn?.id === node.id || insideHere || undefined}
@@ -748,12 +823,21 @@ export const SourceTree = memo(function SourceTree({
                     aria-hidden="true"
                   />
                 )}
-                {smart && (
+                {nativeSmart && (
                   <ListFilter
                     size={13}
                     data-testid="source-node-smart-icon"
                     className="shrink-0 text-fg-faint"
                     aria-hidden="true"
+                  />
+                )}
+                {surco && (
+                  <ListFilter
+                    size={13}
+                    role="img"
+                    aria-label={tr('sources.smart.title')}
+                    data-testid="source-node-surco-smart-icon"
+                    className="shrink-0 text-[var(--color-accent)]"
                   />
                 )}
                 {matching && (
@@ -903,7 +987,7 @@ export const SourceTree = memo(function SourceTree({
     >
       <div className="flex items-center gap-1 px-3 pt-3 pb-2">
         <span className="text-sm font-semibold">{title}</span>
-        {(edit || onExportUsb || compactSearch) && (
+        {(edit || smart || onExportUsb || compactSearch) && (
           <span className="ml-auto flex gap-0.5">
             {compactSearch && (
               <button
@@ -938,34 +1022,56 @@ export const SourceTree = memo(function SourceTree({
               </button>
             )}
             {edit && (
-              <>
-                <button
-                  type="button"
-                  data-testid="source-tree-new-playlist"
-                  aria-label={tr(
-                    edit.crates ? 'sources.tree.newCrate' : 'sources.tree.newPlaylist',
-                  )}
-                  onClick={() => startCreating('root', false)}
-                  className="press rounded p-1 text-fg-faint hover:bg-[var(--color-hover)] hover:text-fg"
+              <button
+                type="button"
+                data-testid="source-tree-new-playlist"
+                aria-label={tr(edit.crates ? 'sources.tree.newCrate' : 'sources.tree.newPlaylist')}
+                onClick={() => startCreating('root', false)}
+                className="press rounded p-1 text-fg-faint hover:bg-[var(--color-hover)] hover:text-fg"
+              >
+                <ListPlus size={14} aria-hidden="true" />
+                <Tooltip
+                  label={tr(edit.crates ? 'sources.tree.newCrate' : 'sources.tree.newPlaylist')}
+                />
+              </button>
+            )}
+            {smart && (
+              <button
+                type="button"
+                data-testid="source-tree-new-smart"
+                aria-label={tr('sources.smart.new')}
+                disabled={!smart.canCreate}
+                onClick={() => smart.onCreate('root')}
+                className={`press rounded p-1 text-fg-faint ${
+                  smart.canCreate ? 'hover:bg-[var(--color-hover)] hover:text-fg' : 'opacity-40'
+                }`}
+              >
+                <svg
+                  width={14}
+                  height={14}
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                  aria-hidden="true"
                 >
-                  <ListPlus size={14} aria-hidden="true" />
-                  <Tooltip
-                    label={tr(edit.crates ? 'sources.tree.newCrate' : 'sources.tree.newPlaylist')}
-                  />
-                </button>
-                {!edit.crates && edit.folders !== false && (
-                  <button
-                    type="button"
-                    data-testid="source-tree-new-folder"
-                    aria-label={tr('sources.tree.newFolder')}
-                    onClick={() => startCreating('root', true)}
-                    className="press rounded p-1 text-fg-faint hover:bg-[var(--color-hover)] hover:text-fg"
-                  >
-                    <FolderPlus size={14} aria-hidden="true" />
-                    <Tooltip label={tr('sources.tree.newFolder')} />
-                  </button>
-                )}
-              </>
+                  <path d="M3 6h11M6 12h8M9 18h5M19 4v6M16 7h6" />
+                </svg>
+                <Tooltip label={tr('sources.smart.new')} />
+              </button>
+            )}
+            {edit && !edit.crates && edit.folders !== false && (
+              <button
+                type="button"
+                data-testid="source-tree-new-folder"
+                aria-label={tr('sources.tree.newFolder')}
+                onClick={() => startCreating('root', true)}
+                className="press rounded p-1 text-fg-faint hover:bg-[var(--color-hover)] hover:text-fg"
+              >
+                <FolderPlus size={14} aria-hidden="true" />
+                <Tooltip label={tr('sources.tree.newFolder')} />
+              </button>
             )}
           </span>
         )}
@@ -1042,7 +1148,56 @@ export const SourceTree = memo(function SourceTree({
             style={{ top: menuAt.y, left: menuAt.x }}
             className={`${MENU_SURFACE} absolute min-w-[190px]`}
           >
-            {menu.hideOnly ? (
+            {menu.surco ? (
+              <>
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="source-tree-edit-smart"
+                  onClick={() => {
+                    setMenu(null)
+                    smart?.onEdit(menu.node.id)
+                  }}
+                  className="block w-full rounded px-3 py-1.5 text-left text-sm hover:bg-[var(--color-hover)]"
+                >
+                  {tr('sources.smart.editRules')}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="source-tree-rename"
+                  onClick={() => startRename(menu.node)}
+                  className="block w-full rounded px-3 py-1.5 text-left text-sm hover:bg-[var(--color-hover)]"
+                >
+                  {tr('sources.tree.rename')}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="source-tree-duplicate-smart"
+                  onClick={() => {
+                    setMenu(null)
+                    smart?.onDuplicate(menu.node.id)
+                  }}
+                  className="block w-full rounded px-3 py-1.5 text-left text-sm hover:bg-[var(--color-hover)]"
+                >
+                  {tr('sources.smart.duplicate')}
+                </button>
+                <hr className="my-1 h-px border-0 bg-[var(--color-line)]" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="source-tree-delete"
+                  onClick={() => {
+                    setDeleting(menu.node)
+                    setMenu(null)
+                  }}
+                  className="block w-full rounded px-3 py-1.5 text-left text-sm text-danger hover:bg-[var(--color-hover)]"
+                >
+                  {tr('sources.tree.delete')}
+                </button>
+              </>
+            ) : menu.hideOnly ? (
               <button
                 type="button"
                 role="menuitem"
@@ -1088,6 +1243,21 @@ export const SourceTree = memo(function SourceTree({
                         className="block w-full rounded px-3 py-1.5 text-left text-sm hover:bg-[var(--color-hover)]"
                       >
                         {tr('sources.tree.newFolderInside')}
+                      </button>
+                    )}
+                    {smart?.canCreate && (menu.node.kind === 'folder' || edit?.crates) && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        data-testid="source-tree-new-smart-inside"
+                        onClick={() => {
+                          setMenu(null)
+                          setOpened((prev) => new Set([...prev, menu.node.id]))
+                          smart.onCreate(menu.node.id)
+                        }}
+                        className="block w-full rounded px-3 py-1.5 text-left text-sm hover:bg-[var(--color-hover)]"
+                      >
+                        {tr('sources.smart.new')}
                       </button>
                     )}
                   </>
@@ -1240,11 +1410,21 @@ export const SourceTree = memo(function SourceTree({
       <ModalExit>
         {deleting && (
           <ConfirmDialog
-            title={tr(edit?.crates ? 'sources.tree.deleteCrateTitle' : 'sources.tree.deleteTitle')}
+            title={tr(
+              smart?.idsHere.has(deleting.id)
+                ? 'sources.smart.deleteTitle'
+                : edit?.crates
+                  ? 'sources.tree.deleteCrateTitle'
+                  : 'sources.tree.deleteTitle',
+            )}
             message={deleteMessage(deleting)}
             confirmLabel={tr('sources.tree.delete')}
             destructive
-            onConfirm={() => edit?.onDelete(deleting)}
+            onConfirm={() =>
+              smart?.idsHere.has(deleting.id)
+                ? smart.onDelete(deleting.id)
+                : edit?.onDelete(deleting)
+            }
             onClose={() => setDeleting(null)}
           />
         )}

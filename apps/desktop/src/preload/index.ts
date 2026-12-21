@@ -6,6 +6,7 @@ import type { LibraryProgram } from '../shared/djProgram'
 import type { FeedbackForm, FeedbackOutcome } from '../shared/feedback'
 import type { GridRef, GridReviewEntry, GridReviews } from '../shared/gridReview'
 import type { SimilarStatus } from '../shared/similar'
+import type { SmartList, SmartListRules } from '../shared/smartList'
 import type { ToReviewEntry } from '../shared/toReview'
 import type {
   ActivityEvent,
@@ -53,7 +54,7 @@ import type {
   WaveformScan,
 } from '../shared/types'
 import type { Verification } from '../shared/verification'
-import type { Api } from './api'
+import type { Api, SmartListDraft } from './api'
 import { createCuesApi } from './cues'
 import { createDjApi } from './dj'
 import { createQuitApi } from './quit'
@@ -281,6 +282,21 @@ const api: Api = {
       const handler = () => cb()
       ipcRenderer.on('gridReviews:changed', handler)
       return () => ipcRenderer.removeListener('gridReviews:changed', handler)
+    },
+  },
+  smartLists: {
+    list: (): Promise<SmartList[]> => ipcRenderer.invoke('smartLists:list'),
+    save: (list: SmartListDraft): Promise<SmartList> => ipcRenderer.invoke('smartLists:save', list),
+    remove: (id: string): Promise<void> => ipcRenderer.invoke('smartLists:remove', id),
+    duplicate: (id: string): Promise<SmartList> => ipcRenderer.invoke('smartLists:duplicate', id),
+    preview: (rules: SmartListRules): Promise<Partial<Record<DjProgram, number>>> =>
+      ipcRenderer.invoke('smartLists:preview', rules),
+    nameTaken: (list: Pick<SmartListDraft, 'id' | 'name' | 'placeIn'>): Promise<boolean> =>
+      ipcRenderer.invoke('smartLists:nameTaken', list),
+    onChanged: (cb: () => void): (() => void) => {
+      const handler = () => cb()
+      ipcRenderer.on('smartLists:changed', handler)
+      return () => ipcRenderer.removeListener('smartLists:changed', handler)
     },
   },
   addMatchingPair: (a: string, b: string): Promise<void> =>

@@ -85,6 +85,7 @@ function fakeDeps(
     },
     addsOn: async () => () => null,
     platform: 'darwin',
+    smartListIds: () => new Set(),
   }
 }
 
@@ -151,6 +152,18 @@ describe('readTransfer', () => {
       ['House', 'Old', 'Classics'],
       ['Techno'],
     ])
+  })
+
+  // A Surco list already reaches every synced program; carried, it would land a second time as a
+  // fixed playlist no rule keeps up to date.
+  it('leaves out the Surco lists of a folder that travels', async () => {
+    const deps = fakeDeps({ traktor })
+    deps.smartListIds = (program) => new Set(program === 'traktor' ? ['deep'] : [])
+    const plan = await readTransfer(
+      { from: 'traktor', to: 'rekordbox', playlistIds: ['house'] },
+      deps,
+    )
+    expect(plan.playlists.map((p) => p.path)).toEqual([['House', 'Old', 'Classics']])
   })
 
   // HISTORY is Traktor's log of what was played, not a playlist the DJ made.

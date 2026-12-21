@@ -3310,6 +3310,47 @@
         "writeUnknown": "No se pudo guardar el cambio ni deshacerlo, así que la biblioteca puede haber cambiado. Antes de abrir Serato, recupera los crates de la copia más reciente en la carpeta serato-backups de los datos de Surco",
         "badName": "Ese nombre no vale para un crate. No puede estar vacío, repetirse ni llevar / o %%"
       }
+    },
+    "smart": {
+      "title": "Lista inteligente",
+      "name": "Nombre",
+      "nameRefused": "Nombre que no acepta un programa que sincronizas",
+      "match": "Cumple",
+      "matchLabel": "Cómo se combinan",
+      "all": "todas",
+      "any": "alguna",
+      "field": "Campo",
+      "op": "Regla",
+      "value": "Valor",
+      "valueTo": "Hasta",
+      "notNumber": "No es un número",
+      "rangeReversed": "Acaba por debajo de donde empieza",
+      "removeRule": "Quitar regla",
+      "addRule": "Añadir regla",
+      "create": "Crear",
+      "save": "Guardar",
+      "count_one": "{{program}}, {{count}} pista",
+      "count_other": "{{program}}, {{count}} pistas",
+      "new": "Nueva lista inteligente",
+      "editRules": "Editar reglas…",
+      "duplicate": "Duplicar",
+      "deleteTitle": "Borrar la lista inteligente",
+      "deleteMessage": "¿Borrar la lista inteligente «{{name}}»? Se borra de todos los programas.",
+      "ops": {
+        "is": "es",
+        "isNot": "no es",
+        "contains": "contiene",
+        "notContains": "no contiene",
+        "startsWith": "empieza por",
+        "has": "tiene",
+        "hasNot": "no tiene",
+        "eq": "es",
+        "gt": "mayor que",
+        "lt": "menor que",
+        "between": "entre",
+        "keyIs": "es",
+        "keyIn": "es una de"
+      }
     }
   },
   "engineIssue": {

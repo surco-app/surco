@@ -3310,6 +3310,47 @@
         "writeUnknown": "Non è stato possibile salvare la modifica né annullarla, quindi la libreria potrebbe essere cambiata. Prima di aprire Serato, recupera i crate dalla copia più recente nella cartella serato-backups dei dati di Surco",
         "badName": "Quel nome non va bene per un crate. Non può essere vuoto, ripetersi né contenere / o %%"
       }
+    },
+    "smart": {
+      "title": "Lista smart",
+      "name": "Nome",
+      "nameRefused": "Nome non accettato da un programma che sincronizzi",
+      "match": "Soddisfa",
+      "matchLabel": "Come si combinano le regole",
+      "all": "tutte",
+      "any": "almeno una",
+      "field": "Campo",
+      "op": "Regola",
+      "value": "Valore",
+      "valueTo": "Fino a",
+      "notNumber": "Non è un numero",
+      "rangeReversed": "Finisce sotto l’inizio",
+      "removeRule": "Rimuovi regola",
+      "addRule": "Aggiungi regola",
+      "create": "Crea",
+      "save": "Salva",
+      "count_one": "{{program}}, {{count}} brano",
+      "count_other": "{{program}}, {{count}} brani",
+      "new": "Nuova lista smart",
+      "editRules": "Modifica regole…",
+      "duplicate": "Duplica",
+      "deleteTitle": "Elimina la lista smart",
+      "deleteMessage": "Eliminare la lista smart «{{name}}»? Viene eliminata da tutti i programmi.",
+      "ops": {
+        "is": "è",
+        "isNot": "non è",
+        "contains": "contiene",
+        "notContains": "non contiene",
+        "startsWith": "inizia con",
+        "has": "ha",
+        "hasNot": "non ha",
+        "eq": "è",
+        "gt": "maggiore di",
+        "lt": "minore di",
+        "between": "tra",
+        "keyIs": "è",
+        "keyIn": "è una di"
+      }
     }
   },
   "engineIssue": {

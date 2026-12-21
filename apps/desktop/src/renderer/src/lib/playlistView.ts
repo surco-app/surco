@@ -514,6 +514,8 @@ export interface OpenPlaylistEditsContext {
   playlistScope: PlaylistScope | null
   cuesOpen: boolean
   openSmart: boolean
+  // One of Surco's own smart lists: its sync puts back any track taken out by hand.
+  surcoSmart: boolean
   folderRows: boolean
   selectedContentId: string | undefined
   sortBy: TrackSort
@@ -542,6 +544,7 @@ export function openPlaylistEditsOf({
   playlistScope,
   cuesOpen,
   openSmart,
+  surcoSmart,
   folderRows,
   selectedContentId,
   sortBy,
@@ -573,7 +576,9 @@ export function openPlaylistEditsOf({
       otherOpen ||
       (inRekordbox && (Boolean(selectedContentId) || browser.playlist?.id === MATCHING_ID)),
     removablePlaylist:
-      editableSource && crateOpen && canEdit(sourceEdit, 'remove') ? browser.playlist : null,
+      editableSource && crateOpen && !surcoSmart && canEdit(sourceEdit, 'remove')
+        ? browser.playlist
+        : null,
     // Reordering only means something in the playlist's own order with nothing hidden: under
     // another sort, a search or a filter, a drop would land among rows the user cannot see.
     reorderEnabled:

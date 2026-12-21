@@ -3310,6 +3310,47 @@
         "writeUnknown": "No s'ha pogut desar el canvi ni desfer-lo, així que la biblioteca pot haver canviat. Abans d'obrir Serato, recupera els crates de la còpia més recent a la carpeta serato-backups de les dades de Surco",
         "badName": "Aquest nom no serveix per a un crate. No pot ser buit, repetir-se ni contenir / o %%"
       }
+    },
+    "smart": {
+      "title": "Llista intel·ligent",
+      "name": "Nom",
+      "nameRefused": "Nom que no accepta un programa que sincronitzes",
+      "match": "Compleix",
+      "matchLabel": "Com es combinen",
+      "all": "totes",
+      "any": "alguna",
+      "field": "Camp",
+      "op": "Regla",
+      "value": "Valor",
+      "valueTo": "Fins a",
+      "notNumber": "No és un número",
+      "rangeReversed": "Acaba per sota d’on comença",
+      "removeRule": "Treure la regla",
+      "addRule": "Afegir una regla",
+      "create": "Crear",
+      "save": "Desar",
+      "count_one": "{{program}}, {{count}} pista",
+      "count_other": "{{program}}, {{count}} pistes",
+      "new": "Nova llista intel·ligent",
+      "editRules": "Editar les regles…",
+      "duplicate": "Duplicar",
+      "deleteTitle": "Esborrar la llista intel·ligent",
+      "deleteMessage": "Vols esborrar la llista intel·ligent «{{name}}»? S'esborra de tots els programes.",
+      "ops": {
+        "is": "és",
+        "isNot": "no és",
+        "contains": "conté",
+        "notContains": "no conté",
+        "startsWith": "comença per",
+        "has": "té",
+        "hasNot": "no té",
+        "eq": "és",
+        "gt": "més gran que",
+        "lt": "més petit que",
+        "between": "entre",
+        "keyIs": "és",
+        "keyIn": "és una de"
+      }
     }
   },
   "engineIssue": {

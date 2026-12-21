@@ -1,0 +1,883 @@
+import type { DjMainTable } from '../shared/djApi'
+import type { DjProgram } from '../shared/djProgram'
+import { playlistNameTaken } from '../shared/playlistNames'
+import {
+  matchesSmartList,
+  type SmartLink,
+  type SmartList,
+  type SmartListRules,
+  type SmartSeparators,
+} from '../shared/smartList'
+import type {
+  RekordboxEditResult,
+  RekordboxPlaylistEdit,
+  SourceNode,
+  SourcePlaylistEntry,
+} from '../shared/types'
+import type { RekordboxQueue } from './rekordboxQueue'
+import { editResultOfOutcome } from './rekordboxQueueOps'
+import { createParent, planSmartList } from './smartListPlan'
+import type { SmartListStore } from './smartListStore'
+import type { TagIndex } from './tagIndex'
+
+export interface SmartSyncDeps {
+  store: SmartListStore
+  index: TagIndex
+  table: DjMainTable
+  enabled(): DjProgram[]
+  separators(): SmartSeparators
+  // 'lost': the queued create left no outcome Surco can read (a restart, or the queue moved on).
+  createdIdOf(program: DjProgram, opId: string): QueuedCreate
+  dropQueued(program: DjProgram, opId: string): void
+  // Whether edits of this playlist wait in the program's queue. Only rekordbox's reads show
+  // them; elsewhere the playlist still reads as before them.
+  editsQueued(program: DjProgram, playlistId: string): boolean
+  changed(): void
+}
+
+export interface SmartSync {
+  // paths: the files whose tags changed, the only ones read again; 'all', every track of every
+  // collection checked against the disk, as at launch; without it, only the tracks the index has
+  // not seen yet. programs: the only programs read and written.
+  run(only?: string[], paths?: string[] | 'all', programs?: DjProgram[]): Promise<void>
+  followEdit(program: DjProgram, edit: RekordboxPlaylistEdit, result: RekordboxEditResult): void
+  remove(list: SmartList): Promise<void>
+  previewCounts(rules: SmartListRules): Promise<Partial<Record<DjProgram, number>>>
+  // The name of every playlist and folder in the programs the lists are written to.
+  takenNames(): Promise<Set<string>>
+  // Whether a program the lists are written to would refuse the list's name where its playlist
+  // is or would be made, taken there by another playlist.
+  nameTaken(list: SmartListDraft): Promise<boolean>
+}
+
+// What a pass reads again from the disk before matching: every track, the tracks not seen yet, and
+// the files named.
+interface Sweep {
+  every: boolean
+  unseen: boolean
+  paths: Set<string>
+}
+
+type SmartListDraft = Pick<SmartList, 'name'> & Partial<Pick<SmartList, 'id' | 'placeIn'>>
+
+interface ProgramView {
+  collection: string[]
+  tree: SourceNode[]
+  // The library read: a switch in Ajustes during the pass makes every id in the view foreign.
+  library: string
+}
+
+// Serato and VirtualDJ take a playlist's id from its name and the names above it, so a rename
+// or a move gives it a new id: the list finds it again by its name under the parent it was put in.
+const NAMED_IDS: readonly DjProgram[] = ['serato', 'virtualdj']
+
+function namePath(nodes: SourceNode[], id: string): string[] | null {
+  if (id === 'root') return []
+  for (const node of nodes) {
+    if (node.id === id) return [node.name]
+    const inside = namePath(node.children ?? [], id)
+    if (inside) return [node.name, ...inside]
+  }
+  return null
+}
+
+function idAtPath(nodes: SourceNode[], path: string[]): string | null {
+  const [name, ...rest] = path
+  if (name === undefined) return 'root'
+  const node = nodes.find((n) => n.name === name)
+  if (!node) return null
+  return rest.length === 0 ? node.id : idAtPath(node.children ?? [], rest)
+}
+
+const linkTo = (
+  program: DjProgram,
+  playlistId: string,
+  parentId: string,
+  tree: SourceNode[],
+): SmartLink => {
+  if (!NAMED_IDS.includes(program)) return { playlistId }
+  const parentPath = namePath(tree, parentId)
+  return parentPath ? { playlistId, parentId, parentPath } : { playlistId, parentId }
+}
+
+// The playlist's own name, the last of the names its id is made of: neither program allows the
+// separator in a name.
+const ownName = (program: DjProgram, id: string): string =>
+  id.split(program === 'serato' ? '%%' : '/').pop() ?? id
+
+function parentOf(nodes: SourceNode[], id: string, parentId = 'root'): string | null {
+  for (const node of nodes) {
+    if (node.id === id) return parentId
+    const inside = parentOf(node.children ?? [], id, node.id)
+    if (inside !== null) return inside
+  }
+  return null
+}
+
+// The edits the DJ makes in the tree, seen after they are written, so a list's playlist moved
+// there is followed.
+export function followingSmartMoves(
+  table: DjMainTable,
+  seen: SmartSync['followEdit'],
+): DjMainTable {
+  const followed = { ...table }
+  for (const program of Object.keys(table) as DjProgram[]) {
+    const edit = table[program].edit
+    if (!edit) continue
+    followed[program] = {
+      ...table[program],
+      edit: {
+        ...edit,
+        save: async (change, label) => {
+          const result = await edit.save(change, label)
+          seen(program, change, result)
+          return result
+        },
+      },
+    }
+  }
+  return followed
+}
+
+function playlistsNamed(
+  nodes: SourceNode[],
+  name: string,
+  parentId = 'root',
+): { node: SourceNode; parentId: string }[] {
+  return nodes.flatMap((node) => [
+    ...(node.kind === 'playlist' && !node.smart && node.name.trim() === name.trim()
+      ? [{ node, parentId }]
+      : []),
+    ...playlistsNamed(node.children ?? [], name, node.id),
+  ])
+}
+
+const nfc = (path: string): string => path.normalize('NFC')
+
+function findNode(nodes: SourceNode[], id: string): SourceNode | null {
+  for (const node of nodes) {
+    if (node.id === id) return node
+    const inside = node.children ? findNode(node.children, id) : null
+    if (inside) return inside
+  }
+  return null
+}
+
+// Kept apart from playlist ids, which some programs take from names a DJ can type.
+export type QueuedCreate = { id: string } | 'refused' | 'waiting' | 'lost'
+
+export function createdIdInQueue(
+  queue: Pick<RekordboxQueue, 'peekOutcome' | 'busy' | 'everyQueuedOp'>,
+  opId: string,
+): QueuedCreate {
+  const outcome = queue.peekOutcome(opId)
+  if (outcome) {
+    const result = editResultOfOutcome(outcome)
+    if (!result.applied) return 'refused'
+    return result.createdId ? { id: result.createdId } : 'lost'
+  }
+  if (queue.busy() || queue.everyQueuedOp().some((op) => op.id === opId)) return 'waiting'
+  // A discard clears the smart list's link (forgetDiscarded), so a create gone without an outcome
+  // was most likely written before a restart: outcomes live in memory only. Only the program's
+  // tree can tell.
+  return 'lost'
+}
+
+// The queue remembers a discard only until Surco quits; the link must not outlive it, or after a
+// restart the create would read as lost and a playlist of the DJ's could be adopted.
+export function forgetDiscarded(
+  store: Pick<SmartListStore, 'all' | 'clearLink'>,
+  program: DjProgram,
+  opIds: string[],
+): boolean {
+  const gone = new Set(opIds)
+  const lists = store.all().filter((list) => {
+    const link = list.links[program]
+    return link !== undefined && 'opId' in link && gone.has(link.opId)
+  })
+  for (const list of lists) store.clearLink(list.id, program)
+  return lists.length > 0
+}
+
+export function createSmartSync(deps: SmartSyncDeps): SmartSync {
+  const { store, index, table } = deps
+  const editable = (): DjProgram[] => deps.enabled().filter((p) => table[p].edit)
+
+  // What each program's collection held when last read, which the counts of the rules dialog
+  // reuse while the DJ types.
+  const lastCollections = new Map<DjProgram, string[]>()
+  const collectionOf = async (program: DjProgram): Promise<string[] | null> => {
+    const read = table[program].read.collection
+    if (!read) return null
+    const tracks = await read()
+    const paths = tracks.flatMap((t) => (t.path === null ? [] : [t.path]))
+    lastCollections.set(program, paths)
+    return paths
+  }
+
+  // An unplugged drive or a missing database reads as an empty library, every playlist of the
+  // lists seemingly deleted by the DJ.
+  const viewOf = async (program: DjProgram, sweep: Sweep): Promise<ProgramView | null> => {
+    const library = store.library(program)
+    if (!(await table[program].read.available())) return null
+    const collection = await collectionOf(program)
+    if (collection === null) return null
+    if (sweep.every) await index.refresh(collection)
+    else if (sweep.unseen) {
+      const unseen = collection.filter((path) => !index.complete([path]))
+      if (unseen.length > 0) await index.refresh(unseen)
+    }
+    return { collection, tree: await table[program].read.tree(), library }
+  }
+
+  // The folder chosen in one program is matched by name in the others, which have their own ids.
+  // A folder id means that folder only in the library it was chosen in; anywhere else the list
+  // goes by the folder's name, kept from when that library was read.
+  const placedHere = (list: SmartList): boolean =>
+    list.placeIn?.library === undefined ||
+    list.placeIn.library === store.library(list.placeIn.program)
+  const placed = (list: SmartList): SmartList =>
+    placedHere(list) ? list : { ...list, placeIn: undefined }
+  const placeInFolder = (list: SmartList, views: Map<DjProgram, ProgramView>): string | null => {
+    if (!list.placeIn || list.placeIn.parentId === 'root') return null
+    if (!placedHere(list)) return list.placeIn.name ?? null
+    const tree = views.get(list.placeIn.program)?.tree
+    const name = (tree && findNode(tree, list.placeIn.parentId)?.name) ?? null
+    if (name !== null && name !== list.placeIn.name) store.setPlaceName(list.id, name)
+    return name ?? list.placeIn.name ?? null
+  }
+
+  const entriesOf = async (
+    program: DjProgram,
+    list: SmartList,
+  ): Promise<SourcePlaylistEntry[] | null> => {
+    const link = list.links[program]
+    if (!link || !('playlistId' in link)) return null
+    try {
+      return await table[program].read.playlist(link.playlistId)
+    } catch (error) {
+      console.warn(`smart list ${list.id}: ${program} playlist unreadable`, error)
+      return null
+    }
+  }
+
+  // Recreating blindly would duplicate a playlist written before a restart, and taking any
+  // playlist of that name could take the DJ's own and empty it. Only a single playlist of the
+  // name, where the create would have put it and held by no other smart list, is taken. With none
+  // anywhere nothing can be harmed, so the list is made again; anything else waits.
+  const heldByOthers = (program: DjProgram, listId: string): Set<string> =>
+    new Set(
+      store.all().flatMap((other) => {
+        const link = other.links[program]
+        return other.id !== listId && link && 'playlistId' in link ? [link.playlistId] : []
+      }),
+    )
+
+  // Whether the list's rules pick every track of the playlist in this collection: the one test
+  // that tells Surco's own playlist from a DJ's playlist of the same name. An empty playlist
+  // passes; a track whose tags are not known, or that is not in the collection, does not.
+  const holdsOnlyMatches = async (
+    program: DjProgram,
+    rules: SmartListRules,
+    playlistId: string,
+    collection: string[],
+  ): Promise<boolean> => {
+    const entries = await table[program].read.playlist(playlistId)
+    const inCollection = new Map(collection.map((path) => [nfc(path), path]))
+    const separators = deps.separators()
+    return entries.every((entry) => {
+      if (entry.separator) return true
+      const own = entry.path === null ? undefined : inCollection.get(nfc(entry.path))
+      const tags = own === undefined ? 'unknown' : index.tagsOf(own)
+      return tags !== 'unknown' && matchesSmartList(rules, tags, separators)
+    })
+  }
+
+  const adoptable = async (
+    program: DjProgram,
+    list: SmartList,
+    view: ProgramView,
+    views: Map<DjProgram, ProgramView>,
+  ): Promise<{ adopt: string; parentId: string } | 'create' | 'wait'> => {
+    const held = heldByOthers(program, list.id)
+    const parentId = createParent(placed(list), program, view.tree, placeInFolder(list, views))
+    const named = playlistsNamed(view.tree, list.name).filter(({ node }) => !held.has(node.id))
+    if (named.length === 0) return 'create'
+    const only = named.length === 1 ? named[0] : undefined
+    if (!only || only.parentId !== parentId) return 'wait'
+    // A playlist of the name with a track the rules would not pick is the DJ's: Surco makes its
+    // own beside it rather than empty it.
+    return (await holdsOnlyMatches(program, list, only.node.id, view.collection))
+      ? { adopt: only.node.id, parentId }
+      : 'create'
+  }
+
+  // The link as the tree now shows it in a program of named ids: found again after a rename or
+  // a move of the playlist or of a folder above it, or given what a link written before parents
+  // were kept lacks. It is looked for under the parent it was put in, then under the folder at
+  // the names it had, then anywhere, and taken only where a single playlist of its name is.
+  // Found anywhere, the playlist may as well be one the DJ made of that name: it is taken only
+  // when the rules pick every track in it, and otherwise the link waits as it is. Two or more
+  // of the name leave it unclear which one is the list's, so the link waits too; it is dropped
+  // only when the name is nowhere in the tree.
+  const followed = async (
+    program: DjProgram,
+    list: SmartList,
+    view: ProgramView,
+  ): Promise<SmartLink | 'wait' | null> => {
+    const { tree } = view
+    const link = list.links[program]
+    if (!NAMED_IDS.includes(program) || !link || !('playlistId' in link)) return null
+    // A playlist whose new name the program refused still has its old one, and the refusal
+    // goes with it wherever it is found, or every pass would ask for that name again.
+    const { refusedName } = link
+    const relinked = (playlistId: string, parentId: string): SmartLink => ({
+      ...linkTo(program, playlistId, parentId, tree),
+      ...(refusedName !== undefined && { refusedName }),
+    })
+    const name = refusedName === undefined ? list.name : ownName(program, link.playlistId)
+    if (findNode(tree, link.playlistId)) {
+      if (link.parentId !== undefined && link.parentPath !== undefined) return null
+      // A move still queued has named its parent already; only what is missing is filled in.
+      const parentId =
+        link.parentId !== undefined && (link.parentId === 'root' || findNode(tree, link.parentId))
+          ? link.parentId
+          : parentOf(tree, link.playlistId)
+      return parentId === null ? null : relinked(link.playlistId, parentId)
+    }
+    const held = heldByOthers(program, list.id)
+    const named = playlistsNamed(tree, name).filter(({ node }) => !held.has(node.id))
+    const parents = [
+      link.parentId !== undefined && (link.parentId === 'root' || findNode(tree, link.parentId))
+        ? link.parentId
+        : null,
+      link.parentPath ? idAtPath(tree, link.parentPath) : null,
+    ]
+    for (const parent of parents) {
+      if (parent === null) continue
+      const under = named.filter(({ parentId }) => parentId === parent)
+      if (under.length === 1) return relinked(under[0].node.id, parent)
+      if (under.length > 1) return 'wait'
+    }
+    if (named.length === 0) return renamedByHand(program, list, view, held, parents)
+    if (named.length > 1) return 'wait'
+    return (await holdsOnlyMatches(program, list, named[0].node.id, view.collection))
+      ? relinked(named[0].node.id, named[0].parentId)
+      : 'wait'
+  }
+
+  // Renamed by the DJ inside the program, the playlist has a name Surco does not know: it is the
+  // only playlist under the list's parent, held by no other list, whose tracks the rules all
+  // pick. Linked again, the plan gives it back the list's name. An empty one tells nothing.
+  const renamedByHand = async (
+    program: DjProgram,
+    list: SmartList,
+    view: ProgramView,
+    held: Set<string>,
+    parents: (string | null)[],
+  ): Promise<SmartLink | null> => {
+    const link = list.links[program]
+    const parent = parents.find((id) => id !== null)
+    if (!link || !('playlistId' in link) || parent === undefined || parent === null) return null
+    const siblings = parent === 'root' ? view.tree : (findNode(view.tree, parent)?.children ?? [])
+    const found: string[] = []
+    for (const node of siblings) {
+      if (node.kind !== 'playlist' || held.has(node.id)) continue
+      const entries = await table[program].read.playlist(node.id)
+      if (!entries.some((entry) => !entry.separator)) continue
+      if (await holdsOnlyMatches(program, list, node.id, view.collection)) found.push(node.id)
+    }
+    const [only] = found
+    if (found.length !== 1 || only === undefined) return null
+    return {
+      ...linkTo(program, only, parent, view.tree),
+      ...(link.refusedName !== undefined && { refusedName: link.refusedName }),
+    }
+  }
+
+  const switched = (program: DjProgram, view: ProgramView): boolean =>
+    store.library(program) !== view.library
+
+  const syncList = async (
+    program: DjProgram,
+    start: SmartList,
+    view: ProgramView,
+    views: Map<DjProgram, ProgramView>,
+    state: { wrote: boolean },
+  ): Promise<void> => {
+    if (switched(program, view)) return
+    // Every link is written to the library this view was read from, and every save or delete
+    // waits for no read in between: the program may switch library during any await, and its
+    // playlist ids name other playlists there.
+    const { library } = view
+    const link = start.links[program]
+    if (link && 'opId' in link) {
+      const created = deps.createdIdOf(program, link.opId)
+      if (created === 'waiting') return
+      let adopted = typeof created === 'object' ? created.id : null
+      if (created === 'lost') {
+        const found = await adoptable(program, start, view, views)
+        if (found === 'wait') {
+          console.warn(`smart list ${start.id}: ${program} queued create lost, no single playlist`)
+          return
+        }
+        if (found !== 'create') adopted = found.adopt
+      }
+      if (adopted === null) store.clearLink(start.id, program, library)
+      else {
+        const parentId = createParent(
+          placed(start),
+          program,
+          view.tree,
+          placeInFolder(start, views),
+        )
+        store.setLink(start.id, program, linkTo(program, adopted, parentId, view.tree), library)
+      }
+      state.wrote = true
+    } else if (!link && store.linkedElsewhere(start.id, program)) {
+      // Made in another library: this one may be a copy of it, already holding the playlist.
+      const found = await adoptable(program, start, view, views)
+      if (found === 'wait') return
+      if (found !== 'create') {
+        store.setLink(
+          start.id,
+          program,
+          linkTo(program, found.adopt, found.parentId, view.tree),
+          library,
+        )
+        state.wrote = true
+      }
+    }
+    if (switched(program, view)) return
+    const current = store.get(start.id)
+    if (!current) return
+    const moved = await followed(program, current, view)
+    if (moved === 'wait') return
+    if (moved) {
+      store.setLink(current.id, program, moved, library)
+      state.wrote = true
+    }
+    if (switched(program, view)) return
+    const named = store.get(start.id)
+    if (!named) return
+    const refusal = named.links[program]
+    if (refusal && 'refusedName' in refusal) {
+      if (refusal.refusedName === named.name.trim()) {
+        if (!('playlistId' in refusal)) return
+      } else if ('playlistId' in refusal) {
+        const { refusedName: _gone, ...link } = refusal
+        store.setLink(named.id, program, link, library)
+      } else store.clearLink(named.id, program, library)
+    }
+    const kept = store.get(start.id)
+    if (!kept) return
+    const keptLink = kept.links[program]
+    // A name the program refused stays the playlist's own there until the list's name changes.
+    const list =
+      keptLink && 'playlistId' in keptLink && keptLink.refusedName !== undefined
+        ? { ...kept, name: findNode(view.tree, keptLink.playlistId)?.name ?? kept.name }
+        : kept
+    const linked = list.links[program]
+    // Planned against a playlist read without them, the same edits would be queued again on
+    // every pass until the program closes.
+    if (linked && 'playlistId' in linked && deps.editsQueued(program, linked.playlistId)) return
+    const plan = planSmartList({
+      list: placed(list),
+      program,
+      tree: view.tree,
+      entries: await entriesOf(program, list),
+      collection: view.collection,
+      tagsOf: index.tagsOf,
+      indexComplete: index.complete(view.collection),
+      separators: deps.separators(),
+      placeInFolder: placeInFolder(list, views),
+    })
+    if (plan.kind === 'wait') return
+    if (plan.kind === 'drop') {
+      store.setLink(list.id, program, { dropped: true }, library)
+      state.wrote = true
+      return
+    }
+    const save = table[program].edit?.save
+    if (!save) return
+    const refused = (kind: string, result: RekordboxEditResult): boolean => {
+      if (result.applied || 'queued' in result) return false
+      console.warn(`smart list ${list.id}: ${program} refused ${kind}`, result.reason)
+      // Asked again it would be refused again, every pass, until the DJ renames the list. After a
+      // switch the link at hand is the other library's; the next pass there is refused again.
+      if (
+        result.reason === 'bad-name' &&
+        (kind === 'create' || kind === 'rename') &&
+        !switched(program, view)
+      ) {
+        const now = store.get(list.id)?.links[program]
+        const refusedName = list.name.trim()
+        store.setLink(
+          list.id,
+          program,
+          now && 'playlistId' in now ? { ...now, refusedName } : { refusedName },
+          library,
+        )
+      }
+      return true
+    }
+    for (const edit of plan.edits) {
+      if (!store.get(list.id) || switched(program, view)) return
+      const result = await save(edit, list.name)
+      if (refused(edit.kind, result)) return
+      state.wrote = true
+      if (edit.kind === 'rename' && result.applied && NAMED_IDS.includes(program)) {
+        if (switched(program, view)) return
+        // The rest of the plan names the old id: plan again on the tree the rename left.
+        const fresh = { ...view, tree: await table[program].read.tree() }
+        views.set(program, fresh)
+        return syncList(program, list, fresh, views, state)
+      }
+      if (edit.kind !== 'create') continue
+      if (result.applied) {
+        if (result.createdId === undefined) {
+          // Without the id Surco cannot recognise this playlist, so another run would create
+          // a second copy; the list stops syncing to this program instead.
+          console.warn(`smart list ${list.id}: ${program} created no id`)
+          store.setLink(list.id, program, { dropped: true }, library)
+        } else if (store.get(list.id)) {
+          store.setLink(
+            list.id,
+            program,
+            linkTo(program, result.createdId, edit.parentId, view.tree),
+            library,
+          )
+        } else if (!switched(program, view)) {
+          // The list was removed while this create was being written; remove() could not know
+          // this playlist, so it is deleted here or it would be left orphaned in the program.
+          refused('delete', await save({ kind: 'delete', playlistId: result.createdId }, list.name))
+        }
+      } else if ('queued' in result) {
+        store.setLink(list.id, program, { opId: result.opId }, library)
+      }
+    }
+  }
+
+  // A delete written or queued settles the playlist; a refusal leaves it for the next pass.
+  // The id names the playlist in the library given; after a switch it may name another.
+  const deleteLeft = async (
+    program: DjProgram,
+    listId: string,
+    name: string,
+    playlistId: string,
+    library: string,
+  ): Promise<void> => {
+    if (store.library(program) !== library) return
+    const result = await table[program].edit?.save({ kind: 'delete', playlistId }, name)
+    if (!result || result.applied || 'queued' in result) store.unbury(listId, program, library)
+    else console.warn(`smart list ${listId}: ${program} refused delete`, result.reason)
+  }
+
+  // A queued create that never lands leaves nothing to delete, and so does a playlist the DJ
+  // already deleted.
+  // A create that left no outcome may have been written before a restart: the playlist it made
+  // is the only one of the list's name where the create would have put it, holding only tracks
+  // the rules pick. Anything else may be the DJ's and is left alone.
+  const madeByLostCreate = async (
+    program: DjProgram,
+    list: SmartList,
+    view: ProgramView,
+  ): Promise<string | null> => {
+    const views = new Map([[program, view]])
+    const parentId = createParent(placed(list), program, view.tree, placeInFolder(list, views))
+    const held = heldByOthers(program, list.id)
+    const here = playlistsNamed(view.tree, list.name).filter(
+      ({ node, parentId: parent }) => parent === parentId && !held.has(node.id),
+    )
+    const [only] = here
+    if (here.length !== 1 || only === undefined) return null
+    return (await holdsOnlyMatches(program, list, only.node.id, view.collection))
+      ? only.node.id
+      : null
+  }
+
+  const sweepBuried = async (program: DjProgram, view: ProgramView): Promise<void> => {
+    const { tree, collection, library } = view
+    for (const { listId, name, link, rules, placeIn } of store.buried(program)) {
+      if (switched(program, view)) return
+      try {
+        let playlistId = 'playlistId' in link ? link.playlistId : null
+        if ('opId' in link) {
+          const created = deps.createdIdOf(program, link.opId)
+          if (typeof created === 'object') playlistId = created.id
+          else {
+            deps.dropQueued(program, link.opId)
+            if (created === 'lost' && rules) {
+              const gone = { id: listId, name, ...rules, ...(placeIn && { placeIn }), links: {} }
+              playlistId = await madeByLostCreate(program, gone, view)
+            }
+          }
+        }
+        if (playlistId === null || !findNode(tree, playlistId))
+          store.unbury(listId, program, library)
+        else if (
+          // A crate named like the list, made by hand since, takes the very same id here.
+          NAMED_IDS.includes(program) &&
+          !(rules && (await holdsOnlyMatches(program, rules, playlistId, collection)))
+        )
+          store.unbury(listId, program, library)
+        else await deleteLeft(program, listId, name, playlistId, library)
+      } catch (error) {
+        console.warn(`smart list ${listId}: ${program} delete failed`, error)
+      }
+    }
+  }
+
+  // Writes of a pass and removals take turns: a pass writing while a list is removed could
+  // recreate or refill its playlist after the delete, an orphan the user cannot manage from
+  // Surco. Reading the tags, which on a network drive can take minutes, holds up no removal.
+  let writing: Promise<void> = Promise.resolve()
+  const exclusive = (task: () => Promise<void>): Promise<void> => {
+    const done = writing.then(task)
+    writing = done.catch(() => {})
+    return done
+  }
+
+  const pass = async (
+    only: Set<string> | null,
+    sweep: Sweep,
+    among: Set<DjProgram> | null,
+  ): Promise<void> => {
+    const programs = editable().filter((program) => !among || among.has(program))
+    // With nothing to write and nothing to delete, a pass would only read the collections.
+    if (store.all().length === 0 && programs.every((p) => store.buried(p).length === 0)) return
+    if (!sweep.every && sweep.paths.size > 0) await index.refresh([...sweep.paths])
+    const views = new Map<DjProgram, ProgramView>()
+    for (const program of programs) {
+      try {
+        const view = await viewOf(program, sweep)
+        if (view) views.set(program, view)
+      } catch (error) {
+        console.warn(`smart lists: ${program} unreadable`, error)
+      }
+    }
+    const state = { wrote: false }
+    await exclusive(async () => {
+      for (const [program, view] of views) {
+        await sweepBuried(program, view)
+        for (const list of store.all()) {
+          if (switched(program, view)) break
+          if (only && !only.has(list.id)) continue
+          try {
+            await syncList(program, list, view, views, state)
+          } catch (error) {
+            console.warn(`smart list ${list.id}: ${program} sync failed`, error)
+          }
+        }
+      }
+    })
+    if (state.wrote) deps.changed()
+  }
+
+  let tail: Promise<void> | null = null
+  let pending: {
+    only: Set<string> | null
+    sweep: Sweep
+    programs: Set<DjProgram> | null
+    done: Promise<void>
+  } | null = null
+
+  const union = <T>(a: Set<T> | null, b: Set<T> | null): Set<T> | null =>
+    a && b ? new Set([...a, ...b]) : null
+
+  const enqueue = (task: () => Promise<void>): Promise<void> => {
+    const done = (tail ? tail.then(task) : task())
+      .catch((error) => console.warn('smart lists: sync failed', error))
+      .finally(() => {
+        if (tail === done) tail = null
+      })
+    tail = done
+    return done
+  }
+
+  const removeNow = async (list: SmartList): Promise<void> => {
+    const programs = editable()
+    for (const [program, link] of Object.entries(list.links) as [DjProgram, SmartLink][]) {
+      const library = store.library(program)
+      let playlistId = 'playlistId' in link ? link.playlistId : null
+      if ('opId' in link) {
+        // A create still queued would land after the list is gone, a playlist Surco no longer
+        // knows; one already written but not yet linked is deleted like a linked one.
+        const created = deps.createdIdOf(program, link.opId)
+        if (typeof created === 'object') playlistId = created.id
+        else {
+          deps.dropQueued(program, link.opId)
+          // A program that is off looks for what a lost create made once it is on (sweepBuried).
+          if (created === 'lost' && !programs.includes(program)) continue
+          const view =
+            created === 'lost'
+              ? await viewOf(program, { every: false, unseen: false, paths: new Set() })
+              : null
+          if (created === 'lost' && view === null) continue
+          playlistId = view && (await madeByLostCreate(program, { ...list, links: {} }, view))
+          if (playlistId === null) store.unbury(list.id, program, library)
+        }
+      }
+      // A program that is off keeps the list's tombstone until it is on again (sweepBuried).
+      if (playlistId === null || !programs.includes(program)) continue
+      try {
+        // A crate named like the list, made by hand since, takes the very same id here.
+        if (NAMED_IDS.includes(program)) {
+          const collection = await collectionOf(program)
+          if (
+            collection === null ||
+            !(await holdsOnlyMatches(program, list, playlistId, collection))
+          ) {
+            store.unbury(list.id, program, library)
+            continue
+          }
+        }
+        await deleteLeft(program, list.id, list.name, playlistId, library)
+      } catch (error) {
+        console.warn(`smart list ${list.id}: ${program} delete failed`, error)
+      }
+    }
+  }
+
+  const run = (
+    only?: string[],
+    paths?: string[] | 'all',
+    programs?: DjProgram[],
+  ): Promise<void> => {
+    const wanted = only ? new Set(only) : null
+    const sweep: Sweep = {
+      every: paths === 'all',
+      unseen: paths === undefined,
+      paths: new Set(Array.isArray(paths) ? paths : []),
+    }
+    const among = programs ? new Set(programs) : null
+    if (pending) {
+      pending.only = union(pending.only, wanted)
+      pending.sweep = {
+        every: pending.sweep.every || sweep.every,
+        unseen: pending.sweep.unseen || sweep.unseen,
+        paths: new Set([...pending.sweep.paths, ...sweep.paths]),
+      }
+      pending.programs = union(pending.programs, among)
+      return pending.done
+    }
+    if (!tail) return enqueue(() => pass(wanted, sweep, among))
+    // Calls during a pass share a single follow-up pass, which still reads the programs
+    // afresh after whatever the running pass wrote.
+    const next = { only: wanted, sweep, programs: among, done: Promise.resolve() }
+    pending = next
+    next.done = enqueue(() => {
+      pending = null
+      return pass(next.only, next.sweep, next.programs)
+    })
+    return next.done
+  }
+
+  return {
+    run,
+
+    // A rename or a move written now, of a list's playlist or of a folder above one, is followed
+    // by a pass at once; a queued one once it is written, the list then found under the parent
+    // it was moved to, or by its name.
+    followEdit(program, edit, result) {
+      if (edit.kind !== 'moveNode' && edit.kind !== 'rename') return
+      if (!NAMED_IDS.includes(program)) return
+      if (!result.applied && !('queued' in result)) return
+      const list = store.all().find((l) => {
+        const link = l.links[program]
+        return link && 'playlistId' in link && link.playlistId === edit.playlistId
+      })
+      const link = list?.links[program]
+      if (list && link && 'playlistId' in link && edit.kind === 'moveNode')
+        store.setLink(list.id, program, {
+          playlistId: edit.playlistId,
+          parentId: edit.parentId,
+          ...(link.refusedName !== undefined && { refusedName: link.refusedName }),
+        })
+      const linkedHere = store.all().some((l) => {
+        const link = l.links[program]
+        return link !== undefined && 'playlistId' in link
+      })
+      // No tag changed and no other program moved: the pass only finds the playlists again there.
+      if (result.applied && linkedHere) void run(undefined, [], [program])
+    },
+
+    remove: (list) =>
+      exclusive(() => removeNow(list)).catch((error) =>
+        console.warn('smart lists: remove failed', error),
+      ),
+
+    async takenNames() {
+      const names = new Set<string>()
+      const add = (nodes: SourceNode[]): void => {
+        for (const node of nodes) {
+          names.add(node.name)
+          add(node.children ?? [])
+        }
+      }
+      for (const program of editable()) {
+        try {
+          add(await table[program].read.tree())
+        } catch (error) {
+          console.warn(`smart lists: ${program} tree unreadable`, error)
+        }
+      }
+      return names
+    },
+
+    async nameTaken(draft) {
+      const name = draft.name.trim()
+      const saved = draft.id === undefined ? undefined : store.get(draft.id)
+      const samePlace =
+        draft.placeIn &&
+        saved?.placeIn?.program === draft.placeIn.program &&
+        saved.placeIn.parentId === draft.placeIn.parentId
+      const list: SmartList = {
+        match: 'all',
+        rules: [],
+        ...saved,
+        id: draft.id ?? '',
+        name,
+        placeIn: samePlace ? saved?.placeIn : draft.placeIn,
+        links: saved?.links ?? {},
+      }
+      const views = new Map<DjProgram, ProgramView>()
+      for (const program of editable()) {
+        try {
+          const tree = await table[program].read.tree()
+          views.set(program, { tree, collection: [], library: store.library(program) })
+        } catch (error) {
+          console.warn(`smart lists: ${program} tree unreadable`, error)
+        }
+      }
+      return [...views].some(([program, { tree }]) => {
+        const link = list.links[program]
+        const own = link && 'playlistId' in link && findNode(tree, link.playlistId) ? link : null
+        const parent = own
+          ? parentOf(tree, own.playlistId)
+          : createParent(placed(list), program, tree, placeInFolder(list, views))
+        const siblings = parent === 'root' ? tree : (findNode(tree, parent ?? '')?.children ?? [])
+        const names = siblings.filter((n) => n.id !== own?.playlistId).map((n) => n.name)
+        return playlistNameTaken(program, name, names)
+      })
+    },
+
+    async previewCounts(rules) {
+      const counts: Partial<Record<DjProgram, number>> = {}
+      const separators = deps.separators()
+      for (const program of editable()) {
+        try {
+          const collection = lastCollections.get(program) ?? (await collectionOf(program))
+          if (collection === null) continue
+          counts[program] = collection.filter((path) => {
+            const tags = index.tagsOf(path)
+            return tags !== 'unknown' && matchesSmartList(rules, tags, separators)
+          }).length
+        } catch (error) {
+          console.warn(`smart lists: ${program} collection unreadable`, error)
+        }
+      }
+      return counts
+    },
+  }
+}

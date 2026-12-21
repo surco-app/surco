@@ -123,6 +123,7 @@ function llevar(start: string, names: { plan: Names; batch: Names; run: Names })
         virtualdjRoots: () => [],
       }),
       platform: 'darwin',
+      smartListIds: () => new Set(),
     })
   const queued: QueueOp[] = []
   const events: TransferEvent[] = []
@@ -148,6 +149,7 @@ function llevar(start: string, names: { plan: Names; batch: Names; run: Names })
     tracksIn: tracksIn(names.run),
     cues: cues as unknown as TransferRunDeps['cues'],
     read: read as unknown as TransferRunDeps['read'],
+    smartListIds: () => new Set(),
     meta: async () => META,
     facts: async () => null,
     copies: async () => [],

@@ -15,12 +15,14 @@ import {
   bulkPlaylistState,
   effectivePlaylists,
   type Membership,
+  membershipWithout,
   type PlaylistOption,
   type PlaylistsEdit,
   playlistOptions,
   playlistsEdit,
   playlistsOfPath,
   rekordboxPathOf,
+  withoutPlaylists,
   withTarget,
 } from '../lib/rekordboxPlaylists'
 import { useAppSettings } from '../lib/settingsContext'
@@ -29,6 +31,7 @@ import { useToast } from '../lib/toastContext'
 import type { TrackItem } from '../types'
 import { queuedKey, useCopyPlaylistEdits } from './useCopyPlaylistEdits'
 import { useProgramsAvailable } from './useProgramsAvailable'
+import { useSmartPlaylistIds } from './useSmartTree'
 
 const OFFERED = {
   rekordbox: 'rekordboxPlaylistsFieldOffered',
@@ -125,8 +128,20 @@ export function usePlaylistsSpec(
 ): PlaylistsSpec | undefined {
   const { item, tracks, onChange, onChangeTracks, copyPathOf } = opts
   const shown = useLibraryAvailable(library) && opts.shown
-  const tree = useRekordboxPlaylistTree(shown, library)
-  const options = useRekordboxPlaylistOptions(shown, library)
+  const fullTree = useRekordboxPlaylistTree(shown, library)
+  const allOptions = useRekordboxPlaylistOptions(shown, library)
+  const surco = useSmartPlaylistIds(library)
+  const tree = useMemo(
+    () => fullTree && surco && (surco.size > 0 ? withoutPlaylists(fullTree, surco) : fullTree),
+    [fullTree, surco],
+  )
+  const options = useMemo(
+    () =>
+      allOptions &&
+      surco &&
+      (surco.size > 0 ? allOptions.filter((o) => !surco.has(o.id)) : allOptions),
+    [allOptions, surco],
+  )
   const paths = useMemo(
     () =>
       shown
@@ -134,7 +149,16 @@ export function usePlaylistsSpec(
         : [],
     [shown, tracks, copyPathOf, library],
   )
-  const membership = useRekordboxMembership(paths, shown, library)
+  // Without Surco's lists in the base too: a playlist the field never offers would read as
+  // one the DJ unticked, and the edit would take the track out of it.
+  const fullMembership = useRekordboxMembership(paths, shown, library)
+  const membership = useMemo(
+    () =>
+      fullMembership && surco && surco.size > 0
+        ? membershipWithout(fullMembership, surco)
+        : fullMembership,
+    [fullMembership, surco],
+  )
   const { toggle, queued } = useCopyPlaylistEdits(library, membership)
   const { t: tr } = useTranslation()
   const { reportError } = useToast()

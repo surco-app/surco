@@ -748,6 +748,7 @@ describe('openPlaylistEditsOf', () => {
     playlistScope: applied,
     cuesOpen: false,
     openSmart: false,
+    surcoSmart: false,
     folderRows: false,
     selectedContentId: undefined,
     sortBy: 'import',
@@ -819,6 +820,15 @@ describe('openPlaylistEditsOf', () => {
     expect(edits.crateOpen).toBe(false)
     expect(edits.removablePlaylist).toBeNull()
     expect(edits.reorderEnabled).toBe(false)
+  })
+
+  // Surco's sync puts back any track its rules pick, so a row taken out by hand would return;
+  // the order is the DJ's, since the sync only adds and removes.
+  it('takes no row out of a Surco smart list, and keeps it numbered and reorderable', () => {
+    const edits = openPlaylistEditsOf(ctx('rekordbox', { surcoSmart: true }))
+    expect(edits.removablePlaylist).toBeNull()
+    expect(edits.playlistOpen).toBe(true)
+    expect(edits.reorderEnabled).toBe(true)
   })
 
   it('treats a smart playlist as no crate', () => {
@@ -920,6 +930,7 @@ describe('rowsRepeat', () => {
             playlistScope: applied,
             cuesOpen: false,
             openSmart,
+            surcoSmart: false,
             folderRows: false,
             selectedContentId: undefined,
             sortBy: 'import',
@@ -980,6 +991,7 @@ describe('numberedPlaylistOpen', () => {
     playlistScope: applied,
     cuesOpen: false,
     openSmart: false,
+    surcoSmart: false,
     folderRows: false,
     selectedContentId: undefined,
     sortBy: 'import',

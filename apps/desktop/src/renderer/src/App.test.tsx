@@ -579,6 +579,7 @@ function setApi(over: Record<string, unknown> = {}): void {
       reviewAudio: async () => true,
       onChanged: () => () => {},
     },
+    smartLists: stubApi().smartLists,
     traktorCanSave: vi.fn<Api['traktorCanSave']>().mockResolvedValue(true),
     onWindowFocus: () => () => {},
     usbVolumes: vi.fn<Api['usbVolumes']>().mockResolvedValue({ volumes: [], lastKey: null }),
@@ -2506,6 +2507,45 @@ describe('App Traktor cues', () => {
     expect(screen.getByTestId('track-menu-playlist-prep')).toBeInTheDocument()
     expect(screen.getByTestId('track-menu-playlist-u2')).toBeInTheDocument()
     expect(screen.queryByTestId('track-menu-playlist-hist')).not.toBeInTheDocument()
+  })
+
+  // Surco fills its smart lists from their rules, so a track added to one by hand would be
+  // taken out at the next sync: the track menu does not offer them.
+  it('leaves Surco smart lists out of the track menu’s Add to playlist', async () => {
+    openTraktor({
+      traktorCanSave: vi.fn<Api['traktorCanSave']>().mockResolvedValue(true),
+      getSettings: vi.fn().mockResolvedValue(settings({ syncTraktor: true })),
+      smartLists: {
+        ...stubApi().smartLists,
+        list: async () => [
+          {
+            id: 'smart-1',
+            name: 'Bases',
+            match: 'all',
+            rules: [{ field: 'bpm', op: 'gt', value: '135' }],
+            links: { traktor: { playlistId: 's9' } },
+          },
+        ],
+      },
+      dj: djReads({
+        traktor: {
+          tree: vi.fn<ProgramReads['tree']>().mockResolvedValue([
+            { id: 'u2', name: 'Sunday', kind: 'playlist', count: 0 },
+            { id: 's9', name: 'Bases', kind: 'playlist', count: 0 },
+            { id: 'u1', name: 'Saturday', kind: 'playlist', count: 2 },
+          ]),
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-traktor'))
+    expect(await screen.findByTestId('source-node-surco-smart-icon')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('source-node-u1'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+    fireEvent.click(await screen.findByTestId('track-menu-add-to'))
+    expect(screen.getByTestId('track-menu-playlist-u2')).toBeInTheDocument()
+    expect(screen.queryByTestId('track-menu-playlist-s9')).not.toBeInTheDocument()
   })
 
   it('opens the USB export from the Traktor tree on its playlists and asks for a Traktor export', async () => {
@@ -9903,6 +9943,41 @@ describe('App source playlists', () => {
       { kind: 'remove', playlistId: 'f', linkIds: ['l1'] },
       'Factory',
     )
+  })
+
+  // Surco's sync puts back every track its rules pick, so a row taken out of one of its smart
+  // lists by hand would return: neither the menu nor ⌫ takes a row out of the playlist.
+  it('takes no row out of a Surco smart list, from the menu or the keyboard', async () => {
+    const edit = vi.fn<ProgramReads['editPlaylist']>().mockResolvedValue({ applied: true })
+    await openFactory({
+      getSettings: vi.fn().mockResolvedValue(settings({ syncRekordbox: true })),
+      smartLists: {
+        ...stubApi().smartLists,
+        list: async () => [
+          {
+            id: 'smart-1',
+            name: 'Factory',
+            match: 'all',
+            rules: [{ field: 'artist', op: 'is', value: 'DJ' }],
+            links: { rekordbox: { playlistId: 'f' } },
+          },
+        ],
+      },
+      dj: djReads({ rekordbox: { editPlaylist: edit } }),
+    })
+    await screen.findByTestId('source-node-surco-smart-icon')
+    const rows = screen.getAllByTestId('track-row')
+    fireEvent.contextMenu(rows[0])
+    await screen.findByTestId('track-menu-add-to')
+    expect(screen.queryByTestId('track-menu-remove-from')).not.toBeInTheDocument()
+    expect(screen.getByTestId('track-menu-insert-separator')).toBeInTheDocument()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.click(rows[1])
+    fireEvent.keyDown(rows[1], { key: 'Backspace' })
+    const ok = screen.queryByTestId('confirm-ok')
+    if (ok) fireEvent.click(ok)
+    await act(async () => {})
+    expect(edit).not.toHaveBeenCalled()
   })
 
   it('says the change waits and re-reads the playlist when rekordbox stays open', async () => {

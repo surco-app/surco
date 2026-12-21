@@ -7,6 +7,7 @@ import type { ContentFacts } from './rekordboxContentAdd'
 import {
   appliedPart,
   createRekordboxQueue,
+  DISCARDS_KEPT,
   type QueueApply,
   type QueueDeps,
   type QueueStore,
@@ -1772,6 +1773,53 @@ describe('cues in the queue', () => {
     await q.apply(async () => true)
     expect(await q.apply(async () => true)).toEqual({ status: 'empty' })
     expect(q.outcomeOf('e1')).toEqual({ id: 'e1', applied: true, notices: [] })
+    expect(q.outcomeOf('e1')).toBeUndefined()
+  })
+
+  // A smart list reads its queued create's outcome on every run, and a removal reads it too:
+  // the first read taking it would leave the next one unable to tell what was written.
+  it('lets an outcome be read again without taking it', async () => {
+    const q = createRekordboxQueue(deps())
+    q.enqueue([rename])
+    await q.apply(async () => true)
+    expect(q.peekOutcome('e1')).toEqual({ id: 'e1', applied: true, notices: [] })
+    expect(q.peekOutcome('e1')).toEqual({ id: 'e1', applied: true, notices: [] })
+    expect(q.outcomeOf('e1')).toEqual({ id: 'e1', applied: true, notices: [] })
+  })
+
+  // Without it a discarded create looks like one written before a restart, and a smart list
+  // would go looking for its playlist by name, where it could take the DJ's own.
+  it('records a discarded edit as never written', () => {
+    const q = createRekordboxQueue(deps())
+    q.enqueue([rename])
+    q.discard()
+    expect(q.peekOutcome('e1')).toEqual({
+      id: 'e1',
+      applied: false,
+      reason: 'cancelled',
+      notices: [],
+    })
+    q.enqueue([{ ...rename, id: 'e2' }])
+    q.discardCurrent()
+    expect(q.peekOutcome('e2')?.applied).toBe(false)
+  })
+
+  // Discards are remembered for the whole session: without a bound, every cancelled transfer of
+  // thousands of tracks would stay in memory until Surco quits.
+  it('remembers only the latest discarded edits', () => {
+    const q = createRekordboxQueue(deps())
+    q.enqueue(Array.from({ length: DISCARDS_KEPT + 1 }, (_, i) => ({ ...rename, id: `e${i}` })))
+    q.discard()
+    expect(q.peekOutcome('e0')).toBeUndefined()
+    expect(q.peekOutcome('e1')?.applied).toBe(false)
+    expect(q.peekOutcome(`e${DISCARDS_KEPT}`)?.applied).toBe(false)
+  })
+
+  // Whoever awaited an edit that was then discarded keeps hearing what it always heard.
+  it('leaves outcomeOf without an answer for a discarded edit', () => {
+    const q = createRekordboxQueue(deps())
+    q.enqueue([rename])
+    q.discard()
     expect(q.outcomeOf('e1')).toBeUndefined()
   })
 

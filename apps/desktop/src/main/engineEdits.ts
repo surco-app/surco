@@ -1,5 +1,6 @@
 import type { Database, SqlValue } from 'sql.js'
 import { engineSmartListId, engineSmartListUuid, engineTrackId } from '../shared/engineContent'
+import { validEngineListName } from '../shared/playlistNames'
 import { moveBefore, reorderedEntries } from '../shared/playlistOrder'
 import { settleSeparators } from '../shared/separatorRefs'
 import type {
@@ -71,8 +72,7 @@ function hasVisibleChild(db: Database, id: number): boolean {
 // title holding one would make every path under it read as another folder.
 function badListName(db: Database, parent: number, name: string, self = 0): boolean {
   return (
-    name === '' ||
-    name.includes(';') ||
+    !validEngineListName(name) ||
     rows(db, 'SELECT 1 FROM Playlist WHERE parentListId = ? AND title = ? AND id != ?', [
       parent,
       name,

@@ -12,6 +12,7 @@ import {
 } from 'node:fs'
 import { basename, dirname, join, relative, sep } from 'node:path'
 import log from 'electron-log/main'
+import { validVirtualdjListName as validVirtualdjName } from '../shared/playlistNames'
 import { settleSeparators, withoutBreaks } from '../shared/separatorRefs'
 import type {
   PlaylistAddReport,
@@ -48,14 +49,8 @@ export function virtualdjListsDir(roots: VirtualdjRoot[]): string | null {
   return home ? join(home.dir, 'MyLists') : null
 }
 
-const FORBIDDEN_IN_NAME = /[/:]/
-const FORBIDDEN_IN_WINDOWS_NAME = /[/:\\*?"<>|]/
-const hasControl = (name: string): boolean => [...name].some((c) => c.charCodeAt(0) < 32)
-
 export function validVirtualdjListName(name: string): boolean {
-  if (name.trim() === '') return false
-  if (process.platform !== 'win32') return !FORBIDDEN_IN_NAME.test(name)
-  return !FORBIDDEN_IN_WINDOWS_NAME.test(name) && !hasControl(name)
+  return validVirtualdjName(name, process.platform)
 }
 
 interface Snapshot {

@@ -1,5 +1,6 @@
 import type React from 'react'
 import { createContext, useContext, useEffect, useMemo, useRef } from 'react'
+import { DEFAULT_SEPARATOR } from '../../../shared/csv'
 import {
   BUNDLED_FLOWS,
   type CueFlow,
@@ -57,7 +58,6 @@ import type {
   Settings,
 } from '../../../shared/types'
 import { seedEditorSections } from '../hooks/useEditorSections'
-import { DEFAULT_SEPARATOR } from './csv'
 import type { DjAddKey, DjSyncKey } from './djReach'
 import { DEFAULT_FIELDS, DEFAULT_REQUIRED_FIELDS, requiredFieldsOf } from './fields'
 

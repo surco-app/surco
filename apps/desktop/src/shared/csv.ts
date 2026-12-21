@@ -6,6 +6,10 @@
 // spaces, so "Pop;Indie Pop" and "Pop; Indie Pop" are the same two tags.
 export const DEFAULT_SEPARATOR = ', '
 
+// Discogs names one genre "Folk, World, & Country": split on its commas it would become
+// three tags. Apple Music keeps the field as one text either way.
+export const GENRE_WHOLE: readonly string[] = ['Folk, World, & Country']
+
 function splitOn(separator: string): string {
   return separator.trim() || separator
 }
