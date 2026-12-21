@@ -1,5 +1,8 @@
+import log from 'electron-log/main'
 import { describe, expect, it, vi } from 'vitest'
 import { createCueRefusals, MAX_REFUSALS } from './cueRefusals'
+
+vi.mock('electron-log/main', () => ({ default: { warn: vi.fn(), info: vi.fn(), error: vi.fn() } }))
 
 function memoryStore(text: string | null = null) {
   let saved = text
@@ -67,6 +70,19 @@ describe('createCueRefusals', () => {
     ['a file that is null', 'null'],
   ])('reads %s as no refusals', (_name, text) => {
     expect(createCueRefusals(memoryStore(text)).refusals()).toEqual([])
+  })
+
+  // Read as the app starts: a file it may not open, or a folder in its place, would stop Surco
+  // from opening at all.
+  it('reads a file it cannot open as no refusals, and says so in the log', () => {
+    const store = {
+      read: (): string | null => {
+        throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' })
+      },
+      write: vi.fn(),
+    }
+    expect(createCueRefusals(store).refusals()).toEqual([])
+    expect(vi.mocked(log.warn)).toHaveBeenCalledWith(expect.stringContaining('EACCES'))
   })
 
   it('reads past the entries it cannot use', () => {

@@ -15,9 +15,11 @@ export function isRefusal(r: unknown): r is ProposalRefusal {
   return typeof x?.track === 'string' && x.track !== '' && Number.isFinite(x.ms)
 }
 
-function parse(text: string | null): ProposalRefusal[] {
-  if (!text) return []
+// Read as the app starts, so a file it cannot open costs the DJ his ✕ and never the start.
+function readRefusals(store: Pick<QueueStore, 'read'>): ProposalRefusal[] {
   try {
+    const text = store.read()
+    if (!text) return []
     const refused = (JSON.parse(text) as { refused?: unknown } | null)?.refused
     return Array.isArray(refused) ? refused.filter(isRefusal) : []
   } catch (err) {
@@ -29,7 +31,7 @@ function parse(text: string | null): ProposalRefusal[] {
 // Refusals stay on this Mac: the ids they hash belong to this library, so another Mac's track
 // with the same id is not the one the DJ answered.
 export function createCueRefusals(store: Pick<QueueStore, 'read' | 'write'>): CueRefusals {
-  let refused = parse(store.read())
+  let refused = readRefusals(store)
   const save = () => store.write(JSON.stringify({ version: 1, refused }))
   return {
     refusals: () => refused,
