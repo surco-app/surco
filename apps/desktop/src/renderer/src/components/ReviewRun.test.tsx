@@ -181,6 +181,42 @@ describe('ReviewRunHeader', () => {
     expect(screen.getByTestId('review-run-exit')).toHaveAccessibleName('Salir del repaso (Esc)')
   })
 
+  // The pill came out as a mark alone, or a mark and a figure: the sketch says why in words.
+  it('says the reason in its short words, with the figure there is', () => {
+    const { rerender } = render(
+      <ReviewRunHeader
+        {...head({ entry: asideEntry('101', { kind: 'editor', beforeMs: 47 }) })}
+      />,
+    )
+    expect(screen.getByTestId('review-run-pill')).toHaveTextContent('Cuádrala en el editor47 ms')
+    rerender(<ReviewRunHeader {...head({ entry: asideEntry('101', { kind: 'split' }) })} />)
+    expect(screen.getByTestId('review-run-pill')).toHaveTextContent(
+      /^Cuadrarla la parte en tramos$/,
+    )
+    rerender(
+      <ReviewRunHeader {...head({ entry: asideEntry('101', { kind: 'cueJump', ms: -48 }) })} />,
+    )
+    expect(screen.getByTestId('review-run-pill')).toHaveTextContent(/^Un cue se movería 48 ms$/)
+  })
+
+  // The longest reason, in any of the eight languages, is cut in its own room with the whole
+  // sentence on the pill, and the actions beside it do not move.
+  it('keeps the pill to its room, cut with the whole reason told', () => {
+    render(
+      <ReviewRunHeader
+        {...head({
+          entry: asideEntry('101', { kind: 'tempo', heardBpm: 138, programBpm: 146.2 }),
+        })}
+      />,
+    )
+    expect(screen.getByTestId('review-run-pill-slot')).toHaveClass('w-80', 'shrink-0')
+    expect(screen.getByTestId('review-run-pill')).toHaveClass('min-w-0', 'max-w-full')
+    expect(screen.getByTestId('review-run-pill-words')).toHaveClass('truncate')
+    expect(screen.getByTestId('review-run-pill')).toHaveAccessibleName(
+      'Surco oye 138 BPM y rekordbox dice 146,2',
+    )
+  })
+
   // The pill and the name hold their place at the end of the run, so nothing moves along.
   it('keeps the name and pill slots at the end, empty', () => {
     render(<ReviewRunHeader {...head({ at: 5, total: 5, label: null, entry: null })} />)

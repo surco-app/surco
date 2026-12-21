@@ -8,7 +8,8 @@ import { isMacOS } from '../lib/platform'
 import { ADVANCE_MS, dispatchRun, type ReviewRun, type runSummary } from '../lib/reviewRun'
 import { formatShortcut } from '../lib/shortcuts'
 import { STAGE_MAX_HEIGHT } from './CueWaveDetail'
-import { GridReviewPill } from './GridReviewPill'
+import { pillFigure } from './GridReviewPill'
+import { pillShape } from './ReplacedPill'
 import { Tooltip } from './Tooltip'
 
 export function ReviewRunStart({ onStart }: { onStart: () => void }): React.JSX.Element {
@@ -61,9 +62,13 @@ export function ReviewRunHeader({
   actions: React.ReactNode
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
+  const aside = entry?.state.kind === 'aside' ? entry.state : null
   const reason =
-    entry?.state.kind === 'aside'
-      ? gridAsideReason(tr, i18n.language, entry.contentId, entry.state.reason)
+    entry && aside ? gridAsideReason(tr, i18n.language, entry.contentId, aside.reason) : null
+  // The figure beside the words only where the words do not carry it already.
+  const figure =
+    aside && (aside.reason.kind === 'noBetter' || aside.reason.kind === 'editor')
+      ? pillFigure(aside, tr)
       : null
   return (
     <div data-run-keep className="flex shrink-0 flex-col">
@@ -100,16 +105,26 @@ export function ReviewRunHeader({
         >
           {label ?? ' '}
         </span>
+        {/* Its own room, wide enough for the reasons at the narrowest window: a longer one
+        is cut there, whole in the tooltip, and the actions beside it never move. */}
         <span
           data-testid="review-run-pill-slot"
-          className={`flex min-w-0 items-center ${entry && reason ? '' : 'invisible'}`}
+          className={`flex w-80 shrink-0 items-center ${reason ? '' : 'invisible'}`}
         >
-          {entry && reason && (
-            <GridReviewPill
-              state={entry.state}
-              said={{ label: reason, hidden: () => true }}
-              testid="review-run-pill"
-            />
+          {reason && (
+            <span
+              data-testid="review-run-pill"
+              role="img"
+              aria-label={[reason, figure].filter(Boolean).join(' · ')}
+              className={`${pillShape(false)} min-w-0 max-w-full leading-3`}
+            >
+              <Tooltip label={reason} />
+              <CircleAlert className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span data-testid="review-run-pill-words" className="truncate">
+                {reason}
+              </span>
+              {figure && <span className="shrink-0">{figure}</span>}
+            </span>
           )}
         </span>
         <span className="min-w-2 flex-1" />
