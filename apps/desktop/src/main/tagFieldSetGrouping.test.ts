@@ -6,8 +6,10 @@ import ffmpegStatic from 'ffmpeg-static'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }))
+vi.mock('./settings', () => ({ getSettings: () => ({ traktorNmlPath: '' }) }))
 
 import { emptyMetadata } from '../shared/metadata'
+import { readMeta } from './ffmpeg'
 import { setTagFields } from './tagFieldSet'
 import { snapshotTags } from './tagSnapshot'
 import { writeTags } from './tags'
@@ -31,5 +33,51 @@ describe('setTagFields — the grouping on ID3 targets', () => {
     const lines = snapshotTags(file)
     expect(lines).toContain('id3 TIT2=New')
     expect(lines.filter((l) => /TIT1|GRP1|grouping/i.test(l))).toEqual(frames)
+  })
+})
+
+// A WAV whose only tags are a LIST INFO has no frame for a grouping, so one goes into a new ID3
+// chunk that mirrors the list for players reading the chunk first. TagLib reads IART as the
+// album artist, and the mirror it made put the artist in TPE2 with no TPE1 and lost the album.
+describe('setTagFields — a grouping into a WAV with only INFO', () => {
+  it('adds the grouping and keeps the title, artist and album every reader saw', async () => {
+    const file = join(dir, 'info-only.wav')
+    execFileSync(FF, [
+      '-y',
+      '-v',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'sine=d=1',
+      '-c:a',
+      'pcm_s16le',
+      '-map_metadata',
+      '-1',
+      '-metadata',
+      'title=Happiness',
+      '-metadata',
+      'artist=Sound De-Zign',
+      '-metadata',
+      'album=Ultimate NRG',
+      file,
+    ])
+    const before = (await readMeta(file)).tags
+
+    expect(setTagFields(file, [{ field: 'grouping', from: '', to: 'Bases' }])).toEqual(['written'])
+
+    const after = (await readMeta(file)).tags
+    expect(after.grouping).toBe('Bases')
+    expect(after.title).toBe(before.title)
+    expect(after.artist).toBe(before.artist)
+    expect(after.album).toBe(before.album)
+    // The list holds no album artist: the one read before was TagLib's mirror of IART.
+    expect(after.albumArtist).toBe('')
+    expect(snapshotTags(file).filter((l) => l.startsWith('id3 '))).toEqual([
+      'id3 TALB=Ultimate NRG',
+      'id3 TIT1=Bases',
+      'id3 TIT2=Happiness',
+      'id3 TPE1=Sound De-Zign',
+    ])
   })
 })

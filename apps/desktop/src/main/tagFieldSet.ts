@@ -106,6 +106,8 @@ const TAGLIB_INFO_ID: Partial<Record<TagWriteField, string>> = {
   comment: 'ICMT',
 }
 
+const INFO_MIRRORED: TagWriteField[] = ['title', 'artist', 'album', 'genre', 'year', 'comment']
+
 const yearOf = (value: string): string => value.trim().match(/^\d{4}/)?.[0] ?? value.trim()
 
 const infoValues = (tag: InfoTag, id: string): string[] =>
@@ -252,6 +254,15 @@ function setOne(
     if (INFO_IDS[field].length === 0 && !elsewhere) {
       if (field !== 'grouping' || ext !== '.wav') return 'unchanged'
       const id3 = f.getTag(TagTypes.Id3v2, true) as Id3v2Tag
+      // A player reading the chunk before the list needs the title and artist in it too, but
+      // TagLib fills it with its own view of the list, where IART is the album artist and
+      // IPRD is not the album: the artist landed in TPE2 with no TPE1 and the album was lost.
+      // The chunk mirrors what every reader sees in the list instead.
+      id3.clear()
+      for (const mirrored of INFO_MIRRORED) {
+        const value = readValues(info, mirrored).find((values) => values.length > 0)?.[0]
+        if (value) assign(id3, mirrored, value)
+      }
       id3.version = 3
       id3.grouping = to
       setId3Grouping(id3, to, ext)
