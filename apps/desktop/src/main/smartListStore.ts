@@ -158,8 +158,12 @@ export function createSmartListStore(
           placeIn: {
             program: place.program,
             parentId: place.parentId,
-            library: samePlace?.library ?? libraryOf(place.program),
-            ...(samePlace?.name !== undefined && { name: samePlace.name }),
+            // A place given with its library (a duplicate's) keeps it; the renderer never
+            // sends one.
+            library: samePlace?.library ?? place.library ?? libraryOf(place.program),
+            ...((samePlace?.name ?? place.name) !== undefined && {
+              name: samePlace?.name ?? place.name,
+            }),
           },
         }),
         id,

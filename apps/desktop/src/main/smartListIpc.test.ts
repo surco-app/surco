@@ -173,6 +173,33 @@ describe('registerSmartListIpc', () => {
     })
   })
 
+  // A folder id means that folder only in the library it was chosen in: stamped with the library
+  // in use now, the copy would put its playlist in whatever folder has that id there.
+  it('duplicates a list placed in a folder of another library with that library and folder name', async () => {
+    let library = '/A'
+    const store = createSmartListStore(
+      join(await mkdtemp(join(tmpdir(), 'surco-smartipc-')), 'smart-lists.json'),
+      () => library,
+    )
+    registerSmartListIpc({
+      store,
+      sync: {
+        run: vi.fn(async () => {}),
+        remove: vi.fn(async () => {}),
+        previewCounts: vi.fn(async () => ({})),
+        takenNames: vi.fn(async () => new Set<string>()),
+      },
+      changed: vi.fn(),
+      enabled: () => ['engine'],
+      platform: 'darwin',
+    })
+    const first = store.save({ ...HOUSE, placeIn: { program: 'engine', parentId: '3' } })
+    store.setPlaceName(first.id, 'Sets')
+    library = '/B'
+    const copy = (await invoke('smartLists:duplicate', first.id)) as SmartList
+    expect(copy.placeIn).toEqual({ program: 'engine', parentId: '3', library: '/A', name: 'Sets' })
+  })
+
   it('tells every window after a save, a duplicate and a remove, so a reopened list shows its rules', async () => {
     const { changed } = await setup()
     const saved = (await invoke('smartLists:save', HOUSE)) as SmartList
