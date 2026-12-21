@@ -104,6 +104,29 @@ describe('the fill wired to the rest of Surco', () => {
     expect(groupingFillDeps(env(file)).busy(file)).toBe(false)
   })
 
+  // TagLib drops a grouping on save when the file has no tag to hold it, and still answers
+  // written: only reading the file back tells.
+  it('fails a write whose grouping did not reach the disk', async () => {
+    const file = join(dir, 'tagless.mp3')
+    execFileSync(FF, [
+      '-y',
+      '-v',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'sine=d=1',
+      '-map_metadata',
+      '-1',
+      '-id3v2_version',
+      '0',
+      file,
+    ])
+    const e = env(file)
+    await expect(groupingFillDeps(e).write(file, 'Bases')).rejects.toThrow()
+    expect(e.forget).not.toHaveBeenCalled()
+  })
+
   it('reads a file it cannot reach as unread, not as a file without a grouping', async () => {
     const e = env(join(dir, 'gone.wav'), {
       fresh: vi.fn(async () => {

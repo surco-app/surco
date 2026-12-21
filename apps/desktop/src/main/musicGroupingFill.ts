@@ -1,17 +1,16 @@
 import { extname } from 'node:path'
 import type { Settings } from '../shared/types'
-import { readTagFormats } from './tagFormats'
+import { runInWorker } from './worker'
 
 const FILLED_EXTS = new Set(['.mp3', '.wav', '.aif', '.aiff', '.flac', '.m4a'])
 
-// A WAV keeps a grouping only in an ID3 chunk. One with nothing but an INFO list would get a
-// new chunk, which mirrors only the fields setTagFields knows: a program reading the chunk
-// before the list would stop seeing the rest. A write nobody asked for leaves such a file alone.
+// Only a file whose own tag can hold the grouping: ID3 for MP3, AIFF and WAV, a Vorbis comment
+// for FLAC, an ilst for M4A. A WAV with nothing but an INFO list would get a new chunk, which
+// mirrors only the fields setTagFields knows: a program reading the chunk before the list would
+// stop seeing the rest. A write nobody asked for leaves such a file alone.
 export async function groupingFillWritable(path: string): Promise<boolean> {
-  const ext = extname(path).toLowerCase()
-  if (!FILLED_EXTS.has(ext)) return false
-  if (ext !== '.wav') return true
-  return (await readTagFormats(path)).some((format) => format.startsWith('ID3v2'))
+  if (!FILLED_EXTS.has(extname(path).toLowerCase())) return false
+  return runInWorker<boolean>({ type: 'groupingHome', file: path })
 }
 
 export interface MusicGrouping {

@@ -13,6 +13,7 @@ import {
   groupingFillWritable,
   type MusicGrouping,
 } from './musicGroupingFill'
+import { runInWorker } from './worker'
 
 export interface GroupingFillEnv {
   platform: NodeJS.Platform
@@ -67,6 +68,12 @@ export function groupingFillDeps(env: GroupingFillEnv): GroupingFillDeps {
         false,
       )
       if (outcomes[0] !== 'written') return 'unchanged'
+      const [landed] = await runInWorker<boolean[]>({
+        type: 'tagFieldsHeld',
+        file: path,
+        changes: [{ field: 'grouping', from: '', to: grouping }],
+      })
+      if (!landed) throw new Error(`the grouping did not reach ${path}`)
       await env.carry(path, from, (await stat(path)).mtimeMs)
       await env.fresh(path)
       return 'written'

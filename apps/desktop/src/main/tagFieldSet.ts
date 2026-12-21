@@ -323,3 +323,25 @@ export function tagFieldsHeld(file: string, changes: TagFieldChange[]): boolean[
     f.dispose()
   }
 }
+
+// The tag that holds a grouping in each format. setTagFields only saves the tags a file
+// already has, so a grouping for a file without that tag would be dropped on save.
+const GROUPING_HOME: Record<string, TagTypes> = {
+  '.mp3': TagTypes.Id3v2,
+  '.aif': TagTypes.Id3v2,
+  '.aiff': TagTypes.Id3v2,
+  '.wav': TagTypes.Id3v2,
+  '.flac': TagTypes.Xiph,
+  '.m4a': TagTypes.Apple,
+}
+
+export function groupingHome(file: string): boolean {
+  const home = GROUPING_HOME[extname(file).toLowerCase()]
+  if (home === undefined) return false
+  const f = TagFile.createFromPath(file)
+  try {
+    return (f.tagTypesOnDisk & home) !== 0
+  } finally {
+    f.dispose()
+  }
+}

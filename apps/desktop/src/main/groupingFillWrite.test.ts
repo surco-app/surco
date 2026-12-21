@@ -161,8 +161,32 @@ describe('which files a grouping from Music is written into', () => {
     expect(await groupingFillWritable(infoOnlyWav())).toBe(false)
   })
 
-  it.each(['mp3', 'aiff', 'aif', 'flac', 'm4a'])('writes into a .%s', async (ext) => {
-    expect(await groupingFillWritable(join(dir, `x.${ext}`))).toBe(true)
+  it.each(SHAPES)('writes into %s that has a tag to hold it', async (_shape, makeFile) => {
+    expect(await groupingFillWritable(makeFile())).toBe(true)
+  })
+
+  // TagLib only rewrites the tags a file already has: a grouping set on a file without one
+  // is dropped on save, and the write would claim a success that never reached the disk.
+  it('leaves alone an MP3 with no tag at all', async () => {
+    const file = make(
+      'tagless',
+      'mp3',
+      ['-c:a', 'libmp3lame', '-id3v2_version', '0', '-write_xing', '0'],
+      false,
+    )
+    expect(await groupingFillWritable(file)).toBe(false)
+  })
+
+  it('leaves alone a FLAC with no Vorbis comment block', async () => {
+    const file = make('bare', 'flac', ['-c:a', 'flac'], false)
+    const f = TagFile.createFromPath(file)
+    try {
+      f.removeTags(TagTypes.Xiph)
+      f.save()
+    } finally {
+      f.dispose()
+    }
+    expect(await groupingFillWritable(file)).toBe(false)
   })
 
   it.each(['ogg', 'opus', 'alac', 'mp4'])(
