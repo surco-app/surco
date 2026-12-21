@@ -621,4 +621,6 @@ export interface Api {
   setDockPlaying: (playing: boolean) => void
   // Whether the list's player or a deck is sounding, so quitting asks first.
   setPlaybackSounding: (sounding: boolean) => void
+  // The files a deck or an audition holds: main fills nothing into them on its own.
+  setHeldPaths: (paths: string[]) => void
 }

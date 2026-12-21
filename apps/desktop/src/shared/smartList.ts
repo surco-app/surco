@@ -82,7 +82,7 @@ export function smartFieldClass(field: string): SmartFieldClass {
 }
 
 const OPS: Record<SmartFieldClass, SmartOp[]> = {
-  multi: ['has', 'hasNot'],
+  multi: ['has', 'hasNot', 'contains', 'notContains'],
   text: ['is', 'isNot', 'contains', 'notContains', 'startsWith'],
   number: ['eq', 'gt', 'lt', 'between'],
   key: ['keyIs', 'keyIn'],
@@ -121,6 +121,7 @@ function lower(text: string): string {
 }
 
 function matchesMulti(rule: SmartRule, raw: string, separators: SmartSeparators): boolean {
+  if (rule.op === 'contains' || rule.op === 'notContains') return matchesText(rule, raw)
   const isGenre = rule.field === 'genre'
   const parts = splitCsv(
     raw,

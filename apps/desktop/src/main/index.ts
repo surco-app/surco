@@ -96,6 +96,7 @@ import {
 import { analysisLimiter } from './analysisLimiter'
 import { registerAppleMusicIpc } from './appleMusicIpc'
 import { loadLibraryCache } from './appleMusicLibraryCache'
+import { locateMusicTracks, musicLocationNow, readMusicGroupings } from './appleMusicPlaylists'
 import {
   addToAppleMusic,
   appleMusicEntry,
@@ -104,6 +105,7 @@ import {
   appleMusicLimiter,
   appleMusicMediaFolder,
   batchMusicRunner,
+  buildMusicRunningScript,
   type ClosedMusicFacts,
   carryOverToAppleMusicCopy,
   closedMusicFacts,
@@ -258,12 +260,14 @@ import { registerMatchingIpc } from './matchingIpc'
 import { createMatchingStore, followConversion } from './matchingStore'
 import { createMediaAccess } from './mediaAccess'
 import { serveMedia } from './mediaProtocol'
-import { releaseMediaFile, trackMediaStream } from './mediaStreams'
+import { mediaFileHeld, releaseMediaFile, trackMediaStream } from './mediaStreams'
 import { mediaWriteSettled } from './mediaWrites'
 import { createMemoryWatch, processSamples } from './memoryWatch'
 import { createMoments } from './moments'
 import { isIssuedPair } from './musicDuplicates'
 import { rewriteTagFields } from './musicFieldWrite'
+import { createGroupingFill } from './musicGroupingFill'
+import { groupingFillDeps, scheduleGroupingFill, volumeAnswers } from './musicGroupingFillWiring'
 import { musicReviewLog } from './musicReviewLog'
 import { isInternalNavigation, isWebUrl } from './navigation'
 import { beginNmlBatch, foldNmlBatch, nmlBatchOutputs, redirectNmlPatch } from './nmlBatch'
@@ -652,6 +656,9 @@ let embeddingsPending: () => boolean = () => false
 // Comment writes to the audio files run from the cues IPC, registered inside whenReady.
 let commentsWriting: () => boolean = () => false
 let stopComments: () => Promise<void> = async () => {}
+// The grouping fill from Music, built inside whenReady; the quit waits for a write landing.
+let groupingFillPending: () => boolean = () => false
+let stopGroupingFill: () => Promise<void> = async () => {}
 let updateQuitting = false
 const broadcast = (channel: string, payload: unknown): void => {
   for (const win of BrowserWindow.getAllWindows())
@@ -1310,6 +1317,18 @@ const whenDjIdle = (): Promise<void> =>
     }
     check()
   })
+// Idle for the DJ and nothing sounding: a deck left playing on its own is a set going on.
+const whenFillIdle = async (): Promise<void> => {
+  await whenDjIdle()
+  while (sounding) {
+    await new Promise((resolve) => setTimeout(resolve, DJ_IDLE_CHECK_MS).unref())
+    await whenDjIdle()
+  }
+}
+// Late enough that the opening reads of every collection have gone first, and often enough
+// that a grouping typed in Music reaches the smart lists within minutes.
+const GROUPING_FILL_FIRST_MS = 2 * 60_000
+const GROUPING_FILL_EVERY_MS = 10 * 60_000
 const cueTaste = createCueTaste(fileStore(join(app.getPath('userData'), 'cue-taste.json')), {
   marked: markedRekordboxTracks,
   readCollection: (rest) => readCollectionMarksAt(rekordboxCollectionPath(), rest),
@@ -1898,6 +1917,8 @@ let dockPlaying = false
 // Whether the list's player or a deck is sounding, as the page reports it: quitting asks first
 // then, as rekordbox does, so a stray ⌘Q never cuts the music in the room.
 let sounding = false
+// The files a deck or an audition holds, as the page reports them, NFC.
+let heldPaths = new Set<string>()
 let dockTimer: NodeJS.Timeout | null = null
 
 function syncDockAnimation(): void {
@@ -1992,6 +2013,13 @@ function registerIpc(): void {
 
   ipcMain.on('playback:sounding', (_e, on: unknown) => {
     sounding = on === true
+  })
+  ipcMain.on('playback:held', (_e, paths: unknown) => {
+    heldPaths = new Set(
+      Array.isArray(paths)
+        ? paths.filter((p): p is string => typeof p === 'string').map((p) => p.normalize('NFC'))
+        : [],
+    )
   })
 
   ipcMain.on('dock:playing', (_e, playing: boolean) => {
@@ -2286,7 +2314,7 @@ function registerIpc(): void {
       rootLibraries,
       pending: pendingLibraryTargets,
     })
-  registerAppleMusicIpc({
+  const { musicReads } = registerAppleMusicIpc({
     libraryHolds: djLibrariesHold,
     trackTmp: tmpManifest.track,
     untrackTmp: tmpManifest.untrack,
@@ -2528,6 +2556,50 @@ function registerIpc(): void {
   })
   commentsWriting = comments.commentsWriting
   stopComments = comments.stopComments
+  // Music keeps a WAV's grouping in its library only, and smart lists read the file: the
+  // grouping is written into files without one, unseen, and only while Music is already open.
+  const groupingFill = createGroupingFill(
+    groupingFillDeps({
+      platform: process.platform,
+      settings: getSettings,
+      musicRunning: async () =>
+        (await appleMusicLimiter.run(() => runOsascript(buildMusicRunningScript()))).trim() ===
+        'true',
+      musicReads,
+      readRows: () => readMusicGroupings(),
+      locateTracks: (tracks) => locateMusicTracks(tracks),
+      locationNow: (persistentId) => musicLocationNow(persistentId),
+      held: (p) =>
+        heldPaths.has(p.normalize('NFC')) ||
+        mediaFileHeld(p) ||
+        activeConversions.isConverting(p) ||
+        outputReservations.holds(p) ||
+        seratoWriting.has(p),
+      writing: (p) => seratoWriting.idle(p),
+      readMeta,
+      fresh: (p) => fileSignatures.fresh(p),
+      carry: async (p, from, to) => {
+        await carryAnalysis(p, from, to, AUDIO_ONLY_NAMESPACES)
+        await embeddings.carry(p, from, to)
+      },
+      forget: (paths) => tagIndex.forget(paths),
+      syncSmartLists,
+      idle: whenFillIdle,
+      reachable: (volume) => volumeAnswers(volume),
+      tmp: tmpManifest,
+      followLibrarySize,
+    }),
+  )
+  const stopFillRounds = scheduleGroupingFill(
+    groupingFill.round,
+    GROUPING_FILL_FIRST_MS,
+    GROUPING_FILL_EVERY_MS,
+  )
+  groupingFillPending = groupingFill.pending
+  stopGroupingFill = () => {
+    stopFillRounds()
+    return groupingFill.stop()
+  }
   registerCueTasteIpc({
     taste: cueTaste,
     marked: markedRekordboxTracks,
@@ -3817,6 +3889,18 @@ app.on(
   holdQuitUntilFlushed({
     pending: () => commentsWriting(),
     flush: () => stopComments(),
+    quit: quitAgain,
+    limitMs: 60_000,
+  }),
+)
+
+// The same for a grouping filled from Music: only the write landing is waited for, and no
+// other starts.
+app.on(
+  'will-quit',
+  holdQuitUntilFlushed({
+    pending: () => groupingFillPending(),
+    flush: () => stopGroupingFill(),
     quit: quitAgain,
     limitMs: 60_000,
   }),

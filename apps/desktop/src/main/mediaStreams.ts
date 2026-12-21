@@ -59,3 +59,10 @@ export async function releaseMediaFile(requestedPath: string): Promise<void> {
   // (see trackMediaStream), and a stream a range request registered while this waited is
   // still open and must stay where the next release can find it.
 }
+
+// Whether a stream or a deck's decode holds the file now, however its name is spelled: the
+// renderer and Music may hand the same file in different normal forms.
+export function mediaFileHeld(path: string): boolean {
+  const key = path.normalize('NFC')
+  return [...open.keys(), ...decodes.keys()].some((held) => held.normalize('NFC') === key)
+}

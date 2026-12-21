@@ -642,6 +642,7 @@ function setApi(over: Record<string, unknown> = {}): void {
     cancelJob: vi.fn(),
     reportUnsavedCues: vi.fn<Api['reportUnsavedCues']>(),
     setPlaybackSounding: vi.fn<Api['setPlaybackSounding']>(),
+    setHeldPaths: vi.fn<Api['setHeldPaths']>(),
     quit: stubApi().quit,
     ...over,
     cues: { ...stubApi().cues, ...(over.cues as object | undefined) },

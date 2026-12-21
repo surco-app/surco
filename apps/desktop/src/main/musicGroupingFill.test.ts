@@ -1,0 +1,378 @@
+import { describe, expect, it, vi } from 'vitest'
+import {
+  createGroupingFill,
+  type GroupingFillDeps,
+  groupingFillEnabled,
+  groupingWrites,
+} from './musicGroupingFill'
+
+const NFD = 'Cafe\u0301.wav'
+const NFC = 'Café.wav'
+
+// Smart lists read tags from the file, and Music keeps a WAV's grouping in its library only:
+// a file with no grouping of its own gets the one Music holds, and nothing else does.
+describe('which files get the grouping Music holds', () => {
+  it('fills a file whose own grouping is empty', () => {
+    expect(
+      groupingWrites([{ path: '/m/a.wav', grouping: 'Bases' }], new Map([['/m/a.wav', '']])),
+    ).toEqual([{ path: '/m/a.wav', grouping: 'Bases' }])
+  })
+
+  it('never overwrites a grouping the file already has, even a different one', () => {
+    expect(
+      groupingWrites([{ path: '/m/a.wav', grouping: 'Bases' }], new Map([['/m/a.wav', 'Peak']])),
+    ).toEqual([])
+  })
+
+  it('leaves a file that could not be read for a later round', () => {
+    expect(groupingWrites([{ path: '/m/a.wav', grouping: 'Bases' }], new Map())).toEqual([])
+  })
+
+  it('writes nothing for a grouping that is only spaces', () => {
+    expect(
+      groupingWrites([{ path: '/m/a.wav', grouping: '  ' }], new Map([['/m/a.wav', '']])),
+    ).toEqual([])
+  })
+
+  it('takes a path Music spells decomposed as the same file', () => {
+    expect(
+      groupingWrites(
+        [
+          { path: `/m/${NFD}`, grouping: 'Bases' },
+          { path: `/m/${NFC}`, grouping: 'Bases' },
+        ],
+        new Map([[`/m/${NFC}`, '']]),
+      ),
+    ).toEqual([{ path: `/m/${NFD}`, grouping: 'Bases' }])
+  })
+
+  // Two entries in Music on one file with different groupings: neither is the file's.
+  it('fills nothing when Music holds two groupings for one file', () => {
+    expect(
+      groupingWrites(
+        [
+          { path: '/m/a.wav', grouping: 'Bases' },
+          { path: '/m/a.wav', grouping: 'Peak' },
+        ],
+        new Map([['/m/a.wav', '']]),
+      ),
+    ).toEqual([])
+  })
+})
+
+describe('when the fill runs at all', () => {
+  const shown = { hiddenSources: [], addToAppleMusic: false }
+
+  it('runs on a Mac where Music is one of the sources', () => {
+    expect(groupingFillEnabled('darwin', shown)).toBe(true)
+  })
+
+  it('never runs on Windows, where there is no Music', () => {
+    expect(groupingFillEnabled('win32', shown)).toBe(false)
+  })
+
+  it('stays out of a setup without Music', () => {
+    expect(
+      groupingFillEnabled('darwin', { hiddenSources: ['appleMusic'], addToAppleMusic: false }),
+    ).toBe(false)
+  })
+
+  it('runs for a DJ who hides Music as a source but converts into it', () => {
+    expect(
+      groupingFillEnabled('darwin', { hiddenSources: ['appleMusic'], addToAppleMusic: true }),
+    ).toBe(true)
+  })
+})
+
+// A track of Music's whose ID is its path in these tests, so the locate stand-in is the identity.
+const track = (path: string, grouping = 'Bases', modified = '1') => ({
+  persistentId: path,
+  grouping,
+  modified,
+})
+
+function harness(over: Partial<GroupingFillDeps> = {}) {
+  const files = new Map<string, string | null>([['/m/a.wav', '']])
+  const deps: GroupingFillDeps = {
+    enabled: () => true,
+    musicRunning: vi.fn(async () => true),
+    readMusic: vi.fn(async () => [track('/m/a.wav')]),
+    locate: vi.fn(
+      async (rows: { persistentId: string }[]) =>
+        new Map(rows.map((r) => [r.persistentId, r.persistentId])),
+    ),
+    busy: () => false,
+    writable: async () => true,
+    readGrouping: vi.fn(async (path: string) => files.get(path) ?? null),
+    write: vi.fn(async (path: string, grouping: string) => {
+      files.set(path, grouping)
+      return 'written' as const
+    }),
+    forget: vi.fn(),
+    sync: vi.fn(),
+    idle: async () => {},
+    reachable: vi.fn(async () => true),
+    stillAt: vi.fn(async () => true),
+    ...over,
+  }
+  return { deps, files, fill: createGroupingFill(deps) }
+}
+
+describe('a round of the fill', () => {
+  it('writes the grouping and has the smart lists read the file again', async () => {
+    const { deps, fill } = harness()
+    expect(await fill.round()).toEqual(['/m/a.wav'])
+    expect(deps.write).toHaveBeenCalledWith('/m/a.wav', 'Bases')
+    expect(deps.forget).toHaveBeenCalledWith(['/m/a.wav'])
+    expect(deps.sync).toHaveBeenCalledWith(['/m/a.wav'])
+  })
+
+  it('asks nothing of Music when the fill is off', async () => {
+    const { deps, fill } = harness({ enabled: () => false })
+    expect(await fill.round()).toEqual([])
+    expect(deps.musicRunning).not.toHaveBeenCalled()
+    expect(deps.readMusic).not.toHaveBeenCalled()
+  })
+
+  it('never reads while Music is closed, so nothing can open it', async () => {
+    const { deps, fill } = harness({ musicRunning: vi.fn(async () => false) })
+    expect(await fill.round()).toEqual([])
+    expect(deps.readMusic).not.toHaveBeenCalled()
+  })
+
+  it('fills nothing when Music quit while it was asked', async () => {
+    const running = vi.fn().mockResolvedValueOnce(true).mockResolvedValue(false)
+    const { deps, fill } = harness({ musicRunning: running })
+    expect(await fill.round()).toEqual([])
+    expect(deps.write).not.toHaveBeenCalled()
+  })
+
+  it('leaves alone a file a deck holds or a conversion is writing', async () => {
+    const { deps, fill } = harness({ busy: () => true })
+    expect(await fill.round()).toEqual([])
+    expect(deps.write).not.toHaveBeenCalled()
+    expect(deps.sync).not.toHaveBeenCalled()
+  })
+
+  it('leaves alone a file a deck loaded after it was read', async () => {
+    let held = false
+    const { deps, fill } = harness({
+      busy: () => held,
+      readGrouping: async () => {
+        held = true
+        return ''
+      },
+    })
+    expect(await fill.round()).toEqual([])
+    expect(deps.write).not.toHaveBeenCalled()
+  })
+
+  it('reads a file with a grouping of its own no more', async () => {
+    const { deps, files, fill } = harness()
+    files.set('/m/a.wav', 'Peak')
+    await fill.round()
+    vi.mocked(deps.readGrouping).mockClear()
+    await fill.round()
+    expect(deps.readGrouping).not.toHaveBeenCalled()
+  })
+
+  it('tries again next round a file found busy at the last moment', async () => {
+    const write = vi.fn().mockResolvedValueOnce('busy').mockResolvedValue('written')
+    const { fill } = harness({ write })
+    expect(await fill.round()).toEqual([])
+    expect(await fill.round()).toEqual(['/m/a.wav'])
+  })
+
+  it('leaves alone a file whose format has no place for the grouping', async () => {
+    const { deps, fill } = harness({ writable: async () => false })
+    expect(await fill.round()).toEqual([])
+    expect(deps.write).not.toHaveBeenCalled()
+  })
+
+  it('reads a file settled in an earlier round no more', async () => {
+    const { deps, fill } = harness()
+    await fill.round()
+    vi.mocked(deps.readGrouping).mockClear()
+    await fill.round()
+    expect(deps.readGrouping).not.toHaveBeenCalled()
+  })
+
+  it('reads the file again when Music holds another grouping for it', async () => {
+    const { deps, files, fill } = harness()
+    files.set('/m/a.wav', 'Peak')
+    await fill.round()
+    vi.mocked(deps.readMusic).mockResolvedValue([track('/m/a.wav', 'Warm')])
+    vi.mocked(deps.readGrouping).mockClear()
+    await fill.round()
+    expect(deps.readGrouping).toHaveBeenCalledWith('/m/a.wav')
+    expect(deps.write).not.toHaveBeenCalled()
+  })
+
+  it('tries a file it could not reach again in a later round', async () => {
+    const { deps, files, fill } = harness()
+    files.set('/m/a.wav', null)
+    expect(await fill.round()).toEqual([])
+    files.set('/m/a.wav', '')
+    expect(await fill.round()).toEqual(['/m/a.wav'])
+    expect(deps.write).toHaveBeenCalledTimes(1)
+  })
+
+  // A file on a share that went away would be asked for on every round of the session.
+  it('stops reading a file that could not be read twice', async () => {
+    const { deps, files, fill } = harness()
+    files.set('/m/a.wav', null)
+    await fill.round()
+    await fill.round()
+    await fill.round()
+    expect(deps.readGrouping).toHaveBeenCalledTimes(2)
+  })
+
+  it('skips the rest of a volume that is gone for the round, without holding it against its files', async () => {
+    const rows = [track('/Volumes/NAS/a.wav'), track('/Volumes/NAS/b.wav'), track('/m/c.wav')]
+    const { deps, fill } = harness({
+      readMusic: async () => rows,
+      readGrouping: vi.fn(async (path: string) => (path.startsWith('/Volumes/NAS/') ? null : '')),
+      reachable: vi.fn(async () => false),
+    })
+    expect(await fill.round()).toEqual(['/m/c.wav'])
+    expect(deps.readGrouping).toHaveBeenCalledTimes(2)
+    expect(deps.reachable).toHaveBeenCalledWith('/Volumes/NAS')
+    await fill.round()
+    await fill.round()
+    expect(vi.mocked(deps.readGrouping).mock.calls.map(([p]) => p)).toEqual([
+      '/Volumes/NAS/a.wav',
+      '/m/c.wav',
+      '/Volumes/NAS/a.wav',
+      '/Volumes/NAS/a.wav',
+    ])
+  })
+
+  it('leaves a file that failed twice alone for the rest of the session', async () => {
+    const write = vi.fn(async () => {
+      throw new Error('EIO')
+    })
+    const { fill } = harness({ write })
+    await fill.round()
+    await fill.round()
+    await fill.round()
+    expect(write).toHaveBeenCalledTimes(2)
+  })
+
+  it('waits for the DJ to be idle before each file', async () => {
+    const order: string[] = []
+    const { fill } = harness({
+      idle: async () => {
+        order.push('idle')
+      },
+      readGrouping: async () => {
+        order.push('read')
+        return ''
+      },
+      write: async () => {
+        order.push('write')
+        return 'written'
+      },
+    })
+    await fill.round()
+    expect(order).toEqual(['idle', 'idle', 'read', 'idle', 'write'])
+  })
+
+  it('tells the smart lists in batches while a long round goes on', async () => {
+    const rows = Array.from({ length: 12 }, (_, i) => track(`/m/${i}.wav`))
+    const { deps, fill } = harness({
+      readMusic: async () => rows,
+      readGrouping: async () => '',
+    })
+    await fill.round()
+    expect(vi.mocked(deps.sync).mock.calls.map(([paths]) => paths.length)).toEqual([10, 2])
+    expect(vi.mocked(deps.forget).mock.calls.flatMap(([paths]) => paths)).toHaveLength(12)
+  })
+
+  // Resolving where a track's file is asks the NAS file by file, through the one read of Music's
+  // library at a time the DJ's own reads also wait on: never in a burst, never ahead of them.
+  it('locates the files a few at a time, each batch only once the DJ is idle', async () => {
+    const rows = Array.from({ length: 30 }, (_, i) => track(`/m/${i}.wav`))
+    const order: string[] = []
+    const { deps, fill } = harness({
+      readMusic: async () => rows,
+      idle: async () => {
+        order.push('idle')
+      },
+      locate: vi.fn(async (some: { persistentId: string }[]) => {
+        order.push(`locate ${some.length}`)
+        return new Map(some.map((r) => [r.persistentId, r.persistentId]))
+      }),
+      readGrouping: async () => 'Peak',
+    })
+    await fill.round()
+    expect(order.filter((e) => e.startsWith('locate'))).toEqual(['locate 25', 'locate 5'])
+    expect(order[order.indexOf('locate 25') - 1]).toBe('idle')
+    expect(order[order.indexOf('locate 5') - 1]).toBe('idle')
+    expect(deps.locate).toHaveBeenCalledTimes(2)
+  })
+
+  it('locates nothing for a track the round leaves alone', async () => {
+    const { deps, fill } = harness()
+    await fill.round()
+    vi.mocked(deps.locate).mockClear()
+    await fill.round()
+    expect(deps.locate).not.toHaveBeenCalled()
+  })
+
+  // A streamed track, or one whose file Music lost, has no file to resolve: asking again
+  // each round would ask the NAS for nothing until Music changes the track.
+  it('asks no more where the file is for a track that has none, until Music modifies it', async () => {
+    const { deps, fill } = harness({ locate: vi.fn(async () => new Map<string, string>()) })
+    await fill.round()
+    await fill.round()
+    expect(deps.locate).toHaveBeenCalledTimes(1)
+    vi.mocked(deps.readMusic).mockResolvedValue([track('/m/a.wav', 'Bases', '2')])
+    await fill.round()
+    expect(deps.locate).toHaveBeenCalledTimes(2)
+  })
+
+  // Consolidate copies the files into Music's folder and leaves the originals: a file kept from
+  // before can be one Music no longer plays, and is never written.
+  it('writes nothing into a file Music no longer uses', async () => {
+    const { deps, fill } = harness({ stillAt: vi.fn(async () => false) })
+    expect(await fill.round()).toEqual([])
+    expect(deps.write).not.toHaveBeenCalled()
+    expect(deps.stillAt).toHaveBeenCalledWith('/m/a.wav', '/m/a.wav')
+  })
+})
+
+// Quitting between a write's rename and carrying the analyses over would analyse the track
+// again next launch: the quit waits for the write in progress, and starts no other.
+describe('stopping the fill for a quit', () => {
+  it('tells a write in progress and waits for it, then writes no more', async () => {
+    let finish = (): void => {}
+    const write = vi.fn(
+      () =>
+        new Promise<'written'>((resolve) => {
+          finish = () => resolve('written')
+        }),
+    )
+    const { fill } = harness({
+      readMusic: async () => [track('/m/a.wav'), track('/m/b.wav')],
+      readGrouping: async () => '',
+      write,
+    })
+    const round = fill.round()
+    await vi.waitFor(() => expect(write).toHaveBeenCalledTimes(1))
+    expect(fill.pending()).toBe(true)
+
+    let stopped = false
+    const stop = fill.stop().then(() => {
+      stopped = true
+    })
+    await Promise.resolve()
+    expect(stopped).toBe(false)
+    finish()
+    await stop
+    await round
+
+    expect(fill.pending()).toBe(false)
+    expect(write).toHaveBeenCalledTimes(1)
+    expect(await fill.round()).toEqual([])
+  })
+})
