@@ -3331,6 +3331,7 @@
       "save": "Desar",
       "count_one": "{{program}}, {{count}} pista",
       "count_other": "{{program}}, {{count}} pistes",
+      "counting": "{{program}}, llegint les pistes",
       "new": "Nova llista intel·ligent",
       "editRules": "Editar les regles…",
       "duplicate": "Duplicar",

@@ -241,6 +241,7 @@ describe('smart lists on real rekordbox and Traktor collections', () => {
       dropQueued: (program, opId) => queues[program].drop(opId),
       editsQueued: () => false,
       changed: () => {},
+      indexed: () => {},
     })
     const list = store.save({
       name: 'Bases',

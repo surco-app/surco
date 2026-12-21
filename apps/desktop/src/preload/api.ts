@@ -15,7 +15,7 @@ import type { GridFit, GridFitPriority } from '../shared/gridEdit'
 import type { GridRef, GridReviewEntry, GridReviews } from '../shared/gridReview'
 import type { QuitApi } from '../shared/quitApi'
 import type { FitSounds, SimilarStatus } from '../shared/similar'
-import type { SmartList, SmartListRules } from '../shared/smartList'
+import type { SmartList, SmartListCounts, SmartListRules } from '../shared/smartList'
 import type { ToReviewEntry } from '../shared/toReview'
 import type { TransferApi } from '../shared/transferApi'
 import type {
@@ -161,12 +161,15 @@ export interface SmartListsApi {
   save: (list: SmartListDraft) => Promise<SmartList>
   remove: (id: string) => Promise<void>
   duplicate: (id: string) => Promise<SmartList>
-  // Known matching tracks in each program written to, counted as the sync would add them.
-  preview: (rules: SmartListRules) => Promise<Partial<Record<DjProgram, number>>>
+  // Known matching tracks in each program written to, counted as the sync would add them; null
+  // while the program's tracks are still being read.
+  preview: (rules: SmartListRules) => Promise<SmartListCounts>
   // Whether a program that refuses a second playlist of a name in one folder has one of this
   // name where the list's playlist is or would go.
   nameTaken: (list: Pick<SmartListDraft, 'id' | 'name' | 'placeIn'>) => Promise<boolean>
   onChanged: (cb: () => void) => () => void
+  // The tracks a pending count waited on are read.
+  onIndexed: (cb: () => void) => () => void
 }
 
 export interface SimilarApi {

@@ -4,7 +4,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { DJ_PROGRAMS, type DjProgram } from '../../../shared/djProgram'
 import { DJ_REACH_SETTINGS } from '../../../shared/djSettings'
 import { playlistNameRefused } from '../../../shared/playlistNames'
-import { type SmartList, type SmartListRules, smartPlaylistIds } from '../../../shared/smartList'
+import {
+  type SmartList,
+  type SmartListCounts,
+  type SmartListRules,
+  smartPlaylistIds,
+} from '../../../shared/smartList'
 import type { Settings } from '../../../shared/types'
 import type { SmartListModalProps } from '../components/SmartListModal'
 import type { SourceTree } from '../components/SourceTree'
@@ -83,14 +88,36 @@ export function useSmartTree(
   }, [lists, program, synced])
 
   const [editing, setEditing] = useState<Editing | null>(null)
-  const [counts, setCounts] = useState<Partial<Record<DjProgram, number>>>({})
+  const [counts, setCounts] = useState<SmartListCounts>({})
   // Each ask or drop of the counts takes a number; an answer that comes back after a newer
   // one was asked, or after the rules broke, is not shown.
   const asked = useRef(0)
+  // The rules the counts on screen belong to, asked again when main has read tracks a count
+  // was pending on.
+  const counted = useRef<SmartListRules | null>(null)
   const dropCounts = useCallback((): void => {
     asked.current += 1
+    counted.current = null
     setCounts({})
   }, [])
+  const askCounts = useCallback((rules: SmartListRules): void => {
+    asked.current += 1
+    counted.current = rules
+    const mine = asked.current
+    window.api.smartLists
+      .preview(rules)
+      .then((next) => {
+        if (asked.current === mine) setCounts(next)
+      })
+      .catch(logRefusal('count'))
+  }, [])
+  useEffect(
+    () =>
+      window.api.smartLists.onIndexed(() => {
+        if (counted.current) askCounts(counted.current)
+      }),
+    [askCounts],
+  )
 
   const nameRefused = useCallback(
     (name: string): boolean =>
@@ -152,16 +179,7 @@ export function useSmartTree(
               ? { id: editing.list.id, name, placeIn: editing.list.placeIn }
               : { name, placeIn: editing.place },
           ),
-        onPreview: (rules: SmartListRules) => {
-          asked.current += 1
-          const mine = asked.current
-          window.api.smartLists
-            .preview(rules)
-            .then((next) => {
-              if (asked.current === mine) setCounts(next)
-            })
-            .catch(logRefusal('count'))
-        },
+        onPreview: askCounts,
         onIncomplete: dropCounts,
         onSave: (draft) => {
           window.api.smartLists

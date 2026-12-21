@@ -20,6 +20,7 @@ const BASES: SmartList = {
 
 function setUp(over: { syncRekordbox?: boolean; syncSerato?: boolean } = {}) {
   let changed: () => void = () => {}
+  let indexed: () => void = () => {}
   const preview = vi.fn()
   const api = installApi({
     smartLists: {
@@ -31,6 +32,10 @@ function setUp(over: { syncRekordbox?: boolean; syncSerato?: boolean } = {}) {
       nameTaken: vi.fn(async () => true),
       onChanged: (cb) => {
         changed = cb
+        return () => {}
+      },
+      onIndexed: (cb) => {
+        indexed = cb
         return () => {}
       },
     },
@@ -45,7 +50,7 @@ function setUp(over: { syncRekordbox?: boolean; syncSerato?: boolean } = {}) {
     syncSerato: over.syncSerato ?? false,
   }
   const hook = renderHook(() => useSmartTree('rekordbox', settings), { wrapper })
-  return { api, client, hook, preview, changed: () => changed() }
+  return { api, client, hook, preview, changed: () => changed(), indexed: () => indexed() }
 }
 
 describe('useSmartTree', () => {
@@ -171,6 +176,26 @@ describe('useSmartTree', () => {
     act(() => hook.result.current.smart?.onEdit('p9'))
     expect(hook.result.current.modal?.initial).toEqual(BASES)
     expect(hook.result.current.modal?.counts).toEqual({})
+  })
+
+  // A program still reading its tags counts as pending: the real number has to show up on its
+  // own once main has read them, for the rules on screen and only while they are complete.
+  it('asks for the counts of the rules on screen again once main has read the tags', async () => {
+    const { hook, preview, indexed } = setUp()
+    preview.mockResolvedValueOnce({ rekordbox: null }).mockResolvedValueOnce({ rekordbox: 47 })
+    act(() => hook.result.current.smart?.onCreate('root'))
+    await act(async () => hook.result.current.modal?.onPreview(RULES))
+    expect(hook.result.current.modal?.counts).toEqual({ rekordbox: null })
+
+    await act(async () => indexed())
+    expect(preview).toHaveBeenLastCalledWith(RULES)
+    expect(hook.result.current.modal?.counts).toEqual({ rekordbox: 47 })
+
+    act(() => hook.result.current.modal?.onIncomplete())
+    act(() => indexed())
+    act(() => hook.result.current.modal?.onClose())
+    act(() => indexed())
+    expect(preview).toHaveBeenCalledTimes(2)
   })
 
   it('reads the lists and every program tree again when main changes them', async () => {

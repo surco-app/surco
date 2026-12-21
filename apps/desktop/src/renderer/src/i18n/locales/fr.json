@@ -3331,6 +3331,7 @@
       "save": "Enregistrer",
       "count_one": "{{program}}, {{count}} morceau",
       "count_other": "{{program}}, {{count}} morceaux",
+      "counting": "{{program}}, lecture des morceaux",
       "new": "Nouvelle liste intelligente",
       "editRules": "Modifier les règles…",
       "duplicate": "Dupliquer",

@@ -172,6 +172,17 @@ describe('createTagIndex', () => {
     expect(index.complete(['/a', '/b'])).toBe(true)
   })
 
+  // The rules dialog reads only what the index lacks: checking the stamp of every track of a
+  // big collection again, on a network drive, would hold its counts up for minutes.
+  it('names the paths not seen yet, after reading the index saved before a restart', async () => {
+    const file = await fileIn()
+    const before = createTagIndex(file, fakeDeps({ '/a': '1:1', '/b': null }).deps)
+    await before.refresh(['/a', '/b', '/\u00e1'])
+    await before.flush()
+    const index = createTagIndex(file, fakeDeps({}).deps)
+    expect(await index.unseen(['/a', '/b', '/c', '/a\u0301'])).toEqual(['/c'])
+  })
+
   it('forgets paths so a removed track is read again if it comes back', async () => {
     const { deps, reads } = fakeDeps({ '/a': '1:1' })
     const index = createTagIndex(await fileIn(), deps)

@@ -6,7 +6,7 @@ import type { LibraryProgram } from '../shared/djProgram'
 import type { FeedbackForm, FeedbackOutcome } from '../shared/feedback'
 import type { GridRef, GridReviewEntry, GridReviews } from '../shared/gridReview'
 import type { SimilarStatus } from '../shared/similar'
-import type { SmartList, SmartListRules } from '../shared/smartList'
+import type { SmartList, SmartListCounts, SmartListRules } from '../shared/smartList'
 import type { ToReviewEntry } from '../shared/toReview'
 import type {
   ActivityEvent,
@@ -289,7 +289,7 @@ const api: Api = {
     save: (list: SmartListDraft): Promise<SmartList> => ipcRenderer.invoke('smartLists:save', list),
     remove: (id: string): Promise<void> => ipcRenderer.invoke('smartLists:remove', id),
     duplicate: (id: string): Promise<SmartList> => ipcRenderer.invoke('smartLists:duplicate', id),
-    preview: (rules: SmartListRules): Promise<Partial<Record<DjProgram, number>>> =>
+    preview: (rules: SmartListRules): Promise<SmartListCounts> =>
       ipcRenderer.invoke('smartLists:preview', rules),
     nameTaken: (list: Pick<SmartListDraft, 'id' | 'name' | 'placeIn'>): Promise<boolean> =>
       ipcRenderer.invoke('smartLists:nameTaken', list),
@@ -297,6 +297,11 @@ const api: Api = {
       const handler = () => cb()
       ipcRenderer.on('smartLists:changed', handler)
       return () => ipcRenderer.removeListener('smartLists:changed', handler)
+    },
+    onIndexed: (cb: () => void): (() => void) => {
+      const handler = () => cb()
+      ipcRenderer.on('smartLists:indexed', handler)
+      return () => ipcRenderer.removeListener('smartLists:indexed', handler)
     },
   },
   addMatchingPair: (a: string, b: string): Promise<void> =>

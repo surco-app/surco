@@ -3331,6 +3331,7 @@
       "save": "Speichern",
       "count_one": "{{program}}, {{count}} Track",
       "count_other": "{{program}}, {{count}} Tracks",
+      "counting": "{{program}}, Tracks werden gelesen",
       "new": "Neue intelligente Liste",
       "editRules": "Regeln bearbeiten…",
       "duplicate": "Duplizieren",
