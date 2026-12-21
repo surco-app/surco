@@ -16079,6 +16079,49 @@ describe('App regenerate filename', () => {
     expect(open).toHaveBeenCalledWith('https://www.google.com/search?q=Di%20Carlo%20-%20Bumping')
     open.mockRestore()
   })
+
+  // The same name, searched on a source turned on in Settings, lands on that site's own
+  // search page.
+  it('opens the same search on an enabled source', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/music/raw 01.wav']),
+      readTags: vi.fn().mockResolvedValue({ title: 'Bumping', artist: 'Di Carlo' }),
+      getSettings: vi
+        .fn()
+        .mockResolvedValue(
+          settings({ filenameFormat: '{artist} - {title}', searchProviders: ['bandcamp'] }),
+        ),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    openMore()
+    fireEvent.click(screen.getByTestId('search-web-bandcamp-btn'))
+    expect(open).toHaveBeenCalledWith('https://bandcamp.com/search?q=Di%20Carlo%20-%20Bumping')
+    open.mockRestore()
+  })
+
+  // A track tagged with its Discogs release opens straight on that release's page.
+  it('opens the Discogs release the track was matched against', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    setApi({
+      pickFiles: vi.fn().mockResolvedValue(['/music/raw 01.wav']),
+      readTags: vi.fn().mockResolvedValue({
+        title: 'Bumping',
+        artist: 'Di Carlo',
+        discogsReleaseId: '2406512',
+      }),
+      getSettings: vi.fn().mockResolvedValue(settings()),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
+    openMore()
+    fireEvent.click(screen.getByTestId('open-discogs-btn'))
+    expect(open).toHaveBeenCalledWith('https://www.discogs.com/release/2406512')
+    open.mockRestore()
+  })
 })
 
 // The metadata header keeps two tag actions in sight and tucks the rest into one menu.
