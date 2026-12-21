@@ -1,0 +1,126 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import type React from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { DjProgram } from '../../../shared/djProgram'
+import { DJ_REACH_SETTINGS } from '../../../shared/djSettings'
+import type { SmartList, SmartListRules } from '../../../shared/smartList'
+import type { Settings } from '../../../shared/types'
+import type { SmartListModalProps } from '../components/SmartListModal'
+import type { SourceTree } from '../components/SourceTree'
+
+type TreeSmart = NonNullable<React.ComponentProps<typeof SourceTree>['smart']>
+
+// A new list keeps the program it was asked from, in case the DJ switches tabs before saving.
+type Editing = { list: SmartList } | { place: NonNullable<SmartList['placeIn']> }
+
+const SMART_LISTS_KEY = ['smart-lists']
+
+const draftOf = (list: SmartList) => ({
+  id: list.id,
+  name: list.name,
+  match: list.match,
+  rules: list.rules,
+  placeIn: list.placeIn,
+})
+
+// Surco's smart lists as the tree of one program shows them, and the rules dialog they open.
+export function useSmartTree(
+  program: DjProgram | null,
+  settings: Settings | null,
+): { smart: TreeSmart | undefined; modal: SmartListModalProps | null } {
+  const queryClient = useQueryClient()
+  const { data: lists } = useQuery({
+    queryKey: SMART_LISTS_KEY,
+    queryFn: () => window.api.smartLists.list(),
+  })
+  // A sync writes playlists into every program, so each tree is read again, not only this one.
+  useEffect(
+    () =>
+      window.api.smartLists.onChanged(() => {
+        void queryClient.invalidateQueries({ queryKey: SMART_LISTS_KEY })
+        void queryClient.invalidateQueries({ queryKey: ['source-tree'] })
+      }),
+    [queryClient],
+  )
+
+  const byPlaylist = useMemo(() => {
+    const map = new Map<string, SmartList>()
+    if (!program) return map
+    for (const list of lists ?? []) {
+      const link = list.links[program]
+      if (link && 'playlistId' in link) map.set(link.playlistId, list)
+    }
+    return map
+  }, [lists, program])
+
+  const [editing, setEditing] = useState<Editing | null>(null)
+  const [counts, setCounts] = useState<Partial<Record<DjProgram, number>>>({})
+  // Each ask or drop of the counts takes a number; an answer that comes back after a newer
+  // one was asked, or after the rules broke, is not shown.
+  const asked = useRef(0)
+  const dropCounts = useCallback((): void => {
+    asked.current += 1
+    setCounts({})
+  }, [])
+
+  const canCreate = program !== null && settings?.[DJ_REACH_SETTINGS[program].sync] === true
+  // Kept between renders: the tree is memoised and App renders often.
+  const smart = useMemo((): TreeSmart | undefined => {
+    if (!program) return undefined
+    const open = (next: Editing): void => {
+      dropCounts()
+      setEditing(next)
+    }
+    return {
+      idsHere: new Set(byPlaylist.keys()),
+      canCreate,
+      onCreate: (parentId) => open({ place: { program, parentId } }),
+      onEdit: (playlistId) => {
+        const list = byPlaylist.get(playlistId)
+        if (list) open({ list })
+      },
+      onRename: (playlistId, name) => {
+        const list = byPlaylist.get(playlistId)
+        if (list) void window.api.smartLists.save({ ...draftOf(list), name })
+      },
+      onDuplicate: (playlistId) => {
+        const list = byPlaylist.get(playlistId)
+        if (list) void window.api.smartLists.duplicate(list.id)
+      },
+      onDelete: (playlistId) => {
+        const list = byPlaylist.get(playlistId)
+        if (list) void window.api.smartLists.remove(list.id)
+      },
+    }
+  }, [program, byPlaylist, canCreate, dropCounts])
+
+  const modal: SmartListModalProps | null = editing
+    ? {
+        initial: 'list' in editing ? editing.list : undefined,
+        counts,
+        visibleFields: settings?.visibleFields ?? [],
+        customFields: settings?.customFields ?? [],
+        onPreview: (rules: SmartListRules) => {
+          asked.current += 1
+          const mine = asked.current
+          void window.api.smartLists.preview(rules).then((next) => {
+            if (asked.current === mine) setCounts(next)
+          })
+        },
+        onIncomplete: dropCounts,
+        onSave: (draft) => {
+          void window.api.smartLists.save(
+            'list' in editing
+              ? { ...draftOf(editing.list), ...draft }
+              : { ...draft, placeIn: editing.place },
+          )
+        },
+        onClose: () => {
+          dropCounts()
+          setEditing(null)
+        },
+      }
+    : null
+
+  return { smart, modal }
+}

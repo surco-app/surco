@@ -3324,6 +3324,11 @@
       "save": "Desar",
       "count_one": "{{program}}, {{count}} pista",
       "count_other": "{{program}}, {{count}} pistes",
+      "new": "Nova llista intel·ligent",
+      "editRules": "Editar les regles…",
+      "duplicate": "Duplicar",
+      "deleteTitle": "Esborrar la llista intel·ligent",
+      "deleteMessage": "Vols esborrar la llista intel·ligent «{{name}}»? S'esborra de tots els programes.",
       "ops": {
         "is": "és",
         "isNot": "no és",

@@ -40,6 +40,7 @@ export function SidebarPanel({
   selectTreePlaylist,
   editableSource,
   treeEdit,
+  smart,
   fixed,
   treeUsbProgram,
   exportTreeToUsb,
@@ -74,6 +75,7 @@ export function SidebarPanel({
   selectTreePlaylist: (node: SourceNode, folders: string[]) => void
   editableSource: ProgramEdits['editableSource']
   treeEdit: NonNullable<React.ComponentProps<typeof SourceTree>['edit']>
+  smart: React.ComponentProps<typeof SourceTree>['smart']
   fixed: React.ComponentProps<typeof SourceTree>['fixed']
   treeUsbProgram: ProgramEdits['treeUsbProgram']
   exportTreeToUsb: () => void
@@ -189,6 +191,7 @@ export function SidebarPanel({
             selectedId={browser.playlist?.id ?? null}
             onSelect={selectTreePlaylist}
             edit={editableSource ? treeEdit : undefined}
+            smart={smart}
             fixed={fixed}
             onExportUsb={treeUsbProgram ? exportTreeToUsb : undefined}
             newPlaylistRef={newPlaylistRef}

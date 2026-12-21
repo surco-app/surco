@@ -3324,6 +3324,11 @@
       "save": "Save",
       "count_one": "{{program}}, {{count}} track",
       "count_other": "{{program}}, {{count}} tracks",
+      "new": "New smart list",
+      "editRules": "Edit rules…",
+      "duplicate": "Duplicate",
+      "deleteTitle": "Delete smart list",
+      "deleteMessage": "Delete the smart list “{{name}}”? It is deleted from every program.",
       "ops": {
         "is": "is",
         "isNot": "is not",

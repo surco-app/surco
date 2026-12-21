@@ -3324,6 +3324,11 @@
       "save": "Salva",
       "count_one": "{{program}}, {{count}} brano",
       "count_other": "{{program}}, {{count}} brani",
+      "new": "Nuova lista smart",
+      "editRules": "Modifica regole…",
+      "duplicate": "Duplica",
+      "deleteTitle": "Elimina la lista smart",
+      "deleteMessage": "Eliminare la lista smart «{{name}}»? Viene eliminata da tutti i programmi.",
       "ops": {
         "is": "è",
         "isNot": "non è",

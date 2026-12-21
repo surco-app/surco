@@ -1,0 +1,115 @@
+// @vitest-environment jsdom
+import { QueryClientProvider } from '@tanstack/react-query'
+import { act, renderHook, waitFor } from '@testing-library/react'
+import type React from 'react'
+import { describe, expect, it, vi } from 'vitest'
+import type { SmartList, SmartListRules } from '../../../shared/smartList'
+import { createQueryClient } from '../lib/queryClient'
+import { installApi, testSettings } from '../test/api'
+import { useSmartTree } from './useSmartTree'
+
+const RULES: SmartListRules = { match: 'all', rules: [{ field: 'bpm', op: 'gt', value: '135' }] }
+
+const BASES: SmartList = {
+  id: 'smart-bases',
+  name: 'Bases makina',
+  ...RULES,
+  placeIn: { program: 'rekordbox', parentId: 'f1' },
+  links: { rekordbox: { playlistId: 'p9' }, traktor: { opId: 'op1' } },
+}
+
+function setUp(over: { syncRekordbox?: boolean } = {}) {
+  let changed: () => void = () => {}
+  const preview = vi.fn()
+  const api = installApi({
+    smartLists: {
+      list: vi.fn(async () => [BASES]),
+      save: vi.fn(async (list) => ({ ...BASES, ...list, id: list.id ?? 'new' })),
+      remove: vi.fn(async () => {}),
+      duplicate: vi.fn(async () => BASES),
+      preview,
+      onChanged: (cb) => {
+        changed = cb
+        return () => {}
+      },
+    },
+  })
+  const client = createQueryClient()
+  const wrapper = ({ children }: { children: React.ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  )
+  const settings = { ...testSettings, syncRekordbox: over.syncRekordbox ?? true }
+  const hook = renderHook(() => useSmartTree('rekordbox', settings), { wrapper })
+  return { api, client, hook, preview, changed: () => changed() }
+}
+
+describe('useSmartTree', () => {
+  it('marks only the playlists a Surco list owns in this program', async () => {
+    const { hook } = setUp()
+    await waitFor(() => expect(hook.result.current.smart?.idsHere.has('p9')).toBe(true))
+    expect(hook.result.current.smart?.idsHere.size).toBe(1)
+  })
+
+  // A list made where the program is not synced would never be written there.
+  it('offers creating only where the program syncs', () => {
+    expect(setUp({ syncRekordbox: false }).hook.result.current.smart?.canCreate).toBe(false)
+    expect(setUp().hook.result.current.smart?.canCreate).toBe(true)
+  })
+
+  // A rename goes to the list, so every program follows, and keeps where the DJ put it.
+  it('renames through the smart list with its rules and place', async () => {
+    const { api, hook } = setUp()
+    await waitFor(() => expect(hook.result.current.smart?.idsHere.has('p9')).toBe(true))
+    act(() => hook.result.current.smart?.onRename('p9', 'Bases 140'))
+    expect(api.smartLists.save).toHaveBeenCalledWith({
+      id: 'smart-bases',
+      name: 'Bases 140',
+      ...RULES,
+      placeIn: BASES.placeIn,
+    })
+  })
+
+  it('creates a list in the folder it was asked from', () => {
+    const { api, hook } = setUp()
+    act(() => hook.result.current.smart?.onCreate('f2'))
+    act(() => hook.result.current.modal?.onSave({ name: 'Nueva', ...RULES }))
+    expect(api.smartLists.save).toHaveBeenCalledWith({
+      name: 'Nueva',
+      ...RULES,
+      placeIn: { program: 'rekordbox', parentId: 'f2' },
+    })
+  })
+
+  // Counts left from rules since broken, or from the last list edited, would describe a list
+  // that is not the one on screen.
+  it('drops the counts when the dialog opens and when the rules break, ignoring late answers', async () => {
+    const { hook, preview } = setUp()
+    let answer: (counts: object) => void = () => {}
+    preview.mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+    act(() => hook.result.current.smart?.onCreate('root'))
+    act(() => hook.result.current.modal?.onPreview(RULES))
+    await act(async () => answer({ rekordbox: 47 }))
+    expect(hook.result.current.modal?.counts).toEqual({ rekordbox: 47 })
+
+    act(() => hook.result.current.modal?.onPreview(RULES))
+    act(() => hook.result.current.modal?.onIncomplete())
+    expect(hook.result.current.modal?.counts).toEqual({})
+    await act(async () => answer({ rekordbox: 12 }))
+    expect(hook.result.current.modal?.counts).toEqual({})
+
+    act(() => hook.result.current.modal?.onClose())
+    await waitFor(() => expect(hook.result.current.smart?.idsHere.has('p9')).toBe(true))
+    act(() => hook.result.current.smart?.onEdit('p9'))
+    expect(hook.result.current.modal?.initial).toEqual(BASES)
+    expect(hook.result.current.modal?.counts).toEqual({})
+  })
+
+  it('reads the lists and every program tree again when main changes them', async () => {
+    const { client, changed } = setUp()
+    client.setQueryData(['source-tree', 'traktor'], [])
+    client.setQueryData(['smart-lists'], [])
+    changed()
+    expect(client.getQueryState(['source-tree', 'traktor'])?.isInvalidated).toBe(true)
+    expect(client.getQueryState(['smart-lists'])?.isInvalidated).toBe(true)
+  })
+})

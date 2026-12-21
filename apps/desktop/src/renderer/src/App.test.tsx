@@ -579,6 +579,7 @@ function setApi(over: Record<string, unknown> = {}): void {
       reviewAudio: async () => true,
       onChanged: () => () => {},
     },
+    smartLists: stubApi().smartLists,
     traktorCanSave: vi.fn<Api['traktorCanSave']>().mockResolvedValue(true),
     onWindowFocus: () => () => {},
     usbVolumes: vi.fn<Api['usbVolumes']>().mockResolvedValue({ volumes: [], lastKey: null }),

@@ -3324,6 +3324,11 @@
       "save": "Salvar",
       "count_one": "{{program}}, {{count}} faixa",
       "count_other": "{{program}}, {{count}} faixas",
+      "new": "Nova lista inteligente",
+      "editRules": "Editar regras…",
+      "duplicate": "Duplicar",
+      "deleteTitle": "Apagar a lista inteligente",
+      "deleteMessage": "Apagar a lista inteligente “{{name}}”? Ela é apagada de todos os programas.",
       "ops": {
         "is": "é",
         "isNot": "não é",

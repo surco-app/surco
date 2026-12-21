@@ -1,0 +1,166 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import type { SourceNode } from '../../../shared/types'
+import '../i18n'
+import { fakeDataTransfer, installDragEvent } from '../test/drag'
+import { SourceTree } from './SourceTree'
+
+beforeAll(installDragEvent)
+afterEach(cleanup)
+
+const NODES: SourceNode[] = [
+  { id: 'bases', name: 'BASES', kind: 'folder', count: 0, children: [] },
+  { id: 'bm', name: 'Bases makina', kind: 'playlist', count: 47 },
+  { id: 'native', name: 'Prueba Vicent', kind: 'playlist', count: 1837, smart: true },
+  { id: 'house', name: 'House', kind: 'playlist', count: 32 },
+]
+
+function setup({ canCreate = true, editable = true } = {}) {
+  const edit = {
+    onCreate: vi.fn(),
+    onDropTracks: vi.fn(),
+    onRename: vi.fn(),
+    onDelete: vi.fn(),
+    onMove: vi.fn(),
+  }
+  const smart = {
+    idsHere: new Set(['bm']),
+    canCreate,
+    onCreate: vi.fn(),
+    onEdit: vi.fn(),
+    onRename: vi.fn(),
+    onDuplicate: vi.fn(),
+    onDelete: vi.fn(),
+  }
+  render(
+    <SourceTree
+      width={236}
+      title="rekordbox"
+      source="rekordbox"
+      nodes={NODES}
+      failed={false}
+      selectedId={null}
+      onSelect={vi.fn()}
+      edit={editable ? edit : undefined}
+      smart={smart}
+    />,
+  )
+  return { edit, smart }
+}
+
+const openMenu = (id: string) =>
+  fireEvent.contextMenu(screen.getByTestId(`source-node-${id}`), { clientX: 10, clientY: 10 })
+
+describe('SourceTree with Surco smart lists', () => {
+  // The DJ must tell at a glance which lists Surco keeps filled from rules (accent) from the
+  // program's own smart lists, which Surco only reads (grey).
+  it('marks Surco lists with the accent filter icon and native ones in grey', () => {
+    setup()
+    const surco = within(screen.getByTestId('source-node-bm')).getByTestId(
+      'source-node-surco-smart-icon',
+    )
+    expect(surco).toHaveClass('text-[var(--color-accent)]')
+    expect(
+      within(screen.getByTestId('source-node-bm')).queryByTestId('source-node-smart-icon'),
+    ).toBeNull()
+    expect(
+      within(screen.getByTestId('source-node-native')).getByTestId('source-node-smart-icon'),
+    ).toHaveClass('text-fg-faint')
+    expect(
+      within(screen.getByTestId('source-node-native')).queryByTestId(
+        'source-node-surco-smart-icon',
+      ),
+    ).toBeNull()
+  })
+
+  it('opens the rules on double click and from Edit rules', () => {
+    const { smart } = setup()
+    fireEvent.doubleClick(screen.getByTestId('source-node-bm'))
+    expect(smart.onEdit).toHaveBeenCalledWith('bm')
+    openMenu('bm')
+    fireEvent.click(screen.getByTestId('source-tree-edit-smart'))
+    expect(smart.onEdit).toHaveBeenCalledTimes(2)
+    expect(screen.queryByTestId('source-tree-menu')).toBeNull()
+  })
+
+  // To the program it is a plain playlist, so the DJ files it into folders like any other.
+  it('moves a Surco list like a playlist', () => {
+    const { edit } = setup()
+    const dt = fakeDataTransfer()
+    fireEvent.dragStart(screen.getByTestId('source-node-bm'), { dataTransfer: dt })
+    const folder = screen.getByTestId('source-node-bases')
+    vi.spyOn(folder, 'getBoundingClientRect').mockReturnValue({ top: 0, height: 28 } as DOMRect)
+    fireEvent.dragOver(folder, { dataTransfer: dt, clientY: 14 })
+    fireEvent.drop(folder, { dataTransfer: dt })
+    expect(edit.onMove).toHaveBeenCalledWith(expect.objectContaining({ id: 'bm' }), 'bases', null, [
+      'BASES',
+    ])
+  })
+
+  // Its rules decide what it holds: a track dropped in would be gone at the next sync.
+  it('refuses dropping tracks on a Surco list', () => {
+    const { edit } = setup()
+    const row = screen.getByTestId('source-node-bm')
+    const dt = fakeDataTransfer([new File([''], 'a.wav')])
+    fireEvent.dragOver(row, { dataTransfer: dt })
+    expect(row).not.toHaveAttribute('data-drop-target')
+    fireEvent.drop(row, { dataTransfer: dt })
+    expect(edit.onDropTracks).not.toHaveBeenCalled()
+  })
+
+  // The list lives in every synced program: renaming or deleting it in one program alone
+  // would leave the others out of step, and the next sync would bring it back.
+  it('renames and deletes through the smart list, not the program', () => {
+    const { edit, smart } = setup()
+    openMenu('bm')
+    fireEvent.click(screen.getByTestId('source-tree-rename'))
+    const field = screen.getByTestId('source-tree-rename-field')
+    fireEvent.change(field, { target: { value: 'Bases 140' } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+    expect(smart.onRename).toHaveBeenCalledWith('bm', 'Bases 140')
+    expect(edit.onRename).not.toHaveBeenCalled()
+
+    openMenu('bm')
+    fireEvent.click(screen.getByTestId('source-tree-duplicate-smart'))
+    expect(smart.onDuplicate).toHaveBeenCalledWith('bm')
+
+    openMenu('bm')
+    fireEvent.click(screen.getByTestId('source-tree-delete'))
+    expect(screen.getByTestId('confirm-message')).toHaveTextContent('every program')
+    expect(smart.onDelete).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByTestId('confirm-ok'))
+    expect(smart.onDelete).toHaveBeenCalledWith('bm')
+    expect(edit.onDelete).not.toHaveBeenCalled()
+  })
+
+  it('keeps the smart list menu where the program tree cannot be edited', () => {
+    const { smart } = setup({ editable: false })
+    openMenu('bm')
+    fireEvent.click(screen.getByTestId('source-tree-edit-smart'))
+    expect(smart.onEdit).toHaveBeenCalledWith('bm')
+  })
+
+  it('creates a smart list at the top and inside a folder', () => {
+    const { smart } = setup()
+    fireEvent.click(screen.getByTestId('source-tree-new-smart'))
+    expect(smart.onCreate).toHaveBeenCalledWith('root')
+    openMenu('bases')
+    fireEvent.click(screen.getByTestId('source-tree-new-smart-inside'))
+    expect(smart.onCreate).toHaveBeenLastCalledWith('bases')
+  })
+
+  // With no program syncing there is nowhere to write a list; the button stays in its place,
+  // dimmed, so the header does not shift when sync is turned on.
+  it('dims the create button when no program syncs', () => {
+    const { smart } = setup({ canCreate: false })
+    const button = screen.getByTestId('source-tree-new-smart')
+    expect(button).toBeDisabled()
+    expect(button).toHaveClass('opacity-40')
+    fireEvent.click(button)
+    expect(smart.onCreate).not.toHaveBeenCalled()
+    openMenu('bases')
+    expect(screen.queryByTestId('source-tree-new-smart-inside')).toBeNull()
+  })
+})

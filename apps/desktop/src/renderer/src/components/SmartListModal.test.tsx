@@ -33,6 +33,7 @@ function renderModal(
   const onSave = vi.fn()
   const onClose = vi.fn()
   const onPreview = vi.fn()
+  const onIncomplete = vi.fn()
   render(
     <SmartListModal
       initial={over.initial}
@@ -40,11 +41,12 @@ function renderModal(
       visibleFields={over.visibleFields ?? VISIBLE}
       customFields={[]}
       onPreview={onPreview}
+      onIncomplete={onIncomplete}
       onSave={onSave}
       onClose={onClose}
     />,
   )
-  return { onSave, onClose, onPreview }
+  return { onSave, onClose, onPreview, onIncomplete }
 }
 
 const optionsOf = (testid: string): string[] => {
@@ -216,6 +218,18 @@ describe('SmartListModal', () => {
     type('smart-rule-0-value', '')
     act(() => vi.advanceTimersByTime(300))
     expect(onPreview).toHaveBeenCalledTimes(1)
+  })
+
+  // Counts of rules the DJ has since broken would say what a list no longer matches; the
+  // caller drops them at once, not 300 ms later.
+  it('tells the caller as soon as the rules stop being complete', () => {
+    const { onIncomplete } = renderModal()
+    type('smart-rule-0-value', 'Aladino')
+    onIncomplete.mockClear()
+    type('smart-rule-0-value', '')
+    expect(onIncomplete).toHaveBeenCalledTimes(1)
+    type('smart-rule-0-value', ' ')
+    expect(onIncomplete).toHaveBeenCalledTimes(1)
   })
 
   it('shows each program count with its name read out', () => {

@@ -3324,6 +3324,11 @@
       "save": "Speichern",
       "count_one": "{{program}}, {{count}} Track",
       "count_other": "{{program}}, {{count}} Tracks",
+      "new": "Neue intelligente Liste",
+      "editRules": "Regeln bearbeiten…",
+      "duplicate": "Duplizieren",
+      "deleteTitle": "Intelligente Liste löschen",
+      "deleteMessage": "Intelligente Liste „{{name}}“ löschen? Sie wird aus allen Programmen gelöscht.",
       "ops": {
         "is": "ist",
         "isNot": "ist nicht",

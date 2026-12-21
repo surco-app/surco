@@ -3324,6 +3324,11 @@
       "save": "Guardar",
       "count_one": "{{program}}, {{count}} pista",
       "count_other": "{{program}}, {{count}} pistas",
+      "new": "Nueva lista inteligente",
+      "editRules": "Editar reglas…",
+      "duplicate": "Duplicar",
+      "deleteTitle": "Borrar la lista inteligente",
+      "deleteMessage": "¿Borrar la lista inteligente «{{name}}»? Se borra de todos los programas.",
       "ops": {
         "is": "es",
         "isNot": "no es",

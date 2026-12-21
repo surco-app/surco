@@ -28,6 +28,7 @@ export interface SmartListModalProps {
   visibleFields: string[]
   customFields: readonly CustomField[]
   onPreview(rules: SmartListRules): void
+  onIncomplete(): void
   onSave(list: { name: string } & SmartListRules): void
   onClose(): void
 }
@@ -64,6 +65,7 @@ export function SmartListModal({
   visibleFields,
   customFields,
   onPreview,
+  onIncomplete,
   onSave,
   onClose,
 }: SmartListModalProps): React.JSX.Element {
@@ -104,6 +106,12 @@ export function SmartListModal({
   useEffect(() => {
     if (complete(settled.rules)) preview.current(settled)
   }, [settled, preview])
+  // At once, not after the wait: the counts shown belong to rules that are no longer there.
+  const isComplete = complete(rules)
+  const incomplete = useLatest(onIncomplete)
+  useEffect(() => {
+    if (!isComplete) incomplete.current()
+  }, [isComplete, incomplete])
 
   function change(id: number, next: (rule: SmartRule) => SmartRule): void {
     setRows((all) => all.map((r) => (r.id === id ? { ...r, rule: next(r.rule) } : r)))

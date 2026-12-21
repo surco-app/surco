@@ -1192,6 +1192,23 @@ function scenarioApi(
       replace: async () => true,
       onChanged: () => () => {},
     },
+    // The tree reads the lists on mount; no scenario makes one yet, so a write fails loud.
+    smartLists: {
+      list: async () => [],
+      save: async () => {
+        throw new Error('scenario: smart lists are not wired')
+      },
+      remove: async () => {
+        throw new Error('scenario: smart lists are not wired')
+      },
+      duplicate: async () => {
+        throw new Error('scenario: smart lists are not wired')
+      },
+      preview: async () => {
+        throw new Error('scenario: smart lists are not wired')
+      },
+      onChanged: () => () => {},
+    },
     traktorCanSave: async () => false,
     usbVolumes: async () => ({ volumes: [], lastKey: null }),
     onUsbVolumesChanged: () => () => {},

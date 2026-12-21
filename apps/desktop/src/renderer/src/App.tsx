@@ -192,6 +192,7 @@ import { useSimilarIndex } from './hooks/useSimilarIndex'
 import { useSimilarStatus } from './hooks/useSimilarStatus'
 import { useSimilarTracks } from './hooks/useSimilarTracks'
 import { useSkeletonHandoff } from './hooks/useSkeletonHandoff'
+import { useSmartTree } from './hooks/useSmartTree'
 import { readAllTracksOf, readPlaylistAfresh, useSourceBrowser } from './hooks/useSourceBrowser'
 import { cachedSpectrumOf, spectrogramOptions } from './hooks/useSpectrogram'
 import { useStableCallback } from './hooks/useStableCallback'
@@ -585,6 +586,9 @@ const TransferModal = lazyChunk(() =>
 )
 const PasteTracklistModal = lazyChunk(() =>
   import('./components/PasteTracklistModal').then((m) => ({ default: m.PasteTracklistModal })),
+)
+const SmartListModal = lazyChunk(() =>
+  import('./components/SmartListModal').then((m) => ({ default: m.SmartListModal })),
 )
 const SessionWizard = lazyChunk(() =>
   import('./components/SessionWizard').then((m) => ({ default: m.SessionWizard })),
@@ -6168,6 +6172,7 @@ export default function App(): React.JSX.Element {
       readsCollection,
     ],
   )
+  const smartTree = useSmartTree(sourceProgram, settings)
   const selectTreePlaylist = useStableCallback((node: SourceNode, folders: string[]) => {
     setSidebarPeek(false)
     selectPlaylist(node, folders)
@@ -7539,6 +7544,7 @@ export default function App(): React.JSX.Element {
                   selectTreePlaylist={selectTreePlaylist}
                   editableSource={editableSource}
                   treeEdit={treeEdit}
+                  smart={smartTree.smart}
                   fixed={fixed}
                   treeUsbProgram={treeUsbProgram}
                   exportTreeToUsb={exportTreeToUsb}
@@ -8390,6 +8396,7 @@ export default function App(): React.JSX.Element {
                   />
                 )}
               </ModalExit>
+              <ModalExit>{smartTree.modal && <SmartListModal {...smartTree.modal} />}</ModalExit>
               <ModalExit>
                 {pasteTracklist && editableSource && (
                   <PasteTracklistModal
