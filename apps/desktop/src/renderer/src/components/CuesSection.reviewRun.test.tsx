@@ -6,7 +6,13 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { Api } from '../../../preload/api'
 import { startDraft } from '../../../shared/cueDraft'
 import { MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
-import { type EditableGrid, editableGridOf, type GridFit } from '../../../shared/gridEdit'
+import {
+  type EditableGrid,
+  editableGridOf,
+  type GridFit,
+  gridBeats,
+  sameGrid,
+} from '../../../shared/gridEdit'
 import type { GridAside, GridProposal, GridReviewEntry } from '../../../shared/gridReview'
 import type { QueuedCues, RekordboxQueueApplied, TrackCues } from '../../../shared/types'
 import { resetEditorSections } from '../hooks/useEditorSections'
@@ -644,6 +650,42 @@ describe('the screen of a quick review', () => {
     key('z', { metaKey: true })
     await waitFor(() => expect(reviewRunNow()).toMatchObject({ at: 0, decided: {}, history: [] }))
     expect(window.api.gridReviews.add).toHaveBeenCalled()
+  })
+
+  // rekordbox's own analysis keeps each beat floored to the millisecond, and a save writes it
+  // rounded: the grid ⌘Z put back read as another tempo in the ninth decimal, and the track came
+  // back with nothing to accept although the program held the very grid the proposal was of.
+  it('offers the proposal again once the program holds the grid it was of, however it rounded it', async () => {
+    const floored = gridBeats({ bpm: 120.0003, anchorMs: 0.4 }, 400000).map(({ ms, beat }) => ({
+      ms: Math.floor(ms),
+      beat,
+    }))
+    const was = editableGridOf(floored) as EditableGrid
+    const back = editableGridOf(
+      gridBeats(was, 400000).map(({ ms, beat }) => ({ ms: Math.round(ms), beat })),
+    )
+    expect(sameGrid(was, back)).toBe(false)
+    const { client } = arrive(item('101', { kind: 'split' }), {
+      read: { ...READ, grid: floored },
+    })
+    await maximize()
+    await enabled('review-run-accept')
+    const putBack = gridBeats(was, 400000).map(({ ms, beat }) => ({ ms: Math.round(ms), beat }))
+    vi.mocked(window.api.cues.trackCues).mockImplementation(async (id) => ({
+      ...READ,
+      contentId: id,
+      grid: putBack,
+      fingerprint: 'f1',
+      gridFingerprint: 'g1',
+    }))
+    await act(() => client.invalidateQueries({ queryKey: trackCuesQuery('101').queryKey }))
+    await waitFor(() =>
+      expect(client.getQueryData<TrackCues>(trackCuesQuery('101').queryKey)?.fingerprint).toBe(
+        'f1',
+      ),
+    )
+    await act(() => new Promise((r) => setTimeout(r, 50)))
+    expect(screen.getByTestId('review-run-accept')).toBeEnabled()
   })
 
   // Review Focus 5: the program no longer holds what was saved, so nothing is given back and the

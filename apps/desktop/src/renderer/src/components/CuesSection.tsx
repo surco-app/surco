@@ -2920,8 +2920,13 @@ function Editing({
     reviewHere?.proposal != null &&
     queueRefusedHere &&
     sameGrid(reviewHere.proposal.grid, state.grid)
+  // The grid it was judged on, written back by ⌘Z, reads as another tempo in its last decimals:
+  // the program rounds each beat to the millisecond. Holding those very beats, it is that grid.
   const reviewProposal =
-    reviewHere && (sameGrid(reviewHere.was, state.grid) || reviewLaidUnsaved)
+    reviewHere &&
+    (sameGrid(reviewHere.was, state.grid) ||
+      (reviewHere.was !== null && readBackOf(reviewHere.was)) ||
+      reviewLaidUnsaved)
       ? reviewHere.proposal
       : null
   const reviewAcceptable =
