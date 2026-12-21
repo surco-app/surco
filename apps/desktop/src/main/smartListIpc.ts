@@ -68,10 +68,14 @@ function listOf(raw: unknown): Omit<SmartList, 'links' | 'id'> & { id?: string }
 export function registerSmartListIpc(deps: {
   store: SmartListStore
   sync: Pick<SmartSync, 'run' | 'remove' | 'previewCounts'>
+  // The windows read the lists again only when told, and a save that changes no playlist
+  // would never make the sync tell them.
+  changed(): void
 }): void {
   const { store, sync } = deps
   const saveAndSync = (list: Omit<SmartList, 'links' | 'id'> & { id?: string }): SmartList => {
     const saved = store.save(list)
+    deps.changed()
     void sync.run([saved.id])
     return saved
   }
@@ -80,7 +84,9 @@ export function registerSmartListIpc(deps: {
   ipcMain.handle('smartLists:remove', (_e, id: unknown) => {
     if (typeof id !== 'string') return
     const removed = store.remove(id)
-    if (removed) void sync.remove(removed)
+    if (!removed) return
+    deps.changed()
+    void sync.remove(removed)
   })
   ipcMain.handle('smartLists:duplicate', (_e, id: unknown) => {
     const source = typeof id === 'string' ? store.get(id) : undefined

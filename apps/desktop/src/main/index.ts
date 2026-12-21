@@ -2398,7 +2398,11 @@ function registerIpc(): void {
     dropQueued: (program, opId) => programQueues[program].queue.drop(opId),
     changed: () => broadcast('smartLists:changed', null),
   })
-  registerSmartListIpc({ store: smartListStore, sync: smartSync })
+  registerSmartListIpc({
+    store: smartListStore,
+    sync: smartSync,
+    changed: () => broadcast('smartLists:changed', null),
+  })
   const embeddings = registerEmbeddingIpc({ broadcast, dates: fileSignatures })
   flushEmbeddings = embeddings.flush
   embeddingsPending = embeddings.pending

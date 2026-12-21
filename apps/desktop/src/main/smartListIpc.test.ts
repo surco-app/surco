@@ -34,8 +34,9 @@ async function setup() {
     remove: vi.fn(async () => {}),
     previewCounts: vi.fn(async () => ({ rekordbox: 3 })),
   }
-  registerSmartListIpc({ store, sync })
-  return { store, sync }
+  const changed = vi.fn()
+  registerSmartListIpc({ store, sync, changed })
+  return { store, sync, changed }
 }
 
 describe('registerSmartListIpc', () => {
@@ -130,6 +131,16 @@ describe('registerSmartListIpc', () => {
       id: first.id,
       links: { rekordbox: { playlistId: '7' } },
     })
+  })
+
+  it('tells every window after a save, a duplicate and a remove, so a reopened list shows its rules', async () => {
+    const { changed } = await setup()
+    const saved = (await invoke('smartLists:save', HOUSE)) as SmartList
+    expect(changed).toHaveBeenCalledTimes(1)
+    await invoke('smartLists:duplicate', saved.id)
+    expect(changed).toHaveBeenCalledTimes(2)
+    await invoke('smartLists:remove', saved.id)
+    expect(changed).toHaveBeenCalledTimes(3)
   })
 
   it('previews the counts per program for valid rules', async () => {
