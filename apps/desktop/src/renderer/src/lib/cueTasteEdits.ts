@@ -30,6 +30,8 @@ export async function recordCueEdits(
   await Promise.all(
     saved.map(async ({ contentId, draft }) => {
       const drops = draftDrops(draft.cues, draft.locked)
+      // An engine that cannot learn left no lesson to forget: nothing to read for it.
+      if (drops.length === 0 && !autoCue.canLearn) return
       try {
         const input = await inputOf(client, contentId)
         if (!input) return

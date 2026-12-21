@@ -21,9 +21,19 @@ const tasteTrackOf = vi.hoisted(() =>
       ({ key: 'lesson', candidates: [], drops }) as TasteTrack | null,
   ),
 )
+const engine = vi.hoisted(() => ({ canLearn: true }))
 vi.mock('../../../shared/autoCue', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../shared/autoCue')>()
-  return { ...actual, autoCue: { ...actual.autoCue, tasteTrackOf } }
+  return {
+    ...actual,
+    autoCue: {
+      ...actual.autoCue,
+      tasteTrackOf,
+      get canLearn() {
+        return engine.canLearn
+      },
+    },
+  }
 })
 
 const GRID = Array.from({ length: 400 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 }))
@@ -110,6 +120,24 @@ describe('recordCueEdits', () => {
       [0],
     )
     expect(forgetCueEdit).toHaveBeenCalledWith('lesson')
+  })
+
+  // An engine that cannot learn never left a lesson to forget, and a Save all of many tracks
+  // would read each of them for nothing.
+  it('reads nothing for a save without a marked point where the engine cannot learn', async () => {
+    const { client, recordCueEdit } = setup()
+    engine.canLearn = false
+    try {
+      await recordCueEdits(client, [
+        { contentId: '103', draft: drafted([{ ms: bar(16), kind: 1 }]) },
+      ])
+    } finally {
+      engine.canLearn = true
+    }
+    expect(window.api.cues.waveDetail).not.toHaveBeenCalled()
+    expect(tasteTrackOf).not.toHaveBeenCalled()
+    expect(window.api.forgetCueEdit).not.toHaveBeenCalled()
+    expect(recordCueEdit).not.toHaveBeenCalled()
   })
 
   it('forgets nothing where the engine makes no lessons, as the basic engine never does', async () => {
