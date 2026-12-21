@@ -31,7 +31,11 @@ export interface SmartListRules {
   rules: SmartRule[]
 }
 
-export type SmartLink = { playlistId: string } | { opId: string } | { dropped: true }
+// parentId: where the playlist was last put, kept only where a rename or a move changes its id.
+export type SmartLink =
+  | { playlistId: string; parentId?: string }
+  | { opId: string }
+  | { dropped: true }
 
 export interface SmartList extends SmartListRules {
   id: string

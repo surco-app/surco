@@ -7,7 +7,12 @@ import {
   type SmartListRules,
   type SmartSeparators,
 } from '../shared/smartList'
-import type { RekordboxEditResult, SourceNode, SourcePlaylistEntry } from '../shared/types'
+import type {
+  RekordboxEditResult,
+  RekordboxPlaylistEdit,
+  SourceNode,
+  SourcePlaylistEntry,
+} from '../shared/types'
 import type { RekordboxQueue } from './rekordboxQueue'
 import { editResultOfOutcome } from './rekordboxQueueOps'
 import { createParent, planSmartList } from './smartListPlan'
@@ -28,6 +33,7 @@ export interface SmartSyncDeps {
 
 export interface SmartSync {
   run(only?: string[]): Promise<void>
+  followEdit(program: DjProgram, edit: RekordboxPlaylistEdit, result: RekordboxEditResult): void
   remove(list: SmartList): Promise<void>
   previewCounts(rules: SmartListRules): Promise<Partial<Record<DjProgram, number>>>
 }
@@ -35,6 +41,47 @@ export interface SmartSync {
 interface ProgramView {
   collection: string[]
   tree: SourceNode[]
+}
+
+// Serato and VirtualDJ take a playlist's id from its name and the names above it, so a rename
+// or a move gives it a new id: the list finds it again by its name under the parent it was put in.
+const NAMED_IDS: readonly DjProgram[] = ['serato', 'virtualdj']
+
+const linkTo = (program: DjProgram, playlistId: string, parentId: string): SmartLink =>
+  NAMED_IDS.includes(program) ? { playlistId, parentId } : { playlistId }
+
+function parentOf(nodes: SourceNode[], id: string, parentId = 'root'): string | null {
+  for (const node of nodes) {
+    if (node.id === id) return parentId
+    const inside = parentOf(node.children ?? [], id, node.id)
+    if (inside !== null) return inside
+  }
+  return null
+}
+
+// The edits the DJ makes in the tree, seen after they are written, so a list's playlist moved
+// there is followed.
+export function followingSmartMoves(
+  table: DjMainTable,
+  seen: SmartSync['followEdit'],
+): DjMainTable {
+  const followed = { ...table }
+  for (const program of Object.keys(table) as DjProgram[]) {
+    const edit = table[program].edit
+    if (!edit) continue
+    followed[program] = {
+      ...table[program],
+      edit: {
+        ...edit,
+        save: async (change, label) => {
+          const result = await edit.save(change, label)
+          seen(program, change, result)
+          return result
+        },
+      },
+    }
+  }
+  return followed
 }
 
 function playlistsNamed(
@@ -141,23 +188,45 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
   // playlist of that name could take the DJ's own and empty it. Only a single playlist of the
   // name, where the create would have put it and held by no other smart list, is taken. With none
   // anywhere nothing can be harmed, so the list is made again; anything else waits.
+  const heldByOthers = (program: DjProgram, listId: string): Set<string> =>
+    new Set(
+      store.all().flatMap((other) => {
+        const link = other.links[program]
+        return other.id !== listId && link && 'playlistId' in link ? [link.playlistId] : []
+      }),
+    )
+
   const adoptable = (
     program: DjProgram,
     list: SmartList,
     view: ProgramView,
     views: Map<DjProgram, ProgramView>,
-  ): { adopt: string } | 'create' | 'wait' => {
-    const held = new Set(
-      store.all().flatMap((other) => {
-        const link = other.links[program]
-        return other.id !== list.id && link && 'playlistId' in link ? [link.playlistId] : []
-      }),
-    )
+  ): { adopt: string; parentId: string } | 'create' | 'wait' => {
+    const held = heldByOthers(program, list.id)
     const parentId = createParent(list, program, view.tree, placeInFolder(list, views))
     const named = playlistsNamed(view.tree, list.name).filter(({ node }) => !held.has(node.id))
     if (named.length === 0) return 'create'
     const only = named.length === 1 ? named[0] : undefined
-    return only && only.parentId === parentId ? { adopt: only.node.id } : 'wait'
+    return only && only.parentId === parentId ? { adopt: only.node.id, parentId } : 'wait'
+  }
+
+  // The link as the tree now shows it in a program of named ids: found again after a rename or
+  // a move, or given the parent a link written before parents were kept lacks.
+  const followed = (program: DjProgram, list: SmartList, tree: SourceNode[]): SmartLink | null => {
+    const link = list.links[program]
+    if (!NAMED_IDS.includes(program) || !link || !('playlistId' in link)) return null
+    if (findNode(tree, link.playlistId)) {
+      const parentId = parentOf(tree, link.playlistId)
+      return link.parentId === undefined && parentId !== null
+        ? { playlistId: link.playlistId, parentId }
+        : null
+    }
+    if (link.parentId === undefined) return null
+    const held = heldByOthers(program, list.id)
+    const named = playlistsNamed(tree, list.name).filter(
+      ({ node, parentId }) => parentId === link.parentId && !held.has(node.id),
+    )
+    return named.length === 1 ? { playlistId: named[0].node.id, parentId: link.parentId } : null
   }
 
   const syncList = async (
@@ -181,16 +250,26 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
         if (found !== 'create') adopted = found.adopt
       }
       if (adopted === null) store.clearLink(start.id, program)
-      else store.setLink(start.id, program, { playlistId: adopted })
+      else {
+        const parentId = createParent(start, program, view.tree, placeInFolder(start, views))
+        store.setLink(start.id, program, linkTo(program, adopted, parentId))
+      }
       state.wrote = true
     } else if (!link && store.linkedElsewhere(start.id, program)) {
       // Made in another library: this one may be a copy of it, already holding the playlist.
       const found = adoptable(program, start, view, views)
       if (found === 'wait') return
       if (found !== 'create') {
-        store.setLink(start.id, program, { playlistId: found.adopt })
+        store.setLink(start.id, program, linkTo(program, found.adopt, found.parentId))
         state.wrote = true
       }
+    }
+    const current = store.get(start.id)
+    if (!current) return
+    const moved = followed(program, current, view.tree)
+    if (moved) {
+      store.setLink(current.id, program, moved)
+      state.wrote = true
     }
     const list = store.get(start.id)
     if (!list) return
@@ -223,6 +302,12 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
       const result = await save(edit, list.name)
       if (refused(edit.kind, result)) return
       state.wrote = true
+      if (edit.kind === 'rename' && result.applied && NAMED_IDS.includes(program)) {
+        // The rest of the plan names the old id: plan again on the tree the rename left.
+        const fresh = { ...view, tree: await table[program].read.tree() }
+        views.set(program, fresh)
+        return syncList(program, list, fresh, views, state)
+      }
       if (edit.kind !== 'create') continue
       if (result.applied) {
         if (result.createdId === undefined) {
@@ -231,7 +316,7 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
           console.warn(`smart list ${list.id}: ${program} created no id`)
           store.setLink(list.id, program, { dropped: true })
         } else if (store.get(list.id)) {
-          store.setLink(list.id, program, { playlistId: result.createdId })
+          store.setLink(list.id, program, linkTo(program, result.createdId, edit.parentId))
         } else {
           // The list was removed while this create was being written; remove() could not know
           // this playlist, so it is deleted here or it would be left orphaned in the program.
@@ -339,24 +424,40 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     }
   }
 
+  const run = (only?: string[]): Promise<void> => {
+    const wanted = only ? new Set(only) : null
+    if (pending) {
+      const queued = pending.only
+      pending.only = queued && wanted ? new Set([...queued, ...wanted]) : null
+      return pending.done
+    }
+    if (!tail) return enqueue(() => pass(wanted))
+    // Calls during a pass share a single follow-up pass, which still reads the programs
+    // afresh after whatever the running pass wrote.
+    const next = { only: wanted, done: Promise.resolve() }
+    pending = next
+    next.done = enqueue(() => {
+      pending = null
+      return pass(next.only)
+    })
+    return next.done
+  }
+
   return {
-    run(only) {
-      const wanted = only ? new Set(only) : null
-      if (pending) {
-        const queued = pending.only
-        pending.only = queued && wanted ? new Set([...queued, ...wanted]) : null
-        return pending.done
-      }
-      if (!tail) return enqueue(() => pass(wanted))
-      // Calls during a pass share a single follow-up pass, which still reads the programs
-      // afresh after whatever the running pass wrote.
-      const next = { only: wanted, done: Promise.resolve() }
-      pending = next
-      next.done = enqueue(() => {
-        pending = null
-        return pass(next.only)
+    run,
+
+    // A move written now is followed by the next pass; a queued one once it is written, the
+    // list then found under the parent it was moved to.
+    followEdit(program, edit, result) {
+      if (edit.kind !== 'moveNode' || !NAMED_IDS.includes(program)) return
+      if (!result.applied && !('queued' in result)) return
+      const list = store.all().find((l) => {
+        const link = l.links[program]
+        return link && 'playlistId' in link && link.playlistId === edit.playlistId
       })
-      return next.done
+      if (!list) return
+      store.setLink(list.id, program, { playlistId: edit.playlistId, parentId: edit.parentId })
+      if (result.applied) void run([list.id])
     },
 
     remove: (list) => enqueue(() => removeNow(list)),

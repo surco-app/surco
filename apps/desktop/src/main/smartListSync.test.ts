@@ -16,6 +16,7 @@ import { createSmartListStore, type SmartListStore } from './smartListStore'
 import {
   createdIdInQueue,
   createSmartSync,
+  followingSmartMoves,
   forgetDiscarded,
   type QueuedCreate,
   type SmartSyncDeps,
@@ -436,7 +437,10 @@ describe('createSmartSync', () => {
     expect(store.get('house')?.links.engine).toEqual({ playlistId: '5' })
     expect(fakes.engine.saves).toEqual([])
     expect(fakes.engine.collectionCalls).toBe(0)
-    expect(store.get('house')?.links.virtualdj).toEqual({ playlistId: 'virtualdj-1' })
+    expect(store.get('house')?.links.virtualdj).toEqual({
+      playlistId: 'virtualdj-1',
+      parentId: 'root',
+    })
   })
 
   it('never touches a playlist of another library that has the id of the list playlist', async () => {
@@ -474,6 +478,81 @@ describe('createSmartSync', () => {
     await createSmartSync({ ...deps, store: scoped }).run()
     expect(fakes.engine.saves.filter((e) => e.kind === 'create')).toEqual([])
     expect(scoped.get('house')?.links.engine).toEqual({ playlistId: '8' })
+  })
+
+  // Serato and VirtualDJ name a crate's id after its name and the crates above it.
+  const renameByName = (fake: FakeProgram) => (edit: RekordboxPlaylistEdit) => {
+    if (edit.kind !== 'rename' && edit.kind !== 'moveNode') return undefined
+    const take = (nodes: SourceNode[]): SourceNode | undefined => {
+      for (const [i, node] of nodes.entries()) {
+        if (node.id === edit.playlistId) return nodes.splice(i, 1)[0]
+        const inside = take(node.children ?? [])
+        if (inside) return inside
+      }
+      return undefined
+    }
+    const node = take(fake.tree)
+    if (!node) return { applied: false as const, reason: 'stale' as const }
+    const name = edit.kind === 'rename' ? edit.name : node.name
+    const parentId = edit.kind === 'moveNode' ? edit.parentId : 'root'
+    const id = parentId === 'root' ? name : `${parentId}%%${name}`
+    const parent = fake.tree.find((n) => n.id === parentId)
+    if (parent) parent.children = [...(parent.children ?? []), { ...node, id, name }]
+    else fake.tree.push({ ...node, id, name })
+    fake.playlists.set(id, fake.playlists.get(edit.playlistId) ?? [])
+    fake.playlists.delete(edit.playlistId)
+    return { applied: true as const }
+  }
+
+  it('follows a Serato crate renamed from Surco, whose id changes with its name', async () => {
+    const { fakes, store, sync } = await setup(['serato'])
+    const serato = fakes.serato
+    serato.answer = renameByName(serato)
+    serato.tree.push({ id: 'Old', name: 'Old', kind: 'playlist' })
+    serato.playlists.set('Old', ['/m/house.mp3'])
+    store.setLink('house', 'serato', { playlistId: 'Old', parentId: 'root' })
+    await sync.run()
+    expect(store.get('house')?.links.serato).toEqual({ playlistId: 'House', parentId: 'root' })
+    await sync.run()
+    expect(store.get('house')?.links.serato).toEqual({ playlistId: 'House', parentId: 'root' })
+    expect(serato.saves.map((e) => e.kind)).toEqual(['rename'])
+  })
+
+  it('finds a VirtualDJ list again once a queued rename was written while it was open', async () => {
+    const { fakes, store, sync } = await setup(['virtualdj'])
+    fakes.virtualdj.tree.push({ id: 'House', name: 'House', kind: 'playlist' })
+    store.setLink('house', 'virtualdj', { playlistId: 'Old', parentId: 'root' })
+    await sync.run()
+    expect(store.get('house')?.links.virtualdj).toEqual({ playlistId: 'House', parentId: 'root' })
+  })
+
+  it('follows a Serato crate dragged into another crate in the tree', async () => {
+    const { fakes, store, deps, sync } = await setup(['serato'])
+    const serato = fakes.serato
+    serato.answer = renameByName(serato)
+    serato.tree.push(
+      { id: 'House', name: 'House', kind: 'playlist' },
+      { id: 'Sets', name: 'Sets', kind: 'folder', children: [] },
+    )
+    store.setLink('house', 'serato', { playlistId: 'House', parentId: 'root' })
+    const table = followingSmartMoves(deps.table, sync.followEdit)
+    await table.serato.edit?.save(
+      { kind: 'moveNode', playlistId: 'House', parentId: 'Sets', beforeId: null },
+      undefined,
+    )
+    await sync.run()
+    expect(store.get('house')?.links.serato).toEqual({
+      playlistId: 'Sets%%House',
+      parentId: 'Sets',
+    })
+  })
+
+  it('still drops a Serato crate the DJ deleted', async () => {
+    const { fakes, store, sync } = await setup(['serato'])
+    fakes.serato.tree.push({ id: 'Mine', name: 'Mine', kind: 'playlist' })
+    store.setLink('house', 'serato', { playlistId: 'House', parentId: 'root' })
+    await sync.run()
+    expect(store.get('house')?.links.serato).toEqual({ dropped: true })
   })
 
   it('syncs only the lists asked for', async () => {
