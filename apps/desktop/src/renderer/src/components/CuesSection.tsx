@@ -2859,8 +2859,7 @@ function Editing({
   const reviewAcceptable =
     reviewProposal !== null &&
     !saving &&
-    (aloneNow.current() ||
-      (reviewLaidUnsaved && unchanged && proposals.length === 0 && !saveOff))
+    (aloneNow.current() || (reviewLaidUnsaved && unchanged && proposals.length === 0 && !saveOff))
   const hadProposal = reviewJudged?.key === reviewKey && reviewJudged?.proposal != null
   const proposedGrid = reviewProposal ? gridBeats(reviewProposal.grid, read.durationMs) : null
   const proposedCues = reviewProposal?.verdict.draft.cues.map((c) => ({
