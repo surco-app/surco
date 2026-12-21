@@ -43,6 +43,7 @@ export async function readCollectionMarks(
   db: Db,
   shareDir: string,
   pause: () => Promise<void>,
+  queued: (contentId: string) => boolean = () => false,
 ): Promise<CollectionMarks> {
   const out: CollectionMarks = { learn: [], taste: [] }
   for (const contentId of markedIds(db)) {
@@ -65,7 +66,12 @@ export async function readCollectionMarks(
     const words = drops.length > 0 ? readCueWaveDetail(db, shareDir, contentId) : null
     const track =
       words && autoCue.tasteTrackOf({ grid: read.grid, phrases: read.phrases, words }, drops)
-    if (track) out.taste.push({ ...track, changedAt: cuesChangedAt(db, contentId) })
+    // A save of Surco still waiting in the queue is newer than any change rekordbox made
+    // meanwhile: undated, the reading loses to the edit, as the save will land over it.
+    if (track)
+      out.taste.push(
+        queued(contentId) ? track : { ...track, changedAt: cuesChangedAt(db, contentId) },
+      )
   }
   return out
 }
@@ -79,16 +85,22 @@ const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(reso
 export async function readCollectionMarksAt(
   path: string,
   rest: () => Promise<void> = async () => {},
+  queued?: (contentId: string) => boolean,
 ): Promise<CollectionMarks | null> {
   if (!path) return null
   const key = await keyOf(path)
   const db = openRekordboxDb(path, key ? { readonly: true, key } : { readonly: true })
   if (!db) return null
   try {
-    return await readCollectionMarks(db, rekordboxShareDir(path), async () => {
-      await nextTurn()
-      await rest()
-    })
+    return await readCollectionMarks(
+      db,
+      rekordboxShareDir(path),
+      async () => {
+        await nextTurn()
+        await rest()
+      },
+      queued,
+    )
   } finally {
     db.close()
   }

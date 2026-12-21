@@ -1305,7 +1305,8 @@ const whenDjIdle = (): Promise<void> =>
   })
 const cueTaste = createCueTaste(fileStore(join(app.getPath('userData'), 'cue-taste.json')), {
   marked: markedRekordboxTracks,
-  readCollection: (rest) => readCollectionMarksAt(rekordboxCollectionPath(), rest),
+  readCollection: (rest) =>
+    readCollectionMarksAt(rekordboxCollectionPath(), rest, (id) => !!rekordboxQueue.cuesOp(id)),
   whenIdle: whenDjIdle,
   tune: (tracks) => runInWorker<TunedTaste | null>({ type: 'tuneDrops', tracks }),
   shared: createSharedEdits(getConfigDir),

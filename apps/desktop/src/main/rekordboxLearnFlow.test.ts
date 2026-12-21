@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { DropInput, TasteTrack } from '../shared/autoCue'
 import { draftDrops, startDraft } from '../shared/cueDraft'
 import { anlzFile, pqtzSection, pssiSection, pwavSection, pwv5Section } from './anlzFixture'
+import { lessonsToLearn } from './cueTaste'
 import { readTrackCues } from './rekordboxCues'
 import { openRekordboxDb } from './rekordboxDb'
 import { markedTracks, readCollectionMarks, readCollectionMarksAt } from './rekordboxLearnFlow'
@@ -127,6 +128,35 @@ describe('readCollectionMarks', () => {
     expect(await changedAt()).toBe('2026-03-01T10:00:00.000Z')
   })
 
+  // A save of Surco still waiting in the queue is the DJ's newest word on the track: whatever
+  // rekordbox did to its cues meanwhile is older than what will land, so the edit wins.
+  it('lets a saved edit win over a newer reading of a track with a save of Surco still queued', async () => {
+    const { path, share } = await collectionAt([{ ID: 'd', InMsec: 16000, Kind: 0 }])
+    const writable = openRekordboxDb(path)
+    if (!writable) throw new Error('did not open')
+    writable.prepare(`UPDATE djmdCue SET updated_at = ?`).run('2026-03-01 10:05:00.000 +00:00')
+    writable.close()
+    const edit: TasteTrack = {
+      key: 'lesson',
+      candidates: [],
+      drops: [24000],
+      outcome: 'corrected',
+      savedAt: '2026-03-01T10:00:00.000Z',
+    }
+    const learnt = async (queued: (contentId: string) => boolean) => {
+      const db = openRekordboxDb(path, { readonly: true })
+      if (!db) throw new Error('did not open')
+      try {
+        const marks = await readCollectionMarks(db, share, async () => {}, queued)
+        return lessonsToLearn(marks.taste, [], [edit]).map((t) => t.drops)
+      } finally {
+        db.close()
+      }
+    }
+    expect(await learnt(() => false)).toEqual([[16000]])
+    expect(await learnt((id) => id === '103')).toEqual([[24000]])
+  })
+
   it('keeps no lesson for Auto when its engine makes none of the track, as the basic engine never does', async () => {
     const { db, share } = await collection([{ ID: 'd', InMsec: 16000, Kind: 0 }])
     tasteTrackOf.mockReturnValueOnce(null)
@@ -216,6 +246,12 @@ describe('readCollectionMarksAt', () => {
     const marks = await readCollectionMarksAt(path)
     expect(marks?.taste).toHaveLength(1)
     expect(readFileSync(path).equals(before)).toBe(true)
+  })
+
+  it('leaves undated the reading of a track the caller says has a save queued', async () => {
+    const { path } = await collectionAt([{ ID: 'd', InMsec: 16000, Kind: 0 }])
+    const marks = await readCollectionMarksAt(path, undefined, (id) => id === '103')
+    expect(marks?.taste[0]).not.toHaveProperty('changedAt')
   })
 
   it('rests between batches of tracks as the caller asks, so a read started in a quiet moment stops when the DJ comes back', async () => {
