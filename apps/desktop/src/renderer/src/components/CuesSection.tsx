@@ -4293,6 +4293,8 @@ export function CuesSection({
   const { t: tr } = useTranslation()
   const queryClient = useQueryClient()
   const { data: read, isError } = useTrackCues(cue.contentId)
+  // Read beside the track and not once the editor shows it: Auto mark waits for the ✕.
+  useQuery(cueRefusalsQuery)
   const { data: queued } = useQueuedCues(cue.contentId)
   const wantsSurcoGrid = !!read && !read.analysed && cueProgramOf(cue.contentId).surcoGrid
   const { colourHelp, provisionalHelp } = cueProgramOf(cue.contentId)
