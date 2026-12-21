@@ -114,6 +114,29 @@ describe('createSmartListStore', () => {
     expect(store.linkedElsewhere('a', 'engine')).toBe(true)
   })
 
+  it('keeps what a removed list left in each program, so a program turned off later loses it too', async () => {
+    const file = await fileIn()
+    let library = '/A'
+    const store = createSmartListStore(file, () => library)
+    store.save(draft('a'))
+    store.setLink('a', 'traktor', { playlistId: 't' })
+    store.setLink('a', 'engine', { dropped: true })
+    library = '/B'
+    store.setLink('a', 'traktor', { playlistId: 'u' })
+    store.remove('a')
+    const reopened = createSmartListStore(file, () => library)
+    expect(reopened.buried('traktor')).toEqual([
+      { listId: 'a', name: 'House', link: { playlistId: 'u' } },
+    ])
+    expect(reopened.buried('engine')).toEqual([])
+    reopened.unbury('a', 'traktor')
+    expect(reopened.buried('traktor')).toEqual([])
+    library = '/A'
+    expect(reopened.buried('traktor')).toEqual([
+      { listId: 'a', name: 'House', link: { playlistId: 't' } },
+    ])
+  })
+
   it('clearLink forgets one program link, so a discarded create is made again', async () => {
     const store = createSmartListStore(await fileIn())
     store.save(draft('a'))

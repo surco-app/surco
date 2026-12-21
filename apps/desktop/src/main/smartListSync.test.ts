@@ -563,6 +563,37 @@ describe('createSmartSync', () => {
     expect(fakes.serato.saves).toEqual([])
   })
 
+  it('deletes the playlist of a list removed while its program was off once the program is on again', async () => {
+    const enabled: DjProgram[] = ['rekordbox']
+    const { fakes, store, deps } = await setup(enabled)
+    const sync = createSmartSync({ ...deps, enabled: () => enabled })
+    fakes.traktor.tree.push({ id: 't1', name: 'House', kind: 'playlist' })
+    store.setLink('house', 'traktor', { playlistId: 't1' })
+    const removed = store.remove('house')
+    if (!removed) throw new Error('not removed')
+    await sync.remove(removed)
+    expect(fakes.traktor.saves).toEqual([])
+    enabled.push('traktor')
+    await sync.run()
+    expect(fakes.traktor.saves).toEqual([{ kind: 'delete', playlistId: 't1' }])
+    expect(store.buried('traktor')).toEqual([])
+    await sync.run()
+    expect(fakes.traktor.saves).toHaveLength(1)
+  })
+
+  it('forgets a removed list whose playlist the DJ already deleted, without asking the program', async () => {
+    const enabled: DjProgram[] = ['rekordbox']
+    const { fakes, store, deps } = await setup(enabled)
+    const sync = createSmartSync({ ...deps, enabled: () => enabled })
+    fakes.traktor.tree.push({ id: 'mine', name: 'Mine', kind: 'playlist' })
+    store.setLink('house', 'traktor', { playlistId: 't1' })
+    store.remove('house')
+    enabled.push('traktor')
+    await sync.run()
+    expect(fakes.traktor.saves).toEqual([])
+    expect(store.buried('traktor')).toEqual([])
+  })
+
   it('drops the queued create of a removed list, even in a program turned off, so it never lands as an orphan', async () => {
     const { fakes, deps, list, sync } = await setup(['rekordbox'])
     await sync.remove({ ...list, links: { rekordbox: { opId: 'q1' }, traktor: { opId: 'q2' } } })

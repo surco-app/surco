@@ -43,7 +43,9 @@ function playlistsNamed(
   parentId = 'root',
 ): { node: SourceNode; parentId: string }[] {
   return nodes.flatMap((node) => [
-    ...(node.kind === 'playlist' && !node.smart && node.name.trim() === name.trim() ? [{ node, parentId }] : []),
+    ...(node.kind === 'playlist' && !node.smart && node.name.trim() === name.trim()
+      ? [{ node, parentId }]
+      : []),
     ...playlistsNamed(node.children ?? [], name, node.id),
   ])
 }
@@ -241,6 +243,37 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     }
   }
 
+  // A delete written or queued settles the playlist; a refusal leaves it for the next pass.
+  const deleteLeft = async (
+    program: DjProgram,
+    listId: string,
+    name: string,
+    playlistId: string,
+  ): Promise<void> => {
+    const result = await table[program].edit?.save({ kind: 'delete', playlistId }, name)
+    if (!result || result.applied || 'queued' in result) store.unbury(listId, program)
+    else console.warn(`smart list ${listId}: ${program} refused delete`, result.reason)
+  }
+
+  // A queued create that never lands leaves nothing to delete, and so does a playlist the DJ
+  // already deleted.
+  const sweepBuried = async (program: DjProgram, tree: SourceNode[]): Promise<void> => {
+    for (const { listId, name, link } of store.buried(program)) {
+      try {
+        let playlistId = 'playlistId' in link ? link.playlistId : null
+        if ('opId' in link) {
+          const created = deps.createdIdOf(program, link.opId)
+          if (typeof created === 'object') playlistId = created.id
+          else deps.dropQueued(program, link.opId)
+        }
+        if (playlistId === null || !findNode(tree, playlistId)) store.unbury(listId, program)
+        else await deleteLeft(program, listId, name, playlistId)
+      } catch (error) {
+        console.warn(`smart list ${listId}: ${program} delete failed`, error)
+      }
+    }
+  }
+
   const pass = async (only: Set<string> | null): Promise<void> => {
     const programs = editable()
     const views = new Map<DjProgram, ProgramView>()
@@ -254,6 +287,7 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     }
     const state = { wrote: false }
     for (const [program, view] of views) {
+      await sweepBuried(program, view.tree)
       for (const list of store.all()) {
         if (only && !only.has(list.id)) continue
         try {
@@ -290,11 +324,15 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
         // knows; one already written but not yet linked is deleted like a linked one.
         const created = deps.createdIdOf(program, link.opId)
         if (typeof created === 'object') playlistId = created.id
-        else deps.dropQueued(program, link.opId)
+        else {
+          deps.dropQueued(program, link.opId)
+          store.unbury(list.id, program)
+        }
       }
+      // A program that is off keeps the list's tombstone until it is on again (sweepBuried).
       if (playlistId === null || !programs.includes(program)) continue
       try {
-        await table[program].edit?.save({ kind: 'delete', playlistId }, list.name)
+        await deleteLeft(program, list.id, list.name, playlistId)
       } catch (error) {
         console.warn(`smart list ${list.id}: ${program} delete failed`, error)
       }

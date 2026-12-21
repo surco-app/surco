@@ -13,7 +13,22 @@ export interface SmartListStore {
   clearLink(id: string, program: DjProgram): void
   // Whether the list has a link in this program to a library other than the one in use.
   linkedElsewhere(id: string, program: DjProgram): boolean
+  // Removing a list keeps every link it had: the sync deletes each playlist once its program
+  // is on with that library, then unburies it.
   remove(id: string): SmartList | undefined
+  buried(program: DjProgram): Buried[]
+  unbury(listId: string, program: DjProgram): void
+}
+
+export interface Buried {
+  listId: string
+  name: string
+  link: SmartLink
+}
+
+interface Tombstone extends Buried {
+  program: DjProgram
+  library: string
 }
 
 type LibraryLinks = Partial<Record<DjProgram, Record<string, SmartLink>>>
@@ -25,6 +40,7 @@ interface StoredList extends Omit<SmartList, 'links'> {
 interface StoreFile {
   version: 1
   lists: StoredList[]
+  tombstones: Tombstone[]
 }
 
 // A link saved before links named their library. It belongs to no library Surco can name, so
@@ -56,26 +72,37 @@ export function createSmartListStore(
   file: string,
   libraryOf: (program: DjProgram) => string = () => '',
 ): SmartListStore {
-  const load = (): StoredList[] => {
+  const read = (): { lists: StoredList[]; tombstones: Tombstone[] } => {
     try {
-      const data = JSON.parse(readFileSync(file, 'utf8')) as { lists?: unknown }
-      return Array.isArray(data.lists)
-        ? data.lists
-            .filter(
-              (l): l is Record<string, unknown> =>
-                isObject(l) && typeof l.id === 'string' && typeof l.name === 'string',
+      const data = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>
+      return {
+        lists: Array.isArray(data.lists)
+          ? data.lists
+              .filter(
+                (l): l is Record<string, unknown> =>
+                  isObject(l) && typeof l.id === 'string' && typeof l.name === 'string',
+              )
+              .map(storedOf)
+          : [],
+        tombstones: Array.isArray(data.tombstones)
+          ? data.tombstones.filter(
+              (t): t is Tombstone =>
+                isObject(t) && typeof t.listId === 'string' && isObject(t.link),
             )
-            .map(storedOf)
-        : []
+          : [],
+      }
     } catch {
-      return []
+      return { lists: [], tombstones: [] }
     }
   }
-  const write = (lists: StoredList[]): void => {
+  const load = (): StoredList[] => read().lists
+  const write = (lists: StoredList[], tombstones = read().tombstones): void => {
     const tmp = `${file}.tmp`
-    writeFileSync(tmp, JSON.stringify({ version: 1, lists } satisfies StoreFile))
+    writeFileSync(tmp, JSON.stringify({ version: 1, lists, tombstones } satisfies StoreFile))
     renameSync(tmp, file)
   }
+  const isHere = (t: Tombstone, listId: string, program: DjProgram): boolean =>
+    t.listId === listId && t.program === program && t.library === libraryOf(program)
   const shown = ({ libraries, ...list }: StoredList): SmartList => {
     const links: SmartList['links'] = {}
     for (const program of DJ_PROGRAMS) {
@@ -125,10 +152,31 @@ export function createSmartListStore(
       return Object.keys(found?.libraries[program] ?? {}).some((lib) => lib !== libraryOf(program))
     },
     remove: (id) => {
-      const lists = load()
+      const { lists, tombstones } = read()
       const gone = lists.find((l) => l.id === id)
-      if (gone) write(lists.filter((l) => l.id !== id))
-      return gone && shown(gone)
+      if (!gone) return undefined
+      const left = DJ_PROGRAMS.flatMap((program) =>
+        Object.entries(gone.libraries[program] ?? {}).flatMap(([library, link]) =>
+          'dropped' in link ? [] : [{ listId: id, name: gone.name, program, library, link }],
+        ),
+      )
+      write(
+        lists.filter((l) => l.id !== id),
+        [...tombstones.filter((t) => t.listId !== id), ...left],
+      )
+      return shown(gone)
+    },
+    buried: (program) =>
+      read()
+        .tombstones.filter((t) => isHere(t, t.listId, program))
+        .map(({ listId, name, link }) => ({ listId, name, link })),
+    unbury: (listId, program) => {
+      const { lists, tombstones } = read()
+      if (!tombstones.some((t) => isHere(t, listId, program))) return
+      write(
+        lists,
+        tombstones.filter((t) => !isHere(t, listId, program)),
+      )
     },
   }
 }
