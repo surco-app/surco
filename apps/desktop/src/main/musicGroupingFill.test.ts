@@ -113,6 +113,7 @@ function harness(over: Partial<GroupingFillDeps> = {}) {
     idle: async () => {},
     reachable: vi.fn(async () => true),
     stillAt: vi.fn(async () => true),
+    log: { info: vi.fn(), warn: vi.fn() },
     ...over,
   }
   return { deps, files, fill: createGroupingFill(deps) }
@@ -288,6 +289,70 @@ describe('a round of the fill', () => {
     expect(vi.mocked(deps.forget).mock.calls.flatMap(([paths]) => paths)).toHaveLength(12)
   })
 
+  // On a slow NAS reading every file before the first write left a long round with nothing to
+  // show: each file is written as soon as its own read says it needs the grouping.
+  it('writes a file before reading the next one', async () => {
+    const order: string[] = []
+    const { fill } = harness({
+      readMusic: async () => [track('/m/a.wav'), track('/m/b.wav'), track('/m/c.wav')],
+      readGrouping: async (path: string) => {
+        order.push(`read ${path}`)
+        return ''
+      },
+      write: async (path: string) => {
+        order.push(`write ${path}`)
+        return 'written'
+      },
+    })
+    await fill.round()
+    expect(order.indexOf('write /m/a.wav')).toBeLessThan(order.indexOf('read /m/c.wav'))
+    expect(order).toEqual([
+      'read /m/a.wav',
+      'write /m/a.wav',
+      'read /m/b.wav',
+      'write /m/b.wav',
+      'read /m/c.wav',
+      'write /m/c.wav',
+    ])
+  })
+
+  it('writes the first files before locating the rest of a large library', async () => {
+    const rows = Array.from({ length: 30 }, (_, i) => track(`/m/${i}.wav`))
+    const order: string[] = []
+    const { fill } = harness({
+      readMusic: async () => rows,
+      locate: async (some: { persistentId: string }[]) => {
+        order.push('locate')
+        return new Map(some.map((r) => [r.persistentId, r.persistentId]))
+      },
+      readGrouping: async () => '',
+      write: async () => {
+        order.push('write')
+        return 'written'
+      },
+    })
+    await fill.round()
+    expect(order.indexOf('write')).toBeLessThan(order.lastIndexOf('locate'))
+  })
+
+  // Two entries in Music on one file disagreeing: still nothing written, decided from that
+  // file's own rows.
+  it('writes nothing into a file Music holds two groupings for', async () => {
+    const { deps, fill } = harness({
+      readMusic: async () => [
+        track('/m/a.wav', 'Bases'),
+        { ...track('/m/a.wav', 'Peak'), persistentId: 'P2' },
+      ],
+      locate: async () =>
+        new Map([
+          ['/m/a.wav', '/m/a.wav'],
+          ['P2', '/m/a.wav'],
+        ]),
+    })
+    expect(await fill.round()).toEqual([])
+    expect(deps.write).not.toHaveBeenCalled()
+  })
+
   // Resolving where a track's file is asks the NAS file by file, through the one read of Music's
   // library at a time the DJ's own reads also wait on: never in a burst, never ahead of them.
   it('locates the files a few at a time, each batch only once the DJ is idle', async () => {
@@ -338,6 +403,71 @@ describe('a round of the fill', () => {
     expect(await fill.round()).toEqual([])
     expect(deps.write).not.toHaveBeenCalled()
     expect(deps.stillAt).toHaveBeenCalledWith('/m/a.wav', '/m/a.wav')
+  })
+})
+
+// A round on a large library on a NAS runs for many minutes: the log says it started, each file
+// it wrote, each write that failed and why, and what it found once it ends.
+describe('what a round tells the log', () => {
+  it('says how many tracks it will check when it starts', async () => {
+    const { deps, fill } = harness({
+      readMusic: async () => [track('/m/a.wav'), track('/m/b.wav'), track('/m/c.wav', ' ')],
+    })
+    await fill.round()
+    expect(deps.log.info).toHaveBeenCalledWith(
+      'grouping from Music: 2 tracks with a grouping, 2 to check',
+    )
+  })
+
+  it('says nothing while the fill is off or Music is closed', async () => {
+    const off = harness({ enabled: () => false })
+    await off.fill.round()
+    const closed = harness({ musicRunning: vi.fn(async () => false) })
+    await closed.fill.round()
+    expect(off.deps.log.info).not.toHaveBeenCalled()
+    expect(closed.deps.log.info).not.toHaveBeenCalled()
+  })
+
+  it('names each file it writes', async () => {
+    const { deps, fill } = harness()
+    await fill.round()
+    expect(deps.log.info).toHaveBeenCalledWith('grouping from Music written: /m/a.wav')
+  })
+
+  it('warns for each write that failed, with the reason', async () => {
+    const { deps, fill } = harness({
+      write: async () => {
+        throw new Error('EIO')
+      },
+    })
+    await fill.round()
+    expect(deps.log.warn).toHaveBeenCalledWith(
+      'grouping from Music not written: /m/a.wav: Error: EIO',
+    )
+  })
+
+  it('counts what it found at the end of the round', async () => {
+    const files = new Map<string, string | null>([
+      ['/m/new.wav', ''],
+      ['/m/own.wav', 'Peak'],
+      ['/m/held.wav', ''],
+      ['/m/gone.wav', null],
+      ['/m/bad.wav', ''],
+    ])
+    const { deps, fill } = harness({
+      readMusic: async () => [...files.keys()].map((p) => track(p)),
+      readGrouping: async (path: string) => files.get(path) ?? null,
+      busy: (path: string) => path === '/m/held.wav',
+      write: async (path: string) => {
+        if (path === '/m/bad.wav') throw new Error('EIO')
+        return 'written'
+      },
+    })
+    await fill.round()
+    expect(deps.log.info).toHaveBeenLastCalledWith(
+      'grouping from Music round ended: 1 written, 1 already had one, 1 unreachable, 1 busy, 1 failed',
+    )
+    expect(deps.log.info).not.toHaveBeenCalledWith(expect.stringContaining('/m/own.wav'))
   })
 })
 

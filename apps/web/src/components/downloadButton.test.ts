@@ -73,3 +73,40 @@ describe('DownloadButton leading slot', () => {
     expect(link?.querySelector('[data-testid="download-cta-lead"]')).not.toBeNull()
   })
 })
+
+describe('DownloadButton other Mac builds', () => {
+  // Safari and Firefox can't tell the CPU, so an Intel or Monterey owner only gets the
+  // right build if they spot the other ones. At the end of the facts row, in its grey
+  // monospace, they went unseen; they get a line of their own, asked as a question.
+  it('asks about the other Mac on its own line, apart from the facts row', async () => {
+    const asset = (name: string) => ({
+      name,
+      size: 168_000_000,
+      browser_download_url: `https://example.test/${name}`,
+    })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => [
+          {
+            tag_name: 'v1.54.0',
+            draft: false,
+            assets: [asset('Surco-1.54.0-arm64.dmg'), asset('Surco-1.54.0-x64.dmg')],
+          },
+        ],
+      })),
+    )
+    const container = await render(
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15',
+    )
+    const facts = container.querySelector('[data-testid="download-facts"]')
+    const other = container.querySelector('[data-testid="download-alternatives"]')
+    expect(other?.textContent).toBe('¿Tu Mac es Intel o tiene macOS 12?')
+    expect(other?.tagName.toLowerCase()).toBe('p')
+    expect(facts?.parentElement?.contains(other ?? null)).toBe(false)
+    expect(other?.querySelector('[data-testid="download-other-mac"]')?.getAttribute('href')).toBe(
+      'https://example.test/Surco-1.54.0-x64.dmg',
+    )
+  })
+})
