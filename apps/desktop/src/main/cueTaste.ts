@@ -69,6 +69,11 @@ function parse(text: string | null): Saved {
 const sameDrops = (a: number[], b: number[]) =>
   new Set(a).size === new Set(b).size && a.every((d) => b.includes(d))
 
+// The key follows the candidates, which a new analysis or a grid moved by hand changes: the
+// track's own name tells it, and only lessons saved before they carried one go by key.
+const sameTrack = (a: TasteTrack, b: TasteTrack) =>
+  a.track !== undefined && b.track !== undefined ? a.track === b.track : a.key === b.key
+
 // What each track teaches: an edit wins over rekordbox's reading of the same track, another
 // Mac's first and this Mac's over it, unless rekordbox changed the track's drops after the edit
 // was saved. Without both dates the edit wins, as edits from before they were dated did.
@@ -77,17 +82,26 @@ export function lessonsToLearn(
   others: TasteTrack[],
   own: TasteTrack[],
 ): TasteTrack[] {
-  const edits = new Map([...others, ...own].map((t) => [t.key, t]))
-  const byKey = new Map(collection.map((t) => [t.key, t]))
-  for (const edit of edits.values()) {
-    const read = byKey.get(edit.key)
+  const edits: TasteTrack[] = []
+  for (const edit of [...others, ...own]) {
+    const at = edits.findIndex((e) => sameTrack(e, edit))
+    if (at < 0) edits.push(edit)
+    else edits[at] = edit
+  }
+  const lessons = [...collection]
+  for (const edit of edits) {
+    const at = collection.findIndex((t) => sameTrack(t, edit))
+    if (at < 0) {
+      lessons.push(edit)
+      continue
+    }
+    const read = collection[at]
     const newer =
-      !!read &&
       Date.parse(read.changedAt ?? '') > Date.parse(edit.savedAt ?? '') &&
       !sameDrops(read.drops, edit.drops)
-    if (!newer) byKey.set(edit.key, edit)
+    if (!newer) lessons[at] = edit
   }
-  return [...byKey.values()]
+  return lessons
 }
 
 function flowFacts(collection: CollectionMarks) {
@@ -223,7 +237,7 @@ export function createCueTaste(
     }),
     record(track, learnNow) {
       const edits = [
-        ...saved.edits.filter((e) => e.key !== track.key),
+        ...saved.edits.filter((e) => !sameTrack(e, track)),
         { ...track, savedAt: now().toISOString() },
       ].slice(-MAX_EDITS)
       const corrected = track.outcome === 'corrected' || track.outcome === 'manual'

@@ -2,6 +2,7 @@ import type Database from 'better-sqlite3-multiple-ciphers'
 import { autoCue, type TasteTrack } from '../shared/autoCue'
 import { findDrops } from '../shared/cueRules'
 import type { LearnTrack } from '../shared/learnFlow'
+import { refusalTrackOf } from '../shared/proposalRefusals'
 import { rekordboxShareDir } from './rekordboxArtwork'
 import { readCueWaveDetail, readTrackCues } from './rekordboxCues'
 import { openRekordboxDb } from './rekordboxDb'
@@ -64,14 +65,17 @@ export async function readCollectionMarks(
       read.cues.filter((c) => c.kind !== 0).map((c) => c.ms),
     )
     const words = drops.length > 0 ? readCueWaveDetail(db, shareDir, contentId) : null
-    const track =
+    const lesson =
       words && autoCue.tasteTrackOf({ grid: read.grid, phrases: read.phrases, words }, drops)
+    if (!lesson) continue
+    // Named as the editor names its edits, from the same read length, so the reading meets the
+    // edit of the same track whatever its key.
+    const track = { ...lesson, track: refusalTrackOf(contentId, read.durationMs) }
     // A save of Surco still waiting in the queue is newer than any change rekordbox made
     // meanwhile: undated, the reading loses to the edit, as the save will land over it.
-    if (track)
-      out.taste.push(
-        queued(contentId) ? track : { ...track, changedAt: cuesChangedAt(db, contentId) },
-      )
+    out.taste.push(
+      queued(contentId) ? track : { ...track, changedAt: cuesChangedAt(db, contentId) },
+    )
   }
   return out
 }

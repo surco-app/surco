@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { DropInput, TasteTrack } from '../shared/autoCue'
 import { draftDrops, startDraft } from '../shared/cueDraft'
+import { refusalTrackOf } from '../shared/proposalRefusals'
 import { anlzFile, pqtzSection, pssiSection, pwavSection, pwv5Section } from './anlzFixture'
 import { lessonsToLearn } from './cueTaste'
 import { readTrackCues } from './rekordboxCues'
@@ -86,8 +87,25 @@ describe('readCollectionMarks', () => {
     expect(input.phrases).toEqual(marks.learn[0].phrases)
     expect(input.words.length).toBeGreaterThan(0)
     expect(marks.taste).toEqual([
-      { key: 'lesson', candidates: [], drops: [16000], changedAt: '2026-01-01T00:00:00.000Z' },
+      {
+        key: 'lesson',
+        candidates: [],
+        drops: [16000],
+        track: expect.any(String),
+        changedAt: '2026-01-01T00:00:00.000Z',
+      },
     ])
+  })
+
+  // The editor names its lessons by the track as the program reads it, the analysed span
+  // before the row's length: named the same, a reading and an edit of one track meet even after
+  // a new analysis changes their keys.
+  it('names each lesson by its track as the editor does, from the length the program reads', async () => {
+    const { db, share } = await collection([{ ID: 'd', InMsec: 16000, Kind: 0 }])
+    const read = readTrackCues(db, share, '103')
+    if (!read?.analysisMs) throw new Error('no analysed span')
+    const marks = await readCollectionMarks(db, share, async () => {})
+    expect(marks.taste.map((t) => t.track)).toEqual([refusalTrackOf('103', read.durationMs)])
   })
 
   // rekordbox stamps each cue row and the track's cue list with their own offset: compared as

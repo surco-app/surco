@@ -492,11 +492,56 @@ describe('createCueTaste', () => {
       expect(sent.map((t) => [t.drops, t.outcome])).toEqual([[[12], 'corrected']])
     })
 
+    // A new analysis or a grid moved by hand changes the candidates, and with them the key:
+    // matched by key, the reading and the edit of one track would both teach.
+    it('weighs a reading against the edit of the same track even when their keys differ', async () => {
+      const learnWith = async (changedAt: string) => {
+        const collection: CollectionMarks = {
+          learn: [],
+          taste: [{ ...track('new', [4]), track: 't@400', changedAt }],
+        }
+        const tune = vi.fn(async () => TUNED)
+        const taste = createCueTaste(
+          memoryStore(),
+          deps({ readCollection: async () => collection, tune }),
+        )
+        taste.record({ ...track('old', [12]), track: 't@400', outcome: 'corrected' }, false)
+        await taste.learn()
+        return (tune.mock.calls[0] as unknown as [TasteTrack[]])[0].map((t) => [t.key, t.drops])
+      }
+      expect(await learnWith(at(11))).toEqual([['new', [4]]])
+      expect(await learnWith(at(9))).toEqual([['old', [12]]])
+    })
+
+    it("lets this Mac's edit of a track win over another Mac's under another key", async () => {
+      const shared = {
+        write: vi.fn<(machine: string, edits: TasteTrack[]) => void>(),
+        readOthers: vi.fn<(machine: string) => TasteTrack[]>(() => [
+          { ...track('theirs', [4]), track: 't@400' },
+        ]),
+      }
+      const tune = vi.fn(async () => TUNED)
+      const taste = createCueTaste(memoryStore(), deps({ shared, tune }))
+      taste.record({ ...track('mine', [12]), track: 't@400' }, false)
+      await taste.learn()
+      const sent = (tune.mock.calls[0] as unknown as [TasteTrack[]])[0]
+      expect(sent.map((t) => t.key)).toEqual(['mine'])
+    })
+
     it('stamps each saved edit with when it was saved', () => {
       const store = memoryStore()
       createCueTaste(store, deps()).record(track('a'), false)
       expect(JSON.parse(store.read() ?? '').edits[0].savedAt).toBe('2026-10-28T10:00:00.000Z')
     })
+  })
+
+  // Saved again after a new analysis, the track's key is another: kept by key, the old edit
+  // would stay and the track would teach twice.
+  it('replaces the edit of a track saved again under another key', () => {
+    const taste = createCueTaste(memoryStore(), deps())
+    taste.record({ ...track('old', [12]), track: 't@400' }, false)
+    taste.record({ ...track('new', [4]), track: 't@400' }, false)
+    expect(taste.edits().count).toBe(1)
   })
 
   // Edits saved before they named their track cannot be told by it: they stay, as they did.
