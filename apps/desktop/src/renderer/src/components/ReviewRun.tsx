@@ -236,8 +236,10 @@ export function ReviewRunBar({
         </button>
       </span>
       <span className="flex justify-end">
+        {/* The sketch's 124 px for Undo and its key, plus room for the warn mark beside it:
+        Rückgängig with Ctrl+Z, the widest pair, fits with the mark in. */}
         <span
-          className={`flex w-[124px] shrink-0 items-center justify-end gap-1.5 whitespace-nowrap ${undoable ? '' : 'invisible'}`}
+          className={`flex w-36 shrink-0 items-center justify-end gap-1.5 whitespace-nowrap ${undoable ? '' : 'invisible'}`}
         >
           <span
             data-testid="review-run-not-back"

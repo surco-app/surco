@@ -106,12 +106,9 @@ describe('ReviewRunBar', () => {
     expect(screen.getByTestId('review-run-accept')).toBeDisabled()
     expect(screen.getByTestId('review-run-accept')).toHaveClass(...SIZE, 'opacity-40')
     expect(screen.getByTestId('review-run-undo').parentElement).not.toHaveClass('invisible')
-    expect(screen.getByTestId('review-run-undo').parentElement).toHaveClass('w-[124px]')
+    expect(screen.getByTestId('review-run-undo').parentElement).toHaveClass('w-36')
     rerender(<ReviewRunBar {...bar({ undoable: false })} />)
-    expect(screen.getByTestId('review-run-undo').parentElement).toHaveClass(
-      'invisible',
-      'w-[124px]',
-    )
+    expect(screen.getByTestId('review-run-undo').parentElement).toHaveClass('invisible', 'w-36')
   })
 
   it('names each control for the ear, with its key', () => {
