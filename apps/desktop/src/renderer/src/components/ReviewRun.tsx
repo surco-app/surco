@@ -307,7 +307,11 @@ export function ReviewRunEnd({
       style={{ maxHeight: STAGE_MAX_HEIGHT }}
       className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3"
     >
-      <Check className="h-5 w-5 text-good" aria-hidden="true" />
+      <Check
+        data-testid="review-run-end-tick"
+        className={`h-5 w-5 text-good ${summary.reviewed > 0 ? '' : 'invisible'}`}
+        aria-hidden="true"
+      />
       <p data-testid="review-run-end-summary" className="text-base tabular-nums text-fg">
         {told.join(' · ')}
         {skipped && (
@@ -332,10 +336,14 @@ export function ReviewRunEnd({
 }
 
 // The line fills as far as the tracks answered, and while the run waits it grows to the next.
+// At the end it is as full as the tracks decided: the place reached says nothing of them.
 export function runProgress(run: ReviewRun): { from: number; to: number | null } {
   const total = run.queue.length
   const on = run.queue[run.at]
-  const done = run.at + (on && on.contentId in run.decided && !run.advancing ? 1 : 0)
+  const done =
+    run.at >= total
+      ? Object.keys(run.decided).length
+      : run.at + (on && on.contentId in run.decided && !run.advancing ? 1 : 0)
   return {
     from: total === 0 ? 1 : Math.min(done, total) / total,
     to: run.advancing && total > 0 ? Math.min(run.at + 1, total) / total : null,

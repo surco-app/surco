@@ -19,6 +19,7 @@ import {
   ReviewRunEnd,
   ReviewRunHeader,
   ReviewRunStart,
+  runProgress,
   useRunAdvance,
 } from './ReviewRun'
 
@@ -282,6 +283,25 @@ describe('ReviewRunEnd', () => {
     )
   })
 
+  // The end of a run where nothing was decided put the tick over «11 sin repasar»: a tick says
+  // something was done. Its place is kept, so the lines under it do not move.
+  it('shows no tick at an end where nothing was decided', () => {
+    const { rerender } = render(
+      <ReviewRunEnd
+        summary={{ reviewed: 0, accepted: 0, left: 0, notReviewed: 11 }}
+        onExit={vi.fn()}
+      />,
+    )
+    expect(screen.getByTestId('review-run-end-tick')).toHaveClass('invisible')
+    rerender(
+      <ReviewRunEnd
+        summary={{ reviewed: 1, accepted: 0, left: 1, notReviewed: 10 }}
+        onExit={vi.fn()}
+      />,
+    )
+    expect(screen.getByTestId('review-run-end-tick')).not.toHaveClass('invisible')
+  })
+
   // It stands where the wave stood, as tall: the bar under it does not move.
   it('takes the place and size of the wave', () => {
     render(
@@ -293,6 +313,28 @@ describe('ReviewRunEnd', () => {
     const end = screen.getByTestId('review-run-end')
     expect(end).toHaveClass('flex', 'min-h-0', 'flex-1', 'flex-col')
     expect(end).toHaveStyle({ maxHeight: '360px' })
+  })
+})
+
+// The line filled at the end of a run where nothing was decided, as if all were done.
+describe('runProgress', () => {
+  const run = (at: number, decided: Record<string, 'accepted' | 'left'>) => ({
+    id: 1,
+    queue: ['101', '102', '103', '104'].map((id) => ({
+      contentId: id,
+      label: id,
+      path: `/m/${id}.wav`,
+      entry: asideEntry(id, { kind: 'split' }),
+    })),
+    at,
+    decided,
+    history: [],
+    advancing: false,
+  })
+
+  it('fills at the end as far as the tracks decided', () => {
+    expect(runProgress(run(4, {})).from).toBe(0)
+    expect(runProgress(run(4, { '101': 'left' })).from).toBe(0.25)
   })
 })
 
