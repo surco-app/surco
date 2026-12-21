@@ -744,6 +744,80 @@ describe('the screen of a quick review', () => {
     )
   })
 
+  // Over audio on the network the next track's reading took the turns the one on screen waited
+  // for: nothing is read ahead until the track on screen is heard.
+  it('reads the next track only once the one on screen is heard', async () => {
+    arrive(item('101', { kind: 'split' }, PROPOSAL), { more: [item('102', { kind: 'split' })] })
+    const audit = vi.mocked(window.api.cues.gridAudit)
+    const real = audit.getMockImplementation()
+    let hear: () => void = () => {}
+    const heard = new Promise<void>((resolve) => {
+      hear = resolve
+    })
+    audit.mockImplementation(async (id, beats, ...rest) => {
+      if (id === '101') await heard
+      return real ? real(id, beats, ...rest) : null
+    })
+    await maximize()
+    await waitFor(() => expect(audit).toHaveBeenCalledWith('101', BEATS, 'high'))
+    await new Promise((r) => setTimeout(r, 100))
+    expect(window.api.cues.trackCues).not.toHaveBeenCalledWith('102')
+    hear()
+    await waitFor(() => expect(window.api.cues.trackCues).toHaveBeenCalledWith('102'))
+  })
+
+  // Moving on fast left the hearings of every track passed waiting ahead of the one on screen.
+  it('drops the hearings of the track it moves past, and of a read ahead no longer next', async () => {
+    const { show } = arrive(item('101', { kind: 'split' }, PROPOSAL), {
+      more: [item('102', { kind: 'split' }), item('103', { kind: 'split' })],
+    })
+    const stop = vi.fn<Api['cues']['stopHearing']>(async () => {})
+    window.api.cues.stopHearing = stop
+    await maximize()
+    await waitFor(() => expect(window.api.cues.trackCues).toHaveBeenCalledWith('102'))
+    act(() => dispatchRun({ type: 'step', dir: 1 }))
+    show('102')
+    await waitFor(() => expect(stop).toHaveBeenCalledWith('/m/101.wav'))
+    expect(stop).not.toHaveBeenCalledWith('/m/102.wav')
+    await waitFor(() => expect(window.api.cues.trackCues).toHaveBeenCalledWith('103'))
+    stop.mockClear()
+    act(() => dispatchRun({ type: 'step', dir: -1 }))
+    show('101')
+    await waitFor(() => expect(stop).toHaveBeenCalledWith('/m/103.wav'))
+    expect(stop).not.toHaveBeenCalledWith('/m/102.wav')
+  })
+
+  it('leaves and moves on while a hearing of the track never ends', async () => {
+    arrive(item('101', { kind: 'split' }), { more: [item('102', { kind: 'cueJump', ms: 48 })] })
+    vi.mocked(window.api.cues.gridAudit).mockImplementation(() => new Promise(() => {}))
+    vi.mocked(window.api.cues.gridFit).mockImplementation(() => new Promise(() => {}))
+    await maximize()
+    expect(screen.getByTestId('review-run-accept')).toHaveAttribute('aria-busy', 'true')
+    await waitFor(() => expect(screen.getByTestId('review-run-leave')).toBeEnabled())
+    key('d')
+    await waitFor(() => expect(reviewRunNow()?.decided['101']).toBe('left'))
+    key('x')
+    expect(reviewRunNow()?.at).toBe(1)
+  })
+
+  // A save over the network can take long: meanwhile the track is being decided, once.
+  it('takes no second decision while an Accept saves', async () => {
+    arrive(item('101', { kind: 'split' }, PROPOSAL), {
+      save: () => () => new Promise(() => {}),
+    })
+    await maximize()
+    await enabled('review-run-accept')
+    key('a')
+    await waitFor(() => expect(window.api.cues.save).toHaveBeenCalledTimes(1))
+    expect(screen.getByTestId('review-run-accept')).toHaveAttribute('aria-busy', 'true')
+    key('d')
+    key('a')
+    await new Promise((r) => setTimeout(r, 50))
+    expect(window.api.gridReviews.accept).not.toHaveBeenCalled()
+    expect(window.api.cues.save).toHaveBeenCalledTimes(1)
+    expect(screen.getByTestId('review-run-leave')).toBeDisabled()
+  })
+
   it('reads nothing ahead on the last track of the run', async () => {
     arrive(item('101', { kind: 'split' }, PROPOSAL))
     await maximize()

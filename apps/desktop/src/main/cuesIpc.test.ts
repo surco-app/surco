@@ -574,6 +574,21 @@ describe('registerCuesIpc', () => {
     expect(settled).toBe(true)
   })
 
+  it('drops the hearings of a file the review moved past', async () => {
+    const stopHearing = vi.fn()
+    registerCuesIpc({
+      collection: () => '',
+      flow: () => MY_FLOW,
+      provisional: { add: vi.fn() },
+      twins: async () => ({}),
+      writeCommentToFile: async () => true,
+      sources: { rekordbox: null, engine: null, traktor: null, serato: null, virtualdj: null },
+      stopHearing,
+    })
+    await handler('cues:stopHearing')({}, '/m/a.wav')
+    expect(stopHearing).toHaveBeenCalledWith('/m/a.wav')
+  })
+
   // Main waits for the cue writes queued when the DJ confirms quitting; a save the page was
   // still preparing then would start writing as the app exits, so it is turned away.
   it('turns away a cue save once quitting is confirmed, writing nothing', async () => {

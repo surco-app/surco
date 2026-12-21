@@ -54,7 +54,7 @@ import { activity } from './activity'
 import { BEAT_GRID_NAMESPACE, peekAnalysis, storeAnalysis } from './analysisCache'
 import { analysisLimiter } from './analysisLimiter'
 import { GRID_DETECTOR } from './beatGrid'
-import { cachedBeatGrid, cachedGridAudit } from './beatGridCache'
+import { cachedBeatGrid, cachedGridAudit, stopHearing } from './beatGridCache'
 
 const laterSession = async (): Promise<typeof import('./beatGridCache')> => {
   vi.resetModules()
@@ -518,5 +518,49 @@ describe('a stored grid heard with fractions it was never read with', () => {
     expect(await cachedGridAudit(file, HEARD, 0, 'renew', ASKED)).toEqual(measured)
     expect(await cachedGridAudit(file, HEARD, 0, 'low', ASKED)).toEqual(measured)
     expect(measureGridAudit).toHaveBeenCalledTimes(1)
+  })
+})
+
+// A quick review over audio on the network moved on faster than the tracks were heard: the
+// tracks left behind kept their turns ahead of the one on screen, which waited 45 s.
+describe('the hearings of a track the review left', () => {
+  const waitingTurn = () =>
+    vi
+      .spyOn(analysisLimiter, 'run')
+      .mockImplementation(
+        (_task, _priority, signal) =>
+          new Promise((_resolve, reject) =>
+            signal?.addEventListener('abort', () => reject(signal.reason), { once: true }),
+          ),
+      )
+
+  it('give up their turn, the fit and the reading of its grid', async () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'surco-grid-audit-src-')), 'Café.wav')
+    writeFileSync(file, 'audio')
+    const turn = waitingTurn()
+    try {
+      const reading = cachedGridAudit(file, [0, 500, 1000], 0)
+      const fitting = cachedBeatGrid(file)
+      await vi.waitFor(() => expect(turn).toHaveBeenCalledTimes(2))
+      stopHearing(file.normalize('NFD'))
+      await expect(reading).rejects.toThrow()
+      await expect(fitting).rejects.toThrow()
+    } finally {
+      turn.mockRestore()
+    }
+  })
+
+  it('leave the hearings of other tracks alone', async () => {
+    const file = track()
+    const turn = waitingTurn()
+    try {
+      void cachedGridAudit(file, [0, 500, 1000], 0).catch(() => {})
+      await vi.waitFor(() => expect(turn).toHaveBeenCalledTimes(1))
+      stopHearing(track())
+      expect(turn.mock.calls[0][2]?.aborted).toBe(false)
+      stopHearing(file)
+    } finally {
+      turn.mockRestore()
+    }
   })
 })

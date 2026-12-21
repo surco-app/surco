@@ -4,6 +4,7 @@ import type { GridAudit, GridAuditPriority } from '../shared/gridAudit'
 import type { GridFitPriority } from '../shared/gridEdit'
 import { activity } from './activity'
 import { BEAT_GRID_NAMESPACE, cachedAnalysis, peekAnalysis, storeAnalysis } from './analysisCache'
+import { createAnalysisCancelRegistry } from './analysisCancel'
 import { analysisLimiter } from './analysisLimiter'
 import { type BeatGridFit, GRID_DETECTOR } from './beatGrid'
 import { measureBeatGrid, measureGridAudit } from './ffmpeg'
@@ -18,6 +19,18 @@ const shown = <T>(file: string, task: () => Promise<T>): Promise<T> =>
     group: file,
     groupLabel: basename(file),
   })
+
+// The hearings of a track the DJ asked for, by file, so a quick review that moved past it can
+// take them out of the queue: over audio on the network, the tracks left behind kept their turns
+// ahead of the one on screen. One already decoding runs to its end. Keyed as composed, as the
+// review's paths may come decomposed. The sweep's renewals are never dropped.
+const hearings = createAnalysisCancelRegistry()
+const takeTurn = <T>(file: string, task: () => Promise<T>, queue: 'high' | 'low'): Promise<T> =>
+  hearings.run(file.normalize('NFC'), (signal) => analysisLimiter.run(task, queue, signal))
+
+export function stopHearing(file: string): void {
+  hearings.cancel(file.normalize('NFC'))
+}
 
 const heardNow = (kept: { detector?: number } | null): boolean =>
   kept === null || kept.detector === GRID_DETECTOR
@@ -87,7 +100,7 @@ export async function cachedBeatGrid(
 
 async function fitOf(file: string, priority: GridFitPriority): Promise<BeatGridFit | null> {
   const queue = priority === 'low' ? 'low' : 'high'
-  const measure = () => shown(file, () => analysisLimiter.run(() => measureBeatGrid(file), queue))
+  const measure = () => shown(file, () => takeTurn(file, () => measureBeatGrid(file), queue))
   const kept = await cachedAnalysis<KeptFit | null>(BEAT_GRID_NAMESPACE, file, measure, () => true)
   const stored = await heardAgain<KeptFit>(BEAT_GRID_NAMESPACE, file, queue, kept, measure)
   const fit = servedFit(stored)
@@ -137,8 +150,11 @@ export async function cachedGridAudit(
   const measure = async (): Promise<KeptAudit | null> => {
     const known = await peekAnalysis<BeatGridFit>(BEAT_GRID_NAMESPACE, file)
     const refit = known === null || !heardNow(known)
+    const decode = () => measureGridAudit(file, beats, leadMs, refit)
     const measured = await shown(file, () =>
-      analysisLimiter.run(() => measureGridAudit(file, beats, leadMs, refit), priority),
+      priority === 'renew'
+        ? analysisLimiter.run(decode, priority)
+        : takeTurn(file, decode, priority),
     )
     if (!measured) return null
     const { windows, total, minutes, fit } = measured

@@ -40,6 +40,8 @@ export function registerCuesIpc(host: {
   sources: Record<CueProgram, CueSource | null>
   // Done once the applies a program's queue has started are over.
   settle?: (program: CueProgram) => Promise<void>
+  // Takes out of the queue the hearings of a file waiting their turn.
+  stopHearing?: (file: string) => void
   // What the DJ reviewed: the page answers a relocated save on its audio as soon as the
   // program takes it, and whatever leaves the save unwritten takes that answer back
   // (relocatedAnswers.ts) by what the track was answered on before it.
@@ -200,6 +202,7 @@ export function registerCuesIpc(host: {
   ipcMain.handle('cues:settle', async (_e, contentId: string): Promise<void> => {
     await host.settle?.(programOf(contentId))
   })
+  ipcMain.handle('cues:stopHearing', (_e, file: string): void => host.stopHearing?.(file))
   // restores: putting back a grid or undoing the one Auto saved writes what the program held
   // before, so it goes through even on another audio.
   ipcMain.handle(

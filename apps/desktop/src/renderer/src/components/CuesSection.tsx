@@ -230,6 +230,7 @@ import {
   dispatchRun,
   proposalToJudge,
   type RunKey,
+  reviewRunNow,
   runKeyOf,
   runSummary,
   useReviewRun,
@@ -837,6 +838,7 @@ function Editing({
   saveRefused,
   onSaveRefused,
   onSaveTried,
+  onRunHeard,
 }: {
   read: TrackCues
   queued: QueuedCues | null
@@ -874,6 +876,8 @@ function Editing({
   saveThen: CueSaveThen
   onSaveThen?: (mode: CueSaveThen) => void
   onStepTrack?: () => void
+  // The track of a quick review on screen, once nothing of it is being heard any more.
+  onRunHeard?: (contentId: string | null) => void
   onSaved?: (saved: SavedCues[]) => void
   handoff: ReturnType<typeof useSkeletonHandoff>
   saveRefused: boolean
@@ -2842,6 +2846,19 @@ function Editing({
     reviewAsk !== null &&
     reviewDecided === undefined &&
     reviewJudged?.key !== reviewKey
+  const runHeard =
+    reviewing !== null &&
+    !reviewMeasuring &&
+    !judging &&
+    (gridOff !== null ||
+      (!fitting &&
+        !auditing &&
+        !fineReading &&
+        audit !== undefined &&
+        (gridFit !== null || noKicks)))
+  useEffect(() => {
+    onRunHeard?.(runHeard ? cue.contentId : null)
+  }, [onRunHeard, runHeard, cue.contentId])
   const reviewHere =
     reviewJudged !== null && reviewJudged.key === reviewKey && reviewDecided === undefined
       ? reviewJudged
@@ -2882,8 +2899,9 @@ function Editing({
     if (saved && !saved.refused)
       dispatchRun({ type: 'decided', step: { contentId, kind: 'accepted', before: saved.before } })
   }
+  // An Accept still saving is the track's decision already.
   const leaveReviewed = async () => {
-    if (!reviewing || reviewDecided !== undefined) return
+    if (!reviewing || reviewDecided !== undefined || savingRef.current) return
     const { contentId, entry } = reviewing
     try {
       await reviewGrid(queryClient, entry, read.gridFingerprint)
@@ -4081,7 +4099,9 @@ function Editing({
               canNext={reviewRun.at < reviewRun.queue.length}
               // While the run waits to move on, both keep the look they had when pressed; a
               // second press does nothing, as the track is already decided.
-              canLeave={reviewing !== null && (reviewDecided === undefined || reviewRun.advancing)}
+              canLeave={
+                reviewing !== null && (reviewDecided === undefined ? !saving : reviewRun.advancing)
+              }
               accept={
                 reviewing === null
                   ? 'off'
@@ -4661,11 +4681,23 @@ export function CuesSection({
   useRunAdvance(run)
   const runOn = maximized && run !== null
   const runEnd = runOn && run !== null && run.at >= run.queue.length
-  // Read ahead once the track under review is the one on screen, so «next» opens at once.
+  // Read ahead once the track under review is the one on screen and heard, so «next» opens at
+  // once and its reading never takes a turn the track on screen waits for. A read ahead of a
+  // track that is no longer next, nor on screen, gives up what still waits its turn.
+  const [runHeardOn, setRunHeardOn] = useState<string | null>(null)
   const nextUp =
-    runOn && run && run.queue[run.at]?.contentId === cue.contentId ? nextToPrefetch(run) : null
+    runOn && run && run.queue[run.at]?.contentId === cue.contentId && runHeardOn === cue.contentId
+      ? nextToPrefetch(run)
+      : null
   useEffect(() => {
-    if (nextUp) return prefetchWhenIdle(queryClient, nextUp)
+    if (!nextUp) return
+    const path = reviewRunNow()?.queue.find((i) => i.contentId === nextUp)?.path
+    const stop = prefetchWhenIdle(queryClient, nextUp)
+    return () => {
+      stop()
+      const now = reviewRunNow()
+      if (path && now?.queue[now.at]?.contentId !== nextUp) void window.api.cues.stopHearing(path)
+    }
   }, [nextUp, queryClient])
   const unsaved = useUnsavedCueTracks().has(cue.contentId)
   useAnalysisArrival(cue.contentId, wantsSurcoGrid && !unsaved)
@@ -4813,6 +4845,8 @@ export function CuesSection({
     const from = queue.findIndex((i) => i.contentId === was)
     const to = queue.findIndex((i) => i.contentId === cue.contentId)
     if (from === -1 || to === -1) return
+    // What still waits its turn for the track left goes, unless it is the one read ahead now.
+    if (queue[to + 1]?.contentId !== was) void window.api.cues.stopHearing(queue[from].path)
     const frames = prefersReducedMotion()
       ? [{ opacity: 0.4 }, { opacity: 1 }]
       : [
@@ -4927,6 +4961,7 @@ export function CuesSection({
         // Saving and stepping would leave the run's queue for the next row of the list.
         saveThen={runOn ? 'stay' : saveThen}
         onSaveThen={onSaveThen}
+        onRunHeard={setRunHeardOn}
         onStepTrack={onStepTrack}
         onSaved={onSaved}
         onRestore={() => setMaximized(null)}
