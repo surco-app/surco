@@ -1,0 +1,292 @@
+import { mkdtemp } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it, vi } from 'vitest'
+import type { DjMainProgram, DjMainTable } from '../shared/djApi'
+import type { DjProgram } from '../shared/djProgram'
+import type {
+  RekordboxEditResult,
+  RekordboxPlaylistEdit,
+  SourceNode,
+  TrackMetadata,
+} from '../shared/types'
+import { createSmartListStore, type SmartListStore } from './smartListStore'
+import { createSmartSync, type SmartSyncDeps } from './smartListSync'
+import type { TagIndex } from './tagIndex'
+
+const PROGRAMS: DjProgram[] = ['rekordbox', 'traktor', 'engine', 'serato', 'virtualdj']
+
+const TAGS: Record<string, TrackMetadata> = {
+  '/m/house.mp3': { genre: 'House' } as TrackMetadata,
+  '/m/techno.mp3': { genre: 'Techno' } as TrackMetadata,
+}
+
+interface FakeProgram {
+  program: DjMainProgram
+  tree: SourceNode[]
+  playlists: Map<string, string[]>
+  saves: RekordboxPlaylistEdit[]
+  collection: string[]
+  answer?: (edit: RekordboxPlaylistEdit) => RekordboxEditResult | undefined
+  collectionCalls: number
+}
+
+function fakeProgram(prefix: string): FakeProgram {
+  let next = 1
+  const fake: FakeProgram = {
+    tree: [],
+    playlists: new Map(),
+    saves: [],
+    collection: ['/m/house.mp3', '/m/techno.mp3'],
+    collectionCalls: 0,
+    program: undefined as unknown as DjMainProgram,
+  }
+  const save = async (edit: RekordboxPlaylistEdit): Promise<RekordboxEditResult> => {
+    fake.saves.push(edit)
+    const custom = fake.answer?.(edit)
+    if (custom) return custom
+    switch (edit.kind) {
+      case 'create': {
+        const id = `${prefix}${next++}`
+        fake.tree.push({ id, name: edit.name, kind: 'playlist' })
+        fake.playlists.set(
+          id,
+          (edit.tracks ?? []).map((t) => t.paths[0] as string),
+        )
+        return { applied: true, createdId: id }
+      }
+      case 'add':
+        fake.playlists.get(edit.playlistId)?.push(...edit.tracks.map((t) => t.paths[0] as string))
+        return { applied: true }
+      case 'delete':
+        fake.tree = fake.tree.filter((n) => n.id !== edit.playlistId)
+        fake.playlists.delete(edit.playlistId)
+        return { applied: true }
+      default:
+        return { applied: true }
+    }
+  }
+  fake.program = {
+    read: {
+      available: () => true,
+      tree: () => fake.tree,
+      recentCount: () => 0,
+      trackCount: () => fake.collection.length,
+      playlist: (id) =>
+        (fake.playlists.get(id) ?? []).map((path, i) => ({
+          path,
+          separator: false,
+          meta: {} as never,
+          linkId: `${id}-${i}`,
+        })),
+      membership: () => ({}),
+      collection: () => {
+        fake.collectionCalls++
+        return fake.collection.map((path, i) => ({
+          contentId: String(i),
+          path,
+          title: '',
+          artist: '',
+        }))
+      },
+    },
+    edit: { save: vi.fn(save) },
+  }
+  return fake
+}
+
+function fakeIndex(): TagIndex {
+  return {
+    refresh: async () => {},
+    forget: () => {},
+    tagsOf: (path) => TAGS[path] ?? 'unknown',
+    complete: () => true,
+  }
+}
+
+async function setup(enabled: DjProgram[] = ['rekordbox', 'traktor']) {
+  const dir = await mkdtemp(join(tmpdir(), 'surco-smartsync-'))
+  const store: SmartListStore = createSmartListStore(join(dir, 'smart-lists.json'))
+  const fakes = Object.fromEntries(PROGRAMS.map((p) => [p, fakeProgram(`${p}-`)])) as Record<
+    DjProgram,
+    FakeProgram
+  >
+  const table = Object.fromEntries(PROGRAMS.map((p) => [p, fakes[p].program])) as DjMainTable
+  const deps: SmartSyncDeps = {
+    store,
+    index: fakeIndex(),
+    table,
+    enabled: () => enabled,
+    separators: () => ({ grouping: ',', genre: ',' }),
+    createdIdOf: vi.fn(() => undefined),
+    changed: vi.fn(),
+  }
+  const list = store.save({
+    id: 'house',
+    name: 'House',
+    match: 'all',
+    rules: [{ field: 'genre', op: 'has', value: 'House' }],
+  })
+  return { store, fakes, deps, list, sync: createSmartSync(deps) }
+}
+
+describe('createSmartSync', () => {
+  it('writes a new list into every enabled program, and never into one whose setting is off', async () => {
+    const { fakes, store, deps, sync } = await setup()
+    await sync.run()
+    for (const p of ['rekordbox', 'traktor'] as const) {
+      expect(fakes[p].saves).toEqual([
+        {
+          kind: 'create',
+          parentId: 'root',
+          name: 'House',
+          folder: false,
+          tracks: [{ paths: ['/m/house.mp3'] }],
+        },
+      ])
+    }
+    expect(fakes.engine.saves).toEqual([])
+    expect(fakes.engine.collectionCalls).toBe(0)
+    expect(store.get('house')?.links).toEqual({
+      rekordbox: { playlistId: 'rekordbox-1' },
+      traktor: { playlistId: 'traktor-1' },
+    })
+    expect(deps.changed).toHaveBeenCalledTimes(1)
+  })
+
+  it('waits for a queued create, so the program open never gets the list twice', async () => {
+    const { fakes, store, deps, sync } = await setup(['rekordbox'])
+    const rb = fakes.rekordbox
+    rb.answer = (edit) =>
+      edit.kind === 'create' ? { applied: false, queued: true, opId: 'q1' } : undefined
+    await sync.run()
+    expect(store.get('house')?.links.rekordbox).toEqual({ opId: 'q1' })
+
+    rb.saves = []
+    await sync.run()
+    expect(deps.createdIdOf).toHaveBeenCalledWith('rekordbox', 'q1')
+    expect(rb.saves).toEqual([])
+
+    rb.tree.push({ id: '77', name: 'House', kind: 'playlist' })
+    rb.playlists.set('77', [])
+    vi.mocked(deps.createdIdOf).mockReturnValue('77')
+    await sync.run()
+    expect(store.get('house')?.links.rekordbox).toEqual({ playlistId: '77' })
+    expect(rb.saves).toEqual([
+      { kind: 'add', playlistId: '77', tracks: [{ paths: ['/m/house.mp3'] }] },
+    ])
+  })
+
+  it('recreates after a discarded queued create, so the list does not stay missing for good', async () => {
+    const { fakes, store, deps, sync } = await setup(['rekordbox'])
+    store.setLink('house', 'rekordbox', { opId: 'q1' })
+    vi.mocked(deps.createdIdOf).mockReturnValue(null)
+    await sync.run()
+    expect(fakes.rekordbox.saves.map((e) => e.kind)).toEqual(['create'])
+    expect(store.get('house')?.links.rekordbox).toEqual({ playlistId: 'rekordbox-1' })
+  })
+
+  it('coalesces overlapping runs, so a burst of changes does not duplicate playlists', async () => {
+    const { fakes, sync } = await setup()
+    const runs = [sync.run(), sync.run(), sync.run()]
+    await Promise.all(runs)
+    for (const p of ['rekordbox', 'traktor'] as const) {
+      expect(fakes[p].collectionCalls).toBe(2)
+      expect(fakes[p].saves.filter((e) => e.kind === 'create')).toHaveLength(1)
+    }
+  })
+
+  it('widens the follow-up pass to every list when any queued call asks for all', async () => {
+    const { fakes, store, sync } = await setup(['rekordbox'])
+    store.save({ id: 'techno', name: 'Techno', match: 'all', rules: [] })
+    store.save({ id: 'disco', name: 'Disco', match: 'all', rules: [] })
+    await Promise.all([sync.run(['house']), sync.run(['techno']), sync.run()])
+    expect(
+      fakes.rekordbox.saves.map((e) => (e.kind === 'create' ? e.name : e.kind)).sort(),
+    ).toEqual(['Disco', 'House', 'Techno'])
+  })
+
+  it('keeps going when one program fails, so a broken library does not stop the others', async () => {
+    const { fakes, store, sync } = await setup()
+    fakes.traktor.program.read.tree = () => {
+      throw new Error('nml unreadable')
+    }
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await sync.run()
+    expect(warn).toHaveBeenCalled()
+    warn.mockRestore()
+    expect(fakes.rekordbox.saves.map((e) => e.kind)).toEqual(['create'])
+    expect(store.get('house')?.links.traktor).toBeUndefined()
+  })
+
+  it('leaves the list unlinked when a create is refused, so the next run tries again', async () => {
+    const { fakes, store, sync } = await setup(['rekordbox'])
+    fakes.rekordbox.answer = () => ({ applied: false, reason: 'rekordbox-running' })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await sync.run()
+    warn.mockRestore()
+    expect(store.get('house')?.links).toEqual({})
+  })
+
+  it('marks the list dropped when its playlist was deleted in the program, so Surco does not recreate it', async () => {
+    const { store, sync } = await setup(['rekordbox'])
+    store.setLink('house', 'rekordbox', { playlistId: 'gone' })
+    await sync.run()
+    expect(store.get('house')?.links.rekordbox).toEqual({ dropped: true })
+  })
+
+  it('syncs only the lists asked for', async () => {
+    const { fakes, store, sync } = await setup(['rekordbox'])
+    store.save({ id: 'techno', name: 'Techno', match: 'all', rules: [] })
+    await sync.run(['techno'])
+    expect(fakes.rekordbox.saves.map((e) => e.kind === 'create' && e.name)).toEqual(['Techno'])
+  })
+
+  it('places the list in the folder of the same name chosen in another program', async () => {
+    const { fakes, store, list, sync } = await setup()
+    fakes.rekordbox.tree.push({ id: 'f1', name: 'Smart', kind: 'folder', children: [] })
+    fakes.traktor.tree.push({ id: 'tf', name: 'smart', kind: 'folder', children: [] })
+    store.save({ ...list, placeIn: { program: 'rekordbox', parentId: 'f1' } })
+    await sync.run()
+    expect(fakes.traktor.saves[0]).toMatchObject({ kind: 'create', parentId: 'tf' })
+    expect(fakes.rekordbox.saves[0]).toMatchObject({ kind: 'create', parentId: 'f1' })
+  })
+
+  it('does not call changed when nothing was written', async () => {
+    const { store, deps, sync } = await setup(['rekordbox'])
+    store.setLink('house', 'rekordbox', { dropped: true })
+    await sync.run()
+    expect(deps.changed).not.toHaveBeenCalled()
+  })
+
+  it('deletes the playlist in every program when the list is removed', async () => {
+    const { fakes, list, sync } = await setup(['rekordbox', 'traktor', 'engine'])
+    await sync.remove({
+      ...list,
+      links: {
+        rekordbox: { playlistId: 'r9' },
+        traktor: { opId: 'q' },
+        engine: { playlistId: 'e9' },
+        serato: { playlistId: 's9' },
+      },
+    })
+    expect(fakes.rekordbox.saves).toEqual([{ kind: 'delete', playlistId: 'r9' }])
+    expect(fakes.engine.saves).toEqual([{ kind: 'delete', playlistId: 'e9' }])
+    expect(fakes.traktor.saves).toEqual([])
+    expect(fakes.serato.saves).toEqual([])
+  })
+
+  it('counts only known matching tracks per program', async () => {
+    const { fakes, sync } = await setup(['rekordbox', 'traktor', 'engine'])
+    fakes.traktor.collection = ['/m/house.mp3', '/m/unread.mp3', '/m/techno.mp3', '/m/house.mp3']
+    fakes.engine.program.read.collection = () => {
+      throw new Error('locked')
+    }
+    const counts = await sync.previewCounts({
+      match: 'all',
+      rules: [{ field: 'genre', op: 'has', value: 'House' }],
+    })
+    expect(counts).toEqual({ rekordbox: 1, traktor: 2 })
+    for (const p of PROGRAMS) expect(fakes[p].saves).toEqual([])
+  })
+})
