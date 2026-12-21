@@ -239,6 +239,7 @@ describe('smart lists on real rekordbox and Traktor collections', () => {
       separators: () => ({ grouping: ' / ', genre: ', ' }),
       createdIdOf: (program, opId) => createdIdInQueue(queues[program], opId),
       dropQueued: (program, opId) => queues[program].drop(opId),
+      editsQueued: () => false,
       changed: () => {},
     })
     const list = store.save({

@@ -131,6 +131,7 @@ async function setup(enabled: DjProgram[] = ['rekordbox', 'traktor']) {
     separators: () => ({ grouping: ',', genre: ',' }),
     createdIdOf: vi.fn((): QueuedCreate => 'waiting'),
     dropQueued: vi.fn(),
+    editsQueued: () => false,
     changed: vi.fn(),
   }
   const list = store.save({
@@ -553,6 +554,27 @@ describe('createSmartSync', () => {
     store.setLink('house', 'serato', { playlistId: 'House', parentId: 'root' })
     await sync.run()
     expect(store.get('house')?.links.serato).toEqual({ dropped: true })
+  })
+
+  it('queues the edits of a list once while its program is open, not again on every pass', async () => {
+    const { fakes, store, deps } = await setup(['traktor'])
+    const traktor = fakes.traktor
+    traktor.tree.push({ id: 't1', name: 'House', kind: 'playlist' })
+    traktor.playlists.set('t1', ['/m/techno.mp3'])
+    store.setLink('house', 'traktor', { playlistId: 't1' })
+    const queued = new Set<string>()
+    traktor.answer = (edit) => {
+      if (!('playlistId' in edit)) return undefined
+      queued.add(edit.playlistId)
+      return { applied: false, queued: true, opId: `q${traktor.saves.length}` }
+    }
+    const sync = createSmartSync({
+      ...deps,
+      editsQueued: (program, playlistId) => program === 'traktor' && queued.has(playlistId),
+    })
+    await sync.run()
+    await sync.run()
+    expect(traktor.saves.map((e) => e.kind)).toEqual(['remove', 'add'])
   })
 
   it('syncs only the lists asked for', async () => {

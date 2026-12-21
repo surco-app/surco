@@ -2414,6 +2414,14 @@ function registerIpc(): void {
     },
     createdIdOf: (program, opId) => createdIdInQueue(programQueues[program].queue, opId),
     dropQueued: (program, opId) => programQueues[program].queue.drop(opId),
+    editsQueued: (program, playlistId) =>
+      program !== 'rekordbox' &&
+      programQueues[program].queue
+        .queuedOps()
+        .some(
+          (op) =>
+            op.kind === 'edit' && 'playlistId' in op.edit && op.edit.playlistId === playlistId,
+        ),
     changed: () => broadcast('smartLists:changed', null),
   })
   registerSmartListIpc({

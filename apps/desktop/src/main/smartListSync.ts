@@ -28,6 +28,9 @@ export interface SmartSyncDeps {
   // 'lost': the queued create left no outcome Surco can read (a restart, or the queue moved on).
   createdIdOf(program: DjProgram, opId: string): QueuedCreate
   dropQueued(program: DjProgram, opId: string): void
+  // Whether edits of this playlist wait in the program's queue. Only rekordbox's reads show
+  // them; elsewhere the playlist still reads as before them.
+  editsQueued(program: DjProgram, playlistId: string): boolean
   changed(): void
 }
 
@@ -273,6 +276,10 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     }
     const list = store.get(start.id)
     if (!list) return
+    const linked = list.links[program]
+    // Planned against a playlist read without them, the same edits would be queued again on
+    // every pass until the program closes.
+    if (linked && 'playlistId' in linked && deps.editsQueued(program, linked.playlistId)) return
     const plan = planSmartList({
       list,
       program,
