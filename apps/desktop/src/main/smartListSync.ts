@@ -67,6 +67,7 @@ interface ProgramView {
   collection: string[]
   // The program's own id of each file its collection holds once.
   ids: Map<string, string>
+  twice: Set<string>
   tree: SourceNode[]
   // The library read: a switch in Ajustes during the pass makes every id in the view foreign.
   library: string
@@ -213,7 +214,7 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
   const lastCollections = new Map<DjProgram, string[]>()
   const collectionOf = async (
     program: DjProgram,
-  ): Promise<{ paths: string[]; ids: Map<string, string> } | null> => {
+  ): Promise<{ paths: string[]; ids: Map<string, string>; twice: Set<string> } | null> => {
     const read = table[program].read.collection
     if (!read) return null
     const tracks = await read()
@@ -228,7 +229,7 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
       else ids.set(own, contentId)
     }
     for (const own of twice) ids.delete(own)
-    return { paths, ids }
+    return { paths, ids, twice }
   }
 
   // The dialog's counts read the tracks the index has not seen, whether or not a list exists
@@ -274,13 +275,13 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     if (!(await table[program].read.available())) return null
     const read = await collectionOf(program)
     if (read === null) return null
-    const { paths: collection, ids } = read
+    const { paths: collection, ids, twice } = read
     if (sweep.every) await index.refresh(collection)
     else if (sweep.unseen) {
       const unseen = collection.filter((path) => !index.complete([path]))
       if (unseen.length > 0) await index.refresh(unseen)
     }
-    return { collection, ids, tree: await table[program].read.tree(), library }
+    return { collection, ids, twice, tree: await table[program].read.tree(), library }
   }
 
   // The folder chosen in one program is matched by name in the others, which have their own ids.
@@ -541,6 +542,7 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
       entries: await entriesOf(program, list),
       collection: view.collection,
       idOf: (path) => view.ids.get(nfc(path)),
+      heldTwice: (path) => view.twice.has(nfc(path)),
       tagsOf: index.tagsOf,
       indexComplete: index.complete(view.collection),
       separators: deps.separators(),
@@ -903,6 +905,7 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
             tree,
             collection: [],
             ids: new Map(),
+            twice: new Set(),
             library: store.library(program),
           })
         } catch (error) {

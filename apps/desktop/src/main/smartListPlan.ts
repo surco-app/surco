@@ -17,6 +17,9 @@ export interface PlanInput {
   // Named by its id, a track needs no lookup by path, which on a network drive resolves every
   // file through its folders in the main process.
   idOf?(path: string): string | undefined
+  // Two rows of the collection for one file: the program refuses to guess which one a playlist
+  // takes, so asking would only resolve the file on the drive again on every pass.
+  heldTwice?(path: string): boolean
   tagsOf(path: string): IndexedTags
   indexComplete: boolean
   separators: SmartSeparators
@@ -80,7 +83,7 @@ export function planSmartList(input: PlanInput): SmartPlan {
     const tags = tagsOf(path)
     return tags === 'unknown' ? null : matchesSmartList(list, tags, separators)
   }
-  const matches = (path: string): boolean => verdictOf(path) === true
+  const matches = (path: string): boolean => verdictOf(path) === true && !input.heldTwice?.(path)
   const refOf = (path: string): PlaylistTrackRef => {
     const contentId = input.idOf?.(path)
     return contentId === undefined ? { paths: [path] } : { contentId, paths: [path] }

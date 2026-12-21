@@ -196,17 +196,17 @@ describe('createSmartSync', () => {
     ])
   })
 
-  // Two rows of the collection for one file: which one the playlist takes is the program's
-  // call, as when the track was found by path, never Surco's guess.
-  it('leaves a file the collection holds twice to be found by path', async () => {
+  // Two rows of the collection for one file: every program refuses to guess which one the
+  // playlist takes, so asking only resolved the file on the drive again, on every pass.
+  it('leaves out a file the collection holds twice', async () => {
     const { fakes, sync } = await setup(['rekordbox'])
     fakes.rekordbox.collection = ['/m/house.mp3', '/m/techno.mp3', '/m/house.mp3'.normalize('NFD')]
     await sync.run()
-    expect(fakes.rekordbox.saves).toEqual([
-      expect.objectContaining({
-        tracks: [{ paths: ['/m/house.mp3'] }, { paths: ['/m/house.mp3'.normalize('NFD')] }],
-      }),
-    ])
+    expect(fakes.rekordbox.saves).toEqual([expect.objectContaining({ kind: 'create', tracks: [] })])
+
+    fakes.rekordbox.saves = []
+    await sync.run()
+    expect(fakes.rekordbox.saves).toEqual([])
   })
 
   it('waits for a queued create, so the program open never gets the list twice', async () => {
