@@ -18,27 +18,27 @@ const SWATCH = /^cue-rule-0-color-(\d+)$/
 // must too, or the web would promise a cue Surco leaves out. They open with a full stop, so
 // they hang on the word before them, the square's distance or the colour mode.
 function rowText(row: HTMLElement): string {
-  const words: string[] = []
+  let text = ''
   const walk = (node: Node) => {
     if (node.nodeType === Node.TEXT_NODE) {
-      words.push(node.textContent ?? '')
+      text += node.textContent ?? ''
       return
     }
     if (!(node instanceof HTMLElement) || node.getAttribute('aria-hidden') === 'true') return
     const slot = node.dataset.testid?.match(SWATCH)?.[1]
     if (slot !== undefined) {
-      if (node.textContent) words.push(` ${node.textContent}`)
+      if (node.textContent) text += ` ${node.textContent}`
       if (node.dataset.own) {
         const name = i18n.t('settings.cueFlows.block.color', { n: Number(slot) + 1 })
-        words.splice(0, words.length, words.join('').trimEnd())
-        words.push((node.getAttribute('aria-label') ?? '').slice(name.length))
+        const conditions = (node.getAttribute('aria-label') ?? '').slice(name.length)
+        text = text.trimEnd() + conditions
       }
       return
     }
     node.childNodes.forEach(walk)
   }
   walk(row)
-  return words.join('').replace(/\s+/g, ' ').trim()
+  return text.replace(/\s+/g, ' ').trim()
 }
 
 function rowOf(rule: CueRule): string {
@@ -50,6 +50,8 @@ function rowOf(rule: CueRule): string {
 
 const say = (rule: CueRule, lng: string) => cueRuleSentence(rule, i18n.t, lng)
 
+const LANGUAGES = ['ca', 'de', 'en', 'es', 'fr', 'it', 'ja', 'pt-BR']
+
 const RULES = BUNDLED_FLOWS.flatMap((flow) =>
   flow.rules.map((rule, i) => ({ name: `${flow.id} rule ${i + 1}`, rule })),
 )
@@ -59,7 +61,7 @@ describe('cueRuleSentence', () => {
     expect(RULES.length).toBeGreaterThan(0)
   })
 
-  for (const lng of ['es', 'en']) {
+  for (const lng of LANGUAGES) {
     it(`reads like its row in ${lng}, so the web never says a rule differently from Settings`, async () => {
       await i18n.changeLanguage(lng)
       try {
@@ -94,7 +96,7 @@ describe('cueRuleSentence', () => {
         whenEach: ['all:after:16+in:chorus'],
       },
     ]
-    for (const lng of ['es', 'en']) {
+    for (const lng of LANGUAGES) {
       await i18n.changeLanguage(lng)
       try {
         for (const rule of rules) {
