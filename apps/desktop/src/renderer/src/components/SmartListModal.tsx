@@ -39,6 +39,8 @@ const PREVIEW_WAIT_MS = 300
 
 const MATCHES = ['all', 'any'] as const
 
+const ALL_OPS = (['multi', 'text', 'number', 'key'] as const).flatMap(smartOpsFor)
+
 const FIELD =
   'rounded-md border bg-[var(--color-field)] px-2.5 outline-none focus:border-[var(--color-accent)]'
 const NAME_INPUT = `${FIELD} h-[34px] border-[var(--color-input-border)] text-sm`
@@ -198,16 +200,31 @@ export function SmartListModal({
                     testid={`smart-rule-${i}-field`}
                   />
                 </div>
-                <div className="w-[110px] shrink-0">
-                  <Select
-                    fullWidth
-                    value={rule.op}
-                    options={opOptions}
-                    onChange={(op) => change(id, (r) => withOp(r, op as SmartOp))}
-                    label={tr('sources.smart.op')}
-                    labelClass="text-section"
-                    testid={`smart-rule-${i}-op`}
-                  />
+                {/* Sized by every op of every field class, in this language, so no op is ever
+                    cut and picking another op or field never moves the value beside it. */}
+                <div className="grid shrink-0">
+                  {ALL_OPS.map((op) => (
+                    <span
+                      key={op}
+                      aria-hidden="true"
+                      data-testid={`smart-rule-${i}-op-sizer`}
+                      className="invisible col-start-1 row-start-1 flex h-0 items-center gap-1.5 overflow-hidden whitespace-nowrap border pr-1.5 pl-2 text-section"
+                    >
+                      {tr(`sources.smart.ops.${op}`)}
+                      <span className="size-3.5 shrink-0" />
+                    </span>
+                  ))}
+                  <div className="col-start-1 row-start-1">
+                    <Select
+                      fullWidth
+                      value={rule.op}
+                      options={opOptions}
+                      onChange={(op) => change(id, (r) => withOp(r, op as SmartOp))}
+                      label={tr('sources.smart.op')}
+                      labelClass="text-section"
+                      testid={`smart-rule-${i}-op`}
+                    />
+                  </div>
                 </div>
                 <input
                   data-testid={`smart-rule-${i}-value`}

@@ -196,6 +196,16 @@ describe('SmartListModal', () => {
     })
   })
 
+  // A fixed width cut "does not contain" in German, French and Japanese. The rule menu keeps
+  // room for every op of every field, so no op is cut and switching one never moves the value.
+  it('keeps room in the rule menu for every op, whatever the field', () => {
+    renderModal()
+    const sizers = screen.getAllByTestId('smart-rule-0-op-sizer').map((s) => s.textContent)
+    expect(sizers).toHaveLength(13)
+    expect(sizers).toContain('does not contain')
+    expect(sizers).toContain('greater than')
+  })
+
   it('says Create on a new list', () => {
     renderModal()
     expect(screen.getByTestId('smart-save')).toHaveTextContent('Create')
