@@ -32,6 +32,9 @@ export const smartListsQuery = {
 
 const NONE: ReadonlySet<string> = new Set()
 
+const logRefusal = (what: string) => (error: unknown) =>
+  window.api.logError(`smart list ${what} refused: ${String(error)}`)
+
 // The playlists Surco's lists own in one program, kept out of every picker that adds tracks;
 // undefined until the lists are read, so a picker can wait rather than offer one of them.
 export function useSmartPlaylistIds(program: DjProgram | null): ReadonlySet<string> | undefined {
@@ -105,15 +108,15 @@ export function useSmartTree(
       },
       onRename: (playlistId, name) => {
         const list = byPlaylist.get(playlistId)
-        if (list) void window.api.smartLists.save({ ...draftOf(list), name })
+        if (list) window.api.smartLists.save({ ...draftOf(list), name }).catch(logRefusal('rename'))
       },
       onDuplicate: (playlistId) => {
         const list = byPlaylist.get(playlistId)
-        if (list) void window.api.smartLists.duplicate(list.id)
+        if (list) window.api.smartLists.duplicate(list.id).catch(logRefusal('duplicate'))
       },
       onDelete: (playlistId) => {
         const list = byPlaylist.get(playlistId)
-        if (list) void window.api.smartLists.remove(list.id)
+        if (list) window.api.smartLists.remove(list.id).catch(logRefusal('delete'))
       },
     }
   }, [program, byPlaylist, canCreate, dropCounts])
@@ -133,17 +136,22 @@ export function useSmartTree(
         onPreview: (rules: SmartListRules) => {
           asked.current += 1
           const mine = asked.current
-          void window.api.smartLists.preview(rules).then((next) => {
-            if (asked.current === mine) setCounts(next)
-          })
+          window.api.smartLists
+            .preview(rules)
+            .then((next) => {
+              if (asked.current === mine) setCounts(next)
+            })
+            .catch(logRefusal('count'))
         },
         onIncomplete: dropCounts,
         onSave: (draft) => {
-          void window.api.smartLists.save(
-            'list' in editing
-              ? { ...draftOf(editing.list), ...draft }
-              : { ...draft, placeIn: editing.place },
-          )
+          window.api.smartLists
+            .save(
+              'list' in editing
+                ? { ...draftOf(editing.list), ...draft }
+                : { ...draft, placeIn: editing.place },
+            )
+            .catch(logRefusal('save'))
         },
         onClose: () => {
           dropCounts()

@@ -83,6 +83,29 @@ describe('useSmartTree', () => {
     expect(named({ syncSerato: false })).toBe(false)
   })
 
+  // A refusal from main (a name a program refuses, a list gone) is logged like the app's other
+  // failed calls, never left as an unhandled rejection.
+  it('logs a save, duplicate, delete or count main refused', async () => {
+    const { api, hook } = setUp()
+    const refused = async () => {
+      throw new Error('refused')
+    }
+    const logError = vi.fn()
+    api.logError = logError
+    api.smartLists.save = vi.fn(refused)
+    api.smartLists.duplicate = vi.fn(refused)
+    api.smartLists.remove = vi.fn(refused)
+    api.smartLists.preview = vi.fn(refused)
+    await waitFor(() => expect(hook.result.current.smart?.idsHere.has('p9')).toBe(true))
+    act(() => hook.result.current.smart?.onRename('p9', 'Bases 140'))
+    act(() => hook.result.current.smart?.onDuplicate('p9'))
+    act(() => hook.result.current.smart?.onDelete('p9'))
+    act(() => hook.result.current.smart?.onEdit('p9'))
+    act(() => hook.result.current.modal?.onPreview(RULES))
+    act(() => hook.result.current.modal?.onSave({ name: 'Bases', ...RULES }))
+    await waitFor(() => expect(logError).toHaveBeenCalledTimes(5))
+  })
+
   it('creates a list in the folder it was asked from', () => {
     const { api, hook } = setUp()
     act(() => hook.result.current.smart?.onCreate('f2'))
