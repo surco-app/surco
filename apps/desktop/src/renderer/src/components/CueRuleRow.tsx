@@ -4,10 +4,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   type CueRule,
+  colorAt,
   FLOW_ORIGINS,
   FLOW_PLACES,
   FLOW_SECTIONS,
-  type FlowColor,
   type FlowCondition,
   type FlowDirection,
   type FlowRepeat,
@@ -99,11 +99,6 @@ export function clipBox(el: HTMLElement): {
     bottom: window.innerHeight,
     scroller: null,
   }
-}
-
-function colorAt(color: FlowColor, slot: number): number {
-  if ('fixed' in color) return color.fixed
-  return color.each[slot] ?? color.each[color.each.length - 1] ?? 1
 }
 
 export interface RuleReorder {

@@ -444,6 +444,11 @@ export function fitWhenEach(rule: CueRule, words: string[] = rule.whenEach ?? []
   return each.length === 0 ? rest : { ...rest, whenEach: each }
 }
 
+export function colorAt(color: FlowColor, slot: number): number {
+  if ('fixed' in color) return color.fixed
+  return color.each[slot] ?? color.each[color.each.length - 1] ?? 1
+}
+
 export function slotCount(rule: Pick<CueRule, 'repeat' | 'color'>): number {
   if ('fixed' in rule.color) return 1
   return rule.repeat === 'edge' ? 3 : Math.min(rule.repeat, MAX_RULE_REPEAT, 8)
