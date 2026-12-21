@@ -2140,6 +2140,7 @@ function Editing({
     asked: SaveCuesRequest[],
     draft: CueDraft,
     answered = true,
+    waiting: ReadonlySet<string> = new Set(),
   ): Promise<boolean> => {
     await handingOver
     onSaveTried()
@@ -2177,7 +2178,10 @@ function Editing({
       const saved = contentId === cue.contentId ? draft : kept.get(contentId)
       return saved ? [{ contentId, draft: saved }] : []
     })
-    void recordCueEdits(queryClient, written)
+    void recordCueEdits(
+      queryClient,
+      written.filter(({ contentId }) => !waiting.has(contentId)),
+    )
     void forgetCoveredRefusals(queryClient, written)
     forgetDrafts(reqs.map((r) => r.contentId))
     // The editor opens again on what was saved, with no undo left to take Auto mark's press
@@ -2793,6 +2797,14 @@ function Editing({
     }
     if (savingAllNow()) return
     const draft = finishGridJump()
+    // A track of the lot that still holds suggestions nobody answered is half done: learning
+    // from it would teach a «no» where the DJ said nothing. Told now, as a wait could answer
+    // them meanwhile. Not the open track: the DJ is looking at it, and its save is his answer.
+    const waiting = new Set(
+      [...unsavedCueTracks()].filter(
+        (id) => id !== cue.contentId && autoMarkOf(id)?.kind === 'proposed',
+      ),
+    )
     // A session reset meanwhile, for another collection, gets none of this Save all's refused
     // drafts nor its end, which would free a Save all of the new session.
     const session = cueSessionGeneration()
@@ -2810,6 +2822,8 @@ function Editing({
       await send(
         [...mine, ...(await twinRequests(keptDrafts().filter((d) => savesInAll(d.contentId))))],
         draft,
+        true,
+        waiting,
       )
       // The program refuses some saves with a notice and no error, as it does the DJ's own save
       // of one track, so each track of the lot counts only once it reads as saved. Not one on

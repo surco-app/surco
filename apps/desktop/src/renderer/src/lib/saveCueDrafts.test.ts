@@ -208,6 +208,23 @@ describe('saving every pending draft on quit, with no editor open', () => {
     expect(recordCueEdits.mock.calls[0][1]).toEqual([])
   })
 
+  // Before the save, the drafts gone stale are read from the program: suggestions forgotten
+  // while that read ran were as much waiting when the DJ chose to save.
+  it('decides it before reading which drafts went stale', async () => {
+    const { client, api } = setup()
+    keep('103', '/m/a.wav')
+    keepAutoMark('103', {
+      kind: 'proposed',
+      proposals: [{ ms: 64000, sure: false, quietBars: 1 }],
+    })
+    vi.mocked(api.cues.liveCues).mockImplementation(async (ids) => {
+      forgetAutoMark('103')
+      return Object.fromEntries(ids.map((id) => [id, { cues: [], fingerprint: 'f0' }]))
+    })
+    await saveAllCueDrafts(client, SETTINGS)
+    expect(recordCueEdits.mock.calls[0][1]).toEqual([])
+  })
+
   // A draft kept from before the track was told apart sits on a grid and phrases of another
   // audio: quitting keeps it unsaved rather than write it into that analysis.
   it('leaves unsaved the draft of a track whose program analysed another audio', async () => {

@@ -30,6 +30,8 @@ import { claimCueSave } from '../lib/cueSaveEcho'
 import {
   draftsToSave,
   focusCue,
+  forgetAutoMark,
+  keepAutoMark,
   keepDraft,
   keepGridAdjust,
   keepSavingAll,
@@ -39,6 +41,7 @@ import {
   undoGridAdjusts,
   unsavedCueTracks,
 } from '../lib/cueSession'
+import { recordCueEdits } from '../lib/cueTasteEdits'
 import { flowTimeline } from '../lib/flowTimeline'
 import { cueLetter } from '../lib/rowCues'
 import { SettingsProvider } from '../lib/settingsContext'
@@ -47,6 +50,11 @@ import { type ApiOverrides, installApi } from '../test/api'
 import { savedRead } from '../test/savedRead'
 import { hoverTooltip } from '../test/tooltip'
 import { CuesSection } from './CuesSection'
+
+vi.mock('../lib/cueTasteEdits', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../lib/cueTasteEdits')>()
+  return { ...real, recordCueEdits: vi.fn(real.recordCueEdits) }
+})
 
 afterEach(cleanup)
 afterEach(() => {
@@ -711,6 +719,61 @@ describe('CuesSection', () => {
     await waitFor(() => expect(reads()).toHaveLength(2))
     release.get(reads()[1])?.()
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
+  })
+
+  // A track the batch half answered still holds suggestions nobody looked at: Save all writes
+  // it, but learning from it would teach a «no» where the DJ said nothing.
+  it('teaches Auto nothing from a track of Save all whose suggestions wait for an answer', async () => {
+    keepUnopened(['104', '105'], 0)
+    keepAutoMark('104', {
+      kind: 'proposed',
+      proposals: [{ ms: bar(96), sure: false, quietBars: 1 }],
+    })
+    const onSaved = vi.fn()
+    setup(READ, null, undefined, liveCuesOfRead(), { onSaved })
+    await ready()
+    vi.mocked(recordCueEdits).mockClear()
+    saveAll()
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
+    const learned = vi
+      .mocked(recordCueEdits)
+      .mock.calls.flatMap(([, saved]) => saved.map((s) => s.contentId))
+    expect(learned.sort()).toEqual(['103', '105'])
+  })
+
+  // What was left unanswered is told by when the DJ pressed Save all: suggestions forgotten while
+  // it read the tracks were still waiting when he chose to save.
+  it('decides what waited by the moment Save all was pressed', async () => {
+    keepUnopened(['104'], 0)
+    keepAutoMark('104', {
+      kind: 'proposed',
+      proposals: [{ ms: bar(96), sure: false, quietBars: 1 }],
+    })
+    const onSaved = vi.fn()
+    setup(
+      READ,
+      null,
+      undefined,
+      {
+        cues: {
+          liveCues: vi.fn<Api['cues']['liveCues']>(async (ids) => {
+            forgetAutoMark('104')
+            return Object.fromEntries(
+              ids.map((id) => [id, { cues: READ.cues, fingerprint: READ.fingerprint }]),
+            )
+          }),
+        },
+      },
+      { onSaved },
+    )
+    await ready()
+    vi.mocked(recordCueEdits).mockClear()
+    saveAll()
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
+    const learned = vi
+      .mocked(recordCueEdits)
+      .mock.calls.flatMap(([, saved]) => saved.map((s) => s.contentId))
+    expect(learned).toEqual(['103'])
   })
 
   it('still hands over the others when one grid cannot be read, so one bad read does not cost the lot its counts', async () => {

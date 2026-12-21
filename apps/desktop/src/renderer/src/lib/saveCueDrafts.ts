@@ -69,16 +69,16 @@ export async function saveCueDrafts(
   savable: (contentId: string) => boolean,
   opts: { answered?: boolean | ((contentId: string) => boolean); restores?: boolean } = {},
 ): Promise<CueDraftsSaved | null> {
+  // A track that still holds suggestions nobody answered is half done: learning from it would
+  // teach a «no» where the DJ said nothing. Told now, as a wait could answer them meanwhile.
+  const waiting = new Set(
+    [...unsavedCueTracks()].filter((id) => autoMarkOf(id)?.kind === 'proposed'),
+  )
   await forgetStaleDrafts(client)
   const mine = draftsToSave().filter((r) => pick(r.contentId))
   if (mine.length === 0) return null
   // What `mine` was built from, taken before any wait: a draft edited later was not written.
   const sent = new Map(keptDrafts().map((d) => [d.contentId, d.draft]))
-  // A track that still holds suggestions nobody answered is half done: learning from it would
-  // teach a «no» where the DJ said nothing. Told now, as a wait could answer them meanwhile.
-  const waiting = new Set(
-    mine.map((r) => r.contentId).filter((id) => autoMarkOf(id)?.kind === 'proposed'),
-  )
   const locked = mine.find((r) => !savable(r.contentId))
   if (locked) return { ok: false, program: programOf(locked.contentId) }
   const mineIds = new Set(mine.map((r) => r.contentId))
