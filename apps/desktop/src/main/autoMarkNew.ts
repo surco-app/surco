@@ -10,6 +10,7 @@ import { CUE_SLOTS } from '../shared/cueSlots'
 import { hasDjCues } from '../shared/djCues'
 import type { DjProgram } from '../shared/djProgram'
 import type { GridReviews } from '../shared/gridReview'
+import { type ProposalRefusal, refusedMsOf } from '../shared/proposalRefusals'
 import type { Settings, TrackCues } from '../shared/types'
 import type { AutoMarkPending, PendingMark } from './autoMarkPending'
 import type { CueSource } from './cueSource'
@@ -35,6 +36,7 @@ export interface AutoMarkDeps {
     applyQuietly: () => void
   }
   taste: () => DropTaste | null
+  refused: () => ProposalRefusal[]
   unsaved: () => ReadonlySet<string>
   // What the DJ reviewed, among it the audio of tracks a few frames off their file.
   reviews: () => GridReviews
@@ -127,6 +129,7 @@ async function markOne(
     quantize: reading.quantize ?? quantizeOf(read, settings.cueQuantize),
     lettersByTime: settings.cueLettersByTime,
     slots: CUE_SLOTS[program],
+    refused: refusedMsOf(deps.refused(), contentId, read.durationMs),
   })
   if (!wanted) {
     pending.remove(mark.path, program)

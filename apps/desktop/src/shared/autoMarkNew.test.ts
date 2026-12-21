@@ -39,6 +39,21 @@ describe('autoMarkNew', () => {
     expect(autoMarkNew(marking())).toBeNull()
   })
 
+  // A ✕ given in the editor before the track was marked is the DJ's answer for that break.
+  it('leaves out what the DJ removed with its ✕, and marks nothing when that was all', () => {
+    dropProposals.mockReturnValue([
+      { ms: bar(64), sure: true, quietBars: 8 },
+      { ms: bar(128), sure: true, quietBars: 8 },
+    ])
+    const calls = (refused: number[]) =>
+      autoMarkNew(marking({ refused }))
+        ?.filter((c) => c.kind === 0)
+        .map((c) => c.ms) ?? null
+    expect(calls([bar(64) + 500])).not.toContain(bar(64))
+    expect(calls([bar(64) + 500])).toContain(bar(128))
+    expect(calls([bar(64), bar(128)])).toBeNull()
+  })
+
   it('keeps the DJ’s loops locked, so marking a new track never moves what they set', () => {
     const loop = { id: 'l', ms: 4000, kind: 1, color: null, loop: true }
     const result = autoMarkNew(marking({ read: { ...marking().read, cues: [loop] } }))

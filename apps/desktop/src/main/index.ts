@@ -856,6 +856,7 @@ const autoMarker = createAutoMarker({
     }
   },
   taste: () => cueTaste.profile()?.taste ?? null,
+  refused: () => cueRefusals.refusals(),
   unsaved: () => unsavedCueTracks,
   reviews: () => gridReviewStore.list(),
   provisional: { add: (entry) => provisionalCues.add(entry) },

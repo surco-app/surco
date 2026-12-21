@@ -5,6 +5,7 @@ import { startDraft, wantedOfDraft } from './cueDraft'
 import type { CueFlow, FlowPhrase } from './cueFlows'
 import type { CueQuantize } from './cueQuantize'
 import type { CueSlots, StrongPart, WantedCue } from './cueRules'
+import { withoutRefused } from './proposalRefusals'
 import type { TrackCueRow } from './types'
 
 export interface NewTrackRead {
@@ -25,6 +26,8 @@ export interface NewTrackMarking {
   quantize: CueQuantize
   lettersByTime: boolean
   slots: CueSlots
+  // Where the DJ removed a suggestion with its ✕ on this track, on the program's grid.
+  refused?: readonly number[]
 }
 
 // Same steps as accepting every proposal of Auto mark on a track, so a new track gets what
@@ -32,7 +35,11 @@ export interface NewTrackMarking {
 export function autoMarkNew(m: NewTrackMarking): WantedCue[] | null {
   const { read } = m
   const grid = withCutFirstBeat(read.grid)
-  const found = dropsOnGrid(m.input, grid, m.taste, read.soundFromMs)
+  const found = withoutRefused(
+    dropsOnGrid(m.input, grid, m.taste, read.soundFromMs),
+    m.refused ?? [],
+    grid,
+  )
   if (found.length === 0) return null
   const baseline = read.cues.map(({ id, ms, kind, color }) => ({ id, ms, kind, color }))
   const kept = startDraft(
