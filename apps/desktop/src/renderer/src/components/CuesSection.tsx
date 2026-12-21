@@ -153,6 +153,7 @@ import {
   forgetAutoMark,
   forgetDraft,
   forgetDrafts,
+  type GridBefore,
   type GridReplaced,
   keepAutoGridPressed,
   keepAutoMark,
@@ -223,6 +224,7 @@ import { handOverSavedCues, type SavedCues } from '../lib/phraseCountBatch'
 import { isMacOS } from '../lib/platform'
 import { cueRefusalsQuery, forgetCoveredRefusals, refuseProposal } from '../lib/proposalRefusals'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
+import { dispatchRun, proposalToJudge, useReviewRun } from '../lib/reviewRun'
 import { cueLetter } from '../lib/rowCues'
 import { readsOtherAudio, surcoLeavesAlone } from '../lib/saveCueDrafts'
 import { saveTaken } from '../lib/saveTaken'
@@ -442,6 +444,8 @@ const SAVED_FEEDBACK_MS = 2000
 // A DJ stepping through tracks in full screen passes most of them in a moment; in a program
 // that reads audio, proposing on its own at once would queue a decode for every track passed.
 const AUTO_MARK_SETTLE_MS = 400
+const REVIEW_ACTION =
+  'press h-8 rounded-md px-3 text-sm text-[var(--color-accent)] outline-none hover:bg-[var(--color-hover)] disabled:opacity-40'
 // The full-screen slot over the overview holds its height whatever bar shows in it, so a bar
 // arriving or leaving never moves the waves; its bars share one line no taller than this.
 const NOTICES_HEIGHT = '36px'
@@ -949,6 +953,11 @@ function Editing({
       (keptDraftOn(cue.contentId, read, queued) !== undefined && keptOnSurcoGrid(cue.contentId)),
   )
   const rekordboxGrid = programOf(cue.contentId) === 'rekordbox'
+  const reviewRun = useReviewRun()
+  const runAt = reviewRun?.queue[reviewRun.at]
+  const reviewing = maximized && runAt?.contentId === cue.contentId ? runAt : null
+  const reviewKey = reviewing && reviewRun ? `${reviewRun.id}|${reviewing.contentId}` : null
+  const reviewDecided = reviewing ? reviewRun?.decided[reviewing.contentId] : undefined
   const replacedShift = replaced ? shiftShownIn(replaced, programOf(cue.contentId)) : null
   const gate = gridGate({
     contentId: cue.contentId,
@@ -1420,6 +1429,7 @@ function Editing({
   useEffect(() => {
     if (
       !maximized ||
+      reviewing !== null ||
       profileRead === undefined ||
       !autoMarkEnabled ||
       autoRan.current.has(cue.contentId)
@@ -2580,15 +2590,28 @@ function Editing({
     setAutoSaid({ contentId: fittedOn, grid: next, result: verdict, before })
     setPressesAnswered((n) => n + 1)
     if (!alone || verdict.beforeMs === null) return
+    const saved = await saveFitted(next, verdict, latest.current)
+    if (saved) keepAutoSavedGrid({ ...saved, review: adjustedBefore ?? undefined })
+  }
+  // The save of a fit judged adjusted, laid on screen by the caller: the grid and cues it
+  // replaced come back for undo once the program took it, and null when it did not.
+  const saveFitted = async (
+    next: EditableGrid,
+    verdict: GridAdjustResult & { kind: 'adjusted' },
+    shown: CueDraft,
+  ): Promise<GridBefore | null> => {
+    const was = state.grid
+    const fittedOn = cue.contentId
+    const adjustedBefore = gridReview && isAdjusted(gridReview) ? gridReview : null
     // Only the draft that was judged is saved unasked, cues and all.
-    const shown = latest.current
     if (
+      !was ||
       !sameGrid(shown.grid, next) ||
       JSON.stringify(wantedOfDraft(shown.cues)) !==
         JSON.stringify(wantedOfDraft(verdict.draft.cues)) ||
       savingRef.current
     )
-      return
+      return null
     const left = { grid: next, cues: shown.cues.map(({ ms, kind }) => ({ ms, kind })) }
     savingRef.current = true
     setSaving(true)
@@ -2619,17 +2642,17 @@ function Editing({
     savingRef.current = false
     setSaving(false)
     if (saved && !taken) keepRefused(fittedOn, shown)
-    if (taken)
-      keepAutoSavedGrid({
-        contentId: fittedOn,
-        path: cue.path,
-        label: cue.label,
-        flowId: state.flowId,
-        grid: was,
-        cues: state.cues.map(({ ms, kind, color }) => ({ ms, kind, color })),
-        left,
-        review: adjustedBefore ?? undefined,
-      })
+    return taken
+      ? {
+          contentId: fittedOn,
+          path: cue.path,
+          label: cue.label,
+          flowId: state.flowId,
+          grid: was,
+          cues: state.cues.map(({ ms, kind, color }) => ({ ms, kind, color })),
+          left,
+        }
+      : null
   }
   const squareAt = (grid: EditableGrid, fit: GridFit, atMs: number) =>
     editorFitOf(grid, fit, atMs, programBeats, rekordboxGrid, programGrid)
@@ -2667,6 +2690,115 @@ function Editing({
       queryClient.setQueryData(gridFitQuery(fittedOn).queryKey, heard)
     if (shownTrack.current !== fittedOn || latest.current.grid !== was) return
     void autoFit(heard?.engineData === undefined ? next : squareAt(was, heard, atMs))
+  }
+  // A track of a quick review arrives with what Cuadrar would lay already judged by Cuadrar's own
+  // judgement, and drawn without touching the draft: leaving it undecided leaves nothing
+  // unsaved. Judged once per run and track, the verdict holds while the grid it was judged on is
+  // the one on screen.
+  const [reviewJudged, setReviewJudged] = useState<{
+    key: string
+    was: EditableGrid | null
+    proposal: { grid: EditableGrid; verdict: GridAdjustResult & { kind: 'adjusted' } } | null
+  } | null>(null)
+  const reviewAsked = useRef<string | null>(null)
+  const reviewAsk = reviewing
+    ? proposalToJudge(reviewing, {
+        gridFingerprint: read.gridFingerprint,
+        onProgramGrid: unchanged && sameGrid(state.grid, programGrid),
+      })
+    : null
+  // As a press of Cuadrar at 0:00 lays it, hearing the track again first where the engine asks.
+  const reviewFitOf = async (was: EditableGrid, fit: GridFit) => {
+    if (
+      !fit.stale &&
+      gridEngine.lays &&
+      engineSays(() =>
+        gridEngine.wantsMeasure(gridLayingOf(was, fit, 0, programBeats, rekordboxGrid)),
+      )
+    ) {
+      const heard = await window.api.cues.gridFit(cue.contentId, 'engine').catch(() => null)
+      if (heard?.engineData !== undefined) {
+        queryClient.setQueryData(gridFitQuery(cue.contentId).queryKey, heard)
+        return { grid: squareAt(was, heard, 0), heardBpm: fit.bpm }
+      }
+    }
+    return { grid: squareAt(was, fit, 0), heardBpm: fit.bpm }
+  }
+  useEffect(() => {
+    if (
+      !reviewKey ||
+      reviewAsk === null ||
+      reviewDecided !== undefined ||
+      reviewAsked.current === reviewKey
+    )
+      return
+    const was = state.grid
+    const blocked = !was || gridOff !== null || (reviewAsk === 'compute' && noKicks)
+    if (!blocked && reviewAsk === 'compute' && !gridFit) return
+    reviewAsked.current = reviewKey
+    if (blocked || !was) {
+      setReviewJudged({ key: reviewKey, was, proposal: null })
+      return
+    }
+    void (async () => {
+      const proposed =
+        reviewAsk === 'compute' && gridFit ? await reviewFitOf(was, gridFit) : reviewAsk
+      if (proposed === 'compute') return
+      const verdict = await judgeOnScreen(was, proposed.grid, proposed.heardBpm)
+      setReviewJudged({
+        key: reviewKey,
+        was,
+        proposal: verdict?.kind === 'adjusted' ? { grid: proposed.grid, verdict } : null,
+      })
+    })()
+  })
+  const reviewMeasuring =
+    reviewKey !== null &&
+    reviewAsk !== null &&
+    reviewDecided === undefined &&
+    reviewJudged?.key !== reviewKey
+  const reviewProposal =
+    reviewJudged !== null &&
+    reviewJudged.key === reviewKey &&
+    reviewDecided === undefined &&
+    sameGrid(reviewJudged.was, state.grid)
+      ? reviewJudged.proposal
+      : null
+  const reviewAcceptable = reviewProposal !== null && aloneNow.current() && !saving
+  const proposedGrid = reviewProposal ? gridBeats(reviewProposal.grid, read.durationMs) : null
+  const proposedCues = reviewProposal?.verdict.draft.cues.map((c) => ({
+    ...c,
+    pending: pending(c),
+    locked: state.locked.includes(c.key),
+  }))
+  const acceptReviewed = async () => {
+    if (!reviewAcceptable || !reviewProposal || !reviewing || !state.grid) return
+    const { grid: next, verdict } = reviewProposal
+    const contentId = reviewing.contentId
+    const before = {
+      grid: state.grid,
+      beats: grid,
+      moveMs: gridMoveMs(state.grid, next, read.durationMs),
+    }
+    finishGridJump()
+    flushSync(() => fitGridTo(next))
+    setAutoSaid({ contentId, grid: next, result: verdict, before })
+    const saved = await saveFitted(next, verdict, latest.current)
+    // From here and not from the editor's state: a save through the program's queue mounts the
+    // editor anew before it answers.
+    if (saved)
+      dispatchRun({ type: 'decided', step: { contentId, kind: 'accepted', before: saved } })
+  }
+  const leaveReviewed = async () => {
+    if (!reviewing || reviewDecided !== undefined) return
+    const { contentId, entry } = reviewing
+    try {
+      await reviewGrid(queryClient, entry, read.gridFingerprint)
+    } catch (error) {
+      window.api.logError(String(error))
+      return
+    }
+    dispatchRun({ type: 'decided', step: { contentId, kind: 'left' } })
   }
   // A save leaves the draft no step to go back: the editor opens again on what the program
   // holds. Undo right after Auto saved puts the grid and cues back as they were and saves them.
@@ -2801,7 +2933,10 @@ function Editing({
             },
           }
         : null
-  const gridNotice = shiftNotice || (reviewNotice && <GridReviewNotice {...reviewNotice} />)
+  // Under a quick review, Leave is the track's Reviewed.
+  const gridNotice = reviewing
+    ? null
+    : shiftNotice || (reviewNotice && <GridReviewNotice {...reviewNotice} />)
   const copy = copyOf(cue.contentId)
   const savesInAll = (contentId: string) =>
     savable(contentId) &&
@@ -3331,10 +3466,13 @@ function Editing({
       folded
       lit={litForAuto}
       busy={fitBusy}
-      disabled={gridOff !== null || !state.grid || !gridFit}
+      disabled={
+        gridOff !== null || !state.grid || !gridFit || (reviewing !== null && !reviewAcceptable)
+      }
       label={gridOff ?? foldedView.sentence}
       answered={pressesAnswered}
       onPress={() => {
+        if (reviewing) return void acceptReviewed()
         const atMs = head.get()
         if (state.grid && gridFit) void pressCuadrar(squareAt(state.grid, gridFit, atMs), atMs)
       }}
@@ -3373,11 +3511,11 @@ function Editing({
             program={programOf(cue.contentId)}
             offGrid={offGridKeys}
             wave={read.wave}
-            grid={grid}
+            grid={proposedGrid ?? grid}
             foreignGrid={otherAudio}
             quantize={quantize}
             durationMs={read.durationMs}
-            cues={waveCues}
+            cues={proposedCues ?? waveCues}
             selected={state.selected}
             trimmed={state.trimmed}
             proposals={proposals}
@@ -3403,15 +3541,19 @@ function Editing({
   // back with the slot. Accept lays its fits without it, and nothing is drawn for them.
   const fitReplaced = said !== null && !otherAudio ? autoSaid?.before : undefined
   const gridBefore =
-    fitReplaced && state.grid && !sameGrid(fitReplaced.grid, state.grid) ? fitReplaced : undefined
+    reviewProposal && state.grid
+      ? { beats: grid, moveMs: gridMoveMs(state.grid, reviewProposal.grid, read.durationMs) }
+      : fitReplaced && state.grid && !sameGrid(fitReplaced.grid, state.grid)
+        ? fitReplaced
+        : undefined
   // Slid by the playhead outside React, as the decks' waves are: drawn again on every frame of
   // playing, the maximized editor spent five times the decks' script time.
   const detail = (
     <CueWaveDetail
       offGrid={offGridKeys}
       source={source}
-      grid={otherAudio ? [] : grid}
-      cues={waveCues}
+      grid={otherAudio ? [] : (proposedGrid ?? grid)}
+      cues={proposedCues ?? waveCues}
       selected={state.selected}
       head={head}
       exactWhenPaused
@@ -3789,6 +3931,29 @@ function Editing({
             </div>
           </div>
           {detail}
+          {reviewing && (
+            <div data-testid="review-run-actions" className="flex shrink-0 justify-center gap-3">
+              <button
+                type="button"
+                data-testid="review-run-leave"
+                disabled={reviewDecided !== undefined}
+                onClick={() => void leaveReviewed()}
+                className={REVIEW_ACTION}
+              >
+                {tr('editor.cues.replaced.reviewed')}
+              </button>
+              <button
+                type="button"
+                data-testid="review-run-accept"
+                disabled={!reviewAcceptable}
+                aria-busy={reviewMeasuring || saving}
+                onClick={() => void acceptReviewed()}
+                className={REVIEW_ACTION}
+              >
+                {tr('editor.cues.auto.acceptOne')}
+              </button>
+            </div>
+          )}
         </>
       ) : (
         <>
@@ -4201,7 +4366,10 @@ function Editing({
                               playheadMs={playheadMs}
                               livePlayheadMs={head.get}
                               onChange={setGrid}
-                              onFit={(next) => void pressCuadrar(next, head.get())}
+                              fitOff={reviewing !== null && !reviewAcceptable}
+                              onFit={(next) =>
+                                void (reviewing ? acceptReviewed() : pressCuadrar(next, head.get()))
+                              }
                               onDone={focusEditor}
                               zones={rekordboxGrid}
                               kicks={programBeats}
