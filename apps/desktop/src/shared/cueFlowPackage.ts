@@ -79,7 +79,11 @@ export function addImportedFlow(
   if (same) return { flows, id: same.id }
   const taken = new Set(flows.map(nameOf))
   const shown = incoming.name || nameOf({ ...incoming, id: newId })
-  let name = shown
-  for (let n = 2; taken.has(name); n++) name = `${shown} ${n}`
+  let name = incoming.name
+  if (taken.has(shown)) {
+    let n = 2
+    while (taken.has(`${shown} ${n}`)) n++
+    name = `${shown} ${n}`
+  }
   return { flows: [...flows, { ...incoming, id: newId, name }], id: newId }
 }

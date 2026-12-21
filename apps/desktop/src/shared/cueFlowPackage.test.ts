@@ -146,12 +146,13 @@ describe('addImportedFlow', () => {
   })
 
   // An unnamed flow shows the same placeholder as any other unnamed one, so a second unnamed
-  // import would be indistinguishable in the list unless it is numbered too.
-  it('numbers a second unnamed import by the name it is shown with', () => {
+  // import would be indistinguishable in the list unless it is numbered too. The first stays
+  // unnamed, so its placeholder follows the language instead of freezing in today's.
+  it('keeps a first unnamed import unnamed and numbers a second by the name it is shown with', () => {
     const shown = (f: CueFlow) => f.name || 'Sin nombre'
     const first = addImportedFlow([], incoming(''), 'one', shown)
     const second = addImportedFlow(first.flows, incoming('', true), 'two', shown)
-    expect(second.flows.map(shown)).toEqual(['Sin nombre', 'Sin nombre 2'])
+    expect(second.flows.map((f) => f.name)).toEqual(['', 'Sin nombre 2'])
   })
 
   it('reuses the flow that already has the same rules instead of duplicating it', () => {
