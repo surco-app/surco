@@ -23,6 +23,7 @@ import { type TwinSettings, twinPlansOf } from './cueTwins'
 import { forgetGridReviews } from './forgetGridReviews'
 import type { CollectionSettings } from './gridCollection'
 import { markHandGrids } from './handGrid'
+import { forgetCoveredRefusals } from './proposalRefusals'
 import { saveTaken } from './saveTaken'
 import { answerRelocated, heldOnShiftedAudio, type ShiftedRead } from './shiftedAudioHeld'
 
@@ -119,12 +120,11 @@ export async function saveCueDrafts(
   if (!saved) return programs.length === 1 ? { ok: false, program: programs[0] } : { ok: false }
   // Read again, a track main turned away shows the notice that says why it was not written.
   for (const id of skipped) void client.invalidateQueries({ queryKey: trackCuesQuery(id).queryKey })
-  void recordCueEdits(
-    client,
-    [...sent]
-      .filter(([contentId]) => mineIds.has(contentId) && !skipped.has(contentId))
-      .map(([contentId, draft]) => ({ contentId, draft })),
-  )
+  const written = [...sent]
+    .filter(([contentId]) => mineIds.has(contentId) && !skipped.has(contentId))
+    .map(([contentId, draft]) => ({ contentId, draft }))
+  void recordCueEdits(client, written)
+  void forgetCoveredRefusals(client, written)
   // A track edited again while the save ran, or a twin the DJ started editing meanwhile,
   // keeps its draft and stays unanswered: its pending cues are not what was written. One
   // whose draft was discarded meanwhile has no other cues than the written ones.

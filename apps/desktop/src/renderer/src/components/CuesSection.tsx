@@ -220,7 +220,7 @@ import { ignoreDisabledClick, menuItems, menuStep } from '../lib/menuStep'
 import { formatFixed } from '../lib/numberFormat'
 import { handOverSavedCues, type SavedCues } from '../lib/phraseCountBatch'
 import { isMacOS } from '../lib/platform'
-import { cueRefusalsQuery, refuseProposal } from '../lib/proposalRefusals'
+import { cueRefusalsQuery, forgetCoveredRefusals, refuseProposal } from '../lib/proposalRefusals'
 import { LIBRARY_NAME } from '../lib/reviewLibraries'
 import { cueLetter } from '../lib/rowCues'
 import { readsOtherAudio, surcoLeavesAlone } from '../lib/saveCueDrafts'
@@ -2173,13 +2173,12 @@ function Editing({
     const reqs = asked.filter((r) => !refused.has(r.contentId))
     setOverwrite(new Set())
     const kept = new Map(keptDrafts().map((d) => [d.contentId, d.draft]))
-    void recordCueEdits(
-      queryClient,
-      reqs.flatMap(({ contentId }) => {
-        const saved = contentId === cue.contentId ? draft : kept.get(contentId)
-        return saved ? [{ contentId, draft: saved }] : []
-      }),
-    )
+    const written = reqs.flatMap(({ contentId }) => {
+      const saved = contentId === cue.contentId ? draft : kept.get(contentId)
+      return saved ? [{ contentId, draft: saved }] : []
+    })
+    void recordCueEdits(queryClient, written)
+    void forgetCoveredRefusals(queryClient, written)
     forgetDrafts(reqs.map((r) => r.contentId))
     // The editor opens again on what was saved, with no undo left to take Auto mark's press
     // back, so what that press said stays for as long as the grid saved is the one it squared.

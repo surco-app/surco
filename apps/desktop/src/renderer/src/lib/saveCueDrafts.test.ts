@@ -28,6 +28,11 @@ import { quitSaveSettled, saveAllCueDrafts, saveCueDrafts } from './saveCueDraft
 
 const recordCueEdits = vi.hoisted(() => vi.fn())
 vi.mock('./cueTasteEdits', () => ({ recordCueEdits }))
+const forgetCoveredRefusals = vi.hoisted(() => vi.fn())
+vi.mock('./proposalRefusals', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./proposalRefusals')>()),
+  forgetCoveredRefusals,
+}))
 
 const GRID = Array.from({ length: 800 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 }))
 const READ: TrackCues = {
@@ -77,6 +82,7 @@ const keep = (contentId: string, path: string, draft = handPlaced()) =>
 afterEach(() => {
   resetCueSession()
   recordCueEdits.mockReset()
+  forgetCoveredRefusals.mockReset()
 })
 
 function setup({
@@ -151,6 +157,17 @@ describe('saving every pending draft on quit, with no editor open', () => {
     expect(savedIds(save)).toEqual(['103', 'engine:7'])
     expect([...unsavedCueTracks()]).toEqual([])
     expect(recordCueEdits).toHaveBeenCalledOnce()
+  })
+
+  // A drop saved from the list or on quit answers a ✕ there as one saved in the editor does.
+  it('lets every track it wrote forget the suggestions removed where a drop now sits', async () => {
+    const { client } = setup()
+    keep('103', '/m/a.wav')
+    keep('engine:7', '/m/b.wav')
+    await saveAllCueDrafts(client, SETTINGS)
+    expect(
+      forgetCoveredRefusals.mock.calls[0][1].map((e: { contentId: string }) => e.contentId),
+    ).toEqual(['103', 'engine:7'])
   })
 
   // A draft kept from before the track was told apart sits on a grid and phrases of another

@@ -37,6 +37,11 @@ import {
 
 const recordCueEdits = vi.hoisted(() => vi.fn())
 vi.mock('../lib/cueTasteEdits', () => ({ recordCueEdits }))
+const forgetCoveredRefusals = vi.hoisted(() => vi.fn(async () => {}))
+vi.mock('../lib/proposalRefusals', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/proposalRefusals')>()),
+  forgetCoveredRefusals,
+}))
 
 const dropProposals = vi.hoisted(() =>
   vi.fn<(input: DropInput, taste: DropTaste | null) => DropProposal[]>(),
@@ -1595,6 +1600,27 @@ describe('accepting Auto marcar', () => {
         (c: { ms: number; kind: number }) => c.kind === 0 && c.ms === bar(64),
       ),
     ).toBe(true)
+  })
+
+  // The drop saved where the DJ once removed a suggestion is their answer now, so the ✕ there
+  // is let go of with the same tracks the save teaches from.
+  it('lets the saved track forget the suggestions removed where a drop now sits', async () => {
+    forgetCoveredRefusals.mockClear()
+    suggested()
+    const { saveRekordboxCues } = setup()
+    await ready()
+    await reviewing()
+    seekStrip(bar(64))
+    fireEvent.click(screen.getByTestId(`cue-proposal-accept-${bar(64)}`))
+    fireEvent.click(screen.getByTestId('cues-save'))
+    await waitFor(() => expect(saveRekordboxCues).toHaveBeenCalled())
+    await waitFor(() => expect(forgetCoveredRefusals).toHaveBeenCalledTimes(1))
+    const [, saved] = forgetCoveredRefusals.mock.calls[0] as unknown as [
+      unknown,
+      { contentId: string; draft: { cues: { ms: number; kind: number }[] } }[],
+    ]
+    expect(saved).toEqual([{ contentId: '103', draft: recordCueEdits.mock.calls[0][1][0].draft }])
+    expect(saved[0].draft.cues.some((c) => c.kind === 0 && c.ms === bar(64))).toBe(true)
   })
 
   it('forgets what is still proposed once the cues are saved', async () => {

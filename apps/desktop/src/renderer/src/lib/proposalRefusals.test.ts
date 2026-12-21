@@ -2,11 +2,33 @@
 import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
-import { refusalTrackOf } from '../../../shared/proposalRefusals'
+import { startDraft } from '../../../shared/cueDraft'
+import { type ProposalRefusal, refusalTrackOf } from '../../../shared/proposalRefusals'
+import type { TrackCues } from '../../../shared/types'
 import { installApi } from '../test/api'
-import { cueRefusalsQuery, refuseProposal } from './proposalRefusals'
+import { cueRefusalsQuery, forgetCoveredRefusals, refuseProposal } from './proposalRefusals'
 
 const T103 = refusalTrackOf('103', 400000)
+const T104 = refusalTrackOf('104', 400000)
+const GRID = Array.from({ length: 800 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 }))
+const bar = (n: number) => n * 2000
+const READ: TrackCues = {
+  contentId: '103',
+  analysed: true,
+  grid: GRID,
+  strong: [],
+  phrases: [],
+  cues: [],
+  wave: null,
+  durationMs: 400000,
+  fingerprint: 'f0',
+  gridFingerprint: '',
+}
+const drafted = (cues: { ms: number; kind: number }[]) =>
+  startDraft(
+    cues.map((c) => ({ ...c, color: c.kind === 0 ? null : 1 })),
+    'mine',
+  )
 
 function setup(refuse: Api['refuseProposal'] = async () => {}) {
   const refuseProposalApi = vi.fn<Api['refuseProposal']>(refuse)
@@ -47,5 +69,65 @@ describe('cueRefusalsQuery', () => {
       }),
     })
     expect(await new QueryClient().fetchQuery(cueRefusalsQuery)).toEqual([])
+  })
+})
+
+describe('forgetCoveredRefusals', () => {
+  const REFUSED: ProposalRefusal[] = [
+    { track: T103, ms: bar(64) },
+    { track: T103, ms: bar(128) },
+    { track: T104, ms: bar(64) },
+  ]
+
+  function covering(refusals: ProposalRefusal[] = REFUSED) {
+    const forgetRefusals = vi.fn<Api['forgetRefusals']>(async () => {})
+    const trackCues = vi.fn<Api['cues']['trackCues']>(async (id) => ({ ...READ, contentId: id }))
+    installApi({
+      forgetRefusals,
+      cueRefusals: vi.fn<Api['cueRefusals']>(async () => refusals),
+      cues: { trackCues },
+    })
+    return { forgetRefusals, trackCues, client: new QueryClient() }
+  }
+
+  // A drop the DJ saved where they once removed a suggestion is their answer now: the ✕ no
+  // longer stands, so the suggestion may come back if that drop is taken away again.
+  it('forgets the refusals a saved drop lands on, and only those', async () => {
+    const { client, forgetRefusals } = covering()
+    client.setQueryData(cueRefusalsQuery.queryKey, REFUSED)
+    await forgetCoveredRefusals(client, [
+      { contentId: '103', draft: drafted([{ ms: bar(64) + 500, kind: 0 }]) },
+    ])
+    expect(forgetRefusals).toHaveBeenCalledWith([{ track: T103, ms: bar(64) }])
+    expect(client.getQueryData(cueRefusalsQuery.queryKey)).toEqual([
+      { track: T103, ms: bar(128) },
+      { track: T104, ms: bar(64) },
+    ])
+  })
+
+  it('reads the refusals when nothing read them yet', async () => {
+    const { client, forgetRefusals } = covering()
+    await forgetCoveredRefusals(client, [
+      { contentId: '103', draft: drafted([{ ms: bar(64), kind: 0 }]) },
+    ])
+    expect(forgetRefusals).toHaveBeenCalledWith([{ track: T103, ms: bar(64) }])
+  })
+
+  it('forgets nothing for a draft with only hot cues, since a hot cue is no drop', async () => {
+    const { client, forgetRefusals } = covering()
+    await forgetCoveredRefusals(client, [
+      { contentId: '103', draft: drafted([{ ms: bar(64), kind: 1 }]) },
+    ])
+    expect(forgetRefusals).not.toHaveBeenCalled()
+  })
+
+  // Every save of the batch passes here: reading the cues of tracks with no ✕ would cost a
+  // read per track for nothing.
+  it('reads nothing of a track without refusals', async () => {
+    const { client, trackCues } = covering([{ track: T104, ms: bar(64) }])
+    await forgetCoveredRefusals(client, [
+      { contentId: '103', draft: drafted([{ ms: bar(64), kind: 0 }]) },
+    ])
+    expect(trackCues).not.toHaveBeenCalled()
   })
 })
