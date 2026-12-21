@@ -477,6 +477,9 @@ export function stubApi({ cues, ...over }: ApiOverrides = {}): Api {
       throw new Error('no collection to learn from')
     },
     recordCueEdit: async () => {},
+    cueRefusals: async () => [],
+    refuseProposal: async () => {},
+    forgetRefusals: async () => {},
     onCueProfileChanged: () => () => {},
     traktorCanSave: async () => true,
     usbVolumes: async () => ({ volumes: [], lastKey: null }),

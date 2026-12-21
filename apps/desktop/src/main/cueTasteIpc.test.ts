@@ -21,8 +21,13 @@ function taste(): CueTaste {
     learn: vi.fn(async () => PROFILE),
     refresh: vi.fn(),
     flush: vi.fn(),
+    refusals: vi.fn(() => [REFUSAL]),
+    refuse: vi.fn(),
+    forgetRefusals: vi.fn(),
   }
 }
+
+const REFUSAL = { track: 'k@400', ms: 128000 }
 
 const track: TasteTrack = { key: '103', candidates: [{ bar: 8, features: [1] }], drops: [8] }
 
@@ -54,5 +59,15 @@ describe('registerCueTasteIpc', () => {
       [track, true],
       [track, false],
     ])
+  })
+
+  it('reads, remembers and forgets the suggestions the DJ removed with their cross', () => {
+    const t = taste()
+    registerCueTasteIpc({ taste: t, marked: () => 0, learnFromEdits: () => true })
+    expect(handlers.get('cues:refusals')?.({})).toEqual([REFUSAL])
+    handlers.get('cues:refuse')?.({}, REFUSAL)
+    handlers.get('cues:forgetRefusals')?.({}, [REFUSAL])
+    expect(t.refuse).toHaveBeenCalledWith(REFUSAL)
+    expect(t.forgetRefusals).toHaveBeenCalledWith([REFUSAL])
   })
 })

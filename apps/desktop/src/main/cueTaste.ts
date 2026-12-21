@@ -4,6 +4,7 @@ import { autoCue, type TasteTrack, type TunedTaste } from '../shared/autoCue'
 import { fingerprintOf, roundedCandidates } from '../shared/autoCue/tasteTracks'
 import type { CueProfile } from '../shared/cueProfile'
 import { diagnoseLearnFlow, learnFlow } from '../shared/learnFlow'
+import type { ProposalRefusal } from '../shared/proposalRefusals'
 import type { CollectionMarks } from './rekordboxLearnFlow'
 import type { QueueStore } from './rekordboxQueue'
 
@@ -11,6 +12,7 @@ export const RELEARN_EVERY = 10
 export const RELEARN_AFTER_CORRECTIONS = 3
 export const SHARE_AFTER_MS = 60_000
 export const MAX_EDITS = 300
+export const MAX_REFUSALS = 2000
 
 export interface SharedEdits {
   write: (machine: string, edits: TasteTrack[]) => void
@@ -35,6 +37,9 @@ export interface CueTaste {
   learn: () => Promise<CueProfile>
   refresh: (learnNow: boolean) => Promise<void>
   flush: () => void
+  refusals: () => ProposalRefusal[]
+  refuse: (r: ProposalRefusal) => void
+  forgetRefusals: (rs: ProposalRefusal[]) => void
 }
 
 interface Saved {
@@ -44,7 +49,15 @@ interface Saved {
   corrections?: number
   othersSeen?: number
   machine?: string
+  refused?: ProposalRefusal[]
 }
+
+function isRefusal(r: unknown): r is ProposalRefusal {
+  const x = r as Partial<ProposalRefusal> | null
+  return typeof x?.track === 'string' && Number.isFinite(x.ms)
+}
+
+const sameRefusal = (a: ProposalRefusal, b: ProposalRefusal) => a.track === b.track && a.ms === b.ms
 
 function parse(text: string | null): Saved {
   const empty: Saved = { profile: null, edits: [], sinceLearn: 0 }
@@ -58,6 +71,7 @@ function parse(text: string | null): Saved {
         key: fingerprintOf(e.candidates),
         candidates: roundedCandidates(e.candidates),
       })),
+      refused: Array.isArray(saved.refused) ? saved.refused.filter(isRefusal) : [],
     }
   } catch (err) {
     log.warn(`cue taste unreadable, starting empty: ${String(err)}`)
@@ -224,5 +238,21 @@ export function createCueTaste(
     },
     learn,
     flush,
+    refusals: () => saved.refused ?? [],
+    // Refusals stay on this Mac: the ids they hash belong to this library, so another Mac's
+    // track with the same id is not the one the DJ answered.
+    refuse(r) {
+      const refused = saved.refused ?? []
+      if (refused.some((x) => sameRefusal(x, r))) return
+      saved = { ...saved, refused: [...refused, r].slice(-MAX_REFUSALS) }
+      save()
+    },
+    forgetRefusals(rs) {
+      const refused = saved.refused ?? []
+      const kept = refused.filter((x) => !rs.some((r) => sameRefusal(x, r)))
+      if (kept.length === refused.length) return
+      saved = { ...saved, refused: kept }
+      save()
+    },
   }
 }
