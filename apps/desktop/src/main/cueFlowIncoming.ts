@@ -20,6 +20,15 @@ export interface CueFlowRouteDeps {
   pending: string[]
 }
 
+// Linux gets no link: only Import file and dropping on the window. The Store's appx manifest
+// declares the scheme, and a dev build would steal it from the installed app.
+export const registersAppScheme = (env: {
+  platform: NodeJS.Platform
+  packaged: boolean
+  windowsStore: boolean
+}): boolean =>
+  env.packaged && !env.windowsStore && (env.platform === 'darwin' || env.platform === 'win32')
+
 export const isCueFlowPath = (path: string): boolean => extname(path).toLowerCase() === CUE_FLOW_EXT
 
 // Windows hands a double-clicked .surcoflow and a clicked surcoapp:// link over as argv,

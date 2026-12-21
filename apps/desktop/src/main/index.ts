@@ -153,6 +153,7 @@ import {
   cueFlowArgs,
   isCueFlowPath,
   readCueFlowFile,
+  registersAppScheme,
   routeCueFlow,
   textOfAppLink,
 } from './cueFlowIncoming'
@@ -1543,7 +1544,14 @@ app.on('open-url', (event, url) => {
   event.preventDefault()
   takeCueFlow(textOfAppLink(url))
 })
-if (app.isPackaged) app.setAsDefaultProtocolClient('surcoapp')
+if (
+  registersAppScheme({
+    platform: process.platform,
+    packaged: app.isPackaged,
+    windowsStore: process.windowsStore === true,
+  })
+)
+  app.setAsDefaultProtocolClient('surcoapp')
 // Windows has no open-file or open-url: "Open with Surco" and a clicked surcoapp:// link
 // arrive as argv, on a cold launch here and to the running instance through
 // second-instance above.

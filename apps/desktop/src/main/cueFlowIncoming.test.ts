@@ -10,6 +10,7 @@ import {
   CUE_FLOW_MAX_PENDING,
   cueFlowArgs,
   readCueFlowFile,
+  registersAppScheme,
   routeCueFlow,
   textOfAppLink,
 } from './cueFlowIncoming'
@@ -60,6 +61,23 @@ describe('textOfAppLink', () => {
   it('sends any other surcoapp link as not a flow', () => {
     expect(textOfAppLink(cueFlowAppLink(pack).replace('://flow/', '://other/'))).toBe('')
     expect(textOfAppLink('surcoapp://flow/%%%')).toBe('')
+  })
+})
+
+// Linux ships without the link (the spec leaves it to Import file and drop), and the Store's
+// appx manifest declares the scheme itself; a dev build must never claim it for the installed app.
+describe('registersAppScheme', () => {
+  const env = { platform: 'darwin' as NodeJS.Platform, packaged: true, windowsStore: false }
+
+  it('registers the link on a packaged macOS or Windows install', () => {
+    expect(registersAppScheme(env)).toBe(true)
+    expect(registersAppScheme({ ...env, platform: 'win32' })).toBe(true)
+  })
+
+  it('leaves Linux, the Store and dev builds alone', () => {
+    expect(registersAppScheme({ ...env, platform: 'linux' })).toBe(false)
+    expect(registersAppScheme({ ...env, platform: 'win32', windowsStore: true })).toBe(false)
+    expect(registersAppScheme({ ...env, packaged: false })).toBe(false)
   })
 })
 
