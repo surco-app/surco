@@ -8,7 +8,7 @@ import { startDraft } from '../../../shared/cueDraft'
 import { MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
 import { type EditableGrid, editableGridOf, type GridFit } from '../../../shared/gridEdit'
 import type { GridAside, GridProposal, GridReviewEntry } from '../../../shared/gridReview'
-import type { TrackCues } from '../../../shared/types'
+import type { QueuedCues, RekordboxQueueApplied, TrackCues } from '../../../shared/types'
 import { resetEditorSections } from '../hooks/useEditorSections'
 import { trackCuesQuery } from '../hooks/useTrackCues'
 import i18n from '../i18n'
@@ -359,6 +359,93 @@ describe('a track under a quick review', () => {
     await waitFor(() => expect(window.api.cues.save).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
     expect(reviewRunNow()?.decided['101']).toBeUndefined()
+  })
+
+  // The library queue keeps a save it could not write (the collection read-only) and tells the
+  // window: the review counted it as «Cuadrada», took the track off To review and moved on, and
+  // the grid was written unseen later. Not saved, it is no decision.
+  const queuedSave = (refused?: RekordboxQueueApplied) => {
+    let waiting: QueuedCues | null = null
+    let refusal = refused
+    const save = () =>
+      vi.fn<Api['cues']['save']>(async ([req]) => {
+        waiting = {
+          wanted: req.wanted,
+          fingerprint: req.fingerprint,
+          grid: req.grid,
+          gridFingerprint: req.gridFingerprint,
+        }
+        return { skipped: [] }
+      })
+    const wire = () => {
+      window.api.cues.queued = vi.fn<Api['cues']['queued']>(async () => waiting)
+      window.api.cues.settle = vi.fn<Api['cues']['settle']>(async () => {
+        const told = refusal
+        if (!told) return
+        for (const [program, cb] of vi.mocked(window.api.dj.onCueQueueApplied).mock.calls)
+          if (program === 'rekordbox') act(() => cb(told))
+      })
+    }
+    return {
+      save,
+      wire,
+      writable: () => {
+        refusal = undefined
+      },
+    }
+  }
+
+  it('keeps a track whose save the library queue refused undecided, in To review and on screen', async () => {
+    const queue = queuedSave({ refused: 'read-only' })
+    arrive(item('101', { kind: 'split' }, PROPOSAL), {
+      more: [item('102', { kind: 'split' })],
+      save: queue.save,
+    })
+    queue.wire()
+    await maximize()
+    await enabled('review-run-accept')
+    key('a')
+    await waitFor(() => expect(window.api.cues.save).toHaveBeenCalledTimes(1))
+    await waitFor(() =>
+      expect(screen.getByTestId('cues-grid-auto-slot')).toHaveAttribute('data-kind', 'unsaved'),
+    )
+    expect(screen.getByTestId('cues-grid-auto-slot')).toHaveAttribute('data-tone', 'warn')
+    await new Promise((r) => setTimeout(r, 50))
+    expect(reviewRunNow()).toMatchObject({ at: 0, decided: {}, advancing: false })
+    expect(window.api.gridReviews.remove).not.toHaveBeenCalled()
+    expect(screen.getByTestId('review-run-leave')).toBeEnabled()
+    await enabled('review-run-accept')
+    queue.writable()
+    key('a')
+    await waitFor(() => expect(reviewRunNow()?.decided['101']).toBe('accepted'))
+    expect(window.api.cues.save).toHaveBeenCalledTimes(2)
+    expect(reviewRunNow()?.history[0].before).toMatchObject({ grid: PROGRAM_GRID })
+  })
+
+  // An open program only makes the save wait, as it does for a press of Cuadrar: the grid goes
+  // in once the program closes, and the slot says so meanwhile.
+  it('counts an Accept whose save waits in the queue for the program to close', async () => {
+    const queue = queuedSave()
+    arrive(item('101', { kind: 'split' }, PROPOSAL), { save: queue.save })
+    queue.wire()
+    await maximize()
+    await enabled('review-run-accept')
+    key('a')
+    await waitFor(() => expect(reviewRunNow()?.decided['101']).toBe('accepted'))
+    expect(window.api.gridReviews.remove).toHaveBeenCalled()
+  })
+
+  it('takes a written Accept off To review', async () => {
+    arrive(item('101', { kind: 'split' }, PROPOSAL))
+    await maximize()
+    await enabled('review-run-accept')
+    key('a')
+    await waitFor(() => expect(reviewRunNow()?.decided['101']).toBe('accepted'))
+    await waitFor(() =>
+      expect(window.api.gridReviews.remove).toHaveBeenCalledWith([
+        { collection: C, contentId: '101' },
+      ]),
+    )
   })
 
   // Review Focus 1

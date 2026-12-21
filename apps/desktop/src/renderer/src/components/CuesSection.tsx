@@ -477,6 +477,23 @@ const MAX_JUMP_FRAME_S = 0.05
 // over, and its own save handed over first, so the older counts landed after it.
 let handingOver: Promise<void> = Promise.resolve()
 const CHECKS_AT_ONCE = 4
+// What a track of a quick review was judged to, by run and track. A save through the program's
+// queue mounts the editor anew, and judged again there, the grid already laid would be judged:
+// a save the queue could not write would turn into a verdict on the proposal itself.
+type ReviewJudged = {
+  key: string
+  was: EditableGrid | null
+  cues: CueDraft['cues']
+  beats: GridReplaced['beats']
+  proposal: { grid: EditableGrid; verdict: GridAdjustResult & { kind: 'adjusted' } } | null
+}
+const reviewJudgedKept = new Map<string, ReviewJudged>()
+function keepReviewJudged(judged: ReviewJudged): void {
+  const run = judged.key.split('|')[0]
+  for (const key of reviewJudgedKept.keys())
+    if (key.split('|')[0] !== run) reviewJudgedKept.delete(key)
+  reviewJudgedKept.set(judged.key, judged)
+}
 
 function useCueSaveEcho(cue: { contentId: string; path: string }): {
   saved: boolean
@@ -2205,6 +2222,7 @@ function Editing({
     draft: CueDraft,
     answered = true,
     waiting: ReadonlySet<string> = new Set(),
+    forgetsEntries = true,
   ): Promise<boolean> => {
     await handingOver
     onSaveTried()
@@ -2272,12 +2290,13 @@ function Editing({
     // of a grid Surco adjusted before stays, with the way back to the one the DJ had.
     // Only the tracks the DJ had changes on: a twin the flow was carried to in another
     // program is written here with nobody having looked at its grid.
-    forgetGridReviews(
-      queryClient,
-      settings,
-      reqs.map((r) => r.contentId).filter((id) => id === cue.contentId || kept.has(id)),
-      answered ? {} : { keepAdjusted: cue.contentId },
-    ).catch((error) => window.api.logError(String(error)))
+    if (forgetsEntries)
+      forgetGridReviews(
+        queryClient,
+        settings,
+        reqs.map((r) => r.contentId).filter((id) => id === cue.contentId || kept.has(id)),
+        answered ? {} : { keepAdjusted: cue.contentId },
+      ).catch((error) => window.api.logError(String(error)))
     // The open track on the grid its cues were placed on, which a grid moved here has not
     // reached the cache yet; the rest of a lot on the grid last read for each, or read for one
     // never opened. The save stays busy through those reads, so a second save cannot be
@@ -2304,7 +2323,7 @@ function Editing({
     await handingOver
     return !refused.has(cue.contentId)
   }
-  const saveDraft = async (draft: CueDraft, answered = true) => {
+  const saveDraft = async (draft: CueDraft, answered = true, forgetsEntries = true) => {
     const saved = await send(
       [
         {
@@ -2320,6 +2339,8 @@ function Editing({
       ],
       draft,
       answered,
+      undefined,
+      forgetsEntries,
     )
     if (saved) setProposed(null)
     return saved
@@ -2627,16 +2648,24 @@ function Editing({
     setPressesAnswered((n) => n + 1)
     if (!alone || verdict.beforeMs === null) return
     const saved = await saveFitted(next, verdict, latest.current)
-    if (saved) keepAutoSavedGrid({ ...saved, review: adjustedBefore ?? undefined })
+    if (saved) keepAutoSavedGrid({ ...saved.before, review: adjustedBefore ?? undefined })
   }
   // The save of a fit judged adjusted, laid on screen by the caller: the grid and cues it
-  // replaced come back for undo once the program took it, and null when it did not.
+  // replaced come back for undo once the program took it, and null when it did not. One the
+  // library queue keeps but could not write (the collection read-only) reads as taken, since it
+  // waits there, and is told refused: it is not in the program. One that only waits for the
+  // program to close is not refused, as the queue tells no refusal for that.
+  // accepted is the review's Accept, with the grid and cues it was judged on: its entry in To
+  // review stays until the grid is in the program, or waits there only for it to close, since a
+  // save not written leaves its question open.
   const saveFitted = async (
     next: EditableGrid,
     verdict: GridAdjustResult & { kind: 'adjusted' },
     shown: CueDraft,
-  ): Promise<GridBefore | null> => {
-    const was = state.grid
+    accepted?: { grid: EditableGrid; cues: CueDraft['cues'] },
+  ): Promise<{ before: GridBefore; refused: boolean } | null> => {
+    const from = accepted ?? state
+    const was = from.grid
     const fittedOn = cue.contentId
     const adjustedBefore = gridReview && isAdjusted(gridReview) ? gridReview : null
     // Only the draft that was judged is saved unasked, cues and all.
@@ -2656,9 +2685,17 @@ function Editing({
     // Until its entry in To review tells the grid saved here, the track does not read as that
     // entry says, and it must not be retired for it.
     const entryTold = surcoSavesGrid(fittedOn)
+    // The queue tells its refusal to the window before the save settles, and only while the
+    // save is under way is it about this one.
+    let refused = false
+    const stopHearing = window.api.dj.onCueQueueApplied(programOf(fittedOn), (applied) => {
+      if ('refused' in applied) refused = true
+      else if (applied.cues?.includes(cue.path)) refused = false
+      else if (applied.rest) refused = true
+    })
     // What follows the write can fail too, and is then a save that failed: left to throw,
     // the editor stayed saving for good, with no Save and no undo.
-    const saved = await saveDraft(shown, false).catch((error) => {
+    const saved = await saveDraft(shown, false, !accepted).catch((error) => {
       window.api.logError(String(error))
       setSaveFailed(true)
       return false
@@ -2670,6 +2707,12 @@ function Editing({
       (await saveTaken(queryClient, fittedOn, left, storedBy(cueProgramOf(fittedOn))).catch(
         () => null,
       )) !== false
+    stopHearing()
+    if (taken && refused) keepQueueRefused(fittedOn, true, cue.path)
+    if (accepted && taken && !refused)
+      forgetGridReviews(queryClient, settings, [fittedOn], { keepAdjusted: fittedOn }).catch(
+        (error) => window.api.logError(String(error)),
+      )
     if (taken && adjustedBefore)
       await leftAnew(queryClient, adjustedBefore, left, verdict.afterMs).catch((error) =>
         window.api.logError(String(error)),
@@ -2680,13 +2723,16 @@ function Editing({
     if (saved && !taken) keepRefused(fittedOn, shown)
     return taken
       ? {
-          contentId: fittedOn,
-          path: cue.path,
-          label: cue.label,
-          flowId: state.flowId,
-          grid: was,
-          cues: state.cues.map(({ ms, kind, color }) => ({ ms, kind, color })),
-          left,
+          before: {
+            contentId: fittedOn,
+            path: cue.path,
+            label: cue.label,
+            flowId: state.flowId,
+            grid: was,
+            cues: from.cues.map(({ ms, kind, color }) => ({ ms, kind, color })),
+            left,
+          },
+          refused,
         }
       : null
   }
@@ -2731,11 +2777,13 @@ function Editing({
   // judgement, and drawn without touching the draft: leaving it undecided leaves nothing
   // unsaved. Judged once per run and track, the verdict holds while the grid it was judged on is
   // the one on screen.
-  const [reviewJudged, setReviewJudged] = useState<{
-    key: string
-    was: EditableGrid | null
-    proposal: { grid: EditableGrid; verdict: GridAdjustResult & { kind: 'adjusted' } } | null
-  } | null>(null)
+  const [reviewJudged, setJudgedHere] = useState<ReviewJudged | null>(
+    () => (reviewKey && reviewJudgedKept.get(reviewKey)) || null,
+  )
+  const setReviewJudged = (judged: ReviewJudged) => {
+    keepReviewJudged(judged)
+    setJudgedHere(judged)
+  }
   const reviewAsked = useRef<string | null>(null)
   const reviewAsk = reviewing
     ? proposalToJudge(reviewing, {
@@ -2765,15 +2813,17 @@ function Editing({
       !reviewKey ||
       reviewAsk === null ||
       reviewDecided !== undefined ||
-      reviewAsked.current === reviewKey
+      reviewAsked.current === reviewKey ||
+      reviewJudged?.key === reviewKey
     )
       return
     const was = state.grid
     const blocked = !was || gridOff !== null || (reviewAsk === 'compute' && noKicks)
     if (!blocked && reviewAsk === 'compute' && !gridFit) return
     reviewAsked.current = reviewKey
+    const judgedOn = { key: reviewKey, was, cues: state.cues, beats: grid }
     if (blocked || !was) {
-      setReviewJudged({ key: reviewKey, was, proposal: null })
+      setReviewJudged({ ...judgedOn, proposal: null })
       return
     }
     void (async () => {
@@ -2782,8 +2832,7 @@ function Editing({
       if (proposed === 'compute') return
       const verdict = await judgeOnScreen(was, proposed.grid, proposed.heardBpm)
       setReviewJudged({
-        key: reviewKey,
-        was,
+        ...judgedOn,
         proposal: verdict?.kind === 'adjusted' ? { grid: proposed.grid, verdict } : null,
       })
     })()
@@ -2793,14 +2842,25 @@ function Editing({
     reviewAsk !== null &&
     reviewDecided === undefined &&
     reviewJudged?.key !== reviewKey
-  const reviewProposal =
-    reviewJudged !== null &&
-    reviewJudged.key === reviewKey &&
-    reviewDecided === undefined &&
-    sameGrid(reviewJudged.was, state.grid)
-      ? reviewJudged.proposal
+  const reviewHere =
+    reviewJudged !== null && reviewJudged.key === reviewKey && reviewDecided === undefined
+      ? reviewJudged
       : null
-  const reviewAcceptable = reviewProposal !== null && aloneNow.current() && !saving
+  // An Accept the library queue could not write leaves the proposal laid and waiting there, the
+  // only save of the track: Accept sends it again.
+  const reviewLaidUnsaved =
+    reviewHere?.proposal != null &&
+    queueRefusedHere &&
+    sameGrid(reviewHere.proposal.grid, state.grid)
+  const reviewProposal =
+    reviewHere && (sameGrid(reviewHere.was, state.grid) || reviewLaidUnsaved)
+      ? reviewHere.proposal
+      : null
+  const reviewAcceptable =
+    reviewProposal !== null &&
+    !saving &&
+    (aloneNow.current() ||
+      (reviewLaidUnsaved && unchanged && proposals.length === 0 && !saveOff))
   const hadProposal = reviewJudged?.key === reviewKey && reviewJudged?.proposal != null
   const proposedGrid = reviewProposal ? gridBeats(reviewProposal.grid, read.durationMs) : null
   const proposedCues = reviewProposal?.verdict.draft.cues.map((c) => ({
@@ -2809,22 +2869,19 @@ function Editing({
     locked: state.locked.includes(c.key),
   }))
   const acceptReviewed = async () => {
-    if (!reviewAcceptable || !reviewProposal || !reviewing || !state.grid) return
+    if (!reviewAcceptable || !reviewProposal || !reviewing || !reviewHere?.was) return
     const { grid: next, verdict } = reviewProposal
+    const { was, cues: wasCues, beats } = reviewHere
     const contentId = reviewing.contentId
-    const before = {
-      grid: state.grid,
-      beats: grid,
-      moveMs: gridMoveMs(state.grid, next, read.durationMs),
-    }
+    const before = { grid: was, beats, moveMs: gridMoveMs(was, next, read.durationMs) }
     finishGridJump()
-    flushSync(() => fitGridTo(next))
+    if (!sameGrid(state.grid, next)) flushSync(() => fitGridTo(next))
     setAutoSaid({ contentId, grid: next, result: verdict, before })
-    const saved = await saveFitted(next, verdict, latest.current)
+    const saved = await saveFitted(next, verdict, latest.current, { grid: was, cues: wasCues })
     // From here and not from the editor's state: a save through the program's queue mounts the
     // editor anew before it answers.
-    if (saved)
-      dispatchRun({ type: 'decided', step: { contentId, kind: 'accepted', before: saved } })
+    if (saved && !saved.refused)
+      dispatchRun({ type: 'decided', step: { contentId, kind: 'accepted', before: saved.before } })
   }
   const leaveReviewed = async () => {
     if (!reviewing || reviewDecided !== undefined) return
