@@ -44,6 +44,7 @@ describe('planSmartList', () => {
     const plan = planSmartList(
       input({
         list: list({ placeIn: { program: 'rekordbox', parentId: '42' } }),
+        tree: [{ id: '42', name: 'Sets', kind: 'folder', children: [] }],
         collection: ['/a.mp3', '/b.mp3'],
         tagsOf: tagsFrom({ '/a.mp3': house, '/b.mp3': techno }),
       }),
@@ -60,6 +61,13 @@ describe('planSmartList', () => {
         },
       ],
     })
+  })
+
+  it('creates at the root when the chosen folder was deleted', () => {
+    const plan = planSmartList(
+      input({ list: list({ placeIn: { program: 'rekordbox', parentId: '42' } }), tree: [] }),
+    )
+    expect(plan).toMatchObject({ edits: [{ kind: 'create', parentId: 'root' }] })
   })
 
   it('creates in a same-name folder in other programs', () => {
@@ -146,6 +154,17 @@ describe('planSmartList', () => {
     expect(plan).toEqual({ kind: 'edits', edits: [] })
   })
 
+  it('keeps a non-matching entry without a linkId, since there is no row to name', () => {
+    const plan = planSmartList(
+      input({
+        entries: [{ path: '/a.mp3', separator: false, meta: {} } as SourcePlaylistEntry],
+        collection: ['/a.mp3'],
+        tagsOf: tagsFrom({ '/a.mp3': techno }),
+      }),
+    )
+    expect(plan).toEqual({ kind: 'edits', edits: [] })
+  })
+
   it('keeps tracks no longer in the collection', () => {
     const plan = planSmartList(
       input({ entries: [entry('/gone.mp3')], tagsOf: tagsFrom({ '/gone.mp3': techno }) }),
@@ -221,5 +240,18 @@ describe('planSmartList', () => {
 describe('placementParent', () => {
   it('is root without a folder name', () => {
     expect(placementParent([], null)).toBe('root')
+  })
+
+  it('picks the first folder found in depth-first tree order when two share the name', () => {
+    const tree: SourceNode[] = [
+      {
+        id: 'f1',
+        name: 'Sets',
+        kind: 'folder',
+        children: [{ id: 'deep', name: 'Bases', kind: 'folder', children: [] }],
+      },
+      { id: 'top', name: 'bases', kind: 'folder', children: [] },
+    ]
+    expect(placementParent(tree, 'bases')).toBe('deep')
   })
 })

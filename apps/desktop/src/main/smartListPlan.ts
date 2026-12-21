@@ -48,17 +48,21 @@ export function placementParent(tree: SourceNode[], folderName: string | null): 
 export function planSmartList(input: PlanInput): SmartPlan {
   const { list, program, tree, entries, collection, tagsOf, separators } = input
   const link = list.links[program]
-  const matches = (path: string): boolean => {
+  const verdictOf = (path: string): boolean | null => {
     const tags = tagsOf(path)
-    return tags !== 'unknown' && matchesSmartList(list, tags, separators)
+    return tags === 'unknown' ? null : matchesSmartList(list, tags, separators)
   }
+  const matches = (path: string): boolean => verdictOf(path) === true
 
   if (!link) {
     if (!input.indexComplete) return { kind: 'wait' }
+    const chosen = list.placeIn?.program === program ? list.placeIn.parentId : null
     const parentId =
-      list.placeIn?.program === program
-        ? list.placeIn.parentId
-        : placementParent(tree, input.placeInFolder)
+      chosen === null
+        ? placementParent(tree, input.placeInFolder)
+        : chosen === 'root' || findNode(tree, chosen)
+          ? chosen
+          : 'root'
     const tracks = collection.filter(matches).map((path) => ({ paths: [path] }))
     return {
       kind: 'edits',
@@ -85,9 +89,7 @@ export function planSmartList(input: PlanInput): SmartPlan {
   const linkIds = present.flatMap((e) => {
     const own = inCollection.get(nfc(e.path as string))
     if (own === undefined || e.linkId === undefined) return []
-    const tags = tagsOf(own)
-    if (tags === 'unknown' || matchesSmartList(list, tags, separators)) return []
-    return [e.linkId]
+    return verdictOf(own) === false ? [e.linkId] : []
   })
   if (linkIds.length > 0) edits.push({ kind: 'remove', playlistId: link.playlistId, linkIds })
 
