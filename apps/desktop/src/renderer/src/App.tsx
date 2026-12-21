@@ -7394,7 +7394,9 @@ export default function App(): React.JSX.Element {
   // biome-ignore lint/correctness/useExhaustiveDependencies: flowMustWait reads these two, which are what can let the waiting flows through.
   useEffect(() => {
     if (arrivedCueFlows.length === 0 || flowMustWait()) return
-    setArrivedCueFlows([])
+    // Only what is handed over leaves the queue: a flow pushed after this render committed
+    // is already queued behind it and goes in the next hand-over.
+    setArrivedCueFlows((now) => now.slice(arrivedCueFlows.length))
     overlays.openSettings('cues', undefined, arrivedCueFlows)
   }, [arrivedCueFlows, settings, overlays.activeModal])
   // One source per opening: it remembers what it wrote and trashed until the review closes,
