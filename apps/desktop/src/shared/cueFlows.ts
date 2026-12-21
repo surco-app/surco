@@ -537,6 +537,16 @@ function rulesOf(f: Record<string, unknown>): Pick<CueFlow, 'rules' | 'foreign'>
   return foreign.length > 0 ? { rules, foreign } : { rules }
 }
 
+export type SharedFlow = Omit<CueFlow, 'id'>
+
+export function normalizeFlowBody(raw: Record<string, unknown>): SharedFlow {
+  return {
+    name: typeof raw.name === 'string' ? raw.name : '',
+    markPoint: typeof raw.markPoint === 'boolean' ? raw.markPoint : true,
+    ...rulesOf(raw),
+  }
+}
+
 export function normalizeCueFlows(value: unknown): CueFlow[] {
   if (!Array.isArray(value)) return structuredClone(BUNDLED_FLOWS)
   const seen = new Set<string>()
@@ -553,12 +563,7 @@ export function normalizeCueFlows(value: unknown): CueFlow[] {
     )
       continue
     seen.add(f.id)
-    flows.push({
-      id: f.id,
-      name: typeof f.name === 'string' ? f.name : '',
-      markPoint: typeof f.markPoint === 'boolean' ? f.markPoint : true,
-      ...rulesOf(f),
-    })
+    flows.push({ id: f.id, ...normalizeFlowBody(f) })
   }
   const bundled = BUNDLED_FLOWS.map((b) => {
     const stored = flows.find((f) => f.id === b.id)
