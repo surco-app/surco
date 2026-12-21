@@ -11,6 +11,7 @@ vi.mock('electron-log/main', () => ({ default: { warn: vi.fn(), error: vi.fn(), 
 vi.mock('./settings', () => ({ getSettings: () => ({ traktorNmlPath: '' }) }))
 
 import type { MetaRead } from '../shared/types'
+import { createConcurrencyLimiter } from './analysisLimiter'
 import { rewriteTagFields } from './musicFieldWrite'
 import { createGroupingFill } from './musicGroupingFill'
 import {
@@ -66,7 +67,9 @@ function env(file: string, over: Partial<GroupingFillEnv> = {}): GroupingFillEnv
     platform: 'darwin',
     settings: () => ({ hiddenSources: [], addToAppleMusic: false }),
     musicRunning: async () => true,
-    readMusic: async () => [{ path: file, grouping: 'Bases' }],
+    musicReads: createConcurrencyLimiter(1),
+    readRows: async () => [{ persistentId: 'P1', grouping: 'Bases', modified: '1' }],
+    locateTracks: async () => new Map([['P1', file]]),
     held: () => false,
     writing: async () => {},
     readMeta: async (path) => metaOf(path),
@@ -140,6 +143,35 @@ describe('the fill wired to the rest of Surco', () => {
     })
     expect(await groupingFillDeps(e).write(file, 'Bases')).toBe('busy')
     expect(metaOf(file).tags.grouping).toBe('')
+  })
+
+  // The DJ waiting on a playlist goes first: the fill's reads of Music's library queue behind.
+  it('asks Music for the rows and the files behind the reads the DJ is waiting on', async () => {
+    const musicReads = createConcurrencyLimiter(1)
+    let release = (): void => {}
+    const gate = new Promise<void>((r) => {
+      release = r
+    })
+    const order: string[] = []
+    const holding = musicReads.run(() => gate, 'high')
+    const e = env('/m/a.wav', {
+      musicReads,
+      readRows: async () => {
+        order.push('fill rows')
+        return []
+      },
+      locateTracks: async () => {
+        order.push('fill locate')
+        return new Map()
+      },
+    })
+    const deps = groupingFillDeps(e)
+    const rows = deps.readMusic()
+    const locate = deps.locate([])
+    const playlist = musicReads.run(async () => order.push('playlist'), 'high')
+    release()
+    await Promise.all([holding, rows, locate, playlist])
+    expect(order).toEqual(['playlist', 'fill rows', 'fill locate'])
   })
 
   it('reads a file it cannot reach as unread, not as a file without a grouping', async () => {

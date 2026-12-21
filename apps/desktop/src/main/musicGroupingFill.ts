@@ -54,10 +54,19 @@ export function groupingFillEnabled(
   )
 }
 
+export interface MusicTrackGrouping {
+  persistentId: string
+  grouping: string
+  modified: string
+}
+
 export interface GroupingFillDeps {
   enabled: () => boolean
   musicRunning: () => Promise<boolean>
-  readMusic: () => Promise<MusicGrouping[]>
+  // Every track of Music's with a grouping; no file is resolved here.
+  readMusic: () => Promise<MusicTrackGrouping[]>
+  // Where each of a few tracks' files is: asks the NAS, behind the DJ's own reads of Music.
+  locate: (tracks: MusicTrackGrouping[]) => Promise<Map<string, string>>
   // A deck holds the file, or a conversion or another write is on it.
   busy: (path: string) => boolean
   writable: (path: string) => Promise<boolean>
@@ -77,26 +86,48 @@ const volumeOf = (path: string): string | null => /^\/Volumes\/[^/]+/.exec(path)
 
 const MAX_FAILURES = 2
 const TOLD_EVERY = 10
+const LOCATE_EVERY = 25
 
-// One round reads Music's whole library at once and then goes file by file, each step only
-// once the DJ is idle. A file is settled once for the grouping Music holds: written, found
-// with a grouping of its own, or with no place for one. It is looked at again only when
-// Music's grouping for it changes.
+// One round reads Music's whole library at once, then locates and reads the files a few at a
+// time, each step only once the DJ is idle. A track is settled once for the grouping Music
+// holds: its file written, found with a grouping of its own, or with no place for one. It is
+// looked at again only when Music's grouping for it changes.
 export function createGroupingFill(deps: GroupingFillDeps): { round: () => Promise<string[]> } {
   const settled = new Map<string, string>()
   const failures = new Map<string, number>()
-  const open = (row: MusicGrouping): boolean =>
-    settled.get(nfc(row.path)) !== row.grouping.trim() &&
-    (failures.get(nfc(row.path)) ?? 0) < MAX_FAILURES
+  const failed = (key: string): void => {
+    failures.set(key, (failures.get(key) ?? 0) + 1)
+  }
 
   const round = async (): Promise<string[]> => {
     if (!deps.enabled() || !(await deps.musicRunning())) return []
-    const rows = (await deps.readMusic()).filter(open)
+    const rows = (await deps.readMusic()).filter(
+      (row) => row.grouping.trim() && settled.get(row.persistentId) !== row.grouping.trim(),
+    )
     // A Music that quit while the library was read may have been quit to edit it elsewhere.
     if (!(await deps.musicRunning())) return []
+    const located: (MusicGrouping & { persistentId: string })[] = []
+    for (let at = 0; at < rows.length; at += LOCATE_EVERY) {
+      const some = rows.slice(at, at + LOCATE_EVERY)
+      await deps.idle()
+      if (!deps.enabled()) return []
+      const paths = await deps.locate(some)
+      for (const row of some) {
+        const path = paths.get(row.persistentId)
+        if (path && (failures.get(nfc(path)) ?? 0) < MAX_FAILURES)
+          located.push({ persistentId: row.persistentId, path, grouping: row.grouping.trim() })
+      }
+    }
+    const atFile = new Map<string, typeof located>()
+    for (const row of located)
+      atFile.set(nfc(row.path), [...(atFile.get(nfc(row.path)) ?? []), row])
+    // Every track on the file is settled for its own grouping.
+    const settle = (key: string): void => {
+      for (const row of atFile.get(key) ?? []) settled.set(row.persistentId, row.grouping)
+    }
     const fileGrouping = new Map<string, string>()
     const gone = new Set<string>()
-    for (const row of rows) {
+    for (const row of located) {
       const key = nfc(row.path)
       const volume = volumeOf(row.path)
       if (fileGrouping.has(key) || (volume && gone.has(volume))) continue
@@ -109,11 +140,11 @@ export function createGroupingFill(deps: GroupingFillDeps): { round: () => Promi
       // write, so a dead file is not asked for on every round of the session.
       if (own === null) {
         if (volume && !(await deps.reachable(volume))) gone.add(volume)
-        else failures.set(key, (failures.get(key) ?? 0) + 1)
+        else failed(key)
         continue
       }
       fileGrouping.set(key, own)
-      if (own.trim()) settled.set(key, row.grouping.trim())
+      if (own.trim()) settle(key)
     }
     const written: string[] = []
     let untold: string[] = []
@@ -123,14 +154,14 @@ export function createGroupingFill(deps: GroupingFillDeps): { round: () => Promi
       deps.sync(untold)
       untold = []
     }
-    for (const { path, grouping } of groupingWrites(rows, fileGrouping)) {
+    for (const { path, grouping } of groupingWrites(located, fileGrouping)) {
       const key = nfc(path)
       await deps.idle()
       if (!deps.enabled()) break
       if (deps.busy(path)) continue
       try {
         if (!(await deps.writable(path))) {
-          settled.set(key, grouping)
+          settle(key)
           continue
         }
         const outcome = await deps.write(path, grouping)
@@ -140,9 +171,9 @@ export function createGroupingFill(deps: GroupingFillDeps): { round: () => Promi
           untold.push(path)
           if (untold.length >= TOLD_EVERY) tell()
         }
-        settled.set(key, grouping)
+        settle(key)
       } catch {
-        failures.set(key, (failures.get(key) ?? 0) + 1)
+        failed(key)
       }
     }
     tell()

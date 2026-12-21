@@ -11,7 +11,7 @@ import {
   type GroupingFillDeps,
   groupingFillEnabled,
   groupingFillWritable,
-  type MusicGrouping,
+  type MusicTrackGrouping,
 } from './musicGroupingFill'
 import { runInWorker } from './worker'
 
@@ -19,7 +19,10 @@ export interface GroupingFillEnv {
   platform: NodeJS.Platform
   settings: () => Pick<Settings, 'hiddenSources' | 'addToAppleMusic'>
   musicRunning: () => Promise<boolean>
-  readMusic: () => Promise<MusicGrouping[]>
+  // The one read of Music's library at a time, which the DJ's playlist reads also wait on.
+  musicReads: { run: <T>(task: () => Promise<T>, priority: 'low') => Promise<T> }
+  readRows: () => Promise<MusicTrackGrouping[]>
+  locateTracks: (tracks: MusicTrackGrouping[]) => Promise<Map<string, string>>
   // A deck or an audition holds the file, a stream or decode has it open, or a conversion is on it.
   held: (path: string) => boolean
   // Resolves once no other write of Surco's is landing on the file.
@@ -40,7 +43,8 @@ export function groupingFillDeps(env: GroupingFillEnv): GroupingFillDeps {
   return {
     enabled: () => groupingFillEnabled(env.platform, env.settings()),
     musicRunning: env.musicRunning,
-    readMusic: env.readMusic,
+    readMusic: () => env.musicReads.run(env.readRows, 'low'),
+    locate: (tracks) => env.musicReads.run(() => env.locateTracks(tracks), 'low'),
     // Another rewrite would only queue it behind a write the DJ asked for: it waits a round.
     busy: (path) => env.held(path) || tagRewriteBusy(path),
     writable: groupingFillWritable,

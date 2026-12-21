@@ -84,12 +84,23 @@ describe('when the fill runs at all', () => {
   })
 })
 
+// A track of Music's whose ID is its path in these tests, so the locate stand-in is the identity.
+const track = (path: string, grouping = 'Bases', modified = '1') => ({
+  persistentId: path,
+  grouping,
+  modified,
+})
+
 function harness(over: Partial<GroupingFillDeps> = {}) {
   const files = new Map<string, string | null>([['/m/a.wav', '']])
   const deps: GroupingFillDeps = {
     enabled: () => true,
     musicRunning: vi.fn(async () => true),
-    readMusic: vi.fn(async () => [{ path: '/m/a.wav', grouping: 'Bases' }]),
+    readMusic: vi.fn(async () => [track('/m/a.wav')]),
+    locate: vi.fn(
+      async (rows: { persistentId: string }[]) =>
+        new Map(rows.map((r) => [r.persistentId, r.persistentId])),
+    ),
     busy: () => false,
     writable: async () => true,
     readGrouping: vi.fn(async (path: string) => files.get(path) ?? null),
@@ -189,7 +200,7 @@ describe('a round of the fill', () => {
     const { deps, files, fill } = harness()
     files.set('/m/a.wav', 'Peak')
     await fill.round()
-    vi.mocked(deps.readMusic).mockResolvedValue([{ path: '/m/a.wav', grouping: 'Warm' }])
+    vi.mocked(deps.readMusic).mockResolvedValue([track('/m/a.wav', 'Warm')])
     vi.mocked(deps.readGrouping).mockClear()
     await fill.round()
     expect(deps.readGrouping).toHaveBeenCalledWith('/m/a.wav')
@@ -216,11 +227,7 @@ describe('a round of the fill', () => {
   })
 
   it('skips the rest of a volume that is gone for the round, without holding it against its files', async () => {
-    const rows = [
-      { path: '/Volumes/NAS/a.wav', grouping: 'Bases' },
-      { path: '/Volumes/NAS/b.wav', grouping: 'Bases' },
-      { path: '/m/c.wav', grouping: 'Bases' },
-    ]
+    const rows = [track('/Volumes/NAS/a.wav'), track('/Volumes/NAS/b.wav'), track('/m/c.wav')]
     const { deps, fill } = harness({
       readMusic: async () => rows,
       readGrouping: vi.fn(async (path: string) => (path.startsWith('/Volumes/NAS/') ? null : '')),
@@ -266,11 +273,11 @@ describe('a round of the fill', () => {
       },
     })
     await fill.round()
-    expect(order).toEqual(['idle', 'read', 'idle', 'write'])
+    expect(order).toEqual(['idle', 'idle', 'read', 'idle', 'write'])
   })
 
   it('tells the smart lists in batches while a long round goes on', async () => {
-    const rows = Array.from({ length: 12 }, (_, i) => ({ path: `/m/${i}.wav`, grouping: 'Bases' }))
+    const rows = Array.from({ length: 12 }, (_, i) => track(`/m/${i}.wav`))
     const { deps, fill } = harness({
       readMusic: async () => rows,
       readGrouping: async () => '',
@@ -278,5 +285,36 @@ describe('a round of the fill', () => {
     await fill.round()
     expect(vi.mocked(deps.sync).mock.calls.map(([paths]) => paths.length)).toEqual([10, 2])
     expect(vi.mocked(deps.forget).mock.calls.flatMap(([paths]) => paths)).toHaveLength(12)
+  })
+
+  // Resolving where a track's file is asks the NAS file by file, through the one read of Music's
+  // library at a time the DJ's own reads also wait on: never in a burst, never ahead of them.
+  it('locates the files a few at a time, each batch only once the DJ is idle', async () => {
+    const rows = Array.from({ length: 30 }, (_, i) => track(`/m/${i}.wav`))
+    const order: string[] = []
+    const { deps, fill } = harness({
+      readMusic: async () => rows,
+      idle: async () => {
+        order.push('idle')
+      },
+      locate: vi.fn(async (some: { persistentId: string }[]) => {
+        order.push(`locate ${some.length}`)
+        return new Map(some.map((r) => [r.persistentId, r.persistentId]))
+      }),
+      readGrouping: async () => 'Peak',
+    })
+    await fill.round()
+    expect(order.filter((e) => e.startsWith('locate'))).toEqual(['locate 25', 'locate 5'])
+    expect(order[order.indexOf('locate 25') - 1]).toBe('idle')
+    expect(order[order.indexOf('locate 5') - 1]).toBe('idle')
+    expect(deps.locate).toHaveBeenCalledTimes(2)
+  })
+
+  it('locates nothing for a track the round leaves alone', async () => {
+    const { deps, fill } = harness()
+    await fill.round()
+    vi.mocked(deps.locate).mockClear()
+    await fill.round()
+    expect(deps.locate).not.toHaveBeenCalled()
   })
 })

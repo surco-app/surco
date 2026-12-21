@@ -629,31 +629,47 @@ export function buildLibraryGroupingsScript(): string {
 
 const PID_FIELD = /^[0-9A-F]{16}$/
 
-// The file of each grouped track is the one resolved before unless Music modified the track
-// since, as for a playlist; only the rest are asked of the NAS.
+export interface MusicGroupingRow {
+  persistentId: string
+  grouping: string
+  modified: string
+}
+
+// The rows alone: no file is resolved here, which is what asks the NAS track by track.
 export async function readMusicGroupings(
   run: typeof runOsascript = runOsascript,
-): Promise<{ path: string; grouping: string }[]> {
+): Promise<MusicGroupingRow[]> {
   const stdout = await run(buildLibraryGroupingsScript(), {
     maxBuffer: 64 * 1024 * 1024,
     language: 'JavaScript',
   })
-  const rows = stdout
+  return stdout
     .replace(/\n$/, '')
     .split(RS)
     .flatMap((row) => {
-      const pid = row.slice(0, 16)
+      const persistentId = row.slice(0, 16)
       const last = row.lastIndexOf(US)
       const grouping = row.slice(17, last).trim()
-      if (!PID_FIELD.test(pid) || row[16] !== US || last <= 16 || !grouping) return []
-      return [{ pid, grouping, modified: row.slice(last + 1) }]
+      if (!PID_FIELD.test(persistentId) || row[16] !== US || last <= 16 || !grouping) return []
+      return [{ persistentId, grouping, modified: row.slice(last + 1) }]
     })
+}
+
+// The file of each track is the one resolved before unless Music modified the track since, as
+// for a playlist; only the rest are asked of the NAS. A track with no file is left out.
+export async function locateMusicTracks(
+  tracks: { persistentId: string; modified: string }[],
+  run: typeof runOsascript = runOsascript,
+): Promise<Map<string, string>> {
   let known = loadTrackLocations()
-  const stale = rows.filter((r) => known[r.pid]?.modified !== r.modified)
+  const stale = tracks.filter((t) => known[t.persistentId]?.modified !== t.modified)
   if (stale.length > 0)
-    known = await resolveAgain(new Map(stale.map((r) => [r.pid, r.modified])), run)
-  return rows.flatMap((r) =>
-    known[r.pid]?.path ? [{ path: known[r.pid].path, grouping: r.grouping }] : [],
+    known = await resolveAgain(new Map(stale.map((t) => [t.persistentId, t.modified])), run)
+  return new Map(
+    tracks.flatMap((t) => {
+      const path = known[t.persistentId]?.path
+      return path ? [[t.persistentId, path] as const] : []
+    }),
   )
 }
 

@@ -10,7 +10,11 @@ vi.mock('electron', () => {
 
 import { rmSync } from 'node:fs'
 import { app } from 'electron'
-import { buildLibraryGroupingsScript, readMusicGroupings } from './appleMusicPlaylists'
+import {
+  buildLibraryGroupingsScript,
+  locateMusicTracks,
+  readMusicGroupings,
+} from './appleMusicPlaylists'
 
 const US = '\u001f'
 const RS = '\u001e'
@@ -47,55 +51,63 @@ describe('reading every grouping Music holds', () => {
     expect(() => new Function(script)).not.toThrow()
   })
 
-  it('gives each grouped track its file and its grouping', async () => {
+  it('gives each grouped track with its grouping, and resolves no file', async () => {
     const run = vi.fn()
     serve(
       run,
       [
         { pid: 'AAAAAAAAAAAAAAA1', grouping: 'Bases', modified: 1 },
-        { pid: 'AAAAAAAAAAAAAAA2', grouping: 'Peak\ttime\nlate', modified: 1 },
+        { pid: 'AAAAAAAAAAAAAAA2', grouping: 'Peak\ttime\nlate', modified: 2 },
       ],
-      { AAAAAAAAAAAAAAA1: '/m/a.wav', AAAAAAAAAAAAAAA2: '/m/b.aiff' },
+      {},
     )
 
     expect(await readMusicGroupings(run)).toEqual([
-      { path: '/m/a.wav', grouping: 'Bases' },
-      { path: '/m/b.aiff', grouping: 'Peak\ttime\nlate' },
+      { persistentId: 'AAAAAAAAAAAAAAA1', grouping: 'Bases', modified: '1' },
+      { persistentId: 'AAAAAAAAAAAAAAA2', grouping: 'Peak\ttime\nlate', modified: '2' },
     ])
+    expect(locationReads(run)).toEqual([])
+  })
+})
+
+// Resolving a location asks the NAS file by file; the fill does it a few tracks at a time,
+// only for the tracks it is about to look at.
+describe('locating the grouped tracks', () => {
+  const track = (pid: string, modified: number) => ({
+    persistentId: pid,
+    modified: String(modified),
   })
 
-  it('leaves out a track with no file, such as a streamed one', async () => {
+  it('gives each track its file, and nothing for one without a file', async () => {
     const run = vi.fn()
-    serve(run, [{ pid: 'AAAAAAAAAAAAAAA1', grouping: 'Bases', modified: 1 }], {})
-    expect(await readMusicGroupings(run)).toEqual([])
+    serve(run, [], { AAAAAAAAAAAAAAA1: '/m/a.wav' })
+    expect(
+      await locateMusicTracks([track('AAAAAAAAAAAAAAA1', 1), track('AAAAAAAAAAAAAAA2', 1)], run),
+    ).toEqual(new Map([['AAAAAAAAAAAAAAA1', '/m/a.wav']]))
   })
 
-  // Resolving a location asks the NAS file by file; a track Music has not modified since is
-  // in the file it was before, as every playlist read already trusts.
   it('resolves no file again for a track Music has not modified since', async () => {
     const run = vi.fn()
-    serve(run, [{ pid: 'AAAAAAAAAAAAAAA1', grouping: 'Bases', modified: 1 }], {
-      AAAAAAAAAAAAAAA1: '/m/a.wav',
-    })
-    await readMusicGroupings(run)
+    serve(run, [], { AAAAAAAAAAAAAAA1: '/m/a.wav' })
+    await locateMusicTracks([track('AAAAAAAAAAAAAAA1', 1)], run)
     run.mockClear()
 
-    expect(await readMusicGroupings(run)).toEqual([{ path: '/m/a.wav', grouping: 'Bases' }])
+    expect(await locateMusicTracks([track('AAAAAAAAAAAAAAA1', 1)], run)).toEqual(
+      new Map([['AAAAAAAAAAAAAAA1', '/m/a.wav']]),
+    )
     expect(locationReads(run)).toEqual([])
   })
 
   it('resolves again a track Music modified since', async () => {
     const run = vi.fn()
-    serve(run, [{ pid: 'AAAAAAAAAAAAAAA1', grouping: 'Bases', modified: 1 }], {
-      AAAAAAAAAAAAAAA1: '/m/a.wav',
-    })
-    await readMusicGroupings(run)
-    serve(run, [{ pid: 'AAAAAAAAAAAAAAA1', grouping: 'Bases', modified: 2 }], {
-      AAAAAAAAAAAAAAA1: '/n/a.wav',
-    })
+    serve(run, [], { AAAAAAAAAAAAAAA1: '/m/a.wav' })
+    await locateMusicTracks([track('AAAAAAAAAAAAAAA1', 1)], run)
+    serve(run, [], { AAAAAAAAAAAAAAA1: '/n/a.wav' })
     run.mockClear()
 
-    expect(await readMusicGroupings(run)).toEqual([{ path: '/n/a.wav', grouping: 'Bases' }])
+    expect(await locateMusicTracks([track('AAAAAAAAAAAAAAA1', 2)], run)).toEqual(
+      new Map([['AAAAAAAAAAAAAAA1', '/n/a.wav']]),
+    )
     expect(locationReads(run)).toHaveLength(1)
   })
 })

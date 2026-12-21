@@ -96,7 +96,7 @@ import {
 import { analysisLimiter } from './analysisLimiter'
 import { registerAppleMusicIpc } from './appleMusicIpc'
 import { loadLibraryCache } from './appleMusicLibraryCache'
-import { readMusicGroupings } from './appleMusicPlaylists'
+import { locateMusicTracks, readMusicGroupings } from './appleMusicPlaylists'
 import {
   addToAppleMusic,
   appleMusicEntry,
@@ -2247,7 +2247,7 @@ function registerIpc(): void {
       rootLibraries,
       pending: pendingLibraryTargets,
     })
-  registerAppleMusicIpc({
+  const { musicReads } = registerAppleMusicIpc({
     libraryHolds: djLibrariesHold,
     trackTmp: tmpManifest.track,
     untrackTmp: tmpManifest.untrack,
@@ -2498,7 +2498,9 @@ function registerIpc(): void {
       musicRunning: async () =>
         (await appleMusicLimiter.run(() => runOsascript(buildMusicRunningScript()))).trim() ===
         'true',
-      readMusic: () => readMusicGroupings(),
+      musicReads,
+      readRows: () => readMusicGroupings(),
+      locateTracks: (tracks) => locateMusicTracks(tracks),
       held: (p) =>
         heldPaths.has(p.normalize('NFC')) ||
         mediaFileHeld(p) ||
