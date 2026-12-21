@@ -1213,7 +1213,7 @@ export const SourceTree = memo(function SourceTree({
                         {tr('sources.tree.newFolderInside')}
                       </button>
                     )}
-                    {smart?.canCreate && menu.node.kind === 'folder' && (
+                    {smart?.canCreate && (menu.node.kind === 'folder' || edit?.crates) && (
                       <button
                         type="button"
                         role="menuitem"

@@ -34,9 +34,14 @@ function findNode(nodes: SourceNode[], id: string): SourceNode | null {
 const hasPlaylist = (nodes: SourceNode[]): boolean =>
   nodes.some((node) => node.kind === 'playlist' || hasPlaylist(node.children ?? []))
 
+// A Serato crate holding subcrates reads as a playlist, having tracks of its own, but it is
+// where the DJ keeps the crates below it.
+const holdsLists = (node: SourceNode): boolean =>
+  node.kind === 'folder' || (node.children?.length ?? 0) > 0
+
 function findFolder(nodes: SourceNode[], name: string): SourceNode | null {
   for (const node of nodes) {
-    if (node.kind === 'folder' && node.name.toLowerCase() === name.toLowerCase()) return node
+    if (holdsLists(node) && node.name.toLowerCase() === name.toLowerCase()) return node
     const inside = node.children ? findFolder(node.children, name) : null
     if (inside) return inside
   }

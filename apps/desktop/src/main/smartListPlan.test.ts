@@ -270,4 +270,20 @@ describe('placementParent', () => {
     ]
     expect(placementParent(tree, 'bases')).toBe('deep')
   })
+
+  // A Serato crate holding subcrates has tracks of its own, so it reads as a playlist, yet it is
+  // where the DJ keeps the crates below it.
+  it('takes a Serato parent crate as the folder of that name', () => {
+    const tree: SourceNode[] = [
+      { id: 'Bases', name: 'Bases', kind: 'playlist' },
+      {
+        id: 'Sets',
+        name: 'Sets',
+        kind: 'playlist',
+        children: [{ id: 'Sets%%Peak', name: 'Peak', kind: 'playlist' }],
+      },
+    ]
+    expect(placementParent(tree, 'sets')).toBe('Sets')
+    expect(placementParent(tree, 'bases')).toBe('root')
+  })
 })

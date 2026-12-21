@@ -213,6 +213,13 @@ describe('SourceTree with Surco smart lists', () => {
     expect(smart.onCreate).toHaveBeenLastCalledWith('bases')
   })
 
+  it('creates a smart list inside a Serato crate, which holds subcrates like a folder', () => {
+    const { smart } = setup({ crates: true })
+    openMenu('house')
+    fireEvent.click(screen.getByTestId('source-tree-new-smart-inside'))
+    expect(smart.onCreate).toHaveBeenLastCalledWith('house')
+  })
+
   // With no program syncing there is nowhere to write a list; the button stays in its place,
   // dimmed, so the header does not shift when sync is turned on.
   it('dims the create button when no program syncs', () => {
