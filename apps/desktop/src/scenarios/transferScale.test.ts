@@ -547,6 +547,7 @@ function runnerOver(
     tracksIn: w.tracksIn,
     cues: w.cues,
     read: w.reads,
+    smartListIds: () => new Set(),
     meta,
     facts,
     copies: async () => [],

@@ -598,6 +598,9 @@ export const SourceTree = memo(function SourceTree({
         matching ||
         review ||
         (nativeSmart && !movableSmart) ||
+        // A Serato crate dropped on a crate nests inside it, and a Surco list holds only
+        // what its rules pick.
+        (surco && edit.crates) ||
         pendingNode ||
         draggedIds.has(node.id) ||
         crateNameTaken(node.children)

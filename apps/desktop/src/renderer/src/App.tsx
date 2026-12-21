@@ -6522,6 +6522,7 @@ export default function App(): React.JSX.Element {
           h.node.id !== MATCHING_ID &&
           h.node.id !== TO_REVIEW_ID &&
           !h.node.smart &&
+          !smartTree.smart?.idsHere.has(h.node.id) &&
           fixed?.(h.node) !== 'locked',
       ),
       openName: crateOpen && playlist && canEdit(sourceEdit, 'remove') ? playlist.name : null,

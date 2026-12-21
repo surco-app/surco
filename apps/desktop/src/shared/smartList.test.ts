@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
   matchesSmartList,
+  type SmartList,
   type SmartListRules,
   type SmartRule,
   smartFieldClass,
   smartFields,
   smartOpsFor,
+  smartPlaylistIds,
 } from './smartList'
 import type { TrackMetadata } from './types'
 
@@ -162,5 +164,25 @@ describe('smartOpsFor', () => {
     expect(smartOpsFor('text')).toEqual(['is', 'isNot', 'contains', 'notContains', 'startsWith'])
     expect(smartOpsFor('number')).toEqual(['eq', 'gt', 'lt', 'between'])
     expect(smartOpsFor('key')).toEqual(['keyIs', 'keyIn'])
+  })
+})
+
+describe('smartPlaylistIds', () => {
+  // Only a written playlist is a target to keep tracks out of: a queued create or a dropped
+  // link has no playlist in that program yet.
+  it('names the playlists Surco lists own in one program', () => {
+    const lists: SmartList[] = [
+      {
+        id: 'a',
+        name: 'A',
+        match: 'all',
+        rules: [],
+        links: { rekordbox: { playlistId: 'p1' }, traktor: { playlistId: 't1' } },
+      },
+      { id: 'b', name: 'B', match: 'all', rules: [], links: { rekordbox: { opId: 'op1' } } },
+      { id: 'c', name: 'C', match: 'all', rules: [], links: { rekordbox: { dropped: true } } },
+    ]
+    expect([...smartPlaylistIds(lists, 'rekordbox')]).toEqual(['p1'])
+    expect([...smartPlaylistIds(lists, 'engine')]).toEqual([])
   })
 })

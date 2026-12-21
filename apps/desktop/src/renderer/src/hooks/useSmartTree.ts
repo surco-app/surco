@@ -3,7 +3,7 @@ import type React from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { DjProgram } from '../../../shared/djProgram'
 import { DJ_REACH_SETTINGS } from '../../../shared/djSettings'
-import type { SmartList, SmartListRules } from '../../../shared/smartList'
+import { type SmartList, type SmartListRules, smartPlaylistIds } from '../../../shared/smartList'
 import type { Settings } from '../../../shared/types'
 import type { SmartListModalProps } from '../components/SmartListModal'
 import type { SourceTree } from '../components/SourceTree'
@@ -14,6 +14,19 @@ type TreeSmart = NonNullable<React.ComponentProps<typeof SourceTree>['smart']>
 type Editing = { list: SmartList } | { place: NonNullable<SmartList['placeIn']> }
 
 const SMART_LISTS_KEY = ['smart-lists']
+
+export const smartListsQuery = {
+  queryKey: SMART_LISTS_KEY,
+  queryFn: () => window.api.smartLists.list(),
+}
+
+const NONE: ReadonlySet<string> = new Set()
+
+// The playlists Surco's lists own in one program, kept out of every picker that adds tracks.
+export function useSmartPlaylistIds(program: DjProgram | null): ReadonlySet<string> {
+  const { data } = useQuery(smartListsQuery)
+  return useMemo(() => (program && data ? smartPlaylistIds(data, program) : NONE), [data, program])
+}
 
 const draftOf = (list: SmartList) => ({
   id: list.id,
@@ -29,10 +42,7 @@ export function useSmartTree(
   settings: Settings | null,
 ): { smart: TreeSmart | undefined; modal: SmartListModalProps | null } {
   const queryClient = useQueryClient()
-  const { data: lists } = useQuery({
-    queryKey: SMART_LISTS_KEY,
-    queryFn: () => window.api.smartLists.list(),
-  })
+  const { data: lists } = useQuery(smartListsQuery)
   // A sync writes playlists into every program, so each tree is read again, not only this one.
   useEffect(
     () =>

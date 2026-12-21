@@ -180,3 +180,14 @@ export function matchesSmartList(
   const test = (rule: SmartRule) => matchesRule(rule, tags, separators)
   return list.match === 'all' ? list.rules.every(test) : list.rules.some(test)
 }
+
+// The playlists Surco's lists own in one program. Their rules decide what they hold, so they
+// are never a target for tracks added by hand, which the next sync would take out again.
+export function smartPlaylistIds(lists: readonly SmartList[], program: DjProgram): Set<string> {
+  return new Set(
+    lists.flatMap((list) => {
+      const link = list.links[program]
+      return link && 'playlistId' in link ? [link.playlistId] : []
+    }),
+  )
+}

@@ -17,13 +17,16 @@ const NODES: SourceNode[] = [
   { id: 'house', name: 'House', kind: 'playlist', count: 32 },
 ]
 
-function setup({ canCreate = true, editable = true } = {}) {
+function setup({ canCreate = true, editable = true, crates = false } = {}) {
   const edit = {
     onCreate: vi.fn(),
     onDropTracks: vi.fn(),
     onRename: vi.fn(),
     onDelete: vi.fn(),
     onMove: vi.fn(),
+    onPasteTracklist: vi.fn(),
+    onFill: vi.fn(),
+    ...(crates && { crates: true as const }),
   }
   const smart = {
     idsHere: new Set(['bm']),
@@ -110,6 +113,19 @@ describe('SourceTree with Surco smart lists', () => {
     expect(edit.onDropTracks).not.toHaveBeenCalled()
   })
 
+  // In Serato a crate dropped on another nests inside it; inside a Surco list it would sit
+  // in a list the sync rewrites from its rules.
+  it('takes no crate dropped on a Surco list in Serato', () => {
+    const { edit } = setup({ crates: true })
+    const dt = fakeDataTransfer()
+    fireEvent.dragStart(screen.getByTestId('source-node-house'), { dataTransfer: dt })
+    const row = screen.getByTestId('source-node-bm')
+    fireEvent.dragOver(row, { dataTransfer: dt, clientY: 14 })
+    expect(row).not.toHaveAttribute('data-drop-target')
+    fireEvent.drop(row, { dataTransfer: dt })
+    expect(edit.onMove).not.toHaveBeenCalled()
+  })
+
   // The list lives in every synced program: renaming or deleting it in one program alone
   // would leave the others out of step, and the next sync would bring it back.
   it('renames and deletes through the smart list, not the program', () => {
@@ -133,6 +149,16 @@ describe('SourceTree with Surco smart lists', () => {
     fireEvent.click(screen.getByTestId('confirm-ok'))
     expect(smart.onDelete).toHaveBeenCalledWith('bm')
     expect(edit.onDelete).not.toHaveBeenCalled()
+  })
+
+  // Pasting a tracklist or filling with a session would add tracks the next sync takes out.
+  it('offers no way to add tracks from a Surco list’s menu', () => {
+    setup()
+    openMenu('bm')
+    expect(screen.getByTestId('source-tree-menu')).toBeInTheDocument()
+    expect(screen.queryByTestId('source-tree-paste-tracklist')).toBeNull()
+    expect(screen.queryByTestId('source-tree-fill-session')).toBeNull()
+    expect(screen.queryByTestId('source-tree-take-to')).toBeNull()
   })
 
   it('keeps the smart list menu where the program tree cannot be edited', () => {

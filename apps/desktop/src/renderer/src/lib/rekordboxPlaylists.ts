@@ -35,6 +35,18 @@ export function playlistOptions(tree: readonly SourceNode[]): PlaylistOption[] {
   return out
 }
 
+// The tree without the given playlists, for pickers that must not offer them.
+export function withoutPlaylists(
+  tree: readonly SourceNode[],
+  ids: ReadonlySet<string>,
+): SourceNode[] {
+  return tree.flatMap((node) =>
+    ids.has(node.id)
+      ? []
+      : [node.children ? { ...node, children: withoutPlaylists(node.children, ids) } : node],
+  )
+}
+
 const fold = (text: string): string =>
   text
     .normalize('NFD')

@@ -68,6 +68,7 @@ import { insideFolder } from '../shared/format'
 import { MEDIA_SCHEME } from '../shared/media'
 import { resolveBindings } from '../shared/shortcutDefaults'
 import { chordToAccelerator } from '../shared/shortcuts'
+import { smartPlaylistIds } from '../shared/smartList'
 import type {
   CoverExportJob,
   DuplicateReplaceOutcome,
@@ -3404,6 +3405,7 @@ function registerIpc(): void {
       tracksIn,
       cues: cueSources,
       read: reads,
+      smartListIds: (program) => smartPlaylistIds(smartListStore.all(), program),
       meta: async (path) => rekordboxMetaFrom(await readTags(path)),
       facts: (path, meta) =>
         readContentFacts(path, meta, {

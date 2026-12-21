@@ -6815,6 +6815,7 @@ describe('Editor Apple Music library section', () => {
       readCoverFull: vi.fn().mockResolvedValue(null),
       cancelAnalysis: vi.fn().mockResolvedValue(undefined),
       readDuration: vi.fn().mockResolvedValue(null),
+      smartLists: { list: async () => [], onChanged: () => () => {} },
     }
   }
 

@@ -1,6 +1,7 @@
-import { useQueries } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { LIBRARY_PROGRAMS } from '../../../shared/djProgram'
+import { smartPlaylistIds } from '../../../shared/smartList'
 import type { PlaylistLibrary } from '../../../shared/types'
 import {
   type Membership,
@@ -13,6 +14,7 @@ import {
 import { SOURCE_PROGRAMS, SOURCE_READ } from '../lib/sourcePrograms'
 import type { TrackItem } from '../types'
 import { useProgramsAvailable } from './useProgramsAvailable'
+import { smartListsQuery } from './useSmartTree'
 import { useStableCallback } from './useStableCallback'
 
 interface Params {
@@ -59,13 +61,17 @@ export function useVersionCopyPlaylists({ item, copies, onChange, onRecordUndo }
       }
     }),
   })
-  const ready = due.filter((_, i) => trees[i].data && memberships[i].data)
+  // Surco's own smart lists take tracks by their rules only, so none is staged; until they are
+  // known nothing is.
+  const { data: smartLists } = useQuery(smartListsQuery)
+  const ready = smartLists ? due.filter((_, i) => trees[i].data && memberships[i].data) : []
   const apply = useStableCallback(() => {
     const edits: PlaylistsEdit['playlists'][] = []
     for (const program of ready) {
       const i = due.indexOf(program)
       const membership = memberships[i].data as Membership
-      const options = playlistOptions(trees[i].data ?? [])
+      const surco = smartPlaylistIds(smartLists ?? [], program)
+      const options = playlistOptions(trees[i].data ?? []).filter((o) => !surco.has(o.id))
       // The open file may sit in the program too: the staged picks replace what the field
       // showed, so its own playlists stay in them or the convert would take it out of those.
       const own = playlistsOfPath(rekordboxPathOf(item), membership, options)

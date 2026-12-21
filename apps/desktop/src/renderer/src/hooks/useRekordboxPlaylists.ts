@@ -21,6 +21,7 @@ import {
   playlistsEdit,
   playlistsOfPath,
   rekordboxPathOf,
+  withoutPlaylists,
   withTarget,
 } from '../lib/rekordboxPlaylists'
 import { useAppSettings } from '../lib/settingsContext'
@@ -29,6 +30,7 @@ import { useToast } from '../lib/toastContext'
 import type { TrackItem } from '../types'
 import { queuedKey, useCopyPlaylistEdits } from './useCopyPlaylistEdits'
 import { useProgramsAvailable } from './useProgramsAvailable'
+import { useSmartPlaylistIds } from './useSmartTree'
 
 const OFFERED = {
   rekordbox: 'rekordboxPlaylistsFieldOffered',
@@ -125,8 +127,17 @@ export function usePlaylistsSpec(
 ): PlaylistsSpec | undefined {
   const { item, tracks, onChange, onChangeTracks, copyPathOf } = opts
   const shown = useLibraryAvailable(library) && opts.shown
-  const tree = useRekordboxPlaylistTree(shown, library)
-  const options = useRekordboxPlaylistOptions(shown, library)
+  const fullTree = useRekordboxPlaylistTree(shown, library)
+  const allOptions = useRekordboxPlaylistOptions(shown, library)
+  const surco = useSmartPlaylistIds(library)
+  const tree = useMemo(
+    () => fullTree && (surco.size > 0 ? withoutPlaylists(fullTree, surco) : fullTree),
+    [fullTree, surco],
+  )
+  const options = useMemo(
+    () => allOptions && (surco.size > 0 ? allOptions.filter((o) => !surco.has(o.id)) : allOptions),
+    [allOptions, surco],
+  )
   const paths = useMemo(
     () =>
       shown

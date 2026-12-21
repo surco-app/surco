@@ -2509,6 +2509,44 @@ describe('App Traktor cues', () => {
     expect(screen.queryByTestId('track-menu-playlist-hist')).not.toBeInTheDocument()
   })
 
+  // Surco fills its smart lists from their rules, so a track added to one by hand would be
+  // taken out at the next sync: the track menu does not offer them.
+  it('leaves Surco smart lists out of the track menu’s Add to playlist', async () => {
+    openTraktor({
+      traktorCanSave: vi.fn<Api['traktorCanSave']>().mockResolvedValue(true),
+      smartLists: {
+        ...stubApi().smartLists,
+        list: async () => [
+          {
+            id: 'smart-1',
+            name: 'Bases',
+            match: 'all',
+            rules: [{ field: 'bpm', op: 'gt', value: '135' }],
+            links: { traktor: { playlistId: 's9' } },
+          },
+        ],
+      },
+      dj: djReads({
+        traktor: {
+          tree: vi.fn<ProgramReads['tree']>().mockResolvedValue([
+            { id: 'u2', name: 'Sunday', kind: 'playlist', count: 0 },
+            { id: 's9', name: 'Bases', kind: 'playlist', count: 0 },
+            { id: 'u1', name: 'Saturday', kind: 'playlist', count: 2 },
+          ]),
+        },
+      }),
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('source-rail-traktor'))
+    expect(await screen.findByTestId('source-node-surco-smart-icon')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('source-node-u1'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.contextMenu(screen.getAllByTestId('track-row')[0])
+    fireEvent.click(await screen.findByTestId('track-menu-add-to'))
+    expect(screen.getByTestId('track-menu-playlist-u2')).toBeInTheDocument()
+    expect(screen.queryByTestId('track-menu-playlist-s9')).not.toBeInTheDocument()
+  })
+
   it('opens the USB export from the Traktor tree on its playlists and asks for a Traktor export', async () => {
     const usbPlan = vi
       .fn<Api['usbPlan']>()

@@ -101,6 +101,7 @@ function traktor() {
         { tree: async () => readTraktorTree(nml) },
       ]),
     ) as TransferRunDeps['read'],
+    smartListIds: () => new Set(),
     meta: async () => META,
     facts: async () => null,
     copies: async () => [],

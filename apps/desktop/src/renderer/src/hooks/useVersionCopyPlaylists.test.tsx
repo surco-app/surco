@@ -4,7 +4,8 @@ import { renderHook, waitFor } from '@testing-library/react'
 import type React from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { emptyMetadata } from '../../../shared/metadata'
-import { djReads, installApi, type ProgramReads } from '../test/api'
+import type { SmartList } from '../../../shared/smartList'
+import { djReads, installApi, type ProgramReads, stubApi } from '../test/api'
 import type { TrackItem } from '../types'
 import { useVersionCopyPlaylists } from './useVersionCopyPlaylists'
 
@@ -30,8 +31,13 @@ const makina = [
   { id: '3001', name: 'Bases', kind: 'playlist' as const, count: 1 },
 ]
 
-function programs(membership: ProgramReads['membership'], traktor?: ProgramReads['membership']) {
+function programs(
+  membership: ProgramReads['membership'],
+  traktor?: ProgramReads['membership'],
+  smartLists: SmartList[] = [],
+) {
   installApi({
+    smartLists: { ...stubApi().smartLists, list: async () => smartLists },
     dj: djReads({
       rekordbox: {
         available: async () => true,
@@ -76,6 +82,39 @@ describe('useVersionCopyPlaylists', () => {
   // so the field shows them ticked and the convert files it there.
   it("stages the playlists of the program's copy that is another version", async () => {
     programs(vi.fn<ProgramReads['membership']>(async () => ({ '/r/strobe.mp3': ['3001'] })))
+    const onChange = vi.fn()
+    renderHook(
+      () =>
+        useVersionCopyPlaylists({
+          item: track(),
+          copies: { rekordbox: '/r/strobe.mp3' },
+          onChange,
+        }),
+      { wrapper },
+    )
+    await waitFor(() => expect(onChange).toHaveBeenCalled())
+    expect(onChange).toHaveBeenCalledWith({
+      playlists: { rekordbox: { targets: [{ id: '3001', name: 'Bases' }], base: [] } },
+      copyPlaylistsFilled: ['rekordbox'],
+    })
+  })
+
+  // The copy sits in a Surco smart list because its tags match the rules; the new file joins
+  // it the same way once converted, and staged by hand it would be taken out at the next sync.
+  it('stages no Surco smart list the copy is in', async () => {
+    programs(
+      vi.fn<ProgramReads['membership']>(async () => ({ '/r/strobe.mp3': ['3000', '3001'] })),
+      undefined,
+      [
+        {
+          id: 's',
+          name: 'Makina',
+          match: 'all',
+          rules: [{ field: 'genre', op: 'has', value: 'Makina' }],
+          links: { rekordbox: { playlistId: '3000' } },
+        },
+      ],
+    )
     const onChange = vi.fn()
     renderHook(
       () =>
