@@ -292,7 +292,14 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
   // a move of the playlist or of a folder above it, or given what a link written before parents
   // were kept lacks. It is looked for under the parent it was put in, then under the folder at
   // the names it had, then anywhere, and taken only where a single playlist of its name is.
-  const followed = (program: DjProgram, list: SmartList, tree: SourceNode[]): SmartLink | null => {
+  // Found anywhere, the playlist may as well be one the DJ made of that name: it is taken only
+  // when the rules pick every track in it, and otherwise the link waits as it is.
+  const followed = async (
+    program: DjProgram,
+    list: SmartList,
+    view: ProgramView,
+  ): Promise<SmartLink | 'wait' | null> => {
+    const { tree } = view
     const link = list.links[program]
     if (!NAMED_IDS.includes(program) || !link || !('playlistId' in link)) return null
     if (findNode(tree, link.playlistId)) {
@@ -318,7 +325,10 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
       if (under.length === 1) return linkTo(program, under[0].node.id, parent, tree)
       if (under.length > 1) return null
     }
-    return named.length === 1 ? linkTo(program, named[0].node.id, named[0].parentId, tree) : null
+    if (named.length !== 1) return null
+    return (await holdsOnlyMatches(program, list, named[0].node.id, view.collection))
+      ? linkTo(program, named[0].node.id, named[0].parentId, tree)
+      : 'wait'
   }
 
   const switched = (program: DjProgram, view: ProgramView): boolean =>
@@ -367,7 +377,8 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
     }
     const current = store.get(start.id)
     if (!current) return
-    const moved = followed(program, current, view.tree)
+    const moved = await followed(program, current, view)
+    if (moved === 'wait') return
     if (moved) {
       store.setLink(current.id, program, moved)
       state.wrote = true
