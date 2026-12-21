@@ -3319,6 +3319,8 @@
       "op": "Regla",
       "value": "Valor",
       "valueTo": "Fins a",
+      "notNumber": "No és un número",
+      "rangeReversed": "Acaba per sota d’on comença",
       "removeRule": "Treure la regla",
       "addRule": "Afegir una regla",
       "create": "Crear",

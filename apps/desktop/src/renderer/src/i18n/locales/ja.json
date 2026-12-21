@@ -3319,6 +3319,8 @@
       "op": "ルール",
       "value": "値",
       "valueTo": "まで",
+      "notNumber": "数値ではありません",
+      "rangeReversed": "開始値より小さい終了値",
       "removeRule": "ルールを削除",
       "addRule": "ルールを追加",
       "create": "作成",

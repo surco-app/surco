@@ -8,6 +8,7 @@ import {
   type SmartListRules,
   type SmartRule,
   smartFieldClass,
+  smartNumberProblem,
   smartOpsFor,
 } from '../shared/smartList'
 import type { SmartListStore } from './smartListStore'
@@ -20,7 +21,8 @@ const isRule = (rule: unknown): rule is SmartRule => {
   const { field, op, value, value2 } = rule as Record<string, unknown>
   if (!filled(field) || SMART_EXCLUDED_FIELDS.includes(field) || !filled(value)) return false
   if (!smartOpsFor(smartFieldClass(field)).some((fits) => fits === op)) return false
-  return op !== 'between' || filled(value2)
+  if (op === 'between' && !filled(value2)) return false
+  return smartNumberProblem(rule as SmartRule) === null
 }
 
 function rulesOf(raw: unknown): SmartListRules {

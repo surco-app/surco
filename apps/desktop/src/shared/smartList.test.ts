@@ -6,6 +6,7 @@ import {
   type SmartRule,
   smartFieldClass,
   smartFields,
+  smartNumberProblem,
   smartOpsFor,
   smartPlaylistIds,
 } from './smartList'
@@ -184,5 +185,26 @@ describe('smartPlaylistIds', () => {
     ]
     expect([...smartPlaylistIds(lists, 'rekordbox')]).toEqual(['p1'])
     expect([...smartPlaylistIds(lists, 'engine')]).toEqual([])
+  })
+})
+
+describe('smartNumberProblem', () => {
+  it('names the value of a number rule that no program could compare', () => {
+    expect(smartNumberProblem({ field: 'bpm', op: 'gt', value: 'fast' })).toBe('value')
+    expect(smartNumberProblem({ field: 'bpm', op: 'gt', value: '128.5' })).toBeNull()
+    expect(smartNumberProblem({ field: 'bpm', op: 'gt', value: '' })).toBeNull()
+    expect(smartNumberProblem({ field: 'title', op: 'is', value: 'fast' })).toBeNull()
+  })
+
+  it('names the end of a range that ends below its start, which would match nothing', () => {
+    const range = (value: string, value2: string): SmartRule => ({
+      field: 'year',
+      op: 'between',
+      value,
+      value2,
+    })
+    expect(smartNumberProblem(range('2000', '1990'))).toBe('reversed')
+    expect(smartNumberProblem(range('1990', 'x'))).toBe('value2')
+    expect(smartNumberProblem(range('1990', '2000'))).toBeNull()
   })
 })

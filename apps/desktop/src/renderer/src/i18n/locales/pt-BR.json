@@ -3319,6 +3319,8 @@
       "op": "Regra",
       "value": "Valor",
       "valueTo": "Até",
+      "notNumber": "Não é um número",
+      "rangeReversed": "Termina abaixo de onde começa",
       "removeRule": "Remover regra",
       "addRule": "Adicionar regra",
       "create": "Criar",

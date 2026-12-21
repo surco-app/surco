@@ -3319,6 +3319,8 @@
       "op": "Regel",
       "value": "Wert",
       "valueTo": "Bis",
+      "notNumber": "Keine Zahl",
+      "rangeReversed": "Endet unter dem Anfang",
       "removeRule": "Regel entfernen",
       "addRule": "Regel hinzufügen",
       "create": "Erstellen",

@@ -89,6 +89,20 @@ export function smartFields(visibleFields: string[]): string[] {
   return visibleFields.filter((f) => !SMART_EXCLUDED_FIELDS.includes(f))
 }
 
+const isNumber = (text: string): boolean =>
+  text.trim() !== '' && Number.isFinite(Number(text.trim()))
+
+// Which value of a number rule nothing could compare: a word, or a range that ends below its
+// start and so matches no track. An empty value is unfinished, not wrong.
+export function smartNumberProblem(rule: SmartRule): 'value' | 'value2' | 'reversed' | null {
+  if (smartFieldClass(rule.field) !== 'number') return null
+  if (rule.value.trim() !== '' && !isNumber(rule.value)) return 'value'
+  const end = rule.value2 ?? ''
+  if (rule.op !== 'between' || end.trim() === '') return null
+  if (!isNumber(end)) return 'value2'
+  return isNumber(rule.value) && Number(rule.value) > Number(end) ? 'reversed' : null
+}
+
 function rawValue(field: string, tags: TrackMetadata): string {
   const own = (tags as unknown as Record<string, unknown>)[field]
   if (typeof own === 'string') return own

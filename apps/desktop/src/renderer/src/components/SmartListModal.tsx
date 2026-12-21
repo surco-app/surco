@@ -10,6 +10,7 @@ import {
   type SmartRule,
   smartFieldClass,
   smartFields,
+  smartNumberProblem,
   smartOpsFor,
 } from '../../../shared/smartList'
 import type { CustomField } from '../../../shared/types'
@@ -46,7 +47,9 @@ const ALL_OPS = (['multi', 'text', 'number', 'key'] as const).flatMap(smartOpsFo
 const FIELD =
   'rounded-md border bg-[var(--color-field)] px-2.5 outline-none focus:border-[var(--color-accent)]'
 const NAME_INPUT = `${FIELD} h-[34px] text-sm`
-const ROW_INPUT = `${FIELD} h-8 min-w-0 flex-1 border-[var(--color-line)] text-section`
+const ROW_INPUT = `${FIELD} h-8 min-w-0 flex-1 text-section`
+const fieldBorder = (wrong: boolean): string =>
+  wrong ? 'border-[var(--color-danger)]' : 'border-[var(--color-line)]'
 const LINK =
   'press text-sm text-[var(--color-accent)] hover:text-[var(--color-accent-hover)] disabled:opacity-40'
 
@@ -104,7 +107,11 @@ export function SmartListModal({
 
   const rules = useMemo(() => rows.map((r) => r.rule), [rows])
   const badName = filled(name) && nameRefused(name.trim())
-  const valid = filled(name) && !badName && complete(rules)
+  const valid =
+    filled(name) &&
+    !badName &&
+    complete(rules) &&
+    rules.every((rule) => smartNumberProblem(rule) === null)
 
   const asked = useMemo(() => ({ match, rules }), [match, rules])
   const settled = useDebouncedValue(asked, PREVIEW_WAIT_MS)
@@ -190,6 +197,7 @@ export function SmartListModal({
               value: op,
               label: tr(`sources.smart.ops.${op}`),
             }))
+            const problem = smartNumberProblem(rule)
             return (
               <div
                 key={id}
@@ -234,20 +242,30 @@ export function SmartListModal({
                 </div>
                 <input
                   data-testid={`smart-rule-${i}-value`}
-                  aria-label={tr('sources.smart.value')}
+                  aria-label={tr(
+                    problem === 'value' ? 'sources.smart.notNumber' : 'sources.smart.value',
+                  )}
+                  aria-invalid={problem === 'value'}
                   value={rule.value}
                   onChange={(e) => change(id, (r) => ({ ...r, value: e.target.value }))}
                   spellCheck={false}
-                  className={ROW_INPUT}
+                  className={`${ROW_INPUT} ${fieldBorder(problem === 'value')}`}
                 />
                 {rule.op === 'between' && (
                   <input
                     data-testid={`smart-rule-${i}-value2`}
-                    aria-label={tr('sources.smart.valueTo')}
+                    aria-label={tr(
+                      problem === 'value2'
+                        ? 'sources.smart.notNumber'
+                        : problem === 'reversed'
+                          ? 'sources.smart.rangeReversed'
+                          : 'sources.smart.valueTo',
+                    )}
+                    aria-invalid={problem === 'value2' || problem === 'reversed'}
                     value={rule.value2 ?? ''}
                     onChange={(e) => change(id, (r) => ({ ...r, value2: e.target.value }))}
                     spellCheck={false}
-                    className={ROW_INPUT}
+                    className={`${ROW_INPUT} ${fieldBorder(problem === 'value2' || problem === 'reversed')}`}
                   />
                 )}
                 <button

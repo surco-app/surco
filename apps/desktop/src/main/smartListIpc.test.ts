@@ -75,6 +75,25 @@ describe('registerSmartListIpc', () => {
     expect(sync.previewCounts).not.toHaveBeenCalled()
   })
 
+  it('rejects a number rule that is not a number, or a range that ends below its start', async () => {
+    const { store } = await setup()
+    await expect(
+      invoke('smartLists:save', { ...HOUSE, rules: [{ field: 'bpm', op: 'gt', value: 'fast' }] }),
+    ).rejects.toThrow()
+    await expect(
+      invoke('smartLists:save', {
+        ...HOUSE,
+        rules: [{ field: 'bpm', op: 'between', value: '140', value2: '120' }],
+      }),
+    ).rejects.toThrow()
+    expect(store.all()).toEqual([])
+    await invoke('smartLists:save', {
+      ...HOUSE,
+      rules: [{ field: 'bpm', op: 'between', value: '120', value2: '140.5' }],
+    })
+    expect(store.all()).toHaveLength(1)
+  })
+
   it('rejects a list without rules, which would copy the whole collection into the program', async () => {
     const { store, sync } = await setup()
     await expect(invoke('smartLists:save', { ...HOUSE, rules: [] })).rejects.toThrow()

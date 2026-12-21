@@ -137,6 +137,27 @@ describe('SmartListModal', () => {
     expect(screen.getByTestId('smart-save')).toBeEnabled()
   })
 
+  it('marks a number that is not one, and a range that ends below its start, and does not save', () => {
+    renderModal({ initial: LIST })
+    pick('smart-rule-0-field', 'bpm')
+    pick('smart-rule-0-op', 'between')
+    const from = screen.getByTestId('smart-rule-0-value')
+    type('smart-rule-0-value', 'fast')
+    type('smart-rule-0-value2', '120')
+    expect(from).toHaveAttribute('aria-invalid', 'true')
+    expect(from).toHaveAccessibleName('Not a number')
+    expect(screen.getByTestId('smart-save')).toBeDisabled()
+    type('smart-rule-0-value', '140')
+    const to = screen.getByTestId('smart-rule-0-value2')
+    expect(from).not.toHaveAttribute('aria-invalid', 'true')
+    expect(to).toHaveAttribute('aria-invalid', 'true')
+    expect(to).toHaveAccessibleName('Ends below where it starts')
+    expect(screen.getByTestId('smart-save')).toBeDisabled()
+    type('smart-rule-0-value2', '145')
+    expect(to).not.toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByTestId('smart-save')).toBeEnabled()
+  })
+
   // Main refuses these, and a list without rules would pour the whole collection into every
   // program, so the button says no before the save would fail.
   it('disables save while a rule is incomplete or there is no rule', () => {
