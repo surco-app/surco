@@ -207,6 +207,7 @@ export function CuesTab({
 
   const select = (id: string) => {
     setCurrent(id)
+    setExportError('')
     endRename()
   }
 
@@ -217,6 +218,7 @@ export function CuesTab({
     )
     if (synced.activeCueFlow === flow.id) patch('activeCueFlow', DEFAULT_CUE_FLOW_ID)
     setCurrent(DEFAULT_CUE_FLOW_ID)
+    setExportError('')
   }
 
   // Once per arrival: joined to the flows of the render it came in, so a later edit of the

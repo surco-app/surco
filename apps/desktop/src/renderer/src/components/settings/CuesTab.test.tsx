@@ -2503,6 +2503,32 @@ describe('sharing cue flows', () => {
     expect(screen.queryByRole('tooltip')).toBeNull()
   })
 
+  // The error names the flow whose file failed; left under another flow it would blame that one.
+  it('drops the export error when the DJ moves to another flow', async () => {
+    installApi({
+      exportCueFlow: vi.fn<Api['exportCueFlow']>().mockRejectedValue(new Error('EACCES')),
+    })
+    render(<Harness />)
+    openMore()
+    fireEvent.click(screen.getByTestId('cue-flow-export'))
+    await screen.findByTestId('cue-flow-export-error')
+    pick('mix-in')
+    expect(screen.queryByTestId('cue-flow-export-error')).toBeNull()
+  })
+
+  it('drops the export error with the flow it was about when the DJ deletes it', async () => {
+    installApi({
+      exportCueFlow: vi.fn<Api['exportCueFlow']>().mockRejectedValue(new Error('EACCES')),
+    })
+    render(<Harness />)
+    openMore()
+    fireEvent.click(screen.getByTestId('cue-flow-export'))
+    await screen.findByTestId('cue-flow-export-error')
+    openMore()
+    fireEvent.click(screen.getByTestId('cue-flow-delete'))
+    expect(screen.queryByTestId('cue-flow-export-error')).toBeNull()
+  })
+
   it('says beside the flow when its file could not be written, and clears it on the next export', async () => {
     const exportCueFlow = vi
       .fn<Api['exportCueFlow']>()
