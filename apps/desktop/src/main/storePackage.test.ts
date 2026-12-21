@@ -46,5 +46,10 @@ it('ships Surco tiles, or the Store shows Electron sample logos', () => {
 // its link.
 it('keeps the extensions slot, where shared cue flows get their protocol and file type', () => {
   expect(manifest()).toMatch(/\$\{extensions\}/)
-  expect(builderConfig()).toMatch(/protocols:\n\s+- name: Surco\n\s+schemes:\n\s+- surcoapp/)
+  const win =
+    builderConfig()
+      .split(/^win:$/m)[1]
+      ?.split(/^\S/m)[0] ?? ''
+  expect(win).toMatch(/protocols:\n\s+- name: Surco\n\s+schemes:\n\s+- surcoapp/)
+  expect(win).toMatch(/fileAssociations:\n\s+- ext: surcoflow/)
 })

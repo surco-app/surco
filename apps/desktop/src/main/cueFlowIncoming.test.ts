@@ -1,4 +1,5 @@
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -6,6 +7,7 @@ import { cueFlowAppLink, packCueFlow } from '../shared/cueFlowPackage'
 import { BUNDLED_FLOWS } from '../shared/cueFlows'
 import {
   CUE_FLOW_MAX_BYTES,
+  CUE_FLOW_MAX_PENDING,
   cueFlowArgs,
   readCueFlowFile,
   routeCueFlow,
@@ -83,6 +85,15 @@ describe('routeCueFlow', () => {
     expect(d.send).not.toHaveBeenCalled()
   })
 
+  // Links clicked over and over while the window loads must not pile up in main without
+  // end; the renderer only needs the latest few when it mounts.
+  it('keeps only the latest flows while the window is not up', () => {
+    const d = deps({ window: () => ({ loading: true }) })
+    for (let i = 0; i < CUE_FLOW_MAX_PENDING + 5; i++) routeCueFlow(String(i), d)
+    expect(d.pending).toHaveLength(CUE_FLOW_MAX_PENDING)
+    expect(d.pending.at(-1)).toBe(String(CUE_FLOW_MAX_PENDING + 4))
+  })
+
   it('hands the package straight to a window that is up', () => {
     const d = deps({ window: () => ({ loading: false }) })
     routeCueFlow('{"a":1}', d)
@@ -112,6 +123,21 @@ describe('readCueFlowFile', () => {
     const file = join(dir, 'ok.SurcoFlow')
     writeFileSync(file, pack)
     expect(await readCueFlowFile(file)).toBe(pack)
+  })
+
+  // stat reports size 0 for a device, so a size check alone would let a link to
+  // /dev/zero fill main's memory.
+  it.skipIf(process.platform === 'win32')('refuses a flow name pointing at a device', async () => {
+    const link = join(dir, 'z.surcoflow')
+    symlinkSync('/dev/zero', link)
+    expect(await readCueFlowFile(link)).toBeNull()
+  })
+
+  // Opening a FIFO for reading waits for a writer, which would hang a thread for good.
+  it.skipIf(process.platform === 'win32')('refuses a flow name that is a pipe', async () => {
+    const fifo = join(dir, 'p.surcoflow')
+    execFileSync('mkfifo', [fifo])
+    expect(await readCueFlowFile(fifo)).toBeNull()
   })
 
   it('gives null for a file that cannot be read', async () => {

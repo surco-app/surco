@@ -1,4 +1,5 @@
-import { readFile, stat } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { open } from 'node:fs/promises'
 import { extname } from 'node:path'
 import { packOfLink } from '../shared/cueFlowPackage'
 
@@ -6,6 +7,9 @@ export const CUE_FLOW_EXT = '.surcoflow'
 // A flow is a few KB of JSON; the cap keeps a renamed or hostile file from being read
 // whole into memory and pushed across IPC.
 export const CUE_FLOW_MAX_BYTES = 256 * 1024
+// Links clicked again and again while the window loads would otherwise pile up in main;
+// the renderer only needs the latest ones when it mounts.
+export const CUE_FLOW_MAX_PENDING = 10
 
 const APP_SCHEME = 'surcoapp://'
 
@@ -17,7 +21,7 @@ export interface CueFlowRouteDeps {
   pending: string[]
 }
 
-const isCueFlowPath = (path: string): boolean => extname(path).toLowerCase() === CUE_FLOW_EXT
+export const isCueFlowPath = (path: string): boolean => extname(path).toLowerCase() === CUE_FLOW_EXT
 
 // Windows hands a double-clicked .surcoflow and a clicked surcoapp:// link over as argv,
 // laid out like the audio files filesFromArgv takes. surco:// is the internal media
@@ -47,14 +51,32 @@ export function routeCueFlow(text: string, deps: CueFlowRouteDeps): void {
     return
   }
   deps.pending.push(text)
+  if (deps.pending.length > CUE_FLOW_MAX_PENDING) {
+    deps.pending.splice(0, deps.pending.length - CUE_FLOW_MAX_PENDING)
+  }
   if (!win && deps.ready()) deps.createWindow()
 }
 
+// Opened without blocking so a FIFO cannot hang a thread waiting for a writer, and read
+// at most one byte past the cap rather than trusting stat, which gives a device such as
+// /dev/zero size 0 and misses a file that grows after the check.
 export async function readCueFlowFile(path: string): Promise<string | null> {
   if (!isCueFlowPath(path)) return null
   try {
-    if ((await stat(path)).size > CUE_FLOW_MAX_BYTES) return null
-    return await readFile(path, 'utf8')
+    const file = await open(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0))
+    try {
+      const buffer = Buffer.alloc(CUE_FLOW_MAX_BYTES + 1)
+      let total = 0
+      // A network volume can hand back a short read before the end of the file.
+      while (total < buffer.length) {
+        const { bytesRead } = await file.read(buffer, total, buffer.length - total, total)
+        if (bytesRead === 0) break
+        total += bytesRead
+      }
+      return total > CUE_FLOW_MAX_BYTES ? null : buffer.toString('utf8', 0, total)
+    } finally {
+      await file.close()
+    }
   } catch {
     return null
   }

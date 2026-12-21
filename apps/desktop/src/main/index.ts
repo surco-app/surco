@@ -21,7 +21,7 @@ import {
   writeFile,
 } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
-import { basename, extname, join } from 'node:path'
+import { basename, join } from 'node:path'
 import {
   app,
   autoUpdater,
@@ -150,8 +150,8 @@ import {
 } from './crashGuards'
 import { createCrashState } from './crashState'
 import {
-  CUE_FLOW_EXT,
   cueFlowArgs,
+  isCueFlowPath,
   readCueFlowFile,
   routeCueFlow,
   textOfAppLink,
@@ -1534,7 +1534,7 @@ async function openCueFlowFile(path: string): Promise<void> {
 }
 app.on('open-file', (event, path) => {
   event.preventDefault()
-  if (extname(path).toLowerCase() === CUE_FLOW_EXT) void openCueFlowFile(path)
+  if (isCueFlowPath(path)) void openCueFlowFile(path)
   else openFile(path)
 })
 // A clicked surcoapp:// link on macOS. On a cold launch it fires before app ready, which
