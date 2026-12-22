@@ -19,7 +19,7 @@ const left = (e: PointerEvent) => {
 }
 
 // Heard from the start, so the spot is known before any control asks for it. Not where there is
-// no page, as in main's own code that shares the renderer's.
+// no page, as in the tests that run without one.
 if (typeof document !== 'undefined') {
   for (const type of ['pointermove', 'pointerdown'] as const)
     document.addEventListener(type, moved, true)
