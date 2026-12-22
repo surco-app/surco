@@ -437,6 +437,36 @@ describe('a track under a quick review', () => {
     expect(reviewRunNow()?.decided['101']).toBeUndefined()
   })
 
+  // The program did not take the Accept; once it can write, a second Accept saved nothing,
+  // took the track as left untouched and dropped the proposal.
+  it('saves the proposal again on a second Accept after the program did not take the first', async () => {
+    let takes = false
+    arrive(item('101', { kind: 'split' }, PROPOSAL), {
+      more: [item('102', { kind: 'split' })],
+      save: (client) => async (reqs) => {
+        if (takes) {
+          const now = savedRead({ ...READ, contentId: '101' }, reqs[0])
+          client.setQueryData(trackCuesQuery('101').queryKey, now)
+          vi.mocked(window.api.cues.trackCues).mockImplementation(async () => now)
+        }
+        return { skipped: [] }
+      },
+    })
+    await maximize()
+    await enabled('review-run-accept')
+    key('a')
+    await waitFor(() => expect(window.api.cues.save).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+    await enabled('review-run-accept')
+    takes = true
+    key('a')
+    await waitFor(() => expect(reviewRunNow()?.decided['101']).toBeDefined())
+    expect(window.api.cues.save).toHaveBeenCalledTimes(2)
+    expect(vi.mocked(window.api.cues.save).mock.calls[1][0][0].grid).toEqual(PROPOSAL.grid)
+    expect(reviewRunNow()?.decided['101']).toBe('accepted')
+    expect(window.api.gridReviews.accept).not.toHaveBeenCalled()
+  })
+
   // The library queue keeps a save it could not write (the collection read-only) and tells the
   // window: the review counted it as «Cuadrada», took the track off To review and moved on, and
   // the grid was written unseen later. Not saved, it is no decision.
@@ -540,6 +570,29 @@ describe('a track under a quick review', () => {
     await enabled('review-run-leave')
     await enabled('review-run-accept')
     expect(reviewRunNow()?.decided['101']).toBeUndefined()
+  })
+
+  it('saves again on a second Accept when the refused one could not be taken out of the queue', async () => {
+    const queue = queuedSave({ refused: 'read-only' })
+    arrive(item('101', { kind: 'split' }, PROPOSAL), {
+      more: [item('102', { kind: 'split' })],
+      save: queue.save,
+    })
+    queue.wire()
+    vi.mocked(window.api.cues.undo).mockRejectedValue(new Error('gone'))
+    await maximize()
+    await enabled('review-run-accept')
+    key('a')
+    await waitFor(() =>
+      expect(screen.getByTestId('cues-grid-auto-slot')).toHaveAttribute('data-kind', 'unsaved'),
+    )
+    await enabled('review-run-accept')
+    queue.writable()
+    key('a')
+    await waitFor(() => expect(reviewRunNow()?.decided['101']).toBeDefined())
+    expect(window.api.cues.save).toHaveBeenCalledTimes(2)
+    expect(reviewRunNow()?.decided['101']).toBe('accepted')
+    expect(window.api.gridReviews.accept).not.toHaveBeenCalled()
   })
 
   // An open program only makes the save wait, as it does for a press of Cuadrar: the grid goes
