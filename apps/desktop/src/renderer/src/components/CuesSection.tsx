@@ -2765,19 +2765,18 @@ function Editing({
     }
     // Suggestions or a save that came while Surco measured are work in hand by now as much.
     const alone = aloneAtPress && aloneNow.current()
+    const split = splitsOneTempo(was, next)
     // Drawn at once, so the save below writes the draft on screen and not one a render behind.
+    // Told in the same commit as the grid, so the new lines move into place from the old ones
+    // before a frame shows them already there.
     flushSync(() => {
       setGridPressed(false)
       fitGridTo(next)
+      setAutoSaid({ contentId: fittedOn, grid: next, result: split ? SPLIT : verdict, before })
     })
-    // The DJ sees the split over the wave and saves it himself, or not.
-    if (splitsOneTempo(was, next)) {
-      setAutoSaid({ contentId: fittedOn, grid: next, result: SPLIT, before })
-      setPressesAnswered((n) => n + 1)
-      return
-    }
-    setAutoSaid({ contentId: fittedOn, grid: next, result: verdict, before })
     setPressesAnswered((n) => n + 1)
+    // The DJ sees the split over the wave and saves it himself, or not.
+    if (split) return
     if (!alone || verdict.beforeMs === null) return
     const saved = await saveFitted(next, verdict, latest.current)
     if (saved) keepAutoSavedGrid({ ...saved.before, review: adjustedBefore ?? undefined })

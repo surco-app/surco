@@ -1658,6 +1658,61 @@ describe('The grid before Cuadrar on the zoomed wave', () => {
     expect(inView()).toBe(true)
   })
 
+  // Each time the grid's lines are set moving into place, counted as the attribute comes on.
+  const laidCount = () => {
+    const laid = { n: 0 }
+    new MutationObserver((records) => {
+      for (const r of records) if (r.oldValue === null) laid.n++
+    }).observe(document.body, {
+      subtree: true,
+      attributes: true,
+      attributeOldValue: true,
+      attributeFilter: ['data-laid'],
+    })
+    return laid
+  }
+  const flush = () => act(async () => {})
+
+  // The new lines slide from where the old ones stood only as an action lays the fit: the press
+  // and the redo that brings it back. The undo, pointing at Cuadrar and a hand move lay none.
+  it('slides the new grid into place on the press and on the redo, and on nothing else', async () => {
+    setup(LATE)
+    await ready()
+    const laid = laidCount()
+    await adjusted()
+    await flush()
+    expect(laid.n).toBe(1)
+    expect(screen.getByTestId('cue-detail-grid-live')).toHaveAttribute('data-laid', 'slide')
+    const editor = screen.getByTestId('cues-editor')
+    fireEvent.keyDown(editor, { key: 'z', metaKey: true })
+    await waitFor(() => expect(toldBy('cues-fit-grid')).not.toBe('adjusted'))
+    await flush()
+    expect(laid.n).toBe(1)
+    fireEvent.keyDown(editor, { key: 'Z', metaKey: true, shiftKey: true })
+    await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('adjusted'))
+    await flush()
+    expect(laid.n).toBe(2)
+    momentPasses()
+    fireEvent.pointerEnter(fitButton())
+    fireEvent.pointerLeave(fitButton())
+    await flush()
+    expect(laid.n).toBe(2)
+  })
+
+  // Coming back to the track lays nothing: its lines are drawn where they are.
+  it('moves nothing coming back to a track Cuadrar adjusted', async () => {
+    const { show } = setup(LATE)
+    await adjusted()
+    show('104')
+    await waitFor(() => expect(toldBy('cues-fit-grid')).not.toBe('adjusted'))
+    const laid = laidCount()
+    show('103')
+    await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('adjusted'))
+    await flush()
+    expect(laid.n).toBe(0)
+    expect(screen.getByTestId('cue-detail-grid-live')).not.toHaveAttribute('data-laid')
+  })
+
   // At rest one grid is on the wave. The DJ who wants to see what Cuadrar moved points at it:
   // shown at once, gone as the pointer or a keyboard focus leaves.
   it('shows it while the pointer or a keyboard focus is on Cuadrar, and lets it go after', async () => {
