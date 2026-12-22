@@ -6,6 +6,8 @@ export const GRID_BEFORE_HOLD_MS = 2000
 export type GridBeforeShown = {
   get: () => boolean
   subscribe: (listener: () => void) => () => void
+  // Each time an action lays the fit, for the new lines to move into place.
+  onLaid: (listener: () => void) => () => void
 }
 
 export function gridBeforeShown(): GridBeforeShown & {
@@ -15,6 +17,7 @@ export function gridBeforeShown(): GridBeforeShown & {
   let until = 0
   const pointed = { hover: false, focus: false }
   const listeners = new Set<() => void>()
+  const laid = new Set<() => void>()
   let timer: ReturnType<typeof setTimeout> | undefined
   const notify = () => {
     for (const listener of listeners) listener()
@@ -40,10 +43,15 @@ export function gridBeforeShown(): GridBeforeShown & {
         if (listeners.size === 0) arm()
       }
     },
+    onLaid: (listener) => {
+      laid.add(listener)
+      return () => laid.delete(listener)
+    },
     flash: () => {
       until = Date.now() + GRID_BEFORE_HOLD_MS
       arm()
       notify()
+      for (const listener of laid) listener()
     },
     point: (by, on) => {
       if (pointed[by] === on) return

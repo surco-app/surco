@@ -86,4 +86,25 @@ describe('gridBeforeShown', () => {
     expect(told).toHaveBeenCalledTimes(1)
     expect(vi.getTimerCount()).toBe(0)
   })
+
+  // The new grid moves into place only as an action lays it. Pointing at Cuadrar, the moment
+  // running out, or a wave that listens anew lays nothing, and its lines stay where they are.
+  it('tells that a grid was laid on each press alone', () => {
+    const shown = gridBeforeShown()
+    const laid = vi.fn()
+    shown.subscribe(() => {})
+    const stop = shown.onLaid(laid)
+    shown.onLaid(() => {})
+    shown.point('hover', true)
+    shown.point('hover', false)
+    expect(laid).not.toHaveBeenCalled()
+    shown.flash()
+    expect(laid).toHaveBeenCalledTimes(1)
+    vi.advanceTimersByTime(GRID_BEFORE_HOLD_MS)
+    shown.onLaid(() => {})
+    expect(laid).toHaveBeenCalledTimes(1)
+    stop()
+    shown.flash()
+    expect(laid).toHaveBeenCalledTimes(1)
+  })
 })
