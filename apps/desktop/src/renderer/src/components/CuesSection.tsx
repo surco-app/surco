@@ -2541,7 +2541,7 @@ function Editing({
               },
             }
           : { contentId: savedOn, kind: 'left' }
-      dispatchRun({ type: 'decided', step })
+      dispatchRun({ type: 'decided', step, stay: true })
     }
     if (taken)
       answerRelocated(

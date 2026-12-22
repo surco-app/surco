@@ -870,6 +870,20 @@ describe('the screen of a quick review', () => {
     expect(window.api.cues.save).toHaveBeenCalledTimes(1)
   })
 
+  // Ruling: ⌘S saves and stays, as it does in the editor; the run moving on by itself took the
+  // DJ off a track they were still working on.
+  it('counts a save by hand without moving on by itself', async () => {
+    arrive(item('101', { kind: 'cueJump', ms: 48 }), { more: [item('102', { kind: 'split' })] })
+    await maximize()
+    key('m')
+    await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+    key('s', { metaKey: true })
+    await waitFor(() => expect(reviewRunNow()?.decided['101']).toBe('left'))
+    expect(reviewRunNow()?.advancing).toBe(false)
+    await new Promise((r) => setTimeout(r, 800))
+    expect(reviewRunNow()?.at).toBe(0)
+  })
+
   it('takes a save by hand of a grid moved as the track squared, with the way back', async () => {
     arrive(item('101', { kind: 'cueJump', ms: 48 }), { more: [item('102', { kind: 'split' })] })
     await maximize()

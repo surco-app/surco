@@ -151,6 +151,18 @@ describe('stepRun', () => {
     expect(stepRun(r, { type: 'advance' })).toMatchObject({ at: 1, advancing: false })
   })
 
+  // ⌘S is the DJ saving what they did by hand: the track counts as decided, and they stay on it
+  // to go on looking, as the editor's ⌘S stays.
+  it('counts a decision that stays on the track without moving on', () => {
+    const r = stepRun(run(['1', '2']), {
+      type: 'decided',
+      step: { contentId: '1', kind: 'left' },
+      stay: true,
+    })
+    expect(r).toMatchObject({ at: 0, advancing: false, decided: { '1': 'left' } })
+    expect(r.history).toHaveLength(1)
+  })
+
   // A second A on a track already accepted would put two ways back for one save in the history.
   it('takes no second decision on a track already decided', () => {
     const r = stepRun(run(['1', '2']), { type: 'decided', step: { contentId: '1', kind: 'left' } })

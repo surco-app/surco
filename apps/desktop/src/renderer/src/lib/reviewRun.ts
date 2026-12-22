@@ -39,7 +39,8 @@ export interface ReviewRun {
 }
 
 export type RunEvent =
-  | { type: 'decided'; step: ReviewStep }
+  // stay: decided where the DJ goes on working, as a save by hand, which does not move on.
+  | { type: 'decided'; step: ReviewStep; stay?: true }
   | { type: 'advance' }
   | { type: 'step'; dir: 1 | -1 }
   | { type: 'undone'; contentId: string }
@@ -67,7 +68,7 @@ export function stepRun(run: ReviewRun, e: RunEvent): ReviewRun {
       ...run,
       decided: { ...run.decided, [e.step.contentId]: e.step.kind },
       history: [...run.history, e.step],
-      advancing: true,
+      advancing: e.stay !== true,
     }
   }
   if (e.type === 'advance')
