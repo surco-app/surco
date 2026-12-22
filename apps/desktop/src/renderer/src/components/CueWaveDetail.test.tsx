@@ -1968,7 +1968,7 @@ describe('CueWaveDetail grid before Cuadrar', () => {
   // bars a 6 to 21 ms move is 1 to 4 px, and two short notches that close read as one. A dashed
   // line the stage's full height beside the proposal's beat shows both, as the sketch draws them.
   it('draws each beat of the program’s grid under review as a dashed line of the stage’s height', () => {
-    setup({ bars: 8, gridBefore: { ...oldGrid(shifted(46)), program: true } })
+    setup({ bars: 4, gridBefore: { ...oldGrid(shifted(46)), program: true } })
     for (const ms of [bar(32) + 546, bar(32) + 46]) {
       const line = oldAt(ms) as HTMLElement
       expect(within(line).queryAllByTestId('cue-detail-grid-before-notch')).toHaveLength(0)
@@ -1976,6 +1976,33 @@ describe('CueWaveDetail grid before Cuadrar', () => {
       expect(line.style.top).toBe(screen.getAllByTestId('cue-detail-beat')[0].style.top)
       expect(line.style.borderColor).toBe('var(--color-fg-dim)')
     }
+  })
+
+  // On the stage of a quick review at 16 bars the program's beats stand 21 px apart: 64 dashed
+  // lines of the stage's height beside the proposal's read as a curtain over the wave. Its beats
+  // step out there and its bars stay; at 4 bars every beat is still drawn.
+  it('keeps the program’s beats out under review where they would draw a curtain, its bars kept', () => {
+    vi.mocked(Element.prototype.getBoundingClientRect).mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 1367,
+      height: 360,
+      right: 1367,
+      bottom: 360,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    })
+    const program = { ...oldGrid(shifted(46)), program: true as const }
+    const { unmount } = setup({ bars: 4, gridBefore: program })
+    expect(oldAt(bar(32) + 546)).toBeDefined()
+    expect(oldAt(bar(32) + 46)).toBeDefined()
+    unmount()
+    setup({ bars: 16, gridBefore: program })
+    expect(screen.getAllByTestId('cue-detail-beat').length).toBeGreaterThan(0)
+    expect(oldAt(bar(32) + 546)).toBeUndefined()
+    expect(oldAt(bar(32) + 46)).toBeDefined()
+    expect(oldLines().every((l) => l.dataset.beat === '1')).toBe(true)
   })
 
   it('draws the lines under the new grid, so the red downbeats stay what the DJ reads first', () => {

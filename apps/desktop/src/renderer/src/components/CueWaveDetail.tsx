@@ -58,6 +58,7 @@ const GRID_BEFORE_OPACITY = 0.5
 // How much the mix dims what has played, so what is still to come stands out.
 const PLAYED_DIM = 0.45
 const MIN_BEAT_GAP_PX = 8
+const MIN_WHOLE_BEAT_GAP_PX = 24
 const MIN_BAR_GAP_PX = 10
 const PHRASE_BARS = 4
 const BAR_NUMBER_INSET_PX = 4
@@ -752,6 +753,10 @@ export function CueWaveDetail({
   const drawnMs = useMemo(() => (hasBefore ? drawn.map((b) => b.ms) : []), [drawn, hasBefore])
   const apartPx = 0.5 / (globalThis.devicePixelRatio || 1)
   const ghostOn = hasBefore && gridGrab === null && barEvery === 1
+  // A beat of the program's grid under review is a line of the stage's height: 21 px apart, at
+  // 16 bars on a wide deck, they read as a curtain where the proposal's notches still read.
+  const oldBeatsShown =
+    beatsShown && (gridBefore?.program !== true || beatGapPx >= MIN_WHOLE_BEAT_GAP_PX)
   const oldShown = useMemo(() => {
     if (!ghostOn || !gridBefore) return []
     // Each old line is drawn only where it stands apart from the new line it would be read
@@ -761,13 +766,25 @@ export function CueWaveDetail({
     const old = gridBefore.beats
     for (let i = firstFrom(old, lo); i < old.length && old[i].ms <= hi; i++) {
       const b = old[i]
-      if (!beatsShown && b.beat !== 1) continue
+      if (!oldBeatsShown && b.beat !== 1) continue
       const against = b.beat === 1 || !beatsShown ? lines : drawnMs
       const near = against[nearestBeat(against, b.ms)]
       if (near === undefined || (Math.abs(b.ms - near) / span) * stageWidth > apartPx) shown.push(b)
     }
     return shown
-  }, [ghostOn, gridBefore, lo, hi, beatsShown, lines, drawnMs, span, stageWidth, apartPx])
+  }, [
+    ghostOn,
+    gridBefore,
+    lo,
+    hi,
+    oldBeatsShown,
+    beatsShown,
+    lines,
+    drawnMs,
+    span,
+    stageWidth,
+    apartPx,
+  ])
   // A figure only where the fit moved a grid of one tempo and kept it, handed over with the grid.
   // With another tempo or stretches the move differs along the track and the lines tell it. Only
   // at the zooms that draw the grid it had: it is how far those lines moved.
