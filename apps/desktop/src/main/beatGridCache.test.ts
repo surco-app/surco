@@ -550,6 +550,25 @@ describe('the hearings of a track the review left', () => {
     }
   })
 
+  // Counted as heard, the engine's hearing dropped by the review was never asked again that
+  // session: the track squared without the engine's data until Surco was restarted.
+  it('let the engine ask again for the data of a track whose hearing was dropped', async () => {
+    const file = track()
+    await storeAnalysis(BEAT_GRID_NAMESPACE, file, fit)
+    const heard = { ...fit, engineData: { lays: 1 } }
+    measureBeatGrid.mockReset().mockResolvedValue(heard)
+    const turn = waitingTurn()
+    try {
+      const dropped = cachedBeatGrid(file, 'engine')
+      await vi.waitFor(() => expect(turn).toHaveBeenCalledTimes(1))
+      stopHearing(file)
+      expect(await dropped).toEqual(fit)
+    } finally {
+      turn.mockRestore()
+    }
+    expect(await cachedBeatGrid(file, 'engine')).toEqual(heard)
+  })
+
   it('leave the hearings of other tracks alone', async () => {
     const file = track()
     const turn = waitingTurn()

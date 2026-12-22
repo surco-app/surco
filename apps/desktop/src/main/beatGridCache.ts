@@ -4,7 +4,7 @@ import type { GridAudit, GridAuditPriority } from '../shared/gridAudit'
 import type { GridFitPriority } from '../shared/gridEdit'
 import { activity } from './activity'
 import { BEAT_GRID_NAMESPACE, cachedAnalysis, peekAnalysis, storeAnalysis } from './analysisCache'
-import { createAnalysisCancelRegistry } from './analysisCancel'
+import { createAnalysisCancelRegistry, isAbortError } from './analysisCancel'
 import { analysisLimiter } from './analysisLimiter'
 import { type BeatGridFit, GRID_DETECTOR } from './beatGrid'
 import { measureBeatGrid, measureGridAudit } from './ffmpeg'
@@ -113,7 +113,11 @@ async function fitOf(file: string, priority: GridFitPriority): Promise<BeatGridF
   if (measuredForEngine.has(file) || stored?.reheard) return fit
   measuredForEngine.add(file)
   const heard = (async () => {
-    const fresh = await measure().catch(() => null)
+    const fresh = await measure().catch((error) => {
+      // A hearing the review dropped heard nothing: the next ask hears the track for its data.
+      if (isAbortError(error)) measuredForEngine.delete(file)
+      return null
+    })
     if (fresh?.engineData === undefined) return fit
     if (withoutEngineData(fresh) !== withoutEngineData(fit)) {
       await storeAnalysis(BEAT_GRID_NAMESPACE, file, { ...fit, reheard: true })
