@@ -1108,11 +1108,14 @@ function Editing({
   const [auditGrid, setAuditGrid] = useState(settledGrid.grid)
   if (audit && !auditStale && auditGrid !== settledGrid.grid) setAuditGrid(settledGrid.grid)
   const shiftMs = pendingShiftMs(auditGrid, state.grid)
+  const fitAsked = measuring && (state.grid === null || audit !== undefined)
+  // Once the program's queue writes, every reading of the track is read again: the fit waits
+  // for the fine wave read anew, and meanwhile the one in hand still holds, or the slot said
+  // «measuring» between a save and what came of it.
   const gridFit = useGridFit(
     cue.contentId,
-    measuring &&
-      (!maximized || (fine !== undefined && !fineReading)) &&
-      (state.grid === null || audit !== undefined),
+    fitAsked && (!maximized || (fine !== undefined && !fineReading)),
+    fitAsked && fine !== undefined,
   )
   const fitPending = gridOff === null && (fitting || (auditing && gridFit === null))
   const measuringFit = gridOff === null && gridFit === null && !noKicks
@@ -4830,6 +4833,9 @@ export function CuesSection({
   useRunAdvance(run)
   const runOn = maximized && run !== null
   const runEnd = runOn && run !== null && run.at >= run.queue.length
+  // The run moved to a track the list has not put on screen yet: what this editor would show is
+  // the track left, as it stood when the run moved on. The next one is arriving.
+  const arriving = runOn && run !== null && !runEnd && run.queue[run.at].contentId !== cue.contentId
   // Read ahead once the track under review is the one on screen and heard, so «next» opens at
   // once and its reading never takes a turn the track on screen waits for. A read ahead of a
   // track that is no longer next, nor on screen, gives up what still waits its turn.
@@ -5038,7 +5044,7 @@ export function CuesSection({
       <p data-testid="cues-unreadable" className="text-xs text-fg-dim">
         {tr(copyOf(cue.contentId).unreadable)}
       </p>
-    ) : shown === undefined || queued === undefined || measuring ? (
+    ) : arriving || shown === undefined || queued === undefined || measuring ? (
       <CuesSkeleton
         maximized={maximized}
         measuring={measuring}

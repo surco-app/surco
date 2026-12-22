@@ -16,7 +16,7 @@ import {
 import type { GridAside, GridProposal, GridReviewEntry } from '../../../shared/gridReview'
 import type { QueuedCues, RekordboxQueueApplied, TrackCues } from '../../../shared/types'
 import { resetEditorSections } from '../hooks/useEditorSections'
-import { trackCuesQuery } from '../hooks/useTrackCues'
+import { rereadTrackFileQueries, trackCuesQuery } from '../hooks/useTrackCues'
 import i18n from '../i18n'
 import { keepDraft, keptPlayhead, resetCueSession } from '../lib/cueSession'
 import { editorFitOf, judgeAuto } from '../lib/gridAdjust'
@@ -830,14 +830,18 @@ describe('the screen of a quick review', () => {
   })
 
   it('steps tracks with ← and → without deciding, and keeps ↓ from the list', async () => {
-    const { onStepTrack } = arrive(item('101', { kind: 'split' }, PROPOSAL), {
+    const { onStepTrack, show } = arrive(item('101', { kind: 'split' }, PROPOSAL), {
       more: [item('102', { kind: 'split' })],
     })
     await maximize()
     key('ArrowRight')
     expect(reviewRunNow()).toMatchObject({ at: 1, decided: {} })
+    show('102')
+    await waitFor(() => expect(screen.getByTestId('cues-editor')).toBeInTheDocument())
     key('ArrowLeft')
     expect(reviewRunNow()?.at).toBe(0)
+    show('101')
+    await waitFor(() => expect(screen.getByTestId('cues-editor')).toBeInTheDocument())
     expect(key('ArrowDown')).toBe(false)
     expect(key('j')).toBe(false)
     expect(onStepTrack).not.toHaveBeenCalled()
@@ -882,6 +886,69 @@ describe('the screen of a quick review', () => {
     expect(reviewRunNow()?.advancing).toBe(false)
     await new Promise((r) => setTimeout(r, 800))
     expect(reviewRunNow()?.at).toBe(0)
+  })
+
+  const slotKinds = () => {
+    const kinds: string[] = []
+    const seen = () => {
+      const kind = screen.queryByTestId('cues-grid-auto-slot')?.getAttribute('data-kind') ?? 'none'
+      if (kinds.at(-1) !== kind) kinds.push(kind)
+    }
+    seen()
+    const watch = new MutationObserver(seen)
+    watch.observe(document.body, { subtree: true, childList: true, attributes: true })
+    return { kinds, stop: () => watch.disconnect() }
+  }
+
+  // The slot went through «measuring» for some 70 ms between the save by hand and what it
+  // decided: the program's queue, once it wrote, has every reading of the track read again, and
+  // the fit waited for the fine wave read anew. Nothing in between is drawn.
+  it('tells a save by hand as decided with nothing in between', async () => {
+    arrive(item('101', { kind: 'cueJump', ms: 48 }), {
+      more: [item('102', { kind: 'split' })],
+      save: (client) => async (reqs) => {
+        const r = reqs[0]
+        const now = savedRead({ ...READ, contentId: r.contentId }, r)
+        client.setQueryData(trackCuesQuery(r.contentId).queryKey, now)
+        vi.mocked(window.api.cues.trackCues).mockImplementation(async () => now)
+        window.api.cues.waveFine = vi.fn<Api['cues']['waveFine']>(
+          () => new Promise((resolve) => setTimeout(() => resolve(null), 60)),
+        )
+        void Promise.all(rereadTrackFileQueries(client, r.contentId))
+        await new Promise((resolve) => setTimeout(resolve, 20))
+        return { skipped: [] }
+      },
+    })
+    await maximize()
+    key('m')
+    await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+    await new Promise((r) => setTimeout(r, 50))
+    const slot = slotKinds()
+    key('s', { metaKey: true })
+    await waitFor(() => expect(reviewRunNow()?.decided['101']).toBe('left'))
+    await new Promise((r) => setTimeout(r, 100))
+    slot.stop()
+    expect(slot.kinds.slice(1)).toEqual(['untouched'])
+  })
+
+  // Accepted, the run moved on before the list put the next track on screen, and the slot of
+  // the one left told «adjusted» for a frame under the next one's header.
+  it('draws nothing of the track left while the next one comes on screen', async () => {
+    const { show } = arrive(item('101', { kind: 'split' }, PROPOSAL), {
+      more: [item('102', { kind: 'split' }, PROPOSAL)],
+    })
+    await maximize()
+    await enabled('review-run-accept')
+    const slot = slotKinds()
+    key('a')
+    await waitFor(() => expect(reviewRunNow()?.advancing).toBe(true))
+    await waitFor(() => expect(reviewRunNow()?.at).toBe(1), { timeout: 2000 })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.getByTestId('review-run-accept')).toHaveAttribute('aria-busy', 'true')
+    show('102')
+    await enabled('review-run-accept')
+    slot.stop()
+    expect(slot.kinds).not.toContain('adjusted')
   })
 
   it('takes a save by hand of a grid moved as the track squared, with the way back', async () => {

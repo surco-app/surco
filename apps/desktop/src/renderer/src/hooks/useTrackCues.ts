@@ -176,7 +176,8 @@ export function useGridAudit(
   return { audit: enabled && !isError ? data : null, stale: isPlaceholderData }
 }
 
-export function useGridFit(contentId: string, enabled: boolean): GridFit | null {
+// held: a fit already read stands while asking for it again waits its turn.
+export function useGridFit(contentId: string, enabled: boolean, held = false): GridFit | null {
   const { data } = useQuery({ ...gridFitQuery(contentId), enabled })
-  return enabled ? (data ?? null) : null
+  return enabled || held ? (data ?? null) : null
 }
