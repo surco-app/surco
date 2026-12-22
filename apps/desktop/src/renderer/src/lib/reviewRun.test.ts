@@ -186,6 +186,15 @@ describe('stepRun', () => {
     expect(stepRun(run(['1']), { type: 'step', dir: -1 }).at).toBe(0)
   })
 
+  // A slow Accept answered after the DJ moved on with →: waiting there would skip, unanswered,
+  // the track they are looking at.
+  it('counts a decision told once the DJ moved off its track, and stays where they are', () => {
+    const r = stepRun(run(['1', '2', '3']), { type: 'step', dir: 1 })
+    const told = stepRun(r, { type: 'decided', step: { contentId: '1', kind: 'accepted' } })
+    expect(told).toMatchObject({ at: 1, advancing: false, decided: { '1': 'accepted' } })
+    expect(stepRun(told, { type: 'advance' }).at).toBe(1)
+  })
+
   it('stops the wait when the DJ moves by hand', () => {
     const r = stepRun(run(['1', '2', '3']), {
       type: 'decided',

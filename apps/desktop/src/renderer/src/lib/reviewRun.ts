@@ -68,7 +68,9 @@ export function stepRun(run: ReviewRun, e: RunEvent): ReviewRun {
       ...run,
       decided: { ...run.decided, [e.step.contentId]: e.step.kind },
       history: [...run.history, e.step],
-      advancing: e.stay !== true,
+      // A slow Accept can answer after the DJ moved on: waiting then would skip, unanswered, the
+      // track they are looking at.
+      advancing: e.stay !== true && run.queue[run.at]?.contentId === e.step.contentId,
     }
   }
   if (e.type === 'advance')
