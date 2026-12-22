@@ -2434,6 +2434,48 @@ describe('CueWaveDetail following a playhead', () => {
       )
   })
 
+  // The editor mounts anew on opening the track, coming back to it, full screen and folding:
+  // a layer put in the page shown and hidden a moment later faded out over the new grid each
+  // time, as if Cuadrar had just laid it. Each comes in already as it is to be seen.
+  it('puts the grid before in the page already hidden, with the editor opened or the grid before come in later', () => {
+    const insertedAs: (string | undefined)[] = []
+    const record = (into: Node, node: Node) => {
+      if (!into.isConnected || !(node instanceof HTMLElement)) return
+      for (const id of ['cue-detail-grid-before-layer', 'cue-detail-grid-shift']) {
+        const el = node.matches(`[data-testid="${id}"]`)
+          ? node
+          : node.querySelector<HTMLElement>(`[data-testid="${id}"]`)
+        if (el) insertedAs.push(el.dataset.shown)
+      }
+    }
+    const append = Node.prototype.appendChild
+    const insert = Node.prototype.insertBefore
+    vi.spyOn(Node.prototype, 'appendChild').mockImplementation(function <T extends Node>(
+      this: Node,
+      node: T,
+    ): T {
+      record(this, node)
+      return append.call(this, node) as T
+    })
+    vi.spyOn(Node.prototype, 'insertBefore').mockImplementation(function <T extends Node>(
+      this: Node,
+      node: T,
+      child: Node | null,
+    ): T {
+      record(this, node)
+      return insert.call(this, node, child) as T
+    })
+    const gridBefore = { beats: GRID.map((b) => ({ ...b, ms: b.ms + 46 })), moveMs: 46 }
+    const shown = gridBeforeShown()
+    follow({ gridBefore, gridBeforeShown: shown })
+    expect(insertedAs).toEqual(['false', 'false'])
+    cleanup()
+    insertedAs.length = 0
+    const { rerender } = setup({ gridBeforeShown: shown })
+    rerender({ gridBefore, gridBeforeShown: shown })
+    expect(insertedAs).toEqual(['false', 'false'])
+  })
+
   // The figure stays put in its corner as the wave slides under it, so no tick moves it.
   it('keeps the figure of the move out of the sliding layers', () => {
     const gridBefore = { beats: GRID.map((b) => ({ ...b, ms: b.ms + 46 })), moveMs: 46 }

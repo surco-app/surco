@@ -840,6 +840,9 @@ export function CueWaveDetail({
     },
     [gridBeforeShown],
   )
+  // Put in the page as it is to be seen: set a moment after, a hidden layer faded out from shown
+  // each time the editor mounted anew, as if a fit had just been laid.
+  const shownNow = gridBeforeShown ? String(gridBeforeShown.get()) : undefined
   // The new grid moves into place by its own layer, outside React, so a playing wave is not drawn
   // again for it and the layer that slides with the playhead is left alone.
   const liveGridRef = useRef<HTMLDivElement>(null)
@@ -1192,6 +1195,7 @@ export function CueWaveDetail({
             {hasBefore && (
               <div
                 ref={shownBy}
+                data-shown={shownNow}
                 data-testid="cue-detail-grid-before-layer"
                 className={`pointer-events-none absolute inset-0 ${GRID_BEFORE_FADE}`}
               >
@@ -1511,6 +1515,7 @@ export function CueWaveDetail({
           {moveMs !== null && (
             <span
               ref={shownBy}
+              data-shown={shownNow}
               data-testid="cue-detail-grid-shift"
               aria-hidden="true"
               className={`pointer-events-none absolute right-1 bottom-1 z-20 whitespace-nowrap rounded-md bg-[var(--color-panel)] px-1.5 py-0.5 text-label font-semibold text-[var(--color-accent)] tabular-nums ${GRID_BEFORE_FADE}`}
