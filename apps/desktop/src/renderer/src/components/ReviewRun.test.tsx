@@ -228,9 +228,11 @@ describe('ReviewRunHeader', () => {
     },
   )
 
-  // The longest reason, in any of the eight languages, is cut in its own room with the whole
-  // sentence on the pill, and the actions beside it do not move.
-  it('keeps the pill to its room, cut with the whole reason told', () => {
+  // At 1080 in German a fixed room of 320 px shrank to 134 beside the name, cutting the reason
+  // with free room left of the actions. The pill takes what the count, the name and the actions
+  // leave, which holds in every state as each of them holds its width; past that it is cut with
+  // the whole sentence on the pill.
+  it('gives the pill the room between the name and the actions, cut with the whole reason told', () => {
     render(
       <ReviewRunHeader
         {...head({
@@ -238,7 +240,10 @@ describe('ReviewRunHeader', () => {
         })}
       />,
     )
-    expect(screen.getByTestId('review-run-pill-slot')).toHaveClass('w-80', 'min-w-0')
+    const slot = screen.getByTestId('review-run-pill-slot')
+    expect(slot).toHaveClass('min-w-0', 'flex-1')
+    expect(slot).not.toHaveClass('w-80')
+    expect(slot.nextElementSibling).toBe(screen.getByTestId('review-run-actions'))
     expect(screen.getByTestId('review-run-pill')).toHaveClass('min-w-0', 'max-w-full')
     expect(screen.getByTestId('review-run-pill-words')).toHaveClass('truncate')
     expect(screen.getByTestId('review-run-pill')).toHaveAccessibleName(

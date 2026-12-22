@@ -107,12 +107,12 @@ export function ReviewRunHeader({
         >
           {label ?? ' '}
         </span>
-        {/* Its own room, wide enough for the reasons at the narrowest window: a longer one
-        is cut there, whole in the tooltip. The actions beside it hold one width in every state,
-        so where the window is narrower still the pill gives way to them, by the same in each. */}
+        {/* All the room the count, the name and the actions leave: each holds one width in
+        every state, so the pill's room is the same in each. A reason longer still is cut there,
+        whole in the tooltip. */}
         <span
           data-testid="review-run-pill-slot"
-          className={`flex w-80 min-w-0 items-center ${reason ? '' : 'invisible'}`}
+          className={`flex min-w-0 flex-1 items-center ${reason ? '' : 'invisible'}`}
         >
           {reason && (
             <span
@@ -134,8 +134,9 @@ export function ReviewRunHeader({
             </span>
           )}
         </span>
-        <span className="min-w-2 flex-1" />
-        {actions}
+        <span data-testid="review-run-actions" className="flex shrink-0">
+          {actions}
+        </span>
       </div>
       <div
         data-testid="review-run-progress"
