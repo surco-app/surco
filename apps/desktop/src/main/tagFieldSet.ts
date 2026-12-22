@@ -267,6 +267,8 @@ function mirrorInfoFrames(info: InfoTag, id3: Id3v2Tag): void {
   for (const [id, frame] of INFO_FRAMES) setTextFrame(id3, frame, firstInfo(info, id))
 }
 
+const beyondInfo = (onDisk: number): number => onDisk & ~(TagTypes.RiffInfo | TagTypes.Id3v1)
+
 function setOne(
   f: TagFile,
   { field, from, to }: TagFieldChange,
@@ -276,8 +278,7 @@ function setOne(
   if (!holds(f, field, from)) return 'unchanged'
   const info = f.getTag(TagTypes.RiffInfo, false)
   if (info instanceof InfoTag) {
-    const elsewhere = f.tagTypesOnDisk & ~(TagTypes.RiffInfo | TagTypes.Id3v1)
-    if (INFO_IDS[field].length === 0 && !elsewhere) {
+    if (INFO_IDS[field].length === 0 && !beyondInfo(f.tagTypesOnDisk)) {
       if (field !== 'grouping' || ext !== '.wav') return 'unchanged'
       const id3 = f.getTag(TagTypes.Id3v2, true) as Id3v2Tag
       // A player reading the chunk before the list needs every field of the list in it, but
@@ -352,7 +353,9 @@ export function tagFieldsHeld(file: string, changes: TagFieldChange[]): boolean[
 }
 
 // The tag that holds a grouping in each format. setTagFields only saves the tags a file
-// already has, so a grouping for a file without that tag would be dropped on save.
+// already has, so a grouping for a file without that tag would be dropped on save. A WAV
+// whose only tag is an INFO list is the one exception: setOne gives it a new ID3 chunk that
+// mirrors the list, so a program reading the chunk first still sees what it saw before.
 const GROUPING_HOME: Record<string, TagTypes> = {
   '.mp3': TagTypes.Id3v2,
   '.aif': TagTypes.Id3v2,
@@ -367,7 +370,9 @@ export function groupingHome(file: string): boolean {
   if (home === undefined) return false
   const f = TagFile.createFromPath(file)
   try {
-    return (f.tagTypesOnDisk & home) !== 0
+    const onDisk = f.tagTypesOnDisk
+    if (onDisk & home) return true
+    return (onDisk & TagTypes.RiffInfo) !== 0 && !beyondInfo(onDisk)
   } finally {
     f.dispose()
   }

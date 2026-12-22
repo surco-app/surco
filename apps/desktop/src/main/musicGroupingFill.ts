@@ -5,9 +5,8 @@ import { runInWorker } from './worker'
 const FILLED_EXTS = new Set(['.mp3', '.wav', '.aif', '.aiff', '.flac', '.m4a'])
 
 // Only a file whose own tag can hold the grouping: ID3 for MP3, AIFF and WAV, a Vorbis comment
-// for FLAC, an ilst for M4A. A WAV with nothing but an INFO list would get a new chunk, which
-// mirrors only the fields setTagFields knows: a program reading the chunk before the list would
-// stop seeing the rest. A write nobody asked for leaves such a file alone.
+// for FLAC, an ilst for M4A. A WAV with nothing but an INFO list gets a new ID3 chunk that
+// mirrors the list, so a program reading the chunk before the list loses none of it.
 export async function groupingFillWritable(path: string): Promise<boolean> {
   if (!FILLED_EXTS.has(extname(path).toLowerCase())) return false
   return runInWorker<boolean>({ type: 'groupingHome', file: path })
