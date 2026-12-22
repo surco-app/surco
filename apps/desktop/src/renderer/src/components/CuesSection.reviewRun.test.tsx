@@ -621,6 +621,26 @@ describe('a track under a quick review', () => {
     expect(reviewRunNow()?.decided['101']).toBeUndefined()
   })
 
+  // The proposal laid unsaved is still the same proposal over the same program's grid, which
+  // went on being what it is judged against: it was read off the laid grid and vanished under it.
+  it('keeps the program’s grid drawn under the proposal an Accept could not write', async () => {
+    const queue = queuedSave({ refused: 'read-only' })
+    arrive(item('101', { kind: 'split' }, PROPOSAL), { save: queue.save })
+    queue.wire()
+    await maximize()
+    await enabled('review-run-accept')
+    const before = screen.getAllByTestId('cue-detail-grid-before').map((l) => l.dataset.ms)
+    expect(before.length).toBeGreaterThan(0)
+    key('a')
+    await waitFor(() =>
+      expect(screen.getByTestId('cues-grid-auto-slot')).toHaveAttribute('data-kind', 'unsaved'),
+    )
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.getAllByTestId('cue-detail-grid-before').map((l) => l.dataset.ms)).toEqual(
+      before,
+    )
+  })
+
   // A failed take-back left the editor saving for good: Leave, Accept, Save and ⌘Z all off.
   it('frees the editor and tells the Accept unsaved when taking it out of the queue fails', async () => {
     const queue = queuedSave({ refused: 'read-only' })

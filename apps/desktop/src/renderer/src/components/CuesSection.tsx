@@ -3874,11 +3874,17 @@ function Editing({
   // slot reads, so undo, redo, a hand edit, Discard and another track take it away and bring it
   // back with the slot. Accept lays its fits without it, and nothing is drawn for them.
   const fitReplaced = said !== null && !otherAudio ? autoSaid?.before : undefined
+  // An Accept the program did not write leaves the proposal laid on screen: the program's grid
+  // is then the one it was judged on, not the one the draft holds.
   const gridBefore =
-    reviewProposal && state.grid
+    reviewProposal && reviewHere && state.grid
       ? {
-          beats: grid,
-          moveMs: gridMoveMs(state.grid, reviewProposal.grid, read.durationMs),
+          beats: reviewLaidUnsaved ? reviewHere.beats : grid,
+          moveMs: gridMoveMs(
+            (reviewLaidUnsaved && reviewHere.was) || state.grid,
+            reviewProposal.grid,
+            read.durationMs,
+          ),
           program: true as const,
         }
       : fitReplaced && state.grid && !sameGrid(fitReplaced.grid, state.grid)
