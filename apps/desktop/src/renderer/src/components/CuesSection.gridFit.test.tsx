@@ -12,7 +12,7 @@ import type { GridReviewEntry } from '../../../shared/gridReview'
 import type { QueuedCues, RekordboxQueueApplied, TrackCues } from '../../../shared/types'
 import '../i18n'
 import { resetEditorSections } from '../hooks/useEditorSections'
-import { trackCuesQuery } from '../hooks/useTrackCues'
+import { queuedCuesQuery, trackCuesQuery } from '../hooks/useTrackCues'
 import { waveformOptions } from '../hooks/useWaveform'
 import { forgetAutoSavedGrid } from '../lib/autoSavedGrid'
 import {
@@ -2245,5 +2245,113 @@ describe('Auto splitting a grid of one tempo', () => {
     const { save } = setup(SPEEDS_UP, { ...READ, grid: zoned })
     await pressed()
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+  })
+})
+
+// As the app saves: main puts the save in the program's queue and starts writing it, and the
+// editor mounts anew on the save waiting there once the queue is read again. Written a moment
+// later, the queue tells the window, which reads the queue and the track again together: the
+// queue answers at once, the track's own read lands a moment later. Asking whether a save was
+// taken waits for the write, as main's settle does. Whatever reads the track again has the
+// app's grid checks read its queue again too.
+function savingLikeTheApp() {
+  let waiting: QueuedCues | null = null
+  let writes = 0
+  let trackRead: Promise<void> | null = null
+  let writing: Promise<void> = Promise.resolve()
+  const write = async () => {
+    await act(() => new Promise((r) => setTimeout(r, 20)))
+    waiting = null
+    writes++
+    let landed = () => {}
+    trackRead = new Promise((r) => {
+      landed = r
+    })
+    void view.client.invalidateQueries({ queryKey: ['rekordbox-queued-cues'] })
+    void view.client.invalidateQueries({ queryKey: ['rekordbox-track-cues'] })
+    await act(() => new Promise((r) => setTimeout(r, 20)))
+    landed()
+    trackRead = null
+  }
+  const save = vi.fn<Api['cues']['save']>(async ([req]) => {
+    waiting = {
+      wanted: req.wanted,
+      fingerprint: req.fingerprint,
+      grid: req.grid,
+      gridFingerprint: req.gridFingerprint,
+    }
+    writing = write()
+    return { skipped: [] }
+  })
+  const view = setup(LATE, () => (writes % 2 === 1 ? FITTED : READ), save)
+  const reads = window.api.cues.trackCues
+  window.api.cues.trackCues = vi.fn<Api['cues']['trackCues']>(async (id) => {
+    await trackRead
+    return reads(id)
+  })
+  window.api.cues.queued = vi.fn<Api['cues']['queued']>(async () => waiting)
+  window.api.cues.settle = vi.fn<Api['cues']['settle']>(() => writing)
+  view.client.getQueryCache().subscribe((event) => {
+    const [kind, contentId] = event.query.queryKey
+    if (event.type !== 'updated' || event.action.type !== 'invalidate') return
+    if (kind !== 'rekordbox-track-cues' || typeof contentId !== 'string') return
+    void view.client.fetchQuery({ ...queuedCuesQuery(contentId), staleTime: 0 })
+  })
+  return { ...view, written: () => writes }
+}
+
+// Every grid the zoomed wave drew from one commit to the next, by its second bar and where it
+// stands: the grid read from rekordbox has it at 2000, the one Cuadrar fitted at 2046.
+const drawnGrids = () => {
+  const seen: string[] = []
+  const look = () => {
+    const bars = screen
+      .queryAllByTestId('cue-detail-bar')
+      .map((b) => Number(b.dataset.ms))
+      .filter((ms) => ms === 2000 || ms === 2046)
+    const now = bars.length === 0 ? 'none' : bars.includes(2046) ? 'fitted' : 'read'
+    if (seen.at(-1) !== now) seen.push(now)
+  }
+  look()
+  const watch = new MutationObserver(look)
+  watch.observe(document.body, { subtree: true, childList: true, attributes: true })
+  return { seen, stop: () => watch.disconnect() }
+}
+
+describe('Cuadrar saving its fit as the app saves it', () => {
+  // Between the queue's answer and the track's read again the editor mounted anew on what the
+  // program held before the save: the grid Cuadrar replaced came back for two frames, as solid
+  // lines, with the button at rest, and the fitted grid cut in again with no slide.
+  it('never draws the grid it replaced again once the fit is laid, while the save goes through the queue', async () => {
+    const { save } = savingLikeTheApp()
+    await ready()
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    const grids = drawnGrids()
+    fireEvent.click(fitButton())
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    await new Promise((r) => setTimeout(r, 80))
+    grids.stop()
+    expect(grids.seen).toEqual(['read', 'fitted'])
+    expect(toldBy('cues-fit-grid')).toBe('adjusted')
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+
+  // ⌘Z right after writes the grid it replaced back through the same queue: the fitted grid
+  // came back between the two for a frame or two.
+  it('goes back to the grid it replaced with ⌘Z after the save, never drawing the fitted one again', async () => {
+    const { save, written } = savingLikeTheApp()
+    await ready()
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    fireEvent.click(fitButton())
+    await waitFor(() => expect(written()).toBe(1))
+    await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeEnabled())
+    await new Promise((r) => setTimeout(r, 60))
+    const grids = drawnGrids()
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'z', metaKey: true })
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(written()).toBe(2))
+    await new Promise((r) => setTimeout(r, 80))
+    grids.stop()
+    expect(grids.seen).toEqual(['fitted', 'read'])
   })
 })

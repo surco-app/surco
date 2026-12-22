@@ -4881,7 +4881,25 @@ export function CuesSection({
   const { data: read, isError } = useTrackCues(cue.contentId)
   // Read beside the track and not once the editor shows it: Auto mark waits for the ✕.
   useQuery(cueRefusalsQuery)
-  const { data: queued } = useQueuedCues(cue.contentId)
+  const { data: queuedNow } = useQueuedCues(cue.contentId)
+  const readingAgain = useQuery({
+    ...trackCuesQuery(cue.contentId),
+    enabled: false,
+  }).isFetching
+  // Once the queue writes a save, the window reads the queue and the track again, and the queue
+  // answers first: the track as read before the save, with no save waiting, mounted the editor
+  // on the grid the save replaced for a frame or two between the save and its read back. The
+  // save that waited stands for the track until that read lands.
+  const [waited, setWaited] = useState<{ read: TrackCues; queued: QueuedCues }>()
+  if (
+    read &&
+    queuedNow &&
+    queuedNow.fingerprint === read.fingerprint &&
+    (waited?.read !== read || waited.queued !== queuedNow)
+  )
+    setWaited({ read, queued: queuedNow })
+  const queued =
+    queuedNow === null && readingAgain && read && waited?.read === read ? waited.queued : queuedNow
   const wantsSurcoGrid = !!read && !read.analysed && cueProgramOf(cue.contentId).surcoGrid
   const { colourHelp, provisionalHelp } = cueProgramOf(cue.contentId)
   const otherAudio = !!read && analysedOtherAudio(read)
@@ -4968,10 +4986,6 @@ export function CuesSection({
   const waitsForLength = audioUnproven({ analysisMs, fileMs })
   // Held only while a reading that brings the length is under way: a wave Surco is not
   // drawing, or one that failed, leaves the editor working as it always did.
-  const readingAgain = useQuery({
-    ...trackCuesQuery(cue.contentId),
-    enabled: false,
-  }).isFetching
   const lengthPending = waitsForLength && (waveReading || readingAgain)
   useEffect(() => {
     if (!waitsForLength || !ownWave) return
