@@ -41,6 +41,8 @@ import { barLines } from '../lib/cueWave'
 import { formatTime, signedMs } from '../lib/duration'
 import type { GridBeforeShown } from '../lib/gridBeforeShown'
 import { lineWithin, magnetDelta } from '../lib/gridDrag'
+import { GRID_FADE_FROM, gridLaidMotion, translateXOf } from '../lib/gridLaid'
+import { prefersReducedMotion } from '../lib/motion'
 import { CueGridLoupe, LOUPE_HALF_SPAN_MS, LOUPE_WIDTH_PX } from './CueGridLoupe'
 import type { WaveCue } from './CueWave'
 import { GhostCall } from './GhostCall'
@@ -69,6 +71,22 @@ const GRID_BEFORE_OPACITY = 0.5
 // opacity alone, so the compositor fades it over a wave that slides.
 const GRID_BEFORE_FADE =
   'transition-opacity duration-200 ease-standard data-[shown=true]:transition-none data-[shown=false]:opacity-0 motion-reduce:transition-none'
+// A transition and not keyframes: a grid laid again halfway goes on from where its lines are.
+const GRID_LAID_TRANSITION =
+  'transform var(--duration-state) var(--ease-standard), opacity var(--duration-state) var(--ease-standard)'
+function liveOf(el: HTMLElement): { px: number; opacity: number } {
+  const style = getComputedStyle(el)
+  return { px: translateXOf(style.transform), opacity: Number.parseFloat(style.opacity) || 1 }
+}
+
+function settle(el: HTMLElement): void {
+  delete el.dataset.laid
+  el.style.transition = ''
+  el.style.transform = ''
+  el.style.opacity = ''
+  el.style.willChange = ''
+}
+
 // How much the mix dims what has played, so what is still to come stands out.
 const PLAYED_DIM = 0.45
 const MIN_BEAT_GAP_PX = 8
@@ -822,6 +840,54 @@ export function CueWaveDetail({
     },
     [gridBeforeShown],
   )
+  // The new grid moves into place by its own layer, outside React, so a playing wave is not drawn
+  // again for it and the layer that slides with the playhead is left alone.
+  const liveGridRef = useRef<HTMLDivElement>(null)
+  const carried = useRef<{ drawn: typeof drawn; px: number; opacity: number } | null>(null)
+  // Another grid or another zoom puts the lines where they belong at once: a slide meant for the
+  // last one would carry them past it. Where it is a fit laid again, its slide goes on from
+  // where the lines were, read here before they are put back.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another zoom or a resize is a redraw that lays no fit, as another grid is.
+  useLayoutEffect(() => {
+    const el = liveGridRef.current
+    if (!el?.dataset.laid) return
+    carried.current = { drawn, ...liveOf(el) }
+    settle(el)
+  }, [drawn, span, stageWidth])
+  useEffect(() => {
+    carried.current = null
+  })
+  const lay = () => {
+    const el = liveGridRef.current
+    if (!el || !gridBefore || !(span > 0)) return
+    const was = carried.current?.drawn === drawn ? carried.current : liveOf(el)
+    carried.current = null
+    settle(el)
+    const from = shownFromMs()
+    const motion = gridLaidMotion(
+      drawn.filter((b) => b.ms >= from && b.ms <= from + span && (beatsShown || b.beat === 1)),
+      gridBefore.beats,
+      stageWidth / span,
+    )
+    if (motion === null) return
+    const slides = motion !== 'fade' && !prefersReducedMotion()
+    const px = slides ? motion.slidePx + was.px : 0
+    const opacity = slides || was.opacity < 1 ? was.opacity : GRID_FADE_FROM
+    if (px === 0 && opacity === 1) return
+    el.dataset.laid = slides ? 'slide' : 'fade'
+    if (px !== 0) {
+      el.style.transform = `translateX(${px}px)`
+      el.style.willChange = 'transform'
+    }
+    if (opacity < 1) el.style.opacity = String(opacity)
+    el.getBoundingClientRect()
+    el.style.transition = GRID_LAID_TRANSITION
+    el.style.transform = ''
+    el.style.opacity = ''
+  }
+  const layLatest = useRef(lay)
+  layLatest.current = lay
+  useLayoutEffect(() => gridBeforeShown?.onLaid(() => layLatest.current()), [gridBeforeShown])
   const syncLatest = useRef(sync)
   syncLatest.current = sync
   useLayoutEffect(() => syncLatest.current(false))
@@ -1162,97 +1228,108 @@ export function CueWaveDetail({
                 })}
               </div>
             )}
-            {beatsShown &&
-              drawn
-                .filter((b) => b.beat !== 1 && b.ms >= lo && b.ms <= hi)
-                .map((b) => {
-                  const whole = gridGrab !== null || b.ms === grabbedLine
-                  return (
-                    <span
-                      key={b.ms}
-                      data-testid="cue-detail-beat"
-                      data-grabbed={b.ms === grabbedLine ? 'true' : undefined}
-                      data-snapped={snapped ? 'true' : undefined}
-                      aria-hidden="true"
-                      style={{
-                        left: pct(b.ms),
-                        top: `${WAVE_MARK_LANE_PX}px`,
-                        width: b.ms === grabbedLine ? '2px' : '1px',
-                        ...(whole
-                          ? {
-                              backgroundColor: snapped
-                                ? 'var(--color-good)'
-                                : 'var(--color-accent)',
-                              opacity: b.ms === grabbedLine ? 1 : BEAT_LINE_OPACITY,
-                            }
-                          : {}),
-                        ...(b.ms === grabbedLine ? { transform: 'translateX(-50%)' } : {}),
-                      }}
-                      className="absolute bottom-0"
-                    >
-                      {!whole &&
-                        (['top', 'bottom'] as const).map((end) => (
-                          <span
-                            key={end}
-                            data-testid="cue-detail-notch"
-                            style={{
-                              position: 'absolute',
-                              left: 0,
-                              [end]: 0,
-                              width: '1px',
-                              height: `${NOTCH_PX}px`,
-                              backgroundColor: 'var(--color-fg-dim)',
-                              opacity: NOTCH_OPACITY,
-                            }}
-                          />
-                        ))}
-                    </span>
+            <div
+              ref={liveGridRef}
+              data-testid="cue-detail-grid-live"
+              onTransitionEnd={(e) => {
+                if (e.target === e.currentTarget) settle(e.currentTarget)
+              }}
+              className="absolute inset-0"
+            >
+              {beatsShown &&
+                drawn
+                  .filter((b) => b.beat !== 1 && b.ms >= lo && b.ms <= hi)
+                  .map((b) => {
+                    const whole = gridGrab !== null || b.ms === grabbedLine
+                    return (
+                      <span
+                        key={b.ms}
+                        data-testid="cue-detail-beat"
+                        data-grabbed={b.ms === grabbedLine ? 'true' : undefined}
+                        data-snapped={snapped ? 'true' : undefined}
+                        aria-hidden="true"
+                        style={{
+                          left: pct(b.ms),
+                          top: `${WAVE_MARK_LANE_PX}px`,
+                          width: b.ms === grabbedLine ? '2px' : '1px',
+                          ...(whole
+                            ? {
+                                backgroundColor: snapped
+                                  ? 'var(--color-good)'
+                                  : 'var(--color-accent)',
+                                opacity: b.ms === grabbedLine ? 1 : BEAT_LINE_OPACITY,
+                              }
+                            : {}),
+                          ...(b.ms === grabbedLine ? { transform: 'translateX(-50%)' } : {}),
+                        }}
+                        className="absolute bottom-0"
+                      >
+                        {!whole &&
+                          (['top', 'bottom'] as const).map((end) => (
+                            <span
+                              key={end}
+                              data-testid="cue-detail-notch"
+                              style={{
+                                position: 'absolute',
+                                left: 0,
+                                [end]: 0,
+                                width: '1px',
+                                height: `${NOTCH_PX}px`,
+                                backgroundColor: 'var(--color-fg-dim)',
+                                opacity: NOTCH_OPACITY,
+                              }}
+                            />
+                          ))}
+                      </span>
+                    )
+                  })}
+              {barNumbers &&
+                lines
+                  .filter(
+                    (ms, i) =>
+                      ms >= lo &&
+                      ms <= hi &&
+                      i % numberEvery === 0 &&
+                      barNumberOf.has(ms) &&
+                      !underMark(ms),
                   )
-                })}
-            {barNumbers &&
-              lines
+                  .map((ms) => (
+                    <span
+                      key={`n${ms}`}
+                      data-testid="mix-bar-number"
+                      data-ms={ms}
+                      aria-hidden="true"
+                      style={{ left: `calc(${pct(ms)} + ${BAR_NUMBER_INSET_PX}px)` }}
+                      className="pointer-events-none absolute top-[3px] text-[10px] leading-none text-[var(--color-fg)]/45 tabular-nums"
+                    >
+                      {barNumberOf.get(ms)}
+                    </span>
+                  ))}
+              {lines
                 .filter(
-                  (ms, i) =>
-                    ms >= lo &&
-                    ms <= hi &&
-                    i % numberEvery === 0 &&
-                    barNumberOf.has(ms) &&
-                    !underMark(ms),
+                  (ms, i) => ms >= lo && ms <= hi && (i % barEvery === 0 || ms === grabbedLine),
                 )
                 .map((ms) => (
                   <span
-                    key={`n${ms}`}
-                    data-testid="mix-bar-number"
+                    key={ms}
+                    data-testid="cue-detail-bar"
                     data-ms={ms}
+                    data-first="true"
+                    data-grabbed={ms === grabbedLine ? 'true' : undefined}
                     aria-hidden="true"
-                    style={{ left: `calc(${pct(ms)} + ${BAR_NUMBER_INSET_PX}px)` }}
-                    className="pointer-events-none absolute top-[3px] text-[10px] leading-none text-[var(--color-fg)]/45 tabular-nums"
-                  >
-                    {barNumberOf.get(ms)}
-                  </span>
+                    style={{
+                      left: pct(ms),
+                      top: `${WAVE_MARK_LANE_PX}px`,
+                      width: ms === grabbedLine ? '2px' : '1px',
+                      // A 1 px line centred by half a pixel straddled two device pixels at half intensity each.
+                      ...(ms === grabbedLine ? { transform: 'translateX(-50%)' } : {}),
+                      backgroundColor: 'var(--color-danger)',
+                      opacity: BAR_LINE_OPACITY,
+                    }}
+                    className="absolute bottom-0"
+                  />
                 ))}
-            {lines
-              .filter((ms, i) => ms >= lo && ms <= hi && (i % barEvery === 0 || ms === grabbedLine))
-              .map((ms) => (
-                <span
-                  key={ms}
-                  data-testid="cue-detail-bar"
-                  data-ms={ms}
-                  data-first="true"
-                  data-grabbed={ms === grabbedLine ? 'true' : undefined}
-                  aria-hidden="true"
-                  style={{
-                    left: pct(ms),
-                    top: `${WAVE_MARK_LANE_PX}px`,
-                    width: ms === grabbedLine ? '2px' : '1px',
-                    // A 1 px line centred by half a pixel straddled two device pixels at half intensity each.
-                    ...(ms === grabbedLine ? { transform: 'translateX(-50%)' } : {}),
-                    backgroundColor: 'var(--color-danger)',
-                    opacity: BAR_LINE_OPACITY,
-                  }}
-                  className="absolute bottom-0"
-                />
-              ))}
+            </div>
           </Layer>
           {fit ? (
             <span
