@@ -1004,13 +1004,9 @@ describe('Auto saving the grid it fitted', () => {
     await screen.findByTestId('cues-save-failed')
     await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('unsaved'))
     expect(screen.getByTestId('cues-fit-grid-slot')).toHaveAttribute('data-tone', 'warn')
-    expect(fitButton()).toHaveAccessibleDescription(
-      'Could not save to rekordbox. The cues are still not saved',
-    )
+    expect(fitButton()).toHaveAccessibleDescription('rekordbox did not save the change')
     const region = screen.getByTestId('cues-fit-grid-announce')
-    await waitFor(() =>
-      expect(region).toHaveTextContent('Could not save to rekordbox. The cues are still not saved'),
-    )
+    await waitFor(() => expect(region).toHaveTextContent('rekordbox did not save the change'))
     const said = region.textContent
     await new Promise((r) => setTimeout(r, 50))
     expect(region.textContent).toBe(said)

@@ -2650,7 +2650,10 @@ function Editing({
       gate,
       noKicks,
       off,
-      saveFailed: unsavedSays ?? fineUnsavedSays,
+      // The slot speaks of the grid that went unsaved, not of the cues the editor's notice tells.
+      saveFailed:
+        (unsavedSays ?? fineUnsavedSays) &&
+        tr('editor.cues.gridBatch.unsaved', { program: LIBRARY_NAME[programOf(cue.contentId)] }),
       decided: reviewDecided,
     })
   // The judgement waits for a fresh reading of the grid, so the button shows it is working and

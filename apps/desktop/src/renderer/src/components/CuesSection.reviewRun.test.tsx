@@ -474,6 +474,9 @@ describe('a track under a quick review', () => {
       expect(screen.getByTestId('cues-grid-auto-slot')).toHaveAttribute('data-kind', 'unsaved'),
     )
     expect(screen.getByTestId('cues-grid-auto-slot')).toHaveAttribute('data-tone', 'warn')
+    expect(screen.getByTestId('cues-grid-auto')).toHaveAccessibleDescription(
+      'rekordbox no guardó el cambio',
+    )
     await new Promise((r) => setTimeout(r, 50))
     expect(reviewRunNow()).toMatchObject({ at: 0, decided: {}, advancing: false })
     expect(window.api.gridReviews.remove).not.toHaveBeenCalled()
