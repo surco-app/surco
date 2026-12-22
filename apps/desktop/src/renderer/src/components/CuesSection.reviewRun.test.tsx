@@ -270,6 +270,25 @@ describe('a track under a quick review', () => {
     expect(keptPlayhead('101')).toBe(moved)
   })
 
+  // A «split» proposal that leaves the first half where the program has it: opened on the first
+  // kicks, the stretch it moves was out of sight.
+  it('opens the wave on the bar the proposal moves the most', async () => {
+    const split: EditableGrid = {
+      ...PROGRAM_GRID,
+      zones: [{ fromMs: 200000, bpm: PROGRAM_GRID.bpm, anchorMs: 200040 }],
+    }
+    judged.mockImplementationOnce(async (input) => ({
+      kind: 'adjusted',
+      draft: { ...input.draft, grid: split },
+      beforeMs: 40,
+      afterMs: 2,
+    }))
+    arrive(item('101', { kind: 'split' }, { grid: split, heardBpm: 120, on: FP }))
+    await maximize()
+    await enabled('review-run-accept')
+    await waitFor(() => expect(keptPlayhead('101')).toBe(200000))
+  })
+
   it('accepts by judging with Cuadrar’s own judgement and saving through the editor’s save', async () => {
     arrive(item('101', { kind: 'split' }, PROPOSAL))
     await maximize()

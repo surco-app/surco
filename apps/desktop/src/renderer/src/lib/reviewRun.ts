@@ -139,17 +139,56 @@ export function proposalToJudge(
   return kept && kept.on === at.gridFingerprint && at.onProgramGrid ? kept : 'compute'
 }
 
-// Where a track under review opens: the bar of the first kicks the reading of its grid heard,
-// where the program's grid and the proposal can be told apart by ear and by eye. Kicks before
-// the first bar open on the first beat. Nothing heard leaves the wave where it was.
+// Where a track under review opens. With a proposal, the bar where it moves the program's grid
+// the most: a split moves only some stretches, and one that already sits on the beats shows no
+// difference to judge. A bar with kicks heard is taken over it while it moves the grid at least
+// half as much, as the ear needs kicks to judge by. Otherwise, or with every bar moved alike,
+// the bar of the first kicks the reading heard; kicks before the first bar open on the first
+// beat. Nothing heard and no proposal leaves the wave where it was.
 export function judgingPointMs(
   windows: GridAudit['windows'],
   beats: readonly { ms: number; beat: number }[],
+  proposed: readonly { ms: number }[] = [],
 ): number | null {
-  if (windows.length === 0 || beats.length === 0) return null
+  if (beats.length === 0) return null
+  const moved = mostMovedBars(windows, beats, proposed)
+  if (moved) return moved
+  if (windows.length === 0) return null
   const first = Math.min(...windows.map((w) => w.ms))
   const bar = beats.findLast((b) => b.beat === 1 && b.ms <= first)
   return bar?.ms ?? beats[0].ms
+}
+
+function mostMovedBars(
+  windows: GridAudit['windows'],
+  beats: readonly { ms: number; beat: number }[],
+  proposed: readonly { ms: number }[],
+): number | null {
+  if (proposed.length === 0) return null
+  const bars: { ms: number; moved: number; heard: boolean }[] = []
+  let near = 0
+  for (const b of beats) {
+    while (
+      near + 1 < proposed.length &&
+      Math.abs(proposed[near + 1].ms - b.ms) <= Math.abs(proposed[near].ms - b.ms)
+    )
+      near++
+    const moved = Math.abs(proposed[near].ms - b.ms)
+    const last = bars.at(-1)
+    if (b.beat === 1 || !last) bars.push({ ms: b.ms, moved, heard: false })
+    else last.moved = Math.max(last.moved, moved)
+  }
+  for (const [i, bar] of bars.entries()) {
+    const end = bars[i + 1]?.ms ?? Number.POSITIVE_INFINITY
+    bar.heard = windows.some((w) => w.ms >= bar.ms && w.ms < end)
+  }
+  const most = (of: typeof bars) =>
+    of.reduce<(typeof bars)[number] | null>((m, b) => (m === null || b.moved > m.moved ? b : m), null)
+  const top = most(bars)
+  const least = Math.min(...bars.map((b) => b.moved))
+  if (!top || top.moved - least < 1) return null
+  const heard = most(bars.filter((b) => b.heard))
+  return heard && heard.moved >= top.moved / 2 ? heard.ms : top.ms
 }
 
 export function runSelectStep(

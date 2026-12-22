@@ -98,6 +98,30 @@ describe('judgingPointMs', () => {
     expect(judgingPointMs([{ ms: 1200, offsetMs: 30 }], beats.slice(1))).toBe(1500)
   })
 
+  // A «split» track: the first stretch already sits on the program's grid and only the second
+  // one moves. Opened on the first kicks, the difference was out of sight.
+  const twoStretches = beats.map((b, i) => (i < 32 ? b : { ...b, ms: b.ms + 40 }))
+  const everywhere = beats.map((b) => ({ ms: b.ms + 10, offsetMs: 0 }))
+
+  it('opens on the bar where the proposal moves the program’s grid the most', () => {
+    expect(judgingPointMs(everywhere, beats, twoStretches)).toBe(beats[32].ms)
+  })
+
+  it('prefers a bar with kicks heard where the proposal moves it as clearly', () => {
+    const heardLate = [{ ms: beats[40].ms + 10, offsetMs: 0 }]
+    expect(judgingPointMs(heardLate, beats, twoStretches)).toBe(beats[40].ms)
+  })
+
+  it('opens where the proposal moves it most even with no kicks heard there', () => {
+    const heardEarly = [{ ms: beats[4].ms + 10, offsetMs: 0 }]
+    expect(judgingPointMs(heardEarly, beats, twoStretches)).toBe(beats[32].ms)
+  })
+
+  it('opens on the first kicks when the proposal moves every bar alike', () => {
+    const shifted = beats.map((b) => ({ ...b, ms: b.ms + 20 }))
+    expect(judgingPointMs([{ ms: 5700, offsetMs: 40 }], beats, shifted)).toBe(5000)
+  })
+
   it('leaves the wave where it was with no kicks heard or no grid', () => {
     expect(judgingPointMs([], beats)).toBeNull()
     expect(judgingPointMs([{ ms: 1200, offsetMs: 30 }], [])).toBeNull()

@@ -2917,11 +2917,6 @@ function Editing({
       })
     })()
   })
-  useEffect(() => {
-    if (!reviewKey || !audit || auditStale || !placeReviewed(reviewKey)) return
-    const ms = judgingPointMs(audit.windows, grid)
-    if (ms !== null) onPlayhead(ms)
-  })
   const reviewMeasuring =
     reviewKey !== null &&
     reviewAsk !== null &&
@@ -2971,6 +2966,12 @@ function Editing({
         !saveOff))
   const hadProposal = reviewJudged?.key === reviewKey && reviewJudged?.proposal != null
   const proposedGrid = reviewProposal ? gridBeats(reviewProposal.grid, read.durationMs) : null
+  // Placed once judged, where the proposal moves the program's grid the most.
+  useEffect(() => {
+    if (!reviewKey || !audit || auditStale || reviewMeasuring || !placeReviewed(reviewKey)) return
+    const ms = judgingPointMs(audit.windows, grid, proposedGrid ?? undefined)
+    if (ms !== null) onPlayhead(ms)
+  })
   const proposedCues = reviewProposal?.verdict.draft.cues.map((c) => ({
     ...c,
     pending: pending(c),
