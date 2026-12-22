@@ -351,6 +351,20 @@ describe('a track under a quick review', () => {
     await waitFor(() => expect(reviewRunNow()?.decided['101']).toBe('left'))
   })
 
+  // The proposal's cues are those judged: drawn over the DJ's edits, a cue they added, moved
+  // or took out did not show on the wave at all.
+  it('draws the DJ’s own cues once they change them, with Accept off', async () => {
+    arrive(item('101', { kind: 'split' }, PROPOSAL))
+    await maximize()
+    await enabled('review-run-accept')
+    expect(screen.queryAllByTestId(/^cue-(wave|detail)-call-/)).toEqual([])
+    key('m')
+    await waitFor(() =>
+      expect(screen.queryAllByTestId(/^cue-(wave|detail)-call-/).length).toBeGreaterThan(0),
+    )
+    expect(screen.getByTestId('review-run-accept')).toBeDisabled()
+  })
+
   it('keeps Accept off while the DJ has unsaved work of their own on the track', async () => {
     arrive(item('101', { kind: 'split' }, PROPOSAL), { keptDraft: true })
     await maximize()
