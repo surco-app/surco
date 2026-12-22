@@ -64,7 +64,7 @@ const measuredForEngine = new Set<string>()
 // the fit without the data, also when it read the fit kept before the hearing stored the data
 // and ended after it. The hearing is held while any ask of the file is under way, no longer:
 // a fit with its engine data is large, and the one kept on disk has the data by then.
-const hearingForEngine = new Map<string, Promise<BeatGridFit | null>>()
+const hearingForEngine = new Map<string, Promise<KeptFit | null>>()
 const askingForEngine = new Map<string, number>()
 
 const withoutEngineData = ({ engineData: _, ...rest }: BeatGridFit): string => JSON.stringify(rest)
@@ -104,13 +104,21 @@ export async function cachedBeatGrid(
 async function fitOf(file: string, priority: GridFitPriority): Promise<BeatGridFit | null> {
   const queue = priority === 'low' ? 'low' : 'high'
   const measure = () => shown(file, () => takeTurn(file, () => measureBeatGrid(file), queue))
-  const kept = await cachedAnalysis<KeptFit | null>(BEAT_GRID_NAMESPACE, file, measure, () => true)
-  const stored = await heardAgain<KeptFit>(BEAT_GRID_NAMESPACE, file, queue, kept, measure)
+  // A read that lands on the entry the engine's hearing is saving over finds it cut short, and a
+  // miss is measured: it takes what that hearing keeps instead of decoding the track again.
+  const heardOnce = (): Promise<KeptFit | null> => hearingForEngine.get(file) ?? measure()
+  const kept = await cachedAnalysis<KeptFit | null>(
+    BEAT_GRID_NAMESPACE,
+    file,
+    heardOnce,
+    () => true,
+  )
+  const stored = await heardAgain<KeptFit>(BEAT_GRID_NAMESPACE, file, queue, kept, heardOnce)
   const fit = servedFit(stored)
   if (priority !== 'engine' || !fit || fit.engineData !== undefined) return fit
   const hearing = hearingForEngine.get(file)
   if (hearing) {
-    const got = await hearing.catch(() => null)
+    const got = servedFit(await hearing.catch(() => null))
     return got && withoutEngineData(got) === withoutEngineData(fit) ? got : fit
   }
   if (measuredForEngine.has(file) || stored?.reheard) return fit
@@ -123,14 +131,15 @@ async function fitOf(file: string, priority: GridFitPriority): Promise<BeatGridF
     })
     if (fresh?.engineData === undefined) return fit
     if (withoutEngineData(fresh) !== withoutEngineData(fit)) {
-      await storeAnalysis(BEAT_GRID_NAMESPACE, file, { ...fit, reheard: true })
-      return fit
+      const reheard: KeptFit = { ...fit, reheard: true }
+      await storeAnalysis(BEAT_GRID_NAMESPACE, file, reheard)
+      return reheard
     }
     await storeAnalysis(BEAT_GRID_NAMESPACE, file, fresh)
     return fresh
   })()
   hearingForEngine.set(file, heard)
-  return heard
+  return servedFit(await heard)
 }
 
 type KeptAudit = Omit<GridAudit, 'periodMs'>

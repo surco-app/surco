@@ -38,11 +38,18 @@ vi.mock('./ffmpeg', () => ({ measureGridAudit, measureBeatGrid }))
 // Holds a read of the kept fit past its return, as a busy disk does, so an ask can be made to
 // see the fit as it was before a hearing that ends meanwhile.
 const slowRead = vi.hoisted(() => ({ until: null as Promise<void> | null }))
+// Misses the next read of a kept fit, as one landing on the entry a hearing is saving over
+// does: the save truncates the file before it writes it, and a miss is measured anew.
+const tornRead = vi.hoisted(() => ({ next: false }))
 vi.mock('./analysisCache', async (original) => {
   const real = await original<typeof import('./analysisCache')>()
   return {
     ...real,
     cachedAnalysis: async (...args: Parameters<typeof real.cachedAnalysis>) => {
+      if (tornRead.next) {
+        tornRead.next = false
+        return args[2]()
+      }
       const kept = await real.cachedAnalysis(...args)
       if (slowRead.until) await slowRead.until
       return kept
@@ -186,6 +193,28 @@ describe('a fit kept without its engine data, asked for it', () => {
     )
     const first = cachedBeatGrid(file, 'engine')
     await vi.waitFor(() => expect(measureBeatGrid).toHaveBeenCalledTimes(1))
+    const second = cachedBeatGrid(file, 'engine')
+    done(heard)
+    expect(await first).toEqual(heard)
+    expect(await second).toEqual(heard)
+    expect(measureBeatGrid).toHaveBeenCalledTimes(1)
+  })
+
+  // Under load the second ask's read of the fit can land on the entry the hearing is saving and
+  // miss: decoding the track again for it costs seconds over the network.
+  it('is heard once when the second ask misses its read of the fit while the track is heard', async () => {
+    const file = track()
+    await storeAnalysis(BEAT_GRID_NAMESPACE, file, fit)
+    const heard = { ...fit, engineData: { lays: 1 } }
+    let done: (value: typeof heard) => void = () => {}
+    measureBeatGrid.mockReset().mockReturnValue(
+      new Promise((resolve) => {
+        done = resolve
+      }),
+    )
+    const first = cachedBeatGrid(file, 'engine')
+    await vi.waitFor(() => expect(measureBeatGrid).toHaveBeenCalledTimes(1))
+    tornRead.next = true
     const second = cachedBeatGrid(file, 'engine')
     done(heard)
     expect(await first).toEqual(heard)
