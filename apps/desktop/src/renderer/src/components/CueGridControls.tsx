@@ -98,6 +98,7 @@ export function CueGridControls({
   magnetReason,
   measuring = false,
   fitOff = false,
+  onFitPoint,
 }: {
   grid: EditableGrid | null
   disabledReason: string | null
@@ -127,6 +128,7 @@ export function CueGridControls({
   measuring?: boolean
   // Cuadrar alone off, the rest of the grid still the DJ's to change.
   fitOff?: boolean
+  onFitPoint?: (by: 'hover' | 'focus', on: boolean) => void
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const [menu, setMenu] = useState(false)
@@ -293,6 +295,7 @@ export function CueGridControls({
             label={disabledReason ?? view.sentence}
             tooltip={!disabledReason}
             answered={answered}
+            onPoint={onFitPoint}
             onPress={() =>
               grid &&
               fit &&

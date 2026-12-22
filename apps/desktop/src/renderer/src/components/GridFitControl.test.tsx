@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import i18n from '../i18n'
 import type { GridAdjustResult } from '../lib/gridAdjust'
@@ -251,5 +251,187 @@ describe('GridFitControl', () => {
     cleanup()
     show({ off: 18 }, true, { lit: true })
     expect(screen.getByTestId('fit')).toHaveAttribute('data-needs-fix', 'true')
+  })
+
+  // The grid it replaced is shown while the DJ points at Cuadrar, by pointer or by a keyboard
+  // focus that shows. A click's focus shows none, so it keeps nothing shown once the pointer goes.
+  it('tells when the pointer or a keyboard focus is on it, and when it goes', () => {
+    const view = gridResultView(i18n.getFixedT('es'), 'es', '201', AT)
+    const onPoint = vi.fn<(by: 'hover' | 'focus', on: boolean) => void>()
+    render(
+      <GridFitControl
+        testid="fit"
+        view={view}
+        folded
+        lit={false}
+        busy={false}
+        disabled={false}
+        label={view.sentence}
+        answered={0}
+        onPress={vi.fn()}
+        onPoint={onPoint}
+      />,
+    )
+    const button = screen.getByTestId('fit')
+    fireEvent.pointerEnter(button)
+    fireEvent.pointerLeave(button)
+    button.focus()
+    button.blur()
+    expect(onPoint.mock.calls).toEqual([
+      ['hover', true],
+      ['hover', false],
+      ['focus', true],
+      ['focus', false],
+    ])
+    onPoint.mockClear()
+    vi.spyOn(button, 'matches').mockReturnValue(false)
+    button.focus()
+    expect(onPoint).toHaveBeenCalledWith('focus', false)
+    expect(onPoint).not.toHaveBeenCalledWith('focus', true)
+  })
+
+  const pointed = (
+    over: { busy?: boolean; disabled?: boolean },
+    onPoint: (by: 'hover' | 'focus', on: boolean) => void,
+  ) => {
+    const view = gridResultView(i18n.getFixedT('es'), 'es', '201', AT)
+    return (
+      <GridFitControl
+        testid="fit"
+        view={view}
+        folded
+        lit={false}
+        busy={over.busy ?? false}
+        disabled={over.disabled ?? false}
+        label={view.sentence}
+        answered={0}
+        onPress={vi.fn()}
+        onPoint={onPoint}
+      />
+    )
+  }
+  const under = (states: string[]) =>
+    vi
+      .spyOn(HTMLButtonElement.prototype, 'matches')
+      .mockImplementation((selector) => states.includes(selector))
+  // The button's box on screen, and the pointer moved to a spot in the window.
+  const BOX = { left: 100, top: 40, width: 80, height: 24 }
+  const rectOf = (box: typeof BOX) => ({
+    ...box,
+    x: box.left,
+    y: box.top,
+    right: box.left + box.width,
+    bottom: box.top + box.height,
+    toJSON: () => ({}),
+  })
+  const boxed = (box = BOX) =>
+    vi.spyOn(HTMLButtonElement.prototype, 'getBoundingClientRect').mockReturnValue(rectOf(box))
+  // jsdom has no PointerEvent: a mouse event of the pointer's type carries where it is.
+  const moveTo = (clientX: number, clientY: number) =>
+    act(() => {
+      document.body.dispatchEvent(
+        new MouseEvent('pointermove', { clientX, clientY, bubbles: true }),
+      )
+    })
+  const outOfWindow = () =>
+    act(() => {
+      document.body.dispatchEvent(
+        new MouseEvent('pointerout', { relatedTarget: null, bubbles: true }),
+      )
+    })
+  afterEach(() => {
+    outOfWindow()
+    vi.restoreAllMocks()
+  })
+
+  // Cuadrar's own save mounts the editor anew under the pointer that pressed. The button that
+  // comes in under a still pointer hears no pointerenter, and Chromium reads :hover false on it
+  // until the pointer moves: the grid it replaced went after the moment while the DJ still
+  // pointed at it. Where the pointer last moved tells, busy or not.
+  it('says on coming in that the pointer is on it where the pointer last moved inside its box', () => {
+    boxed()
+    moveTo(120, 50)
+    for (const over of [{}, { busy: true }]) {
+      const onPoint = vi.fn<(by: 'hover' | 'focus', on: boolean) => void>()
+      render(pointed(over, onPoint)).unmount()
+      expect(onPoint.mock.calls).toEqual([
+        ['hover', true],
+        ['hover', false],
+      ])
+    }
+    moveTo(20, 50)
+    const onPoint = vi.fn<(by: 'hover' | 'focus', on: boolean) => void>()
+    render(pointed({}, onPoint))
+    expect(onPoint).not.toHaveBeenCalled()
+  })
+
+  // Laid out where it stays only once painted, as a header that settles, it is read again then.
+  it('reads again once painted whether the pointer is on it', () => {
+    boxed().mockReturnValueOnce(rectOf({ ...BOX, left: 300 }))
+    moveTo(120, 50)
+    const onPoint = vi.fn<(by: 'hover' | 'focus', on: boolean) => void>()
+    render(pointed({}, onPoint))
+    expect(onPoint.mock.calls).toEqual([['hover', true]])
+  })
+
+  // Never left pointed at: the pointer moving off it, out of the window, or the button going,
+  // each says it is over, whether or not the button heard the pointer leave.
+  it('says the pointing is over once the pointer moves off it or out of the window, or it goes', () => {
+    boxed()
+    for (const away of [() => moveTo(20, 50), outOfWindow]) {
+      moveTo(120, 50)
+      const onPoint = vi.fn<(by: 'hover' | 'focus', on: boolean) => void>()
+      const view = render(pointed({}, onPoint))
+      moveTo(130, 52)
+      away()
+      expect(onPoint.mock.calls).toEqual([
+        ['hover', true],
+        ['hover', false],
+      ])
+      onPoint.mockClear()
+      view.unmount()
+      expect(onPoint).not.toHaveBeenCalled()
+    }
+  })
+
+  it('says on coming in whether a keyboard focus is already on it, and that it is over when it goes', () => {
+    const matches = under([':focus-visible'])
+    const onPoint = vi.fn<(by: 'hover' | 'focus', on: boolean) => void>()
+    const view = render(pointed({}, onPoint))
+    matches.mockRestore()
+    expect(onPoint.mock.calls).toEqual([['focus', true]])
+    onPoint.mockClear()
+    view.unmount()
+    expect(onPoint.mock.calls).toEqual([['focus', false]])
+  })
+
+  it('says nothing on coming in or going where nothing pointed at it', () => {
+    const matches = under([])
+    const onPoint = vi.fn<(by: 'hover' | 'focus', on: boolean) => void>()
+    render(pointed({}, onPoint)).unmount()
+    matches.mockRestore()
+    expect(onPoint).not.toHaveBeenCalled()
+  })
+
+  // A focused button that turns disabled hears no blur in Chromium: a Cuadrar pressed from the
+  // keyboard that turns busy kept its focus told for good, and the grid it replaced with it.
+  // Back on, it reads the focus again. The pointer on it is still on it, busy or not.
+  it('says the keyboard focus is over while busy or off, and reads it again once it takes a press', () => {
+    const onPoint = vi.fn<(by: 'hover' | 'focus', on: boolean) => void>()
+    const view = render(pointed({}, onPoint))
+    const button = screen.getByTestId('fit')
+    fireEvent.pointerEnter(button)
+    button.focus()
+    onPoint.mockClear()
+    view.rerender(pointed({ busy: true }, onPoint))
+    expect(onPoint.mock.calls).toEqual([['focus', false]])
+    onPoint.mockClear()
+    const matches = under([':focus-visible'])
+    view.rerender(pointed({}, onPoint))
+    matches.mockRestore()
+    expect(onPoint.mock.calls).toEqual([['focus', true]])
+    onPoint.mockClear()
+    view.rerender(pointed({ disabled: true }, onPoint))
+    expect(onPoint.mock.calls).toEqual([['focus', false]])
   })
 })

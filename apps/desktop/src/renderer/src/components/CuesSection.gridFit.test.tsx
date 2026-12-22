@@ -12,7 +12,7 @@ import type { GridReviewEntry } from '../../../shared/gridReview'
 import type { QueuedCues, RekordboxQueueApplied, TrackCues } from '../../../shared/types'
 import '../i18n'
 import { resetEditorSections } from '../hooks/useEditorSections'
-import { trackCuesQuery } from '../hooks/useTrackCues'
+import { queuedCuesQuery, trackCuesQuery } from '../hooks/useTrackCues'
 import { waveformOptions } from '../hooks/useWaveform'
 import { forgetAutoSavedGrid } from '../lib/autoSavedGrid'
 import {
@@ -24,6 +24,7 @@ import {
   unsavedCueTracks,
 } from '../lib/cueSession'
 import { judgeAuto } from '../lib/gridAdjust'
+import { GRID_BEFORE_HOLD_MS } from '../lib/gridBeforeShown'
 import { SettingsProvider } from '../lib/settingsContext'
 import { installApi } from '../test/api'
 import { saveAllItem } from '../test/cueSaveAll'
@@ -1522,14 +1523,24 @@ describe('Auto judging the fit before it touches the grid', () => {
   })
 })
 
-// After Cuadrar moves the grid the DJ judges the new lines against the old ones by eye on the
-// kicks before saving: the old grid stays drawn while the slot says Cuadrar adjusted this grid,
-// and goes and comes back with what the slot says, never on a lifetime of its own.
+// After Cuadrar moves the grid the DJ sees the new lines against the old ones by eye on the
+// kicks. Cuadrar saves what it lays at once, so the old grid held for good under the new one only
+// read as a grid twice over: it is there to show while the slot says Cuadrar adjusted this grid,
+// shown a moment when an action lays the fit and again while the DJ points at Cuadrar.
 describe('The grid before Cuadrar on the zoomed wave', () => {
+  beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }))
+  afterEach(() => vi.useRealTimers())
   const oldLines = () => screen.queryAllByTestId('cue-detail-grid-before')
   const shiftSaid = () => screen.queryByTestId('cue-detail-grid-shift')?.textContent ?? null
   const drawn = () => oldLines().length > 0 && shiftSaid() !== null
   const gone = () => oldLines().length === 0 && shiftSaid() === null
+  const shownAs = (shown: 'true' | 'false') =>
+    drawn() &&
+    screen.getByTestId('cue-detail-grid-before-layer').dataset.shown === shown &&
+    screen.getByTestId('cue-detail-grid-shift').dataset.shown === shown
+  const inView = () => shownAs('true')
+  const outOfView = () => shownAs('false')
+  const momentPasses = () => act(() => vi.advanceTimersByTime(GRID_BEFORE_HOLD_MS))
   // Other changes waiting keep the fit unsaved, so undo and discard step within the editor.
   const adjusted = async () => {
     await ready()
@@ -1541,9 +1552,12 @@ describe('The grid before Cuadrar on the zoomed wave', () => {
     await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('adjusted'))
   }
 
-  it('draws the grid it had under the new one, with how far it moved, once Cuadrar has adjusted it', async () => {
+  it('shows the grid it had under the new one, with how far it moved, for a moment once Cuadrar has adjusted it', async () => {
     setup(LATE)
     await adjusted()
+    expect(inView()).toBe(true)
+    momentPasses()
+    expect(outOfView()).toBe(true)
     expect(shiftSaid()).toBe('+46 ms')
     expect(oldLines().map((l) => Number(l.dataset.ms))).toContain(2000)
     expect(screen.queryAllByTestId('cue-detail-bar').map((l) => Number(l.dataset.ms))).toContain(
@@ -1562,16 +1576,19 @@ describe('The grid before Cuadrar on the zoomed wave', () => {
     expect(oldLines().map((l) => Number(l.dataset.ms))).toContain(0)
   })
 
-  it('goes with an undo back to that grid and comes back with the redo, as the slot does', async () => {
+  it('goes with an undo back to that grid and is shown another moment with the redo, as the slot comes back', async () => {
     setup(LATE)
     await adjusted()
+    momentPasses()
     const editor = screen.getByTestId('cues-editor')
     fireEvent.keyDown(editor, { key: 'z', metaKey: true })
     await waitFor(() => expect(toldBy('cues-fit-grid')).not.toBe('adjusted'))
     expect(gone()).toBe(true)
     fireEvent.keyDown(editor, { key: 'Z', metaKey: true, shiftKey: true })
     await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('adjusted'))
-    expect(drawn()).toBe(true)
+    expect(inView()).toBe(true)
+    momentPasses()
+    expect(outOfView()).toBe(true)
   })
 
   it('goes when the DJ discards the changes', async () => {
@@ -1583,8 +1600,9 @@ describe('The grid before Cuadrar on the zoomed wave', () => {
   })
 
   // Saved by itself, the editor opens again on what rekordbox holds, and the slot still says
-  // Cuadrar adjusted it: the DJ still sees what moved.
-  it('stays once Cuadrar has saved the grid and the editor opens on what rekordbox holds', async () => {
+  // Cuadrar adjusted it: the moment of the press goes on there, and after it the DJ still sees
+  // what moved by pointing at Cuadrar.
+  it('stays to show once Cuadrar has saved the grid and the editor opens on what rekordbox holds', async () => {
     let taken = 0
     const save = vi.fn<Api['cues']['save']>(async () => {
       taken++
@@ -1598,8 +1616,76 @@ describe('The grid before Cuadrar on the zoomed wave', () => {
     await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeEnabled())
     await new Promise((r) => setTimeout(r, 50))
     expect(toldBy('cues-fit-grid')).toBe('adjusted')
-    expect(drawn()).toBe(true)
+    expect(inView()).toBe(true)
     expect(shiftSaid()).toBe('+46 ms')
+    momentPasses()
+    expect(outOfView()).toBe(true)
+    fireEvent.pointerEnter(fitButton())
+    expect(inView()).toBe(true)
+    fireEvent.pointerLeave(fitButton())
+    expect(outOfView()).toBe(true)
+  })
+
+  // The save mounts the editor anew twice with the pointer still on Cuadrar, and the button that
+  // comes in under it hears no pointerenter, nor reads :hover in Chromium until the pointer moves.
+  // The grid it replaced stays while the DJ points, through the save and through the skeleton
+  // the editor waits behind when its read starts over, and goes once the pointer moves off.
+  // jsdom has no PointerEvent: a mouse event of the pointer's type carries where it is. Every
+  // box here is the stage's, so the pointer at 10, 10 is on Cuadrar and at 500, 500 off it.
+  const pointerAt = (clientX: number, clientY: number) =>
+    act(() => {
+      document.body.dispatchEvent(
+        new MouseEvent('pointermove', { clientX, clientY, bubbles: true }),
+      )
+    })
+  it('stays to show past the moment while the pointer that pressed is still on Cuadrar, through its save and the skeleton', async () => {
+    const { client, written } = savingLikeTheApp()
+    await ready()
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    const pressed = fitButton()
+    pointerAt(10, 10)
+    fireEvent.pointerEnter(pressed)
+    fireEvent.click(pressed)
+    await waitFor(() => expect(written()).toBe(1))
+    await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeEnabled())
+    await new Promise((r) => setTimeout(r, 50))
+    expect(fitButton()).not.toBe(pressed)
+    momentPasses()
+    expect(inView()).toBe(true)
+    const queued = window.api.cues.queued
+    let answer = () => {}
+    window.api.cues.queued = vi.fn<Api['cues']['queued']>(
+      (id) => new Promise((r) => (answer = () => r(queued(id)))),
+    )
+    void client.resetQueries({ queryKey: queuedCuesQuery('103').queryKey })
+    await waitFor(() => expect(screen.getByTestId('cues-skeleton')).toBeInTheDocument())
+    expect(screen.queryByTestId('cues-fit-grid')).toBeNull()
+    act(() => answer())
+    await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('adjusted'))
+    expect(inView()).toBe(true)
+    pointerAt(500, 500)
+    expect(outOfView()).toBe(true)
+  })
+
+  // A Cuadrar taken away under the pointer hears no pointerleave: in full screen, or with another
+  // track, the grid it replaced is not left shown as pointed at.
+  it('is not left shown as pointed at once Cuadrar goes with full screen or another track', async () => {
+    const { show } = setup(LATE)
+    await adjusted()
+    momentPasses()
+    fireEvent.pointerEnter(fitButton())
+    expect(inView()).toBe(true)
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await waitFor(() => expect(screen.queryByTestId('cues-fit-grid')).toBeNull())
+    await waitFor(() => expect(toldBy('cues-grid-auto')).toBe('adjusted'))
+    expect(outOfView()).toBe(true)
+    fireEvent.pointerEnter(screen.getByTestId('cues-grid-auto'))
+    expect(inView()).toBe(true)
+    show('104')
+    await waitFor(() => expect(toldBy('cues-grid-auto')).not.toBe('adjusted'))
+    show('103')
+    await waitFor(() => expect(toldBy('cues-grid-auto')).toBe('adjusted'))
+    expect(outOfView()).toBe(true)
   })
 
   // A fit keeps the tempo to a few decimals, and the figure never showed on a real press while
@@ -1616,8 +1702,9 @@ describe('The grid before Cuadrar on the zoomed wave', () => {
   })
 
   // On another track nothing of this one is drawn; back on it, the slot still says Cuadrar
-  // adjusted this grid, and the grid it replaced comes back with it.
-  it('goes on another track and comes back with the slot on this one', async () => {
+  // adjusted this grid, and the grid it replaced is there to show with it. Coming back lays
+  // nothing, so it is not shown by itself, even before the moment of the press is over.
+  it('goes on another track and comes back with the slot on this one, shown only when pointed at', async () => {
     const { show } = setup(LATE)
     await adjusted()
     const lines = oldLines().map((l) => l.dataset.ms)
@@ -1628,6 +1715,122 @@ describe('The grid before Cuadrar on the zoomed wave', () => {
     await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('adjusted'))
     expect(oldLines().map((l) => l.dataset.ms)).toEqual(lines)
     expect(shiftSaid()).toBe('+46 ms')
+    expect(outOfView()).toBe(true)
+    fireEvent.pointerEnter(fitButton())
+    expect(inView()).toBe(true)
+  })
+
+  // Each time the grid's lines are set moving into place, counted as the attribute comes on.
+  const laidCount = () => {
+    const laid = { n: 0 }
+    new MutationObserver((records) => {
+      for (const r of records) if (r.oldValue === null) laid.n++
+    }).observe(document.body, {
+      subtree: true,
+      attributes: true,
+      attributeOldValue: true,
+      attributeFilter: ['data-laid'],
+    })
+    return laid
+  }
+  const flush = () => act(async () => {})
+
+  // The new lines slide from where the old ones stood only as an action lays the fit: the press
+  // and the redo that brings it back. The undo, pointing at Cuadrar and a hand move lay none.
+  it('slides the new grid into place on the press and on the redo, and on nothing else', async () => {
+    setup(LATE)
+    await ready()
+    const laid = laidCount()
+    await adjusted()
+    await flush()
+    expect(laid.n).toBe(1)
+    expect(screen.getByTestId('cue-detail-grid-live')).toHaveAttribute('data-laid', 'slide')
+    const editor = screen.getByTestId('cues-editor')
+    fireEvent.keyDown(editor, { key: 'z', metaKey: true })
+    await waitFor(() => expect(toldBy('cues-fit-grid')).not.toBe('adjusted'))
+    await flush()
+    expect(laid.n).toBe(1)
+    fireEvent.keyDown(editor, { key: 'Z', metaKey: true, shiftKey: true })
+    await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('adjusted'))
+    await flush()
+    expect(laid.n).toBe(2)
+    momentPasses()
+    fireEvent.pointerEnter(fitButton())
+    fireEvent.pointerLeave(fitButton())
+    await flush()
+    expect(laid.n).toBe(2)
+  })
+
+  // The DJ who moves the grid away by hand and back with ⌥→ and ⌥← lands on the very grid
+  // Cuadrar laid, and it read as Cuadrar laying it again: a jump and a slide of the lines, the
+  // grid it replaced shown again and Cuadrar saying it adjusted a grid the DJ moved. Only an
+  // action of Cuadrar's lays its fit: the undo that brings it back does.
+  it('takes a move by hand back onto the fitted grid for the DJ’s own, and only the undo that brings back the fit for Cuadrar’s', async () => {
+    setup(LATE)
+    await ready()
+    fireEvent.click(screen.getByTestId('cues-clear-all'))
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await waitFor(() => expect(screen.getByTestId('cues-grid-auto')).toBeEnabled())
+    const laid = laidCount()
+    fireEvent.click(screen.getByTestId('cues-grid-auto'))
+    await waitFor(() => expect(toldBy('cues-grid-auto')).toBe('adjusted'))
+    await flush()
+    momentPasses()
+    expect(laid.n).toBe(1)
+    const key = (k: string, mods: Record<string, boolean>) =>
+      fireEvent.keyDown(document.activeElement ?? screen.getByTestId('cues-editor'), {
+        key: k,
+        ...mods,
+      })
+    key('ArrowRight', { altKey: true })
+    await waitFor(() => expect(toldBy('cues-grid-auto')).not.toBe('adjusted'))
+    key('ArrowLeft', { altKey: true })
+    await flush()
+    expect(screen.queryAllByTestId('cue-detail-bar').map((l) => Number(l.dataset.ms))).toContain(
+      2046,
+    )
+    expect(toldBy('cues-grid-auto')).not.toBe('adjusted')
+    expect(gone()).toBe(true)
+    expect(laid.n).toBe(1)
+    key('z', { metaKey: true })
+    await flush()
+    expect(toldBy('cues-grid-auto')).not.toBe('adjusted')
+    key('z', { metaKey: true })
+    await waitFor(() => expect(toldBy('cues-grid-auto')).toBe('adjusted'))
+    await flush()
+    expect(inView()).toBe(true)
+    expect(laid.n).toBe(2)
+  })
+
+  // Coming back to the track lays nothing: its lines are drawn where they are.
+  it('moves nothing coming back to a track Cuadrar adjusted', async () => {
+    const { show } = setup(LATE)
+    await adjusted()
+    show('104')
+    await waitFor(() => expect(toldBy('cues-fit-grid')).not.toBe('adjusted'))
+    const laid = laidCount()
+    show('103')
+    await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('adjusted'))
+    await flush()
+    expect(laid.n).toBe(0)
+    expect(screen.getByTestId('cue-detail-grid-live')).not.toHaveAttribute('data-laid')
+  })
+
+  // At rest one grid is on the wave. The DJ who wants to see what Cuadrar moved points at it:
+  // shown at once, gone as the pointer or a keyboard focus leaves.
+  it('shows it while the pointer or a keyboard focus is on Cuadrar, and lets it go after', async () => {
+    setup(LATE)
+    await adjusted()
+    momentPasses()
+    expect(outOfView()).toBe(true)
+    fireEvent.pointerEnter(fitButton())
+    expect(inView()).toBe(true)
+    fireEvent.pointerLeave(fitButton())
+    expect(outOfView()).toBe(true)
+    act(() => fitButton().focus())
+    expect(inView()).toBe(true)
+    act(() => fitButton().blur())
+    expect(outOfView()).toBe(true)
   })
 
   // A fit that changes the tempo lays beats that drift from the old ones along the track: what
@@ -1684,7 +1887,7 @@ describe('The grid before Cuadrar on the zoomed wave', () => {
     expect(shiftSaid()).toBe(said)
   })
 
-  it('draws it in full screen too, and it goes once the DJ moves the grid by hand', async () => {
+  it('shows it in full screen too, a moment and under the pointer, and it goes once the DJ moves the grid by hand', async () => {
     setup(LATE)
     await ready()
     fireEvent.click(screen.getByTestId('cues-clear-all'))
@@ -1692,7 +1895,13 @@ describe('The grid before Cuadrar on the zoomed wave', () => {
     await waitFor(() => expect(screen.getByTestId('cues-grid-auto')).toBeEnabled())
     fireEvent.click(screen.getByTestId('cues-grid-auto'))
     await waitFor(() => expect(toldBy('cues-grid-auto')).toBe('adjusted'))
-    expect(drawn()).toBe(true)
+    expect(inView()).toBe(true)
+    momentPasses()
+    expect(outOfView()).toBe(true)
+    fireEvent.pointerEnter(screen.getByTestId('cues-grid-auto'))
+    expect(inView()).toBe(true)
+    fireEvent.pointerLeave(screen.getByTestId('cues-grid-auto'))
+    expect(outOfView()).toBe(true)
     fireEvent.click(screen.getByTestId('cues-grid-right'))
     await waitFor(() => expect(toldBy('cues-grid-auto')).not.toBe('adjusted'))
     expect(gone()).toBe(true)
@@ -2041,9 +2250,9 @@ describe('Auto splitting a grid of one tempo', () => {
     expect(save.mock.calls[0][0][0].handGridIn).toBe('')
   })
 
-  // Cuadrar put the stretches on screen itself: the grid of one tempo it had stays drawn under
-  // them, so the DJ sees where they part from it before he decides.
-  it('draws the grid of one tempo under the stretches it laid', async () => {
+  // Cuadrar put the stretches on screen itself: the grid of one tempo it had is shown under them
+  // a moment, so the DJ sees where they part from it before he decides.
+  it('shows the grid of one tempo under the stretches it laid', async () => {
     setup(SPEEDS_UP)
     await pressed()
     expect(toldBy('cues-fit-grid')).toBe('split')
@@ -2052,6 +2261,7 @@ describe('Auto splitting a grid of one tempo', () => {
       fireEvent.click(screen.getByTestId('cue-zoom-in'))
     const old = screen.getAllByTestId('cue-detail-grid-before').map((l) => Number(l.dataset.ms))
     expect(old.length).toBeGreaterThan(0)
+    expect(screen.getByTestId('cue-detail-grid-before-layer')).toHaveAttribute('data-shown', 'true')
     for (const ms of old) expect(ms % 500).toBe(0)
     // The stretches move it by different amounts along the track: no one figure is true.
     expect(screen.queryByTestId('cue-detail-grid-shift')).toBeNull()
@@ -2082,5 +2292,189 @@ describe('Auto splitting a grid of one tempo', () => {
     const { save } = setup(SPEEDS_UP, { ...READ, grid: zoned })
     await pressed()
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+  })
+})
+
+// As the app saves: main puts the save in the program's queue and starts writing it, and the
+// editor mounts anew on the save waiting there once the queue is read again. Written a moment
+// later, the queue tells the window, which reads the queue and the track again together: the
+// queue answers at once, the track's own read lands a moment later. Asking whether a save was
+// taken waits for the write, as main's settle does. Whatever reads the track again has the
+// app's grid checks read its queue again too.
+function savingLikeTheApp(fit: GridFit = LATE) {
+  let waiting: QueuedCues | null = null
+  let writes = 0
+  let trackRead: Promise<void> | null = null
+  let writing: Promise<void> = Promise.resolve()
+  const write = async () => {
+    await act(() => new Promise((r) => setTimeout(r, 20)))
+    waiting = null
+    writes++
+    let landed = () => {}
+    trackRead = new Promise((r) => {
+      landed = r
+    })
+    void view.client.invalidateQueries({ queryKey: ['rekordbox-queued-cues'] })
+    void view.client.invalidateQueries({ queryKey: ['rekordbox-track-cues'] })
+    await act(() => new Promise((r) => setTimeout(r, 20)))
+    landed()
+    trackRead = null
+  }
+  const save = vi.fn<Api['cues']['save']>(async ([req]) => {
+    waiting = {
+      wanted: req.wanted,
+      fingerprint: req.fingerprint,
+      grid: req.grid,
+      gridFingerprint: req.gridFingerprint,
+    }
+    writing = write()
+    return { skipped: [] }
+  })
+  const view = setup(fit, () => (writes % 2 === 1 ? FITTED : READ), save)
+  const reads = window.api.cues.trackCues
+  window.api.cues.trackCues = vi.fn<Api['cues']['trackCues']>(async (id) => {
+    await trackRead
+    return reads(id)
+  })
+  window.api.cues.queued = vi.fn<Api['cues']['queued']>(async () => waiting)
+  window.api.cues.settle = vi.fn<Api['cues']['settle']>(() => writing)
+  view.client.getQueryCache().subscribe((event) => {
+    const [kind, contentId] = event.query.queryKey
+    if (event.type !== 'updated' || event.action.type !== 'invalidate') return
+    if (kind !== 'rekordbox-track-cues' || typeof contentId !== 'string') return
+    void view.client.fetchQuery({ ...queuedCuesQuery(contentId), staleTime: 0 })
+  })
+  return { ...view, written: () => writes }
+}
+
+// Every grid the zoomed wave drew from one commit to the next, by its second bar and where it
+// stands: the grid read from rekordbox has it at 2000, the one Cuadrar fitted at 2046.
+const drawnGrids = () => {
+  const seen: string[] = []
+  const look = () => {
+    const bars = screen
+      .queryAllByTestId('cue-detail-bar')
+      .map((b) => Number(b.dataset.ms))
+      .filter((ms) => ms === 2000 || ms === 2046)
+    const now = bars.length === 0 ? 'none' : bars.includes(2046) ? 'fitted' : 'read'
+    if (seen.at(-1) !== now) seen.push(now)
+  }
+  look()
+  const watch = new MutationObserver(look)
+  watch.observe(document.body, { subtree: true, childList: true, attributes: true })
+  return { seen, stop: () => watch.disconnect() }
+}
+
+describe('Cuadrar saving its fit as the app saves it', () => {
+  // Between the queue's answer and the track's read again the editor mounted anew on what the
+  // program held before the save: the grid Cuadrar replaced came back for two frames, as solid
+  // lines, with the button at rest, and the fitted grid cut in again with no slide.
+  it('never draws the grid it replaced again once the fit is laid, while the save goes through the queue', async () => {
+    const { save } = savingLikeTheApp()
+    await ready()
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    const grids = drawnGrids()
+    fireEvent.click(fitButton())
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    await new Promise((r) => setTimeout(r, 80))
+    grids.stop()
+    expect(grids.seen).toEqual(['read', 'fitted'])
+    expect(toldBy('cues-fit-grid')).toBe('adjusted')
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+
+  // Each layer of the new lines put in the page, with the motion it took up as it came in.
+  const liveLayers = () => {
+    const layers: { el: HTMLElement; transition: string; laid?: string }[] = []
+    const look = () => {
+      for (const el of screen.queryAllByTestId('cue-detail-grid-live'))
+        if (!layers.some((l) => l.el === el))
+          layers.push({ el, transition: el.style.transition, laid: el.dataset.laid })
+    }
+    const watch = new MutationObserver(look)
+    watch.observe(document.body, { subtree: true, childList: true, attributes: true })
+    return { layers, stop: () => watch.disconnect() }
+  }
+
+  // The save mounts the editor anew twice a moment into the slide: once on the save waiting in
+  // the queue, once on the grid read back. Each new wave goes on with the slide where it is. A
+  // fit off the whole millisecond comes back from rekordbox rounded to it, and the wave the read
+  // back mounted put the lines in place at once, a fraction of a pixel short of the end.
+  it.each([
+    ['on the whole millisecond', LATE],
+    ['read back rounded to the millisecond', { bpm: 120, firstMs: 46.4 }],
+  ])(
+    'goes on with the slide of the new lines through each editor its save mounts anew, a fit %s',
+    async (_, fit) => {
+      const { save, written } = savingLikeTheApp(fit)
+      await ready()
+      await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+      const pressedAt = Date.now()
+      const live = liveLayers()
+      fireEvent.click(fitButton())
+      await waitFor(() => expect(written()).toBe(1))
+      await new Promise((r) => setTimeout(r, 60))
+      live.stop()
+      const elapsed = Date.now() - pressedAt
+      expect(save).toHaveBeenCalledTimes(1)
+      expect(elapsed).toBeLessThan(200)
+      const anew = live.layers.slice(1)
+      expect(anew.length).toBeGreaterThanOrEqual(2)
+      for (const layer of anew) {
+        expect(layer.laid).toBe('slide')
+        const goneMs = Number(/ -(\d+)ms,/.exec(layer.transition)?.[1])
+        expect(goneMs).toBeGreaterThan(0)
+        expect(goneMs).toBeLessThanOrEqual(elapsed)
+      }
+      expect(screen.getByTestId('cue-detail-grid-live')).toHaveAttribute('data-laid', 'slide')
+      fireEvent.transitionEnd(screen.getByTestId('cue-detail-grid-live'))
+      expect(screen.getByTestId('cue-detail-grid-live').getAttribute('style') ?? '').toBe('')
+    },
+  )
+
+  // The editor mounted anew on the save opens on the grid read back, which tells Cuadrar's by
+  // value: the DJ's move by hand away and back onto it is still his own grid there.
+  it('takes a move by hand back onto the saved fit for the DJ’s own in the editor its save mounted anew', async () => {
+    const { written } = savingLikeTheApp()
+    await ready()
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    fireEvent.click(fitButton())
+    await waitFor(() => expect(written()).toBe(1))
+    await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeEnabled())
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await waitFor(() => expect(toldBy('cues-grid-auto')).toBe('adjusted'))
+    const key = (k: string, mods: Record<string, boolean>) =>
+      fireEvent.keyDown(document.activeElement ?? screen.getByTestId('cues-editor'), {
+        key: k,
+        ...mods,
+      })
+    key('ArrowRight', { altKey: true })
+    await waitFor(() => expect(toldBy('cues-grid-auto')).not.toBe('adjusted'))
+    key('ArrowLeft', { altKey: true })
+    await act(async () => {})
+    expect(screen.queryAllByTestId('cue-detail-bar').map((l) => Number(l.dataset.ms))).toContain(
+      2046,
+    )
+    expect(toldBy('cues-grid-auto')).not.toBe('adjusted')
+    expect(screen.queryAllByTestId('cue-detail-grid-before')).toHaveLength(0)
+  })
+
+  // ⌘Z right after writes the grid it replaced back through the same queue: the fitted grid
+  // came back between the two for a frame or two.
+  it('goes back to the grid it replaced with ⌘Z after the save, never drawing the fitted one again', async () => {
+    const { save, written } = savingLikeTheApp()
+    await ready()
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    fireEvent.click(fitButton())
+    await waitFor(() => expect(written()).toBe(1))
+    await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeEnabled())
+    await new Promise((r) => setTimeout(r, 60))
+    const grids = drawnGrids()
+    fireEvent.keyDown(screen.getByTestId('cues-editor'), { key: 'z', metaKey: true })
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(written()).toBe(2))
+    await new Promise((r) => setTimeout(r, 80))
+    grids.stop()
+    expect(grids.seen).toEqual(['fitted', 'read'])
   })
 })

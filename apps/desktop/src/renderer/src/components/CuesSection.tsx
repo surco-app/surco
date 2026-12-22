@@ -199,11 +199,13 @@ import {
   type GridAdjustResult,
   judgeAuto,
   leftForTempo,
+  READ_BACK_MS,
   splitsOneTempo,
   storesTheSame,
   worstMsOf,
 } from '../lib/gridAdjust'
 import { auditCheckOf } from '../lib/gridAuditCheck'
+import { gridBeforeShown } from '../lib/gridBeforeShown'
 import { gridRefIn } from '../lib/gridCollection'
 import { nextGridGesture, pendingShiftMs, springStep } from '../lib/gridDrag'
 import { gridGate } from '../lib/gridGate'
@@ -855,11 +857,8 @@ export function AtHead<T>({
   return <>{children(at)}</>
 }
 
-// What a grid read back may differ by from the beats written and still be them: the half
-// millisecond rekordbox's rounding allows. Traktor keeps the tempo to six decimals and the
-// first downbeat to the microsecond, Engine each beat in samples. The written beats before
-// the first held one are the fit's first line before 0:00, which neither keeps.
-const READ_BACK_MS = 0.5
+// The written beats before the first held one are the fit's first line before 0:00, which
+// neither Traktor nor Engine keeps.
 const READ_BACK_TAIL_BEATS = 2
 function holdsTheBeats(held: number[], beats: number[]): boolean {
   if (held.length === 0) return false
@@ -906,6 +905,7 @@ function Editing({
   onSaveRefused,
   onSaveTried,
   onRunHeard,
+  beforeShown,
 }: {
   read: TrackCues
   queued: QueuedCues | null
@@ -950,6 +950,7 @@ function Editing({
   saveRefused: boolean
   onSaveRefused: (contentId: string) => void
   onSaveTried: () => void
+  beforeShown: ReturnType<typeof gridBeforeShown>
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const queryClient = useQueryClient()
@@ -2579,6 +2580,9 @@ function Editing({
   // when nothing else waits to be saved on the track and its old grid was measured on the kicks.
   const latest = useRef(state)
   latest.current = state
+  const [openedOn] = useState(() =>
+    keptDraftOn(cue.contentId, read, queued) === undefined ? state.grid : null,
+  )
   const [autoSaid, keepSaid] = useState(() => {
     const told = autoToldOn(cue.contentId)
     return told ? { contentId: cue.contentId, ...told } : null
@@ -2603,7 +2607,8 @@ function Editing({
     keepSaid(told)
   }
   // Said of the grid it judged: once the track or the grid changes it is about nothing on screen.
-  // Told by value, as the grid the editor opens on after a save is that grid read back. rekordbox
+  // Told by value of the grid the editor opens on, as after a save that is the grid read back,
+  // unless it opens on a draft kept from before, which holds the very grid it judged. rekordbox
   // keeps each beat as a whole millisecond, so what it read back is the grid judged when it
   // stores the very beats that grid rounds to, as the judgement weighs a save. Traktor and Engine
   // keep the beats from the first one in the track and read the grid from the first downbeat
@@ -2613,9 +2618,13 @@ function Editing({
     const beats = gridBeats(told, read.durationMs).map((b) => b.ms)
     return rekordboxGrid ? storesTheSame(programBeats, beats) : holdsTheBeats(programBeats, beats)
   }
+  // Within the editor what it said holds of the very grid it judged or laid, as undo and redo
+  // put back: the DJ's move by hand back onto the same lines is his grid, not Cuadrar's again.
   const said =
     autoSaid?.contentId === cue.contentId &&
-    (sameGrid(autoSaid.grid, state.grid) || readBackOf(autoSaid.grid)) &&
+    (state.grid === autoSaid.grid ||
+      (state.grid === openedOn &&
+        (sameGrid(autoSaid.grid, state.grid) || readBackOf(autoSaid.grid)))) &&
     !(autoSaid.placedAt !== undefined && state.past.length < autoSaid.placedAt) &&
     (autoSaid.cuesMs ?? []).every((ms) => state.cues.some((c) => c.ms === ms))
       ? autoSaid.result
@@ -2762,19 +2771,18 @@ function Editing({
     }
     // Suggestions or a save that came while Surco measured are work in hand by now as much.
     const alone = aloneAtPress && aloneNow.current()
+    const split = splitsOneTempo(was, next)
     // Drawn at once, so the save below writes the draft on screen and not one a render behind.
+    // Told in the same commit as the grid, so the new lines move into place from the old ones
+    // before a frame shows them already there.
     flushSync(() => {
       setGridPressed(false)
       fitGridTo(next)
+      setAutoSaid({ contentId: fittedOn, grid: next, result: split ? SPLIT : verdict, before })
     })
-    // The DJ sees the split over the wave and saves it himself, or not.
-    if (splitsOneTempo(was, next)) {
-      setAutoSaid({ contentId: fittedOn, grid: next, result: SPLIT, before })
-      setPressesAnswered((n) => n + 1)
-      return
-    }
-    setAutoSaid({ contentId: fittedOn, grid: next, result: verdict, before })
     setPressesAnswered((n) => n + 1)
+    // The DJ sees the split over the wave and saves it himself, or not.
+    if (split) return
     if (!alone || verdict.beforeMs === null) return
     const saved = await saveFitted(next, verdict, latest.current)
     if (saved) keepAutoSavedGrid({ ...saved.before, review: adjustedBefore ?? undefined })
@@ -3811,6 +3819,7 @@ function Editing({
       }
       label={gridOff ?? foldedView.sentence}
       answered={pressesAnswered}
+      onPoint={beforeShown.point}
       onPress={() => {
         if (reviewing) return void acceptReviewed()
         const atMs = head.get()
@@ -3882,13 +3891,25 @@ function Editing({
       }}
     </AtHead>
   )
-  // The grid Cuadrar replaced when it put one on screen itself, adjusted or split, drawn under
-  // the new one while what it said is still about the grid on screen: from the very verdict the
+  // The grid Cuadrar replaced when it put one on screen itself, adjusted or split, there to show
+  // under the new one while what it said is still about the grid on screen: from the very verdict the
   // slot reads, so undo, redo, a hand edit, Discard and another track take it away and bring it
   // back with the slot. Accept lays its fits without it, and nothing is drawn for them.
   const fitReplaced = said !== null && !otherAudio ? autoSaid?.before : undefined
+  const replacedShown =
+    fitReplaced && state.grid && !sameGrid(fitReplaced.grid, state.grid) ? fitReplaced : undefined
+  // Shown a moment each time an action lays it: a press, a redo, an undo that brings the press
+  // back. The editor mounted anew on it, on coming back to the track or by the press's own save,
+  // laid nothing.
+  const replacedBefore = useRef(replacedShown)
+  useLayoutEffect(() => {
+    if (replacedShown && replacedShown !== replacedBefore.current) beforeShown.flash()
+    replacedBefore.current = replacedShown
+  }, [replacedShown, beforeShown])
   // An Accept the program did not write leaves the proposal laid on screen: the program's grid
   // is then the one it was judged on, not the one the draft holds.
+  // A quick review shows the program's grid for good: judging the proposal against it is what
+  // the review is for.
   const gridBefore =
     reviewProposal && reviewHere && state.grid
       ? {
@@ -3900,9 +3921,7 @@ function Editing({
           ),
           program: true as const,
         }
-      : fitReplaced && state.grid && !sameGrid(fitReplaced.grid, state.grid)
-        ? fitReplaced
-        : undefined
+      : replacedShown
   // Slid by the playhead outside React, as the decks' waves are: drawn again on every frame of
   // playing, the maximized editor spent five times the decks' script time.
   const detail = (
@@ -3940,6 +3959,7 @@ function Editing({
       onDropProposal={removeProposal}
       gridDrag={maximized && gridOff === null && state.grid ? gridDragOf(state.grid) : undefined}
       gridBefore={gridBefore}
+      gridBeforeShown={gridBefore === replacedShown ? beforeShown : undefined}
     />
   )
   // Bars of the program's grid to cues placed on another audio say nothing of the file that
@@ -4753,6 +4773,7 @@ function Editing({
                               livePlayheadMs={head.get}
                               onChange={setGrid}
                               fitOff={reviewing !== null && !reviewAcceptable}
+                              onFitPoint={beforeShown.point}
                               onFit={(next) =>
                                 void (reviewing ? acceptReviewed() : pressCuadrar(next, head.get()))
                               }
@@ -4866,7 +4887,25 @@ export function CuesSection({
   const { data: read, isError } = useTrackCues(cue.contentId)
   // Read beside the track and not once the editor shows it: Auto mark waits for the ✕.
   useQuery(cueRefusalsQuery)
-  const { data: queued } = useQueuedCues(cue.contentId)
+  const { data: queuedNow } = useQueuedCues(cue.contentId)
+  const readingAgain = useQuery({
+    ...trackCuesQuery(cue.contentId),
+    enabled: false,
+  }).isFetching
+  // Once the queue writes a save, the window reads the queue and the track again, and the queue
+  // answers first: the track as read before the save, with no save waiting, mounted the editor
+  // on the grid the save replaced for a frame or two between the save and its read back. The
+  // save that waited stands for the track until that read lands.
+  const [waited, setWaited] = useState<{ read: TrackCues; queued: QueuedCues }>()
+  if (
+    read &&
+    queuedNow &&
+    queuedNow.fingerprint === read.fingerprint &&
+    (waited?.read !== read || waited.queued !== queuedNow)
+  )
+    setWaited({ read, queued: queuedNow })
+  const queued =
+    queuedNow === null && readingAgain && read && waited?.read === read ? waited.queued : queuedNow
   const wantsSurcoGrid = !!read && !read.analysed && cueProgramOf(cue.contentId).surcoGrid
   const { colourHelp, provisionalHelp } = cueProgramOf(cue.contentId)
   const otherAudio = !!read && analysedOtherAudio(read)
@@ -4953,10 +4992,6 @@ export function CuesSection({
   const waitsForLength = audioUnproven({ analysisMs, fileMs })
   // Held only while a reading that brings the length is under way: a wave Surco is not
   // drawing, or one that failed, leaves the editor working as it always did.
-  const readingAgain = useQuery({
-    ...trackCuesQuery(cue.contentId),
-    enabled: false,
-  }).isFetching
   const lengthPending = waitsForLength && (waveReading || readingAgain)
   useEffect(() => {
     if (!waitsForLength || !ownWave) return
@@ -5002,6 +5037,14 @@ export function CuesSection({
   if (heads.contentId !== cue.contentId)
     setHeads({ contentId: cue.contentId, head: playheadStore(0) })
   const { head } = heads
+  // Kept here and not in the editor: the press's own save mounts the editor anew a moment into
+  // the press, and the moment goes on there.
+  const [shownOf, setShownOf] = useState(() => ({
+    contentId: cue.contentId,
+    shown: gridBeforeShown(),
+  }))
+  if (shownOf.contentId !== cue.contentId)
+    setShownOf({ contentId: cue.contentId, shown: gridBeforeShown() })
   const follow = (ms: number) => {
     head.set(ms)
     keepPlayhead(cue.contentId, ms)
@@ -5242,6 +5285,7 @@ export function CuesSection({
           setRefusal((was) => ({ contentId, n: (was?.n ?? 0) + 1, standing: true }))
         }
         onSaveTried={() => setRefusal((was) => (was?.standing ? { ...was, standing: false } : was))}
+        beforeShown={shownOf.shown}
         onDiscard={() => {
           forgetDraft(cue.contentId)
           setRound((n) => n + 1)

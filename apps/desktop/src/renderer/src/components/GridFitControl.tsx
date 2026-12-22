@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type {
   GridResultIcon,
@@ -7,6 +7,7 @@ import type {
   GridResultTone,
   GridResultView,
 } from '../lib/gridResultView'
+import { pointerOn, watchPointer } from '../lib/pointerSpot'
 import { Tooltip } from './Tooltip'
 
 const TONE: Record<GridResultTone, string> = {
@@ -153,6 +154,7 @@ export function GridFitControl({
   tooltip = true,
   answered,
   onPress,
+  onPoint,
 }: {
   testid: string
   view: GridResultView
@@ -166,6 +168,8 @@ export function GridFitControl({
   // How many presses have come back with a verdict on this editor. Each new one is announced.
   answered: number
   onPress: () => void
+  // The pointer or a keyboard focus came onto the button or left it.
+  onPoint?: (by: 'hover' | 'focus', on: boolean) => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const height = folded ? 'h-6' : 'h-7'
@@ -183,21 +187,77 @@ export function GridFitControl({
   // button says is drawn in the fill's ink: a state's tone over the accent all but vanished.
   const lights = lit && view.kind !== 'on'
   const tone = asks || lights ? '' : TONE[view.tone]
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const told = useRef({ hover: false, focus: false })
+  const tell = (by: 'hover' | 'focus', on: boolean) => {
+    told.current[by] = on
+    onPoint?.(by, on)
+  }
+  // A button that comes in under a still pointer, as the editor mounts anew on Cuadrar's own
+  // save, hears no pointerenter, and Chromium reads :hover false on it until the pointer moves:
+  // it reads where the pointer last moved as it comes in, as it turns on or off, and again once
+  // painted, laid out where it stays. One the pointer left unheard says the pointing is over.
+  const off = disabled || busy
+  const toldLatest = useRef(tell)
+  toldLatest.current = tell
+  const comeIn = () => {
+    const button = buttonRef.current
+    if (button && !told.current.hover && pointerOn(button)) toldLatest.current('hover', true)
+  }
+  // biome-ignore lint/correctness/useExhaustiveDependencies: turning on or off is when Chromium leaves the hover unread, so it is read again then.
+  useLayoutEffect(comeIn, [off])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: as above, once painted.
+  useEffect(() => {
+    comeIn()
+    return watchPointer(() => {
+      const button = buttonRef.current
+      if (button && told.current.hover && !pointerOn(button)) toldLatest.current('hover', false)
+    })
+  }, [off])
+  // Said as it goes, before the button that takes its place reads the pointer on itself.
+  useLayoutEffect(
+    () => () => {
+      if (told.current.hover) toldLatest.current('hover', false)
+    },
+    [],
+  )
+  // Chromium sends no blur to a focused button that turns disabled, so busy or off the focus is
+  // over, and it is read again once the button takes a press.
+  useEffect(() => {
+    if (!off && buttonRef.current?.matches(':focus-visible')) {
+      told.current.focus = true
+      onPoint?.('focus', true)
+    }
+    return () => {
+      if (!told.current.focus) return
+      told.current.focus = false
+      onPoint?.('focus', false)
+    }
+  }, [onPoint, off])
   return (
     <span data-testid={`${testid}-control`} className="flex shrink-0 items-center">
       {/* On the pair and not in the button: a disabled button takes no pointer. */}
       {tooltip && <Tooltip label={label} />}
       <button
+        ref={buttonRef}
         type="button"
         data-testid={testid}
         data-needs-fix={lights ? 'true' : undefined}
         aria-busy={busy || undefined}
         aria-label={tr('editor.cues.grid.fit')}
         aria-describedby={described}
-        disabled={disabled || busy}
+        disabled={off}
         onClick={onPress}
-        onPointerEnter={() => setPeek(shownNow)}
-        onPointerLeave={() => setPeek(null)}
+        onPointerEnter={() => {
+          setPeek(shownNow)
+          tell('hover', true)
+        }}
+        onPointerLeave={() => {
+          setPeek(null)
+          tell('hover', false)
+        }}
+        onFocus={(e) => tell('focus', e.currentTarget.matches(':focus-visible'))}
+        onBlur={() => tell('focus', false)}
         // A bare word at rest, as the mix decks draw their controls; the accent fill is a
         // warning to act on, at the same weight, so the button keeps its width when it lights.
         className={`press relative flex shrink-0 items-center overflow-hidden whitespace-nowrap rounded-md px-2 text-xs font-semibold text-fg-muted transition-colors enabled:hover:bg-[var(--color-hover)] data-[needs-fix=true]:bg-[var(--color-accent)] data-[needs-fix=true]:enabled:hover:bg-[var(--color-accent)] data-[needs-fix=true]:text-[var(--color-on-accent)] ${height}`}
