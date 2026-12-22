@@ -215,6 +215,7 @@ function arrive(
         settings={{ cueFlows: [MY_FLOW, ONE_AT_32], activeCueFlow: 'mine', ...settings }}
       >
         <CuesSection
+          key={id}
           cue={{ contentId: id, path: `/m/${id}.wav`, label: `Track ${id}` }}
           open
           onToggle={vi.fn()}

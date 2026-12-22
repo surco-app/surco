@@ -554,6 +554,10 @@ function dropHearings(client: QueryClient, contentId: string, path: string): voi
   void client.cancelQueries({ queryKey: ['grid-audit', contentId] })
   void window.api.cues.stopHearing(path)
 }
+// The track of a run last on screen. The app mounts the whole editor anew for each track, so
+// the one arriving learns here where it comes from; a mount on the same track (the full screen
+// opened again) is no arrival.
+let runShown: { run: number; contentId: string } | null = null
 function placeReviewed(key: string): boolean {
   if (reviewPlaced.has(key)) return false
   for (const was of reviewPlaced) if (ofRun(was) !== ofRun(key)) reviewPlaced.delete(was)
@@ -5002,15 +5006,17 @@ export function CuesSection({
     }
   }, [])
   // The next track of a run comes in from the side it lies on, the header and bar staying put.
-  // Keyed on the track and not on the editor, which mounts anew when a save goes through the
+  // Told by the track and not by the editor, which mounts anew when a save goes through the
   // program's queue: that is no arrival.
   const runNow = useLatest(runOn ? run : null)
-  const shownTrack = useRef(cue.contentId)
+  const runId = runOn ? run?.id : undefined
   useLayoutEffect(() => {
-    const was = shownTrack.current
-    shownTrack.current = cue.contentId
-    const queue = runNow.current?.queue
-    if (was === cue.contentId || !queue) return
+    const now = runNow.current
+    if (!now || runId === undefined) return
+    const was = runShown?.run === runId ? runShown.contentId : null
+    runShown = { run: runId, contentId: cue.contentId }
+    const queue = now.queue
+    if (was === null || was === cue.contentId) return
     const from = queue.findIndex((i) => i.contentId === was)
     const to = queue.findIndex((i) => i.contentId === cue.contentId)
     if (from === -1 || to === -1) return
@@ -5027,7 +5033,7 @@ export function CuesSection({
     )
     for (const el of body ?? [])
       el.animate?.(frames, { duration: fastDurationMs(), easing: standardEasing() })
-  }, [cue.contentId, runNow, queryClient])
+  }, [cue.contentId, runId, runNow, queryClient])
   const editable =
     !isError &&
     shown !== undefined &&
