@@ -343,4 +343,29 @@ describe('GridFitControl', () => {
     matches.mockRestore()
     expect(onPoint).not.toHaveBeenCalled()
   })
+
+  // A focused button that turns disabled hears no blur in Chromium: a Cuadrar pressed from the
+  // keyboard that turns busy kept its focus told for good, and the grid it replaced with it.
+  // Back on, it reads again where the pointer and the focus are.
+  it('says the pointing is over while busy or off, and reads it again once it takes a press', () => {
+    const onPoint = vi.fn<(by: 'hover' | 'focus', on: boolean) => void>()
+    const view = render(pointed({}, onPoint))
+    const button = screen.getByTestId('fit')
+    fireEvent.pointerEnter(button)
+    button.focus()
+    onPoint.mockClear()
+    view.rerender(pointed({ busy: true }, onPoint))
+    expect(onPoint.mock.calls).toEqual([
+      ['hover', false],
+      ['focus', false],
+    ])
+    onPoint.mockClear()
+    const matches = under([':hover'])
+    view.rerender(pointed({}, onPoint))
+    matches.mockRestore()
+    expect(onPoint.mock.calls).toEqual([['hover', true]])
+    onPoint.mockClear()
+    view.rerender(pointed({ disabled: true }, onPoint))
+    expect(onPoint.mock.calls).toEqual([['hover', false]])
+  })
 })

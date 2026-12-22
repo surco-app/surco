@@ -194,9 +194,12 @@ export function GridFitControl({
   }
   // A button that comes in under a still pointer, as the editor mounts anew on Cuadrar's own
   // save, hears no pointerenter, and one taken away hears no pointerleave nor blur: it reads
-  // where the pointer and the focus are, and says it is over as it goes.
+  // where the pointer and the focus are, and says it is over as it goes. Chromium sends no blur
+  // to a focused button that turns disabled, so busy or off it says the same, and reads again
+  // once it takes a press.
+  const off = disabled || busy
   useEffect(() => {
-    const button = buttonRef.current
+    const button = off ? null : buttonRef.current
     for (const [by, state] of [
       ['hover', ':hover'],
       ['focus', ':focus-visible'],
@@ -212,7 +215,7 @@ export function GridFitControl({
         onPoint?.(by, false)
       }
     }
-  }, [onPoint])
+  }, [onPoint, off])
   return (
     <span data-testid={`${testid}-control`} className="flex shrink-0 items-center">
       {/* On the pair and not in the button: a disabled button takes no pointer. */}
@@ -225,7 +228,7 @@ export function GridFitControl({
         aria-busy={busy || undefined}
         aria-label={tr('editor.cues.grid.fit')}
         aria-describedby={described}
-        disabled={disabled || busy}
+        disabled={off}
         onClick={onPress}
         onPointerEnter={() => {
           setPeek(shownNow)
