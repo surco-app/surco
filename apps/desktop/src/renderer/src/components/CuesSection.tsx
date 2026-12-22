@@ -220,7 +220,7 @@ import {
 import { markHandGrids } from '../lib/handGrid'
 import { ownsKeystroke } from '../lib/keymap'
 import { ignoreDisabledClick, menuItems, menuStep } from '../lib/menuStep'
-import { prefersReducedMotion, standardEasing } from '../lib/motion'
+import { fastDurationMs, prefersReducedMotion, standardEasing } from '../lib/motion'
 import { formatFixed } from '../lib/numberFormat'
 import { handOverSavedCues, type SavedCues } from '../lib/phraseCountBatch'
 import { isMacOS } from '../lib/platform'
@@ -5025,7 +5025,8 @@ export function CuesSection({
     const body = sectionRef.current?.querySelectorAll(
       '[data-maximized="true"] > :not([data-run-keep])',
     )
-    for (const el of body ?? []) el.animate?.(frames, { duration: 160, easing: standardEasing() })
+    for (const el of body ?? [])
+      el.animate?.(frames, { duration: fastDurationMs(), easing: standardEasing() })
   }, [cue.contentId, runNow, queryClient])
   const editable =
     !isError &&

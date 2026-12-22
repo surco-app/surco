@@ -1137,7 +1137,7 @@ describe('the screen of a quick review', () => {
       show('102')
       await waitFor(() => expect(animate).toHaveBeenCalled())
       expect(animate.mock.calls[0][0][0]).toMatchObject({ transform: 'translateX(16px)' })
-      expect(animate.mock.calls[0][1]).toMatchObject({ duration: 160 })
+      expect(animate.mock.calls[0][1]).toMatchObject({ duration: 120 })
       animate.mockClear()
       vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduce') }))
       act(() => dispatchRun({ type: 'step', dir: -1 }))
