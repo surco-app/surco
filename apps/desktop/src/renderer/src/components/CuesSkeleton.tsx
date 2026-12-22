@@ -131,7 +131,11 @@ function Maximized({
           className="shrink-0"
         />
       </div>
-      <div className="relative flex min-h-0 flex-1 flex-col" style={{ maxHeight: '360px' }}>
+      <div
+        data-run-keep={run?.end ? true : undefined}
+        className="relative flex min-h-0 flex-1 flex-col"
+        style={{ maxHeight: '360px' }}
+      >
         {run?.end ?? (
           <div className="relative flex-1" style={{ minHeight: '160px' }}>
             <WaveformSkeleton testid="cues-skeleton-detail" />
@@ -194,6 +198,9 @@ export function CuesSkeleton({
     <div
       data-testid="cues-skeleton"
       data-maximized={maximized ? 'true' : 'false'}
+      // The summary looks the same reached before the last track is read: the blocks around it
+      // keep their room out of sight, as the editor's do.
+      data-run-end={maximized && run?.end ? 'true' : undefined}
       className={maximized ? 'flex min-h-0 flex-1 flex-col gap-3' : undefined}
     >
       {maximized ? (

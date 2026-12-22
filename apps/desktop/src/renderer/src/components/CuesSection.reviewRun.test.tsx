@@ -1332,6 +1332,15 @@ describe('the screen of a quick review', () => {
     expect(screen.getByTestId('review-run-header')).toBeInTheDocument()
     expect(screen.getByTestId('review-run-accept')).not.toHaveAttribute('aria-busy')
     expect(screen.getByTestId('review-run-accept')).toBeDisabled()
+    // The summary reached before the track was read showed the skeleton's grey blocks around
+    // it; it looks the same however it is reached, the blocks out of sight in their room.
+    const skeleton = screen.getByTestId('cues-skeleton')
+    expect(skeleton).toHaveAttribute('data-run-end', 'true')
+    const childOf = (testid: string) =>
+      [...skeleton.children].find((c) => c.contains(screen.getByTestId(testid))) as HTMLElement
+    for (const kept of ['review-run-header', 'review-run-end', 'review-run-bar'])
+      expect(childOf(kept)).toHaveAttribute('data-run-keep')
+    expect(childOf('cues-skeleton-strip')).not.toHaveAttribute('data-run-keep')
     answer()
     await waitFor(() => expect(screen.getByTestId('cues-editor')).toBeInTheDocument())
     expect(screen.getByTestId('review-run-end')).toBeInTheDocument()
