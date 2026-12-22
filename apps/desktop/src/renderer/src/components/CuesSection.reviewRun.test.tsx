@@ -1321,6 +1321,17 @@ describe('the screen of a quick review', () => {
     },
   )
 
+  // The dot no longer says its words, and the icon beside it tells its own on hover: a DJ who
+  // points at the amber dot must learn what it means the same way.
+  it('tells what the dot of unsaved work means on hover, as Discard beside it does', async () => {
+    arrive(item('101', { kind: 'split' }, PROPOSAL), { keptDraft: true })
+    await maximize()
+    const mark = await screen.findByTestId('cues-unsaved')
+    fireEvent.pointerEnter(mark)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(/^Sin guardar$/)
+    expect(mark).toHaveClass('h-1.5', 'w-1.5')
+  })
+
   it('keeps the words of unsaved work and Discard in the full editor outside a run', async () => {
     arrive(item('101', { kind: 'split' }, PROPOSAL), { keptDraft: true })
     await maximize()

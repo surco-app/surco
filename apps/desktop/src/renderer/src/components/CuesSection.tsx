@@ -489,6 +489,7 @@ function HeaderSaveMark({
           className="h-1.5 w-1.5 rounded-full bg-[var(--color-warn)]"
         >
           <span className="sr-only">{tr('editor.cues.unsaved')}</span>
+          <Tooltip label={tr('editor.cues.unsaved')} align="end" scope="dot" />
         </span>
       ) : (
         saved && (
