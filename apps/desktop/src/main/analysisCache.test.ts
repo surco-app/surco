@@ -73,7 +73,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 })
 
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { readdir, stat, utimes, writeFile } from 'node:fs/promises'
+import { readdir, readFile, stat, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { app } from 'electron'
@@ -86,6 +86,7 @@ import {
   dropAnalysis,
   peekAnalysis,
   peekVerdict,
+  pendingAnalysisWrites,
   pruneAnalysisCache,
   storeAnalysis,
 } from './analysisCache'
@@ -775,12 +776,73 @@ describe('an entry written while it is read', () => {
 
       expect(first).toBe('back')
       await until(() => renameFlight.calls === 2)
-      expect(await peekAnalysis('ns', file)).toBeNull()
+      expect(await temps()).toHaveLength(1)
       await vi.advanceTimersByTimeAsync(100)
       await until(async () => (await peekAnalysis('ns', file)) !== null)
       expect(await peekAnalysis('ns', file)).toEqual({ round: 1 })
       expect(renameFlight.calls).toBe(3)
       expect(await temps()).toEqual([])
+    })
+
+    // A second ask in that window read the grid kept before and heard the track again.
+    it('serves the value still landing to a read in the meantime, without measuring', async () => {
+      const file = await makeFile()
+      await storeAnalysis('ns', file, { round: 1 })
+      renameFlight.calls = 0
+      let refusals = 2
+      renameFlight.refuse = () => (refusals-- > 0 ? 'EPERM' : null)
+      await storeAnalysis('ns', file, { round: 2 })
+      const compute = vi.fn().mockResolvedValue({ round: 3 })
+
+      expect(await cachedAnalysis('ns', file, compute)).toEqual({ round: 2 })
+      expect(await peekAnalysis('ns', file)).toEqual({ round: 2 })
+      expect(compute).not.toHaveBeenCalled()
+      expect(pendingAnalysisWrites()).toBe(1)
+
+      await until(() => renameFlight.calls === 2)
+      await vi.advanceTimersByTimeAsync(100)
+      await until(() => pendingAnalysisWrites() === 0)
+      expect(pendingAnalysisWrites()).toBe(0)
+      const [entry] = (await readdir(cacheDir())).filter((name) => name.endsWith('.json'))
+      expect(JSON.parse(await readFile(join(cacheDir(), entry), 'utf-8'))).toEqual({ round: 2 })
+      expect(await peekAnalysis('ns', file)).toEqual({ round: 2 })
+    })
+
+    it('goes back to the entry on disk once the held value gives up', async () => {
+      const file = await makeFile()
+      await storeAnalysis('ns', file, { round: 1 })
+      renameFlight.refuse = () => 'EPERM'
+      await storeAnalysis('ns', file, { round: 2 })
+      expect(await peekAnalysis('ns', file)).toEqual({ round: 2 })
+
+      for (let i = 0; i < 6; i++) {
+        await until(() => vi.getTimerCount() > 0 || pendingAnalysisWrites() === 0)
+        await vi.advanceTimersByTimeAsync(2000)
+      }
+      await until(() => pendingAnalysisWrites() === 0)
+
+      expect(pendingAnalysisWrites()).toBe(0)
+      expect(await peekAnalysis('ns', file)).toEqual({ round: 1 })
+    })
+
+    // Auto on the Grid section forgets the entry to hear the track again.
+    it('forgets a value still landing when the entry is dropped', async () => {
+      const file = await makeFile()
+      await storeAnalysis('ns', file, { round: 1 })
+      renameFlight.calls = 0
+      let refusals = 2
+      renameFlight.refuse = () => (refusals-- > 0 ? 'EPERM' : null)
+      await storeAnalysis('ns', file, { round: 2 })
+      await until(() => renameFlight.calls === 2)
+
+      await dropAnalysis('ns', file)
+      await vi.advanceTimersByTimeAsync(100)
+      await until(async () => (await temps()).length === 0)
+      const compute = vi.fn().mockResolvedValue({ round: 3 })
+
+      expect(await cachedAnalysis('ns', file, compute)).toEqual({ round: 3 })
+      expect(compute).toHaveBeenCalledTimes(1)
+      expect(pendingAnalysisWrites()).toBe(0)
     })
 
     it('never puts back an older value that lands after a newer one', async () => {
