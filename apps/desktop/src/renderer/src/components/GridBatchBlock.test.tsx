@@ -443,6 +443,37 @@ describe('Grid over several selected tracks', () => {
     expect(screen.getByTestId('grid-batch-adjust')).toBeEnabled()
   })
 
+  // The list's reading said the grid was off the beats; the batch, hearing it again, judged it
+  // on them and neither saved it nor set it aside. «Cuadrar 1 pista» stayed offered, and each
+  // press judged it the same and did nothing.
+  // The batch's word holds only for the grid it heard: a grid changed since is asked about anew.
+  it('offers no adjustment again for a track the batch judged on the beats', async () => {
+    fingerprints.set('201', 'g0')
+    const { rerenderBlock } = setup()
+    fireEvent.click(screen.getByTestId('grid-batch-adjust'))
+    await waitFor(() => expect(adjustGrids).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.queryByTestId('grid-batch-progress')).toBeNull())
+    expect(screen.queryByTestId('grid-batch-adjust')).toBeNull()
+    expect(screen.queryByTestId('grid-batch-show')).toBeNull()
+    expect(screen.getByTestId('grid-batch-on')).toHaveTextContent('Con los golpes3')
+    fingerprints.set('201', 'g1')
+    rerenderBlock()
+    expect(screen.getByTestId('grid-batch-adjust')).toHaveTextContent('Cuadrar 1 pista')
+    expect(screen.getByTestId('grid-batch-show')).toHaveTextContent('Fuera de los golpes1')
+  })
+
+  it('counts a track the batch could not measure as one with no kicks to measure', async () => {
+    const { rerenderBlock } = setup()
+    adjustGrids.mockImplementationOnce(async () => {
+      keepGridAdjust('201', { kind: 'unmeasured' })
+    })
+    fireEvent.click(screen.getByTestId('grid-batch-adjust'))
+    await waitFor(() => expect(screen.queryByTestId('grid-batch-progress')).toBeNull())
+    rerenderBlock()
+    expect(screen.queryByTestId('grid-batch-adjust')).toBeNull()
+    expect(screen.getByTestId('grid-batch-unmeasurable')).toHaveTextContent('1')
+  })
+
   // Adjusted below and saved with the button of the section above, the two read as unrelated.
   it('saves what it adjusted once the last track is done, and says so when the save fails', async () => {
     setup()
@@ -517,6 +548,8 @@ describe('Grid over several selected tracks', () => {
     remountBlock()
     expect(screen.getByTestId('grid-batch-not-listed')).toBeInTheDocument()
     saveAdjustedGrids.mockImplementation(async () => ({ saved: true, notListed: 0 }))
+    fingerprints.set('201', 'g1')
+    remountBlock()
     fireEvent.click(screen.getByTestId('grid-batch-adjust'))
     await waitFor(() => expect(screen.queryByTestId('grid-batch-not-listed')).toBeNull())
     await waitFor(() => expect(screen.queryByTestId('grid-batch-progress')).toBeNull())
@@ -1217,10 +1250,10 @@ describe('Grid over several tracks selected in To review', () => {
       expect(adjustGrids.mock.calls[0][1].map((t) => t.contentId)).toEqual(['202'])
       checks['204'] = LATE
       rerenderBlock()
-      expect(screen.getByTestId('grid-batch-adjust')).toHaveTextContent('Cuadrar 2 pistas')
+      expect(screen.getByTestId('grid-batch-adjust')).toHaveTextContent('Cuadrar 1 pista')
       fireEvent.click(screen.getByTestId('grid-batch-adjust'))
       await waitFor(() => expect(adjustGrids).toHaveBeenCalledTimes(2))
-      expect(adjustGrids.mock.calls[1][1].map((t) => t.contentId)).toEqual(['202', '204'])
+      expect(adjustGrids.mock.calls[1][1].map((t) => t.contentId)).toEqual(['204'])
     })
 
     it('walks exactly the tracks the button counts, whatever mix the selection holds', async () => {

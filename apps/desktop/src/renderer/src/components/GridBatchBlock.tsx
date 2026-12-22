@@ -13,6 +13,7 @@ import { cueProgramOf } from '../lib/cuePrograms'
 import { usePendingGridAdjusts } from '../lib/cueSession'
 import { gridAsideReason } from '../lib/gridAsideReason'
 import {
+  batchLeftAs,
   runGridAction,
   runGridBatch,
   useGridBatchBusy,
@@ -155,8 +156,11 @@ export function GridBatchBlock({
     // the beats and still be off the cues. The run sets it aside, so To review lists it with its
     // Revisada; left 'on', nothing would ever tell the DJ why Surco does not touch it.
     if (surcoLeavesAlone(queryClient, contentId)) return 'off'
-    if (check === null) return 'unmeasured'
     const fingerprint = gridFingerprintOf(contentId)
+    // Heard again by the batch, which left it as it was: its word over the list's quick reading.
+    const left = batchLeftAs(contentId, fingerprint)
+    if (left) return left === 'fine' ? 'on' : 'unmeasured'
+    if (check === null) return 'unmeasured'
     // A grid the DJ reviewed and took as it is asks for nothing, however it measures, while its
     // analysis is of this audio: a file replaced in place keeps the fingerprint.
     if (

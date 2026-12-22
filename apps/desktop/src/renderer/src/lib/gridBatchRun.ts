@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { useSyncExternalStore } from 'react'
+import { gridFingerprintOf } from '../hooks/useGridChecks'
 import { gridReviewsQuery } from '../hooks/useGridReviews'
 import type { AutoMarkTarget } from './cueAutoMark'
 import {
@@ -8,7 +9,7 @@ import {
   keepGridAsides,
   saveAdjustedGrids,
 } from './cueGridBatch'
-import { onCueSessionReset } from './cueSession'
+import { gridAdjusts, onCueSessionReset } from './cueSession'
 import type { TwinSettings } from './cueTwins'
 
 export interface GridBatchRun {
@@ -41,6 +42,10 @@ let acting: Promise<void> | null = null
 let saveFailed = false
 let notListed = 0
 let notBack = 0
+// What the batch heard of the tracks it left as they were, on the grid it heard them on. The
+// list's quicker reading can still see that grid off the beats: counted by it, the block went on
+// offering Cuadrar for those tracks, and every press heard them the same and did nothing.
+let leftAs: ReadonlyMap<string, { kind: 'fine' | 'unmeasured'; on: string | undefined }> = new Map()
 const listeners = new Set<() => void>()
 
 function notify(): void {
@@ -59,6 +64,7 @@ function subscribe(listener: () => void): () => void {
 
 // What the last run said is about tracks of the collection that was open.
 onCueSessionReset(() => {
+  leftAs = new Map()
   saveFailed = false
   notListed = 0
   notBack = 0
@@ -75,6 +81,26 @@ export function useGridNotListed(): number {
 
 export function useGridNotBack(): number {
   return useSyncExternalStore(subscribe, () => notBack)
+}
+
+// What the last batch over the track said of it, while the grid is still the one it heard.
+export function batchLeftAs(
+  contentId: string,
+  on: string | undefined,
+): 'fine' | 'unmeasured' | null {
+  const left = leftAs.get(contentId)
+  return left && left.on === on ? left.kind : null
+}
+
+function keepLeftAs(targets: AutoMarkTarget[]): void {
+  const next = new Map(leftAs)
+  for (const { contentId } of targets) {
+    const adjust = gridAdjusts().get(contentId)
+    if (adjust?.kind === 'fine' || adjust?.kind === 'unmeasured')
+      next.set(contentId, { kind: adjust.kind, on: gridFingerprintOf(contentId) })
+    else next.delete(contentId)
+  }
+  leftAs = next
 }
 
 export function useGridBatchRun(): GridBatchRun | null {
@@ -110,6 +136,7 @@ export function runGridBatch(
       await adjustGrids(client, targets, settings, (index, target) =>
         tell({ index, total, label: target.label, ids }),
       )
+      keepLeftAs(targets)
       const at = Date.now()
       await keepGridAsides(targets, settings, at)
       const done = await saveAdjustedGrids(client, targets, settings, 'untouched', at)
