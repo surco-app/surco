@@ -30,6 +30,11 @@ const TAIL_BEATS = 2
 // decimals stores every fit as something new, so this never matches there.
 const storedMs = (ms: number): number => Math.round(ms)
 
+// What a grid read back may differ by from the beats written and still be them: the half
+// millisecond rekordbox's rounding allows. Traktor keeps the tempo to six decimals and the
+// first downbeat to the microsecond, Engine each beat in samples.
+export const READ_BACK_MS = 0.5
+
 export const storesTheSame = (stored: number[], beats: number[]): boolean => {
   if (Math.abs(stored.length - beats.length) > TAIL_BEATS) return false
   const shared = Math.min(stored.length, beats.length)

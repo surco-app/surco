@@ -2301,7 +2301,7 @@ describe('Auto splitting a grid of one tempo', () => {
 // queue answers at once, the track's own read lands a moment later. Asking whether a save was
 // taken waits for the write, as main's settle does. Whatever reads the track again has the
 // app's grid checks read its queue again too.
-function savingLikeTheApp() {
+function savingLikeTheApp(fit: GridFit = LATE) {
   let waiting: QueuedCues | null = null
   let writes = 0
   let trackRead: Promise<void> | null = null
@@ -2330,7 +2330,7 @@ function savingLikeTheApp() {
     writing = write()
     return { skipped: [] }
   })
-  const view = setup(LATE, () => (writes % 2 === 1 ? FITTED : READ), save)
+  const view = setup(fit, () => (writes % 2 === 1 ? FITTED : READ), save)
   const reads = window.api.cues.trackCues
   window.api.cues.trackCues = vi.fn<Api['cues']['trackCues']>(async (id) => {
     await trackRead
@@ -2397,32 +2397,40 @@ describe('Cuadrar saving its fit as the app saves it', () => {
   }
 
   // The save mounts the editor anew twice a moment into the slide: once on the save waiting in
-  // the queue, once on the grid read back. Each new wave goes on with the slide where it is.
-  it('goes on with the slide of the new lines through each editor its save mounts anew', async () => {
-    const { save, written } = savingLikeTheApp()
-    await ready()
-    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
-    const pressedAt = Date.now()
-    const live = liveLayers()
-    fireEvent.click(fitButton())
-    await waitFor(() => expect(written()).toBe(1))
-    await new Promise((r) => setTimeout(r, 60))
-    live.stop()
-    const elapsed = Date.now() - pressedAt
-    expect(save).toHaveBeenCalledTimes(1)
-    expect(elapsed).toBeLessThan(200)
-    const anew = live.layers.slice(1)
-    expect(anew.length).toBeGreaterThanOrEqual(2)
-    for (const layer of anew) {
-      expect(layer.laid).toBe('slide')
-      const goneMs = Number(/ -(\d+)ms,/.exec(layer.transition)?.[1])
-      expect(goneMs).toBeGreaterThan(0)
-      expect(goneMs).toBeLessThanOrEqual(elapsed)
-    }
-    expect(screen.getByTestId('cue-detail-grid-live')).toHaveAttribute('data-laid', 'slide')
-    fireEvent.transitionEnd(screen.getByTestId('cue-detail-grid-live'))
-    expect(screen.getByTestId('cue-detail-grid-live').getAttribute('style') ?? '').toBe('')
-  })
+  // the queue, once on the grid read back. Each new wave goes on with the slide where it is. A
+  // fit off the whole millisecond comes back from rekordbox rounded to it, and the wave the read
+  // back mounted put the lines in place at once, a fraction of a pixel short of the end.
+  it.each([
+    ['on the whole millisecond', LATE],
+    ['read back rounded to the millisecond', { bpm: 120, firstMs: 46.4 }],
+  ])(
+    'goes on with the slide of the new lines through each editor its save mounts anew, a fit %s',
+    async (_, fit) => {
+      const { save, written } = savingLikeTheApp(fit)
+      await ready()
+      await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+      const pressedAt = Date.now()
+      const live = liveLayers()
+      fireEvent.click(fitButton())
+      await waitFor(() => expect(written()).toBe(1))
+      await new Promise((r) => setTimeout(r, 60))
+      live.stop()
+      const elapsed = Date.now() - pressedAt
+      expect(save).toHaveBeenCalledTimes(1)
+      expect(elapsed).toBeLessThan(200)
+      const anew = live.layers.slice(1)
+      expect(anew.length).toBeGreaterThanOrEqual(2)
+      for (const layer of anew) {
+        expect(layer.laid).toBe('slide')
+        const goneMs = Number(/ -(\d+)ms,/.exec(layer.transition)?.[1])
+        expect(goneMs).toBeGreaterThan(0)
+        expect(goneMs).toBeLessThanOrEqual(elapsed)
+      }
+      expect(screen.getByTestId('cue-detail-grid-live')).toHaveAttribute('data-laid', 'slide')
+      fireEvent.transitionEnd(screen.getByTestId('cue-detail-grid-live'))
+      expect(screen.getByTestId('cue-detail-grid-live').getAttribute('style') ?? '').toBe('')
+    },
+  )
 
   // The editor mounted anew on the save opens on the grid read back, which tells Cuadrar's by
   // value: the DJ's move by hand away and back onto it is still his own grid there.

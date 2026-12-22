@@ -199,6 +199,7 @@ import {
   type GridAdjustResult,
   judgeAuto,
   leftForTempo,
+  READ_BACK_MS,
   splitsOneTempo,
   storesTheSame,
   worstMsOf,
@@ -856,11 +857,8 @@ export function AtHead<T>({
   return <>{children(at)}</>
 }
 
-// What a grid read back may differ by from the beats written and still be them: the half
-// millisecond rekordbox's rounding allows. Traktor keeps the tempo to six decimals and the
-// first downbeat to the microsecond, Engine each beat in samples. The written beats before
-// the first held one are the fit's first line before 0:00, which neither keeps.
-const READ_BACK_MS = 0.5
+// The written beats before the first held one are the fit's first line before 0:00, which
+// neither Traktor nor Engine keeps.
 const READ_BACK_TAIL_BEATS = 2
 function holdsTheBeats(held: number[], beats: number[]): boolean {
   if (held.length === 0) return false

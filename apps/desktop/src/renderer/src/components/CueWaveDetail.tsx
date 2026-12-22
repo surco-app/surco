@@ -39,6 +39,7 @@ import {
 } from '../lib/cuePlayhead'
 import { barLines } from '../lib/cueWave'
 import { formatTime, signedMs } from '../lib/duration'
+import { READ_BACK_MS } from '../lib/gridAdjust'
 import type { GridBeforeShown } from '../lib/gridBeforeShown'
 import { lineWithin, magnetDelta } from '../lib/gridDrag'
 import { GRID_FADE_FROM, gridLaidMotion, translateXOf } from '../lib/gridLaid'
@@ -79,6 +80,22 @@ const gridLaidTransition = (goneMs: number): string => {
 }
 const sameLines = (a: { ms: number }[], b: { ms: number }[]): boolean =>
   a.length === b.length && a.every((line, i) => line.ms === b[i].ms)
+// The grid the press's save reads back is the fit as the program keeps it, rekordbox to the
+// millisecond: the lines on screen within that of the ones the slide moves are still them.
+const nearAny = (ms: number, lines: number[]): boolean =>
+  lines.length > 0 && Math.abs(lines[nearestBeat(lines, ms)] - ms) <= READ_BACK_MS
+function readBackLines(
+  laid: { ms: number }[],
+  drawn: { ms: number }[],
+  fromMs: number,
+  span: number,
+): boolean {
+  const [a, b] = [laid.map((l) => l.ms), drawn.map((l) => l.ms)]
+  const seen = (ms: number) => ms >= fromMs && ms <= fromMs + span
+  return (
+    a.filter(seen).every((ms) => nearAny(ms, b)) && b.filter(seen).every((ms) => nearAny(ms, a))
+  )
+}
 function liveOf(el: HTMLElement): { px: number; opacity: number } {
   const style = getComputedStyle(el)
   return { px: translateXOf(style.transform), opacity: Number.parseFloat(style.opacity) || 1 }
@@ -929,7 +946,7 @@ export function CueWaveDetail({
     const el = liveGridRef.current
     const run = gridBeforeShown?.laid()
     if (!el || !run || !(span > 0) || !(stageWidth > 0) || el.dataset.laid) return
-    if (!sameLines(run.lines, drawn)) return
+    if (!readBackLines(run.lines, drawn, shownFromMs(), span)) return
     start(el, (run.fromMs * stageWidth) / span, run.opacity, Date.now() - run.at)
   }, [gridBeforeShown, stageWidth])
   const syncLatest = useRef(sync)
