@@ -1,7 +1,12 @@
 import { homedir } from 'node:os'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const counter = vi.hoisted(() => ({ now: 0, max: 0, order: [] as string[], hung: [] as (() => void)[] }))
+const counter = vi.hoisted(() => ({
+  now: 0,
+  max: 0,
+  order: [] as string[],
+  hung: [] as (() => void)[],
+}))
 
 vi.mock('electron', () => {
   const { mkdtempSync } = require('node:fs')
@@ -67,7 +72,7 @@ describe('stats of the tracks on disk', () => {
     expect(counter.max).toBeLessThanOrEqual(3)
   })
 
-  it('keeps the launch sweep of the smart lists\' tags to three as well, since its four stats at a time took every libuv thread for the whole library', async () => {
+  it("keeps the launch sweep of the smart lists' tags to three as well, since its four stats at a time took every libuv thread for the whole library", async () => {
     const stamps = await Promise.all(paths.map(fileStamp))
     expect(stamps).toEqual(paths.map(() => '1:1'))
     expect(counter.max).toBeLessThanOrEqual(3)
@@ -91,7 +96,7 @@ describe('stats of the tracks on disk', () => {
     expect(answer).toBe('answered')
   })
 
-  it('takes the player\'s look at the selected track through the queue too, ahead of a playlist, since a fourth stat on a NAS that does not answer held every thread for a minute', async () => {
+  it("takes the player's look at the selected track through the queue too, ahead of a playlist, since a fourth stat on a NAS that does not answer held every thread for a minute", async () => {
     const opening = expandPaths(paths)
     const mine = '/Volumes/NAS/selected.wav'
     await resolvePlayable(mine).catch(() => {})
