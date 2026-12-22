@@ -4852,8 +4852,11 @@ export function CuesSection({
     const path = reviewRunNow()?.queue.find((i) => i.contentId === nextUp)?.path
     const stop = prefetchWhenIdle(queryClient, nextUp)
     return () => {
-      stop()
       const now = reviewRunNow()
+      // An Accept mounts the editor anew, heard again a moment later: the track still next is
+      // the one the DJ is about to land on.
+      if (now?.queue[now.at + 1]?.contentId === nextUp) return
+      stop()
       if (path && now?.queue[now.at]?.contentId !== nextUp) dropHearings(queryClient, nextUp, path)
     }
   }, [nextUp, queryClient])

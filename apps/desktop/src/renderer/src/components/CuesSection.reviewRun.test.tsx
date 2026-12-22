@@ -1148,6 +1148,34 @@ describe('the screen of a quick review', () => {
     expect(stop).not.toHaveBeenCalledWith('/m/102.wav')
   })
 
+  // Accept mounts the editor anew, which is no longer heard for a moment: the read ahead of the
+  // next track was dropped right when the DJ was about to land on it.
+  it('keeps reading ahead the next track through an Accept', async () => {
+    arrive(item('101', { kind: 'split' }, PROPOSAL), { more: [item('102', { kind: 'split' })] })
+    const stop = vi.fn<Api['cues']['stopHearing']>(async () => {})
+    window.api.cues.stopHearing = stop
+    const cues = vi.mocked(window.api.cues.trackCues)
+    const real = cues.getMockImplementation()
+    let answer: () => void = () => {}
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    cues.mockImplementation(async (id) => {
+      if (id === '102') await answered
+      return real ? real(id) : null
+    })
+    await maximize()
+    await enabled('review-run-accept')
+    await waitFor(() => expect(cues).toHaveBeenCalledWith('102'))
+    key('a')
+    await waitFor(() => expect(reviewRunNow()?.decided['101']).toBe('accepted'))
+    answer()
+    await waitFor(() =>
+      expect(window.api.cues.gridAudit).toHaveBeenCalledWith('102', BEATS, 'high'),
+    )
+    expect(stop).not.toHaveBeenCalledWith('/m/102.wav')
+  })
+
   it('leaves and moves on while a hearing of the track never ends', async () => {
     arrive(item('101', { kind: 'split' }), { more: [item('102', { kind: 'cueJump', ms: 48 })] })
     vi.mocked(window.api.cues.gridAudit).mockImplementation(() => new Promise(() => {}))
