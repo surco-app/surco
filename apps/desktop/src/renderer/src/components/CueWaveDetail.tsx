@@ -42,7 +42,7 @@ import { formatTime, signedMs } from '../lib/duration'
 import type { GridBeforeShown } from '../lib/gridBeforeShown'
 import { lineWithin, magnetDelta } from '../lib/gridDrag'
 import { GRID_FADE_FROM, gridLaidMotion, translateXOf } from '../lib/gridLaid'
-import { prefersReducedMotion } from '../lib/motion'
+import { prefersReducedMotion, stateDurationMs } from '../lib/motion'
 import { CueGridLoupe, LOUPE_HALF_SPAN_MS, LOUPE_WIDTH_PX } from './CueGridLoupe'
 import type { WaveCue } from './CueWave'
 import { GhostCall } from './GhostCall'
@@ -72,8 +72,13 @@ const GRID_BEFORE_OPACITY = 0.5
 const GRID_BEFORE_FADE =
   'transition-opacity duration-200 ease-standard data-[shown=true]:transition-none data-[shown=false]:opacity-0 motion-reduce:transition-none'
 // A transition and not keyframes: a grid laid again halfway goes on from where its lines are.
-const GRID_LAID_TRANSITION =
-  'transform var(--duration-state) var(--ease-standard), opacity var(--duration-state) var(--ease-standard)'
+// Started some ms ago, as on a wave mounted anew halfway, it starts that far into its course.
+const gridLaidTransition = (goneMs: number): string => {
+  const since = goneMs > 0 ? ` -${goneMs}ms` : ''
+  return `transform var(--duration-state) var(--ease-standard)${since}, opacity var(--duration-state) var(--ease-standard)${since}`
+}
+const sameLines = (a: { ms: number }[], b: { ms: number }[]): boolean =>
+  a.length === b.length && a.every((line, i) => line.ms === b[i].ms)
 function liveOf(el: HTMLElement): { px: number; opacity: number } {
   const style = getComputedStyle(el)
   return { px: translateXOf(style.transform), opacity: Number.parseFloat(style.opacity) || 1 }
@@ -847,16 +852,37 @@ export function CueWaveDetail({
   // again for it and the layer that slides with the playhead is left alone.
   const liveGridRef = useRef<HTMLDivElement>(null)
   const carried = useRef<{ drawn: typeof drawn; px: number; opacity: number } | null>(null)
+  const start = (el: HTMLElement, px: number, opacity: number, goneMs: number) => {
+    el.dataset.laid = px !== 0 ? 'slide' : 'fade'
+    if (px !== 0) {
+      el.style.transform = `translateX(${px}px)`
+      el.style.willChange = 'transform'
+    }
+    if (opacity < 1) el.style.opacity = String(opacity)
+    el.getBoundingClientRect()
+    el.style.transition = gridLaidTransition(goneMs)
+    el.style.transform = ''
+    el.style.opacity = ''
+  }
+  const stop = (el: HTMLElement) => {
+    settle(el)
+    gridBeforeShown?.keepLaid(null)
+  }
   // Another grid or another zoom puts the lines where they belong at once: a slide meant for the
   // last one would carry them past it. Where it is a fit laid again, its slide goes on from
-  // where the lines were, read here before they are put back.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: another zoom or a resize is a redraw that lays no fit, as another grid is.
+  // where the lines were, read here before they are put back. The very lines drawn again, by a
+  // save read back or a button gone busy, are no other grid, and the slide runs on.
+  const drawnBy = useRef({ drawn, span, stageWidth })
   useLayoutEffect(() => {
+    const was = drawnBy.current
+    drawnBy.current = { drawn, span, stageWidth }
     const el = liveGridRef.current
     if (!el?.dataset.laid) return
+    if (was.span === span && was.stageWidth === stageWidth && sameLines(was.drawn, drawn)) return
     carried.current = { drawn, ...liveOf(el) }
     settle(el)
-  }, [drawn, span, stageWidth])
+    gridBeforeShown?.keepLaid(null)
+  }, [drawn, span, stageWidth, gridBeforeShown])
   // The lines the last commit drew. An Accept under a quick review lays the very grid the
   // proposal already drew, and nothing on screen moves.
   const drewBefore = useRef(drawn)
@@ -867,11 +893,10 @@ export function CueWaveDetail({
   const lay = () => {
     const el = liveGridRef.current
     if (!el || !gridBefore || !(span > 0)) return
-    const was = drewBefore.current
-    if (was.length === drawn.length && was.every((b, i) => b.ms === drawn[i].ms)) return
+    if (sameLines(drewBefore.current, drawn)) return
     const live = carried.current?.drawn === drawn ? carried.current : liveOf(el)
     carried.current = null
-    settle(el)
+    stop(el)
     const from = shownFromMs()
     const motion = gridLaidMotion(
       drawn.filter((b) => b.ms >= from && b.ms <= from + span && (beatsShown || b.beat === 1)),
@@ -883,20 +908,30 @@ export function CueWaveDetail({
     const px = slides ? motion.slidePx + live.px : 0
     const opacity = slides || live.opacity < 1 ? live.opacity : GRID_FADE_FROM
     if (px === 0 && opacity === 1) return
-    el.dataset.laid = slides ? 'slide' : 'fade'
-    if (px !== 0) {
-      el.style.transform = `translateX(${px}px)`
-      el.style.willChange = 'transform'
-    }
-    if (opacity < 1) el.style.opacity = String(opacity)
-    el.getBoundingClientRect()
-    el.style.transition = GRID_LAID_TRANSITION
-    el.style.transform = ''
-    el.style.opacity = ''
+    start(el, px, opacity, 0)
+    const at = Date.now()
+    gridBeforeShown?.keepLaid({
+      lines: drawn,
+      fromMs: (px * span) / stageWidth,
+      opacity,
+      at,
+      endsAt: at + stateDurationMs(),
+    })
   }
   const layLatest = useRef(lay)
   layLatest.current = lay
   useLayoutEffect(() => gridBeforeShown?.onLaid(() => layLatest.current()), [gridBeforeShown])
+  // A wave mounted anew while a fit's motion runs, as Cuadrar's own save mounts the editor, goes
+  // on with it from where it is by now: started over it slid twice, put in place it jumped. Once
+  // it knows its width, which the first commit of a wave does not.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only the wave coming in takes up a motion under way; a redraw of this one is already in it, and one stopped forgot it.
+  useLayoutEffect(() => {
+    const el = liveGridRef.current
+    const run = gridBeforeShown?.laid()
+    if (!el || !run || !(span > 0) || !(stageWidth > 0) || el.dataset.laid) return
+    if (!sameLines(run.lines, drawn)) return
+    start(el, (run.fromMs * stageWidth) / span, run.opacity, Date.now() - run.at)
+  }, [gridBeforeShown, stageWidth])
   const syncLatest = useRef(sync)
   syncLatest.current = sync
   useLayoutEffect(() => syncLatest.current(false))
@@ -1242,7 +1277,7 @@ export function CueWaveDetail({
               ref={liveGridRef}
               data-testid="cue-detail-grid-live"
               onTransitionEnd={(e) => {
-                if (e.target === e.currentTarget) settle(e.currentTarget)
+                if (e.target === e.currentTarget) stop(e.currentTarget)
               }}
               className="absolute inset-0"
             >

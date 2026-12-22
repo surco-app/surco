@@ -2889,6 +2889,76 @@ describe('CueWaveDetail laying the grid Cuadrar fitted', () => {
     expect(live().getAttribute('style') ?? '').toBe('')
   })
 
+  // Cuadrar's own save mounts the editor anew a moment into the slide: the new wave goes on with
+  // it from where it is by the time gone, neither starting it over nor jumping to the end.
+  const mountedAnew = () => {
+    const starts: { transform: string; transition: string }[] = []
+    const rect = Element.prototype.getBoundingClientRect.call(document.body)
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      if (this instanceof HTMLElement && this.dataset.testid === 'cue-detail-grid-live')
+        starts.push({ transform: this.style.transform, transition: this.style.transition })
+      return rect
+    })
+    return starts
+  }
+  const slidOnce = (shown: ReturnType<typeof gridBeforeShown>) => {
+    vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
+    const view = render(<Laying grid={GRID} before={GRID} shown={shown} />)
+    view.rerender(<Laying grid={later(46)} before={GRID} shown={shown} />)
+    expect(live()).toHaveAttribute('data-laid', 'slide')
+    return view
+  }
+  it('goes on with the slide from where it is when the wave mounts anew halfway', () => {
+    const shown = gridBeforeShown()
+    slidOnce(shown).unmount()
+    vi.spyOn(Date, 'now').mockReturnValue(1_000_080)
+    const starts = mountedAnew()
+    render(<Laying grid={later(46).map((b) => ({ ...b }))} before={GRID} shown={shown} quiet />)
+    expect(starts).toHaveLength(1)
+    expect(movedPx(starts[0].transform)).toBeCloseTo(-46 * PX_PER_MS, 6)
+    expect(starts[0].transition).toBe('')
+    expect(live()).toHaveAttribute('data-laid', 'slide')
+    expect(live().style.transition).toBe(
+      'transform var(--duration-state) var(--ease-standard) -80ms, opacity var(--duration-state) var(--ease-standard) -80ms',
+    )
+    expect(live().style.transform).toBe('')
+    fireEvent.transitionEnd(live())
+    expect(live().getAttribute('style') ?? '').toBe('')
+    cleanup()
+    render(<Laying grid={later(46)} before={GRID} shown={shown} quiet />)
+    expect(live()).not.toHaveAttribute('data-laid')
+  })
+
+  it('mounts anew with the lines in place once the slide is over, or on another grid', () => {
+    for (const [at, grid] of [
+      [1_000_200, later(46)],
+      [1_000_080, later(80)],
+    ] as const) {
+      const shown = gridBeforeShown()
+      slidOnce(shown).unmount()
+      vi.spyOn(Date, 'now').mockReturnValue(at)
+      render(<Laying grid={grid} before={GRID} shown={shown} quiet />)
+      expect(live()).not.toHaveAttribute('data-laid')
+      expect(live().getAttribute('style') ?? '').toBe('')
+      cleanup()
+    }
+  })
+
+  // A save read back, a busy button or anything else that draws the wave again with the very
+  // lines on screen lays nothing and stops nothing.
+  it('lets the slide run on through a redraw of the very lines it moves', () => {
+    const shown = gridBeforeShown()
+    const view = slidOnce(shown)
+    const style = live().getAttribute('style')
+    view.rerender(
+      <Laying grid={later(46).map((b) => ({ ...b }))} before={GRID} shown={shown} quiet />,
+    )
+    expect(live()).toHaveAttribute('data-laid', 'slide')
+    expect(live().getAttribute('style')).toBe(style)
+  })
+
   // A hand move or a zoom halfway through a slide puts the lines where they belong at once: a
   // slide meant for another grid or another zoom would carry them past it.
   it('stops a slide where a hand edit or a zoom comes halfway', () => {

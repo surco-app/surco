@@ -107,4 +107,26 @@ describe('gridBeforeShown', () => {
     shown.flash()
     expect(laid).toHaveBeenCalledTimes(1)
   })
+
+  // Cuadrar's own save mounts the editor anew a moment into the slide: the motion is kept with
+  // the track, for the new wave to go on with it from where it is, and only while it runs.
+  it('keeps the motion a laid fit set going for as long as it runs, and forgets it after', () => {
+    const shown = gridBeforeShown()
+    expect(shown.laid()).toBeNull()
+    const run = {
+      lines: [{ ms: 0 }, { ms: 500 }],
+      fromMs: -46,
+      opacity: 1,
+      at: Date.now(),
+      endsAt: Date.now() + 200,
+    }
+    shown.keepLaid(run)
+    vi.advanceTimersByTime(199)
+    expect(shown.laid()).toBe(run)
+    vi.advanceTimersByTime(1)
+    expect(shown.laid()).toBeNull()
+    shown.keepLaid({ ...run, at: Date.now(), endsAt: Date.now() + 200 })
+    shown.keepLaid(null)
+    expect(shown.laid()).toBeNull()
+  })
 })

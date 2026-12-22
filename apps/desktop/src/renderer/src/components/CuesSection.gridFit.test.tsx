@@ -2336,6 +2336,47 @@ describe('Cuadrar saving its fit as the app saves it', () => {
     expect(save).toHaveBeenCalledTimes(1)
   })
 
+  // Each layer of the new lines put in the page, with the motion it took up as it came in.
+  const liveLayers = () => {
+    const layers: { el: HTMLElement; transition: string; laid?: string }[] = []
+    const look = () => {
+      for (const el of screen.queryAllByTestId('cue-detail-grid-live'))
+        if (!layers.some((l) => l.el === el))
+          layers.push({ el, transition: el.style.transition, laid: el.dataset.laid })
+    }
+    const watch = new MutationObserver(look)
+    watch.observe(document.body, { subtree: true, childList: true, attributes: true })
+    return { layers, stop: () => watch.disconnect() }
+  }
+
+  // The save mounts the editor anew twice a moment into the slide: once on the save waiting in
+  // the queue, once on the grid read back. Each new wave goes on with the slide where it is.
+  it('goes on with the slide of the new lines through each editor its save mounts anew', async () => {
+    const { save, written } = savingLikeTheApp()
+    await ready()
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    const pressedAt = Date.now()
+    const live = liveLayers()
+    fireEvent.click(fitButton())
+    await waitFor(() => expect(written()).toBe(1))
+    await new Promise((r) => setTimeout(r, 60))
+    live.stop()
+    const elapsed = Date.now() - pressedAt
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(elapsed).toBeLessThan(200)
+    const anew = live.layers.slice(1)
+    expect(anew.length).toBeGreaterThanOrEqual(2)
+    for (const layer of anew) {
+      expect(layer.laid).toBe('slide')
+      const goneMs = Number(/ -(\d+)ms,/.exec(layer.transition)?.[1])
+      expect(goneMs).toBeGreaterThan(0)
+      expect(goneMs).toBeLessThanOrEqual(elapsed)
+    }
+    expect(screen.getByTestId('cue-detail-grid-live')).toHaveAttribute('data-laid', 'slide')
+    fireEvent.transitionEnd(screen.getByTestId('cue-detail-grid-live'))
+    expect(screen.getByTestId('cue-detail-grid-live').getAttribute('style') ?? '').toBe('')
+  })
+
   // ⌘Z right after writes the grid it replaced back through the same queue: the fitted grid
   // came back between the two for a frame or two.
   it('goes back to the grid it replaced with ⌘Z after the save, never drawing the fitted one again', async () => {

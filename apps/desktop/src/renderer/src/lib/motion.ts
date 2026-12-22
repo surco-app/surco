@@ -15,6 +15,7 @@ export function scrollBehavior(): ScrollBehavior {
 
 const PANEL_FALLBACK_MS = 240
 const FAST_FALLBACK_MS = 120
+const STATE_FALLBACK_MS = 200
 export const PROGRESS_CREEP_MS = 12000
 const STANDARD_FALLBACK = 'cubic-bezier(0.2, 0, 0, 1)'
 
@@ -30,6 +31,11 @@ export function panelDurationMs(): number {
 export function fastDurationMs(): number {
   const token = rootToken('--duration-fast')
   return Number.parseFloat(token) * (token.endsWith('ms') ? 1 : 1000) || FAST_FALLBACK_MS
+}
+
+export function stateDurationMs(): number {
+  const token = rootToken('--duration-state')
+  return Number.parseFloat(token) * (token.endsWith('ms') ? 1 : 1000) || STATE_FALLBACK_MS
 }
 
 export function standardEasing(): string {
