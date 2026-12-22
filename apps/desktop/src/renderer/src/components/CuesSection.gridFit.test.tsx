@@ -2424,6 +2424,33 @@ describe('Cuadrar saving its fit as the app saves it', () => {
     expect(screen.getByTestId('cue-detail-grid-live').getAttribute('style') ?? '').toBe('')
   })
 
+  // The editor mounted anew on the save opens on the grid read back, which tells Cuadrar's by
+  // value: the DJ's move by hand away and back onto it is still his own grid there.
+  it('takes a move by hand back onto the saved fit for the DJ’s own in the editor its save mounted anew', async () => {
+    const { written } = savingLikeTheApp()
+    await ready()
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    fireEvent.click(fitButton())
+    await waitFor(() => expect(written()).toBe(1))
+    await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeEnabled())
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await waitFor(() => expect(toldBy('cues-grid-auto')).toBe('adjusted'))
+    const key = (k: string, mods: Record<string, boolean>) =>
+      fireEvent.keyDown(document.activeElement ?? screen.getByTestId('cues-editor'), {
+        key: k,
+        ...mods,
+      })
+    key('ArrowRight', { altKey: true })
+    await waitFor(() => expect(toldBy('cues-grid-auto')).not.toBe('adjusted'))
+    key('ArrowLeft', { altKey: true })
+    await act(async () => {})
+    expect(screen.queryAllByTestId('cue-detail-bar').map((l) => Number(l.dataset.ms))).toContain(
+      2046,
+    )
+    expect(toldBy('cues-grid-auto')).not.toBe('adjusted')
+    expect(screen.queryAllByTestId('cue-detail-grid-before')).toHaveLength(0)
+  })
+
   // ⌘Z right after writes the grid it replaced back through the same queue: the fitted grid
   // came back between the two for a frame or two.
   it('goes back to the grid it replaced with ⌘Z after the save, never drawing the fitted one again', async () => {
