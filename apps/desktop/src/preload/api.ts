@@ -130,6 +130,8 @@ export interface CuesApi {
   // Done once the program of this track is through applying what was saved so far. A save
   // resolves before that, so what it left is only worth reading after this.
   settle: (contentId: string) => Promise<void>
+  // The hearings of a file the DJ moved past, still waiting their turn, are dropped.
+  stopHearing: (file: string) => Promise<void>
   saveComments: (
     items: SaveCommentRequest[],
     toFile: boolean,

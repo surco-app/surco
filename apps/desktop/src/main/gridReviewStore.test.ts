@@ -144,6 +144,39 @@ describe('createGridReviewStore', () => {
     })
   })
 
+  // The proposal is what the quick review draws without measuring again: lost on a rewrite,
+  // every track would wait for its fit once more.
+  it('keeps the proposal of an entry through add and list, at version 1', async () => {
+    const file = await fileIn()
+    const withProposal = entry({
+      state: {
+        kind: 'aside',
+        reason: { kind: 'split' },
+        proposed: { grid: { bpm: 128, anchorMs: 12 }, heardBpm: 128, on: 'fp-1' },
+      },
+    })
+    createGridReviewStore(file).add([withProposal])
+    expect(createGridReviewStore(file).list().entries).toEqual([withProposal])
+    expect(JSON.parse(await readFile(file, 'utf8')).version).toBe(1)
+  })
+
+  it('reads a file written before proposals as it did', async () => {
+    const file = await fileIn()
+    const old = {
+      version: 1,
+      entries: [
+        entry(),
+        entry({ contentId: 'rb:2', state: { kind: 'aside', reason: { kind: 'split' } } }),
+      ],
+      accepted: { [key('rb:3')]: 'fp-3' },
+    }
+    await writeFile(file, JSON.stringify(old))
+    expect(createGridReviewStore(file).list()).toEqual({
+      entries: old.entries,
+      accepted: old.accepted,
+    })
+  })
+
   it('reads a corrupt file as an empty store instead of failing every call', async () => {
     const file = await fileIn()
     await writeFile(file, '{not json')

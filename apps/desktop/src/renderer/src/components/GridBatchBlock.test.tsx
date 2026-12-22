@@ -24,6 +24,7 @@ import {
 } from '../lib/cueSession'
 import { runGridAction, runGridBatch } from '../lib/gridBatchRun'
 import type { putGridBack as PutGridBack, reviewGrid as ReviewGrid } from '../lib/gridReviewActions'
+import { endReviewRun, reviewRunNow } from '../lib/reviewRun'
 import { SettingsProvider } from '../lib/settingsContext'
 import type { ShiftedRead } from '../lib/shiftedAudioHeld'
 import { installApi, testSettings } from '../test/api'
@@ -103,6 +104,7 @@ beforeAll(() => i18n.changeLanguage('es'))
 afterEach(() => {
   cleanup()
   resetCueSession()
+  endReviewRun()
   readGridsAgain.mockReset()
   adjustGrids.mockReset()
   saveAdjustedGrids.mockReset()
@@ -441,6 +443,37 @@ describe('Grid over several selected tracks', () => {
     expect(screen.getByTestId('grid-batch-adjust')).toBeEnabled()
   })
 
+  // The list's reading said the grid was off the beats; the batch, hearing it again, judged it
+  // on them and neither saved it nor set it aside. «Cuadrar 1 pista» stayed offered, and each
+  // press judged it the same and did nothing.
+  // The batch's word holds only for the grid it heard: a grid changed since is asked about anew.
+  it('offers no adjustment again for a track the batch judged on the beats', async () => {
+    fingerprints.set('201', 'g0')
+    const { rerenderBlock } = setup()
+    fireEvent.click(screen.getByTestId('grid-batch-adjust'))
+    await waitFor(() => expect(adjustGrids).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.queryByTestId('grid-batch-progress')).toBeNull())
+    expect(screen.queryByTestId('grid-batch-adjust')).toBeNull()
+    expect(screen.queryByTestId('grid-batch-show')).toBeNull()
+    expect(screen.getByTestId('grid-batch-on')).toHaveTextContent('Con los golpes3')
+    fingerprints.set('201', 'g1')
+    rerenderBlock()
+    expect(screen.getByTestId('grid-batch-adjust')).toHaveTextContent('Cuadrar 1 pista')
+    expect(screen.getByTestId('grid-batch-show')).toHaveTextContent('Fuera de los golpes1')
+  })
+
+  it('counts a track the batch could not measure as one with no kicks to measure', async () => {
+    const { rerenderBlock } = setup()
+    adjustGrids.mockImplementationOnce(async () => {
+      keepGridAdjust('201', { kind: 'unmeasured' })
+    })
+    fireEvent.click(screen.getByTestId('grid-batch-adjust'))
+    await waitFor(() => expect(screen.queryByTestId('grid-batch-progress')).toBeNull())
+    rerenderBlock()
+    expect(screen.queryByTestId('grid-batch-adjust')).toBeNull()
+    expect(screen.getByTestId('grid-batch-unmeasurable')).toHaveTextContent('1')
+  })
+
   // Adjusted below and saved with the button of the section above, the two read as unrelated.
   it('saves what it adjusted once the last track is done, and says so when the save fails', async () => {
     setup()
@@ -515,6 +548,8 @@ describe('Grid over several selected tracks', () => {
     remountBlock()
     expect(screen.getByTestId('grid-batch-not-listed')).toBeInTheDocument()
     saveAdjustedGrids.mockImplementation(async () => ({ saved: true, notListed: 0 }))
+    fingerprints.set('201', 'g1')
+    remountBlock()
     fireEvent.click(screen.getByTestId('grid-batch-adjust'))
     await waitFor(() => expect(screen.queryByTestId('grid-batch-not-listed')).toBeNull())
     await waitFor(() => expect(screen.queryByTestId('grid-batch-progress')).toBeNull())
@@ -848,10 +883,29 @@ describe('Grid over several selected tracks', () => {
     fireEvent.click(await screen.findByTestId('grid-batch-adjusted'))
     fireEvent.click(screen.getByTestId('grid-batch-aside'))
     expect(screen.getByTestId('grid-batch-in-review')).toHaveTextContent(
-      'Las 2 están en Para revisarVerlas',
+      'Las 2 están en Para revisarRepasar',
     )
     fireEvent.click(screen.getByTestId('grid-batch-in-review'))
-    expect(onShowReview).toHaveBeenCalledTimes(3)
+    expect(onShowReview).toHaveBeenCalledTimes(2)
+    expect(reviewRunNow()?.queue.map((i) => i.contentId)).toEqual(['202'])
+  })
+
+  // The line is where the DJ lands after a batch: with tracks set aside, what they want next is
+  // to go through them, not to look at a list of them.
+  it('starts a review of the tracks it set aside from its line, in the order of the selection', async () => {
+    setup({ toReview: true, entries: [adjustedEntry('201'), asideEntry('203'), asideEntry('202')] })
+    fireEvent.click(await screen.findByTestId('grid-batch-in-review'))
+    expect(reviewRunNow()?.queue.map((i) => i.contentId)).toEqual(['202', '203'])
+  })
+
+  it('still shows To review from its line when nothing was set aside', async () => {
+    const { onShowReview } = setup({ toReview: true, entries: [adjustedEntry('201')] })
+    expect(await screen.findByTestId('grid-batch-in-review')).toHaveTextContent(
+      'Está en Para revisarVerla',
+    )
+    fireEvent.click(screen.getByTestId('grid-batch-in-review'))
+    expect(onShowReview).toHaveBeenCalled()
+    expect(reviewRunNow()).toBeNull()
   })
 
   // «Las 2 están en Para revisar» was cut beside Verlas in the 197 px panel: whole, on two lines.
@@ -904,7 +958,7 @@ describe('Grid over several selected tracks', () => {
   it('speaks of the one track when a single one is in To review', async () => {
     setup({ toReview: true, entries: [asideEntry('202')] })
     expect(await screen.findByTestId('grid-batch-in-review')).toHaveTextContent(
-      'Está en Para revisarVerla',
+      'Está en Para revisarRepasar',
     )
   })
 
@@ -925,7 +979,8 @@ describe('Grid over several selected tracks', () => {
     expect(waiting).toBeEnabled()
     expect(waiting).not.toHaveAttribute('aria-hidden')
     fireEvent.click(waiting)
-    expect(onShowReview).toHaveBeenCalledTimes(1)
+    expect(reviewRunNow()?.queue.map((i) => i.contentId)).toEqual(['202'])
+    expect(onShowReview).not.toHaveBeenCalled()
   })
 
   // With To review hidden in Settings the entries are kept all the same, but a link to a
@@ -1195,10 +1250,10 @@ describe('Grid over several tracks selected in To review', () => {
       expect(adjustGrids.mock.calls[0][1].map((t) => t.contentId)).toEqual(['202'])
       checks['204'] = LATE
       rerenderBlock()
-      expect(screen.getByTestId('grid-batch-adjust')).toHaveTextContent('Cuadrar 2 pistas')
+      expect(screen.getByTestId('grid-batch-adjust')).toHaveTextContent('Cuadrar 1 pista')
       fireEvent.click(screen.getByTestId('grid-batch-adjust'))
       await waitFor(() => expect(adjustGrids).toHaveBeenCalledTimes(2))
-      expect(adjustGrids.mock.calls[1][1].map((t) => t.contentId)).toEqual(['202', '204'])
+      expect(adjustGrids.mock.calls[1][1].map((t) => t.contentId)).toEqual(['204'])
     })
 
     it('walks exactly the tracks the button counts, whatever mix the selection holds', async () => {

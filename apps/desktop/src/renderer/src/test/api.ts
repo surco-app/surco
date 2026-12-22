@@ -331,6 +331,7 @@ const NO_CUES: CuesApi = {
   answerRelocated: async () => false,
   save: async () => ({ skipped: [] }),
   settle: async () => {},
+  stopHearing: async () => {},
   saveComments: async () => ({ failed: [], unwritten: [] }),
   cancelComments: async () => {},
   onCommentProgress: () => () => {},

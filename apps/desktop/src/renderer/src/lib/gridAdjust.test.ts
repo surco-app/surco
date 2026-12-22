@@ -12,11 +12,14 @@ import {
 } from '../../../shared/gridEdit'
 import type { GridEngine } from '../../../shared/gridEngine/engine'
 import { fixtureGridEngine } from '../../../shared/gridEngine/fixture'
-import { adjustGrid, judgeAuto, judgeFitted } from './gridAdjust'
+import type { GridProposal } from '../../../shared/gridReview'
+import { adjustGrid, editorFitOf, judgeAuto, judgeFitted } from './gridAdjust'
 
 const BPM = 145
 const DURATION_MS = 300000
 const TOLERANCE_MS = 10
+// Measured on adjustGrid before it could keep a proposal.
+const SPLIT_READS_TODAY = 3
 
 const beatsOf = (bpm: number, from: number) =>
   Array.from(
@@ -71,6 +74,7 @@ const adjust = (
   kicks: number[],
   zones: boolean,
   beats: number[] = ctxOf(draft).beats,
+  more: Partial<Parameters<typeof adjustGrid>[0]> = {},
 ) =>
   adjustGrid({
     draft,
@@ -82,7 +86,10 @@ const adjust = (
     toleranceMs: TOLERANCE_MS,
     zones,
     checkOf: heardOn(fit, kicks),
+    ...more,
   })
+
+const PROPOSE = { bars: null, on: 'fp1' }
 
 const msByKey = (draft: CueDraft) => new Map(draft.cues.map((c) => [c.key, c.ms]))
 
@@ -794,6 +801,30 @@ describe('adjustGrid', () => {
     expect(Math.abs(result.reason.ms)).toBeGreaterThan(30000 / BPM)
   })
 
+  // Cuadrar refuses these too: a proposal kept for them would let one key save what the
+  // editor itself would not.
+  it('keeps no proposal for a cue that would move or another tempo', async () => {
+    const zoned = draftOn(
+      { bpm: BPM, anchorMs: 0, zones: [{ fromMs: 100000, bpm: BPM, anchorMs: 100300 }] },
+      [50, 300],
+    )
+    const jump = await adjust(zoned, { bpm: BPM, firstMs: 0 }, beatsOf(BPM, 0), true, undefined, {
+      propose: PROPOSE,
+    })
+    expect(jump).toMatchObject({ kind: 'review', reason: { kind: 'cueJump' } })
+    expect(jump).not.toHaveProperty('proposed')
+    const tempo = await adjust(
+      draftOn({ bpm: BPM, anchorMs: 0 }, [50, 300]),
+      { bpm: 137.9, firstMs: 0 },
+      beatsOf(137.9, 0),
+      true,
+      undefined,
+      { propose: PROPOSE },
+    )
+    expect(tempo).toMatchObject({ kind: 'review', reason: { kind: 'tempo' } })
+    expect(tempo).not.toHaveProperty('proposed')
+  })
+
   it('sets aside a track the fit does not improve, like Then Jerico', async () => {
     const phases = Array.from({ length: 46 }, (_, i) => ({
       ms: 3200 + i * 6400,
@@ -950,6 +981,42 @@ describe('a fit that would split the grid into stretches', () => {
     expect(result.draft.grid?.zones?.length).toBeGreaterThan(0)
   })
 
+  // The quick review draws this proposal and Accept saves it: it has to be the very grid
+  // Cuadrar would lay, and one Cuadrar's own judgement would take.
+  it('keeps for a split the grid Cuadrar would lay, judged as Cuadrar judges it', async () => {
+    const draft = draftOn(single, [32, 160, 400])
+    const kicks = kicksOf(single)
+    const result = await adjust(draft, speedsUp, kicks, true, undefined, {
+      propose: { bars: single, on: 'fp1' },
+    })
+    expect(result).toMatchObject({
+      kind: 'review',
+      reason: { kind: 'split' },
+      proposed: { heardBpm: speedsUp.bpm, on: 'fp1' },
+    })
+    const { grid } = (result as { proposed: GridProposal }).proposed
+    expect(grid).toEqual(editorFitOf(single, speedsUp, 0, kicks, true, single))
+    expect(grid.zones?.length).toBeGreaterThan(0)
+  })
+
+  // Every batch reads each track it sets aside: one more reading only for a proposal nobody
+  // asked for would slow every run down.
+  it('reads nothing more and keeps no proposal without propose, as before', async () => {
+    const draft = draftOn(single, [32, 160, 400])
+    const kicks = kicksOf(single)
+    let reads = 0
+    const heard = heardOn(speedsUp, kicks)
+    const checkOf = (beats: number[]) => {
+      reads++
+      return heard(beats)
+    }
+    expect(await adjust(draft, speedsUp, kicks, true, undefined, { checkOf })).toEqual({
+      kind: 'review',
+      reason: { kind: 'split' },
+    })
+    expect(reads).toBe(SPLIT_READS_TODAY)
+  })
+
   // A grid the program already had in stretches is not one the DJ plays as fixed.
   it('still saves in the batch a grid that already had stretches', async () => {
     const draft = draftOn(twoStretches, [32, 160, 400])
@@ -1064,6 +1131,65 @@ describe('a grid the engine laid on its own lines', () => {
       reason: { kind: 'editor', beforeMs: expect.closeTo((1 / 8) * period, 0) },
     })
     expect(await run()).not.toMatchObject({ kind: 'review', reason: { kind: 'noBetter' } })
+  })
+
+  const editorCase = (
+    checkOf: Parameters<typeof adjustGrid>[0]['checkOf'],
+    bars: EditableGrid | null = null,
+  ) => {
+    const draft = draftOn({ bpm: BPM, anchorMs: (3 / 8) * period }, [32, 160])
+    const kicks = ctxOf(draft).beats
+    return {
+      draft,
+      kicks,
+      result: adjustGrid({
+        draft,
+        ctx: ctxOf(draft),
+        beats: kicks,
+        fitOf: async () => fit,
+        kicks,
+        durationMs: DURATION_MS,
+        toleranceMs: TOLERANCE_MS,
+        zones: false,
+        checkOf,
+        engine: fixtureGridEngine,
+        propose: { bars, on: 'fp1' },
+      }),
+    }
+  }
+
+  it('keeps for a grid left to the editor the fit Cuadrar lays there, once judged adjusted', async () => {
+    const program = ctxOf(draftOn({ bpm: BPM, anchorMs: (3 / 8) * period }, [])).beats
+    const onOwnLines: Parameters<typeof adjustGrid>[0]['checkOf'] = (beats, kicks) =>
+      heardOn(fit, kicks ?? program)(beats)
+    const { draft, kicks, result } = editorCase(onOwnLines)
+    expect(await result).toEqual({
+      kind: 'review',
+      reason: { kind: 'editor', beforeMs: expect.any(Number) },
+      proposed: {
+        grid: editorFitOf(draft.grid, fit, 0, kicks, false, null, fixtureGridEngine),
+        heardBpm: fit.bpm,
+        on: 'fp1',
+      },
+    })
+    // Cuadrar keeps the bar where the program counts it, and here that bar moves the cues: the
+    // judgement refuses that fit, so the batch keeps nothing either.
+    const bars = { bpm: BPM, anchorMs: (5 / 8) * period }
+    expect(await editorCase(onOwnLines, bars).result).toEqual({
+      kind: 'review',
+      reason: { kind: 'editor', beforeMs: expect.any(Number) },
+    })
+  })
+
+  // Read on the program's lines, the fit Cuadrar lays sits half a beat off: Cuadrar's own
+  // judgement would not take it, so there is nothing for Accept to save.
+  it('keeps no proposal for a grid left to the editor that Cuadrar would not adjust either', async () => {
+    const draft = draftOn({ bpm: BPM, anchorMs: (3 / 8) * period }, [32, 160])
+    const { result } = editorCase(heardOn(fit, ctxOf(draft).beats))
+    expect(await result).toEqual({
+      kind: 'review',
+      reason: { kind: 'editor', beforeMs: expect.any(Number) },
+    })
   })
 
   // Where the batch lays the very grid the editor would, the editor cannot do better either:

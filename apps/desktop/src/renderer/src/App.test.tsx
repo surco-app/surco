@@ -75,6 +75,7 @@ import { spellingGroups } from './lib/musicSpelling'
 import { holdPendingEdit } from './lib/pendingEdits'
 import { createQueryClient } from './lib/queryClient'
 import { clearDraggedRows, draggedRows, TREE_NODE_TYPE } from './lib/reorderDrag'
+import { reviewRunNow } from './lib/reviewRun'
 import { offerShortcutUndo, takeShortcutUndo } from './lib/shortcutUndo'
 import { formatCount } from './lib/stats'
 import { transferStore } from './lib/transferStore'
@@ -1671,17 +1672,81 @@ describe('App Engine DJ cues', () => {
     },
   })
 
-  // The block counts what a batch set aside and no longer lists it: the list is To review,
-  // and the DJ gets there from the count.
-  it('goes from the grid block to To review, where the track the batch set aside is', async () => {
+  // With tracks set aside, the line under the block goes through them one by one, the cue
+  // editor full screen on each, right where the DJ is.
+  it('starts a review of what the batch set aside from the grid block', async () => {
     openEngine(setAsideByTheBatch())
     await openFriday()
     const rows = screen.getAllByTestId('track-row')
     fireEvent.click(rows[0])
     fireEvent.click(rows[1], { metaKey: true })
     fireEvent.click(await screen.findByTestId('grid-batch-in-review'))
+    expect(reviewRunNow()?.queue.map((i) => i.contentId)).toEqual(['engine:12'])
+    await waitFor(() => expect(selectedRowIndexes()).toEqual([1]))
+    expect(await screen.findByTestId('section-maximized-overlay')).toBeInTheDocument()
+    expect(screen.getAllByTestId('track-row')).toHaveLength(2)
+  })
+
+  // Leaving the review is closing the full screen: the DJ is back on the tracks they had picked.
+  it('ends the review and gives the selection back when the full screen closes', async () => {
+    openEngine(setAsideByTheBatch())
+    await openFriday()
+    const rows = screen.getAllByTestId('track-row')
+    fireEvent.click(rows[0])
+    fireEvent.click(rows[1], { metaKey: true })
+    fireEvent.click(await screen.findByTestId('grid-batch-in-review'))
+    await screen.findByTestId('section-maximized-overlay')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByTestId('section-maximized-overlay')).toBeNull())
+    await waitFor(() => expect(reviewRunNow()).toBeNull())
+    expect(selectedRowIndexes()).toEqual([0, 1])
+  })
+
+  // What the batch saved needs no going through: the line still takes the DJ to To review,
+  // where the track is with what Surco did to it.
+  it('goes from the grid block to To review when the batch set nothing aside', async () => {
+    const grid = { bpm: 120, anchorMs: 0 }
+    openEngine({
+      cues: { trackCues: vi.fn<Api['cues']['trackCues']>().mockResolvedValue(null) },
+      gridReviews: {
+        add: vi.fn(),
+        remove: vi.fn(),
+        accept: vi.fn(),
+        replace: async () => true,
+        reviewAudio: async () => true,
+        onChanged: () => () => {},
+        list: vi.fn().mockResolvedValue({
+          entries: [
+            {
+              collection: ENGINE_DIR,
+              contentId: 'engine:12',
+              path: '/m/b.wav',
+              label: 'b',
+              at: 1,
+              state: {
+                kind: 'adjusted',
+                beforeMs: 38,
+                afterMs: 3,
+                zones: 1,
+                was: { grid, cues: [], flowId: '' },
+                left: { grid, cues: [] },
+              },
+            },
+          ],
+          accepted: {},
+        }),
+      },
+    })
+    await openFriday()
+    const rows = screen.getAllByTestId('track-row')
+    fireEvent.click(rows[0])
+    fireEvent.click(rows[1], { metaKey: true })
+    const line = await screen.findByTestId('grid-batch-in-review')
+    expect(line).toHaveTextContent(i18n.t('editor.cues.gridBatch.seeThem', { count: 1 }))
+    fireEvent.click(line)
     await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(1))
     expect(screen.getByTestId('grid-review-pill')).toBeInTheDocument()
+    expect(reviewRunNow()).toBeNull()
   })
 
   // Hidden in Settings, To review is in no sidebar: a link to it would open nothing, so the
@@ -10978,6 +11043,52 @@ describe('App source playlists', () => {
       expect(within(charlie).getByTestId('grid-review-pill')).toHaveTextContent('tempo')
       await new Promise((resolve) => setTimeout(resolve, 30))
       expect(trackCues).not.toHaveBeenCalled()
+    })
+
+    // One Review beside the list's title takes the tracks the batch set aside, and only those:
+    // what it saved stays in the list as it is.
+    it('starts a review of the set aside rows of To review from its header', async () => {
+      const grid = { bpm: 120, anchorMs: 0 }
+      const entry = (contentId: string, path: string, state: unknown) => ({
+        collection: '',
+        contentId,
+        path,
+        label: path,
+        at: 1,
+        state,
+      })
+      await openFactory({
+        gridReviews: {
+          list: vi.fn().mockResolvedValue({
+            entries: [
+              entry('r3', '/m/c.wav', {
+                kind: 'adjusted',
+                beforeMs: 38,
+                afterMs: 3,
+                zones: 1,
+                was: { grid, cues: [], flowId: '' },
+                left: { grid, cues: [] },
+              }),
+              entry('r1', '/m/a.wav', { kind: 'aside', reason: { kind: 'cueJump', ms: 41 } }),
+            ],
+            accepted: {},
+          }),
+          add: vi.fn(),
+          remove: vi.fn(),
+          accept: vi.fn(),
+          reviewAudio: async () => true,
+          onChanged: () => () => {},
+        },
+        dj: reviewReads(),
+      })
+      expect(screen.queryByTestId('review-run-start')).not.toBeInTheDocument()
+      fireEvent.click(await screen.findByTestId(`source-node-${TO_REVIEW_ID}`))
+      await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+      expect(screen.getAllByTestId('review-run-start')).toHaveLength(1)
+      fireEvent.click(screen.getByTestId('review-run-start'))
+      expect(reviewRunNow()?.queue.map((i) => i.contentId)).toEqual(['r1'])
+      expect(await screen.findByTestId('section-maximized-overlay')).toBeInTheDocument()
+      await waitFor(() => expect(selectedRowIndexes()).toHaveLength(1))
     })
 
     // Inside To review the selected tracks are the ones Surco asks about: the block answers

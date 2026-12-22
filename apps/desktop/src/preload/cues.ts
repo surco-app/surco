@@ -22,6 +22,7 @@ export function createCuesApi(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 'removeLi
     answerRelocated: (ref, audio) => ipc.invoke('cues:answerRelocated', ref, audio),
     save: (reqs, opts) => ipc.invoke('cues:save', reqs, opts),
     settle: (contentId) => ipc.invoke('cues:settle', contentId),
+    stopHearing: (file) => ipc.invoke('cues:stopHearing', file),
     saveComments: (items, toFile) => ipc.invoke('cues:saveComments', items, toFile),
     cancelComments: () => ipc.invoke('cues:cancelComments'),
     onCommentProgress: (cb) => {

@@ -1476,6 +1476,24 @@
         "done_one": "Rivisto",
         "done_other": "Rivisti"
       },
+      "reviewRun": {
+        "start": "Rivedi",
+        "leave": "Lascia",
+        "leaveLabel": "Lascialo com'è ({{key}})",
+        "acceptLabel": "Allinea e salva ({{key}})",
+        "accepted": "Allineato",
+        "left": "Non toccato",
+        "reviewed_one": "{{count}} rivisto",
+        "reviewed_other": "{{count}} rivisti",
+        "squared_one": "{{count}} allineato",
+        "squared_other": "{{count}} allineati",
+        "untouched_one": "{{count}} non toccato",
+        "untouched_other": "{{count}} non toccati",
+        "notReviewed_one": "{{count}} non rivisto",
+        "notReviewed_other": "{{count}} non rivisti",
+        "exit": "Esci",
+        "exitLabel": "Esci dalla revisione (Esc)"
+      },
       "analysisShift": {
         "relocate": "Riallinea",
         "relocated": "Riallineato sull'audio attuale",

@@ -1476,6 +1476,24 @@
         "done_one": "Vérifié",
         "done_other": "Vérifiés"
       },
+      "reviewRun": {
+        "start": "Vérifier",
+        "leave": "Laisser",
+        "leaveLabel": "Le laisser tel quel ({{key}})",
+        "acceptLabel": "Caler et enregistrer ({{key}})",
+        "accepted": "Calé",
+        "left": "Intact",
+        "reviewed_one": "{{count}} vérifié",
+        "reviewed_other": "{{count}} vérifiés",
+        "squared_one": "{{count}} calé",
+        "squared_other": "{{count}} calés",
+        "untouched_one": "{{count}} intact",
+        "untouched_other": "{{count}} intacts",
+        "notReviewed_one": "{{count}} non vérifié",
+        "notReviewed_other": "{{count}} non vérifiés",
+        "exit": "Quitter",
+        "exitLabel": "Quitter la vérification (Esc)"
+      },
       "analysisShift": {
         "relocate": "Recaler",
         "relocated": "Recalé sur l'audio actuel",

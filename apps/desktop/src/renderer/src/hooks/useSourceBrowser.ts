@@ -17,6 +17,7 @@ import {
 } from '../lib/appleMusicSource'
 import { matchingEntriesFor } from '../lib/matchingPaths'
 import { takeOwnRemoval } from '../lib/ownRemovals'
+import { openDuringRun, useReviewRun } from '../lib/reviewRun'
 import { SOURCE_PROGRAMS, SOURCE_READ } from '../lib/sourcePrograms'
 import { keepOpenRows, toReviewEntriesFor } from '../lib/toReview'
 import { useProgramsAvailable } from './useProgramsAvailable'
@@ -292,14 +293,19 @@ export function useSourceBrowser({
   const playlist = source ? (playlists[source] ?? (hasRecent ? startingPlaylist : null)) : null
   const reviewOpen = program !== null && playlist?.id === TO_REVIEW_ID
   const shownReview = useRef<SourcePlaylistEntry[] | undefined>(undefined)
+  const run = useReviewRun()
   const reviewRows = useMemo(() => {
     const rows =
       reviewOpen && toReviewEntries
-        ? keepOpenRows(shownReview.current ?? [], toReviewEntries, selectedPaths)
+        ? keepOpenRows(
+            shownReview.current ?? [],
+            toReviewEntries,
+            openDuringRun(selectedPaths, run),
+          )
         : toReviewEntries
     shownReview.current = reviewOpen ? rows : undefined
     return rows
-  }, [reviewOpen, toReviewEntries, selectedPaths])
+  }, [reviewOpen, toReviewEntries, selectedPaths, run])
   const shownTree = useMemo(
     () =>
       hasRecent && tree.data

@@ -85,6 +85,14 @@ export function gridRefOf(key: string): GridRef {
   return { collection: key.slice(0, at), contentId: key.slice(at + 1) }
 }
 
+// The grid Cuadrar would lay on a set-aside track, already judged as Cuadrar judges it. on is
+// the program's grid fingerprint it was fitted on: on another grid it is no longer the answer.
+export interface GridProposal {
+  grid: EditableGrid
+  heardBpm: number
+  on: string
+}
+
 export interface GridReviewEntry extends GridRef {
   // Where the track's file was when the entry was written, to show it and to save it back:
   // the track itself is told by its content id.
@@ -100,8 +108,12 @@ export interface GridReviewEntry extends GridRef {
         was: GridWas
         left: GridLeft
       }
-    | { kind: 'aside'; reason: GridAside }
+    | { kind: 'aside'; reason: GridAside; proposed?: GridProposal }
 }
+
+// Every other reason is one Cuadrar refuses or the DJ locked: there is nothing to accept.
+export const mayPropose = (reason: GridAside): boolean =>
+  reason.kind === 'split' || reason.kind === 'editor' || reason.kind === 'unsaved'
 
 export const OTHER_AUDIO_ASIDE: GridReviewEntry['state'] = {
   kind: 'aside',
@@ -182,6 +194,16 @@ export function isGridReviewEntry(e: unknown): e is GridReviewEntry {
     isNumber(e.at) &&
     isState(e.state)
   )
+}
+
+// Read apart from isGridReviewEntry: a proposal gone bad costs only the proposal, and the
+// track stays in To review.
+export function proposalOf(entry: GridReviewEntry): GridProposal | null {
+  if (entry.state.kind !== 'aside') return null
+  const p: unknown = entry.state.proposed
+  return isObject(p) && isGrid(p.grid) && isNumber(p.heardBpm) && isName(p.on)
+    ? { grid: p.grid as EditableGrid, heardBpm: p.heardBpm, on: p.on }
+    : null
 }
 
 // The two lengths the verdict was told by: either one another (the file edited again, or

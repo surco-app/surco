@@ -322,6 +322,10 @@ Renderer components (e.g. `src/renderer/src/components/Player.tsx`) likewise hav
   after opening the `settings-tab-naming` row), or two sections end up with the same picture.
   Shoot the onboarding wizard LAST: it needs `hasSeenOnboarding:false`, which otherwise
   covers every later screen.
+- **A fresh temporary profile writes to your real audio files.** It sees the real Apple Music
+  library and starts copying Music's Grouping into the audio files (`groupingFillEnabled` in
+  `src/main/musicGroupingFill.ts`), NAS included. Every test profile's `settings.json` needs
+  `"hiddenSources": ["appleMusic"]` (with `addToAppleMusic` left `false`) before its first launch.
 - **A running rekordbox blocks every write, even to a clone.** Surco asks to quit rekordbox
   whenever `pgrep -x rekordbox` finds it, whatever `rekordboxDbPath` points at, so a scene
   that writes to the clone waits on that question. `fake-bin/pgrep` answers "not running" for

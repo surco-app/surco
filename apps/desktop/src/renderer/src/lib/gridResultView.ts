@@ -5,6 +5,7 @@ import type { GridAdjustResult } from './gridAdjust'
 import { gridAsideReason } from './gridAsideReason'
 import type { GridGateKey } from './gridGate'
 import { LIBRARY_NAME } from './reviewLibraries'
+import type { ReviewDecision } from './reviewRun'
 
 export type GridResultKind =
   | 'idle'
@@ -26,6 +27,8 @@ export type GridResultKind =
   | 'provisional'
   | 'draft'
   | 'varying'
+  | 'squared'
+  | 'untouched'
 
 export type GridResultTone = 'muted' | 'warn' | 'faint' | 'good' | 'accent'
 
@@ -78,10 +81,26 @@ export function gridResultView(
     off: number | 'tempo' | null
     // The editor's sentence for a save the program refused or that failed, while one stands.
     saveFailed?: string | null
+    // What the DJ answered for the track under a quick review: newer than anything else here.
+    decided?: ReviewDecision
   },
 ): GridResultView {
   const sentence = (key: string, values?: Record<string, unknown>) =>
     tr(`editor.cues.grid.result.sentence.${key}`, values)
+  if (at.decided === 'accepted')
+    return {
+      kind: 'squared',
+      tone: 'accent',
+      icon: 'check',
+      sentence: tr('editor.cues.reviewRun.accepted'),
+    }
+  if (at.decided === 'left')
+    return {
+      kind: 'untouched',
+      tone: 'faint',
+      icon: 'ring',
+      sentence: tr('editor.cues.reviewRun.left'),
+    }
   const { result } = at
   const program = LIBRARY_NAME[programOf(contentId)]
   if (at.otherAudio)
@@ -107,7 +126,7 @@ export function gridResultView(
       icon: 'working',
       sentence: sentence('measuring'),
     }
-  if (result?.kind === 'fine')
+  if (result?.kind === 'fine' && !at.saveFailed)
     return { kind: 'on', tone: 'good', icon: 'check', sentence: sentence('on') }
   if (result?.kind === 'unmeasured' || (result === null && at.noKicks))
     return {
@@ -117,7 +136,8 @@ export function gridResultView(
       sentence: tr('editor.cues.gridBatch.unmeasured'),
     }
   // The adjusted grid is on screen but not in the program: told as done, the tick read as saved.
-  if (result?.kind === 'adjusted' && at.saveFailed)
+  // One on the beats already is the same when a save of it was not written.
+  if ((result?.kind === 'adjusted' || result?.kind === 'fine') && at.saveFailed)
     return {
       kind: 'unsaved',
       tone: 'warn',

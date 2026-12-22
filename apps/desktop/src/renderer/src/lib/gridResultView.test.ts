@@ -134,6 +134,18 @@ describe('gridResultView', () => {
     ).toBe('noBetter')
   })
 
+  // A grid on the beats that a save left unwritten is not «already on the beats» in the program.
+  it('tells a grid on the beats whose save was not written as not saved, with no tick', () => {
+    const failed = 'No se pudo guardar en rekordbox'
+    expect(viewOf({ result: { kind: 'fine' as const }, saveFailed: failed })).toEqual({
+      kind: 'unsaved',
+      tone: 'warn',
+      icon: 'dot',
+      sentence: failed,
+    })
+    expect(viewOf({ result: { kind: 'fine' as const } }).kind).toBe('on')
+  })
+
   it('tells a fit that is no better, in the words the batch already uses for the reason', () => {
     expect(viewOf(review({ kind: 'noBetter', beforeMs: 30, afterMs: 31 }))).toMatchObject({
       kind: 'noBetter',
@@ -241,6 +253,20 @@ describe('gridResultView', () => {
       kind: 'unmeasured',
       sentence: 'Sin golpes que medir',
     })
+  })
+
+  // Under a quick review the DJ answered the track, and that answer is what the slot tells while
+  // the run moves on: anything older would read as the question still open.
+  it('says Squared or Untouched once the DJ decided, before anything else', () => {
+    expect(viewOf({ measuring: true, decided: 'accepted' })).toEqual({
+      kind: 'squared',
+      tone: 'accent',
+      icon: 'check',
+      sentence: 'Cuadrada',
+    })
+    expect(viewOf({ otherAudio: true, gate: 'editor.cues.grid.varying', decided: 'left' })).toEqual(
+      { kind: 'untouched', tone: 'faint', icon: 'ring', sentence: 'Sin tocar' },
+    )
   })
 })
 

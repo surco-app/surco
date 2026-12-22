@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Check, ChevronRight, Grid2x2Check, Save } from 'lucide-react'
+import { Check, ChevronRight, Grid2x2Check, ListChecks, Save } from 'lucide-react'
 import type React from 'react'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -13,6 +13,7 @@ import { cueProgramOf } from '../lib/cuePrograms'
 import { usePendingGridAdjusts } from '../lib/cueSession'
 import { gridAsideReason } from '../lib/gridAsideReason'
 import {
+  batchLeftAs,
   runGridAction,
   runGridBatch,
   useGridBatchBusy,
@@ -22,6 +23,7 @@ import {
   useGridSaveFailed,
 } from '../lib/gridBatchRun'
 import { acceptedGrid, isAdjusted, putGridBack, reviewGrid } from '../lib/gridReviewActions'
+import { reviewQueueOf, startReviewRun } from '../lib/reviewRun'
 import { surcoLeavesAlone } from '../lib/saveCueDrafts'
 import { useAppSettings } from '../lib/settingsContext'
 import { Tooltip } from './Tooltip'
@@ -154,8 +156,11 @@ export function GridBatchBlock({
     // the beats and still be off the cues. The run sets it aside, so To review lists it with its
     // Revisada; left 'on', nothing would ever tell the DJ why Surco does not touch it.
     if (surcoLeavesAlone(queryClient, contentId)) return 'off'
-    if (check === null) return 'unmeasured'
     const fingerprint = gridFingerprintOf(contentId)
+    // Heard again by the batch, which left it as it was: its word over the list's quick reading.
+    const left = batchLeftAs(contentId, fingerprint)
+    if (left) return left === 'fine' ? 'on' : 'unmeasured'
+    if (check === null) return 'unmeasured'
     // A grid the DJ reviewed and took as it is asks for nothing, however it measures, while its
     // analysis is of this audio: a file replaced in place keeps the fingerprint.
     if (
@@ -489,7 +494,11 @@ export function GridBatchBlock({
               data-testid="grid-batch-in-review"
               disabled={!onShowReview}
               aria-hidden={onShowReview ? undefined : true}
-              onClick={onShowReview}
+              onClick={
+                inRow('aside') > 0
+                  ? () => startReviewRun(reviewQueueOf(reviews.entries, ids))
+                  : onShowReview
+              }
               className={`press flex min-w-0 items-center gap-3 text-fg-dim @max-[19rem]:flex-col @max-[19rem]:items-start @max-[19rem]:gap-0.5 ${onShowReview ? '' : 'invisible'}`}
             >
               <span
@@ -498,8 +507,15 @@ export function GridBatchBlock({
               >
                 {tr('editor.cues.gridBatch.inReview', { count: listed })}
               </span>
-              <span className="shrink-0 text-[var(--color-accent)]">
-                {tr('editor.cues.gridBatch.seeThem', { count: listed })}
+              <span className="flex shrink-0 items-center gap-1 text-[var(--color-accent)]">
+                {inRow('aside') > 0 ? (
+                  <>
+                    <ListChecks className="h-3.5 w-3.5" aria-hidden="true" />
+                    {tr('editor.cues.reviewRun.start')}
+                  </>
+                ) : (
+                  tr('editor.cues.gridBatch.seeThem', { count: listed })
+                )}
               </span>
             </button>
           )}

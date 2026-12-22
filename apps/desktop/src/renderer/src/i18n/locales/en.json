@@ -1476,6 +1476,24 @@
         "done_one": "Reviewed",
         "done_other": "Reviewed"
       },
+      "reviewRun": {
+        "start": "Review",
+        "leave": "Keep",
+        "leaveLabel": "Leave it as it is ({{key}})",
+        "acceptLabel": "Align and save ({{key}})",
+        "accepted": "Aligned",
+        "left": "Untouched",
+        "reviewed_one": "{{count}} reviewed",
+        "reviewed_other": "{{count}} reviewed",
+        "squared_one": "{{count}} aligned",
+        "squared_other": "{{count}} aligned",
+        "untouched_one": "{{count}} untouched",
+        "untouched_other": "{{count}} untouched",
+        "notReviewed_one": "{{count}} not reviewed",
+        "notReviewed_other": "{{count}} not reviewed",
+        "exit": "Exit",
+        "exitLabel": "Leave the review (Esc)"
+      },
       "analysisShift": {
         "relocate": "Relocate",
         "relocated": "Relocated onto today's audio",

@@ -37,7 +37,7 @@ import { GhostCall } from './GhostCall'
 import { Tooltip } from './Tooltip'
 
 const STAGE_MIN_HEIGHT = '160px'
-const STAGE_MAX_HEIGHT = '360px'
+export const STAGE_MAX_HEIGHT = '360px'
 const COMPACT_HEIGHT = '96px'
 const WAVE_SPAN = 0.8
 const STRIP_WINDOWS = 3
@@ -58,6 +58,7 @@ const GRID_BEFORE_OPACITY = 0.5
 // How much the mix dims what has played, so what is still to come stands out.
 const PLAYED_DIM = 0.45
 const MIN_BEAT_GAP_PX = 8
+const MIN_WHOLE_BEAT_GAP_PX = 24
 const MIN_BAR_GAP_PX = 10
 const PHRASE_BARS = 4
 const BAR_NUMBER_INSET_PX = 4
@@ -261,7 +262,9 @@ export function CueWaveDetail({
   // look at: placing, snapping and grabbing go by `grid`.
   // `moveMs`: the one move of a grid of one tempo kept at its tempo, null where it differs along
   // the track and no figure is told.
-  gridBefore?: { beats: { ms: number; beat: number }[]; moveMs: number | null }
+  // program: the program's grid under a quick review, judged against the proposal over it,
+  // drawn at the strength its theme gives it (--grid-before-opacity) instead of half.
+  gridBefore?: { beats: { ms: number; beat: number }[]; moveMs: number | null; program?: true }
 }): React.JSX.Element {
   const { t } = useTranslation()
   const whyOf = (quietBars: number) =>
@@ -750,6 +753,10 @@ export function CueWaveDetail({
   const drawnMs = useMemo(() => (hasBefore ? drawn.map((b) => b.ms) : []), [drawn, hasBefore])
   const apartPx = 0.5 / (globalThis.devicePixelRatio || 1)
   const ghostOn = hasBefore && gridGrab === null && barEvery === 1
+  // A beat of the program's grid under review is a line of the stage's height: 21 px apart, at
+  // 16 bars on a wide deck, they read as a curtain where the proposal's notches still read.
+  const oldBeatsShown =
+    beatsShown && (gridBefore?.program !== true || beatGapPx >= MIN_WHOLE_BEAT_GAP_PX)
   const oldShown = useMemo(() => {
     if (!ghostOn || !gridBefore) return []
     // Each old line is drawn only where it stands apart from the new line it would be read
@@ -759,13 +766,25 @@ export function CueWaveDetail({
     const old = gridBefore.beats
     for (let i = firstFrom(old, lo); i < old.length && old[i].ms <= hi; i++) {
       const b = old[i]
-      if (!beatsShown && b.beat !== 1) continue
+      if (!oldBeatsShown && b.beat !== 1) continue
       const against = b.beat === 1 || !beatsShown ? lines : drawnMs
       const near = against[nearestBeat(against, b.ms)]
       if (near === undefined || (Math.abs(b.ms - near) / span) * stageWidth > apartPx) shown.push(b)
     }
     return shown
-  }, [ghostOn, gridBefore, lo, hi, beatsShown, lines, drawnMs, span, stageWidth, apartPx])
+  }, [
+    ghostOn,
+    gridBefore,
+    lo,
+    hi,
+    oldBeatsShown,
+    beatsShown,
+    lines,
+    drawnMs,
+    span,
+    stageWidth,
+    apartPx,
+  ])
   // A figure only where the fit moved a grid of one tempo and kept it, handed over with the grid.
   // With another tempo or stretches the move differs along the track and the lines tell it. Only
   // at the zooms that draw the grid it had: it is how far those lines moved.
@@ -1065,38 +1084,43 @@ export function CueWaveDetail({
                 className="pointer-events-none absolute bottom-0 border-x border-[var(--loop)] bg-[color-mix(in_srgb,var(--loop)_16%,transparent)]"
               />
             )}
-            {oldShown.map((b) => (
-              <span
-                key={`g${b.ms}`}
-                data-testid="cue-detail-grid-before"
-                data-ms={b.ms}
-                data-beat={b.beat}
-                aria-hidden="true"
-                style={{
-                  left: pct(b.ms),
-                  top: `${WAVE_MARK_LANE_PX}px`,
-                  opacity: GRID_BEFORE_OPACITY,
-                  ...(b.beat === 1 ? { borderColor: 'var(--color-fg-dim)' } : {}),
-                }}
-                className={`pointer-events-none absolute bottom-0 w-px ${
-                  b.beat === 1 ? 'border-l border-dashed' : ''
-                }`}
-              >
-                {b.beat !== 1 &&
-                  (['top', 'bottom'] as const).map((end) => (
-                    <span
-                      key={end}
-                      data-testid="cue-detail-grid-before-notch"
-                      style={{
-                        [end]: 0,
-                        height: `${NOTCH_PX}px`,
-                        borderColor: 'var(--color-fg-dim)',
-                      }}
-                      className="absolute left-0 border-l border-dashed"
-                    />
-                  ))}
-              </span>
-            ))}
+            {oldShown.map((b) => {
+              // Under a quick review a beat of the program's grid 1 to 4 px from the proposal's
+              // read as one with it as notches: there each is a whole line, as the sketch has it.
+              const whole = b.beat === 1 || gridBefore?.program === true
+              return (
+                <span
+                  key={`g${b.ms}`}
+                  data-testid="cue-detail-grid-before"
+                  data-ms={b.ms}
+                  data-beat={b.beat}
+                  aria-hidden="true"
+                  style={{
+                    left: pct(b.ms),
+                    top: `${WAVE_MARK_LANE_PX}px`,
+                    ...(gridBefore?.program ? {} : { opacity: GRID_BEFORE_OPACITY }),
+                    ...(whole ? { borderColor: 'var(--color-fg-dim)' } : {}),
+                  }}
+                  className={`pointer-events-none absolute bottom-0 w-px ${
+                    whole ? 'border-l border-dashed' : ''
+                  } ${gridBefore?.program ? 'opacity-[var(--grid-before-opacity)]' : ''}`}
+                >
+                  {!whole &&
+                    (['top', 'bottom'] as const).map((end) => (
+                      <span
+                        key={end}
+                        data-testid="cue-detail-grid-before-notch"
+                        style={{
+                          [end]: 0,
+                          height: `${NOTCH_PX}px`,
+                          borderColor: 'var(--color-fg-dim)',
+                        }}
+                        className="absolute left-0 border-l border-dashed"
+                      />
+                    ))}
+                </span>
+              )
+            })}
             {beatsShown &&
               drawn
                 .filter((b) => b.beat !== 1 && b.ms >= lo && b.ms <= hi)

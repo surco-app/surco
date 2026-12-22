@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import type React from 'react'
 import { Profiler } from 'react'
@@ -1907,6 +1909,38 @@ describe('CueWaveDetail grid before Cuadrar', () => {
     }
   })
 
+  // Under a quick review the program's grid is what the proposal is judged against: at the
+  // replaced grid's half strength it all but vanished in the light theme. Its strength comes from
+  // each theme, enough for 3:1 against the stage and still dashed under the proposal.
+  it('draws the program’s grid under review at the strength its theme gives it, readable in both', () => {
+    setup({ bars: 8, gridBefore: { ...oldGrid(shifted(46)), program: true } })
+    for (const line of oldLines()) {
+      expect(line).toHaveClass('opacity-[var(--grid-before-opacity)]')
+      expect(line.style.opacity).toBe('')
+    }
+    const css = readFileSync(join(__dirname, '..', 'index.css'), 'utf8')
+    const light = css.slice(css.indexOf(':root[data-theme="light"] {'))
+    const token = (sheet: string, name: string): string =>
+      new RegExp(`${name}: ([#0-9a-f.]+);`).exec(sheet)?.[1] ?? ''
+    const rgb = (hex: string): number[] =>
+      [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16))
+    const luminance = (colour: number[]): number => {
+      const [r, g, b] = colour.map((c) =>
+        c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4,
+      )
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    for (const sheet of [css, light]) {
+      const share = Number(token(sheet, '--grid-before-opacity'))
+      const line = rgb(token(sheet, '--color-fg-dim'))
+      const ground = rgb(token(sheet, '--color-panel'))
+      const seen = luminance(line.map((c, i) => c * share + ground[i] * (1 - share)))
+      const [hi, lo] = [seen, luminance(ground)].sort((x, y) => y - x)
+      expect((hi + 0.05) / (lo + 0.05)).toBeGreaterThanOrEqual(3)
+      expect(share).toBeLessThan(1)
+    }
+  })
+
   // The replaced grid must never look stronger than the one in force: a plain old beat is the
   // same two short notches a live beat is, only dashed and dimmer, and a full line is drawn only
   // where the grid it had drew a full line, on its downbeats.
@@ -1928,6 +1962,47 @@ describe('CueWaveDetail grid before Cuadrar', () => {
     expect(within(downbeat).queryAllByTestId('cue-detail-grid-before-notch')).toHaveLength(0)
     expect(downbeat).toHaveClass('border-l', 'border-dashed', 'bottom-0')
     expect(downbeat.style.borderColor).toBe('var(--color-fg-dim)')
+  })
+
+  // Under a quick review the program's grid is what the DJ judges the proposal against: at 4
+  // bars a 6 to 21 ms move is 1 to 4 px, and two short notches that close read as one. A dashed
+  // line the stage's full height beside the proposal's beat shows both, as the sketch draws them.
+  it('draws each beat of the program’s grid under review as a dashed line of the stage’s height', () => {
+    setup({ bars: 4, gridBefore: { ...oldGrid(shifted(46)), program: true } })
+    for (const ms of [bar(32) + 546, bar(32) + 46]) {
+      const line = oldAt(ms) as HTMLElement
+      expect(within(line).queryAllByTestId('cue-detail-grid-before-notch')).toHaveLength(0)
+      expect(line).toHaveClass('border-l', 'border-dashed', 'bottom-0')
+      expect(line.style.top).toBe(screen.getAllByTestId('cue-detail-beat')[0].style.top)
+      expect(line.style.borderColor).toBe('var(--color-fg-dim)')
+    }
+  })
+
+  // On the stage of a quick review at 16 bars the program's beats stand 21 px apart: 64 dashed
+  // lines of the stage's height beside the proposal's read as a curtain over the wave. Its beats
+  // step out there and its bars stay; at 4 bars every beat is still drawn.
+  it('keeps the program’s beats out under review where they would draw a curtain, its bars kept', () => {
+    vi.mocked(Element.prototype.getBoundingClientRect).mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 1367,
+      height: 360,
+      right: 1367,
+      bottom: 360,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    })
+    const program = { ...oldGrid(shifted(46)), program: true as const }
+    const { unmount } = setup({ bars: 4, gridBefore: program })
+    expect(oldAt(bar(32) + 546)).toBeDefined()
+    expect(oldAt(bar(32) + 46)).toBeDefined()
+    unmount()
+    setup({ bars: 16, gridBefore: program })
+    expect(screen.getAllByTestId('cue-detail-beat').length).toBeGreaterThan(0)
+    expect(oldAt(bar(32) + 546)).toBeUndefined()
+    expect(oldAt(bar(32) + 46)).toBeDefined()
+    expect(oldLines().every((l) => l.dataset.beat === '1')).toBe(true)
   })
 
   it('draws the lines under the new grid, so the red downbeats stay what the DJ reads first', () => {

@@ -128,7 +128,7 @@ import { registerAudioIpc } from './audioIpc'
 import { createAutoMarkPending } from './autoMarkPending'
 import { createAutoMarker } from './autoMarkWiring'
 import { bakenCommand } from './bakenPath'
-import { cachedBeatGrid, cachedGridAudit } from './beatGridCache'
+import { cachedBeatGrid, cachedGridAudit, stopHearing } from './beatGridCache'
 import { setBeatportSession } from './beatport'
 import { beatportSession, connectBeatport, disconnectBeatport } from './beatportCredentials'
 import { ffmpegPath } from './binaries'
@@ -2547,6 +2547,7 @@ function registerIpc(): void {
       libraryTracksOf(file, libraryLocations(), { realPath: (p: string) => realpathSync(p) }),
     sources: cueSources,
     settle: (program) => programQueues[program].settle(),
+    stopHearing,
     reviews: gridReviewStore,
     reviewsChanged: () => broadcast('gridReviews:changed', null),
   })

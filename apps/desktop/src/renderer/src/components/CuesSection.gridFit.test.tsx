@@ -938,6 +938,35 @@ describe('Auto saving the grid it fitted', () => {
     },
   )
 
+  // The grid the queue could not write is the one the editor shows, waiting there: a second
+  // press judged it on the beats and said «already on the beats» with the tick, while the
+  // program still held the grid off them.
+  it('tells a grid the library queue refused as not saved when Cuadrar is pressed on it again', async () => {
+    let waiting: QueuedCues | null = null
+    const save = vi.fn<Api['cues']['save']>(async ([req]) => {
+      waiting = {
+        wanted: req.wanted,
+        fingerprint: req.fingerprint,
+        grid: req.grid,
+        gridFingerprint: req.gridFingerprint,
+      }
+      return { skipped: [] }
+    })
+    setup(LATE, READ, save)
+    window.api.cues.queued = vi.fn<Api['cues']['queued']>(async () => waiting)
+    window.api.cues.settle = vi.fn<Api['cues']['settle']>(async () => {
+      for (const [program, cb] of vi.mocked(window.api.dj.onCueQueueApplied).mock.calls)
+        if (program === 'rekordbox') act(() => cb({ refused: 'read-only' }))
+    })
+    await fitted()
+    await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('unsaved'))
+    await waitFor(() => expect(fitButton()).toBeEnabled())
+    fireEvent.click(fitButton())
+    await new Promise((r) => setTimeout(r, 100))
+    expect(toldBy('cues-fit-grid')).toBe('unsaved')
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+
   // The queue tells every window when it could not write, whatever tracks it held. A track
   // with no save waiting there was marked anyway, and once a save of it went to the queue by
   // another way (Save all, a twin's save) it read as not saved while that save only waited.
@@ -975,13 +1004,9 @@ describe('Auto saving the grid it fitted', () => {
     await screen.findByTestId('cues-save-failed')
     await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('unsaved'))
     expect(screen.getByTestId('cues-fit-grid-slot')).toHaveAttribute('data-tone', 'warn')
-    expect(fitButton()).toHaveAccessibleDescription(
-      'Could not save to rekordbox. The cues are still not saved',
-    )
+    expect(fitButton()).toHaveAccessibleDescription('rekordbox did not save the change')
     const region = screen.getByTestId('cues-fit-grid-announce')
-    await waitFor(() =>
-      expect(region).toHaveTextContent('Could not save to rekordbox. The cues are still not saved'),
-    )
+    await waitFor(() => expect(region).toHaveTextContent('rekordbox did not save the change'))
     const said = region.textContent
     await new Promise((r) => setTimeout(r, 50))
     expect(region.textContent).toBe(said)

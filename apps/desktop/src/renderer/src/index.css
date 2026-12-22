@@ -56,6 +56,9 @@
   --color-fg-muted: #a9b1d6;
   --color-fg-dim: #9aa5ce;
   --color-fg-faint: #8e96bc;
+  /* The program's grid under a quick review, dashed in fg-dim: 3:1 on the stage in each theme,
+     still under the proposal drawn solid. */
+  --grid-before-opacity: 0.6;
   --color-good: #9ece6a;
   --color-warn: #e0af68;
   --color-danger: #f7768e;
@@ -143,6 +146,7 @@
   --color-fg-muted: #424245;
   --color-fg-dim: #4a4a4d;
   --color-fg-faint: #5a5a5e;
+  --grid-before-opacity: 0.65;
   --color-good: #237a39;
   --color-warn: #a34b03;
   --color-danger: #c40316;
@@ -453,6 +457,37 @@ textarea {
 @media (prefers-reduced-motion: reduce) {
   .progress-sweep {
     animation: none;
+  }
+}
+
+/* A quick review moving on by itself: the line grows to the next track for as long as the run
+   waits (ADVANCE_MS, set inline), linear so it reads as time. Reduced motion shows where it ends;
+   the wait itself stays. */
+.review-run-grow {
+  animation-name: review-run-grow;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+@keyframes review-run-grow {
+  from {
+    transform: scaleX(var(--from));
+  }
+  to {
+    transform: scaleX(var(--to));
+  }
+}
+
+/* At the end of a run the summary stands where the wave stood: the editor around it keeps its
+   room, out of sight, so the header and bar do not move. */
+[data-run-end="true"] > :not([data-run-keep]) {
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .review-run-grow {
+    animation: none;
+    transform: scaleX(var(--to));
   }
 }
 
