@@ -1365,7 +1365,6 @@ const fileLengthMs = createFileLength({
   peek: (path) =>
     peekVerdict<WaveformResult, number>(WAVEFORM_NAMESPACE, path, (wave) => wave.durationSec),
   header: probeHeaderDuration,
-  mtimeOf: async (path) => (await stat(path)).mtimeMs,
 })
 const cueSources = {
   rekordbox: rekordboxCueSource({

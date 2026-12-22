@@ -26,6 +26,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 
 import { peekAnalysis } from './analysisCache'
 import { expandPaths } from './expand'
+import { createFileLength } from './fileLength'
 import { resolvePlayable } from './playback'
 import { loadLastSession, saveLastSession } from './session'
 import { fileStamp } from './tagIndex'
@@ -66,6 +67,12 @@ describe('stats of the tracks on disk', () => {
   it('keeps the launch sweep of the smart lists\' tags to three as well, since its four stats at a time took every libuv thread for the whole library', async () => {
     const stamps = await Promise.all(paths.map(fileStamp))
     expect(stamps).toEqual(paths.map(() => '1:1'))
+    expect(counter.max).toBeLessThanOrEqual(3)
+  })
+
+  it('keeps the dates behind the lengths of a whole list to three as well, since Bad grid asks one per row', async () => {
+    const fileLengthMs = createFileLength({ peek: async () => null, header: async () => 1 })
+    expect(await Promise.all(paths.map(fileLengthMs))).toEqual(paths.map(() => 1000))
     expect(counter.max).toBeLessThanOrEqual(3)
   })
 
