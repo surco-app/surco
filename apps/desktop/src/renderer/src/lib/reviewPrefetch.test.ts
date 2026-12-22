@@ -134,6 +134,33 @@ describe('the next track of a quick review', () => {
     expect(window.api.cues.trackCues).toHaveBeenCalledWith('102')
   })
 
+  // The run moved past the track while its reads were out: hearing its grid then takes a 'high'
+  // turn the track on screen waits for, for a track nobody is going to.
+  it('hears nothing more of a track called off while its reads were out, and logs no call-off', async () => {
+    install()
+    let answer: (cues: TrackCues) => void = () => {}
+    vi.mocked(window.api.cues.trackCues).mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve
+      }),
+    )
+    vi.mocked(window.api.cues.gridFit).mockReturnValueOnce(new Promise(() => {}))
+    vi.stubGlobal('requestIdleCallback', (f: () => void) => {
+      f()
+      return 1
+    })
+    vi.stubGlobal('cancelIdleCallback', () => {})
+    const client = new QueryClient()
+    const stop = prefetchWhenIdle(client, '102')
+    await vi.waitFor(() => expect(window.api.cues.gridFit).toHaveBeenCalled())
+    stop()
+    await client.cancelQueries({ queryKey: gridFitQuery('102').queryKey })
+    answer(read('102'))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(window.api.cues.gridAudit).not.toHaveBeenCalled()
+    expect(window.api.logError).not.toHaveBeenCalled()
+  })
+
   it('falls back to the next turn where there is no idle callback', () => {
     install()
     vi.useFakeTimers()
