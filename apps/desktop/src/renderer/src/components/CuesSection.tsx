@@ -2553,7 +2553,8 @@ function Editing({
         { contentId: savedOn, relocated: draft.relocated },
         read,
       ).catch((error) => window.api.logError(String(error)))
-    if (!taken || mode !== 'next' || shownTrack.current !== savedOn) return
+    // A quick review has no list step: stepping the list would end it.
+    if (!taken || mode !== 'next' || runOn || shownTrack.current !== savedOn) return
     onStepTrack?.()
     // Stepping focuses the list row, which on the last row stays put behind the full editor,
     // so the keys would act on a list the DJ cannot see.
@@ -3470,7 +3471,8 @@ function Editing({
               aria-checked={mode === saveThen}
               onClick={() => {
                 saveMenu.setOpen(false)
-                onSaveThen?.(mode)
+                // Under a quick review every save stays, and the DJ's choice is kept for after it.
+                if (!runOn) onSaveThen?.(mode)
                 if (!nothingToSave && !saveHeld && !saving && !savingAll) void saveWith(mode)
               }}
               className={`${SPLIT_ITEM} gap-3 whitespace-nowrap ${

@@ -208,6 +208,7 @@ function arrive(
   })
   startReviewRun([first, ...more])
   const onStepTrack = vi.fn()
+  const onSaveThen = vi.fn()
   const tree = (id: string) => (
     <QueryClientProvider client={client}>
       <SettingsProvider
@@ -219,12 +220,13 @@ function arrive(
           onToggle={vi.fn()}
           onStepTrack={onStepTrack}
           saveThen={saveThen}
+          onSaveThen={onSaveThen}
         />
       </SettingsProvider>
     </QueryClientProvider>
   )
   const view = render(tree(first.contentId))
-  return { client, onStepTrack, show: (id: string) => view.rerender(tree(id)) }
+  return { client, onStepTrack, onSaveThen, show: (id: string) => view.rerender(tree(id)) }
 }
 
 const maximize = async () => {
@@ -880,6 +882,21 @@ describe('the screen of a quick review', () => {
     await waitFor(() => expect(window.api.cues.save).toHaveBeenCalledTimes(1))
     await new Promise((r) => setTimeout(r, 50))
     expect(onStepTrack).not.toHaveBeenCalled()
+  })
+
+  // Save and next from the menu stepped the list, which ended the run, and kept «next» as the
+  // DJ's choice for every save after it.
+  it('saves and stays from the save menu’s save and next, and keeps the DJ’s choice as it was', async () => {
+    const { onStepTrack, onSaveThen } = arrive(item('101', { kind: 'cueJump', ms: 48 }))
+    await maximize()
+    key('m')
+    await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('cues-save-more'))
+    fireEvent.click(await screen.findByTestId('cues-save-mode-next'))
+    await waitFor(() => expect(window.api.cues.save).toHaveBeenCalledTimes(1))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(onStepTrack).not.toHaveBeenCalled()
+    expect(onSaveThen).not.toHaveBeenCalled()
   })
 
   // ⌘S took the track off To review and the run went on offering Accept on it. Saved by hand,
