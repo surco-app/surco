@@ -3896,14 +3896,6 @@ function Editing({
   // back. The editor mounted anew on it, on coming back to the track or by the press's own save,
   // laid nothing.
   const replacedBefore = useRef(replacedShown)
-  // A button taken away under the pointer or the focus tells no leaving.
-  useEffect(
-    () => () => {
-      beforeShown.point('hover', false)
-      beforeShown.point('focus', false)
-    },
-    [beforeShown],
-  )
   useLayoutEffect(() => {
     if (replacedShown && replacedShown !== replacedBefore.current) beforeShown.flash()
     replacedBefore.current = replacedShown

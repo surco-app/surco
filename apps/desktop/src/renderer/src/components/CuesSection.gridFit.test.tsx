@@ -1626,6 +1626,62 @@ describe('The grid before Cuadrar on the zoomed wave', () => {
     expect(outOfView()).toBe(true)
   })
 
+  // The save mounts the editor anew with the pointer still on Cuadrar, and the button that comes
+  // in under it hears no pointerenter: the grid it replaced stays while the DJ points.
+  const pointerOn = (testid: string) => {
+    const matches = HTMLElement.prototype.matches
+    return vi.spyOn(HTMLElement.prototype, 'matches').mockImplementation(function (
+      this: HTMLElement,
+      selector: string,
+    ) {
+      return selector === ':hover' ? this.dataset.testid === testid : matches.call(this, selector)
+    })
+  }
+  it('stays to show past the moment while the pointer that pressed is still on Cuadrar once its save mounts the editor anew', async () => {
+    let taken = 0
+    const save = vi.fn<Api['cues']['save']>(async () => {
+      taken++
+      return { skipped: [] }
+    })
+    setup(LATE, () => (taken > 0 ? FITTED : READ), save)
+    await ready()
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    const pointer = pointerOn('cues-fit-grid')
+    const pressed = fitButton()
+    fireEvent.pointerEnter(pressed)
+    fireEvent.click(pressed)
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeEnabled())
+    await new Promise((r) => setTimeout(r, 50))
+    expect(fitButton()).not.toBe(pressed)
+    momentPasses()
+    expect(inView()).toBe(true)
+    pointer.mockRestore()
+    fireEvent.pointerLeave(fitButton())
+    expect(outOfView()).toBe(true)
+  })
+
+  // A Cuadrar taken away under the pointer hears no pointerleave: in full screen, or with another
+  // track, the grid it replaced is not left shown as pointed at.
+  it('is not left shown as pointed at once Cuadrar goes with full screen or another track', async () => {
+    const { show } = setup(LATE)
+    await adjusted()
+    momentPasses()
+    fireEvent.pointerEnter(fitButton())
+    expect(inView()).toBe(true)
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await waitFor(() => expect(screen.queryByTestId('cues-fit-grid')).toBeNull())
+    await waitFor(() => expect(toldBy('cues-grid-auto')).toBe('adjusted'))
+    expect(outOfView()).toBe(true)
+    fireEvent.pointerEnter(screen.getByTestId('cues-grid-auto'))
+    expect(inView()).toBe(true)
+    show('104')
+    await waitFor(() => expect(toldBy('cues-grid-auto')).not.toBe('adjusted'))
+    show('103')
+    await waitFor(() => expect(toldBy('cues-grid-auto')).toBe('adjusted'))
+    expect(outOfView()).toBe(true)
+  })
+
   // A fit keeps the tempo to a few decimals, and the figure never showed on a real press while
   // it needed the very same tempo. 120.0001 moves the beats 0.3 ms over this track, 120.002
   // nearly 7 ms: only the first is one figure.

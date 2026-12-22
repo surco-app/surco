@@ -186,11 +186,39 @@ export function GridFitControl({
   // button says is drawn in the fill's ink: a state's tone over the accent all but vanished.
   const lights = lit && view.kind !== 'on'
   const tone = asks || lights ? '' : TONE[view.tone]
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const told = useRef({ hover: false, focus: false })
+  const tell = (by: 'hover' | 'focus', on: boolean) => {
+    told.current[by] = on
+    onPoint?.(by, on)
+  }
+  // A button that comes in under a still pointer, as the editor mounts anew on Cuadrar's own
+  // save, hears no pointerenter, and one taken away hears no pointerleave nor blur: it reads
+  // where the pointer and the focus are, and says it is over as it goes.
+  useEffect(() => {
+    const button = buttonRef.current
+    for (const [by, state] of [
+      ['hover', ':hover'],
+      ['focus', ':focus-visible'],
+    ] as const) {
+      if (!button?.matches(state)) continue
+      told.current[by] = true
+      onPoint?.(by, true)
+    }
+    return () => {
+      for (const by of ['hover', 'focus'] as const) {
+        if (!told.current[by]) continue
+        told.current[by] = false
+        onPoint?.(by, false)
+      }
+    }
+  }, [onPoint])
   return (
     <span data-testid={`${testid}-control`} className="flex shrink-0 items-center">
       {/* On the pair and not in the button: a disabled button takes no pointer. */}
       {tooltip && <Tooltip label={label} />}
       <button
+        ref={buttonRef}
         type="button"
         data-testid={testid}
         data-needs-fix={lights ? 'true' : undefined}
@@ -201,14 +229,14 @@ export function GridFitControl({
         onClick={onPress}
         onPointerEnter={() => {
           setPeek(shownNow)
-          onPoint?.('hover', true)
+          tell('hover', true)
         }}
         onPointerLeave={() => {
           setPeek(null)
-          onPoint?.('hover', false)
+          tell('hover', false)
         }}
-        onFocus={(e) => onPoint?.('focus', e.currentTarget.matches(':focus-visible'))}
-        onBlur={() => onPoint?.('focus', false)}
+        onFocus={(e) => tell('focus', e.currentTarget.matches(':focus-visible'))}
+        onBlur={() => tell('focus', false)}
         // A bare word at rest, as the mix decks draw their controls; the accent fill is a
         // warning to act on, at the same weight, so the button keeps its width when it lights.
         className={`press relative flex shrink-0 items-center overflow-hidden whitespace-nowrap rounded-md px-2 text-xs font-semibold text-fg-muted transition-colors enabled:hover:bg-[var(--color-hover)] data-[needs-fix=true]:bg-[var(--color-accent)] data-[needs-fix=true]:enabled:hover:bg-[var(--color-accent)] data-[needs-fix=true]:text-[var(--color-on-accent)] ${height}`}

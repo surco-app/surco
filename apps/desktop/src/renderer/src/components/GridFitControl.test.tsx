@@ -289,4 +289,58 @@ describe('GridFitControl', () => {
     expect(onPoint).toHaveBeenCalledWith('focus', false)
     expect(onPoint).not.toHaveBeenCalledWith('focus', true)
   })
+
+  const pointed = (
+    over: { busy?: boolean; disabled?: boolean },
+    onPoint: (by: 'hover' | 'focus', on: boolean) => void,
+  ) => {
+    const view = gridResultView(i18n.getFixedT('es'), 'es', '201', AT)
+    return (
+      <GridFitControl
+        testid="fit"
+        view={view}
+        folded
+        lit={false}
+        busy={over.busy ?? false}
+        disabled={over.disabled ?? false}
+        label={view.sentence}
+        answered={0}
+        onPress={vi.fn()}
+        onPoint={onPoint}
+      />
+    )
+  }
+  const under = (states: string[]) =>
+    vi
+      .spyOn(HTMLButtonElement.prototype, 'matches')
+      .mockImplementation((selector) => states.includes(selector))
+
+  // Cuadrar's own save mounts the editor anew under the pointer that pressed, and a button that
+  // comes in under a still pointer hears no pointerenter: it reads where the pointer and the
+  // focus are, or the grid it replaced went after the moment while the DJ still pointed at it.
+  // Taken away, it says the pointing is over, or the grid stayed drawn with no button to leave.
+  it('says on coming in whether the pointer or a keyboard focus is already on it, and that it is over when it goes', () => {
+    const matches = under([':hover', ':focus-visible'])
+    const onPoint = vi.fn<(by: 'hover' | 'focus', on: boolean) => void>()
+    const view = render(pointed({}, onPoint))
+    matches.mockRestore()
+    expect(onPoint.mock.calls).toEqual([
+      ['hover', true],
+      ['focus', true],
+    ])
+    onPoint.mockClear()
+    view.unmount()
+    expect(onPoint.mock.calls).toEqual([
+      ['hover', false],
+      ['focus', false],
+    ])
+  })
+
+  it('says nothing on coming in or going where nothing pointed at it', () => {
+    const matches = under([])
+    const onPoint = vi.fn<(by: 'hover' | 'focus', on: boolean) => void>()
+    render(pointed({}, onPoint)).unmount()
+    matches.mockRestore()
+    expect(onPoint).not.toHaveBeenCalled()
+  })
 })
