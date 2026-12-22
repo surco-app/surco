@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readdirSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import ffmpegStatic from 'ffmpeg-static'
@@ -130,6 +130,31 @@ describe('writing the grouping Music holds into a file without one', () => {
     expect(readdirSync(dir).filter((n) => n.includes('.tmp-'))).toEqual([])
   })
 
+  // The new ID3 chunk is the whole change: the list and the audio stay as they were.
+  it('in an INFO-only WAV adds the grouping beside the list it leaves alone', async () => {
+    const file = infoOnlyWav()
+    const list = snapshotTags(file).filter((line) => line.startsWith('riff '))
+    const audio = audioMd5(file)
+    const keeper = vi.fn().mockResolvedValue({ id: 'b1' })
+    configureOriginalKeeper(keeper)
+
+    const { outcomes, backup } = await rewriteTagFields(
+      file,
+      [{ field: 'grouping', from: '', to: 'Bases' }],
+      undefined,
+      undefined,
+      'setTagFields',
+      false,
+    )
+
+    expect(outcomes).toEqual(['written'])
+    expect(groupingOf(file)).toBe('Bases')
+    expect(snapshotTags(file).filter((line) => line.startsWith('riff '))).toEqual(list)
+    expect(audioMd5(file)).toBe(audio)
+    expect(keeper).not.toHaveBeenCalled()
+    expect(backup).toBeUndefined()
+  })
+
   it('never overwrites a grouping the file already has', async () => {
     const file = make('own', 'mp3', ['-c:a', 'libmp3lame', '-metadata', 'grouping=Peak'], false)
     const before = snapshotTags(file)
@@ -149,16 +174,52 @@ describe('writing the grouping Music holds into a file without one', () => {
   })
 })
 
-// A WAV whose tags are only an INFO list has nowhere to keep a grouping: a new ID3 chunk mirrors
-// only some of the list, and a DJ program reading that chunk first would stop seeing the rest.
-// Nobody asked for this write, so it is left alone.
 describe('which files a grouping from Music is written into', () => {
   it('writes into a WAV that already has an ID3 chunk', async () => {
     expect(await groupingFillWritable(id3OnlyWav())).toBe(true)
   })
 
-  it('leaves alone a WAV whose only tags are an INFO list', async () => {
-    expect(await groupingFillWritable(infoOnlyWav())).toBe(false)
+  // A WAV whose tags are only an INFO list gets a new ID3 chunk that mirrors the whole list, so
+  // a DJ program reading that chunk first still sees every field it saw before.
+  it('writes into a WAV whose only tags are an INFO list', async () => {
+    expect(await groupingFillWritable(infoOnlyWav())).toBe(true)
+  })
+
+  // Beside another tag, the list does not get the chunk, and the grouping would be dropped on
+  // save: the same reason a tagless file is left alone.
+  it('leaves alone a WAV whose INFO list sits beside a DivX tag', async () => {
+    const file = infoOnlyWav()
+    const f = TagFile.createFromPath(file)
+    try {
+      f.getTag(TagTypes.DivX, true).title = 'Happiness'
+      f.removeTags(TagTypes.Id3v2 | TagTypes.MovieId)
+      f.save()
+    } finally {
+      f.dispose()
+    }
+    expect(await groupingFillWritable(file)).toBe(false)
+  })
+
+  it('leaves alone a WAV with no tag at all', async () => {
+    const file = join(dir, 'tagless.wav')
+    execFileSync(FF, [
+      '-y',
+      '-v',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'sine=d=1',
+      '-c:a',
+      'pcm_s16le',
+      '-fflags',
+      '+bitexact',
+      '-map_metadata',
+      '-1',
+      file,
+    ])
+    expect(readFileSync(file).includes('LIST')).toBe(false)
+    expect(await groupingFillWritable(file)).toBe(false)
   })
 
   it.each(SHAPES)('writes into %s that has a tag to hold it', async (_shape, makeFile) => {
