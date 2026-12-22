@@ -608,7 +608,8 @@
   "footer": {
     "tagline": "Convierte, etiqueta y organiza tus pistas de DJ, listas para pinchar en segundos.",
     "product": "Producto",
-    "contactHeading": "Contacto",
+    "learnHeading": "Aprende",
+    "projectHeading": "Proyecto",
     "copyright": "© 2026 Surco · getsurco.app",
     "slogan": "tu música, en orden",
     "convertHeading": "Convertir",
@@ -697,13 +698,9 @@
     "archAppleSilicon": "Apple Silicon",
     "archIntel": "Intel",
     "macRequirement": "macOS 13 o posterior",
-    "alsoFor": "También para",
-    "macWith": "Mac con {{chip}}",
-    "monterey": "macOS 12",
+    "otherMac": "¿Tu Mac es <other>{{chip}}</other> o tiene <monterey>macOS 12</monterey>?",
     "smartscreen": "Al abrir el instalador, Windows mostrará «Windows protegió tu PC»: pulsa «Más información» y luego «Ejecutar de todas formas». Es SmartScreen avisando de que no reconoce al editor, no de que el archivo tenga nada malo.",
-    "unsupported": "Todavía no hay instalador para tu sistema.",
-    "unreachable": "No hemos podido consultar las descargas ahora mismo.",
-    "unreachableLink": "Descárgalo desde GitHub"
+    "unsupported": "Todavía no hay instalador para tu sistema."
   },
   "guide": {
     "metaTitle": "Cómo usar Surco: guía paso a paso",
@@ -1503,6 +1500,7 @@
     "cues": {
       "title": "Marca el drop. El resto de cues se pone solo.",
       "lede": "Haz clic donde rompe la pista, o deja que Auto marcar lo encuentre. Tu flujo coloca los demás cues igual en cada pista y Surco los guarda en rekordbox, Engine DJ, Traktor, Serato o VirtualDJ.",
+      "moreWays": "Mira otras maneras de marcar →",
       "unsaved": "Sin guardar",
       "flow": "Flujo",
       "flowName": "Subidón",
@@ -3919,6 +3917,7 @@
     "weeklyHeading": "Instalaciones nuevas por semana",
     "partialWeek": "Semana incompleta",
     "partialWeekNote": "semana incompleta",
+    "trend": "Tendencia",
     "usageHeading": "Equipos que usan Surco",
     "usageFigure_one": "<n>{{total}}</n> equipo se actualizó a la {{version}}",
     "usageFigure_other": "<n>{{total}}</n> equipos se actualizaron a la {{version}}",

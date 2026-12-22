@@ -65,6 +65,9 @@ type SmartListDraft = Pick<SmartList, 'name'> & Partial<Pick<SmartList, 'id' | '
 
 interface ProgramView {
   collection: string[]
+  // The program's own id of each file its collection holds once.
+  ids: Map<string, string>
+  twice: Set<string>
   tree: SourceNode[]
   // The library read: a switch in Ajustes during the pass makes every id in the view foreign.
   library: string
@@ -209,13 +212,24 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
   // What each program's collection held when last read, which the counts of the rules dialog
   // reuse while the DJ types.
   const lastCollections = new Map<DjProgram, string[]>()
-  const collectionOf = async (program: DjProgram): Promise<string[] | null> => {
+  const collectionOf = async (
+    program: DjProgram,
+  ): Promise<{ paths: string[]; ids: Map<string, string>; twice: Set<string> } | null> => {
     const read = table[program].read.collection
     if (!read) return null
     const tracks = await read()
     const paths = tracks.flatMap((t) => (t.path === null ? [] : [t.path]))
     lastCollections.set(program, paths)
-    return paths
+    const ids = new Map<string, string>()
+    const twice = new Set<string>()
+    for (const { path, contentId } of tracks) {
+      if (path === null) continue
+      const own = nfc(path)
+      if (ids.has(own)) twice.add(own)
+      else ids.set(own, contentId)
+    }
+    for (const own of twice) ids.delete(own)
+    return { paths, ids, twice }
   }
 
   // The dialog's counts read the tracks the index has not seen, whether or not a list exists
@@ -259,14 +273,15 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
   const viewOf = async (program: DjProgram, sweep: Sweep): Promise<ProgramView | null> => {
     const library = store.library(program)
     if (!(await table[program].read.available())) return null
-    const collection = await collectionOf(program)
-    if (collection === null) return null
+    const read = await collectionOf(program)
+    if (read === null) return null
+    const { paths: collection, ids, twice } = read
     if (sweep.every) await index.refresh(collection)
     else if (sweep.unseen) {
       const unseen = collection.filter((path) => !index.complete([path]))
       if (unseen.length > 0) await index.refresh(unseen)
     }
-    return { collection, tree: await table[program].read.tree(), library }
+    return { collection, ids, twice, tree: await table[program].read.tree(), library }
   }
 
   // The folder chosen in one program is matched by name in the others, which have their own ids.
@@ -526,6 +541,8 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
       tree: view.tree,
       entries: await entriesOf(program, list),
       collection: view.collection,
+      idOf: (path) => view.ids.get(nfc(path)),
+      heldTwice: (path) => view.twice.has(nfc(path)),
       tagsOf: index.tagsOf,
       indexComplete: index.complete(view.collection),
       separators: deps.separators(),
@@ -762,9 +779,9 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
       try {
         // A crate named like the list, made by hand since, takes the very same id here.
         if (NAMED_IDS.includes(program)) {
-          const collection = await collectionOf(program)
+          const collection = (await collectionOf(program))?.paths
           if (
-            collection === null ||
+            collection === undefined ||
             !(await holdsOnlyMatches(program, list, playlistId, collection))
           ) {
             store.unbury(list.id, program, library)
@@ -880,11 +897,24 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
         placeIn: samePlace ? saved?.placeIn : draft.placeIn,
         links: saved?.links ?? {},
       }
+      // A tree read can wait seconds behind the tags read off a network drive, and the rules
+      // dialog waits for this answer. A program that takes a second playlist of a name tells
+      // nothing, except the name of the folder the list goes in, which the others look for.
+      const refusing = editable().filter((program) => playlistNameTaken(program, name, [name]))
+      if (refusing.length === 0) return false
+      const folder = list.placeIn && list.placeIn.parentId !== 'root' ? list.placeIn.program : null
       const views = new Map<DjProgram, ProgramView>()
       for (const program of editable()) {
+        if (!refusing.includes(program) && program !== folder) continue
         try {
           const tree = await table[program].read.tree()
-          views.set(program, { tree, collection: [], library: store.library(program) })
+          views.set(program, {
+            tree,
+            collection: [],
+            ids: new Map(),
+            twice: new Set(),
+            library: store.library(program),
+          })
         } catch (error) {
           console.warn(`smart lists: ${program} tree unreadable`, error)
         }
@@ -906,8 +936,8 @@ export function createSmartSync(deps: SmartSyncDeps): SmartSync {
       const separators = deps.separators()
       for (const program of editable()) {
         try {
-          const collection = lastCollections.get(program) ?? (await collectionOf(program))
-          if (collection === null) continue
+          const collection = lastCollections.get(program) ?? (await collectionOf(program))?.paths
+          if (collection === undefined) continue
           const unseen = readingUnseen(program, collection)
           if ((await unseen).length > 0 && reading.get(program) === unseen) {
             counts[program] = null

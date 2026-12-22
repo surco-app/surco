@@ -8,6 +8,7 @@ import {
   type StatsRelease,
   type Week,
   weeklyInstalls,
+  weeklyTrend,
 } from '../lib/stats'
 import Footer from './Footer'
 import Header from './Header'
@@ -73,10 +74,12 @@ function WeeklyBars({
   weeks,
   label,
   quiet = false,
+  trend = [],
 }: {
   weeks: Week[]
   label: string
   quiet?: boolean
+  trend?: number[]
 }) {
   const { t } = useTranslation()
   const format = useFormat()
@@ -84,7 +87,7 @@ function WeeklyBars({
     partial ? `${format.number(n)} · ${t('stats.partialWeekNote')}` : format.number(n)
   const fills = quiet ? ['fill-faint', 'fill-faint/45'] : ['fill-blue', 'fill-blue/45']
   const H = 180
-  const max = niceMax(Math.max(...weeks.map((w) => w.mac + w.windows)))
+  const max = niceMax(Math.max(...weeks.map((w) => w.mac + w.windows), ...trend))
   const band = (W - LEFT - RIGHT) / weeks.length
   const y = (v: number) => TOP + (1 - v / max) * (H - TOP - BOTTOM)
   const firstOfMonth = weeks.filter(
@@ -137,6 +140,17 @@ function WeeklyBars({
           </rect>
         </g>
       ))}
+      {trend.length > 0 && (
+        <polyline
+          data-testid="stats-trend"
+          points={trend.map((v, i) => `${LEFT + i * band + band / 2},${y(v)}`).join(' ')}
+          fill="none"
+          strokeWidth={1.5}
+          strokeDasharray="5 4"
+          strokeLinecap="round"
+          className="stroke-fg"
+        />
+      )}
       {firstOfMonth.map((w) => (
         <text
           key={w.week}
@@ -152,7 +166,15 @@ function WeeklyBars({
   )
 }
 
-function Legend({ quiet = false, partial = false }: { quiet?: boolean; partial?: boolean }) {
+function Legend({
+  quiet = false,
+  partial = false,
+  trend = false,
+}: {
+  quiet?: boolean
+  partial?: boolean
+  trend?: boolean
+}) {
   const { t } = useTranslation()
   const dots = quiet ? ['bg-faint', 'bg-faint/45'] : ['bg-blue', 'bg-blue/45']
   return (
@@ -177,6 +199,12 @@ function Legend({ quiet = false, partial = false }: { quiet?: boolean; partial?:
           <span data-testid="stats-partial-legend-label">{t('stats.partialWeek')}</span>
         </span>
       )}
+      {trend && (
+        <span className="flex items-center gap-1.5">
+          <span className="w-3 border-t-[1.5px] border-dashed border-fg" />
+          <span data-testid="stats-trend-legend-label">{t('stats.trend')}</span>
+        </span>
+      )}
     </p>
   )
 }
@@ -188,6 +216,7 @@ export function StatsView({ stats }: { stats: Stats }) {
   const latest = days[days.length - 1]
   const measuredSince = days.find((d) => !d.estimated)?.date ?? latest.date
   const weekly = weeklyInstalls(days)
+  const trend = weeklyTrend(weekly)
   const updated = stats.versions.find((v) => v.mac + v.windows > 0)
   const updatedCount = updated ? updated.mac + updated.windows : 0
 
@@ -234,9 +263,9 @@ export function StatsView({ stats }: { stats: Stats }) {
       <section className="py-12" data-testid="stats-weekly">
         <Kicker>{t('stats.weeklyHeading')}</Kicker>
         <div className="mt-8">
-          <WeeklyBars weeks={weekly} label={t('stats.weeklyHeading')} />
+          <WeeklyBars weeks={weekly} label={t('stats.weeklyHeading')} trend={trend} />
         </div>
-        <Legend partial={weekly.some((w) => w.partial)} />
+        <Legend partial={weekly.some((w) => w.partial)} trend={trend.length > 0} />
       </section>
 
       <section className="py-12" data-testid="stats-usage">

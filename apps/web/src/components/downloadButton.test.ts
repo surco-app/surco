@@ -3,6 +3,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import desktop from '../../../desktop/package.json'
 import { loadI18n } from '../i18n'
 import DownloadButton from './DownloadButton'
 
@@ -71,5 +72,63 @@ describe('DownloadButton leading slot', () => {
     const container = await render('Mozilla/5.0 (Windows NT 10.0; Win64; x64)')
     const link = container.querySelector('a[href="https://example.test/Surco-1.2.3-setup.exe"]')
     expect(link?.querySelector('[data-testid="download-cta-lead"]')).not.toBeNull()
+  })
+})
+
+describe('DownloadButton when GitHub refuses the releases list', () => {
+  // GitHub allows 60 unauthenticated API calls an hour per IP, so a shared office or a
+  // visitor browsing several pages gets a 403. The button stayed a spinner forever, and
+  // then only opened the release page; the installer itself downloads without the API.
+  it('still downloads the installer of the version this site was built with', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: false, status: 403, json: async () => ({}) })),
+    )
+    const container = await render(
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15',
+    )
+    expect(container.querySelector('[aria-busy="true"]')).toBeNull()
+    const cta = container.querySelector('[data-testid="download-cta"]')
+    expect(cta?.getAttribute('href')).toBe(
+      `https://github.com/surco-app/surco-releases/releases/download/v${desktop.version}/Surco-${desktop.version}-arm64.dmg`,
+    )
+    expect(cta?.textContent).toBe('Descargar para Mac')
+  })
+})
+
+describe('DownloadButton other Mac builds', () => {
+  // Safari and Firefox can't tell the CPU, so an Intel or Monterey owner only gets the
+  // right build if they spot the other ones. At the end of the facts row, in its grey
+  // monospace, they went unseen; they get a line of their own, asked as a question.
+  it('asks about the other Mac on its own line, apart from the facts row', async () => {
+    const asset = (name: string) => ({
+      name,
+      size: 168_000_000,
+      browser_download_url: `https://example.test/${name}`,
+    })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => [
+          {
+            tag_name: 'v1.54.0',
+            draft: false,
+            assets: [asset('Surco-1.54.0-arm64.dmg'), asset('Surco-1.54.0-x64.dmg')],
+          },
+        ],
+      })),
+    )
+    const container = await render(
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15',
+    )
+    const facts = container.querySelector('[data-testid="download-facts"]')
+    const other = container.querySelector('[data-testid="download-alternatives"]')
+    expect(other?.textContent).toBe('¿Tu Mac es Intel o tiene macOS 12?')
+    expect(other?.tagName.toLowerCase()).toBe('p')
+    expect(facts?.parentElement?.contains(other ?? null)).toBe(false)
+    expect(other?.querySelector('[data-testid="download-other-mac"]')?.getAttribute('href')).toBe(
+      'https://example.test/Surco-1.54.0-x64.dmg',
+    )
   })
 })

@@ -608,7 +608,8 @@
   "footer": {
     "tagline": "DJトラックを変換・タグ付け・整理。数秒でプレイの準備が整います。",
     "product": "製品",
-    "contactHeading": "お問い合わせ",
+    "learnHeading": "学ぶ",
+    "projectHeading": "プロジェクト",
     "copyright": "© 2026 Surco · getsurco.app",
     "slogan": "音楽を、きちんと整理",
     "convertHeading": "変換",
@@ -697,13 +698,9 @@
     "archAppleSilicon": "Apple Silicon",
     "archIntel": "Intel",
     "macRequirement": "macOS 13 以降",
-    "alsoFor": "その他：",
-    "macWith": "{{chip}} Mac",
-    "monterey": "macOS 12",
+    "otherMac": "お使いの Mac が <other>{{chip}}</other> または <monterey>macOS 12</monterey> の場合",
     "smartscreen": "インストーラーを開くと Windows に「Windows によって PC が保護されました」と表示されます。「詳細情報」をクリックし、次に「実行」をクリックしてください。これは SmartScreen が発行元を認識していないというだけで、ファイルに問題があるわけではありません。",
-    "unsupported": "お使いのシステム向けのインストーラはまだありません。",
-    "unreachable": "現在ダウンロードを確認できません。",
-    "unreachableLink": "GitHub からダウンロードしてください"
+    "unsupported": "お使いのシステム向けのインストーラはまだありません。"
   },
   "guide": {
     "metaTitle": "Surco の使い方：ステップバイステップガイド",
@@ -1505,6 +1502,7 @@
     "cues": {
       "title": "ドロップを指定するだけ。残りのキューは自動で配置。",
       "lede": "トラックのドロップ位置をクリックするか、自動マークに探させましょう。残りのキューはフローがどのトラックにも同じように配置し、Surcoがrekordbox、Engine DJ、Traktor、Serato、VirtualDJに保存します。",
+      "moreWays": "ほかのマークの付け方を見る →",
       "unsaved": "未保存",
       "flow": "フロー",
       "flowName": "Subidón",
@@ -3916,6 +3914,7 @@
     "weeklyHeading": "週ごとの新規インストール",
     "partialWeek": "7 日に満たない週",
     "partialWeekNote": "7 日に満たない週",
+    "trend": "傾向",
     "usageHeading": "Surco を使っているコンピュータ",
     "usageFigure_one": "<n>{{total}}</n>台のコンピュータが {{version}} にアップデートされました",
     "usageFigure_other": "<n>{{total}}</n>台のコンピュータが {{version}} にアップデートされました",

@@ -158,7 +158,7 @@ describe('createSmartSync', () => {
           parentId: 'root',
           name: 'House',
           folder: false,
-          tracks: [{ paths: ['/m/house.mp3'] }],
+          tracks: [{ contentId: '0', paths: ['/m/house.mp3'] }],
         },
       ])
     }
@@ -169,6 +169,44 @@ describe('createSmartSync', () => {
       traktor: { playlistId: 'traktor-1' },
     })
     expect(deps.changed).toHaveBeenCalledTimes(1)
+  })
+
+  // Found by path, every track is resolved through its folders: about 30 ms a file on a network
+  // drive, seconds of a frozen app for a list of hundreds, in the main process.
+  it('names each track by the id the collection read gave it, so no file is resolved by path', async () => {
+    const { fakes, sync } = await setup(['rekordbox'])
+    fakes.rekordbox.collection = ['/m/techno.mp3', '/m/house.mp3']
+    await sync.run()
+    expect(fakes.rekordbox.saves).toEqual([
+      expect.objectContaining({
+        kind: 'create',
+        tracks: [{ contentId: '1', paths: ['/m/house.mp3'] }],
+      }),
+    ])
+
+    fakes.rekordbox.saves = []
+    fakes.rekordbox.playlists.set('rekordbox-1', [])
+    await sync.run()
+    expect(fakes.rekordbox.saves).toEqual([
+      {
+        kind: 'add',
+        playlistId: 'rekordbox-1',
+        tracks: [{ contentId: '1', paths: ['/m/house.mp3'] }],
+      },
+    ])
+  })
+
+  // Two rows of the collection for one file: every program refuses to guess which one the
+  // playlist takes, so asking only resolved the file on the drive again, on every pass.
+  it('leaves out a file the collection holds twice', async () => {
+    const { fakes, sync } = await setup(['rekordbox'])
+    fakes.rekordbox.collection = ['/m/house.mp3', '/m/techno.mp3', '/m/house.mp3'.normalize('NFD')]
+    await sync.run()
+    expect(fakes.rekordbox.saves).toEqual([expect.objectContaining({ kind: 'create', tracks: [] })])
+
+    fakes.rekordbox.saves = []
+    await sync.run()
+    expect(fakes.rekordbox.saves).toEqual([])
   })
 
   it('waits for a queued create, so the program open never gets the list twice', async () => {
@@ -190,7 +228,7 @@ describe('createSmartSync', () => {
     await sync.run()
     expect(store.get('house')?.links.rekordbox).toEqual({ playlistId: '77' })
     expect(rb.saves).toEqual([
-      { kind: 'add', playlistId: '77', tracks: [{ paths: ['/m/house.mp3'] }] },
+      { kind: 'add', playlistId: '77', tracks: [{ contentId: '0', paths: ['/m/house.mp3'] }] },
     ])
   })
 
@@ -1041,6 +1079,36 @@ describe('createSmartSync', () => {
     store.setLink('house', 'engine', { playlistId: '4' })
     expect(await sync.nameTaken({ id: 'house', name: 'Warm' })).toBe(false)
     expect(await sync.nameTaken({ name: 'Warm' })).toBe(true)
+  })
+
+  // The rules dialog closes only once this answers, and a rekordbox tree read waits seconds while
+  // the index reads tags off a network drive. rekordbox and Traktor take any name.
+  it('tells a name free without reading a tree when no synced program refuses a second one', async () => {
+    const { fakes, sync } = await setup(['rekordbox', 'traktor'])
+    for (const program of ['rekordbox', 'traktor'] as const)
+      fakes[program].program.read.tree = () => new Promise(() => {})
+    expect(
+      await sync.nameTaken({ name: 'House', placeIn: { program: 'rekordbox', parentId: 'f' } }),
+    ).toBe(false)
+  })
+
+  it('reads the tree of a program that takes any name only for the folder the list goes in', async () => {
+    const { fakes, sync } = await setup(['engine', 'rekordbox'])
+    fakes.engine.tree.push({
+      id: '7',
+      name: 'Sets',
+      kind: 'folder',
+      children: [{ id: '8', name: 'Warm', kind: 'playlist' }],
+    })
+    fakes.rekordbox.tree.push({ id: 'f', name: 'Sets', kind: 'folder', children: [] })
+    const rekordboxTree = vi.spyOn(fakes.rekordbox.program.read, 'tree')
+    expect(
+      await sync.nameTaken({ name: 'Warm', placeIn: { program: 'rekordbox', parentId: 'root' } }),
+    ).toBe(false)
+    expect(rekordboxTree).not.toHaveBeenCalled()
+    expect(
+      await sync.nameTaken({ name: 'Warm', placeIn: { program: 'rekordbox', parentId: 'f' } }),
+    ).toBe(true)
   })
 
   it('stops writing to a program whose library is switched during a pass', async () => {

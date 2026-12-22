@@ -608,7 +608,8 @@
   "footer": {
     "tagline": "Konvertiere, tagge und ordne deine DJ-Tracks, in Sekunden bereit zum Auflegen.",
     "product": "Produkt",
-    "contactHeading": "Kontakt",
+    "learnHeading": "Lernen",
+    "projectHeading": "Projekt",
     "copyright": "© 2026 Surco · getsurco.app",
     "slogan": "deine Musik, in Ordnung",
     "convertHeading": "Konvertieren",
@@ -697,13 +698,9 @@
     "archAppleSilicon": "Apple Silicon",
     "archIntel": "Intel",
     "macRequirement": "macOS 13 oder neuer",
-    "alsoFor": "Auch für",
-    "macWith": "Mac mit {{chip}}",
-    "monterey": "macOS 12",
+    "otherMac": "Ist dein Mac ein <other>{{chip}}</other>-Mac oder auf <monterey>macOS 12</monterey>?",
     "smartscreen": "Wenn du das Installationsprogramm öffnest, zeigt Windows „Der Computer wurde durch Windows geschützt“. Klick auf „Weitere Informationen“ und dann auf „Trotzdem ausführen“. Das ist SmartScreen, das den Herausgeber nicht kennt. Mit der Datei ist alles in Ordnung.",
-    "unsupported": "Für dein System gibt es noch kein Installationsprogramm.",
-    "unreachable": "Wir konnten die Downloads gerade nicht abrufen.",
-    "unreachableLink": "Von GitHub herunterladen"
+    "unsupported": "Für dein System gibt es noch kein Installationsprogramm."
   },
   "guide": {
     "metaTitle": "So nutzt du Surco: Schritt-für-Schritt-Anleitung",
@@ -1505,6 +1502,7 @@
     "cues": {
       "title": "Markier den Drop. Die übrigen Cues setzen sich selbst.",
       "lede": "Klick dorthin, wo der Track droppt, oder lass Auto-Markieren die Stelle finden. Dein Ablauf setzt die übrigen Cues in jedem Track gleich, und Surco speichert sie in rekordbox, Engine DJ, Traktor, Serato oder VirtualDJ.",
+      "moreWays": "Sieh dir andere Markierweisen an →",
       "unsaved": "Nicht gespeichert",
       "flow": "Ablauf",
       "flowName": "Subidón",
@@ -3921,6 +3919,7 @@
     "weeklyHeading": "Neue Installationen pro Woche",
     "partialWeek": "Unvollständige Woche",
     "partialWeekNote": "unvollständige Woche",
+    "trend": "Trend",
     "usageHeading": "Rechner, die Surco nutzen",
     "usageFigure_one": "<n>{{total}}</n> Rechner wurde auf {{version}} aktualisiert",
     "usageFigure_other": "<n>{{total}}</n> Rechner wurden auf {{version}} aktualisiert",

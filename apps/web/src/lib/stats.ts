@@ -219,3 +219,20 @@ export function weeklyInstalls(days: Day[]): Week[] {
   if (lastDay !== dateOf(last + 6 * DAY_MS)) weeks[weeks.length - 1].partial = true
   return weeks
 }
+
+// Installs grow by a share of what came before, not by a fixed number, so the trend is a
+// straight line through the logarithms. That keeps it above zero, and a one-off spike such
+// as a mention on a forum moves it far less than a straight line through the counts. A
+// partial week would read as a drop, so the fit leaves it out but the line still spans it.
+export function weeklyTrend(weeks: Week[]): number[] {
+  const points = weeks.flatMap((w, x) =>
+    w.partial ? [] : [{ x, y: Math.log(Math.max(w.mac + w.windows, 1)) }],
+  )
+  if (points.length < 2) return []
+  const meanX = points.reduce((sum, p) => sum + p.x, 0) / points.length
+  const meanY = points.reduce((sum, p) => sum + p.y, 0) / points.length
+  const slope =
+    points.reduce((sum, p) => sum + (p.x - meanX) * (p.y - meanY), 0) /
+    points.reduce((sum, p) => sum + (p.x - meanX) ** 2, 0)
+  return weeks.map((_, x) => Math.exp(meanY + slope * (x - meanX)))
+}

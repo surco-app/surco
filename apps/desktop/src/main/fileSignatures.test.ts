@@ -48,6 +48,41 @@ describe('fileSignatures', () => {
     expect(save).toHaveBeenLastCalledWith({ '/nas/a.wav': 100 })
   })
 
+  // The list's peeks ask for a few thousand dates at once: through the shared stat queue they
+  // leave libuv's threads to every other read, which otherwise waited seconds behind a NAS.
+  // A caller that names no way of asking is one waiting on the answer now (a wave, a write):
+  // it goes ahead of the queue, but still through it, since a direct stat beside three that hang
+  // on an unanswering NAS took libuv's last thread from every local read for a minute.
+  it('asks the disk for a file never seen the way its caller asks, ahead of the queue when it names none', async () => {
+    const { signatures, stat } = setup({}, { '/nas/a.wav': 100, '/nas/b.wav': 200 })
+
+    await signatures.mtimeOf('/nas/a.wav', { urgent: false })
+    await signatures.mtimeOf('/nas/b.wav')
+
+    expect(stat).toHaveBeenNthCalledWith(1, '/nas/a.wav', { urgent: false })
+    expect(stat).toHaveBeenNthCalledWith(2, '/nas/b.wav', { urgent: true })
+  })
+
+  it('asks a fresh date and a change before a write ahead of the queue as well', async () => {
+    const { signatures, stat } = setup({ '/nas/a.wav': 100 }, { '/nas/a.wav': 100 })
+
+    await signatures.fresh('/nas/a.wav')
+    await signatures.changed('/nas/a.wav')
+
+    expect(stat).toHaveBeenNthCalledWith(1, '/nas/a.wav', { urgent: true })
+    expect(stat).toHaveBeenNthCalledWith(2, '/nas/a.wav', { urgent: true })
+  })
+
+  // The list peeks three caches of each track at once: three questions to the NAS for one date.
+  it('asks the disk once for a file never seen that is looked up several times at once', async () => {
+    const { signatures, stat } = setup({}, { '/nas/a.wav': 100 })
+
+    const dates = await Promise.all([1, 2, 3].map(() => signatures.mtimeOf('/nas/a.wav')))
+
+    expect(dates).toEqual([100, 100, 100])
+    expect(stat).toHaveBeenCalledOnce()
+  })
+
   it('checks a remembered date in the background and says nothing when it still holds', async () => {
     const { signatures, onChanged, verify, verifyStat } = setup(
       { '/nas/a.wav': 100 },

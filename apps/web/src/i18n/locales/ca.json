@@ -608,7 +608,8 @@
   "footer": {
     "tagline": "Converteix, etiqueta i organitza les teves pistes de DJ, a punt per punxar en pocs segons.",
     "product": "Producte",
-    "contactHeading": "Contacte",
+    "learnHeading": "Aprèn",
+    "projectHeading": "Projecte",
     "copyright": "© 2026 Surco · getsurco.app",
     "slogan": "la teva música, en ordre",
     "convertHeading": "Convertir",
@@ -697,13 +698,9 @@
     "archAppleSilicon": "Apple Silicon",
     "archIntel": "Intel",
     "macRequirement": "macOS 13 o posterior",
-    "alsoFor": "També per a",
-    "macWith": "Mac amb {{chip}}",
-    "monterey": "macOS 12",
+    "otherMac": "El teu Mac és <other>{{chip}}</other> o té <monterey>macOS 12</monterey>?",
     "smartscreen": "En obrir l'instal·lador, Windows mostrarà «Windows ha protegit el PC». Prem «Més informació» i després «Executa igualment». És l'SmartScreen, que avisa que no reconeix l'editor, no que el fitxer tingui res de dolent.",
-    "unsupported": "Encara no hi ha instal·lador per al teu sistema.",
-    "unreachable": "Ara mateix no hem pogut consultar les baixades.",
-    "unreachableLink": "Baixa'l des de GitHub"
+    "unsupported": "Encara no hi ha instal·lador per al teu sistema."
   },
   "guide": {
     "metaTitle": "Com fer servir Surco: guia pas a pas",
@@ -1503,6 +1500,7 @@
     "cues": {
       "title": "Marca el drop. La resta de cues es posen sols.",
       "lede": "Fes clic on esclata la pista, o deixa que «Marcar automàticament» el trobi. El teu flux col·loca els altres cues igual a cada pista i Surco els desa a rekordbox, Engine DJ, Traktor, Serato o VirtualDJ.",
+      "moreWays": "Mira altres maneres de marcar →",
       "unsaved": "Sense desar",
       "flow": "Flux",
       "flowName": "Pujada",
@@ -3919,6 +3917,7 @@
     "weeklyHeading": "Instal·lacions noves per setmana",
     "partialWeek": "Setmana incompleta",
     "partialWeekNote": "setmana incompleta",
+    "trend": "Tendència",
     "usageHeading": "Equips que fan servir Surco",
     "usageFigure_one": "<n>{{total}}</n> equip s'ha actualitzat a la {{version}}",
     "usageFigure_other": "<n>{{total}}</n> equips s'han actualitzat a la {{version}}",

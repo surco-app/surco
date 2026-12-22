@@ -16,14 +16,31 @@ import { CORE_RECIPES } from './recipes'
 
 const DESKTOP = resolve(__dirname, '../../..')
 const brainThere = existsSync(join(DESKTOP, 'brain', 'index.ts'))
-// The core is meant to cost 20 s of CPU; the assertion allows 30 so a machine loaded with other
-// work does not fail the suite for everyone, and the figure to watch is printed on every run.
+// The core is meant to cost 20 s of CPU on the idle development machine; the assertion allows 30
+// so noise does not fail the suite for everyone, and the figure to watch is printed on every run.
 const TARGET_MS = 20_000
 const LIMIT_MS = 30_000
+// What referenceCpuMs costs on that idle machine. Under the full suite the same work costs twice
+// the CPU time (cores shared with other workers, memory bandwidth, efficiency cores), so the bench
+// is told apart from the machine's state by how much a fixed workload slowed down around it.
+const REFERENCE_IDLE_MS = 500
 
 let engines: BenchEngine[]
 let runs: BenchRun[]
 let cpuMs: number
+
+// A fixed pass over a 16 MB Float32Array, the bench's kind of work: under load it slows down by
+// about what the bench does (×1.5 beside busy cores, ×2.2 beside memory-bound ones), where a
+// tight scalar loop barely moves. It shares no code with the bench, so a slower bench still shows.
+function referenceCpuMs(): number {
+  const start = process.threadCpuUsage()
+  const samples = new Float32Array(1 << 22)
+  for (let round = 0; round < 20; round++)
+    for (let i = 0; i < samples.length; i++)
+      samples[i] = Math.sin(i * 0.001 + round) + samples[i] * 0.5
+  const used = process.threadCpuUsage(start)
+  return (used.user + used.system) / 1000
+}
 
 const runOf = (engine: BenchEngine['name']): BenchRun => {
   const run = runs.find((r) => r.engine === engine)
@@ -42,13 +59,20 @@ beforeAll(async () => {
   // The time on this thread, not on the wall clock: the suite runs beside other workers and
   // other work on a shared machine, which stretch the wall clock of the same pass severalfold,
   // and the budget is about what the bench itself costs.
+  // That time still grows with the load, so it is scaled by the reference measured twice before
+  // and twice after the pass. One sample alone strays by a third under the same steady load, so
+  // the middle two stand for the load the pass ran under.
+  const references = [referenceCpuMs(), referenceCpuMs()]
   const start = process.threadCpuUsage()
   runs = await runBench(CORE_RECIPES, engines)
   const used = process.threadCpuUsage(start)
-  cpuMs = (used.user + used.system) / 1000
+  references.push(referenceCpuMs(), referenceCpuMs())
+  const [, low, high] = references.sort((a, b) => a - b)
+  const slowdown = (low + high) / 2 / REFERENCE_IDLE_MS
+  cpuMs = (used.user + used.system) / 1000 / slowdown
   // console.log does not reach the terminal in this suite; stdout does.
   process.stdout.write(
-    `grid and cue bench: ${(cpuMs / 1000).toFixed(1)} s of CPU (target ${TARGET_MS / 1000} s)\n`,
+    `grid and cue bench: ${(cpuMs / 1000).toFixed(1)} s of CPU on an idle machine (target ${TARGET_MS / 1000} s; machine ×${slowdown.toFixed(2)})\n`,
   )
 }, 600_000)
 

@@ -94,6 +94,7 @@ export function groupingFillDeps(env: GroupingFillEnv): GroupingFillDeps {
       const now = await env.musicReads.run(() => env.locationNow(persistentId), 'low')
       return now !== null && now.normalize('NFC') === path.normalize('NFC')
     },
+    log,
   }
 }
 

@@ -128,13 +128,11 @@ export const PRODUCT_PAGES: Record<ProductPageId, ProductPage> = {
 export const PRODUCT_PAGE_IDS = Object.keys(PRODUCT_PAGES) as ProductPageId[]
 
 // The footer carries the pages a visitor would look for by name; the alternatives are
-// reached from these and from each other.
-export const FOOTER_PRODUCT_PAGES: ProductPageId[] = [
-  'fakeFlacDetector',
-  'discogsTagger',
-  'compare',
-  'facts',
-]
+// reached from these and from each other. The tools a visitor runs sit under Producto, and
+// the pages they read to weigh Surco up sit under Aprende with the guide.
+export const FOOTER_PRODUCT_PAGES: ProductPageId[] = ['fakeFlacDetector', 'discogsTagger']
+
+export const FOOTER_LEARN_PAGES: ProductPageId[] = ['compare', 'facts']
 
 export function productPath(id: ProductPageId, lang: Language): string {
   const page = PRODUCT_PAGES[id]

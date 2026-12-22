@@ -608,7 +608,8 @@
   "footer": {
     "tagline": "Convert, tag and organize your DJ tracks, ready to play in seconds.",
     "product": "Product",
-    "contactHeading": "Contact",
+    "learnHeading": "Learn",
+    "projectHeading": "Project",
     "copyright": "© 2026 Surco · getsurco.app",
     "slogan": "your music, in order",
     "convertHeading": "Convert",
@@ -697,13 +698,9 @@
     "archAppleSilicon": "Apple Silicon",
     "archIntel": "Intel",
     "macRequirement": "macOS 13 or later",
-    "alsoFor": "Also for",
-    "macWith": "{{chip}} Mac",
-    "monterey": "macOS 12",
+    "otherMac": "Is your Mac <other>{{chip}}</other> or on <monterey>macOS 12</monterey>?",
     "smartscreen": "When you open the installer, Windows will show “Windows protected your PC”: click “More info”, then “Run anyway”. That’s SmartScreen saying it doesn’t recognise the publisher, not that anything is wrong with the file.",
-    "unsupported": "There's no installer for your system yet.",
-    "unreachable": "We couldn't check the downloads right now.",
-    "unreachableLink": "Download it from GitHub"
+    "unsupported": "There's no installer for your system yet."
   },
   "guide": {
     "metaTitle": "How to use Surco: step-by-step guide",
@@ -1503,6 +1500,7 @@
     "cues": {
       "title": "Mark the drop. The rest of the cues place themselves.",
       "lede": "Click where the track drops, or let Auto mark find it. Your flow places the other cues the same way on every track and Surco saves them to rekordbox, Engine DJ, Traktor, Serato or VirtualDJ.",
+      "moreWays": "See other ways to mark →",
       "unsaved": "Not saved",
       "flow": "Flow",
       "flowName": "Subidón",
@@ -3919,6 +3917,7 @@
     "weeklyHeading": "New installs per week",
     "partialWeek": "Partial week",
     "partialWeekNote": "partial week",
+    "trend": "Trend",
     "usageHeading": "Computers using Surco",
     "usageFigure_one": "<n>{{total}}</n> computer updated to {{version}}",
     "usageFigure_other": "<n>{{total}}</n> computers updated to {{version}}",

@@ -608,7 +608,8 @@
   "footer": {
     "tagline": "Converti, tagga e organizza i tuoi brani da DJ, pronti da suonare in pochi secondi.",
     "product": "Prodotto",
-    "contactHeading": "Contatti",
+    "learnHeading": "Impara",
+    "projectHeading": "Progetto",
     "copyright": "© 2026 Surco · getsurco.app",
     "slogan": "la tua musica, in ordine",
     "convertHeading": "Converti",
@@ -697,13 +698,9 @@
     "archAppleSilicon": "Apple Silicon",
     "archIntel": "Intel",
     "macRequirement": "macOS 13 o successivo",
-    "alsoFor": "Disponibile anche per",
-    "macWith": "Mac con {{chip}}",
-    "monterey": "macOS 12",
+    "otherMac": "Il tuo Mac è <other>{{chip}}</other> o ha <monterey>macOS 12</monterey>?",
     "smartscreen": "Quando apri il programma di installazione, Windows mostrerà «Windows ha protetto il PC». Premi «Ulteriori informazioni» e poi «Esegui comunque». È SmartScreen che avvisa di non riconoscere l'editore, non che il file abbia qualcosa che non va.",
-    "unsupported": "Non c'è ancora un programma di installazione per il tuo sistema.",
-    "unreachable": "Al momento non riusciamo a controllare i download.",
-    "unreachableLink": "Scaricalo da GitHub"
+    "unsupported": "Non c'è ancora un programma di installazione per il tuo sistema."
   },
   "guide": {
     "metaTitle": "Come usare Surco, guida passo passo",
@@ -1503,6 +1500,7 @@
     "cues": {
       "title": "Segna il drop. Gli altri cue si mettono da soli.",
       "lede": "Fai clic dove parte il brano, o lascia che Segna in automatico lo trovi. Il tuo flusso piazza gli altri cue allo stesso modo in ogni brano e Surco li salva in rekordbox, Engine DJ, Traktor, Serato o VirtualDJ.",
+      "moreWays": "Guarda altri modi di marcare →",
       "unsaved": "Non salvato",
       "flow": "Flusso",
       "flowName": "Subidón",
@@ -3917,6 +3915,7 @@
     "weeklyHeading": "Nuove installazioni a settimana",
     "partialWeek": "Settimana incompleta",
     "partialWeekNote": "settimana incompleta",
+    "trend": "Tendenza",
     "usageHeading": "Computer che usano Surco",
     "usageFigure_one": "<n>{{total}}</n> computer si è aggiornato alla {{version}}",
     "usageFigure_other": "<n>{{total}}</n> computer si sono aggiornati alla {{version}}",

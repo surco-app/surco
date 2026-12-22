@@ -26,17 +26,25 @@ function block(html: string, testid: string): string {
 const hrefs = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1])
 
 // The header held nine items: six links, the theme, the language by name and the download.
-// It keeps the four pages a visitor goes looking for. "Cómo funciona" only jumped to a
+// It keeps the pages a visitor goes looking for. "Cómo funciona" only jumped to a
 // section of the same home page, which scrolling reaches anyway, and "Donar" sat level with
-// the download it competed with; both live in the footer.
+// the download it competed with; both live in the footer. "Maneras de marcar" joined as the
+// fifth: the shared ways of marking cues are something a DJ comes back to pick from, and
+// tucked in the footer they were found only by those who already knew they existed.
 describe('header navigation', () => {
-  const pages = [PAGES.features.es, PAGES.guide.es, PAGES.useCases.es, PAGES.changelog.es]
+  const pages = [
+    PAGES.features.es,
+    PAGES.guide.es,
+    PAGES.useCases.es,
+    PAGES.markingWays.es,
+    PAGES.changelog.es,
+  ]
 
-  it('header-nav links the four pages and nothing else', () => {
+  it('header-nav links the five pages and nothing else', () => {
     expect(hrefs(block(render(Header), 'header-nav'))).toEqual(pages)
   })
 
-  it('header-mobile-nav links the four pages and ends on the install button, since the menu hides the one in the bar', () => {
+  it('header-mobile-nav links the five pages and ends on the install button, since the menu hides the one in the bar', () => {
     expect(hrefs(block(render(Header), 'header-mobile-nav'))).toEqual([...pages, '#instalar'])
   })
 
@@ -49,7 +57,41 @@ describe('header navigation', () => {
 
   it('wraps the footer link columns in labelled navigation landmarks', () => {
     const labels = [...render(Footer).matchAll(/<nav aria-label="([^"]+)"/g)].map((m) => m[1])
-    expect(labels).toEqual(['Producto', 'Convertir'])
+    expect(labels).toEqual(['Producto', 'Aprende', 'Convertir', 'Proyecto'])
+  })
+
+  // One long Producto column mixed what Surco is with how to learn it and who makes it, so
+  // a visitor scanning for the guide read past fourteen links. Each column now answers one
+  // question, and the reading pages sit together under Aprende.
+  it('groups the footer links by what the visitor is after', () => {
+    const footer = render(Footer)
+    const column = (label: string) => {
+      const start = footer.indexOf(`<nav aria-label="${label}"`)
+      expect(start, label).toBeGreaterThan(-1)
+      return hrefs(footer.slice(start, footer.indexOf('</nav>', start)))
+    }
+    expect(column('Producto')).toEqual([
+      PAGES.features.es,
+      `${PAGES.features.es}#instalar`,
+      `${PAGES.features.es}#faq`,
+      '/detector-flac-falsos',
+      '/etiquetador-discogs',
+    ])
+    expect(column('Aprende')).toEqual([
+      PAGES.guide.es,
+      PAGES.useCases.es,
+      PAGES.markingWays.es,
+      '/comparativa',
+      '/datos',
+    ])
+    expect(column('Proyecto')).toEqual([
+      PAGES.changelog.es,
+      PAGES.stats.es,
+      DONATE_URL,
+      GITHUB_REPO,
+      'mailto:hello@vicent.io',
+      'https://vicent.io',
+    ])
   })
 
   it('shows the language as its short code and names it for screen readers', () => {
