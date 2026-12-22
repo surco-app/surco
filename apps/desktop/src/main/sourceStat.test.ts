@@ -1,6 +1,7 @@
+import { homedir } from 'node:os'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const counter = vi.hoisted(() => ({ now: 0, max: 0, order: [] as string[] }))
+const counter = vi.hoisted(() => ({ now: 0, max: 0, order: [] as string[], hung: [] as (() => void)[] }))
 
 vi.mock('electron', () => {
   const { mkdtempSync } = require('node:fs')
@@ -17,7 +18,8 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       counter.order.push(path)
       counter.now++
       counter.max = Math.max(counter.max, counter.now)
-      await new Promise((r) => setTimeout(r, 1))
+      if (path.includes('/hung/')) await new Promise<void>((r) => counter.hung.push(r))
+      else await new Promise((r) => setTimeout(r, 1))
       counter.now--
       return { isDirectory: () => false, size: 1, mtimeMs: 1 }
     },
@@ -29,6 +31,7 @@ import { expandPaths } from './expand'
 import { createFileLength } from './fileLength'
 import { resolvePlayable } from './playback'
 import { loadLastSession, saveLastSession } from './session'
+import { onSystemDisk, sourceStat } from './sourceStat'
 import { fileStamp } from './tagIndex'
 
 const paths = Array.from({ length: 40 }, (_, i) => `/Volumes/NAS/${i}.wav`)
@@ -76,6 +79,18 @@ describe('stats of the tracks on disk', () => {
     expect(counter.max).toBeLessThanOrEqual(3)
   })
 
+  it('asks a file on the system disk at once while a share that does not answer holds every place in the queue', async () => {
+    const nas = [1, 2, 3].map((i) => sourceStat(`/Volumes/NAS/hung/${i}.wav`))
+    const local = `${homedir()}/Music/a.wav`
+    const answer = await Promise.race([
+      sourceStat(local).then(() => 'answered'),
+      new Promise((r) => setTimeout(() => r('waiting'), 50)),
+    ])
+    for (const release of counter.hung.splice(0)) release()
+    await Promise.all(nas)
+    expect(answer).toBe('answered')
+  })
+
   it('takes the player\'s look at the selected track through the queue too, ahead of a playlist, since a fourth stat on a NAS that does not answer held every thread for a minute', async () => {
     const opening = expandPaths(paths)
     const mine = '/Volumes/NAS/selected.wav'
@@ -83,5 +98,18 @@ describe('stats of the tracks on disk', () => {
     await opening
     expect(counter.order.indexOf(mine)).toBeLessThanOrEqual(3)
     expect(counter.max).toBeLessThanOrEqual(3)
+  })
+})
+
+describe('the system disk', () => {
+  it('is the boot volume on a Mac, and every other volume is not', () => {
+    expect(onSystemDisk('/Users/dj/Music/a.wav', 'darwin')).toBe(true)
+    expect(onSystemDisk('/Volumes/NAS/a.wav', 'darwin')).toBe(false)
+  })
+
+  it('is the system drive on Windows, and other drives and shares are not', () => {
+    expect(onSystemDisk('c:\\Users\\dj\\a.wav', 'win32', 'C:')).toBe(true)
+    expect(onSystemDisk('D:\\Music\\a.wav', 'win32', 'C:')).toBe(false)
+    expect(onSystemDisk('\\\\nas\\music\\a.wav', 'win32', 'C:')).toBe(false)
   })
 })
