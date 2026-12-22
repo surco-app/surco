@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  GRID_SLIDE_MAX_PX,
-  GRID_SLIDE_SPREAD_PX,
-  gridLaidMotion,
-  translateXOf,
-} from './gridLaid'
+import { GRID_SLIDE_MAX_PX, GRID_SLIDE_SPREAD_PX, gridLaidMotion, translateXOf } from './gridLaid'
 
 const gridOf = (firstMs: number, beatMs: number, n = 64) =>
   Array.from({ length: n }, (_, i) => ({ ms: firstMs + i * beatMs, beat: (i % 4) + 1 }))
