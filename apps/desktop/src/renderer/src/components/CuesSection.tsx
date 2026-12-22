@@ -74,6 +74,7 @@ import { gridEngine } from '../../../shared/gridEngine'
 import { engineSays } from '../../../shared/gridEngine/engine'
 import {
   audioReviewedIn,
+  type GridLeft,
   type GridReviewEntry,
   OTHER_AUDIO_ASIDE,
   readsAsLeft,
@@ -243,7 +244,7 @@ import {
 import { undoDecision } from '../lib/reviewRunActions'
 import { cueLetter } from '../lib/rowCues'
 import { readsOtherAudio, surcoLeavesAlone } from '../lib/saveCueDrafts'
-import { saveTaken } from '../lib/saveTaken'
+import { queuedAsLeft, saveTaken } from '../lib/saveTaken'
 import { useAppSettings } from '../lib/settingsContext'
 import { answerRelocated, reviewShiftedAudio } from '../lib/shiftedAudioHeld'
 import { formatShortcut } from '../lib/shortcuts'
@@ -2580,6 +2581,10 @@ function Editing({
   // Only a save of the squared grid that did not go through: a failed save of the cues before
   // the press is about a grid nobody tried to save, which stays squared on screen.
   const unsavedSays = autoSaid?.tried ? saveFailedSays : null
+  // A grid on the beats that is not the program's is one a save did not write: the tick would
+  // read as the grid being in the program.
+  const fineUnsavedSays =
+    said?.kind === 'fine' && !sameGrid(state.grid, programGrid) ? saveFailedSays : null
   // The program answers the save after the press was told as adjusted, so the slot turning to
   // «not saved» is news of its own for the live region. Opened already so, it is not.
   const unsavedShown = said?.kind === 'adjusted' && unsavedSays !== null
@@ -2602,7 +2607,7 @@ function Editing({
       gate,
       noKicks,
       off,
-      saveFailed: unsavedSays,
+      saveFailed: unsavedSays ?? fineUnsavedSays,
       decided: reviewDecided,
     })
   // The judgement waits for a fresh reading of the grid, so the button shows it is working and
@@ -2725,6 +2730,15 @@ function Editing({
   // accepted is the review's Accept, with the grid and cues it was judged on: its entry in To
   // review stays until the grid is in the program, or waits there only for it to close, since a
   // save not written leaves its question open.
+  const withdrawRefused = async (left: GridLeft): Promise<boolean> => {
+    const asked = { ...queuedCuesQuery(cue.contentId), staleTime: 0 }
+    const waiting = await queryClient.fetchQuery(asked).catch(() => null)
+    if (!waiting || !queuedAsLeft(waiting, left)) return false
+    await window.api.cues.undo(cue.contentId)
+    keepQueueRefused(cue.contentId, false)
+    await queryClient.fetchQuery(asked).catch(() => null)
+    return true
+  }
   const saveFitted = async (
     next: EditableGrid,
     verdict: GridAdjustResult & { kind: 'adjusted' },
@@ -2768,7 +2782,11 @@ function Editing({
         () => null,
       )) !== false
     const refused = refusedNow()
-    if (taken && refused) keepQueueRefused(fittedOn, true, cue.path)
+    // The DJ under a quick review saw the Accept refused and goes on: left in the queue it would
+    // be written unseen once the collection can be written. Only the save it sent goes, as the
+    // way back of a grid Surco saved takes one still waiting out; it is then a save not taken.
+    const withdrawn = accepted !== undefined && taken && refused && (await withdrawRefused(left))
+    if (taken && refused && !withdrawn) keepQueueRefused(fittedOn, true, cue.path)
     if (accepted && taken && !refused)
       forgetGridReviews(queryClient, settings, [fittedOn], { keepAdjusted: fittedOn }).catch(
         (error) => window.api.logError(String(error)),
@@ -2780,7 +2798,7 @@ function Editing({
     entryTold()
     savingRef.current = false
     setSaving(false)
-    if (saved && !taken) keepRefused(fittedOn, shown)
+    if (saved && (!taken || withdrawn)) keepRefused(fittedOn, shown)
     return taken
       ? {
           before: {
@@ -2926,12 +2944,14 @@ function Editing({
     reviewJudged !== null && reviewJudged.key === reviewKey && reviewDecided === undefined
       ? reviewJudged
       : null
-  // An Accept the library queue could not write leaves the proposal laid and waiting there, the
-  // only save of the track: Accept sends it again.
+  // An Accept the program did not write leaves the proposal laid, the track's only change, kept
+  // unsaved or waiting refused in the library queue: Accept sends it again.
   const reviewLaidUnsaved =
     reviewHere?.proposal != null &&
-    queueRefusedHere &&
-    sameGrid(reviewHere.proposal.grid, state.grid)
+    (queueRefusedHere || refusedKept) &&
+    sameGrid(reviewHere.proposal.grid, state.grid) &&
+    JSON.stringify(wantedOfDraft(state.cues)) ===
+      JSON.stringify(wantedOfDraft(reviewHere.proposal.verdict.draft.cues))
   // The grid it was judged on, written back by ⌘Z, reads as another tempo in its last decimals:
   // the program rounds each beat to the millisecond. Holding those very beats, it is that grid.
   const reviewProposal =
@@ -2944,7 +2964,11 @@ function Editing({
   const reviewAcceptable =
     reviewProposal !== null &&
     !saving &&
-    (aloneNow.current() || (reviewLaidUnsaved && unchanged && proposals.length === 0 && !saveOff))
+    (aloneNow.current() ||
+      (reviewLaidUnsaved &&
+        (queueRefusedHere ? unchanged : queued === null) &&
+        proposals.length === 0 &&
+        !saveOff))
   const hadProposal = reviewJudged?.key === reviewKey && reviewJudged?.proposal != null
   const proposedGrid = reviewProposal ? gridBeats(reviewProposal.grid, read.durationMs) : null
   const proposedCues = reviewProposal?.verdict.draft.cues.map((c) => ({

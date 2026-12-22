@@ -126,7 +126,7 @@ export function gridResultView(
       icon: 'working',
       sentence: sentence('measuring'),
     }
-  if (result?.kind === 'fine')
+  if (result?.kind === 'fine' && !at.saveFailed)
     return { kind: 'on', tone: 'good', icon: 'check', sentence: sentence('on') }
   if (result?.kind === 'unmeasured' || (result === null && at.noKicks))
     return {
@@ -136,7 +136,8 @@ export function gridResultView(
       sentence: tr('editor.cues.gridBatch.unmeasured'),
     }
   // The adjusted grid is on screen but not in the program: told as done, the tick read as saved.
-  if (result?.kind === 'adjusted' && at.saveFailed)
+  // One on the beats already is the same when a save of it was not written.
+  if ((result?.kind === 'adjusted' || result?.kind === 'fine') && at.saveFailed)
     return {
       kind: 'unsaved',
       tone: 'warn',

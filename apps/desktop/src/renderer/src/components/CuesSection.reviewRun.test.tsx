@@ -420,6 +420,9 @@ describe('a track under a quick review', () => {
       })
     const wire = () => {
       window.api.cues.queued = vi.fn<Api['cues']['queued']>(async () => waiting)
+      window.api.cues.undo = vi.fn<Api['cues']['undo']>(async () => {
+        waiting = null
+      })
       window.api.cues.settle = vi.fn<Api['cues']['settle']>(async () => {
         const told = refusal
         if (!told) return
@@ -430,6 +433,7 @@ describe('a track under a quick review', () => {
     return {
       save,
       wire,
+      waiting: () => waiting,
       writable: () => {
         refusal = undefined
       },
@@ -461,6 +465,25 @@ describe('a track under a quick review', () => {
     await waitFor(() => expect(reviewRunNow()?.decided['101']).toBe('accepted'))
     expect(window.api.cues.save).toHaveBeenCalledTimes(2)
     expect(reviewRunNow()?.history[0].before).toMatchObject({ grid: PROGRAM_GRID })
+  })
+
+  // Left in the queue, the Accept the DJ saw refused was written unseen once the collection could
+  // be written again, and the program's header said it waited for rekordbox to close meanwhile.
+  it('takes out of the library queue the Accept it could not write, and still tells it unsaved', async () => {
+    const queue = queuedSave({ refused: 'read-only' })
+    arrive(item('101', { kind: 'split' }, PROPOSAL), { save: queue.save })
+    queue.wire()
+    await maximize()
+    await enabled('review-run-accept')
+    key('a')
+    await waitFor(() => expect(window.api.cues.undo).toHaveBeenCalledWith('101'))
+    expect(queue.waiting()).toBeNull()
+    await waitFor(() =>
+      expect(screen.getByTestId('cues-grid-auto-slot')).toHaveAttribute('data-kind', 'unsaved'),
+    )
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.getByTestId('cues-grid-auto-slot')).toHaveAttribute('data-kind', 'unsaved')
+    expect(reviewRunNow()?.decided['101']).toBeUndefined()
   })
 
   // An open program only makes the save wait, as it does for a press of Cuadrar: the grid goes
