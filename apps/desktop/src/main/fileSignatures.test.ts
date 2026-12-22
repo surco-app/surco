@@ -50,14 +50,27 @@ describe('fileSignatures', () => {
 
   // The list's peeks ask for a few thousand dates at once: through the shared stat queue they
   // leave libuv's threads to every other read, which otherwise waited seconds behind a NAS.
-  it('asks the disk for a file never seen the way its caller asks', async () => {
+  // A caller that names no way of asking is one waiting on the answer now (a wave, a write):
+  // it goes ahead of the queue, but still through it, since a direct stat beside three that hang
+  // on an unanswering NAS took libuv's last thread from every local read for a minute.
+  it('asks the disk for a file never seen the way its caller asks, ahead of the queue when it names none', async () => {
     const { signatures, stat } = setup({}, { '/nas/a.wav': 100, '/nas/b.wav': 200 })
 
     await signatures.mtimeOf('/nas/a.wav', { urgent: false })
     await signatures.mtimeOf('/nas/b.wav')
 
     expect(stat).toHaveBeenNthCalledWith(1, '/nas/a.wav', { urgent: false })
-    expect(stat).toHaveBeenNthCalledWith(2, '/nas/b.wav', undefined)
+    expect(stat).toHaveBeenNthCalledWith(2, '/nas/b.wav', { urgent: true })
+  })
+
+  it('asks a fresh date and a change before a write ahead of the queue as well', async () => {
+    const { signatures, stat } = setup({ '/nas/a.wav': 100 }, { '/nas/a.wav': 100 })
+
+    await signatures.fresh('/nas/a.wav')
+    await signatures.changed('/nas/a.wav')
+
+    expect(stat).toHaveBeenNthCalledWith(1, '/nas/a.wav', { urgent: true })
+    expect(stat).toHaveBeenNthCalledWith(2, '/nas/a.wav', { urgent: true })
   })
 
   // The list peeks three caches of each track at once: three questions to the NAS for one date.

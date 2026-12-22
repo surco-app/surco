@@ -1,6 +1,18 @@
 import { readFile, rename, writeFile } from 'node:fs/promises'
 import { SMART_EXCLUDED_FIELDS } from '../shared/smartList'
 import type { TrackMetadata } from '../shared/types'
+import { sourceStat } from './sourceStat'
+
+// Every track of every library is stamped at launch, four at a time: through the shared queue,
+// so a NAS never holds every libuv thread for the whole sweep.
+export async function fileStamp(path: string): Promise<string | null> {
+  try {
+    const { mtimeMs, size } = await sourceStat(path)
+    return `${mtimeMs}:${size}`
+  } catch {
+    return null
+  }
+}
 
 export type IndexedTags = TrackMetadata | 'unknown'
 

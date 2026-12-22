@@ -1,4 +1,5 @@
 import { createConcurrencyLimiter } from './analysisLimiter'
+import { sourceStat } from './sourceStat'
 
 // A header read is one short ffprobe. Opening a track reads its length, so it never waits
 // behind the sweep's decodes in the analyses' queue; «Rejilla mal» asks it of every track in
@@ -13,12 +14,14 @@ export function createFileLength({
   peek,
   header,
   limit = (task) => headerReads.run(task),
-  mtimeOf,
+  // One date per row of a list on a NAS: through the shared queue, so the rows never hold
+  // every libuv thread.
+  mtimeOf = async (file) => (await sourceStat(file)).mtimeMs,
 }: {
   peek: (file: string) => Promise<number | null>
   header: (file: string) => Promise<number | null>
   limit?: <T>(task: () => Promise<T>) => Promise<T>
-  mtimeOf: (file: string) => Promise<number>
+  mtimeOf?: (file: string) => Promise<number>
 }): (file: string) => Promise<number | null> {
   const headers = new Map<string, Promise<number | null>>()
   const headerOnce = async (file: string): Promise<number | null> => {
