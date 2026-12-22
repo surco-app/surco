@@ -854,13 +854,19 @@ export function CueWaveDetail({
     carried.current = { drawn, ...liveOf(el) }
     settle(el)
   }, [drawn, span, stageWidth])
+  // The lines the last commit drew. An Accept under a quick review lays the very grid the
+  // proposal already drew, and nothing on screen moves.
+  const drewBefore = useRef(drawn)
   useEffect(() => {
     carried.current = null
+    drewBefore.current = drawn
   })
   const lay = () => {
     const el = liveGridRef.current
     if (!el || !gridBefore || !(span > 0)) return
-    const was = carried.current?.drawn === drawn ? carried.current : liveOf(el)
+    const was = drewBefore.current
+    if (was.length === drawn.length && was.every((b, i) => b.ms === drawn[i].ms)) return
+    const live = carried.current?.drawn === drawn ? carried.current : liveOf(el)
     carried.current = null
     settle(el)
     const from = shownFromMs()
@@ -871,8 +877,8 @@ export function CueWaveDetail({
     )
     if (motion === null) return
     const slides = motion !== 'fade' && !prefersReducedMotion()
-    const px = slides ? motion.slidePx + was.px : 0
-    const opacity = slides || was.opacity < 1 ? was.opacity : GRID_FADE_FROM
+    const px = slides ? motion.slidePx + live.px : 0
+    const opacity = slides || live.opacity < 1 ? live.opacity : GRID_FADE_FROM
     if (px === 0 && opacity === 1) return
     el.dataset.laid = slides ? 'slide' : 'fade'
     if (px !== 0) {

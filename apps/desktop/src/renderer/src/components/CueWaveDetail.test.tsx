@@ -2376,12 +2376,7 @@ describe('CueWaveDetail following a playhead', () => {
     act(() => shown.point('hover', false))
     expect(held).toHaveAttribute('data-shown', 'false')
     expect(label).toHaveAttribute('data-shown', 'false')
-    const live = screen.getByTestId('cue-detail-grid-live')
-    expect(layers()[0]).toContainElement(live)
-    act(() => shown.flash())
-    expect(live).toHaveAttribute('data-laid', 'slide')
-    fireEvent.transitionEnd(live)
-    expect(live).not.toHaveAttribute('data-laid')
+    expect(layers()[0]).toContainElement(screen.getByTestId('cue-detail-grid-live'))
     expect(renders).not.toHaveBeenCalled()
   })
 
@@ -2632,14 +2627,20 @@ describe('CueWaveDetail laying the grid Cuadrar fitted', () => {
     before,
     shown,
     bars = 16,
+    quiet = false,
+    over = {},
   }: {
     grid: { ms: number; beat: number }[]
     before: { ms: number; beat: number }[]
     shown: ReturnType<typeof gridBeforeShown>
     bars?: number
+    quiet?: boolean
+    over?: Partial<React.ComponentProps<typeof CueWaveDetail>>
   }) {
-    // biome-ignore lint/correctness/useExhaustiveDependencies: each new grid is a fit laid, as the editor tells it.
-    useLayoutEffect(() => shown.flash(), [grid, shown])
+    // biome-ignore lint/correctness/useExhaustiveDependencies: each new grid is a fit laid, as the editor tells it, unless it is a hand edit.
+    useLayoutEffect(() => {
+      if (!quiet) shown.flash()
+    }, [grid, shown])
     return (
       <CueWaveDetail
         source={null}
@@ -2653,6 +2654,7 @@ describe('CueWaveDetail laying the grid Cuadrar fitted', () => {
         onZoom={vi.fn()}
         gridBefore={{ beats: before, moveMs: null }}
         gridBeforeShown={shown}
+        {...over}
       />
     )
   }
@@ -2708,8 +2710,10 @@ describe('CueWaveDetail laying the grid Cuadrar fitted', () => {
 
   // Nothing of the motion is left on the layer: no transform, and no layer the GPU keeps for good.
   it('leaves the lines with no transform, transition or will-change once the slide ends', () => {
-    const { shown } = still()
-    act(() => shown.flash())
+    const shown = gridBeforeShown()
+    const { rerender } = render(<Laying grid={GRID} before={GRID} shown={shown} />)
+    rerender(<Laying grid={later(46)} before={GRID} shown={shown} />)
+    expect(live()).toHaveAttribute('data-laid', 'slide')
     fireEvent.transitionEnd(live())
     expect(live()).not.toHaveAttribute('data-laid')
     expect(live().getAttribute('style') ?? '').toBe('')
@@ -2732,6 +2736,49 @@ describe('CueWaveDetail laying the grid Cuadrar fitted', () => {
     rerender(<Laying grid={later(80)} before={later(46)} shown={shown} />)
     expect(movedPx(starts[0].transform)).toBeCloseTo(-34 * PX_PER_MS + 0.3, 6)
     expect(live()).toHaveAttribute('data-laid', 'slide')
+  })
+
+  // An Accept under a quick review lays the very grid the proposal already drew.
+  it('moves nothing where the lines drawn before are the grid laid', () => {
+    const shown = gridBeforeShown()
+    const { rerender } = render(<Laying grid={later(46)} before={GRID} shown={shown} quiet />)
+    rerender(<Laying grid={later(46).map((b) => ({ ...b }))} before={GRID} shown={shown} />)
+    expect(live()).not.toHaveAttribute('data-laid')
+    expect(live().getAttribute('style') ?? '').toBe('')
+  })
+
+  // While the track plays the wave slides outside React: laying the grid is no reason to draw
+  // it again, nor is the end of the slide.
+  it('lays the grid on a playing wave with no render of its own', () => {
+    const shown = gridBeforeShown()
+    const head = playheadStore(bar(32))
+    const renders = vi.fn()
+    const tree = (grid: { ms: number; beat: number }[], quiet: boolean) => (
+      <Profiler id="laid" onRender={renders}>
+        <Laying
+          grid={grid}
+          before={GRID}
+          shown={shown}
+          quiet={quiet}
+          over={{ head, playing: true, exactWhenPaused: true }}
+        />
+      </Profiler>
+    )
+    const { rerender } = render(tree(GRID, true))
+    renders.mockClear()
+    rerender(tree(later(46), true))
+    const handEdit = renders.mock.calls.length
+    rerender(tree(GRID, true))
+    renders.mockClear()
+    rerender(tree(later(46), false))
+    expect(live()).toHaveAttribute('data-laid', 'slide')
+    expect(screen.getAllByTestId('cue-detail-layer')[0]).toContainElement(live())
+    expect(screen.getAllByTestId('cue-detail-layer')[0].style.transform).not.toContain('0.575')
+    expect(renders).toHaveBeenCalledTimes(handEdit)
+    renders.mockClear()
+    act(() => head.set(bar(32) + 16))
+    fireEvent.transitionEnd(live())
+    expect(renders).not.toHaveBeenCalled()
   })
 
   // A new tempo opens the lines like a fan: no one slide carries each to its place.
@@ -2793,8 +2840,9 @@ describe('CueWaveDetail laying the grid Cuadrar fitted', () => {
 
   // A transition that changes nothing never ends, and would leave the layer marked as moving.
   it('marks nothing where the fit moved no line on screen', () => {
-    const { shown } = still({ gridBefore: { beats: GRID, moveMs: 0 } })
-    act(() => shown.flash())
+    const shown = gridBeforeShown()
+    const { rerender } = render(<Laying grid={later(46)} before={GRID} shown={shown} quiet />)
+    rerender(<Laying grid={GRID} before={GRID} shown={shown} />)
     expect(live()).not.toHaveAttribute('data-laid')
     expect(live().getAttribute('style') ?? '').toBe('')
   })
@@ -2802,11 +2850,12 @@ describe('CueWaveDetail laying the grid Cuadrar fitted', () => {
   // A hand move or a zoom halfway through a slide puts the lines where they belong at once: a
   // slide meant for another grid or another zoom would carry them past it.
   it('stops a slide where a hand edit or a zoom comes halfway', () => {
-    for (const next of [{ grid: later(10) }, { bars: 8 }]) {
-      const { shown, rerender } = still()
-      act(() => shown.flash())
+    for (const next of [{ grid: later(56) }, { bars: 8 }]) {
+      const shown = gridBeforeShown()
+      const { rerender } = render(<Laying grid={GRID} before={GRID} shown={shown} />)
+      rerender(<Laying grid={later(46)} before={GRID} shown={shown} />)
       expect(live()).toHaveAttribute('data-laid', 'slide')
-      rerender(next)
+      rerender(<Laying grid={later(46)} before={GRID} shown={shown} quiet {...next} />)
       expect(live()).not.toHaveAttribute('data-laid')
       expect(live().getAttribute('style') ?? '').toBe('')
       cleanup()

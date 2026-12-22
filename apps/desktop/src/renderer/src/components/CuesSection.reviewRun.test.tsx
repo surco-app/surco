@@ -909,6 +909,38 @@ describe('the screen of a quick review', () => {
     expect(reviewRunNow()).toMatchObject({ at: 1, advancing: false })
   })
 
+  // The proposal is already drawn on arriving, and A and D are keys pressed track after track:
+  // the grid's lines never move into place under a quick review.
+  it('moves no grid line on arriving at a track, nor on A or D', async () => {
+    const laid = { n: 0 }
+    new MutationObserver((records) => {
+      for (const r of records) if (r.oldValue === null) laid.n++
+    }).observe(document.body, {
+      subtree: true,
+      attributes: true,
+      attributeOldValue: true,
+      attributeFilter: ['data-laid'],
+    })
+    const { show } = arrive(item('101', { kind: 'split' }, PROPOSAL), {
+      more: [item('102', { kind: 'cueJump', ms: 48 }), item('103', { kind: 'split' })],
+    })
+    await maximize()
+    await enabled('review-run-accept')
+    expect(screen.getAllByTestId('cue-detail-grid-before').length).toBeGreaterThan(0)
+    key('a')
+    await waitFor(() => expect(reviewRunNow()?.advancing).toBe(true))
+    key('x')
+    expect(reviewRunNow()?.at).toBe(1)
+    show('102')
+    await waitFor(() => expect(screen.getByTestId('review-run-leave')).toBeEnabled())
+    key('d')
+    await waitFor(() => expect(reviewRunNow()?.advancing).toBe(true))
+    key('x')
+    expect(reviewRunNow()?.at).toBe(2)
+    await act(async () => {})
+    expect(laid.n).toBe(0)
+  })
+
   it('tells in Cuadrar’s slot what the DJ decided while the run waits', async () => {
     arrive(item('101', { kind: 'split' }, PROPOSAL), { more: [item('102', { kind: 'split' })] })
     await maximize()
