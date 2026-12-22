@@ -724,7 +724,7 @@ const fileSignatures = createFileSignatures({
     }
   },
   save: (dates) => fileDatesStore.write(JSON.stringify(dates)),
-  stat: (path, queue) => (queue ? sourceStat(path, queue) : stat(path)),
+  stat: sourceStat,
   verifyStat: (path) => sourceStat(path),
   onChanged: (files) => broadcast('files:changed', files),
   defer: (run) => setTimeout(() => void run(), FILE_CHECK_DELAY_MS),

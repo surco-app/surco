@@ -4,7 +4,8 @@
 // that way is checked against the disk in the background, once per session, and a file found
 // changed or gone is reported so its row is read again.
 export interface FileSignatures {
-  // The remembered date, or the disk's when there is none, asked through the queue if given.
+  // The remembered date, or the disk's when there is none, asked the caller's way, or ahead of
+  // the queue when it names none.
   mtimeOf: (path: string, queue?: StatQueue) => Promise<number>
   // Always the disk's date: for work about to be computed or written from the file now.
   fresh: (path: string) => Promise<number>
@@ -27,12 +28,14 @@ export interface StatQueue {
 interface Deps {
   load: () => Record<string, number>
   save: (dates: Record<string, number>) => void
-  stat: (path: string, queue?: StatQueue) => Promise<{ mtimeMs: number }>
+  stat: (path: string, queue: StatQueue) => Promise<{ mtimeMs: number }>
   // The background check's way of asking: a queue that never floods a NAS.
   verifyStat: (path: string) => Promise<{ mtimeMs: number }>
   onChanged: (files: { changed: string[]; gone: string[] }) => void
   defer: (run: () => Promise<void>) => void
 }
+
+const AHEAD: StatQueue = { urgent: true }
 
 const isGone = (error: unknown): boolean => {
   const code = (error as { code?: string } | null)?.code
@@ -97,7 +100,7 @@ export function createFileSignatures(deps: Deps): FileSignatures {
         const running = asking.get(path)
         if (running) return running
         const asked = deps
-          .stat(path, queue)
+          .stat(path, queue ?? AHEAD)
           .then(({ mtimeMs }) => {
             record(path, mtimeMs)
             return mtimeMs
@@ -110,13 +113,13 @@ export function createFileSignatures(deps: Deps): FileSignatures {
       return known
     },
     async fresh(path) {
-      const mtimeMs = (await deps.stat(path)).mtimeMs
+      const mtimeMs = (await deps.stat(path, AHEAD)).mtimeMs
       if (record(path, mtimeMs)) deps.onChanged({ changed: [path], gone: [] })
       return mtimeMs
     },
     async changed(path) {
       try {
-        return record(path, (await deps.stat(path)).mtimeMs)
+        return record(path, (await deps.stat(path, AHEAD)).mtimeMs)
       } catch (error) {
         if (!isGone(error)) throw error
         forget(path)
