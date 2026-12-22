@@ -3886,8 +3886,8 @@ function Editing({
       }}
     </AtHead>
   )
-  // The grid Cuadrar replaced when it put one on screen itself, adjusted or split, drawn under
-  // the new one while what it said is still about the grid on screen: from the very verdict the
+  // The grid Cuadrar replaced when it put one on screen itself, adjusted or split, there to show
+  // under the new one while what it said is still about the grid on screen: from the very verdict the
   // slot reads, so undo, redo, a hand edit, Discard and another track take it away and bring it
   // back with the slot. Accept lays its fits without it, and nothing is drawn for them.
   const fitReplaced = said !== null && !otherAudio ? autoSaid?.before : undefined
