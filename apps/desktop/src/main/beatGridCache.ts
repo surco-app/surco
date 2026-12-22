@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { basename } from 'node:path'
+import { basename, normalize } from 'node:path'
 import type { GridAudit, GridAuditPriority } from '../shared/gridAudit'
 import type { GridFitPriority } from '../shared/gridEdit'
 import { activity } from './activity'
@@ -23,13 +23,16 @@ const shown = <T>(file: string, task: () => Promise<T>): Promise<T> =>
 // The hearings of a track the DJ asked for, by file, so a quick review that moved past it can
 // take them out of the queue: over audio on the network, the tracks left behind kept their turns
 // ahead of the one on screen. One already decoding runs to its end. Keyed as composed, as the
-// review's paths may come decomposed. The sweep's renewals are never dropped.
+// review's paths may come decomposed, and spelled for the platform, as rekordbox on Windows
+// stores C:/... and the review names the file as the list spelled it, C:\.... The sweep's
+// renewals are never dropped.
 const hearings = createAnalysisCancelRegistry()
+const hearingOf = (file: string): string => normalize(file).normalize('NFC')
 const takeTurn = <T>(file: string, task: () => Promise<T>, queue: 'high' | 'low'): Promise<T> =>
-  hearings.run(file.normalize('NFC'), (signal) => analysisLimiter.run(task, queue, signal))
+  hearings.run(hearingOf(file), (signal) => analysisLimiter.run(task, queue, signal))
 
 export function stopHearing(file: string): void {
-  hearings.cancel(file.normalize('NFC'))
+  hearings.cancel(hearingOf(file))
 }
 
 const heardNow = (kept: { detector?: number } | null): boolean =>
