@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Check,
   ChevronDown,
@@ -502,6 +502,16 @@ function keepReviewJudged(judged: ReviewJudged): void {
   for (const key of reviewJudgedKept.keys())
     if (ofRun(key) !== ofRun(judged.key)) reviewJudgedKept.delete(key)
   reviewJudgedKept.set(judged.key, judged)
+}
+// A hearing the run dropped as it moved past a track is no answer about that track: its reads
+// go back to never asked, so the track is heard and judged again when the DJ comes back, and a
+// judgement under way when it was dropped is not kept.
+const hearingsDropped = new Map<string, number>()
+function dropHearings(client: QueryClient, contentId: string, path: string): void {
+  hearingsDropped.set(contentId, (hearingsDropped.get(contentId) ?? 0) + 1)
+  void client.cancelQueries({ queryKey: gridFitQuery(contentId).queryKey })
+  void client.cancelQueries({ queryKey: ['grid-audit', contentId] })
+  void window.api.cues.stopHearing(path)
 }
 function placeReviewed(key: string): boolean {
   if (reviewPlaced.has(key)) return false
@@ -2876,11 +2886,13 @@ function Editing({
       setReviewJudged({ ...judgedOn, proposal: null })
       return
     }
+    const dropped = hearingsDropped.get(cue.contentId)
     void (async () => {
       const proposed =
         reviewAsk === 'compute' && gridFit ? await reviewFitOf(was, gridFit) : reviewAsk
       if (proposed === 'compute') return
       const verdict = await judgeOnScreen(was, proposed.grid, proposed.heardBpm)
+      if (hearingsDropped.get(cue.contentId) !== dropped) return
       setReviewJudged({
         ...judgedOn,
         proposal: verdict?.kind === 'adjusted' ? { grid: proposed.grid, verdict } : null,
@@ -4767,7 +4779,7 @@ export function CuesSection({
     return () => {
       stop()
       const now = reviewRunNow()
-      if (path && now?.queue[now.at]?.contentId !== nextUp) void window.api.cues.stopHearing(path)
+      if (path && now?.queue[now.at]?.contentId !== nextUp) dropHearings(queryClient, nextUp, path)
     }
   }, [nextUp, queryClient])
   const unsaved = useUnsavedCueTracks().has(cue.contentId)
@@ -4917,7 +4929,7 @@ export function CuesSection({
     const to = queue.findIndex((i) => i.contentId === cue.contentId)
     if (from === -1 || to === -1) return
     // What still waits its turn for the track left goes, unless it is the one read ahead now.
-    if (queue[to + 1]?.contentId !== was) void window.api.cues.stopHearing(queue[from].path)
+    if (queue[to + 1]?.contentId !== was) dropHearings(queryClient, was, queue[from].path)
     const frames = prefersReducedMotion()
       ? [{ opacity: 0.4 }, { opacity: 1 }]
       : [
@@ -4928,7 +4940,7 @@ export function CuesSection({
       '[data-maximized="true"] > :not([data-run-keep])',
     )
     for (const el of body ?? []) el.animate?.(frames, { duration: 160, easing: standardEasing() })
-  }, [cue.contentId, runNow])
+  }, [cue.contentId, runNow, queryClient])
   const editable =
     !isError &&
     shown !== undefined &&

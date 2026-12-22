@@ -578,6 +578,76 @@ describe('a track under a quick review', () => {
     expect(screen.getByTestId('review-run-accept')).toBeDisabled()
   })
 
+  // Walking the run fast with nothing measured yet, each track left had its hearings dropped,
+  // and the dropped hearing was taken as the track's verdict: most «split» tracks came back with
+  // nothing to accept until the DJ left the run and came in again.
+  const deafUntilStopped = () => {
+    const fit = vi.mocked(window.api.cues.gridFit)
+    const audit = vi.mocked(window.api.cues.gridAudit)
+    const realFit = fit.getMockImplementation()
+    const realAudit = audit.getMockImplementation()
+    let deaf = true
+    const waiting = new Map<string, ((error: Error) => void)[]>()
+    const hang = <T,>(id: string, real: () => Promise<T>): Promise<T> =>
+      deaf
+        ? new Promise<T>((_, reject) => {
+            waiting.set(id, [...(waiting.get(id) ?? []), reject])
+          })
+        : real()
+    fit.mockImplementation((id, ...rest) => hang(id, async () => realFit?.(id, ...rest) ?? null))
+    audit.mockImplementation((id, beats, ...rest) =>
+      beats === BEATS || JSON.stringify(beats) === JSON.stringify(BEATS)
+        ? Promise.resolve(realAudit?.(id, beats, ...rest) ?? null)
+        : hang(id, async () => realAudit?.(id, beats, ...rest) ?? null),
+    )
+    window.api.cues.stopHearing = vi.fn<Api['cues']['stopHearing']>(async (path) => {
+      const id = path.replace('/m/', '').replace('.wav', '')
+      for (const reject of waiting.get(id) ?? [])
+        reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))
+      waiting.delete(id)
+    })
+    return {
+      hear: () => {
+        deaf = false
+      },
+    }
+  }
+  const stepTo = async (show: (id: string) => void, id: string, dir: 1 | -1) => {
+    act(() => dispatchRun({ type: 'step', dir }))
+    show(id)
+    await act(() => new Promise((r) => setTimeout(r, 30)))
+  }
+
+  it('judges again a track whose hearing the run dropped as it moved past, and offers its proposal', async () => {
+    const { show } = arrive(item('101', { kind: 'split' }), {
+      more: [item('102', { kind: 'split' }), item('103', { kind: 'split' })],
+    })
+    const ears = deafUntilStopped()
+    await maximize()
+    await act(() => new Promise((r) => setTimeout(r, 30)))
+    await stepTo(show, '102', 1)
+    await stepTo(show, '103', 1)
+    ears.hear()
+    await stepTo(show, '102', -1)
+    await enabled('review-run-accept')
+    await stepTo(show, '101', -1)
+    await enabled('review-run-accept')
+  })
+
+  it('judges again a track whose judgement the run dropped as it moved past', async () => {
+    const { show } = arrive(item('101', { kind: 'split' }, PROPOSAL), {
+      more: [item('102', { kind: 'split' }, PROPOSAL)],
+    })
+    const ears = deafUntilStopped()
+    await maximize()
+    await waitFor(() => expect(judged).toHaveBeenCalled())
+    ears.hear()
+    await stepTo(show, '102', 1)
+    await enabled('review-run-accept')
+    await stepTo(show, '101', -1)
+    await enabled('review-run-accept')
+  })
+
   // Leave is the Reviewed of the track under the run: two of them would be two answers to one
   // question.
   it('hides the To review notice of the track under the run, and shows it once the run is over', async () => {
