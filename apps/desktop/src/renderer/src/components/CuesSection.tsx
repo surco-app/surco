@@ -2582,6 +2582,9 @@ function Editing({
   // when nothing else waits to be saved on the track and its old grid was measured on the kicks.
   const latest = useRef(state)
   latest.current = state
+  const [openedOn] = useState(() =>
+    keptDraftOn(cue.contentId, read, queued) === undefined ? state.grid : null,
+  )
   const [autoSaid, keepSaid] = useState(() => {
     const told = autoToldOn(cue.contentId)
     return told ? { contentId: cue.contentId, ...told } : null
@@ -2606,7 +2609,8 @@ function Editing({
     keepSaid(told)
   }
   // Said of the grid it judged: once the track or the grid changes it is about nothing on screen.
-  // Told by value, as the grid the editor opens on after a save is that grid read back. rekordbox
+  // Told by value of the grid the editor opens on, as after a save that is the grid read back,
+  // unless it opens on a draft kept from before, which holds the very grid it judged. rekordbox
   // keeps each beat as a whole millisecond, so what it read back is the grid judged when it
   // stores the very beats that grid rounds to, as the judgement weighs a save. Traktor and Engine
   // keep the beats from the first one in the track and read the grid from the first downbeat
@@ -2616,9 +2620,13 @@ function Editing({
     const beats = gridBeats(told, read.durationMs).map((b) => b.ms)
     return rekordboxGrid ? storesTheSame(programBeats, beats) : holdsTheBeats(programBeats, beats)
   }
+  // Within the editor what it said holds of the very grid it judged or laid, as undo and redo
+  // put back: the DJ's move by hand back onto the same lines is his grid, not Cuadrar's again.
   const said =
     autoSaid?.contentId === cue.contentId &&
-    (sameGrid(autoSaid.grid, state.grid) || readBackOf(autoSaid.grid)) &&
+    (state.grid === autoSaid.grid ||
+      (state.grid === openedOn &&
+        (sameGrid(autoSaid.grid, state.grid) || readBackOf(autoSaid.grid)))) &&
     !(autoSaid.placedAt !== undefined && state.past.length < autoSaid.placedAt) &&
     (autoSaid.cuesMs ?? []).every((ms) => state.cues.some((c) => c.ms === ms))
       ? autoSaid.result

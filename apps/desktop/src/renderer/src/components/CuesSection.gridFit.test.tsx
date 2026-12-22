@@ -1761,6 +1761,47 @@ describe('The grid before Cuadrar on the zoomed wave', () => {
     expect(laid.n).toBe(2)
   })
 
+  // The DJ who moves the grid away by hand and back with ⌥→ and ⌥← lands on the very grid
+  // Cuadrar laid, and it read as Cuadrar laying it again: a jump and a slide of the lines, the
+  // grid it replaced shown again and Cuadrar saying it adjusted a grid the DJ moved. Only an
+  // action of Cuadrar's lays its fit: the undo that brings it back does.
+  it('takes a move by hand back onto the fitted grid for the DJ’s own, and only the undo that brings back the fit for Cuadrar’s', async () => {
+    setup(LATE)
+    await ready()
+    fireEvent.click(screen.getByTestId('cues-clear-all'))
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await waitFor(() => expect(screen.getByTestId('cues-grid-auto')).toBeEnabled())
+    const laid = laidCount()
+    fireEvent.click(screen.getByTestId('cues-grid-auto'))
+    await waitFor(() => expect(toldBy('cues-grid-auto')).toBe('adjusted'))
+    await flush()
+    momentPasses()
+    expect(laid.n).toBe(1)
+    const key = (k: string, mods: Record<string, boolean>) =>
+      fireEvent.keyDown(document.activeElement ?? screen.getByTestId('cues-editor'), {
+        key: k,
+        ...mods,
+      })
+    key('ArrowRight', { altKey: true })
+    await waitFor(() => expect(toldBy('cues-grid-auto')).not.toBe('adjusted'))
+    key('ArrowLeft', { altKey: true })
+    await flush()
+    expect(screen.queryAllByTestId('cue-detail-bar').map((l) => Number(l.dataset.ms))).toContain(
+      2046,
+    )
+    expect(toldBy('cues-grid-auto')).not.toBe('adjusted')
+    expect(gone()).toBe(true)
+    expect(laid.n).toBe(1)
+    key('z', { metaKey: true })
+    await flush()
+    expect(toldBy('cues-grid-auto')).not.toBe('adjusted')
+    key('z', { metaKey: true })
+    await waitFor(() => expect(toldBy('cues-grid-auto')).toBe('adjusted'))
+    await flush()
+    expect(inView()).toBe(true)
+    expect(laid.n).toBe(2)
+  })
+
   // Coming back to the track lays nothing: its lines are drawn where they are.
   it('moves nothing coming back to a track Cuadrar adjusted', async () => {
     const { show } = setup(LATE)
