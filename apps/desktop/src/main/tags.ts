@@ -1368,7 +1368,7 @@ function extendedFields(meta: TrackMetadata): Array<[string, string]> {
   ]
 }
 
-type Id3v2TextFrameId = (typeof Id3v2FrameIdentifiers)['TOPE']
+export type Id3v2TextFrameId = (typeof Id3v2FrameIdentifiers)['TOPE']
 
 // The fields with a standard ID3 text frame TagLib has no property for, and the name
 // mp3tag gives each as an iTunes freeform atom (MP4 has no dedicated box for any of them).
@@ -1382,7 +1382,7 @@ function creditFields(meta: TrackMetadata): Array<[Id3v2TextFrameId, string, str
 }
 
 // Replaces a standard ID3 text frame with the value, or removes it when the value is empty.
-function setTextFrame(tag: Id3v2Tag, frameId: Id3v2TextFrameId, value: string): void {
+export function setTextFrame(tag: Id3v2Tag, frameId: Id3v2TextFrameId, value: string): void {
   tag.removeFrames(frameId)
   if (!value.trim()) return
   const frame = Id3v2TextInformationFrame.fromIdentifier(frameId)

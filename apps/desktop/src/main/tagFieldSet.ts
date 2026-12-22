@@ -2,6 +2,7 @@ import { extname } from 'node:path'
 import {
   CombinedTag,
   Id3v2FrameClassType,
+  Id3v2FrameIdentifiers,
   Id3v2Tag,
   type Id3v2UserTextInformationFrame,
   InfoTag,
@@ -16,12 +17,14 @@ import { fullDateOf } from '../shared/tagFields'
 import type { ReviewWriteField } from '../shared/types'
 import {
   dropBrokenUfids,
+  type Id3v2TextFrameId,
   id3GroupingOf,
   keepDescribedComments,
   keepGenreParentheses,
   setId3Date,
   setId3Grouping,
   setUserText as setId3UserText,
+  setTextFrame,
   toYear,
 } from './tags'
 
@@ -106,7 +109,18 @@ const TAGLIB_INFO_ID: Partial<Record<TagWriteField, string>> = {
   comment: 'ICMT',
 }
 
-const INFO_MIRRORED: TagWriteField[] = ['title', 'artist', 'album', 'genre', 'year', 'comment']
+const INFO_MIRRORED: TagWriteField[] = ['title', 'artist', 'album', 'genre', 'comment']
+
+// The rest of what ffprobe or TagLib reads from a list as a field of Surco's, each into the
+// frame both read that field from. Left out: the encoder stamp (ISFT), which Surco never
+// reads, and the conductor (ICNM), whose TPE3 ffmpeg names "performer": Surco would read it
+// back as a foreign tag the file never had, and carry it into every conversion.
+const INFO_FRAMES: [string, Id3v2TextFrameId][] = [
+  ['IWRI', Id3v2FrameIdentifiers.TCOM],
+  ['ICOP', Id3v2FrameIdentifiers.TCOP],
+  ['ITCH', Id3v2FrameIdentifiers.TENC],
+  ['ILNG', Id3v2FrameIdentifiers.TLAN],
+]
 
 const yearOf = (value: string): string => value.trim().match(/^\d{4}/)?.[0] ?? value.trim()
 
@@ -241,6 +255,18 @@ function holds(f: TagFile, field: TagWriteField, value: string): boolean {
   return true
 }
 
+const firstInfo = (tag: InfoTag, ...ids: string[]): string =>
+  ids.map((id) => infoValues(tag, id)[0]).find((value) => value !== undefined) ?? ''
+
+function mirrorInfoFrames(info: InfoTag, id3: Id3v2Tag): void {
+  setId3Date(id3, firstInfo(info, ...INFO_IDS.year))
+  // ffprobe reads the track from IPRT or ITRK; TagLib takes the count from IFRM.
+  const track = firstInfo(info, 'IPRT', 'ITRK')
+  const total = firstInfo(info, 'IFRM')
+  setTextFrame(id3, Id3v2FrameIdentifiers.TRCK, track && total ? `${track}/${total}` : track)
+  for (const [id, frame] of INFO_FRAMES) setTextFrame(id3, frame, firstInfo(info, id))
+}
+
 function setOne(
   f: TagFile,
   { field, from, to }: TagFieldChange,
@@ -254,7 +280,7 @@ function setOne(
     if (INFO_IDS[field].length === 0 && !elsewhere) {
       if (field !== 'grouping' || ext !== '.wav') return 'unchanged'
       const id3 = f.getTag(TagTypes.Id3v2, true) as Id3v2Tag
-      // A player reading the chunk before the list needs the title and artist in it too, but
+      // A player reading the chunk before the list needs every field of the list in it, but
       // TagLib fills it with its own view of the list, where IART is the album artist and
       // IPRD is not the album: the artist landed in TPE2 with no TPE1 and the album was lost.
       // The chunk mirrors what every reader sees in the list instead.
@@ -264,6 +290,7 @@ function setOne(
         if (value) assign(id3, mirrored, value)
       }
       id3.version = 3
+      mirrorInfoFrames(info, id3)
       id3.grouping = to
       setId3Grouping(id3, to, ext)
       keep.types |= TagTypes.Id3v2
