@@ -4697,7 +4697,9 @@ function Editing({
                               measuredBpm={provisional?.bpm}
                               fit={gridFit}
                               measuring={measuringFit || judgingShown || fitSaving}
-                              needsFix={litForAuto}
+                              // In a quick review Accept is the one filled button: lit beside
+                              // it, Cuadrar asked for the same press a second time.
+                              needsFix={litForAuto && reviewing === null}
                               view={gridViewWhile(measuringFit || judgingShown)}
                               answered={pressesAnswered}
                               playheadMs={playheadMs}

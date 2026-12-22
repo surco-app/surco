@@ -398,15 +398,16 @@ describe('a track under a quick review', () => {
     expect(window.api.cues.save).toHaveBeenCalledTimes(1)
   })
 
-  // Lit, its word and mark were drawn faint over the accent fill, all but unreadable in the
-  // light theme. With nothing to accept it is the bare word of its rest, as off anywhere else.
-  it('lights Cuadrar in the run only where there is something to accept', async () => {
+  // Lit beside Accept, the run had two filled buttons asking for the same press: Accept is the
+  // run's one filled button, and Cuadrar keeps its place and size at its rest.
+  it('never lights Cuadrar in the run, even with something to accept', async () => {
     arrive(item('101', { kind: 'split' }, PROPOSAL), {
       more: [item('102', { kind: 'cueJump', ms: 48 })],
     })
     await maximize()
     await enabled('review-run-accept')
-    expect(screen.getByTestId('cues-grid-auto')).toHaveAttribute('data-needs-fix', 'true')
+    expect(screen.getByTestId('cues-grid-auto')).toBeEnabled()
+    expect(screen.getByTestId('cues-grid-auto')).not.toHaveAttribute('data-needs-fix')
     key('d')
     await waitFor(() =>
       expect(screen.getByTestId('cues-grid-auto-slot')).toHaveAttribute('data-kind', 'untouched'),
