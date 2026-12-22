@@ -241,7 +241,7 @@ import {
   useReviewRun,
   useRunSaving,
 } from '../lib/reviewRun'
-import { undoDecision } from '../lib/reviewRunActions'
+import { undoLastDecision } from '../lib/reviewRunActions'
 import { cueLetter } from '../lib/rowCues'
 import { readsOtherAudio, surcoLeavesAlone } from '../lib/saveCueDrafts'
 import { queuedAsLeft, saveTaken } from '../lib/saveTaken'
@@ -3085,22 +3085,14 @@ function Editing({
   // longer holds as Surco saved it is not given back, and the decision stays.
   const [runNotBack, setRunNotBack] = useState(false)
   const undoRunStep = async () => {
-    const step = reviewRun?.history.at(-1)
-    const item = step && reviewRun?.queue.find((i) => i.contentId === step.contentId)
-    if (!step || !item || savingRef.current) return
+    if (!reviewRun?.history.length || savingRef.current) return
     savingRef.current = true
     setSaving(true)
-    const put = await undoDecision(queryClient, twinSettings, puttable, step, item.entry).catch(
-      (error) => {
-        window.api.logError(String(error))
-        return 'failed' as const
-      },
-    )
+    const put = await undoLastDecision(queryClient, twinSettings, puttable)
     savingRef.current = false
     setSaving(false)
     setRunNotBack(put === 'skipped')
     setSaveFailed(put === 'failed')
-    if (put === 'undone') dispatchRun({ type: 'undone', contentId: step.contentId })
   }
   const onRunKey = (key: Exclude<RunKey, null>) => {
     if (key === 'accept') void acceptReviewed()
@@ -5046,6 +5038,46 @@ export function CuesSection({
   const loading =
     !isError && shown !== null && (shown === undefined || queued === undefined || measuring)
   const full = maximized && (editable || loading)
+  // While a track of a quick review arrives or is read there is no editor to take the run's
+  // keys, and the focus waits for it on the page: ← → and ⌘Z still answer, and the list's keys,
+  // A and D are kept from the list, which would move the selection off the queue and end the run.
+  const runKeysHere = runOn && !runEnd && (arriving || !editable || measuring)
+  const appSettings = useAppSettings()
+  const undoingHere = useRef(false)
+  useEffect(() => {
+    if (!runKeysHere) return
+    const onKey = (e: KeyboardEvent) => {
+      const now = reviewRunNow()
+      if (!now || e.defaultPrevented) return
+      const key = runKeyOf(e, {
+        typing: ownsKeystroke(document.activeElement, e),
+        draftSteps: 0,
+        advancing: now.advancing,
+      })
+      if (!key) return
+      e.preventDefault()
+      e.stopPropagation()
+      if (key === 'next' || key === 'prev')
+        dispatchRun({ type: 'step', dir: key === 'next' ? 1 : -1 })
+      else if (key === 'advance') dispatchRun({ type: 'advance' })
+      else if (key === 'undo' && !undoingHere.current) {
+        undoingHere.current = true
+        // Known only once an editor of a Traktor track asked: unknown, nothing is written there.
+        const canSave =
+          queryClient.getQueryData<boolean>(['traktor-can-save', appSettings.traktorNmlPath]) ===
+          true
+        void undoLastDecision(
+          queryClient,
+          twinSettingsOf(appSettings),
+          (id) => canSave || cueProgramOf(id).collectionGate === null,
+        ).finally(() => {
+          undoingHere.current = false
+        })
+      }
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [runKeysHere, queryClient, appSettings])
   // A step pressed from the editor leaves the focus waiting for the next one. While that one
   // loads Space is still the preview's; a track with no editor has nobody to hand it to.
   const pending = useSyncExternalStore(subscribeFocusHold, focusPending)

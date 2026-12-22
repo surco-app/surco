@@ -1003,6 +1003,39 @@ describe('the screen of a quick review', () => {
     expect(slot.kinds).not.toContain('adjusted')
   })
 
+  // With the next track still arriving there was no editor to take the run's keys: ← → and ⌘Z
+  // did nothing, and ↓ or j reached the list, moved the selection and ended the run unasked.
+  it('answers the run’s keys while the next track arrives, and keeps the list’s from the list', async () => {
+    arrive(item('101', { kind: 'cueJump', ms: 48 }), {
+      more: [item('102', { kind: 'split' }), item('103', { kind: 'split' })],
+    })
+    await maximize()
+    await waitFor(() => expect(screen.getByTestId('review-run-leave')).toBeEnabled())
+    key('d')
+    await waitFor(() => expect(reviewRunNow()?.advancing).toBe(true))
+    key('ArrowRight')
+    expect(reviewRunNow()?.at).toBe(1)
+    await waitFor(() => expect(screen.queryByTestId('cue-detail')).not.toBeInTheDocument())
+    const reached = vi.fn()
+    window.addEventListener('keydown', reached)
+    try {
+      const press = (k: string, more: Partial<KeyboardEventInit> = {}) =>
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: k, ...more })
+      for (const k of ['ArrowDown', 'ArrowUp', 'j', 'k', 'Home', 'End', 'a', 'd']) press(k)
+      expect(reached).not.toHaveBeenCalled()
+      expect(reviewRunNow()).toMatchObject({ at: 1, decided: { '101': 'left' } })
+      press('ArrowRight')
+      expect(reviewRunNow()?.at).toBe(2)
+      press('ArrowLeft')
+      expect(reviewRunNow()?.at).toBe(1)
+      press('z', { metaKey: true })
+      await waitFor(() => expect(reviewRunNow()).toMatchObject({ at: 0, decided: {} }))
+      expect(reached).not.toHaveBeenCalled()
+    } finally {
+      window.removeEventListener('keydown', reached)
+    }
+  })
+
   it('takes a save by hand of a grid moved as the track squared, with the way back', async () => {
     arrive(item('101', { kind: 'cueJump', ms: 48 }), { more: [item('102', { kind: 'split' })] })
     await maximize()
