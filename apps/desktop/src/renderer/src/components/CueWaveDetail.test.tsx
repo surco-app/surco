@@ -2356,7 +2356,7 @@ describe('CueWaveDetail following a playhead', () => {
   // again for it, as each show or hide only flips the layer that holds them.
   it('shows and hides the grid before Cuadrar with its figure, drawing nothing in React', () => {
     const gridBefore = { beats: GRID.map((b) => ({ ...b, ms: b.ms + 46 })), moveMs: 46 }
-    const shown = gridBeforeShown('wave-1')
+    const shown = gridBeforeShown()
     const { renders, layers } = follow({
       exactWhenPaused: true,
       playing: true,
@@ -2393,7 +2393,7 @@ describe('CueWaveDetail following a playhead', () => {
         onScrub={vi.fn()}
         onZoom={vi.fn()}
         gridBefore={gridBefore}
-        gridBeforeShown={gridBeforeShown('wave-2')}
+        gridBeforeShown={gridBeforeShown()}
       />,
     )
     expect(screen.getByTestId('cue-detail-grid-before-layer')).toHaveAttribute(
@@ -2421,7 +2421,7 @@ describe('CueWaveDetail following a playhead', () => {
   // short fade, and with none where the DJ asked for less motion.
   it('fades the grid before out with the theme’s timing and shows it with no fade', () => {
     const gridBefore = { beats: GRID.map((b) => ({ ...b, ms: b.ms + 46 })), moveMs: 46 }
-    follow({ gridBefore, gridBeforeShown: gridBeforeShown('wave-3') })
+    follow({ gridBefore, gridBeforeShown: gridBeforeShown() })
     for (const id of ['cue-detail-grid-before-layer', 'cue-detail-grid-shift'])
       expect(screen.getByTestId(id)).toHaveClass(
         'transition-opacity',

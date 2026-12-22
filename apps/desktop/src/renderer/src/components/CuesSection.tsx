@@ -204,6 +204,7 @@ import {
   worstMsOf,
 } from '../lib/gridAdjust'
 import { auditCheckOf } from '../lib/gridAuditCheck'
+import { gridBeforeShown } from '../lib/gridBeforeShown'
 import { gridRefIn } from '../lib/gridCollection'
 import { nextGridGesture, pendingShiftMs, springStep } from '../lib/gridDrag'
 import { gridGate } from '../lib/gridGate'
@@ -906,6 +907,7 @@ function Editing({
   onSaveRefused,
   onSaveTried,
   onRunHeard,
+  beforeShown,
 }: {
   read: TrackCues
   queued: QueuedCues | null
@@ -950,6 +952,7 @@ function Editing({
   saveRefused: boolean
   onSaveRefused: (contentId: string) => void
   onSaveTried: () => void
+  beforeShown: ReturnType<typeof gridBeforeShown>
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const queryClient = useQueryClient()
@@ -3811,6 +3814,7 @@ function Editing({
       }
       label={gridOff ?? foldedView.sentence}
       answered={pressesAnswered}
+      onPoint={beforeShown.point}
       onPress={() => {
         if (reviewing) return void acceptReviewed()
         const atMs = head.get()
@@ -3887,8 +3891,28 @@ function Editing({
   // slot reads, so undo, redo, a hand edit, Discard and another track take it away and bring it
   // back with the slot. Accept lays its fits without it, and nothing is drawn for them.
   const fitReplaced = said !== null && !otherAudio ? autoSaid?.before : undefined
+  const replacedShown =
+    fitReplaced && state.grid && !sameGrid(fitReplaced.grid, state.grid) ? fitReplaced : undefined
+  // Shown a moment each time an action lays it: a press, a redo, an undo that brings the press
+  // back. The editor mounted anew on it, on coming back to the track or by the press's own save,
+  // laid nothing.
+  const replacedBefore = useRef(replacedShown)
+  // A button taken away under the pointer or the focus tells no leaving.
+  useEffect(
+    () => () => {
+      beforeShown.point('hover', false)
+      beforeShown.point('focus', false)
+    },
+    [beforeShown],
+  )
+  useLayoutEffect(() => {
+    if (replacedShown && replacedShown !== replacedBefore.current) beforeShown.flash()
+    replacedBefore.current = replacedShown
+  }, [replacedShown, beforeShown])
   // An Accept the program did not write leaves the proposal laid on screen: the program's grid
   // is then the one it was judged on, not the one the draft holds.
+  // A quick review shows the program's grid for good: judging the proposal against it is what
+  // the review is for.
   const gridBefore =
     reviewProposal && reviewHere && state.grid
       ? {
@@ -3900,9 +3924,7 @@ function Editing({
           ),
           program: true as const,
         }
-      : fitReplaced && state.grid && !sameGrid(fitReplaced.grid, state.grid)
-        ? fitReplaced
-        : undefined
+      : replacedShown
   // Slid by the playhead outside React, as the decks' waves are: drawn again on every frame of
   // playing, the maximized editor spent five times the decks' script time.
   const detail = (
@@ -3940,6 +3962,7 @@ function Editing({
       onDropProposal={removeProposal}
       gridDrag={maximized && gridOff === null && state.grid ? gridDragOf(state.grid) : undefined}
       gridBefore={gridBefore}
+      gridBeforeShown={gridBefore === replacedShown ? beforeShown : undefined}
     />
   )
   // Bars of the program's grid to cues placed on another audio say nothing of the file that
@@ -4753,6 +4776,7 @@ function Editing({
                               livePlayheadMs={head.get}
                               onChange={setGrid}
                               fitOff={reviewing !== null && !reviewAcceptable}
+                              onFitPoint={beforeShown.point}
                               onFit={(next) =>
                                 void (reviewing ? acceptReviewed() : pressCuadrar(next, head.get()))
                               }
@@ -5002,6 +5026,14 @@ export function CuesSection({
   if (heads.contentId !== cue.contentId)
     setHeads({ contentId: cue.contentId, head: playheadStore(0) })
   const { head } = heads
+  // Kept here and not in the editor: the press's own save mounts the editor anew a moment into
+  // the press, and the moment goes on there.
+  const [shownOf, setShownOf] = useState(() => ({
+    contentId: cue.contentId,
+    shown: gridBeforeShown(),
+  }))
+  if (shownOf.contentId !== cue.contentId)
+    setShownOf({ contentId: cue.contentId, shown: gridBeforeShown() })
   const follow = (ms: number) => {
     head.set(ms)
     keepPlayhead(cue.contentId, ms)
@@ -5242,6 +5274,7 @@ export function CuesSection({
           setRefusal((was) => ({ contentId, n: (was?.n ?? 0) + 1, standing: true }))
         }
         onSaveTried={() => setRefusal((was) => (was?.standing ? { ...was, standing: false } : was))}
+        beforeShown={shownOf.shown}
         onDiscard={() => {
           forgetDraft(cue.contentId)
           setRound((n) => n + 1)

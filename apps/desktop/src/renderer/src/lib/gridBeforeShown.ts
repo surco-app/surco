@@ -8,15 +8,11 @@ export type GridBeforeShown = {
   subscribe: (listener: () => void) => () => void
 }
 
-// Per track and not per editor: the press's own save mounts the editor anew on what the program
-// holds, a moment into the press.
-const flashedUntil = new Map<string, number>()
-
-export function gridBeforeShown(contentId: string): GridBeforeShown & {
+export function gridBeforeShown(): GridBeforeShown & {
   flash: () => void
   point: (by: 'hover' | 'focus', on: boolean) => void
 } {
-  let until = flashedUntil.get(contentId) ?? 0
+  let until = 0
   const pointed = { hover: false, focus: false }
   const listeners = new Set<() => void>()
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -46,7 +42,6 @@ export function gridBeforeShown(contentId: string): GridBeforeShown & {
     },
     flash: () => {
       until = Date.now() + GRID_BEFORE_HOLD_MS
-      flashedUntil.set(contentId, until)
       arm()
       notify()
     },

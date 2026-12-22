@@ -6,15 +6,13 @@ import { GRID_BEFORE_HOLD_MS, gridBeforeShown } from './gridBeforeShown'
 describe('gridBeforeShown', () => {
   beforeEach(() => vi.useFakeTimers())
   afterEach(() => vi.useRealTimers())
-  let n = 0
-  const track = () => `t${++n}`
 
   it('shows nothing until a press lays a fit', () => {
-    expect(gridBeforeShown(track()).get()).toBe(false)
+    expect(gridBeforeShown().get()).toBe(false)
   })
 
   it('shows the grid a press replaced for a moment and lets it go by itself', () => {
-    const shown = gridBeforeShown(track())
+    const shown = gridBeforeShown()
     const told = vi.fn()
     shown.subscribe(told)
     shown.flash()
@@ -28,7 +26,7 @@ describe('gridBeforeShown', () => {
   })
 
   it('gives a second press its own whole moment', () => {
-    const shown = gridBeforeShown(track())
+    const shown = gridBeforeShown()
     shown.subscribe(() => {})
     shown.flash()
     vi.advanceTimersByTime(GRID_BEFORE_HOLD_MS - 500)
@@ -40,7 +38,7 @@ describe('gridBeforeShown', () => {
   })
 
   it('shows it at once while the pointer is on Cuadrar or its focus shows, and not after', () => {
-    const shown = gridBeforeShown(track())
+    const shown = gridBeforeShown()
     const told = vi.fn()
     shown.subscribe(told)
     shown.point('hover', true)
@@ -54,7 +52,7 @@ describe('gridBeforeShown', () => {
   })
 
   it('keeps it while pointed at past the moment of the press', () => {
-    const shown = gridBeforeShown(track())
+    const shown = gridBeforeShown()
     shown.subscribe(() => {})
     shown.flash()
     shown.point('hover', true)
@@ -62,25 +60,24 @@ describe('gridBeforeShown', () => {
     expect(shown.get()).toBe(true)
   })
 
-  // Its own save mounts the editor anew a moment after the press: the moment goes on there, and
-  // an editor opened on the track later shows nothing by itself.
-  it('lets an editor mounted anew on the track finish the moment, and no more', () => {
-    const id = track()
-    gridBeforeShown(id).flash()
+  // Its own save mounts the editor anew a moment after the press: the wave drawn there listens
+  // anew, and the moment goes on for it.
+  it('goes on with the moment for a wave that listens anew, and no more', () => {
+    const shown = gridBeforeShown()
+    const stop = shown.subscribe(() => {})
+    shown.flash()
     vi.advanceTimersByTime(500)
-    const again = gridBeforeShown(id)
+    stop()
     const told = vi.fn()
-    again.subscribe(told)
-    expect(again.get()).toBe(true)
-    expect(gridBeforeShown(track()).get()).toBe(false)
+    shown.subscribe(told)
+    expect(shown.get()).toBe(true)
     vi.advanceTimersByTime(GRID_BEFORE_HOLD_MS - 500)
-    expect(again.get()).toBe(false)
+    expect(shown.get()).toBe(false)
     expect(told).toHaveBeenCalledTimes(1)
-    expect(gridBeforeShown(id).get()).toBe(false)
   })
 
   it('tells no one once nobody listens', () => {
-    const shown = gridBeforeShown(track())
+    const shown = gridBeforeShown()
     const told = vi.fn()
     const stop = shown.subscribe(told)
     shown.flash()
