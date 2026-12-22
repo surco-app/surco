@@ -160,6 +160,7 @@ describe('setTagFields — a grouping into a WAV with only INFO', () => {
       'id3 TIT2=All I Want (Fragma Remix)',
       'id3 TLAN=eng',
       'id3 TPE1=JBN',
+      'id3 TPE3=Ann Conductor',
       'id3 TRCK=3/12',
       'id3 TYER=2001',
     ])
@@ -170,6 +171,9 @@ describe('setTagFields — a grouping into a WAV with only INFO', () => {
     const after = await readMeta(file)
     expect(after.tags).toEqual({ ...before.tags, grouping: 'Bases', albumArtist: '' })
     expect(after.foreignTags).toEqual(before.foreignTags)
+    // ffmpeg names the new TPE3 "performer": read as a foreign tag, it would sit beside the
+    // conductor in «Otras etiquetas» and travel into every conversion as a second credit.
+    expect(after.foreignTags.map((t) => t.name.toLowerCase())).not.toContain('performer')
   })
 })
 
