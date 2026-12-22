@@ -2780,7 +2780,15 @@ function Editing({
     const asked = { ...queuedCuesQuery(cue.contentId), staleTime: 0 }
     const waiting = await queryClient.fetchQuery(asked).catch(() => null)
     if (!waiting || !queuedAsLeft(waiting, left)) return false
-    await window.api.cues.undo(cue.contentId)
+    // Not taken out, it still waits refused, and is told so.
+    const out = await window.api.cues.undo(cue.contentId).then(
+      () => true,
+      (error) => {
+        window.api.logError(String(error))
+        return false
+      },
+    )
+    if (!out) return false
     keepQueueRefused(cue.contentId, false)
     await queryClient.fetchQuery(asked).catch(() => null)
     return true

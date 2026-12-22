@@ -508,6 +508,24 @@ describe('a track under a quick review', () => {
     expect(reviewRunNow()?.decided['101']).toBeUndefined()
   })
 
+  // A failed take-back left the editor saving for good: Leave, Accept, Save and ⌘Z all off.
+  it('frees the editor and tells the Accept unsaved when taking it out of the queue fails', async () => {
+    const queue = queuedSave({ refused: 'read-only' })
+    arrive(item('101', { kind: 'split' }, PROPOSAL), { save: queue.save })
+    queue.wire()
+    vi.mocked(window.api.cues.undo).mockRejectedValue(new Error('gone'))
+    await maximize()
+    await enabled('review-run-accept')
+    key('a')
+    await waitFor(() => expect(window.api.cues.undo).toHaveBeenCalledWith('101'))
+    await waitFor(() =>
+      expect(screen.getByTestId('cues-grid-auto-slot')).toHaveAttribute('data-kind', 'unsaved'),
+    )
+    await enabled('review-run-leave')
+    await enabled('review-run-accept')
+    expect(reviewRunNow()?.decided['101']).toBeUndefined()
+  })
+
   // An open program only makes the save wait, as it does for a press of Cuadrar: the grid goes
   // in once the program closes, and the slot says so meanwhile.
   it('counts an Accept whose save waits in the queue for the program to close', async () => {
