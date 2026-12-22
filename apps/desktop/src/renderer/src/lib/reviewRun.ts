@@ -183,7 +183,10 @@ function mostMovedBars(
     bar.heard = windows.some((w) => w.ms >= bar.ms && w.ms < end)
   }
   const most = (of: typeof bars) =>
-    of.reduce<(typeof bars)[number] | null>((m, b) => (m === null || b.moved > m.moved ? b : m), null)
+    of.reduce<(typeof bars)[number] | null>(
+      (m, b) => (m === null || b.moved > m.moved ? b : m),
+      null,
+    )
   const top = most(bars)
   const least = Math.min(...bars.map((b) => b.moved))
   if (!top || top.moved - least < 1) return null
