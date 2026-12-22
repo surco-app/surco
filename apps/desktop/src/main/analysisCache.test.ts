@@ -742,36 +742,80 @@ describe('an entry written while it is read', () => {
   })
 
   // Windows refuses the rename while an antivirus or the indexer holds the entry, for as long as
-  // its scan lasts.
-  it('waits out a held entry on Windows and lands the new one', async () => {
-    const file = await makeFile()
-    await storeAnalysis('ns', file, { round: 1 })
-    let refusals = 2
-    renameFlight.refuse = () => (refusals-- > 0 ? 'EPERM' : null)
-    renameFlight.calls = 0
+  // its scan lasts: every analysis waited up to 3 s for it, where writeFile over the open entry
+  // had simply worked.
+  describe('held by another program', () => {
     const platform = process.platform
-    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
-    try {
-      await storeAnalysis('ns', file, { round: 2 })
-    } finally {
-      Object.defineProperty(process, 'platform', { value: platform, configurable: true })
+    const realPause = (ms: number) =>
+      new Promise<void>((resolve) => {
+        const t = setInterval(() => {
+          clearInterval(t)
+          resolve()
+        }, ms)
+      })
+    const until = async (check: () => Promise<boolean> | boolean) => {
+      for (let i = 0; i < 100 && !(await check()); i++) await realPause(20)
     }
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setTimeout'] })
+      Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+      Object.defineProperty(process, 'platform', { value: platform, configurable: true })
+    })
 
-    expect(renameFlight.calls).toBe(3)
-    expect(await peekAnalysis('ns', file)).toEqual({ round: 2 })
-    expect(await temps()).toEqual([])
+    it('hands the result back at once and lands the entry once the holder lets go', async () => {
+      const file = await makeFile()
+      let refusals = 2
+      renameFlight.refuse = () => (refusals-- > 0 ? 'EPERM' : null)
+
+      const measured = cachedAnalysis('ns', file, async () => ({ round: 1 }))
+      const first = await Promise.race([measured.then(() => 'back'), realPause(2000)])
+
+      expect(first).toBe('back')
+      await until(() => renameFlight.calls === 2)
+      expect(await peekAnalysis('ns', file)).toBeNull()
+      await vi.advanceTimersByTimeAsync(100)
+      await until(async () => (await peekAnalysis('ns', file)) !== null)
+      expect(await peekAnalysis('ns', file)).toEqual({ round: 1 })
+      expect(renameFlight.calls).toBe(3)
+      expect(await temps()).toEqual([])
+    })
+
+    it('never puts back an older value that lands after a newer one', async () => {
+      const file = await makeFile()
+      await storeAnalysis('ns', file, { round: 1 })
+      renameFlight.calls = 0
+      let refusals = 2
+      renameFlight.refuse = () => (refusals-- > 0 ? 'EPERM' : null)
+      await storeAnalysis('ns', file, { round: 2 })
+      await until(() => renameFlight.calls === 2)
+
+      await storeAnalysis('ns', file, { round: 3 })
+      await vi.advanceTimersByTimeAsync(100)
+      await until(async () => (await temps()).length === 0)
+
+      expect(await peekAnalysis('ns', file)).toEqual({ round: 3 })
+      expect(await temps()).toEqual([])
+    })
+
+    it('leaves the entry kept before, and no temporary, when the holder never lets go', async () => {
+      const file = await makeFile()
+      await storeAnalysis('ns', file, { round: 1 })
+      renameFlight.refuse = () => 'EPERM'
+
+      await storeAnalysis('ns', file, { round: 2 })
+      for (let i = 0; i < 6; i++) {
+        await until(() => vi.getTimerCount() > 0 || renameFlight.calls >= 7)
+        await vi.advanceTimersByTimeAsync(2000)
+      }
+      await until(async () => (await temps()).length === 0)
+
+      expect(await peekAnalysis('ns', file)).toEqual({ round: 1 })
+      expect(await temps()).toEqual([])
+    })
   })
-
-  it('leaves the entry kept before, and no temporary, when the held entry never frees', async () => {
-    const file = await makeFile()
-    await storeAnalysis('ns', file, { round: 1 })
-    renameFlight.refuse = () => 'EBUSY'
-
-    await storeAnalysis('ns', file, { round: 2 })
-
-    expect(await peekAnalysis('ns', file)).toEqual({ round: 1 })
-    expect(await temps()).toEqual([])
-  }, 10_000)
 
   // The app closed between writing an entry and putting it in place.
   it('never serves a temporary left behind, and sweeps it once it is old', async () => {
