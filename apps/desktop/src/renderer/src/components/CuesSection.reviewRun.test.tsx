@@ -431,6 +431,27 @@ describe('a track under a quick review', () => {
     expect(screen.queryByTestId('cues-auto-review')).not.toBeInTheDocument()
   })
 
+  // The summary leaves the last track's editor mounted with no track under review: Auto mark
+  // opened there, its suggestions were work in hand when ← came back, and Accept stayed off.
+  it('runs no Auto mark at the end of the run, so ← back finds the track as it arrived', async () => {
+    arrive(item('101', { kind: 'split' }, PROPOSAL), {
+      settings: { cueAutoMarkOnOpen: true },
+      read: { ...READ, cues: [] },
+      words: new Uint16Array(3000).fill((7 << 13) | (20 << 2)),
+    })
+    await maximize()
+    await enabled('review-run-accept')
+    key('ArrowRight')
+    expect(await screen.findByTestId('review-run-end')).toBeInTheDocument()
+    await new Promise((r) => setTimeout(r, 700))
+    key('ArrowLeft')
+    await waitFor(() => expect(screen.queryByTestId('review-run-end')).not.toBeInTheDocument())
+    expect(screen.queryByTestId('cues-auto-review')).not.toBeInTheDocument()
+    await enabled('review-run-accept')
+    key('a')
+    await waitFor(() => expect(window.api.cues.save).toHaveBeenCalledTimes(1))
+  })
+
   // Cuadrar is the same press as Accept here, so no grid is saved outside the run's history.
   it('makes Cuadrar the Accept of the run, off with it', async () => {
     arrive(item('101', { kind: 'split' }, PROPOSAL))

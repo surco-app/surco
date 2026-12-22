@@ -1543,7 +1543,7 @@ function Editing({
   useEffect(() => {
     if (
       !maximized ||
-      reviewing !== null ||
+      runOn ||
       profileRead === undefined ||
       !autoMarkEnabled ||
       autoRan.current.has(cue.contentId)
