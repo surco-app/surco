@@ -1174,6 +1174,25 @@ describe('the screen of a quick review', () => {
     })
   })
 
+  it('puts the grid saved by hand back with ⌘Z, as it does for an Accept', async () => {
+    arrive(item('101', { kind: 'cueJump', ms: 48 }), { more: [item('102', { kind: 'split' })] })
+    await maximize()
+    fireEvent.click(screen.getByTestId('cues-grid-bpm'))
+    const input = screen.getByTestId('cues-grid-bpm-input')
+    fireEvent.change(input, { target: { value: '121' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+    key('s', { metaKey: true })
+    await waitFor(() => expect(reviewRunNow()?.decided['101']).toBe('accepted'))
+    await waitFor(() => expect(screen.queryByTestId('cues-unsaved')).not.toBeInTheDocument())
+    key('z', { metaKey: true })
+    await waitFor(() => expect(reviewRunNow()).toMatchObject({ decided: {} }))
+    expect(vi.mocked(putGridsBack).mock.calls.at(-1)?.[3][0]).toMatchObject({
+      contentId: '101',
+      grid: PROGRAM_GRID,
+    })
+  })
+
   it('stops what plays when it moves to the next track', async () => {
     const { show } = arrive(item('101', { kind: 'split' }, PROPOSAL), {
       more: [item('102', { kind: 'split' })],
