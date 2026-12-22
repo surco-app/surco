@@ -39,7 +39,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       if (writeFlight.holds === 0 || typeof data !== 'string') return real.writeFile(...args)
       writeFlight.holds -= 1
       const half = Math.floor(data.length / 2)
-      const handle = await real.open(path, 'w')
+      const handle = await real.open(String(path), 'w')
       try {
         await handle.write(data.slice(0, half), 0)
         writeFlight.paused += 1
