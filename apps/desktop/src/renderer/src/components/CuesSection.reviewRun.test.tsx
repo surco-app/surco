@@ -292,6 +292,50 @@ describe('a track under a quick review', () => {
     await waitFor(() => expect(keptPlayhead('101')).toBe(200000))
   })
 
+  // At the editor's 16 bars the program's grid and the proposal sat 0.3 to 1.7 px apart. The
+  // run opens on the sketch's 4 bars and keeps a zoom the DJ picks there for the rest of the run;
+  // the editor's own zoom is as it was once the run is over.
+  it('opens the run on 4 bars, keeps the DJ’s zoom through the run, and leaves the editor’s own as it was', async () => {
+    const { show } = arrive(item('101', { kind: 'split' }, PROPOSAL), {
+      more: [item('102', { kind: 'split' })],
+    })
+    await maximize()
+    const zoomIn = () => screen.getByTestId('cue-zoom-in')
+    expect(screen.getByTestId('cue-zoom-reset')).toBeEnabled()
+    fireEvent.click(zoomIn())
+    expect(zoomIn()).toBeEnabled()
+    fireEvent.click(zoomIn())
+    expect(zoomIn()).toBeDisabled()
+    act(() => dispatchRun({ type: 'step', dir: 1 }))
+    show('102')
+    await waitFor(() => expect(screen.getByTestId('cues-editor')).toBeInTheDocument())
+    expect(zoomIn()).toBeDisabled()
+    act(() => endReviewRun())
+    await waitFor(() => expect(screen.getByTestId('cue-zoom-reset')).toBeDisabled())
+    expect(zoomIn()).toBeEnabled()
+  })
+
+  // Moved near 0:00, the bar it opened on sat in the middle with half the wave empty before it.
+  it('opens a bar near the start with the wave from 0:00, not half empty', async () => {
+    const early: EditableGrid = {
+      ...PROGRAM_GRID,
+      zones: [
+        { fromMs: 2000, bpm: PROGRAM_GRID.bpm, anchorMs: 2040 },
+        { fromMs: 4000, bpm: PROGRAM_GRID.bpm, anchorMs: 4000 },
+      ],
+    }
+    judged.mockImplementationOnce(async (input) => ({
+      kind: 'adjusted',
+      draft: { ...input.draft, grid: early },
+      beforeMs: 40,
+      afterMs: 2,
+    }))
+    arrive(item('101', { kind: 'split' }, { grid: early, heardBpm: 120, on: FP }))
+    await maximize()
+    await enabled('review-run-accept')
+    await waitFor(() => expect(keptPlayhead('101')).toBe(4000))
+  })
+
   it('accepts by judging with Cuadrar’s own judgement and saving through the editor’s save', async () => {
     arrive(item('101', { kind: 'split' }, PROPOSAL))
     await maximize()

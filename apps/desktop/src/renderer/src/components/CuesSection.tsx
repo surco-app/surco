@@ -231,6 +231,7 @@ import {
   dispatchRun,
   judgingPointMs,
   keepRunSaving,
+  keepRunZoom,
   proposalToJudge,
   type ReviewStep,
   type RunKey,
@@ -238,6 +239,7 @@ import {
   runKeyOf,
   runSavingNow,
   runSummary,
+  runZoomOf,
   useReviewRun,
   useRunSaving,
 } from '../lib/reviewRun'
@@ -2069,7 +2071,15 @@ function Editing({
       { type: cue.kind === 0 ? 'add-hot' : 'add-call', ms: cue.ms },
     ],
   })
-  const [zoom, setZoom] = useState<number>(DEFAULT_ZOOM_BARS)
+  const [ownZoom, setOwnZoom] = useState<number>(DEFAULT_ZOOM_BARS)
+  const runZoomed = runOn && reviewRun ? reviewRun.id : null
+  const [, rezoom] = useState(0)
+  const zoom = runZoomed === null ? ownZoom : runZoomOf(runZoomed)
+  const setZoom = (next: number | ((bars: number) => number)) => {
+    if (runZoomed === null) return setOwnZoom(next)
+    keepRunZoom(runZoomed, typeof next === 'number' ? next : next(runZoomOf(runZoomed)))
+    rezoom((n) => n + 1)
+  }
   const source: DetailSource | null = detailSourceOf({
     fine,
     words,
@@ -3035,7 +3045,11 @@ function Editing({
   useEffect(() => {
     if (!reviewKey || !audit || auditStale || reviewMeasuring || !placeReviewed(reviewKey)) return
     const ms = judgingPointMs(audit.windows, grid, proposedGrid ?? undefined)
-    if (ms !== null) onPlayhead(ms)
+    if (ms === null) return
+    // The detail is centred on the playhead: a bar less than half a window from 0:00 opens with
+    // the wave from 0:00 rather than half of it empty.
+    const view = detailWindow(ctx.beats, ms, zoom)
+    onPlayhead(Math.max(ms, (view.toMs - view.fromMs) / 2))
   })
   const proposedCues = reviewProposal?.verdict.draft.cues.map((c) => ({
     ...c,

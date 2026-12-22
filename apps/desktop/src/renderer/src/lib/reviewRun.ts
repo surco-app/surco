@@ -261,6 +261,19 @@ export function keepRunSaving(key: string, on: boolean): void {
   for (const listener of listeners) listener()
 }
 
+// The detail opens on the sketch's 4 bars: at the editor's 16 the program's grid and the
+// proposal sat under 2 px apart. A zoom the DJ picks holds for the rest of the run, and the
+// editor's own is left as it was.
+export const RUN_ZOOM_BARS = 4
+let runZoom: { run: number; bars: number } | null = null
+
+export const runZoomOf = (run: number): number =>
+  runZoom?.run === run ? runZoom.bars : RUN_ZOOM_BARS
+
+export function keepRunZoom(run: number, bars: number): void {
+  runZoom = { run, bars }
+}
+
 export const runSavingNow = (key: string | null): boolean => key !== null && saving.has(key)
 
 export function useRunSaving(key: string | null): boolean {
