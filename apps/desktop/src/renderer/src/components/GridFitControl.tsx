@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type {
   GridResultIcon,
@@ -7,6 +7,7 @@ import type {
   GridResultTone,
   GridResultView,
 } from '../lib/gridResultView'
+import { pointerOn, watchPointer } from '../lib/pointerSpot'
 import { Tooltip } from './Tooltip'
 
 const TONE: Record<GridResultTone, string> = {
@@ -193,27 +194,44 @@ export function GridFitControl({
     onPoint?.(by, on)
   }
   // A button that comes in under a still pointer, as the editor mounts anew on Cuadrar's own
-  // save, hears no pointerenter, and one taken away hears no pointerleave nor blur: it reads
-  // where the pointer and the focus are, and says it is over as it goes. Chromium sends no blur
-  // to a focused button that turns disabled, so busy or off it says the same, and reads again
-  // once it takes a press.
+  // save, hears no pointerenter, and Chromium reads :hover false on it until the pointer moves:
+  // it reads where the pointer last moved as it comes in, as it turns on or off, and again once
+  // painted, laid out where it stays. One the pointer left unheard says the pointing is over.
   const off = disabled || busy
+  const toldLatest = useRef(tell)
+  toldLatest.current = tell
+  const comeIn = () => {
+    const button = buttonRef.current
+    if (button && !told.current.hover && pointerOn(button)) toldLatest.current('hover', true)
+  }
+  // biome-ignore lint/correctness/useExhaustiveDependencies: turning on or off is when Chromium leaves the hover unread, so it is read again then.
+  useLayoutEffect(comeIn, [off])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: as above, once painted.
   useEffect(() => {
-    const button = off ? null : buttonRef.current
-    for (const [by, state] of [
-      ['hover', ':hover'],
-      ['focus', ':focus-visible'],
-    ] as const) {
-      if (!button?.matches(state)) continue
-      told.current[by] = true
-      onPoint?.(by, true)
+    comeIn()
+    return watchPointer(() => {
+      const button = buttonRef.current
+      if (button && told.current.hover && !pointerOn(button)) toldLatest.current('hover', false)
+    })
+  }, [off])
+  // Said as it goes, before the button that takes its place reads the pointer on itself.
+  useLayoutEffect(
+    () => () => {
+      if (told.current.hover) toldLatest.current('hover', false)
+    },
+    [],
+  )
+  // Chromium sends no blur to a focused button that turns disabled, so busy or off the focus is
+  // over, and it is read again once the button takes a press.
+  useEffect(() => {
+    if (!off && buttonRef.current?.matches(':focus-visible')) {
+      told.current.focus = true
+      onPoint?.('focus', true)
     }
     return () => {
-      for (const by of ['hover', 'focus'] as const) {
-        if (!told.current[by]) continue
-        told.current[by] = false
-        onPoint?.(by, false)
-      }
+      if (!told.current.focus) return
+      told.current.focus = false
+      onPoint?.('focus', false)
     }
   }, [onPoint, off])
   return (

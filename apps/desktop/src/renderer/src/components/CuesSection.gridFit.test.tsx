@@ -1626,38 +1626,44 @@ describe('The grid before Cuadrar on the zoomed wave', () => {
     expect(outOfView()).toBe(true)
   })
 
-  // The save mounts the editor anew with the pointer still on Cuadrar, and the button that comes
-  // in under it hears no pointerenter: the grid it replaced stays while the DJ points.
-  const pointerOn = (testid: string) => {
-    const matches = HTMLElement.prototype.matches
-    return vi.spyOn(HTMLElement.prototype, 'matches').mockImplementation(function (
-      this: HTMLElement,
-      selector: string,
-    ) {
-      return selector === ':hover' ? this.dataset.testid === testid : matches.call(this, selector)
+  // The save mounts the editor anew twice with the pointer still on Cuadrar, and the button that
+  // comes in under it hears no pointerenter, nor reads :hover in Chromium until the pointer moves.
+  // The grid it replaced stays while the DJ points, through the save and through the skeleton
+  // the editor waits behind when its read starts over, and goes once the pointer moves off.
+  // jsdom has no PointerEvent: a mouse event of the pointer's type carries where it is. Every
+  // box here is the stage's, so the pointer at 10, 10 is on Cuadrar and at 500, 500 off it.
+  const pointerAt = (clientX: number, clientY: number) =>
+    act(() => {
+      document.body.dispatchEvent(
+        new MouseEvent('pointermove', { clientX, clientY, bubbles: true }),
+      )
     })
-  }
-  it('stays to show past the moment while the pointer that pressed is still on Cuadrar once its save mounts the editor anew', async () => {
-    let taken = 0
-    const save = vi.fn<Api['cues']['save']>(async () => {
-      taken++
-      return { skipped: [] }
-    })
-    setup(LATE, () => (taken > 0 ? FITTED : READ), save)
+  it('stays to show past the moment while the pointer that pressed is still on Cuadrar, through its save and the skeleton', async () => {
+    const { client, written } = savingLikeTheApp()
     await ready()
     await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
-    const pointer = pointerOn('cues-fit-grid')
     const pressed = fitButton()
+    pointerAt(10, 10)
     fireEvent.pointerEnter(pressed)
     fireEvent.click(pressed)
-    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(written()).toBe(1))
     await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeEnabled())
     await new Promise((r) => setTimeout(r, 50))
     expect(fitButton()).not.toBe(pressed)
     momentPasses()
     expect(inView()).toBe(true)
-    pointer.mockRestore()
-    fireEvent.pointerLeave(fitButton())
+    const queued = window.api.cues.queued
+    let answer = () => {}
+    window.api.cues.queued = vi.fn<Api['cues']['queued']>(
+      (id) => new Promise((r) => (answer = () => r(queued(id)))),
+    )
+    void client.resetQueries({ queryKey: queuedCuesQuery('103').queryKey })
+    await waitFor(() => expect(screen.getByTestId('cues-skeleton')).toBeInTheDocument())
+    expect(screen.queryByTestId('cues-fit-grid')).toBeNull()
+    act(() => answer())
+    await waitFor(() => expect(toldBy('cues-fit-grid')).toBe('adjusted'))
+    expect(inView()).toBe(true)
+    pointerAt(500, 500)
     expect(outOfView()).toBe(true)
   })
 
