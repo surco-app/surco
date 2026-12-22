@@ -915,9 +915,11 @@ export function CueWaveDetail({
     carried.current = null
     stop(el)
     const from = shownFromMs()
+    // From the lines on screen and not the grid the fit replaced: an undo lays the fit again
+    // over the DJ's own move by hand, and the lines would jump back past where they stood.
     const motion = gridLaidMotion(
       drawn.filter((b) => b.ms >= from && b.ms <= from + span && (beatsShown || b.beat === 1)),
-      gridBefore.beats,
+      drewBefore.current,
       stageWidth / span,
     )
     if (motion === null) return

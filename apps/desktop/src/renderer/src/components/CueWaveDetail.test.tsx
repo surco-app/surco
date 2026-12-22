@@ -2780,6 +2780,22 @@ describe('CueWaveDetail laying the grid Cuadrar fitted', () => {
     expect(live()).toHaveAttribute('data-laid', 'slide')
   })
 
+  // ⌘Z back onto a fit after the DJ moved its grid by hand lays the fit again, and its lines
+  // jumped back to the grid the fit replaced to slide the whole way from there, past where they
+  // stood. They go from the lines on screen.
+  it('slides from the lines on screen, not the grid the fit replaced, when an undo lays it again', () => {
+    const shown = gridBeforeShown()
+    const { rerender } = render(<Laying grid={GRID} before={GRID} shown={shown} quiet />)
+    rerender(<Laying grid={later(46)} before={GRID} shown={shown} />)
+    fireEvent.transitionEnd(live())
+    rerender(<Laying grid={later(166)} before={GRID} shown={shown} quiet />)
+    const starts = startOf()
+    rerender(<Laying grid={later(46)} before={GRID} shown={shown} />)
+    expect(starts).toHaveLength(1)
+    expect(movedPx(starts[0].transform)).toBeCloseTo(120 * PX_PER_MS, 6)
+    expect(live()).toHaveAttribute('data-laid', 'slide')
+  })
+
   // An Accept under a quick review lays the very grid the proposal already drew.
   it('moves nothing where the lines drawn before are the grid laid', () => {
     const shown = gridBeforeShown()
@@ -2883,8 +2899,9 @@ describe('CueWaveDetail laying the grid Cuadrar fitted', () => {
   // A transition that changes nothing never ends, and would leave the layer marked as moving.
   it('marks nothing where the fit moved no line on screen', () => {
     const shown = gridBeforeShown()
-    const { rerender } = render(<Laying grid={later(46)} before={GRID} shown={shown} quiet />)
-    rerender(<Laying grid={GRID} before={GRID} shown={shown} />)
+    const offScreen = GRID.map((b) => (b.ms > bar(100) ? { ...b, ms: b.ms + 46 } : b))
+    const { rerender } = render(<Laying grid={GRID} before={GRID} shown={shown} quiet />)
+    rerender(<Laying grid={offScreen} before={later(46)} shown={shown} />)
     expect(live()).not.toHaveAttribute('data-laid')
     expect(live().getAttribute('style') ?? '').toBe('')
   })
