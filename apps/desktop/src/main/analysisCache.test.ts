@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // cachedAnalysis persists to app.getPath('userData')/analysis-cache, so point
 // Electron at a throwaway temp dir and exercise the real disk round-trip.
@@ -19,10 +19,43 @@ const statFlight = vi.hoisted(() => ({
   gone: (_path: string): boolean => false,
   after: async (_path: string): Promise<void> => {},
 }))
+// A write held halfway, as the disk leaves it while a big entry goes down on a slow volume, and
+// renames refused the way Windows refuses one over a file another program holds.
+const writeFlight = vi.hoisted(() => ({
+  holds: 0,
+  paused: 0,
+  held: Promise.resolve(),
+}))
+const renameFlight = vi.hoisted(() => ({
+  refuse: (_to: string): string | 'hang' | null => null,
+  calls: 0,
+}))
 vi.mock('node:fs/promises', async (importOriginal) => {
   const real = await importOriginal<typeof import('node:fs/promises')>()
   return {
     ...real,
+    writeFile: async (...args: Parameters<typeof real.writeFile>) => {
+      const [path, data] = args
+      if (writeFlight.holds === 0 || typeof data !== 'string') return real.writeFile(...args)
+      writeFlight.holds -= 1
+      const half = Math.floor(data.length / 2)
+      const handle = await real.open(path, 'w')
+      try {
+        await handle.write(data.slice(0, half), 0)
+        writeFlight.paused += 1
+        await writeFlight.held
+        await handle.write(data.slice(half), half)
+      } finally {
+        await handle.close()
+      }
+    },
+    rename: async (...args: Parameters<typeof real.rename>) => {
+      renameFlight.calls += 1
+      const refusal = renameFlight.refuse(String(args[1]))
+      if (refusal === 'hang') return new Promise<void>(() => {})
+      if (refusal) throw Object.assign(new Error(refusal), { code: refusal })
+      return real.rename(...args)
+    },
     stat: async (...args: Parameters<typeof real.stat>) => {
       statFlight.now += 1
       statFlight.max = Math.max(statFlight.max, statFlight.now)
@@ -647,5 +680,114 @@ describe('carryAnalysis', () => {
     await cachedAnalysis('ns', file, compute)
 
     expect(compute).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('an entry written while it is read', () => {
+  const cacheDir = (): string => join(app.getPath('userData'), 'analysis-cache')
+  const temps = async (): Promise<string[]> =>
+    (await readdir(cacheDir())).filter((name) => !name.endsWith('.json'))
+  let release: () => void = () => {}
+
+  beforeEach(() => {
+    rmSync(cacheDir(), { recursive: true, force: true })
+    writeFlight.paused = 0
+    writeFlight.held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    renameFlight.refuse = () => null
+    renameFlight.calls = 0
+  })
+  afterEach(() => {
+    writeFlight.holds = 0
+    release()
+    renameFlight.refuse = () => null
+  })
+
+  // A read that met the entry half rewritten took it for a miss and decoded the track again,
+  // seconds off a NAS, for a track measured long before.
+  it('serves the entry kept before until the new one is whole, so a measured track is not measured again', async () => {
+    const file = await makeFile()
+    const before = { round: 1, data: 'a'.repeat(4000) }
+    await storeAnalysis('ns', file, before)
+    writeFlight.holds = 1
+    const writing = storeAnalysis('ns', file, { round: 2, data: 'b'.repeat(4000) })
+    await vi.waitFor(() => expect(writeFlight.paused).toBe(1))
+    const compute = vi.fn().mockResolvedValue({ round: 3 })
+
+    const read = await cachedAnalysis('ns', file, compute)
+
+    expect(compute).not.toHaveBeenCalled()
+    expect(read).toEqual(before)
+    release()
+    await writing
+    expect(await peekAnalysis('ns', file)).toEqual({ round: 2, data: 'b'.repeat(4000) })
+  })
+
+  it('keeps one of two writes of the same entry whole, never a mix of both', async () => {
+    const file = await makeFile()
+    const first = { round: 1, data: 'a'.repeat(1000) }
+    const second = { round: 2, data: 'b'.repeat(3000) }
+    writeFlight.holds = 2
+    const writing = Promise.all([
+      storeAnalysis('ns', file, first),
+      storeAnalysis('ns', file, second),
+    ])
+    await vi.waitFor(() => expect(writeFlight.paused).toBe(2))
+    release()
+    await writing
+
+    expect([first, second]).toContainEqual(await peekAnalysis('ns', file))
+    expect(await temps()).toEqual([])
+  })
+
+  // Windows refuses the rename while an antivirus or the indexer holds the entry, for as long as
+  // its scan lasts.
+  it('waits out a held entry on Windows and lands the new one', async () => {
+    const file = await makeFile()
+    await storeAnalysis('ns', file, { round: 1 })
+    let refusals = 2
+    renameFlight.refuse = () => (refusals-- > 0 ? 'EPERM' : null)
+    renameFlight.calls = 0
+    const platform = process.platform
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+    try {
+      await storeAnalysis('ns', file, { round: 2 })
+    } finally {
+      Object.defineProperty(process, 'platform', { value: platform, configurable: true })
+    }
+
+    expect(renameFlight.calls).toBe(3)
+    expect(await peekAnalysis('ns', file)).toEqual({ round: 2 })
+    expect(await temps()).toEqual([])
+  })
+
+  it('leaves the entry kept before, and no temporary, when the held entry never frees', async () => {
+    const file = await makeFile()
+    await storeAnalysis('ns', file, { round: 1 })
+    renameFlight.refuse = () => 'EBUSY'
+
+    await storeAnalysis('ns', file, { round: 2 })
+
+    expect(await peekAnalysis('ns', file)).toEqual({ round: 1 })
+    expect(await temps()).toEqual([])
+  }, 10_000)
+
+  // The app closed between writing an entry and putting it in place.
+  it('never serves a temporary left behind, and sweeps it once it is old', async () => {
+    const file = await makeFile()
+    renameFlight.refuse = () => 'hang'
+    void storeAnalysis('ns', file, { round: 1 })
+    await vi.waitFor(async () => expect(await temps()).toHaveLength(1))
+    renameFlight.refuse = () => null
+
+    expect(await peekAnalysis('ns', file)).toBeNull()
+    const [orphan] = await temps()
+    await pruneAnalysisCache()
+    expect(await temps()).toEqual([orphan])
+    const old = (Date.now() - 2 * 60 * 60 * 1000) / 1000
+    await utimes(join(cacheDir(), orphan), old, old)
+    await pruneAnalysisCache()
+    expect(await temps()).toEqual([])
   })
 })
