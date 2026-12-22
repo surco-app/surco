@@ -1,6 +1,15 @@
 import { Check, Minus, Plus, Search, X } from 'lucide-react'
 import type React from 'react'
-import { Fragment, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DropProposal } from '../../../shared/autoCue'
 import { quantizePoints, withCutFirstBeat } from '../../../shared/cueBeats'
@@ -30,6 +39,7 @@ import {
 } from '../lib/cuePlayhead'
 import { barLines } from '../lib/cueWave'
 import { formatTime, signedMs } from '../lib/duration'
+import type { GridBeforeShown } from '../lib/gridBeforeShown'
 import { lineWithin, magnetDelta } from '../lib/gridDrag'
 import { CueGridLoupe, LOUPE_HALF_SPAN_MS, LOUPE_WIDTH_PX } from './CueGridLoupe'
 import type { WaveCue } from './CueWave'
@@ -55,6 +65,10 @@ const NOTCH_PX = 7
 const NOTCH_OPACITY = 0.75
 // Dimmer than the notches, so the grid Cuadrar replaced never reads as the one in force.
 const GRID_BEFORE_OPACITY = 0.5
+// Shown at once, so the pointer on Cuadrar is answered with no wait; gone with a short fade, on
+// opacity alone, so the compositor fades it over a wave that slides.
+const GRID_BEFORE_FADE =
+  'transition-opacity duration-200 ease-standard data-[shown=true]:transition-none data-[shown=false]:opacity-0 motion-reduce:transition-none'
 // How much the mix dims what has played, so what is still to come stands out.
 const PLAYED_DIM = 0.45
 const MIN_BEAT_GAP_PX = 8
@@ -212,6 +226,7 @@ export function CueWaveDetail({
   exactWhenPaused,
   loop,
   gridBefore,
+  gridBeforeShown,
 }: {
   source: DetailSource | null
   grid: { ms: number; beat: number }[]
@@ -265,6 +280,9 @@ export function CueWaveDetail({
   // program: the program's grid under a quick review, judged against the proposal over it,
   // drawn at the strength its theme gives it (--grid-before-opacity) instead of half.
   gridBefore?: { beats: { ms: number; beat: number }[]; moveMs: number | null; program?: true }
+  // When the grid before is shown, where it is not for good. Each show or hide only flips the
+  // layer that holds it: the wave is not drawn again for it, playing or not.
+  gridBeforeShown?: GridBeforeShown
 }): React.JSX.Element {
   const { t } = useTranslation()
   const whyOf = (quietBars: number) =>
@@ -789,6 +807,21 @@ export function CueWaveDetail({
   // With another tempo or stretches the move differs along the track and the lines tell it. Only
   // at the zooms that draw the grid it had: it is how far those lines moved.
   const moveMs = ghostOn && gridBefore ? gridBefore.moveMs : null
+  const shownBy = useCallback(
+    (el: HTMLElement | null) => {
+      if (!el || !gridBeforeShown) return
+      const show = () => {
+        el.dataset.shown = String(gridBeforeShown.get())
+      }
+      show()
+      const stop = gridBeforeShown.subscribe(show)
+      return () => {
+        stop()
+        delete el.dataset.shown
+      }
+    },
+    [gridBeforeShown],
+  )
   const syncLatest = useRef(sync)
   syncLatest.current = sync
   useLayoutEffect(() => syncLatest.current(false))
@@ -1084,43 +1117,51 @@ export function CueWaveDetail({
                 className="pointer-events-none absolute bottom-0 border-x border-[var(--loop)] bg-[color-mix(in_srgb,var(--loop)_16%,transparent)]"
               />
             )}
-            {oldShown.map((b) => {
-              // Under a quick review a beat of the program's grid 1 to 4 px from the proposal's
-              // read as one with it as notches: there each is a whole line, as the sketch has it.
-              const whole = b.beat === 1 || gridBefore?.program === true
-              return (
-                <span
-                  key={`g${b.ms}`}
-                  data-testid="cue-detail-grid-before"
-                  data-ms={b.ms}
-                  data-beat={b.beat}
-                  aria-hidden="true"
-                  style={{
-                    left: pct(b.ms),
-                    top: `${WAVE_MARK_LANE_PX}px`,
-                    ...(gridBefore?.program ? {} : { opacity: GRID_BEFORE_OPACITY }),
-                    ...(whole ? { borderColor: 'var(--color-fg-dim)' } : {}),
-                  }}
-                  className={`pointer-events-none absolute bottom-0 w-px ${
-                    whole ? 'border-l border-dashed' : ''
-                  } ${gridBefore?.program ? 'opacity-[var(--grid-before-opacity)]' : ''}`}
-                >
-                  {!whole &&
-                    (['top', 'bottom'] as const).map((end) => (
-                      <span
-                        key={end}
-                        data-testid="cue-detail-grid-before-notch"
-                        style={{
-                          [end]: 0,
-                          height: `${NOTCH_PX}px`,
-                          borderColor: 'var(--color-fg-dim)',
-                        }}
-                        className="absolute left-0 border-l border-dashed"
-                      />
-                    ))}
-                </span>
-              )
-            })}
+            {hasBefore && (
+              <div
+                ref={shownBy}
+                data-testid="cue-detail-grid-before-layer"
+                className={`pointer-events-none absolute inset-0 ${GRID_BEFORE_FADE}`}
+              >
+                {oldShown.map((b) => {
+                  // Under a quick review a beat of the program's grid 1 to 4 px from the proposal's
+                  // read as one with it as notches: there each is a whole line, as the sketch has it.
+                  const whole = b.beat === 1 || gridBefore?.program === true
+                  return (
+                    <span
+                      key={`g${b.ms}`}
+                      data-testid="cue-detail-grid-before"
+                      data-ms={b.ms}
+                      data-beat={b.beat}
+                      aria-hidden="true"
+                      style={{
+                        left: pct(b.ms),
+                        top: `${WAVE_MARK_LANE_PX}px`,
+                        ...(gridBefore?.program ? {} : { opacity: GRID_BEFORE_OPACITY }),
+                        ...(whole ? { borderColor: 'var(--color-fg-dim)' } : {}),
+                      }}
+                      className={`pointer-events-none absolute bottom-0 w-px ${
+                        whole ? 'border-l border-dashed' : ''
+                      } ${gridBefore?.program ? 'opacity-[var(--grid-before-opacity)]' : ''}`}
+                    >
+                      {!whole &&
+                        (['top', 'bottom'] as const).map((end) => (
+                          <span
+                            key={end}
+                            data-testid="cue-detail-grid-before-notch"
+                            style={{
+                              [end]: 0,
+                              height: `${NOTCH_PX}px`,
+                              borderColor: 'var(--color-fg-dim)',
+                            }}
+                            className="absolute left-0 border-l border-dashed"
+                          />
+                        ))}
+                    </span>
+                  )
+                })}
+              </div>
+            )}
             {beatsShown &&
               drawn
                 .filter((b) => b.beat !== 1 && b.ms >= lo && b.ms <= hi)
@@ -1386,9 +1427,10 @@ export function CueWaveDetail({
               slides: the mark lane above has no room a cue could not pass through. */}
           {moveMs !== null && (
             <span
+              ref={shownBy}
               data-testid="cue-detail-grid-shift"
               aria-hidden="true"
-              className="pointer-events-none absolute right-1 bottom-1 z-20 whitespace-nowrap rounded-md bg-[var(--color-panel)] px-1.5 py-0.5 text-label font-semibold text-[var(--color-accent)] tabular-nums"
+              className={`pointer-events-none absolute right-1 bottom-1 z-20 whitespace-nowrap rounded-md bg-[var(--color-panel)] px-1.5 py-0.5 text-label font-semibold text-[var(--color-accent)] tabular-nums ${GRID_BEFORE_FADE}`}
             >
               {signedMs(moveMs)}
             </span>

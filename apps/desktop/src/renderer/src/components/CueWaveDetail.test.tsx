@@ -11,6 +11,7 @@ import { RotateCcw, Search } from 'lucide-react'
 import { hotCueColor, MEMORY_CUE_COLOR } from '../../../shared/rekordboxCueColors'
 import { HOT_MARK_PX, WAVE_MARK_LANE_PX } from '../lib/cueMarks'
 import { playheadStore } from '../lib/cuePlayhead'
+import { gridBeforeShown } from '../lib/gridBeforeShown'
 import { CueWaveDetail, CueZoom } from './CueWaveDetail'
 
 const GRID = Array.from({ length: 800 }, (_, i) => ({ ms: i * 500, beat: (i % 4) + 1 }))
@@ -2348,6 +2349,88 @@ describe('CueWaveDetail following a playhead', () => {
     for (let i = 1; i <= 60; i++) tick(bar(32) + i * 16)
     expect(renders).not.toHaveBeenCalled()
     expect(screen.getAllByTestId('cue-detail-grid-before')).toEqual(lines)
+  })
+
+  // The grid Cuadrar replaced is shown a moment after the press and while the DJ points at
+  // Cuadrar: the lines and the figure come and go together, and the playing wave is not drawn
+  // again for it, as each show or hide only flips the layer that holds them.
+  it('shows and hides the grid before Cuadrar with its figure, drawing nothing in React', () => {
+    const gridBefore = { beats: GRID.map((b) => ({ ...b, ms: b.ms + 46 })), moveMs: 46 }
+    const shown = gridBeforeShown('wave-1')
+    const { renders, layers } = follow({
+      exactWhenPaused: true,
+      playing: true,
+      gridBefore,
+      gridBeforeShown: shown,
+    })
+    const held = screen.getByTestId('cue-detail-grid-before-layer')
+    const label = screen.getByTestId('cue-detail-grid-shift')
+    expect(layers()[0]).toContainElement(held)
+    for (const line of screen.getAllByTestId('cue-detail-grid-before'))
+      expect(held).toContainElement(line)
+    expect(held).toHaveAttribute('data-shown', 'false')
+    expect(label).toHaveAttribute('data-shown', 'false')
+    act(() => shown.point('hover', true))
+    expect(held).toHaveAttribute('data-shown', 'true')
+    expect(label).toHaveAttribute('data-shown', 'true')
+    act(() => shown.point('hover', false))
+    expect(held).toHaveAttribute('data-shown', 'false')
+    expect(label).toHaveAttribute('data-shown', 'false')
+    expect(renders).not.toHaveBeenCalled()
+  })
+
+  // Under a quick review the program's grid is what the proposal is judged against: it stays.
+  it('keeps a grid before shown when nothing says when to show it', () => {
+    const gridBefore = { beats: GRID.map((b) => ({ ...b, ms: b.ms + 46 })), moveMs: 46 }
+    const { rerender } = render(
+      <CueWaveDetail
+        source={null}
+        grid={GRID}
+        cues={[]}
+        selected={null}
+        bars={16}
+        quantize="bar"
+        onScrub={vi.fn()}
+        onZoom={vi.fn()}
+        gridBefore={gridBefore}
+        gridBeforeShown={gridBeforeShown('wave-2')}
+      />,
+    )
+    expect(screen.getByTestId('cue-detail-grid-before-layer')).toHaveAttribute(
+      'data-shown',
+      'false',
+    )
+    rerender(
+      <CueWaveDetail
+        source={null}
+        grid={GRID}
+        cues={[]}
+        selected={null}
+        bars={16}
+        quantize="bar"
+        onScrub={vi.fn()}
+        onZoom={vi.fn()}
+        gridBefore={{ ...gridBefore, program: true }}
+      />,
+    )
+    expect(screen.getByTestId('cue-detail-grid-before-layer')).not.toHaveAttribute('data-shown')
+    expect(screen.getByTestId('cue-detail-grid-shift')).not.toHaveAttribute('data-shown')
+  })
+
+  // Shown at once, so the pointer on Cuadrar is answered with no wait; gone with the theme's
+  // short fade, and with none where the DJ asked for less motion.
+  it('fades the grid before out with the theme’s timing and shows it with no fade', () => {
+    const gridBefore = { beats: GRID.map((b) => ({ ...b, ms: b.ms + 46 })), moveMs: 46 }
+    follow({ gridBefore, gridBeforeShown: gridBeforeShown('wave-3') })
+    for (const id of ['cue-detail-grid-before-layer', 'cue-detail-grid-shift'])
+      expect(screen.getByTestId(id)).toHaveClass(
+        'transition-opacity',
+        'duration-200',
+        'ease-standard',
+        'data-[shown=true]:transition-none',
+        'data-[shown=false]:opacity-0',
+        'motion-reduce:transition-none',
+      )
   })
 
   // The figure stays put in its corner as the wave slides under it, so no tick moves it.

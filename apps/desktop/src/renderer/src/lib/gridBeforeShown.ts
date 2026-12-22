@@ -1,0 +1,59 @@
+// Cuadrar saves what it lays at once, so the grid it replaced is no draft waiting for an answer:
+// drawn for good under the new one it read as a grid twice over. It is shown for a moment when a
+// press lays a fit, and again only while the DJ points at Cuadrar.
+export const GRID_BEFORE_HOLD_MS = 2000
+
+export type GridBeforeShown = {
+  get: () => boolean
+  subscribe: (listener: () => void) => () => void
+}
+
+// Per track and not per editor: the press's own save mounts the editor anew on what the program
+// holds, a moment into the press.
+const flashedUntil = new Map<string, number>()
+
+export function gridBeforeShown(contentId: string): GridBeforeShown & {
+  flash: () => void
+  point: (by: 'hover' | 'focus', on: boolean) => void
+} {
+  let until = flashedUntil.get(contentId) ?? 0
+  const pointed = { hover: false, focus: false }
+  const listeners = new Set<() => void>()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const notify = () => {
+    for (const listener of listeners) listener()
+  }
+  const arm = () => {
+    clearTimeout(timer)
+    timer = undefined
+    const left = until - Date.now()
+    if (left <= 0 || listeners.size === 0) return
+    timer = setTimeout(() => {
+      timer = undefined
+      if (Date.now() < until) arm()
+      else notify()
+    }, left)
+  }
+  return {
+    get: () => pointed.hover || pointed.focus || Date.now() < until,
+    subscribe: (listener) => {
+      listeners.add(listener)
+      arm()
+      return () => {
+        listeners.delete(listener)
+        if (listeners.size === 0) arm()
+      }
+    },
+    flash: () => {
+      until = Date.now() + GRID_BEFORE_HOLD_MS
+      flashedUntil.set(contentId, until)
+      arm()
+      notify()
+    },
+    point: (by, on) => {
+      if (pointed[by] === on) return
+      pointed[by] = on
+      notify()
+    },
+  }
+}
