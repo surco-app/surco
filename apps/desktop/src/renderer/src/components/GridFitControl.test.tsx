@@ -252,4 +252,41 @@ describe('GridFitControl', () => {
     show({ off: 18 }, true, { lit: true })
     expect(screen.getByTestId('fit')).toHaveAttribute('data-needs-fix', 'true')
   })
+
+  // The grid it replaced is shown while the DJ points at Cuadrar, by pointer or by a keyboard
+  // focus that shows. A click's focus shows none, so it keeps nothing shown once the pointer goes.
+  it('tells when the pointer or a keyboard focus is on it, and when it goes', () => {
+    const view = gridResultView(i18n.getFixedT('es'), 'es', '201', AT)
+    const onPoint = vi.fn<(by: 'hover' | 'focus', on: boolean) => void>()
+    render(
+      <GridFitControl
+        testid="fit"
+        view={view}
+        folded
+        lit={false}
+        busy={false}
+        disabled={false}
+        label={view.sentence}
+        answered={0}
+        onPress={vi.fn()}
+        onPoint={onPoint}
+      />,
+    )
+    const button = screen.getByTestId('fit')
+    fireEvent.pointerEnter(button)
+    fireEvent.pointerLeave(button)
+    button.focus()
+    button.blur()
+    expect(onPoint.mock.calls).toEqual([
+      ['hover', true],
+      ['hover', false],
+      ['focus', true],
+      ['focus', false],
+    ])
+    onPoint.mockClear()
+    vi.spyOn(button, 'matches').mockReturnValue(false)
+    button.focus()
+    expect(onPoint).toHaveBeenCalledWith('focus', false)
+    expect(onPoint).not.toHaveBeenCalledWith('focus', true)
+  })
 })

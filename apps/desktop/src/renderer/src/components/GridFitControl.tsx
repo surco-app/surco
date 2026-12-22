@@ -153,6 +153,7 @@ export function GridFitControl({
   tooltip = true,
   answered,
   onPress,
+  onPoint,
 }: {
   testid: string
   view: GridResultView
@@ -166,6 +167,8 @@ export function GridFitControl({
   // How many presses have come back with a verdict on this editor. Each new one is announced.
   answered: number
   onPress: () => void
+  // The pointer or a keyboard focus came onto the button or left it.
+  onPoint?: (by: 'hover' | 'focus', on: boolean) => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   const height = folded ? 'h-6' : 'h-7'
@@ -196,8 +199,16 @@ export function GridFitControl({
         aria-describedby={described}
         disabled={disabled || busy}
         onClick={onPress}
-        onPointerEnter={() => setPeek(shownNow)}
-        onPointerLeave={() => setPeek(null)}
+        onPointerEnter={() => {
+          setPeek(shownNow)
+          onPoint?.('hover', true)
+        }}
+        onPointerLeave={() => {
+          setPeek(null)
+          onPoint?.('hover', false)
+        }}
+        onFocus={(e) => onPoint?.('focus', e.currentTarget.matches(':focus-visible'))}
+        onBlur={() => onPoint?.('focus', false)}
         // A bare word at rest, as the mix decks draw their controls; the accent fill is a
         // warning to act on, at the same weight, so the button keeps its width when it lights.
         className={`press relative flex shrink-0 items-center overflow-hidden whitespace-nowrap rounded-md px-2 text-xs font-semibold text-fg-muted transition-colors enabled:hover:bg-[var(--color-hover)] data-[needs-fix=true]:bg-[var(--color-accent)] data-[needs-fix=true]:enabled:hover:bg-[var(--color-accent)] data-[needs-fix=true]:text-[var(--color-on-accent)] ${height}`}
