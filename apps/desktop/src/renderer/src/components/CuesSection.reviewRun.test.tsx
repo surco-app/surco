@@ -921,6 +921,25 @@ describe('the screen of a quick review', () => {
     expect(screen.getByTestId('cues-actions')).toBeInTheDocument()
   })
 
+  // Accept lays its grid as a draft while it saves, and the header gained «Sin guardar» and
+  // «Descartar cambios»: at 1080 px in Spanish and German they pushed it past the pane, whose
+  // scrollbar took 9 px off the whole editor. The actions hold the room of their widest state
+  // from the start, and the reason's pill is what gives way to them.
+  it('holds the header actions to the room of their widest state, before anything is unsaved', async () => {
+    arrive(item('101', { kind: 'split' }, PROPOSAL))
+    await maximize()
+    await enabled('review-run-accept')
+    expect(screen.queryByTestId('cues-unsaved')).not.toBeInTheDocument()
+    const sizer = screen.getByTestId('review-run-actions-sizer')
+    expect(sizer).toHaveClass('invisible')
+    expect(sizer).toHaveAttribute('aria-hidden', 'true')
+    for (const words of ['Sin guardar', 'Guardado', 'Descartar cambios', 'Guardar en rekordbox'])
+      expect(sizer).toHaveTextContent(words)
+    expect(sizer.parentElement).toContainElement(screen.getByTestId('cues-actions'))
+    expect(screen.getByTestId('review-run-pill-slot')).not.toHaveClass('shrink-0')
+    expect(screen.getByTestId('review-run-pill-slot')).toHaveClass('min-w-0')
+  })
+
   // Arriving is a state like the others: the header and bar are there before the track is read.
   it('holds the run’s header and bar while the next track is still being read', async () => {
     const { show } = arrive(item('101', { kind: 'split' }, PROPOSAL), {
@@ -937,6 +956,7 @@ describe('the screen of a quick review', () => {
     expect(screen.getByTestId('review-run-position')).toHaveTextContent('2 de 2')
     expect(screen.getByTestId('review-run-accept')).toHaveAttribute('aria-busy', 'true')
     expect(screen.getByTestId('review-run-bar')).toBeInTheDocument()
+    expect(screen.getByTestId('review-run-actions-sizer')).toHaveTextContent('Descartar cambios')
   })
 
   it('slides the next track in from the side it comes from, and only fades it with reduced motion', async () => {

@@ -106,10 +106,11 @@ export function ReviewRunHeader({
           {label ?? ' '}
         </span>
         {/* Its own room, wide enough for the reasons at the narrowest window: a longer one
-        is cut there, whole in the tooltip, and the actions beside it never move. */}
+        is cut there, whole in the tooltip. The actions beside it hold one width in every state,
+        so where the window is narrower still the pill gives way to them, by the same in each. */}
         <span
           data-testid="review-run-pill-slot"
-          className={`flex w-80 shrink-0 items-center ${reason ? '' : 'invisible'}`}
+          className={`flex w-80 min-w-0 items-center ${reason ? '' : 'invisible'}`}
         >
           {reason && (
             <span

@@ -208,7 +208,7 @@ describe('ReviewRunHeader', () => {
         })}
       />,
     )
-    expect(screen.getByTestId('review-run-pill-slot')).toHaveClass('w-80', 'shrink-0')
+    expect(screen.getByTestId('review-run-pill-slot')).toHaveClass('w-80', 'min-w-0')
     expect(screen.getByTestId('review-run-pill')).toHaveClass('min-w-0', 'max-w-full')
     expect(screen.getByTestId('review-run-pill-words')).toHaveClass('truncate')
     expect(screen.getByTestId('review-run-pill')).toHaveAccessibleName(
