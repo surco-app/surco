@@ -111,7 +111,14 @@ const MODIFIERS = new Set(['Meta', 'Control', 'Shift', 'Alt'])
 const LIST_KEYS = new Set(['ArrowUp', 'ArrowDown', 'j', 'k', 'Home', 'End', 'PageUp', 'PageDown'])
 
 export function runKeyOf(
-  e: { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean },
+  e: {
+    key: string
+    metaKey: boolean
+    ctrlKey: boolean
+    altKey: boolean
+    shiftKey: boolean
+    repeat?: boolean
+  },
   at: { typing: boolean; draftSteps: number; advancing: boolean },
 ): RunKey {
   if (at.typing || MODIFIERS.has(e.key)) return null
@@ -121,13 +128,15 @@ export function runKeyOf(
     return at.draftSteps === 0 ? 'undo' : null
   // Esc closes the maximized editor, and that ends the run.
   if (e.key === 'Escape' || command) return null
-  if (at.advancing) return 'advance'
+  // A held key repeats its keydown, and each repeat would decide or skip the next track unseen.
+  if (at.advancing) return e.repeat ? 'swallow' : 'advance'
   if (LIST_KEYS.has(e.key)) return 'swallow'
   if (e.altKey) return null
   if (e.key === 'ArrowRight' || e.key === 'ArrowLeft')
     return e.shiftKey ? null : e.key === 'ArrowRight' ? 'next' : 'prev'
   const key = e.key.toLowerCase()
-  return key === 'a' ? 'accept' : key === 'd' ? 'leave' : null
+  if (key !== 'a' && key !== 'd') return null
+  return e.repeat ? 'swallow' : key === 'a' ? 'accept' : 'leave'
 }
 
 // What to draw on arrival. The kept proposal holds only on the grid it was fitted on and with no

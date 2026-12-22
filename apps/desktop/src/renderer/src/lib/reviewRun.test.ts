@@ -259,6 +259,16 @@ describe('runKeyOf', () => {
     expect(runKeyOf(k('Escape'), at)).toBeNull()
   })
 
+  // A held key repeats its keydown: each repeat would decide the next track, unseen.
+  it('swallows the repeats of a held A or D, and of any key while moving on', () => {
+    const held = (key: string) => ({ ...k(key), repeat: true })
+    expect(runKeyOf(held('a'), at)).toBe('swallow')
+    expect(runKeyOf(held('D'), at)).toBe('swallow')
+    expect(runKeyOf(held('a'), { ...at, advancing: true })).toBe('swallow')
+    expect(runKeyOf(held('x'), { ...at, advancing: true })).toBe('swallow')
+    expect(runKeyOf({ ...k('a'), repeat: false }, at)).toBe('accept')
+  })
+
   // ⌘ goes down before the Z: taken as a key, it would move on before the undo arrived.
   it('waits on a modifier pressed alone while advancing', () => {
     for (const key of ['Meta', 'Control', 'Shift', 'Alt'])
