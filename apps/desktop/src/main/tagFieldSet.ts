@@ -113,9 +113,10 @@ const INFO_MIRRORED: TagWriteField[] = ['title', 'artist', 'album', 'genre', 'co
 
 // The rest of what ffprobe or TagLib reads from a list as a field of Surco's, each into the
 // frame both read that field from. Left out: the encoder stamp (ISFT), which Surco never
-// reads, and the conductor (ICNM), whose TPE3 ffmpeg names "performer": Surco would read it
-// back as a foreign tag the file never had, and carry it into every conversion.
+// reads. The conductor's TPE3, which ffmpeg names "performer", is read as the field and
+// cleared from a conversion's carried tags, so it doesn't come back as a foreign tag.
 const INFO_FRAMES: [string, Id3v2TextFrameId][] = [
+  ['ICNM', Id3v2FrameIdentifiers.TPE3],
   ['IWRI', Id3v2FrameIdentifiers.TCOM],
   ['ICOP', Id3v2FrameIdentifiers.TCOP],
   ['ITCH', Id3v2FrameIdentifiers.TENC],
