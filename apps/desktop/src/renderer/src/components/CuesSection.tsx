@@ -420,10 +420,11 @@ function UnsavedMark(): React.JSX.Element {
   )
 }
 
-// In the run's header the actions hold the room of their widest state, the unsaved mark and
-// Discard beside Save, also while the track is still being read: Accept lays its grid as a draft
-// while it saves, and at 1080 px in Spanish or German the two pushed the header past the pane,
-// whose scrollbar took 9 px off the whole editor.
+// In the run's header the actions hold the room of their widest state, also while the track is
+// still being read: Accept lays its grid as a draft while it saves. There unsaved work is the
+// folded header's dot and Discard its icon, each a box of one size in every language, so Save is
+// the only word the room holds and the reason's pill keeps the rest: in German at 1080 px their
+// words held 487 px of the header and cut the reason to 154 px.
 function RunActionsRoom({
   contentId,
   children,
@@ -439,15 +440,9 @@ function RunActionsRoom({
         aria-hidden="true"
         className="invisible col-start-1 row-start-1 flex items-center gap-1 whitespace-nowrap text-xs"
       >
-        <span className="grid">
-          <span className="col-start-1 row-start-1">{tr('editor.cues.unsaved')}</span>
-          <span className="col-start-1 row-start-1 flex items-center gap-1">
-            <span className="h-3 w-3" />
-            {tr('editor.cues.saved')}
-          </span>
-        </span>
+        <span className="h-1.5 w-1.5 shrink-0" />
         <span className="h-8 w-8 shrink-0" />
-        <span className="px-3">{tr('editor.cues.discard')}</span>
+        <span className="h-8 w-8 shrink-0" />
         <span className="ml-1 flex items-center font-semibold">
           <span className="px-3">{tr(copyOf(contentId).save)}</span>
           <span className="flex pr-2 pl-1.5">
@@ -3392,7 +3387,18 @@ function Editing({
   )
   const discardButton =
     discardable &&
-    (maximized ? (
+    (maximized && runOn ? (
+      <button
+        type="button"
+        data-testid="cues-undo"
+        aria-label={tr('editor.cues.discard')}
+        onClick={onDiscard}
+        className="press flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-fg-dim hover:bg-[var(--color-hover)] hover:text-fg"
+      >
+        <Tooltip label={tr('editor.cues.discard')} />
+        <CircleX className="h-3.5 w-3.5" aria-hidden="true" />
+      </button>
+    ) : maximized ? (
       <button
         type="button"
         data-testid="cues-undo"
@@ -3813,7 +3819,13 @@ function Editing({
   )
   const actions = (
     <div data-testid="cues-actions" className="flex shrink-0 items-center gap-1">
-      {!unchanged ? <UnsavedMark /> : saveEcho.saved && <SavedMark />}
+      {runOn ? (
+        <HeaderSaveMark unsaved={!unchanged} saved={saveEcho.saved} />
+      ) : !unchanged ? (
+        <UnsavedMark />
+      ) : (
+        saveEcho.saved && <SavedMark />
+      )}
       {undoButton}
       {discardButton}
       {saveSplit}

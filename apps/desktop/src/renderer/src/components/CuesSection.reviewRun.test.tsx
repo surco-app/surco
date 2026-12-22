@@ -636,9 +636,7 @@ describe('a track under a quick review', () => {
       expect(screen.getByTestId('cues-grid-auto-slot')).toHaveAttribute('data-kind', 'unsaved'),
     )
     await new Promise((r) => setTimeout(r, 50))
-    expect(screen.getAllByTestId('cue-detail-grid-before').map((l) => l.dataset.ms)).toEqual(
-      before,
-    )
+    expect(screen.getAllByTestId('cue-detail-grid-before').map((l) => l.dataset.ms)).toEqual(before)
   })
 
   // A failed take-back left the editor saving for good: Leave, Accept, Save and ⌘Z all off.
@@ -1281,11 +1279,56 @@ describe('the screen of a quick review', () => {
     const sizer = screen.getByTestId('review-run-actions-sizer')
     expect(sizer).toHaveClass('invisible')
     expect(sizer).toHaveAttribute('aria-hidden', 'true')
-    for (const words of ['Sin guardar', 'Guardado', 'Descartar cambios', 'Guardar en rekordbox'])
-      expect(sizer).toHaveTextContent(words)
+    expect(sizer).toHaveTextContent(/^Guardar en rekordbox$/)
     expect(sizer.parentElement).toContainElement(screen.getByTestId('cues-actions'))
     expect(screen.getByTestId('review-run-pill-slot')).not.toHaveClass('shrink-0')
     expect(screen.getByTestId('review-run-pill-slot')).toHaveClass('min-w-0')
+  })
+
+  // At 1080 px in German the words «Nicht gespeichert» and «Änderungen verwerfen» held 487 px
+  // of the header for a state seen only with work unsaved, and cut the pill's reason to 154 px.
+  // In the run they are the folded header's dot and icon, each a fixed box, so the room held is
+  // the widest real state and Save is the only word in it, in every language.
+  it.each([
+    ['es', 'Sin guardar', 'Descartar cambios', 'Guardar en rekordbox'],
+    ['de', 'Nicht gespeichert', 'Änderungen verwerfen', 'In rekordbox speichern'],
+  ])(
+    'tells unsaved work in the run with a dot and Discard with an icon in %s',
+    async (lang, unsaved, discard, save) => {
+      await i18n.changeLanguage(lang)
+      try {
+        arrive(item('101', { kind: 'split' }, PROPOSAL), { keptDraft: true })
+        await maximize()
+        const mark = await screen.findByTestId('cues-unsaved')
+        expect(mark).toHaveClass('h-1.5', 'w-1.5')
+        expect(mark).toHaveTextContent(unsaved)
+        expect(mark.firstElementChild).toHaveClass('sr-only')
+        const discardButton = screen.getByTestId('cues-undo')
+        expect(discardButton).toHaveAccessibleName(discard)
+        expect(discardButton).toHaveClass('h-8', 'w-8')
+        expect(discardButton.querySelector('svg')).not.toBeNull()
+        const sizer = screen.getByTestId('review-run-actions-sizer')
+        expect(sizer.textContent).toBe(save)
+        const boxes = [...sizer.children].map((c) => c.className)
+        expect(boxes.slice(0, 3)).toEqual([
+          expect.stringContaining('h-1.5 w-1.5'),
+          expect.stringContaining('h-8 w-8'),
+          expect.stringContaining('h-8 w-8'),
+        ])
+      } finally {
+        await i18n.changeLanguage('es')
+      }
+    },
+  )
+
+  it('keeps the words of unsaved work and Discard in the full editor outside a run', async () => {
+    arrive(item('101', { kind: 'split' }, PROPOSAL), { keptDraft: true })
+    await maximize()
+    act(() => endReviewRun())
+    expect(await screen.findByTestId('cues-unsaved')).toHaveTextContent(/^Sin guardar$/)
+    expect(screen.getByTestId('cues-unsaved')).not.toHaveClass('w-1.5')
+    expect(screen.getByTestId('cues-undo')).toHaveTextContent(/^Descartar cambios$/)
+    expect(screen.queryByTestId('review-run-actions-sizer')).not.toBeInTheDocument()
   })
 
   // Arriving is a state like the others: the header and bar are there before the track is read.
@@ -1304,7 +1347,9 @@ describe('the screen of a quick review', () => {
     expect(screen.getByTestId('review-run-position')).toHaveTextContent('2 de 2')
     expect(screen.getByTestId('review-run-accept')).toHaveAttribute('aria-busy', 'true')
     expect(screen.getByTestId('review-run-bar')).toBeInTheDocument()
-    expect(screen.getByTestId('review-run-actions-sizer')).toHaveTextContent('Descartar cambios')
+    expect(screen.getByTestId('review-run-actions-sizer')).toHaveTextContent(
+      /^Guardar en rekordbox$/,
+    )
   })
 
   // On the last track, still being read, → left the run on «2 de 2» with the skeleton up.
