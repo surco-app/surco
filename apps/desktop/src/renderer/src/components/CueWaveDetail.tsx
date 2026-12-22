@@ -1067,38 +1067,43 @@ export function CueWaveDetail({
                 className="pointer-events-none absolute bottom-0 border-x border-[var(--loop)] bg-[color-mix(in_srgb,var(--loop)_16%,transparent)]"
               />
             )}
-            {oldShown.map((b) => (
-              <span
-                key={`g${b.ms}`}
-                data-testid="cue-detail-grid-before"
-                data-ms={b.ms}
-                data-beat={b.beat}
-                aria-hidden="true"
-                style={{
-                  left: pct(b.ms),
-                  top: `${WAVE_MARK_LANE_PX}px`,
-                  ...(gridBefore?.program ? {} : { opacity: GRID_BEFORE_OPACITY }),
-                  ...(b.beat === 1 ? { borderColor: 'var(--color-fg-dim)' } : {}),
-                }}
-                className={`pointer-events-none absolute bottom-0 w-px ${
-                  b.beat === 1 ? 'border-l border-dashed' : ''
-                } ${gridBefore?.program ? 'opacity-[var(--grid-before-opacity)]' : ''}`}
-              >
-                {b.beat !== 1 &&
-                  (['top', 'bottom'] as const).map((end) => (
-                    <span
-                      key={end}
-                      data-testid="cue-detail-grid-before-notch"
-                      style={{
-                        [end]: 0,
-                        height: `${NOTCH_PX}px`,
-                        borderColor: 'var(--color-fg-dim)',
-                      }}
-                      className="absolute left-0 border-l border-dashed"
-                    />
-                  ))}
-              </span>
-            ))}
+            {oldShown.map((b) => {
+              // Under a quick review a beat of the program's grid 1 to 4 px from the proposal's
+              // read as one with it as notches: there each is a whole line, as the sketch has it.
+              const whole = b.beat === 1 || gridBefore?.program === true
+              return (
+                <span
+                  key={`g${b.ms}`}
+                  data-testid="cue-detail-grid-before"
+                  data-ms={b.ms}
+                  data-beat={b.beat}
+                  aria-hidden="true"
+                  style={{
+                    left: pct(b.ms),
+                    top: `${WAVE_MARK_LANE_PX}px`,
+                    ...(gridBefore?.program ? {} : { opacity: GRID_BEFORE_OPACITY }),
+                    ...(whole ? { borderColor: 'var(--color-fg-dim)' } : {}),
+                  }}
+                  className={`pointer-events-none absolute bottom-0 w-px ${
+                    whole ? 'border-l border-dashed' : ''
+                  } ${gridBefore?.program ? 'opacity-[var(--grid-before-opacity)]' : ''}`}
+                >
+                  {!whole &&
+                    (['top', 'bottom'] as const).map((end) => (
+                      <span
+                        key={end}
+                        data-testid="cue-detail-grid-before-notch"
+                        style={{
+                          [end]: 0,
+                          height: `${NOTCH_PX}px`,
+                          borderColor: 'var(--color-fg-dim)',
+                        }}
+                        className="absolute left-0 border-l border-dashed"
+                      />
+                    ))}
+                </span>
+              )
+            })}
             {beatsShown &&
               drawn
                 .filter((b) => b.beat !== 1 && b.ms >= lo && b.ms <= hi)

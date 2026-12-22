@@ -1964,6 +1964,20 @@ describe('CueWaveDetail grid before Cuadrar', () => {
     expect(downbeat.style.borderColor).toBe('var(--color-fg-dim)')
   })
 
+  // Under a quick review the program's grid is what the DJ judges the proposal against: at 4
+  // bars a 6 to 21 ms move is 1 to 4 px, and two short notches that close read as one. A dashed
+  // line the stage's full height beside the proposal's beat shows both, as the sketch draws them.
+  it('draws each beat of the program’s grid under review as a dashed line of the stage’s height', () => {
+    setup({ bars: 8, gridBefore: { ...oldGrid(shifted(46)), program: true } })
+    for (const ms of [bar(32) + 546, bar(32) + 46]) {
+      const line = oldAt(ms) as HTMLElement
+      expect(within(line).queryAllByTestId('cue-detail-grid-before-notch')).toHaveLength(0)
+      expect(line).toHaveClass('border-l', 'border-dashed', 'bottom-0')
+      expect(line.style.top).toBe(screen.getAllByTestId('cue-detail-beat')[0].style.top)
+      expect(line.style.borderColor).toBe('var(--color-fg-dim)')
+    }
+  })
+
   it('draws the lines under the new grid, so the red downbeats stay what the DJ reads first', () => {
     setup({ bars: 8, gridBefore: oldGrid(shifted(46)) })
     const firstBar = screen.getAllByTestId('cue-detail-bar')[0]
