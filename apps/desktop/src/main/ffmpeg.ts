@@ -296,9 +296,15 @@ function withTotal(number: string, total: string): string {
 
 // The containers whose tags ffprobe reads from ID3, where a TagField's id3Aliases apply.
 const ID3_CONTAINER = /^(mp3|aiff|wav)$/
+const ID3_ALIASES = new Set(
+  TAG_FIELDS.flatMap((f) => f.id3Aliases ?? []).map((a) => a.toLowerCase()),
+)
 // ffprobe names the iTunes content advisory atom (rtng: 0 none, 1/4 Explicit, 2 Clean)
 // `rating`. Surco writes no star rating to MP4, so that value is never stars.
 const MP4_CONTAINER = /\bmp4\b/
+// ffmpeg reads an MP4's file-type box (ftyp) as these three tags: they name the container,
+// not anything a tagger wrote.
+const MP4_FILE_TYPE_TAGS = new Set(['major_brand', 'minor_version', 'compatible_brands'])
 
 // Skip the attached-picture stream: FLAC stores the cover's "Cover (front)"
 // description as a comment tag on that video stream, which would otherwise be read
@@ -384,9 +390,12 @@ export function tagsFromProbe(data: ProbeTags): TrackMetadata {
 //
 // ffmetadata format: `KEY=VALUE` per line; lines starting with `;` or `#` are comments; a
 // value continues onto the next line when it ends with a backslash, and `=`, `;`, `#`, `\`
-// and newlines inside a value are backslash-escaped. Only the FFMETADATA1 header line and
-// the encoder stamp are dropped beyond the managed-alias filter.
-export function foreignTagsFromFfmetadata(text: string): ForeignTag[] {
+// and newlines inside a value are backslash-escaped. Only the FFMETADATA1 header line, the
+// encoder stamp and the container's own fields are dropped beyond the managed-alias filter.
+// `container` is ffprobe's format_name.
+export function foreignTagsFromFfmetadata(text: string, container = ''): ForeignTag[] {
+  const id3 = ID3_CONTAINER.test(container)
+  const mp4 = MP4_CONTAINER.test(container)
   const seen = new Set<string>()
   const foreign: ForeignTag[] = []
   const lines = text.split('\n')
@@ -407,6 +416,9 @@ export function foreignTagsFromFfmetadata(text: string): ForeignTag[] {
     }
     const lower = name.toLowerCase()
     if (lower === 'encoder' || MANAGED_ALIASES.has(lower) || seen.has(lower)) continue
+    // On ID3 the dump names the conductor's TPE3 "performer", already read as the field.
+    if (id3 && ID3_ALIASES.has(lower)) continue
+    if (mp4 && MP4_FILE_TYPE_TAGS.has(lower)) continue
     seen.add(lower)
     foreign.push({ name: detached(name), value: detached(unescapeFfmetadata(rawValue)) })
   }
@@ -430,14 +442,14 @@ function unescapeFfmetadata(text: string): string {
 // `-i input -f ffmetadata -` writes the tags to stdout without decoding the audio, so it's
 // as cheap as a probe. Best-effort — a failure yields no foreign tags rather than aborting
 // the import, matching readMeta's degraded-on-failure contract.
-export async function readForeignTags(input: string): Promise<ForeignTag[]> {
+export async function readForeignTags(input: string, container = ''): Promise<ForeignTag[]> {
   try {
     const { stdout } = await run(
       ffmpegPath,
       ['-v', 'error', ...forcedInputArgs(input), '-i', input, '-f', 'ffmetadata', '-'],
       { timeout: ANALYSIS_TIMEOUT_MS },
     )
-    return foreignTagsFromFfmetadata(String(stdout))
+    return foreignTagsFromFfmetadata(String(stdout), container)
   } catch {
     return []
   }
@@ -877,7 +889,9 @@ async function readMetaUncached(input: string, full = true): Promise<MetaRead | 
     const [cover, foreignTags] = full
       ? await Promise.all([
           extractCover(input, dims),
-          readForeignTags(input).then((read) => withForeignLists(read, tagLib.foreignLists)),
+          readForeignTags(input, data.format?.format_name).then((read) =>
+            withForeignLists(read, tagLib.foreignLists),
+          ),
         ])
       : [null, []]
     return {
@@ -1300,8 +1314,11 @@ export function convertArgs(
   // format reads back as stars, and its file-type box as three tags naming a container the
   // output is not.
   if (M4A_INPUT.test(input))
-    for (const name of ['rating', 'major_brand', 'minor_version', 'compatible_brands'])
-      args.push('-metadata', `${name}=`)
+    for (const name of ['rating', ...MP4_FILE_TYPE_TAGS]) args.push('-metadata', `${name}=`)
+  // -map_metadata 0 carries an ID3 conductor under ffmpeg's name for TPE3, "performer",
+  // which a FLAC keeps as a PERFORMER credit beside the CONDUCTOR written below.
+  if (ID3_INPUT.test(input) && FLAC_INPUT.test(output))
+    for (const name of ID3_ALIASES) args.push('-metadata', `${name}=`)
   args.push(...metadataArgs(meta, FLAC_INPUT.test(output)))
   // FLAC carries the rating as a Vorbis RATING comment (POPM is ID3-only, written
   // by the TagLib pass for the other formats). Steps of 51, matching Traktor.

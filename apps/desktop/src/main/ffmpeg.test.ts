@@ -402,14 +402,16 @@ describe('convertArgs', () => {
   })
 
   // The conductor's "performer" alias belongs to ID3 alone. Clearing it on an MP3 stops a
-  // copied source value from landing in TPE3 beside the one Surco writes; on a FLAC,
-  // PERFORMER is another credit entirely and must go through untouched.
-  it('clears the ID3-only conductor alias on an ID3 target, never on a FLAC', () => {
+  // copied source value from landing in TPE3 beside the one Surco writes; between FLACs,
+  // PERFORMER is another credit entirely and must go through untouched. Out of an ID3
+  // source it is still the conductor, which a FLAC would keep as a second credit.
+  it('clears the ID3-only conductor alias on an ID3 side, never between FLACs', () => {
     const credits = { ...meta, conductor: 'B. Conductor' }
     expect(convertArgs('/in.wav', '/o.mp3', { codec: 'libmp3lame' }, credits)).toContain(
       'performer=',
     )
-    const flac = convertArgs('/in.wav', '/o.flac', { codec: 'flac' }, credits)
+    expect(convertArgs('/in.wav', '/o.flac', { codec: 'flac' }, credits)).toContain('performer=')
+    const flac = convertArgs('/in.flac', '/o.flac', { codec: 'flac' }, credits)
     expect(flac).toContain('CONDUCTOR=B. Conductor')
     expect(flac).not.toContain('performer=')
   })
@@ -1924,6 +1926,17 @@ describe('foreignTagsFromFfmetadata', () => {
     expect(foreignTagsFromFfmetadata(dump)).toEqual([
       { name: '[DJ] Notes', value: 'warmup' },
       { name: 'VINYLCONDITION', value: 'VG+' },
+    ])
+  })
+
+  // ffmpeg nombra «performer» el TPE3 de un ID3, que Surco ya lee como director. En
+  // «Otras etiquetas» salía repetido junto al campo; en un FLAC es otro crédito y se queda.
+  it('omite el alias del director en un ID3 y lo conserva en los demás', () => {
+    const dump = [';FFMETADATA1', 'performer=Karajan', 'VINYLCONDITION=VG+'].join('\n')
+    expect(foreignTagsFromFfmetadata(dump, 'mp3').map((t) => t.name)).toEqual(['VINYLCONDITION'])
+    expect(foreignTagsFromFfmetadata(dump, 'flac').map((t) => t.name)).toEqual([
+      'performer',
+      'VINYLCONDITION',
     ])
   })
 

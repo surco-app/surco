@@ -706,9 +706,10 @@ const NEVER_CARRIED = new Set([
 ])
 
 // Names that mean one of Surco's fields only on ID3 (ffprobe reads a TXXX PERFORMER as the
-// conductor), so carried there they would come back as that field. An M4A or a FLAC reads
-// them as nothing else and keeps them.
-const NEVER_CARRIED_TO_ID3 = new Set(
+// conductor): carried into ID3 they would come back as that field, and carried out of it
+// they would credit the field's value as something else. Between an M4A and a FLAC they
+// mean nothing else and are kept.
+const ID3_ALIASES = new Set(
   TAG_FIELDS.flatMap((f) => f.id3Aliases ?? []).map((name) => name.toLowerCase()),
 )
 
@@ -726,6 +727,7 @@ const MP4_SORT_ATOMS: Record<string, string> = { TSOP: 'soar', TSOA: 'soal', TSO
 export function carryUnmanagedTags(dest: string, source: string, owned: string[]): void {
   const skipped = new Set(owned.map((name) => name.toLowerCase()))
   const id3 = !/\.(m4a|flac)$/i.test(dest)
+  const fromId3 = !/\.(m4a|flac)$/i.test(source)
   try {
     const from = TagFile.createFromPath(source)
     try {
@@ -733,7 +735,7 @@ export function carryUnmanagedTags(dest: string, source: string, owned: string[]
         ({ name, values }) =>
           values.length > 0 &&
           !NEVER_CARRIED.has(name.toLowerCase()) &&
-          !(id3 && NEVER_CARRIED_TO_ID3.has(name.toLowerCase())) &&
+          !((id3 || fromId3) && ID3_ALIASES.has(name.toLowerCase())) &&
           !skipped.has(name.toLowerCase()) &&
           !/^serato_/i.test(name),
       )
@@ -1368,7 +1370,7 @@ function extendedFields(meta: TrackMetadata): Array<[string, string]> {
   ]
 }
 
-type Id3v2TextFrameId = (typeof Id3v2FrameIdentifiers)['TOPE']
+export type Id3v2TextFrameId = (typeof Id3v2FrameIdentifiers)['TOPE']
 
 // The fields with a standard ID3 text frame TagLib has no property for, and the name
 // mp3tag gives each as an iTunes freeform atom (MP4 has no dedicated box for any of them).
@@ -1382,7 +1384,7 @@ function creditFields(meta: TrackMetadata): Array<[Id3v2TextFrameId, string, str
 }
 
 // Replaces a standard ID3 text frame with the value, or removes it when the value is empty.
-function setTextFrame(tag: Id3v2Tag, frameId: Id3v2TextFrameId, value: string): void {
+export function setTextFrame(tag: Id3v2Tag, frameId: Id3v2TextFrameId, value: string): void {
   tag.removeFrames(frameId)
   if (!value.trim()) return
   const frame = Id3v2TextInformationFrame.fromIdentifier(frameId)

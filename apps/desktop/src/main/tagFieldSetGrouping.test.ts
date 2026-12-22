@@ -1,14 +1,17 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import ffmpegStatic from 'ffmpeg-static'
+import { type InfoTag, File as TagFile, TagTypes } from 'node-taglib-sharp'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }))
 vi.mock('./settings', () => ({ getSettings: () => ({ traktorNmlPath: '' }) }))
 
 import { emptyMetadata } from '../shared/metadata'
+import { ffprobePath } from './binaries'
 import { readMeta } from './ffmpeg'
 import { setTagFields } from './tagFieldSet'
 import { snapshotTags } from './tagSnapshot'
@@ -80,4 +83,128 @@ describe('setTagFields — a grouping into a WAV with only INFO', () => {
       'id3 TPE1=Sound De-Zign',
     ])
   })
+
+  // A DJ program that reads the ID3 chunk before the list, as rekordbox and Music do, sees
+  // nothing of the list once the chunk exists: every field the list carries goes into the
+  // chunk too, or the fill that only meant to add a grouping would wipe the track number,
+  // the composer or the copyright from that program's view.
+  it('mirrors every field of the list into the new chunk and leaves the list and the audio as they were', async () => {
+    const file = join(dir, 'info-full.wav')
+    const info: Record<string, string> = {
+      INAM: 'All I Want (Fragma Remix)',
+      IART: 'JBN',
+      IPRD: 'All I Want',
+      IGNR: 'Trance',
+      ICMT: 'Vinyl rip',
+      ICRD: '2001-05-04',
+      IPRT: '3',
+      ICOP: 'Positiva',
+      ITCH: 'Deck Lab',
+      ISFT: 'Sound Forge',
+      ILNG: 'eng',
+    }
+    execFileSync(FF, [
+      '-y',
+      '-v',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'sine=d=1',
+      '-c:a',
+      'pcm_s16le',
+      '-fflags',
+      '+bitexact',
+      '-map_metadata',
+      '-1',
+      ...Object.entries(info).flatMap(([id, value]) => ['-metadata', `${id}=${value}`]),
+      file,
+    ])
+    // ffmpeg writes no INFO id outside its own list; these are the ones only TagLib reads.
+    const f = TagFile.createFromPath(file)
+    try {
+      const list = f.getTag(TagTypes.RiffInfo, false) as InfoTag
+      list.setValuesFromStrings('IFRM', ['12'])
+      list.setValuesFromStrings('IWRI', ['Jan Bonnie'])
+      list.setValuesFromStrings('ICNM', ['Ann Conductor'])
+      f.removeTags(f.tagTypes & ~TagTypes.RiffInfo)
+      f.save()
+    } finally {
+      f.dispose()
+    }
+    expect(chunkIds(file)).not.toContain('id3 ')
+    const list = chunkOf(file, 'LIST')
+    const audio = hash(chunkOf(file, 'data'))
+    const probed = probeTags(file)
+    const before = await readMeta(file)
+    expect(before.tags).toMatchObject({
+      trackNumber: '3',
+      trackTotal: '12',
+      composer: 'Jan Bonnie',
+      conductor: 'Ann Conductor',
+      copyright: 'Positiva',
+      encodedBy: 'Deck Lab',
+    })
+
+    expect(setTagFields(file, [{ field: 'grouping', from: '', to: 'Bases' }])).toEqual(['written'])
+
+    expect(snapshotTags(file).filter((l) => l.startsWith('id3 '))).toEqual([
+      'id3 COMM[XXX,]=Vinyl rip',
+      'id3 TALB=All I Want',
+      'id3 TCOM=Jan Bonnie',
+      'id3 TCON=Trance',
+      'id3 TCOP=Positiva',
+      'id3 TDAT=0405',
+      'id3 TENC=Deck Lab',
+      'id3 TIT1=Bases',
+      'id3 TIT2=All I Want (Fragma Remix)',
+      'id3 TLAN=eng',
+      'id3 TPE1=JBN',
+      'id3 TPE3=Ann Conductor',
+      'id3 TRCK=3/12',
+      'id3 TYER=2001',
+    ])
+    expect(chunkIds(file)).toContain('id3 ')
+    expect(chunkOf(file, 'LIST')).toEqual(list)
+    expect(hash(chunkOf(file, 'data'))).toBe(audio)
+    expect(probeTags(file)).toEqual(probed)
+    const after = await readMeta(file)
+    expect(after.tags).toEqual({ ...before.tags, grouping: 'Bases', albumArtist: '' })
+    expect(after.foreignTags).toEqual(before.foreignTags)
+    // ffmpeg names the new TPE3 "performer": read as a foreign tag, it would sit beside the
+    // conductor in «Otras etiquetas» and travel into every conversion as a second credit.
+    expect(after.foreignTags.map((t) => t.name.toLowerCase())).not.toContain('performer')
+  })
 })
+
+const hash = (bytes: Buffer | undefined): string | undefined =>
+  bytes && createHash('sha256').update(bytes).digest('hex')
+
+function chunks(file: string): [string, Buffer][] {
+  const b = readFileSync(file)
+  const found: [string, Buffer][] = []
+  for (let p = 12; p + 8 <= b.length; ) {
+    const size = b.readUInt32LE(p + 4)
+    found.push([b.toString('latin1', p, p + 4), b.subarray(p, p + 8 + size)])
+    p += 8 + size + (size & 1)
+  }
+  return found
+}
+
+const chunkIds = (file: string): string[] => chunks(file).map(([id]) => id)
+
+const chunkOf = (file: string, id: string): Buffer | undefined =>
+  chunks(file).find(([held]) => held === id)?.[1]
+
+const probeTags = (file: string): Record<string, string> =>
+  JSON.parse(
+    execFileSync(ffprobePath, [
+      '-v',
+      'error',
+      '-show_entries',
+      'format_tags',
+      '-of',
+      'json',
+      file,
+    ]).toString(),
+  ).format.tags
