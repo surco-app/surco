@@ -1135,6 +1135,29 @@ describe('the screen of a quick review', () => {
     }
   })
 
+  // ⌘Z takes back the run's decision, not the cues the DJ saved: the track came back with its
+  // entry and nothing to accept, the proposal judged on the cues before the save.
+  it('judges a track again on the cues saved by hand once ⌘Z takes the save’s decision back', async () => {
+    arrive(item('101', { kind: 'split' }, PROPOSAL), { more: [item('102', { kind: 'split' })] })
+    await maximize()
+    await enabled('review-run-accept')
+    key('m')
+    await waitFor(() => expect(screen.getByTestId('cues-unsaved')).toBeInTheDocument())
+    key('s', { metaKey: true })
+    await waitFor(() => expect(reviewRunNow()?.decided['101']).toBe('left'))
+    const judgedBefore = judged.mock.calls.length
+    await waitFor(() => expect(screen.queryByTestId('cues-unsaved')).not.toBeInTheDocument())
+    key('z', { metaKey: true })
+    await waitFor(() => expect(reviewRunNow()).toMatchObject({ at: 0, decided: {} }))
+    expect(window.api.gridReviews.add).toHaveBeenCalled()
+    await enabled('review-run-accept')
+    expect(judged.mock.calls.length).toBeGreaterThan(judgedBefore)
+    const cuesJudged = judged.mock.calls.at(-1)?.[0].draft.cues.map((c) => c.ms)
+    expect(cuesJudged).toHaveLength(2)
+    expect(window.api.cues.save).toHaveBeenCalledTimes(1)
+    expect((await screen.findAllByTestId('cue-detail-grid-before')).length).toBeGreaterThan(0)
+  })
+
   it('takes a save by hand of a grid moved as the track squared, with the way back', async () => {
     arrive(item('101', { kind: 'cueJump', ms: 48 }), { more: [item('102', { kind: 'split' })] })
     await maximize()

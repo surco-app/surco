@@ -2932,6 +2932,20 @@ function Editing({
     setJudgedHere(judged)
   }
   const reviewAsked = useRef<string | null>(null)
+  // A save by hand of cues alone leaves the grid judged on screen under cues the judgement never
+  // saw: once ⌘Z takes back that save's decision (not its cues), the track is judged again on
+  // what the program holds now. Not while an Accept saves, whose own cues are the proposal's.
+  const cuesOnScreen = JSON.stringify(wantedOfDraft(state.cues))
+  const judgedOnOtherCues =
+    reviewJudged !== null &&
+    reviewJudged.key === reviewKey &&
+    reviewJudged.was !== null &&
+    unchanged &&
+    queued === null &&
+    !runSaving &&
+    sameGrid(reviewJudged.was, state.grid) &&
+    cuesOnScreen !== JSON.stringify(wantedOfDraft(reviewJudged.cues))
+  const reviewAskKey = `${reviewKey}|${cuesOnScreen}`
   const reviewAsk = reviewing
     ? proposalToJudge(reviewing, {
         gridFingerprint: read.gridFingerprint,
@@ -2960,14 +2974,14 @@ function Editing({
       !reviewKey ||
       reviewAsk === null ||
       reviewDecided !== undefined ||
-      reviewAsked.current === reviewKey ||
-      reviewJudged?.key === reviewKey
+      reviewAsked.current === reviewAskKey ||
+      (reviewJudged?.key === reviewKey && !judgedOnOtherCues)
     )
       return
     const was = state.grid
     const blocked = !was || gridOff !== null || (reviewAsk === 'compute' && noKicks)
     if (!blocked && reviewAsk === 'compute' && !gridFit) return
-    reviewAsked.current = reviewKey
+    reviewAsked.current = reviewAskKey
     const judgedOn = { key: reviewKey, was, cues: state.cues, beats: grid }
     if (blocked || !was) {
       setReviewJudged({ ...judgedOn, proposal: null })
@@ -2990,7 +3004,7 @@ function Editing({
     reviewKey !== null &&
     reviewAsk !== null &&
     reviewDecided === undefined &&
-    reviewJudged?.key !== reviewKey
+    (reviewJudged?.key !== reviewKey || judgedOnOtherCues)
   const runHeard =
     reviewing !== null &&
     !reviewMeasuring &&
