@@ -28,6 +28,7 @@ import { peekAnalysis } from './analysisCache'
 import { expandPaths } from './expand'
 import { resolvePlayable } from './playback'
 import { loadLastSession, saveLastSession } from './session'
+import { fileStamp } from './tagIndex'
 
 const paths = Array.from({ length: 40 }, (_, i) => `/Volumes/NAS/${i}.wav`)
 
@@ -59,6 +60,12 @@ describe('stats of the tracks on disk', () => {
     await peekAnalysis('readmeta-v5', mine, { urgent: true })
     await opening
     expect(counter.order.indexOf(mine)).toBeLessThanOrEqual(3)
+    expect(counter.max).toBeLessThanOrEqual(3)
+  })
+
+  it('keeps the launch sweep of the smart lists\' tags to three as well, since its four stats at a time took every libuv thread for the whole library', async () => {
+    const stamps = await Promise.all(paths.map(fileStamp))
+    expect(stamps).toEqual(paths.map(() => '1:1'))
     expect(counter.max).toBeLessThanOrEqual(3)
   })
 

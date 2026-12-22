@@ -405,7 +405,7 @@ import { leftAloneAmong } from './surcoLeavesAlone'
 import { surcoSeparatorFile } from './surcoSeparator'
 import { createSurcoTrash } from './surcoTrash'
 import { snapshotTagsInWorker, tagChangeDetail } from './tagChanges'
-import { createTagIndex } from './tagIndex'
+import { createTagIndex, fileStamp } from './tagIndex'
 import { sendLogsTo } from './threadLog'
 import { createTmpManifest } from './tmpManifest'
 import { traktorCueSource } from './traktorCueSource'
@@ -675,14 +675,7 @@ const smartListStore = createSmartListStore(
   (program) => smartListLibrary(getSettings(), program),
 )
 const tagIndex = createTagIndex(join(app.getPath('userData'), 'tag-index.json'), {
-  stamp: async (path) => {
-    try {
-      const { mtimeMs, size } = await stat(path)
-      return `${mtimeMs}:${size}`
-    } catch {
-      return null
-    }
-  },
+  stamp: fileStamp,
   read: async (path) => {
     const meta = await readMeta(path)
     return meta.failed || meta.missing ? null : meta.tags
