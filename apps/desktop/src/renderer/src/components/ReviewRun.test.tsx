@@ -198,6 +198,36 @@ describe('ReviewRunHeader', () => {
     expect(screen.getByTestId('review-run-pill')).toHaveTextContent(/^Un cue se movería 48 ms$/)
   })
 
+  // In Japanese the tempo reason was cut by 0.2 px and the ellipsis took rekordbox's BPM: what
+  // is cut is the words, and the figure is whole beside them, in every language.
+  it.each(['es', 'en', 'ca', 'de', 'fr', 'it', 'pt-BR', 'ja'])(
+    'keeps the figure of the reason whole beside the words that are cut, in %s',
+    async (language) => {
+      await i18n.changeLanguage(language)
+      try {
+        const { rerender } = render(
+          <ReviewRunHeader
+            {...head({
+              entry: asideEntry('101', { kind: 'tempo', heardBpm: 134, programBpm: 135.2 }),
+            })}
+          />,
+        )
+        const bpm = new Intl.NumberFormat(language).format(135.2)
+        expect(screen.getByTestId('review-run-pill-figure')).toHaveTextContent(bpm)
+        expect(screen.getByTestId('review-run-pill-figure')).toHaveClass('shrink-0')
+        expect(screen.getByTestId('review-run-pill-words')).not.toHaveTextContent(bpm)
+        expect(screen.getByTestId('review-run-pill-words')).toHaveClass('truncate')
+        rerender(
+          <ReviewRunHeader {...head({ entry: asideEntry('101', { kind: 'cueJump', ms: 48 }) })} />,
+        )
+        expect(screen.getByTestId('review-run-pill-figure')).toHaveTextContent(/48 ms/)
+        expect(screen.getByTestId('review-run-pill-words')).not.toHaveTextContent('48')
+      } finally {
+        await i18n.changeLanguage('es')
+      }
+    },
+  )
+
   // The longest reason, in any of the eight languages, is cut in its own room with the whole
   // sentence on the pill, and the actions beside it do not move.
   it('keeps the pill to its room, cut with the whole reason told', () => {

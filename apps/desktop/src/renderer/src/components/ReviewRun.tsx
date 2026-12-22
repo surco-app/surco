@@ -3,7 +3,7 @@ import type React from 'react'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { GridReviewEntry } from '../../../shared/gridReview'
-import { gridAsideReason } from '../lib/gridAsideReason'
+import { gridAsideReason, gridAsideReasonParts } from '../lib/gridAsideReason'
 import { isMacOS } from '../lib/platform'
 import { ADVANCE_MS, dispatchRun, type ReviewRun, type runSummary } from '../lib/reviewRun'
 import { formatShortcut } from '../lib/shortcuts'
@@ -65,6 +65,8 @@ export function ReviewRunHeader({
   const aside = entry?.state.kind === 'aside' ? entry.state : null
   const reason =
     entry && aside ? gridAsideReason(tr, i18n.language, entry.contentId, aside.reason) : null
+  const parts =
+    entry && aside ? gridAsideReasonParts(tr, i18n.language, entry.contentId, aside.reason) : null
   // The figure beside the words only where the words do not carry it already.
   const figure =
     aside && (aside.reason.kind === 'noBetter' || aside.reason.kind === 'editor')
@@ -122,9 +124,13 @@ export function ReviewRunHeader({
               <Tooltip label={reason} />
               <CircleAlert className="h-3 w-3 shrink-0" aria-hidden="true" />
               <span data-testid="review-run-pill-words" className="truncate">
-                {reason}
+                {parts ? parts.words : reason}
               </span>
-              {figure && <span className="shrink-0">{figure}</span>}
+              {(parts || figure) && (
+                <span data-testid="review-run-pill-figure" className="shrink-0 whitespace-pre">
+                  {parts ? parts.figure : figure}
+                </span>
+              )}
             </span>
           )}
         </span>
