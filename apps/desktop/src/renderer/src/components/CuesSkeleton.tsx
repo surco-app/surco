@@ -32,6 +32,8 @@ function Measuring(): React.JSX.Element {
 export interface SkeletonRun {
   header: React.ReactNode
   bar: React.ReactNode
+  // The run's summary, where the wave would be: past the last track nothing is waited for.
+  end?: React.ReactNode
 }
 
 function Maximized({
@@ -130,9 +132,11 @@ function Maximized({
         />
       </div>
       <div className="relative flex min-h-0 flex-1 flex-col" style={{ maxHeight: '360px' }}>
-        <div className="relative flex-1" style={{ minHeight: '160px' }}>
-          <WaveformSkeleton testid="cues-skeleton-detail" />
-        </div>
+        {run?.end ?? (
+          <div className="relative flex-1" style={{ minHeight: '160px' }}>
+            <WaveformSkeleton testid="cues-skeleton-detail" />
+          </div>
+        )}
       </div>
       {run?.bar}
       <div className="mt-3 flex shrink-0 items-center gap-x-2">

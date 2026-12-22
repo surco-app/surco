@@ -5048,7 +5048,7 @@ export function CuesSection({
   // While a track of a quick review arrives or is read there is no editor to take the run's
   // keys, and the focus waits for it on the page: ← → and ⌘Z still answer, and the list's keys,
   // A and D are kept from the list, which would move the selection off the queue and end the run.
-  const runKeysHere = runOn && !runEnd && (arriving || !editable || measuring)
+  const runKeysHere = runOn && (arriving || !editable || measuring)
   const appSettings = useAppSettings()
   const undoingHere = useRef(false)
   useEffect(() => {
@@ -5127,12 +5127,15 @@ export function CuesSection({
                     actions={<RunActionsRoom contentId={cue.contentId}>{null}</RunActionsRoom>}
                   />
                 ),
+                end: runEnd ? (
+                  <ReviewRunEnd summary={runSummary(run)} onExit={() => setMaximized(null)} />
+                ) : undefined,
                 bar: (
                   <ReviewRunBar
                     canPrev={run.at > 0}
                     canNext={run.at < run.queue.length}
                     canLeave={false}
-                    accept="busy"
+                    accept={runEnd ? 'off' : 'busy'}
                     undoable={false}
                     notBack={false}
                     onPrev={() => dispatchRun({ type: 'step', dir: -1 })}

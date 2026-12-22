@@ -1179,6 +1179,36 @@ describe('the screen of a quick review', () => {
     expect(screen.getByTestId('review-run-actions-sizer')).toHaveTextContent('Descartar cambios')
   })
 
+  // On the last track, still being read, → left the run on «2 de 2» with the skeleton up.
+  it('goes to the summary with → from the last track while it is still being read', async () => {
+    const { show } = arrive(item('101', { kind: 'split' }, PROPOSAL), {
+      more: [item('102', { kind: 'split' })],
+    })
+    const cues = vi.mocked(window.api.cues.trackCues)
+    const real = cues.getMockImplementation()
+    let answer: () => void = () => {}
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    cues.mockImplementation(async (id) => {
+      if (id === '102') await answered
+      return real ? real(id) : null
+    })
+    await maximize()
+    act(() => dispatchRun({ type: 'step', dir: 1 }))
+    show('102')
+    expect(await screen.findByTestId('cues-skeleton')).toBeInTheDocument()
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'ArrowRight' })
+    expect(reviewRunNow()?.at).toBe(2)
+    expect(await screen.findByTestId('review-run-end')).toBeInTheDocument()
+    expect(screen.getByTestId('review-run-header')).toBeInTheDocument()
+    expect(screen.getByTestId('review-run-accept')).not.toHaveAttribute('aria-busy')
+    expect(screen.getByTestId('review-run-accept')).toBeDisabled()
+    answer()
+    await waitFor(() => expect(screen.getByTestId('cues-editor')).toBeInTheDocument())
+    expect(screen.getByTestId('review-run-end')).toBeInTheDocument()
+  })
+
   it('slides the next track in from the side it comes from, and only fades it with reduced motion', async () => {
     const animate = vi.fn()
     Element.prototype.animate = animate as unknown as Element['animate']
