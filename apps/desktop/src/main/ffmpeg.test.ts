@@ -1933,8 +1933,8 @@ describe('foreignTagsFromFfmetadata', () => {
   // «Otras etiquetas» salía repetido junto al campo; en un FLAC es otro crédito y se queda.
   it('omite el alias del director en un ID3 y lo conserva en los demás', () => {
     const dump = [';FFMETADATA1', 'performer=Karajan', 'VINYLCONDITION=VG+'].join('\n')
-    expect(foreignTagsFromFfmetadata(dump, true).map((t) => t.name)).toEqual(['VINYLCONDITION'])
-    expect(foreignTagsFromFfmetadata(dump, false).map((t) => t.name)).toEqual([
+    expect(foreignTagsFromFfmetadata(dump, 'mp3').map((t) => t.name)).toEqual(['VINYLCONDITION'])
+    expect(foreignTagsFromFfmetadata(dump, 'flac').map((t) => t.name)).toEqual([
       'performer',
       'VINYLCONDITION',
     ])
