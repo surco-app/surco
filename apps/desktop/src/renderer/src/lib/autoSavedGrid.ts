@@ -1,5 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { useSyncExternalStore } from 'react'
+import { type GridReviewEntry, gridReviewKey } from '../../../shared/gridReview'
+import { gridReviewsQuery } from '../hooks/useGridReviews'
 import { type GridBefore, onCueSessionReset } from './cueSession'
 import type { TwinSettings } from './cueTwins'
 import { type Adjusted, restoreGridReview, surcoSavesGrid } from './gridReviewActions'
@@ -12,33 +14,54 @@ import { type PutBack, putGridsBack } from './putGridsBack'
 export type AutoSavedGrid = GridBefore & { review?: Adjusted }
 
 let kept: AutoSavedGrid | null = null
+// Taken back, the save can be made again with ⌘⇧Z: redo writes the grid Auto saved over what the
+// undo left, by the same way and checks, and review is the entry Auto's save left in To review.
+// It goes as the way back goes, and with any edit of the track's draft, as a redo does.
+type Undone = { saved: AutoSavedGrid; redo: GridBefore; review?: GridReviewEntry }
+let undone: Undone | null = null
 const listeners = new Set<() => void>()
 const tell = () => {
   for (const listener of listeners) listener()
 }
+const lastOn = () => kept?.contentId ?? undone?.saved.contentId
 
 export function keepAutoSavedGrid(saved: AutoSavedGrid): void {
   kept = saved
+  undone = null
   tell()
 }
 
 export function forgetAutoSavedGrid(contentId?: string): void {
-  if (!kept || (contentId !== undefined && kept.contentId !== contentId)) return
+  const on = lastOn()
+  if (on === undefined || (contentId !== undefined && on !== contentId)) return
   kept = null
+  undone = null
   tell()
+}
+
+export function forgetUndoneAutoSavedGrid(contentId: string): void {
+  if (undone?.saved.contentId === contentId) forgetAutoSavedGrid(contentId)
 }
 
 // Saved again since, by the DJ or by any other way, the track holds work newer than what Auto
 // saved: taken back then, the old grid would be written over it. While such a save is under way
 // the way back is held, as it may yet write; it goes once one of them wrote the track, and
 // comes back when none did, the track still holding what Auto saved. Not this undo's own
-// save, whose way back stays for a save that failed to be tried again.
+// save, whose way back stays for a save that failed to be tried again. The redo goes and is
+// held the same way, and stays through its own save too: the program may yet refuse it.
 let undoing: AutoSavedGrid | null = null
+let redoing: Undone | null = null
 const held = new Map<string, number>()
 const wroteOver = new Set<string>()
 export function savingOverAutoSavedGrid(contentIds: string[]): (written: string[]) => void {
-  if (!kept || kept === undoing || !contentIds.includes(kept.contentId)) return () => {}
-  const contentId = kept.contentId
+  const contentId = lastOn()
+  if (
+    contentId === undefined ||
+    (kept !== null && kept === undoing) ||
+    (undone !== null && undone === redoing) ||
+    !contentIds.includes(contentId)
+  )
+    return () => {}
   held.set(contentId, (held.get(contentId) ?? 0) + 1)
   tell()
   let settled = false
@@ -57,13 +80,22 @@ export function savingOverAutoSavedGrid(contentIds: string[]): (written: string[
   }
 }
 
+const subscribe = (listener: () => void) => {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
 export function useAutoSavedGrid(contentId: string): boolean {
   return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
-    },
+    subscribe,
     () => kept?.contentId === contentId && !held.has(contentId),
+  )
+}
+
+export function useUndoneAutoSavedGrid(contentId: string): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => undone?.saved.contentId === contentId && !held.has(contentId),
   )
 }
 
@@ -85,13 +117,65 @@ export async function undoAutoSavedGrid(
   undoing = saved
   try {
     const put = await putGridsBack(client, settings, savable, [saved])
-    if (put.back.includes(saved.contentId) && saved.review)
-      await restoreGridReview(client, saved.review)
-    if (put.back.includes(saved.contentId) || put.skipped.includes(saved.contentId))
-      forgetAutoSavedGrid(saved.contentId)
+    const back = put.back.includes(saved.contentId)
+    const review = back && saved.review ? await reviewNow(client, saved.review) : undefined
+    if (back && saved.review) await restoreGridReview(client, saved.review)
+    // Cuadrar may have saved another track meanwhile: the way back is that one's now, and a
+    // redo left here beside it would never be forgotten.
+    const last = kept === saved
+    if (back || put.skipped.includes(saved.contentId)) forgetAutoSavedGrid(saved.contentId)
+    if (back && last) {
+      undone = { saved, redo: redoOf(saved), review }
+      tell()
+    }
     return put
   } finally {
     undoing = null
     done()
   }
+}
+
+export async function redoAutoSavedGrid(
+  client: QueryClient,
+  settings: TwinSettings,
+  savable: (contentId: string) => boolean,
+): Promise<PutBack> {
+  const was = undone
+  if (!was || held.has(was.saved.contentId)) return { back: [], skipped: [], failed: false }
+  const { contentId } = was.saved
+  const done = surcoSavesGrid(contentId)
+  redoing = was
+  try {
+    const put = await putGridsBack(client, settings, savable, [was.redo])
+    const last = undone === was
+    if (put.back.includes(contentId)) {
+      // Kept before the entry is given back: the track holds Cuadrar's grid by now, whatever
+      // comes of To review.
+      if (last) keepAutoSavedGrid(was.saved)
+      if (was.review) await restoreGridReview(client, was.review)
+    } else if (last && put.skipped.includes(contentId)) forgetAutoSavedGrid(contentId)
+    return put
+  } finally {
+    redoing = null
+    done()
+  }
+}
+
+// The way back takes each cue's colour from the track as it reads, so the cues Auto left need none.
+const redoOf = (saved: AutoSavedGrid): GridBefore => ({
+  contentId: saved.contentId,
+  path: saved.path,
+  label: saved.label,
+  flowId: saved.flowId,
+  grid: saved.left.grid,
+  cues: saved.left.cues.map((c) => ({ ...c, color: null })),
+  left: { grid: saved.grid, cues: saved.cues.map(({ ms, kind }) => ({ ms, kind })) },
+})
+
+const reviewNow = async (
+  client: QueryClient,
+  entry: GridReviewEntry,
+): Promise<GridReviewEntry | undefined> => {
+  const stored = await client.fetchQuery({ ...gridReviewsQuery, staleTime: 0 }).catch(() => null)
+  return stored?.entries.find((e) => gridReviewKey(e) === gridReviewKey(entry))
 }

@@ -119,10 +119,13 @@ import { waveformOptions } from '../hooks/useWaveform'
 import { askToApply } from '../lib/appliesLater'
 import { askTraktorCanSave } from '../lib/askTraktorCanSave'
 import {
+  forgetUndoneAutoSavedGrid,
   keepAutoSavedGrid,
+  redoAutoSavedGrid,
   savingOverAutoSavedGrid,
   undoAutoSavedGrid,
   useAutoSavedGrid,
+  useUndoneAutoSavedGrid,
 } from '../lib/autoSavedGrid'
 import type { CueActions } from '../lib/commands'
 import { mapWithConcurrency } from '../lib/concurrency'
@@ -188,6 +191,7 @@ import { formatTime, signedWhole } from '../lib/duration'
 import { FLOAT_SURFACE, MENU_SURFACE } from '../lib/floatSurface'
 import {
   focusPending,
+  giveFocusBack,
   holdFocus,
   releaseHeldFocus,
   subscribeFocusHold,
@@ -1818,6 +1822,20 @@ function Editing({
   const keysId = useId()
   const focusEditor = useCallback(() => editorRef.current?.focus(), [])
   const flowNameRef = useRef<HTMLSpanElement>(null)
+  // A button the focus was on gets it back once a save of the track mounts the editor anew;
+  // the wave or a cue gets the editor, as on a step to another track.
+  // Folded, Auto mark and Cuadrar sit in the section's header, outside the editor's node. A
+  // control that turns disabled under the focus loses it with no blur told, and Chromium leaves
+  // the focus with the page: the control last focused, and not left since, still had it.
+  const focusedRef = useRef<HTMLElement | null>(null)
+  const placed = useLatest(() => ({ contentId: cue.contentId, header: headerSlot }))
+  const ownControl = useCallback(
+    (testid: string) =>
+      editorRef.current?.querySelector<HTMLElement>(`[data-testid="${testid}"]`) ??
+      placed.current().header?.querySelector<HTMLElement>(`[data-testid="${testid}"]`) ??
+      null,
+    [placed],
+  )
   // The editor column is rebuilt for every track, so an editor that leaves with the focus hands
   // it to the one mounted next: Space keeps playing the cue preview, not the mini-player.
   // Leaving is read before the node is gone. Taking waits for the column to place its scroll,
@@ -1825,12 +1843,19 @@ function Editing({
   useLayoutEffect(() => {
     const editor = editorRef.current
     return () => {
-      if (editor?.contains(document.activeElement)) holdFocus()
+      const { contentId, header } = placed.current()
+      const active = document.activeElement
+      const lost = active === null || active === document.body
+      const on = lost ? focusedRef.current : active
+      if (!(on instanceof HTMLElement) || !(editor?.contains(on) || header?.contains(on))) return
+      const testid = on instanceof HTMLButtonElement ? on.dataset.testid : undefined
+      holdFocus(testid ? { contentId, testid } : undefined)
     }
-  }, [])
+  }, [placed])
   useEffect(() => {
-    if (editorRef.current) takeHeldFocus(editorRef.current)
-  }, [])
+    if (editorRef.current) takeHeldFocus(editorRef.current, placed.current().contentId, ownControl)
+  }, [placed, ownControl])
+  useEffect(() => giveFocusBack(ownControl))
   const wanted = wantedOfDraft(state.cues)
   const clearable = state.cues.some((c) => !state.locked.includes(c.key))
   const sameCues = useMemo(
@@ -2145,8 +2170,10 @@ function Editing({
       if (shortcut) shortcut()
       else if (autoSaved) void undoAutoSave()
       else dispatch({ type: 'undo' })
-    } else if (key.type === 'redo') dispatch({ type: 'redo' })
-    else if (key.type === 'save') {
+    } else if (key.type === 'redo') {
+      if (autoUndone) void redoAutoSave()
+      else dispatch({ type: 'redo' })
+    } else if (key.type === 'save') {
       // A drag still under the mouse is not a grid the DJ has chosen yet.
       if (!nothingToSave && !saveHeld && !saving && !gridDragStart.current) void saveWith(saveThen)
     } else if (key.type === 'zoom') setZoom((z) => zoomStep(z, key.dir))
@@ -2249,8 +2276,10 @@ function Editing({
     document.body.addEventListener('keydown', onKey, true)
     return () => document.body.removeEventListener('keydown', onKey, true)
   }, [dragArmed, menuOpen, colourOpen])
+  // Not over a control of its own the focus was just given back to, once a save mounted it anew.
   useEffect(() => {
-    if (maximized) editorRef.current?.focus()
+    const editor = editorRef.current
+    if (maximized && !editor?.contains(document.activeElement)) editor?.focus()
   }, [maximized])
   const pointMs = draftPoints(state, ctx)
   const points = state.cues
@@ -3121,6 +3150,13 @@ function Editing({
   // Steps of the draft are newer than that save, so they are undone first, and the save only
   // once none is left.
   const autoSaved = useAutoSavedGrid(cue.contentId) && state.past.length === 0
+  // Redo of that undo writes the save again. An edit of the draft is newer than it, so it is
+  // forgotten then, as any redo is.
+  const draftEdited = state.past.length > 0
+  const autoUndone = useUndoneAutoSavedGrid(cue.contentId) && !draftEdited
+  useEffect(() => {
+    if (draftEdited) forgetUndoneAutoSavedGrid(cue.contentId)
+  }, [draftEdited, cue.contentId])
   // Putting back or undoing what Surco wrote restores what the program held, so the other
   // audio's gate on saving does not hold it.
   const puttable = (contentId: string) => canSave || cueProgramOf(contentId).collectionGate === null
@@ -3155,6 +3191,16 @@ function Editing({
     savingRef.current = true
     setSaving(true)
     const put = await undoAutoSavedGrid(queryClient, twinSettings, puttable).catch(() => null)
+    savingRef.current = false
+    setSaving(false)
+    setSaveFailed(put === null || put.failed)
+    setAutoNotBack(put !== null && put.skipped.length > 0)
+  }
+  const redoAutoSave = async () => {
+    if (savingRef.current) return
+    savingRef.current = true
+    setSaving(true)
+    const put = await redoAutoSavedGrid(queryClient, twinSettings, puttable).catch(() => null)
     savingRef.current = false
     setSaving(false)
     setSaveFailed(put === null || put.failed)
@@ -4235,6 +4281,12 @@ function Editing({
       aria-describedby={keysId}
       className={`relative m-0 min-w-0 border-0 p-0 outline-none focus-visible:shadow-none ${maximized ? 'flex min-h-0 flex-1 flex-col gap-3' : ''}`}
       onKeyDown={onKey}
+      onFocus={(e) => {
+        focusedRef.current = e.target
+      }}
+      onBlur={() => {
+        focusedRef.current = null
+      }}
     >
       <p id={keysId} className="sr-only">
         {tr('editor.cues.keys.description')}
