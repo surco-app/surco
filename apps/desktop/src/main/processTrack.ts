@@ -785,9 +785,10 @@ async function libraryTrackName(
 
 // The renderer marks a track it knows a library uses, but a library tab never loaded leaves a
 // loose-looking row. Before a loose file leaves its folder (copied to the output folder in its
-// own format, or converted anywhere but its own folder or Music), main reads the libraries
-// itself. Only then: anywhere else the answer changes nothing, and reading every collection
-// on each conversion would cost seconds on a big one. For a copy in its own format, a library
+// own format, or converted anywhere but its own folder, Music included, since the programs
+// would follow it into Music's), main reads the libraries itself. Only then: anywhere else
+// the answer changes nothing, and reading every collection on each conversion would cost
+// seconds on a big one. For a copy in its own format, a library
 // that can't be read may still play the file, so it counts as using it; Music is asked by the
 // word the editor asks it with (library:holds), only ever yes here for a format Music refuses
 // (FLAC) or off macOS, since a track sent to Music is not copied.
@@ -824,9 +825,10 @@ async function libraryHoldOf(
   if (!changesFormat || loose.inPlaceWrite) return none
   // A format change leaves the download's original untouched in the output folder, so only a
   // DJ program that lists the file makes it a library track. Sent to Music it is read all the
-  // same: the conversion repointed the program to Music's file, a Replace nobody picked. Doubt proves nothing about a
-  // download (an unreadable library, a closed Music whose saved library has a track of that
-  // name, normal when buying the FLAC of something owned as an MP3), and Music is not asked.
+  // same: the conversion repointed the program to Music's file, a Replace nobody picked.
+  // Doubt proves nothing about a download (an unreadable library, a closed Music whose saved
+  // library has a track of that name, normal when buying the FLAC of something owned as an
+  // MP3), and Music is not asked.
   // The doubt is still reported: a source the setting removes after output no longer stays.
   // A listed one is converted as the copy the menu showed (Output folder or Next to the
   // original, under Convert): pressed before the renderer knew, it must not replace the file

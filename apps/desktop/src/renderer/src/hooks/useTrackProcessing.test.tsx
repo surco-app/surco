@@ -3818,8 +3818,6 @@ describe('useTrackProcessing', () => {
     for (const [, patch] of updateTrack.mock.calls) expect(patch.skipReason).toBeUndefined()
   })
 
-  // Main refused an MP3 over a lossless file a library uses, pressed before the row's own
-  // answer arrived: that refusal proves the library, so the next press asks the DJ first.
   // Main copied a file it found a library lists: the next press must show the library button,
   // not the loose menu again.
   it('marks the row a library one when main copied a file a library lists', async () => {
@@ -3840,6 +3838,8 @@ describe('useTrackProcessing', () => {
     for (const [, patch] of updateTrack.mock.calls) expect(patch.keptInPlace).toBeUndefined()
   })
 
+  // Main refused an MP3 over a lossless file a library uses, pressed before the row's own
+  // answer arrived: that refusal proves the library, so the next press asks the DJ first.
   it('marks the row a library one when main refuses an MP3 over it unconfirmed', async () => {
     setApi({
       processTrack: vi
