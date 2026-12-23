@@ -13,6 +13,7 @@ import { registerAppleMusicIpc } from '../main/appleMusicIpc'
 import { loadLibraryCache } from '../main/appleMusicLibraryCache'
 import * as appleMusic from '../main/applemusic'
 import { registerAudioIpc } from '../main/audioIpc'
+import { convertAudioArgs } from '../main/convertAudioArgs'
 import { hasCoverSource, prepareProcessedCover } from '../main/cover'
 import { registerDamageIpc } from '../main/damageIpc'
 import { damageDeps } from '../main/damageWiring'
@@ -380,54 +381,20 @@ function processTrackInMain(
     endJob: () => {},
     trackTmp: manifest.track,
     untrackTmp: manifest.untrack,
-    convertAudio: (
-      input,
-      output,
-      format,
-      meta,
-      coverPath,
-      normalize,
-      removeCover,
-      onChild,
-      onTmp,
-      declick,
-      trim,
-      clearExtras,
-      foreignRemoved,
-      replacesPath,
-      keepOverwritten,
-      rewritesSource,
-      keepAudio,
-      reviewAgainst,
-    ) => {
+    convertAudio: (...args) => {
       const s = getSettings()
+      const output = args[1]
       const converting = convertAudio(
-        input,
-        output,
-        format,
-        meta,
-        coverPath,
-        normalize,
-        removeCover,
-        {
-          mp3Quality: s.mp3Quality,
-          bitDepth: s.outputBitDepth,
-          sampleRate: s.outputSampleRate,
-          flacCompression: s.flacCompression,
-        },
-        onChild,
-        onTmp,
-        s.flacFinderCovers && process.platform === 'darwin',
-        declick,
-        trim,
-        clearExtras,
-        foreignRemoved,
-        replacesPath,
-        undefined,
-        keepOverwritten,
-        rewritesSource,
-        keepAudio,
-        reviewAgainst,
+        ...convertAudioArgs(args, {
+          quality: {
+            mp3Quality: s.mp3Quality,
+            bitDepth: s.outputBitDepth,
+            sampleRate: s.outputSampleRate,
+            flacCompression: s.flacCompression,
+          },
+          finderCovers: s.flacFinderCovers && process.platform === 'darwin',
+          isCancelled: () => false,
+        }),
       )
       const afterConvert = options.sabotage?.afterConvert
       return afterConvert
