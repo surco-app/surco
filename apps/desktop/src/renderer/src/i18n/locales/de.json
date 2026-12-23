@@ -1891,8 +1891,8 @@
       "peak": "Gleicht das lauteste Sample jedes Tracks an; die gefühlte Lautheit bleibt unterschiedlich."
     },
     "finding": {
-      "room": "Die Peaks reichen bis {{peak}} dB. Er kann ohne Limiter um {{gain}} dB lauter werden.",
-      "full": "Die Peaks reichen bis {{peak}} dB. Ohne Limiter ist kein Spielraum mehr, ihn anzuheben.",
+      "room": "Ohne Limiter ist noch Spielraum für {{gain}} dB mehr.",
+      "full": "Ohne Limiter ist kein Spielraum mehr, ihn anzuheben.",
       "apply": "Um {{gain}} dB anheben",
       "applied": "Angewendet"
     },

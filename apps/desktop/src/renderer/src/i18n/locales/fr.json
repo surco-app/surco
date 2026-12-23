@@ -1891,8 +1891,8 @@
       "peak": "Aligne l’échantillon le plus fort de chaque morceau ; le loudness perçu variera encore."
     },
     "finding": {
-      "room": "Les crêtes atteignent {{peak}} dB. Il peut monter de {{gain}} dB sans limiteur.",
-      "full": "Les crêtes atteignent {{peak}} dB. Il n’y a plus de marge pour le monter sans limiteur.",
+      "room": "Il reste de la marge pour monter de {{gain}} dB sans limiteur.",
+      "full": "Il n’y a plus de marge pour le monter sans limiteur.",
       "apply": "Monter de {{gain}} dB",
       "applied": "Appliqué"
     },

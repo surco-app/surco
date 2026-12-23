@@ -144,6 +144,7 @@ beforeEach(() => {
     peekAnalysis: vi.fn().mockResolvedValue(null),
     // Picking a volume option over a converted track drops the pair's reads in flight.
     cancelAnalysis: vi.fn(),
+    waveformScan: vi.fn().mockResolvedValue(null),
     clicks: vi.fn().mockResolvedValue(null),
     gridReviews: {
       list: async () => ({ entries: [], accepted: {} }),

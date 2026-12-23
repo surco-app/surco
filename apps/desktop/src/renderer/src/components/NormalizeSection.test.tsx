@@ -34,10 +34,12 @@ function renderSection(
   showHints?: boolean,
   format: OutputFormat = 'aiff',
   open = true,
+  scan: Promise<unknown> = Promise.resolve(null),
 ): ReturnType<typeof vi.fn> {
   const onChange = vi.fn()
   ;(window as unknown as { api: unknown }).api = {
     waveform: vi.fn().mockResolvedValue({ peaks: [0.5, 1], rms: [0.2, 0.4], durationSec: 10 }),
+    waveformScan: vi.fn(() => scan),
     loudness: vi.fn().mockResolvedValue(loudness),
     cancelAnalysis: vi.fn(),
     peekAnalysis: vi.fn().mockResolvedValue(null),
@@ -513,6 +515,51 @@ describe('NormalizeSection finding', () => {
       peakDb: -1,
       removeDcOffset: true,
     })
+  })
+
+  // One peak sizes the button, the sentence and the figures, or they would announce three
+  // different results for one conversion. -4.5 dBTP with its loudest sample at -5.3.
+  it('sizes everything from the loudest sample, as the conversion does', async () => {
+    const lane = (peak: number) => ({ peaks: [0.1, peak], clipped: [false, false] })
+    const scan = { clipped: [false, false], channels: [lane(0.3), lane(10 ** (-5.3 / 20))] }
+    renderSection(
+      track(),
+      1,
+      { ...measuredLoud, integratedLufs: -18, truePeakDb: -4.5 },
+      { ...cfg, mode: 'peak', peakDb: -2 },
+      undefined,
+      'aiff',
+      true,
+      Promise.resolve(scan),
+    )
+    expect(
+      await screen.findByRole('button', { name: 'Raise 4.3 dB' }, { timeout: 3000 }),
+    ).toBeInTheDocument()
+    expect(screen.getByTestId('normalize-outcome')).toHaveTextContent('+3.3 dB')
+    const figures = screen.getByTestId('waveform-figures')
+    expect(figures).toHaveTextContent('Volume -18.0 → -14.7 LUFS')
+    expect(figures).toHaveTextContent('Peak -4.5 → -1.2 dBTP')
+    expect(figures).toHaveTextContent('Gain +3.3 dB')
+  })
+
+  // Announced from the true peak first, every figure would change under the DJ's eyes when
+  // the scan lands.
+  it('announces no peak result until the scan is in', async () => {
+    renderSection(
+      track(),
+      1,
+      { ...measuredLoud, truePeakDb: -5.5 },
+      { ...cfg, mode: 'peak', peakDb: -2 },
+      undefined,
+      'aiff',
+      true,
+      new Promise(() => {}),
+    )
+    await waitFor(() => expect(window.api.loudness).toHaveBeenCalled(), { timeout: 3000 })
+    await new Promise((r) => setTimeout(r, 0))
+    expect(screen.getByTestId('normalize-finding')).toBeEmptyDOMElement()
+    expect(screen.getByTestId('normalize-outcome')).toBeEmptyDOMElement()
+    expect(screen.queryByTestId('waveform-gain-delta')).not.toBeInTheDocument()
   })
 
   it('suggests nothing without a decibel of room', async () => {

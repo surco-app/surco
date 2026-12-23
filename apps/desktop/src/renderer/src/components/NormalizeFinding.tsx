@@ -1,6 +1,6 @@
 import type React from 'react'
 import { useTranslation } from 'react-i18next'
-import type { LoudnessResult, NormalizeConfig } from '../../../shared/types'
+import type { NormalizeConfig } from '../../../shared/types'
 import {
   formatDb,
   headroomDb,
@@ -11,7 +11,8 @@ import {
 } from '../lib/quality'
 
 interface Props {
-  loudness: LoudnessResult | null | undefined
+  // Null until it is known.
+  samplePeakDb: number | null
   value: NormalizeConfig
   // Sets the peak target to SUGGESTED_PEAK_DB.
   onApply: () => void
@@ -42,34 +43,33 @@ function ActionWords({ gain, applied }: { gain: string; applied: boolean }): Rea
 // What the measured peaks leave to raise, and the one press that takes it. Its room is that
 // of its longest text from the start, so neither the measurement landing nor being applied
 // moves the wave under it.
-export function NormalizeFinding({ loudness, value, onApply }: Props): React.JSX.Element {
+export function NormalizeFinding({ samplePeakDb, value, onApply }: Props): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const db = (n: number): string => formatDb(n, i18n.language)
-  const headroom = loudness ? headroomDb(loudness) : null
-  // Decided on the rounded figure, the one on screen: on the raw one two tracks showing the
-  // same peak could be told different things.
+  const headroom = headroomDb(samplePeakDb)
+  // Decided on the rounded figure, the one on screen: on the raw one two tracks with the
+  // same room could be told different things.
   const gainDb = headroom === null ? null : roundDb(headroom)
   const offered = gainDb !== null && gainDb >= MIN_HEADROOM_DB
   const applied = offered && value.mode === 'peak' && roundDb(value.peakDb) === SUGGESTED_PEAK_DB
-  const widest = { peak: db(-WIDEST_DB), gain: db(WIDEST_DB) }
+  const widest = db(WIDEST_DB)
   return (
     <div data-testid="normalize-finding-row" className="relative grid text-xs tabular-nums">
       <div data-testid="normalize-finding-sizer" aria-hidden="true" className={`invisible ${ROW}`}>
-        <span>{tr('normalize.finding.room', widest)}</span>
+        <span>{tr('normalize.finding.room', { gain: widest })}</span>
         <span className={ACTION}>
-          <ActionWords gain={widest.gain} applied={false} />
+          <ActionWords gain={widest} applied={false} />
         </span>
       </div>
       <div data-testid="normalize-finding-sizer" aria-hidden="true" className={`invisible ${ROW}`}>
-        <span>{tr('normalize.finding.full', widest)}</span>
+        <span>{tr('normalize.finding.full')}</span>
       </div>
       <div data-testid="normalize-finding" className={ROW}>
-        {loudness && gainDb !== null && (
+        {gainDb !== null && (
           <span className="min-w-0 text-fg-muted">
-            {tr(offered ? 'normalize.finding.room' : 'normalize.finding.full', {
-              peak: db(loudness.truePeakDb),
-              gain: db(gainDb),
-            })}
+            {offered
+              ? tr('normalize.finding.room', { gain: db(gainDb) })
+              : tr('normalize.finding.full')}
           </span>
         )}
         {offered && (

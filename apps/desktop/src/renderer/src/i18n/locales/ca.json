@@ -1891,8 +1891,8 @@
       "peak": "Iguala la mostra més alta de cada pista. El volum percebut continuarà variant."
     },
     "finding": {
-      "room": "Els pics arriben a {{peak}} dB. Pot pujar {{gain}} dB sense limitador.",
-      "full": "Els pics arriben a {{peak}} dB. No queda marge per pujar-la sense limitador.",
+      "room": "Hi ha marge per pujar {{gain}} dB sense limitador.",
+      "full": "No queda marge per pujar-la sense limitador.",
       "apply": "Pujar {{gain}} dB",
       "applied": "Aplicat"
     },

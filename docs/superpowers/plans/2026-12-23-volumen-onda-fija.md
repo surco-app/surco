@@ -17,7 +17,7 @@ All paths are relative to `apps/desktop/src/renderer/src/` unless they start wit
 - The wave's position AND the whole section's height are identical for every option. The section is last in a scrolling editor: a shorter section clamps the scroll and moves the wave.
 - No change to `src/main`, to any measurement or to any cache namespace.
 - Settings (`components/settings/ProcessingTab.tsx`, `NormalizeControls`) looks and behaves as today.
-- One peak for every figure in the section: `loudness.truePeakDb`. Never the wave's own maximum (it is decoded at a low rate).
+- Peak mode, the suggestion and the preview size the gain from the sample peak, as the conversion does: the loudest value of the two lanes in `WaveformScan.channels`, or `loudness.truePeakDb` when there is no exact reading. The dBTP figures are `loudness.truePeakDb` plus that gain. Never the drawn envelope's maximum (it averages the channels).
 - The suggestion never uses the limiter and never lowers a track.
 - 8 locales (`i18n/locales`), informal second person, no em dash, no explanatory colon, decimals through `formatDb`/`formatUpTo`.
 - Theme tokens only; type 11/12/13/14/16/20; no filled cards; secondary action as accent text (see `SETTINGS_ACTION`).
@@ -42,22 +42,22 @@ All paths are relative to `apps/desktop/src/renderer/src/` unless they start wit
 - Test: `lib/quality.test.ts`, `lib/waveform.test.ts`
 
 **Interfaces (produces):**
-- `SUGGESTED_PEAK_DB = -1`, `MIN_HEADROOM_DB = 1` and `headroomDb(measured: { truePeakDb: number | null }): number | null` in `lib/quality.ts`. Returns `-1 - truePeakDb`; null when not finite.
-- `previewPeaks(peaks: number[], cfg: NormalizeConfig, measured: { integratedLufs: number | null; truePeakDb: number | null } | null | undefined): { peaks: number[]; limitDb: number; gainDb: number } | null`. Peak mode sizes the gain from `truePeakDb`. Loudness mode clamps target to [-70,-5] and ceiling to [-9,0] as `predictNormalized` does.
+- `SUGGESTED_PEAK_DB = -1`, `MIN_HEADROOM_DB = 1` and `headroomDb(samplePeak: number | null): number | null` in `lib/quality.ts`. Returns `-1 - samplePeak`; null when not finite.
+- `previewPeaks(peaks: number[], cfg: NormalizeConfig, measured: { integratedLufs: number | null; samplePeakDb: number | null } | null | undefined): { peaks: number[]; limitDb: number; gainDb: number } | null`. Peak mode sizes the gain from `samplePeakDb`. Loudness mode clamps target to [-70,-5] and ceiling to [-9,0] as `predictNormalized` does.
 - `drawWaveform` option `limitMarks?: 'line' | 'tip'` (default `'line'`, today's full-height strike). `'tip'` paints red only the outer end of each clamped bar.
 - `drawOutline(canvas: HTMLCanvasElement, peaks: number[], color: string): void`, a 1 px line along both edges of the envelope, one point per pixel column taking the column's max.
 
 - [ ] **Step 1: Failing tests**
 
 ```ts
-expect(headroomDb({ truePeakDb: -5.5 })).toBeCloseTo(4.5)
-expect(headroomDb({ truePeakDb: 0.3 })).toBeCloseTo(-1.3)
-expect(headroomDb({ truePeakDb: Number.NEGATIVE_INFINITY })).toBeNull()
-expect(headroomDb({ truePeakDb: null })).toBeNull()
-// the low-rate wave tops out at 0.4 (-8 dB) while the real peak is -5.5
-expect(previewPeaks([0.4], cfg({ mode: 'peak', peakDb: -1 }), { integratedLufs: -18.8, truePeakDb: -5.5 })?.gainDb).toBeCloseTo(4.5)
+expect(headroomDb(-5.5)).toBeCloseTo(4.5)
+expect(headroomDb(0.3)).toBeCloseTo(-1.3)
+expect(headroomDb(Number.NEGATIVE_INFINITY)).toBeNull()
+expect(headroomDb(null)).toBeNull()
+// the envelope averages the channels and tops out at 0.4 (-8 dB) while the loudest sample is -5.5
+expect(previewPeaks([0.4], cfg({ mode: 'peak', peakDb: -1 }), { integratedLufs: -18.8, samplePeakDb: -5.5 })?.gainDb).toBeCloseTo(4.5)
 expect(previewPeaks([0.4], cfg({ mode: 'peak' }), null)).toBeNull()
-expect(previewPeaks([0.4], cfg({ mode: 'loudness', targetLufs: -2 }), { integratedLufs: -10, truePeakDb: -3 })?.gainDb).toBeCloseTo(5)
+expect(previewPeaks([0.4], cfg({ mode: 'loudness', targetLufs: -2 }), { integratedLufs: -10, samplePeakDb: -3 })?.gainDb).toBeCloseTo(5)
 ```
 
 Drawing, with a fake 2D context recording `fillRect` and `fillStyle`: in `'tip'` a bar over the limit has a red rect that does not span the lane height; in `'line'` it does; with `marks: false` neither paints red.
@@ -121,13 +121,13 @@ Behaviour:
 
 **Interfaces:**
 - Consumes: `headroomDb`, `MIN_HEADROOM_DB`, `SUGGESTED_PEAK_DB`, `predictNormalized`, `NormalizePicker`, the wave slot.
-- Produces: `NormalizeFinding({ loudness, value, onApply })`, testids `normalize-finding`, `normalize-suggest`; sentence `normalize-outcome` with `data-plan="none|gain|limited"`.
+- Produces: `NormalizeFinding({ samplePeakDb, value, onApply })`, testids `normalize-finding`, `normalize-suggest`; sentence `normalize-outcome` with `data-plan="none|gain|limited"`.
 
 Order in the section: finding, wave slot, outcome sentence, picker, cue warning (row reserved, invisible when it does not apply).
 
 Copy (es / en), the other six translated in the same register:
-- `normalize.finding.room`: "Los picos llegan a {{peak}} dB. Puede subir {{gain}} dB sin limitador." / "Peaks reach {{peak}} dB. It can go up {{gain}} dB without the limiter."
-- `normalize.finding.full`: "Los picos llegan a {{peak}} dB. No queda margen para subirla sin limitador." / "Peaks reach {{peak}} dB. There is no room to raise it without the limiter."
+- `normalize.finding.room`: "Hay margen para subir {{gain}} dB sin limitador." / "There is room to go up {{gain}} dB without the limiter."
+- `normalize.finding.full`: "No queda margen para subirla sin limitador." / "There is no room to raise it without the limiter."
 - `normalize.finding.apply`: "Subir {{gain}} dB" / "Raise {{gain}} dB"; `normalize.finding.applied`: "Aplicado" / "Applied"
 - `normalize.outcome.none`: "Se queda como está." / "It stays as it is."
 - `normalize.outcome.gain`: "Cambia toda la pista {{gain}} dB por igual, sin limitador." / "Moves the whole track {{gain}} dB evenly, without the limiter."

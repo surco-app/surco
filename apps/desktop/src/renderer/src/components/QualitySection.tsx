@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { CODEC_WALL_FINE_STEP_DB } from '../../../shared/spectrum'
 import type { NormalizeConfig, OutputSampleRate } from '../../../shared/types'
 import { useDiskCacheSeed } from '../hooks/useDiskCacheSeed'
+import { useSamplePeak } from '../hooks/useSamplePeak'
 import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import { useSpectrogram } from '../hooks/useSpectrogram'
 import { useTrackLoudness } from '../hooks/useTrackLoudness'
@@ -157,6 +158,12 @@ export function QualitySection({
       : null
   useDiskCacheSeed('loudness', item.inputPath, showLoudness && open)
   const { data: loudness } = useTrackLoudness(item.inputPath, showLoudness && open)
+  // Only peak mode needs it, and it costs a decode of the whole file.
+  const samplePeakDb = useSamplePeak(
+    item.inputPath,
+    loudness,
+    showLoudness && open && normalize.mode === 'peak',
+  )
   const spectrumHandoff = useSkeletonHandoff(
     analyzing,
     open && showSpectrum && !analyzing && !analyzeFailed,
@@ -548,6 +555,7 @@ export function QualitySection({
             (loudness ? (
               <LoudnessReadout
                 loudness={loudness}
+                samplePeakDb={samplePeakDb}
                 normalize={normalize}
                 onShowHelp={onShowLoudnessHelp}
                 handoff={loudnessHandoff}

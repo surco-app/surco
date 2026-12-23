@@ -936,11 +936,15 @@ describe('the wave slot', () => {
   const STREAMING: NormalizeConfig = { ...CFG_NONE, mode: 'loudness' }
   const CLUB: NormalizeConfig = { ...STREAMING, targetLufs: -9 }
 
+  // Its loudest sample sits 0.8 dB under the true peak.
+  const lane = { peaks: [0.1, 10 ** (-6.3 / 20)], clipped: [false, false] }
+  const quietScan: WaveformScan = { clipped: [false, false], channels: [lane, lane] }
+
   function serve(loudness: unknown = measured): void {
     ;(window as unknown as { api: unknown }).api = {
       cancelAnalysis: vi.fn(),
       waveform: vi.fn().mockResolvedValue(stereoWave),
-      waveformScan: vi.fn().mockResolvedValue(stereoScan),
+      waveformScan: vi.fn().mockResolvedValue(quietScan),
       loudness: vi.fn().mockResolvedValue(loudness),
     }
   }
@@ -991,7 +995,7 @@ describe('the wave slot', () => {
 
   it.each([
     ['no option', CFG_NONE, '-18.8 LUFS', '-5.5 dBTP', '0.0 dB'],
-    ['peak −1', PEAK, '-14.3 LUFS', '-1.0 dBTP', '+4.5 dB'],
+    ['peak −1', PEAK, '-13.5 LUFS', '-0.2 dBTP', '+5.3 dB'],
     ['club', CLUB, '-9.0 LUFS', '-1.0 dBTP', '+9.8 dB'],
   ])('reads where the track lands with %s', async (_, normalize, lufs, peak, gain) => {
     serve()
@@ -1013,7 +1017,7 @@ describe('the wave slot', () => {
     await screen.findByTestId('waveform-split')
     const offered = places()
     pick(PEAK)
-    await screen.findByText('+4.5')
+    await screen.findByText('+5.3')
     expect(screen.getByTestId('waveform-split')).toHaveAttribute('aria-disabled', 'true')
     expect(places()).toEqual(offered)
   })
@@ -1024,7 +1028,7 @@ describe('the wave slot', () => {
     const { pick } = mountSolo(CFG_NONE)
     fireEvent.click(await screen.findByTestId('waveform-split'))
     pick(PEAK)
-    await screen.findByText('+4.5')
+    await screen.findByText('+5.3')
     expect(screen.getByTestId('waveform-split')).not.toHaveAttribute('aria-disabled')
     fireEvent.click(screen.getByTestId('waveform-split'))
     expect(screen.getByTestId('waveform-strip').querySelector('canvas')).toHaveClass('h-24')
@@ -1037,7 +1041,7 @@ describe('the wave slot', () => {
     const { pick } = mountSolo(CFG_NONE)
     fireEvent.click(await screen.findByTestId('waveform-split'))
     pick(PEAK)
-    await screen.findByText('+4.5')
+    await screen.findByText('+5.3')
     const toggle = screen.getByTestId('waveform-split')
     toggle.focus()
     fireEvent.click(toggle)
@@ -1131,7 +1135,7 @@ describe('the wave slot', () => {
     fireEvent.click(await screen.findByTestId('waveform-split'))
     expect(canvas()).toHaveClass('h-36')
     pick(PEAK)
-    await screen.findByText('+4.5')
+    await screen.findByText('+5.3')
     expect(canvas()).toHaveClass('h-36')
     pick(CFG_NONE)
     expect(canvas()).toHaveClass('h-36')
@@ -1238,7 +1242,7 @@ describe('the wave slot', () => {
       expect(heights.length).toBeGreaterThan(8)
       expect(heights[0]).toBeLessThan(1.2)
       expect(heights).toEqual([...heights].sort((a, b) => a - b))
-      expect(heights.at(-1)).toBeCloseTo(10 ** (4.5 / 20))
+      expect(heights.at(-1)).toBeCloseTo(10 ** (5.3 / 20))
       expect(vi.mocked(drawWaveform).mock.lastCall?.[2]).toMatchObject({
         limitDb: 0,
         limitMarks: 'tip',
@@ -1270,11 +1274,11 @@ describe('the wave slot', () => {
       const strip = screen.getByTestId('waveform-strip')
       strip.getBoundingClientRect = () =>
         ({ left: 0, width: 200, top: 0, height: 48, right: 200, bottom: 48, x: 0, y: 0 }) as DOMRect
-      // Bucket 2 of [0.1, 0.9, 0.4, 1] is 0.4, -8.0 dB, and 4.5 dB more is -3.5.
+      // Bucket 2 of [0.1, 0.9, 0.4, 1] is 0.4, -8.0 dB, and 5.3 dB more is -2.7.
       fireEvent.pointerMove(strip, { clientX: 120 })
       expect(screen.getByTestId('waveform-hover')).toHaveTextContent('-8.0 dB')
       pick(PEAK)
-      expect(screen.getByTestId('waveform-hover')).toHaveTextContent('-3.5 dB')
+      expect(screen.getByTestId('waveform-hover')).toHaveTextContent('-2.7 dB')
     })
   })
 })

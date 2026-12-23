@@ -1891,8 +1891,8 @@
       "peak": "Uniforma il campione più alto di ogni brano. Il volume percepito continuerà a variare."
     },
     "finding": {
-      "room": "I picchi arrivano a {{peak}} dB. Può salire di {{gain}} dB senza limiter.",
-      "full": "I picchi arrivano a {{peak}} dB. Non c'è più margine per alzarlo senza limiter.",
+      "room": "C'è margine per salire di {{gain}} dB senza limiter.",
+      "full": "Non c'è più margine per alzarlo senza limiter.",
       "apply": "Alza di {{gain}} dB",
       "applied": "Applicato"
     },

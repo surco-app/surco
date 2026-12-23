@@ -1,5 +1,5 @@
 import { PROBED_CEILING_HZ } from '../../../shared/spectrum'
-import type { Mp3Quality, NormalizeConfig } from '../../../shared/types'
+import type { Mp3Quality, NormalizeConfig, WaveformScan } from '../../../shared/types'
 import { formatFixed, formatUpTo } from './numberFormat'
 
 // Three-step lossless verdict (green/amber/red), banded on the absolute cutoff
@@ -229,9 +229,25 @@ export function formatPercent(fraction: number, language: string): string {
 export const SUGGESTED_PEAK_DB = -1
 export const MIN_HEADROOM_DB = 1
 
-export function headroomDb(measured: { truePeakDb: number | null }): number | null {
-  const peak = measured.truePeakDb
-  return peak === null || !Number.isFinite(peak) ? null : SUGGESTED_PEAK_DB - peak
+// The level of the file's loudest sample, which is what the conversion sizes a peak gain from
+// (the true peak also counts what the signal reaches between samples). Null while the scan is
+// on its way. The two lanes are read rather than the drawn envelope, which averages them. With
+// no exact reading the true peak stands in: it is never lower, so the gain it announces falls
+// short instead of overpromising. A lane pinned at 1 is no exact reading, since the scan cuts
+// there whatever a hot lossy decode goes over.
+export function samplePeakDb(
+  scan: WaveformScan | null | undefined,
+  truePeakDb: number,
+): number | null {
+  if (scan === undefined) return null
+  if (scan?.channels?.length !== 2) return truePeakDb
+  let loudest = 0
+  for (const lane of scan.channels) for (const p of lane.peaks) if (p > loudest) loudest = p
+  return loudest > 0 && loudest < 1 ? 20 * Math.log10(loudest) : truePeakDb
+}
+
+export function headroomDb(samplePeak: number | null): number | null {
+  return samplePeak === null || !Number.isFinite(samplePeak) ? null : SUGGESTED_PEAK_DB - samplePeak
 }
 
 // The same clamps ffmpeg enforces (loudnorm rejects I outside [-70,-5], TP outside [-9,0]),
@@ -270,7 +286,12 @@ export interface NormalizePrediction {
 
 export function predictNormalized(
   cfg: NormalizeConfig,
-  measured: { integratedLufs: number | null; truePeakDb: number | null },
+  // samplePeakDb is only read in peak mode; null there means it is not known yet.
+  measured: {
+    integratedLufs: number | null
+    truePeakDb: number | null
+    samplePeakDb: number | null
+  },
 ): NormalizePrediction | null {
   if (cfg.mode === 'none') return null
   const { integratedLufs: lufs, truePeakDb: peak } = measured
@@ -280,10 +301,11 @@ export function predictNormalized(
     return null
 
   if (cfg.mode === 'peak') {
-    // Peak mode sizes its gain from the peak, so the peak lands exactly on the target
-    // and the loudness follows by the same amount.
-    const gain = cfg.peakDb - peak
-    return { lufs: lufs + gain, truePeakDb: cfg.peakDb, limited: false, gainDb: gain }
+    // The loudest sample lands exactly on the target, so the true peak can read above it.
+    const { samplePeakDb: samplePeak } = measured
+    if (samplePeak === null || !Number.isFinite(samplePeak)) return null
+    const gain = cfg.peakDb - samplePeak
+    return { lufs: lufs + gain, truePeakDb: peak + gain, limited: false, gainDb: gain }
   }
 
   const { targetLufs: target, ceilingDb: ceiling } = clampLoudnessTargets(cfg)

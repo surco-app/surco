@@ -1891,8 +1891,8 @@
       "peak": "Matches each track's loudest sample; how loud they feel will still vary."
     },
     "finding": {
-      "room": "Peaks reach {{peak}} dB. It can go up {{gain}} dB without the limiter.",
-      "full": "Peaks reach {{peak}} dB. There is no room to raise it without the limiter.",
+      "room": "There is room to go up {{gain}} dB without the limiter.",
+      "full": "There is no room to raise it without the limiter.",
       "apply": "Raise {{gain}} dB",
       "applied": "Applied"
     },

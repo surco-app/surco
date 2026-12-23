@@ -27,13 +27,16 @@ const off: NormalizeConfig = { ...club, mode: 'none' }
 // instead of a shifted number the converted file would contradict.
 describe('LoudnessReadout estimates', () => {
   it('draws an arrow only on the figures the conversion moves', () => {
-    render(<LoudnessReadout loudness={loud} normalize={club} onShowHelp={vi.fn()} />)
+    render(
+      <LoudnessReadout samplePeakDb={null} loudness={loud} normalize={club} onShowHelp={vi.fn()} />,
+    )
     const lufs = screen.getByTestId('loudness-estimate-lufs').textContent ?? ''
     expect(lufs).toContain('→')
     expect(lufs).toContain('-13.0')
     cleanup()
     render(
       <LoudnessReadout
+        samplePeakDb={null}
         loudness={loud}
         normalize={{ ...club, targetLufs: -14.3 }}
         onShowHelp={vi.fn()}
@@ -43,13 +46,17 @@ describe('LoudnessReadout estimates', () => {
   })
 
   it('labels the two columns in the subhead instead of a footnote legend', () => {
-    render(<LoudnessReadout loudness={loud} normalize={club} onShowHelp={vi.fn()} />)
+    render(
+      <LoudnessReadout samplePeakDb={null} loudness={loud} normalize={club} onShowHelp={vi.fn()} />,
+    )
     expect(screen.getByTestId('loudness-after-header').textContent).toContain('after converting')
     expect(screen.queryByTestId('loudness-estimate-legend')).not.toBeInTheDocument()
   })
 
   it('shows neither arrows nor the column label with normalization off', () => {
-    render(<LoudnessReadout loudness={loud} normalize={off} onShowHelp={vi.fn()} />)
+    render(
+      <LoudnessReadout samplePeakDb={null} loudness={loud} normalize={off} onShowHelp={vi.fn()} />,
+    )
     expect(screen.queryByTestId('loudness-after-header')).not.toBeInTheDocument()
     expect(screen.queryByTestId('loudness-estimate-lufs')).not.toBeInTheDocument()
   })
@@ -64,6 +71,7 @@ describe('LoudnessReadout estimates that ride the gain', () => {
   it('scales the DC offset with the applied gain', () => {
     render(
       <LoudnessReadout
+        samplePeakDb={null}
         loudness={{ ...loud, dcOffset: 0.02 }}
         normalize={linear}
         onShowHelp={vi.fn()}
@@ -75,6 +83,7 @@ describe('LoudnessReadout estimates that ride the gain', () => {
   it('offers no DC estimate once the limiter makes the gain uneven', () => {
     render(
       <LoudnessReadout
+        samplePeakDb={null}
         loudness={{ ...loud, dcOffset: 0.02 }}
         normalize={club}
         onShowHelp={vi.fn()}
@@ -86,6 +95,7 @@ describe('LoudnessReadout estimates that ride the gain', () => {
   it('offers no DC estimate when each channel takes its own gain', () => {
     render(
       <LoudnessReadout
+        samplePeakDb={null}
         loudness={{ ...loud, dcOffset: 0.02 }}
         normalize={{ ...club, mode: 'peak', peakDb: -1, peakPerChannel: true }}
         onShowHelp={vi.fn()}
@@ -97,6 +107,7 @@ describe('LoudnessReadout estimates that ride the gain', () => {
   it('still lands the DC offset on zero when centring is ticked', () => {
     render(
       <LoudnessReadout
+        samplePeakDb={null}
         loudness={{ ...loud, dcOffset: 0.02 }}
         normalize={{ ...club, removeDcOffset: true }}
         onShowHelp={vi.fn()}
@@ -106,10 +117,19 @@ describe('LoudnessReadout estimates that ride the gain', () => {
   })
 
   it('keeps dynamics unchanged under a constant gain, and drops the claim under the limiter', () => {
-    render(<LoudnessReadout loudness={loud} normalize={linear} onShowHelp={vi.fn()} />)
+    render(
+      <LoudnessReadout
+        samplePeakDb={null}
+        loudness={loud}
+        normalize={linear}
+        onShowHelp={vi.fn()}
+      />,
+    )
     expect(screen.getByTestId('loudness-estimate-crest').textContent).toBe('=')
     cleanup()
-    render(<LoudnessReadout loudness={loud} normalize={club} onShowHelp={vi.fn()} />)
+    render(
+      <LoudnessReadout samplePeakDb={null} loudness={loud} normalize={club} onShowHelp={vi.fn()} />,
+    )
     expect(screen.queryByTestId('loudness-estimate-crest')).not.toBeInTheDocument()
   })
 
@@ -117,9 +137,33 @@ describe('LoudnessReadout estimates that ride the gain', () => {
   // range shrinks, and a balance that differs between loud and quiet passages is weighted
   // differently, so "=" there was a claim the converted file could contradict.
   it('drops the range and balance claims under the limiter', () => {
-    render(<LoudnessReadout loudness={loud} normalize={club} onShowHelp={vi.fn()} />)
+    render(
+      <LoudnessReadout samplePeakDb={null} loudness={loud} normalize={club} onShowHelp={vi.fn()} />,
+    )
     expect(screen.queryByTestId('loudness-estimate-range')).not.toBeInTheDocument()
     expect(screen.queryByTestId('loudness-estimate-balance')).not.toBeInTheDocument()
+  })
+})
+
+// The Normalize section announces the same conversion from the loudest sample, so this table
+// has to as well or the editor shows two results for one file.
+describe('LoudnessReadout peak estimates', () => {
+  const peak: NormalizeConfig = { ...club, mode: 'peak' }
+
+  it('sizes the gain from the sample peak and lets the true peak land past the target', () => {
+    render(
+      <LoudnessReadout samplePeakDb={-4} loudness={loud} normalize={peak} onShowHelp={vi.fn()} />,
+    )
+    expect(screen.getByTestId('loudness-estimate-lufs')).toHaveTextContent('→ -13.3')
+    expect(screen.getByTestId('loudness-estimate-peak')).toHaveTextContent('→ -0.3')
+    expect(screen.getByTestId('loudness-estimate-noise')).toHaveTextContent('→ -57.0')
+  })
+
+  it('estimates nothing until the sample peak is known', () => {
+    render(
+      <LoudnessReadout samplePeakDb={null} loudness={loud} normalize={peak} onShowHelp={vi.fn()} />,
+    )
+    expect(screen.queryByTestId('loudness-estimate-lufs')).not.toBeInTheDocument()
   })
 })
 
@@ -127,6 +171,7 @@ describe('LoudnessReadout silent channel', () => {
   it('says the left channel has no signal in place of the balance row', () => {
     render(
       <LoudnessReadout
+        samplePeakDb={null}
         loudness={{ ...loud, channelBalanceDb: null, silentChannel: 'left' }}
         normalize={off}
         onShowHelp={vi.fn()}
@@ -141,6 +186,7 @@ describe('LoudnessReadout silent channel', () => {
   it('says the right channel has no signal', () => {
     render(
       <LoudnessReadout
+        samplePeakDb={null}
         loudness={{ ...loud, channelBalanceDb: null, silentChannel: 'right' }}
         normalize={off}
         onShowHelp={vi.fn()}
@@ -154,6 +200,7 @@ describe('LoudnessReadout silent channel', () => {
   it('draws no such row when the field is null, so a healthy file claims nothing', () => {
     render(
       <LoudnessReadout
+        samplePeakDb={null}
         loudness={{ ...loud, silentChannel: null }}
         normalize={off}
         onShowHelp={vi.fn()}
@@ -166,6 +213,7 @@ describe('LoudnessReadout silent channel', () => {
   it('treats a result cached before the field existed as having no silent channel', () => {
     render(
       <LoudnessReadout
+        samplePeakDb={null}
         loudness={{ ...loud, channelBalanceDb: null }}
         normalize={off}
         onShowHelp={vi.fn()}
@@ -183,7 +231,9 @@ describe('LoudnessReadout verdict without colour', () => {
   const mixed: LoudnessResult = { ...loud, integratedLufs: -12, truePeakDb: -0.5, lra: 2 }
 
   it('names the grade of every cell in text', () => {
-    render(<LoudnessReadout loudness={mixed} normalize={off} onShowHelp={vi.fn()} />)
+    render(
+      <LoudnessReadout samplePeakDb={null} loudness={mixed} normalize={off} onShowHelp={vi.fn()} />,
+    )
     expect(within(screen.getByTestId('loudness-pill-lufs')).getByText('Good')).toBeInTheDocument()
     expect(within(screen.getByTestId('loudness-pill-peak')).getByText('So-so')).toBeInTheDocument()
     expect(
@@ -192,7 +242,9 @@ describe('LoudnessReadout verdict without colour', () => {
   })
 
   it('draws each grade in a different shape', () => {
-    render(<LoudnessReadout loudness={mixed} normalize={off} onShowHelp={vi.fn()} />)
+    render(
+      <LoudnessReadout samplePeakDb={null} loudness={mixed} normalize={off} onShowHelp={vi.fn()} />,
+    )
     const shapes = ['lufs', 'peak', 'range'].map((id) =>
       screen.getByTestId(`loudness-grade-mark-${id}`).getAttribute('data-shape'),
     )
@@ -201,14 +253,18 @@ describe('LoudnessReadout verdict without colour', () => {
   })
 
   it('grades each figure on its own pill, so a warning peak is not lost among good ones', () => {
-    render(<LoudnessReadout loudness={mixed} normalize={off} onShowHelp={vi.fn()} />)
+    render(
+      <LoudnessReadout samplePeakDb={null} loudness={mixed} normalize={off} onShowHelp={vi.fn()} />,
+    )
     expect(screen.getByTestId('loudness-pill-lufs')).toHaveAttribute('data-grade', 'good')
     expect(screen.getByTestId('loudness-pill-peak')).toHaveAttribute('data-grade', 'warn')
     expect(screen.getByTestId('loudness-pill-range')).toHaveAttribute('data-grade', 'bad')
   })
 
   it('tells a bad verdict by its square mark and its name in text', () => {
-    render(<LoudnessReadout loudness={mixed} normalize={off} onShowHelp={vi.fn()} />)
+    render(
+      <LoudnessReadout samplePeakDb={null} loudness={mixed} normalize={off} onShowHelp={vi.fn()} />,
+    )
     expect(screen.getByTestId('loudness-grade-mark-range')).toHaveAttribute('data-shape', 'square')
     expect(
       within(screen.getByTestId('loudness-pill-range')).getByText('Out of range'),
@@ -221,7 +277,9 @@ describe('LoudnessReadout verdict without colour', () => {
 // row). The integrated figure is named for what it is.
 describe('LoudnessReadout integrated row', () => {
   it('labels the integrated figure as integrated, not with the subhead word', () => {
-    render(<LoudnessReadout loudness={loud} normalize={off} onShowHelp={vi.fn()} />)
+    render(
+      <LoudnessReadout samplePeakDb={null} loudness={loud} normalize={off} onShowHelp={vi.fn()} />,
+    )
     expect(
       within(screen.getByTestId('loudness-pill-lufs')).getByText('Integrated'),
     ).toBeInTheDocument()
@@ -230,7 +288,9 @@ describe('LoudnessReadout integrated row', () => {
 
 describe('LoudnessReadout flat rows', () => {
   it('separates the figures with hairlines instead of boxing each one on a filled backing', () => {
-    render(<LoudnessReadout loudness={loud} normalize={off} onShowHelp={vi.fn()} />)
+    render(
+      <LoudnessReadout samplePeakDb={null} loudness={loud} normalize={off} onShowHelp={vi.fn()} />,
+    )
     const rows = screen.getByTestId('loudness-rows')
     expect(rows.className).not.toContain('bg-[var(--color-line)]')
     expect(rows.className).not.toContain('rounded')
@@ -241,7 +301,9 @@ describe('LoudnessReadout flat rows', () => {
   })
 
   it('draws hairlines only between rows: the last row bottom rule is clipped away', () => {
-    render(<LoudnessReadout loudness={loud} normalize={off} onShowHelp={vi.fn()} />)
+    render(
+      <LoudnessReadout samplePeakDb={null} loudness={loud} normalize={off} onShowHelp={vi.fn()} />,
+    )
     const rows = screen.getByTestId('loudness-rows')
     expect(rows.className).toContain('-mb-px')
     expect(rows.parentElement?.className).toContain('overflow-hidden')

@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { losesTraktorCues } from '../../../shared/outputFormats'
 import type { LoudnessResult, NormalizeConfig, OutputFormat } from '../../../shared/types'
 import { useDiskCacheSeed } from '../hooks/useDiskCacheSeed'
+import { useSamplePeak } from '../hooks/useSamplePeak'
 import { useTrackLoudness } from '../hooks/useTrackLoudness'
 import { isNormalizeStale } from '../lib/dirty'
 import { formatUpTo } from '../lib/numberFormat'
@@ -47,9 +48,11 @@ interface Props {
 function Outcome({
   value,
   loudness,
+  samplePeakDb,
 }: {
   value: NormalizeConfig
   loudness: LoudnessResult | null | undefined
+  samplePeakDb: number | null
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const widest = {
@@ -59,7 +62,7 @@ function Outcome({
   }
   const forecast = ((): { plan: 'none' | 'gain' | 'limited'; text: string } | null => {
     if (value.mode === 'none') return { plan: 'none', text: tr('normalize.outcome.none') }
-    const predicted = loudness ? predictNormalized(value, loudness) : null
+    const predicted = loudness ? predictNormalized(value, { ...loudness, samplePeakDb }) : null
     if (!loudness || !predicted) return null
     // Each channel gets the gain its own peak needs, so no single figure moves the track.
     if (value.mode === 'peak' && value.peakPerChannel)
@@ -172,6 +175,7 @@ export function NormalizeSection({
     item.inputPath,
     !isMulti && (open || value.mode !== 'none'),
   )
+  const samplePeakDb = useSamplePeak(item.inputPath, loudness, !isMulti && open)
   // Shared by the preview and the pair so swapping one for the other keeps the wave's height.
   const waveSplit = useState(false)
   // Its row stays when it does not apply, so an option never changes the section's height.
@@ -239,7 +243,7 @@ export function NormalizeSection({
           // or the measurement: getting shorter would clamp the scroll and move the wave.
           <div className="mt-4">
             <NormalizeFinding
-              loudness={loudness}
+              samplePeakDb={samplePeakDb}
               value={value}
               onApply={() => change({ ...value, mode: 'peak', peakDb: SUGGESTED_PEAK_DB })}
             />
@@ -261,7 +265,7 @@ export function NormalizeSection({
                 splitState={waveSplit}
               />
             )}
-            {showHints && <Outcome value={value} loudness={loudness} />}
+            {showHints && <Outcome value={value} loudness={loudness} samplePeakDb={samplePeakDb} />}
             <div className="mt-3">
               <NormalizePicker value={value} onChange={change} />
             </div>

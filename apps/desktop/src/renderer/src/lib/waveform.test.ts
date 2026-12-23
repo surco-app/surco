@@ -10,9 +10,9 @@ const cfg = (over: Partial<NormalizeConfig>): NormalizeConfig => ({
   ...over,
 })
 
-const loud = (integratedLufs: number | null, truePeakDb: number | null = -6) => ({
+const loud = (integratedLufs: number | null, samplePeakDb: number | null = -6) => ({
   integratedLufs,
-  truePeakDb,
+  samplePeakDb,
 })
 
 // The pre-conversion preview: what the envelope would look like after normalizing,
@@ -61,15 +61,14 @@ describe('previewPeaks', () => {
     expect(previewPeaks([0, 0], cfg({ mode: 'peak' }), silent)).toBeNull()
   })
 
-  // The section quotes every figure from one measured peak, truePeakDb. The wave is a
-  // low-rate decode whose maximum falls short of it, so a gain sized from the wave would
-  // disagree with the numbers beside it.
-  it('sizes the peak gain from the measured peak, never from the wave', () => {
+  // The wave drawn averages the channels, so a peak in one of them stands lower in it than in
+  // the file: a gain sized from the envelope would overshoot the one the conversion applies.
+  it('sizes the peak gain from the sample peak, never from the envelope', () => {
     const out = previewPeaks([0.4], cfg({ mode: 'peak', peakDb: -1 }), loud(-18.8, -5.5))
     expect(out?.gainDb).toBeCloseTo(4.5)
   })
 
-  it('needs the measured peak for the peak mode', () => {
+  it('needs the sample peak for the peak mode', () => {
     expect(previewPeaks([0.4], cfg({ mode: 'peak' }), null)).toBeNull()
     expect(previewPeaks([0.4], cfg({ mode: 'peak' }), loud(-12, null))).toBeNull()
   })
@@ -101,9 +100,9 @@ describe('clippedCount', () => {
   })
 
   // A track mastered right up to the ceiling is the normal case, not a fault: that is
-  // what a limiter set to -1 dBTP produces. The envelope it is measured against comes
-  // from a 4 kHz mono decode, whose resampling ripples the reconstructed peaks by up
-  // to ~0.24 dB — so a compliant master lands a handful of buckets a hair over the
+  // what a limiter set to -1 dBTP produces. The deep zoom draws
+  // its window from a 4 kHz mono decode, whose resampling ripples the reconstructed peaks by
+  // up to ~0.24 dB, so a compliant master lands a handful of buckets a hair over the
   // line and the legend cried "Peaks over -1.0 dB" at a file that peaks at -1.0 dB.
   // Only an excess past that decode slop is a real over.
   it('ignores buckets riding the ceiling within the decode tolerance', () => {

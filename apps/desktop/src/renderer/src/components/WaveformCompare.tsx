@@ -9,6 +9,7 @@ import type {
   WaveformScan,
 } from '../../../shared/types'
 import { useAnimatedNumber } from '../hooks/useAnimatedNumber'
+import { useSamplePeak } from '../hooks/useSamplePeak'
 import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import { useThemeRgb } from '../hooks/useThemeRgb'
 import { useTrackLoudness } from '../hooks/useTrackLoudness'
@@ -897,10 +898,11 @@ export function WaveformSolo({
   // linearly, the peak lands well below the ceiling (Broadcast −23 on a hot master peaks at
   // −12.4 dBTP, not at −1.0).
   const before = measuredLevel(source.loudness)
+  const samplePeakDb = useSamplePeak(inputPath, source.loudness, enabled)
   const after =
     normalize.mode === 'none' || !source.loudness
       ? before
-      : predictNormalized(normalize, source.loudness)
+      : predictNormalized(normalize, { ...source.loudness, samplePeakDb })
   // The clip marks' switch (the ClippedFlag legend). Per-mount state: a track flip
   // remounts the editor, and marks defaulting back on is the safe reading.
   const [marks, setMarks] = useState(true)
@@ -912,8 +914,11 @@ export function WaveformSolo({
   const ownSplit = useState(false)
   const [split, setSplit] = splitState ?? ownSplit
   const preview = useMemo(
-    () => (source.wave ? previewPeaks(source.wave.peaks, normalize, source.loudness) : null),
-    [source.wave, normalize, source.loudness],
+    () =>
+      source.wave && source.loudness
+        ? previewPeaks(source.wave.peaks, normalize, { ...source.loudness, samplePeakDb })
+        : null,
+    [source.wave, normalize, source.loudness, samplePeakDb],
   )
   // Memoized because it walks all 8192 buckets, and this renders on every keystroke in the
   // normalize controls.

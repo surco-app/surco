@@ -1891,8 +1891,8 @@
       "peak": "Iguala a amostra mais alta de cada faixa; o volume percebido ainda vai variar."
     },
     "finding": {
-      "room": "Os picos chegam a {{peak}} dB. Pode subir {{gain}} dB sem limitador.",
-      "full": "Os picos chegam a {{peak}} dB. Não há margem para subir sem limitador.",
+      "room": "Há margem para subir {{gain}} dB sem limitador.",
+      "full": "Não há margem para subir sem limitador.",
       "apply": "Subir {{gain}} dB",
       "applied": "Aplicado"
     },

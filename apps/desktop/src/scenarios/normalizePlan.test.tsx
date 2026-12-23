@@ -18,6 +18,13 @@ const STREAMING: NormalizeConfig = {
   peakDb: -1,
 }
 
+// Full-band noise reaches well past its loudest sample between samples, and its two channels
+// differ, so neither the true peak nor the mono mix gives away the gain it will get.
+const HISS =
+  'anoisesrc=color=white:amplitude=0.35:sample_rate=44100:seed=1:duration=8[l];' +
+  'anoisesrc=color=white:amplitude=0.2:sample_rate=44100:seed=2:duration=8[r];' +
+  '[l][r]amerge=inputs=2'
+
 interface Plan {
   kind: string | null
   gain: number
@@ -79,6 +86,7 @@ describe('Read what normalizing will do to a track, then find it done in the fil
     makeTrack(join(folder, 'Ambient.flac'), { title: 'Ambient', artist: 'A' })
     makeTrack(join(folder, 'Banger.flac'), { title: 'Banger', artist: 'B', signal: 'kick' })
     makeTrack(join(folder, 'Quiet.flac'), { title: 'Quiet', artist: 'C' })
+    makeTrack(join(folder, 'Hiss.flac'), { title: 'Hiss', artist: 'D', lavfi: HISS })
     surco = await openApp({ settings: { normalize: STREAMING }, destination: 'beside' })
     await surco.drop(folder)
   }, 90_000)
@@ -109,23 +117,35 @@ describe('Read what normalizing will do to a track, then find it done in the fil
     expect(measured.integrated).toBeGreaterThanOrEqual(plan.lufs - 0.5)
   }, 120_000)
 
-  it('raises a track by the gain it suggests when the suggestion is taken', async () => {
-    await openTrack(surco, 'Quiet')
-    const action = await screen.findByTestId('normalize-suggest', undefined, { timeout: 30_000 })
-    const offered = figure(
-      screen.getByRole('button', { name: /^Raise/ }).textContent ?? '',
-      /(\d+\.\d) dB/,
-    )
-    const before = loudness(join(folder, 'Quiet.flac'))
-    fireEvent.click(action)
-    await waitFor(() => expect(readPlan().gain).toBe(offered))
-    const plan = readPlan()
-    expect(plan.kind).toBe('gain')
-    expect(plan.peak).toBe(-1)
-    const out = join(folder, 'Quiet.aiff')
-    await convert(surco, out)
-    const after = loudness(out)
-    expect(Math.abs(after.integrated - before.integrated - offered)).toBeLessThanOrEqual(0.5)
-    expect(Math.abs(after.truePeak - plan.peak)).toBeLessThanOrEqual(0.5)
-  }, 120_000)
+  // The gain comes from the loudest sample while the figures quote the true peak: a track at
+  // -4.5 dBTP was promised +3.5 dB and came out +4.3.
+  it.each(['Quiet', 'Hiss'])(
+    'raises %s by the gain it suggests when the suggestion is taken',
+    async (title) => {
+      await openTrack(surco, title)
+      await waitFor(
+        () => expect(screen.getByTestId('normalize-suggest').textContent).toMatch(/^Raise/),
+        { timeout: 30_000 },
+      )
+      const offered = figure(
+        screen.getByTestId('normalize-suggest').textContent ?? '',
+        /(\d+\.\d) dB/,
+      )
+      const before = loudness(join(folder, `${title}.flac`))
+      // Sized from the true peak instead, the offer would fall short by this much.
+    const betweenSamples = before.truePeak - (CEILING - offered)
+    if (title === 'Hiss') expect(betweenSamples).toBeGreaterThan(0.5)
+      fireEvent.click(screen.getByTestId('normalize-suggest'))
+      await waitFor(() => expect(readPlan().gain).toBe(offered))
+      const plan = readPlan()
+      expect(plan.kind).toBe('gain')
+      const out = join(folder, `${title}.aiff`)
+      await convert(surco, out)
+      const after = loudness(out)
+      expect(Math.abs(after.integrated - before.integrated - offered)).toBeLessThanOrEqual(0.2)
+      expect(Math.abs(after.integrated - plan.lufs)).toBeLessThanOrEqual(0.2)
+      expect(Math.abs(after.truePeak - plan.peak)).toBeLessThanOrEqual(0.2)
+    },
+    120_000,
+  )
 })
