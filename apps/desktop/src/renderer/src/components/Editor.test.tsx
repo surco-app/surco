@@ -2682,6 +2682,45 @@ describe('Editor multi-select', () => {
     expect(screen.queryByTestId('convert-serato-stars-note')).toBeNull()
   })
 
+  // A library track copied to MP3 leaves the library alone: main makes no program follow the
+  // copy, so Serato keeps its entry, and its stars, on the original. Replace moves it.
+  describe('a Serato library track converted to MP3', () => {
+    const held = (id: string) =>
+      item({
+        id,
+        inputPath: `/s/${id}.wav`,
+        fileName: id,
+        programs: ['serato'],
+        meta: { title: 'T', artist: 'A' },
+      })
+    const pickMp3 = () => {
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+      fireEvent.click(screen.getByTestId('process-format-mp3'))
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+    }
+
+    it('stays quiet for one track copied next to the original, and warns once Replace is picked', async () => {
+      seratoHolds('/s/a.wav')
+      renderEditor(held('a'), 'wav', { syncSerato: true })
+      pickMp3()
+      await new Promise((r) => setTimeout(r, 50))
+      expect(screen.queryByTestId('convert-serato-stars-note')).toBeNull()
+      fireEvent.click(screen.getByTestId('process-destination-library'))
+      expect(await screen.findByTestId('convert-serato-stars-note')).toBeInTheDocument()
+    })
+
+    it('stays quiet for a selection copied next to the originals, and warns once Replace is picked', async () => {
+      seratoHolds('/s/a.wav')
+      const a = held('a')
+      renderEditor(a, 'wav', { syncSerato: true, selectedTracks: [a, held('b')] })
+      pickMp3()
+      await new Promise((r) => setTimeout(r, 50))
+      expect(screen.queryByTestId('convert-serato-stars-note')).toBeNull()
+      fireEvent.click(screen.getByTestId('process-destination-library'))
+      expect(await screen.findByTestId('convert-serato-stars-note')).toBeInTheDocument()
+    })
+  })
+
   // A loose file Serato lists, converted into the output folder: Sync Serato moves Serato onto
   // the new file all the same, so the stars go even though the row was never marked as held.
   it('warns that Serato loses the stars when a loose file it lists is converted to the output folder', async () => {
@@ -8695,6 +8734,8 @@ describe('Editor Apple Music library section', () => {
       waves = {},
       outputDir,
       replacesPath,
+      heldHere,
+      rememberedPick,
     }: {
       // 'streaming' holds the track with no file, as a streaming entry does.
       rekordbox?: Copy | 'other' | 'streaming'
@@ -8740,6 +8781,9 @@ describe('Editor Apple Music library section', () => {
       >
       outputDir?: string
       replacesPath?: string
+      // Main read that a library uses the open file, so it wears the library button.
+      heldHere?: TrackItem['held']
+      rememberedPick?: React.ComponentProps<typeof Editor>['rememberedPick']
     }): Record<string, unknown> {
       setApi(music ? 'darwin' : 'win32')
       const api = window.api as unknown as Record<string, unknown>
@@ -8850,10 +8894,12 @@ describe('Editor Apple Music library section', () => {
           duration: hereDuration,
           copyFilled,
           replacesPath,
+          held: heldHere,
           meta: { title: 'Strobe', artist: 'deadmau5' },
         },
         'wav',
         {
+          rememberedPick,
           libraryIndex: index === undefined ? (music ? ownedWithId : owned) : index,
           libraryLoading,
           showLoudness: true,
@@ -9700,6 +9746,65 @@ describe('Editor Apple Music library section', () => {
       fireEvent.click(screen.getByTestId('process-btn'))
       expect(rendered.onUpdateLibraryCopy).not.toHaveBeenCalled()
       expect(rendered.onProcess).toHaveBeenCalled()
+    })
+
+    // A library file converted to another format while the body acts on another program's
+    // copy: Next to the original or Replace in library on the menu said where a file would go
+    // that the press never writes, since it updates or replaces that copy instead.
+    describe('on a library track in another format', () => {
+      const libraryRow = (over: Parameters<typeof renderWithPrograms>[0] = {}) =>
+        renderWithPrograms({
+          rekordbox: sameRekordboxCopy,
+          hereDuration: 95,
+          identicalPair: true,
+          heldHere: 'listed',
+          rememberedPick: { format: 'mp3' },
+          ...over,
+        })
+
+      it('shows no destination while the body acts on the copy, and Next to the original once Convert is picked', async () => {
+        libraryRow()
+        await readyBody()
+        expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Update$/)
+        fireEvent.click(screen.getByTestId('process-format-toggle'))
+        expect(screen.queryByTestId('process-destination-beside')).toBeNull()
+        expect(screen.queryByTestId('process-destination-library')).toBeNull()
+        fireEvent.click(screen.getByTestId('library-copy-convert'))
+        fireEvent.click(screen.getByTestId('process-format-toggle'))
+        expect(screen.getByTestId('process-destination-beside')).toHaveAttribute(
+          'aria-checked',
+          'true',
+        )
+        expect(screen.getByTestId('process-destination-library')).toBeInTheDocument()
+      })
+
+      // Only the library button loses them: a loose file's menu kept its destinations beside
+      // the copy's rows before the copy out of the library existed, and nothing asked to change it.
+      it('keeps the destinations of a loose file whose body acts on the copy', async () => {
+        libraryRow({ heldHere: undefined })
+        await readyBody()
+        fireEvent.click(screen.getByTestId('process-format-toggle'))
+        expect(screen.getByTestId('process-destination-folder')).toBeInTheDocument()
+      })
+
+      // ⌘⏎ runs the copy's action when the body acts on it, so the body must say that action
+      // and not the Replace in library remembered for the track.
+      it('says on the body the copy action ⌘⏎ runs, over a remembered Replace in library', async () => {
+        libraryRow({ rememberedPick: { format: 'mp3', destination: 'library' } })
+        await readyBody()
+        expect(rendered.onLibraryRunChange.mock.calls.at(-1)?.[0]).toBeTypeOf('function')
+        expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Update$/)
+      })
+
+      // The copy's Replace stays what it was before the copy out of the library existed: the
+      // converted file takes the copy's place and the library's, never a copy beside the AIFF
+      // that leaves the copy where it was.
+      it('replaces the copy as a library conversion, not as a copy next to the original', async () => {
+        libraryRow({ libraryCopyAction: 'replace' })
+        await readyBody()
+        fireEvent.click(screen.getByTestId('process-btn'))
+        expect(rendered.onProcess).toHaveBeenCalledWith('mp3', undefined, 'library')
+      })
     })
 
     // Replace puts a new file in place of the Serato copy, and Serato keeps its stars only on
@@ -11148,6 +11253,240 @@ describe('Editor two buttons', () => {
     expect(screen.queryByTestId('process-destination-folder')).toBeNull()
     expect(screen.getByTestId('export-collection')).toBeInTheDocument()
     expect(screen.getByTestId('show-file')).toBeInTheDocument()
+  })
+
+  // The DJ picked MP3 on an AIFF rekordbox uses to send it on, and Convert retired the AIFF
+  // (23/12). Another format offers a destination again: a copy next to the original unless the
+  // DJ picks Replace in library, whose note names the file it removes.
+  describe('converted to another format', () => {
+    const rb = () =>
+      edited({ id: 'a', inputPath: '/m/a.aiff', fileName: 'a.aiff', programs: ['rekordbox'] })
+    const pickMp3 = () => {
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+      fireEvent.click(screen.getByTestId('process-format-mp3'))
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+    }
+
+    it('offers the copy next to the original, checked, the output folder and Replace in library', () => {
+      renderEditor(rb(), 'aiff', { addToAppleMusic: true, outputDir: '/out' })
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+      expect(screen.queryByTestId('process-destination-beside')).toBeNull()
+      fireEvent.click(screen.getByTestId('process-format-mp3'))
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+      expect(screen.getByTestId('process-destination-beside')).toHaveAttribute(
+        'aria-checked',
+        'true',
+      )
+      expect(screen.getByTestId('process-destination-folder')).toHaveAttribute(
+        'aria-checked',
+        'false',
+      )
+      expect(screen.getByTestId('process-destination-library-note')).toHaveTextContent(
+        /^Removes the AIFF$/,
+      )
+      expect(screen.queryByTestId('process-destination-appleMusic')).toBeNull()
+      expect(screen.queryByTestId('process-destination-overwrite')).toBeNull()
+      expect(screen.getByTestId('export-collection')).toBeInTheDocument()
+      expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Convert$/)
+    })
+
+    // The note names the file by its extension: an .m4a is an M4A whether it holds ALAC or AAC.
+    it('names an m4a the M4A it removes', () => {
+      renderEditor(
+        edited({ id: 'a', inputPath: '/m/a.m4a', fileName: 'a.m4a', programs: ['rekordbox'] }),
+        'aiff',
+      )
+      pickMp3()
+      expect(screen.getByTestId('process-destination-library-note')).toHaveTextContent(
+        /^Removes the M4A$/,
+      )
+    })
+
+    // What the editor reports is what App converts with, so Settings' own destination (Apple
+    // Music here, the output folder there) must not reach the copy unless the DJ picks it.
+    it('reports Next to the original as the destination, whatever Settings say', () => {
+      for (const settings of [
+        { addToAppleMusic: true },
+        { addToAppleMusic: false, outputDir: '/out' },
+        { overwriteOriginal: true },
+      ]) {
+        const { onDestinationChange } = renderEditor(rb(), 'aiff', settings)
+        expect(onDestinationChange).toHaveBeenLastCalledWith('beside')
+        cleanup()
+      }
+    })
+
+    it('says Replace once Replace in library is picked, and reports the pick', () => {
+      const { onDestinationChange } = renderEditor(rb(), 'aiff')
+      pickMp3()
+      fireEvent.click(screen.getByTestId('process-destination-library'))
+      expect(onDestinationChange).toHaveBeenLastCalledWith('library', true)
+      expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Replace$/)
+    })
+
+    it('hides the destination again back in the track format', () => {
+      renderEditor(rb(), 'aiff')
+      pickMp3()
+      fireEvent.click(screen.getByTestId('process-format-aiff'))
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+      expect(screen.queryByTestId('process-destination-beside')).toBeNull()
+      expect(screen.queryByTestId('process-destination-library')).toBeNull()
+      expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Update$/)
+    })
+
+    // The pick is the track's, like its format: opened again, it starts from the copy.
+    it('starts again from Next to the original when the track is loaded again', () => {
+      const { onDestinationChange, remount } = renderEditor(rb(), 'aiff')
+      pickMp3()
+      fireEvent.click(screen.getByTestId('process-destination-library'))
+      remount()
+      expect(onDestinationChange).toHaveBeenLastCalledWith('beside')
+      pickMp3()
+      expect(screen.getByTestId('process-destination-beside')).toHaveAttribute(
+        'aria-checked',
+        'true',
+      )
+    })
+
+    // A pick remembered from before (Edit the original while the row was loose) is no choice
+    // the library button offers: the track starts from the copy instead.
+    it('starts from Next to the original over a remembered pick the library button lacks', () => {
+      const { onDestinationChange } = renderEditor(rb(), 'aiff', {
+        rememberedPick: { destination: 'overwrite' },
+      })
+      expect(onDestinationChange).toHaveBeenLastCalledWith('beside')
+      cleanup()
+      const loose = renderEditor(
+        edited({ id: 'a', inputPath: '/m/a.aiff', fileName: 'a.aiff' }),
+        'aiff',
+        { addToAppleMusic: false, outputDir: '/out', rememberedPick: { destination: 'library' } },
+      )
+      expect(loose.onDestinationChange).toHaveBeenLastCalledWith('folder')
+    })
+
+    // The format picked by hand stays when main answers, but the destination it had was the
+    // loose button's: the library button starts from its own copy.
+    it('moves to Next to the original when main answers after a format was picked', () => {
+      const { onDestinationChange, rerenderItem } = renderEditor(
+        edited({ id: 'a', inputPath: '/m/a.aiff', fileName: 'a.aiff' }),
+        'aiff',
+        { addToAppleMusic: false, outputDir: '/out' },
+      )
+      fireEvent.click(screen.getByTestId('process-format-toggle'))
+      fireEvent.click(screen.getByTestId('process-format-mp3'))
+      rerenderItem(edited({ id: 'a', inputPath: '/m/a.aiff', fileName: 'a.aiff', held: 'listed' }))
+      expect(onDestinationChange).toHaveBeenLastCalledWith('beside')
+      expect(screen.getByTestId('process-format-current')).toHaveTextContent('MP3')
+    })
+
+    // Main answered after the editor opened: the copy is the default from then on, not the
+    // Settings destination the loose button was seeded with.
+    it('moves to Next to the original when main answers that a library uses the file', () => {
+      const { onDestinationChange, rerenderItem } = renderEditor(
+        edited({ id: 'a', inputPath: '/m/a.aiff', fileName: 'a.aiff' }),
+        'aiff',
+        { addToAppleMusic: false, outputDir: '/out' },
+      )
+      expect(onDestinationChange).toHaveBeenLastCalledWith('folder')
+      rerenderItem(edited({ id: 'a', inputPath: '/m/a.aiff', fileName: 'a.aiff', held: 'listed' }))
+      expect(onDestinationChange).toHaveBeenLastCalledWith('beside')
+    })
+  })
+
+  // Single y multi homogéneos: a selection of library tracks converted to another format gets
+  // the one track's rows and default, so a batch Convert no longer retires every AIFF it holds.
+  describe('a selection of library tracks', () => {
+    const rb = (id: string, ext = 'aiff') =>
+      item({
+        id,
+        inputPath: `/m/${id}.${ext}`,
+        fileName: `${id}.${ext}`,
+        programs: ['rekordbox'],
+        meta: { title: 'T', artist: 'A' },
+      })
+    const openMenu = () => fireEvent.click(screen.getByTestId('process-format-toggle'))
+    const pickMp3 = () => {
+      openMenu()
+      fireEvent.click(screen.getByTestId('process-format-mp3'))
+      openMenu()
+    }
+
+    it('offers the copy next to the originals, checked, once the format changes', () => {
+      const a = rb('a')
+      renderEditor(a, 'aiff', { selectedTracks: [a, rb('b')], outputDir: '/out' })
+      openMenu()
+      expect(screen.queryByTestId('process-destination-beside')).toBeNull()
+      fireEvent.click(screen.getByTestId('process-format-mp3'))
+      openMenu()
+      expect(screen.getByTestId('process-destination-beside')).toHaveAttribute(
+        'aria-checked',
+        'true',
+      )
+      expect(screen.getByTestId('process-destination-folder')).toHaveAttribute(
+        'aria-checked',
+        'false',
+      )
+      expect(screen.getByTestId('process-destination-library-note')).toHaveTextContent(
+        /^Removes the AIFF$/,
+      )
+      expect(screen.queryByTestId('process-destination-appleMusic')).toBeNull()
+      expect(screen.queryByTestId('process-destination-overwrite')).toBeNull()
+      expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Convert$/)
+    })
+
+    // The note says what Replace removes, and over a WAV and an AIFF that is both.
+    it('says Replace once Replace in library is picked, naming every format it removes', () => {
+      const a = rb('a')
+      const { onDestinationChange } = renderEditor(a, 'aiff', {
+        selectedTracks: [a, rb('b', 'wav')],
+      })
+      pickMp3()
+      expect(screen.getByTestId('process-destination-library-note')).toHaveTextContent(
+        /^Removes the AIFF and WAV files$/,
+      )
+      fireEvent.click(screen.getByTestId('process-destination-library'))
+      expect(onDestinationChange).toHaveBeenLastCalledWith('library', true)
+      expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Replace$/)
+    })
+
+    // A loose pick carried from another track is no row of this menu: the run makes the copy
+    // next to the originals, so that is what the menu marks.
+    it('marks Next to the original over a carried pick the library menu lacks', () => {
+      const a = rb('a')
+      renderEditor(a, 'aiff', {
+        selectedTracks: [a, rb('b')],
+        rememberedPick: { destination: 'overwrite' },
+      })
+      pickMp3()
+      expect(screen.getByTestId('process-destination-beside')).toHaveAttribute(
+        'aria-checked',
+        'true',
+      )
+    })
+
+    // Beside a loose track the menu is the loose one, which has no Replace in library: carried
+    // into it, nothing was checked while the loose track went where Settings say.
+    it('marks where Settings send the loose track when Replace in library is carried beside it', () => {
+      const a = rb('a')
+      const loose = item({
+        id: 'b',
+        inputPath: '/m/b.wav',
+        fileName: 'b.wav',
+        meta: { title: 'T', artist: 'A' },
+      })
+      renderEditor(a, 'aiff', {
+        selectedTracks: [a, loose],
+        addToAppleMusic: false,
+        outputDir: '/out',
+        rememberedPick: { destination: 'library' },
+      })
+      openMenu()
+      expect(screen.queryByTestId('process-destination-library')).toBeNull()
+      expect(screen.getByTestId('process-destination-folder')).toHaveAttribute(
+        'aria-checked',
+        'true',
+      )
+    })
   })
 
   // Main read on disk that a library uses the loose file: it is a library track like one a

@@ -195,6 +195,7 @@
     "leftOutMissingSeveral_other": "{{count}} brani restano fuori perché mancano {{fields}}",
     "convertSomeSelected": "Converti {{ready}} di {{total}} selezionati",
     "updateSomeSelected": "Aggiorna {{ready}} di {{total}} selezionati",
+    "replaceSomeSelected": "Sostituisci {{ready}} di {{total}} selezionati",
     "cancelConvert": "Annulla la conversione. I brani in coda vengono saltati, quelli in corso finiscono",
     "cancelImport": "Interrompi la lettura. Quello già letto resta, il resto viene scartato",
     "autoMatch": "Abbina automaticamente tutti i brani",
@@ -714,8 +715,7 @@
     "cuesLined": "Cue allineati",
     "keptInPlace": {
       "listed": "Aggiornato al suo posto perché una libreria usa il file",
-      "unverified": "Aggiornato al suo posto perché non è stato possibile controllare una libreria",
-      "converted": "Convertito nella sua cartella perché una libreria usa il file"
+      "unverified": "Aggiornato al suo posto perché non è stato possibile controllare una libreria"
     },
     "cuesUnsaved": "Cue non salvati",
     "autoMark": {
@@ -838,9 +838,9 @@
     "headCount_one": "{{shown}} brano",
     "headCount_other": "{{shown}} brani",
     "renumber": {
-      "label": "Rinumera",
+      "label": "Salva quest'ordine",
       "inOrder": "La lista è già nell'ordine della playlist",
-      "search": "Svuota la ricerca per rinumerare",
+      "search": "Svuota la ricerca per salvare quest'ordine",
       "unshown": "Alcuni brani della playlist non sono visibili",
       "locked": "Questa lista non si può riordinare"
     },
@@ -1088,6 +1088,9 @@
     "formatToggle": "Formato, {{format}}",
     "menuDestination": "Destinazione",
     "menuOverwriteNote": "Sovrascrive il file",
+    "menuReplaceInLibrary": "Sostituisci nella libreria",
+    "menuReplaceNote": "Elimina il file {{format}}",
+    "menuReplaceNoteSeveral": "Elimina i file {{formats}}",
     "update": "Aggiorna",
     "add": "Aggiungi",
     "upToDate": "Nessuna modifica",
@@ -2802,10 +2805,13 @@
     "apply": "Togli in {{count}}"
   },
   "donateNudge": {
-    "title": "Il tuo Surco finora",
-    "pitch": "Surco è gratuito, senza pubblicità né tracciamento. Se continua a farti risparmiare tempo, una piccola donazione aiuta a mantenerlo così.",
+    "pitch": "Sono Vicent e sviluppo Surco. Se ti fa risparmiare tempo, puoi aiutarmi a farlo crescere.",
+    "amount": "Importo",
+    "other": "Altro",
+    "donate": "Dona",
+    "donateAmount": "Dona {{amount}}",
     "dontShowAgain": "Non mostrare più",
-    "later": "Magari più tardi"
+    "later": "Non ora"
   },
   "feedback": {
     "title": "Invia un commento",
@@ -2836,7 +2842,8 @@
   },
   "whatsNew": {
     "title": "Novità",
-    "ok": "Ho capito"
+    "ok": "Ho capito",
+    "support": "Sostieni Surco"
   },
   "confirm": {
     "fillNone": "Nessun nome corrisponde a uno schema conosciuto, quindi non c'è niente da compilare.",

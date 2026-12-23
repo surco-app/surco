@@ -108,8 +108,8 @@ describe('Cut the silence before a record without moving its Engine DJ cues off 
       },
     })
     await surco.drop(join(root, 'Crate'))
-    surco.patchTrack('Record.flac', { trim: { startSec: TRIM_SEC } })
-    await surco.convertAll()
+    surco.patchTrack('Record.flac', { trim: { startSec: TRIM_SEC }, held: 'listed' })
+    await surco.convertAll('confirm', 'aiff', 'library')
     after = await performance(library)
   }, 90_000)
 

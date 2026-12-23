@@ -471,6 +471,11 @@ export interface Settings {
   // appeared (ISO date, '' = never), which lib/donateNudge gates on.
   donateNudgeDismissed: boolean
   donateNudgeLastShown: string
+  // The last conversion milestone the modal was shown for, so each one asks once.
+  donateNudgeMilestone?: number
+  // When a donation page was last opened from the app (ISO date). Written by the main
+  // process as the link leaves, whichever button it came from.
+  donationOpenedAt?: string
   silenceInPlaceWarning: boolean
   silenceLossyWarning: boolean
   // The app version whose changelog the user last saw ('' = never stamped), which
@@ -952,6 +957,11 @@ export interface ProcessJob extends TrackOrigin {
   // Set by the renderer for a track it knows a DJ program or Music uses: it is updated where
   // it is, in its own format, and never sent anywhere else.
   library?: true
+  // A library track converted to another format next to the original or in the output folder:
+  // a new file written as a loose track's would be, while the source, its program rows and its
+  // Music entry stay exactly as they were. The DJ asked for a copy to take away (an MP3 to send),
+  // not to replace the file the library plays.
+  copyOutOfLibrary?: true
   // The DJ said yes to replacing a lossless library track with an MP3 under the "Never"
   // backup policy, which keeps nothing of the master.
   lossyReplaceConfirmed?: true
@@ -1655,6 +1665,9 @@ export interface ProcessResult {
   // using the file ('listed') or could not read one ('unverified'), so it was updated where
   // it is under its own name instead of going to the destination.
   keptInPlace?: 'listed' | 'unverified'
+  // The job did not say the track was a library one, and main found a DJ program listing it
+  // before a format change: the conversion was a copy, and the row is a library one from now on.
+  libraryHeld?: 'listed'
   originalHeldBy?: DjProgram[]
   // A rename the programs using the file could not follow, so it kept its name: the ones that
   // play it, or none when a library could not be read and might.

@@ -1,5 +1,60 @@
 [
   {
+    "version": "1.55",
+    "date": "December 23, 2026",
+    "title": "Smart lists and a quick review",
+    "items": [
+      {
+        "text": "Surco smart lists. “New smart list” builds a list from rules on your files' tags, such as grouping, genre, BPM, key or rating. It keeps itself up to date and shows up in your DJ program as a normal playlist. On a Mac, the grouping you set in Music reaches your WAV files too, so these lists can find it.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Share the way you mark. In Settings, Cues, “Copy link” or “Export file…” send an Auto mark flow to another DJ. Whoever gets it opens it in Surco and it joins their own flows, replacing none. At getsurco.app/maneras-de-marcar there are flows ready to try.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Quick review. After aligning several tracks, “Review” takes you one by one through those Surco did not dare touch, with the grid it suggests drawn over the waveform. A accepts it and D leaves it as it is. It moves on by itself, and ⌘Z undoes the last one.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "When you press “Align”, the grid slides from where it was to its place. The old one shows for a moment and goes, so at rest there is a single grid on the waveform. It comes back while you keep the pointer on “Align”.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "“Align” now fixes, in the editor, a grid that sat half a beat off, on the offbeat, when the kick is clear. With several tracks it does not do that by itself and leaves the track for the editor. And ⌘Z undoes an “Align” even after you touched something else.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "“Auto mark” remembers what you remove. Take a suggestion off with its ✕ and it is not suggested on that track again. In Traktor, Engine DJ, Serato and VirtualDJ it also finds more drops than before.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "The list shows, beside each title, the value you sort it by, such as BPM, year or rating. A click on that value swaps it for another on every row.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "The filter you set in the List stays on when you go to the Player, in view and with a ✕ to remove it. So you try mixes with just the tracks you were looking at.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Right-click a track to search for it on every source you have enabled, as well as on Google. If the track already has its Discogs release, “Open on Discogs” takes you straight to it.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Surco is better at telling which tracks you already have. It finds your copy when the artist is credited with others, and no longer takes two mixes with the same title and different lengths for one track.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "With your music on a network drive, opening and creating smart lists no longer leaves Surco waiting. And a track Surco already measured is not measured again by itself.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "When you convert a track from your DJ library to another format, you now choose where it goes. “Next to the original” and “Output folder” make a copy and leave your library as it is. “Replace in library” swaps the track for the new file.",
+        "in": "1.55.1"
+      }
+    ]
+  },
+  {
     "version": "1.54",
     "date": "December 19, 2026",
     "title": "Grid and cues in one click",

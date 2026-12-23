@@ -167,7 +167,9 @@ describe('setTagFields — a grouping into a WAV with only INFO', () => {
     expect(chunkIds(file)).toContain('id3 ')
     expect(chunkOf(file, 'LIST')).toEqual(list)
     expect(hash(chunkOf(file, 'data'))).toBe(audio)
-    expect(probeTags(file)).toEqual(probed)
+    // An ffprobe that also reads the ID3 chunk, as the Linux build does, adds the mirror's own
+    // fields to what the list alone gave.
+    expect(probeTags(file)).toMatchObject(probed)
     const after = await readMeta(file)
     expect(after.tags).toEqual({ ...before.tags, grouping: 'Bases', albumArtist: '' })
     expect(after.foreignTags).toEqual(before.foreignTags)

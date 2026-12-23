@@ -55,3 +55,49 @@ describe('DoneMenu width', () => {
     expect(screen.getByRole('menu')).toHaveClass('w-min', 'min-w-64')
   })
 })
+
+// Converted out of the library, the done menu offers what the button offered (23/12): the copy
+// again, or Replace in library, which says the file it removes and the verb it runs.
+describe('DoneMenu for a library track converted to another format', () => {
+  function renderLibrary(destination: 'beside' | 'library', onSelectDestination = vi.fn()) {
+    render(
+      <DoneMenu
+        multi={false}
+        outputFormat="mp3"
+        exportedFormat="mp3"
+        inPlace={destination === 'library'}
+        sameFormat={false}
+        tagsOnly={false}
+        incomplete={false}
+        destination={destination}
+        destinations={['beside', 'folder', 'library']}
+        sourceFormats={['AIFF']}
+        onProcess={vi.fn()}
+        onSelectFormat={vi.fn()}
+        onSelectDestination={onSelectDestination}
+        onExportCollection={vi.fn()}
+      />,
+    )
+    fireEvent.click(screen.getByTestId('done-more'))
+  }
+
+  it('offers the copy, checked, and Replace in library with the file it removes', () => {
+    const onSelectDestination = vi.fn()
+    renderLibrary('beside', onSelectDestination)
+    expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Convert$/)
+    expect(screen.getByTestId('process-destination-beside')).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByTestId('process-destination-folder')).toBeInTheDocument()
+    const replace = screen.getByTestId('process-destination-library')
+    expect(replace).toHaveTextContent('Replace in library')
+    const note = screen.getByTestId('process-destination-library-note')
+    expect(note).toHaveTextContent(/^Removes the AIFF$/)
+    expect(note).toHaveClass('text-warn')
+    fireEvent.click(replace)
+    expect(onSelectDestination).toHaveBeenCalledWith('library')
+  })
+
+  it('says Replace once Replace in library is picked', () => {
+    renderLibrary('library')
+    expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Replace$/)
+  })
+})

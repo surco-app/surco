@@ -195,6 +195,7 @@
     "leftOutMissingSeveral_other": "{{count}} morceaux restent de côté, il leur manque {{fields}}",
     "convertSomeSelected": "Convertir {{ready}} sur {{total}} sélectionnés",
     "updateSomeSelected": "Mettre à jour {{ready}} sur {{total}} sélectionnés",
+    "replaceSomeSelected": "Remplacer {{ready}} sur {{total}} sélectionnés",
     "cancelConvert": "Annuler la conversion. Les morceaux en file sont ignorés, ceux en cours se terminent",
     "cancelImport": "Arrêter la lecture. Ce qui est déjà lu reste, le reste est abandonné",
     "autoMatch": "Auto-associer tous les morceaux",
@@ -714,8 +715,7 @@
     "cuesLined": "Cues alignés",
     "keptInPlace": {
       "listed": "Mis à jour sur place car une bibliothèque utilise le fichier",
-      "unverified": "Mis à jour sur place car une bibliothèque n’a pas pu être vérifiée",
-      "converted": "Converti dans son dossier car une bibliothèque utilise le fichier"
+      "unverified": "Mis à jour sur place car une bibliothèque n’a pas pu être vérifiée"
     },
     "cuesUnsaved": "Cues non enregistrés",
     "autoMark": {
@@ -838,9 +838,9 @@
     "headCount_one": "{{shown}} morceau",
     "headCount_other": "{{shown}} morceaux",
     "renumber": {
-      "label": "Renuméroter",
+      "label": "Enregistrer cet ordre",
       "inOrder": "La liste est déjà dans l'ordre de la playlist",
-      "search": "Vide la recherche pour renuméroter",
+      "search": "Vide la recherche pour enregistrer cet ordre",
       "unshown": "Certains morceaux de la playlist ne sont pas affichés",
       "locked": "Cette liste ne peut pas être réordonnée"
     },
@@ -1088,6 +1088,9 @@
     "formatToggle": "Format, {{format}}",
     "menuDestination": "Destination",
     "menuOverwriteNote": "Écrase le fichier",
+    "menuReplaceInLibrary": "Remplacer dans la bibliothèque",
+    "menuReplaceNote": "Supprime le fichier {{format}}",
+    "menuReplaceNoteSeveral": "Supprime les fichiers {{formats}}",
     "update": "Mettre à jour",
     "add": "Ajouter",
     "upToDate": "Aucun changement",
@@ -2802,10 +2805,13 @@
     "apply": "Supprimer sur {{count}}"
   },
   "donateNudge": {
-    "title": "Ton Surco jusqu’ici",
-    "pitch": "Surco est gratuit, sans pubs ni pistage. S’il continue à te faire gagner du temps, un petit don aide à ce que ça reste comme ça.",
+    "pitch": "Je suis Vicent et je développe Surco. S’il te fait gagner du temps, tu peux m’aider à le faire grandir.",
+    "amount": "Montant",
+    "other": "Autre",
+    "donate": "Faire un don",
+    "donateAmount": "Donner {{amount}}",
     "dontShowAgain": "Ne plus afficher",
-    "later": "Peut-être plus tard"
+    "later": "Pas maintenant"
   },
   "feedback": {
     "title": "Envoyer un commentaire",
@@ -2836,7 +2842,8 @@
   },
   "whatsNew": {
     "title": "Nouveautés",
-    "ok": "Compris"
+    "ok": "Compris",
+    "support": "Soutenir Surco"
   },
   "confirm": {
     "fillNone": "Aucun nom de fichier ne correspond à un motif connu, donc il n’y a rien à remplir.",

@@ -1,12 +1,14 @@
-import { Sparkles } from 'lucide-react'
+import { Heart, Sparkles } from 'lucide-react'
 import type React from 'react'
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { DONATE_URL } from '../../../shared/donate'
 import { baseLocale } from '../i18n/locale'
 import { changelogReleases } from '../lib/changelog'
 import { shortcutsInText } from '../lib/shortcuts'
 import { type ChangelogRelease, selectWhatsNew } from '../lib/whatsNew'
 import { ModalShell } from './ModalShell'
+import { SETTINGS_ACTION } from './settings/SettingsPrimitives'
 
 interface Props {
   // The version stamp the user last saw, snapshotted by App BEFORE it stamps the
@@ -34,6 +36,9 @@ export function WhatsNewModal({ lastSeen, onClose }: Props): React.JSX.Element {
       live = false
     }
   }, [locale])
+  // Before the shell's focus trap, which would take the first control: the support link.
+  const closeRef = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => closeRef.current?.focus(), [])
   const releases =
     selectWhatsNew(
       history,
@@ -77,8 +82,19 @@ export function WhatsNewModal({ lastSeen, onClose }: Props): React.JSX.Element {
         ))}
       </div>
 
-      <div className="mt-5 flex justify-end border-t border-[var(--color-line)] pt-4">
+      <div className="mt-5 flex items-center justify-between border-t border-[var(--color-line)] pt-4">
+        <a
+          data-testid="whats-new-support"
+          href={DONATE_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={`${SETTINGS_ACTION} inline-flex items-center gap-2 hover:bg-[var(--color-hover)]`}
+        >
+          <Heart size={14} aria-hidden="true" />
+          {tr('whatsNew.support')}
+        </a>
         <button
+          ref={closeRef}
           type="button"
           data-testid="whats-new-close"
           onClick={onClose}

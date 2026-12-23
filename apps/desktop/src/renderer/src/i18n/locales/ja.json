@@ -195,6 +195,7 @@
     "leftOutMissingSeveral_other": "{{count}}件は{{fields}}がないため対象外",
     "convertSomeSelected": "選択した {{total}} 件のうち {{ready}} 件を変換",
     "updateSomeSelected": "選択した {{total}} 件のうち {{ready}} 件を更新",
+    "replaceSomeSelected": "選択した {{total}} 件のうち {{ready}} 件を置き換え",
     "cancelConvert": "変換を中止。キューに入ったトラックはスキップされ、進行中のものは完了します",
     "cancelImport": "読み取りを停止。既に読み込んだファイルは保持され、残りは削除されます",
     "autoMatch": "すべてのトラックを自動マッチ",
@@ -714,8 +715,7 @@
     "cuesLined": "キューはずれなし",
     "keptInPlace": {
       "listed": "ライブラリが使用中のため、その場で更新しました",
-      "unverified": "ライブラリを確認できなかったため、その場で更新しました",
-      "converted": "ライブラリが使用中のため、元のフォルダで変換しました"
+      "unverified": "ライブラリを確認できなかったため、その場で更新しました"
     },
     "cuesUnsaved": "キューが未保存",
     "autoMark": {
@@ -838,9 +838,9 @@
     "headCount_one": "{{shown}} トラック",
     "headCount_other": "{{shown}} トラック",
     "renumber": {
-      "label": "曲順を振り直す",
+      "label": "この曲順を保存",
       "inOrder": "リストはすでにプレイリストの順序です",
-      "search": "検索を空にすると振り直せます",
+      "search": "検索を空にするとこの曲順を保存できます",
       "unshown": "プレイリストの一部の曲が表示されていません",
       "locked": "このリストは並べ替えできません"
     },
@@ -1088,6 +1088,9 @@
     "formatToggle": "フォーマット、{{format}}",
     "menuDestination": "保存先",
     "menuOverwriteNote": "ファイルを上書きします",
+    "menuReplaceInLibrary": "ライブラリで置き換え",
+    "menuReplaceNote": "{{format}} を削除します",
+    "menuReplaceNoteSeveral": "{{formats}} ファイルを削除します",
     "update": "更新",
     "add": "追加",
     "upToDate": "変更なし",
@@ -2802,10 +2805,13 @@
     "apply": "{{count}} を削除"
   },
   "donateNudge": {
-    "title": "これまでの Surco",
-    "pitch": "Surco は無料で広告やトラッキングがありません。時間を節約できるなら、少額の寄付でサポートできます。",
+    "pitch": "Surco を開発している Vicent です。時間の節約に役立っていたら、開発を応援してください。",
+    "amount": "金額",
+    "other": "その他",
+    "donate": "寄付する",
+    "donateAmount": "{{amount}} を寄付",
     "dontShowAgain": "今後表示しない",
-    "later": "後で"
+    "later": "今はしない"
   },
   "feedback": {
     "title": "フィードバックを送る",
@@ -2836,7 +2842,8 @@
   },
   "whatsNew": {
     "title": "新機能",
-    "ok": "了解"
+    "ok": "了解",
+    "support": "Surco を応援"
   },
   "confirm": {
     "fillNone": "ファイル名が既知のパターンに一致しないため、入力できる項目がありません。",

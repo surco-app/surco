@@ -1293,6 +1293,7 @@ describe('ExportButton library copy', () => {
       ...baseProps,
       incomplete: false,
       library: true,
+      destinations: [],
       revealPath: '/m/a.flac',
       onExportCollection: () => {},
     }
@@ -1312,6 +1313,85 @@ describe('ExportButton library copy', () => {
       expect(screen.queryByTestId('process-destination-beside')).toBeNull()
       expect(screen.getByTestId('export-collection')).toBeInTheDocument()
       expect(screen.getByTestId('show-file')).toBeInTheDocument()
+    })
+
+    // Converted to another format, the library track gets a destination again (23/12): the DJ
+    // wanted an MP3 to send and Convert retired the AIFF. A copy next to the original is the
+    // default; Replace in library says in the warning tone which file it removes.
+    describe('converted to another format', () => {
+      const converting = {
+        ...library,
+        outputFormat: 'mp3' as const,
+        destination: 'beside' as const,
+        destinations: ['beside', 'folder', 'library'] as const,
+        sourceFormats: ['AIFF'],
+      }
+
+      it('offers Next to the original, checked, then the output folder and Replace in library', () => {
+        render(<ExportButton {...converting} />)
+        const toggle = screen.getByTestId('process-format-toggle')
+        expect(toggle).toHaveAccessibleName('Format and destination, MP3')
+        fireEvent.click(toggle)
+        const beside = screen.getByTestId('process-destination-beside')
+        const folder = screen.getByTestId('process-destination-folder')
+        const replace = screen.getByTestId('process-destination-library')
+        expect(beside).toHaveAttribute('aria-checked', 'true')
+        expect(beside).toHaveTextContent(/^Next to the original$/)
+        expect(folder).toHaveAttribute('aria-checked', 'false')
+        expect(replace).toHaveAttribute('aria-checked', 'false')
+        expect(replace).toHaveTextContent('Replace in library')
+        expect(screen.queryByTestId('process-destination-appleMusic')).toBeNull()
+        expect(screen.queryByTestId('process-destination-overwrite')).toBeNull()
+        const note = screen.getByTestId('process-destination-library-note')
+        expect(note).toHaveTextContent(/^Removes the AIFF$/)
+        expect(note).toHaveClass('text-warn')
+        expect(replace).toContainElement(note)
+      })
+
+      // The sketch's order: what to write, where it goes, then what else the track can do.
+      it('lists the formats, then the destination, then the library actions', () => {
+        render(<ExportButton {...converting} />)
+        fireEvent.click(screen.getByTestId('process-format-toggle'))
+        const follows = (a: string, b: string) =>
+          screen.getByTestId(a).compareDocumentPosition(screen.getByTestId(b)) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+        expect(follows('process-format-wav', 'process-destination-beside')).toBeTruthy()
+        expect(follows('process-destination-library', 'export-collection')).toBeTruthy()
+        expect(follows('process-destination-library', 'show-file')).toBeTruthy()
+      })
+
+      it('picks Replace in library from the menu without converting', () => {
+        const onSelectDestination = vi.fn()
+        const onProcess = vi.fn()
+        render(
+          <ExportButton
+            {...converting}
+            onSelectDestination={onSelectDestination}
+            onProcess={onProcess}
+          />,
+        )
+        fireEvent.click(screen.getByTestId('process-format-toggle'))
+        fireEvent.click(screen.getByTestId('process-destination-library'))
+        expect(onSelectDestination).toHaveBeenCalledWith('library')
+        expect(onProcess).not.toHaveBeenCalled()
+      })
+
+      // The palette names the action after the face the footer shows.
+      it('says Convert for the copy and Replace once Replace in library is picked', () => {
+        const onLabelChange = vi.fn()
+        const { rerender } = render(<ExportButton {...converting} onLabelChange={onLabelChange} />)
+        expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Convert$/)
+        rerender(
+          <ExportButton
+            {...converting}
+            inPlace
+            destination="library"
+            onLabelChange={onLabelChange}
+          />,
+        )
+        expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Replace$/)
+        expect(onLabelChange).toHaveBeenLastCalledWith('Replace')
+      })
     })
 
     it('reveals the file and opens the collection export from its menu', () => {

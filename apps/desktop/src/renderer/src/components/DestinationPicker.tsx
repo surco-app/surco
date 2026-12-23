@@ -1,13 +1,13 @@
 import type React from 'react'
 import { useTranslation } from 'react-i18next'
-import type { Destination } from '../lib/destination'
+import type { SettingsDestination } from '../lib/destination'
 
 interface Props {
   // The choices on offer — the caller filters (onboarding drops the destructive
   // 'overwrite'; Settings drops the Apple options off macOS).
-  destinations: readonly Destination[]
-  value: Destination
-  onChange: (d: Destination) => void
+  destinations: readonly SettingsDestination[]
+  value: SettingsDestination
+  onChange: (d: SettingsDestination) => void
   // FLAC can't go to Apple Music, so its options pin to the folder while it's the
   // chosen format. Overwrite rewrites the source in place and stays valid.
   flacOnly: boolean
@@ -21,7 +21,7 @@ interface Props {
   // Kept mounted and collapsed (grid-rows 0fr + inert) rather than unmounted, so the
   // reveal/hide can transition instead of popping; inert keeps the hidden inputs out
   // of the tab order and the accessibility tree while they animate.
-  details?: Partial<Record<Destination, React.ReactNode>>
+  details?: Partial<Record<SettingsDestination, React.ReactNode>>
 }
 
 // The "where do conversions go" radiogroup, shared by Settings and onboarding so the

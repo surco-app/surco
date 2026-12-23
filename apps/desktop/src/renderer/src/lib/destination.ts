@@ -1,5 +1,5 @@
 import { tagsOnly } from '../../../shared/audioProcessing'
-import { type Destination, toDestination } from '../../../shared/destination'
+import { type Destination as SettingsDestination, toDestination } from '../../../shared/destination'
 import {
   editsInPlace,
   formatMatchesInput,
@@ -19,15 +19,31 @@ import type { TrackItem } from '../types'
 import { jobAudio } from './reapply'
 import { fileHoldsTrack } from './upToDate'
 
-export { type Destination, settingsDestination, toDestination } from '../../../shared/destination'
+export { settingsDestination, toDestination } from '../../../shared/destination'
 
-export const DESTINATIONS: Destination[] = ['folder', 'appleMusic', 'beside', 'overwrite']
+// Replace in library is a pick of the library button alone, not a place Settings can store:
+// it converts the track where the library keeps it and retires the old file.
+export type Destination = SettingsDestination | 'library'
+export type { SettingsDestination }
+
+export const DESTINATIONS: SettingsDestination[] = ['folder', 'appleMusic', 'beside', 'overwrite']
+
+// The library button's picks once the format changes: a copy is the default, since the DJ
+// pressing Convert to get an MP3 to send lost the AIFF the library used (23/12). Apple Music
+// would add the same song a second time, and Edit the original is what Replace does.
+export const LIBRARY_DESTINATIONS: readonly Destination[] = ['beside', 'folder', 'library']
+
+// Whether the button offers a pick for this track: a library track its own picks, a loose one
+// any but Replace in library. A pick remembered or made before main answered may be neither.
+export function offersDestination(d: Destination, libraryRow: boolean): boolean {
+  return libraryRow ? LIBRARY_DESTINATIONS.includes(d) : d !== 'library'
+}
 
 // Maps the radio choice onto the stored booleans: Apple Music keeps its own imported
 // copy, so choosing it drops the output-folder one. Beside-original writes its copy next
 // to the source and does not add it to Apple Music. Overwrite rewrites the source
 // itself, so it does not add to Apple Music either.
-export function fromDestination(d: Destination): {
+export function fromDestination(d: SettingsDestination): {
   addToAppleMusic: boolean
   keepOutputCopy: boolean
   overwriteOriginal: boolean
@@ -73,6 +89,29 @@ export function neverToMusic(
   return tracks.length > 0 && tracks.every((t) => isLibraryRow(t) && !t.fromAppleMusic)
 }
 
+// The facets a pick stands for in a loose job. Replace in library names no place for a loose
+// file, so a loose job under it reads Settings, as with no pick at all.
+export function looseFacets(
+  d: Destination | undefined,
+): ReturnType<typeof fromDestination> | undefined {
+  return d && d !== 'library' ? fromDestination(d) : undefined
+}
+
+// Where a library track converted to another format is copied, or undefined when the job is
+// no copy: Replace in library picked, the format kept, or a loose track. Main writes the copy
+// as a loose track with that destination and leaves the library alone (copyOutOfLibrary on
+// the job). A job with no destination stays the library one: the editor always sends one for
+// a library track, and a batch sends the one runDestination gives it.
+export function copyOutOfLibrary(
+  track: Pick<TrackItem, 'inputPath' | 'programs' | 'fromAppleMusic' | 'held'>,
+  format: OutputFormat,
+  destination: Destination | undefined,
+): 'beside' | 'folder' | undefined {
+  if (!isLibraryRow(track) || formatMatchesInput(format, track.inputPath)) return undefined
+  if (destination === undefined || destination === 'library') return undefined
+  return destination === 'folder' ? 'folder' : 'beside'
+}
+
 type WriteFacets = Pick<
   ReturnType<typeof fromDestination>,
   'addToAppleMusic' | 'overwriteOriginal' | 'convertBesideOriginal'
@@ -87,22 +126,27 @@ const musicTakes = (addToAppleMusic: boolean, macOS: boolean, format: OutputForm
 // the old file retired, as Edit the original does. Only a format change of a track Music holds
 // by id still goes through Music, with the Settings facets, since the job sends none of its
 // own. A loose job goes where it is sent; in its own format to the output folder it is a copy
-// there, unless the file already lives in that folder.
+// there, unless the file already lives in that folder. A library track copied out of the
+// library (copyOutOfLibrary) is written as that loose job.
 export function plannedWrite({
   track,
   format,
-  picked,
+  picked: loosePicked,
   settings,
   macOS,
+  destination,
 }: {
   track: Pick<TrackItem, 'inputPath' | 'programs' | 'fromAppleMusic' | 'held' | 'musicPersistentId'>
   format: OutputFormat
   picked: WriteFacets
   settings: WriteFacets & { outputDir: string }
   macOS: boolean
+  destination?: Destination
 }): { library: boolean; inPlace: boolean; inSourceFolder: boolean; overwrites: boolean } {
   const sameFormat = formatMatchesInput(format, track.inputPath)
-  const libraryRow = isLibraryRow(track)
+  const copy = copyOutOfLibrary(track, format, destination)
+  const picked = copy ? fromDestination(copy) : loosePicked
+  const libraryRow = isLibraryRow(track) && !copy
   const library =
     libraryRow &&
     (sameFormat || !track.musicPersistentId || !musicTakes(settings.addToAppleMusic, macOS, format))
@@ -132,7 +176,8 @@ export function plannedWrite({
 // Whether a conversion lands only in Music's media folder, as main's isAppleMusicOnly reads the
 // job: Music takes it, no copy stays in the output folder, Engine DJ gets none and it is not
 // rewritten where it lives. A library row sends no destination, so main reads Settings for it,
-// and one Music replaces gets nothing for Engine DJ (main's musicReplaces).
+// and one Music replaces gets nothing for Engine DJ (main's musicReplaces). A copy out of the
+// library goes where its own destination says.
 export function landsOnlyInMusic({
   track,
   picked,
@@ -140,6 +185,7 @@ export function landsOnlyInMusic({
   macOS,
   format,
   inPlace,
+  destination,
 }: {
   track: Pick<TrackItem, 'inputPath' | 'programs' | 'fromAppleMusic' | 'held'>
   picked: Pick<ReturnType<typeof fromDestination>, 'addToAppleMusic' | 'keepOutputCopy'>
@@ -147,9 +193,11 @@ export function landsOnlyInMusic({
   macOS: boolean
   format: OutputFormat
   inPlace: boolean
+  destination?: Destination
 }): boolean {
-  const libraryRow = isLibraryRow(track)
-  const facets = libraryRow ? settings : picked
+  const copy = copyOutOfLibrary(track, format, destination)
+  const libraryRow = isLibraryRow(track) && !copy
+  const facets = copy ? fromDestination(copy) : libraryRow ? settings : picked
   const keepsCopy =
     facets.keepOutputCopy ||
     (facets.addToAppleMusic && settings.addToAppleMusic && settings.keepOutputCopy)
@@ -217,12 +265,14 @@ export function exportDestination({
     picked,
     settings: { addToAppleMusic, overwriteOriginal, convertBesideOriginal, outputDir },
     macOS,
+    destination,
   })
   // Overwriting a lossless master (WAV/AIFF/FLAC) with MP3 is the one irreversible,
   // quality-losing case worth a sharper warning before the user commits to it. It warns of
-  // the Edit the original pick, which a library track does not have.
+  // the Edit the original pick, which a library track does not have, nor its copy.
   const lossyOverwrite =
     !library &&
+    !copyOutOfLibrary(item, format, destination) &&
     picked.overwriteOriginal &&
     format === 'mp3' &&
     !formatMatchesInput('mp3', item.inputPath)
@@ -232,14 +282,17 @@ export function exportDestination({
       formatMatchesInput(format, item.inputPath),
       jobAudio(item, normalizeCfg, declickCfg, { normalize, declick }),
     )
-  const batchDestination = destinationPicked
-    ? destination
-    : toDestination(
-        addToAppleMusic && macOS,
-        formatPick === 'flac',
-        overwriteOriginal,
-        convertBesideOriginal,
-      )
+  // Replace in library is no row of the loose menu a selection with a loose track shows, so
+  // carried into it the run reads Settings, and so does the menu.
+  const batchDestination =
+    destinationPicked && destination !== 'library'
+      ? destination
+      : toDestination(
+          addToAppleMusic && macOS,
+          formatPick === 'flac',
+          overwriteOriginal,
+          convertBesideOriginal,
+        )
   return {
     library,
     willEditInPlace,

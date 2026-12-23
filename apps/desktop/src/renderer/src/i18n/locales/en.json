@@ -195,6 +195,7 @@
     "leftOutMissingSeveral_other": "{{count}} tracks left out, they have no {{fields}}",
     "convertSomeSelected": "Convert {{ready}} of {{total}} selected",
     "updateSomeSelected": "Update {{ready}} of {{total}} selected",
+    "replaceSomeSelected": "Replace {{ready}} of {{total}} selected",
     "cancelConvert": "Cancel the conversion. Queued tracks are skipped, the ones underway finish",
     "cancelImport": "Stop reading. Files already read are kept, the rest are dropped",
     "autoMatch": "Auto-match all tracks",
@@ -714,8 +715,7 @@
     "cuesLined": "Cues in line",
     "keptInPlace": {
       "listed": "Updated in place because a library uses the file",
-      "unverified": "Updated in place because a library could not be checked",
-      "converted": "Converted in its folder because a library uses the file"
+      "unverified": "Updated in place because a library could not be checked"
     },
     "cuesUnsaved": "Cues not saved",
     "autoMark": {
@@ -838,9 +838,9 @@
     "headCount_one": "{{shown}} track",
     "headCount_other": "{{shown}} tracks",
     "renumber": {
-      "label": "Renumber track order",
+      "label": "Save this order",
       "inOrder": "The list is already in the playlist's order",
-      "search": "Clear the search to renumber",
+      "search": "Clear the search to save this order",
       "unshown": "Some of the playlist's tracks aren't shown",
       "locked": "This list can't be reordered"
     },
@@ -1088,6 +1088,9 @@
     "formatToggle": "Format, {{format}}",
     "menuDestination": "Destination",
     "menuOverwriteNote": "Overwrites the file",
+    "menuReplaceInLibrary": "Replace in library",
+    "menuReplaceNote": "Removes the {{format}}",
+    "menuReplaceNoteSeveral": "Removes the {{formats}} files",
     "update": "Update",
     "add": "Add",
     "upToDate": "No changes",
@@ -2802,10 +2805,13 @@
     "apply": "Remove on {{count}}"
   },
   "donateNudge": {
-    "title": "Your Surco so far",
-    "pitch": "Surco is free and has no ads or tracking. If it keeps saving you time, a small donation helps keep it that way.",
+    "pitch": "I'm Vicent and I make Surco. If it saves you time, you can help me keep it growing.",
+    "amount": "Amount",
+    "other": "Other",
+    "donate": "Donate",
+    "donateAmount": "Donate {{amount}}",
     "dontShowAgain": "Don't show this again",
-    "later": "Maybe later"
+    "later": "Not now"
   },
   "feedback": {
     "title": "Send feedback",
@@ -2836,7 +2842,8 @@
   },
   "whatsNew": {
     "title": "What's new",
-    "ok": "Got it"
+    "ok": "Got it",
+    "support": "Support Surco"
   },
   "confirm": {
     "fillNone": "None of the file names match a known pattern, so there is nothing to fill.",

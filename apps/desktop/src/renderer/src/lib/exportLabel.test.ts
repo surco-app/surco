@@ -29,6 +29,9 @@ const rows: [ExportLabelState, string][] = [
   [{ ...base, tagsOnly: false, libraryAction: 'update', libraryBetter: true }, 'editor.update'],
   [{ ...base, tagsOnly: false }, 'editor.convertAction'],
   [{ ...base, inPlace: true, addsToMusic: true }, 'editor.add'],
+  [{ ...base, inPlace: true, tagsOnly: false, replacesLibrary: true }, 'editor.replaceAction'],
+  [{ ...base, done: true, tagsOnly: false, replacesLibrary: true }, 'editor.replaceAction'],
+  [{ ...base, processing: true, tagsOnly: false, replacesLibrary: true }, 'editor.processing'],
   [{ ...base, inPlace: true, tagsOnly: false, sameFormat: true, addsToMusic: true }, 'editor.add'],
 ]
 
@@ -65,6 +68,28 @@ describe('exportButtonLabel', () => {
     expect(
       exportButtonLabel({ ...base, tagsOnly: false, libraryAction: 'replace' }).warn,
     ).toBeUndefined()
+  })
+
+  // Replace in library retires the file the library used: a body that said Convert while it
+  // did so cost the DJ the AIFF (23/12). The press stays the usual conversion, not a library
+  // copy action, and the done menu repeats the same verb.
+  it('says Replace for Replace in library, before and after an export', () => {
+    const replace = exportButtonLabel({
+      ...base,
+      inPlace: true,
+      tagsOnly: false,
+      replacesLibrary: true,
+    })
+    expect(replace).toEqual({ key: 'editor.replaceAction' })
+    expect(
+      exportButtonLabel({
+        ...base,
+        quiet: true,
+        inPlace: true,
+        tagsOnly: false,
+        replacesLibrary: true,
+      }).key,
+    ).toBe('editor.replaceAction')
   })
 
   // The verbs stay one word after an export as well: the done menu marks the pending format

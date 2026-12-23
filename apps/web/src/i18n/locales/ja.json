@@ -630,6 +630,14 @@
     "copied": "コピーしました！",
     "note": "Homebrew：macOS のみ。Windows と Linux はダウンロードボタンから。"
   },
+  "support": {
+    "title": "Surco を応援する",
+    "pitch": "Surco を開発している Vicent です。時間の節約に役立っていたら、開発を応援してください。",
+    "amount": "金額",
+    "other": "その他",
+    "donate": "寄付する",
+    "donateAmount": "{{amount}} を寄付"
+  },
   "faq": {
     "kicker": "FAQ",
     "title": "ダウンロードする前に",

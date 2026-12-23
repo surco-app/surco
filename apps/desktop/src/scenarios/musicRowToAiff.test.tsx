@@ -104,7 +104,7 @@ async function convertMusicRow(
     verify: true,
   })
   await surco.importPlaylist(friday.persistentId, 'Friday')
-  await surco.convertAll('confirm', 'aiff')
+  await surco.convertAll('confirm', 'aiff', 'library')
   const row = (): TrackItem => surco.rows()[0]
   await vi.waitFor(
     () =>

@@ -18714,6 +18714,40 @@ describe('App library holds', () => {
     expect(screen.getByTestId('process-format-current')).toHaveTextContent('WAV')
     expect(libraryHolds).toHaveBeenCalledWith(['/music/a.wav'], false)
   })
+
+  // The palette's Convert all has no menu of its own: over library rows it runs under the
+  // default a selection of them shows, a copy next to each original, so the MP3 picked on the
+  // open track no longer retires every WAV the libraries use.
+  it('copies every library row next to its original when Convert all runs from the palette', async () => {
+    const processTrack = vi.fn<Api['processTrack']>(async (job) => ({
+      outputPath: job.inputPath.replace('.wav', '.mp3'),
+      inPlace: false,
+    }))
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings({ outputFormat: 'aiff' })),
+      pickFiles: vi.fn().mockResolvedValue(['/music/a.wav', '/music/b.wav']),
+      readTags: vi.fn().mockResolvedValue({ title: 'T', artist: 'A' }),
+      libraryHolds: vi.fn<Api['libraryHolds']>(async (paths) => paths.map(() => 'listed')),
+      processTrack,
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    expect(await screen.findByTestId('process-library')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('process-format-toggle'))
+    fireEvent.click(screen.getByTestId('process-format-mp3'))
+    runMenu('process-all')
+    await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(2))
+    for (const [job] of processTrack.mock.calls) {
+      expect(job).toMatchObject({
+        format: 'mp3',
+        copyOutOfLibrary: true,
+        convertBesideOriginal: true,
+      })
+      expect(job.library).toBeUndefined()
+    }
+  })
 })
 
 describe('App editor format/destination reseed', () => {
@@ -22317,13 +22351,17 @@ describe('App donate nudge', () => {
     })
 
   function eligible(over: Partial<Settings> = {}): Settings {
-    return settings({ conversionCount: 50, firstConversionAt: '2026-01-01T00:00:00.000Z', ...over })
+    return settings({
+      conversionCount: 120,
+      firstConversionAt: '2026-01-01T00:00:00.000Z',
+      ...over,
+    })
   }
 
   // An eligible profile that just converted a selection: the nudge rides that moment of
   // value (not app launch), so a successful run is what reveals it. The convert path
-  // produces a real output, the api returns the eligible profile both at load and on the
-  // re-read, and the draw is forced to land.
+  // produces a real output and the api returns the eligible profile both at load and on the
+  // re-read.
   async function convertOnEligibleProfile(over: Record<string, unknown> = {}): Promise<void> {
     setApi({
       getSettings: vi.fn().mockResolvedValue(eligible()),
@@ -22340,24 +22378,25 @@ describe('App donate nudge', () => {
 
   // The nudge moved off app launch onto the moment of value: opening Surco is when the
   // user wants to work, not be asked for money. An eligible profile that just launched
-  // and hasn't converted anything yet must see nothing, even when the draw would land.
+  // and hasn't converted anything yet must see nothing.
   it('does not appear on launch before any conversion', async () => {
-    vi.spyOn(Math, 'random').mockReturnValue(0.01)
     setApi({ getSettings: vi.fn().mockResolvedValue(eligible()) })
     await renderApp()
     await flush()
     expect(screen.queryByTestId('donate-nudge-count')).toBeNull()
   })
 
-  // After a conversion lands, the occasional "what Surco saved you" summary appears — and
-  // the showing is stamped immediately, so the cooldown holds even if the app quits right
+  // After a conversion lands, the "what Surco saved you" summary of the milestone appears — and
+  // the showing is stamped immediately, so the milestone stays asked even if the app quits right
   // after. The count reads the re-read profile, so it reflects the conversion just done.
-  it('shows the stats summary after a conversion when the draw lands and stamps the showing', async () => {
-    vi.spyOn(Math, 'random').mockReturnValue(0.01)
+  it('shows the stats summary after a conversion past a milestone and stamps the showing', async () => {
     const saveSettings = vi.fn().mockResolvedValue(eligible())
     await convertOnEligibleProfile({ saveSettings })
-    expect(await screen.findByTestId('donate-nudge-count')).toHaveTextContent('50')
-    expect(saveSettings).toHaveBeenCalledWith({ donateNudgeLastShown: expect.any(String) })
+    expect(await screen.findByTestId('donate-nudge-count')).toHaveTextContent('120')
+    expect(saveSettings).toHaveBeenCalledWith({
+      donateNudgeLastShown: expect.any(String),
+      donateNudgeMilestone: 100,
+    })
     await flush()
   })
 
@@ -22365,7 +22404,6 @@ describe('App donate nudge', () => {
   // same moment of value as the Editor's convert button, so it must reveal the nudge too —
   // otherwise a keyboard user converting one track at a time would never see it.
   it('shows the nudge after a single convert via the process-current shortcut', async () => {
-    vi.spyOn(Math, 'random').mockReturnValue(0.01)
     setApi({
       getSettings: vi.fn().mockResolvedValue(eligible()),
       readTags: vi.fn().mockResolvedValue({ title: 'T', artist: 'A' }),
@@ -22376,27 +22414,25 @@ describe('App donate nudge', () => {
     const rows = await addTwoTracks()
     fireEvent.click(rows[0])
     fireEvent.keyDown(document.body, { key: 'Enter', ctrlKey: true })
-    expect(await screen.findByTestId('donate-nudge-count')).toHaveTextContent('50')
+    expect(await screen.findByTestId('donate-nudge-count')).toHaveTextContent('120')
     await flush()
   })
 
-  // "No volver a mostrar" is a promise: ticking it must persist, not just close.
-  it('persists the permanent dismissal from the checkbox', async () => {
-    vi.spyOn(Math, 'random').mockReturnValue(0.01)
+  // "No volver a mostrar" is a promise: clicking it must persist, not just close.
+  it('persists the permanent dismissal', async () => {
     const saveSettings = vi.fn().mockResolvedValue(eligible())
     await convertOnEligibleProfile({ saveSettings })
     await screen.findByTestId('donate-nudge-dismiss')
     fireEvent.click(screen.getByTestId('donate-nudge-dismiss'))
-    fireEvent.click(screen.getByTestId('donate-nudge-close'))
     expect(saveSettings).toHaveBeenCalledWith({ donateNudgeDismissed: true })
     expect(screen.queryByTestId('donate-nudge-count')).toBeNull()
     await flush()
   })
 
-  // The other side of "random, every now and then": most conversions show nothing.
-  it('stays away when the draw misses', async () => {
-    vi.spyOn(Math, 'random').mockReturnValue(0.9)
-    await convertOnEligibleProfile()
+  // Between two milestones, conversions just convert.
+  it('stays away once the milestone has been asked', async () => {
+    const asked = eligible({ donateNudgeMilestone: 100 })
+    await convertOnEligibleProfile({ getSettings: vi.fn().mockResolvedValue(asked) })
     await screen.findByTestId('batch-summary')
     expect(screen.queryByTestId('donate-nudge-count')).toBeNull()
     await flush()
@@ -28316,6 +28352,71 @@ describe('App row menu', () => {
       inputPath: '/music/old/my-song.aiff',
       tagsInPlace: true,
     })
+  })
+
+  // In another format a library row copies next to the original by default, but Replace on the
+  // Music copy is a library conversion: sent as a copy, main left that copy as it was.
+  it('replaces the copy of a library row in another format as a library conversion', async () => {
+    const processTrack = vi.fn().mockResolvedValue({ outputPath: '/music/a.mp3', inPlace: true })
+    setApi({
+      platform: 'darwin',
+      getSettings: vi
+        .fn()
+        .mockResolvedValue(settings({ addToAppleMusic: true, libraryCopyAction: 'replace' })),
+      pickFiles: vi.fn().mockResolvedValue(['/music/a.wav']),
+      readTags: vi.fn().mockResolvedValue({ title: 'My Song', artist: 'Artist' }),
+      libraryHolds: vi.fn<Api['libraryHolds']>(async (paths) => paths.map(() => 'listed')),
+      loadAppleMusicLibrary: vi
+        .fn()
+        .mockResolvedValue([
+          { title: 'My Song', artist: 'Artist', persistentId: '0123456789ABCDEF' },
+        ]),
+      appleMusicEntryLocation: vi.fn().mockResolvedValue('/music/old/my-song.aiff'),
+      appleMusicEntryMeta: vi.fn<Api['appleMusicEntryMeta']>().mockResolvedValue(null),
+      fileExists: vi.fn().mockResolvedValue(true),
+      readCoverFull: vi.fn<Api['readCoverFull']>().mockResolvedValue(null),
+      properties: vi.fn().mockResolvedValue({
+        container: 'wav',
+        codec: 'pcm_s16le',
+        sampleRateHz: 44100,
+        bitDepth: 16,
+        channels: 2,
+        bitrateKbps: 1411,
+        sizeBytes: 9_000_000,
+        createdMs: null,
+        modifiedMs: null,
+        tagFormats: [],
+      }),
+      loudness: vi.fn().mockResolvedValue({
+        integratedLufs: -12.2,
+        truePeakDb: -0.5,
+        lra: 6,
+        channelBalanceDb: null,
+        dcOffset: null,
+        crestDb: 13.2,
+        noiseFloorDb: null,
+        peakCount: 2,
+      }),
+      fingerprint: vi.fn(async (path: string) => path),
+      comparePair: vi
+        .fn()
+        .mockResolvedValue({ correlation: 0.9956, residualDb: -20.5, gainDb: -2.2 }),
+      processTrack,
+    })
+    await renderApp()
+    const rows = await addOneTrack()
+    fireEvent.click(rows[0])
+    await screen.findByTestId('process-library')
+    fireEvent.click(screen.getByTestId('process-format-toggle'))
+    fireEvent.click(screen.getByTestId('process-format-mp3'))
+    await waitFor(() => expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Replace$/), {
+      timeout: 3000,
+    })
+    await screen.findByTestId('library-row')
+    fireEvent.click(screen.getByTestId('process-btn'))
+    await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(1))
+    expect(processTrack.mock.calls[0][0]).toMatchObject({ library: true, format: 'mp3' })
+    expect(processTrack.mock.calls[0][0].copyOutOfLibrary).toBeUndefined()
   })
 
   // The right click opens the row in the editor, whose button reports its verb only once it

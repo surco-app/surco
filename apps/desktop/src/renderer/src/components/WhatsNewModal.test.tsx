@@ -2,6 +2,7 @@
 import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DONATE_URL } from '../../../shared/donate'
 import i18n from '../i18n'
 import { WhatsNewModal } from './WhatsNewModal'
 
@@ -80,6 +81,21 @@ describe('WhatsNewModal', () => {
     render(<WhatsNewModal lastSeen="0.31.0" onClose={onClose} />)
     fireEvent.click(screen.getByTestId('whats-new-close'))
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  // Right after an update is when the work behind Surco shows, and it reaches the people who
+  // never convert and so never meet the donate nudge.
+  it('offers to support Surco next to the acknowledgement', () => {
+    render(<WhatsNewModal lastSeen="0.31.0" onClose={vi.fn()} />)
+    const link = screen.getByTestId('whats-new-support')
+    expect(link).toHaveAttribute('href', DONATE_URL)
+    expect(link).toHaveAttribute('target', '_blank')
+  })
+
+  // It opens on its own at launch: Enter must put the news away, not open a donation page.
+  it('starts on the acknowledgement, not on the support link', () => {
+    render(<WhatsNewModal lastSeen="0.31.0" onClose={vi.fn()} />)
+    expect(screen.getByTestId('whats-new-close')).toHaveFocus()
   })
 
   // The content used to arrive pre-resolved in the language of the moment the popup

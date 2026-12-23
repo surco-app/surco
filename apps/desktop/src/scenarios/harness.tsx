@@ -13,6 +13,7 @@ import { registerAppleMusicIpc } from '../main/appleMusicIpc'
 import { loadLibraryCache } from '../main/appleMusicLibraryCache'
 import * as appleMusic from '../main/applemusic'
 import { registerAudioIpc } from '../main/audioIpc'
+import { convertAudioArgs } from '../main/convertAudioArgs'
 import { hasCoverSource, prepareProcessedCover } from '../main/cover'
 import { registerDamageIpc } from '../main/damageIpc'
 import { damageDeps } from '../main/damageWiring'
@@ -133,7 +134,12 @@ import { musicEntries } from '../renderer/src/lib/appleMusicSource'
 import { onAppliesLater } from '../renderer/src/lib/appliesLater'
 import { acceptReviewPatch } from '../renderer/src/lib/autoMatch'
 import type { BatchOutcome, BatchSummary } from '../renderer/src/lib/batch'
-import { type Destination, fromDestination, toDestination } from '../renderer/src/lib/destination'
+import {
+  type Destination,
+  fromDestination,
+  type SettingsDestination,
+  toDestination,
+} from '../renderer/src/lib/destination'
 import {
   type LibraryCopyRef,
   pickLibraryCopy,
@@ -175,7 +181,7 @@ export type ConflictChoice = 'overwrite' | 'keepBoth' | 'skip'
 
 export interface ScenarioOptions {
   settings: Partial<Settings>
-  destination?: Destination
+  destination?: SettingsDestination
   onConflict?: (outputName: string) => ConflictChoice
   verify?: boolean
   sabotage?: Sabotage
@@ -375,54 +381,20 @@ function processTrackInMain(
     endJob: () => {},
     trackTmp: manifest.track,
     untrackTmp: manifest.untrack,
-    convertAudio: (
-      input,
-      output,
-      format,
-      meta,
-      coverPath,
-      normalize,
-      removeCover,
-      onChild,
-      onTmp,
-      declick,
-      trim,
-      clearExtras,
-      foreignRemoved,
-      replacesPath,
-      keepOverwritten,
-      rewritesSource,
-      keepAudio,
-      reviewAgainst,
-    ) => {
+    convertAudio: (...args) => {
       const s = getSettings()
+      const output = args[1]
       const converting = convertAudio(
-        input,
-        output,
-        format,
-        meta,
-        coverPath,
-        normalize,
-        removeCover,
-        {
-          mp3Quality: s.mp3Quality,
-          bitDepth: s.outputBitDepth,
-          sampleRate: s.outputSampleRate,
-          flacCompression: s.flacCompression,
-        },
-        onChild,
-        onTmp,
-        s.flacFinderCovers && process.platform === 'darwin',
-        declick,
-        trim,
-        clearExtras,
-        foreignRemoved,
-        replacesPath,
-        undefined,
-        keepOverwritten,
-        rewritesSource,
-        keepAudio,
-        reviewAgainst,
+        ...convertAudioArgs(args, {
+          quality: {
+            mp3Quality: s.mp3Quality,
+            bitDepth: s.outputBitDepth,
+            sampleRate: s.outputSampleRate,
+            flacCompression: s.flacCompression,
+          },
+          finderCovers: s.flacFinderCovers && process.platform === 'darwin',
+          isCancelled: () => false,
+        }),
       )
       const afterConvert = options.sabotage?.afterConvert
       return afterConvert
@@ -1464,7 +1436,13 @@ function searchResultOf(release: Release): SearchResult {
 export interface Scenario {
   tracks: () => TrackItem[]
   drop: (...paths: string[]) => Promise<void>
-  convertAll: (answer?: 'confirm' | 'cancel', format?: FormatSetting) => Promise<void>
+  // The destination is the editor's hand pick, as App hands it on: a selection of library
+  // tracks converted with none is copied next to the originals.
+  convertAll: (
+    answer?: 'confirm' | 'cancel',
+    format?: FormatSetting,
+    destination?: Destination,
+  ) => Promise<void>
   importPlaylist: (
     persistentId: string,
     name: string,
@@ -1481,9 +1459,11 @@ export interface Scenario {
   reviewNotice: (dropped: string[]) => ReturnType<typeof pendingGroups>
   openListReview: () => Promise<() => MusicReview>
   // 'convert' is the body's plain press; 'replace' is Replace picked for the Apple Music copy.
+  // The destination is the menu's pick, as App hands it on; with none the run takes Settings'.
   convertInEditor: (
     fileName: string,
     press?: 'convert' | 'replace',
+    pick?: Destination,
   ) => Promise<{ replaces: boolean; target: ReplaceCandidate | null }>
   // The editor's Update on the library copy the open row stands for, as App wires it.
   updateLibraryCopy: (fileName: string, copy: LibraryCopyRef) => Promise<BatchOutcome>
@@ -1794,7 +1774,7 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
       return mountReview(source, 'all')
     },
     openMusicReview: (filter = 'all') => mountReview(musicSource, filter),
-    convertInEditor: async (fileName, press = 'convert') => {
+    convertInEditor: async (fileName, press = 'convert', pick) => {
       const id = trackNamed(fileName).id
       await waitFor(() => expect(result.current.view.libraryIndex).not.toBeNull())
       const editor = renderHook(() => {
@@ -1830,12 +1810,14 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
         )
       const offered = editor.result.current.replaceTarget
       const replaces = !!offered && !isAmbiguousCandidate(offered)
-      const destination = toDestination(
-        settings.addToAppleMusic,
-        settings.outputFormat === 'flac',
-        settings.overwriteOriginal,
-        settings.convertBesideOriginal,
-      )
+      const destination =
+        pick ??
+        toDestination(
+          settings.addToAppleMusic,
+          settings.outputFormat === 'flac',
+          settings.overwriteOriginal,
+          settings.convertBesideOriginal,
+        )
       await act(async () => {
         const open = tracks().find((t) => t.id === id) as TrackItem
         if (press === 'replace') {
@@ -2075,10 +2057,10 @@ export async function openSurco(options: ScenarioOptions): Promise<Scenario> {
         missing: entries.filter((e) => e.path === null).length,
       }
     },
-    convertAll: async (answer = 'confirm', format) => {
+    convertAll: async (answer = 'confirm', format, destination) => {
       running = undefined
       const asked = prompts.length
-      act(() => result.current.confirmFlows.askConvertAll(tracks(), format))
+      act(() => result.current.confirmFlows.askConvertAll(tracks(), format, undefined, destination))
       await waitFor(() => expect(running !== undefined || prompts.length > asked).toBe(true))
       if (!running && answer === 'confirm') act(() => prompts[prompts.length - 1].onConfirm())
       await act(async () => {

@@ -3831,7 +3831,6 @@ describe('TrackList kept-in-place mark', () => {
   it.each([
     ['listed', 'Updated in place because a library uses the file'],
     ['unverified', 'Updated in place because a library could not be checked'],
-    ['converted', 'Converted in its folder because a library uses the file'],
   ] as const)('says the track was kept in place (%s)', (kept, label) => {
     renderList([track({ id: 'a', status: 'done', keptInPlace: kept })])
     const mark = screen.getByTestId('track-kept-in-place')

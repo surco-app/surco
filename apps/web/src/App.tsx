@@ -12,6 +12,7 @@ import Reveal from './components/Reveal'
 import SectionView from './components/SectionView'
 import Speed from './components/Speed'
 import Spotlight from './components/Spotlight'
+import SupportSurco from './components/SupportSurco'
 import CuesScene from './components/scenes/CuesScene'
 import GridScene from './components/scenes/GridScene'
 import MatchingScene from './components/scenes/MatchingScene'
@@ -257,6 +258,10 @@ export default function App() {
             </div>
           </Reveal>
         </section>
+
+        <div className="mx-auto max-w-6xl px-6 sm:px-10">
+          <SupportSurco location="home" />
+        </div>
       </main>
 
       <Footer />

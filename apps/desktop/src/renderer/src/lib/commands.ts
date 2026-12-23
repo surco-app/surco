@@ -1,4 +1,5 @@
 import { autoMatchAvailable } from '../../../shared/autoMatch'
+import { DONATE_URL } from '../../../shared/donate'
 import { resolveJobFormat } from '../../../shared/format'
 import { isLibraryTrack } from '../../../shared/trackOrigin'
 import type {
@@ -13,7 +14,6 @@ import i18n from '../i18n'
 import type { TrackItem } from '../types'
 import { canAddToAppleMusic } from './appleMusic'
 import { type Destination, isLibraryRow, neverToMusic } from './destination'
-import { DONATE_URL } from './donate'
 import { openFeedback } from './feedback'
 import { flushPendingEdits } from './pendingEdits'
 import { suspectTracks } from './triage'
@@ -1005,7 +1005,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
         )
       },
     },
-    // A library track has no destination, so Edit the original is not among its commands.
+    // A library track has no Edit the original, so it is not among its commands.
     ...(editedTracks.length > 0 && editedTracks.every(isLibraryRow)
       ? []
       : [
@@ -1038,14 +1038,28 @@ export function buildCommands(deps: CommandDeps): Command[] {
       enabled: batching ? true : canProcessAll,
       run: () => {
         if (batching) cancelBatch()
-        else
+        else {
+          // Replace in library is a pick of the menu that showed it, the open track's or the
+          // selection's the editor shows. Over the whole list no row on screen says Replace,
+          // so there it counts as no pick and the library rows are copied.
+          const pick = editorDestinationPickRef.current ?? undefined
+          const listWide =
+            selectedTracksCount <= 1 && convertTracks.some((t) => t.id !== selected?.id)
+          // Over the open track alone it is the body's run: one that acts on another program's
+          // copy hides the destinations, and a Replace in library left behind would run unseen.
+          const openAlone = convertTracks.length === 1 && convertTracks[0].id === selected?.id
+          if (openAlone && editorLibraryRunRef.current) {
+            editorLibraryRunRef.current()
+            return
+          }
           askConvertAll(
             convertTracks,
             editorFormatRef.current ?? undefined,
             editorNormalizeRef.current ?? undefined,
-            editorDestinationPickRef.current ?? undefined,
+            listWide && pick === 'library' ? undefined : pick,
             editorDeclickRef.current ?? undefined,
           )
+        }
       },
     },
     {

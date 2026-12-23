@@ -3446,7 +3446,7 @@ describe('useTrackProcessing', () => {
         ...over,
       })
 
-    // The library button has no destination: main updates the track where it is, or converts
+    // Replace in library has no destination: main updates the track where it is, or converts
     // it in its own folder, and Music never gets it as a new entry from here.
     it('sends the format with the library mark and none of the destination facets', async () => {
       const processTrack = vi
@@ -3463,13 +3463,139 @@ describe('useTrackProcessing', () => {
         { wrapper: withClient() },
       )
       await act(async () => {
-        await result.current.processOne('a', 'aiff', undefined, undefined, 'beside')
+        await result.current.processOne('a', 'aiff', undefined, undefined, 'library')
       })
       const job = processTrack.mock.calls[0][0]
       expect(job).toMatchObject({ library: true, format: 'aiff', addToAppleMusic: false })
       expect(job.overwriteOriginal).toBeUndefined()
       expect(job.convertBesideOriginal).toBeUndefined()
       expect(job.keepOutputCopy).toBeUndefined()
+    })
+
+    // The DJ wanted an MP3 copy to send and Convert retired the AIFF rekordbox uses (23/12).
+    // A copy is written as a loose track with that destination would be, and carries none of
+    // what main acts on for the library: no library mark, no Music entry, no playlists.
+    describe('copied out of the library', () => {
+      const rekordboxAiff = () =>
+        rekordboxFlac({
+          inputPath: '/m/a.aiff',
+          fileName: 'a.aiff',
+          musicPersistentId: 'P1',
+          playlists: { rekordbox: { base: ['Set'] } },
+        })
+      const copyJob = async (destination?: 'beside' | 'folder' | 'library') => {
+        const processTrack = vi
+          .fn<Api['processTrack']>()
+          .mockResolvedValue({ outputPath: '/m/a.mp3', inPlace: false })
+        setApi({ processTrack })
+        const { result } = renderHook(
+          () =>
+            useTrackProcessing({
+              tracks: [rekordboxAiff()],
+              settings: { addToAppleMusic: true } as unknown as Settings,
+              updateTrack: vi.fn(),
+            }),
+          { wrapper: withClient() },
+        )
+        await act(async () => {
+          await result.current.processOne('a', 'mp3', undefined, undefined, destination)
+        })
+        return processTrack.mock.calls[0][0]
+      }
+
+      it('sends a copy next to the original as a loose job marked as a copy', async () => {
+        const job = await copyJob('beside')
+        expect(job).toMatchObject({
+          copyOutOfLibrary: true,
+          format: 'mp3',
+          convertBesideOriginal: true,
+          addToAppleMusic: false,
+          overwriteOriginal: false,
+        })
+        expect(job.library).toBeUndefined()
+        expect(job.musicPersistentId).toBeUndefined()
+        expect(job.playlists).toBeUndefined()
+      })
+
+      it('sends a copy to the output folder with the folder pin', async () => {
+        const job = await copyJob('folder')
+        expect(job).toMatchObject({
+          copyOutOfLibrary: true,
+          convertBesideOriginal: false,
+          keepOutputCopy: true,
+          addToAppleMusic: false,
+        })
+        expect(job.library).toBeUndefined()
+      })
+
+      // A batch sends a destination only when one was picked by hand, and offers a library
+      // track none yet: with no pick its job stays the library one.
+      it('keeps the library job when no destination is sent', async () => {
+        const job = await copyJob(undefined)
+        expect(job).toMatchObject({ library: true, format: 'mp3' })
+        expect(job.copyOutOfLibrary).toBeUndefined()
+      })
+
+      // A copy writes nothing a program reads, so "applies when rekordbox closes" was false.
+      describe('before the run', () => {
+        const asked = async (
+          run: (r: ReturnType<typeof useTrackProcessing>) => Promise<unknown>,
+        ) => {
+          const conversionPrograms = vi
+            .fn<Api['conversionPrograms']>()
+            .mockResolvedValue(['rekordbox'])
+          const askToApply = vi.fn().mockResolvedValue({})
+          setApi({
+            processTrack: vi.fn().mockResolvedValue({ outputPath: '/m/a.mp3', inPlace: false }),
+            conversionPrograms,
+            dj: { askToApply },
+          })
+          const tracks = [rekordboxAiff()]
+          const { result } = renderHook(
+            () => useTrackProcessing({ tracks, settings: null, updateTrack: vi.fn() }),
+            { wrapper: withClient() },
+          )
+          await act(async () => {
+            await run(result.current)
+          })
+          return { conversionPrograms, askToApply }
+        }
+
+        it('asks no program to close for one track copied next to the original', async () => {
+          const { conversionPrograms, askToApply } = await asked((r) =>
+            r.processOne('a', 'mp3', undefined, undefined, 'beside'),
+          )
+          expect(conversionPrograms).not.toHaveBeenCalled()
+          expect(askToApply).not.toHaveBeenCalled()
+        })
+
+        it('still asks for one track replaced in the library', async () => {
+          const { conversionPrograms, askToApply } = await asked((r) =>
+            r.processOne('a', 'mp3', undefined, undefined, 'library'),
+          )
+          expect(conversionPrograms).toHaveBeenCalledWith(['/m/a.aiff'])
+          expect(askToApply).toHaveBeenCalledWith(['rekordbox'])
+        })
+
+        it('asks no program to close for a selection of library tracks copied', async () => {
+          const { conversionPrograms } = await asked((r) => r.processAll([rekordboxAiff()], 'mp3'))
+          expect(conversionPrograms).not.toHaveBeenCalled()
+        })
+
+        it('still asks for a selection of library tracks replaced', async () => {
+          const { conversionPrograms } = await asked((r) =>
+            r.processAll([rekordboxAiff()], 'mp3', undefined, 'library'),
+          )
+          expect(conversionPrograms).toHaveBeenCalledWith(['/m/a.aiff'])
+        })
+      })
+
+      it('sends Replace in library as the library job it always was', async () => {
+        const job = await copyJob('library')
+        expect(job).toMatchObject({ library: true, format: 'mp3', musicPersistentId: 'P1' })
+        expect(job.copyOutOfLibrary).toBeUndefined()
+        expect(job.convertBesideOriginal).toBeUndefined()
+      })
     })
 
     // An entry Music already has keeps being updated: main does it through the entry's id.
@@ -3638,9 +3764,30 @@ describe('useTrackProcessing', () => {
         { wrapper: withClient() },
       )
       await act(async () => {
-        await result.current.processAll(tracks, 'aiff', undefined, 'folder')
+        await result.current.processAll(tracks, 'aiff', undefined, 'library')
       })
       expect(processTrack.mock.calls[0][0]).toMatchObject({ library: true, format: 'aiff' })
+    })
+
+    // The menu of a library selection starts from Next to the original, as one track's does:
+    // a batch with no pick replaced every FLAC a crate used.
+    it('copies a selection of library tracks next to the originals when no destination was picked', async () => {
+      const processTrack = vi.fn<Api['processTrack']>(async (job) => ({
+        outputPath: job.inputPath,
+        inPlace: false,
+      }))
+      setApi({ processTrack })
+      const tracks = [rekordboxFlac()]
+      const { result } = renderHook(
+        () => useTrackProcessing({ tracks, settings: null, updateTrack: vi.fn() }),
+        { wrapper: withClient() },
+      )
+      await act(async () => {
+        await result.current.processAll(tracks, 'aiff')
+      })
+      const job = processTrack.mock.calls[0][0]
+      expect(job).toMatchObject({ copyOutOfLibrary: true, convertBesideOriginal: true })
+      expect(job.library).toBeUndefined()
     })
   })
 
@@ -3671,25 +3818,24 @@ describe('useTrackProcessing', () => {
     for (const [, patch] of updateTrack.mock.calls) expect(patch.skipReason).toBeUndefined()
   })
 
-  it("tells a conversion main kept in the track's folder from an update", async () => {
-    const processTrack = vi.fn<Api['processTrack']>().mockResolvedValue({
-      outputPath: '/m/a.aiff',
-      inPlace: true,
-      keptInPlace: 'listed',
+  // Main copied a file it found a library lists: the next press must show the library button,
+  // not the loose menu again.
+  it('marks the row a library one when main copied a file a library lists', async () => {
+    setApi({
+      processTrack: vi
+        .fn<Api['processTrack']>()
+        .mockResolvedValue({ outputPath: '/out/a.mp3', inPlace: false, libraryHeld: 'listed' }),
     })
-    setApi({ processTrack })
     const updateTrack = vi.fn()
     const { result } = renderHook(
       () => useTrackProcessing({ tracks: [track({ id: 'a' })], settings: null, updateTrack }),
       { wrapper: withClient() },
     )
     await act(async () => {
-      await result.current.processOne('a', 'aiff')
+      await result.current.processOne('a', 'mp3')
     })
-    expect(updateTrack).toHaveBeenCalledWith(
-      'a',
-      expect.objectContaining({ keptInPlace: 'converted', held: 'listed' }),
-    )
+    expect(updateTrack).toHaveBeenCalledWith('a', expect.objectContaining({ held: 'listed' }))
+    for (const [, patch] of updateTrack.mock.calls) expect(patch.keptInPlace).toBeUndefined()
   })
 
   // Main refused an MP3 over a lossless file a library uses, pressed before the row's own
@@ -4223,6 +4369,123 @@ describe('useTrackProcessing retryVerification', () => {
     })
     expect(retryVerification).toHaveBeenCalledWith('a')
     expect(processTrack).toHaveBeenCalledTimes(1)
+  })
+
+  // A library track copied next to the original by the editor's default pick has no pick
+  // remembered: its retry writes the copy again, never the Replace that retires the master.
+  it('converts a library track copied out again as a copy when no pick is remembered', async () => {
+    const processTrack = vi
+      .fn<Api['processTrack']>()
+      .mockResolvedValue({ outputPath: '/m/a.mp3', inPlace: false })
+    setApi({
+      processTrack,
+      retryVerification: vi.fn<Api['retryVerification']>().mockResolvedValue('rerun-job'),
+    })
+    const hook = renderHook(
+      () =>
+        useTrackProcessing({
+          tracks: [
+            track({
+              id: 'a',
+              inputPath: '/m/a.aiff',
+              fileName: 'a.aiff',
+              programs: ['rekordbox'],
+              format: 'mp3',
+            }),
+          ],
+          settings: null,
+          updateTrack: vi.fn(),
+          rememberedPick: () => undefined,
+        }),
+      { wrapper: withClient() },
+    )
+    await act(async () => {
+      await hook.result.current.retryVerification('a')
+    })
+    expect(processTrack.mock.calls[0][0]).toMatchObject({
+      copyOutOfLibrary: true,
+      format: 'mp3',
+      convertBesideOriginal: true,
+    })
+  })
+
+  // The retry runs the job again as the run sent it: a Replace in library picked for the run
+  // that failed came back as a copy next to the original, the master never replaced.
+  it('runs a library track replaced by the run again as a Replace, not as a copy', async () => {
+    const processTrack = vi
+      .fn<Api['processTrack']>()
+      .mockResolvedValue({ outputPath: '/m/a.mp3', inPlace: false })
+    setApi({
+      processTrack,
+      retryVerification: vi.fn<Api['retryVerification']>().mockResolvedValue('rerun-job'),
+    })
+    const tracks = [
+      track({
+        id: 'a',
+        inputPath: '/m/a.aiff',
+        fileName: 'a.aiff',
+        programs: ['rekordbox'],
+        format: 'mp3',
+      }),
+    ]
+    const hook = renderHook(
+      () =>
+        useTrackProcessing({
+          tracks,
+          settings: null,
+          updateTrack: vi.fn(),
+          rememberedPick: () => undefined,
+        }),
+      { wrapper: withClient() },
+    )
+    await act(async () => {
+      await hook.result.current.processAll(tracks, 'mp3', undefined, 'library')
+    })
+    await act(async () => {
+      await hook.result.current.retryVerification('a')
+    })
+    expect(processTrack).toHaveBeenCalledTimes(2)
+    const retried = processTrack.mock.calls[1][0]
+    expect(retried).toMatchObject({ library: true, format: 'mp3' })
+    expect(retried.copyOutOfLibrary).toBeUndefined()
+  })
+
+  // A row removed and dropped again is a new row: the run it had before is not its own.
+  it('forgets the run of a track removed from the list', async () => {
+    const processTrack = vi
+      .fn<Api['processTrack']>()
+      .mockResolvedValue({ outputPath: '/m/a.mp3', inPlace: false })
+    setApi({
+      processTrack,
+      retryVerification: vi.fn<Api['retryVerification']>().mockResolvedValue('rerun-job'),
+    })
+    const tracks = [
+      track({
+        id: 'a',
+        inputPath: '/m/a.aiff',
+        fileName: 'a.aiff',
+        programs: ['rekordbox'],
+        format: 'mp3',
+      }),
+    ]
+    const hook = renderHook(
+      () =>
+        useTrackProcessing({
+          tracks,
+          settings: null,
+          updateTrack: vi.fn(),
+          rememberedPick: () => undefined,
+        }),
+      { wrapper: withClient() },
+    )
+    await act(async () => {
+      await hook.result.current.processAll(tracks, 'mp3', undefined, 'library')
+    })
+    act(() => hook.result.current.forgetTracks(['a']))
+    await act(async () => {
+      await hook.result.current.retryVerification('a')
+    })
+    expect(processTrack.mock.calls[1][0]).toMatchObject({ copyOutOfLibrary: true })
   })
 
   it('asks to close the programs a retry writes to before main hands them the repoint again', async () => {

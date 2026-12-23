@@ -195,6 +195,7 @@
     "leftOutMissingSeveral_other": "{{count}} pistes es queden fora perquè els falten {{fields}}",
     "convertSomeSelected": "Convertir {{ready}} de {{total}} seleccionades",
     "updateSomeSelected": "Actualitzar {{ready}} de {{total}} seleccionades",
+    "replaceSomeSelected": "Substituir {{ready}} de {{total}} seleccionades",
     "cancelConvert": "Cancel·lar la conversió. Les pistes a la cua se salten i les que estan en curs acaben",
     "cancelImport": "Deixar de llegir. El que ja s'ha llegit es queda i la resta es descarta",
     "autoMatch": "Aparellar automàticament totes les pistes",
@@ -714,8 +715,7 @@
     "cuesLined": "Cues al seu lloc",
     "keptInPlace": {
       "listed": "Actualitzada al seu lloc perquè una biblioteca fa servir el fitxer",
-      "unverified": "Actualitzada al seu lloc perquè no s'ha pogut comprovar una biblioteca",
-      "converted": "Convertida a la seva carpeta perquè una biblioteca fa servir el fitxer"
+      "unverified": "Actualitzada al seu lloc perquè no s'ha pogut comprovar una biblioteca"
     },
     "cuesUnsaved": "Cues sense desar",
     "autoMark": {
@@ -838,9 +838,9 @@
     "headCount_one": "{{shown}} pista",
     "headCount_other": "{{shown}} pistes",
     "renumber": {
-      "label": "Renumera",
+      "label": "Desa aquest ordre",
       "inOrder": "La llista ja està en l'ordre de la playlist",
-      "search": "Buida la cerca per renumerar",
+      "search": "Buida la cerca per desar aquest ordre",
       "unshown": "Hi ha pistes de la playlist que no es veuen",
       "locked": "Aquesta llista no es pot reordenar"
     },
@@ -1088,6 +1088,9 @@
     "formatToggle": "Format, {{format}}",
     "menuDestination": "Destinació",
     "menuOverwriteNote": "Sobreescriu el fitxer",
+    "menuReplaceInLibrary": "Substituir a la biblioteca",
+    "menuReplaceNote": "Elimina el fitxer {{format}}",
+    "menuReplaceNoteSeveral": "Elimina els fitxers {{formats}}",
     "update": "Actualitzar",
     "add": "Afegir",
     "upToDate": "Sense canvis",
@@ -2802,10 +2805,13 @@
     "apply": "Treure en {{count}}"
   },
   "donateNudge": {
-    "title": "El teu Surco fins ara",
-    "pitch": "Surco és gratis i no té anuncis ni seguiment. Si et continua estalviant temps, un petit donatiu ajuda que continuï així.",
+    "pitch": "Soc Vicent i faig Surco. Si t'estalvia temps, em pots ajudar a fer que continuï creixent.",
+    "amount": "Import",
+    "other": "Un altre",
+    "donate": "Fer un donatiu",
+    "donateAmount": "Donar {{amount}}",
     "dontShowAgain": "No tornar-ho a mostrar",
-    "later": "Potser més tard"
+    "later": "Ara no"
   },
   "feedback": {
     "title": "Enviar comentaris",
@@ -2836,7 +2842,8 @@
   },
   "whatsNew": {
     "title": "Novetats",
-    "ok": "Entesos"
+    "ok": "Entesos",
+    "support": "Donar suport a Surco"
   },
   "confirm": {
     "fillNone": "Cap nom no encaixa amb un patró conegut, així que no hi ha res per omplir.",
