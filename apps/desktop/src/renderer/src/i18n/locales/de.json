@@ -838,9 +838,9 @@
     "headCount_one": "{{shown}} Track",
     "headCount_other": "{{shown}} Tracks",
     "renumber": {
-      "label": "Reihenfolge neu nummerieren",
+      "label": "Reihenfolge speichern",
       "inOrder": "Die Liste hat schon die Reihenfolge der Playlist",
-      "search": "Leere die Suche, um neu zu nummerieren",
+      "search": "Leere die Suche, um diese Reihenfolge zu speichern",
       "unshown": "Einige Titel der Playlist werden nicht angezeigt",
       "locked": "Diese Liste lässt sich nicht umsortieren"
     },
