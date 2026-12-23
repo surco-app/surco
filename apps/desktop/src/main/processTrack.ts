@@ -796,7 +796,7 @@ async function libraryHoldOf(
   settings: Settings,
   deps: ProcessTrackDeps,
   inOutputFolder: boolean,
-): Promise<{ hold: LibraryHold; doubted: boolean }> {
+): Promise<{ hold: LibraryHold; doubted: boolean; copies?: true }> {
   const none = { hold: false as const, doubted: false }
   if (!deps.libraryHolds || markedLibrary(job)) return none
   // A file with no format of its own (.ogg, .opus) is never a library track here, so its source
@@ -832,10 +832,13 @@ async function libraryHoldOf(
   // download (an unreadable library, a closed Music whose saved library has a track of that
   // name, normal when buying the FLAC of something owned as an MP3), and Music is not asked.
   // The doubt is still reported: a source the setting removes after output no longer stays.
+  // A listed one is converted as the copy the menu showed (Output folder or Next to the
+  // original, under Convert): pressed before the renderer knew, it must not replace the file
+  // the library plays.
   const hold = await deps
     .libraryHolds(job.inputPath, job.meta, false)
     .catch(() => 'unverified' as const)
-  return { hold: hold === 'listed' ? hold : false, doubted: hold === 'unverified' }
+  return hold === 'listed' ? { ...none, copies: true } : { ...none, doubted: hold === 'unverified' }
 }
 
 // The output folder reached through another spelling (a symlink, another mount) escapes
@@ -1293,9 +1296,13 @@ export async function runProcessTrack(
   // the playlists a library row carries are the library's own, and acting on them would move
   // the source's rows onto the copy or list the copy beside it. Its Music entry needs no such
   // care: a copy never reaches the Music step (planDestination) nor writes over its source.
-  const job: ProcessJob = received.copyOutOfLibrary
-    ? { ...received, replacesPath: undefined, playlists: undefined }
-    : received
+  const asCopy = (j: ProcessJob): ProcessJob => ({
+    ...j,
+    copyOutOfLibrary: true,
+    replacesPath: undefined,
+    playlists: undefined,
+  })
+  let job: ProcessJob = received.copyOutOfLibrary ? asCopy(received) : received
   // Before any side effect: metadata that never came from the file (see ProcessJob.metaUnread)
   // would be written empty over whatever the file still carries.
   if (job.metaUnread) throw errorWithKey('sourceTagsUnread', job.inputPath)
@@ -1303,10 +1310,10 @@ export async function runProcessTrack(
   const stage = (s: ProcessStage): void => deps.sendProgress(s)
   if (deps.isAllowed && !deps.isAllowed(job.inputPath)) throw errorWithKey('pathNotAllowed')
   // The libraries follow the file this conversion supersedes, the same one the repoint names.
-  const libraryFrom = job.replacesPath ?? job.inputPath
+  let libraryFrom = job.replacesPath ?? job.inputPath
   // A snapshot that failed is not a library without the track: each reads as unreadable.
   // A copy out of the library moves no row, so no library check follows it either.
-  const before: Awaited<ReturnType<NonNullable<ProcessTrackDeps['snapshotLibraries']>>> =
+  let before: Awaited<ReturnType<NonNullable<ProcessTrackDeps['snapshotLibraries']>>> =
     (job.copyOutOfLibrary
       ? undefined
       : await deps.snapshotLibraries?.(libraryFrom).catch((e) => {
@@ -1347,12 +1354,17 @@ export async function runProcessTrack(
     const coverPath = prepared?.path
 
     const inOutputFolder = await inOutputFolderOnDisk(job, settings, deps)
-    const { hold: diskHold, doubted: holdDoubted } = await libraryHoldOf(
-      job,
-      settings,
-      deps,
-      inOutputFolder,
-    )
+    const {
+      hold: diskHold,
+      doubted: holdDoubted,
+      copies,
+    } = await libraryHoldOf(job, settings, deps, inOutputFolder)
+    // The rows read before belong to the library, which a copy never moves.
+    if (copies) {
+      job = asCopy(job)
+      libraryFrom = job.inputPath
+      before = {}
+    }
     const {
       format,
       processing,

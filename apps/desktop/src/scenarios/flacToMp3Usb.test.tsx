@@ -221,10 +221,12 @@ const SHIFTED = [HOT_MS + MP3_LEAD_MS, MEMORY_MS + MP3_LEAD_MS]
 const ORIGINAL = [HOT_MS, MEMORY_MS]
 const mp3Of = (flac: string) => flac.replace(/\.flac$/, '.mp3')
 
+// A FLAC rekordbox lists is a library row: next to the original it would be a copy, and only
+// Replace in library moves its rekordbox row onto the MP3.
 async function convert(
   lib: { db: string },
   paths: string[],
-  destination: SettingsDestination,
+  destination: SettingsDestination | 'library',
   djAsk?: DjAsk,
 ): Promise<Scenario> {
   const surco = await openSurco({
@@ -236,11 +238,13 @@ async function convert(
       addToRekordbox: true,
       rekordboxDbPath: lib.db,
     },
-    destination,
+    destination: destination === 'library' ? 'beside' : destination,
     djAsk,
   })
   await surco.drop(...paths)
-  await surco.convertAll('confirm', 'mp3')
+  if (destination === 'library')
+    for (const path of paths) surco.patchTrack(basename(path), { held: 'listed' })
+  await surco.convertAll('confirm', 'mp3', destination === 'library' ? 'library' : undefined)
   return surco
 }
 
@@ -250,7 +254,7 @@ beforeAll(() => {
 })
 
 describe.skipIf(process.platform !== 'darwin')('FLAC a MP3 y luego al USB', () => {
-  describe('1. rekordbox cerrado, Convert junto al original', () => {
+  describe('1. rekordbox cerrado, Sustituir en la biblioteca', () => {
     let lib: ReturnType<typeof library>
     let surco: Scenario
     let after: Row[]
@@ -259,7 +263,7 @@ describe.skipIf(process.platform !== 'darwin')('FLAC a MP3 y luego al USB', () =
     beforeAll(async () => {
       lib = library('flac-mp3-closed', 1)
       running.mockResolvedValue(false)
-      surco = await convert(lib, lib.flacs, 'beside')
+      surco = await convert(lib, lib.flacs, 'library')
       after = rowsOf(lib.db)
       list = await exportStick(lib.stick)
     }, 120_000)
@@ -295,7 +299,7 @@ describe.skipIf(process.platform !== 'darwin')('FLAC a MP3 y luego al USB', () =
     beforeAll(async () => {
       lib = library('flac-mp3-open', 1)
       running.mockResolvedValue(true)
-      const surco = await convert(lib, lib.flacs, 'beside', {
+      const surco = await convert(lib, lib.flacs, 'library', {
         open: ['rekordbox'],
         close: () => running.mockResolvedValue(false),
       })
@@ -342,7 +346,7 @@ describe.skipIf(process.platform !== 'darwin')('FLAC a MP3 y luego al USB', () =
     beforeAll(async () => {
       lib = library('flac-mp3-open-now', 1)
       running.mockResolvedValue(true)
-      const surco = await convert(lib, lib.flacs, 'beside', {
+      const surco = await convert(lib, lib.flacs, 'library', {
         open: ['rekordbox'],
         close: () => running.mockResolvedValue(false),
       })
@@ -411,7 +415,7 @@ describe.skipIf(process.platform !== 'darwin')('FLAC a MP3 y luego al USB', () =
     beforeAll(async () => {
       lib = library('flac-mp3-batch', 3)
       running.mockResolvedValue(false)
-      surco = await convert(lib, lib.flacs, 'beside')
+      surco = await convert(lib, lib.flacs, 'library')
       after = rowsOf(lib.db)
       list = await exportStick(lib.stick)
     }, 180_000)

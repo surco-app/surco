@@ -715,8 +715,7 @@
     "cuesLined": "Cue allineati",
     "keptInPlace": {
       "listed": "Aggiornato al suo posto perché una libreria usa il file",
-      "unverified": "Aggiornato al suo posto perché non è stato possibile controllare una libreria",
-      "converted": "Convertito nella sua cartella perché una libreria usa il file"
+      "unverified": "Aggiornato al suo posto perché non è stato possibile controllare una libreria"
     },
     "cuesUnsaved": "Cue non salvati",
     "autoMark": {

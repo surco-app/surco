@@ -10,7 +10,6 @@ import { splitNameLeftMarked } from '../../../shared/errorKeys'
 import {
   batchKeepMp3,
   fileNamePart,
-  formatMatchesInput,
   hasFormatEquivalent,
   resolveJobFormat,
 } from '../../../shared/format'
@@ -666,10 +665,7 @@ export function useTrackProcessing({
         updateTrack(id, {
           ...patch,
           nameHeld: result.nameHeldBy ? fileNamePart(outputName) : undefined,
-          ...(kept && {
-            keptInPlace: formatMatchesInput(jobFormat, track.inputPath) ? kept : 'converted',
-            held: kept,
-          }),
+          ...(kept && { keptInPlace: kept, held: kept }),
           verification: settleVerification(
             id,
             result.verification,

@@ -715,8 +715,7 @@
     "cuesLined": "Cues in line",
     "keptInPlace": {
       "listed": "Updated in place because a library uses the file",
-      "unverified": "Updated in place because a library could not be checked",
-      "converted": "Converted in its folder because a library uses the file"
+      "unverified": "Updated in place because a library could not be checked"
     },
     "cuesUnsaved": "Cues not saved",
     "autoMark": {

@@ -7,7 +7,13 @@ import { describe, expect, it, vi } from 'vitest'
 import { settingsDestination } from '../shared/destination'
 import { errorKeyOf, errorWithKey, splitNameLeftMarked } from '../shared/errorKeys'
 import type { ReplacedEntry } from '../shared/toReview'
-import type { ProcessJob, Settings, TrackMetadata, TrashEntry } from '../shared/types'
+import type {
+  ProcessJob,
+  ProcessResult,
+  Settings,
+  TrackMetadata,
+  TrashEntry,
+} from '../shared/types'
 import type { PlaceCheck } from '../shared/verification'
 import { createActiveConversions } from './activeConversions'
 import { createBusyPaths } from './busyPaths'
@@ -2074,17 +2080,60 @@ describe('runProcessTrack — a loose file a library turns out to use', () => {
     expect(result).toMatchObject({ outputPath: '/out/Artist - Title.aiff', inPlace: true })
   })
 
-  it('converts it in its own folder when a library lists it, and says so', async () => {
-    const libraryHolds = vi.fn(async () => 'listed' as const)
-    const result = await runProcessTrack(
-      job({ inputPath: '/in/song.flac', format: 'aiff', outputName: 'House/A - T' }),
-      makeDeps({ libraryHolds }),
-    )
+  // Pressed before the renderer knew a library uses the file, the menu showed a loose
+  // track's Output folder or Next to the original and the button said Convert. Replacing the
+  // file the library plays then (converted in its own folder, the FLAC retired) destroyed what
+  // the screen promised to keep: the conversion is the copy the menu showed.
+  describe('converted to another format', () => {
+    const listedDeps = (over: Partial<ProcessTrackDeps> = {}) =>
+      makeDeps({
+        settings: settings({ addToEngineDj: true, removeSourceAfterOutput: true }),
+        libraryHolds: vi.fn(async () => 'listed' as const),
+        snapshotLibraries: vi.fn(async () => ({ rekordbox: 'ambiguous' as const })),
+        librariesKeepingOriginal: vi.fn(async () => []),
+        attachPlaylists: vi.fn(),
+        registerVerification: vi.fn(),
+        prepareProcessedCover: vi.fn(async () => undefined),
+        ...over,
+      })
+    const loose = (over: Partial<ProcessJob> = {}) =>
+      job({
+        inputPath: '/in/song.flac',
+        format: 'aiff',
+        outputName: 'House/A - T',
+        replacesPath: '/in/old.mp3',
+        playlists: { rekordbox: { targets: [{ id: '3000', name: 'Makina' }] } },
+        ...over,
+      })
+    const leftTheLibraryAlone = (deps: ProcessTrackDeps, result: ProcessResult) => {
+      expect(result.inPlace).toBe(false)
+      expect(result.keptInPlace).toBeUndefined()
+      expect(result.sourceRetired).toBeUndefined()
+      expect(retiredOther(deps)).toBe(false)
+      expect(deps.addToEngineDj).not.toHaveBeenCalled()
+      expect(deps.attachPlaylists).not.toHaveBeenCalled()
+      const call = vi.mocked(deps.convertAudio).mock.calls[0]
+      expect(call[13]).toBeUndefined()
+      expect(call.at(-1)).toBe(true)
+      expect(deps.registerVerification).toHaveBeenCalledWith(
+        expect.objectContaining({ from: '/in/song.flac', rekordbox: undefined }),
+      )
+    }
 
-    expect(result).toMatchObject({
-      outputPath: '/in/A - T.aiff',
-      inPlace: true,
-      keptInPlace: 'listed',
+    it('writes a copy in the output folder when a library lists it', async () => {
+      const deps = listedDeps()
+      const result = await runProcessTrack(loose(), deps)
+
+      expect(result.outputPath).toBe('/out/House/A - T.aiff')
+      leftTheLibraryAlone(deps, result)
+    })
+
+    it('writes a copy next to the original when a library lists it', async () => {
+      const deps = listedDeps()
+      const result = await runProcessTrack(loose({ convertBesideOriginal: true }), deps)
+
+      expect(result.outputPath).toBe('/in/A - T.aiff')
+      leftTheLibraryAlone(deps, result)
     })
   })
 

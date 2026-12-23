@@ -3764,27 +3764,6 @@ describe('useTrackProcessing', () => {
     for (const [, patch] of updateTrack.mock.calls) expect(patch.skipReason).toBeUndefined()
   })
 
-  it("tells a conversion main kept in the track's folder from an update", async () => {
-    const processTrack = vi.fn<Api['processTrack']>().mockResolvedValue({
-      outputPath: '/m/a.aiff',
-      inPlace: true,
-      keptInPlace: 'listed',
-    })
-    setApi({ processTrack })
-    const updateTrack = vi.fn()
-    const { result } = renderHook(
-      () => useTrackProcessing({ tracks: [track({ id: 'a' })], settings: null, updateTrack }),
-      { wrapper: withClient() },
-    )
-    await act(async () => {
-      await result.current.processOne('a', 'aiff')
-    })
-    expect(updateTrack).toHaveBeenCalledWith(
-      'a',
-      expect.objectContaining({ keptInPlace: 'converted', held: 'listed' }),
-    )
-  })
-
   // Main refused an MP3 over a lossless file a library uses, pressed before the row's own
   // answer arrived: that refusal proves the library, so the next press asks the DJ first.
   it('marks the row a library one when main refuses an MP3 over it unconfirmed', async () => {

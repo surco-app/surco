@@ -156,7 +156,7 @@ function traktorCollection(source: string): string {
 `
 }
 
-// A library track has no destination. Converted to another format it is written in its own
+// Replace in library: converted to another format a library track is written in its own
 // folder, every program follows it there with its cues and the old file goes to Copias. A
 // copy in the output folder left Traktor on the old file. A program that cannot follow (its
 // sync off) still plays the old file, so that one stays.
@@ -168,7 +168,6 @@ describe.skipIf(process.platform !== 'darwin')(
     let db: string
     let listed: string
     let kept: string
-    let loose: string
 
     beforeAll(async () => {
       root = scenarioDir('two-buttons-format')
@@ -178,7 +177,6 @@ describe.skipIf(process.platform !== 'darwin')(
         signal: 'kick',
       })
       kept = makeTrack(join(root, 'Collection', 'Kept.flac'), { title: 'Kept', artist: 'A' })
-      loose = makeTrack(join(root, 'Downloads', 'Loose.flac'), { title: 'Loose', artist: 'B' })
       db = makeRekordbox(join(root, 'rekordbox'), [
         {
           id: '900001',
@@ -204,8 +202,10 @@ describe.skipIf(process.platform !== 'darwin')(
         },
         destination: 'folder',
       })
-      await surco.drop(listed, kept, loose)
-      await surco.convertAll()
+      await surco.drop(listed, kept)
+      surco.patchTrack('Show Me Love.flac', { held: 'listed' })
+      surco.patchTrack('Kept.flac', { held: 'listed' })
+      await surco.convertAll('confirm', 'aiff', 'library')
     }, 120_000)
 
     afterAll(() => {
@@ -229,10 +229,68 @@ describe.skipIf(process.platform !== 'darwin')(
       expect(existsSync(kept)).toBe(true)
       expect(surco.originalsHeld).toEqual(['Kept: traktor'])
     })
+  },
+)
 
-    it('still converts a loose FLAC into the output folder and leaves it as it was', () => {
-      expect(listFiles(join(root, 'Surco'))).toEqual(['Loose.aiff'])
+// The rows came in loose and Convert ran before the editor knew rekordbox lists one, so the
+// menu showed the Output folder. Main reads rekordbox itself and writes the copy the menu
+// showed: replacing the FLAC the library plays was what the screen never said.
+describe.skipIf(process.platform !== 'darwin')(
+  'A track the row does not know a library lists is copied, never replaced',
+  () => {
+    let surco: Scenario
+    let root: string
+    let db: string
+    let listed: string
+    let loose: string
+
+    beforeAll(async () => {
+      root = scenarioDir('two-buttons-unknown')
+      listed = makeTrack(join(root, 'Collection', 'Show Me Love.flac'), {
+        title: 'Show Me Love',
+        artist: 'Robin S',
+        signal: 'kick',
+      })
+      loose = makeTrack(join(root, 'Downloads', 'Loose.flac'), { title: 'Loose', artist: 'B' })
+      db = makeRekordbox(join(root, 'rekordbox'), [
+        {
+          id: '900001',
+          path: listed,
+          title: 'Show Me Love',
+          artist: 'Robin S',
+          fileType: 5,
+          cuesMs: [2000],
+        },
+      ])
+      surco = await openSurco({
+        settings: {
+          outputDir: join(root, 'Surco'),
+          outputFormat: 'aiff',
+          syncRekordbox: true,
+          rekordboxDbPath: db,
+          backupPolicy: 'always',
+        },
+        destination: 'folder',
+      })
+      await surco.drop(listed, loose)
+      await surco.convertAll()
+    }, 120_000)
+
+    afterAll(() => {
+      surco?.close()
+    })
+
+    it('writes both AIFFs into the output folder and leaves both FLACs as they were', () => {
+      expect(listFiles(join(root, 'Surco'))).toEqual(['Loose.aiff', 'Show Me Love.aiff'])
+      expect(existsSync(listed)).toBe(true)
       expect(existsSync(loose)).toBe(true)
+      expect(existsSync(join(root, 'Collection', 'Show Me Love.aiff'))).toBe(false)
+    })
+
+    it('keeps rekordbox on the FLAC with its cue, and nothing in Copias', async () => {
+      expect(rekordboxRow(db, '900001')).toMatchObject({ path: listed, cuesMs: [2000] })
+      expect((await surco.trash.list()).map((e) => e.originalPath)).not.toContain(listed)
+      expect(surco.errors).toEqual([])
     })
   },
 )
@@ -309,7 +367,8 @@ describe.skipIf(process.platform !== 'darwin')(
         destination: 'folder',
       })
       await surco.drop(source)
-      await surco.convertAll()
+      surco.patchTrack('Plastic Dreams.flac', { held: 'listed' })
+      await surco.convertAll('confirm', 'aiff', 'library')
     }, 120_000)
 
     afterAll(() => {
@@ -394,7 +453,9 @@ describe.skipIf(process.platform !== 'darwin')(
         destination: 'folder',
       })
       await surco.drop(followed, kept)
-      await surco.convertAll()
+      surco.patchTrack('Show Me Love.flac', { held: 'listed' })
+      surco.patchTrack('Kept.flac', { held: 'listed' })
+      await surco.convertAll('confirm', 'aiff', 'library')
       heldWhileOpen = [...surco.originalsHeld].sort()
       const aiff = join(root, 'Crate', 'Show Me Love.aiff')
       ;[aiffHeldWhileOpen] = await window.api.libraryHolds([aiff], false)

@@ -715,8 +715,7 @@
     "cuesLined": "Cues no lugar",
     "keptInPlace": {
       "listed": "Atualizada no lugar porque uma biblioteca usa o arquivo",
-      "unverified": "Atualizada no lugar porque não deu para verificar uma biblioteca",
-      "converted": "Convertida na própria pasta porque uma biblioteca usa o arquivo"
+      "unverified": "Atualizada no lugar porque não deu para verificar uma biblioteca"
     },
     "cuesUnsaved": "Cues não salvos",
     "autoMark": {
