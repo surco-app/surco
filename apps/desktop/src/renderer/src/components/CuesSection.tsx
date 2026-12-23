@@ -119,8 +119,8 @@ import { waveformOptions } from '../hooks/useWaveform'
 import { askToApply } from '../lib/appliesLater'
 import { askTraktorCanSave } from '../lib/askTraktorCanSave'
 import {
-  forgetAutoSavedGrid,
   keepAutoSavedGrid,
+  savingOverAutoSavedGrid,
   undoAutoSavedGrid,
   useAutoSavedGrid,
 } from '../lib/autoSavedGrid'
@@ -1013,14 +1013,10 @@ function Editing({
       // the one that moves them all onto today's.
       if (otherAudio && action.type !== 'relocate') return
       if (!jumping.current) stopGridJump()
-      if (!['select', 'undo', 'cancel-grid-gesture'].includes(action.type)) {
-        takeShortcutUndo()
-        // Anything done after it is newer than the grid Auto saved, so undo steps that instead.
-        forgetAutoSavedGrid(cue.contentId)
-      }
+      if (!['select', 'undo', 'cancel-grid-gesture'].includes(action.type)) takeShortcutUndo()
       stepDraft(action)
     },
-    [stopGridJump, cue.contentId, otherAudio],
+    [stopGridJump, otherAudio],
   )
   // Leaving the editor mid jump lands it on the kick the DJ asked for, as a save does, so the
   // kept draft never holds a grid part way that a later Save all would write.
@@ -2322,9 +2318,18 @@ function Editing({
       ? markHandGrids(asked, settings, (id) => (id === cue.contentId ? draft : keptNow.get(id)))
       : asked
     saveEcho.expectSave(sent)
+    let wroteOver = (_written: string[]) => {}
     const result = await askToApply(programsOfSave(sent))
-      .then(() => window.api.cues.save(sent))
+      .then(() => {
+        wroteOver = savingOverAutoSavedGrid(sent.map((r) => r.contentId))
+        return window.api.cues.save(sent)
+      })
       .catch(() => null)
+    wroteOver(
+      result === null
+        ? []
+        : sent.map((r) => r.contentId).filter((id) => !result.skipped.includes(id)),
+    )
     setSaveFailed(result === null)
     if (result === null) {
       saveEcho.forgetSaves()
@@ -3113,7 +3118,9 @@ function Editing({
   }
   // A save leaves the draft no step to go back: the editor opens again on what the program
   // holds. Undo right after Auto saved puts the grid and cues back as they were and saves them.
-  const autoSaved = useAutoSavedGrid(cue.contentId)
+  // Steps of the draft are newer than that save, so they are undone first, and the save only
+  // once none is left.
+  const autoSaved = useAutoSavedGrid(cue.contentId) && state.past.length === 0
   // Putting back or undoing what Surco wrote restores what the program held, so the other
   // audio's gate on saving does not hold it.
   const puttable = (contentId: string) => canSave || cueProgramOf(contentId).collectionGate === null

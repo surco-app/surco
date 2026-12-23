@@ -7,14 +7,22 @@ import { type EditableGrid, editableGridOf, gridBeats } from '../../../shared/gr
 import type { QueuedCues, TrackCues } from '../../../shared/types'
 import { installApi, testSettings } from '../test/api'
 import {
+  forgetAutoSavedGrid,
+  keepAutoSavedGrid,
+  savingOverAutoSavedGrid,
+  undoAutoSavedGrid,
+} from './autoSavedGrid'
+import {
   autoMarkAnswered,
   cueDraftKey,
+  forgetDrafts,
   type GridBefore,
   keepDraft,
   keptDrafts,
   resetCueSession,
 } from './cueSession'
 import { gridTaken, putGridsBack } from './putGridsBack'
+import { saveCueDrafts } from './saveCueDrafts'
 
 const DURATION_MS = 300000
 const OLD: EditableGrid = { bpm: 145, anchorMs: 102 }
@@ -66,7 +74,10 @@ const queuedLeft: QueuedCues = {
   gridFingerprint: 'g0',
 }
 
-afterEach(resetCueSession)
+afterEach(() => {
+  resetCueSession()
+  forgetAutoSavedGrid()
+})
 
 // The track once the program took the way back: the old grid and cues, as it stores them.
 const backRead = (contentId: string): TrackCues => ({
@@ -172,6 +183,110 @@ describe('putting back the grids Surco saved', () => {
     expect(undo).toHaveBeenCalledTimes(1)
     expect(undo).toHaveBeenCalledWith('201')
     expect(save).not.toHaveBeenCalled()
+  })
+
+  // Whatever that waiting save was, the track no longer holds what Cuadrar saved there last:
+  // its way back would put an old grid over what came after.
+  it('leaves no way back of a grid Cuadrar saved on the track whose waiting save it dropped', async () => {
+    const { client, undo } = setup({}, { '201': queuedLeft })
+    keepAutoSavedGrid(itemOf('201'))
+    await putGridsBack(client, settings, all, [itemOf('201')])
+    expect(await undoAutoSavedGrid(client, settings, all)).toEqual({
+      back: [],
+      skipped: [],
+      failed: false,
+    })
+    expect(undo).toHaveBeenCalledTimes(1)
+  })
+
+  // Not taken out, the save waiting is still Cuadrar's, and so is its way back.
+  it('keeps the way back of a grid Cuadrar saved when the waiting save could not be taken out', async () => {
+    const { client, undo } = setup({}, { '201': queuedLeft })
+    undo.mockRejectedValueOnce(new Error('queue gone'))
+    keepAutoSavedGrid(itemOf('201'))
+    expect((await putGridsBack(client, settings, all, [itemOf('201')])).failed).toBe(true)
+    expect((await undoAutoSavedGrid(client, settings, all)).back).toEqual(['201'])
+    expect(undo).toHaveBeenCalledTimes(2)
+  })
+
+  // A save of everything pending that did not write the track leaves it on what Cuadrar saved.
+  it.each([
+    [
+      'refused',
+      (save: ReturnType<typeof setup>['save']) => save.mockRejectedValueOnce(new Error('locked')),
+    ],
+    [
+      'turned away for the track',
+      (save: ReturnType<typeof setup>['save']) => save.mockResolvedValueOnce({ skipped: ['201'] }),
+    ],
+  ])(
+    'keeps the way back of a grid Cuadrar saved after a save of the track %s',
+    async (_, failing) => {
+      const read = leftRead('201')
+      const { client, save } = setup({ '201': read })
+      const hand = startDraft(read.cues, 'mine', [], editableGridOf(read.grid), 'g-after')
+      keepDraft('201', cueDraftKey('201', read.fingerprint, null), hand, {
+        path: '/m/201.mp3',
+        label: '201',
+        fingerprint: read.fingerprint,
+      })
+      keepAutoSavedGrid(itemOf('201'))
+      failing(save)
+      await saveCueDrafts(client, settings, all, all)
+      forgetDrafts(['201'])
+      expect((await undoAutoSavedGrid(client, settings, all)).back).toEqual(['201'])
+    },
+  )
+
+  // Two saves of the track under way: the way back waits for both, and one that wrote is enough.
+  it.each([
+    ['the first', ['201'], []],
+    ['the last', [], ['201']],
+  ])(
+    'gives up the way back of a grid Cuadrar saved when %s of two saves wrote the track',
+    async (_, first, last) => {
+      const { client, undo } = setup({}, { '201': queuedLeft })
+      keepAutoSavedGrid(itemOf('201'))
+      const one = savingOverAutoSavedGrid(['201'])
+      const two = savingOverAutoSavedGrid(['201'])
+      one(first)
+      await undoAutoSavedGrid(client, settings, all)
+      two(last)
+      await undoAutoSavedGrid(client, settings, all)
+      expect(undo).not.toHaveBeenCalled()
+    },
+  )
+
+  // A save of the track still under way may yet write over what Cuadrar left: until it is
+  // known, the way back neither writes nor is given up.
+  it('takes nothing back of a grid Cuadrar saved while a save of that track is under way', async () => {
+    const read = leftRead('201')
+    let answer = (_: { skipped: string[] }) => {}
+    const save = vi.fn<Api['cues']['save']>(
+      () =>
+        new Promise((r) => {
+          answer = r
+        }),
+    )
+    const { client, undo } = setup({ '201': read }, {}, save)
+    const hand = startDraft(read.cues, 'mine', [], editableGridOf(read.grid), 'g-after')
+    keepDraft('201', cueDraftKey('201', read.fingerprint, null), hand, {
+      path: '/m/201.mp3',
+      label: '201',
+      fingerprint: read.fingerprint,
+    })
+    keepAutoSavedGrid(itemOf('201'))
+    const saving = saveCueDrafts(client, settings, all, all)
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    expect(await undoAutoSavedGrid(client, settings, all)).toEqual({
+      back: [],
+      skipped: [],
+      failed: false,
+    })
+    expect(undo).not.toHaveBeenCalled()
+    expect(save).toHaveBeenCalledTimes(1)
+    answer({ skipped: [] })
+    await saving
   })
 
   it.each([
