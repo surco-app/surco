@@ -47,6 +47,10 @@
       {
         "text": "Liegt deine Musik auf einem Netzlaufwerk, lässt das Öffnen und Anlegen intelligenter Listen Surco nicht mehr warten. Und ein Track, den Surco schon gemessen hat, wird nicht von selbst noch einmal gemessen.",
         "in": "1.55.0"
+      },
+      {
+        "text": "Wenn du einen Track aus deiner DJ-Bibliothek in ein anderes Format umwandelst, wählst du jetzt, wohin er geht. „Neben dem Original“ und „Ausgabeordner“ legen eine Kopie an und lassen deine Bibliothek, wie sie ist. „In der Bibliothek ersetzen“ tauscht den Track gegen die neue Datei.",
+        "in": "1.55.1"
       }
     ]
   },

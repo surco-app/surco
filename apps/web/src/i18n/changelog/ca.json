@@ -47,6 +47,10 @@
       {
         "text": "Amb la música en un disc de xarxa, obrir i crear llistes intel·ligents ja no deixa Surco esperant. I una pista que Surco ja ha mesurat no es torna a mesurar sola.",
         "in": "1.55.0"
+      },
+      {
+        "text": "Quan converteixes a un altre format una pista de la teva biblioteca DJ, ara tries on va. «Al costat de l'original» i «Carpeta de sortida» en fan una còpia i deixen la biblioteca com està. «Substituir a la biblioteca» canvia la pista pel fitxer nou.",
+        "in": "1.55.1"
       }
     ]
   },

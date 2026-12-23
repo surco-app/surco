@@ -47,6 +47,10 @@
       {
         "text": "Avec ta musique sur un disque réseau, ouvrir et créer des listes intelligentes ne laisse plus Surco en attente. Et un morceau que Surco a déjà mesuré n'est plus mesuré de nouveau tout seul.",
         "in": "1.55.0"
+      },
+      {
+        "text": "Quand tu convertis dans un autre format un morceau de ta bibliothèque DJ, tu choisis maintenant où il va. « À côté de l’original » et « Dossier de sortie » font une copie et laissent ta bibliothèque telle quelle. « Remplacer dans la bibliothèque » échange le morceau contre le nouveau fichier.",
+        "in": "1.55.1"
       }
     ]
   },

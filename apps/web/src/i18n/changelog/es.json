@@ -47,6 +47,10 @@
       {
         "text": "Con la música en un disco de red, abrir y crear listas inteligentes ya no deja Surco esperando. Y una pista que Surco ya midió no se vuelve a medir sola.",
         "in": "1.55.0"
+      },
+      {
+        "text": "Al convertir a otro formato una pista de tu biblioteca DJ, ahora eliges adónde va. «Junto al original» y «Carpeta de salida» hacen una copia y dejan tu biblioteca como está. «Sustituir en la biblioteca» cambia la pista por el archivo nuevo.",
+        "in": "1.55.1"
       }
     ]
   },

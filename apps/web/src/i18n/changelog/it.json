@@ -47,6 +47,10 @@
       {
         "text": "Con la musica su un disco di rete, aprire e creare liste smart non lascia più Surco in attesa. E un brano che Surco ha già misurato non viene misurato di nuovo da solo.",
         "in": "1.55.0"
+      },
+      {
+        "text": "Quando converti in un altro formato un brano della tua libreria DJ, ora scegli dove va. «Accanto all'originale» e «Cartella di destinazione» fanno una copia e lasciano la libreria com'è. «Sostituisci nella libreria» scambia il brano con il file nuovo.",
+        "in": "1.55.1"
       }
     ]
   },

@@ -47,6 +47,10 @@
       {
         "text": "With your music on a network drive, opening and creating smart lists no longer leaves Surco waiting. And a track Surco already measured is not measured again by itself.",
         "in": "1.55.0"
+      },
+      {
+        "text": "When you convert a track from your DJ library to another format, you now choose where it goes. “Next to the original” and “Output folder” make a copy and leave your library as it is. “Replace in library” swaps the track for the new file.",
+        "in": "1.55.1"
       }
     ]
   },
