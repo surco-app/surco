@@ -838,9 +838,9 @@
     "headCount_one": "{{shown}} pista",
     "headCount_other": "{{shown}} pistes",
     "renumber": {
-      "label": "Renumera",
+      "label": "Desa aquest ordre",
       "inOrder": "La llista ja està en l'ordre de la playlist",
-      "search": "Buida la cerca per renumerar",
+      "search": "Buida la cerca per desar aquest ordre",
       "unshown": "Hi ha pistes de la playlist que no es veuen",
       "locked": "Aquesta llista no es pot reordenar"
     },

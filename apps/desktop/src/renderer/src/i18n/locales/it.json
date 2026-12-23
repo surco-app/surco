@@ -838,9 +838,9 @@
     "headCount_one": "{{shown}} brano",
     "headCount_other": "{{shown}} brani",
     "renumber": {
-      "label": "Rinumera",
+      "label": "Salva quest'ordine",
       "inOrder": "La lista è già nell'ordine della playlist",
-      "search": "Svuota la ricerca per rinumerare",
+      "search": "Svuota la ricerca per salvare quest'ordine",
       "unshown": "Alcuni brani della playlist non sono visibili",
       "locked": "Questa lista non si può riordinare"
     },

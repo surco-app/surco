@@ -838,9 +838,9 @@
     "headCount_one": "{{shown}} track",
     "headCount_other": "{{shown}} tracks",
     "renumber": {
-      "label": "Renumber track order",
+      "label": "Save this order",
       "inOrder": "The list is already in the playlist's order",
-      "search": "Clear the search to renumber",
+      "search": "Clear the search to save this order",
       "unshown": "Some of the playlist's tracks aren't shown",
       "locked": "This list can't be reordered"
     },
