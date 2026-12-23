@@ -119,10 +119,13 @@ import { waveformOptions } from '../hooks/useWaveform'
 import { askToApply } from '../lib/appliesLater'
 import { askTraktorCanSave } from '../lib/askTraktorCanSave'
 import {
+  forgetUndoneAutoSavedGrid,
   keepAutoSavedGrid,
+  redoAutoSavedGrid,
   savingOverAutoSavedGrid,
   undoAutoSavedGrid,
   useAutoSavedGrid,
+  useUndoneAutoSavedGrid,
 } from '../lib/autoSavedGrid'
 import type { CueActions } from '../lib/commands'
 import { mapWithConcurrency } from '../lib/concurrency'
@@ -2167,8 +2170,10 @@ function Editing({
       if (shortcut) shortcut()
       else if (autoSaved) void undoAutoSave()
       else dispatch({ type: 'undo' })
-    } else if (key.type === 'redo') dispatch({ type: 'redo' })
-    else if (key.type === 'save') {
+    } else if (key.type === 'redo') {
+      if (autoUndone) void redoAutoSave()
+      else dispatch({ type: 'redo' })
+    } else if (key.type === 'save') {
       // A drag still under the mouse is not a grid the DJ has chosen yet.
       if (!nothingToSave && !saveHeld && !saving && !gridDragStart.current) void saveWith(saveThen)
     } else if (key.type === 'zoom') setZoom((z) => zoomStep(z, key.dir))
@@ -3145,6 +3150,13 @@ function Editing({
   // Steps of the draft are newer than that save, so they are undone first, and the save only
   // once none is left.
   const autoSaved = useAutoSavedGrid(cue.contentId) && state.past.length === 0
+  // Redo of that undo writes the save again. An edit of the draft is newer than it, so it is
+  // forgotten then, as any redo is.
+  const draftEdited = state.past.length > 0
+  const autoUndone = useUndoneAutoSavedGrid(cue.contentId) && !draftEdited
+  useEffect(() => {
+    if (draftEdited) forgetUndoneAutoSavedGrid(cue.contentId)
+  }, [draftEdited, cue.contentId])
   // Putting back or undoing what Surco wrote restores what the program held, so the other
   // audio's gate on saving does not hold it.
   const puttable = (contentId: string) => canSave || cueProgramOf(contentId).collectionGate === null
@@ -3179,6 +3191,16 @@ function Editing({
     savingRef.current = true
     setSaving(true)
     const put = await undoAutoSavedGrid(queryClient, twinSettings, puttable).catch(() => null)
+    savingRef.current = false
+    setSaving(false)
+    setSaveFailed(put === null || put.failed)
+    setAutoNotBack(put !== null && put.skipped.length > 0)
+  }
+  const redoAutoSave = async () => {
+    if (savingRef.current) return
+    savingRef.current = true
+    setSaving(true)
+    const put = await redoAutoSavedGrid(queryClient, twinSettings, puttable).catch(() => null)
     savingRef.current = false
     setSaving(false)
     setSaveFailed(put === null || put.failed)

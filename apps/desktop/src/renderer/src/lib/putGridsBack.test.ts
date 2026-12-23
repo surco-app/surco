@@ -8,7 +8,9 @@ import type { QueuedCues, TrackCues } from '../../../shared/types'
 import { installApi, testSettings } from '../test/api'
 import {
   forgetAutoSavedGrid,
+  forgetUndoneAutoSavedGrid,
   keepAutoSavedGrid,
+  redoAutoSavedGrid,
   savingOverAutoSavedGrid,
   undoAutoSavedGrid,
 } from './autoSavedGrid'
@@ -502,5 +504,128 @@ describe('whether the program took the grid Surco saved', () => {
       throw new Error('gone')
     })
     expect(await gridTaken(client, '201', left)).toBeNull()
+  })
+})
+
+// ⌘Z over a grid Cuadrar saved writes the old one back; ⌘⇧Z writes Cuadrar's again, by the same
+// way and with the same care for what the track holds.
+describe('redoing the way back of a grid Cuadrar saved', () => {
+  const nearNew = (anchorMs: number | undefined) => Math.abs((anchorMs ?? 0) - NEW.anchorMs) < 1
+  const undone = async () => {
+    const reads: Record<string, TrackCues> = { '201': leftRead('201') }
+    const save = vi.fn<Api['cues']['save']>(async (reqs) => {
+      for (const { contentId, grid } of reqs)
+        reads[contentId] = nearNew(grid?.anchorMs) ? leftRead(contentId) : backRead(contentId)
+      return { skipped: [] }
+    })
+    const { client } = setup(reads, {}, save)
+    keepAutoSavedGrid(itemOf('201'))
+    expect((await undoAutoSavedGrid(client, settings, all)).back).toEqual(['201'])
+    return { client, save, reads }
+  }
+  const nothing = { back: [], skipped: [], failed: false }
+
+  it('writes the grid and cues Cuadrar saved again, and gives the way back to the old ones', async () => {
+    const { client, save } = await undone()
+    expect((await redoAutoSavedGrid(client, settings, all)).back).toEqual(['201'])
+    expect(save).toHaveBeenCalledTimes(2)
+    const [req] = save.mock.calls[1][0]
+    expect(req.grid?.anchorMs).toBeCloseTo(NEW.anchorMs)
+    expect(req.wanted.map((w) => Math.round(w.ms))).toEqual(NEW_CUES.map((c) => Math.round(c.ms)))
+    expect(await redoAutoSavedGrid(client, settings, all)).toEqual(nothing)
+    expect((await undoAutoSavedGrid(client, settings, all)).back).toEqual(['201'])
+    expect(save).toHaveBeenCalledTimes(3)
+  })
+
+  it('skips a track that changed after the undo, and has nothing left to redo there', async () => {
+    const { client, save, reads } = await undone()
+    const back = reads['201']
+    reads['201'] = {
+      ...back,
+      cues: [...back.cues, { id: 'mine', ms: 200000, kind: 3, color: null }],
+    }
+    expect((await redoAutoSavedGrid(client, settings, all)).skipped).toEqual(['201'])
+    reads['201'] = back
+    expect(await redoAutoSavedGrid(client, settings, all)).toEqual(nothing)
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+
+  it('skips a track with changes waiting in its draft', async () => {
+    const { client, save, reads } = await undone()
+    const read = reads['201']
+    const hand = startDraft(read.cues, 'mine', [], editableGridOf(read.grid), read.gridFingerprint)
+    keepDraft('201', cueDraftKey('201', read.fingerprint, null), hand, {
+      path: '/m/201.mp3',
+      label: '201',
+      fingerprint: read.fingerprint,
+    })
+    expect((await redoAutoSavedGrid(client, settings, all)).skipped).toEqual(['201'])
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+
+  it('has nothing to redo once a save wrote the track since', async () => {
+    const { client, save } = await undone()
+    savingOverAutoSavedGrid(['201'])(['201'])
+    expect(await redoAutoSavedGrid(client, settings, all)).toEqual(nothing)
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+
+  it('holds the redo while a save of the track is under way, and keeps it when it wrote nothing', async () => {
+    const { client, save } = await undone()
+    const saving = savingOverAutoSavedGrid(['201'])
+    expect(await redoAutoSavedGrid(client, settings, all)).toEqual(nothing)
+    saving([])
+    expect((await redoAutoSavedGrid(client, settings, all)).back).toEqual(['201'])
+    expect(save).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    ['the session', () => resetCueSession()],
+    ['an edit of the draft', () => forgetUndoneAutoSavedGrid('201')],
+    ['Cuadrar saving another track', () => keepAutoSavedGrid(itemOf('202'))],
+  ])('has nothing to redo after %s', async (_, after) => {
+    const { client, save } = await undone()
+    after()
+    expect(await redoAutoSavedGrid(client, settings, all)).toEqual(nothing)
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+
+  // Cuadrar's save had rewritten the track's entry in To review, and the undo put the one before
+  // back: redone, the entry says again what Cuadrar's save left.
+  it('gives the entry in To review back as Cuadrar’s save left it', async () => {
+    const was = {
+      collection: 'rekordbox',
+      contentId: '201',
+      path: '/m/201.mp3',
+      label: '201',
+      at: 1,
+      state: {
+        kind: 'adjusted' as const,
+        beforeMs: 30,
+        afterMs: 12,
+        zones: 1,
+        was: { grid: OLD, cues: OLD_CUES, flowId: 'mine' },
+        left: { grid: { bpm: 145, anchorMs: 60 }, cues: [] },
+      },
+    }
+    const left = { ...was, state: { ...was.state, afterMs: 2, left: itemOf('201').left } }
+    const reads: Record<string, TrackCues> = { '201': leftRead('201') }
+    const save = vi.fn<Api['cues']['save']>(async (reqs) => {
+      for (const { contentId, grid } of reqs)
+        reads[contentId] = nearNew(grid?.anchorMs) ? leftRead(contentId) : backRead(contentId)
+      return { skipped: [] }
+    })
+    const { client } = setup(reads, {}, save)
+    const add = vi.fn<Api['gridReviews']['add']>(async () => true)
+    window.api.gridReviews.add = add
+    window.api.gridReviews.list = vi.fn<Api['gridReviews']['list']>(async () => ({
+      entries: [left],
+      accepted: {},
+    }))
+    keepAutoSavedGrid({ ...itemOf('201'), review: was })
+    await undoAutoSavedGrid(client, settings, all)
+    expect(add).toHaveBeenLastCalledWith([was])
+    await redoAutoSavedGrid(client, settings, all)
+    expect(add).toHaveBeenLastCalledWith([left])
   })
 })
