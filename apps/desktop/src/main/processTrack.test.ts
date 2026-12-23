@@ -1970,16 +1970,16 @@ describe('runProcessTrack — a library track copied out of the library', () => 
     leftTheLibraryAlone(deps)
   })
 
-  // A loose track's file gets its own Engine row under Add to Engine DJ, and so does the copy.
-  // Named as the file it supersedes, the AIFF's row would move onto the MP3 under Sync Engine.
-  it('adds the copy to Engine DJ as a new row, never moving the AIFF one onto it', async () => {
+  // The song is already in the DJ's collection: added under Add to Engine DJ, the copy made
+  // to send away became a second Engine row of the same song, as it would in Music.
+  it('never adds the copy to Engine DJ', async () => {
     const deps = watching({
       settings: settings({ addToEngineDj: true }),
       prepareProcessedCover: vi.fn(async () => undefined),
     })
     await runProcessTrack(copyJob(), deps)
 
-    expect(deps.addToEngineDj).toHaveBeenCalledWith('/lib/Song.mp3', {}, undefined, undefined)
+    expect(deps.addToEngineDj).not.toHaveBeenCalled()
   })
 })
 

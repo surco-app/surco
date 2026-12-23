@@ -166,13 +166,12 @@ export interface ProcessTrackDeps {
   // Registers the written file in the user's Engine DJ library database, storing the
   // cover (when there is one) as the row's artwork.
   // `replaces` is the file this conversion supersedes (the replaced Apple Music copy, else
-  // the source), whose library row the add may move onto the new file. None for a copy out of
-  // the library, whose source keeps its row.
+  // the source), whose library row the add may move onto the new file.
   addToEngineDj: (
     target: string,
     meta: TrackMetadata,
     coverPath: string | undefined,
-    replaces: string | undefined,
+    replaces: string,
   ) => Promise<void>
   isEngineDjRunning?: () => Promise<boolean>
   isAllowed?: (path: string) => boolean
@@ -655,7 +654,10 @@ export function planDestination(
   const keepOutputCopy = job.keepOutputCopy ?? settings.keepOutputCopy
   // A library track is already where the DJ keeps it: adding it would import it into Engine
   // as a new entry. An Engine row already on the file follows it through the library sync.
-  const addToEngineDj = !library && !musicReplaces && settings.addToEngineDj
+  // A copy out of the library is the same song the collection already has, so like Music it
+  // never gets an Engine row of its own.
+  const addToEngineDj =
+    !library && !musicReplaces && !job.copyOutOfLibrary && settings.addToEngineDj
   const overwriteOriginal = library
     ? !held
     : !musicReplaces &&
@@ -1150,7 +1152,7 @@ async function runEngineDjStep(ctx: EngineDjStepContext): Promise<EngineDjStepRe
       target,
       job.meta,
       coverPath ?? extracted?.path,
-      job.copyOutOfLibrary ? undefined : (job.replacesPath ?? job.inputPath),
+      job.replacesPath ?? job.inputPath,
     )
     addedToEngineDj = true
   } catch (e) {
