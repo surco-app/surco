@@ -1,4 +1,4 @@
-import { type QueryClient, queryOptions } from '@tanstack/react-query'
+import { type QueryClient, type QueryFunctionContext, queryOptions } from '@tanstack/react-query'
 
 // The one definition of a per-path analysis cache entry: a probe keyed by its name and
 // the input path, run once per file. Every probe hook (properties, loudness, spectrogram,
@@ -20,10 +20,32 @@ export function analysisKey(name: string, inputPath: string): string[] {
   return [name, inputPath]
 }
 
+// How many times each path has had its reads cancelled this session.
+const cancellations = new Map<string, number>()
+
+// Cancelling a path stops every read of it in the main process, those something still wants
+// included, and a stopped read answers null like one that could not measure the file. Filed as
+// that, the track would stay unmeasured for the session. So a null that a cancellation crossed
+// is no answer: the read runs again if anything on screen wants it, and otherwise fails, which
+// leaves nothing filed and has the next observer start over.
+async function readUncancelled<T>(
+  inputPath: string,
+  probe: () => Promise<T>,
+  context: Pick<QueryFunctionContext, 'client' | 'queryKey'>,
+): Promise<T> {
+  for (;;) {
+    const before = cancellations.get(inputPath)
+    const result = await probe()
+    if (result !== null || cancellations.get(inputPath) === before) return result
+    if (!context.client.getQueryCache().find({ queryKey: context.queryKey })?.isActive())
+      throw new Error(`Cancelled while reading ${inputPath}`)
+  }
+}
+
 export function analysisOptions<T>(name: string, inputPath: string, probe: () => Promise<T>) {
   return queryOptions({
     queryKey: analysisKey(name, inputPath),
-    queryFn: probe,
+    queryFn: (context) => readUncancelled(inputPath, probe, context),
     ...(HEAVY_PROBES.has(name) ? { gcTime: HEAVY_PROBE_GC_MS } : {}),
   })
 }
@@ -41,11 +63,16 @@ export function cancellableAnalysisOptions<T>(
 ) {
   return queryOptions({
     queryKey: [name, inputPath],
-    queryFn: ({ signal }) => {
-      signal.addEventListener('abort', () => void window.api.cancelAnalysis(inputPath), {
-        once: true,
-      })
-      return probe()
+    queryFn: (context) => {
+      context.signal.addEventListener(
+        'abort',
+        () => {
+          cancellations.set(inputPath, (cancellations.get(inputPath) ?? 0) + 1)
+          void window.api.cancelAnalysis(inputPath)
+        },
+        { once: true },
+      )
+      return readUncancelled(inputPath, probe, context)
     },
     ...(HEAVY_PROBES.has(name) ? { gcTime: HEAVY_PROBE_GC_MS } : {}),
   })

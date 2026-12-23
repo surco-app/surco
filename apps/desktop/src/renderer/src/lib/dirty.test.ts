@@ -6,6 +6,7 @@ import {
   isDialStale,
   isNormalizeStale,
   isStale,
+  normalizeChanged,
   trackSignature,
   withSignatureCover,
 } from './dirty'
@@ -202,6 +203,20 @@ describe('isNormalizeStale', () => {
 
   it('treats a track converted before the config was recorded as fresh', () => {
     expect(isNormalizeStale(converted(), cfg({ mode: 'loudness' }))).toBe(false)
+  })
+})
+
+// Which option the converted file was made with, whatever happened to the track since: a file
+// of another option stays on it all through a new conversion, and after one that failed.
+describe('normalizeChanged', () => {
+  it.each(['processing', 'error', 'idle', 'done'] as const)('compares while %s', (status) => {
+    const t = converted({ status, processedNormalize: cfg() })
+    expect(normalizeChanged(t, cfg({ mode: 'peak' }))).toBe(true)
+    expect(normalizeChanged(t, cfg())).toBe(false)
+  })
+
+  it('claims no change for a file whose option was never recorded', () => {
+    expect(normalizeChanged(converted(), cfg({ mode: 'peak' }))).toBe(false)
   })
 })
 

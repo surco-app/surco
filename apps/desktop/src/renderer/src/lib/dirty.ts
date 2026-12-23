@@ -98,18 +98,23 @@ function normalizeEffect(cfg: NormalizeConfig): string {
   return 'none'
 }
 
-// The normalization half of staleness: dialing a different target after an export
-// must bring the Update button back exactly like a metadata edit — re-normalizing
-// must not require touching a tag first. Compared against the editor's live dial
-// (which isStale can't see), so the editor passes it in. A track converted before
-// the applied config was recorded is treated as fresh, like the missing-snapshot
-// case above.
-export function isNormalizeStale(track: TrackItem, current: NormalizeConfig): boolean {
+// Whether the converted file was made with other normalization settings, whatever the track's
+// status: one being converted again, or whose new conversion failed, still holds the old
+// file. A track converted before the applied config was recorded is treated as unchanged,
+// like the missing-snapshot case above.
+export function normalizeChanged(track: TrackItem, current: NormalizeConfig): boolean {
   return (
-    track.status === 'done' &&
     track.processedNormalize !== undefined &&
     normalizeEffect(track.processedNormalize) !== normalizeEffect(current)
   )
+}
+
+// The normalization half of staleness: dialing a different target after an export
+// must bring the Update button back exactly like a metadata edit — re-normalizing
+// must not require touching a tag first. Compared against the editor's live dial
+// (which isStale can't see), so the editor passes it in.
+export function isNormalizeStale(track: TrackItem, current: NormalizeConfig): boolean {
+  return track.status === 'done' && normalizeChanged(track, current)
 }
 
 // The click-repair half of staleness, same contract as isNormalizeStale: switching

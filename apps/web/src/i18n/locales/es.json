@@ -3417,7 +3417,7 @@
           },
           {
             "title": "Mira qué le pasará a una pista",
-            "text": "Abre cualquiera. La tarjeta «Qué pasará con esta pista» dice cuánto sube o baja y si hay que limitar los picos."
+            "text": "Abre cualquiera. La onda enseña cómo quedará y la frase de debajo dice cuánto sube o baja y si hay que limitar los picos."
           },
           {
             "title": "Pulsa «Convertir»",
@@ -3426,7 +3426,7 @@
         ],
         "points": [
           "El techo de picos viene en −1 dBTP. Es un límite de seguridad, no un segundo objetivo.",
-          "Si para llegar hay que limitar mucho, la tarjeta te avisa de que se pierde algo de pegada.",
+          "Si para llegar hay que limitar mucho, se pierde algo de pegada. La frase bajo la onda dice cuántos dB frena el limitador.",
           "Igualar vuelve a codificar el audio. Si el formato de salida es MP3 y escribes sobre el original, Surco te lo pregunta antes. Con el formato por defecto, cada pista sale en AIFF.",
           "Guardar otra vez una pista ya igualada no la vuelve a subir.",
           "Los cue points de Traktor se conservan, salvo en ALAC."

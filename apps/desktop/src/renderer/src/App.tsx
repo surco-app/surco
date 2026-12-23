@@ -4467,9 +4467,6 @@ export default function App(): React.JSX.Element {
     if (selected) void askCleanUp(selected, offer)
   })
   const onShowLoudnessHelp = useStableCallback(overlays.openLoudnessHelp)
-  // The X on the plan card: the same synced flag the Settings checkbox writes, so one
-  // click quiets every inline explanation and Settings > Editor brings them back.
-  const onHideEditorHints = useStableCallback(() => saveSettings({ showEditorHints: false }))
   const onToggleClearList = useStableCallback(() =>
     saveSettings({ clearListAfterConvert: !(settings?.clearListAfterConvert ?? false) }),
   )
@@ -8348,7 +8345,6 @@ export default function App(): React.JSX.Element {
                               onResultsResizeStart={onResultsResizeStart}
                               onResultsFit={onResultsFit}
                               onShowLoudnessHelp={onShowLoudnessHelp}
-                              onHideEditorHints={onHideEditorHints}
                               onToggleClearList={
                                 browser.source === null ? onToggleClearList : undefined
                               }

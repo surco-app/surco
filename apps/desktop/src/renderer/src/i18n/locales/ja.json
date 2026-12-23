@@ -1039,11 +1039,10 @@
     "loudnessNoiseLabel": "ノイズフロア",
     "loudnessNoiseHint": "ノイズフロア (dB): トラックの最も静かな部分のレベル; 低いほどクリーン",
     "loudnessHelpTitle": "各項目の意味",
-    "waveformSource": "オリジナル",
+    "waveformGain": "ゲイン",
     "waveformClipped": "サンプルピークが {{db}} dBFS を超える",
     "waveformClipping": "クリッピング",
     "waveformSplit": "チャンネル分割",
-    "waveformPreview": "プレビュー",
     "waveformZoomIn": "ズームイン",
     "waveformZoomOut": "ズームアウト",
     "waveformZoomReset": "ズームリセット",
@@ -1223,9 +1222,9 @@
     "loudnessRangeCrest": "良好：12 dB 以上。",
     "loudnessFixCrest": "ここで修正不可。マスター由来です。",
     "loudnessRangeBalance": "良好：1 dB 未満。",
-    "loudnessFixBalance": "ピークモードと「ステレオチャンネルを独立して正規化」で改善することがあります。",
+    "loudnessFixBalance": "ピークモードと「チャンネル別」で改善することがあります。",
     "loudnessRangeDc": "良好：0.2% 未満。",
-    "loudnessFixDc": "ここで修正可能。ラウドネス正規化（ラウドネスまたはピークモード）の「DC オフセットを除去（0.0 を中心に）」にチェックを入れます。",
+    "loudnessFixDc": "ここで修正可能。ラウドネス正規化（ラウドネスまたはピークモード）の「DCを除去」にチェックを入れます。",
     "loudnessRangeNoise": "良好：-45 dB 以下。",
     "loudnessFixNoise": "レコードのリッピングなら、レコード修復の「背景ノイズ」で下がることがあります。それ以外はソースや録音に由来します。",
     "loudnessAfterHeader": "現在 → 変換後",
@@ -1845,12 +1844,22 @@
   "normalize": {
     "title": "ラウドネス正規化",
     "hint": "すべてのトラックを目標音量またはピークに合わせます。",
-    "editorHint": "すべてのトラックを目標音量またはピークに合わせます。",
+    "editorHint": "すべてのトラックを目標音量またはピークに合わせます。リミッターと MP3 エンコードはピークを少し動かすことがあります。Surco はファイルを測定し、上限を超えた場合はピークを低く抑えて作り直すため、目標を少し下回ることがあります。",
     "fadeValue": "変換後 {{pct}}%",
     "mode": {
       "none": "オフ",
       "loudness": "ラウドネス",
       "peak": "ピーク"
+    },
+    "option": {
+      "peak": "ピーク −1"
+    },
+    "picker": {
+      "mode": "揃える基準",
+      "target": "目標",
+      "ceiling": "上限",
+      "perChannel": "チャンネル別",
+      "removeDc": "DCを除去"
     },
     "preset": {
       "streaming": "ストリーミング −14",
@@ -1881,22 +1890,19 @@
       "loudness": "すべてのトラックは同等の音量で出力されます。ゲインはそれぞれを目標値に合わせます。",
       "peak": "各トラックの最も大きいサンプルに合わせますが、体感の音量はトラックごとに変わります。"
     },
-    "plan": {
-      "head": "このトラックに何が起こるか",
-      "limited": "{{gain}} dB 動かして {{lufs}} LUFS にします。ピークが上限を {{over}} dB 超えるため、リミッターで {{peak}} dBTP に抑えます。",
-      "limitedTouch": "{{gain}} dB 動かして {{lufs}} LUFS にします。ピークは {{peak}} dBTP の上限にちょうど届き、超過は 0.1 dB 未満なので、リミッターはかすめる程度です。",
-      "limitedSub": "超過したピークのみがトリミングされますが、この程度のリミッティングでは最も大きいヒットのパンチがやや減少します。",
-      "limitedSubLight": "最も鋭いトランジェントの先端のみがトリミングされ、この程度の軽い処理は聞こえません。",
-      "gain": "一定のゲインで {{gain}} dB 動かして {{lufs}} LUFS にします。ピークは {{peak}} dBTP に収まり、上限は作動しません。",
-      "gainSub": "制限や圧縮は行われず、ダイナミクスはそのままです。",
-      "peak": "{{gain}} dB 動かします。最も大きいサンプルがちょうど {{peak}} dBFS になります。",
-      "peakSub": "一定のゲインでリミッターなし。約 {{lufs}} LUFS で再生されます。",
-      "mp3Ceiling": "MP3 エンコードはピークを少し上げるため、Surco は MP3 を測定し、{{ceiling}} dBTP を超える場合はピークを低く抑えて再エンコードします。その結果、{{lufs}} LUFS を若干下回ることがあります。",
-      "limiterCeiling": "リミッターはサンプル単位でピークを保持しますが、サンプル間で少し高くなることがあるため、Surco はファイルを測定し、{{ceiling}} dBTP を超える場合はピークを低く抑えて再レンダリングします。その結果、{{lufs}} LUFS を若干下回ることがあります。",
-      "figures": "{{now}} → {{lufs}} LUFS · {{gain}} dB · {{peak}} dBTP",
-      "figuresPeak": "{{gain}} dB · {{peak}} dBFS"
+    "finding": {
+      "room": "リミッターなしで {{gain}} dB 上げる余裕があります。",
+      "full": "リミッターなしで上げる余裕はありません。",
+      "apply": "{{gain}} dB 上げる",
+      "applied": "適用済み"
     },
-    "hideHints": "これらの説明を非表示にする（設定 → エディタで戻す）",
+    "outcome": {
+      "none": "そのまま変わりません。",
+      "gain": "トラック全体を均等に {{gain}} dB 動かします。リミッターは使いません。",
+      "perChannel": "各チャンネルを個別に {{peak}} dB にします。リミッターは使いません。",
+      "limited": "{{gain}} dB 動かし、リミッターが最大 {{over}} dB のピークを抑えます。",
+      "limitedTouch": "{{gain}} dB 動かし、リミッターはピークをかすめる程度です。"
+    },
     "row": {
       "none": "元の音量",
       "measured": "{{now}} LUFS で再生され、{{target}} で出力されます",

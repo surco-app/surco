@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { NormalizeConfig } from '../../../shared/types'
 import {
+  conversionLevels,
   cutoffLabel,
   formatDb,
   formatKHz,
@@ -13,9 +14,11 @@ import {
   gradeLufs,
   gradeNoiseFloor,
   gradeTruePeak,
+  headroomDb,
   isLosslessContainer,
   isLowResCover,
   isTranscode,
+  keptPart,
   MIN_COVER_PX,
   predictNormalized,
   qualityVerdict,
@@ -383,14 +386,22 @@ describe('predictNormalized', () => {
   // the same FLAC over and over just to read the resulting numbers. Loudness normalization
   // is a constant gain, so the outcome is arithmetic on figures already measured.
   it('shifts loudness to the target and moves the peak by the same gain', () => {
-    const out = predictNormalized(cfg(), { integratedLufs: -9.2, truePeakDb: -0.3 })
+    const out = predictNormalized(cfg(), {
+      integratedLufs: -9.2,
+      truePeakDb: -0.3,
+      samplePeakDb: -0.3,
+    })
     expect(out?.lufs).toBeCloseTo(-14, 5)
     // -14 - (-9.2) = -4.8 dB of gain, applied to the peak as well.
     expect(out?.truePeakDb).toBeCloseTo(-5.1, 5)
   })
 
   it('raises a quiet track and its peak together', () => {
-    const out = predictNormalized(cfg(), { integratedLufs: -20, truePeakDb: -12 })
+    const out = predictNormalized(cfg(), {
+      integratedLufs: -20,
+      truePeakDb: -12,
+      samplePeakDb: -12,
+    })
     expect(out?.lufs).toBeCloseTo(-14, 5)
     expect(out?.truePeakDb).toBeCloseTo(-6, 5)
   })
@@ -399,37 +410,43 @@ describe('predictNormalized', () => {
   // gain anyway and limits the overs (limitedLoudnormFilter). The estimate must say the
   // peak lands ON the ceiling, not above it, or it would promise a clip that never happens.
   it('holds the peak at the ceiling when the target is not reachable linearly', () => {
-    const out = predictNormalized(cfg({ targetLufs: -9 }), { integratedLufs: -20, truePeakDb: -2 })
+    const out = predictNormalized(cfg({ targetLufs: -9 }), {
+      integratedLufs: -20,
+      truePeakDb: -2,
+      samplePeakDb: -2,
+    })
     expect(out?.lufs).toBeCloseTo(-9, 5)
     expect(out?.truePeakDb).toBeCloseTo(-1, 5)
     expect(out?.limited).toBe(true)
   })
 
   it('reports the linear case as unlimited', () => {
-    expect(predictNormalized(cfg(), { integratedLufs: -9.2, truePeakDb: -0.3 })?.limited).toBe(
-      false,
-    )
+    expect(
+      predictNormalized(cfg(), { integratedLufs: -9.2, truePeakDb: -0.3, samplePeakDb: -0.3 })
+        ?.limited,
+    ).toBe(false)
   })
 
-  // Peak mode sizes its gain from the peak, not the loudness: the peak lands exactly on
-  // the target and the loudness follows by the same amount.
-  it('predicts peak mode from the peak instead of the loudness', () => {
+  // The conversion takes the loudest SAMPLE to the target, and what the signal reaches between
+  // samples rides along above it. A track at -4.5 dBTP was announced +3.5 dB and came out
+  // +4.3: the true peak is what lands past the target, never what sizes the gain.
+  it('predicts peak mode from the sample peak, with the true peak riding above it', () => {
     const out = predictNormalized(cfg({ mode: 'peak', peakDb: -1 }), {
       integratedLufs: -18,
       truePeakDb: -6,
+      samplePeakDb: -6.8,
     })
-    expect(out?.truePeakDb).toBeCloseTo(-1, 5)
-    expect(out?.lufs).toBeCloseTo(-13, 5)
+    expect(out?.truePeakDb).toBeCloseTo(-0.2, 5)
+    expect(out?.lufs).toBeCloseTo(-12.2, 5)
   })
 
   // The gain the conversion applies, which the noise floor rides along with. Exposed
   // because the quality table estimates the floor from it, and it is NOT the nominal
   // target - source difference once the limiter is in play.
   it('reports the applied gain for the linear case', () => {
-    expect(predictNormalized(cfg(), { integratedLufs: -20, truePeakDb: -12 })?.gainDb).toBeCloseTo(
-      6,
-      5,
-    )
+    expect(
+      predictNormalized(cfg(), { integratedLufs: -20, truePeakDb: -12, samplePeakDb: -12 })?.gainDb,
+    ).toBeCloseTo(6, 5)
   })
 
   // Peak mode sizes its gain from the peak, so the gain is the peak's own shift.
@@ -437,15 +454,26 @@ describe('predictNormalized', () => {
     const out = predictNormalized(cfg({ mode: 'peak', peakDb: -1 }), {
       integratedLufs: -18,
       truePeakDb: -6,
+      samplePeakDb: -6.8,
     })
-    expect(out?.gainDb).toBeCloseTo(5, 5)
+    expect(out?.gainDb).toBeCloseTo(5.8, 5)
+  })
+
+  it('waits for the sample peak in peak mode, which loudness mode does not read', () => {
+    const measured = { integratedLufs: -20, truePeakDb: -12, samplePeakDb: null }
+    expect(predictNormalized(cfg({ mode: 'peak' }), measured)).toBeNull()
+    expect(predictNormalized(cfg(), measured)?.gainDb).toBeCloseTo(6, 5)
   })
 
   // Once the limiter engages, the loudest passages are held back while quiet ones still
   // take the full gain, so no single figure describes what happened to the signal. The
   // floor estimate has to drop out rather than claim a shift the conversion never made.
   it('reports no usable gain when the limiter engages', () => {
-    const out = predictNormalized(cfg({ targetLufs: -9 }), { integratedLufs: -20, truePeakDb: -2 })
+    const out = predictNormalized(cfg({ targetLufs: -9 }), {
+      integratedLufs: -20,
+      truePeakDb: -2,
+      samplePeakDb: -2,
+    })
     expect(out?.limited).toBe(true)
     expect(out?.gainDb).toBeNull()
   })
@@ -454,16 +482,122 @@ describe('predictNormalized', () => {
   // estimate built on a missing measurement would be a fabricated number.
   it('returns null with no normalization or no measurement', () => {
     expect(
-      predictNormalized(cfg({ mode: 'none' }), { integratedLufs: -9, truePeakDb: -1 }),
+      predictNormalized(cfg({ mode: 'none' }), {
+        integratedLufs: -9,
+        truePeakDb: -1,
+        samplePeakDb: -1,
+      }),
     ).toBeNull()
-    expect(predictNormalized(cfg(), { integratedLufs: null, truePeakDb: -1 })).toBeNull()
-    expect(predictNormalized(cfg(), { integratedLufs: -9, truePeakDb: null })).toBeNull()
+    expect(
+      predictNormalized(cfg(), { integratedLufs: null, truePeakDb: -1, samplePeakDb: -1 }),
+    ).toBeNull()
+    expect(
+      predictNormalized(cfg(), { integratedLufs: -9, truePeakDb: null, samplePeakDb: null }),
+    ).toBeNull()
   })
 
   // -Infinity is what a silent decode reads as; it must not reach the screen as NaN.
   it('returns null for a non-finite measurement', () => {
     expect(
-      predictNormalized(cfg(), { integratedLufs: Number.NEGATIVE_INFINITY, truePeakDb: -1 }),
+      predictNormalized(cfg(), {
+        integratedLufs: Number.NEGATIVE_INFINITY,
+        truePeakDb: -1,
+        samplePeakDb: -1,
+      }),
     ).toBeNull()
+  })
+})
+
+// What the section offers to raise a track by: the room left under the suggested peak,
+// which is the most it can gain without the limiter touching it.
+describe('headroomDb', () => {
+  it('is the room between the sample peak and the suggested peak', () => {
+    expect(headroomDb(-5.5)).toBeCloseTo(4.5)
+  })
+
+  it('goes negative for a track already over the suggested peak', () => {
+    expect(headroomDb(0.3)).toBeCloseTo(-1.3)
+  })
+
+  it('has nothing to say without a finite peak', () => {
+    expect(headroomDb(Number.NEGATIVE_INFINITY)).toBeNull()
+    expect(headroomDb(null)).toBeNull()
+  })
+})
+
+// What the conversion will measure on the audio it keeps, read off the scan. The mono envelope
+// of a stereo file averages the channels, so it would miss a one-sided peak: the lanes count.
+describe('conversionLevels', () => {
+  const file = { integratedLufs: -12, truePeakDb: -4 }
+
+  it('takes the loudest sample of the louder channel', () => {
+    const levels = conversionLevels(file, [
+      [0.1, 0.2],
+      [0.5, 0.3],
+    ])
+    expect(levels?.samplePeakDb).toBeCloseTo(-6.0206, 3)
+    expect(levels?.truePeakDb).toBe(-4)
+    expect(levels?.integratedLufs).toBe(-12)
+  })
+
+  // A loudness target needs no samples, so it is announced without waiting for them.
+  it('knows everything but the sample peak while the scan is on its way', () => {
+    expect(conversionLevels(file, undefined)).toEqual({ ...file, samplePeakDb: null })
+  })
+
+  // The true peak is never under the sample peak, so standing in for it announces a smaller
+  // gain than the file will get, never a bigger one. The lanes are cut at full scale, so one
+  // pinned there is no reading: a hot MP3 decodes over it.
+  it.each([
+    ['a failed scan', null],
+    ['a digitally silent file', [[0], [0]]],
+    [
+      'a lane pinned at full scale',
+      [
+        [0.4, 1],
+        [0.4, 0.9],
+      ],
+    ],
+  ])('falls back to the true peak for %s', (_, lanes) => {
+    expect(conversionLevels(file, lanes)).toEqual({ ...file, samplePeakDb: -4 })
+  })
+
+  // A needle drop cut from the head no longer holds the track down.
+  it('measures only the part a trim keeps, with the true peak as far above it as before', () => {
+    const levels = conversionLevels(file, [[0.9, 0.5, 0.25, 0.25]], { from: 0.25, to: 1 })
+    expect(levels?.samplePeakDb).toBeCloseTo(20 * Math.log10(0.5), 5)
+    expect(levels?.truePeakDb).toBeCloseTo(20 * Math.log10(0.5) + (-4 - 20 * Math.log10(0.9)), 5)
+  })
+
+  it('counts a bucket the cut keeps only part of', () => {
+    const levels = conversionLevels(file, [[0.9, 0.5, 0.25, 0.25]], { from: 0.2, to: 0.3 })
+    expect(levels?.samplePeakDb).toBeCloseTo(20 * Math.log10(0.9), 5)
+    expect(levels?.truePeakDb).toBe(-4)
+  })
+
+  // The scan cuts the head at 0 dB while its true peak is +1.8, so the distance between the
+  // two says nothing of the part kept.
+  it('reads the kept part of a file whose only pinned peak is cut off', () => {
+    const hot = { ...file, truePeakDb: 1.8 }
+    const levels = conversionLevels(hot, [[1, 0.5]], { from: 0.5, to: 1 })
+    expect(levels?.samplePeakDb).toBeCloseTo(-6.0206, 3)
+    expect(levels?.truePeakDb).toBe(levels?.samplePeakDb)
+  })
+
+  // Announced first from the whole file, every figure would change once the scan lands.
+  it('knows nothing of a trimmed track until the scan is in', () => {
+    expect(conversionLevels(file, undefined, { from: 0.5, to: 1 })).toBeNull()
+  })
+})
+
+describe('keptPart', () => {
+  it('is the span between the cuts as fractions of the track', () => {
+    expect(keptPart({ startSec: 2, endSec: 9 }, 10)).toEqual({ from: 0.2, to: 0.9 })
+    expect(keptPart({ startSec: 2 }, 10)).toEqual({ from: 0.2, to: 1 })
+  })
+
+  it('is nothing to narrow without a cut', () => {
+    expect(keptPart(undefined, 10)).toBeUndefined()
+    expect(keptPart({}, 10)).toBeUndefined()
   })
 })

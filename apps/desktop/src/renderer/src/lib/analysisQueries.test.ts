@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
-import { QueryClient } from '@tanstack/react-query'
+import { QueryClient, QueryObserver } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   analysisOptions,
+  cancellableAnalysisOptions,
   HEAVY_PROBE_GC_MS,
   removeAnalysisQueries,
   seedCachedAnalyses,
 } from './analysisQueries'
+import { createQueryClient } from './queryClient'
 
 function setApi(over: Record<string, unknown>): void {
   ;(window as unknown as { api: unknown }).api = over
@@ -45,6 +47,61 @@ describe('analysisOptions', () => {
     for (const name of ['properties', 'loudness', 'bpm', 'key', 'clicks']) {
       expect(analysisOptions(name, '/m/a.wav', vi.fn()).gcTime).toBeUndefined()
     }
+  })
+})
+
+// Cancelling a path stops every read of it, and main answers them all with the null it gives
+// for a file it cannot measure. Filed as one, the track read as unmeasurable until quit.
+describe('an aborted read', () => {
+  function abortable(client: QueryClient, results: unknown[]) {
+    setApi({ cancelAnalysis: vi.fn().mockResolvedValue(undefined) })
+    let settle: (value: unknown) => void = () => {}
+    const probe = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          settle = resolve
+          if (probe.mock.calls.length > 1) resolve(results.shift())
+        }),
+    )
+    const wave = new QueryObserver(
+      client,
+      cancellableAnalysisOptions('waveform', '/m/a.wav', () => new Promise(() => {})),
+    )
+    const abort = (): void => {
+      wave.subscribe(() => {})()
+      settle(null)
+    }
+    return { probe, abort }
+  }
+
+  it('is read again at once while something still wants it', async () => {
+    const client = createQueryClient()
+    const { probe, abort } = abortable(client, [{ integratedLufs: -9 }])
+    const loudness = new QueryObserver(client, analysisOptions('loudness', '/m/a.wav', probe))
+    const stop = loudness.subscribe(() => {})
+    abort()
+    await vi.waitFor(() => expect(loudness.getCurrentResult().data).toEqual({ integratedLufs: -9 }))
+    expect(probe).toHaveBeenCalledTimes(2)
+    stop()
+  })
+
+  it('leaves nothing filed once nothing wants it', async () => {
+    const client = createQueryClient()
+    const { probe, abort } = abortable(client, [])
+    const read = client.fetchQuery(analysisOptions('loudness', '/m/a.wav', probe))
+    abort()
+    await expect(read).rejects.toThrow()
+    expect(client.getQueryData(['loudness', '/m/a.wav'])).toBeUndefined()
+    expect(probe).toHaveBeenCalledOnce()
+  })
+
+  // Nobody cancelled this one: main tried and could not, and trying again would not help.
+  it('is not confused with a file that cannot be measured', async () => {
+    const client = createQueryClient()
+    const probe = vi.fn().mockResolvedValue(null)
+    await client.fetchQuery(analysisOptions('loudness', '/m/b.wav', probe))
+    expect(await client.fetchQuery(analysisOptions('loudness', '/m/b.wav', probe))).toBeNull()
+    expect(probe).toHaveBeenCalledOnce()
   })
 })
 

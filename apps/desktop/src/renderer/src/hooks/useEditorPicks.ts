@@ -27,7 +27,7 @@ interface EditorPicks {
   batchUpdatesRef: React.RefObject<boolean>
   onFormatChange: (format: FormatSetting | null) => void
   onDestinationChange: (destination: Destination, byHand?: boolean) => void
-  onNormalizeChange: (n: NormalizeConfig) => void
+  onNormalizeChange: (n: NormalizeConfig, tuned?: Partial<NormalizeConfig>) => void
   onDeclickChange: (d: DeclickConfig) => void
   onConvertLabelChange: (label: string) => void
   onBatchUpdatesChange: (updates: boolean) => void
@@ -47,8 +47,8 @@ interface EditorPicks {
 //
 // Gathered here because they were four refs, four writers and a reset smeared across App,
 // and because one of those writers is not what it looks like: onNormalizeChange also
-// PERSISTS the normalize values (the peak/loudness inputs and the two checkboxes) back
-// to the global default, so the next track inherits them. Deliberate — they are lasting
+// PERSISTS the normalize values tuned by hand (the peak/loudness inputs and the two
+// checkboxes) back to the global default, so the next track inherits them. Deliberate — they are lasting
 // preferences, unlike the per-track mode — but as a hidden write inside a ref-mirror it
 // was the last place a reader would think to look for a settings save.
 export function useEditorPicks(
@@ -90,36 +90,29 @@ export function useEditorPicks(
     remember({ destination: byHand ? destination : undefined })
   })
   const rememberedPick = useStableCallback((trackId: string) => remembered.current.get(trackId))
-  const onNormalizeChange = useStableCallback((n: NormalizeConfig) => {
-    normalizeRef.current = n
-    // The values — the peak/loudness inputs AND the two checkboxes — are lasting
-    // preferences (user feedback: the next track, and a relaunch, must find them as
-    // they were left), so an editor edit writes them back to the global default. The
-    // MODE is the exception: it stays one-shot per track (a track switching to peak
-    // must not flip the global), so we keep the stored `mode` untouched. The mount
-    // report arrives with the Settings-seeded values, so the guard skips its write.
-    const cur = settings?.normalize
-    if (!cur) return
-    const next: NormalizeConfig = {
-      mode: cur.mode,
-      targetLufs: n.targetLufs,
-      truePeakDb: n.truePeakDb,
-      peakDb: n.peakDb,
-      // Centring applies to both modes now, so it persists like the rest of the dials.
-      removeDcOffset: n.removeDcOffset === true,
-      peakRemoveDc: n.peakRemoveDc === true,
-      peakPerChannel: n.peakPerChannel === true,
-    }
-    if (
-      cur.targetLufs !== next.targetLufs ||
-      cur.truePeakDb !== next.truePeakDb ||
-      cur.peakDb !== next.peakDb ||
-      (cur.removeDcOffset === true) !== next.removeDcOffset ||
-      (cur.peakRemoveDc === true) !== next.peakRemoveDc ||
-      (cur.peakPerChannel === true) !== next.peakPerChannel
-    )
-      saveSettings({ normalize: next })
-  })
+  const onNormalizeChange = useStableCallback(
+    (n: NormalizeConfig, tuned?: Partial<NormalizeConfig>) => {
+      normalizeRef.current = n
+      // The values — the peak/loudness inputs AND the two checkboxes — are lasting
+      // preferences (user feedback: the next track, and a relaunch, must find them as
+      // they were left), so tuning one in the editor writes it back to the global default.
+      // Only that one: the rest of the track's dial may come from a one-click option, which
+      // is for this track alone. The MODE is one-shot per track too (a track switching to
+      // peak must not flip the global), so the stored one stays.
+      const cur = settings?.normalize
+      if (!cur || !tuned) return
+      const stored: NormalizeConfig = {
+        ...cur,
+        // Centring applies to both modes now, so it persists like the rest of the dials.
+        removeDcOffset: cur.removeDcOffset === true,
+        peakRemoveDc: cur.peakRemoveDc === true,
+        peakPerChannel: cur.peakPerChannel === true,
+      }
+      const next: NormalizeConfig = { ...stored, ...tuned, mode: cur.mode }
+      const keys = Object.keys(tuned) as (keyof NormalizeConfig)[]
+      if (keys.some((key) => next[key] !== stored[key])) saveSettings({ normalize: next })
+    },
+  )
   const onDeclickChange = useStableCallback((d: DeclickConfig) => {
     declickRef.current = d
   })

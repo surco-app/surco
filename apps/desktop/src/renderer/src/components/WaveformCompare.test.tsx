@@ -3,6 +3,7 @@ import '@testing-library/jest-dom/vitest'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type React from 'react'
+import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizeConfig, WaveformResult, WaveformScan } from '../../../shared/types'
 import { createQueryClient } from '../lib/queryClient'
@@ -13,10 +14,14 @@ import '../i18n'
 // and everything else in this file needs the real helpers.
 vi.mock('../lib/waveform', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/waveform')>()
-  return { ...actual, drawWaveform: vi.fn(actual.drawWaveform) }
+  return {
+    ...actual,
+    drawWaveform: vi.fn(actual.drawWaveform),
+    drawOutline: vi.fn(actual.drawOutline),
+  }
 })
 
-import { drawWaveform } from '../lib/waveform'
+import { drawOutline, drawWaveform } from '../lib/waveform'
 import { Strip, WaveformCompare, WaveformSolo } from './WaveformCompare'
 
 const AFTER_COLOR = 'rgba(122, 162, 247, 0.8)'
@@ -93,13 +98,11 @@ describe('Strip skeleton handoff', () => {
 describe('WaveformCompare', () => {
   // The whole point of the pair: the "after" strip must decode the converted file,
   // not re-show the source — that's how a DJ sees what normalization actually did.
-  it('decodes and labels both the source and the converted file', async () => {
+  it('decodes both the source and the converted file', async () => {
     const waveform = vi.fn().mockResolvedValue(wave)
     ;(window as unknown as { api: unknown }).api = { waveform, cancelAnalysis: vi.fn() }
     renderWithQuery(<WaveformCompare inputPath="/m/a.wav" outputPath="/out/a.aiff" enabled />)
     expect(await screen.findByTestId('waveform-compare')).toBeInTheDocument()
-    expect(screen.getByTestId('waveform-before')).toBeInTheDocument()
-    expect(screen.getByTestId('waveform-after')).toBeInTheDocument()
     // Both strips are the open track's own A/B, so they decode at 'urgent' — the priority
     // useWaveform asks — to jump ahead of the selected track's 'high' passes and any sweep.
     await waitFor(() => expect(waveform).toHaveBeenCalledWith('/out/a.aiff', 'urgent'))
@@ -135,8 +138,8 @@ describe('WaveformCompare', () => {
 
   // Djotas's ask behind the whole block: after converting, the figures must be the
   // OUTPUT's real measurement, not the source's — that's how you know what
-  // normalization actually applied. Each legend carries its own file's numbers.
-  it('shows each file’s measured loudness in its legend', async () => {
+  // normalization actually applied. The source's figures stay beside them to compare.
+  it('shows the measured before and after of both files in one line', async () => {
     const loudness = vi.fn(async (path: string) => ({
       integratedLufs: path === '/out/a.aiff' ? -9.2 : -21.8,
       truePeakDb: path === '/out/a.aiff' ? -0.8 : -18.1,
@@ -153,15 +156,15 @@ describe('WaveformCompare', () => {
       loudness,
     }
     renderWithQuery(<WaveformCompare inputPath="/m/a.wav" outputPath="/out/a.aiff" enabled />)
-    const before = await screen.findByTestId('waveform-before')
-    const after = screen.getByTestId('waveform-after')
-    await waitFor(() => expect(before).toHaveTextContent('-21.8 LUFS · -18.1 dBTP'))
-    expect(after).toHaveTextContent('-9.2 LUFS · -0.8 dBTP')
+    const figures = screen.getByTestId('waveform-figures')
+    await waitFor(() => expect(figures).toHaveTextContent('Volume -21.8 → -9.2 LUFS'))
+    expect(figures).toHaveTextContent('Peak -18.1 → -0.8 dBTP')
+    expect(figures).toHaveTextContent('Gain +12.6 dB')
   })
 
   // GitHub-style image diff: besides side-by-side, an overlaid view draws both
-  // envelopes on one canvas so the gain difference reads directly — the legends
-  // (and their figures) stay up regardless of the view.
+  // envelopes on one canvas so the gain difference reads directly — the figures
+  // stay up regardless of the view.
   it('switches to an overlaid single canvas and back', async () => {
     ;(window as unknown as { api: unknown }).api = {
       cancelAnalysis: vi.fn(),
@@ -176,8 +179,7 @@ describe('WaveformCompare', () => {
     fireEvent.click(screen.getByTestId('waveform-view-overlay'))
     expect(screen.getByTestId('waveform-overlay')).toBeInTheDocument()
     expect(screen.queryByTestId('waveform-side')).not.toBeInTheDocument()
-    expect(screen.getByTestId('waveform-before')).toBeInTheDocument()
-    expect(screen.getByTestId('waveform-after')).toBeInTheDocument()
+    expect(screen.getByTestId('waveform-figures')).toBeInTheDocument()
 
     fireEvent.click(screen.getByTestId('waveform-view-side'))
     expect(screen.getByTestId('waveform-side')).toBeInTheDocument()
@@ -266,7 +268,7 @@ describe('WaveformCompare', () => {
 
   // The comparison strips split into L/R lanes too — but only side by side; the
   // overlaid view already stacks two envelopes, and four lanes would be unreadable.
-  it('offers the split-channels toggle in the side view only', async () => {
+  it('leaves the split-channels toggle with nothing to do in the overlaid view', async () => {
     ;(window as unknown as { api: unknown }).api = {
       cancelAnalysis: vi.fn(),
       waveform: vi.fn().mockResolvedValue(stereoWave),
@@ -277,7 +279,29 @@ describe('WaveformCompare', () => {
     await screen.findByTestId('waveform-side')
     expect(await screen.findByTestId('waveform-split')).toHaveAttribute('aria-pressed', 'false')
     fireEvent.click(screen.getByTestId('waveform-view-overlay'))
-    expect(screen.queryByTestId('waveform-split')).not.toBeInTheDocument()
+    expect(screen.getByTestId('waveform-split')).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  // Order and colour alone leave the DJ guessing which strip is the converted file, and a
+  // screen reader with nothing at all.
+  it('names each strip, on screen and for a screen reader', async () => {
+    installApi({ waveform: vi.fn().mockResolvedValue(wave) })
+    renderWithQuery(<WaveformCompare inputPath="/m/a.wav" outputPath="/out/a.aiff" enabled />)
+    const strips = screen.getAllByTestId('waveform-strip')
+    for (const [i, name] of ['Before', 'After'].entries()) {
+      const group = screen.getByRole('group', { name })
+      expect(group).toContainElement(strips[i])
+      expect(group).toHaveTextContent(name)
+    }
+  })
+
+  it('names both ends of the fade slider', async () => {
+    installApi({ waveform: vi.fn().mockResolvedValue(wave) })
+    renderWithQuery(<WaveformCompare inputPath="/m/a.wav" outputPath="/out/a.aiff" enabled />)
+    fireEvent.click(screen.getByTestId('waveform-view-overlay'))
+    const fade = screen.getByTestId('waveform-overlay-fade')
+    expect(fade.previousElementSibling).toHaveTextContent('Before')
+    expect(fade.nextElementSibling).toHaveTextContent('After')
   })
 })
 
@@ -442,7 +466,8 @@ describe('WaveformSolo', () => {
     ;(window as unknown as { api: unknown }).api = { waveform, loudness, cancelAnalysis: vi.fn() }
     renderWithQuery(<WaveformSolo inputPath="/m/a.wav" enabled clipDb={-1} normalize={CFG_NONE} />)
     const solo = await screen.findByTestId('waveform-solo')
-    await waitFor(() => expect(solo).toHaveTextContent('-7.4 LUFS · 0.2 dBTP'))
+    await waitFor(() => expect(solo).toHaveTextContent('Volume -7.4 → -7.4 LUFS'))
+    expect(solo).toHaveTextContent('Peak 0.2 → 0.2 dBTP')
     // The solo strip is the open track's own wave — the one the user is looking at — so it
     // decodes at 'urgent', preempting the selected track's own 'high' passes as well as sweeps.
     expect(waveform).toHaveBeenCalledWith('/m/a.wav', 'urgent')
@@ -627,7 +652,48 @@ describe('WaveformSolo', () => {
         normalize={{ mode: 'loudness', targetLufs: -14, truePeakDb: -1, peakDb: -1 }}
       />,
     )
-    await screen.findByTestId('waveform-preview')
+    await screen.findByTestId('waveform-gain-delta')
+    expect(screen.queryByTestId('waveform-clipped')).not.toBeInTheDocument()
+  })
+
+  // With a trim the forecast waits for the scan, and until it lands the only thing to count is
+  // the original with its head still on: a warning that would go as soon as it was read.
+  it('names no peaks over the ceiling until the preview is there', async () => {
+    let land: (scan: unknown) => void = () => {}
+    const loudness = vi.fn().mockResolvedValue({ integratedLufs: -12, truePeakDb: 0 })
+    ;(window as unknown as { api: unknown }).api = {
+      cancelAnalysis: vi.fn(),
+      waveform: vi.fn().mockResolvedValue({ peaks: [1, 0.3], rms: [0, 0], durationSec: 10 }),
+      waveformScan: vi.fn(
+        () =>
+          new Promise((resolve) => {
+            land = resolve
+          }),
+      ),
+      loudness,
+    }
+    renderWithQuery(
+      <WaveformSolo
+        inputPath="/m/a.wav"
+        enabled
+        clipDb={-1}
+        normalize={{ mode: 'loudness', targetLufs: -14, truePeakDb: -1, peakDb: -1 }}
+        trim={{ startSec: 5 }}
+        durationSec={10}
+      />,
+    )
+    await waitFor(() =>
+      expect(screen.queryByTestId('waveform-compare-loading')).not.toBeInTheDocument(),
+    )
+    await waitFor(() => expect(loudness).toHaveBeenCalled())
+    expect(screen.queryByTestId('waveform-clipped')).not.toBeInTheDocument()
+    // The placeholder is drawn by the same function, from peaks of its own.
+    const drawn = () => vi.mocked(drawWaveform).mock.calls.filter(([, peaks]) => peaks[0] === 1)
+    await waitFor(() => expect(drawn()).not.toHaveLength(0))
+    for (const [, , opts] of drawn()) expect(opts?.marks).toBe(false)
+    const lane = { peaks: [0.99, 0.3], clipped: [false, false] }
+    await act(async () => land({ clipped: [false, false], channels: [lane, lane] }))
+    await screen.findByTestId('waveform-gain-delta')
     expect(screen.queryByTestId('waveform-clipped')).not.toBeInTheDocument()
   })
 
@@ -638,7 +704,7 @@ describe('WaveformSolo', () => {
       cancelAnalysis: vi.fn(),
       waveform: vi.fn().mockResolvedValue(wave),
       waveformScan: vi.fn().mockResolvedValue(null),
-      loudness: vi.fn().mockResolvedValue(null),
+      loudness: vi.fn().mockResolvedValue({ integratedLufs: -9, truePeakDb: 0 }),
     }
     renderWithQuery(
       <WaveformSolo
@@ -658,7 +724,7 @@ describe('WaveformSolo', () => {
       cancelAnalysis: vi.fn(),
       waveform: vi.fn().mockResolvedValue(wave),
       waveformScan: vi.fn().mockResolvedValue(null),
-      loudness: vi.fn().mockResolvedValue(null),
+      loudness: vi.fn().mockResolvedValue({ integratedLufs: -9, truePeakDb: 0 }),
     }
     renderWithQuery(
       <WaveformSolo
@@ -668,7 +734,7 @@ describe('WaveformSolo', () => {
         normalize={{ mode: 'peak', targetLufs: -14, truePeakDb: -1, peakDb: -1 }}
       />,
     )
-    await screen.findByTestId('waveform-preview')
+    await screen.findByTestId('waveform-gain-delta')
     expect(screen.queryByTestId('waveform-clipped')).not.toBeInTheDocument()
   })
 
@@ -701,8 +767,8 @@ describe('WaveformSolo', () => {
   })
 
   // With Loudness or Peak dialed in, the strip previews the outcome before any
-  // conversion: the original stays behind in grey, the predicted envelope draws in
-  // front, and the legend names the target it aims for.
+  // conversion: the predicted envelope with the original traced over it, and the figures
+  // name where the track lands.
   it('previews the loudness outcome over the original once measured', async () => {
     ;(window as unknown as { api: unknown }).api = {
       cancelAnalysis: vi.fn(),
@@ -726,24 +792,21 @@ describe('WaveformSolo', () => {
         normalize={{ mode: 'loudness', targetLufs: -14, truePeakDb: -1, peakDb: -1 }}
       />,
     )
-    const legend = await screen.findByTestId('waveform-preview')
-    // The legend states the predicted OUTCOME, not the dials: -20 LUFS gaining +6 dB
+    // The figures state the predicted OUTCOME, not the dials: -20 LUFS gaining +6 dB
     // lands the -8 dBTP peak at -2.0, well under the -1 ceiling — printing the ceiling
     // here (as it used to) claimed a peak the conversion never produces.
-    expect(legend).toHaveTextContent('-14.0 LUFS')
-    expect(legend).toHaveTextContent('-2.0 dBTP')
-    expect(legend).toHaveTextContent('(estimated)')
-    // The felt number — how hard the normalization pushes (-20 measured to -14) —
-    // lives in its own chip now, signed so a boost and a cut read apart at a glance,
-    // instead of trailing the target figures as one more dot-separated number.
-    // The felt number lives in its OWN testid'd chip now — found on its own, not by
-    // fishing it out of the legend's figures — signed so a boost and a cut read apart
-    // at a glance instead of trailing the targets as one more dot-separated number.
-    const delta = await screen.findByTestId('waveform-gain-delta')
-    expect(delta).toHaveTextContent('+6.0 dB')
+    expect(await screen.findByTestId('waveform-gain-delta')).toHaveTextContent('+6.0')
+    const figures = screen.getByTestId('waveform-figures')
+    expect(figures).toHaveTextContent('Volume -20.0 → -14.0 LUFS')
+    expect(figures).toHaveTextContent('Peak -8.0 → -2.0 dBTP')
+    await waitFor(() =>
+      expect(drawOutline).toHaveBeenCalledWith(expect.anything(), wave.peaks, expect.any(String)),
+    )
   })
 
   it('shows no preview while normalization is off', async () => {
+    vi.mocked(drawOutline).mockClear()
+    vi.mocked(drawWaveform).mockClear()
     ;(window as unknown as { api: unknown }).api = {
       cancelAnalysis: vi.fn(),
       waveform: vi.fn().mockResolvedValue(wave),
@@ -751,9 +814,10 @@ describe('WaveformSolo', () => {
       loudness: vi.fn().mockResolvedValue(null),
     }
     renderWithQuery(<WaveformSolo inputPath="/m/a.wav" enabled clipDb={-1} normalize={CFG_NONE} />)
-    await screen.findByTestId('waveform-solo')
-    await new Promise((r) => setTimeout(r, 0))
-    expect(screen.queryByTestId('waveform-preview')).not.toBeInTheDocument()
+    await waitFor(() =>
+      expect(drawWaveform).toHaveBeenCalledWith(expect.anything(), wave.peaks, expect.anything()),
+    )
+    expect(drawOutline).not.toHaveBeenCalled()
   })
 
   // rekordbox-style zoom: + stretches the strip inside a horizontal scroller so a
@@ -882,6 +946,8 @@ describe('WaveformSolo', () => {
   // The loudness preview needs the measurement; until it lands the strip stays the
   // plain original rather than guessing a gain from nothing.
   it('shows no loudness preview before the measurement lands', async () => {
+    vi.mocked(drawOutline).mockClear()
+    vi.mocked(drawWaveform).mockClear()
     ;(window as unknown as { api: unknown }).api = {
       cancelAnalysis: vi.fn(),
       waveform: vi.fn().mockResolvedValue(wave),
@@ -896,9 +962,365 @@ describe('WaveformSolo', () => {
         normalize={{ mode: 'loudness', targetLufs: -14, truePeakDb: -1, peakDb: -1 }}
       />,
     )
-    await screen.findByTestId('waveform-solo')
-    await new Promise((r) => setTimeout(r, 0))
-    expect(screen.queryByTestId('waveform-preview')).not.toBeInTheDocument()
+    await waitFor(() =>
+      expect(drawWaveform).toHaveBeenCalledWith(expect.anything(), wave.peaks, expect.anything()),
+    )
+    expect(drawOutline).not.toHaveBeenCalled()
+  })
+})
+
+// The DJ decides by looking at the wave, so nothing an option changes may move it: the wave
+// comes first, and the room under it is the same whatever there is to say.
+describe('the wave slot', () => {
+  const measured = { integratedLufs: -18.8, truePeakDb: -5.5 }
+  const PEAK: NormalizeConfig = { ...CFG_NONE, mode: 'peak' }
+  const STREAMING: NormalizeConfig = { ...CFG_NONE, mode: 'loudness' }
+  const CLUB: NormalizeConfig = { ...STREAMING, targetLufs: -9 }
+
+  // Its loudest sample sits 0.8 dB under the true peak.
+  const lane = { peaks: [0.1, 10 ** (-6.3 / 20)], clipped: [false, false] }
+  const quietScan: WaveformScan = { clipped: [false, false], channels: [lane, lane] }
+
+  function serve(loudness: unknown = measured): void {
+    ;(window as unknown as { api: unknown }).api = {
+      cancelAnalysis: vi.fn(),
+      waveform: vi.fn().mockResolvedValue(stereoWave),
+      waveformScan: vi.fn().mockResolvedValue(quietScan),
+      loudness: vi.fn().mockResolvedValue(loudness),
+    }
+  }
+
+  function solo(normalize: NormalizeConfig): React.JSX.Element {
+    return <WaveformSolo inputPath="/m/a.wav" enabled normalize={normalize} />
+  }
+
+  function pair(): React.JSX.Element {
+    return <WaveformCompare inputPath="/m/a.wav" outputPath="/out/a.aiff" enabled />
+  }
+
+  function mountSolo(initial: NormalizeConfig) {
+    const client = createQueryClient()
+    const tree = (normalize: NormalizeConfig) => (
+      <QueryClientProvider client={client}>{solo(normalize)}</QueryClientProvider>
+    )
+    const { rerender } = render(tree(initial))
+    return { pick: (normalize: NormalizeConfig) => rerender(tree(normalize)) }
+  }
+
+  // Everything that takes up room: jsdom lays nothing out, so the classes stand for it.
+  // The clip flag is left out because it only fills the room its neighbour leaves.
+  function room(): string[] {
+    const slot = screen.getByTestId('normalize-wave-slot')
+    const [waveBox, under] = [...slot.children]
+    const figures = screen.getByTestId('waveform-figures')
+    return [
+      waveBox.querySelector('canvas')?.className ?? '',
+      under.className,
+      ...[figures, ...figures.querySelectorAll('*:not(.hidden)')]
+        .filter((el) => el.getAttribute('data-testid') !== 'waveform-gain-delta')
+        .map((el) => el.className.replace('invisible', '').trim()),
+      ...[...under.children].map((el) => el.className.replace('invisible', '').trim()),
+    ]
+  }
+
+  it.each([
+    ['the solo wave', solo(PEAK)],
+    ['the before and after', pair()],
+  ])('puts %s first and its figures under it', async (_, ui) => {
+    serve()
+    renderWithQuery(ui)
+    const slot = await screen.findByTestId('normalize-wave-slot')
+    expect(slot.firstElementChild?.querySelector('canvas')).toBeInTheDocument()
+    expect(slot.firstElementChild).not.toContainElement(screen.getByTestId('waveform-figures'))
+  })
+
+  it.each([
+    ['no option', CFG_NONE, '-18.8 LUFS', '-5.5 dBTP', '0.0 dB'],
+    ['peak −1', PEAK, '-13.5 LUFS', '-0.2 dBTP', '+5.3 dB'],
+    ['club', CLUB, '-9.0 LUFS', '-1.0 dBTP', '+9.8 dB'],
+  ])('reads where the track lands with %s', async (_, normalize, lufs, peak, gain) => {
+    serve()
+    renderWithQuery(solo(normalize))
+    const figures = await screen.findByTestId('waveform-figures')
+    await waitFor(() => expect(figures).toHaveTextContent(`Volume -18.8 → ${lufs}`))
+    expect(figures).toHaveTextContent(`Peak -5.5 → ${peak}`)
+    expect(figures).toHaveTextContent(`Gain ${gain}`)
+  })
+
+  // Zoom sits at the end of its row, so a neighbour that vanished would drag it along.
+  it('keeps the split toggle in place, dimmed, while a preview has no lanes to split', async () => {
+    serve()
+    const { pick } = mountSolo(CFG_NONE)
+    const places = (): string[] =>
+      [
+        ...(screen.getByTestId('waveform-zoom-in').parentElement?.parentElement?.children ?? []),
+      ].map((el) => el.className)
+    await screen.findByTestId('waveform-split')
+    const offered = places()
+    pick(PEAK)
+    await screen.findByText('+5.3')
+    expect(screen.getByTestId('waveform-split')).toHaveAttribute('aria-disabled', 'true')
+    expect(places()).toEqual(offered)
+  })
+
+  // Otherwise the tall wave could only be shortened by giving up the option.
+  it('lets a split wave be shortened during a preview', async () => {
+    serve()
+    const { pick } = mountSolo(CFG_NONE)
+    fireEvent.click(await screen.findByTestId('waveform-split'))
+    pick(PEAK)
+    await screen.findByText('+5.3')
+    expect(screen.getByTestId('waveform-split')).not.toHaveAttribute('aria-disabled')
+    fireEvent.click(screen.getByTestId('waveform-split'))
+    expect(screen.getByTestId('waveform-strip').querySelector('canvas')).toHaveClass('h-24')
+    expect(screen.getByTestId('waveform-split')).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  // A natively disabled button drops the focus of whoever just pressed it.
+  it('keeps the focus on the split toggle once it has nothing left to do', async () => {
+    serve()
+    const { pick } = mountSolo(CFG_NONE)
+    fireEvent.click(await screen.findByTestId('waveform-split'))
+    pick(PEAK)
+    await screen.findByText('+5.3')
+    const toggle = screen.getByTestId('waveform-split')
+    toggle.focus()
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-disabled', 'true')
+    expect(toggle).toBeEnabled()
+    expect(toggle).toHaveFocus()
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('names the line of figures for a screen reader', async () => {
+    serve()
+    mountSolo(CFG_NONE)
+    await screen.findByTestId('waveform-gain-delta')
+    expect(screen.getByRole('group', { name: 'Loudness' })).toBe(
+      screen.getByTestId('waveform-figures'),
+    )
+  })
+
+  // A prediction and a measurement read alike; the pair and the untouched track are measured.
+  it('tells a predicted line from a measured one', async () => {
+    serve()
+    const { pick } = mountSolo(CFG_NONE)
+    await screen.findByTestId('waveform-gain-delta')
+    const figures = screen.getByTestId('waveform-figures')
+    expect(figures).not.toHaveAccessibleDescription()
+    pick(PEAK)
+    expect(figures).toHaveAccessibleDescription('(estimated)')
+    expect(figures).not.toHaveTextContent('(estimated)')
+    fireEvent.pointerEnter(figures)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('(estimated)')
+  })
+
+  it('does not call the measured pair a prediction', async () => {
+    serve()
+    renderWithQuery(pair())
+    await screen.findByTestId('waveform-gain-delta')
+    expect(screen.getByTestId('waveform-figures')).not.toHaveAccessibleDescription()
+  })
+
+  it('takes the same room for every option, measured or not', async () => {
+    serve(null)
+    const first = renderWithQuery(solo(PEAK))
+    await screen.findByTestId('waveform-split')
+    const unmeasured = room()
+    first.unmount()
+
+    serve()
+    const { pick } = mountSolo(CFG_NONE)
+    await screen.findByTestId('waveform-gain-delta')
+    expect(room()).toEqual(unmeasured)
+    for (const option of [PEAK, STREAMING, CLUB]) {
+      pick(option)
+      expect(room()).toEqual(unmeasured)
+    }
+  })
+
+  // A silent file has no level to quote; a line of -∞ and NaN would read as a fault.
+  it.each([
+    ['not measured yet', null],
+    ['silent', { integratedLufs: Number.NEGATIVE_INFINITY, truePeakDb: Number.NEGATIVE_INFINITY }],
+  ])('keeps the line but shows no figures for a track that is %s', async (_, loudness) => {
+    serve(loudness)
+    renderWithQuery(solo(PEAK))
+    await waitFor(() =>
+      expect(screen.queryByTestId('waveform-compare-loading')).not.toBeInTheDocument(),
+    )
+    const figures = screen.getByTestId('waveform-figures')
+    expect(figures).toHaveClass('invisible')
+    expect(figures.textContent).not.toMatch(/\d|∞|NaN/)
+  })
+
+  it('takes the same room before and after converting', async () => {
+    serve()
+    const alone = renderWithQuery(solo(CFG_NONE))
+    await screen.findByTestId('waveform-gain-delta')
+    const before = room()
+    alone.unmount()
+    renderWithQuery(pair())
+    await screen.findByTestId('waveform-gain-delta')
+    expect(room()).toEqual(before)
+  })
+
+  // The lanes only exist for the source, but falling back to the short wave when an option
+  // takes over would move everything under it.
+  it('keeps the split height when an option replaces the lanes, and drops it only from the button', async () => {
+    serve()
+    const { pick } = mountSolo(CFG_NONE)
+    const canvas = (): Element | null =>
+      screen.getByTestId('waveform-strip').querySelector('canvas')
+    fireEvent.click(await screen.findByTestId('waveform-split'))
+    expect(canvas()).toHaveClass('h-36')
+    pick(PEAK)
+    await screen.findByText('+5.3')
+    expect(canvas()).toHaveClass('h-36')
+    pick(CFG_NONE)
+    expect(canvas()).toHaveClass('h-36')
+    fireEvent.click(screen.getByTestId('waveform-split'))
+    expect(canvas()).toHaveClass('h-24')
+  })
+
+  it('keeps the split height in the overlaid view', async () => {
+    serve()
+    renderWithQuery(pair())
+    fireEvent.click(await screen.findByTestId('waveform-split'))
+    fireEvent.click(screen.getByTestId('waveform-view-overlay'))
+    expect(screen.getByTestId('waveform-overlay-canvas')).toHaveClass('h-36')
+  })
+
+  // Touching an option on a converted track swaps the pair for the preview; a split of its
+  // own in each would change the height right then.
+  it('shares one split between the preview and the pair when given it', async () => {
+    serve()
+    const client = createQueryClient()
+    function Both({ converted }: { converted: boolean }): React.JSX.Element {
+      const split = useState(false)
+      return converted ? (
+        <WaveformCompare inputPath="/m/a.wav" outputPath="/out/a.aiff" enabled splitState={split} />
+      ) : (
+        <WaveformSolo inputPath="/m/a.wav" enabled normalize={PEAK} splitState={split} />
+      )
+    }
+    const tree = (converted: boolean) => (
+      <QueryClientProvider client={client}>
+        <Both converted={converted} />
+      </QueryClientProvider>
+    )
+    const { rerender } = render(tree(true))
+    fireEvent.click(await screen.findByTestId('waveform-split'))
+    rerender(tree(false))
+    expect(screen.getByTestId('waveform-strip').querySelector('canvas')).toHaveClass('h-36')
+  })
+
+  // The slider used to add a row of its own, so opening the overlaid view pushed down
+  // everything under the wave.
+  it('keeps the fade slider in the row the figures already take', async () => {
+    serve()
+    renderWithQuery(pair())
+    const under = (await screen.findByTestId('normalize-wave-slot')).children[1]
+    fireEvent.click(screen.getByTestId('waveform-view-overlay'))
+    expect(under).toContainElement(screen.getByTestId('waveform-overlay-fade'))
+  })
+
+  describe('while the gain moves', () => {
+    let frames: Map<number, FrameRequestCallback>
+    let now = 0
+    beforeEach(() => {
+      frames = new Map()
+      now = 0
+      let nextFrame = 1
+      vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+        const id = nextFrame++
+        frames.set(id, cb)
+        return id
+      })
+      vi.stubGlobal('cancelAnimationFrame', (id: number) => {
+        frames.delete(id)
+      })
+    })
+    afterEach(() => {
+      vi.unstubAllGlobals()
+    })
+
+    const runFrame = (): Promise<void> =>
+      act(async () => {
+        now += 16
+        const pending = [...frames.values()]
+        frames.clear()
+        for (const frame of pending) frame(now)
+      })
+    const loudest = (): number =>
+      Math.max(...(vi.mocked(drawWaveform).mock.lastCall?.[1] ?? [Number.NaN]))
+
+    async function settled() {
+      serve()
+      const mounted = mountSolo(CFG_NONE)
+      await screen.findByTestId('waveform-split')
+      await screen.findByTestId('waveform-gain-delta')
+      await runFrame()
+      vi.mocked(drawWaveform).mockClear()
+      vi.mocked(drawOutline).mockClear()
+      return mounted
+    }
+
+    // The eye follows the wave growing out of the original; a cut from one drawing to
+    // another says something changed but not what.
+    it('grows the wave from the original to the result, once per frame', async () => {
+      const { pick } = await settled()
+      pick(PEAK)
+      const heights: number[] = []
+      for (let i = 0; i < 20; i++) {
+        const drawn = vi.mocked(drawWaveform).mock.calls.length
+        await runFrame()
+        const painted = vi.mocked(drawWaveform).mock.calls.length - drawn
+        expect(painted).toBeLessThanOrEqual(1)
+        if (painted) heights.push(loudest())
+      }
+      expect(heights.length).toBeGreaterThan(8)
+      expect(heights[0]).toBeLessThan(1.2)
+      expect(heights).toEqual([...heights].sort((a, b) => a - b))
+      expect(heights.at(-1)).toBeCloseTo(10 ** (5.3 / 20))
+      expect(vi.mocked(drawWaveform).mock.lastCall?.[2]).toMatchObject({
+        limitDb: 0,
+        limitMarks: 'tip',
+      })
+      expect(vi.mocked(drawOutline).mock.lastCall?.[1]).toBe(stereoWave.peaks)
+      // The result would cover a line drawn before it.
+      expect(vi.mocked(drawOutline).mock.invocationCallOrder.at(-1)).toBeGreaterThan(
+        vi.mocked(drawWaveform).mock.invocationCallOrder.at(-1) ?? Number.NaN,
+      )
+    })
+
+    it('shrinks back to the original when the option is taken off', async () => {
+      const { pick } = await settled()
+      pick(PEAK)
+      for (let i = 0; i < 20; i++) await runFrame()
+      pick(CFG_NONE)
+      await runFrame()
+      await runFrame()
+      await runFrame()
+      expect(loudest()).toBeGreaterThan(0)
+      expect(loudest()).toBeLessThanOrEqual(1)
+      for (let i = 0; i < 20; i++) await runFrame()
+      expect(vi.mocked(drawWaveform).mock.lastCall?.[1]).toEqual(stereoWave.peaks)
+    })
+
+    // A figure caught halfway is true for no option.
+    it('reads out the settled level under the cursor from the first frame', async () => {
+      const { pick } = await settled()
+      const strip = screen.getByTestId('waveform-strip')
+      strip.getBoundingClientRect = () =>
+        ({ left: 0, width: 200, top: 0, height: 48, right: 200, bottom: 48, x: 0, y: 0 }) as DOMRect
+      // Bucket 2 of [0.1, 0.9, 0.4, 1] is 0.4, -8.0 dB, and 5.3 dB more is -2.7.
+      fireEvent.pointerMove(strip, { clientX: 120 })
+      expect(screen.getByTestId('waveform-hover')).toHaveTextContent('-8.0 dB')
+      pick(PEAK)
+      expect(screen.getByTestId('waveform-hover')).toHaveTextContent('-2.7 dB')
+    })
   })
 })
 
@@ -1133,6 +1555,49 @@ describe('Strip deep zoom detail', () => {
     await waitFor(() => expect(hiRes).toHaveStyle({ left: '50%', width: '6.25%' }))
     expect(hiResDraws()[hiResDraws().length - 1][1]).toEqual([0.5, 0.6])
     expect(hiRes.width).toBe(PANEL)
+  })
+
+  // This deep the DJ looks at single peaks, and a wave growing under them reads as a blur.
+  // The window is decoded under the preview too, so going back has it at hand.
+  it('switches between the option and the original at once', async () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(PANEL)
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(PANEL * ZOOM)
+    const waveformWindow = vi.fn(async () => ({ peaks: windowPeaks, rms: windowPeaks }))
+    installApi({ waveformWindow })
+    const client = createQueryClient()
+    const strip = (preview: { gainDb?: number; limitDb?: number }) => (
+      <QueryClientProvider client={client}>
+        <Strip
+          wave={wave}
+          loading={false}
+          loudness={undefined}
+          color={AFTER_COLOR}
+          inputPath="/m/a.flac"
+          zoom={ZOOM}
+          {...preview}
+        />
+      </QueryClientProvider>
+    )
+    const { rerender } = render(strip({ gainDb: 6, limitDb: 0 }))
+    const base = screen.getByTestId('waveform-strip').querySelector('canvas')
+    await waitFor(() => expect(waveformWindow).toHaveBeenCalled())
+    await act(async () => {})
+    vi.mocked(drawWaveform).mockClear()
+
+    rerender(strip({}))
+    const hiRes = screen.getByTestId('waveform-hires')
+    const draws = (on: Element | null) =>
+      vi.mocked(drawWaveform).mock.calls.filter(([canvas]) => canvas === on)
+    expect(draws(hiRes).map(([, peaks]) => peaks)).toEqual([windowPeaks])
+    expect(draws(base)).toEqual([])
+
+    rerender(strip({ gainDb: 6, limitDb: 0 }))
+    expect(screen.queryByTestId('waveform-hires')).not.toBeInTheDocument()
+    await waitFor(() => expect(draws(base)).toHaveLength(1))
+    await new Promise((r) => setTimeout(r, 60))
+    expect(draws(base).map(([, peaks]) => peaks[0])).toEqual([
+      expect.closeTo(wave.peaks[0] * 10 ** (6 / 20)),
+    ])
   })
 
   it('draws nothing on the detail canvas until a window has been decoded', async () => {

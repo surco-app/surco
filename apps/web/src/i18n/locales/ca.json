@@ -3417,7 +3417,7 @@
           },
           {
             "title": "Mira què li passarà a una pista",
-            "text": "Obre'n qualsevol. La targeta «Què passarà amb aquesta pista» et diu quant puja o baixa i si cal limitar els pics."
+            "text": "Obre'n qualsevol. L'ona ensenya com quedarà i la frase de sota diu quant puja o baixa i si cal limitar els pics."
           },
           {
             "title": "Prem «Convertir»",
@@ -3426,7 +3426,7 @@
         ],
         "points": [
           "El sostre de pics ve a −1 dBTP. És un límit de seguretat, no un segon objectiu.",
-          "Si per arribar-hi cal limitar molt, la targeta t'avisa que es perd una mica de pegada.",
+          "Si per arribar-hi cal limitar molt, es perd una mica de pegada. La frase sota l'ona diu quants dB frena el limitador.",
           "Igualar torna a codificar l'àudio. Si el format de sortida és MP3 i escrius sobre l'original, Surco t'ho pregunta abans. Amb el format per defecte, cada pista surt en AIFF.",
           "Si tornes a desar una pista ja igualada, no es torna a pujar.",
           "Els cue points de Traktor es conserven, tret de l'ALAC."

@@ -204,6 +204,65 @@ describe('QualitySection skeleton handoff', () => {
   })
 })
 
+// Only peak mode sizes its gain from the loudest sample, and reading it decodes the whole
+// file, so a track with any other option must not pay for it.
+describe('QualitySection peak estimate', () => {
+  function mount(
+    mode: NormalizeConfig['mode'],
+    over: Partial<TrackItem> = {},
+  ): ReturnType<typeof vi.fn> {
+    const lane = { peaks: [0.1, 10 ** (-5.3 / 20)], clipped: [false, false] }
+    const waveformScan = vi.fn().mockResolvedValue({ clipped: [], channels: [lane, lane] })
+    ;(window as unknown as { api: unknown }).api = {
+      loudness: vi.fn().mockResolvedValue({
+        integratedLufs: -18,
+        truePeakDb: -4.5,
+        lra: 5,
+        channelBalanceDb: null,
+        dcOffset: null,
+        crestDb: null,
+        noiseFloorDb: null,
+      }),
+      waveformScan,
+      cancelAnalysis: vi.fn(),
+      peekAnalysis: async () => null,
+    }
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <QualitySection
+          item={{ ...track(), ...over }}
+          showSpectrum={false}
+          showLoudness
+          normalize={{ ...OFF, mode, peakDb: -1 }}
+          open
+          onToggle={vi.fn()}
+          onShowLoudnessHelp={vi.fn()}
+        />
+      </QueryClientProvider>,
+    )
+    return waveformScan
+  }
+
+  it('announces the gain of the loudest sample, like the volume section', async () => {
+    mount('peak')
+    expect(await screen.findByTestId('loudness-estimate-lufs')).toHaveTextContent('→ -13.7')
+    expect(screen.getByTestId('loudness-estimate-peak')).toHaveTextContent('→ -0.2')
+  })
+
+  it('does not read the samples for a loudness target', async () => {
+    const waveformScan = mount('loudness')
+    expect(await screen.findByTestId('loudness-estimate-lufs')).toBeInTheDocument()
+    expect(waveformScan).not.toHaveBeenCalled()
+  })
+
+  // Whether the limiter engages then depends on the peak of the part kept.
+  it('reads them for a loudness target once a trim narrows the file', async () => {
+    const waveformScan = mount('loudness', { trim: { startSec: 1 }, duration: 10 })
+    expect(await screen.findByTestId('loudness-estimate-lufs')).toBeInTheDocument()
+    expect(waveformScan).toHaveBeenCalled()
+  })
+})
+
 describe('QualitySection analysis gating', () => {
   it('does not analyze while the section is collapsed', async () => {
     const spectrogram = vi

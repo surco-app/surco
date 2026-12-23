@@ -1,5 +1,5 @@
 import { PROBED_CEILING_HZ } from '../../../shared/spectrum'
-import type { Mp3Quality, NormalizeConfig } from '../../../shared/types'
+import type { Mp3Quality, NormalizeConfig, TrimRange } from '../../../shared/types'
 import { formatFixed, formatUpTo } from './numberFormat'
 
 // Three-step lossless verdict (green/amber/red), banded on the absolute cutoff
@@ -138,6 +138,21 @@ export function formatDb(value: number, language: string): string {
   return formatFixed(value, 1, language)
 }
 
+// The tenth formatDb shows, for what is decided or signed by the figure on screen. A hair
+// either side of zero gives 0, never -0.
+export function roundDb(value: number): number {
+  return Math.round(value * 10) / 10 || 0
+}
+
+// A change of level, always signed: "+4.5", "-2.0", "0.0".
+export function formatGain(db: number, language: string): string {
+  const rounded = roundDb(db)
+  return `${rounded > 0 ? '+' : ''}${formatDb(rounded, language)}`
+}
+
+// Stands for any two-digit figure where a text reserves its room before it has one.
+export const WIDEST_DB = 88.8
+
 // Three-step quality grade behind the loudness pills' colour (green/amber/red),
 // so the verdict is readable without understanding the number. Tuned for a
 // DJ/streaming library rather than mastering, and deliberately lenient in the
@@ -209,6 +224,93 @@ export function formatPercent(fraction: number, language: string): string {
   return `${formatFixed(fraction * 100, 1, language)}%`
 }
 
+// The peak the section offers to raise a track to, and the least room under it that is
+// worth offering: below a decibel the change is barely audible.
+export const SUGGESTED_PEAK_DB = -1
+export const MIN_HEADROOM_DB = 1
+
+// What the gain is worked out from. samplePeakDb is null while it is not known yet; only peak
+// mode reads it.
+export interface ConversionLevels {
+  integratedLufs: number
+  truePeakDb: number
+  samplePeakDb: number | null
+}
+
+// A stretch of the track, as 0..1 fractions of it.
+export interface TrackPart {
+  from: number
+  to: number
+}
+
+// The part a staged trim keeps; undefined when it keeps everything.
+export function keptPart(
+  trim: TrimRange | undefined,
+  durationSec: number | undefined,
+): TrackPart | undefined {
+  if (!durationSec || (trim?.startSec === undefined && trim?.endSec === undefined)) return undefined
+  return {
+    from: (trim.startSec ?? 0) / durationSec,
+    to: (trim.endSec ?? durationSec) / durationSec,
+  }
+}
+
+// The bucket a cut falls in counts: it may hold a peak that stays.
+export function bucketsIn<T>(values: T[], part: TrackPart | undefined): T[] {
+  if (!part) return values
+  return values.slice(
+    Math.max(0, Math.floor(part.from * values.length)),
+    Math.ceil(part.to * values.length),
+  )
+}
+
+// The levels of the audio the conversion keeps. It sizes a peak gain from the loudest sample
+// (the true peak also counts what the signal reaches between samples), read off the lanes of
+// each channel, never off an envelope that averages them. `lanes` is undefined while they are
+// on their way and null when the file has no exact reading. The true peak stands in then: it
+// is never lower, so the gain it announces falls short instead of overpromising. A lane pinned
+// at 1 is no exact reading either, since the scan cuts there whatever a hot lossy decode goes
+// over.
+export function conversionLevels(
+  whole: { integratedLufs: number; truePeakDb: number },
+  lanes: number[][] | null | undefined,
+  kept?: TrackPart,
+): ConversionLevels | null {
+  const { integratedLufs, truePeakDb } = whole
+  // A cut can change the true peak as well, so nothing is known of a trimmed track.
+  if (lanes === undefined) return kept ? null : { integratedLufs, truePeakDb, samplePeakDb: null }
+  const loudest = (part?: TrackPart): number => {
+    let max = 0
+    for (const lane of lanes ?? []) for (const p of bucketsIn(lane, part)) if (p > max) max = p
+    return max
+  }
+  const peak = loudest(kept)
+  if (peak <= 0 || peak >= 1) return { integratedLufs, truePeakDb, samplePeakDb: truePeakDb }
+  const samplePeakDb = 20 * Math.log10(peak)
+  // The kept part has no true peak of its own, so it is taken to stand as far over the
+  // samples as in the whole file. With the whole file pinned, that distance is not known.
+  const wholePeak = loudest()
+  if (wholePeak >= 1) return { integratedLufs, truePeakDb: samplePeakDb, samplePeakDb }
+  const cutDb = samplePeakDb - 20 * Math.log10(wholePeak)
+  return { integratedLufs, truePeakDb: truePeakDb + cutDb, samplePeakDb }
+}
+
+export function headroomDb(samplePeak: number | null): number | null {
+  return samplePeak === null || !Number.isFinite(samplePeak) ? null : SUGGESTED_PEAK_DB - samplePeak
+}
+
+// The same clamps ffmpeg enforces (loudnorm rejects I outside [-70,-5], TP outside [-9,0]),
+// so a target typed out of range shows what the conversion will actually do.
+export function clampLoudnessTargets(cfg: NormalizeConfig): {
+  targetLufs: number
+  ceilingDb: number
+} {
+  return {
+    targetLufs: Math.min(-5, Math.max(-70, cfg.targetLufs)),
+    ceilingDb: Math.min(0, Math.max(-9, cfg.truePeakDb)),
+  }
+}
+
 // Where the track lands after normalization, without converting it. A user was
 // re-converting the same FLAC over and over just to read the resulting numbers: both
 // modes apply a CONSTANT gain, so the outcome is arithmetic on figures the analysis
@@ -233,9 +335,13 @@ export interface NormalizePrediction {
 
 export function predictNormalized(
   cfg: NormalizeConfig,
-  measured: { integratedLufs: number | null; truePeakDb: number | null },
+  measured: {
+    integratedLufs: number | null
+    truePeakDb: number | null
+    samplePeakDb: number | null
+  } | null,
 ): NormalizePrediction | null {
-  if (cfg.mode === 'none') return null
+  if (cfg.mode === 'none' || !measured) return null
   const { integratedLufs: lufs, truePeakDb: peak } = measured
   // A missing or infinite reading (a silent decode reads -Infinity) would turn every
   // figure below into NaN on screen — no estimate is better than a fabricated one.
@@ -243,16 +349,14 @@ export function predictNormalized(
     return null
 
   if (cfg.mode === 'peak') {
-    // Peak mode sizes its gain from the peak, so the peak lands exactly on the target
-    // and the loudness follows by the same amount.
-    const gain = cfg.peakDb - peak
-    return { lufs: lufs + gain, truePeakDb: cfg.peakDb, limited: false, gainDb: gain }
+    // The loudest sample lands exactly on the target, so the true peak can read above it.
+    const { samplePeakDb: samplePeak } = measured
+    if (samplePeak === null || !Number.isFinite(samplePeak)) return null
+    const gain = cfg.peakDb - samplePeak
+    return { lufs: lufs + gain, truePeakDb: peak + gain, limited: false, gainDb: gain }
   }
 
-  // Same clamps ffmpeg enforces (loudnorm rejects I outside [-70,-5], TP outside [-9,0]),
-  // so a target typed out of range predicts what the conversion will actually do.
-  const target = Math.min(-5, Math.max(-70, cfg.targetLufs))
-  const ceiling = Math.min(0, Math.max(-9, cfg.truePeakDb))
+  const { targetLufs: target, ceilingDb: ceiling } = clampLoudnessTargets(cfg)
   const gain = target - lufs
   const linearPeak = peak + gain
   // reachesTargetLinearly, restated: when the gained peak would clear the ceiling, the

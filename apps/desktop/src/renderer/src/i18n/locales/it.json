@@ -1039,11 +1039,10 @@
     "loudnessNoiseLabel": "Rumore di fondo",
     "loudnessNoiseHint": "Rumore di fondo (dB). Il livello del tratto più silenzioso del brano. Più basso è, più è pulito",
     "loudnessHelpTitle": "Cosa significano?",
-    "waveformSource": "Originale",
+    "waveformGain": "Guadagno",
     "waveformClipped": "Picchi di campione sopra {{db}} dBFS",
     "waveformClipping": "Clipping",
     "waveformSplit": "Separa i canali",
-    "waveformPreview": "Anteprima",
     "waveformZoomIn": "Ingrandisci",
     "waveformZoomOut": "Riduci",
     "waveformZoomReset": "Ripristina lo zoom",
@@ -1223,9 +1222,9 @@
     "loudnessRangeCrest": "Buono da 12 dB in su.",
     "loudnessFixCrest": "Non si può correggere qui, viene dal master.",
     "loudnessRangeBalance": "Buono sotto 1 dB.",
-    "loudnessFixBalance": "Può migliorare con la modalità Picco e «Normalizza i canali stereo in modo indipendente».",
+    "loudnessFixBalance": "Può migliorare con la modalità Picco e «Canali separati».",
     "loudnessRangeDc": "Buono sotto lo 0,2 %.",
-    "loudnessFixDc": "Si può correggere. Attiva «Rimuovi il DC offset (centra su 0,0)» in Uniforma il volume (modalità Loudness o Picco).",
+    "loudnessFixDc": "Si può correggere. Attiva «Rimuovi DC» in Uniforma il volume (modalità Loudness o Picco).",
     "loudnessRangeNoise": "Buono a -45 dB o meno.",
     "loudnessFixNoise": "In un rip da vinile può scendere con «Rumore di fondo» in Riparazione vinile. Altrimenti viene dall'origine o dalla registrazione.",
     "loudnessAfterHeader": "ora → dopo la conversione",
@@ -1845,12 +1844,22 @@
   "normalize": {
     "title": "Uniforma il volume",
     "hint": "Porta ogni brano a una loudness o a un picco obiettivo.",
-    "editorHint": "Porta ogni brano a una loudness o a un picco obiettivo.",
+    "editorHint": "Porta ogni brano a una loudness o a un picco obiettivo. Il limiter e la codifica MP3 possono spostare un po' i picchi. Surco misura il file e, se superano il tetto, lo rigenera con i picchi più bassi, quindi può finire un po' sotto l'obiettivo.",
     "fadeValue": "Dopo al {{pct}} %",
     "mode": {
       "none": "No",
       "loudness": "Loudness",
       "peak": "Picco"
+    },
+    "option": {
+      "peak": "Picco −1"
+    },
+    "picker": {
+      "mode": "Uniforma per",
+      "target": "Obiettivo",
+      "ceiling": "Tetto",
+      "perChannel": "Canali separati",
+      "removeDc": "Rimuovi DC"
     },
     "preset": {
       "streaming": "Streaming −14",
@@ -1881,22 +1890,19 @@
       "loudness": "Tutti i brani usciranno forti allo stesso modo. Il guadagno porta ciascuno all'obiettivo.",
       "peak": "Uniforma il campione più alto di ogni brano. Il volume percepito continuerà a variare."
     },
-    "plan": {
-      "head": "Cosa succederà a questo brano",
-      "limited": "Cambierà di {{gain}} dB fino a {{lufs}} LUFS. I picchi supererebbero il tetto di {{over}} dB, quindi il limiter li fermerà a {{peak}} dBTP.",
-      "limitedTouch": "Cambierà di {{gain}} dB fino a {{lufs}} LUFS. I picchi resterebbero proprio al tetto di {{peak}} dBTP, meno di 0,1 dB sopra, quindi il limiter li sfiora appena.",
-      "limitedSub": "Si tagliano solo i picchi in eccesso, ma con così tanto limiter aspettati un filo di impatto in meno sui colpi più forti.",
-      "limitedSubLight": "Si tagliano solo le punte dei transienti più aguzzi. Un tocco così leggero non si sente.",
-      "gain": "Cambierà di {{gain}} dB fino a {{lufs}} LUFS con un guadagno costante. I picchi resteranno a {{peak}} dBTP e il tetto non interviene.",
-      "gainSub": "Non si limita né si comprime niente. La dinamica resta intatta.",
-      "peak": "Cambierà di {{gain}} dB e il campione più alto finirà esattamente a {{peak}} dBFS.",
-      "peakSub": "Guadagno costante, senza limiter. Suonerà a circa {{lufs}} LUFS.",
-      "mp3Ceiling": "La codifica in MP3 alza un po' i picchi, quindi Surco misura l'MP3 e, se supera {{ceiling}} dBTP, lo ricodifica con i picchi più bassi. Può finire un po' sotto {{lufs}} LUFS.",
-      "limiterCeiling": "Il limiter contiene i picchi campione per campione e tra un campione e l'altro possono restare un po' sopra, quindi Surco misura il file e, se supera {{ceiling}} dBTP, lo rigenera con i picchi più bassi. Può finire un po' sotto {{lufs}} LUFS.",
-      "figures": "{{now}} → {{lufs}} LUFS · {{gain}} dB · {{peak}} dBTP",
-      "figuresPeak": "{{gain}} dB · {{peak}} dBFS"
+    "finding": {
+      "room": "C'è margine per salire di {{gain}} dB senza limiter.",
+      "full": "Non c'è più margine per alzarlo senza limiter.",
+      "apply": "Alza di {{gain}} dB",
+      "applied": "Applicato"
     },
-    "hideHints": "Nascondi queste spiegazioni (si riattivano in Impostazioni → Editor)",
+    "outcome": {
+      "none": "Resta com'è.",
+      "gain": "Cambia tutto il brano di {{gain}} dB in modo uniforme, senza limiter.",
+      "perChannel": "Porta ogni canale a {{peak}} dB separatamente, senza limiter.",
+      "limited": "Cambia di {{gain}} dB e il limiter contiene fino a {{over}} dB di picchi.",
+      "limitedTouch": "Cambia di {{gain}} dB e il limiter sfiora appena i picchi."
+    },
     "row": {
       "none": "Volume originale",
       "measured": "Suona a {{now}} LUFS, uscirà a {{target}}",

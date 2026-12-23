@@ -3417,7 +3417,7 @@
           },
           {
             "title": "Veja o que vai acontecer com uma faixa",
-            "text": "Abra qualquer uma. O cartão “O que vai acontecer com esta faixa” diz quanto ela sobe ou desce e se os picos precisam de limitação."
+            "text": "Abra qualquer uma. A onda mostra como ela vai ficar, e a frase embaixo diz quanto ela sobe ou desce e se os picos precisam de limitação."
           },
           {
             "title": "Clique em “Converter”",
@@ -3426,7 +3426,7 @@
         ],
         "points": [
           "O teto de picos é −1 dBTP por padrão. É um limite de segurança, não um segundo alvo.",
-          "Se chegar lá exigir muita limitação, o cartão avisa que se perde um pouco de punch.",
+          "Se chegar lá exigir muita limitação, perde-se um pouco de punch. A frase embaixo da onda diz quantos dB o limitador segura.",
           "Igualar o volume recodifica o áudio. Se o formato de saída é MP3 e você grava sobre o original, o Surco pergunta antes. Com o formato padrão, cada faixa sai em AIFF.",
           "Salvar de novo uma faixa já igualada não a sobe outra vez.",
           "Os cue points do Traktor são mantidos, menos em ALAC."

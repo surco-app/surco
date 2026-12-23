@@ -3419,7 +3419,7 @@
           },
           {
             "title": "Sieh nach, was mit einem Track passiert",
-            "text": "Öffne irgendeinen. Die Karte „Was mit diesem Track passiert“ sagt, wie weit er hoch- oder runtergeht und ob Peaks begrenzt werden müssen."
+            "text": "Öffne irgendeinen. Die Wellenform zeigt, wie er am Ende aussieht, und der Satz darunter sagt, wie weit er hoch- oder runtergeht und ob Peaks begrenzt werden müssen."
           },
           {
             "title": "Klicke auf „Konvertieren“",
@@ -3428,7 +3428,7 @@
         ],
         "points": [
           "Die Peak-Obergrenze liegt standardmäßig bei −1 dBTP. Sie ist eine Sicherheitsgrenze, kein zweites Ziel.",
-          "Braucht es dafür viel Limiting, warnt dich die Karte, dass etwas Punch verloren geht.",
+          "Braucht es dafür viel Limiting, geht etwas Punch verloren. Der Satz unter der Wellenform sagt, wie viele dB der Limiter abfängt.",
           "Das Angleichen kodiert das Audio neu. Ist das Ausgabeformat MP3 und schreibst du über das Original, fragt Surco dich vorher. Mit dem Standardformat kommt jeder Track als AIFF heraus.",
           "Speicherst du einen angeglichenen Track erneut, wird er nicht noch einmal angehoben.",
           "Traktor-Cue-Points bleiben erhalten, außer bei ALAC."

@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import ca from './locales/ca.json'
 import de from './locales/de.json'
 import en from './locales/en.json'
 import es from './locales/es.json'
 import fr from './locales/fr.json'
+import itIT from './locales/it.json'
+import ja from './locales/ja.json'
 import ptBR from './locales/pt-BR.json'
 
 // A user wrote in: the loudness figures meant nothing to someone still learning what a
@@ -16,6 +19,7 @@ import ptBR from './locales/pt-BR.json'
 describe('loudness help copy', () => {
   const METRICS = ['Lufs', 'Peak', 'Range', 'Crest', 'Balance', 'Dc', 'Noise']
   const editor = en.editor as Record<string, unknown>
+  const LOCALES = [es, en, de, fr, ptBR, ca, itIT, ja]
 
   it('gives every metric a definition, a good range and a fix note', () => {
     for (const m of METRICS) {
@@ -46,24 +50,23 @@ describe('loudness help copy', () => {
   })
 
   it('points the fixable ones at the setting that fixes them', () => {
-    expect(editor.loudnessFixDc).toMatch(/DC offset/i)
+    expect(editor.loudnessFixDc).toMatch(/normalization/i)
     expect(editor.loudnessFixLufs).toMatch(/normalization/i)
   })
 
   // Same reasoning as the DC checkbox below: the balance note names the per-channel box by
-  // the label it actually carries, in every language.
+  // the label the editor's picker gives it, in every language.
   it('names the per-channel checkbox exactly as the checkbox reads, in every language', () => {
-    for (const locale of [es, en, de, fr, ptBR]) {
-      expect(locale.editor.loudnessFixBalance).toContain(locale.normalize.peakPerChannel)
+    for (const locale of LOCALES) {
+      expect(locale.editor.loudnessFixBalance).toContain(locale.normalize.picker.perChannel)
     }
   })
 
   // The help sends the DJ looking for a checkbox by name; if that name is not the one the
   // checkbox actually carries, they scan the section and conclude the option is missing.
   it('names the DC checkbox exactly as the checkbox reads, in every language', () => {
-    for (const locale of [es, en, de, fr, ptBR]) {
-      const label = locale.normalize.removeDcOffset.replace(/\s*\(.*\)$/, '')
-      expect(locale.editor.loudnessFixDc).toContain(label)
+    for (const locale of LOCALES) {
+      expect(locale.editor.loudnessFixDc).toContain(locale.normalize.picker.removeDc)
     }
   })
 })
