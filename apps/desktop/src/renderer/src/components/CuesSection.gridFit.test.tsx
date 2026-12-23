@@ -151,7 +151,9 @@ function setup(
   }
 }
 
-const ready = () => waitFor(() => expect(screen.getByTestId('cue-detail')).toBeInTheDocument())
+// The editor's first mount took over a second on a busy CI runner, late in this long file.
+const ready = () =>
+  waitFor(() => expect(screen.getByTestId('cue-detail')).toBeInTheDocument(), { timeout: 5000 })
 const fitButton = () => screen.getByTestId('cues-fit-grid')
 
 describe('Ajustar rejilla in the folded section', () => {
