@@ -1,5 +1,56 @@
 [
   {
+    "version": "1.55",
+    "date": "December 23, 2026",
+    "title": "Intelligente Listen und schnelles Prüfen",
+    "items": [
+      {
+        "text": "Intelligente Listen von Surco. Mit „Neue intelligente Liste“ baust du eine Liste aus Regeln über die Tags deiner Dateien, etwa Gruppierung, Genre, BPM, Tonart oder Bewertung. Sie hält sich selbst aktuell und erscheint in deinem DJ-Programm als normale Playlist. Auf dem Mac kommt die Gruppierung, die du in Music setzt, auch in deine WAV-Dateien, damit diese Listen sie finden.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Teile, wie du markierst. In Einstellungen, Cues, schicken „Link kopieren“ oder „Datei exportieren…“ einen Auto-Markieren-Ablauf an einen anderen DJ. Wer ihn bekommt, öffnet ihn in Surco, und er kommt zu den eigenen dazu, ohne einen zu ersetzen. Auf getsurco.app/maneras-de-marcar findest du fertige Abläufe zum Ausprobieren.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Schnelles Prüfen. Nach dem Ausrichten mehrerer Tracks führt dich „Prüfen“ einzeln durch die, die Surco nicht anzufassen wagte, mit dem vorgeschlagenen Raster über der Wellenform. Mit A übernimmst du es, mit D bleibt es, wie es ist. Es geht von selbst weiter, und ⌘Z macht den letzten rückgängig.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Wenn du „Ausrichten“ drückst, gleitet das Raster von seiner alten Stelle an seinen Platz. Das alte ist kurz zu sehen und verschwindet, sodass in Ruhe nur ein Raster auf der Wellenform liegt. Es kommt zurück, solange der Zeiger auf „Ausrichten“ bleibt.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "„Ausrichten“ korrigiert im Editor jetzt ein Raster, das einen halben Beat daneben lag, auf dem Offbeat, wenn die Kick klar zu hören ist. Bei mehreren Tracks tut es das nicht von selbst und überlässt dir den Track für den Editor. Und ⌘Z macht ein „Ausrichten“ rückgängig, auch wenn du danach etwas angefasst hast.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "„Auto-Markieren“ merkt sich, was du entfernst. Nimmst du einen Vorschlag mit seinem ✕ weg, wird er in diesem Track nicht noch einmal vorgeschlagen. In Traktor, Engine DJ, Serato und VirtualDJ findet es außerdem mehr Drops als zuvor.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Die Liste zeigt neben jedem Titel den Wert, nach dem du sortierst, etwa BPM, Jahr oder Bewertung. Ein Klick auf diesen Wert tauscht ihn in allen Zeilen gegen einen anderen.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Der Filter, den du in der Liste setzt, bleibt beim Wechsel in den Player gesetzt, sichtbar und mit einem ✕ zum Entfernen. So probierst du Mixe nur mit den Tracks, die du gerade angesehen hast.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Mit Rechtsklick auf einen Track suchst du ihn in jeder aktiven Quelle, zusätzlich zu Google. Hat der Track schon sein Discogs-Release, bringt dich „Auf Discogs öffnen“ direkt dorthin.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Surco erkennt besser, welche Tracks du schon hast. Es findet deine Kopie, auch wenn der Künstler neben anderen steht, und hält zwei Mixe mit gleichem Titel und verschiedener Länge nicht mehr für denselben Track.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Liegt deine Musik auf einem Netzlaufwerk, lässt das Öffnen und Anlegen intelligenter Listen Surco nicht mehr warten. Und ein Track, den Surco schon gemessen hat, wird nicht von selbst noch einmal gemessen.",
+        "in": "1.55.0"
+      }
+    ]
+  },
+  {
     "version": "1.54",
     "date": "December 19, 2026",
     "title": "Raster und Cues mit einem Klick",

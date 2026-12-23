@@ -1,5 +1,56 @@
 [
   {
+    "version": "1.55",
+    "date": "December 23, 2026",
+    "title": "Listas inteligentes e revisão rápida",
+    "items": [
+      {
+        "text": "Listas inteligentes do Surco. Com «Nova lista inteligente» você cria uma lista por regras sobre as tags dos seus arquivos, como agrupamento, gênero, BPM, tom ou avaliação. Ela se mantém atualizada sozinha e aparece no seu programa de DJ como uma playlist normal. No Mac, o agrupamento que você põe no Music chega também aos seus WAV, para que essas listas o encontrem.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Compartilhe seu jeito de marcar. Em Ajustes, Cues, «Copiar link» ou «Exportar arquivo…» mandam um fluxo de Marcar automático para outro DJ. Quem recebe abre no Surco e ele entra nos seus, sem substituir nenhum. Em getsurco.app/maneras-de-marcar há fluxos prontos para testar.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Revisão rápida. Depois de alinhar várias faixas, «Revisar» leva você uma a uma pelas que o Surco não ousou tocar, com a grade que ele propõe desenhada sobre a onda. Com A você aceita e com D deixa como está. Ele passa sozinho para a seguinte e ⌘Z desfaz a última.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Ao apertar «Alinhar», a grade desliza de onde estava até o seu lugar. A de antes aparece por um instante e some, então em repouso há uma só grade na onda. Ela volta a aparecer enquanto você deixa o ponteiro sobre «Alinhar».",
+        "in": "1.55.0"
+      },
+      {
+        "text": "«Alinhar» agora corrige no editor uma grade que estava meio tempo fora, no contratempo, quando o bumbo se ouve claro. Com várias faixas ele não faz isso sozinho e deixa a faixa para o editor. E ⌘Z desfaz um «Alinhar» mesmo que você tenha mexido em algo depois.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "«Marcar automático» lembra o que você tira. Se você tira uma proposta com o ✕ dela, ela não é proposta de novo nessa faixa. No Traktor, Engine DJ, Serato e VirtualDJ ele também encontra mais drops do que antes.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "A lista mostra ao lado de cada título o dado pelo qual você a ordena, como BPM, ano ou avaliação. Um clique nesse dado o troca por outro em todas as linhas.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "O filtro que você põe na Lista continua ativo ao passar para o Player, à vista e com um ✕ para tirar. Assim você testa mixagens só com as faixas que estava olhando.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Com o botão direito sobre uma faixa você a busca em cada fonte ativa, além do Google. Se a faixa já tem o seu lançamento do Discogs, «Abrir no Discogs» leva você direto a ele.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "O Surco reconhece melhor quais faixas você já tem. Ele encontra a sua cópia mesmo quando o artista aparece junto de outros, e não toma mais por uma só faixa duas mixagens com o mesmo título e durações diferentes.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Com a música em um disco de rede, abrir e criar listas inteligentes não deixa mais o Surco esperando. E uma faixa que o Surco já mediu não é medida de novo sozinha.",
+        "in": "1.55.0"
+      }
+    ]
+  },
+  {
     "version": "1.54",
     "date": "December 19, 2026",
     "title": "Grade e cues em um clique",

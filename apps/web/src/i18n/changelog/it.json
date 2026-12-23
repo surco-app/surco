@@ -1,5 +1,56 @@
 [
   {
+    "version": "1.55",
+    "date": "December 23, 2026",
+    "title": "Liste smart e revisione rapida",
+    "items": [
+      {
+        "text": "Le liste smart di Surco. Con «Nuova lista smart» crei una lista da regole sui tag dei tuoi file, come raggruppamento, genere, BPM, tonalità o valutazione. Si tiene aggiornata da sola e compare nel tuo programma DJ come una playlist normale. Su Mac, il raggruppamento che metti in Music arriva anche nei tuoi WAV, così queste liste lo trovano.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Condividi il tuo modo di marcare. In Impostazioni, Cues, «Copia link» o «Esporta file…» mandano un flusso di Auto marca a un altro DJ. Chi lo riceve lo apre in Surco e si aggiunge ai suoi, senza sostituirne nessuno. Su getsurco.app/maneras-de-marcar trovi flussi pronti da provare.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Revisione rapida. Dopo aver allineato più brani, «Rivedi» ti porta uno a uno su quelli che Surco non ha osato toccare, con la griglia che propone disegnata sulla forma d'onda. Con A la accetti e con D la lasci com'è. Passa da sola al successivo e ⌘Z annulla l'ultimo.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Quando premi «Allinea», la griglia scivola da dov'era fino al suo posto. Quella di prima si vede un attimo e se ne va, quindi a riposo c'è una sola griglia sulla forma d'onda. Torna a vedersi finché tieni il puntatore su «Allinea».",
+        "in": "1.55.0"
+      },
+      {
+        "text": "«Allinea» ora corregge nell'editor una griglia che era fuori di mezzo battito, sul levare, quando la cassa si sente chiara. Con più brani non lo fa da solo e ti lascia il brano per l'editor. E ⌘Z annulla un «Allinea» anche se dopo hai toccato altro.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "«Auto marca» ricorda quello che togli. Se togli una proposta con la sua ✕, non te la ripropone su quel brano. In Traktor, Engine DJ, Serato e VirtualDJ trova anche più drop di prima.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "La lista mostra accanto a ogni titolo il dato per cui la ordini, come BPM, anno o valutazione. Un clic su quel dato lo cambia con un altro in tutte le righe.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Il filtro che metti nella Lista resta attivo quando passi al Player, in vista e con una ✕ per toglierlo. Così provi i mix solo con i brani che stavi guardando.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Con il clic destro su un brano lo cerchi su ogni fonte attiva, oltre che su Google. Se il brano ha già la sua uscita Discogs, «Apri su Discogs» ti ci porta direttamente.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Surco riconosce meglio quali brani hai già. Trova la tua copia anche quando l'artista è accreditato con altri, e non prende più per lo stesso brano due mix con lo stesso titolo e durata diversa.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Con la musica su un disco di rete, aprire e creare liste smart non lascia più Surco in attesa. E un brano che Surco ha già misurato non viene misurato di nuovo da solo.",
+        "in": "1.55.0"
+      }
+    ]
+  },
+  {
     "version": "1.54",
     "date": "December 19, 2026",
     "title": "Griglia e cue in un clic",

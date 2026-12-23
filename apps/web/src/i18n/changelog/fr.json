@@ -1,5 +1,56 @@
 [
   {
+    "version": "1.55",
+    "date": "December 23, 2026",
+    "title": "Listes intelligentes et vérification rapide",
+    "items": [
+      {
+        "text": "Les listes intelligentes de Surco. Avec « Nouvelle liste intelligente », tu crées une liste à partir de règles sur les tags de tes fichiers, comme le regroupement, le genre, le BPM, la tonalité ou la note. Elle se tient à jour toute seule et apparaît dans ton logiciel DJ comme une playlist normale. Sur Mac, le regroupement que tu mets dans Music arrive aussi dans tes WAV, pour que ces listes le trouvent.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Partage ta façon de marquer. Dans Réglages, Cues, « Copier le lien » ou « Exporter le fichier… » envoient un flux de Marquage auto à un autre DJ. Celui qui le reçoit l'ouvre dans Surco et il s'ajoute aux siens, sans en remplacer aucun. Sur getsurco.app/maneras-de-marcar, tu trouves des flux prêts à essayer.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Vérification rapide. Après avoir calé plusieurs morceaux, « Vérifier » te fait passer un par un ceux que Surco n'a pas osé toucher, avec la grille qu'il propose dessinée sur la forme d'onde. A l'accepte et D le laisse tel quel. Il passe tout seul au suivant et ⌘Z annule le dernier.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Quand tu appuies sur « Caler », la grille glisse de là où elle était jusqu'à sa place. L'ancienne se voit un instant puis s'en va, donc au repos il n'y a qu'une grille sur la forme d'onde. Elle revient tant que tu laisses le pointeur sur « Caler ».",
+        "in": "1.55.0"
+      },
+      {
+        "text": "« Caler » corrige maintenant dans l'éditeur une grille décalée d'un demi-temps, sur le contretemps, quand le kick s'entend bien. Avec plusieurs morceaux, il ne le fait pas tout seul et te laisse le morceau pour l'éditeur. Et ⌘Z annule un « Caler » même si tu as touché autre chose après.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "« Marquage auto » se souvient de ce que tu enlèves. Si tu retires une proposition avec son ✕, il ne te la repropose plus sur ce morceau. Dans Traktor, Engine DJ, Serato et VirtualDJ, il trouve aussi plus de drops qu'avant.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "La liste montre à côté de chaque titre la valeur selon laquelle tu la tries, comme le BPM, l'année ou la note. Un clic sur cette valeur la remplace par une autre sur toutes les lignes.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Le filtre que tu mets dans la Liste reste en place quand tu passes au Lecteur, visible et avec un ✕ pour l'enlever. Tu essaies ainsi des mix avec seulement les morceaux que tu regardais.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "D'un clic droit sur un morceau, tu le cherches sur chaque source active, en plus de Google. Si le morceau a déjà sa sortie Discogs, « Ouvrir sur Discogs » t'y emmène directement.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Surco reconnaît mieux les morceaux que tu as déjà. Il trouve ta copie même quand l'artiste est crédité avec d'autres, et ne prend plus pour un seul morceau deux mix de même titre et de durées différentes.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Avec ta musique sur un disque réseau, ouvrir et créer des listes intelligentes ne laisse plus Surco en attente. Et un morceau que Surco a déjà mesuré n'est plus mesuré de nouveau tout seul.",
+        "in": "1.55.0"
+      }
+    ]
+  },
+  {
     "version": "1.54",
     "date": "December 19, 2026",
     "title": "Grille et cues en un clic",

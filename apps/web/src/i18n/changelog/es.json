@@ -1,5 +1,56 @@
 [
   {
+    "version": "1.55",
+    "date": "23 de diciembre de 2026",
+    "title": "Listas inteligentes y repaso rápido",
+    "items": [
+      {
+        "text": "Listas inteligentes de Surco. Con «Nueva lista inteligente» creas una lista por reglas sobre las etiquetas de tus archivos, como Agrupación, género, BPM, tonalidad o valoración. Se mantiene al día sola y aparece en tu programa DJ como una playlist normal. En Mac, la Agrupación que pones en Music llega también a tus WAV, para que estas listas la encuentren.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Comparte tu forma de marcar. En Ajustes, Cues, «Copiar enlace» o «Exportar archivo…» mandan un flujo de Auto marcar a otro DJ. Quien lo recibe lo abre en Surco y se añade a los suyos, sin pisar ninguno. En getsurco.app/maneras-de-marcar tienes flujos listos para probar.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Repaso rápido. Después de cuadrar varias pistas, «Repasar» te lleva una a una por las que Surco no se atrevió a tocar, con la rejilla que propone dibujada sobre la onda. Con A la aceptas y con D la dejas como está. Pasa sola a la siguiente y ⌘Z deshace la última.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Al pulsar «Cuadrar», la rejilla se desliza desde donde estaba hasta su sitio. La de antes se ve un momento y se va, así que en reposo solo hay una rejilla en la onda. Vuelve a verse mientras dejas el ratón sobre «Cuadrar».",
+        "in": "1.55.0"
+      },
+      {
+        "text": "«Cuadrar» ya corrige en el editor una rejilla que iba medio golpe fuera, sobre el contratiempo, cuando el bombo se oye claro. Con varias pistas no lo hace por su cuenta y te la deja para el editor. Y ⌘Z deshace un «Cuadrar» aunque hayas tocado algo después.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "«Auto marcar» recuerda lo que quitas. Si quitas una propuesta con su ✕, no te la vuelve a proponer en esa pista. En Traktor, Engine DJ, Serato y VirtualDJ encuentra además más drops que antes.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "La lista enseña junto a cada título el dato por el que la ordenas, como el BPM, el año o la valoración. Un clic sobre ese dato lo cambia por otro en todas las filas.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "El filtro que pones en la Lista sigue puesto al pasar al Reproductor, a la vista y con una ✕ para quitarlo. Así pruebas mezclas solo con las pistas que estabas mirando.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Con clic derecho sobre una pista la buscas en cada fuente que tengas activa, además de en Google. Si la pista ya tiene su disco de Discogs, «Abrir en Discogs» te lleva directo a él.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Surco reconoce mejor qué pistas tienes ya. Encuentra tu copia aunque el artista vaya junto a otros, y ya no toma por la misma pista dos mezclas con el mismo título que duran distinto.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Con la música en un disco de red, abrir y crear listas inteligentes ya no deja Surco esperando. Y una pista que Surco ya midió no se vuelve a medir sola.",
+        "in": "1.55.0"
+      }
+    ]
+  },
+  {
     "version": "1.54",
     "date": "19 de diciembre de 2026",
     "title": "Rejilla y cues en un clic",

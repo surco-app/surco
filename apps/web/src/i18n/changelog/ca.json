@@ -1,5 +1,56 @@
 [
   {
+    "version": "1.55",
+    "date": "December 23, 2026",
+    "title": "Llistes intel·ligents i repàs ràpid",
+    "items": [
+      {
+        "text": "Llistes intel·ligents de Surco. Amb «Nova llista intel·ligent» crees una llista per regles sobre les etiquetes dels teus fitxers, com ara Agrupació, gènere, BPM, tonalitat o valoració. Es manté al dia sola i apareix al teu programa DJ com una playlist normal. Al Mac, l'Agrupació que poses a Music arriba també als teus WAV, perquè aquestes llistes la trobin.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Comparteix la teva manera de marcar. A Configuració, Cues, «Copiar l'enllaç» o «Exportar el fitxer…» envien un flux de Marcar automàticament a un altre DJ. Qui el rep l'obre a Surco i s'afegeix als seus, sense trepitjar-ne cap. A getsurco.app/maneras-de-marcar tens fluxos a punt per provar.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Repàs ràpid. Després de quadrar diverses pistes, «Repassar» et porta una a una per les que Surco no s'ha atrevit a tocar, amb la graella que proposa dibuixada sobre l'ona. Amb A l'acceptes i amb D la deixes com està. Passa sola a la següent i ⌘Z desfà l'última.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "En prémer «Quadrar», la graella llisca des d'on era fins al seu lloc. La d'abans es veu un moment i se'n va, així que en repòs només hi ha una graella a l'ona. Es torna a veure mentre deixes el ratolí sobre «Quadrar».",
+        "in": "1.55.0"
+      },
+      {
+        "text": "«Quadrar» ja corregeix a l'editor una graella que anava mig cop fora, sobre el contratemps, quan el bombo se sent clar. Amb diverses pistes no ho fa pel seu compte i te la deixa per a l'editor. I ⌘Z desfà un «Quadrar» encara que hagis tocat alguna cosa després.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "«Marcar automàticament» recorda el que treus. Si treus una proposta amb la seva ✕, no te la torna a proposar en aquella pista. A Traktor, Engine DJ, Serato i VirtualDJ troba a més més drops que abans.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "La llista mostra al costat de cada títol la dada per la qual l'ordenes, com el BPM, l'any o la valoració. Un clic sobre aquesta dada la canvia per una altra a totes les files.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "El filtre que poses a la Llista continua posat en passar al Reproductor, a la vista i amb una ✕ per treure'l. Així proves mescles només amb les pistes que estaves mirant.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Amb clic dret sobre una pista la cerques a cada font que tinguis activa, a més de a Google. Si la pista ja té el seu disc de Discogs, «Obrir a Discogs» t'hi porta directament.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Surco reconeix millor quines pistes ja tens. Troba la teva còpia encara que l'artista vagi al costat d'altres, i ja no pren per la mateixa pista dues mescles amb el mateix títol que duren diferent.",
+        "in": "1.55.0"
+      },
+      {
+        "text": "Amb la música en un disc de xarxa, obrir i crear llistes intel·ligents ja no deixa Surco esperant. I una pista que Surco ja ha mesurat no es torna a mesurar sola.",
+        "in": "1.55.0"
+      }
+    ]
+  },
+  {
     "version": "1.54",
     "date": "December 19, 2026",
     "title": "Graella i cues en un clic",
