@@ -2,7 +2,7 @@
 import '@testing-library/jest-dom/vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Api } from '../../../preload/api'
 import { startDraft } from '../../../shared/cueDraft'
 import { type CueFlow, MY_FLOW, ONE_AT_32 } from '../../../shared/cueFlows'
@@ -2411,6 +2411,13 @@ describe('Cuadrar saving its fit as the app saves it', () => {
       await ready()
       await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
       const pressedAt = Date.now()
+      // The slide lasts 200 ms and a busy machine takes longer than that over the save, which
+      // would mount each editor after the slide was over: the clock stops short of its end.
+      const realNow = Date.now
+      const clock = vi
+        .spyOn(Date, 'now')
+        .mockImplementation(() => Math.min(realNow(), pressedAt + 150))
+      onTestFinished(() => clock.mockRestore())
       const live = liveLayers()
       fireEvent.click(fitButton())
       await waitFor(() => expect(written()).toBe(1))
