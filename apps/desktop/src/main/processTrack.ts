@@ -2122,6 +2122,7 @@ export async function runProcessTrack(
       musicNameLeftMarked,
       verification,
       ...(diskHold ? { keptInPlace: diskHold } : {}),
+      ...(copies ? { libraryHeld: 'listed' as const } : {}),
       ...(written.replaceShift ? { replaceShift: written.replaceShift } : {}),
       ...(written.seratoCarryFailed ? { seratoCarryFailed: true as const } : {}),
     }

@@ -1660,6 +1660,9 @@ export interface ProcessResult {
   // using the file ('listed') or could not read one ('unverified'), so it was updated where
   // it is under its own name instead of going to the destination.
   keptInPlace?: 'listed' | 'unverified'
+  // The job did not say the track was a library one, and main found a DJ program listing it
+  // before a format change: the conversion was a copy, and the row is a library one from now on.
+  libraryHeld?: 'listed'
   originalHeldBy?: DjProgram[]
   // A rename the programs using the file could not follow, so it kept its name: the ones that
   // play it, or none when a library could not be read and might.

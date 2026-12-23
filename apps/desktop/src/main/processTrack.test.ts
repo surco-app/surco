@@ -2128,6 +2128,14 @@ describe('runProcessTrack — a loose file a library turns out to use', () => {
       leftTheLibraryAlone(deps, result)
     })
 
+    // The row came in loose; told the file is a library one, it wears the library button from
+    // the next press on instead of the loose menu that led to this copy.
+    it('says the file is held, so the row becomes a library one', async () => {
+      const result = await runProcessTrack(loose(), listedDeps())
+
+      expect(result.libraryHeld).toBe('listed')
+    })
+
     it('writes a copy next to the original when a library lists it', async () => {
       const deps = listedDeps()
       const result = await runProcessTrack(loose({ convertBesideOriginal: true }), deps)

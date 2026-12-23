@@ -3820,6 +3820,26 @@ describe('useTrackProcessing', () => {
 
   // Main refused an MP3 over a lossless file a library uses, pressed before the row's own
   // answer arrived: that refusal proves the library, so the next press asks the DJ first.
+  // Main copied a file it found a library lists: the next press must show the library button,
+  // not the loose menu again.
+  it('marks the row a library one when main copied a file a library lists', async () => {
+    setApi({
+      processTrack: vi
+        .fn<Api['processTrack']>()
+        .mockResolvedValue({ outputPath: '/out/a.mp3', inPlace: false, libraryHeld: 'listed' }),
+    })
+    const updateTrack = vi.fn()
+    const { result } = renderHook(
+      () => useTrackProcessing({ tracks: [track({ id: 'a' })], settings: null, updateTrack }),
+      { wrapper: withClient() },
+    )
+    await act(async () => {
+      await result.current.processOne('a', 'mp3')
+    })
+    expect(updateTrack).toHaveBeenCalledWith('a', expect.objectContaining({ held: 'listed' }))
+    for (const [, patch] of updateTrack.mock.calls) expect(patch.keptInPlace).toBeUndefined()
+  })
+
   it('marks the row a library one when main refuses an MP3 over it unconfirmed', async () => {
     setApi({
       processTrack: vi

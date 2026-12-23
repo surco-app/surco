@@ -687,6 +687,9 @@ export function useTrackProcessing({
           ...patch,
           nameHeld: result.nameHeldBy ? fileNamePart(outputName) : undefined,
           ...(kept && { keptInPlace: kept, held: kept }),
+          // Main copied a file a library lists that the job did not mark: the row wears the
+          // library button from the next press on, as the held answer would make it.
+          ...(result.libraryHeld && { held: result.libraryHeld }),
           verification: settleVerification(
             id,
             result.verification,
