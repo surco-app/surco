@@ -693,8 +693,8 @@ export function useConfirmFlows({
     // The editor's one-shot destination pick decides whether this run rewrites
     // sources; only without one does the live setting. An override away from
     // overwrite needs no confirmation (the run only writes new files), and one
-    // back onto it must still ask. Library tracks have no destination, so only a loose
-    // track of the run can be the one Edit the original rewrites.
+    // back onto it must still ask. A library track has no Edit the original, so only a loose
+    // track of the run can be the one it rewrites.
     const overwriting =
       pick.loose && (destination ? destination === 'overwrite' : settings?.overwriteOriginal)
     const count = eligibleForBatch(
@@ -789,7 +789,7 @@ export function useConfirmFlows({
       keepMp3: false,
       loose: false,
     }
-    // A library track has no destination, so the Edit the original question is never its.
+    // A library track has no Edit the original, so that question is never its.
     const overwriting =
       !(track && isLibraryRow(track)) &&
       (opts.destination ? opts.destination === 'overwrite' : settings?.overwriteOriginal)

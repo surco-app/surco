@@ -1005,7 +1005,7 @@ export function buildCommands(deps: CommandDeps): Command[] {
         )
       },
     },
-    // A library track has no destination, so Edit the original is not among its commands.
+    // A library track has no Edit the original, so it is not among its commands.
     ...(editedTracks.length > 0 && editedTracks.every(isLibraryRow)
       ? []
       : [
