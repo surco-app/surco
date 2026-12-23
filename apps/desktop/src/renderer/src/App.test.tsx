@@ -18714,6 +18714,40 @@ describe('App library holds', () => {
     expect(screen.getByTestId('process-format-current')).toHaveTextContent('WAV')
     expect(libraryHolds).toHaveBeenCalledWith(['/music/a.wav'], false)
   })
+
+  // The palette's Convert all has no menu of its own: over library rows it runs under the
+  // default a selection of them shows, a copy next to each original, so the MP3 picked on the
+  // open track no longer retires every WAV the libraries use.
+  it('copies every library row next to its original when Convert all runs from the palette', async () => {
+    const processTrack = vi.fn<Api['processTrack']>(async (job) => ({
+      outputPath: job.inputPath.replace('.wav', '.mp3'),
+      inPlace: false,
+    }))
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings({ outputFormat: 'aiff' })),
+      pickFiles: vi.fn().mockResolvedValue(['/music/a.wav', '/music/b.wav']),
+      readTags: vi.fn().mockResolvedValue({ title: 'T', artist: 'A' }),
+      libraryHolds: vi.fn<Api['libraryHolds']>(async (paths) => paths.map(() => 'listed')),
+      processTrack,
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    expect(await screen.findByTestId('process-library')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('process-format-toggle'))
+    fireEvent.click(screen.getByTestId('process-format-mp3'))
+    runMenu('process-all')
+    await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(2))
+    for (const [job] of processTrack.mock.calls) {
+      expect(job).toMatchObject({
+        format: 'mp3',
+        copyOutOfLibrary: true,
+        convertBesideOriginal: true,
+      })
+      expect(job.library).toBeUndefined()
+    }
+  })
 })
 
 describe('App editor format/destination reseed', () => {
