@@ -23,6 +23,7 @@ import {
   resetCueSession,
   unsavedCueTracks,
 } from '../lib/cueSession'
+import { releaseHeldFocus } from '../lib/focusHold'
 import { judgeAuto } from '../lib/gridAdjust'
 import { GRID_BEFORE_HOLD_MS } from '../lib/gridBeforeShown'
 import { saveAllCueDrafts } from '../lib/saveCueDrafts'
@@ -61,6 +62,7 @@ const ON_BEAT: GridFit = { bpm: 120, firstMs: 0 }
 
 afterEach(() => {
   cleanup()
+  releaseHeldFocus()
   resetEditorSections()
   resetCueSession()
   forgetAutoSavedGrid()
@@ -2477,6 +2479,113 @@ describe('Cuadrar saving its fit as the app saves it', () => {
     await new Promise((r) => setTimeout(r, 80))
     grids.stop()
     expect(grids.seen).toEqual(['fitted', 'read'])
+  })
+})
+
+// Chromium runs its focus fixup on a focused button that turns disabled: the page's focus is
+// then the body, with no blur told.
+const focusFixedUpAsChromium = () => {
+  const real = Object.getOwnPropertyDescriptor(Document.prototype, 'activeElement')?.get
+  return vi.spyOn(document, 'activeElement', 'get').mockImplementation(function (this: Document) {
+    const active = real?.call(this) as Element | null
+    return active instanceof HTMLButtonElement && active.disabled ? this.body : active
+  })
+}
+
+describe('the focus through the editors Cuadrar’s save mounts anew', () => {
+  const pressFromKeys = (button: HTMLElement) => {
+    act(() => button.focus())
+    fireEvent.keyDown(button, { key: 'Enter' })
+    fireEvent.click(button)
+    fireEvent.keyUp(button, { key: 'Enter' })
+  }
+  const squaredFromKeys = async (view: ReturnType<typeof savingLikeTheApp>) => {
+    await ready()
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    const pressedIn = screen.getByTestId('cues-editor')
+    pressFromKeys(fitButton())
+    await waitFor(() => expect(view.written()).toBe(1))
+    await new Promise((r) => setTimeout(r, 80))
+    expect(screen.getByTestId('cues-editor')).not.toBe(pressedIn)
+  }
+
+  // The DJ squares the folded editor from the keyboard and goes on with its keys: with the focus
+  // left on the page, the editor's keys reached nobody and Tab started again from the top.
+  it.each([
+    ['as jsdom keeps it', () => () => {}],
+    ['as Chromium fixes it up', () => focusFixedUpAsChromium().mockRestore],
+  ])('gives Cuadrar its focus back once the save mounted the editor anew, %s', async (_, as) => {
+    const restore = as()
+    try {
+      const view = savingLikeTheApp()
+      await squaredFromKeys(view)
+      expect(document.activeElement).toBe(fitButton())
+    } finally {
+      restore()
+    }
+  })
+
+  // Full screen the editor's keys take Enter and Space, so Cuadrar is pressed there with the
+  // pointer, which Chromium leaves focused.
+  it('gives it back on full screen too', async () => {
+    const view = savingLikeTheApp()
+    await ready()
+    fireEvent.click(screen.getByTestId('section-maximize'))
+    await waitFor(() => expect(screen.getByTestId('cues-grid-auto')).toBeEnabled())
+    const pressedIn = screen.getByTestId('cues-editor')
+    act(() => screen.getByTestId('cues-grid-auto').focus())
+    fireEvent.click(screen.getByTestId('cues-grid-auto'))
+    await waitFor(() => expect(view.written()).toBe(1))
+    await new Promise((r) => setTimeout(r, 80))
+    expect(screen.getByTestId('cues-editor')).not.toBe(pressedIn)
+    expect(document.activeElement).toBe(screen.getByTestId('cues-grid-auto'))
+  })
+
+  // Moved to the list or a field while the save ran, the focus is the DJ's choice.
+  it.each([
+    ['a row of the list', 'button'],
+    ['a text field', 'input'],
+  ])('leaves the focus on %s the DJ moved to while the save ran', async (_, tag) => {
+    const view = savingLikeTheApp()
+    await ready()
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    const elsewhere = document.createElement(tag)
+    document.body.appendChild(elsewhere)
+    pressFromKeys(fitButton())
+    act(() => elsewhere.focus())
+    await waitFor(() => expect(view.written()).toBe(1))
+    await new Promise((r) => setTimeout(r, 80))
+    expect(elsewhere).toHaveFocus()
+    elsewhere.remove()
+  })
+
+  it('leaves the focus on the list the DJ moved to between the editors the save mounted', async () => {
+    const view = savingLikeTheApp()
+    await ready()
+    await waitFor(() => expect(fitButton()).toHaveAttribute('data-needs-fix', 'true'))
+    const row = document.createElement('button')
+    document.body.appendChild(row)
+    const pressedIn = screen.getByTestId('cues-editor')
+    pressFromKeys(fitButton())
+    await waitFor(() => expect(screen.getByTestId('cues-editor')).not.toBe(pressedIn))
+    act(() => row.focus())
+    await waitFor(() => expect(view.written()).toBe(1))
+    await new Promise((r) => setTimeout(r, 80))
+    expect(row).toHaveFocus()
+    row.remove()
+  })
+
+  // Undo pressed on its button after Cuadrar has nothing left to undo once it wrote the old grid
+  // back: the editor keeps the focus, for its keys, and not the page.
+  it('hands the focus to the editor when the button it was on is off after the save', async () => {
+    const view = savingLikeTheApp()
+    await squaredFromKeys(view)
+    await waitFor(() => expect(screen.getByTestId('cues-step-back')).toBeEnabled())
+    pressFromKeys(screen.getByTestId('cues-step-back'))
+    await waitFor(() => expect(view.written()).toBe(2))
+    await new Promise((r) => setTimeout(r, 80))
+    expect(screen.getByTestId('cues-step-back')).toBeDisabled()
+    expect(screen.getByTestId('cues-editor')).toHaveFocus()
   })
 })
 
