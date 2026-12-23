@@ -575,11 +575,13 @@ describe('conversionLevels', () => {
     expect(levels?.truePeakDb).toBe(-4)
   })
 
+  // The scan cuts the head at 0 dB while its true peak is +1.8, so the distance between the
+  // two says nothing of the part kept.
   it('reads the kept part of a file whose only pinned peak is cut off', () => {
-    expect(conversionLevels(file, [[1, 0.5]], { from: 0.5, to: 1 })?.samplePeakDb).toBeCloseTo(
-      -6.0206,
-      3,
-    )
+    const hot = { ...file, truePeakDb: 1.8 }
+    const levels = conversionLevels(hot, [[1, 0.5]], { from: 0.5, to: 1 })
+    expect(levels?.samplePeakDb).toBeCloseTo(-6.0206, 3)
+    expect(levels?.truePeakDb).toBe(levels?.samplePeakDb)
   })
 
   // Announced first from the whole file, every figure would change once the scan lands.

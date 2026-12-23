@@ -656,6 +656,47 @@ describe('WaveformSolo', () => {
     expect(screen.queryByTestId('waveform-clipped')).not.toBeInTheDocument()
   })
 
+  // With a trim the forecast waits for the scan, and until it lands the only thing to count is
+  // the original with its head still on: a warning that would go as soon as it was read.
+  it('names no peaks over the ceiling until the preview is there', async () => {
+    let land: (scan: unknown) => void = () => {}
+    const loudness = vi.fn().mockResolvedValue({ integratedLufs: -12, truePeakDb: 0 })
+    ;(window as unknown as { api: unknown }).api = {
+      cancelAnalysis: vi.fn(),
+      waveform: vi.fn().mockResolvedValue({ peaks: [1, 0.3], rms: [0, 0], durationSec: 10 }),
+      waveformScan: vi.fn(
+        () =>
+          new Promise((resolve) => {
+            land = resolve
+          }),
+      ),
+      loudness,
+    }
+    renderWithQuery(
+      <WaveformSolo
+        inputPath="/m/a.wav"
+        enabled
+        clipDb={-1}
+        normalize={{ mode: 'loudness', targetLufs: -14, truePeakDb: -1, peakDb: -1 }}
+        trim={{ startSec: 5 }}
+        durationSec={10}
+      />,
+    )
+    await waitFor(() =>
+      expect(screen.queryByTestId('waveform-compare-loading')).not.toBeInTheDocument(),
+    )
+    await waitFor(() => expect(loudness).toHaveBeenCalled())
+    expect(screen.queryByTestId('waveform-clipped')).not.toBeInTheDocument()
+    // The placeholder is drawn by the same function, from peaks of its own.
+    const drawn = () => vi.mocked(drawWaveform).mock.calls.filter(([, peaks]) => peaks[0] === 1)
+    await waitFor(() => expect(drawn()).not.toHaveLength(0))
+    for (const [, , opts] of drawn()) expect(opts?.marks).toBe(false)
+    const lane = { peaks: [0.99, 0.3], clipped: [false, false] }
+    await act(async () => land({ clipped: [false, false], channels: [lane, lane] }))
+    await screen.findByTestId('waveform-gain-delta')
+    expect(screen.queryByTestId('waveform-clipped')).not.toBeInTheDocument()
+  })
+
   // Peak mode marks against digital clipping: a target past 0 dBFS is the one way
   // this mode can ruin a file, so red appearing is the "too far" signal.
   it('flags a peak target past digital clipping in the peak preview', async () => {

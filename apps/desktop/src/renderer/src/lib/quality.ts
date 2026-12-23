@@ -288,8 +288,10 @@ export function conversionLevels(
   if (peak <= 0 || peak >= 1) return { integratedLufs, truePeakDb, samplePeakDb: truePeakDb }
   const samplePeakDb = 20 * Math.log10(peak)
   // The kept part has no true peak of its own, so it is taken to stand as far over the
-  // samples as in the whole file.
-  const cutDb = samplePeakDb - 20 * Math.log10(loudest())
+  // samples as in the whole file. With the whole file pinned, that distance is not known.
+  const wholePeak = loudest()
+  if (wholePeak >= 1) return { integratedLufs, truePeakDb: samplePeakDb, samplePeakDb }
+  const cutDb = samplePeakDb - 20 * Math.log10(wholePeak)
   return { integratedLufs, truePeakDb: truePeakDb + cutDb, samplePeakDb }
 }
 

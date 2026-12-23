@@ -925,15 +925,18 @@ export function WaveformSolo({
     () => (source.wave ? previewPeaks(source.wave.peaks, normalize, levels) : null),
     [source.wave, normalize, levels],
   )
+  // Until the preview is there the wave on screen is the original, whose own peaks say nothing
+  // of the option picked: marked against its ceiling, they would go as soon as they were read.
+  const awaiting = normalize.mode !== 'none' && !preview && source.loudness !== null
   // Memoized because it walks all 8192 buckets, and this renders on every keystroke in the
   // normalize controls.
   const clipped = useMemo(() => {
-    if (!source.wave) return 0
+    if (!source.wave || awaiting) return 0
     if (preview)
       return clippedCount(bucketsIn(preview.peaks, keptPart(trim, durationSec)), preview.limitDb)
     if (clipDb !== undefined) return clippedCount(source.wave.peaks, clipDb)
     return source.wave.clipped?.filter(Boolean).length ?? 0
-  }, [source.wave, preview, clipDb, trim, durationSec])
+  }, [source.wave, awaiting, preview, clipDb, trim, durationSec])
   const controls = (
     <>
       {/* It appears while the dialed values push peaks over the red line (the loudness
@@ -988,7 +991,7 @@ export function WaveformSolo({
           clipDb={clipDb}
           gainDb={preview?.gainDb}
           limitDb={preview?.limitDb}
-          marks={marks}
+          marks={marks && !awaiting}
           split={split}
           raster={OVERLAY_W}
           zoom={zoom}
