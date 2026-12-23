@@ -112,6 +112,7 @@ export interface ProcessTrackDeps {
     rewritesSource?: boolean,
     keepAudio?: boolean,
     reviewAgainst?: string,
+    copyOutOfLibrary?: true,
   ) => Promise<{ normalizeSkipped: boolean; declickedSamples?: number; written: ConversionWritten }>
   // Lets a cancel reach the encode already in flight for this job, not just ones
   // not yet started. Registered around the convertAudio call and unregistered in
@@ -165,12 +166,13 @@ export interface ProcessTrackDeps {
   // Registers the written file in the user's Engine DJ library database, storing the
   // cover (when there is one) as the row's artwork.
   // `replaces` is the file this conversion supersedes (the replaced Apple Music copy, else
-  // the source), whose library row the add may move onto the new file.
+  // the source), whose library row the add may move onto the new file. None for a copy out of
+  // the library, whose source keeps its row.
   addToEngineDj: (
     target: string,
     meta: TrackMetadata,
     coverPath: string | undefined,
-    replaces: string,
+    replaces: string | undefined,
   ) => Promise<void>
   isEngineDjRunning?: () => Promise<boolean>
   isAllowed?: (path: string) => boolean
@@ -576,9 +578,10 @@ const sentToMusic = (
   shouldAddToAppleMusic(job.addToAppleMusic ?? settings.addToAppleMusic, platform, format)
 
 // A track the renderer knows a DJ program or Music uses. An Update on a library copy is one
-// by definition.
+// by definition, and so is a copy out of the library: its source is never read again on disk
+// nor removed after output.
 const markedLibrary = (job: ProcessJob): boolean =>
-  !!job.tagsInPlace || !!job.library || keepsOwnFormat(job)
+  !!job.tagsInPlace || !!job.library || !!job.copyOutOfLibrary || keepsOwnFormat(job)
 
 // `diskHold` is main's own reading of the libraries for a job the renderer did not mark (see
 // libraryHoldOf). A library track has no destination: kept in its format it is updated where
@@ -605,8 +608,11 @@ export function planDestination(
   if (job.tagsInPlace && !formatMatchesInput(format, job.inputPath))
     throw errorWithKey('libraryCopyAudioWouldChange', job.inputPath)
   const sameFormat = formatMatchesInput(format, job.inputPath)
+  // A copy out of the library is written as a loose track's would be, and its source stays.
   const libraryTrack =
-    (markedLibrary(job) || diskHold !== false) && hasFormatEquivalent(job.inputPath)
+    !job.copyOutOfLibrary &&
+    (markedLibrary(job) || diskHold !== false) &&
+    hasFormatEquivalent(job.inputPath)
   const library = libraryTrack && (sameFormat || !sentToMusic(job, settings, platform, format))
   // A library track whose format change Music takes replaces its Music entry: one file, where
   // Music files it. Next to the original, Edit the original or Engine DJ in Settings would make
@@ -640,7 +646,10 @@ export function planDestination(
   // has for it follows the rewrite (the rename-follow step below reads it again). One the
   // track knows by id may play Music's own copy in the Media folder, which no rewrite of this
   // file reaches, so that entry is still updated through Music (never added: addsToMusic).
+  // A copy out of the library never goes to Music, where it would be a second entry of the
+  // song, nor over its source: the menu offers neither.
   const addToAppleMusic =
+    !job.copyOutOfLibrary &&
     (!library || !!job.tagsInPlace || !!job.musicPersistentId) &&
     (job.addToAppleMusic ?? settings.addToAppleMusic)
   const keepOutputCopy = job.keepOutputCopy ?? settings.keepOutputCopy
@@ -649,7 +658,9 @@ export function planDestination(
   const addToEngineDj = !library && !musicReplaces && settings.addToEngineDj
   const overwriteOriginal = library
     ? !held
-    : !musicReplaces && (job.overwriteOriginal ?? settings.overwriteOriginal)
+    : !musicReplaces &&
+      !job.copyOutOfLibrary &&
+      (job.overwriteOriginal ?? settings.overwriteOriginal)
   // A library track never gets a sibling: the programs are on one file and follow it.
   const besideOriginal =
     !library &&
@@ -1139,7 +1150,7 @@ async function runEngineDjStep(ctx: EngineDjStepContext): Promise<EngineDjStepRe
       target,
       job.meta,
       coverPath ?? extracted?.path,
-      job.replacesPath ?? job.inputPath,
+      job.copyOutOfLibrary ? undefined : (job.replacesPath ?? job.inputPath),
     )
     addedToEngineDj = true
   } catch (e) {
@@ -1273,9 +1284,16 @@ function planVerification(ctx: VerificationContext): VerificationPlan {
 }
 
 export async function runProcessTrack(
-  job: ProcessJob,
+  received: ProcessJob,
   deps: ProcessTrackDeps,
 ): Promise<ProcessResult> {
+  // A copy out of the library supersedes nothing and joins no playlist: the replaced file and
+  // the playlists a library row carries are the library's own, and acting on them would move
+  // the source's rows onto the copy or list the copy beside it. Its Music entry needs no such
+  // care: a copy never reaches the Music step (planDestination) nor writes over its source.
+  const job: ProcessJob = received.copyOutOfLibrary
+    ? { ...received, replacesPath: undefined, playlists: undefined }
+    : received
   // Before any side effect: metadata that never came from the file (see ProcessJob.metaUnread)
   // would be written empty over whatever the file still carries.
   if (job.metaUnread) throw errorWithKey('sourceTagsUnread', job.inputPath)
@@ -1285,15 +1303,18 @@ export async function runProcessTrack(
   // The libraries follow the file this conversion supersedes, the same one the repoint names.
   const libraryFrom = job.replacesPath ?? job.inputPath
   // A snapshot that failed is not a library without the track: each reads as unreadable.
+  // A copy out of the library moves no row, so no library check follows it either.
   const before: Awaited<ReturnType<NonNullable<ProcessTrackDeps['snapshotLibraries']>>> =
-    (await deps.snapshotLibraries?.(libraryFrom).catch((e) => {
-      log.warn('process:track could not read the libraries before converting', e)
-      return {
-        rekordbox: 'unreadable' as const,
-        engine: 'unreadable' as const,
-        ...(settings.syncVirtualdj ? { virtualdj: 'unreadable' as const } : {}),
-      }
-    })) ?? {}
+    (job.copyOutOfLibrary
+      ? undefined
+      : await deps.snapshotLibraries?.(libraryFrom).catch((e) => {
+          log.warn('process:track could not read the libraries before converting', e)
+          return {
+            rekordbox: 'unreadable' as const,
+            engine: 'unreadable' as const,
+            ...(settings.syncVirtualdj ? { virtualdj: 'unreadable' as const } : {}),
+          }
+        })) ?? {}
 
   let prepared: PreparedCover | undefined
   // Set only in "Apple Music only" mode (see below); cleaned up in finally so a failed
@@ -1549,11 +1570,14 @@ export async function runProcessTrack(
         : undefined
     // Left out unless set: the call every other conversion makes stays exactly as it was.
     const keepAudio: true | undefined = job.tagsInPlace ? true : undefined
-    const tailArgs: [keepAudio?: true, reviewAgainst?: string] = job.reviewAgainst
-      ? [keepAudio, job.reviewAgainst]
-      : keepAudio
-        ? [keepAudio]
-        : []
+    const tailArgs: [keepAudio?: true, reviewAgainst?: string, copyOutOfLibrary?: true] =
+      job.copyOutOfLibrary
+        ? [keepAudio, job.reviewAgainst, true]
+        : job.reviewAgainst
+          ? [keepAudio, job.reviewAgainst]
+          : keepAudio
+            ? [keepAudio]
+            : []
     try {
       ;({ normalizeSkipped, declickedSamples, written } = await deps.convertAudio(
         job.inputPath,

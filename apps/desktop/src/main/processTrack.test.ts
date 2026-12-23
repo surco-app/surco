@@ -1862,6 +1862,125 @@ describe('runProcessTrack — a library track', () => {
   })
 })
 
+// Vicent wanted an MP3 of a rekordbox AIFF to send by WhatsApp, and Convert replaced the AIFF
+// in the library. Next to the original or the output folder must write a new file like a loose
+// track's and leave the AIFF, its program rows and its Music entry exactly as they were.
+describe('runProcessTrack — a library track copied out of the library', () => {
+  const copyJob = (over: Partial<ProcessJob> = {}) =>
+    job({
+      inputPath: '/lib/Song.aiff',
+      format: 'mp3',
+      outputName: 'Song',
+      library: true,
+      programs: ['rekordbox'],
+      musicPersistentId: 'PID',
+      replacesPath: '/lib/Old Song.mp3',
+      replacesLabel: 'Artist - Title',
+      playlists: { rekordbox: { targets: [{ id: '3000', name: 'Makina' }] } },
+      copyOutOfLibrary: true,
+      addToAppleMusic: false,
+      keepOutputCopy: true,
+      overwriteOriginal: false,
+      convertBesideOriginal: true,
+      ...over,
+    })
+
+  const watching = (over: Partial<ProcessTrackDeps> = {}) =>
+    makeDeps({
+      platform: 'darwin',
+      settings: settings({ addToAppleMusic: true, backupPolicy: 'never' }),
+      snapshotLibraries: vi.fn(async () => ({ rekordbox: 'absent' as const })),
+      librariesKeepingOriginal: vi.fn(async () => []),
+      libraryHolds: vi.fn(async () => 'listed' as const),
+      findAppleMusicEntry: vi.fn(async () => ({ persistentId: 'PID', label: 'Artist - Title' })),
+      musicPlaysFile: vi.fn(async () => true),
+      attachPlaylists: vi.fn(),
+      ...over,
+    })
+
+  const leftTheLibraryAlone = (deps: ProcessTrackDeps) => {
+    expect(deps.removeRenamedOriginal).not.toHaveBeenCalled()
+    expect(deps.librariesKeepingOriginal).not.toHaveBeenCalled()
+    expect(deps.snapshotLibraries).not.toHaveBeenCalled()
+    expect(deps.attachPlaylists).not.toHaveBeenCalled()
+    expect(deps.addToAppleMusic).not.toHaveBeenCalled()
+    expect(deps.updateInAppleMusic).not.toHaveBeenCalled()
+    expect(deps.relinkAppleMusicEntry).not.toHaveBeenCalled()
+    expect(deps.deleteAppleMusic).not.toHaveBeenCalled()
+    expect(deps.appleMusicEntry).not.toHaveBeenCalled()
+    expect(deps.findAppleMusicEntry).not.toHaveBeenCalled()
+    expect(deps.allowMedia).not.toHaveBeenCalledWith('/lib/Old Song.mp3')
+    const call = vi.mocked(deps.convertAudio).mock.calls[0]
+    expect(call[13]).toBeUndefined()
+    expect(call.at(-1)).toBe(true)
+  }
+
+  it('writes the MP3 next to the AIFF and touches nothing the library holds', async () => {
+    const deps = watching()
+    const result = await runProcessTrack(copyJob(), deps)
+
+    expect(vi.mocked(deps.convertAudio).mock.calls[0][1]).toBe('/lib/Song.mp3')
+    expect(result).toMatchObject({ outputPath: '/lib/Song.mp3', inPlace: false })
+    expect(result.sourceRetired).toBeUndefined()
+    expect(result.supersededPath).toBeUndefined()
+    leftTheLibraryAlone(deps)
+  })
+
+  it('writes the MP3 in the output folder and keeps the AIFF where it is', async () => {
+    const deps = watching({
+      settings: settings({ removeSourceAfterOutput: true, backupPolicy: 'never' }),
+    })
+    const result = await runProcessTrack(copyJob({ convertBesideOriginal: false }), deps)
+
+    expect(vi.mocked(deps.convertAudio).mock.calls[0][1]).toBe('/out/Song.mp3')
+    expect(result).toMatchObject({ outputPath: '/out/Song.mp3', inPlace: false })
+    expect(result.sourceRetired).toBeUndefined()
+    leftTheLibraryAlone(deps)
+  })
+
+  // The menu offers a library row no Apple Music and no Edit the original: either would put
+  // the copy into the library, as a second Music entry or over the AIFF itself.
+  it('never rewrites the AIFF or sends the copy to Music whatever the job pins', async () => {
+    const deps = watching()
+    const result = await runProcessTrack(
+      copyJob({ convertBesideOriginal: false, overwriteOriginal: true, addToAppleMusic: true }),
+      deps,
+    )
+
+    expect(result).toMatchObject({ outputPath: '/out/Song.mp3', inPlace: false })
+    leftTheLibraryAlone(deps)
+  })
+
+  // The renderer may send the copy unmarked, as a loose track's job. Main would read the disk
+  // for it, and under Remove the source after output the AIFF itself could go.
+  it('keeps the AIFF and reads no library for a copy the renderer did not mark', async () => {
+    const deps = watching({
+      settings: settings({ removeSourceAfterOutput: true, backupPolicy: 'never' }),
+    })
+    const result = await runProcessTrack(
+      copyJob({ library: undefined, programs: undefined, convertBesideOriginal: false }),
+      deps,
+    )
+
+    expect(deps.libraryHolds).not.toHaveBeenCalled()
+    expect(result).toMatchObject({ outputPath: '/out/Song.mp3', inPlace: false })
+    expect(result.sourceRetired).toBeUndefined()
+    leftTheLibraryAlone(deps)
+  })
+
+  // A loose track's file gets its own Engine row under Add to Engine DJ, and so does the copy.
+  // Named as the file it supersedes, the AIFF's row would move onto the MP3 under Sync Engine.
+  it('adds the copy to Engine DJ as a new row, never moving the AIFF one onto it', async () => {
+    const deps = watching({
+      settings: settings({ addToEngineDj: true }),
+      prepareProcessedCover: vi.fn(async () => undefined),
+    })
+    await runProcessTrack(copyJob(), deps)
+
+    expect(deps.addToEngineDj).toHaveBeenCalledWith('/lib/Song.mp3', {}, undefined, undefined)
+  })
+})
+
 // The renderer may not know yet that a program uses a loose file (its tab never loaded).
 // Main reads the libraries itself before moving it and, if one uses it, updates it where
 // it is in its own format and says why.

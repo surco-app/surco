@@ -2995,6 +2995,7 @@ function registerIpc(): void {
         rewritesSource,
         keepAudio,
         reviewAgainst,
+        copyOutOfLibrary,
       ) => {
         const track = meta.artist && meta.title ? `${meta.artist} - ${meta.title}` : job.outputName
         // The quality knobs are global preferences, so they're read here (at job time)
@@ -3038,6 +3039,7 @@ function registerIpc(): void {
               rewritesSource,
               keepAudio,
               reviewAgainst,
+              copyOutOfLibrary,
             ).then(async (result) => {
               tagsAfter = await snapshotTagsInWorker(output)
               return result
