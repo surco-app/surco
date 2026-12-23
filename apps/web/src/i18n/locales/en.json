@@ -3409,7 +3409,7 @@
           },
           {
             "title": "See what will happen to a track",
-            "text": "Open any of them. The “What will happen to this track” card says how much it goes up or down and whether peaks need limiting."
+            "text": "Open any of them. The wave shows how it will end up, and the sentence under it says how much it goes up or down and whether peaks need limiting."
           },
           {
             "title": "Click “Convert”",
@@ -3418,7 +3418,7 @@
         ],
         "points": [
           "The peak ceiling defaults to −1 dBTP. It's a safety limit, not a second target.",
-          "If getting there takes a lot of limiting, the card warns you some punch is lost.",
+          "If getting there takes a lot of limiting, some punch is lost. The sentence under the wave says how many dB the limiter holds back.",
           "Normalizing re-encodes the audio. If the output format is MP3 and you write over the original, Surco asks you first. With the default format, every track comes out as AIFF.",
           "Saving an evened-out track again doesn't raise it again.",
           "Traktor cue points are kept, except in ALAC."

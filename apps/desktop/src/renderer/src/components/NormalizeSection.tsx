@@ -7,7 +7,7 @@ import type { LoudnessResult, NormalizeConfig, OutputFormat } from '../../../sha
 import { useDiskCacheSeed } from '../hooks/useDiskCacheSeed'
 import { useSamplePeak } from '../hooks/useSamplePeak'
 import { useTrackLoudness } from '../hooks/useTrackLoudness'
-import { isNormalizeStale } from '../lib/dirty'
+import { normalizeChanged } from '../lib/dirty'
 import { formatUpTo } from '../lib/numberFormat'
 import {
   formatDb,
@@ -122,28 +122,15 @@ export function NormalizeSection({
 }: Props): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const isMulti = selectedCount > 1
-  // Set by any pick made here: the pair then measures a file made with other settings, so the
-  // preview takes its place until a conversion makes a new one.
-  const [retuned, setRetuned] = useState(false)
-  const [lastRun, setLastRun] = useState({ outputPath: item.outputPath, status: item.status })
-  if (item.outputPath !== lastRun.outputPath || item.status !== lastRun.status) {
-    setLastRun({ outputPath: item.outputPath, status: item.status })
-    if (item.outputPath !== lastRun.outputPath || item.status === 'done') setRetuned(false)
-  }
-  const change = (next: NormalizeConfig): void => {
-    setRetuned(true)
-    onChange(next)
-  }
   // The before/after pair needs an after: never for an in-place export (the rewritten
   // source leaves no honest "before" to draw), and never in multi-select, where `item` is
-  // just the anchor of the selection. The stale check covers the picks made before this
-  // mounted, since the editor mounts anew per track.
+  // just the anchor of the selection. Nor for a file made with other settings, which would
+  // pass off the old result as that of the option now picked.
   const compare =
     !isMulti &&
     item.outputPath &&
     item.outputPath !== item.inputPath &&
-    !retuned &&
-    !isNormalizeStale(item, value)
+    !normalizeChanged(item, value)
       ? item.outputPath
       : null
   useDiskCacheSeed('waveform', item.inputPath, open && !isMulti && !compare)
@@ -235,7 +222,7 @@ export function NormalizeSection({
             <p data-testid="normalize-scope" className="mb-3 text-xs text-fg-dim">
               {tr('normalize.appliesToSelection')}
             </p>
-            <NormalizePicker value={value} onChange={change} />
+            <NormalizePicker value={value} onChange={onChange} />
             {cueWarning}
           </div>
         ) : (
@@ -245,7 +232,14 @@ export function NormalizeSection({
             <NormalizeFinding
               samplePeakDb={samplePeakDb}
               value={value}
-              onApply={() => change({ ...value, mode: 'peak', peakDb: SUGGESTED_PEAK_DB })}
+              onApply={() =>
+                onChange({
+                  ...value,
+                  mode: 'peak',
+                  peakDb: SUGGESTED_PEAK_DB,
+                  peakPerChannel: false,
+                })
+              }
             />
             {compare ? (
               <WaveformCompare
@@ -267,7 +261,7 @@ export function NormalizeSection({
             )}
             {showHints && <Outcome value={value} loudness={loudness} samplePeakDb={samplePeakDb} />}
             <div className="mt-3">
-              <NormalizePicker value={value} onChange={change} />
+              <NormalizePicker value={value} onChange={onChange} />
             </div>
             {cueWarning}
           </div>

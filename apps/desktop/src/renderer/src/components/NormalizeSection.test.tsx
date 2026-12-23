@@ -207,7 +207,9 @@ describe('NormalizeSection before/after waveforms', () => {
 
 describe('NormalizeSection on a converted track', () => {
   const done = (over: Partial<TrackItem> = {}): TrackItem =>
-    track({ outputPath: '/out/a.aiff', status: 'done', ...over })
+    track({ outputPath: '/out/a.aiff', status: 'done', processedNormalize: cfg, ...over })
+  // What picking Club −9 leaves on the section, and so what a conversion after it records.
+  const club: NormalizeConfig = { ...cfg, mode: 'loudness', targetLufs: -9 }
 
   // The pair measures a file made with other settings, so keeping it up would show the DJ
   // the old result under the option just picked.
@@ -230,16 +232,57 @@ describe('NormalizeSection on a converted track', () => {
     fireEvent.click(await screen.findByTestId('normalize-option-club'))
     update(done({ status: 'processing' }))
     expect(screen.getByTestId('waveform-solo')).toBeInTheDocument()
-    update(done())
+    update(done({ processedNormalize: club }))
     expect(screen.getByTestId('waveform-compare')).toBeInTheDocument()
   })
 
   it('brings the pair back for a new output', async () => {
     const { update } = mountLive(done())
     fireEvent.click(await screen.findByTestId('normalize-option-club'))
-    update(done({ outputPath: '/out/b.aiff' }))
+    update(done({ outputPath: '/out/b.aiff', processedNormalize: club }))
     expect(screen.getByTestId('waveform-compare')).toBeInTheDocument()
   })
+
+  it('brings the pair back when the option it was converted with is picked again', async () => {
+    mountLive(done())
+    fireEvent.click(await screen.findByTestId('normalize-option-club'))
+    expect(screen.queryByTestId('waveform-compare')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('normalize-option-none'))
+    expect(screen.getByTestId('waveform-compare')).toBeInTheDocument()
+  })
+
+  // The file being written follows the option it started with, not the one picked since.
+  it('keeps the preview when the suggestion is applied during a conversion', async () => {
+    const { update } = mountLive(done({ status: 'processing' }), {
+      ...measuredLoud,
+      truePeakDb: -5.5,
+    })
+    fireEvent.click(await screen.findByTestId('normalize-suggest', undefined, { timeout: 3000 }))
+    expect(screen.getByTestId('waveform-solo')).toBeInTheDocument()
+    update(done())
+    expect(screen.getByTestId('waveform-solo')).toBeInTheDocument()
+    expect(screen.queryByTestId('waveform-compare')).not.toBeInTheDocument()
+  })
+
+  it('keeps the preview when converting again under another option fails', async () => {
+    const { update } = mountLive(done())
+    fireEvent.click(await screen.findByTestId('normalize-option-club'))
+    update(done({ status: 'processing' }))
+    update(done({ status: 'error' }))
+    expect(screen.getByTestId('waveform-solo')).toBeInTheDocument()
+    expect(screen.queryByTestId('waveform-compare')).not.toBeInTheDocument()
+  })
+
+  // Leaving for another track and coming back mounts the section anew, with the file of the
+  // old option still on the track until the new one is written, or for good if it never is.
+  it.each(['processing', 'error', 'idle'] as const)(
+    'opens on the preview over a file of another option while the track is %s',
+    async (status) => {
+      mountLive(done({ status, processedNormalize: club }))
+      expect(await screen.findByTestId('waveform-solo')).toBeInTheDocument()
+      expect(screen.queryByTestId('waveform-compare')).not.toBeInTheDocument()
+    },
+  )
 
   // The editor mounts anew per track: coming back to one retuned after converting must not
   // show the old file as the result of the option now picked.
@@ -505,14 +548,21 @@ describe('NormalizeSection finding', () => {
     return renderSection(track(), 1, { ...measuredLoud, truePeakDb }, value)
   }
 
-  // Normalization starts off, which is when a DJ most needs to be told there is room.
+  // Normalization starts off, which is when a DJ most needs to be told there is room. Channels
+  // taken separately would not all move by the gain offered, so that goes off with it.
   it('raises the track to a peak of -1 when the suggestion is taken', async () => {
-    const onChange = mount(-5.5, { ...cfg, peakDb: -3, removeDcOffset: true })
+    const onChange = mount(-5.5, {
+      ...cfg,
+      peakDb: -3,
+      peakPerChannel: true,
+      removeDcOffset: true,
+    })
     fireEvent.click(await screen.findByTestId('normalize-suggest', undefined, { timeout: 3000 }))
     expect(onChange).toHaveBeenCalledExactlyOnceWith({
       ...cfg,
       mode: 'peak',
       peakDb: -1,
+      peakPerChannel: false,
       removeDcOffset: true,
     })
   })

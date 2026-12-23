@@ -3409,7 +3409,7 @@
           },
           {
             "title": "Guarda cosa succederà a un brano",
-            "text": "Aprine uno qualsiasi. La scheda «Cosa succederà a questo brano» dice di quanto sale o scende e se bisogna limitare i picchi."
+            "text": "Aprine uno qualsiasi. L'onda mostra come verrà e la frase sotto dice di quanto sale o scende e se bisogna limitare i picchi."
           },
           {
             "title": "Premi «Converti»",
@@ -3418,7 +3418,7 @@
         ],
         "points": [
           "Il tetto dei picchi è a −1 dBTP di default. È un limite di sicurezza, non un secondo obiettivo.",
-          "Se per arrivarci bisogna limitare molto, la scheda ti avvisa che si perde un po' di impatto.",
+          "Se per arrivarci bisogna limitare molto, si perde un po' di impatto. La frase sotto l'onda dice quanti dB trattiene il limiter.",
           "Uniformare ricodifica l'audio. Se il formato di uscita è MP3 e scrivi sull'originale, Surco te lo chiede prima. Con il formato predefinito ogni brano esce in AIFF.",
           "Salvare di nuovo un brano già uniformato non lo alza un'altra volta.",
           "I cue point di Traktor si conservano, tranne in ALAC."

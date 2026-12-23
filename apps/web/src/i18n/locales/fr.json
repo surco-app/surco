@@ -3411,7 +3411,7 @@
           },
           {
             "title": "Regarde ce qui va arriver à un morceau",
-            "text": "Ouvre-en un. La carte « Ce qui arrivera à ce morceau » indique de combien il monte ou descend et s’il faut limiter les crêtes."
+            "text": "Ouvre-en un. L’onde montre ce que ça donnera et la phrase en dessous indique de combien il monte ou descend et s’il faut limiter les crêtes."
           },
           {
             "title": "Clique sur « Convertir »",
@@ -3420,7 +3420,7 @@
         ],
         "points": [
           "Le plafond de crête est à −1 dBTP par défaut. C’est une limite de sécurité, pas une deuxième cible.",
-          "S’il faut beaucoup limiter pour y arriver, la carte te prévient qu’un peu de punch se perd.",
+          "S’il faut beaucoup limiter pour y arriver, un peu de punch se perd. La phrase sous l’onde indique combien de dB le limiteur retient.",
           "L’égalisation réencode l’audio. Si le format de sortie est MP3 et que tu écris sur l’original, Surco te le demande d’abord. Avec le format par défaut, chaque morceau sort en AIFF.",
           "Réenregistrer un morceau déjà égalisé ne le remonte pas une deuxième fois.",
           "Les cue points de Traktor sont conservés, sauf en ALAC."

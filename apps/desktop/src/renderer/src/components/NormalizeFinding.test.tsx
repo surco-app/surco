@@ -88,6 +88,14 @@ describe('NormalizeFinding', () => {
     expect(status).toHaveTextContent('Applied')
   })
 
+  // Each channel then takes its own gain, which is not the one offered.
+  it('is not applied while the channels are taken separately', () => {
+    const { onApply } = show(-5.5, { ...OFF, mode: 'peak', peakPerChannel: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Raise 4.5 dB' }))
+    expect(onApply).toHaveBeenCalledOnce()
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+  })
+
   it('holds both words of the action, so being applied does not resize it', () => {
     const { update } = show(-5.5)
     const words = (): string[] =>
