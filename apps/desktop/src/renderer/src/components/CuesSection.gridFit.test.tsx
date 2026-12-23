@@ -2311,8 +2311,10 @@ function savingLikeTheApp(fit: GridFit = LATE) {
   let writes = 0
   let trackRead: Promise<void> | null = null
   let writing: Promise<void> = Promise.resolve()
+  // Plain waits, in no act of their own: one still open when a test opens its own, and closed
+  // before it, leaves React holding every later render back, and the next tests mount nothing.
   const write = async () => {
-    await act(() => new Promise((r) => setTimeout(r, 20)))
+    await new Promise((r) => setTimeout(r, 20))
     waiting = null
     writes++
     let landed = () => {}
@@ -2321,7 +2323,7 @@ function savingLikeTheApp(fit: GridFit = LATE) {
     })
     void view.client.invalidateQueries({ queryKey: ['rekordbox-queued-cues'] })
     void view.client.invalidateQueries({ queryKey: ['rekordbox-track-cues'] })
-    await act(() => new Promise((r) => setTimeout(r, 20)))
+    await new Promise((r) => setTimeout(r, 20))
     landed()
     trackRead = null
   }
