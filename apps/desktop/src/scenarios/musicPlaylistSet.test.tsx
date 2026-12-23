@@ -112,7 +112,7 @@ describe.skipIf(process.platform !== 'darwin')('Convert an Apple Music playlist 
     seeded = seedMusic(library)
     surco = await openSurco({ settings: { outputDir: output }, destination: 'folder' })
     await surco.importPlaylist(seeded.friday.persistentId, 'Friday')
-    await surco.convertAll('confirm', 'aiff')
+    await surco.convertAll('confirm', 'aiff', 'library')
   }, 120_000)
 
   it('converts each file in its own folder, one AIFF in place of the original', () => {
@@ -144,3 +144,54 @@ describe.skipIf(process.platform !== 'darwin')('Convert an Apple Music playlist 
     expect(surco.summary()).toMatchObject({ converted: 2, skipped: 0, failed: 0 })
   })
 })
+
+// The DJ wanted an MP3 to send by WhatsApp and Convert replaced the file the library used
+// (23/12). A Music row is a library track too: with no Replace in library picked, converting
+// the playlist writes a copy next to each original and Music never learns of it.
+describe.skipIf(process.platform !== 'darwin')(
+  'Convert an Apple Music playlist to AIFF with no destination picked',
+  () => {
+    let library: string
+    let output: string
+    let surco: Scenario
+    let seeded: ReturnType<typeof seedMusic>
+    let fridayBefore: string[]
+    const audio = new Map<string, string>()
+
+    beforeAll(async () => {
+      library = scenarioDir('music-library')
+      output = scenarioDir('set')
+      seeded = seedMusic(library)
+      fridayBefore = [...seeded.friday.entries]
+      for (const file of listFiles(library)) audio.set(file, audioMd5(join(library, file)))
+      surco = await openSurco({ settings: { outputDir: output }, destination: 'folder' })
+      await surco.importPlaylist(seeded.friday.persistentId, 'Friday')
+      await surco.convertAll('confirm', 'aiff')
+    }, 120_000)
+
+    it('writes an AIFF next to each original and leaves the originals as they were', () => {
+      expect(listFiles(library)).toEqual([
+        'Show Me Love.aiff',
+        'Show Me Love.wav',
+        'Tagged.aiff',
+        'Tagged.flac',
+      ])
+      for (const [file, md5] of audio) expect(audioMd5(join(library, file)), file).toBe(md5)
+      expect(listFiles(output)).toEqual([])
+    })
+
+    it('keeps Music on the originals, in the same playlist, and adds or removes nothing', () => {
+      expect(realpathSync(seeded.fromMusic.location as string)).toBe(realpathSync(seeded.wav))
+      expect(realpathSync(seeded.tagged.location as string)).toBe(realpathSync(seeded.flac))
+      expect(music.playlist(seeded.friday.persistentId)?.entries).toEqual(fridayBefore)
+      expect(music.state.added).toEqual([])
+      expect(music.state.deleted).toEqual([])
+      expect(music.state.updated).toEqual([])
+    })
+
+    it('runs without a single error the user would see', () => {
+      expect(surco.errors).toEqual([])
+      expect(surco.summary()).toMatchObject({ converted: 2, skipped: 0, failed: 0 })
+    })
+  },
+)

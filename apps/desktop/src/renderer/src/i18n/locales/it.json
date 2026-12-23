@@ -195,6 +195,7 @@
     "leftOutMissingSeveral_other": "{{count}} brani restano fuori perché mancano {{fields}}",
     "convertSomeSelected": "Converti {{ready}} di {{total}} selezionati",
     "updateSomeSelected": "Aggiorna {{ready}} di {{total}} selezionati",
+    "replaceSomeSelected": "Sostituisci {{ready}} di {{total}} selezionati",
     "cancelConvert": "Annulla la conversione. I brani in coda vengono saltati, quelli in corso finiscono",
     "cancelImport": "Interrompi la lettura. Quello già letto resta, il resto viene scartato",
     "autoMatch": "Abbina automaticamente tutti i brani",
@@ -714,8 +715,7 @@
     "cuesLined": "Cue allineati",
     "keptInPlace": {
       "listed": "Aggiornato al suo posto perché una libreria usa il file",
-      "unverified": "Aggiornato al suo posto perché non è stato possibile controllare una libreria",
-      "converted": "Convertito nella sua cartella perché una libreria usa il file"
+      "unverified": "Aggiornato al suo posto perché non è stato possibile controllare una libreria"
     },
     "cuesUnsaved": "Cue non salvati",
     "autoMark": {
@@ -1088,6 +1088,9 @@
     "formatToggle": "Formato, {{format}}",
     "menuDestination": "Destinazione",
     "menuOverwriteNote": "Sovrascrive il file",
+    "menuReplaceInLibrary": "Sostituisci nella libreria",
+    "menuReplaceNote": "Elimina il file {{format}}",
+    "menuReplaceNoteSeveral": "Elimina i file {{formats}}",
     "update": "Aggiorna",
     "add": "Aggiungi",
     "upToDate": "Nessuna modifica",

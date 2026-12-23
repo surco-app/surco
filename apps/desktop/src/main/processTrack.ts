@@ -112,6 +112,7 @@ export interface ProcessTrackDeps {
     rewritesSource?: boolean,
     keepAudio?: boolean,
     reviewAgainst?: string,
+    copyOutOfLibrary?: true,
   ) => Promise<{ normalizeSkipped: boolean; declickedSamples?: number; written: ConversionWritten }>
   // Lets a cancel reach the encode already in flight for this job, not just ones
   // not yet started. Registered around the convertAudio call and unregistered in
@@ -576,9 +577,10 @@ const sentToMusic = (
   shouldAddToAppleMusic(job.addToAppleMusic ?? settings.addToAppleMusic, platform, format)
 
 // A track the renderer knows a DJ program or Music uses. An Update on a library copy is one
-// by definition.
+// by definition, and so is a copy out of the library: its source is never read again on disk
+// nor removed after output.
 const markedLibrary = (job: ProcessJob): boolean =>
-  !!job.tagsInPlace || !!job.library || keepsOwnFormat(job)
+  !!job.tagsInPlace || !!job.library || !!job.copyOutOfLibrary || keepsOwnFormat(job)
 
 // `diskHold` is main's own reading of the libraries for a job the renderer did not mark (see
 // libraryHoldOf). A library track has no destination: kept in its format it is updated where
@@ -605,8 +607,11 @@ export function planDestination(
   if (job.tagsInPlace && !formatMatchesInput(format, job.inputPath))
     throw errorWithKey('libraryCopyAudioWouldChange', job.inputPath)
   const sameFormat = formatMatchesInput(format, job.inputPath)
+  // A copy out of the library is written as a loose track's would be, and its source stays.
   const libraryTrack =
-    (markedLibrary(job) || diskHold !== false) && hasFormatEquivalent(job.inputPath)
+    !job.copyOutOfLibrary &&
+    (markedLibrary(job) || diskHold !== false) &&
+    hasFormatEquivalent(job.inputPath)
   const library = libraryTrack && (sameFormat || !sentToMusic(job, settings, platform, format))
   // A library track whose format change Music takes replaces its Music entry: one file, where
   // Music files it. Next to the original, Edit the original or Engine DJ in Settings would make
@@ -640,16 +645,24 @@ export function planDestination(
   // has for it follows the rewrite (the rename-follow step below reads it again). One the
   // track knows by id may play Music's own copy in the Media folder, which no rewrite of this
   // file reaches, so that entry is still updated through Music (never added: addsToMusic).
+  // A copy out of the library never goes to Music, where it would be a second entry of the
+  // song, nor over its source: the menu offers neither.
   const addToAppleMusic =
+    !job.copyOutOfLibrary &&
     (!library || !!job.tagsInPlace || !!job.musicPersistentId) &&
     (job.addToAppleMusic ?? settings.addToAppleMusic)
   const keepOutputCopy = job.keepOutputCopy ?? settings.keepOutputCopy
   // A library track is already where the DJ keeps it: adding it would import it into Engine
   // as a new entry. An Engine row already on the file follows it through the library sync.
-  const addToEngineDj = !library && !musicReplaces && settings.addToEngineDj
+  // A copy out of the library is the same song the collection already has, so like Music it
+  // never gets an Engine row of its own.
+  const addToEngineDj =
+    !library && !musicReplaces && !job.copyOutOfLibrary && settings.addToEngineDj
   const overwriteOriginal = library
     ? !held
-    : !musicReplaces && (job.overwriteOriginal ?? settings.overwriteOriginal)
+    : !musicReplaces &&
+      !job.copyOutOfLibrary &&
+      (job.overwriteOriginal ?? settings.overwriteOriginal)
   // A library track never gets a sibling: the programs are on one file and follow it.
   const besideOriginal =
     !library &&
@@ -772,9 +785,10 @@ async function libraryTrackName(
 
 // The renderer marks a track it knows a library uses, but a library tab never loaded leaves a
 // loose-looking row. Before a loose file leaves its folder (copied to the output folder in its
-// own format, or converted anywhere but its own folder or Music), main reads the libraries
-// itself. Only then: anywhere else the answer changes nothing, and reading every collection
-// on each conversion would cost seconds on a big one. For a copy in its own format, a library
+// own format, or converted anywhere but its own folder, Music included, since the programs
+// would follow it into Music's), main reads the libraries itself. Only then: anywhere else
+// the answer changes nothing, and reading every collection on each conversion would cost
+// seconds on a big one. For a copy in its own format, a library
 // that can't be read may still play the file, so it counts as using it; Music is asked by the
 // word the editor asks it with (library:holds), only ever yes here for a format Music refuses
 // (FLAC) or off macOS, since a track sent to Music is not copied.
@@ -783,7 +797,7 @@ async function libraryHoldOf(
   settings: Settings,
   deps: ProcessTrackDeps,
   inOutputFolder: boolean,
-): Promise<{ hold: LibraryHold; doubted: boolean }> {
+): Promise<{ hold: LibraryHold; doubted: boolean; copies?: true }> {
   const none = { hold: false as const, doubted: false }
   if (!deps.libraryHolds || markedLibrary(job)) return none
   // A file with no format of its own (.ogg, .opus) is never a library track here, so its source
@@ -808,21 +822,21 @@ async function libraryHoldOf(
     return { hold, doubted: hold === 'unverified' }
   }
   const changesFormat = !formatMatchesInput(loose.format, job.inputPath)
-  if (
-    !changesFormat ||
-    loose.inPlaceWrite ||
-    sentToMusic(job, settings, deps.platform, loose.format)
-  )
-    return none
+  if (!changesFormat || loose.inPlaceWrite) return none
   // A format change leaves the download's original untouched in the output folder, so only a
-  // DJ program that lists the file makes it a library track. Doubt proves nothing about a
-  // download (an unreadable library, a closed Music whose saved library has a track of that
-  // name, normal when buying the FLAC of something owned as an MP3), and Music is not asked.
+  // DJ program that lists the file makes it a library track. Sent to Music it is read all the
+  // same: the conversion repointed the program to Music's file, a Replace nobody picked.
+  // Doubt proves nothing about a download (an unreadable library, a closed Music whose saved
+  // library has a track of that name, normal when buying the FLAC of something owned as an
+  // MP3), and Music is not asked.
   // The doubt is still reported: a source the setting removes after output no longer stays.
+  // A listed one is converted as the copy the menu showed (Output folder or Next to the
+  // original, under Convert): pressed before the renderer knew, it must not replace the file
+  // the library plays.
   const hold = await deps
     .libraryHolds(job.inputPath, job.meta, false)
     .catch(() => 'unverified' as const)
-  return { hold: hold === 'listed' ? hold : false, doubted: hold === 'unverified' }
+  return hold === 'listed' ? { ...none, copies: true } : { ...none, doubted: hold === 'unverified' }
 }
 
 // The output folder reached through another spelling (a symlink, another mount) escapes
@@ -1273,9 +1287,20 @@ function planVerification(ctx: VerificationContext): VerificationPlan {
 }
 
 export async function runProcessTrack(
-  job: ProcessJob,
+  received: ProcessJob,
   deps: ProcessTrackDeps,
 ): Promise<ProcessResult> {
+  // A copy out of the library supersedes nothing and joins no playlist: the replaced file and
+  // the playlists a library row carries are the library's own, and acting on them would move
+  // the source's rows onto the copy or list the copy beside it. Its Music entry needs no such
+  // care: a copy never reaches the Music step (planDestination) nor writes over its source.
+  const asCopy = (j: ProcessJob): ProcessJob => ({
+    ...j,
+    copyOutOfLibrary: true,
+    replacesPath: undefined,
+    playlists: undefined,
+  })
+  let job: ProcessJob = received.copyOutOfLibrary ? asCopy(received) : received
   // Before any side effect: metadata that never came from the file (see ProcessJob.metaUnread)
   // would be written empty over whatever the file still carries.
   if (job.metaUnread) throw errorWithKey('sourceTagsUnread', job.inputPath)
@@ -1283,17 +1308,20 @@ export async function runProcessTrack(
   const stage = (s: ProcessStage): void => deps.sendProgress(s)
   if (deps.isAllowed && !deps.isAllowed(job.inputPath)) throw errorWithKey('pathNotAllowed')
   // The libraries follow the file this conversion supersedes, the same one the repoint names.
-  const libraryFrom = job.replacesPath ?? job.inputPath
+  let libraryFrom = job.replacesPath ?? job.inputPath
   // A snapshot that failed is not a library without the track: each reads as unreadable.
-  const before: Awaited<ReturnType<NonNullable<ProcessTrackDeps['snapshotLibraries']>>> =
-    (await deps.snapshotLibraries?.(libraryFrom).catch((e) => {
-      log.warn('process:track could not read the libraries before converting', e)
-      return {
-        rekordbox: 'unreadable' as const,
-        engine: 'unreadable' as const,
-        ...(settings.syncVirtualdj ? { virtualdj: 'unreadable' as const } : {}),
-      }
-    })) ?? {}
+  // A copy out of the library moves no row, so no library check follows it either.
+  let before: Awaited<ReturnType<NonNullable<ProcessTrackDeps['snapshotLibraries']>>> =
+    (job.copyOutOfLibrary
+      ? undefined
+      : await deps.snapshotLibraries?.(libraryFrom).catch((e) => {
+          log.warn('process:track could not read the libraries before converting', e)
+          return {
+            rekordbox: 'unreadable' as const,
+            engine: 'unreadable' as const,
+            ...(settings.syncVirtualdj ? { virtualdj: 'unreadable' as const } : {}),
+          }
+        })) ?? {}
 
   let prepared: PreparedCover | undefined
   // Set only in "Apple Music only" mode (see below); cleaned up in finally so a failed
@@ -1324,12 +1352,17 @@ export async function runProcessTrack(
     const coverPath = prepared?.path
 
     const inOutputFolder = await inOutputFolderOnDisk(job, settings, deps)
-    const { hold: diskHold, doubted: holdDoubted } = await libraryHoldOf(
-      job,
-      settings,
-      deps,
-      inOutputFolder,
-    )
+    const {
+      hold: diskHold,
+      doubted: holdDoubted,
+      copies,
+    } = await libraryHoldOf(job, settings, deps, inOutputFolder)
+    // The rows read before belong to the library, which a copy never moves.
+    if (copies) {
+      job = asCopy(job)
+      libraryFrom = job.inputPath
+      before = {}
+    }
     const {
       format,
       processing,
@@ -1549,11 +1582,14 @@ export async function runProcessTrack(
         : undefined
     // Left out unless set: the call every other conversion makes stays exactly as it was.
     const keepAudio: true | undefined = job.tagsInPlace ? true : undefined
-    const tailArgs: [keepAudio?: true, reviewAgainst?: string] = job.reviewAgainst
-      ? [keepAudio, job.reviewAgainst]
-      : keepAudio
-        ? [keepAudio]
-        : []
+    const tailArgs: [keepAudio?: true, reviewAgainst?: string, copyOutOfLibrary?: true] =
+      job.copyOutOfLibrary
+        ? [keepAudio, job.reviewAgainst, true]
+        : job.reviewAgainst
+          ? [keepAudio, job.reviewAgainst]
+          : keepAudio
+            ? [keepAudio]
+            : []
     try {
       ;({ normalizeSkipped, declickedSamples, written } = await deps.convertAudio(
         job.inputPath,
@@ -2084,6 +2120,7 @@ export async function runProcessTrack(
       musicNameLeftMarked,
       verification,
       ...(diskHold ? { keptInPlace: diskHold } : {}),
+      ...(copies ? { libraryHeld: 'listed' as const } : {}),
       ...(written.replaceShift ? { replaceShift: written.replaceShift } : {}),
       ...(written.seratoCarryFailed ? { seratoCarryFailed: true as const } : {}),
     }

@@ -23,9 +23,16 @@ import type {
 } from '../../../shared/types'
 import type { StaleLibraryCopy } from '../lib/appleMusicLibrary'
 import { baseName } from '../lib/baseName'
-import { eligibleForBatch, formatChosenFor, holdsLooseTrack } from '../lib/batch'
+import { eligibleForBatch, formatChosenFor, holdsLooseTrack, runDestination } from '../lib/batch'
 import { deriveTagPatches } from '../lib/deriveTags'
-import { type Destination, fromDestination, isLibraryRow, plannedWrite } from '../lib/destination'
+import {
+  copyOutOfLibrary,
+  type Destination,
+  fromDestination,
+  isLibraryRow,
+  looseFacets,
+  plannedWrite,
+} from '../lib/destination'
 import { sourceTrashedPatch } from '../lib/export'
 import { requiredFieldsOf } from '../lib/fields'
 import { mp3QualityLabel } from '../lib/quality'
@@ -76,7 +83,7 @@ interface RunPick {
 
 // How one track of the run is written, resolved the way useTrackProcessing.runOne builds its
 // job and main plans it, so a dialog asks about exactly the write that will happen.
-function trackRun(track: TrackItem, pick: RunPick, settings: Settings | null) {
+export function trackRun(track: TrackItem, pick: RunPick, settings: Settings | null) {
   const setting = pick.format ?? settings?.outputFormat ?? 'aiff'
   const formatChosen = formatChosenFor(track, pick.format !== undefined, pick.loose)
   const format = resolveJobFormat(
@@ -92,7 +99,9 @@ function trackRun(track: TrackItem, pick: RunPick, settings: Settings | null) {
     overwriteOriginal: settings?.overwriteOriginal ?? false,
     convertBesideOriginal: settings?.convertBesideOriginal ?? false,
   }
-  const facets = pick.destination ? fromDestination(pick.destination) : stored
+  // A library track copied out is written with the copy's facets, as runOne sends them.
+  const copy = copyOutOfLibrary(track, format, pick.destination)
+  const facets = copy ? fromDestination(copy) : (looseFacets(pick.destination) ?? stored)
   const macOS = window.api.platform === 'darwin'
   const write = plannedWrite({
     track,
@@ -100,6 +109,7 @@ function trackRun(track: TrackItem, pick: RunPick, settings: Settings | null) {
     picked: facets,
     settings: { ...stored, outputDir: settings?.outputDir ?? '' },
     macOS,
+    destination: pick.destination,
   })
   // A loose file in its own format sent anywhere but its own place gets a new file: the
   // output folder's copy, or the one beside it.
@@ -662,10 +672,12 @@ export function useConfirmFlows({
     targets: TrackItem[],
     format?: FormatSetting,
     normalize?: NormalizeConfig,
-    destination?: Destination,
+    picked?: Destination,
     declick?: DeclickConfig,
     again = false,
   ): void {
+    const loose = holdsLooseTrack(targets)
+    const destination = runDestination(loose, picked)
     const pick: RunPick = {
       format,
       destination,
@@ -676,13 +688,13 @@ export function useConfirmFlows({
         settings?.outputFormat ?? 'aiff',
         settings?.keepMp3Sources ?? false,
       ),
-      loose: holdsLooseTrack(targets),
+      loose,
     }
     // The editor's one-shot destination pick decides whether this run rewrites
     // sources; only without one does the live setting. An override away from
     // overwrite needs no confirmation (the run only writes new files), and one
-    // back onto it must still ask. Library tracks have no destination, so only a loose
-    // track of the run can be the one Edit the original rewrites.
+    // back onto it must still ask. A library track has no Edit the original, so only a loose
+    // track of the run can be the one it rewrites.
     const overwriting =
       pick.loose && (destination ? destination === 'overwrite' : settings?.overwriteOriginal)
     const count = eligibleForBatch(
@@ -777,7 +789,7 @@ export function useConfirmFlows({
       keepMp3: false,
       loose: false,
     }
-    // A library track has no destination, so the Edit the original question is never its.
+    // A library track has no Edit the original, so that question is never its.
     const overwriting =
       !(track && isLibraryRow(track)) &&
       (opts.destination ? opts.destination === 'overwrite' : settings?.overwriteOriginal)

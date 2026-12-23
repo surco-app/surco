@@ -195,6 +195,7 @@
     "leftOutMissingSeveral_other": "{{count}} pistas se quedan fuera porque les faltan {{fields}}",
     "convertSomeSelected": "Convertir {{ready}} de {{total}} seleccionadas",
     "updateSomeSelected": "Actualizar {{ready}} de {{total}} seleccionadas",
+    "replaceSomeSelected": "Sustituir {{ready}} de {{total}} seleccionadas",
     "cancelConvert": "Cancelar la conversión. Las pistas en cola se saltan, las que están en curso terminan",
     "cancelImport": "Dejar de leer. Lo ya leído se queda, el resto se descarta",
     "autoMatch": "Auto-emparejar todas las pistas",
@@ -714,8 +715,7 @@
     "cuesLined": "Cues en su sitio",
     "keptInPlace": {
       "listed": "Actualizada en su sitio porque una biblioteca usa el archivo",
-      "unverified": "Actualizada en su sitio porque no se pudo comprobar una biblioteca",
-      "converted": "Convertida en su carpeta porque una biblioteca usa el archivo"
+      "unverified": "Actualizada en su sitio porque no se pudo comprobar una biblioteca"
     },
     "cuesUnsaved": "Cues sin guardar",
     "autoMark": {
@@ -1088,6 +1088,9 @@
     "formatToggle": "Formato, {{format}}",
     "menuDestination": "Destino",
     "menuOverwriteNote": "Sobrescribe el archivo",
+    "menuReplaceInLibrary": "Sustituir en la biblioteca",
+    "menuReplaceNote": "Elimina el {{format}}",
+    "menuReplaceNoteSeveral": "Elimina los archivos {{formats}}",
     "update": "Actualizar",
     "add": "Añadir",
     "upToDate": "Sin cambios",

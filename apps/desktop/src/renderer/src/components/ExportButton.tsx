@@ -99,9 +99,12 @@ interface ExportButtonProps {
   // Like the format, picking one only relabels the button for this track.
   destination: Destination
   destinations: readonly Destination[]
-  // The button of a track a library uses: no destination to pick, so its menu holds the
-  // formats and, in the destinations' place, the collection export and the file itself.
+  // The button of a track a library uses: its menu holds the formats, the destinations the
+  // editor offers it (none in its own format), the collection export and the file itself.
   library?: boolean
+  // The formats of the files Replace in library removes, as short names spell them (AIFF,
+  // M4A): the source's for one track, each converted library track's for a selection.
+  sourceFormats?: readonly string[]
   revealPath?: string
   onExportCollection?: () => void
   onProcess: (format: FormatSetting) => void
@@ -151,8 +154,9 @@ export function ExportButton({
   onToggleClearAfter,
   quiet,
   destination,
-  destinations: offeredDestinations,
+  destinations,
   library = false,
+  sourceFormats,
   revealPath,
   onExportCollection,
   onProcess,
@@ -168,7 +172,6 @@ export function ExportButton({
   // format menu stays open for a track and a selection alike: picking a format converts
   // nothing, and in a selection the format can be what leaves tracks out.
   const softBlocked = incomplete && !processing
-  const destinations = library ? [] : offeredDestinations
   const libraryActions =
     library && onExportCollection
       ? { revealPath, onExportCollection, onDone: () => setOpen(false) }
@@ -189,6 +192,7 @@ export function ExportButton({
     sameFormat,
     addsToMusic,
     stale,
+    replacesLibrary: destination === 'library' && destinations.includes('library'),
     libraryAction: libraryCopy?.action,
     libraryBetter: libraryCopy?.better,
     done,
@@ -220,7 +224,7 @@ export function ExportButton({
         ? 'M4A'
         : f.toUpperCase()
   const toggleName = (format: FormatSetting): string =>
-    tr(library ? 'editor.formatToggle' : 'editor.formatDestinationToggle', {
+    tr(destinations.length > 0 ? 'editor.formatDestinationToggle' : 'editor.formatToggle', {
       format: shortName(format),
     })
   const formatPicker = (
@@ -420,6 +424,7 @@ export function ExportButton({
               exportedFormat={exportedFormat}
               destination={destination}
               destinations={destinations}
+              sourceFormats={sourceFormats}
               onPickFormat={pick}
               onPickDestination={pickDestination}
               libraryActions={libraryActions}
@@ -605,6 +610,7 @@ export function ExportButton({
             exportedFormat={exportedFormat}
             destination={destination}
             destinations={destinations}
+            sourceFormats={sourceFormats}
             onPickFormat={pick}
             onPickDestination={pickDestination}
             clearAfter={clearAfter}

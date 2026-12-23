@@ -781,6 +781,113 @@ describe('buildCommands process-all toggle', () => {
   })
 })
 
+// Replace in library is picked in the open track's menu, or the selection's the editor shows.
+// Carried onto a Convert all over the whole list, every library row in it was replaced with
+// nothing on screen saying Replace: there the pick counts as none, so they are copied.
+describe('buildCommands process-all with Replace in library picked', () => {
+  const open = track({ id: 'open', programs: ['rekordbox'] })
+  const other = track({ id: 'other', programs: ['rekordbox'] })
+
+  it('runs a list-wide Convert all as if nothing was picked', () => {
+    const askConvertAll = vi.fn()
+    commandById(
+      makeDeps({
+        canProcessAll: true,
+        askConvertAll,
+        selected: open,
+        selectedTracksCount: 1,
+        convertTracks: [open, other],
+        editorDestinationPickRef: { current: 'library' },
+      }),
+      'process-all',
+    ).run()
+    expect(askConvertAll).toHaveBeenCalledWith(
+      [open, other],
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    )
+  })
+
+  it('keeps the pick for the selection the editor shows', () => {
+    const askConvertAll = vi.fn()
+    commandById(
+      makeDeps({
+        canProcessAll: true,
+        askConvertAll,
+        selected: open,
+        selectedTracksCount: 2,
+        convertTracks: [open, other],
+        editorDestinationPickRef: { current: 'library' },
+      }),
+      'process-all',
+    ).run()
+    expect(askConvertAll).toHaveBeenCalledWith(
+      [open, other],
+      undefined,
+      undefined,
+      'library',
+      undefined,
+    )
+  })
+
+  // The body acts on another program's copy and hides the destinations, so Replace in library
+  // is on no screen: over the open track alone the palette runs what the body and ⌘⏎ run.
+  it('runs the body copy action for the open track alone when the body acts on the copy', () => {
+    const askConvertAll = vi.fn()
+    const run = vi.fn()
+    commandById(
+      makeDeps({
+        canProcessAll: true,
+        askConvertAll,
+        selected: open,
+        selectedTracksCount: 1,
+        convertTracks: [open],
+        editorDestinationPickRef: { current: 'library' },
+        editorLibraryRunRef: { current: run },
+      }),
+      'process-all',
+    ).run()
+    expect(run).toHaveBeenCalledOnce()
+    expect(askConvertAll).not.toHaveBeenCalled()
+  })
+
+  it('still converts the whole list when the open track body acts on a copy', () => {
+    const askConvertAll = vi.fn()
+    const run = vi.fn()
+    commandById(
+      makeDeps({
+        canProcessAll: true,
+        askConvertAll,
+        selected: open,
+        selectedTracksCount: 1,
+        convertTracks: [open, other],
+        editorLibraryRunRef: { current: run },
+      }),
+      'process-all',
+    ).run()
+    expect(run).not.toHaveBeenCalled()
+    expect(askConvertAll).toHaveBeenCalledOnce()
+  })
+
+  it('keeps the pick when the run is the open track alone', () => {
+    const askConvertAll = vi.fn()
+    commandById(
+      makeDeps({
+        canProcessAll: true,
+        askConvertAll,
+        selected: open,
+        selectedTracksCount: 1,
+        convertTracks: [open],
+        editorDestinationPickRef: { current: 'library' },
+      }),
+      'process-all',
+    ).run()
+    expect(askConvertAll).toHaveBeenCalledWith([open], undefined, undefined, 'library', undefined)
+  })
+})
+
 describe('buildCommands trash-suspects gate', () => {
   const suspect = (id: string) =>
     track({

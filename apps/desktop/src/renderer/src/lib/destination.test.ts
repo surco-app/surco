@@ -3,13 +3,16 @@ import { DEFAULT_DECLICK } from '../../../shared/declick'
 import type { NormalizeConfig, TrackMetadata } from '../../../shared/types'
 import type { TrackItem } from '../types'
 import {
+  copyOutOfLibrary,
   DESTINATIONS,
   type ExportDestinationContext,
   exportDestination,
   exportReadiness,
   fromDestination,
   isLibraryRow,
+  LIBRARY_DESTINATIONS,
   landsOnlyInMusic,
+  looseFacets,
   neverToMusic,
   plannedWrite,
   toDestination,
@@ -235,6 +238,21 @@ describe('landsOnlyInMusic', () => {
     ).toBe(true)
   })
 
+  // A copy out of the library never goes to Music: it lands where its own destination says.
+  it('keeps a copy out of the library out of Music, whatever Settings say', () => {
+    expect(
+      landsOnlyInMusic({
+        track: track('/m/a.wav', { programs: ['rekordbox'] }),
+        picked: { addToAppleMusic: true, keepOutputCopy: false },
+        settings: { ...settings, addToEngineDj: false },
+        macOS: true,
+        format: 'aiff',
+        inPlace: false,
+        destination: 'folder',
+      }),
+    ).toBe(false)
+  })
+
   it('gives a loose row the copy Engine DJ needs and its own pick', () => {
     const loose = { track: track('/m/a.wav'), macOS: true, format: 'aiff' as const, inPlace: false }
     expect(
@@ -383,6 +401,75 @@ describe('plannedWrite', () => {
   })
 })
 
+// The library button converting to another format (23/12): the DJ wanted an MP3 to send and
+// "Convert" retired the AIFF. Next to the original and Output folder write a copy as a loose
+// track with that destination would; only Replace in library does what the button did before.
+describe('copyOutOfLibrary', () => {
+  const rb = track('/m/a.aiff', { programs: ['rekordbox'] })
+
+  it('copies a library track converted to another format where the pick says', () => {
+    expect(copyOutOfLibrary(rb, 'mp3', 'beside')).toBe('beside')
+    expect(copyOutOfLibrary(rb, 'mp3', 'folder')).toBe('folder')
+  })
+
+  // Apple Music would add a second entry of the same song, and Edit the original is what
+  // Replace does: a copy goes to neither, so a pick carried over from a loose track lands beside.
+  it('never sends the copy to Apple Music or over the original', () => {
+    expect(copyOutOfLibrary(rb, 'mp3', 'appleMusic')).toBe('beside')
+    expect(copyOutOfLibrary(rb, 'mp3', 'overwrite')).toBe('beside')
+  })
+
+  it('is no copy when Replace in library is picked, the format is kept or the track is loose', () => {
+    expect(copyOutOfLibrary(rb, 'mp3', 'library')).toBeUndefined()
+    expect(copyOutOfLibrary(rb, 'aiff', 'beside')).toBeUndefined()
+    expect(copyOutOfLibrary(track('/m/a.aiff'), 'mp3', 'beside')).toBeUndefined()
+  })
+
+  // A batch sends a destination only when one was picked by hand, and its menu offers a
+  // library track none yet: with no pick its job stays the library one it was.
+  it('leaves a job with no destination the library job it was', () => {
+    expect(copyOutOfLibrary(rb, 'mp3', undefined)).toBeUndefined()
+  })
+
+  it('offers next to the original first, then the output folder, then Replace in library', () => {
+    expect(LIBRARY_DESTINATIONS).toEqual(['beside', 'folder', 'library'])
+  })
+
+  // Replace in library is no place for a loose file: a loose job under it reads Settings.
+  it('gives Replace in library no facets of its own', () => {
+    expect(looseFacets('library')).toBeUndefined()
+    expect(looseFacets(undefined)).toBeUndefined()
+    expect(looseFacets('beside')).toEqual(fromDestination('beside'))
+  })
+})
+
+describe('plannedWrite for a library track converted to another format', () => {
+  const rb = track('/m/a.aiff', { programs: ['rekordbox'] })
+  const write = (destination: Parameters<typeof plannedWrite>[0]['destination']) =>
+    plannedWrite({
+      track: rb,
+      format: 'mp3',
+      picked: fromDestination('appleMusic'),
+      settings: { ...fromDestination('appleMusic'), outputDir: '/out' },
+      macOS: true,
+      destination,
+    })
+
+  it('writes the copy as a loose track with that destination, the original untouched', () => {
+    expect(write('beside')).toMatchObject({ library: false, inPlace: false, inSourceFolder: true })
+    expect(write('folder')).toMatchObject({
+      library: false,
+      inPlace: false,
+      inSourceFolder: false,
+      overwrites: false,
+    })
+  })
+
+  it('replaces the track in its own folder when Replace in library is picked', () => {
+    expect(write('library')).toMatchObject({ library: true, inPlace: true, inSourceFolder: true })
+  })
+})
+
 describe('exportDestination for a library track', () => {
   const ctx = (over: Partial<ExportDestinationContext> = {}): ExportDestinationContext => ({
     item: track('/music/a.flac', { programs: ['rekordbox'] }),
@@ -404,9 +491,11 @@ describe('exportDestination for a library track', () => {
     ...over,
   })
 
-  // The Edit the original notice describes a destination a library track does not have.
+  // The Edit the original notice describes a destination a library track does not have: its
+  // copy never writes over the original, and Replace in library retires it whole.
   it('raises no Edit the original warning, whatever destination is picked', () => {
-    const plan = exportDestination(ctx())
+    expect(exportDestination(ctx()).lossyOverwrite).toBe(false)
+    const plan = exportDestination(ctx({ destination: 'library' }))
     expect(plan.library).toBe(true)
     expect(plan.lossyOverwrite).toBe(false)
     expect(plan.willEditInPlace).toBe(true)

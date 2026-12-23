@@ -333,7 +333,10 @@ describe('Convertir', () => {
       autoApplyFilename: false,
     })
     await surco.drop(...CONVERTED.map((f) => tracks[f].path))
-    await surco.convertAll('confirm', 'aiff')
+    // Every program lists these tracks, and one converted to another format is a copy unless
+    // Replace in library is picked: this block measures the Replace the programs follow.
+    for (const f of CONVERTED) surco.patchTrack(basename(tracks[f].path), { held: 'listed' })
+    await surco.convertAll('confirm', 'aiff', 'library')
     await door.settled()
   }, 120_000)
 

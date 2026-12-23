@@ -195,6 +195,7 @@
     "leftOutMissingSeveral_other": "{{count}}件は{{fields}}がないため対象外",
     "convertSomeSelected": "選択した {{total}} 件のうち {{ready}} 件を変換",
     "updateSomeSelected": "選択した {{total}} 件のうち {{ready}} 件を更新",
+    "replaceSomeSelected": "選択した {{total}} 件のうち {{ready}} 件を置き換え",
     "cancelConvert": "変換を中止。キューに入ったトラックはスキップされ、進行中のものは完了します",
     "cancelImport": "読み取りを停止。既に読み込んだファイルは保持され、残りは削除されます",
     "autoMatch": "すべてのトラックを自動マッチ",
@@ -714,8 +715,7 @@
     "cuesLined": "キューはずれなし",
     "keptInPlace": {
       "listed": "ライブラリが使用中のため、その場で更新しました",
-      "unverified": "ライブラリを確認できなかったため、その場で更新しました",
-      "converted": "ライブラリが使用中のため、元のフォルダで変換しました"
+      "unverified": "ライブラリを確認できなかったため、その場で更新しました"
     },
     "cuesUnsaved": "キューが未保存",
     "autoMark": {
@@ -1088,6 +1088,9 @@
     "formatToggle": "フォーマット、{{format}}",
     "menuDestination": "保存先",
     "menuOverwriteNote": "ファイルを上書きします",
+    "menuReplaceInLibrary": "ライブラリで置き換え",
+    "menuReplaceNote": "{{format}} を削除します",
+    "menuReplaceNoteSeveral": "{{formats}} ファイルを削除します",
     "update": "更新",
     "add": "追加",
     "upToDate": "変更なし",

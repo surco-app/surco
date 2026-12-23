@@ -1442,6 +1442,31 @@ describe('ConvertFooter selection split button', () => {
     )
   })
 
+  // Replace in library over a selection of library tracks says Replace, as one track's button
+  // does, and its note names every format the run removes.
+  it('says Replace for a selection of library tracks under Replace in library, out of how many too', () => {
+    render(
+      plan({
+        batchFormats: ['mp3'],
+        selectedCount: 3,
+        library: true,
+        destination: 'library',
+        destinations: ['beside', 'folder', 'library'],
+        replacedSources: ['/m/a.aiff', '/m/b.wav', '/m/c.aiff'],
+      }),
+    )
+    expect(screen.getByTestId('process-btn')).toHaveTextContent(
+      new RegExp(`^${i18n.t('editor.replaceAction')}$`),
+    )
+    expect(screen.getByTestId('process-btn')).toHaveAccessibleName(
+      i18n.t('header.replaceSomeSelected', { ready: 2, total: 3 }),
+    )
+    openMenu()
+    expect(screen.getByTestId('process-destination-library-note')).toHaveTextContent(
+      /^Removes the AIFF and WAV files$/,
+    )
+  })
+
   // Kept MP3s or "Same as source" over a mix write more than one format: the dropdown still
   // shows the pick, so the button says on hover what the run really writes.
   it('says on hover which formats a selection writes when it writes more than one', () => {

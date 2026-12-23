@@ -18714,6 +18714,40 @@ describe('App library holds', () => {
     expect(screen.getByTestId('process-format-current')).toHaveTextContent('WAV')
     expect(libraryHolds).toHaveBeenCalledWith(['/music/a.wav'], false)
   })
+
+  // The palette's Convert all has no menu of its own: over library rows it runs under the
+  // default a selection of them shows, a copy next to each original, so the MP3 picked on the
+  // open track no longer retires every WAV the libraries use.
+  it('copies every library row next to its original when Convert all runs from the palette', async () => {
+    const processTrack = vi.fn<Api['processTrack']>(async (job) => ({
+      outputPath: job.inputPath.replace('.wav', '.mp3'),
+      inPlace: false,
+    }))
+    setApi({
+      getSettings: vi.fn().mockResolvedValue(settings({ outputFormat: 'aiff' })),
+      pickFiles: vi.fn().mockResolvedValue(['/music/a.wav', '/music/b.wav']),
+      readTags: vi.fn().mockResolvedValue({ title: 'T', artist: 'A' }),
+      libraryHolds: vi.fn<Api['libraryHolds']>(async (paths) => paths.map(() => 'listed')),
+      processTrack,
+    })
+    await renderApp()
+    fireEvent.click(await screen.findByTestId('add-files'))
+    await waitFor(() => expect(screen.getAllByTestId('track-row')).toHaveLength(2))
+    fireEvent.click(screen.getAllByTestId('track-row')[0])
+    expect(await screen.findByTestId('process-library')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('process-format-toggle'))
+    fireEvent.click(screen.getByTestId('process-format-mp3'))
+    runMenu('process-all')
+    await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(2))
+    for (const [job] of processTrack.mock.calls) {
+      expect(job).toMatchObject({
+        format: 'mp3',
+        copyOutOfLibrary: true,
+        convertBesideOriginal: true,
+      })
+      expect(job.library).toBeUndefined()
+    }
+  })
 })
 
 describe('App editor format/destination reseed', () => {
@@ -28316,6 +28350,71 @@ describe('App row menu', () => {
       inputPath: '/music/old/my-song.aiff',
       tagsInPlace: true,
     })
+  })
+
+  // In another format a library row copies next to the original by default, but Replace on the
+  // Music copy is a library conversion: sent as a copy, main left that copy as it was.
+  it('replaces the copy of a library row in another format as a library conversion', async () => {
+    const processTrack = vi.fn().mockResolvedValue({ outputPath: '/music/a.mp3', inPlace: true })
+    setApi({
+      platform: 'darwin',
+      getSettings: vi
+        .fn()
+        .mockResolvedValue(settings({ addToAppleMusic: true, libraryCopyAction: 'replace' })),
+      pickFiles: vi.fn().mockResolvedValue(['/music/a.wav']),
+      readTags: vi.fn().mockResolvedValue({ title: 'My Song', artist: 'Artist' }),
+      libraryHolds: vi.fn<Api['libraryHolds']>(async (paths) => paths.map(() => 'listed')),
+      loadAppleMusicLibrary: vi
+        .fn()
+        .mockResolvedValue([
+          { title: 'My Song', artist: 'Artist', persistentId: '0123456789ABCDEF' },
+        ]),
+      appleMusicEntryLocation: vi.fn().mockResolvedValue('/music/old/my-song.aiff'),
+      appleMusicEntryMeta: vi.fn<Api['appleMusicEntryMeta']>().mockResolvedValue(null),
+      fileExists: vi.fn().mockResolvedValue(true),
+      readCoverFull: vi.fn<Api['readCoverFull']>().mockResolvedValue(null),
+      properties: vi.fn().mockResolvedValue({
+        container: 'wav',
+        codec: 'pcm_s16le',
+        sampleRateHz: 44100,
+        bitDepth: 16,
+        channels: 2,
+        bitrateKbps: 1411,
+        sizeBytes: 9_000_000,
+        createdMs: null,
+        modifiedMs: null,
+        tagFormats: [],
+      }),
+      loudness: vi.fn().mockResolvedValue({
+        integratedLufs: -12.2,
+        truePeakDb: -0.5,
+        lra: 6,
+        channelBalanceDb: null,
+        dcOffset: null,
+        crestDb: 13.2,
+        noiseFloorDb: null,
+        peakCount: 2,
+      }),
+      fingerprint: vi.fn(async (path: string) => path),
+      comparePair: vi
+        .fn()
+        .mockResolvedValue({ correlation: 0.9956, residualDb: -20.5, gainDb: -2.2 }),
+      processTrack,
+    })
+    await renderApp()
+    const rows = await addOneTrack()
+    fireEvent.click(rows[0])
+    await screen.findByTestId('process-library')
+    fireEvent.click(screen.getByTestId('process-format-toggle'))
+    fireEvent.click(screen.getByTestId('process-format-mp3'))
+    await waitFor(() => expect(screen.getByTestId('process-btn')).toHaveTextContent(/^Replace$/), {
+      timeout: 3000,
+    })
+    await screen.findByTestId('library-row')
+    fireEvent.click(screen.getByTestId('process-btn'))
+    await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(1))
+    expect(processTrack.mock.calls[0][0]).toMatchObject({ library: true, format: 'mp3' })
+    expect(processTrack.mock.calls[0][0].copyOutOfLibrary).toBeUndefined()
   })
 
   // The right click opens the row in the editor, whose button reports its verb only once it

@@ -249,7 +249,7 @@ import {
   useUnsavedCueTracks,
 } from './lib/cueSession'
 import { deriveTagPatches } from './lib/deriveTags'
-import { type Destination, fromDestination } from './lib/destination'
+import { type Destination, looseFacets } from './lib/destination'
 import { createDragDepth } from './lib/dragDepth'
 import { onFeedbackRequested } from './lib/feedback'
 import { missingRequiredOf, requiredFieldsOf } from './lib/fields'
@@ -1349,6 +1349,7 @@ export default function App(): React.JSX.Element {
         viewCache.current.delete(track.id)
         forgetAutoMatch(track.id)
       }
+      forgetProcessedTracks(removed.map((t) => t.id))
       removeAnalysisQueries(
         queryClient,
         removed.map((t) => t.inputPath),
@@ -1375,6 +1376,7 @@ export default function App(): React.JSX.Element {
       viewCache.current.clear()
       resetAutoMatch()
       forgetAnalysisTracks(cleared.map((t) => t.id))
+      forgetProcessedTracks(cleared.map((t) => t.id))
       removeAnalysisQueries(
         queryClient,
         cleared.map((t) => t.inputPath),
@@ -1461,9 +1463,9 @@ export default function App(): React.JSX.Element {
   // Music is asked under the word the next job carries: the picked destination, or Settings.
   const { reask: reaskLibraryHolds } = useLibraryHeld({
     tracks,
-    askMusic: editorDestinationPickRef.current
-      ? fromDestination(editorDestinationPickRef.current).addToAppleMusic
-      : !!settings?.addToAppleMusic,
+    askMusic:
+      looseFacets(editorDestinationPickRef.current ?? undefined)?.addToAppleMusic ??
+      !!settings?.addToAppleMusic,
     first: tracks.find((t) => t.id === selectedId)?.inputPath,
     onHolds: (holds) => {
       if (
@@ -2561,6 +2563,7 @@ export default function App(): React.JSX.Element {
     cancelBatch,
     cancelOne,
     updateLibraryCopy,
+    forgetTracks: forgetProcessedTracks,
   } = useTrackProcessing({
     tracks,
     tracksRef,
@@ -4444,17 +4447,19 @@ export default function App(): React.JSX.Element {
   const onCancelSelected = useStableCallback(() => {
     if (selected) cancelOne(selected.id)
   })
-  const onProcessSelected = useStableCallback((_format?: OutputFormat, onStarted?: () => void) => {
-    if (selected)
-      void convertSelected(
-        selected.id,
-        editorFormatRef.current ?? undefined,
-        editorNormalizeRef.current ?? undefined,
-        editorDestinationRef.current ?? undefined,
-        editorDeclickRef.current ?? undefined,
-        onStarted,
-      )
-  })
+  const onProcessSelected = useStableCallback(
+    (_format?: OutputFormat, onStarted?: () => void, destination?: Destination) => {
+      if (selected)
+        void convertSelected(
+          selected.id,
+          editorFormatRef.current ?? undefined,
+          editorNormalizeRef.current ?? undefined,
+          destination ?? editorDestinationRef.current ?? undefined,
+          editorDeclickRef.current ?? undefined,
+          onStarted,
+        )
+    },
+  )
   const onAddSelectedToAppleMusic = useStableCallback(() => {
     if (selected) void addTrackToAppleMusic(selected.id)
   })

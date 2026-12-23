@@ -3334,6 +3334,9 @@ export async function convertAudio(
   // The copy a DJ program already held, which this conversion lands beside without replacing:
   // its cues were set on that audio, so "To review" says whether the new file still lines up.
   reviewAgainst?: string,
+  // A copy taken out of the library (ProcessJob.copyOutOfLibrary): the source stays the file
+  // every program plays, so none is told to follow the output.
+  copyOutOfLibrary?: boolean,
 ): Promise<{
   normalizeSkipped: boolean
   declickedSamples?: number
@@ -3716,16 +3719,17 @@ export async function convertAudio(
     // Comes after the rename, not before: the patch has to describe the file as
     // it now exists at `output`, and the cue-writing branches above (copyCueFrames,
     // copyCuesToFlac, shiftFlacCues) only ever touched `tmp`.
-    recordConversionPatch(
-      input,
-      output,
-      meta,
-      !removeCover,
-      clearExtras ?? false,
-      cueShift(),
-      namesBefore,
-      replacesPath ? { path: replacesPath, cueShift: replaceTraktorShift } : undefined,
-    )
+    if (!copyOutOfLibrary)
+      recordConversionPatch(
+        input,
+        output,
+        meta,
+        !removeCover,
+        clearExtras ?? false,
+        cueShift(),
+        namesBefore,
+        replacesPath ? { path: replacesPath, cueShift: replaceTraktorShift } : undefined,
+      )
     // rekordbox indexes by path too, and unlike Traktor it stores the whole path in one
     // column, so the entry can follow the file even into another folder. Recorded here
     // for the same reason as the patch above: the file now exists at `output`.
@@ -3747,7 +3751,7 @@ export async function convertAudio(
       fromBytes: replaced ? replaced.oldBytes : fromBytes,
       names: namesBefore && changedNames(namesBefore, meta),
     })
-    if (repoint)
+    if (repoint && !copyOutOfLibrary)
       recordRekordboxRepoint({
         ...repoint,
         ...(seratoCarryFailed ? { seratoCarryFailed: true as const } : {}),

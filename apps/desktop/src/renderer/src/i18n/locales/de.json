@@ -195,6 +195,7 @@
     "leftOutMissingSeveral_other": "{{count}} Tracks bleiben draußen, ihnen fehlen {{fields}}",
     "convertSomeSelected": "{{ready}} von {{total}} ausgewählten Tracks konvertieren",
     "updateSomeSelected": "{{ready}} von {{total}} ausgewählten Tracks aktualisieren",
+    "replaceSomeSelected": "{{ready}} von {{total}} ausgewählten Tracks ersetzen",
     "cancelConvert": "Konvertierung abbrechen. Tracks in der Warteschlange werden übersprungen, laufende werden beendet",
     "cancelImport": "Einlesen stoppen. Bereits Gelesenes bleibt, der Rest entfällt",
     "autoMatch": "Alle Tracks automatisch abgleichen",
@@ -714,8 +715,7 @@
     "cuesLined": "Cues deckungsgleich",
     "keptInPlace": {
       "listed": "Vor Ort aktualisiert, weil eine Bibliothek die Datei nutzt",
-      "unverified": "Vor Ort aktualisiert, weil eine Bibliothek nicht prüfbar war",
-      "converted": "Im eigenen Ordner konvertiert, weil eine Bibliothek die Datei nutzt"
+      "unverified": "Vor Ort aktualisiert, weil eine Bibliothek nicht prüfbar war"
     },
     "cuesUnsaved": "Cues nicht gespeichert",
     "autoMark": {
@@ -1088,6 +1088,9 @@
     "formatToggle": "Format, {{format}}",
     "menuDestination": "Ziel",
     "menuOverwriteNote": "Überschreibt die Datei",
+    "menuReplaceInLibrary": "In der Bibliothek ersetzen",
+    "menuReplaceNote": "Entfernt die {{format}}-Datei",
+    "menuReplaceNoteSeveral": "Entfernt die Dateien {{formats}}",
     "update": "Aktualisieren",
     "add": "Hinzufügen",
     "upToDate": "Keine Änderungen",

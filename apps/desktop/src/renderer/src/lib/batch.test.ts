@@ -8,6 +8,7 @@ import {
   batchFormats,
   batchKeepsFormats,
   batchUpdatesInPlace,
+  batchWritePlace,
   batchWritesTagsOnly,
   canProcessTrack,
   convertGate,
@@ -17,6 +18,7 @@ import {
   leftOutForMissing,
   leftOutNote,
   offersSourceFormat,
+  runDestination,
   summarizeBatch,
 } from './batch'
 
@@ -642,6 +644,64 @@ describe('offersSourceFormat', () => {
   // Settings may already say Same as source: the menu must still show it, checked.
   it('stays offered while it is the format in use', () => {
     expect(offersSourceFormat([flacA, flacB], 'source')).toBe(true)
+  })
+})
+
+// A selection of library tracks gets the one track's button (single y multi homogéneos):
+// converted to another format each one is a copy next to the original unless the menu says
+// otherwise, since a batch Convert retired every AIFF a crate used (23/12). Beside a loose
+// track the menu is the loose one, so only its picks reach the run.
+describe('a selection of library tracks converted to another format', () => {
+  const quiet = {}
+  const pick = (over: Partial<BatchPick> = {}): BatchPick => ({
+    format: 'mp3',
+    formatByHand: true,
+    settings: {
+      outputFormat: 'aiff',
+      keepMp3Sources: false,
+      overwriteOriginal: false,
+      convertBesideOriginal: false,
+      addToAppleMusic: false,
+      outputDir: '/out',
+    },
+    macOS: true,
+    ...over,
+  })
+  const aiff = {
+    ...track('a', 'idle'),
+    inputPath: '/crate/a.aiff',
+    programs: ['rekordbox' as const],
+  }
+
+  it('writes a copy next to the original when nothing was picked, and leaves the AIFF where it is', () => {
+    expect(batchWritePlace(aiff, pick(), quiet)).toEqual({ inPlace: false, inSourceFolder: true })
+  })
+
+  it('follows the pick the menu shows: the output folder, or Replace in library', () => {
+    expect(batchWritePlace(aiff, pick({ destination: 'folder' }), quiet)).toEqual({
+      inPlace: false,
+      inSourceFolder: false,
+    })
+    expect(batchWritePlace(aiff, pick({ destination: 'library' }), quiet)).toEqual({
+      inPlace: true,
+      inSourceFolder: true,
+    })
+  })
+
+  it('takes the menu default for a loose pick carried over that the library menu does not show', () => {
+    expect(runDestination(false, 'overwrite')).toBe('beside')
+    expect(runDestination(false, 'appleMusic')).toBe('beside')
+    expect(runDestination(false, undefined)).toBe('beside')
+    expect(runDestination(false, 'folder')).toBe('folder')
+    expect(runDestination(false, 'library')).toBe('library')
+  })
+
+  // The loose menu has no Replace in library: carried into it the pick would leave nothing
+  // checked, and the loose tracks would go where Settings say while the menu said nowhere.
+  it('drops Replace in library beside a loose track, which then goes where Settings say', () => {
+    expect(runDestination(true, 'library')).toBeUndefined()
+    expect(runDestination(true, undefined)).toBeUndefined()
+    expect(runDestination(true, 'overwrite')).toBe('overwrite')
   })
 })
 

@@ -279,9 +279,9 @@ export interface TrackItem extends TrackOrigin {
   // rows with no provenance of their own. Undefined until main answers.
   held?: LibraryHold
   // The last conversion was not marked as a library one, yet main found a library using the
-  // file, so it stayed in its folder: updated where it is ('listed', or 'unverified' when a
-  // library could not be read) or converted beside it ('converted'). Cleared by the next one.
-  keptInPlace?: 'listed' | 'unverified' | 'converted'
+  // file, so it was updated where it is ('listed', or 'unverified' when a library could not be
+  // read). Cleared by the next one. Converted to another format it is a copy, kept nowhere.
+  keptInPlace?: 'listed' | 'unverified'
   // The name the last export asked for when a program that cannot follow a rename kept the
   // file under its own. While the pattern still gives it, the row counts it as the name it has,
   // or every press would rewrite the file and read each library for the same refusal.

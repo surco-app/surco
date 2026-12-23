@@ -7,7 +7,7 @@ import type { Settings } from '../../../shared/types'
 import i18n from '../i18n'
 import { installApi, oneByOne, type TrashOne } from '../test/api'
 import type { TrackItem } from '../types'
-import { useConfirmFlows } from './useConfirmFlows'
+import { trackRun, useConfirmFlows } from './useConfirmFlows'
 import type { ConfirmModal } from './useOverlays'
 
 function track(id: string, over: Partial<TrackItem> = {}): TrackItem {
@@ -818,6 +818,57 @@ describe('useConfirmFlows single-track overwrite', () => {
   })
 })
 
+// The MP3 question is about the master a Replace retires under "Never". A copy out of the
+// library leaves the master where it is, so asking about losing it would be a false alarm.
+describe('useConfirmFlows single library track to MP3', () => {
+  const never = { backupPolicy: 'never' } as Settings
+  const rb = track('a', { inputPath: '/m/a.aiff', programs: ['rekordbox'] })
+  beforeEach(() => installApi())
+
+  it('copies next to the original without asking about the master', () => {
+    const { flows, opened } = setup([rb], { settings: never })
+    const run = vi.fn()
+    flows.askConvertOne(run, { destination: 'beside', track: rb, format: 'mp3' })
+    expect(opened).toHaveLength(0)
+    expect(run).toHaveBeenCalledWith(undefined)
+  })
+
+  it('asks before Replace in library retires the master for an MP3', () => {
+    const { flows, opened } = setup([rb], { settings: never })
+    const run = vi.fn()
+    flows.askConvertOne(run, { destination: 'library', track: rb, format: 'mp3' })
+    expect(opened).toHaveLength(1)
+    expect(run).not.toHaveBeenCalled()
+    opened[0].onConfirm()
+    expect(run).toHaveBeenCalledWith(true)
+  })
+})
+
+// The run the dialogs read must be the one the job sends: a pick carried from a loose track
+// (Edit the original) lands a library track's copy next to the original, so the facets the run
+// reads are the copy's, not the pick's.
+describe('trackRun for a library track copied out', () => {
+  beforeEach(() => installApi())
+
+  it('reads the copy next to the original from a carried Edit the original pick', () => {
+    const rb = track('a', { inputPath: '/m/a.aiff', programs: ['rekordbox'] })
+    const run = trackRun(
+      rb,
+      {
+        format: 'mp3',
+        destination: 'overwrite',
+        normalize: undefined,
+        declick: undefined,
+        keepMp3: false,
+        loose: false,
+      },
+      null,
+    )
+    expect(run.write).toMatchObject({ library: false, inSourceFolder: true, overwrites: false })
+    expect(run.copiesToFolder).toBe(true)
+  })
+})
+
 describe('useConfirmFlows do not ask again', () => {
   // The two convert warnings guard files on disk, so they stay, but a DJ who has read them
   // once must be able to stop seeing them for good, across restarts.
@@ -1321,7 +1372,7 @@ describe('useConfirmFlows two buttons', () => {
     const { flows, opened, processAll } = setup([rekordboxFlac], {
       settings: { backupPolicy: 'never' } as Settings,
     })
-    flows.askConvertAll([rekordboxFlac], 'mp3')
+    flows.askConvertAll([rekordboxFlac], 'mp3', undefined, 'library')
     expect(opened).toHaveLength(1)
     expect(processAll).not.toHaveBeenCalled()
     opened[0].onConfirm()
@@ -1329,10 +1380,28 @@ describe('useConfirmFlows two buttons', () => {
       [rekordboxFlac],
       'mp3',
       undefined,
-      undefined,
+      'library',
       undefined,
       false,
       true,
+    )
+  })
+
+  // With no pick a selection of library tracks is copied next to the originals, as its menu
+  // shows: the masters stay, so there is no loss to ask about.
+  it('copies a library batch with no pick next to the originals without asking', () => {
+    const { flows, opened, processAll } = setup([rekordboxFlac], {
+      settings: { backupPolicy: 'never' } as Settings,
+    })
+    flows.askConvertAll([rekordboxFlac], 'mp3')
+    expect(opened).toHaveLength(0)
+    expect(processAll).toHaveBeenCalledWith(
+      [rekordboxFlac],
+      'mp3',
+      undefined,
+      'beside',
+      undefined,
+      false,
     )
   })
 

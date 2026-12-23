@@ -114,6 +114,7 @@ import {
   holdsLooseTrack,
   leftOutNote,
   offersSourceFormat,
+  runDestination,
 } from '../lib/batch'
 import {
   type CopyFacts,
@@ -128,14 +129,18 @@ import { copySentence } from '../lib/copySentence'
 import type { AutoMarkTarget } from '../lib/cueAutoMark'
 import { deriveTagPatches } from '../lib/deriveTags'
 import {
+  copyOutOfLibrary,
   DESTINATIONS,
   type Destination,
   exportDestination,
   exportReadiness,
   fromDestination,
   isLibraryRow,
+  LIBRARY_DESTINATIONS,
   landsOnlyInMusic,
+  looseFacets,
   neverToMusic,
+  offersDestination,
   toDestination,
 } from '../lib/destination'
 import { isDeclickStale, isNormalizeStale, isStale } from '../lib/dirty'
@@ -284,7 +289,9 @@ interface Props {
   onChange: (patch: Partial<TrackItem>) => void
   // onStarted fires once the run commits (after any overwrite confirm), so ⌘⏎ advances only
   // past a track whose run actually started.
-  onProcess: (format: OutputFormat, onStarted?: () => void) => void
+  // The destination is set only when the run must go under another than the menu's (see
+  // runLibraryAction).
+  onProcess: (format: OutputFormat, onStarted?: () => void, destination?: Destination) => void
   // What the body does to a library copy of this track: Update its tags or Replace it with
   // this file. The user picks it and App remembers it; the copy's verdict can't tell which.
   libraryCopyAction?: LibraryCopyAction
@@ -874,21 +881,23 @@ export const Editor = memo(function Editor({
   // dropped, or the track would still go where the user can't see or pick it any more.
   const rememberedDestination =
     rememberedPick?.destination !== undefined &&
-    (rememberedPick.destination !== 'appleMusic' || isMacOS())
+    (rememberedPick.destination !== 'appleMusic' || isMacOS()) &&
+    offersDestination(rememberedPick.destination, isLibraryRow(item))
       ? rememberedPick.destination
       : undefined
+  // A library track starts from a copy next to the original, never from the Settings
+  // destination: Settings say where loose files go, and Convert there retired the AIFF a
+  // library used (23/12).
+  const seedDestination = (libraryRow: boolean, flac: boolean): Destination =>
+    libraryRow
+      ? 'beside'
+      : toDestination(addToAppleMusic && isMacOS(), flac, overwriteOriginal, convertBesideOriginal)
   const [destination, setDestination] = useState(
-    () =>
-      rememberedDestination ??
-      toDestination(
-        addToAppleMusic && isMacOS(),
-        format === 'flac',
-        overwriteOriginal,
-        convertBesideOriginal,
-      ),
+    () => rememberedDestination ?? seedDestination(isLibraryRow(item), format === 'flac'),
   )
-  // Whether the destination was picked by hand. A batch only carries a hand pick: without
-  // one each track goes where Settings say, which is not always where the open track does.
+  // Whether the destination was picked by hand. A batch only carries a hand pick: without one
+  // a loose track goes where Settings say, which is not always where the open track does, and
+  // a selection of library tracks is copied next to the originals (see runDestination).
   const [destinationPicked, setDestinationPicked] = useState(rememberedDestination !== undefined)
   // Waits for the track to be alone again: an answer landing while several are selected would
   // otherwise be taken as seen and never seed. The destination follows the format it was
@@ -898,27 +907,31 @@ export const Editor = memo(function Editor({
     if (isMulti) return
     if (seededFrom.current.libraryTrack === libraryTrack && seededFrom.current.codec === codec)
       return
+    const libraryChanged = seededFrom.current.libraryTrack !== libraryTrack
     seededFrom.current = { libraryTrack, codec }
-    if (formatByHand.current) return
-    const seeded = resolveJobFormat(
-      outputFormat,
-      item.inputPath,
-      'aiff',
-      keepMp3Sources,
-      libraryTrack,
-      false,
-      codec,
-    )
-    setFormat(seeded)
-    setFormatPick(seeded)
-    if (destinationPicked) return
-    const seededDestination = toDestination(
-      addToAppleMusic && isMacOS(),
-      seeded === 'flac',
-      overwriteOriginal,
-      convertBesideOriginal,
-    )
+    let seeded = format
+    // A format picked by hand stays. When the button it sits on changed, the destination still
+    // follows that button's own default unless the pick is one the button offers.
+    if (formatByHand.current) {
+      if (!libraryChanged) return
+    } else {
+      seeded = resolveJobFormat(
+        outputFormat,
+        item.inputPath,
+        'aiff',
+        keepMp3Sources,
+        libraryTrack,
+        false,
+        codec,
+      )
+      setFormat(seeded)
+      setFormatPick(seeded)
+    }
+    const libraryRow = isLibraryRow(item)
+    if (destinationPicked && offersDestination(destination, libraryRow)) return
+    const seededDestination = seedDestination(libraryRow, seeded === 'flac')
     setDestination(seededDestination)
+    setDestinationPicked(false)
     onDestinationChange?.(seededDestination)
   }, [libraryTrack, codec, isMulti])
   // Changing the Default format (or the destination) in Settings while this same
@@ -972,20 +985,26 @@ export const Editor = memo(function Editor({
       setBatchFormatPicked(false)
       onFormatChange?.(null)
     }
-    const seededDestination = toDestination(
-      addToAppleMusic && isMacOS(),
-      seededFormat === 'flac',
-      overwriteOriginal,
-      convertBesideOriginal,
-    )
+    const seededDestination = seedDestination(isLibraryRow(item), seededFormat === 'flac')
     setDestination(seededDestination)
     setDestinationPicked(false)
     onDestinationChange?.(seededDestination)
   }, [outputFormat, addToAppleMusic, overwriteOriginal, convertBesideOriginal, keepMp3Sources])
   // The facets the picked destination means, replacing the raw Settings reads below
   // so the in-place warnings, the button label and the membership badge all describe
-  // the conversion the button will actually run.
-  const picked = fromDestination(destination)
+  // the conversion the button will actually run. A library track's picks stand for no facets:
+  // its Replace reads Settings as main does, and where a copy goes is plannedWrite's to say
+  // from the destination itself, so the badge and Music reads stay those of Settings.
+  const settingsPicked = fromDestination(
+    toDestination(
+      addToAppleMusic && isMacOS(),
+      format === 'flac',
+      overwriteOriginal,
+      convertBesideOriginal,
+    ),
+  )
+  const picked =
+    !isMulti && isLibraryRow(item) ? settingsPicked : (looseFacets(destination) ?? settingsPicked)
   // Overwrite is offered as a one-shot pick too: retagging one file in place shouldn't
   // need a Settings change, and the convert confirmations still ask before rewriting.
   const destinationChoices = DESTINATIONS.filter((d) => d !== 'appleMusic' || isMacOS())
@@ -1611,6 +1630,10 @@ export const Editor = memo(function Editor({
   const looseInSelection = isMulti && holdsLooseTrack(multiTracks)
   const libraryButton = isMulti ? multiTracks.length > 0 && !looseInSelection : isLibraryRow(item)
   const noMusicOffer = neverToMusic(isMulti ? multiTracks : [item])
+  // Where a selection's run goes, the one the menu marks (see runDestination).
+  const selectionRun = isMulti
+    ? runDestination(looseInSelection, destinationPicked ? destination : undefined)
+    : undefined
   // The selection's m4a analyses, watched so the batch is read again as each one lands: an
   // m4a's codec decides whether the keep setting holds it, and no other file's does.
   const selectionCodecs = joinedCodecs(
@@ -1631,7 +1654,7 @@ export const Editor = memo(function Editor({
     () => ({
       format: formatPick,
       formatByHand: batchFormatPicked,
-      ...(destinationPicked && { destination }),
+      ...(selectionRun && { destination: selectionRun }),
       looseInSelection,
       settings: {
         outputFormat,
@@ -1647,8 +1670,7 @@ export const Editor = memo(function Editor({
     [
       formatPick,
       batchFormatPicked,
-      destinationPicked,
-      destination,
+      selectionRun,
       looseInSelection,
       outputFormat,
       keepMp3Sources,
@@ -1699,6 +1721,26 @@ export const Editor = memo(function Editor({
       ),
     [batchReady, batchPick, normalizeCfg, declickCfg, normalize, declick],
   )
+  // The files Replace in library would remove: each library track the run converts to another
+  // format. A selection with none has nothing to copy out, so it offers no destination.
+  const replacedSources = useMemo(
+    () =>
+      batchReady.flatMap((t) => {
+        const [trackFormat] = batchFormats([t], batchPick, (track) =>
+          jobAudio(track, normalizeCfg, declickCfg, { normalize, declick }),
+        )
+        return trackFormat && copyOutOfLibrary(t, trackFormat, 'beside') ? [t.inputPath] : []
+      }),
+    [batchReady, batchPick, normalizeCfg, declickCfg, normalize, declick],
+  )
+  // The library button has no destination in the track's own format, which updates it where it
+  // is. Converted, one track or a selection of them offers the copy's places and Replace in
+  // library.
+  const offeredDestinations = !libraryButton
+    ? destinationChoices
+    : (isMulti ? replacedSources.length > 0 : !formatMatchesInput(format, item.inputPath))
+      ? LIBRARY_DESTINATIONS
+      : []
   const offerSource = useMemo(
     () => offersSourceFormat(multiTracks, formatPick),
     [multiTracks, formatPick],
@@ -1711,11 +1753,11 @@ export const Editor = memo(function Editor({
   const batchAddsToMusic = useMemo(
     () =>
       isMulti &&
-      fromDestination(batchDestination).addToAppleMusic &&
+      (looseFacets(batchDestination)?.addToAppleMusic ?? (addToAppleMusic && isMacOS())) &&
       multiTracks.some(
         (t) => !t.fromAppleMusic && libraryMembership(t, 'appleMusic', libraryIndex) === 'no',
       ),
-    [isMulti, batchDestination, multiTracks, libraryIndex],
+    [isMulti, batchDestination, multiTracks, libraryIndex, addToAppleMusic],
   )
   // A selection goes quiet on the rule one track does, asked of every track it holds: an
   // edit, a fill or a rename on any one of them is something the batch would write. Each
@@ -2435,9 +2477,10 @@ export const Editor = memo(function Editor({
       return
     }
     // Stamped before the convert runs, so the convert writes over that copy instead of adding
-    // a second one beside it.
+    // a second one beside it. A library track's convert stays the library one it always was:
+    // copied next to the original, the copy would leave the stamped copy where it was.
     onChange(replaceCopyPatch(libraryTarget, item.inputPath))
-    onProcess(format, onStarted)
+    onProcess(format, onStarted, isLibraryRow(item) ? 'library' : undefined)
   }
   // An in-place update or a re-export outranks the library action on the body, and ⌘⏎ must
   // do what the body says, so the run is handed over only when the body acts on the copy.
@@ -2463,6 +2506,11 @@ export const Editor = memo(function Editor({
     onLibraryRunChange?.((onStarted) => runLibraryRef.current(copyAction, onStarted))
     return () => onLibraryRunChange?.(null)
   }, [bodyActsOnCopy, copyAction, onLibraryRunChange])
+  // While the body acts on that copy a library track's file goes nowhere the menu could pick:
+  // Next to the original or Replace in library named a file the press never writes. Convert
+  // in the copy's rows brings them back. Replace in library is then never on the body while
+  // the body acts on the copy, so the body and ⌘⏎ always run the same thing.
+  const shownDestinations = libraryButton && bodyActsOnCopy ? [] : offeredDestinations
   // The files a selection's tracks leave behind. Each conversion moves the library entry off
   // its file onto the new one, unless it replaces another file (that one moves instead): a
   // track written elsewhere always lands on another path, though Serato follows it only
@@ -2479,6 +2527,8 @@ export const Editor = memo(function Editor({
     staleTime: Number.POSITIVE_INFINITY,
   })
   const facetsPicked = isMulti && !batchPick.destination ? null : picked
+  // The destination the run sends: the open track's, or the selection's run.
+  const sentDestination = isMulti ? batchPick.destination : destination
   const musicPicked = facetsPicked ? facetsPicked.addToAppleMusic : addToAppleMusic
   const { keepOutputCopy } = appSettings
   const copyPicked = facetsPicked ? facetsPicked.keepOutputCopy : keepOutputCopy
@@ -2492,6 +2542,7 @@ export const Editor = memo(function Editor({
         macOS: isMacOS(),
         format: trackFormat,
         inPlace,
+        destination: sentDestination,
       })
         ? musicMediaFolder
         : outputDir,
@@ -2503,6 +2554,7 @@ export const Editor = memo(function Editor({
       keepOutputCopy,
       addToEngineDj,
       outputDir,
+      sentDestination,
     ],
   )
   const selectionMoved = useMemo(
@@ -2514,6 +2566,8 @@ export const Editor = memo(function Editor({
               jobAudio(track, normalizeCfg, declickCfg, { normalize, declick })
             const [trackFormat] = batchFormats([t], batchPick, audio)
             if (!trackFormat) return []
+            // A copy out of the library moves no entry: main makes no program follow it.
+            if (copyOutOfLibrary(t, trackFormat, batchPick.destination)) return []
             const place = batchWritePlace(t, batchPick, audio(t))
             if (!place) return []
             if (!place.inPlace)
@@ -2573,6 +2627,7 @@ export const Editor = memo(function Editor({
     moved: isMulti
       ? selectionMoved
       : !replacedFile &&
+          !copyOutOfLibrary(item, format, destination) &&
           (willEditInPlace
             ? pathMoves(item.inputPath, item.outputName?.trim() || defaultOutputName, format)
             : inSourceFolder || sameSeratoLibrary(item.inputPath, landingDir(item, format, false)))
@@ -3201,8 +3256,9 @@ export const Editor = memo(function Editor({
           sameFormat={formatMatchesInput(format, item.inputPath)}
           addsToMusic={addsToMusic}
           upToDate={upToDate}
-          destination={isMulti ? batchDestination : destination}
-          destinations={destinationChoices}
+          destination={isMulti ? (selectionRun ?? batchDestination) : destination}
+          destinations={shownDestinations}
+          replacedSources={replacedSources}
           library={libraryButton}
           neverToMusic={noMusicOffer}
           format={isMulti ? formatPick : format}
