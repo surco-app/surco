@@ -1038,14 +1038,21 @@ export function buildCommands(deps: CommandDeps): Command[] {
       enabled: batching ? true : canProcessAll,
       run: () => {
         if (batching) cancelBatch()
-        else
+        else {
+          // Replace in library is a pick of the menu that showed it, the open track's or the
+          // selection's the editor shows. Over the whole list no row on screen says Replace,
+          // so there it counts as no pick and the library rows are copied.
+          const pick = editorDestinationPickRef.current ?? undefined
+          const listWide =
+            selectedTracksCount <= 1 && convertTracks.some((t) => t.id !== selected?.id)
           askConvertAll(
             convertTracks,
             editorFormatRef.current ?? undefined,
             editorNormalizeRef.current ?? undefined,
-            editorDestinationPickRef.current ?? undefined,
+            listWide && pick === 'library' ? undefined : pick,
             editorDeclickRef.current ?? undefined,
           )
+        }
       },
     },
     {
