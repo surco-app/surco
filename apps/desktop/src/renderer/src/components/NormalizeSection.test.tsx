@@ -2,6 +2,7 @@
 import '@testing-library/jest-dom/vitest'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizeConfig, OutputFormat, TrackMetadata } from '../../../shared/types'
 import i18n from '../i18n'
@@ -31,10 +32,10 @@ function renderSection(
   // The estimate only exists with a mode active, so a test that reads it passes one in.
   value: NormalizeConfig = cfg,
   showHints?: boolean,
-  onHideHints?: () => void,
   format: OutputFormat = 'aiff',
   open = true,
-): void {
+): ReturnType<typeof vi.fn> {
+  const onChange = vi.fn()
   ;(window as unknown as { api: unknown }).api = {
     waveform: vi.fn().mockResolvedValue({ peaks: [0.5, 1], rms: [0.2, 0.4], durationSec: 10 }),
     loudness: vi.fn().mockResolvedValue(loudness),
@@ -48,15 +49,51 @@ function renderSection(
         value={value}
         open={open}
         onToggle={vi.fn()}
-        onChange={vi.fn()}
+        onChange={onChange}
         item={item}
         selectedCount={selectedCount}
         format={format}
         showHints={showHints}
-        onHideHints={onHideHints}
       />
     </QueryClientProvider>,
   )
+  return onChange
+}
+
+// The section with a parent that keeps what it is handed, as the editor does.
+function mountLive(
+  first: TrackItem,
+  loudness: unknown = null,
+): { update: (item: TrackItem) => void } {
+  ;(window as unknown as { api: unknown }).api = {
+    waveform: vi.fn().mockResolvedValue({ peaks: [0.5, 1], rms: [0.2, 0.4], durationSec: 10 }),
+    waveformScan: vi.fn().mockResolvedValue(null),
+    loudness: vi.fn().mockResolvedValue(loudness),
+    cancelAnalysis: vi.fn(),
+    peekAnalysis: vi.fn().mockResolvedValue(null),
+  }
+  const client = createQueryClient()
+  function Live({ item }: { item: TrackItem }): React.JSX.Element {
+    const [value, setValue] = useState(cfg)
+    return (
+      <NormalizeSection
+        value={value}
+        open
+        onToggle={vi.fn()}
+        onChange={setValue}
+        item={item}
+        selectedCount={1}
+        format="aiff"
+      />
+    )
+  }
+  const ui = (item: TrackItem): React.JSX.Element => (
+    <QueryClientProvider client={client}>
+      <Live item={item} />
+    </QueryClientProvider>
+  )
+  const { rerender } = render(ui(first))
+  return { update: (item) => rerender(ui(item)) }
 }
 
 beforeEach(() => {
@@ -153,78 +190,61 @@ describe('NormalizeSection before/after waveforms', () => {
     expect(screen.queryByTestId('waveform-solo')).not.toBeInTheDocument()
   })
 
-  // The pair lands at the bottom of a scrolling editor, below the fold — a user who
-  // just converted sees nothing change unless the result scrolls itself into view.
-  // Same reveal pattern as NormalizeControls' mode switch.
-  it('scrolls the pair into view when it appears after a conversion', () => {
+  // The wave has one place for good: bringing the pair into view would move it under the
+  // eyes of whoever is already looking at it.
+  it('does not scroll when the pair replaces the preview', async () => {
     const scroll = vi.fn()
     Element.prototype.scrollIntoView = scroll
-    ;(window as unknown as { api: unknown }).api = {
-      cancelAnalysis: vi.fn(),
-      peekAnalysis: vi.fn().mockResolvedValue(null),
-      waveform: vi.fn().mockResolvedValue(null),
-      loudness: vi.fn().mockResolvedValue(null),
-    }
-    const client = createQueryClient()
-    const ui = (item: TrackItem): React.ReactElement => (
-      <QueryClientProvider client={client}>
-        <NormalizeSection
-          value={cfg}
-          open
-          onToggle={vi.fn()}
-          onChange={vi.fn()}
-          item={item}
-          selectedCount={1}
-          format="aiff"
-        />
-      </QueryClientProvider>
-    )
-    const { rerender } = render(ui(track()))
+    const { update } = mountLive(track())
+    await screen.findByTestId('waveform-solo')
+    update(track({ outputPath: '/out/a.aiff', status: 'done' }))
+    expect(await screen.findByTestId('waveform-compare')).toBeInTheDocument()
     expect(scroll).not.toHaveBeenCalled()
-    rerender(ui(track({ outputPath: '/out/a.aiff', status: 'done' })))
-    expect(scroll).toHaveBeenCalled()
+  })
+})
+
+describe('NormalizeSection on a converted track', () => {
+  const done = (over: Partial<TrackItem> = {}): TrackItem =>
+    track({ outputPath: '/out/a.aiff', status: 'done', ...over })
+
+  // The pair measures a file made with other settings, so keeping it up would show the DJ
+  // the old result under the option just picked.
+  it('goes back to the preview when an option is picked', async () => {
+    mountLive(done())
+    expect(await screen.findByTestId('waveform-compare')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('normalize-option-club'))
+    expect(screen.queryByTestId('waveform-compare')).not.toBeInTheDocument()
+    expect(screen.getByTestId('waveform-solo')).toBeInTheDocument()
   })
 
-  // A scripted scroll the reduced-motion CSS never reaches: under that request the pair
-  // is jumped to, not glided to.
-  it('jumps to the pair instead of gliding under reduced motion', () => {
-    vi.stubGlobal('matchMedia', (query: string) => ({
-      matches: query === '(prefers-reduced-motion: reduce)',
-    }))
-    const scroll = vi.fn()
-    Element.prototype.scrollIntoView = scroll
-    ;(window as unknown as { api: unknown }).api = {
-      cancelAnalysis: vi.fn(),
-      peekAnalysis: vi.fn().mockResolvedValue(null),
-      waveform: vi.fn().mockResolvedValue(null),
-      loudness: vi.fn().mockResolvedValue(null),
-    }
-    const client = createQueryClient()
-    const ui = (item: TrackItem): React.ReactElement => (
-      <QueryClientProvider client={client}>
-        <NormalizeSection
-          value={cfg}
-          open
-          onToggle={vi.fn()}
-          onChange={vi.fn()}
-          item={item}
-          selectedCount={1}
-          format="aiff"
-        />
-      </QueryClientProvider>
-    )
-    const { rerender } = render(ui(track()))
-    rerender(ui(track({ outputPath: '/out/a.aiff', status: 'done' })))
-    expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ behavior: 'auto' }))
+  it('goes back to the preview when the suggestion is applied', async () => {
+    mountLive(done(), { ...measuredLoud, truePeakDb: -5.5 })
+    fireEvent.click(await screen.findByTestId('normalize-suggest', undefined, { timeout: 3000 }))
+    expect(screen.getByTestId('waveform-solo')).toBeInTheDocument()
   })
 
-  // Flipping back to an already-converted track remounts the editor with the pair
-  // present from the start — auto-scrolling there would yank the view for no event.
-  it('does not scroll on mount when the track was already converted', () => {
-    const scroll = vi.fn()
-    Element.prototype.scrollIntoView = scroll
-    renderSection(track({ outputPath: '/out/a.aiff', status: 'done' }))
-    expect(scroll).not.toHaveBeenCalled()
+  it('brings the pair back once converted again onto the same file', async () => {
+    const { update } = mountLive(done())
+    fireEvent.click(await screen.findByTestId('normalize-option-club'))
+    update(done({ status: 'processing' }))
+    expect(screen.getByTestId('waveform-solo')).toBeInTheDocument()
+    update(done())
+    expect(screen.getByTestId('waveform-compare')).toBeInTheDocument()
+  })
+
+  it('brings the pair back for a new output', async () => {
+    const { update } = mountLive(done())
+    fireEvent.click(await screen.findByTestId('normalize-option-club'))
+    update(done({ outputPath: '/out/b.aiff' }))
+    expect(screen.getByTestId('waveform-compare')).toBeInTheDocument()
+  })
+
+  // The editor mounts anew per track: coming back to one retuned after converting must not
+  // show the old file as the result of the option now picked.
+  it('opens on the preview when the settings are no longer those of the file', async () => {
+    mountLive(done({ processedNormalize: { ...cfg, mode: 'loudness' } }))
+    expect(await screen.findByTestId('waveform-solo')).toBeInTheDocument()
+    expect(screen.queryByTestId('waveform-compare')).not.toBeInTheDocument()
   })
 })
 
@@ -302,7 +322,7 @@ describe('NormalizeSection layout', () => {
   })
 
   // "Where it is now and where it will land" is the whole decision; once the measurement
-  // the plan card already runs has landed, the row says both.
+  // the section already runs has landed, the row says both.
   it('says where the track sounds now and where it will come out once measured', async () => {
     renderWith({
       open: false,
@@ -343,10 +363,9 @@ describe('NormalizeSection layout', () => {
     expect(screen.getByTestId('normalize-row-sentence')).toHaveTextContent('Levels to -14 LUFS')
   })
 
-  // The cue warning used to sit between the dials and the wave — right where the
-  // eye travels from moving the target to seeing the preview. It closes the
-  // section as a footnote instead, and exactly once (the controls' inline copy is
-  // silenced here so the editor never shows it twice).
+  // The cue warning used to sit between the dials and the wave, right where the eye
+  // travels from moving the target to seeing the preview. It closes the section as a
+  // footnote instead, and exactly once.
   it('shows the cue warning once, below the waveform', async () => {
     renderWith({ value: loud })
     const warning = await screen.findByTestId('normalize-cue-warning')
@@ -356,18 +375,32 @@ describe('NormalizeSection layout', () => {
   })
 
   // Only ALAC loses the Traktor cues on the re-encode; on every other format a warning
-  // would be noise the DJ learns to skip past.
-  it('shows no cue warning for a format that keeps the cues', async () => {
-    renderWith({ value: loud, format: 'flac' })
-    await screen.findByTestId('waveform-solo')
-    expect(screen.queryByTestId('normalize-cue-warning')).not.toBeInTheDocument()
+  // would be noise the DJ learns to skip past. Its room stays: this section closes the
+  // editor, so getting shorter would pull the wave down.
+  it.each<[string, NormalizeConfig, OutputFormat]>([
+    ['for a format that keeps the cues', loud, 'flac'],
+    ['while normalization is off', cfg, 'alac'],
+  ])('keeps the room of the cue warning, unseen, %s', async (_, value, format) => {
+    renderWith({ value, format })
+    expect(await screen.findByTestId('normalize-cue-warning')).toHaveClass('invisible')
+    cleanup()
+    renderWith({ value: loud, format: 'alac' })
+    expect(await screen.findByTestId('normalize-cue-warning')).not.toHaveClass('invisible')
   })
 
-  it('shows no cue warning while normalization is off', async () => {
-    renderWith({ value: cfg })
-    await screen.findByTestId('waveform-solo')
-    expect(screen.queryByTestId('normalize-cue-warning')).not.toBeInTheDocument()
-    expect(screen.queryByText(/Re-encodes the audio/)).not.toBeInTheDocument()
+  it('leads with the finding and the wave, then says what it will do, then the options', () => {
+    renderWith({ value: loud })
+    const order = [
+      'normalize-finding',
+      'normalize-wave-slot',
+      'normalize-outcome',
+      'normalize-option-none',
+      'normalize-cue-warning',
+    ].map((id) => screen.getByTestId(id))
+    for (let i = 1; i < order.length; i++)
+      expect(
+        order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
   })
 })
 
@@ -415,6 +448,28 @@ describe('NormalizeSection measured figures', () => {
       )
     })
 
+    // The anchor's wave, figures and suggestion would pass for the whole selection's.
+    it('shows nothing measured on one track, only the options', async () => {
+      renderSection(
+        track(),
+        3,
+        { integratedLufs: -18, truePeakDb: -5.5, lra: 6 },
+        {
+          ...cfg,
+          mode: 'loudness',
+        },
+      )
+      await new Promise((r) => setTimeout(r, 0))
+      expect(screen.getByTestId('normalize-option-none')).toBeInTheDocument()
+      for (const id of [
+        'normalize-finding',
+        'normalize-wave-slot',
+        'normalize-outcome',
+        'normalize-cue-warning',
+      ])
+        expect(screen.queryByTestId(id)).not.toBeInTheDocument()
+    })
+
     it('says nothing about scope for a single track', () => {
       renderSection(track(), 1)
       expect(screen.queryByTestId('normalize-scope')).not.toBeInTheDocument()
@@ -432,199 +487,161 @@ const measuredLoud = {
   noiseFloorDb: null,
 }
 
-// The prediction already computes `limited` and `gainDb`; the plan line is where those
-// facts finally reach the user as a sentence, BEFORE converting. A user emailed asking
-// why his files sometimes came out at -1.0 dBTP and sometimes lower: the answer is
-// which of these two branches his track took, and nothing in the UI said so.
-describe('NormalizeSection plan line', () => {
-  it('says the limiter will hold the peaks when the ceiling is in play', async () => {
-    renderSection(track(), 1, measuredLoud, { ...cfg, mode: 'loudness', targetLufs: -13 })
-    const plan = await screen.findByTestId('normalize-plan')
-    expect(plan.dataset.plan).toBe('limited')
-    expect(plan.textContent).toContain('limiter')
+describe('NormalizeSection finding', () => {
+  function mount(truePeakDb: number, value: NormalizeConfig = cfg): ReturnType<typeof vi.fn> {
+    return renderSection(track(), 1, { ...measuredLoud, truePeakDb }, value)
+  }
+
+  // Normalization starts off, which is when a DJ most needs to be told there is room.
+  it('raises the track to a peak of -1 when the suggestion is taken', async () => {
+    const onChange = mount(-5.5, { ...cfg, peakDb: -3, removeDcOffset: true })
+    fireEvent.click(await screen.findByTestId('normalize-suggest', undefined, { timeout: 3000 }))
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({
+      ...cfg,
+      mode: 'peak',
+      peakDb: -1,
+      removeDcOffset: true,
+    })
+  })
+
+  it('suggests nothing without a decibel of room', async () => {
+    mount(-1.5)
+    await waitFor(
+      () => expect(screen.getByTestId('normalize-finding')).toHaveTextContent('no room'),
+      { timeout: 3000 },
+    )
+    expect(screen.queryByTestId('normalize-suggest')).not.toBeInTheDocument()
+  })
+})
+
+// A user emailed asking why his files sometimes came out at -1.0 dBTP and sometimes lower.
+// The answer is whether the limiter had to act on his track, so the section says it BEFORE
+// converting.
+describe('NormalizeSection outcome', () => {
+  async function outcome(
+    value: NormalizeConfig,
+    loudness: Partial<typeof measuredLoud> = {},
+  ): Promise<HTMLElement> {
+    renderSection(track(), 1, { ...measuredLoud, ...loudness }, value)
+    const line = screen.getByTestId('normalize-outcome')
+    await waitFor(() => expect(line).not.toBeEmptyDOMElement(), { timeout: 3000 })
+    return line
+  }
+
+  it('says an untouched track stays as it is, with no need of a measurement', () => {
+    renderSection(track())
+    const line = screen.getByTestId('normalize-outcome')
+    expect(line).toHaveAttribute('data-plan', 'none')
+    expect(line).toHaveTextContent('It stays as it is.')
   })
 
   it('says a constant gain is enough when the peaks stay under the ceiling', async () => {
-    renderSection(
-      track(),
-      1,
-      { ...measuredLoud, integratedLufs: -18.2, truePeakDb: -6.5 },
+    const line = await outcome(
       { ...cfg, mode: 'loudness', targetLufs: -13 },
+      { integratedLufs: -18.2, truePeakDb: -6.5 },
     )
-    const plan = await screen.findByTestId('normalize-plan')
-    expect(plan.dataset.plan).toBe('gain')
-    expect(plan.textContent).toContain('never engages')
+    expect(line).toHaveAttribute('data-plan', 'gain')
+    expect(line).toHaveTextContent('Moves the whole track +5.2 dB evenly, without the limiter.')
   })
 
-  // The MP3 encoder pushes peaks back over the ceiling the filter held them under, so an
-  // MP3 is measured after encoding and redone with the peaks held lower when it crossed.
-  // The plan says so, or its peak figure would read as the file's when it is not.
-  it('says an MP3 is checked against the ceiling after encoding', async () => {
-    renderSection(
-      track(),
-      1,
-      measuredLoud,
-      { ...cfg, mode: 'loudness', targetLufs: -13, truePeakDb: -1 },
-      undefined,
-      undefined,
-      'mp3',
+  it('announces for a peak target the same gain the suggestion offers', async () => {
+    const line = await outcome({ ...cfg, mode: 'peak' }, { truePeakDb: -5.5 })
+    expect(line).toHaveAttribute('data-plan', 'gain')
+    expect(line).toHaveTextContent('+4.5 dB')
+  })
+
+  // By how much says how hard the limiter works on this track, which decides whether a loud
+  // target is worth the punch it trades. +3.3 dB lands the -3.3 peak at 0.0, 1 dB over.
+  it('says how much of the peaks the limiter holds back', async () => {
+    const line = await outcome({ ...cfg, mode: 'loudness', targetLufs: -13 })
+    expect(line).toHaveAttribute('data-plan', 'limited')
+    expect(line).toHaveTextContent(
+      'Moves it +3.3 dB and the limiter holds back up to 1.0 dB of peaks, in red.',
     )
-    const note = await screen.findByTestId('normalize-plan-mp3')
-    expect(note.textContent).toContain('-1.0')
   })
 
-  it('warns that holding an MP3 under the ceiling can leave it short of the target loudness', async () => {
-    renderSection(
-      track(),
-      1,
-      { ...measuredLoud, integratedLufs: -18.2, truePeakDb: -6.5 },
-      { ...cfg, mode: 'loudness', targetLufs: -13, truePeakDb: -1 },
-      undefined,
-      undefined,
-      'mp3',
-    )
-    const note = await screen.findByTestId('normalize-plan-mp3')
-    expect(note.textContent).toContain('-13.0 LUFS')
-  })
+  // A user sent a screenshot reading "pass the ceiling by 0.0 dB": the peak was a few
+  // hundredths over, enough for the limiter, and the figure read as if nothing passed. It was
+  // once detected by comparing with "0.0", which a Spanish UI writes "0,0".
+  it.each([
+    ['en', 'barely grazes the peaks', '0.0'],
+    ['es', 'apenas roza los picos', '0,0'],
+  ])(
+    'says in %s that the limiter only grazes them when that rounds to zero',
+    async (lang, words, zero) => {
+      await i18n.changeLanguage(lang)
+      try {
+        const line = await outcome(
+          { ...cfg, mode: 'loudness', targetLufs: -15 },
+          { integratedLufs: -14.85, truePeakDb: -0.82 },
+        )
+        expect(line).toHaveAttribute('data-plan', 'limited')
+        expect(line).toHaveTextContent(words)
+        expect(line).not.toHaveTextContent(zero)
+      } finally {
+        await i18n.changeLanguage('en')
+      }
+    },
+  )
 
-  it('adds no MP3 note for a lossless output', async () => {
-    renderSection(track(), 1, measuredLoud, { ...cfg, mode: 'loudness', targetLufs: -13 })
-    await screen.findByTestId('normalize-plan')
-    expect(screen.queryByTestId('normalize-plan-mp3')).not.toBeInTheDocument()
-  })
-
-  // The limiter holds sample peaks, and the file can still come out a little over the
-  // ceiling between them, so a limited lossless render is measured and redone lower too.
-  // Without the note, "held at -1.0 dBTP" reads as a figure the limiter alone guarantees.
-  it('says a limited lossless render is checked against the ceiling after encoding', async () => {
-    renderSection(track(), 1, measuredLoud, { ...cfg, mode: 'loudness', targetLufs: -13 })
-    const note = await screen.findByTestId('normalize-plan-limiter')
-    expect(note.textContent).toContain('-1.0')
-  })
-
-  it('warns that holding a limited render under the ceiling can leave it short of the target loudness', async () => {
-    renderSection(track(), 1, measuredLoud, { ...cfg, mode: 'loudness', targetLufs: -13 })
-    const note = await screen.findByTestId('normalize-plan-limiter')
-    expect(note.textContent).toContain('-13.0 LUFS')
-  })
-
-  it('adds no limiter note when a constant gain is enough', async () => {
-    renderSection(
-      track(),
-      1,
-      { ...measuredLoud, integratedLufs: -18.2, truePeakDb: -6.5 },
-      { ...cfg, mode: 'loudness', targetLufs: -13 },
-    )
-    await screen.findByTestId('normalize-plan')
-    expect(screen.queryByTestId('normalize-plan-limiter')).not.toBeInTheDocument()
-  })
-
-  it('describes peak mode by where the loudest sample lands', async () => {
-    renderSection(track(), 1, measuredLoud, { ...cfg, mode: 'peak' })
-    const plan = await screen.findByTestId('normalize-plan')
-    expect(plan.dataset.plan).toBe('gain')
-    expect(plan.textContent).toContain('loudest sample')
-  })
-
-  // No measurement means no honest sentence: the card vanishes rather than promising
-  // figures the conversion might contradict — same contract as the readout estimates.
-  it('shows no plan without a loudness measurement', async () => {
+  // No measurement means no honest sentence.
+  it('promises nothing without a measurement', async () => {
     renderSection(track(), 1, null, { ...cfg, mode: 'loudness' })
     await new Promise((r) => setTimeout(r, 0))
-    expect(screen.queryByTestId('normalize-plan')).not.toBeInTheDocument()
+    const line = screen.getByTestId('normalize-outcome')
+    expect(line).toBeEmptyDOMElement()
+    expect(line).not.toHaveAttribute('data-plan')
   })
 
-  // In multi-select the anchor track's figures would masquerade as the batch's: the
-  // scope line above the controls already owns that story.
-  it('shows no plan in multi-select', async () => {
-    renderSection(track(), 3, measuredLoud, { ...cfg, mode: 'loudness' })
-    await new Promise((r) => setTimeout(r, 0))
-    expect(screen.queryByTestId('normalize-plan')).not.toBeInTheDocument()
-  })
-
-  it('shows no plan with normalization off', async () => {
-    renderSection(track(), 1, measuredLoud)
-    await new Promise((r) => setTimeout(r, 0))
-    expect(screen.queryByTestId('normalize-plan')).not.toBeInTheDocument()
-  })
-})
-
-describe('NormalizeSection with hints off', () => {
-  // First shipped as data-not-help and exempt from the switch, but the user overruled
-  // it: an experienced DJ flips ONE persisted switch and the whole section goes quiet,
-  // card included. The wait covers the settle delay after which the card would mount.
-  it('hides the plan card along with the static hints', async () => {
+  // The figures are what the choice is made on, not an explanation.
+  it('goes away with the explanations while the figures and the suggestion stay', async () => {
     renderSection(track(), 1, measuredLoud, { ...cfg, mode: 'loudness', targetLufs: -13 }, false)
-    await new Promise((r) => setTimeout(r, 700))
-    expect(screen.queryByTestId('normalize-plan')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('normalize-mode-line')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('normalize-ceiling-caption')).not.toBeInTheDocument()
-  })
-
-  // The X quiets the explanations, but the forecast is the figure the choice is made on,
-  // not an explanation: hints off kept nothing of what this track would become.
-  it('keeps the forecast figures without the explanation', async () => {
-    renderSection(track(), 1, measuredLoud, { ...cfg, mode: 'loudness', targetLufs: -13 }, false)
-    const figures = await screen.findByTestId('normalize-plan-figures')
-    expect(figures).toHaveTextContent('-16.3 → -13.0 LUFS · +3.3 dB · -1.0 dBTP')
-    expect(screen.queryByTestId('normalize-plan-dismiss')).not.toBeInTheDocument()
-  })
-
-  it('keeps the peak mode figures without the explanation', async () => {
-    renderSection(track(), 1, measuredLoud, { ...cfg, mode: 'peak' }, false)
-    const figures = await screen.findByTestId('normalize-plan-figures')
-    expect(figures).toHaveTextContent('+2.3 dB · -1.0 dBFS')
+    const figures = await screen.findByTestId('waveform-figures')
+    await waitFor(() => expect(figures).toHaveTextContent('-16.3 → -13.0 LUFS'), { timeout: 3000 })
+    expect(screen.queryByTestId('normalize-outcome')).not.toBeInTheDocument()
+    expect(screen.getByTestId('normalize-suggest')).toBeInTheDocument()
   })
 })
 
-describe('NormalizeSection plan dismissal', () => {
-  // The Settings toggle exists, but the user asked for the lever where the eyes are:
-  // an X on the card itself that flips the SAME persisted setting — one click quiets
-  // the section everywhere, and Settings > Editor is the way back.
-  it('offers an X on the card that persists hints off', async () => {
-    const hide = vi.fn()
-    renderSection(
-      track(),
-      1,
-      measuredLoud,
-      { ...cfg, mode: 'loudness', targetLufs: -13 },
-      undefined,
-      hide,
+// The section closes a scrolling editor: one that got shorter with an option would clamp the
+// scroll and move the wave.
+describe('NormalizeSection height', () => {
+  const OPTIONS: NormalizeConfig[] = [
+    cfg,
+    { ...cfg, mode: 'peak' },
+    { ...cfg, mode: 'loudness' },
+    { ...cfg, mode: 'loudness', targetLufs: -9 },
+  ]
+  const reserved = (): string[] =>
+    ['normalize-finding-sizer', 'normalize-outcome-sizer'].flatMap((id) =>
+      screen.queryAllByTestId(id).map((el) => el.outerHTML),
     )
-    const dismiss = await screen.findByTestId('normalize-plan-dismiss')
-    fireEvent.click(dismiss)
-    expect(hide).toHaveBeenCalledTimes(1)
+  const rows = (): number =>
+    screen.getByTestId('normalize-finding-row').parentElement?.children.length ?? 0
+
+  it.each([true, false])('is the same for every option, with explanations %s', (showHints) => {
+    const seen = OPTIONS.flatMap((value) =>
+      [null, measuredLoud].map((loudness) => {
+        renderSection(track(), 1, loudness, value, showHints)
+        const room = { rows: rows(), reserved: reserved() }
+        cleanup()
+        return room
+      }),
+    )
+    expect(seen[0].reserved.length).toBe(showHints ? 6 : 2)
+    for (const room of seen) expect(room).toEqual(seen[0])
+  })
+
+  it('stays when the pair gives way to the preview', async () => {
+    mountLive(track({ outputPath: '/out/a.aiff', status: 'done' }))
+    await screen.findByTestId('waveform-compare')
+    const before = { rows: rows(), reserved: reserved() }
+    fireEvent.click(screen.getByTestId('normalize-option-club'))
+    expect({ rows: rows(), reserved: reserved() }).toEqual(before)
   })
 })
 
-describe('NormalizeSection plan overshoot', () => {
-  // A user asked for it after reading the note: knowing THAT the limiter engages is
-  // half the story; by how much says how hard it works on this track, which is what
-  // decides whether the club target is worth the punch it trades. -16.3 LUFS / -3.3 dBTP
-  // to -13 needs +3.3 dB, which lands the peak at 0.0: one full dB over the -1 ceiling.
-  it('says by how much the peaks would pass the ceiling', async () => {
-    renderSection(track(), 1, measuredLoud, { ...cfg, mode: 'loudness', targetLufs: -13 })
-    const plan = await screen.findByTestId('normalize-plan')
-    expect(plan.textContent).toContain('by 1.0 dB')
-  })
-
-  // A user emailed a screenshot reading "pass the ceiling by 0.0 dB": the gained peak
-  // was a few hundredths over, enough for the limiter to engage, but the rounded figure
-  // read as if nothing passed at all. -14.95 / -0.92 to -15 lands the peak at -0.97,
-  // 0.03 dB over the -1 ceiling: the card must say it brushes the ceiling, not "0.0".
-  it('says the peaks barely touch the ceiling when the overshoot rounds to zero', async () => {
-    renderSection(
-      track(),
-      1,
-      { ...measuredLoud, integratedLufs: -14.95, truePeakDb: -0.92 },
-      { ...cfg, mode: 'loudness', targetLufs: -15 },
-    )
-    const plan = await screen.findByTestId('normalize-plan')
-    expect(plan.dataset.plan).toBe('limited')
-    expect(plan.textContent).not.toContain('by 0.0 dB')
-    expect(plan.textContent).toContain('less than 0.1 dB')
-  })
-
+describe('NormalizeSection folded summary', () => {
   // The section's one-line summary repeated the target and ceiling as raw numbers, so a
   // decimal target typed in Settings read "-14.5" in a Spanish UI.
   it('writes a decimal target and ceiling in the app language', async () => {
@@ -636,7 +653,6 @@ describe('NormalizeSection plan overshoot', () => {
         measuredLoud,
         { ...cfg, mode: 'loudness', targetLufs: -14.5, truePeakDb: -1.5 },
         undefined,
-        undefined,
         'aiff',
         false,
       )
@@ -647,45 +663,5 @@ describe('NormalizeSection plan overshoot', () => {
     } finally {
       await i18n.changeLanguage('en')
     }
-  })
-
-  // The brush was detected by comparing the formatted figure with "0.0", which a Spanish
-  // UI writes "0,0": there the card went back to "por encima en 0,0 dB".
-  it('says the peaks barely touch the ceiling in a language with a decimal comma', async () => {
-    await i18n.changeLanguage('es')
-    try {
-      renderSection(
-        track(),
-        1,
-        { ...measuredLoud, integratedLufs: -14.95, truePeakDb: -0.92 },
-        { ...cfg, mode: 'loudness', targetLufs: -15 },
-      )
-      const plan = await screen.findByTestId('normalize-plan')
-      expect(plan.textContent).toContain('apenas los roza')
-      expect(document.body.textContent).not.toMatch(/\d\.\d/)
-    } finally {
-      await i18n.changeLanguage('en')
-    }
-  })
-})
-
-// A user asked what the limiter does to the peaks it holds, worried it might squash
-// the song. The honest answer depends on how far the peaks would overshoot, and the
-// card already computes that: a decibel or two of true-peak trimming touches only
-// transients and cannot be heard, while the club target's several dB genuinely trade
-// a little punch, which the preset hint already concedes. One sentence for each.
-describe('NormalizeSection plan limiter reassurance', () => {
-  it('promises inaudibility when the overshoot is small', async () => {
-    renderSection(track(), 1, measuredLoud, { ...cfg, mode: 'loudness', targetLufs: -13 })
-    const plan = await screen.findByTestId('normalize-plan')
-    expect(plan.textContent).toContain('by 1.0 dB')
-    expect(plan.textContent).toContain('not audible')
-  })
-
-  it('concedes the punch trade when the limiter works hard', async () => {
-    renderSection(track(), 1, measuredLoud, { ...cfg, mode: 'loudness', targetLufs: -9 })
-    const plan = await screen.findByTestId('normalize-plan')
-    expect(plan.textContent).toContain('by 5.0 dB')
-    expect(plan.textContent).toContain('less punch')
   })
 })

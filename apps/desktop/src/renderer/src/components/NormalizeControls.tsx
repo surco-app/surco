@@ -10,18 +10,16 @@ import { SegmentedControl } from './SegmentedControl'
 interface Props {
   value: NormalizeConfig
   onChange: (next: NormalizeConfig) => void
-  // The editor's section shows the warning itself, below its waveform, so it can
-  // silence this inline copy; Settings shows it only for a default format that loses
-  // the cues.
+  // Shown only for a default format that loses the cues.
   showCueWarning?: boolean
   showHints?: boolean
 }
 
 const MODES: NormalizeMode[] = ['none', 'loudness', 'peak']
 
-// The normalization picker, shared by Settings (global default) and the Editor
-// (per-track override). Pure controlled component: it never reaches for ffmpeg or
-// settings, it just edits a NormalizeConfig.
+// The normalization picker of Settings, for the global default; the editor's per-track
+// override has its own, NormalizePicker. Pure controlled component: it never reaches for
+// ffmpeg or settings, it just edits a NormalizeConfig.
 export function NormalizeControls({
   value,
   onChange,
@@ -36,8 +34,8 @@ export function NormalizeControls({
   // Switching a mode on reveals the target fields BELOW the segmented control — at the
   // bottom of a scrolling Settings tab they land under the fold, where the scrollbar
   // moves but nothing visibly changes. Scroll the revealed block into view so the click
-  // shows its result. Only on a real change: mounting with a mode already active (the
-  // editor reopening a configured track) must not yank the view.
+  // shows its result. Only on a real change: mounting with a mode already active must not
+  // yank the view.
   const detailRef = useRef<HTMLDivElement>(null)
   const mounted = useRef(false)
   useEffect(() => {

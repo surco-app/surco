@@ -1844,7 +1844,7 @@
   "normalize": {
     "title": "Loudness normalization",
     "hint": "Match every track to a target loudness or peak.",
-    "editorHint": "Match every track to a target loudness or peak.",
+    "editorHint": "Match every track to a target loudness or peak. The limiter and MP3 encoding can move the peaks a little. Surco measures the file and, if they pass the ceiling, renders it again with the peaks held lower, so it can land slightly under the target.",
     "fadeValue": "After at {{pct}}%",
     "mode": {
       "none": "Off",
@@ -1890,22 +1890,18 @@
       "loudness": "Every track will come out equally loud. The gain moves each one to the target.",
       "peak": "Matches each track's loudest sample; how loud they feel will still vary."
     },
-    "plan": {
-      "head": "What will happen to this track",
-      "limited": "It will move {{gain}} dB to {{lufs}} LUFS. Its peaks would pass the ceiling by {{over}} dB, so the limiter will hold them at {{peak}} dBTP.",
-      "limitedTouch": "It will move {{gain}} dB to {{lufs}} LUFS. Its peaks would land right on the {{peak}} dBTP ceiling, less than 0.1 dB over, so the limiter only grazes them.",
-      "limitedSub": "Only the overshooting peaks are trimmed, but at this much limiting expect a touch less punch in the loudest hits.",
-      "limitedSubLight": "Only the sharpest transient tips get trimmed; a touch this light is not audible.",
-      "gain": "It will move {{gain}} dB to {{lufs}} LUFS with one constant gain. Its peaks will sit at {{peak}} dBTP. The ceiling never engages.",
-      "gainSub": "Nothing is limited or compressed; the dynamics stay intact.",
-      "peak": "It will move {{gain}} dB. Its loudest sample will sit exactly at {{peak}} dBFS.",
-      "peakSub": "One constant gain, no limiter. It will play at about {{lufs}} LUFS.",
-      "mp3Ceiling": "MP3 encoding pushes peaks up a little, so Surco measures the MP3 and, if it crosses {{ceiling}} dBTP, encodes it again with the peaks held lower, which can leave it a little under {{lufs}} LUFS.",
-      "limiterCeiling": "The limiter holds the peaks sample by sample and they can still land a little higher between samples, so Surco measures the file and, if it crosses {{ceiling}} dBTP, renders it again with the peaks held lower, which can leave it a little under {{lufs}} LUFS.",
-      "figures": "{{now}} → {{lufs}} LUFS · {{gain}} dB · {{peak}} dBTP",
-      "figuresPeak": "{{gain}} dB · {{peak}} dBFS"
+    "finding": {
+      "room": "Peaks reach {{peak}} dB. It can go up {{gain}} dB without the limiter.",
+      "full": "Peaks reach {{peak}} dB. There is no room to raise it without the limiter.",
+      "apply": "Raise {{gain}} dB",
+      "applied": "Applied"
     },
-    "hideHints": "Hide these explanations (bring them back in Settings → Editor)",
+    "outcome": {
+      "none": "It stays as it is.",
+      "gain": "Moves the whole track {{gain}} dB evenly, without the limiter.",
+      "limited": "Moves it {{gain}} dB and the limiter holds back up to {{over}} dB of peaks, in red.",
+      "limitedTouch": "Moves it {{gain}} dB and the limiter barely grazes the peaks."
+    },
     "row": {
       "none": "Original loudness",
       "measured": "Plays at {{now}} LUFS, comes out at {{target}}",

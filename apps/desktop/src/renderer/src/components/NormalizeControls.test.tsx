@@ -106,7 +106,7 @@ describe('NormalizeControls number input', () => {
     expect(onChange).toHaveBeenCalledWith({ ...loudness, targetLufs: -13.9 })
   })
 
-  // Typing -10 passes through -1. Committed per keystroke, that -1 reached the plan card
+  // Typing -10 passes through -1. Committed per keystroke, that -1 reached the preview
   // (and, from the editor, the Settings default) for a moment; a typed value lands once
   // the user pauses, so the preview still follows without the figures on the way.
   it('applies a typed value after a short pause, not on every keystroke', () => {
@@ -357,8 +357,7 @@ describe('NormalizeControls clarity copy', () => {
 })
 
 // The inline copy teaches the section once; a user who knows it by heart can turn it
-// off in Settings. Only the static teaching lines obey the switch — the plan card is
-// per-track data, not help, and stays regardless.
+// off in Settings.
 describe('NormalizeControls hidden hints', () => {
   it('hides the mode line and the ceiling caption when hints are off', () => {
     render(<NormalizeControls value={loudness} onChange={vi.fn()} showHints={false} />)

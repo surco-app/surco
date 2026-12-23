@@ -20,28 +20,40 @@ const STREAMING: NormalizeConfig = {
 
 interface Plan {
   kind: string | null
+  gain: number
   lufs: number
   peak: number
 }
 
-function decibels(text: string, unit: string): number {
-  const match = text.match(new RegExp(`([−-]?\\d+(?:[.,]\\d+)?)\\s*${unit}`))
-  if (!match) throw new Error(`scenario: the plan names no ${unit} in "${text}"`)
-  return Number.parseFloat(match[1].replace('−', '-').replace(',', '.'))
+function figure(text: string, pattern: RegExp): number {
+  const match = text.match(pattern)
+  if (!match) throw new Error(`scenario: no ${pattern} in "${text}"`)
+  return Number.parseFloat(match[1])
+}
+
+// What the section promises: the gain its sentence announces, and where the line under the
+// wave says the track will land.
+function readPlan(): Plan {
+  const outcome = screen.getByTestId('normalize-outcome')
+  const line = screen.getByTestId('waveform-figures').textContent ?? ''
+  return {
+    kind: outcome.getAttribute('data-plan'),
+    gain: figure(outcome.textContent ?? '', /([+-]?\d+\.\d) dB/),
+    lufs: figure(line, /→ (-?\d+\.\d) LUFS/),
+    peak: figure(line, /→ (-?\d+\.\d) dBTP/),
+  }
+}
+
+async function openTrack(surco: AppScenario, title: string): Promise<void> {
+  await surco.select(title)
+  await openSection('editor-normalize')
 }
 
 async function planFor(surco: AppScenario, title: string, target: string): Promise<Plan> {
-  await surco.select(title)
-  await openSection('editor-normalize')
+  await openTrack(surco, title)
   stepTo(screen.getByTestId('normalize-target-lufs') as HTMLInputElement, target)
-  const card = await screen.findByTestId('normalize-plan', undefined, { timeout: 30_000 })
-  await waitFor(() => expect(decibels(card.textContent ?? '', 'LUFS')).toBe(Number(target)))
-  const text = card.textContent ?? ''
-  return {
-    kind: card.getAttribute('data-plan'),
-    lufs: decibels(text, 'LUFS'),
-    peak: decibels(text, 'dBTP'),
-  }
+  await waitFor(() => expect(readPlan().lufs).toBe(Number(target)), { timeout: 30_000 })
+  return readPlan()
 }
 
 async function convert(surco: AppScenario, out: string): Promise<void> {
@@ -53,7 +65,7 @@ async function convert(surco: AppScenario, out: string): Promise<void> {
   expect(surco.errors).toEqual([])
 }
 
-// The plan card is the one place a DJ reads what normalizing will do to THIS track
+// The section is the one place a DJ reads what normalizing will do to THIS track
 // before any file is touched: one constant gain that leaves the dynamics alone, or a
 // limiter holding peaks that would cross the ceiling. It is a prediction computed in the
 // renderer, apart from the conversion in main, so nothing but the converted file can say
@@ -66,6 +78,7 @@ describe('Read what normalizing will do to a track, then find it done in the fil
     folder = scenarioDir('normalize-plan')
     makeTrack(join(folder, 'Ambient.flac'), { title: 'Ambient', artist: 'A' })
     makeTrack(join(folder, 'Banger.flac'), { title: 'Banger', artist: 'B', signal: 'kick' })
+    makeTrack(join(folder, 'Quiet.flac'), { title: 'Quiet', artist: 'C' })
     surco = await openApp({ settings: { normalize: STREAMING }, destination: 'beside' })
     await surco.drop(folder)
   }, 90_000)
@@ -94,5 +107,25 @@ describe('Read what normalizing will do to a track, then find it done in the fil
     expect(measured.truePeak).toBeLessThanOrEqual(CEILING + 0.1)
     expect(measured.integrated).toBeLessThanOrEqual(plan.lufs + 0.5)
     expect(measured.integrated).toBeGreaterThanOrEqual(plan.lufs - 0.5)
+  }, 120_000)
+
+  it('raises a track by the gain it suggests when the suggestion is taken', async () => {
+    await openTrack(surco, 'Quiet')
+    const action = await screen.findByTestId('normalize-suggest', undefined, { timeout: 30_000 })
+    const offered = figure(
+      screen.getByRole('button', { name: /^Raise/ }).textContent ?? '',
+      /(\d+\.\d) dB/,
+    )
+    const before = loudness(join(folder, 'Quiet.flac'))
+    fireEvent.click(action)
+    await waitFor(() => expect(readPlan().gain).toBe(offered))
+    const plan = readPlan()
+    expect(plan.kind).toBe('gain')
+    expect(plan.peak).toBe(-1)
+    const out = join(folder, 'Quiet.aiff')
+    await convert(surco, out)
+    const after = loudness(out)
+    expect(Math.abs(after.integrated - before.integrated - offered)).toBeLessThanOrEqual(0.5)
+    expect(Math.abs(after.truePeak - plan.peak)).toBeLessThanOrEqual(0.5)
   }, 120_000)
 })

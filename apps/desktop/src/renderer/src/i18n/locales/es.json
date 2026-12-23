@@ -1844,7 +1844,7 @@
   "normalize": {
     "title": "Igualar volumen",
     "hint": "Iguala cada pista a una sonoridad o un pico objetivo.",
-    "editorHint": "Iguala cada pista a una sonoridad o un pico objetivo.",
+    "editorHint": "Iguala cada pista a una sonoridad o un pico objetivo. El limitador y el MP3 pueden mover un poco los picos. Surco mide el archivo y, si pasan del techo, lo repite con los picos más abajo, así que puede quedar algo por debajo del objetivo.",
     "fadeValue": "Después al {{pct}} %",
     "mode": {
       "none": "No",
@@ -1890,22 +1890,18 @@
       "loudness": "Todas las pistas saldrán igual de fuertes. La ganancia lleva cada una hasta el objetivo.",
       "peak": "Iguala la muestra más alta de cada pista; el volumen percibido seguirá variando."
     },
-    "plan": {
-      "head": "Qué pasará con esta pista",
-      "limited": "Cambiará {{gain}} dB hasta {{lufs}} LUFS. Sus picos pasarían del techo en {{over}} dB, así que el limitador los frenará en {{peak}} dBTP.",
-      "limitedTouch": "Cambiará {{gain}} dB hasta {{lufs}} LUFS. Sus picos quedarían justo en el techo de {{peak}} dBTP, a menos de 0,1 dB por encima, así que el limitador apenas los roza.",
-      "limitedSub": "Solo se recortan los picos que sobran, pero con tanto limitador espera un pelín menos de pegada en los golpes más fuertes.",
-      "limitedSubLight": "Solo se recortan las puntas de los transitorios más afilados; un toque tan ligero no se oye.",
-      "gain": "Cambiará {{gain}} dB hasta {{lufs}} LUFS con una ganancia constante. Sus picos quedarán en {{peak}} dBTP. El techo no llega a actuar.",
-      "gainSub": "No se limita ni comprime nada; la dinámica queda intacta.",
-      "peak": "Cambiará {{gain}} dB. Su muestra más alta quedará exactamente en {{peak}} dBFS.",
-      "peakSub": "Ganancia constante, sin limitador. Sonará a unos {{lufs}} LUFS.",
-      "mp3Ceiling": "Codificar en MP3 sube un poco los picos, así que Surco mide el MP3 y, si pasa de {{ceiling}} dBTP, lo vuelve a codificar con los picos más abajo, y puede quedar un poco por debajo de {{lufs}} LUFS.",
-      "limiterCeiling": "El limitador contiene los picos muestra a muestra y entre muestras pueden quedar un poco por encima, así que Surco mide el archivo y, si pasa de {{ceiling}} dBTP, lo vuelve a generar con los picos más abajo, y puede quedar un poco por debajo de {{lufs}} LUFS.",
-      "figures": "{{now}} → {{lufs}} LUFS · {{gain}} dB · {{peak}} dBTP",
-      "figuresPeak": "{{gain}} dB · {{peak}} dBFS"
+    "finding": {
+      "room": "Los picos llegan a {{peak}} dB. Puede subir {{gain}} dB sin limitador.",
+      "full": "Los picos llegan a {{peak}} dB. No queda margen para subirla sin limitador.",
+      "apply": "Subir {{gain}} dB",
+      "applied": "Aplicado"
     },
-    "hideHints": "Ocultar estas explicaciones (se reactivan en Ajustes → Editor)",
+    "outcome": {
+      "none": "Se queda como está.",
+      "gain": "Cambia toda la pista {{gain}} dB por igual, sin limitador.",
+      "limited": "Cambia {{gain}} dB y el limitador contiene hasta {{over}} dB de picos, en rojo.",
+      "limitedTouch": "Cambia {{gain}} dB y el limitador apenas roza los picos."
+    },
     "row": {
       "none": "Volumen original",
       "measured": "Suena a {{now}} LUFS, saldrá a {{target}}",

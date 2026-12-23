@@ -379,7 +379,6 @@ interface Props {
   // The selection a track was opened from, to go back to it with its batch as it was left.
   backToSelection?: { count: number; back: () => void }
   cueActionsRef?: { current: CueActions | null }
-  onHideEditorHints: () => void
   // Switches "clear the list when a batch finishes"; absent where it does not apply.
   onToggleClearList?: () => void
   // Opens the output-name pattern builder for this track (App owns the modal so the
@@ -565,7 +564,6 @@ export const Editor = memo(function Editor({
   backToSelection,
   cuesInReview,
   cueActionsRef,
-  onHideEditorHints,
   onToggleClearList,
   onOpenRename,
   onRegenerateName,
@@ -3131,7 +3129,6 @@ export const Editor = memo(function Editor({
                           selectedCount={selectedTracks?.length ?? 1}
                           format={format}
                           showHints={showEditorHints}
-                          onHideHints={onHideEditorHints}
                         />
                       )
                     default:

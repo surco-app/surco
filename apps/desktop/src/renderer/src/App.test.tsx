@@ -18838,7 +18838,7 @@ describe('App normalize peak preferences', () => {
     await renderApp()
     const rows = await addTwoTracks()
     fireEvent.click(rows[0])
-    fireEvent.click(await screen.findByTestId('normalize-mode-peak'))
+    fireEvent.click(await screen.findByTestId('normalize-option-peak'))
     fireEvent.click(screen.getByTestId('normalize-remove-dc'))
     await waitFor(() =>
       expect(saveSettings).toHaveBeenCalledWith({
@@ -18864,7 +18864,7 @@ describe('App normalize peak preferences', () => {
     await renderApp()
     const rows = await addTwoTracks()
     fireEvent.click(rows[0])
-    fireEvent.click(await screen.findByTestId('normalize-mode-peak'))
+    fireEvent.click(await screen.findByTestId('normalize-option-peak'))
     fireEvent.change(screen.getByTestId('normalize-peak'), { target: { value: '-1.5' } })
     fireEvent.blur(screen.getByTestId('normalize-peak'))
     await waitFor(() =>
@@ -18891,11 +18891,11 @@ describe('App normalize peak preferences', () => {
     await renderApp()
     const rows = await addTwoTracks()
     fireEvent.click(rows[1])
-    fireEvent.click(await screen.findByTestId('normalize-mode-peak'))
+    fireEvent.click(await screen.findByTestId('normalize-option-peak'))
     fireEvent.click(screen.getAllByTestId('track-row')[0])
     fireEvent.click(screen.getAllByTestId('track-row')[1], { shiftKey: true })
     await screen.findByTestId('normalize-scope')
-    fireEvent.click(screen.getByTestId('normalize-mode-loudness'))
+    fireEvent.click(screen.getByTestId('normalize-option-streaming'))
     fireEvent.click(await screen.findByTestId('process-btn'))
     await waitFor(() => expect(processTrack).toHaveBeenCalledTimes(2))
     expect(processTrack.mock.calls.map((c) => c[0].normalize?.mode)).toEqual([
@@ -18912,7 +18912,7 @@ describe('App normalize peak preferences', () => {
     await renderApp()
     const rows = await addTwoTracks()
     fireEvent.click(rows[0])
-    fireEvent.click(await screen.findByTestId('normalize-mode-peak'))
+    fireEvent.click(await screen.findByTestId('normalize-option-peak'))
     await screen.findByTestId('normalize-remove-dc')
     expect(saveSettings).not.toHaveBeenCalledWith(
       expect.objectContaining({ normalize: expect.anything() }),

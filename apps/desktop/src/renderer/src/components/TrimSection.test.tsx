@@ -1413,7 +1413,7 @@ describe('TrimSection', () => {
 
 // The trim already computes everything the user fears losing — the cut seconds,
 // the new duration, the cue re-anchoring — but showed only a terse warning. The
-// plan card states the outcome the way the normalize card does, and the yellow
+// plan card states the outcome, and the yellow
 // line stays for users who turned hints off.
 describe('trim plan card', () => {
   it('states the cut in seconds and the new duration', async () => {

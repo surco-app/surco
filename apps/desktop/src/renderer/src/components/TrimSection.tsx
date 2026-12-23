@@ -113,8 +113,7 @@ function cutAmounts(
   return { start, end, side }
 }
 
-// The plan card: the outcome of the staged cut in plain numbers, mirroring the
-// normalize plan. While inline explanations are on it replaces the terse cue
+// The plan card: the outcome of the staged cut in plain numbers. While inline explanations are on it replaces the terse cue
 // warning, and the didactic line under the numbers tells the same fact the
 // warning compressed: cues and beatgrid re-anchor to the cut.
 function TrimPlan({

@@ -142,6 +142,8 @@ beforeEach(() => {
   ;(window as unknown as { api: unknown }).api = {
     platform: 'win32',
     peekAnalysis: vi.fn().mockResolvedValue(null),
+    // Picking a volume option over a converted track drops the pair's reads in flight.
+    cancelAnalysis: vi.fn(),
     clicks: vi.fn().mockResolvedValue(null),
     gridReviews: {
       list: async () => ({ entries: [], accepted: {} }),
@@ -394,7 +396,6 @@ function renderEditor(
         onResultsResizeStart={vi.fn()}
         onResultsFit={vi.fn()}
         onShowLoudnessHelp={onShowLoudnessHelp}
-        onHideEditorHints={vi.fn()}
         onOpenRename={onOpenRename}
         onRegenerateName={onRegenerateName}
         onTrimDetectedAll={vi.fn()}
@@ -2132,7 +2133,6 @@ function MultiHarness() {
         onProcess={vi.fn()}
         onAddToAppleMusic={vi.fn()}
         onShowLoudnessHelp={vi.fn()}
-        onHideEditorHints={vi.fn()}
         onOpenRename={vi.fn()}
         onRegenerateName={vi.fn()}
         onTrimDetectedAll={vi.fn()}
@@ -2558,7 +2558,6 @@ describe('Editor multi-select', () => {
           onProcess={vi.fn()}
           onAddToAppleMusic={vi.fn()}
           onShowLoudnessHelp={vi.fn()}
-          onHideEditorHints={vi.fn()}
           onOpenRename={vi.fn()}
           onRegenerateName={vi.fn()}
           onTrimDetectedAll={vi.fn()}
@@ -4174,7 +4173,6 @@ describe('Editor format for an m4a under the keep setting', () => {
         onProcess={vi.fn()}
         onAddToAppleMusic={vi.fn()}
         onShowLoudnessHelp={vi.fn()}
-        onHideEditorHints={vi.fn()}
         onOpenRename={vi.fn()}
         onRegenerateName={vi.fn()}
         onTrimDetectedAll={vi.fn()}
@@ -4446,7 +4444,6 @@ describe('Editor export control', () => {
           onResultsResizeStart={vi.fn()}
           onResultsFit={vi.fn()}
           onShowLoudnessHelp={vi.fn()}
-          onHideEditorHints={vi.fn()}
           onOpenRename={vi.fn()}
           onRegenerateName={vi.fn()}
           onTrimDetectedAll={vi.fn()}
@@ -4575,7 +4572,6 @@ describe('Editor export control', () => {
             onProcess={vi.fn()}
             onAddToAppleMusic={vi.fn()}
             onShowLoudnessHelp={vi.fn()}
-            onHideEditorHints={vi.fn()}
             onOpenRename={vi.fn()}
             onRegenerateName={vi.fn()}
             onTrimDetectedAll={vi.fn()}
@@ -4807,7 +4803,7 @@ describe('Editor export control', () => {
     )
     expect(screen.getByTestId('export-success')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByTestId('normalize-preset-club'))
+    fireEvent.click(screen.getByTestId('normalize-option-club'))
     expect(screen.queryByTestId('export-success')).not.toBeInTheDocument()
     expect(screen.getByTestId('process-btn')).toBeInTheDocument()
   })
@@ -6277,7 +6273,6 @@ describe('Editor Discogs apply', () => {
         onResultsResizeStart={vi.fn()}
         onResultsFit={vi.fn()}
         onShowLoudnessHelp={vi.fn()}
-        onHideEditorHints={vi.fn()}
         onOpenRename={vi.fn()}
         onRegenerateName={vi.fn()}
         onTrimDetectedAll={vi.fn()}
@@ -11190,7 +11185,6 @@ describe('the under-edit guard across a track switch', () => {
         onResultsResizeStart={vi.fn()}
         onResultsFit={vi.fn()}
         onShowLoudnessHelp={vi.fn()}
-        onHideEditorHints={vi.fn()}
         onOpenRename={vi.fn()}
         onRegenerateName={vi.fn()}
         onTrimDetectedAll={vi.fn()}
@@ -11642,7 +11636,6 @@ describe('Editor two buttons', () => {
           onProcess={vi.fn()}
           onAddToAppleMusic={vi.fn()}
           onShowLoudnessHelp={vi.fn()}
-          onHideEditorHints={vi.fn()}
           onOpenRename={vi.fn()}
           onRegenerateName={vi.fn()}
           onTrimDetectedAll={vi.fn()}

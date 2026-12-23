@@ -1,18 +1,24 @@
 import { TriangleAlert } from 'lucide-react'
 import type React from 'react'
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { losesTraktorCues } from '../../../shared/outputFormats'
-import type { NormalizeConfig, OutputFormat } from '../../../shared/types'
+import type { LoudnessResult, NormalizeConfig, OutputFormat } from '../../../shared/types'
 import { useDiskCacheSeed } from '../hooks/useDiskCacheSeed'
 import { useTrackLoudness } from '../hooks/useTrackLoudness'
-
-import { scrollBehavior } from '../lib/motion'
+import { isNormalizeStale } from '../lib/dirty'
 import { formatUpTo } from '../lib/numberFormat'
-import { formatDb } from '../lib/quality'
+import {
+  formatDb,
+  formatGain,
+  predictNormalized,
+  roundDb,
+  SUGGESTED_PEAK_DB,
+  WIDEST_DB,
+} from '../lib/quality'
 import type { TrackItem } from '../types'
-import { NormalizeControls } from './NormalizeControls'
-import { NormalizePlan } from './NormalizePlan'
+import { NormalizeFinding } from './NormalizeFinding'
+import { NormalizePicker } from './NormalizePicker'
 import { SectionBody } from './SectionBody'
 import { SectionHeader } from './SectionHeader'
 import { Tooltip } from './Tooltip'
@@ -34,7 +40,61 @@ interface Props {
   mixed?: boolean
   format: OutputFormat
   showHints?: boolean
-  onHideHints?: () => void
+}
+
+// One sentence with what the option will do to this track. Every wording it can take is laid
+// out unseen in its cell, so picking another option never changes its height.
+function Outcome({
+  value,
+  loudness,
+}: {
+  value: NormalizeConfig
+  loudness: LoudnessResult | null | undefined
+}): React.JSX.Element {
+  const { t: tr, i18n } = useTranslation()
+  const widest = {
+    gain: formatGain(WIDEST_DB, i18n.language),
+    over: formatDb(WIDEST_DB, i18n.language),
+  }
+  const forecast = ((): { plan: 'none' | 'gain' | 'limited'; text: string } | null => {
+    if (value.mode === 'none') return { plan: 'none', text: tr('normalize.outcome.none') }
+    const predicted = loudness ? predictNormalized(value, loudness) : null
+    if (!loudness || !predicted) return null
+    // gainDb is null once the limiter engages, though the conversion still applies the full
+    // gain before holding the peaks.
+    const gainDb = predicted.gainDb ?? predicted.lufs - loudness.integratedLufs
+    const gain = formatGain(gainDb, i18n.language)
+    if (!predicted.limited) return { plan: 'gain', text: tr('normalize.outcome.gain', { gain }) }
+    const over = roundDb(loudness.truePeakDb + gainDb - predicted.truePeakDb)
+    return {
+      plan: 'limited',
+      text:
+        over === 0
+          ? tr('normalize.outcome.limitedTouch', { gain })
+          : tr('normalize.outcome.limited', { gain, over: formatDb(over, i18n.language) }),
+    }
+  })()
+  return (
+    <div className="mt-2 grid text-xs text-fg-muted tabular-nums">
+      {(['none', 'gain', 'limited', 'limitedTouch'] as const).map((key) => (
+        <span
+          key={key}
+          data-testid="normalize-outcome-sizer"
+          aria-hidden="true"
+          className="invisible col-start-1 row-start-1"
+        >
+          {tr(`normalize.outcome.${key}`, widest)}
+        </span>
+      ))}
+      <p
+        data-testid="normalize-outcome"
+        data-plan={forecast?.plan}
+        className="col-start-1 row-start-1"
+      >
+        {forecast?.text}
+      </p>
+    </div>
+  )
 }
 
 // The per-track normalization override, with what it will do stated on the header so
@@ -49,15 +109,33 @@ export function NormalizeSection({
   mixed = false,
   format,
   showHints = true,
-  onHideHints,
 }: Props): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
-  // The before/after pair proves what these controls did, so it lives under them —
-  // but only once there IS an after, never for an in-place export (the rewritten
-  // source leaves no honest "before" to draw), and never in multi-select, where
-  // `item` is just the anchor of the selection.
   const isMulti = selectedCount > 1
-  const compare = !isMulti && item.outputPath && item.outputPath !== item.inputPath
+  // Set by any pick made here: the pair then measures a file made with other settings, so the
+  // preview takes its place until a conversion makes a new one.
+  const [retuned, setRetuned] = useState(false)
+  const [lastRun, setLastRun] = useState({ outputPath: item.outputPath, status: item.status })
+  if (item.outputPath !== lastRun.outputPath || item.status !== lastRun.status) {
+    setLastRun({ outputPath: item.outputPath, status: item.status })
+    if (item.outputPath !== lastRun.outputPath || item.status === 'done') setRetuned(false)
+  }
+  const change = (next: NormalizeConfig): void => {
+    setRetuned(true)
+    onChange(next)
+  }
+  // The before/after pair needs an after: never for an in-place export (the rewritten
+  // source leaves no honest "before" to draw), and never in multi-select, where `item` is
+  // just the anchor of the selection. The stale check covers the picks made before this
+  // mounted, since the editor mounts anew per track.
+  const compare =
+    !isMulti &&
+    item.outputPath &&
+    item.outputPath !== item.inputPath &&
+    !retuned &&
+    !isNormalizeStale(item, value)
+      ? item.outputPath
+      : null
   useDiskCacheSeed('waveform', item.inputPath, open && !isMulti && !compare)
   useDiskCacheSeed('loudness', item.inputPath, open && !isMulti)
   // The staged trim as head/tail fractions, to dim the dropped audio over the
@@ -80,26 +158,15 @@ export function NormalizeSection({
   // hot masters ride the ceiling for whole sections without ever clipping).
   const clipDb =
     value.mode === 'loudness' ? value.truePeakDb : value.mode === 'peak' ? value.peakDb : undefined
-  // The pair lands at the bottom of a scrolling editor: when it appears because a
-  // conversion just finished (not on mount — flipping back to a done track must not
-  // yank the view), scroll it into view or most users never see it. Same reveal
-  // pattern as NormalizeControls' mode switch.
-  // The plan card reads the same measurement the figures under the wave use (one shared
-  // query, so no second decode) and only for a single selected track: in multi the
-  // anchor's figures would masquerade as the batch's.
-  const { data: planLoudness } = useTrackLoudness(item.inputPath, !isMulti && value.mode !== 'none')
+  // The finding, the outcome and the folded header read the same measurement the figures
+  // under the wave use (one shared query, so no second decode) and only for a single selected
+  // track: in multi the anchor's figures would masquerade as the batch's.
+  const { data: loudness } = useTrackLoudness(
+    item.inputPath,
+    !isMulti && (open || value.mode !== 'none'),
+  )
   // Shared by the preview and the pair so swapping one for the other keeps the wave's height.
   const waveSplit = useState(false)
-  const compareRef = useRef<HTMLDivElement>(null)
-  const mounted = useRef(false)
-  useEffect(() => {
-    if (!mounted.current) {
-      mounted.current = true
-      return
-    }
-    if (compare)
-      compareRef.current?.scrollIntoView?.({ block: 'nearest', behavior: scrollBehavior() })
-  }, [compare])
   return (
     <div
       data-testid="editor-normalize"
@@ -119,9 +186,9 @@ export function NormalizeSection({
             ? tr('normalize.row.mixed')
             : value.mode === 'loudness'
               ? `${
-                  !isMulti && planLoudness
+                  !isMulti && loudness
                     ? tr('normalize.row.measured', {
-                        now: formatDb(planLoudness.integratedLufs, i18n.language),
+                        now: formatDb(loudness.integratedLufs, i18n.language),
                         target: formatUpTo(value.targetLufs, 1, i18n.language),
                       })
                     : tr('normalize.row.target', {
@@ -136,64 +203,59 @@ export function NormalizeSection({
         summaryMuted={mixed || value.mode === 'none'}
       />
       <SectionBody open={open}>
-        <div className="mt-4">
-          {/* Above the dials, not below: the point is to be read BEFORE they are
-              touched. Without it the controls look identical to the single-track case
-              while the batch applies one shared value to every selected track. */}
-          {isMulti && (
+        {isMulti ? (
+          <div className="mt-4">
+            {/* Above the options, not below: the point is to be read BEFORE they are
+                touched. Without it they look identical to the single-track case while the
+                batch applies one shared value to every selected track. */}
             <p data-testid="normalize-scope" className="mb-3 text-xs text-fg-dim">
               {tr('normalize.appliesToSelection')}
             </p>
-          )}
-          {/* The cue warning renders once, below the wave: inline it sat between the
-              dials and the preview, right where the eye travels while tuning. */}
-          <NormalizeControls
-            value={value}
-            onChange={onChange}
-            showCueWarning={false}
-            showHints={showHints}
-          />
-          {!isMulti && (
-            <NormalizePlan
-              normalize={value}
-              loudness={planLoudness}
-              format={format}
-              onDismiss={onHideHints}
-              explain={showHints}
+            <NormalizePicker value={value} onChange={change} />
+          </div>
+        ) : (
+          // The section closes a scrolling editor, so its height may not depend on the option
+          // or the measurement: getting shorter would clamp the scroll and move the wave.
+          <div className="mt-4">
+            <NormalizeFinding
+              loudness={loudness}
+              value={value}
+              onApply={() => change({ ...value, mode: 'peak', peakDb: SUGGESTED_PEAK_DB })}
             />
-          )}
-          {!isMulti && !compare && (
-            <WaveformSolo
-              inputPath={item.inputPath}
-              enabled
-              clipDb={clipDb}
-              normalize={value}
-              trimShade={trimShade}
-              splitState={waveSplit}
-            />
-          )}
-          {compare && item.outputPath && (
-            <div ref={compareRef}>
+            {compare ? (
               <WaveformCompare
                 inputPath={item.inputPath}
-                outputPath={item.outputPath}
+                outputPath={compare}
                 enabled
                 clipDb={clipDb}
                 splitState={waveSplit}
               />
+            ) : (
+              <WaveformSolo
+                inputPath={item.inputPath}
+                enabled
+                clipDb={clipDb}
+                normalize={value}
+                trimShade={trimShade}
+                splitState={waveSplit}
+              />
+            )}
+            {showHints && <Outcome value={value} loudness={loudness} />}
+            <div className="mt-3">
+              <NormalizePicker value={value} onChange={change} />
             </div>
-          )}
-          {value.mode !== 'none' && losesTraktorCues(format) && (
             <p
               data-testid="normalize-cue-warning"
-              className="relative mt-2 inline-flex items-center gap-1.5 text-label text-warn"
+              className={`relative mt-2 flex w-fit items-center gap-1.5 text-label text-warn ${
+                value.mode !== 'none' && losesTraktorCues(format) ? '' : 'invisible'
+              }`}
             >
               <TriangleAlert className="h-3 w-3 shrink-0" aria-hidden="true" />
               {tr('normalize.cueWarningShort')}
               <Tooltip label={tr('normalize.cueWarning')} />
             </p>
-          )}
-        </div>
+          </div>
+        )}
       </SectionBody>
     </div>
   )

@@ -16,7 +16,7 @@ import { useWaveform, useWaveformScan } from '../hooks/useWaveform'
 import { useWaveformWindow, windowFor } from '../hooks/useWaveformWindow'
 import { formatTime, timeTicks } from '../lib/duration'
 import { formatUpTo } from '../lib/numberFormat'
-import { formatDb, predictNormalized } from '../lib/quality'
+import { formatDb, formatGain, predictNormalized } from '../lib/quality'
 import { clippedCount, drawOutline, drawWaveform, previewPeaks } from '../lib/waveform'
 import { Tooltip } from './Tooltip'
 import { WaveformSkeleton } from './WaveformSkeleton'
@@ -113,12 +113,6 @@ interface Level {
 
 function measuredLevel(loudness: LoudnessResult | null | undefined): Level | null {
   return loudness ? { lufs: loudness.integratedLufs, truePeakDb: loudness.truePeakDb } : null
-}
-
-// Rounded before the sign is chosen, so a hair either side of zero reads 0.0 and not -0.0.
-function formatGain(db: number, language: string): string {
-  const rounded = Math.round(db * 10) / 10 || 0
-  return `${rounded > 0 ? '+' : ''}${formatDb(rounded, language)}`
 }
 
 // Volume, peak and gain, before and after. Every value has a cell of its own width and the

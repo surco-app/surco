@@ -138,6 +138,21 @@ export function formatDb(value: number, language: string): string {
   return formatFixed(value, 1, language)
 }
 
+// The tenth formatDb shows, for what is decided or signed by the figure on screen. A hair
+// either side of zero gives 0, never -0.
+export function roundDb(value: number): number {
+  return Math.round(value * 10) / 10 || 0
+}
+
+// A change of level, always signed: "+4.5", "-2.0", "0.0".
+export function formatGain(db: number, language: string): string {
+  const rounded = roundDb(db)
+  return `${rounded > 0 ? '+' : ''}${formatDb(rounded, language)}`
+}
+
+// Stands for any two-digit figure where a text reserves its room before it has one.
+export const WIDEST_DB = 88.8
+
 // Three-step quality grade behind the loudness pills' colour (green/amber/red),
 // so the verdict is readable without understanding the number. Tuned for a
 // DJ/streaming library rather than mastering, and deliberately lenient in the

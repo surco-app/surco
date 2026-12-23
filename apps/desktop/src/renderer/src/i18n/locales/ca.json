@@ -1844,7 +1844,7 @@
   "normalize": {
     "title": "Igualar el volum",
     "hint": "Iguala cada pista a una sonoritat o un pic objectiu.",
-    "editorHint": "Iguala cada pista a una sonoritat o un pic objectiu.",
+    "editorHint": "Iguala cada pista a una sonoritat o un pic objectiu. El limitador i l'MP3 poden moure una mica els pics. Surco mesura el fitxer i, si passen del sostre, el repeteix amb els pics més avall, així que pot quedar una mica per sota de l'objectiu.",
     "fadeValue": "Després al {{pct}} %",
     "mode": {
       "none": "No",
@@ -1890,22 +1890,18 @@
       "loudness": "Totes les pistes sortiran igual de fortes. El guany porta cadascuna fins a l'objectiu.",
       "peak": "Iguala la mostra més alta de cada pista. El volum percebut continuarà variant."
     },
-    "plan": {
-      "head": "Què passarà amb aquesta pista",
-      "limited": "Canviarà {{gain}} dB fins a {{lufs}} LUFS. Els seus pics passarien del sostre en {{over}} dB, així que el limitador els frenarà a {{peak}} dBTP.",
-      "limitedTouch": "Canviarà {{gain}} dB fins a {{lufs}} LUFS. Els seus pics quedarien just al sostre de {{peak}} dBTP, a menys de 0,1 dB per sobre, així que el limitador amb prou feines els frega.",
-      "limitedSub": "Només es retallen els pics que sobren, però amb tant de limitador espera't una mica menys de pegada als cops més forts.",
-      "limitedSubLight": "Només es retallen les puntes dels transitoris més esmolats. Un toc tan lleuger no se sent.",
-      "gain": "Canviarà {{gain}} dB fins a {{lufs}} LUFS amb un guany constant. Els seus pics quedaran a {{peak}} dBTP. El sostre no arriba a actuar.",
-      "gainSub": "No es limita ni es comprimeix res. La dinàmica queda intacta.",
-      "peak": "Canviarà {{gain}} dB. La seva mostra més alta quedarà exactament a {{peak}} dBFS.",
-      "peakSub": "Guany constant, sense limitador. Sonarà a uns {{lufs}} LUFS.",
-      "mp3Ceiling": "Codificar en MP3 puja una mica els pics, així que Surco mesura l'MP3 i, si passa de {{ceiling}} dBTP, el torna a codificar amb els pics més avall, i pot quedar una mica per sota de {{lufs}} LUFS.",
-      "limiterCeiling": "El limitador conté els pics mostra a mostra i entre mostres poden quedar una mica per sobre, així que Surco mesura el fitxer i, si passa de {{ceiling}} dBTP, el torna a generar amb els pics més avall, i pot quedar una mica per sota de {{lufs}} LUFS.",
-      "figures": "{{now}} → {{lufs}} LUFS · {{gain}} dB · {{peak}} dBTP",
-      "figuresPeak": "{{gain}} dB · {{peak}} dBFS"
+    "finding": {
+      "room": "Els pics arriben a {{peak}} dB. Pot pujar {{gain}} dB sense limitador.",
+      "full": "Els pics arriben a {{peak}} dB. No queda marge per pujar-la sense limitador.",
+      "apply": "Pujar {{gain}} dB",
+      "applied": "Aplicat"
     },
-    "hideHints": "Amagar aquestes explicacions (es reactiven a Configuració → Editor)",
+    "outcome": {
+      "none": "Es queda com està.",
+      "gain": "Canvia tota la pista {{gain}} dB per igual, sense limitador.",
+      "limited": "Canvia {{gain}} dB i el limitador conté fins a {{over}} dB de pics, en vermell.",
+      "limitedTouch": "Canvia {{gain}} dB i el limitador amb prou feines frega els pics."
+    },
     "row": {
       "none": "Volum original",
       "measured": "Sona a {{now}} LUFS, sortirà a {{target}}",

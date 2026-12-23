@@ -1844,7 +1844,7 @@
   "normalize": {
     "title": "Normalisation du loudness",
     "hint": "Aligne chaque morceau sur un loudness ou un pic cible.",
-    "editorHint": "Aligne chaque morceau sur un loudness ou un pic cible.",
+    "editorHint": "Aligne chaque morceau sur un loudness ou un pic cible. Le limiteur et l’encodage MP3 peuvent déplacer un peu les crêtes. Surco mesure le fichier et, si elles dépassent le plafond, le refait avec les crêtes tenues plus bas. Il peut donc finir un peu sous la cible.",
     "fadeValue": "Après à {{pct}} %",
     "mode": {
       "none": "Désactivé",
@@ -1890,22 +1890,18 @@
       "loudness": "Tous les morceaux sortiront avec le même loudness. Le gain amène chacun à la cible.",
       "peak": "Aligne l’échantillon le plus fort de chaque morceau ; le loudness perçu variera encore."
     },
-    "plan": {
-      "head": "Ce qui arrivera à ce morceau",
-      "limited": "Il bougera de {{gain}} dB jusqu’à {{lufs}} LUFS. Ses crêtes dépasseraient le plafond de {{over}} dB, le limiteur les retiendra donc à {{peak}} dBTP.",
-      "limitedTouch": "Il bougera de {{gain}} dB jusqu’à {{lufs}} LUFS. Ses crêtes arriveraient pile au plafond de {{peak}} dBTP, moins de 0,1 dB au-dessus, le limiteur ne fera donc que les effleurer.",
-      "limitedSub": "Seules les crêtes en excès sont écrêtées, mais avec autant de limitation attends-toi à un peu moins de punch sur les coups les plus forts.",
-      "limitedSubLight": "Seules les pointes des transitoires les plus vifs sont écrêtées ; une retouche aussi légère est inaudible.",
-      "gain": "Il bougera de {{gain}} dB jusqu’à {{lufs}} LUFS avec un gain constant. Ses crêtes resteront à {{peak}} dBTP. Le plafond n’agit pas.",
-      "gainSub": "Rien n’est limité ni compressé ; la dynamique reste intacte.",
-      "peak": "Il bougera de {{gain}} dB. Son échantillon le plus fort sera exactement à {{peak}} dBFS.",
-      "peakSub": "Gain constant, sans limiteur. Il jouera à environ {{lufs}} LUFS.",
-      "mp3Ceiling": "L’encodage MP3 fait un peu monter les crêtes : Surco mesure donc le MP3 et, s’il dépasse {{ceiling}} dBTP, le réencode avec les crêtes tenues plus bas, ce qui peut le laisser un peu sous {{lufs}} LUFS.",
-      "limiterCeiling": "Le limiteur tient les crêtes échantillon par échantillon et elles peuvent encore monter un peu entre deux échantillons : Surco mesure donc le fichier et, s’il dépasse {{ceiling}} dBTP, le refait avec les crêtes tenues plus bas, ce qui peut le laisser un peu sous {{lufs}} LUFS.",
-      "figures": "{{now}} → {{lufs}} LUFS · {{gain}} dB · {{peak}} dBTP",
-      "figuresPeak": "{{gain}} dB · {{peak}} dBFS"
+    "finding": {
+      "room": "Les crêtes atteignent {{peak}} dB. Il peut monter de {{gain}} dB sans limiteur.",
+      "full": "Les crêtes atteignent {{peak}} dB. Il n’y a plus de marge pour le monter sans limiteur.",
+      "apply": "Monter de {{gain}} dB",
+      "applied": "Appliqué"
     },
-    "hideHints": "Masquer ces explications (réactivables dans Réglages → Éditeur)",
+    "outcome": {
+      "none": "Il reste tel quel.",
+      "gain": "Change tout le morceau de {{gain}} dB uniformément, sans limiteur.",
+      "limited": "Change de {{gain}} dB et le limiteur retient jusqu’à {{over}} dB de crêtes, en rouge.",
+      "limitedTouch": "Change de {{gain}} dB et le limiteur effleure à peine les crêtes."
+    },
     "row": {
       "none": "Loudness d’origine",
       "measured": "Sonne à {{now}} LUFS, sortira à {{target}}",
