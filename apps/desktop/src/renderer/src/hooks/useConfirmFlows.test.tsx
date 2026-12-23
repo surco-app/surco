@@ -7,7 +7,7 @@ import type { Settings } from '../../../shared/types'
 import i18n from '../i18n'
 import { installApi, oneByOne, type TrashOne } from '../test/api'
 import type { TrackItem } from '../types'
-import { useConfirmFlows } from './useConfirmFlows'
+import { trackRun, useConfirmFlows } from './useConfirmFlows'
 import type { ConfirmModal } from './useOverlays'
 
 function track(id: string, over: Partial<TrackItem> = {}): TrackItem {
@@ -841,6 +841,31 @@ describe('useConfirmFlows single library track to MP3', () => {
     expect(run).not.toHaveBeenCalled()
     opened[0].onConfirm()
     expect(run).toHaveBeenCalledWith(true)
+  })
+})
+
+// The run the dialogs read must be the one the job sends: a pick carried from a loose track
+// (Edit the original) lands a library track's copy next to the original, so the facets the run
+// reads are the copy's, not the pick's.
+describe('trackRun for a library track copied out', () => {
+  beforeEach(() => installApi())
+
+  it('reads the copy next to the original from a carried Edit the original pick', () => {
+    const rb = track('a', { inputPath: '/m/a.aiff', programs: ['rekordbox'] })
+    const run = trackRun(
+      rb,
+      {
+        format: 'mp3',
+        destination: 'overwrite',
+        normalize: undefined,
+        declick: undefined,
+        keepMp3: false,
+        loose: false,
+      },
+      null,
+    )
+    expect(run.write).toMatchObject({ library: false, inSourceFolder: true, overwrites: false })
+    expect(run.copiesToFolder).toBe(true)
   })
 })
 

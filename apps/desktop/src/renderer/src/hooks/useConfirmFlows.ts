@@ -25,7 +25,14 @@ import type { StaleLibraryCopy } from '../lib/appleMusicLibrary'
 import { baseName } from '../lib/baseName'
 import { eligibleForBatch, formatChosenFor, holdsLooseTrack } from '../lib/batch'
 import { deriveTagPatches } from '../lib/deriveTags'
-import { type Destination, isLibraryRow, looseFacets, plannedWrite } from '../lib/destination'
+import {
+  copyOutOfLibrary,
+  type Destination,
+  fromDestination,
+  isLibraryRow,
+  looseFacets,
+  plannedWrite,
+} from '../lib/destination'
 import { sourceTrashedPatch } from '../lib/export'
 import { requiredFieldsOf } from '../lib/fields'
 import { mp3QualityLabel } from '../lib/quality'
@@ -64,7 +71,7 @@ function hasActiveFilters(
 }
 
 // What the run picks for every track, as App hands it to processAll or processOne.
-interface RunPick {
+export interface RunPick {
   format: FormatSetting | undefined
   destination: Destination | undefined
   normalize: NormalizeConfig | undefined
@@ -76,7 +83,7 @@ interface RunPick {
 
 // How one track of the run is written, resolved the way useTrackProcessing.runOne builds its
 // job and main plans it, so a dialog asks about exactly the write that will happen.
-function trackRun(track: TrackItem, pick: RunPick, settings: Settings | null) {
+export function trackRun(track: TrackItem, pick: RunPick, settings: Settings | null) {
   const setting = pick.format ?? settings?.outputFormat ?? 'aiff'
   const formatChosen = formatChosenFor(track, pick.format !== undefined, pick.loose)
   const format = resolveJobFormat(
@@ -92,7 +99,9 @@ function trackRun(track: TrackItem, pick: RunPick, settings: Settings | null) {
     overwriteOriginal: settings?.overwriteOriginal ?? false,
     convertBesideOriginal: settings?.convertBesideOriginal ?? false,
   }
-  const facets = looseFacets(pick.destination) ?? stored
+  // A library track copied out is written with the copy's facets, as runOne sends them.
+  const copy = copyOutOfLibrary(track, format, pick.destination)
+  const facets = copy ? fromDestination(copy) : (looseFacets(pick.destination) ?? stored)
   const macOS = window.api.platform === 'darwin'
   const write = plannedWrite({
     track,
