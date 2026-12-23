@@ -461,13 +461,24 @@ describe('NormalizeSection measured figures', () => {
       )
       await new Promise((r) => setTimeout(r, 0))
       expect(screen.getByTestId('normalize-option-none')).toBeInTheDocument()
-      for (const id of [
-        'normalize-finding',
-        'normalize-wave-slot',
-        'normalize-outcome',
-        'normalize-cue-warning',
-      ])
+      for (const id of ['normalize-finding', 'normalize-wave-slot', 'normalize-outcome'])
         expect(screen.queryByTestId(id)).not.toBeInTheDocument()
+    })
+
+    // A batch to ALAC loses the cues of every track in it, so the warning counts even more
+    // here than on one track. Its room stays for the same reason as there.
+    it.each<[string, Partial<NormalizeConfig>, OutputFormat, boolean]>([
+      ['warns that ALAC loses the cues', { mode: 'loudness' }, 'alac', true],
+      ['keeps the room of the warning for FLAC', { mode: 'loudness' }, 'flac', false],
+      ['keeps the room of the warning on Off', { mode: 'none' }, 'alac', false],
+    ])('%s', (_, over, format, shown) => {
+      renderSection(track(), 3, null, { ...cfg, ...over }, undefined, format)
+      const warning = screen.getByTestId('normalize-cue-warning')
+      expect(warning.classList.contains('invisible')).toBe(!shown)
+      expect(
+        screen.getByTestId('normalize-option-none').compareDocumentPosition(warning) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
     })
 
     it('says nothing about scope for a single track', () => {
@@ -550,6 +561,23 @@ describe('NormalizeSection outcome', () => {
     expect(line).toHaveTextContent('+4.5 dB')
   })
 
+  // Each channel then gets the gain its own peak needs, so no single figure moves the track
+  // evenly.
+  it('says each channel goes to the peak on its own when they are taken separately', async () => {
+    const line = await outcome({ ...cfg, mode: 'peak', peakDb: -1.5, peakPerChannel: true })
+    expect(line).toHaveAttribute('data-plan', 'gain')
+    expect(line).toHaveTextContent('Takes each channel to -1.5 dB separately, without the limiter.')
+  })
+
+  // The box stays ticked when the mode changes, but only peak mode reads it.
+  it('ignores the separate channels for a loudness target', async () => {
+    const line = await outcome(
+      { ...cfg, mode: 'loudness', targetLufs: -13, peakPerChannel: true },
+      { integratedLufs: -18.2, truePeakDb: -6.5 },
+    )
+    expect(line).toHaveTextContent('Moves the whole track +5.2 dB evenly')
+  })
+
   // By how much says how hard the limiter works on this track, which decides whether a loud
   // target is worth the punch it trades. +3.3 dB lands the -3.3 peak at 0.0, 1 dB over.
   it('says how much of the peaks the limiter holds back', async () => {
@@ -609,6 +637,7 @@ describe('NormalizeSection height', () => {
   const OPTIONS: NormalizeConfig[] = [
     cfg,
     { ...cfg, mode: 'peak' },
+    { ...cfg, mode: 'peak', peakPerChannel: true },
     { ...cfg, mode: 'loudness' },
     { ...cfg, mode: 'loudness', targetLufs: -9 },
   ]
@@ -628,7 +657,7 @@ describe('NormalizeSection height', () => {
         return room
       }),
     )
-    expect(seen[0].reserved.length).toBe(showHints ? 6 : 2)
+    expect(seen[0].reserved.length).toBe(showHints ? 7 : 2)
     for (const room of seen) expect(room).toEqual(seen[0])
   })
 

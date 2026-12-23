@@ -1899,6 +1899,7 @@
     "outcome": {
       "none": "Resta com'è.",
       "gain": "Cambia tutto il brano di {{gain}} dB in modo uniforme, senza limiter.",
+      "perChannel": "Porta ogni canale a {{peak}} dB separatamente, senza limiter.",
       "limited": "Cambia di {{gain}} dB e il limiter contiene fino a {{over}} dB di picchi, in rosso.",
       "limitedTouch": "Cambia di {{gain}} dB e il limiter sfiora appena i picchi."
     },

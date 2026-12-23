@@ -53,6 +53,7 @@ function Outcome({
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const widest = {
+    peak: formatDb(-WIDEST_DB, i18n.language),
     gain: formatGain(WIDEST_DB, i18n.language),
     over: formatDb(WIDEST_DB, i18n.language),
   }
@@ -60,6 +61,12 @@ function Outcome({
     if (value.mode === 'none') return { plan: 'none', text: tr('normalize.outcome.none') }
     const predicted = loudness ? predictNormalized(value, loudness) : null
     if (!loudness || !predicted) return null
+    // Each channel gets the gain its own peak needs, so no single figure moves the track.
+    if (value.mode === 'peak' && value.peakPerChannel)
+      return {
+        plan: 'gain',
+        text: tr('normalize.outcome.perChannel', { peak: formatDb(value.peakDb, i18n.language) }),
+      }
     // gainDb is null once the limiter engages, though the conversion still applies the full
     // gain before holding the peaks.
     const gainDb = predicted.gainDb ?? predicted.lufs - loudness.integratedLufs
@@ -76,7 +83,7 @@ function Outcome({
   })()
   return (
     <div className="mt-2 grid text-xs text-fg-muted tabular-nums">
-      {(['none', 'gain', 'limited', 'limitedTouch'] as const).map((key) => (
+      {(['none', 'gain', 'perChannel', 'limited', 'limitedTouch'] as const).map((key) => (
         <span
           key={key}
           data-testid="normalize-outcome-sizer"
@@ -167,6 +174,19 @@ export function NormalizeSection({
   )
   // Shared by the preview and the pair so swapping one for the other keeps the wave's height.
   const waveSplit = useState(false)
+  // Its row stays when it does not apply, so an option never changes the section's height.
+  const cueWarning = (
+    <p
+      data-testid="normalize-cue-warning"
+      className={`relative mt-2 flex w-fit items-center gap-1.5 text-label text-warn ${
+        value.mode !== 'none' && losesTraktorCues(format) ? '' : 'invisible'
+      }`}
+    >
+      <TriangleAlert className="h-3 w-3 shrink-0" aria-hidden="true" />
+      {tr('normalize.cueWarningShort')}
+      <Tooltip label={tr('normalize.cueWarning')} />
+    </p>
+  )
   return (
     <div
       data-testid="editor-normalize"
@@ -212,6 +232,7 @@ export function NormalizeSection({
               {tr('normalize.appliesToSelection')}
             </p>
             <NormalizePicker value={value} onChange={change} />
+            {cueWarning}
           </div>
         ) : (
           // The section closes a scrolling editor, so its height may not depend on the option
@@ -244,16 +265,7 @@ export function NormalizeSection({
             <div className="mt-3">
               <NormalizePicker value={value} onChange={change} />
             </div>
-            <p
-              data-testid="normalize-cue-warning"
-              className={`relative mt-2 flex w-fit items-center gap-1.5 text-label text-warn ${
-                value.mode !== 'none' && losesTraktorCues(format) ? '' : 'invisible'
-              }`}
-            >
-              <TriangleAlert className="h-3 w-3 shrink-0" aria-hidden="true" />
-              {tr('normalize.cueWarningShort')}
-              <Tooltip label={tr('normalize.cueWarning')} />
-            </p>
+            {cueWarning}
           </div>
         )}
       </SectionBody>

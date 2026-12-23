@@ -1899,6 +1899,7 @@
     "outcome": {
       "none": "Fica como está.",
       "gain": "Muda a faixa toda em {{gain}} dB por igual, sem limitador.",
+      "perChannel": "Leva cada canal a {{peak}} dB separadamente, sem limitador.",
       "limited": "Muda {{gain}} dB e o limitador segura até {{over}} dB de picos, em vermelho.",
       "limitedTouch": "Muda {{gain}} dB e o limitador mal encosta nos picos."
     },

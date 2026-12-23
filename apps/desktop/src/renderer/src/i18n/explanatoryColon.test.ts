@@ -64,6 +64,7 @@ const WITHOUT_EXPLANATORY_COLON = [
   'normalize.finding.full',
   'normalize.outcome.none',
   'normalize.outcome.gain',
+  'normalize.outcome.perChannel',
   'normalize.outcome.limited',
   'normalize.outcome.limitedTouch',
   'settings.beatportHint',
