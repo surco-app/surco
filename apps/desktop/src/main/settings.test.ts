@@ -69,6 +69,7 @@ import {
   migrateMixInBars,
   migrateProviderDefaults,
   recordConversion,
+  recordDonationOpened,
   recordStat,
   replaceSettings,
   sanitizeSettingsPatch,
@@ -225,6 +226,16 @@ describe('recordConversion', () => {
     saveSettings({ firstConversionAt: '2026-01-01T00:00:00.000Z' })
     recordConversion()
     expect(getSettings().firstConversionAt).toBe('2026-01-01T00:00:00.000Z')
+  })
+})
+
+describe('recordDonationOpened', () => {
+  // Someone who went to donate must not be asked again, and a settings window left open
+  // since before must not write the old empty date back over it.
+  it('stamps the visit and keeps the window from erasing it', () => {
+    recordDonationOpened()
+    expect(Number.isNaN(Date.parse(getSettings().donationOpenedAt ?? ''))).toBe(false)
+    expect(sanitizeSettingsPatch({ donationOpenedAt: '' })).toEqual({})
   })
 })
 
@@ -892,6 +903,16 @@ describe('replaceSettings', () => {
     expect(getSettings().conversionCount).toBe(conversions)
     expect(getSettings().stats.imported).toBe(imported)
     expect(getSettings().theme).toBe('dark')
+  })
+
+  // The milestone is read against this machine's count, which a restore keeps: taking the
+  // backup's would ask again for one already asked, or skip the next ones.
+  it('keeps the donation milestone already asked about', () => {
+    saveSettings({ donateNudgeMilestone: 2500 })
+    replaceSettings({ theme: 'dark' })
+    expect(getSettings().donateNudgeMilestone).toBe(2500)
+    replaceSettings({ donateNudgeMilestone: 10000 })
+    expect(getSettings().donateNudgeMilestone).toBe(2500)
   })
 
   it("keeps this machine's headphones over the backup's", () => {

@@ -2805,10 +2805,13 @@
     "apply": "Remove on {{count}}"
   },
   "donateNudge": {
-    "title": "Your Surco so far",
-    "pitch": "Surco is free and has no ads or tracking. If it keeps saving you time, a small donation helps keep it that way.",
+    "pitch": "I'm Vicent and I make Surco. If it saves you time, you can help me keep it growing.",
+    "amount": "Amount",
+    "other": "Other",
+    "donate": "Donate",
+    "donateAmount": "Donate {{amount}}",
     "dontShowAgain": "Don't show this again",
-    "later": "Maybe later"
+    "later": "Not now"
   },
   "feedback": {
     "title": "Send feedback",

@@ -63,6 +63,7 @@ import {
   type WritableProgram,
 } from '../shared/djProgram'
 import { DJ_REACH_SETTINGS } from '../shared/djSettings'
+import { isDonationUrl } from '../shared/donate'
 import { errorWithKey } from '../shared/errorKeys'
 import { insideFolder } from '../shared/format'
 import { MEDIA_SCHEME } from '../shared/media'
@@ -382,6 +383,7 @@ import {
   migrateMixInBars,
   migrateProviderDefaults,
   recordConversion,
+  recordDonationOpened,
   recordStat,
   sanitizeSettingsPatch,
   saveSettings,
@@ -1844,6 +1846,7 @@ function createWindow(): BrowserWindow {
   // outside the sandbox.
   win.webContents.setWindowOpenHandler((details) => {
     if (isWebUrl(details.url)) shell.openExternal(details.url)
+    if (isDonationUrl(details.url)) recordDonationOpened()
     return { action: 'deny' }
   })
 
