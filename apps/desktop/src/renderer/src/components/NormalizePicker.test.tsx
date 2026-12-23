@@ -44,6 +44,14 @@ function expectLit(option: string): void {
     )
 }
 
+// A keystroke arrives as an InputEvent, which the field holds as a draft until a pause or
+// blur; fireEvent.change lands at once, like a step of the arrows.
+function typeDraft(input: HTMLInputElement, figure: string): void {
+  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+  setValue?.call(input, figure)
+  fireEvent(input, new InputEvent('input', { bubbles: true, inputType: 'insertText' }))
+}
+
 function enter(testid: string, figure: string): void {
   const input = screen.getByTestId(testid)
   fireEvent.change(input, { target: { value: figure } })
@@ -125,6 +133,14 @@ describe('NormalizePicker Custom', () => {
     expectLit('custom')
   })
 
+  // Same numbers under both, so only the press tells them apart.
+  it('gives the highlight back to the preset picked after it', () => {
+    mount(streaming)
+    press('normalize-option-custom')
+    press('normalize-option-streaming')
+    expectLit('streaming')
+  })
+
   it('restores the mode last used when pressed from Off', () => {
     const onChange = mount({ ...config, mode: 'peak', peakDb: -3 })
     press('normalize-option-none')
@@ -151,6 +167,31 @@ describe('NormalizePicker Custom', () => {
     enter(testid, figure)
     expectLit('custom')
     enter(testid, String(testid === 'normalize-target-lufs' ? -14 : -1))
+    expectLit('custom')
+  })
+
+  // Clicking an option blurs the field first, which commits the half-finished draft: the
+  // click that follows has to be what stays.
+  it('lets an option win over a draft committed by the blur before it', () => {
+    const onChange = mount(streaming)
+    const input = screen.getByTestId('normalize-target-lufs') as HTMLInputElement
+    fireEvent.focus(input)
+    typeDraft(input, '-11')
+    expect(onChange).not.toHaveBeenCalled()
+    fireEvent.blur(input)
+    expect(onChange).toHaveBeenLastCalledWith({ ...streaming, targetLufs: -11 })
+    press('normalize-option-club')
+    expect(onChange).toHaveBeenLastCalledWith({ ...streaming, targetLufs: -9 })
+    expectLit('club')
+    expect(input).toHaveValue(-9)
+  })
+
+  // Adding DC removal to a custom result must not hand the highlight back to the preset
+  // whose numbers it happens to share.
+  it('stays lit when a checkbox is toggled after it', () => {
+    mount(streaming)
+    press('normalize-option-custom')
+    press('normalize-remove-dc')
     expectLit('custom')
   })
 
@@ -204,6 +245,38 @@ describe('NormalizePicker detail row', () => {
     expect(screen.getByTestId('normalize-peak-per-channel')).toBeDisabled()
     press('normalize-option-peak')
     expect(screen.getByTestId('normalize-peak-per-channel')).toBeEnabled()
+  })
+
+  // A box that cannot be ticked has to look it, and only once: under Off the whole row is
+  // already dimmed, and a second dim would all but erase it.
+  it('dims per-channel on its own only while the rest of the row is in use', () => {
+    mount(streaming)
+    const label = (): HTMLElement | null =>
+      screen.getByTestId('normalize-peak-per-channel').closest('label')
+    expect(label()).toHaveClass('opacity-40')
+    expect(screen.getByTestId('normalize-remove-dc').closest('label')).not.toHaveClass('opacity-40')
+    press('normalize-option-peak')
+    expect(label()).not.toHaveClass('opacity-40')
+    press('normalize-option-none')
+    expect(label()).not.toHaveClass('opacity-40')
+  })
+
+  it('dims per-channel only through the row when Off follows loudness', () => {
+    mount(config)
+    expect(screen.getByTestId('normalize-peak-per-channel').closest('label')).not.toHaveClass(
+      'opacity-40',
+    )
+  })
+
+  // Two groups with one name leave a screen reader unable to tell results from modes.
+  it('names the mode switch apart from the options', () => {
+    mount(streaming)
+    expect(screen.getByRole('group', { name: 'Loudness normalization' })).toContainElement(
+      screen.getByTestId('normalize-option-none'),
+    )
+    expect(screen.getByRole('group', { name: 'Match by' })).toContainElement(
+      screen.getByTestId('normalize-mode-loudness'),
+    )
   })
 
   // The wave sits above this row and must not move: both groups are always laid out in the

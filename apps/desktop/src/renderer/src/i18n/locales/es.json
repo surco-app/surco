@@ -1856,6 +1856,7 @@
       "peak": "Pico −1"
     },
     "picker": {
+      "mode": "Igualar por",
       "target": "Objetivo",
       "ceiling": "Techo",
       "perChannel": "Canales por separado",

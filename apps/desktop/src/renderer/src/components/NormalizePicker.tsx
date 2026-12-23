@@ -1,7 +1,8 @@
 import type React from 'react'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { NormalizeConfig, NormalizeMode } from '../../../shared/types'
+import { LOUDNESS_PRESETS, PEAK_PRESETS } from '../lib/normalizePresets'
 import { NumberField } from './NumberField'
 import { SegmentedControl } from './SegmentedControl'
 
@@ -15,28 +16,31 @@ type ActiveMode = Exclude<NormalizeMode, 'none'>
 
 const OPTIONS: Option[] = ['none', 'peak', 'streaming', 'club', 'custom']
 const MODES: ActiveMode[] = ['loudness', 'peak']
+const [STREAMING, CLUB] = LOUDNESS_PRESETS
+const [SAFE_PEAK] = PEAK_PRESETS
+const LOUDNESS_OPTIONS = [STREAMING, CLUB]
 
 const numbersOf = (c: NormalizeConfig): string =>
   `${c.mode}|${c.targetLufs}|${c.truePeakDb}|${c.peakDb}`
 
 function optionOf({ mode, targetLufs, truePeakDb, peakDb }: NormalizeConfig): Option {
   if (mode === 'none') return 'none'
-  if (mode === 'peak') return peakDb === -1 ? 'peak' : 'custom'
-  if (truePeakDb !== -1) return 'custom'
-  if (targetLufs === -14) return 'streaming'
-  return targetLufs === -9 ? 'club' : 'custom'
+  if (mode === 'peak') return peakDb === SAFE_PEAK.peak ? 'peak' : 'custom'
+  return LOUDNESS_OPTIONS.find((p) => p.lufs === targetLufs && p.tp === truePeakDb)?.id ?? 'custom'
 }
 
 // The editor's picker: one click on the first row is one result, and the second row holds
 // the numbers behind it. Settings keeps NormalizeControls.
 export function NormalizePicker({ value, onChange }: Props): React.JSX.Element {
   const { t: tr } = useTranslation()
-  const lastMode = useRef<ActiveMode>('loudness')
-  if (value.mode !== 'none') lastMode.current = value.mode
-  const mode = lastMode.current
   const off = value.mode === 'none'
-  // Custom is remembered with the numbers it was picked over, so a value arriving from
-  // outside is read on its own instead of inheriting the highlight.
+  const [lastMode, setLastMode] = useState<ActiveMode>(
+    value.mode === 'none' ? 'loudness' : value.mode,
+  )
+  if (value.mode !== 'none' && value.mode !== lastMode) setLastMode(value.mode)
+  const mode = value.mode === 'none' ? lastMode : value.mode
+  // Custom is remembered with the mode and numbers it was picked over: a value with others
+  // is read on its own, and Custom lights again if those same ones come back.
   const [custom, setCustom] = useState<string | null>(null)
   const lit = !off && custom === numbersOf(value) ? 'custom' : optionOf(value)
 
@@ -53,14 +57,11 @@ export function NormalizePicker({ value, onChange }: Props): React.JSX.Element {
     }
     setCustom(null)
     if (option === 'none') onChange({ ...value, mode: 'none' })
-    else if (option === 'peak') onChange({ ...value, mode: 'peak', peakDb: -1 })
-    else
-      onChange({
-        ...value,
-        mode: 'loudness',
-        targetLufs: option === 'club' ? -9 : -14,
-        truePeakDb: -1,
-      })
+    else if (option === 'peak') onChange({ ...value, mode: 'peak', peakDb: SAFE_PEAK.peak })
+    else {
+      const { lufs, tp } = option === 'club' ? CLUB : STREAMING
+      onChange({ ...value, mode: 'loudness', targetLufs: lufs, truePeakDb: tp })
+    }
   }
 
   // Both groups share one grid cell so the row is as tall as the taller one whatever is
@@ -77,7 +78,8 @@ export function NormalizePicker({ value, onChange }: Props): React.JSX.Element {
     disabled: boolean,
   ): React.JSX.Element => (
     <label
-      className={`flex items-center gap-1.5 text-xs text-fg-muted ${disabled ? '' : 'cursor-pointer'}`}
+      // Under Off the row already dims everything in it.
+      className={`flex items-center gap-1.5 text-xs text-fg-muted ${disabled ? '' : 'cursor-pointer'} ${disabled && !off ? 'opacity-40' : ''}`}
     >
       <input
         type="checkbox"
@@ -118,7 +120,7 @@ export function NormalizePicker({ value, onChange }: Props): React.JSX.Element {
           disabled={() => off}
           dense
           testidPrefix="normalize-mode"
-          label={tr('normalize.title')}
+          label={tr('normalize.picker.mode')}
           labelFor={(of) => tr(`normalize.mode.${of}`)}
         />
         <div className="grid">

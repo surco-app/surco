@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { NormalizeConfig, NormalizeMode } from '../../../shared/types'
 import { scrollBehavior } from '../lib/motion'
+import { LOUDNESS_PRESETS, PEAK_PRESETS } from '../lib/normalizePresets'
 import { NumberField } from './NumberField'
 import { SegmentedControl } from './SegmentedControl'
 
@@ -17,19 +18,6 @@ interface Props {
 }
 
 const MODES: NormalizeMode[] = ['none', 'loudness', 'peak']
-
-// Loudness presets cover the common delivery targets; peak presets are just a
-// safe ceiling. Picking one fills the numbers, which stay editable for anything
-// in between — that is the "maximum flexibility" the user asked for.
-const LOUDNESS_PRESETS = [
-  { id: 'streaming', lufs: -14, tp: -1 },
-  { id: 'club', lufs: -9, tp: -1 },
-  { id: 'broadcast', lufs: -23, tp: -1 },
-]
-const PEAK_PRESETS = [
-  { id: 'safe', peak: -1 },
-  { id: 'hot', peak: -0.1 },
-]
 
 // The normalization picker, shared by Settings (global default) and the Editor
 // (per-track override). Pure controlled component: it never reaches for ffmpeg or
