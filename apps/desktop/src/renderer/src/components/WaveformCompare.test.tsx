@@ -1516,9 +1516,9 @@ describe('Strip deep zoom detail', () => {
     expect(hiRes.width).toBe(PANEL)
   })
 
-  // The detail canvas only knows the original, so handing over at once would cut the way
-  // back short right where the DJ is looking closest.
-  it('eases back to the original before handing over to the detail canvas', async () => {
+  // This deep the DJ looks at single peaks, and a wave growing under them reads as a blur.
+  // The window is decoded under the preview too, so going back has it at hand.
+  it('switches between the option and the original at once', async () => {
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(PANEL)
     vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(PANEL * ZOOM)
     const waveformWindow = vi.fn(async () => ({ peaks: windowPeaks, rms: windowPeaks }))
@@ -1539,20 +1539,24 @@ describe('Strip deep zoom detail', () => {
     )
     const { rerender } = render(strip({ gainDb: 6, limitDb: 0 }))
     const base = screen.getByTestId('waveform-strip').querySelector('canvas')
-    vi.mocked(drawWaveform).mockClear()
-    rerender(strip({}))
-    expect(screen.queryByTestId('waveform-hires')).not.toBeInTheDocument()
-    // Decoded on the way back, so the handover does not leave the lane empty.
     await waitFor(() => expect(waveformWindow).toHaveBeenCalled())
+    await act(async () => {})
+    vi.mocked(drawWaveform).mockClear()
+
+    rerender(strip({}))
+    const hiRes = screen.getByTestId('waveform-hires')
+    const draws = (on: Element | null) =>
+      vi.mocked(drawWaveform).mock.calls.filter(([canvas]) => canvas === on)
+    expect(draws(hiRes).map(([, peaks]) => peaks)).toEqual([windowPeaks])
+    expect(draws(base)).toEqual([])
+
+    rerender(strip({ gainDb: 6, limitDb: 0 }))
     expect(screen.queryByTestId('waveform-hires')).not.toBeInTheDocument()
-    await screen.findByTestId('waveform-hires')
-    const quietest = vi
-      .mocked(drawWaveform)
-      .mock.calls.filter(([canvas]) => canvas === base)
-      .map(([, peaks]) => peaks[0])
-    expect(quietest.length).toBeGreaterThan(2)
-    expect(quietest).toEqual([...quietest].sort((a, b) => b - a))
-    expect(quietest.at(-1)).toBeLessThan(0.15)
+    await waitFor(() => expect(draws(base)).toHaveLength(1))
+    await new Promise((r) => setTimeout(r, 60))
+    expect(draws(base).map(([, peaks]) => peaks[0])).toEqual([
+      expect.closeTo(wave.peaks[0] * 10 ** (6 / 20)),
+    ])
   })
 
   it('draws nothing on the detail canvas until a window has been decoded', async () => {

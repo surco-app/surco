@@ -1900,7 +1900,7 @@
       "none": "Es queda com està.",
       "gain": "Canvia tota la pista {{gain}} dB per igual, sense limitador.",
       "perChannel": "Porta cada canal a {{peak}} dB per separat, sense limitador.",
-      "limited": "Canvia {{gain}} dB i el limitador conté fins a {{over}} dB de pics, en vermell.",
+      "limited": "Canvia {{gain}} dB i el limitador conté fins a {{over}} dB de pics.",
       "limitedTouch": "Canvia {{gain}} dB i el limitador amb prou feines frega els pics."
     },
     "row": {

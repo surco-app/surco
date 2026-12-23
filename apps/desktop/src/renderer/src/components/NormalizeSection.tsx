@@ -2,14 +2,17 @@ import { TriangleAlert } from 'lucide-react'
 import type React from 'react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { DEFAULT_DECLICK, declickFilter } from '../../../shared/declick'
 import { losesTraktorCues } from '../../../shared/outputFormats'
-import type { LoudnessResult, NormalizeConfig, OutputFormat } from '../../../shared/types'
+import type { DeclickConfig, NormalizeConfig, OutputFormat } from '../../../shared/types'
+import { useConversionLevels } from '../hooks/useConversionLevels'
 import { useDiskCacheSeed } from '../hooks/useDiskCacheSeed'
-import { useSamplePeak } from '../hooks/useSamplePeak'
 import { useTrackLoudness } from '../hooks/useTrackLoudness'
+import { useWaveform } from '../hooks/useWaveform'
 import { normalizeChanged } from '../lib/dirty'
 import { formatUpTo } from '../lib/numberFormat'
 import {
+  type ConversionLevels,
   formatDb,
   formatGain,
   predictNormalized,
@@ -29,7 +32,8 @@ interface Props {
   value: NormalizeConfig
   open: boolean
   onToggle: () => void
-  onChange: (config: NormalizeConfig) => void
+  // `tuned` holds what was set by hand, absent for a one-click option (see NormalizePicker).
+  onChange: (config: NormalizeConfig, tuned?: Partial<NormalizeConfig>) => void
   item: TrackItem
   // How many tracks the dials below will apply to. The batch passes ONE override to
   // every selected track (see normalizeForJob), so with a selection open these controls
@@ -40,6 +44,8 @@ interface Props {
   // as if it were all; the dials keep showing the anchor's value.
   mixed?: boolean
   format: OutputFormat
+  // The click repair and noise reduction the track will be converted with.
+  declick?: DeclickConfig
   showHints?: boolean
 }
 
@@ -47,12 +53,10 @@ interface Props {
 // out unseen in its cell, so picking another option never changes its height.
 function Outcome({
   value,
-  loudness,
-  samplePeakDb,
+  levels,
 }: {
   value: NormalizeConfig
-  loudness: LoudnessResult | null | undefined
-  samplePeakDb: number | null
+  levels: ConversionLevels | null
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   const widest = {
@@ -62,8 +66,8 @@ function Outcome({
   }
   const forecast = ((): { plan: 'none' | 'gain' | 'limited'; text: string } | null => {
     if (value.mode === 'none') return { plan: 'none', text: tr('normalize.outcome.none') }
-    const predicted = loudness ? predictNormalized(value, { ...loudness, samplePeakDb }) : null
-    if (!loudness || !predicted) return null
+    const predicted = predictNormalized(value, levels)
+    if (!levels || !predicted) return null
     // Each channel gets the gain its own peak needs, so no single figure moves the track.
     if (value.mode === 'peak' && value.peakPerChannel)
       return {
@@ -72,10 +76,10 @@ function Outcome({
       }
     // gainDb is null once the limiter engages, though the conversion still applies the full
     // gain before holding the peaks.
-    const gainDb = predicted.gainDb ?? predicted.lufs - loudness.integratedLufs
+    const gainDb = predicted.gainDb ?? predicted.lufs - levels.integratedLufs
     const gain = formatGain(gainDb, i18n.language)
     if (!predicted.limited) return { plan: 'gain', text: tr('normalize.outcome.gain', { gain }) }
-    const over = roundDb(loudness.truePeakDb + gainDb - predicted.truePeakDb)
+    const over = roundDb(levels.truePeakDb + gainDb - predicted.truePeakDb)
     return {
       plan: 'limited',
       text:
@@ -118,6 +122,7 @@ export function NormalizeSection({
   selectedCount,
   mixed = false,
   format,
+  declick = DEFAULT_DECLICK,
   showHints = true,
 }: Props): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
@@ -162,7 +167,18 @@ export function NormalizeSection({
     item.inputPath,
     !isMulti && (open || value.mode !== 'none'),
   )
-  const samplePeakDb = useSamplePeak(item.inputPath, loudness, !isMulti && open)
+  const single = !isMulti && open
+  const levels = useConversionLevels(item.inputPath, loudness, single, item.trim, item.duration)
+  // Read here as well as in the strips: a pick swaps the pair for the preview, and with nobody
+  // reading the source in between its wave would be cancelled, which stops every other read of
+  // the file and leaves its loudness empty for the session.
+  useWaveform(item.inputPath, single)
+  // Both change the peaks before the gain is sized, by an amount nothing here has measured, so
+  // there is no room to promise.
+  const peaksWillMove =
+    declickFilter(declick) !== null ||
+    ((value.removeDcOffset === true || value.peakRemoveDc === true) &&
+      roundDb((loudness?.dcOffset ?? 0) * 100) !== 0)
   // Shared by the preview and the pair so swapping one for the other keeps the wave's height.
   const waveSplit = useState(false)
   // Its row stays when it does not apply, so an option never changes the section's height.
@@ -230,7 +246,7 @@ export function NormalizeSection({
           // or the measurement: getting shorter would clamp the scroll and move the wave.
           <div className="mt-4">
             <NormalizeFinding
-              samplePeakDb={samplePeakDb}
+              samplePeakDb={peaksWillMove ? null : (levels?.samplePeakDb ?? null)}
               value={value}
               onApply={() =>
                 onChange({
@@ -256,10 +272,12 @@ export function NormalizeSection({
                 clipDb={clipDb}
                 normalize={value}
                 trimShade={trimShade}
+                trim={item.trim}
+                durationSec={item.duration}
                 splitState={waveSplit}
               />
             )}
-            {showHints && <Outcome value={value} loudness={loudness} samplePeakDb={samplePeakDb} />}
+            {showHints && <Outcome value={value} levels={levels} />}
             <div className="mt-3">
               <NormalizePicker value={value} onChange={onChange} />
             </div>

@@ -479,14 +479,13 @@ techo, lo vuelve a generar con el techo más bajo (si hay limitador) o con menos
 ganancia (si solo había ganancia constante), hasta tres veces, verificando cada
 pasada (`holdUnderCeiling`, `ffmpeg.ts:1622-1671`, llamado en `:1942-1962`).
 Precio honesto: **la pista puede quedar unas décimas por debajo del objetivo**, y
-la tarjeta del plan lo dice (`NormalizePlan.tsx:84-105`, claves
-`normalize.plan.mp3Ceiling` y `limiterCeiling`). Si tras tres pasadas sigue por
+la ayuda de la sección lo dice (clave `normalize.editorHint`). Si tras tres pasadas sigue por
 encima, se registra en el log; no se promete un techo absoluto sin excepción.
 
 **Lo que se puede prometer del limitador tiene un límite.** Por debajo de 3 dB de
 overshoot solo rebaja las puntas de los transitorios más afilados y no se oye; por
-encima, la pérdida de pegada es real y la app lo dice en vez de prometer una
-transparencia que no puede sostener (`NormalizePlan.tsx:42-46`). No escribir «solo
+encima, la pérdida de pegada es real. La frase de la sección dice cuántos dB contiene
+en vez de prometer una transparencia que no puede sostener. No escribir «solo
 limita los picos, transparente» a secas.
 
 **Modo pico avanzado** (estilo Audacity): ganancia independiente por canal, que
@@ -503,26 +502,43 @@ la `aeval` de seis decimales puede expresar, 0,0000005 (`normalize.ts:265`), no 
 Si la medición falla, la conversión sigue sin normalizar y avisa, en vez de
 fallar (`ffmpeg.ts:1195`).
 
-### El plan por pista, antes de convertir
+### El volumen por pista, antes de convertir
 
-Una tarjeta dice qué le va a pasar a **esta** pista antes de tocarla, con tres
-formas según el caso: solo ganancia, ganancia con limitador, o modo pico
-(`NormalizePlan.tsx:31`). Cuando el limitador va a actuar, dice **por cuánto** se
-pasarían los picos del techo: «Sus picos pasarían del techo en X dB, así que el
-limitador los frenará en Y dBTP» (`NormalizePlan.tsx:38`).
+La sección del editor (`NormalizeSection.tsx`) enseña qué le va a pasar a **esta** pista
+antes de tocarla. Va siempre en el mismo orden y con el mismo alto, sea cual sea la
+opción: hallazgo, onda con sus cifras, una frase y las opciones. La onda no se mueve al
+cambiar de opción, que es lo que el DJ mira para decidir.
 
-**La segunda línea no promete transparencia que no puede cumplir.** Por debajo de
-3 dB de exceso el limitador solo lima las puntas de los transitorios más afilados
-y la tarjeta dice que un toque así no se oye; por encima, avisa de que hay algo
-menos de pegada en los golpes más fuertes, que es el trato real de un objetivo
-alto (`NormalizePlan.tsx:45-46`, claves `limitedSubLight` y `limitedSub`).
+**El hallazgo ofrece el margen que tiene la pista** (`NormalizeFinding.tsx`, claves
+`normalize.finding.*`). Con 1 dB o más dice «Hay margen para subir X dB sin limitador» y
+la acción «Subir X dB» pone Pico a −1 con una sola ganancia para los dos canales. Con
+menos, dice que no queda margen y no ofrece nada. Nunca usa el limitador ni baja una
+pista. Con reparación de clics o reducción de ruido activas, o al quitar un offset de DC
+real, el hueco queda vacío: los picos cambian antes de calcular la ganancia y aquí no se
+han medido.
 
-La predicción es un espejo deliberado del cálculo real del proceso principal —
-mismos clamps, misma prueba de alcanzabilidad (`lib/quality.ts:210-243`). No
-prevé la corrección del techo del párrafo anterior, que depende del fichero
-codificado; por eso la tarjeta avisa de que puede quedar por debajo. Con el
-limitador activo, la previsión deja de estimar rango, dinámica y balance: el
-limitador retiene los pasajes fuertes y ninguna cifra única describe el cambio.
+**El margen sale del pico de muestra**, el que usa la conversión, y no del true peak
+(`conversionLevels`, `lib/quality.ts`; `hooks/useConversionLevels.ts`). En estéreo es el
+máximo de los dos canales del escaneo y en mono el de la onda. Con un recorte cuenta solo
+lo que se conserva. Si no hay lectura exacta (surround, escaneo fallido o un canal en
+0 dBFS) usa el true peak, que anuncia de menos y nunca de más. El dBTP previsto puede
+quedar por encima de −1, porque es el true peak más esa ganancia.
+
+**La frase dice lo que hará la opción** (`Outcome`, claves `normalize.outcome.*`): se
+queda como está, ganancia constante, cada canal por separado o limitador. Cuando el
+limitador actúa dice **cuántos dB de picos** contiene, y si redondea a cero, que apenas
+los roza. La onda marca en rojo esas puntas, con su leyenda debajo.
+
+La predicción es un espejo deliberado del cálculo real del proceso principal, con los
+mismos clamps y la misma prueba de alcanzabilidad (`predictNormalized`, `lib/quality.ts`).
+No prevé la corrección del techo del párrafo anterior, que depende del fichero codificado;
+por eso la ayuda de la sección avisa de que puede quedar por debajo. Con el limitador
+activo, la previsión deja de estimar rango, dinámica y balance: el limitador retiene los
+pasajes fuertes y ninguna cifra única describe el cambio.
+
+**Una opción de un clic es solo para esa pista.** Pico −1, Streaming, Club y la sugerencia
+no tocan los valores guardados en Ajustes. Lo que se ajusta a mano (una cifra o una
+casilla) sí se guarda, y solo ese valor (`onNormalizeChange`, `hooks/useEditorPicks.ts`).
 
 **El lote convierte cada pista con su propio dial.** La normalización y el
 declick que el editor deja puestos fila a fila llegan a la conversión de esa
@@ -533,9 +549,9 @@ reparación de clics) se guarda con la sesión y sobrevive a cerrar y reabrir la
 app (`main/session.ts`, `lib/sessionEdits.ts`).
 
 **Explicaciones en línea** (`showEditorHints`, activado por defecto):
-`shared/types.ts:231`, `main/settings.ts:78`. Se apagan desde Ajustes → Editor
-(`EditorTab.tsx:83-86`) o desde la X de la propia tarjeta, que persiste el mismo
-ajuste (`NormalizePlan.tsx:59-70`). Desde v1.42.0 apagarlo esconde también las explicaciones de
+`shared/types.ts:389`, `main/settings.ts:187`. Se apagan desde Ajustes → Editor
+(`EditorTab.tsx:305`). En la sección de volumen esconde solo la frase; las cifras y la
+sugerencia se quedan. Desde v1.42.0 apagarlo esconde también las explicaciones de
 Ajustes; se quedan las líneas que dicen qué le falta a un control.
 
 ---

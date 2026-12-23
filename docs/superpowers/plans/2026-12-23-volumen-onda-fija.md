@@ -131,7 +131,7 @@ Copy (es / en), the other six translated in the same register:
 - `normalize.finding.apply`: "Subir {{gain}} dB" / "Raise {{gain}} dB"; `normalize.finding.applied`: "Aplicado" / "Applied"
 - `normalize.outcome.none`: "Se queda como está." / "It stays as it is."
 - `normalize.outcome.gain`: "Cambia toda la pista {{gain}} dB por igual, sin limitador." / "Moves the whole track {{gain}} dB evenly, without the limiter."
-- `normalize.outcome.limited`: "Cambia {{gain}} dB y el limitador contiene hasta {{over}} dB de picos, en rojo." / "Moves it {{gain}} dB and the limiter holds back up to {{over}} dB of peaks, in red."
+- `normalize.outcome.limited`: "Cambia {{gain}} dB y el limitador contiene hasta {{over}} dB de picos." / "Moves it {{gain}} dB and the limiter holds back up to {{over}} dB of peaks."
 - `normalize.outcome.limitedTouch`, when `over` rounds to zero: "Cambia {{gain}} dB y el limitador apenas roza los picos." / "Moves it {{gain}} dB and the limiter barely grazes the peaks."
 - `normalize.editorHint` gains: "El limitador y el MP3 pueden mover un poco los picos. Surco mide el archivo y, si pasan del techo, lo repite con los picos más abajo, así que puede quedar algo por debajo del objetivo." / "The limiter and MP3 encoding can move the peaks a little. Surco measures the file and, if they pass the ceiling, renders it again with the peaks held lower, so it can land slightly under the target."
 

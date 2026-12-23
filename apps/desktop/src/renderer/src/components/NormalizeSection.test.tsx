@@ -4,7 +4,12 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { NormalizeConfig, OutputFormat, TrackMetadata } from '../../../shared/types'
+import type {
+  DeclickConfig,
+  NormalizeConfig,
+  OutputFormat,
+  TrackMetadata,
+} from '../../../shared/types'
 import i18n from '../i18n'
 import { createQueryClient } from '../lib/queryClient'
 import type { TrackItem } from '../types'
@@ -35,6 +40,8 @@ function renderSection(
   format: OutputFormat = 'aiff',
   open = true,
   scan: Promise<unknown> = Promise.resolve(null),
+  declick?: DeclickConfig,
+  api: Record<string, unknown> = {},
 ): ReturnType<typeof vi.fn> {
   const onChange = vi.fn()
   ;(window as unknown as { api: unknown }).api = {
@@ -43,6 +50,7 @@ function renderSection(
     loudness: vi.fn().mockResolvedValue(loudness),
     cancelAnalysis: vi.fn(),
     peekAnalysis: vi.fn().mockResolvedValue(null),
+    ...api,
   }
   const client = createQueryClient()
   render(
@@ -56,6 +64,7 @@ function renderSection(
         selectedCount={selectedCount}
         format={format}
         showHints={showHints}
+        declick={declick}
       />
     </QueryClientProvider>,
   )
@@ -66,6 +75,7 @@ function renderSection(
 function mountLive(
   first: TrackItem,
   loudness: unknown = null,
+  api: Record<string, unknown> = {},
 ): { update: (item: TrackItem) => void } {
   ;(window as unknown as { api: unknown }).api = {
     waveform: vi.fn().mockResolvedValue({ peaks: [0.5, 1], rms: [0.2, 0.4], durationSec: 10 }),
@@ -73,6 +83,7 @@ function mountLive(
     loudness: vi.fn().mockResolvedValue(loudness),
     cancelAnalysis: vi.fn(),
     peekAnalysis: vi.fn().mockResolvedValue(null),
+    ...api,
   }
   const client = createQueryClient()
   function Live({ item }: { item: TrackItem }): React.JSX.Element {
@@ -271,6 +282,19 @@ describe('NormalizeSection on a converted track', () => {
     update(done({ status: 'error' }))
     expect(screen.getByTestId('waveform-solo')).toBeInTheDocument()
     expect(screen.queryByTestId('waveform-compare')).not.toBeInTheDocument()
+  })
+
+  // The pair's strip was the last one reading the source, and cancelling one read of a file
+  // stops them all: the loudness came back empty and stayed so until the app was reopened.
+  it('does not cancel the reads of the source when the preview replaces the pair', async () => {
+    const never = (): Promise<never> => new Promise(() => {})
+    mountLive(done(), null, { waveform: vi.fn(never), loudness: vi.fn(never) })
+    await waitFor(() =>
+      expect(window.api.waveform).toHaveBeenCalledWith('/music/a.wav', expect.anything()),
+    )
+    fireEvent.click(screen.getByTestId('normalize-option-club'))
+    expect(await screen.findByTestId('waveform-solo')).toBeInTheDocument()
+    expect(window.api.cancelAnalysis).not.toHaveBeenCalledWith('/music/a.wav')
   })
 
   // Leaving for another track and coming back mounts the section anew, with the file of the
@@ -612,6 +636,90 @@ describe('NormalizeSection finding', () => {
     expect(screen.queryByTestId('waveform-gain-delta')).not.toBeInTheDocument()
   })
 
+  const lane = (...peaks: number[]) => ({ peaks, clipped: peaks.map(() => false) })
+  const db = (level: number): number => 10 ** (level / 20)
+
+  // A needle drop in a head that is being cut: the conversion never measures it, so counting
+  // it would announce less room than the track has.
+  it('sizes the room on what a trim keeps', async () => {
+    const wave = lane(db(-2), db(-8), db(-8), db(-9))
+    renderSection(
+      track({ trim: { startSec: 3 }, duration: 12 }),
+      1,
+      { ...measuredLoud, truePeakDb: -1.5 },
+      { ...cfg, mode: 'peak', peakDb: -2 },
+      undefined,
+      'aiff',
+      true,
+      Promise.resolve({ clipped: [], channels: [wave, wave] }),
+      undefined,
+      { waveform: vi.fn().mockResolvedValue({ ...wave, rms: wave.peaks, durationSec: 12 }) },
+    )
+    expect(
+      await screen.findByRole('button', { name: 'Raise 7.0 dB' }, { timeout: 3000 }),
+    ).toBeInTheDocument()
+    const figures = screen.getByTestId('waveform-figures')
+    expect(figures).toHaveTextContent('Gain +6.0 dB')
+    // -8.0 with the 0.5 dB the true peak had over the samples of the whole file.
+    expect(figures).toHaveTextContent('→ -1.5 dBTP')
+    // The head would clip, but it is not in the file being made.
+    expect(screen.queryByTestId('waveform-clipped')).not.toBeInTheDocument()
+  })
+
+  // One channel is drawn as it is, so the wave itself holds its loudest sample.
+  it('reads the loudest sample of a mono file off its wave', async () => {
+    renderSection(
+      track(),
+      1,
+      { ...measuredLoud, truePeakDb: -4 },
+      cfg,
+      undefined,
+      'aiff',
+      true,
+      Promise.resolve({ clipped: [] }),
+      undefined,
+      {
+        waveform: vi
+          .fn()
+          .mockResolvedValue({ peaks: [db(-5), 0.1], rms: [0.1, 0.1], durationSec: 10 }),
+        properties: vi.fn().mockResolvedValue({ channels: 1 }),
+      },
+    )
+    expect(
+      await screen.findByRole('button', { name: 'Raise 4.0 dB' }, { timeout: 3000 }),
+    ).toBeInTheDocument()
+  })
+
+  // Repairing clicks or centring the signal changes the peaks before the gain is sized, by an
+  // amount nothing here has measured. Better no offer than one the file contradicts.
+  it.each([
+    ['clicks are repaired', cfg, { mode: 'standard', noise: 'off' } as DeclickConfig, 0],
+    ['noise is reduced', cfg, { mode: 'off', noise: 'soft' } as DeclickConfig, 0],
+    ['an offset is removed', { ...cfg, removeDcOffset: true }, undefined, 0.02],
+  ])('offers nothing while %s, holding the room', async (_, value, declick, dcOffset) => {
+    renderSection(
+      track(),
+      1,
+      { ...measuredLoud, truePeakDb: -5.5, dcOffset },
+      value,
+      undefined,
+      'aiff',
+      true,
+      undefined,
+      declick,
+    )
+    await waitFor(() => expect(screen.getByTestId('waveform-figures')).toHaveTextContent('-16.3'))
+    expect(screen.getByTestId('normalize-finding')).toBeEmptyDOMElement()
+    expect(screen.getAllByTestId('normalize-finding-sizer')).toHaveLength(2)
+  })
+
+  it('still offers it when there is no offset to remove', async () => {
+    mount(-5.5, { ...cfg, removeDcOffset: true })
+    expect(
+      await screen.findByTestId('normalize-suggest', undefined, { timeout: 3000 }),
+    ).toBeInTheDocument()
+  })
+
   it('suggests nothing without a decibel of room', async () => {
     mount(-1.5)
     await waitFor(
@@ -681,7 +789,7 @@ describe('NormalizeSection outcome', () => {
     const line = await outcome({ ...cfg, mode: 'loudness', targetLufs: -13 })
     expect(line).toHaveAttribute('data-plan', 'limited')
     expect(line).toHaveTextContent(
-      'Moves it +3.3 dB and the limiter holds back up to 1.0 dB of peaks, in red.',
+      'Moves it +3.3 dB and the limiter holds back up to 1.0 dB of peaks.',
     )
   })
 
@@ -725,6 +833,18 @@ describe('NormalizeSection outcome', () => {
     await waitFor(() => expect(figures).toHaveTextContent('-16.3 → -13.0 LUFS'), { timeout: 3000 })
     expect(screen.queryByTestId('normalize-outcome')).not.toBeInTheDocument()
     expect(screen.getByTestId('normalize-suggest')).toBeInTheDocument()
+  })
+})
+
+describe('NormalizeSection reads', () => {
+  it.each([
+    ['folded', 1, false],
+    ['with several tracks selected', 3, true],
+  ])('decodes nothing while %s', async (_, selected, open) => {
+    renderSection(track(), selected, null, cfg, undefined, 'aiff', open)
+    await new Promise((r) => setTimeout(r, 0))
+    expect(window.api.waveform).not.toHaveBeenCalled()
+    expect(window.api.waveformScan).not.toHaveBeenCalled()
   })
 })
 

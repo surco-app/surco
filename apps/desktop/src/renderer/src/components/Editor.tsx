@@ -328,7 +328,9 @@ interface Props {
   rememberedPick?: RememberedPick
   // Reports the per-track normalization override so the keyboard convert shortcuts
   // and "convert all" apply it too, mirroring onFormatChange.
-  onNormalizeChange?: (normalize: NormalizeConfig) => void
+  // `tuned` holds the values just set by hand, for the lasting default; absent when the dial
+  // is only reported.
+  onNormalizeChange?: (normalize: NormalizeConfig, tuned?: Partial<NormalizeConfig>) => void
   // Reports the per-track click-repair override, mirroring onNormalizeChange.
   onDeclickChange?: (declick: DeclickConfig) => void
   // Reports the convert button's label, so the palette names the same action.
@@ -3116,9 +3118,9 @@ export const Editor = memo(function Editor({
                           }
                           open={normalizeOpen}
                           onToggle={() => setSectionOpen('normalize', !normalizeOpen)}
-                          onChange={(n) => {
+                          onChange={(n, tuned) => {
                             setNormalizeCfg(n)
-                            onNormalizeChange?.(n)
+                            onNormalizeChange?.(n, tuned)
                             // Stage it on the track so coming back to it finds the dial
                             // as it was left, the way the silence trim already does. In
                             // multi-select the section speaks for every selected track.
@@ -3128,6 +3130,7 @@ export const Editor = memo(function Editor({
                           item={item}
                           selectedCount={selectedTracks?.length ?? 1}
                           format={format}
+                          declick={declickCfg}
                           showHints={showEditorHints}
                         />
                       )

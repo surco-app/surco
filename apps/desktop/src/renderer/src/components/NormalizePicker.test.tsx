@@ -3,7 +3,7 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type React from 'react'
 import { useState } from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest'
 import type { NormalizeConfig } from '../../../shared/types'
 import '../i18n'
 import { NormalizePicker } from './NormalizePicker'
@@ -21,9 +21,9 @@ function mount(initial: NormalizeConfig): ReturnType<typeof vi.fn> {
     return (
       <NormalizePicker
         value={value}
-        onChange={(next) => {
-          onChange(next)
-          setValue(next)
+        onChange={(...change) => {
+          onChange(...change)
+          setValue(change[0])
         }}
       />
     )
@@ -124,6 +124,73 @@ describe('NormalizePicker presets', () => {
   })
 })
 
+// What is tuned by hand becomes the default for the next track; what one click picks is for
+// this track alone, so the figure it carries must not pass for a preference.
+describe('NormalizePicker hand-tuned values', () => {
+  const tuned = (onChange: ReturnType<typeof vi.fn>): unknown => onChange.mock.lastCall?.[1]
+
+  it.each(['peak', 'streaming', 'club', 'none', 'custom'])('reports none for %s', (option) => {
+    const onChange = mount({ ...streaming, targetLufs: -23 })
+    press(`normalize-option-${option}`)
+    expect(onChange).toHaveBeenCalledOnce()
+    expect(tuned(onChange)).toBeUndefined()
+  })
+
+  it('reports the figure typed and nothing else', () => {
+    const onChange = mount(streaming)
+    press('normalize-option-club')
+    enter('normalize-true-peak', '-2')
+    expect(tuned(onChange)).toEqual({ truePeakDb: -2 })
+  })
+
+  it('reports the box ticked and nothing else', () => {
+    const onChange = mount(streaming)
+    press('normalize-option-peak')
+    press('normalize-peak-per-channel')
+    expect(tuned(onChange)).toEqual({ peakPerChannel: true })
+  })
+})
+
+// Settings does the same: Custom names no figure, so the next thing to do is type one.
+describe('NormalizePicker caret', () => {
+  function expectCaret(testid: string): void {
+    const field = screen.getByTestId(testid) as HTMLInputElement
+    expect(field).toHaveFocus()
+    expect(select).toHaveBeenCalledOnce()
+    expect(select.mock.contexts[0]).toBe(field)
+  }
+  let select: MockInstance<() => void>
+  beforeEach(() => {
+    select = vi.spyOn(HTMLInputElement.prototype, 'select')
+  })
+  afterEach(() => {
+    select.mockRestore()
+  })
+
+  it.each([
+    ['loudness', streaming, 'normalize-target-lufs'],
+    ['peak', { ...config, mode: 'peak' as const }, 'normalize-peak'],
+  ])('selects the first number of the %s mode when Custom is picked', (_, value, testid) => {
+    mount(value)
+    press('normalize-option-custom')
+    expectCaret(testid)
+  })
+
+  // The field is still disabled when the click lands.
+  it('does it from Off too, once the click has enabled the field', () => {
+    mount(config)
+    press('normalize-option-custom')
+    expectCaret('normalize-target-lufs')
+  })
+
+  it('leaves the focus alone for the other options', () => {
+    mount(config)
+    press('normalize-option-streaming')
+    press('normalize-option-peak')
+    expect(select).not.toHaveBeenCalled()
+  })
+})
+
 describe('NormalizePicker Custom', () => {
   // Over a preset's own numbers the press would look dead if the preset stayed lit.
   it('keeps the numbers and lights Custom', () => {
@@ -189,7 +256,10 @@ describe('NormalizePicker Custom', () => {
     typeDraft(input, '-11')
     expect(onChange).not.toHaveBeenCalled()
     fireEvent.blur(input)
-    expect(onChange).toHaveBeenLastCalledWith({ ...streaming, targetLufs: -11 })
+    expect(onChange).toHaveBeenLastCalledWith(
+      { ...streaming, targetLufs: -11 },
+      { targetLufs: -11 },
+    )
     press('normalize-option-club')
     expect(onChange).toHaveBeenLastCalledWith({ ...streaming, targetLufs: -9 })
     expectLit('club')
@@ -208,7 +278,7 @@ describe('NormalizePicker Custom', () => {
   it('lights Custom when a mode is pressed in the detail row', () => {
     const onChange = mount(streaming)
     press('normalize-mode-peak')
-    expect(onChange).toHaveBeenCalledWith({ ...streaming, mode: 'peak' })
+    expect(onChange).toHaveBeenCalledWith({ ...streaming, mode: 'peak' }, { mode: 'peak' })
     expectLit('custom')
   })
 
@@ -216,12 +286,16 @@ describe('NormalizePicker Custom', () => {
   it('keeps the lit option when a checkbox is toggled', () => {
     const onChange = mount(streaming)
     press('normalize-remove-dc')
-    expect(onChange).toHaveBeenCalledWith({ ...streaming, removeDcOffset: true })
+    expect(onChange).toHaveBeenCalledWith(
+      { ...streaming, removeDcOffset: true },
+      { removeDcOffset: true },
+    )
     expectLit('streaming')
     press('normalize-option-peak')
     press('normalize-peak-per-channel')
     expect(onChange).toHaveBeenLastCalledWith(
       expect.objectContaining({ peakPerChannel: true, removeDcOffset: true }),
+      { peakPerChannel: true },
     )
     expectLit('peak')
   })

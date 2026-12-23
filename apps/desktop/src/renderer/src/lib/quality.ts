@@ -1,5 +1,5 @@
 import { PROBED_CEILING_HZ } from '../../../shared/spectrum'
-import type { Mp3Quality, NormalizeConfig, WaveformScan } from '../../../shared/types'
+import type { Mp3Quality, NormalizeConfig, TrimRange } from '../../../shared/types'
 import { formatFixed, formatUpTo } from './numberFormat'
 
 // Three-step lossless verdict (green/amber/red), banded on the absolute cutoff
@@ -229,21 +229,68 @@ export function formatPercent(fraction: number, language: string): string {
 export const SUGGESTED_PEAK_DB = -1
 export const MIN_HEADROOM_DB = 1
 
-// The level of the file's loudest sample, which is what the conversion sizes a peak gain from
-// (the true peak also counts what the signal reaches between samples). Null while the scan is
-// on its way. The two lanes are read rather than the drawn envelope, which averages them. With
-// no exact reading the true peak stands in: it is never lower, so the gain it announces falls
-// short instead of overpromising. A lane pinned at 1 is no exact reading, since the scan cuts
-// there whatever a hot lossy decode goes over.
-export function samplePeakDb(
-  scan: WaveformScan | null | undefined,
-  truePeakDb: number,
-): number | null {
-  if (scan === undefined) return null
-  if (scan?.channels?.length !== 2) return truePeakDb
-  let loudest = 0
-  for (const lane of scan.channels) for (const p of lane.peaks) if (p > loudest) loudest = p
-  return loudest > 0 && loudest < 1 ? 20 * Math.log10(loudest) : truePeakDb
+// What the gain is worked out from. samplePeakDb is null while it is not known yet; only peak
+// mode reads it.
+export interface ConversionLevels {
+  integratedLufs: number
+  truePeakDb: number
+  samplePeakDb: number | null
+}
+
+// A stretch of the track, as 0..1 fractions of it.
+export interface TrackPart {
+  from: number
+  to: number
+}
+
+// The part a staged trim keeps; undefined when it keeps everything.
+export function keptPart(
+  trim: TrimRange | undefined,
+  durationSec: number | undefined,
+): TrackPart | undefined {
+  if (!durationSec || (trim?.startSec === undefined && trim?.endSec === undefined)) return undefined
+  return {
+    from: (trim.startSec ?? 0) / durationSec,
+    to: (trim.endSec ?? durationSec) / durationSec,
+  }
+}
+
+// The bucket a cut falls in counts: it may hold a peak that stays.
+export function bucketsIn<T>(values: T[], part: TrackPart | undefined): T[] {
+  if (!part) return values
+  return values.slice(
+    Math.max(0, Math.floor(part.from * values.length)),
+    Math.ceil(part.to * values.length),
+  )
+}
+
+// The levels of the audio the conversion keeps. It sizes a peak gain from the loudest sample
+// (the true peak also counts what the signal reaches between samples), read off the lanes of
+// each channel, never off an envelope that averages them. `lanes` is undefined while they are
+// on their way and null when the file has no exact reading. The true peak stands in then: it
+// is never lower, so the gain it announces falls short instead of overpromising. A lane pinned
+// at 1 is no exact reading either, since the scan cuts there whatever a hot lossy decode goes
+// over.
+export function conversionLevels(
+  whole: { integratedLufs: number; truePeakDb: number },
+  lanes: number[][] | null | undefined,
+  kept?: TrackPart,
+): ConversionLevels | null {
+  const { integratedLufs, truePeakDb } = whole
+  // A cut can change the true peak as well, so nothing is known of a trimmed track.
+  if (lanes === undefined) return kept ? null : { integratedLufs, truePeakDb, samplePeakDb: null }
+  const loudest = (part?: TrackPart): number => {
+    let max = 0
+    for (const lane of lanes ?? []) for (const p of bucketsIn(lane, part)) if (p > max) max = p
+    return max
+  }
+  const peak = loudest(kept)
+  if (peak <= 0 || peak >= 1) return { integratedLufs, truePeakDb, samplePeakDb: truePeakDb }
+  const samplePeakDb = 20 * Math.log10(peak)
+  // The kept part has no true peak of its own, so it is taken to stand as far over the
+  // samples as in the whole file.
+  const cutDb = samplePeakDb - 20 * Math.log10(loudest())
+  return { integratedLufs, truePeakDb: truePeakDb + cutDb, samplePeakDb }
 }
 
 export function headroomDb(samplePeak: number | null): number | null {
@@ -286,14 +333,13 @@ export interface NormalizePrediction {
 
 export function predictNormalized(
   cfg: NormalizeConfig,
-  // samplePeakDb is only read in peak mode; null there means it is not known yet.
   measured: {
     integratedLufs: number | null
     truePeakDb: number | null
     samplePeakDb: number | null
-  },
+  } | null,
 ): NormalizePrediction | null {
-  if (cfg.mode === 'none') return null
+  if (cfg.mode === 'none' || !measured) return null
   const { integratedLufs: lufs, truePeakDb: peak } = measured
   // A missing or infinite reading (a silent decode reads -Infinity) would turn every
   // figure below into NaN on screen — no estimate is better than a fabricated one.

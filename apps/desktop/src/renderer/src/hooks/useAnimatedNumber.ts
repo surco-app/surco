@@ -6,7 +6,7 @@ import { prefersReducedMotion } from '../lib/motion'
 export function useAnimatedNumber(target: number, ms: number): number {
   const [shown, setShown] = useState(target)
   const shownRef = useRef(target)
-  // Before paint, so under reduced motion the old value never gets a frame of its own.
+  // Before paint, so when it jumps the old value never gets a frame of its own.
   useLayoutEffect(() => {
     const from = shownRef.current
     if (from === target) return
@@ -14,7 +14,7 @@ export function useAnimatedNumber(target: number, ms: number): number {
       shownRef.current = value
       setShown(value)
     }
-    if (prefersReducedMotion()) {
+    if (ms === 0 || prefersReducedMotion()) {
       show(target)
       return
     }

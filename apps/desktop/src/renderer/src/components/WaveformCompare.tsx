@@ -5,11 +5,12 @@ import { useTranslation } from 'react-i18next'
 import type {
   LoudnessResult,
   NormalizeConfig,
+  TrimRange,
   WaveformResult,
   WaveformScan,
 } from '../../../shared/types'
 import { useAnimatedNumber } from '../hooks/useAnimatedNumber'
-import { useSamplePeak } from '../hooks/useSamplePeak'
+import { useConversionLevels } from '../hooks/useConversionLevels'
 import { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import { useThemeRgb } from '../hooks/useThemeRgb'
 import { useTrackLoudness } from '../hooks/useTrackLoudness'
@@ -17,7 +18,7 @@ import { useWaveform, useWaveformScan } from '../hooks/useWaveform'
 import { useWaveformWindow, windowFor } from '../hooks/useWaveformWindow'
 import { formatTime, timeTicks } from '../lib/duration'
 import { formatUpTo } from '../lib/numberFormat'
-import { formatDb, formatGain, predictNormalized } from '../lib/quality'
+import { bucketsIn, formatDb, formatGain, keptPart, predictNormalized } from '../lib/quality'
 import { clippedCount, drawOutline, drawWaveform, previewPeaks } from '../lib/waveform'
 import { Tooltip } from './Tooltip'
 import { WaveformSkeleton } from './WaveformSkeleton'
@@ -347,7 +348,10 @@ export function Strip({
   const hiResRef = useRef<HTMLCanvasElement>(null)
   const handoff = useSkeletonHandoff(loading, !loading && !!wave)
   const outlineColor = `rgba(${useThemeRgb('--color-fg')}, 0.75)`
-  const shownGainDb = useAnimatedNumber(gainDb, GAIN_MS)
+  const deepZoom = zoom > HIRES_MIN_ZOOM
+  // At once in the deep zoom: over a few peaks filling the panel the change is a blur, and the
+  // detail canvas could only take over once it had ended.
+  const shownGainDb = useAnimatedNumber(gainDb, deepZoom ? 0 : GAIN_MS)
   const clipColor = `rgba(${useThemeRgb('--color-danger')}, 0.95)`
   // The deep zoom's real detail: past ×8, re-decode the visible window of this
   // file at full fidelity and draw it on the viewport canvas below. Skipped for
@@ -355,11 +359,10 @@ export function Strip({
   // stretched overview, and their work happens at shallow zoom anyway. Declared
   // up here because the base-draw effect below reads it: past the raster cap the
   // base cannot draw the wave right, so it draws nothing at all.
-  const hiResNext =
-    !!inputPath && !!wave && zoom > HIRES_MIN_ZOOM && !split && limitDb === undefined
-  // The detail is always the untouched file, so it waits for a gain on its way back to 0.
-  // Its window is decoded meanwhile, to have it ready for the handover.
-  const hiResActive = hiResNext && shownGainDb === 0
+  const hiResWindow = !!inputPath && !!wave && deepZoom && !split
+  // The preview draws the overview, but has the window decoded so that taking the option off
+  // finds the detail ready.
+  const hiResActive = hiResWindow && limitDb === undefined
   const scrollRef = useRef<HTMLDivElement>(null)
   // The cursor's position over the strip, as a 0..1 ratio (for the bucket/time math)
   // plus the raw x (for the readout's placement). Null while the pointer is away.
@@ -529,7 +532,9 @@ export function Strip({
       if (frame !== 0) cancelAnimationFrame(frame)
     }
   }, [zoom])
-  const win = hiResNext ? windowFor(wave.durationSec, view.from, zoom) : { startSec: 0, durSec: 0 }
+  const win = hiResWindow
+    ? windowFor(wave.durationSec, view.from, zoom)
+    : { startSec: 0, durSec: 0 }
   // Fetch only once the window RESTS: a fast scrub churns through quantized
   // windows faster than ffmpeg decodes them, and enqueueing every intermediate
   // one left the queue playing catch-up for seconds after release. While the
@@ -554,7 +559,7 @@ export function Strip({
     inputPath,
     settledWin.startSec,
     settledWin.durSec,
-    hiResNext && settledWin.durSec > 0,
+    hiResWindow && settledWin.durSec > 0,
   )
   // biome-ignore lint/correctness/useExhaustiveDependencies: tall only feeds the canvas height attribute in JSX, but changing that attribute wipes the bitmap — the effect must re-run to redraw at the new height.
   useEffect(() => {
@@ -877,6 +882,8 @@ export function WaveformSolo({
   clipDb,
   normalize,
   trimShade,
+  trim,
+  durationSec,
   splitState,
 }: {
   inputPath: string
@@ -888,6 +895,9 @@ export function WaveformSolo({
   // The staged trim's dropped head/tail, dimmed over the wave (same as the other
   // sections) so the loudness view shows which audio the export leaves out.
   trimShade?: { startFrac?: number; endFrac?: number }
+  // The same cut in seconds, for the figures and marks: what it drops is not converted.
+  trim?: TrimRange
+  durationSec?: number
   // Held by a parent that swaps this for the before/after pair, so the swap keeps the height.
   splitState?: SplitState
 }): React.JSX.Element {
@@ -898,11 +908,9 @@ export function WaveformSolo({
   // linearly, the peak lands well below the ceiling (Broadcast −23 on a hot master peaks at
   // −12.4 dBTP, not at −1.0).
   const before = measuredLevel(source.loudness)
-  const samplePeakDb = useSamplePeak(inputPath, source.loudness, enabled)
+  const levels = useConversionLevels(inputPath, source.loudness, enabled, trim, durationSec)
   const after =
-    normalize.mode === 'none' || !source.loudness
-      ? before
-      : predictNormalized(normalize, { ...source.loudness, samplePeakDb })
+    normalize.mode === 'none' || !source.loudness ? before : predictNormalized(normalize, levels)
   // The clip marks' switch (the ClippedFlag legend). Per-mount state: a track flip
   // remounts the editor, and marks defaulting back on is the safe reading.
   const [marks, setMarks] = useState(true)
@@ -914,20 +922,18 @@ export function WaveformSolo({
   const ownSplit = useState(false)
   const [split, setSplit] = splitState ?? ownSplit
   const preview = useMemo(
-    () =>
-      source.wave && source.loudness
-        ? previewPeaks(source.wave.peaks, normalize, { ...source.loudness, samplePeakDb })
-        : null,
-    [source.wave, normalize, source.loudness, samplePeakDb],
+    () => (source.wave ? previewPeaks(source.wave.peaks, normalize, levels) : null),
+    [source.wave, normalize, levels],
   )
   // Memoized because it walks all 8192 buckets, and this renders on every keystroke in the
   // normalize controls.
   const clipped = useMemo(() => {
     if (!source.wave) return 0
-    if (preview) return clippedCount(preview.peaks, preview.limitDb)
+    if (preview)
+      return clippedCount(bucketsIn(preview.peaks, keptPart(trim, durationSec)), preview.limitDb)
     if (clipDb !== undefined) return clippedCount(source.wave.peaks, clipDb)
     return source.wave.clipped?.filter(Boolean).length ?? 0
-  }, [source.wave, preview, clipDb])
+  }, [source.wave, preview, clipDb, trim, durationSec])
   const controls = (
     <>
       {/* It appears while the dialed values push peaks over the red line (the loudness

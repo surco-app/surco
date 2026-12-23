@@ -28,7 +28,7 @@ El DJ decide mirando la onda. Hoy está debajo de los controles, y cada modo sac
 De arriba abajo:
 
 1. **Hallazgo y sugerencia.** «Hay margen para subir 4,5 dB sin limitador» y la acción «Subir 4,5 dB», que pone Pico a −1. Se ofrece con 1 dB de margen o más. Con menos, «No queda margen para subirla sin limitador», sin acción. Una vez aplicada dice «Aplicado» con el mismo ancho. Sin medición, el hueco queda reservado.
-2. **Onda**, con el alto de hoy. El resultado en azul, el original como línea clara y en rojo solo la punta que frena el limitador. Al cambiar de opción la ganancia se anima en 240 ms, sin animación si el sistema pide menos movimiento.
+2. **Onda**, con el alto de hoy. El resultado en azul, el original como línea clara y en rojo solo la punta que frena el limitador. Al cambiar de opción la ganancia se anima en 240 ms, sin animación si el sistema pide menos movimiento o con el zoom por encima de ×8.
 3. **Cifras** en una línea fija: volumen, pico y ganancia, antes y después.
 4. **Una frase** con lo que hará. Sustituye a la tarjeta del plan y a las explicaciones de modo, preset y techo. Se oculta con el ajuste de explicaciones; las cifras no.
 5. **Fila de opciones:** No, Pico −1, Streaming −14, Club −9, Personalizado.

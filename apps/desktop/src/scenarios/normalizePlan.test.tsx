@@ -25,6 +25,15 @@ const HISS =
   'anoisesrc=color=white:amplitude=0.2:sample_rate=44100:seed=2:duration=8[r];' +
   '[l][r]amerge=inputs=2'
 
+// A needle dropped half a second in, a second of nothing, then the music, which peaks far
+// lower. With the drop cut off the record has room it did not have before.
+const NEEDLE_DROP =
+  'aevalsrc=0:s=44100:d=0.5[a];' +
+  'aevalsrc=0.9*sin(2*PI*1000*t):s=44100:d=0.02[b];' +
+  'aevalsrc=0:s=44100:d=1[c];' +
+  'aevalsrc=0.2*sin(2*PI*440*t):s=44100:d=8[d];' +
+  '[a][b][c][d]concat=n=4:v=0:a=1'
+
 interface Plan {
   kind: string | null
   gain: number
@@ -87,6 +96,7 @@ describe('Read what normalizing will do to a track, then find it done in the fil
     makeTrack(join(folder, 'Banger.flac'), { title: 'Banger', artist: 'B', signal: 'kick' })
     makeTrack(join(folder, 'Quiet.flac'), { title: 'Quiet', artist: 'C' })
     makeTrack(join(folder, 'Hiss.flac'), { title: 'Hiss', artist: 'D', lavfi: HISS })
+    makeTrack(join(folder, 'Record.flac'), { title: 'Record', artist: 'E', lavfi: NEEDLE_DROP })
     surco = await openApp({ settings: { normalize: STREAMING }, destination: 'beside' })
     await surco.drop(folder)
   }, 90_000)
@@ -133,8 +143,8 @@ describe('Read what normalizing will do to a track, then find it done in the fil
       )
       const before = loudness(join(folder, `${title}.flac`))
       // Sized from the true peak instead, the offer would fall short by this much.
-    const betweenSamples = before.truePeak - (CEILING - offered)
-    if (title === 'Hiss') expect(betweenSamples).toBeGreaterThan(0.5)
+      const betweenSamples = before.truePeak - (CEILING - offered)
+      if (title === 'Hiss') expect(betweenSamples).toBeGreaterThan(0.5)
       fireEvent.click(screen.getByTestId('normalize-suggest'))
       await waitFor(() => expect(readPlan().gain).toBe(offered))
       const plan = readPlan()
@@ -148,4 +158,24 @@ describe('Read what normalizing will do to a track, then find it done in the fil
     },
     120_000,
   )
+
+  it('announces the room of a record once its needle drop is trimmed off', async () => {
+    await openTrack(surco, 'Record')
+    const suggest = () => screen.findByTestId('normalize-suggest', undefined, { timeout: 30_000 })
+    const whole = figure((await suggest()).textContent ?? '', /(\d+\.\d) dB/)
+    expect(whole).toBeLessThan(5)
+    await openSection('editor-trim')
+    const cut = await screen.findByTestId('trim-cut-time-start')
+    fireEvent.change(cut, { target: { value: '1.2' } })
+    fireEvent.keyDown(cut, { key: 'Enter' })
+    fireEvent.blur(cut)
+    fireEvent.click(await screen.findByTestId('normalize-suggest', undefined, { timeout: 30_000 }))
+    await waitFor(() => expect(readPlan().gain).toBeGreaterThan(10))
+    const plan = readPlan()
+    const out = join(folder, 'Record.aiff')
+    await convert(surco, out)
+    const after = loudness(out)
+    expect(Math.abs(after.integrated - plan.lufs)).toBeLessThanOrEqual(0.2)
+    expect(Math.abs(after.truePeak - plan.peak)).toBeLessThanOrEqual(0.2)
+  }, 120_000)
 })

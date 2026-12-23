@@ -1900,7 +1900,7 @@
       "none": "Se queda como está.",
       "gain": "Cambia toda la pista {{gain}} dB por igual, sin limitador.",
       "perChannel": "Lleva cada canal a {{peak}} dB por separado, sin limitador.",
-      "limited": "Cambia {{gain}} dB y el limitador contiene hasta {{over}} dB de picos, en rojo.",
+      "limited": "Cambia {{gain}} dB y el limitador contiene hasta {{over}} dB de picos.",
       "limitedTouch": "Cambia {{gain}} dB y el limitador apenas roza los picos."
     },
     "row": {

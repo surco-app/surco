@@ -11,7 +11,7 @@ import {
 } from '../lib/quality'
 
 interface Props {
-  // Null until it is known.
+  // Null while it is not known, or will not be the peak the conversion works from.
   samplePeakDb: number | null
   value: NormalizeConfig
   // Sets the peak target to SUGGESTED_PEAK_DB, with one gain for both channels.

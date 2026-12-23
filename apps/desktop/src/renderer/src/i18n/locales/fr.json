@@ -1900,7 +1900,7 @@
       "none": "Il reste tel quel.",
       "gain": "Change tout le morceau de {{gain}} dB uniformément, sans limiteur.",
       "perChannel": "Amène chaque canal à {{peak}} dB séparément, sans limiteur.",
-      "limited": "Change de {{gain}} dB et le limiteur retient jusqu’à {{over}} dB de crêtes, en rouge.",
+      "limited": "Change de {{gain}} dB et le limiteur retient jusqu’à {{over}} dB de crêtes.",
       "limitedTouch": "Change de {{gain}} dB et le limiteur effleure à peine les crêtes."
     },
     "row": {

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { LoudnessResult, NormalizeConfig } from '../../../shared/types'
 import type { useSkeletonHandoff } from '../hooks/useSkeletonHandoff'
 import {
+  type ConversionLevels,
   formatDb,
   formatPercent,
   type Grade,
@@ -41,8 +42,8 @@ export const GRADE_NAME: Record<Grade, string> = {
 
 interface Props {
   loudness: LoudnessResult
-  // Null while it is not known, or not needed because the mode is not peak.
-  samplePeakDb: number | null
+  // What the estimates are worked out from, null while it is not known.
+  levels: ConversionLevels | null
   normalize: NormalizeConfig
   onShowHelp: () => void
   handoff?: ReturnType<typeof useSkeletonHandoff>
@@ -53,7 +54,7 @@ interface Props {
 // immeasurable row drops out rather than showing "−∞ dB" / "NaN%".
 export function LoudnessReadout({
   loudness: loud,
-  samplePeakDb,
+  levels,
   normalize,
   onShowHelp,
   handoff,
@@ -79,7 +80,7 @@ export function LoudnessReadout({
   // Where the conversion will land, from the figures already measured — the same
   // prediction the Normalize section draws under its preview wave, so the two readings
   // of the same pending conversion cannot disagree. Null while normalization is off.
-  const predicted = predictNormalized(normalize, { ...loud, samplePeakDb })
+  const predicted = predictNormalized(normalize, levels)
   // A constant gain moves every sample alike: it cannot change the spread between the
   // loud and quiet parts (range), the peak-to-RMS distance (dynamics), or the difference
   // between two channels scaled by the same factor (balance). Surco has no compressor to

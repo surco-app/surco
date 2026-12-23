@@ -1900,7 +1900,7 @@
       "none": "It stays as it is.",
       "gain": "Moves the whole track {{gain}} dB evenly, without the limiter.",
       "perChannel": "Takes each channel to {{peak}} dB separately, without the limiter.",
-      "limited": "Moves it {{gain}} dB and the limiter holds back up to {{over}} dB of peaks, in red.",
+      "limited": "Moves it {{gain}} dB and the limiter holds back up to {{over}} dB of peaks.",
       "limitedTouch": "Moves it {{gain}} dB and the limiter barely grazes the peaks."
     },
     "row": {

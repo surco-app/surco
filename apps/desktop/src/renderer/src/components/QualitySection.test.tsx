@@ -207,7 +207,10 @@ describe('QualitySection skeleton handoff', () => {
 // Only peak mode sizes its gain from the loudest sample, and reading it decodes the whole
 // file, so a track with any other option must not pay for it.
 describe('QualitySection peak estimate', () => {
-  function mount(mode: NormalizeConfig['mode']): ReturnType<typeof vi.fn> {
+  function mount(
+    mode: NormalizeConfig['mode'],
+    over: Partial<TrackItem> = {},
+  ): ReturnType<typeof vi.fn> {
     const lane = { peaks: [0.1, 10 ** (-5.3 / 20)], clipped: [false, false] }
     const waveformScan = vi.fn().mockResolvedValue({ clipped: [], channels: [lane, lane] })
     ;(window as unknown as { api: unknown }).api = {
@@ -227,7 +230,7 @@ describe('QualitySection peak estimate', () => {
     render(
       <QueryClientProvider client={createQueryClient()}>
         <QualitySection
-          item={track()}
+          item={{ ...track(), ...over }}
           showSpectrum={false}
           showLoudness
           normalize={{ ...OFF, mode, peakDb: -1 }}
@@ -250,6 +253,13 @@ describe('QualitySection peak estimate', () => {
     const waveformScan = mount('loudness')
     expect(await screen.findByTestId('loudness-estimate-lufs')).toBeInTheDocument()
     expect(waveformScan).not.toHaveBeenCalled()
+  })
+
+  // Whether the limiter engages then depends on the peak of the part kept.
+  it('reads them for a loudness target once a trim narrows the file', async () => {
+    const waveformScan = mount('loudness', { trim: { startSec: 1 }, duration: 10 })
+    expect(await screen.findByTestId('loudness-estimate-lufs')).toBeInTheDocument()
+    expect(waveformScan).toHaveBeenCalled()
   })
 })
 

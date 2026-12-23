@@ -18876,6 +18876,78 @@ describe('App normalize peak preferences', () => {
     )
   })
 
+  // One click is for this track: the figure it carries is not one the DJ chose as a habit,
+  // and neither is the box the suggestion unticks. What is tuned next is saved on its own.
+  it('leaves the saved values alone when an option or the suggestion is pressed', async () => {
+    const saved = settings({
+      ...normalizeOpen,
+      normalize: {
+        mode: 'none',
+        targetLufs: -16,
+        truePeakDb: -2,
+        peakDb: -0.3,
+        peakPerChannel: true,
+      },
+    })
+    const saveSettings = vi.fn(async (patch: Partial<Settings>) => ({ ...saved, ...patch }))
+    setApi({
+      saveSettings,
+      getSettings: vi.fn().mockResolvedValue(saved),
+      waveformScan: vi.fn().mockResolvedValue(null),
+      loudness: vi.fn().mockResolvedValue({
+        integratedLufs: -18,
+        truePeakDb: -5.5,
+        lra: 5,
+        channelBalanceDb: null,
+        dcOffset: null,
+        crestDb: null,
+        noiseFloorDb: null,
+      }),
+    })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[0])
+    fireEvent.click(await screen.findByTestId('normalize-option-club'))
+    fireEvent.click(screen.getByTestId('normalize-option-peak'))
+    fireEvent.click(await screen.findByTestId('normalize-suggest'))
+    expect(screen.getByTestId('normalize-peak')).toHaveValue(-1)
+    // Long enough for anything held back to land, and for the track's own dial to report.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 500)))
+    const written = (): unknown[] =>
+      saveSettings.mock.calls.flatMap(([patch]) => patch.normalize ?? [])
+    expect(written()).toEqual([])
+    fireEvent.click(screen.getByTestId('normalize-remove-dc'))
+    expect(written()).toEqual([
+      expect.objectContaining({
+        targetLufs: -16,
+        truePeakDb: -2,
+        peakDb: -0.3,
+        peakPerChannel: true,
+        removeDcOffset: true,
+      }),
+    ])
+  })
+
+  // The figure being typed lands on the blur the click causes, just before the option does.
+  it('saves a figure still being typed when an option is pressed', async () => {
+    const saved = settings(normalizeOpen)
+    const saveSettings = vi.fn(async (patch: Partial<Settings>) => ({ ...saved, ...patch }))
+    setApi({ saveSettings, getSettings: vi.fn().mockResolvedValue(saved) })
+    await renderApp()
+    const rows = await addTwoTracks()
+    fireEvent.click(rows[0])
+    fireEvent.click(await screen.findByTestId('normalize-option-peak'))
+    const field = screen.getByTestId('normalize-peak') as HTMLInputElement
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, '-1.5')
+    fireEvent(field, new InputEvent('input', { bubbles: true, inputType: 'insertText' }))
+    fireEvent.blur(field)
+    fireEvent.click(screen.getByTestId('normalize-option-club'))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 500)))
+    const written = saveSettings.mock.calls.flatMap(([patch]) => patch.normalize ?? [])
+    expect(written).toEqual([expect.objectContaining({ peakDb: -1.5, targetLufs: -14 })])
+    expect(screen.getByTestId('normalize-target-lufs')).toHaveValue(-9)
+  })
+
   // With several tracks selected the section says its dial applies to all of them. It
   // was staged on the anchor alone, so a track carrying its own earlier mode converted
   // with that one instead, with nothing on screen saying so.

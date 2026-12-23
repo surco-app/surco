@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { NormalizeConfig, NormalizeMode } from '../../../shared/types'
 import { LOUDNESS_PRESETS, PEAK_PRESETS } from '../lib/normalizePresets'
@@ -8,7 +8,9 @@ import { SegmentedControl } from './SegmentedControl'
 
 interface Props {
   value: NormalizeConfig
-  onChange: (next: NormalizeConfig) => void
+  // `tuned` holds only what was set by hand, which outlives this track. A one-click option
+  // passes none: the figures it carries are not ones the user chose.
+  onChange: (next: NormalizeConfig, tuned?: Partial<NormalizeConfig>) => void
 }
 
 type Option = 'none' | 'peak' | 'streaming' | 'club' | 'custom'
@@ -45,18 +47,36 @@ export function NormalizePicker({ value, onChange }: Props): React.JSX.Element {
   const [custom, setCustom] = useState<string | null>(null)
   const lit = !off && custom === numbersOf(value) ? 'custom' : optionOf(value)
 
+  const lufsRef = useRef<HTMLInputElement>(null)
+  const peakRef = useRef<HTMLInputElement>(null)
+  // Custom names no figure, so picking it hands over the field to type one in. From Off that
+  // field is only enabled by the render the pick causes, hence the wait.
+  const [caretWanted, setCaretWanted] = useState(false)
+  useLayoutEffect(() => {
+    if (!caretWanted || off) return
+    setCaretWanted(false)
+    const field = (mode === 'peak' ? peakRef : lufsRef).current
+    // Without scrolling: the wave above must not move.
+    field?.focus({ preventScroll: true })
+    field?.select()
+  }, [caretWanted, off, mode])
+
   function tune(patch: Partial<NormalizeConfig>): void {
     const next = { ...value, ...patch }
     setCustom(numbersOf(next))
-    onChange(next)
+    onChange(next, patch)
   }
 
   function pick(option: Option): void {
     if (option === 'custom') {
-      tune({ mode })
+      const next = { ...value, mode }
+      setCustom(numbersOf(next))
+      setCaretWanted(true)
+      onChange(next)
       return
     }
     setCustom(null)
+    setCaretWanted(false)
     if (option === 'none') onChange({ ...value, mode: 'none' })
     else if (option === 'peak') onChange({ ...value, mode: 'peak', peakDb: SAFE_PEAK.peak })
     else {
@@ -87,7 +107,10 @@ export function NormalizePicker({ value, onChange }: Props): React.JSX.Element {
         data-testid={testid}
         checked={value[key] === true}
         disabled={disabled}
-        onChange={(e) => onChange({ ...value, [key]: e.target.checked })}
+        onChange={(e) => {
+          const patch = { [key]: e.target.checked }
+          onChange({ ...value, ...patch }, patch)
+        }}
         className="h-4 w-4 shrink-0 accent-[var(--color-accent)]"
       />
       {label}
@@ -135,6 +158,7 @@ export function NormalizePicker({ value, onChange }: Props): React.JSX.Element {
               max={-5}
               value={value.targetLufs}
               onChange={(targetLufs) => tune({ targetLufs })}
+              inputRef={lufsRef}
               disabled={off}
             />
             <NumberField
@@ -157,6 +181,7 @@ export function NormalizePicker({ value, onChange }: Props): React.JSX.Element {
               label={tr('normalize.mode.peak')}
               value={value.peakDb}
               onChange={(peakDb) => tune({ peakDb })}
+              inputRef={peakRef}
               disabled={off}
             />
           </div>

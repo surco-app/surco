@@ -88,6 +88,20 @@ describe('useAnimatedNumber', () => {
     expect(result.current).toBe(0)
   })
 
+  it('is at the new target at once when given no time, even halfway through', () => {
+    const seen: number[] = []
+    const { rerender } = renderHook(
+      ({ target, ms }: { target: number; ms: number }) => seen.push(useAnimatedNumber(target, ms)),
+      { initialProps: { target: 0, ms: MS } },
+    )
+    rerender({ target: 10, ms: MS })
+    frameAt(1000)
+    frameAt(1049)
+    rerender({ target: 10, ms: 0 })
+    expect(seen.at(-1)).toBe(10)
+    expect(frames.size).toBe(0)
+  })
+
   // Closing the section mid-way must not leave a loop writing to a component that is gone.
   it('leaves no frame pending when unmounted halfway', () => {
     const { rerender, unmount } = mount(0)

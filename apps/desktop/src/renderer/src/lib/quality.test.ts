@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { NormalizeConfig } from '../../../shared/types'
 import {
+  conversionLevels,
   cutoffLabel,
   formatDb,
   formatKHz,
@@ -17,10 +18,10 @@ import {
   isLosslessContainer,
   isLowResCover,
   isTranscode,
+  keptPart,
   MIN_COVER_PX,
   predictNormalized,
   qualityVerdict,
-  samplePeakDb,
 } from './quality'
 
 describe('qualityVerdict', () => {
@@ -524,34 +525,77 @@ describe('headroomDb', () => {
   })
 })
 
-// The loudest sample is what the conversion sizes a peak gain from. The renderer reads it off
-// the channel lanes: the mono envelope averages them, so it would miss a one-sided peak.
-describe('samplePeakDb', () => {
-  const lane = (...peaks: number[]) => ({ peaks, clipped: peaks.map(() => false) })
-  const scan = (...channels: ReturnType<typeof lane>[]) => ({ clipped: [], channels })
+// What the conversion will measure on the audio it keeps, read off the scan. The mono envelope
+// of a stereo file averages the channels, so it would miss a one-sided peak: the lanes count.
+describe('conversionLevels', () => {
+  const file = { integratedLufs: -12, truePeakDb: -4 }
 
-  it('is the loudest sample of the louder channel', () => {
-    expect(samplePeakDb(scan(lane(0.1, 0.2), lane(0.5, 0.3)), -4)).toBeCloseTo(-6.0206, 3)
+  it('takes the loudest sample of the louder channel', () => {
+    const levels = conversionLevels(file, [
+      [0.1, 0.2],
+      [0.5, 0.3],
+    ])
+    expect(levels?.samplePeakDb).toBeCloseTo(-6.0206, 3)
+    expect(levels?.truePeakDb).toBe(-4)
+    expect(levels?.integratedLufs).toBe(-12)
   })
 
-  it('is not known while the scan is on its way', () => {
-    expect(samplePeakDb(undefined, -4)).toBeNull()
+  // A loudness target needs no samples, so it is announced without waiting for them.
+  it('knows everything but the sample peak while the scan is on its way', () => {
+    expect(conversionLevels(file, undefined)).toEqual({ ...file, samplePeakDb: null })
   })
 
   // The true peak is never under the sample peak, so standing in for it announces a smaller
-  // gain than the file will get, never a bigger one.
+  // gain than the file will get, never a bigger one. The lanes are cut at full scale, so one
+  // pinned there is no reading: a hot MP3 decodes over it.
   it.each([
     ['a failed scan', null],
-    ['a file without two lanes', { clipped: [] }],
-    ['a surround layout', scan(lane(0.5), lane(0.5), lane(0.5))],
-    ['a digitally silent file', scan(lane(0), lane(0))],
-  ])('falls back to the true peak for %s', (_, given) => {
-    expect(samplePeakDb(given, -4)).toBe(-4)
+    ['a digitally silent file', [[0], [0]]],
+    [
+      'a lane pinned at full scale',
+      [
+        [0.4, 1],
+        [0.4, 0.9],
+      ],
+    ],
+  ])('falls back to the true peak for %s', (_, lanes) => {
+    expect(conversionLevels(file, lanes)).toEqual({ ...file, samplePeakDb: -4 })
   })
 
-  // The lanes are cut at full scale, so a hot MP3 decoding to +1.5 dB reads 0 there. Taken at
-  // its word, the gain announced would be 1.5 dB more than the one applied.
-  it('falls back to the true peak once a lane is pinned at full scale', () => {
-    expect(samplePeakDb(scan(lane(0.4, 1), lane(0.4, 0.9)), 1.8)).toBe(1.8)
+  // A needle drop cut from the head no longer holds the track down.
+  it('measures only the part a trim keeps, with the true peak as far above it as before', () => {
+    const levels = conversionLevels(file, [[0.9, 0.5, 0.25, 0.25]], { from: 0.25, to: 1 })
+    expect(levels?.samplePeakDb).toBeCloseTo(20 * Math.log10(0.5), 5)
+    expect(levels?.truePeakDb).toBeCloseTo(20 * Math.log10(0.5) + (-4 - 20 * Math.log10(0.9)), 5)
+  })
+
+  it('counts a bucket the cut keeps only part of', () => {
+    const levels = conversionLevels(file, [[0.9, 0.5, 0.25, 0.25]], { from: 0.2, to: 0.3 })
+    expect(levels?.samplePeakDb).toBeCloseTo(20 * Math.log10(0.9), 5)
+    expect(levels?.truePeakDb).toBe(-4)
+  })
+
+  it('reads the kept part of a file whose only pinned peak is cut off', () => {
+    expect(conversionLevels(file, [[1, 0.5]], { from: 0.5, to: 1 })?.samplePeakDb).toBeCloseTo(
+      -6.0206,
+      3,
+    )
+  })
+
+  // Announced first from the whole file, every figure would change once the scan lands.
+  it('knows nothing of a trimmed track until the scan is in', () => {
+    expect(conversionLevels(file, undefined, { from: 0.5, to: 1 })).toBeNull()
+  })
+})
+
+describe('keptPart', () => {
+  it('is the span between the cuts as fractions of the track', () => {
+    expect(keptPart({ startSec: 2, endSec: 9 }, 10)).toEqual({ from: 0.2, to: 0.9 })
+    expect(keptPart({ startSec: 2 }, 10)).toEqual({ from: 0.2, to: 1 })
+  })
+
+  it('is nothing to narrow without a cut', () => {
+    expect(keptPart(undefined, 10)).toBeUndefined()
+    expect(keptPart({}, 10)).toBeUndefined()
   })
 })
