@@ -1349,6 +1349,7 @@ export default function App(): React.JSX.Element {
         viewCache.current.delete(track.id)
         forgetAutoMatch(track.id)
       }
+      forgetProcessedTracks(removed.map((t) => t.id))
       removeAnalysisQueries(
         queryClient,
         removed.map((t) => t.inputPath),
@@ -1375,6 +1376,7 @@ export default function App(): React.JSX.Element {
       viewCache.current.clear()
       resetAutoMatch()
       forgetAnalysisTracks(cleared.map((t) => t.id))
+      forgetProcessedTracks(cleared.map((t) => t.id))
       removeAnalysisQueries(
         queryClient,
         cleared.map((t) => t.inputPath),
@@ -2561,6 +2563,7 @@ export default function App(): React.JSX.Element {
     cancelBatch,
     cancelOne,
     updateLibraryCopy,
+    forgetTracks: forgetProcessedTracks,
   } = useTrackProcessing({
     tracks,
     tracksRef,

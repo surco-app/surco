@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { processesAudio } from '../../../shared/audioProcessing'
 import { effectiveMeta, strayTags } from '../../../shared/customFields'
@@ -153,6 +153,7 @@ interface Params {
 }
 
 interface TrackProcessing {
+  forgetTracks: (ids: string[]) => void
   processOne: (
     id: string,
     formatOverride?: FormatSetting,
@@ -1192,8 +1193,14 @@ export function useTrackProcessing({
     await processOne(id, pick?.format ?? track?.format, undefined, undefined, destination)
   })
 
+  // A row that leaves the list takes its last run with it, as App's other per-track memories do.
+  const forgetTracks = useCallback((ids: string[]): void => {
+    for (const id of ids) ranDestinations.current.delete(id)
+  }, [])
+
   return {
     processOne,
+    forgetTracks,
     updateLibraryCopy,
     processAll,
     retryVerification,

@@ -4450,6 +4450,44 @@ describe('useTrackProcessing retryVerification', () => {
     expect(retried.copyOutOfLibrary).toBeUndefined()
   })
 
+  // A row removed and dropped again is a new row: the run it had before is not its own.
+  it('forgets the run of a track removed from the list', async () => {
+    const processTrack = vi
+      .fn<Api['processTrack']>()
+      .mockResolvedValue({ outputPath: '/m/a.mp3', inPlace: false })
+    setApi({
+      processTrack,
+      retryVerification: vi.fn<Api['retryVerification']>().mockResolvedValue('rerun-job'),
+    })
+    const tracks = [
+      track({
+        id: 'a',
+        inputPath: '/m/a.aiff',
+        fileName: 'a.aiff',
+        programs: ['rekordbox'],
+        format: 'mp3',
+      }),
+    ]
+    const hook = renderHook(
+      () =>
+        useTrackProcessing({
+          tracks,
+          settings: null,
+          updateTrack: vi.fn(),
+          rememberedPick: () => undefined,
+        }),
+      { wrapper: withClient() },
+    )
+    await act(async () => {
+      await hook.result.current.processAll(tracks, 'mp3', undefined, 'library')
+    })
+    act(() => hook.result.current.forgetTracks(['a']))
+    await act(async () => {
+      await hook.result.current.retryVerification('a')
+    })
+    expect(processTrack.mock.calls[1][0]).toMatchObject({ copyOutOfLibrary: true })
+  })
+
   it('asks to close the programs a retry writes to before main hands them the repoint again', async () => {
     const calls: string[] = []
     const askToApply = vi.fn().mockImplementation(async () => {
