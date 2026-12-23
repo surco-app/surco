@@ -630,6 +630,14 @@
     "copied": "Copiat!",
     "note": "Homebrew només per a macOS. Windows i Linux, des del botó de baixada."
   },
+  "support": {
+    "title": "Dona suport a Surco",
+    "pitch": "Soc Vicent i faig Surco. Si t'estalvia temps, em pots ajudar a fer que continuï creixent.",
+    "amount": "Import",
+    "other": "Un altre",
+    "donate": "Fer un donatiu",
+    "donateAmount": "Donar {{amount}}"
+  },
   "faq": {
     "kicker": "Preguntes",
     "title": "Abans de baixar-lo",
