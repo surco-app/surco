@@ -1045,6 +1045,13 @@ export function buildCommands(deps: CommandDeps): Command[] {
           const pick = editorDestinationPickRef.current ?? undefined
           const listWide =
             selectedTracksCount <= 1 && convertTracks.some((t) => t.id !== selected?.id)
+          // Over the open track alone it is the body's run: one that acts on another program's
+          // copy hides the destinations, and a Replace in library left behind would run unseen.
+          const openAlone = convertTracks.length === 1 && convertTracks[0].id === selected?.id
+          if (openAlone && editorLibraryRunRef.current) {
+            editorLibraryRunRef.current()
+            return
+          }
           askConvertAll(
             convertTracks,
             editorFormatRef.current ?? undefined,

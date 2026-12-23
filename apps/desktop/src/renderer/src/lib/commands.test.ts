@@ -832,6 +832,45 @@ describe('buildCommands process-all with Replace in library picked', () => {
     )
   })
 
+  // The body acts on another program's copy and hides the destinations, so Replace in library
+  // is on no screen: over the open track alone the palette runs what the body and ⌘⏎ run.
+  it('runs the body copy action for the open track alone when the body acts on the copy', () => {
+    const askConvertAll = vi.fn()
+    const run = vi.fn()
+    commandById(
+      makeDeps({
+        canProcessAll: true,
+        askConvertAll,
+        selected: open,
+        selectedTracksCount: 1,
+        convertTracks: [open],
+        editorDestinationPickRef: { current: 'library' },
+        editorLibraryRunRef: { current: run },
+      }),
+      'process-all',
+    ).run()
+    expect(run).toHaveBeenCalledOnce()
+    expect(askConvertAll).not.toHaveBeenCalled()
+  })
+
+  it('still converts the whole list when the open track body acts on a copy', () => {
+    const askConvertAll = vi.fn()
+    const run = vi.fn()
+    commandById(
+      makeDeps({
+        canProcessAll: true,
+        askConvertAll,
+        selected: open,
+        selectedTracksCount: 1,
+        convertTracks: [open, other],
+        editorLibraryRunRef: { current: run },
+      }),
+      'process-all',
+    ).run()
+    expect(run).not.toHaveBeenCalled()
+    expect(askConvertAll).toHaveBeenCalledOnce()
+  })
+
   it('keeps the pick when the run is the open track alone', () => {
     const askConvertAll = vi.fn()
     commandById(
