@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // cachedAnalysis persists to app.getPath('userData')/analysis-cache, so point
 // Electron at a throwaway temp dir and exercise the real disk round-trip.
@@ -19,10 +19,53 @@ const statFlight = vi.hoisted(() => ({
   gone: (_path: string): boolean => false,
   after: async (_path: string): Promise<void> => {},
 }))
+// A write held halfway, as the disk leaves it while a big entry goes down on a slow volume, and
+// renames refused the way Windows refuses one over a file another program holds.
+const writeFlight = vi.hoisted(() => ({
+  holds: 0,
+  paused: 0,
+  held: Promise.resolve(),
+}))
+const renameFlight = vi.hoisted(() => ({
+  refuse: (_to: string, _from: string): string | 'hang' | 'slow' | null => null,
+  calls: 0,
+  slow: Promise.resolve(),
+  inFlight: 0,
+  maxInFlight: 0,
+}))
 vi.mock('node:fs/promises', async (importOriginal) => {
   const real = await importOriginal<typeof import('node:fs/promises')>()
   return {
     ...real,
+    writeFile: async (...args: Parameters<typeof real.writeFile>) => {
+      const [path, data] = args
+      if (writeFlight.holds === 0 || typeof data !== 'string') return real.writeFile(...args)
+      writeFlight.holds -= 1
+      const half = Math.floor(data.length / 2)
+      const handle = await real.open(String(path), 'w')
+      try {
+        await handle.write(data.slice(0, half), 0)
+        writeFlight.paused += 1
+        await writeFlight.held
+        await handle.write(data.slice(half), half)
+      } finally {
+        await handle.close()
+      }
+    },
+    rename: async (...args: Parameters<typeof real.rename>) => {
+      renameFlight.calls += 1
+      const refusal = renameFlight.refuse(String(args[1]), String(args[0]))
+      if (refusal === 'hang') return new Promise<void>(() => {})
+      if (refusal && refusal !== 'slow') throw Object.assign(new Error(refusal), { code: refusal })
+      renameFlight.inFlight += 1
+      renameFlight.maxInFlight = Math.max(renameFlight.maxInFlight, renameFlight.inFlight)
+      try {
+        if (refusal === 'slow') await renameFlight.slow
+        return await real.rename(...args)
+      } finally {
+        renameFlight.inFlight -= 1
+      }
+    },
     stat: async (...args: Parameters<typeof real.stat>) => {
       statFlight.now += 1
       statFlight.max = Math.max(statFlight.max, statFlight.now)
@@ -39,8 +82,8 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   }
 })
 
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { readdir, stat, utimes, writeFile } from 'node:fs/promises'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { readdir, readFile, rename, stat, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { app } from 'electron'
@@ -53,6 +96,7 @@ import {
   dropAnalysis,
   peekAnalysis,
   peekVerdict,
+  pendingAnalysisWrites,
   pruneAnalysisCache,
   storeAnalysis,
 } from './analysisCache'
@@ -647,5 +691,342 @@ describe('carryAnalysis', () => {
     await cachedAnalysis('ns', file, compute)
 
     expect(compute).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('an entry written while it is read', () => {
+  const cacheDir = (): string => join(app.getPath('userData'), 'analysis-cache')
+  const temps = async (): Promise<string[]> =>
+    (await readdir(cacheDir())).filter((name) => !name.endsWith('.json'))
+  let release: () => void = () => {}
+
+  beforeEach(() => {
+    rmSync(cacheDir(), { recursive: true, force: true })
+    writeFlight.paused = 0
+    writeFlight.held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    renameFlight.refuse = () => null
+    renameFlight.calls = 0
+    renameFlight.slow = Promise.resolve()
+    renameFlight.inFlight = 0
+    renameFlight.maxInFlight = 0
+  })
+  afterEach(() => {
+    writeFlight.holds = 0
+    release()
+    renameFlight.refuse = () => null
+  })
+
+  // A read that met the entry half rewritten took it for a miss and decoded the track again,
+  // seconds off a NAS, for a track measured long before.
+  it('keeps a whole entry while a new one is being written, so a measured track is not measured again', async () => {
+    const file = await makeFile()
+    const before = { round: 1, data: 'a'.repeat(4000) }
+    const after = { round: 2, data: 'b'.repeat(4000) }
+    await storeAnalysis('ns', file, before)
+    const [entry] = await readdir(cacheDir())
+    writeFlight.holds = 1
+    const writing = storeAnalysis('ns', file, after)
+    await vi.waitFor(() => expect(writeFlight.paused).toBe(1))
+    const compute = vi.fn().mockResolvedValue({ round: 3 })
+
+    const read = await cachedAnalysis('ns', file, compute)
+
+    expect(compute).not.toHaveBeenCalled()
+    expect(read).toEqual(after)
+    expect(JSON.parse(readFileSync(join(cacheDir(), entry), 'utf-8'))).toEqual(before)
+    release()
+    await writing
+    expect(await peekAnalysis('ns', file)).toEqual({ round: 2, data: 'b'.repeat(4000) })
+  })
+
+  it('keeps the later of two writes of the same entry whole, never a mix of both', async () => {
+    const file = await makeFile()
+    const first = { round: 1, data: 'a'.repeat(1000) }
+    const second = { round: 2, data: 'b'.repeat(3000) }
+    writeFlight.holds = 1
+    const firstWrite = storeAnalysis('ns', file, first)
+    await vi.waitFor(() => expect(writeFlight.paused).toBe(1))
+    const secondWrite = storeAnalysis('ns', file, second)
+    await vi.waitFor(async () => expect(await peekAnalysis('ns', file)).toEqual(second))
+    release()
+    await Promise.all([firstWrite, secondWrite])
+
+    expect(await peekAnalysis('ns', file)).toEqual(second)
+    expect(pendingAnalysisWrites()).toBe(0)
+    expect(await temps()).toEqual([])
+  })
+
+  // Windows refuses the rename while an antivirus or the indexer holds the entry, for as long as
+  // its scan lasts: every analysis waited up to 3 s for it, where writeFile over the open entry
+  // had simply worked.
+  describe('held by another program', () => {
+    const platform = process.platform
+    const realPause = (ms: number) =>
+      new Promise<void>((resolve) => {
+        const t = setInterval(() => {
+          clearInterval(t)
+          resolve()
+        }, ms)
+      })
+    const until = async (check: () => Promise<boolean> | boolean) => {
+      for (let i = 0; i < 100 && !(await check()); i++) await realPause(20)
+    }
+    // Lets the retries' waits go by until the check holds.
+    const drive = async (check: () => Promise<boolean> | boolean) => {
+      for (let i = 0; i < 200 && !(await check()); i++) {
+        await vi.advanceTimersByTimeAsync(100)
+        await realPause(5)
+      }
+    }
+    const allLanded = async () => pendingAnalysisWrites() === 0 && (await temps()).length === 0
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setTimeout'] })
+      Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+      Object.defineProperty(process, 'platform', { value: platform, configurable: true })
+    })
+
+    it('hands the result back at once and lands the entry once the holder lets go', async () => {
+      const file = await makeFile()
+      let refusals = 2
+      renameFlight.refuse = () => (refusals-- > 0 ? 'EPERM' : null)
+
+      const measured = cachedAnalysis('ns', file, async () => ({ round: 1 }))
+      const first = await Promise.race([measured.then(() => 'back'), realPause(2000)])
+
+      expect(first).toBe('back')
+      expect(await temps()).toHaveLength(1)
+      await drive(allLanded)
+      expect(await peekAnalysis('ns', file)).toEqual({ round: 1 })
+      expect(renameFlight.calls).toBe(3)
+      expect(await temps()).toEqual([])
+    })
+
+    // A second ask in that window read the grid kept before and heard the track again.
+    it('serves the value still landing to a read in the meantime, without measuring', async () => {
+      const file = await makeFile()
+      await storeAnalysis('ns', file, { round: 1 })
+      renameFlight.calls = 0
+      let refusals = 2
+      renameFlight.refuse = () => (refusals-- > 0 ? 'EPERM' : null)
+      await storeAnalysis('ns', file, { round: 2 })
+      const compute = vi.fn().mockResolvedValue({ round: 3 })
+
+      expect(await cachedAnalysis('ns', file, compute)).toEqual({ round: 2 })
+      expect(await peekAnalysis('ns', file)).toEqual({ round: 2 })
+      expect(compute).not.toHaveBeenCalled()
+      expect(pendingAnalysisWrites()).toBe(1)
+
+      await drive(allLanded)
+      expect(pendingAnalysisWrites()).toBe(0)
+      const [entry] = (await readdir(cacheDir())).filter((name) => name.endsWith('.json'))
+      expect(JSON.parse(await readFile(join(cacheDir(), entry), 'utf-8'))).toEqual({ round: 2 })
+      expect(await peekAnalysis('ns', file)).toEqual({ round: 2 })
+    })
+
+    it('goes back to the entry on disk once the held value gives up', async () => {
+      const file = await makeFile()
+      await storeAnalysis('ns', file, { round: 1 })
+      renameFlight.refuse = () => 'EPERM'
+      await storeAnalysis('ns', file, { round: 2 })
+      expect(await peekAnalysis('ns', file)).toEqual({ round: 2 })
+
+      await drive(allLanded)
+
+      expect(pendingAnalysisWrites()).toBe(0)
+      expect(await peekAnalysis('ns', file)).toEqual({ round: 1 })
+    })
+
+    // Auto on the Grid section forgets the entry to hear the track again.
+    it('forgets a value still landing when the entry is dropped', async () => {
+      const file = await makeFile()
+      await storeAnalysis('ns', file, { round: 1 })
+      renameFlight.calls = 0
+      let refusals = 2
+      renameFlight.refuse = () => (refusals-- > 0 ? 'EPERM' : null)
+      await storeAnalysis('ns', file, { round: 2 })
+
+      await dropAnalysis('ns', file)
+      await drive(allLanded)
+      renameFlight.refuse = () => null
+      const compute = vi.fn().mockResolvedValue({ round: 3 })
+
+      expect(await cachedAnalysis('ns', file, compute)).toEqual({ round: 3 })
+      expect(compute).toHaveBeenCalledTimes(1)
+      expect(pendingAnalysisWrites()).toBe(0)
+    })
+
+    const roundOf = (from: string): number =>
+      (JSON.parse(readFileSync(from, 'utf-8')) as { round: number }).round
+
+    // A big value still going down to its temporary when a newer one, held, was asked after it.
+    it('lands the newer value when an older, slower write finishes its temporary after it', async () => {
+      const file = await makeFile()
+      renameFlight.refuse = (_to, from) =>
+        roundOf(from) === 2 && refusalsOf2-- > 0 ? 'EPERM' : null
+      let refusalsOf2 = 2
+      writeFlight.holds = 1
+      const older = storeAnalysis('ns', file, { round: 1, data: 'a'.repeat(4000) })
+      await until(() => writeFlight.paused === 1)
+      const newer = storeAnalysis('ns', file, { round: 2 })
+      await until(async () => (await peekAnalysis<{ round: number }>('ns', file))?.round === 2)
+      release()
+      await Promise.all([older, newer])
+      await drive(allLanded)
+
+      expect(await peekAnalysis('ns', file)).toEqual({ round: 2 })
+    })
+
+    it('forgets a value whose rename was under way when the entry was dropped', async () => {
+      const file = await makeFile()
+      let slowRelease: () => void = () => {}
+      renameFlight.slow = new Promise<void>((resolve) => {
+        slowRelease = resolve
+      })
+      renameFlight.refuse = () => 'slow'
+      const writing = storeAnalysis('ns', file, { round: 1 })
+      await until(() => renameFlight.inFlight === 1)
+
+      await dropAnalysis('ns', file)
+      slowRelease()
+      await writing
+      await drive(allLanded)
+      const compute = vi.fn().mockResolvedValue({ round: 2 })
+
+      expect(await cachedAnalysis('ns', file, compute)).toEqual({ round: 2 })
+      expect(compute).toHaveBeenCalledTimes(1)
+    })
+
+    // Two renames of one entry in flight can land in either order, the older one last.
+    it('never renames one entry twice at once', async () => {
+      const file = await makeFile()
+      let slowRelease: () => void = () => {}
+      renameFlight.slow = new Promise<void>((resolve) => {
+        slowRelease = resolve
+      })
+      renameFlight.refuse = (_to, from) => (roundOf(from) === 2 ? 'slow' : null)
+      writeFlight.holds = 1
+      const older = storeAnalysis('ns', file, { round: 1, data: 'a'.repeat(4000) })
+      await until(() => writeFlight.paused === 1)
+      const newer = storeAnalysis('ns', file, { round: 2 })
+      await until(async () => (await peekAnalysis<{ round: number }>('ns', file))?.round === 2)
+      await realPause(50)
+      release()
+      await older
+      slowRelease()
+      await newer
+      await drive(allLanded)
+
+      expect(renameFlight.maxInFlight).toBe(1)
+      expect(await peekAnalysis('ns', file)).toEqual({ round: 2 })
+    })
+
+    // A retry of the older value already inside its rename when the newer one lands.
+    it('lands the newer value when a retry of the older one was already renaming', async () => {
+      const file = await makeFile()
+      let slowRelease: () => void = () => {}
+      renameFlight.slow = new Promise<void>((resolve) => {
+        slowRelease = resolve
+      })
+      let tries = 0
+      renameFlight.refuse = (_to, from) => {
+        if (roundOf(from) !== 1) return null
+        tries += 1
+        return tries <= 2 ? 'EPERM' : 'slow'
+      }
+      await storeAnalysis('ns', file, { round: 1 })
+      await drive(() => tries === 3)
+
+      await storeAnalysis('ns', file, { round: 2 })
+      slowRelease()
+      await drive(allLanded)
+
+      expect(await peekAnalysis('ns', file)).toEqual({ round: 2 })
+    })
+
+    // A later write that fails hard must not take down the older one still retrying.
+    it('still lands the older value when a newer one fails hard while it retries', async () => {
+      const file = await makeFile()
+      let refusalsOf1 = 2
+      renameFlight.refuse = (_to, from) => {
+        const round = roundOf(from)
+        if (round === 2) return 'ENOENT'
+        return refusalsOf1-- > 0 ? 'EPERM' : null
+      }
+      await storeAnalysis('ns', file, { round: 1 })
+      await storeAnalysis('ns', file, { round: 2 })
+      await drive(allLanded)
+      const compute = vi.fn().mockResolvedValue({ round: 3 })
+
+      expect(await cachedAnalysis('ns', file, compute)).toEqual({ round: 1 })
+      expect(compute).not.toHaveBeenCalled()
+    })
+
+    // A recompute drops the projection of the entry it replaces, also one Windows still holds.
+    it('never serves, nor lands, the projection of the entry a recompute replaced', async () => {
+      const file = await makeFile()
+      await cachedAnalysis('ns', file, async () => ({ round: 1 }))
+      let verdictRefusals = 2
+      renameFlight.refuse = (to) =>
+        to.endsWith('.verdict.json') && verdictRefusals-- > 0 ? 'EPERM' : null
+      const project = (entry: { round: number }) => entry.round
+      expect(await peekVerdict('ns', file, project)).toBe(1)
+      await dropAnalysis('ns', file)
+
+      await cachedAnalysis('ns', file, async () => ({ round: 2 }))
+      expect(await peekVerdict('ns', file, project)).toBe(2)
+      await drive(allLanded)
+
+      expect(await peekVerdict('ns', file, project)).toBe(2)
+    })
+
+    it('never puts back an older value that lands after a newer one', async () => {
+      const file = await makeFile()
+      await storeAnalysis('ns', file, { round: 1 })
+      renameFlight.calls = 0
+      let refusals = 2
+      renameFlight.refuse = () => (refusals-- > 0 ? 'EPERM' : null)
+      await storeAnalysis('ns', file, { round: 2 })
+
+      await storeAnalysis('ns', file, { round: 3 })
+      await drive(allLanded)
+
+      expect(await peekAnalysis('ns', file)).toEqual({ round: 3 })
+      expect(await temps()).toEqual([])
+    })
+
+    it('leaves the entry kept before, and no temporary, when the holder never lets go', async () => {
+      const file = await makeFile()
+      await storeAnalysis('ns', file, { round: 1 })
+      renameFlight.refuse = () => 'EPERM'
+
+      await storeAnalysis('ns', file, { round: 2 })
+      await drive(allLanded)
+
+      expect(await peekAnalysis('ns', file)).toEqual({ round: 1 })
+      expect(await temps()).toEqual([])
+    })
+  })
+
+  // The app closed between writing an entry and putting it in place.
+  it('never serves a temporary left behind, and sweeps it once it is old', async () => {
+    const file = await makeFile()
+    await storeAnalysis('ns', file, { round: 1 })
+    const [entry] = await readdir(cacheDir())
+    const orphan = `${entry}.4242-1.tmp`
+    await rename(join(cacheDir(), entry), join(cacheDir(), orphan))
+
+    expect(await peekAnalysis('ns', file)).toBeNull()
+    expect(await temps()).toEqual([orphan])
+    await pruneAnalysisCache()
+    expect(await temps()).toEqual([orphan])
+    const old = (Date.now() - 2 * 60 * 60 * 1000) / 1000
+    await utimes(join(cacheDir(), orphan), old, old)
+    await pruneAnalysisCache()
+    expect(await temps()).toEqual([])
   })
 })
