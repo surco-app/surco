@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
@@ -837,6 +837,89 @@ describe('NormalizeSection outcome', () => {
 })
 
 describe('NormalizeSection reads', () => {
+  const lane = { peaks: [0.1, 0.5], clipped: [false, false] }
+  const found = {
+    waveform: { peaks: [0.5, 1], rms: [0.2, 0.4], durationSec: 10 },
+    waveformScan: { clipped: [false, false], channels: [lane, lane] },
+    loudness: { ...measuredLoud, truePeakDb: -5.5 },
+  }
+
+  // Every first read stays in flight. Cancelling one read of a file stops them all, and main
+  // answers each with the same nothing it gives for a file it cannot measure.
+  function mountMidRead(value: NormalizeConfig) {
+    const inFlight: ((stopped: boolean) => void)[] = []
+    const read = (result: unknown) =>
+      vi
+        .fn()
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve) => inFlight.push((stopped) => resolve(stopped ? null : result))),
+        )
+        .mockResolvedValue(result)
+    const settle = (stopped: boolean): void => {
+      for (const end of inFlight.splice(0)) end(stopped)
+    }
+    const api = {
+      waveform: read(found.waveform),
+      waveformScan: read(found.waveformScan),
+      loudness: read(found.loudness),
+      cancelAnalysis: vi.fn(async () => settle(true)),
+      peekAnalysis: vi.fn().mockResolvedValue(null),
+    }
+    ;(window as unknown as { api: unknown }).api = api
+    const client = createQueryClient()
+    const ui = (open: boolean, shown = true): React.JSX.Element => (
+      <QueryClientProvider client={client}>
+        {shown && (
+          <NormalizeSection
+            value={value}
+            open={open}
+            onToggle={vi.fn()}
+            onChange={vi.fn()}
+            item={track()}
+            selectedCount={1}
+            format="aiff"
+          />
+        )}
+      </QueryClientProvider>
+    )
+    const { rerender } = render(ui(true))
+    return {
+      api,
+      land: () => settle(false),
+      show: (open: boolean, shown?: boolean) => rerender(ui(open, shown)),
+    }
+  }
+  const options: [string, NormalizeConfig][] = [
+    ['off', cfg],
+    ['on', { ...cfg, mode: 'peak', peakDb: -2 }],
+  ]
+  // -1 over a loudest sample of -6.0: the loudness and the scan both have to be there.
+  const offer = () => screen.findByRole('button', { name: 'Raise 5.0 dB' }, { timeout: 3000 })
+
+  it.each(options)('keeps its reads when folded midway, with an option %s', async (_, value) => {
+    const { api, land, show } = mountMidRead(value)
+    await waitFor(() => expect(api.loudness).toHaveBeenCalledOnce())
+    show(false)
+    await act(async () => land())
+    show(true)
+    expect(await offer()).toBeInTheDocument()
+    expect(api.cancelAnalysis).not.toHaveBeenCalled()
+    expect(api.loudness).toHaveBeenCalledOnce()
+  })
+
+  it.each(options)('measures again a track left midway, with an option %s', async (_, value) => {
+    const { api, show } = mountMidRead(value)
+    await waitFor(() => expect(api.loudness).toHaveBeenCalledOnce())
+    show(true, false)
+    await waitFor(() => expect(api.cancelAnalysis).toHaveBeenCalled())
+    await act(async () => {})
+    show(true)
+    expect(await offer()).toBeInTheDocument()
+    expect(api.loudness).toHaveBeenCalledTimes(2)
+    expect(api.waveformScan).toHaveBeenCalledTimes(2)
+  })
+
   it.each([
     ['folded', 1, false],
     ['with several tracks selected', 3, true],
