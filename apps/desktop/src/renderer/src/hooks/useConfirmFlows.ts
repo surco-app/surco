@@ -71,7 +71,7 @@ function hasActiveFilters(
 }
 
 // What the run picks for every track, as App hands it to processAll or processOne.
-export interface RunPick {
+interface RunPick {
   format: FormatSetting | undefined
   destination: Destination | undefined
   normalize: NormalizeConfig | undefined
