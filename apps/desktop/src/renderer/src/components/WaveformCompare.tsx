@@ -61,7 +61,7 @@ export function zoomLabel(zoom: number, language: string): string {
   return `×${zoom >= 10 ? Math.round(zoom) : formatUpTo(zoom, 1, language)}`
 }
 
-// The colour key the fade slider's dots repeat: the converted file keeps the player's
+// The colour key the wave names' dots repeat: the converted file keeps the player's
 // accent, the source goes to the faint ink so "louder than before" reads as accent fringes
 // growing past it in the overlaid view. Theme tokens, so both follow a theme switch.
 export function useWaveColors(): { after: string; before: string } {
@@ -126,9 +126,11 @@ function formatGain(db: number, language: string): string {
 function Figures({
   before,
   after,
+  predicted,
 }: {
   before: Level | null
   after: Level | null
+  predicted: boolean
 }): React.JSX.Element {
   const { t: tr, i18n } = useTranslation()
   // A silent file measures -∞, which is no level to compare.
@@ -149,8 +151,12 @@ function Figures({
       {unit}
     </span>
   )
+  const estimate = predicted && known ? tr('normalize.predictionEstimate') : undefined
   return (
+    // biome-ignore lint/a11y/useSemanticElements: a fieldset is for form controls; the role only lets the line carry its description.
     <div
+      role="group"
+      aria-description={estimate}
       data-testid="waveform-figures"
       className={`flex min-w-0 flex-wrap gap-x-3 gap-y-0.5 text-label tabular-nums text-fg-dim ${known ? '' : 'invisible'}`}
     >
@@ -167,6 +173,7 @@ function Figures({
         </span>
         {' dB'}
       </span>
+      {estimate && <Tooltip label={estimate} />}
     </div>
   )
 }
@@ -178,11 +185,13 @@ function Figures({
 function WaveSlot({
   before,
   after,
+  predicted = false,
   controls,
   children,
 }: {
   before: Level | null
   after: Level | null
+  predicted?: boolean
   controls: React.ReactNode
   children: React.ReactNode
 }): React.JSX.Element {
@@ -190,34 +199,76 @@ function WaveSlot({
     <div data-testid="normalize-wave-slot">
       {children}
       <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1">
-        <Figures before={before} after={after} />
+        <Figures before={before} after={after} predicted={predicted} />
         <div className="flex h-7 min-w-0 grow basis-96 items-center gap-2">{controls}</div>
       </div>
     </div>
   )
 }
 
-// Audacity-style L/R lanes. Its room stays when there is nothing to split.
+// Which file a wave belongs to, beside the colour it is drawn in.
+function WaveName({ name, color }: { name: string; color: string }): React.JSX.Element {
+  return (
+    <span className="flex min-w-0 items-center gap-1.5 text-label text-fg-dim">
+      <span
+        aria-hidden="true"
+        className="h-1.5 w-1.5 shrink-0 rounded-full"
+        style={{ background: color }}
+      />
+      <span className="truncate">{name}</span>
+    </span>
+  )
+}
+
+// One strip of the pair with its name over it. The name sits in the bottom corner because
+// the hover readout runs along the top, and over the wave so it adds no height.
+function NamedStrip({
+  name,
+  color,
+  children,
+}: {
+  name: string
+  color: string
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a fieldset is for form controls; this names a drawing.
+    <div role="group" aria-label={name} className="relative min-w-0">
+      {children}
+      <span className="pointer-events-none absolute bottom-1 left-1 max-w-[calc(100%-0.5rem)] rounded bg-[var(--color-panel-2)] px-1.5 py-0.5">
+        <WaveName name={name} color={color} />
+      </span>
+    </div>
+  )
+}
+
+// Audacity-style L/R lanes, offered for any stereo file. Where the view on screen draws no
+// lanes it still works to undo a split, whose height stays on, but not to start one. A mono
+// file has no button, only its room.
 function SplitToggle({
-  available,
+  stereo,
+  lanes,
   split,
   onToggle,
 }: {
-  available: boolean
+  stereo: boolean
+  // Whether the view on screen can draw the lanes.
+  lanes: boolean
   split: boolean
   onToggle: () => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
   return (
     <span className="flex h-5 w-5 shrink-0">
-      {available && (
+      {stereo && (
         <button
           type="button"
           data-testid="waveform-split"
           aria-label={tr('editor.waveformSplit')}
           aria-pressed={split}
+          disabled={!lanes && !split}
           onClick={onToggle}
-          className={`press flex h-5 w-5 items-center justify-center rounded ${
+          className={`press flex h-5 w-5 items-center justify-center rounded disabled:opacity-40 disabled:hover:text-fg-dim ${
             split ? 'bg-[var(--color-panel-2)] text-fg' : 'text-fg-dim hover:text-fg'
           }`}
         >
@@ -306,8 +357,11 @@ export function Strip({
   // stretched overview, and their work happens at shallow zoom anyway. Declared
   // up here because the base-draw effect below reads it: past the raster cap the
   // base cannot draw the wave right, so it draws nothing at all.
-  const hiResActive =
+  const hiResNext =
     !!inputPath && !!wave && zoom > HIRES_MIN_ZOOM && !split && limitDb === undefined
+  // The detail is always the untouched file, so it waits for a gain on its way back to 0.
+  // Its window is decoded meanwhile, to have it ready for the handover.
+  const hiResActive = hiResNext && shownGainDb === 0
   const scrollRef = useRef<HTMLDivElement>(null)
   // The cursor's position over the strip, as a 0..1 ratio (for the bucket/time math)
   // plus the raw x (for the readout's placement). Null while the pointer is away.
@@ -477,9 +531,7 @@ export function Strip({
       if (frame !== 0) cancelAnimationFrame(frame)
     }
   }, [zoom])
-  const win = hiResActive
-    ? windowFor(wave.durationSec, view.from, zoom)
-    : { startSec: 0, durSec: 0 }
+  const win = hiResNext ? windowFor(wave.durationSec, view.from, zoom) : { startSec: 0, durSec: 0 }
   // Fetch only once the window RESTS: a fast scrub churns through quantized
   // windows faster than ffmpeg decodes them, and enqueueing every intermediate
   // one left the queue playing catch-up for seconds after release. While the
@@ -504,7 +556,7 @@ export function Strip({
     inputPath,
     settledWin.startSec,
     settledWin.durSec,
-    hiResActive && settledWin.durSec > 0,
+    hiResNext && settledWin.durSec > 0,
   )
   // biome-ignore lint/correctness/useExhaustiveDependencies: tall only feeds the canvas height attribute in JSX, but changing that attribute wipes the bitmap — the effect must re-run to redraw at the new height.
   useEffect(() => {
@@ -888,7 +940,8 @@ export function WaveformSolo({
         />
       </span>
       <SplitToggle
-        available={!preview && source.wave?.channels?.length === 2}
+        stereo={source.wave?.channels?.length === 2}
+        lanes={!preview}
         split={split}
         onToggle={() => setSplit((s) => !s)}
       />
@@ -915,7 +968,12 @@ export function WaveformSolo({
   )
   return (
     <div data-testid="waveform-solo" className="mt-3">
-      <WaveSlot before={before} after={after} controls={controls}>
+      <WaveSlot
+        before={before}
+        after={after}
+        predicted={normalize.mode !== 'none'}
+        controls={controls}
+      >
         <Strip
           {...source}
           color={colors.after}
@@ -981,11 +1039,7 @@ export function WaveformCompare({
       <span className="flex min-w-0 flex-1">
         {view === 'overlay' && (
           <div className="flex min-w-0 items-center gap-2">
-            <span
-              aria-hidden="true"
-              className="h-1.5 w-1.5 shrink-0 rounded-full"
-              style={{ background: colors.before }}
-            />
+            <WaveName name={tr('editor.waveformBefore')} color={colors.before} />
             <input
               type="range"
               data-testid="waveform-overlay-fade"
@@ -996,21 +1050,15 @@ export function WaveformCompare({
               step={0.01}
               value={fade}
               onChange={(e) => setFade(Number(e.target.value))}
-              className="player-volume-range h-1 w-32 cursor-pointer"
+              className="player-volume-range h-1 w-32 shrink-0 cursor-pointer"
             />
-            <span
-              aria-hidden="true"
-              className="h-1.5 w-1.5 shrink-0 rounded-full"
-              style={{ background: colors.after }}
-            />
+            <WaveName name={tr('editor.waveformAfter')} color={colors.after} />
           </div>
         )}
       </span>
       <SplitToggle
-        available={
-          view === 'side' &&
-          (before.wave?.channels?.length === 2 || after.wave?.channels?.length === 2)
-        }
+        stereo={before.wave?.channels?.length === 2 || after.wave?.channels?.length === 2}
+        lanes={view === 'side'}
         split={split}
         onToggle={() => setSplit((s) => !s)}
       />
@@ -1029,8 +1077,12 @@ export function WaveformCompare({
       >
         {view === 'side' ? (
           <div data-testid="waveform-side" className="grid grid-cols-2 gap-2">
-            <Strip {...before} color={colors.before} clipDb={clipDb} split={split} />
-            <Strip {...after} color={colors.after} clipDb={clipDb} split={split} />
+            <NamedStrip name={tr('editor.waveformBefore')} color={colors.before}>
+              <Strip {...before} color={colors.before} clipDb={clipDb} split={split} />
+            </NamedStrip>
+            <NamedStrip name={tr('editor.waveformAfter')} color={colors.after}>
+              <Strip {...after} color={colors.after} clipDb={clipDb} split={split} />
+            </NamedStrip>
           </div>
         ) : (
           <OverlayStrip before={before} after={after} fade={fade} split={split} />

@@ -1046,6 +1046,8 @@
     "waveformZoomIn": "Ingrandisci",
     "waveformZoomOut": "Riduci",
     "waveformZoomReset": "Ripristina lo zoom",
+    "waveformBefore": "Prima",
+    "waveformAfter": "Dopo",
     "waveformViewSide": "Affiancate",
     "waveformViewOverlay": "Sovrapposte",
     "waveformFade": "Dissolvi tra prima e dopo",
@@ -1875,6 +1877,7 @@
     "peakPerChannel": "Normalizza i canali stereo in modo indipendente",
     "cueWarning": "Ricodifica l'audio. I cue e il beatgrid di Traktor restano in MP3, AIFF, FLAC e WAV. In ALAC vanno persi.",
     "cueWarningShort": "Ricodifica l'audio · in ALAC i cue vanno persi",
+    "predictionEstimate": "(stimato)",
     "presetHint": {
       "streaming": "Livella come Spotify e Apple Music. È il valore sicuro per una libreria da ascolto.",
       "club": "Caldo, per la consolle. Per arrivarci la maggior parte dei brani deve limitare i picchi, a scapito di un po' di impatto.",

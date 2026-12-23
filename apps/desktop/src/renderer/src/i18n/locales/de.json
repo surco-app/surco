@@ -1046,6 +1046,8 @@
     "waveformZoomIn": "Vergrößern",
     "waveformZoomOut": "Verkleinern",
     "waveformZoomReset": "Zoom zurücksetzen",
+    "waveformBefore": "Vorher",
+    "waveformAfter": "Nachher",
     "waveformViewSide": "Nebeneinander",
     "waveformViewOverlay": "Überlagert",
     "waveformFade": "Zwischen Vorher und Nachher überblenden",
@@ -1875,6 +1877,7 @@
     "peakPerChannel": "Stereokanäle unabhängig normalisieren",
     "cueWarning": "Kodiert das Audio neu. Traktor-Cues und -Beatgrid bleiben bei MP3, AIFF, FLAC und WAV erhalten; bei ALAC gehen sie verloren.",
     "cueWarningShort": "Kodiert das Audio neu · bei ALAC gehen die Cues verloren",
+    "predictionEstimate": "(geschätzt)",
     "presetHint": {
       "streaming": "So pegeln Spotify und Apple Music. Der sichere Standard für eine Hörbibliothek.",
       "club": "Laut, für die Booth. Die meisten Tracks brauchen dafür Peak-Limiting und verlieren etwas Punch.",

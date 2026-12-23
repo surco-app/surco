@@ -1046,6 +1046,8 @@
     "waveformZoomIn": "Apropar",
     "waveformZoomOut": "Allunyar",
     "waveformZoomReset": "Restablir el zoom",
+    "waveformBefore": "Abans",
+    "waveformAfter": "Després",
     "waveformViewSide": "Costat a costat",
     "waveformViewOverlay": "Superposada",
     "waveformFade": "Fondre entre abans i després",
@@ -1875,6 +1877,7 @@
     "peakPerChannel": "Normalitzar els canals estèreo per separat",
     "cueWarning": "Recodifica l'àudio. Els cues i el beatgrid de Traktor es conserven en MP3, AIFF, FLAC i WAV. En ALAC es perden.",
     "cueWarningShort": "Recodifica l'àudio · en ALAC es perden els cues",
+    "predictionEstimate": "(estimat)",
     "presetHint": {
       "streaming": "Anivella com Spotify i Apple Music. És el valor segur per a una biblioteca d'escolta.",
       "club": "Calent, per a la cabina. La majoria de pistes necessiten limitar pics per arribar-hi, a costa d'una mica de pegada.",

@@ -268,7 +268,7 @@ describe('WaveformCompare', () => {
 
   // The comparison strips split into L/R lanes too — but only side by side; the
   // overlaid view already stacks two envelopes, and four lanes would be unreadable.
-  it('offers the split-channels toggle in the side view only', async () => {
+  it('leaves the split-channels toggle with nothing to do in the overlaid view', async () => {
     ;(window as unknown as { api: unknown }).api = {
       cancelAnalysis: vi.fn(),
       waveform: vi.fn().mockResolvedValue(stereoWave),
@@ -279,7 +279,29 @@ describe('WaveformCompare', () => {
     await screen.findByTestId('waveform-side')
     expect(await screen.findByTestId('waveform-split')).toHaveAttribute('aria-pressed', 'false')
     fireEvent.click(screen.getByTestId('waveform-view-overlay'))
-    expect(screen.queryByTestId('waveform-split')).not.toBeInTheDocument()
+    expect(screen.getByTestId('waveform-split')).toBeDisabled()
+  })
+
+  // Order and colour alone leave the DJ guessing which strip is the converted file, and a
+  // screen reader with nothing at all.
+  it('names each strip, on screen and for a screen reader', async () => {
+    installApi({ waveform: vi.fn().mockResolvedValue(wave) })
+    renderWithQuery(<WaveformCompare inputPath="/m/a.wav" outputPath="/out/a.aiff" enabled />)
+    const strips = screen.getAllByTestId('waveform-strip')
+    for (const [i, name] of ['Before', 'After'].entries()) {
+      const group = screen.getByRole('group', { name })
+      expect(group).toContainElement(strips[i])
+      expect(group).toHaveTextContent(name)
+    }
+  })
+
+  it('names both ends of the fade slider', async () => {
+    installApi({ waveform: vi.fn().mockResolvedValue(wave) })
+    renderWithQuery(<WaveformCompare inputPath="/m/a.wav" outputPath="/out/a.aiff" enabled />)
+    fireEvent.click(screen.getByTestId('waveform-view-overlay'))
+    const fade = screen.getByTestId('waveform-overlay-fade')
+    expect(fade.previousElementSibling).toHaveTextContent('Before')
+    expect(fade.nextElementSibling).toHaveTextContent('After')
   })
 })
 
@@ -949,7 +971,7 @@ describe('the wave slot', () => {
     return [
       waveBox.querySelector('canvas')?.className ?? '',
       under.className,
-      ...[figures, ...figures.querySelectorAll('*')]
+      ...[figures, ...figures.querySelectorAll('*:not(.hidden)')]
         .filter((el) => el.getAttribute('data-testid') !== 'waveform-gain-delta')
         .map((el) => el.className.replace('invisible', '').trim()),
       ...[...under.children].map((el) => el.className.replace('invisible', '').trim()),
@@ -981,7 +1003,7 @@ describe('the wave slot', () => {
   })
 
   // Zoom sits at the end of its row, so a neighbour that vanished would drag it along.
-  it('keeps the room of the split toggle while a preview hides it', async () => {
+  it('keeps the split toggle in place, dimmed, while a preview has no lanes to split', async () => {
     serve()
     const { pick } = mountSolo(CFG_NONE)
     const places = (): string[] =>
@@ -992,8 +1014,42 @@ describe('the wave slot', () => {
     const offered = places()
     pick(PEAK)
     await screen.findByText('+4.5')
-    expect(screen.queryByTestId('waveform-split')).not.toBeInTheDocument()
+    expect(screen.getByTestId('waveform-split')).toBeDisabled()
     expect(places()).toEqual(offered)
+  })
+
+  // Otherwise the tall wave could only be shortened by giving up the option.
+  it('lets a split wave be shortened during a preview', async () => {
+    serve()
+    const { pick } = mountSolo(CFG_NONE)
+    fireEvent.click(await screen.findByTestId('waveform-split'))
+    pick(PEAK)
+    await screen.findByText('+4.5')
+    expect(screen.getByTestId('waveform-split')).toBeEnabled()
+    fireEvent.click(screen.getByTestId('waveform-split'))
+    expect(screen.getByTestId('waveform-strip').querySelector('canvas')).toHaveClass('h-24')
+    expect(screen.getByTestId('waveform-split')).toBeDisabled()
+  })
+
+  // A prediction and a measurement read alike; the pair and the untouched track are measured.
+  it('tells a predicted line from a measured one', async () => {
+    serve()
+    const { pick } = mountSolo(CFG_NONE)
+    await screen.findByTestId('waveform-gain-delta')
+    const figures = screen.getByTestId('waveform-figures')
+    expect(figures).not.toHaveAccessibleDescription()
+    pick(PEAK)
+    expect(figures).toHaveAccessibleDescription('(estimated)')
+    expect(figures).not.toHaveTextContent('(estimated)')
+    fireEvent.pointerEnter(figures)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('(estimated)')
+  })
+
+  it('does not call the measured pair a prediction', async () => {
+    serve()
+    renderWithQuery(pair())
+    await screen.findByTestId('waveform-gain-delta')
+    expect(screen.getByTestId('waveform-figures')).not.toHaveAccessibleDescription()
   })
 
   it('takes the same room for every option, measured or not', async () => {
@@ -1162,6 +1218,10 @@ describe('the wave slot', () => {
         limitMarks: 'tip',
       })
       expect(vi.mocked(drawOutline).mock.lastCall?.[1]).toBe(stereoWave.peaks)
+      // The result would cover a line drawn before it.
+      expect(vi.mocked(drawOutline).mock.invocationCallOrder.at(-1)).toBeGreaterThan(
+        vi.mocked(drawWaveform).mock.invocationCallOrder.at(-1) ?? Number.NaN,
+      )
     })
 
     it('shrinks back to the original when the option is taken off', async () => {
@@ -1424,6 +1484,45 @@ describe('Strip deep zoom detail', () => {
     await waitFor(() => expect(hiRes).toHaveStyle({ left: '50%', width: '6.25%' }))
     expect(hiResDraws()[hiResDraws().length - 1][1]).toEqual([0.5, 0.6])
     expect(hiRes.width).toBe(PANEL)
+  })
+
+  // The detail canvas only knows the original, so handing over at once would cut the way
+  // back short right where the DJ is looking closest.
+  it('eases back to the original before handing over to the detail canvas', async () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(PANEL)
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(PANEL * ZOOM)
+    const waveformWindow = vi.fn(async () => ({ peaks: windowPeaks, rms: windowPeaks }))
+    installApi({ waveformWindow })
+    const client = createQueryClient()
+    const strip = (preview: { gainDb?: number; limitDb?: number }) => (
+      <QueryClientProvider client={client}>
+        <Strip
+          wave={wave}
+          loading={false}
+          loudness={undefined}
+          color={AFTER_COLOR}
+          inputPath="/m/a.flac"
+          zoom={ZOOM}
+          {...preview}
+        />
+      </QueryClientProvider>
+    )
+    const { rerender } = render(strip({ gainDb: 6, limitDb: 0 }))
+    const base = screen.getByTestId('waveform-strip').querySelector('canvas')
+    vi.mocked(drawWaveform).mockClear()
+    rerender(strip({}))
+    expect(screen.queryByTestId('waveform-hires')).not.toBeInTheDocument()
+    // Decoded on the way back, so the handover does not leave the lane empty.
+    await waitFor(() => expect(waveformWindow).toHaveBeenCalled())
+    expect(screen.queryByTestId('waveform-hires')).not.toBeInTheDocument()
+    await screen.findByTestId('waveform-hires')
+    const quietest = vi
+      .mocked(drawWaveform)
+      .mock.calls.filter(([canvas]) => canvas === base)
+      .map(([, peaks]) => peaks[0])
+    expect(quietest.length).toBeGreaterThan(2)
+    expect(quietest).toEqual([...quietest].sort((a, b) => b - a))
+    expect(quietest.at(-1)).toBeLessThan(0.15)
   })
 
   it('draws nothing on the detail canvas until a window has been decoded', async () => {

@@ -88,6 +88,17 @@ describe('useAnimatedNumber', () => {
     expect(result.current).toBe(0)
   })
 
+  // Closing the section mid-way must not leave a loop writing to a component that is gone.
+  it('leaves no frame pending when unmounted halfway', () => {
+    const { rerender, unmount } = mount(0)
+    rerender({ target: 10 })
+    frameAt(1000)
+    frameAt(1049)
+    expect(frames.size).toBe(1)
+    unmount()
+    expect(frames.size).toBe(0)
+  })
+
   it('shows the target at once when motion is to be reduced', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true }))
     const { result, rerender } = mount(0)
