@@ -153,9 +153,10 @@ function Figures({
   )
   const estimate = predicted && known ? tr('normalize.predictionEstimate') : undefined
   return (
-    // biome-ignore lint/a11y/useSemanticElements: a fieldset is for form controls; the role only lets the line carry its description.
+    // biome-ignore lint/a11y/useSemanticElements: a fieldset is for form controls; the role only lets the line carry its name and description.
     <div
       role="group"
+      aria-label={tr('editor.loudnessGroupLoudness')}
       aria-description={estimate}
       data-testid="waveform-figures"
       className={`flex min-w-0 flex-wrap gap-x-3 gap-y-0.5 text-label tabular-nums text-fg-dim ${known ? '' : 'invisible'}`}
@@ -244,7 +245,8 @@ function NamedStrip({
 
 // Audacity-style L/R lanes, offered for any stereo file. Where the view on screen draws no
 // lanes it still works to undo a split, whose height stays on, but not to start one. A mono
-// file has no button, only its room.
+// file has no button, only its room. With nothing to do it is only aria-disabled: undoing a
+// split under a preview gets it there, and a native disabled would drop the focus that is on it.
 function SplitToggle({
   stereo,
   lanes,
@@ -258,6 +260,7 @@ function SplitToggle({
   onToggle: () => void
 }): React.JSX.Element {
   const { t: tr } = useTranslation()
+  const idle = !lanes && !split
   return (
     <span className="flex h-5 w-5 shrink-0">
       {stereo && (
@@ -266,9 +269,9 @@ function SplitToggle({
           data-testid="waveform-split"
           aria-label={tr('editor.waveformSplit')}
           aria-pressed={split}
-          disabled={!lanes && !split}
-          onClick={onToggle}
-          className={`press flex h-5 w-5 items-center justify-center rounded disabled:opacity-40 disabled:hover:text-fg-dim ${
+          aria-disabled={idle || undefined}
+          onClick={idle ? undefined : onToggle}
+          className={`press flex h-5 w-5 items-center justify-center rounded aria-disabled:opacity-40 aria-disabled:hover:text-fg-dim ${
             split ? 'bg-[var(--color-panel-2)] text-fg' : 'text-fg-dim hover:text-fg'
           }`}
         >

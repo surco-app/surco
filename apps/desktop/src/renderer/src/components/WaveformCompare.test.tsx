@@ -279,7 +279,7 @@ describe('WaveformCompare', () => {
     await screen.findByTestId('waveform-side')
     expect(await screen.findByTestId('waveform-split')).toHaveAttribute('aria-pressed', 'false')
     fireEvent.click(screen.getByTestId('waveform-view-overlay'))
-    expect(screen.getByTestId('waveform-split')).toBeDisabled()
+    expect(screen.getByTestId('waveform-split')).toHaveAttribute('aria-disabled', 'true')
   })
 
   // Order and colour alone leave the DJ guessing which strip is the converted file, and a
@@ -1014,7 +1014,7 @@ describe('the wave slot', () => {
     const offered = places()
     pick(PEAK)
     await screen.findByText('+4.5')
-    expect(screen.getByTestId('waveform-split')).toBeDisabled()
+    expect(screen.getByTestId('waveform-split')).toHaveAttribute('aria-disabled', 'true')
     expect(places()).toEqual(offered)
   })
 
@@ -1025,10 +1025,36 @@ describe('the wave slot', () => {
     fireEvent.click(await screen.findByTestId('waveform-split'))
     pick(PEAK)
     await screen.findByText('+4.5')
-    expect(screen.getByTestId('waveform-split')).toBeEnabled()
+    expect(screen.getByTestId('waveform-split')).not.toHaveAttribute('aria-disabled')
     fireEvent.click(screen.getByTestId('waveform-split'))
     expect(screen.getByTestId('waveform-strip').querySelector('canvas')).toHaveClass('h-24')
-    expect(screen.getByTestId('waveform-split')).toBeDisabled()
+    expect(screen.getByTestId('waveform-split')).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  // A natively disabled button drops the focus of whoever just pressed it.
+  it('keeps the focus on the split toggle once it has nothing left to do', async () => {
+    serve()
+    const { pick } = mountSolo(CFG_NONE)
+    fireEvent.click(await screen.findByTestId('waveform-split'))
+    pick(PEAK)
+    await screen.findByText('+4.5')
+    const toggle = screen.getByTestId('waveform-split')
+    toggle.focus()
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-disabled', 'true')
+    expect(toggle).toBeEnabled()
+    expect(toggle).toHaveFocus()
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('names the line of figures for a screen reader', async () => {
+    serve()
+    mountSolo(CFG_NONE)
+    await screen.findByTestId('waveform-gain-delta')
+    expect(screen.getByRole('group', { name: 'Loudness' })).toBe(
+      screen.getByTestId('waveform-figures'),
+    )
   })
 
   // A prediction and a measurement read alike; the pair and the untouched track are measured.
